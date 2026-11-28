@@ -240,6 +240,9 @@ func TestCurateRefusals(t *testing.T) {
 		"edit": func(s *Store, id string) (CurationResult, error) {
 			return s.EditRule(id, RuleEdit{Directive: "Prefer guard clauses."})
 		},
+		"rescope": func(s *Store, id string) (CurationResult, error) {
+			return s.RescopeRule(id, "repository", "orion-a1b2c3d4e5f6")
+		},
 	}
 	for _, tt := range tests {
 		for name, operation := range operations {
@@ -294,5 +297,64 @@ func TestCurateKeepsStoreHealthy(t *testing.T) {
 	events, err := s.Activity(1)
 	if err != nil || len(events) != 1 || events[0].Kind != activityCurated || events[0].Detail != "unpinned" || events[0].RuleID != id {
 		t.Fatalf("last activity = %+v %v", events, err)
+	}
+}
+
+func TestRescopeRule(t *testing.T) {
+	const repo = "orion-a1b2c3d4e5f6"
+	local := candidateRule("Prefer early returns.", "repository", repo, "ruby")
+	global := candidateRule("Prefer guard clauses.", "global", "", "ruby")
+	globalTwin := candidateRule("prefer early returns.", "global", "", "api")
+	retiredTwin := candidateRule("Prefer early returns.", "global", "", "api")
+	retiredTwin["retired_at"] = "2026-08-19T12:00:00Z"
+	imported := teamRule(t, "Return early from handlers.", "api")
+	tests := []struct {
+		name       string
+		rules      []rule
+		ruleID     string
+		scopeKind  string
+		repoKey    string
+		wantScope  map[string]any
+		wantCode   string
+		wantRuleID string
+	}{
+		{name: "repository to global", rules: []rule{local, global}, ruleID: textField(local["id"]), scopeKind: "global", wantScope: map[string]any{"kind": "global", "repo_key": nil}},
+		{name: "global to repository", rules: []rule{local, global}, ruleID: textField(global["id"]), scopeKind: "repository", repoKey: repo, wantScope: map[string]any{"kind": "repository", "repo_key": repo}},
+		{name: "retired twin at target", rules: []rule{local, retiredTwin}, ruleID: textField(local["id"]), scopeKind: "global", wantScope: map[string]any{"kind": "global", "repo_key": nil}},
+		{name: "bad repository key", rules: []rule{global}, ruleID: textField(global["id"]), scopeKind: "repository", repoKey: "Orion", wantCode: "invalid_scope"},
+		{name: "global with a repository key", rules: []rule{local}, ruleID: textField(local["id"]), scopeKind: "global", repoKey: repo, wantCode: "invalid_scope"},
+		{name: "unknown scope kind", rules: []rule{local}, ruleID: textField(local["id"]), scopeKind: "task", wantCode: "invalid_scope"},
+		{name: "same scope", rules: []rule{local}, ruleID: textField(local["id"]), scopeKind: "repository", repoKey: repo, wantCode: "already_in_scope"},
+		{name: "duplicate at target", rules: []rule{local, globalTwin}, ruleID: textField(local["id"]), scopeKind: "global", wantCode: "duplicate_at_target", wantRuleID: textField(globalTwin["id"])},
+		{name: "imported rule", rules: []rule{imported}, ruleID: textField(imported["id"]), scopeKind: "repository", repoKey: repo, wantCode: "imported_rule", wantRuleID: textField(imported["id"])},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := testStore(t)
+			seedRules(t, s, tt.rules...)
+			original := currentRule(t, s, tt.ruleID)
+			result, err := s.RescopeRule(tt.ruleID, tt.scopeKind, tt.repoKey)
+			if tt.wantCode != "" {
+				var refusal *CurationError
+				if !errors.As(err, &refusal) || refusal.Code != tt.wantCode || (tt.wantRuleID != "" && refusal.RuleID != tt.wantRuleID) {
+					t.Fatalf("err = %#v, want %s naming %q", err, tt.wantCode, tt.wantRuleID)
+				}
+				return
+			}
+			if err != nil || result.Action != "rescoped" || result.RuleID != tt.ruleID {
+				t.Fatalf("rescope: %+v %v", result, err)
+			}
+			moved := currentRule(t, s, tt.ruleID)
+			if !sameValue(moved["scope"], tt.wantScope) {
+				t.Fatalf("scope = %v, want %v", moved["scope"], tt.wantScope)
+			}
+			if moved["status"] != original["status"] || !sameValue(moved["evidence"], original["evidence"]) || !sameValue(moved["observations"], original["observations"]) {
+				t.Fatalf("rescope changed status or evidence: %v", moved)
+			}
+			current, err := s.loadCurrent()
+			if err != nil || len(current.Rules.rules) != len(tt.rules) {
+				t.Fatalf("rule count changed: %v", err)
+			}
+		})
 	}
 }

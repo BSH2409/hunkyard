@@ -3,7 +3,6 @@ package preferences
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"os"
 	"sort"
 	"strings"
@@ -125,25 +124,6 @@ func (s *Store) YardHealth() map[string]any {
 func (s *Store) YardRetire(id string) error {
 	_, err := s.retire(id)
 	return err
-}
-
-// YardPromote turns a repository rule into a global one by capturing the
-// same directive explicitly at global scope.
-func (s *Store) YardPromote(id string) error {
-	current, err := s.loadCurrent()
-	if err != nil || current == nil {
-		return fmt.Errorf("no preferences yet")
-	}
-	for _, r := range current.Rules.rules {
-		if r["id"] == id {
-			if record(r["scope"])["kind"] == "global" {
-				return fmt.Errorf("rule is already global")
-			}
-			_, err := s.YardCreateRule(textField(r["directive"]), "global", "", "", stringValues(r["surfaces"]), "Promoted to global in the Preference Yard")
-			return err
-		}
-	}
-	return fmt.Errorf("unknown rule")
 }
 
 // YardCreateRule records an explicit rule the user created in the Yard, for

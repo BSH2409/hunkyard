@@ -21,7 +21,7 @@
   var EVENT_LABELS = {
     captured: 'captured', learned: 'learned', confirmed: 'confirmed', violated: 'violated again',
     blocked: 'blocked', overridden: 'allowed once', interrupted: 'interrupted',
-    maintenance_succeeded: 'maintenance ran', maintenance_failed: 'maintenance failed',
+    maintenance_succeeded: 'maintenance ran', maintenance_failed: 'maintenance failed', curated: 'curated',
   };
 
   function esc(text) {
@@ -94,7 +94,7 @@
       var dismissals = rule.dismissals ? '<span class="yard-label" title="Rule findings a reviewer dismissed">' + rule.dismissals + ' dismissed</span>' : '';
       var actions = '';
       if (isActive(rule)) {
-        if (rule.scope_kind === 'repository') actions += '<button type="button" class="btn btn-sm yard-btn" data-yard-action="promote" data-rule-id="' + esc(rule.id) + '">Make global</button>';
+        if (rule.scope_kind === 'repository' && rule.origin !== 'source_pack' && rule.origin !== 'team_pack') actions += '<button type="button" class="btn btn-sm yard-btn" data-yard-action="promote" data-rule-id="' + esc(rule.id) + '">Make global</button>';
         actions += confirmRetire === rule.id
           ? '<button type="button" class="btn btn-sm yard-btn yard-btn--danger" data-yard-action="retire" data-rule-id="' + esc(rule.id) + '" data-confirmed="true">Confirm retire</button>'
           : '<button type="button" class="btn btn-sm yard-btn" data-yard-action="retire" data-rule-id="' + esc(rule.id) + '">Retire</button>';

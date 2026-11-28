@@ -231,6 +231,35 @@ func (s *Store) RestoreRule(id string) (CurationResult, error) {
 	})
 }
 
+func (s *Store) RescopeRule(id, scopeKind, repoKey string) (CurationResult, error) {
+	return s.curate("rescoped", func(c *catalog, _ *generation) (string, []string, error) {
+		r, err := c.liveRule(id)
+		if err != nil {
+			return "", nil, err
+		}
+		scope := map[string]any{"kind": scopeKind, "repo_key": nil}
+		switch {
+		case scopeKind == "global" && repoKey == "":
+		case scopeKind == "repository" && repositoryKeyPattern.MatchString(repoKey):
+			scope["repo_key"] = repoKey
+		default:
+			return "", nil, &CurationError{Code: "invalid_scope", Message: "The scope must be global, or repository with a valid repository key.", RuleID: id}
+		}
+		if sameValue(r["scope"], scope) {
+			return "", nil, &CurationError{Code: "already_in_scope", Message: "The rule already has this scope.", RuleID: id}
+		}
+		for _, other := range c.rules {
+			if other["id"] != id && slices.Contains([]string{"active", "core", "candidate", "conflicted", "dormant"}, textField(other["status"])) && directiveKey(other) == directiveKey(r) && sameValue(other["scope"], scope) {
+				otherID := textField(other["id"])
+				return "", nil, &CurationError{Code: "duplicate_at_target", Message: fmt.Sprintf("Rule %s already has this directive at the target scope; merge the two instead.", otherID), RuleID: otherID}
+			}
+		}
+		r["scope"] = scope
+		r["updated_at"] = c.stamp()
+		return id, nil, nil
+	})
+}
+
 func (s *Store) EditRule(id string, edit RuleEdit) (CurationResult, error) {
 	return s.curate("edited", func(c *catalog, _ *generation) (string, []string, error) {
 		r, err := c.liveRule(id)
