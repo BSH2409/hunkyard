@@ -24,6 +24,16 @@ type CurationError struct{ Code, Message, RuleID string }
 
 func (e *CurationError) Error() string { return e.Message }
 
+// RuleMerge folds MergedIDs into RetainedID.
+type RuleMerge struct {
+	RetainedID string
+	MergedIDs  []string
+	Directive  string // empty: the retained rule's
+	ScopeKind  string // empty: the retained rule's
+	RepoKey    string
+	Surfaces   []string // nil: union of all members
+}
+
 // RuleEdit rewrites a rule in place.
 type RuleEdit struct {
 	Directive string   // empty: unchanged
@@ -124,11 +134,20 @@ func (s *Store) pruneCurationGenerations(currentID string) error {
 	return syncDirectory(root)
 }
 
-// editableRule finds a personal rule the user may curate.
-func (c *catalog) editableRule(id string) (rule, error) {
+// knownRule finds any rule, imported ones included.
+func (c *catalog) knownRule(id string) (rule, error) {
 	r, err := c.mutableRule(id)
 	if err != nil {
 		return nil, &CurationError{Code: "unknown_rule", Message: fmt.Sprintf("No rule has the ID %s.", id), RuleID: id}
+	}
+	return r, nil
+}
+
+// editableRule finds a personal rule the user may curate.
+func (c *catalog) editableRule(id string) (rule, error) {
+	r, err := c.knownRule(id)
+	if err != nil {
+		return nil, err
 	}
 	if importedDefault(r) {
 		return nil, &CurationError{Code: "imported_rule", Message: "This rule comes from an imported pack and cannot be changed here.", RuleID: id}
@@ -237,27 +256,42 @@ func (s *Store) RescopeRule(id, scopeKind, repoKey string) (CurationResult, erro
 		if err != nil {
 			return "", nil, err
 		}
-		scope := map[string]any{"kind": scopeKind, "repo_key": nil}
-		switch {
-		case scopeKind == "global" && repoKey == "":
-		case scopeKind == "repository" && repositoryKeyPattern.MatchString(repoKey):
-			scope["repo_key"] = repoKey
-		default:
-			return "", nil, &CurationError{Code: "invalid_scope", Message: "The scope must be global, or repository with a valid repository key.", RuleID: id}
+		scope, err := checkedScope(scopeKind, repoKey, id)
+		if err != nil {
+			return "", nil, err
 		}
 		if sameValue(r["scope"], scope) {
 			return "", nil, &CurationError{Code: "already_in_scope", Message: "The rule already has this scope.", RuleID: id}
 		}
-		for _, other := range c.rules {
-			if other["id"] != id && slices.Contains([]string{"active", "core", "candidate", "conflicted", "dormant"}, textField(other["status"])) && directiveKey(other) == directiveKey(r) && sameValue(other["scope"], scope) {
-				otherID := textField(other["id"])
-				return "", nil, &CurationError{Code: "duplicate_at_target", Message: fmt.Sprintf("Rule %s already has this directive at the target scope; merge the two instead.", otherID), RuleID: otherID}
-			}
+		if err := c.refuseDuplicateAtTarget(directiveKey(r), scope, []string{id}); err != nil {
+			return "", nil, err
 		}
 		r["scope"] = scope
 		r["updated_at"] = c.stamp()
 		return id, nil, nil
 	})
+}
+
+func checkedScope(scopeKind, repoKey, id string) (map[string]any, error) {
+	switch {
+	case scopeKind == "global" && repoKey == "":
+		return map[string]any{"kind": scopeKind, "repo_key": nil}, nil
+	case scopeKind == "repository" && repositoryKeyPattern.MatchString(repoKey):
+		return map[string]any{"kind": scopeKind, "repo_key": repoKey}, nil
+	}
+	return nil, &CurationError{Code: "invalid_scope", Message: "The scope must be global, or repository with a valid repository key.", RuleID: id}
+}
+
+// refuseDuplicateAtTarget refuses when a live rule outside members already
+// has the directive key at the scope.
+func (c *catalog) refuseDuplicateAtTarget(key string, scope map[string]any, members []string) error {
+	for _, other := range c.rules {
+		otherID := textField(other["id"])
+		if !slices.Contains(members, otherID) && slices.Contains([]string{"active", "core", "candidate", "conflicted", "dormant"}, textField(other["status"])) && directiveKey(other) == key && sameValue(other["scope"], scope) {
+			return &CurationError{Code: "duplicate_at_target", Message: fmt.Sprintf("Rule %s already has this directive at the target scope; merge the two instead.", otherID), RuleID: otherID}
+		}
+	}
+	return nil
 }
 
 func (s *Store) EditRule(id string, edit RuleEdit) (CurationResult, error) {
@@ -268,19 +302,18 @@ func (s *Store) EditRule(id string, edit RuleEdit) (CurationResult, error) {
 		}
 		changed := false
 		if edit.Directive != "" {
-			directive := normalize(edit.Directive)
-			privacy := sanitize(directive)
-			if length := utf8.RuneCountInString(directive); length == 0 || length > 240 || !privacy.Accepted || privacy.Excerpt != directive {
-				return "", nil, &CurationError{Code: "invalid_directive", Message: "A directive must be 1 to 240 characters with no private details.", RuleID: id}
+			directive, err := checkedDirective(edit.Directive, id)
+			if err != nil {
+				return "", nil, err
 			}
 			changed = directive != r["directive"]
 			r["directive"] = directive
 		}
 		if edit.Surfaces != nil {
-			if err := validateSurfaces(edit.Surfaces); err != nil {
-				return "", nil, &CurationError{Code: "invalid_surfaces", Message: "Surfaces must be a nonempty list of distinct known surfaces.", RuleID: id}
+			surfaces, err := checkedSurfaces(edit.Surfaces, id)
+			if err != nil {
+				return "", nil, err
 			}
-			surfaces := sortedUnique(edit.Surfaces)
 			if !slices.Equal(surfaces, sortedUnique(stringValues(r["surfaces"]))) {
 				changed = true
 			}
@@ -292,4 +325,178 @@ func (s *Store) EditRule(id string, edit RuleEdit) (CurationResult, error) {
 		r["updated_at"] = c.stamp()
 		return id, nil, nil
 	})
+}
+
+func checkedDirective(text, id string) (string, error) {
+	directive := normalize(text)
+	privacy := sanitize(directive)
+	if length := utf8.RuneCountInString(directive); length == 0 || length > 240 || !privacy.Accepted || privacy.Excerpt != directive {
+		return "", &CurationError{Code: "invalid_directive", Message: "A directive must be 1 to 240 characters with no private details.", RuleID: id}
+	}
+	return directive, nil
+}
+
+func checkedSurfaces(surfaces []string, id string) ([]string, error) {
+	if err := validateSurfaces(surfaces); err != nil {
+		return nil, &CurationError{Code: "invalid_surfaces", Message: "Surfaces must be a nonempty list of distinct known surfaces.", RuleID: id}
+	}
+	return sortedUnique(surfaces), nil
+}
+
+func (s *Store) MergeRules(merge RuleMerge) (CurationResult, error) {
+	result, err := s.curate("merged", func(c *catalog, _ *generation) (string, []string, error) {
+		retained, merged, err := c.mergeMembers(merge)
+		if err != nil {
+			return "", nil, err
+		}
+		if err := c.reshapeRetained(retained, merged, merge); err != nil {
+			return "", nil, err
+		}
+		stamp := c.stamp()
+		for _, r := range merged {
+			if err := c.absorb(retained, r, stamp); err != nil {
+				return "", nil, err
+			}
+		}
+		retained["updated_at"] = stamp
+		return merge.RetainedID, nil, nil
+	})
+	if err != nil {
+		return CurationResult{}, err
+	}
+	return result, s.repointGuards(merge.MergedIDs, merge.RetainedID)
+}
+
+// mergeMembers finds the retained rule and the rules merged into it.
+func (c *catalog) mergeMembers(merge RuleMerge) (rule, []rule, error) {
+	if len(merge.MergedIDs) == 0 || slices.Contains(merge.MergedIDs, merge.RetainedID) {
+		return nil, nil, &CurationError{Code: "needs_two_rules", Message: "A merge needs a retained rule and at least one other rule.", RuleID: merge.RetainedID}
+	}
+	retained, err := c.liveRule(merge.RetainedID)
+	if err != nil {
+		return nil, nil, err
+	}
+	merged := []rule{}
+	for _, id := range merge.MergedIDs {
+		r, err := c.liveRule(id)
+		if err != nil {
+			return nil, nil, err
+		}
+		merged = append(merged, r)
+	}
+	return retained, merged, nil
+}
+
+// reshapeRetained gives the retained rule the merge's directive, scope and
+// surfaces, refusing a result that duplicates a rule outside the merge.
+func (c *catalog) reshapeRetained(retained rule, merged []rule, merge RuleMerge) error {
+	var err error
+	if merge.Directive != "" {
+		if retained["directive"], err = checkedDirective(merge.Directive, merge.RetainedID); err != nil {
+			return err
+		}
+	}
+	if merge.ScopeKind != "" {
+		if retained["scope"], err = checkedScope(merge.ScopeKind, merge.RepoKey, merge.RetainedID); err != nil {
+			return err
+		}
+	}
+	if merge.Surfaces != nil {
+		if retained["surfaces"], err = checkedSurfaces(merge.Surfaces, merge.RetainedID); err != nil {
+			return err
+		}
+	} else {
+		surfaces := stringValues(retained["surfaces"])
+		for _, r := range merged {
+			surfaces = append(surfaces, stringValues(r["surfaces"])...)
+		}
+		retained["surfaces"] = sortedUnique(surfaces)
+	}
+	return c.refuseDuplicateAtTarget(directiveKey(retained), record(retained["scope"]), append([]string{merge.RetainedID}, merge.MergedIDs...))
+}
+
+// absorb moves r's evidence, curation stamps and predecessors to retained
+// and supersedes r.
+func (c *catalog) absorb(retained, r rule, stamp string) error {
+	observations, err := mapArray(r["observations"])
+	if err != nil {
+		return err
+	}
+	for _, o := range observations {
+		if err := addObservation(retained, o, o["explicit"] == true, c.store.config.Clock()); err != nil {
+			return err
+		}
+	}
+	for _, field := range []string{"accepted_at", "pinned_at"} {
+		if at := textField(r[field]); at != "" && (retained[field] == nil || at < textField(retained[field])) {
+			retained[field] = at
+		}
+	}
+	retained["supersedes"] = sortedUnique(slices.Concat(stringValues(retained["supersedes"]), stringValues(r["supersedes"]), []string{textField(r["id"])}))
+	r["superseded_by"] = retained["id"]
+	r["updated_at"] = stamp
+	c.unlinkConflicts(r)
+	return nil
+}
+
+func (s *Store) repointGuards(fromIDs []string, toID string) error {
+	return withFileLock(s.dataPath("guards.json")+".lock", false, func() error {
+		guards := s.loadGuards()
+		repointed := false
+		for i := range guards {
+			if slices.Contains(fromIDs, guards[i].RuleID) {
+				guards[i].RuleID = toID
+				repointed = true
+			}
+		}
+		if !repointed {
+			return nil
+		}
+		return s.writeGuards(guards)
+	})
+}
+
+func (s *Store) ResolveConflict(keptID string) (CurationResult, error) {
+	retired := []string{}
+	result, err := s.curate("resolved", func(c *catalog, _ *generation) (string, []string, error) {
+		kept, err := c.knownRule(keptID)
+		if err != nil {
+			return "", nil, err
+		}
+		losers := stringValues(kept["conflicts_with"])
+		if len(losers) == 0 {
+			return "", nil, &CurationError{Code: "not_conflicted", Message: "This rule has no conflicts to resolve.", RuleID: keptID}
+		}
+		stamp := c.stamp()
+		for _, id := range losers {
+			loser, err := c.knownRule(id)
+			if err != nil {
+				return "", nil, err
+			}
+			switch {
+			case !importedDefault(loser):
+				loser["retired_at"] = stamp
+				loser["updated_at"] = stamp
+				c.unlinkConflicts(loser)
+				retired = append(retired, id)
+			case importedDefault(kept):
+				return "", nil, &CurationError{Code: "imported_conflict", Message: fmt.Sprintf("Both this rule and %s come from imported packs; neither can be retired here.", id), RuleID: id}
+			default:
+				// An imported rule cannot be retired; superseding it stops it loading.
+				kept["supersedes"] = sortedUnique(append(stringValues(kept["supersedes"]), id))
+			}
+		}
+		c.unlinkConflicts(kept)
+		kept["updated_at"] = stamp
+		return keptID, nil, nil
+	})
+	if err != nil {
+		return CurationResult{}, err
+	}
+	for _, g := range s.loadGuards() {
+		if slices.Contains(retired, g.RuleID) {
+			result.OrphanedGuards = append(result.OrphanedGuards, g.ID)
+		}
+	}
+	return result, nil
 }

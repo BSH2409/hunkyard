@@ -358,3 +358,210 @@ func TestRescopeRule(t *testing.T) {
 		})
 	}
 }
+
+func observedRule(t *testing.T, directive, repoKey, observationID string, surfaces ...string) rule {
+	t.Helper()
+	r := candidateRule(directive, "repository", repoKey, surfaces...)
+	if err := addObservation(r, map[string]any{"id": observationID, "session_key": "s_" + observationID, "repo_key": repoKey}, true, time.Date(2026, 8, 19, 12, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	if err := recomputeRule(r, time.Date(2026, 8, 19, 12, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func conflicted(rules ...rule) {
+	for _, r := range rules {
+		others := []string{}
+		for _, other := range rules {
+			if other["id"] != r["id"] {
+				others = append(others, textField(other["id"]))
+			}
+		}
+		r["conflicts_with"] = others
+	}
+}
+
+func TestMergeRules(t *testing.T) {
+	orion := observedRule(t, "Prefer early returns.", "orion-a1b2c3d4e5f6", "obs_orion", "ruby")
+	milo := observedRule(t, "Prefer early returns.", "milo-a1b2c3d4e5f6", "obs_milo", "api")
+	milo["pinned_at"] = "2026-08-01T09:00:00Z"
+	s := testStore(t)
+	seedRules(t, s, orion, milo)
+	retainedID, mergedID := textField(orion["id"]), textField(milo["id"])
+	result, err := s.MergeRules(RuleMerge{RetainedID: retainedID, MergedIDs: []string{mergedID}, Directive: "Prefer early returns in handlers.", ScopeKind: "global"})
+	if err != nil || result.Action != "merged" || result.RuleID != retainedID {
+		t.Fatalf("merge: %+v %v", result, err)
+	}
+	retained := currentRule(t, s, retainedID)
+	evidence := record(retained["evidence"])
+	if count, _ := integer(evidence["observation_count"]); count != 2 {
+		t.Fatalf("observation_count = %v", evidence["observation_count"])
+	}
+	if count, _ := integer(evidence["repository_count"]); count != 2 {
+		t.Fatalf("repository_count = %v", evidence["repository_count"])
+	}
+	if count, _ := integer(evidence["explicit_count"]); count != 2 {
+		t.Fatalf("explicit_count = %v", evidence["explicit_count"])
+	}
+	if !sameValue(retained["scope"], map[string]any{"kind": "global", "repo_key": nil}) || retained["directive"] != "Prefer early returns in handlers." || !slices.Equal(stringValues(retained["surfaces"]), []string{"api", "ruby"}) {
+		t.Fatalf("retained rule = %v", retained)
+	}
+	if retained["pinned_at"] != "2026-08-01T09:00:00Z" || retained["status"] != "core" {
+		t.Fatalf("retained pin = %v status %v", retained["pinned_at"], retained["status"])
+	}
+	if !slices.Equal(stringValues(retained["supersedes"]), []string{mergedID}) {
+		t.Fatalf("supersedes = %v", retained["supersedes"])
+	}
+	if merged := currentRule(t, s, mergedID); merged["status"] != "superseded" || merged["superseded_by"] != retainedID {
+		t.Fatalf("merged rule = %v", merged)
+	}
+}
+
+func TestMergeUnlinksConflicts(t *testing.T) {
+	first := candidateRule("Prefer early returns.", "global", "", "ruby")
+	second := candidateRule("Prefer guard clauses.", "global", "", "ruby")
+	conflicted(first, second)
+	s := testStore(t)
+	seedRules(t, s, first, second)
+	retainedID := textField(first["id"])
+	if _, err := s.MergeRules(RuleMerge{RetainedID: retainedID, MergedIDs: []string{textField(second["id"])}}); err != nil {
+		t.Fatal(err)
+	}
+	if retained := currentRule(t, s, retainedID); retained["status"] == "conflicted" || len(stringValues(retained["conflicts_with"])) != 0 {
+		t.Fatalf("retained rule = %v", retained)
+	}
+	if merged := currentRule(t, s, textField(second["id"])); len(stringValues(merged["conflicts_with"])) != 0 {
+		t.Fatalf("merged rule = %v", merged)
+	}
+}
+
+func TestMergeRepointsGuards(t *testing.T) {
+	retained := observedRule(t, "Never stage plan files.", "orion-a1b2c3d4e5f6", "obs_orion", "devops")
+	merged := observedRule(t, "Do not commit plan files.", "orion-a1b2c3d4e5f6", "obs_plan", "devops")
+	s := testStore(t)
+	seedRules(t, s, retained, merged)
+	added, err := s.addGuard("staged_paths", textField(merged["id"]), []string{"*-plan.md"}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.MergeRules(RuleMerge{RetainedID: textField(retained["id"]), MergedIDs: []string{textField(merged["id"])}}); err != nil {
+		t.Fatal(err)
+	}
+	guards := s.loadGuards()
+	if len(guards) != 1 || guards[0].ID != added.ID || guards[0].RuleID != retained["id"] {
+		t.Fatalf("guards = %+v", guards)
+	}
+}
+
+func TestMergeRefusals(t *testing.T) {
+	const repo = "orion-a1b2c3d4e5f6"
+	retained := candidateRule("Prefer early returns.", "repository", repo, "ruby")
+	member := candidateRule("Prefer guard clauses.", "repository", repo, "ruby")
+	superseded := candidateRule("Prefer short functions.", "repository", repo, "ruby")
+	superseded["retired_at"] = "2026-08-19T12:00:00Z"
+	imported := teamRule(t, "Return early from handlers.", "api")
+	globalTwin := candidateRule("Prefer early returns.", "global", "", "api")
+	retainedID, memberID := textField(retained["id"]), textField(member["id"])
+	tests := []struct {
+		name       string
+		merge      RuleMerge
+		wantCode   string
+		wantRuleID string
+	}{
+		{name: "no merged rules", merge: RuleMerge{RetainedID: retainedID}, wantCode: "needs_two_rules"},
+		{name: "retained listed as merged", merge: RuleMerge{RetainedID: retainedID, MergedIDs: []string{memberID, retainedID}}, wantCode: "needs_two_rules"},
+		{name: "imported member", merge: RuleMerge{RetainedID: retainedID, MergedIDs: []string{textField(imported["id"])}}, wantCode: "imported_rule", wantRuleID: textField(imported["id"])},
+		{name: "superseded member", merge: RuleMerge{RetainedID: retainedID, MergedIDs: []string{textField(superseded["id"])}}, wantCode: "not_live", wantRuleID: textField(superseded["id"])},
+		{name: "unknown member", merge: RuleMerge{RetainedID: retainedID, MergedIDs: []string{"rule_missing"}}, wantCode: "unknown_rule"},
+		{name: "invalid directive", merge: RuleMerge{RetainedID: retainedID, MergedIDs: []string{memberID}, Directive: strings.Repeat("a", 241)}, wantCode: "invalid_directive"},
+		{name: "invalid surfaces", merge: RuleMerge{RetainedID: retainedID, MergedIDs: []string{memberID}, Surfaces: []string{"cobol"}}, wantCode: "invalid_surfaces"},
+		{name: "invalid scope", merge: RuleMerge{RetainedID: retainedID, MergedIDs: []string{memberID}, ScopeKind: "repository", RepoKey: "Orion"}, wantCode: "invalid_scope"},
+		{name: "duplicate at target", merge: RuleMerge{RetainedID: retainedID, MergedIDs: []string{memberID}, ScopeKind: "global"}, wantCode: "duplicate_at_target", wantRuleID: textField(globalTwin["id"])},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := testStore(t)
+			seedRules(t, s, retained, member, superseded, imported, globalTwin)
+			before, err := s.loadCurrent()
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = s.MergeRules(tt.merge)
+			var refusal *CurationError
+			if !errors.As(err, &refusal) || refusal.Code != tt.wantCode || (tt.wantRuleID != "" && refusal.RuleID != tt.wantRuleID) {
+				t.Fatalf("err = %#v, want %s naming %q", err, tt.wantCode, tt.wantRuleID)
+			}
+			if after, err := s.loadCurrent(); err != nil || after.ID != before.ID {
+				t.Fatalf("a refused merge committed a generation: %v", err)
+			}
+		})
+	}
+}
+
+func TestResolveConflict(t *testing.T) {
+	t.Run("personal pair", func(t *testing.T) {
+		kept := personalRule(t, "Prefer early returns.", "ruby")
+		loser := personalRule(t, "Prefer single exits.", "ruby")
+		conflicted(kept, loser)
+		s := testStore(t)
+		seedRules(t, s, kept, loser)
+		keptID, loserID := textField(kept["id"]), textField(loser["id"])
+		if err := s.writeGuards([]guard{{ID: "g_loser", Kind: "staged_paths", RuleID: loserID, Patterns: []string{"*-plan.md"}}, {ID: "g_kept", Kind: "staged_paths", RuleID: keptID, Patterns: []string{"*.tmp"}}}); err != nil {
+			t.Fatal(err)
+		}
+		result, err := s.ResolveConflict(keptID)
+		if err != nil || result.Action != "resolved" || result.RuleID != keptID {
+			t.Fatalf("resolve: %+v %v", result, err)
+		}
+		if !slices.Equal(result.OrphanedGuards, []string{"g_loser"}) {
+			t.Fatalf("orphaned guards = %v", result.OrphanedGuards)
+		}
+		if resolved := currentRule(t, s, keptID); resolved["status"] != "active" || len(stringValues(resolved["conflicts_with"])) != 0 {
+			t.Fatalf("kept rule = %v", resolved)
+		}
+		if retired := currentRule(t, s, loserID); retired["status"] != "superseded" || retired["retired_at"] == nil || len(stringValues(retired["conflicts_with"])) != 0 {
+			t.Fatalf("losing rule = %v", retired)
+		}
+		if _, err := s.ResolveConflict(keptID); curationCode(err) != "not_conflicted" {
+			t.Fatalf("resolving a rule without conflicts: %v", err)
+		}
+	})
+	t.Run("imported loser", func(t *testing.T) {
+		kept := personalRule(t, "Prefer table tests in Go.", "testing")
+		imported := teamRule(t, "Prefer one test per case.", "testing")
+		conflicted(kept, imported)
+		s := testStore(t)
+		seedRules(t, s, kept, imported)
+		keptID, importedID := textField(kept["id"]), textField(imported["id"])
+		if _, err := s.ResolveConflict(keptID); err != nil {
+			t.Fatal(err)
+		}
+		resolved := currentRule(t, s, keptID)
+		if !slices.Equal(stringValues(resolved["supersedes"]), []string{importedID}) || len(stringValues(resolved["conflicts_with"])) != 0 {
+			t.Fatalf("kept rule = %v", resolved)
+		}
+		if loser := currentRule(t, s, importedID); loser["origin"] != "team_pack" || loser["retired_at"] != nil {
+			t.Fatalf("imported rule = %v", loser)
+		}
+		current, err := s.loadCurrent()
+		if err != nil {
+			t.Fatal(err)
+		}
+		selection := selectPersona(current.Rules.rules, "write tests", "")
+		if !slices.Contains(selection.RuleIDs, keptID) || slices.Contains(selection.RuleIDs, importedID) {
+			t.Fatalf("selected %v", selection.RuleIDs)
+		}
+	})
+	t.Run("imported pair", func(t *testing.T) {
+		kept := teamRule(t, "Prefer table tests in Go.", "testing")
+		loser := teamRule(t, "Prefer one test per case.", "testing")
+		conflicted(kept, loser)
+		s := testStore(t)
+		seedRules(t, s, kept, loser)
+		if _, err := s.ResolveConflict(textField(kept["id"])); curationCode(err) != "imported_conflict" {
+			t.Fatalf("resolving between imported rules: %v", err)
+		}
+	})
+}
