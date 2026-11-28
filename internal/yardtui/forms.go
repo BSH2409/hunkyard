@@ -1,0 +1,285 @@
+package yardtui
+
+import (
+	"slices"
+	"strings"
+	"unicode"
+
+	"github.com/BSH2409/hunkyard/internal/preferences"
+)
+
+type formKind string
+
+const (
+	formSearch   formKind = "search"
+	formEdit     formKind = "edit"
+	formSurfaces formKind = "surfaces"
+	formRescope  formKind = "rescope"
+	formRetire   formKind = "retire"
+	formMerge    formKind = "merge"
+	formCreate   formKind = "create"
+)
+
+// formStep is the widget the form shows now: a one-line editor, a chooser
+// over members or scopes, a surfaces checklist, or a y/n confirmation.
+type formStep string
+
+const (
+	stepText     formStep = "text"
+	stepRetained formStep = "retained"
+	stepScope    formStep = "scope"
+	stepSurfaces formStep = "surfaces"
+	stepConfirm  formStep = "confirm"
+)
+
+var declinedMessages = map[formKind]string{
+	formRetire: "Rule not retired.",
+	formMerge:  "Rules not merged.",
+	formCreate: "Rule not created.",
+}
+
+type scope struct{ kind, repoKey string }
+
+func scopeOf(rule preferences.InventoryRule) scope {
+	return scope{rule.ScopeKind, rule.RepoKey}
+}
+
+// form is an open dialog; the zero form (empty kind) means none is open.
+type form struct {
+	kind          formKind
+	step          formStep
+	ruleID        string // the rule being changed
+	observationID string
+	input         string                    // stepText
+	members       []string                  // stepRetained: the rules being merged
+	retained      preferences.InventoryRule // merge, once chosen
+	scopes        []scope                   // stepScope options
+	options       []string                  // stepSurfaces options
+	checked       []string                  // stepSurfaces: sorted checked options
+	choice        int                       // cursor of stepRetained, stepScope and stepSurfaces
+	directive     string                    // merge and create, once confirmed
+	scope         scope                     // merge: prefilled from the suggestion until chosen; create: chosen
+	fromMarks     bool                      // a merge of marked rules clears the marks
+}
+
+func (f form) choiceCount() int {
+	switch f.step {
+	case stepRetained:
+		return len(f.members)
+	case stepScope:
+		return len(f.scopes)
+	}
+	return len(f.options)
+}
+
+func (m Model) updateForm(key Key) (Model, *Effect) {
+	name := keyName(key)
+	switch {
+	case name == "esc":
+		m.form = form{}
+	case m.form.step == stepText:
+		return m.updateEditor(key)
+	case m.form.step == stepConfirm:
+		return m.updateConfirm(name)
+	case name == "enter":
+		return m.advance()
+	case name == " " && m.form.step == stepSurfaces && len(m.form.options) > 0:
+		m.form.checked = toggled(m.form.checked, m.form.options[m.form.choice])
+	default:
+		m.form.choice = movedCursor(m.form.choice, m.form.choiceCount(), name)
+	}
+	return m, nil
+}
+
+func (m Model) updateEditor(key Key) (Model, *Effect) {
+	switch {
+	case key.Name == "enter":
+		return m.advance()
+	case key.Name == "backspace":
+		runes := []rune(m.form.input)
+		m.form.input = string(runes[:max(0, len(runes)-1)])
+	case key.Name == "" && unicode.IsPrint(key.Rune):
+		m.form.input += string(key.Rune)
+	}
+	return m, nil
+}
+
+func (m Model) updateConfirm(name string) (Model, *Effect) {
+	switch name {
+	case "y":
+		return m.advance()
+	case "n":
+		m.message = declinedMessages[m.form.kind]
+		m.form = form{}
+	}
+	return m, nil
+}
+
+// advance confirms the current step: it ends the form with an effect or
+// moves it to its next step.
+func (m Model) advance() (Model, *Effect) {
+	f := m.form
+	switch {
+	case f.step == stepText && f.kind != formSearch && strings.TrimSpace(f.input) == "":
+		m.message = "A directive cannot be empty."
+		return m, nil
+	case f.step == stepSurfaces && len(f.checked) == 0:
+		m.message = "Choose at least one surface."
+		return m, nil
+	}
+	switch f.kind {
+	case formSearch:
+		m.search, m.ruleCursor, m.form = f.input, 0, form{}
+		return m, nil
+	case formEdit:
+		return m.finished(Effect{Kind: effectEdit, RuleID: f.ruleID, Edit: preferences.RuleEdit{Directive: strings.TrimSpace(f.input)}})
+	case formSurfaces:
+		return m.finished(Effect{Kind: effectEdit, RuleID: f.ruleID, Edit: preferences.RuleEdit{Surfaces: slices.Clone(f.checked)}})
+	case formRescope:
+		chosen := f.scopes[f.choice]
+		return m.finished(Effect{Kind: effectRescope, RuleID: f.ruleID, ScopeKind: chosen.kind, RepoKey: chosen.repoKey})
+	case formRetire:
+		return m.finished(Effect{Kind: effectRetire, RuleID: f.ruleID})
+	case formMerge:
+		return m.advanceMerge()
+	}
+	return m.advanceCreate()
+}
+
+func (m Model) finished(effect Effect) (Model, *Effect) {
+	m.form = form{}
+	return m, &effect
+}
+
+func (m Model) startMarkedMerge() Model {
+	members := []string{}
+	for _, rule := range m.inventory.Rules {
+		if m.isMarked(rule.ID) {
+			members = append(members, rule.ID)
+		}
+	}
+	m = m.startMerge(members, "", scope{})
+	m.form.fromMarks = m.form.kind == formMerge
+	return m
+}
+
+// startMerge opens the merge form with retainID chosen; an empty prefill
+// scope means the retained rule's.
+func (m Model) startMerge(members []string, retainID string, prefill scope) Model {
+	if len(members) < 2 {
+		m.message = "A merge needs at least two rules; mark them with space."
+		return m
+	}
+	m.form = form{
+		kind:    formMerge,
+		step:    stepRetained,
+		members: slices.Clone(members),
+		choice:  max(0, slices.Index(members, retainID)),
+		scopes:  m.scopeChoices(),
+		scope:   prefill,
+	}
+	return m
+}
+
+func (m Model) advanceMerge() (Model, *Effect) {
+	f := &m.form
+	switch f.step {
+	case stepRetained:
+		retained, ok := m.rule(f.members[f.choice])
+		if !ok {
+			m.message, m.form = "This rule is gone; press r to reload.", form{}
+			return m, nil
+		}
+		f.retained, f.input, f.step = retained, retained.Directive, stepText
+	case stepText:
+		if f.scope == (scope{}) {
+			f.scope = scopeOf(f.retained)
+		}
+		f.directive, f.choice, f.step = strings.TrimSpace(f.input), scopeIndex(f.scopes, f.scope), stepScope
+	case stepScope:
+		f.scope, f.step = f.scopes[f.choice], stepConfirm
+	case stepConfirm:
+		merge := preferences.RuleMerge{RetainedID: f.retained.ID}
+		for _, id := range f.members {
+			if id != f.retained.ID {
+				merge.MergedIDs = append(merge.MergedIDs, id)
+			}
+		}
+		if f.directive != f.retained.Directive {
+			merge.Directive = f.directive
+		}
+		if f.scope != scopeOf(f.retained) {
+			merge.ScopeKind, merge.RepoKey = f.scope.kind, f.scope.repoKey
+		}
+		if f.fromMarks {
+			m.marks = nil
+		}
+		return m.finished(Effect{Kind: effectMerge, Merge: merge})
+	}
+	return m, nil
+}
+
+// startCreate prefills the new rule: the excerpt as directive, the
+// observation's repository (when it has one) as scope, and its suggested
+// surfaces.
+func (m Model) startCreate(observationID string) Model {
+	index := slices.IndexFunc(m.inventory.Observations, func(o preferences.InventoryObservation) bool { return o.ID == observationID })
+	if index < 0 {
+		m.message = "This observation is gone; press r to reload."
+		return m
+	}
+	observation := m.inventory.Observations[index]
+	scopes := []scope{{kind: "global"}}
+	if observation.RepoKey != "" {
+		scopes = append(scopes, scope{"repository", observation.RepoKey})
+	}
+	m.form = form{
+		kind:          formCreate,
+		step:          stepText,
+		observationID: observationID,
+		input:         observation.Excerpt,
+		scopes:        scopes,
+		choice:        len(scopes) - 1,
+		options:       m.surfaceChoices(observation.SuggestedSurfaces),
+		checked:       sortedUnique(observation.SuggestedSurfaces),
+	}
+	return m
+}
+
+func (m Model) advanceCreate() (Model, *Effect) {
+	f := &m.form
+	switch f.step {
+	case stepText:
+		f.directive, f.step = strings.TrimSpace(f.input), stepScope
+	case stepScope:
+		f.scope, f.choice, f.step = f.scopes[f.choice], 0, stepSurfaces
+	case stepSurfaces:
+		f.step = stepConfirm
+	case stepConfirm:
+		return m.finished(Effect{Kind: effectCreate, ObservationID: f.observationID, NewRule: preferences.ObservationRule{
+			ObservationID: f.observationID,
+			Directive:     f.directive,
+			ScopeKind:     f.scope.kind,
+			RepoKey:       f.scope.repoKey,
+			Surfaces:      slices.Clone(f.checked),
+		}})
+	}
+	return m, nil
+}
+
+// scopeChoices is global, then each known repository.
+func (m Model) scopeChoices() []scope {
+	scopes := []scope{{kind: "global"}}
+	for _, repoKey := range m.inventory.Repositories {
+		scopes = append(scopes, scope{"repository", repoKey})
+	}
+	return scopes
+}
+
+func scopeIndex(scopes []scope, target scope) int {
+	return max(0, slices.Index(scopes, target))
+}
+
+func (m Model) surfaceChoices(own []string) []string {
+	return sortedUnique(append(m.surfacesInUse(), own...))
+}
