@@ -161,7 +161,7 @@ func validateRule(r rule) error {
 	if r == nil {
 		return invalidRecord("rule must be a hash")
 	}
-	if err := exactFields(r, strings.Fields("created_at directive evidence examples id observations origin scope status surfaces updated_at"), strings.Fields("conflicts_with load_tier pack retired_at source_pack source_ref superseded_by supersedes")); err != nil {
+	if err := exactFields(r, strings.Fields("created_at directive evidence examples id observations origin scope status surfaces updated_at"), strings.Fields("accepted_at conflicts_with load_tier pack pinned_at retired_at source_pack source_ref superseded_by supersedes")); err != nil {
 		return err
 	}
 	if id, ok := r["id"].(string); !ok || !generationIDPattern.MatchString(id) {
@@ -185,7 +185,7 @@ func validateRule(r rule) error {
 	if !ok || !slices.Contains([]string{"active", "candidate", "conflicted", "core", "dormant", "superseded"}, status) {
 		return invalidRecord("invalid status")
 	}
-	for _, field := range []string{"created_at", "updated_at", "retired_at"} {
+	for _, field := range []string{"created_at", "updated_at", "retired_at", "accepted_at", "pinned_at"} {
 		if value, ok := r[field]; ok {
 			if err := validateTimestamp(value); err != nil {
 				return err
@@ -401,6 +401,8 @@ func recomputeRule(r rule, now time.Time) error {
 	conflicts, _ := stringArray(r["conflicts_with"])
 	_, retired := r["retired_at"]
 	_, superseded := r["superseded_by"]
+	_, accepted := r["accepted_at"]
+	_, pinned := r["pinned_at"]
 	updated, _ := time.Parse(time.RFC3339Nano, fmt.Sprint(r["updated_at"]))
 	switch {
 	case retired || superseded:
@@ -409,9 +411,11 @@ func recomputeRule(r rule, now time.Time) error {
 		r["status"] = "conflicted"
 	case importedDefault(r):
 		r["status"] = "active"
+	case pinned:
+		r["status"] = "core"
 	case len(unique) >= 5 && len(sessions) >= 3 && globalReady:
 		r["status"] = "core"
-	case explicit > 0 || len(sessions) >= 2 && globalReady:
+	case accepted || explicit > 0 || len(sessions) >= 2 && globalReady:
 		r["status"] = "active"
 	case now.Sub(updated) >= 180*24*time.Hour:
 		r["status"] = "dormant"

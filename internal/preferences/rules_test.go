@@ -122,6 +122,56 @@ func TestRuleCoreDormancyAndRetirement(t *testing.T) {
 	}
 }
 
+func TestRecomputeRuleCurationFields(t *testing.T) {
+	now := time.Date(2026, 8, 19, 12, 0, 0, 0, time.UTC)
+	stamp := now.Format(time.RFC3339)
+	idle := now.Add(-200 * 24 * time.Hour).Format(time.RFC3339)
+	scope := map[string]any{"kind": "global", "repo_key": nil}
+	for _, tc := range []struct {
+		name   string
+		fields map[string]any
+		want   string
+	}{
+		{"plain", map[string]any{}, "candidate"},
+		{"accepted", map[string]any{"accepted_at": stamp}, "active"},
+		{"pinned", map[string]any{"pinned_at": stamp}, "core"},
+		{"pinned and retired", map[string]any{"pinned_at": stamp, "retired_at": stamp}, "superseded"},
+		{"pinned and conflicted", map[string]any{"pinned_at": stamp, "conflicts_with": []string{"rule_x"}}, "conflicted"},
+		{"accepted, idle 200 days", map[string]any{"accepted_at": stamp, "updated_at": idle}, "active"},
+		{"idle 200 days", map[string]any{"updated_at": idle}, "dormant"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRule("Prefer early returns over nested conditionals.", scope, []string{"ruby"}, "inferred", now)
+			for field, value := range tc.fields {
+				r[field] = value
+			}
+			if err := recomputeRule(r, now); err != nil {
+				t.Fatal(err)
+			}
+			if r["status"] != tc.want {
+				t.Fatalf("status = %v, want %s", r["status"], tc.want)
+			}
+			for field, count := range r["evidence"].(map[string]any) {
+				if count != 0 {
+					t.Fatalf("evidence %s = %v, want 0", field, count)
+				}
+			}
+		})
+	}
+	for _, invalid := range []map[string]any{{"pinned_at": "yesterday"}, {"accepted_at": 5}} {
+		r := newRule("Prefer early returns over nested conditionals.", scope, []string{"ruby"}, "inferred", now)
+		if err := recomputeRule(r, now); err != nil {
+			t.Fatal(err)
+		}
+		for field, value := range invalid {
+			r[field] = value
+		}
+		if err := validateRule(r); err == nil {
+			t.Fatalf("validateRule accepted %v", invalid)
+		}
+	}
+}
+
 func TestRuleGraphRejectsInvalidEdges(t *testing.T) {
 	for _, kind := range []string{"cycle", "inverse-cycle", "self-conflict", "unknown-conflict", "one-way-conflict", "active-conflict"} {
 		t.Run(kind, func(t *testing.T) {
