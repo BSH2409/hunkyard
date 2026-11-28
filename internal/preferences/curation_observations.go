@@ -1,0 +1,76 @@
+package preferences
+
+import (
+	"fmt"
+	"slices"
+)
+
+// ObservationRule makes a rule from a pending observation.
+type ObservationRule struct {
+	ObservationID, Directive, ScopeKind, RepoKey string
+	Surfaces                                     []string
+}
+
+func (s *Store) IgnoreObservation(id string) (CurationResult, error) {
+	return s.curate("ignored", func(_ *catalog, current *generation) (string, []string, error) {
+		if _, err := s.unprocessedObservation(id, current); err != nil {
+			return "", nil, err
+		}
+		return "", []string{id}, nil
+	})
+}
+
+func (s *Store) CreateRuleFromObservation(input ObservationRule) (CurationResult, error) {
+	return s.curate("created", func(c *catalog, current *generation) (string, []string, error) {
+		fields, err := s.unprocessedObservation(input.ObservationID, current)
+		if err != nil {
+			return "", nil, err
+		}
+		directive, err := checkedDirective(input.Directive, "")
+		if err != nil {
+			return "", nil, err
+		}
+		repoKey := input.RepoKey
+		if input.ScopeKind == "repository" && repoKey == "" {
+			repoKey = textField(fields["repo_key"])
+		}
+		scope, err := checkedScope(input.ScopeKind, repoKey, "")
+		if err != nil {
+			return "", nil, err
+		}
+		surfaces, err := checkedSurfaces(input.Surfaces, "")
+		if err != nil {
+			return "", nil, err
+		}
+		created, err := c.upsertExplicit(fields, directive, scope, surfaces)
+		if err != nil {
+			return "", nil, err
+		}
+		return textField(created["id"]), []string{input.ObservationID}, nil
+	})
+}
+
+// unprocessedObservation returns the fields of the pending observation id,
+// refusing one that is not pending or already processed.
+func (s *Store) unprocessedObservation(id string, current *generation) (map[string]any, error) {
+	var fields map[string]any
+	err := withFileLock(s.dataPath("observations", ".pending.lock"), false, func() error {
+		entries, err := s.pending(false)
+		if err != nil {
+			return err
+		}
+		for _, entry := range entries {
+			if textField(entry["id"]) == id {
+				fields = entry
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if fields == nil || slices.Contains(current.ProcessedIDs, id) {
+		return nil, &CurationError{Code: "unknown_observation", Message: fmt.Sprintf("No pending observation has the ID %s.", id)}
+	}
+	return fields, nil
+}
