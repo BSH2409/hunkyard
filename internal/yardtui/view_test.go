@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
@@ -92,8 +91,6 @@ func TestViewNarrowStacksDetail(t *testing.T) {
 }
 
 func TestViewFitsAnyTerminal(t *testing.T) {
-	stale := fixtureInventory()
-	stale.Rules[0].UpdatedAt = time.Now().Add(-40 * 24 * time.Hour).Format(time.RFC3339Nano)
 	modes := []struct {
 		name string
 		keys []Key
@@ -113,7 +110,7 @@ func TestViewFitsAnyTerminal(t *testing.T) {
 	}
 	sizes := [][2]int{{0, 0}, {0, 5}, {5, 0}, {-1, -1}, {1, 1}, {10, 3}, {20, 5}, {80, 24}, {99, 30}, {100, 30}, {300, 100}}
 	for _, mode := range modes {
-		m, _ := press(NewModel(stale), mode.keys)
+		m, _ := press(NewModel(fixtureInventory()), mode.keys)
 		for _, size := range sizes {
 			width, height := size[0], size[1]
 			t.Run(fmt.Sprintf("%s %dx%d", mode.name, width, height), func(t *testing.T) {
@@ -221,6 +218,9 @@ func TestViewHeaderMarksActiveTab(t *testing.T) {
 	if header := m.View(120, 30)[0]; !strings.Contains(header, ansiReverse+" Rules 5 ") {
 		t.Fatalf("rules header = %q", header)
 	}
+	if header := stripANSI(NewModel(fixtureInventory()).View(120, 30)[0]); !strings.Contains(header, "Rules 9 ") {
+		t.Fatalf("header = %q, want the 9 live rules of 11", header)
+	}
 }
 
 func TestViewScrollsToCursor(t *testing.T) {
@@ -263,7 +263,7 @@ func TestViewShows(t *testing.T) {
 
 	stale := fixtureInventory()
 	stale.Rules[0].RepoKey, stale.Rules[0].ScopeKind = repoA, "repository"
-	stale.Rules[0].UpdatedAt = time.Now().Add(-87*24*time.Hour - time.Hour).Format(time.RFC3339Nano)
+	stale.Suggestions[3].AgeDays = 87
 
 	tests := []struct {
 		name       string
@@ -294,7 +294,7 @@ func TestViewShows(t *testing.T) {
 			want: []string{`status: candidate  scope: milo  surface: architecture  search: "dir"`},
 		},
 		{name: "default filter line", keys: keys("2"), want: []string{"status: live  scope: all  surface: all"}, wantNot: []string{"search:"}},
-		{name: "inbox rows", want: []string{"CONFLICT   2 rules · global", "DUPLICATE  2 rules · global, orion", `PENDING    "tabs"`, "STALE"}},
+		{name: "inbox rows", want: []string{"CONFLICT   2 rules · global", "DUPLICATE  2 rules · global, orion", `PENDING    "tabs"`, "STALE      31d · global"}},
 		{name: "stale age", inventory: &stale, want: []string{"STALE      87d · milo"}},
 		{name: "conflict detail marks the member", keys: keys("1 tab"), want: []string{"▸ Directive of r-conf2", "  Directive of r-conf1"}},
 		{name: "observation detail", keys: keys("1 j j"), want: []string{`"tabs"`}},

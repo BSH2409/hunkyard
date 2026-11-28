@@ -33,15 +33,24 @@ const pageStep = 10
 const readOnlyMessage = "imported rules are read-only"
 
 var statusFilters = []struct {
-	name     string
-	statuses []string // nil: every status
+	name    string
+	matches func(preferences.InventoryRule) bool
 }{
-	{"live", []string{"candidate", "active", "core", "conflicted", "dormant"}},
-	{"candidate", []string{"candidate", "dormant"}},
-	{"active", []string{"active"}},
-	{"core", []string{"core"}},
-	{"retired", []string{"superseded"}},
-	{"all", nil},
+	{"live", isLive},
+	{"candidate", hasStatus("candidate", "dormant")},
+	{"active", hasStatus("active")},
+	{"core", hasStatus("core")},
+	{"retired", func(rule preferences.InventoryRule) bool { return !isLive(rule) }},
+	{"all", func(preferences.InventoryRule) bool { return true }},
+}
+
+// isLive is false for a rule retired or merged into another.
+func isLive(rule preferences.InventoryRule) bool {
+	return rule.Status != "superseded"
+}
+
+func hasStatus(statuses ...string) func(preferences.InventoryRule) bool {
+	return func(rule preferences.InventoryRule) bool { return slices.Contains(statuses, rule.Status) }
 }
 
 var ruleKeys = []string{"a", "g", "e", "s", "p", "x", "u", " ", "m"}
@@ -250,9 +259,8 @@ func (m Model) visibleRules() []preferences.InventoryRule {
 }
 
 func (m Model) isVisible(rule preferences.InventoryRule) bool {
-	statuses := statusFilters[m.statusFilter].statuses
 	query := strings.ToLower(m.search)
-	return (statuses == nil || slices.Contains(statuses, rule.Status)) &&
+	return statusFilters[m.statusFilter].matches(rule) &&
 		(m.scopeFilter == "" || m.scopeFilter == "global" && rule.ScopeKind == "global" || rule.ScopeKind == "repository" && rule.RepoKey == m.scopeFilter) &&
 		(m.surfaceFilter == "" || slices.Contains(rule.Surfaces, m.surfaceFilter)) &&
 		(strings.Contains(strings.ToLower(rule.Directive), query) || strings.Contains(strings.ToLower(rule.ID), query))

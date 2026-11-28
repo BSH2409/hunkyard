@@ -3,11 +3,9 @@ package yardtui
 import (
 	"cmp"
 	"fmt"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
@@ -20,40 +18,11 @@ const (
 	kindWidth       = 10
 	maxScopeWidth   = 16
 	maxExamples     = 2
-	helpIndent      = 11
-	hintGap         = "   "
 )
-
-type keyHint struct{ key, label string }
 
 type field struct{ label, value string }
 
 var kindLabels = map[string]string{"conflict": "CONFLICT", "duplicate": "DUPLICATE", "observation": "PENDING", "stale_candidate": "STALE"}
-
-// inboxKeys mirrors the actions updateInbox accepts for each suggestion kind.
-var inboxKeys = []struct{ kind, key, label string }{
-	{"conflict", "c", "keep selected"},
-	{"conflict", "tab", "next member"},
-	{"duplicate", "m", "merge"},
-	{"duplicate", "d", "keep separate"},
-	{"observation", "n", "new rule"},
-	{"observation", "i", "ignore"},
-	{"stale_candidate", "a", "accept"},
-	{"stale_candidate", "x", "retire"},
-}
-
-var ruleKeyLabels = map[string]string{"a": "accept", "g": "rescope", "e": "edit", "s": "surfaces", "p": "pin", "x": "retire", "u": "restore", " ": "mark", "m": "merge"}
-
-var (
-	filterHints  = []keyHint{{"t", "status"}, {"o", "scope"}, {"f", "surface"}, {"/", "search"}}
-	globalHints  = []keyHint{{"1", "inbox"}, {"2", "rules"}, {"r", "reload"}, {"?", "help"}, {"q", "quit"}}
-	chooserHints = []keyHint{{"↑↓", "move"}, {"enter", "choose"}, {"esc", "cancel"}}
-	formHints    = map[formStep][]keyHint{
-		stepText:     {{"enter", "confirm"}, {"esc", "cancel"}},
-		stepSurfaces: {{"space", "toggle"}, {"enter", "confirm"}, {"esc", "cancel"}},
-		stepConfirm:  {{"y", "yes"}, {"n", "no"}, {"esc", "cancel"}},
-	}
-)
 
 var formTitles = map[formKind]string{
 	formSearch: "Search rules", formEdit: "Edit directive", formSurfaces: "Surfaces", formRescope: "Rescope",
@@ -122,7 +91,7 @@ func (m Model) View(width, height int) []string {
 	if width <= 0 {
 		return make([]string, height)
 	}
-	entries, cursor, empty := m.listEntries(time.Now())
+	entries, cursor, empty := m.listEntries()
 	l := newLayout(width)
 	listLength := max(1, len(entries))
 	if m.showHelp {
@@ -146,7 +115,7 @@ func (m Model) View(width, height int) []string {
 		screen = append(screen, l.ruleLine(width, "┴", ""))
 	}
 	if height > 1 {
-		screen = append(screen, m.footer())
+		screen = append(screen, m.footer(width))
 	}
 	rendered := make([]string, len(screen))
 	for i, ln := range screen {
@@ -180,7 +149,7 @@ func (m Model) body(l layout, width int, list []line) []line {
 }
 
 func (m Model) header(width int) line {
-	header := line{{text: " Preference Yard  "}, tabLabel("Inbox", len(m.inventory.Suggestions), m.tab == tabInbox), {text: " "}, tabLabel("Rules", len(m.inventory.Rules), m.tab == tabRules)}
+	header := line{{text: " Preference Yard  "}, tabLabel("Inbox", len(m.inventory.Suggestions), m.tab == tabInbox), {text: " "}, tabLabel("Rules", m.liveRuleCount(), m.tab == tabRules)}
 	room := width - lineWidth(header) - 3
 	generation := "generation " + m.inventory.GenerationID
 	if textWidth(generation) > room {
@@ -191,6 +160,16 @@ func (m Model) header(width int) line {
 	}
 	gap := strings.Repeat(" ", width-lineWidth(header)-textWidth(generation)-1)
 	return append(header, span{text: gap}, span{text: generation, attr: ansiDim})
+}
+
+func (m Model) liveRuleCount() int {
+	count := 0
+	for _, rule := range m.inventory.Rules {
+		if isLive(rule) {
+			count++
+		}
+	}
+	return count
 }
 
 func tabLabel(name string, count int, active bool) span {
@@ -225,10 +204,10 @@ func labelledRule(width int, label string) string {
 
 // listEntries is the text of every list row without the cursor column, the
 // cursor, and what an empty list says.
-func (m Model) listEntries(now time.Time) (entries []string, cursor int, empty string) {
+func (m Model) listEntries() (entries []string, cursor int, empty string) {
 	if m.tab == tabInbox {
 		for _, suggestion := range m.inventory.Suggestions {
-			entries = append(entries, padRight(cmp.Or(kindLabels[suggestion.Kind], strings.ToUpper(suggestion.Kind)), kindWidth)+" "+m.suggestionSummary(suggestion, now))
+			entries = append(entries, padRight(cmp.Or(kindLabels[suggestion.Kind], strings.ToUpper(suggestion.Kind)), kindWidth)+" "+m.suggestionSummary(suggestion))
 		}
 		return entries, m.inboxCursor, "Nothing to review"
 	}
@@ -252,7 +231,7 @@ func (m Model) listEntries(now time.Time) (entries []string, cursor int, empty s
 	return entries, m.ruleCursor, "No rules match the filters"
 }
 
-func (m Model) suggestionSummary(suggestion preferences.Suggestion, now time.Time) string {
+func (m Model) suggestionSummary(suggestion preferences.Suggestion) string {
 	switch suggestion.Kind {
 	case "observation":
 		observation := m.observation(suggestion.ObservationID)
@@ -262,10 +241,7 @@ func (m Model) suggestionSummary(suggestion preferences.Suggestion, now time.Tim
 		if !ok {
 			return ""
 		}
-		if updated, err := time.Parse(time.RFC3339Nano, rule.UpdatedAt); err == nil {
-			return strconv.Itoa(int(now.Sub(updated)/(24*time.Hour))) + "d · " + scopeName(scopeOf(rule))
-		}
-		return scopeName(scopeOf(rule))
+		return strconv.Itoa(suggestion.AgeDays) + "d · " + scopeName(scopeOf(rule))
 	}
 	scopes := []string{}
 	for _, id := range suggestion.RuleIDs {
@@ -337,68 +313,6 @@ func (m Model) listArea(entries []string, cursor int, empty string, width, rows 
 // the cursor sits in the middle unless an end of the list is in view.
 func windowStart(cursor, count, rows int) int {
 	return max(0, min(cursor-rows/2, count-rows))
-}
-
-// helpLines is the key table: one section per inbox kind, then the rule,
-// filter and global keys, each section packed into as few lines as fit.
-func helpLines(width int) []line {
-	type section struct {
-		heading string
-		hints   []keyHint
-	}
-	sections := []section{}
-	for _, k := range inboxKeys {
-		if heading := kindLabels[k.kind]; len(sections) == 0 || sections[len(sections)-1].heading != heading {
-			sections = append(sections, section{heading: heading})
-		}
-		last := &sections[len(sections)-1]
-		last.hints = append(last.hints, keyHint{k.key, k.label})
-	}
-	ruleHints := []keyHint{}
-	for _, key := range ruleKeys {
-		ruleHints = append(ruleHints, keyHint{key, ruleKeyLabels[key]})
-	}
-	anywhere := append(slices.Clone(globalHints), keyHint{"esc", "leave a form"}, keyHint{"ctrl+c", "quit"})
-	sections = append(sections, section{"Rules", ruleHints}, section{"Filters", filterHints}, section{"Anywhere", anywhere})
-	lines := []line{}
-	for _, s := range sections {
-		for i, text := range packHints(s.hints, width-helpIndent) {
-			head := span{text: strings.Repeat(" ", helpIndent)}
-			if i == 0 {
-				head = span{text: padRight(" "+s.heading, helpIndent), attr: ansiDim}
-			}
-			lines = append(lines, line{head, {text: text}})
-		}
-	}
-	return lines
-}
-
-// packHints joins hints into lines of at most width cells without
-// splitting a key from its label.
-func packHints(hints []keyHint, width int) []string {
-	lines := []string{}
-	current := ""
-	for _, hint := range hints {
-		text := keyDisplay(hint.key) + " " + hint.label
-		if current != "" && textWidth(current)+len(hintGap)+textWidth(text) > width {
-			lines, current = append(lines, current), ""
-		}
-		if current != "" {
-			current += hintGap
-		}
-		current += text
-	}
-	if current != "" {
-		lines = append(lines, current)
-	}
-	return lines
-}
-
-func keyDisplay(key string) string {
-	if key == " " {
-		return "space"
-	}
-	return key
 }
 
 func (m Model) areaLines(width, rows int) []line {
@@ -594,70 +508,4 @@ func (m Model) choiceLines(rows int) []line {
 		lines = append(lines, plain("  "+texts[i]))
 	}
 	return lines
-}
-
-func (m Model) footer() line {
-	if m.message != "" {
-		return plain(" " + m.message)
-	}
-	return dim(" " + strings.Join(packHints(m.footerHints(), math.MaxInt), hintGap))
-}
-
-func (m Model) footerHints() []keyHint {
-	switch {
-	case m.showHelp:
-		return []keyHint{{"any key", "closes help"}}
-	case m.form.kind != "" && formHints[m.form.step] != nil:
-		return formHints[m.form.step]
-	case m.form.kind != "":
-		return chooserHints
-	}
-	hints := m.itemHints()
-	if m.tab == tabRules {
-		hints = append(hints, filterHints...)
-	}
-	return append(hints, globalHints...)
-}
-
-// itemHints lists the keys the selected item accepts, asking the model's
-// own refusal rules.
-func (m Model) itemHints() []keyHint {
-	hints := []keyHint{}
-	if m.tab == tabRules {
-		rule, ok := m.selectedRule()
-		if !ok {
-			return hints
-		}
-		for _, key := range ruleKeys {
-			if ruleKeyRefusal(rule, key) != "" || key == "m" && len(m.marks) < 2 {
-				continue
-			}
-			hints = append(hints, keyHint{key, ruleKeyLabel(rule, key, m.isMarked(rule.ID))})
-		}
-		return hints
-	}
-	suggestion, ok := m.selectedSuggestion()
-	if !ok {
-		return hints
-	}
-	for _, k := range inboxKeys {
-		if k.kind != suggestion.Kind {
-			continue
-		}
-		if rule, found := m.onlyRule(suggestion); k.kind == "stale_candidate" && (!found || ruleKeyRefusal(rule, k.key) != "") {
-			continue
-		}
-		hints = append(hints, keyHint{k.key, k.label})
-	}
-	return hints
-}
-
-func ruleKeyLabel(rule preferences.InventoryRule, key string, marked bool) string {
-	switch {
-	case key == "p" && rule.IsPinned:
-		return "unpin"
-	case key == " " && marked:
-		return "unmark"
-	}
-	return ruleKeyLabels[key]
 }

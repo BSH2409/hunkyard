@@ -63,6 +63,7 @@ type Suggestion struct {
 	ScopeKind     string   `json:"scope_kind,omitempty"`
 	RepoKey       string   `json:"repo_key,omitempty"`
 	Reason        string   `json:"reason"`
+	AgeDays       int      `json:"age_days,omitempty"` // stale_candidate: days since the rule last changed
 }
 
 // CoreLoad is what one scope's core.md loads at session start.

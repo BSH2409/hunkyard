@@ -65,7 +65,7 @@ func fixtureInventory() preferences.Inventory {
 			{Kind: "conflict", Key: "conflict:1", RuleIDs: []string{"r-conf1", "r-conf2"}},
 			{Kind: "duplicate", Key: "duplicate:1", RuleIDs: []string{"r-dup1", "r-dup2"}, RetainID: "r-dup2", ScopeKind: "global"},
 			{Kind: "observation", Key: "observation:1", RuleIDs: []string{}, ObservationID: "obs-1"},
-			{Kind: "stale_candidate", Key: "stale_candidate:1", RuleIDs: []string{"r-cand"}},
+			{Kind: "stale_candidate", Key: "stale_candidate:1", RuleIDs: []string{"r-cand"}, AgeDays: 31},
 		},
 		Repositories: []string{repoA, repoB},
 		Surfaces:     fixtureSurfaces,

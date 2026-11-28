@@ -38,8 +38,9 @@ func (s *Store) suggestions(rules []rule, items []InventoryRule, observations []
 		if item.Status != "candidate" || err != nil || now.Sub(updated) < staleCandidateAge || slices.Contains(grouped, item.ID) {
 			continue
 		}
-		reason := fmt.Sprintf("This candidate has not changed for %d days: accept or retire it.", int(now.Sub(updated)/(24*time.Hour)))
-		result = append(result, newSuggestion("stale_candidate", []string{item.ID}, Suggestion{Reason: reason}))
+		days := int(now.Sub(updated) / (24 * time.Hour))
+		reason := fmt.Sprintf("This candidate has not changed for %d days: accept or retire it.", days)
+		result = append(result, newSuggestion("stale_candidate", []string{item.ID}, Suggestion{Reason: reason, AgeDays: days}))
 	}
 	return result
 }

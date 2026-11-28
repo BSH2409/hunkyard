@@ -213,7 +213,7 @@ func TestInventorySuggestions(t *testing.T) {
 	if observation := byKind["observation"][0]; observation.ObservationID != inventory.Observations[0].ID || len(observation.RuleIDs) != 0 {
 		t.Errorf("observation suggestion = %+v", observation)
 	}
-	if stale := byKind["stale_candidate"][0]; !slices.Equal(stale.RuleIDs, ruleIDs(rules["stale"])) || !strings.Contains(stale.Reason, "31 days") {
+	if stale := byKind["stale_candidate"][0]; !slices.Equal(stale.RuleIDs, ruleIDs(rules["stale"])) || !strings.Contains(stale.Reason, "31 days") || stale.AgeDays != 31 {
 		t.Errorf("stale suggestion = %+v", stale)
 	}
 	if keys := jsonKeys(t, byKind["duplicate"][0]); !slices.Equal(keys, []string{"key", "kind", "reason", "retain_id", "rule_ids", "scope_kind"}) {
