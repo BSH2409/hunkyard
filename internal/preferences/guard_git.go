@@ -147,8 +147,9 @@ func parseGitInvocation(command string) (gitAction, bool) {
 }
 
 // runsPreferenceOverride reports whether a shell command would grant an
-// override or switch off enforcement: `preferences allow`, `guard remove`
-// or `retire`. Only the user may do those.
+// override or switch off enforcement: `preferences allow`, `guard remove`,
+// `retire`, or a curation command that can stop a rule applying (`merge`,
+// `resolve`, `edit`, `rescope`, `unpin`). Only the user may do those.
 func runsPreferenceOverride(command string) bool {
 	return simpleCommands(command, func(words []string, _ string) bool {
 		for i := 0; i+1 < len(words); i++ {
@@ -156,7 +157,7 @@ func runsPreferenceOverride(command string) bool {
 				continue
 			}
 			switch words[i+1] {
-			case "allow", "retire":
+			case "allow", "retire", "merge", "resolve", "edit", "rescope", "unpin":
 				return true
 			case "guard":
 				return i+2 < len(words) && words[i+2] == "remove"

@@ -33,6 +33,9 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) > 0 && (args[0] == "guard" || args[0] == "allow") {
 		return runGuardCLI(args, stdout)
 	}
+	if len(args) > 0 && slices.Contains(curationCommands, args[0]) {
+		return runCurationCLI(args, stdout)
+	}
 	if len(args) > 0 && args[0] == "pack" {
 		return runPackCLI(args, stdout)
 	}

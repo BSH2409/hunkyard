@@ -37,13 +37,31 @@ func TestParseGitInvocationShellWrappers(t *testing.T) {
 
 func TestAgentCannotRemoveGuardsOrRetireRules(t *testing.T) {
 	s, _ := guardedStore(t, "no_unrequested_commit")
-	for _, command := range []string{"hunkyard preferences 'allow' rule_x --once", "hunkyard preferences guard remove g_123", "hunkyard preferences retire rule_x --json"} {
-		if blocked, _ := denied(preToolUse(t, s, "s1", t.TempDir(), command)); !blocked {
-			t.Errorf("agent ran %q", command)
+	for _, tt := range []struct {
+		command     string
+		wantBlocked bool
+	}{
+		{"hunkyard preferences 'allow' rule_x --once", true},
+		{"hunkyard preferences guard remove g_123", true},
+		{"hunkyard preferences retire rule_x --json", true},
+		{"hunkyard preferences guard add --kind no_coauthor_trailer --rule rule_x --json", false},
+		{"hunkyard preferences merge --into rule_a --from rule_b", true},
+		{"hunkyard preferences resolve rule_x", true},
+		{"hunkyard preferences edit rule_x --directive 'Prefer tabs.'", true},
+		{"hunkyard preferences rescope rule_x --scope global", true},
+		{"hunkyard preferences unpin rule_x", true},
+		{"cd x && hunkyard preferences merge --into a --from b", true},
+		{"hunkyard preferences list --json", false},
+		{"hunkyard preferences accept rule_x", false},
+		{"hunkyard preferences pin rule_x", false},
+		{"hunkyard preferences restore rule_x", false},
+		{"hunkyard preferences separate rule_a rule_b", false},
+		{"hunkyard preferences ignore obs_x", false},
+		{"hunkyard preferences create --from obs_x --directive 'Prefer tabs.' --scope global --surface ruby", false},
+	} {
+		if blocked, _ := denied(preToolUse(t, s, "s1", t.TempDir(), tt.command)); blocked != tt.wantBlocked {
+			t.Errorf("%q blocked = %v, want %v", tt.command, blocked, tt.wantBlocked)
 		}
-	}
-	if blocked, _ := denied(preToolUse(t, s, "s1", t.TempDir(), "hunkyard preferences guard add --kind no_coauthor_trailer --rule rule_x --json")); blocked {
-		t.Fatal("guard add must stay available to agents")
 	}
 }
 

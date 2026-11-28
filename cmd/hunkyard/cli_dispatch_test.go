@@ -158,11 +158,12 @@ func TestLegacyBareHelpUsesRegistryRenderer(t *testing.T) {
 
 func TestCommandHelpDocumentsKeyOptions(t *testing.T) {
 	tests := map[string][]string{
-		"install": {"--force", "all"},
-		"comment": {"--reply-to", "--resolve", "--json", "--scope"},
-		"plan":    {"[--name <slug>]"},
-		"story":   {"--no-open", "--pr", "--range", "--scope", "--vcs"},
-		"stop":    {"[file...]"},
+		"preferences": {"accept", "merge", "yard", "unpin"},
+		"install":     {"--force", "all"},
+		"comment":     {"--reply-to", "--resolve", "--json", "--scope"},
+		"plan":        {"[--name <slug>]"},
+		"story":       {"--no-open", "--pr", "--range", "--scope", "--vcs"},
+		"stop":        {"[file...]"},
 	}
 	for name, expected := range tests {
 		t.Run(name, func(t *testing.T) {
