@@ -10,6 +10,9 @@ import (
 
 const personaHeader = generatedHeader + "\n<!-- Defaults only: current user instructions and repository standards win. -->\n"
 
+// coreBudgetTokens caps the estimated tokens of each core.md.
+const coreBudgetTokens = 600
+
 func estimatedTokens(text string) int { return (len(text) + 3) / 4 }
 func isCoreRule(r rule) bool {
 	return r["status"] == "core" || r["origin"] == "source_pack" && r["load_tier"] == "core"
@@ -91,7 +94,7 @@ func renderPersona(rules []rule) (map[string]string, map[string]any) {
 			if importedDefault(r) && personal[directiveKey(r)] {
 				continue
 			}
-			if path.Base(name) == "core.md" && estimatedTokens(personaMarkdown(append(append([]rule{}, selected...), r))) > 600 {
+			if path.Base(name) == "core.md" && estimatedTokens(personaMarkdown(append(append([]rule{}, selected...), r))) > coreBudgetTokens {
 				continue
 			}
 			selected = append(selected, r)

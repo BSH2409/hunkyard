@@ -231,7 +231,7 @@ func (c *catalog) checkCoreBudget(pinned rule) error {
 	if !overflow {
 		return nil
 	}
-	return &CurationError{Code: "core_budget_exceeded", Message: fmt.Sprintf("Pinning this rule would overflow %s: its core rules need about %d estimated tokens and the budget is 600.", corePath, estimatedTokens(personaMarkdown(inScope))), RuleID: textField(pinned["id"])}
+	return &CurationError{Code: "core_budget_exceeded", Message: fmt.Sprintf("Pinning this rule would overflow %s: its core rules need about %d estimated tokens and the budget is %d.", corePath, estimatedTokens(personaMarkdown(inScope)), coreBudgetTokens), RuleID: textField(pinned["id"])}
 }
 
 func (s *Store) UnpinRule(id string) (CurationResult, error) {
