@@ -564,4 +564,18 @@ func TestResolveConflict(t *testing.T) {
 			t.Fatalf("resolving between imported rules: %v", err)
 		}
 	})
+	t.Run("retired kept rule", func(t *testing.T) {
+		kept := personalRule(t, "Prefer early returns.", "ruby")
+		kept["retired_at"] = "2026-08-19T12:00:00Z"
+		opponent := personalRule(t, "Prefer single exits.", "ruby")
+		conflicted(kept, opponent)
+		s := testStore(t)
+		seedRules(t, s, kept, opponent)
+		if _, err := s.ResolveConflict(textField(kept["id"])); curationCode(err) != "not_live" {
+			t.Fatalf("resolving in favour of a retired rule: %v", err)
+		}
+		if unchanged := currentRule(t, s, textField(opponent["id"])); unchanged["retired_at"] != nil || unchanged["status"] != "conflicted" {
+			t.Fatalf("opponent = %v", unchanged)
+		}
+	})
 }

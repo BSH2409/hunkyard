@@ -161,10 +161,17 @@ func (c *catalog) liveRule(id string) (rule, error) {
 	if err != nil {
 		return nil, err
 	}
-	if r["status"] == "superseded" {
-		return nil, &CurationError{Code: "not_live", Message: "This rule is retired or superseded; restore it first.", RuleID: id}
+	if err := refuseNotLive(r); err != nil {
+		return nil, err
 	}
 	return r, nil
+}
+
+func refuseNotLive(r rule) error {
+	if r["status"] == "superseded" {
+		return &CurationError{Code: "not_live", Message: "This rule is retired or superseded; restore it first.", RuleID: textField(r["id"])}
+	}
+	return nil
 }
 
 func (c *catalog) stamp() string { return c.store.config.Clock().UTC().Format(time.RFC3339) }
@@ -461,6 +468,9 @@ func (s *Store) ResolveConflict(keptID string) (CurationResult, error) {
 	result, err := s.curate("resolved", func(c *catalog, _ *generation) (string, []string, error) {
 		kept, err := c.knownRule(keptID)
 		if err != nil {
+			return "", nil, err
+		}
+		if err := refuseNotLive(kept); err != nil {
 			return "", nil, err
 		}
 		losers := stringValues(kept["conflicts_with"])
