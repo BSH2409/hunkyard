@@ -19,7 +19,11 @@ const (
 // first), which also orders the suggestions of each kind.
 func (s *Store) suggestions(rules []rule, items []InventoryRule, observations []InventoryObservation) []Suggestion {
 	result := conflictSuggestions(items)
-	duplicates := duplicateSuggestions(rules, items, s.separatedPairs())
+	separated := map[[2]string]bool{}
+	for _, pair := range s.separatedPairs() {
+		separated[pair] = true
+	}
+	duplicates := duplicateSuggestions(rules, items, separated)
 	result = append(result, duplicates...)
 	for _, o := range observations {
 		result = append(result, newSuggestion("observation", []string{o.ID}, Suggestion{ObservationID: o.ID, RuleIDs: []string{}, Reason: "A captured observation is waiting: create a rule from it or ignore it."}))
@@ -72,7 +76,7 @@ func conflictSuggestions(items []InventoryRule) []Suggestion {
 	return result
 }
 
-func duplicateSuggestions(rules []rule, items []InventoryRule, separated [][2]string) []Suggestion {
+func duplicateSuggestions(rules []rule, items []InventoryRule, separated map[[2]string]bool) []Suggestion {
 	type member struct {
 		item   InventoryRule
 		key    string
@@ -88,7 +92,7 @@ func duplicateSuggestions(rules []rule, items []InventoryRule, separated [][2]st
 	for _, group := range connectedGroups(len(members), func(i, j int) bool {
 		a, b := members[i], members[j]
 		pair := [2]string{min(a.item.ID, b.item.ID), max(a.item.ID, b.item.ID)}
-		return !slices.Contains(separated, pair) && (a.key == b.key || jaccard(a.tokens, b.tokens) >= duplicateSimilarity)
+		return !separated[pair] && (a.key == b.key || jaccard(a.tokens, b.tokens) >= duplicateSimilarity)
 	}) {
 		if len(group) < 2 {
 			continue
@@ -143,13 +147,24 @@ func strippedDirectiveKey(r rule) string {
 }
 
 // jaccard is |a∩b| / |a∪b| for sorted unique token sets; two empty sets are
-// not similar.
+// not similar. It runs for every pair of rules, so it does not allocate.
 func jaccard(a, b []string) float64 {
-	union := len(sortedUnique(slices.Concat(a, b)))
+	shared := 0
+	for i, j := 0, 0; i < len(a) && j < len(b); {
+		switch {
+		case a[i] < b[j]:
+			i++
+		case a[i] > b[j]:
+			j++
+		default:
+			shared, i, j = shared+1, i+1, j+1
+		}
+	}
+	union := len(a) + len(b) - shared
 	if union == 0 {
 		return 0
 	}
-	return float64(len(a)+len(b)-union) / float64(union)
+	return float64(shared) / float64(union)
 }
 
 // connectedGroups splits 0..n-1 into the connected components of linked,
