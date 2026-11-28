@@ -1,0 +1,165 @@
+package yardtui
+
+import (
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+
+	"golang.org/x/term"
+
+	"github.com/BSH2409/hunkyard/internal/preferences"
+)
+
+const (
+	enterScreen = "\033[?1049h\033[?25l"
+	leaveScreen = "\033[?25h\033[?1049l"
+
+	usageLine       = "Usage: hunkyard preferences yard [--root PATH]"
+	notTerminalLine = "hunkyard preferences yard needs an interactive terminal; use: hunkyard preferences list --json"
+)
+
+// fallbackWidth and fallbackHeight are used when the terminal size is unavailable.
+const (
+	fallbackWidth  = 80
+	fallbackHeight = 24
+)
+
+// Run is `hunkyard preferences yard [--root PATH]`. Exit codes: 0 quit, 2 not
+// a terminal or unsupported, 3 store error.
+func Run(args []string, in, out *os.File, errOut io.Writer) int {
+	parser := flag.NewFlagSet("yard", flag.ContinueOnError)
+	parser.SetOutput(io.Discard)
+	root := parser.String("root", "", "Canonical preference root")
+	parser.Bool("json", false, "Ignored; the Yard has no JSON output")
+	if parser.Parse(args) != nil || parser.NArg() != 0 {
+		fmt.Fprintln(errOut, usageLine)
+		return 2
+	}
+	if !preferences.SupportedPlatform || !term.IsTerminal(int(in.Fd())) || !term.IsTerminal(int(out.Fd())) {
+		fmt.Fprintln(errOut, notTerminalLine)
+		return 2
+	}
+	store, err := preferences.Open(preferences.Config{Root: *root})
+	if err != nil {
+		fmt.Fprintln(errOut, err)
+		return 3
+	}
+	if err := runInTerminal(store, in, out); err != nil {
+		fmt.Fprintln(errOut, err)
+		return 3
+	}
+	return 0
+}
+
+// runInTerminal holds raw mode and the signal handlers for the life of loop.
+func runInTerminal(c Curator, in, out *os.File) error {
+	state, err := term.MakeRaw(int(in.Fd()))
+	if err != nil {
+		return fmt.Errorf("entering raw mode: %w", err)
+	}
+	defer func() { _ = term.Restore(int(in.Fd()), state) }()
+
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, syscall.SIGTERM, syscall.SIGHUP)
+	defer signal.Stop(signals)
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		select {
+		case <-signals:
+			close(stop)
+		case <-done:
+		}
+	}()
+
+	resized, cancelResize := watchResize()
+	defer cancelResize()
+
+	input := make(chan byte)
+	keys := make(chan Key)
+	go readInput(in, input)
+	go decodeKeys(input, keys)
+
+	size := func() (int, int) {
+		width, height, err := term.GetSize(int(out.Fd()))
+		if err != nil || width <= 0 || height <= 0 {
+			return fallbackWidth, fallbackHeight
+		}
+		return width, height
+	}
+	return loop(c, keys, resized, stop, size, out)
+}
+
+// loop draws the model and applies keys until quit, a closed keys channel or
+// stop. It owns the alternate screen: every return, a recovered panic
+// included, leaves it.
+func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struct{}, size func() (width, height int), out io.Writer) (err error) {
+	_, _ = io.WriteString(out, enterScreen)
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("preference yard failed: %v", recovered)
+		}
+		_, _ = io.WriteString(out, leaveScreen)
+	}()
+
+	inventory, err := c.Inventory()
+	if err != nil {
+		return err
+	}
+	model := NewModel(inventory)
+	for {
+		if err := writeFrame(out, model.View(size())); err != nil {
+			return err
+		}
+		select {
+		case <-stop:
+			return nil
+		case <-resized:
+		case key, ok := <-keys:
+			if !ok {
+				return nil
+			}
+			var effect *Effect
+			model, effect = model.Update(key)
+			if effect == nil {
+				continue
+			}
+			if effect.Kind == effectQuit {
+				return nil
+			}
+			status, err := Execute(c, *effect)
+			if err != nil {
+				status = err.Error()
+			}
+			if reloaded, err := c.Inventory(); err != nil {
+				status = err.Error()
+			} else {
+				inventory = reloaded
+			}
+			model = model.Loaded(inventory, status)
+		}
+	}
+}
+
+// writeFrame sends a whole frame in one write, so a slow terminal never shows
+// half of one. The last line ends without a line break: one on the bottom row
+// would scroll the header off the screen.
+func writeFrame(out io.Writer, lines []string) error {
+	var frame strings.Builder
+	frame.WriteString("\033[H")
+	for i, line := range lines {
+		if i > 0 {
+			frame.WriteString("\r\n")
+		}
+		frame.WriteString(line)
+		frame.WriteString("\033[K")
+	}
+	frame.WriteString("\033[J")
+	_, err := io.WriteString(out, frame.String())
+	return err
+}

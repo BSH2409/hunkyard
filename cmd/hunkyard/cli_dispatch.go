@@ -8,6 +8,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/localonly"
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/yardtui"
 )
 
 type commandDescriptor struct {
@@ -22,7 +23,12 @@ type commandDescriptor struct {
 // commandRegistry is the single source of truth for command dispatch, help,
 // ordering, and public visibility.
 var commandRegistry = []commandDescriptor{
-	{name: "preferences", handler: func(args []string) { os.Exit(preferences.Run(args, os.Stdin, os.Stdout, os.Stderr)) }, help: "Usage: hunkyard preferences <capture|search|select|build|audit|retire|maintain|migrate|install-hook|install-cron|status|hook|guard|allow|doctor|statusline|pack|export|list|accept|pin|unpin|restore|resolve|rescope|merge|edit|separate|ignore|create|yard> [options]\n\nLocal Go preference engine. Maintenance accepts --proposal FILE, or --auto to use the Claude or Codex CLI set in preferences_maintenance (global config).\nTeam packs: pack import DIR | pack export --name N --version V --out DIR | pack list | pack remove NAME; export --scope repository --to FILE.\nCuration: list | accept|pin|unpin|restore|resolve RULE_ID | rescope RULE_ID --scope S [--repo-key K | --cwd DIR] | edit RULE_ID [--directive T] [--surface S]... | merge --into RULE_ID --from RULE_ID... | separate RULE_ID RULE_ID... | ignore OBSERVATION_ID | create --from OBSERVATION_ID --directive T --scope S --surface S...; yard opens a terminal UI.\nOnly the user may run merge, resolve, edit, rescope and unpin, like retire."},
+	{name: "preferences", handler: func(args []string) {
+		if len(args) > 0 && args[0] == "yard" {
+			os.Exit(yardtui.Run(args[1:], os.Stdin, os.Stdout, os.Stderr))
+		}
+		os.Exit(preferences.Run(args, os.Stdin, os.Stdout, os.Stderr))
+	}, help: "Usage: hunkyard preferences <capture|search|select|build|audit|retire|maintain|migrate|install-hook|install-cron|status|hook|guard|allow|doctor|statusline|pack|export|list|accept|pin|unpin|restore|resolve|rescope|merge|edit|separate|ignore|create|yard> [options]\n\nLocal Go preference engine. Maintenance accepts --proposal FILE, or --auto to use the Claude or Codex CLI set in preferences_maintenance (global config).\nTeam packs: pack import DIR | pack export --name N --version V --out DIR | pack list | pack remove NAME; export --scope repository --to FILE.\nCuration: list | accept|pin|unpin|restore|resolve RULE_ID | rescope RULE_ID --scope S [--repo-key K | --cwd DIR] | edit RULE_ID [--directive T] [--surface S]... | merge --into RULE_ID --from RULE_ID... | separate RULE_ID RULE_ID... | ignore OBSERVATION_ID | create --from OBSERVATION_ID --directive T --scope S --surface S...; yard opens a terminal UI.\nOnly the user may run merge, resolve, edit, rescope and unpin, like retire."},
 	{name: "feedback", handler: runFeedback, help: "Usage: hunkyard feedback <await|learn|ack> --session ID [--timeout 45s] [--follow] [--batch ID] [--decisions FILE] [--json]\n\nReceive or acknowledge locally published feedback in the launching CLI session.\nFor await, --follow silently renews pending waits until feedback is published; --timeout bounds each request."},
 	{name: "install", handler: runInstall, helpFn: printInstallUsage},
 	{name: "config", handler: runConfig, bareHelp: true, helpFn: config.PrintConfigHelp},
