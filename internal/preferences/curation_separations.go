@@ -48,9 +48,6 @@ func (s *Store) SeparateRules(ids []string) (CurationResult, error) {
 	if err != nil {
 		return CurationResult{}, err
 	}
-	if current == nil {
-		return CurationResult{}, &CurationError{Code: "no_rules", Message: "There are no preference rules yet."}
-	}
 	c, err := s.catalogFromGeneration(current)
 	if err != nil {
 		return CurationResult{}, err

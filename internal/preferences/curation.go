@@ -49,8 +49,9 @@ func (s *Store) curate(action string, change func(c *catalog, current *generatio
 		if err != nil {
 			return err
 		}
-		if current == nil {
-			return &CurationError{Code: "no_rules", Message: "There are no preference rules yet."}
+		previous := generation{ProcessedIDs: []string{}, SourcePacks: map[string]any{}}
+		if current != nil {
+			previous = *current
 		}
 		c, err := s.catalogFromGeneration(current)
 		if err != nil {
@@ -74,7 +75,7 @@ func (s *Store) curate(action string, change func(c *catalog, current *generatio
 			manifest[key] = value
 		}
 		manifest["curation"] = map[string]any{"action": action, "rule_id": ruleID}
-		generationID, err := s.commitLocked(generation{Rules: c.ruleSet(), ProcessedIDs: append(slices.Clone(current.ProcessedIDs), processedIDs...), SourcePacks: current.SourcePacks, PersonaFiles: files, Manifest: manifest})
+		generationID, err := s.commitLocked(generation{Rules: c.ruleSet(), ProcessedIDs: append(slices.Clone(previous.ProcessedIDs), processedIDs...), SourcePacks: previous.SourcePacks, PersonaFiles: files, Manifest: manifest})
 		if err != nil {
 			return err
 		}
@@ -136,6 +137,9 @@ func (s *Store) pruneCurationGenerations(currentID string) error {
 
 // knownRule finds any rule, imported ones included.
 func (c *catalog) knownRule(id string) (rule, error) {
+	if len(c.rules) == 0 {
+		return nil, &CurationError{Code: "no_rules", Message: "There are no preference rules yet."}
+	}
 	r, err := c.mutableRule(id)
 	if err != nil {
 		return nil, &CurationError{Code: "unknown_rule", Message: fmt.Sprintf("No rule has the ID %s.", id), RuleID: id}

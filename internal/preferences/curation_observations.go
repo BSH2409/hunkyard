@@ -69,7 +69,7 @@ func (s *Store) unprocessedObservation(id string, current *generation) (map[stri
 	if err != nil {
 		return nil, err
 	}
-	if fields == nil || slices.Contains(current.ProcessedIDs, id) {
+	if fields == nil || current != nil && slices.Contains(current.ProcessedIDs, id) {
 		return nil, &CurationError{Code: "unknown_observation", Message: fmt.Sprintf("No pending observation has the ID %s.", id)}
 	}
 	return fields, nil

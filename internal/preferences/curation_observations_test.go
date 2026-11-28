@@ -67,6 +67,58 @@ func TestIgnoreObservation(t *testing.T) {
 	}
 }
 
+func TestObservationCurationOnFreshStore(t *testing.T) {
+	freshObservation := func(t *testing.T) (*Store, string) {
+		t.Helper()
+		s := testStore(t)
+		captured, err := s.Capture(captureInput())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if current, err := s.loadCurrent(); err != nil || current != nil {
+			t.Fatalf("a generation exists before curation: %v %v", current, err)
+		}
+		return s, captured.ID
+	}
+	t.Run("create", func(t *testing.T) {
+		s, id := freshObservation(t)
+		result, err := s.CreateRuleFromObservation(ObservationRule{ObservationID: id, Directive: "Use early returns in Ruby.", ScopeKind: "global", Surfaces: []string{"ruby"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		created := currentRule(t, s, result.RuleID)
+		observations, err := mapArray(created["observations"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if created["status"] != "active" || len(observations) != 1 || observations[0]["id"] != id {
+			t.Fatalf("created rule = %v", created)
+		}
+		if !processed(t, s, id) {
+			t.Fatal("observation is not processed")
+		}
+		if audit := s.audit(false); audit.Status != "success" {
+			t.Fatalf("audit = %+v", audit)
+		}
+	})
+	t.Run("ignore", func(t *testing.T) {
+		s, id := freshObservation(t)
+		if _, err := s.IgnoreObservation(id); err != nil {
+			t.Fatal(err)
+		}
+		current, err := s.loadCurrent()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(current.Rules.rules) != 0 || !slices.Contains(current.ProcessedIDs, id) {
+			t.Fatalf("generation rules = %v, processed = %v", current.Rules.rules, current.ProcessedIDs)
+		}
+		if audit := s.audit(false); audit.Status != "success" {
+			t.Fatalf("audit = %+v", audit)
+		}
+	})
+}
+
 func TestCreateRuleFromObservation(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
