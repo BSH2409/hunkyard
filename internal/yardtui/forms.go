@@ -240,7 +240,7 @@ func (m Model) startCreate(observationID string) Model {
 		input:         observation.Excerpt,
 		scopes:        scopes,
 		choice:        len(scopes) - 1,
-		options:       m.surfaceChoices(observation.SuggestedSurfaces),
+		options:       m.inventory.Surfaces,
 		checked:       sortedUnique(observation.SuggestedSurfaces),
 	}
 	return m
@@ -278,8 +278,4 @@ func (m Model) scopeChoices() []scope {
 
 func scopeIndex(scopes []scope, target scope) int {
 	return max(0, slices.Index(scopes, target))
-}
-
-func (m Model) surfaceChoices(own []string) []string {
-	return sortedUnique(append(m.surfacesInUse(), own...))
 }

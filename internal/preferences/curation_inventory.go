@@ -15,6 +15,7 @@ type Inventory struct {
 	Observations []InventoryObservation `json:"observations"`
 	Suggestions  []Suggestion           `json:"suggestions"`
 	Repositories []string               `json:"repositories"`
+	Surfaces     []string               `json:"surfaces"`
 	CoreLoad     []CoreLoad             `json:"core_load"`
 }
 
@@ -82,7 +83,7 @@ func (s *Store) Inventory() (Inventory, error) {
 	if err != nil {
 		return Inventory{}, err
 	}
-	inventory := Inventory{Rules: []InventoryRule{}, Observations: []InventoryObservation{}}
+	inventory := Inventory{Rules: []InventoryRule{}, Observations: []InventoryObservation{}, Surfaces: slices.Clone(surfaces)}
 	rules, processed := []rule{}, []string{}
 	if current != nil {
 		inventory.GenerationID = current.ID

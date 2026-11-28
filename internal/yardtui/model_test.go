@@ -68,8 +68,12 @@ func fixtureInventory() preferences.Inventory {
 			{Kind: "stale_candidate", Key: "stale_candidate:1", RuleIDs: []string{"r-cand"}},
 		},
 		Repositories: []string{repoA, repoB},
+		Surfaces:     fixtureSurfaces,
 	}
 }
+
+// fixtureSurfaces is a subset of the canonical list: api is one no rule uses.
+var fixtureSurfaces = []string{"api", "architecture", "communication", "naming", "ruby", "security", "testing"}
 
 // keys reads whitespace-separated tokens: a single rune is a printable key,
 // "space" is ' ', anything longer is a key name.
@@ -107,6 +111,11 @@ func press(m Model, sequence []Key) (Model, *Effect) {
 func TestModelUpdate(t *testing.T) {
 	pinned := fixtureInventory()
 	pinned.Rules[2].IsPinned = true
+	fresh := preferences.Inventory{
+		Observations: []preferences.InventoryObservation{{ID: "obs-1", Source: "claude"}},
+		Suggestions:  []preferences.Suggestion{{Kind: "observation", Key: "observation:1", RuleIDs: []string{}, ObservationID: "obs-1"}},
+		Surfaces:     fixtureSurfaces,
+	}
 	type testCase struct {
 		name               string
 		inventory          *preferences.Inventory
@@ -133,8 +142,13 @@ func TestModelUpdate(t *testing.T) {
 		{name: "edit refuses an empty directive", keys: slices.Concat(keys("2 e"), slices.Repeat(keys("backspace"), 30), keys("enter")), wantStatusContains: "empty"},
 		{
 			name:       "edit surfaces",
-			keys:       keys("2 s space enter"),
+			keys:       keys("2 s j space enter"),
 			wantEffect: &Effect{Kind: effectEdit, RuleID: "r-cand", Edit: preferences.RuleEdit{Surfaces: []string{"architecture", "communication"}}},
+		},
+		{
+			name:       "s offers a surface no rule uses",
+			keys:       keys("2 s space enter"),
+			wantEffect: &Effect{Kind: effectEdit, RuleID: "r-cand", Edit: preferences.RuleEdit{Surfaces: []string{"api", "communication"}}},
 		},
 		{name: "rescope to the second repository", keys: keys("2 j j g j enter"), wantEffect: &Effect{Kind: effectRescope, RuleID: "r-active", ScopeKind: "repository", RepoKey: repoB}},
 		{name: "rescope to global", keys: keys("2 j j g home enter"), wantEffect: &Effect{Kind: effectRescope, RuleID: "r-active", ScopeKind: "global"}},
@@ -183,7 +197,7 @@ func TestModelUpdate(t *testing.T) {
 		{name: "ignore an observation", keys: keys("1 j j i"), wantEffect: &Effect{Kind: effectIgnore, ObservationID: "obs-1"}},
 		{
 			name: "create a rule from an observation",
-			keys: slices.Concat(keys("1 j j n backspace backspace backspace backspace"), typed("Indent"), keys("space"), typed("with"), keys("enter enter space j j j space enter y")),
+			keys: slices.Concat(keys("1 j j n backspace backspace backspace backspace"), typed("Indent"), keys("space"), typed("with"), keys("enter enter j space j j j space enter y")),
 			wantEffect: &Effect{Kind: effectCreate, ObservationID: "obs-1", NewRule: preferences.ObservationRule{
 				ObservationID: "obs-1", Directive: "Indent with", ScopeKind: "repository", RepoKey: repoA, Surfaces: []string{"architecture"},
 			}},
@@ -195,7 +209,15 @@ func TestModelUpdate(t *testing.T) {
 				ObservationID: "obs-1", Directive: "tabs", ScopeKind: "global", Surfaces: []string{"ruby"},
 			}},
 		},
-		{name: "create refuses no surfaces", keys: keys("1 j j n enter enter j j j space enter"), wantStatusContains: "at least one"},
+		{name: "create refuses no surfaces", keys: keys("1 j j n enter enter j j j j space enter"), wantStatusContains: "at least one"},
+		{
+			name:      "new rule on a fresh store",
+			inventory: &fresh,
+			keys:      slices.Concat(keys("1 n"), typed("Use tabs"), keys("enter enter space enter y")),
+			wantEffect: &Effect{Kind: effectCreate, ObservationID: "obs-1", NewRule: preferences.ObservationRule{
+				ObservationID: "obs-1", Directive: "Use tabs", ScopeKind: "global", Surfaces: []string{"api"},
+			}},
+		},
 		{name: "accept a stale candidate", keys: keys("1 end a"), wantEffect: &Effect{Kind: effectAccept, RuleID: "r-cand"}},
 		{name: "retire a stale candidate", keys: keys("1 end x y"), wantEffect: &Effect{Kind: effectRetire, RuleID: "r-cand"}},
 		{name: "a key that does not fit the item", keys: keys("1 a"), wantStatusContains: "does nothing"},
@@ -231,7 +253,7 @@ func TestModelUpdate(t *testing.T) {
 }
 
 func TestModelSurfacesRefuseEmptySelection(t *testing.T) {
-	m, effect := press(NewModel(fixtureInventory()), keys("2 s j space enter"))
+	m, effect := press(NewModel(fixtureInventory()), keys("2 s j j space enter"))
 	if effect != nil || !strings.Contains(m.message, "at least one") || m.form.kind != formSurfaces {
 		t.Fatalf("effect = %+v, message = %q, form = %q; want the checklist to stay open", effect, m.message, m.form.kind)
 	}

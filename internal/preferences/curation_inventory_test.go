@@ -50,10 +50,13 @@ func TestInventoryEmptyStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"generation_id":""`, `"rules":[]`, `"observations":[]`, `"suggestions":[]`, `"repositories":[]`, `"core_load":[{"scope_kind":"global","rules":0,"estimated_tokens":0,"budget_tokens":600}]`} {
+	for _, want := range []string{`"generation_id":""`, `"rules":[]`, `"observations":[]`, `"suggestions":[]`, `"repositories":[]`, `"surfaces":["api","architecture",`, `"core_load":[{"scope_kind":"global","rules":0,"estimated_tokens":0,"budget_tokens":600}]`} {
 		if !strings.Contains(string(encoded), want) {
 			t.Errorf("inventory %s lacks %s", encoded, want)
 		}
+	}
+	if len(inventory.Surfaces) != 16 {
+		t.Errorf("surfaces = %v, want 16", inventory.Surfaces)
 	}
 	t.Run("pending observation before the first generation", func(t *testing.T) {
 		s := testStore(t)
@@ -108,7 +111,7 @@ func TestInventoryRules(t *testing.T) {
 	if keys := jsonKeys(t, inventory.Rules[1]); !slices.Equal(keys, []string{"conflicts_with", "created_at", "directive", "examples", "explicit", "guard_ids", "id", "is_accepted", "is_editable", "is_pinned", "observations", "origin", "repo_key", "repositories", "scope_kind", "sessions", "status", "surfaces", "updated_at"}) {
 		t.Fatalf("rule keys = %v", keys)
 	}
-	if keys := jsonKeys(t, inventory); !slices.Equal(keys, []string{"core_load", "generation_id", "observations", "repositories", "rules", "suggestions"}) {
+	if keys := jsonKeys(t, inventory); !slices.Equal(keys, []string{"core_load", "generation_id", "observations", "repositories", "rules", "suggestions", "surfaces"}) {
 		t.Fatalf("inventory keys = %v", keys)
 	}
 	if !slices.Equal(inventory.Repositories, []string{orion}) {

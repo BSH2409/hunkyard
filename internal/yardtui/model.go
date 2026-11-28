@@ -172,7 +172,7 @@ func (m Model) updateRule(rule preferences.InventoryRule, name string) (Model, *
 	case "e":
 		m.form = form{kind: formEdit, step: stepText, ruleID: rule.ID, input: rule.Directive}
 	case "s":
-		m.form = form{kind: formSurfaces, step: stepSurfaces, ruleID: rule.ID, options: m.surfaceChoices(rule.Surfaces), checked: sortedUnique(rule.Surfaces)}
+		m.form = form{kind: formSurfaces, step: stepSurfaces, ruleID: rule.ID, options: m.inventory.Surfaces, checked: sortedUnique(rule.Surfaces)}
 	case "g":
 		scopes := m.scopeChoices()
 		m.form = form{kind: formRescope, step: stepScope, ruleID: rule.ID, scopes: scopes, choice: scopeIndex(scopes, scopeOf(rule))}
