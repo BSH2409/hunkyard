@@ -437,3 +437,57 @@ func TestMaintenanceRecoversPublicationAcrossMidnight(t *testing.T) {
 		t.Fatal("recovery skipped today's work", result)
 	}
 }
+
+func TestBatchIncludesSeparations(t *testing.T) {
+	s := testStore(t)
+	first := candidateRule("Prefer early returns.", "global", "", "ruby")
+	second := candidateRule("Prefer guard clauses.", "global", "", "ruby")
+	seedRules(t, s, first, second)
+	before, _, err := s.buildMaintenanceBatch(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, present := before.document()["separated_pairs"]; present {
+		t.Fatal("batch without separations has separated_pairs")
+	}
+	ids := sortedUnique([]string{textField(first["id"]), textField(second["id"])})
+	if _, err := s.SeparateRules(ids); err != nil {
+		t.Fatal(err)
+	}
+	after, _, err := s.buildMaintenanceBatch(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.digest == before.digest {
+		t.Fatal("separating rules did not change the batch digest")
+	}
+	if pairs := after.document()["separated_pairs"]; !sameValue(pairs, [][2]string{{ids[0], ids[1]}}) {
+		t.Fatalf("separated_pairs = %v", pairs)
+	}
+}
+
+func TestCurationStalesInFlightProposal(t *testing.T) {
+	s := testStore(t)
+	candidate := candidateRule("Prefer early returns.", "global", "", "ruby")
+	seedRules(t, s, candidate)
+	if _, err := s.Capture(captureInput()); err != nil {
+		t.Fatal(err)
+	}
+	batch, _, err := s.buildMaintenanceBatch(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proposal := ignoredProposal(t, batch)
+	if _, err := validateProposal(proposal, batch); err != nil {
+		t.Fatalf("proposal invalid before curation: %v", err)
+	}
+	if _, err := s.AcceptRule(textField(candidate["id"])); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.maintain("force", proposal); !errors.Is(err, errStaleProposal) {
+		t.Fatalf("maintain after curation = %v, want stale proposal", err)
+	}
+	if audit := s.audit(false); audit.Status != "success" {
+		t.Fatalf("audit after stale proposal = %+v", audit)
+	}
+}

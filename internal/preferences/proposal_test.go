@@ -322,3 +322,84 @@ func TestProposalMalformedEnumCannotPanic(t *testing.T) {
 		t.Fatal("object accepted as an optional enum")
 	}
 }
+
+func singleActionProposal(t *testing.T, batch maintenanceBatch, action map[string]any) []byte {
+	t.Helper()
+	summary := map[string]any{}
+	for _, name := range summaryFields {
+		summary[name] = 0
+	}
+	summary[summaryActions[textField(action["type"])]] = 1
+	data, err := canonicalJSON(map[string]any{"schema_version": schemaVersion, "input_digest": batch.digest, "actions": []any{action}, "summary": summary})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestProposalRespectsCuration(t *testing.T) {
+	retainedRule := func(r rule, supersedes ...string) map[string]any {
+		return map[string]any{"id": r["id"], "directive": r["directive"], "scope": r["scope"], "surfaces": r["surfaces"], "load_tier": nil, "origin": r["origin"], "source_pack": nil, "source_ref": nil, "supersedes": append([]string{}, supersedes...), "conflicts_with": []string{}}
+	}
+	action := func(kind, reason string, id any, targets []string, proposed map[string]any) map[string]any {
+		return map[string]any{"type": kind, "reason_code": reason, "observation_ids": []string{}, "rule_id": id, "target_rule_ids": targets, "source_ref": nil, "proposed_rule": proposed}
+	}
+	tests := []struct {
+		name     string
+		pinned   bool
+		separate bool
+		action   func(plain, pinned rule) map[string]any
+		want     string
+	}{
+		{"merge removing a pinned rule", true, false, func(plain, pinned rule) map[string]any {
+			return action("merge_rules", "duplicate", plain["id"], []string{textField(plain["id"]), textField(pinned["id"])}, retainedRule(plain, textField(pinned["id"])))
+		}, "merge cannot remove a pinned rule"},
+		{"merge retaining the pinned rule", true, false, func(plain, pinned rule) map[string]any {
+			return action("merge_rules", "duplicate", pinned["id"], []string{textField(plain["id"]), textField(pinned["id"])}, retainedRule(pinned, textField(plain["id"])))
+		}, ""},
+		{"merge joining a separated pair", false, true, func(plain, other rule) map[string]any {
+			return action("merge_rules", "duplicate", plain["id"], []string{textField(plain["id"]), textField(other["id"])}, retainedRule(plain, textField(other["id"])))
+		}, "merge cannot join rules the user kept separate"},
+		{"supersede a pinned predecessor", true, false, func(plain, pinned rule) map[string]any {
+			return action("supersede_rule", "explicit_supersession", plain["id"], []string{textField(pinned["id"])}, nil)
+		}, "supersession cannot replace a pinned rule"},
+		{"quarantine a pinned target", true, false, func(plain, pinned rule) map[string]any {
+			return action("quarantine_conflict", "conflict_detected", nil, []string{textField(plain["id"]), textField(pinned["id"])}, nil)
+		}, "conflict cannot quarantine a pinned rule"},
+		{"change the scope of a pinned rule", true, false, func(_, pinned rule) map[string]any {
+			rescoped := retainedRule(pinned)
+			rescoped["scope"] = map[string]any{"kind": "repository", "repo_key": "orion-a1b2c3d4e5f6"}
+			return action("change_scope", "scope_evidence", pinned["id"], []string{textField(pinned["id"])}, rescoped)
+		}, "scope change cannot rescope a pinned rule"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := testStore(t)
+			plain := candidateRule("Prefer early returns.", "global", "", "ruby")
+			other := candidateRule("Prefer guard clauses.", "global", "", "ruby")
+			if tt.pinned {
+				other["pinned_at"] = "2026-08-01T09:00:00Z"
+			}
+			seedRules(t, s, plain, other)
+			if tt.separate {
+				if _, err := s.SeparateRules([]string{textField(plain["id"]), textField(other["id"])}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			batch, _, err := s.buildMaintenanceBatch(false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = validateProposal(singleActionProposal(t, batch, tt.action(plain, other)), batch)
+			if tt.want == "" {
+				if err != nil {
+					t.Fatalf("valid proposal refused: %v", err)
+				}
+				return
+			}
+			if err == nil || err.Error() != proposalError(tt.want).Error() {
+				t.Fatalf("error = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}

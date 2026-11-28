@@ -57,7 +57,7 @@ func (s *Store) audit(duplicates bool) auditResult {
 		if err != nil || checkDirectoryChain(s.config.Root, filepath.Dir(target)) != nil || string(data) != expected {
 			add("persona_mirror_mismatch")
 		}
-		if path.Base(name) == "core.md" && estimatedTokens(expected) > 600 {
+		if path.Base(name) == "core.md" && estimatedTokens(expected) > coreBudgetTokens {
 			add("core_budget_exceeded")
 		}
 	}

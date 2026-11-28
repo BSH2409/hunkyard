@@ -41,8 +41,11 @@ type maintenanceBatch struct {
 	// candidateReview lists the oldest candidates for the proposal to
 	// promote, merge or ignore; omitted from the document when empty.
 	candidateReview []string
-	catalog         *catalog
-	source          *sourceSnapshot
+	// separatedPairs lists rule pairs the user kept apart; merges may not
+	// join them. Omitted from the document when empty.
+	separatedPairs [][2]string
+	catalog        *catalog
+	source         *sourceSnapshot
 }
 type validatedProposal struct {
 	document map[string]any
