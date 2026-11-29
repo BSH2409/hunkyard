@@ -16,6 +16,7 @@ type keyHint struct{ key, label string }
 
 var (
 	menuHint     = keyHint{"enter", "actions"}
+	stopHint     = keyHint{"esc", "stop"}
 	chooserHints = []keyHint{{"↑↓", "move"}, {"enter", "choose"}, {"esc", "cancel"}}
 	formHints    = map[formStep][]keyHint{
 		stepText:     {{"enter", "confirm"}, {"esc", "cancel"}},
@@ -117,6 +118,8 @@ func (m Model) footer(width int) line {
 		leading = formHints[m.form.step]
 	case m.form.kind != "":
 		leading = chooserHints
+	case m.resolve.showing():
+		leading = m.resolve.hints()
 	case m.showMenu:
 		leading = menuHints
 	default:
@@ -219,8 +222,13 @@ func joinHints(hints []keyHint) string {
 	return strings.Join(parts, hintGap)
 }
 
+// isTabWide is whether actions on apply to the whole tab rather than the
+// selected item: the footer puts them on the global side.
+func isTabWide(on string) bool { return on == onInbox || on == onAnywhere }
+
 // browseHints is the menu key and the keys of the actions that apply to
-// the selected item and the tab, then those that apply anywhere.
+// the selected item and the filters, then those that apply to the whole
+// tab or anywhere.
 func (m Model) browseHints() (leading, trailing []keyHint) {
 	leading = []keyHint{menuHint}
 	for _, a := range actionsIn(slices.Concat(m.itemContexts(), m.viewContexts())) {
@@ -228,7 +236,7 @@ func (m Model) browseHints() (leading, trailing []keyHint) {
 			continue
 		}
 		label, _ := a.labelsFor(m)
-		if slices.Contains(a.on, onAnywhere) {
+		if slices.ContainsFunc(a.on, isTabWide) {
 			trailing = append(trailing, keyHint{a.key, label})
 			continue
 		}

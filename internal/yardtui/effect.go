@@ -3,7 +3,9 @@
 package yardtui
 
 import (
+	"context"
 	"fmt"
+	"slices"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
@@ -11,6 +13,11 @@ import (
 // Curator is the part of *preferences.Store the Yard changes rules through.
 type Curator interface {
 	Inventory() (preferences.Inventory, error)
+	// Advise asks the model CLI for a decision on one inbox suggestion and
+	// reports its notes to progress as they arrive; it changes no rule.
+	Advise(ctx context.Context, suggestionKey string, progress func(preferences.AdviceEvent)) (preferences.Advice, error)
+	// AdviserLabel names the CLI Advise runs, or says why there is none.
+	AdviserLabel() (string, error)
 	AcceptRule(id string) (preferences.CurationResult, error)
 	PinRule(id string) (preferences.CurationResult, error)
 	UnpinRule(id string) (preferences.CurationResult, error)
@@ -43,6 +50,9 @@ const (
 	effectSeparate EffectKind = "separate"
 	effectIgnore   EffectKind = "ignore"
 	effectCreate   EffectKind = "create"
+	// The loop starts the model CLI on SuggestionKey, or stops the one running.
+	effectAdvise     EffectKind = "advise"
+	effectStopAdvice EffectKind = "stop advice"
 )
 
 // Effect is a decision the model made; the fields its Kind needs are set.
@@ -56,6 +66,7 @@ type Effect struct {
 	RepoKey       string
 	Merge         preferences.RuleMerge
 	NewRule       preferences.ObservationRule
+	SuggestionKey string
 }
 
 type curation struct {
@@ -66,12 +77,14 @@ type curation struct {
 func ignoringResult(_ preferences.CurationResult, err error) error { return err }
 
 var curations = map[EffectKind]curation{
-	effectQuit:   {},
-	effectReload: {},
-	effectAccept: {"Rule accepted.", func(c Curator, e Effect) error { return ignoringResult(c.AcceptRule(e.RuleID)) }},
-	effectPin:    {"Rule pinned.", func(c Curator, e Effect) error { return ignoringResult(c.PinRule(e.RuleID)) }},
-	effectUnpin:  {"Rule unpinned.", func(c Curator, e Effect) error { return ignoringResult(c.UnpinRule(e.RuleID)) }},
-	effectRetire: {"Rule retired.", func(c Curator, e Effect) error { return c.YardRetire(e.RuleID) }},
+	effectQuit:       {},
+	effectReload:     {},
+	effectAdvise:     {},
+	effectStopAdvice: {},
+	effectAccept:     {"Rule accepted.", func(c Curator, e Effect) error { return ignoringResult(c.AcceptRule(e.RuleID)) }},
+	effectPin:        {"Rule pinned.", func(c Curator, e Effect) error { return ignoringResult(c.PinRule(e.RuleID)) }},
+	effectUnpin:      {"Rule unpinned.", func(c Curator, e Effect) error { return ignoringResult(c.UnpinRule(e.RuleID)) }},
+	effectRetire:     {"Rule retired.", func(c Curator, e Effect) error { return c.YardRetire(e.RuleID) }},
 	effectRestore: {"Rule restored.", func(c Curator, e Effect) error {
 		return ignoringResult(c.RestoreRule(e.RuleID))
 	}},
@@ -110,4 +123,62 @@ func Execute(c Curator, e Effect) (status string, err error) {
 		return "", err
 	}
 	return curation.status, nil
+}
+
+// adviceEffect is the Effect that applies advice to the inventory's rules,
+// as the form for its action would: a merge names only what differs from
+// the kept rule. It is nil for leave, and when the suggestion or the kept
+// rule is gone.
+func adviceEffect(advice preferences.Advice, inventory preferences.Inventory) *Effect {
+	index := slices.IndexFunc(inventory.Suggestions, func(s preferences.Suggestion) bool { return s.Key == advice.SuggestionKey })
+	if index < 0 {
+		return nil
+	}
+	suggestion := inventory.Suggestions[index]
+	switch advice.Action {
+	case "merge":
+		return mergeEffect(advice, suggestion, inventory.Rules)
+	case "separate":
+		return &Effect{Kind: effectSeparate, RuleIDs: slices.Clone(suggestion.RuleIDs)}
+	case "resolve":
+		return &Effect{Kind: effectResolve, RuleID: advice.RuleID}
+	case "accept":
+		return &Effect{Kind: effectAccept, RuleID: advice.RuleID}
+	case "retire":
+		return &Effect{Kind: effectRetire, RuleID: advice.RuleID}
+	case "ignore":
+		return &Effect{Kind: effectIgnore, ObservationID: suggestion.ObservationID}
+	case "create":
+		return &Effect{Kind: effectCreate, ObservationID: suggestion.ObservationID, NewRule: preferences.ObservationRule{
+			ObservationID: suggestion.ObservationID,
+			Directive:     advice.Directive,
+			ScopeKind:     advice.ScopeKind,
+			RepoKey:       advice.RepoKey,
+			Surfaces:      slices.Clone(advice.Surfaces),
+		}}
+	}
+	return nil
+}
+
+// mergeEffect keeps the advice's rule and names only the wording and scope
+// that differ from it, as the merge form does.
+func mergeEffect(advice preferences.Advice, suggestion preferences.Suggestion, rules []preferences.InventoryRule) *Effect {
+	kept := slices.IndexFunc(rules, func(r preferences.InventoryRule) bool { return r.ID == advice.RuleID })
+	if kept < 0 {
+		return nil
+	}
+	retained := rules[kept]
+	merge := preferences.RuleMerge{RetainedID: retained.ID}
+	for _, id := range suggestion.RuleIDs {
+		if id != retained.ID {
+			merge.MergedIDs = append(merge.MergedIDs, id)
+		}
+	}
+	if advice.Directive != "" && advice.Directive != retained.Directive {
+		merge.Directive = advice.Directive
+	}
+	if advice.ScopeKind != "" && (scope{advice.ScopeKind, advice.RepoKey}) != scopeOf(retained) {
+		merge.ScopeKind, merge.RepoKey = advice.ScopeKind, advice.RepoKey
+	}
+	return &Effect{Kind: effectMerge, Merge: merge}
 }

@@ -1,6 +1,7 @@
 package yardtui
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"unicode"
@@ -68,6 +69,9 @@ type form struct {
 	directive     string                    // merge and create, once confirmed
 	scope         scope                     // merge: prefilled from the suggestion until chosen; create: chosen
 	fromMarks     bool                      // a merge of marked rules clears the marks
+	// proposedDirective is the wording an auto-resolve proposal gives a
+	// merge; the text step starts from it instead of the kept rule's.
+	proposedDirective string
 }
 
 func (f form) choiceCount() int {
@@ -208,7 +212,7 @@ func (m Model) advanceMerge() (Model, *Effect) {
 			m.message, m.form = "This rule is gone; press r to reload.", form{}
 			return m, nil
 		}
-		f.retained, f.input, f.step = retained, retained.Directive, stepText
+		f.retained, f.input, f.step = retained, cmp.Or(f.proposedDirective, retained.Directive), stepText
 	case stepText:
 		if f.scope == (scope{}) {
 			f.scope = scopeOf(f.retained)

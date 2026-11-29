@@ -103,15 +103,15 @@ func TestMenuRows(t *testing.T) {
 		{
 			name: "conflict",
 			keys: keys("1 enter"),
-			want: []string{"Keep: Directive of r-conf1 []", "Keep: Directive of r-conf2 []", "──", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{"Keep: Directive of r-conf1 []", "Keep: Directive of r-conf2 []", "Auto resolve [A]", "──", "Resolve all [*]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
 		{
 			name: "duplicate",
 			keys: keys("1 j enter"),
-			want: []string{"Merge [m]", "Keep separate [d]", "──", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{"Merge [m]", "Keep separate [d]", "Auto resolve [A]", "──", "Resolve all [*]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
-		{name: "observation", keys: keys("1 j j enter"), want: []string{"New rule [n]", "Ignore [i]", "──", "Reload [r]", "Help [?]", "Quit [q]"}},
-		{name: "stale candidate", keys: keys("1 end enter"), want: []string{"Accept [a]", "Retire [x]", "──", "Reload [r]", "Help [?]", "Quit [q]"}},
+		{name: "observation", keys: keys("1 j j enter"), want: []string{"New rule [n]", "Ignore [i]", "Auto resolve [A]", "──", "Resolve all [*]", "Reload [r]", "Help [?]", "Quit [q]"}},
+		{name: "stale candidate", keys: keys("1 end enter"), want: []string{"Accept [a]", "Retire [x]", "Auto resolve [A]", "──", "Resolve all [*]", "Reload [r]", "Help [?]", "Quit [q]"}},
 		{
 			name: "candidate rule",
 			keys: keys("2 enter"),
@@ -243,7 +243,7 @@ func cursorAt(m Model, index int) string {
 
 func TestLoadedClosesTheMenu(t *testing.T) {
 	m, _ := press(NewModel(fixtureInventory()), keys("2 enter down"))
-	if m = m.Loaded(fixtureInventory(), ""); m.showMenu || m.menuCursor != 0 {
+	if m, _ = m.Loaded(fixtureInventory(), "", nil); m.showMenu || m.menuCursor != 0 {
 		t.Fatalf("menu open %v, cursor %d after a reload", m.showMenu, m.menuCursor)
 	}
 }
@@ -264,7 +264,8 @@ func TestViewMenu(t *testing.T) {
 			name: "imported rule", keys: keys("2 j j j j j j enter"), width: 120, height: 34,
 			want: []string{"Directive of r-imported", readOnlyMessage, "▸ Status: live"}, wantNot: []string{"Accept", "Retire"},
 		},
-		{name: "stacked", keys: keys("2 enter"), width: 80, height: 24, want: []string{"Directive of r-cand", "▸ Accept", "Quit"}},
+		{name: "stacked", keys: keys("2 enter"), width: 80, height: 24, want: []string{"Directive of r-cand", "▸ Accept", "Mark for merge"}},
+		{name: "stacked scrolls to the cursor", keys: keys("2 enter end"), width: 80, height: 24, want: []string{"▸ Quit"}, wantNot: []string{"Accept"}},
 		{name: "short screen scrolls to the cursor", keys: keys("2 enter end"), width: 80, height: 12, want: []string{"Directive of r-cand", "▸ Quit"}, wantNot: []string{"Accept"}},
 		{name: "footer", keys: keys("2 enter"), width: 120, height: 34, want: []string{"↑↓ move   enter run   esc close"}},
 		{name: "browse footer offers the menu first", keys: keys("2"), width: 120, height: 34, want: []string{" enter actions   a accept"}},

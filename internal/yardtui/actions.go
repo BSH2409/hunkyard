@@ -37,6 +37,8 @@ var (
 	staleOrRule   = []string{"stale_candidate", onRule}
 	ruleOnly      = []string{onRule}
 	filterOnly    = []string{onFilter}
+	anyItem       = []string{onSuggestion}
+	inboxOnly     = []string{onInbox}
 	anywhere      = []string{onAnywhere}
 )
 
@@ -136,6 +138,8 @@ var actions = []action{
 		labels: func(m Model) (string, string) { return "merge", "Merge marked (" + strconv.Itoa(len(m.marks)) + ")" },
 		run:    func(m Model) (Model, *Effect) { return m.startMarkedMerge(), nil },
 	},
+	{key: "A", on: anyItem, hint: "auto resolve", menu: "Auto resolve", run: Model.startResolve},
+	{key: "*", on: inboxOnly, hint: "resolve all", menu: "Resolve all", run: Model.startResolveAll},
 	{
 		key: "t", on: filterOnly, hint: "status", menu: "Status", cycles: true,
 		labels: func(m Model) (string, string) { return "status", "Status: " + statusFilters[m.statusFilter].name },

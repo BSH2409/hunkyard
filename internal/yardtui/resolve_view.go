@@ -1,0 +1,157 @@
+package yardtui
+
+import (
+	"strconv"
+	"strings"
+)
+
+// hints is the footer while a run is on screen.
+func (r resolveRun) hints() []keyHint {
+	switch r.phase {
+	case resolvePending:
+		hints := []keyHint{{"y", "apply"}}
+		if r.editable() {
+			hints = append(hints, keyHint{"e", "edit first"})
+		}
+		return append(hints, keyHint{"n", "discard"}, stopHint)
+	case resolveShown:
+		return []keyHint{{"any key", "continues"}}
+	}
+	return []keyHint{stopHint}
+}
+
+// resolveLines is the run in rows rows of width cells: the log of a
+// run-all, the title, the item, the model's notes and the decision. Short
+// of rows the notes give way first, then the log, then the item; the title
+// and the decision stay.
+func (m Model) resolveLines(width, rows int) []line {
+	r := m.resolve
+	block := m.resolveBlock(width)
+	if len(block) > 0 {
+		block = append([]line{nil}, block...)
+	}
+	block = block[:min(len(block), max(0, rows-1))]
+	room := max(0, rows-1-len(block))
+	item := section(m.resolveItem(width), room)
+	room -= len(item)
+	log := r.logLines(width)
+	log = log[max(0, len(log)-room):]
+	room -= len(log)
+	// The notes follow their tail, so the newest line is always in view.
+	notes := r.noteLines(width)
+	notes = section(notes[max(0, len(notes)-max(0, room-1)):], room)
+	return append(append(append(append(log, r.title(m.adviserLabel)), item...), notes...), block...)
+}
+
+// section is lines under a blank line, cut to room rows; without room for
+// a line besides the blank it is left out.
+func section(lines []line, room int) []line {
+	if len(lines) == 0 || room < 2 {
+		return nil
+	}
+	return append([]line{nil}, lines[:min(len(lines), room-1)]...)
+}
+
+// title is "Resolving with claude · haiku" and, dim, the seconds the call
+// has taken and the item's place in a run-all.
+func (r resolveRun) title(label string) line {
+	detail := " · " + strconv.Itoa(r.elapsed) + "s"
+	if r.all {
+		detail += " · " + strconv.Itoa(r.position) + " of " + strconv.Itoa(r.total)
+	}
+	return line{{text: "Resolving with " + label, attr: ansiBold}, {text: detail, attr: ansiDim}}
+}
+
+func (r resolveRun) logLines(width int) []line {
+	lines := []line{}
+	for _, entry := range r.log[max(0, len(r.log)-maxResolveLog):] {
+		lines = append(lines, plain(truncate(entry, width)))
+	}
+	return lines
+}
+
+// resolveItem is each member's directive cut to two lines beside its
+// marker, ▸ on the rule the proposal keeps; or the observation's excerpt.
+func (m Model) resolveItem(width int) []line {
+	r := m.resolve
+	kept := r.retainID
+	if r.advice.Action != "" {
+		kept = r.advice.RuleID
+	}
+	lines := []line{}
+	for _, member := range r.members {
+		wrapped := wrap(member.text, max(1, width-2))
+		if len(wrapped) > 2 {
+			wrapped = []string{wrapped[0], truncate(wrapped[1]+" "+wrapped[2], max(1, width-2))}
+		}
+		for i, text := range wrapped {
+			marker := "  "
+			if i == 0 && member.id != "" && member.id == kept {
+				marker = "▸ "
+			}
+			lines = append(lines, plain(marker+text))
+		}
+	}
+	return lines
+}
+
+// noteLines is the model's notes wrapped; before the first note,
+// "thinking…" and the token count when one has arrived.
+func (r resolveRun) noteLines(width int) []line {
+	lines := []line{}
+	for _, paragraph := range strings.Split(r.notes, "\n") {
+		lines = append(lines, plainLines(wrap(paragraph, width))...)
+	}
+	switch {
+	case len(lines) > 0:
+		return lines
+	case r.phase != resolveRunning:
+		return nil
+	case r.tokens > 0:
+		return []line{dim("thinking… " + strconv.Itoa(r.tokens) + " tokens")}
+	}
+	return []line{dim("thinking…")}
+}
+
+// resolveBlock is the decision: PROPOSAL, APPLIED or LEFT AS IS with the
+// action in words, then a row for each thing the action sets, and why. An
+// error is one sentence in the conflict colour instead.
+func (m Model) resolveBlock(width int) []line {
+	r := m.resolve
+	if r.failure != "" {
+		lines := []line{}
+		for _, text := range wrap(r.failure, width) {
+			lines = append(lines, line{{text: text, attr: ansiRed}})
+		}
+		return lines
+	}
+	advice := r.advice
+	if advice.Action == "" {
+		return nil
+	}
+	head := line{{text: "PROPOSAL", attr: ansiBold}, {text: "  " + adviceWords[advice.Action]}}
+	switch {
+	case advice.Action == "leave":
+		head = line{{text: "LEFT AS IS", attr: ansiBold}}
+	case r.auto:
+		head[0].text = "APPLIED"
+	}
+	lines := []line{head}
+	if advice.Action == "merge" || advice.Action == "resolve" {
+		for _, member := range r.members {
+			if member.id == advice.RuleID {
+				lines = append(lines, labelled("keep", firstWords(member.text), width)...)
+			}
+		}
+	}
+	if advice.Directive != "" {
+		lines = append(lines, labelled("wording", advice.Directive, width)...)
+	}
+	if advice.ScopeKind != "" {
+		lines = append(lines, labelled("scope", scopeName(scope{advice.ScopeKind, advice.RepoKey}), width)...)
+	}
+	if len(advice.Surfaces) > 0 {
+		lines = append(lines, labelled("surfaces", strings.Join(advice.Surfaces, ", "), width)...)
+	}
+	return append(lines, labelled("why", advice.Reason, width)...)
+}

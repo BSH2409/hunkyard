@@ -1,6 +1,7 @@
 package yardtui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -369,7 +370,7 @@ func TestModelSurvivesEmptyInventory(t *testing.T) {
 				t.Fatalf("tab %q sequence at %+v: effect %+v", tab.Rune, key, effect)
 			}
 		}
-		m.Loaded(preferences.Inventory{}, "")
+		m.Loaded(preferences.Inventory{}, "", nil)
 	}
 }
 
@@ -381,7 +382,7 @@ func TestModelLoadedClampsCursor(t *testing.T) {
 	m, _ := press(NewModel(five), keys("2 space end space e"))
 	two := five
 	two.Rules = five.Rules[:2]
-	m = m.Loaded(two, "Rule edited.")
+	m, _ = m.Loaded(two, "Rule edited.", nil)
 	rule, ok := m.selectedRule()
 	if !ok || rule.ID != "r2" {
 		t.Fatalf("selected = %+v, %v; want r2", rule, ok)
@@ -392,7 +393,7 @@ func TestModelLoadedClampsCursor(t *testing.T) {
 	if m.form.kind != "" || m.message != "Rule edited." || m.tab != tabRules {
 		t.Fatalf("form = %q, message = %q, tab = %v", m.form.kind, m.message, m.tab)
 	}
-	m = m.Loaded(preferences.Inventory{}, "")
+	m, _ = m.Loaded(preferences.Inventory{}, "", nil)
 	if _, ok := m.selectedRule(); ok || m.ruleCursor != 0 {
 		t.Fatalf("cursor = %d on an empty inventory", m.ruleCursor)
 	}
@@ -403,11 +404,11 @@ func TestModelLoadedClampsInbox(t *testing.T) {
 	shorter := inventory
 	shorter.Suggestions = inventory.Suggestions[:1]
 	m, _ := press(NewModel(inventory), keys("1 end"))
-	if m = m.Loaded(shorter, ""); m.inboxCursor != 0 {
+	if m, _ = m.Loaded(shorter, "", nil); m.inboxCursor != 0 {
 		t.Fatalf("inbox cursor = %d, want 0", m.inboxCursor)
 	}
 	m, _ = press(NewModel(inventory), keys("1 tab"))
-	if m = m.Loaded(inventory, ""); m.member != 0 {
+	if m, _ = m.Loaded(inventory, "", nil); m.member != 0 {
 		t.Fatalf("member = %d, want 0 after a reload", m.member)
 	}
 }
@@ -415,6 +416,21 @@ func TestModelLoadedClampsInbox(t *testing.T) {
 type fakeCurator struct {
 	calls []string
 	err   error
+	// advise plays an Advise call; nil answers leave.
+	advise       func(ctx context.Context, key string, progress func(preferences.AdviceEvent)) (preferences.Advice, error)
+	adviserLabel string
+	adviserErr   error
+}
+
+func (f *fakeCurator) Advise(ctx context.Context, key string, progress func(preferences.AdviceEvent)) (preferences.Advice, error) {
+	if f.advise == nil {
+		return preferences.Advice{SuggestionKey: key, Action: "leave", Reason: "unsure"}, nil
+	}
+	return f.advise(ctx, key, progress)
+}
+
+func (f *fakeCurator) AdviserLabel() (string, error) {
+	return f.adviserLabel, f.adviserErr
 }
 
 func (f *fakeCurator) record(call string, args ...any) (preferences.CurationResult, error) {

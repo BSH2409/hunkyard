@@ -89,14 +89,21 @@ type Model struct {
 	showMenu      bool // the actions menu is open in the detail pane
 	menuCursor    int  // index into menuItems()
 	color         bool // draw colours; set once from the environment by Run
+	resolve       resolveRun
+	// adviserLabel names the model CLI auto resolve runs; adviserProblem,
+	// when set, says why there is none. The loop sets both once.
+	adviserLabel   string
+	adviserProblem string
 }
 
 func NewModel(inventory preferences.Inventory) Model {
 	return Model{inventory: inventory, tab: tabInbox}
 }
 
-// Loaded swaps in the inventory read after an effect and shows status.
-func (m Model) Loaded(inventory preferences.Inventory, status string) Model {
+// Loaded swaps in the inventory read after an effect and shows status, or
+// err when the effect or the read failed. During an auto resolve it records
+// the item the effect settled and may start the next.
+func (m Model) Loaded(inventory preferences.Inventory, status string, err error) (Model, *Effect) {
 	m.inventory = inventory
 	m.form = form{}
 	m.message = status
@@ -108,7 +115,14 @@ func (m Model) Loaded(inventory preferences.Inventory, status string) Model {
 		_, ok := m.rule(id)
 		return !ok
 	})
-	return m
+	if m.resolve.phase == resolveSettling {
+		m.message = ""
+		return m.settled(status, err)
+	}
+	if err != nil {
+		m.message = err.Error()
+	}
+	return m, nil
 }
 
 func (m Model) Update(key Key) (Model, *Effect) {
@@ -117,6 +131,9 @@ func (m Model) Update(key Key) (Model, *Effect) {
 	}
 	if key.Pasted && m.form.step != stepText {
 		return m, nil
+	}
+	if m.resolve.phase != resolveOff {
+		return m.updateResolve(key)
 	}
 	m.message = ""
 	switch {

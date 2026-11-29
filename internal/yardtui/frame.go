@@ -61,15 +61,17 @@ func (m Model) frame(width, height int) frame {
 		listLength = len(helpLines(l.listWidth, m.inventory.GenerationID))
 	}
 	area := m.areaLines(l.areaWidth, height)
-	need := 0
+	need, keep := 0, 1
 	switch {
 	case m.form.kind != "":
 		need = len(area)
+	case m.resolve.showing():
+		need, keep = len(area), min(listLength, resolveListRows)
 	case m.showMenu:
 		menu, _ := m.menuLines(l.areaWidth)
-		need = min(len(area), len(menu)+2)
+		need, keep = min(len(area), len(menu)+2), min(listLength, menuListRows)
 	}
-	l = l.allocate(max(0, height-2), listLength, len(area), need, m.tab == tabRules)
+	l = l.allocate(max(0, height-2), listLength, len(area), need, keep, m.tab == tabRules)
 	position := ""
 	if !m.showHelp && len(entries) > l.listRows {
 		position = fmt.Sprintf("%d/%d", cursor+1, len(entries))
@@ -135,6 +137,9 @@ func (m Model) Clicked(x, y, width, height int) (Model, *Effect) {
 		return m, nil
 	}
 	target, ok := m.frame(width, height).at(x, y)
+	if m.resolve.showing() {
+		return m.resolveClicked(target, ok)
+	}
 	if !ok {
 		return m, nil
 	}
@@ -192,6 +197,9 @@ func (m Model) clickedChoice(index int) (Model, *Effect) {
 // the width by height frame: over the list it moves the selection
 // wheelStep rows a notch, and elsewhere it does nothing.
 func (m Model) Scrolled(x, y, delta, width, height int) (Model, *Effect) {
+	if m.resolve.phase != resolveOff {
+		return m, nil
+	}
 	if target, ok := m.frame(width, height).at(x, y); !ok || target.kind != clickRow {
 		return m, nil
 	}

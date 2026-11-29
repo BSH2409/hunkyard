@@ -164,7 +164,8 @@ func TestClickRegions(t *testing.T) {
 				}
 				suggestion, _ := m.selectedSuggestion()
 				for index, text := range memberText {
-					if rule, _ := m.rule(suggestion.RuleIDs[index]); !strings.Contains(text, "Directive of "+rule.ID) || !strings.Contains(text, "conflicted") {
+					// Over the menu a short pane may cut a block after its directive.
+					if rule, _ := m.rule(suggestion.RuleIDs[index]); !strings.Contains(text, "Directive of "+rule.ID) || !m.showMenu && !strings.Contains(text, "conflicted") {
 						t.Fatalf("member %d's regions cover %q, want its directive and meta line", index, text)
 					}
 				}

@@ -16,6 +16,11 @@ const (
 	labelWidth      = 10
 	statusWidth     = 10
 	maxExamples     = 2
+	// Stacked under the list, the actions menu leaves the list this many
+	// rows and scrolls; the resolve view leaves the cursor row and one row
+	// on each side, so its title and decision fit a short screen.
+	menuListRows    = 5
+	resolveListRows = 3
 )
 
 type field struct{ label, value, attr string }
@@ -41,9 +46,9 @@ func newLayout(width int) layout {
 
 // allocate shares rest rows between the list, the optional lines and the
 // stacked detail. Short of rows it drops the detail first, then the rule
-// lines; an area that needs rows (an open form, the menu) keeps them before
-// both.
-func (l layout) allocate(rest, listLength, areaLength, need int, filters bool) layout {
+// lines; an area that needs rows (an open form, the menu, the resolve view)
+// keeps them before both, leaving the list at least keep rows when it can.
+func (l layout) allocate(rest, listLength, areaLength, need, keep int, filters bool) layout {
 	l.listRows = min(1, rest)
 	rest -= l.listRows
 	claimArea := func(rows int) {
@@ -67,7 +72,7 @@ func (l layout) allocate(rest, listLength, areaLength, need int, filters bool) l
 	}
 	total := l.listRows + l.areaRows + rest
 	want := max(min(areaLength, total/2), need)
-	l.areaRows = min(total-1, max(l.areaRows, total-listLength, want))
+	l.areaRows = max(1, min(total-keep, max(l.areaRows, total-listLength, want)))
 	l.listRows = total - l.areaRows
 	return l
 }
@@ -303,6 +308,8 @@ func (m Model) areaLines(width, rows int) []line {
 	switch {
 	case m.form.kind != "":
 		return m.formLines(width, rows)
+	case m.resolve.showing():
+		return m.resolveLines(width, rows)
 	case m.showMenu:
 		return m.menuArea(width, rows)
 	}

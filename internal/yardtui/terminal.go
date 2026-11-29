@@ -1,16 +1,19 @@
 package yardtui
 
 import (
+	"cmp"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"strings"
 	"syscall"
 
 	"golang.org/x/term"
 
+	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
 
@@ -52,7 +55,12 @@ func Run(args []string, in, out *os.File, errOut io.Writer) int {
 		fmt.Fprintln(errOut, err)
 		return 3
 	}
-	if err := runInTerminal(store, in, out, colorEnabled(os.LookupEnv), !*noMouse); err != nil {
+	// Auto resolve runs the CLI maintain --auto runs; without one the Yard
+	// still opens, and A says what to install.
+	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
+	adviser, problem := preferences.ResolveAdviser(global.PreferencesMaintenance, exec.LookPath)
+	curator := advisingStore{Store: store, adviser: adviser, problem: problem}
+	if err := runInTerminal(curator, in, out, colorEnabled(os.LookupEnv), !*noMouse); err != nil {
 		fmt.Fprintln(errOut, err)
 		return 3
 	}
@@ -110,7 +118,9 @@ func runInTerminal(c Curator, in, out *os.File, color, mouse bool) error {
 // loop draws the model, in colour when color is on, and applies keys and
 // mouse events until quit, a closed keys channel or stop. It owns the
 // alternate screen and, when mouse is on, mouse reporting: every return, a
-// recovered panic included, turns reporting off and leaves the screen.
+// recovered panic included, turns reporting off and leaves the screen. It
+// also owns the auto-resolve call: its goroutine, its cancel func and its
+// one-second ticker; leaving cancels a call still running.
 func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struct{}, size func() (width, height int), out io.Writer, color, mouse bool) (err error) {
 	enter, leave := enterScreen, leaveScreen
 	if mouse {
@@ -124,59 +134,120 @@ func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struc
 		_, _ = io.WriteString(out, leave)
 	}()
 
-	inventory, err := c.Inventory()
-	if err != nil {
+	s := &session{c: c}
+	defer func() { s.call.abandon() }()
+
+	if s.inventory, err = c.Inventory(); err != nil {
 		return err
 	}
-	model := NewModel(inventory)
-	model.color = color
+	s.model = NewModel(s.inventory)
+	s.model.color = color
+	if label, err := c.AdviserLabel(); err != nil {
+		s.model.adviserProblem = err.Error()
+	} else {
+		s.model.adviserLabel = label
+	}
 	for {
 		// A click hits the frame it was made on: the one drawn at this size.
 		width, height := size()
-		if err := writeFrame(out, model.View(width, height)); err != nil {
+		if err := writeFrame(out, s.model.View(width, height)); err != nil {
 			return err
 		}
+		var effect *Effect
 		select {
 		case <-stop:
 			return nil
 		case <-resized:
+		case <-s.call.notified():
+			s.model, effect = s.model.AdviceProgress(s.call.drain()...)
+		case <-s.call.ticks():
+			s.model, effect = s.model.Elapsed(s.call.seconds())
+		case result := <-s.call.done():
+			effect = s.finished(result)
 		case key, ok := <-keys:
 			if !ok {
 				return nil
 			}
-			var effect *Effect
-			switch {
-			case key.Mouse == nil:
-				model, effect = model.Update(key)
-			case key.Mouse.Wheel == 0:
-				model, effect = model.Clicked(key.Mouse.X, key.Mouse.Y, width, height)
-			default:
-				model, effect = model.Scrolled(key.Mouse.X, key.Mouse.Y, key.Mouse.Wheel, width, height)
-			}
-			if effect == nil {
-				continue
-			}
-			if effect.Kind == effectQuit {
-				return nil
-			}
-			model, inventory = executed(c, model, inventory, *effect)
+			s.model, effect = keyed(s.model, key, width, height)
+		}
+		draw := func() { _ = writeFrame(out, s.model.View(width, height)) }
+		if s.apply(effect, draw) {
+			return nil
 		}
 	}
 }
 
-// executed applies effect through c, reads the inventory again and shows
-// the outcome in the footer; a failed read keeps inventory.
-func executed(c Curator, model Model, inventory preferences.Inventory, effect Effect) (Model, preferences.Inventory) {
-	status, err := Execute(c, effect)
-	if err != nil {
-		status = err.Error()
+// keyed applies a key, a click or the wheel, at the size of the frame it
+// was made on.
+func keyed(model Model, key Key, width, height int) (Model, *Effect) {
+	switch {
+	case key.Mouse == nil:
+		return model.Update(key)
+	case key.Mouse.Wheel == 0:
+		return model.Clicked(key.Mouse.X, key.Mouse.Y, width, height)
 	}
-	if reloaded, err := c.Inventory(); err != nil {
-		status = err.Error()
+	return model.Scrolled(key.Mouse.X, key.Mouse.Y, key.Mouse.Wheel, width, height)
+}
+
+// session is what the loop changes between frames: the model, the last
+// inventory read and the auto-resolve call running, if any.
+type session struct {
+	c         Curator
+	model     Model
+	inventory preferences.Inventory
+	call      *adviceCall
+}
+
+// apply carries out effect and each effect the model asks for after it,
+// and reports whether one of them was quit. A curation can take seconds,
+// so while one settles an auto-resolve decision, draw shows the decision
+// first.
+func (s *session) apply(effect *Effect, draw func()) (quit bool) {
+	for effect != nil {
+		switch effect.Kind {
+		case effectQuit:
+			return true
+		case effectAdvise:
+			s.call.stop()
+			s.call, effect = startAdviceCall(s.c, effect.SuggestionKey), nil
+		case effectStopAdvice:
+			s.call.stop()
+			s.call, effect = nil, nil
+		default:
+			if s.model.resolve.phase == resolveSettling {
+				draw()
+			}
+			effect = s.executed(*effect)
+		}
+	}
+	return false
+}
+
+// finished hands the model the call's last notes and its result.
+func (s *session) finished(result adviceResult) *Effect {
+	// Advise reports progress before it returns, so the queue holds its
+	// last notes; progress never asks for an effect.
+	s.model, _ = s.model.AdviceProgress(s.call.drain()...)
+	s.call.stop()
+	s.call = nil
+	var effect *Effect
+	s.model, effect = s.model.AdviceFinished(result.advice, result.err)
+	return effect
+}
+
+// executed applies effect through the curator, reads the inventory again
+// and hands the model the outcome, which may ask for a next effect; a
+// failed read keeps the inventory.
+func (s *session) executed(effect Effect) *Effect {
+	status, err := Execute(s.c, effect)
+	if reloaded, readErr := s.c.Inventory(); readErr != nil {
+		err = cmp.Or(err, readErr)
 	} else {
-		inventory = reloaded
+		s.inventory = reloaded
 	}
-	return model.Loaded(inventory, status), inventory
+	var next *Effect
+	s.model, next = s.model.Loaded(s.inventory, status, err)
+	return next
 }
 
 // writeFrame sends a whole frame in one write, so a slow terminal never shows

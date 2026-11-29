@@ -194,7 +194,7 @@ func TestViewShowsStatusMessage(t *testing.T) {
 	if footer := lines[len(lines)-1]; !strings.Contains(footer, "Only candidate or dormant rules can be accepted.") {
 		t.Fatalf("footer = %q", footer)
 	}
-	m = m.Loaded(fixtureInventory(), "Rule accepted.")
+	m, _ = m.Loaded(fixtureInventory(), "Rule accepted.", nil)
 	if footer := plainScreen(m.View(80, 24))[23]; !strings.Contains(footer, "Rule accepted.") {
 		t.Fatalf("footer after a reload = %q", footer)
 	}
