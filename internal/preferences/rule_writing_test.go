@@ -45,7 +45,7 @@ func TestPromptsCarryTheRuleWritingConvention(t *testing.T) {
 		ruleWritingSection(),
 		"**One imperative sentence, one behaviour.** Start with a verb",
 		"A prohibition names its replacement: `Use X instead of Y`, not `Don't use Y`.",
-		"Someone reading a diff can tell whether the rule was followed.",
+		"State an action or outcome a reviewer can check in the diff, the test results or the commands that were run.",
 		"What the developer originally said is evidence for the rule, kept as it was said.",
 		exampleGuidance,
 	}
