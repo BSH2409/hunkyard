@@ -162,6 +162,12 @@ func (m Model) resolveBlock(width int) []line {
 	if advice.Directive != "" {
 		lines = append(lines, labelled("wording", advice.Directive, width)...)
 	}
+	lines = append(lines, exampleLines(advice.Example, width)...)
+	if advice.ExampleDropped != "" {
+		for _, text := range wrap(advice.ExampleDropped, width) {
+			lines = append(lines, line{{text: text, attr: ansiYellow}})
+		}
+	}
 	if advice.ScopeKind != "" {
 		lines = append(lines, labelled("scope", scopeName(scope{advice.ScopeKind, advice.RepoKey}), width)...)
 	}

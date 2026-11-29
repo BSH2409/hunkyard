@@ -87,6 +87,9 @@ var actions = []action{
 		m.form = form{kind: formEdit, step: stepText, ruleID: rule.ID, input: rule.Directive}
 		return m, nil
 	})},
+	{key: "E", on: ruleOnly, hint: "example", menu: "Example", refusal: ruleRefusal("E"), run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
+		return m.startExample(rule), nil
+	})},
 	{key: "s", on: ruleOnly, hint: "surfaces", menu: "Surfaces", refusal: ruleRefusal("s"), run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
 		m.form = form{kind: formSurfaces, step: stepSurfaces, ruleID: rule.ID, options: m.inventory.Surfaces, checked: sortedUnique(rule.Surfaces)}
 		return m, nil

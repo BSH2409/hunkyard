@@ -36,8 +36,8 @@ const maxResolveLog = 4
 var (
 	runAllKinds = []string{"conflict", "duplicate", "observation"}
 	// adviceWords says an action in a proposal, adviceDone in the run's log.
-	adviceWords = map[string]string{"merge": "merge", "separate": "keep separate", "resolve": "keep one", "create": "new rule", "ignore": "ignore", "accept": "accept", "retire": "retire", "reword": "reword"}
-	adviceDone  = map[string]string{"merge": "merged", "separate": "kept separate", "resolve": "kept one", "create": "created a rule", "ignore": "ignored", "accept": "accepted", "retire": "retired", "reword": "reworded"}
+	adviceWords = map[string]string{"merge": "merge", "separate": "keep separate", "resolve": "keep one", "create": "new rule", "ignore": "ignore", "accept": "accept", "retire": "retire", "reword": "reword", "example": "example"}
+	adviceDone  = map[string]string{"merge": "merged", "separate": "kept separate", "resolve": "kept one", "create": "created a rule", "ignore": "ignored", "accept": "accepted", "retire": "retired", "reword": "reworded", "example": "changed the example"}
 	tallyWords  = [outcomeCount]string{outcomeApplied: "applied", outcomeDiscarded: "discarded", outcomeLeft: "left as is"}
 )
 
@@ -338,7 +338,7 @@ func (m Model) updateResolve(key Key) (Model, *Effect) {
 
 // editable is whether e can open the proposal in a form.
 func (r resolveRun) editable() bool {
-	return r.advice.Action == "merge" || r.advice.Action == "create" || r.advice.Action == "reword"
+	return slices.Contains([]string{"merge", "create", "reword", "example"}, r.advice.Action)
 }
 
 func (m Model) stopped() Model {
@@ -388,6 +388,7 @@ func (m Model) editProposal() (Model, *Effect) {
 			m.form.input, m.form.choice, m.form.checked = advice.Directive, scopeIndex(m.form.scopes, proposed), sortedUnique(advice.Surfaces)
 		}
 	}
+	m.form.withProposedExample(advice.Example)
 	if m.form.kind == "" {
 		return m.failed(m.message), nil
 	}

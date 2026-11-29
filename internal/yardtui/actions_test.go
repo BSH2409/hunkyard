@@ -116,7 +116,7 @@ func TestMenuRows(t *testing.T) {
 			name: "candidate rule",
 			keys: keys("2 enter"),
 			want: []string{
-				"Accept [a]", "Rescope [g]", "Edit directive [e]", "Surfaces [s]", "Pin [p]", "Retire [x]", "Mark for merge [space]", "──",
+				"Accept [a]", "Rescope [g]", "Edit directive [e]", "Example [E]", "Surfaces [s]", "Pin [p]", "Retire [x]", "Mark for merge [space]", "──",
 				"New rule [n]", "Polish: all scopes [P]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]",
 			},
 		},
@@ -124,7 +124,7 @@ func TestMenuRows(t *testing.T) {
 			name: "pinned marked rule with two marks",
 			keys: keys("2 space j j j space enter"),
 			want: []string{
-				"Rescope [g]", "Edit directive [e]", "Surfaces [s]", "Unpin [p]", "Retire [x]", "Unmark [space]", "Merge marked (2) [m]", "──",
+				"Rescope [g]", "Edit directive [e]", "Example [E]", "Surfaces [s]", "Unpin [p]", "Retire [x]", "Unmark [space]", "Merge marked (2) [m]", "──",
 				"New rule [n]", "Polish: all scopes [P]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]",
 			},
 		},

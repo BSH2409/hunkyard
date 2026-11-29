@@ -430,10 +430,12 @@ func ruleDetail(rule preferences.InventoryRule, width int) []line {
 	if len(rule.ConflictsWith) > 0 {
 		fields = append(fields, field{"conflicts", strconv.Itoa(len(rule.ConflictsWith)), ""})
 	}
+	lines := append(plainLines(wrap(rule.Directive, width)), exampleLines(rule.Example, width)...)
+	lines = append(lines, nil)
+	// What the developer said is evidence for the rule, not its example.
 	for _, example := range rule.Examples[:min(len(rule.Examples), maxExamples)] {
-		fields = append(fields, field{"example", example, ""})
+		fields = append(fields, field{"said", example, ""})
 	}
-	lines := append(plainLines(wrap(rule.Directive, width)), nil)
 	for _, f := range fields {
 		for _, ln := range labelled(f.label, f.value, width) {
 			ln[1].attr = f.attr

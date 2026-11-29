@@ -140,7 +140,7 @@ func (m Model) Update(key Key) (Model, *Effect) {
 	if key.Name == "ctrl+c" {
 		return m, &Effect{Kind: effectQuit}
 	}
-	if key.Pasted && m.form.step != stepText {
+	if key.Pasted && !m.form.step.isText() {
 		return m, nil
 	}
 	if m.resolve.phase != resolveOff {

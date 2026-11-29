@@ -7,6 +7,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/BSH2409/hunkyard/internal/preferences"
 )
 
 // maxDirectiveRunes is the engine's limit on a directive's length.
@@ -16,17 +18,22 @@ var formTitles = map[formKind]string{
 	formPolish: "Polish rules",
 	formSearch: "Search rules", formEdit: "Edit directive", formSurfaces: "Surfaces", formRescope: "Rescope",
 	formRetire: "Retire rule", formMerge: "Merge rules", formCreate: "New rule", formAdviser: "AI and model",
+	formExample: "Example",
 }
 
 var stepPrompts = map[formStep]string{
 	stepRetained: "keep which rule?", stepScope: "which scope?", stepSurfaces: "load on which surfaces?",
 	stepHost: "which AI?", stepModel: "which model?", stepEffort: "which effort?",
+	stepExampleChoice: "change or remove?", stepPrefer: "the way the rule asks for", stepAvoid: "the way the rule replaces",
 }
 
 // formLines draws the open form in rows rows; short of rows it drops the
 // title before the widget.
 func (m Model) formLines(width, rows int) []line {
 	title := formTitles[m.form.kind]
+	if m.form.step.isExample() {
+		title = formTitles[formExample]
+	}
 	if prompt := stepPrompts[m.form.step]; prompt != "" {
 		title += " · " + prompt
 	}
@@ -39,17 +46,19 @@ func (m Model) formLines(width, rows int) []line {
 
 func (m Model) formBody(width, rows int) []line {
 	switch m.form.step {
-	case stepText:
-		label := "directive"
-		switch m.form.kind {
-		case formSearch:
+	case stepText, stepPrefer, stepAvoid:
+		label, limit := "directive", maxDirectiveRunes
+		switch {
+		case m.form.step != stepText:
+			label, limit = string(m.form.step), preferences.MaxExampleRunes
+		case m.form.kind == formSearch:
 			label = "search"
-		case formAdviser:
+		case m.form.kind == formAdviser:
 			label = "model"
 		}
 		field := editorLines(label, m.form.input, width)
-		if label == "directive" && rows > len(field) {
-			field = append(field, counterLine(m.form.input, width))
+		if label != "search" && label != "model" && rows > len(field) {
+			field = append(field, counterLine(m.form.input, limit, width))
 		}
 		// Short of rows the field keeps its end, where the cursor is.
 		return field[max(0, len(field)-rows):]
@@ -98,12 +107,12 @@ func editorLines(label, input string, width int) []line {
 	return lines
 }
 
-// counterLine is the directive's length right-aligned, counted as the
-// engine counts it, red past the limit.
-func counterLine(input string, width int) line {
+// counterLine is the field's length right-aligned, counted as the engine
+// counts it, red past limit.
+func counterLine(input string, limit, width int) line {
 	length := utf8.RuneCountInString(collapsed(input))
-	counter := span{text: strconv.Itoa(length) + "/" + strconv.Itoa(maxDirectiveRunes), attr: ansiDim}
-	if length > maxDirectiveRunes {
+	counter := span{text: strconv.Itoa(length) + "/" + strconv.Itoa(limit), attr: ansiDim}
+	if length > limit {
 		counter.attr = ansiRed
 	}
 	return line{{text: strings.Repeat(" ", max(0, width-textWidth(counter.text)))}, counter}
@@ -120,11 +129,13 @@ func (m Model) confirmSummary(width int) []line {
 		return append([]line{plain("Retire this rule?")}, plainLines(wrap(directive, width))...)
 	case formMerge:
 		lines := append([]line{plain("Merge " + strconv.Itoa(len(f.members)) + " rules into this one:")}, plainLines(wrap(f.directive, width))...)
+		lines = append(lines, exampleLines(f.example, width)...)
 		return append(lines, labelled("scope", scopeName(f.scope), width)...)
 	case formPolish:
 		return m.polishQuestion(width)
 	}
 	lines := append([]line{plain("Create this rule:")}, plainLines(wrap(f.directive, width))...)
+	lines = append(lines, exampleLines(f.example, width)...)
 	lines = append(lines, labelled("scope", scopeName(f.scope), width)...)
 	return append(lines, labelled("load", strings.Join(f.checked, ", "), width)...)
 }
@@ -159,6 +170,8 @@ func (m Model) choiceLines(rows int) []line {
 		for _, s := range f.scopes {
 			texts = append(texts, scopeName(s))
 		}
+	case stepExampleChoice:
+		texts = exampleChoiceTexts[:]
 	default:
 		for _, option := range f.options {
 			box := "[ ] "

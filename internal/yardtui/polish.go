@@ -205,8 +205,8 @@ func (m Model) proposalMembers(proposal preferences.Advice) ([]resolveMember, bo
 }
 
 // polishEffect is the Effect that applies a polish proposal: the merge of
-// the rules it names, or the edit that rewords its rule. It is nil when the
-// rule kept or reworded is gone.
+// the rules it names, or the edit that rewords its rule or changes its
+// example. It is nil when the rule kept or edited is gone.
 func polishEffect(proposal preferences.Advice, rules []preferences.InventoryRule) *Effect {
 	if proposal.Action == "merge" {
 		return mergeEffect(proposal, append([]string{proposal.RuleID}, proposal.MergedIDs...), rules)
@@ -214,19 +214,35 @@ func polishEffect(proposal preferences.Advice, rules []preferences.InventoryRule
 	if !slices.ContainsFunc(rules, func(rule preferences.InventoryRule) bool { return rule.ID == proposal.RuleID }) {
 		return nil
 	}
-	return &Effect{Kind: effectEdit, RuleID: proposal.RuleID, Edit: preferences.RuleEdit{Directive: proposal.Directive}}
+	return &Effect{Kind: effectEdit, RuleID: proposal.RuleID, Edit: preferences.RuleEdit{Directive: proposal.Directive, Example: proposal.Example}}
 }
 
-// editPolishProposal opens the merge form or the directive editor filled
-// from the proposal.
+// editPolishProposal opens the merge form, the directive editor or the
+// example form filled from the proposal; the example a merge or reword
+// gives follows its wording.
 func (m Model) editPolishProposal() (Model, *Effect) {
 	proposal := m.resolve.advice
-	if proposal.Action == "merge" {
+	switch proposal.Action {
+	case "merge":
 		m = m.startMerge(append([]string{proposal.RuleID}, proposal.MergedIDs...), proposal.RuleID, scope{proposal.ScopeKind, proposal.RepoKey})
 		m.form.proposedDirective = proposal.Directive
-	} else {
+	case "example":
+		rule, ok := m.rule(proposal.RuleID)
+		if !ok {
+			return m.failed(goneMessage), nil
+		}
+		m = m.startExample(rule)
+		if example := proposal.Example; example.IsRemoval() {
+			m.form.choice = exampleRemove
+		} else {
+			m.form.step, m.form.exampleDraft, m.form.input = stepPrefer, *example, example.Prefer
+		}
+		m.resolve.phase = resolveEditing
+		return m, nil
+	default:
 		m.form = form{kind: formEdit, step: stepText, ruleID: proposal.RuleID, input: proposal.Directive}
 	}
+	m.form.withProposedExample(proposal.Example)
 	m.resolve.phase = resolveEditing
 	return m, nil
 }

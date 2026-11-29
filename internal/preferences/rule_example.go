@@ -20,6 +20,14 @@ type RuleExample struct {
 	Avoid  string `json:"avoid"`
 }
 
+// String is "prefer X / avoid Y", or "no example" for a removal.
+func (e RuleExample) String() string {
+	if e.IsRemoval() {
+		return "no example"
+	}
+	return "prefer " + e.Prefer + " / avoid " + e.Avoid
+}
+
 // IsRemoval reports whether e, given as a change, removes the example.
 func (e RuleExample) IsRemoval() bool { return e.Prefer == "" && e.Avoid == "" }
 

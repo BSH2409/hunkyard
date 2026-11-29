@@ -46,7 +46,7 @@ func TestViewFooter(t *testing.T) {
 		notContain []string
 	}{
 		{
-			name: "item keys left, global keys right", keys: keys("2"), width: 200,
+			name: "item keys left, global keys right", keys: keys("2"), width: 212,
 			prefix: " enter actions   a accept   g rescope", suffix: "n new rule   P polish   M model   1 inbox   ? help   q quit ",
 			bold: []string{"enter", "a", "space", "/"}, dim: []string{"n new rule   P polish   M model   1 inbox"},
 		},

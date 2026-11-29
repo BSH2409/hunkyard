@@ -695,7 +695,7 @@ func TestLoopPolishStreamsThenWalks(t *testing.T) {
 	out.waitFor(t, "Polish: 1 applied.")
 	close(keyInput)
 	finishedLoop(t, result)
-	if want := []string{"EditRule p-loud{Reworded loud. []}"}; !slices.Equal(curator.calls, want) {
+	if want := []string{"EditRule p-loud{Reworded loud. [] <nil>}"}; !slices.Equal(curator.calls, want) {
 		t.Fatalf("calls = %q, want %q", curator.calls, want)
 	}
 }

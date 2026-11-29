@@ -196,20 +196,22 @@ func adviceEffect(advice preferences.Advice, inventory preferences.Inventory) *E
 			ScopeKind:     advice.ScopeKind,
 			RepoKey:       advice.RepoKey,
 			Surfaces:      slices.Clone(advice.Surfaces),
+			Example:       advice.Example,
 		}}
 	}
 	return nil
 }
 
 // mergeEffect merges members into the advice's rule and names only the
-// wording and scope that differ from it, as the merge form does.
+// wording and scope that differ from it, as the merge form does, and the
+// example the advice gives.
 func mergeEffect(advice preferences.Advice, members []string, rules []preferences.InventoryRule) *Effect {
 	kept := slices.IndexFunc(rules, func(r preferences.InventoryRule) bool { return r.ID == advice.RuleID })
 	if kept < 0 {
 		return nil
 	}
 	retained := rules[kept]
-	merge := preferences.RuleMerge{RetainedID: retained.ID}
+	merge := preferences.RuleMerge{RetainedID: retained.ID, Example: advice.Example}
 	for _, id := range members {
 		if id != retained.ID {
 			merge.MergedIDs = append(merge.MergedIDs, id)

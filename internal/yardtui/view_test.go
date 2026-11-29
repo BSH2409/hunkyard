@@ -119,6 +119,7 @@ func TestViewFitsAnyTerminal(t *testing.T) {
 		{"inbox message", keys("1 z")},
 		{"create directive", slices.Concat(keys("1 j j n"), typed(strings.Repeat(" over the limit", 20)))},
 		{"rules filtered to nothing", slices.Concat(keys("2 /"), typed("no such rule"), keys("enter"))},
+		{"example form", slices.Concat(keys("2 E"), typed(strings.Repeat(" over the limit", 20)))},
 	}
 	sizes := [][2]int{{0, 0}, {0, 5}, {5, 0}, {-1, -1}, {1, 1}, {10, 3}, {20, 5}, {60, 18}, {80, 24}, {99, 30}, {100, 30}, {120, 34}, {300, 100}}
 	for _, mode := range modes {
@@ -502,7 +503,7 @@ func TestViewShows(t *testing.T) {
 			want: []string{
 				"scope     repository · milo", "load      architecture, communication, always",
 				"seen      3 times · 2 sessions · 1 explicit", "status    active, accepted",
-				"guards    2", "conflicts 1", "example   first example", "example   second example",
+				"guards    2", "conflicts 1", "said      first example", "said      second example",
 			},
 			wantNot: []string{"third example"},
 		},

@@ -82,6 +82,12 @@ type form struct {
 	// merge; the text step starts from it instead of the kept rule's.
 	proposedDirective string
 	adviser           preferences.Adviser // the AI and model picker's choice so far
+	// exampleSteps adds the prefer and avoid steps after the wording;
+	// exampleDraft prefills them and holds what they confirm. example is
+	// the change the form ends with: nil leaves the rule's example.
+	exampleSteps bool
+	exampleDraft preferences.RuleExample
+	example      *preferences.RuleExample
 }
 
 func (f form) choiceCount() int {
@@ -92,6 +98,8 @@ func (f form) choiceCount() int {
 		return len(f.scopes)
 	case stepConfirm:
 		return confirmCount
+	case stepExampleChoice:
+		return exampleChoiceCount
 	}
 	return len(f.options)
 }
@@ -103,7 +111,7 @@ func (m Model) updateForm(key Key) (Model, *Effect) {
 		m.form = form{}
 	case name == "enter" && m.form.kind == formAdviser:
 		return m.advanceAdviser()
-	case m.form.step == stepText:
+	case m.form.step.isText():
 		return m.updateEditor(key)
 	case m.form.step == stepConfirm:
 		return m.updateConfirm(name)
@@ -161,6 +169,10 @@ func (f form) stepRefusal() string {
 		return "A directive can be at most " + strconv.Itoa(maxDirectiveRunes) + " characters."
 	case f.step == stepSurfaces && len(f.checked) == 0:
 		return "Choose at least one surface."
+	case (f.step == stepPrefer || f.step == stepAvoid) && strings.TrimSpace(f.input) == "":
+		return "The " + string(f.step) + " side cannot be empty."
+	case (f.step == stepPrefer || f.step == stepAvoid) && utf8.RuneCountInString(collapsed(f.input)) > preferences.MaxExampleRunes:
+		return "The " + string(f.step) + " side can be at most " + strconv.Itoa(preferences.MaxExampleRunes) + " characters."
 	}
 	return ""
 }
@@ -173,6 +185,9 @@ func (m Model) advance() (Model, *Effect) {
 		m.message = refusal
 		return m, nil
 	}
+	if f.step.isExample() {
+		return m.advanceExample()
+	}
 	switch f.kind {
 	case formPolish:
 		return m.beginPolish()
@@ -180,7 +195,11 @@ func (m Model) advance() (Model, *Effect) {
 		m.search, m.ruleCursor, m.form = f.input, 0, form{}
 		return m, nil
 	case formEdit:
-		return m.finished(Effect{Kind: effectEdit, RuleID: f.ruleID, Edit: preferences.RuleEdit{Directive: strings.TrimSpace(f.input)}})
+		m.form.directive = strings.TrimSpace(f.input)
+		if m.form.toExampleSteps() {
+			return m, nil
+		}
+		return m.finished(Effect{Kind: effectEdit, RuleID: f.ruleID, Edit: preferences.RuleEdit{Directive: m.form.directive, Example: f.example}})
 	case formSurfaces:
 		return m.finished(Effect{Kind: effectEdit, RuleID: f.ruleID, Edit: preferences.RuleEdit{Surfaces: slices.Clone(f.checked)}})
 	case formRescope:
@@ -243,11 +262,14 @@ func (m Model) advanceMerge() (Model, *Effect) {
 		if f.scope == (scope{}) {
 			f.scope = scopeOf(f.retained)
 		}
-		f.directive, f.choice, f.step = strings.TrimSpace(f.input), scopeIndex(f.scopes, f.scope), stepScope
+		f.directive = strings.TrimSpace(f.input)
+		if !f.toExampleSteps() {
+			f.choice, f.step = scopeIndex(f.scopes, f.scope), stepScope
+		}
 	case stepScope:
 		f.scope, f.choice, f.step = f.scopes[f.choice], confirmNo, stepConfirm
 	case stepConfirm:
-		merge := preferences.RuleMerge{RetainedID: f.retained.ID}
+		merge := preferences.RuleMerge{RetainedID: f.retained.ID, Example: f.example}
 		for _, id := range f.members {
 			if id != f.retained.ID {
 				merge.MergedIDs = append(merge.MergedIDs, id)
@@ -303,7 +325,10 @@ func (m Model) advanceCreate() (Model, *Effect) {
 	f := &m.form
 	switch f.step {
 	case stepText:
-		f.directive, f.step = strings.TrimSpace(f.input), stepScope
+		f.directive = strings.TrimSpace(f.input)
+		if !f.toExampleSteps() {
+			f.step = stepScope
+		}
 	case stepScope:
 		f.scope, f.choice, f.step = f.scopes[f.choice], 0, stepSurfaces
 	case stepSurfaces:
@@ -315,6 +340,7 @@ func (m Model) advanceCreate() (Model, *Effect) {
 			ScopeKind:     f.scope.kind,
 			RepoKey:       f.scope.repoKey,
 			Surfaces:      slices.Clone(f.checked),
+			Example:       f.example,
 		}})
 	}
 	return m, nil

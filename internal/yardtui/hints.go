@@ -22,6 +22,8 @@ var (
 	chooserHints = []keyHint{{"↑↓", "move"}, {"enter", "choose"}, {"esc", "cancel"}}
 	formHints    = map[formStep][]keyHint{
 		stepText:     {{"enter", "confirm"}, {"esc", "cancel"}},
+		stepPrefer:   {{"enter", "confirm"}, {"esc", "cancel"}},
+		stepAvoid:    {{"enter", "confirm"}, {"esc", "cancel"}},
 		stepSurfaces: {{" ", "toggle"}, {"enter", "confirm"}, {"esc", "cancel"}},
 		stepConfirm:  {{"↑↓", "move"}, {"enter", "choose"}, {"y", "yes"}, {"n", "no"}, {"esc", "cancel"}},
 	}
