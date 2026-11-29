@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -16,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/daemon"
+	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
 func TestSkillCatalogOnReviewModes(t *testing.T) {
@@ -59,19 +59,7 @@ func TestSkillCatalogOnReviewModes(t *testing.T) {
 				if err := os.WriteFile(manifest, data, 0600); err != nil {
 					t.Fatal(err)
 				}
-				listener, err := net.Listen("tcp", "127.0.0.1:0")
-				if err != nil {
-					t.Fatal(err)
-				}
-				port := listener.Addr().(*net.TCPAddr).Port
-				listener.Close()
-				if mode != "plan" {
-					next, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port+1))
-					if err != nil {
-						t.Skipf("adjacent port unavailable: %v", err)
-					}
-					next.Close()
-				}
+				port := testutil.FreePortPair(t)
 				args := []string{mode, target, "--host", "127.0.0.1", "--port", strconv.Itoa(port), "--no-open"}
 				if mode == "live" {
 					args[1] = upstream.URL
