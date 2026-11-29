@@ -32,6 +32,13 @@ func main() {
 			copyAsset(filepath.Join(integrationsDir, "preferences", filepath.FromSlash(name)), filepath.Join(integrationsDir, filepath.FromSlash(dir), filepath.FromSlash(name)))
 		}
 	}
+	// The polish skill is one file: the hosts' copies, and the copy the
+	// engine embeds for the Yard's Polish.
+	polishSkill := filepath.Join(integrationsDir, "preferences-polish", "SKILL.md")
+	for _, dir := range []string{"codex/plugin/hunkyard/skills", "claude-code/skills"} {
+		copyAsset(polishSkill, filepath.Join(integrationsDir, filepath.FromSlash(dir), "hunkyard-preferences-polish", "SKILL.md"))
+	}
+	copyAsset(polishSkill, filepath.Join(repoRoot, "internal", "preferences", "assets", "polish-skill.md"))
 	for _, name := range []string{"hunkyard", "hunkyard-cli", "hunkyard-story"} {
 		copyAsset(filepath.Join(integrationsDir, "codex", "skills", name, "SKILL.md"), filepath.Join(integrationsDir, "codex", "plugin", "hunkyard", "skills", name, "SKILL.md"))
 	}
