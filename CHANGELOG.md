@@ -1,5 +1,34 @@
 # Changelog
 
+## v1.1.0 — 2026-11-29
+
+### Preference Yard
+
+- `hunkyard preferences yard` opens a full-screen terminal Yard for curating learned preference rules. The Inbox lists conflicting rules, likely duplicates, pending observations and candidates untouched for 30 days. The Rules tab groups rules by scope, with filters in the header and search.
+- Decide each rule by hand: accept, pin, retire, restore, move to another scope, edit the wording or surfaces, merge, keep one of a conflict, keep duplicates separate, ignore an observation, or add a rule of your own. Each decision is also a `hunkyard preferences` command, and `list --json` prints the inventory.
+- Every action is reachable by its key, through an actions menu on Enter, or with the mouse. `--no-mouse` keeps the terminal's own text selection. Mark several rows with space or shift and the arrow keys, then act on all of them at once.
+- The `hunkyard-yard` mod shows the same Yard in a Claude Code sidebar with `/yard`.
+
+### Model help
+
+- Auto resolve (`A`, or `*` for every conflict, duplicate and pending observation) asks the Claude or Codex CLI installed on the machine to decide an inbox item and shows its notes as they arrive. Keep separate, ignore and accept apply by themselves. Merge, keep one, retire and new rule wait for your confirmation.
+- Polish (`P`) reviews the rules of a scope and proposes merges, clearer wordings and examples, one at a time. Nothing changes until you confirm. The `hunkyard-preferences-polish` skill does the same in an agent session.
+- `M` chooses the AI, model and effort for auto resolve and Polish, saved as `preferences_adviser`. When the CLI is not logged in, `l` runs its login in the same terminal.
+- Auto polish runs Polish after automatic maintenance on the scopes whose rules changed, and applies rewordings, example changes and merges within one scope. It is off by default. Set `preferences_maintenance.polish.auto` to `true` to turn it on, or run `hunkyard preferences maintain --auto --polish-now`.
+
+### Rules
+
+- Rules follow one writing convention: one imperative sentence for one behaviour, with its condition first. Maintenance, auto resolve and Polish all write to it.
+- A rule can carry one example, a `prefer` line and an `avoid` line, which agents read under the directive. Set it with `E` in the Yard or `edit --prefer --avoid`.
+- Maintenance leaves pinned rules, rules you kept separate and rule examples as they are.
+- **Make global** in the browser Yard moves the rule and keeps its ID.
+
+### Upgrade notes
+
+- A store that holds an accepted or pinned rule, or a rule with an example, cannot be read by an older `hunkyard`. Update every installed copy, including the one your hooks and status line run.
+- Agents cannot run `merge`, `resolve`, `edit`, `rescope` or `unpin`; the preference hook refuses them, as it does `retire`. Run them yourself or use the Yard.
+- Auto resolve uses its own `preferences_adviser` setting and no longer follows `preferences_maintenance`.
+
 ## v1.0.7 — 2026-11-19
 
 ### Mobile reviews
