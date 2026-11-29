@@ -129,7 +129,11 @@ refusal shows as a toast.
 ## The terminal twin
 
 `hunkyard preferences yard` opens the same Yard full screen in a terminal,
-with the same keys (it quits with `q`, and has no `A`).
+with the same keys, menu and pointer. It quits with `q` and leaves a form
+with esc. Its `A` runs the installed claude or codex CLI on the item and can
+apply the decision (it shows merges, retires and new rules as proposals
+first), and its `*` does that for the whole inbox. This pane's `A` asks this
+session instead and changes nothing.
 
 ## Developing
 

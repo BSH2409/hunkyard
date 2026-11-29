@@ -98,7 +98,7 @@ hunkyard preferences list --json  # Rule inventory: rules, pending observations,
 hunkyard preferences accept|pin|restore RULE_ID  # Curation an agent may run when the user asks
 hunkyard preferences separate RULE_ID RULE_ID... | ignore OBSERVATION_ID | create --from OBSERVATION_ID --directive T --scope S --surface S...
 hunkyard preferences merge|resolve|edit|rescope|unpin ...  # User only, like retire: the hook refuses them from an agent
-hunkyard preferences yard         # Full-screen terminal Yard (Linux/macOS, interactive terminal); /yard is the Claude Code sidebar twin
+hunkyard preferences yard [--no-mouse]  # Full-screen terminal Yard (Linux/macOS, interactive terminal); /yard is the Claude Code sidebar twin
 hunkyard _serve                   # Internal: foreground server (used by daemon spawn)
 hunkyard --version | -v           # Version
 hunkyard help | --help | -h       # Show help

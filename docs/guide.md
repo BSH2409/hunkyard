@@ -217,6 +217,8 @@ You can curate the learned rules by hand in two places:
 
 Both open on the **Inbox**, which lists suggestions: conflicting rules, likely duplicates, pending observations, and candidates untouched for 30 days. The **Rules** tab lists every rule. Neither UI writes the store itself. Each decision runs the matching `hunkyard preferences` command, the list reloads afterwards, and a refusal (a rule changed underneath, an imported rule, a full core budget) is shown as a sentence. Imported rules are read-only.
 
+Every action is reachable three ways: its key, the actions menu, or the mouse. `enter` on a row opens the actions menu under the item's detail: one row per action the item takes now, with its key at the right, then the tab's own rows (the Rules filters, Reload, Help, Quit). `↑` `↓` move, `enter` runs a row as its key would, and `esc` closes the menu. A conflict has one `Keep:` row per rule. A filter row steps through its values and leaves the menu open. The keys work with the menu open too.
+
 | Where | Key | Does |
 | --- | --- | --- |
 | Inbox: conflict | `c` | keep the selected rule |
@@ -224,25 +226,46 @@ Both open on the **Inbox**, which lists suggestions: conflicting rules, likely d
 | Inbox: duplicate | `m` / `d` | merge them (prefilled from the suggestion) / keep them separate |
 | Inbox: pending observation | `n` / `i` | new rule from it / ignore it |
 | Inbox: stale candidate | `a` / `x` | accept / retire |
+| Inbox: any item | `A` | auto resolve it with a model (see below) |
+| Inbox | `*` | auto resolve every conflict, duplicate and pending observation |
 | Rules | `a` | accept a candidate or dormant rule |
 | Rules | `g` | rescope: global, or one repository |
 | Rules | `e` | edit the directive |
 | Rules | `s` | choose the surfaces it loads on |
 | Rules | `p` | pin, or unpin |
-| Rules | `x` | retire (asks y / n) |
+| Rules | `x` | retire |
 | Rules | `u` | restore a rule you retired |
 | Rules | space, `m` | mark a rule; merge the marked rules |
 | Rules | `t` `o` `f` `/` | filter by status, scope, surface; search |
-| Anywhere | `1` `2` | Inbox, Rules |
-| Anywhere | `j` `k` or arrows | move |
-| Anywhere | `r` `?` | reload, help |
-| In a form | enter, `y` / `n` | confirm, answer a confirmation |
+| Anywhere | enter | open the actions menu |
+| Anywhere | `1` `2`, `←` `→` or `h` `l` | Inbox, Rules |
+| Anywhere | `j` `k` or `↑` `↓`, pageup pagedown, home end | move |
+| Anywhere | `r` `?` `q` | reload, help, quit |
+| In a form | enter, esc | confirm, leave the form |
 
-The two UIs differ in three ways:
+A confirmation, such as the one retire asks for, is a Yes / No chooser that opens on No: `↑` `↓` and enter choose, and `y` and `n` answer at once.
+
+The mouse is on by default. A click does what the key it stands for does: click a tab to show it, a row to select it and the selected row again to open the actions menu, a rule of a conflict to select it, a footer hint to press its key, a menu row to run it, a chooser row to select it (click it again to choose it), a checklist row to toggle it, and Yes or No to answer. A click anywhere closes help; a click on nothing does nothing. The wheel over the list moves the selection three rows a notch. While the mouse is on, hold Shift (Option in macOS Terminal and iTerm) to select text; `hunkyard preferences yard --no-mouse` leaves the mouse to the terminal.
+
+`A` on an inbox item asks a model to decide it. `*` does the same for every conflict, duplicate and pending observation in turn; stale candidates are left out of `*`, but `A` decides one. The Yard runs the CLI named by `preferences_maintenance` in `~/.hunkyard.config.json`, the same setting automatic maintenance uses, or the first of `claude` and `codex` installed when that is unset. Each item is one model call, so cost and speed follow the configured model and effort.
+
+While the model works, the right pane shows the item and the model's notes as they arrive. What happens next depends on the decision:
+
+- Keep separate, ignore and accept apply by themselves. With `*` they are listed at the top of the pane and the run moves on.
+- Merge, keep one, retire and new rule are shown as a proposal: `y` applies it, `e` opens it in the merge or new-rule form to change the wording first (merge and new rule only), and `n` discards it. With `*` the run waits at each proposal.
+- The model may leave an item as it is; the pane says why.
+
+`esc` stops a run and ends the CLI process; nothing half-applied remains. When a `*` run ends, the footer counts what was applied, discarded and left as is. An error (no CLI, not logged in, no usable decision) shows in the pane as one sentence and stops the run.
+
+The prompt sends the item's rule texts, examples and observation excerpt to that CLI's model provider, as automatic maintenance does.
+
+The two UIs differ in these ways:
 
 - The terminal quits with `q` or ctrl+c. The sidebar has no quit key; `/yard close` closes it.
-- The terminal leaves a form with esc. The sidebar leaves a form with ctrl+g or its `cancel` button, because Escape never reaches a Claude Code pane.
-- The sidebar has `A`, which asks Claude about the selected inbox item. Claude answers in the conversation and does not change the rules; you apply its answer with the pane's keys.
+- The terminal leaves a form, the actions menu or help with esc. The sidebar uses ctrl+g or the button under them, because Escape never reaches a Claude Code pane.
+- The terminal's `A` runs the claude or codex CLI and can apply its decision, and the terminal has `*`. The sidebar's `A` asks this session's Claude about the selected item instead. Claude answers in the conversation and changes nothing; you apply its answer with the pane's keys.
+
+Both take the pointer and the wheel the same way.
 
 In both, pasted text only ever lands in a text field, never runs as keys.
 

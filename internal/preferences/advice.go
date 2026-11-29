@@ -220,10 +220,24 @@ func advicePrompt(inventory Inventory, suggestion Suggestion) string {
 	}
 	prompt.WriteString("\n## Allowed actions\n\n")
 	for _, action := range adviceActions[suggestion.Kind] {
-		fmt.Fprintf(&prompt, "- `%s`: %s\n", action, adviceActionMeanings[action])
+		fmt.Fprintf(&prompt, "- `%s`%s: %s\n", action, adviceActionTiming(action), adviceActionMeanings[action])
 	}
 	fmt.Fprintf(&prompt, "\n## Known surfaces\n\n%s\n\n## Known repositories\n\n%s\n", strings.Join(inventory.Surfaces, ", "), cmp.Or(strings.Join(inventory.Repositories, ", "), "none"))
 	return prompt.String()
+}
+
+// adviceActionTiming tells the model whether an action takes effect by
+// itself or waits for the developer, so it proposes rather than abstains.
+// leave changes nothing and gets no note.
+func adviceActionTiming(action string) string {
+	switch {
+	case action == "leave":
+		return ""
+	case Advice{Action: action}.NeedsConfirmation():
+		return " (shown to the developer as a proposal and applied only if they confirm)"
+	default:
+		return " (applies at once)"
+	}
 }
 
 func writeAdviceRule(prompt *strings.Builder, r InventoryRule) {

@@ -20,4 +20,12 @@ Then write one last line: `DECISION: ` followed by one JSON object on the same l
 
 Leave out the fields the action does not use. Write nothing after the JSON object.
 
-Prefer `leave` when you are unsure, when the rules depend on context you cannot see, or when the item needs the developer's own judgement. Leaving an item costs nothing; a wrong decision loses or changes a preference the developer taught.
+## How to choose
+
+Each allowed action below says whether it applies at once or is shown to the developer as a proposal and applied only if they confirm.
+
+For an action that is a proposal, give your best judgement even when you are not certain, with the wording and scope you would choose. The developer reads your notes beside the proposal and decides, so let your last note say what they should check before confirming.
+
+Choose an action that applies at once only when you are confident: nobody reviews it before it takes effect.
+
+Choose `leave` only when you genuinely cannot choose between the other actions, for example when the right choice depends on context you cannot see. It is not a safe default: a proposal the developer can turn down helps more than no answer.

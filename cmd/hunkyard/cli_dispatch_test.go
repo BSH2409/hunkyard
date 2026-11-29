@@ -72,6 +72,9 @@ func TestCommandHelpFlagsDoNotInvokeHandlers(t *testing.T) {
 }
 
 func TestHelpCommand(t *testing.T) {
+	mentions := map[string][]string{
+		"preferences": {"yard [--no-mouse]", "A auto resolves an inbox item with the claude or codex CLI"},
+	}
 	for _, name := range publicCommandNames {
 		t.Run(name, func(t *testing.T) {
 			out := captureStderr(t, func() {
@@ -83,8 +86,10 @@ func TestHelpCommand(t *testing.T) {
 					t.Fatal("help command was not dispatched")
 				}
 			})
-			if !strings.Contains(out, "Usage: hunkyard "+name) {
-				t.Fatalf("help output missing command usage:\n%s", out)
+			for _, want := range append([]string{"Usage: hunkyard " + name}, mentions[name]...) {
+				if !strings.Contains(out, want) {
+					t.Fatalf("help output missing %q:\n%s", want, out)
+				}
 			}
 		})
 	}
