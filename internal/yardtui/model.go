@@ -8,7 +8,8 @@ import (
 )
 
 // Key is one keypress: a printable Rune, or a Name ("up", "down", "left",
-// "right", "pgup", "pgdn", "home", "end", "enter", "esc", "backspace", "tab",
+// "right", "pgup", "pgdn", "home", "end", each of up, down, pgup, pgdn, home
+// and end with "shift+" before it, "enter", "esc", "backspace", "tab",
 // "ctrl+c"), or a Mouse event with the other fields empty. Pasted marks a
 // Rune that arrived inside a bracketed paste; only a text field takes it,
 // so pasted text never runs as commands.
@@ -82,7 +83,8 @@ type Model struct {
 	scopeFilter   string
 	surfaceFilter string
 	search        string
-	marks         []string // sorted rule IDs marked for a merge
+	selections    [tabCount]selection // each tab's marks
+	batch         batchRun
 	form          form
 	message       string
 	showHelp      bool
@@ -127,10 +129,14 @@ func (m Model) Loaded(inventory preferences.Inventory, status string, err error)
 	m.showMenu, m.menuCursor = false, 0
 	m.inboxCursor = clamped(m.inboxCursor, len(inventory.Suggestions))
 	m.ruleCursor = clamped(m.ruleCursor, len(m.visibleRules()))
-	m.marks = slices.DeleteFunc(slices.Clone(m.marks), func(id string) bool {
-		_, ok := m.rule(id)
-		return !ok
-	})
+	m = m.prunedMarks()
+	if m.batch.phase == batchFinishing {
+		m = m.batchFinished()
+		if err != nil {
+			m.message += " " + err.Error()
+		}
+		return m, nil
+	}
 	if m.resolve.phase == resolveSettling {
 		m.message = ""
 		return m.settled(status, err)
@@ -144,6 +150,9 @@ func (m Model) Loaded(inventory preferences.Inventory, status string, err error)
 func (m Model) Update(key Key) (Model, *Effect) {
 	if key.Name == "ctrl+c" {
 		return m, &Effect{Kind: effectQuit}
+	}
+	if m.batching() {
+		return m.updateBatch(key)
 	}
 	if key.Pasted && !m.form.step.isText() {
 		return m, nil
@@ -164,9 +173,14 @@ func (m Model) Update(key Key) (Model, *Effect) {
 	return m.updateBrowse(keyName(key))
 }
 
-// updateBrowse moves the selection, opens the menu and switches tabs; every
-// other key runs the action it is the shortcut of.
+// updateBrowse moves the selection, marks a run of rows, opens the menu and
+// switches tabs; every other key runs the action it is the shortcut of.
+// Every key but those that mark a run ends the run.
 func (m Model) updateBrowse(name string) (Model, *Effect) {
+	if move, ok := rangeMoves[name]; ok {
+		return m.extended(move), nil
+	}
+	m = m.droppedAnchors()
 	switch name {
 	case "enter":
 		m.showMenu, m.menuCursor = true, 0
@@ -269,10 +283,6 @@ func (m Model) onlyRule(suggestion preferences.Suggestion) (preferences.Inventor
 		return preferences.InventoryRule{}, false
 	}
 	return m.rule(suggestion.RuleIDs[0])
-}
-
-func (m Model) isMarked(id string) bool {
-	return slices.Contains(m.marks, id)
 }
 
 // surfacesInUse is every surface some rule in the inventory has, sorted.

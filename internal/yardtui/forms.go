@@ -80,6 +80,7 @@ type form struct {
 	directive     string                    // merge and create, once confirmed
 	scope         scope                     // merge: prefilled from the suggestion until chosen; create: chosen
 	fromMarks     bool                      // a merge of marked rules clears the marks
+	batch         []string                  // retire and rescope: the marked items the form is for
 	// proposedDirective is the wording an auto-resolve proposal gives a
 	// merge; the text step starts from it instead of the kept rule's.
 	proposedDirective string
@@ -149,6 +150,9 @@ func (m Model) updateConfirm(name string) (Model, *Effect) {
 		return m.advance()
 	case name == "n", name == "enter":
 		m.message = declinedMessages[m.form.kind]
+		if len(m.form.batch) > 0 {
+			m.message = "Rules not retired."
+		}
 		m.form = form{}
 	case name == "left":
 		m.form.choice = confirmYes
@@ -207,8 +211,14 @@ func (m Model) advance() (Model, *Effect) {
 		return m.finished(Effect{Kind: effectEdit, RuleID: f.ruleID, Edit: preferences.RuleEdit{Surfaces: slices.Clone(f.checked)}})
 	case formRescope:
 		chosen := f.scopes[f.choice]
+		if len(f.batch) > 0 {
+			return m.rescopeBatch(f.batch, chosen)
+		}
 		return m.finished(Effect{Kind: effectRescope, RuleID: f.ruleID, ScopeKind: chosen.kind, RepoKey: chosen.repoKey})
 	case formRetire:
+		if len(f.batch) > 0 {
+			return ruleBatch(effectRetire, "Retiring %d of %d…", "Retired %d")(m, f.batch)
+		}
 		return m.finished(Effect{Kind: effectRetire, RuleID: f.ruleID})
 	case formMerge:
 		return m.advanceMerge()
@@ -221,13 +231,7 @@ func (m Model) finished(effect Effect) (Model, *Effect) {
 	return m, &effect
 }
 
-func (m Model) startMarkedMerge() Model {
-	members := []string{}
-	for _, rule := range m.inventory.Rules {
-		if m.isMarked(rule.ID) {
-			members = append(members, rule.ID)
-		}
-	}
+func (m Model) startMarkedMerge(members []string) Model {
 	m = m.startMerge(members, "", scope{})
 	m.form.fromMarks = m.form.kind == formMerge
 	return m
@@ -285,7 +289,7 @@ func (m Model) advanceMerge() (Model, *Effect) {
 			merge.ScopeKind, merge.RepoKey = f.scope.kind, f.scope.repoKey
 		}
 		if f.fromMarks {
-			m.marks = nil
+			m.selections[tabRules] = selection{}
 		}
 		return m.finished(Effect{Kind: effectMerge, Merge: merge})
 	}

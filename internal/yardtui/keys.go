@@ -220,27 +220,42 @@ func (s *byteSource) readEscape() (sequence escapeSequence, ok bool) {
 	}
 }
 
+// sequenceKey names a CSI or SS3 key. A modifier follows the key's own
+// number after ";" ("1;2A" is shift+up, "5;2~" shift+pgup): shift (2) on a
+// key that moves gives "shift+" and its name; every other modified key is
+// dropped.
 func sequenceKey(params string, final byte) Key {
+	number, modifier, modified := strings.Cut(params, ";")
+	name := ""
 	switch final {
 	case 'A':
-		return Key{Name: "up"}
+		name = "up"
 	case 'B':
-		return Key{Name: "down"}
+		name = "down"
 	case 'C':
-		return Key{Name: "right"}
+		name = "right"
 	case 'D':
-		return Key{Name: "left"}
+		name = "left"
 	case 'H':
-		return Key{Name: "home"}
+		name = "home"
 	case 'F':
-		return Key{Name: "end"}
+		name = "end"
 	case '~':
-		return Key{Name: tildeKeys[params]}
+		name = tildeKeys[number]
+	}
+	switch {
+	case !modified:
+		return Key{Name: name}
+	case modifier == "2" && shiftable[name]:
+		return Key{Name: "shift+" + name}
 	}
 	return Key{}
 }
 
-var tildeKeys = map[string]string{"1": "home", "7": "home", "4": "end", "8": "end", "5": "pgup", "6": "pgdn"}
+var (
+	tildeKeys = map[string]string{"1": "home", "7": "home", "4": "end", "8": "end", "5": "pgup", "6": "pgdn"}
+	shiftable = map[string]bool{"up": true, "down": true, "pgup": true, "pgdn": true, "home": true, "end": true}
+)
 
 func (s *byteSource) multiByteRune(lead byte) (Key, bool) {
 	var length int

@@ -353,7 +353,7 @@ func TestHelpListsTheMovementKeys(t *testing.T) {
 }
 
 // inboxRow matches a row of the inbox list.
-var inboxRow = regexp.MustCompile(`^(❯ |  )(CONFLICT|DUPLICATE|PENDING|STALE)`)
+var inboxRow = regexp.MustCompile(`^(❯ |  )(\* |  )(CONFLICT|DUPLICATE|PENDING|STALE)`)
 
 func TestViewMenuKeepsTheItem(t *testing.T) {
 	inventory := fixtureInventory()

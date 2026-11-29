@@ -29,6 +29,10 @@ var (
 	}
 )
 
+// selectHints are the keys that mark rows; help lists them after the
+// actions.
+var selectHints = []keyHint{{" ", "mark"}, {"shift+↑↓ J K", "mark a run"}, {"shift+pgup pgdn", "mark a page"}, {"shift+home end", "mark to the first or last"}, {"esc", "clear marks"}}
+
 // helpSections orders the help screen: one section per place actions
 // apply, an inbox kind under its label, the others under these headings.
 var (
@@ -38,7 +42,8 @@ var (
 
 // helpLines is the key table, one section per place actions apply, each
 // packed into as few lines as fit, the keys that move and open the menu
-// with the ones that apply anywhere, and last the advisers auto resolve
+// with the ones that apply anywhere, then the keys that mark rows and the
+// actions that work on marks, and last the advisers auto resolve
 // and Polish run, when auto polish runs next, and the store generation
 // the Yard shows.
 func helpLines(width int, generation, adviser, polishAdviser, autoPolish string) []line {
@@ -53,12 +58,24 @@ func helpLines(width int, generation, adviser, polishAdviser, autoPolish string)
 		}
 		lines = append(lines, helpSection(cmp.Or(kindLabels[on], contextHeadings[on]), hints, width)...)
 	}
+	lines = slices.Concat(lines, helpSection("Select", selectHints, width), helpSection("Marked", batchHints(), width))
 	// Last, so a screen too short for help loses them first.
 	lines = append(lines, nil, dim(" auto resolve: "+cmp.Or(adviser, "none")), dim(" polish: "+cmp.Or(polishAdviser, "none")), dim(" auto polish: "+cmp.Or(autoPolish, "off")))
 	if generation != "" {
 		lines = append(lines, dim(" generation "+generation))
 	}
 	return lines
+}
+
+// batchHints is the keys that act on every marked item they fit, each once.
+func batchHints() []keyHint {
+	hints := []keyHint{}
+	for _, a := range actions {
+		if hint := (keyHint{a.key, a.hint}); a.batch != nil && !slices.Contains(hints, hint) {
+			hints = append(hints, hint)
+		}
+	}
+	return hints
 }
 
 // helpSection is hints packed into as few lines as fit beside heading.
@@ -134,6 +151,8 @@ func (m Model) footer(width int) line {
 		leading = chooserHints
 	case m.resolve.showing():
 		leading = m.resolve.hints()
+	case m.batching():
+		trailing = []keyHint{stopHint}
 	case m.showMenu:
 		leading = menuHints
 	default:
@@ -242,11 +261,21 @@ func isTabWide(on string) bool { return on == onInbox || on == onRules || on == 
 
 // browseHints is the menu key and the keys of the actions that apply to
 // the selected item and the filters, then those that apply to the whole
-// tab or anywhere.
+// tab or anywhere. With marks, the actions that work on them come first and
+// those that work on one item only are left out.
 func (m Model) browseHints() (leading, trailing []keyHint) {
-	leading = []keyHint{menuHint}
+	marked := len(m.marks()) > 0
+	if marked {
+		for _, a := range m.batchActions() {
+			if m.offered(a) {
+				label, _ := a.labelsFor(m)
+				leading = append(leading, keyHint{a.key, label})
+			}
+		}
+	}
+	leading = append(leading, menuHint)
 	for _, a := range actionsIn(slices.Concat(m.itemContexts(), m.viewContexts())) {
-		if !a.applies(m) {
+		if !a.applies(m) || marked && (a.batch != nil || a.single) {
 			continue
 		}
 		label, _ := a.labelsFor(m)

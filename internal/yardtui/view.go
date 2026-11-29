@@ -259,13 +259,8 @@ func (m Model) listEntries(width int) (entries []listEntry, cursor int, empty []
 		if i == m.ruleCursor {
 			cursor = len(entries)
 		}
-		mark := " "
-		if m.isMarked(rule.ID) {
-			mark = "*"
-		}
 		status := statusTag(rule)
 		entries = append(entries, listEntry{line{
-			{text: mark + " "},
 			{text: status, attr: statusAttrs[status]},
 			{text: strings.Repeat(" ", max(1, statusWidth+1-textWidth(status))) + collapsed(rule.Directive)},
 		}, i})
@@ -338,10 +333,12 @@ func repoShortName(repoKey string) string {
 	return name
 }
 
-// listArea draws rows rows of the list in width cells; the selected row is
+// listArea draws rows rows of the list in width cells: an item's row is the
+// cursor column, the marker column, then the item, and the selected row is
 // reversed across the whole column. When the window would start on a
 // group's first rule it starts on the group's header instead, if the cursor
-// stays in view. Without a form open a click on a row selects it.
+// stays in view. Without a form open a click on a row selects it, and one on
+// its marker column marks or unmarks it.
 func (m Model) listArea(entries []listEntry, cursor int, empty []line, width, rows int) []line {
 	switch {
 	case m.showHelp:
@@ -354,22 +351,40 @@ func (m Model) listArea(entries []listEntry, cursor int, empty []line, width, ro
 	if start > 0 && entries[start-1].index < 0 && cursor < start-1+rows {
 		start--
 	}
+	ids := m.rowIDs()
 	for i := start; i < min(len(entries), start+rows); i++ {
-		entry, target := entries[i], click{kind: clickRow, index: entries[i].index}
-		row := pad(append(line{{text: "  "}}, entry.ln...), width)
-		switch {
-		case entry.index < 0:
-			row, target = pad(entry.ln, width), click{kind: clickHeader}
-		case i == cursor:
-			row = styled(pad(append(line{{text: "❯ "}}, entry.ln...), width), ansiReverse)
+		entry := entries[i]
+		if entry.index < 0 {
+			row := pad(entry.ln, width)
+			if m.form.kind == "" {
+				row = clickable(row, click{kind: clickHeader})
+			}
+			lines = append(lines, row)
+			continue
 		}
-		if m.form.kind == "" {
-			row = clickable(row, target)
+		cursorCell, marker := span{text: "  "}, span{text: "  "}
+		if i == cursor {
+			cursorCell.text = "❯ "
+		}
+		if m.isMarked(ids[entry.index]) {
+			marker.text = markGlyph + " "
+		}
+		target, markTarget := click{kind: clickRow, index: entry.index}, click{kind: clickMark, index: entry.index}
+		if m.form.kind != "" {
+			target, markTarget = click{}, click{}
+		}
+		row := pad(slices.Concat(clickable(line{cursorCell}, target), clickable(line{marker}, markTarget), clickable(entry.ln, target)), width)
+		row[len(row)-1].click = target
+		if i == cursor {
+			row = styled(row, ansiReverse)
 		}
 		lines = append(lines, row)
 	}
 	return lines
 }
+
+// markGlyph stands in the marker column of a marked row.
+const markGlyph = "*"
 
 // windowStart is the first row shown of count rows when rows fit on screen:
 // the cursor sits in the middle unless an end of the list is in view.

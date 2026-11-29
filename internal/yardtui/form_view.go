@@ -37,6 +37,9 @@ func (m Model) formLines(width, rows int) []line {
 	if m.form.kind == formAdviser {
 		title = m.form.adviserTitle()
 	}
+	if len(m.form.batch) > 0 {
+		title = strings.TrimSuffix(formTitles[m.form.kind], " rule") + " " + strconv.Itoa(len(m.form.batch)) + " marked"
+	}
 	if prompt := stepPrompts[m.form.step]; prompt != "" {
 		title += " · " + prompt
 	}
@@ -125,6 +128,9 @@ func (m Model) confirmSummary(width int) []line {
 	f := m.form
 	switch f.kind {
 	case formRetire:
+		if len(f.batch) > 0 {
+			return m.retireBatchSummary(width)
+		}
 		directive := f.ruleID
 		if rule, ok := m.rule(f.ruleID); ok {
 			directive = rule.Directive
@@ -141,6 +147,23 @@ func (m Model) confirmSummary(width int) []line {
 	lines = append(lines, exampleLines(f.example, width)...)
 	lines = append(lines, labelled("scope", scopeName(f.scope), width)...)
 	return append(lines, labelled("load", strings.Join(f.checked, ", "), width)...)
+}
+
+// retireBatchSummary asks once for every marked rule retire fits, counting
+// the marks it skips, and lists their directives a line each.
+func (m Model) retireBatchSummary(width int) []line {
+	f := m.form
+	question := "Retire " + plural(len(f.batch), "marked rule") + "?"
+	if skipped := len(m.marks()) - len(f.batch); skipped > 0 {
+		question = "Retire " + strconv.Itoa(len(f.batch)) + " of the " + strconv.Itoa(len(m.marks())) + " marked rules? The others cannot be retired."
+	}
+	lines := plainLines(wrap(question, width))
+	for _, id := range f.batch {
+		if rule, ok := m.markedRule(id); ok {
+			lines = append(lines, plain(truncate("· "+collapsed(rule.Directive), width)))
+		}
+	}
+	return lines
 }
 
 // answerLines is the Yes/No chooser under a confirmation; a click on an

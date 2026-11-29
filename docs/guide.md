@@ -252,22 +252,47 @@ Every action is reachable three ways: its key, the actions menu, or the mouse. `
 | Rules | `p` | pin, or unpin |
 | Rules | `x` | retire |
 | Rules | `u` | restore a rule you retired |
-| Rules | space, `m` | mark a rule; merge the marked rules |
+| Rules | `m` | merge the marked rules |
 | Rules | `n` | new rule by hand: directive, scope (global or a repository, the scope filter's preselected), surfaces |
 | Rules | `t` `o` `f` `/` | filter by status, scope, surface; search |
 | Rules | `P` | polish the rules of the scope shown with a model (see below) |
 | Anywhere | enter | open the actions menu |
 | Anywhere | `1` `2`, `←` `→` or `h` `l` | Inbox, Rules |
 | Anywhere | `j` `k` or `↑` `↓`, pageup pagedown, home end | move |
+| Anywhere | space; shift+`↑` `↓` or `J` `K`, shift+pageup pagedown, shift+home end; esc | mark the selected row; mark a run of rows; clear the marks (see below) |
 | Anywhere | `M` | choose the AI, model and effort auto resolve and Polish run (see below) |
 | Anywhere | `r` `?` `q` | reload, help, quit |
 | In a form | enter, esc | confirm, leave the form |
 
 A confirmation, such as the one retire asks for, is a Yes / No chooser that opens on No: `↑` `↓` and enter choose, and `y` and `n` answer at once.
 
+#### Marking several items
+
+Both tabs let you mark rows and act on all of them at once. space marks or unmarks the selected row, and a marked row shows `*` in the column left of its kind or status; the rule under the header counts them, as `3 marked`. Holding shift while you move marks every row you pass, the one you leave and the one you reach: shift+`↓` and shift+`↑` (or `J` and `K`, for terminals that send no shifted arrows), shift+pageup and shift+pagedown a page at a time, shift+home and shift+end to the first or last row. The run reaches from the row where you first held shift to the cursor, so moving back over it unmarks it again; a move without shift ends the run and keeps the marks. On the Rules tab the scope headers are passed over and never marked. esc clears the marks of the tab you are on. Each tab keeps its own marks, and a reload keeps the marks of items that still exist.
+
+While a tab has marks, the keys below act on every marked item they fit instead of the selected row, and the items they do not fit (another kind, another status, an imported rule) are skipped. The footer lists them first, and the actions menu shows them with the count each fits, as `Accept 4 marked`, then **Clear marks**.
+
+| Where | Key | Acts on the marked |
+| --- | --- | --- |
+| Inbox | `a` | stale candidates: accept them |
+| Inbox | `x` | stale candidates: retire them, after one Yes / No for all of them |
+| Inbox | `i` | pending observations: ignore them |
+| Inbox | `d` | duplicates: keep them separate |
+| Inbox | `A` | every kind, stale candidates included: auto resolve them one after another, as `*` does |
+| Rules | `a` | candidate and dormant rules: accept them |
+| Rules | `p` | live rules: pin the unpinned ones; when every one is pinned already, unpin them |
+| Rules | `x` | live rules: retire them, after one Yes / No for all of them |
+| Rules | `u` | rules you retired: restore them |
+| Rules | `g` | live rules: move them all to the one scope you choose; those already there are skipped |
+| Rules | `m` | live rules: merge them, as before |
+
+The items run one after another, each through the same command its single key runs, and the footer shows how far it got (`Retiring 2 of 5…`). The list reloads once, at the end. Other keys wait meanwhile; esc stops after the item running. A refusal on one item does not stop the rest. The footer then says what happened, as `Accepted 4, skipped 2.` or `Pinned 2; 1 refused:` and the first refusal. Items that were handled lose their marks; skipped and refused ones stay marked, so you can see them and try something else.
+
+Keys that need a choice for each item work on one item at a time, and with marks they say so instead of acting: on the Inbox `c` (keep one of a conflict), `m` (merge a duplicate) and `n` (new rule from an observation); on the Rules tab `e`, `s` and `E`.
+
 A rule may carry one example, as the [rule-writing convention](../integrations/preferences-polish/references/rule-writing.md) describes it: a `prefer` line that follows the rule and an `avoid` line that does what the rule replaces, each one line of at most 160 characters with generic names and no private names, paths or data. Give a rule one only when its pattern is easier to show than to say. Agents see it: the persona files, and the rules loaded during a session, show it under the directive as `  prefer: …` and `  avoid: …`, and it counts toward the core budget. A rule's detail shows it as `prefer` and `avoid` rows under the directive; what you originally said is listed under `said`, as evidence for the rule that is never rewritten. `E` sets the example: a prefer step, then an avoid step, each prefilled from the current example and counting its characters; on a rule that has one, it first asks whether to change or remove it. A rule you add by hand with `n` starts without one; add it with `E`. From the CLI, `edit RULE_ID --prefer T --avoid T` (both or neither) sets it and `edit RULE_ID --no-example` removes it; `merge` takes the same flags, and `create` takes `--prefer` and `--avoid`. A merge keeps the kept rule's example unless it gives one. Daily maintenance neither sets nor removes an example; auto polish can, as Polish does.
 
-The mouse is on by default. A click does what the key it stands for does: click a tab to show it, a row to select it and the selected row again to open the actions menu, a rule of a conflict to select it, a footer hint to press its key, a menu row to run it, a chooser row to select it (click it again to choose it), a checklist row to toggle it, and Yes or No to answer. A click anywhere closes help; a click on nothing does nothing. The wheel over the list moves the selection three rows a notch. While the mouse is on, hold Shift (Option in macOS Terminal and iTerm) to select text; `hunkyard preferences yard --no-mouse` leaves the mouse to the terminal.
+The mouse is on by default. A click does what the key it stands for does: click a tab to show it, a row to select it and the selected row again to open the actions menu, a rule of a conflict to select it, a footer hint to press its key, a menu row to run it, a chooser row to select it (click it again to choose it), a checklist row to toggle it, and Yes or No to answer. A click on a row's marker column, the two cells left of its kind or status, marks or unmarks it. Shift+click is not the Yard's: terminals keep it for selecting text. A click anywhere closes help; a click on nothing does nothing. The wheel over the list moves the selection three rows a notch. While the mouse is on, hold Shift (Option in macOS Terminal and iTerm) to select text; `hunkyard preferences yard --no-mouse` leaves the mouse to the terminal.
 
 `A` on an inbox item asks a model to decide it. `*` does the same for every conflict, duplicate and pending observation in turn; stale candidates are left out of `*`, but `A` decides one. Each item is one model call, so cost and speed follow the chosen model and effort.
 

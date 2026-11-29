@@ -3,7 +3,6 @@ package yardtui
 import (
 	"cmp"
 	"slices"
-	"strconv"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
@@ -17,11 +16,14 @@ const (
 	onRules      = "rules"      // the Rules tab as a whole
 	onInbox      = "inbox"      // the Inbox tab as a whole
 	onAnywhere   = "anywhere"
+	onMarks      = "marks" // the current tab while it has marks
 )
 
 // action is one thing browse mode does. Its key runs it; the footer and
 // help show hint, the actions menu shows menu, and an empty menu label
-// keeps it out of the menu.
+// keeps it out of the menu. While the tab has marks, an action with batch
+// works on the marked items it fits instead of the selected one, and a
+// single one, which needs a choice per item, refuses.
 type action struct {
 	key, hint, menu string
 	on              []string
@@ -29,6 +31,8 @@ type action struct {
 	refusal         func(Model) string              // why it cannot run now, or ""; nil when it always can
 	labels          func(Model) (hint, menu string) // labels that follow the state; nil keeps hint and menu
 	run             func(Model) (Model, *Effect)
+	batch           *batchSpec
+	single          bool
 }
 
 var (
@@ -42,12 +46,14 @@ var (
 	anyItem       = []string{onSuggestion}
 	inboxOnly     = []string{onInbox}
 	anywhere      = []string{onAnywhere}
+	itemOrRule    = []string{onSuggestion, onRule}
+	marksOnly     = []string{onMarks}
 )
 
 // actions is every action in the order the footer, the menu and help list
 // them. A key may stand for different actions where they do not overlap.
 var actions = []action{
-	{key: "c", on: conflictOnly, hint: "keep selected", run: func(m Model) (Model, *Effect) {
+	{key: "c", on: conflictOnly, hint: "keep selected", single: true, run: func(m Model) (Model, *Effect) {
 		suggestion, _ := m.selectedSuggestion()
 		if m.member >= len(suggestion.RuleIDs) {
 			return m, nil
@@ -59,45 +65,58 @@ var actions = []action{
 		m.member = (m.member + 1) % max(1, len(suggestion.RuleIDs))
 		return m, nil
 	}},
-	{key: "m", on: duplicateOnly, hint: "merge", menu: "Merge", run: func(m Model) (Model, *Effect) {
+	{key: "m", on: duplicateOnly, hint: "merge", menu: "Merge", single: true, run: func(m Model) (Model, *Effect) {
 		suggestion, _ := m.selectedSuggestion()
 		return m.startMerge(suggestion.RuleIDs, suggestion.RetainID, scope{suggestion.ScopeKind, suggestion.RepoKey}), nil
 	}},
-	{key: "d", on: duplicateOnly, hint: "keep separate", menu: "Keep separate", run: func(m Model) (Model, *Effect) {
-		suggestion, _ := m.selectedSuggestion()
-		return m, &Effect{Kind: effectSeparate, RuleIDs: slices.Clone(suggestion.RuleIDs)}
-	}},
-	{key: "n", on: pendingOnly, hint: "new rule", menu: "New rule", run: func(m Model) (Model, *Effect) {
+	{
+		key: "d", on: duplicateOnly, hint: "keep separate", menu: "Keep separate",
+		batch: &batchSpec{fits: fitsKind("duplicate"), begin: separateBatch},
+		run: func(m Model) (Model, *Effect) {
+			suggestion, _ := m.selectedSuggestion()
+			return m, &Effect{Kind: effectSeparate, RuleIDs: slices.Clone(suggestion.RuleIDs)}
+		},
+	},
+	{key: "n", on: pendingOnly, hint: "new rule", menu: "New rule", single: true, run: func(m Model) (Model, *Effect) {
 		suggestion, _ := m.selectedSuggestion()
 		return m.startCreate(suggestion.ObservationID), nil
 	}},
-	{key: "i", on: pendingOnly, hint: "ignore", menu: "Ignore", run: func(m Model) (Model, *Effect) {
-		suggestion, _ := m.selectedSuggestion()
-		return m, &Effect{Kind: effectIgnore, ObservationID: suggestion.ObservationID}
-	}},
-	{key: "a", on: staleOrRule, hint: "accept", menu: "Accept", refusal: ruleRefusal("a"), run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
-		return m, &Effect{Kind: effectAccept, RuleID: rule.ID}
-	})},
-	{key: "g", on: ruleOnly, hint: "rescope", menu: "Rescope", refusal: ruleRefusal("g"), run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
+	{
+		key: "i", on: pendingOnly, hint: "ignore", menu: "Ignore",
+		batch: &batchSpec{fits: fitsKind("observation"), begin: ignoreBatch},
+		run: func(m Model) (Model, *Effect) {
+			suggestion, _ := m.selectedSuggestion()
+			return m, &Effect{Kind: effectIgnore, ObservationID: suggestion.ObservationID}
+		},
+	},
+	{
+		key: "a", on: staleOrRule, hint: "accept", menu: "Accept", refusal: ruleRefusal("a"),
+		batch: &batchSpec{fits: fitsRule("a"), begin: ruleBatch(effectAccept, "Accepting %d of %d…", "Accepted %d")},
+		run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
+			return m, &Effect{Kind: effectAccept, RuleID: rule.ID}
+		}),
+	},
+	{key: "g", on: ruleOnly, hint: "rescope", menu: "Rescope", refusal: ruleRefusal("g"), batch: &batchSpec{fits: fitsRule("g"), begin: chooseBatchScope}, run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
 		scopes := m.scopeChoices()
 		m.form = form{kind: formRescope, step: stepScope, ruleID: rule.ID, scopes: scopes, choice: scopeIndex(scopes, scopeOf(rule))}
 		return m, nil
 	})},
-	{key: "e", on: ruleOnly, hint: "edit", menu: "Edit directive", refusal: ruleRefusal("e"), run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
+	{key: "e", on: ruleOnly, hint: "edit", menu: "Edit directive", refusal: ruleRefusal("e"), single: true, run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
 		m.form = form{kind: formEdit, step: stepText, ruleID: rule.ID, input: rule.Directive}
 		return m, nil
 	})},
-	{key: "E", on: ruleOnly, hint: "example", menu: "Example", refusal: ruleRefusal("E"), run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
+	{key: "E", on: ruleOnly, hint: "example", menu: "Example", refusal: ruleRefusal("E"), single: true, run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
 		return m.startExample(rule), nil
 	})},
-	{key: "s", on: ruleOnly, hint: "surfaces", menu: "Surfaces", refusal: ruleRefusal("s"), run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
+	{key: "s", on: ruleOnly, hint: "surfaces", menu: "Surfaces", refusal: ruleRefusal("s"), single: true, run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
 		m.form = form{kind: formSurfaces, step: stepSurfaces, ruleID: rule.ID, options: m.inventory.Surfaces, checked: sortedUnique(rule.Surfaces)}
 		return m, nil
 	})},
 	{
 		key: "p", on: ruleOnly, hint: "pin", menu: "Pin", refusal: ruleRefusal("p"),
+		batch: &batchSpec{fits: fitsRule("p"), narrow: pinned, begin: pinBatch},
 		labels: func(m Model) (string, string) {
-			if rule, _ := m.actionRule(); rule.IsPinned {
+			if rule, _ := m.actionRule(); len(m.marks()) == 0 && rule.IsPinned || len(m.marks()) > 0 && m.unpinsMarked() {
 				return "unpin", "Unpin"
 			}
 			return "pin", "Pin"
@@ -109,41 +128,41 @@ var actions = []action{
 			return m, &Effect{Kind: effectPin, RuleID: rule.ID}
 		}),
 	},
-	{key: "x", on: staleOrRule, hint: "retire", menu: "Retire", refusal: ruleRefusal("x"), run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
+	{key: "x", on: staleOrRule, hint: "retire", menu: "Retire", refusal: ruleRefusal("x"), batch: &batchSpec{fits: fitsRule("x"), begin: confirmRetireBatch}, run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
 		m.form = form{kind: formRetire, step: stepConfirm, ruleID: rule.ID, choice: confirmNo}
 		return m, nil
 	})},
-	{key: "u", on: ruleOnly, hint: "restore", menu: "Restore", refusal: ruleRefusal("u"), run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
+	{key: "u", on: ruleOnly, hint: "restore", menu: "Restore", refusal: ruleRefusal("u"), batch: &batchSpec{fits: fitsRule("u"), begin: ruleBatch(effectRestore, "Restoring %d of %d…", "Restored %d")}, run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
 		return m, &Effect{Kind: effectRestore, RuleID: rule.ID}
 	})},
 	{
-		key: " ", on: ruleOnly, hint: "mark", menu: "Mark for merge", refusal: ruleRefusal(" "),
+		key: " ", on: itemOrRule, hint: "mark", menu: "Mark",
+		refusal: func(m Model) string {
+			if _, ok := m.selectedID(); !ok {
+				return "Nothing is selected."
+			}
+			return ""
+		},
 		labels: func(m Model) (string, string) {
-			if rule, _ := m.actionRule(); m.isMarked(rule.ID) {
+			if id, _ := m.selectedID(); m.isMarked(id) {
 				return "unmark", "Unmark"
 			}
-			return "mark", "Mark for merge"
+			return "mark", "Mark"
 		},
-		run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
-			m.marks = toggled(m.marks, rule.ID)
-			return m, nil
-		}),
+		run: func(m Model) (Model, *Effect) { return m.toggledMark(m.cursor()), nil },
 	},
+	{key: "esc", on: marksOnly, hint: "clear marks", menu: "Clear marks", run: func(m Model) (Model, *Effect) { return m.clearedMarks(), nil }},
 	{
-		key: "m", on: ruleOnly, hint: "merge", menu: "Merge marked",
+		key: "m", on: ruleOnly, hint: "merge", menu: "Merge",
 		refusal: func(m Model) string {
 			if refusal := ruleRefusal("m")(m); refusal != "" {
 				return refusal
 			}
-			if len(m.marks) < 2 {
-				return mergeNeedsTwo
-			}
-			return ""
+			return mergeNeedsTwo
 		},
-		labels: func(m Model) (string, string) { return "merge", "Merge marked (" + strconv.Itoa(len(m.marks)) + ")" },
-		run:    func(m Model) (Model, *Effect) { return m.startMarkedMerge(), nil },
+		batch: &batchSpec{fits: fitsRule("m"), minimum: 2, begin: mergeMarked},
 	},
-	{key: "A", on: anyItem, hint: "auto resolve", menu: "Auto resolve", run: Model.startResolve},
+	{key: "A", on: anyItem, hint: "auto resolve", menu: "Auto resolve", batch: &batchSpec{fits: fitsKind(onSuggestion), begin: resolveMarked}, run: Model.startResolve},
 	{key: "*", on: inboxOnly, hint: "resolve all", menu: "Resolve all", run: Model.startResolveAll},
 	{key: "n", on: rulesOnly, hint: "new rule", menu: "New rule", run: func(m Model) (Model, *Effect) { return m.startCreate(""), nil }},
 	{
@@ -258,13 +277,17 @@ func (a action) labelsFor(m Model) (hint, menu string) {
 // itemContexts is where the selected item's actions apply, viewContexts
 // where the tab's own do.
 func (m Model) itemContexts() []string {
+	contexts := []string{}
+	if suggestion, ok := m.selectedSuggestion(); ok && m.tab == tabInbox {
+		contexts = append(contexts, suggestion.Kind, onSuggestion)
+	}
 	if m.tab == tabRules {
-		return []string{onRule}
+		contexts = append(contexts, onRule)
 	}
-	if suggestion, ok := m.selectedSuggestion(); ok {
-		return []string{suggestion.Kind, onSuggestion}
+	if len(m.marks()) > 0 {
+		contexts = append(contexts, onMarks)
 	}
-	return nil
+	return contexts
 }
 
 func (m Model) viewContexts() []string {
@@ -285,8 +308,13 @@ func actionsIn(contexts []string) []action {
 	return found
 }
 
+// actionFor is the action key stands for where the selection is; with
+// marks, an action that works on them comes first, whatever is selected.
 func (m Model) actionFor(key string) (action, bool) {
 	found := actionsIn(slices.Concat(m.itemContexts(), m.viewContexts()))
+	if len(m.marks()) > 0 {
+		found = slices.Concat(m.batchActions(), found)
+	}
 	index := slices.IndexFunc(found, func(a action) bool { return a.key == key })
 	if index < 0 {
 		return action{}, false
@@ -303,6 +331,10 @@ func (m Model) dispatch(key string) (Model, *Effect) {
 		m.message = "The inbox is empty."
 	case !ok:
 		m.message = doesNothingMessage(key)
+	case a.batch != nil && len(m.marks()) > 0:
+		return m.startBatch(a)
+	case a.single && len(m.marks()) > 0:
+		m.message = singleOnly(a)
 	case !a.applies(m):
 		m.message = a.refusal(m)
 	default:

@@ -52,6 +52,9 @@ func TestMenuRowsRunLikeTheirShortcuts(t *testing.T) {
 		{"pinned rule", keys("2 j j j")},
 		{"retired rule", keys("2 t t t t")},
 		{"two marked rules", keys("2 space j space")},
+		{"marked inbox items", keys("1 space J J J")},
+		{"marked retired rule", keys("2 t t t t space")},
+		{"marked pinned rule", keys("2 j j j space")},
 	}
 	covered := map[string]bool{}
 	for _, situation := range situations {
@@ -103,20 +106,20 @@ func TestMenuRows(t *testing.T) {
 		{
 			name: "conflict",
 			keys: keys("1 enter"),
-			want: []string{"Keep: …of r-conf1 []", "Keep: …of r-conf2 []", "Auto resolve [A]", "──", "Resolve all [*]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{"Keep: …of r-conf1 []", "Keep: …of r-conf2 []", "Mark [space]", "Auto resolve [A]", "──", "Resolve all [*]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
 		{
 			name: "duplicate",
 			keys: keys("1 j enter"),
-			want: []string{"Merge [m]", "Keep separate [d]", "Auto resolve [A]", "──", "Resolve all [*]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{"Merge [m]", "Keep separate [d]", "Mark [space]", "Auto resolve [A]", "──", "Resolve all [*]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
-		{name: "observation", keys: keys("1 j j enter"), want: []string{"New rule [n]", "Ignore [i]", "Auto resolve [A]", "──", "Resolve all [*]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]"}},
-		{name: "stale candidate", keys: keys("1 end enter"), want: []string{"Accept [a]", "Retire [x]", "Auto resolve [A]", "──", "Resolve all [*]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]"}},
+		{name: "observation", keys: keys("1 j j enter"), want: []string{"New rule [n]", "Ignore [i]", "Mark [space]", "Auto resolve [A]", "──", "Resolve all [*]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]"}},
+		{name: "stale candidate", keys: keys("1 end enter"), want: []string{"Accept [a]", "Retire [x]", "Mark [space]", "Auto resolve [A]", "──", "Resolve all [*]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]"}},
 		{
 			name: "candidate rule",
 			keys: keys("2 enter"),
 			want: []string{
-				"Accept [a]", "Rescope [g]", "Edit directive [e]", "Example [E]", "Surfaces [s]", "Pin [p]", "Retire [x]", "Mark for merge [space]", "──",
+				"Accept [a]", "Rescope [g]", "Edit directive [e]", "Example [E]", "Surfaces [s]", "Pin [p]", "Retire [x]", "Mark [space]", "──",
 				"New rule [n]", "Polish: all scopes [P]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]",
 			},
 		},
@@ -124,19 +127,37 @@ func TestMenuRows(t *testing.T) {
 			name: "pinned marked rule with two marks",
 			keys: keys("2 space j j j space enter"),
 			want: []string{
-				"Rescope [g]", "Edit directive [e]", "Example [E]", "Surfaces [s]", "Unpin [p]", "Retire [x]", "Unmark [space]", "Merge marked (2) [m]", "──",
+				"Accept 1 marked [a]", "Rescope 2 marked [g]", "Pin 1 marked [p]", "Retire 2 marked [x]", "Merge 2 marked [m]", "Clear marks [esc]", "──",
 				"New rule [n]", "Polish: all scopes [P]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]",
 			},
 		},
 		{
 			name: "retired rule",
 			keys: keys("2 t t t t enter"),
-			want: []string{"Restore [u]", "──", "New rule [n]", "Polish: all scopes [P]", "Status: retired [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{"Restore [u]", "Mark [space]", "──", "New rule [n]", "Polish: all scopes [P]", "Status: retired [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
 		{
 			name: "imported rule",
 			keys: keys("2 j j j j j j enter"),
-			want: []string{readOnlyMessage, "──", "New rule [n]", "Polish: all scopes [P]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{"Mark [space]", readOnlyMessage, "──", "New rule [n]", "Polish: all scopes [P]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]"},
+		},
+		{
+			name: "every inbox item marked",
+			keys: keys("1 space J J J enter"),
+			want: []string{
+				"Keep separate 1 marked [d]", "Ignore 1 marked [i]", "Accept 1 marked [a]", "Retire 1 marked [x]", "Auto resolve 4 marked [A]", "Clear marks [esc]", "──",
+				"Resolve all [*]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]",
+			},
+		},
+		{
+			name: "only imported and retired rules marked",
+			keys: keys("2 j j j j j j space t t t t space enter"),
+			want: []string{"Restore 1 marked [u]", "Clear marks [esc]", "──", "New rule [n]", "Polish: all scopes [P]", "Status: retired [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]"},
+		},
+		{
+			name: "every marked rule pinned",
+			keys: keys("2 j j j space enter"),
+			want: []string{"Rescope 1 marked [g]", "Unpin 1 marked [p]", "Retire 1 marked [x]", "Clear marks [esc]", "──", "New rule [n]", "Polish: all scopes [P]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
 		{
 			name: "no rule shown",
@@ -221,7 +242,7 @@ func TestMenu(t *testing.T) {
 // summary is the part of a model a key changes, for failure messages.
 func summary(m Model) string {
 	return fmt.Sprintf("tab %d inbox %d rule %d member %d filters %d %q %q %q marks %v form %+v message %q help %v menu %v at %d",
-		m.tab, m.inboxCursor, m.ruleCursor, m.member, m.statusFilter, m.scopeFilter, m.surfaceFilter, m.search, m.marks,
+		m.tab, m.inboxCursor, m.ruleCursor, m.member, m.statusFilter, m.scopeFilter, m.surfaceFilter, m.search, m.selections,
 		m.form, m.message, m.showHelp, m.showMenu, m.menuCursor)
 }
 
@@ -262,9 +283,9 @@ func TestViewMenu(t *testing.T) {
 		},
 		{
 			name: "imported rule", keys: keys("2 j j j j j j enter"), width: 120, height: 34,
-			want: []string{"Directive of r-imported", readOnlyMessage, "▸ New rule", "Status: live"}, wantNot: []string{"Accept", "Retire"},
+			want: []string{"Directive of r-imported", "▸ Mark", readOnlyMessage, "  New rule", "Status: live"}, wantNot: []string{"Accept", "Retire"},
 		},
-		{name: "stacked", keys: keys("2 enter"), width: 80, height: 24, want: []string{"Directive of r-cand", "▸ Accept", "Mark for merge"}},
+		{name: "stacked", keys: keys("2 enter"), width: 80, height: 24, want: []string{"Directive of r-cand", "▸ Accept", "Mark"}},
 		{name: "stacked scrolls to the cursor", keys: keys("2 enter end"), width: 80, height: 24, want: []string{"▸ Quit"}, wantNot: []string{"Accept"}},
 		{name: "short screen scrolls to the cursor", keys: keys("2 enter end"), width: 80, height: 12, want: []string{"Directive of r-cand", "▸ Quit"}, wantNot: []string{"Accept"}},
 		{name: "footer", keys: keys("2 enter"), width: 120, height: 34, want: []string{"↑↓ move   enter run   esc close"}},

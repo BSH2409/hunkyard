@@ -357,7 +357,7 @@ func TestViewTabsShareTheirLayout(t *testing.T) {
 			if !strings.HasPrefix(lines[1], "─") || strings.Contains(strings.Join(lines, "\n"), "status:") {
 				t.Errorf("tab %s at %v:\n%s", tabKey, size, strings.Join(lines, "\n"))
 			}
-			want := map[string]string{"1": "❯ CONFLICT", "2": "── global · 7 "}[tabKey]
+			want := map[string]string{"1": "❯   CONFLICT", "2": "── global · 7 "}[tabKey]
 			if !strings.HasPrefix(list, want) {
 				t.Errorf("tab %s at %v: the list starts with %q, want %q", tabKey, size, list, want)
 			}
@@ -541,8 +541,9 @@ func TestViewShows(t *testing.T) {
 			wantFooter: []string{"enter actions", "a accept", "e edit", "p pin", "x retire", "space mark", "n new rule", "t status", "/ search", "q quit"},
 			notFooter:  []string{"u restore", "m merge"},
 		},
-		{name: "unpin and unmark", keys: keys("2 j j j space j space k"), wantFooter: []string{"p unpin", "space unmark", "m merge"}},
-		{name: "imported rule keys", keys: keys("2 j j j j j j"), wantFooter: []string{"q quit"}, notFooter: []string{"accept", "edit", "retire", "pin", "mark"}},
+		{name: "unpin and unmark", keys: keys("2 j j j p"), wantFooter: []string{"p unpin"}},
+		{name: "marks put their actions first", keys: keys("2 j j j space j space k"), wantFooter: []string{" g rescope   p pin   x retire   m merge   enter actions   space unmark   esc clear marks"}, notFooter: []string{"e edit", "s surfaces"}},
+		{name: "imported rule keys", keys: keys("2 j j j j j j"), wantFooter: []string{"space mark", "q quit"}, notFooter: []string{"accept", "edit", "retire", "pin"}},
 		{name: "retired rule keys", keys: keys("2 t t t t"), wantFooter: []string{"u restore"}, notFooter: []string{"edit", "retire"}},
 		{name: "conflict keys", wantFooter: []string{"c keep selected", "tab next member"}, notFooter: []string{"t status"}},
 		{name: "stale keys", keys: keys("1 end"), wantFooter: []string{"a accept", "x retire"}},
@@ -597,10 +598,10 @@ func TestViewInboxRows(t *testing.T) {
 			name:  "every kind",
 			width: 200,
 			want: []string{
-				"❯ CONFLICT   global       Directive of r-conf1",
-				"  DUPLICATE  milo +1      Directive of r-dup1",
-				`  PENDING    milo         "tabs"`,
-				"  STALE 31d  global       Directive of r-cand",
+				"❯   CONFLICT   global       Directive of r-conf1",
+				"    DUPLICATE  milo +1      Directive of r-dup1",
+				`    PENDING    milo         "tabs"`,
+				"    STALE 31d  global       Directive of r-cand",
 			},
 		},
 		{
@@ -612,10 +613,10 @@ func TestViewInboxRows(t *testing.T) {
 			},
 			width: 200,
 			want: []string{
-				"❯ CONFLICT   averyver… +1 Directive of r-conf1",
-				"  DUPLICATE  milo +1      Directive of r-dup1",
-				`  PENDING    milo         "tabs"`,
-				"  STALE 999d averyveryve… Directive of r-cand",
+				"❯   CONFLICT   averyver… +1 Directive of r-conf1",
+				"    DUPLICATE  milo +1      Directive of r-dup1",
+				`    PENDING    milo         "tabs"`,
+				"    STALE 999d averyveryve… Directive of r-cand",
 			},
 		},
 		{
@@ -627,10 +628,10 @@ func TestViewInboxRows(t *testing.T) {
 			},
 			width: 200,
 			want: []string{
-				"❯ CONFLICT   global       Line one line two",
-				"  DUPLICATE  milo +1      Directive of r-dup1",
-				`  PENDING    global       "said this twice"`,
-				"  STALE 31d  global       Directive of r-cand",
+				"❯   CONFLICT   global       Line one line two",
+				"    DUPLICATE  milo +1      Directive of r-dup1",
+				`    PENDING    global       "said this twice"`,
+				"    STALE 31d  global       Directive of r-cand",
 			},
 		},
 		{
@@ -640,10 +641,10 @@ func TestViewInboxRows(t *testing.T) {
 			},
 			width: 60,
 			want: []string{
-				"❯ CONFLICT   global       long directive long directive lon…",
-				"  DUPLICATE  milo +1      Directive of r-dup1",
-				`  PENDING    milo         "tabs"`,
-				"  STALE 31d  global       Directive of r-cand",
+				"❯   CONFLICT   global       long directive long directive l…",
+				"    DUPLICATE  milo +1      Directive of r-dup1",
+				`    PENDING    milo         "tabs"`,
+				"    STALE 31d  global       Directive of r-cand",
 			},
 		},
 	}

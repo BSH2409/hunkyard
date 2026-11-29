@@ -288,7 +288,7 @@ func TestModelUpdate(t *testing.T) {
 		{name: "paste keeps the footer message", keys: slices.Concat(keys("2 j j a"), pasted("x")), wantStatusContains: "candidate or dormant", unchangedAfter: keys("2 j j a")},
 		{name: "paste does not confirm a retire", keys: slices.Concat(keys("2 j j x"), pasted("y")), wantForm: formRetire, unchangedAfter: keys("2 j j x")},
 	}
-	for _, key := range strings.Fields("a g e s p x u space m") {
+	for _, key := range strings.Fields("a g e s p x u m") {
 		tests = append(tests, testCase{
 			name:               "imported rule " + key,
 			keys:               slices.Concat(keys("2 j j j j j j"), keys(key)),
@@ -381,7 +381,7 @@ func TestModelUpdateLeavesReceiverUnchanged(t *testing.T) {
 }
 
 func TestModelSurvivesEmptyInventory(t *testing.T) {
-	all := keys("1 2 j k up down pgup pgdn home end t o f / a g e s p x u space m d c tab n i y enter esc backspace r ? 1 m d c n i a x")
+	all := keys("1 2 j k up down pgup pgdn home end J K shift+down shift+up shift+pgdn shift+pgup shift+home shift+end t o f / a g e s p x u space m d c tab n i y enter esc backspace r ? 1 m d c n i a x A")
 	allowed := func(effect *Effect) bool {
 		return effect == nil || effect.Kind == effectQuit || effect.Kind == effectReload
 	}
@@ -416,8 +416,8 @@ func TestModelLoadedClampsCursor(t *testing.T) {
 	if !ok || rule.ID != "r2" {
 		t.Fatalf("selected = %+v, %v; want r2", rule, ok)
 	}
-	if !m.isMarked("r1") || m.isMarked("r5") || len(m.marks) != 1 {
-		t.Fatalf("marks = %v, want only r1", m.marks)
+	if !m.isMarked("r1") || m.isMarked("r5") || len(m.marks()) != 1 {
+		t.Fatalf("marks = %v, want only r1", m.marks())
 	}
 	if m.form.kind != "" || m.message != "Rule edited." || m.tab != tabRules {
 		t.Fatalf("form = %q, message = %q, tab = %v", m.form.kind, m.message, m.tab)

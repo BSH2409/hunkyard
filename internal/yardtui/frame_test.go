@@ -50,10 +50,17 @@ func claim(t *testing.T, m Model, r region, footerRow, listWidth int) string {
 		return keyDisplay(c.key) + " "
 	case c.kind == clickKey:
 		return map[string]string{"1": " Inbox ", "2": " Rules ", "y": "Yes", "n": "No", "t": "status ", "o": "scope ", "f": "surface ", "/": `"`}[c.key]
+	case c.kind == clickRow && r.to <= 2:
+		return "" // the cursor column
 	case c.kind == clickRow:
 		rows, _, _ := m.listEntries(listWidth)
 		row := slices.IndexFunc(rows, func(r listEntry) bool { return r.index == c.index })
 		return cutCells(plainLine(rows[row].ln), 8)
+	case c.kind == clickMark:
+		if m.isMarked(m.rowIDs()[c.index]) {
+			return markGlyph
+		}
+		return "  "
 	case c.kind == clickHeader:
 		return "── "
 	case c.kind == clickMenu:
@@ -86,6 +93,7 @@ func wantClick(m Model, c click) (Model, *Effect) {
 			return m.Update(Key{Name: "enter"})
 		}
 		m.showMenu, m.menuCursor = false, 0
+		m = m.droppedAnchors() // selecting a row is a move without shift
 		if m.tab == tabRules {
 			m.ruleCursor = c.index
 		} else {
@@ -93,6 +101,9 @@ func wantClick(m Model, c click) (Model, *Effect) {
 		}
 	case clickMember:
 		m.member = c.index
+	case clickMark:
+		m.showMenu, m.menuCursor = false, 0
+		m = m.toggledMark(c.index)
 	case clickMenu:
 		m.menuCursor = c.index
 		return m.Update(Key{Name: "enter"})
@@ -115,9 +126,12 @@ func TestClickRegions(t *testing.T) {
 		keys  []Key
 		kinds []clickKind // each must have a region
 	}{
-		{"inbox", nil, []clickKind{clickKey, clickRow, clickMember}},
+		{"inbox", nil, []clickKind{clickKey, clickRow, clickMember, clickMark}},
+		{"marked inbox items", keys("space J"), []clickKind{clickKey, clickRow, clickMark}},
+		{"marked rules", keys("2 space J"), []clickKind{clickKey, clickRow, clickHeader, clickMark}},
+		{"menu over marks", keys("2 space J enter"), []clickKind{clickKey, clickRow, clickMark, clickMenu}},
 		{"second conflict member", keys("tab"), []clickKind{clickKey, clickRow, clickMember}},
-		{"rules", keys("2"), []clickKind{clickKey, clickRow, clickHeader}},
+		{"rules", keys("2"), []clickKind{clickKey, clickRow, clickHeader, clickMark}},
 		{"rules with a search", slices.Concat(keys("2 t /"), typed("d"), keys("enter")), []clickKind{clickKey, clickRow, clickHeader}},
 		{"menu on a duplicate", keys("j enter"), []clickKind{clickKey, clickRow, clickMenu}},
 		{"menu on a conflict", keys("enter"), []clickKind{clickKey, clickRow, clickMenu}},

@@ -178,7 +178,9 @@ func runInTerminal(c Curator, in, out *os.File, color, mouse bool, login func() 
 // alternate screen and, when mouse is on, mouse reporting: every return, a
 // recovered panic included, turns reporting off and leaves the screen. It
 // also owns the auto-resolve call: its goroutine, its cancel func and its
-// one-second ticker; leaving cancels a call still running.
+// one-second ticker; leaving cancels a call still running. Between two
+// items of a batch it takes a key already waiting (esc stops the batch) and
+// otherwise runs the next item, drawing each frame in between.
 func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struct{}, size func() (width, height int), out io.Writer, color, mouse bool, logIn func() error) (err error) {
 	enter, leave := screenModes(mouse)
 	_, _ = io.WriteString(out, enter)
@@ -212,27 +214,63 @@ func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struc
 			return err
 		}
 		var effect *Effect
-		select {
-		case <-stop:
+		var done bool
+		if keys, effect, done = s.next(keys, resized, stop, width, height); done {
 			return nil
-		case <-resized:
-		case <-s.call.notified():
-			s.model, effect = s.model.AdviceProgress(s.call.drain()...)
-		case <-s.call.ticks():
-			s.model, effect = s.model.Elapsed(s.call.seconds())
-		case result := <-s.call.done():
-			effect = s.finished(result)
-		case key, ok := <-keys:
-			if !ok {
-				return nil
-			}
-			s.model, effect = keyed(s.model, key, width, height)
 		}
 		draw := func() { _ = writeFrame(out, s.model.View(width, height)) }
 		if s.apply(effect, draw) {
 			return nil
 		}
 	}
+}
+
+// next waits for what the loop does next: a key, a click or the wheel, a
+// resize, or the model call's progress or result; between two items of a
+// batch it does not wait. done is true on stop and once the keys close.
+func (s *session) next(keys <-chan Key, resized, stop <-chan struct{}, width, height int) (_ <-chan Key, effect *Effect, done bool) {
+	switch {
+	case s.model.batching():
+		return s.betweenItems(keys, stop, width, height)
+	case keys == nil:
+		return nil, nil, true
+	}
+	select {
+	case <-stop:
+		return keys, nil, true
+	case <-resized:
+	case <-s.call.notified():
+		s.model, effect = s.model.AdviceProgress(s.call.drain()...)
+	case <-s.call.ticks():
+		s.model, effect = s.model.Elapsed(s.call.seconds())
+	case result := <-s.call.done():
+		effect = s.finished(result)
+	case key, ok := <-keys:
+		if !ok {
+			return keys, nil, true
+		}
+		s.model, effect = keyed(s.model, key, width, height)
+	}
+	return keys, effect, false
+}
+
+// betweenItems takes what comes between two items of a batch: stop, or a
+// key already waiting (esc stops the batch), or else the next item. Closed
+// keys come back nil, so the Yard ends once the batch is done.
+func (s *session) betweenItems(keys <-chan Key, stop <-chan struct{}, width, height int) (<-chan Key, *Effect, bool) {
+	var effect *Effect
+	select {
+	case <-stop:
+		return keys, nil, true
+	case key, ok := <-keys:
+		if !ok {
+			return nil, nil, false
+		}
+		s.model, effect = keyed(s.model, key, width, height)
+	default:
+		s.model, effect = s.model.batchStep()
+	}
+	return keys, effect, false
 }
 
 // keyed applies a key, a click or the wheel, at the size of the frame it
@@ -260,7 +298,8 @@ type session struct {
 // apply carries out effect and each effect the model asks for after it,
 // and reports whether one of them was quit. A curation can take seconds,
 // so while one settles an auto-resolve decision, draw shows the decision
-// first.
+// first, and before a batch item, the batch's progress. A batch item reads
+// no inventory: the batch reads it once at its end.
 func (s *session) apply(effect *Effect, draw func()) (quit bool) {
 	for effect != nil {
 		switch effect.Kind {
@@ -286,6 +325,12 @@ func (s *session) apply(effect *Effect, draw func()) (quit bool) {
 			resolve, polish, _ := s.c.AdviserSetup()
 			s.model, effect = s.model.AdviserChosen(effect.AdviserFor, resolve, polish, err)
 		default:
+			if s.model.batchRunning() {
+				draw()
+				_, err := Execute(s.c, *effect)
+				s.model, effect = s.model.batchItemDone(err), nil
+				continue
+			}
 			if s.model.resolve.phase == resolveSettling {
 				draw()
 			}

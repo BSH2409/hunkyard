@@ -325,7 +325,8 @@ func TestViewAdviserPicker(t *testing.T) {
 }
 
 // The browse footer offers M on its global side on both tabs, and shows
-// it on the inbox's at 120 columns.
+// it on the inbox's at 120 columns on a duplicate, where a conflict's longer
+// keys leave it no room.
 func TestFooterOffersTheModelKey(t *testing.T) {
 	for _, tab := range []string{"1", "2"} {
 		m, _ := press(pickerModel(sonnetMedium, "claude"), keys(tab))
@@ -333,7 +334,7 @@ func TestFooterOffersTheModelKey(t *testing.T) {
 			t.Errorf("tab %s: global hints %v lack M model", tab, trailing)
 		}
 	}
-	m := pickerModel(sonnetMedium, "claude")
+	m, _ := press(pickerModel(sonnetMedium, "claude"), keys("j"))
 	if footer := plainScreen(m.View(120, 34))[33]; !strings.Contains(footer, "* resolve all   M model") {
 		t.Errorf("footer %q lacks M model", footer)
 	}
@@ -389,7 +390,7 @@ func TestLoopSwitchesTheAdviser(t *testing.T) {
 			curator := adviserCurator{&loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}, store}
 			var out screenLog
 			keyInput, result := running(curator, nil, &out)
-			out.waitFor(t, "M model")
+			out.waitFor(t, "* resolve all")
 			for _, key := range keys("M down enter down enter enter enter") {
 				keyInput <- key
 			}

@@ -2,6 +2,7 @@ package yardtui
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -45,8 +46,13 @@ func (m Model) headline(width int) []line {
 
 // menuItems is the menu's rows: the item's actions, then from viewStart the
 // tab's. readOnly is set for an imported rule, whose actions are replaced
-// by a note.
+// by a note. While the tab has marks the first group is instead the
+// actions that work on them, each with the count it fits, and Clear marks.
 func (m Model) menuItems() (items []menuItem, viewStart int, readOnly bool) {
+	if len(m.marks()) > 0 {
+		items = m.markedMenuItems()
+		return append(items, m.viewMenuItems()...), len(items), false
+	}
 	if suggestion, ok := m.selectedSuggestion(); ok && m.tab == tabInbox && suggestion.Kind == "conflict" {
 		directives := m.directivesOf(suggestion)
 		for i := range directives {
@@ -62,12 +68,34 @@ func (m Model) menuItems() (items []menuItem, viewStart int, readOnly bool) {
 		}
 	}
 	viewStart = len(items)
+	return append(items, m.viewMenuItems()...), viewStart, readOnly
+}
+
+func (m Model) viewMenuItems() []menuItem {
+	items := []menuItem{}
 	for _, a := range actionsIn(m.viewContexts()) {
 		if a.menu != "" && a.applies(m) {
 			items = append(items, m.menuItemFor(a))
 		}
 	}
-	return items, viewStart, readOnly
+	return items
+}
+
+// markedMenuItems is "Accept 4 marked" for each action that works on the
+// marks and fits enough of them, then Clear marks.
+func (m Model) markedMenuItems() []menuItem {
+	items := []menuItem{}
+	for _, a := range m.batchActions() {
+		if m.offered(a) {
+			item := m.menuItemFor(a)
+			item.label += " " + strconv.Itoa(len(m.fitting(a))) + " marked"
+			items = append(items, item)
+		}
+	}
+	for _, a := range actionsIn([]string{onMarks}) {
+		items = append(items, m.menuItemFor(a))
+	}
+	return items
 }
 
 func (m Model) menuItemFor(a action) menuItem {

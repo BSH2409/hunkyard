@@ -1,6 +1,9 @@
 package yardtui
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // wheelStep is how many rows one notch of the wheel moves the selection.
 const wheelStep = 3
@@ -15,6 +18,7 @@ const (
 	clickMenu             // run menu row index
 	clickChoice           // choose (or toggle) row index of the form's chooser or checklist
 	clickHeader           // a group header of the list: the wheel scrolls over it, a click does nothing
+	clickMark             // mark or unmark list row index
 )
 
 // click is what a click on a span means.
@@ -73,6 +77,9 @@ func (m Model) frame(width, height int) frame {
 	if !m.showHelp && len(entries) > l.listRows {
 		// The last row is an item, so its index counts the items.
 		position = fmt.Sprintf("%d/%d", entries[cursor].index+1, entries[len(entries)-1].index+1)
+	}
+	if marked := len(m.marks()); marked > 0 && !m.showHelp {
+		position = strings.TrimSuffix(fmt.Sprintf("%d marked · %s", marked, position), " · ")
 	}
 
 	screen := []line{m.header(width)}
@@ -143,6 +150,9 @@ func (f frame) at(x, y int) (click, bool) {
 // does what the key the clicked text stands for does; a click anywhere on
 // help closes it, and a click on nothing does nothing.
 func (m Model) Clicked(x, y, width, height int) (Model, *Effect) {
+	if m.batching() {
+		return m, nil
+	}
 	if m.showHelp {
 		m.showHelp, m.message = false, ""
 		return m, nil
@@ -160,6 +170,9 @@ func (m Model) Clicked(x, y, width, height int) (Model, *Effect) {
 		return m.Update(keyFor(target.key))
 	case clickRow:
 		return m.clickedRow(target.index)
+	case clickMark:
+		m.showMenu, m.menuCursor = false, 0
+		return m.toggledMark(target.index), nil
 	case clickMember:
 		m.member = target.index
 	case clickMenu:
@@ -182,6 +195,7 @@ func (m Model) clickedRow(index int) (Model, *Effect) {
 	if index == selected {
 		return m.Update(Key{Name: "enter"})
 	}
+	m = m.droppedAnchors()
 	if m.tab == tabRules {
 		m.ruleCursor = index
 	} else {
@@ -208,14 +222,15 @@ func (m Model) clickedChoice(index int) (Model, *Effect) {
 // the width by height frame: over the list it moves the selection
 // wheelStep rows a notch, and elsewhere it does nothing.
 func (m Model) Scrolled(x, y, delta, width, height int) (Model, *Effect) {
-	if m.resolve.phase != resolveOff {
+	if m.resolve.phase != resolveOff || m.batching() {
 		return m, nil
 	}
-	if target, ok := m.frame(width, height).at(x, y); !ok || target.kind != clickRow && target.kind != clickHeader {
+	if target, ok := m.frame(width, height).at(x, y); !ok || target.kind != clickRow && target.kind != clickHeader && target.kind != clickMark {
 		return m, nil
 	}
 	m.message = ""
 	m.showMenu, m.menuCursor = false, 0
+	m = m.droppedAnchors()
 	if m.tab == tabRules {
 		m.ruleCursor = clamped(m.ruleCursor+wheelStep*delta, len(m.visibleRules()))
 	} else {
