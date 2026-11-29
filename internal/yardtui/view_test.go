@@ -816,7 +816,7 @@ func TestViewGroupsRulesByScope(t *testing.T) {
 				"── orion · 1 ", "    active     Directive of o1",
 			},
 		},
-		{name: "a scope filter shows one group without its header", keys: keys("2 o o"), want: []string{"❯   active     Directive of m1", "    active     Directive of m2"}},
+		{name: "a scope filter shows one group under its header", keys: keys("2 o o"), want: []string{"── milo · 2 ", "❯   active     Directive of m1", "    active     Directive of m2"}},
 		{
 			name: "a search counts the rules it leaves",
 			keys: slices.Concat(keys("2 /"), typed("2"), keys("enter")),

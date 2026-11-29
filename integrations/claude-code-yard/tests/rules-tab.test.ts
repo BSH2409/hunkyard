@@ -118,9 +118,9 @@ describe('rules grouped by scope', () => {
     expect(visibleRules(grouped(), press(grouped(), keys('2')).view).map(one => one.id)).toEqual(['g1', 'g2', 'g3', 'm1', 'm2', 'o1'])
   })
 
-  test('one scope shown has no header', () => {
+  test('one scope shown keeps its header', () => {
     const rows = listRows(draw(grouped(), keys('2 o o'), 48, 30))
-    expect(rows.map(line => line.text.trimEnd())).toEqual(['❯   active     Directive of m1', '    active     Directive of m2'])
+    expect(rows.map(line => line.text.replace(/ ─+$/, '').trimEnd())).toEqual(['── milo · 2', '❯   active     Directive of m1', '    active     Directive of m2'])
   })
 
   test('a status filter counts what it shows', () => {

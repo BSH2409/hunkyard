@@ -43,8 +43,8 @@ other), and the first rule's directive or the observation's words. The
 detail shows each rule of a conflict or duplicate as a block with a dim line
 of its scope, status and how often it was seen. The Rules tab groups the
 rules by scope, global first and then each repository by name, each group
-under a dim header with its rule count (`── milo · 3 ───`); with the scope
-filter on one scope there is no header. The cursor, the page keys, the wheel
+under a dim header with its rule count (`── milo · 3 ───`), also when the
+scope filter shows one scope. The cursor, the page keys, the wheel
 and clicks pass over the headers, and the position on the separator counts
 rules only. The tab's header line shows the filters at its right, as
 `status live · scope all · surface all`, with the search and, when the

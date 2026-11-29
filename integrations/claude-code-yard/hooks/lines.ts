@@ -273,7 +273,7 @@ function listOf(view: ViewState, inventory: Inventory, columns: number): List {
   const entries: Entry[] = []
   let cursor = 0
   visible.forEach((rule, index) => {
-    if (view.scopeFilter === '' && (index === 0 || !sameScope(scopeOf(rule), scopeOf(visible[index - 1]!)))) {
+    if (index === 0 || !sameScope(scopeOf(rule), scopeOf(visible[index - 1]!))) {
       entries.push({ text: groupHeader(visible.slice(index), columns), index: -1 })
     }
     if (index === view.ruleCursor) cursor = entries.length

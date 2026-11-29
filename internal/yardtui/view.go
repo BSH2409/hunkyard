@@ -242,8 +242,8 @@ type listEntry struct {
 }
 
 // listEntries is every list row, the cursor's row, and what an empty list
-// says in width cells. Unless the scope filter shows one scope, each scope's
-// rules start with a header naming it.
+// says in width cells. Each scope's rules start with a header naming it and
+// counting them, also when the scope filter shows one scope.
 func (m Model) listEntries(width int) (entries []listEntry, cursor int, empty []line) {
 	if m.tab == tabInbox {
 		for i, suggestion := range m.inventory.Suggestions {
@@ -253,7 +253,7 @@ func (m Model) listEntries(width int) (entries []listEntry, cursor int, empty []
 	}
 	visible := m.visibleRules()
 	for i, rule := range visible {
-		if m.scopeFilter == "" && (i == 0 || scopeOf(rule) != scopeOf(visible[i-1])) {
+		if i == 0 || scopeOf(rule) != scopeOf(visible[i-1]) {
 			entries = append(entries, listEntry{groupHeader(visible[i:], width), -1})
 		}
 		if i == m.ruleCursor {
