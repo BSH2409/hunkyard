@@ -115,7 +115,7 @@ func TestClickRegions(t *testing.T) {
 		{"second conflict member", keys("tab"), []clickKind{clickKey, clickRow, clickMember}},
 		{"rules", keys("2"), []clickKind{clickKey, clickRow}},
 		{"menu on a duplicate", keys("j enter"), []clickKind{clickKey, clickRow, clickMenu}},
-		{"menu on a conflict", keys("enter"), []clickKind{clickKey, clickRow, clickMenu, clickMember}},
+		{"menu on a conflict", keys("enter"), []clickKind{clickKey, clickRow, clickMenu}},
 		{"menu on a rule", keys("2 enter"), []clickKind{clickKey, clickRow, clickMenu}},
 		{"rescope chooser", keys("2 j j g"), []clickKind{clickKey, clickChoice}},
 		{"merge chooser", keys("2 space j space m"), []clickKind{clickKey, clickChoice}},

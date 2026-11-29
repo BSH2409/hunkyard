@@ -269,10 +269,15 @@ func (m Model) settled(status string, err error) (Model, *Effect) {
 	return m, nil
 }
 
-// logLine is "✓ kept separate · Prefix commit subjects with the…".
+// logLine is "✓ kept separate · Prefix commit subjects with the…"; a
+// decision that keeps or acts on one member names that member as told
+// apart from the others.
 func (m Model) logLine() string {
 	r := m.resolve
 	what := map[resolveOutcome]string{outcomeApplied: "✓ " + adviceDone[r.advice.Action], outcomeDiscarded: "✗ discarded", outcomeLeft: "– left as is"}[r.outcome]
+	if index := r.memberIndex(r.advice.RuleID); index >= 0 {
+		return what + " · " + distinguishing(r.memberTexts(), index)
+	}
 	if len(r.members) == 0 {
 		return what
 	}
@@ -383,13 +388,4 @@ func (m Model) resolveClicked(target click, hit bool) (Model, *Effect) {
 		return m.Update(keyFor(target.key))
 	}
 	return m, nil
-}
-
-// firstWords is the start of text, at most six words, with "…" when cut.
-func firstWords(text string) string {
-	words := strings.Fields(text)
-	if len(words) <= 6 {
-		return strings.Join(words, " ")
-	}
-	return strings.Join(words[:6], " ") + "…"
 }

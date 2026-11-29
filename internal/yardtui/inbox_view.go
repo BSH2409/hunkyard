@@ -134,16 +134,23 @@ func (m Model) suggestionDetail(suggestion preferences.Suggestion, width int) []
 	return lines
 }
 
-// memberBlocks is one block per member rule, a blank line between blocks.
-func (m Model) memberBlocks(suggestion preferences.Suggestion, width int) []line {
+// directivesOf is each member rule's directive on one line, in member
+// order; a rule the inventory lacks stands as its ID.
+func (m Model) directivesOf(suggestion preferences.Suggestion) []string {
 	directives := []string{}
 	for _, id := range suggestion.RuleIDs {
 		directive := id
 		if rule, ok := m.rule(id); ok {
-			directive = rule.Directive
+			directive = collapsed(rule.Directive)
 		}
 		directives = append(directives, directive)
 	}
+	return directives
+}
+
+// memberBlocks is one block per member rule, a blank line between blocks.
+func (m Model) memberBlocks(suggestion preferences.Suggestion, width int) []line {
+	directives := m.directivesOf(suggestion)
 	lines := []line{}
 	for i, id := range suggestion.RuleIDs {
 		var bold map[string]bool

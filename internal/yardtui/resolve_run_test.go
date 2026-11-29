@@ -59,14 +59,14 @@ func TestResolveAll(t *testing.T) {
 			name: "y applies and the run goes on", steps: []step{pressing("1 *"), resolveConflict, pressing("y"), reloading(without(inventory, "conflict:1"), "Conflict resolved.", nil)},
 			wantEffects: []Effect{advise("conflict:1"), {Kind: effectResolve, RuleID: "r-conf1"}, advise("duplicate:1")},
 			check: func(m Model) string {
-				return complaint(m.inboxCursor == 0 && m.resolve.position == 2 && slices.Equal(m.resolve.log, []string{"✓ kept one · Directive of r-conf1"}), "cursor %d position %d log %q", m.inboxCursor, m.resolve.position, m.resolve.log)
+				return complaint(m.inboxCursor == 0 && m.resolve.position == 2 && slices.Equal(m.resolve.log, []string{"✓ kept one · …of r-conf1"}), "cursor %d position %d log %q", m.inboxCursor, m.resolve.position, m.resolve.log)
 			},
 		},
 		{
 			name: "n discards and the run goes on", steps: []step{pressing("1 *"), resolveConflict, pressing("n"), settle},
 			wantEffects: []Effect{advise("conflict:1"), {Kind: effectReload}, advise("duplicate:1")},
 			check: func(m Model) string {
-				return complaint(m.inboxCursor == 1 && slices.Equal(m.resolve.log, []string{"✗ discarded · Directive of r-conf1"}), "cursor %d log %q", m.inboxCursor, m.resolve.log)
+				return complaint(m.inboxCursor == 1 && slices.Equal(m.resolve.log, []string{"✗ discarded · …of r-conf1"}), "cursor %d log %q", m.inboxCursor, m.resolve.log)
 			},
 		},
 		{
@@ -195,7 +195,7 @@ func TestViewResolve(t *testing.T) {
 		{"thinking", inventory, []step{pressing("1 j A"), noting(preferences.AdviceEvent{Kind: "thinking", Tokens: 239})}, []string{"Resolving with " + testAdviser, "thinking… 239 tokens", "esc stop"}, nil},
 		{"long notes", inventory, []step{pressing("1 j A"), noting(notes...)}, []string{"Resolving with", "note line 80 says"}, nil},
 		{"merge proposal", inventory, []step{pressing("1 j A"), noting(notes[:3]...), deciding(withReason(advice("duplicate:1", "merge", "rule=r-dup1", "directive=Format commit subjects as Refs #<n>: <message>.", "scope=global")), nil)}, []string{"Resolving with", "PROPOSAL  merge", "keep", "wording", "scope", "why       Both rules"}, nil},
-		{"keep one proposal", inventory, []step{pressing("1 A"), deciding(withReason(advice("conflict:1", "resolve", "rule=r-conf2")), nil)}, []string{"PROPOSAL  keep one", "keep      Directive of r-conf2", "why"}, nil},
+		{"keep one proposal", inventory, []step{pressing("1 A"), deciding(withReason(advice("conflict:1", "resolve", "rule=r-conf2")), nil)}, []string{"PROPOSAL  keep one", "keep      …of r-conf2", "why"}, nil},
 		{"new rule proposal", inventory, []step{pressing("1 j j A"), deciding(withReason(advice("observation:1", "create", "directive=Indent with tabs.", "scope=repository:"+repoA, "surfaces=naming,ruby")), nil)}, []string{"PROPOSAL  new rule", "wording", "scope     milo", "surfaces  naming, ruby", "why"}, nil},
 		{"retire proposal", inventory, []step{pressing("1 end A"), deciding(withReason(advice("stale_candidate:1", "retire", "rule=r-cand")), nil)}, []string{"PROPOSAL  retire", "why"}, nil},
 		{"applied", inventory, []step{pressing("1 j A"), noting(notes...), deciding(withReason(advice("duplicate:1", "separate")), nil), reloading(inventory, "", nil)}, []string{"Resolving with", "APPLIED  keep separate", "why", "any key continues"}, nil},
@@ -267,6 +267,135 @@ func TestViewMenuKeepsTheList(t *testing.T) {
 			if rows < menuListRows || !strings.Contains(screen, "▸ ") {
 				t.Errorf("%v %q: %d list rows, want at least %d and the menu cursor:\n%s", size, tokens, rows, menuListRows, screen)
 			}
+		}
+	}
+}
+
+func TestDistinguishing(t *testing.T) {
+	tests := []struct {
+		name  string
+		texts []string
+		want  []string
+	}{
+		{"a shared start of several words", []string{"Format commit subjects as Refs #<n>: <message>.", "Format commit subjects as Refs #<n> : <message>."}, []string{"…Refs #<n>: <message>.", "…Refs #<n> : <message>."}},
+		{"the first word differs", []string{"Use tabs in Ruby.", "Prefer tabs in Ruby."}, []string{"Use tabs in Ruby.", "Prefer tabs in Ruby."}},
+		{"only the first word is shared", []string{"Use tabs.", "Use spaces."}, []string{"Use tabs.", "Use spaces."}},
+		{"identical texts", []string{"Keep tests local.", "Keep  tests local."}, []string{"Keep tests local.", "Keep tests local."}},
+		{"one text starts the other", []string{"Keep tests local.", "Keep tests local unless asked."}, []string{"…tests local.", "…tests local unless asked."}},
+		{"three members, the most alike decides", []string{"Run the unit tests first.", "Run the unit checks first.", "Run linters first."}, []string{"…unit tests first.", "…unit checks first.", "Run linters first."}},
+		{"one-word texts", []string{"Tabs.", "Spaces."}, []string{"Tabs.", "Spaces."}},
+		{"a single text", []string{"Keep tests local."}, []string{"Keep tests local."}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			for i := range tc.texts {
+				if got := distinguishing(tc.texts, i); got != tc.want[i] {
+					t.Errorf("text %d = %q, want %q", i, got, tc.want[i])
+				}
+			}
+		})
+	}
+}
+
+// commitConflict has the two commit-subject rules that differ only in the
+// space before a colon, as a conflict.
+func commitConflict() preferences.Inventory {
+	inventory := inboxFixture()
+	colon := fixtureRule("r-colon", "conflicted", "repository", repoB, "communication")
+	colon.Directive = commitDirective
+	spaced := fixtureRule("r-spaced", "conflicted", "repository", repoB, "communication")
+	spaced.Directive = strings.Replace(commitDirective, "#<issue_number>:", "#<issue_number> :", 1)
+	inventory.Rules = append(inventory.Rules, colon, spaced)
+	inventory.Suggestions = []preferences.Suggestion{{Kind: "conflict", Key: "conflict:commit", RuleIDs: []string{"r-colon", "r-spaced"}, Reason: "These 2 rules conflict: keep one of them."}}
+	return inventory
+}
+
+func TestAlikeRulesAreToldApart(t *testing.T) {
+	inventory := commitConflict()
+	menu := menuRows(func() Model { m, _ := press(NewModel(inventory), keys("1 enter")); return m }())
+	if menu[0] == menu[1] || !strings.HasPrefix(menu[0], "Keep: …Refs #<issue_number>: <message>") || !strings.HasPrefix(menu[1], "Keep: …Refs #<issue_number> : <message>") {
+		t.Fatalf("Keep rows do not differ: %q", menu[:2])
+	}
+	keepRows := []string{}
+	for _, kept := range []string{"r-colon", "r-spaced"} {
+		m, _ := played(advisedModel(inventory), pressing("1 A"), deciding(advice("conflict:commit", "resolve", "rule="+kept), nil))
+		lines := plainScreen(m.View(120, 34))
+		index := slices.IndexFunc(lines, func(line string) bool { return strings.Contains(line, "keep      ") })
+		if index < 0 {
+			t.Fatalf("no keep row:\n%s", strings.Join(lines, "\n"))
+		}
+		_, row, _ := strings.Cut(lines[index], "keep      ")
+		keepRows = append(keepRows, row)
+		if raw := strings.Join(m.View(120, 34), "\n"); !strings.Contains(raw, ansiBold+"#<issue_number>"+ansiReset) || !strings.Contains(raw, ansiBold+"#<issue_number>:"+ansiReset) {
+			t.Errorf("the words that differ are not bold in the item lines")
+		}
+	}
+	if keepRows[0] == keepRows[1] || !strings.HasPrefix(keepRows[0], "…Refs #<issue_number>:") {
+		t.Fatalf("keep rows = %q, want them told apart", keepRows)
+	}
+}
+
+func TestHelpListsTheMovementKeys(t *testing.T) {
+	want := []string{"Move", "↑↓ j k move", "pgup pgdn page", "home end first and last", "←→ h l tabs", "enter actions", "A auto resolve", "* resolve all", "ctrl+c quit"}
+	for _, size := range [][2]int{{120, 34}, {80, 24}, {60, 18}} {
+		m, _ := press(NewModel(fixtureInventory()), keys("?"))
+		lines := plainScreen(m.View(size[0], size[1]))
+		screen := strings.Join(lines, "\n")
+		if at := slices.IndexFunc(lines, func(line string) bool { return strings.Contains(line, " Move ") }); at < 1 || at > 2 {
+			t.Errorf("%v: help does not start with the movement keys:\n%s", size, screen)
+		}
+		for _, text := range want {
+			if !strings.Contains(screen, text) {
+				t.Errorf("%v: help lacks %q:\n%s", size, text, screen)
+			}
+		}
+	}
+}
+
+// inboxRow matches a row of the inbox list.
+var inboxRow = regexp.MustCompile(`^(❯ |  )(CONFLICT|DUPLICATE|PENDING|STALE)`)
+
+func TestViewMenuKeepsTheItem(t *testing.T) {
+	inventory := fixtureInventory()
+	inventory.Rules[0].Directive = "Name boolean helpers with a question prefix so that readers know at a glance that the helper answers yes or no."
+	inventory.Observations[0].Excerpt = "please always indent the ruby files in this repository with tabs and never with spaces, even in generated files"
+	for i, id := range []string{"r-dormant", "r-active", "r-core", "r-dup1"} {
+		inventory.Suggestions = append(inventory.Suggestions, preferences.Suggestion{Kind: "stale_candidate", Key: "stale_candidate:" + strconv.Itoa(i+2), RuleIDs: []string{id}, AgeDays: 40})
+	}
+	inventory.Suggestions[0].Reason = "These 2 rules conflict: keep one of them."
+	tests := []struct {
+		name     string
+		keys     string
+		headline string
+		listRow  *regexp.Regexp
+	}{
+		{"conflict", "1 enter", inventory.Suggestions[0].Reason, inboxRow},
+		{"observation", "1 j j enter", `"` + inventory.Observations[0].Excerpt + `"`, inboxRow},
+		{"stale candidate", "1 j j j enter", inventory.Rules[0].Directive, inboxRow},
+		{"rule", "2 enter", inventory.Rules[0].Directive, listRow},
+	}
+	for _, tc := range tests {
+		for _, size := range [][2]int{{80, 24}, {60, 18}} {
+			t.Run(fmt.Sprintf("%s %dx%d", tc.name, size[0], size[1]), func(t *testing.T) {
+				m, _ := press(NewModel(inventory), keys(tc.keys))
+				lines := plainScreen(m.View(size[0], size[1]))
+				screen := strings.Join(lines, "\n")
+				wrapped := wrap(tc.headline, size[0]-1)
+				for _, text := range wrapped[:min(2, len(wrapped))] {
+					if !slices.Contains(lines, " "+text) {
+						t.Errorf("missing the item line %q:\n%s", text, screen)
+					}
+				}
+				rows := 0
+				for _, line := range lines {
+					if tc.listRow.MatchString(line) {
+						rows++
+					}
+				}
+				if rows < menuListRows || !strings.Contains(screen, "▸ ") {
+					t.Errorf("%d list rows, want %d, and the menu cursor:\n%s", rows, menuListRows, screen)
+				}
+			})
 		}
 	}
 }

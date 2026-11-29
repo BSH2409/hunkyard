@@ -204,14 +204,14 @@ func advicePrompt(inventory Inventory, suggestion Suggestion) string {
 		if suggestion.RepoKey != "" {
 			scope += " " + suggestion.RepoKey
 		}
-		fmt.Fprintf(&prompt, "Hunkyard's own suggestion: keep %s, scope %s.\n", suggestion.RetainID, scope)
+		fmt.Fprintf(&prompt, "Hunkyard's own suggestion: keep %s (ID %s), scope %s.\n", ordinalRule(slices.Index(suggestion.RuleIDs, suggestion.RetainID)), suggestion.RetainID, scope)
 	}
 	if suggestion.AgeDays > 0 {
 		fmt.Fprintf(&prompt, "Unchanged for %d days.\n", suggestion.AgeDays)
 	}
-	for _, id := range suggestion.RuleIDs {
+	for place, id := range suggestion.RuleIDs {
 		if i := slices.IndexFunc(inventory.Rules, func(r InventoryRule) bool { return r.ID == id }); i >= 0 {
-			writeAdviceRule(&prompt, inventory.Rules[i])
+			writeAdviceRule(&prompt, place, inventory.Rules[i])
 		}
 	}
 	if i := slices.IndexFunc(inventory.Observations, func(o InventoryObservation) bool { return o.ID == suggestion.ObservationID }); i >= 0 {
@@ -240,12 +240,26 @@ func adviceActionTiming(action string) string {
 	}
 }
 
-func writeAdviceRule(prompt *strings.Builder, r InventoryRule) {
+// ordinals name a rule by its place among the item's rules, as the
+// instructions ask the model to in its notes.
+var ordinals = []string{"first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"}
+
+// ordinalRule is "the second rule" for place 1; past the tenth, "rule 11".
+func ordinalRule(place int) string {
+	if place >= 0 && place < len(ordinals) {
+		return "the " + ordinals[place] + " rule"
+	}
+	return fmt.Sprintf("rule %d", place+1)
+}
+
+// writeAdviceRule lists the rule at place (from 0) among the item's rules,
+// numbered from 1 and named as the notes should name it.
+func writeAdviceRule(prompt *strings.Builder, place int, r InventoryRule) {
 	scope := r.ScopeKind
 	if r.RepoKey != "" {
 		scope += " " + r.RepoKey
 	}
-	fmt.Fprintf(prompt, "\n### Rule %s\n\nDirective: %s\nScope: %s\nStatus: %s\nSurfaces: %s\nEvidence: %d observations in %d sessions, %d explicit\n", r.ID, r.Directive, scope, r.Status, strings.Join(r.Surfaces, ", "), r.Observations, r.Sessions, r.Explicit)
+	fmt.Fprintf(prompt, "\n### Rule %d: %s\n\nID: %s\nDirective: %s\nScope: %s\nStatus: %s\nSurfaces: %s\nEvidence: %d observations in %d sessions, %d explicit\n", place+1, ordinalRule(place), r.ID, r.Directive, scope, r.Status, strings.Join(r.Surfaces, ", "), r.Observations, r.Sessions, r.Explicit)
 	for _, example := range r.Examples[:min(len(r.Examples), 2)] {
 		fmt.Fprintf(prompt, "Example: %s\n", example)
 	}

@@ -466,7 +466,7 @@ func TestViewShows(t *testing.T) {
 		{name: "retire confirm", keys: keys("2 j j x"), want: []string{"Retire this rule?", "Directive of r-active", "  Yes", "▸ No"}, wantFooter: []string{"↑↓ move", "enter choose", "y yes", "n no", "esc cancel"}},
 		{name: "create confirm", keys: keys("1 j j n enter enter enter"), want: []string{"Create this rule:", "tabs", "  Yes", "▸ No"}},
 		{name: "yes selected", keys: keys("2 j j x up"), want: []string{"▸ Yes", "  No"}},
-		{name: "help", keys: keys("?"), want: []string{"keep separate", "enter actions", "←→ tab", "leave a form", "generation g-1"}, wantFooter: []string{"any key"}},
+		{name: "help", keys: keys("?"), want: []string{"keep separate", "enter actions", "←→ h l tabs", "leave a form", "generation g-1"}, wantFooter: []string{"any key"}},
 		{
 			name:       "rule keys",
 			keys:       keys("2"),

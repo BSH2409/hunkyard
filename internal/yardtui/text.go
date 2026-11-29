@@ -144,6 +144,31 @@ func collapsed(text string) string {
 	return strings.Join(strings.Fields(text), " ")
 }
 
+// distinguishing is texts[i] as an excerpt that tells it apart from the
+// other texts: when it shares its first words with one of them, it starts
+// with "…" one word before the first word that differs; otherwise, or when
+// its words never part from another's, it is the whole text. Callers cut
+// it to the room they have.
+func distinguishing(texts []string, i int) string {
+	words := strings.Fields(texts[i])
+	shared := 0
+	for j, other := range texts {
+		if j == i {
+			continue
+		}
+		otherWords := strings.Fields(other)
+		n := 0
+		for n < len(words) && n < len(otherWords) && words[n] == otherWords[n] {
+			n++
+		}
+		shared = max(shared, n)
+	}
+	if shared <= 1 || shared >= len(words) {
+		return strings.Join(words, " ")
+	}
+	return "…" + strings.Join(words[shared-1:], " ")
+}
+
 // distinctWords is the set of words of text that other lacks; punctuation
 // belongs to the word it touches.
 func distinctWords(text, other string) map[string]bool {

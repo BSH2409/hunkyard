@@ -1,6 +1,7 @@
 package yardtui
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -71,25 +72,31 @@ func (r resolveRun) logLines(width int) []line {
 }
 
 // resolveItem is each member's directive cut to two lines beside its
-// marker, ▸ on the rule the proposal keeps; or the observation's excerpt.
+// marker, ▸ on the rule the proposal keeps, with the words one of two
+// members has and the other lacks in bold; or the observation's excerpt.
 func (m Model) resolveItem(width int) []line {
 	r := m.resolve
 	kept := r.retainID
 	if r.advice.Action != "" {
 		kept = r.advice.RuleID
 	}
+	texts := r.memberTexts()
 	lines := []line{}
-	for _, member := range r.members {
-		wrapped := wrap(member.text, max(1, width-2))
-		if len(wrapped) > 2 {
-			wrapped = []string{wrapped[0], truncate(wrapped[1]+" "+wrapped[2], max(1, width-2))}
+	for i, member := range r.members {
+		var bold map[string]bool
+		if len(texts) == 2 {
+			bold = distinctWords(texts[i], texts[1-i])
 		}
-		for i, text := range wrapped {
+		wrapped := boldWords(member.text, max(1, width-2), bold)
+		if len(wrapped) > 2 {
+			wrapped = []line{wrapped[0], clip(slices.Concat(wrapped[1], line{{text: " "}}, wrapped[2]), max(1, width-2))}
+		}
+		for j, ln := range wrapped {
 			marker := "  "
-			if i == 0 && member.id != "" && member.id == kept {
+			if j == 0 && member.id != "" && member.id == kept {
 				marker = "▸ "
 			}
-			lines = append(lines, plain(marker+text))
+			lines = append(lines, append(line{{text: marker}}, ln...))
 		}
 	}
 	return lines
@@ -138,12 +145,8 @@ func (m Model) resolveBlock(width int) []line {
 		head[0].text = "APPLIED"
 	}
 	lines := []line{head}
-	if advice.Action == "merge" || advice.Action == "resolve" {
-		for _, member := range r.members {
-			if member.id == advice.RuleID {
-				lines = append(lines, labelled("keep", firstWords(member.text), width)...)
-			}
-		}
+	if index := r.memberIndex(advice.RuleID); index >= 0 && (advice.Action == "merge" || advice.Action == "resolve") {
+		lines = append(lines, labelled("keep", truncate(distinguishing(r.memberTexts(), index), max(1, width-labelWidth)), width)...)
 	}
 	if advice.Directive != "" {
 		lines = append(lines, labelled("wording", advice.Directive, width)...)
@@ -158,4 +161,26 @@ func (m Model) resolveBlock(width int) []line {
 		lines = append(lines, labelled("why", advice.Reason, width)...)
 	}
 	return lines
+}
+
+// memberIndex is the place of rule id among the members, or -1.
+func (r resolveRun) memberIndex(id string) int {
+	return slices.IndexFunc(r.members, func(member resolveMember) bool { return id != "" && member.id == id })
+}
+
+func (r resolveRun) memberTexts() []string {
+	texts := []string{}
+	for _, member := range r.members {
+		texts = append(texts, collapsed(member.text))
+	}
+	return texts
+}
+
+// firstWords is the start of text, at most six words, with "…" when cut.
+func firstWords(text string) string {
+	words := strings.Fields(text)
+	if len(words) <= 6 {
+		return strings.Join(words, " ")
+	}
+	return strings.Join(words[:6], " ") + "…"
 }

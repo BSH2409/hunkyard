@@ -61,17 +61,13 @@ func (m Model) frame(width, height int) frame {
 		listLength = len(helpLines(l.listWidth, m.inventory.GenerationID))
 	}
 	area := m.areaLines(l.areaWidth, height)
-	need, keep := 0, 1
-	switch {
-	case m.form.kind != "":
-		need = len(area)
-	case m.resolve.showing():
-		need, keep = len(area), min(listLength, resolveListRows)
-	case m.showMenu:
-		menu, _ := m.menuLines(l.areaWidth)
-		need, keep = min(len(area), len(menu)+2), min(listLength, menuListRows)
+	need, keep := m.areaNeeds(len(area), listLength, l.areaWidth)
+	if m.showHelp && !l.side {
+		// Stacked, help is a screen of its own: no filters, rules or detail.
+		l.listRows = max(0, height-2)
+	} else {
+		l = l.allocate(max(0, height-2), listLength, len(area), need, keep, m.tab == tabRules)
 	}
-	l = l.allocate(max(0, height-2), listLength, len(area), need, keep, m.tab == tabRules)
 	position := ""
 	if !m.showHelp && len(entries) > l.listRows {
 		position = fmt.Sprintf("%d/%d", cursor+1, len(entries))
@@ -95,6 +91,22 @@ func (m Model) frame(width, height int) frame {
 		screen[i] = clip(ln, width)
 	}
 	return frame{lines: screen, regions: regionsOf(screen)}
+}
+
+// areaNeeds is how many rows the open form, resolve view or menu needs
+// in an area of length lines, and how many rows it leaves the list of
+// listLength rows; browsing needs none and leaves the list one.
+func (m Model) areaNeeds(length, listLength, width int) (need, keep int) {
+	switch {
+	case m.form.kind != "":
+		return length, 1
+	case m.resolve.showing():
+		return length, min(listLength, resolveListRows)
+	case m.showMenu:
+		menu, _ := m.menuLines(width)
+		return min(length, len(menu)+2), min(listLength, menuListRows)
+	}
+	return 0, 1
 }
 
 // regionsOf measures each line's clickable spans, joining neighbours that

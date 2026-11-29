@@ -103,7 +103,7 @@ func TestMenuRows(t *testing.T) {
 		{
 			name: "conflict",
 			keys: keys("1 enter"),
-			want: []string{"Keep: Directive of r-conf1 []", "Keep: Directive of r-conf2 []", "Auto resolve [A]", "──", "Resolve all [*]", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{"Keep: …of r-conf1 []", "Keep: …of r-conf2 []", "Auto resolve [A]", "──", "Resolve all [*]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
 		{
 			name: "duplicate",

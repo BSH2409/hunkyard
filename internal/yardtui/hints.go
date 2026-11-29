@@ -15,7 +15,9 @@ const (
 type keyHint struct{ key, label string }
 
 var (
-	menuHint     = keyHint{"enter", "actions"}
+	menuHint = keyHint{"enter", "actions"}
+	// moveHints are the keys that move rather than act; help lists them first.
+	moveHints    = []keyHint{{"↑↓ j k", "move"}, {"pgup pgdn", "page"}, {"home end", "first and last"}, {"←→ h l", "tabs"}, menuHint}
 	stopHint     = keyHint{"esc", "stop"}
 	chooserHints = []keyHint{{"↑↓", "move"}, {"enter", "choose"}, {"esc", "cancel"}}
 	formHints    = map[formStep][]keyHint{
@@ -37,25 +39,33 @@ var (
 // with the ones that apply anywhere, and last the store generation the
 // Yard shows.
 func helpLines(width int, generation string) []line {
-	lines := []line{}
+	lines := helpSection("Move", moveHints, width)
 	for _, on := range helpSections {
 		hints := []keyHint{}
 		for _, a := range actionsIn([]string{on}) {
 			hints = append(hints, keyHint{a.key, a.hint})
 		}
 		if on == onAnywhere {
-			hints = append(hints, menuHint, keyHint{"←→", "tab"}, keyHint{"esc", "leave a form"}, keyHint{"ctrl+c", "quit"})
+			hints = append(hints, keyHint{"esc", "leave a form"}, keyHint{"ctrl+c", "quit"})
 		}
-		for i, text := range packHints(hints, width-helpIndent) {
-			head := span{text: strings.Repeat(" ", helpIndent)}
-			if i == 0 {
-				head = span{text: padRight(" "+cmp.Or(kindLabels[on], contextHeadings[on]), helpIndent), attr: ansiDim}
-			}
-			lines = append(lines, line{head, {text: text}})
-		}
+		lines = append(lines, helpSection(cmp.Or(kindLabels[on], contextHeadings[on]), hints, width)...)
 	}
+	// Last, so a screen too short for help loses it first.
 	if generation != "" {
 		lines = append(lines, nil, dim(" generation "+generation))
+	}
+	return lines
+}
+
+// helpSection is hints packed into as few lines as fit beside heading.
+func helpSection(heading string, hints []keyHint, width int) []line {
+	lines := []line{}
+	for i, text := range packHints(hints, width-helpIndent) {
+		head := span{text: strings.Repeat(" ", helpIndent)}
+		if i == 0 {
+			head = span{text: padRight(" "+heading, helpIndent), attr: ansiDim}
+		}
+		lines = append(lines, line{head, {text: text}})
 	}
 	return lines
 }

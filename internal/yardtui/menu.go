@@ -17,17 +17,40 @@ type menuItem struct {
 
 var menuHints = []keyHint{{"↑↓", "move"}, {"enter", "run"}, {"esc", "close"}}
 
+// menuHeadlineRows is how many lines of the item's headline stay above a
+// menu that leaves no room for its whole detail.
+const menuHeadlineRows = 2
+
+// headline is what the selected item is, wrapped: a rule's directive, an
+// observation's excerpt, a stale candidate's directive, or the reason a
+// conflict or duplicate is in the inbox.
+func (m Model) headline(width int) []line {
+	if m.tab == tabRules {
+		if rule, ok := m.selectedRule(); ok {
+			return plainLines(wrap(rule.Directive, width))
+		}
+		return nil
+	}
+	suggestion, ok := m.selectedSuggestion()
+	switch {
+	case !ok:
+		return nil
+	case suggestion.Kind == "observation":
+		return plainLines(wrap(`"`+m.observation(suggestion.ObservationID).Excerpt+`"`, width))
+	case len(suggestion.RuleIDs) > 1 && suggestion.Reason != "":
+		return plainLines(wrap(suggestion.Reason, width))
+	}
+	return plainLines(wrap(strings.Join(m.directivesOf(suggestion), " "), width))
+}
+
 // menuItems is the menu's rows: the item's actions, then from viewStart the
 // tab's. readOnly is set for an imported rule, whose actions are replaced
 // by a note.
 func (m Model) menuItems() (items []menuItem, viewStart int, readOnly bool) {
 	if suggestion, ok := m.selectedSuggestion(); ok && m.tab == tabInbox && suggestion.Kind == "conflict" {
-		for i, id := range suggestion.RuleIDs {
-			directive := id
-			if rule, ok := m.rule(id); ok {
-				directive = collapsed(rule.Directive)
-			}
-			items = append(items, menuItem{label: "Keep: " + directive, key: "c", member: i})
+		directives := m.directivesOf(suggestion)
+		for i := range directives {
+			items = append(items, menuItem{label: "Keep: " + distinguishing(directives, i), key: "c", member: i})
 		}
 	}
 	if rule, ok := m.selectedRule(); ok && m.tab == tabRules && !rule.IsEditable {
@@ -130,19 +153,20 @@ func menuRow(item menuItem, selected bool, width int) line {
 	return ln
 }
 
-// menuArea is the item's detail, cut short, over the menu: the menu gets
-// the rows it needs first and the detail keeps at least its first line.
-// Menu rows that do not fit scroll with the cursor.
+// menuArea is the item over the menu: its whole detail when both fit, and
+// otherwise its headline, of which it keeps at least two lines before the
+// menu takes rows. Menu rows that do not fit scroll with the cursor.
 func (m Model) menuArea(width, rows int) []line {
 	menu, at := m.menuLines(width)
 	detail := m.detailLines(width)
+	room := rows - len(menu) - 1
+	if len(detail) > room {
+		detail = m.headline(width)
+	}
 	area := []line{}
 	if len(detail) > 0 && rows >= 3 {
-		area = slices.Clone(detail[:min(len(detail), max(1, rows-len(menu)-1))])
-		for len(area) > 1 && len(area[len(area)-1]) == 0 {
-			area = area[:len(area)-1]
-		}
-		area = append(area, nil)
+		keep := min(len(detail), max(menuHeadlineRows, room), rows-2)
+		area = append(slices.Clone(detail[:keep]), nil)
 	}
 	shown := max(0, rows-len(area))
 	start := windowStart(at, len(menu), shown)
