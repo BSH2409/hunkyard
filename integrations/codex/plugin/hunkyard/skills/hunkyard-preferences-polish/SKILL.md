@@ -38,6 +38,7 @@ Merge rules that say the same thing, or that overlap so much that one rule can c
 Judge every rule against each point of the convention's section on the directive. Reword a rule that breaks one, so that it follows them all. The meaning stays and only the wording changes.
 
 - Keep the action, when it applies, its exceptions and its specific values: a format, a command, a name, a limit. A new wording never adds a requirement the rule did not have and never drops one.
+- Fix only the points the rule breaks, and keep the rule's own terms for things. Do not invent a condition, a reason or an exception so that a rule looks like the convention's patterns: a rule without a condition applies everywhere in its scope.
 - Make a vague rule specific only from what the developer said, which is kept with the rule. Never guess: leave a vague rule you cannot ground.
 - A polish cannot split a rule. Leave a rule that holds two behaviours as one rule, worded as plainly as one sentence allows.
 - In the reason, say which point of the convention the new wording fixes, in plain words and not by its number: "puts the condition first", "names the replacement", "drops the emphasis".

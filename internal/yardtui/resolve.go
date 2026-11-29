@@ -36,8 +36,8 @@ const maxResolveLog = 4
 var (
 	runAllKinds = []string{"conflict", "duplicate", "observation"}
 	// adviceWords says an action in a proposal, adviceDone in the run's log.
-	adviceWords = map[string]string{"merge": "merge", "separate": "keep separate", "resolve": "keep one", "create": "new rule", "ignore": "ignore", "accept": "accept", "retire": "retire"}
-	adviceDone  = map[string]string{"merge": "merged", "separate": "kept separate", "resolve": "kept one", "create": "created a rule", "ignore": "ignored", "accept": "accepted", "retire": "retired"}
+	adviceWords = map[string]string{"merge": "merge", "separate": "keep separate", "resolve": "keep one", "create": "new rule", "ignore": "ignore", "accept": "accept", "retire": "retire", "reword": "reword"}
+	adviceDone  = map[string]string{"merge": "merged", "separate": "kept separate", "resolve": "kept one", "create": "created a rule", "ignore": "ignored", "accept": "accepted", "retire": "retired", "reword": "reworded"}
 	tallyWords  = [outcomeCount]string{outcomeApplied: "applied", outcomeDiscarded: "discarded", outcomeLeft: "left as is"}
 )
 
@@ -60,6 +60,7 @@ type resolveRun struct {
 	key      string
 	retainID string // a duplicate's suggested keep, marked until a proposal names one
 	members  []resolveMember
+	polish   polishRun
 	elapsed  int
 	notes    string
 	tokens   int
@@ -123,8 +124,11 @@ func (m Model) startResolveAll() (Model, *Effect) {
 }
 
 // nextItem starts the next queued item that is still in the inbox, or ends
-// the run with its tally.
+// the run with its tally. A polish goes on with its next proposal.
 func (m Model) nextItem() (Model, *Effect) {
+	if m.resolve.polish.active {
+		return m.nextProposal()
+	}
 	for len(m.resolve.queue) > 0 {
 		key := m.resolve.queue[0]
 		m.resolve.queue = m.resolve.queue[1:]
@@ -183,6 +187,8 @@ func (m Model) AdviceProgress(events ...preferences.AdviceEvent) (Model, *Effect
 			m.resolve.tokens = event.Tokens
 		case "note":
 			m.resolve.notes += event.Text
+		case "batch":
+			m = m.polishCallStarted()
 		}
 	}
 	return m, nil
@@ -323,10 +329,13 @@ func (m Model) updateResolve(key Key) (Model, *Effect) {
 
 // editable is whether e can open the proposal in a form.
 func (r resolveRun) editable() bool {
-	return r.advice.Action == "merge" || r.advice.Action == "create"
+	return r.advice.Action == "merge" || r.advice.Action == "create" || r.advice.Action == "reword"
 }
 
 func (m Model) stopped() Model {
+	if m.resolve.polish.active {
+		return m.polishStopped()
+	}
 	m.message = stoppedMessage
 	if tally := m.resolve.tallied(); tally != "" {
 		m.message = "Auto resolve stopped: " + tally + "."
@@ -336,8 +345,11 @@ func (m Model) stopped() Model {
 }
 
 // dismissed closes a shown result; a run-all that an error stopped leaves
-// its tally in the footer.
+// its tally in the footer. A polish goes on with its next proposal.
 func (m Model) dismissed() Model {
+	if m.resolve.polish.active {
+		return m.polishDismissed()
+	}
 	m.message = ""
 	if tally := m.resolve.tallied(); m.resolve.all && tally != "" {
 		m.message = "Auto resolve: " + tally + "."
@@ -349,6 +361,9 @@ func (m Model) dismissed() Model {
 // editProposal opens the merge or create form filled from the proposal.
 func (m Model) editProposal() (Model, *Effect) {
 	advice := m.resolve.advice
+	if m.resolve.polish.active {
+		return m.editPolishProposal()
+	}
 	index := m.suggestionIndex(m.resolve.key)
 	if index < 0 {
 		return m.failed(goneMessage), nil

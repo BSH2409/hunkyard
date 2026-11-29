@@ -144,6 +144,11 @@ var actions = []action{
 	{key: "*", on: inboxOnly, hint: "resolve all", menu: "Resolve all", run: Model.startResolveAll},
 	{key: "n", on: rulesOnly, hint: "new rule", menu: "New rule", run: func(m Model) (Model, *Effect) { return m.startCreate(""), nil }},
 	{
+		key: "P", on: rulesOnly, hint: "polish", menu: "Polish",
+		labels: func(m Model) (string, string) { return "polish", "Polish: " + m.polishScopeName() },
+		run:    Model.startPolish,
+	},
+	{
 		key: "t", on: filterOnly, hint: "status", menu: "Status", cycles: true,
 		labels: func(m Model) (string, string) { return "status", "Status: " + statusFilters[m.statusFilter].name },
 		run: func(m Model) (Model, *Effect) {

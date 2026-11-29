@@ -14,6 +14,7 @@ import (
 type formKind string
 
 const (
+	formPolish   formKind = "polish" // the question before a polish of several scopes
 	formSearch   formKind = "search"
 	formEdit     formKind = "edit"
 	formSurfaces formKind = "surfaces"
@@ -52,6 +53,7 @@ var declinedMessages = map[formKind]string{
 	formRetire: "Rule not retired.",
 	formMerge:  "Rules not merged.",
 	formCreate: "Rule not created.",
+	formPolish: "Polish not started.",
 }
 
 type scope struct{ kind, repoKey string }
@@ -165,6 +167,8 @@ func (m Model) advance() (Model, *Effect) {
 		return m, nil
 	}
 	switch f.kind {
+	case formPolish:
+		return m.beginPolish()
 	case formSearch:
 		m.search, m.ruleCursor, m.form = f.input, 0, form{}
 		return m, nil

@@ -85,12 +85,23 @@ func (s *advisingStore) loginCommand() *exec.Cmd {
 	return adviser.LoginCommand()
 }
 
+// adviceResult is how a call ended: with the decision on an inbox item or,
+// when polish is set, with a polish run's proposals.
 type adviceResult struct {
 	advice preferences.Advice
+	polish *preferences.PolishResult
 	err    error
 }
 
-// adviceCall is one Advise running on its own goroutine. Its events wait
+// deliver hands the model the result of the call it asked for.
+func (r adviceResult) deliver(m Model) (Model, *Effect) {
+	if r.polish != nil {
+		return m.PolishFinished(*r.polish, r.err)
+	}
+	return m.AdviceFinished(r.advice, r.err)
+}
+
+// adviceCall is one Advise or Polish running on its own goroutine. Its events wait
 // in a queue the loop drains, so a slow terminal never stalls the CLI's
 // stream. A nil call has no channels to wait on.
 type adviceCall struct {
@@ -105,6 +116,22 @@ type adviceCall struct {
 }
 
 func startAdviceCall(c Curator, suggestionKey string) *adviceCall {
+	return startCall(func(ctx context.Context, progress func(preferences.AdviceEvent)) adviceResult {
+		advice, err := c.Advise(ctx, suggestionKey, progress)
+		return adviceResult{advice: advice, err: err}
+	})
+}
+
+func startPolishCall(c Curator, scope preferences.PolishScope) *adviceCall {
+	return startCall(func(ctx context.Context, progress func(preferences.AdviceEvent)) adviceResult {
+		result, err := c.Polish(ctx, scope, progress)
+		return adviceResult{polish: &result, err: err}
+	})
+}
+
+// startCall runs ask on a new goroutine, with the call's queue as its
+// progress.
+func startCall(ask func(ctx context.Context, progress func(preferences.AdviceEvent)) adviceResult) *adviceCall {
 	ctx, cancel := context.WithCancel(context.Background())
 	call := &adviceCall{
 		cancel:   cancel,
@@ -113,10 +140,7 @@ func startAdviceCall(c Curator, suggestionKey string) *adviceCall {
 		notify:   make(chan struct{}, 1),
 		finished: make(chan adviceResult, 1),
 	}
-	go func() {
-		advice, err := c.Advise(ctx, suggestionKey, call.push)
-		call.finished <- adviceResult{advice, err}
-	}()
+	go func() { call.finished <- ask(ctx, call.push) }()
 	return call
 }
 

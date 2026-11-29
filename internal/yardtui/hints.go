@@ -235,7 +235,7 @@ func joinHints(hints []keyHint) string {
 
 // isTabWide is whether actions on apply to the whole tab rather than the
 // selected item: the footer puts them on the global side.
-func isTabWide(on string) bool { return on == onInbox || on == onAnywhere }
+func isTabWide(on string) bool { return on == onInbox || on == onRules || on == onAnywhere }
 
 // browseHints is the menu key and the keys of the actions that apply to
 // the selected item and the filters, then those that apply to the whole

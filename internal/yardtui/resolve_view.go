@@ -59,6 +59,9 @@ func section(lines []line, room int) []line {
 // title is "Resolving with claude · haiku" and, dim, the seconds the call
 // has taken and the item's place in a run-all.
 func (r resolveRun) title(label string) line {
+	if r.polish.active {
+		return r.polishTitle(label)
+	}
 	detail := " · " + strconv.Itoa(r.elapsed) + "s"
 	if r.all {
 		detail += " · " + strconv.Itoa(r.position) + " of " + strconv.Itoa(r.total)
@@ -77,6 +80,7 @@ func (r resolveRun) logLines(width int) []line {
 // resolveItem is each member's directive cut to two lines beside its
 // marker, ▸ on the rule the proposal keeps, with the words one of two
 // members has and the other lacks in bold; or the observation's excerpt.
+// A reword shows its rule's whole wording, the words it drops in bold.
 func (m Model) resolveItem(width int) []line {
 	r := m.resolve
 	kept := r.retainID
@@ -84,14 +88,18 @@ func (m Model) resolveItem(width int) []line {
 		kept = r.advice.RuleID
 	}
 	texts := r.memberTexts()
+	isReword := r.advice.Action == "reword"
 	lines := []line{}
 	for i, member := range r.members {
 		var bold map[string]bool
 		if len(texts) == 2 {
 			bold = distinctWords(texts[i], texts[1-i])
 		}
+		if isReword {
+			bold = distinctWords(texts[i], collapsed(r.advice.Directive))
+		}
 		wrapped := boldWords(member.text, max(1, width-2), bold)
-		if len(wrapped) > 2 {
+		if len(wrapped) > 2 && !isReword {
 			wrapped = []line{wrapped[0], clip(slices.Concat(wrapped[1], line{{text: " "}}, wrapped[2]), max(1, width-2))}
 		}
 		for j, ln := range wrapped {

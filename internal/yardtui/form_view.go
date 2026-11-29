@@ -13,6 +13,7 @@ import (
 const maxDirectiveRunes = 240
 
 var formTitles = map[formKind]string{
+	formPolish: "Polish rules",
 	formSearch: "Search rules", formEdit: "Edit directive", formSurfaces: "Surfaces", formRescope: "Rescope",
 	formRetire: "Retire rule", formMerge: "Merge rules", formCreate: "New rule", formAdviser: "AI and model",
 }
@@ -120,6 +121,8 @@ func (m Model) confirmSummary(width int) []line {
 	case formMerge:
 		lines := append([]line{plain("Merge " + strconv.Itoa(len(f.members)) + " rules into this one:")}, plainLines(wrap(f.directive, width))...)
 		return append(lines, labelled("scope", scopeName(f.scope), width)...)
+	case formPolish:
+		return m.polishQuestion(width)
 	}
 	lines := append([]line{plain("Create this rule:")}, plainLines(wrap(f.directive, width))...)
 	lines = append(lines, labelled("scope", scopeName(f.scope), width)...)

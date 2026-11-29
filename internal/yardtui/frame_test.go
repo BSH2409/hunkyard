@@ -346,7 +346,7 @@ func TestFooterHintsAreClickable(t *testing.T) {
 		want []string // keys with a region on the footer
 		not  []string
 	}{
-		{name: "rules", keys: keys("2"), want: []string{"enter", "a", "g", "e", "s", "p", "x", " ", "n", "t", "o", "f", "/", "M", "1", "2", "?", "q"}},
+		{name: "rules", keys: keys("2"), want: []string{"enter", "a", "g", "e", "s", "p", "x", " ", "n", "P", "t", "o", "f", "/", "M", "1", "2", "?", "q"}},
 		{name: "conflict", want: []string{"enter", "c", "tab", "1", "q"}},
 		{name: "checklist", keys: keys("2 s"), want: []string{" ", "enter", "esc"}},
 		{name: "yes and no", keys: keys("2 j j x"), want: []string{"enter", "y", "n", "esc"}, not: []string{"↑↓"}},
@@ -356,7 +356,7 @@ func TestFooterHintsAreClickable(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			m, _ := press(NewModel(fixtureInventory()), tc.keys)
-			f := m.frame(200, 40)
+			f := m.frame(240, 40)
 			footer := map[string]bool{}
 			for _, r := range f.regions {
 				if r.row == 39 && r.click.kind == clickKey {

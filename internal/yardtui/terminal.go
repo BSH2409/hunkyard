@@ -267,6 +267,9 @@ func (s *session) apply(effect *Effect, draw func()) (quit bool) {
 		case effectAdvise:
 			s.call.stop()
 			s.call, effect = startAdviceCall(s.c, effect.SuggestionKey), nil
+		case effectPolish:
+			s.call.stop()
+			s.call, effect = startPolishCall(s.c, preferences.PolishScope{ScopeKind: effect.ScopeKind, RepoKey: effect.RepoKey}), nil
 		case effectStopAdvice:
 			s.call.stop()
 			s.call, effect = nil, nil
@@ -298,7 +301,7 @@ func (s *session) finished(result adviceResult) *Effect {
 	s.call.stop()
 	s.call = nil
 	var effect *Effect
-	s.model, effect = s.model.AdviceFinished(result.advice, result.err)
+	s.model, effect = result.deliver(s.model)
 	return effect
 }
 
