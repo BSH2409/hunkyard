@@ -31,6 +31,8 @@ func runCurationCLI(args []string, stdout io.Writer) int {
 	parser.Bool("json", false, "JSON output")
 	var into, directive, scope, repoKey, cwd string
 	var from, selected []string
+	var prefer, avoid *string
+	var noExample bool
 	if takes("merge", "create") {
 		parser.Func("from", "Rule merged into --into, or the observation a rule is created from", func(value string) error { from = append(from, value); return nil })
 	}
@@ -41,6 +43,13 @@ func runCurationCLI(args []string, stdout io.Writer) int {
 		parser.StringVar(&directive, "directive", "", "Directive text")
 		parser.Func("surface", "Canonical surface", func(value string) error { selected = append(selected, value); return nil })
 	}
+	if takes("merge", "edit", "create") {
+		parser.Func("prefer", "Example side that follows the rule", func(value string) error { prefer = &value; return nil })
+		parser.Func("avoid", "Example side the rule replaces", func(value string) error { avoid = &value; return nil })
+	}
+	if takes("merge", "edit") {
+		parser.BoolVar(&noExample, "no-example", false, "Remove the rule's example")
+	}
 	if takes("rescope", "merge", "create") {
 		parser.StringVar(&scope, "scope", "", "global or repository")
 		parser.StringVar(&repoKey, "repo-key", "", "Repository identity")
@@ -48,7 +57,10 @@ func runCurationCLI(args []string, stdout io.Writer) int {
 	if takes("rescope", "create") {
 		parser.StringVar(&cwd, "cwd", "", "Repository directory")
 	}
-	if parser.Parse(clicmd.ReorderFlagsFirst(args[1:], map[string]bool{"json": true})) != nil {
+	if parser.Parse(clicmd.ReorderFlagsFirst(args[1:], map[string]bool{"json": true, "no-example": true})) != nil {
+		return usage()
+	}
+	if (prefer == nil) != (avoid == nil) || noExample && prefer != nil {
 		return usage()
 	}
 	if repoKey != "" && (cwd != "" || command == "merge" && scope != "repository") {
@@ -66,7 +78,11 @@ func runCurationCLI(args []string, stdout io.Writer) int {
 	ids := parser.Args()
 	var result any
 	var curated CurationResult
-	s, err := Open(Config{Root: *root})
+	example, err := exampleFlags(prefer, avoid, noExample)
+	var s *Store
+	if err == nil {
+		s, err = Open(Config{Root: *root})
+	}
 	if err == nil {
 		switch {
 		case command == "list" && len(ids) == 0:
@@ -84,9 +100,9 @@ func runCurationCLI(args []string, stdout io.Writer) int {
 		case command == "rescope" && len(ids) == 1 && scope != "":
 			curated, err = s.RescopeRule(ids[0], scope, repoKey)
 		case command == "merge" && len(ids) == 0 && into != "" && len(from) > 0:
-			curated, err = s.MergeRules(RuleMerge{RetainedID: into, MergedIDs: from, Directive: directive, ScopeKind: scope, RepoKey: repoKey, Surfaces: selected})
+			curated, err = s.MergeRules(RuleMerge{RetainedID: into, MergedIDs: from, Directive: directive, ScopeKind: scope, RepoKey: repoKey, Surfaces: selected, Example: example})
 		case command == "edit" && len(ids) == 1:
-			curated, err = s.EditRule(ids[0], RuleEdit{Directive: directive, Surfaces: selected})
+			curated, err = s.EditRule(ids[0], RuleEdit{Directive: directive, Surfaces: selected, Example: example})
 		case command == "separate" && len(ids) >= 2:
 			curated, err = s.SeparateRules(ids)
 		case command == "ignore" && len(ids) == 1:
@@ -111,4 +127,22 @@ func runCurationCLI(args []string, stdout io.Writer) int {
 	}
 	emit(result)
 	return 0
+}
+
+// exampleFlags is the example change --prefer and --avoid (given together)
+// or --no-example ask for, or nil when they ask for none. An example given
+// on the command line is checked here, so that two empty sides are a
+// refusal rather than a removal.
+func exampleFlags(prefer, avoid *string, noExample bool) (*RuleExample, error) {
+	switch {
+	case noExample:
+		return &RuleExample{}, nil
+	case prefer == nil:
+		return nil, nil
+	}
+	checked, err := checkExample(RuleExample{Prefer: *prefer, Avoid: *avoid}, "")
+	if err != nil {
+		return nil, err
+	}
+	return &checked, nil
 }

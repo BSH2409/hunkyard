@@ -17,8 +17,17 @@ func estimatedTokens(text string) int { return (len(text) + 3) / 4 }
 func isCoreRule(r rule) bool {
 	return r["status"] == "core" || r["origin"] == "source_pack" && r["load_tier"] == "core"
 }
-func directiveKey(r rule) string  { return strings.ToLower(normalize(fmt.Sprint(r["directive"]))) }
-func personaBullet(r rule) string { return "- " + strings.TrimSpace(fmt.Sprint(r["directive"])) + "\n" }
+func directiveKey(r rule) string { return strings.ToLower(normalize(fmt.Sprint(r["directive"]))) }
+
+// personaBullet is the rule as agents read it: its directive and, when it
+// has one, its example under it.
+func personaBullet(r rule) string {
+	bullet := "- " + strings.TrimSpace(fmt.Sprint(r["directive"])) + "\n"
+	if example := ruleExampleOf(r); example != nil {
+		bullet += "  prefer: " + example.Prefer + "\n  avoid: " + example.Avoid + "\n"
+	}
+	return bullet
+}
 func personaMarkdown(rules []rule) string {
 	var text strings.Builder
 	text.WriteString(personaHeader)

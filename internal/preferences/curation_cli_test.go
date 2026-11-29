@@ -99,6 +99,17 @@ func TestCurationCLI(t *testing.T) {
 		{name: "separate one rule", args: []string{"separate", "$candidate"}, wantExit: 2, want: usage, exact: true},
 		{name: "create without a surface", args: []string{"create", "--from", "$observation", "--directive", "Use early returns in Ruby.", "--scope", "global"}, wantExit: 2, want: usage, exact: true},
 		{name: "a flag another command takes", args: []string{"pin", "$candidate", "--directive", "x"}, wantExit: 2, want: usage, exact: true},
+		{name: "edit an example", args: []string{"edit", "$candidate", "--prefer", "return unless ok", "--avoid", "if ok ... end"}, want: map[string]any{"status": "success", "action": "edited", "rule_id": "$candidate"}},
+		{name: "edit a removal of no example", args: []string{"edit", "$candidate", "--no-example"}, wantExit: 3, want: map[string]any{"error_code": "nothing_to_change"}},
+		{name: "edit --prefer without --avoid", args: []string{"edit", "$candidate", "--prefer", "x"}, wantExit: 2, want: usage, exact: true},
+		{name: "edit --avoid without --prefer", args: []string{"edit", "$candidate", "--avoid", "x"}, wantExit: 2, want: usage, exact: true},
+		{name: "edit an example and --no-example", args: []string{"edit", "$candidate", "--prefer", "x", "--avoid", "y", "--no-example"}, wantExit: 2, want: usage, exact: true},
+		{name: "edit an invalid example", args: []string{"edit", "$candidate", "--prefer", "", "--avoid", ""}, wantExit: 3, want: map[string]any{"error_code": "invalid_example", "error": "The prefer side of the example is empty: an example needs both sides."}},
+		{name: "merge with an example", args: []string{"merge", "--into", "$candidate", "--from", "$other", "--prefer", "return unless ok", "--avoid", "if ok ... end"}, want: map[string]any{"status": "success", "action": "merged"}},
+		{name: "merge with --no-example", args: []string{"merge", "--into", "$candidate", "--from", "$other", "--no-example"}, want: map[string]any{"status": "success", "action": "merged"}},
+		{name: "create with an example", args: []string{"create", "--from", "$observation", "--directive", "Use early returns in Ruby.", "--scope", "global", "--surface", "ruby", "--prefer", "return unless ok", "--avoid", "if ok ... end"}, want: map[string]any{"status": "success", "action": "created", "rule_id": "$created"}},
+		{name: "create with --no-example", args: []string{"create", "--from", "$observation", "--directive", "Use early returns in Ruby.", "--scope", "global", "--surface", "ruby", "--no-example"}, wantExit: 2, want: usage, exact: true},
+		{name: "an example on a command that takes none", args: []string{"pin", "$candidate", "--prefer", "x", "--avoid", "y"}, wantExit: 2, want: usage, exact: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

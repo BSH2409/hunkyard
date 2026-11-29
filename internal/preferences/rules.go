@@ -161,7 +161,7 @@ func validateRule(r rule) error {
 	if r == nil {
 		return invalidRecord("rule must be a hash")
 	}
-	if err := exactFields(r, strings.Fields("created_at directive evidence examples id observations origin scope status surfaces updated_at"), strings.Fields("accepted_at conflicts_with load_tier pack pinned_at retired_at source_pack source_ref superseded_by supersedes")); err != nil {
+	if err := exactFields(r, strings.Fields("created_at directive evidence examples id observations origin scope status surfaces updated_at"), strings.Fields("accepted_at conflicts_with example load_tier pack pinned_at retired_at source_pack source_ref superseded_by supersedes")); err != nil {
 		return err
 	}
 	if id, ok := r["id"].(string); !ok || !generationIDPattern.MatchString(id) {
@@ -256,6 +256,11 @@ func validateRule(r rule) error {
 		privacy := sanitize(example)
 		if !privacy.Accepted || privacy.Excerpt != example {
 			return invalidRecord("example must be sanitized")
+		}
+	}
+	if value, ok := r["example"]; ok {
+		if err := validateStoredExample(value); err != nil {
+			return err
 		}
 	}
 	for _, field := range []string{"conflicts_with", "supersedes"} {

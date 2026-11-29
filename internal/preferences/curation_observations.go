@@ -9,6 +9,7 @@ import (
 type ObservationRule struct {
 	ObservationID, Directive, ScopeKind, RepoKey string
 	Surfaces                                     []string
+	Example                                      *RuleExample // nil or empty: none
 }
 
 func (s *Store) IgnoreObservation(id string) (CurationResult, error) {
@@ -42,9 +43,20 @@ func (s *Store) CreateRuleFromObservation(input ObservationRule) (CurationResult
 		if err != nil {
 			return "", nil, err
 		}
+		example, err := checkedExampleChange(input.Example, "")
+		if err != nil {
+			return "", nil, err
+		}
 		created, err := c.upsertExplicit(fields, directive, scope, surfaces)
 		if err != nil {
 			return "", nil, err
+		}
+		if example != nil && !example.IsRemoval() {
+			stored, err := c.mutableRule(textField(created["id"]))
+			if err != nil {
+				return "", nil, err
+			}
+			applyExampleChange(stored, example)
 		}
 		return textField(created["id"]), []string{input.ObservationID}, nil
 	})

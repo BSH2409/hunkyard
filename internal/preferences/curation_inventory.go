@@ -21,26 +21,27 @@ type Inventory struct {
 
 // InventoryRule is one rule of the current generation.
 type InventoryRule struct {
-	ID            string   `json:"id"`
-	Directive     string   `json:"directive"`
-	Status        string   `json:"status"`
-	Origin        string   `json:"origin"`
-	ScopeKind     string   `json:"scope_kind"`
-	RepoKey       string   `json:"repo_key,omitempty"`
-	Surfaces      []string `json:"surfaces"`
-	IsPinned      bool     `json:"is_pinned"`
-	IsAccepted    bool     `json:"is_accepted"`
-	IsEditable    bool     `json:"is_editable"` // false for imported rules
-	Observations  int      `json:"observations"`
-	Sessions      int      `json:"sessions"`
-	Repositories  int      `json:"repositories"`
-	Explicit      int      `json:"explicit"`
-	Examples      []string `json:"examples"`
-	ConflictsWith []string `json:"conflicts_with"`
-	SupersededBy  string   `json:"superseded_by,omitempty"`
-	GuardIDs      []string `json:"guard_ids"`
-	CreatedAt     string   `json:"created_at"`
-	UpdatedAt     string   `json:"updated_at"`
+	ID            string       `json:"id"`
+	Directive     string       `json:"directive"`
+	Status        string       `json:"status"`
+	Origin        string       `json:"origin"`
+	ScopeKind     string       `json:"scope_kind"`
+	RepoKey       string       `json:"repo_key,omitempty"`
+	Surfaces      []string     `json:"surfaces"`
+	IsPinned      bool         `json:"is_pinned"`
+	IsAccepted    bool         `json:"is_accepted"`
+	IsEditable    bool         `json:"is_editable"` // false for imported rules
+	Observations  int          `json:"observations"`
+	Sessions      int          `json:"sessions"`
+	Repositories  int          `json:"repositories"`
+	Explicit      int          `json:"explicit"`
+	Examples      []string     `json:"examples"` // what the developer said: evidence, not the example
+	Example       *RuleExample `json:"example,omitempty"`
+	ConflictsWith []string     `json:"conflicts_with"`
+	SupersededBy  string       `json:"superseded_by,omitempty"`
+	GuardIDs      []string     `json:"guard_ids"`
+	CreatedAt     string       `json:"created_at"`
+	UpdatedAt     string       `json:"updated_at"`
 }
 
 // InventoryObservation is a pending observation no rule has processed yet.
@@ -149,6 +150,7 @@ func inventoryRule(r rule, guardIDs []string) InventoryRule {
 		Repositories:  count("repository_count"),
 		Explicit:      count("explicit_count"),
 		Examples:      append([]string{}, stringValues(r["examples"])...),
+		Example:       ruleExampleOf(r),
 		ConflictsWith: append([]string{}, stringValues(r["conflicts_with"])...),
 		SupersededBy:  textField(r["superseded_by"]),
 		GuardIDs:      guardIDs,
