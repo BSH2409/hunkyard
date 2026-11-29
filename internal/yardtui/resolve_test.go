@@ -266,11 +266,11 @@ func TestResolve(t *testing.T) {
 			},
 		},
 		{
-			name: "an engine error shows its sentence", steps: []step{onDuplicate, deciding(preferences.Advice{}, &preferences.CurationError{Code: "not_logged_in", Message: "claude is not logged in; run claude and log in"})},
+			name: "an engine error shows its sentence", steps: []step{onDuplicate, deciding(preferences.Advice{}, &preferences.CurationError{Code: "not_logged_in", Message: "claude is not logged in or its login expired; run `claude auth login` in a terminal, then press A again"})},
 			wantEffects: []Effect{advise("duplicate:1")},
 			check: func(m Model) string {
 				screen := strings.Join(plainScreen(m.View(120, 34)), "\n")
-				return complaint(m.resolve.phase == resolveShown && strings.Contains(screen, "claude is not logged in; run claude and log in"), "phase %d:\n%s", m.resolve.phase, screen)
+				return complaint(m.resolve.phase == resolveShown && strings.Contains(screen, "claude is not logged in or its login expired") && strings.Contains(screen, "in a terminal, then press A again"), "phase %d:\n%s", m.resolve.phase, screen)
 			},
 		},
 		{

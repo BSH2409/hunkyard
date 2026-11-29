@@ -60,7 +60,13 @@ var (
 	startAdvice   adviceRunner = execAdviceRunner
 	adviceTimeout              = 5 * time.Minute
 	errNoDecision              = errors.New("no decision")
+	// loginCommands is what each CLI is logged in again with.
+	loginCommands = map[string]string{"claude": "claude auth login", "codex": "codex login"}
 )
+
+// failureDetailRunes bounds the CLI's own failure line in the pane, which
+// wraps it: long enough to keep the CLI's recovery advice whole.
+const failureDetailRunes = 600
 
 var adviceActions = map[string][]string{
 	"conflict":        {"resolve", "merge", "leave"},
@@ -177,10 +183,10 @@ func (s *Store) Advise(ctx context.Context, adviser Adviser, suggestionKey strin
 	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
 		return Advice{}, &CurationError{Code: "adviser_timeout", Message: host + " took longer than 5 minutes"}
 	case failure != nil && authFailure.MatchString(failure.Error()):
-		return Advice{}, &CurationError{Code: "not_logged_in", Message: fmt.Sprintf("%s is not logged in; run %s and log in", host, host)}
+		return Advice{}, &CurationError{Code: "not_logged_in", Message: fmt.Sprintf("%s is not logged in or its login expired; run `%s` in a terminal, then press A again", host, loginCommands[host])}
 	case failure != nil:
 		detail, _, _ := strings.Cut(strings.TrimSpace(failure.Error()), "\n")
-		return Advice{}, &CurationError{Code: "adviser_failed", Message: host + " failed: " + truncate(detail, 200)}
+		return Advice{}, &CurationError{Code: "adviser_failed", Message: host + " failed: " + truncate(detail, failureDetailRunes)}
 	}
 	advice, err := parseAdvice(text, inventory, suggestion)
 	switch {

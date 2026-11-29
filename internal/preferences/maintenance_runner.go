@@ -35,7 +35,7 @@ type maintenanceRun struct {
 	ErrorClass string `json:"error_class,omitempty"`
 }
 
-var authFailure = regexp.MustCompile(`(?i)\b401\b|unauthori[sz]ed|not logged in|please (?:run )?log ?in|login required`)
+var authFailure = regexp.MustCompile(`(?i)\b401\b|unauthori[sz]ed|not logged in|please (?:run )?log ?in|login required|failed to authenticate|sign in again|log ?in again`)
 
 func maintenanceArgv(p config.PreferencesMaintenance) []string {
 	if p.Host == "codex" {
