@@ -57,7 +57,13 @@ func TestDaemonClosesAfterApproval(t *testing.T) {
 		{name: "approved with an open comment, no client", waiter: "none", openComment: true, wantPending: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			home := t.TempDir()
+			// Not t.TempDir: a daemon given this home on Windows leaves profile
+			// folders that cannot be removed, and removing it is not under test.
+			home, err := os.MkdirTemp("", "hunkyard-approval-close-")
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.RemoveAll(home) })
 			repo := initTestRepo(t)
 			writeFile(t, filepath.Join(repo, "doc.md"), "# Review me\n")
 			gitT(t, repo, "add", "doc.md")
@@ -264,9 +270,14 @@ func waitGone(t *testing.T, pid int, within time.Duration) {
 	}
 }
 
+// killPID ends the process and waits for it to go, so it holds no file of
+// the test's folders when they are removed.
 func killPID(pid int) {
 	if proc, err := os.FindProcess(pid); err == nil {
 		_ = proc.Kill()
+	}
+	for deadline := time.Now().Add(5 * time.Second); processAlive(pid) && time.Now().Before(deadline); {
+		time.Sleep(50 * time.Millisecond)
 	}
 }
 
