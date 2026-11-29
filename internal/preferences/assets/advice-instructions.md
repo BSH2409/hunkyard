@@ -14,7 +14,7 @@ Then write one last line: `DECISION: ` followed by one JSON object on the same l
 
 - `action`: one of the allowed actions below.
 - `rule_id`: the ID of the rule the action keeps or acts on, when the action names one.
-- `directive`: a new wording, when the action takes one: one imperative sentence of at most 240 characters with no names, paths, secrets or other private details.
+- `directive`: a new wording, when the action takes one, written as "How a preference rule is written" below says.
 - `scope_kind`: `global`, or `repository` for a rule that holds in one repository only.
 - `repo_key`: that repository's key, exactly as listed below, when `scope_kind` is `repository`.
 - `surfaces`: the areas of work the rule applies to, chosen from the known surfaces below.

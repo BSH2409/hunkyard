@@ -98,6 +98,7 @@ func TestIntegrationMap_SnapshotGlobalRouting(t *testing.T) {
 			{".codex/plugins/hunkyard/skills/hunkyard-preferences/references/local-maintenance.md", globalDestRelHome},
 			{".codex/plugins/hunkyard/skills/hunkyard-preferences/schemas/maintenance-proposal.json", globalDestRelHome},
 			{".codex/plugins/hunkyard/skills/hunkyard-preferences-polish/SKILL.md", globalDestRelHome},
+			{".codex/plugins/hunkyard/skills/hunkyard-preferences-polish/references/rule-writing.md", globalDestRelHome},
 		},
 	}
 	for tool, files := range expected {
@@ -974,6 +975,9 @@ func TestInstallPreferences_ReplacesLearnPreferencesSkill(t *testing.T) {
 			if err != nil || !strings.Contains(string(data), "name: "+skill+"\n") {
 				t.Errorf("%s not installed in %s: %v", skill, dir, err)
 			}
+		}
+		if _, err := os.Stat(filepath.Join(dir, "hunkyard-preferences-polish", "references", "rule-writing.md")); err != nil {
+			t.Errorf("the polish skill's rule-writing convention is not installed in %s: %v", dir, err)
 		}
 	}
 }

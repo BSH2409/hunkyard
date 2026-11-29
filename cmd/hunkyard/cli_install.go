@@ -171,7 +171,9 @@ var integrationMap = map[string][]integration{
 		{source: "integrations/preferences/references/local-maintenance.md", dest: ".claude/skills/hunkyard-preferences/references/local-maintenance.md"},
 		{source: "integrations/preferences/schemas/maintenance-proposal.json", dest: ".claude/skills/hunkyard-preferences/schemas/maintenance-proposal.json"},
 		{source: "integrations/preferences-polish/SKILL.md", dest: ".agents/skills/hunkyard-preferences-polish/SKILL.md", hint: "The hunkyard-preferences-polish skill is available in Codex and Claude"},
+		{source: "integrations/preferences-polish/references/rule-writing.md", dest: ".agents/skills/hunkyard-preferences-polish/references/rule-writing.md"},
 		{source: "integrations/preferences-polish/SKILL.md", dest: ".claude/skills/hunkyard-preferences-polish/SKILL.md"},
+		{source: "integrations/preferences-polish/references/rule-writing.md", dest: ".claude/skills/hunkyard-preferences-polish/references/rule-writing.md"},
 	},
 	"claude-code": {
 		{source: "integrations/claude-code/skills/hunkyard/SKILL.md", dest: ".claude/skills/hunkyard/SKILL.md", hint: "Run /hunkyard in Claude Code to start a review loop"},
@@ -196,6 +198,7 @@ var integrationMap = map[string][]integration{
 		{source: "integrations/codex/plugin/hunkyard/skills/hunkyard-preferences/references/local-maintenance.md", dest: "plugins/hunkyard/skills/hunkyard-preferences/references/local-maintenance.md", globalDest: ".codex/plugins/hunkyard/skills/hunkyard-preferences/references/local-maintenance.md", globalDestKind: globalDestRelHome},
 		{source: "integrations/codex/plugin/hunkyard/skills/hunkyard-preferences/schemas/maintenance-proposal.json", dest: "plugins/hunkyard/skills/hunkyard-preferences/schemas/maintenance-proposal.json", globalDest: ".codex/plugins/hunkyard/skills/hunkyard-preferences/schemas/maintenance-proposal.json", globalDestKind: globalDestRelHome},
 		{source: "integrations/codex/plugin/hunkyard/skills/hunkyard-preferences-polish/SKILL.md", dest: "plugins/hunkyard/skills/hunkyard-preferences-polish/SKILL.md", globalDest: ".codex/plugins/hunkyard/skills/hunkyard-preferences-polish/SKILL.md", globalDestKind: globalDestRelHome},
+		{source: "integrations/codex/plugin/hunkyard/skills/hunkyard-preferences-polish/references/rule-writing.md", dest: "plugins/hunkyard/skills/hunkyard-preferences-polish/references/rule-writing.md", globalDest: ".codex/plugins/hunkyard/skills/hunkyard-preferences-polish/references/rule-writing.md", globalDestKind: globalDestRelHome},
 	},
 }
 

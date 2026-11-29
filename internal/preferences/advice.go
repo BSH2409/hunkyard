@@ -21,12 +21,15 @@ import (
 //go:embed assets/advice-instructions.md
 var adviceInstructions string
 
-// Advice is the decision a model proposed for one inbox suggestion.
+// Advice is the decision a model proposed for one inbox suggestion, or one
+// proposal of a polish run, which has no SuggestionKey and names every rule
+// it touches.
 type Advice struct {
 	SuggestionKey string   `json:"suggestion_key"`
-	Action        string   `json:"action"`               // merge|separate|resolve|create|ignore|accept|retire|leave
-	RuleID        string   `json:"rule_id,omitempty"`    // merge: rule kept; resolve: rule kept; accept, retire: the rule
-	Directive     string   `json:"directive,omitempty"`  // merge (optional rewrite), create
+	Action        string   `json:"action"`               // merge|separate|resolve|create|ignore|accept|retire|leave; polish: merge|reword
+	RuleID        string   `json:"rule_id,omitempty"`    // merge: rule kept; resolve: rule kept; accept, retire, reword: the rule
+	MergedIDs     []string `json:"merged_ids,omitempty"` // polish merge: the rules folded into RuleID
+	Directive     string   `json:"directive,omitempty"`  // merge (optional rewrite), create, reword
 	ScopeKind     string   `json:"scope_kind,omitempty"` // merge (optional), create
 	RepoKey       string   `json:"repo_key,omitempty"`
 	Surfaces      []string `json:"surfaces,omitempty"` // create
@@ -35,12 +38,12 @@ type Advice struct {
 
 // NeedsConfirmation reports whether the user must confirm before it is applied.
 func (a Advice) NeedsConfirmation() bool {
-	return slices.Contains([]string{"merge", "resolve", "retire", "create"}, a.Action)
+	return slices.Contains([]string{"merge", "resolve", "retire", "create", "reword"}, a.Action)
 }
 
 // AdviceEvent is one step of a running advice call.
 type AdviceEvent struct {
-	Kind   string // "thinking" (Tokens set) | "note" (Text: a chunk of the model's visible notes)
+	Kind   string // "thinking" (Tokens set) | "note" (Text: a chunk of the model's visible notes) | "batch" (a polish run starts its next call)
 	Text   string
 	Tokens int
 }
@@ -174,31 +177,10 @@ func (s *Store) Advise(ctx context.Context, adviser Adviser, suggestionKey strin
 	if index < 0 {
 		return Advice{}, &CurationError{Code: "unknown_suggestion", Message: "This inbox item is gone; reload."}
 	}
-	if !(config.PreferencesMaintenance{Host: adviser.Host}).Supported() {
-		return Advice{}, noAdviser()
-	}
 	suggestion, host := inventory.Suggestions[index], adviser.Host
-	runCtx, cancel := context.WithTimeout(ctx, adviceTimeout)
-	defer cancel()
-	stdout, wait, err := startAdvice(runCtx, adviceArgv(adviser), maintenanceChildEnv(os.Environ()), s.config.Root, []byte(advicePrompt(inventory, suggestion)))
+	text, err := s.consult(ctx, adviser, advicePrompt(inventory, suggestion), decisionMarker, progress)
 	if err != nil {
-		if ctx.Err() != nil {
-			return Advice{}, ctx.Err()
-		}
-		return Advice{}, noAdviser()
-	}
-	text, streamErr := readAdviceStream(host, stdout, progress)
-	exitErr := wait()
-	switch failure := errors.Join(streamErr, exitErr); {
-	case ctx.Err() != nil:
-		return Advice{}, ctx.Err()
-	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
-		return Advice{}, &CurationError{Code: "adviser_timeout", Message: host + " took longer than 5 minutes"}
-	case failure != nil && authFailure.MatchString(failure.Error()):
-		return Advice{}, &CurationError{Code: "not_logged_in", Message: fmt.Sprintf("%s is not logged in or its login expired; log in with `%s`", host, strings.Join(loginCommands[host], " "))}
-	case failure != nil:
-		detail, _, _ := strings.Cut(strings.TrimSpace(failure.Error()), "\n")
-		return Advice{}, &CurationError{Code: "adviser_failed", Message: host + " failed: " + truncate(detail, failureDetailRunes)}
+		return Advice{}, err
 	}
 	advice, err := parseAdvice(text, inventory, suggestion)
 	switch {
@@ -210,12 +192,47 @@ func (s *Store) Advise(ctx context.Context, adviser Adviser, suggestionKey strin
 	return advice, nil
 }
 
+// consult runs the adviser's CLI on prompt and returns the model's final
+// text. Its notes, which end at marker, and its thinking go to progress as
+// they arrive. A failure is a CurationError with the recovery in its
+// sentence; a cancelled ctx stops the CLI and returns ctx's error.
+func (s *Store) consult(ctx context.Context, adviser Adviser, prompt, marker string, progress func(AdviceEvent)) (string, error) {
+	if !(config.PreferencesMaintenance{Host: adviser.Host}).Supported() {
+		return "", noAdviser()
+	}
+	host := adviser.Host
+	runCtx, cancel := context.WithTimeout(ctx, adviceTimeout)
+	defer cancel()
+	stdout, wait, err := startAdvice(runCtx, adviceArgv(adviser), maintenanceChildEnv(os.Environ()), s.config.Root, []byte(prompt))
+	if err != nil {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		return "", noAdviser()
+	}
+	text, streamErr := readAdviceStream(host, marker, stdout, progress)
+	exitErr := wait()
+	switch failure := errors.Join(streamErr, exitErr); {
+	case ctx.Err() != nil:
+		return "", ctx.Err()
+	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
+		return "", &CurationError{Code: "adviser_timeout", Message: host + " took longer than 5 minutes"}
+	case failure != nil && authFailure.MatchString(failure.Error()):
+		return "", &CurationError{Code: "not_logged_in", Message: fmt.Sprintf("%s is not logged in or its login expired; log in with `%s`", host, strings.Join(loginCommands[host], " "))}
+	case failure != nil:
+		detail, _, _ := strings.Cut(strings.TrimSpace(failure.Error()), "\n")
+		return "", &CurationError{Code: "adviser_failed", Message: host + " failed: " + truncate(detail, failureDetailRunes)}
+	}
+	return text, nil
+}
+
 // advicePrompt is the instructions, then the suggestion with its rules or
 // observation, the actions its kind allows, and the known surfaces and
 // repositories.
 func advicePrompt(inventory Inventory, suggestion Suggestion) string {
 	var prompt strings.Builder
 	prompt.WriteString(adviceInstructions)
+	prompt.WriteString("\n" + ruleWritingSection())
 	fmt.Fprintf(&prompt, "\n## The item\n\nKind: %s\nWhy it is in the inbox: %s\n", suggestion.Kind, suggestion.Reason)
 	if suggestion.Kind == "duplicate" {
 		scope := suggestion.ScopeKind
@@ -279,7 +296,7 @@ func writeAdviceRule(prompt *strings.Builder, place int, r InventoryRule) {
 	}
 	fmt.Fprintf(prompt, "\n### Rule %d: %s\n\nID: %s\nDirective: %s\nScope: %s\nStatus: %s\nSurfaces: %s\nEvidence: %d observations in %d sessions, %d explicit\n", place+1, ordinalRule(place), r.ID, r.Directive, scope, r.Status, strings.Join(r.Surfaces, ", "), r.Observations, r.Sessions, r.Explicit)
 	for _, example := range r.Examples[:min(len(r.Examples), 2)] {
-		fmt.Fprintf(prompt, "Example: %s\n", example)
+		fmt.Fprintf(prompt, "The developer said: %s\n", example)
 	}
 }
 
@@ -288,8 +305,8 @@ func writeAdviceRule(prompt *strings.Builder, place int, r InventoryRule) {
 // validates it against the suggestion. It returns errNoDecision when there
 // is none, and otherwise an error saying what the Yard cannot apply.
 func parseAdvice(text string, inventory Inventory, suggestion Suggestion) (Advice, error) {
-	advice, ok := decodeDecision(text)
-	if !ok {
+	var advice Advice
+	if !decodeAnswer(text, decisionMarker, &advice) || advice.Action == "" {
 		return Advice{}, errNoDecision
 	}
 	advice.SuggestionKey = suggestion.Key
@@ -299,19 +316,21 @@ func parseAdvice(text string, inventory Inventory, suggestion Suggestion) (Advic
 	return advice, nil
 }
 
-func decodeDecision(text string) (Advice, bool) {
-	var advice Advice
-	if i := strings.LastIndex(text, decisionMarker); i >= 0 {
-		object, err := extractProposalJSON([]byte(text[i+len(decisionMarker):]))
-		return advice, err == nil && json.Unmarshal(object, &advice) == nil && advice.Action != ""
+// decodeAnswer reads into answer the JSON object after the last marker in
+// a model's final text or, when the marker is missing, the text's last JSON
+// object. It reports whether there was one that fits answer.
+func decodeAnswer(text, marker string, answer any) bool {
+	if i := strings.LastIndex(text, marker); i >= 0 {
+		object, err := extractProposalJSON([]byte(text[i+len(marker):]))
+		return err == nil && json.Unmarshal(object, answer) == nil
 	}
 	end := strings.LastIndexByte(text, '}')
 	for start := strings.LastIndexByte(text[:end+1], '{'); end >= 0 && start >= 0; start = strings.LastIndexByte(text[:start], '{') {
 		if object := []byte(text[start : end+1]); json.Valid(object) {
-			return advice, json.Unmarshal(object, &advice) == nil && advice.Action != ""
+			return json.Unmarshal(object, answer) == nil
 		}
 	}
-	return advice, false
+	return false
 }
 
 // validateAdvice checks a decision and normalizes it in place, dropping the
@@ -324,6 +343,8 @@ func validateAdvice(advice *Advice, inventory Inventory, suggestion Suggestion) 
 	// The reason is optional: the notes streamed before the decision
 	// already say why, and a decision without one is still an answer.
 	advice.Reason = truncate(normalize(advice.Reason), 300)
+	// An inbox item's rules are its suggestion's; only a polish names them.
+	advice.MergedIDs = nil
 	switch advice.Action {
 	case "merge", "resolve", "accept", "retire":
 		if err := checkAdviceRule(advice, suggestion); err != nil {

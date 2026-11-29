@@ -42,6 +42,7 @@ type codexStreamLine struct {
 // noteFilter passes the model's notes on and holds back its decision:
 // everything from the marker on, and any tail that could start the marker.
 type noteFilter struct {
+	marker  string
 	emit    func(AdviceEvent)
 	held    string
 	decided bool
@@ -52,14 +53,14 @@ func (f *noteFilter) write(chunk string) {
 		return
 	}
 	text := f.held + chunk
-	if i := strings.Index(text, decisionMarker); i >= 0 {
+	if i := strings.Index(text, f.marker); i >= 0 {
 		f.decided, f.held = true, ""
 		f.send(text[:i])
 		return
 	}
 	keep := 0
-	for n := min(len(decisionMarker)-1, len(text)); n > 0; n-- {
-		if strings.HasSuffix(text, decisionMarker[:n]) {
+	for n := min(len(f.marker)-1, len(text)); n > 0; n-- {
+		if strings.HasSuffix(text, f.marker[:n]) {
 			keep = n
 			break
 		}
@@ -82,10 +83,10 @@ func (f *noteFilter) send(text string) {
 }
 
 // readAdviceStream reads a claude stream-json or codex --json stream to its
-// end, passing the model's notes and thinking to progress as they arrive,
-// and returns the model's final text. A failure the stream reports is
-// returned as an error with the CLI's message.
-func readAdviceStream(host string, stream io.Reader, progress func(AdviceEvent)) (string, error) {
+// end, passing the model's notes, which end at marker, and its thinking to
+// progress as they arrive, and returns the model's final text. A failure
+// the stream reports is returned as an error with the CLI's message.
+func readAdviceStream(host, marker string, stream io.Reader, progress func(AdviceEvent)) (string, error) {
 	if progress == nil {
 		progress = func(AdviceEvent) {}
 	}
@@ -93,7 +94,7 @@ func readAdviceStream(host string, stream io.Reader, progress func(AdviceEvent))
 	if host == "codex" {
 		read = readCodexLine
 	}
-	state := adviceStreamState{progress: progress, notes: noteFilter{emit: progress}}
+	state := adviceStreamState{progress: progress, notes: noteFilter{marker: marker, emit: progress}}
 	reader := bufio.NewReader(stream)
 	for {
 		line, err := reader.ReadBytes('\n')
@@ -170,7 +171,7 @@ func readCodexLine(state *adviceStreamState, data []byte) {
 			state.text.WriteString(line.Item.Text)
 		}
 		// Codex sends whole items: each is its own run of notes, ended by a line break.
-		notes := noteFilter{emit: state.progress}
+		notes := noteFilter{marker: state.notes.marker, emit: state.progress}
 		notes.write(strings.TrimRight(line.Item.Text, "\n") + "\n")
 		notes.flush()
 	}

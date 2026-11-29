@@ -147,7 +147,7 @@ func TestReadAdviceStream(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			events := []AdviceEvent{}
-			text, err := readAdviceStream(tc.host, strings.NewReader(tc.stream), func(event AdviceEvent) { events = append(events, event) })
+			text, err := readAdviceStream(tc.host, decisionMarker, strings.NewReader(tc.stream), func(event AdviceEvent) { events = append(events, event) })
 			if tc.failure != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.failure) {
 					t.Fatalf("err = %v, want %q", err, tc.failure)
@@ -171,7 +171,7 @@ func TestReadAdviceStream(t *testing.T) {
 }
 
 func TestReadAdviceStreamWithoutProgress(t *testing.T) {
-	text, err := readAdviceStream("claude", strings.NewReader(readFixture(t, "advice-claude.jsonl")), nil)
+	text, err := readAdviceStream("claude", decisionMarker, strings.NewReader(readFixture(t, "advice-claude.jsonl")), nil)
 	if err != nil || !strings.Contains(text, "DECISION:") {
 		t.Fatalf("text %q err %v", text, err)
 	}
