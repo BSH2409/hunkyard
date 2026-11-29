@@ -2,6 +2,8 @@ package yardtui
 
 import (
 	"io"
+	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 )
@@ -35,8 +37,8 @@ func readInput(r io.Reader, input chan<- byte) {
 	}
 }
 
-// decodeKeys turns raw bytes into keys; a lone ESC becomes Key{Name:"esc"}
-// after escapeTimeout. It closes keys when input closes.
+// decodeKeys turns raw bytes into keys and mouse events; a lone ESC becomes
+// Key{Name:"esc"} after escapeTimeout. It closes keys when input closes.
 func decodeKeys(input <-chan byte, keys chan<- Key) {
 	defer close(keys)
 	source := &byteSource{input: input}
@@ -135,16 +137,56 @@ func (s *byteSource) escape() (Key, bool) {
 	case sequence.final == '~' && sequence.params == "201":
 		s.pasting = false
 		return Key{}, false
+	case sequence.csi && sequence.final == 'M' && sequence.params == "":
+		s.skipLegacyMouse()
+		return Key{}, false
 	case s.pasting:
 		return Key{}, false
+	case strings.HasPrefix(sequence.params, "<"):
+		return mouseKey(sequence.params, sequence.final)
 	}
 	key := sequenceKey(sequence.params, sequence.final)
 	return key, key.Name != ""
 }
 
+// mouseKey decodes an SGR mouse report "ESC [ < b ; x ; y M": a left press
+// or a wheel notch. Releases ("m"), motion, other buttons and presses with
+// modifiers are dropped.
+func mouseKey(params string, final byte) (Key, bool) {
+	fields := strings.Split(strings.TrimPrefix(params, "<"), ";")
+	if final != 'M' || len(fields) != 3 {
+		return Key{}, false
+	}
+	numbers := [3]int{}
+	for i, field := range fields {
+		n, err := strconv.Atoi(field)
+		if err != nil {
+			return Key{}, false
+		}
+		numbers[i] = n
+	}
+	wheel, ok := map[int]int{0: 0, 64: -1, 65: 1}[numbers[0]]
+	if !ok || numbers[1] < 1 || numbers[2] < 1 {
+		return Key{}, false
+	}
+	return Key{Mouse: &Mouse{X: numbers[1] - 1, Y: numbers[2] - 1, Wheel: wheel}}, true
+}
+
+// skipLegacyMouse drops the three raw bytes of an X10 mouse report
+// ("ESC [ M" then button, column and row), which a terminal without SGR
+// reports sends; read as runes they would type into a text field.
+func (s *byteSource) skipLegacyMouse() {
+	for range 3 {
+		if _, ok := s.next(escapeTimeout); !ok {
+			return
+		}
+	}
+}
+
 type escapeSequence struct {
 	params string
 	final  byte
+	csi    bool // "ESC [", not "ESC O"
 	lone   bool // nothing followed the ESC in time, or another ESC did
 }
 
@@ -174,7 +216,7 @@ func (s *byteSource) readEscape() (sequence escapeSequence, ok bool) {
 			params = append(params, b)
 			continue
 		}
-		return escapeSequence{params: string(params), final: b}, true
+		return escapeSequence{params: string(params), final: b, csi: true}, true
 	}
 }
 
@@ -184,6 +226,10 @@ func sequenceKey(params string, final byte) Key {
 		return Key{Name: "up"}
 	case 'B':
 		return Key{Name: "down"}
+	case 'C':
+		return Key{Name: "right"}
+	case 'D':
+		return Key{Name: "left"}
 	case 'H':
 		return Key{Name: "home"}
 	case 'F':

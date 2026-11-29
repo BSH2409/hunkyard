@@ -1,0 +1,323 @@
+package yardtui
+
+import (
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/BSH2409/hunkyard/internal/preferences"
+)
+
+func (r region) middle() int { return (r.from + r.to - 1) / 2 }
+
+// regionWith is the first region of f whose click is c.
+func regionWith(f frame, c click) (region, bool) {
+	index := slices.IndexFunc(f.regions, func(r region) bool { return r.click == c })
+	if index < 0 {
+		return region{}, false
+	}
+	return f.regions[index], true
+}
+
+func plainLine(ln line) string {
+	var b strings.Builder
+	for _, s := range ln {
+		b.WriteString(s.text)
+	}
+	return b.String()
+}
+
+// cells is the text of s in cells [from, to).
+func cells(s string, from, to int) string {
+	return strings.TrimPrefix(cutCells(s, to), cutCells(s, from))
+}
+
+func selectedIndex(m Model) int {
+	if m.tab == tabRules {
+		return m.ruleCursor
+	}
+	return m.inboxCursor
+}
+
+// claim says what text a region's click stands for, so a test can find it
+// on the frame where the region says it is.
+func claim(t *testing.T, m Model, r region, footerRow, listWidth int) string {
+	t.Helper()
+	switch c := r.click; {
+	case c.kind == clickKey && r.row == footerRow:
+		return keyDisplay(c.key) + " "
+	case c.kind == clickKey:
+		return map[string]string{"1": " Inbox ", "2": " Rules ", "y": "Yes", "n": "No"}[c.key]
+	case c.kind == clickRow:
+		entries, _, _ := m.listEntries(listWidth)
+		return cutCells(plainLine(entries[c.index]), 8)
+	case c.kind == clickMenu:
+		items, _, _ := m.menuItems()
+		return cutCells(items[c.index].label, 5)
+	case c.kind == clickMember:
+		return "" // a member's lines are checked together, as a block
+	case c.kind == clickChoice && m.form.step == stepSurfaces:
+		return m.form.options[c.index]
+	case c.kind == clickChoice && m.form.step == stepScope:
+		return scopeName(m.form.scopes[c.index])
+	case c.kind == clickChoice:
+		return "Directive of " + m.form.members[c.index]
+	}
+	t.Fatalf("region %+v has no click", r)
+	return ""
+}
+
+// wantClick is what a click on a region must leave: what the key it
+// stands for leaves, or for a row, a member or a choice, the selection.
+func wantClick(m Model, c click) (Model, *Effect) {
+	m.message = ""
+	switch c.kind {
+	case clickKey:
+		return m.Update(keyFor(c.key))
+	case clickRow:
+		if c.index == selectedIndex(m) {
+			m.showMenu = false
+			return m.Update(Key{Name: "enter"})
+		}
+		m.showMenu, m.menuCursor = false, 0
+		if m.tab == tabRules {
+			m.ruleCursor = c.index
+		} else {
+			m.inboxCursor, m.member = c.index, 0
+		}
+	case clickMember:
+		m.member = c.index
+	case clickMenu:
+		m.menuCursor = c.index
+		return m.Update(Key{Name: "enter"})
+	case clickChoice:
+		if m.form.step == stepSurfaces {
+			m.form.choice = c.index
+			return m.Update(Key{Rune: ' '})
+		}
+		if c.index == m.form.choice {
+			return m.Update(Key{Name: "enter"})
+		}
+		m.form.choice = c.index
+	}
+	return m, nil
+}
+
+func TestClickRegions(t *testing.T) {
+	situations := []struct {
+		name  string
+		keys  []Key
+		kinds []clickKind // each must have a region
+	}{
+		{"inbox", nil, []clickKind{clickKey, clickRow, clickMember}},
+		{"second conflict member", keys("tab"), []clickKind{clickKey, clickRow, clickMember}},
+		{"rules", keys("2"), []clickKind{clickKey, clickRow}},
+		{"menu on a duplicate", keys("j enter"), []clickKind{clickKey, clickRow, clickMenu}},
+		{"menu on a conflict", keys("enter"), []clickKind{clickKey, clickRow, clickMenu, clickMember}},
+		{"menu on a rule", keys("2 enter"), []clickKind{clickKey, clickRow, clickMenu}},
+		{"rescope chooser", keys("2 j j g"), []clickKind{clickKey, clickChoice}},
+		{"merge chooser", keys("2 space j space m"), []clickKind{clickKey, clickChoice}},
+		{"surfaces checklist", keys("2 s"), []clickKind{clickKey, clickChoice}},
+		{"yes and no", keys("2 j j x"), []clickKind{clickKey}},
+		{"text field", keys("2 e"), []clickKind{clickKey}},
+	}
+	for _, situation := range situations {
+		for _, size := range [][2]int{{120, 34}, {80, 24}, {60, 18}} {
+			width, height := size[0], size[1]
+			t.Run(fmt.Sprintf("%s %dx%d", situation.name, width, height), func(t *testing.T) {
+				m, _ := press(NewModel(fixtureInventory()), situation.keys)
+				f := m.frame(width, height)
+				if len(f.lines) != height {
+					t.Fatalf("frame has %d lines, want %d", len(f.lines), height)
+				}
+				for _, kind := range situation.kinds {
+					if !slices.ContainsFunc(f.regions, func(r region) bool { return r.click.kind == kind }) {
+						t.Fatalf("no region of kind %d in %+v", kind, f.regions)
+					}
+				}
+				memberText := map[int]string{}
+				for _, r := range f.regions {
+					if r.row < 0 || r.row >= height || r.from < 0 || r.to > width || r.from >= r.to {
+						t.Fatalf("region %+v lies outside the %dx%d frame", r, width, height)
+					}
+					text := cells(plainLine(f.lines[r.row]), r.from, r.to)
+					if r.click.kind == clickMember {
+						memberText[r.click.index] += text
+					}
+					if want := claim(t, m, r, height-1, newLayout(width).listWidth); !strings.Contains(text, want) {
+						t.Fatalf("region %+v covers %q, want it to show %q", r, text, want)
+					}
+					clicked, effect := m.Clicked(r.middle(), r.row, width, height)
+					want, wantEffect := wantClick(m, r.click)
+					if !reflect.DeepEqual(clicked, want) || !reflect.DeepEqual(effect, wantEffect) {
+						t.Fatalf("click on %+v (%q):\nmodel %s effect %+v\nwant  %s effect %+v", r, text, summary(clicked), effect, summary(want), wantEffect)
+					}
+					if r.click.kind == clickChoice && m.form.step != stepSurfaces && r.click.index != m.form.choice {
+						again, againEffect := clicked.Clicked(r.middle(), r.row, width, height)
+						confirmed, confirmedEffect := clicked.Update(Key{Name: "enter"})
+						if !reflect.DeepEqual(again, confirmed) || !reflect.DeepEqual(againEffect, confirmedEffect) {
+							t.Fatalf("a second click on %+v did not confirm", r)
+						}
+					}
+				}
+				suggestion, _ := m.selectedSuggestion()
+				for index, text := range memberText {
+					if rule, _ := m.rule(suggestion.RuleIDs[index]); !strings.Contains(text, "Directive of "+rule.ID) || !strings.Contains(text, "conflicted") {
+						t.Fatalf("member %d's regions cover %q, want its directive and meta line", index, text)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestClickRowThenMenu(t *testing.T) {
+	m := NewModel(fixtureInventory())
+	f := m.frame(120, 34)
+	second, _ := regionWith(f, click{kind: clickRow, index: 1})
+	m, _ = m.Clicked(second.middle(), second.row, 120, 34)
+	if m.inboxCursor != 1 || m.showMenu {
+		t.Fatalf("first click: cursor %d, menu %v; want 1 and closed", m.inboxCursor, m.showMenu)
+	}
+	m, _ = m.Clicked(second.middle(), second.row, 120, 34)
+	if !m.showMenu {
+		t.Fatal("a click on the selected row did not open the menu")
+	}
+	keep, ok := regionWith(m.frame(120, 34), click{kind: clickMenu, index: 1})
+	if !ok {
+		t.Fatal("no second menu row")
+	}
+	if _, effect := m.Clicked(keep.middle(), keep.row, 120, 34); !reflect.DeepEqual(effect, &Effect{Kind: effectSeparate, RuleIDs: []string{"r-dup1", "r-dup2"}}) {
+		t.Fatalf("menu click effect = %+v, want keep separate", effect)
+	}
+}
+
+func TestClickDoesNothing(t *testing.T) {
+	tests := []struct {
+		name string
+		keys []Key
+		x, y func(f frame, l layout) int
+	}{
+		{name: "header gap", x: func(frame, layout) int { return 60 }, y: func(frame, layout) int { return 0 }},
+		{name: "divider", x: func(_ frame, l layout) int { return l.listWidth }, y: func(frame, layout) int { return 5 }},
+		{name: "rule line", x: func(frame, layout) int { return 3 }, y: func(frame, layout) int { return 1 }},
+		{name: "detail text", keys: keys("2"), x: func(_ frame, l layout) int { return l.listWidth + 3 }, y: func(frame, layout) int { return 2 }},
+		{name: "outside the frame", x: func(frame, layout) int { return 500 }, y: func(frame, layout) int { return 500 }},
+		{name: "tab with a text field open", keys: slices.Concat(keys("2 e"), typed(" draft")), x: func(frame, layout) int { return 26 }, y: func(frame, layout) int { return 0 }},
+		{name: "list row with a text field open", keys: slices.Concat(keys("2 e"), typed(" draft")), x: func(frame, layout) int { return 10 }, y: func(frame, layout) int { return 4 }},
+		{name: "detail with a text field open", keys: slices.Concat(keys("2 e"), typed(" draft")), x: func(_ frame, l layout) int { return l.listWidth + 8 }, y: func(frame, layout) int { return 4 }},
+		{name: "list row with a chooser open", keys: keys("2 s"), x: func(frame, layout) int { return 10 }, y: func(frame, layout) int { return 4 }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _ := press(NewModel(fixtureInventory()), tc.keys)
+			f, l := m.frame(120, 34), newLayout(120)
+			x, y := tc.x(f, l), tc.y(f, l)
+			clicked, effect := m.Clicked(x, y, 120, 34)
+			if effect != nil || !reflect.DeepEqual(clicked, m) {
+				t.Fatalf("click at %d,%d changed the model or made %+v:\n%s\n%s", x, y, effect, summary(clicked), summary(m))
+			}
+		})
+	}
+}
+
+func TestClickClosesHelp(t *testing.T) {
+	m, _ := press(NewModel(fixtureInventory()), keys("2 ?"))
+	for _, point := range [][2]int{{0, 0}, {10, 5}, {119, 33}, {500, 500}} {
+		clicked, effect := m.Clicked(point[0], point[1], 120, 34)
+		if want := unchangedFrom(keys("2"))(clicked); effect != nil || want != "" {
+			t.Fatalf("click at %v on help: %s, effect %+v", point, want, effect)
+		}
+	}
+}
+
+func TestScrolled(t *testing.T) {
+	inventory := preferences.Inventory{}
+	for i := range 20 {
+		inventory.Rules = append(inventory.Rules, fixtureRule(fmt.Sprintf("r-%02d", i), "active", "global", "", "naming"))
+	}
+	tests := []struct {
+		name       string
+		keys       []Key
+		notches    []int
+		overDetail bool
+		want       int
+	}{
+		{name: "down one notch", keys: keys("2"), notches: []int{1}, want: 3},
+		{name: "down two notches", keys: keys("2"), notches: []int{1, 1}, want: 6},
+		{name: "up clamps at the top", keys: keys("2 j"), notches: []int{-1}, want: 0},
+		{name: "down clamps at the bottom", keys: keys("2 end k"), notches: []int{1}, want: 19},
+		{name: "over the detail nothing moves", keys: keys("2"), notches: []int{1}, overDetail: true, want: 0},
+	}
+	for _, tc := range tests {
+		for _, size := range [][2]int{{120, 34}, {80, 24}} {
+			t.Run(fmt.Sprintf("%s %dx%d", tc.name, size[0], size[1]), func(t *testing.T) {
+				m, _ := press(NewModel(inventory), tc.keys)
+				before := m
+				for _, notch := range tc.notches {
+					f := m.frame(size[0], size[1])
+					target, _ := regionWith(f, click{kind: clickRow, index: m.ruleCursor})
+					x, y := target.middle(), target.row
+					if tc.overDetail {
+						x, y = size[0]-2, size[1]-3
+					}
+					var effect *Effect
+					if m, effect = m.Scrolled(x, y, notch, size[0], size[1]); effect != nil {
+						t.Fatalf("wheel made %+v", effect)
+					}
+				}
+				if m.ruleCursor != tc.want {
+					t.Fatalf("cursor = %d, want %d", m.ruleCursor, tc.want)
+				}
+				if tc.overDetail && !reflect.DeepEqual(m, before) {
+					t.Fatalf("a wheel over the detail changed the model")
+				}
+			})
+		}
+	}
+	m, _ := press(NewModel(fixtureInventory()), keys("1 tab"))
+	row, _ := regionWith(m.frame(120, 34), click{kind: clickRow, index: 0})
+	if m, _ = m.Scrolled(row.middle(), row.row, 1, 120, 34); m.inboxCursor != 3 || m.member != 0 {
+		t.Fatalf("inbox wheel: cursor %d, member %d; want 3 and 0", m.inboxCursor, m.member)
+	}
+}
+
+func TestFooterHintsAreClickable(t *testing.T) {
+	tests := []struct {
+		name string
+		keys []Key
+		want []string // keys with a region on the footer
+		not  []string
+	}{
+		{name: "rules", keys: keys("2"), want: []string{"enter", "a", "g", "e", "s", "p", "x", " ", "t", "o", "f", "/", "1", "2", "r", "?", "q"}},
+		{name: "conflict", want: []string{"enter", "c", "tab", "1", "q"}},
+		{name: "checklist", keys: keys("2 s"), want: []string{" ", "enter", "esc"}},
+		{name: "yes and no", keys: keys("2 j j x"), want: []string{"enter", "y", "n", "esc"}, not: []string{"↑↓"}},
+		{name: "menu", keys: keys("2 enter"), want: []string{"enter", "esc"}, not: []string{"↑↓"}},
+		{name: "help", keys: keys("?"), not: []string{"any key"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _ := press(NewModel(fixtureInventory()), tc.keys)
+			f := m.frame(200, 40)
+			footer := map[string]bool{}
+			for _, r := range f.regions {
+				if r.row == 39 && r.click.kind == clickKey {
+					footer[r.click.key] = true
+				}
+			}
+			for _, key := range tc.want {
+				if !footer[key] {
+					t.Errorf("no footer region for %q in %v", key, footer)
+				}
+			}
+			for _, key := range tc.not {
+				if footer[key] {
+					t.Errorf("footer region for %q", key)
+				}
+			}
+		})
+	}
+}

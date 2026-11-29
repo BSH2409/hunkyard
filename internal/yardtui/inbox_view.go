@@ -10,10 +10,11 @@ import (
 )
 
 // An inbox row is "KIND  scope  subject": the kind column fits DUPLICATE
-// and STALE 999d, the scope column a repository name and its "+N".
+// and STALE 999d, the scope column a repository name and its "+N". The
+// rules list uses the same scope column.
 const (
-	kindWidth       = 10
-	inboxScopeWidth = 12
+	kindWidth  = 10
+	scopeWidth = 12
 )
 
 var kindLabels = map[string]string{"conflict": "CONFLICT", "duplicate": "DUPLICATE", "observation": "PENDING", "stale_candidate": "STALE"}
@@ -62,7 +63,7 @@ func (m Model) inboxRow(suggestion preferences.Suggestion) line {
 	scopes, subject := m.inboxScopesAndSubject(suggestion)
 	return line{
 		{text: kind, attr: kindAttrs[suggestion.Kind]},
-		{text: strings.Repeat(" ", max(1, kindWidth+1-textWidth(kind))) + padRight(scopeCell(scopes), inboxScopeWidth) + " " + subject},
+		{text: strings.Repeat(" ", max(1, kindWidth+1-textWidth(kind))) + padRight(scopeCell(scopes), scopeWidth) + " " + subject},
 	}
 }
 
@@ -96,10 +97,10 @@ func (m Model) inboxScopesAndSubject(suggestion preferences.Suggestion) ([]strin
 // column, cutting the name rather than the count.
 func scopeCell(scopes []string) string {
 	if len(scopes) <= 1 {
-		return truncate(strings.Join(scopes, ""), inboxScopeWidth)
+		return truncate(strings.Join(scopes, ""), scopeWidth)
 	}
 	more := " +" + strconv.Itoa(len(scopes)-1)
-	return truncate(scopes[0], inboxScopeWidth-textWidth(more)) + more
+	return truncate(scopes[0], scopeWidth-textWidth(more)) + more
 }
 
 // observation is the pending observation id names, or the zero one.
@@ -113,7 +114,8 @@ func (m Model) observation(id string) preferences.InventoryObservation {
 
 // suggestionDetail is the reason, then one block per member rule: marker,
 // wrapped directive and a dim meta line. With exactly two members the words
-// one directive has and the other lacks are bold.
+// one directive has and the other lacks are bold. A click on a conflict's
+// member selects it.
 func (m Model) suggestionDetail(suggestion preferences.Suggestion, width int) []line {
 	lines := plainLines(wrap(suggestion.Reason, width))
 	if len(lines) > 0 {
@@ -123,6 +125,17 @@ func (m Model) suggestionDetail(suggestion preferences.Suggestion, width int) []
 		observation := m.observation(suggestion.ObservationID)
 		return append(lines, plainLines(wrap(`"`+observation.Excerpt+`"`, width))...)
 	}
+	lines = append(lines, m.memberBlocks(suggestion, width)...)
+	if suggestion.Kind == "duplicate" {
+		if proposal := duplicateProposal(suggestion); proposal != "" {
+			lines = append(lines, nil, dim("suggested: "+proposal))
+		}
+	}
+	return lines
+}
+
+// memberBlocks is one block per member rule, a blank line between blocks.
+func (m Model) memberBlocks(suggestion preferences.Suggestion, width int) []line {
 	directives := []string{}
 	for _, id := range suggestion.RuleIDs {
 		directive := id
@@ -131,6 +144,7 @@ func (m Model) suggestionDetail(suggestion preferences.Suggestion, width int) []
 		}
 		directives = append(directives, directive)
 	}
+	lines := []line{}
 	for i, id := range suggestion.RuleIDs {
 		var bold map[string]bool
 		if len(directives) == 2 {
@@ -143,11 +157,12 @@ func (m Model) suggestionDetail(suggestion preferences.Suggestion, width int) []
 		if i > 0 {
 			lines = append(lines, nil)
 		}
-		lines = append(lines, m.memberBlock(id, directives[i], marker, bold, width)...)
-	}
-	if suggestion.Kind == "duplicate" {
-		if proposal := duplicateProposal(suggestion); proposal != "" {
-			lines = append(lines, nil, dim("suggested: "+proposal))
+		block := m.memberBlock(id, directives[i], marker, bold, width)
+		for _, ln := range block {
+			if suggestion.Kind == "conflict" {
+				ln = clickable(pad(ln, width), click{kind: clickMember, index: i})
+			}
+			lines = append(lines, ln)
 		}
 	}
 	return lines
@@ -185,7 +200,7 @@ func memberMeta(rule preferences.InventoryRule) string {
 func duplicateProposal(suggestion preferences.Suggestion) string {
 	parts := []string{}
 	if suggestion.RetainID != "" {
-		parts = append(parts, "keep ▸")
+		parts = append(parts, "keep the ▸ rule")
 	}
 	if suggestion.ScopeKind != "" {
 		parts = append(parts, "scope "+scopeName(scope{suggestion.ScopeKind, suggestion.RepoKey}))

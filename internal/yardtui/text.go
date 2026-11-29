@@ -20,8 +20,12 @@ const (
 
 var withoutColor = strings.NewReplacer(ansiRed, "", ansiYellow, "", ansiCyan, "")
 
-// span is text drawn with one attribute; a line is one screen row.
-type span struct{ text, attr string }
+// span is text drawn with one attribute, and what a click on it means; a
+// line is one screen row.
+type span struct {
+	text, attr string
+	click      click
+}
 
 type line []span
 
@@ -33,7 +37,18 @@ func dim(text string) line { return line{{text: text, attr: ansiDim}} }
 func styled(ln line, attr string) line {
 	result := make(line, len(ln))
 	for i, s := range ln {
-		result[i] = span{text: s.text, attr: s.attr + attr}
+		s.attr += attr
+		result[i] = s
+	}
+	return result
+}
+
+// clickable makes a click anywhere on ln mean c.
+func clickable(ln line, c click) line {
+	result := make(line, len(ln))
+	for i, s := range ln {
+		s.click = c
+		result[i] = s
 	}
 	return result
 }
@@ -211,7 +226,8 @@ func clip(ln line, width int) line {
 			continue
 		}
 		if width > 0 {
-			clipped = append(clipped, span{text: cutCells(s.text, budget) + "…", attr: s.attr})
+			s.text = cutCells(s.text, budget) + "…"
+			clipped = append(clipped, s)
 		}
 		break
 	}
@@ -223,22 +239,25 @@ func pad(ln line, width int) line {
 	return append(slices.Clone(clipped), span{text: strings.Repeat(" ", width-lineWidth(clipped))})
 }
 
-// render writes the escapes, the colours only when color is on; a line
-// that sets an attribute ends with a reset.
+// render writes the escapes, the colours only when color is on, once for
+// each run of spans with one attribute; a line that sets an attribute ends
+// with a reset.
 func render(ln line, color bool) string {
 	var b strings.Builder
-	styled := false
+	open, styled := "", false
 	for _, s := range ln {
 		attr := s.attr
 		if !color {
 			attr = withoutColor.Replace(attr)
 		}
-		if attr == "" {
-			b.WriteString(printable(s.text))
-			continue
+		if attr != open {
+			if open != "" {
+				b.WriteString(ansiReset)
+			}
+			b.WriteString(attr)
+			open, styled = attr, styled || attr != ""
 		}
-		b.WriteString(attr + printable(s.text) + ansiReset)
-		styled = true
+		b.WriteString(printable(s.text))
 	}
 	if styled && !strings.HasSuffix(b.String(), ansiReset) {
 		b.WriteString(ansiReset)

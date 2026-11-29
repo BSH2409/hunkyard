@@ -1,10 +1,9 @@
 package yardtui
 
 import (
+	"cmp"
 	"slices"
 	"strings"
-
-	"github.com/BSH2409/hunkyard/internal/preferences"
 )
 
 const (
@@ -15,59 +14,41 @@ const (
 
 type keyHint struct{ key, label string }
 
-// inboxKeys mirrors the actions updateInbox accepts for each suggestion kind.
-var inboxKeys = []struct{ kind, key, label string }{
-	{"conflict", "c", "keep selected"},
-	{"conflict", "tab", "next member"},
-	{"duplicate", "m", "merge"},
-	{"duplicate", "d", "keep separate"},
-	{"observation", "n", "new rule"},
-	{"observation", "i", "ignore"},
-	{"stale_candidate", "a", "accept"},
-	{"stale_candidate", "x", "retire"},
-}
-
-var ruleKeyLabels = map[string]string{"a": "accept", "g": "rescope", "e": "edit", "s": "surfaces", "p": "pin", "x": "retire", "u": "restore", " ": "mark", "m": "merge"}
-
 var (
-	filterHints  = []keyHint{{"t", "status"}, {"o", "scope"}, {"f", "surface"}, {"/", "search"}}
-	globalHints  = []keyHint{{"1", "inbox"}, {"2", "rules"}, {"r", "reload"}, {"?", "help"}, {"q", "quit"}}
+	menuHint     = keyHint{"enter", "actions"}
 	chooserHints = []keyHint{{"↑↓", "move"}, {"enter", "choose"}, {"esc", "cancel"}}
 	formHints    = map[formStep][]keyHint{
 		stepText:     {{"enter", "confirm"}, {"esc", "cancel"}},
-		stepSurfaces: {{"space", "toggle"}, {"enter", "confirm"}, {"esc", "cancel"}},
-		stepConfirm:  {{"y", "yes"}, {"n", "no"}, {"esc", "cancel"}},
+		stepSurfaces: {{" ", "toggle"}, {"enter", "confirm"}, {"esc", "cancel"}},
+		stepConfirm:  {{"↑↓", "move"}, {"enter", "choose"}, {"y", "yes"}, {"n", "no"}, {"esc", "cancel"}},
 	}
 )
 
-// helpLines is the key table: one section per inbox kind, then the rule,
-// filter and global keys, each section packed into as few lines as fit,
-// and last the store generation the Yard shows.
+// helpSections orders the help screen: one section per place actions
+// apply, an inbox kind under its label, the others under these headings.
+var (
+	helpSections    = []string{"conflict", "duplicate", "observation", "stale_candidate", onSuggestion, onRule, onFilter, onInbox, onAnywhere}
+	contextHeadings = map[string]string{onSuggestion: "Any item", onRule: "Rules", onFilter: "Filters", onInbox: "Inbox", onAnywhere: "Anywhere"}
+)
+
+// helpLines is the key table, one section per place actions apply, each
+// packed into as few lines as fit, the keys that move and open the menu
+// with the ones that apply anywhere, and last the store generation the
+// Yard shows.
 func helpLines(width int, generation string) []line {
-	type section struct {
-		heading string
-		hints   []keyHint
-	}
-	sections := []section{}
-	for _, k := range inboxKeys {
-		if heading := kindLabels[k.kind]; len(sections) == 0 || sections[len(sections)-1].heading != heading {
-			sections = append(sections, section{heading: heading})
-		}
-		last := &sections[len(sections)-1]
-		last.hints = append(last.hints, keyHint{k.key, k.label})
-	}
-	ruleHints := []keyHint{}
-	for _, key := range ruleKeys {
-		ruleHints = append(ruleHints, keyHint{key, ruleKeyLabels[key]})
-	}
-	anywhere := append(slices.Clone(globalHints), keyHint{"esc", "leave a form"}, keyHint{"ctrl+c", "quit"})
-	sections = append(sections, section{"Rules", ruleHints}, section{"Filters", filterHints}, section{"Anywhere", anywhere})
 	lines := []line{}
-	for _, s := range sections {
-		for i, text := range packHints(s.hints, width-helpIndent) {
+	for _, on := range helpSections {
+		hints := []keyHint{}
+		for _, a := range actionsIn([]string{on}) {
+			hints = append(hints, keyHint{a.key, a.hint})
+		}
+		if on == onAnywhere {
+			hints = append(hints, menuHint, keyHint{"←→", "tab"}, keyHint{"esc", "leave a form"}, keyHint{"ctrl+c", "quit"})
+		}
+		for i, text := range packHints(hints, width-helpIndent) {
 			head := span{text: strings.Repeat(" ", helpIndent)}
 			if i == 0 {
-				head = span{text: padRight(" "+s.heading, helpIndent), attr: ansiDim}
+				head = span{text: padRight(" "+cmp.Or(kindLabels[on], contextHeadings[on]), helpIndent), attr: ansiDim}
 			}
 			lines = append(lines, line{head, {text: text}})
 		}
@@ -116,6 +97,15 @@ func keyDisplay(key string) string {
 	return key
 }
 
+// hintClick is what a click on a hint means: its key, unless the hint
+// describes keys ("↑↓", "any key") rather than naming one.
+func hintClick(hint keyHint) click {
+	if hint == droppedHints || strings.ContainsAny(hint.key, "↑↓←→") || hint.key == "any key" {
+		return click{}
+	}
+	return click{kind: clickKey, key: hint.key}
+}
+
 // footer puts the keys of the item or form on the left, keys bold, and the
 // global keys dim on the right; a message takes the left side.
 func (m Model) footer(width int) line {
@@ -127,16 +117,15 @@ func (m Model) footer(width int) line {
 		leading = formHints[m.form.step]
 	case m.form.kind != "":
 		leading = chooserHints
+	case m.showMenu:
+		leading = menuHints
 	default:
-		leading, trailing = m.itemHints(), globalHints
-		if m.tab == tabRules {
-			leading = append(leading, filterHints...)
-		}
+		leading, trailing = m.browseHints()
 	}
 	room := width - 2
 	if m.message == "" {
 		left, right := fitHints(leading, trailing, room)
-		return footerLine(keySpans(left), right, width)
+		return footerLine(keySpans(left, ansiBold, ""), right, width)
 	}
 	_, right := fitHints(nil, trailing, room-textWidth(m.message)-len(hintGap))
 	if len(right) > 0 {
@@ -152,20 +141,22 @@ func footerLine(left line, right []keyHint, width int) line {
 		return footer
 	}
 	gap := max(len(hintGap), width-2-lineWidth(left)-textWidth(joinHints(right)))
-	return append(footer, span{text: strings.Repeat(" ", gap)}, span{text: joinHints(right), attr: ansiDim}, span{text: " "})
+	return slices.Concat(footer, line{{text: strings.Repeat(" ", gap)}}, keySpans(right, ansiDim, ansiDim), line{{text: " "}})
 }
 
-func keySpans(hints []keyHint) line {
+// keySpans draws hints, each key in keyAttr and its label in labelAttr; a
+// click on a hint presses its key.
+func keySpans(hints []keyHint, keyAttr, labelAttr string) line {
 	spans := line{}
 	for i, hint := range hints {
 		if i > 0 {
-			spans = append(spans, span{text: hintGap})
+			spans = append(spans, span{text: hintGap, attr: labelAttr})
 		}
 		if hint == droppedHints {
 			spans = append(spans, span{text: hint.key, attr: ansiDim})
 			continue
 		}
-		spans = append(spans, span{text: keyDisplay(hint.key), attr: ansiBold}, span{text: " " + hint.label})
+		spans = append(spans, clickable(line{{text: keyDisplay(hint.key), attr: keyAttr}, {text: " " + hint.label, attr: labelAttr}}, hintClick(hint))...)
 	}
 	return spans
 }
@@ -228,45 +219,20 @@ func joinHints(hints []keyHint) string {
 	return strings.Join(parts, hintGap)
 }
 
-// itemHints lists the keys the selected item accepts, asking the model's
-// own refusal rules.
-func (m Model) itemHints() []keyHint {
-	hints := []keyHint{}
-	if m.tab == tabRules {
-		rule, ok := m.selectedRule()
-		if !ok {
-			return hints
-		}
-		for _, key := range ruleKeys {
-			if ruleKeyRefusal(rule, key) != "" || key == "m" && len(m.marks) < 2 {
-				continue
-			}
-			hints = append(hints, keyHint{key, ruleKeyLabel(rule, key, m.isMarked(rule.ID))})
-		}
-		return hints
-	}
-	suggestion, ok := m.selectedSuggestion()
-	if !ok {
-		return hints
-	}
-	for _, k := range inboxKeys {
-		if k.kind != suggestion.Kind {
+// browseHints is the menu key and the keys of the actions that apply to
+// the selected item and the tab, then those that apply anywhere.
+func (m Model) browseHints() (leading, trailing []keyHint) {
+	leading = []keyHint{menuHint}
+	for _, a := range actionsIn(slices.Concat(m.itemContexts(), m.viewContexts())) {
+		if !a.applies(m) {
 			continue
 		}
-		if rule, found := m.onlyRule(suggestion); k.kind == "stale_candidate" && (!found || ruleKeyRefusal(rule, k.key) != "") {
+		label, _ := a.labelsFor(m)
+		if slices.Contains(a.on, onAnywhere) {
+			trailing = append(trailing, keyHint{a.key, label})
 			continue
 		}
-		hints = append(hints, keyHint{k.key, k.label})
+		leading = append(leading, keyHint{a.key, label})
 	}
-	return hints
-}
-
-func ruleKeyLabel(rule preferences.InventoryRule, key string, marked bool) string {
-	switch {
-	case key == "p" && rule.IsPinned:
-		return "unpin"
-	case key == " " && marked:
-		return "unmark"
-	}
-	return ruleKeyLabels[key]
+	return leading, trailing
 }

@@ -7,15 +7,21 @@ import (
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
 
-// Key is one keypress: a printable Rune, or a Name
-// ("up","down","pgup","pgdn","home","end","enter","esc","backspace","tab","ctrl+c").
-// Pasted marks a Rune that arrived inside a bracketed paste; only a text
-// field takes it, so pasted text never runs as commands.
+// Key is one keypress: a printable Rune, or a Name ("up", "down", "left",
+// "right", "pgup", "pgdn", "home", "end", "enter", "esc", "backspace", "tab",
+// "ctrl+c"), or a Mouse event with the other fields empty. Pasted marks a
+// Rune that arrived inside a bracketed paste; only a text field takes it,
+// so pasted text never runs as commands.
 type Key struct {
 	Rune   rune
 	Name   string
 	Pasted bool
+	Mouse  *Mouse
 }
+
+// Mouse is a press of the left button (Wheel 0) or one notch of the wheel
+// (Wheel -1 up, 1 down) on cell X, Y, counted from 0 at the top left.
+type Mouse struct{ X, Y, Wheel int }
 
 func keyName(k Key) string {
 	if k.Name != "" {
@@ -24,11 +30,20 @@ func keyName(k Key) string {
 	return string(k.Rune)
 }
 
+// keyFor is the Key a key name stands for, as keyName would name it.
+func keyFor(name string) Key {
+	if runes := []rune(name); len(runes) == 1 {
+		return Key{Rune: runes[0]}
+	}
+	return Key{Name: name}
+}
+
 type tab int
 
 const (
 	tabInbox tab = iota
 	tabRules
+	tabCount = 2
 )
 
 const pageStep = 10
@@ -56,8 +71,6 @@ func hasStatus(statuses ...string) func(preferences.InventoryRule) bool {
 	return func(rule preferences.InventoryRule) bool { return slices.Contains(statuses, rule.Status) }
 }
 
-var ruleKeys = []string{"a", "g", "e", "s", "p", "x", "u", " ", "m"}
-
 // Model is the Yard's whole screen state. Update never changes its receiver.
 type Model struct {
 	inventory     preferences.Inventory
@@ -73,6 +86,8 @@ type Model struct {
 	form          form
 	message       string
 	showHelp      bool
+	showMenu      bool // the actions menu is open in the detail pane
+	menuCursor    int  // index into menuItems()
 	color         bool // draw colours; set once from the environment by Run
 }
 
@@ -86,6 +101,7 @@ func (m Model) Loaded(inventory preferences.Inventory, status string) Model {
 	m.form = form{}
 	m.message = status
 	m.member = 0
+	m.showMenu, m.menuCursor = false, 0
 	m.inboxCursor = clamped(m.inboxCursor, len(inventory.Suggestions))
 	m.ruleCursor = clamped(m.ruleCursor, len(m.visibleRules()))
 	m.marks = slices.DeleteFunc(slices.Clone(m.marks), func(id string) bool {
@@ -109,22 +125,22 @@ func (m Model) Update(key Key) (Model, *Effect) {
 	case m.showHelp:
 		m.showHelp = false
 		return m, nil
+	case m.showMenu:
+		return m.updateMenu(keyName(key))
 	}
 	return m.updateBrowse(keyName(key))
 }
 
+// updateBrowse moves the selection, opens the menu and switches tabs; every
+// other key runs the action it is the shortcut of.
 func (m Model) updateBrowse(name string) (Model, *Effect) {
 	switch name {
-	case "q":
-		return m, &Effect{Kind: effectQuit}
-	case "r":
-		return m, &Effect{Kind: effectReload}
-	case "?":
-		m.showHelp = true
-	case "1":
-		m.tab = tabInbox
-	case "2":
-		m.tab = tabRules
+	case "enter":
+		m.showMenu, m.menuCursor = true, 0
+	case "left", "h":
+		m.tab = tab(max(0, int(m.tab)-1))
+	case "right", "l":
+		m.tab = tab(min(tabCount-1, int(m.tab)+1))
 	case "j", "down", "k", "up", "pgdn", "pgup", "home", "end":
 		if m.tab == tabInbox {
 			m.inboxCursor = movedCursor(m.inboxCursor, len(m.inventory.Suggestions), name)
@@ -133,69 +149,7 @@ func (m Model) updateBrowse(name string) (Model, *Effect) {
 			m.ruleCursor = movedCursor(m.ruleCursor, len(m.visibleRules()), name)
 		}
 	default:
-		if m.tab == tabRules {
-			return m.updateRules(name)
-		}
-		return m.updateInbox(name)
-	}
-	return m, nil
-}
-
-func (m Model) updateRules(name string) (Model, *Effect) {
-	switch name {
-	case "t":
-		m.statusFilter = (m.statusFilter + 1) % len(statusFilters)
-	case "o":
-		m.scopeFilter = nextOption(append([]string{"", "global"}, m.inventory.Repositories...), m.scopeFilter)
-	case "f":
-		m.surfaceFilter = nextOption(append([]string{""}, m.surfacesInUse()...), m.surfaceFilter)
-	case "/":
-		m.form = form{kind: formSearch, step: stepText, input: m.search}
-		return m, nil
-	default:
-		if !slices.Contains(ruleKeys, name) {
-			m.message = doesNothingMessage(name)
-			return m, nil
-		}
-		rule, ok := m.selectedRule()
-		if !ok {
-			m.message = "No rule is selected."
-			return m, nil
-		}
-		return m.updateRule(rule, name)
-	}
-	m.ruleCursor = 0
-	return m, nil
-}
-
-func (m Model) updateRule(rule preferences.InventoryRule, name string) (Model, *Effect) {
-	if refusal := ruleKeyRefusal(rule, name); refusal != "" {
-		m.message = refusal
-		return m, nil
-	}
-	switch name {
-	case "a":
-		return m, &Effect{Kind: effectAccept, RuleID: rule.ID}
-	case "p":
-		if rule.IsPinned {
-			return m, &Effect{Kind: effectUnpin, RuleID: rule.ID}
-		}
-		return m, &Effect{Kind: effectPin, RuleID: rule.ID}
-	case "u":
-		return m, &Effect{Kind: effectRestore, RuleID: rule.ID}
-	case "x":
-		m.form = form{kind: formRetire, step: stepConfirm, ruleID: rule.ID}
-	case "e":
-		m.form = form{kind: formEdit, step: stepText, ruleID: rule.ID, input: rule.Directive}
-	case "s":
-		m.form = form{kind: formSurfaces, step: stepSurfaces, ruleID: rule.ID, options: m.inventory.Surfaces, checked: sortedUnique(rule.Surfaces)}
-	case "g":
-		scopes := m.scopeChoices()
-		m.form = form{kind: formRescope, step: stepScope, ruleID: rule.ID, scopes: scopes, choice: scopeIndex(scopes, scopeOf(rule))}
-	case " ":
-		m.marks = toggled(m.marks, rule.ID)
-	case "m":
-		return m.startMarkedMerge(), nil
+		return m.dispatch(name)
 	}
 	return m, nil
 }
@@ -212,40 +166,6 @@ func ruleKeyRefusal(rule preferences.InventoryRule, name string) string {
 		return "This rule is retired or merged into another."
 	}
 	return ""
-}
-
-func (m Model) updateInbox(name string) (Model, *Effect) {
-	suggestion, ok := m.selectedSuggestion()
-	if !ok {
-		m.message = "The inbox is empty."
-		return m, nil
-	}
-	switch suggestion.Kind + " " + name {
-	case "stale_candidate a", "stale_candidate x":
-		rule, ok := m.onlyRule(suggestion)
-		if !ok {
-			m.message = "This rule is gone; press r to reload."
-			return m, nil
-		}
-		return m.updateRule(rule, name)
-	case "conflict tab":
-		m.member = (m.member + 1) % max(1, len(suggestion.RuleIDs))
-	case "conflict c":
-		if m.member < len(suggestion.RuleIDs) {
-			return m, &Effect{Kind: effectResolve, RuleID: suggestion.RuleIDs[m.member]}
-		}
-	case "duplicate m":
-		return m.startMerge(suggestion.RuleIDs, suggestion.RetainID, scope{suggestion.ScopeKind, suggestion.RepoKey}), nil
-	case "duplicate d":
-		return m, &Effect{Kind: effectSeparate, RuleIDs: slices.Clone(suggestion.RuleIDs)}
-	case "observation n":
-		return m.startCreate(suggestion.ObservationID), nil
-	case "observation i":
-		return m, &Effect{Kind: effectIgnore, ObservationID: suggestion.ObservationID}
-	default:
-		m.message = doesNothingMessage(name)
-	}
-	return m, nil
 }
 
 func doesNothingMessage(name string) string {

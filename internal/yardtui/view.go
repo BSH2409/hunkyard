@@ -15,7 +15,6 @@ const (
 	areaMinRows     = 3
 	labelWidth      = 10
 	statusWidth     = 10
-	maxScopeWidth   = 16
 	maxExamples     = 2
 )
 
@@ -42,8 +41,9 @@ func newLayout(width int) layout {
 
 // allocate shares rest rows between the list, the optional lines and the
 // stacked detail. Short of rows it drops the detail first, then the rule
-// lines; an open form keeps its rows before both.
-func (l layout) allocate(rest, listLength, areaLength int, formOpen, filters bool) layout {
+// lines; an area that needs rows (an open form, the menu) keeps them before
+// both.
+func (l layout) allocate(rest, listLength, areaLength, need int, filters bool) layout {
 	l.listRows = min(1, rest)
 	rest -= l.listRows
 	claimArea := func(rows int) {
@@ -51,8 +51,8 @@ func (l layout) allocate(rest, listLength, areaLength int, formOpen, filters boo
 			l.areaRows, rest = rows, rest-rows-1
 		}
 	}
-	if formOpen {
-		claimArea(min(areaLength, areaMinRows, rest-1))
+	if need > 0 {
+		claimArea(min(need, areaMinRows, rest-1))
 	}
 	if filters && rest > 0 {
 		l.filters, rest = true, rest-1
@@ -66,54 +66,10 @@ func (l layout) allocate(rest, listLength, areaLength int, formOpen, filters boo
 		return l
 	}
 	total := l.listRows + l.areaRows + rest
-	want := min(areaLength, total/2)
-	if formOpen {
-		want = areaLength
-	}
+	want := max(min(areaLength, total/2), need)
 	l.areaRows = min(total-1, max(l.areaRows, total-listLength, want))
 	l.listRows = total - l.areaRows
 	return l
-}
-
-// View draws the model as exactly height lines of at most width cells.
-func (m Model) View(width, height int) []string {
-	if height <= 0 {
-		return []string{}
-	}
-	if width <= 0 {
-		return make([]string, height)
-	}
-	l := newLayout(width)
-	entries, cursor, empty := m.listEntries(l.listWidth)
-	listLength := max(1, len(entries))
-	if m.showHelp {
-		listLength = len(helpLines(l.listWidth, m.inventory.GenerationID))
-	}
-	l = l.allocate(max(0, height-2), listLength, len(m.areaLines(l.areaWidth, height)), m.form.kind != "", m.tab == tabRules)
-	position := ""
-	if !m.showHelp && len(entries) > l.listRows {
-		position = fmt.Sprintf("%d/%d", cursor+1, len(entries))
-	}
-
-	screen := []line{m.header(width)}
-	if l.filters {
-		screen = append(screen, m.filterLine())
-	}
-	if l.rules {
-		screen = append(screen, l.ruleLine(width, "┬", position))
-	}
-	screen = append(screen, m.body(l, width, m.listArea(entries, cursor, empty, l.listWidth, l.listRows))...)
-	if l.rules {
-		screen = append(screen, l.ruleLine(width, "┴", ""))
-	}
-	if height > 1 {
-		screen = append(screen, m.footer(width))
-	}
-	rendered := make([]string, len(screen))
-	for i, ln := range screen {
-		rendered[i] = render(clip(ln, width), m.color)
-	}
-	return rendered
 }
 
 func (m Model) body(l layout, width int, list []line) []line {
@@ -143,7 +99,11 @@ func (m Model) body(l layout, width int, list []line) []line {
 // header is the tabs and, right-aligned, the inbox breakdown or how many
 // rules the filters show; a summary that does not fit is left out whole.
 func (m Model) header(width int) line {
-	header := line{{text: " Preference Yard  "}, tabLabel("Inbox", len(m.inventory.Suggestions), m.tab == tabInbox), {text: " "}, tabLabel("Rules", m.liveRuleCount(), m.tab == tabRules)}
+	inbox, rules := tabLabel("Inbox", len(m.inventory.Suggestions), m.tab == tabInbox), tabLabel("Rules", m.liveRuleCount(), m.tab == tabRules)
+	if m.form.kind == "" {
+		inbox.click, rules.click = click{kind: clickKey, key: "1"}, click{kind: clickKey, key: "2"}
+	}
+	header := line{{text: " Preference Yard  "}, inbox, {text: " "}, rules}
 	summary := m.inboxSummary()
 	if m.tab == tabRules {
 		summary = ""
@@ -238,11 +198,6 @@ func (m Model) listEntries(width int) (entries []line, cursor int, empty []line)
 		return entries, m.inboxCursor, []line{plain(" Inbox clear."), dim(" 2 browses the rules.")}
 	}
 	visible := m.visibleRules()
-	scopeWidth := 0
-	for _, rule := range visible {
-		scopeWidth = max(scopeWidth, textWidth(scopeName(scopeOf(rule))))
-	}
-	scopeWidth = min(scopeWidth, maxScopeWidth)
 	for _, rule := range visible {
 		mark := " "
 		if m.isMarked(rule.ID) {
@@ -314,7 +269,8 @@ func repoShortName(repoKey string) string {
 }
 
 // listArea draws rows rows of the list in width cells; the selected row is
-// reversed across the whole column.
+// reversed across the whole column. Without a form open a click on a row
+// selects it.
 func (m Model) listArea(entries []line, cursor int, empty []line, width, rows int) []line {
 	switch {
 	case m.showHelp:
@@ -325,11 +281,14 @@ func (m Model) listArea(entries []line, cursor int, empty []line, width, rows in
 	lines := []line{}
 	start := windowStart(cursor, len(entries), rows)
 	for i := start; i < min(len(entries), start+rows); i++ {
+		row := pad(append(line{{text: "  "}}, entries[i]...), width)
 		if i == cursor {
-			lines = append(lines, styled(pad(append(line{{text: "❯ "}}, entries[i]...), width), ansiReverse))
-			continue
+			row = styled(pad(append(line{{text: "❯ "}}, entries[i]...), width), ansiReverse)
 		}
-		lines = append(lines, append(line{{text: "  "}}, entries[i]...))
+		if m.form.kind == "" {
+			row = clickable(row, click{kind: clickRow, index: i})
+		}
+		lines = append(lines, row)
 	}
 	return lines
 }
@@ -341,9 +300,17 @@ func windowStart(cursor, count, rows int) int {
 }
 
 func (m Model) areaLines(width, rows int) []line {
-	if m.form.kind != "" {
+	switch {
+	case m.form.kind != "":
 		return m.formLines(width, rows)
+	case m.showMenu:
+		return m.menuArea(width, rows)
 	}
+	return m.detailLines(width)
+}
+
+// detailLines is the selected rule's or inbox item's detail.
+func (m Model) detailLines(width int) []line {
 	if m.tab == tabRules {
 		if rule, ok := m.selectedRule(); ok {
 			return ruleDetail(rule, width)

@@ -47,11 +47,12 @@ func (m Model) formBody(width, rows int) []line {
 		// Short of rows the field keeps its end, where the cursor is.
 		return field[max(0, len(field)-rows):]
 	case stepConfirm:
-		body := append(m.confirmSummary(width), nil, plain("y / n"))
-		if len(body) > rows {
-			body = append(body[:max(0, rows-1)], plain("y / n"))
+		answers := m.answerLines()
+		summary := m.confirmSummary(width)
+		if len(summary)+1+len(answers) <= rows {
+			return slices.Concat(summary, []line{nil}, answers)
 		}
-		return body
+		return append(summary[:max(0, rows-len(answers))], answers...)
 	}
 	return m.choiceLines(rows)
 }
@@ -119,6 +120,20 @@ func (m Model) confirmSummary(width int) []line {
 	return append(lines, labelled("load", strings.Join(f.checked, ", "), width)...)
 }
 
+// answerLines is the Yes/No chooser under a confirmation; a click on an
+// answer gives it.
+func (m Model) answerLines() []line {
+	lines := []line{}
+	for i, answer := range []keyHint{confirmYes: {"y", "Yes"}, confirmNo: {"n", "No"}} {
+		ln := plain("  " + answer.label)
+		if i == m.form.choice {
+			ln = line{{text: "▸ " + answer.label, attr: ansiReverse}}
+		}
+		lines = append(lines, clickable(ln, click{kind: clickKey, key: answer.key}))
+	}
+	return lines
+}
+
 func (m Model) choiceLines(rows int) []line {
 	f := m.form
 	texts := []string{}
@@ -144,11 +159,11 @@ func (m Model) choiceLines(rows int) []line {
 	lines := []line{}
 	start := windowStart(f.choice, len(texts), rows)
 	for i := start; i < min(len(texts), start+rows); i++ {
+		ln := plain("  " + texts[i])
 		if i == f.choice {
-			lines = append(lines, line{{text: "▸ " + texts[i], attr: ansiReverse}})
-			continue
+			ln = line{{text: "▸ " + texts[i], attr: ansiReverse}}
 		}
-		lines = append(lines, plain("  "+texts[i]))
+		lines = append(lines, clickable(ln, click{kind: clickChoice, index: i}))
 	}
 	return lines
 }

@@ -109,6 +109,10 @@ func TestViewFitsAnyTerminal(t *testing.T) {
 		{"search", slices.Concat(keys("2 /"), typed("dup"))},
 		{"help", keys("?")},
 		{"conflict member", keys("1 tab")},
+		{"menu on a conflict", keys("1 enter")},
+		{"menu on a rule", keys("2 enter end")},
+		{"menu on an imported rule", keys("2 j j j j j j enter")},
+		{"menu with nothing selected", keys("2 t t t o o enter")},
 		{"duplicate detail", keys("1 j")},
 		{"stale detail", keys("1 end")},
 		{"status message", keys("2 j j a")},
@@ -433,7 +437,7 @@ func TestViewShows(t *testing.T) {
 			wantNot: []string{"third example"},
 		},
 		{name: "imported rule detail", keys: keys("2 j j j j j j"), want: []string{"status    active, imported"}, wantNot: []string{"guards", "conflicts"}},
-		{name: "rules list columns", keys: keys("2 space"), want: []string{"❯ * candidate  global", "  active     milo   Directive of r-active", "  candidate  orion  Directive of r-dup2"}},
+		{name: "rules list columns", keys: keys("2 space"), want: []string{"❯ * candidate  global       Directive of r-cand", "  active     milo         Directive of r-active", "  candidate  orion        Directive of r-dup2"}},
 		{name: "retired and merged tags", keys: keys("2 t t t t"), want: []string{"retired", "merged"}},
 		{
 			name: "filter line",
@@ -443,7 +447,7 @@ func TestViewShows(t *testing.T) {
 		{name: "default filter line", keys: keys("2"), want: []string{"status: live  scope: all  surface: all"}, wantNot: []string{"search:"}},
 		{name: "stale age", inventory: &stale, want: []string{"STALE 87d  milo         Directive of r-cand"}},
 		{name: "conflict detail marks the member", keys: keys("1 tab"), want: []string{"▸ Directive of r-conf2", "  Directive of r-conf1", "  global · conflicted"}},
-		{name: "duplicate detail marks the proposed keep", keys: keys("1 j"), want: []string{"▸ Directive of r-dup2", "  orion · candidate", "suggested: keep ▸, scope global"}},
+		{name: "duplicate detail marks the proposed keep", keys: keys("1 j"), want: []string{"▸ Directive of r-dup2", "  orion · candidate", "suggested: keep the ▸ rule, scope global"}},
 		{name: "observation detail", keys: keys("1 j j"), want: []string{`"tabs"`}},
 		{name: "edit form", keys: keys("2 e"), want: []string{"Edit directive", "directive: Directive of r-cand█", "19/240"}},
 		{
@@ -458,14 +462,15 @@ func TestViewShows(t *testing.T) {
 		{name: "surfaces checklist", keys: keys("2 s"), want: []string{"▸ [ ] api", "  [x] communication"}},
 		{name: "rescope chooser", keys: keys("2 j j g"), want: []string{"  global", "▸ milo", "  orion"}},
 		{name: "merge chooser", keys: keys("2 space j space m"), want: []string{"Merge rules · keep which rule?", "▸ Directive of r-cand"}},
-		{name: "merge confirm", keys: keys("2 space j space m enter enter enter"), want: []string{"Merge 2 rules into this one:", "y / n"}},
-		{name: "retire confirm", keys: keys("2 j j x"), want: []string{"Retire this rule?", "Directive of r-active", "y / n"}},
-		{name: "create confirm", keys: keys("1 j j n enter enter enter"), want: []string{"Create this rule:", "tabs", "y / n"}},
-		{name: "help", keys: keys("?"), want: []string{"keep separate", "leave a form", "generation g-1"}, wantFooter: []string{"any key"}},
+		{name: "merge confirm", keys: keys("2 space j space m enter enter enter"), want: []string{"Merge 2 rules into this one:", "  Yes", "▸ No"}},
+		{name: "retire confirm", keys: keys("2 j j x"), want: []string{"Retire this rule?", "Directive of r-active", "  Yes", "▸ No"}, wantFooter: []string{"↑↓ move", "enter choose", "y yes", "n no", "esc cancel"}},
+		{name: "create confirm", keys: keys("1 j j n enter enter enter"), want: []string{"Create this rule:", "tabs", "  Yes", "▸ No"}},
+		{name: "yes selected", keys: keys("2 j j x up"), want: []string{"▸ Yes", "  No"}},
+		{name: "help", keys: keys("?"), want: []string{"keep separate", "enter actions", "←→ tab", "leave a form", "generation g-1"}, wantFooter: []string{"any key"}},
 		{
 			name:       "rule keys",
 			keys:       keys("2"),
-			wantFooter: []string{"a accept", "e edit", "p pin", "x retire", "space mark", "t status", "/ search", "q quit"},
+			wantFooter: []string{"enter actions", "a accept", "e edit", "p pin", "x retire", "space mark", "t status", "/ search", "q quit"},
 			notFooter:  []string{"u restore", "m merge"},
 		},
 		{name: "unpin and unmark", keys: keys("2 j j j space j space k"), wantFooter: []string{"p unpin", "space unmark", "m merge"}},
@@ -618,7 +623,7 @@ func TestSuggestionDetail(t *testing.T) {
 			want: []string{
 				"  Directive of r-dup1", "  global · active", "",
 				"▸ Directive of r-dup2", "  orion · candidate", "",
-				"suggested: keep ▸, scope global",
+				"suggested: keep the ▸ rule, scope global",
 			},
 		},
 		{name: "observation", keys: keys("j j"), want: []string{`"tabs"`}},
@@ -630,7 +635,7 @@ func TestSuggestionDetail(t *testing.T) {
 			suggestion, _ := m.selectedSuggestion()
 			got := []string{}
 			for _, ln := range m.suggestionDetail(suggestion, 60) {
-				got = append(got, stripANSI(render(ln, true)))
+				got = append(got, strings.TrimRight(stripANSI(render(ln, true)), " "))
 			}
 			if !slices.Equal(got, tc.want) {
 				t.Fatalf("detail:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(tc.want, "\n"))

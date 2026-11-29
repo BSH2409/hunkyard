@@ -114,7 +114,7 @@ func TestClip(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := clip(tc.line, tc.width); !slices.Equal(got, tc.want) {
-				t.Fatalf("clip = %q, want %q", got, tc.want)
+				t.Fatalf("clip = %+v, want %+v", got, tc.want)
 			}
 		})
 	}
@@ -130,6 +130,7 @@ func TestRender(t *testing.T) {
 		{"plain", plain("abc"), true, "abc"},
 		{"attribute last", line{{text: "a"}, {text: "b", attr: ansiDim}}, true, "a" + ansiDim + "b" + ansiReset},
 		{"attribute first", line{{text: "a", attr: ansiReverse}, {text: "b"}}, true, ansiReverse + "a" + ansiReset + "b" + ansiReset},
+		{"a run of one attribute", line{{text: "a", attr: ansiDim}, {text: "b", attr: ansiDim}, {text: "c"}}, true, ansiDim + "ab" + ansiReset + "c" + ansiReset},
 		{"control characters", plain("a\x1b[2Jb\tc\n"), true, "a [2Jb c "},
 		{"colour on", line{{text: "a", attr: ansiRed + ansiReverse}}, true, ansiRed + ansiReverse + "a" + ansiReset},
 		{"colour off keeps the other attributes", line{{text: "a", attr: ansiRed + ansiReverse}, {text: "b", attr: ansiBold}}, false, ansiReverse + "a" + ansiReset + ansiBold + "b" + ansiReset},
@@ -209,7 +210,7 @@ func TestBoldWords(t *testing.T) {
 func TestPad(t *testing.T) {
 	got := pad(line{{text: "日本", attr: ansiReverse}}, 6)
 	if want := (line{{text: "日本", attr: ansiReverse}, {text: "  "}}); !slices.Equal(got, want) {
-		t.Fatalf("pad = %q, want %q", got, want)
+		t.Fatalf("pad = %+v, want %+v", got, want)
 	}
 	if got := lineWidth(pad(plain("abcdefgh"), 4)); got != 4 {
 		t.Fatalf("pad of a long line is %d cells, want 4", got)

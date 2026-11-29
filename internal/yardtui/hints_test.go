@@ -47,8 +47,8 @@ func TestViewFooter(t *testing.T) {
 	}{
 		{
 			name: "item keys left, global keys right", keys: keys("2"), width: 200,
-			prefix: " a accept   g rescope", suffix: "1 inbox   2 rules   r reload   ? help   q quit ",
-			bold: []string{"a", "space", "/"}, dim: []string{"1 inbox   2 rules"},
+			prefix: " enter actions   a accept   g rescope", suffix: "1 inbox   2 rules   r reload   ? help   q quit ",
+			bold: []string{"enter", "a", "space", "/"}, dim: []string{"1 inbox   2 rules"},
 		},
 		{
 			name: "a message replaces the item keys", keys: keys("2 j j a"), width: 120,

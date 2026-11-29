@@ -20,8 +20,8 @@ const (
 	formCreate   formKind = "create"
 )
 
-// formStep is the widget the form shows now: a one-line editor, a chooser
-// over members or scopes, a surfaces checklist, or a y/n confirmation.
+// formStep is the widget the form shows now: a text editor, a chooser over
+// members or scopes, a surfaces checklist, or a Yes/No confirmation.
 type formStep string
 
 const (
@@ -30,6 +30,14 @@ const (
 	stepScope    formStep = "scope"
 	stepSurfaces formStep = "surfaces"
 	stepConfirm  formStep = "confirm"
+)
+
+// A confirmation's answers, in the order the chooser shows them; No is
+// selected first.
+const (
+	confirmYes = iota
+	confirmNo
+	confirmCount
 )
 
 var declinedMessages = map[formKind]string{
@@ -56,7 +64,7 @@ type form struct {
 	scopes        []scope                   // stepScope options
 	options       []string                  // stepSurfaces options
 	checked       []string                  // stepSurfaces: sorted checked options
-	choice        int                       // cursor of stepRetained, stepScope and stepSurfaces
+	choice        int                       // cursor of stepRetained, stepScope, stepSurfaces and stepConfirm
 	directive     string                    // merge and create, once confirmed
 	scope         scope                     // merge: prefilled from the suggestion until chosen; create: chosen
 	fromMarks     bool                      // a merge of marked rules clears the marks
@@ -68,6 +76,8 @@ func (f form) choiceCount() int {
 		return len(f.members)
 	case stepScope:
 		return len(f.scopes)
+	case stepConfirm:
+		return confirmCount
 	}
 	return len(f.options)
 }
@@ -104,13 +114,21 @@ func (m Model) updateEditor(key Key) (Model, *Effect) {
 	return m, nil
 }
 
+// updateConfirm answers with y or n, or with enter on the answer the
+// chooser has selected; up, down, left and right move between the two.
 func (m Model) updateConfirm(name string) (Model, *Effect) {
-	switch name {
-	case "y":
+	switch {
+	case name == "y", name == "enter" && m.form.choice == confirmYes:
 		return m.advance()
-	case "n":
+	case name == "n", name == "enter":
 		m.message = declinedMessages[m.form.kind]
 		m.form = form{}
+	case name == "left":
+		m.form.choice = confirmYes
+	case name == "right":
+		m.form.choice = confirmNo
+	default:
+		m.form.choice = movedCursor(m.form.choice, confirmCount, name)
 	}
 	return m, nil
 }
@@ -167,7 +185,7 @@ func (m Model) startMarkedMerge() Model {
 // scope means the retained rule's.
 func (m Model) startMerge(members []string, retainID string, prefill scope) Model {
 	if len(members) < 2 {
-		m.message = "A merge needs at least two rules; mark them with space."
+		m.message = mergeNeedsTwo
 		return m
 	}
 	m.form = form{
@@ -197,7 +215,7 @@ func (m Model) advanceMerge() (Model, *Effect) {
 		}
 		f.directive, f.choice, f.step = strings.TrimSpace(f.input), scopeIndex(f.scopes, f.scope), stepScope
 	case stepScope:
-		f.scope, f.step = f.scopes[f.choice], stepConfirm
+		f.scope, f.choice, f.step = f.scopes[f.choice], confirmNo, stepConfirm
 	case stepConfirm:
 		merge := preferences.RuleMerge{RetainedID: f.retained.ID}
 		for _, id := range f.members {
@@ -254,7 +272,7 @@ func (m Model) advanceCreate() (Model, *Effect) {
 	case stepScope:
 		f.scope, f.choice, f.step = f.scopes[f.choice], 0, stepSurfaces
 	case stepSurfaces:
-		f.step = stepConfirm
+		f.choice, f.step = confirmNo, stepConfirm
 	case stepConfirm:
 		return m.finished(Effect{Kind: effectCreate, ObservationID: f.observationID, NewRule: preferences.ObservationRule{
 			ObservationID: f.observationID,
