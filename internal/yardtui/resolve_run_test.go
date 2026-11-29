@@ -190,19 +190,23 @@ func TestViewResolve(t *testing.T) {
 		inventory preferences.Inventory
 		steps     []step
 		want      []string // each visible at every size
+		wantNot   []string // none visible at any size
 	}{
-		{"thinking", inventory, []step{pressing("1 j A"), noting(preferences.AdviceEvent{Kind: "thinking", Tokens: 239})}, []string{"Resolving with " + testAdviser, "thinking… 239 tokens", "esc stop"}},
-		{"long notes", inventory, []step{pressing("1 j A"), noting(notes...)}, []string{"Resolving with", "note line 80 says"}},
-		{"merge proposal", inventory, []step{pressing("1 j A"), noting(notes[:3]...), deciding(withReason(advice("duplicate:1", "merge", "rule=r-dup1", "directive=Format commit subjects as Refs #<n>: <message>.", "scope=global")), nil)}, []string{"Resolving with", "PROPOSAL  merge", "keep", "wording", "scope", "why       Both rules"}},
-		{"keep one proposal", inventory, []step{pressing("1 A"), deciding(withReason(advice("conflict:1", "resolve", "rule=r-conf2")), nil)}, []string{"PROPOSAL  keep one", "keep      Directive of r-conf2", "why"}},
-		{"new rule proposal", inventory, []step{pressing("1 j j A"), deciding(withReason(advice("observation:1", "create", "directive=Indent with tabs.", "scope=repository:"+repoA, "surfaces=naming,ruby")), nil)}, []string{"PROPOSAL  new rule", "wording", "scope     milo", "surfaces  naming, ruby", "why"}},
-		{"retire proposal", inventory, []step{pressing("1 end A"), deciding(withReason(advice("stale_candidate:1", "retire", "rule=r-cand")), nil)}, []string{"PROPOSAL  retire", "why"}},
-		{"applied", inventory, []step{pressing("1 j A"), noting(notes...), deciding(withReason(advice("duplicate:1", "separate")), nil), reloading(inventory, "", nil)}, []string{"Resolving with", "APPLIED  keep separate", "why", "any key continues"}},
-		{"accepted", inventory, []step{pressing("1 end A"), deciding(withReason(advice("stale_candidate:1", "accept", "rule=r-cand")), nil), reloading(inventory, "", nil)}, []string{"APPLIED  accept"}},
-		{"ignored", inventory, []step{pressing("1 j j A"), deciding(withReason(advice("observation:1", "ignore")), nil), reloading(inventory, "", nil)}, []string{"APPLIED  ignore", `"tabs"`}},
-		{"left", inventory, []step{pressing("1 j A"), deciding(withReason(advice("duplicate:1", "leave")), nil)}, []string{"LEFT AS IS", "why"}},
-		{"error", inventory, []step{pressing("1 j A"), noting(notes...), deciding(preferences.Advice{}, &preferences.CurationError{Message: "claude proposed something the Yard cannot apply: \"tabs\" is not a known surface"})}, []string{"Resolving with", "claude proposed something", "any key continues"}},
-		{"run-all with a log", runAll, append(slices.Clone(runAllSteps), noting(notes[:2]...)), []string{"✓ ignored · \"excerpt 4\"", "– left as is · \"excerpt 5\"", "Resolving with", "· 6 of 6", "note line 2"}},
+		{"thinking", inventory, []step{pressing("1 j A"), noting(preferences.AdviceEvent{Kind: "thinking", Tokens: 239})}, []string{"Resolving with " + testAdviser, "thinking… 239 tokens", "esc stop"}, nil},
+		{"long notes", inventory, []step{pressing("1 j A"), noting(notes...)}, []string{"Resolving with", "note line 80 says"}, nil},
+		{"merge proposal", inventory, []step{pressing("1 j A"), noting(notes[:3]...), deciding(withReason(advice("duplicate:1", "merge", "rule=r-dup1", "directive=Format commit subjects as Refs #<n>: <message>.", "scope=global")), nil)}, []string{"Resolving with", "PROPOSAL  merge", "keep", "wording", "scope", "why       Both rules"}, nil},
+		{"keep one proposal", inventory, []step{pressing("1 A"), deciding(withReason(advice("conflict:1", "resolve", "rule=r-conf2")), nil)}, []string{"PROPOSAL  keep one", "keep      Directive of r-conf2", "why"}, nil},
+		{"new rule proposal", inventory, []step{pressing("1 j j A"), deciding(withReason(advice("observation:1", "create", "directive=Indent with tabs.", "scope=repository:"+repoA, "surfaces=naming,ruby")), nil)}, []string{"PROPOSAL  new rule", "wording", "scope     milo", "surfaces  naming, ruby", "why"}, nil},
+		{"retire proposal", inventory, []step{pressing("1 end A"), deciding(withReason(advice("stale_candidate:1", "retire", "rule=r-cand")), nil)}, []string{"PROPOSAL  retire", "why"}, nil},
+		{"applied", inventory, []step{pressing("1 j A"), noting(notes...), deciding(withReason(advice("duplicate:1", "separate")), nil), reloading(inventory, "", nil)}, []string{"Resolving with", "APPLIED  keep separate", "why", "any key continues"}, nil},
+		{"accepted", inventory, []step{pressing("1 end A"), deciding(withReason(advice("stale_candidate:1", "accept", "rule=r-cand")), nil), reloading(inventory, "", nil)}, []string{"APPLIED  accept"}, nil},
+		{"ignored", inventory, []step{pressing("1 j j A"), deciding(withReason(advice("observation:1", "ignore")), nil), reloading(inventory, "", nil)}, []string{"APPLIED  ignore", `"tabs"`}, nil},
+		{"left", inventory, []step{pressing("1 j A"), deciding(withReason(advice("duplicate:1", "leave")), nil)}, []string{"LEFT AS IS", "why"}, nil},
+		{"error", inventory, []step{pressing("1 j A"), noting(notes...), deciding(preferences.Advice{}, &preferences.CurationError{Message: "claude proposed something the Yard cannot apply: \"tabs\" is not a known surface"})}, []string{"Resolving with", "claude proposed something", "any key continues"}, nil},
+		{name: "proposal without a reason", inventory: inventory, steps: []step{pressing("1 j A"), deciding(advice("duplicate:1", "merge", "rule=r-dup1", "reason="), nil)}, want: []string{"PROPOSAL  merge", "keep"}, wantNot: []string{"why"}},
+		{name: "applied without a reason", inventory: inventory, steps: []step{pressing("1 j A"), deciding(advice("duplicate:1", "separate", "reason="), nil), reloading(inventory, "", nil)}, want: []string{"APPLIED  keep separate"}, wantNot: []string{"why"}},
+		{name: "left without a reason", inventory: inventory, steps: []step{pressing("1 j A"), deciding(advice("duplicate:1", "leave", "reason="), nil)}, want: []string{"LEFT AS IS"}, wantNot: []string{"why", "LEFT AS IS "}},
+		{"run-all with a log", runAll, append(slices.Clone(runAllSteps), noting(notes[:2]...)), []string{"✓ ignored · \"excerpt 4\"", "– left as is · \"excerpt 5\"", "Resolving with", "· 6 of 6", "note line 2"}, nil},
 	}
 	sizes := [][2]int{{120, 34}, {80, 24}, {60, 18}}
 	for _, state := range states {
@@ -226,6 +230,11 @@ func TestViewResolve(t *testing.T) {
 					for _, want := range state.want {
 						if !strings.Contains(screen, want) {
 							t.Errorf("missing %q:\n%s", want, screen)
+						}
+					}
+					for _, unwanted := range state.wantNot {
+						if strings.Contains(screen, unwanted) {
+							t.Errorf("unexpected %q:\n%s", unwanted, screen)
 						}
 					}
 					if !color && foregroundColor.MatchString(strings.Join(raw, "")) {

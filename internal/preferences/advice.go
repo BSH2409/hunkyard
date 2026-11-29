@@ -86,9 +86,15 @@ func noAdviser() error {
 
 // ResolveAdviser picks the CLI auto resolve runs: the configured
 // preferences_maintenance host, or else the first of claude and codex on
-// PATH with that host's default model and effort.
+// PATH with that host's default model and effort. A configured host that is
+// not installed is an error rather than a switch to the other CLI, which
+// the developer did not choose.
 func ResolveAdviser(p config.PreferencesMaintenance, lookPath func(string) (string, error)) (Adviser, error) {
-	if !p.Supported() {
+	if p.Supported() {
+		if _, err := lookPath(p.Host); err != nil {
+			return Adviser{}, &CurationError{Code: "no_adviser", Message: p.Host + " is set in preferences_maintenance but is not installed; install it or change the setting in ~/.hunkyard.config.json"}
+		}
+	} else {
 		p = config.PreferencesMaintenance{}
 		for _, host := range []string{"claude", "codex"} {
 			if _, err := lookPath(host); err == nil {
@@ -269,10 +275,9 @@ func validateAdvice(advice *Advice, inventory Inventory, suggestion Suggestion) 
 	if !slices.Contains(allowed, advice.Action) {
 		return fmt.Errorf("%q is not an action for a %s; use %s or %s", advice.Action, strings.ReplaceAll(suggestion.Kind, "_", " "), strings.Join(allowed[:len(allowed)-1], ", "), allowed[len(allowed)-1])
 	}
+	// The reason is optional: the notes streamed before the decision
+	// already say why, and a decision without one is still an answer.
 	advice.Reason = truncate(normalize(advice.Reason), 300)
-	if advice.Reason == "" {
-		return errors.New("the decision gives no reason")
-	}
 	switch advice.Action {
 	case "merge", "resolve", "accept", "retire":
 		if err := checkAdviceRule(advice, suggestion); err != nil {

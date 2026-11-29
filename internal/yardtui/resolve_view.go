@@ -114,8 +114,9 @@ func (r resolveRun) noteLines(width int) []line {
 }
 
 // resolveBlock is the decision: PROPOSAL, APPLIED or LEFT AS IS with the
-// action in words, then a row for each thing the action sets, and why. An
-// error is one sentence in the conflict colour instead.
+// action in words, then a row for each thing the action sets, and why when
+// the decision gives a reason. An error is one sentence in the conflict
+// colour instead.
 func (m Model) resolveBlock(width int) []line {
 	r := m.resolve
 	if r.failure != "" {
@@ -153,5 +154,8 @@ func (m Model) resolveBlock(width int) []line {
 	if len(advice.Surfaces) > 0 {
 		lines = append(lines, labelled("surfaces", strings.Join(advice.Surfaces, ", "), width)...)
 	}
-	return append(lines, labelled("why", advice.Reason, width)...)
+	if advice.Reason != "" {
+		lines = append(lines, labelled("why", advice.Reason, width)...)
+	}
+	return lines
 }

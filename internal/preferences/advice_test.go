@@ -27,8 +27,10 @@ func TestResolveAdviser(t *testing.T) {
 		want       Adviser
 		wantErr    string
 	}{
-		{name: "configured claude", configured: config.PreferencesMaintenance{Host: "claude", Effort: "low"}, want: Adviser{"claude", "claude-opus-5-5", "low"}},
-		{name: "configured codex", configured: config.PreferencesMaintenance{Host: "codex", Model: "gpt-mini"}, onPath: []string{"claude"}, want: Adviser{"codex", "gpt-mini", "high"}},
+		{name: "configured claude", configured: config.PreferencesMaintenance{Host: "claude", Effort: "low"}, onPath: []string{"claude"}, want: Adviser{"claude", "claude-opus-5-5", "low"}},
+		{name: "configured codex", configured: config.PreferencesMaintenance{Host: "codex", Model: "gpt-mini"}, onPath: []string{"claude", "codex"}, want: Adviser{"codex", "gpt-mini", "high"}},
+		{name: "configured claude missing", configured: config.PreferencesMaintenance{Host: "claude"}, wantErr: "claude is set in preferences_maintenance but is not installed; install it or change the setting in ~/.hunkyard.config.json"},
+		{name: "configured codex missing with claude installed", configured: config.PreferencesMaintenance{Host: "codex"}, onPath: []string{"claude"}, wantErr: "codex is set in preferences_maintenance but is not installed; install it or change the setting in ~/.hunkyard.config.json"},
 		{name: "unset with claude on PATH", onPath: []string{"claude", "codex"}, want: Adviser{"claude", "claude-opus-5-5", "high"}},
 		{name: "unset with only codex", onPath: []string{"codex"}, want: Adviser{"codex", "gpt-6.1-sol", "high"}},
 		{name: "unset with neither", wantErr: noAdviserSentence},
@@ -44,8 +46,9 @@ func TestResolveAdviser(t *testing.T) {
 			}
 			got, err := ResolveAdviser(tc.configured, lookPath)
 			if tc.wantErr != "" {
-				if err == nil || err.Error() != tc.wantErr {
-					t.Fatalf("err = %v, want %q", err, tc.wantErr)
+				var curationErr *CurationError
+				if !errors.As(err, &curationErr) || curationErr.Code != "no_adviser" || err.Error() != tc.wantErr || got != (Adviser{}) {
+					t.Fatalf("adviser = %+v, err = %v; want no adviser and %q", got, err, tc.wantErr)
 				}
 				return
 			}
@@ -239,7 +242,8 @@ func TestParseAdvice(t *testing.T) {
 		{name: "create bad scope", kind: "observation", decision: map[string]any{"action": "create", "directive": "Use tabs.", "scope_kind": "everywhere", "surfaces": []string{"ruby"}, "reason": "x"}, wantErr: `scope "everywhere" is not global or repository`},
 		{name: "create unknown surface", kind: "observation", decision: map[string]any{"action": "create", "directive": "Use tabs.", "scope_kind": "global", "surfaces": []string{"ruby", "cobol"}, "reason": "x"}, wantErr: `"cobol" is not a known surface`},
 		{name: "create no surface", kind: "observation", decision: map[string]any{"action": "create", "directive": "Use tabs.", "scope_kind": "global", "reason": "x"}, wantErr: "a new rule needs at least one surface"},
-		{name: "empty reason", kind: "duplicate", decision: map[string]any{"action": "leave", "reason": "   "}, wantErr: "the decision gives no reason"},
+		{name: "blank reason", kind: "duplicate", decision: map[string]any{"action": "leave", "reason": "   "}, want: Advice{Action: "leave"}},
+		{name: "no reason", kind: "conflict", decision: map[string]any{"action": "resolve", "rule_id": "rule_refs"}, want: Advice{Action: "resolve", RuleID: "rule_refs"}},
 		{name: "reason cut to 300 runes", kind: "duplicate", decision: map[string]any{"action": "leave", "reason": strings.Repeat("ü", 310)}, want: Advice{Action: "leave", Reason: strings.Repeat("ü", 300)}},
 		{name: "unknown action", kind: "conflict", decision: map[string]any{"action": "delete", "reason": "x"}, wantErr: `"delete" is not an action for a conflict; use resolve, merge or leave`},
 		{name: "decision in a fenced block after the marker", kind: "duplicate", text: "Notes.\nDECISION: ```json\n{\"action\":\"leave\",\"reason\":\"Unsure.\"}\n```", want: Advice{Action: "leave", Reason: "Unsure."}},

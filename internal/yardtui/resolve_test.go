@@ -64,6 +64,8 @@ func advice(key, action string, fields ...string) preferences.Advice {
 			a.ScopeKind, a.RepoKey, _ = strings.Cut(value, ":")
 		case "surfaces":
 			a.Surfaces = strings.Split(value, ",")
+		case "reason":
+			a.Reason = value
 		}
 	}
 	return a
