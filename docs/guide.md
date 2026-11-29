@@ -215,9 +215,9 @@ You can curate the learned rules by hand in two places:
 - `hunkyard preferences yard` opens the Preference Yard full screen in a terminal. It needs an interactive terminal on Linux or macOS; otherwise it exits 2 and points at `hunkyard preferences list --json`.
 - In Claude Code, the `hunkyard-yard` mod opens the same Yard in a sidebar pane with `/yard`. See its [README](../integrations/claude-code-yard/README.md) to install it.
 
-Both open on the **Inbox**, which lists suggestions: conflicting rules, likely duplicates, pending observations, and candidates untouched for 30 days. The **Rules** tab lists every rule. Neither UI writes the store itself. Each decision runs the matching `hunkyard preferences` command, the list reloads afterwards, and a refusal (a rule changed underneath, an imported rule, a full core budget) is shown as a sentence. Imported rules are read-only.
+Both open on the **Inbox**, which lists suggestions: conflicting rules, likely duplicates, pending observations, and candidates untouched for 30 days. The **Rules** tab lists every rule, grouped by scope: global first, then each repository by name, each group under a header with its rule count (one scope chosen in the scope filter shows no header). On the Rules tab the header's right side shows the filters, as `status live · scope all · surface all`, with the search and, when they narrow the list, `N of M`; a filter you changed is bold, and a click on one steps it as its key does. Neither UI writes the store itself. Each decision runs the matching `hunkyard preferences` command, the list reloads afterwards, and a refusal (a rule changed underneath, an imported rule, a full core budget) is shown as a sentence. Imported rules are read-only.
 
-Every action is reachable three ways: its key, the actions menu, or the mouse. `enter` on a row opens the actions menu under the item's detail: one row per action the item takes now, with its key at the right, then the tab's own rows (the Rules filters, Reload, Help, Quit). `↑` `↓` move, `enter` runs a row as its key would, and `esc` closes the menu. A conflict has one `Keep:` row per rule. A filter row steps through its values and leaves the menu open. The keys work with the menu open too.
+Every action is reachable three ways: its key, the actions menu, or the mouse. `enter` on a row opens the actions menu under the item's detail: one row per action the item takes now, with its key at the right, then the tab's own rows (New rule and the filters on the Rules tab, Reload, Help, Quit). `↑` `↓` move, `enter` runs a row as its key would, and `esc` closes the menu. A conflict has one `Keep:` row per rule. A filter row steps through its values and leaves the menu open. The keys work with the menu open too.
 
 | Where | Key | Does |
 | --- | --- | --- |
@@ -236,6 +236,7 @@ Every action is reachable three ways: its key, the actions menu, or the mouse. `
 | Rules | `x` | retire |
 | Rules | `u` | restore a rule you retired |
 | Rules | space, `m` | mark a rule; merge the marked rules |
+| Rules | `n` | new rule by hand: directive, scope (global or a repository, the scope filter's preselected), surfaces |
 | Rules | `t` `o` `f` `/` | filter by status, scope, surface; search |
 | Anywhere | enter | open the actions menu |
 | Anywhere | `1` `2`, `←` `→` or `h` `l` | Inbox, Rules |

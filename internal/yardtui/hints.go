@@ -30,8 +30,8 @@ var (
 // helpSections orders the help screen: one section per place actions
 // apply, an inbox kind under its label, the others under these headings.
 var (
-	helpSections    = []string{"conflict", "duplicate", "observation", "stale_candidate", onSuggestion, onRule, onFilter, onInbox, onAnywhere}
-	contextHeadings = map[string]string{onSuggestion: "Any item", onRule: "Rules", onFilter: "Filters", onInbox: "Inbox", onAnywhere: "Anywhere"}
+	helpSections    = []string{"conflict", "duplicate", "observation", "stale_candidate", onSuggestion, onRule, onRules, onFilter, onInbox, onAnywhere}
+	contextHeadings = map[string]string{onSuggestion: "Any item", onRule: "Rules", onRules: "Rules tab", onFilter: "Filters", onInbox: "Inbox", onAnywhere: "Anywhere"}
 )
 
 // helpLines is the key table, one section per place actions apply, each

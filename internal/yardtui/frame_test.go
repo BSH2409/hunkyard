@@ -49,10 +49,13 @@ func claim(t *testing.T, m Model, r region, footerRow, listWidth int) string {
 	case c.kind == clickKey && r.row == footerRow:
 		return keyDisplay(c.key) + " "
 	case c.kind == clickKey:
-		return map[string]string{"1": " Inbox ", "2": " Rules ", "y": "Yes", "n": "No"}[c.key]
+		return map[string]string{"1": " Inbox ", "2": " Rules ", "y": "Yes", "n": "No", "t": "status ", "o": "scope ", "f": "surface ", "/": `"`}[c.key]
 	case c.kind == clickRow:
-		entries, _, _ := m.listEntries(listWidth)
-		return cutCells(plainLine(entries[c.index]), 8)
+		rows, _, _ := m.listEntries(listWidth)
+		row := slices.IndexFunc(rows, func(r listEntry) bool { return r.index == c.index })
+		return cutCells(plainLine(rows[row].ln), 8)
+	case c.kind == clickHeader:
+		return "── "
 	case c.kind == clickMenu:
 		items, _, _ := m.menuItems()
 		return cutCells(items[c.index].label, 5)
@@ -74,6 +77,7 @@ func claim(t *testing.T, m Model, r region, footerRow, listWidth int) string {
 func wantClick(m Model, c click) (Model, *Effect) {
 	m.message = ""
 	switch c.kind {
+	case clickHeader:
 	case clickKey:
 		return m.Update(keyFor(c.key))
 	case clickRow:
@@ -113,7 +117,8 @@ func TestClickRegions(t *testing.T) {
 	}{
 		{"inbox", nil, []clickKind{clickKey, clickRow, clickMember}},
 		{"second conflict member", keys("tab"), []clickKind{clickKey, clickRow, clickMember}},
-		{"rules", keys("2"), []clickKind{clickKey, clickRow}},
+		{"rules", keys("2"), []clickKind{clickKey, clickRow, clickHeader}},
+		{"rules with a search", slices.Concat(keys("2 t /"), typed("d"), keys("enter")), []clickKind{clickKey, clickRow, clickHeader}},
 		{"menu on a duplicate", keys("j enter"), []clickKind{clickKey, clickRow, clickMenu}},
 		{"menu on a conflict", keys("enter"), []clickKind{clickKey, clickRow, clickMenu}},
 		{"menu on a rule", keys("2 enter"), []clickKind{clickKey, clickRow, clickMenu}},
@@ -210,6 +215,8 @@ func TestClickDoesNothing(t *testing.T) {
 		{name: "list row with a text field open", keys: slices.Concat(keys("2 e"), typed(" draft")), x: func(frame, layout) int { return 10 }, y: func(frame, layout) int { return 4 }},
 		{name: "detail with a text field open", keys: slices.Concat(keys("2 e"), typed(" draft")), x: func(_ frame, l layout) int { return l.listWidth + 8 }, y: func(frame, layout) int { return 4 }},
 		{name: "list row with a chooser open", keys: keys("2 s"), x: func(frame, layout) int { return 10 }, y: func(frame, layout) int { return 4 }},
+		{name: "group header", keys: keys("2 j"), x: func(f frame, _ layout) int { return headerRegion(f).middle() }, y: func(f frame, _ layout) int { return headerRegion(f).row }},
+		{name: "group header in a menu", keys: keys("2 enter"), x: func(f frame, _ layout) int { return headerRegion(f).middle() }, y: func(f frame, _ layout) int { return headerRegion(f).row }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -221,6 +228,53 @@ func TestClickDoesNothing(t *testing.T) {
 				t.Fatalf("click at %d,%d changed the model or made %+v:\n%s\n%s", x, y, effect, summary(clicked), summary(m))
 			}
 		})
+	}
+}
+
+func headerRegion(f frame) region {
+	r, _ := regionWith(f, click{kind: clickHeader})
+	return r
+}
+
+func TestClickHeaderFilters(t *testing.T) {
+	searched := slices.Concat(keys("2 /"), typed("dup"), keys("enter"))
+	for _, size := range [][2]int{{120, 34}, {100, 30}} {
+		for _, key := range []string{"t", "o", "f", "/"} {
+			t.Run(fmt.Sprintf("%s %v", key, size), func(t *testing.T) {
+				m, _ := press(NewModel(fixtureInventory()), searched)
+				r, ok := regionWith(m.frame(size[0], size[1]), click{kind: clickKey, key: key})
+				if !ok || r.row != 0 {
+					t.Fatalf("no header region for %q", key)
+				}
+				clicked, effect := m.Clicked(r.middle(), r.row, size[0], size[1])
+				want, wantEffect := m.Update(keyFor(key))
+				if !reflect.DeepEqual(clicked, want) || effect != nil || wantEffect != nil {
+					t.Fatalf("click on %q: %s\nwant %s", key, summary(clicked), summary(want))
+				}
+			})
+		}
+	}
+	m, _ := press(NewModel(fixtureInventory()), keys("2 e"))
+	if _, ok := regionWith(m.frame(120, 34), click{kind: clickKey, key: "t"}); ok {
+		t.Fatal("the filters are clickable with a form open")
+	}
+}
+
+func TestClickGroupedRules(t *testing.T) {
+	for _, size := range [][2]int{{120, 34}, {80, 24}, {60, 18}} {
+		m, _ := press(NewModel(groupedInventory()), keys("2"))
+		f := m.frame(size[0], size[1])
+		row, ok := regionWith(f, click{kind: clickRow, index: 3})
+		if !ok || !strings.Contains(plainLine(f.lines[row.row]), "Directive of m1") {
+			t.Fatalf("%v: no region selects m1", size)
+		}
+		if m, _ = m.Clicked(row.middle(), row.row, size[0], size[1]); m.ruleCursor != 3 {
+			t.Fatalf("%v: a click on m1 left the cursor at %d", size, m.ruleCursor)
+		}
+		header := headerRegion(m.frame(size[0], size[1]))
+		if m, _ = m.Scrolled(header.middle(), header.row, 1, size[0], size[1]); m.ruleCursor != 5 {
+			t.Fatalf("%v: a wheel notch over a header left the cursor at %d, want 5", size, m.ruleCursor)
+		}
 	}
 }
 
@@ -292,7 +346,7 @@ func TestFooterHintsAreClickable(t *testing.T) {
 		want []string // keys with a region on the footer
 		not  []string
 	}{
-		{name: "rules", keys: keys("2"), want: []string{"enter", "a", "g", "e", "s", "p", "x", " ", "t", "o", "f", "/", "1", "2", "r", "?", "q"}},
+		{name: "rules", keys: keys("2"), want: []string{"enter", "a", "g", "e", "s", "p", "x", " ", "n", "t", "o", "f", "/", "1", "2", "r", "?", "q"}},
 		{name: "conflict", want: []string{"enter", "c", "tab", "1", "q"}},
 		{name: "checklist", keys: keys("2 s"), want: []string{" ", "enter", "esc"}},
 		{name: "yes and no", keys: keys("2 j j x"), want: []string{"enter", "y", "n", "esc"}, not: []string{"↑↓"}},

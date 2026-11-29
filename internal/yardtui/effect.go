@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
@@ -30,6 +31,7 @@ type Curator interface {
 	SeparateRules(ids []string) (preferences.CurationResult, error)
 	IgnoreObservation(id string) (preferences.CurationResult, error)
 	CreateRuleFromObservation(input preferences.ObservationRule) (preferences.CurationResult, error)
+	YardCreateRule(directive, scope, repoKey, cwd string, surfaces []string, feedback string) (preferences.CaptureResult, error)
 }
 
 // EffectKind names what the loop must do after a key.
@@ -107,8 +109,22 @@ var curations = map[EffectKind]curation{
 		return ignoringResult(c.IgnoreObservation(e.ObservationID))
 	}},
 	effectCreate: {"Rule created.", func(c Curator, e Effect) error {
+		if e.NewRule.ObservationID == "" {
+			return createdByHand(c, e.NewRule)
+		}
 		return ignoringResult(c.CreateRuleFromObservation(e.NewRule))
 	}},
+}
+
+// createdByHand adds a rule no observation stands behind. The engine needs
+// the words the rule came from; as the web Yard does, they are the
+// directive. A capture it ignores (private details, say) is a refusal.
+func createdByHand(c Curator, rule preferences.ObservationRule) error {
+	result, err := c.YardCreateRule(rule.Directive, rule.ScopeKind, rule.RepoKey, "", rule.Surfaces, rule.Directive)
+	if err == nil && result.Action == "ignored" {
+		return &preferences.CurationError{Code: result.Reason, Message: "The rule was not created: " + strings.ReplaceAll(result.Reason, "_", " ") + "."}
+	}
+	return err
 }
 
 // Execute makes the one Curator call e stands for and returns the footer

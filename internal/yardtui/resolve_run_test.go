@@ -249,8 +249,8 @@ func TestViewResolve(t *testing.T) {
 	}
 }
 
-// listRow matches a row of the Rules list.
-var listRow = regexp.MustCompile(`^(❯|  ) +(candidate|dormant|active|core|conflicted) `)
+// listRow matches a row of the Rules list: a rule or a group header.
+var listRow = regexp.MustCompile(`^((❯|  ) +(candidate|dormant|active|core|conflicted) |── .+ · \d+ ─)`)
 
 func TestViewMenuKeepsTheList(t *testing.T) {
 	for _, size := range [][2]int{{80, 24}, {80, 16}, {60, 18}} {

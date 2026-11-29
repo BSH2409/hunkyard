@@ -10,8 +10,7 @@ import (
 )
 
 // An inbox row is "KIND  scope  subject": the kind column fits DUPLICATE
-// and STALE 999d, the scope column a repository name and its "+N". The
-// rules list uses the same scope column.
+// and STALE 999d, the scope column a repository name and its "+N".
 const (
 	kindWidth  = 10
 	scopeWidth = 12

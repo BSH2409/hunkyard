@@ -14,6 +14,7 @@ const (
 	clickMember           // select the conflict member index
 	clickMenu             // run menu row index
 	clickChoice           // choose (or toggle) row index of the form's chooser or checklist
+	clickHeader           // a group header of the list: the wheel scrolls over it, a click does nothing
 )
 
 // click is what a click on a span means.
@@ -63,20 +64,18 @@ func (m Model) frame(width, height int) frame {
 	area := m.areaLines(l.areaWidth, height)
 	need, keep := m.areaNeeds(len(area), listLength, l.areaWidth)
 	if m.showHelp && !l.side {
-		// Stacked, help is a screen of its own: no filters, rules or detail.
+		// Stacked, help is a screen of its own: no rule lines or detail.
 		l.listRows = max(0, height-2)
 	} else {
-		l = l.allocate(max(0, height-2), listLength, len(area), need, keep, m.tab == tabRules)
+		l = l.allocate(max(0, height-2), listLength, len(area), need, keep)
 	}
 	position := ""
 	if !m.showHelp && len(entries) > l.listRows {
-		position = fmt.Sprintf("%d/%d", cursor+1, len(entries))
+		// The last row is an item, so its index counts the items.
+		position = fmt.Sprintf("%d/%d", entries[cursor].index+1, entries[len(entries)-1].index+1)
 	}
 
 	screen := []line{m.header(width)}
-	if l.filters {
-		screen = append(screen, m.filterLine())
-	}
 	if l.rules {
 		screen = append(screen, l.ruleLine(width, "┬", position))
 	}
@@ -152,7 +151,7 @@ func (m Model) Clicked(x, y, width, height int) (Model, *Effect) {
 	if m.resolve.showing() {
 		return m.resolveClicked(target, ok)
 	}
-	if !ok {
+	if !ok || target.kind == clickHeader {
 		return m, nil
 	}
 	m.message = ""
@@ -212,7 +211,7 @@ func (m Model) Scrolled(x, y, delta, width, height int) (Model, *Effect) {
 	if m.resolve.phase != resolveOff {
 		return m, nil
 	}
-	if target, ok := m.frame(width, height).at(x, y); !ok || target.kind != clickRow {
+	if target, ok := m.frame(width, height).at(x, y); !ok || target.kind != clickRow && target.kind != clickHeader {
 		return m, nil
 	}
 	m.message = ""

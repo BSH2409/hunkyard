@@ -117,7 +117,7 @@ func TestMenuRows(t *testing.T) {
 			keys: keys("2 enter"),
 			want: []string{
 				"Accept [a]", "Rescope [g]", "Edit directive [e]", "Surfaces [s]", "Pin [p]", "Retire [x]", "Mark for merge [space]", "──",
-				"Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "Reload [r]", "Help [?]", "Quit [q]",
+				"New rule [n]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "Reload [r]", "Help [?]", "Quit [q]",
 			},
 		},
 		{
@@ -125,23 +125,23 @@ func TestMenuRows(t *testing.T) {
 			keys: keys("2 space j j j space enter"),
 			want: []string{
 				"Rescope [g]", "Edit directive [e]", "Surfaces [s]", "Unpin [p]", "Retire [x]", "Unmark [space]", "Merge marked (2) [m]", "──",
-				"Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "Reload [r]", "Help [?]", "Quit [q]",
+				"New rule [n]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "Reload [r]", "Help [?]", "Quit [q]",
 			},
 		},
 		{
 			name: "retired rule",
 			keys: keys("2 t t t t enter"),
-			want: []string{"Restore [u]", "──", "Status: retired [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{"Restore [u]", "──", "New rule [n]", "Status: retired [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
 		{
 			name: "imported rule",
 			keys: keys("2 j j j j j j enter"),
-			want: []string{readOnlyMessage, "──", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{readOnlyMessage, "──", "New rule [n]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
 		{
 			name: "no rule shown",
 			keys: keys("2 t t t o o enter"),
-			want: []string{"Status: core [t]", "Scope: milo [o]", "Surface: all [f]", "Search [/]", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{"New rule [n]", "Status: core [t]", "Scope: milo [o]", "Surface: all [f]", "Search [/]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
 	}
 	for _, tc := range tests {
@@ -262,7 +262,7 @@ func TestViewMenu(t *testing.T) {
 		},
 		{
 			name: "imported rule", keys: keys("2 j j j j j j enter"), width: 120, height: 34,
-			want: []string{"Directive of r-imported", readOnlyMessage, "▸ Status: live"}, wantNot: []string{"Accept", "Retire"},
+			want: []string{"Directive of r-imported", readOnlyMessage, "▸ New rule", "Status: live"}, wantNot: []string{"Accept", "Retire"},
 		},
 		{name: "stacked", keys: keys("2 enter"), width: 80, height: 24, want: []string{"Directive of r-cand", "▸ Accept", "Mark for merge"}},
 		{name: "stacked scrolls to the cursor", keys: keys("2 enter end"), width: 80, height: 24, want: []string{"▸ Quit"}, wantNot: []string{"Accept"}},

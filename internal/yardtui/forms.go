@@ -3,8 +3,10 @@ package yardtui
 import (
 	"cmp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
@@ -145,6 +147,11 @@ func (m Model) advance() (Model, *Effect) {
 	case f.step == stepText && f.kind != formSearch && strings.TrimSpace(f.input) == "":
 		m.message = "A directive cannot be empty."
 		return m, nil
+	case f.step == stepText && f.kind != formSearch && utf8.RuneCountInString(collapsed(f.input)) > maxDirectiveRunes:
+		// The engine refuses a longer directive everywhere but a rule added
+		// by hand, so the form refuses it for all of them.
+		m.message = "A directive can be at most " + strconv.Itoa(maxDirectiveRunes) + " characters."
+		return m, nil
 	case f.step == stepSurfaces && len(f.checked) == 0:
 		m.message = "Choose at least one surface."
 		return m, nil
@@ -241,30 +248,35 @@ func (m Model) advanceMerge() (Model, *Effect) {
 	return m, nil
 }
 
-// startCreate prefills the new rule: the excerpt as directive, the
-// observation's repository (when it has one) as scope, and its suggested
-// surfaces.
+// startCreate opens the new rule form. From an observation it prefills the
+// excerpt as directive, the observation's repository (when it has one) as
+// scope, and its suggested surfaces. Without one (observationID "") it
+// starts empty, offers every scope and preselects the one the scope filter
+// shows, or global.
 func (m Model) startCreate(observationID string) Model {
+	f := form{kind: formCreate, step: stepText, observationID: observationID, options: m.inventory.Surfaces}
+	if observationID == "" {
+		filtered := scope{"repository", m.scopeFilter}
+		if m.scopeFilter == "global" {
+			filtered = scope{kind: "global"}
+		}
+		f.scopes = m.scopeChoices()
+		f.choice = scopeIndex(f.scopes, filtered)
+		m.form = f
+		return m
+	}
 	index := slices.IndexFunc(m.inventory.Observations, func(o preferences.InventoryObservation) bool { return o.ID == observationID })
 	if index < 0 {
 		m.message = "This observation is gone; press r to reload."
 		return m
 	}
 	observation := m.inventory.Observations[index]
-	scopes := []scope{{kind: "global"}}
+	f.scopes = []scope{{kind: "global"}}
 	if observation.RepoKey != "" {
-		scopes = append(scopes, scope{"repository", observation.RepoKey})
+		f.scopes = append(f.scopes, scope{"repository", observation.RepoKey})
 	}
-	m.form = form{
-		kind:          formCreate,
-		step:          stepText,
-		observationID: observationID,
-		input:         observation.Excerpt,
-		scopes:        scopes,
-		choice:        len(scopes) - 1,
-		options:       m.inventory.Surfaces,
-		checked:       sortedUnique(observation.SuggestedSurfaces),
-	}
+	f.input, f.choice, f.checked = observation.Excerpt, len(f.scopes)-1, sortedUnique(observation.SuggestedSurfaces)
+	m.form = f
 	return m
 }
 

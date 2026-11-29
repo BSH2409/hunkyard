@@ -192,6 +192,8 @@ func doesNothingMessage(name string) string {
 	return name + " does nothing here; press ? for help."
 }
 
+// visibleRules is the rules the filters show, grouped by scope: global
+// first, then repositories by short name, each in the engine's order.
 func (m Model) visibleRules() []preferences.InventoryRule {
 	visible := []preferences.InventoryRule{}
 	for _, rule := range m.inventory.Rules {
@@ -199,7 +201,19 @@ func (m Model) visibleRules() []preferences.InventoryRule {
 			visible = append(visible, rule)
 		}
 	}
+	slices.SortStableFunc(visible, func(a, b preferences.InventoryRule) int {
+		return strings.Compare(groupKey(scopeOf(a)), groupKey(scopeOf(b)))
+	})
 	return visible
+}
+
+// groupKey sorts global first and a repository by its short name; the full
+// key keeps two repositories of one name apart.
+func groupKey(s scope) string {
+	if s.kind == "global" {
+		return ""
+	}
+	return repoShortName(s.repoKey) + "\x00" + s.repoKey
 }
 
 func (m Model) isVisible(rule preferences.InventoryRule) bool {

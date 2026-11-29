@@ -14,6 +14,7 @@ const (
 	onSuggestion = "suggestion" // any inbox item
 	onRule       = "rule"       // the rule selected on the Rules tab
 	onFilter     = "filter"     // the Rules tab's filters
+	onRules      = "rules"      // the Rules tab as a whole
 	onInbox      = "inbox"      // the Inbox tab as a whole
 	onAnywhere   = "anywhere"
 )
@@ -37,6 +38,7 @@ var (
 	staleOrRule   = []string{"stale_candidate", onRule}
 	ruleOnly      = []string{onRule}
 	filterOnly    = []string{onFilter}
+	rulesOnly     = []string{onRules}
 	anyItem       = []string{onSuggestion}
 	inboxOnly     = []string{onInbox}
 	anywhere      = []string{onAnywhere}
@@ -140,6 +142,7 @@ var actions = []action{
 	},
 	{key: "A", on: anyItem, hint: "auto resolve", menu: "Auto resolve", run: Model.startResolve},
 	{key: "*", on: inboxOnly, hint: "resolve all", menu: "Resolve all", run: Model.startResolveAll},
+	{key: "n", on: rulesOnly, hint: "new rule", menu: "New rule", run: func(m Model) (Model, *Effect) { return m.startCreate(""), nil }},
 	{
 		key: "t", on: filterOnly, hint: "status", menu: "Status", cycles: true,
 		labels: func(m Model) (string, string) { return "status", "Status: " + statusFilters[m.statusFilter].name },
@@ -248,7 +251,7 @@ func (m Model) itemContexts() []string {
 
 func (m Model) viewContexts() []string {
 	if m.tab == tabRules {
-		return []string{onFilter, onAnywhere}
+		return []string{onRules, onFilter, onAnywhere}
 	}
 	return []string{onInbox, onAnywhere}
 }

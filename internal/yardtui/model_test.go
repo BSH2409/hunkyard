@@ -1,6 +1,7 @@
 package yardtui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -30,9 +31,10 @@ func fixtureRule(id, status, scopeKind, repoKey string, surfaces ...string) pref
 	}
 }
 
-// fixtureInventory lists the rules in the order the live filter shows them:
-// r-cand, r-dormant, r-active, r-core, r-conf1, r-conf2, r-imported, r-dup1,
-// r-dup2; the retired filter shows r-retired, r-merged.
+// fixtureInventory lists the rules in the order the live filter shows them,
+// the global ones first: r-cand, r-dormant, r-active, r-core, r-conf1,
+// r-conf2, r-imported, then r-dup1 (milo) and r-dup2 (orion); the retired
+// filter shows r-retired, r-merged.
 func fixtureInventory() preferences.Inventory {
 	core := fixtureRule("r-core", "core", "global", "", "communication")
 	core.IsPinned = true
@@ -49,12 +51,12 @@ func fixtureInventory() preferences.Inventory {
 		Rules: []preferences.InventoryRule{
 			fixtureRule("r-cand", "candidate", "global", "", "communication"),
 			fixtureRule("r-dormant", "dormant", "global", "", "naming"),
-			fixtureRule("r-active", "active", "repository", repoA, "architecture"),
+			fixtureRule("r-active", "active", "global", "", "architecture"),
 			core,
 			conf1,
 			conf2,
 			imported,
-			fixtureRule("r-dup1", "active", "global", "", "testing"),
+			fixtureRule("r-dup1", "active", "repository", repoA, "testing"),
 			fixtureRule("r-dup2", "candidate", "repository", repoB, "testing"),
 			fixtureRule("r-retired", "superseded", "global", "", "naming"),
 			merged,
@@ -177,8 +179,8 @@ func TestModelUpdate(t *testing.T) {
 			keys:       keys("2 s space enter"),
 			wantEffect: &Effect{Kind: effectEdit, RuleID: "r-cand", Edit: preferences.RuleEdit{Surfaces: []string{"api", "communication"}}},
 		},
-		{name: "rescope to the second repository", keys: keys("2 j j g j enter"), wantEffect: &Effect{Kind: effectRescope, RuleID: "r-active", ScopeKind: "repository", RepoKey: repoB}},
-		{name: "rescope to global", keys: keys("2 j j g home enter"), wantEffect: &Effect{Kind: effectRescope, RuleID: "r-active", ScopeKind: "global"}},
+		{name: "rescope to the second repository", keys: keys("2 j j g j j enter"), wantEffect: &Effect{Kind: effectRescope, RuleID: "r-active", ScopeKind: "repository", RepoKey: repoB}},
+		{name: "rescope to global", keys: keys("2 end k g home enter"), wantEffect: &Effect{Kind: effectRescope, RuleID: "r-dup1", ScopeKind: "global"}},
 		{name: "restore a retired rule", keys: keys("2 t t t t u"), wantEffect: &Effect{Kind: effectRestore, RuleID: "r-retired"}},
 		{name: "restore a merged rule", keys: keys("2 t t t t j u"), wantStatusContains: "you retired"},
 		{name: "restore a live rule", keys: keys("2 u"), wantStatusContains: "you retired"},
@@ -214,7 +216,7 @@ func TestModelUpdate(t *testing.T) {
 			name: "merge a duplicate keeping the other rule",
 			keys: keys("1 j m k enter enter enter y"),
 			wantEffect: &Effect{Kind: effectMerge, Merge: preferences.RuleMerge{
-				RetainedID: "r-dup1", MergedIDs: []string{"r-dup2"},
+				RetainedID: "r-dup1", MergedIDs: []string{"r-dup2"}, ScopeKind: "global",
 			}},
 		},
 		{name: "separate a duplicate", keys: keys("1 j d"), wantEffect: &Effect{Kind: effectSeparate, RuleIDs: []string{"r-dup1", "r-dup2"}}},
@@ -244,6 +246,32 @@ func TestModelUpdate(t *testing.T) {
 			wantEffect: &Effect{Kind: effectCreate, ObservationID: "obs-1", NewRule: preferences.ObservationRule{
 				ObservationID: "obs-1", Directive: "Use tabs", ScopeKind: "global", Surfaces: []string{"api"},
 			}},
+		},
+		{
+			name: "add a rule by hand",
+			keys: slices.Concat(keys("2 n"), typed("Use tabs"), keys("enter j enter space j space enter y")),
+			wantEffect: &Effect{Kind: effectCreate, NewRule: preferences.ObservationRule{
+				Directive: "Use tabs", ScopeKind: "repository", RepoKey: repoA, Surfaces: []string{"api", "architecture"},
+			}},
+		},
+		{name: "a rule by hand starts empty", keys: keys("2 n"), wantForm: formCreate, wantInput: ""},
+		{name: "a rule by hand declined", keys: slices.Concat(keys("2 n"), typed("X"), keys("enter enter space enter n")), wantStatusContains: "Rule not created."},
+		{name: "a rule by hand cancelled", keys: slices.Concat(keys("2 n"), typed("X"), keys("enter esc")), unchangedAfter: keys("2")},
+		{name: "a rule by hand refuses an empty directive", keys: keys("2 n enter"), wantStatusContains: "empty", wantForm: formCreate, wantInput: ""},
+		{name: "a rule by hand refuses no surfaces", keys: slices.Concat(keys("2 n"), typed("X"), keys("enter enter enter")), wantStatusContains: "at least one", wantForm: formCreate, wantInput: "X"},
+		{
+			name: "a directive past the limit is refused", keys: slices.Concat(keys("2 n"), typed(strings.Repeat("x", 241)), keys("enter")),
+			wantStatusContains: "at most 240", wantForm: formCreate, wantInput: strings.Repeat("x", 241),
+		},
+		{
+			name:       "a rule by hand in the scope the filter shows",
+			keys:       slices.Concat(keys("2 o o o n"), typed("X"), keys("enter enter space enter y")),
+			wantEffect: &Effect{Kind: effectCreate, NewRule: preferences.ObservationRule{Directive: "X", ScopeKind: "repository", RepoKey: repoB, Surfaces: []string{"api"}}},
+		},
+		{
+			name:       "a rule by hand with the global filter",
+			keys:       slices.Concat(keys("2 o n"), typed("X"), keys("enter enter space enter y")),
+			wantEffect: &Effect{Kind: effectCreate, NewRule: preferences.ObservationRule{Directive: "X", ScopeKind: "global", Surfaces: []string{"api"}}},
 		},
 		{name: "accept a stale candidate", keys: keys("1 end a"), wantEffect: &Effect{Kind: effectAccept, RuleID: "r-cand"}},
 		{name: "retire a stale candidate", keys: keys("1 end x y"), wantEffect: &Effect{Kind: effectRetire, RuleID: "r-cand"}},
@@ -309,10 +337,10 @@ func TestModelFilters(t *testing.T) {
 		{name: "active", keys: keys("2 t t"), wantVisible: []string{"r-active", "r-imported", "r-dup1"}},
 		{name: "core", keys: keys("2 t t t"), wantVisible: []string{"r-core"}},
 		{name: "retired", keys: keys("2 t t t t"), wantVisible: []string{"r-retired", "r-merged"}},
-		{name: "all", keys: keys("2 t t t t t"), wantVisible: []string{"r-cand", "r-dormant", "r-active", "r-core", "r-conf1", "r-conf2", "r-imported", "r-dup1", "r-dup2", "r-retired", "r-merged"}},
+		{name: "all", keys: keys("2 t t t t t"), wantVisible: []string{"r-cand", "r-dormant", "r-active", "r-core", "r-conf1", "r-conf2", "r-imported", "r-retired", "r-merged", "r-dup1", "r-dup2"}},
 		{name: "status wraps to live", keys: keys("2 t t t t t t"), wantVisible: []string{"r-cand", "r-dormant", "r-active", "r-core", "r-conf1", "r-conf2", "r-imported", "r-dup1", "r-dup2"}},
-		{name: "global scope", keys: keys("2 o"), wantVisible: []string{"r-cand", "r-dormant", "r-core", "r-conf1", "r-conf2", "r-imported", "r-dup1"}},
-		{name: "first repository", keys: keys("2 o o"), wantVisible: []string{"r-active"}},
+		{name: "global scope", keys: keys("2 o"), wantVisible: []string{"r-cand", "r-dormant", "r-active", "r-core", "r-conf1", "r-conf2", "r-imported"}},
+		{name: "first repository", keys: keys("2 o o"), wantVisible: []string{"r-dup1"}},
 		{name: "second repository", keys: keys("2 o o o"), wantVisible: []string{"r-dup2"}},
 		{name: "scope wraps to all", keys: keys("2 o o o o"), wantVisible: []string{"r-cand", "r-dormant", "r-active", "r-core", "r-conf1", "r-conf2", "r-imported", "r-dup1", "r-dup2"}},
 		{name: "first surface", keys: keys("2 f"), wantVisible: []string{"r-active"}},
@@ -420,6 +448,7 @@ type fakeCurator struct {
 	advise       func(ctx context.Context, key string, progress func(preferences.AdviceEvent)) (preferences.Advice, error)
 	adviserLabel string
 	adviserErr   error
+	captured     preferences.CaptureResult // what YardCreateRule answers; zero means the rule was created
 }
 
 func (f *fakeCurator) Advise(ctx context.Context, key string, progress func(preferences.AdviceEvent)) (preferences.Advice, error) {
@@ -479,6 +508,10 @@ func (f *fakeCurator) IgnoreObservation(id string) (preferences.CurationResult, 
 func (f *fakeCurator) CreateRuleFromObservation(input preferences.ObservationRule) (preferences.CurationResult, error) {
 	return f.record("CreateRuleFromObservation", input)
 }
+func (f *fakeCurator) YardCreateRule(directive, scope, repoKey, cwd string, surfaces []string, feedback string) (preferences.CaptureResult, error) {
+	_, err := f.record("YardCreateRule", fmt.Sprintf("%q %q %q %q %q %q", directive, scope, repoKey, cwd, surfaces, feedback))
+	return cmp.Or(f.captured, preferences.CaptureResult{Status: "success", Action: "activated"}), err
+}
 
 func TestExecute(t *testing.T) {
 	merge := preferences.RuleMerge{RetainedID: "r1", MergedIDs: []string{"r2"}, Directive: "D"}
@@ -502,6 +535,11 @@ func TestExecute(t *testing.T) {
 		{effect: Effect{Kind: effectSeparate, RuleIDs: []string{"r1", "r2"}}, wantCall: "SeparateRules [r1 r2]", wantStatus: "Rules kept separate."},
 		{effect: Effect{Kind: effectIgnore, ObservationID: "o1"}, wantCall: "IgnoreObservation o1", wantStatus: "Observation ignored."},
 		{effect: Effect{Kind: effectCreate, ObservationID: "o1", NewRule: newRule}, wantCall: "CreateRuleFromObservation {o1 D global  [naming]}", wantStatus: "Rule created."},
+		{
+			effect:     Effect{Kind: effectCreate, NewRule: preferences.ObservationRule{Directive: "D", ScopeKind: "repository", RepoKey: repoA, Surfaces: []string{"naming", "ruby"}}},
+			wantCall:   `YardCreateRule "D" "repository" "` + repoA + `" "" ["naming" "ruby"] "D"`,
+			wantStatus: "Rule created.",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(string(tc.effect.Kind), func(t *testing.T) {
@@ -529,6 +567,10 @@ func TestExecuteReturnsRefusal(t *testing.T) {
 		if !errors.As(err, &got) || got != refusal || err.Error() != refusal.Message || status != "" {
 			t.Fatalf("%s: status = %q, err = %v", effect.Kind, status, err)
 		}
+	}
+	ignored := &fakeCurator{captured: preferences.CaptureResult{Status: "no_work", Action: "ignored", Reason: "sensitive_content"}}
+	if status, err := Execute(ignored, Effect{Kind: effectCreate, NewRule: preferences.ObservationRule{Directive: "D", ScopeKind: "global", Surfaces: []string{"naming"}}}); err == nil || err.Error() != "The rule was not created: sensitive content." || status != "" {
+		t.Fatalf("an ignored rule: status = %q, err = %v", status, err)
 	}
 	if _, err := Execute(&fakeCurator{}, Effect{Kind: "bogus"}); err == nil {
 		t.Fatal("unknown effect kind: want an error")

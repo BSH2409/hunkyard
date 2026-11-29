@@ -32,7 +32,7 @@ var statusAttrs = map[string]string{"core": ansiBold, "candidate": ansiYellow, "
 type layout struct {
 	side                 bool
 	listWidth, areaWidth int
-	filters, rules       bool
+	rules                bool
 	listRows, areaRows   int // areaRows is 0 beside the list and when the stacked detail is dropped
 }
 
@@ -44,11 +44,11 @@ func newLayout(width int) layout {
 	return layout{side: true, listWidth: listWidth, areaWidth: width - listWidth - 2}
 }
 
-// allocate shares rest rows between the list, the optional lines and the
+// allocate shares rest rows between the list, the rule lines and the
 // stacked detail. Short of rows it drops the detail first, then the rule
 // lines; an area that needs rows (an open form, the menu, the resolve view)
 // keeps them before both, leaving the list at least keep rows when it can.
-func (l layout) allocate(rest, listLength, areaLength, need, keep int, filters bool) layout {
+func (l layout) allocate(rest, listLength, areaLength, need, keep int) layout {
 	l.listRows = min(1, rest)
 	rest -= l.listRows
 	claimArea := func(rows int) {
@@ -58,9 +58,6 @@ func (l layout) allocate(rest, listLength, areaLength, need, keep int, filters b
 	}
 	if need > 0 {
 		claimArea(min(need, areaMinRows, rest-1))
-	}
-	if filters && rest > 0 {
-		l.filters, rest = true, rest-1
 	}
 	if rest >= 2 {
 		l.rules, rest = true, rest-2
@@ -101,26 +98,77 @@ func (m Model) body(l layout, width int, list []line) []line {
 	return body
 }
 
-// header is the tabs and, right-aligned, the inbox breakdown or how many
-// rules the filters show; a summary that does not fit is left out whole.
+// header is the tabs and, right-aligned, the inbox breakdown or the Rules
+// filters; an inbox summary that does not fit is left out whole.
 func (m Model) header(width int) line {
 	inbox, rules := tabLabel("Inbox", len(m.inventory.Suggestions), m.tab == tabInbox), tabLabel("Rules", m.liveRuleCount(), m.tab == tabRules)
 	if m.form.kind == "" {
 		inbox.click, rules.click = click{kind: clickKey, key: "1"}, click{kind: clickKey, key: "2"}
 	}
 	header := line{{text: " Preference Yard  "}, inbox, {text: " "}, rules}
-	summary := m.inboxSummary()
+	summary := line{{text: m.inboxSummary(), attr: ansiDim}}
 	if m.tab == tabRules {
-		summary = ""
-		if len(m.activeFilters()) > 0 {
-			summary = fmt.Sprintf("%d of %d shown", len(m.visibleRules()), m.filterableRuleCount())
-		}
+		summary = m.filterSummary(width - lineWidth(header) - 4)
 	}
-	gap := width - lineWidth(header) - textWidth(summary) - 1
-	if summary == "" || gap < 3 {
+	gap := width - lineWidth(header) - lineWidth(summary) - 1
+	if lineWidth(summary) == 0 || gap < 3 {
 		return header
 	}
-	return append(header, span{text: strings.Repeat(" ", gap)}, span{text: summary, attr: ansiDim}, span{text: " "})
+	return slices.Concat(header, line{{text: strings.Repeat(" ", gap)}}, summary, line{{text: " "}})
+}
+
+// filterSummary is the Rules filters in room cells, as `3 of 9 · status
+// live · scope all · surface all · "text"`: the count only when they narrow
+// the list, the search only when there is one. A filter off its default is
+// bold, the rest dim, and a click on a filter presses its key. Short of
+// room it drops whole parts: the count, then surface, status, scope and the
+// search.
+func (m Model) filterSummary(room int) line {
+	visible, total := len(m.visibleRules()), m.filterableRuleCount()
+	parts := []span{
+		{text: fmt.Sprintf("%d of %d", visible, total), attr: ansiDim},
+		m.filterSpan("status "+statusFilters[m.statusFilter].name, m.statusFilter != 0, "t"),
+		m.filterSpan("scope "+cmp.Or(repoShortName(m.scopeFilter), "all"), m.scopeFilter != "", "o"),
+		m.filterSpan("surface "+cmp.Or(m.surfaceFilter, "all"), m.surfaceFilter != "", "f"),
+		m.filterSpan(fmt.Sprintf("%q", m.search), true, "/"),
+	}
+	if visible == total {
+		parts[0].text = ""
+	}
+	if m.search == "" {
+		parts[4].text = ""
+	}
+	joined := func() line {
+		summary := line{}
+		for _, part := range parts {
+			if part.text == "" {
+				continue
+			}
+			if len(summary) > 0 {
+				summary = append(summary, span{text: " · ", attr: ansiDim})
+			}
+			summary = append(summary, part)
+		}
+		return summary
+	}
+	for _, drop := range []int{0, 3, 1, 2, 4} {
+		if lineWidth(joined()) <= room {
+			break
+		}
+		parts[drop].text = ""
+	}
+	return joined()
+}
+
+func (m Model) filterSpan(text string, set bool, key string) span {
+	s := span{text: text, attr: ansiDim}
+	if set {
+		s.attr = ansiBold
+	}
+	if m.form.kind == "" {
+		s.click = click{kind: clickKey, key: key}
+	}
+	return s
 }
 
 func (m Model) liveRuleCount() int {
@@ -151,14 +199,6 @@ func tabLabel(name string, count int, active bool) span {
 		label.attr = ansiBold + ansiReverse
 	}
 	return label
-}
-
-func (m Model) filterLine() line {
-	text := fmt.Sprintf(" status: %s  scope: %s  surface: %s", statusFilters[m.statusFilter].name, cmp.Or(repoShortName(m.scopeFilter), "all"), cmp.Or(m.surfaceFilter, "all"))
-	if m.search != "" {
-		text += fmt.Sprintf("  search: %q", m.search)
-	}
-	return dim(text)
 }
 
 // activeFilters names each filter not at its default, as "scope milo".
@@ -193,37 +233,62 @@ func labelledRule(width int, label string) string {
 	return strings.Repeat("─", width-textWidth(label)-3) + " " + label + " ─"
 }
 
-// listEntries is every list row without the cursor column, the cursor, and
-// what an empty list says in width cells.
-func (m Model) listEntries(width int) (entries []line, cursor int, empty []line) {
+// listEntry is one row of the list without the cursor column: an item, or a
+// group header, which the cursor, the page keys, the wheel and clicks pass
+// over.
+type listEntry struct {
+	ln    line
+	index int // the item's index into the suggestions or visibleRules(); -1 on a group header
+}
+
+// listEntries is every list row, the cursor's row, and what an empty list
+// says in width cells. Unless the scope filter shows one scope, each scope's
+// rules start with a header naming it.
+func (m Model) listEntries(width int) (entries []listEntry, cursor int, empty []line) {
 	if m.tab == tabInbox {
-		for _, suggestion := range m.inventory.Suggestions {
-			entries = append(entries, m.inboxRow(suggestion))
+		for i, suggestion := range m.inventory.Suggestions {
+			entries = append(entries, listEntry{m.inboxRow(suggestion), i})
 		}
 		return entries, m.inboxCursor, []line{plain(" Inbox clear."), dim(" 2 browses the rules.")}
 	}
 	visible := m.visibleRules()
-	for _, rule := range visible {
+	for i, rule := range visible {
+		if m.scopeFilter == "" && (i == 0 || scopeOf(rule) != scopeOf(visible[i-1])) {
+			entries = append(entries, listEntry{groupHeader(visible[i:], width), -1})
+		}
+		if i == m.ruleCursor {
+			cursor = len(entries)
+		}
 		mark := " "
 		if m.isMarked(rule.ID) {
 			mark = "*"
 		}
 		status := statusTag(rule)
-		scope := padRight(truncate(scopeName(scopeOf(rule)), scopeWidth), scopeWidth)
-		entries = append(entries, line{
+		entries = append(entries, listEntry{line{
 			{text: mark + " "},
 			{text: status, attr: statusAttrs[status]},
-			{text: strings.Repeat(" ", max(1, statusWidth+1-textWidth(status))) + scope + " " + collapsed(rule.Directive)},
-		})
+			{text: strings.Repeat(" ", max(1, statusWidth+1-textWidth(status))) + collapsed(rule.Directive)},
+		}, i})
 	}
 	if len(m.inventory.Rules) == 0 {
-		return entries, m.ruleCursor, []line{dim(" No rules yet")}
+		return entries, cursor, []line{dim(" No rules yet")}
 	}
 	filters := m.activeFilters()
 	if len(filters) == 0 {
 		filters = []string{"status " + statusFilters[m.statusFilter].name}
 	}
-	return entries, m.ruleCursor, filteredOut(filters, width)
+	return entries, cursor, filteredOut(filters, width)
+}
+
+// groupHeader is "── milo · 87 ───" across width cells, for the run of
+// rules of one scope that rules starts with.
+func groupHeader(rules []preferences.InventoryRule, width int) line {
+	count := 0
+	for count < len(rules) && scopeOf(rules[count]) == scopeOf(rules[0]) {
+		count++
+	}
+	label := "── " + scopeName(scopeOf(rules[0])) + " · " + strconv.Itoa(count) + " "
+	return dim(label + strings.Repeat("─", max(0, width-textWidth(label))))
 }
 
 // filteredOut says which filters hide every rule and how to change them, on
@@ -274,9 +339,10 @@ func repoShortName(repoKey string) string {
 }
 
 // listArea draws rows rows of the list in width cells; the selected row is
-// reversed across the whole column. Without a form open a click on a row
-// selects it.
-func (m Model) listArea(entries []line, cursor int, empty []line, width, rows int) []line {
+// reversed across the whole column. When the window would start on a
+// group's first rule it starts on the group's header instead, if the cursor
+// stays in view. Without a form open a click on a row selects it.
+func (m Model) listArea(entries []listEntry, cursor int, empty []line, width, rows int) []line {
 	switch {
 	case m.showHelp:
 		return helpLines(width, m.inventory.GenerationID)
@@ -285,13 +351,20 @@ func (m Model) listArea(entries []line, cursor int, empty []line, width, rows in
 	}
 	lines := []line{}
 	start := windowStart(cursor, len(entries), rows)
+	if start > 0 && entries[start-1].index < 0 && cursor < start-1+rows {
+		start--
+	}
 	for i := start; i < min(len(entries), start+rows); i++ {
-		row := pad(append(line{{text: "  "}}, entries[i]...), width)
-		if i == cursor {
-			row = styled(pad(append(line{{text: "❯ "}}, entries[i]...), width), ansiReverse)
+		entry, target := entries[i], click{kind: clickRow, index: entries[i].index}
+		row := pad(append(line{{text: "  "}}, entry.ln...), width)
+		switch {
+		case entry.index < 0:
+			row, target = pad(entry.ln, width), click{kind: clickHeader}
+		case i == cursor:
+			row = styled(pad(append(line{{text: "❯ "}}, entry.ln...), width), ansiReverse)
 		}
 		if m.form.kind == "" {
-			row = clickable(row, click{kind: clickRow, index: i})
+			row = clickable(row, target)
 		}
 		lines = append(lines, row)
 	}
