@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
 
@@ -58,9 +59,24 @@ func withDirective(inventory preferences.Inventory, id, directive string) prefer
 	return inventory
 }
 
+// testPolishAdviser is the adviser the fakes polish with, another than the
+// one they auto resolve with.
+const testPolishAdviser = "claude · claude-opus-5-5 · high"
+
+// polishModel is a model whose auto resolve and polish advisers are set.
+func polishModel(inventory preferences.Inventory) Model {
+	m := advisedModel(inventory)
+	m.polishAdviserLabel = testPolishAdviser
+	return m
+}
+
 // Polish proposes nothing; polishingCurator plays a run.
 func (f *fakeCurator) Polish(context.Context, preferences.PolishScope, func(preferences.AdviceEvent)) (preferences.PolishResult, error) {
 	return preferences.PolishResult{}, nil
+}
+
+func (f *fakeCurator) PolishAdviserLabel() (string, error) {
+	return testPolishAdviser, f.adviserErr
 }
 
 type polishingCurator struct {
@@ -172,7 +188,7 @@ func TestPolishStart(t *testing.T) {
 			if tc.inventory.Rules == nil {
 				tc.inventory = inventory
 			}
-			m := advisedModel(tc.inventory)
+			m := polishModel(tc.inventory)
 			if tc.noAdviser {
 				m.adviserLabel, m.adviserProblem = "", "no claude or codex CLI found"
 			}
@@ -192,12 +208,12 @@ func TestPolishStart(t *testing.T) {
 
 func TestPolishMenuAndFooterNameTheScope(t *testing.T) {
 	for keySequence, want := range map[string]string{"2": "Polish: all scopes [P]", "2 o": "Polish: global [P]", "2 o o": "Polish: milo [P]"} {
-		m, _ := press(advisedModel(polishInventory()), keys(keySequence+" enter"))
+		m, _ := press(polishModel(polishInventory()), keys(keySequence+" enter"))
 		if rows := menuRows(m); !slices.Contains(rows, want) {
 			t.Errorf("after %q the menu lacks %q: %q", keySequence, want, rows)
 		}
 	}
-	m, _ := press(advisedModel(polishInventory()), keys("2"))
+	m, _ := press(polishModel(polishInventory()), keys("2"))
 	f := m.frame(200, 40)
 	if r, ok := regionWith(f, click{kind: clickKey, key: "P"}); !ok || r.row != 39 {
 		t.Fatal("the footer has no P to click")
@@ -253,17 +269,17 @@ func TestPolishProgress(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			m, _ := played(advisedModel(inventory), tc.steps...)
+			m, _ := played(polishModel(inventory), tc.steps...)
 			if problem := tc.check(m); problem != "" {
 				t.Fatal(problem)
 			}
 		})
 	}
-	outside, _ := played(advisedModel(fixtureInventory()), pressing("1 A"), batchStarted)
-	if before, _ := played(advisedModel(fixtureInventory()), pressing("1 A")); !reflect.DeepEqual(outside, before) {
+	outside, _ := played(polishModel(fixtureInventory()), pressing("1 A"), batchStarted)
+	if before, _ := played(polishModel(fixtureInventory()), pressing("1 A")); !reflect.DeepEqual(outside, before) {
 		t.Fatal("a call start changed an auto resolve")
 	}
-	stopped, effects := played(advisedModel(inventory), pressing("2 o P"), pressing("esc"))
+	stopped, effects := played(polishModel(inventory), pressing("2 o P"), pressing("esc"))
 	if want := []Effect{polishOf(globalScope), {Kind: effectStopAdvice}}; !reflect.DeepEqual(effects, want) || stopped.resolve.polish.active {
 		t.Fatalf("effects = %+v, want %+v", effects, want)
 	}
@@ -457,7 +473,7 @@ func TestPolishWalk(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			m, _ := played(advisedModel(inventory), tc.steps...)
+			m, _ := played(polishModel(inventory), tc.steps...)
 			m, effects := played(m, tc.more...)
 			if tc.wantEffects != nil && !reflect.DeepEqual(effects[:min(len(effects), max(1, len(tc.wantEffects)))], tc.wantEffects) {
 				t.Fatalf("effects = %+v, want them to start %+v", effects, tc.wantEffects)
@@ -491,7 +507,7 @@ func TestPolishTally(t *testing.T) {
 			for _, answer := range tc.answers {
 				steps = append(steps, pressing(string(answer)), settle)
 			}
-			m, _ := played(advisedModel(inventory), steps...)
+			m, _ := played(polishModel(inventory), steps...)
 			if len(tc.answers) < len(proposals) {
 				m, _ = m.Update(Key{Name: "esc"})
 			}
@@ -529,7 +545,7 @@ func TestPolishEffect(t *testing.T) {
 
 func TestViewRewordShowsTheWholeRuleAndWhatItDrops(t *testing.T) {
 	inventory := withDirective(polishInventory(), "p-loud", "In Milo you must always make sure that every boolean helper is named with a question prefix, as we agreed in the review of the scanner last spring, so that a reader of the call site can tell at once that it answers yes or no.")
-	m, _ := played(advisedModel(inventory), pressing("2 o P"), proposing(nil, rewordProposal("p-loud", "Name every boolean helper with a question prefix so that the call site reads as a question.")))
+	m, _ := played(polishModel(inventory), pressing("2 o P"), proposing(nil, rewordProposal("p-loud", "Name every boolean helper with a question prefix so that the call site reads as a question.")))
 	m.color = true
 	raw := strings.Join(m.View(120, 34), "\n")
 	screen := stripANSI(raw)
@@ -554,7 +570,7 @@ func TestPolishIgnoresStrayInput(t *testing.T) {
 		{"running", []step{pressing("2 o P"), batchStarted}},
 		{"pending", []step{pressing("2 o P"), proposing(nil, rewordProposal("p-core", "Say it."))}},
 	} {
-		base, _ := played(advisedModel(polishInventory()), state.steps...)
+		base, _ := played(polishModel(polishInventory()), state.steps...)
 		for _, key := range append(stray, pasted("y")...) {
 			t.Run(fmt.Sprintf("%s %q", state.name, keyName(key)), func(t *testing.T) {
 				if m, effect := base.Update(key); effect != nil || !reflect.DeepEqual(m, base) {
@@ -596,17 +612,17 @@ func TestViewPolish(t *testing.T) {
 		want    []string // each visible at every size
 		wantNot []string // none visible at any size
 	}{
-		{"asking", []step{pressing("2 P")}, []string{"Polish rules", "Polish every scope?", "6 rules in 3 scopes", "Yes", "No", "y yes"}, []string{"Polishing with"}},
-		{"thinking", []step{pressing("2 o P"), batchStarted, noting(thinking(239))}, []string{"Polishing with " + testAdviser, "global · 4 rules", "thinking… 239 tokens", "esc stop"}, []string{"call 1 of"}},
+		{"asking", []step{pressing("2 P")}, []string{"Polish rules", "Polish every scope?", "6 rules in 3 scopes", "claude-opus-5-5", "Yes", "No", "y yes"}, []string{"Polishing with"}},
+		{"thinking", []step{pressing("2 o P"), batchStarted, noting(thinking(239))}, []string{"Polishing with " + testPolishAdviser, "global · 4 rules", "thinking… 239 tokens", "esc stop"}, []string{"call 1 of"}},
 		{"long notes", []step{pressing("2 o P"), batchStarted, noting(notes...)}, []string{"Polishing with", "note line 80 says"}, nil},
-		{"merge proposal", []step{pressing("2 o P"), noting(notes[:3]...), proposing(nil, merge, reword)}, []string{"Polished with " + testAdviser, "· 1 of 2", "PROPOSAL  merge", "keep", "wording", "scope     global", "why       Both rules", "y apply", "e edit first", "n discard", "esc stop"}, []string{"note line", "Polishing with"}},
+		{"merge proposal", []step{pressing("2 o P"), noting(notes[:3]...), proposing(nil, merge, reword)}, []string{"Polished with " + testPolishAdviser, "· 1 of 2", "PROPOSAL  merge", "keep", "wording", "scope     global", "why       Both rules", "y apply", "e edit first", "n discard", "esc stop"}, []string{"note line", "Polishing with"}},
 		{"reword proposal", []step{pressing("2 o P"), proposing(nil, merge, reword), pressing("n"), reloading(inventory, "", nil)}, []string{"✗ discarded", "· 2 of 2", "PROPOSAL  reword", "wording   Name boolean", "why       Drops the emphasis."}, []string{"keep  ", "scope  "}},
 		{"nothing proposed", []step{pressing("2 o P"), noting(notes[:2]...), proposing(nil)}, []string{"Polishing with", "LEFT AS IS", "No change proposed for the 4", "any key continues"}, nil},
 		{"failed call", []step{pressing("2 o P"), proposing(&preferences.CurationError{Message: "claude took longer than 5 minutes"})}, []string{"Polishing with", "claude took longer than 5 minutes", "any key continues"}, nil},
 		{"finished", []step{pressing("2 o P"), proposing(nil, reword), pressing("y"), reloading(inventory, "Rule edited.", nil)}, []string{"Polish: 1 applied."}, []string{"PROPOSAL", "Polished with"}},
 	}
 	for _, state := range states {
-		m, _ := played(advisedModel(inventory), state.steps...)
+		m, _ := played(polishModel(inventory), state.steps...)
 		for _, size := range [][2]int{{120, 34}, {80, 24}, {60, 18}} {
 			for _, color := range []bool{false, true} {
 				width, height := size[0], size[1]
@@ -643,10 +659,10 @@ func TestViewPolish(t *testing.T) {
 }
 
 func TestViewPolishShowsTheCallOfSeveral(t *testing.T) {
-	m, _ := played(advisedModel(polishInventory()), pressing("2 o P"))
+	m, _ := played(polishModel(polishInventory()), pressing("2 o P"))
 	m.resolve.polish.batches = append(m.resolve.polish.batches, m.resolve.polish.batches[0], m.resolve.polish.batches[0])
 	m, _ = played(m, batchStarted, batchStarted)
-	if screen := strings.Join(plainScreen(m.View(160, 34)), "\n"); !strings.Contains(screen, "Polishing with "+testAdviser+" · 0s · call 2 of 3") {
+	if screen := strings.Join(plainScreen(m.View(160, 34)), "\n"); !strings.Contains(screen, "Polishing with "+testPolishAdviser+" · 0s · call 2 of 3") {
 		t.Fatalf("the title does not count the calls:\n%s", screen)
 	}
 }
@@ -669,7 +685,7 @@ func TestLoopPolishStreamsThenWalks(t *testing.T) {
 		keyInput <- key
 	}
 	out.waitFor(t, "The loud rule shouts.")
-	out.waitFor(t, "Polishing with "+testAdviser)
+	out.waitFor(t, "Polishing with "+testPolishAdviser)
 	if scope := <-scopes; scope != globalScope {
 		t.Fatalf("polished %+v, want the scope the tab shows", scope)
 	}
@@ -715,5 +731,195 @@ func TestLoopStopsThePolish(t *testing.T) {
 	finishedLoop(t, result)
 	if len(curator.calls) != 0 {
 		t.Fatalf("calls = %q", curator.calls)
+	}
+}
+
+func TestAdvisingStorePolishAdviser(t *testing.T) {
+	opusHigh := preferences.Adviser{Host: "claude", Model: "claude-opus-5-5", Effort: "high"}
+	tests := []struct {
+		name      string
+		installed []string
+		setting   config.PreferencesAdviser
+		switched  *preferences.Adviser // M chooses it before the polish
+		want      preferences.Adviser
+		wantErr   string
+	}{
+		{name: "the polish defaults of the first CLI installed", installed: []string{"claude", "codex"}, want: opusHigh},
+		{name: "the polish defaults of the only CLI installed", installed: []string{"codex"}, want: preferences.Adviser{Host: "codex", Model: "gpt-6.2-sol", Effort: "high"}},
+		{
+			name: "the setting's host, not its auto-resolve model", installed: []string{"claude", "codex"},
+			setting: config.PreferencesAdviser{Host: "codex", Model: "gpt-6.1-sol", Effort: "low"}, want: preferences.Adviser{Host: "codex", Model: "gpt-6.2-sol", Effort: "high"},
+		},
+		{
+			name: "the setting's polish model and effort", installed: []string{"claude"},
+			setting: config.PreferencesAdviser{Host: "claude", Polish: config.AdviserModel{Model: "claude-fable-5-2", Effort: "medium"}}, want: preferences.Adviser{Host: "claude", Model: "claude-fable-5-2", Effort: "medium"},
+		},
+		{
+			name: "after M switches the AI, the new AI's polish default and the effort that was set", installed: []string{"claude", "codex"},
+			setting: config.PreferencesAdviser{Host: "claude", Polish: config.AdviserModel{Model: "claude-fable-5-2", Effort: "medium"}}, switched: &codexDefault,
+			want: preferences.Adviser{Host: "codex", Model: "gpt-6.2-sol", Effort: "medium"},
+		},
+		{
+			name: "after M switches the model only, the polish choice stays", installed: []string{"claude", "codex"},
+			setting: config.PreferencesAdviser{Host: "claude", Polish: config.AdviserModel{Model: "claude-fable-5-2"}}, switched: &sonnetMedium,
+			want: preferences.Adviser{Host: "claude", Model: "claude-fable-5-2", Effort: "high"},
+		},
+		{name: "after M on an unset setting", installed: []string{"claude", "codex"}, switched: &codexDefault, want: preferences.Adviser{Host: "codex", Model: "gpt-6.2-sol", Effort: "high"}},
+		{name: "no CLI installed", wantErr: "no claude or codex CLI found"},
+		{name: "the setting's CLI is not installed", installed: []string{"codex"}, setting: config.PreferencesAdviser{Host: "claude"}, wantErr: "claude is set in preferences_adviser but is not installed"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var ran preferences.Adviser
+			var scope preferences.PolishScope
+			store := &advisingStore{
+				installed: tc.installed, setting: tc.setting,
+				save: func(string, string, string) error { return nil },
+				polish: func(_ context.Context, adviser preferences.Adviser, polished preferences.PolishScope, _ func(preferences.AdviceEvent)) (preferences.PolishResult, error) {
+					ran, scope = adviser, polished
+					return preferences.PolishResult{Rules: 3}, nil
+				},
+			}
+			if tc.switched != nil {
+				if err := store.SwitchAdviser(*tc.switched); err != nil {
+					t.Fatal(err)
+				}
+			}
+			label, labelErr := store.PolishAdviserLabel()
+			result, err := store.Polish(context.Background(), miloScope, nil)
+			if tc.wantErr != "" {
+				if err == nil || !strings.HasPrefix(err.Error(), tc.wantErr) || labelErr == nil || label != "" || ran != (preferences.Adviser{}) {
+					t.Fatalf("err = %v, label %q %v, ran %+v; want %q and no run", err, label, labelErr, ran, tc.wantErr)
+				}
+				return
+			}
+			if err != nil || labelErr != nil || ran != tc.want || label != tc.want.Label() || scope != miloScope || result.Rules != 3 {
+				t.Fatalf("ran %+v on %+v, label %q, err %v %v; want %+v", ran, scope, label, err, labelErr, tc.want)
+			}
+		})
+	}
+}
+
+// polishStoreCurator is adviserCurator with the store's own Polish too.
+type polishStoreCurator struct{ adviserCurator }
+
+func (c polishStoreCurator) Polish(ctx context.Context, scope preferences.PolishScope, progress func(preferences.AdviceEvent)) (preferences.PolishResult, error) {
+	return c.store.Polish(ctx, scope, progress)
+}
+
+func (c polishStoreCurator) PolishAdviserLabel() (string, error) { return c.store.PolishAdviserLabel() }
+
+func TestLoopPolishesWithThePolishAdviserAfterASwitch(t *testing.T) {
+	ran := make(chan preferences.Adviser, 2)
+	store := &advisingStore{
+		installed: []string{"claude", "codex"},
+		adviser:   sonnetMedium,
+		setting:   config.PreferencesAdviser{Host: "claude", Model: "claude-sonnet-5-5", Effort: "medium"},
+		save:      func(string, string, string) error { return nil },
+		polish: func(_ context.Context, adviser preferences.Adviser, _ preferences.PolishScope, _ func(preferences.AdviceEvent)) (preferences.PolishResult, error) {
+			ran <- adviser
+			return preferences.PolishResult{Rules: 4}, nil
+		},
+	}
+	curator := polishStoreCurator{adviserCurator{&loopCurator{inventories: []preferences.Inventory{polishInventory()}}, store}}
+	var out screenLog
+	keyInput, result := running(curator, nil, &out)
+	out.waitFor(t, "M model")
+	for _, key := range keys("2 o P") {
+		keyInput <- key
+	}
+	out.waitFor(t, "Polishing with claude · claude-opus-5-5 · high")
+	out.waitFor(t, "LEFT AS IS")
+	for _, key := range keys("j M down enter enter enter") {
+		keyInput <- key
+	}
+	out.waitFor(t, "Auto resolve now uses codex · gpt-6.2-sol · medium.")
+	keyInput <- Key{Rune: 'P'}
+	out.waitFor(t, "Polishing with codex · gpt-6.2-sol · high")
+	out.waitFor(t, "LEFT AS IS")
+	close(keyInput)
+	finishedLoop(t, result)
+	if first, second := <-ran, <-ran; first.Label() != "claude · claude-opus-5-5 · high" || second.Label() != "codex · gpt-6.2-sol · high" {
+		t.Fatalf("polished with %+v, then %+v", first, second)
+	}
+}
+
+func TestPolishOffersLoginAsAutoResolveDoes(t *testing.T) {
+	loginFailure := &preferences.CurationError{Code: "not_logged_in", Message: "claude is not logged in or its login expired; log in with `claude auth login`"}
+	kept := rewordProposal("p-loud", "Reworded loud.")
+	tests := []struct {
+		name        string
+		steps       []step
+		wantLogin   bool
+		wantMessage string // after l and a login that worked
+		wantPending bool   // the walk of earlier proposals goes on
+	}{
+		{name: "a polish that is not logged in", steps: []step{pressing("2 o P"), proposing(loginFailure)}, wantLogin: true, wantMessage: "Logged in. Press P to polish again."},
+		{name: "a login lost after some calls finished", steps: []step{pressing("2 o P"), proposing(loginFailure, kept)}, wantLogin: true, wantMessage: "Logged in. Press P to polish again.", wantPending: true},
+		{name: "another failure", steps: []step{pressing("2 o P"), proposing(&preferences.CurationError{Code: "adviser_timeout", Message: "claude took longer than 5 minutes"})}},
+		{name: "a proposal that could not be applied", steps: []step{pressing("2 o P"), proposing(nil, kept), pressing("y"), reloading(polishInventory(), "", loginFailure)}},
+		{
+			name: "auto resolve keeps its own hint", steps: []step{func(Model) (Model, *Effect) { return polishModel(fixtureInventory()), nil }, pressing("1 A"), deciding(preferences.Advice{}, loginFailure)},
+			wantLogin: true, wantMessage: "Logged in. Press A to resolve the item again.",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _ := played(polishModel(polishInventory()), tc.steps...)
+			footer := plainScreen(m.View(120, 34))[33]
+			if hasHint := strings.Contains(footer, "l log in here"); hasHint != tc.wantLogin || m.resolve.canLogIn != tc.wantLogin {
+				t.Fatalf("footer %q offers login = %v, want %v", footer, hasHint, tc.wantLogin)
+			}
+			next, effect := m.Update(Key{Rune: 'l'})
+			if gotLogin := effect != nil && effect.Kind == effectLogin; gotLogin != tc.wantLogin {
+				t.Fatalf("l gave %+v, want login %v", effect, tc.wantLogin)
+			}
+			if !tc.wantLogin {
+				return
+			}
+			next, _ = next.LoggedIn(nil)
+			if next.message != tc.wantMessage || next.afterLogin != "" || (next.resolve.phase == resolvePending) != tc.wantPending {
+				t.Fatalf("message %q, phase %d; want %q, pending %v", next.message, next.resolve.phase, tc.wantMessage, tc.wantPending)
+			}
+		})
+	}
+}
+
+// The tab's own actions sit on the footer's global side, which gives way
+// first: help and quit stay, and what is dropped is still in help and in
+// the actions menu.
+func TestRulesTabActionsStayReachableWhenTheFooterDropsThem(t *testing.T) {
+	m, _ := press(polishModel(polishInventory()), keys("2"))
+	tabWide := []struct{ hint, menu string }{{"n new rule", "New rule [n]"}, {"P polish", "Polish: all scopes [P]"}, {"M model", "AI and model [M]"}}
+	opened, _ := press(m, keys("enter"))
+	rows := menuRows(opened)
+	asked, _ := press(m, keys("?"))
+	help := strings.Join(plainScreen(asked.View(120, 40)), "\n")
+	for _, action := range tabWide {
+		if !slices.Contains(rows, action.menu) || !strings.Contains(help, action.hint) {
+			t.Errorf("%q is in the menu %v, in help %v", action.hint, slices.Contains(rows, action.menu), strings.Contains(help, action.hint))
+		}
+	}
+	for _, tc := range []struct {
+		width   int
+		want    []string
+		dropped bool // the tab's actions do not fit
+	}{
+		{240, []string{"n new rule   P polish   M model   1 inbox   2 rules", "? help   q quit"}, false},
+		{120, []string{"enter actions", "? help   q quit"}, true},
+		{80, []string{"enter actions", "? help   q quit"}, true},
+		{60, []string{"enter actions", "? help   q quit"}, true},
+		{30, []string{"q quit"}, true},
+	} {
+		lines := plainScreen(m.View(tc.width, 24))
+		footer := lines[len(lines)-1]
+		for _, want := range tc.want {
+			if !strings.Contains(footer, want) {
+				t.Errorf("width %d: footer %q lacks %q", tc.width, footer, want)
+			}
+		}
+		if dropped := !strings.Contains(footer, "P polish"); dropped != tc.dropped {
+			t.Errorf("width %d: footer %q drops polish = %v, want %v", tc.width, footer, dropped, tc.dropped)
+		}
 	}
 }

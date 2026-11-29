@@ -29,6 +29,6 @@ What the developer originally said is evidence for the rule, kept as it was said
 | Before | After |
 | --- | --- |
 | `dont use comments that just explain what the code does!!` | `Comment only decisions the code cannot show.` |
-| `In BlogVault always make sure to use tabs` (stored for that repository) | `Indent Ruby files with tabs, including new files.` |
+| `In Acme always make sure to use tabs` (stored for that repository) | `Indent Ruby files with tabs, including new files.` |
 | `Be careful with production scripts` | `Make production scripts read-only unless the task asks for a write.` |
-| `Method names for booleans should be good` | `Start boolean method names with can or has.` with prefer `has_malware_scanning?`, avoid `malware_scanning?` |
+| `Method names for booleans should be good` | `Start boolean method names with can or has.` with prefer `has_billing_enabled?`, avoid `billing_enabled?` |

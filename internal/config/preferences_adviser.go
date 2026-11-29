@@ -79,6 +79,17 @@ func (p PreferencesAdviser) For(job AdviserJob, host string) AdviserModel {
 	return chosen
 }
 
+// Switched is p with host, model and effort as its auto-resolve part. The
+// polish part stays, except a polish model when the host changes, since it
+// names a model of the other CLI.
+func (p PreferencesAdviser) Switched(host, model, effort string) PreferencesAdviser {
+	if p.Host != host {
+		p.Polish.Model = ""
+	}
+	p.Host, p.Model, p.Effort = host, model, effort
+	return p
+}
+
 // ValidAdviserModel reports whether model can be a model id: letters,
 // digits, '.', '-', '_' and ':', starting with a letter or digit, so the
 // CLI never reads it as an option.
@@ -124,8 +135,7 @@ func checkedAdviser(p PreferencesAdviser, path string) PreferencesAdviser {
 
 // SavePreferencesAdviser writes host, model and effort as the auto-resolve
 // part of preferences_adviser in the global config, keeping every other
-// key. The polish part stays, except a polish model when the host changes,
-// since it names a model of the other CLI.
+// key, as Switched does.
 func SavePreferencesAdviser(host, model, effort string) error {
 	switch {
 	case !slices.Contains(AdviserHosts, host):
@@ -141,11 +151,7 @@ func SavePreferencesAdviser(host, model, effort string) error {
 		if json.Unmarshal(m["preferences_adviser"], &setting) != nil {
 			setting = PreferencesAdviser{}
 		}
-		if setting.Host != host {
-			setting.Polish.Model = ""
-		}
-		setting.Host, setting.Model, setting.Effort = host, model, effort
-		data, err := json.Marshal(setting)
+		data, err := json.Marshal(setting.Switched(host, model, effort))
 		if err != nil {
 			return err
 		}

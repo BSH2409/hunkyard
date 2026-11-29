@@ -2,7 +2,6 @@ package yardtui
 
 import (
 	"cmp"
-	"context"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,20 +15,12 @@ import (
 // a run over a queue (all is set), so settling an item moves on by itself.
 type polishRun struct {
 	active    bool
+	adviser   string                    // the label of the adviser the run began with
 	batches   []preferences.PolishBatch // the calls, as planned when the run began
 	call      int                       // the call running, from 1
 	proposals []preferences.Advice      // made and not yet shown
 	dropped   int                       // made, but not ones the Yard can apply to the rules as they are
 	reviewed  int                       // rules the finished calls reviewed
-}
-
-// Polish runs the store's polish with the adviser auto resolve runs.
-func (s *advisingStore) Polish(ctx context.Context, scope preferences.PolishScope, progress func(preferences.AdviceEvent)) (preferences.PolishResult, error) {
-	adviser, problem := s.current()
-	if problem != nil {
-		return preferences.PolishResult{}, problem
-	}
-	return s.Store.Polish(ctx, adviser, scope, progress)
 }
 
 // polishScope is the scope the Rules tab's scope filter shows: every scope
@@ -85,7 +76,7 @@ func (m Model) startPolish() (Model, *Effect) {
 func (m Model) polishQuestion(width int) []line {
 	batches := preferences.PolishBatches(m.inventory, m.polishScope())
 	rules, scopes := polishExtent(batches)
-	covers := plural(rules, "rule") + " in " + strconv.Itoa(scopes) + " scopes go to " + m.adviserLabel + " in " + plural(len(batches), "call") + "."
+	covers := plural(rules, "rule") + " in " + strconv.Itoa(scopes) + " scopes go to " + m.polishAdviserLabel + " in " + plural(len(batches), "call") + "."
 	lines := append([]line{plain("Polish every scope?")}, plainLines(wrap(covers, width))...)
 	for _, text := range wrap("To polish one scope, show it with o first. No rule changes until you apply a proposal.", width) {
 		lines = append(lines, dim(text))
@@ -98,7 +89,7 @@ func (m Model) beginPolish() (Model, *Effect) {
 	scope := m.polishScope()
 	batches := preferences.PolishBatches(m.inventory, scope)
 	m.form = form{}
-	m.resolve = resolveRun{phase: resolveRunning, all: true, polish: polishRun{active: true, batches: batches}}
+	m.resolve = resolveRun{phase: resolveRunning, all: true, polish: polishRun{active: true, adviser: m.polishAdviserLabel, batches: batches}}
 	if len(batches) > 0 {
 		m.resolve.members = []resolveMember{{text: batchLabel(batches[0])}}
 	}
@@ -133,7 +124,8 @@ func (m Model) polishCallStarted() Model {
 // polishTitle is "Polishing with claude · haiku" with the seconds and, when
 // there are several, the call; once the proposals are walked, "Polished
 // with claude · haiku" and the proposal's place among them.
-func (r resolveRun) polishTitle(label string) line {
+func (r resolveRun) polishTitle() line {
+	label := r.polish.adviser
 	if r.position > 0 {
 		return line{{text: "Polished with " + label, attr: ansiBold}, {text: " · " + strconv.Itoa(r.position) + " of " + strconv.Itoa(r.total), attr: ansiDim}}
 	}
@@ -156,10 +148,12 @@ func (m Model) PolishFinished(result preferences.PolishResult, err error) (Model
 	r.polish.proposals, r.polish.dropped, r.polish.reviewed = result.Proposals, result.Dropped, result.Rules
 	r.total = len(result.Proposals)
 	switch {
-	case err != nil && r.total > 0:
-		return m.failed(err.Error() + "; the calls that finished made " + plural(r.total, "proposal") + ", shown next."), nil
 	case err != nil:
-		return m.failed(err.Error()), nil
+		m = m.callFailed(err)
+		if total := m.resolve.total; total > 0 {
+			m.resolve.failure += "; the calls that finished made " + plural(total, "proposal") + ", shown next."
+		}
+		return m, nil
 	case r.total == 0:
 		r.phase, r.advice = resolveShown, preferences.Advice{Action: "leave", Reason: "No change proposed for the " + plural(result.Rules, "rule") + " reviewed."}
 		if result.Dropped > 0 {
@@ -235,6 +229,15 @@ func (m Model) editPolishProposal() (Model, *Effect) {
 	}
 	m.resolve.phase = resolveEditing
 	return m, nil
+}
+
+// againHint is what the footer says to press after a login that the run's
+// failure asked for.
+func (r resolveRun) againHint() string {
+	if r.polish.active {
+		return "Press P to polish again."
+	}
+	return "Press A to resolve the item again."
 }
 
 // polishEnded is how the footer sums a polish up: how and its tally, as

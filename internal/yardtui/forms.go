@@ -149,21 +149,28 @@ func (m Model) updateConfirm(name string) (Model, *Effect) {
 	return m, nil
 }
 
+// stepRefusal is why the form's current step cannot be confirmed as it is,
+// or "".
+func (f form) stepRefusal() string {
+	switch {
+	case f.step == stepText && f.kind != formSearch && strings.TrimSpace(f.input) == "":
+		return "A directive cannot be empty."
+	case f.step == stepText && f.kind != formSearch && utf8.RuneCountInString(collapsed(f.input)) > maxDirectiveRunes:
+		// The engine refuses a longer directive everywhere but a rule added
+		// by hand, so the form refuses it for all of them.
+		return "A directive can be at most " + strconv.Itoa(maxDirectiveRunes) + " characters."
+	case f.step == stepSurfaces && len(f.checked) == 0:
+		return "Choose at least one surface."
+	}
+	return ""
+}
+
 // advance confirms the current step: it ends the form with an effect or
 // moves it to its next step.
 func (m Model) advance() (Model, *Effect) {
 	f := m.form
-	switch {
-	case f.step == stepText && f.kind != formSearch && strings.TrimSpace(f.input) == "":
-		m.message = "A directive cannot be empty."
-		return m, nil
-	case f.step == stepText && f.kind != formSearch && utf8.RuneCountInString(collapsed(f.input)) > maxDirectiveRunes:
-		// The engine refuses a longer directive everywhere but a rule added
-		// by hand, so the form refuses it for all of them.
-		m.message = "A directive can be at most " + strconv.Itoa(maxDirectiveRunes) + " characters."
-		return m, nil
-	case f.step == stepSurfaces && len(f.checked) == 0:
-		m.message = "Choose at least one surface."
+	if refusal := f.stepRefusal(); refusal != "" {
+		m.message = refusal
 		return m, nil
 	}
 	switch f.kind {

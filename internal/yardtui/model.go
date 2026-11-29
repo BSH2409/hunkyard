@@ -99,6 +99,12 @@ type Model struct {
 	adviserProblem string
 	adviser        preferences.Adviser
 	installedHosts []string
+	// polishAdviserLabel names the model CLI Polish runs: the same CLI with
+	// the polish job's model and effort. The loop sets it with the others.
+	polishAdviserLabel string
+	// afterLogin is what to press once the login a failed run asked for is
+	// done.
+	afterLogin string
 }
 
 func NewModel(inventory preferences.Inventory) Model {

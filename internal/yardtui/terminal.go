@@ -68,7 +68,7 @@ func Run(args []string, in, out *os.File, errOut io.Writer) int {
 			installed = append(installed, host)
 		}
 	}
-	curator := &advisingStore{Store: store, installed: installed, save: config.SavePreferencesAdviser, advise: store.Advise, adviser: adviser, problem: problem}
+	curator := &advisingStore{Store: store, installed: installed, save: config.SavePreferencesAdviser, advise: store.Advise, polish: store.Polish, adviser: adviser, problem: problem, setting: global.PreferencesAdviser}
 	if err := runInTerminal(curator, in, out, colorEnabled(os.LookupEnv), !*noMouse, curator.loginCommand); err != nil {
 		fmt.Fprintln(errOut, err)
 		return 3
@@ -203,6 +203,7 @@ func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struc
 		s.model.adviserLabel = label
 	}
 	s.model.adviser, s.model.installedHosts = c.AdviserSetup()
+	s.model.polishAdviserLabel, _ = c.PolishAdviserLabel()
 	for {
 		// A click hits the frame it was made on: the one drawn at this size.
 		width, height := size()
@@ -283,6 +284,7 @@ func (s *session) apply(effect *Effect, draw func()) (quit bool) {
 			err := s.c.SwitchAdviser(effect.Adviser)
 			label, _ := s.c.AdviserLabel()
 			s.model, effect = s.model.AdviserChosen(effect.Adviser, label, err)
+			s.model.polishAdviserLabel, _ = s.c.PolishAdviserLabel()
 		default:
 			if s.model.resolve.phase == resolveSettling {
 				draw()

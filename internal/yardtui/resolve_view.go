@@ -60,7 +60,7 @@ func section(lines []line, room int) []line {
 // has taken and the item's place in a run-all.
 func (r resolveRun) title(label string) line {
 	if r.polish.active {
-		return r.polishTitle(label)
+		return r.polishTitle()
 	}
 	detail := " · " + strconv.Itoa(r.elapsed) + "s"
 	if r.all {

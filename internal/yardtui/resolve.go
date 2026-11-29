@@ -210,10 +210,7 @@ func (m Model) AdviceFinished(advice preferences.Advice, err error) (Model, *Eff
 		return m, nil
 	}
 	if err != nil {
-		m = m.failed(err.Error())
-		var refusal *preferences.CurationError
-		m.resolve.canLogIn = errors.As(err, &refusal) && refusal.Code == "not_logged_in"
-		return m, nil
+		return m.callFailed(err), nil
 	}
 	m.resolve.advice = advice
 	switch {
@@ -251,6 +248,15 @@ func (m Model) settle(outcome resolveOutcome) (Model, *Effect) {
 		m.resolve.phase = resolveShown
 	}
 	return m, nil
+}
+
+// callFailed shows the error that ended a model call; when it is the
+// adviser's login, l logs in here.
+func (m Model) callFailed(err error) Model {
+	m = m.failed(err.Error())
+	var refusal *preferences.CurationError
+	m.resolve.canLogIn = errors.As(err, &refusal) && refusal.Code == "not_logged_in"
+	return m
 }
 
 // failed shows sentence in place of the decision and stops a run-all.
@@ -303,7 +309,10 @@ func (m Model) updateResolve(key Key) (Model, *Effect) {
 	switch m.resolve.phase {
 	case resolveShown:
 		if name == "l" && m.resolve.canLogIn {
-			return m.dismissed(), &Effect{Kind: effectLogin}
+			again := m.resolve.againHint()
+			m = m.dismissed()
+			m.afterLogin = again
+			return m, &Effect{Kind: effectLogin}
 		}
 		return m.dismissed(), nil
 	case resolveEditing:
@@ -415,7 +424,8 @@ func (m Model) resolveClicked(target click, hit bool) (Model, *Effect) {
 
 // LoggedIn takes how logging the adviser's CLI in went.
 func (m Model) LoggedIn(err error) (Model, *Effect) {
-	m.message = "Logged in. Press A to resolve the item again."
+	m.message = "Logged in. " + m.afterLogin
+	m.afterLogin = ""
 	if err != nil {
 		m.message = "Login did not finish: " + err.Error()
 	}

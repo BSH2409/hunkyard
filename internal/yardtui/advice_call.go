@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
 
@@ -22,18 +23,21 @@ const (
 
 // advisingStore is the store with the adviser auto resolve runs, as the
 // Curator the loop takes. Run resolves the adviser from the global config
-// and PATH; SwitchAdviser saves another and replaces it. The lock is for
-// Advise, which reads the adviser on the call's goroutine.
+// and PATH; SwitchAdviser saves another and replaces it. Polish runs the
+// same setting's adviser for its own job, resolved at each run. The lock is
+// for Advise and Polish, which read on the call's goroutine.
 type advisingStore struct {
 	*preferences.Store
 	installed []string                               // the adviser CLIs on PATH
 	save      func(host, model, effort string) error // writes the setting
-	// advise is Store.Advise, except in tests.
+	// advise and polish are Store.Advise and Store.Polish, except in tests.
 	advise func(context.Context, preferences.Adviser, string, func(preferences.AdviceEvent)) (preferences.Advice, error)
+	polish func(context.Context, preferences.Adviser, preferences.PolishScope, func(preferences.AdviceEvent)) (preferences.PolishResult, error)
 
 	mu      sync.Mutex
 	adviser preferences.Adviser
-	problem error // why there is no adviser
+	problem error                     // why there is no adviser
+	setting config.PreferencesAdviser // preferences_adviser as last read or saved
 }
 
 func (s *advisingStore) current() (preferences.Adviser, error) {
@@ -73,7 +77,39 @@ func (s *advisingStore) SwitchAdviser(adviser preferences.Adviser) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.adviser, s.problem = adviser, nil
+	s.setting = s.setting.Switched(adviser.Host, adviser.Model, adviser.Effort)
 	return nil
+}
+
+// polishAdviser is the adviser Polish runs: the setting's CLI, or the
+// first installed, with the setting's polish model and effort or their
+// defaults.
+func (s *advisingStore) polishAdviser() (preferences.Adviser, error) {
+	s.mu.Lock()
+	setting := s.setting
+	s.mu.Unlock()
+	return preferences.ResolveAdviser(setting, config.AdviserPolish, func(host string) (string, error) {
+		if !slices.Contains(s.installed, host) {
+			return "", exec.ErrNotFound
+		}
+		return host, nil
+	})
+}
+
+func (s *advisingStore) Polish(ctx context.Context, scope preferences.PolishScope, progress func(preferences.AdviceEvent)) (preferences.PolishResult, error) {
+	adviser, problem := s.polishAdviser()
+	if problem != nil {
+		return preferences.PolishResult{}, problem
+	}
+	return s.polish(ctx, adviser, scope, progress)
+}
+
+func (s *advisingStore) PolishAdviserLabel() (string, error) {
+	adviser, problem := s.polishAdviser()
+	if problem != nil {
+		return "", problem
+	}
+	return adviser.Label(), nil
 }
 
 // loginCommand is the login of the adviser's CLI, or nil without one.

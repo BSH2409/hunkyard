@@ -22,6 +22,9 @@ type Curator interface {
 	Polish(ctx context.Context, scope preferences.PolishScope, progress func(preferences.AdviceEvent)) (preferences.PolishResult, error)
 	// AdviserLabel names the CLI Advise runs, or says why there is none.
 	AdviserLabel() (string, error)
+	// PolishAdviserLabel names the CLI Polish runs, or says why there is
+	// none.
+	PolishAdviserLabel() (string, error)
 	// AdviserSetup is what the AI and model picker starts from: the adviser
 	// Advise runs (zero when there is none) and the adviser CLIs installed.
 	AdviserSetup() (current preferences.Adviser, installed []string)
