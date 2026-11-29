@@ -1,6 +1,7 @@
 package yardtui
 
 import (
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -66,6 +67,7 @@ type resolveRun struct {
 	auto     bool               // applied without a y
 	outcome  resolveOutcome     // what settling records
 	failure  string             // the sentence an error gave
+	canLogIn bool               // the error was the adviser's login; l logs in here
 	log      []string           // finished items, newest last
 	tally    [outcomeCount]int
 }
@@ -202,7 +204,10 @@ func (m Model) AdviceFinished(advice preferences.Advice, err error) (Model, *Eff
 		return m, nil
 	}
 	if err != nil {
-		return m.failed(err.Error()), nil
+		m = m.failed(err.Error())
+		var refusal *preferences.CurationError
+		m.resolve.canLogIn = errors.As(err, &refusal) && refusal.Code == "not_logged_in"
+		return m, nil
 	}
 	m.resolve.advice = advice
 	switch {
@@ -291,6 +296,9 @@ func (m Model) updateResolve(key Key) (Model, *Effect) {
 	name := keyName(key)
 	switch m.resolve.phase {
 	case resolveShown:
+		if name == "l" && m.resolve.canLogIn {
+			return m.dismissed(), &Effect{Kind: effectLogin}
+		}
 		return m.dismissed(), nil
 	case resolveEditing:
 		return m.updateEditing(key)
@@ -382,10 +390,19 @@ func (m Model) updateEditing(key Key) (Model, *Effect) {
 // a footer hint presses its key, and other clicks do nothing.
 func (m Model) resolveClicked(target click, hit bool) (Model, *Effect) {
 	switch {
-	case m.resolve.phase == resolveShown:
-		return m.dismissed(), nil
 	case hit && target.kind == clickKey:
 		return m.Update(keyFor(target.key))
+	case m.resolve.phase == resolveShown:
+		return m.dismissed(), nil
+	}
+	return m, nil
+}
+
+// LoggedIn takes how logging the adviser's CLI in went.
+func (m Model) LoggedIn(err error) (Model, *Effect) {
+	m.message = "Logged in. Press A to resolve the item again."
+	if err != nil {
+		m.message = "Login did not finish: " + err.Error()
 	}
 	return m, nil
 }

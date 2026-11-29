@@ -16,6 +16,9 @@ func (r resolveRun) hints() []keyHint {
 		}
 		return append(hints, keyHint{"n", "discard"}, stopHint)
 	case resolveShown:
+		if r.canLogIn {
+			return []keyHint{{"l", "log in here"}, {"any key", "continues"}}
+		}
 		return []keyHint{{"any key", "continues"}}
 	}
 	return []keyHint{stopHint}

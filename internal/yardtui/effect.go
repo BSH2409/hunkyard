@@ -53,6 +53,7 @@ const (
 	// The loop starts the model CLI on SuggestionKey, or stops the one running.
 	effectAdvise     EffectKind = "advise"
 	effectStopAdvice EffectKind = "stop advice"
+	effectLogin      EffectKind = "log in"
 )
 
 // Effect is a decision the model made; the fields its Kind needs are set.
@@ -81,6 +82,7 @@ var curations = map[EffectKind]curation{
 	effectReload:     {},
 	effectAdvise:     {},
 	effectStopAdvice: {},
+	effectLogin:      {},
 	effectAccept:     {"Rule accepted.", func(c Curator, e Effect) error { return ignoringResult(c.AcceptRule(e.RuleID)) }},
 	effectPin:        {"Rule pinned.", func(c Curator, e Effect) error { return ignoringResult(c.PinRule(e.RuleID)) }},
 	effectUnpin:      {"Rule unpinned.", func(c Curator, e Effect) error { return ignoringResult(c.UnpinRule(e.RuleID)) }},

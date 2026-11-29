@@ -2,6 +2,7 @@ package yardtui
 
 import (
 	"cmp"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"strings"
+	"sync/atomic"
 	"syscall"
 
 	"golang.org/x/term"
@@ -60,7 +62,11 @@ func Run(args []string, in, out *os.File, errOut io.Writer) int {
 	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
 	adviser, problem := preferences.ResolveAdviser(global.PreferencesMaintenance, exec.LookPath)
 	curator := advisingStore{Store: store, adviser: adviser, problem: problem}
-	if err := runInTerminal(curator, in, out, colorEnabled(os.LookupEnv), !*noMouse); err != nil {
+	var login func() *exec.Cmd
+	if problem == nil {
+		login = adviser.LoginCommand
+	}
+	if err := runInTerminal(curator, in, out, colorEnabled(os.LookupEnv), !*noMouse, login); err != nil {
 		fmt.Fprintln(errOut, err)
 		return 3
 	}
@@ -75,8 +81,18 @@ func colorEnabled(lookupEnv func(string) (string, bool)) bool {
 	return !noColor && termName != "dumb"
 }
 
-// runInTerminal holds raw mode and the signal handlers for the life of loop.
-func runInTerminal(c Curator, in, out *os.File, color, mouse bool) error {
+// screenModes is what turns the Yard's screen and input modes on and off.
+func screenModes(mouse bool) (enter, leave string) {
+	if mouse {
+		return enterScreen + enableMouse, disableMouse + leaveScreen
+	}
+	return enterScreen, leaveScreen
+}
+
+// runInTerminal holds raw mode and the signal handlers for the life of
+// loop. login, when not nil, is the adviser CLI's login, which the Yard
+// runs in this terminal on request.
+func runInTerminal(c Curator, in, out *os.File, color, mouse bool, login func() *exec.Cmd) error {
 	state, err := term.MakeRaw(int(in.Fd()))
 	if err != nil {
 		return fmt.Errorf("entering raw mode: %w", err)
@@ -89,11 +105,20 @@ func runInTerminal(c Curator, in, out *os.File, color, mouse bool) error {
 	stop := make(chan struct{})
 	done := make(chan struct{})
 	defer close(done)
+	// While another program has the terminal, ctrl+c is that program's.
+	var handedOver atomic.Bool
 	go func() {
-		select {
-		case <-signals:
-			close(stop)
-		case <-done:
+		for {
+			select {
+			case received := <-signals:
+				if received == os.Interrupt && handedOver.Load() {
+					continue
+				}
+				close(stop)
+				return
+			case <-done:
+				return
+			}
 		}
 	}()
 
@@ -102,8 +127,35 @@ func runInTerminal(c Curator, in, out *os.File, color, mouse bool) error {
 
 	input := make(chan byte)
 	keys := make(chan Key)
-	go readInput(in, input)
+	reader := newTTYReader(in)
+	go reader.read(input)
 	go decodeKeys(input, keys)
+
+	var logIn func() error
+	if login != nil {
+		enter, leave := screenModes(mouse)
+		logIn = func() error {
+			return reader.handOver(func() error {
+				handedOver.Store(true)
+				defer handedOver.Store(false)
+				_, _ = io.WriteString(out, leave)
+				_ = term.Restore(int(in.Fd()), state)
+				defer func() {
+					_, _ = term.MakeRaw(int(in.Fd()))
+					_, _ = io.WriteString(out, enter)
+				}()
+				command := login()
+				fmt.Fprintf(out, "Logging in with %s; the Yard comes back when it finishes.\n\n", strings.Join(command.Args, " "))
+				command.Stdin, command.Stdout, command.Stderr = in, out, out
+				err := command.Run()
+				var exited *exec.ExitError
+				if errors.As(err, &exited) {
+					return errors.New("it was cancelled or failed")
+				}
+				return err
+			})
+		}
+	}
 
 	size := func() (int, int) {
 		width, height, err := term.GetSize(int(out.Fd()))
@@ -112,7 +164,7 @@ func runInTerminal(c Curator, in, out *os.File, color, mouse bool) error {
 		}
 		return width, height
 	}
-	return loop(c, keys, resized, stop, size, out, color, mouse)
+	return loop(c, keys, resized, stop, size, out, color, mouse, logIn)
 }
 
 // loop draws the model, in colour when color is on, and applies keys and
@@ -121,11 +173,8 @@ func runInTerminal(c Curator, in, out *os.File, color, mouse bool) error {
 // recovered panic included, turns reporting off and leaves the screen. It
 // also owns the auto-resolve call: its goroutine, its cancel func and its
 // one-second ticker; leaving cancels a call still running.
-func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struct{}, size func() (width, height int), out io.Writer, color, mouse bool) (err error) {
-	enter, leave := enterScreen, leaveScreen
-	if mouse {
-		enter, leave = enterScreen+enableMouse, disableMouse+leaveScreen
-	}
+func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struct{}, size func() (width, height int), out io.Writer, color, mouse bool, logIn func() error) (err error) {
+	enter, leave := screenModes(mouse)
 	_, _ = io.WriteString(out, enter)
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -134,7 +183,7 @@ func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struc
 		_, _ = io.WriteString(out, leave)
 	}()
 
-	s := &session{c: c}
+	s := &session{c: c, logIn: logIn}
 	defer func() { s.call.abandon() }()
 
 	if s.inventory, err = c.Inventory(); err != nil {
@@ -196,6 +245,7 @@ type session struct {
 	model     Model
 	inventory preferences.Inventory
 	call      *adviceCall
+	logIn     func() error // runs the adviser CLI's login in this terminal; nil when it cannot
 }
 
 // apply carries out effect and each effect the model asks for after it,
@@ -213,6 +263,12 @@ func (s *session) apply(effect *Effect, draw func()) (quit bool) {
 		case effectStopAdvice:
 			s.call.stop()
 			s.call, effect = nil, nil
+		case effectLogin:
+			err := errors.New("logging in here is not available; log in from another terminal")
+			if s.logIn != nil {
+				err = s.logIn()
+			}
+			s.model, effect = s.model.LoggedIn(err)
 		default:
 			if s.model.resolve.phase == resolveSettling {
 				draw()

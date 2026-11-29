@@ -255,7 +255,7 @@ While the model works, the right pane shows the item and the model's notes as th
 - Merge, keep one, retire and new rule are shown as a proposal: `y` applies it, `e` opens it in the merge or new-rule form to change the wording first (merge and new rule only), and `n` discards it. With `*` the run waits at each proposal.
 - The model may leave an item as it is; the pane says why.
 
-`esc` stops a run and ends the CLI process; nothing half-applied remains. When a `*` run ends, the footer counts what was applied, discarded and left as is. An error (no CLI, not logged in, no usable decision) shows in the pane as one sentence and stops the run.
+`esc` stops a run and ends the CLI process; nothing half-applied remains. When a `*` run ends, the footer counts what was applied, discarded and left as is. An error (no CLI, not logged in, no usable decision) shows in the pane as one sentence and stops the run. When the CLI is not logged in or its login has expired, `l` runs its login command in the same terminal: the Yard steps aside, the login prints its link, and the Yard returns when it finishes.
 
 The prompt sends the item's rule texts, examples and observation excerpt to that CLI's model provider, as automatic maintenance does.
 

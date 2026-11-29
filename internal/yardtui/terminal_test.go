@@ -188,7 +188,7 @@ func TestLoopRestoresTerminal(t *testing.T) {
 				}
 				curator := tc.curator
 				var out bytes.Buffer
-				err := loop(&curator, keyInput, nil, tc.stop, fixedSize(80, 24), &out, false, mouse)
+				err := loop(&curator, keyInput, nil, tc.stop, fixedSize(80, 24), &out, false, mouse, nil)
 				switch {
 				case tc.wantErr == "" && err != nil:
 					t.Fatalf("err = %v, want nil", err)
@@ -225,7 +225,7 @@ func TestLoopWritesWholeFrames(t *testing.T) {
 	for _, mouse := range []bool{false, true} {
 		var out writeLog
 		curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
-		if err := loop(curator, bufferedKeys(nil), nil, nil, fixedSize(60, 8), &out, false, mouse); err != nil {
+		if err := loop(curator, bufferedKeys(nil), nil, nil, fixedSize(60, 8), &out, false, mouse, nil); err != nil {
 			t.Fatal(err)
 		}
 		frame := "\033[H\033[K" + strings.Join(NewModel(fixtureInventory()).View(60, 8), "\r\n\033[K")
@@ -250,7 +250,7 @@ func TestLoopTakesClicksAndWheel(t *testing.T) {
 	}
 	var out bytes.Buffer
 	curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
-	if err := loop(curator, bufferedKeys(sequence), nil, nil, fixedSize(120, 30), &out, false, true); err != nil {
+	if err := loop(curator, bufferedKeys(sequence), nil, nil, fixedSize(120, 30), &out, false, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	drawn := frames(strings.TrimSuffix(out.String(), mouseOff+leaveSequence))
@@ -289,7 +289,7 @@ func TestLoopShowsRefusalAndReloads(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
-			if err := loop(tc.curator, bufferedKeys(keys("2 a")), nil, nil, fixedSize(120, 30), &out, false, true); err != nil {
+			if err := loop(tc.curator, bufferedKeys(keys("2 a")), nil, nil, fixedSize(120, 30), &out, false, true, nil); err != nil {
 				t.Fatal(err)
 			}
 			drawn := frames(out.String())
@@ -323,7 +323,7 @@ func TestLoopRedrawsOnResize(t *testing.T) {
 	}()
 	var out bytes.Buffer
 	curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
-	if err := loop(curator, keyInput, resized, nil, size, &out, false, true); err != nil {
+	if err := loop(curator, keyInput, resized, nil, size, &out, false, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	drawn := frames(strings.TrimSuffix(out.String(), mouseOff+leaveSequence))
@@ -339,7 +339,7 @@ func TestLoopRedrawsOnResize(t *testing.T) {
 func TestLoopDrawsInColorWhenAsked(t *testing.T) {
 	var out bytes.Buffer
 	curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
-	if err := loop(curator, bufferedKeys(nil), nil, nil, fixedSize(120, 30), &out, true, false); err != nil {
+	if err := loop(curator, bufferedKeys(nil), nil, nil, fixedSize(120, 30), &out, true, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	colored := NewModel(fixtureInventory())
