@@ -63,8 +63,19 @@ func TestReadAdviceStream(t *testing.T) {
 		{
 			name: "claude fixture: thinking totals, notes in order, the marker split across chunks",
 			host: "claude", stream: readFixture(t, "advice-claude.jsonl"),
-			events: append([]AdviceEvent{{Kind: "thinking", Tokens: 50}, {Kind: "thinking", Tokens: 228}}, notes(claudeNotes...)...),
+			events: append([]AdviceEvent{{Kind: "thinking", Tokens: 50}, {Kind: "thinking", Tokens: 239}}, notes(claudeNotes...)...),
 			text:   strings.Join(claudeNotes, "") + "DECISION: " + decision,
+		},
+		{
+			name: "claude thinking totals are the stream's own and reported only when they grow", host: "claude",
+			stream: `{"type":"system","subtype":"thinking_tokens","estimated_tokens":50,"estimated_tokens_delta":50}` + "\n" +
+				`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"","estimated_tokens":999}}}` + "\n" +
+				`{"type":"system","subtype":"thinking_tokens","estimated_tokens":50,"estimated_tokens_delta":0}` + "\n" +
+				`{"type":"system","subtype":"thinking_tokens","estimated_tokens":30}` + "\n" +
+				`{"type":"system","subtype":"thinking_tokens","estimated_tokens":null}` + "\n" +
+				`{"type":"system","subtype":"informational","estimated_tokens":400}` + "\n" +
+				`{"type":"system","subtype":"thinking_tokens","estimated_tokens":120,"estimated_tokens_delta":70}` + "\n",
+			events: []AdviceEvent{{Kind: "thinking", Tokens: 50}, {Kind: "thinking", Tokens: 120}},
 		},
 		{
 			name: "claude marker inside one chunk", host: "claude",

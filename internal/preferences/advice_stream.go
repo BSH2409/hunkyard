@@ -12,17 +12,18 @@ const decisionMarker = "DECISION:"
 
 // claudeStreamLine is the part of a claude stream-json line advice reads.
 type claudeStreamLine struct {
-	Type  string `json:"type"`
-	Event struct {
+	Type    string `json:"type"`
+	Subtype string `json:"subtype"`
+	Event   struct {
 		Type  string `json:"type"`
 		Delta struct {
-			Type            string `json:"type"`
-			Text            string `json:"text"`
-			EstimatedTokens *int   `json:"estimated_tokens"`
+			Type string `json:"type"`
+			Text string `json:"text"`
 		} `json:"delta"`
 	} `json:"event"`
-	Result  *string `json:"result"`
-	IsError bool    `json:"is_error"`
+	Result          *string `json:"result"`
+	IsError         bool    `json:"is_error"`
+	EstimatedTokens int     `json:"estimated_tokens"` // system thinking_tokens: the running total
 }
 
 // codexStreamLine is the part of a codex --json line advice reads.
@@ -138,14 +139,12 @@ func readClaudeLine(state *adviceStreamState, data []byte) {
 		}
 	case line.Type == "result" && line.Result != nil:
 		state.result = line.Result
-	case line.Type != "stream_event" || line.Event.Type != "content_block_delta":
-	case delta.Type == "text_delta":
+	case line.Type == "system" && line.Subtype == "thinking_tokens" && line.EstimatedTokens > state.thinkingTokens:
+		state.thinkingTokens = line.EstimatedTokens
+		state.progress(AdviceEvent{Kind: "thinking", Tokens: state.thinkingTokens})
+	case line.Type == "stream_event" && line.Event.Type == "content_block_delta" && delta.Type == "text_delta":
 		state.text.WriteString(delta.Text)
 		state.notes.write(delta.Text)
-	case delta.Type == "thinking_delta" && delta.EstimatedTokens != nil && *delta.EstimatedTokens > 0:
-		// Unverified: each delta's estimate is taken as an increment.
-		state.thinkingTokens += *delta.EstimatedTokens
-		state.progress(AdviceEvent{Kind: "thinking", Tokens: state.thinkingTokens})
 	}
 }
 
