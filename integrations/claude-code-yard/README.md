@@ -79,6 +79,8 @@ Keys on the selected rule (Rules tab):
 | `m` | merge the marked rules |
 
 Filters on the Rules tab: `t` status, `o` scope, `f` surface, `/` search.
+`P` asks Claude to polish the rules of the scope the scope filter shows
+(every scope when it shows all).
 
 Anywhere:
 
@@ -107,6 +109,14 @@ notch.
 Claude for a recommendation. Claude answers in the conversation and does not
 change the rules; you apply its answer with the pane's keys.
 
+`P` submits a prompt that asks Claude to polish your own live rules of one
+scope with the `hunkyard-preferences-polish` skill (install it with
+`hunkyard install --global preferences`, or with the hunkyard plugin). The
+skill has Claude read the rules, judge each against one rule-writing
+convention, and list the merges and rewordings it proposes with the command
+for each. It changes nothing: you apply what you agree with from the pane
+(`e` edits a directive, space and `m` merge).
+
 ## Decisions go through the hunkyard CLI
 
 The pane never writes the preference store itself. Each decision runs one
@@ -133,7 +143,10 @@ with the same keys, menu and pointer. It quits with `q` and leaves a form
 with esc. Its `A` runs the installed claude or codex CLI on the item and can
 apply the decision (it shows merges, retires and new rules as proposals
 first), and its `*` does that for the whole inbox. This pane's `A` asks this
-session instead and changes nothing.
+session instead and changes nothing. Its `P` runs that CLI on the rules of a
+scope and walks you through each proposed merge or rewording, applying the
+ones you confirm with `y`; this pane's `P` asks this session and changes
+nothing.
 
 ## Developing
 
@@ -148,7 +161,7 @@ claude plugin test integrations/claude-code-yard
   `form-lines.ts`) lays the pane out once as its lines and the regions a
   click can land on; `pointer.ts` hit-tests clicks and the wheel against
   those regions; `commands.ts` is the command line each decision runs and
-  the prompt `A` submits.
+  the prompts `A` and `P` submit.
 - `hooks/register.tsx` keeps the inventory and the view in `$.state`, runs
   the commands one at a time in the order the keys arrived, and draws the
   pane as one `<Client module="./client.tsx">`.

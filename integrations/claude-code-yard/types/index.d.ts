@@ -165,6 +165,8 @@ export type Op =
   | { type: 'separate'; ids: string[] }
   | { type: 'create'; from: string; directive: string; scope: 'global' | 'repository'; repoKey?: string; surfaces: string[] }
   | { type: 'ask'; key: string }
+  /** Ask Claude to polish the rules of a scope: '' is every scope, 'global', or a repository key. */
+  | { type: 'polish'; scope: string }
   | { type: 'reload' }
 
 /**

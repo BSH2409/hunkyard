@@ -122,6 +122,22 @@ describe('keys in the pane', () => {
     expect(runs).toHaveLength(1)
   })
 
+  test('P on the Rules tab asks Claude to polish the scope shown with the polish skill', async ($, on) => {
+    const { runs, toasts, submitted } = world(on)
+    await $.session.start(SESSION)
+    await $.command.run(yard())
+    const ui = await $.ui.mount(MOUNT)
+    await press(ui, '2')
+    await press(ui, 'o')
+    await press(ui, 'P')
+    expect(submitted).toHaveLength(1)
+    expect(submitted[0]).toContain('hunkyard-preferences-polish skill')
+    expect(submitted[0]).toContain('the global rules only')
+    expect(submitted[0]).toContain('I will apply your recommendation in the Yard pane')
+    expect(toasts).toEqual(['Asked Claude to polish these rules.'])
+    expect(runs).toHaveLength(1)
+  })
+
   test('keys and reloads that arrive while a command runs wait for it, one process at a time', async ($, on) => {
     let release = () => {}
     const held = new Promise<void>(resolve => {

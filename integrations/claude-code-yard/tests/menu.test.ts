@@ -67,17 +67,17 @@ describe('the actions menu', () => {
     [
       'a candidate rule',
       keys('2'),
-      ['Accept', 'Rescope', 'Edit directive', 'Surfaces', 'Pin', 'Retire', 'Mark for merge', 'Status: live', 'Scope: all', 'Surface: all', 'Search', 'Reload', 'Help'],
+      ['Accept', 'Rescope', 'Edit directive', 'Surfaces', 'Pin', 'Retire', 'Mark for merge', 'Status: live', 'Scope: all', 'Surface: all', 'Search', 'Polish: all scopes', 'Reload', 'Help'],
     ],
-    ['a pinned rule', keys('2 j j j'), ['Rescope', 'Edit directive', 'Surfaces', 'Unpin', 'Retire', 'Mark for merge', 'Status: live', 'Scope: all', 'Surface: all', 'Search', 'Reload', 'Help']],
+    ['a pinned rule', keys('2 j j j'), ['Rescope', 'Edit directive', 'Surfaces', 'Unpin', 'Retire', 'Mark for merge', 'Status: live', 'Scope: all', 'Surface: all', 'Search', 'Polish: all scopes', 'Reload', 'Help']],
     [
       'a marked rule with another marked',
       keys('2 space j space'),
-      ['Accept', 'Rescope', 'Edit directive', 'Surfaces', 'Pin', 'Retire', 'Unmark', 'Merge marked (2)', 'Status: live', 'Scope: all', 'Surface: all', 'Search', 'Reload', 'Help'],
+      ['Accept', 'Rescope', 'Edit directive', 'Surfaces', 'Pin', 'Retire', 'Unmark', 'Merge marked (2)', 'Status: live', 'Scope: all', 'Surface: all', 'Search', 'Polish: all scopes', 'Reload', 'Help'],
     ],
-    ['a retired rule', keys('2 t t t t'), ['Restore', 'Status: retired', 'Scope: all', 'Surface: all', 'Search', 'Reload', 'Help']],
-    ['an imported rule', keys('2 j j j j j j'), ['Status: live', 'Scope: all', 'Surface: all', 'Search', 'Reload', 'Help']],
-    ['a filtered rules tab', keys('2 o o f'), ['Rescope', 'Edit directive', 'Surfaces', 'Pin', 'Retire', 'Mark for merge', 'Status: live', 'Scope: milo', 'Surface: architecture', 'Search', 'Reload', 'Help']],
+    ['a retired rule', keys('2 t t t t'), ['Restore', 'Status: retired', 'Scope: all', 'Surface: all', 'Search', 'Polish: all scopes', 'Reload', 'Help']],
+    ['an imported rule', keys('2 j j j j j j'), ['Status: live', 'Scope: all', 'Surface: all', 'Search', 'Polish: all scopes', 'Reload', 'Help']],
+    ['a filtered rules tab', keys('2 o o f'), ['Rescope', 'Edit directive', 'Surfaces', 'Pin', 'Retire', 'Mark for merge', 'Status: live', 'Scope: milo', 'Surface: architecture', 'Search', 'Polish: milo', 'Reload', 'Help']],
   ]
   for (const [name, sequence, want] of menus) {
     test(`the rows on ${name}`, () => {

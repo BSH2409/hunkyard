@@ -1,6 +1,7 @@
-// What an operation runs and what `A` asks: the arguments after
+// What an operation runs and what `A` and `P` ask: the arguments after
 // `hunkyard preferences` (internal/preferences/curation_cli.go) and the
-// prompt that asks the session's model to judge an inbox item.
+// prompts that ask the session's model to judge an inbox item or to polish
+// the rules of a scope.
 
 import type { Inventory, InventoryRule, Op, Suggestion } from '../types'
 import { KIND_LABELS, observationById, repoShortName, ruleById, scopeName } from './selection'
@@ -11,7 +12,7 @@ const scopeFlags = (scope: 'global' | 'repository', repoKey?: string) => ['--sco
 const surfaceFlags = (surfaces: string[]) => surfaces.flatMap(surface => ['--surface', surface])
 
 /** The arguments after `hunkyard preferences` that run op. */
-export function argvOf(op: Exclude<Op, { type: 'ask' | 'reload' }>): string[] {
+export function argvOf(op: Exclude<Op, { type: 'ask' | 'polish' | 'reload' }>): string[] {
   switch (op.type) {
     case 'edit':
       return ['edit', op.id, ...(op.directive !== undefined ? ['--directive', op.directive] : []), ...surfaceFlags(op.surfaces ?? [])]
@@ -82,4 +83,32 @@ export function askPromptOf(inventory: Inventory, suggestionKey: string): string
   }
   lines.push('', QUESTIONS[suggestion.kind] ?? 'Recommend what to do with this item.', '', ASK_RULE)
   return lines.join('\n')
+}
+
+/**
+ * The prompt `P` submits: polish, with the polish skill, the developer's own
+ * live rules of the scope the Rules tab shows ('' is every scope). It is ''
+ * when the scope has none.
+ */
+export function polishPromptOf(inventory: Inventory, scope: string): string {
+  const own = inventory.rules.filter(
+    rule => rule.is_editable && rule.status !== 'superseded' && (scope === '' || (scope === 'global' ? rule.scope_kind === 'global' : rule.repo_key === scope)),
+  )
+  if (own.length === 0) {
+    return ''
+  }
+  const scopes = new Set(own.map(rule => rule.repo_key ?? '')).size
+  const what =
+    scope === ''
+      ? `all of them, ${plural(own.length, 'rule')} in ${plural(scopes, 'scope')}`
+      : scope === 'global'
+        ? `the global rules only, ${plural(own.length, 'rule')}`
+        : `the rules of repository ${repoShortName(scope)} only (repo_key ${scope}), ${plural(own.length, 'rule')}`
+  return [
+    `Polish my Hunkyard preference rules with the hunkyard-preferences-polish skill: ${what}.`,
+    '',
+    'Read them with `hunkyard preferences list --json`. For each merge or rewording the skill and its rule-writing convention call for, give the rules as they are, the new wording, the reason and the exact command.',
+    '',
+    ASK_RULE,
+  ].join('\n')
 }

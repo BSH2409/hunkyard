@@ -4,6 +4,7 @@ import {
   EMPTY_INVENTORY,
   argvOf,
   askPromptOf,
+  polishPromptOf,
   initialView,
   linesOf,
   parseInventory,
@@ -15,7 +16,7 @@ import type { Inventory, Op, ViewState } from '../types'
 import { LIVE, REPO_A, REPO_B, SURFACES, fixture, keys, press, rule, typed } from './fixture'
 
 describe('argvOf', () => {
-  const cases: [string, Exclude<Op, { type: 'ask' | 'reload' }>, string[]][] = [
+  const cases: [string, Exclude<Op, { type: 'ask' | 'polish' | 'reload' }>, string[]][] = [
     ['accept', { type: 'accept', id: 'r1' }, ['accept', 'r1']],
     ['pin', { type: 'pin', id: 'r1' }, ['pin', 'r1']],
     ['unpin', { type: 'unpin', id: 'r1' }, ['unpin', 'r1']],
@@ -153,6 +154,9 @@ describe('reduceKey', () => {
     { name: 'A asks Claude about the duplicate', keys: keys('1 j A'), op: { type: 'ask', key: 'duplicate:1' } },
     { name: 'A asks Claude about an observation', keys: keys('1 j j A'), op: { type: 'ask', key: 'observation:1' } },
     { name: 'A does nothing on the Rules tab', keys: keys('2 A'), op: null, message: 'does nothing' },
+    { name: 'P asks Claude to polish every scope', keys: keys('2 P'), op: { type: 'polish', scope: '' } },
+    { name: 'P polishes the scope the filter shows', keys: keys('2 o o P'), op: { type: 'polish', scope: REPO_A } },
+    { name: 'P does nothing in the inbox', keys: keys('1 P'), op: null, message: 'does nothing' },
     { name: 'A on an empty inbox', inventory: EMPTY_INVENTORY, keys: keys('A'), op: null, message: 'empty' },
     { name: 'a key that does not fit the item', keys: keys('1 a'), message: 'does nothing' },
     { name: 'reload', keys: keys('r'), op: { type: 'reload' } },
@@ -353,6 +357,7 @@ describe('linesOf', () => {
   test('help lists asking Claude', () => {
     const text = linesOf(press(fixture(), keys('?')).view, fixture(), 60, 40).map(line => line.text).join('\n')
     expect(text).toContain('A ask Claude')
+    expect(text).toContain('P polish')
   })
 
   // Escape never reaches the pane: it gives the keys back to the prompt.
@@ -455,5 +460,28 @@ describe('askPromptOf', () => {
 
   test('an unknown key gives no prompt', () => {
     expect(askPromptOf(fixture(), 'duplicate:gone')).toBe('')
+  })
+})
+
+describe('polishPromptOf', () => {
+  const cases: [string, string, string][] = [
+    ['every scope', '', 'all of them, 8 rules in 3 scopes'],
+    ['the global scope', 'global', 'the global rules only, 6 rules'],
+    ['one repository', REPO_A, `the rules of repository milo only (repo_key ${REPO_A}), 1 rule.`],
+  ]
+  for (const [name, scope, what] of cases) {
+    test(`${name} names the skill, what to polish and that nothing is changed`, () => {
+      const prompt = polishPromptOf(fixture(), scope)
+      expect(prompt).toContain('with the hunkyard-preferences-polish skill')
+      expect(prompt).toContain(what)
+      expect(prompt).toContain('`hunkyard preferences list --json`')
+      expect(prompt).toContain('Do not run hunkyard preferences commands that change rules; I will apply your recommendation in the Yard pane.')
+    })
+  }
+
+  test('a scope without rules of your own gives no prompt', () => {
+    expect(polishPromptOf(fixture(), 'falcon-0123456789ab')).toBe('')
+    const imported = { ...fixture(), rules: fixture().rules.map(rule => ({ ...rule, is_editable: false })) }
+    expect(polishPromptOf(imported, '')).toBe('')
   })
 })

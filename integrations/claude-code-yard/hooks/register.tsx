@@ -2,7 +2,20 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, ProcessRunResult, Register } from 'claude-code'
 
 import type { InputEntry, Inventory, Op, ViewState, YardProps } from '../types'
-import { EMPTY_INVENTORY, argvOf, askPromptOf, clicked, errorLinesOf, initialView, linesOf, parseInventory, reconcile, reduceKey, scrolled } from './model'
+import {
+  EMPTY_INVENTORY,
+  argvOf,
+  askPromptOf,
+  clicked,
+  errorLinesOf,
+  initialView,
+  linesOf,
+  parseInventory,
+  polishPromptOf,
+  reconcile,
+  reduceKey,
+  scrolled,
+} from './model'
 
 type $ = EngineInterface
 
@@ -11,6 +24,10 @@ const PANE = 'hunkyard-yard'
 const CLI_NOT_FOUND = "hunkyard CLI not found (set hunkyardBin in the plugin's options)"
 const ASK_GONE = 'This inbox item is gone; press r to reload.'
 const ASKED = 'Asked Claude about this inbox item.'
+const ASK_FAILED = 'Could not ask Claude about this inbox item.'
+const NOTHING_TO_POLISH = 'No rules of your own to polish here.'
+const ASKED_TO_POLISH = 'Asked Claude to polish these rules.'
+const POLISH_FAILED = 'Could not ask Claude to polish these rules.'
 
 const inventoryA = atom({ plugin: 'hunkyard-yard', key: 'inventory' } as const, EMPTY_INVENTORY)
 const viewA = atom({ plugin: 'hunkyard-yard', key: 'view' } as const, initialView(), { shape: 'view-2' })
@@ -78,7 +95,7 @@ function refusalOf(verb: string, run: ProcessRunResult): string {
   return `hunkyard preferences ${verb} failed${why ? `: ${why}` : ''}`
 }
 
-async function runOp($: $, op: Exclude<Op, { type: 'ask' | 'reload' }>) {
+async function runOp($: $, op: Exclude<Op, { type: 'ask' | 'polish' | 'reload' }>) {
   const argv = argvOf(op)
   let run: ProcessRunResult
   try {
@@ -94,17 +111,17 @@ async function runOp($: $, op: Exclude<Op, { type: 'ask' | 'reload' }>) {
   await load($)
 }
 
-function ask($: $, inventory: Inventory, suggestionKey: string) {
-  const text = askPromptOf(inventory, suggestionKey)
+/** Submits text as the person's prompt and toasts asked, or failed; without text it toasts why there is nothing to ask. */
+function ask($: $, text: string, nothing: string, asked: string, failed: string) {
   if (!text) {
-    $.ui.toast(ASK_GONE)
+    $.ui.toast(nothing)
     return
   }
   // Not awaited: a prompt submitted mid-turn may wait for that turn, whose
   // turn.complete reload waits behind this key.
   void $.prompt.submit({ text, asUser: true }).then(
-    () => $.ui.toast(ASKED),
-    () => $.ui.toast('Could not ask Claude about this inbox item.'),
+    () => $.ui.toast(asked),
+    () => $.ui.toast(failed),
   )
 }
 
@@ -151,7 +168,9 @@ async function apply($: $, decide: (view: ViewState, inventory: Inventory) => { 
   if (op.type === 'reload') {
     await load($)
   } else if (op.type === 'ask') {
-    ask($, inventory, op.key)
+    ask($, askPromptOf(inventory, op.key), ASK_GONE, ASKED, ASK_FAILED)
+  } else if (op.type === 'polish') {
+    ask($, polishPromptOf(inventory, op.scope), NOTHING_TO_POLISH, ASKED_TO_POLISH, POLISH_FAILED)
   } else {
     await runOp($, op)
   }

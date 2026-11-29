@@ -3,6 +3,7 @@
 // hint; the menu shows its menu label. Mirrors internal/yardtui/actions.go
 // and menu.go, less what the pane has no counterpart for: `Quit`, and
 // `Auto resolve` and `Resolve all`, where the pane has `A` to ask Claude.
+// The terminal's `P` runs a polish itself; the pane's asks Claude for one.
 
 import type { Inventory, InventoryRule, Suggestion, ViewState } from '../types'
 import {
@@ -252,6 +253,14 @@ export const ACTIONS: Action[] = [
     menu: 'Search',
     on: ['filter'],
     run: view => none({ ...view, mode: 'search', form: blankForm('search'), draft: view.search }),
+  },
+  {
+    key: 'P',
+    hint: 'polish',
+    menu: 'Polish',
+    on: ['filter'],
+    labels: view => ({ hint: 'polish', menu: `Polish: ${view.scopeFilter === '' ? 'all scopes' : repoShortName(view.scopeFilter)}` }),
+    run: view => ({ view, op: { type: 'polish', scope: view.scopeFilter } }),
   },
   { key: '1', hint: 'inbox', menu: '', on: ['anywhere'], run: view => none({ ...view, tab: 'inbox' }) },
   { key: '2', hint: 'rules', menu: '', on: ['anywhere'], run: view => none({ ...view, tab: 'rules' }) },

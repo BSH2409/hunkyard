@@ -126,7 +126,7 @@ Learned preferences and the Preference Yard run on macOS and Linux (including WS
 
 The canonical store is `${HUNKYARD_PREFERENCES_HOME:-$HOME/.agents}`, shared by both hosts. Clear durable instructions can become active preferences; uncertain reusable feedback stays pending. Task-specific edits are ignored. Generated personas preserve repository/global/source precedence and token budgets.
 
-Install the `hunkyard-preferences` skill separately (it replaces an older `learn-preferences` skill that Hunkyard installed):
+Install the `hunkyard-preferences` skill separately (it replaces an older `learn-preferences` skill that Hunkyard installed). The `hunkyard-preferences-polish` skill, which tidies the learned rules, comes with it:
 
 ```sh
 hunkyard install --global preferences
@@ -238,6 +238,7 @@ Every action is reachable three ways: its key, the actions menu, or the mouse. `
 | Rules | space, `m` | mark a rule; merge the marked rules |
 | Rules | `n` | new rule by hand: directive, scope (global or a repository, the scope filter's preselected), surfaces |
 | Rules | `t` `o` `f` `/` | filter by status, scope, surface; search |
+| Rules | `P` | polish the rules of the scope shown with a model (see below) |
 | Anywhere | enter | open the actions menu |
 | Anywhere | `1` `2`, `←` `→` or `h` `l` | Inbox, Rules |
 | Anywhere | `j` `k` or `↑` `↓`, pageup pagedown, home end | move |
@@ -278,11 +279,20 @@ While the model works, the right pane shows the item and the model's notes as th
 
 The prompt sends the item's rule texts, examples and observation excerpt to that CLI's model provider, as automatic maintenance does.
 
+`P` on the Rules tab polishes the rules: the same CLI reviews a whole scope's rules and proposes merging the ones that say the same thing and rewording the ones that break the rule-writing convention. It covers your own live rules of the scope the scope filter shows, whatever the other filters hide; imported and retired rules are left out. With the filter on all scopes it first says how many rules, scopes and model calls that is and asks, opening on No; `o` shows one scope to polish only that.
+
+The method is the `hunkyard-preferences-polish` skill, which `hunkyard install --global preferences` installs next to `hunkyard-preferences`, so an agent you ask to polish your preferences works the same way and recommends the commands for you to run. Every wording it proposes follows one convention, [How a preference rule is written](../integrations/preferences-polish/references/rule-writing.md), and auto resolve follows it too when it writes a merged or new directive: one imperative sentence for one behaviour, the condition first, the replacement named rather than a bare prohibition, specific enough to check in a diff, no emphasis words, nothing incidental. The convention also describes a prefer and avoid example, which rules do not store yet.
+
+Rules go to the model a scope at a time, at most 80 to a call, a larger scope in even parts. The pane shows which scopes the call covers and the model's notes as they arrive, and counts the calls when there are several. Then the Yard walks the proposals one at a time, each with its place (`2 of 7`): the rules it touches, the new wording, the scope when a merge changes it, and why. `y` applies it with the same merge or edit a key would run, `e` opens the merge form or the directive editor on the proposed wording first, `n` discards it, and `esc` stops the walk. Nothing is applied without `y`. A proposal for a rule that has gone since, or one that names rules or wording the Yard cannot use, is dropped. The footer ends with the tally, such as `Polish: 3 applied, 2 discarded, 1 dropped.`
+
+A polish sends the directives of the scope's rules, and for each rule what you said when it was learned, to that CLI's model provider.
+
 The two UIs differ in these ways:
 
 - The terminal quits with `q` or ctrl+c. The sidebar has no quit key; `/yard close` closes it.
 - The terminal leaves a form, the actions menu or help with esc. The sidebar uses ctrl+g or the button under them, because Escape never reaches a Claude Code pane.
 - The terminal's `A` runs the claude or codex CLI and can apply its decision, and the terminal has `*`. The sidebar's `A` asks this session's Claude about the selected item instead. Claude answers in the conversation and changes nothing; you apply its answer with the pane's keys.
+- The terminal's `P` runs that CLI and applies the proposals you confirm. The sidebar's `P` asks this session's Claude to polish the scope shown with the `hunkyard-preferences-polish` skill. Claude lists what it proposes and changes nothing.
 
 Both take the pointer and the wheel the same way.
 

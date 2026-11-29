@@ -15,7 +15,7 @@ export { reduceKey } from './keys'
 export { visibleRules } from './selection'
 export { errorLinesOf, frameOf, linesOf } from './lines'
 export { clicked, scrolled } from './pointer'
-export { argvOf, askPromptOf } from './commands'
+export { argvOf, askPromptOf, polishPromptOf } from './commands'
 
 export const EMPTY_INVENTORY: Inventory = {
   generation_id: '',
