@@ -23,7 +23,7 @@ var formTitles = map[formKind]string{
 
 var stepPrompts = map[formStep]string{
 	stepRetained: "keep which rule?", stepScope: "which scope?", stepSurfaces: "load on which surfaces?",
-	stepHost: "which AI?", stepModel: "which model?", stepEffort: "which effort?",
+	stepUse: "use for", stepHost: "which AI?", stepModel: "which model?", stepEffort: "which effort?",
 	stepExampleChoice: "change or remove?", stepPrefer: "the way the rule asks for", stepAvoid: "the way the rule replaces",
 }
 
@@ -33,6 +33,9 @@ func (m Model) formLines(width, rows int) []line {
 	title := formTitles[m.form.kind]
 	if m.form.step.isExample() {
 		title = formTitles[formExample]
+	}
+	if m.form.kind == formAdviser {
+		title = m.form.adviserTitle()
 	}
 	if prompt := stepPrompts[m.form.step]; prompt != "" {
 		title += " · " + prompt
@@ -159,7 +162,7 @@ func (m Model) choiceLines(rows int) []line {
 	texts := []string{}
 	notes, unavailable := map[int]string{}, map[int]bool{} // dim words after a row; rows that cannot be chosen
 	switch f.step {
-	case stepHost, stepModel, stepEffort:
+	case stepUse, stepHost, stepModel, stepEffort:
 		texts, notes, unavailable = m.adviserChoices()
 	case stepRetained:
 		for _, id := range f.members {

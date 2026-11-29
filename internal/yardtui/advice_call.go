@@ -28,8 +28,8 @@ const (
 // for Advise and Polish, which read on the call's goroutine.
 type advisingStore struct {
 	*preferences.Store
-	installed []string                               // the adviser CLIs on PATH
-	save      func(host, model, effort string) error // writes the setting
+	installed []string                                                      // the adviser CLIs on PATH
+	save      func(use config.AdviserUse, host, model, effort string) error // writes the setting
 	// advise and polish are Store.Advise and Store.Polish, except in tests.
 	advise func(context.Context, preferences.Adviser, string, func(preferences.AdviceEvent)) (preferences.Advice, error)
 	polish func(context.Context, preferences.Adviser, preferences.PolishScope, func(preferences.AdviceEvent)) (preferences.PolishResult, error)
@@ -62,22 +62,25 @@ func (s *advisingStore) AdviserLabel() (string, error) {
 	return adviser.Label(), nil
 }
 
-func (s *advisingStore) AdviserSetup() (preferences.Adviser, []string) {
-	adviser, _ := s.current()
-	return adviser, slices.Clone(s.installed)
+func (s *advisingStore) AdviserSetup() (resolve, polish preferences.Adviser, installed []string) {
+	resolve, _ = s.current()
+	polish, _ = s.polishAdviser()
+	return resolve, polish, slices.Clone(s.installed)
 }
 
-func (s *advisingStore) SwitchAdviser(adviser preferences.Adviser) error {
+func (s *advisingStore) SwitchAdviser(use config.AdviserUse, adviser preferences.Adviser) error {
 	if !slices.Contains(s.installed, adviser.Host) {
 		return errors.New(adviser.Host + " is not installed")
 	}
-	if err := s.save(adviser.Host, adviser.Model, adviser.Effort); err != nil {
+	if err := s.save(use, adviser.Host, adviser.Model, adviser.Effort); err != nil {
 		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.adviser, s.problem = adviser, nil
-	s.setting = s.setting.Switched(adviser.Host, adviser.Model, adviser.Effort)
+	if use != config.AdviserForPolish {
+		s.adviser, s.problem = adviser, nil
+	}
+	s.setting = s.setting.Switched(use, adviser.Host, adviser.Model, adviser.Effort)
 	return nil
 }
 

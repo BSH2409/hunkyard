@@ -202,7 +202,7 @@ func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struc
 	} else {
 		s.model.adviserLabel = label
 	}
-	s.model.adviser, s.model.installedHosts = c.AdviserSetup()
+	s.model.adviser, s.model.polishAdviser, s.model.installedHosts = c.AdviserSetup()
 	s.model.polishAdviserLabel, _ = c.PolishAdviserLabel()
 	for {
 		// A click hits the frame it was made on: the one drawn at this size.
@@ -281,10 +281,9 @@ func (s *session) apply(effect *Effect, draw func()) (quit bool) {
 			}
 			s.model, effect = s.model.LoggedIn(err)
 		case effectChooseAdviser:
-			err := s.c.SwitchAdviser(effect.Adviser)
-			label, _ := s.c.AdviserLabel()
-			s.model, effect = s.model.AdviserChosen(effect.Adviser, label, err)
-			s.model.polishAdviserLabel, _ = s.c.PolishAdviserLabel()
+			err := s.c.SwitchAdviser(effect.AdviserFor, effect.Adviser)
+			resolve, polish, _ := s.c.AdviserSetup()
+			s.model, effect = s.model.AdviserChosen(effect.AdviserFor, resolve, polish, err)
 		default:
 			if s.model.resolve.phase == resolveSettling {
 				draw()

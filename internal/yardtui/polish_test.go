@@ -774,14 +774,14 @@ func TestAdvisingStorePolishAdviser(t *testing.T) {
 			var scope preferences.PolishScope
 			store := &advisingStore{
 				installed: tc.installed, setting: tc.setting,
-				save: func(string, string, string) error { return nil },
+				save: func(config.AdviserUse, string, string, string) error { return nil },
 				polish: func(_ context.Context, adviser preferences.Adviser, polished preferences.PolishScope, _ func(preferences.AdviceEvent)) (preferences.PolishResult, error) {
 					ran, scope = adviser, polished
 					return preferences.PolishResult{Rules: 3}, nil
 				},
 			}
 			if tc.switched != nil {
-				if err := store.SwitchAdviser(*tc.switched); err != nil {
+				if err := store.SwitchAdviser(config.AdviserForResolve, *tc.switched); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -815,7 +815,7 @@ func TestLoopPolishesWithThePolishAdviserAfterASwitch(t *testing.T) {
 		installed: []string{"claude", "codex"},
 		adviser:   sonnetMedium,
 		setting:   config.PreferencesAdviser{Host: "claude", Model: "claude-sonnet-5-5", Effort: "medium"},
-		save:      func(string, string, string) error { return nil },
+		save:      func(config.AdviserUse, string, string, string) error { return nil },
 		polish: func(_ context.Context, adviser preferences.Adviser, _ preferences.PolishScope, _ func(preferences.AdviceEvent)) (preferences.PolishResult, error) {
 			ran <- adviser
 			return preferences.PolishResult{Rules: 4}, nil
@@ -830,10 +830,10 @@ func TestLoopPolishesWithThePolishAdviserAfterASwitch(t *testing.T) {
 	}
 	out.waitFor(t, "Polishing with claude · claude-opus-5-5 · high")
 	out.waitFor(t, "LEFT AS IS")
-	for _, key := range keys("j M down enter enter enter") {
+	for _, key := range keys("j M down enter down enter enter enter") {
 		keyInput <- key
 	}
-	out.waitFor(t, "Auto resolve now uses codex · gpt-6.2-sol · medium.")
+	out.waitFor(t, "Auto resolve now uses codex · gpt-6.2-sol · medium; Polish uses codex · gpt-6.2-sol · high.")
 	keyInput <- Key{Rune: 'P'}
 	out.waitFor(t, "Polishing with codex · gpt-6.2-sol · high")
 	out.waitFor(t, "LEFT AS IS")

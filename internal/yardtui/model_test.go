@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
 
@@ -462,12 +463,12 @@ func (f *fakeCurator) AdviserLabel() (string, error) {
 	return f.adviserLabel, f.adviserErr
 }
 
-func (f *fakeCurator) AdviserSetup() (preferences.Adviser, []string) {
-	return preferences.Adviser{}, nil
+func (f *fakeCurator) AdviserSetup() (preferences.Adviser, preferences.Adviser, []string) {
+	return preferences.Adviser{}, preferences.Adviser{}, nil
 }
 
-func (f *fakeCurator) SwitchAdviser(adviser preferences.Adviser) error {
-	_, err := f.record("SwitchAdviser", adviser)
+func (f *fakeCurator) SwitchAdviser(use config.AdviserUse, adviser preferences.Adviser) error {
+	_, err := f.record("SwitchAdviser", use, adviser)
 	return err
 }
 

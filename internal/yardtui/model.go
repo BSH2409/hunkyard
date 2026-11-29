@@ -99,8 +99,10 @@ type Model struct {
 	adviserProblem string
 	adviser        preferences.Adviser
 	installedHosts []string
-	// polishAdviserLabel names the model CLI Polish runs: the same CLI with
-	// the polish job's model and effort. The loop sets it with the others.
+	// polishAdviser is the adviser Polish runs, and polishAdviserLabel names
+	// it: the same CLI with the polish job's model and effort. The loop
+	// sets them with the others.
+	polishAdviser      preferences.Adviser
 	polishAdviserLabel string
 	// afterLogin is what to press once the login a failed run asked for is
 	// done.

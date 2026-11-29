@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
 
@@ -25,12 +26,13 @@ type Curator interface {
 	// PolishAdviserLabel names the CLI Polish runs, or says why there is
 	// none.
 	PolishAdviserLabel() (string, error)
-	// AdviserSetup is what the AI and model picker starts from: the adviser
-	// Advise runs (zero when there is none) and the adviser CLIs installed.
-	AdviserSetup() (current preferences.Adviser, installed []string)
-	// SwitchAdviser saves adviser as the auto-resolve setting and has Advise
-	// run it from then on; when it fails, nothing changes.
-	SwitchAdviser(adviser preferences.Adviser) error
+	// AdviserSetup is what the AI and model picker starts from: the
+	// advisers Advise and Polish run (zero when there is none) and the
+	// adviser CLIs installed.
+	AdviserSetup() (resolve, polish preferences.Adviser, installed []string)
+	// SwitchAdviser saves adviser as the setting of the jobs use names and
+	// has them run it from then on; when it fails, nothing changes.
+	SwitchAdviser(use config.AdviserUse, adviser preferences.Adviser) error
 	AcceptRule(id string) (preferences.CurationResult, error)
 	PinRule(id string) (preferences.CurationResult, error)
 	UnpinRule(id string) (preferences.CurationResult, error)
@@ -71,7 +73,8 @@ const (
 	effectAdvise     EffectKind = "advise"
 	effectStopAdvice EffectKind = "stop advice"
 	effectLogin      EffectKind = "log in"
-	// The loop saves Adviser as the auto-resolve setting and switches to it.
+	// The loop saves Adviser as the setting of the jobs AdviserFor names
+	// and switches them to it.
 	effectChooseAdviser EffectKind = "choose adviser"
 )
 
@@ -88,6 +91,7 @@ type Effect struct {
 	NewRule       preferences.ObservationRule
 	SuggestionKey string
 	Adviser       preferences.Adviser
+	AdviserFor    config.AdviserUse
 }
 
 type curation struct {

@@ -8,6 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
 
@@ -36,6 +37,7 @@ const (
 	stepSurfaces formStep = "surfaces"
 	stepConfirm  formStep = "confirm"
 	// The AI and model picker's choosers; its model id field is stepText.
+	stepUse    formStep = "use"
 	stepHost   formStep = "host"
 	stepModel  formStep = "model"
 	stepEffort formStep = "effort"
@@ -82,6 +84,7 @@ type form struct {
 	// merge; the text step starts from it instead of the kept rule's.
 	proposedDirective string
 	adviser           preferences.Adviser // the AI and model picker's choice so far
+	adviserFor        config.AdviserUse   // the jobs the picker's choice is for
 	// exampleSteps adds the prefer and avoid steps after the wording;
 	// exampleDraft prefills them and holds what they confirm. example is
 	// the change the form ends with: nil leaves the rule's example.

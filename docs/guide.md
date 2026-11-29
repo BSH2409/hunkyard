@@ -243,7 +243,7 @@ Every action is reachable three ways: its key, the actions menu, or the mouse. `
 | Anywhere | enter | open the actions menu |
 | Anywhere | `1` `2`, `←` `→` or `h` `l` | Inbox, Rules |
 | Anywhere | `j` `k` or `↑` `↓`, pageup pagedown, home end | move |
-| Anywhere | `M` | choose the AI, model and effort auto resolve runs (see below) |
+| Anywhere | `M` | choose the AI, model and effort auto resolve and Polish run (see below) |
 | Anywhere | `r` `?` `q` | reload, help, quit |
 | In a form | enter, esc | confirm, leave the form |
 
@@ -268,9 +268,9 @@ Every part is optional. Without `host` the Yard uses the first of `claude` and `
 | Auto resolve: one small decision per item, while you watch | `claude-sonnet-5-5`, `medium` | `gpt-6.2-sol`, `medium` |
 | Polish: reviews a whole scope's rules | `claude-opus-5-5`, `high` | `gpt-6.2-sol`, `high` |
 
-`M` (or **AI and model** in the actions menu) chooses from inside the Yard, in three steps that each open on the current value: the AI (one not installed is dimmed and cannot be chosen), the model (the known models, the default marked, and **Other…** for any model id of letters, digits, `.`, `-`, `_` and `:`), and the effort (`low`, `medium` or `high`). Enter on the effort writes `preferences_adviser` to `~/.hunkyard.config.json`, keeping every other key, and the next `A` uses it; the footer says `Auto resolve now uses claude · claude-sonnet-5-5 · medium.` `esc` at any step leaves the setting as it was. `M` is refused while an auto resolve runs. Help (`?`) shows the current choice on its last lines.
+`M` (or **AI and model** in the actions menu) chooses from inside the Yard. The first step, **Use for**, says which jobs the choice is for: **Auto resolve and Polish** (selected first), **Auto resolve only** or **Polish only**. Then come the AI (one not installed is dimmed and cannot be chosen), the model (the known models, **Other…** for any model id of letters, digits, `.`, `-`, `_` and `:`) and the effort (`low`, `medium` or `high`). Each step opens on what the chosen job runs now; for both jobs, on what auto resolve runs. A model or effort that is the job's default is marked `default`; for both jobs, where the two defaults differ, each is marked `default for auto resolve` or `default for polish`. Both jobs share one AI, so **Polish only** skips the AI step and its title names the AI Polish runs on.
 
-`M` sets the auto-resolve model only. Polish runs on the same AI with its own default unless you set `preferences_adviser.polish` in the file; when `M` changes the AI, a polish model set there for the other AI is dropped.
+Enter on the effort writes `preferences_adviser` to `~/.hunkyard.config.json`, keeping every other key, and the Yard switches at once. For both jobs it sets `host`, `model` and `effort` and the same model and effort under `polish`; for auto resolve only it sets `host`, `model` and `effort` and leaves `polish` (except a polish model of the old AI when the AI changes); for Polish only it sets `polish` alone. The footer names what changed: `Auto resolve and Polish now use claude · claude-fable-5-2 · medium.`, `Auto resolve now uses …`, or `Polish now uses …`; when a choice for auto resolve alone moves to another AI, it adds what Polish now uses there. `esc` at any step leaves the setting as it was. `M` is refused while an auto resolve runs. Help (`?`) shows both choices on its last lines, `auto resolve: …` and `polish: …`.
 
 While the model works, the right pane shows the item and the model's notes as they arrive. What happens next depends on the decision:
 

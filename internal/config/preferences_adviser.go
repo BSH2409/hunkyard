@@ -79,14 +79,33 @@ func (p PreferencesAdviser) For(job AdviserJob, host string) AdviserModel {
 	return chosen
 }
 
-// Switched is p with host, model and effort as its auto-resolve part. The
-// polish part stays, except a polish model when the host changes, since it
-// names a model of the other CLI.
-func (p PreferencesAdviser) Switched(host, model, effort string) PreferencesAdviser {
-	if p.Host != host {
-		p.Polish.Model = ""
+// AdviserUse is which jobs a choice of AI, model and effort is for.
+type AdviserUse string
+
+const (
+	AdviserForBoth    AdviserUse = "both"
+	AdviserForResolve AdviserUse = "resolve"
+	AdviserForPolish  AdviserUse = "polish"
+)
+
+// Switched is p with host, model and effort chosen for use. Both jobs set
+// the auto-resolve part and the polish part. Auto resolve alone keeps the
+// polish part, except a polish model when the host changes, since it names
+// a model of the other CLI. Polish alone sets only the polish part: the
+// jobs share one host, which it leaves as it is.
+func (p PreferencesAdviser) Switched(use AdviserUse, host, model, effort string) PreferencesAdviser {
+	switch use {
+	case AdviserForPolish:
+		p.Polish = AdviserModel{Model: model, Effort: effort}
+	case AdviserForBoth:
+		p.Host, p.Model, p.Effort = host, model, effort
+		p.Polish = AdviserModel{Model: model, Effort: effort}
+	default:
+		if p.Host != host {
+			p.Polish.Model = ""
+		}
+		p.Host, p.Model, p.Effort = host, model, effort
 	}
-	p.Host, p.Model, p.Effort = host, model, effort
 	return p
 }
 
@@ -133,11 +152,14 @@ func checkedAdviser(p PreferencesAdviser, path string) PreferencesAdviser {
 	return p
 }
 
-// SavePreferencesAdviser writes host, model and effort as the auto-resolve
-// part of preferences_adviser in the global config, keeping every other
-// key, as Switched does.
-func SavePreferencesAdviser(host, model, effort string) error {
+// SavePreferencesAdviser writes host, model and effort for use into
+// preferences_adviser in the global config, as Switched does, keeping every
+// other key. Polish alone runs on the host already set, so a different one
+// is refused.
+func SavePreferencesAdviser(use AdviserUse, host, model, effort string) error {
 	switch {
+	case !slices.Contains([]AdviserUse{AdviserForBoth, AdviserForResolve, AdviserForPolish}, use):
+		return fmt.Errorf("unknown use %q; choose both, resolve or polish", use)
 	case !slices.Contains(AdviserHosts, host):
 		return fmt.Errorf("unknown AI %q; choose claude or codex", host)
 	case !ValidAdviserModel(model):
@@ -151,7 +173,10 @@ func SavePreferencesAdviser(host, model, effort string) error {
 		if json.Unmarshal(m["preferences_adviser"], &setting) != nil {
 			setting = PreferencesAdviser{}
 		}
-		data, err := json.Marshal(setting.Switched(host, model, effort))
+		if use == AdviserForPolish && setting.Host != "" && setting.Host != host {
+			return fmt.Errorf("polish runs on %s, the AI auto resolve uses; choose both jobs to change it", setting.Host)
+		}
+		data, err := json.Marshal(setting.Switched(use, host, model, effort))
 		if err != nil {
 			return err
 		}
