@@ -113,50 +113,83 @@ func TestAuditAcceptsExamples(t *testing.T) {
 }
 
 func TestMaintenanceKeepsTheExample(t *testing.T) {
-	proposed := func(r rule, directive string, supersedes ...string) map[string]any {
-		return map[string]any{"id": r["id"], "directive": directive, "scope": r["scope"], "surfaces": r["surfaces"], "load_tier": nil, "origin": r["origin"], "source_pack": nil, "source_ref": nil, "supersedes": append([]string{}, supersedes...), "conflicts_with": []string{}}
+	proposed := func(r rule, directive string, example any, supersedes ...string) map[string]any {
+		fields := map[string]any{"id": r["id"], "directive": directive, "scope": r["scope"], "surfaces": r["surfaces"], "load_tier": nil, "origin": r["origin"], "source_pack": nil, "source_ref": nil, "supersedes": append([]string{}, supersedes...), "conflicts_with": []string{}}
+		if example != nil {
+			fields["example"] = example
+		}
+		return fields
 	}
 	action := func(kind, reason string, id any, targets []string, rewritten map[string]any) map[string]any {
 		return map[string]any{"type": kind, "reason_code": reason, "observation_ids": []string{}, "rule_id": id, "target_rule_ids": targets, "source_ref": nil, "proposed_rule": rewritten}
 	}
-	tests := []struct {
+	actions := []struct {
 		name   string
-		action func(kept, other rule) map[string]any
+		action func(kept, other rule, example any) map[string]any
 	}{
-		{"refine", func(kept, _ rule) map[string]any {
-			return action("refine_rule", "too_vague", kept["id"], []string{textField(kept["id"])}, proposed(kept, "Start boolean method names with has."))
+		{"refine", func(kept, _ rule, example any) map[string]any {
+			return action("refine_rule", "too_vague", kept["id"], []string{textField(kept["id"])}, proposed(kept, "Start boolean method names with has.", example))
 		}},
-		{"merge", func(kept, other rule) map[string]any {
-			return action("merge_rules", "duplicate", kept["id"], []string{textField(kept["id"]), textField(other["id"])}, proposed(kept, "Start boolean method names with has.", textField(other["id"])))
+		{"merge", func(kept, other rule, example any) map[string]any {
+			return action("merge_rules", "duplicate", kept["id"], []string{textField(kept["id"]), textField(other["id"])}, proposed(kept, "Start boolean method names with has.", example, textField(other["id"])))
 		}},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			s := testStore(t)
-			kept := withExample(candidateRule("Start boolean method names with has.", "global", "", "ruby"), goodExample)
-			other := candidateRule("Name predicates with has.", "global", "", "ruby")
-			seedRules(t, s, kept, other)
-			batch, _, err := s.buildMaintenanceBatch(false)
-			if err != nil {
-				t.Fatal(err)
-			}
-			validated, err := validateProposal(singleActionProposal(t, batch, tt.action(kept, other)), batch)
-			if err != nil {
-				t.Fatal(err)
-			}
-			applied, err := applyProposal(validated, batch)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, r := range applied.rules.rules {
-				if r["id"] == kept["id"] {
-					if got := ruleExampleOf(r); got == nil || *got != goodExample {
-						t.Fatalf("example = %+v", got)
-					}
-					return
+	// A model shown each rule's example may copy it, or another, into the
+	// rule it proposes; maintenance ignores it and keeps the stored one.
+	examples := []struct {
+		name    string
+		example any
+	}{
+		{"without an example", nil},
+		{"echoing the example", map[string]any{"prefer": goodExample.Prefer, "avoid": goodExample.Avoid}},
+		{"with another example", map[string]any{"prefer": "def empty?", "avoid": "def check_empty"}},
+		{"removing the example", map[string]any{}},
+		{"with an example that is no example", "has_x?"},
+	}
+	for _, a := range actions {
+		for _, e := range examples {
+			t.Run(a.name+" "+e.name, func(t *testing.T) {
+				s := testStore(t)
+				kept := withExample(candidateRule("Start boolean method names with has.", "global", "", "ruby"), goodExample)
+				other := candidateRule("Name predicates with has.", "global", "", "ruby")
+				seedRules(t, s, kept, other)
+				batch, _, err := s.buildMaintenanceBatch(false)
+				if err != nil {
+					t.Fatal(err)
 				}
-			}
-			t.Fatal("the kept rule is gone")
-		})
+				validated, err := validateProposal(singleActionProposal(t, batch, a.action(kept, other, e.example)), batch)
+				if err != nil {
+					t.Fatal(err)
+				}
+				applied, err := applyProposal(validated, batch)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, r := range applied.rules.rules {
+					if r["id"] == kept["id"] {
+						if got := ruleExampleOf(r); got == nil || *got != goodExample {
+							t.Fatalf("example = %+v", got)
+						}
+						return
+					}
+				}
+				t.Fatal("the kept rule is gone")
+			})
+		}
+	}
+}
+
+func TestMaintenanceProposalRefusesOtherUnknownRuleFields(t *testing.T) {
+	s := testStore(t)
+	kept := candidateRule("Start boolean method names with has.", "global", "", "ruby")
+	seedRules(t, s, kept)
+	batch, _, err := s.buildMaintenanceBatch(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rewritten := map[string]any{"id": kept["id"], "directive": "Start boolean method names with has.", "scope": kept["scope"], "surfaces": kept["surfaces"], "load_tier": nil, "origin": kept["origin"], "source_pack": nil, "source_ref": nil, "supersedes": []string{}, "conflicts_with": []string{}, "pinned_at": "2026-08-19T12:00:00Z"}
+	refine := map[string]any{"type": "refine_rule", "reason_code": "too_vague", "observation_ids": []string{}, "rule_id": kept["id"], "target_rule_ids": []string{textField(kept["id"])}, "source_ref": nil, "proposed_rule": rewritten}
+	if _, err := validateProposal(singleActionProposal(t, batch, refine), batch); err == nil || !strings.Contains(err.Error(), "pinned_at") {
+		t.Fatalf("validate = %v, want the unknown field refused", err)
 	}
 }

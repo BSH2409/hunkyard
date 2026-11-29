@@ -174,6 +174,10 @@ func parseProposal(input []byte) (map[string]any, error) {
 			}
 		}
 		if action["proposed_rule"] != nil {
+			// Maintenance neither sets nor drops a rule's example. The batch
+			// shows each rule's example, so a model may copy it into the rule
+			// it proposes; that copy is ignored rather than the proposal refused.
+			delete(record(action["proposed_rule"]), "example")
 			if err := validateProposedRule(action["proposed_rule"]); err != nil {
 				return nil, err
 			}

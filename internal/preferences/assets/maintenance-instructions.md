@@ -45,6 +45,7 @@ ignore_observation uses observations, a null rule_id, empty targets, null source
 create_rule uses observations, a new rule_id matching proposed_rule.id, empty targets, null source_ref, and a personal proposed_rule. create_rule must use origin inferred.
 confirm_rule uses observations, an existing rule_id, empty targets, null source_ref, and null proposed_rule. confirm_rule targets only compatible non-dormant personal rules; never confirm source_pack, dormant, conflicted, or superseded rules.
 Rewrites of existing personal rules preserve their current origin. All personal proposed rules use null load_tier, source_pack, and source_ref.
+Maintenance keeps every rule's `example` as it is, so never include an `example` field in a proposed rule.
 Every proposed directive must be a normalized imperative between 1 and 240 characters.
 The observation_ids, target_rule_ids, surfaces, supersedes, and conflicts_with arrays must contain unique values. New unrelated rules use empty supersedes and conflicts_with arrays.
 A global scope always uses a null repo_key. Create a repository-scoped rule only when every cited observation has the same non-null valid repo_key, and copy that key exactly. A new inferred global rule requires observations from at least two distinct non-null repository keys. If neither scope is supported, do not create a rule: confirm a compatible existing legacy seed or ignore the observation as duplicate or too_vague.
