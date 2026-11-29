@@ -9,6 +9,10 @@ import (
 	"time"
 )
 
+// writeDebounce is how long scheduleWrite waits before writing; a variable
+// so a test can keep a write pending for as long as it needs.
+var writeDebounce = 200 * time.Millisecond
+
 // scheduleWrite debounces writes to disk.
 // scheduleWrite must be called with s.mu held.
 func (s *Session) scheduleWrite() {
@@ -17,7 +21,7 @@ func (s *Session) scheduleWrite() {
 		s.writeTimer.Stop()
 	}
 	gen := s.writeGen
-	s.writeTimer = time.AfterFunc(200*time.Millisecond, func() {
+	s.writeTimer = time.AfterFunc(writeDebounce, func() {
 		// Serialize debounced writes with ClearAllComments so a stale
 		// in-flight write cannot recreate the review file after we've
 		// deleted it. ClearAllComments bumps writeGen under writeMu, so
