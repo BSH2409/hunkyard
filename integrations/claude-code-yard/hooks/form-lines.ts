@@ -3,7 +3,7 @@
 // target. Mirrors internal/yardtui/form_view.go.
 
 import type { Form, Inventory, ViewState } from '../types'
-import { SURFACE_MODES, TEXT_MODES, choiceCount, ruleById, scopeName } from './selection'
+import { EXAMPLE_CHOICES, EXAMPLE_LIMIT, EXAMPLE_MODES, SURFACE_MODES, TEXT_MODES, choiceCount, ruleById, scopeName } from './selection'
 import { type Drawn, clickable, flat, hardWrap, labelled, plain, windowStart, wrap } from './text'
 
 const FORM_TITLES: Record<Form['kind'], string> = {
@@ -14,6 +14,7 @@ const FORM_TITLES: Record<Form['kind'], string> = {
   retire: 'Retire rule',
   merge: 'Merge rules',
   create: 'New rule',
+  example: 'Example',
 }
 
 const STEP_PROMPTS: Partial<Record<ViewState['mode'], string>> = {
@@ -23,6 +24,9 @@ const STEP_PROMPTS: Partial<Record<ViewState['mode'], string>> = {
   newRuleScope: 'which scope?',
   surfaces: 'load on which surfaces?',
   newRuleSurfaces: 'load on which surfaces?',
+  exampleChoice: 'change or remove?',
+  examplePrefer: 'the way the rule asks for',
+  exampleAvoid: 'the way the rule replaces',
 }
 
 /** The answers in chooser order (CONFIRM_YES, CONFIRM_NO), each with the key it gives. */
@@ -43,6 +47,13 @@ export function formLines(view: ViewState, inventory: Inventory, form: Form, wid
 }
 
 function formBody(view: ViewState, inventory: Inventory, form: Form, width: number, rows: number): Drawn[] {
+  if (EXAMPLE_MODES.has(view.mode)) {
+    const label = view.mode === 'examplePrefer' ? 'prefer' : 'avoid'
+    const field = plain(hardWrap(`${label}: ${view.draft}█`, width))
+    const counter = `${[...view.draft.trim().replace(/\s+/g, ' ')].length}/${EXAMPLE_LIMIT}`
+    if (rows > field.length) field.push({ text: ' '.repeat(Math.max(0, width - counter.length)) + counter, tone: 'dim' })
+    return field.slice(-Math.max(1, rows))
+  }
   if (TEXT_MODES.has(view.mode)) {
     const label = view.mode === 'search' ? 'search' : 'directive'
     return plain(hardWrap(`${label}: ${view.draft}█`, width).slice(-Math.max(1, rows)))
@@ -71,6 +82,8 @@ function choiceLines(view: ViewState, inventory: Inventory, form: Form, rows: nu
   let texts: string[]
   if (view.mode === 'mergeRetain') {
     texts = form.members.map(id => flat(ruleById(inventory, id)?.directive ?? id))
+  } else if (view.mode === 'exampleChoice') {
+    texts = [...EXAMPLE_CHOICES]
   } else if (SURFACE_MODES.has(view.mode)) {
     texts = form.options.map(option => (form.checked.includes(option) ? '[x] ' : '[ ] ') + option)
   } else {

@@ -43,6 +43,19 @@ describe('argvOf', () => {
     ],
     ['edit directive', { type: 'edit', id: 'r1', directive: 'New text' }, ['edit', 'r1', '--directive', 'New text']],
     ['edit surfaces', { type: 'edit', id: 'r1', surfaces: ['ruby', 'rails'] }, ['edit', 'r1', '--surface', 'ruby', '--surface', 'rails']],
+    ['edit an example', { type: 'edit', id: 'r1', example: { prefer: 'has_x?', avoid: 'x?' } }, ['edit', 'r1', '--prefer', 'has_x?', '--avoid', 'x?']],
+    ['edit removing the example', { type: 'edit', id: 'r1', noExample: true }, ['edit', 'r1', '--no-example']],
+    [
+      'merge with an example',
+      { type: 'merge', into: 'a', from: ['b'], example: { prefer: 'has_x?', avoid: 'x?' } },
+      ['merge', '--into', 'a', '--from', 'b', '--prefer', 'has_x?', '--avoid', 'x?'],
+    ],
+    ['merge removing the example', { type: 'merge', into: 'a', from: ['b'], noExample: true }, ['merge', '--into', 'a', '--from', 'b', '--no-example']],
+    [
+      'create with an example',
+      { type: 'create', from: 'obs-1', directive: 'Use tabs', scope: 'global', surfaces: ['ruby'], example: { prefer: 'a', avoid: 'b' } },
+      ['create', '--from', 'obs-1', '--directive', 'Use tabs', '--scope', 'global', '--surface', 'ruby', '--prefer', 'a', '--avoid', 'b'],
+    ],
     ['separate', { type: 'separate', ids: ['a', 'b'] }, ['separate', 'a', 'b']],
     [
       'create',
@@ -483,5 +496,52 @@ describe('polishPromptOf', () => {
     expect(polishPromptOf(fixture(), 'falcon-0123456789ab')).toBe('')
     const imported = { ...fixture(), rules: fixture().rules.map(rule => ({ ...rule, is_editable: false })) }
     expect(polishPromptOf(imported, '')).toBe('')
+  })
+})
+
+describe('the example form', () => {
+  const withExample = (): Inventory => {
+    const inventory = fixture()
+    inventory.rules = inventory.rules.map(one => (one.id === 'r-dormant' ? { ...one, example: { prefer: 'has_x?', avoid: 'x?' } } : one))
+    return inventory
+  }
+  const cases: { name: string; keys: string[]; op?: Op | null; mode?: ViewState['mode']; draft?: string; message?: string }[] = [
+    { name: 'a rule without one starts on prefer', keys: keys('2 E'), mode: 'examplePrefer', draft: '' },
+    { name: 'a rule with one asks first', keys: keys('2 j E'), mode: 'exampleChoice' },
+    { name: 'changing prefills prefer', keys: keys('2 j E enter'), mode: 'examplePrefer', draft: 'has_x?' },
+    { name: 'then avoid', keys: keys('2 j E enter enter'), mode: 'exampleAvoid', draft: 'x?' },
+    { name: 'set', keys: [...keys('2 E'), ...typed('can_x?'), 'enter', ...typed('x_ok?'), 'enter'], op: { type: 'edit', id: 'r-cand', example: { prefer: 'can_x?', avoid: 'x_ok?' } }, mode: 'browse' },
+    { name: 'replace', keys: [...keys('2 j E enter backspace'), ...typed('!'), ...keys('enter enter')], op: { type: 'edit', id: 'r-dormant', example: { prefer: 'has_x!', avoid: 'x?' } } },
+    { name: 'remove', keys: keys('2 j E j enter'), op: { type: 'edit', id: 'r-dormant', noExample: true }, mode: 'browse' },
+    { name: 'cancel', keys: keys('2 j E enter esc'), op: null, mode: 'browse' },
+    { name: 'an empty side', keys: keys('2 E enter'), message: 'The prefer side cannot be empty.', mode: 'examplePrefer' },
+    { name: 'a side too long', keys: [...keys('2 E'), ...typed('x'.repeat(161)), 'enter'], message: 'The prefer side can be at most 160 characters.', mode: 'examplePrefer' },
+    { name: 'an imported rule', keys: keys('2 j j j j j j E'), message: 'read-only', mode: 'browse' },
+  ]
+  for (const tc of cases) {
+    test(tc.name, () => {
+      const { view, op } = press(withExample(), tc.keys)
+      if (tc.op !== undefined) expect(op).toEqual(tc.op)
+      if (tc.mode) expect(view.mode).toBe(tc.mode)
+      if (tc.draft !== undefined) expect(view.draft).toBe(tc.draft)
+      if (tc.message) expect(view.message).toContain(tc.message)
+    })
+  }
+
+  test('the prefer step shows its counter and the title', () => {
+    const text = linesOf(press(withExample(), [...keys('2 E'), ...typed('has_x?')]).view, withExample(), 48, 30)
+      .map(line => line.text)
+      .join('\n')
+    expect(text).toContain('Example · the way the rule asks for')
+    expect(text).toContain('prefer: has_x?█')
+    expect(text).toContain('6/160')
+  })
+
+  test('the choice lists change and remove', () => {
+    const text = linesOf(press(withExample(), keys('2 j E')).view, withExample(), 48, 30)
+      .map(line => line.text)
+      .join('\n')
+    expect(text).toContain('▸ Change the example')
+    expect(text).toContain('Remove the example')
   })
 })

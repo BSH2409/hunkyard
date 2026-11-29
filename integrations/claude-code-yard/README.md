@@ -41,7 +41,10 @@ The pane opens on the Inbox. Each row says what the item is: its kind
 (`STALE` with its age), the scope it touches (the first, and `+1` for each
 other), and the first rule's directive or the observation's words. The
 detail shows each rule of a conflict or duplicate as a block with a dim line
-of its scope, status and how often it was seen.
+of its scope, status and how often it was seen. On the Rules tab a rule's
+detail shows its example, when it has one, as a `prefer` row and an `avoid`
+row under the directive, and what you originally said under `said`: that is
+evidence for the rule, not its example.
 
 `enter` opens the actions menu under the selected item's detail: one row per
 action the item takes now, with its key at the right, then a rule and the
@@ -71,6 +74,7 @@ Keys on the selected rule (Rules tab):
 | `a` | accept a candidate or dormant rule |
 | `g` | rescope: global, or one repository |
 | `e` | edit the directive |
+| `E` | set the example: prefer, then avoid, each one line of at most 160 characters; on a rule with an example, first change or remove it |
 | `s` | choose the surfaces it loads on |
 | `p` | pin, or unpin |
 | `x` | retire (asks y / n) |
@@ -113,9 +117,9 @@ change the rules; you apply its answer with the pane's keys.
 scope with the `hunkyard-preferences-polish` skill (install it with
 `hunkyard install --global preferences`, or with the hunkyard plugin). The
 skill has Claude read the rules, judge each against one rule-writing
-convention, and list the merges and rewordings it proposes with the command
-for each. It changes nothing: you apply what you agree with from the pane
-(`e` edits a directive, space and `m` merge).
+convention, and list the merges, rewordings and example changes it proposes
+with the command for each. It changes nothing: you apply what you agree with
+from the pane (`e` edits a directive, `E` the example, space and `m` merge).
 
 ## Decisions go through the hunkyard CLI
 

@@ -15,6 +15,7 @@ import {
   none,
   scopeIndex,
   startCreate,
+  startExample,
   startMarkedMerge,
   startMerge,
   toggled,
@@ -158,6 +159,14 @@ export const ACTIONS: Action[] = [
     on: ['rule'],
     refusal: ruleRefusal('e'),
     run: withRule((view, _, rule) => none({ ...view, mode: 'editDirective', form: { ...blankForm('edit'), ruleId: rule.id }, draft: rule.directive })),
+  },
+  {
+    key: 'E',
+    hint: 'example',
+    menu: 'Example',
+    on: ['rule'],
+    refusal: ruleRefusal('E'),
+    run: withRule((view, _, rule) => none(startExample(view, rule))),
   },
   {
     key: 's',

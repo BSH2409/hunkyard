@@ -1,8 +1,20 @@
 // The forms: how each one opens, the keys of its steps, and the operation
 // its last step decides. Mirrors internal/yardtui/forms.go.
 
-import type { Form, FormKind, Inventory, Mode, Op, Scope, ViewState } from '../types'
-import { SURFACE_MODES, TEXT_MODES, choiceCount, observationById, ruleById, sameScope, scopeChoices, scopeOf, sortedUnique } from './selection'
+import type { Form, FormKind, Inventory, InventoryRule, Mode, Op, Scope, ViewState } from '../types'
+import {
+  EXAMPLE_LIMIT,
+  EXAMPLE_MODES,
+  SURFACE_MODES,
+  TEXT_MODES,
+  choiceCount,
+  observationById,
+  ruleById,
+  sameScope,
+  scopeChoices,
+  scopeOf,
+  sortedUnique,
+} from './selection'
 
 export type Result = { view: ViewState; op: Op | null }
 
@@ -26,7 +38,21 @@ const DECLINED: Partial<Record<FormKind, string>> = {
 }
 
 export function blankForm(kind: FormKind): Form {
-  return { kind, ruleId: '', observationId: '', members: [], retainedId: '', scopes: [], options: [], checked: [], choice: 0, directive: '', scope: null, fromMarks: false }
+  return {
+    kind,
+    ruleId: '',
+    observationId: '',
+    members: [],
+    retainedId: '',
+    scopes: [],
+    options: [],
+    checked: [],
+    choice: 0,
+    directive: '',
+    scope: null,
+    fromMarks: false,
+    exampleDraft: { prefer: '', avoid: '' },
+  }
 }
 
 const closed = (view: ViewState): ViewState => ({ ...view, mode: 'browse', form: null, draft: '' })
@@ -72,7 +98,11 @@ function reduceEditor(view: ViewState, inventory: Inventory, key: string): Resul
 /** Confirms the current step: ends the form with an op or moves it to its next step. */
 function advance(view: ViewState, inventory: Inventory, form: Form): Result {
   const directive = view.draft.trim()
-  if (TEXT_MODES.has(view.mode) && view.mode !== 'search' && directive === '') {
+  if (EXAMPLE_MODES.has(view.mode)) {
+    const side = view.mode === 'examplePrefer' ? 'prefer' : 'avoid'
+    if (directive === '') return none({ ...view, message: `The ${side} side cannot be empty.` })
+    if ([...flatDraft(view.draft)].length > EXAMPLE_LIMIT) return none({ ...view, message: `The ${side} side can be at most ${EXAMPLE_LIMIT} characters.` })
+  } else if (TEXT_MODES.has(view.mode) && view.mode !== 'search' && directive === '') {
     return none({ ...view, message: 'A directive cannot be empty.' })
   }
   if (SURFACE_MODES.has(view.mode) && form.checked.length === 0) {
@@ -110,6 +140,13 @@ function advance(view: ViewState, inventory: Inventory, form: Form): Result {
       return next('newRuleSurfaces', { scope: form.scopes[form.choice]!, choice: 0 })
     case 'newRuleSurfaces':
       return next('confirm', { choice: CONFIRM_NO })
+    case 'exampleChoice':
+      if (form.choice === EXAMPLE_REMOVE) return finished(view, { type: 'edit', id: form.ruleId, noExample: true })
+      return none({ ...view, mode: 'examplePrefer', draft: form.exampleDraft.prefer })
+    case 'examplePrefer':
+      return none({ ...view, mode: 'exampleAvoid', form: { ...form, exampleDraft: { ...form.exampleDraft, prefer: directive } }, draft: form.exampleDraft.avoid })
+    case 'exampleAvoid':
+      return finished(view, { type: 'edit', id: form.ruleId, example: { prefer: form.exampleDraft.prefer, avoid: directive } })
   }
 
   switch (form.kind) {
@@ -137,7 +174,24 @@ function mergeOp(inventory: Inventory, form: Form): Op {
 
 const repoKeyOf = (scope: Scope) => (scope.kind === 'repository' ? { repoKey: scope.repoKey } : {})
 
+/** Whitespace runs count as one space, as the engine counts a side. */
+const flatDraft = (text: string) => text.trim().replace(/\s+/g, ' ')
+
 // ── Opening a form ──────────────────────────────────────────────────────
+
+/** The example choice's Remove row. */
+const EXAMPLE_REMOVE = 1
+
+/** E: the prefer step prefilled from the rule's example, after a choice between changing and removing it when the rule has one. */
+export function startExample(view: ViewState, rule: InventoryRule): ViewState {
+  const exampleDraft = rule.example ? { ...rule.example } : { prefer: '', avoid: '' }
+  return {
+    ...view,
+    mode: rule.example ? 'exampleChoice' : 'examplePrefer',
+    draft: exampleDraft.prefer,
+    form: { ...blankForm('example'), ruleId: rule.id, exampleDraft },
+  }
+}
 
 export function startMarkedMerge(view: ViewState, inventory: Inventory): ViewState {
   const members = inventory.rules.filter(rule => view.marked.includes(rule.id)).map(rule => rule.id)

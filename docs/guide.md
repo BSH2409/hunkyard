@@ -231,6 +231,7 @@ Every action is reachable three ways: its key, the actions menu, or the mouse. `
 | Rules | `a` | accept a candidate or dormant rule |
 | Rules | `g` | rescope: global, or one repository |
 | Rules | `e` | edit the directive |
+| Rules | `E` | set the example: prefer, then avoid; on a rule with one, change or remove it first |
 | Rules | `s` | choose the surfaces it loads on |
 | Rules | `p` | pin, or unpin |
 | Rules | `x` | retire |
@@ -247,6 +248,8 @@ Every action is reachable three ways: its key, the actions menu, or the mouse. `
 | In a form | enter, esc | confirm, leave the form |
 
 A confirmation, such as the one retire asks for, is a Yes / No chooser that opens on No: `↑` `↓` and enter choose, and `y` and `n` answer at once.
+
+A rule may carry one example, as the [rule-writing convention](../integrations/preferences-polish/references/rule-writing.md) describes it: a `prefer` line that follows the rule and an `avoid` line that does what the rule replaces, each one line of at most 160 characters with generic names and no private names, paths or data. Give a rule one only when its pattern is easier to show than to say. Agents see it: the persona files, and the rules loaded during a session, show it under the directive as `  prefer: …` and `  avoid: …`, and it counts toward the core budget. A rule's detail shows it as `prefer` and `avoid` rows under the directive; what you originally said is listed under `said`, as evidence for the rule that is never rewritten. `E` sets the example: a prefer step, then an avoid step, each prefilled from the current example and counting its characters; on a rule that has one, it first asks whether to change or remove it. A rule you add by hand with `n` starts without one; add it with `E`. From the CLI, `edit RULE_ID --prefer T --avoid T` (both or neither) sets it and `edit RULE_ID --no-example` removes it; `merge` takes the same flags, and `create` takes `--prefer` and `--avoid`. A merge keeps the kept rule's example unless it gives one. Daily maintenance neither sets nor removes an example.
 
 The mouse is on by default. A click does what the key it stands for does: click a tab to show it, a row to select it and the selected row again to open the actions menu, a rule of a conflict to select it, a footer hint to press its key, a menu row to run it, a chooser row to select it (click it again to choose it), a checklist row to toggle it, and Yes or No to answer. A click anywhere closes help; a click on nothing does nothing. The wheel over the list moves the selection three rows a notch. While the mouse is on, hold Shift (Option in macOS Terminal and iTerm) to select text; `hunkyard preferences yard --no-mouse` leaves the mouse to the terminal.
 
@@ -273,19 +276,20 @@ While the model works, the right pane shows the item and the model's notes as th
 
 - Keep separate, ignore and accept apply by themselves. With `*` they are listed at the top of the pane and the run moves on.
 - Merge, keep one, retire and new rule are shown as a proposal: `y` applies it, `e` opens it in the merge or new-rule form to change the wording first (merge and new rule only), and `n` discards it. With `*` the run waits at each proposal.
+- A merge or a new rule may come with an example when the model finds the pattern easier to show than to say. The proposal shows it as `prefer` and `avoid` rows, and `e` asks for both after the wording. An example the Yard cannot use (two lines, too long, private details) is dropped and the proposal says `example dropped:` and why; the rest of the proposal stands.
 - The model may leave an item as it is; the pane says why.
 
 `esc` stops a run and ends the CLI process; nothing half-applied remains. When a `*` run ends, the footer counts what was applied, discarded and left as is. An error (no CLI, not logged in, no usable decision) shows in the pane as one sentence and stops the run. When the CLI is not logged in or its login has expired, `l` runs its login command in the same terminal: the Yard steps aside, the login prints its link, and the Yard returns when it finishes.
 
-The prompt sends the item's rule texts, examples and observation excerpt to that CLI's model provider, as automatic maintenance does.
+The prompt sends the item's rule texts, their examples, what you said and the observation excerpt to that CLI's model provider, as automatic maintenance does.
 
-`P` on the Rules tab polishes the rules: the same AI, with the Polish model and effort of the table above, reviews a whole scope's rules and proposes merging the ones that say the same thing and rewording the ones that break the rule-writing convention. The pane's title names the model it runs. It covers your own live rules of the scope the scope filter shows, whatever the other filters hide; imported and retired rules are left out. With the filter on all scopes it first says how many rules, scopes and model calls that is and asks, opening on No; `o` shows one scope to polish only that.
+`P` on the Rules tab polishes the rules: the same AI, with the Polish model and effort of the table above, reviews a whole scope's rules and proposes merging the ones that say the same thing, rewording the ones that break the rule-writing convention, and adding, replacing or removing a rule's example. The pane's title names the model it runs. It covers your own live rules of the scope the scope filter shows, whatever the other filters hide; imported and retired rules are left out. With the filter on all scopes it first says how many rules, scopes and model calls that is and asks, opening on No; `o` shows one scope to polish only that.
 
-The method is the `hunkyard-preferences-polish` skill, which `hunkyard install --global preferences` installs next to `hunkyard-preferences`, so an agent you ask to polish your preferences works the same way and recommends the commands for you to run. Every wording it proposes follows one convention, [How a preference rule is written](../integrations/preferences-polish/references/rule-writing.md), and auto resolve follows it too when it writes a merged or new directive: one imperative sentence for one behaviour, the condition first, the replacement named rather than a bare prohibition, specific enough to check in a diff, no emphasis words, nothing incidental. The convention also describes a prefer and avoid example, which rules do not store yet.
+The method is the `hunkyard-preferences-polish` skill, which `hunkyard install --global preferences` installs next to `hunkyard-preferences`, so an agent you ask to polish your preferences works the same way and recommends the commands for you to run. Every wording it proposes follows one convention, [How a preference rule is written](../integrations/preferences-polish/references/rule-writing.md), and auto resolve follows it too when it writes a merged or new directive: one imperative sentence for one behaviour, the condition first, the replacement named rather than a bare prohibition, specific enough to check in a diff, no emphasis words, nothing incidental. It also says when a rule gets a prefer and avoid example, and both proposers follow that too.
 
-Rules go to the model a scope at a time, at most 80 to a call, a larger scope in even parts. The pane shows which scopes the call covers and the model's notes as they arrive, and counts the calls when there are several. Then the Yard walks the proposals one at a time, each with its place (`2 of 7`): the rules it touches, the new wording, the scope when a merge changes it, and why. `y` applies it with the same merge or edit a key would run, `e` opens the merge form or the directive editor on the proposed wording first, `n` discards it, and `esc` stops the walk. Nothing is applied without `y`. A proposal for a rule that has gone since, or one that names rules or wording the Yard cannot use, is dropped. The footer ends with the tally, such as `Polish: 3 applied, 2 discarded, 1 dropped.` When the CLI is not logged in, `l` logs it in here, as for auto resolve, and `P` starts the polish again.
+Rules go to the model a scope at a time, at most 80 to a call, a larger scope in even parts. The pane shows which scopes the call covers and the model's notes as they arrive, and counts the calls when there are several. Then the Yard walks the proposals one at a time, each with its place (`2 of 7`): the rules it touches, the new wording, the example as `prefer` and `avoid` rows when it gives or removes one, the scope when a merge changes it, and why. An example comes with a merge or a rewording, or by itself (`PROPOSAL  example`) for a rule whose wording is fine; an invalid one is dropped from its merge or rewording with an `example dropped:` note. `y` applies it with the same merge or edit a key would run, `e` opens the merge form, the directive editor or the example form on what it proposes first (the example steps follow the wording), `n` discards it, and `esc` stops the walk. Nothing is applied without `y`. A proposal for a rule that has gone since, or one that names rules or wording the Yard cannot use, is dropped. The footer ends with the tally, such as `Polish: 3 applied, 2 discarded, 1 dropped.` When the CLI is not logged in, `l` logs it in here, as for auto resolve, and `P` starts the polish again.
 
-A polish sends the directives of the scope's rules, and for each rule what you said when it was learned, to that CLI's model provider.
+A polish sends the directives of the scope's rules, and for each rule its example and what you said when it was learned, to that CLI's model provider.
 
 The two UIs differ in these ways:
 
@@ -308,20 +312,20 @@ What each decision does:
 | Retire | `retire RULE_ID` | Stops applying the rule; its evidence is kept. |
 | Restore | `restore RULE_ID` | Undoes your retire; status is recomputed. |
 | Rescope | `rescope RULE_ID --scope global\|repository [--repo-key K \| --cwd DIR]` | Moves the rule in place and keeps its ID. Refused when a live rule with the same directive exists at the target scope. |
-| Edit | `edit RULE_ID [--directive T] [--surface S]...` | Rewrites the directive (at most 240 characters) or the surfaces in place. |
-| Merge | `merge --into RULE_ID --from RULE_ID... [--directive T] [--scope S] [--surface S]...` | The kept rule takes the observations of all of them; the others are superseded and their guards move to it. |
+| Edit | `edit RULE_ID [--directive T] [--surface S]... [--prefer T --avoid T \| --no-example]` | Rewrites the directive (at most 240 characters), the surfaces or the example in place. |
+| Merge | `merge --into RULE_ID --from RULE_ID... [--directive T] [--scope S] [--surface S]... [--prefer T --avoid T \| --no-example]` | The kept rule takes the observations of all of them and keeps its example unless the merge gives one; the others are superseded and their guards move to it. |
 | Resolve | `resolve RULE_ID` | Keeps this rule and retires the personal rules it conflicted with; an imported one is superseded by it instead. |
 | Separate | `separate RULE_ID RULE_ID...` | Records that the rules are not duplicates, so the suggestion goes away. |
 | Ignore | `ignore OBSERVATION_ID` | Marks a pending observation processed with no rule. |
-| Create | `create --from OBSERVATION_ID --directive T --scope S --surface S...` | Creates an explicit rule with that observation as its evidence. |
+| Create | `create --from OBSERVATION_ID --directive T --scope S --surface S... [--prefer T --avoid T]` | Creates an explicit rule with that observation as its evidence. |
 
 No decision counts as evidence: observation and session counts stay as they were. An agent may run `list`, `accept`, `pin`, `restore`, `separate`, `ignore` and `create`. The preference hook refuses `merge`, `resolve`, `edit`, `rescope`, `unpin` and `retire` from an agent, because they can stop a rule applying; run those yourself, in a Yard or with `! hunkyard preferences …` in the CLI.
 
 Keep three things in mind:
 
 - Pins and separations bind daily maintenance. It will not merge away, supersede, quarantine or rescope a pinned rule, or merge rules you kept separate. Accept, rescope and edit do not bind it.
-- A pin is refused when the scope's `core.md` would then exceed its 600-token budget and drop a core rule. The refusal says how full the budget is.
-- Upgrading is one-way for the store. Once it holds an accepted or pinned rule, an older `hunkyard` binary cannot read it.
+- A pin is refused when the scope's `core.md` would then exceed its 600-token budget and drop a core rule, and so is an example for a core rule that would. Examples count toward the budget. The refusal says how full the budget is.
+- Upgrading is one-way for the store. Once it holds an accepted or pinned rule, or a rule with an example, an older `hunkyard` binary cannot read it.
 
 ### Live mode and HTML preview
 

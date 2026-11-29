@@ -3,7 +3,7 @@
 // prompts that ask the session's model to judge an inbox item or to polish
 // the rules of a scope.
 
-import type { Inventory, InventoryRule, Op, Suggestion } from '../types'
+import type { ExampleChange, Inventory, InventoryRule, Op, Suggestion } from '../types'
 import { KIND_LABELS, observationById, repoShortName, ruleById, scopeName } from './selection'
 import { plural } from './text'
 
@@ -11,11 +11,14 @@ const scopeFlags = (scope: 'global' | 'repository', repoKey?: string) => ['--sco
 
 const surfaceFlags = (surfaces: string[]) => surfaces.flatMap(surface => ['--surface', surface])
 
+const exampleFlags = (change: ExampleChange) =>
+  change.example ? ['--prefer', change.example.prefer, '--avoid', change.example.avoid] : change.noExample ? ['--no-example'] : []
+
 /** The arguments after `hunkyard preferences` that run op. */
 export function argvOf(op: Exclude<Op, { type: 'ask' | 'polish' | 'reload' }>): string[] {
   switch (op.type) {
     case 'edit':
-      return ['edit', op.id, ...(op.directive !== undefined ? ['--directive', op.directive] : []), ...surfaceFlags(op.surfaces ?? [])]
+      return ['edit', op.id, ...(op.directive !== undefined ? ['--directive', op.directive] : []), ...surfaceFlags(op.surfaces ?? []), ...exampleFlags(op)]
     case 'rescope':
       return ['rescope', op.id, ...scopeFlags(op.scope, op.repoKey)]
     case 'merge':
@@ -26,11 +29,12 @@ export function argvOf(op: Exclude<Op, { type: 'ask' | 'polish' | 'reload' }>): 
         ...op.from.flatMap(id => ['--from', id]),
         ...(op.directive !== undefined ? ['--directive', op.directive] : []),
         ...(op.scope ? scopeFlags(op.scope, op.repoKey) : []),
+        ...exampleFlags(op),
       ]
     case 'separate':
       return ['separate', ...op.ids]
     case 'create':
-      return ['create', '--from', op.from, '--directive', op.directive, ...scopeFlags(op.scope, op.repoKey), ...surfaceFlags(op.surfaces)]
+      return ['create', '--from', op.from, '--directive', op.directive, ...scopeFlags(op.scope, op.repoKey), ...surfaceFlags(op.surfaces), ...exampleFlags(op)]
   }
   return [op.type, op.id]
 }

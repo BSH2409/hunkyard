@@ -20,7 +20,10 @@ export type InventoryRule = {
   sessions: number
   repositories: number
   explicit: number
+  /** What the developer said: evidence for the rule, not its example. */
   examples: string[]
+  /** The rule's example, which agents read under the directive; absent when it has none. */
+  example?: RuleExample
   conflicts_with: string[]
   /** Set on a rule merged into another; a rule the user retired has none. */
   superseded_by?: string
@@ -28,6 +31,9 @@ export type InventoryRule = {
   created_at: string
   updated_at: string
 }
+
+/** A rule's example: one line that follows the rule and one it replaces. */
+export type RuleExample = { prefer: string; avoid: string }
 
 export type InventoryObservation = {
   id: string
@@ -96,12 +102,15 @@ export type Mode =
   | 'newRuleDirective'
   | 'newRuleScope'
   | 'newRuleSurfaces'
+  | 'exampleChoice'
+  | 'examplePrefer'
+  | 'exampleAvoid'
   | 'help'
 
 /** A scope choice; repoKey is '' for global. */
 export type Scope = { kind: 'global' | 'repository'; repoKey: string }
 
-export type FormKind = 'search' | 'edit' | 'surfaces' | 'rescope' | 'retire' | 'merge' | 'create'
+export type FormKind = 'search' | 'edit' | 'surfaces' | 'rescope' | 'retire' | 'merge' | 'create' | 'example'
 
 /** The open form. Fields a kind does not use keep their empty value. */
 export type Form = {
@@ -128,6 +137,8 @@ export type Form = {
   scope: Scope | null
   /** A merge of marked rules clears the marks. */
   fromMarks: boolean
+  /** example: prefills the prefer and avoid steps and holds the prefer side once confirmed. */
+  exampleDraft: RuleExample
 }
 
 export type ViewState = {
@@ -156,14 +167,17 @@ export type ViewState = {
   message: string
 }
 
+/** How an edit or merge changes the rule's example: absent keeps it, `example` sets it, `noExample` removes it. */
+export type ExampleChange = { example?: RuleExample; noExample?: boolean }
+
 /** A decision the model made; the pane runs it as a `hunkyard preferences` command. */
 export type Op =
   | { type: 'accept' | 'pin' | 'unpin' | 'retire' | 'restore' | 'resolve' | 'ignore'; id: string }
-  | { type: 'edit'; id: string; directive?: string; surfaces?: string[] }
+  | ({ type: 'edit'; id: string; directive?: string; surfaces?: string[] } & ExampleChange)
   | { type: 'rescope'; id: string; scope: 'global' | 'repository'; repoKey?: string }
-  | { type: 'merge'; into: string; from: string[]; directive?: string; scope?: 'global' | 'repository'; repoKey?: string }
+  | ({ type: 'merge'; into: string; from: string[]; directive?: string; scope?: 'global' | 'repository'; repoKey?: string } & ExampleChange)
   | { type: 'separate'; ids: string[] }
-  | { type: 'create'; from: string; directive: string; scope: 'global' | 'repository'; repoKey?: string; surfaces: string[] }
+  | { type: 'create'; from: string; directive: string; scope: 'global' | 'repository'; repoKey?: string; surfaces: string[]; example?: RuleExample }
   | { type: 'ask'; key: string }
   /** Ask Claude to polish the rules of a scope: '' is every scope, 'global', or a repository key. */
   | { type: 'polish'; scope: string }

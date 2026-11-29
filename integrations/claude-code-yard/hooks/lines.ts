@@ -258,8 +258,10 @@ function ruleDetail(rule: InventoryRule, width: number): Drawn[] {
   ]
   if (rule.guard_ids.length > 0) fields.push(['guards', String(rule.guard_ids.length)])
   if (rule.conflicts_with.length > 0) fields.push(['conflicts', String(rule.conflicts_with.length)])
-  for (const example of rule.examples.slice(0, MAX_EXAMPLES)) fields.push(['example', flat(example)])
-  return [...plain(wrap(rule.directive, width)), { text: '' }, ...fields.flatMap(([label, value]) => labelled(label, value, width))]
+  // What the developer said is evidence for the rule, not its example.
+  for (const example of rule.examples.slice(0, MAX_EXAMPLES)) fields.push(['said', flat(example)])
+  const example = rule.example ? [...labelled('prefer', rule.example.prefer, width), ...labelled('avoid', rule.example.avoid, width)] : []
+  return [...plain(wrap(rule.directive, width)), ...example, { text: '' }, ...fields.flatMap(([label, value]) => labelled(label, value, width))]
 }
 
 /** "scope · status · seen 3× in 2 sessions · 1 explicit", in parts. */

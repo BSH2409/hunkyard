@@ -86,7 +86,16 @@ export function repoShortName(repoKey: string): string {
 export const sortedUnique = (values: readonly string[]) => [...new Set(values)].sort()
 
 /** Modes whose keys type into the draft. */
-export const TEXT_MODES = new Set<Mode>(['search', 'editDirective', 'mergeDirective', 'newRuleDirective'])
+export const TEXT_MODES = new Set<Mode>(['search', 'editDirective', 'mergeDirective', 'newRuleDirective', 'examplePrefer', 'exampleAvoid'])
+
+/** The text modes of an example's two sides, each up to EXAMPLE_LIMIT characters. */
+export const EXAMPLE_MODES = new Set<Mode>(['examplePrefer', 'exampleAvoid'])
+
+/** The most characters one side of an example may have (preferences.MaxExampleRunes). */
+export const EXAMPLE_LIMIT = 160
+
+/** The example form's choice, in chooser order. */
+export const EXAMPLE_CHOICES = ['Change the example', 'Remove the example']
 
 /** Modes that show a surfaces checklist. */
 export const SURFACE_MODES = new Set<Mode>(['surfaces', 'newRuleSurfaces'])
@@ -95,6 +104,7 @@ export const SURFACE_MODES = new Set<Mode>(['surfaces', 'newRuleSurfaces'])
 export function choiceCount(mode: Mode, form: Form): number {
   if (mode === 'confirm') return 2
   if (mode === 'mergeRetain') return form.members.length
+  if (mode === 'exampleChoice') return EXAMPLE_CHOICES.length
   if (SURFACE_MODES.has(mode)) return form.options.length
   return form.scopes.length
 }

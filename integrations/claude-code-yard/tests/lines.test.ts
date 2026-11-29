@@ -202,6 +202,7 @@ describe('every mode fits', () => {
     ['a rescope', keys('2 g')],
     ['a surfaces checklist', keys('2 s')],
     ['an edit', keys('2 e')],
+    ['an example', [...keys('2 E'), ...typed(LONG + LONG)]],
     ['a retire chooser', keys('2 x')],
     ['a merge chooser', keys('2 space j space m enter enter enter')],
     ['help', keys('?')],
@@ -227,5 +228,27 @@ describe('every mode fits', () => {
       const lines = draw(wordy(), keys('2 enter end'), columns, rows)
       expect(lines.find(line => line.tone === 'cursor' && line.text.includes('Help'))).toBeDefined()
     }
+  })
+})
+
+describe('the rule detail', () => {
+  const inventory = (): Inventory => {
+    const one = fixture()
+    one.rules = one.rules.map(r => (r.id === 'r-cand' ? { ...r, examples: ['use has for booleans'], example: { prefer: 'has_x?', avoid: 'x?' } } : r))
+    return one
+  }
+
+  test('shows the example under the directive and labels what the developer said', () => {
+    const text = shown(linesOf(press(inventory(), keys('2')).view, inventory(), 48, 30))
+    expect(text).toContain('prefer    has_x?')
+    expect(text).toContain('avoid     x?')
+    expect(text).toContain('said      use has for booleans')
+    expect(text).not.toContain('example   use has')
+  })
+
+  test('a rule without an example has no prefer or avoid row', () => {
+    const text = shown(linesOf(press(fixture(), keys('2')).view, fixture(), 48, 30))
+    expect(text).not.toContain('prefer    ')
+    expect(text).not.toContain('avoid     ')
   })
 })
