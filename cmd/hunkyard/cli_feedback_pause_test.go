@@ -70,16 +70,34 @@ func TestWaiterErrorsWithoutPausedMarker(t *testing.T) {
 	}
 }
 
-func TestOneShotAwaitReportsPaused(t *testing.T) {
-	pausedReview(t)
-	var alive atomic.Bool
-	fakeLiveness(t, &alive)
-	var out bytes.Buffer
-	if err := feedbackCommand(context.Background(), []string{"await", "--session", pausedKey, "--json"}, &out); err != nil {
-		t.Fatalf("await on a paused review: %v", err)
-	}
-	if !strings.Contains(out.String(), `"status":"paused"`) || !strings.Contains(out.String(), "hunkyard --session "+pausedKey) {
-		t.Fatalf("output = %s", out.String())
+// A paused review is reported to --once; a following await (the default)
+// waits through the pause and, when its budget runs out first, prints pending.
+func TestAwaitOnAPausedReview(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"once reports paused", []string{"--once"}, `"status":"paused"`},
+		{"default waits", []string{"--max-wait", "50ms"}, `"status":"pending"`},
+		{"follow waits", []string{"--follow", "--max-wait", "50ms"}, `"status":"pending"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pausedReview(t)
+			var alive atomic.Bool
+			fakeLiveness(t, &alive)
+			var out bytes.Buffer
+			args := append([]string{"await", "--session", pausedKey, "--json"}, tc.args...)
+			if err := feedbackCommand(context.Background(), args, &out); err != nil {
+				t.Fatalf("await on a paused review: %v", err)
+			}
+			if !strings.Contains(out.String(), tc.want) {
+				t.Fatalf("output = %s, want %s", out.String(), tc.want)
+			}
+			if tc.want == `"status":"paused"` && !strings.Contains(out.String(), "hunkyard --session "+pausedKey) {
+				t.Fatalf("output = %s", out.String())
+			}
+		})
 	}
 }
 

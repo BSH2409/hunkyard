@@ -32,7 +32,17 @@ func runFeedbackClient(entry SessionEntry, key string) error {
 	if response.StatusCode != 200 {
 		return fmt.Errorf("cannot await published feedback (HTTP %d)", response.StatusCode)
 	}
-	_, err = io.Copy(os.Stdout, io.LimitReader(response.Body, 32<<20))
+	content, err := io.ReadAll(io.LimitReader(response.Body, 32<<20))
+	if err != nil {
+		return err
+	}
+	// A review still open after the first wait tells the agent the one
+	// command that keeps waiting, so it does not relaunch or poll.
+	result := feedback.PendingResult(content, key)
+	if !bytes.Equal(result, content) && bytes.HasSuffix(content, []byte("\n")) {
+		result = append(result, '\n')
+	}
+	_, err = os.Stdout.Write(result)
 	return err
 }
 

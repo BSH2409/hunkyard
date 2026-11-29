@@ -88,17 +88,38 @@ func runFeedback(args []string) {
 	clicmd.Exit(feedbackCommand(ctx, args, os.Stdout))
 }
 
+// reportPending tells an await caller the review is still open, and how to
+// keep waiting without paying a model call per bounded wait.
+func reportPending(out io.Writer, key string, content []byte, jsonOutput bool) error {
+	if jsonOutput {
+		_, err := fmt.Fprintln(out, string(feedback.PendingResult(content, key)))
+		return err
+	}
+	_, err := fmt.Fprintf(out, "Review pending: feedback is not published yet. Run this once in the background and wait for it to finish (do not poll or loop; every repeated wait costs a model call):\n%s\n", feedback.AwaitCommand(key))
+	return err
+}
+
+// feedbackUsage is the one-line usage shared by the error and the help text.
+const feedbackUsage = "usage: hunkyard feedback <await|learn|ack> --session ID [--once] [--timeout 45s] [--max-wait 9m] [--batch ID] [--decisions FILE] [--json]"
+
+// defaultMaxWait ends a following wait with a pending result before Claude
+// Code stops a background command (at 10 minutes, with SIGTERM), so the agent
+// gets a completed task with the command to run next instead of a killed one.
+const defaultMaxWait = 9 * time.Minute
+
 //nolint:gocyclo // The flat bridge dispatcher validates owner, batch, timeout, and decision flags together.
 func feedbackCommand(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: hunkyard feedback <await|learn|ack> --session ID [--timeout 45s] [--follow] [--batch ID] [--json]")
+		return errors.New(feedbackUsage)
 	}
 	action := args[0]
 	flags := flag.NewFlagSet("feedback "+action, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	key := flags.String("session", "", "review session ID")
 	timeout := flags.Duration("timeout", 45*time.Second, "maximum wait per request")
-	follow := flags.Bool("follow", false, "keep waiting silently until feedback is published (await only)")
+	followFlag := flags.Bool("follow", false, "keep waiting until feedback is published (the await default)")
+	once := flags.Bool("once", false, "wait one request and print pending when it times out (await only)")
+	maxWait := flags.Duration("max-wait", defaultMaxWait, "total wait before a following await prints pending (0: no limit)")
 	decisionsFile := flags.String("decisions", "", "Local JSON classification file")
 	batch := flags.String("batch", "", "publication batch ID")
 	jsonOutput := flags.Bool("json", false, "structured output")
@@ -111,14 +132,42 @@ func feedbackCommand(ctx context.Context, args []string, out io.Writer) error {
 	if *timeout <= 0 || *timeout > 45*time.Second {
 		return fmt.Errorf("timeout must be greater than zero and at most 45s")
 	}
-	if *follow && action != "await" {
+	if *followFlag && action != "await" {
 		return fmt.Errorf("--follow is only supported for await")
+	}
+	if *once && action != "await" {
+		return fmt.Errorf("--once is only supported for await")
+	}
+	if *once && *followFlag {
+		return fmt.Errorf("--once and --follow cannot be combined")
+	}
+	set := map[string]bool{}
+	flags.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	if set["max-wait"] && (action != "await" || *once) {
+		return fmt.Errorf("--max-wait is only supported for a following await")
+	}
+	if *maxWait < 0 {
+		return fmt.Errorf("--max-wait must not be negative")
+	}
+	// An await keeps waiting until feedback is published unless the caller
+	// asked for a single bounded wait (--once, or the old --follow=false).
+	follow := action == "await" && !*once && (*followFlag || !set["follow"])
+	// A following wait ends with a pending result when its budget runs out
+	// or it is stopped (Ctrl+C, or a host's time limit), never silently.
+	waitCtx := ctx
+	if follow && *maxWait > 0 {
+		var cancelWait context.CancelFunc
+		waitCtx, cancelWait = context.WithTimeout(ctx, *maxWait)
+		defer cancelWait()
 	}
 	// A waiter that starts while the review is paused is handed the resumed
 	// daemon, which may still be initializing: it gets the same bounded wait
 	// as one that reconnects after a pause.
 	_, startedPaused := session.PausedReviewDir(*key)
-	entry, err := liveDaemonOrWaitForResume(ctx, *key, *follow)
+	entry, err := liveDaemonOrWaitForResume(waitCtx, *key, follow)
+	if follow && waitCtx.Err() != nil {
+		return reportWaitEnded(out, *key, *jsonOutput)
+	}
 	if errors.Is(err, errReviewPaused) {
 		if action == "await" {
 			return reportPaused(out, *key, *jsonOutput)
@@ -170,19 +219,22 @@ func feedbackCommand(ctx context.Context, args []string, out io.Writer) error {
 		initWaitsLeft = resumeInitWaits
 	}
 	for {
-		requestCtx, cancel := context.WithTimeout(ctx, *timeout+5*time.Second)
+		requestCtx, cancel := context.WithTimeout(waitCtx, *timeout+5*time.Second)
 		resp, err := daemon.OwnerRequest(requestCtx, entry, *key, method, path, strings.NewReader(body))
 		if err != nil {
 			cancel()
 			// A follow waiter rides through a pause: wait for the resume and
 			// reconnect to the new daemon. The same daemon failing again is a
 			// real error, not a pause.
-			if *follow && ctx.Err() == nil {
-				if next, resumeErr := liveDaemonOrWaitForResume(ctx, *key, true); resumeErr == nil && !sameDaemon(next, entry) {
+			if follow && waitCtx.Err() == nil {
+				if next, resumeErr := liveDaemonOrWaitForResume(waitCtx, *key, true); resumeErr == nil && !sameDaemon(next, entry) {
 					entry = next
 					initWaitsLeft = resumeInitWaits
 					continue
 				}
+			}
+			if follow && waitCtx.Err() != nil {
+				return reportWaitEnded(out, *key, *jsonOutput)
 			}
 			return err
 		}
@@ -190,16 +242,19 @@ func feedbackCommand(ctx context.Context, args []string, out io.Writer) error {
 		resp.Body.Close()
 		cancel()
 		if err != nil {
+			if follow && waitCtx.Err() != nil {
+				return reportWaitEnded(out, *key, *jsonOutput)
+			}
 			return err
 		}
 		// A daemon that just resumed answers 503 until its session is ready;
 		// a follow waiter gives it a bounded while rather than giving up. A
 		// 503 from the daemon it was already talking to is a real error.
-		if resp.StatusCode == http.StatusServiceUnavailable && *follow && initWaitsLeft > 0 {
+		if resp.StatusCode == http.StatusServiceUnavailable && follow && initWaitsLeft > 0 {
 			initWaitsLeft--
 			select {
-			case <-ctx.Done():
-				return ctx.Err()
+			case <-waitCtx.Done():
+				return reportWaitEnded(out, *key, *jsonOutput)
 			case <-time.After(readyPollInterval):
 			}
 			continue
@@ -214,12 +269,12 @@ func feedbackCommand(ctx context.Context, args []string, out io.Writer) error {
 		var result struct {
 			Status string `json:"status"`
 		}
-		if *follow || !*jsonOutput {
+		if action == "await" || !*jsonOutput {
 			if err := json.Unmarshal(content, &result); err != nil {
 				return fmt.Errorf("invalid feedback response")
 			}
 		}
-		if *follow {
+		if follow {
 			switch result.Status {
 			case "pending":
 				continue
@@ -228,11 +283,19 @@ func feedbackCommand(ctx context.Context, args []string, out io.Writer) error {
 				return fmt.Errorf("invalid feedback response status %q", result.Status)
 			}
 		}
-		if result.Status == "pending" && !*jsonOutput {
-			_, err = fmt.Fprintf(out, "Review pending. Reconnect with: hunkyard feedback await --session %s --json\n", *key)
-		} else {
-			_, err = fmt.Fprintln(out, string(content))
+		if action == "await" && result.Status == "pending" {
+			return reportPending(out, *key, content, *jsonOutput)
 		}
+		_, err = fmt.Fprintln(out, string(content))
 		return err
 	}
+}
+
+// reportWaitEnded answers a following wait that ran out of --max-wait or was
+// stopped before feedback arrived (Ctrl+C, or a host that ends the command at
+// its time limit) with the pending result, so the caller is told how to keep
+// waiting instead of getting nothing.
+func reportWaitEnded(out io.Writer, key string, jsonOutput bool) error {
+	pending, _ := json.Marshal(map[string]any{"status": "pending", "session_id": key, "batches": []any{}})
+	return reportPending(out, key, pending, jsonOutput)
 }

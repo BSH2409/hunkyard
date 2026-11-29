@@ -22,17 +22,19 @@ Check `/api/session` before announcing the review: changed code should use `mode
 
 ## Keep one waiter
 
-The initial command can return `status: pending`. Start one persistent waiter using the returned session ID:
+The initial command can return `status: pending`. Start one waiter using the returned session ID:
 
 ```sh
-hunkyard feedback await --session ID --follow --json
+hunkyard feedback await --session ID --json
 ```
 
-Use the host's background/native execution tool and wait on that same task. Do not create sleep loops or relaunch the review on each timeout. Hunkyard renews bounded HTTP waits silently, checks the durable queue on each request, and releases an active wait on publication. A lost notification is recovered by the next queue check.
+Start it once as a background task and wait on that task until it ends. Never poll, sleep, loop, wrap it in a shell loop, or relaunch the review: every repeated wait costs the agent a model call over its whole context. Never pass `--once` unless a human asked for a single check. Hunkyard renews bounded HTTP waits silently, checks the durable queue on each request, and releases an active wait on publication. A lost notification is recovered by the next queue check.
+
+The waiter ends without feedback only after 9 minutes (`--max-wait`, set just under Claude Code's 10-minute limit for a background command; `0` waits without a limit) or when it is stopped. It then prints `status: pending` with `next_command`, the command to run once more, and an `instruction` saying how. `--follow` is still accepted and means the same. `--once` waits a single request (`--timeout`, at most 45s) and returns `pending`.
 
 Claude commands must retain `HUNKYARD_OWNER_ID="claude:${CLAUDE_SESSION_ID}"`. Codex normally uses `CODEX_THREAD_ID`; when unavailable, provide the same explicit owner ID on every command. Credentials remain in private files and authenticated headers. The CLI verifies the daemon's challenge response before sending them.
 
-A paused review is not approval. Resume it with `hunkyard --session ID`. An interrupted waiter reconnects using `feedback await --follow`, without advancing the round.
+A paused review is not approval. Resume it with `hunkyard --session ID`. An interrupted waiter reconnects using `feedback await`, without advancing the round.
 
 ## Claude wake hook
 

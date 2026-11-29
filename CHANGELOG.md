@@ -23,11 +23,19 @@
 - Maintenance leaves pinned rules, rules you kept separate and rule examples as they are.
 - **Make global** in the browser Yard moves the rule and keeps its ID.
 
+### Review and feedback
+
+- `hunkyard feedback await` keeps waiting until the reviewer publishes, without `--follow`. An agent that waits with the plain command no longer gets `pending` every 45 seconds and spends a model call to wait again. `--follow` is still accepted and means the same.
+- `--once` waits a single request (`--timeout`, at most 45s) and returns `pending`, as `feedback await` without `--follow` did before.
+- A wait never ends silently. After 9 minutes (`--max-wait`, just under Claude Code's 10-minute limit for a background command; `0` for no limit), or when Ctrl+C or the host stops it, it prints `pending` with `next_command`, the one command to run next, and an `instruction` to run it once in the background instead of polling. The review command's own `pending` result carries the same two fields.
+- The Claude and Codex skills give one rule for waiting: start the await once in the background, wait on that task, and never poll, loop or pass `--once` unless asked.
+
 ### Upgrade notes
 
 - A store that holds an accepted or pinned rule, or a rule with an example, cannot be read by an older `hunkyard`. Update every installed copy, including the one your hooks and status line run.
 - Agents cannot run `merge`, `resolve`, `edit`, `rescope` or `unpin`; the preference hook refuses them, as it does `retire`. Run them yourself or use the Yard.
 - Auto resolve uses its own `preferences_adviser` setting and no longer follows `preferences_maintenance`.
+- A script that relied on `hunkyard feedback await` returning `pending` after one request should pass `--once`.
 
 ## v1.0.7 — 2026-11-19
 

@@ -65,17 +65,17 @@ hunkyard install --global claude
 
 Use `$hunkyard` in Codex or `/hunkyard` in Claude. Installing a skill may require a new host session before it is discoverable. Existing integration files are preserved unless `--force` is supplied.
 
-The skill waits locally while you review. Codex uses one persistent await process that renews bounded HTTP waits silently. Publishing in the browser completes that waiter; the same agent session processes the returned JSON. This uses the existing host's tools and permissions. Hunkyard does not type into a terminal, spawn another model session, or invoke a provider API. Launching the standalone binary without the host skill opens a browser review, but does not make an idle agent consume feedback automatically.
+The skill waits locally while you review. The agent runs one await process in the background, which renews bounded HTTP waits silently. Publishing in the browser completes that waiter; the same agent session processes the returned JSON. This uses the existing host's tools and permissions. Hunkyard does not type into a terminal, spawn another model session, or invoke a provider API. Launching the standalone binary without the host skill opens a browser review, but does not make an idle agent consume feedback automatically.
 
 Codex normally supplies `CODEX_THREAD_ID`. Claude's skill supplies its current session ID. Other hosts can provide a stable `HUNKYARD_OWNER_ID`, such as `my-plugin:SESSION`, and implement the same protocol:
 
 ```sh
-hunkyard feedback await --session REVIEW_ID --follow --json
+hunkyard feedback await --session REVIEW_ID --json
 hunkyard feedback learn --session REVIEW_ID --batch BATCH_ID --decisions /absolute/path/decisions.json --json
 hunkyard feedback ack --session REVIEW_ID --batch BATCH_ID --json
 ```
 
-Keep the same owner on every command. `--follow` waits until publication, cancellation, or an error and suppresses `pending` responses. `--timeout` (default 45s) bounds each HTTP wait, not the overall follow process. Ctrl+C stops the waiter without stopping the review daemon or acknowledging feedback. Omit `--follow` for a one-shot wait that can return `pending`; this means the browser review is still open. A timeout is never approval. After processing a change request, `hunkyard --session REVIEW_ID` starts the next review round. Queued publications survive a stopped daemon and an interrupted waiter.
+Keep the same owner on every command. `feedback await` waits until publication or an error and suppresses `pending` responses; run it once in the background, never in a loop. After 9 minutes (`--max-wait`, `0` for no limit), or when it is stopped (Ctrl+C, or a host's time limit), it prints `pending` with `next_command`, the command to run once more. `--timeout` (default 45s) bounds each HTTP wait, not the whole wait. Ctrl+C stops the waiter without stopping the review daemon or acknowledging feedback. `--follow` is still accepted and means the same. Pass `--once` for a single bounded wait that can return `pending`; this means the browser review is still open. A timeout is never approval. After processing a change request, `hunkyard --session REVIEW_ID` starts the next review round. Queued publications survive a stopped daemon and an interrupted waiter.
 
 ### Review tools
 
