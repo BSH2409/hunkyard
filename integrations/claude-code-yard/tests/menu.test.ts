@@ -16,6 +16,9 @@ const STARTS: [string, string[]][] = [
   ...LIVE.map((id, at): [string, string[]] => [`rule ${id}`, [...keys('2'), ...down(at)]]),
   ['a retired rule', keys('2 t t t t')],
   ['a rule with two marks', keys('2 space j space')],
+  ['every inbox item marked', keys('1 space shift+end k')],
+  ['every live rule marked', keys('2 space shift+end k')],
+  ['a retired rule marked', keys('2 t t t t space')],
 ]
 
 const labelsOn = (sequence: string[]) => {
@@ -60,31 +63,32 @@ describe('the actions menu', () => {
   })
 
   const menus: [string, string[], string[]][] = [
-    ['conflict', keys('1'), ['Keep: Directive of r-conf1', 'Keep: Directive of r-conf2', 'Ask Claude', 'Reload', 'Help']],
-    ['duplicate', keys('1 j'), ['Merge', 'Keep separate', 'Ask Claude', 'Reload', 'Help']],
-    ['pending', keys('1 j j'), ['New rule', 'Ignore', 'Ask Claude', 'Reload', 'Help']],
-    ['stale', keys('1 j j j'), ['Accept', 'Retire', 'Ask Claude', 'Reload', 'Help']],
+    ['conflict', keys('1'), ['Keep: Directive of r-conf1', 'Keep: Directive of r-conf2', 'Mark', 'Ask Claude', 'Reload', 'Help']],
+    ['duplicate', keys('1 j'), ['Merge', 'Keep separate', 'Mark', 'Ask Claude', 'Reload', 'Help']],
+    ['pending', keys('1 j j'), ['New rule', 'Ignore', 'Mark', 'Ask Claude', 'Reload', 'Help']],
+    ['stale', keys('1 j j j'), ['Accept', 'Retire', 'Mark', 'Ask Claude', 'Reload', 'Help']],
+    ['a marked inbox item', keys('1 j space'), ['Keep separate 1 marked', 'Ask Claude 1 marked', 'Clear marks', 'Reload', 'Help']],
     [
       'a candidate rule',
       keys('2'),
-      ['Accept', 'Rescope', 'Edit directive', 'Example', 'Surfaces', 'Pin', 'Retire', 'Mark for merge', 'New rule', 'Polish: all scopes', 'Status: live', 'Scope: all', 'Surface: all', 'Search', 'Reload', 'Help'],
+      ['Accept', 'Rescope', 'Edit directive', 'Example', 'Surfaces', 'Pin', 'Retire', 'Mark', 'New rule', 'Polish: all scopes', 'Status: live', 'Scope: all', 'Surface: all', 'Search', 'Reload', 'Help'],
     ],
     [
       'a pinned rule',
       keys('2 j j j'),
-      ['Rescope', 'Edit directive', 'Example', 'Surfaces', 'Unpin', 'Retire', 'Mark for merge', 'New rule', 'Polish: all scopes', 'Status: live', 'Scope: all', 'Surface: all', 'Search', 'Reload', 'Help'],
+      ['Rescope', 'Edit directive', 'Example', 'Surfaces', 'Unpin', 'Retire', 'Mark', 'New rule', 'Polish: all scopes', 'Status: live', 'Scope: all', 'Surface: all', 'Search', 'Reload', 'Help'],
     ],
     [
       'a marked rule with another marked',
       keys('2 space j space'),
-      ['Accept', 'Rescope', 'Edit directive', 'Example', 'Surfaces', 'Pin', 'Retire', 'Unmark', 'Merge marked (2)', 'New rule', 'Polish: all scopes', 'Status: live', 'Scope: all', 'Surface: all', 'Search', 'Reload', 'Help'],
+      ['Accept 2 marked', 'Rescope 2 marked', 'Pin 2 marked', 'Retire 2 marked', 'Merge 2 marked', 'Clear marks', 'New rule', 'Polish: all scopes', 'Status: live', 'Scope: all', 'Surface: all', 'Search', 'Reload', 'Help'],
     ],
-    ['a retired rule', keys('2 t t t t'), ['Restore', 'New rule', 'Polish: all scopes', 'Status: retired', 'Scope: all', 'Surface: all', 'Search', 'Reload', 'Help']],
-    ['an imported rule', keys('2 j j j j j j'), ['New rule', 'Polish: all scopes', 'Status: live', 'Scope: all', 'Surface: all', 'Search', 'Reload', 'Help']],
+    ['a retired rule', keys('2 t t t t'), ['Restore', 'Mark', 'New rule', 'Polish: all scopes', 'Status: retired', 'Scope: all', 'Surface: all', 'Search', 'Reload', 'Help']],
+    ['an imported rule', keys('2 j j j j j j'), ['Mark', 'New rule', 'Polish: all scopes', 'Status: live', 'Scope: all', 'Surface: all', 'Search', 'Reload', 'Help']],
     [
       'a filtered rules tab',
       keys('2 o o f f f f f'),
-      ['Rescope', 'Edit directive', 'Example', 'Surfaces', 'Pin', 'Retire', 'Mark for merge', 'New rule', 'Polish: milo', 'Status: live', 'Scope: milo', 'Surface: testing', 'Search', 'Reload', 'Help'],
+      ['Rescope', 'Edit directive', 'Example', 'Surfaces', 'Pin', 'Retire', 'Mark', 'New rule', 'Polish: milo', 'Status: live', 'Scope: milo', 'Surface: testing', 'Search', 'Reload', 'Help'],
     ],
   ]
   for (const [name, sequence, want] of menus) {
@@ -96,10 +100,10 @@ describe('the actions menu', () => {
   test('the item rows come before the view rows, and an imported rule is read-only', () => {
     const inventory = fixture()
     const conflict = menuItems(press(inventory, keys('1')).view, inventory)
-    expect(conflict.viewStart).toBe(3)
+    expect(conflict.viewStart).toBe(4)
     expect(conflict.readOnly).toBe(false)
     const imported = menuItems(press(inventory, keys('2 j j j j j j')).view, inventory)
-    expect(imported.viewStart).toBe(0)
+    expect(imported.viewStart).toBe(1)
     expect(imported.readOnly).toBe(true)
   })
 
@@ -123,9 +127,11 @@ describe('the actions menu', () => {
     { name: 'esc closes it', keys: keys('1 enter esc'), mode: 'browse' },
     { name: 'the second Keep row keeps the second rule', keys: keys('1 enter j enter'), mode: 'browse', op: { type: 'resolve', id: 'r-conf2' } },
     { name: 'Merge opens the merge form', keys: keys('1 j enter enter'), mode: 'mergeRetain' },
-    { name: 'Ask Claude asks', keys: keys('1 j enter j j enter'), mode: 'browse', op: { type: 'ask', key: 'duplicate:1' } },
-    { name: 'the cursor stops at the last row', keys: [...keys('1 j enter'), ...down(20)], mode: 'menu', check: view => expect(view.menuCursor).toBe(4) },
-    { name: 'end then up', keys: keys('1 j enter end up'), mode: 'menu', check: view => expect(view.menuCursor).toBe(3) },
+    { name: 'Ask Claude asks', keys: keys('1 j enter j j j enter'), mode: 'browse', op: { type: 'ask', keys: ['duplicate:1'] } },
+    { name: 'Mark marks', keys: keys('1 j enter j j enter'), mode: 'browse', check: view => expect(view.marks.inbox).toEqual(['duplicate:1']) },
+    { name: 'Clear marks clears them', keys: keys('1 j space enter j j enter'), mode: 'browse', check: view => expect(view.marks.inbox).toEqual([]) },
+    { name: 'the cursor stops at the last row', keys: [...keys('1 j enter'), ...down(20)], mode: 'menu', check: view => expect(view.menuCursor).toBe(5) },
+    { name: 'end then up', keys: keys('1 j enter end up'), mode: 'menu', check: view => expect(view.menuCursor).toBe(4) },
     {
       name: 'a filter row cycles and keeps the menu open on it',
       keys: [...keys('2 enter'), ...down(10), 'enter', 'enter'],
@@ -140,7 +146,7 @@ describe('the actions menu', () => {
     { name: 'a key that is no shortcut does nothing', keys: keys('2 enter z'), mode: 'menu' },
     { name: 'left closes it and goes to the Inbox', keys: keys('2 enter left'), mode: 'browse', check: view => expect(view.tab).toBe('inbox') },
     { name: 'l closes it and goes to the Rules tab', keys: keys('1 enter l'), mode: 'browse', check: view => expect(view.tab).toBe('rules') },
-    { name: 'Help opens help', keys: [...keys('1 enter'), ...down(5), 'enter'], mode: 'help' },
+    { name: 'Help opens help', keys: [...keys('1 enter'), ...down(6), 'enter'], mode: 'help' },
     { name: 'Reload reloads', keys: keys('1 j enter end k enter'), mode: 'browse', op: { type: 'reload' } },
   ]
   for (const one of cases) {

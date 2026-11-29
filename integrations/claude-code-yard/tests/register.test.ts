@@ -399,11 +399,11 @@ describe('the pointer', () => {
     await $.command.run(yard())
     const ui = await $.ui.mount(MOUNT)
     await post(ui, [{ seq: 1, click: { x: 70, y: 2 } }])
-    expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ DUPLICATE/)
+    expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ {3}DUPLICATE/)
 
     await ui.redraw(WIDE.props)
     await post(ui, [{ seq: 2, click: { x: 70, y: 2 } }])
-    expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ STALE 31d/)
+    expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ {3}STALE 31d/)
   })
 
   test('a press of the primary button in the client selects the row under it', async ($, on) => {
@@ -414,9 +414,9 @@ describe('the pointer', () => {
     await ui.pointer({ type: 'down', x: 5, y: 2, button: 'right', in: 'yard' })
     await ui.pointer({ type: 'up', x: 5, y: 2, button: 'left', in: 'yard' })
     await ui.pointer({ type: 'move', x: 5, y: 2, in: 'yard' })
-    expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ DUPLICATE/)
+    expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ {3}DUPLICATE/)
     await ui.pointer({ type: 'down', x: 5, y: 2, button: 'left', in: 'yard' })
-    expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ STALE 31d/)
+    expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ {3}STALE 31d/)
     expect(await ackSeqOf(ui)).toBe(1)
   })
 

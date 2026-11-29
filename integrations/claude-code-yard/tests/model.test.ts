@@ -164,8 +164,8 @@ describe('reduceKey', () => {
     },
     { name: 'accept a stale candidate', keys: keys('1 end a'), op: { type: 'accept', id: 'r-cand' } },
     { name: 'retire a stale candidate', keys: keys('1 end x y'), op: { type: 'retire', id: 'r-cand' } },
-    { name: 'A asks Claude about the duplicate', keys: keys('1 j A'), op: { type: 'ask', key: 'duplicate:1' } },
-    { name: 'A asks Claude about an observation', keys: keys('1 j j A'), op: { type: 'ask', key: 'observation:1' } },
+    { name: 'A asks Claude about the duplicate', keys: keys('1 j A'), op: { type: 'ask', keys: ['duplicate:1'] } },
+    { name: 'A asks Claude about an observation', keys: keys('1 j j A'), op: { type: 'ask', keys: ['observation:1'] } },
     { name: 'A does nothing on the Rules tab', keys: keys('2 A'), op: null, message: 'does nothing' },
     { name: 'P asks Claude to polish every scope', keys: keys('2 P'), op: { type: 'polish', scope: '' } },
     { name: 'P polishes the scope the filter shows', keys: keys('2 o o P'), op: { type: 'polish', scope: REPO_A } },
@@ -182,8 +182,8 @@ describe('reduceKey', () => {
     { name: 'paste keeps the footer message', keys: [...keys('2 j j a'), 'yy'], message: 'candidate or dormant' },
     { name: 'paste does not confirm a retire', keys: [...keys('2 j j x'), 'yy'], op: null, mode: 'confirm' },
   ]
-  for (const key of ['a', 'g', 'e', 's', 'p', 'x', 'u', ' ', 'm']) {
-    cases.push({ name: `imported rule ${key === ' ' ? 'space' : key}`, keys: [...keys('2 j j j j j j'), key], op: null, message: 'imported rules are read-only' })
+  for (const key of ['a', 'g', 'e', 's', 'p', 'x', 'u', 'm']) {
+    cases.push({ name: `imported rule ${key}`, keys: [...keys('2 j j j j j j'), key], op: null, message: 'imported rules are read-only' })
   }
 
   for (const one of cases) {
@@ -207,8 +207,8 @@ describe('reduceKey', () => {
   })
 
   test('a marked merge clears the marks; a suggestion merge does not touch them', () => {
-    expect(press(fixture(), keys('2 space j space m enter enter enter y')).view.marked).toEqual([])
-    expect(press(fixture(), keys('2 space 1 j m enter enter enter y')).view.marked).toEqual(['r-cand'])
+    expect(press(fixture(), keys('2 space j space m enter enter enter y')).view.marks.rules).toEqual([])
+    expect(press(fixture(), keys('2 space 1 j m enter enter enter y')).view.marks.rules).toEqual(['r-cand'])
   })
 
   test('reduceKey leaves the view it is given unchanged', () => {
@@ -277,11 +277,11 @@ describe('reconcile', () => {
   test('a cursor past the end is clamped and vanished marks dropped', () => {
     const { view } = press(five, keys('2 space end space'))
     expect(view.ruleCursor).toBe(4)
-    expect(view.marked).toEqual(['r1', 'r5'])
+    expect(view.marks.rules).toEqual(['r1', 'r5'])
     const two = { ...five, rules: five.rules.slice(0, 2) }
     const after = reconcile(view, two)
     expect(after.ruleCursor).toBe(1)
-    expect(after.marked).toEqual(['r1'])
+    expect(after.marks.rules).toEqual(['r1'])
     expect(after.tab).toBe('rules')
   })
 

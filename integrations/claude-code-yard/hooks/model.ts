@@ -2,15 +2,18 @@
 // everything that turns keys and clicks into a next view and an operation.
 // It mirrors the terminal Yard (internal/yardtui); the pieces live in
 // keys.ts (the reducer), actions.ts (the one table of actions and the
-// menu), forms.ts, lines.ts (the drawing and its clickable regions),
+// menu), marks.ts (marked rows), batch.ts (an action on every marked item),
+// forms.ts, lines.ts and chrome.ts (the drawing and its clickable regions),
 // pointer.ts (clicks and the wheel) and commands.ts.
 
 import type { Inventory, InventoryObservation, InventoryRule, Suggestion, ViewState } from '../types'
 import { menuItems } from './actions'
-import { clamped } from './forms'
-import { visibleRules } from './selection'
+import { prunedMarks } from './marks'
+import { clamped, visibleRules } from './selection'
 
 export { ACTIONS, menuItems } from './actions'
+export { batchFinished, batchItemDone, nextBatchItem, stoppedBatch } from './batch'
+export { escapeButtonOf } from './chrome'
 export { reduceKey } from './keys'
 export { visibleRules } from './selection'
 export { errorLinesOf, frameOf, linesOf } from './lines'
@@ -37,7 +40,9 @@ export function initialView(): ViewState {
     scopeFilter: '',
     surfaceFilter: '',
     search: '',
-    marked: [],
+    marks: { inbox: [], rules: [] },
+    range: null,
+    batch: null,
     mode: 'browse',
     menuCursor: 0,
     draft: '',
@@ -81,17 +86,19 @@ export function parseInventory(stdout: string): Inventory | null {
   }
 }
 
-/** Fits the view to a newly read inventory: cursors clamped, marks of vanished rules dropped. An open menu or form stays open. */
+/**
+ * Fits the view to a newly read inventory: cursors clamped, marks of
+ * vanished items dropped, a run of marks ended. An open menu or form, and a
+ * batch under way, stay.
+ */
 export function reconcile(view: ViewState, inventory: Inventory): ViewState {
-  const ids = new Set(inventory.rules.map(rule => rule.id))
   const inboxCursor = clamped(view.inboxCursor, inventory.suggestions.length)
   const members = inventory.suggestions[inboxCursor]?.rule_ids.length ?? 0
   const fitted = {
-    ...view,
+    ...prunedMarks(view, inventory),
     inboxCursor,
     ruleCursor: clamped(view.ruleCursor, visibleRules(inventory, view).length),
     member: clamped(view.member, members),
-    marked: view.marked.filter(id => ids.has(id)),
   }
   return { ...fitted, menuCursor: clamped(view.menuCursor, menuItems(fitted, inventory).items.length) }
 }

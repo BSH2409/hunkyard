@@ -139,6 +139,33 @@ export type Form = {
   fromMarks: boolean
   /** example: prefills the prefer and avoid steps and holds the prefer side once confirmed. */
   exampleDraft: RuleExample
+  /** retire, rescope: the marked items the form is for; [] for one rule. */
+  batch: string[]
+}
+
+/** One marked item of a batch and the command that handles it. */
+export type BatchItem = { id: string; op: CommandOp }
+
+/** A batch under way: the items not yet run, and how the ones run went. */
+export type BatchRun = {
+  /** The footer while an item runs, as "Retiring %d of %d…". */
+  doing: string
+  /** The closing sentence's start, as "Retired %d". */
+  done: string
+  items: BatchItem[]
+  /** The item running. */
+  current: string
+  total: number
+  /** The marks the action does not fit. */
+  skipped: number
+  applied: number
+  refused: number
+  /** The first refusal's sentence. */
+  refusal: string
+  /** The items applied, whose marks go when the batch ends. */
+  handled: string[]
+  /** Escape was pressed: stop after the item running. */
+  stopping: boolean
 }
 
 export type ViewState = {
@@ -155,8 +182,15 @@ export type ViewState = {
   /** '' for every surface, or one surface. */
   surfaceFilter: string
   search: string
-  /** Sorted IDs of the rules marked for a merge. */
-  marked: string[]
+  /** Each tab's marks, sorted: suggestion keys on the Inbox, rule IDs on Rules. */
+  marks: Record<Tab, string[]>
+  /**
+   * A run marked with shift held: the current tab's row where it started and
+   * the marks then; null when no run is under way.
+   */
+  range: { anchor: number; base: string[] } | null
+  /** The batch under way, or null. */
+  batch: BatchRun | null
   mode: Mode
   /** The selected row of the actions menu while it is open. */
   menuCursor: number
@@ -179,10 +213,14 @@ export type Op =
   | { type: 'separate'; ids: string[] }
   /** `from` is the observation the rule is made from; absent for a rule added by hand. */
   | { type: 'create'; from?: string; directive: string; scope: 'global' | 'repository'; repoKey?: string; surfaces: string[]; example?: RuleExample }
-  | { type: 'ask'; key: string }
+  /** Ask Claude about the inbox items with these keys. */
+  | { type: 'ask'; keys: string[] }
   /** Ask Claude to polish the rules of a scope: '' is every scope, 'global', or a repository key. */
   | { type: 'polish'; scope: string }
   | { type: 'reload' }
+
+/** An operation that runs one `hunkyard preferences` command. */
+export type CommandOp = Exclude<Op, { type: 'ask' | 'polish' | 'reload' }>
 
 /**
  * A key as `reduceKey` takes it, the names the Go terminal UI uses:
@@ -204,6 +242,12 @@ export type KeyName =
   | 'esc'
   | 'backspace'
   | 'tab'
+  | 'shift+up'
+  | 'shift+down'
+  | 'shift+pgup'
+  | 'shift+pgdn'
+  | 'shift+home'
+  | 'shift+end'
 
 /** One drawn line. `cursor` is the selected row, `dim` is chrome and hints. */
 export type Line = { text: string; tone?: 'cursor' | 'dim' }
@@ -214,13 +258,14 @@ export type Line = { text: string; tone?: 'cursor' | 'dim' }
  * `row` selects that list row, and on the selected row opens the actions
  * menu; `member` selects that member of a conflict; `menu` runs that menu
  * row; `choice` selects that row of a form's chooser (on the selected row,
- * chooses it) or toggles that row of a checklist; `header` is a scope's
+ * chooses it) or toggles that row of a checklist; `mark` marks or unmarks
+ * that list row, from the row's marker column; `header` is a scope's
  * header in the rules list: a click on it does nothing, and the wheel over
  * it moves the selection as over a row.
  */
 export type Click =
   | { kind: 'key'; key: string }
-  | { kind: 'row' | 'member' | 'menu' | 'choice'; index: number }
+  | { kind: 'row' | 'member' | 'menu' | 'choice' | 'mark'; index: number }
   | { kind: 'header' }
 
 /** Cells `from` to `to` (exclusive) of line `row` where a click means `click`. */
@@ -242,10 +287,11 @@ export type YardProps = {
   lines: Line[]
   /**
    * The label of the button that stands for Escape, which never reaches the
-   * pane: `cancel` under a form, `close` under the menu or help; null when
-   * nothing takes Escape.
+   * pane: `stop` while a batch runs, `cancel` under a form, `close` under the
+   * menu or help, `clear marks` while the tab has marks; null when nothing
+   * takes Escape.
    */
-  escapeButton: 'cancel' | 'close' | null
+  escapeButton: 'stop' | 'cancel' | 'close' | 'clear marks' | null
   /** The highest input sequence number received; the client drops entries up to it. */
   ackSeq: number
 }

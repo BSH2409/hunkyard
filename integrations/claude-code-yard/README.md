@@ -32,8 +32,10 @@ claude --plugin-dir integrations/claude-code-yard
 
 The pane is one `Client` region. Click it once to give it the keys; Escape
 gives them back to the prompt. Because Escape never reaches the pane, ctrl+g
-leaves a form and closes the actions menu or help, and so does the button
-under them (`cancel` under a form, `close` under the menu and help). The
+does what the terminal's esc does: it leaves a form, closes the actions menu
+or help, clears the marks and stops a batch. So does the button under them
+(`cancel` under a form, `close` under the menu and help, `clear marks` while
+the tab has marks, `stop` while a batch runs). The
 pane reloads the rules after each change and at the end of each of Claude's
 turns while it is open.
 
@@ -76,6 +78,7 @@ Keys on the selected inbox item:
 | STALE | `a` | accept the candidate |
 | STALE | `x` | retire it |
 | any | `A` | ask Claude |
+| any | space | mark it (see below) |
 
 Keys on the selected rule (Rules tab):
 
@@ -89,7 +92,7 @@ Keys on the selected rule (Rules tab):
 | `p` | pin, or unpin |
 | `x` | retire (asks y / n) |
 | `u` | restore a rule you retired |
-| space | mark it for a merge |
+| space | mark it (see below) |
 | `m` | merge the marked rules |
 
 On the Rules tab as a whole:
@@ -107,9 +110,52 @@ Anywhere:
 | `enter` | open the actions menu |
 | `1` `2`, ← → or `h` `l` | Inbox, Rules |
 | `j` `k` or ↑ ↓, pageup pagedown, home end | move |
+| shift+↑ ↓ or `J` `K`, shift+pageup pagedown, shift+home end | mark a run of rows |
 | `r` | reload |
 | `?` | help (any key or click closes it) |
-| ctrl+g | leave a form, close the menu or help |
+| ctrl+g | leave a form, close the menu or help, clear the marks, stop a batch |
+
+### Marking several items
+
+Both tabs mark rows, as the terminal Yard does. space marks or unmarks the
+selected row, and a marked row shows `*` in the column left of its kind or
+status; the separator under the list counts them (`3 marked`). Holding shift
+while you move marks every row you pass: shift+↑ ↓ (or `J` `K`), shift+pageup
+pagedown a page at a time, shift+home end to the first or last row. The run
+reaches from where you first held shift to the cursor, so moving back over
+it unmarks it again; a move without shift ends the run and keeps the marks.
+The scope headers of the Rules tab are passed over. ctrl+g, or the
+`clear marks` button, clears the marks of the tab you are on. Each tab keeps
+its own marks, and a reload keeps those of items that still exist.
+
+While a tab has marks, these keys act on every marked item they fit instead
+of the selected row, and skip the others. The keys under the item list them
+first, and the actions menu shows them with the count each fits (`Accept 4
+marked`), then Clear marks.
+
+| tab | key | acts on the marked |
+| --- | --- | --- |
+| Inbox | `a` | stale candidates: accept them |
+| Inbox | `x` | stale candidates: retire them, after one Yes / No for all |
+| Inbox | `i` | pending observations: ignore them |
+| Inbox | `d` | duplicates: keep them separate |
+| Inbox | `A` | every item: ask Claude about all of them in one prompt |
+| Rules | `a` | candidate and dormant rules: accept them |
+| Rules | `p` | live rules: pin the unpinned ones; when all are pinned, unpin them |
+| Rules | `x` | live rules: retire them, after one Yes / No for all |
+| Rules | `u` | rules you retired: restore them |
+| Rules | `g` | live rules: move them to the one scope you choose |
+| Rules | `m` | live rules: merge them |
+
+The items run one after another, each through the command its single key
+runs, and the footer shows how far it got (`Retiring 2 of 5…`). Other keys
+wait; ctrl+g or `stop` stops after the item running. A refusal does not stop
+the rest. The footer then says what happened, as `Accepted 4, skipped 2.` or
+`Pinned 2; 1 refused:` and the first refusal, with no toast per item. The
+list reloads once, at the end. Handled items lose their marks; skipped and
+refused ones stay marked. Keys that need a choice per item (`c`, `m` and `n`
+on the Inbox, `e`, `s` and `E` on the Rules tab) say they work on one item
+at a time.
 
 In a form, enter confirms. A confirmation is a Yes / No chooser that opens
 on No: ↑ ↓ and enter choose, `y` and `n` answer at once. ctrl+g or the
@@ -120,12 +166,15 @@ header to step it, a row to select it, and the selected row again to open
 the menu; a click on a scope's header does nothing. Click a rule of a conflict
 to select it, a menu row to run it, a chooser row to select it (click it
 again to choose it), a checklist row to toggle it, and Yes or No to answer.
+A click on a row's marker column, the two cells left of its kind or status,
+marks or unmarks it.
 A click anywhere closes help; a click elsewhere does nothing and never
 closes a form. The wheel over the list moves the selection three rows a
 notch.
 
 `A` submits a prompt to this session that names the item's rules and asks
-Claude for a recommendation. Claude answers in the conversation and does not
+Claude for a recommendation; with marks, one prompt asks about every marked
+item in turn. Claude answers in the conversation and does not
 change the rules; you apply its answer with the pane's keys.
 
 `P` submits a prompt that asks Claude to polish your own live rules of one
@@ -165,7 +214,8 @@ first), and its `*` does that for the whole inbox. This pane's `A` asks this
 session instead and changes nothing. Its `P` runs that CLI on the rules of a
 scope and walks you through each proposed merge or rewording, applying the
 ones you confirm with `y`; this pane's `P` asks this session and changes
-nothing.
+nothing. With marks, its `A` auto resolves the marked items one after
+another; this pane's asks this session about all of them at once.
 
 ## Developing
 
@@ -176,14 +226,17 @@ claude plugin test integrations/claude-code-yard
 
 - `hooks/model.ts` and the modules it gathers are pure: `actions.ts` is the
   one table of actions that the item keys, the footer, help, the menu and
-  the key reducer (`keys.ts`, with `forms.ts`) all read; `lines.ts` (with
-  `form-lines.ts`) lays the pane out once as its lines and the regions a
-  click can land on; `pointer.ts` hit-tests clicks and the wheel against
+  the key reducer (`keys.ts`, with `forms.ts`) all read, including which
+  work on marks and what they fit; `marks.ts` keeps each tab's marks and a
+  shift run, `batch.ts` what a batch runs and how it tallies; `lines.ts`
+  (with `form-lines.ts` and `chrome.ts`) lays the pane out once as its lines
+  and the regions a click can land on; `pointer.ts` hit-tests clicks and the wheel against
   those regions; `commands.ts` is the command line each decision runs and
   the prompts `A` and `P` submit.
 - `hooks/register.tsx` keeps the inventory and the view in `$.state`, runs
-  the commands one at a time in the order the keys arrived, and draws the
-  pane as one `<Client module="./client.tsx">`.
+  the commands one at a time in the order the keys arrived (a batch one
+  item per turn, so ctrl+g can stop it between items), and draws the pane
+  as one `<Client module="./client.tsx">`.
 - `hooks/client.tsx` draws the lines and holds the keys and clicks the
   hooks module has not acknowledged yet. Each gets the next sequence number,
   and every post carries all of them as

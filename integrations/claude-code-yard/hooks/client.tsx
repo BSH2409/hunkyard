@@ -33,6 +33,9 @@ const NAMED: Record<string, string> = {
   space: ' ',
 }
 
+/** Host keys that, with shift held, mark a run of rows: the model names them "shift+" and its name. */
+const SHIFTED = new Set(['up', 'down', 'pageup', 'pagedown', 'home', 'end'])
+
 const CONTROL: Record<string, string> = { '\r': 'enter', '\n': 'enter', '\t': 'tab', '\x7f': 'backspace', '\b': 'backspace' }
 
 /** Host key names the model has no use for; passed on, they would read as pasted text. */
@@ -44,6 +47,7 @@ function keyNameOf(event: ClientKeyEvent): string | null {
   // Escape gives the keys back to the prompt and never arrives, so ctrl+g leaves a form.
   if (event.ctrl && !event.meta && key === 'g') return 'esc'
   if (event.ctrl || event.meta || key === '') return null
+  if (event.shift && SHIFTED.has(key)) return `shift+${NAMED[key]}`
   if (NAMED[key]) return NAMED[key]
   if (IGNORED.test(key)) return null
   if ([...key].length === 1) return CONTROL[key] ?? (/\p{C}/u.test(key) ? null : key)

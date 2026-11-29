@@ -335,8 +335,8 @@ A polish sends the directives of the scope's rules, and for each rule its exampl
 The two UIs differ in these ways:
 
 - The terminal quits with `q` or ctrl+c. The sidebar has no quit key; `/yard close` closes it.
-- The terminal leaves a form, the actions menu or help with esc. The sidebar uses ctrl+g or the button under them, because Escape never reaches a Claude Code pane.
-- The terminal's `A` runs the claude or codex CLI and can apply its decision, and the terminal has `*`. The sidebar's `A` asks this session's Claude about the selected item instead. Claude answers in the conversation and changes nothing; you apply its answer with the pane's keys.
+- The terminal leaves a form, the actions menu or help, clears the marks and stops a batch with esc. The sidebar uses ctrl+g or the button under them (`cancel`, `close`, `clear marks`, `stop`), because Escape never reaches a Claude Code pane.
+- The terminal's `A` runs the claude or codex CLI and can apply its decision, and the terminal has `*`. The sidebar's `A` asks this session's Claude about the selected item instead, or with marks about every marked item in one prompt. Claude answers in the conversation and changes nothing; you apply its answer with the pane's keys.
 - The terminal's `P` runs that CLI and applies the proposals you confirm. The sidebar's `P` asks this session's Claude to polish the scope shown with the `hunkyard-preferences-polish` skill. Claude lists what it proposes and changes nothing.
 - The terminal sets a filter you changed in bold. The sidebar draws each line in one tone, so its header shows the same filters without setting one apart.
 

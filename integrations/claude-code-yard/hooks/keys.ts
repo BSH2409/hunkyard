@@ -1,10 +1,13 @@
-// The key reducer: browse mode, the actions menu, help, and the open form.
-// It mirrors the terminal Yard (internal/yardtui) key for key.
+// The key reducer: browse mode, the actions menu, help, the open form, and
+// a batch under way. It mirrors the terminal Yard (internal/yardtui) key
+// for key.
 
 import type { Inventory, ViewState } from '../types'
 import { type MenuItem, actionFor, dispatch, menuItems } from './actions'
-import { NAMED_KEYS, type Result, movedCursor, none, reduceForm } from './forms'
-import { TEXT_MODES, visibleRules } from './selection'
+import { STOPPING_MESSAGE, stoppedBatch } from './batch'
+import { NAMED_KEYS, type Result, none, reduceForm } from './forms'
+import { RANGE_MOVES, extended } from './marks'
+import { TEXT_MODES, movedCursor, visibleRules } from './selection'
 
 const MOVES = new Set(['j', 'down', 'k', 'up', 'pgdn', 'pgup', 'home', 'end'])
 
@@ -18,6 +21,10 @@ const isPaste = (key: string) => [...key].length > 1 && !NAMED_KEYS.has(key)
  * operation the key decided, if any. The view it is given is not changed.
  */
 export function reduceKey(view: ViewState, inventory: Inventory, key: string): Result {
+  // While a batch runs, esc stops it after the item running and every other key does nothing.
+  if (view.batch) {
+    return none(key === 'esc' ? stoppedBatch(view, STOPPING_MESSAGE) : view)
+  }
   if (isPaste(key) && !TEXT_MODES.has(view.mode)) {
     return none(view)
   }
@@ -33,8 +40,17 @@ export function reduceKey(view: ViewState, inventory: Inventory, key: string): R
   return reduceForm(cleared, inventory, key)
 }
 
-/** Moves the selection, opens the menu and switches tabs; every other key runs the action it is the shortcut of. */
-function reduceBrowse(view: ViewState, inventory: Inventory, key: string): Result {
+/**
+ * Moves the selection, marks a run of rows, opens the menu and switches
+ * tabs; every other key runs the action it is the shortcut of. Every key
+ * but those that mark a run ends the run.
+ */
+function reduceBrowse(marking: ViewState, inventory: Inventory, key: string): Result {
+  const move = RANGE_MOVES[key]
+  if (move) {
+    return none(extended(marking, inventory, move))
+  }
+  const view = { ...marking, range: null }
   if (key === 'enter') {
     return none({ ...view, mode: 'menu', menuCursor: 0 })
   }

@@ -106,8 +106,11 @@ export type Hint = { key: string; label: string }
 
 const HINT_GAP = '  '
 
-/** A space is shown as the word. */
-export const keyDisplay = (key: string) => (key === ' ' ? 'space' : key)
+// The model's esc: Escape never reaches the pane, which maps ctrl+g to it.
+export const CANCEL_KEY = 'ctrl+g'
+
+/** A space is shown as the word, and esc as the key the pane takes for it. */
+export const keyDisplay = (key: string) => (key === ' ' ? 'space' : key === 'esc' ? CANCEL_KEY : key)
 
 const hintText = (hint: Hint) => `${keyDisplay(hint.key)} ${hint.label}`
 

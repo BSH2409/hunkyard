@@ -3,7 +3,7 @@
 // prompts that ask the session's model to judge an inbox item or to polish
 // the rules of a scope.
 
-import type { ExampleChange, Inventory, InventoryRule, Op, Suggestion } from '../types'
+import type { CommandOp, ExampleChange, Inventory, InventoryRule, Suggestion } from '../types'
 import { KIND_LABELS, observationById, repoShortName, ruleById, scopeName } from './selection'
 import { plural } from './text'
 
@@ -15,7 +15,7 @@ const exampleFlags = (change: ExampleChange) =>
   change.example ? ['--prefer', change.example.prefer, '--avoid', change.example.avoid] : change.noExample ? ['--no-example'] : []
 
 /** The arguments after `hunkyard preferences` that run op. */
-export function argvOf(op: Exclude<Op, { type: 'ask' | 'polish' | 'reload' }>): string[] {
+export function argvOf(op: CommandOp): string[] {
   switch (op.type) {
     case 'edit':
       return ['edit', op.id, ...(op.directive !== undefined ? ['--directive', op.directive] : []), ...surfaceFlags(op.surfaces ?? []), ...exampleFlags(op)]
@@ -62,12 +62,8 @@ const QUESTIONS: Record<Suggestion['kind'], string> = {
     'Recommend accepting this candidate (it then loads as an active rule) or retiring it, and say if its wording or scope (global or one repository) should change first. Explain why in a sentence or two.',
 }
 
-/** The prompt `A` submits for the suggestion with this key, or '' when it is gone. */
-export function askPromptOf(inventory: Inventory, suggestionKey: string): string {
-  const suggestion = inventory.suggestions.find(one => one.key === suggestionKey)
-  if (!suggestion) {
-    return ''
-  }
+/** What the prompt says of one inbox item: what it is, its rules or observation, and the question for its kind. */
+function itemLines(inventory: Inventory, suggestion: Suggestion): string[] {
   const lines = [`Preference Yard inbox item ${suggestion.key} (${KIND_LABELS[suggestion.kind] ?? suggestion.kind}). ${suggestion.reason}`.trim(), '']
   for (const id of suggestion.rule_ids) {
     const rule = ruleById(inventory, id)
@@ -86,8 +82,26 @@ export function askPromptOf(inventory: Inventory, suggestionKey: string): string
     const scope = suggestion.scope_kind ? scopeName({ kind: suggestion.scope_kind, repoKey: suggestion.repo_key ?? '' }) : 'its own'
     lines.push('', `The Yard proposes keeping ${suggestion.retain_id} with scope ${scope}.`)
   }
-  lines.push('', QUESTIONS[suggestion.kind] ?? 'Recommend what to do with this item.', '', ASK_RULE)
-  return lines.join('\n')
+  lines.push('', QUESTIONS[suggestion.kind] ?? 'Recommend what to do with this item.')
+  return lines
+}
+
+/**
+ * The prompt `A` submits for the inbox items with these keys: one item's
+ * question, or with several (the marked items) each item's in turn; the
+ * keys no longer in the inbox are left out, and with none it is ''.
+ */
+export function askPromptOf(inventory: Inventory, ...suggestionKeys: string[]): string {
+  const suggestions = suggestionKeys.flatMap(key => inventory.suggestions.filter(one => one.key === key))
+  if (suggestions.length === 0) {
+    return ''
+  }
+  if (suggestions.length === 1) {
+    return [...itemLines(inventory, suggestions[0]!), '', ASK_RULE].join('\n')
+  }
+  const items = suggestions.flatMap((suggestion, at) => [...(at > 0 ? ['', '---', ''] : []), ...itemLines(inventory, suggestion)])
+  const intro = `I marked ${suggestions.length} inbox items in the Preference Yard. Answer each one in turn, under its key.`
+  return [intro, '', ...items, '', ASK_RULE].join('\n')
 }
 
 /**

@@ -3,8 +3,9 @@
 // target. Mirrors internal/yardtui/form_view.go.
 
 import type { Form, Inventory, ViewState } from '../types'
+import { markedRule, marksOf } from './marks'
 import { DIRECTIVE_LIMIT, EXAMPLE_CHOICES, EXAMPLE_LIMIT, EXAMPLE_MODES, SURFACE_MODES, TEXT_MODES, choiceCount, draftLength, ruleById, scopeName } from './selection'
-import { type Drawn, clickable, flat, hardWrap, labelled, plain, windowStart, wrap } from './text'
+import { type Drawn, clickable, fit, flat, hardWrap, labelled, plain, plural, windowStart, wrap } from './text'
 
 const FORM_TITLES: Record<Form['kind'], string> = {
   search: 'Search rules',
@@ -35,10 +36,13 @@ const ANSWERS = [
   { label: 'No', key: 'n' },
 ]
 
+/** The form's title: "Retire 3 marked" for a form over marked items. */
+const titleOf = (form: Form) => (form.batch.length > 0 ? `${FORM_TITLES[form.kind].replace(/ rule$/, '')} ${form.batch.length} marked` : FORM_TITLES[form.kind])
+
 /** The open form in rows rows; short of rows it drops the title before the widget. */
 export function formLines(view: ViewState, inventory: Inventory, form: Form, width: number, rows: number): Drawn[] {
   const prompt = STEP_PROMPTS[view.mode]
-  const head: Drawn[] = [{ text: FORM_TITLES[form.kind] + (prompt ? ` · ${prompt}` : '') }, { text: '' }]
+  const head: Drawn[] = [{ text: titleOf(form) + (prompt ? ` · ${prompt}` : '') }, { text: '' }]
   const bodyLength = formBody(view, inventory, form, width, Number.MAX_SAFE_INTEGER).length
   if (rows - head.length < Math.min(bodyLength, 2)) {
     return formBody(view, inventory, form, width, rows)
@@ -58,12 +62,24 @@ function formBody(view: ViewState, inventory: Inventory, form: Form, width: numb
     return field.slice(-Math.max(1, rows))
   }
   if (view.mode === 'confirm') {
-    const summary = confirmSummary(inventory, form, width)
+    const summary = form.batch.length > 0 ? retireBatchSummary(view, inventory, form, width) : confirmSummary(inventory, form, width)
     const answers = ANSWERS.map(({ label, key }, at) => clickable(at === form.choice ? { text: `▸ ${label}`, tone: 'cursor' } : { text: `  ${label}` }, { kind: 'key', key }))
     if (summary.length + 1 + answers.length <= rows) return [...summary, { text: '' }, ...answers]
     return [...summary.slice(0, Math.max(0, rows - answers.length)), ...answers]
   }
   return choiceLines(view, inventory, form, rows)
+}
+
+/** Asks once for every marked rule retire fits, counting the marks it skips, and lists their directives a line each. */
+function retireBatchSummary(view: ViewState, inventory: Inventory, form: Form, width: number): Drawn[] {
+  const marked = marksOf(view).length
+  const fits = form.batch.length
+  const question = fits < marked ? `Retire ${fits} of the ${marked} marked rules? The others cannot be retired.` : `Retire ${plural(fits, 'marked rule')}?`
+  const directives = form.batch.flatMap(id => {
+    const rule = markedRule(view, inventory, id)
+    return rule ? [{ text: fit(`· ${flat(rule.directive)}`, width) }] : []
+  })
+  return [...plain(wrap(question, width)), ...directives]
 }
 
 function confirmSummary(inventory: Inventory, form: Form, width: number): Drawn[] {

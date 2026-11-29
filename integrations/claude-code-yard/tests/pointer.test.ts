@@ -32,6 +32,9 @@ const cut = (text: string, region: Region) => [...text].slice(region.from, regio
 
 const cursorOf = (view: ViewState) => (view.tab === 'inbox' ? view.inboxCursor : view.ruleCursor)
 
+const visibleIds = (view: ViewState, inventory: Inventory) =>
+  view.tab === 'inbox' ? inventory.suggestions.map(suggestion => suggestion.key) : visibleRules(inventory, view).map(rule => rule.id)
+
 /** What the text a region covers must show for the click it claims. */
 function claims(view: ViewState, inventory: Inventory, region: Region): string {
   const { click } = region
@@ -41,7 +44,11 @@ function claims(view: ViewState, inventory: Inventory, region: Region): string {
     case 'header':
       return '── '
     case 'row':
+      // A row is a click on the cursor column and on the item, which names it.
+      if (region.from === 0) return ''
       return view.tab === 'inbox' ? ['CONFLICT', 'DUPLICATE', 'PENDING', 'STALE'][click.index]! : visibleRules(inventory, view)[click.index]!.status
+    case 'mark':
+      return ''
     case 'member':
       return ''
     case 'menu':
@@ -65,6 +72,11 @@ function checkEffect(view: ViewState, inventory: Inventory, region: Region, colu
       return
     case 'header':
       expect(result).toEqual({ view, op: null })
+      return
+    case 'mark':
+      expect(cursorOf(result.view)).toBe(cursorOf(view))
+      expect(result.view.marks[view.tab]).toEqual([visibleIds(view, inventory)[click.index]!])
+      expect(result.op).toBeNull()
       return
     case 'row':
       expect(cursorOf(result.view)).toBe(click.index)
@@ -129,9 +141,9 @@ describe('regions', () => {
   }
 
   const expectKinds: [string, string[], Region['click']['kind'][]][] = [
-    ['browse on a conflict', [], ['key', 'row', 'member']],
-    ['the rules', keys('2'), ['header', 'key', 'row']],
-    ['the menu', keys('j enter'), ['key', 'row', 'menu']],
+    ['browse on a conflict', [], ['key', 'mark', 'row', 'member']],
+    ['the rules', keys('2'), ['header', 'key', 'mark', 'row']],
+    ['the menu', keys('j enter'), ['key', 'mark', 'row', 'menu']],
     ['a chooser', keys('2 g'), ['choice']],
     ['a checklist', keys('2 s'), ['choice']],
     ['the Yes/No chooser', keys('2 x'), ['key']],
@@ -181,7 +193,7 @@ describe('clicks', () => {
   test('a click on another row closes the menu and selects it', () => {
     const inventory = fixture()
     const view = press(inventory, keys('enter')).view
-    const after = clicked(view, inventory, 3, rowAt(view, inventory, 1).row, 48, 30).view
+    const after = clicked(view, inventory, 10, rowAt(view, inventory, 1).row, 48, 30).view
     expect(after.mode).toBe('browse')
     expect(after.inboxCursor).toBe(1)
   })

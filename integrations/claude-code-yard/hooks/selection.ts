@@ -127,3 +127,32 @@ export function choiceCount(mode: Mode, form: Form): number {
   if (SURFACE_MODES.has(mode)) return form.options.length
   return form.scopes.length
 }
+
+// ── Cursors ─────────────────────────────────────────────────────────────
+
+const PAGE_STEP = 10
+
+export function movedCursor(cursor: number, count: number, key: string): number {
+  switch (key) {
+    case 'j':
+    case 'down':
+      return clamped(cursor + 1, count)
+    case 'k':
+    case 'up':
+      return clamped(cursor - 1, count)
+    case 'pgdn':
+      return clamped(cursor + PAGE_STEP, count)
+    case 'pgup':
+      return clamped(cursor - PAGE_STEP, count)
+    case 'home':
+      return 0
+    case 'end':
+      return clamped(count - 1, count)
+  }
+  return clamped(cursor, count)
+}
+
+export const clamped = (cursor: number, count: number) => Math.max(0, Math.min(cursor, count - 1))
+
+/** A sorted copy of values with value added or removed. */
+export const toggled = (values: readonly string[], value: string) => (values.includes(value) ? values.filter(one => one !== value) : sortedUnique([...values, value]))

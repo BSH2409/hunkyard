@@ -36,7 +36,7 @@ describe('inbox rows', () => {
         const row = lines.find(line => line.text.includes(kind) && line.text.includes(subject))
         expect(row).toBeDefined()
         const text = row!.text
-        expect(text.indexOf(kind)).toBe(2)
+        expect(text.indexOf(kind)).toBe(4)
         expect(text.indexOf(scope)).toBeGreaterThan(text.indexOf(kind))
         expect(text.indexOf(subject)).toBeGreaterThan(text.indexOf(scope))
         expect([...text.trimEnd()].length).toBe(columns)
@@ -47,11 +47,11 @@ describe('inbox rows', () => {
     })
   }
 
-  test('the selected row has a space after the cursor and its cursor tone across the column', () => {
+  test('the selected row has the cursor, the marker column and its cursor tone across the column', () => {
     for (const [columns, height] of SIZES) {
       const selected = draw(fixture(), keys('j'), columns, height).filter(line => line.tone === 'cursor')
       expect(selected).toHaveLength(1)
-      expect(selected[0]!.text.startsWith('❯ DUPLICATE')).toBe(true)
+      expect(selected[0]!.text.startsWith('❯   DUPLICATE')).toBe(true)
       expect([...selected[0]!.text].length).toBe(columns)
     }
   })
@@ -101,7 +101,7 @@ describe('member blocks', () => {
 
   test('the item keys start with enter actions', () => {
     const text = shown(draw(fixture(), keys('j'), 60, 40))
-    expect(text).toContain('enter actions  m merge  d keep separate  A ask Claude')
+    expect(text).toContain('enter actions  m merge  d keep separate  space mark\n A ask Claude')
   })
 })
 
@@ -150,7 +150,7 @@ describe('the menu and the chooser drawn', () => {
 
   test('an imported rule says it is read-only above the view rows', () => {
     const text = shown(draw(fixture(), keys('2 j j j j j j enter'), 48, 30))
-    expect(text).toMatch(/imported rules are read-only\n ─+\n ▸ New rule +n\n {3}Polish: all scopes +P\n {3}Status: live +t/)
+    expect(text).toMatch(/ ▸ Mark +space\n imported rules are read-only\n ─+\n {3}New rule +n\n {3}Polish: all scopes +P\n {3}Status: live +t/)
   })
 
   test('the menu keeps the item detail over it and the list above', () => {

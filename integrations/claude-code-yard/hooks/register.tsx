@@ -1,20 +1,25 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, ProcessRunResult, Register } from 'claude-code'
 
-import type { InputEntry, Inventory, Op, ViewState, YardProps } from '../types'
+import type { BatchItem, CommandOp, InputEntry, Inventory, Op, ViewState, YardProps } from '../types'
 import {
   EMPTY_INVENTORY,
   argvOf,
   askPromptOf,
+  batchFinished,
+  batchItemDone,
   clicked,
   errorLinesOf,
+  escapeButtonOf,
   initialView,
   linesOf,
+  nextBatchItem,
   parseInventory,
   polishPromptOf,
   reconcile,
   reduceKey,
   scrolled,
+  stoppedBatch,
 } from './model'
 
 type $ = EngineInterface
@@ -25,12 +30,15 @@ const CLI_NOT_FOUND = "hunkyard CLI not found (set hunkyardBin in the plugin's o
 const ASK_GONE = 'This inbox item is gone; press r to reload.'
 const ASKED = 'Asked Claude about this inbox item.'
 const ASK_FAILED = 'Could not ask Claude about this inbox item.'
+const ASK_ALL_GONE = 'These inbox items are gone; press r to reload.'
+const askedAbout = (count: number) => `Asked Claude about these ${count} inbox items.`
+const ASK_SEVERAL_FAILED = 'Could not ask Claude about these inbox items.'
 const NOTHING_TO_POLISH = 'No rules of your own to polish here.'
 const ASKED_TO_POLISH = 'Asked Claude to polish these rules.'
 const POLISH_FAILED = 'Could not ask Claude to polish these rules.'
 
 const inventoryA = atom({ plugin: 'hunkyard-yard', key: 'inventory' } as const, EMPTY_INVENTORY)
-const viewA = atom({ plugin: 'hunkyard-yard', key: 'view' } as const, initialView(), { shape: 'view-3' })
+const viewA = atom({ plugin: 'hunkyard-yard', key: 'view' } as const, initialView(), { shape: 'view-4' })
 const isOpenA = atom({ plugin: 'hunkyard-yard', key: 'isOpen' } as const, false)
 const errorA = atom({ plugin: 'hunkyard-yard', key: 'error' } as const, null as string | null)
 const keySeqA = atom({ plugin: 'hunkyard-yard', key: 'keySeq' } as const, 0)
@@ -95,20 +103,61 @@ function refusalOf(verb: string, run: ProcessRunResult): string {
   return `hunkyard preferences ${verb} failed${why ? `: ${why}` : ''}`
 }
 
-async function runOp($: $, op: Exclude<Op, { type: 'ask' | 'polish' | 'reload' }>) {
+/** Runs op's command: '' when it ran, the sentence it was refused with, or null when hunkyard cannot start. */
+async function runCommand($: $, op: CommandOp): Promise<string | null> {
   const argv = argvOf(op)
-  let run: ProcessRunResult
   try {
-    run = await preferences($, argv)
+    return refusalOf(argv[0]!, await preferences($, argv))
   } catch {
+    return null
+  }
+}
+
+async function runOp($: $, op: CommandOp) {
+  const refusal = await runCommand($, op)
+  if (refusal === null) {
     await update($, errorA, () => CLI_NOT_FOUND)
     return
   }
-  const refusal = refusalOf(argv[0]!, run)
   if (refusal) {
     $.ui.toast(refusal)
   }
   await load($)
+}
+
+// Whether this module is running the batch the view holds. The view
+// outlives a reload of the module; this does not, so a batch a reload cut
+// short runs on at the next input or /yard.
+let isBatchRunning = false
+
+/**
+ * Runs the batch's next item, one turn of the queue each, so the keys that
+ * arrive meanwhile take their turn between items: every key but esc does
+ * nothing, and esc stops the batch after the item running. A refusal is
+ * counted and the batch goes on; a hunkyard that cannot start stops it.
+ * Once the items are done the inventory is read again, once.
+ */
+async function batchStep($: $) {
+  const taken: { item: BatchItem | null } = { item: null }
+  await update($, viewA, view => {
+    const next = nextBatchItem(view)
+    taken.item = next.item
+    return next.view
+  })
+  const { item } = taken
+  if (!item) {
+    await load($)
+    await update($, viewA, current => batchFinished(current))
+    isBatchRunning = false
+    return
+  }
+  const refusal = await runCommand($, item.op)
+  if (refusal === null) {
+    $.ui.toast(CLI_NOT_FOUND)
+    await update($, viewA, current => stoppedBatch(current, current.message))
+  }
+  await update($, viewA, current => batchItemDone(current, refusal ?? CLI_NOT_FOUND))
+  void serially(() => batchStep($))
 }
 
 /** Submits text as the person's prompt and toasts asked, or failed; without text it toasts why there is nothing to ask. */
@@ -157,18 +206,31 @@ function inputEntriesOf(data: unknown): InputEntry[] {
     .filter((entry, at, sorted) => at === 0 || sorted[at - 1]!.seq !== entry.seq)
 }
 
-/** Applies what decide makes of the view and runs the operation it decided. */
+/** Applies what decide makes of the view, runs the operation it decided, and starts the batch it began. */
 async function apply($: $, decide: (view: ViewState, inventory: Inventory) => { view: ViewState; op: Op | null }) {
   const inventory = await read($, inventoryA)
-  const { view, op } = decide(await read($, viewA), inventory)
-  await update($, viewA, () => view)
+  // Decided inside update, which writes only over the view it read: a batch
+  // step may have written the view since this input arrived.
+  const decided: { op: Op | null } = { op: null }
+  const view = await update($, viewA, current => {
+    const next = decide(current, inventory)
+    decided.op = next.op
+    return next.view
+  })
+  const { op } = decided
+  if (view.batch && !isBatchRunning) {
+    isBatchRunning = true
+    void serially(() => batchStep($))
+  }
   if (!op) {
     return
   }
   if (op.type === 'reload') {
     await load($)
+  } else if (op.type === 'ask' && op.keys.length > 1) {
+    ask($, askPromptOf(inventory, ...op.keys), ASK_ALL_GONE, askedAbout(op.keys.length), ASK_SEVERAL_FAILED)
   } else if (op.type === 'ask') {
-    ask($, askPromptOf(inventory, op.key), ASK_GONE, ASKED, ASK_FAILED)
+    ask($, askPromptOf(inventory, ...op.keys), ASK_GONE, ASKED, ASK_FAILED)
   } else if (op.type === 'polish') {
     ask($, polishPromptOf(inventory, op.scope), NOTHING_TO_POLISH, ASKED_TO_POLISH, POLISH_FAILED)
   } else {
@@ -216,6 +278,8 @@ export const register: Register = (on, options) => {
       return { text: `Unknown /yard argument "${word}". Use /yard or /yard close.` }
     }
     await serially(() => load($))
+    // A batch a reload of this module cut short runs on.
+    await serially(() => apply($, view => ({ view, op: null })))
     await update($, isOpenA, () => true)
     await $.ui.open({ id: PANE, title: 'Yard', focus: true, rows: 30 })
     return { text: 'Yard pane open. Click it to give it the keys.' }
@@ -278,8 +342,8 @@ export const register: Register = (on, options) => {
     const rows = Math.max(1, e.props.scroll.bodyRows)
     const error = await read($, errorA)
     const view = await read($, viewA)
-    // Escape gives the keys back to the prompt, so whatever Escape leaves gets a button on its own row.
-    const escapeButton = error !== null || rows <= 1 ? null : view.form !== null ? 'cancel' : view.mode === 'menu' || view.mode === 'help' ? 'close' : null
+    // Escape gives the keys back to the prompt, so whatever Escape does gets a button on its own row.
+    const escapeButton = error !== null || rows <= 1 ? null : escapeButtonOf(view)
     const lineRows = escapeButton ? rows - 1 : rows
     drawn = { columns, rows: lineRows }
     const lines = error !== null ? errorLinesOf(error, columns, rows) : linesOf(view, await read($, inventoryA), columns, lineRows)

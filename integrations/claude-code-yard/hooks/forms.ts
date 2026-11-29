@@ -2,6 +2,7 @@
 // its last step decides. Mirrors internal/yardtui/forms.go.
 
 import type { Form, FormKind, Inventory, InventoryRule, Mode, Op, Scope, ViewState } from '../types'
+import { rescopeBatch, retireBatch } from './batch'
 import {
   DIRECTIVE_LIMIT,
   EXAMPLE_LIMIT,
@@ -11,11 +12,14 @@ import {
   choiceCount,
   draftLength,
   observationById,
+  movedCursor,
   ruleById,
   sameScope,
   scopeChoices,
   scopeOf,
+  selectedRule,
   sortedUnique,
+  toggled,
 } from './selection'
 
 export type Result = { view: ViewState; op: Op | null }
@@ -28,10 +32,27 @@ export const CONFIRM_NO = 1
 
 export const GONE_RULE = 'This rule is gone; press r to reload.'
 
-const PAGE_STEP = 10
-
 /** Keys with a name; any other key of two or more characters is pasted text. */
-export const NAMED_KEYS = new Set(['up', 'down', 'left', 'right', 'pgup', 'pgdn', 'home', 'end', 'enter', 'esc', 'backspace', 'tab'])
+export const NAMED_KEYS = new Set([
+  'up',
+  'down',
+  'left',
+  'right',
+  'pgup',
+  'pgdn',
+  'home',
+  'end',
+  'enter',
+  'esc',
+  'backspace',
+  'tab',
+  'shift+up',
+  'shift+down',
+  'shift+pgup',
+  'shift+pgdn',
+  'shift+home',
+  'shift+end',
+])
 
 const DECLINED: Partial<Record<FormKind, string>> = {
   retire: 'Rule not retired.',
@@ -54,6 +75,7 @@ export function blankForm(kind: FormKind): Form {
     scope: null,
     fromMarks: false,
     exampleDraft: { prefer: '', avoid: '' },
+    batch: [],
   }
 }
 
@@ -71,7 +93,7 @@ export function reduceForm(view: ViewState, inventory: Inventory, key: string): 
     return reduceEditor(view, inventory, key)
   }
   if (view.mode === 'confirm') {
-    const declined = none({ ...closed(view), message: DECLINED[form.kind] ?? '' })
+    const declined = none({ ...closed(view), message: form.batch.length > 0 ? 'Rules not retired.' : (DECLINED[form.kind] ?? '') })
     if (key === 'y') return advance(view, inventory, form)
     if (key === 'n') return declined
     if (key === 'enter') return form.choice === CONFIRM_YES ? advance(view, inventory, form) : declined
@@ -124,6 +146,7 @@ function advance(view: ViewState, inventory: Inventory, form: Form): Result {
       return finished(view, { type: 'edit', id: form.ruleId, surfaces: [...form.checked] })
     case 'rescope': {
       const chosen = form.scopes[form.choice]!
+      if (form.batch.length > 0) return none(rescopeBatch(view, inventory, form.batch, chosen))
       return finished(view, { type: 'rescope', id: form.ruleId, scope: chosen.kind, ...repoKeyOf(chosen) })
     }
     case 'mergeRetain': {
@@ -156,9 +179,10 @@ function advance(view: ViewState, inventory: Inventory, form: Form): Result {
 
   switch (form.kind) {
     case 'retire':
+      if (form.batch.length > 0) return none(retireBatch(view, inventory, form.batch))
       return finished(view, { type: 'retire', id: form.ruleId })
     case 'merge':
-      return finished({ ...view, marked: form.fromMarks ? [] : view.marked }, mergeOp(inventory, form))
+      return finished(form.fromMarks ? { ...view, marks: { ...view.marks, rules: [] } } : view, mergeOp(inventory, form))
   }
   const scope = form.scope ?? { kind: 'global', repoKey: '' }
   const from = form.observationId === '' ? {} : { from: form.observationId }
@@ -196,8 +220,8 @@ export function startExample(view: ViewState, rule: InventoryRule): ViewState {
   }
 }
 
-export function startMarkedMerge(view: ViewState, inventory: Inventory): ViewState {
-  const members = inventory.rules.filter(rule => view.marked.includes(rule.id)).map(rule => rule.id)
+/** m on marked rules: the merge form over the marked rules it can merge; the merge clears the marks. */
+export function startMarkedMerge(view: ViewState, inventory: Inventory, members: string[]): ViewState {
   const started = startMerge(view, inventory, members, '', null)
   return started.form ? { ...started, form: { ...started.form, fromMarks: true } } : started
 }
@@ -212,6 +236,20 @@ export function startMerge(view: ViewState, inventory: Inventory, members: strin
     mode: 'mergeRetain',
     form: { ...blankForm('merge'), members: [...members], choice: Math.max(0, members.indexOf(retainId)), scopes: scopeChoices(inventory), scope: prefill },
   }
+}
+
+/** x on marks: one Yes / No for every rule of ids. */
+export const startRetireBatch = (view: ViewState, ids: string[]): ViewState => ({
+  ...view,
+  mode: 'confirm',
+  form: { ...blankForm('retire'), choice: CONFIRM_NO, batch: ids },
+})
+
+/** g on marked rules: one scope chooser for every rule of ids, on the selected rule's scope. */
+export function startRescopeBatch(view: ViewState, inventory: Inventory, ids: string[]): ViewState {
+  const scopes = scopeChoices(inventory)
+  const selected = selectedRule(inventory, view)
+  return { ...view, mode: 'rescope', form: { ...blankForm('rescope'), scopes, choice: selected ? scopeIndex(scopes, scopeOf(selected)) : 0, batch: ids } }
 }
 
 export const MERGE_NEEDS_TWO = 'A merge needs at least two rules; mark them with space.'
@@ -258,29 +296,4 @@ export function startCreate(view: ViewState, inventory: Inventory, observationId
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
-export function movedCursor(cursor: number, count: number, key: string): number {
-  switch (key) {
-    case 'j':
-    case 'down':
-      return clamped(cursor + 1, count)
-    case 'k':
-    case 'up':
-      return clamped(cursor - 1, count)
-    case 'pgdn':
-      return clamped(cursor + PAGE_STEP, count)
-    case 'pgup':
-      return clamped(cursor - PAGE_STEP, count)
-    case 'home':
-      return 0
-    case 'end':
-      return clamped(count - 1, count)
-  }
-  return clamped(cursor, count)
-}
-
-export const clamped = (cursor: number, count: number) => Math.max(0, Math.min(cursor, count - 1))
-
 export const scopeIndex = (scopes: Scope[], target: Scope) => Math.max(0, scopes.findIndex(scope => sameScope(scope, target)))
-
-/** A sorted copy of values with value added or removed. */
-export const toggled = (values: string[], value: string) => (values.includes(value) ? values.filter(one => one !== value) : sortedUnique([...values, value]))
