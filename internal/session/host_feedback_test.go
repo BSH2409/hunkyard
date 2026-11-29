@@ -108,8 +108,8 @@ func TestHostRoundLoopProtocol(t *testing.T) {
 				}
 				return output.Bytes()
 			}
-			pending := command("feedback", "await", "--session", key, "--timeout", "1ms", "--json")
-			if !bytes.Contains(pending, []byte(`"status":"pending"`)) {
+			pending := command("feedback", "await", "--session", key, "--once", "--timeout", "1ms", "--json")
+			if !bytes.Contains(pending, []byte(`"status":"pending"`)) || !bytes.Contains(pending, []byte(`"next_command":`)) {
 				t.Fatalf("initial wait: %s", pending)
 			}
 			post := func(path string, value any) []byte {
@@ -251,7 +251,7 @@ func TestHostRoundLoopProtocol(t *testing.T) {
 				}
 			}
 			command("feedback", "ack", "--session", key, "--batch", approval.Batches[0].ID, "--json")
-			if output := command("feedback", "await", "--session", key, "--timeout", "1ms", "--json"); !bytes.Contains(output, []byte(`"status":"pending"`)) {
+			if output := command("feedback", "await", "--session", key, "--once", "--timeout", "1ms", "--json"); !bytes.Contains(output, []byte(`"status":"pending"`)) {
 				t.Fatalf("approval queue not acknowledged: %s", output)
 			}
 		})

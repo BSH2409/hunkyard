@@ -43,6 +43,8 @@ var (
 	writeSessionFile   = daemon.WriteSessionFile
 	writeDaemonFailure = daemon.WriteDaemonFailure
 	removeSessionFile  = daemon.RemoveSessionFile
+	unlessTakenOver    = daemon.UnlessSessionTakenOver
+	cleanupOnApproval  = session.CleanupOnApproval
 	reviewFilePath     = daemon.ReviewDir
 	openReadyPipe      = daemon.OpenReadyPipe
 	daemonFatal        = daemon.DaemonFatal

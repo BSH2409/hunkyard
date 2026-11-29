@@ -1,0 +1,6 @@
+{"type":"thread.started","thread_id":"00000000-0000-0000-0000-000000000000"}
+{"type":"item.completed","item":{"id":"item_0","type":"error","message":"`[features].multi_agent` is deprecated. It still controls the V1 fallback."}}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_1","type":"reasoning","text":"Reading the rules scope by scope."}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"Two rules keep test files out of commits; one wording holds both.\nThe commit subject rule is one instruction inside a long request.\nThe early returns rule is already clear.\n\nPROPOSALS: {\"proposals\":[{\"action\":\"merge\",\"rule_id\":\"@tests@\",\"merged_ids\":[\"@local@\"],\"directive\":\"Keep test files out of commits; leave them local.\",\"reason\":\"Both rules keep test files out of commits.\"},{\"action\":\"reword\",\"rule_id\":\"@subject@\",\"directive\":\"Keep commit subject lines under 72 characters.\",\"reason\":\"The instruction was buried in a request.\"},{\"action\":\"reword\",\"rule_id\":\"rule_never_sent\",\"directive\":\"Anything at all.\",\"reason\":\"Not a rule that was sent.\"}]}"}}
+{"type":"turn.completed","usage":{"input_tokens":4120,"cached_input_tokens":0,"output_tokens":212,"reasoning_output_tokens":0}}

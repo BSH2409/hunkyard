@@ -131,6 +131,12 @@ func TestSignalRoundCompleteKeepsTheLastDebouncedChange(t *testing.T) {
 // An edit another writer made to review.json while a write is pending (for
 // example hunkyard pull stamping a github_id) survives round complete.
 func TestSignalRoundCompleteLeavesAnExternallyEditedReviewFile(t *testing.T) {
+	// Keep every debounced write pending until round complete: a 200 ms timer
+	// (the first comment's, or the second's) firing after the external edit
+	// on a slow runner writes memory over it before round complete runs.
+	previous := writeDebounce
+	writeDebounce = time.Hour
+	t.Cleanup(func() { writeDebounce = previous })
 	s := newTestSession(t)
 	s.ReviewDir = t.TempDir() + "/review-key"
 	path := s.Files[0].Path

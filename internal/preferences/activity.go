@@ -18,6 +18,7 @@ const (
 	activityInterrupted          = "interrupted"
 	activityMaintenanceSucceeded = "maintenance_succeeded"
 	activityMaintenanceFailed    = "maintenance_failed"
+	activityCurated              = "curated"
 )
 
 const activityRetention = 30 * 24 * time.Hour

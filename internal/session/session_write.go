@@ -9,6 +9,10 @@ import (
 	"time"
 )
 
+// writeDebounce is how long scheduleWrite waits before writing; a variable
+// so a test can keep a write pending for as long as it needs.
+var writeDebounce = 200 * time.Millisecond
+
 // scheduleWrite debounces writes to disk.
 // scheduleWrite must be called with s.mu held.
 func (s *Session) scheduleWrite() {
@@ -17,7 +21,7 @@ func (s *Session) scheduleWrite() {
 		s.writeTimer.Stop()
 	}
 	gen := s.writeGen
-	s.writeTimer = time.AfterFunc(200*time.Millisecond, func() {
+	s.writeTimer = time.AfterFunc(writeDebounce, func() {
 		// Serialize debounced writes with ClearAllComments so a stale
 		// in-flight write cannot recreate the review file after we've
 		// deleted it. ClearAllComments bumps writeGen under writeMu, so
@@ -340,7 +344,7 @@ func (s *Session) writeReviewFile(hunkyardPath string) error {
 		// B1: remove ONLY review.json. Snapshots are server-only state and
 		// may still be valid for the timeline; full-folder cleanup belongs to
 		// explicit cleanup paths (clearHunkyardJSON, ClearAllComments,
-		// deleteStaleReviews, cleanupOnApproval).
+		// deleteStaleReviews, CleanupOnApproval).
 		if err := os.Remove(paths.Review); err != nil && !os.IsNotExist(err) {
 			return fmt.Errorf("removing empty review file: %w", err)
 		}

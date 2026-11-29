@@ -91,6 +91,9 @@ func resolveReconnectReviewDir(key string, stale daemon.SessionEntry) (string, e
 			if _, paused := ReadPausedMarker(stale.ReviewPath); paused && os.IsNotExist(err) {
 				return stale.ReviewPath, nil
 			}
+			if _, closed := ReadClosedRecord(stale.ReviewPath); closed && os.IsNotExist(err) {
+				return stale.ReviewPath, nil
+			}
 			if os.IsNotExist(err) {
 				return "", fmt.Errorf("no review found for session %s at %s", key, stale.ReviewPath)
 			}
@@ -208,8 +211,9 @@ func reconnectDir(cj HunkyardJSON, stale daemon.SessionEntry) (string, error) {
 }
 
 // readReconnectReview reads what a restart needs from a review folder. A
-// paused review with no comments has no review.json (an empty review deletes
-// it), so its paused marker supplies the directory and CLI arguments.
+// paused or approval-closed review with no comments has no review.json (an
+// empty review deletes it), so its paused marker or closed record supplies
+// the directory and CLI arguments.
 func readReconnectReview(key, revDir string) (HunkyardJSON, error) {
 	var cj HunkyardJSON
 	data, err := os.ReadFile(ReviewPathsFor(revDir).Review)
@@ -220,6 +224,9 @@ func readReconnectReview(key, revDir string) (HunkyardJSON, error) {
 		if os.IsNotExist(err) {
 			if marker, paused := ReadPausedMarker(revDir); paused {
 				return HunkyardJSON{CWD: marker.CWD, CliArgs: marker.CliArgs}, nil
+			}
+			if record, closed := ReadClosedRecord(revDir); closed {
+				return HunkyardJSON{CWD: record.CWD, CliArgs: record.CliArgs}, nil
 			}
 			return cj, fmt.Errorf("no review found for session %s", key)
 		}

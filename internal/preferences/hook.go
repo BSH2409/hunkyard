@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 )
 
@@ -82,10 +83,11 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 	if current != nil {
 		rules = current.Rules.rules
 	}
-	s.startMaintenanceIfDue(current)
+	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
+	s.startMaintenanceIfDue(current, global.PreferencesMaintenance)
 	selection := selectCore(rules, repo)
 	text := selection.Text
-	if health := s.healthLine(current); health != "" {
+	if health := s.healthLine(current, global.PreferencesMaintenance); health != "" {
 		text = strings.TrimSpace(text + "\n" + health)
 	}
 	for _, notice := range s.ownedReviewNotices(session) {
@@ -105,17 +107,33 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 	}
 }
 
-// healthLine tells the agent when preference work needs attention.
-func (s *Store) healthLine(current *generation) string {
+// healthLine tells the agent when preference work needs attention, one
+// line each: pending observations, a failed maintenance run or a failed
+// auto polish; the inbox items waiting in the Yard; and, while auto polish
+// is off and has work, the tip to turn it on.
+func (s *Store) healthLine(current *generation, maintenance config.PreferencesMaintenance) string {
 	pending := s.unprocessedCount(current)
-	run := s.lastMaintenanceRun()
-	maintenance := "maintenance due"
-	if run.Outcome == "failed" {
-		maintenance = "maintenance failed (" + run.ErrorClass + ")"
-	} else if pending == 0 {
-		return ""
+	parts := []string{}
+	if run := s.lastMaintenanceRun(); run.Outcome == "failed" {
+		parts = append(parts, fmt.Sprintf("%d observations pending; maintenance failed (%s)", pending, run.ErrorClass))
+	} else if pending > 0 {
+		parts = append(parts, fmt.Sprintf("%d observations pending; maintenance due", pending))
 	}
-	return fmt.Sprintf("Hunkyard preferences: %d observations pending; %s.", pending, maintenance)
+	if polish := s.lastAutoPolish(); autoPolishOn(maintenance) && polish.failed() {
+		parts = append(parts, fmt.Sprintf("auto polish %s (%s), next %s", polish.Outcome, polish.ErrorClass, autoPolishNext(maintenance, polish, s.config.Clock())))
+	}
+	lines := []string{}
+	if len(parts) > 0 {
+		lines = append(lines, "Hunkyard preferences: "+strings.Join(parts, "; ")+".")
+	}
+	items := generationRules(current)
+	if inbox := s.sessionInbox(current, items).line(); inbox != "" {
+		lines = append(lines, inbox)
+	}
+	if tip := autoPolishTip(maintenance, items, s.lastAutoPolish()); tip != "" {
+		lines = append(lines, tip)
+	}
+	return strings.Join(lines, "\n")
 }
 
 //nolint:gocyclo // Validation, selection, session state, and capture share one advisory hook boundary.

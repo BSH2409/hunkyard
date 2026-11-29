@@ -11,6 +11,13 @@
       "source": "./integrations/claude-code",
       "homepage": "https://github.com/BSH2409/hunkyard",
       "category": "development"
+    },
+    {
+      "name": "hunkyard-yard",
+      "description": "Curate hunkyard's learned preference rules by hand in a Claude Code pane.",
+      "source": "./integrations/claude-code-yard",
+      "homepage": "https://github.com/BSH2409/hunkyard",
+      "category": "development"
     }
   ]
 }

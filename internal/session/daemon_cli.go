@@ -136,7 +136,7 @@ func stopDaemonOnApproval(approved bool, entry daemon.SessionEntry, key string, 
 		return
 	}
 	daemon.UnlessSessionTakenOver(key, entry.PID, func() {
-		cleanupOnApproval(approved, entry.ReviewPath, cleanup)
+		CleanupOnApproval(approved, entry.ReviewPath, cleanup)
 	})
 }
 
@@ -212,10 +212,14 @@ func removeStaleReviewPath(path string) bool {
 	return true
 }
 
-// cleanupOnApproval removes an approved review when cleanup_on_approve is on.
+// CleanupOnApproval removes an approved review when cleanup_on_approve is on.
+// The approving client calls it once the daemon has exited; a daemon that
+// closes itself after an approval calls it last, once it has stopped serving
+// and written the review. Both hold the session lock and skip it when
+// another daemon took the key over.
 // Pin screenshots are deleted on approval either way: they are captures of
 // the reviewed app, kept only while the review is open.
-func cleanupOnApproval(approved bool, reviewPath string, cleanupEnabled bool) {
+func CleanupOnApproval(approved bool, reviewPath string, cleanupEnabled bool) {
 	if !approved || reviewPath == "" {
 		return
 	}

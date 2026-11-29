@@ -35,7 +35,7 @@ type maintenanceRun struct {
 	ErrorClass string `json:"error_class,omitempty"`
 }
 
-var authFailure = regexp.MustCompile(`(?i)\b401\b|unauthori[sz]ed|not logged in|please (?:run )?log ?in|login required`)
+var authFailure = regexp.MustCompile(`(?i)\b401\b|unauthori[sz]ed|not logged in|please (?:run )?log ?in|login required|failed to authenticate|sign in again|log ?in again`)
 
 func maintenanceArgv(p config.PreferencesMaintenance) []string {
 	if p.Host == "codex" {
@@ -95,7 +95,8 @@ func maintenancePrompt(dry map[string]any, rejection string) ([]byte, error) {
 	}
 	var prompt strings.Builder
 	prompt.WriteString(maintenanceInstructions)
-	prompt.WriteString("\n\n## Proposal JSON schema\n\n")
+	prompt.WriteString("\n" + ruleWritingConvention())
+	prompt.WriteString("\n## Proposal JSON schema\n\n")
 	prompt.Write(proposalSchema)
 	prompt.WriteString("\n\n## Maintenance input\n\n")
 	prompt.Write(input)
@@ -240,14 +241,15 @@ var startDetached = func(argv []string, logPath string) error {
 }
 
 // startMaintenanceIfDue starts automatic maintenance in the background when
-// a model host is configured and unprocessed observations are waiting.
-func (s *Store) startMaintenanceIfDue(current *generation) {
-	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
-	if global.PreferencesMaintenance.Host == "" || s.unprocessedCount(current) == 0 {
+// a model host is configured and unprocessed observations are waiting and
+// today's maintenance has not succeeded, or auto polish is due.
+func (s *Store) startMaintenanceIfDue(current *generation, maintenance config.PreferencesMaintenance) {
+	if maintenance.Host == "" {
 		return
 	}
 	state := readJSONFile(s.dataPath("state.json"))
-	if state["last_success_local_date"] == s.config.Clock().Local().Format("2006-01-02") {
+	maintenanceDue := s.unprocessedCount(current) > 0 && state["last_success_local_date"] != s.config.Clock().Local().Format("2006-01-02")
+	if !maintenanceDue && !s.autoPolishDue(maintenance) {
 		return
 	}
 	binary, err := os.Executable()

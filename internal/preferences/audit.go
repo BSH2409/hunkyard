@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 )
 
@@ -57,7 +58,7 @@ func (s *Store) audit(duplicates bool) auditResult {
 		if err != nil || checkDirectoryChain(s.config.Root, filepath.Dir(target)) != nil || string(data) != expected {
 			add("persona_mirror_mismatch")
 		}
-		if path.Base(name) == "core.md" && estimatedTokens(expected) > 600 {
+		if path.Base(name) == "core.md" && estimatedTokens(expected) > coreBudgetTokens {
 			add("core_budget_exceeded")
 		}
 	}
@@ -162,7 +163,8 @@ func (s *Store) status() (map[string]any, error) {
 		due = "complete_today"
 	}
 	cron, cronErr := readCrontab()
-	result := map[string]any{"status": "no_generation", "pending_count": s.pendingCount(), "last_success_local_date": last, "next_due": due, "hook_installed": s.hookInstalled(), "cron_installed": cronErr == nil && strings.Count(cron, cronBegin) == 1 && strings.Count(cron, cronEnd) == 1, "hook_trust": "unknown", "hook_health": nil}
+	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
+	result := map[string]any{"status": "no_generation", "pending_count": s.pendingCount(), "last_success_local_date": last, "next_due": due, "hook_installed": s.hookInstalled(), "cron_installed": cronErr == nil && strings.Count(cron, cronBegin) == 1 && strings.Count(cron, cronEnd) == 1, "hook_trust": "unknown", "hook_health": nil, "auto_polish": s.autoPolishStatus(global.PreferencesMaintenance)}
 	if data, err := regularFile(s.dataPath("hook-health.json")); err == nil {
 		var value any
 		if strictjson.Decode(data, &value) == nil {

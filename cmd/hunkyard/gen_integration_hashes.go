@@ -32,6 +32,17 @@ func main() {
 			copyAsset(filepath.Join(integrationsDir, "preferences", filepath.FromSlash(name)), filepath.Join(integrationsDir, filepath.FromSlash(dir), filepath.FromSlash(name)))
 		}
 	}
+	// The polish skill's method is written in its SKILL.md, which the engine
+	// embeds for the Yard's Polish. The rule-writing convention is written in
+	// the engine's assets, and the skill carries it as a reference.
+	polishSkill := filepath.Join(integrationsDir, "preferences-polish")
+	copyAsset(filepath.Join(polishSkill, "SKILL.md"), filepath.Join(repoRoot, "internal", "preferences", "assets", "polish-skill.md"))
+	copyAsset(filepath.Join(repoRoot, "internal", "preferences", "assets", "rule-writing.md"), filepath.Join(polishSkill, "references", "rule-writing.md"))
+	for _, dir := range []string{"codex/plugin/hunkyard/skills", "claude-code/skills"} {
+		for _, name := range []string{"SKILL.md", "references/rule-writing.md"} {
+			copyAsset(filepath.Join(polishSkill, filepath.FromSlash(name)), filepath.Join(integrationsDir, filepath.FromSlash(dir), "hunkyard-preferences-polish", filepath.FromSlash(name)))
+		}
+	}
 	for _, name := range []string{"hunkyard", "hunkyard-cli", "hunkyard-story"} {
 		copyAsset(filepath.Join(integrationsDir, "codex", "skills", name, "SKILL.md"), filepath.Join(integrationsDir, "codex", "plugin", "hunkyard", "skills", name, "SKILL.md"))
 	}

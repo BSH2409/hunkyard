@@ -265,6 +265,24 @@ func (s *Store) HasPublications() (bool, error) {
 	return published, err
 }
 
+// LatestDisposition returns the disposition of the most recent publication
+// ("approve", "comment" or "request_changes"), or "" before the first one,
+// and how many publications are still unacknowledged.
+func (s *Store) LatestDisposition() (disposition string, pending int, err error) {
+	err = s.transaction(func(state *journal) error {
+		if n := len(state.Publications); n > 0 {
+			disposition = state.Publications[n-1].Batch.Disposition
+		}
+		for _, p := range state.Publications {
+			if !p.Acked {
+				pending++
+			}
+		}
+		return nil
+	})
+	return disposition, pending, err
+}
+
 // LatestSnapshotID returns the snapshot of the most recent publication, or ""
 // before the first one.
 func (s *Store) LatestSnapshotID() (string, error) {

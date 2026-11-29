@@ -21,6 +21,9 @@ func (b maintenanceBatch) document() map[string]any {
 	if len(b.candidateReview) > 0 {
 		document["candidate_review"] = b.candidateReview
 	}
+	if len(b.separatedPairs) > 0 {
+		document["separated_pairs"] = b.separatedPairs
+	}
 	return document
 }
 
@@ -127,6 +130,7 @@ func (s *Store) buildMaintenanceBatch(repair bool) (maintenanceBatch, *generatio
 	batch.catalog = catalog
 	batch.rules = cloneRules(catalog.rules)
 	batch.candidateReview = oldestCandidates(catalog.rules)
+	batch.separatedPairs = s.separatedPairs()
 	read := func() error {
 		entries, err := s.pending(repair)
 		if err != nil {

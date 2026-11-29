@@ -142,3 +142,47 @@ func ForgetAllPausedReviews() error {
 	}
 	return errors.Join(errs...)
 }
+
+// closedRecordName is the file a review leaves when its daemon closed itself
+// after an approval. Like a paused marker it records where the review ran,
+// so `hunkyard --session <id>` can reopen a review with no comments (it has
+// no review.json) to deliver a queued approval or start a new round; unlike
+// a pause, nothing waits for it to come back.
+const closedRecordName = "closed.json"
+
+// ClosedRecord records when an approved review's daemon closed and how to
+// restart it.
+type ClosedRecord struct {
+	ClosedAt time.Time `json:"closed_at"`
+	CWD      string    `json:"cwd,omitempty"`
+	CliArgs  []string  `json:"cli_args,omitempty"`
+}
+
+// WriteClosedRecord records an approval close in reviewDir.
+func WriteClosedRecord(reviewDir string, record ClosedRecord) error {
+	data, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	return AtomicWriteFile(filepath.Join(reviewDir, closedRecordName), data, 0o600)
+}
+
+// ReadClosedRecord reports whether the review in reviewDir closed after an
+// approval, and how it ran.
+func ReadClosedRecord(reviewDir string) (ClosedRecord, bool) {
+	var record ClosedRecord
+	data, err := os.ReadFile(filepath.Join(reviewDir, closedRecordName))
+	if err != nil || json.Unmarshal(data, &record) != nil {
+		return ClosedRecord{}, false
+	}
+	return record, true
+}
+
+// RemoveClosedRecord clears the record when the review's daemon starts again.
+func RemoveClosedRecord(reviewDir string) error {
+	err := os.Remove(filepath.Join(reviewDir, closedRecordName))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	return err
+}

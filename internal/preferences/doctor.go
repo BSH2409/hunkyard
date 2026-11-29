@@ -51,18 +51,28 @@ func (s *Store) doctor() map[string]any {
 	default:
 		add("maintenance", "ok", fmt.Sprintf("%s %s (%s effort)", maintenance.Host, maintenance.Model, maintenance.Effort))
 	}
+	if maintenance.Supported() {
+		status, detail := s.autoPolishCheck(maintenance)
+		add("auto_polish", status, detail)
+	}
 	if status, err := s.status(); err == nil && status["cron_installed"] == true {
 		add("cron", "ok", "hourly maintenance check installed")
 	} else {
 		add("cron", "warn", "run: hunkyard preferences install-cron")
 	}
-	overall := "ok"
+	return map[string]any{"status": doctorOverall(checks), "checks": checks}
+}
+
+// doctorOverall is "attention" when a check warns or fails, other than the
+// standing Codex trust reminder; an info check is a suggestion and needs
+// none.
+func doctorOverall(checks []map[string]any) string {
 	for _, check := range checks {
-		if check["status"] != "ok" && check["name"] != "codex_trust" {
-			overall = "attention"
+		if check["status"] != "ok" && check["status"] != "info" && check["name"] != "codex_trust" {
+			return "attention"
 		}
 	}
-	return map[string]any{"status": overall, "checks": checks}
+	return "ok"
 }
 
 // missingHookEvents lists events whose current Hunkyard command is absent

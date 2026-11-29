@@ -54,6 +54,9 @@ func (v *proposalValidator) validateAction(action map[string]any) error {
 			if r == nil || r["status"] == "conflicted" || r["status"] == "superseded" {
 				return proposalError("merge has incompatible targets")
 			}
+			if target != id && r["pinned_at"] != nil {
+				return proposalError("merge cannot remove a pinned rule")
+			}
 			rules = append(rules, r)
 			found := false
 			for _, scope := range scopes {
@@ -62,6 +65,9 @@ func (v *proposalValidator) validateAction(action map[string]any) error {
 			if !found {
 				scopes = append(scopes, r["scope"])
 			}
+		}
+		if joinsSeparatedPair(targets, v.batch.separatedPairs) {
+			return proposalError("merge cannot join rules the user kept separate")
 		}
 		merged := v.mergedObservations(rules, action)
 		if len(scopes) > 1 {
@@ -105,6 +111,9 @@ func (v *proposalValidator) validateAction(action map[string]any) error {
 			return proposalError("rewrite cannot change relationships")
 		}
 		if kind == "change_scope" {
+			if existing["pinned_at"] != nil {
+				return proposalError("scope change cannot rescope a pinned rule")
+			}
 			if sameValue(existing["scope"], proposed["scope"]) || existing["directive"] != proposed["directive"] || !sameValue(existing["surfaces"], proposed["surfaces"]) {
 				return proposalError("scope change cannot rewrite meaning")
 			}
@@ -144,6 +153,9 @@ func (v *proposalValidator) validateAction(action map[string]any) error {
 	case "supersede_rule":
 		if len(targets) != 1 || v.rules[targets[0]] == nil || id == "" || id == targets[0] || existing != nil && importedDefault(existing) {
 			return proposalError("supersession needs a distinct personal successor and one predecessor")
+		}
+		if v.rules[targets[0]]["pinned_at"] != nil {
+			return proposalError("supersession cannot replace a pinned rule")
 		}
 		if proposed != nil {
 			if !slices.Contains(stringValues(proposed["supersedes"]), targets[0]) {
@@ -188,6 +200,9 @@ func (v *proposalValidator) validateAction(action map[string]any) error {
 		for _, target := range targets {
 			if v.rules[target] == nil && v.proposed[target] == nil {
 				return proposalError("unknown conflict target")
+			}
+			if v.rules[target]["pinned_at"] != nil {
+				return proposalError("conflict cannot quarantine a pinned rule")
 			}
 		}
 		if id != "" && !slices.Contains(targets, id) {

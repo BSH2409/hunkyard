@@ -208,7 +208,7 @@ func TestCleanupOnApproval_RemovesFolderForm(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cleanupOnApproval(true, identity, true)
+	CleanupOnApproval(true, identity, true)
 
 	if _, err := os.Stat(identity); !os.IsNotExist(err) {
 		t.Errorf("folder not removed: err=%v", err)
@@ -238,7 +238,7 @@ func TestCleanupOnApproval_DeletesReviewFile(t *testing.T) {
 	os.WriteFile(reviewPath, []byte(`{"branch":"main"}`), 0644)
 
 	// approved=true with cleanup enabled should delete the file.
-	cleanupOnApproval(true, reviewPath, true)
+	CleanupOnApproval(true, reviewPath, true)
 
 	if _, err := os.Stat(reviewPath); !os.IsNotExist(err) {
 		t.Error("expected review file to be deleted after approval")
@@ -250,7 +250,7 @@ func TestCleanupOnApproval_KeepsFileWhenNotApproved(t *testing.T) {
 	reviewPath := filepath.Join(dir, "review.json")
 	os.WriteFile(reviewPath, []byte(`{"branch":"main"}`), 0644)
 
-	cleanupOnApproval(false, reviewPath, true)
+	CleanupOnApproval(false, reviewPath, true)
 
 	if _, err := os.Stat(reviewPath); os.IsNotExist(err) {
 		t.Error("expected review file to still exist when not approved")
@@ -263,7 +263,7 @@ func TestCleanupOnApproval_KeepsFileWhenDisabled(t *testing.T) {
 	os.WriteFile(reviewPath, []byte(`{"branch":"main"}`), 0644)
 
 	// approved=true but cleanup disabled — file should stay.
-	cleanupOnApproval(true, reviewPath, false)
+	CleanupOnApproval(true, reviewPath, false)
 
 	if _, err := os.Stat(reviewPath); os.IsNotExist(err) {
 		t.Error("expected review file to still exist when cleanup is disabled")
@@ -272,5 +272,5 @@ func TestCleanupOnApproval_KeepsFileWhenDisabled(t *testing.T) {
 
 func TestCleanupOnApproval_EmptyPath(t *testing.T) {
 	// Should be a no-op when reviewPath is empty
-	cleanupOnApproval(true, "", true)
+	CleanupOnApproval(true, "", true)
 }

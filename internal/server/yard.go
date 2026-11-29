@@ -85,7 +85,7 @@ func (s *Server) handleYard(w http.ResponseWriter, r *http.Request) {
 		case "retire":
 			err = store.YardRetire(id)
 		case "promote":
-			err = store.YardPromote(id)
+			_, err = store.RescopeRule(id, "global", "")
 		default:
 			http.NotFound(w, r)
 			return

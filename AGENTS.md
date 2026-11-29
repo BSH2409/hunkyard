@@ -7,7 +7,7 @@ Single-binary Go CLI that opens a browser-based UI for reviewing code changes an
 ```
 hunkyard/
 ├── cmd/hunkyard/            # package main — thin CLI (main.go, cli_*.go, wire.go)
-├── internal/            # Core logic packages (daemon, server, session, github, vcs, …)
+├── internal/            # Core logic packages (daemon, server, session, github, vcs, preferences, yardtui = terminal Yard, …)
 ├── web/                 # Embedded frontend assets (Go package webassets; embed.go)
 │   ├── index.html       # HTML shell — code-review OR live-mode script fork
 │   ├── app.js           # Code-review mode JS
@@ -19,7 +19,7 @@ hunkyard/
 │   ├── pierre/          # Vendored @pierre/diffs + Shiki (split ESM, gzip; scripts/build-pierre.mjs)
 │   ├── katex/           # Vendored KaTeX (JS, CSS, woff2 fonts) for Markdown math, loaded on first use
 │   └── *.min.js         # Vendored markdown-it, DOMPurify, mermaid, diff-match-patch, gemoji (emoji shortcodes)
-├── integrations/        # Drop-in config files for AI coding tools (claude-code, codex)
+├── integrations/        # Drop-in config files for AI coding tools (claude-code, codex), plus the claude-code-tui and claude-code-yard mods
 ├── test/                # Test harnesses, E2E, roundtrip docs, shared fixtures
 ├── Makefile
 ├── package.json
@@ -85,6 +85,8 @@ hunkyard push [--dry-run] [--event <type>] [-m <msg>] [pr]  # Post review commen
 hunkyard pr <num|url>             # Thin shim — forwards to `hunkyard review --pr <n>` (disabled in the local-only build)
 hunkyard annotate --format <coverprofile|lcov|sarif|go-test-json> <file|->  # Import tool findings/coverage into the running review (replaces that tool's earlier findings)
 hunkyard ask --session <id> --option A --option B [--allow-other] [--blocking] [--context path:line] <question>  # Ask the reviewer a decision; the answer comes back in the batch's "decisions"
+hunkyard feedback await --session <id> --json      # Wait for published feedback (follows by default; run once in the background; ends with pending + next_command after --max-wait 9m or when stopped; --once = one bounded wait)
+hunkyard feedback learn|ack --session <id> --batch <id> [--decisions FILE] --json  # Record preference decisions / acknowledge a batch
 hunkyard comment <path>:<line[-end]> <body>         # Add a comment (no server needed)
 hunkyard comment --selector <css> [--route <path>] <body>  # Pin a DOM element (live or HTML preview)
 hunkyard comment --reply-to <id> [--resolve] <body> # Reply to a comment
@@ -94,6 +96,12 @@ hunkyard install <agent>          # Install integration config for an AI tool
 hunkyard plan [...]               # Plan-file workflow
 hunkyard plan-hook [--mode claude|codex]  # Internal hook used by agent plan flows
 hunkyard check                    # Self-check (env, git, gh availability)
+hunkyard preferences list --json  # Rule inventory: rules, pending observations, suggestions, core load
+hunkyard preferences accept|pin|restore RULE_ID  # Curation an agent may run when the user asks
+hunkyard preferences separate RULE_ID RULE_ID... | ignore OBSERVATION_ID | create --from OBSERVATION_ID --directive T --scope S --surface S... [--prefer T --avoid T]
+hunkyard preferences create --directive T --scope S [--repo-key K | --cwd DIR] --surface S...  # A rule by hand, without an observation, as the Yard's n adds it
+hunkyard preferences merge|resolve|edit|rescope|unpin ...  # User only, like retire: the hook refuses them from an agent
+hunkyard preferences yard [--no-mouse]  # Full-screen terminal Yard (Linux/macOS, interactive terminal); /yard is the Claude Code sidebar twin
 hunkyard _serve                   # Internal: foreground server (used by daemon spawn)
 hunkyard --version | -v           # Version
 hunkyard help | --help | -h       # Show help
@@ -107,13 +115,14 @@ Two-level JSON config files, merged (project overrides global):
 - **Global**: `~/.hunkyard.config.json` — user-wide defaults
 - **Project**: `.hunkyard.config.json` in repo root — per-project overrides
 
-Config keys: `port`, `host`, `no_open`, `quiet`, `output`, `author`, `base_branch`, `ignore_patterns`, `auto_viewed_patterns`, `risk_patterns`, `default_markdown_view`, `agent_cmd`, `plan_approve_mode`, `cleanup_on_approve`, `notify_on_round_ready`, `disable_stats`, `no_integration_check`, `vcs`, `live_cookie`, `live_cookie_file`, `live_cdp_url`, `close_on_approve_after_ms`, `stale_review_days`, `idle_pause_minutes`.
+Config keys: `port`, `host`, `no_open`, `quiet`, `output`, `author`, `base_branch`, `ignore_patterns`, `auto_viewed_patterns`, `risk_patterns`, `default_markdown_view`, `agent_cmd`, `plan_approve_mode`, `cleanup_on_approve`, `notify_on_round_ready`, `disable_stats`, `no_integration_check`, `vcs`, `live_cookie`, `live_cookie_file`, `live_cdp_url`, `close_on_approve_after_ms`, `stale_review_days`, `idle_pause_minutes`, `preferences_adviser`.
 
 - `base_branch` overrides auto-detected default branch (used as diff base in git mode, and by `hunkyard pull`/`hunkyard push`/`hunkyard comment`)
 - `author` falls back to the configured VCS user name if not set
-- `agent_cmd`, `plan_approve_mode`, `close_on_approve_after_ms`, `stale_review_days`, and `idle_pause_minutes` are **global config only**; project-level config cannot override (security — prevents malicious repos from hijacking the agent command, weakening Claude Code permissions, or forcing a reviewer's tab to auto-close, or shortening review retention for every project)
+- `agent_cmd`, `plan_approve_mode`, `close_on_approve_after_ms`, `stale_review_days`, `idle_pause_minutes`, and `preferences_adviser` are **global config only**; project-level config cannot override (security — prevents malicious repos from hijacking the agent command, weakening Claude Code permissions, or forcing a reviewer's tab to auto-close, or shortening review retention for every project, or choosing which model runs and at what cost)
 - `close_on_approve_after_ms` (default: unset/disabled) — auto-close the review tab N ms after Approve with no unresolved comments; negative values are treated as unset. Not included in `hunkyard config --generate` scaffolding.
 - `cleanup_on_approve` (default: `true`) — auto-delete review file when reviewer approves with no unresolved comments
+- `preferences_adviser` (default: unset) — `{"host", "model", "effort", "polish": {"model", "effort"}}` for the Preference Yard's auto resolve (and `polish` for its Polish action, on the same host). Unset host = first of `claude`, `codex` installed; an empty model or effort takes the job's default (auto resolve `claude-sonnet-5-5`/`gpt-6.2-sol` at `medium`, polish `claude-opus-5-5`/`gpt-6.2-sol` at `high`). An unknown host drops the setting and a bad model or effort falls back to its default, each with a stderr warning. The Yard's `M` picker writes them for both jobs, auto resolve only, or Polish only (`Switched` holds the rules); models, efforts and defaults live in `internal/config/preferences_adviser.go`. Separate from `preferences_maintenance`. Not included in `hunkyard config --generate` scaffolding.
 - `idle_pause_minutes` (default: `30`) — minutes without review activity before the daemon pauses and frees its port; `0` disables pausing. `HUNKYARD_IDLE_PAUSE_MINUTES` overrides it. Not included in `hunkyard config --generate` scaffolding.
 - `stale_review_days` (default: `14`) — age in days after which the background sweep started by `hunkyard review` / `hunkyard plan` deletes an untouched review; unset or non-positive values use the default. Not included in `hunkyard config --generate` scaffolding.
 - `notify_on_round_ready` (default: `false`) — opt in to a desktop notification when a review round becomes ready for the human. On macOS, install `terminal-notifier` so the notification's click action opens the review URL; without it, clicking falls back to AppleScript `display notification`, which macOS attributes to Script Editor instead of the browser
@@ -222,7 +231,7 @@ Session-scoped:
 - `POST /api/round-complete` — agent signals all edits done; triggers new round
 - `POST /api/activity` — the page reports reviewer activity (throttled), which postpones the idle pause
 - `POST /api/refresh` — reload the working tree against the current base after `review-stale` (the Refresh banner)
-- `…/api/preferences/*` — Preferences tab: `GET rules|persona|pipeline|loads|activity|health`, `POST rules`, `POST rules/{id}/{retire,promote}`, `POST maintenance` (no readiness gate; POSTs require same-origin)
+- `…/api/preferences/*` — Preferences tab: `GET rules|persona|pipeline|loads|activity|health`, `POST rules`, `POST rules/{id}/{retire,promote}` (promote moves a repository rule to global, keeping its ID), `POST maintenance` (no readiness gate; POSTs require same-origin)
 - `…/api/focus` — set/clear focus (file or range scope)
 - `…/api/picker` — file-picker UI backend
 - `POST /api/agent/request` — send comment to configured `agent_cmd`
@@ -332,8 +341,8 @@ When the agent runs `hunkyard` again (or calls `POST /api/round-complete`):
 3. **`hunkyard plan.md`**: looks up daemon by hash(cwd + "plan.md") — reuses if alive, starts new if dead
 4. **Ctrl+C**: kills the daemon the client started
 5. **`hunkyard stop`**: stops daemon for current cwd; `hunkyard stop --all` stops every daemon. Both ask for a graceful stop via `POST /api/shutdown` first and fall back to signals
-6. **Approve**: the approving client asks for `POST /api/shutdown`, waits for the daemon to exit, and only then applies `cleanup_on_approve`, under the session lock and only if no other daemon took the key over. A stopping daemon can still write the review, so never remove it earlier
-7. **Lifetime**: daemon runs until approved, killed (Ctrl+C, `hunkyard stop`, or SIGINT/SIGTERM/SIGHUP), or paused. After `idle_pause_minutes` (default 30) with no activity it pauses: it sends SSE `paused` to open tabs, writes `paused.json` (port, host, cwd, CLI args) in the review folder, and exits, freeing the port. Activity is any non-GET API request, `POST /api/activity` from the page, an external write to the review file, or an agent turn reported by the preference hooks; nothing pauses mid-request or mid-round, or during an agent turn. `hunkyard --session <id>` resumes on the recorded port when it is free (an explicit `--port`/`--host` or `HUNKYARD_PORT`/`HUNKYARD_HOST` wins), and the open tab reconnects by itself. `feedback await --follow` waits through a pause; a one-shot await prints `{"status":"paused"}`. `hunkyard status` and `hunkyard resume --list` show paused reviews, and `hunkyard stop` clears the marker.
+6. **Approve**: the daemon ends itself after an approval (`internal/server/approval_close.go`), whether or not a client is attached. The approval batch is delivered and handled through the daemon first, so it closes 5 seconds after the owner's last feedback request once every batch is acknowledged, or 2 minutes after the approval (or the owner's last request) when nobody handles it; an unacknowledged approval stays queued on disk, and `hunkyard --session <id>` reopens the review to deliver it and closes again once it is acknowledged. A new round requested before the close keeps the daemon running. Open comments do not keep it running (Approve is already refused while a blocking comment is open). Before it stops it writes `closed.json` (closing time, cwd, CLI args) in the review folder, so `hunkyard --session <id>` can reopen a review that has no `review.json` (no comments); a restarted daemon removes it. On exit it sends SSE `server-shutdown`, writes the review, removes its session file, and only then applies `cleanup_on_approve`, under the session lock, only if no other daemon took the key over, and only when the approval left no unresolved comments. `feedback await` on a review closed this way prints `{"status":"closed","approved":true,"pending":N}` (with `command` when an approval is still queued). The client path (`stopDaemonOnApproval`: `POST /api/shutdown`, wait for exit, then the same cleanup) is unchanged for clients that learn of an approval; in the local-only build no client does. A stopping daemon can still write the review, so never remove it earlier
+7. **Lifetime**: daemon runs until approved (see 6), killed (Ctrl+C, `hunkyard stop`, or SIGINT/SIGTERM/SIGHUP), or paused. After `idle_pause_minutes` (default 30) with no activity it pauses: it sends SSE `paused` to open tabs, writes `paused.json` (port, host, cwd, CLI args) in the review folder, and exits, freeing the port. Activity is any non-GET API request, `POST /api/activity` from the page, an external write to the review file, or an agent turn reported by the preference hooks; nothing pauses mid-request or mid-round, or during an agent turn. `hunkyard --session <id>` resumes on the recorded port when it is free (an explicit `--port`/`--host` or `HUNKYARD_PORT`/`HUNKYARD_HOST` wins), and the open tab reconnects by itself. `feedback await` waits through a pause; `feedback await --once` prints `{"status":"paused"}`. `hunkyard status` and `hunkyard resume --list` show paused reviews, and `hunkyard stop` clears the marker.
 
 ### Deferred initialization & readiness
 

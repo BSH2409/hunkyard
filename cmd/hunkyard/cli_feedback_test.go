@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -25,43 +24,210 @@ func TestFeedbackCLIUsesLaunchingOwner(t *testing.T) {
 		json.NewEncoder(w).Encode(map[string]any{"status": "pending", "batches": []any{}})
 	})
 	var output bytes.Buffer
-	if err := feedbackCommand(context.Background(), []string{"await", "--session", key, "--timeout", "1ms", "--json"}, &output); err != nil {
+	if err := feedbackCommand(context.Background(), []string{"await", "--session", key, "--once", "--timeout", "1ms", "--json"}, &output); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(output.String(), `"status":"pending"`) {
 		t.Fatal("timeout was not pending")
 	}
 	t.Setenv("HUNKYARD_OWNER_ID", "codex:another-session")
-	if err := feedbackCommand(context.Background(), []string{"await", "--session", key, "--timeout", "1ms", "--json"}, &output); err == nil {
+	if err := feedbackCommand(context.Background(), []string{"await", "--session", key, "--once", "--timeout", "1ms", "--json"}, &output); err == nil {
 		t.Fatal("another session consumed feedback")
 	}
 }
 
-func TestFeedbackCLIFollowWaitsForPublication(t *testing.T) {
-	const published = `{"status":"published","session_id":"012345abcdef","batches":[{"id":"batch-1","disposition":"request_changes"}],"selected_skills":{},"blocked_skills":{}}`
-	for _, jsonOutput := range []bool{false, true} {
-		t.Run(strconv.FormatBool(jsonOutput), func(t *testing.T) {
+const publishedFeedback = `{"status":"published","session_id":"012345abcdef","batches":[{"id":"batch-1","disposition":"request_changes"}],"selected_skills":{},"blocked_skills":{}}`
+
+// An await follows by default: pending responses renew silently and only the
+// publication is printed, byte for byte, for a caller that passes no flag and
+// for an old caller that still passes --follow.
+func TestFeedbackCLIAwaitFollowsUntilPublication(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		args     []string
+		pendings int
+	}{
+		{"default json", []string{"--json"}, 2},
+		{"default text", nil, 2},
+		{"follow json", []string{"--follow", "--json"}, 2},
+		{"follow text", []string{"--follow"}, 2},
+		{"published at once", []string{"--json"}, 0},
+		{"explicit timeout keeps following", []string{"--timeout", "1ms", "--json"}, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			requests := 0
 			key := feedbackCLIServer(t, func(w http.ResponseWriter, r *http.Request) {
 				requests++
-				if requests < 3 {
+				if requests <= tc.pendings {
 					io.WriteString(w, `{"status":"pending","batches":[]}`)
 					return
 				}
-				io.WriteString(w, published)
+				io.WriteString(w, publishedFeedback)
 			})
-			args := []string{"await", "--session", key, "--timeout", "1ms", "--follow"}
-			if jsonOutput {
-				args = append(args, "--json")
-			}
+			args := append([]string{"await", "--session", key, "--timeout", "1ms"}, tc.args...)
 			var output bytes.Buffer
 			if err := feedbackCommand(context.Background(), args, &output); err != nil {
 				t.Fatal(err)
 			}
-			if output.String() != published+"\n" {
-				t.Fatalf("follow output = %q, want only the publication", output.String())
+			if output.String() != publishedFeedback+"\n" {
+				t.Fatalf("output = %q, want only the publication", output.String())
+			}
+			if requests != tc.pendings+1 {
+				t.Fatalf("requests = %d, want %d", requests, tc.pendings+1)
 			}
 		})
+	}
+}
+
+// --once is the bounded single wait: one request, then pending with the
+// command to run next. --timeout bounds each request in both modes.
+func TestFeedbackCLIAwaitOnceAndTimeout(t *testing.T) {
+	const next = "HUNKYARD_OWNER_ID=claude:synthetic hunkyard feedback await --session 012345abcdef --json"
+	for _, tc := range []struct {
+		name        string
+		args        []string
+		wantTimeout string
+		wantJSON    bool
+	}{
+		{"once json", []string{"--once", "--json"}, "45s", true},
+		{"once text", []string{"--once"}, "45s", false},
+		{"once with timeout", []string{"--once", "--timeout", "2ms", "--json"}, "2ms", true},
+		{"old follow=false is once", []string{"--follow=false", "--timeout", "3ms", "--json"}, "3ms", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			requests := 0
+			key := feedbackCLIServer(t, func(w http.ResponseWriter, r *http.Request) {
+				requests++
+				if got := r.URL.Query().Get("timeout"); got != tc.wantTimeout {
+					t.Errorf("request timeout = %q, want %q", got, tc.wantTimeout)
+				}
+				io.WriteString(w, `{"status":"pending","session_id":"012345abcdef","batches":[]}`)
+			})
+			var output bytes.Buffer
+			if err := feedbackCommand(context.Background(), append([]string{"await", "--session", key}, tc.args...), &output); err != nil {
+				t.Fatal(err)
+			}
+			if requests != 1 {
+				t.Fatalf("requests = %d, want one bounded wait", requests)
+			}
+			assertPendingGuidance(t, output.String(), next, tc.wantJSON)
+		})
+	}
+}
+
+// A following wait never ends silently: when its total budget runs out, or
+// it is stopped (Ctrl+C, or a host ending the command at its time limit), it
+// prints pending with the one command to run next.
+func TestFeedbackCLIFollowEndsWithPendingGuidance(t *testing.T) {
+	const next = "HUNKYARD_OWNER_ID=claude:synthetic hunkyard feedback await --session 012345abcdef --json"
+	for _, tc := range []struct {
+		name     string
+		args     []string
+		cancel   bool
+		wantJSON bool
+	}{
+		{"budget json", []string{"--max-wait", "30ms", "--json"}, false, true},
+		{"budget text", []string{"--max-wait", "30ms"}, false, false},
+		{"budget with follow", []string{"--follow", "--max-wait", "30ms", "--json"}, false, true},
+		{"stopped json", []string{"--json"}, true, true},
+		{"stopped text", nil, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			requests := 0
+			key := feedbackCLIServer(t, func(w http.ResponseWriter, r *http.Request) {
+				requests++
+				if tc.cancel {
+					cancel()
+				}
+				<-r.Context().Done()
+			})
+			var output bytes.Buffer
+			err := feedbackCommand(ctx, append([]string{"await", "--session", key, "--timeout", "1ms"}, tc.args...), &output)
+			if err != nil {
+				t.Fatalf("error = %v, want pending output", err)
+			}
+			if !tc.cancel && ctx.Err() != nil {
+				t.Fatal("the budget did not end the wait")
+			}
+			assertPendingGuidance(t, output.String(), next, tc.wantJSON)
+		})
+	}
+}
+
+func assertPendingGuidance(t *testing.T, output, next string, wantJSON bool) {
+	t.Helper()
+	if !wantJSON {
+		if !strings.Contains(output, "Review pending") || !strings.Contains(output, "background") || !strings.Contains(output, next+"\n") {
+			t.Fatalf("text output = %q", output)
+		}
+		return
+	}
+	var result struct {
+		Status      string            `json:"status"`
+		SessionID   string            `json:"session_id"`
+		Batches     []json.RawMessage `json:"batches"`
+		NextCommand string            `json:"next_command"`
+		Instruction string            `json:"instruction"`
+	}
+	if err := json.Unmarshal([]byte(output), &result); err != nil {
+		t.Fatalf("output %q: %v", output, err)
+	}
+	if result.Status != "pending" || result.SessionID != "012345abcdef" || result.Batches == nil || len(result.Batches) != 0 || result.NextCommand != next || result.Instruction != feedback.PendingInstruction {
+		t.Fatalf("pending result = %+v", result)
+	}
+}
+
+func TestFeedbackCLIFlagErrors(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{nil, "usage: hunkyard feedback <await|learn|ack> --session ID [--once]"},
+		{[]string{"learn", "--session", "012345abcdef", "--follow"}, "--follow is only supported for await"},
+		{[]string{"ack", "--session", "012345abcdef", "--follow"}, "--follow is only supported for await"},
+		{[]string{"ack", "--session", "012345abcdef", "--once"}, "--once is only supported for await"},
+		{[]string{"await", "--session", "012345abcdef", "--once", "--follow"}, "--once and --follow cannot be combined"},
+		{[]string{"await", "--session", "012345abcdef", "--once", "--max-wait", "1m"}, "--max-wait is only supported for a following await"},
+		{[]string{"ack", "--session", "012345abcdef", "--max-wait", "1m"}, "--max-wait is only supported for a following await"},
+		{[]string{"await", "--session", "012345abcdef", "--max-wait", "-1s"}, "--max-wait must not be negative"},
+		{[]string{"await", "--session", "012345abcdef", "--timeout", "46s"}, "at most 45s"},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			err := feedbackCommand(context.Background(), tc.args, io.Discard)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// A review that is neither running nor paused stopped for good: a following
+// await reports it instead of waiting.
+func TestFeedbackCLIAwaitStoppedReview(t *testing.T) {
+	home := t.TempDir()
+	testutil.SetHome(t, home)
+	for _, args := range [][]string{{"--json"}, {"--follow", "--json"}, {"--once", "--json"}} {
+		var output bytes.Buffer
+		err := feedbackCommand(context.Background(), append([]string{"await", "--session", "012345abcdef"}, args...), &output)
+		if err == nil || !strings.Contains(err.Error(), "is not running") || output.Len() != 0 {
+			t.Fatalf("%v: error = %v output = %q, want a stopped review reported", args, err, output.String())
+		}
+	}
+}
+
+func TestFeedbackHelpDescribesTheDefaultWait(t *testing.T) {
+	var help string
+	for _, command := range commandRegistry {
+		if command.name == "feedback" {
+			help = command.help
+		}
+	}
+	for _, want := range []string{"[--once]", "[--max-wait 9m]", "background task", "do not poll", "next_command", "--follow is still accepted"} {
+		if !strings.Contains(help, want) {
+			t.Errorf("feedback help lacks %q:\n%s", want, help)
+		}
 	}
 }
 
@@ -103,41 +269,6 @@ func TestFeedbackCLIFollowStopsOnError(t *testing.T) {
 	}
 }
 
-func TestFeedbackCLIFollowRequiresAwait(t *testing.T) {
-	for _, action := range []string{"learn", "ack"} {
-		t.Run(action, func(t *testing.T) {
-			var output bytes.Buffer
-			err := feedbackCommand(context.Background(), []string{action, "--session", "012345abcdef", "--follow"}, &output)
-			if err == nil || !strings.Contains(err.Error(), "--follow is only supported for await") {
-				t.Fatalf("error = %v, want an await-only flag error", err)
-			}
-		})
-	}
-}
-
-func TestFeedbackCLIFollowCancelsInFlightWait(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	requests := 0
-	key := feedbackCLIServer(t, func(w http.ResponseWriter, r *http.Request) {
-		requests++
-		if requests == 1 {
-			io.WriteString(w, `{"status":"pending","batches":[]}`)
-			return
-		}
-		cancel()
-		<-r.Context().Done()
-	})
-	var output bytes.Buffer
-	err := feedbackCommand(ctx, []string{"await", "--session", key, "--timeout", "1ms", "--follow", "--json"}, &output)
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("follow error = %v, want cancellation", err)
-	}
-	if output.Len() != 0 {
-		t.Fatalf("cancelled follow printed output: %s", output.String())
-	}
-}
-
 func TestFeedbackCLIFollowStopsOnTransportError(t *testing.T) {
 	key := feedbackCLIServer(t, func(w http.ResponseWriter, r *http.Request) {
 		panic(http.ErrAbortHandler)
@@ -175,7 +306,7 @@ func feedbackCLIServer(t *testing.T, handler http.HandlerFunc) string {
 		if owner.Verify(r.Header.Get(feedback.OwnerHeader)) != nil {
 			t.Error("CLI did not authenticate")
 		}
-		if r.URL.Path != "/api/feedback/await" || r.URL.Query().Get("timeout") != "1ms" {
+		if r.URL.Path != "/api/feedback/await" || r.URL.Query().Get("timeout") == "" {
 			t.Error("wrong feedback command")
 		}
 		handler(w, r)
@@ -187,4 +318,90 @@ func feedbackCLIServer(t *testing.T, handler http.HandlerFunc) string {
 		t.Fatal(err)
 	}
 	return key
+}
+
+// queueApproval publishes an approval into the review's feedback queue on
+// disk, acknowledged or not, as a daemon that closed after it leaves it.
+func queueApproval(t *testing.T, key string, ack bool) {
+	t.Helper()
+	dir, err := daemon.ReviewDir(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := feedback.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch, err := store.Publish("approval", feedback.Batch{Version: 1, ReviewID: key, SnapshotID: "snapshot_" + strings.Repeat("a", 64), Round: 1, Disposition: "approve", Comments: []feedback.Comment{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ack {
+		if err := store.Ack(batch.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A review whose daemon closed after an approval is reported as closed, not
+// as a review that is not running: approved with nothing left to do, or with
+// the approval still queued and the command that delivers it.
+func TestFeedbackCLIAwaitOnAClosedReview(t *testing.T) {
+	const key = "012345abcdef"
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		acked   bool
+		want    string
+		wantErr string
+	}{
+		{"handled approval", []string{"await", "--json"}, true, `{"approved":true,"pending":0,"review_id":"012345abcdef","status":"closed"}` + "\n", ""},
+		{"handled approval, follow", []string{"await", "--follow", "--json"}, true, `{"approved":true,"pending":0,"review_id":"012345abcdef","status":"closed"}` + "\n", ""},
+		{"handled approval, once", []string{"await", "--once", "--json"}, true, `{"approved":true,"pending":0,"review_id":"012345abcdef","status":"closed"}` + "\n", ""},
+		{"handled approval, text", []string{"await"}, true, "Review 012345abcdef was approved and has closed. Nothing is waiting.\n", ""},
+		{"queued approval", []string{"await", "--json"}, false, `{"approved":true,"command":"hunkyard --session 012345abcdef","pending":1,"review_id":"012345abcdef","status":"closed"}` + "\n", ""},
+		{"ack needs the daemon", []string{"ack", "--batch", "batch_x", "--json"}, false, "", "reopen it with: hunkyard --session 012345abcdef"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testutil.SetHome(t, t.TempDir())
+			t.Setenv("HUNKYARD_OWNER_ID", "claude:synthetic")
+			queueApproval(t, key, tc.acked)
+			args := append([]string{tc.args[0], "--session", key}, tc.args[1:]...)
+			var output bytes.Buffer
+			err := feedbackCommand(context.Background(), args, &output)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("error = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil || output.String() != tc.want {
+				t.Fatalf("output = %q, err = %v; want %q", output.String(), err, tc.want)
+			}
+		})
+	}
+}
+
+// The daemon may close right after the approval is handled while a waiter
+// is attached: every await mode reports the closed, approved review instead
+// of a connection error.
+func TestFeedbackCLIAwaitWhenTheDaemonClosesAfterApproval(t *testing.T) {
+	for _, mode := range [][]string{nil, {"--follow"}, {"--once"}} {
+		t.Run(strings.Join(append([]string{"default"}, mode...), " "), func(t *testing.T) {
+			var key string
+			key = feedbackCLIServer(t, func(w http.ResponseWriter, r *http.Request) {
+				queueApproval(t, key, true)
+				daemon.RemoveSessionFile(key)
+				panic(http.ErrAbortHandler)
+			})
+			var output bytes.Buffer
+			args := append([]string{"await", "--session", key, "--timeout", "1ms", "--json"}, mode...)
+			if err := feedbackCommand(context.Background(), args, &output); err != nil {
+				t.Fatalf("error = %v, want the closed review reported", err)
+			}
+			if !strings.Contains(output.String(), `"status":"closed"`) || !strings.Contains(output.String(), `"approved":true`) {
+				t.Fatalf("output = %q", output.String())
+			}
+		})
+	}
 }

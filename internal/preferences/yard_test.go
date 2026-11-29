@@ -50,32 +50,30 @@ func TestYardSeededStore(t *testing.T) {
 	}
 }
 
-func TestYardPromoteAndRetire(t *testing.T) {
+func TestYardRescopeAndRetire(t *testing.T) {
 	s := testStore(t)
 	input := CaptureInput{Feedback: "keep tests local", Directive: "Keep test files out of commits.", Scope: "repository", RepoKey: "orion-a1b2c3d4e5f6", Surfaces: []string{"testing"}, Explicit: true, Source: "cli", SessionID: "seed", TurnID: "seed"}
 	result, err := s.Capture(input)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.YardPromote(result.RuleID); err != nil {
+	before, _ := s.YardRules()
+	if _, err := s.RescopeRule(result.RuleID, "global", ""); err != nil {
 		t.Fatal(err)
 	}
 	rules, _ := s.YardRules()
-	global := ""
-	for _, r := range rules {
-		if r.ScopeKind == "global" && r.Directive == "Keep test files out of commits." && r.Status == "active" {
-			global = r.ID
-		}
+	if len(rules) != len(before) {
+		t.Fatalf("rescope changed the rule count from %d to %d", len(before), len(rules))
 	}
-	if global == "" {
-		t.Fatalf("promote did not create a global rule: %+v", rules)
+	if rules[0].ID != result.RuleID || rules[0].ScopeKind != "global" || rules[0].Status != "active" {
+		t.Fatalf("rescope did not move the rule to global: %+v", rules)
 	}
-	if err := s.YardRetire(global); err != nil {
+	if err := s.YardRetire(result.RuleID); err != nil {
 		t.Fatal(err)
 	}
 	rules, _ = s.YardRules()
 	for _, r := range rules {
-		if r.ID == global && r.Status == "active" {
+		if r.ID == result.RuleID && r.Status == "active" {
 			t.Fatal("retired rule still active")
 		}
 	}
@@ -84,14 +82,15 @@ func TestYardPromoteAndRetire(t *testing.T) {
 	}
 }
 
-func TestYardPromoteRejectsGlobalRule(t *testing.T) {
+func TestYardRescopeRejectsGlobalRule(t *testing.T) {
 	s := testStore(t)
 	captureRule(t, s, "Prefer CSS variables for colours.", "frontend")
-	if err := s.YardPromote(ruleIDFor(t, s, "CSS variables")); err == nil {
-		t.Fatal("promoting a global rule should fail")
+	id := ruleIDFor(t, s, "CSS variables")
+	if _, err := s.RescopeRule(id, "global", ""); curationCode(err) != "already_in_scope" {
+		t.Fatalf("rescoping a global rule to global: %v", err)
 	}
 	rules, _ := s.YardRules()
-	if len(rules) != 1 {
-		t.Fatalf("promotion duplicated the rule: %d rules", len(rules))
+	if len(rules) != 1 || rules[0].ID != id || rules[0].ScopeKind != "global" {
+		t.Fatalf("refused rescope changed the rules: %+v", rules)
 	}
 }

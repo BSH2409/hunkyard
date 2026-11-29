@@ -41,8 +41,11 @@ type maintenanceBatch struct {
 	// candidateReview lists the oldest candidates for the proposal to
 	// promote, merge or ignore; omitted from the document when empty.
 	candidateReview []string
-	catalog         *catalog
-	source          *sourceSnapshot
+	// separatedPairs lists rule pairs the user kept apart; merges may not
+	// join them. Omitted from the document when empty.
+	separatedPairs [][2]string
+	catalog        *catalog
+	source         *sourceSnapshot
 }
 type validatedProposal struct {
 	document map[string]any
@@ -171,6 +174,10 @@ func parseProposal(input []byte) (map[string]any, error) {
 			}
 		}
 		if action["proposed_rule"] != nil {
+			// Maintenance neither sets nor drops a rule's example. The batch
+			// shows each rule's example, so a model may copy it into the rule
+			// it proposes; that copy is ignored rather than the proposal refused.
+			delete(record(action["proposed_rule"]), "example")
 			if err := validateProposedRule(action["proposed_rule"]); err != nil {
 				return nil, err
 			}

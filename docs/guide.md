@@ -65,17 +65,17 @@ hunkyard install --global claude
 
 Use `$hunkyard` in Codex or `/hunkyard` in Claude. Installing a skill may require a new host session before it is discoverable. Existing integration files are preserved unless `--force` is supplied.
 
-The skill waits locally while you review. Codex uses one persistent await process that renews bounded HTTP waits silently. Publishing in the browser completes that waiter; the same agent session processes the returned JSON. This uses the existing host's tools and permissions. Hunkyard does not type into a terminal, spawn another model session, or invoke a provider API. Launching the standalone binary without the host skill opens a browser review, but does not make an idle agent consume feedback automatically.
+The skill waits locally while you review. The agent runs one await process in the background, which renews bounded HTTP waits silently. Publishing in the browser completes that waiter; the same agent session processes the returned JSON. This uses the existing host's tools and permissions. Hunkyard does not type into a terminal, spawn another model session, or invoke a provider API. Launching the standalone binary without the host skill opens a browser review, but does not make an idle agent consume feedback automatically.
 
 Codex normally supplies `CODEX_THREAD_ID`. Claude's skill supplies its current session ID. Other hosts can provide a stable `HUNKYARD_OWNER_ID`, such as `my-plugin:SESSION`, and implement the same protocol:
 
 ```sh
-hunkyard feedback await --session REVIEW_ID --follow --json
+hunkyard feedback await --session REVIEW_ID --json
 hunkyard feedback learn --session REVIEW_ID --batch BATCH_ID --decisions /absolute/path/decisions.json --json
 hunkyard feedback ack --session REVIEW_ID --batch BATCH_ID --json
 ```
 
-Keep the same owner on every command. `--follow` waits until publication, cancellation, or an error and suppresses `pending` responses. `--timeout` (default 45s) bounds each HTTP wait, not the overall follow process. Ctrl+C stops the waiter without stopping the review daemon or acknowledging feedback. Omit `--follow` for a one-shot wait that can return `pending`; this means the browser review is still open. A timeout is never approval. After processing a change request, `hunkyard --session REVIEW_ID` starts the next review round. Queued publications survive a stopped daemon and an interrupted waiter.
+Keep the same owner on every command. `feedback await` waits until publication or an error and suppresses `pending` responses; run it once in the background, never in a loop. After 9 minutes (`--max-wait`, `0` for no limit), or when it is stopped (Ctrl+C, or a host's time limit), it prints `pending` with `next_command`, the command to run once more. `--timeout` (default 45s) bounds each HTTP wait, not the whole wait. Ctrl+C stops the waiter without stopping the review daemon or acknowledging feedback. `--follow` is still accepted and means the same. Pass `--once` for a single bounded wait that can return `pending`; this means the browser review is still open. A timeout is never approval. After processing a change request, `hunkyard --session REVIEW_ID` starts the next review round. After an approval the daemon ends by itself and frees its port, once the agent has acknowledged the approval or two minutes after it when nobody does; `feedback await` then prints `"status":"closed"`. Queued publications survive a stopped daemon and an interrupted waiter.
 
 ### Review tools
 
@@ -126,7 +126,7 @@ Learned preferences and the Preference Yard run on macOS and Linux (including WS
 
 The canonical store is `${HUNKYARD_PREFERENCES_HOME:-$HOME/.agents}`, shared by both hosts. Clear durable instructions can become active preferences; uncertain reusable feedback stays pending. Task-specific edits are ignored. Generated personas preserve repository/global/source precedence and token budgets.
 
-Install the `hunkyard-preferences` skill separately (it replaces an older `learn-preferences` skill that Hunkyard installed):
+Install the `hunkyard-preferences` skill separately (it replaces an older `learn-preferences` skill that Hunkyard installed). The `hunkyard-preferences-polish` skill, which tidies the learned rules, comes with it:
 
 ```sh
 hunkyard install --global preferences
@@ -184,7 +184,7 @@ A repository can commit its own pack under `.hunkyard/preferences-pack/`; every 
 
 A review's Settings has a **Preferences** tab (the Preference Yard). It shows:
 
-- **Rules** with evidence and violation counts. You can retire a rule, promote a repository rule to global, or add a rule.
+- **Rules** with evidence and violation counts. You can retire a rule, move a repository rule to global, or add a rule.
 - **Pipeline**: captured observations and the candidate, active and retired rules, with a button to run maintenance while observations or candidates are waiting.
 - **Persona**: the generated files agents receive, rendered as markdown.
 - **Loads**: which rules each recent session received, and why. The reasons are core at session start, a surface matched in your prompt, kept from earlier, or a file being edited.
@@ -206,7 +206,171 @@ Without a proposal, maintenance returns a digest-bound batch for the host to rev
 {"preferences_maintenance": {"host": "claude", "model": "claude-opus-5-5", "effort": "high"}}
 ```
 
-`host` is `claude` or `codex`; `model` and `effort` default to `claude-opus-5-5`/`high` for Claude and `gpt-6.1-sol`/`high` for Codex. When it is set, the hourly cron job and session start run `hunkyard preferences maintain --auto` whenever observations are pending and today's maintenance has not succeeded. A rejected proposal is retried once with the validation error; every outcome is recorded and shown at session start, in `doctor`, and in the status line. Without the setting, the cron job only saves local requests and an agent session prepares the proposal. The Go engine validates evidence, scope, citations, action counters, and rule relationships before atomic publication. See [maintenance, migration, and recovery](../integrations/preferences/references/local-maintenance.md).
+`host` is `claude` or `codex`; `model` and `effort` default to `claude-opus-5-5`/`high` for Claude and `gpt-6.1-sol`/`high` for Codex. When it is set, the hourly cron job and session start run `hunkyard preferences maintain --auto` whenever observations are pending and today's maintenance has not succeeded, or auto polish is on and due. A rejected proposal is retried once with the validation error; every outcome is recorded and shown at session start, in `doctor`, and in the status line. Without the setting, the cron job only saves local requests and an agent session prepares the proposal. The Go engine validates evidence, scope, citations, action counters, and rule relationships before atomic publication. See [maintenance, migration, and recovery](../integrations/preferences/references/local-maintenance.md).
+
+**Auto polish.** Auto polish is off by default. Turned on, with automatic maintenance set, `maintain --auto` also polishes your rules once the polish interval has passed: after maintenance has added its rules, and also when maintenance had nothing to do. To turn it on, once a day:
+
+```json
+{"preferences_maintenance": {"host": "claude", "polish": {"auto": true, "interval": "1d"}}}
+```
+
+Only `"auto": true` turns it on; unset or `false` leaves it off. `interval` is whole hours or days (`12h`, `1d`, `7d`), at least `1h`; unset means `1d`, and so does an invalid value, with a warning on stderr. Auto polish runs the CLI, model and effort `preferences_adviser` sets for Polish (see [Curating rules in the terminal](#curating-rules-in-the-terminal)); when that CLI is not installed the run is skipped and recorded, and maintenance carries on as before.
+
+A run reviews only the scopes where one of your own live rules was added or changed since its last run, so a day without changes makes no model call. The first run counts every scope. Each model call reviews up to 80 rules, as Polish in the Yard does, and costs what that Polish costs; one run makes at most three calls and leaves the scopes it does not reach for the next run.
+
+Unattended, it applies rewordings, example changes and merges of rules within one scope, each with the same edit or merge the Yard runs; rewording never changes a rule's evidence. It leaves for you any proposal that touches a pinned rule, merges rules you kept separate, or would move rules to another scope (a repository's rules into a global rule): `P` on the Yard's Rules tab proposes them again for you to confirm. A proposal whose rule has gone since, or that the engine refuses, is skipped.
+
+Whatever the outcome, the next run is one interval later, so a failing CLI is tried again the next day rather than every hour. Each run adds one line to the activity log, such as `auto polished: 3 reworded, 1 merged, 2 left for review`, or `auto polish failed` with the error class (for example `auth_failed` or `no_adviser`). `status --json` (`auto_polish`), `doctor`, the status line (`polish in 5h`, `polish failed`), the session-start summary (after a failure) and the Yard's help (`auto polish: next in 5h`) show the last outcome and when the next run is due. `maintain --auto --json` adds a `polish` object: `status` is `ran`, `skipped` with a `reason` (`not_due`, `off`, `no_adviser`, `already_running`, `maintenance_failed`), or `failed` with an `error_class`, beside `counts` and `next_polish_at`.
+
+To try it, `hunkyard preferences maintain --auto --polish-now` runs it whatever the interval, even while it is off, still on the changed scopes only; `--polish-all` reviews every scope.
+
+**Suggestions.** Hunkyard suggests the Yard and auto polish where it already speaks, one line each and never in the status line. While automatic maintenance is set, auto polish is off and there is something to polish (a scope whose rules were added or changed since the last polish, or any rule when nothing has been polished yet), `doctor` lists `auto_polish` as `info`, the session-start summary and the Yard's help add `Tip: auto polish is off. Turn it on to keep rules merged and clearly worded: set preferences_maintenance.polish.auto to true, or press P in the Yard to polish now.` When the inbox has conflicts, duplicates or pending observations (stale candidates are left out), the session-start summary adds a line such as `2 conflicts and 3 duplicates are waiting: /yard in Claude Code, or hunkyard preferences yard in a terminal.` Both lines can appear together.
+
+### Curating rules in the terminal
+
+You can curate the learned rules by hand in two places:
+
+- `hunkyard preferences yard` opens the Preference Yard full screen in a terminal. It needs an interactive terminal on Linux or macOS; otherwise it exits 2 and points at `hunkyard preferences list --json`.
+- In Claude Code, the `hunkyard-yard` mod opens the same Yard in a sidebar pane with `/yard`. See its [README](../integrations/claude-code-yard/README.md) to install it.
+
+Both open on the **Inbox**, which lists suggestions: conflicting rules, likely duplicates, pending observations, and candidates untouched for 30 days. The **Rules** tab lists every rule, grouped by scope: global first, then each repository by name, each group under a header with its rule count, also when the scope filter shows one scope. On the Rules tab the header's right side shows the filters, as `status live · scope all · surface all`, with the search and, when they narrow the list, `N of M`; a filter you changed is bold, and a click on one steps it as its key does. Neither UI writes the store itself. Each decision runs the matching `hunkyard preferences` command, the list reloads afterwards, and a refusal (a rule changed underneath, an imported rule, a full core budget) is shown as a sentence. Imported rules are read-only.
+
+Every action is reachable three ways: its key, the actions menu, or the mouse. `enter` on a row opens the actions menu under the item's detail: one row per action the item takes now, with its key at the right, then the tab's own rows (New rule, Polish and the filters on the Rules tab, AI and model, Reload, Help, Quit). `↑` `↓` move, `enter` runs a row as its key would, and `esc` closes the menu. A conflict has one `Keep:` row per rule. A filter row steps through its values and leaves the menu open. The keys work with the menu open too.
+
+| Where | Key | Does |
+| --- | --- | --- |
+| Inbox: conflict | `c` | keep the selected rule |
+| Inbox: conflict | tab | select the next rule of the conflict |
+| Inbox: duplicate | `m` / `d` | merge them (prefilled from the suggestion) / keep them separate |
+| Inbox: pending observation | `n` / `i` | new rule from it / ignore it |
+| Inbox: stale candidate | `a` / `x` | accept / retire |
+| Inbox: any item | `A` | auto resolve it with a model (see below) |
+| Inbox | `*` | auto resolve every conflict, duplicate and pending observation |
+| Rules | `a` | accept a candidate or dormant rule |
+| Rules | `g` | rescope: global, or one repository |
+| Rules | `e` | edit the directive |
+| Rules | `E` | set the example: prefer, then avoid; on a rule with one, change or remove it first |
+| Rules | `s` | choose the surfaces it loads on |
+| Rules | `p` | pin, or unpin |
+| Rules | `x` | retire |
+| Rules | `u` | restore a rule you retired |
+| Rules | `m` | merge the marked rules |
+| Rules | `n` | new rule by hand: directive, scope (global or a repository, the scope filter's preselected), surfaces |
+| Rules | `t` `o` `f` `/` | filter by status, scope, surface; search |
+| Rules | `P` | polish the rules of the scope shown with a model (see below) |
+| Anywhere | enter | open the actions menu |
+| Anywhere | `1` `2`, `←` `→` or `h` `l` | Inbox, Rules |
+| Anywhere | `j` `k` or `↑` `↓`, pageup pagedown, home end | move |
+| Anywhere | space; shift+`↑` `↓` or `J` `K`, shift+pageup pagedown, shift+home end; esc | mark the selected row; mark a run of rows; clear the marks (see below) |
+| Anywhere | `M` | choose the AI, model and effort auto resolve and Polish run (see below) |
+| Anywhere | `r` `?` `q` | reload, help, quit |
+| In a form | enter, esc | confirm, leave the form |
+
+A confirmation, such as the one retire asks for, is a Yes / No chooser that opens on No: `↑` `↓` and enter choose, and `y` and `n` answer at once.
+
+#### Marking several items
+
+Both tabs let you mark rows and act on all of them at once. space marks or unmarks the selected row, and a marked row shows `*` in the column left of its kind or status; the rule under the header counts them, as `3 marked`. Holding shift while you move marks every row you pass, the one you leave and the one you reach: shift+`↓` and shift+`↑` (or `J` and `K`, for terminals that send no shifted arrows), shift+pageup and shift+pagedown a page at a time, shift+home and shift+end to the first or last row. The run reaches from the row where you first held shift to the cursor, so moving back over it unmarks it again; a move without shift ends the run and keeps the marks. On the Rules tab the scope headers are passed over and never marked. esc clears the marks of the tab you are on. Each tab keeps its own marks, and a reload keeps the marks of items that still exist.
+
+While a tab has marks, the keys below act on every marked item they fit instead of the selected row, and the items they do not fit (another kind, another status, an imported rule) are skipped. The footer lists them first, and the actions menu shows them with the count each fits, as `Accept 4 marked`, then **Clear marks**.
+
+| Where | Key | Acts on the marked |
+| --- | --- | --- |
+| Inbox | `a` | stale candidates: accept them |
+| Inbox | `x` | stale candidates: retire them, after one Yes / No for all of them |
+| Inbox | `i` | pending observations: ignore them |
+| Inbox | `d` | duplicates: keep them separate |
+| Inbox | `A` | every kind, stale candidates included: auto resolve them one after another, as `*` does |
+| Rules | `a` | candidate and dormant rules: accept them |
+| Rules | `p` | live rules: pin the unpinned ones; when every one is pinned already, unpin them |
+| Rules | `x` | live rules: retire them, after one Yes / No for all of them |
+| Rules | `u` | rules you retired: restore them |
+| Rules | `g` | live rules: move them all to the one scope you choose; those already there are skipped |
+| Rules | `m` | live rules: merge them, as before |
+
+The items run one after another, each through the same command its single key runs, and the footer shows how far it got (`Retiring 2 of 5…`). The list reloads once, at the end. Other keys wait meanwhile; esc stops after the item running. A refusal on one item does not stop the rest. The footer then says what happened, as `Accepted 4, skipped 2.` or `Pinned 2; 1 refused:` and the first refusal. Items that were handled lose their marks; skipped and refused ones stay marked, so you can see them and try something else.
+
+Keys that need a choice for each item work on one item at a time, and with marks they say so instead of acting: on the Inbox `c` (keep one of a conflict), `m` (merge a duplicate) and `n` (new rule from an observation); on the Rules tab `e`, `s` and `E`.
+
+A rule may carry one example, as the [rule-writing convention](../integrations/preferences-polish/references/rule-writing.md) describes it: a `prefer` line that follows the rule and an `avoid` line that does what the rule replaces, each one line of at most 160 characters with generic names and no private names, paths or data. Give a rule one only when its pattern is easier to show than to say. Agents see it: the persona files, and the rules loaded during a session, show it under the directive as `  prefer: …` and `  avoid: …`, and it counts toward the core budget. A rule's detail shows it as `prefer` and `avoid` rows under the directive; what you originally said is listed under `said`, as evidence for the rule that is never rewritten. `E` sets the example: a prefer step, then an avoid step, each prefilled from the current example and counting its characters; on a rule that has one, it first asks whether to change or remove it. A rule you add by hand with `n` starts without one; add it with `E`. From the CLI, `edit RULE_ID --prefer T --avoid T` (both or neither) sets it and `edit RULE_ID --no-example` removes it; `merge` takes the same flags, and `create` takes `--prefer` and `--avoid`. A merge keeps the kept rule's example unless it gives one. Daily maintenance neither sets nor removes an example; auto polish can, as Polish does.
+
+The mouse is on by default. A click does what the key it stands for does: click a tab to show it, a row to select it and the selected row again to open the actions menu, a rule of a conflict to select it, a footer hint to press its key, a menu row to run it, a chooser row to select it (click it again to choose it), a checklist row to toggle it, and Yes or No to answer. A click on a row's marker column, the two cells left of its kind or status, marks or unmarks it. Shift+click is not the Yard's: terminals keep it for selecting text. A click anywhere closes help; a click on nothing does nothing. The wheel over the list moves the selection three rows a notch. While the mouse is on, hold Shift (Option in macOS Terminal and iTerm) to select text; `hunkyard preferences yard --no-mouse` leaves the mouse to the terminal.
+
+`A` on an inbox item asks a model to decide it. `*` does the same for every conflict, duplicate and pending observation in turn; stale candidates are left out of `*`, but `A` decides one. Each item is one model call, so cost and speed follow the chosen model and effort.
+
+The Yard runs the CLI, model and effort set by `preferences_adviser` in `~/.hunkyard.config.json` (global config only, so a repository cannot choose which model runs or at what cost). Automatic maintenance keeps its own `preferences_maintenance` setting.
+
+```json
+{"preferences_adviser": {"host": "claude", "model": "claude-sonnet-5-5", "effort": "medium", "polish": {"model": "claude-opus-5-5", "effort": "high"}}}
+```
+
+Every part is optional. Without `host` the Yard uses the first of `claude` and `codex` installed; a host that is set but not installed is an error rather than a switch to the other CLI. A model or effort left out takes its job's default for that host:
+
+| Job | Claude | Codex |
+| --- | --- | --- |
+| Auto resolve: one small decision per item, while you watch | `claude-sonnet-5-5`, `medium` | `gpt-6.2-sol`, `medium` |
+| Polish: reviews a whole scope's rules | `claude-opus-5-5`, `high` | `gpt-6.2-sol`, `high` |
+
+`M` (or **AI and model** in the actions menu) chooses from inside the Yard. The first step, **Use for**, says which jobs the choice is for: **Auto resolve and Polish** (selected first), **Auto resolve only** or **Polish only**. Then come the AI (one not installed is dimmed and cannot be chosen), the model (the known models, **Other…** for any model id of letters, digits, `.`, `-`, `_` and `:`) and the effort (`low`, `medium` or `high`). Each step opens on what the chosen job runs now; for both jobs, on what auto resolve runs. A model or effort that is the job's default is marked `default`; for both jobs, where the two defaults differ, each is marked `default for auto resolve` or `default for polish`. Both jobs share one AI, so **Polish only** skips the AI step and its title names the AI Polish runs on.
+
+Enter on the effort writes `preferences_adviser` to `~/.hunkyard.config.json`, keeping every other key, and the Yard switches at once. For both jobs it sets `host`, `model` and `effort` and the same model and effort under `polish`; for auto resolve only it sets `host`, `model` and `effort` and leaves `polish` (except a polish model of the old AI when the AI changes); for Polish only it sets `polish` alone. The footer names what changed: `Auto resolve and Polish now use claude · claude-fable-5-2 · medium.`, `Auto resolve now uses …`, or `Polish now uses …`; when a choice for auto resolve alone moves to another AI, it adds what Polish now uses there. `esc` at any step leaves the setting as it was. `M` is refused while an auto resolve runs. Help (`?`) shows both choices on its last lines, `auto resolve: …` and `polish: …`, and then when auto polish runs next, `auto polish: next in 5h` or `auto polish: off`, followed by the auto polish tip while it is off and there is something to polish.
+
+While the model works, the right pane shows the item and the model's notes as they arrive. What happens next depends on the decision:
+
+- Keep separate, ignore and accept apply by themselves. With `*` they are listed at the top of the pane and the run moves on.
+- Merge, keep one, retire and new rule are shown as a proposal: `y` applies it, `e` opens it in the merge or new-rule form to change the wording first (merge and new rule only), and `n` discards it. With `*` the run waits at each proposal.
+- A merge or a new rule may come with an example when the model finds the pattern easier to show than to say. The proposal shows it as `prefer` and `avoid` rows, and `e` asks for both after the wording. An example the Yard cannot use (two lines, too long, private details) is dropped and the proposal says `example dropped:` and why; the rest of the proposal stands.
+- The model may leave an item as it is; the pane says why.
+
+`esc` stops a run and ends the CLI process; nothing half-applied remains. When a `*` run ends, the footer counts what was applied, discarded and left as is. An error (no CLI, not logged in, no usable decision) shows in the pane as one sentence and stops the run. When the CLI is not logged in or its login has expired, `l` runs its login command in the same terminal: the Yard steps aside, the login prints its link, and the Yard returns when it finishes.
+
+The prompt sends the item's rule texts, their examples, what you said and the observation excerpt to that CLI's model provider, as automatic maintenance does.
+
+`P` on the Rules tab polishes the rules: the same AI, with the Polish model and effort of the table above, reviews a whole scope's rules and proposes merging the ones that say the same thing, rewording the ones that break the rule-writing convention, and adding, replacing or removing a rule's example. The pane's title names the model it runs. It covers your own live rules of the scope the scope filter shows, whatever the other filters hide; imported and retired rules are left out. With the filter on all scopes it first says how many rules, scopes and model calls that is and asks, opening on No; `o` shows one scope to polish only that.
+
+The method is the `hunkyard-preferences-polish` skill, which `hunkyard install --global preferences` installs next to `hunkyard-preferences`, so an agent you ask to polish your preferences works the same way and recommends the commands for you to run. Every wording it proposes follows one convention, [How a preference rule is written](../integrations/preferences-polish/references/rule-writing.md), and auto resolve follows it too when it writes a merged or new directive: one imperative sentence for one behaviour, the condition first, the replacement named rather than a bare prohibition, specific enough to check in a diff, no emphasis words, nothing incidental. It also says when a rule gets a prefer and avoid example, and both proposers follow that too.
+
+Rules go to the model a scope at a time, at most 80 to a call, a larger scope in even parts. The pane shows which scopes the call covers and the model's notes as they arrive, and counts the calls when there are several. Then the Yard walks the proposals one at a time, each with its place (`2 of 7`): the rules it touches, the new wording, the example as `prefer` and `avoid` rows when it gives or removes one, the scope when a merge changes it, and why. An example comes with a merge or a rewording, or by itself (`PROPOSAL  example`) for a rule whose wording is fine; an invalid one is dropped from its merge or rewording with an `example dropped:` note. `y` applies it with the same merge or edit a key would run, `e` opens the merge form, the directive editor or the example form on what it proposes first (the example steps follow the wording), `n` discards it, and `esc` stops the walk. Nothing is applied without `y`. A proposal for a rule that has gone since, or one that names rules or wording the Yard cannot use, is dropped. The footer ends with the tally, such as `Polish: 3 applied, 2 discarded, 1 dropped.` When the CLI is not logged in, `l` logs it in here, as for auto resolve, and `P` starts the polish again.
+
+A polish sends the directives of the scope's rules, and for each rule its example and what you said when it was learned, to that CLI's model provider.
+
+The two UIs differ in these ways:
+
+- The terminal quits with `q` or ctrl+c. The sidebar has no quit key; `/yard close` closes it.
+- The terminal leaves a form, the actions menu or help, clears the marks and stops a batch with esc. The sidebar uses ctrl+g or the button under them (`cancel`, `close`, `clear marks`, `stop`), because Escape never reaches a Claude Code pane.
+- The terminal's `A` runs the claude or codex CLI and can apply its decision, and the terminal has `*`. The sidebar's `A` asks this session's Claude about the selected item instead, or with marks about every marked item in one prompt. Claude answers in the conversation and changes nothing; you apply its answer with the pane's keys.
+- The terminal's `P` runs that CLI and applies the proposals you confirm. The sidebar's `P` asks this session's Claude to polish the scope shown with the `hunkyard-preferences-polish` skill. Claude lists what it proposes and changes nothing.
+- The terminal sets a filter you changed in bold. The sidebar draws each line in one tone, so its header shows the same filters without setting one apart.
+
+Both take the pointer and the wheel the same way.
+
+In both, pasted text only ever lands in a text field, never runs as keys.
+
+What each decision does:
+
+| Decision | Command | Effect |
+| --- | --- | --- |
+| Accept | `accept RULE_ID` | The candidate or dormant rule becomes at least active. |
+| Pin | `pin RULE_ID` | The rule becomes core and loads at every session start. |
+| Unpin | `unpin RULE_ID` | Removes the pin; status follows the evidence again. |
+| Retire | `retire RULE_ID` | Stops applying the rule; its evidence is kept. |
+| Restore | `restore RULE_ID` | Undoes your retire; status is recomputed. |
+| Rescope | `rescope RULE_ID --scope global\|repository [--repo-key K \| --cwd DIR]` | Moves the rule in place and keeps its ID. Refused when a live rule with the same directive exists at the target scope. |
+| Edit | `edit RULE_ID [--directive T] [--surface S]... [--prefer T --avoid T \| --no-example]` | Rewrites the directive (at most 240 characters), the surfaces or the example in place. |
+| Merge | `merge --into RULE_ID --from RULE_ID... [--directive T] [--scope S] [--surface S]... [--prefer T --avoid T \| --no-example]` | The kept rule takes the observations of all of them and keeps its example unless the merge gives one; the others are superseded and their guards move to it. |
+| Resolve | `resolve RULE_ID` | Keeps this rule and retires the personal rules it conflicted with; an imported one is superseded by it instead. |
+| Separate | `separate RULE_ID RULE_ID...` | Records that the rules are not duplicates, so the suggestion goes away. |
+| Ignore | `ignore OBSERVATION_ID` | Marks a pending observation processed with no rule. |
+| Create | `create --from OBSERVATION_ID --directive T --scope S --surface S... [--prefer T --avoid T]` | Creates an explicit rule with that observation as its evidence. |
+| New rule | `create --directive T --scope S [--repo-key K \| --cwd DIR] --surface S...` | Adds a rule by hand, as `n` on the Rules tab does: an explicit rule whose evidence is its own directive, without an example. A repository scope without `--repo-key` or `--cwd` is the current directory's repository. A directive with private details is refused. |
+
+No decision counts as evidence: observation and session counts stay as they were, except that a rule added by hand counts its directive once as an explicit observation. An agent may run `list`, `accept`, `pin`, `restore`, `separate`, `ignore` and `create`. The preference hook refuses `merge`, `resolve`, `edit`, `rescope`, `unpin` and `retire` from an agent, because they can stop a rule applying; run those yourself, in a Yard or with `! hunkyard preferences …` in the CLI.
+
+Keep three things in mind:
+
+- Pins and separations bind daily maintenance. It will not merge away, supersede, quarantine or rescope a pinned rule, or merge rules you kept separate. Accept, rescope and edit do not bind it.
+- A pin is refused when the scope's `core.md` would then exceed its 600-token budget and drop a core rule, and so is an example for a core rule that would. Examples count toward the budget. The refusal says how full the budget is.
+- Upgrading is one-way for the store. Once it holds an accepted or pinned rule, or a rule with an example, an older `hunkyard` binary cannot read it.
 
 ### Live mode and HTML preview
 

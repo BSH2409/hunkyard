@@ -21,6 +21,14 @@ test('rules list escapes directives and shows scope, surface and violation label
   assert.doesNotMatch(html, /data-yard-action="promote" data-rule-id="rule_a"/);
 });
 
+test('imported repository rules cannot be made global', () => {
+  const repoRule = (id, origin) => ({ id, directive: 'Keep tests local.', status: 'active', origin, scope_kind: 'repository', repo_key: 'orion-a1b2c3d4e5f6', surfaces: ['testing'], observations: 0, violations: 0, updated_at: '2026-10-30T10:00:00Z' });
+  const html = yard.rulesHTML([repoRule('rule_team', 'team_pack'), repoRule('rule_source', 'source_pack'), repoRule('rule_own', 'feedback')], { status: 'active' });
+  assert.doesNotMatch(html, /data-yard-action="promote" data-rule-id="rule_team"/);
+  assert.doesNotMatch(html, /data-yard-action="promote" data-rule-id="rule_source"/);
+  assert.match(html, /data-yard-action="promote" data-rule-id="rule_own"/);
+});
+
 test('rules filter by scope and surface', () => {
   assert.deepEqual(yard.filterRules(rules, { status: 'active', scope: 'repository' }).map(r => r.id), ['rule_b']);
   assert.deepEqual(yard.filterRules(rules, { status: 'all', surface: 'naming' }).map(r => r.id), ['rule_c']);

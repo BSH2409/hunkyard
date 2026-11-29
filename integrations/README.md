@@ -35,7 +35,7 @@ that has it available to select it.
 
 - **[Superpowers](https://github.com/obra/superpowers)** provides workflows for planning, implementation, debugging, and code review.
 - **[Naming Analyzer](https://github.com/softaworks/agent-toolkit/tree/main/skills/naming-analyzer)** reviews identifiers for clear, consistent names. The version used in Hunkyard development has local customizations.
-- **[Hunkyard Preferences](./preferences/SKILL.md)** captures reusable guidance from review feedback and applies it in later sessions. Install it with `hunkyard install --global preferences`. See the [preferences guide](../docs/guide.md#go-backed-coding-preferences) for setup and supported platforms.
+- **[Hunkyard Preferences](./preferences/SKILL.md)** captures reusable guidance from review feedback and applies it in later sessions. Install it with `hunkyard install --global preferences`, which also installs [Hunkyard Preferences Polish](./preferences-polish/SKILL.md) for merging rules that overlap and rewording unclear ones. See the [preferences guide](../docs/guide.md#go-backed-coding-preferences) for setup and supported platforms.
 - **[Impeccable](https://github.com/pbakaus/impeccable)** helps audit and refine frontend design, accessibility, and responsive behavior.
 
 Follow each external project's installation instructions for your agent.

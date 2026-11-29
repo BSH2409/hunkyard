@@ -95,6 +95,6 @@ func (s *Store) reviewWakeHook(input io.Reader, errorOutput io.Writer) int {
 	if !ok || !s.claimBatch(session, batchID, token) {
 		return 0
 	}
-	fmt.Fprintf(errorOutput, "The reviewer published Hunkyard review %s (%s). Run: hunkyard feedback await --session %s --follow --json\n", review, disposition, review)
+	fmt.Fprintf(errorOutput, "The reviewer published Hunkyard review %s (%s). Run: hunkyard feedback await --session %s --json\n", review, disposition, review)
 	return 2
 }

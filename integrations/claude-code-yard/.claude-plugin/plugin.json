@@ -1,0 +1,18 @@
+{
+  "name": "hunkyard-yard",
+  "version": "0.1.0",
+  "description": "Early: hunkyard's Preference Yard in a Claude Code pane. Review the inbox of learned preference rules, then accept, pin, merge, rescope, edit or retire them by hand.",
+  "author": {
+    "name": "BSH2409"
+  },
+  "homepage": "https://github.com/BSH2409/hunkyard",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "hunkyardBin": {
+      "type": "string",
+      "title": "hunkyard binary",
+      "description": "Path or name of the hunkyard CLI. The Yard reads and changes your preference rules through it.",
+      "default": "hunkyard"
+    }
+  }
+}

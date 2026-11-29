@@ -92,8 +92,17 @@ type Server struct {
 	// pausing is set once the idle monitor commits to a pause; requests
 	// arriving after that are refused.
 	pausing atomic.Bool
-	cliArgs []string     // positional file args; flags (--pr, --range, etc.) are not preserved
-	prList  *PRListCache // 60s cache for picker "Other PRs"
+	// approvalArmedAt is when the review was approved (unix nanoseconds; 0
+	// when not approved), approvalClean whether that approval left no
+	// unresolved comments, lastOwnerRequest when the owner last called a
+	// feedback endpoint, and closedAfterApproval is set once the approval
+	// monitor stops the daemon (approval_close.go).
+	approvalArmedAt     atomic.Int64
+	approvalClean       atomic.Bool
+	lastOwnerRequest    atomic.Int64
+	closedAfterApproval atomic.Bool
+	cliArgs             []string     // positional file args; flags (--pr, --range, etc.) are not preserved
+	prList              *PRListCache // 60s cache for picker "Other PRs"
 
 	// listenHost is the host the server is bound to (e.g. "127.0.0.1" or
 	// "0.0.0.0"). Set via SetListenHost after construction. When set to a
@@ -316,6 +325,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if (strings.HasPrefix(r.URL.Path, "/api/feedback/") || (s.owner != nil && (r.URL.Path == "/api/review-cycle" || r.URL.Path == "/api/round-complete"))) && (s.owner == nil || s.owner.Verify(r.Header.Get(feedback.OwnerHeader)) != nil) {
 		http.Error(w, "review owner verification failed", http.StatusForbidden)
 		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/api/feedback/") {
+		s.lastOwnerRequest.Store(time.Now().UnixNano())
 	}
 	s.markRequestActivity(r)
 	if !longLivedRequest(r.URL.Path) {
