@@ -57,8 +57,9 @@ func (b PolishBatch) Scopes() []PolishScope {
 // PolishResult is what a polish run proposes. Each proposal is an Advice
 // without a SuggestionKey whose Action is merge (RuleID kept, MergedIDs
 // folded into it, Directive the new wording or empty to keep the kept
-// rule's, ScopeKind global when the scope changes) or reword (RuleID,
-// Directive).
+// rule's, ScopeKind global when the scope changes), reword (RuleID,
+// Directive) or example (RuleID, Example only). A merge or reword may
+// carry an Example too.
 type PolishResult struct {
 	Proposals []Advice
 	Dropped   int // proposals the model made that the Yard cannot apply
@@ -183,6 +184,7 @@ func polishPrompt(batch PolishBatch) string {
 			status += ", pinned"
 		}
 		fmt.Fprintf(&prompt, "\nID: %s\nDirective: %s\nSurfaces: %s\nStatus: %s\nEvidence: %d observations in %d sessions, %d explicit\n", r.ID, r.Directive, cmp.Or(strings.Join(r.Surfaces, ", "), "none"), status, r.Observations, r.Sessions, r.Explicit)
+		writeRuleExample(&prompt, r.Example)
 		if len(r.Examples) > 0 {
 			fmt.Fprintf(&prompt, "The developer said: %s\n", truncate(normalize(r.Examples[0]), polishExampleRunes))
 		}
@@ -218,24 +220,31 @@ func parsePolish(text string, batch PolishBatch) (proposals []Advice, dropped in
 
 // validatePolish checks one proposal against the rules the model was sent
 // and normalizes it in place: the fields its action does not use are
-// dropped, and so is a scope that is the kept rule's own. proposed is the
-// rules earlier proposals touch; a valid proposal adds its own.
+// dropped, and so is a scope that is the kept rule's own. An invalid
+// example is dropped from a merge or reword, which stands without it, and
+// takes an example proposal with it. proposed is the rules earlier
+// proposals touch; a valid proposal adds its own.
 func validatePolish(proposal *Advice, rules map[string]InventoryRule, proposed map[string]bool) error {
-	if proposal.Action != "merge" && proposal.Action != "reword" {
-		return fmt.Errorf("%q is not merge or reword", proposal.Action)
+	if !slices.Contains([]string{"merge", "reword", "example"}, proposal.Action) {
+		return fmt.Errorf("%q is not merge, reword or example", proposal.Action)
 	}
 	kept, ok := rules[proposal.RuleID]
 	if !ok {
 		return fmt.Errorf("%q is not one of the rules", proposal.RuleID)
 	}
-	proposal.SuggestionKey, proposal.Surfaces = "", nil
+	proposal.SuggestionKey, proposal.Surfaces, proposal.ExampleDropped = "", nil, ""
 	proposal.Reason = truncate(normalize(proposal.Reason), 300)
-	if proposal.Action == "reword" {
+	if proposal.Action == "merge" {
+		if err := checkPolishMerge(proposal, kept, rules); err != nil {
+			return err
+		}
+	} else {
 		if len(proposal.MergedIDs) > 0 {
-			return errors.New("a reword names one rule")
+			return errors.New("a reword or an example names one rule")
 		}
 		proposal.ScopeKind, proposal.RepoKey = "", ""
-	} else if err := checkPolishMerge(proposal, kept, rules); err != nil {
+	}
+	if err := checkPolishExample(proposal, kept); err != nil {
 		return err
 	}
 	members := append([]string{proposal.RuleID}, proposal.MergedIDs...)
@@ -256,6 +265,27 @@ func validatePolish(proposal *Advice, rules map[string]InventoryRule, proposed m
 	}
 	for _, id := range members {
 		proposed[id] = true
+	}
+	return nil
+}
+
+// checkPolishExample settles the example a proposal gives against kept's.
+// A reword that keeps the wording and gives an example is an example
+// proposal, which needs an example that changes the rule's.
+func checkPolishExample(proposal *Advice, kept InventoryRule) error {
+	if wording := normalize(proposal.Directive); proposal.Action == "reword" && proposal.Example != nil && (wording == "" || wording == normalize(kept.Directive)) {
+		proposal.Action = "example"
+	}
+	changes := settleProposedExample(proposal, kept.Example)
+	switch {
+	case proposal.Action != "example" || changes:
+	case proposal.ExampleDropped != "":
+		return errors.New(proposal.ExampleDropped)
+	default:
+		return errors.New("the example is the rule's own")
+	}
+	if proposal.Action == "example" {
+		proposal.Directive = ""
 	}
 	return nil
 }

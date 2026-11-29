@@ -1,6 +1,6 @@
 ---
 name: hunkyard-preferences-polish
-description: Use when the user asks to polish, tidy, clean up, consolidate or deduplicate their Hunkyard preference rules. Reviews a whole set of rules and proposes merging the ones that overlap and rewording the ones that break the rule-writing convention; the user applies each change.
+description: Use when the user asks to polish, tidy, clean up, consolidate or deduplicate their Hunkyard preference rules. Reviews a whole set of rules and proposes merging the ones that overlap, rewording the ones that break the rule-writing convention and giving, fixing or removing their prefer and avoid examples; the user applies each change.
 ---
 
 # Polish preference rules
@@ -21,7 +21,7 @@ A rule's evidence is how often the habit was observed, in how many sessions, and
 
 ## What to propose
 
-Choose one of three for each rule.
+Choose one of three for each rule's wording, and decide separately whether its example should change.
 
 ### Merge
 
@@ -47,22 +47,32 @@ Judge every rule against each point of the convention's section on the directive
 
 Leave a rule that already follows the convention. Saying the same thing another way is not an improvement: the developer reads and judges every proposal, so propose only the changes the convention asks for.
 
+### Example
+
+A rule may carry one example: a `prefer` line and an `avoid` line that agents read under the directive. Judge each rule's example, or its lack of one, against the convention's section on the example.
+
+- Give a rule an example only when its pattern is easier to show than to say: a naming, layout or phrasing pattern, or a code shape. Most rules need none.
+- Replace an example that breaks the convention, and remove one the rule does not need.
+- Write generic identifiers. Never copy names, paths or data from what the developer said into an example.
+- An example change goes with the rule's merge or reword when you propose one, or by itself for a rule whose wording is fine.
+
 ## Each proposal
 
 - A rule appears in at most one proposal. A rule you merge is not also reworded: the merge's wording is its new wording.
 - Name rules by their IDs exactly as you read them.
 - Give one sentence of reason: what gets better and, for a merge, what the developer should check before accepting it.
-- Propose wording only. The convention's prefer and avoid example is not stored with a rule yet, and what the developer said is evidence that is never rewritten.
+- What the developer said is evidence that is never rewritten. It is not the example.
 
 ## In an agent session
 
 When a user asks you to polish their preferences, do this.
 
-1. Read the rules with `hunkyard preferences list --json`. Add `--root PATH` only when the user deliberately uses another preference root. Each entry of `rules` has `id`, `directive`, `scope_kind`, `repo_key`, `surfaces`, `status`, `is_pinned`, `is_editable`, `observations`, `sessions`, `explicit` and `examples`, which holds what the developer said. Skip entries with `is_editable` false or status `superseded`.
+1. Read the rules with `hunkyard preferences list --json`. Add `--root PATH` only when the user deliberately uses another preference root. Each entry of `rules` has `id`, `directive`, `scope_kind`, `repo_key`, `surfaces`, `status`, `is_pinned`, `is_editable`, `observations`, `sessions`, `explicit`, `example` (the rule's `prefer` and `avoid`, absent when it has none) and `examples`, which holds what the developer said. Skip entries with `is_editable` false or status `superseded`.
 2. Polish what the user named: one repository, the global rules, or one surface. When they named nothing, polish every scope and say which scope each proposal belongs to.
 3. Report the proposals as a short list grouped by scope. For each one give the current wording of every rule it touches, the proposed wording, the reason, and the exact command:
    - merge: `hunkyard preferences merge --into KEPT_ID --from OTHER_ID [--from OTHER_ID]... --directive 'NEW WORDING'`, adding `--scope global` only for the exception above;
-   - reword: `hunkyard preferences edit RULE_ID --directive 'NEW WORDING'`.
+   - reword: `hunkyard preferences edit RULE_ID --directive 'NEW WORDING'`;
+   - example: add `--prefer 'PREFER' --avoid 'AVOID'` to the merge or the reword, or run `hunkyard preferences edit RULE_ID --prefer 'PREFER' --avoid 'AVOID'` by itself; `--no-example` instead removes the example.
 
    End with how many rules you reviewed and how many you left as they are.
 4. Do not run `merge` or `edit` yourself. They change what a rule says or stop a rule applying, so a hook refuses them from an agent, as it does `retire`. Ask the user to run each command they agree with as `! hunkyard preferences …`, or point them to `hunkyard preferences yard` in a terminal, where `P` on the Rules tab runs this polish and applies each proposal with one key.

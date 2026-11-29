@@ -18,6 +18,7 @@ Then write one last line: `DECISION: ` followed by one JSON object on the same l
 - `scope_kind`: `global`, or `repository` for a rule that holds in one repository only.
 - `repo_key`: that repository's key, exactly as listed below, when `scope_kind` is `repository`.
 - `surfaces`: the areas of work the rule applies to, chosen from the known surfaces below.
+- `example`: `{"prefer": "…", "avoid": "…"}`, the rule's example as "How a preference rule is written" below says, only when the action takes one and the pattern is easier to show than to say. For a merge, `{}` removes the kept rule's example, and leaving `example` out keeps it.
 - `reason`: one sentence of at most 300 characters saying why.
 
 Leave out the fields the action does not use. Write nothing after the JSON object.

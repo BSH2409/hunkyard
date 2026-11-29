@@ -33,12 +33,19 @@ type Advice struct {
 	ScopeKind     string   `json:"scope_kind,omitempty"` // merge (optional), create
 	RepoKey       string   `json:"repo_key,omitempty"`
 	Surfaces      []string `json:"surfaces,omitempty"` // create
-	Reason        string   `json:"reason"`
+	// Example is the prefer and avoid pair a merge, create or polish reword
+	// gives, or a polish example proposal sets: nil leaves the rule's, an
+	// empty one removes it.
+	Example *RuleExample `json:"example,omitempty"`
+	// ExampleDropped says why the Yard dropped the example the model gave,
+	// as "example dropped: …"; the rest of the decision stands.
+	ExampleDropped string `json:"example_dropped,omitempty"`
+	Reason         string `json:"reason"`
 }
 
 // NeedsConfirmation reports whether the user must confirm before it is applied.
 func (a Advice) NeedsConfirmation() bool {
-	return slices.Contains([]string{"merge", "resolve", "retire", "create", "reword"}, a.Action)
+	return slices.Contains([]string{"merge", "resolve", "retire", "create", "reword", "example"}, a.Action)
 }
 
 // AdviceEvent is one step of a running advice call.
@@ -90,9 +97,9 @@ var adviceActions = map[string][]string{
 
 var adviceActionMeanings = map[string]string{
 	"resolve":  "keep the rule named by `rule_id` and retire the other rules of the conflict.",
-	"merge":    "keep the rule named by `rule_id` and fold the other rules into it. Optionally give a `directive` that rewrites its wording and a `scope_kind` (with `repo_key`) that changes its scope.",
+	"merge":    "keep the rule named by `rule_id` and fold the other rules into it. Optionally give a `directive` that rewrites its wording, a `scope_kind` (with `repo_key`) that changes its scope, and an `example` that sets or replaces its example (`{}` removes it; leave `example` out to keep the kept rule's).",
 	"separate": "keep the rules as they are and stop suggesting them as duplicates.",
-	"create":   "make a new rule from the observation. Needs `directive`, `scope_kind` (global, or repository for the observation's repository) and at least one of `surfaces`.",
+	"create":   "make a new rule from the observation. Needs `directive`, `scope_kind` (global, or repository for the observation's repository) and at least one of `surfaces`; optionally an `example`.",
 	"ignore":   "drop the observation without making a rule.",
 	"accept":   "confirm the candidate rule so it stays.",
 	"retire":   "retire the candidate rule so it stops applying.",
@@ -295,6 +302,7 @@ func writeAdviceRule(prompt *strings.Builder, place int, r InventoryRule) {
 		scope += " " + r.RepoKey
 	}
 	fmt.Fprintf(prompt, "\n### Rule %d: %s\n\nID: %s\nDirective: %s\nScope: %s\nStatus: %s\nSurfaces: %s\nEvidence: %d observations in %d sessions, %d explicit\n", place+1, ordinalRule(place), r.ID, r.Directive, scope, r.Status, strings.Join(r.Surfaces, ", "), r.Observations, r.Sessions, r.Explicit)
+	writeRuleExample(prompt, r.Example)
 	for _, example := range r.Examples[:min(len(r.Examples), 2)] {
 		fmt.Fprintf(prompt, "The developer said: %s\n", example)
 	}
@@ -344,7 +352,7 @@ func validateAdvice(advice *Advice, inventory Inventory, suggestion Suggestion) 
 	// already say why, and a decision without one is still an answer.
 	advice.Reason = truncate(normalize(advice.Reason), 300)
 	// An inbox item's rules are its suggestion's; only a polish names them.
-	advice.MergedIDs = nil
+	advice.MergedIDs, advice.ExampleDropped = nil, ""
 	switch advice.Action {
 	case "merge", "resolve", "accept", "retire":
 		if err := checkAdviceRule(advice, suggestion); err != nil {
@@ -353,14 +361,29 @@ func validateAdvice(advice *Advice, inventory Inventory, suggestion Suggestion) 
 	default:
 		advice.RuleID = ""
 	}
+	var err error
 	switch advice.Action {
 	case "merge":
 		advice.Surfaces = nil
-		return checkAdviceShape(advice, inventory, "")
+		if err = checkAdviceShape(advice, inventory, ""); err == nil {
+			settleProposedExample(advice, inventoryExample(inventory, advice.RuleID))
+		}
+		return err
 	case "create":
-		return checkAdviceRuleToCreate(advice, inventory, suggestion)
+		if err = checkAdviceRuleToCreate(advice, inventory, suggestion); err == nil {
+			settleProposedExample(advice, nil)
+		}
+		return err
 	}
-	advice.Directive, advice.ScopeKind, advice.RepoKey, advice.Surfaces = "", "", "", nil
+	advice.Directive, advice.ScopeKind, advice.RepoKey, advice.Surfaces, advice.Example = "", "", "", nil, nil
+	return nil
+}
+
+// inventoryExample is the example of the inventory's rule id, or nil.
+func inventoryExample(inventory Inventory, id string) *RuleExample {
+	if i := slices.IndexFunc(inventory.Rules, func(r InventoryRule) bool { return r.ID == id }); i >= 0 {
+		return inventory.Rules[i].Example
+	}
 	return nil
 }
 

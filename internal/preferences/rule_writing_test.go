@@ -30,7 +30,7 @@ func TestRuleWritingSection(t *testing.T) {
 	if strings.HasPrefix(section, "# ") || strings.Contains(section, "\n# ") || strings.Contains(section, "\n## The directive") {
 		t.Error("the section keeps a heading at the level of a prompt's title or sections")
 	}
-	if !strings.HasSuffix(section, "\n\n"+examplesNotStored+"\n") {
+	if !strings.HasSuffix(section, "\n\n"+exampleGuidance+"\n") {
 		t.Errorf("section ends %q", section[max(0, len(section)-80):])
 	}
 }
@@ -47,7 +47,7 @@ func TestPromptsCarryTheRuleWritingConvention(t *testing.T) {
 		"A prohibition names its replacement: `Use X instead of Y`, not `Don't use Y`.",
 		"Someone reading a diff can tell whether the rule was followed.",
 		"What the developer originally said is evidence for the rule, kept as it was said.",
-		examplesNotStored,
+		exampleGuidance,
 	}
 	for name, prompt := range prompts {
 		for _, part := range pinned {

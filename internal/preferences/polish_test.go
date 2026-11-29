@@ -140,14 +140,15 @@ func TestPolishPrompt(t *testing.T) {
 	pinned := polishRule("g1", "", "naming", "ruby")
 	pinned.Status, pinned.IsPinned, pinned.Observations, pinned.Sessions, pinned.Explicit = "core", true, 4, 3, 1
 	pinned.Examples = []string{strings.Repeat("x", polishExampleRunes) + "TAIL", "a second example"}
+	pinned.Example = &RuleExample{Prefer: "has_x?", Avoid: "x?"}
 	bare := polishRule("m1", polishMilo)
 	prompt := polishPrompt(PolishBatch{[]InventoryRule{pinned, bare}})
 	for _, part := range []string{
 		polishMethod(),
 		polishAnswer,
 		"## The rules\n\nEvery ID below is one you may use.\n\n### Scope: global\n",
-		"### Scope: global\n\nID: g1\nDirective: Directive of g1.\nSurfaces: naming, ruby\nStatus: core, pinned\nEvidence: 4 observations in 3 sessions, 1 explicit\nThe developer said: " + strings.Repeat("x", polishExampleRunes) + "\n",
-		"### Scope: repository " + polishMilo + "\n\nID: m1\nDirective: Directive of m1.\nSurfaces: none\nStatus: active\nEvidence: 0 observations in 0 sessions, 0 explicit\n",
+		"### Scope: global\n\nID: g1\nDirective: Directive of g1.\nSurfaces: naming, ruby\nStatus: core, pinned\nEvidence: 4 observations in 3 sessions, 1 explicit\nExample prefer: has_x?\nExample avoid: x?\nThe developer said: " + strings.Repeat("x", polishExampleRunes) + "\n",
+		"### Scope: repository " + polishMilo + "\n\nID: m1\nDirective: Directive of m1.\nSurfaces: none\nStatus: active\nEvidence: 0 observations in 0 sessions, 0 explicit\nExample: none\n",
 	} {
 		if !strings.Contains(prompt, part) {
 			t.Errorf("prompt lacks %q", part)

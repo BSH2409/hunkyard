@@ -120,3 +120,38 @@ func validateStoredExample(value any) error {
 	}
 	return nil
 }
+
+// settleProposedExample checks the example a model proposed, against
+// current, the rule's example (nil for a new rule). An invalid example is
+// dropped and the advice says why; one that changes nothing is dropped
+// quietly. It reports whether the advice still changes the example.
+func settleProposedExample(advice *Advice, current *RuleExample) bool {
+	switch {
+	case advice.Example == nil:
+		return false
+	case advice.Example.IsRemoval():
+		if current == nil {
+			advice.Example = nil
+		}
+		return current != nil
+	}
+	checked, err := checkExample(*advice.Example, advice.RuleID)
+	switch {
+	case err != nil:
+		advice.Example, advice.ExampleDropped = nil, exampleDropNote(err)
+	case current != nil && *current == checked:
+		advice.Example = nil
+	default:
+		advice.Example = &checked
+	}
+	return advice.Example != nil
+}
+
+// writeRuleExample lists a rule's example in a prompt, or that it has none.
+func writeRuleExample(prompt *strings.Builder, example *RuleExample) {
+	if example == nil {
+		prompt.WriteString("Example: none\n")
+		return
+	}
+	fmt.Fprintf(prompt, "Example prefer: %s\nExample avoid: %s\n", example.Prefer, example.Avoid)
+}
