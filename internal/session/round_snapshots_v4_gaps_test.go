@@ -369,7 +369,7 @@ func TestCleanupOnApproval_FlatFileFallback(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cleanupOnApproval(true, identity, true)
+	CleanupOnApproval(true, identity, true)
 
 	if _, err := os.Stat(identity); !os.IsNotExist(err) {
 		t.Errorf("flat review not removed: %v", err)

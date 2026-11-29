@@ -160,6 +160,11 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess.MarkDecisionsPublished(published.ID, published.Decisions)
+	if request.Disposition == "approve" {
+		s.armApprovalClose(time.Now(), sess.UnresolvedCommentCount() == 0)
+	} else {
+		s.disarmApprovalClose()
+	}
 	if request.Disposition == "approve" && !s.statsRecorded && !s.sessionStartedAt.IsZero() && !s.cfg.DisableStats {
 		session.RecordSessionStats(sess, s.author, s.sessionStartedAt, true)
 		s.statsRecorded = true
@@ -296,6 +301,8 @@ func (s *Server) handleFeedbackRound(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if published {
+		// A new round after an approval keeps the review open.
+		s.disarmApprovalClose()
 		sess.SetAwaitingFirstReview(false)
 		sess.SignalRoundComplete()
 		sess.SetWaitingForAgent(false)

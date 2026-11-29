@@ -27,7 +27,7 @@ func TestPinScreenshotCleanupOnApproval(t *testing.T) {
 
 	t.Run("cleanup off removes only pin screenshots", func(t *testing.T) {
 		p := setup(t)
-		cleanupOnApproval(true, p.Folder, false)
+		CleanupOnApproval(true, p.Folder, false)
 		if exists(filepath.Join(p.Attachments, pin)) {
 			t.Error("pin screenshot kept after approval")
 		}
@@ -37,7 +37,7 @@ func TestPinScreenshotCleanupOnApproval(t *testing.T) {
 	})
 	t.Run("not approved keeps everything", func(t *testing.T) {
 		p := setup(t)
-		cleanupOnApproval(false, p.Folder, false)
+		CleanupOnApproval(false, p.Folder, false)
 		if !exists(filepath.Join(p.Attachments, pin)) {
 			t.Error("pin screenshot removed without approval")
 		}
@@ -50,7 +50,7 @@ func TestPinScreenshotCleanupOnApproval(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(p.Folder, "feedback", "state.json"), []byte("{}"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		cleanupOnApproval(true, p.Folder, true)
+		CleanupOnApproval(true, p.Folder, true)
 		if exists(filepath.Join(p.Attachments, pin)) {
 			t.Error("pin screenshot kept in a review folder preserved for its feedback")
 		}
@@ -60,7 +60,7 @@ func TestPinScreenshotCleanupOnApproval(t *testing.T) {
 	})
 	t.Run("cleanup on removes the folder", func(t *testing.T) {
 		p := setup(t)
-		cleanupOnApproval(true, p.Folder, true)
+		CleanupOnApproval(true, p.Folder, true)
 		if exists(p.Folder) {
 			t.Error("review folder kept with cleanup_on_approve on")
 		}

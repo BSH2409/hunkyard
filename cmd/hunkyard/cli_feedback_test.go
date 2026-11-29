@@ -319,3 +319,89 @@ func feedbackCLIServer(t *testing.T, handler http.HandlerFunc) string {
 	}
 	return key
 }
+
+// queueApproval publishes an approval into the review's feedback queue on
+// disk, acknowledged or not, as a daemon that closed after it leaves it.
+func queueApproval(t *testing.T, key string, ack bool) {
+	t.Helper()
+	dir, err := daemon.ReviewDir(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := feedback.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch, err := store.Publish("approval", feedback.Batch{Version: 1, ReviewID: key, SnapshotID: "snapshot_" + strings.Repeat("a", 64), Round: 1, Disposition: "approve", Comments: []feedback.Comment{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ack {
+		if err := store.Ack(batch.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A review whose daemon closed after an approval is reported as closed, not
+// as a review that is not running: approved with nothing left to do, or with
+// the approval still queued and the command that delivers it.
+func TestFeedbackCLIAwaitOnAClosedReview(t *testing.T) {
+	const key = "012345abcdef"
+	for _, tc := range []struct {
+		name    string
+		args    []string
+		acked   bool
+		want    string
+		wantErr string
+	}{
+		{"handled approval", []string{"await", "--json"}, true, `{"approved":true,"pending":0,"review_id":"012345abcdef","status":"closed"}` + "\n", ""},
+		{"handled approval, follow", []string{"await", "--follow", "--json"}, true, `{"approved":true,"pending":0,"review_id":"012345abcdef","status":"closed"}` + "\n", ""},
+		{"handled approval, once", []string{"await", "--once", "--json"}, true, `{"approved":true,"pending":0,"review_id":"012345abcdef","status":"closed"}` + "\n", ""},
+		{"handled approval, text", []string{"await"}, true, "Review 012345abcdef was approved and has closed. Nothing is waiting.\n", ""},
+		{"queued approval", []string{"await", "--json"}, false, `{"approved":true,"command":"hunkyard --session 012345abcdef","pending":1,"review_id":"012345abcdef","status":"closed"}` + "\n", ""},
+		{"ack needs the daemon", []string{"ack", "--batch", "batch_x", "--json"}, false, "", "reopen it with: hunkyard --session 012345abcdef"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testutil.SetHome(t, t.TempDir())
+			t.Setenv("HUNKYARD_OWNER_ID", "claude:synthetic")
+			queueApproval(t, key, tc.acked)
+			args := append([]string{tc.args[0], "--session", key}, tc.args[1:]...)
+			var output bytes.Buffer
+			err := feedbackCommand(context.Background(), args, &output)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("error = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil || output.String() != tc.want {
+				t.Fatalf("output = %q, err = %v; want %q", output.String(), err, tc.want)
+			}
+		})
+	}
+}
+
+// The daemon may close right after the approval is handled while a waiter
+// is attached: every await mode reports the closed, approved review instead
+// of a connection error.
+func TestFeedbackCLIAwaitWhenTheDaemonClosesAfterApproval(t *testing.T) {
+	for _, mode := range [][]string{nil, {"--follow"}, {"--once"}} {
+		t.Run(strings.Join(append([]string{"default"}, mode...), " "), func(t *testing.T) {
+			var key string
+			key = feedbackCLIServer(t, func(w http.ResponseWriter, r *http.Request) {
+				queueApproval(t, key, true)
+				daemon.RemoveSessionFile(key)
+				panic(http.ErrAbortHandler)
+			})
+			var output bytes.Buffer
+			args := append([]string{"await", "--session", key, "--timeout", "1ms", "--json"}, mode...)
+			if err := feedbackCommand(context.Background(), args, &output); err != nil {
+				t.Fatalf("error = %v, want the closed review reported", err)
+			}
+			if !strings.Contains(output.String(), `"status":"closed"`) || !strings.Contains(output.String(), `"approved":true`) {
+				t.Fatalf("output = %q", output.String())
+			}
+		})
+	}
+}

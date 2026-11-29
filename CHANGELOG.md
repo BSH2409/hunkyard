@@ -29,6 +29,7 @@
 - `--once` waits a single request (`--timeout`, at most 45s) and returns `pending`, as `feedback await` without `--follow` did before.
 - A wait never ends silently. After 9 minutes (`--max-wait`, just under Claude Code's 10-minute limit for a background command; `0` for no limit), or when Ctrl+C or the host stops it, it prints `pending` with `next_command`, the one command to run next, and an `instruction` to run it once in the background instead of polling. The review command's own `pending` result carries the same two fields.
 - The Claude and Codex skills give one rule for waiting: start the await once in the background, wait on that task, and never poll, loop or pass `--once` unless asked.
+- An approved review's daemon now ends by itself and frees its port, even with no agent attached: once the agent has acknowledged the approval, or two minutes after the approval when nobody handles it (the approval stays queued and `hunkyard --session ID` delivers it); `feedback await` then reports `"status":"closed"`.
 
 ### Upgrade notes
 

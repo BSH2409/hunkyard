@@ -357,8 +357,17 @@ func runServe(args []string) {
 	if err := session.ForgetPausedReview(key, sc.ReviewPath); err != nil {
 		log.Printf("Warning: could not clear the paused marker: %v", err)
 	}
+	if err := session.RemoveClosedRecord(sc.ReviewPath); err != nil {
+		log.Printf("Warning: could not clear the approval-close record: %v", err)
+	}
 	idle, every := idlePauseTiming(sc.Cfg.IdlePauseMinutesOrDefault())
 	go srv.RunIdleMonitor(ctx, idle, every)
+	// An approved review closes once the agent has handled the approval
+	// (or nobody has for a while); a review reopened to deliver a queued
+	// approval does the same.
+	srv.ArmApprovalCloseFromStore(time.Now())
+	settle, grace := approvalCloseTiming()
+	go srv.RunApprovalMonitor(ctx, settle, grace, time.Second)
 
 	watchStop := make(chan struct{})
 	go sess.Watch(watchStop)
@@ -404,9 +413,41 @@ func runServe(args []string) {
 		recordSessionStats(sess, srv.Author(), sessionStartedAt, false)
 	}
 
+	if closed, clean := srv.ClosedAfterApproval(); closed {
+		cleanupAfterApprovedClose(key, sc.ReviewPath, clean, sc.Cfg.CleanupOnApproveEnabled())
+	}
+
 	if sess.ReviewDir != "" {
 		fmt.Fprintf(os.Stderr, "Review file: %s\n", reviewPathsFor(sess.ReviewDir).Review)
 	}
+}
+
+// cleanupAfterApprovedClose applies cleanup_on_approve for a daemon that
+// closed itself after an approval. The review is written and nothing serves
+// it any more; the cleanup runs under the session lock, only if no other
+// daemon took the key over meanwhile, and only for an approval that left no
+// unresolved comments.
+func cleanupAfterApprovedClose(key, reviewPath string, clean, enabled bool) {
+	if !clean {
+		return
+	}
+	unlessTakenOver(key, os.Getpid(), func() {
+		cleanupOnApproval(true, reviewPath, enabled)
+	})
+}
+
+// approvalCloseTiming is how long an approved daemon waits after the owner's
+// last request: the settle time once the approval is acknowledged, the grace
+// time while nobody handles it. HUNKYARD_APPROVAL_GRACE_SECONDS, honoured
+// only with HUNKYARD_TEST_MODE=1, shortens the grace for tests.
+func approvalCloseTiming() (settle, grace time.Duration) {
+	settle, grace = server.ApprovalSettle, server.ApprovalGrace
+	if os.Getenv("HUNKYARD_TEST_MODE") == "1" {
+		if seconds, err := strconv.Atoi(os.Getenv("HUNKYARD_APPROVAL_GRACE_SECONDS")); err == nil {
+			grace = time.Duration(seconds) * time.Second
+		}
+	}
+	return settle, grace
 }
 
 // idlePauseTiming turns idle_pause_minutes into the monitor's idle time and
