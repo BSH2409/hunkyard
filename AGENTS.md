@@ -7,7 +7,7 @@ Single-binary Go CLI that opens a browser-based UI for reviewing code changes an
 ```
 hunkyard/
 ├── cmd/hunkyard/            # package main — thin CLI (main.go, cli_*.go, wire.go)
-├── internal/            # Core logic packages (daemon, server, session, github, vcs, …)
+├── internal/            # Core logic packages (daemon, server, session, github, vcs, preferences, yardtui = terminal Yard, …)
 ├── web/                 # Embedded frontend assets (Go package webassets; embed.go)
 │   ├── index.html       # HTML shell — code-review OR live-mode script fork
 │   ├── app.js           # Code-review mode JS
@@ -19,7 +19,7 @@ hunkyard/
 │   ├── pierre/          # Vendored @pierre/diffs + Shiki (split ESM, gzip; scripts/build-pierre.mjs)
 │   ├── katex/           # Vendored KaTeX (JS, CSS, woff2 fonts) for Markdown math, loaded on first use
 │   └── *.min.js         # Vendored markdown-it, DOMPurify, mermaid, diff-match-patch, gemoji (emoji shortcodes)
-├── integrations/        # Drop-in config files for AI coding tools (claude-code, codex)
+├── integrations/        # Drop-in config files for AI coding tools (claude-code, codex), plus the claude-code-tui and claude-code-yard mods
 ├── test/                # Test harnesses, E2E, roundtrip docs, shared fixtures
 ├── Makefile
 ├── package.json
@@ -94,6 +94,11 @@ hunkyard install <agent>          # Install integration config for an AI tool
 hunkyard plan [...]               # Plan-file workflow
 hunkyard plan-hook [--mode claude|codex]  # Internal hook used by agent plan flows
 hunkyard check                    # Self-check (env, git, gh availability)
+hunkyard preferences list --json  # Rule inventory: rules, pending observations, suggestions, core load
+hunkyard preferences accept|pin|restore RULE_ID  # Curation an agent may run when the user asks
+hunkyard preferences separate RULE_ID RULE_ID... | ignore OBSERVATION_ID | create --from OBSERVATION_ID --directive T --scope S --surface S...
+hunkyard preferences merge|resolve|edit|rescope|unpin ...  # User only, like retire: the hook refuses them from an agent
+hunkyard preferences yard         # Full-screen terminal Yard (Linux/macOS, interactive terminal); /yard is the Claude Code sidebar twin
 hunkyard _serve                   # Internal: foreground server (used by daemon spawn)
 hunkyard --version | -v           # Version
 hunkyard help | --help | -h       # Show help
@@ -222,7 +227,7 @@ Session-scoped:
 - `POST /api/round-complete` — agent signals all edits done; triggers new round
 - `POST /api/activity` — the page reports reviewer activity (throttled), which postpones the idle pause
 - `POST /api/refresh` — reload the working tree against the current base after `review-stale` (the Refresh banner)
-- `…/api/preferences/*` — Preferences tab: `GET rules|persona|pipeline|loads|activity|health`, `POST rules`, `POST rules/{id}/{retire,promote}`, `POST maintenance` (no readiness gate; POSTs require same-origin)
+- `…/api/preferences/*` — Preferences tab: `GET rules|persona|pipeline|loads|activity|health`, `POST rules`, `POST rules/{id}/{retire,promote}` (promote moves a repository rule to global, keeping its ID), `POST maintenance` (no readiness gate; POSTs require same-origin)
 - `…/api/focus` — set/clear focus (file or range scope)
 - `…/api/picker` — file-picker UI backend
 - `POST /api/agent/request` — send comment to configured `agent_cmd`

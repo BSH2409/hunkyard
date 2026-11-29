@@ -184,7 +184,7 @@ A repository can commit its own pack under `.hunkyard/preferences-pack/`; every 
 
 A review's Settings has a **Preferences** tab (the Preference Yard). It shows:
 
-- **Rules** with evidence and violation counts. You can retire a rule, promote a repository rule to global, or add a rule.
+- **Rules** with evidence and violation counts. You can retire a rule, move a repository rule to global, or add a rule.
 - **Pipeline**: captured observations and the candidate, active and retired rules, with a button to run maintenance while observations or candidates are waiting.
 - **Persona**: the generated files agents receive, rendered as markdown.
 - **Loads**: which rules each recent session received, and why. The reasons are core at session start, a surface matched in your prompt, kept from earlier, or a file being edited.
@@ -207,6 +207,69 @@ Without a proposal, maintenance returns a digest-bound batch for the host to rev
 ```
 
 `host` is `claude` or `codex`; `model` and `effort` default to `claude-opus-5-5`/`high` for Claude and `gpt-6.1-sol`/`high` for Codex. When it is set, the hourly cron job and session start run `hunkyard preferences maintain --auto` whenever observations are pending and today's maintenance has not succeeded. A rejected proposal is retried once with the validation error; every outcome is recorded and shown at session start, in `doctor`, and in the status line. Without the setting, the cron job only saves local requests and an agent session prepares the proposal. The Go engine validates evidence, scope, citations, action counters, and rule relationships before atomic publication. See [maintenance, migration, and recovery](../integrations/preferences/references/local-maintenance.md).
+
+### Curating rules in the terminal
+
+You can curate the learned rules by hand in two places:
+
+- `hunkyard preferences yard` opens the Preference Yard full screen in a terminal. It needs an interactive terminal on Linux or macOS; otherwise it exits 2 and points at `hunkyard preferences list --json`.
+- In Claude Code, the `hunkyard-yard` mod opens the same Yard in a sidebar pane with `/yard`. See its [README](../integrations/claude-code-yard/README.md) to install it.
+
+Both open on the **Inbox**, which lists suggestions: conflicting rules, likely duplicates, pending observations, and candidates untouched for 30 days. The **Rules** tab lists every rule. Neither UI writes the store itself. Each decision runs the matching `hunkyard preferences` command, the list reloads afterwards, and a refusal (a rule changed underneath, an imported rule, a full core budget) is shown as a sentence. Imported rules are read-only.
+
+| Where | Key | Does |
+| --- | --- | --- |
+| Inbox: conflict | `c` | keep the selected rule |
+| Inbox: conflict | tab | select the next rule of the conflict |
+| Inbox: duplicate | `m` / `d` | merge them (prefilled from the suggestion) / keep them separate |
+| Inbox: pending observation | `n` / `i` | new rule from it / ignore it |
+| Inbox: stale candidate | `a` / `x` | accept / retire |
+| Rules | `a` | accept a candidate or dormant rule |
+| Rules | `g` | rescope: global, or one repository |
+| Rules | `e` | edit the directive |
+| Rules | `s` | choose the surfaces it loads on |
+| Rules | `p` | pin, or unpin |
+| Rules | `x` | retire (asks y / n) |
+| Rules | `u` | restore a rule you retired |
+| Rules | space, `m` | mark a rule; merge the marked rules |
+| Rules | `t` `o` `f` `/` | filter by status, scope, surface; search |
+| Anywhere | `1` `2` | Inbox, Rules |
+| Anywhere | `j` `k` or arrows | move |
+| Anywhere | `r` `?` | reload, help |
+| In a form | enter, `y` / `n` | confirm, answer a confirmation |
+
+The two UIs differ in three ways:
+
+- The terminal quits with `q` or ctrl+c. The sidebar has no quit key; `/yard close` closes it.
+- The terminal leaves a form with esc. The sidebar leaves a form with ctrl+g or its `cancel` button, because Escape never reaches a Claude Code pane.
+- The sidebar has `A`, which asks Claude about the selected inbox item. Claude answers in the conversation and does not change the rules; you apply its answer with the pane's keys.
+
+In both, pasted text only ever lands in a text field, never runs as keys.
+
+What each decision does:
+
+| Decision | Command | Effect |
+| --- | --- | --- |
+| Accept | `accept RULE_ID` | The candidate or dormant rule becomes at least active. |
+| Pin | `pin RULE_ID` | The rule becomes core and loads at every session start. |
+| Unpin | `unpin RULE_ID` | Removes the pin; status follows the evidence again. |
+| Retire | `retire RULE_ID` | Stops applying the rule; its evidence is kept. |
+| Restore | `restore RULE_ID` | Undoes your retire; status is recomputed. |
+| Rescope | `rescope RULE_ID --scope global\|repository [--repo-key K \| --cwd DIR]` | Moves the rule in place and keeps its ID. Refused when a live rule with the same directive exists at the target scope. |
+| Edit | `edit RULE_ID [--directive T] [--surface S]...` | Rewrites the directive (at most 240 characters) or the surfaces in place. |
+| Merge | `merge --into RULE_ID --from RULE_ID... [--directive T] [--scope S] [--surface S]...` | The kept rule takes the observations of all of them; the others are superseded and their guards move to it. |
+| Resolve | `resolve RULE_ID` | Keeps this rule and retires the personal rules it conflicted with; an imported one is superseded by it instead. |
+| Separate | `separate RULE_ID RULE_ID...` | Records that the rules are not duplicates, so the suggestion goes away. |
+| Ignore | `ignore OBSERVATION_ID` | Marks a pending observation processed with no rule. |
+| Create | `create --from OBSERVATION_ID --directive T --scope S --surface S...` | Creates an explicit rule with that observation as its evidence. |
+
+No decision counts as evidence: observation and session counts stay as they were. An agent may run `list`, `accept`, `pin`, `restore`, `separate`, `ignore` and `create`. The preference hook refuses `merge`, `resolve`, `edit`, `rescope`, `unpin` and `retire` from an agent, because they can stop a rule applying; run those yourself, in a Yard or with `! hunkyard preferences …` in the CLI.
+
+Keep three things in mind:
+
+- Pins and separations bind daily maintenance. It will not merge away, supersede, quarantine or rescope a pinned rule, or merge rules you kept separate. Accept, rescope and edit do not bind it.
+- A pin is refused when the scope's `core.md` would then exceed its 600-token budget and drop a core rule. The refusal says how full the budget is.
+- Upgrading is one-way for the store. Once it holds an accepted or pinned rule, an older `hunkyard` binary cannot read it.
 
 ### Live mode and HTML preview
 
