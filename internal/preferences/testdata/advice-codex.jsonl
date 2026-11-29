@@ -1,0 +1,8 @@
+{"type":"thread.started","thread_id":"00000000-0000-0000-0000-000000000000"}
+{"type":"item.completed","item":{"id":"item_0","type":"error","message":"`[features].multi_agent` is deprecated. It still controls the V1 fallback."}}
+{"type":"item.completed","item":{"id":"item_1","type":"error","message":"clamping Interrupt hook timeout to 3s in /home/user/.codex/hooks.json"}}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_2","type":"reasoning","text":"Comparing the two directives and their scopes."}}
+garbage line
+{"type":"item.completed","item":{"id":"item_3","type":"agent_message","text":"Both rules keep test files out of commits and pushes.\nOne is scoped to milo, the other to orion; the wording is identical.\n\nDECISION: {\"action\":\"separate\",\"reason\":\"Each repository chose this habit on its own.\"}"}}
+{"type":"turn.completed","usage":{"input_tokens":19840,"cached_input_tokens":12288,"output_tokens":28,"reasoning_output_tokens":0}}
