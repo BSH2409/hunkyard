@@ -22,6 +22,7 @@
     captured: 'captured', learned: 'learned', confirmed: 'confirmed', violated: 'violated again',
     blocked: 'blocked', overridden: 'allowed once', interrupted: 'interrupted',
     maintenance_succeeded: 'maintenance ran', maintenance_failed: 'maintenance failed', curated: 'curated',
+    polished: 'auto polished', polish_failed: 'auto polish failed',
   };
 
   function esc(text) {

@@ -345,7 +345,7 @@ func repoShortName(repoKey string) string {
 func (m Model) listArea(entries []listEntry, cursor int, empty []line, width, rows int) []line {
 	switch {
 	case m.showHelp:
-		return helpLines(width, m.inventory.GenerationID, m.adviserLabel, m.polishAdviserLabel)
+		return helpLines(width, m.inventory.GenerationID, m.adviserLabel, m.polishAdviserLabel, m.autoPolishLabel)
 	case len(entries) == 0:
 		return empty
 	}

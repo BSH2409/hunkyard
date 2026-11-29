@@ -109,8 +109,8 @@ func TestAutomaticMaintenanceAuthFailureRecorded(t *testing.T) {
 	if len(events) != 1 || events[0].Kind != activityMaintenanceFailed {
 		t.Fatalf("failure not in activity: %+v", events)
 	}
-	if !strings.Contains(s.healthLine(mustCurrent(t, s)), "auth_failed") {
-		t.Fatalf("health line silent about failure: %q", s.healthLine(mustCurrent(t, s)))
+	if line := s.healthLine(mustCurrent(t, s), claudeMaintenance); !strings.Contains(line, "auth_failed") {
+		t.Fatalf("health line silent about failure: %q", line)
 	}
 }
 

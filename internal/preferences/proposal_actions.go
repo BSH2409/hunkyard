@@ -66,10 +66,8 @@ func (v *proposalValidator) validateAction(action map[string]any) error {
 				scopes = append(scopes, r["scope"])
 			}
 		}
-		for _, pair := range v.batch.separatedPairs {
-			if slices.Contains(targets, pair[0]) && slices.Contains(targets, pair[1]) {
-				return proposalError("merge cannot join rules the user kept separate")
-			}
+		if joinsSeparatedPair(targets, v.batch.separatedPairs) {
+			return proposalError("merge cannot join rules the user kept separate")
 		}
 		merged := v.mergedObservations(rules, action)
 		if len(scopes) > 1 {

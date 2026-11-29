@@ -7257,11 +7257,11 @@ body.hunkyard-story-active #reviewToolbar { display: none; }
 .yard-event { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 8px 0 8px 22px; border-bottom: 1px solid var(--hunkyard-border); }
 .yard-event:last-child { border-bottom: none; }
 .yard-event::before { content: ""; position: absolute; left: 4px; top: 13px; width: 8px; height: 8px; border-radius: 50%; background: var(--hunkyard-editor-fg-muted); }
-.yard-event--learned::before, .yard-event--maintenance_succeeded::before { background: var(--hunkyard-green); }
-.yard-event--blocked::before, .yard-event--violated::before, .yard-event--maintenance_failed::before { background: var(--hunkyard-red); }
+.yard-event--learned::before, .yard-event--maintenance_succeeded::before, .yard-event--polished::before { background: var(--hunkyard-green); }
+.yard-event--blocked::before, .yard-event--violated::before, .yard-event--maintenance_failed::before, .yard-event--polish_failed::before { background: var(--hunkyard-red); }
 .yard-event-kind { font-weight: 600; }
-.yard-event--blocked .yard-event-kind, .yard-event--violated .yard-event-kind, .yard-event--maintenance_failed .yard-event-kind { color: var(--hunkyard-red); }
-.yard-event--learned .yard-event-kind, .yard-event--maintenance_succeeded .yard-event-kind { color: var(--hunkyard-green); }
+.yard-event--blocked .yard-event-kind, .yard-event--violated .yard-event-kind, .yard-event--maintenance_failed .yard-event-kind, .yard-event--polish_failed .yard-event-kind { color: var(--hunkyard-red); }
+.yard-event--learned .yard-event-kind, .yard-event--maintenance_succeeded .yard-event-kind, .yard-event--polished .yard-event-kind { color: var(--hunkyard-green); }
 .yard-event-detail { overflow-wrap: anywhere; }
 .yard-input { flex: 1; min-width: 160px; padding: 5px 9px; border: 1px solid var(--hunkyard-border); border-radius: 6px; background: var(--hunkyard-editor-bg); color: var(--hunkyard-editor-fg); font: inherit; }
 .yard-input:focus-visible, .yard-select:focus-visible { outline: none; box-shadow: var(--hunkyard-focus); }

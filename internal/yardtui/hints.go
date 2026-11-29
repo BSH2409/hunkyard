@@ -39,8 +39,9 @@ var (
 // helpLines is the key table, one section per place actions apply, each
 // packed into as few lines as fit, the keys that move and open the menu
 // with the ones that apply anywhere, and last the advisers auto resolve
-// and Polish run and the store generation the Yard shows.
-func helpLines(width int, generation, adviser, polishAdviser string) []line {
+// and Polish run, when auto polish runs next, and the store generation
+// the Yard shows.
+func helpLines(width int, generation, adviser, polishAdviser, autoPolish string) []line {
 	lines := helpSection("Move", moveHints, width)
 	for _, on := range helpSections {
 		hints := []keyHint{}
@@ -53,7 +54,7 @@ func helpLines(width int, generation, adviser, polishAdviser string) []line {
 		lines = append(lines, helpSection(cmp.Or(kindLabels[on], contextHeadings[on]), hints, width)...)
 	}
 	// Last, so a screen too short for help loses them first.
-	lines = append(lines, nil, dim(" auto resolve: "+cmp.Or(adviser, "none")), dim(" polish: "+cmp.Or(polishAdviser, "none")))
+	lines = append(lines, nil, dim(" auto resolve: "+cmp.Or(adviser, "none")), dim(" polish: "+cmp.Or(polishAdviser, "none")), dim(" auto polish: "+cmp.Or(autoPolish, "off")))
 	if generation != "" {
 		lines = append(lines, dim(" generation "+generation))
 	}

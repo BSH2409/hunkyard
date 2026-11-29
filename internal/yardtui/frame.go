@@ -59,7 +59,7 @@ func (m Model) frame(width, height int) frame {
 	entries, cursor, empty := m.listEntries(l.listWidth)
 	listLength := max(1, len(entries))
 	if m.showHelp {
-		listLength = len(helpLines(l.listWidth, m.inventory.GenerationID, m.adviserLabel, m.polishAdviserLabel))
+		listLength = len(helpLines(l.listWidth, m.inventory.GenerationID, m.adviserLabel, m.polishAdviserLabel, m.autoPolishLabel))
 	}
 	area := m.areaLines(l.areaWidth, height)
 	need, keep := m.areaNeeds(len(area), listLength, l.areaWidth)

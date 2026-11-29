@@ -32,6 +32,14 @@ func (s *Store) separatedPairs() [][2]string {
 	return sortedPairs(pairs)
 }
 
+// joinsSeparatedPair is whether ids holds both rules of a pair the user
+// kept separate, which a merge of ids would join.
+func joinsSeparatedPair(ids []string, pairs [][2]string) bool {
+	return slices.ContainsFunc(pairs, func(pair [2]string) bool {
+		return slices.Contains(ids, pair[0]) && slices.Contains(ids, pair[1])
+	})
+}
+
 func sortedPairs(pairs [][2]string) [][2]string {
 	slices.SortFunc(pairs, func(a, b [2]string) int {
 		return cmp.Or(strings.Compare(a[0], b[0]), strings.Compare(a[1], b[1]))

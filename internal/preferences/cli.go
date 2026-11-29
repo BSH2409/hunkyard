@@ -73,7 +73,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	root := parser.String("root", "", "Canonical preference root")
 	asJSON := parser.Bool("json", false, "JSON output")
 	var feedback, directive, scope, repo, cwd, previous, response, query, proposalPath, projectRoot, host, event string
-	var explicit, duplicates, dry, due, force, auto bool
+	var explicit, duplicates, dry, due, force, auto, polishNow, polishAll bool
 	modeCount := 0
 	modeFlag := func(name, help string, target *bool) {
 		parser.BoolFunc(name, help, func(value string) error {
@@ -112,6 +112,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		modeFlag("due", "Run once per local date", &due)
 		modeFlag("force", "Run regardless of daily stamp", &force)
 		parser.BoolVar(&auto, "auto", false, "Consolidate with the configured model CLI")
+		parser.BoolVar(&polishNow, "polish-now", false, "With --auto, run auto polish whatever its interval")
+		parser.BoolVar(&polishAll, "polish-all", false, "With --auto, auto polish every scope now, changed or not")
 		parser.StringVar(&proposalPath, "proposal", "", "Local proposal JSON")
 	case "migrate":
 		parser.BoolVar(&dry, "dry-run", false, "Inspect legacy inputs")
@@ -124,7 +126,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "install-hook":
 		parser.StringVar(&host, "host", "codex", "codex or claude")
 	}
-	remaining := clicmd.ReorderFlagsFirst(args[1:], map[string]bool{"json": true, "explicit": true, "duplicates": true, "dry-run": true, "due": true, "force": true, "auto": true})
+	remaining := clicmd.ReorderFlagsFirst(args[1:], map[string]bool{"json": true, "explicit": true, "duplicates": true, "dry-run": true, "due": true, "force": true, "auto": true, "polish-now": true, "polish-all": true})
 	var ruleID string
 	if err := parser.Parse(remaining); err != nil {
 		class := "OptionParser::InvalidOption"
@@ -141,7 +143,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if command == "retire" && ruleID == "" {
 		return usage("LearnPreferences::CLIUsageError")
 	}
-	if command == "maintain" && (auto && (dry || modeCount > 1) || !auto && modeCount != 1) {
+	if command == "maintain" && (auto && (dry || modeCount > 1) || !auto && (modeCount != 1 || polishNow || polishAll)) {
 		return usage("LearnPreferences::CLIUsageError")
 	}
 	if command == "capture" {
@@ -244,14 +246,13 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if proposalPath != "" {
 			proposal, err = readProposal(proposalPath)
 		}
-		maintenance := config.PreferencesMaintenance{}
+		global := config.Config{}
 		if auto && proposal == nil {
-			global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
-			maintenance = global.PreferencesMaintenance
+			global, _, _ = config.LoadConfigFile(config.GlobalConfigPath())
 		}
-		if err == nil && maintenance.Host != "" {
+		if err == nil && global.PreferencesMaintenance.Host != "" {
 			var value map[string]any
-			value, err = s.runAutomaticMaintenance(context.Background(), maintenance, force, execMaintenanceRunner)
+			value, err = s.runMaintenanceAndPolish(context.Background(), global, force, execMaintenanceRunner, autoPolishRequest{now: polishNow, all: polishAll})
 			result = value
 			if value["status"] == "failed" {
 				exit = 4
@@ -264,7 +265,13 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			if force {
 				mode = "force"
 			}
-			result, err = s.maintain(mode, proposal)
+			var value map[string]any
+			value, err = s.maintain(mode, proposal)
+			if value != nil && (polishNow || polishAll) {
+				// Auto polish runs only beside automatic maintenance.
+				value["polish"] = map[string]any{"status": "skipped", "reason": "maintenance_off"}
+			}
+			result = value
 		}
 		if err != nil {
 			exit = 4
@@ -453,7 +460,15 @@ func runStatusline(args []string, stdout io.Writer) int {
 	} else if pending > 0 {
 		maintenance = "due"
 	}
-	fmt.Fprintf(stdout, "◆ Hunkyard: %d rules · %d pending · maint %s\n", rules, pending, maintenance)
+	polish := ""
+	if global, _, _ := config.LoadConfigFile(config.GlobalConfigPath()); autoPolishOn(global.PreferencesMaintenance) {
+		run := s.lastAutoPolish()
+		polish = " · polish " + autoPolishNext(global.PreferencesMaintenance, run, s.config.Clock())
+		if run.failed() {
+			polish = " · polish failed"
+		}
+	}
+	fmt.Fprintf(stdout, "◆ Hunkyard: %d rules · %d pending · maint %s%s\n", rules, pending, maintenance, polish)
 	return 0
 }
 

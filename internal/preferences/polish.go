@@ -37,7 +37,10 @@ var polishBatchRules = 80
 
 // PolishScope is the scope a polish covers: global, one repository, or,
 // as the zero value, every scope.
-type PolishScope struct{ ScopeKind, RepoKey string }
+type PolishScope struct {
+	ScopeKind string `json:"scope_kind"`
+	RepoKey   string `json:"repo_key,omitempty"`
+}
 
 // PolishBatch is the rules one model call of a polish reviews, scope after
 // scope.
@@ -139,19 +142,28 @@ func (s *Store) Polish(ctx context.Context, adviser Adviser, scope PolishScope, 
 		if progress != nil {
 			progress(AdviceEvent{Kind: "batch"})
 		}
-		text, err := s.consult(ctx, adviser, polishPrompt(batch), polishMarker, progress)
-		if err != nil {
+		if err := s.polishBatch(ctx, adviser, batch, progress, &result); err != nil {
 			return result, err
 		}
-		proposals, dropped, err := parsePolish(text, batch)
-		if err != nil {
-			return result, &CurationError{Code: "no_decision", Message: adviser.Host + " gave no proposals"}
-		}
-		result.Proposals = append(result.Proposals, proposals...)
-		result.Dropped += dropped
-		result.Rules += len(batch.Rules)
 	}
 	return result, nil
+}
+
+// polishBatch makes the model call for batch and adds its validated
+// proposals to result.
+func (s *Store) polishBatch(ctx context.Context, adviser Adviser, batch PolishBatch, progress func(AdviceEvent), result *PolishResult) error {
+	text, err := s.consult(ctx, adviser, polishPrompt(batch), polishMarker, progress)
+	if err != nil {
+		return err
+	}
+	proposals, dropped, err := parsePolish(text, batch)
+	if err != nil {
+		return &CurationError{Code: "no_decision", Message: adviser.Host + " gave no proposals"}
+	}
+	result.Proposals = append(result.Proposals, proposals...)
+	result.Dropped += dropped
+	result.Rules += len(batch.Rules)
+	return nil
 }
 
 // polishMethod is the skill's method: its text without the front matter

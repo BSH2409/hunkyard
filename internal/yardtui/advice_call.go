@@ -38,6 +38,9 @@ type advisingStore struct {
 	adviser preferences.Adviser
 	problem error                     // why there is no adviser
 	setting config.PreferencesAdviser // preferences_adviser as last read or saved
+	// maintenance is preferences_maintenance as read at start, which says
+	// whether auto polish runs and how often.
+	maintenance config.PreferencesMaintenance
 }
 
 func (s *advisingStore) current() (preferences.Adviser, error) {
@@ -113,6 +116,10 @@ func (s *advisingStore) PolishAdviserLabel() (string, error) {
 		return "", problem
 	}
 	return adviser.Label(), nil
+}
+
+func (s *advisingStore) AutoPolishLabel() string {
+	return s.AutoPolishSummary(s.maintenance)
 }
 
 // loginCommand is the login of the adviser's CLI, or nil without one.

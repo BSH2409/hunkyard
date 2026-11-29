@@ -26,6 +26,9 @@ type Curator interface {
 	// PolishAdviserLabel names the CLI Polish runs, or says why there is
 	// none.
 	PolishAdviserLabel() (string, error)
+	// AutoPolishLabel says when auto polish runs next, such as "next in
+	// 5h", or "off".
+	AutoPolishLabel() string
 	// AdviserSetup is what the AI and model picker starts from: the
 	// advisers Advise and Polish run (zero when there is none) and the
 	// adviser CLIs installed.

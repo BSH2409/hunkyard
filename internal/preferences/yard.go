@@ -116,6 +116,7 @@ func (s *Store) YardHealth() map[string]any {
 		health["store"] = status
 	}
 	health["maintenance_run"] = s.lastMaintenanceRun()
+	health["auto_polish_run"] = s.lastAutoPolish()
 	health["guards"] = s.testGuards()
 	return health
 }

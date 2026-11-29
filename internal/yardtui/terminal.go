@@ -68,7 +68,7 @@ func Run(args []string, in, out *os.File, errOut io.Writer) int {
 			installed = append(installed, host)
 		}
 	}
-	curator := &advisingStore{Store: store, installed: installed, save: config.SavePreferencesAdviser, advise: store.Advise, polish: store.Polish, adviser: adviser, problem: problem, setting: global.PreferencesAdviser}
+	curator := &advisingStore{Store: store, installed: installed, save: config.SavePreferencesAdviser, advise: store.Advise, polish: store.Polish, adviser: adviser, problem: problem, setting: global.PreferencesAdviser, maintenance: global.PreferencesMaintenance}
 	if err := runInTerminal(curator, in, out, colorEnabled(os.LookupEnv), !*noMouse, curator.loginCommand); err != nil {
 		fmt.Fprintln(errOut, err)
 		return 3
@@ -204,6 +204,7 @@ func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struc
 	}
 	s.model.adviser, s.model.polishAdviser, s.model.installedHosts = c.AdviserSetup()
 	s.model.polishAdviserLabel, _ = c.PolishAdviserLabel()
+	s.model.autoPolishLabel = c.AutoPolishLabel()
 	for {
 		// A click hits the frame it was made on: the one drawn at this size.
 		width, height := size()

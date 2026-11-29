@@ -303,7 +303,19 @@ func (c *catalog) refuseDuplicateAtTarget(key string, scope map[string]any, memb
 }
 
 func (s *Store) EditRule(id string, edit RuleEdit) (CurationResult, error) {
+	return s.editRule(id, edit, nil)
+}
+
+// editRule is EditRule; check, when not nil, runs first under the
+// generation lock against the current rules and refuses the edit by
+// returning an error.
+func (s *Store) editRule(id string, edit RuleEdit, check func(*catalog) error) (CurationResult, error) {
 	return s.curate("edited", func(c *catalog, _ *generation) (string, []string, error) {
+		if check != nil {
+			if err := check(c); err != nil {
+				return "", nil, err
+			}
+		}
 		r, err := c.liveRule(id)
 		if err != nil {
 			return "", nil, err

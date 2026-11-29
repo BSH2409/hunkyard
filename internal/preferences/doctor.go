@@ -51,6 +51,10 @@ func (s *Store) doctor() map[string]any {
 	default:
 		add("maintenance", "ok", fmt.Sprintf("%s %s (%s effort)", maintenance.Host, maintenance.Model, maintenance.Effort))
 	}
+	if maintenance.Supported() {
+		status, detail := s.autoPolishCheck(maintenance)
+		add("auto_polish", status, detail)
+	}
 	if status, err := s.status(); err == nil && status["cron_installed"] == true {
 		add("cron", "ok", "hourly maintenance check installed")
 	} else {

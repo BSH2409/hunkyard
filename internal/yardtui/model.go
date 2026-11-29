@@ -104,6 +104,9 @@ type Model struct {
 	// sets them with the others.
 	polishAdviser      preferences.Adviser
 	polishAdviserLabel string
+	// autoPolishLabel says when auto polish runs next, or "off"; help
+	// shows it.
+	autoPolishLabel string
 	// afterLogin is what to press once the login a failed run asked for is
 	// done.
 	afterLogin string

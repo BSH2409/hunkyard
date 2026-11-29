@@ -32,6 +32,11 @@ func pickerModel(current preferences.Adviser, installed ...string) Model {
 	return m
 }
 
+func withAutoPolish(m Model, label string) Model {
+	m.autoPolishLabel = label
+	return m
+}
+
 func withPolish(m Model, polish preferences.Adviser) Model {
 	m.polishAdviser, m.polishAdviserLabel = polish, polish.Label()
 	return m
@@ -285,7 +290,11 @@ func TestViewAdviserPicker(t *testing.T) {
 			// 60×18 is too short for help's last lines.
 			want: []string{"M model", "auto resolve: claude · claude-sonnet-5-5 · medium", "polish: claude · claude-fable-5-2 · medium"}, sizes: [][2]int{{120, 34}, {80, 24}},
 		},
-		{name: "help without an adviser", model: pickerModel(preferences.Adviser{}), keys: keys("?"), want: []string{"auto resolve: none", "polish: none"}, sizes: [][2]int{{120, 34}, {80, 24}}},
+		{name: "help without an adviser", model: pickerModel(preferences.Adviser{}), keys: keys("?"), want: []string{"auto resolve: none", "polish: none", "auto polish: off"}, sizes: [][2]int{{120, 34}, {80, 24}}},
+		{
+			name: "help says when auto polish runs", model: withAutoPolish(pickerModel(sonnetMedium, "claude"), "next in 5h"), keys: keys("?"),
+			want: []string{"polish: claude · claude-opus-5-5 · high", "auto polish: next in 5h"}, sizes: [][2]int{{120, 34}, {80, 24}},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

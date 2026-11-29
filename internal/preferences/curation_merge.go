@@ -18,7 +18,19 @@ type RuleMerge struct {
 }
 
 func (s *Store) MergeRules(merge RuleMerge) (CurationResult, error) {
+	return s.mergeRules(merge, nil)
+}
+
+// mergeRules is MergeRules; check, when not nil, runs first under the
+// generation lock against the current rules and refuses the merge by
+// returning an error.
+func (s *Store) mergeRules(merge RuleMerge, check func(*catalog) error) (CurationResult, error) {
 	result, err := s.curate("merged", func(c *catalog, _ *generation) (string, []string, error) {
+		if check != nil {
+			if err := check(c); err != nil {
+				return "", nil, err
+			}
+		}
 		retained, merged, err := c.mergeMembers(merge)
 		if err != nil {
 			return "", nil, err

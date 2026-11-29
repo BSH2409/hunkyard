@@ -408,3 +408,16 @@ func TestRunNeedsTerminal(t *testing.T) {
 		})
 	}
 }
+
+// TestLoopShowsAutoPolishInHelp reads when auto polish runs from the
+// curator at start, for help's last lines.
+func TestLoopShowsAutoPolishInHelp(t *testing.T) {
+	var out bytes.Buffer
+	curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
+	if err := loop(curator, bufferedKeys([]Key{{Rune: '?'}}), nil, nil, fixedSize(120, 34), &out, false, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "auto polish: next in 5h") {
+		t.Fatal("help does not say when auto polish runs")
+	}
+}

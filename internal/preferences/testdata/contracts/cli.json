@@ -160,7 +160,7 @@
         "--json"
       ],
       "stdin": "",
-      "stdout": "{\"status\":\"no_generation\",\"pending_count\":0,\"last_success_local_date\":null,\"next_due\":\"due\",\"hook_installed\":false,\"cron_installed\":true,\"hook_trust\":\"unknown\",\"hook_health\":null}\n",
+      "stdout": "{\"status\":\"no_generation\",\"pending_count\":0,\"last_success_local_date\":null,\"next_due\":\"due\",\"hook_installed\":false,\"cron_installed\":true,\"hook_trust\":\"unknown\",\"hook_health\":null,\"auto_polish\":{\"enabled\":false,\"interval\":\"1d\",\"next\":\"off\",\"next_polish_at\":null,\"last_polish_at\":null,\"outcome\":null}}\n",
       "stderr": "",
       "exit": 0
     },
