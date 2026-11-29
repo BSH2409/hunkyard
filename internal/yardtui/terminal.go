@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	enterScreen = "\033[?1049h\033[?25l"
-	leaveScreen = "\033[?25h\033[?1049l"
+	enterScreen = "\033[?1049h\033[?25l\033[?2004h"
+	leaveScreen = "\033[?2004l\033[?25h\033[?1049l"
 
 	usageLine       = "Usage: hunkyard preferences yard [--root PATH]"
 	notTerminalLine = "hunkyard preferences yard needs an interactive terminal; use: hunkyard preferences list --json"
@@ -64,7 +64,7 @@ func runInTerminal(c Curator, in, out *os.File) error {
 	defer func() { _ = term.Restore(int(in.Fd()), state) }()
 
 	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, syscall.SIGTERM, syscall.SIGHUP)
+	signal.Notify(signals, syscall.SIGTERM, syscall.SIGHUP, os.Interrupt)
 	defer signal.Stop(signals)
 	stop := make(chan struct{})
 	done := make(chan struct{})
@@ -147,7 +147,10 @@ func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struc
 }
 
 // writeFrame sends a whole frame in one write, so a slow terminal never shows
-// half of one. The last line ends without a line break: one on the bottom row
+// half of one. Each row is erased before it is drawn, while the cursor is in
+// the first column: erasing after a full-width line would take its last cell
+// on xterm-like terminals. View fills every row, so nothing below needs
+// clearing. The last line ends without a line break, which on the bottom row
 // would scroll the header off the screen.
 func writeFrame(out io.Writer, lines []string) error {
 	var frame strings.Builder
@@ -156,10 +159,9 @@ func writeFrame(out io.Writer, lines []string) error {
 		if i > 0 {
 			frame.WriteString("\r\n")
 		}
-		frame.WriteString(line)
 		frame.WriteString("\033[K")
+		frame.WriteString(line)
 	}
-	frame.WriteString("\033[J")
 	_, err := io.WriteString(out, frame.String())
 	return err
 }

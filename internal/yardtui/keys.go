@@ -55,6 +55,7 @@ type byteSource struct {
 	input   <-chan byte
 	unread  byte
 	hasNext bool
+	pasting bool // between the bracketed-paste start and end markers
 }
 
 // next returns the next byte. With a positive wait it gives up after wait;
@@ -83,55 +84,97 @@ func (s *byteSource) putBack(b byte) {
 }
 
 func (s *byteSource) key(b byte) (Key, bool) {
+	if b == 0x1b {
+		return s.escape()
+	}
+	if s.pasting {
+		return s.pastedKey(b)
+	}
 	if key, ok := controlKeys[b]; ok {
 		return key, true
 	}
-	switch {
-	case b == 0x1b:
-		return s.escape()
-	case b < 0x20:
+	if b < 0x20 {
 		return Key{}, false
-	case b < utf8.RuneSelf:
+	}
+	return s.runeKey(b)
+}
+
+// pastedKey keeps ctrl+c working, so a lost end marker cannot trap the user,
+// and turns line breaks and tabs into spaces for a one-line text field.
+func (s *byteSource) pastedKey(b byte) (Key, bool) {
+	switch {
+	case b == 0x03:
+		return Key{Name: "ctrl+c"}, true
+	case b == '\r' || b == '\n' || b == '\t':
+		return Key{Rune: ' ', Pasted: true}, true
+	case b < 0x20 || b == 0x7f:
+		return Key{}, false
+	}
+	key, ok := s.runeKey(b)
+	key.Pasted = true
+	return key, ok
+}
+
+func (s *byteSource) runeKey(b byte) (Key, bool) {
+	if b < utf8.RuneSelf {
 		return Key{Rune: rune(b)}, true
 	}
 	return s.multiByteRune(b)
 }
 
 func (s *byteSource) escape() (Key, bool) {
+	sequence, ok := s.readEscape()
+	switch {
+	case !ok:
+		return Key{}, false
+	case sequence.lone:
+		return Key{Name: "esc"}, !s.pasting
+	case sequence.final == '~' && sequence.params == "200":
+		s.pasting = true
+		return Key{}, false
+	case sequence.final == '~' && sequence.params == "201":
+		s.pasting = false
+		return Key{}, false
+	case s.pasting:
+		return Key{}, false
+	}
+	key := sequenceKey(sequence.params, sequence.final)
+	return key, key.Name != ""
+}
+
+type escapeSequence struct {
+	params string
+	final  byte
+	lone   bool // nothing followed the ESC in time, or another ESC did
+}
+
+// readEscape reads what follows an ESC: a CSI ("ESC [" parameters, final
+// byte) or an SS3 ("ESC O" final byte). ok is false for anything else.
+func (s *byteSource) readEscape() (sequence escapeSequence, ok bool) {
 	b, ok := s.next(escapeTimeout)
 	switch {
 	case !ok:
-		return Key{Name: "esc"}, true
+		return escapeSequence{lone: true}, true
 	case b == 0x1b:
 		s.putBack(b)
-		return Key{Name: "esc"}, true
-	case b == '[':
-		return s.controlSequence()
+		return escapeSequence{lone: true}, true
 	case b == 'O':
 		final, ok := s.next(escapeTimeout)
-		if !ok {
-			return Key{}, false
-		}
-		key := sequenceKey("", final)
-		return key, key.Name != ""
+		return escapeSequence{final: final}, ok
+	case b != '[':
+		return escapeSequence{}, false
 	}
-	return Key{}, false
-}
-
-// controlSequence reads the parameters and final byte after "ESC [".
-func (s *byteSource) controlSequence() (Key, bool) {
 	params := []byte{}
 	for {
 		b, ok := s.next(escapeTimeout)
 		if !ok {
-			return Key{}, false
+			return escapeSequence{}, false
 		}
 		if b >= 0x20 && b <= 0x3f {
 			params = append(params, b)
 			continue
 		}
-		key := sequenceKey(string(params), b)
-		return key, key.Name != ""
+		return escapeSequence{params: string(params), final: b}, true
 	}
 }
 

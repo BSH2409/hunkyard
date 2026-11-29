@@ -100,6 +100,14 @@ func typed(text string) []Key {
 	return result
 }
 
+func pasted(text string) []Key {
+	result := []Key{}
+	for _, r := range text {
+		result = append(result, Key{Rune: r, Pasted: true})
+	}
+	return result
+}
+
 func press(m Model, sequence []Key) (Model, *Effect) {
 	var effect *Effect
 	for _, key := range sequence {
@@ -122,6 +130,9 @@ func TestModelUpdate(t *testing.T) {
 		keys               []Key
 		wantEffect         *Effect
 		wantStatusContains string
+		wantForm           formKind // checked with wantInput when set
+		wantInput          string
+		unchangedAfter     []Key // when set, the model must equal the one these keys give
 	}
 	tests := []testCase{
 		{name: "accept a candidate", keys: keys("2 a"), wantEffect: &Effect{Kind: effectAccept, RuleID: "r-cand"}},
@@ -227,6 +238,10 @@ func TestModelUpdate(t *testing.T) {
 		{name: "ctrl+c quits from a form", keys: keys("2 e ctrl+c"), wantEffect: &Effect{Kind: effectQuit}},
 		{name: "q types inside the editor", keys: keys("2 e q")},
 		{name: "help swallows the next key", keys: keys("? a")},
+		{name: "paste into the editor", keys: slices.Concat(keys("2 e"), pasted("a b")), wantForm: formEdit, wantInput: "Directive of r-canda b"},
+		{name: "paste without a form", keys: slices.Concat(keys("2"), pasted("xq")), unchangedAfter: keys("2")},
+		{name: "paste keeps the footer message", keys: slices.Concat(keys("2 j j a"), pasted("x")), wantStatusContains: "candidate or dormant", unchangedAfter: keys("2 j j a")},
+		{name: "paste does not confirm a retire", keys: slices.Concat(keys("2 j j x"), pasted("y")), wantForm: formRetire, unchangedAfter: keys("2 j j x")},
 	}
 	for _, key := range strings.Fields("a g e s p x u space m") {
 		tests = append(tests, testCase{
@@ -247,6 +262,14 @@ func TestModelUpdate(t *testing.T) {
 			}
 			if !strings.Contains(m.message, tc.wantStatusContains) {
 				t.Fatalf("message = %q, want it to contain %q", m.message, tc.wantStatusContains)
+			}
+			if tc.wantForm != "" && (m.form.kind != tc.wantForm || m.form.input != tc.wantInput) {
+				t.Fatalf("form = %q with input %q, want %q with %q", m.form.kind, m.form.input, tc.wantForm, tc.wantInput)
+			}
+			if tc.unchangedAfter != nil {
+				if before, _ := press(NewModel(inventory), tc.unchangedAfter); !reflect.DeepEqual(m, before) {
+					t.Fatalf("model = %+v, want it unchanged from %+v", m, before)
+				}
 			}
 		})
 	}

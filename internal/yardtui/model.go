@@ -9,9 +9,12 @@ import (
 
 // Key is one keypress: a printable Rune, or a Name
 // ("up","down","pgup","pgdn","home","end","enter","esc","backspace","tab","ctrl+c").
+// Pasted marks a Rune that arrived inside a bracketed paste; only a text
+// field takes it, so pasted text never runs as commands.
 type Key struct {
-	Rune rune
-	Name string
+	Rune   rune
+	Name   string
+	Pasted bool
 }
 
 func keyName(k Key) string {
@@ -94,6 +97,9 @@ func (m Model) Loaded(inventory preferences.Inventory, status string) Model {
 func (m Model) Update(key Key) (Model, *Effect) {
 	if key.Name == "ctrl+c" {
 		return m, &Effect{Kind: effectQuit}
+	}
+	if key.Pasted && m.form.step != stepText {
+		return m, nil
 	}
 	m.message = ""
 	switch {

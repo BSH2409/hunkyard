@@ -34,6 +34,18 @@ func TestDecodeKeys(t *testing.T) {
 		{name: "unknown sequence swallowed", chunks: []string{"\x1b[1;5Cj"}, want: []Key{{Rune: 'j'}}},
 		{name: "lone escape", chunks: []string{"\x1b", "j"}, gap: 60 * time.Millisecond, want: []Key{{Name: "esc"}, {Rune: 'j'}}},
 		{name: "slow sequence", chunks: []string{"\x1b", "[", "A"}, gap: 10 * time.Millisecond, want: []Key{{Name: "up"}}},
+		{
+			name:   "paste",
+			chunks: []string{"\x1b[200~a\r\nb\tc\x1b[201~j"},
+			want: []Key{
+				{Rune: 'a', Pasted: true}, {Rune: ' ', Pasted: true}, {Rune: ' ', Pasted: true},
+				{Rune: 'b', Pasted: true}, {Rune: ' ', Pasted: true}, {Rune: 'c', Pasted: true}, {Rune: 'j'},
+			},
+		},
+		{name: "paste multi-byte rune", chunks: []string{"\x1b[200~é\x1b[201~"}, want: []Key{{Rune: 'é', Pasted: true}}},
+		{name: "ctrl+c inside a paste", chunks: []string{"\x1b[200~x\x03"}, want: []Key{{Rune: 'x', Pasted: true}, {Name: "ctrl+c"}}},
+		{name: "paste drops sequences", chunks: []string{"\x1b[200~\x1b[Ay\x1b[201~"}, want: []Key{{Rune: 'y', Pasted: true}}},
+		{name: "paste drops controls", chunks: []string{"\x1b[200~\x7f\x01\x1by\x1b[201~"}, want: []Key{}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -101,8 +113,8 @@ func (c *loopCurator) AcceptRule(id string) (preferences.CurationResult, error) 
 }
 
 const (
-	enterSequence = "\033[?1049h\033[?25l"
-	leaveSequence = "\033[?25h\033[?1049l"
+	enterSequence = "\033[?1049h\033[?25l\033[?2004h"
+	leaveSequence = "\033[?2004l\033[?25h\033[?1049l"
 )
 
 func fixedSize(width, height int) func() (int, int) {
@@ -175,7 +187,7 @@ func TestLoopWritesWholeFrames(t *testing.T) {
 	if err := loop(curator, bufferedKeys(nil), nil, nil, fixedSize(60, 8), &out); err != nil {
 		t.Fatal(err)
 	}
-	frame := "\033[H" + strings.Join(NewModel(fixtureInventory()).View(60, 8), "\033[K\r\n") + "\033[K\033[J"
+	frame := "\033[H\033[K" + strings.Join(NewModel(fixtureInventory()).View(60, 8), "\r\n\033[K")
 	if want := []string{enterSequence, frame, leaveSequence}; !reflect.DeepEqual(out.writes, want) {
 		t.Fatalf("writes = %q, want %q", out.writes, want)
 	}
@@ -248,7 +260,7 @@ func TestLoopRedrawsOnResize(t *testing.T) {
 	if len(drawn) != 2 {
 		t.Fatalf("frames = %d, want 2", len(drawn))
 	}
-	resizedLines := strings.Split(strings.TrimSuffix(drawn[1], "\033[K\033[J"), "\033[K\r\n")
+	resizedLines := strings.Split(strings.TrimPrefix(drawn[1], "\033[K"), "\r\n\033[K")
 	if want := NewModel(fixtureInventory()).View(40, 10); !reflect.DeepEqual(resizedLines, want) {
 		t.Fatalf("frame after resize = %q, want %q", resizedLines, want)
 	}
