@@ -2,6 +2,9 @@ package yardtui
 
 import (
 	"context"
+	"errors"
+	"os/exec"
+	"slices"
 	"sync"
 	"time"
 
@@ -17,26 +20,69 @@ const (
 	quitWait = time.Second
 )
 
-// advisingStore is the store with the adviser Run resolved from the global
-// config and PATH, as the Curator the loop takes.
+// advisingStore is the store with the adviser auto resolve runs, as the
+// Curator the loop takes. Run resolves the adviser from the global config
+// and PATH; SwitchAdviser saves another and replaces it. The lock is for
+// Advise, which reads the adviser on the call's goroutine.
 type advisingStore struct {
 	*preferences.Store
+	installed []string                               // the adviser CLIs on PATH
+	save      func(host, model, effort string) error // writes the setting
+	// advise is Store.Advise, except in tests.
+	advise func(context.Context, preferences.Adviser, string, func(preferences.AdviceEvent)) (preferences.Advice, error)
+
+	mu      sync.Mutex
 	adviser preferences.Adviser
 	problem error // why there is no adviser
 }
 
-func (s advisingStore) Advise(ctx context.Context, suggestionKey string, progress func(preferences.AdviceEvent)) (preferences.Advice, error) {
-	if s.problem != nil {
-		return preferences.Advice{}, s.problem
-	}
-	return s.Store.Advise(ctx, s.adviser, suggestionKey, progress)
+func (s *advisingStore) current() (preferences.Adviser, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.adviser, s.problem
 }
 
-func (s advisingStore) AdviserLabel() (string, error) {
-	if s.problem != nil {
-		return "", s.problem
+func (s *advisingStore) Advise(ctx context.Context, suggestionKey string, progress func(preferences.AdviceEvent)) (preferences.Advice, error) {
+	adviser, problem := s.current()
+	if problem != nil {
+		return preferences.Advice{}, problem
 	}
-	return s.adviser.Label(), nil
+	return s.advise(ctx, adviser, suggestionKey, progress)
+}
+
+func (s *advisingStore) AdviserLabel() (string, error) {
+	adviser, problem := s.current()
+	if problem != nil {
+		return "", problem
+	}
+	return adviser.Label(), nil
+}
+
+func (s *advisingStore) AdviserSetup() (preferences.Adviser, []string) {
+	adviser, _ := s.current()
+	return adviser, slices.Clone(s.installed)
+}
+
+func (s *advisingStore) SwitchAdviser(adviser preferences.Adviser) error {
+	if !slices.Contains(s.installed, adviser.Host) {
+		return errors.New(adviser.Host + " is not installed")
+	}
+	if err := s.save(adviser.Host, adviser.Model, adviser.Effort); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.adviser, s.problem = adviser, nil
+	return nil
+}
+
+// loginCommand is the login of the adviser's CLI, or nil without one.
+func (s *advisingStore) loginCommand() *exec.Cmd {
+	adviser, problem := s.current()
+	if problem != nil {
+		return nil
+	}
+	return adviser.LoginCommand()
 }
 
 type adviceResult struct {

@@ -173,6 +173,16 @@ var actions = []action{
 		m.form = form{kind: formSearch, step: stepText, input: m.search}
 		return m, nil
 	}},
+	{
+		key: "M", on: anywhere, hint: "model", menu: "AI and model",
+		refusal: func(m Model) string {
+			if m.resolve.phase != resolveOff {
+				return resolveRunningRefusal
+			}
+			return ""
+		},
+		run: func(m Model) (Model, *Effect) { return m.startAdviserPicker(), nil },
+	},
 	{key: "1", on: anywhere, hint: "inbox", run: func(m Model) (Model, *Effect) {
 		m.tab = tabInbox
 		return m, nil

@@ -57,16 +57,19 @@ func Run(args []string, in, out *os.File, errOut io.Writer) int {
 		fmt.Fprintln(errOut, err)
 		return 3
 	}
-	// Auto resolve runs the CLI maintain --auto runs; without one the Yard
-	// still opens, and A says what to install.
+	// Auto resolve runs the CLI preferences_adviser names, or the first
+	// installed; without one the Yard still opens, and A says what to
+	// install.
 	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
-	adviser, problem := preferences.ResolveAdviser(global.PreferencesMaintenance, exec.LookPath)
-	curator := advisingStore{Store: store, adviser: adviser, problem: problem}
-	var login func() *exec.Cmd
-	if problem == nil {
-		login = adviser.LoginCommand
+	adviser, problem := preferences.ResolveAdviser(global.PreferencesAdviser, config.AdviserResolve, exec.LookPath)
+	installed := []string{}
+	for _, host := range config.AdviserHosts {
+		if _, err := exec.LookPath(host); err == nil {
+			installed = append(installed, host)
+		}
 	}
-	if err := runInTerminal(curator, in, out, colorEnabled(os.LookupEnv), !*noMouse, login); err != nil {
+	curator := &advisingStore{Store: store, installed: installed, save: config.SavePreferencesAdviser, advise: store.Advise, adviser: adviser, problem: problem}
+	if err := runInTerminal(curator, in, out, colorEnabled(os.LookupEnv), !*noMouse, curator.loginCommand); err != nil {
 		fmt.Fprintln(errOut, err)
 		return 3
 	}
@@ -90,8 +93,8 @@ func screenModes(mouse bool) (enter, leave string) {
 }
 
 // runInTerminal holds raw mode and the signal handlers for the life of
-// loop. login, when not nil, is the adviser CLI's login, which the Yard
-// runs in this terminal on request.
+// loop. login, when not nil, gives the current adviser CLI's login, or nil
+// without one, which the Yard runs in this terminal on request.
 func runInTerminal(c Curator, in, out *os.File, color, mouse bool, login func() *exec.Cmd) error {
 	state, err := term.MakeRaw(int(in.Fd()))
 	if err != nil {
@@ -135,6 +138,10 @@ func runInTerminal(c Curator, in, out *os.File, color, mouse bool, login func() 
 	if login != nil {
 		enter, leave := screenModes(mouse)
 		logIn = func() error {
+			command := login()
+			if command == nil {
+				return errors.New("there is no claude or codex CLI to log in")
+			}
 			return reader.handOver(func() error {
 				handedOver.Store(true)
 				defer handedOver.Store(false)
@@ -144,7 +151,6 @@ func runInTerminal(c Curator, in, out *os.File, color, mouse bool, login func() 
 					_, _ = term.MakeRaw(int(in.Fd()))
 					_, _ = io.WriteString(out, enter)
 				}()
-				command := login()
 				fmt.Fprintf(out, "Logging in with %s; the Yard comes back when it finishes.\n\n", strings.Join(command.Args, " "))
 				command.Stdin, command.Stdout, command.Stderr = in, out, out
 				err := command.Run()
@@ -196,6 +202,7 @@ func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struc
 	} else {
 		s.model.adviserLabel = label
 	}
+	s.model.adviser, s.model.installedHosts = c.AdviserSetup()
 	for {
 		// A click hits the frame it was made on: the one drawn at this size.
 		width, height := size()
@@ -269,6 +276,10 @@ func (s *session) apply(effect *Effect, draw func()) (quit bool) {
 				err = s.logIn()
 			}
 			s.model, effect = s.model.LoggedIn(err)
+		case effectChooseAdviser:
+			err := s.c.SwitchAdviser(effect.Adviser)
+			label, _ := s.c.AdviserLabel()
+			s.model, effect = s.model.AdviserChosen(effect.Adviser, label, err)
 		default:
 			if s.model.resolve.phase == resolveSettling {
 				draw()

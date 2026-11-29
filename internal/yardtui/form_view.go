@@ -14,10 +14,13 @@ const maxDirectiveRunes = 240
 
 var formTitles = map[formKind]string{
 	formSearch: "Search rules", formEdit: "Edit directive", formSurfaces: "Surfaces", formRescope: "Rescope",
-	formRetire: "Retire rule", formMerge: "Merge rules", formCreate: "New rule",
+	formRetire: "Retire rule", formMerge: "Merge rules", formCreate: "New rule", formAdviser: "AI and model",
 }
 
-var stepPrompts = map[formStep]string{stepRetained: "keep which rule?", stepScope: "which scope?", stepSurfaces: "load on which surfaces?"}
+var stepPrompts = map[formStep]string{
+	stepRetained: "keep which rule?", stepScope: "which scope?", stepSurfaces: "load on which surfaces?",
+	stepHost: "which AI?", stepModel: "which model?", stepEffort: "which effort?",
+}
 
 // formLines draws the open form in rows rows; short of rows it drops the
 // title before the widget.
@@ -37,11 +40,14 @@ func (m Model) formBody(width, rows int) []line {
 	switch m.form.step {
 	case stepText:
 		label := "directive"
-		if m.form.kind == formSearch {
+		switch m.form.kind {
+		case formSearch:
 			label = "search"
+		case formAdviser:
+			label = "model"
 		}
 		field := editorLines(label, m.form.input, width)
-		if m.form.kind != formSearch && rows > len(field) {
+		if label == "directive" && rows > len(field) {
 			field = append(field, counterLine(m.form.input, width))
 		}
 		// Short of rows the field keeps its end, where the cursor is.
@@ -137,7 +143,10 @@ func (m Model) answerLines() []line {
 func (m Model) choiceLines(rows int) []line {
 	f := m.form
 	texts := []string{}
+	notes, unavailable := map[int]string{}, map[int]bool{} // dim words after a row; rows that cannot be chosen
 	switch f.step {
+	case stepHost, stepModel, stepEffort:
+		texts, notes, unavailable = m.adviserChoices()
 	case stepRetained:
 		for _, id := range f.members {
 			rule, _ := m.rule(id)
@@ -159,9 +168,19 @@ func (m Model) choiceLines(rows int) []line {
 	lines := []line{}
 	start := windowStart(f.choice, len(texts), rows)
 	for i := start; i < min(len(texts), start+rows); i++ {
+		note := ""
+		if notes[i] != "" {
+			note = "  " + notes[i]
+		}
 		ln := plain("  " + texts[i])
+		if note != "" {
+			ln = append(ln, span{text: note, attr: ansiDim})
+		}
+		if unavailable[i] {
+			ln = dim("  " + texts[i] + note)
+		}
 		if i == f.choice {
-			ln = line{{text: "▸ " + texts[i], attr: ansiReverse}}
+			ln = line{{text: "▸ " + texts[i] + note, attr: ansiReverse}}
 		}
 		lines = append(lines, clickable(ln, click{kind: clickChoice, index: i}))
 	}

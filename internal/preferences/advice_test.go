@@ -2,6 +2,7 @@ package preferences
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,24 +18,40 @@ import (
 	"github.com/BSH2409/hunkyard/internal/config"
 )
 
-const noAdviserSentence = "no claude or codex CLI found; install one or set preferences_maintenance in ~/.hunkyard.config.json"
+const noAdviserSentence = "no claude or codex CLI found; install one or set preferences_adviser in ~/.hunkyard.config.json"
 
 func TestResolveAdviser(t *testing.T) {
+	missing := func(host string) string {
+		return host + " is set in preferences_adviser but is not installed; install it or change the setting in ~/.hunkyard.config.json"
+	}
 	cases := []struct {
 		name       string
-		configured config.PreferencesMaintenance
+		configured config.PreferencesAdviser
+		job        config.AdviserJob
 		onPath     []string
 		want       Adviser
 		wantErr    string
 	}{
-		{name: "configured claude", configured: config.PreferencesMaintenance{Host: "claude", Effort: "low"}, onPath: []string{"claude"}, want: Adviser{"claude", "claude-opus-5-5", "low"}},
-		{name: "configured codex", configured: config.PreferencesMaintenance{Host: "codex", Model: "gpt-mini"}, onPath: []string{"claude", "codex"}, want: Adviser{"codex", "gpt-mini", "high"}},
-		{name: "configured claude missing", configured: config.PreferencesMaintenance{Host: "claude"}, wantErr: "claude is set in preferences_maintenance but is not installed; install it or change the setting in ~/.hunkyard.config.json"},
-		{name: "configured codex missing with claude installed", configured: config.PreferencesMaintenance{Host: "codex"}, onPath: []string{"claude"}, wantErr: "codex is set in preferences_maintenance but is not installed; install it or change the setting in ~/.hunkyard.config.json"},
-		{name: "unset with claude on PATH", onPath: []string{"claude", "codex"}, want: Adviser{"claude", "claude-opus-5-5", "high"}},
-		{name: "unset with only codex", onPath: []string{"codex"}, want: Adviser{"codex", "gpt-6.1-sol", "high"}},
+		{name: "unset with claude", onPath: []string{"claude", "codex"}, want: Adviser{"claude", "claude-sonnet-5-5", "medium"}},
+		{name: "unset with only codex", onPath: []string{"codex"}, want: Adviser{"codex", "gpt-6.2-sol", "medium"}},
 		{name: "unset with neither", wantErr: noAdviserSentence},
-		{name: "unsupported host falls back to PATH", configured: config.PreferencesMaintenance{Host: "gemini", Model: "g", Effort: "max"}, onPath: []string{"codex"}, want: Adviser{"codex", "gpt-6.1-sol", "high"}},
+		{name: "configured claude", configured: config.PreferencesAdviser{Host: "claude", Model: "claude-haiku-5-5", Effort: "low"}, onPath: []string{"claude"}, want: Adviser{"claude", "claude-haiku-5-5", "low"}},
+		{name: "configured codex over claude", configured: config.PreferencesAdviser{Host: "codex"}, onPath: []string{"claude", "codex"}, want: Adviser{"codex", "gpt-6.2-sol", "medium"}},
+		{name: "configured claude missing", configured: config.PreferencesAdviser{Host: "claude"}, wantErr: missing("claude")},
+		{name: "configured codex missing with claude installed", configured: config.PreferencesAdviser{Host: "codex"}, onPath: []string{"claude"}, wantErr: missing("codex")},
+		{name: "only an effort", configured: config.PreferencesAdviser{Effort: "high"}, onPath: []string{"codex"}, want: Adviser{"codex", "gpt-6.2-sol", "high"}},
+		{name: "only a model", configured: config.PreferencesAdviser{Host: "claude", Model: "claude-next"}, onPath: []string{"claude"}, want: Adviser{"claude", "claude-next", "medium"}},
+		{name: "unsupported host falls back to PATH", configured: config.PreferencesAdviser{Host: "gemini"}, onPath: []string{"codex"}, want: Adviser{"codex", "gpt-6.2-sol", "medium"}},
+		{name: "polish defaults", job: config.AdviserPolish, onPath: []string{"claude"}, want: Adviser{"claude", "claude-opus-5-5", "high"}},
+		{
+			name: "polish follows the host, not the resolve model", job: config.AdviserPolish,
+			configured: config.PreferencesAdviser{Host: "codex", Model: "gpt-6.1-sol", Effort: "low"}, onPath: []string{"claude", "codex"}, want: Adviser{"codex", "gpt-6.2-sol", "high"},
+		},
+		{
+			name: "polish with its own choice", job: config.AdviserPolish,
+			configured: config.PreferencesAdviser{Host: "claude", Polish: config.AdviserModel{Model: "claude-fable-5-2", Effort: "medium"}}, onPath: []string{"claude"}, want: Adviser{"claude", "claude-fable-5-2", "medium"},
+		},
+		{name: "polish with the host missing", job: config.AdviserPolish, configured: config.PreferencesAdviser{Host: "codex"}, onPath: []string{"claude"}, wantErr: missing("codex")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -44,7 +61,7 @@ func TestResolveAdviser(t *testing.T) {
 				}
 				return "", exec.ErrNotFound
 			}
-			got, err := ResolveAdviser(tc.configured, lookPath)
+			got, err := ResolveAdviser(tc.configured, cmp.Or(tc.job, config.AdviserResolve), lookPath)
 			if tc.wantErr != "" {
 				var curationErr *CurationError
 				if !errors.As(err, &curationErr) || curationErr.Code != "no_adviser" || err.Error() != tc.wantErr || got != (Adviser{}) {
@@ -57,7 +74,7 @@ func TestResolveAdviser(t *testing.T) {
 			}
 		})
 	}
-	if label := (Adviser{"claude", "claude-opus-5-5", "high"}).Label(); label != "claude · claude-opus-5-5" {
+	if label := (Adviser{"claude", "claude-sonnet-5-5", "medium"}).Label(); label != "claude · claude-sonnet-5-5 · medium" {
 		t.Errorf("label = %q", label)
 	}
 }

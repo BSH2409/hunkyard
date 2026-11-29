@@ -239,7 +239,7 @@ func TestLoopShowsTheDecisionWhileItApplies(t *testing.T) {
 
 func TestLoopShowsAMissingAdviser(t *testing.T) {
 	curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
-	curator.adviserErr = errors.New("no claude or codex CLI found; install one or set preferences_maintenance in ~/.hunkyard.config.json")
+	curator.adviserErr = errors.New("no claude or codex CLI found; install one or set preferences_adviser in ~/.hunkyard.config.json")
 	var out screenLog
 	keyInput, result := running(curator, nil, &out)
 	keyInput <- Key{Rune: 'A'}
@@ -304,15 +304,18 @@ func TestAdviceCallLosesNoNoteText(t *testing.T) {
 
 func TestAdvisingStoreWithoutAnAdviser(t *testing.T) {
 	problem := errors.New("no claude or codex CLI found")
-	store := advisingStore{problem: problem}
+	store := &advisingStore{problem: problem}
 	if _, err := store.Advise(context.Background(), "duplicate:1", nil); !errors.Is(err, problem) {
 		t.Fatalf("Advise err = %v, want %v", err, problem)
 	}
 	if label, err := store.AdviserLabel(); label != "" || !errors.Is(err, problem) {
 		t.Fatalf("AdviserLabel = %q, %v", label, err)
 	}
-	labelled := advisingStore{adviser: preferences.Adviser{Host: "codex", Model: "gpt-5.5", Effort: "low"}}
-	if label, err := labelled.AdviserLabel(); label != "codex · gpt-5.5" || err != nil {
+	if command := store.loginCommand(); command != nil {
+		t.Fatalf("loginCommand = %v, want none without an adviser", command.Args)
+	}
+	labelled := &advisingStore{adviser: preferences.Adviser{Host: "codex", Model: "gpt-5.5", Effort: "low"}}
+	if label, err := labelled.AdviserLabel(); label != "codex · gpt-5.5 · low" || err != nil {
 		t.Fatalf("AdviserLabel = %q, %v", label, err)
 	}
 }

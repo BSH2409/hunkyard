@@ -346,7 +346,7 @@ func TestFooterHintsAreClickable(t *testing.T) {
 		want []string // keys with a region on the footer
 		not  []string
 	}{
-		{name: "rules", keys: keys("2"), want: []string{"enter", "a", "g", "e", "s", "p", "x", " ", "n", "t", "o", "f", "/", "1", "2", "r", "?", "q"}},
+		{name: "rules", keys: keys("2"), want: []string{"enter", "a", "g", "e", "s", "p", "x", " ", "n", "t", "o", "f", "/", "M", "1", "2", "?", "q"}},
 		{name: "conflict", want: []string{"enter", "c", "tab", "1", "q"}},
 		{name: "checklist", keys: keys("2 s"), want: []string{" ", "enter", "esc"}},
 		{name: "yes and no", keys: keys("2 j j x"), want: []string{"enter", "y", "n", "esc"}, not: []string{"↑↓"}},

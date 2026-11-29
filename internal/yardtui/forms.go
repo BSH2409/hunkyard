@@ -21,6 +21,7 @@ const (
 	formRetire   formKind = "retire"
 	formMerge    formKind = "merge"
 	formCreate   formKind = "create"
+	formAdviser  formKind = "adviser"
 )
 
 // formStep is the widget the form shows now: a text editor, a chooser over
@@ -33,6 +34,10 @@ const (
 	stepScope    formStep = "scope"
 	stepSurfaces formStep = "surfaces"
 	stepConfirm  formStep = "confirm"
+	// The AI and model picker's choosers; its model id field is stepText.
+	stepHost   formStep = "host"
+	stepModel  formStep = "model"
+	stepEffort formStep = "effort"
 )
 
 // A confirmation's answers, in the order the chooser shows them; No is
@@ -74,6 +79,7 @@ type form struct {
 	// proposedDirective is the wording an auto-resolve proposal gives a
 	// merge; the text step starts from it instead of the kept rule's.
 	proposedDirective string
+	adviser           preferences.Adviser // the AI and model picker's choice so far
 }
 
 func (f form) choiceCount() int {
@@ -93,6 +99,8 @@ func (m Model) updateForm(key Key) (Model, *Effect) {
 	switch {
 	case name == "esc":
 		m.form = form{}
+	case name == "enter" && m.form.kind == formAdviser:
+		return m.advanceAdviser()
 	case m.form.step == stepText:
 		return m.updateEditor(key)
 	case m.form.step == stepConfirm:

@@ -19,6 +19,12 @@ type Curator interface {
 	Advise(ctx context.Context, suggestionKey string, progress func(preferences.AdviceEvent)) (preferences.Advice, error)
 	// AdviserLabel names the CLI Advise runs, or says why there is none.
 	AdviserLabel() (string, error)
+	// AdviserSetup is what the AI and model picker starts from: the adviser
+	// Advise runs (zero when there is none) and the adviser CLIs installed.
+	AdviserSetup() (current preferences.Adviser, installed []string)
+	// SwitchAdviser saves adviser as the auto-resolve setting and has Advise
+	// run it from then on; when it fails, nothing changes.
+	SwitchAdviser(adviser preferences.Adviser) error
 	AcceptRule(id string) (preferences.CurationResult, error)
 	PinRule(id string) (preferences.CurationResult, error)
 	UnpinRule(id string) (preferences.CurationResult, error)
@@ -56,6 +62,8 @@ const (
 	effectAdvise     EffectKind = "advise"
 	effectStopAdvice EffectKind = "stop advice"
 	effectLogin      EffectKind = "log in"
+	// The loop saves Adviser as the auto-resolve setting and switches to it.
+	effectChooseAdviser EffectKind = "choose adviser"
 )
 
 // Effect is a decision the model made; the fields its Kind needs are set.
@@ -70,6 +78,7 @@ type Effect struct {
 	Merge         preferences.RuleMerge
 	NewRule       preferences.ObservationRule
 	SuggestionKey string
+	Adviser       preferences.Adviser
 }
 
 type curation struct {
@@ -114,6 +123,7 @@ var curations = map[EffectKind]curation{
 		}
 		return ignoringResult(c.CreateRuleFromObservation(e.NewRule))
 	}},
+	effectChooseAdviser: {},
 }
 
 // createdByHand adds a rule no observation stands behind. The engine needs

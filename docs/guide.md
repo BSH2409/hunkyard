@@ -217,7 +217,7 @@ You can curate the learned rules by hand in two places:
 
 Both open on the **Inbox**, which lists suggestions: conflicting rules, likely duplicates, pending observations, and candidates untouched for 30 days. The **Rules** tab lists every rule, grouped by scope: global first, then each repository by name, each group under a header with its rule count (one scope chosen in the scope filter shows no header). On the Rules tab the header's right side shows the filters, as `status live · scope all · surface all`, with the search and, when they narrow the list, `N of M`; a filter you changed is bold, and a click on one steps it as its key does. Neither UI writes the store itself. Each decision runs the matching `hunkyard preferences` command, the list reloads afterwards, and a refusal (a rule changed underneath, an imported rule, a full core budget) is shown as a sentence. Imported rules are read-only.
 
-Every action is reachable three ways: its key, the actions menu, or the mouse. `enter` on a row opens the actions menu under the item's detail: one row per action the item takes now, with its key at the right, then the tab's own rows (New rule and the filters on the Rules tab, Reload, Help, Quit). `↑` `↓` move, `enter` runs a row as its key would, and `esc` closes the menu. A conflict has one `Keep:` row per rule. A filter row steps through its values and leaves the menu open. The keys work with the menu open too.
+Every action is reachable three ways: its key, the actions menu, or the mouse. `enter` on a row opens the actions menu under the item's detail: one row per action the item takes now, with its key at the right, then the tab's own rows (New rule and the filters on the Rules tab, AI and model, Reload, Help, Quit). `↑` `↓` move, `enter` runs a row as its key would, and `esc` closes the menu. A conflict has one `Keep:` row per rule. A filter row steps through its values and leaves the menu open. The keys work with the menu open too.
 
 | Where | Key | Does |
 | --- | --- | --- |
@@ -241,6 +241,7 @@ Every action is reachable three ways: its key, the actions menu, or the mouse. `
 | Anywhere | enter | open the actions menu |
 | Anywhere | `1` `2`, `←` `→` or `h` `l` | Inbox, Rules |
 | Anywhere | `j` `k` or `↑` `↓`, pageup pagedown, home end | move |
+| Anywhere | `M` | choose the AI, model and effort auto resolve runs (see below) |
 | Anywhere | `r` `?` `q` | reload, help, quit |
 | In a form | enter, esc | confirm, leave the form |
 
@@ -248,7 +249,24 @@ A confirmation, such as the one retire asks for, is a Yes / No chooser that open
 
 The mouse is on by default. A click does what the key it stands for does: click a tab to show it, a row to select it and the selected row again to open the actions menu, a rule of a conflict to select it, a footer hint to press its key, a menu row to run it, a chooser row to select it (click it again to choose it), a checklist row to toggle it, and Yes or No to answer. A click anywhere closes help; a click on nothing does nothing. The wheel over the list moves the selection three rows a notch. While the mouse is on, hold Shift (Option in macOS Terminal and iTerm) to select text; `hunkyard preferences yard --no-mouse` leaves the mouse to the terminal.
 
-`A` on an inbox item asks a model to decide it. `*` does the same for every conflict, duplicate and pending observation in turn; stale candidates are left out of `*`, but `A` decides one. The Yard runs the CLI named by `preferences_maintenance` in `~/.hunkyard.config.json`, the same setting automatic maintenance uses, or the first of `claude` and `codex` installed when that is unset. Each item is one model call, so cost and speed follow the configured model and effort.
+`A` on an inbox item asks a model to decide it. `*` does the same for every conflict, duplicate and pending observation in turn; stale candidates are left out of `*`, but `A` decides one. Each item is one model call, so cost and speed follow the chosen model and effort.
+
+The Yard runs the CLI, model and effort set by `preferences_adviser` in `~/.hunkyard.config.json` (global config only, so a repository cannot choose which model runs or at what cost). Automatic maintenance keeps its own `preferences_maintenance` setting.
+
+```json
+{"preferences_adviser": {"host": "claude", "model": "claude-sonnet-5-5", "effort": "medium", "polish": {"model": "claude-opus-5-5", "effort": "high"}}}
+```
+
+Every part is optional. Without `host` the Yard uses the first of `claude` and `codex` installed; a host that is set but not installed is an error rather than a switch to the other CLI. A model or effort left out takes its job's default for that host:
+
+| Job | Claude | Codex |
+| --- | --- | --- |
+| Auto resolve: one small decision per item, while you watch | `claude-sonnet-5-5`, `medium` | `gpt-6.2-sol`, `medium` |
+| Polish: reviews a whole scope's rules | `claude-opus-5-5`, `high` | `gpt-6.2-sol`, `high` |
+
+`M` (or **AI and model** in the actions menu) chooses from inside the Yard, in three steps that each open on the current value: the AI (one not installed is dimmed and cannot be chosen), the model (the known models, the default marked, and **Other…** for any model id of letters, digits, `.`, `-`, `_` and `:`), and the effort (`low`, `medium` or `high`). Enter on the effort writes `preferences_adviser` to `~/.hunkyard.config.json`, keeping every other key, and the next `A` uses it; the footer says `Auto resolve now uses claude · claude-sonnet-5-5 · medium.` `esc` at any step leaves the setting as it was. `M` is refused while an auto resolve runs. Help (`?`) shows the current choice on its last lines.
+
+`M` sets the auto-resolve model only. Polish runs on the same AI with its own default unless you set `preferences_adviser.polish` in the file; when `M` changes the AI, a polish model set there for the other AI is dropped.
 
 While the model works, the right pane shows the item and the model's notes as they arrive. What happens next depends on the decision:
 

@@ -48,8 +48,8 @@ type AdviceEvent struct {
 // Adviser names the CLI that will run.
 type Adviser struct{ Host, Model, Effort string }
 
-// Label is e.g. "claude · claude-opus-5-5".
-func (a Adviser) Label() string { return a.Host + " · " + a.Model }
+// Label is e.g. "claude · claude-sonnet-5-5 · medium".
+func (a Adviser) Label() string { return a.Host + " · " + a.Model + " · " + a.Effort }
 
 // LoginCommand logs the adviser's CLI in again, in the environment Advise
 // runs it in, so the login is the one Advise uses. It is interactive: the
@@ -97,33 +97,35 @@ var adviceActionMeanings = map[string]string{
 }
 
 func noAdviser() error {
-	return &CurationError{Code: "no_adviser", Message: "no claude or codex CLI found; install one or set preferences_maintenance in ~/.hunkyard.config.json"}
+	return &CurationError{Code: "no_adviser", Message: "no claude or codex CLI found; install one or set preferences_adviser in ~/.hunkyard.config.json"}
 }
 
-// ResolveAdviser picks the CLI auto resolve runs: the configured
-// preferences_maintenance host, or else the first of claude and codex on
-// PATH with that host's default model and effort. A configured host that is
-// not installed is an error rather than a switch to the other CLI, which
-// the developer did not choose.
-func ResolveAdviser(p config.PreferencesMaintenance, lookPath func(string) (string, error)) (Adviser, error) {
-	if p.Supported() {
-		if _, err := lookPath(p.Host); err != nil {
-			return Adviser{}, &CurationError{Code: "no_adviser", Message: p.Host + " is set in preferences_maintenance but is not installed; install it or change the setting in ~/.hunkyard.config.json"}
+// ResolveAdviser picks the CLI the Yard runs for job: the configured
+// preferences_adviser host, or else the first of claude and codex on PATH,
+// with the setting's model and effort for job and job's defaults for what
+// it leaves empty. A configured host that is not installed is an error
+// rather than a switch to the other CLI, which the developer did not
+// choose.
+func ResolveAdviser(p config.PreferencesAdviser, job config.AdviserJob, lookPath func(string) (string, error)) (Adviser, error) {
+	host := p.Host
+	if slices.Contains(config.AdviserHosts, host) {
+		if _, err := lookPath(host); err != nil {
+			return Adviser{}, &CurationError{Code: "no_adviser", Message: host + " is set in preferences_adviser but is not installed; install it or change the setting in ~/.hunkyard.config.json"}
 		}
 	} else {
-		p = config.PreferencesMaintenance{}
-		for _, host := range []string{"claude", "codex"} {
-			if _, err := lookPath(host); err == nil {
-				p.Host = host
+		host = ""
+		for _, candidate := range config.AdviserHosts {
+			if _, err := lookPath(candidate); err == nil {
+				host = candidate
 				break
 			}
 		}
-		if p.Host == "" {
+		if host == "" {
 			return Adviser{}, noAdviser()
 		}
 	}
-	p = p.Resolved()
-	return Adviser{Host: p.Host, Model: p.Model, Effort: p.Effort}, nil
+	chosen := p.For(job, host)
+	return Adviser{Host: host, Model: chosen.Model, Effort: chosen.Effort}, nil
 }
 
 func adviceArgv(a Adviser) []string {

@@ -43,6 +43,9 @@ type Config struct {
 	// preferences. Global-only: a repository must not choose which model
 	// runs, or at what cost.
 	PreferencesMaintenance PreferencesMaintenance `json:"preferences_maintenance,omitempty"`
+	// PreferencesAdviser chooses the model CLI the Preference Yard's auto
+	// resolve and polish run. Global-only, for the same reason.
+	PreferencesAdviser PreferencesAdviser `json:"preferences_adviser,omitzero"`
 	// PlanApproveMode selects the Claude Code permission mode after a plan-hook
 	// approval. Global-only so a repository cannot weaken a user's permission
 	// policy. Empty leaves Claude Code's current behavior unchanged.
@@ -321,6 +324,7 @@ func LoadConfigFile(path string) (Config, ConfigPresence, error) {
 		}
 		cfg.VCS = ""
 	}
+	cfg.PreferencesAdviser = checkedAdviser(cfg.PreferencesAdviser, path)
 	return cfg, presence, nil
 }
 
@@ -370,7 +374,9 @@ func mergeConfigs(global, project Config, projectPresence ConfigPresence) Config
 	// close_on_approve_after_ms so a project repo cannot force the reviewer's
 	// tab to auto-close — that's a personal preference, not a repo policy;
 	// stale_review_days so a project repo cannot shorten the retention of
-	// every other project's reviews.
+	// every other project's reviews; preferences_maintenance and
+	// preferences_adviser so a repo cannot choose which model runs, or at
+	// what cost.
 	// live_cookie/live_cookie_file/live_cdp_url DO merge from project config — common for local
 	// dev auth. Prefer live_cookie_file pointing at a gitignored path (e.g.
 	// .hunkyard/live-cookies.txt) over committing live_cookie inline. live_cdp_url

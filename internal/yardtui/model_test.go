@@ -462,6 +462,15 @@ func (f *fakeCurator) AdviserLabel() (string, error) {
 	return f.adviserLabel, f.adviserErr
 }
 
+func (f *fakeCurator) AdviserSetup() (preferences.Adviser, []string) {
+	return preferences.Adviser{}, nil
+}
+
+func (f *fakeCurator) SwitchAdviser(adviser preferences.Adviser) error {
+	_, err := f.record("SwitchAdviser", adviser)
+	return err
+}
+
 func (f *fakeCurator) record(call string, args ...any) (preferences.CurationResult, error) {
 	f.calls = append(f.calls, call+" "+fmt.Sprint(args...))
 	return preferences.CurationResult{Status: "ok"}, f.err

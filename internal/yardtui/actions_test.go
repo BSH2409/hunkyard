@@ -103,21 +103,21 @@ func TestMenuRows(t *testing.T) {
 		{
 			name: "conflict",
 			keys: keys("1 enter"),
-			want: []string{"Keep: …of r-conf1 []", "Keep: …of r-conf2 []", "Auto resolve [A]", "──", "Resolve all [*]", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{"Keep: …of r-conf1 []", "Keep: …of r-conf2 []", "Auto resolve [A]", "──", "Resolve all [*]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
 		{
 			name: "duplicate",
 			keys: keys("1 j enter"),
-			want: []string{"Merge [m]", "Keep separate [d]", "Auto resolve [A]", "──", "Resolve all [*]", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{"Merge [m]", "Keep separate [d]", "Auto resolve [A]", "──", "Resolve all [*]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
-		{name: "observation", keys: keys("1 j j enter"), want: []string{"New rule [n]", "Ignore [i]", "Auto resolve [A]", "──", "Resolve all [*]", "Reload [r]", "Help [?]", "Quit [q]"}},
-		{name: "stale candidate", keys: keys("1 end enter"), want: []string{"Accept [a]", "Retire [x]", "Auto resolve [A]", "──", "Resolve all [*]", "Reload [r]", "Help [?]", "Quit [q]"}},
+		{name: "observation", keys: keys("1 j j enter"), want: []string{"New rule [n]", "Ignore [i]", "Auto resolve [A]", "──", "Resolve all [*]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]"}},
+		{name: "stale candidate", keys: keys("1 end enter"), want: []string{"Accept [a]", "Retire [x]", "Auto resolve [A]", "──", "Resolve all [*]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]"}},
 		{
 			name: "candidate rule",
 			keys: keys("2 enter"),
 			want: []string{
 				"Accept [a]", "Rescope [g]", "Edit directive [e]", "Surfaces [s]", "Pin [p]", "Retire [x]", "Mark for merge [space]", "──",
-				"New rule [n]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "Reload [r]", "Help [?]", "Quit [q]",
+				"New rule [n]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]",
 			},
 		},
 		{
@@ -125,23 +125,23 @@ func TestMenuRows(t *testing.T) {
 			keys: keys("2 space j j j space enter"),
 			want: []string{
 				"Rescope [g]", "Edit directive [e]", "Surfaces [s]", "Unpin [p]", "Retire [x]", "Unmark [space]", "Merge marked (2) [m]", "──",
-				"New rule [n]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "Reload [r]", "Help [?]", "Quit [q]",
+				"New rule [n]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]",
 			},
 		},
 		{
 			name: "retired rule",
 			keys: keys("2 t t t t enter"),
-			want: []string{"Restore [u]", "──", "New rule [n]", "Status: retired [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{"Restore [u]", "──", "New rule [n]", "Status: retired [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
 		{
 			name: "imported rule",
 			keys: keys("2 j j j j j j enter"),
-			want: []string{readOnlyMessage, "──", "New rule [n]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{readOnlyMessage, "──", "New rule [n]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
 		{
 			name: "no rule shown",
 			keys: keys("2 t t t o o enter"),
-			want: []string{"New rule [n]", "Status: core [t]", "Scope: milo [o]", "Surface: all [f]", "Search [/]", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{"New rule [n]", "Status: core [t]", "Scope: milo [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
 	}
 	for _, tc := range tests {
@@ -166,7 +166,7 @@ func TestMenu(t *testing.T) {
 		{name: "keep the second member", keys: keys("1 enter down enter"), wantEffect: &Effect{Kind: effectResolve, RuleID: "r-conf2"}},
 		{name: "keep the second member after tab", keys: keys("1 tab enter enter"), wantEffect: &Effect{Kind: effectResolve, RuleID: "r-conf1"}},
 		{
-			name: "a filter row cycles and stays open", keys: keys("2 enter end up up up up up up enter enter"), wantOpen: true,
+			name: "a filter row cycles and stays open", keys: keys("2 enter end up up up up up up up enter enter"), wantOpen: true,
 			check: func(m Model) string {
 				if m.statusFilter != 2 || menuIndex(m, "Status: active") != m.menuCursor {
 					return fmt.Sprintf("status filter %d, cursor %d", m.statusFilter, m.menuCursor)

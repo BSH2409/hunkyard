@@ -91,9 +91,14 @@ type Model struct {
 	color         bool // draw colours; set once from the environment by Run
 	resolve       resolveRun
 	// adviserLabel names the model CLI auto resolve runs; adviserProblem,
-	// when set, says why there is none. The loop sets both once.
+	// when set, says why there is none. adviser is the one auto resolve
+	// runs (zero when there is none) and installedHosts the adviser CLIs on
+	// PATH, which the AI and model picker starts from. The loop sets them at
+	// start and AdviserChosen when the picker switches the adviser.
 	adviserLabel   string
 	adviserProblem string
+	adviser        preferences.Adviser
+	installedHosts []string
 }
 
 func NewModel(inventory preferences.Inventory) Model {
