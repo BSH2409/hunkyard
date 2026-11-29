@@ -24,7 +24,7 @@ import {
 } from './selection'
 
 export { visibleRules } from './selection'
-export { linesOf } from './lines'
+export { errorLinesOf, linesOf } from './lines'
 export { argvOf, askPromptOf } from './commands'
 
 export const EMPTY_INVENTORY: Inventory = {

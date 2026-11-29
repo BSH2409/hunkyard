@@ -436,6 +436,16 @@ export function linesOf(view: ViewState, inventory: Inventory, columns: number, 
   return [...top, ...body, ...bottom].map(line => ({ ...line, text: fit(line.text, columns) }))
 }
 
+/** The pane when the inventory could not be read: the title, why, and the reload key. */
+export function errorLinesOf(error: string, columns: number, rows: number): Line[] {
+  if (rows <= 0 || columns <= 0) return []
+  const reason = wrap(flat(error), columns - 1).map(text => ({ text: ' ' + text }))
+  const body: Line[] = [{ text: ' Yard' }, { text: '' }, ...reason].slice(0, rows - 1)
+  while (body.length < rows - 1) body.push({ text: '' })
+  const footer: Line = { text: ' r reload', tone: 'dim' }
+  return [...body, footer].map(line => ({ ...line, text: fit(line.text, columns) }))
+}
+
 /** The list, a separator, and the detail or form, in rest rows. */
 function bodyLines(view: ViewState, inventory: Inventory, columns: number, rest: number): Line[] {
   const { entries, cursor, empty } = listEntries(view, inventory, columns)
