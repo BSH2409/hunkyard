@@ -3,7 +3,7 @@
 // target. Mirrors internal/yardtui/form_view.go.
 
 import type { Form, Inventory, ViewState } from '../types'
-import { EXAMPLE_CHOICES, EXAMPLE_LIMIT, EXAMPLE_MODES, SURFACE_MODES, TEXT_MODES, choiceCount, ruleById, scopeName } from './selection'
+import { DIRECTIVE_LIMIT, EXAMPLE_CHOICES, EXAMPLE_LIMIT, EXAMPLE_MODES, SURFACE_MODES, TEXT_MODES, choiceCount, draftLength, ruleById, scopeName } from './selection'
 import { type Drawn, clickable, flat, hardWrap, labelled, plain, windowStart, wrap } from './text'
 
 const FORM_TITLES: Record<Form['kind'], string> = {
@@ -47,16 +47,15 @@ export function formLines(view: ViewState, inventory: Inventory, form: Form, wid
 }
 
 function formBody(view: ViewState, inventory: Inventory, form: Form, width: number, rows: number): Drawn[] {
-  if (EXAMPLE_MODES.has(view.mode)) {
-    const label = view.mode === 'examplePrefer' ? 'prefer' : 'avoid'
-    const field = plain(hardWrap(`${label}: ${view.draft}█`, width))
-    const counter = `${[...view.draft.trim().replace(/\s+/g, ' ')].length}/${EXAMPLE_LIMIT}`
-    if (rows > field.length) field.push({ text: ' '.repeat(Math.max(0, width - counter.length)) + counter, tone: 'dim' })
-    return field.slice(-Math.max(1, rows))
-  }
   if (TEXT_MODES.has(view.mode)) {
-    const label = view.mode === 'search' ? 'search' : 'directive'
-    return plain(hardWrap(`${label}: ${view.draft}█`, width).slice(-Math.max(1, rows)))
+    // A search has no limit; a directive and an example's sides count their characters.
+    const [label, limit] =
+      view.mode === 'search' ? ['search', 0] : EXAMPLE_MODES.has(view.mode) ? [view.mode === 'examplePrefer' ? 'prefer' : 'avoid', EXAMPLE_LIMIT] : ['directive', DIRECTIVE_LIMIT]
+    const field = plain(hardWrap(`${label}: ${view.draft}█`, width))
+    const counter = `${draftLength(view.draft)}/${limit}`
+    if (limit > 0 && rows > field.length) field.push({ text: ' '.repeat(Math.max(0, width - counter.length)) + counter, tone: 'dim' })
+    // Short of rows the field keeps its end, where the cursor is.
+    return field.slice(-Math.max(1, rows))
   }
   if (view.mode === 'confirm') {
     const summary = confirmSummary(inventory, form, width)

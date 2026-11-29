@@ -29,18 +29,31 @@ export const KIND_LABELS: Record<string, string> = {
   stale_candidate: 'STALE',
 }
 
+export const statusFilterOf = (view: ViewState) => STATUS_FILTERS.find(filter => filter.name === view.statusFilter) ?? STATUS_FILTERS[0]!
+
+/** Sorts global first and a repository by its short name; the full key keeps two repositories of one name apart. */
+const groupKey = (scope: Scope) => (scope.kind === 'global' ? '' : `${repoShortName(scope.repoKey)}\0${scope.repoKey}`)
+
+const byGroup = (a: InventoryRule, b: InventoryRule) => {
+  const [x, y] = [groupKey(scopeOf(a)), groupKey(scopeOf(b))]
+  return x < y ? -1 : x > y ? 1 : 0
+}
+
+/** The rules the filters show, grouped by scope in the order the list shows the groups. */
 export function visibleRules(inventory: Inventory, view: ViewState): InventoryRule[] {
-  const status = STATUS_FILTERS.find(filter => filter.name === view.statusFilter) ?? STATUS_FILTERS[0]!
+  const status = statusFilterOf(view)
   const query = view.search.toLowerCase()
-  return inventory.rules.filter(
-    rule =>
-      status.matches(rule) &&
-      (view.scopeFilter === '' ||
-        (view.scopeFilter === 'global' && rule.scope_kind === 'global') ||
-        (rule.scope_kind === 'repository' && rule.repo_key === view.scopeFilter)) &&
-      (view.surfaceFilter === '' || rule.surfaces.includes(view.surfaceFilter)) &&
-      (rule.directive.toLowerCase().includes(query) || rule.id.toLowerCase().includes(query)),
-  )
+  return inventory.rules
+    .filter(
+      rule =>
+        status.matches(rule) &&
+        (view.scopeFilter === '' ||
+          (view.scopeFilter === 'global' && rule.scope_kind === 'global') ||
+          (rule.scope_kind === 'repository' && rule.repo_key === view.scopeFilter)) &&
+        (view.surfaceFilter === '' || rule.surfaces.includes(view.surfaceFilter)) &&
+        (rule.directive.toLowerCase().includes(query) || rule.id.toLowerCase().includes(query)),
+    )
+    .sort(byGroup)
 }
 
 export const selectedRule = (inventory: Inventory, view: ViewState): InventoryRule | undefined => visibleRules(inventory, view)[view.ruleCursor]
@@ -93,6 +106,12 @@ export const EXAMPLE_MODES = new Set<Mode>(['examplePrefer', 'exampleAvoid'])
 
 /** The most characters one side of an example may have (preferences.MaxExampleRunes). */
 export const EXAMPLE_LIMIT = 160
+
+/** The most characters a directive may have (internal/yardtui maxDirectiveRunes). */
+export const DIRECTIVE_LIMIT = 240
+
+/** A draft's length as the engine counts it: whitespace runs as one space, the ends trimmed. */
+export const draftLength = (draft: string) => [...draft.trim().replace(/\s+/g, ' ')].length
 
 /** The example form's choice, in chooser order. */
 export const EXAMPLE_CHOICES = ['Change the example', 'Remove the example']

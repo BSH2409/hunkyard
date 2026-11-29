@@ -14,6 +14,7 @@ const VIEWS: [string, string[]][] = [
   ['the conflict', []],
   ['the duplicate', keys('j')],
   ['the rules', keys('2 j')],
+  ['the rules with a search', [...keys('2 t /'), ...typed('d'), 'enter']],
   ['the conflict menu', keys('enter')],
   ['a rule menu', keys('2 enter j')],
   ['an imported rule menu', keys('2 j j j j j j enter')],
@@ -36,7 +37,9 @@ function claims(view: ViewState, inventory: Inventory, region: Region): string {
   const { click } = region
   switch (click.kind) {
     case 'key':
-      return { '1': 'Inbox', '2': 'Rules', y: 'Yes', n: 'No' }[click.key] ?? `key ${click.key}`
+      return { '1': 'Inbox', '2': 'Rules', y: 'Yes', n: 'No', t: 'status ', o: 'scope ', f: 'surface ', '/': '"' }[click.key] ?? `key ${click.key}`
+    case 'header':
+      return '── '
     case 'row':
       return view.tab === 'inbox' ? ['CONFLICT', 'DUPLICATE', 'PENDING', 'STALE'][click.index]! : visibleRules(inventory, view)[click.index]!.status
     case 'member':
@@ -59,6 +62,9 @@ function checkEffect(view: ViewState, inventory: Inventory, region: Region, colu
   switch (click.kind) {
     case 'key':
       expect(result).toEqual(reduceKey(view, inventory, click.key))
+      return
+    case 'header':
+      expect(result).toEqual({ view, op: null })
       return
     case 'row':
       expect(cursorOf(result.view)).toBe(click.index)
@@ -124,6 +130,7 @@ describe('regions', () => {
 
   const expectKinds: [string, string[], Region['click']['kind'][]][] = [
     ['browse on a conflict', [], ['key', 'row', 'member']],
+    ['the rules', keys('2'), ['header', 'key', 'row']],
     ['the menu', keys('j enter'), ['key', 'row', 'menu']],
     ['a chooser', keys('2 g'), ['choice']],
     ['a checklist', keys('2 s'), ['choice']],

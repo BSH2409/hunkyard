@@ -67,17 +67,25 @@ describe('the actions menu', () => {
     [
       'a candidate rule',
       keys('2'),
-      ['Accept', 'Rescope', 'Edit directive', 'Example', 'Surfaces', 'Pin', 'Retire', 'Mark for merge', 'Status: live', 'Scope: all', 'Surface: all', 'Search', 'Polish: all scopes', 'Reload', 'Help'],
+      ['Accept', 'Rescope', 'Edit directive', 'Example', 'Surfaces', 'Pin', 'Retire', 'Mark for merge', 'New rule', 'Polish: all scopes', 'Status: live', 'Scope: all', 'Surface: all', 'Search', 'Reload', 'Help'],
     ],
-    ['a pinned rule', keys('2 j j j'), ['Rescope', 'Edit directive', 'Example', 'Surfaces', 'Unpin', 'Retire', 'Mark for merge', 'Status: live', 'Scope: all', 'Surface: all', 'Search', 'Polish: all scopes', 'Reload', 'Help']],
+    [
+      'a pinned rule',
+      keys('2 j j j'),
+      ['Rescope', 'Edit directive', 'Example', 'Surfaces', 'Unpin', 'Retire', 'Mark for merge', 'New rule', 'Polish: all scopes', 'Status: live', 'Scope: all', 'Surface: all', 'Search', 'Reload', 'Help'],
+    ],
     [
       'a marked rule with another marked',
       keys('2 space j space'),
-      ['Accept', 'Rescope', 'Edit directive', 'Example', 'Surfaces', 'Pin', 'Retire', 'Unmark', 'Merge marked (2)', 'Status: live', 'Scope: all', 'Surface: all', 'Search', 'Polish: all scopes', 'Reload', 'Help'],
+      ['Accept', 'Rescope', 'Edit directive', 'Example', 'Surfaces', 'Pin', 'Retire', 'Unmark', 'Merge marked (2)', 'New rule', 'Polish: all scopes', 'Status: live', 'Scope: all', 'Surface: all', 'Search', 'Reload', 'Help'],
     ],
-    ['a retired rule', keys('2 t t t t'), ['Restore', 'Status: retired', 'Scope: all', 'Surface: all', 'Search', 'Polish: all scopes', 'Reload', 'Help']],
-    ['an imported rule', keys('2 j j j j j j'), ['Status: live', 'Scope: all', 'Surface: all', 'Search', 'Polish: all scopes', 'Reload', 'Help']],
-    ['a filtered rules tab', keys('2 o o f'), ['Rescope', 'Edit directive', 'Example', 'Surfaces', 'Pin', 'Retire', 'Mark for merge', 'Status: live', 'Scope: milo', 'Surface: architecture', 'Search', 'Polish: milo', 'Reload', 'Help']],
+    ['a retired rule', keys('2 t t t t'), ['Restore', 'New rule', 'Polish: all scopes', 'Status: retired', 'Scope: all', 'Surface: all', 'Search', 'Reload', 'Help']],
+    ['an imported rule', keys('2 j j j j j j'), ['New rule', 'Polish: all scopes', 'Status: live', 'Scope: all', 'Surface: all', 'Search', 'Reload', 'Help']],
+    [
+      'a filtered rules tab',
+      keys('2 o o f f f f f'),
+      ['Rescope', 'Edit directive', 'Example', 'Surfaces', 'Pin', 'Retire', 'Mark for merge', 'New rule', 'Polish: milo', 'Status: live', 'Scope: milo', 'Surface: testing', 'Search', 'Reload', 'Help'],
+    ],
   ]
   for (const [name, sequence, want] of menus) {
     test(`the rows on ${name}`, () => {
@@ -120,11 +128,11 @@ describe('the actions menu', () => {
     { name: 'end then up', keys: keys('1 j enter end up'), mode: 'menu', check: view => expect(view.menuCursor).toBe(3) },
     {
       name: 'a filter row cycles and keeps the menu open on it',
-      keys: [...keys('2 enter'), ...down(8), 'enter', 'enter'],
+      keys: [...keys('2 enter'), ...down(10), 'enter', 'enter'],
       mode: 'menu',
       check: view => {
         expect(view.statusFilter).toBe('active')
-        expect(view.menuCursor).toBe(7)
+        expect(view.menuCursor).toBe(9)
       },
     },
     { name: 'a shortcut runs with the menu open and closes it', keys: keys('2 enter a'), mode: 'browse', op: { type: 'accept', id: 'r-cand' } },

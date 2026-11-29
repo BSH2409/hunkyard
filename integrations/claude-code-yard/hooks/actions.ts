@@ -34,8 +34,8 @@ import {
 } from './selection'
 import { flat, keyDisplay } from './text'
 
-/** Where an action applies: an inbox kind, any inbox item, the selected rule, the Rules tab's filters, or anywhere. */
-export type Context = Suggestion['kind'] | 'suggestion' | 'rule' | 'filter' | 'anywhere'
+/** Where an action applies: an inbox kind, any inbox item, the selected rule, the Rules tab as a whole, its filters, or anywhere. */
+export type Context = Suggestion['kind'] | 'suggestion' | 'rule' | 'rules' | 'filter' | 'anywhere'
 
 type Labels = { hint: string; menu: string }
 
@@ -229,6 +229,15 @@ export const ACTIONS: Action[] = [
     on: ['suggestion'],
     run: (view, inventory) => ({ view, op: { type: 'ask', key: suggestionOf(view, inventory).key } }),
   },
+  { key: 'n', hint: 'new rule', menu: 'New rule', on: ['rules'], run: (view, inventory) => none(startCreate(view, inventory, '')) },
+  {
+    key: 'P',
+    hint: 'polish',
+    menu: 'Polish',
+    on: ['rules'],
+    labels: view => ({ hint: 'polish', menu: `Polish: ${view.scopeFilter === '' ? 'all scopes' : repoShortName(view.scopeFilter)}` }),
+    run: view => ({ view, op: { type: 'polish', scope: view.scopeFilter } }),
+  },
   {
     key: 't',
     hint: 'status',
@@ -263,14 +272,6 @@ export const ACTIONS: Action[] = [
     on: ['filter'],
     run: view => none({ ...view, mode: 'search', form: blankForm('search'), draft: view.search }),
   },
-  {
-    key: 'P',
-    hint: 'polish',
-    menu: 'Polish',
-    on: ['filter'],
-    labels: view => ({ hint: 'polish', menu: `Polish: ${view.scopeFilter === '' ? 'all scopes' : repoShortName(view.scopeFilter)}` }),
-    run: view => ({ view, op: { type: 'polish', scope: view.scopeFilter } }),
-  },
   { key: '1', hint: 'inbox', menu: '', on: ['anywhere'], run: view => none({ ...view, tab: 'inbox' }) },
   { key: '2', hint: 'rules', menu: '', on: ['anywhere'], run: view => none({ ...view, tab: 'rules' }) },
   { key: 'r', hint: 'reload', menu: 'Reload', on: ['anywhere'], run: view => ({ view, op: { type: 'reload' } }) },
@@ -285,7 +286,7 @@ export function itemContexts(view: ViewState, inventory: Inventory): Context[] {
 }
 
 /** Where the tab's own actions apply. */
-const viewContexts = (view: ViewState): Context[] => (view.tab === 'rules' ? ['filter', 'anywhere'] : ['anywhere'])
+const viewContexts = (view: ViewState): Context[] => (view.tab === 'rules' ? ['rules', 'filter', 'anywhere'] : ['anywhere'])
 
 /** The actions that apply in any of contexts, in table order. */
 export const actionsIn = (contexts: Context[]) => ACTIONS.filter(action => action.on.some(on => contexts.includes(on)))

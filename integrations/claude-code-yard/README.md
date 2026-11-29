@@ -41,14 +41,24 @@ The pane opens on the Inbox. Each row says what the item is: its kind
 (`STALE` with its age), the scope it touches (the first, and `+1` for each
 other), and the first rule's directive or the observation's words. The
 detail shows each rule of a conflict or duplicate as a block with a dim line
-of its scope, status and how often it was seen. On the Rules tab a rule's
+of its scope, status and how often it was seen. The Rules tab groups the
+rules by scope, global first and then each repository by name, each group
+under a dim header with its rule count (`── milo · 3 ───`); with the scope
+filter on one scope there is no header. The cursor, the page keys, the wheel
+and clicks pass over the headers, and the position on the separator counts
+rules only. The tab's header line shows the filters at its right, as
+`status live · scope all · surface all`, with the search and, when the
+filters narrow the list, `N of M`; a narrow pane drops whole parts (the
+count, then surface, status, scope and the search) rather than cut one, and
+a click on a filter steps it as its key does. A rule's
 detail shows its example, when it has one, as a `prefer` row and an `avoid`
 row under the directive, and what you originally said under `said`: that is
 evidence for the rule, not its example.
 
 `enter` opens the actions menu under the selected item's detail: one row per
 action the item takes now, with its key at the right, then a rule and the
-tab's own rows (the filters, Reload, Help). ↑ ↓ move, `enter` runs a row as
+tab's own rows (on the Rules tab New rule, Polish and the filters; Reload,
+Help). ↑ ↓ move, `enter` runs a row as
 its key would, ctrl+g closes the menu. A conflict has one `Keep:` row per
 rule. A filter row steps through its values and leaves the menu open. The
 keys below work with the menu open too.
@@ -82,9 +92,13 @@ Keys on the selected rule (Rules tab):
 | space | mark it for a merge |
 | `m` | merge the marked rules |
 
-Filters on the Rules tab: `t` status, `o` scope, `f` surface, `/` search.
-`P` asks Claude to polish the rules of the scope the scope filter shows
-(every scope when it shows all).
+On the Rules tab as a whole:
+
+| key | does |
+| --- | --- |
+| `n` | new rule by hand: the directive (at most 240 characters, counted as you type), the scope (global or a repository; the one the scope filter shows is preselected), the surfaces, then Yes / No |
+| `P` | ask Claude to polish the rules of the scope the scope filter shows (every scope when it shows all) |
+| `t` `o` `f` `/` | filter by status, scope, surface; search |
 
 Anywhere:
 
@@ -101,8 +115,9 @@ In a form, enter confirms. A confirmation is a Yes / No chooser that opens
 on No: ↑ ↓ and enter choose, `y` and `n` answer at once. ctrl+g or the
 `cancel` button leaves the form.
 
-The pointer does what the keys do. Click a tab to show it, a row to select
-it, and the selected row again to open the menu. Click a rule of a conflict
+The pointer does what the keys do. Click a tab to show it, a filter in the
+header to step it, a row to select it, and the selected row again to open
+the menu; a click on a scope's header does nothing. Click a rule of a conflict
 to select it, a menu row to run it, a chooser row to select it (click it
 again to choose it), a checklist row to toggle it, and Yes or No to answer.
 A click anywhere closes help; a click elsewhere does nothing and never
@@ -126,7 +141,7 @@ from the pane (`e` edits a directive, `E` the example, space and `m` merge).
 The pane never writes the preference store itself. Each decision runs one
 `hunkyard preferences <command> --json` (`accept`, `pin`, `unpin`, `retire`,
 `restore`, `rescope`, `edit`, `merge`, `resolve`, `separate`, `ignore`,
-`create`), and the pane reads the rules again with
+`create`; a rule added with `n` is `create` without `--from`), and the pane reads the rules again with
 `hunkyard preferences list --json` afterwards. When hunkyard refuses a change
 (the rule changed underneath, an imported rule, a full core budget), the
 refusal shows as a toast.

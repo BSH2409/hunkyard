@@ -32,19 +32,20 @@ export const rule = (id: string, status: string, scope: 'global' | 'repository',
 })
 
 // The Go terminal UI's fixture (internal/yardtui/model_test.go). The live
-// filter shows r-cand, r-dormant, r-active, r-core, r-conf1, r-conf2,
-// r-imported, r-dup1, r-dup2; the retired filter shows r-retired, r-merged.
+// filter shows the global rules first, r-cand, r-dormant, r-active, r-core,
+// r-conf1, r-conf2, r-imported, then r-dup1 (milo) and r-dup2 (orion); the
+// retired filter shows r-retired, r-merged.
 export const fixture = (): Inventory => ({
   generation_id: 'g-1',
   rules: [
     rule('r-cand', 'candidate', 'global', '', ['communication']),
     rule('r-dormant', 'dormant', 'global', '', ['naming']),
-    rule('r-active', 'active', 'repository', REPO_A, ['architecture']),
+    rule('r-active', 'active', 'global', '', ['architecture']),
     rule('r-core', 'core', 'global', '', ['communication'], { is_pinned: true }),
     rule('r-conf1', 'conflicted', 'global', '', ['testing'], { conflicts_with: ['r-conf2'] }),
     rule('r-conf2', 'conflicted', 'global', '', ['testing'], { conflicts_with: ['r-conf1'] }),
     rule('r-imported', 'active', 'global', '', ['security'], { origin: 'source_pack', is_editable: false }),
-    rule('r-dup1', 'active', 'global', '', ['testing'], { observations: 3, sessions: 2, explicit: 1 }),
+    rule('r-dup1', 'active', 'repository', REPO_A, ['testing'], { observations: 3, sessions: 2, explicit: 1 }),
     rule('r-dup2', 'candidate', 'repository', REPO_B, ['testing']),
     rule('r-retired', 'superseded', 'global', '', ['naming']),
     rule('r-merged', 'superseded', 'global', '', [], { superseded_by: 'r-active' }),

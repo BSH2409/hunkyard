@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -31,13 +32,14 @@ func curationCLIStore(t *testing.T) (*Store, map[string]string) {
 		t.Fatalf("capture: %+v %v", captured, err)
 	}
 	return s, map[string]string{
-		"$candidate":   textField(candidate["id"]),
-		"$other":       textField(other["id"]),
-		"$pinned":      textField(pinned["id"]),
-		"$retired":     textField(retired["id"]),
-		"$kept":        textField(kept["id"]),
-		"$observation": captured.ID,
-		"$created":     ruleID("Use early returns in Ruby.", map[string]any{"kind": "global", "repo_key": nil}, []string{"ruby"}),
+		"$candidate":      textField(candidate["id"]),
+		"$other":          textField(other["id"]),
+		"$pinned":         textField(pinned["id"]),
+		"$retired":        textField(retired["id"]),
+		"$kept":           textField(kept["id"]),
+		"$observation":    captured.ID,
+		"$created":        ruleID("Use early returns in Ruby.", map[string]any{"kind": "global", "repo_key": nil}, []string{"ruby"}),
+		"$createdInOrion": ruleID("Use early returns in Ruby.", map[string]any{"kind": "repository", "repo_key": "orion-a1b2c3d4e5f6"}, []string{"ruby"}),
 	}
 }
 
@@ -110,6 +112,17 @@ func TestCurationCLI(t *testing.T) {
 		{name: "create with an example", args: []string{"create", "--from", "$observation", "--directive", "Use early returns in Ruby.", "--scope", "global", "--surface", "ruby", "--prefer", "return unless ok", "--avoid", "if ok ... end"}, want: map[string]any{"status": "success", "action": "created", "rule_id": "$created"}},
 		{name: "create with --no-example", args: []string{"create", "--from", "$observation", "--directive", "Use early returns in Ruby.", "--scope", "global", "--surface", "ruby", "--no-example"}, wantExit: 2, want: usage, exact: true},
 		{name: "an example on a command that takes none", args: []string{"pin", "$candidate", "--prefer", "x", "--avoid", "y"}, wantExit: 2, want: usage, exact: true},
+		{name: "create by hand", args: []string{"create", "--directive", "Use early returns in Ruby.", "--scope", "global", "--surface", "ruby"}, want: map[string]any{"status": "success", "action": "created", "rule_id": "$created"}, exact: true},
+		{name: "create by hand in a repository", args: []string{"create", "--directive", "Use early returns in Ruby.", "--scope", "repository", "--repo-key", "orion-a1b2c3d4e5f6", "--surface", "ruby"}, want: map[string]any{"status": "success", "action": "created", "rule_id": "$createdInOrion"}},
+		{name: "create by hand in this repository", args: []string{"create", "--directive", "Use early returns in Ruby.", "--scope", "repository", "--surface", "ruby"}, want: map[string]any{"status": "success", "action": "created"}},
+		{name: "create by hand in a directory's repository", args: []string{"create", "--directive", "Use early returns in Ruby.", "--scope", "repository", "--cwd", ".", "--surface", "ruby"}, want: map[string]any{"status": "success", "action": "created"}},
+		{name: "create by hand refused for private details", args: []string{"create", "--directive", "Set password = hunter2 in the fixtures.", "--scope", "global", "--surface", "ruby"}, wantExit: 3, want: map[string]any{"status": "rejected", "error_code": "sensitive_content", "error": "The rule was not created: sensitive content.", "rule_id": nil}},
+		{name: "create by hand without a surface", args: []string{"create", "--directive", "Use early returns in Ruby.", "--scope", "global"}, wantExit: 2, want: usage, exact: true},
+		{name: "create by hand without a directive", args: []string{"create", "--scope", "global", "--surface", "ruby"}, wantExit: 2, want: usage, exact: true},
+		{name: "create by hand in an unknown scope", args: []string{"create", "--directive", "Use early returns in Ruby.", "--scope", "team", "--surface", "ruby"}, wantExit: 2, want: usage, exact: true},
+		{name: "create by hand with a key and a global scope", args: []string{"create", "--directive", "Use early returns in Ruby.", "--scope", "global", "--repo-key", "orion-a1b2c3d4e5f6", "--surface", "ruby"}, wantExit: 2, want: usage, exact: true},
+		{name: "create by hand outside a repository", args: []string{"create", "--directive", "Use early returns in Ruby.", "--scope", "repository", "--cwd", "$nonrepo", "--surface", "ruby"}, wantExit: 2, want: usage, exact: true},
+		{name: "create by hand with an example", args: []string{"create", "--directive", "Use early returns in Ruby.", "--scope", "global", "--surface", "ruby", "--prefer", "return unless ok", "--avoid", "if ok ... end"}, wantExit: 2, want: usage, exact: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -142,6 +155,49 @@ func TestCurationCLI(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCurationCLICreateStoresItsExample(t *testing.T) {
+	s, ids := curationCLIStore(t)
+	exit, payload := runCurationCommand(t, "create", "--from", ids["$observation"], "--directive", "Use early returns in Ruby.", "--scope", "global", "--surface", "ruby", "--prefer", "return unless ok", "--avoid", "if ok ... end", "--root", s.config.Root)
+	if exit != 0 {
+		t.Fatalf("exit %d: %v", exit, payload)
+	}
+	inventory, err := s.Inventory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := RuleExample{Prefer: "return unless ok", Avoid: "if ok ... end"}
+	for _, rule := range inventory.Rules {
+		if rule.ID == ids["$created"] {
+			if rule.Example == nil || *rule.Example != want {
+				t.Fatalf("example = %v, want %v", rule.Example, want)
+			}
+			return
+		}
+	}
+	t.Fatalf("rule %s not in the inventory", ids["$created"])
+}
+
+func TestCurationCLICreateByHandMatchesTheYard(t *testing.T) {
+	s, ids := curationCLIStore(t)
+	exit, payload := runCurationCommand(t, "create", "--directive", "Use early returns in Ruby.", "--scope", "global", "--surface", "ruby", "--root", s.config.Root)
+	if exit != 0 {
+		t.Fatalf("exit %d: %v", exit, payload)
+	}
+	inventory, err := s.Inventory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rule := range inventory.Rules {
+		if rule.ID == ids["$created"] {
+			if rule.Explicit != 1 || rule.ScopeKind != "global" || !slices.Equal(rule.Surfaces, []string{"ruby"}) || rule.Example != nil {
+				t.Fatalf("rule = %+v, want an explicit global ruby rule without an example", rule)
+			}
+			return
+		}
+	}
+	t.Fatalf("rule %s not in the inventory", ids["$created"])
 }
 
 func TestCurationCLIReportsALandedMergeWhoseGuardsFailed(t *testing.T) {

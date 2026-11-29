@@ -25,7 +25,7 @@ const draw = (inventory: Inventory, sequence: string[], columns: number, rows: n
 describe('inbox rows', () => {
   const rows: [string, string, string, string][] = [
     ['conflict', 'CONFLICT', 'global', 'r-conf1 Keep'],
-    ['duplicate', 'DUPLICATE', 'global +1', 'r-dup1 Keep'],
+    ['duplicate', 'DUPLICATE', 'milo +1', 'r-dup1 Keep'],
     ['pending', 'PENDING', 'milo', '"use tabs'],
     ['stale', 'STALE 31d', 'global', 'r-cand Keep'],
   ]
@@ -56,10 +56,10 @@ describe('inbox rows', () => {
     }
   })
 
-  test('a rules row is status, scope and directive', () => {
+  test('a rules row is status and directive', () => {
     const lines = draw(wordy(), keys('2 j j'), 40, 20)
     const row = lines.find(line => line.tone === 'cursor')!.text
-    expect(row).toMatch(/^❯   active +milo +r-active Keep/)
+    expect(row).toMatch(/^❯   active +r-active Keep/)
     expect(40 - row.indexOf('r-active')).toBeGreaterThanOrEqual(40 / 3)
   })
 })
@@ -76,7 +76,7 @@ describe('member blocks', () => {
     const first = at(lines, 'Directive of r-dup1')
     const second = at(lines, 'Directive of r-dup2')
     expect(lines[first]!.text).toBe('   Directive of r-dup1')
-    expect(lines[first + 1]).toEqual({ text: '   global · active · seen 3× in 2 sessions ·', tone: 'dim' })
+    expect(lines[first + 1]).toEqual({ text: '   milo · active · seen 3× in 2 sessions ·', tone: 'dim' })
     expect(lines[first + 2]).toEqual({ text: '   1 explicit', tone: 'dim' })
     expect(lines[first + 3]!.text.trim()).toBe('')
     expect(second).toBe(first + 4)
@@ -150,7 +150,7 @@ describe('the menu and the chooser drawn', () => {
 
   test('an imported rule says it is read-only above the view rows', () => {
     const text = shown(draw(fixture(), keys('2 j j j j j j enter'), 48, 30))
-    expect(text).toMatch(/imported rules are read-only\n ─+\n ▸ Status: live +t/)
+    expect(text).toMatch(/imported rules are read-only\n ─+\n ▸ New rule +n\n {3}Polish: all scopes +P\n {3}Status: live +t/)
   })
 
   test('the menu keeps the item detail over it and the list above', () => {

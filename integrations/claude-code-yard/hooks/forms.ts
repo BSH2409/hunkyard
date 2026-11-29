@@ -3,11 +3,13 @@
 
 import type { Form, FormKind, Inventory, InventoryRule, Mode, Op, Scope, ViewState } from '../types'
 import {
+  DIRECTIVE_LIMIT,
   EXAMPLE_LIMIT,
   EXAMPLE_MODES,
   SURFACE_MODES,
   TEXT_MODES,
   choiceCount,
+  draftLength,
   observationById,
   ruleById,
   sameScope,
@@ -101,9 +103,12 @@ function advance(view: ViewState, inventory: Inventory, form: Form): Result {
   if (EXAMPLE_MODES.has(view.mode)) {
     const side = view.mode === 'examplePrefer' ? 'prefer' : 'avoid'
     if (directive === '') return none({ ...view, message: `The ${side} side cannot be empty.` })
-    if ([...flatDraft(view.draft)].length > EXAMPLE_LIMIT) return none({ ...view, message: `The ${side} side can be at most ${EXAMPLE_LIMIT} characters.` })
-  } else if (TEXT_MODES.has(view.mode) && view.mode !== 'search' && directive === '') {
-    return none({ ...view, message: 'A directive cannot be empty.' })
+    if (draftLength(view.draft) > EXAMPLE_LIMIT) return none({ ...view, message: `The ${side} side can be at most ${EXAMPLE_LIMIT} characters.` })
+  } else if (TEXT_MODES.has(view.mode) && view.mode !== 'search') {
+    if (directive === '') return none({ ...view, message: 'A directive cannot be empty.' })
+    // The engine refuses a longer directive everywhere but a rule added by
+    // hand, so the form refuses it for all of them.
+    if (draftLength(view.draft) > DIRECTIVE_LIMIT) return none({ ...view, message: `A directive can be at most ${DIRECTIVE_LIMIT} characters.` })
   }
   if (SURFACE_MODES.has(view.mode) && form.checked.length === 0) {
     return none({ ...view, message: 'Choose at least one surface.' })
@@ -156,7 +161,8 @@ function advance(view: ViewState, inventory: Inventory, form: Form): Result {
       return finished({ ...view, marked: form.fromMarks ? [] : view.marked }, mergeOp(inventory, form))
   }
   const scope = form.scope ?? { kind: 'global', repoKey: '' }
-  return finished(view, { type: 'create', from: form.observationId, directive: form.directive, scope: scope.kind, ...repoKeyOf(scope), surfaces: [...form.checked] })
+  const from = form.observationId === '' ? {} : { from: form.observationId }
+  return finished(view, { type: 'create', ...from, directive: form.directive, scope: scope.kind, ...repoKeyOf(scope), surfaces: [...form.checked] })
 }
 
 /** A merge passes only what differs from the retained rule. */
@@ -173,9 +179,6 @@ function mergeOp(inventory: Inventory, form: Form): Op {
 }
 
 const repoKeyOf = (scope: Scope) => (scope.kind === 'repository' ? { repoKey: scope.repoKey } : {})
-
-/** Whitespace runs count as one space, as the engine counts a side. */
-const flatDraft = (text: string) => text.trim().replace(/\s+/g, ' ')
 
 // ── Opening a form ──────────────────────────────────────────────────────
 
@@ -213,8 +216,23 @@ export function startMerge(view: ViewState, inventory: Inventory, members: strin
 
 export const MERGE_NEEDS_TWO = 'A merge needs at least two rules; mark them with space.'
 
-/** Prefills the new rule: the excerpt, the observation's repository when it has one, its suggested surfaces. */
+/**
+ * Opens the new rule form. From an observation it prefills the excerpt, the
+ * observation's repository when it has one, and its suggested surfaces.
+ * Without one (observationId '') it starts empty, offers every scope and
+ * preselects the one the scope filter shows, or global.
+ */
 export function startCreate(view: ViewState, inventory: Inventory, observationId: string): ViewState {
+  if (observationId === '') {
+    const scopes = scopeChoices(inventory)
+    const filtered: Scope = view.scopeFilter === 'global' ? { kind: 'global', repoKey: '' } : { kind: 'repository', repoKey: view.scopeFilter }
+    return {
+      ...view,
+      mode: 'newRuleDirective',
+      draft: '',
+      form: { ...blankForm('create'), scopes, choice: scopeIndex(scopes, filtered), options: [...inventory.surfaces] },
+    }
+  }
   const observation = observationById(inventory, observationId)
   if (!observation) {
     return { ...view, message: 'This observation is gone; press r to reload.' }

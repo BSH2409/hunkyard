@@ -34,7 +34,8 @@ export function argvOf(op: Exclude<Op, { type: 'ask' | 'polish' | 'reload' }>): 
     case 'separate':
       return ['separate', ...op.ids]
     case 'create':
-      return ['create', '--from', op.from, '--directive', op.directive, ...scopeFlags(op.scope, op.repoKey), ...surfaceFlags(op.surfaces), ...exampleFlags(op)]
+      // Without --from the engine adds the rule by hand, as the terminal's n does.
+      return ['create', ...(op.from ? ['--from', op.from] : []), '--directive', op.directive, ...scopeFlags(op.scope, op.repoKey), ...surfaceFlags(op.surfaces), ...exampleFlags(op)]
   }
   return [op.type, op.id]
 }

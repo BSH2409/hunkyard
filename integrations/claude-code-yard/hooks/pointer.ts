@@ -41,6 +41,8 @@ export function clicked(view: ViewState, inventory: Inventory, x: number, y: num
       }
       return none(view.tab === 'rules' ? { ...browsing, ruleCursor: click.index } : { ...browsing, inboxCursor: click.index, member: 0 })
     }
+    case 'header':
+      return none(view)
     case 'member':
       return none({ ...cleared, member: click.index })
     case 'menu':
@@ -61,11 +63,12 @@ export function clicked(view: ViewState, inventory: Inventory, x: number, y: num
 
 /**
  * delta notches of the wheel (negative is up) on cell x, y of the pane
- * drawn at columns by rows: over the list it moves the selection WHEEL_STEP
- * rows a notch; elsewhere it does nothing.
+ * drawn at columns by rows: over the list, its group headers included, it
+ * moves the selection WHEEL_STEP rules a notch; elsewhere it does nothing.
  */
 export function scrolled(view: ViewState, inventory: Inventory, x: number, y: number, delta: number, columns: number, rows: number): Result {
-  if (regionAt(view, inventory, x, y, columns, rows)?.click.kind !== 'row') {
+  const kind = regionAt(view, inventory, x, y, columns, rows)?.click.kind
+  if (kind !== 'row' && kind !== 'header') {
     return none(view)
   }
   const browsing = closedMenu({ ...view, message: '' })

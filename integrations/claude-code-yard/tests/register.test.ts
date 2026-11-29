@@ -223,7 +223,7 @@ describe('the keys message', () => {
     await ui.post(keys([1, '2'], [2, '/'], [3, 'L']), { in: 'yard' })
     await ui.post(keys([3, 'L'], [4, 'e'], [5, 'enter']), { in: 'yard' })
     const drawn = textOf(await ui.drawn({ in: 'yard' }))
-    expect(drawn).toContain('search: "Le"')
+    expect(drawn).toContain('· "Le" ')
     expect(drawn).not.toContain('LLe')
   })
 
@@ -357,7 +357,7 @@ describe('the pointer', () => {
     await $.session.start(SESSION)
     await $.command.run(yard())
     const ui = await $.ui.mount(MOUNT)
-    // The Rules tab draws the header, the filters, then rule_cand, rule_dup1, rule_dup2.
+    // The Rules tab draws the header, the global group's header, then rule_cand, rule_dup1, rule_dup2.
     const entries: Entry[] = [
       { seq: 1, key: '2' },
       { seq: 2, click: { x: 5, y: 4 } },
@@ -426,11 +426,12 @@ describe('the pointer', () => {
     await $.command.run(yard())
     const ui = await $.ui.mount(MOUNT)
     await press(ui, '2')
-    await $.ui.scroll(wheel(1, 1))
+    await $.ui.scroll(wheel(0, 1))
     expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ .*Name test helpers/)
     await $.ui.scroll(wheel(2, 1, false))
     expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ .*Name test helpers/)
-    await $.ui.scroll(wheel(2, 1))
+    // Row 1 is the global group's header: the wheel over it moves the selection too.
+    await $.ui.scroll(wheel(1, 1))
     expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ .*Leave test files/)
     await $.ui.scroll(wheel(2, -1))
     expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ .*Name test helpers/)

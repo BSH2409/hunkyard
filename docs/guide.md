@@ -297,6 +297,7 @@ The two UIs differ in these ways:
 - The terminal leaves a form, the actions menu or help with esc. The sidebar uses ctrl+g or the button under them, because Escape never reaches a Claude Code pane.
 - The terminal's `A` runs the claude or codex CLI and can apply its decision, and the terminal has `*`. The sidebar's `A` asks this session's Claude about the selected item instead. Claude answers in the conversation and changes nothing; you apply its answer with the pane's keys.
 - The terminal's `P` runs that CLI and applies the proposals you confirm. The sidebar's `P` asks this session's Claude to polish the scope shown with the `hunkyard-preferences-polish` skill. Claude lists what it proposes and changes nothing.
+- The terminal sets a filter you changed in bold. The sidebar draws each line in one tone, so its header shows the same filters without setting one apart.
 
 Both take the pointer and the wheel the same way.
 
@@ -318,8 +319,9 @@ What each decision does:
 | Separate | `separate RULE_ID RULE_ID...` | Records that the rules are not duplicates, so the suggestion goes away. |
 | Ignore | `ignore OBSERVATION_ID` | Marks a pending observation processed with no rule. |
 | Create | `create --from OBSERVATION_ID --directive T --scope S --surface S... [--prefer T --avoid T]` | Creates an explicit rule with that observation as its evidence. |
+| New rule | `create --directive T --scope S [--repo-key K \| --cwd DIR] --surface S...` | Adds a rule by hand, as `n` on the Rules tab does: an explicit rule whose evidence is its own directive, without an example. A repository scope without `--repo-key` or `--cwd` is the current directory's repository. A directive with private details is refused. |
 
-No decision counts as evidence: observation and session counts stay as they were. An agent may run `list`, `accept`, `pin`, `restore`, `separate`, `ignore` and `create`. The preference hook refuses `merge`, `resolve`, `edit`, `rescope`, `unpin` and `retire` from an agent, because they can stop a rule applying; run those yourself, in a Yard or with `! hunkyard preferences …` in the CLI.
+No decision counts as evidence: observation and session counts stay as they were, except that a rule added by hand counts its directive once as an explicit observation. An agent may run `list`, `accept`, `pin`, `restore`, `separate`, `ignore` and `create`. The preference hook refuses `merge`, `resolve`, `edit`, `rescope`, `unpin` and `retire` from an agent, because they can stop a rule applying; run those yourself, in a Yard or with `! hunkyard preferences …` in the CLI.
 
 Keep three things in mind:
 

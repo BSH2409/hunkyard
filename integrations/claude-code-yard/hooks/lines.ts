@@ -1,11 +1,11 @@
 // The Yard pane laid out once, for a 40–60 column dock in one column: the
-// tabs, the list, then the selected item's detail and its keys, the actions
+// tabs (and the Rules filters), the list, then the selected item's detail and its keys, the actions
 // menu or the open form, and a footer. The same pass records where a click
 // lands (frameOf), so hit-testing reads the geometry the lines were drawn
 // with. Mirrors internal/yardtui/view.go, inbox_view.go, menu.go, hints.go
 // and frame.go.
 
-import type { Frame, Inventory, InventoryRule, Line, Suggestion, ViewState } from '../types'
+import type { Click, Frame, Inventory, InventoryRule, Line, Region, Suggestion, ViewState } from '../types'
 import { type Context, actionsIn, applies, itemContexts, labelsOf, menuItems } from './actions'
 import { formLines } from './form-lines'
 import {
@@ -18,10 +18,12 @@ import {
   observationById,
   repoShortName,
   ruleById,
+  sameScope,
   scopeName,
   scopeOf,
   selectedRule,
   selectedSuggestion,
+  statusFilterOf,
   visibleRules,
 } from './selection'
 import {
@@ -47,8 +49,9 @@ import {
 } from './text'
 
 // An inbox row is "KIND  scope  subject": the kind column fits DUPLICATE and
-// STALE 999d; the scope column, shared with the rules list, a repository
-// name and its "+N" while leaving the subject a third of a 40-column row.
+// STALE 999d; the scope column a repository name and its "+N" while leaving
+// the subject a third of a 40-column row. A rules row is "status  directive":
+// its scope is the header of the group it is in.
 const KIND_WIDTH = 10
 const STATUS_WIDTH = 10
 const HELP_INDENT = 11
@@ -82,8 +85,8 @@ const CONFIRM_MOVE: Hint[] = [CHOOSER_HINTS[0]!]
 const CONFIRM_HINTS: Hint[] = [CHOOSER_HINTS[1]!, { key: 'y', label: 'yes' }, { key: 'n', label: 'no' }, CHOOSER_HINTS[2]!]
 const MENU_HINT: Hint = { key: 'enter', label: 'actions' }
 
-const HELP_SECTIONS: Context[] = ['conflict', 'duplicate', 'observation', 'stale_candidate', 'suggestion', 'rule', 'filter', 'anywhere']
-const HELP_HEADINGS: Partial<Record<Context, string>> = { suggestion: 'Any item', rule: 'Rules', filter: 'Filters', anywhere: 'Anywhere' }
+const HELP_SECTIONS: Context[] = ['conflict', 'duplicate', 'observation', 'stale_candidate', 'suggestion', 'rule', 'rules', 'filter', 'anywhere']
+const HELP_HEADINGS: Partial<Record<Context, string>> = { suggestion: 'Any item', rule: 'Rules', rules: 'Rules tab', filter: 'Filters', anywhere: 'Anywhere' }
 
 // ── Hints ───────────────────────────────────────────────────────────────
 
@@ -105,32 +108,70 @@ function helpLines(width: number): Drawn[] {
 
 // ── Header and footer ───────────────────────────────────────────────────
 
-/** The tabs; each label is a click on its tab while no form is open. */
-function header(view: ViewState, inventory: Inventory): Drawn {
+/**
+ * The tabs and, on the Rules tab, the filters right-aligned in columns
+ * characters; filters that do not fit leave the tabs alone. While no form
+ * or help is open a tab label is a click on its tab and a filter a click on
+ * its key.
+ */
+function header(view: ViewState, inventory: Inventory, columns: number): Drawn {
   const title = ' Yard  '
   const tab = (name: string, count: number, isActive: boolean) => (isActive ? `[${name} ${count}]` : ` ${name} ${count} `)
   const inbox = tab('Inbox', inventory.suggestions.length, view.tab === 'inbox')
   const rules = tab('Rules', inventory.rules.filter(isLive).length, view.tab === 'rules')
-  const text = `${title}${inbox} ${rules}`.trimEnd()
-  if (view.form !== null || view.mode === 'help') {
-    return { text }
-  }
+  const tabs = `${title}${inbox} ${rules}`
   const inboxAt = widthOf(title)
   const rulesAt = inboxAt + widthOf(inbox) + 1
-  return {
-    text,
-    clicks: [
-      { from: inboxAt, to: inboxAt + widthOf(inbox), click: { kind: 'key', key: '1' } },
-      { from: rulesAt, to: rulesAt + widthOf(rules), click: { kind: 'key', key: '2' } },
-    ],
+  const isClickable = view.form === null && view.mode !== 'help'
+  const clicks = [
+    { from: inboxAt, to: inboxAt + widthOf(inbox), click: { kind: 'key', key: '1' } as Click },
+    { from: rulesAt, to: rulesAt + widthOf(rules), click: { kind: 'key', key: '2' } as Click },
+  ]
+  const summary = view.tab === 'rules' ? filterSummary(view, inventory, columns - widthOf(tabs) - 4) : { text: '', clicks: [] }
+  const gap = columns - widthOf(tabs) - widthOf(summary.text) - 1
+  if (summary.text === '' || gap < 3) {
+    return isClickable ? { text: tabs.trimEnd(), clicks } : { text: tabs.trimEnd() }
   }
+  const at = widthOf(tabs) + gap
+  const text = tabs + ' '.repeat(gap) + summary.text + ' '
+  return isClickable ? { text, clicks: [...clicks, ...summary.clicks.map(span => ({ ...span, from: span.from + at, to: span.to + at }))] } : { text }
 }
 
-function filterLine(view: ViewState): Drawn {
-  const scope = view.scopeFilter === '' ? 'all' : repoShortName(view.scopeFilter)
-  const search = view.search === '' ? '' : `  search: "${view.search}"`
-  return { text: ` status: ${view.statusFilter}  scope: ${scope}  surface: ${view.surfaceFilter || 'all'}${search}`, tone: 'dim' }
+/**
+ * The Rules filters in room characters, as `3 of 9 · status live · scope all
+ * · surface all · "text"`: the count only when they narrow the list, the
+ * search only when there is one, each filter a click on its key. Short of
+ * room it drops whole parts: the count, then surface, status, scope and the
+ * search. Mirrors filterSummary in internal/yardtui/view.go; a pane line has
+ * one tone, so a filter off its default is not set apart.
+ */
+function filterSummary(view: ViewState, inventory: Inventory, room: number): Drawn & { clicks: Omit<Region, 'row'>[] } {
+  const visible = visibleRules(inventory, view).length
+  // The live rules the tab counts, plus the retired ones the status filter admits.
+  const total = inventory.rules.filter(rule => isLive(rule) || statusFilterOf(view).matches(rule)).length
+  const parts: { text: string; key: string }[] = [
+    { text: visible === total ? '' : `${visible} of ${total}`, key: '' },
+    { text: `status ${view.statusFilter}`, key: 't' },
+    { text: `scope ${view.scopeFilter === '' ? 'all' : repoShortName(view.scopeFilter)}`, key: 'o' },
+    { text: `surface ${view.surfaceFilter || 'all'}`, key: 'f' },
+    { text: view.search === '' ? '' : `"${view.search}"`, key: '/' },
+  ]
+  const joined = () => parts.filter(part => part.text !== '')
+  const widthOfJoined = () => widthOf(joined().map(part => part.text).join(FILTER_GAP))
+  for (const drop of [0, 3, 1, 2, 4]) {
+    if (widthOfJoined() <= room) break
+    parts[drop]!.text = ''
+  }
+  const clicks: Omit<Region, 'row'>[] = []
+  let at = 0
+  for (const part of joined()) {
+    if (part.key !== '') clicks.push({ from: at, to: at + widthOf(part.text), click: { kind: 'key', key: part.key } })
+    at += widthOf(part.text) + widthOf(FILTER_GAP)
+  }
+  return { text: joined().map(part => part.text).join(FILTER_GAP), clicks }
 }
+
+const FILTER_GAP = ' · '
 
 function footer(view: ViewState, inventory: Inventory, columns: number, maxLines: number): Drawn[] {
   if (view.message !== '') {
@@ -155,15 +196,20 @@ function footer(view: ViewState, inventory: Inventory, columns: number, maxLines
   } else if (view.form) {
     trailing = CHOOSER_HINTS
   } else {
+    // The keys of the whole tab sit with the global ones, as in the terminal.
     leading = view.tab === 'rules' ? hintsOf(['filter'], view, inventory) : []
-    trailing = hintsOf(['anywhere'], view, inventory)
+    trailing = hintsOf(view.tab === 'rules' ? ['rules', 'anywhere'] : ['anywhere'], view, inventory)
   }
   return [{ text: ' ' + fitHints(leading, trailing, columns - 1, PINNED_HINTS), tone: 'dim' }]
 }
 
 // ── The list ────────────────────────────────────────────────────────────
 
-type List = { entries: string[]; cursor: number; empty: Drawn[] }
+/** One list row without the cursor column: an item, or a group header (index -1), which the cursor, the wheel and clicks pass over. */
+type Entry = { text: string; index: number }
+
+/** The rows, the cursor's row, and what an empty list says. */
+type List = { entries: Entry[]; cursor: number; empty: Drawn[] }
 
 const statusTag = (rule: InventoryRule) => (isLive(rule) ? rule.status : rule.superseded_by ? 'merged' : 'retired')
 
@@ -205,36 +251,63 @@ function activeFilters(view: ViewState): string[] {
   return active.length > 0 ? active : [`status ${view.statusFilter}`]
 }
 
+/** "── milo · 87 ───" across width characters, for the run of rules of one scope that rules starts with. */
+function groupHeader(rules: InventoryRule[], width: number): string {
+  const scope = scopeOf(rules[0]!)
+  const count = rules.findIndex(rule => !sameScope(scopeOf(rule), scope))
+  const label = `── ${scopeName(scope)} · ${count < 0 ? rules.length : count} `
+  return label + '─'.repeat(Math.max(0, width - widthOf(label)))
+}
+
+/** The inbox items, or the rules the filters show; unless the scope filter shows one scope, each scope's rules start with a header naming it. */
 function listOf(view: ViewState, inventory: Inventory, columns: number): List {
-  const width = scopeWidth(columns)
   if (view.tab === 'inbox') {
+    const width = scopeWidth(columns)
     return {
-      entries: inventory.suggestions.map(suggestion => inboxRow(inventory, suggestion, width)),
+      entries: inventory.suggestions.map((suggestion, index) => ({ text: inboxRow(inventory, suggestion, width), index })),
       cursor: view.inboxCursor,
       empty: [{ text: ' Inbox clear.' }, { text: ' 2 browses the rules.', tone: 'dim' }],
     }
   }
-  const entries = visibleRules(inventory, view).map(rule => {
+  const visible = visibleRules(inventory, view)
+  const entries: Entry[] = []
+  let cursor = 0
+  visible.forEach((rule, index) => {
+    if (view.scopeFilter === '' && (index === 0 || !sameScope(scopeOf(rule), scopeOf(visible[index - 1]!)))) {
+      entries.push({ text: groupHeader(visible.slice(index), columns), index: -1 })
+    }
+    if (index === view.ruleCursor) cursor = entries.length
     const mark = view.marked.includes(rule.id) ? '*' : ' '
-    const scope = padRight(fit(scopeName(scopeOf(rule)), width), width)
-    return `${mark} ${padRight(statusTag(rule), STATUS_WIDTH)} ${scope} ${flat(rule.directive)}`
+    entries.push({ text: `${mark} ${padRight(statusTag(rule), STATUS_WIDTH)} ${flat(rule.directive)}`, index })
   })
   if (inventory.rules.length === 0) {
-    return { entries, cursor: view.ruleCursor, empty: [{ text: ' No rules yet', tone: 'dim' }] }
+    return { entries, cursor, empty: [{ text: ' No rules yet', tone: 'dim' }] }
   }
   const what = plain(wrap(`No rules match ${activeFilters(view).join(', ')};`, columns - 1).map(text => ' ' + text))
   const how = plain(wrap('t, o, f or / change the filters.', columns - 1).map(text => ' ' + text), 'dim')
-  return { entries, cursor: view.ruleCursor, empty: [...what, ...how] }
+  return { entries, cursor, empty: [...what, ...how] }
 }
 
-/** rows rows of the list; the selected row is marked and in the cursor tone across the column. Without a form open a click on a row selects it. */
+/**
+ * rows rows of the list; the selected row is marked and in the cursor tone
+ * across the column, a group header dim. When the window would start on a
+ * group's first rule it starts on the group's header instead, if the cursor
+ * stays in view. Without a form open a click on a row selects it.
+ */
 function listLines(view: ViewState, list: List, rows: number, columns: number): Drawn[] {
   if (list.entries.length === 0) return list.empty
-  const start = windowStart(list.cursor, list.entries.length, rows)
+  let start = windowStart(list.cursor, list.entries.length, rows)
+  if (start > 0 && list.entries[start - 1]!.index < 0 && list.cursor < start - 1 + rows) start -= 1
   return list.entries.slice(start, start + rows).map((entry, at) => {
-    const index = start + at
-    const row: Drawn = index === list.cursor ? { text: padRight('❯ ' + entry, columns), tone: 'cursor' } : { text: padRight('  ' + entry, columns) }
-    return view.form === null ? clickable(row, { kind: 'row', index }) : row
+    let row: Drawn = { text: padRight('  ' + entry.text, columns) }
+    let click: Click = { kind: 'row', index: entry.index }
+    if (entry.index < 0) {
+      row = { text: padRight(entry.text, columns), tone: 'dim' }
+      click = { kind: 'header' }
+    } else if (start + at === list.cursor) {
+      row = { text: padRight('❯ ' + entry.text, columns), tone: 'cursor' }
+    }
+    return view.form === null ? clickable(row, click) : row
   })
 }
 
@@ -394,25 +467,23 @@ function bodyLines(view: ViewState, inventory: Inventory, columns: number, rest:
 
   const lines = listLines(view, list, listRows, columns).slice(0, listRows)
   while (lines.length < listRows) lines.push({ text: '' })
-  const position = list.entries.length > listRows ? `${list.cursor + 1}/${list.entries.length}` : ''
+  // The last row is an item, so its index counts the items.
+  const position = list.entries.length > listRows ? `${list.entries[list.cursor]!.index + 1}/${list.entries.at(-1)!.index + 1}` : ''
   return [...lines, separator(columns, position), ...margined(areaLines(view, inventory, width, areaRows).slice(0, areaRows))]
 }
 
 /**
  * The pane as at most rows lines of at most columns characters, and where
- * each can be clicked: header, filters (Rules tab), the list, the selected
+ * each can be clicked: header (with the filters on the Rules tab), the list, the selected
  * item's detail, the menu or the open form, and a footer with the message
  * or the keys.
  */
 export function frameOf(view: ViewState, inventory: Inventory, columns: number, rows: number): Frame {
   if (rows <= 0 || columns <= 0) return { lines: [], regions: [] }
-  const top: Drawn[] = [header(view, inventory)]
+  const top: Drawn[] = [header(view, inventory, columns)]
   if (rows === 1) return framed(top, columns)
 
   const bottom = footer(view, inventory, columns, rows >= 8 ? MAX_MESSAGE_LINES : 1)
-  if (view.tab === 'rules' && view.mode !== 'help' && rows - top.length - bottom.length >= 3) {
-    top.push(filterLine(view))
-  }
   const rest = Math.max(0, rows - top.length - bottom.length)
   const body = view.mode === 'help' ? helpLines(columns).slice(0, rest) : bodyLines(view, inventory, columns, rest)
   while (body.length < rest) body.push({ text: '' })

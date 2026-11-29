@@ -117,7 +117,7 @@ export type Form = {
   kind: FormKind
   /** edit, surfaces, rescope, retire: the rule being changed. */
   ruleId: string
-  /** create: the observation the rule is made from. */
+  /** create: the observation the rule is made from; '' for a rule added by hand. */
   observationId: string
   /** merge: the rules being merged. */
   members: string[]
@@ -145,7 +145,7 @@ export type ViewState = {
   tab: Tab
   /** Index into inventory.suggestions. */
   inboxCursor: number
-  /** Index into the rules the filters show. */
+  /** Index into the rules the filters show, grouped by scope; group headers are not counted. */
   ruleCursor: number
   /** The selected member of the conflict under inboxCursor. */
   member: number
@@ -177,7 +177,8 @@ export type Op =
   | { type: 'rescope'; id: string; scope: 'global' | 'repository'; repoKey?: string }
   | ({ type: 'merge'; into: string; from: string[]; directive?: string; scope?: 'global' | 'repository'; repoKey?: string } & ExampleChange)
   | { type: 'separate'; ids: string[] }
-  | { type: 'create'; from: string; directive: string; scope: 'global' | 'repository'; repoKey?: string; surfaces: string[]; example?: RuleExample }
+  /** `from` is the observation the rule is made from; absent for a rule added by hand. */
+  | { type: 'create'; from?: string; directive: string; scope: 'global' | 'repository'; repoKey?: string; surfaces: string[]; example?: RuleExample }
   | { type: 'ask'; key: string }
   /** Ask Claude to polish the rules of a scope: '' is every scope, 'global', or a repository key. */
   | { type: 'polish'; scope: string }
@@ -209,15 +210,18 @@ export type Line = { text: string; tone?: 'cursor' | 'dim' }
 
 /**
  * What a click on a region does, as the key or selection it stands for:
- * `key` presses that key (a tab label, Yes or No); `row` selects that list
- * row, and on the selected row opens the actions menu; `member` selects that
- * member of a conflict; `menu` runs that menu row; `choice` selects that row
- * of a form's chooser (on the selected row, chooses it) or toggles that row
- * of a checklist.
+ * `key` presses that key (a tab label, a filter in the header, Yes or No);
+ * `row` selects that list row, and on the selected row opens the actions
+ * menu; `member` selects that member of a conflict; `menu` runs that menu
+ * row; `choice` selects that row of a form's chooser (on the selected row,
+ * chooses it) or toggles that row of a checklist; `header` is a scope's
+ * header in the rules list: a click on it does nothing, and the wheel over
+ * it moves the selection as over a row.
  */
 export type Click =
   | { kind: 'key'; key: string }
   | { kind: 'row' | 'member' | 'menu' | 'choice'; index: number }
+  | { kind: 'header' }
 
 /** Cells `from` to `to` (exclusive) of line `row` where a click means `click`. */
 export type Region = { row: number; from: number; to: number; click: Click }
