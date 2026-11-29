@@ -8,8 +8,9 @@ import (
 )
 
 // AutoPolish schedules Polish after automatic maintenance, under
-// preferences_maintenance.polish. Auto unset means on, so a nil pointer and
-// an explicit false differ; Interval unset or invalid means a day. Polish
+// preferences_maintenance.polish. It is off unless Auto is true; a nil
+// pointer is kept apart from an explicit false so the setting round-trips
+// as written. Interval unset or invalid means a day. Polish
 // runs the adviser preferences_adviser chooses for it; this setting only
 // says whether and how often.
 type AutoPolish struct {
@@ -23,8 +24,8 @@ const DefaultAutoPolishInterval = 24 * time.Hour
 
 const maxAutoPolishInterval = 365 * 24 * time.Hour
 
-// Enabled is whether auto polish runs: true unless auto is false.
-func (p AutoPolish) Enabled() bool { return p.Auto == nil || *p.Auto }
+// Enabled is whether auto polish runs: only when auto is true.
+func (p AutoPolish) Enabled() bool { return p.Auto != nil && *p.Auto }
 
 // Every is the interval between two auto polish runs.
 func (p AutoPolish) Every() time.Duration {

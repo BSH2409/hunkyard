@@ -94,7 +94,7 @@ func (r autoPolishRun) detail() string {
 }
 
 // autoPolishOn is whether auto polish runs by itself: automatic
-// maintenance is configured and polish.auto is not false.
+// maintenance is configured and polish.auto is true.
 func autoPolishOn(p config.PreferencesMaintenance) bool {
 	return p.Host != "" && p.Polish.Enabled()
 }
@@ -155,7 +155,10 @@ func (s *Store) autoPolishCheck(p config.PreferencesMaintenance) (status, detail
 	next := autoPolishNext(p, run, s.config.Clock())
 	switch {
 	case !p.Polish.Enabled():
-		return "ok", "auto polish is off; set preferences_maintenance.polish.auto to true to turn it on"
+		if tip := s.AutoPolishTip(p); tip != "" {
+			return "info", tip
+		}
+		return "ok", "auto polish is off"
 	case run.failed():
 		return "warn", fmt.Sprintf("last auto polish %s: %s at %s; next %s", run.Outcome, run.ErrorClass, run.LastPolishAt, next)
 	case run.LastPolishAt == "":

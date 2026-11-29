@@ -37,6 +37,8 @@ func withAutoPolish(m Model, label string) Model {
 	return m
 }
 
+const autoPolishTip = "Tip: auto polish is off. Turn it on to keep rules merged and clearly worded: set preferences_maintenance.polish.auto to true, or press P in the Yard to polish now."
+
 func withPolish(m Model, polish preferences.Adviser) Model {
 	m.polishAdviser, m.polishAdviserLabel = polish, polish.Label()
 	return m
@@ -294,6 +296,18 @@ func TestViewAdviserPicker(t *testing.T) {
 		{
 			name: "help says when auto polish runs", model: withAutoPolish(pickerModel(sonnetMedium, "claude"), "next in 5h"), keys: keys("?"),
 			want: []string{"polish: claude · claude-opus-5-5 · high", "auto polish: next in 5h"}, sizes: [][2]int{{120, 34}, {80, 24}},
+		},
+		{
+			name: "help suggests auto polish while it is off", model: func() Model {
+				m := withAutoPolish(pickerModel(sonnetMedium, "claude"), "off")
+				m.autoPolishTip = autoPolishTip
+				return m
+			}(), keys: keys("?"),
+			want: []string{"auto polish: off", "Tip: auto polish is off.", "preferences_maintenance.polish.auto"}, sizes: [][2]int{{120, 34}},
+		},
+		{
+			name: "help without the tip", model: withAutoPolish(pickerModel(sonnetMedium, "claude"), "off"), keys: keys("?"),
+			want: []string{"auto polish: off"}, wantNot: []string{"Tip:"}, sizes: [][2]int{{120, 34}},
 		},
 	}
 	for _, tc := range tests {

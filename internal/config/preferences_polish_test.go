@@ -20,21 +20,21 @@ func TestLoadAutoPolish(t *testing.T) {
 		wantEvery   time.Duration
 		wantWarning string
 	}{
-		{name: "unset", raw: `{}`, wantEnabled: true, wantEvery: 24 * time.Hour},
-		{name: "maintenance without polish", raw: `{"preferences_maintenance": {"host": "claude"}}`, wantEnabled: true, wantEvery: 24 * time.Hour},
+		{name: "unset", raw: `{}`, wantEvery: 24 * time.Hour},
+		{name: "maintenance without polish", raw: `{"preferences_maintenance": {"host": "claude"}}`, wantEvery: 24 * time.Hour},
 		{name: "on", raw: `{"preferences_maintenance": {"polish": {"auto": true}}}`, wantAuto: &on, wantEnabled: true, wantEvery: 24 * time.Hour},
 		{name: "off", raw: `{"preferences_maintenance": {"polish": {"auto": false}}}`, wantAuto: &off, wantEvery: 24 * time.Hour},
-		{name: "hours", raw: `{"preferences_maintenance": {"polish": {"interval": "12h"}}}`, wantEnabled: true, wantRaw: "12h", wantEvery: 12 * time.Hour},
-		{name: "the shortest interval", raw: `{"preferences_maintenance": {"polish": {"interval": "1h"}}}`, wantEnabled: true, wantRaw: "1h", wantEvery: time.Hour},
-		{name: "one day", raw: `{"preferences_maintenance": {"polish": {"interval": "1d"}}}`, wantEnabled: true, wantRaw: "1d", wantEvery: 24 * time.Hour},
+		{name: "hours", raw: `{"preferences_maintenance": {"polish": {"interval": "12h"}}}`, wantRaw: "12h", wantEvery: 12 * time.Hour},
+		{name: "the shortest interval", raw: `{"preferences_maintenance": {"polish": {"interval": "1h"}}}`, wantRaw: "1h", wantEvery: time.Hour},
+		{name: "one day", raw: `{"preferences_maintenance": {"polish": {"interval": "1d"}}}`, wantRaw: "1d", wantEvery: 24 * time.Hour},
 		{name: "a week, off", raw: `{"preferences_maintenance": {"polish": {"auto": false, "interval": "7d"}}}`, wantAuto: &off, wantRaw: "7d", wantEvery: 7 * 24 * time.Hour},
-		{name: "minutes are not a unit", raw: `{"preferences_maintenance": {"polish": {"interval": "90m"}}}`, wantEnabled: true, wantEvery: 24 * time.Hour, wantWarning: `invalid preferences_maintenance.polish.interval "90m"`},
-		{name: "zero", raw: `{"preferences_maintenance": {"polish": {"interval": "0h"}}}`, wantEnabled: true, wantEvery: 24 * time.Hour, wantWarning: `invalid preferences_maintenance.polish.interval "0h"`},
-		{name: "negative", raw: `{"preferences_maintenance": {"polish": {"interval": "-1d"}}}`, wantEnabled: true, wantEvery: 24 * time.Hour, wantWarning: `invalid preferences_maintenance.polish.interval "-1d"`},
-		{name: "a fraction", raw: `{"preferences_maintenance": {"polish": {"interval": "1.5d"}}}`, wantEnabled: true, wantEvery: 24 * time.Hour, wantWarning: `invalid preferences_maintenance.polish.interval "1.5d"`},
-		{name: "no unit", raw: `{"preferences_maintenance": {"polish": {"interval": "24"}}}`, wantEnabled: true, wantEvery: 24 * time.Hour, wantWarning: `invalid preferences_maintenance.polish.interval "24"`},
-		{name: "words", raw: `{"preferences_maintenance": {"polish": {"interval": "daily"}}}`, wantEnabled: true, wantEvery: 24 * time.Hour, wantWarning: `invalid preferences_maintenance.polish.interval "daily"`},
-		{name: "past a year", raw: `{"preferences_maintenance": {"polish": {"interval": "366d"}}}`, wantEnabled: true, wantEvery: 24 * time.Hour, wantWarning: `invalid preferences_maintenance.polish.interval "366d"`},
+		{name: "minutes are not a unit", raw: `{"preferences_maintenance": {"polish": {"interval": "90m"}}}`, wantEvery: 24 * time.Hour, wantWarning: `invalid preferences_maintenance.polish.interval "90m"`},
+		{name: "zero", raw: `{"preferences_maintenance": {"polish": {"interval": "0h"}}}`, wantEvery: 24 * time.Hour, wantWarning: `invalid preferences_maintenance.polish.interval "0h"`},
+		{name: "negative", raw: `{"preferences_maintenance": {"polish": {"interval": "-1d"}}}`, wantEvery: 24 * time.Hour, wantWarning: `invalid preferences_maintenance.polish.interval "-1d"`},
+		{name: "a fraction", raw: `{"preferences_maintenance": {"polish": {"interval": "1.5d"}}}`, wantEvery: 24 * time.Hour, wantWarning: `invalid preferences_maintenance.polish.interval "1.5d"`},
+		{name: "no unit", raw: `{"preferences_maintenance": {"polish": {"interval": "24"}}}`, wantEvery: 24 * time.Hour, wantWarning: `invalid preferences_maintenance.polish.interval "24"`},
+		{name: "words", raw: `{"preferences_maintenance": {"polish": {"interval": "daily"}}}`, wantEvery: 24 * time.Hour, wantWarning: `invalid preferences_maintenance.polish.interval "daily"`},
+		{name: "past a year", raw: `{"preferences_maintenance": {"polish": {"interval": "366d"}}}`, wantEvery: 24 * time.Hour, wantWarning: `invalid preferences_maintenance.polish.interval "366d"`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

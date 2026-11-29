@@ -122,6 +122,10 @@ func (s *advisingStore) AutoPolishLabel() string {
 	return s.AutoPolishSummary(s.maintenance)
 }
 
+func (s *advisingStore) AutoPolishTip() string {
+	return s.Store.AutoPolishTip(s.maintenance)
+}
+
 // loginCommand is the login of the adviser's CLI, or nil without one.
 func (s *advisingStore) loginCommand() *exec.Cmd {
 	adviser, problem := s.current()

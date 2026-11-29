@@ -29,6 +29,9 @@ type Curator interface {
 	// AutoPolishLabel says when auto polish runs next, such as "next in
 	// 5h", or "off".
 	AutoPolishLabel() string
+	// AutoPolishTip suggests turning auto polish on while it is off and
+	// has rules to polish, or is "".
+	AutoPolishTip() string
 	// AdviserSetup is what the AI and model picker starts from: the
 	// advisers Advise and Polish run (zero when there is none) and the
 	// adviser CLIs installed.

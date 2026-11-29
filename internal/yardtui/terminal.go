@@ -206,7 +206,7 @@ func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struc
 	}
 	s.model.adviser, s.model.polishAdviser, s.model.installedHosts = c.AdviserSetup()
 	s.model.polishAdviserLabel, _ = c.PolishAdviserLabel()
-	s.model.autoPolishLabel = c.AutoPolishLabel()
+	s.model.autoPolishLabel, s.model.autoPolishTip = c.AutoPolishLabel(), c.AutoPolishTip()
 	for {
 		// A click hits the frame it was made on: the one drawn at this size.
 		width, height := size()

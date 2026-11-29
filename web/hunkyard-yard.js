@@ -295,7 +295,7 @@
     return checks + guards;
   }
 
-  var CHECK_LABELS = { ok: 'Passing', warn: 'Warning', fail: 'Failing' };
+  var CHECK_LABELS = { ok: 'Passing', info: 'Suggestion', warn: 'Warning', fail: 'Failing' };
 
   var CHECK_ORDER = { fail: 0, warn: 1 };
 

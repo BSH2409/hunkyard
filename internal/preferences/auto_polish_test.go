@@ -55,7 +55,8 @@ func noModelCall(t *testing.T) adviceRunner {
 }
 
 var (
-	polishOn  = config.AutoPolish{}
+	autoOn    = true
+	polishOn  = config.AutoPolish{Auto: &autoOn}
 	claudeSet = config.PreferencesAdviser{Host: "claude"}
 )
 
@@ -325,7 +326,7 @@ func TestAutoPolishSchedule(t *testing.T) {
 	s, _, _ := polishStore(t)
 	now := movableClock(s, autoPolishStart)
 	fakeLookPath(t, "claude")
-	every12h := config.AutoPolish{Interval: "12h"}
+	every12h := config.AutoPolish{Auto: &autoOn, Interval: "12h"}
 	prompts := []string{}
 	fakeAdvice(t, answering(t, &prompts, `PROPOSALS: {"proposals":[]}`))
 	if report := s.runAutoPolish(context.Background(), every12h, claudeSet, autoPolishRequest{}); report["status"] != "ran" || report["next_polish_at"] != "2026-08-20T21:00:00Z" {
@@ -485,7 +486,7 @@ func TestMaintainAutoThenPolish(t *testing.T) {
 			fakeLookPath(t, "claude")
 			prompts := []string{}
 			fakeAdvice(t, answering(t, &prompts, `PROPOSALS: {"proposals":[]}`))
-			result, err := s.runMaintenanceAndPolish(context.Background(), config.Config{PreferencesMaintenance: claudeMaintenance, PreferencesAdviser: claudeSet}, false, tc.runner(t, s), autoPolishRequest{})
+			result, err := s.runMaintenanceAndPolish(context.Background(), config.Config{PreferencesMaintenance: config.PreferencesMaintenance{Host: "claude", Polish: polishOn}, PreferencesAdviser: claudeSet}, false, tc.runner(t, s), autoPolishRequest{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -555,7 +556,7 @@ func TestAutoPolishStateRoundTrips(t *testing.T) {
 
 func TestAutoPolishDueAndNext(t *testing.T) {
 	now := autoPolishStart
-	on := config.PreferencesMaintenance{Host: "claude"}
+	on := config.PreferencesMaintenance{Host: "claude", Polish: polishOn}
 	off := false
 	tests := []struct {
 		name     string
@@ -586,7 +587,7 @@ func TestAutoPolishDueAndNext(t *testing.T) {
 
 func TestMaintainAutoPolishCLI(t *testing.T) {
 	s, _, _ := polishStore(t)
-	writeGlobalConfig(t, `{"preferences_maintenance":{"host":"claude"},"preferences_adviser":{"host":"claude"}}`)
+	writeGlobalConfig(t, `{"preferences_maintenance":{"host":"claude","polish":{"auto":true}},"preferences_adviser":{"host":"claude"}}`)
 	fakeLookPath(t, "claude")
 	// Maintenance has nothing to do here; should it run its CLI anyway, it
 	// finds none rather than a real one.
@@ -645,7 +646,7 @@ func TestAutoPolishInStatusDoctorAndStatusline(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	movableClock(s, now)
 	last, next := now.Add(-time.Hour).Format(time.RFC3339), now.Add(23*time.Hour).Format(time.RFC3339)
-	maintenance := config.PreferencesMaintenance{Host: "claude"}
+	maintenance := config.PreferencesMaintenance{Host: "claude", Polish: polishOn}
 	check := func(t *testing.T) map[string]any {
 		t.Helper()
 		for _, c := range s.doctor()["checks"].([]map[string]any) {
@@ -673,7 +674,7 @@ func TestAutoPolishInStatusDoctorAndStatusline(t *testing.T) {
 		t.Fatalf("auto polish shown without maintenance: %v %q", c, statusline(t))
 	}
 
-	writeGlobalConfig(t, `{"preferences_maintenance":{"host":"claude"}}`)
+	writeGlobalConfig(t, `{"preferences_maintenance":{"host":"claude","polish":{"auto":true}}}`)
 	if c := check(t); c["status"] != "ok" || c["detail"] != "every 1d, not run yet, next due now" {
 		t.Errorf("not run yet: %v", c)
 	}
@@ -713,12 +714,23 @@ func TestAutoPolishInStatusDoctorAndStatusline(t *testing.T) {
 		t.Errorf("summary %q", summary)
 	}
 
-	writeGlobalConfig(t, `{"preferences_maintenance":{"host":"claude","polish":{"auto":false,"interval":"7d"}}}`)
-	if c := check(t); c["status"] != "ok" || !strings.HasPrefix(textField(c["detail"]), "auto polish is off") {
-		t.Errorf("off: %v", c)
+	// Off, by default or by choice: no schedule anywhere, and while there
+	// is work the tip, as information rather than a warning.
+	for _, body := range []string{`{"preferences_maintenance":{"host":"claude"}}`, `{"preferences_maintenance":{"host":"claude","polish":{"auto":false,"interval":"7d"}}}`} {
+		writeGlobalConfig(t, body)
+		if c := check(t); c["status"] != "info" || c["detail"] != autoPolishTipText {
+			t.Errorf("off (%s): %v", body, c)
+		}
+		if line := statusline(t); strings.Contains(line, "polish") || strings.Contains(line, "Tip") {
+			t.Errorf("statusline %q", line)
+		}
+		if status, err := s.status(); err != nil || record(status["auto_polish"])["enabled"] != false || record(status["auto_polish"])["next"] != "off" {
+			t.Errorf("status %v %v", status["auto_polish"], err)
+		}
 	}
-	if line := statusline(t); strings.Contains(line, "polish") {
-		t.Errorf("statusline %q", line)
+	saved(t, autoPolishRun{LastPolishAt: last, NextPolishAt: next, ChangedSince: now.Add(time.Hour).Format(time.RFC3339), Outcome: "success"})
+	if c := check(t); c["status"] != "ok" || c["detail"] != "auto polish is off" {
+		t.Errorf("off with nothing to polish: %v", c)
 	}
 	if summary := s.AutoPolishSummary(config.PreferencesMaintenance{Host: "claude", Polish: config.AutoPolish{Auto: &[]bool{false}[0]}}); summary != "off" {
 		t.Errorf("summary %q", summary)
@@ -731,8 +743,8 @@ func TestSessionStartStartsMaintenanceWhenPolishIsDue(t *testing.T) {
 		next         string
 		want         bool
 	}{
-		{name: "due", config: `{"preferences_maintenance":{"host":"claude"}}`, want: true},
-		{name: "not due", config: `{"preferences_maintenance":{"host":"claude"}}`, next: "2099-01-01T00:00:00Z"},
+		{name: "due", config: `{"preferences_maintenance":{"host":"claude","polish":{"auto":true}}}`, want: true},
+		{name: "not due", config: `{"preferences_maintenance":{"host":"claude","polish":{"auto":true}}}`, next: "2099-01-01T00:00:00Z"},
 		{name: "off", config: `{"preferences_maintenance":{"host":"claude","polish":{"auto":false}}}`},
 		{name: "maintenance off", config: `{}`},
 	}

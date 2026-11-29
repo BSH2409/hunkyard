@@ -44,9 +44,9 @@ var (
 // packed into as few lines as fit, the keys that move and open the menu
 // with the ones that apply anywhere, then the keys that mark rows and the
 // actions that work on marks, and last the advisers auto resolve
-// and Polish run, when auto polish runs next, and the store generation
-// the Yard shows.
-func helpLines(width int, generation, adviser, polishAdviser, autoPolish string) []line {
+// and Polish run, when auto polish runs next with the tip to turn it on
+// while it is off, and the store generation the Yard shows.
+func helpLines(width int, generation, adviser, polishAdviser, autoPolish, autoPolishTip string) []line {
 	lines := helpSection("Move", moveHints, width)
 	for _, on := range helpSections {
 		hints := []keyHint{}
@@ -61,6 +61,9 @@ func helpLines(width int, generation, adviser, polishAdviser, autoPolish string)
 	lines = slices.Concat(lines, helpSection("Select", selectHints, width), helpSection("Marked", batchHints(), width))
 	// Last, so a screen too short for help loses them first.
 	lines = append(lines, nil, dim(" auto resolve: "+cmp.Or(adviser, "none")), dim(" polish: "+cmp.Or(polishAdviser, "none")), dim(" auto polish: "+cmp.Or(autoPolish, "off")))
+	for _, text := range wrap(autoPolishTip, width-2) {
+		lines = append(lines, dim(" "+text))
+	}
 	if generation != "" {
 		lines = append(lines, dim(" generation "+generation))
 	}
