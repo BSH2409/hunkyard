@@ -1,6 +1,5 @@
-// What the view selects from the inventory, and which keys apply to it.
-// Shared by the key reducer (model.ts) and the drawing (lines.ts); mirrors
-// internal/yardtui/model.go and hints.go.
+// What the view selects from the inventory, and why a rule refuses a key.
+// Shared by the reducers and the drawing; mirrors internal/yardtui/model.go.
 
 import type { Form, Inventory, InventoryObservation, InventoryRule, Mode, Scope, StatusFilter, Suggestion, ViewState } from '../types'
 
@@ -22,35 +21,6 @@ export const STATUS_FILTERS: { name: StatusFilter; matches: (rule: InventoryRule
   { name: 'retired', matches: rule => !isLive(rule) },
   { name: 'all', matches: () => true },
 ]
-
-/** The keys a rule takes, in hint order; ' ' is space. */
-export const RULE_KEYS = ['a', 'g', 'e', 's', 'p', 'x', 'u', ' ', 'm']
-
-export const RULE_KEY_LABELS: Record<string, string> = {
-  a: 'accept',
-  g: 'rescope',
-  e: 'edit',
-  s: 'surfaces',
-  p: 'pin',
-  x: 'retire',
-  u: 'restore',
-  ' ': 'mark',
-  m: 'merge',
-}
-
-/** The keys each inbox kind takes; `A` asks Claude about any of them. */
-export const INBOX_KEYS: { kind: Suggestion['kind']; key: string; label: string }[] = [
-  { kind: 'conflict', key: 'c', label: 'keep selected' },
-  { kind: 'conflict', key: 'tab', label: 'next member' },
-  { kind: 'duplicate', key: 'm', label: 'merge' },
-  { kind: 'duplicate', key: 'd', label: 'keep separate' },
-  { kind: 'observation', key: 'n', label: 'new rule' },
-  { kind: 'observation', key: 'i', label: 'ignore' },
-  { kind: 'stale_candidate', key: 'a', label: 'accept' },
-  { kind: 'stale_candidate', key: 'x', label: 'retire' },
-]
-
-export const ASK_KEY = { key: 'A', label: 'ask Claude' }
 
 export const KIND_LABELS: Record<string, string> = {
   conflict: 'CONFLICT',
@@ -115,17 +85,15 @@ export function repoShortName(repoKey: string): string {
 
 export const sortedUnique = (values: readonly string[]) => [...new Set(values)].sort()
 
-/** A space is shown as the word. */
-export const keyDisplay = (key: string) => (key === ' ' ? 'space' : key)
-
 /** Modes whose keys type into the draft. */
 export const TEXT_MODES = new Set<Mode>(['search', 'editDirective', 'mergeDirective', 'newRuleDirective'])
 
 /** Modes that show a surfaces checklist. */
 export const SURFACE_MODES = new Set<Mode>(['surfaces', 'newRuleSurfaces'])
 
-/** How many options the open chooser has. */
+/** How many options the open chooser has; a confirmation has Yes and No. */
 export function choiceCount(mode: Mode, form: Form): number {
+  if (mode === 'confirm') return 2
   if (mode === 'mergeRetain') return form.members.length
   if (SURFACE_MODES.has(mode)) return form.options.length
   return form.scopes.length

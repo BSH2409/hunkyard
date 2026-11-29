@@ -1,8 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, ProcessRunResult, Register } from 'claude-code'
 
-import type { Inventory, KeyEntry, Op, YardProps } from '../types'
-import { EMPTY_INVENTORY, argvOf, askPromptOf, errorLinesOf, initialView, linesOf, parseInventory, reconcile, reduceKey } from './model'
+import type { InputEntry, Inventory, Op, ViewState, YardProps } from '../types'
+import { EMPTY_INVENTORY, argvOf, askPromptOf, clicked, errorLinesOf, initialView, linesOf, parseInventory, reconcile, reduceKey, scrolled } from './model'
 
 type $ = EngineInterface
 
@@ -13,12 +13,16 @@ const ASK_GONE = 'This inbox item is gone; press r to reload.'
 const ASKED = 'Asked Claude about this inbox item.'
 
 const inventoryA = atom({ plugin: 'hunkyard-yard', key: 'inventory' } as const, EMPTY_INVENTORY)
-const viewA = atom({ plugin: 'hunkyard-yard', key: 'view' } as const, initialView())
+const viewA = atom({ plugin: 'hunkyard-yard', key: 'view' } as const, initialView(), { shape: 'view-2' })
 const isOpenA = atom({ plugin: 'hunkyard-yard', key: 'isOpen' } as const, false)
 const errorA = atom({ plugin: 'hunkyard-yard', key: 'error' } as const, null as string | null)
 const keySeqA = atom({ plugin: 'hunkyard-yard', key: 'keySeq' } as const, 0)
 
 let hunkyardBin = 'hunkyard'
+
+// The size the pane's lines were last drawn at: a click or a notch of the
+// wheel means what is drawn on that cell of the screen the person saw.
+let drawn = { columns: 0, rows: 0 }
 
 // Keys, commands and loads run one at a time in the order they arrived, so a
 // key never meets an inventory older than the command before it.
@@ -104,32 +108,42 @@ function ask($: $, inventory: Inventory, suggestionKey: string) {
   )
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const isCell = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
+
+/** One entry of a post as InputEntry spells it, or null for anything else. */
+function inputOf(entry: unknown): InputEntry | null {
+  if (!isRecord(entry) || !Number.isSafeInteger(entry.seq) || (entry.seq as number) <= 0) {
+    return null
+  }
+  const seq = entry.seq as number
+  const { key, click } = entry
+  if (typeof key === 'string' && key !== '' && click === undefined) {
+    return { seq, key }
+  }
+  if (key === undefined && isRecord(click) && isCell(click.x) && isCell(click.y)) {
+    return { seq, click: { x: click.x, y: click.y } }
+  }
+  return null
+}
+
 /** The well-formed entries of a `{ type: 'keys', keys }` post, in sequence order; [] for any other post. */
-function keyEntriesOf(data: unknown): KeyEntry[] {
-  const { type, keys } = (typeof data === 'object' && data !== null ? data : {}) as { type?: unknown; keys?: unknown }
-  if (type !== 'keys' || !Array.isArray(keys)) {
+function inputEntriesOf(data: unknown): InputEntry[] {
+  if (!isRecord(data) || data.type !== 'keys' || !Array.isArray(data.keys)) {
     return []
   }
-  return keys
-    .filter((entry): entry is KeyEntry => {
-      const { seq, key } = (typeof entry === 'object' && entry !== null ? entry : {}) as { seq?: unknown; key?: unknown }
-      return Number.isSafeInteger(seq) && (seq as number) > 0 && typeof key === 'string' && key !== ''
-    })
-    .map(({ seq, key }) => ({ seq, key }))
+  return data.keys
+    .map(inputOf)
+    .filter((entry): entry is InputEntry => entry !== null)
     .sort((a, b) => a.seq - b.seq)
     .filter((entry, at, sorted) => at === 0 || sorted[at - 1]!.seq !== entry.seq)
 }
 
-async function onKey($: $, key: string) {
-  // With no inventory read, only a reload means anything.
-  if ((await read($, errorA)) !== null) {
-    if (key === 'r') {
-      await load($)
-    }
-    return
-  }
+/** Applies what decide makes of the view and runs the operation it decided. */
+async function apply($: $, decide: (view: ViewState, inventory: Inventory) => { view: ViewState; op: Op | null }) {
   const inventory = await read($, inventoryA)
-  const { view, op } = reduceKey(await read($, viewA), inventory, key)
+  const { view, op } = decide(await read($, viewA), inventory)
   await update($, viewA, () => view)
   if (!op) {
     return
@@ -141,6 +155,22 @@ async function onKey($: $, key: string) {
   } else {
     await runOp($, op)
   }
+}
+
+async function onInput($: $, entry: InputEntry) {
+  // With no inventory read, only a reload means anything.
+  if ((await read($, errorA)) !== null) {
+    if ('key' in entry && entry.key === 'r') {
+      await load($)
+    }
+    return
+  }
+  if ('key' in entry) {
+    await apply($, (view, inventory) => reduceKey(view, inventory, entry.key))
+    return
+  }
+  const { columns, rows } = drawn
+  await apply($, (view, inventory) => clicked(view, inventory, entry.click.x, entry.click.y, columns, rows))
 }
 
 export const register: Register = (on, options) => {
@@ -186,19 +216,36 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.message', { requestId: PANE }, async ($, e) => {
-    const entries = keyEntriesOf(e.data)
+    const entries = inputEntriesOf(e.data)
     if (entries.length === 0) {
       return {}
     }
-    // Acknowledged on receipt, before the keys run, so a slow command does not
-    // hold the client's resends. update retries on a concurrent write, and the
-    // run that lands decides which entries are new.
-    let fresh: KeyEntry[] = []
+    // Acknowledged on receipt, before the entries run, so a slow command does
+    // not hold the client's resends. update retries on a concurrent write, and
+    // the run that lands decides which entries are new.
+    let fresh: InputEntry[] = []
     await update($, keySeqA, seen => {
       fresh = entries.filter(entry => entry.seq > seen)
       return Math.max(seen, entries.at(-1)!.seq)
     })
-    await Promise.all(fresh.map(entry => serially(() => onKey($, entry.key))))
+    await Promise.all(fresh.map(entry => serially(() => onInput($, entry))))
+    return {}
+  })
+
+  // The wheel over the pane. The lines always fit the body, so the window
+  // never moves: a notch over the list moves the selection instead, in turn
+  // with the keys and clicks before it.
+  on('ui.scroll', { requestId: PANE }, async ($, e) => {
+    const { pointer, by } = e
+    const delta = Math.trunc(by)
+    if (pointer && e.origin.kind === 'person' && delta !== 0) {
+      await serially(async () => {
+        if ((await read($, errorA)) === null) {
+          const { columns, rows } = drawn
+          await apply($, (view, inventory) => scrolled(view, inventory, pointer.column, pointer.row, delta, columns, rows))
+        }
+      })
+    }
     return {}
   })
 
@@ -212,10 +259,12 @@ export const register: Register = (on, options) => {
     const rows = Math.max(1, e.props.scroll.bodyRows)
     const error = await read($, errorA)
     const view = await read($, viewA)
-    // Escape gives the keys back to the prompt, so a form gets a cancel button on its own row.
-    const canCancel = error === null && view.form !== null && rows > 1
-    const lines = error !== null ? errorLinesOf(error, columns, rows) : linesOf(view, await read($, inventoryA), columns, canCancel ? rows - 1 : rows)
-    const props: YardProps = { lines, canCancel, ackSeq: await read($, keySeqA) }
+    // Escape gives the keys back to the prompt, so whatever Escape leaves gets a button on its own row.
+    const escapeButton = error !== null || rows <= 1 ? null : view.form !== null ? 'cancel' : view.mode === 'menu' || view.mode === 'help' ? 'close' : null
+    const lineRows = escapeButton ? rows - 1 : rows
+    drawn = { columns, rows: lineRows }
+    const lines = error !== null ? errorLinesOf(error, columns, rows) : linesOf(view, await read($, inventoryA), columns, lineRows)
+    const props: YardProps = { lines, escapeButton, ackSeq: await read($, keySeqA) }
     return <Client key="yard" module="./client.tsx" props={props} width={columns} height={rows} />
   })
 }

@@ -1,13 +1,14 @@
 import type { ClientKeyEvent, ClientSurface } from 'claude-code'
 
-import type { KeyEntry, YardProps } from '../types'
+import type { InputEntry, YardProps } from '../types'
 
 // The Yard pane's region. It draws the lines the hooks module computed and
-// posts each key, named as the model's KeyName names it; the hooks module
-// owns the view and the inventory.
+// posts each key, named as the model's KeyName names it, and each press of
+// the primary button on a line; the hooks module owns the view and the
+// inventory, and hit-tests a press against the lines it drew.
 //
 // A post reaches the hooks module once per frame at most, and a later post
-// replaces one not yet delivered. So every post carries every key not yet
+// replaces one not yet delivered. So every post carries every entry not yet
 // acknowledged, numbered; the hooks module applies the numbers it has not
 // seen and hands back the highest as `ackSeq`.
 
@@ -15,6 +16,8 @@ import type { KeyEntry, YardProps } from '../types'
 const NAMED: Record<string, string> = {
   up: 'up',
   down: 'down',
+  left: 'left',
+  right: 'right',
   pageup: 'pgup',
   pagedown: 'pgdn',
   home: 'home',
@@ -33,7 +36,7 @@ const NAMED: Record<string, string> = {
 const CONTROL: Record<string, string> = { '\r': 'enter', '\n': 'enter', '\t': 'tab', '\x7f': 'backspace', '\b': 'backspace' }
 
 /** Host key names the model has no use for; passed on, they would read as pasted text. */
-const IGNORED = /^(left|right|insert|f\d{1,2})$/
+const IGNORED = /^(insert|f\d{1,2})$/
 
 /** The model's name for a key, or null for a key the model takes no part in. */
 function keyNameOf(event: ClientKeyEvent): string | null {
@@ -48,9 +51,9 @@ function keyNameOf(event: ClientKeyEvent): string | null {
   return key
 }
 
-type Outbox = { pending: KeyEntry[]; nextSeq: number }
+type Outbox = { pending: InputEntry[]; nextSeq: number }
 
-// Each instance's keys not yet acknowledged, by its surface (the same object
+// Each instance's entries not yet acknowledged, by its surface (the same object
 // on every call). Kept here, not in setState: a setState made while drawing
 // is ignored, and two keys inside one frame must both see the first's entry.
 const outboxes = new WeakMap<ClientSurface, Outbox>()
@@ -67,14 +70,20 @@ function outboxOf(surface: ClientSurface, ackSeq: number): Outbox {
 export default function Yard(props: YardProps, surface: ClientSurface) {
   const { Box, Text, Button } = surface.elements
   const outbox = outboxOf(surface, props.ackSeq)
-  const send = (key: string) => {
-    outbox.pending.push({ seq: outbox.nextSeq, key })
+  const send = (input: { key: string } | { click: { x: number; y: number } }) => {
+    outbox.pending.push({ seq: outbox.nextSeq, ...input })
     outbox.nextSeq += 1
     surface.post({ type: 'keys', keys: outbox.pending.map(entry => ({ ...entry })) })
   }
   surface.onKey(event => {
     const key = keyNameOf(event)
-    if (key !== null) send(key)
+    if (key !== null) send({ key })
+  })
+  // The rows under the lines hold the button, whose press is its own.
+  surface.onPointer(event => {
+    if (event.type === 'down' && event.button === 'left' && event.x >= 0 && event.y >= 0 && event.y < props.lines.length) {
+      send({ click: { x: event.x, y: event.y } })
+    }
   })
   return (
     <Box flexDirection="column">
@@ -83,7 +92,7 @@ export default function Yard(props: YardProps, surface: ClientSurface) {
           {line.text === '' ? ' ' : line.text}
         </Text>
       ))}
-      {props.canCancel ? <Button key="cancel" label="cancel" dimColor onPress={() => send('esc')} /> : null}
+      {props.escapeButton ? <Button key="esc" label={props.escapeButton} dimColor onPress={() => send({ key: 'esc' })} /> : null}
     </Box>
   )
 }

@@ -4,6 +4,7 @@
 
 import type { Inventory, InventoryRule, Op, Suggestion } from '../types'
 import { KIND_LABELS, observationById, repoShortName, ruleById, scopeName } from './selection'
+import { plural } from './text'
 
 const scopeFlags = (scope: 'global' | 'repository', repoKey?: string) => ['--scope', scope, ...(scope === 'repository' && repoKey ? ['--repo-key', repoKey] : [])]
 
@@ -36,8 +37,6 @@ export function argvOf(op: Exclude<Op, { type: 'ask' | 'reload' }>): string[] {
 // ── Asking Claude ───────────────────────────────────────────────────────
 
 const ASK_RULE = 'Do not run hunkyard preferences commands that change rules; I will apply your recommendation in the Yard pane.'
-
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`
 
 function ruleSummary(rule: InventoryRule): string {
   const scope = rule.scope_kind === 'global' ? 'global' : `repository ${repoShortName(rule.repo_key ?? '')}`

@@ -1,131 +1,7 @@
-import type { JsonValue, On, RenderPropsOf } from 'claude-code'
+import type { JsonValue } from 'claude-code'
 import { describe, expect, test } from 'claude-code/testing'
 
-const PANE_PROPS: RenderPropsOf['Pane'] = {
-  title: 'Yard',
-  isFocused: true,
-  bodyColumns: 48,
-  placement: 'dock',
-  scroll: { offset: 0, bodyRows: 30 },
-  view: {},
-}
-
-const MOUNT = {
-  plugin: 'hunkyard-yard',
-  surface: 'terminal',
-  component: 'Pane',
-  requestId: 'hunkyard-yard',
-  props: PANE_PROPS,
-  viewport: { columns: 160, rows: 40 },
-} as const
-
-const SESSION = { surface: 'terminal', isInteractive: true, cwd: '/work' } as const
-
-const TURN = { answer: '', durationMs: 1, isAborted: false, turnId: 't-1', reason: 'answer' } as const
-
-const yard = (args = '') => ({ command: 'yard', args, origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 160 } }) as const
-
-const RULE = {
-  origin: 'user',
-  scope_kind: 'global',
-  surfaces: ['testing'],
-  is_pinned: false,
-  is_accepted: false,
-  is_editable: true,
-  observations: 2,
-  sessions: 1,
-  repositories: 1,
-  explicit: 0,
-  examples: [],
-  conflicts_with: [],
-  guard_ids: [],
-  created_at: '2026-10-01T00:00:00Z',
-  updated_at: '2026-10-01T00:00:00Z',
-}
-
-// The Rules tab lists rule_cand first; the inbox opens on the duplicate.
-const INVENTORY = {
-  generation_id: 'g-1',
-  rules: [
-    { ...RULE, id: 'rule_cand', directive: 'Name test helpers after what they check.', status: 'candidate' },
-    { ...RULE, id: 'rule_dup1', directive: 'Keep test files out of commits.', status: 'active' },
-    { ...RULE, id: 'rule_dup2', directive: 'Leave test files out of commits.', status: 'candidate' },
-  ],
-  observations: [],
-  suggestions: [
-    {
-      kind: 'duplicate',
-      key: 'duplicate:1',
-      rule_ids: ['rule_dup1', 'rule_dup2'],
-      retain_id: 'rule_dup1',
-      scope_kind: 'global',
-      reason: 'These 2 rules have similar directives: merge them or keep them separate.',
-    },
-    { kind: 'stale_candidate', key: 'stale_candidate:1', rule_ids: ['rule_cand'], reason: 'Untouched for 31 days.', age_days: 31 },
-  ],
-  repositories: [],
-  surfaces: ['naming', 'testing'],
-  core_load: [],
-}
-
-type Reply = { exitCode: number; stdout: string; stderr?: string }
-
-const LISTED: Reply = { exitCode: 0, stdout: JSON.stringify(INVENTORY) }
-const DONE: Reply = { exitCode: 0, stdout: JSON.stringify({ status: 'success', action: 'accepted', rule_id: 'rule_cand', generation_id: 'g-2' }) }
-
-/** Stands for the engine: answers hunkyard runs with reply, or refuses to start them with 'missing'. */
-function world(on: On, reply: (argv: readonly string[]) => Reply | 'missing' | Promise<Reply> = argv => (argv[2] === 'list' ? LISTED : DONE)) {
-  const runs: string[][] = []
-  const toasts: string[] = []
-  const submitted: string[] = []
-  on('session.start', ($, e) => ({ cwd: e.cwd }))
-  on('command.register', ($, e) => ({ value: { command: e.name } }))
-  on('process.run', async ($, e) => {
-    runs.push([...e.argv])
-    const answer = await reply(e.argv)
-    if (answer === 'missing') return { deny: 'no such file or directory' }
-    return { value: { exitCode: answer.exitCode, stdout: answer.stdout, stderr: answer.stderr ?? '', isStdoutTruncated: false, isStderrTruncated: false } }
-  })
-  on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('ui.close', () => ({ value: undefined }))
-  on('ui.toast', ($, e) => {
-    toasts.push(e.text)
-    return { value: undefined }
-  })
-  on('prompt.submit', ($, e) => {
-    submitted.push(e.text)
-    return { text: e.text }
-  })
-  on('turn.complete', () => ({ text: '' }))
-  return { runs, toasts, submitted }
-}
-
-function textOf(tree: unknown): string {
-  if (typeof tree === 'string' || typeof tree === 'number') return String(tree)
-  if (Array.isArray(tree)) return tree.map(textOf).join('')
-  if (typeof tree !== 'object' || !tree) return ''
-  const props = Reflect.get(tree, 'props') as Record<string, unknown> | undefined
-  const label = typeof props?.label === 'string' ? props.label : ''
-  const kids = Reflect.get(tree, 'children') ?? props?.children ?? []
-  return `${label}${textOf(kids)}${Reflect.get(tree, 'type') === 'Text' ? '\n' : ''}`
-}
-
-const verbs = (runs: string[][]) => runs.map(argv => argv.slice(2).join(' '))
-
-type Posting = { post: (data: JsonValue, scope?: { in?: string }) => Promise<void> }
-
-// Sequence numbers only ever grow, so each test's keys are new to its pane.
-let lastSeq = 0
-
-/** Posts keys as the client does, each with the next sequence number. */
-const press = (ui: Posting, ...keys: string[]) => ui.post({ type: 'keys', keys: keys.map(key => ({ seq: ++lastSeq, key })) }, { in: 'yard' })
-
-/** The acknowledged sequence number the pane hands its client. */
-async function ackSeqOf(ui: { drawn: () => Promise<unknown> }): Promise<unknown> {
-  const client = await ui.drawn()
-  const props = Reflect.get(client as object, 'props') as { props?: { ackSeq?: unknown } } | undefined
-  return props?.props?.ackSeq
-}
+import { DONE, LISTED, MOUNT, PANE_PROPS, type Posting, type Reply, SESSION, TURN, ackSeqOf, press, textOf, verbs, world, yard } from './harness'
 
 describe('/yard', () => {
   test('opens the pane on the inbox after listing the inventory', async ($, on) => {
@@ -419,7 +295,7 @@ describe('the client', () => {
     await ui.key({ key: '2', in: 'yard' })
     await ui.key({ key: 'g', in: 'yard' })
     expect(textOf(await ui.drawn({ in: 'yard' }))).toContain('Rescope')
-    await ui.press({ key: 'cancel' })
+    await ui.press({ key: 'esc' })
     const drawn = textOf(await ui.drawn({ in: 'yard' }))
     expect(drawn).not.toContain('Rescope')
     expect(drawn).not.toContain('cancel')
@@ -441,5 +317,145 @@ describe('the client', () => {
     drawn = textOf(await ui.drawn({ in: 'yard' }))
     expect(drawn).not.toContain('Edit directive')
     expect(runs).toHaveLength(1)
+  })
+})
+
+describe('the pointer', () => {
+  type Entry = { seq: number; key: string } | { seq: number; click: { x: number; y: number } }
+  const post = (ui: Posting, entries: Entry[]) => ui.post({ type: 'keys', keys: entries }, { in: 'yard' })
+  const WIDE = { ...MOUNT, props: { ...PANE_PROPS, bodyColumns: 100 } }
+  const wheel = (row: number, by: number, pointer = true) =>
+    ({
+      component: 'Pane',
+      requestId: 'hunkyard-yard',
+      offset: 0,
+      by,
+      bodyRows: 30,
+      contentRows: 30,
+      origin: { kind: 'person' },
+      ...(pointer ? { pointer: { column: 5, row } } : {}),
+    }) as const
+
+  test('a post mixing keys and clicks applies them in order, once', async ($, on) => {
+    const { runs } = world(on)
+    await $.session.start(SESSION)
+    await $.command.run(yard())
+    const ui = await $.ui.mount(MOUNT)
+    // The Rules tab draws the header, the filters, then rule_cand, rule_dup1, rule_dup2.
+    const entries: Entry[] = [
+      { seq: 1, key: '2' },
+      { seq: 2, click: { x: 5, y: 4 } },
+      { seq: 3, key: 'p' },
+    ]
+    await post(ui, entries)
+    await post(ui, entries)
+    expect(verbs(runs)).toEqual(['list --json', 'pin rule_dup2 --json', 'list --json'])
+    expect(await ackSeqOf(ui)).toBe(3)
+  })
+
+  test('malformed click entries are dropped', async ($, on) => {
+    const { runs } = world(on)
+    await $.session.start(SESSION)
+    await $.command.run(yard())
+    const ui = await $.ui.mount(MOUNT)
+    const before = textOf(await ui.drawn({ in: 'yard' }))
+    for (const entry of [
+      { seq: 1, click: { x: -1, y: 2 } },
+      { seq: 1, click: { x: 1.5, y: 2 } },
+      { seq: 1, click: { x: 5 } },
+      { seq: 1, click: { x: '5', y: 2 } },
+      { seq: 1, click: [5, 2] },
+      { seq: 1, click: null },
+      { seq: 1, key: '2', click: { x: 5, y: 2 } },
+      { seq: 1, wheel: { x: 5, y: 2, delta: 1 } },
+      { click: { x: 5, y: 2 } },
+    ] as JsonValue[]) {
+      await ui.post({ type: 'keys', keys: [entry] }, { in: 'yard' })
+    }
+    expect(textOf(await ui.drawn({ in: 'yard' }))).toBe(before)
+    expect(await ackSeqOf(ui)).toBe(0)
+    expect(runs).toHaveLength(1)
+  })
+
+  test('a click uses the size the pane was last drawn at', async ($, on) => {
+    world(on)
+    await $.session.start(SESSION)
+    await $.command.run(yard())
+    const ui = await $.ui.mount(MOUNT)
+    await post(ui, [{ seq: 1, click: { x: 70, y: 2 } }])
+    expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ DUPLICATE/)
+
+    await ui.redraw(WIDE.props)
+    await post(ui, [{ seq: 2, click: { x: 70, y: 2 } }])
+    expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ STALE 31d/)
+  })
+
+  test('a press of the primary button in the client selects the row under it', async ($, on) => {
+    world(on)
+    await $.session.start(SESSION)
+    await $.command.run(yard())
+    const ui = await $.ui.mount(MOUNT)
+    await ui.pointer({ type: 'down', x: 5, y: 2, button: 'right', in: 'yard' })
+    await ui.pointer({ type: 'up', x: 5, y: 2, button: 'left', in: 'yard' })
+    await ui.pointer({ type: 'move', x: 5, y: 2, in: 'yard' })
+    expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ DUPLICATE/)
+    await ui.pointer({ type: 'down', x: 5, y: 2, button: 'left', in: 'yard' })
+    expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ STALE 31d/)
+    expect(await ackSeqOf(ui)).toBe(1)
+  })
+
+  test('the wheel over the list moves the selection three rows', async ($, on) => {
+    world(on)
+    await $.session.start(SESSION)
+    await $.command.run(yard())
+    const ui = await $.ui.mount(MOUNT)
+    await press(ui, '2')
+    await $.ui.scroll(wheel(1, 1))
+    expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ .*Name test helpers/)
+    await $.ui.scroll(wheel(2, 1, false))
+    expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ .*Name test helpers/)
+    await $.ui.scroll(wheel(2, 1))
+    expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ .*Leave test files/)
+    await $.ui.scroll(wheel(2, -1))
+    expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ .*Name test helpers/)
+  })
+
+  test('the close button shows with the menu open and closes it; a press on its row is no click', async ($, on) => {
+    world(on)
+    await $.session.start(SESSION)
+    await $.command.run(yard())
+    const ui = await $.ui.mount(MOUNT)
+    expect(await ui.find({ type: 'Button', in: 'yard' })).toBeUndefined()
+    await ui.key({ key: 'return', in: 'yard' })
+    expect(textOf(await ui.drawn({ in: 'yard' }))).toContain('Keep separate')
+    expect((await ui.find({ type: 'Button', in: 'yard' }))?.props.label).toBe('close')
+
+    await ui.pointer({ type: 'down', x: 2, y: 29, button: 'left', in: 'yard' })
+    expect(textOf(await ui.drawn({ in: 'yard' }))).toContain('Keep separate')
+    await ui.press({ key: 'esc' })
+    expect(textOf(await ui.drawn({ in: 'yard' }))).not.toContain('Keep separate')
+    expect(await ui.find({ type: 'Button', in: 'yard' })).toBeUndefined()
+  })
+
+  test('the close button closes help', async ($, on) => {
+    world(on)
+    await $.session.start(SESSION)
+    await $.command.run(yard())
+    const ui = await $.ui.mount(MOUNT)
+    await ui.key({ key: '?', in: 'yard' })
+    expect(textOf(await ui.drawn({ in: 'yard' }))).toContain('closes help')
+    await ui.press({ key: 'esc' })
+    expect(textOf(await ui.drawn({ in: 'yard' }))).not.toContain('closes help')
+  })
+
+  test("the host's left and right switch tabs", async ($, on) => {
+    world(on)
+    await $.session.start(SESSION)
+    await $.command.run(yard())
+    const ui = await $.ui.mount(MOUNT)
+    await ui.key({ key: 'right', in: 'yard' })
+    expect(textOf(await ui.drawn({ in: 'yard' }))).toContain('[Rules 3]')
+    await ui.key({ key: 'left', in: 'yard' })
+    expect(textOf(await ui.drawn({ in: 'yard' }))).toContain('[Inbox 2]')
   })
 })

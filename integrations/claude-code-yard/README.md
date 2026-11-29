@@ -32,11 +32,25 @@ claude --plugin-dir integrations/claude-code-yard
 
 The pane is one `Client` region. Click it once to give it the keys; Escape
 gives them back to the prompt. Because Escape never reaches the pane, ctrl+g
-leaves a form, and so does the `cancel` button under it. The pane reloads
-the rules after each change and at the end of each of Claude's turns while
-it is open.
+leaves a form and closes the actions menu or help, and so does the button
+under them (`cancel` under a form, `close` under the menu and help). The
+pane reloads the rules after each change and at the end of each of Claude's
+turns while it is open.
 
-The pane opens on the Inbox. Keys on the selected inbox item:
+The pane opens on the Inbox. Each row says what the item is: its kind
+(`STALE` with its age), the scope it touches (the first, and `+1` for each
+other), and the first rule's directive or the observation's words. The
+detail shows each rule of a conflict or duplicate as a block with a dim line
+of its scope, status and how often it was seen.
+
+`enter` opens the actions menu under the selected item's detail: one row per
+action the item takes now, with its key at the right, then a rule and the
+tab's own rows (the filters, Reload, Help). ↑ ↓ move, `enter` runs a row as
+its key would, ctrl+g closes the menu. A conflict has one `Keep:` row per
+rule. A filter row steps through its values and leaves the menu open. The
+keys below work with the menu open too.
+
+Keys on the selected inbox item:
 
 | item | key | does |
 | --- | --- | --- |
@@ -66,10 +80,28 @@ Keys on the selected rule (Rules tab):
 
 Filters on the Rules tab: `t` status, `o` scope, `f` surface, `/` search.
 
-Anywhere: `1` Inbox, `2` Rules, `j` `k` or ↑ ↓ move, pageup pagedown,
-home end, `r` reload, `?` help (any key closes it). In a form, enter
-confirms, `y` / `n` answer a confirmation, and ctrl+g or the `cancel`
-button leaves it.
+Anywhere:
+
+| key | does |
+| --- | --- |
+| `enter` | open the actions menu |
+| `1` `2`, ← → or `h` `l` | Inbox, Rules |
+| `j` `k` or ↑ ↓, pageup pagedown, home end | move |
+| `r` | reload |
+| `?` | help (any key or click closes it) |
+| ctrl+g | leave a form, close the menu or help |
+
+In a form, enter confirms. A confirmation is a Yes / No chooser that opens
+on No: ↑ ↓ and enter choose, `y` and `n` answer at once. ctrl+g or the
+`cancel` button leaves the form.
+
+The pointer does what the keys do. Click a tab to show it, a row to select
+it, and the selected row again to open the menu. Click a rule of a conflict
+to select it, a menu row to run it, a chooser row to select it (click it
+again to choose it), a checklist row to toggle it, and Yes or No to answer.
+A click anywhere closes help; a click elsewhere does nothing and never
+closes a form. The wheel over the list moves the selection three rows a
+notch.
 
 `A` submits a prompt to this session that names the item's rules and asks
 Claude for a recommendation. Claude answers in the conversation and does not
@@ -106,16 +138,23 @@ claude plugin validate integrations/claude-code-yard
 claude plugin test integrations/claude-code-yard
 ```
 
-- `hooks/model.ts` (with `selection.ts`, `lines.ts`, `commands.ts`) is pure:
-  the key reducer, the command line each decision runs, the prompt `A`
-  submits, and the lines the pane draws.
+- `hooks/model.ts` and the modules it gathers are pure: `actions.ts` is the
+  one table of actions that the item keys, the footer, help, the menu and
+  the key reducer (`keys.ts`, with `forms.ts`) all read; `lines.ts` (with
+  `form-lines.ts`) lays the pane out once as its lines and the regions a
+  click can land on; `pointer.ts` hit-tests clicks and the wheel against
+  those regions; `commands.ts` is the command line each decision runs and
+  the prompt `A` submits.
 - `hooks/register.tsx` keeps the inventory and the view in `$.state`, runs
   the commands one at a time in the order the keys arrived, and draws the
   pane as one `<Client module="./client.tsx">`.
-- `hooks/client.tsx` draws the lines and holds the keys the hooks module has
-  not acknowledged yet. Each key gets the next sequence number, and every
-  post carries all of them as `{ type: 'keys', keys: [{ seq, key }, ...] }`:
+- `hooks/client.tsx` draws the lines and holds the keys and clicks the
+  hooks module has not acknowledged yet. Each gets the next sequence number,
+  and every post carries all of them as
+  `{ type: 'keys', keys: [{ seq, key } | { seq, click: { x, y } }, ...] }`:
   a post reaches the hooks module once per frame at most, and a later post
   replaces one not delivered. The hooks module applies only numbers above
   the highest it has seen and hands that number back as the `ackSeq` prop,
-  so each key runs exactly once.
+  so each runs exactly once, in order. It applies a click at the size it
+  last drew the lines at. The wheel reaches the hooks module as the pane's
+  `ui.scroll`, with the cell under the pointer.

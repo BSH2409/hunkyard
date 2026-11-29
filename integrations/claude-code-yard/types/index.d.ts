@@ -78,11 +78,13 @@ export type Tab = 'inbox' | 'rules'
 export type StatusFilter = 'live' | 'candidate' | 'active' | 'core' | 'retired' | 'all'
 
 /**
- * What the keys drive now: the list, the help screen, or one step of a
- * form. `confirm` is the y/n step of a retire, merge or create.
+ * What the keys drive now: the list, the actions menu, the help screen, or
+ * one step of a form. `confirm` is the Yes/No step of a retire, merge or
+ * create.
  */
 export type Mode =
   | 'browse'
+  | 'menu'
   | 'search'
   | 'editDirective'
   | 'surfaces'
@@ -118,7 +120,7 @@ export type Form = {
   options: string[]
   /** The surfaces checklist's checked options, sorted. */
   checked: string[]
-  /** Cursor of the retained, scope and surfaces choosers. */
+  /** Cursor of the retained, scope and surfaces choosers, and of the confirmation: 0 Yes, 1 No. */
   choice: number
   /** merge, create: the directive, once confirmed. */
   directive: string
@@ -145,6 +147,8 @@ export type ViewState = {
   /** Sorted IDs of the rules marked for a merge. */
   marked: string[]
   mode: Mode
+  /** The selected row of the actions menu while it is open. */
+  menuCursor: number
   /** The text field of a search, edit, merge or create form. */
   draft: string
   form: Form | null
@@ -173,6 +177,8 @@ export type Op =
 export type KeyName =
   | 'up'
   | 'down'
+  | 'left'
+  | 'right'
   | 'pgup'
   | 'pgdn'
   | 'home'
@@ -185,15 +191,42 @@ export type KeyName =
 /** One drawn line. `cursor` is the selected row, `dim` is chrome and hints. */
 export type Line = { text: string; tone?: 'cursor' | 'dim' }
 
-/** One key the pane's client posted, numbered so a repeat is recognised. */
-export type KeyEntry = { seq: number; key: string }
+/**
+ * What a click on a region does, as the key or selection it stands for:
+ * `key` presses that key (a tab label, Yes or No); `row` selects that list
+ * row, and on the selected row opens the actions menu; `member` selects that
+ * member of a conflict; `menu` runs that menu row; `choice` selects that row
+ * of a form's chooser (on the selected row, chooses it) or toggles that row
+ * of a checklist.
+ */
+export type Click =
+  | { kind: 'key'; key: string }
+  | { kind: 'row' | 'member' | 'menu' | 'choice'; index: number }
+
+/** Cells `from` to `to` (exclusive) of line `row` where a click means `click`. */
+export type Region = { row: number; from: number; to: number; click: Click }
+
+/** The pane as laid out once: its lines and where they can be clicked. */
+export type Frame = { lines: Line[]; regions: Region[] }
+
+/**
+ * One input the pane's client posted, numbered so a repeat is recognised: a
+ * key, or a press of the primary button on cell x, y of the lines (0 at the
+ * top left). The wheel does not come this way: it reaches the hooks module as
+ * the pane's own `ui.scroll`.
+ */
+export type InputEntry = { seq: number; key: string } | { seq: number; click: { x: number; y: number } }
 
 /** What the hooks module hands the pane's client. */
 export type YardProps = {
   lines: Line[]
-  /** An open form shows a cancel button. */
-  canCancel: boolean
-  /** The highest key sequence number received; the client drops entries up to it. */
+  /**
+   * The label of the button that stands for Escape, which never reaches the
+   * pane: `cancel` under a form, `close` under the menu or help; null when
+   * nothing takes Escape.
+   */
+  escapeButton: 'cancel' | 'close' | null
+  /** The highest input sequence number received; the client drops entries up to it. */
   ackSeq: number
 }
 
@@ -201,11 +234,12 @@ declare module 'claude-code' {
   interface PluginState {
     'hunkyard-yard': {
       inventory: Inventory
-      view: ViewState
+      /** Tagged: a view stored by an older version reads as the initial one. */
+      view: Shaped<ViewState>
       isOpen: boolean
       /** Why the inventory could not be read (a missing binary, a failed list), or null. */
       error: string | null
-      /** The highest key sequence number received from the client; 0 before the first. */
+      /** The highest input sequence number received from the client; 0 before the first. */
       keySeq: number
     }
   }
