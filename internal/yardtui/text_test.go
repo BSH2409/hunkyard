@@ -1,6 +1,7 @@
 package yardtui
 
 import (
+	"maps"
 	"regexp"
 	"slices"
 	"testing"
@@ -53,25 +54,6 @@ func TestTruncate(t *testing.T) {
 	for _, tc := range tests {
 		if got := truncate(tc.text, tc.width); got != tc.want {
 			t.Errorf("truncate(%q, %d) = %q, want %q", tc.text, tc.width, got, tc.want)
-		}
-	}
-}
-
-func TestTail(t *testing.T) {
-	tests := []struct {
-		text  string
-		width int
-		want  string
-	}{
-		{"hello", 10, "hello"},
-		{"hello", 4, "…llo"},
-		{"日本語", 4, "…語"},
-		{"hello", 1, "…"},
-		{"hello", 0, ""},
-	}
-	for _, tc := range tests {
-		if got := tail(tc.text, tc.width); got != tc.want {
-			t.Errorf("tail(%q, %d) = %q, want %q", tc.text, tc.width, got, tc.want)
 		}
 	}
 }
@@ -140,19 +122,85 @@ func TestClip(t *testing.T) {
 
 func TestRender(t *testing.T) {
 	tests := []struct {
-		name string
-		line line
-		want string
+		name  string
+		line  line
+		color bool
+		want  string
 	}{
-		{"plain", plain("abc"), "abc"},
-		{"attribute last", line{{text: "a"}, {text: "b", attr: ansiDim}}, "a" + ansiDim + "b" + ansiReset},
-		{"attribute first", line{{text: "a", attr: ansiReverse}, {text: "b"}}, ansiReverse + "a" + ansiReset + "b" + ansiReset},
-		{"control characters", plain("a\x1b[2Jb\tc\n"), "a [2Jb c "},
+		{"plain", plain("abc"), true, "abc"},
+		{"attribute last", line{{text: "a"}, {text: "b", attr: ansiDim}}, true, "a" + ansiDim + "b" + ansiReset},
+		{"attribute first", line{{text: "a", attr: ansiReverse}, {text: "b"}}, true, ansiReverse + "a" + ansiReset + "b" + ansiReset},
+		{"control characters", plain("a\x1b[2Jb\tc\n"), true, "a [2Jb c "},
+		{"colour on", line{{text: "a", attr: ansiRed + ansiReverse}}, true, ansiRed + ansiReverse + "a" + ansiReset},
+		{"colour off keeps the other attributes", line{{text: "a", attr: ansiRed + ansiReverse}, {text: "b", attr: ansiBold}}, false, ansiReverse + "a" + ansiReset + ansiBold + "b" + ansiReset},
+		{"colour off leaves a colour-only span plain", line{{text: "a", attr: ansiCyan}, {text: "b", attr: ansiYellow}}, false, "ab"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := render(tc.line); got != tc.want {
+			if got := render(tc.line, tc.color); got != tc.want {
 				t.Fatalf("render = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestCollapsed(t *testing.T) {
+	tests := []struct{ text, want string }{
+		{"one  two", "one two"},
+		{"  line one\n\n  line   two\t", "line one line two"},
+		{"", ""},
+	}
+	for _, tc := range tests {
+		if got := collapsed(tc.text); got != tc.want {
+			t.Errorf("collapsed(%q) = %q, want %q", tc.text, got, tc.want)
+		}
+	}
+}
+
+func TestDistinctWords(t *testing.T) {
+	tests := []struct {
+		text, other string
+		want        []string
+	}{
+		{"Refs #<n>: <m> when", "Refs #<n> : <m> when", []string{"#<n>:"}},
+		{"Refs #<n> : <m> when", "Refs #<n>: <m> when", []string{"#<n>", ":"}},
+		{"same words here", "here same words", nil},
+		{"Use tabs.", "Use tabs", []string{"tabs."}},
+	}
+	for _, tc := range tests {
+		got := slices.Sorted(maps.Keys(distinctWords(tc.text, tc.other)))
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("distinctWords(%q, %q) = %q, want %q", tc.text, tc.other, got, tc.want)
+		}
+	}
+}
+
+func TestBoldWords(t *testing.T) {
+	tests := []struct {
+		name  string
+		text  string
+		width int
+		bold  []string
+		want  []string
+	}{
+		{"one line", "aa bb cc", 20, []string{"bb"}, []string{"aa " + ansiBold + "bb" + ansiReset + " cc" + ansiReset}},
+		{"after wrapping", "aa bb cc dd", 5, []string{"cc"}, []string{"aa bb", ansiBold + "cc" + ansiReset + " dd" + ansiReset}},
+		{"a broken word stays bold", "abcdefgh xy", 3, []string{"abcdefgh"}, []string{ansiBold + "abc" + ansiReset, ansiBold + "def" + ansiReset, ansiBold + "gh" + ansiReset, "xy"}},
+		{"nothing bold", "aa bb", 20, nil, []string{"aa bb"}},
+		{"collapses whitespace", "aa\n  bb", 20, []string{"bb"}, []string{"aa " + ansiBold + "bb" + ansiReset}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			bold := map[string]bool{}
+			for _, word := range tc.bold {
+				bold[word] = true
+			}
+			got := []string{}
+			for _, ln := range boldWords(tc.text, tc.width, bold) {
+				got = append(got, render(ln, true))
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("boldWords = %q, want %q", got, tc.want)
 			}
 		})
 	}

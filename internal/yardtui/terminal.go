@@ -48,15 +48,23 @@ func Run(args []string, in, out *os.File, errOut io.Writer) int {
 		fmt.Fprintln(errOut, err)
 		return 3
 	}
-	if err := runInTerminal(store, in, out); err != nil {
+	if err := runInTerminal(store, in, out, colorEnabled(os.LookupEnv)); err != nil {
 		fmt.Fprintln(errOut, err)
 		return 3
 	}
 	return 0
 }
 
+// colorEnabled is false when NO_COLOR is set to anything or TERM is dumb;
+// bold, dim and reverse are drawn either way.
+func colorEnabled(lookupEnv func(string) (string, bool)) bool {
+	_, noColor := lookupEnv("NO_COLOR")
+	termName, _ := lookupEnv("TERM")
+	return !noColor && termName != "dumb"
+}
+
 // runInTerminal holds raw mode and the signal handlers for the life of loop.
-func runInTerminal(c Curator, in, out *os.File) error {
+func runInTerminal(c Curator, in, out *os.File, color bool) error {
 	state, err := term.MakeRaw(int(in.Fd()))
 	if err != nil {
 		return fmt.Errorf("entering raw mode: %w", err)
@@ -92,13 +100,13 @@ func runInTerminal(c Curator, in, out *os.File) error {
 		}
 		return width, height
 	}
-	return loop(c, keys, resized, stop, size, out)
+	return loop(c, keys, resized, stop, size, out, color)
 }
 
-// loop draws the model and applies keys until quit, a closed keys channel or
-// stop. It owns the alternate screen: every return, a recovered panic
-// included, leaves it.
-func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struct{}, size func() (width, height int), out io.Writer) (err error) {
+// loop draws the model, in colour when color is on, and applies keys until
+// quit, a closed keys channel or stop. It owns the alternate screen: every
+// return, a recovered panic included, leaves it.
+func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struct{}, size func() (width, height int), out io.Writer, color bool) (err error) {
 	_, _ = io.WriteString(out, enterScreen)
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -112,6 +120,7 @@ func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struc
 		return err
 	}
 	model := NewModel(inventory)
+	model.color = color
 	for {
 		if err := writeFrame(out, model.View(size())); err != nil {
 			return err

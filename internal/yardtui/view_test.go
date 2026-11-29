@@ -2,12 +2,15 @@ package yardtui
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
+
+var foregroundColor = regexp.MustCompile("\x1b\\[3[0-7]m")
 
 const commitDirective = "Format repository commit subjects as Refs #<issue_number>: <message> when an issue number exists."
 
@@ -70,7 +73,7 @@ func TestViewInbox(t *testing.T) {
 	}
 	if !slices.ContainsFunc(lines, func(line string) bool {
 		_, detail, _ := strings.Cut(line, "│")
-		return strings.HasPrefix(strings.TrimSpace(detail), "Format repository")
+		return strings.HasPrefix(strings.TrimSpace(detail), "▸ Format repository")
 	}) {
 		t.Fatalf("detail does not show the selected rule's directive:\n%s", screen)
 	}
@@ -106,27 +109,42 @@ func TestViewFitsAnyTerminal(t *testing.T) {
 		{"search", slices.Concat(keys("2 /"), typed("dup"))},
 		{"help", keys("?")},
 		{"conflict member", keys("1 tab")},
+		{"duplicate detail", keys("1 j")},
+		{"stale detail", keys("1 end")},
 		{"status message", keys("2 j j a")},
+		{"inbox message", keys("1 z")},
+		{"create directive", slices.Concat(keys("1 j j n"), typed(strings.Repeat(" over the limit", 20)))},
+		{"rules filtered to nothing", slices.Concat(keys("2 /"), typed("no such rule"), keys("enter"))},
 	}
-	sizes := [][2]int{{0, 0}, {0, 5}, {5, 0}, {-1, -1}, {1, 1}, {10, 3}, {20, 5}, {80, 24}, {99, 30}, {100, 30}, {300, 100}}
+	sizes := [][2]int{{0, 0}, {0, 5}, {5, 0}, {-1, -1}, {1, 1}, {10, 3}, {20, 5}, {60, 18}, {80, 24}, {99, 30}, {100, 30}, {120, 34}, {300, 100}}
 	for _, mode := range modes {
 		m, _ := press(NewModel(fixtureInventory()), mode.keys)
 		for _, size := range sizes {
 			width, height := size[0], size[1]
-			t.Run(fmt.Sprintf("%s %dx%d", mode.name, width, height), func(t *testing.T) {
-				lines := m.View(width, height)
-				if len(lines) != max(0, height) {
-					t.Fatalf("got %d lines, want %d", len(lines), max(0, height))
-				}
-				for i, line := range lines {
-					if w := textWidth(stripANSI(line)); w > max(0, width) {
-						t.Errorf("line %d is %d cells wide: %q", i, w, stripANSI(line))
+			for _, color := range []bool{false, true} {
+				m.color = color
+				t.Run(fmt.Sprintf("%s %dx%d color %v", mode.name, width, height, color), func(t *testing.T) {
+					lines := m.View(width, height)
+					if len(lines) != max(0, height) {
+						t.Fatalf("got %d lines, want %d", len(lines), max(0, height))
 					}
-					if strings.Contains(line, "\x1b[") && !strings.HasSuffix(line, ansiReset) {
-						t.Errorf("line %d leaves an attribute on: %q", i, line)
+					for i, line := range lines {
+						if w := textWidth(stripANSI(line)); w > max(0, width) {
+							t.Errorf("line %d is %d cells wide: %q", i, w, stripANSI(line))
+						}
+						if strings.Contains(line, "\x1b[") && !strings.HasSuffix(line, ansiReset) {
+							t.Errorf("line %d leaves an attribute on: %q", i, line)
+						}
 					}
-				}
-			})
+				})
+			}
+		}
+	}
+	for _, inventory := range []preferences.Inventory{{}, inboxFixture()} {
+		for _, size := range sizes {
+			if lines := NewModel(inventory).View(size[0], size[1]); len(lines) != max(0, size[1]) {
+				t.Errorf("%v: got %d lines", size, len(lines))
+			}
 		}
 	}
 }
@@ -185,41 +203,170 @@ func TestViewEmptyState(t *testing.T) {
 		keys      []Key
 		want      string
 	}{
-		{"empty inbox", preferences.Inventory{}, nil, "Nothing to review"},
+		{"empty inbox", preferences.Inventory{}, nil, "Inbox clear."},
+		{"empty inbox teaches the next step", preferences.Inventory{}, nil, "2 browses the rules."},
 		{"empty store", preferences.Inventory{}, keys("2"), "No rules yet"},
-		{"filters hide every rule", fixtureInventory(), slices.Concat(keys("2 /"), typed("no such rule"), keys("enter")), "No rules match the filters"},
+		{"search hides every rule", fixtureInventory(), slices.Concat(keys("2 /"), typed("no such rule"), keys("enter")), `No rules match search "no such rule"; t, o, f or / change the filters.`},
+		{"filters hide every rule", fixtureInventory(), keys("2 t t t o o"), "No rules match status core, scope milo; t, o, f or / change the filters."},
+		{"the default filter hides every rule", retiredOnly(), keys("2"), "No rules match status live; t, o, f or / change the filters."},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			m, _ := press(NewModel(tc.inventory), tc.keys)
 			for _, size := range [][2]int{{80, 24}, {120, 30}} {
 				lines := plainScreen(m.View(size[0], size[1]))
-				if linesContaining(lines, tc.want) != 1 || linesContaining(lines, "❯") != 0 {
-					t.Fatalf("%v: want %q and no cursor row:\n%s", size, tc.want, strings.Join(lines, "\n"))
+				if size[0] < sideBySideWidth && linesContaining(lines, tc.want) != 1 || linesContaining(lines, "❯") != 0 {
+					t.Fatalf("%v: want %q on one line and no cursor row:\n%s", size, tc.want, strings.Join(lines, "\n"))
+				}
+				list := []string{}
+				for _, line := range lines {
+					left, _, _ := strings.Cut(line, "│")
+					list = append(list, strings.TrimSpace(left))
+				}
+				if !strings.Contains(strings.Join(list, " "), tc.want) {
+					t.Fatalf("%v: the list does not say %q:\n%s", size, tc.want, strings.Join(lines, "\n"))
 				}
 			}
 		})
 	}
 }
 
+func retiredOnly() preferences.Inventory {
+	return preferences.Inventory{Rules: []preferences.InventoryRule{fixtureRule("r-retired", "superseded", "global", "", "naming")}}
+}
+
 func TestViewHeaderMarksActiveTab(t *testing.T) {
 	m := NewModel(inboxFixture())
 	header := m.View(120, 30)[0]
-	if !strings.Contains(header, ansiReverse+" Inbox 3 ") || strings.Contains(header, ansiReverse+" Rules 5 ") {
+	if !strings.Contains(header, ansiBold+ansiReverse+" Inbox 3 ") || strings.Contains(header, ansiReverse+" Rules 5 ") {
 		t.Fatalf("inbox header = %q", header)
 	}
-	if !strings.Contains(stripANSI(header), "generation g-20261128-abcdef") {
-		t.Fatalf("header lacks the generation: %q", stripANSI(header))
-	}
-	if narrow := stripANSI(m.View(48, 30)[0]); !strings.Contains(narrow, "g-2026") || !strings.Contains(narrow, "…") {
-		t.Fatalf("narrow header does not truncate the generation: %q", narrow)
-	}
 	m, _ = press(m, keys("2"))
-	if header := m.View(120, 30)[0]; !strings.Contains(header, ansiReverse+" Rules 5 ") {
+	if header := m.View(120, 30)[0]; !strings.Contains(header, ansiBold+ansiReverse+" Rules 5 ") {
 		t.Fatalf("rules header = %q", header)
 	}
 	if header := stripANSI(NewModel(fixtureInventory()).View(120, 30)[0]); !strings.Contains(header, "Rules 9 ") {
 		t.Fatalf("header = %q, want the 9 live rules of 11", header)
+	}
+}
+
+func TestViewHeaderSummary(t *testing.T) {
+	twoConflicts := fixtureInventory()
+	twoConflicts.Suggestions = append(twoConflicts.Suggestions, twoConflicts.Suggestions[0])
+	twoConflicts.Suggestions = slices.Delete(twoConflicts.Suggestions, 1, 3)
+	tests := []struct {
+		name      string
+		inventory preferences.Inventory
+		keys      []Key
+		width     int
+		want      string // right side of the header; "" when it shows nothing
+	}{
+		{"every kind", fixtureInventory(), nil, 120, "1 conflict · 1 duplicate · 1 pending · 1 stale"},
+		{"plurals and zero groups", twoConflicts, nil, 120, "2 conflicts · 1 stale"},
+		{"too narrow drops it whole", fixtureInventory(), nil, 70, ""},
+		{"empty inbox", preferences.Inventory{GenerationID: "g-1"}, nil, 120, ""},
+		{"rules with default filters", fixtureInventory(), keys("2"), 120, ""},
+		{"rules narrowed by scope", fixtureInventory(), keys("2 o o"), 120, "1 of 9 shown"},
+		{"rules narrowed by search", fixtureInventory(), slices.Concat(keys("2 /"), typed("dup"), keys("enter")), 120, "2 of 9 shown"},
+		{"retired rules count in the total", fixtureInventory(), keys("2 t t t t"), 120, "2 of 11 shown"},
+		{"candidates out of the live rules", fixtureInventory(), keys("2 t"), 120, "3 of 9 shown"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _ := press(NewModel(tc.inventory), tc.keys)
+			raw := m.View(tc.width, 30)[0]
+			header := stripANSI(raw)
+			if strings.Contains(header, "generation") || strings.Contains(header, "…") {
+				t.Fatalf("header = %q", header)
+			}
+			_, right, _ := strings.Cut(header, fmt.Sprintf("Rules %d ", m.liveRuleCount()))
+			if got := strings.TrimSpace(right); got != tc.want {
+				t.Fatalf("header right side = %q, want %q (header %q)", got, tc.want, header)
+			}
+			if tc.want != "" && (!strings.HasSuffix(header, tc.want+" ") || !strings.Contains(raw, ansiDim+tc.want)) {
+				t.Fatalf("summary is not dim and right-aligned: %q", raw)
+			}
+		})
+	}
+}
+
+func TestViewHelpEndsWithGeneration(t *testing.T) {
+	m, _ := press(NewModel(inboxFixture()), keys("?"))
+	lines := m.View(120, 40)
+	at := slices.IndexFunc(lines, func(line string) bool { return strings.Contains(line, ansiDim+" generation g-20261128-abcdef") })
+	end := slices.IndexFunc(lines, func(line string) bool { return strings.Contains(line, "┴") })
+	if at < 0 || strings.Contains(stripANSI(lines[0]), "generation") {
+		t.Fatalf("help lacks the dim generation line:\n%s", strings.Join(plainScreen(lines), "\n"))
+	}
+	for _, line := range lines[at+1 : end] {
+		if left, _, _ := strings.Cut(stripANSI(line), "│"); strings.TrimSpace(left) != "" {
+			t.Fatalf("help goes on after the generation line: %q", left)
+		}
+	}
+}
+
+func TestViewSelectedRowReversesListColumnOnly(t *testing.T) {
+	m := NewModel(fixtureInventory())
+	m.color = true
+	row := m.View(120, 30)[2]
+	left, right, found := strings.Cut(row, "│")
+	if !found {
+		t.Fatalf("no divider in %q", row)
+	}
+	listWidth := newLayout(120).listWidth
+	if !strings.HasPrefix(left, ansiReverse+"❯ ") {
+		t.Fatalf("row does not start reversed: %q", left)
+	}
+	reversed := 0
+	for _, part := range strings.Split(left, ansiReset) {
+		if strings.Contains(part, ansiReverse) {
+			reversed += textWidth(stripANSI(part))
+		}
+	}
+	if reversed != listWidth || strings.Contains(right, ansiReverse) {
+		t.Fatalf("reverse covers %d cells, want %d, and nothing right of the divider: %q", reversed, listWidth, row)
+	}
+}
+
+func TestViewColor(t *testing.T) {
+	tests := []struct {
+		name    string
+		keys    []Key
+		colored []string // present only with colour on
+		always  []string // present with colour on and off
+	}{
+		{"inbox kinds", keys("1 end"), []string{ansiRed + "CONFLICT", ansiYellow + "DUPLICATE", ansiCyan + "PENDING"}, []string{ansiDim + ansiReverse + "STALE 31d", ansiBold + "a" + ansiReset}},
+		{"rule statuses", keys("2 j"), []string{ansiYellow + "candidate", ansiYellow + ansiReverse + "dormant", ansiRed + "conflicted"}, []string{ansiBold + "core"}},
+		{"retired rules", keys("2 t t t t"), nil, []string{ansiDim + ansiReverse + "retired", ansiDim + "merged"}},
+		{"counter within the limit", keys("2 e"), nil, []string{ansiDim + "19/240"}},
+		{"counter past the limit", slices.Concat(keys("2 e"), typed(strings.Repeat(" word", 50))), []string{ansiRed + "269/240"}, []string{"269/240"}},
+		{"form title", keys("2 e"), nil, []string{ansiBold + "Edit directive"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _ := press(NewModel(fixtureInventory()), tc.keys)
+			for _, color := range []bool{true, false} {
+				m.color = color
+				screen := strings.Join(m.View(200, 40), "\n")
+				for _, want := range tc.colored {
+					if strings.Contains(screen, want) != color {
+						t.Errorf("color %v: has %q = %v", color, want, !color)
+					}
+				}
+				for _, want := range tc.always {
+					if !strings.Contains(screen, want) {
+						t.Errorf("color %v: missing %q", color, want)
+					}
+				}
+				if !color && foregroundColor.MatchString(screen) {
+					t.Errorf("colour off still colours:\n%q", screen)
+				}
+				if t.Failed() {
+					t.Logf("screen:\n%s", strings.Join(plainScreen(m.View(200, 40)), "\n"))
+					return
+				}
+			}
+		})
 	}
 }
 
@@ -286,7 +433,7 @@ func TestViewShows(t *testing.T) {
 			wantNot: []string{"third example"},
 		},
 		{name: "imported rule detail", keys: keys("2 j j j j j j"), want: []string{"status    active, imported"}, wantNot: []string{"guards", "conflicts"}},
-		{name: "rules list columns", keys: keys("2 space"), want: []string{"❯* candidate  global", "  active     milo   Directive of r-active", "  candidate  orion  Directive of r-dup2"}},
+		{name: "rules list columns", keys: keys("2 space"), want: []string{"❯ * candidate  global", "  active     milo   Directive of r-active", "  candidate  orion  Directive of r-dup2"}},
 		{name: "retired and merged tags", keys: keys("2 t t t t"), want: []string{"retired", "merged"}},
 		{
 			name: "filter line",
@@ -294,19 +441,27 @@ func TestViewShows(t *testing.T) {
 			want: []string{`status: candidate  scope: milo  surface: architecture  search: "dir"`},
 		},
 		{name: "default filter line", keys: keys("2"), want: []string{"status: live  scope: all  surface: all"}, wantNot: []string{"search:"}},
-		{name: "inbox rows", want: []string{"CONFLICT   2 rules · global", "DUPLICATE  2 rules · global, orion", `PENDING    "tabs"`, "STALE      31d · global"}},
-		{name: "stale age", inventory: &stale, want: []string{"STALE      87d · milo"}},
-		{name: "conflict detail marks the member", keys: keys("1 tab"), want: []string{"▸ Directive of r-conf2", "  Directive of r-conf1"}},
+		{name: "stale age", inventory: &stale, want: []string{"STALE 87d  milo         Directive of r-cand"}},
+		{name: "conflict detail marks the member", keys: keys("1 tab"), want: []string{"▸ Directive of r-conf2", "  Directive of r-conf1", "  global · conflicted"}},
+		{name: "duplicate detail marks the proposed keep", keys: keys("1 j"), want: []string{"▸ Directive of r-dup2", "  orion · candidate", "suggested: keep ▸, scope global"}},
 		{name: "observation detail", keys: keys("1 j j"), want: []string{`"tabs"`}},
-		{name: "edit form", keys: keys("2 e"), want: []string{"Edit directive", "directive: Directive of r-cand█"}},
-		{name: "edit form scrolls to the end", keys: slices.Concat(keys("2 e"), typed(strings.Repeat("x", 200)+"END")), want: []string{"directive: …xxx", "xxxEND█"}},
+		{name: "edit form", keys: keys("2 e"), want: []string{"Edit directive", "directive: Directive of r-cand█", "19/240"}},
+		{
+			name: "edit form wraps the whole text",
+			keys: slices.Concat(keys("2 e"), typed(strings.Repeat(" word", 60)+" END")),
+			want: []string{"directive: Directive of r-cand word word", "word END█", "323/240"},
+		},
+		{name: "edit form shows a trailing space", keys: slices.Concat(keys("2 e"), typed(" ")), want: []string{"directive: Directive of r-cand █", "19/240"}},
+		{name: "search has no counter", keys: slices.Concat(keys("2 /"), typed("dup")), want: []string{"search: dup█"}, wantNot: []string{"/240"}},
+		{name: "new rule directive counter", keys: keys("1 j j n"), want: []string{"New rule", `directive: tabs█`, "4/240"}},
+		{name: "merge wording counter", keys: keys("1 j m enter"), want: []string{"directive: Directive of r-dup2█", "19/240"}},
 		{name: "surfaces checklist", keys: keys("2 s"), want: []string{"▸ [ ] api", "  [x] communication"}},
 		{name: "rescope chooser", keys: keys("2 j j g"), want: []string{"  global", "▸ milo", "  orion"}},
 		{name: "merge chooser", keys: keys("2 space j space m"), want: []string{"Merge rules · keep which rule?", "▸ Directive of r-cand"}},
 		{name: "merge confirm", keys: keys("2 space j space m enter enter enter"), want: []string{"Merge 2 rules into this one:", "y / n"}},
 		{name: "retire confirm", keys: keys("2 j j x"), want: []string{"Retire this rule?", "Directive of r-active", "y / n"}},
 		{name: "create confirm", keys: keys("1 j j n enter enter enter"), want: []string{"Create this rule:", "tabs", "y / n"}},
-		{name: "help", keys: keys("?"), want: []string{"keep separate", "leave a form"}, wantFooter: []string{"any key"}},
+		{name: "help", keys: keys("?"), want: []string{"keep separate", "leave a form", "generation g-1"}, wantFooter: []string{"any key"}},
 		{
 			name:       "rule keys",
 			keys:       keys("2"),
@@ -352,6 +507,164 @@ func TestViewShows(t *testing.T) {
 			}
 			if t.Failed() {
 				t.Logf("screen:\n%s", screen)
+			}
+		})
+	}
+}
+
+func TestViewInboxRows(t *testing.T) {
+	const longRepo = "averyveryverylongname-0123456789ab"
+	tests := []struct {
+		name   string
+		change func(*preferences.Inventory)
+		width  int
+		want   []string // the list rows, trailing spaces trimmed
+	}{
+		{
+			name:  "every kind",
+			width: 200,
+			want: []string{
+				"❯ CONFLICT   global       Directive of r-conf1",
+				"  DUPLICATE  global +1    Directive of r-dup1",
+				`  PENDING    milo         "tabs"`,
+				"  STALE 31d  global       Directive of r-cand",
+			},
+		},
+		{
+			name: "long scopes are cut and keep their count",
+			change: func(inventory *preferences.Inventory) {
+				inventory.Rules[4].ScopeKind, inventory.Rules[4].RepoKey = "repository", longRepo
+				inventory.Rules[0].ScopeKind, inventory.Rules[0].RepoKey = "repository", longRepo
+				inventory.Suggestions[3].AgeDays = 999
+			},
+			width: 200,
+			want: []string{
+				"❯ CONFLICT   averyver… +1 Directive of r-conf1",
+				"  DUPLICATE  global +1    Directive of r-dup1",
+				`  PENDING    milo         "tabs"`,
+				"  STALE 999d averyveryve… Directive of r-cand",
+			},
+		},
+		{
+			name: "line breaks and runs of spaces collapse",
+			change: func(inventory *preferences.Inventory) {
+				inventory.Rules[4].Directive = "Line one\n\n  line   two"
+				inventory.Observations[0].Excerpt = "said\nthis   twice"
+				inventory.Observations[0].RepoKey = ""
+			},
+			width: 200,
+			want: []string{
+				"❯ CONFLICT   global       Line one line two",
+				"  DUPLICATE  global +1    Directive of r-dup1",
+				`  PENDING    global       "said this twice"`,
+				"  STALE 31d  global       Directive of r-cand",
+			},
+		},
+		{
+			name: "subjects are cut at the list edge",
+			change: func(inventory *preferences.Inventory) {
+				inventory.Rules[4].Directive = strings.Repeat("long directive ", 10)
+			},
+			width: 60,
+			want: []string{
+				"❯ CONFLICT   global       long directive long directive lon…",
+				"  DUPLICATE  global +1    Directive of r-dup1",
+				`  PENDING    milo         "tabs"`,
+				"  STALE 31d  global       Directive of r-cand",
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			inventory := fixtureInventory()
+			if tc.change != nil {
+				tc.change(&inventory)
+			}
+			lines := plainScreen(NewModel(inventory).View(tc.width, 30))
+			got := []string{}
+			for _, line := range lines[2:6] {
+				row, _, _ := strings.Cut(line, "│")
+				got = append(got, strings.TrimRight(row, " "))
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("rows:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(tc.want, "\n"))
+			}
+		})
+	}
+}
+
+func TestSuggestionDetail(t *testing.T) {
+	counted := fixtureInventory()
+	counted.Rules[4].Observations, counted.Rules[4].Sessions, counted.Rules[4].Explicit = 3, 2, 1
+	counted.Rules[5].Observations, counted.Rules[5].Sessions = 1, 1
+	counted.Suggestions[0].Reason = "These 2 rules conflict: keep one of them."
+	tests := []struct {
+		name string
+		keys []Key
+		want []string
+	}{
+		{
+			name: "conflict",
+			keys: keys("tab"),
+			want: []string{
+				"These 2 rules conflict: keep one of them.", "",
+				"  Directive of r-conf1", "  global · conflicted · seen 3× in 2 sessions · 1 explicit", "",
+				"▸ Directive of r-conf2", "  global · conflicted · seen 1× in 1 session",
+			},
+		},
+		{
+			name: "duplicate",
+			keys: keys("j"),
+			want: []string{
+				"  Directive of r-dup1", "  global · active", "",
+				"▸ Directive of r-dup2", "  orion · candidate", "",
+				"suggested: keep ▸, scope global",
+			},
+		},
+		{name: "observation", keys: keys("j j"), want: []string{`"tabs"`}},
+		{name: "stale candidate", keys: keys("end"), want: []string{"  Directive of r-cand", "  global · candidate"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			m, _ := press(NewModel(counted), tc.keys)
+			suggestion, _ := m.selectedSuggestion()
+			got := []string{}
+			for _, ln := range m.suggestionDetail(suggestion, 60) {
+				got = append(got, stripANSI(render(ln, true)))
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("detail:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(tc.want, "\n"))
+			}
+		})
+	}
+}
+
+func TestViewEmphasisesDifferingWords(t *testing.T) {
+	three := inboxFixture()
+	three.Suggestions[0].RuleIDs = append(three.Suggestions[0].RuleIDs, "r-cand")
+	tests := []struct {
+		name      string
+		inventory preferences.Inventory
+		bold      []string
+		notBold   []string
+	}{
+		{"two members", inboxFixture(), []string{ansiBold + "Format", ansiBold + "#<issue_number>:", ansiBold + "Prefix", ansiBold + "reference."}, []string{ansiBold + "commit", ansiBold + "subjects"}},
+		{"three members", three, nil, []string{ansiBold + "Format", ansiBold + "Prefix"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, width := range []int{120, 80, 60} {
+				screen := strings.Join(NewModel(tc.inventory).View(width, 34), "\n")
+				for _, want := range tc.bold {
+					if !strings.Contains(screen, want) {
+						t.Errorf("width %d: %q is not bold", width, strings.TrimPrefix(want, ansiBold))
+					}
+				}
+				for _, unwanted := range tc.notBold {
+					if strings.Contains(screen, unwanted) {
+						t.Errorf("width %d: %q is bold", width, strings.TrimPrefix(unwanted, ansiBold))
+					}
+				}
 			}
 		})
 	}

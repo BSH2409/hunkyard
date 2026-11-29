@@ -41,8 +41,9 @@ var (
 )
 
 // helpLines is the key table: one section per inbox kind, then the rule,
-// filter and global keys, each section packed into as few lines as fit.
-func helpLines(width int) []line {
+// filter and global keys, each section packed into as few lines as fit,
+// and last the store generation the Yard shows.
+func helpLines(width int, generation string) []line {
 	type section struct {
 		heading string
 		hints   []keyHint
@@ -71,6 +72,9 @@ func helpLines(width int) []line {
 			lines = append(lines, line{head, {text: text}})
 		}
 	}
+	if generation != "" {
+		lines = append(lines, nil, dim(" generation "+generation))
+	}
 	return lines
 }
 
@@ -95,7 +99,13 @@ func packHints(hints []keyHint, width int) []string {
 	return lines
 }
 
+// droppedHints stands in for a run of hints the footer had no room for.
+var droppedHints = keyHint{key: "…"}
+
 func hintText(hint keyHint) string {
+	if hint == droppedHints {
+		return hint.key
+	}
 	return keyDisplay(hint.key) + " " + hint.label
 }
 
@@ -106,58 +116,114 @@ func keyDisplay(key string) string {
 	return key
 }
 
+// footer puts the keys of the item or form on the left, keys bold, and the
+// global keys dim on the right; a message takes the left side.
 func (m Model) footer(width int) line {
-	if m.message != "" {
-		return plain(" " + m.message)
-	}
+	var leading, trailing []keyHint
 	switch {
 	case m.showHelp:
-		return dim(" " + fitHints([]keyHint{{"any key", "closes help"}}, nil, width-1))
+		leading = []keyHint{{"any key", "closes help"}}
 	case m.form.kind != "" && formHints[m.form.step] != nil:
-		return dim(" " + fitHints(formHints[m.form.step], nil, width-1))
+		leading = formHints[m.form.step]
 	case m.form.kind != "":
-		return dim(" " + fitHints(chooserHints, nil, width-1))
+		leading = chooserHints
+	default:
+		leading, trailing = m.itemHints(), globalHints
+		if m.tab == tabRules {
+			leading = append(leading, filterHints...)
+		}
 	}
-	hints := m.itemHints()
-	if m.tab == tabRules {
-		hints = append(hints, filterHints...)
+	room := width - 2
+	if m.message == "" {
+		left, right := fitHints(leading, trailing, room)
+		return footerLine(keySpans(left), right, width)
 	}
-	return dim(" " + fitHints(hints, globalHints, width-1))
+	_, right := fitHints(nil, trailing, room-textWidth(m.message)-len(hintGap))
+	if len(right) > 0 {
+		room -= textWidth(joinHints(right)) + len(hintGap)
+	}
+	return footerLine(plain(truncate(m.message, room)), right, width)
 }
 
-// fitHints joins leading then trailing hints in width cells. Short of room
-// it drops leading hints from the end, then trailing ones except the last
-// pinnedHints, and marks each run of dropped hints with "…".
-func fitHints(leading, trailing []keyHint, width int) string {
+// footerLine is left, then right right-aligned, inside one-cell margins.
+func footerLine(left line, right []keyHint, width int) line {
+	footer := append(line{{text: " "}}, left...)
+	if len(right) == 0 {
+		return footer
+	}
+	gap := max(len(hintGap), width-2-lineWidth(left)-textWidth(joinHints(right)))
+	return append(footer, span{text: strings.Repeat(" ", gap)}, span{text: joinHints(right), attr: ansiDim}, span{text: " "})
+}
+
+func keySpans(hints []keyHint) line {
+	spans := line{}
+	for i, hint := range hints {
+		if i > 0 {
+			spans = append(spans, span{text: hintGap})
+		}
+		if hint == droppedHints {
+			spans = append(spans, span{text: hint.key, attr: ansiDim})
+			continue
+		}
+		spans = append(spans, span{text: keyDisplay(hint.key), attr: ansiBold}, span{text: " " + hint.label})
+	}
+	return spans
+}
+
+// fitHints splits leading and trailing hints into the two sides of a
+// footer width cells wide. Short of room it drops trailing hints from the
+// end except the last pinnedHints, then leading ones from the end, and
+// leaves droppedHints for each run of leading ones it dropped; help lists
+// the trailing ones.
+func fitHints(leading, trailing []keyHint, width int) (left, right []keyHint) {
 	hints := slices.Concat(leading, trailing)
 	dropOrder := []int{}
-	for i := len(leading) - 1; i >= 0; i-- {
-		dropOrder = append(dropOrder, i)
-	}
 	for i := len(hints) - pinnedHints - 1; i >= len(leading); i-- {
 		dropOrder = append(dropOrder, i)
 	}
+	for i := len(leading) - 1; i >= 0; i-- {
+		dropOrder = append(dropOrder, i)
+	}
 	dropped := make([]bool, len(hints))
-	text := joinHints(hints, dropped)
+	fit := func() ([]keyHint, []keyHint) {
+		return keptHints(leading, dropped[:len(leading)], true), keptHints(trailing, dropped[len(leading):], false)
+	}
+	left, right = fit()
 	for _, i := range dropOrder {
-		if textWidth(text) <= width {
+		if footerWidth(left, right) <= width {
 			break
 		}
 		dropped[i] = true
-		text = joinHints(hints, dropped)
+		left, right = fit()
 	}
-	return text
+	return left, right
 }
 
-func joinHints(hints []keyHint, dropped []bool) string {
-	parts := []string{}
+func footerWidth(left, right []keyHint) int {
+	width := textWidth(joinHints(left)) + textWidth(joinHints(right))
+	if len(left) > 0 && len(right) > 0 {
+		width += len(hintGap)
+	}
+	return width
+}
+
+func keptHints(hints []keyHint, dropped []bool, marked bool) []keyHint {
+	kept := []keyHint{}
 	for i, hint := range hints {
 		switch {
 		case !dropped[i]:
-			parts = append(parts, hintText(hint))
-		case len(parts) == 0 || parts[len(parts)-1] != "…":
-			parts = append(parts, "…")
+			kept = append(kept, hint)
+		case marked && (len(kept) == 0 || kept[len(kept)-1] != droppedHints):
+			kept = append(kept, droppedHints)
 		}
+	}
+	return kept
+}
+
+func joinHints(hints []keyHint) string {
+	parts := []string{}
+	for _, hint := range hints {
+		parts = append(parts, hintText(hint))
 	}
 	return strings.Join(parts, hintGap)
 }

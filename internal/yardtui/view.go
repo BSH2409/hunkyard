@@ -15,21 +15,13 @@ const (
 	areaMinRows     = 3
 	labelWidth      = 10
 	statusWidth     = 10
-	kindWidth       = 10
 	maxScopeWidth   = 16
 	maxExamples     = 2
 )
 
-type field struct{ label, value string }
+type field struct{ label, value, attr string }
 
-var kindLabels = map[string]string{"conflict": "CONFLICT", "duplicate": "DUPLICATE", "observation": "PENDING", "stale_candidate": "STALE"}
-
-var formTitles = map[formKind]string{
-	formSearch: "Search rules", formEdit: "Edit directive", formSurfaces: "Surfaces", formRescope: "Rescope",
-	formRetire: "Retire rule", formMerge: "Merge rules", formCreate: "New rule",
-}
-
-var stepPrompts = map[formStep]string{stepRetained: "keep which rule?", stepScope: "which scope?", stepSurfaces: "load on which surfaces?"}
+var statusAttrs = map[string]string{"core": ansiBold, "candidate": ansiYellow, "dormant": ansiYellow, "conflicted": ansiRed, "retired": ansiDim, "merged": ansiDim}
 
 // layout places the regions: the list on the left (or on top) and the
 // detail area, which holds a rule's detail or the open form.
@@ -91,11 +83,11 @@ func (m Model) View(width, height int) []string {
 	if width <= 0 {
 		return make([]string, height)
 	}
-	entries, cursor, empty := m.listEntries()
 	l := newLayout(width)
+	entries, cursor, empty := m.listEntries(l.listWidth)
 	listLength := max(1, len(entries))
 	if m.showHelp {
-		listLength = len(helpLines(l.listWidth))
+		listLength = len(helpLines(l.listWidth, m.inventory.GenerationID))
 	}
 	l = l.allocate(max(0, height-2), listLength, len(m.areaLines(l.areaWidth, height)), m.form.kind != "", m.tab == tabRules)
 	position := ""
@@ -119,7 +111,7 @@ func (m Model) View(width, height int) []string {
 	}
 	rendered := make([]string, len(screen))
 	for i, ln := range screen {
-		rendered[i] = render(clip(ln, width))
+		rendered[i] = render(clip(ln, width), m.color)
 	}
 	return rendered
 }
@@ -148,18 +140,22 @@ func (m Model) body(l layout, width int, list []line) []line {
 	return body
 }
 
+// header is the tabs and, right-aligned, the inbox breakdown or how many
+// rules the filters show; a summary that does not fit is left out whole.
 func (m Model) header(width int) line {
 	header := line{{text: " Preference Yard  "}, tabLabel("Inbox", len(m.inventory.Suggestions), m.tab == tabInbox), {text: " "}, tabLabel("Rules", m.liveRuleCount(), m.tab == tabRules)}
-	room := width - lineWidth(header) - 3
-	generation := "generation " + m.inventory.GenerationID
-	if textWidth(generation) > room {
-		generation = truncate(m.inventory.GenerationID, room)
+	summary := m.inboxSummary()
+	if m.tab == tabRules {
+		summary = ""
+		if len(m.activeFilters()) > 0 {
+			summary = fmt.Sprintf("%d of %d shown", len(m.visibleRules()), m.filterableRuleCount())
+		}
 	}
-	if m.inventory.GenerationID == "" || room < 4 {
+	gap := width - lineWidth(header) - textWidth(summary) - 1
+	if summary == "" || gap < 3 {
 		return header
 	}
-	gap := strings.Repeat(" ", width-lineWidth(header)-textWidth(generation)-1)
-	return append(header, span{text: gap}, span{text: generation, attr: ansiDim})
+	return append(header, span{text: strings.Repeat(" ", gap)}, span{text: summary, attr: ansiDim}, span{text: " "})
 }
 
 func (m Model) liveRuleCount() int {
@@ -172,10 +168,22 @@ func (m Model) liveRuleCount() int {
 	return count
 }
 
+// filterableRuleCount is the live rules the Rules tab counts, plus the
+// retired ones the status filter admits.
+func (m Model) filterableRuleCount() int {
+	count := 0
+	for _, rule := range m.inventory.Rules {
+		if isLive(rule) || statusFilters[m.statusFilter].matches(rule) {
+			count++
+		}
+	}
+	return count
+}
+
 func tabLabel(name string, count int, active bool) span {
 	label := span{text: " " + name + " " + strconv.Itoa(count) + " "}
 	if active {
-		label.attr = ansiReverse
+		label.attr = ansiBold + ansiReverse
 	}
 	return label
 }
@@ -186,6 +194,24 @@ func (m Model) filterLine() line {
 		text += fmt.Sprintf("  search: %q", m.search)
 	}
 	return dim(text)
+}
+
+// activeFilters names each filter not at its default, as "scope milo".
+func (m Model) activeFilters() []string {
+	active := []string{}
+	if m.statusFilter != 0 {
+		active = append(active, "status "+statusFilters[m.statusFilter].name)
+	}
+	if m.scopeFilter != "" {
+		active = append(active, "scope "+repoShortName(m.scopeFilter))
+	}
+	if m.surfaceFilter != "" {
+		active = append(active, "surface "+m.surfaceFilter)
+	}
+	if m.search != "" {
+		active = append(active, fmt.Sprintf("search %q", m.search))
+	}
+	return active
 }
 
 func (l layout) ruleLine(width int, joint, label string) line {
@@ -202,14 +228,14 @@ func labelledRule(width int, label string) string {
 	return strings.Repeat("─", width-textWidth(label)-3) + " " + label + " ─"
 }
 
-// listEntries is the text of every list row without the cursor column, the
-// cursor, and what an empty list says.
-func (m Model) listEntries() (entries []string, cursor int, empty string) {
+// listEntries is every list row without the cursor column, the cursor, and
+// what an empty list says in width cells.
+func (m Model) listEntries(width int) (entries []line, cursor int, empty []line) {
 	if m.tab == tabInbox {
 		for _, suggestion := range m.inventory.Suggestions {
-			entries = append(entries, padRight(cmp.Or(kindLabels[suggestion.Kind], strings.ToUpper(suggestion.Kind)), kindWidth)+" "+m.suggestionSummary(suggestion))
+			entries = append(entries, m.inboxRow(suggestion))
 		}
-		return entries, m.inboxCursor, "Nothing to review"
+		return entries, m.inboxCursor, []line{plain(" Inbox clear."), dim(" 2 browses the rules.")}
 	}
 	visible := m.visibleRules()
 	scopeWidth := 0
@@ -222,43 +248,40 @@ func (m Model) listEntries() (entries []string, cursor int, empty string) {
 		if m.isMarked(rule.ID) {
 			mark = "*"
 		}
+		status := statusTag(rule)
 		scope := padRight(truncate(scopeName(scopeOf(rule)), scopeWidth), scopeWidth)
-		entries = append(entries, mark+" "+padRight(statusTag(rule), statusWidth)+" "+scope+" "+rule.Directive)
+		entries = append(entries, line{
+			{text: mark + " "},
+			{text: status, attr: statusAttrs[status]},
+			{text: strings.Repeat(" ", max(1, statusWidth+1-textWidth(status))) + scope + " " + collapsed(rule.Directive)},
+		})
 	}
 	if len(m.inventory.Rules) == 0 {
-		return entries, m.ruleCursor, "No rules yet"
+		return entries, m.ruleCursor, []line{dim(" No rules yet")}
 	}
-	return entries, m.ruleCursor, "No rules match the filters"
+	filters := m.activeFilters()
+	if len(filters) == 0 {
+		filters = []string{"status " + statusFilters[m.statusFilter].name}
+	}
+	return entries, m.ruleCursor, filteredOut(filters, width)
 }
 
-func (m Model) suggestionSummary(suggestion preferences.Suggestion) string {
-	switch suggestion.Kind {
-	case "observation":
-		observation := m.observation(suggestion.ObservationID)
-		return `"` + observation.Excerpt + `"`
-	case "stale_candidate":
-		rule, ok := m.onlyRule(suggestion)
-		if !ok {
-			return ""
-		}
-		return strconv.Itoa(suggestion.AgeDays) + "d · " + scopeName(scopeOf(rule))
+// filteredOut says which filters hide every rule and how to change them, on
+// one line when it fits and else broken after the filters.
+func filteredOut(filters []string, width int) []line {
+	what := " No rules match " + strings.Join(filters, ", ") + ";"
+	how := " t, o, f or / change the filters."
+	if textWidth(what+how) <= width {
+		return []line{{{text: what}, {text: how, attr: ansiDim}}}
 	}
-	scopes := []string{}
-	for _, id := range suggestion.RuleIDs {
-		if rule, ok := m.rule(id); ok {
-			scopes = append(scopes, scopeName(scopeOf(rule)))
-		}
+	lines := []line{}
+	for _, text := range wrap(what, max(1, width-1)) {
+		lines = append(lines, plain(" "+text))
 	}
-	return strconv.Itoa(len(suggestion.RuleIDs)) + " rules · " + strings.Join(sortedUnique(scopes), ", ")
-}
-
-// observation is the pending observation id names, or the zero one.
-func (m Model) observation(id string) preferences.InventoryObservation {
-	index := slices.IndexFunc(m.inventory.Observations, func(o preferences.InventoryObservation) bool { return o.ID == id })
-	if index < 0 {
-		return preferences.InventoryObservation{}
+	for _, text := range wrap(how, max(1, width-1)) {
+		lines = append(lines, dim(" "+text))
 	}
-	return m.inventory.Observations[index]
+	return lines
 }
 
 func statusTag(rule preferences.InventoryRule) string {
@@ -290,21 +313,23 @@ func repoShortName(repoKey string) string {
 	return name
 }
 
-func (m Model) listArea(entries []string, cursor int, empty string, width, rows int) []line {
+// listArea draws rows rows of the list in width cells; the selected row is
+// reversed across the whole column.
+func (m Model) listArea(entries []line, cursor int, empty []line, width, rows int) []line {
 	switch {
 	case m.showHelp:
-		return helpLines(width)
+		return helpLines(width, m.inventory.GenerationID)
 	case len(entries) == 0:
-		return []line{dim(" " + empty)}
+		return empty
 	}
 	lines := []line{}
 	start := windowStart(cursor, len(entries), rows)
 	for i := start; i < min(len(entries), start+rows); i++ {
 		if i == cursor {
-			lines = append(lines, line{{text: padRight(truncate("❯"+entries[i], width), width), attr: ansiReverse}})
+			lines = append(lines, styled(pad(append(line{{text: "❯ "}}, entries[i]...), width), ansiReverse))
 			continue
 		}
-		lines = append(lines, plain(" "+entries[i]))
+		lines = append(lines, append(line{{text: "  "}}, entries[i]...))
 	}
 	return lines
 }
@@ -344,26 +369,29 @@ func ruleDetail(rule preferences.InventoryRule, width int) []line {
 	if rule.Explicit > 0 {
 		seen += " · " + strconv.Itoa(rule.Explicit) + " explicit"
 	}
-	status := []string{rule.Status}
+	status := []string{statusTag(rule)}
 	if rule.IsAccepted {
 		status = append(status, "accepted")
 	}
 	if !rule.IsEditable {
 		status = append(status, "imported")
 	}
-	fields := []field{{"scope", scope}, {"load", cmp.Or(strings.Join(load, ", "), "none")}, {"seen", seen}, {"status", strings.Join(status, ", ")}}
+	fields := []field{{"scope", scope, ""}, {"load", cmp.Or(strings.Join(load, ", "), "none"), ""}, {"seen", seen, ""}, {"status", strings.Join(status, ", "), statusAttrs[statusTag(rule)]}}
 	if len(rule.GuardIDs) > 0 {
-		fields = append(fields, field{"guards", strconv.Itoa(len(rule.GuardIDs))})
+		fields = append(fields, field{"guards", strconv.Itoa(len(rule.GuardIDs)), ""})
 	}
 	if len(rule.ConflictsWith) > 0 {
-		fields = append(fields, field{"conflicts", strconv.Itoa(len(rule.ConflictsWith))})
+		fields = append(fields, field{"conflicts", strconv.Itoa(len(rule.ConflictsWith)), ""})
 	}
 	for _, example := range rule.Examples[:min(len(rule.Examples), maxExamples)] {
-		fields = append(fields, field{"example", example})
+		fields = append(fields, field{"example", example, ""})
 	}
 	lines := append(plainLines(wrap(rule.Directive, width)), nil)
 	for _, f := range fields {
-		lines = append(lines, labelled(f.label, f.value, width)...)
+		for _, ln := range labelled(f.label, f.value, width) {
+			ln[1].attr = f.attr
+			lines = append(lines, ln)
+		}
 	}
 	return lines
 }
@@ -373,29 +401,6 @@ func plural(count int, noun string) string {
 		return "1 " + noun
 	}
 	return strconv.Itoa(count) + " " + noun + "s"
-}
-
-func (m Model) suggestionDetail(suggestion preferences.Suggestion, width int) []line {
-	lines := plainLines(wrap(suggestion.Reason, width))
-	if len(lines) > 0 {
-		lines = append(lines, nil)
-	}
-	if suggestion.Kind == "observation" {
-		observation := m.observation(suggestion.ObservationID)
-		return append(lines, plainLines(wrap(`"`+observation.Excerpt+`"`, width))...)
-	}
-	for i, id := range suggestion.RuleIDs {
-		marker := "  "
-		if suggestion.Kind == "conflict" && i == m.member {
-			marker = "▸ "
-		}
-		directive := id
-		if rule, ok := m.rule(id); ok {
-			directive = rule.Directive
-		}
-		lines = append(lines, hanging(span{text: marker}, directive, width)...)
-	}
-	return lines
 }
 
 func labelled(label, value string, width int) []line {
@@ -412,100 +417,6 @@ func hanging(head span, text string, width int) []line {
 			continue
 		}
 		lines = append(lines, line{{text: indent}, {text: part}})
-	}
-	return lines
-}
-
-// formLines draws the open form in rows rows; short of rows it drops the
-// title before the widget.
-func (m Model) formLines(width, rows int) []line {
-	title := formTitles[m.form.kind]
-	if prompt := stepPrompts[m.form.step]; prompt != "" {
-		title += " · " + prompt
-	}
-	head := []line{plain(title), nil}
-	if rows-len(head) < min(len(m.formBody(width, rows)), 2) {
-		return m.formBody(width, rows)
-	}
-	return append(head, m.formBody(width, rows-len(head))...)
-}
-
-func (m Model) formBody(width, rows int) []line {
-	switch m.form.step {
-	case stepText:
-		label := "directive"
-		if m.form.kind == formSearch {
-			label = "search"
-		}
-		return []line{editorLine(label, m.form.input, width)}
-	case stepConfirm:
-		body := append(m.confirmSummary(width), nil, plain("y / n"))
-		if len(body) > rows {
-			body = append(body[:max(0, rows-1)], plain("y / n"))
-		}
-		return body
-	}
-	return m.choiceLines(rows)
-}
-
-// editorLine shows the end of input and the cursor block; the label goes
-// first when the line is too narrow for it.
-func editorLine(label, input string, width int) line {
-	editor := line{}
-	if prefix := label + ": "; textWidth(prefix)+2 <= width {
-		editor = append(editor, span{text: prefix, attr: ansiDim})
-	}
-	return append(editor, span{text: tail(input, width-lineWidth(editor)-1)}, span{text: "█"})
-}
-
-func (m Model) confirmSummary(width int) []line {
-	f := m.form
-	switch f.kind {
-	case formRetire:
-		directive := f.ruleID
-		if rule, ok := m.rule(f.ruleID); ok {
-			directive = rule.Directive
-		}
-		return append([]line{plain("Retire this rule?")}, plainLines(wrap(directive, width))...)
-	case formMerge:
-		lines := append([]line{plain("Merge " + strconv.Itoa(len(f.members)) + " rules into this one:")}, plainLines(wrap(f.directive, width))...)
-		return append(lines, labelled("scope", scopeName(f.scope), width)...)
-	}
-	lines := append([]line{plain("Create this rule:")}, plainLines(wrap(f.directive, width))...)
-	lines = append(lines, labelled("scope", scopeName(f.scope), width)...)
-	return append(lines, labelled("load", strings.Join(f.checked, ", "), width)...)
-}
-
-func (m Model) choiceLines(rows int) []line {
-	f := m.form
-	texts := []string{}
-	switch f.step {
-	case stepRetained:
-		for _, id := range f.members {
-			rule, _ := m.rule(id)
-			texts = append(texts, cmp.Or(rule.Directive, id))
-		}
-	case stepScope:
-		for _, s := range f.scopes {
-			texts = append(texts, scopeName(s))
-		}
-	default:
-		for _, option := range f.options {
-			box := "[ ] "
-			if slices.Contains(f.checked, option) {
-				box = "[x] "
-			}
-			texts = append(texts, box+option)
-		}
-	}
-	lines := []line{}
-	start := windowStart(f.choice, len(texts), rows)
-	for i := start; i < min(len(texts), start+rows); i++ {
-		if i == f.choice {
-			lines = append(lines, line{{text: "▸ " + texts[i], attr: ansiReverse}})
-			continue
-		}
-		lines = append(lines, plain("  "+texts[i]))
 	}
 	return lines
 }

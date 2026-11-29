@@ -156,7 +156,7 @@ func TestLoopRestoresTerminal(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
-			err := loop(tc.curator, tc.keys, nil, tc.stop, fixedSize(80, 24), &out)
+			err := loop(tc.curator, tc.keys, nil, tc.stop, fixedSize(80, 24), &out, false)
 			switch {
 			case tc.wantErr == "" && err != nil:
 				t.Fatalf("err = %v, want nil", err)
@@ -184,7 +184,7 @@ func (w *writeLog) Write(p []byte) (int, error) {
 func TestLoopWritesWholeFrames(t *testing.T) {
 	var out writeLog
 	curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
-	if err := loop(curator, bufferedKeys(nil), nil, nil, fixedSize(60, 8), &out); err != nil {
+	if err := loop(curator, bufferedKeys(nil), nil, nil, fixedSize(60, 8), &out, false); err != nil {
 		t.Fatal(err)
 	}
 	frame := "\033[H\033[K" + strings.Join(NewModel(fixtureInventory()).View(60, 8), "\r\n\033[K")
@@ -219,7 +219,7 @@ func TestLoopShowsRefusalAndReloads(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
-			if err := loop(tc.curator, bufferedKeys(keys("2 a")), nil, nil, fixedSize(120, 30), &out); err != nil {
+			if err := loop(tc.curator, bufferedKeys(keys("2 a")), nil, nil, fixedSize(120, 30), &out, false); err != nil {
 				t.Fatal(err)
 			}
 			drawn := frames(out.String())
@@ -253,7 +253,7 @@ func TestLoopRedrawsOnResize(t *testing.T) {
 	}()
 	var out bytes.Buffer
 	curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
-	if err := loop(curator, keyInput, resized, nil, size, &out); err != nil {
+	if err := loop(curator, keyInput, resized, nil, size, &out, false); err != nil {
 		t.Fatal(err)
 	}
 	drawn := frames(strings.TrimSuffix(out.String(), leaveSequence))
@@ -263,6 +263,47 @@ func TestLoopRedrawsOnResize(t *testing.T) {
 	resizedLines := strings.Split(strings.TrimPrefix(drawn[1], "\033[K"), "\r\n\033[K")
 	if want := NewModel(fixtureInventory()).View(40, 10); !reflect.DeepEqual(resizedLines, want) {
 		t.Fatalf("frame after resize = %q, want %q", resizedLines, want)
+	}
+}
+
+func TestLoopDrawsInColorWhenAsked(t *testing.T) {
+	var out bytes.Buffer
+	curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
+	if err := loop(curator, bufferedKeys(nil), nil, nil, fixedSize(120, 30), &out, true); err != nil {
+		t.Fatal(err)
+	}
+	colored := NewModel(fixtureInventory())
+	colored.color = true
+	if frame := "\033[H\033[K" + strings.Join(colored.View(120, 30), "\r\n\033[K"); !strings.Contains(out.String(), frame) {
+		t.Fatalf("output does not hold the coloured frame:\n%q", out.String())
+	}
+	if !strings.Contains(out.String(), ansiRed+ansiReverse+"CONFLICT") {
+		t.Fatalf("the coloured frame has no red CONFLICT")
+	}
+}
+
+func TestColorEnabled(t *testing.T) {
+	tests := []struct {
+		name string
+		env  map[string]string
+		want bool
+	}{
+		{"plain terminal", map[string]string{"TERM": "xterm-256color"}, true},
+		{"no TERM", map[string]string{}, true},
+		{"NO_COLOR set", map[string]string{"TERM": "xterm", "NO_COLOR": "1"}, false},
+		{"NO_COLOR empty", map[string]string{"TERM": "xterm", "NO_COLOR": ""}, false},
+		{"dumb terminal", map[string]string{"TERM": "dumb"}, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			lookup := func(name string) (string, bool) {
+				value, ok := tc.env[name]
+				return value, ok
+			}
+			if got := colorEnabled(lookup); got != tc.want {
+				t.Fatalf("colorEnabled = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

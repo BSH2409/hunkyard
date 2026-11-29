@@ -6,11 +6,19 @@ import (
 	"unicode"
 )
 
+// A span's attribute is one or more of these sequences joined. The colours
+// are the terminal's own 16, so they follow the user's theme.
 const (
+	ansiBold    = "\033[1m"
 	ansiDim     = "\033[2m"
 	ansiReverse = "\033[7m"
+	ansiRed     = "\033[31m"
+	ansiYellow  = "\033[33m"
+	ansiCyan    = "\033[36m"
 	ansiReset   = "\033[0m"
 )
+
+var withoutColor = strings.NewReplacer(ansiRed, "", ansiYellow, "", ansiCyan, "")
 
 // span is text drawn with one attribute; a line is one screen row.
 type span struct{ text, attr string }
@@ -20,6 +28,15 @@ type line []span
 func plain(text string) line { return line{{text: text}} }
 
 func dim(text string) line { return line{{text: text, attr: ansiDim}} }
+
+// styled adds attr to every span of ln, padding included.
+func styled(ln line, attr string) line {
+	result := make(line, len(ln))
+	for i, s := range ln {
+		result[i] = span{text: s.text, attr: s.attr + attr}
+	}
+	return result
+}
 
 func plainLines(texts []string) []line {
 	lines := make([]line, 0, len(texts))
@@ -72,24 +89,6 @@ func truncate(s string, width int) string {
 	return cutCells(s, width-1) + "…"
 }
 
-// tail fits s in width cells keeping its end, starting a shortened text
-// with "…".
-func tail(s string, width int) string {
-	switch {
-	case textWidth(s) <= width:
-		return s
-	case width <= 0:
-		return ""
-	}
-	runes := []rune(s)
-	start, used := len(runes), 0
-	for start > 0 && used+cellWidth(runes[start-1]) <= width-1 {
-		start--
-		used += cellWidth(runes[start])
-	}
-	return "…" + string(runes[start:])
-}
-
 func padRight(s string, width int) string {
 	return s + strings.Repeat(" ", max(0, width-textWidth(s)))
 }
@@ -120,6 +119,51 @@ func wrap(s string, width int) []string {
 	}
 	if current != "" {
 		lines = append(lines, current)
+	}
+	return lines
+}
+
+// collapsed puts text on one line with single spaces, as the engine
+// normalizes a directive.
+func collapsed(text string) string {
+	return strings.Join(strings.Fields(text), " ")
+}
+
+// distinctWords is the set of words of text that other lacks; punctuation
+// belongs to the word it touches.
+func distinctWords(text, other string) map[string]bool {
+	distinct, otherWords := map[string]bool{}, strings.Fields(other)
+	for _, word := range strings.Fields(text) {
+		if !slices.Contains(otherWords, word) {
+			distinct[word] = true
+		}
+	}
+	return distinct
+}
+
+// boldWords wraps text in width cells, then bolds each word the bold set
+// names, the pieces of a word too long for one line included.
+func boldWords(text string, width int, bold map[string]bool) []line {
+	words := strings.Fields(text)
+	next, rest := 0, ""
+	lines := []line{}
+	for _, wrapped := range wrap(text, width) {
+		ln := line{}
+		for i, piece := range strings.Split(wrapped, " ") {
+			if i > 0 {
+				ln = append(ln, span{text: " "})
+			}
+			if rest == "" && next < len(words) {
+				rest, next = words[next], next+1
+			}
+			attr := ""
+			if bold[words[next-1]] {
+				attr = ansiBold
+			}
+			ln = append(ln, span{text: piece, attr: attr})
+			rest = strings.TrimPrefix(rest, piece)
+		}
+		lines = append(lines, ln)
 	}
 	return lines
 }
@@ -179,16 +223,21 @@ func pad(ln line, width int) line {
 	return append(slices.Clone(clipped), span{text: strings.Repeat(" ", width-lineWidth(clipped))})
 }
 
-// render writes the escapes; a line that sets an attribute ends with a reset.
-func render(ln line) string {
+// render writes the escapes, the colours only when color is on; a line
+// that sets an attribute ends with a reset.
+func render(ln line, color bool) string {
 	var b strings.Builder
 	styled := false
 	for _, s := range ln {
-		if s.attr == "" {
+		attr := s.attr
+		if !color {
+			attr = withoutColor.Replace(attr)
+		}
+		if attr == "" {
 			b.WriteString(printable(s.text))
 			continue
 		}
-		b.WriteString(s.attr + printable(s.text) + ansiReset)
+		b.WriteString(attr + printable(s.text) + ansiReset)
 		styled = true
 	}
 	if styled && !strings.HasSuffix(b.String(), ansiReset) {

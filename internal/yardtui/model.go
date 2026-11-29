@@ -73,6 +73,7 @@ type Model struct {
 	form          form
 	message       string
 	showHelp      bool
+	color         bool // draw colours; set once from the environment by Run
 }
 
 func NewModel(inventory preferences.Inventory) Model {
