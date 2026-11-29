@@ -200,6 +200,9 @@ func (s *Store) PinRule(id string) (CurationResult, error) {
 		if err != nil {
 			return "", nil, err
 		}
+		if r["pinned_at"] != nil {
+			return "", nil, &CurationError{Code: "nothing_to_change", Message: "This rule is already pinned.", RuleID: id}
+		}
 		r["pinned_at"] = c.stamp()
 		if err := recomputeRule(r, c.store.config.Clock()); err != nil {
 			return "", nil, err
@@ -239,6 +242,9 @@ func (s *Store) UnpinRule(id string) (CurationResult, error) {
 		r, err := c.liveRule(id)
 		if err != nil {
 			return "", nil, err
+		}
+		if r["pinned_at"] == nil {
+			return "", nil, &CurationError{Code: "nothing_to_change", Message: "This rule is not pinned.", RuleID: id}
 		}
 		delete(r, "pinned_at")
 		return id, nil, nil
@@ -375,7 +381,12 @@ func (s *Store) MergeRules(merge RuleMerge) (CurationResult, error) {
 	if err != nil {
 		return CurationResult{}, err
 	}
-	return result, s.repointGuards(merge.MergedIDs, merge.RetainedID)
+	// The merge is published; guards left on a merged rule are reported, not refused.
+	if err := s.repointGuards(merge.MergedIDs, merge.RetainedID); err != nil {
+		fmt.Fprintf(os.Stderr, "preferences: guards not re-pointed: %v\n", err)
+		result.OrphanedGuards = s.guardIDsFor(merge.MergedIDs)
+	}
+	return result, nil
 }
 
 // mergeMembers finds the retained rule and the rules merged into it.
@@ -467,6 +478,17 @@ func (s *Store) repointGuards(fromIDs []string, toID string) error {
 	})
 }
 
+// guardIDsFor returns the IDs of the guards that point at one of ruleIDs.
+func (s *Store) guardIDsFor(ruleIDs []string) []string {
+	var ids []string
+	for _, g := range s.loadGuards() {
+		if slices.Contains(ruleIDs, g.RuleID) {
+			ids = append(ids, g.ID)
+		}
+	}
+	return ids
+}
+
 func (s *Store) ResolveConflict(keptID string) (CurationResult, error) {
 	retired := []string{}
 	result, err := s.curate("resolved", func(c *catalog, _ *generation) (string, []string, error) {
@@ -507,10 +529,6 @@ func (s *Store) ResolveConflict(keptID string) (CurationResult, error) {
 	if err != nil {
 		return CurationResult{}, err
 	}
-	for _, g := range s.loadGuards() {
-		if slices.Contains(retired, g.RuleID) {
-			result.OrphanedGuards = append(result.OrphanedGuards, g.ID)
-		}
-	}
+	result.OrphanedGuards = s.guardIDsFor(retired)
 	return result, nil
 }

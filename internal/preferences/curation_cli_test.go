@@ -135,11 +135,14 @@ func TestCurationCLI(t *testing.T) {
 
 func TestCurationCLIReportsALandedMergeWhoseGuardsFailed(t *testing.T) {
 	s, ids := curationCLIStore(t)
+	if err := s.writeGuards([]guard{{ID: "g_other", Kind: "staged_paths", RuleID: ids["$other"], Patterns: []string{"*-plan.md"}}}); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(s.dataPath("guards.json.lock"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	exit, payload := runCurationCommand(t, "merge", "--into", ids["$candidate"], "--from", ids["$other"], "--root", s.config.Root)
-	if exit != 3 || payload["status"] != "rejected" || payload["error_code"] != nil || payload["error"] == "" {
+	if exit != 0 || payload["status"] != "success" || payload["action"] != "merged" || !sameValue(payload["orphaned_guards"], []any{"g_other"}) {
 		t.Fatalf("exit %d output %v", exit, payload)
 	}
 	current, err := s.loadCurrent()

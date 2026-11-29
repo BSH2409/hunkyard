@@ -105,6 +105,37 @@ func TestPinAndUnpinRule(t *testing.T) {
 	if _, err := s.PinRule(textField(imported["id"])); curationCode(err) != "imported_rule" {
 		t.Fatalf("pinning an imported rule: %v", err)
 	}
+	for _, tc := range []struct {
+		name      string
+		operation func(*Store, string) (CurationResult, error)
+		pinned    bool
+		wantError string
+	}{
+		{name: "pin a pinned rule", operation: (*Store).PinRule, pinned: true, wantError: "This rule is already pinned."},
+		{name: "unpin an unpinned rule", operation: (*Store).UnpinRule, wantError: "This rule is not pinned."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := testStore(t)
+			seeded := candidateRule("Prefer early returns.", "global", "", "ruby")
+			if tc.pinned {
+				seeded["pinned_at"] = "2026-08-19T12:00:00Z"
+			}
+			seedRules(t, s, seeded)
+			id := textField(seeded["id"])
+			before, err := s.loadCurrent()
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = tc.operation(s, id)
+			var refusal *CurationError
+			if !errors.As(err, &refusal) || refusal.Code != "nothing_to_change" || refusal.Message != tc.wantError || refusal.RuleID != id {
+				t.Fatalf("err = %#v, want nothing_to_change %q", err, tc.wantError)
+			}
+			if after, err := s.loadCurrent(); err != nil || after.ID != before.ID {
+				t.Fatalf("a refused curation committed a generation: %v", err)
+			}
+		})
+	}
 	t.Run("core budget", func(t *testing.T) {
 		s := testStore(t)
 		rules := []rule{}
@@ -452,6 +483,35 @@ func TestMergeRepointsGuards(t *testing.T) {
 	guards := s.loadGuards()
 	if len(guards) != 1 || guards[0].ID != added.ID || guards[0].RuleID != retained["id"] {
 		t.Fatalf("guards = %+v", guards)
+	}
+}
+
+func TestMergeReportsGuardsItCouldNotRepoint(t *testing.T) {
+	retained := observedRule(t, "Never stage plan files.", "orion-a1b2c3d4e5f6", "obs_orion", "devops")
+	merged := observedRule(t, "Do not commit plan files.", "orion-a1b2c3d4e5f6", "obs_plan", "devops")
+	s := testStore(t)
+	seedRules(t, s, retained, merged)
+	mergedID := textField(merged["id"])
+	added, err := s.addGuard("staged_paths", mergedID, []string{"*-plan.md"}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A directory where the guards lock belongs makes re-pointing fail.
+	if err := os.Remove(s.dataPath("guards.json.lock")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(s.dataPath("guards.json.lock"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	result, err := s.MergeRules(RuleMerge{RetainedID: textField(retained["id"]), MergedIDs: []string{mergedID}})
+	if err != nil || result.Status != "success" || result.GenerationID == "" {
+		t.Fatalf("merge: %+v %v", result, err)
+	}
+	if !slices.Equal(result.OrphanedGuards, []string{added.ID}) {
+		t.Fatalf("orphaned guards = %v", result.OrphanedGuards)
+	}
+	if superseded := currentRule(t, s, mergedID); superseded["status"] != "superseded" || superseded["superseded_by"] != retained["id"] {
+		t.Fatalf("merged rule = %v", superseded)
 	}
 }
 

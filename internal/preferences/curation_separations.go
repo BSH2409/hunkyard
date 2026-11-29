@@ -60,10 +60,17 @@ func (s *Store) SeparateRules(ids []string) (CurationResult, error) {
 	name := s.dataPath("yard-separations.json")
 	err = withFileLock(name+".lock", false, func() error {
 		pairs := s.separatedPairs()
+		added := false
 		for i, first := range ids {
 			for _, second := range ids[i+1:] {
-				pairs = append(pairs, [2]string{first, second})
+				if pair := [2]string{first, second}; !slices.Contains(pairs, pair) {
+					pairs = append(pairs, pair)
+					added = true
+				}
 			}
+		}
+		if !added {
+			return &CurationError{Code: "nothing_to_change", Message: "These rules are already kept separate."}
 		}
 		encoded, err := json.MarshalIndent(separationFile{SchemaVersion: schemaVersion, Pairs: sortedPairs(pairs)}, "", "  ")
 		if err != nil {

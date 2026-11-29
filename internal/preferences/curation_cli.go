@@ -98,14 +98,10 @@ func runCurationCLI(args []string, stdout io.Writer) int {
 		}
 	}
 	if err != nil {
-		rejection := map[string]any{"status": "rejected", "error_class": "LearnPreferences::ValidationError", "error": err.Error(), "rule_id": nullableString(curated.RuleID)}
+		rejection := map[string]any{"status": "rejected", "error_class": "LearnPreferences::ValidationError", "error": err.Error(), "rule_id": nil}
 		var refusal *CurationError
 		if errors.As(err, &refusal) {
 			rejection["error_code"], rejection["rule_id"] = refusal.Code, nullableString(refusal.RuleID)
-		}
-		if curated.GenerationID != "" {
-			// MergeRules committed the merge before re-pointing its guards failed.
-			rejection["generation_id"] = curated.GenerationID
 		}
 		emit(rejection)
 		return 3
