@@ -1,4 +1,4 @@
-import type { On, RenderPropsOf } from 'claude-code'
+import type { JsonValue, On, RenderPropsOf } from 'claude-code'
 import { describe, expect, test } from 'claude-code/testing'
 
 const PANE_PROPS: RenderPropsOf['Pane'] = {
@@ -112,6 +112,21 @@ function textOf(tree: unknown): string {
 
 const verbs = (runs: string[][]) => runs.map(argv => argv.slice(2).join(' '))
 
+type Posting = { post: (data: JsonValue, scope?: { in?: string }) => Promise<void> }
+
+// Sequence numbers only ever grow, so each test's keys are new to its pane.
+let lastSeq = 0
+
+/** Posts keys as the client does, each with the next sequence number. */
+const press = (ui: Posting, ...keys: string[]) => ui.post({ type: 'keys', keys: keys.map(key => ({ seq: ++lastSeq, key })) }, { in: 'yard' })
+
+/** The acknowledged sequence number the pane hands its client. */
+async function ackSeqOf(ui: { drawn: () => Promise<unknown> }): Promise<unknown> {
+  const client = await ui.drawn()
+  const props = Reflect.get(client as object, 'props') as { props?: { ackSeq?: unknown } } | undefined
+  return props?.props?.ackSeq
+}
+
 describe('/yard', () => {
   test('opens the pane on the inbox after listing the inventory', async ($, on) => {
     const { runs } = world(on)
@@ -156,7 +171,7 @@ describe('/yard', () => {
     expect(failed).toContain('r reload')
 
     isOld = false
-    await ui.post({ type: 'key', key: 'r' }, { in: 'yard' })
+    await press(ui, 'r')
     expect(verbs(runs)).toEqual(['list --json', 'list --json'])
     const drawn = textOf(await ui.drawn({ in: 'yard' }))
     expect(drawn).toContain('DUPLICATE')
@@ -185,8 +200,8 @@ describe('keys in the pane', () => {
     await $.session.start(SESSION)
     await $.command.run(yard())
     const ui = await $.ui.mount(MOUNT)
-    await ui.post({ type: 'key', key: '2' }, { in: 'yard' })
-    await ui.post({ type: 'key', key: 'a' }, { in: 'yard' })
+    await press(ui, '2')
+    await press(ui, 'a')
     expect(runs.slice(1)).toEqual([
       ['hunkyard', 'preferences', 'accept', 'rule_cand', '--json'],
       ['hunkyard', 'preferences', 'list', '--json'],
@@ -200,8 +215,8 @@ describe('keys in the pane', () => {
     await $.session.start(SESSION)
     await $.command.run(yard())
     const ui = await $.ui.mount(MOUNT)
-    await ui.post({ type: 'key', key: '2' }, { in: 'yard' })
-    await ui.post({ type: 'key', key: 'a' }, { in: 'yard' })
+    await press(ui, '2')
+    await press(ui, 'a')
     expect(toasts).toEqual([refusal])
     expect(verbs(runs).at(-1)).toBe('list --json')
   })
@@ -212,8 +227,8 @@ describe('keys in the pane', () => {
     await $.session.start(SESSION)
     await $.command.run(yard())
     const ui = await $.ui.mount(MOUNT)
-    await ui.post({ type: 'key', key: '2' }, { in: 'yard' })
-    await ui.post({ type: 'key', key: 'a' }, { in: 'yard' })
+    await press(ui, '2')
+    await press(ui, 'a')
     expect(toasts).toEqual(['hunkyard preferences accept failed: panic: store locked'])
   })
 
@@ -222,7 +237,7 @@ describe('keys in the pane', () => {
     await $.session.start(SESSION)
     await $.command.run(yard())
     const ui = await $.ui.mount(MOUNT)
-    await ui.post({ type: 'key', key: 'A' }, { in: 'yard' })
+    await press(ui, 'A')
     expect(submitted).toHaveLength(1)
     expect(submitted[0]).toContain('rule_dup1')
     expect(submitted[0]).toContain('rule_dup2')
@@ -256,12 +271,12 @@ describe('keys in the pane', () => {
     await $.session.start(SESSION)
     await $.command.run(yard())
     const ui = await $.ui.mount(MOUNT)
-    await ui.post({ type: 'key', key: '2' }, { in: 'yard' })
+    await press(ui, '2')
 
-    const first = ui.post({ type: 'key', key: 'a' }, { in: 'yard' })
+    const first = press(ui, 'a')
     await isStarted
     const turn = $.turn.complete(TURN)
-    const second = ui.post({ type: 'key', key: 'a' }, { in: 'yard' })
+    const second = press(ui, 'a')
     for (let tick = 0; tick < 50; tick++) await Promise.resolve()
     expect(verbs(runs)).toEqual(['list --json', 'accept rule_cand --json'])
 
@@ -278,10 +293,85 @@ describe('keys in the pane', () => {
     await $.session.start(SESSION)
     await $.command.run(yard())
     const ui = await $.ui.mount(MOUNT)
-    await ui.post({ type: 'key', key: '2' }, { in: 'yard' })
-    await ui.post({ type: 'key', key: 'e' }, { in: 'yard' })
+    await press(ui, '2')
+    await press(ui, 'e')
     await $.turn.complete(TURN)
     expect(textOf(await ui.drawn({ in: 'yard' }))).toContain('Edit directive')
+  })
+})
+
+describe('the keys message', () => {
+  const WIDE = { ...MOUNT, props: { ...PANE_PROPS, bodyColumns: 100 } }
+  const keys = (...entries: [number, string][]) => ({ type: 'keys', keys: entries.map(([seq, key]) => ({ seq, key })) })
+
+  test('two entries in one post apply in order', async ($, on) => {
+    const { runs } = world(on)
+    await $.session.start(SESSION)
+    await $.command.run(yard())
+    const ui = await $.ui.mount(MOUNT)
+    await ui.post(keys([1, '2'], [2, 'a']), { in: 'yard' })
+    expect(verbs(runs)).toEqual(['list --json', 'accept rule_cand --json', 'list --json'])
+  })
+
+  test('the same post delivered twice applies once', async ($, on) => {
+    const { runs } = world(on)
+    await $.session.start(SESSION)
+    await $.command.run(yard())
+    const ui = await $.ui.mount(MOUNT)
+    await ui.post(keys([1, '2'], [2, 'a']), { in: 'yard' })
+    await ui.post(keys([1, '2'], [2, 'a']), { in: 'yard' })
+    expect(verbs(runs)).toEqual(['list --json', 'accept rule_cand --json', 'list --json'])
+  })
+
+  test('a post that repeats an acknowledged entry applies only the new one', async ($, on) => {
+    world(on)
+    await $.session.start(SESSION)
+    await $.command.run(yard())
+    const ui = await $.ui.mount(WIDE)
+    await ui.post(keys([1, '2'], [2, '/'], [3, 'L']), { in: 'yard' })
+    await ui.post(keys([3, 'L'], [4, 'e'], [5, 'enter']), { in: 'yard' })
+    const drawn = textOf(await ui.drawn({ in: 'yard' }))
+    expect(drawn).toContain('search: "Le"')
+    expect(drawn).not.toContain('LLe')
+  })
+
+  test('the pane hands its client the highest sequence number received', async ($, on) => {
+    world(on)
+    await $.session.start(SESSION)
+    await $.command.run(yard())
+    const ui = await $.ui.mount(MOUNT)
+    expect(await ackSeqOf(ui)).toBe(0)
+    await ui.post(keys([1, '2'], [2, 'j']), { in: 'yard' })
+    expect(await ackSeqOf(ui)).toBe(2)
+
+    // The client numbers its keys on from there and drops what was acknowledged.
+    await ui.key({ key: 'j', in: 'yard' })
+    expect(await ackSeqOf(ui)).toBe(3)
+    expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ .*Leave test files/)
+  })
+
+  test('a malformed post changes nothing', async ($, on) => {
+    const { runs } = world(on)
+    await $.session.start(SESSION)
+    await $.command.run(yard())
+    const ui = await $.ui.mount(MOUNT)
+    const before = textOf(await ui.drawn({ in: 'yard' }))
+    for (const data of [
+      { type: 'key', key: '2' },
+      { type: 'keys', keys: '2' },
+      { type: 'keys', keys: [{ seq: '1', key: '2' }] },
+      { type: 'keys', keys: [{ seq: 1.5, key: '2' }] },
+      { type: 'keys', keys: [{ seq: 1, key: '' }] },
+      { type: 'keys', keys: [{ seq: 1 }] },
+      { type: 'keys', keys: [null, 7] },
+      'keys',
+      null,
+    ] as JsonValue[]) {
+      await ui.post(data, { in: 'yard' })
+    }
+    expect(textOf(await ui.drawn({ in: 'yard' }))).toBe(before)
+    expect(await ackSeqOf(ui)).toBe(0)
+    expect(runs).toHaveLength(1)
   })
 })
 
@@ -333,5 +423,23 @@ describe('the client', () => {
     const drawn = textOf(await ui.drawn({ in: 'yard' }))
     expect(drawn).not.toContain('Rescope')
     expect(drawn).not.toContain('cancel')
+  })
+
+  test('ctrl+g leaves a form from the keyboard', async ($, on) => {
+    const { runs } = world(on)
+    await $.session.start(SESSION)
+    await $.command.run(yard())
+    const ui = await $.ui.mount(MOUNT)
+    await ui.key({ key: '2', in: 'yard' })
+    await ui.key({ key: 'e', in: 'yard' })
+    let drawn = textOf(await ui.drawn({ in: 'yard' }))
+    expect(drawn).toContain('Edit directive')
+    expect(drawn).toContain('ctrl+g cancel')
+    expect(drawn).not.toContain('esc cancel')
+
+    await ui.key({ key: 'g', ctrl: true, in: 'yard' })
+    drawn = textOf(await ui.drawn({ in: 'yard' }))
+    expect(drawn).not.toContain('Edit directive')
+    expect(runs).toHaveLength(1)
   })
 })

@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, ProcessRunResult, Register } from 'claude-code'
 
-import type { Inventory, Op } from '../types'
+import type { Inventory, KeyEntry, Op, YardProps } from '../types'
 import { EMPTY_INVENTORY, argvOf, askPromptOf, errorLinesOf, initialView, linesOf, parseInventory, reconcile, reduceKey } from './model'
 
 type $ = EngineInterface
@@ -16,6 +16,7 @@ const inventoryA = atom({ plugin: 'hunkyard-yard', key: 'inventory' } as const, 
 const viewA = atom({ plugin: 'hunkyard-yard', key: 'view' } as const, initialView())
 const isOpenA = atom({ plugin: 'hunkyard-yard', key: 'isOpen' } as const, false)
 const errorA = atom({ plugin: 'hunkyard-yard', key: 'error' } as const, null as string | null)
+const keySeqA = atom({ plugin: 'hunkyard-yard', key: 'keySeq' } as const, 0)
 
 let hunkyardBin = 'hunkyard'
 
@@ -103,6 +104,22 @@ function ask($: $, inventory: Inventory, suggestionKey: string) {
   )
 }
 
+/** The well-formed entries of a `{ type: 'keys', keys }` post, in sequence order; [] for any other post. */
+function keyEntriesOf(data: unknown): KeyEntry[] {
+  const { type, keys } = (typeof data === 'object' && data !== null ? data : {}) as { type?: unknown; keys?: unknown }
+  if (type !== 'keys' || !Array.isArray(keys)) {
+    return []
+  }
+  return keys
+    .filter((entry): entry is KeyEntry => {
+      const { seq, key } = (typeof entry === 'object' && entry !== null ? entry : {}) as { seq?: unknown; key?: unknown }
+      return Number.isSafeInteger(seq) && (seq as number) > 0 && typeof key === 'string' && key !== ''
+    })
+    .map(({ seq, key }) => ({ seq, key }))
+    .sort((a, b) => a.seq - b.seq)
+    .filter((entry, at, sorted) => at === 0 || sorted[at - 1]!.seq !== entry.seq)
+}
+
 async function onKey($: $, key: string) {
   // With no inventory read, only a reload means anything.
   if ((await read($, errorA)) !== null) {
@@ -169,10 +186,19 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.message', { requestId: PANE }, async ($, e) => {
-    const { type, key } = (e.data ?? {}) as { type?: unknown; key?: unknown }
-    if (type === 'key' && typeof key === 'string' && key !== '') {
-      await serially(() => onKey($, key))
+    const entries = keyEntriesOf(e.data)
+    if (entries.length === 0) {
+      return {}
     }
+    // Acknowledged on receipt, before the keys run, so a slow command does not
+    // hold the client's resends. update retries on a concurrent write, and the
+    // run that lands decides which entries are new.
+    let fresh: KeyEntry[] = []
+    await update($, keySeqA, seen => {
+      fresh = entries.filter(entry => entry.seq > seen)
+      return Math.max(seen, entries.at(-1)!.seq)
+    })
+    await Promise.all(fresh.map(entry => serially(() => onKey($, entry.key))))
     return {}
   })
 
@@ -189,6 +215,7 @@ export const register: Register = (on, options) => {
     // Escape gives the keys back to the prompt, so a form gets a cancel button on its own row.
     const canCancel = error === null && view.form !== null && rows > 1
     const lines = error !== null ? errorLinesOf(error, columns, rows) : linesOf(view, await read($, inventoryA), columns, canCancel ? rows - 1 : rows)
-    return <Client key="yard" module="./client.tsx" props={{ lines, canCancel }} width={columns} height={rows} />
+    const props: YardProps = { lines, canCancel, ackSeq: await read($, keySeqA) }
+    return <Client key="yard" module="./client.tsx" props={props} width={columns} height={rows} />
   })
 }

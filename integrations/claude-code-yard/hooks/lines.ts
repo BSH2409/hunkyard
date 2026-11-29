@@ -50,14 +50,16 @@ const GLOBAL_HINTS: Hint[] = [
   { key: 'r', label: 'reload' },
   { key: '?', label: 'help' },
 ]
+// The model's esc: Escape never reaches the pane, which maps ctrl+g to it.
+const CANCEL_KEY = 'ctrl+g'
 const CHOOSER_HINTS: Hint[] = [
   { key: '↑↓', label: 'move' },
   { key: 'enter', label: 'choose' },
-  { key: 'esc', label: 'cancel' },
+  { key: CANCEL_KEY, label: 'cancel' },
 ]
 const TEXT_HINTS: Hint[] = [
   { key: 'enter', label: 'confirm' },
-  { key: 'esc', label: 'cancel' },
+  { key: CANCEL_KEY, label: 'cancel' },
 ]
 const SURFACE_HINTS: Hint[] = [{ key: ' ', label: 'toggle' }, ...TEXT_HINTS]
 const CONFIRM_HINTS: Hint[] = [{ key: 'y', label: 'yes' }, { key: 'n', label: 'no' }, TEXT_HINTS[1]!]
@@ -226,7 +228,7 @@ function helpLines(width: number): Line[] {
     { heading: 'Inbox', hints: [ASK_KEY] },
     { heading: 'Rules', hints: RULE_KEYS.map(key => ({ key, label: RULE_KEY_LABELS[key]! })) },
     { heading: 'Filters', hints: FILTER_HINTS },
-    { heading: 'Anywhere', hints: [...GLOBAL_HINTS, { key: 'esc', label: 'leave a form' }] },
+    { heading: 'Anywhere', hints: [...GLOBAL_HINTS, { key: CANCEL_KEY, label: 'leave a form' }] },
   )
   const indent = Math.min(HELP_INDENT, Math.floor(width / 3))
   return sections.flatMap(section =>

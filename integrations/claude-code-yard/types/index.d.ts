@@ -185,6 +185,18 @@ export type KeyName =
 /** One drawn line. `cursor` is the selected row, `dim` is chrome and hints. */
 export type Line = { text: string; tone?: 'cursor' | 'dim' }
 
+/** One key the pane's client posted, numbered so a repeat is recognised. */
+export type KeyEntry = { seq: number; key: string }
+
+/** What the hooks module hands the pane's client. */
+export type YardProps = {
+  lines: Line[]
+  /** An open form shows a cancel button. */
+  canCancel: boolean
+  /** The highest key sequence number received; the client drops entries up to it. */
+  ackSeq: number
+}
+
 declare module 'claude-code' {
   interface PluginState {
     'hunkyard-yard': {
@@ -193,6 +205,8 @@ declare module 'claude-code' {
       isOpen: boolean
       /** Why the inventory could not be read (a missing binary, a failed list), or null. */
       error: string | null
+      /** The highest key sequence number received from the client; 0 before the first. */
+      keySeq: number
     }
   }
 }

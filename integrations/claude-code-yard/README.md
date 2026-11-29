@@ -31,9 +31,10 @@ claude --plugin-dir integrations/claude-code-yard
 - `/yard close` closes it (so does the pane's own close control)
 
 The pane is one `Client` region. Click it once to give it the keys; Escape
-gives them back to the prompt. Because Escape never reaches the pane, a form
-shows a `cancel` button to leave it. The pane reloads the rules after each
-change and at the end of each of Claude's turns while it is open.
+gives them back to the prompt. Because Escape never reaches the pane, ctrl+g
+leaves a form, and so does the `cancel` button under it. The pane reloads
+the rules after each change and at the end of each of Claude's turns while
+it is open.
 
 The pane opens on the Inbox. Keys on the selected inbox item:
 
@@ -67,7 +68,8 @@ Filters on the Rules tab: `t` status, `o` scope, `f` surface, `/` search.
 
 Anywhere: `1` Inbox, `2` Rules, `j` `k` or ↑ ↓ move, pageup pagedown,
 home end, `r` reload, `?` help (any key closes it). In a form, enter
-confirms, `y` / `n` answer a confirmation, and `cancel` leaves it.
+confirms, `y` / `n` answer a confirmation, and ctrl+g or the `cancel`
+button leaves it.
 
 `A` submits a prompt to this session that names the item's rules and asks
 Claude for a recommendation. Claude answers in the conversation and does not
@@ -110,5 +112,10 @@ claude plugin test integrations/claude-code-yard
 - `hooks/register.tsx` keeps the inventory and the view in `$.state`, runs
   the commands one at a time in the order the keys arrived, and draws the
   pane as one `<Client module="./client.tsx">`.
-- `hooks/client.tsx` draws the lines and posts each key as
-  `{ type: 'key', key }`; it keeps no state of its own.
+- `hooks/client.tsx` draws the lines and holds the keys the hooks module has
+  not acknowledged yet. Each key gets the next sequence number, and every
+  post carries all of them as `{ type: 'keys', keys: [{ seq, key }, ...] }`:
+  a post reaches the hooks module once per frame at most, and a later post
+  replaces one not delivered. The hooks module applies only numbers above
+  the highest it has seen and hands that number back as the `ackSeq` prop,
+  so each key runs exactly once.
