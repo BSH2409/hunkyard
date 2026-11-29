@@ -7,12 +7,12 @@ description: Use when reading local Hunkyard feedback, posting replies, or integ
 
 Read [the shared review protocol](../hunkyard/references/review-workflow.md) for publication, selected skills, hunkyard-preferences classification, acknowledgment, and next rounds. Use the same stable owner environment as the launch; target the explicit `--session ID`.
 
-- `hunkyard feedback await --session ID --follow --json`
+- `hunkyard feedback await --session ID --json`
 - `hunkyard feedback learn --session ID --batch BATCH --decisions FILE --json`
 - `hunkyard feedback ack --session ID --batch BATCH --json`
 - `hunkyard comments --session ID --json --all`
 - `hunkyard comment --session ID --reply-to COMMENT --author Codex 'What changed'`
 
-`--follow` keeps one process waiting silently until publication, cancellation, or an error. Wait on the same native tool session until it completes. Omit `--follow` for a bounded one-shot wait; `--timeout` (default 45s) bounds each HTTP request.
+`feedback await` keeps waiting until feedback is published. Run it once and wait on that same tool session 5 minutes per call, never in 60-second steps: `write_stdin` with empty `chars` and `yield_time_ms: 300000`, and in an `exec` cell also start the cell with `// @exec: {"yield_time_ms": 300000}`. Never poll in a loop, start a second waiter, or repeat it; if it prints `pending`, run its `next_command` once more the same way. Pass `--once` only when the user asked for a single check; `--timeout` (default 45s) bounds each HTTP request.
 
 Use `--json --file FILE` for bulk/multiline replies. The review-summary pseudo-comment is answered as a review-level comment. Let the human resolve threads. Hunkyard has no remote PR sync, hosted sharing, provider calls, or update requests. Published feedback stays local until this launching host processes it.
