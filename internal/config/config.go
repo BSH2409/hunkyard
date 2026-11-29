@@ -85,11 +85,13 @@ type Config struct {
 // CleanupOnApproveEnabled returns whether review files should be cleaned up
 // when a review is approved. Defaults to true if not explicitly set.
 // PreferencesMaintenance selects the host, model and effort for automatic
-// preference maintenance. An empty Host disables it.
+// preference maintenance. An empty Host disables it, and auto polish with
+// it.
 type PreferencesMaintenance struct {
-	Host   string `json:"host,omitempty"`
-	Model  string `json:"model,omitempty"`
-	Effort string `json:"effort,omitempty"`
+	Host   string     `json:"host,omitempty"`
+	Model  string     `json:"model,omitempty"`
+	Effort string     `json:"effort,omitempty"`
+	Polish AutoPolish `json:"polish,omitzero"`
 }
 
 var preferencesMaintenanceDefaults = map[string]PreferencesMaintenance{
@@ -325,6 +327,7 @@ func LoadConfigFile(path string) (Config, ConfigPresence, error) {
 		cfg.VCS = ""
 	}
 	cfg.PreferencesAdviser = checkedAdviser(cfg.PreferencesAdviser, path)
+	cfg.PreferencesMaintenance.Polish = checkedAutoPolish(cfg.PreferencesMaintenance.Polish, path)
 	return cfg, presence, nil
 }
 
