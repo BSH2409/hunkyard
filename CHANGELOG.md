@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.1.1 — 2026-11-30
+
+### Preference delivery
+
+- A preference rule is now sent once per context instead of again with every prompt. A session that had loaded 40 rules sent all 40 with each prompt; it now sends only the rules a prompt adds.
+- A rule is sent again when its text changes, or when the context is compacted or cleared: core preferences come back together with the most recently used rules (about 400 tokens). A compaction the host does not announce is found in the transcript on the next prompt or edit.
+- `preferences_delivery` chooses the behaviour: `ranked` (the default) or `classic`, which sends every loaded rule with each prompt as earlier versions did. The setting is global only. `HUNKYARD_PREFERENCES_DELIVERY` overrides it for one shell.
+- `hunkyard preferences status --json` shows `delivery_mode` and `emitted_tokens` for the last prompt under `hook_health`. In `classic` it also shows `shadow_rule_count` and `shadow_tokens`, what `ranked` would have sent.
+- Stored rules are unchanged, so earlier versions read the same store. Upgrading needs no hook reinstall.
+
 ## v1.1.0 — 2026-11-29
 
 ### Preference Yard

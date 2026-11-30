@@ -100,41 +100,51 @@ func pathSurfacesFor(paths []string, cwd string) []string {
 //
 //nolint:gocyclo // Scope, status, session and limit filters apply together to each rule.
 func (s *Store) injectEditRules(payload map[string]any) map[string]any {
+	session := textField(payload["session_id"])
+	repo, _ := RepositoryKey(textField(payload["cwd"]))
+	ranked := s.deliveryMode() == deliveryRanked
+	restored := ""
+	if ranked {
+		if recovered := s.recoverCompaction(payload, session, repo); len(recovered) > 0 {
+			restored = selectionText(recovered)
+		}
+	}
 	paths := editedPaths(textField(payload["tool_name"]), record(payload["tool_input"]))
 	surfaces := pathSurfacesFor(paths, textField(payload["cwd"]))
 	if len(surfaces) == 0 {
-		return nil
+		return editContextOutput(restored, "")
 	}
 	current, err := s.loadCurrent()
 	if err != nil || current == nil {
-		return nil
+		return editContextOutput(restored, "")
 	}
-	session := textField(payload["session_id"])
-	repo, _ := RepositoryKey(textField(payload["cwd"]))
+	state := s.loadSession(session)
 	seen := map[string]bool{}
-	for _, id := range s.loadSession(session).InjectedRuleIDs {
+	for _, id := range state.InjectedRuleIDs {
 		seen[id] = true
 	}
 	var selected []rule
-	var ids []string
 	reasons := map[string]string{}
 	for _, r := range current.Rules.rules {
 		scope := record(r["scope"])
 		inScope := scope["kind"] == "global" || scope["kind"] == "repository" && scope["repo_key"] == repo
 		active := r["status"] == "active" || r["status"] == "core"
 		id := textField(r["id"])
-		if !inScope || !active || seen[id] || overlapCount(stringValues(r["surfaces"]), surfaces) == 0 || len(selected) >= editRuleLimit {
+		held := seen[id]
+		if ranked {
+			held = state.isPresent(r)
+		}
+		if !inScope || !active || held || overlapCount(stringValues(r["surfaces"]), surfaces) == 0 || len(selected) >= editRuleLimit {
 			continue
 		}
 		selected = append(selected, r)
-		ids = append(ids, id)
 		reasons[id] = "editing " + editedPathFor(r, paths, textField(payload["cwd"]))
 	}
 	if len(selected) == 0 {
-		return nil
+		return editContextOutput(restored, "")
 	}
 	_ = s.updateSession(session, func(state *sessionState) {
-		state.InjectedRuleIDs = append(state.InjectedRuleIDs, ids...)
+		state.noteExposures(selected, "edit")
 		state.noteLoads(reasons)
 	})
 	var text strings.Builder
@@ -142,7 +152,20 @@ func (s *Store) injectEditRules(payload map[string]any) map[string]any {
 	for _, r := range selected {
 		text.WriteString(personaBullet(r))
 	}
-	return map[string]any{"hookEventName": "PreToolUse", "additionalContext": text.String()}
+	return editContextOutput(restored, text.String())
+}
+
+// editContextOutput is the PreToolUse context: rules restored after a
+// compaction, then the rules for the edited files; nil when both are empty.
+func editContextOutput(restored, editRules string) map[string]any {
+	text := restored + editRules
+	if restored != "" && editRules != "" {
+		text = restored + "\n" + editRules
+	}
+	if text == "" {
+		return nil
+	}
+	return map[string]any{"hookEventName": "PreToolUse", "additionalContext": text}
 }
 
 // editedPathFor names the first edited path whose surfaces the rule covers.

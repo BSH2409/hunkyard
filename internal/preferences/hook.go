@@ -86,7 +86,11 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
 	s.startMaintenanceIfDue(current, global.PreferencesMaintenance)
 	selection := selectCore(rules, repo)
+	kept := s.recordSessionStart(session, textField(payload["source"]), selection, rules, repo)
 	text := selection.Text
+	if len(kept) > 0 {
+		text = selectionText(append(slices.Clone(selection.rules), kept...))
+	}
 	if health := s.healthLine(current, global.PreferencesMaintenance); health != "" {
 		text = strings.TrimSpace(text + "\n" + health)
 	}
@@ -99,12 +103,27 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 		return
 	}
 	response["hookSpecificOutput"] = map[string]any{"hookEventName": "SessionStart", "additionalContext": text}
-	if session != "" && len(selection.RuleIDs) > 0 {
-		_ = s.updateSession(session, func(state *sessionState) {
-			state.InjectedRuleIDs = append(state.InjectedRuleIDs, selection.RuleIDs...)
-			state.noteLoads(reasonsFor(selection.RuleIDs, "core (session start)"))
-		})
+}
+
+// recordSessionStart notes the core rules as shown. In ranked delivery a
+// compacted or cleared context also starts a new epoch, and the working set
+// to send back with the core rules is returned.
+func (s *Store) recordSessionStart(session, source string, core Selection, rules []rule, repo string) []rule {
+	startsEpoch := s.deliveryMode() == deliveryRanked && (source == "compact" || source == "clear")
+	if session == "" || len(core.rules) == 0 && !startsEpoch {
+		return nil
 	}
+	var kept []rule
+	_ = s.updateSession(session, func(state *sessionState) {
+		if startsEpoch {
+			state.startEpoch(s.config.Clock().UTC().Format(time.RFC3339))
+			kept = workingSet(rules, *state, repo)
+		}
+		state.noteExposures(core.rules, "core")
+		state.noteExposures(kept, "working_set")
+		state.noteLoads(reasonsFor(core.RuleIDs, "core (session start)"))
+	})
+	return kept
 }
 
 // healthLine tells the agent when preference work needs attention, one
@@ -204,6 +223,13 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 	}
 	authored := userAuthoredText(prompt)
 	session := textField(payload["session_id"])
+	mode := s.deliveryMode()
+	ranked := mode == deliveryRanked
+	health["delivery_mode"] = mode
+	var recovered []rule
+	if ranked {
+		recovered = s.recoverCompaction(payload, session, repo)
+	}
 	state := s.loadSession(session)
 	interrupted := !isTrivialPrompt(authored) && (state.InterruptedAt != "" || s.hostKind == "claude" && transcriptShowsInterrupt(s.transcriptTail(payload), session, authored))
 	context := NeighboringContext{}
@@ -212,19 +238,44 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		context = s.transcriptContext(payload)
 	}
 	commitRequested := requestsCommit(authored)
+	turned := false
+	var shown []rule
+	var selection Selection
+	var selectionErr error
 	if !isTrivialPrompt(authored) {
-		selection, err := s.promptSelection(authored+" "+context.PreviousUserRequest, repo, state.InjectedRuleIDs)
-		if err != nil {
-			diagnose("selection_failed")
-		} else if len(selection.RuleIDs) > 0 && selection.Text != "" {
-			response["hookSpecificOutput"] = map[string]any{"hookEventName": "UserPromptSubmit", "additionalContext": selection.Text}
-			response["systemMessage"] = fillCount(pickMessage(afterHookNotes, session+prompt), len(selection.RuleIDs))
-			health["context_emitted"] = true
-			health["selected_rule_count"] = len(selection.RuleIDs)
-			health["omitted_rule_count"] = selection.OmittedCount
-			state.InjectedRuleIDs = append(state.InjectedRuleIDs, selection.RuleIDs...)
-			state.noteLoads(selection.Reasons)
+		turned = true
+		state.Turn++
+		query := authored + " " + context.PreviousUserRequest
+		var rules []rule
+		var picked Selection
+		rules, picked, selectionErr = s.promptPick(query, repo)
+		if ranked {
+			selection = deltaSelection(picked, state, query)
+		} else {
+			selection = stickySelection(rules, picked, state.InjectedRuleIDs, query)
+			if selectionErr == nil {
+				shadow := deltaSelection(picked, state, query)
+				health["shadow_rule_count"] = len(shadow.RuleIDs)
+				health["shadow_tokens"] = shadow.EstimatedTokens
+			}
 		}
+		shown = selection.rules
+		health["emitted_tokens"] = selection.EstimatedTokens
+	}
+	if len(recovered) > 0 {
+		selection = restoredSelection(recovered, selection)
+		health["emitted_tokens"] = selection.EstimatedTokens
+	}
+	if selectionErr != nil {
+		diagnose("selection_failed")
+	} else if len(selection.RuleIDs) > 0 && selection.Text != "" {
+		response["hookSpecificOutput"] = map[string]any{"hookEventName": "UserPromptSubmit", "additionalContext": selection.Text}
+		response["systemMessage"] = fillCount(pickMessage(afterHookNotes, session+prompt), len(selection.RuleIDs))
+		health["context_emitted"] = true
+		health["selected_rule_count"] = len(selection.RuleIDs)
+		health["omitted_rule_count"] = selection.OmittedCount
+		state.InjectedRuleIDs = append(state.InjectedRuleIDs, selection.RuleIDs...)
+		state.noteLoads(selection.Reasons)
 	}
 	if session != "" {
 		injected := state.InjectedRuleIDs
@@ -242,6 +293,16 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		_ = s.updateSession(session, func(stored *sessionState) {
 			stored.InjectedRuleIDs = append(stored.InjectedRuleIDs, injected...)
 			stored.noteLoads(state.LoadReasons)
+			if turned {
+				stored.Turn++
+			}
+			for _, r := range shown {
+				via := "prompt"
+				if isCoreRule(r) {
+					via = "core"
+				}
+				stored.noteExposures([]rule{r}, via)
+			}
 			stored.CommitRequested = stored.CommitRequested || commitRequested
 			stored.TurnDiffDigest = turnDigest
 			stored.TurnAddedLines = baseline
@@ -518,18 +579,22 @@ func isTrivialPrompt(authored string) bool {
 	return true
 }
 
-// promptSelection selects rules for this prompt and keeps every non-core
-// rule injected earlier in the session, so a rule never drops out mid-task.
-// Core rules were loaded at SessionStart and stay in the conversation.
-func (s *Store) promptSelection(query, repo string, injected []string) (Selection, error) {
+// promptPick loads the live rules and selects those matching the prompt.
+// Both deliveries derive what they send from this one pick.
+func (s *Store) promptPick(query, repo string) ([]rule, Selection, error) {
 	current, err := s.loadCurrent()
 	if err != nil || current == nil {
-		return Selection{}, err
+		return nil, Selection{}, err
 	}
-	rules := current.Rules.rules
-	selection := selectPersona(rules, query, repo)
+	return current.Rules.rules, selectPersona(current.Rules.rules, query, repo), nil
+}
+
+// stickySelection is the classic delivery: the pick plus every non-core
+// rule injected earlier in the session, so a rule never drops out mid-task.
+// Core rules were loaded at SessionStart and stay in the conversation.
+func stickySelection(rules []rule, picked Selection, injected []string, query string) Selection {
 	chosen := map[string]bool{}
-	for _, id := range selection.RuleIDs {
+	for _, id := range picked.RuleIDs {
 		chosen[id] = true
 	}
 	sticky := map[string]bool{}
@@ -546,19 +611,31 @@ func (s *Store) promptSelection(query, repo string, injected []string) (Selectio
 			selected = append(selected, r)
 		}
 	}
+	return explainedSelection(selected, picked.OmittedCount, query, chosen)
+}
+
+// deltaSelection is the ranked delivery: the pick without the rules the
+// current context already holds.
+func deltaSelection(picked Selection, state sessionState, query string) Selection {
+	return explainedSelection(absentRules(picked.rules, state), picked.OmittedCount, query, nil)
+}
+
+// explainedSelection renders rules with a load reason each; a nil chosen
+// set means every rule matched the prompt.
+func explainedSelection(selected []rule, omitted int, query string, chosen map[string]bool) Selection {
 	ids := []string{}
 	reasons := map[string]string{}
 	surfaces := routedSurfaces(query)
 	for _, r := range selected {
 		id := textField(r["id"])
 		ids = append(ids, id)
-		reasons[id] = promptLoadReason(r, chosen[id], surfaces)
+		reasons[id] = promptLoadReason(r, chosen == nil || chosen[id], surfaces)
 	}
 	if len(selected) == 0 {
-		return Selection{RuleIDs: ids, OmittedCount: selection.OmittedCount}, nil
+		return Selection{RuleIDs: ids, OmittedCount: omitted}
 	}
 	text := selectionText(selected)
-	return Selection{Text: text, RuleIDs: ids, OmittedCount: selection.OmittedCount, EstimatedTokens: estimatedTokens(text), Reasons: reasons}, nil
+	return Selection{Text: text, RuleIDs: ids, OmittedCount: omitted, EstimatedTokens: estimatedTokens(text), Reasons: reasons, rules: selected}
 }
 
 // promptLoadReason explains a prompt-time selection: the prompt surface the

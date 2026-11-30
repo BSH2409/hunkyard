@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -46,6 +47,9 @@ type Config struct {
 	// PreferencesAdviser chooses the model CLI the Preference Yard's auto
 	// resolve and polish run. Global-only, for the same reason.
 	PreferencesAdviser PreferencesAdviser `json:"preferences_adviser,omitzero"`
+	// PreferencesDelivery chooses how preference rules reach the agent:
+	// "ranked" (the default) or "classic". Global-only.
+	PreferencesDelivery string `json:"preferences_delivery,omitempty"`
 	// PlanApproveMode selects the Claude Code permission mode after a plan-hook
 	// approval. Global-only so a repository cannot weaken a user's permission
 	// policy. Empty leaves Claude Code's current behavior unchanged.
@@ -139,6 +143,9 @@ func (c Config) CloseOnApproveAfterMsEnabled() (ms int, enabled bool) {
 	}
 	return *c.CloseOnApproveAfterMs, true
 }
+
+// PreferencesDeliveryModes are the values preferences_delivery accepts.
+var PreferencesDeliveryModes = []string{"classic", "ranked"}
 
 // DefaultIdlePauseMinutes is the idle time before a review pauses when
 // idle_pause_minutes is unset.
@@ -325,6 +332,10 @@ func LoadConfigFile(path string) (Config, ConfigPresence, error) {
 			fmt.Fprintf(os.Stderr, "Warning: unknown vcs %q in %s (only \"git\" is supported); using git\n", cfg.VCS, path)
 		}
 		cfg.VCS = ""
+	}
+	if cfg.PreferencesDelivery != "" && !slices.Contains(PreferencesDeliveryModes, cfg.PreferencesDelivery) {
+		fmt.Fprintf(os.Stderr, "Warning: invalid preferences_delivery %q in %s (want \"classic\" or \"ranked\"); ignoring\n", cfg.PreferencesDelivery, path)
+		cfg.PreferencesDelivery = ""
 	}
 	cfg.PreferencesAdviser = checkedAdviser(cfg.PreferencesAdviser, path)
 	cfg.PreferencesMaintenance.Polish = checkedAutoPolish(cfg.PreferencesMaintenance.Polish, path)

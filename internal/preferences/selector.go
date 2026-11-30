@@ -15,6 +15,7 @@ type Selection struct {
 	EstimatedTokens int      `json:"estimated_tokens"`
 	// Reasons maps each selected rule to why it was loaded (hook paths only).
 	Reasons map[string]string `json:"-"`
+	rules   []rule
 }
 
 const precedenceSentence = "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults."
@@ -220,7 +221,7 @@ func selectPersona(rules []rule, prompt, repoKey string) Selection {
 	for _, r := range selected {
 		ids = append(ids, textField(r["id"]))
 	}
-	return Selection{Text: text, RuleIDs: ids, OmittedCount: omitted, EstimatedTokens: estimatedTokens(text)}
+	return Selection{Text: text, RuleIDs: ids, OmittedCount: omitted, EstimatedTokens: estimatedTokens(text), rules: selected}
 }
 
 func (s *Store) SelectPersona(prompt, cwd, repoKey string) (Selection, error) {
@@ -272,5 +273,5 @@ func selectCore(rules []rule, repoKey string) Selection {
 		return Selection{RuleIDs: ids}
 	}
 	text := selectionText(selected)
-	return Selection{Text: text, RuleIDs: ids, EstimatedTokens: estimatedTokens(text)}
+	return Selection{Text: text, RuleIDs: ids, EstimatedTokens: estimatedTokens(text), rules: selected}
 }

@@ -46,6 +46,7 @@ func TestLoadReasonsRecordedPerPath(t *testing.T) {
 }
 
 func TestStickyRuleWithoutReasonIsKept(t *testing.T) {
+	t.Setenv("HUNKYARD_PREFERENCES_DELIVERY", "classic")
 	s := testStore(t)
 	captureRule(t, s, "Use only info and error log levels in Ruby services.", "ruby")
 	id := ruleIDFor(t, s, "log levels")

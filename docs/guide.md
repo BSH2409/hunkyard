@@ -150,6 +150,19 @@ hunkyard preferences install-cron --json
 - `PreToolUse` checks `git commit` and `git push` against your guards, and when the agent edits a file it adds the rules for that file's area (for example Ruby, migrations, jobs, frontend) once per session.
 - `Stop` delivers any review batch published while the agent worked, then runs mechanical checks on lines added this turn, including new untracked files. On Claude, a background `asyncRewake` handler also waits up to an hour for your next publication and wakes Claude when you publish. Inspect and trust the commands through the host's normal `/hooks` UI. Installers replace earlier Hunkyard hooks, preserve unrelated settings, back up changed configuration, and roll back failed writes. Infrastructure failures in a hook are advisory and never block the host. On Claude, install also adds Hunkyard spinner verbs and tips to your own and offers `hunkyard preferences statusline` as the status line when none is set.
 
+How often a rule is sent is the global setting `preferences_delivery`:
+
+| Mode | Behaviour |
+| --- | --- |
+| `ranked` (default) | A rule is sent once per context. It is sent again when its text changes, or when the context is compacted or cleared: `SessionStart` then re-sends your core preferences plus the most recently used rules (about 400 tokens). When a host does not announce a compaction, the next prompt or edit detects it from the transcript and re-sends the same set. |
+| `classic` | Every rule a session has loaded is sent again with each prompt. Edit-time rules load once per session. |
+
+```sh
+hunkyard preferences status --json   # hook_health shows delivery_mode
+```
+
+`hook_health` reports `emitted_tokens` for the last prompt. In `classic` it also reports `shadow_rule_count` and `shadow_tokens`: what `ranked` would have sent for that prompt. To use the earlier behaviour, add `"preferences_delivery": "classic"` to `~/.hunkyard.config.json`, or set `HUNKYARD_PREFERENCES_DELIVERY=classic` for one shell. Neither mode changes the stored rules, so either Hunkyard version can read the same store.
+
 Guards turn a preference into a block at action time. The agent is told which rule blocked it and why; only you can let one action through:
 
 ```sh
