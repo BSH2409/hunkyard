@@ -154,14 +154,14 @@ How often a rule is sent is the global setting `preferences_delivery`:
 
 | Mode | Behaviour |
 | --- | --- |
-| `classic` (default) | Every rule a session has loaded is sent again with each prompt. Edit-time rules load once per session. |
-| `ranked` | A rule is sent once per context. It is sent again when its text changes, or when the context is compacted or cleared: `SessionStart` then re-sends your core preferences plus the most recently used rules (about 400 tokens). When a host does not announce a compaction, the next prompt or edit detects it from the transcript and re-sends the same set. |
+| `ranked` (default) | A rule is sent once per context. It is sent again when its text changes, or when the context is compacted or cleared: `SessionStart` then re-sends your core preferences plus the most recently used rules (about 400 tokens). When a host does not announce a compaction, the next prompt or edit detects it from the transcript and re-sends the same set. |
+| `classic` | Every rule a session has loaded is sent again with each prompt. Edit-time rules load once per session. |
 
 ```sh
 hunkyard preferences status --json   # hook_health shows delivery_mode
 ```
 
-`hook_health` reports `emitted_tokens` for the last prompt. In `classic` it also reports `shadow_rule_count` and `shadow_tokens`: what `ranked` would have sent for that prompt, so you can compare before switching. To switch, add `"preferences_delivery": "ranked"` to `~/.hunkyard.config.json`. To go back for one shell, set `HUNKYARD_PREFERENCES_DELIVERY=classic`. Neither mode changes the stored rules, so either Hunkyard version can read the same store.
+`hook_health` reports `emitted_tokens` for the last prompt. In `classic` it also reports `shadow_rule_count` and `shadow_tokens`: what `ranked` would have sent for that prompt. To use the earlier behaviour, add `"preferences_delivery": "classic"` to `~/.hunkyard.config.json`, or set `HUNKYARD_PREFERENCES_DELIVERY=classic` for one shell. Neither mode changes the stored rules, so either Hunkyard version can read the same store.
 
 Guards turn a preference into a block at action time. The agent is told which rule blocked it and why; only you can let one action through:
 

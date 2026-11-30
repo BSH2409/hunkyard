@@ -44,6 +44,7 @@ func TestTrivialPromptInjectsNothing(t *testing.T) {
 }
 
 func TestStickyRuleStaysAfterTopicChange(t *testing.T) {
+	t.Setenv("HUNKYARD_PREFERENCES_DELIVERY", "classic")
 	s := testStore(t)
 	captureRule(t, s, "Use only info and error log levels in Ruby services.", "ruby")
 	captureRule(t, s, "Prefer domain names for database columns.", "database")
@@ -147,6 +148,7 @@ func TestRankedTurnCounter(t *testing.T) {
 }
 
 func TestClassicPromptFillsLedger(t *testing.T) {
+	t.Setenv("HUNKYARD_PREFERENCES_DELIVERY", "classic")
 	s := testStore(t)
 	captureRule(t, s, "Use only info and error log levels in Ruby services.", "ruby")
 	promptContext(t, s, "s1", rubyPrompt)

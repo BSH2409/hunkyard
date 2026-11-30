@@ -10,6 +10,8 @@ import (
 )
 
 func TestHookBoundaryReferenceCases(t *testing.T) {
+	// The reference cases replay one prompt and expect its context each time.
+	t.Setenv("HUNKYARD_PREFERENCES_DELIVERY", "classic")
 	for _, name := range []string{"test_hook_omits_additional_context_when_selection_has_no_rules", "test_hook_unreadable_generation_fails_open_without_prompt_in_diagnostic", "test_hook_capture_lock_failure_preserves_selected_context_and_fails_open", "test_hook_ordinary_prompt_injects_without_capture_and_correction_captures_once", "test_hook_secret_shaped_correction_is_not_captured", "test_hook_adapter_never_reads_transcript_path_and_disk_errors_are_advisory"} {
 		t.Run(name, func(t *testing.T) {
 			s := testStore(t)

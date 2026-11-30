@@ -48,7 +48,7 @@ type Config struct {
 	// resolve and polish run. Global-only, for the same reason.
 	PreferencesAdviser PreferencesAdviser `json:"preferences_adviser,omitzero"`
 	// PreferencesDelivery chooses how preference rules reach the agent:
-	// "classic" or "ranked". Global-only.
+	// "ranked" (the default) or "classic". Global-only.
 	PreferencesDelivery string `json:"preferences_delivery,omitempty"`
 	// PlanApproveMode selects the Claude Code permission mode after a plan-hook
 	// approval. Global-only so a repository cannot weaken a user's permission

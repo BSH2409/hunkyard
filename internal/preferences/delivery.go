@@ -17,7 +17,7 @@ const (
 )
 
 // deliveryMode is how rules reach the agent: the environment override, then
-// the global setting, then classic.
+// the global setting, then ranked.
 func (s *Store) deliveryMode() string {
 	if mode := os.Getenv("HUNKYARD_PREFERENCES_DELIVERY"); slices.Contains(config.PreferencesDeliveryModes, mode) {
 		return mode
@@ -26,7 +26,7 @@ func (s *Store) deliveryMode() string {
 	if global.PreferencesDelivery != "" {
 		return global.PreferencesDelivery
 	}
-	return deliveryClassic
+	return deliveryRanked
 }
 
 const workingSetBudgetTokens = 400

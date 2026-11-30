@@ -23,11 +23,12 @@ func TestDeliveryMode(t *testing.T) {
 	tests := []struct {
 		name, env, global, want string
 	}{
-		{name: "default", want: "classic"},
+		{name: "default", want: "ranked"},
 		{name: "config ranked", global: "ranked", want: "ranked"},
 		{name: "env ranked over config classic", env: "ranked", global: "classic", want: "ranked"},
 		{name: "env classic over config ranked", env: "classic", global: "ranked", want: "classic"},
-		{name: "bogus env falls through", env: "bogus", global: "ranked", want: "ranked"},
+		{name: "config classic", global: "classic", want: "classic"},
+		{name: "bogus env falls through", env: "bogus", global: "classic", want: "classic"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
