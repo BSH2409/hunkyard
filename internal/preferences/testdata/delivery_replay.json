@@ -1,0 +1,26 @@
+{
+  "classic_total_tokens": 1165,
+  "rules": [
+    {"directive": "Use only info and error log levels in Ruby services.", "surfaces": ["ruby"]},
+    {"directive": "Write Ruby method definitions over multiple lines.", "surfaces": ["ruby"]},
+    {"directive": "Prefer domain names for database columns.", "surfaces": ["database"]},
+    {"directive": "Add an index for every foreign key in a migration.", "surfaces": ["database"]},
+    {"directive": "Name each spec example after the behaviour it proves.", "surfaces": ["testing"]},
+    {"directive": "Keep one assertion subject per spec example.", "surfaces": ["testing"]},
+    {"directive": "Report security findings with the affected permission.", "surfaces": ["security"]}
+  ],
+  "steps": [
+    {"event": "SessionStart", "source": "startup"},
+    {"event": "UserPromptSubmit", "prompt": "add logging to the ruby worker for slow requests"},
+    {"event": "UserPromptSubmit", "prompt": "now design the database migration for this table"},
+    {"event": "UserPromptSubmit", "prompt": "write the rspec tests for that change"},
+    {"event": "UserPromptSubmit", "prompt": "tidy the ruby code you just added"},
+    {"event": "UserPromptSubmit", "prompt": "double check the database schema once more"},
+    {"event": "UserPromptSubmit", "prompt": "extend the tests to cover the empty case"},
+    {"event": "PreToolUse", "file_path": "/repo/app/models/user.rb"},
+    {"event": "SessionStart", "source": "compact"},
+    {"event": "UserPromptSubmit", "prompt": "extend the tests to cover the nil case"},
+    {"event": "UserPromptSubmit", "prompt": "tidy the ruby code again please"},
+    {"event": "UserPromptSubmit", "prompt": "check the database migration one last time"}
+  ]
+}

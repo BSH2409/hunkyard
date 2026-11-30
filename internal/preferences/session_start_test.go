@@ -34,7 +34,18 @@ func TestSelectCoreOnlyCoreRules(t *testing.T) {
 
 func sessionStartResponse(t *testing.T, s *Store, cwd string) map[string]any {
 	t.Helper()
-	payload, _ := json.Marshal(map[string]any{"hook_event_name": "SessionStart", "session_id": "s1", "cwd": cwd, "source": "startup"})
+	return sessionStartFrom(t, s, cwd, "startup")
+}
+
+// sessionStartFrom runs SessionStart for session s1; an empty source leaves
+// the field out, as an older host does.
+func sessionStartFrom(t *testing.T, s *Store, cwd, source string) map[string]any {
+	t.Helper()
+	fields := map[string]any{"hook_event_name": "SessionStart", "session_id": "s1", "cwd": cwd}
+	if source != "" {
+		fields["source"] = source
+	}
+	payload, _ := json.Marshal(fields)
 	var out bytes.Buffer
 	s.hook("SessionStart", bytes.NewReader(payload), &out, &bytes.Buffer{})
 	var response map[string]any
@@ -82,5 +93,79 @@ func captureCoreRule(t *testing.T, s *Store) {
 		if _, err := s.Capture(input); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func storedRule(t *testing.T, s *Store, directivePart string) rule {
+	t.Helper()
+	current, err := s.loadCurrent()
+	if err != nil || current == nil {
+		t.Fatalf("no generation: %v", err)
+	}
+	for _, r := range current.Rules.rules {
+		if strings.Contains(textField(r["directive"]), directivePart) {
+			return r
+		}
+	}
+	t.Fatalf("no rule containing %q", directivePart)
+	return nil
+}
+
+func TestSessionStartSource(t *testing.T) {
+	tests := []struct {
+		source    string
+		wantEpoch int
+	}{
+		{source: "startup"}, {source: "resume"}, {source: ""}, {source: "weird"},
+		{source: "compact", wantEpoch: 1}, {source: "clear", wantEpoch: 1},
+	}
+	for _, tc := range tests {
+		t.Run("source "+tc.source, func(t *testing.T) {
+			t.Setenv("HUNKYARD_PREFERENCES_DELIVERY", "ranked")
+			s := testStore(t)
+			captureCoreRule(t, s)
+			captureRule(t, s, "Use only info and error log levels.", "ruby")
+			surface := storedRule(t, s, "log levels")
+			if err := s.updateSession("s1", func(state *sessionState) { state.noteExposures([]rule{surface}, "prompt") }); err != nil {
+				t.Fatal(err)
+			}
+			context := textField(record(sessionStartFrom(t, s, t.TempDir(), tc.source)["hookSpecificOutput"])["additionalContext"])
+			state := s.loadSession("s1")
+			if state.Epoch != tc.wantEpoch {
+				t.Fatalf("epoch = %d, want %d", state.Epoch, tc.wantEpoch)
+			}
+			if !strings.Contains(context, "naming-analyzer") {
+				t.Fatalf("core rule missing: %q", context)
+			}
+			if resent := strings.Contains(context, "log levels"); resent != (tc.wantEpoch == 1) {
+				t.Fatalf("working set resent = %v: %q", resent, context)
+			}
+			if !state.isPresent(storedRule(t, s, "naming-analyzer")) || !state.isPresent(surface) {
+				t.Fatalf("rules not present after start: %+v", state.Exposures)
+			}
+			if tc.wantEpoch == 1 && (state.Exposures[textField(surface["id"])].Via != "working_set" || state.EpochStartedAt == "") {
+				t.Fatalf("working set exposure = %+v at %q", state.Exposures[textField(surface["id"])], state.EpochStartedAt)
+			}
+		})
+	}
+}
+
+func TestSessionStartClassicUnchanged(t *testing.T) {
+	t.Setenv("HUNKYARD_PREFERENCES_DELIVERY", "classic")
+	s := testStore(t)
+	captureCoreRule(t, s)
+	captureRule(t, s, "Use only info and error log levels.", "ruby")
+	surface := storedRule(t, s, "log levels")
+	if err := s.updateSession("s1", func(state *sessionState) { state.noteExposures([]rule{surface}, "prompt") }); err != nil {
+		t.Fatal(err)
+	}
+	cwd := t.TempDir()
+	started := textField(record(sessionStartFrom(t, s, cwd, "startup")["hookSpecificOutput"])["additionalContext"])
+	compacted := textField(record(sessionStartFrom(t, s, cwd, "compact")["hookSpecificOutput"])["additionalContext"])
+	if started != compacted || strings.Contains(compacted, "log levels") {
+		t.Fatalf("classic output changed on compact:\n%q\n%q", started, compacted)
+	}
+	if s.loadSession("s1").Epoch != 0 {
+		t.Fatal("classic must not start an epoch")
 	}
 }

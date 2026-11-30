@@ -18,7 +18,13 @@ type sessionState struct {
 	NotifiedBatchIDs []string          `json:"notified_batch_ids,omitempty"`
 	InterruptedAt    string            `json:"interrupted_at,omitempty"`
 	WakeToken        string            `json:"wake_token,omitempty"`
-	UpdatedAt        string            `json:"updated_at"`
+	// Epoch counts the contexts this session has had: a compaction or a
+	// clear starts a new one, and a rule shown in an earlier one is gone.
+	Epoch          int                     `json:"epoch,omitempty"`
+	Turn           int                     `json:"turn,omitempty"`
+	EpochStartedAt string                  `json:"epoch_started_at,omitempty"`
+	Exposures      map[string]ruleExposure `json:"exposures,omitempty"`
+	UpdatedAt      string                  `json:"updated_at"`
 }
 
 func (s *Store) sessionPath(sessionID string) string {
@@ -50,6 +56,49 @@ func (s *Store) updateSession(sessionID string, fn func(*sessionState)) error {
 		}
 		return atomicReplace(name, encoded)
 	})
+}
+
+// ruleExposure is the last time a session was shown a rule.
+type ruleExposure struct {
+	Epoch       int    `json:"epoch"`
+	Turn        int    `json:"turn"`
+	ContentHash string `json:"content_hash"`
+	Via         string `json:"via"`
+}
+
+func ruleContentHash(r rule) string { return digest(personaBullet(r))[:16] }
+
+// isPresent reports whether the current context still holds the rule as
+// it reads now.
+func (state *sessionState) isPresent(r rule) bool {
+	exposure, shown := state.Exposures[textField(r["id"])]
+	return shown && exposure.Epoch == state.Epoch && exposure.ContentHash == ruleContentHash(r)
+}
+
+func (state *sessionState) noteExposures(rules []rule, via string) {
+	for _, r := range rules {
+		if state.Exposures == nil {
+			state.Exposures = map[string]ruleExposure{}
+		}
+		id := textField(r["id"])
+		state.Exposures[id] = ruleExposure{Epoch: state.Epoch, Turn: state.Turn, ContentHash: ruleContentHash(r), Via: via}
+		state.InjectedRuleIDs = append(state.InjectedRuleIDs, id)
+	}
+}
+
+func (state *sessionState) startEpoch(at string) {
+	state.Epoch++
+	state.EpochStartedAt = at
+}
+
+func absentRules(rules []rule, state sessionState) []rule {
+	var absent []rule
+	for _, r := range rules {
+		if !state.isPresent(r) {
+			absent = append(absent, r)
+		}
+	}
+	return absent
 }
 
 // noteLoads records why rules were injected, keeping earlier reasons.
