@@ -61,11 +61,28 @@
     return 'The current page could not be captured.';
   }
 
-  function open(pin, opener, routes) {
-    var targets = [pin].concat(pin.additional_targets || []).filter(function (target) {
+  function open(pin, opener, routes, captureId) {
+    var captures = (pin.pin_captures || []).filter(function (entry) { return entry.original && entry.current; });
+    var linkedCapture = captures.find(function (entry) { return entry.id === captureId; });
+    var targets = [{ id: '', dom_anchor: pin.dom_anchor, pin_screenshot: pin.pin_screenshot }]
+      .concat(pin.additional_targets || []).filter(function (target) {
       return target.dom_anchor && target.pin_screenshot && target.pin_screenshot.file;
     });
-    if (!targets.length || document.querySelector('.hunkyard-live-comparison')) return;
+    captures.forEach(function (entry) {
+      var id = entry.target_id || '';
+      if (!targets.some(function (target) { return target.id === id; })) {
+        targets.push({ id: id, dom_anchor: entry.dom_anchor, pin_screenshot: entry.original, historical: true });
+      }
+    });
+    if (!targets.length) return;
+    var opened = document.querySelector('.hunkyard-live-comparison');
+    if (opened) {
+      if (captureId && opened.dataset.captureId !== captureId) {
+        opened.addEventListener('close', function () { open(pin, opener, routes, captureId); }, { once: true });
+        opened.close();
+      }
+      return;
+    }
 
     var dialog = document.createElement('dialog');
     dialog.className = 'hunkyard-live-comparison';
@@ -75,6 +92,10 @@
       '<header><h2 id="liveComparisonTitle">Visual comparison</h2>' +
         '<button type="button" class="btn btn-sm" autofocus>Close</button></header>' +
       '<label class="hunkyard-live-comparison-target" hidden>Target <select></select></label>' +
+      '<label class="hunkyard-live-comparison-target" hidden>Capture <select></select></label>' +
+      '<div class="hunkyard-live-comparison-retain">' +
+        '<button type="button" class="btn btn-sm" hidden>Save round capture</button>' +
+        '<a hidden></a><span role="status"></span></div>' +
       '<div class="hunkyard-live-comparison-toggle" role="group" aria-label="Comparison view">' +
         '<button type="button" class="btn btn-sm" data-view="original" aria-pressed="true">Original</button>' +
         '<button type="button" class="btn btn-sm" data-view="current" aria-pressed="false">Current</button></div>' +
@@ -85,8 +106,10 @@
           '<img alt="Current capture" hidden><p role="status"></p></figure>' +
       '</div>';
 
-    var targetPicker = dialog.querySelector('select');
-    dialog.querySelector('.hunkyard-live-comparison-target').hidden = targets.length < 2;
+    var pickers = dialog.querySelectorAll('select');
+    var targetPicker = pickers[0];
+    var capturePicker = pickers[1];
+    targetPicker.parentElement.hidden = targets.length < 2;
     var chipLabel = window.hunkyard.commentCardHelpers.chipLabel;
     targets.forEach(function (target, index) {
       var anchor = target.dom_anchor;
@@ -97,21 +120,44 @@
     var originalImage = original.querySelector('img');
     var currentImage = current.querySelector('img');
     var currentStatus = current.querySelector('p');
+    var currentToggle = dialog.querySelector('button[data-view="current"]');
+    var saveButton = dialog.querySelector('.hunkyard-live-comparison-retain button');
+    var roundLink = dialog.querySelector('.hunkyard-live-comparison-retain a');
+    var saveStatus = dialog.querySelector('.hunkyard-live-comparison-retain span');
     var capture;
     var currentURL;
+    var currentShot;
 
     function clearCapture() {
       if (capture) capture.abort();
       if (currentURL) URL.revokeObjectURL(currentURL);
       currentURL = null;
+      currentShot = null;
       currentImage.removeAttribute('src');
       currentImage.hidden = true;
+    }
+
+    function updateCapturePicker(selectedId) {
+      var target = targets[Number(targetPicker.value)];
+      var history = captures.filter(function (entry) { return (entry.target_id || '') === target.id; });
+      capturePicker.replaceChildren();
+      if (!target.historical) capturePicker.add(new Option('Current page', ''));
+      history.slice().reverse().forEach(function (entry) {
+        capturePicker.add(new Option('Round ' + entry.round, entry.id));
+      });
+      capturePicker.parentElement.hidden = history.length === 0;
+      if (selectedId) capturePicker.value = selectedId;
+      showTarget();
     }
 
     async function showTarget() {
       clearCapture();
       var target = targets[Number(targetPicker.value)];
-      var shot = target.pin_screenshot;
+      var retained = captures.find(function (entry) { return entry.id === capturePicker.value; });
+      dialog.dataset.captureId = retained ? retained.id : '';
+      current.querySelector('strong').textContent = currentToggle.textContent = retained ? 'Captured' : 'Current';
+      currentImage.alt = retained ? 'Retained capture' : 'Current capture';
+      var shot = retained ? retained.original : target.pin_screenshot;
       var viewport = shot.viewport || {};
       var hasViewport = Number.isInteger(viewport.width) && Number.isInteger(viewport.height) &&
         viewport.width > 0 && viewport.height > 0 && viewport.width <= 8192 && viewport.height <= 8192;
@@ -120,7 +166,20 @@
       original.querySelector('p').hidden = true;
       originalImage.hidden = false;
       originalImage.src = '/api/attachments/' + encodeURIComponent(shot.file);
-      current.querySelector('figcaption span').textContent = 'Round ' + routes.round + ' · ' + dimensions;
+      current.querySelector('figcaption span').textContent = 'Round ' + (retained ? retained.round : routes.round) + ' · ' + dimensions;
+      saveButton.hidden = true;
+      roundLink.hidden = !retained;
+      saveStatus.textContent = '';
+      if (retained) {
+        roundLink.href = window.hunkyard.live.deeplink.serializePinFragment(pin.id, null, retained.id);
+        roundLink.textContent = 'Round ' + retained.round + ' link';
+        saveStatus.textContent = chipLabel(retained.dom_anchor) + ' · ' + retained.dom_anchor.pathname +
+          (retained.dom_anchor.route_variant || '');
+        currentImage.src = '/api/attachments/' + encodeURIComponent(retained.current.file);
+        currentImage.hidden = false;
+        currentStatus.hidden = true;
+        return;
+      }
       currentStatus.hidden = false;
       if (!hasViewport) {
         currentStatus.textContent = describeFailure('viewport');
@@ -142,7 +201,38 @@
       currentImage.src = currentURL;
       currentImage.hidden = false;
       currentStatus.hidden = true;
+      currentShot = result;
+      saveButton.hidden = captures.some(function (entry) {
+        return (entry.target_id || '') === target.id && entry.round === routes.round;
+      });
     }
+
+    saveButton.addEventListener('click', async function () {
+      if (!currentShot || saveButton.disabled) return;
+      var target = targets[Number(targetPicker.value)];
+      var shot = currentShot;
+      var form = new FormData();
+      form.append('file', new Blob([shot.bytes], { type: 'image/png' }), 'capture.png');
+      form.append('capture', JSON.stringify({
+        target_id: target.id, original_file: target.pin_screenshot.file, round: routes.round, dom_anchor: target.dom_anchor,
+        current: { width: shot.width, height: shot.height, scale: shot.scale, band_offset_y: shot.band_offset_y,
+          marker_rect: shot.marker_rect, viewport: shot.viewport },
+      }));
+      saveButton.disabled = targetPicker.disabled = capturePicker.disabled = true;
+      saveStatus.textContent = 'Saving capture…';
+      try {
+        var retained = await window.hunkyard.shared.fetchJSON('/api/comment/' + encodeURIComponent(pin.id) +
+          '/captures?path=' + encodeURIComponent(routes.path), { method: 'POST', body: form });
+        captures.push(retained);
+        routes.onSaved(retained);
+        if (dialog.isConnected) updateCapturePicker(retained.id);
+      } catch (error) {
+        saveStatus.textContent = error.status === 409 ? 'The target or review round changed. Reopen the comparison.' :
+          'The capture could not be saved. Try again.';
+      } finally {
+        saveButton.disabled = targetPicker.disabled = capturePicker.disabled = false;
+      }
+    });
 
     originalImage.addEventListener('error', function () {
       originalImage.hidden = true;
@@ -157,15 +247,23 @@
         });
       });
     });
-    targetPicker.addEventListener('change', showTarget);
+    targetPicker.addEventListener('change', function () { updateCapturePicker(); });
+    capturePicker.addEventListener('change', showTarget);
     dialog.addEventListener('close', function () {
       clearCapture();
       dialog.remove();
-      if (opener.isConnected) opener.focus();
+      if (opener) {
+        var button = opener.isConnected ? opener :
+          document.querySelector('.hunkyard-live-compare-btn[data-pin-id="' + CSS.escape(pin.id) + '"]');
+        if (button) button.focus();
+      }
     }, { once: true });
     document.body.appendChild(dialog);
     dialog.showModal();
-    showTarget();
+    if (linkedCapture) targetPicker.value = String(targets.findIndex(function (target) {
+      return target.id === (linkedCapture.target_id || '');
+    }));
+    updateCapturePicker(linkedCapture && linkedCapture.id);
   }
 
   window.hunkyard.live.comparison = { open: open };

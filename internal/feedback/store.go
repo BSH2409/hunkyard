@@ -263,6 +263,11 @@ func (p PinContext) referencesAttachment(suffix string) bool {
 	if p.Screenshot != nil && strings.HasSuffix(p.Screenshot.URL, suffix) {
 		return true
 	}
+	for _, capture := range p.Captures {
+		if strings.HasSuffix(capture.OriginalURL, suffix) || strings.HasSuffix(capture.CurrentURL, suffix) {
+			return true
+		}
+	}
 	for _, target := range p.AdditionalTargets {
 		if target.referencesAttachment(suffix) {
 			return true

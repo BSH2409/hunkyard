@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { publishFixtureReview, signalRoundComplete } from './helpers';
 import {
   clearAllLivePins, getIframe, openPinComposerNoNav, setIframeRoute, setViewportPreset, waitForAgentReady,
 } from './livemode-helpers';
@@ -45,12 +46,19 @@ test('compares a stylesheet-only change at the saved viewport without replacing 
       return Array.from(context.getImageData(rect.x + 14, rect.y + 14, 1, 1).data);
     })), pin.pin_screenshot.marker_rect);
   expect(colors).toEqual([[24, 120, 50, 255], [35, 72, 190, 255]]);
+  await comparison.getByRole('button', { name: 'Save round capture' }).click();
+  const roundLink = comparison.getByRole('link', { name: 'Round 1 link' });
+  await expect(roundLink).toBeVisible();
+  const retainedURL = new URL((await roundLink.getAttribute('href'))!, page.url()).href;
+  const historical = comparison.getByRole('img', { name: 'Retained capture' });
+  const retainedImage = await historical.getAttribute('src');
+  expect(retainedImage).toMatch(/^\/api\/attachments\//);
 
   await page.setViewportSize({ width: 390, height: 844 });
-  const showCurrent = comparison.getByRole('button', { name: 'Current', exact: true });
-  await showCurrent.click();
-  await expect(showCurrent).toHaveAttribute('aria-pressed', 'true');
-  await expect(current).toBeVisible();
+  const showCaptured = comparison.getByRole('button', { name: 'Captured', exact: true });
+  await showCaptured.click();
+  await expect(showCaptured).toHaveAttribute('aria-pressed', 'true');
+  await expect(historical).toBeVisible();
   await expect(original).toBeHidden();
   await page.keyboard.press('Escape');
   await expect(comparison).toHaveCount(0);
@@ -70,4 +78,34 @@ test('compares a stylesheet-only change at the saved viewport without replacing 
   await expect(current).toBeHidden();
   await comparison.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(comparison).toHaveCount(0);
+
+  const publication = await publishFixtureReview(request);
+  await expect(publication).toBeOK();
+  const { batch } = await publication.json();
+  expect(batch.comments[0].pin.captures).toEqual([expect.objectContaining({
+    round: 1, current_url: new URL(retainedImage!, page.url()).href, url: retainedURL,
+  })]);
+  await expect(await signalRoundComplete(request)).toBeOK();
+  await expect.poll(async () => {
+    const [carried] = await (await request.get('/api/file/comments?path=%2Fvisual-comparison')).json();
+    return carried?.carried_forward;
+  }).toBe(true);
+
+  await page.goto(retainedURL);
+  await page.reload();
+  await showCaptured.click();
+  await expect(historical).toHaveAttribute('src', retainedImage!);
+  await expect(historical).toBeVisible();
+  await expect(comparison.getByRole('link', { name: 'Round 1 link' })).toBeVisible();
+  await expect(page.locator('.hunkyard-live-comparison-frame')).toHaveCount(0);
+
+  await expect(await request.put(css)).toBeOK();
+  const capturePicker = comparison.getByRole('combobox', { name: 'Capture' });
+  await capturePicker.selectOption({ label: 'Current page' });
+  await comparison.getByRole('button', { name: 'Save round capture' }).click();
+  const secondLink = comparison.getByRole('link', { name: 'Round 2 link' });
+  await expect(secondLink).toBeVisible();
+  expect(new URL((await secondLink.getAttribute('href'))!, page.url()).href).not.toBe(retainedURL);
+  await capturePicker.selectOption({ label: 'Round 1' });
+  await expect(historical).toHaveAttribute('src', retainedImage!);
 });

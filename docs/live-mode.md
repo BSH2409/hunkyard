@@ -258,6 +258,12 @@ app at that URL, including an opted-in query and fragment. State that exists
 only in the open page, such as an unsaved form or an expanded menu, may differ.
 An unavailable target or capture leaves the saved evidence visible.
 
+Choose **Save round capture** to retain the image pair for that target and
+review round. Use **Capture** to switch between saved rounds and the current
+page. Each saved round has a copyable link that reopens the recorded images,
+including after the target is re-anchored. Publishing sends links to the
+retained evidence with the thread.
+
 ## Pinning from the CLI
 
 `hunkyard comment <file>:<line>` targets code and document reviews. A live review,

@@ -137,4 +137,14 @@ test('an HTML preview saves separately boxed evidence for both targets', async (
   await expect(comparison.getByRole('img', { name: 'Original capture' }))
     .toHaveAttribute('src', '/api/attachments/' + secondary.file);
   await expect(comparison.getByRole('img', { name: 'Current capture' })).toBeVisible();
+  await comparison.getByRole('button', { name: 'Save round capture' }).click();
+  await expect(comparison.getByRole('link', { name: 'Round 1 link' })).toBeVisible();
+  const comments = await (await page.request.get(url + '/api/files/comments')).json();
+  expect(Object.values(comments).flat()).toContainEqual(expect.objectContaining({
+    id: pin.id,
+    pin_captures: [expect.objectContaining({
+      target_id: pin.additional_targets[0].id,
+      original: expect.objectContaining({ file: secondary.file }),
+    })],
+  }));
 });

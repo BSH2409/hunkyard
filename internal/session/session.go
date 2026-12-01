@@ -192,8 +192,9 @@ type Comment struct {
 
 	// DOMAnchor is non-nil iff this comment is a live-mode pin.
 	// For code-review comments DOMAnchor is always nil.
-	DOMAnchor         *DOMAnchor  `json:"dom_anchor,omitempty"`
-	AdditionalTargets []PinTarget `json:"additional_targets,omitempty"`
+	DOMAnchor         *DOMAnchor   `json:"dom_anchor,omitempty"`
+	AdditionalTargets []PinTarget  `json:"additional_targets,omitempty"`
+	PinCaptures       []PinCapture `json:"pin_captures,omitempty"`
 	// PinScreenshot is the captured page for a live/preview pin; when
 	// capture failed, ScreenshotStatus is "failed" and ScreenshotReason says why.
 	PinScreenshot *PinScreenshot `json:"pin_screenshot,omitempty"`

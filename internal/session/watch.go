@@ -597,6 +597,7 @@ func carryForwardComment(old Comment, now string) Comment {
 		// on round bump.
 		DOMAnchor:         old.DOMAnchor,
 		AdditionalTargets: old.AdditionalTargets,
+		PinCaptures:       old.PinCaptures,
 		PinNumber:         old.PinNumber,
 
 		PinScreenshot:    old.PinScreenshot,

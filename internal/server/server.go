@@ -1368,6 +1368,9 @@ func routeCommentByID(trimmed string) (commentRoute, bool) {
 	if id, ok := strings.CutSuffix(trimmed, "/targets"); ok && id != "" {
 		return commentRoute{kind: "targets", id: id}, true
 	}
+	if id, ok := strings.CutSuffix(trimmed, "/captures"); ok && id != "" {
+		return commentRoute{kind: "captures", id: id}, true
+	}
 	return commentRoute{kind: "comment", id: trimmed}, true
 }
 
@@ -1393,6 +1396,8 @@ func (s *Server) handleCommentByID(w http.ResponseWriter, r *http.Request) {
 		s.handleRuleVerdict(w, r, path, route.id)
 	case "targets":
 		s.handleEditPinTargets(w, r, path, route.id)
+	case "captures":
+		s.handleRetainPinCapture(w, r, path, route.id)
 	case "comment":
 		s.handleFileCommentUpdate(w, r, path, route.id)
 	}

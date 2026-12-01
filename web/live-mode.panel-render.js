@@ -175,6 +175,7 @@
         c._editOpen ? '1' : '0',
         anchorKey,
         (c.pin_screenshot && c.pin_screenshot.file) || '',
+        (c.pin_captures || []).length,
         JSON.stringify(c.additional_targets || []),
         replies,
       ].join('\x1f');

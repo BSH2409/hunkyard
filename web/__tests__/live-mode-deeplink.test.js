@@ -43,3 +43,10 @@ test('an open secondary link stays active on its own route and variant', () => {
   assert.equal(dl.shouldClearOnRouteChange(state, '/'), true);
   assert.equal(dl.anchorForTarget(pin, 'missing'), null);
 });
+
+test('retained capture links preserve the thread and historical capture ID', () => {
+  const fragment = dl.serializePinFragment('c_1', null, 'capture_2');
+  assert.equal(fragment, '#pin=c_1&capture=capture_2');
+  assert.deepEqual(dl.parseDeepLink(fragment), { pinId: 'c_1', targetId: null, captureId: 'capture_2' });
+  assert.equal(dl.parseDeepLink('#pin=c_1&capture=/other'), null);
+});

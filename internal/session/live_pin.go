@@ -49,6 +49,51 @@ type PinTarget struct {
 	PinShot
 }
 
+type PinCapture struct {
+	ID        string         `json:"id"`
+	TargetID  string         `json:"target_id,omitempty"`
+	Round     int            `json:"round"`
+	DOMAnchor DOMAnchor      `json:"dom_anchor"`
+	Original  *PinScreenshot `json:"original"`
+	Current   *PinScreenshot `json:"current"`
+}
+
+func (s *Session) RetainPinCapture(path, id, targetID, originalFile string, round int, expectedAnchor *DOMAnchor, shot PinScreenshot) (PinCapture, bool, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	file, index := s.locateFileCommentLocked(path, id)
+	if file == nil || round != s.ReviewRound {
+		return PinCapture{}, false, false
+	}
+	pin := &file.Comments[index]
+	for _, retained := range pin.PinCaptures {
+		if retained.TargetID == targetID && retained.Round == round {
+			return retained, false, true
+		}
+	}
+	anchor, original := pin.DOMAnchor, pin.PinScreenshot
+	if targetID != "" {
+		anchor, original = nil, nil
+		for _, target := range pin.AdditionalTargets {
+			if target.ID == targetID {
+				anchor, original = &target.DOMAnchor, target.Screenshot
+				break
+			}
+		}
+	}
+	if !SamePinTarget(anchor, expectedAnchor) || original == nil || original.File != originalFile ||
+		shot.Viewport.Width != original.Viewport.Width || shot.Viewport.Height != original.Viewport.Height {
+		return PinCapture{}, false, false
+	}
+	capture := PinCapture{
+		ID: randomID("capture_"), TargetID: targetID, Round: round,
+		DOMAnchor: *anchor, Original: original, Current: &shot,
+	}
+	pin.PinCaptures = append(slices.Clone(pin.PinCaptures), capture)
+	s.scheduleWrite()
+	return capture, true, true
+}
+
 func (c Comment) PinShots() []*PinScreenshot {
 	shots := make([]*PinScreenshot, 0, 1+len(c.AdditionalTargets))
 	if c.PinScreenshot != nil {
@@ -57,6 +102,13 @@ func (c Comment) PinShots() []*PinScreenshot {
 	for _, target := range c.AdditionalTargets {
 		if target.Screenshot != nil {
 			shots = append(shots, target.Screenshot)
+		}
+	}
+	for _, capture := range c.PinCaptures {
+		for _, shot := range []*PinScreenshot{capture.Original, capture.Current} {
+			if shot != nil {
+				shots = append(shots, shot)
+			}
 		}
 	}
 	return shots

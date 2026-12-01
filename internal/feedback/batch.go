@@ -63,14 +63,27 @@ type PinContext struct {
 	Status string `json:"status"`
 	// Screenshot is the page with the element boxed; when capture failed it
 	// is nil and ScreenshotStatus/ScreenshotReason say why.
-	Screenshot        *PinShot           `json:"screenshot,omitempty"`
-	ScreenshotStatus  string             `json:"screenshot_status,omitempty"`
-	ScreenshotReason  string             `json:"screenshot_reason,omitempty"`
-	MarkerRect        Rect               `json:"marker_rect"`
-	Marker            MarkerStyle        `json:"marker"`
-	Viewport          Viewport           `json:"viewport"`
-	SelectionViewport *ViewportSize      `json:"selection_viewport,omitempty"`
-	AdditionalTargets []PinTargetContext `json:"additional_targets,omitempty"`
+	Screenshot        *PinShot            `json:"screenshot,omitempty"`
+	ScreenshotStatus  string              `json:"screenshot_status,omitempty"`
+	ScreenshotReason  string              `json:"screenshot_reason,omitempty"`
+	MarkerRect        Rect                `json:"marker_rect"`
+	Marker            MarkerStyle         `json:"marker"`
+	Viewport          Viewport            `json:"viewport"`
+	SelectionViewport *ViewportSize       `json:"selection_viewport,omitempty"`
+	AdditionalTargets []PinTargetContext  `json:"additional_targets,omitempty"`
+	Captures          []PinCaptureContext `json:"captures,omitempty"`
+}
+
+type PinCaptureContext struct {
+	ID           string `json:"id"`
+	TargetID     string `json:"target_id,omitempty"`
+	Round        int    `json:"round"`
+	Route        string `json:"route"`
+	RouteVariant string `json:"route_variant,omitempty"`
+	Selector     string `json:"selector"`
+	URL          string `json:"url"`
+	OriginalURL  string `json:"original_url"`
+	CurrentURL   string `json:"current_url"`
 }
 
 type PinTargetContext struct {
@@ -204,7 +217,7 @@ func stateChanged(previous, c Comment, lastSeen map[string]string) bool {
 	if (previous.Pin == nil) != (c.Pin == nil) {
 		return true
 	}
-	if c.Pin != nil && pinLocationChanged(previous.Pin, c.Pin) {
+	if c.Pin != nil && pinEvidenceChanged(previous.Pin, c.Pin) {
 		return true
 	}
 	if lastSeen == nil {
@@ -214,14 +227,20 @@ func stateChanged(previous, c Comment, lastSeen map[string]string) bool {
 	return !open || hash != deliveryHash(c)
 }
 
-func pinLocationChanged(previous, current *PinContext) bool {
+func pinEvidenceChanged(previous, current *PinContext) bool {
 	if previous.Route != current.Route || previous.RouteVariant != current.RouteVariant ||
-		previous.Selector != current.Selector || len(previous.AdditionalTargets) != len(current.AdditionalTargets) {
+		previous.Selector != current.Selector || len(previous.AdditionalTargets) != len(current.AdditionalTargets) ||
+		len(previous.Captures) != len(current.Captures) {
 		return true
+	}
+	for i, capture := range current.Captures {
+		if previous.Captures[i].ID != capture.ID {
+			return true
+		}
 	}
 	for i, target := range current.AdditionalTargets {
 		old := previous.AdditionalTargets[i]
-		if old.ID != target.ID || pinLocationChanged(&old.PinContext, &target.PinContext) {
+		if old.ID != target.ID || pinEvidenceChanged(&old.PinContext, &target.PinContext) {
 			return true
 		}
 	}

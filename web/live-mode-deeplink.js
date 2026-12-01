@@ -8,13 +8,17 @@
     root.hunkyard.live.deeplink = api;
   }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
-  const PIN_RE = /^#pin=([A-Za-z0-9_-]+)(?:&target=([A-Za-z0-9_-]+))?$/;
+  const PIN_RE = /^#pin=([A-Za-z0-9_-]+)(?:&target=([A-Za-z0-9_-]+))?(?:&capture=([A-Za-z0-9_-]+))?$/;
   function parseDeepLink(fragment) {
     const match = PIN_RE.exec(fragment || '');
-    return match ? { pinId: match[1], targetId: match[2] || null } : null;
+    if (!match) return null;
+    const link = { pinId: match[1], targetId: match[2] || null };
+    if (match[3]) link.captureId = match[3];
+    return link;
   }
-  function serializePinFragment(pinId, targetId) {
-    return '#pin=' + encodeURIComponent(pinId) + (targetId ? '&target=' + encodeURIComponent(targetId) : '');
+  function serializePinFragment(pinId, targetId, captureId) {
+    return '#pin=' + encodeURIComponent(pinId) + (targetId ? '&target=' + encodeURIComponent(targetId) : '') +
+      (captureId ? '&capture=' + encodeURIComponent(captureId) : '');
   }
   function anchorForTarget(pin, targetId) {
     if (!pin) return null;

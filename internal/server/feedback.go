@@ -122,6 +122,11 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			child := parent
+			if parent.Pin != nil && len(parent.Pin.Captures) > 0 {
+				pin := *parent.Pin
+				pin.Captures = nil
+				child.Pin = &pin
+			}
 			child.ID = "reply:" + c.ID + ":" + reply.ID
 			child.ParentID = c.ID
 			child.Body = reply.Body

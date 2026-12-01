@@ -682,6 +682,19 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
 .hunkyard-live-comparison h2 { margin: 0; font-size: 16px; }
 .hunkyard-live-comparison-target,
 .hunkyard-live-comparison-toggle { margin: 12px 16px 0; }
+.hunkyard-live-comparison-retain { display: none; }
+.hunkyard-live-comparison-retain:has(:not([hidden], span), span:not(:empty)) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 16px 0;
+  font-size: 13px;
+}
+.hunkyard-live-comparison-retain a {
+  color: var(--hunkyard-editor-fg);
+  text-underline-offset: 3px;
+}
 .hunkyard-live-comparison-target:not([hidden]) { display: flex; align-items: center; gap: 8px; }
 .hunkyard-live-comparison-target select {
   min-width: 0;

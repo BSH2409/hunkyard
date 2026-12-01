@@ -169,5 +169,17 @@ func (s *Server) pinContext(c session.Comment, round int) *feedback.PinContext {
 		}, round)
 		pin.AdditionalTargets = append(pin.AdditionalTargets, feedback.PinTargetContext{ID: target.ID, PinContext: *context})
 	}
+	for _, capture := range c.PinCaptures {
+		if capture.Original == nil || capture.Current == nil {
+			continue
+		}
+		pin.Captures = append(pin.Captures, feedback.PinCaptureContext{
+			ID: capture.ID, TargetID: capture.TargetID, Round: capture.Round,
+			Route: capture.DOMAnchor.Pathname, RouteVariant: capture.DOMAnchor.RouteVariant, Selector: capture.DOMAnchor.CSSSelector,
+			URL:         fmt.Sprintf("http://localhost:%d/live#pin=%s&capture=%s", s.port, url.QueryEscape(c.ID), url.QueryEscape(capture.ID)),
+			OriginalURL: fmt.Sprintf("http://localhost:%d/api/attachments/%s", s.port, capture.Original.File),
+			CurrentURL:  fmt.Sprintf("http://localhost:%d/api/attachments/%s", s.port, capture.Current.File),
+		})
+	}
 	return pin
 }

@@ -390,7 +390,8 @@
       editTargets.textContent = 'Edit targets';
       parts.card.appendChild(editTargets);
     }
-    if (c.pin_screenshot || (c.additional_targets || []).some(function (target) { return !!target.pin_screenshot; })) {
+    if (c.pin_screenshot || (c.pin_captures || []).length ||
+        (c.additional_targets || []).some(function (target) { return !!target.pin_screenshot; })) {
       var compare = document.createElement('button');
       compare.type = 'button';
       compare.className = 'btn btn-sm hunkyard-live-compare-btn';

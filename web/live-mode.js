@@ -1806,6 +1806,7 @@
   var initialPinLink = deepLink.parseDeepLink(window.location.hash);
   state.pendingPinId = initialPinLink && initialPinLink.pinId;
   state.pendingPinTargetId = initialPinLink && initialPinLink.targetId;
+  state.pendingPinCaptureId = initialPinLink && initialPinLink.captureId;
   state.pendingFlashOnLoad = false;
   state.pendingCardHighlightClear = false;
   state.resolutionCache = state.resolutionCache || {};
@@ -2886,12 +2887,26 @@
     var button = event.target.closest && event.target.closest('.hunkyard-live-compare-btn');
     if (!button) return;
     var pin = lookupPin(button.dataset.pinId);
-    if (pin) window.hunkyard.live.comparison.open(pin, button, {
+    if (pin) openPinComparison(pin, button);
+  });
+
+  function openPinComparison(pin, button, captureId) {
+    var path = commentStoragePath(pin);
+    window.hunkyard.live.comparison.open(pin, button, {
       urlForRoute: proxyURL,
       origin: state.proxyOrigin,
       round: state.currentRound,
-    });
-  });
+      path: path,
+      onSaved: function (retained) {
+        var thread = lookupPin(pin.id);
+        if (thread && !(thread.pin_captures || []).some(function (entry) { return entry.id === retained.id; })) {
+          thread.pin_captures = (thread.pin_captures || []).concat(retained);
+        }
+        refreshPanel();
+        refreshCommentsForRoute(path);
+      },
+    }, captureId);
+  }
 
   function handlePinClicked(pinId, targetId) {
     var pinObj = lookupPin && lookupPin(pinId);
@@ -3221,6 +3236,8 @@
   function activatePendingPinId() {
     var pinId = state.pendingPinId;
     if (!pinId) return;
+    var captureId = state.pendingPinCaptureId;
+    state.pendingPinCaptureId = null;
     var pin = lookupPin(pinId);
     if (!pin) {
       announceLive('Pin ' + pinId + ' not found.');
@@ -3229,6 +3246,16 @@
       state.pendingFlashOnLoad = false;
       state.pendingCardHighlightClear = false;
       return;
+    }
+    if (captureId) {
+      if ((pin.pin_captures || []).some(function (entry) { return entry.id === captureId; })) {
+        state.pendingPinId = null;
+        state.pendingPinTargetId = null;
+        state.pendingFlashOnLoad = false;
+        openPinComparison(pin, null, captureId);
+        return;
+      }
+      showToast('This saved capture is unavailable.');
     }
     var targetId = state.pendingPinTargetId;
     var anchor = deepLink.anchorForTarget(pin, targetId);
@@ -3278,6 +3305,7 @@
     if (state.reanchorPending && state.reanchorPending !== pin.id) endReanchor('navigation');
     state.pendingPinId = pin.id;
     state.pendingPinTargetId = targetId || null;
+    state.pendingPinCaptureId = null;
     state.pendingFlashOnLoad = false;
     state.pendingCardHighlightClear = true;
     activatePendingPinId();
@@ -3304,6 +3332,7 @@
     if (!link) return;
     state.pendingPinId = link.pinId;
     state.pendingPinTargetId = link.targetId;
+    state.pendingPinCaptureId = link.captureId;
     state.pendingCardHighlightClear = false;
     activatePendingPinId();
   });
