@@ -161,18 +161,18 @@ func (s *Session) PlaceLivePin(filePath, body, author string, anchor *DOMAnchor,
 		}
 		return f.Comments[i], true, true
 	}
-	return s.StartLivePinThread(filePath, body, author, anchor, shot, nil), false, true
+	c, ok = s.StartLivePinThread(filePath, author, Comment{Body: body, DOMAnchor: anchor,
+		PinScreenshot: shot.Screenshot, ScreenshotStatus: shot.Status, ScreenshotReason: shot.Reason})
+	return c, false, ok
 }
 
-func (s *Session) StartLivePinThread(filePath, body, author string, anchor *DOMAnchor, shot PinShot, targets []PinTarget) Comment {
-	targets = slices.Clone(targets)
-	for i := range targets {
-		targets[i].ID = randomID("t_")
+func (s *Session) StartLivePinThread(filePath, author string, c Comment) (Comment, bool) {
+	c.AdditionalTargets = slices.Clone(c.AdditionalTargets)
+	for i := range c.AdditionalTargets {
+		c.AdditionalTargets[i].ID = randomID("t_")
 	}
-	return s.addLivePin(filePath, author, Comment{
-		Body: body, DOMAnchor: anchor, AdditionalTargets: targets,
-		PinScreenshot: shot.Screenshot, ScreenshotStatus: shot.Status, ScreenshotReason: shot.Reason,
-	})
+	c.RelatedThreadIDs = slices.Clone(c.RelatedThreadIDs)
+	return s.addLivePin(filePath, author, c)
 }
 
 func MatchPinTargetIDs(targets []PinTarget, ids []string) bool {

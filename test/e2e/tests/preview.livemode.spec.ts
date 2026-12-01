@@ -186,6 +186,17 @@ test('reopens an area and reads its replies in HTML preview', async ({ page, pla
     await expect(evidence).toBeHidden();
     await expect(page.getByText('The preview area has been adjusted.', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Next unread' })).toBeDisabled();
+
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: url });
+    await page.getByRole('button', { name: 'Copy link', exact: true }).click();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(new URL(copied).pathname).toBe('/preview');
+    expect(new URL(copied).hash).toBe('#pin=' + pin.id);
+    const copyTab = await page.context().newPage();
+    await copyTab.goto(copied);
+    await expect(copyTab.getByRole('dialog', { name: 'Area evidence' })
+      .getByRole('img', { name: 'Captured review area' })).toBeVisible();
+    await copyTab.close();
   } finally {
     await api.dispose();
   }

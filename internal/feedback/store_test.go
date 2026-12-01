@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -288,5 +289,27 @@ func TestPublishRedeliversChangedSecondaryPinTarget(t *testing.T) {
 	if err != nil || len(moved.Comments) != 1 || moved.Comments[0].Revision != 1 ||
 		moved.Comments[0].Pin.AdditionalTargets[0].Selector != "#moved" {
 		t.Fatalf("expected one updated thread at revision 1: %+v, %v", moved.Comments, err)
+	}
+}
+
+func TestPublishRedeliversChangedThreadReferencesWithoutNewRevision(t *testing.T) {
+	store, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := sampleBatch()
+	input.Comments[0].Pin = &PinContext{Route: "/", Selector: "#primary"}
+	if _, err := store.Publish("original-references", input); err != nil {
+		t.Fatal(err)
+	}
+	input.Comments[0].RelatedThreadIDs = []string{"c_related"}
+	changed, err := store.Publish("changed-references", input)
+	if err != nil || len(changed.Comments) != 1 || changed.Comments[0].Revision != 1 ||
+		!slices.Equal(changed.Comments[0].RelatedThreadIDs, []string{"c_related"}) {
+		t.Fatalf("expected one updated thread at revision 1: %+v, %v", changed.Comments, err)
+	}
+	unchanged, err := store.Publish("unchanged-references", input)
+	if err != nil || len(unchanged.Comments) != 0 {
+		t.Fatalf("unchanged references redelivered: %+v, %v", unchanged.Comments, err)
 	}
 }

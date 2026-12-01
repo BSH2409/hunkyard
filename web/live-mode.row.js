@@ -397,6 +397,37 @@
     deleteBtn.innerHTML = deps.iconDelete || '';
     parts.actions.appendChild(deleteBtn);
 
+    if (c.related_thread_ids && c.related_thread_ids.length) {
+      var links = document.createElement('div');
+      links.className = 'hunkyard-live-thread-targets hunkyard-live-related-threads';
+      links.setAttribute('role', 'group');
+      links.setAttribute('aria-label', 'Linked threads');
+      c.related_thread_ids.forEach(function (id) {
+        var related = deps.findThread(id);
+        var link = document.createElement(related ? 'a' : 'span');
+        if (related) {
+          link.className = 'btn btn-sm hunkyard-live-target-chip';
+          link.href = window.hunkyard.live.deeplink.serializePinFragment(id);
+          link.dataset.relatedThread = id;
+          link.textContent = 'Thread #' + related.pin_number;
+        } else {
+          link.className = 'comment-label';
+          link.textContent = 'Unavailable thread';
+        }
+        links.appendChild(link);
+      });
+      var body = parts.card.querySelector('.comment-body');
+      if (body) body.after(links);
+      else parts.card.appendChild(links);
+    }
+    if (c.dom_anchor) {
+      var copyLink = document.createElement('button');
+      copyLink.type = 'button';
+      copyLink.className = 'btn btn-sm hunkyard-live-copy-thread';
+      copyLink.dataset.pinId = commentId;
+      copyLink.textContent = 'Copy link';
+      parts.card.appendChild(copyLink);
+    }
     if (c.dom_anchor && !c.dom_anchor.area) {
       var editTargets = document.createElement('button');
       editTargets.type = 'button';

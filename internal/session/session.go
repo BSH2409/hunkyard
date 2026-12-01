@@ -195,6 +195,7 @@ type Comment struct {
 	// For code-review comments DOMAnchor is always nil.
 	DOMAnchor         *DOMAnchor   `json:"dom_anchor,omitempty"`
 	AdditionalTargets []PinTarget  `json:"additional_targets,omitempty"`
+	RelatedThreadIDs  []string     `json:"related_thread_ids,omitempty"`
 	PinCaptures       []PinCapture `json:"pin_captures,omitempty"`
 	// PinScreenshot is the captured page for a live/preview pin; when
 	// capture failed, ScreenshotStatus is "failed" and ScreenshotReason says why.
@@ -1468,12 +1469,21 @@ func (s *Session) AddFileComment(filePath, body, author string, contexts ...Comm
 // sessions start with an empty Files slice and routes register lazily on
 // first pin.
 func (s *Session) AddLivePin(filePath, body, author string, anchor *DOMAnchor) (Comment, bool) {
-	return s.addLivePin(filePath, author, Comment{Body: body, DOMAnchor: anchor}), true
+	return s.addLivePin(filePath, author, Comment{Body: body, DOMAnchor: anchor})
 }
 
-func (s *Session) addLivePin(filePath, author string, c Comment) Comment {
+func (s *Session) addLivePin(filePath, author string, c Comment) (Comment, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !feedback.ValidThreadReferences("", c.RelatedThreadIDs) {
+		return Comment{}, false
+	}
+	for _, id := range c.RelatedThreadIDs {
+		file, index := s.locateFileCommentLocked("", id)
+		if file == nil || file.Comments[index].DOMAnchor == nil {
+			return Comment{}, false
+		}
+	}
 	fe := s.fileByPathLocked(filePath)
 	if fe == nil {
 		fe = &FileEntry{
@@ -1513,7 +1523,7 @@ func (s *Session) addLivePin(filePath, author string, c Comment) Comment {
 	c.ReviewRound = s.ReviewRound
 	fe.Comments = append(fe.Comments, c)
 	s.scheduleWrite()
-	return c
+	return c, true
 }
 
 // AddReviewComment adds a review-level comment (not tied to any file).

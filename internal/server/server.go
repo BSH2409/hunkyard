@@ -1200,6 +1200,7 @@ func (s *Server) handleFileComments(w http.ResponseWriter, r *http.Request) {
 
 			StartNewThread    bool                   `json:"start_new_thread"`
 			AdditionalTargets []session.PinTarget    `json:"additional_targets"`
+			RelatedThreadIDs  []string               `json:"related_thread_ids"`
 			PinScreenshot     *session.PinScreenshot `json:"pin_screenshot"`
 			ScreenshotStatus  string                 `json:"screenshot_status"`
 			ScreenshotReason  string                 `json:"screenshot_reason"`
@@ -1214,6 +1215,10 @@ func (s *Server) handleFileComments(w http.ResponseWriter, r *http.Request) {
 		}
 		if !feedback.ValidLabel(req.Label) {
 			http.Error(w, "Unknown comment label", http.StatusBadRequest)
+			return
+		}
+		if len(req.RelatedThreadIDs) > 0 && req.DOMAnchor == nil {
+			http.Error(w, "Related threads require a live pin", http.StatusBadRequest)
 			return
 		}
 		labelled := func(c session.Comment) session.Comment {
@@ -1251,8 +1256,17 @@ func (s *Server) handleFileComments(w http.ResponseWriter, r *http.Request) {
 			}
 			sess := s.session.Load()
 			shot := session.PinShot{Screenshot: req.PinScreenshot, Status: req.ScreenshotStatus, Reason: req.ScreenshotReason}
-			if req.StartNewThread || req.DOMAnchor.Area != nil || len(req.AdditionalTargets) > 0 {
-				c := labelled(sess.StartLivePinThread(path, req.Body, author, req.DOMAnchor, shot, req.AdditionalTargets))
+			if req.StartNewThread || req.DOMAnchor.Area != nil || len(req.AdditionalTargets) > 0 || len(req.RelatedThreadIDs) > 0 {
+				c, ok := sess.StartLivePinThread(path, author, session.Comment{
+					Body: req.Body, DOMAnchor: req.DOMAnchor, AdditionalTargets: req.AdditionalTargets,
+					RelatedThreadIDs: req.RelatedThreadIDs, PinScreenshot: shot.Screenshot,
+					ScreenshotStatus: shot.Status, ScreenshotReason: shot.Reason,
+				})
+				if !ok {
+					http.Error(w, "Choose up to eight distinct threads from this review", http.StatusBadRequest)
+					return
+				}
+				c = labelled(c)
 				sess.Notify(SSEEvent{Type: "comments-changed"})
 				writeJSONStatus(w, http.StatusCreated, c)
 				return

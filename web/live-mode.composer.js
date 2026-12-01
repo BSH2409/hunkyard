@@ -45,6 +45,7 @@
           '<div class="hunkyard-live-draft-targets" role="group" aria-label="Additional targets" hidden></div>',
           (editTargets ? '' : addTarget),
           '<button type="button" class="btn btn-sm hunkyard-live-composer-parent" hidden>Select parent</button>',
+          (editTargets ? '' : '<button type="button" class="btn btn-sm hunkyard-live-link-thread" aria-expanded="false">Link thread</button>'),
         '</div>',
         '<div id="liveTargetHint" class="hunkyard-live-target-hint"></div>',
         (editTargets ? '' : '<textarea class="hunkyard-live-composer-body" aria-label="Live comment" placeholder="Leave a live comment… (Ctrl+Enter to submit, Escape to cancel)" rows="4"></textarea>'),
@@ -54,6 +55,9 @@
           '<div class="hunkyard-live-composer-thread-summary"></div>',
           '<select aria-label="Open thread" hidden></select>',
         '</div>',
+        (editTargets ? '' : '<div class="hunkyard-live-composer-thread hunkyard-live-draft-links" hidden>' +
+          '<div class="hunkyard-live-draft-targets" role="group" aria-label="Linked threads" hidden></div>' +
+          '<select aria-label="Related thread" hidden></select></div>'),
         '<div class="hunkyard-live-composer-error" role="alert" hidden></div>',
         '<div class="hunkyard-live-composer-actions">',
           '<button type="button" class="btn btn-sm hunkyard-live-composer-cancel">Cancel</button>',

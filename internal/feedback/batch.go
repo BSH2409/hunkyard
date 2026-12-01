@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -35,7 +36,8 @@ type Comment struct {
 	ClaimUnchanged bool `json:"claim_unchanged,omitempty"`
 	// Pin describes a comment pinned to an element of a live page or HTML
 	// preview; its Path is empty because the route is not a file.
-	Pin *PinContext `json:"pin,omitempty"`
+	Pin              *PinContext `json:"pin,omitempty"`
+	RelatedThreadIDs []string    `json:"related_thread_ids,omitempty"`
 	// Source marks a machine-authored comment: "tool" for imported tool
 	// output, "rule" for a preference check. SourceRef names the tool or
 	// rule. Machine comments are never preference evidence.
@@ -173,6 +175,21 @@ func digest(value any) string {
 
 var snapshotIDPattern = regexp.MustCompile(`^snapshot_[0-9a-f]{64}$`)
 var batchIDPattern = regexp.MustCompile(`^batch_[0-9a-f]{64}$`)
+var threadIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,256}$`)
+
+func ValidThreadReferences(threadID string, relatedIDs []string) bool {
+	if len(relatedIDs) > 8 {
+		return false
+	}
+	seen := make(map[string]bool, len(relatedIDs))
+	for _, id := range relatedIDs {
+		if id == threadID || seen[id] || !threadIDPattern.MatchString(id) {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
+}
 
 //nolint:gocyclo // The full publication schema is checked before a batch is trusted.
 func validateBatch(batch Batch) error {
@@ -195,6 +212,9 @@ func validateBatch(batch Batch) error {
 		seen[c.ID] = true
 		if !ValidLabel(c.Label) {
 			return fmt.Errorf("invalid comment label")
+		}
+		if len(c.RelatedThreadIDs) > 0 && (c.Pin == nil || !ValidThreadReferences(c.ID, c.RelatedThreadIDs)) {
+			return fmt.Errorf("invalid related threads")
 		}
 		for _, name := range []string{c.Path, c.OldPath} {
 			// A file outside the repository is keyed by its clean absolute
@@ -221,7 +241,8 @@ func deliveryHash(c Comment) string {
 		Body                               string
 		Label, Verdict                     string
 		Blocking, ClaimUnchanged, Outdated bool
-	}{c.Body, c.Label, c.Verdict, c.Blocking, c.ClaimUnchanged, c.Outdated})
+		RelatedThreadIDs                   []string `json:",omitempty"`
+	}{c.Body, c.Label, c.Verdict, c.Blocking, c.ClaimUnchanged, c.Outdated, c.RelatedThreadIDs})
 }
 
 // stateChanged reports whether c differs from what the agent last received:
@@ -235,7 +256,7 @@ func stateChanged(previous, c Comment, lastSeen map[string]string) bool {
 		return true
 	}
 	if lastSeen == nil {
-		return revisionHash(previous) != revisionHash(c)
+		return revisionHash(previous) != revisionHash(c) || !slices.Equal(previous.RelatedThreadIDs, c.RelatedThreadIDs)
 	}
 	hash, open := lastSeen[c.ID]
 	return !open || hash != deliveryHash(c)

@@ -87,6 +87,7 @@
         getReviewRound: function () {
           return (state.session && state.session.review_round) || 0;
         },
+        findThread: findThread,
         getCollapseOverride: function (id) {
           return state.liveCollapseOverrides.has(id)
             ? state.liveCollapseOverrides.get(id)
@@ -94,7 +95,7 @@
         },
         setCollapseOverride: function (id, val) {
           state.liveCollapseOverrides.set(id, val);
-          if (!val) markRepliesRead((state.comments || []).find(function (thread) { return thread.id === id; }));
+          if (!val) markRepliesRead(findThread(id));
         },
         iconChevron: '<svg viewBox="0 0 16 16" fill="currentColor" width="16" height="16"><path d="M12.78 5.22a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L3.22 6.28a.75.75 0 0 1 1.06-1.06L8 8.94l3.72-3.72a.75.75 0 0 1 1.06 0Z"/></svg>',
         // Icon SVGs — kept byte-equivalent to code-review's ICON_* constants
@@ -183,6 +184,10 @@
         (c.pin_screenshot && c.pin_screenshot.file) || '',
         (c.pin_captures || []).length,
         JSON.stringify(c.additional_targets || []),
+        JSON.stringify((c.related_thread_ids || []).map(function (id) {
+          var thread = findThread(id);
+          return [id, thread && thread.pin_number];
+        })),
         replies,
       ].join('\x1f');
     }
@@ -689,7 +694,7 @@
       if (!card || !state || !state.comments) return;
       var id = card.dataset && card.dataset.id;
       if (!id) return;
-      var comment = state.comments.find(function (c) { return String(c.id) === id; });
+      var comment = findThread(id);
       if (comment && typeof state.openPinAndFocus === 'function') {
         if (targetId === undefined && currentPageFilter && currentPageFilter.checked) {
           var target = findPageTarget(comment);
@@ -699,6 +704,29 @@
       }
     }
 
+    function findThread(id) {
+      return (state.comments || []).find(function (thread) { return String(thread.id) === id; });
+    }
+
+    function openRelatedThread(id) {
+      var thread = findThread(id);
+      if (!thread) return;
+      if (!_cardEntries.has(id)) {
+        threadSearch.value = '';
+        currentPageFilter.checked = unreadFilter.checked = false;
+        readingThreadId = null;
+        document.querySelector('#commentsFilterPill [data-filter="all"]').click();
+        renderCommentsPanel();
+      }
+      var entry = _cardEntries.get(id);
+      var card = entry && entry.wrapper.querySelector('.comment-card');
+      if (card) {
+        card.focus();
+        if (card.classList.contains('collapsed')) card.querySelector('.comment-collapse-btn').click();
+      }
+      state.openPinAndFocus(thread);
+    }
+
     var _cardClickInstalled = false;
     function installPanelCardRendererClick() {
       if (!els.panelBody || _cardClickInstalled) return;
@@ -706,6 +734,13 @@
       els.panelBody.addEventListener('click', function (e) {
         var card = e.target.closest && e.target.closest('.comment-card[data-id]');
         if (!card) return;
+        var related = e.target.closest('a[data-related-thread]');
+        if (related) {
+          if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          openRelatedThread(related.dataset.relatedThread);
+          return;
+        }
         var target = e.target.closest('a[data-pin-target]');
         if (target) {
           if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
