@@ -33,6 +33,30 @@
    reviews, so the live panel has no Tools filter. */
 .hunkyard-mode-live #commentsFilterPill [data-filter="machine"] { display: none; }
 
+.hunkyard-live-thread-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px 12px;
+}
+
+.hunkyard-live-thread-filters input[type="search"] { min-width: 0; }
+
+.hunkyard-live-thread-filters label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.hunkyard-live-thread-filters input[type="checkbox"] {
+  margin: 0;
+  accent-color: var(--hunkyard-brand);
+}
+
 /* The comments-panel survives but is shown for live-mode comments.
    The base stylesheet hides .comments-panel for code-review boot via an
    inline `.comments-panel-hidden` class; we need to undo that for live
@@ -798,6 +822,8 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
 
 @media (max-width: 900px) {
   .hunkyard-mode-live .hunkyard-live-iframe-pane { min-height: 0; }
+  .hunkyard-live-thread-filters input[type="search"],
+  .hunkyard-live-thread-filters label { min-height: 44px; }
   .hunkyard-live-composer:has(.hunkyard-live-composer-thread:not([hidden])) .hunkyard-live-composer-body {
     min-height: 52px;
   }

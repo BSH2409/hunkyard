@@ -161,6 +161,9 @@ test('draws and reopens an area in HTML preview', async ({ page }) => {
   await draft.fill('Preview area spacing.');
   await page.getByRole('button', { name: 'Comment', exact: true }).click();
   await expect(draft).toHaveCount(0);
+  await page.getByRole('checkbox', { name: 'Current page' }).check();
+  await page.getByRole('searchbox', { name: 'Search threads' }).fill('area spacing');
+  await expect(page.locator('#commentsPanelBody .comment-card')).toHaveCount(1);
   await page.getByRole('button', { name: 'View area', exact: true }).click();
   const evidence = page.getByRole('dialog', { name: 'Area evidence' });
   await expect(evidence.getByText(/32 × 32/)).toBeVisible();

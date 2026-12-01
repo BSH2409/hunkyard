@@ -227,6 +227,11 @@ the shadow host as the saved target and includes the inner control's label.
 
 ## Finding saved pins
 
+In Comments, use **Search threads** to find a pin by number (for example,
+`#12`), target label, comment text, or reply. **Current page** limits results
+to threads with a target on the page you're viewing. If a thread started on
+another page, opening its card focuses the target on the current page.
+
 When the app URL has a query or fragment, select **Save URL query and fragment
 with feedback** to include that state in the pin. Opening its thread restores
 the saved view. For a thread with multiple targets, the option applies to all

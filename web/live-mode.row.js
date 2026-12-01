@@ -296,6 +296,12 @@
     // gives us one consistent header bar instead of a second band stacked
     // above the body.
     var headerLeft = parts.card.querySelector('.comment-header-left');
+    if (headerLeft && c.pin_number) {
+      var pinNumber = document.createElement('span');
+      pinNumber.className = 'comment-line-ref';
+      pinNumber.textContent = '#' + c.pin_number;
+      headerLeft.appendChild(pinNumber);
+    }
     if (c.additional_targets && c.additional_targets.length) {
       var targets = document.createElement('div');
       targets.className = 'hunkyard-live-thread-targets';

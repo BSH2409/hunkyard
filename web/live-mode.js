@@ -889,7 +889,7 @@
     refreshPanel: refreshPanel,
     panelHelpers: panelHelpers,
   });
-  registerPanelRefresh(function () { if (panelCtl) panelCtl.panelRefresh(); });
+  registerPanelRefresh(function () { if (panelCtl) panelCtl.renderCommentsPanel(); });
   registerPanelRefresh(function () { if (panelCtl) panelCtl.updateUnresolvedBadge(); });
   registerInstaller(function installPanel() { refreshPanel(); });
   registerInstaller(function installFilterPillAndExpandAll() {

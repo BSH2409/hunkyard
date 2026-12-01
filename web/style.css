@@ -7013,9 +7013,12 @@ button.file-header-chevron:focus-visible { outline: 2px solid var(--hunkyard-bra
 .review-file-count { padding: 0 6px; border-radius: 12px; background: var(--hunkyard-editor-bg-elevated); font-size: 12px; font-variant-numeric: tabular-nums; }
 .since-review-hint { color: var(--hunkyard-editor-fg-muted); font-size: 12px; }
 .file-tree-search { padding: 4px 12px 12px; }
-.file-tree-search input { width: 100%; min-height: 32px; padding: 4px 8px; border: 1px solid var(--hunkyard-border); border-radius: 6px; background: var(--hunkyard-editor-bg); color: var(--hunkyard-editor-fg); font: inherit; font-size: 12px; }
-.file-tree-search input::placeholder { color: var(--hunkyard-editor-fg-muted); }
-.file-tree-search input:focus-visible { outline: 2px solid var(--hunkyard-brand); outline-offset: -1px; }
+.file-tree-search input,
+.review-search-input { width: 100%; min-height: 32px; padding: 4px 8px; border: 1px solid var(--hunkyard-border); border-radius: 6px; background: var(--hunkyard-editor-bg); color: var(--hunkyard-editor-fg); font: inherit; font-size: 12px; }
+.file-tree-search input::placeholder,
+.review-search-input::placeholder { color: var(--hunkyard-editor-fg-muted); }
+.file-tree-search input:focus-visible,
+.review-search-input:focus-visible { outline: 2px solid var(--hunkyard-brand); outline-offset: -1px; }
 body.pierre-review .header { flex-wrap: wrap; gap: 8px; }
 body.pierre-review .header-left { min-width: 0; }
 body.pierre-review .header-right { flex-shrink: 0; }
