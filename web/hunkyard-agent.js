@@ -170,7 +170,9 @@
       var found = m.status === 'resolved' || m.status === 'drifted-recoverable';
       markers.push({ target: found ? m.element || null : null, el: m.el });
     });
-    markersAPI.applyRects(markers, window);
+    var canCluster = state.mode === 'navigate' && !(state.reanchor && state.reanchor.armed) &&
+      state.overlay.root.style.display !== 'none' && typeof HTMLElement.prototype.showPopover === 'function';
+    markersAPI.applyRects(markers, window, state.overlay, canCluster);
   }
 
   // Pins not found yet, typically on a page that renders its content after
@@ -281,6 +283,7 @@
     });
     state.overlay.markersById.clear();
     state.pins = [];
+    markersAPI.applyRects([], window, state.overlay);
   }
 
   function notifyRouteChange() {
@@ -483,6 +486,7 @@
       detachClickCapture();
     }
     hideOverlay();
+    repositionResolvedPins();
   }
 
   // Phase E: chrome flips marker tabindex when entering/leaving Pin mode so
@@ -503,6 +507,7 @@
     state.reanchor.arm(pinId);
     onClearHighlight();
     try { document.documentElement.classList.add('hunkyard-live-reanchor-active'); } catch (_) {}
+    repositionResolvedPins();
     // Ensure click capture is active so the next click is consumed regardless
     // of current mode. We don't flip state.mode — the chrome's mode toggle is
     // independent of re-anchor capture (one-shot).
@@ -555,6 +560,7 @@
     if (state.overlay && markersAPI && markersAPI.setMarkersPassThrough) {
       markersAPI.setMarkersPassThrough(state.overlay.markersById, value === 'pin');
     }
+    repositionResolvedPins();
   }
 
   function updateCursor() {
@@ -786,6 +792,7 @@
         detachHoverListeners();
         detachClickCapture();
       }
+      repositionResolvedPins();
     }
     postToParent(msg);
     capturePinScreenshot(selectionId, sel.target);

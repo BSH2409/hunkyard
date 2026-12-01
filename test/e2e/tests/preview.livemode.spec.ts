@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { getReviewFilePath } from './helpers';
-import { appendAgentReply, enterPinMode } from './livemode-helpers';
+import { appendAgentReply, clearAllLivePins, enterPinMode, exitPinMode, getIframe, seedLivePin } from './livemode-helpers';
 
 // `hunkyard preview page.html` serves a local HTML file through the same pin
 // UI as live mode; pins there capture screenshots too. This spec runs its own
@@ -203,6 +203,33 @@ test('reopens an area and reads its replies in HTML preview', async ({ page, pla
     await expect(copyTab.getByRole('dialog', { name: 'Area evidence' })
       .getByRole('img', { name: 'Captured review area' })).toBeVisible();
     await copyTab.close();
+  } finally {
+    await api.dispose();
+  }
+});
+
+test('opens overlapping markers from the preview iframe', async ({ page, playwright }) => {
+  const api = await playwright.request.newContext({ baseURL: url });
+  try {
+    await clearAllLivePins(api);
+    const route = '/preview-content';
+    const body = await seedLivePin(api, 'Review the whole document.', {
+      pathname: route, css_selector: 'body', tag_chain: ['BODY'],
+    });
+    const heading = await seedLivePin(api, 'Review the heading.', {
+      pathname: route, css_selector: '#heading', tag_chain: ['H1'],
+    });
+    await page.goto(url + '/preview');
+    const frame = getIframe(page);
+    await expect(frame.locator('.hunkyard-live-marker[data-pin-id]')).toHaveCount(2);
+    await exitPinMode(page);
+    await frame.getByRole('button', { name: '2 overlapping markers', exact: true }).click();
+    const picker = frame.getByRole('group', { name: 'Overlapping markers' });
+    await expect(picker.locator('[data-cluster-pin-id="' + body.id + '"]')).toBeVisible();
+    await picker.locator('[data-cluster-pin-id="' + heading.id + '"]').click();
+    await expect(page).toHaveURL(new RegExp('#pin=' + heading.id + '$'));
+    await expect(picker).toBeHidden();
+    await expect(page.getByText('Review the heading.', { exact: true })).toBeInViewport();
   } finally {
     await api.dispose();
   }

@@ -236,6 +236,10 @@ Use **Hide markers** in the Comments header to clear the numbered markers
 from the page. You can still open threads from the sidebar or a link, and
 leave new comments. Your browser remembers the toggle across reloads.
 
+In **Browse**, overlapping markers display a count. Open the count to choose
+a thread or target. Use Tab and Enter to select it, or Escape to return focus
+to the count.
+
 New agent replies are marked **Unread replies**. Check **Unread replies** to
 filter the discussion list, or use **Next unread** to open the next unread
 thread that matches your filters. The open thread stays visible while you read

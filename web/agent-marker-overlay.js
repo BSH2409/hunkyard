@@ -38,7 +38,7 @@
     doc.documentElement.appendChild(root);
     // markersById: pin_id -> { el, anchor, status, element, rect }
     const markersById = new Map();
-    return { root, markersById };
+    return { root, markersById, clusters: new Map() };
   }
 
   function makeMarker(doc, pin, index) {
@@ -116,7 +116,7 @@
     return sampled;
   }
 
-  function applyRects(markers, win) {
+  function applyRects(markers, win, overlay, canCluster) {
     const reads = markers.map(m => {
       if (!m.target) return null;
       if (typeof m.target.isConnected !== 'undefined' && !m.target.isConnected) return null;
@@ -124,6 +124,7 @@
       return clippedOut(m.target, rect, win) || covered(m.target, rect, win) ? null : rect;
     });
     const markersPerTarget = new Map();
+    const positions = [];
     for (let i = 0; i < markers.length; i++) {
       const m = markers[i];
       const r = reads[i];
@@ -137,7 +138,93 @@
       const y = r.top + Math.floor(index / columns) * 24;
       m.el.style.display = '';
       m.el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+      if (canCluster && x + 24 > 0 && x < win.innerWidth && y + 24 > 0 && y < win.innerHeight) {
+        positions.push({ el: m.el, x: Math.round(x), y: Math.round(y), order: i });
+      }
     }
+    if (overlay) updateClusters(overlay, positions, win);
+  }
+
+  function updateClusters(overlay, positions, win) {
+    const ungrouped = new Set(positions);
+    const active = new Set();
+    for (const position of ungrouped) {
+      const group = [position];
+      ungrouped.delete(position);
+      for (const member of group) {
+        for (const other of ungrouped) {
+          if (Math.abs(member.x - other.x) >= 24 || Math.abs(member.y - other.y) >= 24) continue;
+          group.push(other);
+          ungrouped.delete(other);
+        }
+      }
+      if (group.length < 2) continue;
+      group.sort((a, b) => a.order - b.order);
+      const ids = group.map(({ el }) => el.getAttribute('data-pin-id'));
+      const markerLabels = group.map(({ el }, index) => {
+        const label = el.getAttribute('aria-label');
+        const anchor = overlay.markersById.get(ids[index]).anchor;
+        return label.includes(', ') || !anchor.accessible_name ? label : label + ', ' + anchor.accessible_name;
+      });
+      const labels = markerLabels.map((label, index) => {
+        if (markerLabels.indexOf(label) === markerLabels.lastIndexOf(label)) return label;
+        return label + ' · ' + overlay.markersById.get(ids[index]).anchor.css_selector;
+      });
+      const key = JSON.stringify([ids, labels]);
+      let cluster = overlay.clusters.get(key);
+      if (!cluster) {
+        cluster = createCluster(overlay, ids, labels);
+        overlay.clusters.set(key, cluster);
+      }
+      active.add(key);
+      for (const { el } of group) el.style.display = 'none';
+      const { x, y } = group[0];
+      cluster.trigger.style.transform = `translate(${x}px, ${y}px)`;
+      cluster.picker.style.left = Math.max(8, Math.min(x, win.innerWidth - 248)) + 'px';
+      const below = win.innerHeight - y - 28;
+      const above = y - 4;
+      const opensBelow = below >= Math.min(240, above);
+      cluster.picker.style.top = opensBelow ? (y + 28) + 'px' : '';
+      cluster.picker.style.bottom = opensBelow ? '' : (win.innerHeight - above) + 'px';
+      cluster.picker.style.maxHeight = Math.max(0, Math.min(320, (opensBelow ? below : above) - 8)) + 'px';
+    }
+    for (const [key, cluster] of overlay.clusters) {
+      if (active.has(key)) continue;
+      cluster.picker.remove();
+      cluster.trigger.remove();
+      overlay.clusters.delete(key);
+    }
+  }
+
+  function createCluster(overlay, ids, labels) {
+    const doc = overlay.root.ownerDocument;
+    const trigger = doc.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'hunkyard-live-marker hunkyard-live-marker-cluster';
+    trigger.textContent = String(ids.length);
+    trigger.setAttribute('aria-label', ids.length + ' overlapping markers');
+    const picker = doc.createElement('div');
+    picker.className = 'hunkyard-live-cluster-picker';
+    picker.setAttribute('popover', 'auto');
+    picker.setAttribute('role', 'group');
+    picker.setAttribute('aria-label', 'Overlapping markers');
+    trigger.popoverTargetElement = picker;
+    ids.forEach((id, index) => {
+      const option = doc.createElement('button');
+      option.type = 'button';
+      option.textContent = labels[index];
+      option.setAttribute('data-cluster-pin-id', id);
+      if (index === 0) option.autofocus = true;
+      option.addEventListener('click', () => {
+        picker.hidePopover();
+        trigger.focus({ preventScroll: true });
+        overlay.markersById.get(id)?.el.click();
+      });
+      picker.appendChild(option);
+    });
+    overlay.root.appendChild(trigger);
+    overlay.root.appendChild(picker);
+    return { trigger, picker };
   }
 
   function setMarkersTabindex(markersById, value) {

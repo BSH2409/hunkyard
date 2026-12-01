@@ -19,6 +19,62 @@
   outline-offset: 2px;
 }
 
+#hunkyard-marker-root .hunkyard-live-marker-cluster {
+  position: absolute;
+  inset: 0 auto auto 0;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  pointer-events: auto;
+}
+
+#hunkyard-marker-root .hunkyard-live-cluster-picker {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  width: min(240px, calc(100vw - 16px));
+  margin: 0;
+  padding: 4px;
+  overflow: auto;
+  pointer-events: auto;
+  color-scheme: light dark;
+  color: CanvasText;
+  background: Canvas;
+  border: 1px solid color-mix(in srgb, CanvasText 24%, Canvas);
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 20%);
+}
+
+#hunkyard-marker-root .hunkyard-live-cluster-picker button {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: 500 13px/1.4 system-ui, sans-serif;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+#hunkyard-marker-root .hunkyard-live-cluster-picker button:hover {
+  background: color-mix(in srgb, CanvasText 9%, Canvas);
+}
+
+#hunkyard-marker-root .hunkyard-live-cluster-picker button:focus-visible {
+  outline: 2px solid Highlight;
+  outline-offset: -2px;
+}
+
+@media (pointer: coarse) {
+  #hunkyard-marker-root .hunkyard-live-cluster-picker button { min-height: 44px; }
+}
+
 /* In Pin mode, the user is hovering the iframe to pick a target element for
    a NEW pin. If a numbered marker sits on top of the element they want, the
    hover overlay locks onto the marker instead of the underlying DOM, and a
