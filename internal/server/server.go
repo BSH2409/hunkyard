@@ -54,6 +54,7 @@ var AgentScriptFiles = []string{
 	"snapdom.min.js",
 	"agent-pin-marker.js",
 	"agent-capture.js",
+	"agent-area.js",
 	"hunkyard-agent.js",
 }
 
@@ -1232,6 +1233,10 @@ func (s *Server) handleFileComments(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if req.DOMAnchor != nil {
+			if req.DOMAnchor.Area != nil && !validAreaAnchor(path, req.DOMAnchor) {
+				http.Error(w, "Area bounds must fit within the recorded viewport", http.StatusBadRequest)
+				return
+			}
 			if !isValidPinRouteVariant(req.DOMAnchor.RouteVariant) {
 				http.Error(w, "Invalid pin route variant", http.StatusBadRequest)
 				return
@@ -1246,7 +1251,7 @@ func (s *Server) handleFileComments(w http.ResponseWriter, r *http.Request) {
 			}
 			sess := s.session.Load()
 			shot := session.PinShot{Screenshot: req.PinScreenshot, Status: req.ScreenshotStatus, Reason: req.ScreenshotReason}
-			if req.StartNewThread || len(req.AdditionalTargets) > 0 {
+			if req.StartNewThread || req.DOMAnchor.Area != nil || len(req.AdditionalTargets) > 0 {
 				c := labelled(sess.StartLivePinThread(path, req.Body, author, req.DOMAnchor, shot, req.AdditionalTargets))
 				sess.Notify(SSEEvent{Type: "comments-changed"})
 				writeJSONStatus(w, http.StatusCreated, c)

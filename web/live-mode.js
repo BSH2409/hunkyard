@@ -207,7 +207,8 @@
       md.setAttribute('aria-label', 'Interaction mode');
       md.innerHTML =
         '<button type="button" class="toggle-btn" data-mode="navigate" aria-pressed="false">Browse</button>' +
-        '<button type="button" class="toggle-btn active" data-mode="pin" disabled title="Loading…" aria-pressed="true" aria-label="Comment mode"><kbd id="liveModeShortcut"></kbd><span>Comment</span></button>';
+        '<button type="button" class="toggle-btn active" data-mode="pin" disabled title="Loading…" aria-pressed="true" aria-label="Comment mode"><kbd id="liveModeShortcut"></kbd><span>Comment</span></button>' +
+        '<button type="button" class="toggle-btn" data-mode="area" disabled aria-pressed="false">Area</button>';
 
       // Connection status chip (connecting / unavailable only — ready is silent).
       var connStatus = document.createElement('div');
@@ -531,6 +532,7 @@
     var binding = pinShortcutBinding();
     var bindingLabel = pinShortcutLabel(binding);
     var isPin = state.mode === 'pin';
+    var isArea = state.mode === 'area';
     var ready = state.agentConnectionState === 'ready';
     if (key) {
       key.textContent = bindingLabel;
@@ -540,15 +542,17 @@
     // chrome doesn't jump. Cookie-gated after Dismiss. Hidden while the
     // agent is still connecting / unavailable (Flash covers that case).
     if (hint) {
-      hint.dataset.mode = isPin ? 'pin' : 'navigate';
-      hint.hidden = !ready || !!state.reanchorPending || modeHintDismissed();
+      hint.dataset.mode = state.mode;
+      hint.hidden = !ready || !!state.reanchorPending || (!isArea && modeHintDismissed());
     }
     if (body) {
       body.replaceChildren();
       var strong = document.createElement('strong');
-      strong.textContent = isPin ? 'Commenting' : 'Browsing';
+      strong.textContent = isArea ? 'Drawing an area' : isPin ? 'Commenting' : 'Browsing';
       body.appendChild(strong);
-      if (isPin) {
+      if (isArea) {
+        body.append(' — drag or choose two corners. Use arrow keys and Enter from the keyboard. Esc cancels.');
+      } else if (isPin) {
         body.append(' — click, tap, or press Enter on a focused control to leave feedback. Press ');
         var pinKbd = document.createElement('kbd');
         pinKbd.textContent = bindingLabel || 'P';
@@ -579,6 +583,7 @@
     var pinBtn = els.modeToggle.querySelector('.toggle-btn[data-mode="pin"]');
     if (!pinBtn) return;
     var ready = state.agentConnectionState === 'ready';
+    els.modeToggle.querySelector('[data-mode="area"]').disabled = !ready;
     if (ready) {
       pinBtn.removeAttribute('disabled');
     } else {
@@ -615,7 +620,7 @@
     // in the markup — Retry was removed (iframe reload rarely fixes CSP /
     // missing </body> / meta CSP failures).
     if (flash) flash.hidden = s !== 'unavailable';
-    if (s === 'unavailable' && state.mode === 'pin') {
+    if (s === 'unavailable' && state.mode !== 'navigate') {
       // Force Browse so the toggle matches what the user can actually do.
       state.mode = 'navigate';
       setActiveModeButton();
@@ -631,23 +636,37 @@
     reflowFitViewport();
   }
 
+  var previousAreaMode = 'navigate';
+  function cancelArea() {
+    setMode(previousAreaMode);
+    els.modeToggle.querySelector('[data-mode="area"]').focus();
+  }
+
   function setMode(value) {
-    var next = value === 'pin' ? 'pin' : 'navigate';
+    var next = value === 'area' ? 'area' : value === 'pin' ? 'pin' : 'navigate';
     if (state.mode === next) return;
     // Pin mode requires a connected agent. Navigate is always allowed so the
     // user can browse even when commenting is unavailable.
-    if (next === 'pin' && state.agentConnectionState !== 'ready') return;
+    if (next !== 'navigate' && state.agentConnectionState !== 'ready') return;
+    if (next === 'area') {
+      if (composerAnchor || state.reanchorPending) {
+        showToast('Save or cancel the active selection before drawing an area.');
+        return;
+      }
+      previousAreaMode = state.mode;
+    }
     if (state.reanchorPending) endReanchor('navigation');
     if (next === 'navigate') cancelDraftTargetPicking();
     state.mode = next;
     postToAgent({ type: 'set-mode', value: next });
     // Also flip marker tabindex so Tab does not jump into the iframe
     // while Pin mode is active.
-    postToAgent({ type: 'set-marker-tabindex', value: next === 'pin' ? -1 : 0 });
+    postToAgent({ type: 'set-marker-tabindex', value: next === 'navigate' ? 0 : -1 });
     setActiveModeButton();
     updateModeHint();
     // Announce mode change so the user knows it took effect.
-    announce(next === 'pin' ? 'Comment mode enabled. Click an element to leave a comment.' : 'Browse mode enabled.');
+    announce(next === 'area' ? 'Area mode enabled. Drag or choose two corners.' :
+      next === 'pin' ? 'Comment mode enabled. Click an element to leave a comment.' : 'Browse mode enabled.');
   }
   state.setMode = setMode;
 
@@ -660,7 +679,8 @@
       var btn = e.target.closest('.toggle-btn');
       if (!btn || btn.hasAttribute('disabled')) return;
       var key = btn.dataset.mode;
-      if (key !== 'navigate' && key !== 'pin') return;
+      if (key === 'area' && state.mode === 'area') { cancelArea(); return; }
+      if (key !== 'navigate' && key !== 'pin' && key !== 'area') return;
       setMode(key);
     });
     setActiveModeButton();
@@ -1905,7 +1925,7 @@
     var summary = choice.querySelector('.hunkyard-live-composer-thread-summary');
     var replyBtn = host.querySelector('.hunkyard-live-composer-reply');
     var saveBtn = host.querySelector('.hunkyard-live-composer-save');
-    var threads = draftTargets.length ? [] :
+    var threads = draftTargets.length || composerAnchor.area ? [] :
       window.hunkyard.live.composer.matchingOpenThreads(state.comments || [], composerAnchor);
     var options = threads.map(function (thread) {
       var preview = (thread.body || '').replace(/\s+/g, ' ').trim();
@@ -2011,7 +2031,7 @@
       entry.append(replace, chip);
       list.appendChild(entry);
     });
-    if (state.agentReady) postToAgent({ type: 'set-draft-targets', anchors: anchors, picking: pickingDraftTarget });
+    if (state.agentReady && !composerAnchor.area) postToAgent({ type: 'set-draft-targets', anchors: anchors, picking: pickingDraftTarget });
     if (targetEdit) host.querySelector('.hunkyard-live-composer-save').disabled = saving || !hasTargetEdits();
     refreshComposerThreadChoice();
   }
@@ -2057,6 +2077,7 @@
     // Stable key per page path + selector so re-opening the same element restores text.
     var base = (domAnchor && domAnchor.pathname || '/') + '|' + (domAnchor && domAnchor.css_selector || '');
     if (domAnchor && domAnchor.route_variant) base += '|' + domAnchor.route_variant;
+    if (domAnchor && domAnchor.area) base += '|' + JSON.stringify(domAnchor.area);
     // Simple hash to keep key short.
     var h = 0;
     for (var i = 0; i < base.length; i++) { h = ((h << 5) - h + base.charCodeAt(i)) | 0; }
@@ -2383,6 +2404,10 @@
   }
 
   function handleSelection(domAnchor, pointer, reanchorFor, selectionId, canSelectParent, parentOf) {
+    if (domAnchor.area) {
+      if (state.mode !== 'area' || composerAnchor) return;
+      setMode(previousAreaMode);
+    }
     if (reanchorFor) {
       if (reanchorFor !== state.reanchorPending) return;
       pinShots.open(selectionId);
@@ -2617,8 +2642,8 @@
     // After a round transition the iframe reloads and the new agent starts
     // in navigate mode. If the user was in pin mode, re-sync so the agent
     // honours pin clicks without requiring a manual navigate→pin toggle.
-    if (state.mode === 'pin') {
-      postToAgent({ type: 'set-mode', value: 'pin' });
+    if (state.mode !== 'navigate') {
+      postToAgent({ type: 'set-mode', value: state.mode });
       postToAgent({ type: 'set-marker-tabindex', value: -1 });
     }
     if (composerAnchor) {
@@ -2706,6 +2731,10 @@
   }
 
   function handleIframeShortcutKey(event) {
+    if (event.key === 'Escape' && state.mode === 'area') {
+      cancelArea();
+      return;
+    }
     if (event.key === 'Escape' && pickingDraftTarget) {
       cancelDraftTargetPicking();
       return;
@@ -2887,7 +2916,8 @@
     var button = event.target.closest && event.target.closest('.hunkyard-live-compare-btn');
     if (!button) return;
     var pin = lookupPin(button.dataset.pinId);
-    if (pin) openPinComparison(pin, button);
+    if (pin && pin.dom_anchor.area) openPinAndFocus(pin);
+    else if (pin) openPinComparison(pin, button);
   });
 
   function openPinComparison(pin, button, captureId) {
@@ -3257,6 +3287,13 @@
       }
       showToast('This saved capture is unavailable.');
     }
+    if (pin.dom_anchor && pin.dom_anchor.area) {
+      state.pendingPinId = state.pendingPinTargetId = null;
+      state.pendingFlashOnLoad = false;
+      history.replaceState(null, '', deepLink.serializePinFragment(pin.id));
+      window.hunkyard.live.comparison.openAreaEvidence(pin, document.activeElement);
+      return;
+    }
     var targetId = state.pendingPinTargetId;
     var anchor = deepLink.anchorForTarget(pin, targetId);
     if (targetId && !anchor) {
@@ -3355,6 +3392,11 @@
   // ============================================================
   document.addEventListener('keydown', function (ev) {
     if (ev.key !== 'Escape' || document.querySelector('.hunkyard-live-comparison[open]')) return;
+    if (state.mode === 'area') {
+      ev.preventDefault();
+      cancelArea();
+      return;
+    }
     if (pickingDraftTarget) {
       ev.preventDefault();
       ev.stopPropagation();

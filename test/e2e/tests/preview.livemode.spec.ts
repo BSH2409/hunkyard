@@ -148,3 +148,21 @@ test('an HTML preview saves separately boxed evidence for both targets', async (
     })],
   }));
 });
+
+test('draws and reopens an area in HTML preview', async ({ page }) => {
+  await page.goto(url + '/preview');
+  await page.getByRole('button', { name: 'Area', exact: true }).click();
+  const picker = page.frameLocator('#hunkyardLiveIframe').locator('.hunkyard-area-picker');
+  await picker.press('Enter');
+  await picker.press('Shift+ArrowRight');
+  await picker.press('Shift+ArrowDown');
+  await picker.press('Enter');
+  const draft = page.getByRole('textbox', { name: 'Live comment' });
+  await draft.fill('Preview area spacing.');
+  await page.getByRole('button', { name: 'Comment', exact: true }).click();
+  await expect(draft).toHaveCount(0);
+  await page.getByRole('button', { name: 'View area', exact: true }).click();
+  const evidence = page.getByRole('dialog', { name: 'Area evidence' });
+  await expect(evidence.getByText(/32 × 32/)).toBeVisible();
+  await expect(evidence.getByRole('img', { name: 'Captured review area' })).toBeVisible();
+});

@@ -32,6 +32,7 @@ var agentScriptFiles = []string{
 	"snapdom.min.js",
 	"agent-pin-marker.js",
 	"agent-capture.js",
+	"agent-area.js",
 	"hunkyard-agent.js",
 }
 

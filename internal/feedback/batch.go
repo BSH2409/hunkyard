@@ -71,7 +71,21 @@ type PinContext struct {
 	Viewport          Viewport            `json:"viewport"`
 	SelectionViewport *ViewportSize       `json:"selection_viewport,omitempty"`
 	AdditionalTargets []PinTargetContext  `json:"additional_targets,omitempty"`
+	Area              *PinArea            `json:"area,omitempty"`
 	Captures          []PinCaptureContext `json:"captures,omitempty"`
+}
+
+type PinArea struct {
+	Bounds    Rect             `json:"bounds"`
+	ScrollX   int              `json:"scroll_x"`
+	ScrollY   int              `json:"scroll_y"`
+	Container *PinAreaScroller `json:"scroll_container,omitempty"`
+}
+
+type PinAreaScroller struct {
+	Selector string `json:"selector"`
+	ScrollX  int    `json:"scroll_x"`
+	ScrollY  int    `json:"scroll_y"`
 }
 
 type PinCaptureContext struct {

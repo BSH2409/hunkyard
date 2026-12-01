@@ -35,7 +35,8 @@
 
   function renderComposerHTML(a, editTargets) {
     var label = chipLabel(a);
-    var addTarget = '<button type="button" class="btn btn-sm hunkyard-live-add-target" aria-describedby="liveTargetHint">Add target</button>';
+    var addTarget = '<button type="button" class="btn btn-sm hunkyard-live-add-target" aria-describedby="liveTargetHint"' +
+      (a.area ? ' hidden' : '') + '>Add target</button>';
     return [
       '<div class="hunkyard-live-composer" role="dialog" aria-label="' + (editTargets ? 'Edit thread targets' : 'New live pin') + '">',
         '<div class="hunkyard-live-composer-meta">',

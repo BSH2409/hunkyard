@@ -83,6 +83,14 @@
         // opened. Field dropped from validation; do NOT re-add without
         // also re-emitting from hunkyard-agent.js.
         if (!isFiniteNumber(a.viewport_width) || !isFiniteNumber(a.viewport_height)) return { ok: false, reason: 'selection.viewport' };
+        if (a.area !== undefined) {
+          const rect = a.area && a.area.bounds;
+          if (!rect || a.css_selector || !['x', 'y', 'width', 'height'].every(key => Number.isInteger(rect[key])) ||
+              rect.x < 0 || rect.y < 0 || rect.width < 1 || rect.height < 1 ||
+              rect.x + rect.width > a.viewport_width || rect.y + rect.height > a.viewport_height) {
+            return { ok: false, reason: 'selection.area' };
+          }
+        }
         if (msg.selection_id !== undefined && !isString(msg.selection_id)) return { ok: false, reason: 'selection.selection_id' };
         if (msg.parent_of !== undefined && !isString(msg.parent_of)) return { ok: false, reason: 'selection.parent_of' };
         if (msg.can_select_parent !== undefined && !isBool(msg.can_select_parent)) return { ok: false, reason: 'selection.can_select_parent' };
@@ -166,7 +174,7 @@
         }
         return { ok: true };
       case C2A.SET_MODE:
-        if (msg.value !== 'navigate' && msg.value !== 'pin') return { ok: false, reason: 'set-mode.value' };
+        if (msg.value !== 'navigate' && msg.value !== 'pin' && msg.value !== 'area') return { ok: false, reason: 'set-mode.value' };
         return { ok: true };
       case C2A.SELECT_PARENT:
         if (!isString(msg.selection_id) || !msg.selection_id) return { ok: false, reason: 'select-parent.selection_id' };

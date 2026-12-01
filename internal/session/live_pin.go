@@ -35,6 +35,20 @@ type PinViewport struct {
 	ScrollY int `json:"scroll_y"`
 }
 
+// LiveArea is measured in iframe viewport CSS pixels at selection time.
+type LiveArea struct {
+	Bounds    PinRect       `json:"bounds"`
+	ScrollX   int           `json:"scroll_x"`
+	ScrollY   int           `json:"scroll_y"`
+	Container *AreaScroller `json:"scroll_container,omitempty"`
+}
+
+type AreaScroller struct {
+	Selector string `json:"selector"`
+	ScrollX  int    `json:"scroll_x"`
+	ScrollY  int    `json:"scroll_y"`
+}
+
 // PinShot is what a new pin brings about its screenshot: the image, or why
 // there is none.
 type PinShot struct {
@@ -116,7 +130,7 @@ func (c Comment) PinShots() []*PinScreenshot {
 
 // SamePinTarget reports whether two anchors name exactly the same element.
 func SamePinTarget(a, b *DOMAnchor) bool {
-	return a != nil && b != nil && a.Pathname == b.Pathname && a.RouteVariant == b.RouteVariant &&
+	return a != nil && b != nil && a.Area == nil && b.Area == nil && a.Pathname == b.Pathname && a.RouteVariant == b.RouteVariant &&
 		a.CSSSelector == b.CSSSelector && slices.Equal(a.TagChain, b.TagChain)
 }
 

@@ -98,10 +98,11 @@ type Reply struct {
 // (a textual line-anchor string for drift correction) is unrelated and
 // is left unchanged.
 type DOMAnchor struct {
-	Pathname     string   `json:"pathname"`
-	RouteVariant string   `json:"route_variant,omitempty"`
-	CSSSelector  string   `json:"css_selector"`
-	TagChain     []string `json:"tag_chain"`
+	Pathname     string    `json:"pathname"`
+	RouteVariant string    `json:"route_variant,omitempty"`
+	CSSSelector  string    `json:"css_selector"`
+	TagChain     []string  `json:"tag_chain"`
+	Area         *LiveArea `json:"area,omitempty"`
 
 	// Cheap fallback fields for drifted-recoverable resolution.
 	AccessibleName    string `json:"accessible_name,omitempty"`
@@ -1728,6 +1729,9 @@ func (s *Session) UpdateCommentWithAnchor(filePath, id, body string, newAnchor *
 	c := &fe.Comments[i]
 	if newAnchor != nil && c.DOMAnchor == nil {
 		return Comment{}, false, "anchor_on_code_comment"
+	}
+	if newAnchor != nil && c.DOMAnchor.Area != nil {
+		return Comment{}, false, "anchor_conflicts_with_target"
 	}
 	if newAnchor != nil && len(c.AdditionalTargets) > 0 {
 		if newAnchor.Pathname != c.DOMAnchor.Pathname || newAnchor.RouteVariant != c.DOMAnchor.RouteVariant {

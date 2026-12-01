@@ -103,13 +103,15 @@ test.describe('live-mode shell — Pin/Navigate toggle', () => {
   // R4: uses .diff-mode-toggle + .toggle-btn; pin uses native disabled attr.
   // The agent-ready handshake enables Pin, and live mode launches in
   // Comment (pin) mode by default.
-  test('mode toggle enables Comment after agent-ready and describes both modes', async ({ page }) => {
+  test('mode toggle enables Comment and Area after agent-ready and describes each mode', async ({ page }) => {
     await page.goto('/live');
     const group = page.locator('#liveModeToggle');
     await expect(group).toHaveClass(/diff-mode-toggle/);
-    await expect(group.locator('.toggle-btn')).toHaveCount(2);
+    await expect(group.locator('.toggle-btn')).toHaveCount(3);
     const pinBtn = group.locator('button[data-mode="pin"]');
+    const areaBtn = group.getByRole('button', { name: 'Area', exact: true });
     await expect(pinBtn).toBeEnabled();
+    await expect(areaBtn).toBeEnabled();
     await expect(pinBtn).toHaveClass(/active/);
     await expect(group.locator('button[data-mode="navigate"]')).toHaveText('Browse');
     await expect(pinBtn).toContainText('P');
@@ -121,6 +123,12 @@ test.describe('live-mode shell — Pin/Navigate toggle', () => {
     await group.locator('button[data-mode="navigate"]').click();
     await expect(page.locator('#liveModeHint')).toBeVisible();
     await expect(page.locator('#liveModeHint')).toContainText('Browsing');
+    await expect(page.locator('#liveModeHint')).toHaveAttribute('data-mode', 'navigate');
+
+    await areaBtn.click();
+    await expect(areaBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#liveModeHint')).toContainText('choose two corners');
+    await areaBtn.click();
     await expect(page.locator('#liveModeHint')).toHaveAttribute('data-mode', 'navigate');
   });
 });

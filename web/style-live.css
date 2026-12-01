@@ -116,7 +116,8 @@ html[data-theme="light"] .hunkyard-mode-live {
 .hunkyard-live-context[hidden] {
   display: none;
 }
-.hunkyard-live-context[data-kind="hint"][data-mode="pin"] {
+.hunkyard-live-context[data-kind="hint"][data-mode="pin"],
+.hunkyard-live-context[data-kind="hint"][data-mode="area"] {
   background: var(--hunkyard-brand-subtle);
   color: var(--hunkyard-brand);
   border-bottom-color: color-mix(in srgb, var(--hunkyard-brand) 28%, var(--hunkyard-border));
@@ -714,6 +715,7 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
 }
 .hunkyard-live-comparison-images { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 16px; }
 .hunkyard-live-comparison figure { min-width: 0; margin: 0; }
+.hunkyard-live-area-evidence { padding: 16px; }
 .hunkyard-live-comparison figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-bottom: 8px; }
 .hunkyard-live-comparison figcaption span { color: var(--hunkyard-editor-fg-muted); font-size: 12px; }
 .hunkyard-live-comparison img { max-width: 100%; height: auto; border: 1px solid var(--hunkyard-border); }
@@ -849,4 +851,8 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   }
   .hunkyard-mode-live #liveViewportToggle,
   .hunkyard-mode-live #liveModeToggle { display: inline-flex !important; }
+}
+
+@media (max-width: 420px) {
+  .hunkyard-mode-live #liveModeToggle kbd { display: none; }
 }

@@ -72,6 +72,7 @@
   // then a short slice of textContent extracted from outer_html, then the leaf
   // tag from tag_chain, then a.role, and finally falls back to 'pin'.
   function chipLabel(a) {
+    if (a.area) return 'Area · ' + a.area.bounds.width + ' × ' + a.area.bounds.height;
     if (a.shadow_target_label) return 'Shadow host · ' + a.shadow_target_label.trim().slice(0, 60);
     var name = (a.accessible_name || '').trim();
     if (name) return name.length > 60 ? name.slice(0, 60) + '…' : name;

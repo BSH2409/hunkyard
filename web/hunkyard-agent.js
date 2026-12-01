@@ -68,7 +68,7 @@
 
   // Captures the page as it was when the element was picked; the review page
   // matches the result to its composer by selection_id.
-  function capturePinScreenshot(selectionId, target) {
+  function capturePinScreenshot(selectionId, target, area, viewport) {
     var capture = window.hunkyard && window.hunkyard.agent && window.hunkyard.agent.capture;
     var marker = window.hunkyard && window.hunkyard.agent && window.hunkyard.agent.pinMarker;
     if (!capture || !marker || typeof window.snapdom !== 'function') {
@@ -81,11 +81,34 @@
       win: window,
       drawMarker: marker.drawMarker,
       style: marker.MARKER_STYLE,
+      area: area,
+      viewport: viewport,
       exclude: ['#hunkyard-marker-root', '#hunkyard-agent-overlay'],
     }).then(function (shot) {
       var msg = Object.assign({ type: A2C.PIN_SCREENSHOT, selection_id: selectionId }, shot);
       postToParent(msg, shot.ok ? [shot.bytes] : []);
     });
+  }
+
+  function captureArea(bounds, pointer) {
+    var viewport = { width: window.innerWidth, height: window.innerHeight,
+      scroll_x: Math.round(window.scrollX), scroll_y: Math.round(window.scrollY) };
+    var capture = window.hunkyard.agent.capture;
+    var context = capture && capture.areaCaptureContext(bounds, document, window);
+    var area = { bounds: bounds, scroll_x: viewport.scroll_x, scroll_y: viewport.scroll_y };
+    if (context && context.target !== document.documentElement) {
+      area.scroll_container = {
+        selector: utils.cssSelectorFor(context.target, utils.findAnchorRoot(context.target)),
+        scroll_x: Math.round(context.target.scrollLeft), scroll_y: Math.round(context.target.scrollTop),
+      };
+    }
+    var selectionId = 'area_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+    postToParent({
+      type: A2C.SELECTION, selection_id: selectionId, pointer: pointer,
+      dom_anchor: { pathname: window.location.pathname, route_variant: window.location.search + window.location.hash,
+        css_selector: '', tag_chain: [], outer_html: '', viewport_width: viewport.width, viewport_height: viewport.height, area: area },
+    });
+    capturePinScreenshot(selectionId, null, context, viewport);
   }
 
   // Interaction inside the app keeps the review from pausing. The parent
@@ -501,9 +524,11 @@
   }
 
   // ---------- Mode state ----------
+  var stopAreaPicker = null;
   function setMode(value) {
-    if (value !== 'navigate' && value !== 'pin') return;
+    if (value !== 'navigate' && value !== 'pin' && value !== 'area') return;
     if (state.mode === value) return;
+    if (stopAreaPicker) { stopAreaPicker(); stopAreaPicker = null; }
     state.mode = value;
     if (value === 'pin') {
       attachHoverListeners();
@@ -513,6 +538,7 @@
       detachClickCapture();
     }
     updateCursor();
+    if (value === 'area') stopAreaPicker = window.hunkyard.agent.area.start(window, captureArea);
     // Phase D: in Pin mode, suspend marker tabindex so Tab walks the app's focus order.
     if (state.overlay && markersAPI && markersAPI.setMarkersTabindex) {
       markersAPI.setMarkersTabindex(state.overlay.markersById, value === 'pin' ? '-1' : '0');

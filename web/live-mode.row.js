@@ -279,7 +279,9 @@
     // technology rather than becoming nested controls inside an ARIA button.
     parts.card.tabIndex = 0;
     parts.card.setAttribute('role', 'group');
-    parts.card.setAttribute('aria-label', 'Pin comment; press Enter to open the pinned element');
+    parts.card.setAttribute('aria-label', c.dom_anchor && c.dom_anchor.area
+      ? 'Area comment. Press Enter to view the captured area.'
+      : 'Pin comment; press Enter to open the pinned element');
     if (c.resolved) {
       parts.card.dataset.resolved = 'true';
       parts.wrapper.dataset.resolved = 'true';
@@ -382,7 +384,7 @@
     deleteBtn.innerHTML = deps.iconDelete || '';
     parts.actions.appendChild(deleteBtn);
 
-    if (c.dom_anchor) {
+    if (c.dom_anchor && !c.dom_anchor.area) {
       var editTargets = document.createElement('button');
       editTargets.type = 'button';
       editTargets.className = 'btn btn-sm hunkyard-live-edit-targets-btn';
@@ -390,13 +392,13 @@
       editTargets.textContent = 'Edit targets';
       parts.card.appendChild(editTargets);
     }
-    if (c.pin_screenshot || (c.pin_captures || []).length ||
+    if ((c.dom_anchor && c.dom_anchor.area) || c.pin_screenshot || (c.pin_captures || []).length ||
         (c.additional_targets || []).some(function (target) { return !!target.pin_screenshot; })) {
       var compare = document.createElement('button');
       compare.type = 'button';
       compare.className = 'btn btn-sm hunkyard-live-compare-btn';
       compare.dataset.pinId = commentId;
-      compare.textContent = 'Compare with current';
+      compare.textContent = c.dom_anchor && c.dom_anchor.area ? 'View area' : 'Compare with current';
       parts.card.appendChild(compare);
     }
     if (c.dom_anchor && !c.resolved && c.pin_status === 'outdated') {

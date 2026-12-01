@@ -31,6 +31,24 @@
     return doc.documentElement;
   }
 
+  function areaCaptureContext(bounds, doc, win) {
+    var node = doc.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    for (; node && node !== doc.body && node !== doc.documentElement; node = node.parentElement) {
+      if (!isScroller(node, win)) continue;
+      var rect = node.getBoundingClientRect();
+      var left = rect.left + node.clientLeft;
+      var top = rect.top + node.clientTop;
+      if (bounds.x >= left && bounds.y >= top &&
+          bounds.x + bounds.width <= left + node.clientWidth &&
+          bounds.y + bounds.height <= top + node.clientHeight) {
+        return { target: node, rect: { x: bounds.x - rect.left + node.scrollLeft,
+          y: bounds.y - rect.top + node.scrollTop, width: bounds.width, height: bounds.height } };
+      }
+    }
+    return { target: doc.documentElement, rect: { x: bounds.x + win.scrollX, y: bounds.y + win.scrollY,
+      width: bounds.width, height: bounds.height } };
+  }
+
   function captureBand(totalHeight, rectY, rectHeight, cap) {
     var limit = cap || MAX_HEIGHT;
     if (totalHeight <= limit) return { offsetY: 0, height: totalHeight };
@@ -118,10 +136,10 @@
       var cssRect;
       var cssWidth;
       var full = await oneAtATime(function () {
-        var target = captureTargetFor(element, doc, win);
+        var target = deps.area ? deps.area.target : captureTargetFor(element, doc, win);
         return withScrollerExpanded(target, doc, async function () {
           // Measured with the panel expanded: widening it can reflow its content.
-          cssRect = elementRectIn(target, element, doc, win);
+          cssRect = deps.area ? deps.area.rect : elementRectIn(target, element, doc, win);
           cssWidth = target === doc.documentElement ? target.scrollWidth : target.getBoundingClientRect().width;
           return (await deps.snapdom(target, options)).toCanvas();
         });
@@ -162,7 +180,7 @@
             scale: scale,
             band_offset_y: band.offsetY,
             marker_rect: markerRect,
-            viewport: { width: win.innerWidth, height: win.innerHeight, scroll_x: win.scrollX, scroll_y: win.scrollY },
+            viewport: deps.viewport || { width: win.innerWidth, height: win.innerHeight, scroll_x: win.scrollX, scroll_y: win.scrollY },
           };
         }
       }
@@ -172,7 +190,8 @@
     }
   }
 
-  var api = { captureTargetFor: captureTargetFor, captureBand: captureBand, isBlank: isBlank, capturePin: capturePin };
+  var api = { captureTargetFor: captureTargetFor, captureBand: captureBand, isBlank: isBlank, capturePin: capturePin,
+    areaCaptureContext: areaCaptureContext };
   if (typeof window !== 'undefined') {
     window.hunkyard = window.hunkyard || {};
     window.hunkyard.agent = window.hunkyard.agent || {};

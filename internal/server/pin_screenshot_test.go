@@ -317,3 +317,27 @@ func TestReplyToOpenPinDoesNotReopenAResolvedThread(t *testing.T) {
 		t.Fatalf("existing reply route should still reopen the thread: %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestAreaPinRequiresBoundsInsideItsViewport(t *testing.T) {
+	s, sess := pinServer(t)
+	body := `{"body":"Space the controls evenly","dom_anchor":{"pathname":"/","css_selector":"","tag_chain":[],
+		"viewport_width":400,"viewport_height":600,"area":{"bounds":{"x":120,"y":30,"width":160,"height":80},"scroll_x":0,"scroll_y":80}}}`
+	for _, invalid := range []string{
+		strings.Replace(body, `"width":160`, `"width":0`, 1),
+		strings.Replace(body, `"x":120`, `"x":300`, 1),
+		strings.Replace(body, `"css_selector":""`, `"css_selector":"#pay"`, 1),
+	} {
+		if rec := postPin(s, invalid); rec.Code != http.StatusBadRequest {
+			t.Errorf("accepted invalid area: %d %s", rec.Code, rec.Body)
+		}
+	}
+	for range 2 {
+		if rec := postPin(s, body); rec.Code != http.StatusCreated {
+			t.Fatalf("valid area rejected: %d %s", rec.Code, rec.Body)
+		}
+	}
+	pins := sess.GetComments("/")
+	if len(pins) != 2 || pins[0].DOMAnchor.Area == nil || pins[0].DOMAnchor.Area.ScrollY != 80 || pins[0].PinScreenshot != nil {
+		t.Fatalf("area geometry missing or merged: %+v", pins)
+	}
+}

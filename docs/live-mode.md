@@ -245,6 +245,18 @@ Published feedback includes the target's accessible name, role, landmark, and
 selection viewport when available. These details also travel with a pin whose
 screenshot failed.
 
+## Commenting on an area
+
+Choose **Area** to review spacing, overlap or empty space. Drag a rectangle,
+or pick two corners with a mouse or touch. From the keyboard, use the arrow
+keys to move the cursor and Enter to mark each corner. Hold Shift for larger
+steps. Escape cancels and restores the previous interaction mode.
+
+An area comment records the rectangle, viewport and scroll position. **View
+area** reopens the boxed screenshot and its original CSS-pixel bounds. If
+the screenshot failed, the bounds remain available. The evidence stays tied
+to the captured layout when the review viewport changes.
+
 ## Comparing visual evidence
 
 Choose **Compare with current** on a thread with a saved screenshot. Hunkyard

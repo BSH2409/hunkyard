@@ -69,6 +69,9 @@ func (s *Server) removeAttachment(filename string) {
 }
 
 func (s *Server) validatePinPatch(req fileCommentPatch, newShot bool) error {
+	if req.DOMAnchor != nil && req.DOMAnchor.Area != nil {
+		return errors.New("draw a new area to change an area selection")
+	}
 	if req.DOMAnchor != nil && !isValidPinRouteVariant(req.DOMAnchor.RouteVariant) {
 		return errors.New("invalid pin route variant")
 	}
@@ -90,7 +93,7 @@ func isValidPinPathname(path string) bool {
 }
 
 func (s *Server) validateAdditionalPinTargets(path string, primary *session.DOMAnchor, targets []session.PinTarget) error {
-	if primary == nil || primary.Pathname != path || !isValidPinPathname(path) || strings.TrimSpace(primary.CSSSelector) == "" {
+	if primary == nil || primary.Area != nil || primary.Pathname != path || !isValidPinPathname(path) || strings.TrimSpace(primary.CSSSelector) == "" {
 		return errors.New("additional targets require a primary pin on this page")
 	}
 	if len(targets) > 7 {
@@ -99,7 +102,7 @@ func (s *Server) validateAdditionalPinTargets(path string, primary *session.DOMA
 	anchors := []*session.DOMAnchor{primary}
 	for _, target := range targets {
 		anchor := &target.DOMAnchor
-		if !isValidPinPathname(anchor.Pathname) || !isValidPinRouteVariant(anchor.RouteVariant) || strings.TrimSpace(anchor.CSSSelector) == "" {
+		if anchor.Area != nil || !isValidPinPathname(anchor.Pathname) || !isValidPinRouteVariant(anchor.RouteVariant) || strings.TrimSpace(anchor.CSSSelector) == "" {
 			return errors.New("additional targets require a page path and an element selector")
 		}
 		for _, previous := range anchors {
@@ -113,6 +116,16 @@ func (s *Server) validateAdditionalPinTargets(path string, primary *session.DOMA
 		anchors = append(anchors, anchor)
 	}
 	return nil
+}
+
+func validAreaAnchor(path string, anchor *session.DOMAnchor) bool {
+	if anchor.Pathname != path || !isValidPinPathname(path) || anchor.CSSSelector != "" || len(anchor.TagChain) != 0 {
+		return false
+	}
+	rect := anchor.Area.Bounds
+	return rect.X >= 0 && rect.Y >= 0 && rect.Width > 0 && rect.Height > 0 &&
+		rect.Width <= anchor.ViewportWidth && rect.Height <= anchor.ViewportHeight &&
+		rect.X <= anchor.ViewportWidth-rect.Width && rect.Y <= anchor.ViewportHeight-rect.Height
 }
 
 func boundedPinText(text string) string {
@@ -144,6 +157,13 @@ func (s *Server) pinContext(c session.Comment, round int) *feedback.PinContext {
 	}
 	if c.PinStatus == "" || c.PinCheckedRound < round {
 		pin.Status = "unchecked"
+	}
+	if area := anchor.Area; area != nil {
+		pin.Area = &feedback.PinArea{Bounds: feedback.Rect(area.Bounds), ScrollX: area.ScrollX, ScrollY: area.ScrollY}
+		if area.Container != nil {
+			container := feedback.PinAreaScroller(*area.Container)
+			pin.Area.Container = &container
+		}
 	}
 	if anchor.ViewportWidth > 0 && anchor.ViewportHeight > 0 {
 		pin.Viewport.Width, pin.Viewport.Height = anchor.ViewportWidth, anchor.ViewportHeight

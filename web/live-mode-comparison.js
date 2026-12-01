@@ -266,5 +266,37 @@
     updateCapturePicker(linkedCapture && linkedCapture.id);
   }
 
-  window.hunkyard.live.comparison = { open: open };
+  function openAreaEvidence(pin, opener) {
+    if (document.querySelector('.hunkyard-live-comparison')) return;
+    var anchor = pin.dom_anchor;
+    var bounds = anchor.area.bounds;
+    var dialog = document.createElement('dialog');
+    dialog.className = 'hunkyard-live-comparison';
+    dialog.setAttribute('aria-labelledby', 'liveAreaEvidenceTitle');
+    dialog.innerHTML = '<header><h2 id="liveAreaEvidenceTitle">Area evidence</h2>' +
+      '<button type="button" class="btn btn-sm" autofocus>Close</button></header>' +
+      '<figure class="hunkyard-live-area-evidence"><figcaption></figcaption>' +
+      '<img alt="Captured review area" hidden><p role="status" hidden>Screenshot unavailable. The selected bounds are shown above.</p></figure>';
+    dialog.querySelector('figcaption').textContent =
+      bounds.width + ' × ' + bounds.height + ' at (' + bounds.x + ', ' + bounds.y + ') CSS px · ' +
+      anchor.viewport_width + ' × ' + anchor.viewport_height + ' viewport';
+    var image = dialog.querySelector('img');
+    var status = dialog.querySelector('p');
+    image.addEventListener('error', function () { image.hidden = true; status.hidden = false; });
+    if (pin.pin_screenshot && pin.pin_screenshot.file) {
+      image.src = '/api/attachments/' + encodeURIComponent(pin.pin_screenshot.file);
+      image.hidden = false;
+    } else {
+      status.hidden = false;
+    }
+    dialog.querySelector('button').addEventListener('click', function () { dialog.close(); });
+    dialog.addEventListener('close', function () {
+      dialog.remove();
+      if (opener && opener.isConnected) opener.focus();
+    }, { once: true });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  }
+
+  window.hunkyard.live.comparison = { open: open, openAreaEvidence: openAreaEvidence };
 })();
