@@ -956,6 +956,12 @@
       showToast('Feedback is still saving. Submit the review when it finishes.');
       return false;
     }
+    if (hasTargetEdits()) {
+      showToast('Save or cancel your target edits before submitting the review.');
+      if (!state.commentsPanelOpen && panelCtl) panelCtl.applyCommentsPanelOpen(true);
+      focusTargetEditorAction();
+      return false;
+    }
 
     var pinDraft = document.querySelector('.hunkyard-live-composer-body');
     if (pinDraft && !pinDraft.value.trim()) pinDraft = null;
@@ -1880,6 +1886,7 @@
   var activeComposerKey = null;
   var composerAnchor = null;
   var draftTargets = [];
+  var targetEdit = null;
   var pickingDraftTarget = false;
   var MAX_PIN_TARGETS = 8;
 
@@ -1889,7 +1896,7 @@
   }
 
   function refreshComposerThreadChoice() {
-    if (!composerAnchor) return;
+    if (!composerAnchor || targetEdit) return;
     var host = document.querySelector('.hunkyard-live-composer-host');
     var choice = host.querySelector('.hunkyard-live-composer-thread');
     var select = choice.querySelector('select');
@@ -1949,7 +1956,9 @@
     var hint = host.querySelector('.hunkyard-live-target-hint');
     var routeConsent = host.querySelector('.hunkyard-live-composer-route');
     var anchors = [composerAnchor].concat(draftTargets.map(function (target) { return target.dom_anchor; }));
-    routeConsent.hidden = !anchors.some(function (anchor) { return !!anchor.route_variant; });
+    routeConsent.hidden = targetEdit
+      ? !draftTargets.some(function (target) { return !target.id && !!target.dom_anchor.route_variant; })
+      : !anchors.some(function (anchor) { return !!anchor.route_variant; });
     var full = draftTargets.length >= MAX_PIN_TARGETS - 1;
     var saving = !!(composerInFlight && composerInFlight.busy());
     button.textContent = pickingDraftTarget ? 'Cancel picking' : 'Add target';
@@ -1972,12 +1981,28 @@
         draftTargets = draftTargets.filter(function (item) { return item !== target; });
         saveComposerDraft(true);
         refreshDraftTargets();
-        host.querySelector('.hunkyard-live-composer-body').focus();
+        if (targetEdit) focusTargetEditorAction();
+        else host.querySelector('.hunkyard-live-composer-body').focus();
       });
       list.appendChild(chip);
     });
     if (state.agentReady) postToAgent({ type: 'set-draft-targets', anchors: anchors, picking: pickingDraftTarget });
+    if (targetEdit) host.querySelector('.hunkyard-live-composer-save').disabled = saving || !hasTargetEdits();
     refreshComposerThreadChoice();
+  }
+
+  function bindDraftTargetPicker(host) {
+    host.querySelector('.hunkyard-live-add-target').addEventListener('click', function () {
+      if (pickingDraftTarget) {
+        cancelDraftTargetPicking();
+        return;
+      }
+      setMode('pin');
+      pickingDraftTarget = true;
+      refreshDraftTargets();
+      announce('Select an element on this page.');
+      if (els.iframe) els.iframe.focus();
+    });
   }
 
   function cancelDraftTargetPicking() {
@@ -1990,7 +2015,7 @@
 
   function releaseDraftTargets() {
     draftTargets.forEach(function (target) {
-      if (composerSelectionId !== savingSelectionId) pinShots.close(target.selectionId);
+      if (!composerSelectionId || composerSelectionId !== savingSelectionId) pinShots.close(target.selectionId);
     });
     draftTargets = [];
     pickingDraftTarget = false;
@@ -2008,6 +2033,8 @@
 
   function closeComposer(restoreFocus) {
     pinShots.close(composerSelectionId);
+    var previousEdit = targetEdit;
+    targetEdit = null;
     releaseDraftTargets();
     var selectionId = composerSelectionId;
     composerSelectionId = null;
@@ -2021,7 +2048,100 @@
         ? { type: 'clear-highlight', restore_selection: selectionId }
         : { type: 'clear-highlight' });
     } catch (_) {}
+    if (restoreFocus && previousEdit) {
+      var button = previousEdit.button.isConnected ? previousEdit.button :
+        document.querySelector('.hunkyard-live-edit-targets-btn[data-pin-id="' + CSS.escape(previousEdit.pinId) + '"]');
+      if (button) button.focus();
+    }
     // Intentional: do not change state.mode here — keep Pin mode for rapid pinning.
+  }
+
+  function hasTargetEdits() {
+    return !!targetEdit && (targetEdit.expectedIDs.length !== draftTargets.length ||
+      draftTargets.some(function (target, i) { return target.id !== targetEdit.expectedIDs[i]; }));
+  }
+
+  function focusTargetEditorAction() {
+    var editor = document.querySelector('.hunkyard-live-composer');
+    var action = editor.querySelector('.hunkyard-live-add-target:not(:disabled), .hunkyard-live-composer-save:not(:disabled)');
+    (action || editor.querySelector('.hunkyard-live-composer-cancel')).focus();
+  }
+
+  document.addEventListener('click', function (event) {
+    var button = event.target.closest && event.target.closest('.hunkyard-live-edit-targets-btn');
+    if (!button) return;
+    var pin = lookupPin(button.dataset.pinId);
+    if (!pin || !pin.dom_anchor) return;
+    if (composerAnchor || state.reanchorPending || (composerInFlight && composerInFlight.busy())) {
+      showToast('Finish or cancel the active editor before editing a target list.');
+      return;
+    }
+    var host = ensureComposerHost();
+    composerAnchor = pin.dom_anchor;
+    draftTargets = (pin.additional_targets || []).map(function (target) {
+      return { id: target.id, dom_anchor: target.dom_anchor };
+    });
+    targetEdit = {
+      pinId: pin.id,
+      path: commentStoragePath(pin),
+      expectedIDs: draftTargets.map(function (target) { return target.id; }),
+      button: button,
+    };
+    host.innerHTML = window.hunkyard.live.composer.renderComposerHTML(composerAnchor, true);
+    host.dataset.active = '1';
+    bindDraftTargetPicker(host);
+    host.querySelector('.hunkyard-live-composer-cancel').addEventListener('click', function () { closeComposer(true); });
+    host.querySelector('.hunkyard-live-composer-save').addEventListener('click', saveTargetEdits);
+    host.querySelector('.hunkyard-live-composer').addEventListener('keydown', function (event) {
+      if (!targetEdit || event.isComposing || event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      if (!composerInFlight || !composerInFlight.busy()) closeComposer(true);
+    });
+    refreshDraftTargets();
+    focusTargetEditorAction();
+  });
+
+  async function saveTargetEdits() {
+    if (!hasTargetEdits() || (composerInFlight && composerInFlight.busy())) return;
+    var edit = targetEdit;
+    var host = ensureComposerHost();
+    var error = host.querySelector('.hunkyard-live-composer-error');
+    error.hidden = true;
+    var saveVariant = host.querySelector('.hunkyard-live-composer-route input').checked;
+    var targets = draftTargets.slice();
+    if (composerInFlight) composerInFlight.set();
+    var cancel = host.querySelector('.hunkyard-live-composer-cancel');
+    cancel.disabled = true;
+    pickingDraftTarget = false;
+    refreshDraftTargets();
+    try {
+      var entries = await Promise.all(targets.map(async function (target) {
+        if (target.id) return { id: target.id };
+        var anchor = Object.assign({}, target.dom_anchor);
+        if (!saveVariant) delete anchor.route_variant;
+        return Object.assign({ dom_anchor: anchor }, await pinScreenshotFields(target.selectionId));
+      }));
+      if (targetEdit !== edit) return;
+      await shared.fetchJSON('/api/comment/' + encodeURIComponent(edit.pinId) + '/targets?path=' + encodeURIComponent(edit.path), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expected_ids: edit.expectedIDs, targets: entries }),
+      });
+      state.userActedThisRound = true;
+      if (targetEdit === edit) closeComposer(true);
+      await refreshCommentsForRoute(edit.path);
+      announce('Saved thread targets');
+    } catch (err) {
+      if (targetEdit === edit) {
+        error.textContent = err.status === 409 ? 'Another edit changed this target list. Cancel and reopen Edit targets to refresh it.' :
+          String(err && err.message || err);
+        error.hidden = false;
+      }
+    } finally {
+      if (composerInFlight) composerInFlight.clear();
+      cancel.disabled = false;
+      if (targetEdit === edit) refreshDraftTargets();
+    }
   }
 
   async function saveComposer(replyToThread) {
@@ -2262,10 +2382,12 @@
       pickingDraftTarget = false;
       saveComposerDraft(true);
       refreshDraftTargets();
-      host.querySelector('.hunkyard-live-composer-body').focus();
+      if (targetEdit) focusTargetEditorAction();
+      else host.querySelector('.hunkyard-live-composer-body').focus();
       announce('Target added: ' + window.hunkyard.live.composer.chipLabel(domAnchor));
       return;
     }
+    if (targetEdit) return;
     var composer = window.hunkyard.live.composer;
     var targetLabel = composer.chipLabel(domAnchor);
     if (parentOf) {
@@ -2300,17 +2422,7 @@
     parentBtn.addEventListener('click', function () {
       if (composerSelectionId) postToAgent({ type: 'select-parent', selection_id: composerSelectionId });
     });
-    host.querySelector('.hunkyard-live-add-target').addEventListener('click', function () {
-      if (pickingDraftTarget) {
-        cancelDraftTargetPicking();
-        return;
-      }
-      setMode('pin');
-      pickingDraftTarget = true;
-      refreshDraftTargets();
-      announce('Select an element on this page.');
-      if (els.iframe) els.iframe.focus();
-    });
+    bindDraftTargetPicker(host);
     if (ta) {
       if (window.hunkyard && window.hunkyard.shared && window.hunkyard.shared.attachImageUploads) {
         window.hunkyard.shared.attachImageUploads(ta);
@@ -2787,6 +2899,10 @@
     var t = ev.target;
     if (!t || typeof t.matches !== 'function') return;
     if (!t.matches('.hunkyard-live-reanchor-btn')) return;
+    if (targetEdit) {
+      showToast('Save or cancel your target edits before re-anchoring.');
+      return;
+    }
     var pinId = t.getAttribute('data-pin-id');
     var pin = lookupPin(pinId);
     if (!pin || state.reanchorPending || (editInFlight && editInFlight.has('anchor:' + pinId))) return;

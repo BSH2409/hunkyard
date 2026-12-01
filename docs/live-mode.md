@@ -211,6 +211,10 @@ in the thread open the saved page and highlight that element. Copy a target
 link to reopen that location in the same review. Published feedback includes
 each target's location and available screenshot.
 
+Use **Edit targets** on a saved thread to add or remove secondary targets and
+then choose **Save targets**. The thread keeps its text, replies, and resolution
+state. The next publication includes the updated target list.
+
 When a single selected element already has an open thread, choose **Reply to
 thread** or **Start new thread** in the same composer. If several threads match,
 choose which one should receive the reply. A draft with multiple selected

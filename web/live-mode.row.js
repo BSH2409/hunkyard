@@ -382,6 +382,14 @@
     deleteBtn.innerHTML = deps.iconDelete || '';
     parts.actions.appendChild(deleteBtn);
 
+    if (c.dom_anchor) {
+      var editTargets = document.createElement('button');
+      editTargets.type = 'button';
+      editTargets.className = 'btn btn-sm hunkyard-live-edit-targets-btn';
+      editTargets.dataset.pinId = commentId;
+      editTargets.textContent = 'Edit targets';
+      parts.card.appendChild(editTargets);
+    }
     if (c.dom_anchor && !c.resolved && c.pin_status === 'outdated') {
       var reanchor = document.createElement('button');
       reanchor.type = 'button';

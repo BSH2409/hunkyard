@@ -626,7 +626,8 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
    strikethrough/opacity override that lived here was a half-baked
    replacement and led to inconsistent visuals between modes. */
 
-.hunkyard-live-reanchor-btn {
+.hunkyard-live-reanchor-btn,
+.hunkyard-live-edit-targets-btn {
   margin: 0 14px 8px;
 }
 .hunkyard-live-reanchor-btn:disabled {
@@ -716,6 +717,7 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   .hunkyard-live-add-target,
   .hunkyard-live-target-chip { min-height: 44px; }
   .hunkyard-live-reanchor-btn,
+  .hunkyard-live-edit-targets-btn,
   #liveReanchorCancel { min-height: 44px; }
   .hunkyard-mode-live .mini-toast-host {
     top: calc(var(--header-height) + 12px);

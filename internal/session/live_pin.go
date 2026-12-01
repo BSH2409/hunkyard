@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"slices"
+	"time"
 )
 
 // PinScreenshot is the page image captured when a pin was made, stored as an
@@ -106,6 +107,41 @@ func (s *Session) StartLivePinThread(filePath, body, author string, anchor *DOMA
 		Body: body, DOMAnchor: anchor, AdditionalTargets: targets,
 		PinScreenshot: shot.Screenshot, ScreenshotStatus: shot.Status, ScreenshotReason: shot.Reason,
 	})
+}
+
+func MatchPinTargetIDs(targets []PinTarget, ids []string) bool {
+	if len(targets) != len(ids) {
+		return false
+	}
+	for i, target := range targets {
+		if target.ID != ids[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Session) UpdatePinTargets(filePath, id string, primary *DOMAnchor, expectedIDs []string, targets []PinTarget) (Comment, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	file, index := s.locateFileCommentLocked(filePath, id)
+	if file == nil {
+		return Comment{}, false
+	}
+	comment := &file.Comments[index]
+	if !SamePinTarget(comment.DOMAnchor, primary) || !MatchPinTargetIDs(comment.AdditionalTargets, expectedIDs) {
+		return Comment{}, false
+	}
+	targets = slices.Clone(targets)
+	for i := range targets {
+		if targets[i].ID == "" {
+			targets[i].ID = randomID("t_")
+		}
+	}
+	comment.AdditionalTargets = targets
+	comment.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	s.scheduleWrite()
+	return *comment, true
 }
 
 // removePinScreenshots deletes every pin screenshot that the review folder's

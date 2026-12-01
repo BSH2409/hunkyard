@@ -1,0 +1,69 @@
+import { test, expect } from '@playwright/test';
+import { publishFixtureReview } from './helpers';
+import { clearAllLivePins, exitPinMode, getIframe, navigateInIframe, PIN_TARGET, waitForAgentReady } from './livemode-helpers';
+
+test.beforeEach(async ({ request }) => {
+  await clearAllLivePins(request);
+});
+
+test('edits a saved target list across pages and republishes the existing thread', async ({ page, request }) => {
+  const created = await request.post('/api/file/comments?path=%2F', { data: {
+    body: 'Use consistent wording across these controls.',
+    dom_anchor: { pathname: '/', css_selector: PIN_TARGET, tag_chain: ['BUTTON'] },
+    additional_targets: [
+      { dom_anchor: { pathname: '/', css_selector: '#secondary-btn', accessible_name: 'Secondary', tag_chain: ['BUTTON'] } },
+      { dom_anchor: { pathname: '/', css_selector: '#dash-link', accessible_name: 'Dashboard link', tag_chain: ['A'] } },
+    ],
+  } });
+  await expect(created).toBeOK();
+  const original = await created.json();
+  await expect(await request.post('/api/comment/' + original.id + '/replies?path=%2F', {
+    data: { body: 'Keep the original reply.' },
+  })).toBeOK();
+  const first = await publishFixtureReview(request);
+  await expect(first).toBeOK();
+  const originalBatch = (await first.json()).batch;
+  await waitForAgentReady(page);
+
+  await page.getByRole('button', { name: 'Edit targets', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit thread targets' });
+  await expect(editor).toBeVisible();
+  await editor.getByRole('button', { name: /Remove target.*Dashboard/ }).click();
+  await exitPinMode(page);
+  await navigateInIframe(page, '#dash-link', '/dashboard');
+  await editor.getByRole('button', { name: 'Add target', exact: true }).click();
+  await getIframe(page).locator('#dash-title').click();
+  await expect(editor.getByRole('button', { name: /Remove target.*Dashboard.*dashboard/ })).toBeVisible();
+  await page.locator('#finishBtn').click();
+  await expect(page.getByText('Save or cancel your target edits before submitting the review.')).toBeVisible();
+  await editor.getByRole('button', { name: 'Save targets', exact: true }).click();
+  await expect(editor).toHaveCount(0);
+
+  const [pin] = await (await request.get('/api/file/comments?path=%2F')).json();
+  expect(pin).toEqual(expect.objectContaining({
+    id: original.id,
+    pin_number: original.pin_number,
+    body: original.body,
+    replies: [expect.objectContaining({ body: 'Keep the original reply.' })],
+    additional_targets: [
+      expect.objectContaining({ id: original.additional_targets[0].id }),
+      expect.objectContaining({ dom_anchor: expect.objectContaining({ pathname: '/dashboard', css_selector: '#dash-title' }) }),
+    ],
+  }));
+  expect(pin.additional_targets[1].id).not.toBe(original.additional_targets[1].id);
+  await expect(getIframe(page).locator('.hunkyard-live-marker')).toHaveCount(1);
+
+  const published = await publishFixtureReview(request);
+  await expect(published).toBeOK();
+  const batch = (await published.json()).batch;
+  const updated = batch.comments.find((comment: { id: string }) => comment.id === original.id);
+  expect(updated).toEqual(expect.objectContaining({
+    revision: originalBatch.comments.find((comment: { id: string }) => comment.id === original.id).revision,
+    pin: expect.objectContaining({
+      additional_targets: [
+        expect.objectContaining({ selector: '#secondary-btn' }),
+        expect.objectContaining({ selector: '#dash-title', route: '/dashboard' }),
+      ],
+    }),
+  }));
+});
