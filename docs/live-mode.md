@@ -232,6 +232,12 @@ In Comments, use **Search threads** to find a pin by number (for example,
 to threads with a target on the page you're viewing. If a thread started on
 another page, opening its card focuses the target on the current page.
 
+New agent replies are marked **Unread replies**. Check **Unread replies** to
+filter the discussion list, or use **Next unread** to open the next unread
+thread that matches your filters. The open thread stays visible while you read
+its replies. Hunkyard remembers which replies you've opened when you reload
+the review at the same address in your browser.
+
 When the app URL has a query or fragment, select **Save URL query and fragment
 with feedback** to include that state in the pin. Opening its thread restores
 the saved view. For a thread with multiple targets, the option applies to all

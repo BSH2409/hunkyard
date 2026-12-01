@@ -37,6 +37,12 @@
     var refreshPanel = deps.refreshPanel || function () {};
     var threadSearch;
     var currentPageFilter;
+    var unreadFilter;
+    var nextUnreadButton;
+    var nextUnreadThread;
+    var readingThreadId = null;
+    var seenReplyIds = new Set();
+    var seenRepliesKey;
 
     // Build the deps bundle once per render — buildCommentCard wants a
     // markdown-it instance + a few helpers. Code-review's app.js wires these
@@ -88,6 +94,7 @@
         },
         setCollapseOverride: function (id, val) {
           state.liveCollapseOverrides.set(id, val);
+          if (!val) markRepliesRead((state.comments || []).find(function (thread) { return thread.id === id; }));
         },
         iconChevron: '<svg viewBox="0 0 16 16" fill="currentColor" width="16" height="16"><path d="M12.78 5.22a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L3.22 6.28a.75.75 0 0 1 1.06-1.06L8 8.94l3.72-3.72a.75.75 0 0 1 1.06 0Z"/></svg>',
         // Icon SVGs — kept byte-equivalent to code-review's ICON_* constants
@@ -134,10 +141,6 @@
       empty.textContent = msg;
       els.panelBody.appendChild(empty);
       _emptyEl = empty;
-    }
-
-    function renderEmptyPanel() {
-      showEmptyState('No pins yet.');
     }
 
     // Stable signature of every comment field that affects rendering. Two
@@ -260,6 +263,46 @@
       });
     }
 
+    function restoreSeenReplies() {
+      if (!seenRepliesKey) return;
+      try {
+        seenReplyIds = new Set(JSON.parse(window.localStorage.getItem(seenRepliesKey) || '[]'));
+      } catch (_) {}
+    }
+
+    function hasUnreadReply(reply) {
+      return reply && reply.id && reply.author_kind === 'agent' && !seenReplyIds.has(reply.id);
+    }
+
+    function markRepliesRead(thread) {
+      if (!thread) return false;
+      restoreSeenReplies();
+      var unread = (thread.replies || []).filter(hasUnreadReply);
+      if (unread.length) {
+        unread.forEach(function (reply) { seenReplyIds.add(reply.id); });
+        if (seenRepliesKey) {
+          try {
+            window.localStorage.setItem(seenRepliesKey, JSON.stringify(Array.from(seenReplyIds)));
+          } catch (_) {}
+        }
+      }
+      var previousThreadId = readingThreadId;
+      if (unread.length) readingThreadId = thread.id;
+      else if (readingThreadId !== thread.id) readingThreadId = null;
+      if (unread.length || previousThreadId !== readingThreadId) refreshPanel();
+      return unread.length > 0;
+    }
+
+    function readThread(thread) {
+      if (!state.commentsPanelOpen || !thread) return;
+      var entry = _cardEntries.get(String(thread.id));
+      if (!entry) return;
+      var card = entry.wrapper.querySelector('.comment-card');
+      if (markRepliesRead(thread) && card && card.classList.contains('collapsed')) {
+        card.querySelector('.comment-collapse-btn').click();
+      }
+    }
+
     function hasThreadSearchMatch(thread, terms) {
       var chipLabel = window.hunkyard.live.row.chipLabel;
       var fields = [thread.body].concat((thread.replies || []).map(function (reply) { return reply.body; }));
@@ -281,7 +324,8 @@
       var query = threadSearch ? threadSearch.value.trim().toLowerCase() : '';
       var terms = query ? query.split(/\s+/) : [];
       var currentPageOnly = currentPageFilter && currentPageFilter.checked;
-      if (groups.size === 0 && !query && !currentPageOnly) { renderEmptyPanel(); return; }
+      var unreadOnly = unreadFilter && unreadFilter.checked;
+      nextUnreadThread = null;
 
       var cardDeps = getCardDeps();
       var reviewRound = (state.session && state.session.review_round) || 0;
@@ -292,11 +336,17 @@
       var desiredRoutes = [];
       var desiredByRoute = new Map();
       var desiredIds = new Set();
+      var unreadThreads = new Set();
       groups.forEach(function (rows, route) {
         var visibleRows = rows.filter(function (c) {
           if ((filter === 'open' && c.resolved) || (filter === 'resolved' && !c.resolved)) return false;
           if (currentPageOnly && !findPageTarget(c)) return false;
-          return !query || hasThreadSearchMatch(c, terms);
+          if (query && !hasThreadSearchMatch(c, terms)) return false;
+          if ((c.replies || []).some(hasUnreadReply)) {
+            unreadThreads.add(c.id);
+            if (!nextUnreadThread) nextUnreadThread = c;
+          }
+          return !unreadOnly || unreadThreads.has(c.id) || c.id === readingThreadId;
         });
         if (!visibleRows.length) return;
         desiredRoutes.push(route);
@@ -305,9 +355,12 @@
           desiredIds.add(String(visibleRows[i].id || ''));
         }
       });
+      if (nextUnreadButton) nextUnreadButton.disabled = !nextUnreadThread;
 
       if (desiredRoutes.length === 0) {
         var msg = query || currentPageOnly ? 'No matching threads.' :
+                  unreadOnly ? 'No unread replies.' :
+                  groups.size === 0 ? 'No pins yet.' :
                   filter === 'open' ? 'No open pins.' :
                   filter === 'resolved' ? 'No resolved pins.' : 'No pins yet.';
         showEmptyState(msg);
@@ -397,6 +450,8 @@
               wrapper: wrapper, sig: sig, route: route, isPin: isPin,
             });
           }
+          var unreadBadge = wrapper.querySelector('.hunkyard-live-unread');
+          if (unreadBadge) unreadBadge.hidden = !unreadThreads.has(c.id);
           desiredWrappers[i2] = wrapper;
         }
 
@@ -510,6 +565,39 @@
         threadSearch.addEventListener('input', refreshPanel);
         currentPageFilter.addEventListener('change', refreshPanel);
         header.appendChild(threadFilters);
+
+        var unreadControls = document.createElement('div');
+        unreadControls.className = 'hunkyard-live-thread-filters hunkyard-live-unread-controls';
+        unreadControls.innerHTML = '<label><input type="checkbox"> Unread replies</label>' +
+          '<button type="button" class="btn btn-sm" disabled>Next unread</button>';
+        unreadFilter = unreadControls.querySelector('input');
+        nextUnreadButton = unreadControls.querySelector('button');
+        unreadFilter.addEventListener('change', function () {
+          readingThreadId = null;
+          refreshPanel();
+        });
+        nextUnreadButton.addEventListener('click', function () {
+          if (!nextUnreadThread) return;
+          var thread = nextUnreadThread;
+          var entry = _cardEntries.get(String(thread.id));
+          var card = entry && entry.wrapper.querySelector('.comment-card');
+          if (!card) return;
+          card.focus();
+          if (thread.dom_anchor && !thread.dom_anchor.area) activatePinCard(card);
+          else readThread(thread);
+        });
+        header.appendChild(unreadControls);
+
+        var sessionKey = state.session && state.session.session_key;
+        if (sessionKey) {
+          seenRepliesKey = 'hunkyard-live-seen-replies:' + sessionKey;
+          restoreSeenReplies();
+          window.addEventListener('storage', function (event) {
+            if (event.key !== seenRepliesKey && event.key !== null) return;
+            restoreSeenReplies();
+            refreshPanel();
+          });
+        }
       }
       var pill = document.getElementById('commentsFilterPill');
       if (pill) {
@@ -660,8 +748,8 @@
 
     return {
       // Render functions
-      renderEmptyPanel: renderEmptyPanel,
       renderCommentsPanel: renderCommentsPanel,
+      readThread: readThread,
       applyExpandAllToRenderedCards: applyExpandAllToRenderedCards,
       applyCommentsPanelOpen: applyCommentsPanelOpen,
       updateUnresolvedBadge: updateUnresolvedBadge,

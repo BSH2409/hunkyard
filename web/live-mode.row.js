@@ -302,6 +302,13 @@
       pinNumber.textContent = '#' + c.pin_number;
       headerLeft.appendChild(pinNumber);
     }
+    if (headerLeft) {
+      var unreadBadge = document.createElement('span');
+      unreadBadge.className = 'comment-label hunkyard-live-unread';
+      unreadBadge.textContent = 'Unread replies';
+      unreadBadge.hidden = true;
+      headerLeft.appendChild(unreadBadge);
+    }
     if (c.additional_targets && c.additional_targets.length) {
       var targets = document.createElement('div');
       targets.className = 'hunkyard-live-thread-targets';

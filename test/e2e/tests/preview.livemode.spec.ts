@@ -4,7 +4,8 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { enterPinMode } from './livemode-helpers';
+import { getReviewFilePath } from './helpers';
+import { appendAgentReply, enterPinMode } from './livemode-helpers';
 
 // `hunkyard preview page.html` serves a local HTML file through the same pin
 // UI as live mode; pins there capture screenshots too. This spec runs its own
@@ -149,7 +150,7 @@ test('an HTML preview saves separately boxed evidence for both targets', async (
   }));
 });
 
-test('draws and reopens an area in HTML preview', async ({ page }) => {
+test('reopens an area and reads its replies in HTML preview', async ({ page, playwright }) => {
   await page.goto(url + '/preview');
   await page.getByRole('button', { name: 'Area', exact: true }).click();
   const picker = page.frameLocator('#hunkyardLiveIframe').locator('.hunkyard-area-picker');
@@ -159,7 +160,11 @@ test('draws and reopens an area in HTML preview', async ({ page }) => {
   await picker.press('Enter');
   const draft = page.getByRole('textbox', { name: 'Live comment' });
   await draft.fill('Preview area spacing.');
+  const saved = page.waitForResponse(res => res.url().includes('/api/file/comments?') && res.request().method() === 'POST');
   await page.getByRole('button', { name: 'Comment', exact: true }).click();
+  const response = await saved;
+  expect(response.ok()).toBe(true);
+  const pin = await response.json();
   await expect(draft).toHaveCount(0);
   await page.getByRole('checkbox', { name: 'Current page' }).check();
   await page.getByRole('searchbox', { name: 'Search threads' }).fill('area spacing');
@@ -168,4 +173,20 @@ test('draws and reopens an area in HTML preview', async ({ page }) => {
   const evidence = page.getByRole('dialog', { name: 'Area evidence' });
   await expect(evidence.getByText(/32 × 32/)).toBeVisible();
   await expect(evidence.getByRole('img', { name: 'Captured review area' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(evidence).toBeHidden();
+
+  const api = await playwright.request.newContext({ baseURL: url });
+  try {
+    const reviewFile = await getReviewFilePath(api);
+    await expect(() => { expect(readFileSync(reviewFile, 'utf8')).toContain(pin.id); }).toPass();
+    await appendAgentReply(reviewFile, pin.dom_anchor.pathname, pin.id, 'The preview area has been adjusted.');
+    await page.getByRole('checkbox', { name: 'Unread replies' }).check();
+    await page.getByRole('button', { name: 'Next unread' }).click();
+    await expect(evidence).toBeHidden();
+    await expect(page.getByText('The preview area has been adjusted.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Next unread' })).toBeDisabled();
+  } finally {
+    await api.dispose();
+  }
 });

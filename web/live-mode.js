@@ -2945,6 +2945,7 @@
       return;
     }
     if (pinObj) {
+      if (panelCtl) panelCtl.readThread(pinObj);
       state.openPin = pinObj;
       state.openPinTargetId = null;
       var dlMod = window.hunkyard && window.hunkyard.live && window.hunkyard.live.deeplink;
@@ -3229,6 +3230,7 @@
   var cardHighlightTimer = null;
   function performFlashAndScroll(pin, targetId) {
     if (!pin || !pin.id) return;
+    if (panelCtl) panelCtl.readThread(pin);
     var clearCardHighlight = state.pendingCardHighlightClear;
     state.pendingCardHighlightClear = false;
     if (cardHighlightTimer) {
@@ -3288,6 +3290,7 @@
       showToast('This saved capture is unavailable.');
     }
     if (pin.dom_anchor && pin.dom_anchor.area) {
+      if (panelCtl) panelCtl.readThread(pin);
       state.pendingPinId = state.pendingPinTargetId = null;
       state.pendingFlashOnLoad = false;
       history.replaceState(null, '', deepLink.serializePinFragment(pin.id));
