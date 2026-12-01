@@ -47,6 +47,14 @@ test('set-mode rejects unknown values', () => {
   assert.equal(validateMessage({ type: 'set-mode', value: 'flying' }).ok, false);
 });
 
+test('set-pins accepts optional marker visibility as a boolean', () => {
+  const message = { type: 'set-pins', pins: [] };
+  assert.equal(validateMessage(message).ok, true);
+  assert.equal(validateMessage({ ...message, markers_hidden: true }).ok, true);
+  assert.equal(validateMessage({ ...message, markers_hidden: false }).ok, true);
+  assert.equal(validateMessage({ ...message, markers_hidden: 'false' }).ok, false);
+});
+
 test('route-change accepts only query and fragment suffixes', () => {
   const route = { type: 'route-change', pathname: '/' };
   assert.equal(validateMessage({ ...route, search: '?tab=a', hash: '#details' }).ok, true);

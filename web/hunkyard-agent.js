@@ -243,8 +243,9 @@
     }
   }
 
-  function onSetPins(pins) {
+  function onSetPins(pins, markersHidden) {
     if (!state.overlay || !markersAPI) return;
+    state.overlay.root.style.display = markersHidden ? 'none' : '';
     // Full rebuild semantics for v1.
     state.overlay.markersById.forEach(function (m) {
       if (m.el && m.el.parentElement) m.el.parentElement.removeChild(m.el);
@@ -352,7 +353,7 @@
       case C2A.SELECT_PARENT: selectParent(msg.selection_id); break;
       case C2A.COMMIT_ANCESTOR_SELECTION: commitAncestor(msg.level); break;
       case C2A.CANCEL_ANCESTOR_SELECTION: cancelAncestor(); break;
-      case C2A.SET_PINS: onSetPins(msg.pins); break;
+      case C2A.SET_PINS: onSetPins(msg.pins, msg.markers_hidden); break;
       case C2A.REQUEST_RESOLUTION: resolveAllPins(); break;
       case C2A.RELOAD_PAGE: window.location.reload(); break;
       case C2A.ENTER_REANCHOR_MODE: onEnterReanchor(msg.pin_id); break;

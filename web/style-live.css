@@ -33,6 +33,12 @@
    reviews, so the live panel has no Tools filter. */
 .hunkyard-mode-live #commentsFilterPill [data-filter="machine"] { display: none; }
 
+.hunkyard-live-markers-toggle[aria-pressed="true"] {
+  border-color: var(--hunkyard-brand);
+  background: var(--hunkyard-brand-subtle);
+  color: var(--hunkyard-brand);
+}
+
 .hunkyard-live-thread-filters {
   display: flex;
   align-items: center;
@@ -843,6 +849,8 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
 @media (max-width: 900px) {
   .hunkyard-mode-live .hunkyard-live-iframe-pane { min-height: 0; }
   .comments-panel:has(.hunkyard-live-composer-host[data-active]) .hunkyard-live-thread-filters { display: none; }
+  .hunkyard-mode-live .comments-panel-header-row1 { padding-block: 4px; }
+  .hunkyard-live-markers-toggle { min-height: 44px; }
   .hunkyard-live-thread-filters input[type="search"],
   .hunkyard-live-thread-filters label,
   .hunkyard-live-unread-controls .btn { min-height: 44px; }

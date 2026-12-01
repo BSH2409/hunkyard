@@ -186,6 +186,9 @@
         return { ok: true };
       case C2A.SET_PINS:
         if (!Array.isArray(msg.pins)) return { ok: false, reason: 'set-pins.pins' };
+        if (msg.markers_hidden !== undefined && typeof msg.markers_hidden !== 'boolean') {
+          return { ok: false, reason: 'set-pins.markers_hidden' };
+        }
         return { ok: true };
       case A2C.HOVERED_ANCESTOR_LEVEL:
         if (!isFiniteNumber(msg.level)) return { ok: false, reason: 'hovered-ancestor-level.level' };

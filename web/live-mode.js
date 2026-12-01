@@ -891,6 +891,23 @@
   });
   registerPanelRefresh(function () { if (panelCtl) panelCtl.renderCommentsPanel(); });
   registerPanelRefresh(function () { if (panelCtl) panelCtl.updateUnresolvedBadge(); });
+  registerInstaller(function installMarkerVisibility() {
+    state.markersHidden = !!(shared && shared.getSetting && shared.getSetting('live_hideMarkers', false));
+    var close = els.commentsPanel && els.commentsPanel.querySelector('.comments-panel-close');
+    if (!close) return;
+    var toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'btn btn-sm hunkyard-live-markers-toggle';
+    toggle.textContent = 'Hide markers';
+    toggle.setAttribute('aria-pressed', String(state.markersHidden));
+    toggle.addEventListener('click', function () {
+      state.markersHidden = !state.markersHidden;
+      toggle.setAttribute('aria-pressed', String(state.markersHidden));
+      if (shared && shared.setSetting) shared.setSetting('live_hideMarkers', state.markersHidden);
+      pushPinsToAgent();
+    });
+    close.before(toggle);
+  });
   registerInstaller(function installPanel() { refreshPanel(); });
   registerInstaller(function installFilterPillAndExpandAll() {
     if (panelCtl) panelCtl.installFilterPillAndExpandAll();
@@ -2871,7 +2888,7 @@
       }));
     });
     var pins = pinFilterAPI.filterPinsForPath(all, currentPathname(), state.currentRouteVariant);
-    postToAgent({ type: 'set-pins', pins: pins });
+    postToAgent({ type: 'set-pins', pins: pins, markers_hidden: !!state.markersHidden });
     if (state.pinState) state.pinState.setComments(state.comments || []);
   }
 

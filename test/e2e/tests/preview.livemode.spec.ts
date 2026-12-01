@@ -67,6 +67,12 @@ test('a pin on an HTML preview saves a boxed screenshot', async ({ page }) => {
   await page.locator('.hunkyard-live-composer-body').fill('Trial button copy');
   await page.locator('.hunkyard-live-composer-save').click();
   await expect(page.locator('.hunkyard-live-composer')).toHaveCount(0);
+  const toggle = page.getByRole('button', { name: 'Hide markers', exact: true });
+  const marker = frame.locator('.hunkyard-live-marker');
+  await expect(marker).toBeVisible();
+  await toggle.click();
+  await expect(marker).toBeHidden();
+  await expect(page.getByText('Trial button copy', { exact: true })).toBeVisible();
 
   type Pin = { body: string; dom_anchor?: { pathname: string }; pin_screenshot?: { file: string; marker_rect: { x: number; y: number; height: number } } };
   let pin: Pin | undefined;
