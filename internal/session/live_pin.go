@@ -121,7 +121,19 @@ func MatchPinTargetIDs(targets []PinTarget, ids []string) bool {
 	return true
 }
 
-func (s *Session) UpdatePinTargets(filePath, id string, primary *DOMAnchor, expectedIDs []string, targets []PinTarget) (Comment, bool) {
+func PinTargetAnchorsMatch(targets []PinTarget, anchors []DOMAnchor) bool {
+	if len(targets) != len(anchors) {
+		return false
+	}
+	for i, target := range targets {
+		if !SamePinTarget(&target.DOMAnchor, &anchors[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Session) UpdatePinTargets(filePath, id string, primary *DOMAnchor, expectedIDs []string, expectedAnchors []DOMAnchor, targets []PinTarget) (Comment, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	file, index := s.locateFileCommentLocked(filePath, id)
@@ -130,6 +142,9 @@ func (s *Session) UpdatePinTargets(filePath, id string, primary *DOMAnchor, expe
 	}
 	comment := &file.Comments[index]
 	if !SamePinTarget(comment.DOMAnchor, primary) || !MatchPinTargetIDs(comment.AdditionalTargets, expectedIDs) {
+		return Comment{}, false
+	}
+	if expectedAnchors != nil && !PinTargetAnchorsMatch(comment.AdditionalTargets, expectedAnchors) {
 		return Comment{}, false
 	}
 	targets = slices.Clone(targets)

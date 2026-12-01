@@ -1888,6 +1888,7 @@
   var draftTargets = [];
   var targetEdit = null;
   var pickingDraftTarget = false;
+  var targetToReplace = null;
   var MAX_PIN_TARGETS = 8;
 
   function sameTarget(a, b) {
@@ -1957,13 +1958,15 @@
     var routeConsent = host.querySelector('.hunkyard-live-composer-route');
     var anchors = [composerAnchor].concat(draftTargets.map(function (target) { return target.dom_anchor; }));
     routeConsent.hidden = targetEdit
-      ? !draftTargets.some(function (target) { return !target.id && !!target.dom_anchor.route_variant; })
+      ? !draftTargets.some(function (target) { return (!target.id || target.replaced) && !!target.dom_anchor.route_variant; })
       : !anchors.some(function (anchor) { return !!anchor.route_variant; });
     var full = draftTargets.length >= MAX_PIN_TARGETS - 1;
     var saving = !!(composerInFlight && composerInFlight.busy());
     button.textContent = pickingDraftTarget ? 'Cancel picking' : 'Add target';
-    button.disabled = full || saving || !state.agentReady;
-    hint.textContent = pickingDraftTarget ? 'Select an element on this page. Use Browse to switch pages.' : full ? 'Eight targets attached.' : '';
+    button.disabled = (!pickingDraftTarget && full) || saving || !state.agentReady;
+    hint.textContent = pickingDraftTarget
+      ? (targetToReplace ? 'Select a replacement element on this page.' : 'Select an element on this page. Use Browse to switch pages.')
+      : full ? 'Eight targets attached.' : '';
     list.hidden = draftTargets.length === 0;
     list.replaceChildren();
     draftTargets.forEach(function (target) {
@@ -1978,17 +1981,47 @@
       chip.disabled = saving;
       chip.addEventListener('click', function () {
         pinShots.close(target.selectionId);
+        if (targetToReplace === target) {
+          targetToReplace = null;
+          pickingDraftTarget = false;
+        }
         draftTargets = draftTargets.filter(function (item) { return item !== target; });
         saveComposerDraft(true);
         refreshDraftTargets();
         if (targetEdit) focusTargetEditorAction();
         else host.querySelector('.hunkyard-live-composer-body').focus();
       });
-      list.appendChild(chip);
+      if (!targetEdit || !target.id) {
+        list.appendChild(chip);
+        return;
+      }
+      var entry = document.createElement('span');
+      entry.className = 'hunkyard-live-target-entry';
+      var replace = document.createElement('button');
+      replace.type = 'button';
+      replace.className = 'btn btn-sm hunkyard-live-target-chip';
+      replace.textContent = 'Re-anchor ' + label;
+      replace.title = 'Re-anchor ' + label;
+      replace.setAttribute('aria-label', 'Re-anchor target ' + label);
+      replace.disabled = saving || !state.agentReady;
+      replace.addEventListener('click', function () { startDraftTargetPicking(target); });
+      chip.textContent = '×';
+      chip.title = 'Remove ' + label;
+      entry.append(replace, chip);
+      list.appendChild(entry);
     });
     if (state.agentReady) postToAgent({ type: 'set-draft-targets', anchors: anchors, picking: pickingDraftTarget });
     if (targetEdit) host.querySelector('.hunkyard-live-composer-save').disabled = saving || !hasTargetEdits();
     refreshComposerThreadChoice();
+  }
+
+  function startDraftTargetPicking(replacement) {
+    setMode('pin');
+    targetToReplace = replacement || null;
+    pickingDraftTarget = true;
+    refreshDraftTargets();
+    announce(replacement ? 'Select a replacement element on this page.' : 'Select an element on this page.');
+    if (els.iframe) els.iframe.focus();
   }
 
   function bindDraftTargetPicker(host) {
@@ -1997,17 +2030,14 @@
         cancelDraftTargetPicking();
         return;
       }
-      setMode('pin');
-      pickingDraftTarget = true;
-      refreshDraftTargets();
-      announce('Select an element on this page.');
-      if (els.iframe) els.iframe.focus();
+      startDraftTargetPicking();
     });
   }
 
   function cancelDraftTargetPicking() {
     if (!pickingDraftTarget) return;
     pickingDraftTarget = false;
+    targetToReplace = null;
     refreshDraftTargets();
     var button = document.querySelector('.hunkyard-live-add-target');
     if (button && !button.disabled) button.focus();
@@ -2019,6 +2049,7 @@
     });
     draftTargets = [];
     pickingDraftTarget = false;
+    targetToReplace = null;
   }
 
   function composerDraftKey(domAnchor) {
@@ -2058,7 +2089,7 @@
 
   function hasTargetEdits() {
     return !!targetEdit && (targetEdit.expectedIDs.length !== draftTargets.length ||
-      draftTargets.some(function (target, i) { return target.id !== targetEdit.expectedIDs[i]; }));
+      draftTargets.some(function (target, i) { return target.replaced || target.id !== targetEdit.expectedIDs[i]; }));
   }
 
   function focusTargetEditorAction() {
@@ -2085,6 +2116,7 @@
       pinId: pin.id,
       path: commentStoragePath(pin),
       expectedIDs: draftTargets.map(function (target) { return target.id; }),
+      expectedAnchors: draftTargets.map(function (target) { return target.dom_anchor; }),
       button: button,
     };
     host.innerHTML = window.hunkyard.live.composer.renderComposerHTML(composerAnchor, true);
@@ -2116,16 +2148,16 @@
     refreshDraftTargets();
     try {
       var entries = await Promise.all(targets.map(async function (target) {
-        if (target.id) return { id: target.id };
+        if (target.id && !target.replaced) return { id: target.id };
         var anchor = Object.assign({}, target.dom_anchor);
         if (!saveVariant) delete anchor.route_variant;
-        return Object.assign({ dom_anchor: anchor }, await pinScreenshotFields(target.selectionId));
+        return Object.assign({ id: target.id, dom_anchor: anchor }, await pinScreenshotFields(target.selectionId));
       }));
       if (targetEdit !== edit) return;
       await shared.fetchJSON('/api/comment/' + encodeURIComponent(edit.pinId) + '/targets?path=' + encodeURIComponent(edit.path), {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ expected_ids: edit.expectedIDs, targets: entries }),
+        body: JSON.stringify({ expected_ids: edit.expectedIDs, expected_anchors: edit.expectedAnchors, targets: entries }),
       });
       state.userActedThisRound = true;
       if (targetEdit === edit) closeComposer(true);
@@ -2378,7 +2410,16 @@
         return;
       }
       pinShots.open(selectionId);
-      draftTargets.push({ dom_anchor: domAnchor, selectionId: selectionId });
+      var replacement = { dom_anchor: domAnchor, selectionId: selectionId };
+      if (targetToReplace) {
+        pinShots.close(targetToReplace.selectionId);
+        replacement.id = targetToReplace.id;
+        replacement.replaced = true;
+        draftTargets[draftTargets.indexOf(targetToReplace)] = replacement;
+        targetToReplace = null;
+      } else {
+        draftTargets.push(replacement);
+      }
       pickingDraftTarget = false;
       saveComposerDraft(true);
       refreshDraftTargets();

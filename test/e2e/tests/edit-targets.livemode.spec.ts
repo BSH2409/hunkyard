@@ -67,3 +67,36 @@ test('edits a saved target list across pages and republishes the existing thread
     }),
   }));
 });
+
+test('re-anchors a secondary target and keeps its existing link', async ({ page, request }) => {
+  const created = await request.post('/api/file/comments?path=%2F', { data: {
+    body: 'Update the label in both places.',
+    dom_anchor: { pathname: '/', css_selector: PIN_TARGET, tag_chain: ['BUTTON'] },
+    additional_targets: [{ dom_anchor: {
+      pathname: '/dashboard', css_selector: '#dash-title', accessible_name: 'Dashboard', tag_chain: ['H1'],
+    } }],
+  } });
+  await expect(created).toBeOK();
+  const pin = await created.json();
+  await waitForAgentReady(page);
+  await page.getByRole('link', { name: /Show target.*Dashboard/ }).click();
+  await expect(page.locator('#liveRouteName')).toHaveText('/dashboard');
+  const originalLink = page.url();
+  await page.getByRole('button', { name: 'Edit targets', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit thread targets' });
+  await editor.getByRole('button', { name: /Re-anchor target.*Dashboard/ }).click();
+  await getIframe(page).locator('#dash-bottom-action').click();
+  await expect(editor.getByRole('button', { name: /Re-anchor target.*Bottom action/ })).toBeVisible();
+  await editor.getByRole('button', { name: 'Save targets', exact: true }).click();
+  await expect(editor).toHaveCount(0);
+
+  const [updated] = await (await request.get('/api/file/comments?path=%2F')).json();
+  expect(updated.additional_targets).toEqual([expect.objectContaining({
+    id: pin.additional_targets[0].id,
+    dom_anchor: expect.objectContaining({ pathname: '/dashboard', css_selector: '#dash-bottom-action' }),
+  })]);
+  await page.goto(originalLink);
+  await page.reload();
+  await expect(getIframe(page).locator('#dash-bottom-action')).toHaveClass(/hunkyard-live-pending-highlight/);
+  await expect(page).toHaveURL(originalLink);
+});

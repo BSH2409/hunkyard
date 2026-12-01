@@ -77,3 +77,50 @@ func TestEditPinTargetsPreservesThreadAndRejectsStaleEdits(t *testing.T) {
 		t.Fatalf("primary target changed: %+v", got)
 	}
 }
+
+func TestReanchorSecondaryTargetPreservesIDAndChecksAnchor(t *testing.T) {
+	s, sess := pinServer(t)
+	oldShot, newShot := savedShot(t, s), savedShot(t, s)
+	created := postPin(s, pinBody("Compare both controls", "#pay", `,"additional_targets":[
+		{"dom_anchor":{"pathname":"/details","css_selector":"#old"}`+shotJSON(oldShot)+`}]`))
+	if created.Code != http.StatusCreated {
+		t.Fatalf("create = %d %s", created.Code, created.Body)
+	}
+	var pin session.Comment
+	if err := json.Unmarshal(created.Body.Bytes(), &pin); err != nil {
+		t.Fatal(err)
+	}
+	target := pin.AdditionalTargets[0]
+	edit := pinTargetEdit{
+		ExpectedIDs:     []string{target.ID},
+		ExpectedAnchors: []session.DOMAnchor{target.DOMAnchor},
+		Targets: []session.PinTarget{{
+			ID:        target.ID,
+			DOMAnchor: session.DOMAnchor{Pathname: "/details", CSSSelector: "#replacement"},
+			PinShot:   session.PinShot{Screenshot: &session.PinScreenshot{File: newShot}},
+		}},
+	}
+	body, err := json.Marshal(edit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put := func() *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, httptest.NewRequest(http.MethodPut, "/api/comment/"+pin.ID+"/targets?path=%2F", strings.NewReader(string(body))))
+		return w
+	}
+	if res := put(); res.Code != http.StatusOK {
+		t.Fatalf("replace = %d %s", res.Code, res.Body)
+	}
+	saved, _, _ := sess.FindCommentByID(pin.ID, "/")
+	replacement := saved.AdditionalTargets[0]
+	if replacement.ID != target.ID || replacement.DOMAnchor.CSSSelector != "#replacement" || replacement.Screenshot == nil || replacement.Screenshot.File != newShot {
+		t.Fatalf("unexpected replacement: %+v", replacement)
+	}
+	if res := put(); res.Code != http.StatusConflict {
+		t.Fatalf("stale anchor was accepted: %d %s", res.Code, res.Body)
+	}
+	if _, err := os.Stat(filepath.Join(session.ReviewPathsFor(s.reviewPath).Attachments, oldShot)); !os.IsNotExist(err) {
+		t.Fatalf("replaced screenshot remained: %v", err)
+	}
+}

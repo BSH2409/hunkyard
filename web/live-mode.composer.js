@@ -35,12 +35,14 @@
 
   function renderComposerHTML(a, editTargets) {
     var label = chipLabel(a);
+    var addTarget = '<button type="button" class="btn btn-sm hunkyard-live-add-target" aria-describedby="liveTargetHint">Add target</button>';
     return [
       '<div class="hunkyard-live-composer" role="dialog" aria-label="' + (editTargets ? 'Edit thread targets' : 'New live pin') + '">',
         '<div class="hunkyard-live-composer-meta">',
           '<span class="hunkyard-live-composer-chip">' + escapeHTML(label) + '</span>',
+          (editTargets ? addTarget : ''),
           '<div class="hunkyard-live-draft-targets" role="group" aria-label="Additional targets" hidden></div>',
-          '<button type="button" class="btn btn-sm hunkyard-live-add-target" aria-describedby="liveTargetHint">Add target</button>',
+          (editTargets ? '' : addTarget),
           '<button type="button" class="btn btn-sm hunkyard-live-composer-parent" hidden>Select parent</button>',
         '</div>',
         '<div id="liveTargetHint" class="hunkyard-live-target-hint"></div>',

@@ -9,8 +9,9 @@ import (
 )
 
 type pinTargetEdit struct {
-	ExpectedIDs []string            `json:"expected_ids"`
-	Targets     []session.PinTarget `json:"targets"`
+	ExpectedIDs     []string            `json:"expected_ids"`
+	ExpectedAnchors []session.DOMAnchor `json:"expected_anchors"`
+	Targets         []session.PinTarget `json:"targets"`
 }
 
 func (s *Server) handleEditPinTargets(w http.ResponseWriter, r *http.Request, path, id string) {
@@ -32,35 +33,43 @@ func (s *Server) handleEditPinTargets(w http.ResponseWriter, r *http.Request, pa
 		return
 	}
 	const conflict = "Another edit changed this thread’s targets. Reopen Edit targets to refresh them."
-	if !session.MatchPinTargetIDs(old.AdditionalTargets, edit.ExpectedIDs) {
+	if !session.MatchPinTargetIDs(old.AdditionalTargets, edit.ExpectedIDs) ||
+		(edit.ExpectedAnchors != nil && !session.PinTargetAnchorsMatch(old.AdditionalTargets, edit.ExpectedAnchors)) {
 		http.Error(w, conflict, http.StatusConflict)
 		return
 	}
-	targets, err := s.preparePinTargets(path, old, edit.Targets)
+	targets, err := s.preparePinTargets(path, old, edit)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	pin, ok := sess.UpdatePinTargets(path, id, old.DOMAnchor, edit.ExpectedIDs, targets)
+	pin, ok := sess.UpdatePinTargets(path, id, old.DOMAnchor, edit.ExpectedIDs, edit.ExpectedAnchors, targets)
 	if !ok {
 		http.Error(w, conflict, http.StatusConflict)
 		return
 	}
 
-	kept := make(map[string]bool, len(pin.AdditionalTargets))
-	for _, target := range pin.AdditionalTargets {
-		kept[target.ID] = true
-	}
-	for _, target := range old.AdditionalTargets {
-		if !kept[target.ID] && target.Screenshot != nil {
-			s.removeAttachment(target.Screenshot.File)
-		}
-	}
+	s.removeUnusedTargetScreenshots(old.AdditionalTargets, pin.AdditionalTargets)
 	sess.Notify(SSEEvent{Type: "comments-changed"})
 	writeJSON(w, pin)
 }
 
-func (s *Server) preparePinTargets(path string, pin session.Comment, targets []session.PinTarget) ([]session.PinTarget, error) {
+func (s *Server) removeUnusedTargetScreenshots(before, after []session.PinTarget) {
+	keptFiles := make(map[string]bool, len(after))
+	for _, target := range after {
+		if target.Screenshot != nil {
+			keptFiles[target.Screenshot.File] = true
+		}
+	}
+	for _, target := range before {
+		if target.Screenshot != nil && !keptFiles[target.Screenshot.File] {
+			s.removeAttachment(target.Screenshot.File)
+		}
+	}
+}
+
+func (s *Server) preparePinTargets(path string, pin session.Comment, edit pinTargetEdit) ([]session.PinTarget, error) {
+	targets := edit.Targets
 	if len(targets) > 7 {
 		return nil, errors.New("a pin can have at most eight targets")
 	}
@@ -77,7 +86,14 @@ func (s *Server) preparePinTargets(path string, pin session.Comment, targets []s
 			return nil, errors.New("unknown or repeated saved target")
 		}
 		delete(retained, target.ID)
-		targets[i] = saved
+		switch {
+		case target.DOMAnchor.CSSSelector == "":
+			targets[i] = saved
+		case edit.ExpectedAnchors == nil:
+			return nil, errors.New("expected anchors are required to replace a target")
+		case session.SamePinTarget(&target.DOMAnchor, &saved.DOMAnchor):
+			return nil, errors.New("choose a different element to re-anchor the target")
+		}
 	}
 	if err := s.validateAdditionalPinTargets(path, pin.DOMAnchor, targets); err != nil {
 		return nil, err

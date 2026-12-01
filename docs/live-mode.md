@@ -213,7 +213,9 @@ each target's location and available screenshot.
 
 Use **Edit targets** on a saved thread to add or remove secondary targets and
 then choose **Save targets**. The thread keeps its text, replies, and resolution
-state. The next publication includes the updated target list.
+state. To move a secondary target, choose its **Re-anchor** button, select the
+replacement element, and save. Its existing link opens the replacement. The
+next publication includes the updated target list.
 
 When a single selected element already has an open thread, choose **Reply to
 thread** or **Start new thread** in the same composer. If several threads match,
