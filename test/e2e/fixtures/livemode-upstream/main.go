@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -33,6 +34,7 @@ func main() {
 	registerWidgets(mux)
 	registerShiftMutator(mux)
 	registerPins(mux)
+	registerVisualComparison(mux)
 
 	addr := fmt.Sprintf("127.0.0.1:%d", *port)
 	ln, err := net.Listen("tcp", addr)
@@ -294,5 +296,41 @@ func registerSlow(mux *http.ServeMux) {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		fmt.Fprint(w, "<!doctype html><html><body>slow</body></html>")
+	})
+}
+
+func registerVisualComparison(mux *http.ServeMux) {
+	var revision atomic.Int32
+	mux.HandleFunc("/visual-comparison", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, `<!doctype html><html lang="en"><head><title>Comparison fixture</title>
+<link rel="stylesheet" href="/visual-comparison.css"></head>
+<body><main><h1>Settings</h1><button id="visual-target">Save changes</button></main></body></html>`)
+	})
+	mux.HandleFunc("/visual-comparison.css", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut {
+			switch r.URL.Query().Get("revision") {
+			case "current":
+				revision.Store(1)
+			case "hidden":
+				revision.Store(2)
+			default:
+				revision.Store(0)
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.Header().Set("Content-Type", "text/css")
+		w.Header().Set("Cache-Control", "no-store")
+		color := "rgb(24, 120, 50)"
+		if revision.Load() == 1 {
+			color = "rgb(35, 72, 190)"
+		}
+		fmt.Fprintf(w, `body { background: #fff; color: #111; margin: 0; padding: 24px; font: 16px sans-serif; }
+#visual-target { position: absolute; top: 100px; left: 70px; width: 140px; height: 80px; border: 0; color: white; background: %s; }
+@media (min-width: 500px) { #visual-target { left: 230px; } }`, color)
+		if revision.Load() == 2 {
+			fmt.Fprint(w, "#visual-target { display: none; }")
+		}
 	})
 }

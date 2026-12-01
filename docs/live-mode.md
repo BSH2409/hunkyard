@@ -245,6 +245,19 @@ Published feedback includes the target's accessible name, role, landmark, and
 selection viewport when available. These details also travel with a pin whose
 screenshot failed.
 
+## Comparing visual evidence
+
+Choose **Compare with current** on a thread with a saved screenshot. Hunkyard
+loads the saved route at the screenshot’s viewport and shows the fresh image
+beside the saved evidence. For a thread with multiple captured targets, use
+**Target** to choose which one to compare. On narrow screens, switch between
+**Original** and **Current**.
+
+The capture loads a fresh instance of the saved page. It reflects the current
+app at that URL, including an opted-in query and fragment. State that exists
+only in the open page, such as an unsaved form or an expanded menu, may differ.
+An unavailable target or capture leaves the saved evidence visible.
+
 ## Pinning from the CLI
 
 `hunkyard comment <file>:<line>` targets code and document reviews. A live review,

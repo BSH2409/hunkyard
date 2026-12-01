@@ -2882,6 +2882,17 @@
     return targetId ? pinId + ':' + targetId : pinId;
   }
 
+  document.addEventListener('click', function (event) {
+    var button = event.target.closest && event.target.closest('.hunkyard-live-compare-btn');
+    if (!button) return;
+    var pin = lookupPin(button.dataset.pinId);
+    if (pin) window.hunkyard.live.comparison.open(pin, button, {
+      urlForRoute: proxyURL,
+      origin: state.proxyOrigin,
+      round: state.currentRound,
+    });
+  });
+
   function handlePinClicked(pinId, targetId) {
     var pinObj = lookupPin && lookupPin(pinId);
     if (pinObj && pinObj.additional_targets && pinObj.additional_targets.length) {
@@ -3314,7 +3325,7 @@
   // Esc cancels re-anchor (chrome side).
   // ============================================================
   document.addEventListener('keydown', function (ev) {
-    if (ev.key !== 'Escape') return;
+    if (ev.key !== 'Escape' || document.querySelector('.hunkyard-live-comparison[open]')) return;
     if (pickingDraftTarget) {
       ev.preventDefault();
       ev.stopPropagation();

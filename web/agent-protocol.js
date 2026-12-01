@@ -41,6 +41,7 @@
     SET_MARKER_TABINDEX: 'set-marker-tabindex',
     KEEP_HIGHLIGHT:     'keep-highlight',
     SET_DRAFT_TARGETS:  'set-draft-targets',
+    CAPTURE_PIN:        'capture-pin',
     CLEAR_HIGHLIGHT:    'clear-highlight',
   };
 
@@ -196,6 +197,16 @@
           return { ok: false, reason: 'set-draft-targets.anchors' };
         }
         return { ok: true };
+      case C2A.CAPTURE_PIN: {
+        const anchor = msg.dom_anchor;
+        if (!isString(msg.selection_id) || !msg.selection_id || !anchor ||
+            !isString(anchor.pathname) || !isString(anchor.css_selector) || !anchor.css_selector ||
+            !Array.isArray(anchor.tag_chain) ||
+            (anchor.route_variant !== undefined && !isString(anchor.route_variant))) {
+          return { ok: false, reason: 'capture-pin.anchor' };
+        }
+        return { ok: true };
+      }
       case C2A.KEEP_HIGHLIGHT:
         if (!isString(msg.selector) || msg.selector.length === 0) {
           return { ok: false, reason: 'keep-highlight.selector' };

@@ -247,3 +247,14 @@ test('request-ancestor-menu rejects options without an integer level and a strin
   assert.equal(validateMessage(msg([{ level: 0, label: { toString: () => 'x' } }])).ok, false);
   assert.equal(validateMessage(msg([null])).ok, false);
 });
+
+test('capture-pin requires a selection ID and a routed selector', () => {
+  const request = {
+    type: C2A.CAPTURE_PIN,
+    selection_id: 'compare-1',
+    dom_anchor: { pathname: '/settings', route_variant: '?tab=billing', css_selector: '#pay', tag_chain: ['BUTTON'] },
+  };
+  assert.deepEqual(validateMessage(request), { ok: true });
+  assert.equal(validateMessage({ ...request, selection_id: '' }).ok, false);
+  assert.equal(validateMessage({ ...request, dom_anchor: { css_selector: '#pay' } }).ok, false);
+});

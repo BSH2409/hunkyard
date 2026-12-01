@@ -174,6 +174,7 @@
         c._replyOpen ? '1' : '0',
         c._editOpen ? '1' : '0',
         anchorKey,
+        (c.pin_screenshot && c.pin_screenshot.file) || '',
         JSON.stringify(c.additional_targets || []),
         replies,
       ].join('\x1f');

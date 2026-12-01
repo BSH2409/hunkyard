@@ -87,6 +87,12 @@ test('a pin on an HTML preview saves a boxed screenshot', async ({ page }) => {
     return Array.from(ctx.getImageData(x, y, 1, 1).data.slice(0, 3));
   }, { file: shot.file, x: r.x - 8, y: Math.round(r.y + r.height / 2) });
   expect(line[0] > 220 && line[1] < 40 && line[2] < 40, `outline pixel ${line}`).toBe(true);
+  await page.getByRole('button', { name: 'Compare with current' }).click();
+  const comparison = page.getByRole('dialog', { name: 'Visual comparison' });
+  await expect(comparison.getByRole('img', { name: 'Original capture' })).toBeVisible();
+  await expect(comparison.getByRole('img', { name: 'Current capture' })).toBeVisible();
+  await comparison.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(comparison).toHaveCount(0);
 });
 
 test('mobile preview keeps review and viewport controls reachable', async ({ page }) => {
@@ -125,4 +131,10 @@ test('an HTML preview saves separately boxed evidence for both targets', async (
   expect(secondary.file).not.toEqual(pin.pin_screenshot.file);
   expect(secondary.marker_rect).not.toEqual(pin.pin_screenshot.marker_rect);
   await expect(await page.request.get(url + '/api/attachments/' + secondary.file)).toBeOK();
+  await page.locator('.comment-card[data-id="' + pin.id + '"]').getByRole('button', { name: 'Compare with current' }).click();
+  const comparison = page.getByRole('dialog', { name: 'Visual comparison' });
+  await comparison.getByRole('combobox', { name: 'Target' }).selectOption({ index: 1 });
+  await expect(comparison.getByRole('img', { name: 'Original capture' }))
+    .toHaveAttribute('src', '/api/attachments/' + secondary.file);
+  await expect(comparison.getByRole('img', { name: 'Current capture' })).toBeVisible();
 });

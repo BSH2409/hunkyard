@@ -390,6 +390,14 @@
       editTargets.textContent = 'Edit targets';
       parts.card.appendChild(editTargets);
     }
+    if (c.pin_screenshot || (c.additional_targets || []).some(function (target) { return !!target.pin_screenshot; })) {
+      var compare = document.createElement('button');
+      compare.type = 'button';
+      compare.className = 'btn btn-sm hunkyard-live-compare-btn';
+      compare.dataset.pinId = commentId;
+      compare.textContent = 'Compare with current';
+      parts.card.appendChild(compare);
+    }
     if (c.dom_anchor && !c.resolved && c.pin_status === 'outdated') {
       var reanchor = document.createElement('button');
       reanchor.type = 'button';

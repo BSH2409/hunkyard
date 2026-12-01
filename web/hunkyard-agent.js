@@ -339,6 +339,7 @@
       case C2A.SET_MARKER_TABINDEX: onSetMarkerTabindex(msg.value); break;
       case C2A.KEEP_HIGHLIGHT: onKeepHighlight(msg); break;
       case C2A.SET_DRAFT_TARGETS: onSetDraftTargets(msg); break;
+      case C2A.CAPTURE_PIN: onCapturePin(msg); break;
       case C2A.CLEAR_HIGHLIGHT:
         onClearHighlight();
         if (msg.restore_selection && state.pendingSelection &&
@@ -350,6 +351,19 @@
         break;
       default: break;
     }
+  }
+
+  function onCapturePin(msg) {
+    var anchor = msg.dom_anchor;
+    var onRoute = anchor.pathname === window.location.pathname &&
+      (!anchor.route_variant || anchor.route_variant === window.location.search + window.location.hash);
+    var target = onRoute && utils.resolvePin(anchor, document).element;
+    if (!target || !target.getClientRects().length || window.getComputedStyle(target).visibility === 'hidden') {
+      postToParent({ type: A2C.PIN_SCREENSHOT, selection_id: msg.selection_id, ok: false,
+        reason: onRoute ? 'target-unavailable' : 'route-changed' });
+      return;
+    }
+    capturePinScreenshot(msg.selection_id, target);
   }
 
   // M11: keep an outline on the clicked element while the chrome's composer
