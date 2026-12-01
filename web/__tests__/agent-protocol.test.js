@@ -34,6 +34,9 @@ test('selection requires DOMAnchor with all required fields', () => {
     },
   };
   assert.equal(validateMessage(good).ok, true);
+  assert.equal(validateMessage({ ...good, parent_of: 'sel_1', can_select_parent: false }).ok, true);
+  assert.equal(validateMessage({ ...good, parent_of: 1 }).ok, false);
+  assert.equal(validateMessage({ ...good, can_select_parent: 'yes' }).ok, false);
   const missing = JSON.parse(JSON.stringify(good));
   delete missing.dom_anchor.tag_chain;
   assert.equal(validateMessage(missing).ok, false);
@@ -42,6 +45,13 @@ test('selection requires DOMAnchor with all required fields', () => {
 test('set-mode rejects unknown values', () => {
   assert.equal(validateMessage({ type: 'set-mode', value: 'pin' }).ok, true);
   assert.equal(validateMessage({ type: 'set-mode', value: 'flying' }).ok, false);
+});
+
+test('route-change accepts only query and fragment suffixes', () => {
+  const route = { type: 'route-change', pathname: '/' };
+  assert.equal(validateMessage({ ...route, search: '?tab=a', hash: '#details' }).ok, true);
+  assert.equal(validateMessage({ ...route, search: '/elsewhere' }).ok, false);
+  assert.equal(validateMessage({ ...route, hash: false }).ok, false);
 });
 
 test('focus-state requires boolean in_input', () => {
@@ -184,11 +194,21 @@ test('keep-highlight requires non-empty selector', () => {
   assert.equal(validateMessage({ type: 'keep-highlight', selector: '#foo', scroll: true }).ok, true);
   assert.equal(validateMessage({ type: 'keep-highlight', selector: '#foo', scroll: false }).ok, true);
   assert.equal(validateMessage({ type: 'keep-highlight', selector: '#foo', scroll: 'yes' }).ok, false);
+  const anchor = { pathname: '/', css_selector: '#foo', tag_chain: ['BUTTON'] };
+  assert.equal(validateMessage({ type: 'keep-highlight', selector: '#foo', dom_anchor: anchor }).ok, true);
+  assert.equal(validateMessage({ type: 'keep-highlight', selector: '#bar', dom_anchor: anchor }).ok, false);
 });
 
 test('clear-highlight validates without payload', () => {
   assert.equal(C2A.CLEAR_HIGHLIGHT, 'clear-highlight');
   assert.deepEqual(validateMessage({ type: 'clear-highlight' }), { ok: true });
+  assert.equal(validateMessage({ type: 'clear-highlight', restore_selection: 'sel_1' }).ok, true);
+  assert.equal(validateMessage({ type: 'clear-highlight', restore_selection: 1 }).ok, false);
+});
+
+test('select-parent requires the original selection ID', () => {
+  assert.deepEqual(validateMessage({ type: 'select-parent', selection_id: 'sel_1' }), { ok: true });
+  assert.equal(validateMessage({ type: 'select-parent', selection_id: '' }).ok, false);
 });
 
 test('activity from the app iframe is a valid agent message and reaches its handler', () => {

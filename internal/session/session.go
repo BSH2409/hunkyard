@@ -98,14 +98,16 @@ type Reply struct {
 // (a textual line-anchor string for drift correction) is unrelated and
 // is left unchanged.
 type DOMAnchor struct {
-	Pathname    string   `json:"pathname"`
-	CSSSelector string   `json:"css_selector"`
-	TagChain    []string `json:"tag_chain"`
+	Pathname     string   `json:"pathname"`
+	RouteVariant string   `json:"route_variant,omitempty"`
+	CSSSelector  string   `json:"css_selector"`
+	TagChain     []string `json:"tag_chain"`
 
 	// Cheap fallback fields for drifted-recoverable resolution.
-	AccessibleName string `json:"accessible_name,omitempty"`
-	Role           string `json:"role,omitempty"`
-	Landmark       string `json:"landmark,omitempty"`
+	AccessibleName    string `json:"accessible_name,omitempty"`
+	Role              string `json:"role,omitempty"`
+	Landmark          string `json:"landmark,omitempty"`
+	ShadowTargetLabel string `json:"shadow_target_label,omitempty"`
 
 	OuterHTML string `json:"outer_html"`
 	// Screenshot was a base64-encoded JPEG previously captured at pin
@@ -190,7 +192,8 @@ type Comment struct {
 
 	// DOMAnchor is non-nil iff this comment is a live-mode pin.
 	// For code-review comments DOMAnchor is always nil.
-	DOMAnchor *DOMAnchor `json:"dom_anchor,omitempty"`
+	DOMAnchor         *DOMAnchor  `json:"dom_anchor,omitempty"`
+	AdditionalTargets []PinTarget `json:"additional_targets,omitempty"`
 	// PinScreenshot is the captured page for a live/preview pin; when
 	// capture failed, ScreenshotStatus is "failed" and ScreenshotReason says why.
 	PinScreenshot *PinScreenshot `json:"pin_screenshot,omitempty"`
@@ -1463,6 +1466,10 @@ func (s *Session) AddFileComment(filePath, body, author string, contexts ...Comm
 // sessions start with an empty Files slice and routes register lazily on
 // first pin.
 func (s *Session) AddLivePin(filePath, body, author string, anchor *DOMAnchor) (Comment, bool) {
+	return s.addLivePin(filePath, author, Comment{Body: body, DOMAnchor: anchor}), true
+}
+
+func (s *Session) addLivePin(filePath, author string, c Comment) Comment {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	fe := s.fileByPathLocked(filePath)
@@ -1496,21 +1503,15 @@ func (s *Session) AddLivePin(filePath, body, author string, anchor *DOMAnchor) (
 			}
 		}
 	}
-	c := Comment{
-		ID:          RandomCommentID(),
-		StartLine:   0,
-		EndLine:     0,
-		Body:        body,
-		Author:      author,
-		DOMAnchor:   anchor,
-		PinNumber:   nextNum,
-		CreatedAt:   now,
-		UpdatedAt:   now,
-		ReviewRound: s.ReviewRound,
-	}
+	c.ID = RandomCommentID()
+	c.Author = author
+	c.PinNumber = nextNum
+	c.CreatedAt = now
+	c.UpdatedAt = now
+	c.ReviewRound = s.ReviewRound
 	fe.Comments = append(fe.Comments, c)
 	s.scheduleWrite()
-	return c, true
+	return c
 }
 
 // AddReviewComment adds a review-level comment (not tied to any file).
@@ -1727,6 +1728,16 @@ func (s *Session) UpdateCommentWithAnchor(filePath, id, body string, newAnchor *
 	if newAnchor != nil && c.DOMAnchor == nil {
 		return Comment{}, false, "anchor_on_code_comment"
 	}
+	if newAnchor != nil && len(c.AdditionalTargets) > 0 {
+		if newAnchor.Pathname != c.DOMAnchor.Pathname || newAnchor.RouteVariant != c.DOMAnchor.RouteVariant {
+			return Comment{}, false, "anchor_conflicts_with_target"
+		}
+		for _, target := range c.AdditionalTargets {
+			if SamePinTarget(newAnchor, &target.DOMAnchor) {
+				return Comment{}, false, "anchor_conflicts_with_target"
+			}
+		}
+	}
 	if body != "" {
 		c.AuthorKind = "human"
 		c.Body = body
@@ -1891,8 +1902,22 @@ func (s *Session) AddReply(filePath, commentID, body, author string) (Reply, boo
 	if f == nil {
 		return Reply{}, false
 	}
+	return s.appendReplyLocked(&f.Comments[i], body, author), true
+}
+
+func (s *Session) AddReplyToOpenPin(filePath, commentID, body, author string) (Reply, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f, i := s.locateFileCommentLocked(filePath, commentID)
+	if f == nil || f.Comments[i].DOMAnchor == nil || f.Comments[i].Resolved {
+		return Reply{}, false
+	}
+	return s.appendReplyLocked(&f.Comments[i], body, author), true
+}
+
+func (s *Session) appendReplyLocked(comment *Comment, body, author string) Reply {
 	now := time.Now().UTC().Format(time.RFC3339)
-	r := Reply{
+	reply := Reply{
 		AuthorKind:  "human",
 		ID:          RandomReplyID(),
 		Body:        body,
@@ -1900,12 +1925,12 @@ func (s *Session) AddReply(filePath, commentID, body, author string) (Reply, boo
 		CreatedAt:   now,
 		ReviewRound: s.ReviewRound,
 	}
-	f.Comments[i].Replies = append(f.Comments[i].Replies, r)
-	f.Comments[i].Resolved = false
-	f.Comments[i].ResolvedRound = 0
-	f.Comments[i].UpdatedAt = now
+	comment.Replies = append(comment.Replies, reply)
+	comment.Resolved = false
+	comment.ResolvedRound = 0
+	comment.UpdatedAt = now
 	s.scheduleWrite()
-	return r, true
+	return reply
 }
 
 // UpdateReply updates a reply's body on a specific comment.

@@ -294,7 +294,28 @@
     // gives us one consistent header bar instead of a second band stacked
     // above the body.
     var headerLeft = parts.card.querySelector('.comment-header-left');
-    if (headerLeft && c.dom_anchor) {
+    if (c.additional_targets && c.additional_targets.length) {
+      var targets = document.createElement('div');
+      targets.className = 'hunkyard-live-thread-targets';
+      targets.setAttribute('role', 'group');
+      targets.setAttribute('aria-label', 'Pin targets');
+      [{ dom_anchor: anchor, id: '' }].concat(c.additional_targets).forEach(function (target) {
+        var label = chipLabel(target.dom_anchor);
+        var location = target.dom_anchor.pathname + (target.dom_anchor.route_variant || '');
+        if (location !== anchor.pathname + (anchor.route_variant || '')) label += ' · ' + location;
+        var link = document.createElement('a');
+        link.className = 'btn btn-sm hunkyard-live-target-chip';
+        link.href = window.hunkyard.live.deeplink.serializePinFragment(commentId, target.id);
+        link.textContent = label;
+        link.title = label;
+        link.setAttribute('aria-label', 'Show target ' + label);
+        link.dataset.pinTarget = target.id;
+        targets.appendChild(link);
+      });
+      var body = parts.card.querySelector('.comment-body');
+      if (body) body.before(targets);
+      else parts.card.appendChild(targets);
+    } else if (headerLeft && c.dom_anchor) {
       var chipText = chipLabel(anchor);
       if (chipText) {
         var chip = document.createElement('span');
@@ -360,6 +381,15 @@
     deleteBtn.setAttribute('aria-label', 'Delete comment');
     deleteBtn.innerHTML = deps.iconDelete || '';
     parts.actions.appendChild(deleteBtn);
+
+    if (c.dom_anchor && !c.resolved && c.pin_status === 'outdated') {
+      var reanchor = document.createElement('button');
+      reanchor.type = 'button';
+      reanchor.className = 'btn btn-sm hunkyard-live-reanchor-btn';
+      reanchor.dataset.pinId = commentId;
+      reanchor.textContent = 'Re-anchor';
+      parts.card.appendChild(reanchor);
+    }
 
     // Inline reply composer when open.
     if (c._replyOpen) {

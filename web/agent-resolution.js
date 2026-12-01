@@ -30,6 +30,7 @@
     const onPath = ctx.pathname;
     for (const pin of ctx.pins || []) {
       if (onPath && pin.dom_anchor && pin.dom_anchor.pathname !== onPath) continue;
+      if (pin.dom_anchor && pin.dom_anchor.route_variant && pin.dom_anchor.route_variant !== ctx.routeVariant) continue;
       const r = utils.resolvePin(pin.dom_anchor, ctx.document);
       const msg = { type: 'pin-resolution-result', pin_id: pin.id, status: r.status };
       if (r.element && typeof r.element.getBoundingClientRect === 'function') {

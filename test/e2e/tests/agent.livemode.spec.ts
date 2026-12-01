@@ -1,9 +1,12 @@
 import { test, expect } from '@playwright/test';
+import { publishFixtureReview } from './helpers';
 import {
   clearAllLivePins,
   enterPinMode,
+  exitPinMode,
   getIframe,
   openPinComposer,
+  seedLivePin,
   setIframeRoute,
   waitForAgentReady,
 } from './livemode-helpers';
@@ -170,10 +173,7 @@ test.describe('live-mode agent — pin-mode interaction suppression', () => {
           .__hunkyardAgentState?.mode;
       }),
     ).toBe('pin');
-    // Dispatch a synthetic, cancelable mousedown on the draggable. The agent's
-    // capture-phase suppressInPinMode handler must call preventDefault, so the
-    // event reports defaultPrevented === true after dispatch. This mirrors
-    // production behaviour without relying on browser-internal drag heuristics.
+    // A cancelable mousedown exercises drag suppression without browser drag heuristics.
     const defaultPrevented = await getIframe(page).locator('body').evaluate(() => {
       const target = document.getElementById('widgets-draggable');
       if (!target) return false;
@@ -184,7 +184,7 @@ test.describe('live-mode agent — pin-mode interaction suppression', () => {
     expect(defaultPrevented).toBe(true);
   });
 
-  test('Enter on a focused button does NOT activate it in pin mode', async ({ page }) => {
+  test('Enter and Space select a focused button without activating it', async ({ page }) => {
     await waitForAgentReady(page);
     // Clear chrome message log so the agent-ready poll below observes the
     // /widgets agent's handshake, not a stale one from /.
@@ -203,7 +203,7 @@ test.describe('live-mode agent — pin-mode interaction suppression', () => {
     ).toBe(true);
     await enterPinMode(page);
     // Wait for the agent (not just the chrome's button class) to flip to pin
-    // mode — set-mode postMessage is async and suppressKeyboardActivation
+    // mode — set-mode postMessage is async and keyboard selection
     // gates on the agent's own state.mode.
     await expect.poll(
       () => getIframe(page).locator('body').evaluate(() => {
@@ -215,12 +215,36 @@ test.describe('live-mode agent — pin-mode interaction suppression', () => {
       (window as unknown as { __widgetsBtnActivations?: number }).__widgetsBtnActivations = 0;
     });
     const btn = getIframe(page).locator('#widgets-btn');
-    await btn.focus();
-    await btn.press('Enter');
+    const draft = page.locator('.hunkyard-live-composer-body');
+    for (const key of ['Enter', 'Space']) {
+      await btn.focus();
+      await btn.press(key);
+      await expect(draft).toBeFocused();
+      await expect(page.locator('.hunkyard-live-composer-chip')).toHaveText('Activate');
+      if (key === 'Space') {
+        const parentTarget = page.getByRole('button', { name: 'Select parent' });
+        await parentTarget.press('Enter');
+        await expect(getIframe(page).locator('main')).toHaveClass(/hunkyard-live-pending-highlight/);
+        await parentTarget.press('Enter');
+        await expect(getIframe(page).locator('body')).toHaveClass(/hunkyard-live-pending-highlight/);
+        await expect(parentTarget).toBeHidden();
+      }
+      await draft.press('Escape');
+      await expect(btn).toBeFocused();
+    }
     const activations = await getIframe(page).locator('body').evaluate(() => {
       return (window as unknown as { __widgetsBtnActivations?: number }).__widgetsBtnActivations ?? -1;
     });
     expect(activations).toBe(0);
+    await exitPinMode(page);
+    await expect.poll(() => btn.evaluate(() => {
+      return (window as unknown as { __hunkyardAgentState?: { mode?: string } })
+        .__hunkyardAgentState?.mode;
+    })).toBe('navigate');
+    await btn.press('Enter');
+    await expect.poll(() => btn.evaluate(() => {
+      return (window as unknown as { __widgetsBtnActivations?: number }).__widgetsBtnActivations;
+    })).toBe(1);
   });
 
   test('typing into an <input> still works in pin mode (suppression carve-out)', async ({ page }) => {
@@ -247,7 +271,6 @@ test.describe('live-mode agent — pin-mode interaction suppression', () => {
     ).toBe('pin');
     const input = getIframe(page).locator('#widgets-input');
     await input.focus();
-    // Type via keyboard so suppressInPinMode's input/textarea carve-out is exercised.
     await page.keyboard.type('hello', { delay: 10 });
     await expect(input).toHaveValue('hello');
   });
@@ -324,20 +347,10 @@ test.describe('live-mode agent — right-click ancestor menu', () => {
       (window as unknown as { __hunkyardLiveMessages?: unknown[] }).__hunkyardLiveMessages = [];
     });
     await enterPinMode(page);
-    // The card has multiple ancestors (li.card → ul.card-list → main → body),
-    // so the menu's options array must be non-empty.
-    const card = getIframe(page).locator('.card').first();
-    await card.scrollIntoViewIfNeeded();
-    await card.click({ button: 'right' });
-    await expect.poll(
-      () => page.evaluate(() => {
-        const log = (window as unknown as { __hunkyardLiveMessages?: { type: string; options?: unknown[] }[] })
-          .__hunkyardLiveMessages || [];
-        const menu = log.find((m) => m.type === 'request-ancestor-menu');
-        return menu ? (menu.options?.length ?? 0) : 0;
-      }),
-      { timeout: 5_000 },
-    ).toBeGreaterThan(0);
+    await getIframe(page).locator('#primary-btn').click({ button: 'right' });
+    const menu = page.locator('.hunkyard-live-ancestor-menu-host');
+    await expect(menu.getByText('button#primary-btn', { exact: true })).toBeVisible();
+    await expect(menu.getByText('main#main', { exact: true })).toBeVisible();
   });
 });
 
@@ -387,7 +400,7 @@ test.describe('live-mode agent — shadow DOM host fallback', () => {
     await clearAllLivePins(request);
   });
 
-  test('clicking inside shadow DOM pins to the shadow host', async ({ page }) => {
+  test('clicking inside shadow DOM labels and saves the shadow host', async ({ page, request }) => {
     await waitForAgentReady(page);
     await page.evaluate(() => {
       (window as unknown as { __hunkyardLiveMessages?: unknown[] }).__hunkyardLiveMessages = [];
@@ -417,6 +430,7 @@ test.describe('live-mode agent — shadow DOM host fallback', () => {
     // to detect shadow-DOM membership (elementFromPoint retargets to the host).
     await getIframe(page).locator('body').evaluate(() => {
       const host = document.getElementById('shadow-host') as HTMLElement | null;
+      host?.setAttribute('aria-label', 'Widget shell');
       const sr = host?.shadowRoot;
       const btn = sr?.getElementById('shadow-btn') as HTMLElement | null;
       if (!btn) throw new Error('shadow-btn not found');
@@ -427,24 +441,21 @@ test.describe('live-mode agent — shadow DOM host fallback', () => {
         clientY: rect.top + rect.height / 2,
       }));
     });
-    // Should emit a selection anchored to the shadow host with enriched
-    // accessible_name showing the deep element context.
-    await expect.poll(
-      () => page.evaluate(() => {
-        const log = (window as unknown as { __hunkyardLiveMessages?: { type: string; dom_anchor?: { accessible_name?: string } }[] })
-          .__hunkyardLiveMessages || [];
-        const sel = log.find((m) => m.type === 'selection');
-        return sel?.dom_anchor?.accessible_name || null;
+    await expect(page.locator('.hunkyard-live-composer-chip')).toHaveText('Shadow host · in shadow');
+    await expect(getIframe(page).locator('#shadow-host')).toHaveClass(/hunkyard-live-pending-highlight/);
+    const draft = page.getByRole('textbox', { name: 'Live comment' });
+    await draft.fill('The shadow control needs space.');
+    await page.locator('.hunkyard-live-composer-save').click();
+    await expect(draft).toHaveCount(0);
+    const saved = await request.get('/api/file/comments?path=%2Fwidgets');
+    await expect(saved).toBeOK();
+    expect(await saved.json()).toEqual([expect.objectContaining({
+      dom_anchor: expect.objectContaining({
+        css_selector: '#shadow-host',
+        accessible_name: 'Widget shell',
+        shadow_target_label: 'in shadow',
       }),
-      { timeout: 5_000 },
-    ).toMatch(/^<[\w-]+>\s*›/);
-    // No error toast — shadow fallback is silent.
-    const errorMsgs = await page.evaluate(() => {
-      const log = (window as unknown as { __hunkyardLiveMessages?: { type: string; kind?: string }[] })
-        .__hunkyardLiveMessages || [];
-      return log.filter((m) => m.type === 'agent-error' && m.kind === 'shadow-dom');
-    });
-    expect(errorMsgs).toHaveLength(0);
+    })]);
   });
 });
 
@@ -464,9 +475,113 @@ test.describe('live-mode agent — end-to-end pin flow', () => {
   });
 });
 
-// Drift tray UI was removed in c40534e. The agent's reanchor capture pathway
-// still exists internally (used when a future re-anchor entrypoint ships) but
-// is no longer reachable via a UI surface in live mode, so the user-facing
-// E2E test for it has been removed alongside the tray. hunkyard-agent.js's
-// reanchor state machine remains covered at the unit level in
-// frontend/__tests__/live-mode-reanchor-click.test.js.
+test.describe('re-anchoring an unplaced pin', () => {
+  test.beforeEach(async ({ request }) => {
+    await clearAllLivePins(request);
+  });
+
+  test('moves a pin while keeping the thread and replies', async ({ page, request }) => {
+    const pin = await seedLivePin(request, 'Save control moved', {
+      pathname: '/', css_selector: '#removed', tag_chain: ['BUTTON'],
+    });
+    const reply = await request.post(`/api/comment/${pin.id}/replies?path=%2F`, {
+      data: { body: 'Keep this reply.' },
+    });
+    await expect(reply).toBeOK();
+    await waitForAgentReady(page);
+    await exitPinMode(page);
+    const frame = getIframe(page);
+    const card = page.locator(`.hunkyard-live-comment-row[data-id="${pin.id}"]`);
+    const reanchor = card.getByRole('button', { name: 'Re-anchor', exact: true });
+    await expect(card.getByText('Outdated', { exact: true })).toBeVisible();
+    const first = await publishFixtureReview(request);
+    await expect(first).toBeOK();
+    const original = (await first.json()).batch.comments.find((comment: { id: string }) => comment.id === pin.id);
+    expect(original?.pin?.selector).toBe('#removed');
+    await expect(reanchor).toBeVisible();
+    await reanchor.click();
+    await expect(page.getByText('Select a new target for this pin.')).toBeVisible();
+    await expect(frame.locator('html')).toHaveClass(/hunkyard-live-reanchor-active/);
+    await frame.locator('#secondary-btn').press('Enter');
+    await expect(reanchor).toHaveCount(0);
+    await expect(card).toContainText('Keep this reply.');
+    await expect(frame.locator(`.hunkyard-live-marker[data-pin-id="${pin.id}"]`)).toBeVisible();
+    const stored = await request.get('/api/file/comments?path=%2F');
+    await expect(stored).toBeOK();
+    expect(await stored.json()).toEqual([expect.objectContaining({
+      id: pin.id, body: 'Save control moved',
+      dom_anchor: expect.objectContaining({ css_selector: '#secondary-btn' }),
+      replies: [expect.objectContaining({ body: 'Keep this reply.' })],
+    })]);
+    const second = await publishFixtureReview(request);
+    await expect(second).toBeOK();
+    expect((await second.json()).batch.comments).toEqual(expect.arrayContaining([expect.objectContaining({
+      id: pin.id, body: 'Save control moved', revision: original.revision,
+      pin: expect.objectContaining({ selector: '#secondary-btn' }),
+    })]));
+  });
+
+  test('Cancel and Escape from the app restore the original pin', async ({ page, request }) => {
+    const pin = await seedLivePin(request, 'Keep the original target', {
+      pathname: '/', css_selector: '#removed', tag_chain: ['BUTTON'],
+    });
+    await waitForAgentReady(page);
+    await exitPinMode(page);
+    const frame = getIframe(page);
+    const reanchor = page.getByRole('button', { name: 'Re-anchor', exact: true });
+    for (const cancel of ['button', 'keyboard']) {
+      await reanchor.click();
+      await expect(frame.locator('html')).toHaveClass(/hunkyard-live-reanchor-active/);
+      await expect(page.locator('#liveModeHint')).toBeHidden();
+      if (cancel === 'button') await page.getByRole('button', { name: 'Cancel re-anchor' }).click();
+      else await frame.locator('#dash-link').press('Escape');
+      await expect(frame.locator('html')).not.toHaveClass(/hunkyard-live-reanchor-active/);
+      await expect(page.locator('#liveModeHint')).toBeVisible();
+      await expect(reanchor).toBeFocused();
+    }
+    const stored = await request.get('/api/file/comments?path=%2F');
+    await expect(stored).toBeOK();
+    expect(await stored.json()).toEqual([expect.objectContaining({
+      id: pin.id, dom_anchor: expect.objectContaining({ css_selector: '#removed' }),
+    })]);
+    await frame.locator('#dash-link').click();
+    await expect(frame.locator('#dash-title')).toBeVisible();
+  });
+
+  test('opens the saved page and lets the reviewer retry a failed move', async ({ page, request }) => {
+    const path = '/dashboard';
+    const pin = await seedLivePin(request, 'Move a dashboard pin', {
+      pathname: path, css_selector: '#removed', tag_chain: ['H1'],
+    });
+    await expect(await request.put(`/api/comment/${pin.id}?path=%2Fdashboard`, {
+      data: { pin_status: 'outdated' },
+    })).toBeOK();
+    await waitForAgentReady(page);
+    const reanchor = page.getByRole('button', { name: 'Re-anchor', exact: true });
+    await reanchor.click();
+    const frame = getIframe(page);
+    const target = frame.locator('#dash-title');
+    await expect(target).toBeVisible();
+    await expect(frame.locator('html')).toHaveClass(/hunkyard-live-reanchor-active/);
+    const pinURL = '**/api/comment/' + pin.id + '?path=%2Fdashboard';
+    await page.route(pinURL, route =>
+      route.request().postDataJSON()?.dom_anchor ? route.abort('failed') : route.continue());
+    await target.click();
+    await expect(page.getByText('Could not move the pin. Select Re-anchor to retry.')).toBeVisible();
+    await expect(reanchor).toBeEnabled();
+    const before = await request.get('/api/file/comments?path=%2Fdashboard');
+    expect(await before.json()).toEqual([expect.objectContaining({
+      id: pin.id, dom_anchor: expect.objectContaining({ css_selector: '#removed' }),
+    })]);
+
+    await page.unroute(pinURL);
+    await reanchor.click();
+    await expect(frame.locator('html')).toHaveClass(/hunkyard-live-reanchor-active/);
+    await target.click();
+    await expect(reanchor).toHaveCount(0);
+    const after = await request.get('/api/file/comments?path=%2Fdashboard');
+    expect(await after.json()).toEqual([expect.objectContaining({
+      id: pin.id, dom_anchor: expect.objectContaining({ css_selector: '#dash-title' }),
+    })]);
+  });
+});

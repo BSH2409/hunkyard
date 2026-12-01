@@ -37,14 +37,34 @@ type PinViewport struct {
 // PinShot is what a new pin brings about its screenshot: the image, or why
 // there is none.
 type PinShot struct {
-	Screenshot *PinScreenshot
-	Status     string
-	Reason     string
+	Screenshot *PinScreenshot `json:"pin_screenshot,omitempty"`
+	Status     string         `json:"screenshot_status,omitempty"`
+	Reason     string         `json:"screenshot_reason,omitempty"`
 }
 
-// samePin reports whether two anchors name exactly the same element.
-func samePin(a, b *DOMAnchor) bool {
-	return a != nil && b != nil && a.Pathname == b.Pathname && a.CSSSelector == b.CSSSelector && slices.Equal(a.TagChain, b.TagChain)
+type PinTarget struct {
+	ID        string    `json:"id"`
+	DOMAnchor DOMAnchor `json:"dom_anchor"`
+	PinShot
+}
+
+func (c Comment) PinShots() []*PinScreenshot {
+	shots := make([]*PinScreenshot, 0, 1+len(c.AdditionalTargets))
+	if c.PinScreenshot != nil {
+		shots = append(shots, c.PinScreenshot)
+	}
+	for _, target := range c.AdditionalTargets {
+		if target.Screenshot != nil {
+			shots = append(shots, target.Screenshot)
+		}
+	}
+	return shots
+}
+
+// SamePinTarget reports whether two anchors name exactly the same element.
+func SamePinTarget(a, b *DOMAnchor) bool {
+	return a != nil && b != nil && a.Pathname == b.Pathname && a.RouteVariant == b.RouteVariant &&
+		a.CSSSelector == b.CSSSelector && slices.Equal(a.TagChain, b.TagChain)
 }
 
 // PlaceLivePin adds a pin, or, when an unresolved pin on exactly the same
@@ -55,7 +75,7 @@ func (s *Session) PlaceLivePin(filePath, body, author string, anchor *DOMAnchor,
 	existingID := ""
 	if fe := s.fileByPathLocked(filePath); fe != nil {
 		for _, existing := range fe.Comments {
-			if !existing.Resolved && samePin(existing.DOMAnchor, anchor) {
+			if !existing.Resolved && len(existing.AdditionalTargets) == 0 && SamePinTarget(existing.DOMAnchor, anchor) {
 				existingID = existing.ID
 				break
 			}
@@ -74,21 +94,18 @@ func (s *Session) PlaceLivePin(filePath, body, author string, anchor *DOMAnchor,
 		}
 		return f.Comments[i], true, true
 	}
-	c, ok = s.AddLivePin(filePath, body, author, anchor)
-	if !ok {
-		return Comment{}, false, false
+	return s.StartLivePinThread(filePath, body, author, anchor, shot, nil), false, true
+}
+
+func (s *Session) StartLivePinThread(filePath, body, author string, anchor *DOMAnchor, shot PinShot, targets []PinTarget) Comment {
+	targets = slices.Clone(targets)
+	for i := range targets {
+		targets[i].ID = randomID("t_")
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	f, i := s.locateFileCommentLocked(filePath, c.ID)
-	if f == nil {
-		return Comment{}, false, false
-	}
-	f.Comments[i].PinScreenshot = shot.Screenshot
-	f.Comments[i].ScreenshotStatus = shot.Status
-	f.Comments[i].ScreenshotReason = shot.Reason
-	s.scheduleWrite()
-	return f.Comments[i], false, true
+	return s.addLivePin(filePath, author, Comment{
+		Body: body, DOMAnchor: anchor, AdditionalTargets: targets,
+		PinScreenshot: shot.Screenshot, ScreenshotStatus: shot.Status, ScreenshotReason: shot.Reason,
+	})
 }
 
 // removePinScreenshots deletes every pin screenshot that the review folder's
@@ -109,11 +126,10 @@ func removePinScreenshots(reviewPath string) {
 	}
 	for _, f := range review.Files {
 		for _, c := range f.Comments {
-			if c.PinScreenshot == nil {
-				continue
-			}
-			if path, _, err := attachmentPathFor(reviewPath, c.PinScreenshot.File); err == nil {
-				_ = os.Remove(path)
+			for _, shot := range c.PinShots() {
+				if path, _, err := attachmentPathFor(reviewPath, shot.File); err == nil {
+					_ = os.Remove(path)
+				}
 			}
 		}
 	}

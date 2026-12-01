@@ -147,6 +147,7 @@
       var anchorKey = anchor
         ? (anchor.pathname || '') + '|' +
           (anchor.accessible_name || '') + '|' +
+          (anchor.shadow_target_label || '') + '|' +
           ((anchor.tag_chain && anchor.tag_chain.join('>')) || '') + '|' +
           (anchor.outer_html || '')
         : '';
@@ -173,6 +174,7 @@
         c._replyOpen ? '1' : '0',
         c._editOpen ? '1' : '0',
         anchorKey,
+        JSON.stringify(c.additional_targets || []),
         replies,
       ].join('\x1f');
     }
@@ -560,13 +562,13 @@
       updateUnresolvedBadge();
     }
 
-    function activatePinCard(card) {
+    function activatePinCard(card, targetId) {
       if (!card || !state || !state.comments) return;
       var id = card.dataset && card.dataset.id;
       if (!id) return;
       var comment = state.comments.find(function (c) { return String(c.id) === id; });
       if (comment && typeof state.openPinAndFocus === 'function') {
-        state.openPinAndFocus(comment);
+        state.openPinAndFocus(comment, targetId);
       }
     }
 
@@ -575,10 +577,16 @@
       if (!els.panelBody || _cardClickInstalled) return;
       _cardClickInstalled = true;
       els.panelBody.addEventListener('click', function (e) {
-        // Don't interfere with interactive controls
-        if (e.target.closest && e.target.closest('button, a, input, textarea')) return;
         var card = e.target.closest && e.target.closest('.comment-card[data-id]');
         if (!card) return;
+        var target = e.target.closest('a[data-pin-target]');
+        if (target) {
+          if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          activatePinCard(card, target.dataset.pinTarget);
+          return;
+        }
+        if (e.target.closest('button, a, input, textarea')) return;
         activatePinCard(card);
       });
       els.panelBody.addEventListener('keydown', function (e) {

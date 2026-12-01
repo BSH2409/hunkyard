@@ -27,7 +27,6 @@
   function createOverlay(doc) {
     const root = doc.createElement('div');
     root.setAttribute('id', 'hunkyard-marker-root');
-    root.setAttribute('aria-hidden', 'true');
     // Fixed at the viewport origin, outside <body>. See top-of-file comment.
     root.style.position = 'fixed';
     root.style.top = '0';
@@ -51,7 +50,8 @@
     // Pin number is GLOBAL within the review (REVISION). Fall back to index+1
     // for tests/back-compat, but production set-pins payloads carry pin_number.
     const number = (typeof pin.pin_number === 'number') ? pin.pin_number : (index + 1);
-    el.setAttribute('aria-label', 'Comment ' + number);
+    const targetLabel = pin.target_label ? ', ' + pin.target_label : '';
+    el.setAttribute('aria-label', 'Comment ' + number + targetLabel);
     el.style.position = 'absolute';
     el.style.top = '0';
     el.style.left = '0';
@@ -123,12 +123,20 @@
       const rect = m.target.getBoundingClientRect();
       return clippedOut(m.target, rect, win) || covered(m.target, rect, win) ? null : rect;
     });
+    const markersPerTarget = new Map();
     for (let i = 0; i < markers.length; i++) {
       const m = markers[i];
       const r = reads[i];
       if (!r) { m.el.style.display = 'none'; continue; }
+      const index = markersPerTarget.get(m.target) || 0;
+      markersPerTarget.set(m.target, index + 1);
+      const direction = win && r.left > win.innerWidth / 2 ? -1 : 1;
+      const room = !win ? Infinity : direction < 0 ? r.left : win.innerWidth - r.left - 22;
+      const columns = Number.isFinite(room) ? Math.max(1, Math.floor(room / 24) + 1) : Infinity;
+      const x = r.left + (index % columns) * 24 * direction;
+      const y = r.top + Math.floor(index / columns) * 24;
       m.el.style.display = '';
-      m.el.style.transform = `translate(${Math.round(r.left)}px, ${Math.round(r.top)}px)`;
+      m.el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     }
   }
 

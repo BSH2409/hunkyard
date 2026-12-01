@@ -183,6 +183,62 @@ As long as the URL returns HTML with a `</body>`, Hunkyard can inject. Checklist
 3. Session cookies forwarded if the page requires auth.
 4. Open Hunkyard’s UI at `http://localhost:<hunkyard-port>/live`.
 
+## Submitting a live review
+
+If you try to finish with an open draft, Hunkyard returns you to its editor.
+Save or cancel the draft, then submit the review. If feedback is still saving,
+wait for it to finish before submitting again. A failed save leaves the draft
+available to retry.
+
+Moving a published pin to another element sends its updated location with the
+next review. The pin keeps its thread and learning revision.
+
+## Selecting a target
+
+In Comment mode, click or tap an element, or focus a button, link, or disclosure
+and press Enter or Space. Cancelling a keyboard selection returns focus to the
+original control. **Select parent** moves the draft to the enclosing element and
+keeps the comment text. You can also right-click to choose from the ancestor
+chain.
+
+Use **Add target** to pick another element and keep writing in the same draft.
+To pick on another page, switch to **Browse**, navigate within the app, then
+choose **Add target** on the destination page. Select an added chip to remove
+that element from the draft. A thread can reference up to eight elements.
+
+After saving, each numbered marker opens the shared thread. The target links
+in the thread open the saved page and highlight that element. Copy a target
+link to reopen that location in the same review. Published feedback includes
+each target's location and available screenshot.
+
+When a single selected element already has an open thread, choose **Reply to
+thread** or **Start new thread** in the same composer. If several threads match,
+choose which one should receive the reply. A draft with multiple selected
+elements starts a new thread with all its targets.
+
+When a control inside an open shadow root is picked, the composer identifies
+the shadow host as the saved target and includes the inner control's label.
+
+## Finding saved pins
+
+When the app URL has a query or fragment, select **Save URL query and fragment
+with feedback** to include that state in the pin. Opening its thread restores
+the saved view. For a thread with multiple targets, the option applies to all
+of them. It starts unchecked for each new draft. Targets saved without this
+option apply to their page paths across URL variants.
+
+When a positional selector points to an element with a different name, role,
+or landmark, Hunkyard looks for a unique semantic match. If it cannot find one,
+the pin has no marker on the page. Its thread stays available in Comments.
+
+Choose **Re-anchor** on an outdated open pin to return to its saved view and
+pick a replacement for its first target. The other targets, thread, and replies
+stay together. **Cancel** or Escape leaves the saved target in place.
+
+Published feedback includes the target's accessible name, role, landmark, and
+selection viewport when available. These details also travel with a pin whose
+screenshot failed.
+
 ## Pinning from the CLI
 
 `hunkyard comment <file>:<line>` targets code and document reviews. A live review,

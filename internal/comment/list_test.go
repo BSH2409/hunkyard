@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BSH2409/hunkyard/internal/session"
+
 	"github.com/BSH2409/hunkyard/internal/daemon"
 	"github.com/BSH2409/hunkyard/internal/review"
 	"github.com/BSH2409/hunkyard/internal/testutil"
@@ -170,6 +172,9 @@ func TestListCommentsFromHunkyardJSON_PreservesPreviewFields(t *testing.T) {
 						ViewportWidth:  1280,
 						ViewportHeight: 800,
 					},
+					AdditionalTargets: []session.PinTarget{{
+						ID: "t_cta", DOMAnchor: DOMAnchor{Pathname: "/signup", RouteVariant: "?step=email", CSSSelector: "#cta"},
+					}},
 				}},
 			},
 		},
@@ -203,6 +208,13 @@ func TestListCommentsFromHunkyardJSON_PreservesPreviewFields(t *testing.T) {
 	}
 	if roundtrip[0].DOMAnchor == nil {
 		t.Fatalf("dom_anchor missing after JSON roundtrip: %s", data)
+	}
+	targets := roundtrip[0].AdditionalTargets
+	if len(targets) != 1 || targets[0].ID != "t_cta" || targets[0].DOMAnchor.CSSSelector != "#cta" {
+		t.Fatalf("secondary target missing after JSON roundtrip: %s", data)
+	}
+	if text := formatCommentsText(entries, true); !strings.Contains(text, "target:   #cta (/signup?step=email)") {
+		t.Fatalf("secondary target missing from CLI output: %s", text)
 	}
 }
 

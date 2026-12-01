@@ -396,7 +396,8 @@ test('panel card activation preserves control exclusions and supports Enter and 
     const interactiveTarget = {
       closest(selector) {
         if (selector === 'button, a, input, textarea') return {};
-        return card;
+        if (selector === '.comment-card[data-id]') return card;
+        return null;
       },
     };
     panelBody._listeners.click[0]({ target: interactiveTarget });

@@ -105,7 +105,7 @@ test('agent-marker.css disables marker pointer-events in pin mode', () => {
   // #hunkyard-marker-root from hunkyard-agent.js. We assert the rule is present so
   // pin-mode hover passes through markers to the underlying element.
   const css = fs.readFileSync(path.join(__dirname, '..', 'agent-marker.css'), 'utf8');
-  assert.match(css, /\.hunkyard-marker-root--pin-mode\s+\.hunkyard-live-marker\s*\{[^}]*pointer-events\s*:\s*none/);
+  assert.match(css, /\.hunkyard-marker-root--pin-mode\s+\.hunkyard-live-marker\b[^{}]*\{[^}]*pointer-events\s*:\s*none/);
 });
 
 test('hunkyard-agent setMode toggles pin-mode class on overlay root', () => {

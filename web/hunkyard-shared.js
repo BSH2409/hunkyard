@@ -482,6 +482,7 @@
   // uiState transition via the onWaiting/onApproved callbacks.
   //
   // opts:
+  //   canSubmit()       — optional final check before sending the review.
   //   onWaiting()        — called after a non-approved finish (caller flips uiState).
   //   onApproved(prompt) — called after an approved finish. Receives the prompt string.
   //   onError(err)       — error surfacer (caller decides toast vs. console). Default: console.error.
@@ -506,7 +507,8 @@
       }
       if (serverStopped) return null;
       var publication = window.hunkyardReview ? await window.hunkyardReview.prepare(o.publicationKey) : null;
-      if (publication === false) return null;
+      if (publication === false || serverStopped) return null;
+      if (typeof o.canSubmit === 'function' && !o.canSubmit()) return null;
       var resp = await fetch('/api/finish', publication ? {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(publication),
       } : { method: 'POST' });

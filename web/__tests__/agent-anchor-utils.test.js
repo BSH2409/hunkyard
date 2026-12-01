@@ -261,6 +261,34 @@ test('resolvePin: selector hits + tag_chain matches → resolved', () => {
   assert.equal(r.element, h2);
 });
 
+test('a reordered positional target recovers only a unique semantic match', () => {
+  const first = n('button', { text: 'Save Beta' });
+  const second = n('button', { text: 'Save Alpha' });
+  const main = n('main', { children: [first, second] });
+  main.querySelectorAll = () => main.children;
+  const doc = { querySelector: () => first, querySelectorAll: () => [main] };
+  const anchor = {
+    css_selector: '#main > button:nth-of-type(1)',
+    tag_chain: ['MAIN', 'BUTTON'],
+    role: 'button',
+    accessible_name: 'Save Alpha',
+    landmark: 'main',
+  };
+  assert.equal(u.resolvePin(anchor, doc).element, second);
+  assert.equal(u.resolvePin(anchor, doc).status, 'drifted-recoverable');
+
+  main.children.push(n('button', { text: 'Save Alpha' }));
+  assert.deepEqual(u.resolvePin(anchor, doc), { status: 'drifted', element: null });
+
+  const otherMain = n('main');
+  otherMain.querySelectorAll = () => [second];
+  main.children.pop();
+  doc.querySelectorAll = () => [main, otherMain];
+  assert.deepEqual(u.resolvePin(anchor, doc), { status: 'drifted', element: null });
+
+  assert.equal(u.resolvePin({ ...anchor, css_selector: '#save' }, doc).element, first);
+});
+
 test('resolvePin: selector hits + tag_chain mismatch → fallback', () => {
   const body = { tagName: 'BODY', parentElement: null };
   const article = { tagName: 'ARTICLE', parentElement: body };

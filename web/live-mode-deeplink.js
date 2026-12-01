@@ -8,19 +8,25 @@
     root.hunkyard.live.deeplink = api;
   }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
-  const PIN_RE = /^#pin=([A-Za-z0-9_-]+)$/;
-  function parseDeepLink(hashStr) {
-    if (!hashStr) return null;
-    const m = PIN_RE.exec(hashStr);
-    return m ? m[1] : null;
+  const PIN_RE = /^#pin=([A-Za-z0-9_-]+)(?:&target=([A-Za-z0-9_-]+))?$/;
+  function parseDeepLink(fragment) {
+    const match = PIN_RE.exec(fragment || '');
+    return match ? { pinId: match[1], targetId: match[2] || null } : null;
   }
-  function serializePinFragment(pinId) {
-    return '#pin=' + pinId;
+  function serializePinFragment(pinId, targetId) {
+    return '#pin=' + encodeURIComponent(pinId) + (targetId ? '&target=' + encodeURIComponent(targetId) : '');
   }
-  function shouldClearOnRouteChange(state, newPath) {
-    const open = state && state.openPin;
-    if (!open || !open.dom_anchor) return false;
-    return open.dom_anchor.pathname !== newPath;
+  function anchorForTarget(pin, targetId) {
+    if (!pin) return null;
+    if (!targetId) return pin.dom_anchor || pin.domAnchor;
+    const target = (pin.additional_targets || []).find(item => item.id === targetId);
+    return target ? target.dom_anchor : null;
   }
-  return { parseDeepLink, serializePinFragment, shouldClearOnRouteChange };
+  function shouldClearOnRouteChange(state, pathname, routeVariant = '') {
+    if (!state) return false;
+    const anchor = anchorForTarget(state.openPin, state.openPinTargetId);
+    return !!anchor && (anchor.pathname !== pathname ||
+      !!(anchor.route_variant && anchor.route_variant !== routeVariant));
+  }
+  return { parseDeepLink, serializePinFragment, anchorForTarget, shouldClearOnRouteChange };
 });

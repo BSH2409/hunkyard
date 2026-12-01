@@ -595,8 +595,9 @@ func carryForwardComment(old Comment, now string) Comment {
 		// review-scoped reference. Both must round-trip across
 		// handleRoundComplete*, otherwise live pins silently disappear
 		// on round bump.
-		DOMAnchor: old.DOMAnchor,
-		PinNumber: old.PinNumber,
+		DOMAnchor:         old.DOMAnchor,
+		AdditionalTargets: old.AdditionalTargets,
+		PinNumber:         old.PinNumber,
 
 		PinScreenshot:    old.PinScreenshot,
 		ScreenshotStatus: old.ScreenshotStatus,

@@ -1197,9 +1197,11 @@ func (s *Server) handleFileComments(w http.ResponseWriter, r *http.Request) {
 			Label     string     `json:"label"`
 			Blocking  bool       `json:"blocking"`
 
-			PinScreenshot    *session.PinScreenshot `json:"pin_screenshot"`
-			ScreenshotStatus string                 `json:"screenshot_status"`
-			ScreenshotReason string                 `json:"screenshot_reason"`
+			StartNewThread    bool                   `json:"start_new_thread"`
+			AdditionalTargets []session.PinTarget    `json:"additional_targets"`
+			PinScreenshot     *session.PinScreenshot `json:"pin_screenshot"`
+			ScreenshotStatus  string                 `json:"screenshot_status"`
+			ScreenshotReason  string                 `json:"screenshot_reason"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, "Invalid request body", http.StatusBadRequest)
@@ -1223,8 +1225,17 @@ func (s *Server) handleFileComments(w http.ResponseWriter, r *http.Request) {
 			return c
 		}
 
-		// Live pin: route to AddLivePin before line validation.
+		if len(req.AdditionalTargets) > 0 {
+			if err := s.validateAdditionalPinTargets(path, req.DOMAnchor, req.AdditionalTargets); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+		}
 		if req.DOMAnchor != nil {
+			if !isValidPinRouteVariant(req.DOMAnchor.RouteVariant) {
+				http.Error(w, "Invalid pin route variant", http.StatusBadRequest)
+				return
+			}
 			author := req.Author
 			if author == "" {
 				author = s.author
@@ -1234,7 +1245,14 @@ func (s *Server) handleFileComments(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			sess := s.session.Load()
-			c, merged, ok := sess.PlaceLivePin(path, req.Body, author, req.DOMAnchor, session.PinShot{Screenshot: req.PinScreenshot, Status: req.ScreenshotStatus, Reason: req.ScreenshotReason})
+			shot := session.PinShot{Screenshot: req.PinScreenshot, Status: req.ScreenshotStatus, Reason: req.ScreenshotReason}
+			if req.StartNewThread || len(req.AdditionalTargets) > 0 {
+				c := labelled(sess.StartLivePinThread(path, req.Body, author, req.DOMAnchor, shot, req.AdditionalTargets))
+				sess.Notify(SSEEvent{Type: "comments-changed"})
+				writeJSONStatus(w, http.StatusCreated, c)
+				return
+			}
+			c, merged, ok := sess.PlaceLivePin(path, req.Body, author, req.DOMAnchor, shot)
 			if !ok {
 				http.Error(w, "Live pin rejected", http.StatusBadRequest)
 				return
@@ -1403,21 +1421,19 @@ func (s *Server) handleFileCommentResolve(w http.ResponseWriter, r *http.Request
 	writeJSON(w, c)
 }
 
+type fileCommentPatch struct {
+	Body      string     `json:"body"`
+	DOMAnchor *DOMAnchor `json:"dom_anchor"`
+	PinStatus *string    `json:"pin_status"`
+	session.PinShot
+}
+
 // handleFileCommentPut decodes the PUT patch and applies a body/anchor edit,
 // or a live pin's status report. Extracted from handleFileCommentUpdate to
 // keep that switch's cyclomatic complexity within budget.
 func (s *Server) handleFileCommentPut(w http.ResponseWriter, r *http.Request, path, id string) {
 	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
-	var req struct {
-		Body      string     `json:"body"`
-		DOMAnchor *DOMAnchor `json:"dom_anchor"`
-		PinStatus *string    `json:"pin_status"`
-
-		// A re-anchored pin brings the screenshot taken of its new element.
-		PinScreenshot    *session.PinScreenshot `json:"pin_screenshot"`
-		ScreenshotStatus string                 `json:"screenshot_status"`
-		ScreenshotReason string                 `json:"screenshot_reason"`
-	}
+	var req fileCommentPatch
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
@@ -1431,17 +1447,10 @@ func (s *Server) handleFileCommentPut(w http.ResponseWriter, r *http.Request, pa
 		http.Error(w, "Comment body is required", http.StatusBadRequest)
 		return
 	}
-	shot := session.PinShot{Screenshot: req.PinScreenshot, Status: req.ScreenshotStatus, Reason: req.ScreenshotReason}
-	newShot := shot.Screenshot != nil || shot.Status != ""
-	if newShot {
-		if req.DOMAnchor == nil {
-			http.Error(w, "A pin screenshot comes only with a new dom_anchor", http.StatusBadRequest)
-			return
-		}
-		if err := s.validatePinScreenshot(shot.Screenshot, shot.Status, shot.Reason); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
+	newShot := req.Screenshot != nil || req.Status != ""
+	if err := s.validatePinPatch(req, newShot); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
 	}
 	c, ok, reason := sess.UpdateCommentWithAnchor(path, id, req.Body, req.DOMAnchor)
 	if !ok {
@@ -1450,16 +1459,21 @@ func (s *Server) handleFileCommentPut(w http.ResponseWriter, r *http.Request, pa
 			http.Error(w, "Comment not found", http.StatusNotFound)
 		case "anchor_on_code_comment":
 			http.Error(w, "dom_anchor is only valid on live pins", http.StatusBadRequest)
+		case "anchor_conflicts_with_target":
+			http.Error(w, "Choose a different element on the first target’s page", http.StatusBadRequest)
 		default:
 			http.Error(w, "Update failed", http.StatusBadRequest)
 		}
 		return
 	}
 	if newShot {
-		if old := sess.ReplacePinShot(path, id, shot); old != nil && old.File != "" {
+		if old := sess.ReplacePinShot(path, id, req.PinShot); old != nil && old.File != "" {
 			s.removeAttachment(old.File)
 		}
 		c, _, _ = sess.FindCommentByID(id, path)
+	}
+	if req.DOMAnchor != nil {
+		sess.Notify(SSEEvent{Type: "comments-changed"})
 	}
 	writeJSON(w, c)
 }
@@ -1493,8 +1507,8 @@ func (s *Server) handleFileCommentUpdate(w http.ResponseWriter, r *http.Request,
 			http.Error(w, "Comment not found", http.StatusNotFound)
 			return
 		}
-		if deleted.PinScreenshot != nil {
-			s.removeAttachment(deleted.PinScreenshot.File)
+		for _, shot := range deleted.PinShots() {
+			s.removeAttachment(shot.File)
 		}
 		// Fan out to SSE so other tabs (and the originating tab's review
 		// panel) drop the deleted comment without waiting for the watcher's
@@ -1651,9 +1665,13 @@ func (s *Server) handleReplyRoute(w http.ResponseWriter, r *http.Request, filePa
 	// WriteFiles), so cross-tab sync would otherwise stall on reply CRUD in
 	// live mode until an external mutation arrived.
 	notify := func() { sess.Notify(SSEEvent{Type: "comments-changed"}) }
+	addReply := sess.AddReply
+	if r.URL.Query().Get("open_pin") == "1" {
+		addReply = sess.AddReplyToOpenPin
+	}
 	handleReplyCRUD(w, r, replyID, replyOps{
 		add: func(body, author string) (Reply, bool) {
-			rep, ok := sess.AddReply(filePath, commentID, body, author)
+			rep, ok := addReply(filePath, commentID, body, author)
 			if ok {
 				notify()
 			}

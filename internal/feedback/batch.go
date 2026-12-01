@@ -50,20 +50,37 @@ func (c Comment) MachineAuthored() bool { return c.Source != "" }
 
 // PinContext is what the agent needs to find a pinned element and see it.
 type PinContext struct {
-	Route    string `json:"route"`
-	Selector string `json:"selector"`
+	Route             string `json:"route"`
+	RouteVariant      string `json:"route_variant,omitempty"`
+	Selector          string `json:"selector"`
+	AccessibleName    string `json:"accessible_name,omitempty"`
+	Role              string `json:"role,omitempty"`
+	Landmark          string `json:"landmark,omitempty"`
+	ShadowTargetLabel string `json:"shadow_target_label,omitempty"`
 	// Status is "current" (the element looks as it did when pinned),
 	// "outdated" (it changed or is gone) or "unchecked" (its route has not
 	// been loaded since the last round).
 	Status string `json:"status"`
 	// Screenshot is the page with the element boxed; when capture failed it
 	// is nil and ScreenshotStatus/ScreenshotReason say why.
-	Screenshot       *PinShot    `json:"screenshot,omitempty"`
-	ScreenshotStatus string      `json:"screenshot_status,omitempty"`
-	ScreenshotReason string      `json:"screenshot_reason,omitempty"`
-	MarkerRect       Rect        `json:"marker_rect"`
-	Marker           MarkerStyle `json:"marker"`
-	Viewport         Viewport    `json:"viewport"`
+	Screenshot        *PinShot           `json:"screenshot,omitempty"`
+	ScreenshotStatus  string             `json:"screenshot_status,omitempty"`
+	ScreenshotReason  string             `json:"screenshot_reason,omitempty"`
+	MarkerRect        Rect               `json:"marker_rect"`
+	Marker            MarkerStyle        `json:"marker"`
+	Viewport          Viewport           `json:"viewport"`
+	SelectionViewport *ViewportSize      `json:"selection_viewport,omitempty"`
+	AdditionalTargets []PinTargetContext `json:"additional_targets,omitempty"`
+}
+
+type PinTargetContext struct {
+	ID string `json:"id"`
+	PinContext
+}
+
+type ViewportSize struct {
+	Width  int `json:"width"`
+	Height int `json:"height"`
 }
 
 // PinShot locates a pin screenshot; URL serves its raw PNG bytes.
@@ -83,7 +100,7 @@ type Rect struct {
 	Height int `json:"height"`
 }
 
-// Viewport is the page's viewport and scroll position when it was captured.
+// Viewport records the frame size and screenshot scroll offsets.
 type Viewport struct {
 	Width   int `json:"width"`
 	Height  int `json:"height"`
@@ -184,11 +201,31 @@ func deliveryHash(c Comment) string {
 // changed review state, or reopened after the previous publication left it out.
 // Journals written before Seen existed compare with the last delivered copy.
 func stateChanged(previous, c Comment, lastSeen map[string]string) bool {
+	if (previous.Pin == nil) != (c.Pin == nil) {
+		return true
+	}
+	if c.Pin != nil && pinLocationChanged(previous.Pin, c.Pin) {
+		return true
+	}
 	if lastSeen == nil {
 		return revisionHash(previous) != revisionHash(c)
 	}
 	hash, open := lastSeen[c.ID]
 	return !open || hash != deliveryHash(c)
+}
+
+func pinLocationChanged(previous, current *PinContext) bool {
+	if previous.Route != current.Route || previous.RouteVariant != current.RouteVariant ||
+		previous.Selector != current.Selector || len(previous.AdditionalTargets) != len(current.AdditionalTargets) {
+		return true
+	}
+	for i, target := range current.AdditionalTargets {
+		old := previous.AdditionalTargets[i]
+		if old.ID != target.ID || pinLocationChanged(&old.PinContext, &target.PinContext) {
+			return true
+		}
+	}
+	return false
 }
 
 // ValidLabel reports whether label is a review comment label: none, or one

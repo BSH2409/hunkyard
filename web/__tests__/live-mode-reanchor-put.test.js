@@ -20,3 +20,10 @@ test('buildReanchorRequest carries the new screenshot fields with the anchor', (
   const req = buildReanchorRequest('p1', { pathname: '/a' }, { screenshot_status: 'failed', screenshot_reason: 'blank' });
   assert.deepEqual(JSON.parse(req.body), { dom_anchor: { pathname: '/a' }, screenshot_status: 'failed', screenshot_reason: 'blank' });
 });
+
+test('buildReanchorRequest uses the original thread storage path', () => {
+  const anchor = { pathname: '/preview-content', css_selector: 'h1' };
+  const req = buildReanchorRequest('p1', anchor, {}, '/preview-content/');
+  assert.equal(req.url, '/api/comment/p1?path=%2Fpreview-content%2F');
+  assert.deepEqual(JSON.parse(req.body), { dom_anchor: anchor });
+});

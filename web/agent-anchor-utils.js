@@ -169,13 +169,14 @@
     if (!landmark || !doc || typeof doc.querySelectorAll !== 'function') return null;
     const candidates = doc.querySelectorAll(LANDMARK_SELECTOR) || [];
     const target = String(landmark).toLowerCase();
+    let match = null;
     for (const el of candidates) {
       const label = (el.getAttribute && el.getAttribute('aria-label')) || '';
-      if (label && label === landmark) return el;
-      const tag = (el.tagName || '').toLowerCase();
-      if (tag === target) return el;
+      if (label ? label !== landmark : (el.tagName || '').toLowerCase() !== target) continue;
+      if (match) return null;
+      match = el;
     }
-    return null;
+    return match;
   }
 
   function findByRoleAndName(landmarkEl, role, name, tagChain) {
@@ -201,7 +202,11 @@
     if (!anchor || !doc) return { status: 'drifted', element: null };
     let el = null;
     try { el = doc.querySelector(anchor.css_selector); } catch (e) { el = null; }
-    if (el && verifyTagChain(el, anchor.tag_chain || [])) {
+    if (el && verifyTagChain(el, anchor.tag_chain || []) &&
+        (!/:nth-(?:last-)?(?:of-type|child)\(/i.test(anchor.css_selector) ||
+          ((!anchor.role || roleFor(el) === anchor.role) &&
+           (!anchor.accessible_name || accessibleNameFor(el) === anchor.accessible_name) &&
+           (!anchor.landmark || landmarkFor(el) === anchor.landmark)))) {
       return { status: 'resolved', element: el };
     }
     if (anchor.role && anchor.accessible_name && anchor.landmark) {

@@ -28,16 +28,19 @@
   // Chrome → Agent
   const C2A = {
     SET_MODE:           'set-mode',
+    SELECT_PARENT:      'select-parent',
     COMMIT_ANCESTOR_SELECTION: 'commit-ancestor-selection',
     CANCEL_ANCESTOR_SELECTION: 'cancel-ancestor-selection',
     SET_PINS:           'set-pins',
     REQUEST_RESOLUTION: 'request-resolution',
+    RELOAD_PAGE:        'reload-page',
     ENTER_REANCHOR_MODE: 'enter-reanchor-mode',
     SET_VIEWPORT:       'set-viewport',
     FLASH_MARKER:       'flash-marker',
     CANCEL_REANCHOR:    'cancel-reanchor',
     SET_MARKER_TABINDEX: 'set-marker-tabindex',
     KEEP_HIGHLIGHT:     'keep-highlight',
+    SET_DRAFT_TARGETS:  'set-draft-targets',
     CLEAR_HIGHLIGHT:    'clear-highlight',
   };
 
@@ -62,7 +65,14 @@
         const a = msg.dom_anchor;
         if (!a || typeof a !== 'object') return { ok: false, reason: 'selection.dom_anchor' };
         if (!isString(a.pathname) || !isString(a.css_selector)) return { ok: false, reason: 'selection.fields' };
+        if (a.route_variant !== undefined && (!isString(a.route_variant) ||
+            (a.route_variant && !/^[?#]/.test(a.route_variant)))) {
+          return { ok: false, reason: 'selection.route_variant' };
+        }
         if (!Array.isArray(a.tag_chain)) return { ok: false, reason: 'selection.tag_chain' };
+        if (a.shadow_target_label !== undefined && !isString(a.shadow_target_label)) {
+          return { ok: false, reason: 'selection.shadow_target_label' };
+        }
         if (!isString(a.outer_html)) return { ok: false, reason: 'selection.outer_html' };
         // NOTE: a.screenshot was required here until commits 3d29c41 +
         // b522df7 removed the screenshot field from DOMAnchor and stopped
@@ -73,6 +83,8 @@
         // also re-emitting from hunkyard-agent.js.
         if (!isFiniteNumber(a.viewport_width) || !isFiniteNumber(a.viewport_height)) return { ok: false, reason: 'selection.viewport' };
         if (msg.selection_id !== undefined && !isString(msg.selection_id)) return { ok: false, reason: 'selection.selection_id' };
+        if (msg.parent_of !== undefined && !isString(msg.parent_of)) return { ok: false, reason: 'selection.parent_of' };
+        if (msg.can_select_parent !== undefined && !isBool(msg.can_select_parent)) return { ok: false, reason: 'selection.can_select_parent' };
         if (msg.reanchor_for !== undefined && !isString(msg.reanchor_for)) {
           return { ok: false, reason: 'selection.reanchor_for' };
         }
@@ -114,6 +126,7 @@
         if (!isFiniteNumber(msg.width) || !isFiniteNumber(msg.height)) return { ok: false, reason: 'viewport-applied.size' };
         return { ok: true };
       case C2A.REQUEST_RESOLUTION:
+      case C2A.RELOAD_PAGE:
         return { ok: true };
       case C2A.ENTER_REANCHOR_MODE:
         if (!isString(msg.pin_id)) return { ok: false, reason: 'enter-reanchor-mode.pin_id' };
@@ -132,6 +145,7 @@
         return { ok: true };
       case A2C.PIN_CLICKED:
         if (!isString(msg.pin_id)) return { ok: false, reason: 'pin-clicked.id' };
+        if (msg.target_id !== undefined && !isString(msg.target_id)) return { ok: false, reason: 'pin-clicked.target_id' };
         return { ok: true };
       case A2C.FOCUS_STATE:
         if (!isBool(msg.in_input)) return { ok: false, reason: 'focus-state.in_input' };
@@ -144,9 +158,17 @@
         return { ok: true };
       case A2C.ROUTE_CHANGE:
         if (!isString(msg.pathname)) return { ok: false, reason: 'route-change.pathname' };
+        if ((msg.search !== undefined && (!isString(msg.search) ||
+            (msg.search !== '' && (!msg.search.startsWith('?') || msg.search.includes('#'))))) ||
+            (msg.hash !== undefined && (!isString(msg.hash) || (msg.hash !== '' && !msg.hash.startsWith('#'))))) {
+          return { ok: false, reason: 'route-change.variant' };
+        }
         return { ok: true };
       case C2A.SET_MODE:
         if (msg.value !== 'navigate' && msg.value !== 'pin') return { ok: false, reason: 'set-mode.value' };
+        return { ok: true };
+      case C2A.SELECT_PARENT:
+        if (!isString(msg.selection_id) || !msg.selection_id) return { ok: false, reason: 'select-parent.selection_id' };
         return { ok: true };
       case C2A.COMMIT_ANCESTOR_SELECTION:
         if (!Number.isInteger(msg.level) || msg.level < 0) return { ok: false, reason: 'commit-ancestor.level' };
@@ -167,6 +189,13 @@
       case C2A.SET_MARKER_TABINDEX:
         if (!isFiniteNumber(msg.value)) return { ok: false, reason: 'set-marker-tabindex.value' };
         return { ok: true };
+      case C2A.SET_DRAFT_TARGETS:
+        if (!isBool(msg.picking) || !Array.isArray(msg.anchors) || msg.anchors.length > 8 ||
+            !msg.anchors.every(anchor => anchor && isString(anchor.pathname) &&
+              isString(anchor.css_selector) && Array.isArray(anchor.tag_chain))) {
+          return { ok: false, reason: 'set-draft-targets.anchors' };
+        }
+        return { ok: true };
       case C2A.KEEP_HIGHLIGHT:
         if (!isString(msg.selector) || msg.selector.length === 0) {
           return { ok: false, reason: 'keep-highlight.selector' };
@@ -174,8 +203,18 @@
         if (msg.scroll !== undefined && !isBool(msg.scroll)) {
           return { ok: false, reason: 'keep-highlight.scroll' };
         }
+        if (msg.dom_anchor !== undefined) {
+          const anchor = msg.dom_anchor;
+          if (!anchor || !isString(anchor.pathname) || anchor.css_selector !== msg.selector ||
+              !Array.isArray(anchor.tag_chain)) {
+            return { ok: false, reason: 'keep-highlight.dom_anchor' };
+          }
+        }
         return { ok: true };
       case C2A.CLEAR_HIGHLIGHT:
+        if (msg.restore_selection !== undefined && !isString(msg.restore_selection)) {
+          return { ok: false, reason: 'clear-highlight.restore_selection' };
+        }
         return { ok: true };
       default:
         return { ok: false, reason: 'unknown-type' };

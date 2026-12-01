@@ -39,7 +39,7 @@ test('createOverlay builds a root with pointer-events: none and high z-index', (
   const ov = overlay.createOverlay(fakeDoc);
   assert.ok(ov.root);
   assert.equal(fakeDoc.documentElement._appended, ov.root);
-  assert.equal(ov.root._attrs['aria-hidden'], 'true');
+  assert.equal(ov.root._attrs['aria-hidden'], undefined);
   assert.equal(ov.root._attrs.id, 'hunkyard-marker-root');
   assert.equal(ov.root.style.position, 'fixed');
   assert.equal(ov.root.style.top, '0');

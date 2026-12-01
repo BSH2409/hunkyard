@@ -26,12 +26,14 @@
    While in Pin mode we make markers visually pass-through so events fall
    through to the element beneath. In Navigate mode markers stay clickable
    for deep-linking — this is the toggle the chrome cares about. */
-#hunkyard-marker-root.hunkyard-marker-root--pin-mode .hunkyard-live-marker {
+#hunkyard-marker-root.hunkyard-marker-root--pin-mode .hunkyard-live-marker,
+.hunkyard-live-reanchor-active #hunkyard-marker-root .hunkyard-live-marker {
   pointer-events: none;
 }
 html.hunkyard-live-reanchor-active {
   outline: 3px solid var(--hunkyard-live-reanchor-active-outline, #f59e0b);
   outline-offset: -3px;
+  cursor: crosshair;
 }
 
 /* M11: sustained highlight on the element being commented on. Stays

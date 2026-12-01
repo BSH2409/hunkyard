@@ -248,7 +248,7 @@ func (s *Store) ReferencesAttachment(file string) (bool, error) {
 	err := s.transaction(func(state *journal) error {
 		for _, p := range state.Publications {
 			for _, c := range p.Batch.Comments {
-				if c.Pin != nil && c.Pin.Screenshot != nil && strings.HasSuffix(c.Pin.Screenshot.URL, suffix) {
+				if c.Pin != nil && c.Pin.referencesAttachment(suffix) {
 					found = true
 					return nil
 				}
@@ -257,6 +257,18 @@ func (s *Store) ReferencesAttachment(file string) (bool, error) {
 		return nil
 	})
 	return found, err
+}
+
+func (p PinContext) referencesAttachment(suffix string) bool {
+	if p.Screenshot != nil && strings.HasSuffix(p.Screenshot.URL, suffix) {
+		return true
+	}
+	for _, target := range p.AdditionalTargets {
+		if target.referencesAttachment(suffix) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Store) HasPublications() (bool, error) {

@@ -54,7 +54,8 @@
     batcher: null,            // MutationBatcher instance
     observer: null,           // MutationObserver
     reanchor: ReanchorStateCtor ? new ReanchorStateCtor() : null,
-    routePathname: typeof location !== 'undefined' ? location.pathname : '',
+    routePathname: '',
+    routeVariant: '',
     unsafeDocumentScroll: scrollUtils
       ? scrollUtils.detectUnsafeDocumentScroll(document, window)
       : false,
@@ -164,6 +165,7 @@
     resolutionAPI.resolveAllAndEmit({
       pins: state.pins,
       pathname: window.location.pathname,
+      routeVariant: window.location.search + window.location.hash,
       document: document,
       win: window,
       utils: utils,
@@ -228,13 +230,14 @@
     state.pins = Array.isArray(pins) ? pins.slice() : [];
     state.pins.forEach(function (pin, idx) {
       var el = markersAPI.makeMarker(document, pin, idx);
-      el.addEventListener('click', function () {
-        postToParent({ type: A2C.PIN_CLICKED, pin_id: pin.id });
-      });
+      function openThread() {
+        postToParent({ type: A2C.PIN_CLICKED, pin_id: pin.thread_id || pin.id, target_id: pin.target_id });
+      }
+      el.addEventListener('click', openThread);
       el.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          postToParent({ type: A2C.PIN_CLICKED, pin_id: pin.id });
+          openThread();
         }
       });
       state.overlay.root.appendChild(el);
@@ -260,8 +263,11 @@
     var pathname = window.location.pathname;
     var search = window.location.search;
     var hash = window.location.hash;
-    if (pathname === state.routePathname) return;
+    if (pathname === state.routePathname && search + hash === state.routeVariant) return;
     state.routePathname = pathname;
+    state.routeVariant = search + hash;
+    state.pendingSelection = null;
+    state.pendingAncestor = null;
     clearMarkersOnRouteChange();
     // Element from prior route is gone; drop the sustained highlight so we
     // don't leak class state between SPA navigations.
@@ -305,6 +311,7 @@
   }
 
   // Boot signal
+  notifyRouteChange();
   postToParent({ type: A2C.AGENT_READY });
 
   // Inbound listener — strict origin + source guard.
@@ -319,17 +326,28 @@
   function onCommand(msg) {
     switch (msg.type) {
       case C2A.SET_MODE: setMode(msg.value); break;
+      case C2A.SELECT_PARENT: selectParent(msg.selection_id); break;
       case C2A.COMMIT_ANCESTOR_SELECTION: commitAncestor(msg.level); break;
       case C2A.CANCEL_ANCESTOR_SELECTION: cancelAncestor(); break;
       case C2A.SET_PINS: onSetPins(msg.pins); break;
       case C2A.REQUEST_RESOLUTION: resolveAllPins(); break;
+      case C2A.RELOAD_PAGE: window.location.reload(); break;
       case C2A.ENTER_REANCHOR_MODE: onEnterReanchor(msg.pin_id); break;
       case C2A.SET_VIEWPORT: onSetViewport(msg.width, msg.height); break;
       case C2A.FLASH_MARKER: onFlashMarker(msg.pin_id); break;
       case C2A.CANCEL_REANCHOR: onCancelReanchor(); break;
       case C2A.SET_MARKER_TABINDEX: onSetMarkerTabindex(msg.value); break;
-      case C2A.KEEP_HIGHLIGHT: onKeepHighlight(msg.selector, msg.scroll); break;
-      case C2A.CLEAR_HIGHLIGHT: onClearHighlight(); break;
+      case C2A.KEEP_HIGHLIGHT: onKeepHighlight(msg); break;
+      case C2A.SET_DRAFT_TARGETS: onSetDraftTargets(msg); break;
+      case C2A.CLEAR_HIGHLIGHT:
+        onClearHighlight();
+        if (msg.restore_selection && state.pendingSelection &&
+            state.pendingSelection.id === msg.restore_selection) {
+          var focusTarget = state.pendingSelection.focusTarget;
+          if (focusTarget && focusTarget.isConnected) focusTarget.focus({ preventScroll: true });
+          state.pendingSelection = null;
+        }
+        break;
       default: break;
     }
   }
@@ -338,11 +356,13 @@
   // is open so the user can see what they're commenting on. Auto-clears on
   // route change (the element is gone) and on explicit CLEAR_HIGHLIGHT
   // (Save/Cancel/Esc/dismiss).
-  function onKeepHighlight(selector, scroll) {
+  function onKeepHighlight(msg) {
     onClearHighlight(); // ensure only one element highlighted at a time
-    if (!selector) return;
+    var anchor = msg.dom_anchor;
+    if (anchor && anchor.pathname !== window.location.pathname) return;
+    if (anchor && anchor.route_variant && anchor.route_variant !== state.routeVariant) return;
     try {
-      var el = document.querySelector(selector);
+      var el = anchor ? utils.resolvePin(anchor, document).element : document.querySelector(msg.selector);
       if (!el) return;
       el.classList.add('hunkyard-live-pending-highlight');
       state._pendingHighlightEl = el;
@@ -352,7 +372,7 @@
       // already on screen, so re-centring it would be jarring.
       // Navigation scroll uses container-aware scrolling + a visibility gate
       // so we don't disturb scroll-hijacking pages.
-      if (scroll && scrollUtils) {
+      if (msg.scroll && scrollUtils) {
         try {
           scrollUtils.scrollIntoNearestContainer(el, {
             win: window,
@@ -368,7 +388,29 @@
       hideOverlay();
     } catch (_) { /* invalid selector */ }
   }
+  var draftTargetElements = [];
+  function onSetDraftTargets(msg) {
+    onClearHighlight();
+    draftTargetElements = msg.anchors.filter(function (anchor) {
+      return anchor.pathname === window.location.pathname &&
+        (anchor.route_variant === undefined || anchor.route_variant === state.routeVariant);
+    }).map(function (anchor) {
+      return utils.resolvePin(anchor, document).element;
+    }).filter(Boolean);
+    draftTargetElements.forEach(function (element) {
+      element.classList.add('hunkyard-live-pending-highlight');
+    });
+    state.pickingDraftTarget = msg.picking;
+    state.suppressHover = !msg.picking;
+    if (state.suppressHover) hideOverlay();
+  }
+
   function onClearHighlight() {
+    draftTargetElements.forEach(function (element) {
+      element.classList.remove('hunkyard-live-pending-highlight');
+    });
+    draftTargetElements = [];
+    state.pickingDraftTarget = false;
     var el = state._pendingHighlightEl;
     state.suppressHover = false;
     if (!el) return;
@@ -395,10 +437,14 @@
 
   // Phase E: chrome cancels an armed re-anchor (Esc).
   function onCancelReanchor() {
-    if (state.reanchor && typeof state.reanchor.disarm === 'function') {
-      state.reanchor.disarm();
-    }
+    if (!state.reanchor || !state.reanchor.armed) return;
+    state.reanchor.disarm();
     try { document.documentElement.classList.remove('hunkyard-live-reanchor-active'); } catch (_) { /* noop */ }
+    if (state.mode !== 'pin') {
+      detachHoverListeners();
+      detachClickCapture();
+    }
+    hideOverlay();
   }
 
   // Phase E: chrome flips marker tabindex when entering/leaving Pin mode so
@@ -417,6 +463,7 @@
   function onEnterReanchor(pinId) {
     if (!state.reanchor) return;
     state.reanchor.arm(pinId);
+    onClearHighlight();
     try { document.documentElement.classList.add('hunkyard-live-reanchor-active'); } catch (_) {}
     // Ensure click capture is active so the next click is consumed regardless
     // of current mode. We don't flip state.mode — the chrome's mode toggle is
@@ -462,6 +509,7 @@
     // CSS rule lives in agent-marker.css under .hunkyard-marker-root--pin-mode.
     if (state.overlay && state.overlay.root && state.overlay.root.classList) {
       state.overlay.root.classList.toggle('hunkyard-marker-root--pin-mode', value === 'pin');
+      state.overlay.root.setAttribute('aria-hidden', String(value === 'pin'));
     }
     if (state.overlay && markersAPI && markersAPI.setMarkersPassThrough) {
       markersAPI.setMarkersPassThrough(state.overlay.markersById, value === 'pin');
@@ -524,7 +572,7 @@
   }
 
   function onPointerMove(ev) {
-    if (state.mode !== 'pin') return;
+    if (!canPickElement()) return;
     if (state.suppressHover) return;
     state.pointer.x = ev.clientX;
     state.pointer.y = ev.clientY;
@@ -553,6 +601,7 @@
     var root = utils.findAnchorRoot(el);
     return {
       pathname: window.location.pathname,
+      route_variant: window.location.search + window.location.hash,
       css_selector: utils.cssSelectorFor(el, root),
       tag_chain: utils.tagChainFor(el, root),
       accessible_name: utils.accessibleNameFor(el),
@@ -583,79 +632,108 @@
     // armed re-anchor, the next click must be consumed regardless of whether
     // the user is in Pin or Navigate mode. (onEnterReanchor attaches the
     // capture transiently when mode === 'navigate'.)
-    var reanchorArmed = !!(state.reanchor && state.reanchor.armed);
-    if (state.mode !== 'pin' && !reanchorArmed) return;
+    if (!canPickElement()) return;
     if (ev.button !== 0) return;
     var target = topElementAt(ev.clientX, ev.clientY);
     if (!target) return;
     ev.preventDefault();
     ev.stopPropagation();
-    // Shadow DOM fallback: browsers retarget elementFromPoint() to the shadow
-    // host, so `target` is already the host element. If the real click landed
-    // inside a shadow tree (detected via composedPath), pin to the host instead
-    // of rejecting — the user still gets to comment on the component.
-    var deep = deepestElementFromEvent(ev);
-    var shadowFallback = (deep && isInShadowDOM(deep)) || isInShadowDOM(target);
-    var anchor = buildDOMAnchorFor(target);
-    if (shadowFallback && deep && deep !== target) {
-      var hostTag = (target.tagName || '').toLowerCase();
-      var deepName = utils.accessibleNameFor(deep);
-      var deepRole = utils.roleFor(deep);
-      var label = deepName || deepRole || (deep.tagName || '').toLowerCase();
-      if (label) anchor.accessible_name = '<' + hostTag + '> › ' + label;
-    }
-    showOverlayFor(shadowFallback && deep ? deep : target);
-    state.pendingSelection = { target: target, anchor: anchor, pointer: { x: ev.clientX, y: ev.clientY } };
-    emitSelection();
+    selectElement(target, { deep: deepestElementFromEvent(ev), pointer: { x: ev.clientX, y: ev.clientY } });
   }
 
-  function suppressInPinMode(ev) {
-    if (state.mode !== 'pin') return;
+  function selectElement(target, { deep, pointer, focusTarget, parentOf }) {
+    var anchor = buildDOMAnchorFor(target);
+    if (deep && deep !== target && isInShadowDOM(deep)) {
+      anchor.shadow_target_label = (utils.accessibleNameFor(deep) || utils.roleFor(deep) ||
+        deep.tagName.toLowerCase()).slice(0, 80);
+    }
+    showOverlayFor(target);
+    state.pendingSelection = { target: target, anchor: anchor, pointer: pointer, focusTarget: focusTarget };
+    emitSelection(parentOf);
+  }
+
+  function selectableParent(target) {
+    var parent = target.parentElement;
+    return parent === document.documentElement ? null : parent;
+  }
+
+  function selectParent(selectionId) {
+    var selection = state.pendingSelection;
+    if (!selection || selection.id !== selectionId) return;
+    var target = selection.target.isConnected ? selection.target : utils.resolvePin(selection.anchor, document).element;
+    var parent = target && selectableParent(target);
+    if (!parent) {
+      postToParent({ type: A2C.AGENT_ERROR, kind: 'selection', message: 'Select the element again to choose its parent.' });
+      return;
+    }
+    selectElement(parent, {
+      pointer: selection.pointer,
+      focusTarget: selection.focusTarget,
+      parentOf: selectionId,
+    });
+  }
+
+  function canPickElement() {
+    return state.mode === 'pin' || (state.reanchor && state.reanchor.armed);
+  }
+
+  function suppressWhilePicking(ev) {
+    if (!canPickElement()) return;
     var t = ev.target;
     if (t && t.matches && t.matches('input,textarea,select')) return;
     ev.preventDefault();
     ev.stopPropagation();
   }
-  function suppressKeyboardActivation(ev) {
-    if (state.mode !== 'pin') return;
+  function onSelectFocusedElement(ev) {
+    if (!canPickElement() || ev.isComposing || ev.ctrlKey || ev.altKey || ev.metaKey) return;
     if (ev.key !== 'Enter' && ev.key !== ' ') return;
-    var t = ev.target;
-    if (!t || !t.matches) return;
-    if (t.matches('input,textarea,select')) return;
-    if (t.matches('button,a[href],[role="button"],[role="link"],summary')) {
-      ev.preventDefault();
-      ev.stopPropagation();
-    }
+    var focused = deepestElementFromEvent(ev);
+    if (!focused || isInputLike(focused)) return;
+    var control = focused.closest('button,a[href],[role="button"],[role="link"],summary');
+    if (!control) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (ev.repeat) return;
+    var target = isInShadowDOM(control) ? ev.target : control;
+    var rect = control.getBoundingClientRect();
+    selectElement(target, {
+      deep: control,
+      pointer: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+      focusTarget: focused,
+    });
   }
 
   function attachClickCapture() {
     document.addEventListener('click', onClickCapture, true);
     document.addEventListener('contextmenu', onContextMenu, true);
-    document.addEventListener('submit', suppressInPinMode, true);
-    document.addEventListener('pointerdown', suppressInPinMode, true);
-    document.addEventListener('mousedown', suppressInPinMode, true);
-    document.addEventListener('keydown', suppressKeyboardActivation, true);
+    document.addEventListener('submit', suppressWhilePicking, true);
+    document.addEventListener('pointerdown', suppressWhilePicking, true);
+    document.addEventListener('mousedown', suppressWhilePicking, true);
+    document.addEventListener('keydown', onSelectFocusedElement, true);
   }
   function detachClickCapture() {
     document.removeEventListener('click', onClickCapture, true);
     document.removeEventListener('contextmenu', onContextMenu, true);
-    document.removeEventListener('submit', suppressInPinMode, true);
-    document.removeEventListener('pointerdown', suppressInPinMode, true);
-    document.removeEventListener('mousedown', suppressInPinMode, true);
-    document.removeEventListener('keydown', suppressKeyboardActivation, true);
+    document.removeEventListener('submit', suppressWhilePicking, true);
+    document.removeEventListener('pointerdown', suppressWhilePicking, true);
+    document.removeEventListener('mousedown', suppressWhilePicking, true);
+    document.removeEventListener('keydown', onSelectFocusedElement, true);
   }
 
   // ---------- Selection emit ----------
-  function emitSelection() {
+  function emitSelection(parentOf) {
     if (!state.pendingSelection) return;
     var sel = state.pendingSelection;
     var selectionId = 'sel_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+    sel.id = selectionId;
     var msg = {
       type: A2C.SELECTION,
       selection_id: selectionId,
       dom_anchor: sel.anchor,
       pointer: sel.pointer,
+      can_select_parent: !!selectableParent(sel.target),
     };
+    if (parentOf) msg.parent_of = parentOf;
     // Phase D: if in re-anchor mode, attach reanchor_for and exit one-shot capture.
     if (state.reanchor && state.reanchor.armed) {
       var pinId = state.reanchor.consume();
@@ -688,10 +766,9 @@
     if (!target) return;
     ev.preventDefault();
     ev.stopPropagation();
-    var root = utils.findAnchorRoot(target);
-    var chain = utils.walkAncestors(target, root);
+    var chain = utils.walkAncestors(target, document.body.contains(target) ? document.body : target);
     var options = chain.map(function (el, i) { return { level: i, label: labelFor(el) }; });
-    state.pendingAncestor = { chain: chain, root: root };
+    state.pendingAncestor = { chain: chain };
     postToParent({
       type: A2C.REQUEST_ANCESTOR_MENU,
       options: options,
@@ -721,11 +798,8 @@
     if (!state.pendingAncestor) return;
     var target = state.pendingAncestor.chain[level];
     if (!target) { state.pendingAncestor = null; return; }
-    var anchor = buildDOMAnchorFor(target);
-    state.pendingSelection = { target: target, anchor: anchor, pointer: state.pointer };
     state.pendingAncestor = null;
-    showOverlayFor(target);
-    emitSelection();
+    selectElement(target, { pointer: state.pointer });
   }
 
   function cancelAncestor() {
@@ -755,7 +829,15 @@
   // configurable shortcut map. Do not steal typing or native interactive keys
   // from the page being reviewed.
   document.addEventListener('keydown', function (ev) {
-    if (ev.defaultPrevented || ev.repeat || ev.isComposing || isInputLike(ev.target)) return;
+    var cancelReanchor = ev.key === 'Escape' && state.reanchor && state.reanchor.armed;
+    var cancelDraftTarget = ev.key === 'Escape' && state.pickingDraftTarget;
+    if (ev.defaultPrevented || ev.repeat || ev.isComposing ||
+        (!cancelReanchor && !cancelDraftTarget && isInputLike(ev.target))) return;
+    if (cancelReanchor || cancelDraftTarget) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (cancelReanchor) onCancelReanchor();
+    }
     var target = ev.target;
     if (target && target.closest && target.closest(
       'button, a[href], summary, [role="button"], [role="link"], [role="radio"], [role="checkbox"], [role="switch"], [role="tab"], [role="menuitem"], [role="option"], [role="slider"]'

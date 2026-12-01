@@ -20,22 +20,45 @@
     ? window.hunkyard.commentCardHelpers.chipLabel
     : function () { return 'pin'; };
 
+  function matchingOpenThreads(comments, selection) {
+    function matches(anchor) {
+      return anchor && anchor.pathname === selection.pathname &&
+        (!anchor.route_variant || anchor.route_variant === selection.route_variant) &&
+        anchor.css_selector === selection.css_selector &&
+        (!(anchor.tag_chain && anchor.tag_chain.length) || anchor.tag_chain.join('>') === selection.tag_chain.join('>'));
+    }
+    return comments.filter(function (comment) {
+      return comment && !comment.resolved && (matches(comment.dom_anchor) ||
+        (comment.additional_targets || []).some(function (target) { return matches(target.dom_anchor); }));
+    }).sort(function (a, b) { return a.pin_number - b.pin_number; });
+  }
+
   function renderComposerHTML(a) {
     var label = chipLabel(a);
     return [
       '<div class="hunkyard-live-composer" role="dialog" aria-label="New live pin">',
         '<div class="hunkyard-live-composer-meta">',
           '<span class="hunkyard-live-composer-chip">' + escapeHTML(label) + '</span>',
+          '<div class="hunkyard-live-draft-targets" role="group" aria-label="Additional targets" hidden></div>',
+          '<button type="button" class="btn btn-sm hunkyard-live-add-target" aria-describedby="liveTargetHint">Add target</button>',
+          '<button type="button" class="btn btn-sm hunkyard-live-composer-parent" hidden>Select parent</button>',
         '</div>',
-        '<textarea class="hunkyard-live-composer-body" placeholder="Leave a live comment… (Ctrl+Enter to submit, Escape to cancel)" rows="4"></textarea>',
+        '<div id="liveTargetHint" class="hunkyard-live-target-hint"></div>',
+        '<textarea class="hunkyard-live-composer-body" aria-label="Live comment" placeholder="Leave a live comment… (Ctrl+Enter to submit, Escape to cancel)" rows="4"></textarea>',
+        '<label class="hunkyard-live-composer-route"' + (a.route_variant ? '' : ' hidden') + '><input type="checkbox"> Save URL query and fragment with feedback</label>',
         '<div class="hunkyard-live-composer-shot" role="status" hidden>Screenshot unavailable</div>',
-        '<div class="hunkyard-live-composer-error" hidden></div>',
+        '<div class="hunkyard-live-composer-thread" hidden>',
+          '<div class="hunkyard-live-composer-thread-summary"></div>',
+          '<select aria-label="Open thread" hidden></select>',
+        '</div>',
+        '<div class="hunkyard-live-composer-error" role="alert" hidden></div>',
         '<div class="hunkyard-live-composer-actions">',
           '<button type="button" class="btn btn-sm hunkyard-live-composer-cancel">Cancel</button>',
+          '<button type="button" class="btn btn-sm hunkyard-live-composer-reply" hidden>Reply to thread</button>',
           '<button type="button" class="btn btn-sm btn-primary hunkyard-live-composer-save">Comment</button>',
         '</div>',
       '</div>',
     ].join('');
   }
-  return { renderComposerHTML, escapeHTML, chipLabel };
+  return { renderComposerHTML, escapeHTML, chipLabel, matchingOpenThreads };
 });

@@ -101,3 +101,28 @@ test('mobile preview keeps review and viewport controls reachable', async ({ pag
   await page.locator('#liveModeToggle [data-mode="navigate"]').click();
   await expect(page.locator('#liveModeToggle [data-mode="navigate"]')).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('an HTML preview saves separately boxed evidence for both targets', async ({ page }) => {
+  await page.goto(url + '/preview');
+  const frame = page.frameLocator('#hunkyardLiveIframe');
+  await enterPinMode(page);
+  await frame.locator('#cta').click();
+  await page.getByRole('textbox', { name: 'Live comment' }).fill('Align the heading and call to action.');
+  await page.getByRole('button', { name: 'Add target', exact: true }).click();
+  await frame.locator('#heading').click();
+  await expect(frame.locator('.hunkyard-live-pending-highlight')).toHaveCount(2);
+  const saved = page.waitForResponse(res => res.url().includes('/api/file/comments?') && res.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Comment', exact: true }).click();
+  const response = await saved;
+  expect(response.ok(), await response.text()).toBeTruthy();
+  const pin = await response.json();
+  expect(pin.pin_screenshot.file).toBeTruthy();
+  expect(pin.additional_targets).toEqual([expect.objectContaining({
+    dom_anchor: expect.objectContaining({ css_selector: '#heading' }),
+    pin_screenshot: expect.objectContaining({ file: expect.any(String), marker_rect: expect.any(Object) }),
+  })]);
+  const secondary = pin.additional_targets[0].pin_screenshot;
+  expect(secondary.file).not.toEqual(pin.pin_screenshot.file);
+  expect(secondary.marker_rect).not.toEqual(pin.pin_screenshot.marker_rect);
+  await expect(await page.request.get(url + '/api/attachments/' + secondary.file)).toBeOK();
+});
