@@ -344,9 +344,9 @@ recordings with the pin, and publishing includes them in agent feedback.
 ## Keyboard shortcuts
 
 Press **R** to start or stop recording, **A** for Area and **P** for Comment
-mode. **Shift+C** toggles Comments, **/** focuses thread search, **U** opens
-the next unread thread, and **M** toggles markers. Press **?** to view, change,
-or disable bindings in Settings.
+mode. **Shift+C** toggles Comments and **/** focuses thread search. Press **U**
+for the next unread thread or **Shift+U** for the previous one. **M** toggles
+markers. Press **?** to view, change, or disable bindings in Settings.
 
 ## Comparing visual evidence
 

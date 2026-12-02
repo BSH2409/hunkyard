@@ -230,7 +230,7 @@
       md.setAttribute('aria-label', 'Interaction mode');
       md.innerHTML =
         '<button type="button" class="toggle-btn" data-mode="navigate" aria-pressed="false">Browse</button>' +
-        '<button type="button" class="toggle-btn active" data-mode="pin" disabled title="Loading…" aria-pressed="true" aria-label="Comment mode"><kbd id="liveModeShortcut"></kbd><span>Comment</span></button>' +
+        '<button type="button" class="toggle-btn active" data-mode="pin" disabled title="Loading…" aria-pressed="true" aria-label="Comment mode"><span>Comment</span><kbd id="liveModeShortcut" aria-hidden="true"></kbd></button>' +
         '<button type="button" class="toggle-btn" data-mode="area" data-live-shortcut="toggle_area_mode" disabled aria-pressed="false">Area</button>';
 
       // Connection status chip (connecting / unavailable only — ready is silent).
@@ -3166,10 +3166,11 @@
       toggle_live_markers: '.hunkyard-live-markers-toggle',
       search_live_threads: '[data-live-shortcut="search_live_threads"]',
       next_unread_live_thread: '[data-live-shortcut="next_unread_live_thread"]',
+      previous_unread_live_thread: '[data-live-shortcut="previous_unread_live_thread"]',
     }[action];
     var control = selector && document.querySelector(selector);
     if (!control || control.disabled) return false;
-    if (action === 'search_live_threads' || action === 'next_unread_live_thread') {
+    if (action === 'search_live_threads' || action === 'next_unread_live_thread' || action === 'previous_unread_live_thread') {
       if (!state.commentsPanelOpen) document.getElementById('commentCount').click();
       if (!control.getClientRects().length) return false;
     }

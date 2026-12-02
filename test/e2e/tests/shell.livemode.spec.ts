@@ -112,8 +112,7 @@ test.describe('live-mode shell — Pin/Navigate toggle', () => {
     await expect(areaBtn).toBeEnabled();
     await expect(pinBtn).toHaveClass(/active/);
     await expect(group.locator('button[data-mode="navigate"]')).toHaveText('Browse');
-    await expect(pinBtn).toContainText('P');
-    await expect(pinBtn).toContainText('Comment');
+    await expect(pinBtn).toHaveText('CommentP');
     await expect(page.locator('#liveModeHint')).toBeVisible();
     await expect(page.locator('#liveModeHint')).toContainText('Commenting');
     await expect(page.locator('#liveModeHint')).toContainText('leave feedback');

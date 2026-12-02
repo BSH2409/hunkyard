@@ -51,7 +51,9 @@ for (const size of [{ width: 375, height: 812 }, { width: 390, height: 844 }]) {
     await setViewportPreset(page, 'mobile');
     await expect(frame).toHaveCSS('width', '390px');
     const custom = viewport.getByRole('button', { name: 'Custom', exact: true });
+    const presetSize = await viewport.boundingBox();
     await custom.click();
+    await expect.poll(() => viewport.boundingBox()).toEqual(presetSize);
     await expect(custom).toBeHidden();
     await expect(viewport.getByText('px', { exact: true })).toBeVisible();
     const width = page.getByRole('spinbutton', { name: 'Width in pixels' });

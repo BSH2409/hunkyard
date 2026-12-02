@@ -47,6 +47,7 @@
 #liveModeHintDismiss[hidden] { display: none; }
 
 #liveViewportToggle > [hidden] { display: none; }
+#liveViewportToggle .toggle-btn { font-weight: 500; }
 
 .hunkyard-live-tool-dialog {
   box-sizing: border-box;
@@ -86,6 +87,12 @@
 .hunkyard-live-source-dialog li[aria-current] { background: var(--hunkyard-live-menu-highlight-bg); }
 .hunkyard-live-source-dialog code { white-space: pre; }
 
+#liveViewportToggle [data-viewport="custom"],
+.hunkyard-live-viewport-width {
+  box-sizing: border-box;
+  flex: none;
+  inline-size: 86px;
+}
 .hunkyard-live-viewport-width {
   display: inline-flex;
   align-items: center;
@@ -99,7 +106,9 @@
 }
 .hunkyard-live-viewport-width input {
   box-sizing: border-box;
-  width: 6ch;
+  flex: 1;
+  inline-size: 0;
+  min-width: 0;
   min-height: 24px;
   padding: 1px 3px;
   appearance: textfield;

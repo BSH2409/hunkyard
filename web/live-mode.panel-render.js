@@ -607,6 +607,7 @@
           '<button type="button" class="btn btn-sm" aria-label="Next unread" title="Next unread" disabled>»</button></div>';
         previousUnreadButton = listActions.querySelector('button');
         nextUnreadButton = previousUnreadButton.nextElementSibling;
+        previousUnreadButton.dataset.liveShortcut = 'previous_unread_live_thread';
         nextUnreadButton.dataset.liveShortcut = 'next_unread_live_thread';
         function openUnreadThread(thread) {
           if (!thread) return;

@@ -81,8 +81,15 @@ test('tracks agent replies across pages and reloads while leaving reviewer repli
   await expect(unreadBadges).toHaveCount(1);
   await appendAgentReply(reviewFile, '/dashboard', dashboard.id, 'One more dashboard update.');
   await expect(unreadBadges).toHaveCount(2);
-  await previous.click();
+  const search = page.getByRole('searchbox', { name: 'Search threads' });
+  await search.fill('Dashboard thread');
+  await expect(cards).toHaveCount(1);
+  await expect(previous).toBeEnabled();
+  await expect(previous).toHaveAttribute('aria-keyshortcuts', 'Shift+U');
+  await previous.press('Shift+U');
   await expect(dashboardCard).toBeFocused();
+  await expect(unreadBadges).toHaveCount(0);
+  await search.clear();
   await expect(unreadBadges).toHaveCount(1);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.reload();

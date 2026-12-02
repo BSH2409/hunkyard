@@ -55,6 +55,7 @@
       { id: 'toggle_step_recording', binding: 'r', action: 'Start or stop recording', modes: LIVE_ONLY },
       { id: 'search_live_threads', binding: '/', action: 'Search threads', modes: LIVE_ONLY },
       { id: 'next_unread_live_thread', binding: 'u', action: 'Next unread thread', modes: LIVE_ONLY },
+      { id: 'previous_unread_live_thread', binding: 'Shift+U', action: 'Previous unread thread', modes: LIVE_ONLY },
       { id: 'toggle_live_markers', binding: 'm', action: 'Show or hide markers', modes: LIVE_ONLY },
     ]},
     { label: 'View', section: 'general', shortcuts: [
