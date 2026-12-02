@@ -47,6 +47,9 @@ func TestLivePinPublishesWithRouteAndSelector(t *testing.T) {
 		if c.Path != "" || c.Pin == nil || c.Pin.Route != "/settings/billing" || c.Pin.Selector != "main > form > button.primary" {
 			t.Fatalf("published pin = path %q pin %+v", c.Path, c.Pin)
 		}
+		if c.Pin.Breadcrumb != "button" {
+			t.Errorf("breadcrumb from legacy tag chain = %q", c.Pin.Breadcrumb)
+		}
 		return
 	}
 	t.Fatalf("pin missing from the batch: %+v", batch.Comments)
@@ -119,7 +122,8 @@ func TestFeedbackPinBlocks(t *testing.T) {
 	if f := pins[failed.ID].Pin; f.Screenshot != nil || f.ScreenshotStatus != "failed" || f.ScreenshotReason != "blank" ||
 		f.Viewport != (feedback.Viewport{Width: 390, Height: 720}) || f.SelectionViewport != nil ||
 		f.AccessibleName != "Help" || f.Role != "button" || f.Landmark != strings.Repeat("界", 160) ||
-		f.ShadowTargetLabel != "Order help" {
+		f.ShadowTargetLabel != "Order help" ||
+		f.Breadcrumb != strings.Repeat("界", 160)+" › button “Help” › Order help" {
 		t.Errorf("failed capture = %+v", f)
 	}
 }

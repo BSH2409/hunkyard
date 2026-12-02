@@ -85,6 +85,7 @@ type PinContext struct {
 	Route             string `json:"route"`
 	RouteVariant      string `json:"route_variant,omitempty"`
 	Selector          string `json:"selector"`
+	Breadcrumb        string `json:"breadcrumb,omitempty"`
 	AccessibleName    string `json:"accessible_name,omitempty"`
 	Role              string `json:"role,omitempty"`
 	Landmark          string `json:"landmark,omitempty"`

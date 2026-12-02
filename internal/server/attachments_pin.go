@@ -140,6 +140,27 @@ func boundedPinText(text string) string {
 	return text
 }
 
+func pinBreadcrumb(pin *feedback.PinContext, tags []string) string {
+	var parts []string
+	if pin.Landmark != "" {
+		parts = append(parts, pin.Landmark)
+	}
+	target := pin.Role
+	if target == "" && len(tags) > 0 {
+		target = strings.ToLower(boundedPinText(tags[len(tags)-1]))
+	}
+	if pin.AccessibleName != "" {
+		target = strings.TrimSpace(target + " “" + pin.AccessibleName + "”")
+	}
+	if target != "" {
+		parts = append(parts, target)
+	}
+	if pin.ShadowTargetLabel != "" {
+		parts = append(parts, pin.ShadowTargetLabel)
+	}
+	return strings.Join(parts, " › ")
+}
+
 func (s *Server) pinContext(c session.Comment, round int) *feedback.PinContext {
 	anchor := c.DOMAnchor
 	pin := &feedback.PinContext{
@@ -164,6 +185,8 @@ func (s *Server) pinContext(c session.Comment, round int) *feedback.PinContext {
 			container := feedback.PinAreaScroller(*area.Container)
 			pin.Area.Container = &container
 		}
+	} else {
+		pin.Breadcrumb = pinBreadcrumb(pin, anchor.TagChain)
 	}
 	if anchor.ViewportWidth > 0 && anchor.ViewportHeight > 0 {
 		pin.Viewport.Width, pin.Viewport.Height = anchor.ViewportWidth, anchor.ViewportHeight

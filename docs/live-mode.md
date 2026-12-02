@@ -278,9 +278,10 @@ Choose **Re-anchor** on an outdated open pin to return to its saved view and
 pick a replacement for its first target. The other targets, thread, and replies
 stay together. **Cancel** or Escape leaves the saved target in place.
 
-Published feedback includes the target's accessible name, role, landmark, and
-selection viewport when available. These details also travel with a pin whose
-screenshot failed.
+Published feedback includes a breadcrumb such as `Billing › button “Save”`
+when the page provides the names. It also includes the target's accessible
+name, role, landmark, and selection viewport when available. The breadcrumb
+and these details travel with the pin even if its screenshot failed.
 
 ## Commenting on an area
 

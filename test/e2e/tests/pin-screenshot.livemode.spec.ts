@@ -64,6 +64,18 @@ test.describe('pin screenshots', () => {
     await setPayLabel(request, 'Pay now');
   });
 
+  test('published breadcrumbs distinguish matching buttons in different sections', async ({ page, request }) => {
+    await pinOn(page, '/step-recording', '#save-billing', 'Check billing');
+    await pinOn(page, '/step-recording', '#save-shipping', 'Check shipping');
+    const response = await publishFixtureReview(request);
+    await expect(response).toBeOK();
+    const { batch } = await response.json();
+    expect(batch.comments).toEqual(expect.arrayContaining([
+      expect.objectContaining({ body: 'Check billing', pin: expect.objectContaining({ breadcrumb: 'Billing › button “Save”' }) }),
+      expect.objectContaining({ body: 'Check shipping', pin: expect.objectContaining({ breadcrumb: 'Shipping › button “Save”' }) }),
+    ]));
+  });
+
   test('a pin on a modern-CSS page stores a PNG with the element boxed in red', async ({ page, request }) => {
     await pinOn(page, '/modern', '#pay', 'Pay button too small');
     const pin = await savedPin(request, '/modern', 'Pay button too small');

@@ -109,6 +109,8 @@ const stepRecordingHTML = `<!doctype html>
     <label>Private value <input type="password" id="private-field" autofocus></label>
     <form method="dialog"><button>Close</button></form>
   </dialog>
+  <section aria-label="Billing"><button id="save-billing">Save</button></section>
+  <section aria-label="Shipping"><button id="save-shipping">Save</button></section>
   <script>
     document.getElementById('open-dialog').addEventListener('click', function () {
       document.getElementById('sample-dialog').showModal();
