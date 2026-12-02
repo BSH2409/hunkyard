@@ -254,7 +254,7 @@ test('records and attaches explicit Browse steps in HTML Preview', async ({ page
   await page.getByRole('button', { name: 'Comment', exact: true }).click();
   const card = page.locator('.comment-card').filter({ hasText: 'Check the trial button.' });
   await card.getByText('Recorded steps', { exact: true }).press('Enter');
-  await expect(card.getByText('Click · button', { exact: true })).toBeVisible();
+  await expect(card.getByText('Click · Start trial', { exact: true })).toBeVisible();
 });
 
 test('opens mapped source and preserves the pin when its mapping disappears', async ({ page, playwright }) => {

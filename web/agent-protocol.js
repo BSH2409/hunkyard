@@ -50,8 +50,14 @@
   const MESSAGE_TYPES = Object.freeze({ ...A2C, ...C2A });
   const STEP_RECORDING = Object.freeze({ durationMs: 30_000, maxSteps: 50 });
   const STEP_ACTIONS = ['Click', 'Focus', 'Tab', 'Enter', 'Escape'];
-  const STEP_TARGETS = ['dialog opener', 'dialog button', 'dialog', 'button', 'link',
-    'password field', 'text field', 'form control', 'page'];
+  const LABELED_STEP_TARGETS = ['dialog opener', 'dialog button', 'button', 'link'];
+  const STEP_TARGETS = [...LABELED_STEP_TARGETS, 'dialog', 'password field', 'text field', 'form control', 'page'];
+
+  function validStepLabel(target, label) {
+    return LABELED_STEP_TARGETS.includes(target) && typeof label === 'string' &&
+      label.length <= 120 && Array.from(label).length <= 60 && label.trim() === label &&
+      /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} &'’(),+_–—-]*$/u.test(label);
+  }
 
   function isFiniteNumber(n) { return typeof n === 'number' && Number.isFinite(n); }
   function isString(v) { return typeof v === 'string'; }
@@ -66,7 +72,8 @@
         return { ok: true };
       case A2C.RECORDED_STEP:
         return { ok: Number.isSafeInteger(msg.recording_id) && msg.recording_id > 0 &&
-          STEP_ACTIONS.includes(msg.action) && STEP_TARGETS.includes(msg.target) };
+          STEP_ACTIONS.includes(msg.action) && STEP_TARGETS.includes(msg.target) &&
+          (msg.label === undefined || validStepLabel(msg.target, msg.label)) };
       case C2A.SET_STEP_RECORDING:
         return { ok: Number.isSafeInteger(msg.recording_id) && msg.recording_id > 0 &&
           Number.isSafeInteger(msg.until) && msg.until >= 0 };
@@ -258,5 +265,5 @@
     }
   }
 
-  return { MESSAGE_TYPES, A2C, C2A, STEP_RECORDING, validateMessage };
+  return { MESSAGE_TYPES, A2C, C2A, STEP_RECORDING, validStepLabel, validateMessage };
 });

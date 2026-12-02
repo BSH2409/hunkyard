@@ -111,6 +111,8 @@ const stepRecordingHTML = `<!doctype html>
   </dialog>
   <section aria-label="Billing"><button id="save-billing">Save</button></section>
   <section aria-label="Shipping"><button id="save-shipping">Save</button></section>
+  <a href="#fixture-secret">Domain registry</a>
+  <a href="#lookup">example.com?token=fixture-secret</a>
   <script>
     document.getElementById('open-dialog').addEventListener('click', function () {
       document.getElementById('sample-dialog').showModal();

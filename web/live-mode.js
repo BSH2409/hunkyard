@@ -1080,7 +1080,7 @@
   function handleRecordedStep(message) {
     if (!stepRecording || message.recording_id !== stepRecording.id) return;
     if (Date.now() >= stepRecording.until) { finishStepRecording(); return; }
-    stepRecording.steps.push({ action: message.action, target: message.target });
+    stepRecording.steps.push({ action: message.action, target: message.target, label: message.label });
     if (stepRecording.steps.length >= window.hunkyard.agentProtocol.STEP_RECORDING.maxSteps) finishStepRecording();
   }
 

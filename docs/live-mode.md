@@ -329,8 +329,9 @@ also stops after 30 seconds, after 50 steps, or when you leave Browse.
 
 A recording with steps opens a comment draft. Expand the recording to
 review its clicks, focus changes, Tab, Enter, Escape, and page changes.
-The list uses generic target descriptions and omits typed values, page
-text, URLs, and network traffic.
+The list includes short labels for links and buttons when available. Form
+fields and other targets use generic descriptions. Recordings omit typed
+values, URL destinations, URL-like labels, and network traffic.
 
 Write your comment and choose **Choose element** or **Draw area** to pin it.
 Use **Record more** to add up to four recordings to one comment. Remove a

@@ -87,26 +87,33 @@
       if (!['Click', 'Focus', 'Tab', 'Enter', 'Escape'].includes(action)) return;
       var element = event.target;
       if (element.closest && element.closest('#hunkyard-marker-root, #hunkyard-agent-overlay')) return;
-      postToParent({ type: A2C.RECORDED_STEP, recording_id: id, action: action, target: stepTarget(element) });
+      var target = recordedStepTarget(element);
+      postToParent({ type: A2C.RECORDED_STEP, recording_id: id, action: action, target: target.kind, label: target.label });
       if (++count >= protocol.STEP_RECORDING.maxSteps) stop();
     }
     stopStepRecording = stop;
     events.forEach(function (type) { document.addEventListener(type, capture, { capture: true, passive: true }); });
   }
 
-  function stepTarget(element) {
-    if (!element.closest) return 'page';
-    var control = element.closest('button, a[href], input, textarea, select, [contenteditable="true"], [role="button"]');
+  function recordedStepTarget(element) {
+    if (!element.closest) return { kind: 'page' };
+    var control = element.closest('button, a[href], input, textarea, select, [contenteditable="true"], [role="button"], [role="link"]');
     var inDialog = !!element.closest('dialog, [role="dialog"]');
-    if (!control) return inDialog ? 'dialog' : 'page';
-    if (control.matches('button, [role="button"]')) {
-      if (control.getAttribute('aria-haspopup') === 'dialog') return 'dialog opener';
-      return inDialog ? 'dialog button' : 'button';
+    if (!control) return { kind: inDialog ? 'dialog' : 'page' };
+    if (control.matches('button, [role="button"], a[href], [role="link"]')) {
+      var kind = control.matches('a[href], [role="link"]') ? 'link' :
+        control.getAttribute('aria-haspopup') === 'dialog' ? 'dialog opener' : inDialog ? 'dialog button' : 'button';
+      var label;
+      if (!element.isContentEditable && !control.isContentEditable &&
+          !control.matches('input, textarea, select') && !control.querySelector('input, textarea, select, [contenteditable]')) {
+        var name = (control.getAttribute('aria-label') || control.innerText || '').replace(/\s+/g, ' ').trim();
+        if (protocol.validStepLabel(kind, name)) label = name;
+      }
+      return { kind: kind, label: label };
     }
-    if (control.matches('a')) return 'link';
-    if (control.matches('input[type="password"]')) return 'password field';
-    if (control.matches('textarea, [contenteditable="true"], input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="tel"], input[type="url"]')) return 'text field';
-    return 'form control';
+    if (control.matches('input[type="password"]')) return { kind: 'password field' };
+    if (control.matches('textarea, [contenteditable="true"], input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="tel"], input[type="url"]')) return { kind: 'text field' };
+    return { kind: 'form control' };
   }
 
   // Captures the page as it was when the element was picked; the review page

@@ -21,6 +21,11 @@ test('step recording accepts only bounded controls and safe action and target la
   assert.equal(validateMessage({ ...step, action: 'Typed letter' }).ok, false);
   assert.equal(validateMessage({ ...step, target: '#private-field' }).ok, false);
   assert.equal(validateMessage({ ...step, recording_id: 0 }).ok, false);
+  assert.equal(validateMessage({ ...step, label: 'Password' }).ok, false);
+  const link = { ...step, action: 'Click', target: 'link' };
+  assert.equal(validateMessage({ ...link, label: 'Données & paramètres' }).ok, true);
+  assert.equal(validateMessage({ ...link, label: 'https://example.com/?token=secret' }).ok, false);
+  assert.equal(validateMessage({ ...link, label: 'x'.repeat(61) }).ok, false);
 });
 
 test('agent-error requires kind and message', () => {

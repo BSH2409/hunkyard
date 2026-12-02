@@ -36,15 +36,19 @@ test('reviews an opt-in modal dismissal trace without recording typed values', a
   await field.pressSequentially('typed-secret');
   await field.press('Escape');
   await expect(dialog).toBeHidden();
+  await frame.getByRole('link', { name: 'Domain registry' }).click();
+  await frame.getByRole('link', { name: 'example.com?token=fixture-secret' }).click();
   await page.getByRole('button', { name: 'Stop recording', exact: true }).click();
   const draft = page.getByRole('dialog', { name: 'New live pin' });
   await draft.getByText(/^Recording 1 · /).click();
   await expect(draft.getByRole('listitem')).toContainText([
-    'Click · dialog opener',
+    'Click · Open sample dialog',
     'Focus · password field',
     'Escape · password field',
+    'Click · Domain registry',
+    'Click · link',
   ]);
-  await expect(draft).not.toContainText(/typed-secret|fixture-secret|private-field|Open sample dialog/);
+  await expect(draft).not.toContainText(/typed-secret|fixture-secret|private-field|Private value/);
   await draft.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(draft).toBeHidden();
   await expect(record).toBeFocused();
@@ -76,6 +80,7 @@ test('publishes two recordings on one comment and keeps its target when recordin
   const [saved] = await (await request.get('/api/file/comments?path=%2Fstep-recording')).json();
   expect(saved.dom_anchor.css_selector).toBe('#open-dialog');
   expect(saved.step_recordings).toHaveLength(2);
+  expect(saved.step_recordings[0]).toContainEqual({ action: 'Click', target: 'dialog opener', label: 'Open sample dialog' });
   expect(saved.step_recordings[0]).toContainEqual({ action: 'Escape', target: 'password field' });
   expect(JSON.stringify(saved.step_recordings)).not.toMatch(/typed-secret|fixture-secret|private-field/);
 
@@ -141,6 +146,8 @@ test('rejects sensitive or malformed recordings', async ({ request }) => {
     { step_recordings: [safe, []] },
     { step_recordings: Array(5).fill(safe) },
     { recorded_steps: safe, step_recordings: [safe] },
+    { recorded_steps: [{ action: 'Click', target: 'link', label: 'https://example.com/?token=fixture-secret' }] },
+    { step_recordings: [safe, [{ action: 'Focus', target: 'password field', label: 'Private value' }]] },
   ]) {
     const response = await request.post('/api/file/comments?path=%2Fstep-recording', {
       data: { ...pin, ...recordings },

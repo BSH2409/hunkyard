@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 type Comment struct {
@@ -55,6 +56,19 @@ func (c Comment) MachineAuthored() bool { return c.Source != "" }
 type RecordedStep struct {
 	Action string `json:"action"`
 	Target string `json:"target"`
+	Label  string `json:"label,omitempty"`
+}
+
+var recordedStepLabelPattern = regexp.MustCompile(`^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} &'’(),+_–—-]*$`)
+
+func validRecordedStepLabel(target, label string) bool {
+	switch target {
+	case "link", "button", "dialog opener", "dialog button":
+		return len(label) <= 240 && utf8.RuneCountInString(label) <= 60 &&
+			strings.TrimSpace(label) == label && recordedStepLabelPattern.MatchString(label)
+	default:
+		return false
+	}
 }
 
 func ValidRecordedSteps(steps []RecordedStep) bool {
@@ -62,6 +76,9 @@ func ValidRecordedSteps(steps []RecordedStep) bool {
 		return false
 	}
 	for _, step := range steps {
+		if step.Label != "" && !validRecordedStepLabel(step.Target, step.Label) {
+			return false
+		}
 		switch step.Action {
 		case "Navigate":
 			if step.Target != "page" {

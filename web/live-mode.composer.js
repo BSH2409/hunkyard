@@ -83,7 +83,7 @@
     var list = document.createElement('ol');
     steps.forEach(function (step) {
       var item = document.createElement('li');
-      item.textContent = step.action + ' · ' + step.target;
+      item.textContent = step.action + ' · ' + (step.label || step.target);
       list.appendChild(item);
     });
     details.append(summary, list);
