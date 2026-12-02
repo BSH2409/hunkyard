@@ -730,7 +730,7 @@
     if (state.reanchorPending) endReanchor('navigation');
     if (next === 'navigate') cancelDraftTargetPicking();
     state.mode = next;
-    if (next !== 'navigate') stopStepRecording();
+    if (next !== 'navigate') finishStepRecording();
     updateStepRecordingControl();
     postToAgent({ type: 'set-mode', value: next });
     // Also flip marker tabindex so Tab does not jump into the iframe
@@ -1000,15 +1000,18 @@
   var stepRecordingID = 0;
   var stepRecordingTimer;
   var recordStepsButton;
+  var recordingPanelClose;
+
+  var MAX_STEP_RECORDINGS = 4;
 
   function updateStepRecordingControl() {
     if (!recordStepsButton) return;
-    recordStepsButton.hidden = !stepRecording && state.mode !== 'navigate';
+    if (stepRecording && recordStepsButton.parentNode !== els.modeToggle.parentNode) els.modeToggle.after(recordStepsButton);
+    if (!stepRecording && recordStepsButton.parentNode !== recordingPanelClose.parentNode) recordingPanelClose.before(recordStepsButton);
+    recordStepsButton.hidden = !stepRecording && (state.mode !== 'navigate' || !!targetEdit || draftStepRecordings.length > 0);
     recordStepsButton.disabled = !stepRecording && !state.agentReady;
-    recordStepsButton.textContent = stepRecording
-      ? (stepRecording.until ? 'Stop recording' : 'Preview steps')
-      : 'Record steps';
-    recordStepsButton.toggleAttribute('data-recording', !!(stepRecording && stepRecording.until));
+    recordStepsButton.textContent = stepRecording ? 'Stop recording' : 'Record steps';
+    recordStepsButton.toggleAttribute('data-recording', !!stepRecording);
   }
 
   function syncStepRecording() {
@@ -1017,96 +1020,80 @@
     });
   }
 
-  function stopStepRecording() {
-    if (!stepRecording || !stepRecording.until) return;
+  function startStepRecording() {
+    if (stepRecording || !state.agentReady || targetEdit ||
+        draftStepRecordings.length >= MAX_STEP_RECORDINGS || (composerInFlight && composerInFlight.busy())) return;
+    setMode('navigate');
+    var duration = window.hunkyard.agentProtocol.STEP_RECORDING.durationMs;
+    stepRecording = { id: ++stepRecordingID, until: Date.now() + duration, steps: [] };
+    stepRecordingTimer = setTimeout(finishStepRecording, duration);
+    ensureComposerHost().hidden = true;
+    if (panelCtl && state.commentsPanelOpen && window.matchMedia('(max-width: 900px)').matches) {
+      panelCtl.applyCommentsPanelOpen(false);
+    }
+    syncStepRecording();
+    updateStepRecordingControl();
+    announce('Recording steps');
+  }
+
+  function takeRecordedSteps() {
+    if (!stepRecording) return;
     clearTimeout(stepRecordingTimer);
     stepRecording.until = 0;
     syncStepRecording();
+    var steps = stepRecording.steps;
+    stepRecording = null;
+    ensureComposerHost().hidden = false;
     updateStepRecordingControl();
-    refreshDraftRecordedSteps();
+    return steps;
   }
 
-  function discardStepRecording() {
-    if (!stepRecording) return;
-    stopStepRecording();
-    stepRecording = null;
+  function finishStepRecording(focusDraft) {
+    var steps = takeRecordedSteps();
+    if (!steps) return;
+    var host = ensureComposerHost();
+    if (steps.length) draftStepRecordings.push(steps);
+    if (!steps.length && !host.dataset.active) {
+      showToast('No steps recorded.');
+      return;
+    }
+    if (!state.commentsPanelOpen && panelCtl) panelCtl.applyCommentsPanelOpen(true);
+    if (!host.dataset.active) {
+      host.innerHTML = window.hunkyard.live.composer.renderComposerHTML(null);
+      host.dataset.active = '1';
+      bindNewComposer(host, null);
+    } else {
+      refreshDraftRecordings();
+    }
+    refreshComposerThreadChoice();
     updateStepRecordingControl();
-    refreshDraftRecordedSteps();
-    var preview = document.querySelector('.hunkyard-live-step-preview[open]');
-    if (preview) preview.close();
+    if (focusDraft) host.querySelector('.hunkyard-live-composer-body').focus();
+    announce(steps.length ? 'Recording added to comment draft' : 'No steps recorded');
   }
 
   function clearPageRecordings() {
-    discardStepRecording();
-    draftRecordedSteps = [];
-    refreshDraftRecordedSteps();
+    takeRecordedSteps();
+    draftStepRecordings = [];
+    refreshDraftRecordings();
   }
 
   function handleRecordedStep(message) {
-    if (!stepRecording || !stepRecording.until || message.recording_id !== stepRecording.id) return;
-    if (Date.now() >= stepRecording.until) { stopStepRecording(); return; }
+    if (!stepRecording || message.recording_id !== stepRecording.id) return;
+    if (Date.now() >= stepRecording.until) { finishStepRecording(); return; }
     stepRecording.steps.push({ action: message.action, target: message.target });
-    if (stepRecording.steps.length >= window.hunkyard.agentProtocol.STEP_RECORDING.maxSteps) stopStepRecording();
+    if (stepRecording.steps.length >= window.hunkyard.agentProtocol.STEP_RECORDING.maxSteps) finishStepRecording();
   }
 
   registerInstaller(function installStepRecording() {
-    var close = els.commentsPanel && els.commentsPanel.querySelector('.comments-panel-close');
-    if (!close) return;
+    recordingPanelClose = els.commentsPanel && els.commentsPanel.querySelector('.comments-panel-close');
+    if (!els.modeToggle || !recordingPanelClose) return;
     recordStepsButton = document.createElement('button');
     recordStepsButton.type = 'button';
     recordStepsButton.className = 'btn btn-sm hunkyard-live-step-control';
-    close.before(recordStepsButton);
-    var preview = document.createElement('dialog');
-    preview.className = 'hunkyard-live-tool-dialog hunkyard-live-step-preview';
-    preview.setAttribute('aria-labelledby', 'liveStepHeading');
-    preview.innerHTML = '<h2 id="liveStepHeading">Recorded steps</h2><p>No steps recorded.</p><ol></ol>' +
-      '<div class="hunkyard-live-tool-actions"><button type="button" class="btn" data-discard>Discard</button>' +
-      '<button type="button" class="btn" autofocus>Close</button>' +
-      '<button type="button" class="btn btn-primary" data-attach-steps hidden>Attach steps</button></div>';
-    document.body.appendChild(preview);
-    preview.querySelector('[data-discard]').addEventListener('click', discardStepRecording);
-    preview.querySelector('[autofocus]').addEventListener('click', function () { preview.close(); });
-    var attach = preview.querySelector('[data-attach-steps]');
-    var previewOpener;
-    function canAttachSteps() {
-      return stepRecording && stepRecording.steps.length && composerAnchor && !targetEdit &&
-        !draftRecordedSteps.length && !(composerInFlight && composerInFlight.busy());
-    }
-    attach.addEventListener('click', function () {
-      if (!canAttachSteps()) return;
-      draftRecordedSteps = stepRecording.steps;
-      previewOpener = document.querySelector('.hunkyard-live-composer-body');
-      discardStepRecording();
-      refreshComposerThreadChoice();
-    });
-    preview.addEventListener('close', function () {
-      preview.querySelector('ol').replaceChildren();
-      if (previewOpener && previewOpener.isConnected && previewOpener.getClientRects().length) previewOpener.focus();
-      else if (!recordStepsButton.hidden) recordStepsButton.focus();
-    });
+    recordingPanelClose.before(recordStepsButton);
     recordStepsButton.addEventListener('click', function () {
-      if (!stepRecording) {
-        if (state.mode !== 'navigate' || !state.agentReady) return;
-        var duration = window.hunkyard.agentProtocol.STEP_RECORDING.durationMs;
-        stepRecording = { id: ++stepRecordingID, until: Date.now() + duration, steps: [] };
-        stepRecordingTimer = setTimeout(stopStepRecording, duration);
-        syncStepRecording();
-        updateStepRecordingControl();
-        return;
-      }
-      previewOpener = document.activeElement;
-      stopStepRecording();
-      var list = preview.querySelector('ol');
-      list.replaceChildren();
-      stepRecording.steps.forEach(function (step) {
-        var item = document.createElement('li');
-        item.textContent = step.action + ' · ' + step.target;
-        list.appendChild(item);
-      });
-      list.hidden = !stepRecording.steps.length;
-      preview.querySelector('p').hidden = !list.hidden;
-      attach.hidden = !canAttachSteps();
-      preview.showModal();
+      if (stepRecording) finishStepRecording(true);
+      else startStepRecording();
     });
     window.addEventListener('pagehide', clearPageRecordings);
     updateStepRecordingControl();
@@ -1191,8 +1178,13 @@
       return false;
     }
 
+    if (stepRecording) {
+      showToast('Stop recording before submitting the review.');
+      recordStepsButton.focus();
+      return false;
+    }
     var pinDraft = document.querySelector('.hunkyard-live-composer-body');
-    if (pinDraft && !pinDraft.value.trim()) pinDraft = null;
+    if (pinDraft && !pinDraft.value.trim() && !draftStepRecordings.length) pinDraft = null;
     var replyEdit = Array.from(document.querySelectorAll('.hunkyard-live-reply-edit-textarea')).find(function (textarea) {
       return textarea.value.trim() !== textarea.defaultValue.trim();
     });
@@ -2117,7 +2109,7 @@
   var composerAnchor = null;
   var draftTargets = [];
   var draftRelatedThreadIDs = [];
-  var draftRecordedSteps = [];
+  var draftStepRecordings = [];
   var targetEdit = null;
   var pickingDraftTarget = false;
   var draftPickerHidPanel = false;
@@ -2138,7 +2130,7 @@
     var summary = choice.querySelector('.hunkyard-live-composer-thread-summary');
     var replyBtn = host.querySelector('.hunkyard-live-composer-reply');
     var saveBtn = host.querySelector('.hunkyard-live-composer-save');
-    var threads = draftTargets.length || draftRelatedThreadIDs.length || draftRecordedSteps.length || composerAnchor.area ? [] :
+    var threads = draftTargets.length || draftRelatedThreadIDs.length || draftStepRecordings.length || composerAnchor.area ? [] :
       window.hunkyard.live.composer.matchingOpenThreads(state.comments || [], composerAnchor);
     var options = threads.map(function (thread) {
       var preview = (thread.body || '').replace(/\s+/g, ' ').trim();
@@ -2187,22 +2179,37 @@
     else draftMod.saveDraft(activeComposerKey, data);
   }
 
-  function refreshDraftRecordedSteps() {
+  function refreshDraftRecordings() {
     var row = document.querySelector('.hunkyard-live-draft-steps');
     if (!row) return;
-    var attached = draftRecordedSteps.length;
-    var canReview = !attached && stepRecording && !stepRecording.until && stepRecording.steps.length;
     var saving = !!(composerInFlight && composerInFlight.busy());
-    row.hidden = !(attached || canReview);
-    var count = row.querySelector('span');
-    count.hidden = !attached;
-    count.textContent = attached + ' recorded ' + (attached === 1 ? 'step' : 'steps');
-    var review = row.querySelector('[data-review-steps]');
-    review.hidden = !canReview;
-    review.disabled = saving;
-    var remove = row.querySelector('[data-remove-steps]');
-    remove.hidden = !attached;
-    remove.disabled = saving;
+    var list = row.querySelector('[data-step-recordings]');
+    list.replaceChildren();
+    draftStepRecordings.forEach(function (steps, index) {
+      var item = document.createElement('div');
+      item.className = 'hunkyard-live-draft-recording';
+      var details = window.hunkyard.live.composer.renderStepRecording(steps, index + 1);
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn btn-sm';
+      remove.textContent = 'Remove';
+      remove.setAttribute('aria-label', 'Remove recording ' + (index + 1));
+      remove.disabled = saving;
+      remove.addEventListener('click', function () {
+        draftStepRecordings.splice(index, 1);
+        refreshDraftRecordings();
+        refreshComposerThreadChoice();
+        ensureComposerHost().querySelector('.hunkyard-live-composer-body').focus();
+      });
+      item.append(details, remove);
+      list.appendChild(item);
+    });
+    var record = row.querySelector('[data-record-more]');
+    var full = draftStepRecordings.length >= MAX_STEP_RECORDINGS;
+    record.textContent = full ? 'Recording limit reached' : draftStepRecordings.length ? 'Record more' : 'Record steps';
+    record.disabled = saving || !state.agentReady || full;
+    row.hidden = !!composerAnchor && !draftStepRecordings.length;
+    updateStepRecordingControl();
   }
 
   function refreshDraftThreadLinks() {
@@ -2385,18 +2392,20 @@
   }
 
   function closeComposer(restoreFocus) {
+    takeRecordedSteps();
     pinShots.close(composerSelectionId);
     var previousEdit = targetEdit;
     targetEdit = null;
     releaseDraftTargets();
     draftRelatedThreadIDs = [];
-    draftRecordedSteps = [];
+    draftStepRecordings = [];
     var selectionId = composerSelectionId;
     composerSelectionId = null;
     composerAnchor = null;
     if (activeComposerKey) { draftMod.clearDraft(activeComposerKey); activeComposerKey = null; }
     var h = document.querySelector('.hunkyard-live-composer-host');
     if (h) { h.innerHTML = ''; delete h.dataset.active; }
+    updateStepRecordingControl();
     // Drop the sustained outline on the captured element.
     try {
       postToAgent(restoreFocus && selectionId
@@ -2407,6 +2416,8 @@
       var button = previousEdit.button.isConnected ? previousEdit.button :
         document.querySelector('.hunkyard-live-edit-targets-btn[data-pin-id="' + CSS.escape(previousEdit.pinId) + '"]');
       if (button) button.focus();
+    } else if (restoreFocus && !selectionId && recordStepsButton && !recordStepsButton.hidden) {
+      recordStepsButton.focus();
     }
     // Intentional: do not change state.mode here — keep Pin mode for rapid pinning.
   }
@@ -2427,7 +2438,8 @@
     if (!button) return;
     var pin = lookupPin(button.dataset.pinId);
     if (!pin || !pin.dom_anchor) return;
-    if (composerAnchor || state.reanchorPending || (composerInFlight && composerInFlight.busy())) {
+    if (document.querySelector('.hunkyard-live-composer-host[data-active]') || stepRecording ||
+        state.reanchorPending || (composerInFlight && composerInFlight.busy())) {
       showToast('Finish or cancel the active editor before editing a target list.');
       return;
     }
@@ -2445,6 +2457,7 @@
     };
     host.innerHTML = window.hunkyard.live.composer.renderComposerHTML(composerAnchor, true);
     host.dataset.active = '1';
+    updateStepRecordingControl();
     bindDraftTargetPicker(host);
     host.querySelector('.hunkyard-live-composer-cancel').addEventListener('click', function () { closeComposer(true); });
     host.querySelector('.hunkyard-live-composer-save').addEventListener('click', saveTargetEdits);
@@ -2543,7 +2556,7 @@
     savingSelectionId = selectionId;
     var targetsToSave = draftTargets.slice();
     var relatedThreadIDs = draftRelatedThreadIDs.slice();
-    var recordedSteps = draftRecordedSteps.slice();
+    var recordings = draftStepRecordings.slice();
     if (pickingDraftTarget || targetsToSave.length) {
       stopDraftTargetPicking();
       refreshDraftTargets();
@@ -2554,7 +2567,7 @@
     if (parentBtn) parentBtn.disabled = true;
     refreshComposerThreadChoice();
     refreshDraftThreadLinks();
-    refreshDraftRecordedSteps();
+    refreshDraftRecordings();
     try {
       if (replyThread) {
         var replyPath = commentStoragePath(replyThread);
@@ -2576,7 +2589,8 @@
       })));
       var pin = Object.assign({ start_line: 0, end_line: 0, start_new_thread: true, body: body, dom_anchor: domAnchor, author: (state.config && state.config.author) || '' }, shots[0]);
       if (relatedThreadIDs.length) pin.related_thread_ids = relatedThreadIDs;
-      if (recordedSteps.length) pin.recorded_steps = recordedSteps;
+      if (recordings.length === 1) pin.recorded_steps = recordings[0];
+      if (recordings.length > 1) pin.step_recordings = recordings;
       if (targetsToSave.length) {
         pin.additional_targets = additionalAnchors.map(function (anchor, index) {
           return Object.assign({ dom_anchor: anchor }, shots[index + 1]);
@@ -2609,7 +2623,7 @@
         refreshDraftTargets();
         refreshComposerThreadChoice();
         refreshDraftThreadLinks();
-        refreshDraftRecordedSteps();
+        refreshDraftRecordings();
       }
       if (composerSelectionId !== selectionId) {
         targetsToSave.forEach(function (target) { pinShots.close(target.selectionId); });
@@ -2768,6 +2782,12 @@
       return;
     }
     if (targetEdit) return;
+    var pendingDraft = !composerAnchor && host.dataset.active;
+    var draftBody = pendingDraft ? host.querySelector('.hunkyard-live-composer-body').value : '';
+    if (composerAnchor && draftStepRecordings.length && !parentOf) {
+      showToast('Use Add target or finish this comment first.');
+      return;
+    }
     var composer = window.hunkyard.live.composer;
     var targetLabel = composer.chipLabel(domAnchor);
     if (parentOf) {
@@ -2779,7 +2799,7 @@
     } else {
       releaseDraftTargets();
       draftRelatedThreadIDs = [];
-      draftRecordedSteps = [];
+      if (!pendingDraft) draftStepRecordings = [];
       host.innerHTML = composer.renderComposerHTML(domAnchor);
     }
     host.dataset.active = '1';
@@ -2801,87 +2821,92 @@
       if (ta) ta.focus();
       return;
     }
-    parentBtn.addEventListener('click', function () {
+    bindNewComposer(host, domAnchor, draftBody);
+    updateStepRecordingControl();
+    ta.focus();
+  }
+
+  function bindNewComposer(host, domAnchor, draftBody) {
+    var ta = host.querySelector('.hunkyard-live-composer-body');
+    host.querySelector('[data-record-more]').addEventListener('click', startStepRecording);
+    refreshDraftRecordings();
+    host.querySelector('.hunkyard-live-composer-cancel').addEventListener('click', function () { closeComposer(true); });
+    ta.addEventListener('keydown', function (e) {
+      if (e.isComposing) return;
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && composerAnchor) {
+        e.preventDefault();
+        var reply = host.querySelector('.hunkyard-live-composer-reply');
+        if (reply.hidden) saveComposer(false);
+        else {
+          var threadSelect = host.querySelector('.hunkyard-live-composer-thread select');
+          (threadSelect.hidden ? reply : threadSelect).focus();
+        }
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if ((ta.value.trim() || draftStepRecordings.length) && !window.confirm('Discard pin?')) return;
+        closeComposer(true);
+      }
+    });
+    if (!domAnchor) {
+      host.querySelectorAll('[data-recording-target]').forEach(function (button) {
+        button.addEventListener('click', function () {
+          if (!state.agentReady) {
+            showToast('Wait for the page to connect before choosing a target.');
+            return;
+          }
+          setMode(button.dataset.recordingTarget);
+          if (panelCtl && window.matchMedia('(max-width: 900px)').matches) {
+            panelCtl.applyCommentsPanelOpen(false);
+          }
+          if (els.iframe) els.iframe.focus();
+        });
+      });
+      return;
+    }
+    host.querySelector('.hunkyard-live-composer-parent').addEventListener('click', function () {
       if (composerSelectionId) postToAgent({ type: 'select-parent', selection_id: composerSelectionId });
     });
     bindDraftTargetPicker(host);
-    if (ta) {
-      host.querySelector('[data-review-steps]').addEventListener('click', function () { recordStepsButton.click(); });
-      host.querySelector('[data-remove-steps]').addEventListener('click', function () {
-        draftRecordedSteps = [];
-        refreshDraftRecordedSteps();
-        refreshComposerThreadChoice();
-        ta.focus();
-      });
-      refreshDraftRecordedSteps();
-      if (window.hunkyard && window.hunkyard.shared && window.hunkyard.shared.attachImageUploads) {
-        window.hunkyard.shared.attachImageUploads(ta);
-      }
-      // Restore draft if one exists for this element.
-      activeComposerKey = composerDraftKey(domAnchor);
-      var existing = draftMod.loadDraft(activeComposerKey);
-      if (existing && existing.body) { ta.value = existing.body; }
-      if (existing && Array.isArray(existing.relatedThreadIDs)) {
-        draftRelatedThreadIDs = existing.relatedThreadIDs.slice(0, MAX_RELATED_THREADS);
-      }
-      var linkThread = host.querySelector('.hunkyard-live-link-thread');
-      var picker = host.querySelector('.hunkyard-live-draft-links select');
-      linkThread.addEventListener('click', function () {
-        picker.hidden = !picker.hidden;
-        refreshDraftThreadLinks();
-        if (!picker.hidden) picker.focus();
-      });
-      picker.addEventListener('change', function () {
-        if (!picker.value || draftRelatedThreadIDs.includes(picker.value)) return;
-        draftRelatedThreadIDs.push(picker.value);
-        picker.hidden = true;
-        saveComposerDraft(true);
-        refreshComposerThreadChoice();
-        refreshDraftThreadLinks();
-        (linkThread.disabled ? ta : linkThread).focus();
-      });
+    if (shared.attachImageUploads) shared.attachImageUploads(ta);
+    activeComposerKey = composerDraftKey(domAnchor);
+    var existing = draftMod.loadDraft(activeComposerKey);
+    var existingBody = (existing && existing.body) || '';
+    ta.value = draftBody && existingBody && existingBody !== draftBody
+      ? existingBody + '\n\n' + draftBody : draftBody || existingBody;
+    if (existing && Array.isArray(existing.relatedThreadIDs)) {
+      draftRelatedThreadIDs = existing.relatedThreadIDs.slice(0, MAX_RELATED_THREADS);
+    }
+    var linkThread = host.querySelector('.hunkyard-live-link-thread');
+    var picker = host.querySelector('.hunkyard-live-draft-links select');
+    linkThread.addEventListener('click', function () {
+      picker.hidden = !picker.hidden;
+      refreshDraftThreadLinks();
+      if (!picker.hidden) picker.focus();
+    });
+    picker.addEventListener('change', function () {
+      if (!picker.value || draftRelatedThreadIDs.includes(picker.value)) return;
+      draftRelatedThreadIDs.push(picker.value);
+      picker.hidden = true;
+      saveComposerDraft(true);
       refreshComposerThreadChoice();
       refreshDraftThreadLinks();
-      var routeConsent = host.querySelector('.hunkyard-live-composer-route input');
-      if (existing && Array.isArray(existing.targets)) {
-        draftTargets = existing.targets.slice(0, MAX_PIN_TARGETS - 1).map(function (anchor) {
-          return { dom_anchor: anchor };
-        });
-        routeConsent.checked = !!existing.routeConsent;
-      }
-      routeConsent.addEventListener('change', function () { saveComposerDraft(true); });
-      if (draftTargets.length) refreshDraftTargets();
-      ta.addEventListener('input', function () { saveComposerDraft(false); });
-      ta.focus();
-      ta.addEventListener('keydown', function (e) {
-        // Don't intercept while an IME composition is in progress.
-        if (e.isComposing) return;
-        // Cmd/Ctrl+Enter saves.
-        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-          e.preventDefault();
-          var reply = host.querySelector('.hunkyard-live-composer-reply');
-          if (reply.hidden) saveComposer(false);
-          else {
-            var threadSelect = host.querySelector('.hunkyard-live-composer-thread select');
-            (threadSelect.hidden ? reply : threadSelect).focus();
-          }
-          return;
-        }
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          var dirty = ta.value.trim().length > 0;
-          if (dirty) {
-            var ok = window.confirm('Discard pin?');
-            if (!ok) return;
-          }
-          closeComposer(true);
-        }
+      (linkThread.disabled ? ta : linkThread).focus();
+    });
+    refreshComposerThreadChoice();
+    refreshDraftThreadLinks();
+    var routeConsent = host.querySelector('.hunkyard-live-composer-route input');
+    if (existing && Array.isArray(existing.targets)) {
+      draftTargets = existing.targets.slice(0, MAX_PIN_TARGETS - 1).map(function (anchor) {
+        return { dom_anchor: anchor };
       });
+      routeConsent.checked = !!existing.routeConsent;
     }
-    var cancelBtn = host.querySelector('.hunkyard-live-composer-cancel');
-    if (cancelBtn) cancelBtn.addEventListener('click', function () { closeComposer(true); });
-    var saveBtn = host.querySelector('.hunkyard-live-composer-save');
-    saveBtn.addEventListener('click', function () { saveComposer(false); });
+    routeConsent.addEventListener('change', function () { saveComposerDraft(true); });
+    if (draftTargets.length) refreshDraftTargets();
+    ta.addEventListener('input', function () { saveComposerDraft(false); });
+    if (draftBody) saveComposerDraft(true);
+    host.querySelector('.hunkyard-live-composer-save').addEventListener('click', function () { saveComposer(false); });
     host.querySelector('.hunkyard-live-composer-reply').addEventListener('click', function () { saveComposer(true); });
     host.querySelector('.hunkyard-live-composer-thread select').addEventListener('change', refreshComposerThreadChoice);
   }
@@ -2981,8 +3006,9 @@
     state.agentConnectionState = 'ready';
     if (connectionCtl) connectionCtl.setReady();
     if (_sender) _sender.markReady();
-    if (stepRecording && stepRecording.until) syncStepRecording();
+    if (stepRecording) syncStepRecording();
     updateStepRecordingControl();
+    refreshDraftRecordings();
     // Now that the agent is listening, enable the Pin toggle.
     updateConnectionUI();
     // After a round transition the iframe reloads and the new agent starts

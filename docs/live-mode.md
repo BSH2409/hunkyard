@@ -323,20 +323,20 @@ to the captured layout when the review viewport changes.
 
 ## Recording steps
 
-In Browse mode, choose **Record steps** in Comments. The recording stops
-after 30 seconds, 50 steps, or when you leave Browse. Choose **Stop recording**
-to review it immediately, or **Preview steps** after it stops. **Discard**
-clears the recording.
+In Browse mode, choose **Record steps** in Comments and reproduce the issue.
+Choose **Stop recording** in the review toolbar when you finish. The capture
+also stops after 30 seconds, after 50 steps, or when you leave Browse.
 
-The preview lists clicks, focus changes, Tab, Enter, Escape, and page changes
-using generic target descriptions. It omits typed values, page text, URLs,
-and network traffic.
+A recording with steps opens a comment draft. Expand the recording to
+review its clicks, focus changes, Tab, Enter, Escape, and page changes.
+The list uses generic target descriptions and omits typed values, page
+text, URLs, and network traffic.
 
-To share a recording, select a target for a new comment. Choose **Review
-recorded steps** in the composer, then **Attach steps**. You can remove the
-attachment before saving. Unsaved recordings stay in the current tab.
-Saving the comment keeps the ordered list with it, and publishing includes
-the steps in the feedback sent to the agent.
+Write your comment and choose **Choose element** or **Draw area** to pin it.
+Use **Record more** to add up to four recordings to one comment. Remove a
+recording independently before saving. Unsaved recordings stay in the tab
+and are cleared when you cancel the draft or reload. Saving keeps the
+recordings with the pin, and publishing includes them in agent feedback.
 
 ## Comparing visual evidence
 

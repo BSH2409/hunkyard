@@ -420,21 +420,12 @@
       if (body) body.after(links);
       else parts.card.appendChild(links);
     }
-    if (c.recorded_steps && c.recorded_steps.length) {
-      var steps = document.createElement('details');
-      steps.className = 'hunkyard-live-saved-steps';
-      var summary = document.createElement('summary');
-      summary.textContent = 'Recorded steps';
-      steps.appendChild(summary);
-      var list = document.createElement('ol');
-      c.recorded_steps.forEach(function (step) {
-        var item = document.createElement('li');
-        item.textContent = step.action + ' · ' + step.target;
-        list.appendChild(item);
-      });
-      steps.appendChild(list);
-      parts.card.appendChild(steps);
-    }
+    var recordings = c.step_recordings || (c.recorded_steps ? [c.recorded_steps] : []);
+    recordings.forEach(function (steps, index) {
+      var details = window.hunkyard.live.composer.renderStepRecording(steps, recordings.length > 1 ? index + 1 : 0);
+      details.className = 'hunkyard-live-saved-steps';
+      parts.card.appendChild(details);
+    });
     if (c.dom_anchor) {
       var copyLink = document.createElement('button');
       copyLink.type = 'button';

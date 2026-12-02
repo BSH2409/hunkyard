@@ -186,6 +186,7 @@
         JSON.stringify(c.additional_targets || []),
         JSON.stringify(c.source_targets || []),
         JSON.stringify(c.recorded_steps || []),
+        JSON.stringify(c.step_recordings || []),
         JSON.stringify((c.related_thread_ids || []).map(function (id) {
           var thread = findThread(id);
           return [id, thread && thread.pin_number];

@@ -173,6 +173,10 @@ func (s *Session) StartLivePinThread(filePath, author string, c Comment) (Commen
 	}
 	c.RelatedThreadIDs = slices.Clone(c.RelatedThreadIDs)
 	c.RecordedSteps = slices.Clone(c.RecordedSteps)
+	c.StepRecordings = slices.Clone(c.StepRecordings)
+	for i, steps := range c.StepRecordings {
+		c.StepRecordings[i] = slices.Clone(steps)
+	}
 	return s.addLivePin(filePath, author, c)
 }
 

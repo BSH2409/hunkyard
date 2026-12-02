@@ -34,18 +34,22 @@
   }
 
   function renderComposerHTML(a, editTargets) {
-    var label = chipLabel(a);
+    var unanchored = !a;
+    a = a || {};
+    var label = unanchored ? 'Choose a pin location' : chipLabel(a);
     var addTarget = '<button type="button" class="btn btn-sm hunkyard-live-add-target" aria-describedby="liveTargetHint"' +
-      (a.area ? ' hidden' : '') + '>Add target</button>';
+      (a.area || unanchored ? ' hidden' : '') + '>Add target</button>';
     return [
       '<div class="hunkyard-live-composer" role="dialog" aria-label="' + (editTargets ? 'Edit thread targets' : 'New live pin') + '">',
+        '<div class="hunkyard-live-composer-content">',
         '<div class="hunkyard-live-composer-meta">',
           '<span class="hunkyard-live-composer-chip">' + escapeHTML(label) + '</span>',
           (editTargets ? addTarget : ''),
           '<div class="hunkyard-live-draft-targets" role="group" aria-label="Additional targets" hidden></div>',
           (editTargets ? '' : addTarget),
           '<button type="button" class="btn btn-sm hunkyard-live-composer-parent" hidden>Select parent</button>',
-          (editTargets ? '' : '<button type="button" class="btn btn-sm hunkyard-live-link-thread" aria-expanded="false">Link thread</button>'),
+          (editTargets ? '' : '<button type="button" class="btn btn-sm hunkyard-live-link-thread" aria-expanded="false"' +
+            (unanchored ? ' hidden' : '') + '>Link thread</button>'),
         '</div>',
         '<div id="liveTargetHint" class="hunkyard-live-target-hint"></div>',
         (editTargets ? '' : '<textarea class="hunkyard-live-composer-body" aria-label="Live comment" placeholder="Leave a live comment… (Ctrl+Enter to submit, Escape to cancel)" rows="4"></textarea>'),
@@ -58,17 +62,33 @@
         (editTargets ? '' : '<div class="hunkyard-live-composer-thread hunkyard-live-draft-links" hidden>' +
           '<div class="hunkyard-live-draft-targets" role="group" aria-label="Linked threads" hidden></div>' +
           '<select aria-label="Related thread" hidden></select></div>'),
-        (editTargets ? '' : '<div class="hunkyard-live-draft-steps" hidden><span></span>' +
-          '<button type="button" class="btn btn-sm" data-review-steps>Review recorded steps</button>' +
-          '<button type="button" class="btn btn-sm" data-remove-steps aria-label="Remove recorded steps">Remove</button></div>'),
+        (editTargets ? '' : '<div class="hunkyard-live-draft-steps"><div data-step-recordings></div>' +
+          '<button type="button" class="btn btn-sm" data-record-more>Record steps</button></div>'),
         '<div class="hunkyard-live-composer-error" role="alert" hidden></div>',
+        '</div>',
         '<div class="hunkyard-live-composer-actions">',
           '<button type="button" class="btn btn-sm hunkyard-live-composer-cancel">Cancel</button>',
           '<button type="button" class="btn btn-sm hunkyard-live-composer-reply" hidden>Reply to thread</button>',
-          '<button type="button" class="btn btn-sm btn-primary hunkyard-live-composer-save">' + (editTargets ? 'Save targets' : 'Comment') + '</button>',
+          (unanchored ? '<button type="button" class="btn btn-sm" data-recording-target="pin">Choose element</button>' +
+            '<button type="button" class="btn btn-sm" data-recording-target="area">Draw area</button>' :
+            '<button type="button" class="btn btn-sm btn-primary hunkyard-live-composer-save">' + (editTargets ? 'Save targets' : 'Comment') + '</button>'),
         '</div>',
       '</div>',
     ].join('');
   }
-  return { renderComposerHTML, escapeHTML, chipLabel, matchingOpenThreads };
+  function renderStepRecording(steps, number) {
+    var details = document.createElement('details');
+    var summary = document.createElement('summary');
+    summary.textContent = number ? 'Recording ' + number + ' · ' + steps.length + (steps.length === 1 ? ' step' : ' steps') : 'Recorded steps';
+    var list = document.createElement('ol');
+    steps.forEach(function (step) {
+      var item = document.createElement('li');
+      item.textContent = step.action + ' · ' + step.target;
+      list.appendChild(item);
+    });
+    details.append(summary, list);
+    return details;
+  }
+
+  return { renderComposerHTML, renderStepRecording, escapeHTML, chipLabel, matchingOpenThreads };
 });

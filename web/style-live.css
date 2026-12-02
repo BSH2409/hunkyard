@@ -41,9 +41,8 @@
 
 .hunkyard-live-reply-label,
 .hunkyard-live-step-control[hidden],
-.hunkyard-live-step-preview [data-attach-steps][hidden],
+.hunkyard-live-composer-host[hidden],
 .hunkyard-live-draft-steps[hidden],
-.hunkyard-live-draft-steps button[hidden],
 #liveDraftPickCancel[hidden],
 #liveModeHintDismiss[hidden] { display: none; }
 
@@ -119,20 +118,22 @@
   border-color: var(--hunkyard-brand);
   color: var(--hunkyard-brand);
 }
-.hunkyard-live-step-preview { width: min(400px, calc(100vw - 32px)); }
-.hunkyard-live-step-preview ol {
-  max-height: min(55dvh, 420px);
-  padding-inline-start: 28px;
-  overflow-y: auto;
-}
-.hunkyard-live-step-preview li { padding: 4px 0; }
-
 .hunkyard-live-draft-steps {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   padding: 0 14px 8px;
-  font-size: 12px;
+  font-size: 13px;
+}
+.hunkyard-live-draft-recording {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block-end: 6px;
+}
+.hunkyard-live-draft-recording summary { cursor: pointer; padding-block: 4px; }
+.hunkyard-live-draft-recording ol {
+  max-height: min(35dvh, 300px);
+  overflow: auto;
+  padding-inline-start: 26px;
 }
 .hunkyard-live-saved-steps { padding: 0 14px 8px; font-size: 13px; }
 .hunkyard-live-saved-steps summary { cursor: pointer; }
@@ -999,6 +1000,27 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
     overflow-y: auto;
   }
   .hunkyard-mode-live .comments-panel-hidden { display: none !important; }
+  .comments-panel:has(.hunkyard-live-composer-host:not([hidden]) .hunkyard-live-draft-steps:not([hidden])) .comments-panel-header-row2,
+  .comments-panel:has(.hunkyard-live-composer-host:not([hidden]) .hunkyard-live-draft-steps:not([hidden])) .comments-panel-body {
+    display: none;
+  }
+  .hunkyard-live-composer-host:not([hidden]):has(.hunkyard-live-draft-steps:not([hidden])) {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+  .hunkyard-live-composer:has(.hunkyard-live-draft-steps:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+  }
+  .hunkyard-live-composer:has(.hunkyard-live-draft-steps:not([hidden])) .hunkyard-live-composer-content {
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .hunkyard-live-composer:has(.hunkyard-live-draft-steps:not([hidden])) .hunkyard-live-composer-actions {
+    flex-shrink: 0;
+  }
   .hunkyard-mode-live #commentsPanelResizer { display: none !important; }
 }
 

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { publishFixtureReview, signalRoundComplete } from './helpers';
 import {
-  clearAllLivePins, enterPinMode, exitPinMode, getIframe, openPinComposerNoNav,
+  clearAllLivePins, exitPinMode, getIframe,
   setIframeRoute, waitAgentReadyAfterRoute, waitForAgentReady,
 } from './livemode-helpers';
 
@@ -37,23 +37,20 @@ test('reviews an opt-in modal dismissal trace without recording typed values', a
   await field.press('Escape');
   await expect(dialog).toBeHidden();
   await page.getByRole('button', { name: 'Stop recording', exact: true }).click();
-  const preview = page.getByRole('dialog', { name: 'Recorded steps' });
-  await expect(preview.getByRole('listitem')).toContainText([
+  const draft = page.getByRole('dialog', { name: 'New live pin' });
+  await draft.getByText(/^Recording 1 · /).click();
+  await expect(draft.getByRole('listitem')).toContainText([
     'Click · dialog opener',
     'Focus · password field',
     'Escape · password field',
   ]);
-  await expect(preview).not.toContainText(/typed-secret|fixture-secret|private-field|Open sample dialog/);
-  await preview.getByRole('button', { name: 'Close', exact: true }).click();
-  const reopen = page.getByRole('button', { name: 'Preview steps', exact: true });
-  await expect(reopen).toBeFocused();
-  await reopen.click();
-  await preview.getByRole('button', { name: 'Discard', exact: true }).click();
-  await expect(preview).toBeHidden();
+  await expect(draft).not.toContainText(/typed-secret|fixture-secret|private-field|Open sample dialog/);
+  await draft.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(draft).toBeHidden();
   await expect(record).toBeFocused();
 });
 
-test('attaches the reviewed recording to exactly one saved and published comment', async ({ page, request }) => {
+test('publishes two recordings on one comment and keeps its target when recording more', async ({ page, request }) => {
   const frame = await openRecordingFixture(page);
   await page.getByRole('button', { name: 'Record steps', exact: true }).click();
   await frame.locator('#open-dialog').click();
@@ -61,78 +58,109 @@ test('attaches the reviewed recording to exactly one saved and published comment
   await field.pressSequentially('typed-secret');
   await field.press('Escape');
 
-  await enterPinMode(page);
-  await openPinComposerNoNav(page, '#open-dialog');
+  await page.getByRole('button', { name: 'Stop recording', exact: true }).click();
   const draft = page.getByRole('textbox', { name: 'Live comment' });
-  await draft.fill('Restore focus when the dialog closes.');
-  await page.getByRole('button', { name: 'Review recorded steps', exact: true }).click();
-  const preview = page.getByRole('dialog', { name: 'Recorded steps' });
-  await preview.getByRole('button', { name: 'Attach steps', exact: true }).click();
   await expect(draft).toBeFocused();
-  await expect(page.getByRole('button', { name: 'Remove recorded steps' })).toBeVisible();
+  await draft.fill('Restore focus when the dialog closes.');
+  await page.getByRole('button', { name: 'Choose element', exact: true }).click();
+  await frame.locator('#open-dialog').click();
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue('Restore focus when the dialog closes.');
+  await page.getByRole('button', { name: 'Record more', exact: true }).click();
+  await frame.getByRole('button', { name: 'Repeat action' }).click();
+  await page.getByRole('button', { name: 'Stop recording', exact: true }).click();
+  await expect(draft).toBeFocused();
+  await expect(draft).toHaveValue('Restore focus when the dialog closes.');
   await page.getByRole('button', { name: 'Comment', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Live comment' })).toHaveCount(0);
   const [saved] = await (await request.get('/api/file/comments?path=%2Fstep-recording')).json();
-  expect(saved.recorded_steps).toContainEqual({ action: 'Escape', target: 'password field' });
-  expect(JSON.stringify(saved.recorded_steps)).not.toMatch(/typed-secret|fixture-secret|private-field/);
+  expect(saved.dom_anchor.css_selector).toBe('#open-dialog');
+  expect(saved.step_recordings).toHaveLength(2);
+  expect(saved.step_recordings[0]).toContainEqual({ action: 'Escape', target: 'password field' });
+  expect(JSON.stringify(saved.step_recordings)).not.toMatch(/typed-secret|fixture-secret|private-field/);
 
   const published = await publishFixtureReview(request);
   await expect(published).toBeOK();
   const { batch } = await published.json();
   expect(batch.comments).toHaveLength(1);
-  expect(batch.comments[0].recorded_steps).toEqual(saved.recorded_steps);
+  expect(batch.comments[0].step_recordings).toEqual(saved.step_recordings);
   await expect(await signalRoundComplete(request)).toBeOK();
   await expect.poll(async () => (await (await request.get('/api/session')).json()).review_round).toBe(batch.round + 1);
   await page.reload();
   const card = page.locator('.comment-card[data-id="' + saved.id + '"]');
-  await card.getByText('Recorded steps', { exact: true }).click();
+  await card.getByText(/^Recording 1 · /).click();
   await expect(card.getByText('Escape · password field', { exact: true })).toBeVisible();
 });
 
-test('clears an attachment when it is removed or its draft is cancelled', async ({ page, request }) => {
+test('removes one recording and saves the other with a mobile area pin', async ({ page, request }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
   const frame = await openRecordingFixture(page);
-  const review = page.getByRole('button', { name: 'Review recorded steps', exact: true });
-  const remove = page.getByRole('button', { name: 'Remove recorded steps' });
   const draft = page.getByRole('textbox', { name: 'Live comment' });
-  const attach = page.getByRole('dialog', { name: 'Recorded steps' }).getByRole('button', { name: 'Attach steps' });
-
-  for (const discard of ['cancel draft', 'remove attachment']) {
-    await exitPinMode(page);
-    await page.getByRole('button', { name: 'Record steps', exact: true }).click();
-    await frame.getByRole('button', { name: 'Repeat action' }).click();
-    await enterPinMode(page);
-    await openPinComposerNoNav(page, '#open-dialog');
-    await expect(remove).toBeHidden();
-    await draft.fill('Keep this feedback.');
-    await review.click();
-    await attach.click();
-    await expect(remove).toBeVisible();
-    if (discard === 'cancel draft') {
-      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-      await openPinComposerNoNav(page, '#open-dialog');
-      await expect(remove).toBeHidden();
-      await expect(review).toBeHidden();
-      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-    } else {
-      await remove.click();
-      await expect(draft).toHaveValue('Keep this feedback.');
-      await expect(remove).toBeHidden();
-      await page.getByRole('button', { name: 'Comment', exact: true }).click();
-    }
-  }
+  const stop = page.getByRole('button', { name: 'Stop recording', exact: true });
+  await page.getByRole('button', { name: 'Record steps', exact: true }).click();
+  await expect(stop).toBeInViewport({ ratio: 1 });
+  await frame.getByRole('button', { name: 'Repeat action' }).click();
+  await stop.click();
+  await draft.fill('Check the space between these controls.');
+  await page.getByRole('button', { name: 'Record more', exact: true }).click();
+  await expect(draft).toBeHidden();
+  await frame.locator('#open-dialog').click();
+  await frame.locator('#private-field').press('Escape');
+  await stop.click();
+  await page.getByText(/^Recording 1 · /).click();
+  await expect(page.getByRole('button', { name: 'Draw area' })).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: 'Remove recording 1' }).click();
+  await expect(page.getByRole('button', { name: 'Remove recording 2' })).toHaveCount(0);
+  await expect(draft).toHaveValue('Check the space between these controls.');
+  await page.getByRole('button', { name: 'Draw area' }).click();
+  await expect(draft).toBeHidden();
+  const picker = frame.locator('.hunkyard-area-picker');
+  await picker.press('Enter');
+  await picker.press('Shift+ArrowRight');
+  await picker.press('Shift+ArrowDown');
+  await picker.press('Enter');
+  await expect(draft).toHaveValue('Check the space between these controls.');
+  await page.getByRole('button', { name: 'Comment', exact: true }).click();
   await expect(draft).toHaveCount(0);
-  const saved = await (await request.get('/api/file/comments?path=%2Fstep-recording')).json();
-  expect(saved).toHaveLength(1);
-  expect(saved[0]).not.toHaveProperty('recorded_steps');
+  const [saved] = await (await request.get('/api/file/comments?path=%2Fstep-recording')).json();
+  expect(saved.dom_anchor.area).toBeTruthy();
+  expect(saved.recorded_steps).toContainEqual({ action: 'Escape', target: 'password field' });
+  expect(saved).not.toHaveProperty('step_recordings');
 });
 
-test('rejects caller-supplied sensitive step text', async ({ request }) => {
-  const response = await request.post('/api/file/comments?path=%2Fstep-recording', { data: {
+test('rejects sensitive or malformed recordings', async ({ request }) => {
+  const pin = {
     body: 'Check modal dismissal.',
     dom_anchor: { pathname: '/step-recording', css_selector: '#open-dialog', tag_chain: ['BUTTON'] },
-    recorded_steps: [{ action: 'Focus', target: '#private-field?token=fixture-secret' }],
-  } });
-  expect(response.status()).toBe(400);
+  };
+  const unsafe = [{ action: 'Focus', target: '#private-field?token=fixture-secret' }];
+  const safe = [{ action: 'Click', target: 'button' }];
+  for (const recordings of [
+    { recorded_steps: unsafe },
+    { step_recordings: [safe, unsafe] },
+    { step_recordings: [safe, []] },
+    { step_recordings: Array(5).fill(safe) },
+    { recorded_steps: safe, step_recordings: [safe] },
+  ]) {
+    const response = await request.post('/api/file/comments?path=%2Fstep-recording', {
+      data: { ...pin, ...recordings },
+    });
+    expect(response.status()).toBe(400);
+  }
+});
+
+test('protects an active capture and an untitled recording draft from publication', async ({ page }) => {
+  const frame = await openRecordingFixture(page);
+  const approve = page.getByRole('button', { name: 'Approve', exact: true });
+  const stop = page.getByRole('button', { name: 'Stop recording', exact: true });
+  await page.getByRole('button', { name: 'Record steps', exact: true }).click();
+  await approve.click();
+  await expect(stop).toBeFocused();
+  await frame.getByRole('button', { name: 'Repeat action' }).click();
+  await stop.click();
+  await approve.click();
+  await expect(page.getByRole('textbox', { name: 'Live comment' })).toBeFocused();
+  await expect(page.getByRole('dialog', { name: 'Submit review' })).toHaveCount(0);
 });
 
 test('stops at the step and time limits and keeps previews only in the tab', async ({ page }) => {
@@ -141,20 +169,22 @@ test('stops at the step and time limits and keeps previews only in the tab', asy
   const repeat = frame.getByRole('button', { name: 'Repeat action' });
   await record.click();
   for (let index = 0; index < 55; index++) await repeat.click();
-  const previewButton = page.getByRole('button', { name: 'Preview steps', exact: true });
-  await previewButton.click();
-  const preview = page.getByRole('dialog', { name: 'Recorded steps' });
-  await expect(preview.getByRole('listitem')).toHaveCount(50);
-  await preview.getByRole('button', { name: 'Discard', exact: true }).click();
-
+  const draft = page.getByRole('dialog', { name: 'New live pin' });
+  await draft.getByText('Recording 1 · 50 steps', { exact: true }).click();
+  await expect(draft.getByRole('listitem')).toHaveCount(50);
+  await draft.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.clock.install();
   await record.click();
   await page.clock.fastForward(30_001);
-  await expect(previewButton).toBeVisible();
-  await previewButton.click();
-  await expect(preview.getByText('No steps recorded.', { exact: true })).toBeVisible();
+  await expect(record).toBeVisible();
+  await expect(draft).toHaveCount(0);
+
+  await record.click();
+  await repeat.click();
+  await page.getByRole('button', { name: 'Stop recording', exact: true }).click();
+  await expect(draft).toBeVisible();
   await page.reload();
   await exitPinMode(page);
   await expect(record).toBeVisible();
-  await expect(previewButton).toBeHidden();
+  await expect(draft).toHaveCount(0);
 });

@@ -36,9 +36,10 @@ type Comment struct {
 	ClaimUnchanged bool `json:"claim_unchanged,omitempty"`
 	// Pin describes a comment pinned to an element of a live page or HTML
 	// preview; its Path is empty because the route is not a file.
-	Pin              *PinContext    `json:"pin,omitempty"`
-	RelatedThreadIDs []string       `json:"related_thread_ids,omitempty"`
-	RecordedSteps    []RecordedStep `json:"recorded_steps,omitempty"`
+	Pin              *PinContext      `json:"pin,omitempty"`
+	RelatedThreadIDs []string         `json:"related_thread_ids,omitempty"`
+	RecordedSteps    []RecordedStep   `json:"recorded_steps,omitempty"`
+	StepRecordings   [][]RecordedStep `json:"step_recordings,omitempty"`
 	// Source marks a machine-authored comment: "tool" for imported tool
 	// output, "rule" for a preference check. SourceRef names the tool or
 	// rule. Machine comments are never preference evidence.
@@ -74,6 +75,18 @@ func ValidRecordedSteps(steps []RecordedStep) bool {
 				return false
 			}
 		default:
+			return false
+		}
+	}
+	return true
+}
+
+func ValidStepRecordings(recordings [][]RecordedStep) bool {
+	if len(recordings) > 4 {
+		return false
+	}
+	for _, steps := range recordings {
+		if len(steps) == 0 || !ValidRecordedSteps(steps) {
 			return false
 		}
 	}
@@ -257,6 +270,9 @@ func validateBatch(batch Batch) error {
 		if len(c.RecordedSteps) > 0 && (c.Pin == nil || !ValidRecordedSteps(c.RecordedSteps)) {
 			return fmt.Errorf("invalid recorded steps")
 		}
+		if len(c.StepRecordings) > 0 && (c.Pin == nil || len(c.RecordedSteps) > 0 || !ValidStepRecordings(c.StepRecordings)) {
+			return fmt.Errorf("invalid step recordings")
+		}
 		for _, name := range []string{c.Path, c.OldPath} {
 			// A file outside the repository is keyed by its clean absolute
 			// path; anything else must stay inside the review's root.
@@ -282,9 +298,10 @@ func deliveryHash(c Comment) string {
 		Body                               string
 		Label, Verdict                     string
 		Blocking, ClaimUnchanged, Outdated bool
-		RelatedThreadIDs                   []string       `json:",omitempty"`
-		RecordedSteps                      []RecordedStep `json:",omitempty"`
-	}{c.Body, c.Label, c.Verdict, c.Blocking, c.ClaimUnchanged, c.Outdated, c.RelatedThreadIDs, c.RecordedSteps})
+		RelatedThreadIDs                   []string         `json:",omitempty"`
+		RecordedSteps                      []RecordedStep   `json:",omitempty"`
+		StepRecordings                     [][]RecordedStep `json:",omitempty"`
+	}{c.Body, c.Label, c.Verdict, c.Blocking, c.ClaimUnchanged, c.Outdated, c.RelatedThreadIDs, c.RecordedSteps, c.StepRecordings})
 }
 
 // stateChanged reports whether c differs from what the agent last received:
@@ -299,7 +316,8 @@ func stateChanged(previous, c Comment, lastSeen map[string]string) bool {
 	}
 	if lastSeen == nil {
 		return revisionHash(previous) != revisionHash(c) || !slices.Equal(previous.RelatedThreadIDs, c.RelatedThreadIDs) ||
-			!slices.Equal(previous.RecordedSteps, c.RecordedSteps)
+			!slices.Equal(previous.RecordedSteps, c.RecordedSteps) ||
+			!slices.EqualFunc(previous.StepRecordings, c.StepRecordings, slices.Equal[[]RecordedStep])
 	}
 	hash, open := lastSeen[c.ID]
 	return !open || hash != deliveryHash(c)

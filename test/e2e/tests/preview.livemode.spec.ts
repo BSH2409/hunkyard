@@ -246,14 +246,11 @@ test('records and attaches explicit Browse steps in HTML Preview', async ({ page
   await exitPinMode(page);
   await page.getByRole('button', { name: 'Record steps', exact: true }).click();
   await getIframe(page).locator('#cta').click();
-  await enterPinMode(page);
-  await openPinComposerNoNav(page, '#cta');
+  await page.getByRole('button', { name: 'Stop recording', exact: true }).click();
   const draft = page.getByRole('textbox', { name: 'Live comment' });
   await draft.fill('Check the trial button.');
-  await page.getByRole('button', { name: 'Review recorded steps' }).click();
-  const preview = page.getByRole('dialog', { name: 'Recorded steps' });
-  await expect(preview.getByRole('listitem')).toContainText(['Click · button']);
-  await preview.getByRole('button', { name: 'Attach steps' }).click();
+  await page.getByRole('button', { name: 'Choose element', exact: true }).click();
+  await getIframe(page).locator('#cta').click();
   await page.getByRole('button', { name: 'Comment', exact: true }).click();
   const card = page.locator('.comment-card').filter({ hasText: 'Check the trial button.' });
   await card.getByText('Recorded steps', { exact: true }).press('Enter');
