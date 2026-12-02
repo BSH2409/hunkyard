@@ -87,12 +87,14 @@ test('tracks agent replies across pages and reloads while leaving reviewer repli
   await expect(previous).toBeEnabled();
   await expect(previous).toHaveAttribute('aria-keyshortcuts', 'Shift+U');
   await previous.press('Shift+U');
+  await expect(page.locator('#liveRouteName')).toHaveText('/dashboard');
   await expect(dashboardCard).toBeFocused();
   await expect(unreadBadges).toHaveCount(0);
   await search.clear();
   await expect(unreadBadges).toHaveCount(1);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.reload();
+  await waitForAgentReady(page);
+  await expect(page.locator('#liveRouteName')).toHaveText('/');
   await exitPinMode(page);
   await clickInIframe(page, '.hunkyard-live-marker[data-pin-id="' + home.id + '"]');
   await expect(unreadBadges).toHaveCount(0);
