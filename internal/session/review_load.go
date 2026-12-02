@@ -10,9 +10,10 @@ import (
 // Missing file returns zero HunkyardJSON and nil error.
 func readHunkyardJSONFromDisk(hunkyardPath string) (HunkyardJSON, error) {
 	var cj HunkyardJSON
-	data, err := ReadFileShared(ReviewPathsFor(hunkyardPath).Review)
+	reviewPath := reviewJSONPath(hunkyardPath)
+	data, err := ReadFileShared(reviewPath)
 	if err != nil && os.IsNotExist(err) && recoverInterruptedMigration(hunkyardPath) {
-		data, err = ReadFileShared(ReviewPathsFor(hunkyardPath).Review)
+		data, err = ReadFileShared(reviewPath)
 	}
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -49,7 +50,7 @@ func saveHunkyardJSONToDisk(hunkyardPath string, cj HunkyardJSON) error {
 	if err != nil {
 		return fmt.Errorf("marshaling review file: %w", err)
 	}
-	return AtomicWriteFile(ReviewPathsFor(hunkyardPath).Review, append(data, '\n'), 0o644)
+	return AtomicWriteFile(reviewJSONPath(hunkyardPath), append(data, '\n'), 0o644)
 }
 
 // SnapshotsFile is the on-disk shape of snapshots.json.
