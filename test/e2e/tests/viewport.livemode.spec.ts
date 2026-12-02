@@ -32,8 +32,8 @@ for (const size of [{ width: 375, height: 812 }, { width: 390, height: 844 }]) {
     await seedLivePin(request, 'Check the heading.', { pathname: '/', css_selector: 'h1', tag_chain: ['H1'] });
     await page.setViewportSize(size);
     await waitForAgentReady(page);
-    const viewport = page.getByRole('combobox', { name: 'Viewport size' });
-    await expect(viewport).toHaveValue('fit');
+    const viewport = page.getByRole('group', { name: 'Viewport size' });
+    await expect(viewport.getByRole('button', { name: 'Fit', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(viewport).toBeInViewport({ ratio: 1 });
     await expect(page.locator('#finishBtn')).toBeInViewport({ ratio: 1 });
     const area = page.getByRole('button', { name: 'Area', exact: true });
@@ -48,9 +48,12 @@ for (const size of [{ width: 375, height: 812 }, { width: 390, height: 844 }]) {
     await expect.poll(async () => (await frame.boundingBox())?.height).toBeGreaterThanOrEqual(size.width === 375 ? 280 : 310);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width);
 
-    await viewport.selectOption('mobile');
+    await setViewportPreset(page, 'mobile');
     await expect(frame).toHaveCSS('width', '390px');
-    await viewport.selectOption('custom');
+    const custom = viewport.getByRole('button', { name: 'Custom', exact: true });
+    await custom.click();
+    await expect(custom).toBeHidden();
+    await expect(viewport.getByText('px', { exact: true })).toBeVisible();
     const width = page.getByRole('spinbutton', { name: 'Width in pixels' });
     await expect(width).toBeFocused();
     await expect(width).toHaveValue('390');
@@ -60,7 +63,7 @@ for (const size of [{ width: 375, height: 812 }, { width: 390, height: 844 }]) {
     await expect(frame).toHaveCSS('width', '512px');
     await expect(width).toBeInViewport({ ratio: 1 });
     await page.reload();
-    await expect(viewport).toHaveValue('mobile');
+    await expect(viewport.getByRole('button', { name: 'Mobile', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(frame).toHaveCSS('width', '390px');
   });
 }
@@ -71,9 +74,12 @@ test('desktop width entry preserves the side-by-side view and reports keyboard r
   await waitForAgentReady(page);
   const frame = page.locator('.hunkyard-live-iframe-frame');
   await expect(frame).toHaveCSS('width', '1280px');
-  const viewport = page.getByRole('combobox', { name: 'Viewport size' });
+  const viewport = page.getByRole('group', { name: 'Viewport size' });
   await expect(viewport).toBeInViewport({ ratio: 1 });
-  await viewport.selectOption('custom');
+  const custom = viewport.getByRole('button', { name: 'Custom', exact: true });
+  await custom.click();
+  await expect(custom).toBeHidden();
+  await expect(viewport.getByText('px', { exact: true })).toBeVisible();
   const width = page.getByRole('spinbutton', { name: 'Width in pixels' });
   await expect(width).toHaveValue('1280');
   await width.fill('640');
@@ -83,4 +89,7 @@ test('desktop width entry preserves the side-by-side view and reports keyboard r
   await handle.press('ArrowRight');
   await expect(width).toHaveValue('656');
   await expect(frame).toHaveCSS('width', '656px');
+  await setViewportPreset(page, 'fit');
+  await expect(width).toBeHidden();
+  await expect(custom).toBeVisible();
 });

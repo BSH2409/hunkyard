@@ -46,7 +46,7 @@
 #liveDraftPickCancel[hidden],
 #liveModeHintDismiss[hidden] { display: none; }
 
-#liveViewportToggle { display: inline-flex; align-items: center; gap: 6px; }
+#liveViewportToggle > [hidden] { display: none; }
 
 .hunkyard-live-tool-dialog {
   box-sizing: border-box;
@@ -86,21 +86,31 @@
 .hunkyard-live-source-dialog li[aria-current] { background: var(--hunkyard-live-menu-highlight-bg); }
 .hunkyard-live-source-dialog code { white-space: pre; }
 
-.hunkyard-live-viewport-width,
-.hunkyard-live-viewport-select {
-  min-width: 0;
-  min-height: 32px;
-  padding: 5px 8px;
-  border: 1px solid var(--hunkyard-border);
+.hunkyard-live-viewport-width {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 5px 0 3px;
+  border: 1px solid color-mix(in srgb, var(--hunkyard-brand) 22%, transparent);
+  border-radius: var(--hunkyard-r-sm);
+  background: var(--hunkyard-seg-active);
+  color: var(--hunkyard-editor-fg-muted);
+  font-size: 12px;
+}
+.hunkyard-live-viewport-width input {
+  box-sizing: border-box;
+  width: 6ch;
+  min-height: 24px;
+  padding: 1px 3px;
+  appearance: textfield;
+  border: 0;
   border-radius: var(--hunkyard-r-sm);
   background: var(--hunkyard-editor-bg);
   color: var(--hunkyard-editor-fg);
   font: inherit;
 }
-
-.hunkyard-live-viewport-width { width: 72px; }
-.hunkyard-live-viewport-width:focus-visible,
-.hunkyard-live-viewport-select:focus-visible { outline: 2px solid var(--hunkyard-brand); }
+.hunkyard-live-viewport-width input::-webkit-inner-spin-button { appearance: none; }
+.hunkyard-live-viewport-width input:focus-visible { outline: 2px solid var(--hunkyard-brand); }
 
 .hunkyard-live-tool-actions {
   display: flex;
@@ -766,6 +776,7 @@ html[data-theme="light"] .hunkyard-mode-live {
   padding-inline: 8px;
   border: 1px solid var(--hunkyard-yellow);
   border-radius: 999px;
+  color: color-mix(in srgb, var(--hunkyard-yellow) 84%, black);
   font-size: 11px;
   white-space: nowrap;
 }
@@ -1174,12 +1185,11 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   }
   .hunkyard-mode-live #liveViewportToggle,
   .hunkyard-mode-live #liveModeToggle { display: inline-flex !important; }
-  .hunkyard-live-viewport-select {
-    max-width: 110px;
-    min-height: 36px;
-    font-size: 12px;
+  #liveViewportToggle .toggle-btn {
+    min-height: 32px;
+    padding-inline: 8px;
   }
-  .hunkyard-live-viewport-width { min-height: 36px; font-size: 16px; }
+  .hunkyard-live-viewport-width input { min-height: 30px; font-size: 16px; }
   .hunkyard-live-tool-actions .btn,
   .hunkyard-live-source-dialog .btn { min-height: 44px; }
   .hunkyard-live-source-dialog code { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -1187,6 +1197,7 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
 }
 
 @media (max-width: 420px) {
+  .hunkyard-mode-live .header { padding-block: 5px; }
   .hunkyard-mode-live .header-left {
     flex: 0 1 auto;
     max-width: 38%;

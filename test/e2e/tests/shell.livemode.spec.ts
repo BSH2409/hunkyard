@@ -80,9 +80,9 @@ test.describe('live-mode shell — bootstrap', () => {
 test.describe('live-mode shell — viewport selector', () => {
   test('viewport selector: 4 presets, Mobile is 390px, Fit fills the pane', async ({ page }) => {
     await page.goto('/live');
-    const viewport = page.getByRole('combobox', { name: 'Viewport size' });
-    await expect(viewport.locator('option')).toHaveText(['Mobile (390 px)', 'Tablet (768 px)', 'Desktop (1280 px)', 'Fit', 'Custom px']);
-    await expect(viewport).toHaveValue('desktop');
+    const viewport = page.getByRole('group', { name: 'Viewport size' });
+    await expect(viewport.getByRole('button')).toHaveText(['Mobile', 'Tablet', 'Desktop', 'Fit', 'Custom']);
+    await expect(viewport.getByRole('button', { name: 'Desktop', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
     const frame = page.locator('.hunkyard-live-iframe-frame');
     await setViewportPreset(page, 'mobile');
@@ -148,7 +148,7 @@ test.describe('live-mode shell — drag resize', () => {
     await expect.poll(async () =>
       (await page.locator('.hunkyard-live-iframe-frame').boundingBox())!.width,
     ).toBeGreaterThan(before.width + 100);
-    await expect(page.getByRole('combobox', { name: 'Viewport size' })).toHaveValue('custom');
+    await expect(page.getByRole('spinbutton', { name: 'Width in pixels' })).toBeVisible();
   });
 });
 

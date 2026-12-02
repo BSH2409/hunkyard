@@ -195,9 +195,10 @@ next review. The pin keeps its thread and learning revision.
 
 ## Changing the viewport
 
-Choose Mobile, Tablet, Desktop, or Fit in the **Viewport size** menu. Choose
-**Custom px** to enter a width from 320 to 8192 pixels. Valid widths apply as
-you type and keep the current height. Reloading restores your last preset.
+Choose Mobile, Tablet, Desktop, or Fit in the **Viewport size** control.
+Select **Custom** to turn that segment into a width field for 320 to 8192
+pixels. Valid widths apply as you type and keep the current height.
+Reloading restores your last preset.
 
 ## Selecting a target
 

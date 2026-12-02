@@ -210,13 +210,17 @@
     if (headerRight) {
       var vp = document.createElement('div');
       vp.id = 'liveViewportToggle';
-      vp.innerHTML = '<select class="hunkyard-live-viewport-select" aria-label="Viewport size"></select>' +
-        '<input class="hunkyard-live-viewport-width" type="number" inputmode="numeric" aria-label="Width in pixels" hidden>';
-      var viewportSelect = vp.querySelector('select');
-      VIEWPORTS.forEach(function (preset) {
-        viewportSelect.add(new Option(preset.label + (preset.w ? ' (' + preset.w + ' px)' : ''), preset.key));
-      });
-      viewportSelect.add(new Option('Custom px', 'custom'));
+      vp.className = 'scope-toggle';
+      vp.setAttribute('role', 'group');
+      vp.setAttribute('aria-label', 'Viewport size');
+      vp.innerHTML = VIEWPORTS.concat({ key: 'custom', label: 'Custom' }).map(function (preset) {
+        var title = preset.w ? preset.label + ' (' + preset.w + ' px)' : preset.label;
+        return '<button type="button" class="toggle-btn" data-viewport="' + preset.key +
+          '" aria-pressed="false" title="' + title + '">' + preset.label + '</button>';
+      }).join('') +
+        '<div class="hunkyard-live-viewport-width" hidden>' +
+          '<input type="number" inputmode="numeric" aria-label="Width in pixels"><span aria-hidden="true">px</span>' +
+        '</div>';
 
       // Mode toggle (R4): .diff-mode-toggle + .toggle-btn; pin uses native disabled.
       // Default to Comment mode; the button stays disabled until agent-ready.
@@ -482,10 +486,16 @@
     els.frame.style.width = w + 'px';
     els.frame.style.height = h + 'px';
 
-    els.viewportToggle.querySelector('select').value = vp.key;
+    var custom = vp.key === 'custom';
+    els.viewportToggle.querySelectorAll('[data-viewport]').forEach(function (button) {
+      var active = button.dataset.viewport === vp.key;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+      button.hidden = active && custom;
+    });
     var width = els.viewportToggle.querySelector('input');
-    width.hidden = vp.key !== 'custom';
-    if (vp.key === 'custom' && width.valueAsNumber !== w) width.value = String(w);
+    width.parentElement.hidden = !custom;
+    if (custom && width.valueAsNumber !== w) width.value = String(w);
     // Silent reflow (strip show/hide) skips the screen-reader announce.
     if (!(opts && opts.silent)) announce('Viewport: ' + vp.label);
     // Tell agent the viewport changed; gate request-resolution on
@@ -506,19 +516,21 @@
 
   registerInstaller(function installViewport() {
     if (!els.viewportToggle) return;
-    var select = els.viewportToggle.querySelector('select');
     var width = els.viewportToggle.querySelector('input');
     width.min = MIN_VIEWPORT_WIDTH;
     width.max = MAX_VIEWPORT_WIDTH;
-    select.addEventListener('change', function () {
-      if (select.value === 'custom') {
+    els.viewportToggle.addEventListener('click', function (event) {
+      var button = event.target.closest('[data-viewport]');
+      if (!button) return;
+      var key = button.dataset.viewport;
+      if (key === 'custom') {
         var currentWidth = Math.round(els.frame.getBoundingClientRect().width);
         applyCustomViewportWidth(Math.min(MAX_VIEWPORT_WIDTH, Math.max(MIN_VIEWPORT_WIDTH, currentWidth)));
         width.focus();
         width.select();
         return;
       }
-      var preset = VIEWPORTS.find(function (v) { return v.key === select.value; });
+      var preset = VIEWPORTS.find(function (v) { return v.key === key; });
       if (preset) applyViewport(preset);
     });
     width.addEventListener('input', function () {

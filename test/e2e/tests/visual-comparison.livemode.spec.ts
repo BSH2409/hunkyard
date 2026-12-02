@@ -68,7 +68,7 @@ test('compares a stylesheet-only change at the saved viewport without replacing 
   const [saved] = await (await request.get('/api/file/comments?path=%2Fvisual-comparison')).json();
   expect(saved.pin_screenshot.file).toBe(pin.pin_screenshot.file);
   expect(saved.resolved).toBeUndefined();
-  await expect(page.getByRole('combobox', { name: 'Viewport size' })).toHaveValue('desktop');
+  await expect(page.locator('#liveViewportToggle [data-viewport="desktop"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(app.locator('#visual-target')).toHaveCSS('background-color', 'rgb(24, 120, 50)');
 
   await expect(await request.put(css + '?revision=hidden')).toBeOK();

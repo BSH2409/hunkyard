@@ -134,9 +134,9 @@ export async function setViewportPreset(
   page: Page,
   preset: 'mobile' | 'tablet' | 'desktop' | 'fit',
 ): Promise<void> {
-  const viewport = page.getByRole('combobox', { name: 'Viewport size' });
-  await viewport.selectOption(preset);
-  await expect(viewport).toHaveValue(preset);
+  const button = page.locator(`#liveViewportToggle button[data-viewport="${preset}"]`);
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
 }
 
 /**
