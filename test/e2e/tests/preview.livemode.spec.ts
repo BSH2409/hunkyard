@@ -4,7 +4,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { getReviewFilePath } from './helpers';
+import { getReviewFilePath, publishFixtureReview } from './helpers';
 import { appendAgentReply, clearAllLivePins, enterPinMode, exitPinMode, getIframe, openPinComposerNoNav, seedLivePin } from './livemode-helpers';
 
 // `hunkyard preview page.html` serves a local HTML file through the same pin
@@ -17,7 +17,7 @@ const PAGE = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>preview fixture</title>
 <style>body { margin: 0; font: 16px system-ui, sans-serif; background: oklch(96% 0.02 90); }
 #cta { margin: 40px; padding: 12px 20px; border: 0; background: color-mix(in srgb, #2f6fde 80%, black); color: white; }</style>
-</head><body><h1 id="heading">Preview fixture</h1><button id="cta">Start trial</button></body></html>`;
+</head><body><h1 id="heading">Preview fixture</h1><div data-hunkyard-component="TrialButton"><button id="cta">Start trial</button></div></body></html>`;
 
 test.beforeAll(async () => {
   root = mkdtempSync(path.join(os.tmpdir(), 'hunkyard-preview-'));
@@ -26,6 +26,10 @@ test.beforeAll(async () => {
   mkdirSync(home);
   mkdirSync(site);
   writeFileSync(path.join(site, 'index.html'), PAGE);
+  mkdirSync(path.join(site, '.hunkyard'));
+  writeFileSync(path.join(site, '.hunkyard/component-sources.json'), JSON.stringify({
+    TrialButton: { path: 'index.html', line: 5 },
+  }));
   env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude'), CODEX_HOME: path.join(home, '.codex'), HUNKYARD_PREFERENCES_HOME: path.join(home, '.agents'), HUNKYARD_NO_INTEGRATION_CHECK: '1', HUNKYARD_NO_UPDATE_CHECK: '1', HUNKYARD_OWNER_ID: `codex:preview-fixture:${root}` };
   daemon = spawn(binary, ['_serve', '--no-open', '--host', '127.0.0.1', '--port', '0', '--preview-file', path.join(site, 'index.html')], { cwd: site, env, stdio: 'ignore' });
   let port = 0;
@@ -254,4 +258,37 @@ test('records and attaches explicit Browse steps in HTML Preview', async ({ page
   const card = page.locator('.comment-card').filter({ hasText: 'Check the trial button.' });
   await card.getByText('Recorded steps', { exact: true }).press('Enter');
   await expect(card.getByText('Click · button', { exact: true })).toBeVisible();
+});
+
+test('publishes a source hint from an ancestor hook and drops stale mappings', async ({ page, playwright }) => {
+  const api = await playwright.request.newContext({ baseURL: url });
+  const manifestPath = path.join(root, 'site', '.hunkyard/component-sources.json');
+  const manifest = readFileSync(manifestPath);
+  try {
+    await clearAllLivePins(api);
+    await page.goto(url + '/preview');
+    await openPinComposerNoNav(page, '#cta');
+    const draft = page.getByRole('textbox', { name: 'Live comment' });
+    await draft.fill('Update the trial component.');
+    await page.getByRole('button', { name: 'Comment', exact: true }).click();
+    await expect(draft).toHaveCount(0);
+
+    const response = await publishFixtureReview(api);
+    await expect(response).toBeOK();
+    const { batch } = await response.json();
+    expect(batch.comments).toMatchObject([{
+      body: 'Update the trial component.',
+      pin: { component_source: { component: 'TrialButton', path: 'index.html', line: 5 } },
+    }]);
+
+    writeFileSync(manifestPath, '{}');
+    const updated = await publishFixtureReview(api);
+    await expect(updated).toBeOK();
+    const changed = (await updated.json()).batch.comments;
+    expect(changed).toMatchObject([{ id: batch.comments[0].id, pin: { selector: '#cta' } }]);
+    expect(changed[0].pin).not.toHaveProperty('component_source');
+  } finally {
+    writeFileSync(manifestPath, manifest);
+    await api.dispose();
+  }
 });

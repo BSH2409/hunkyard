@@ -235,7 +235,7 @@ func TestMultiTargetPinKeepsOneThreadAndItsEvidence(t *testing.T) {
 	}
 	if _, err := store.Publish("published-targets", feedback.Batch{
 		Version: 1, ReviewID: "012345abcdef", SnapshotID: "snapshot_" + strings.Repeat("a", 64),
-		Round: 1, Disposition: "comment", Comments: []feedback.Comment{{ID: pin.ID, Body: pin.Body, Pin: s.pinContext(pin, 1)}},
+		Round: 1, Disposition: "comment", Comments: []feedback.Comment{{ID: pin.ID, Body: pin.Body, Pin: s.pinContext(pin, 1, nil)}},
 	}); err != nil {
 		t.Fatal(err)
 	}

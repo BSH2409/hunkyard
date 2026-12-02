@@ -109,6 +109,7 @@ type DOMAnchor struct {
 	Role              string `json:"role,omitempty"`
 	Landmark          string `json:"landmark,omitempty"`
 	ShadowTargetLabel string `json:"shadow_target_label,omitempty"`
+	ComponentKey      string `json:"component_key,omitempty"`
 
 	OuterHTML string `json:"outer_html"`
 	// Screenshot was a base64-encoded JPEG previously captured at pin

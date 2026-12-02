@@ -86,6 +86,9 @@
         if (a.shadow_target_label !== undefined && !isString(a.shadow_target_label)) {
           return { ok: false, reason: 'selection.shadow_target_label' };
         }
+        if (a.component_key !== undefined && (!isString(a.component_key) || a.component_key.length > 128)) {
+          return { ok: false, reason: 'selection.component_key' };
+        }
         if (!isString(a.outer_html)) return { ok: false, reason: 'selection.outer_html' };
         // NOTE: a.screenshot was required here until commits 3d29c41 +
         // b522df7 removed the screenshot field from DOMAnchor and stopped

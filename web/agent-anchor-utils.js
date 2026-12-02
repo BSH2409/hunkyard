@@ -133,6 +133,14 @@
     return html.length > max ? html.slice(0, max) : html;
   }
 
+  function componentKeyFor(el) {
+    for (let node = el; node && node.getAttribute; node = node.parentNode) {
+      const key = node.getAttribute('data-hunkyard-component');
+      if (key && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(key)) return key;
+    }
+    return '';
+  }
+
   function walkAncestors(el, root) {
     const out = [];
     let cur = el;
@@ -291,7 +299,7 @@
 
   return {
     implicitRole, findAnchorRoot, cssSelectorFor, tagChainFor,
-    accessibleNameFor, roleFor, landmarkFor, truncateOuterHTML, walkAncestors,
+    accessibleNameFor, roleFor, landmarkFor, truncateOuterHTML, walkAncestors, componentKeyFor,
     verifyTagChain, findLandmarkElement, findByRoleAndName, resolvePin,
     elementFingerprint, comparePin,
   };

@@ -698,6 +698,7 @@
       accessible_name: utils.accessibleNameFor(el),
       role: utils.roleFor(el),
       landmark: utils.landmarkFor(el),
+      component_key: utils.componentKeyFor(el) || undefined,
       outer_html: utils.truncateOuterHTML(el.outerHTML || '', 2048),
       viewport_width: window.innerWidth,
       viewport_height: window.innerHeight,

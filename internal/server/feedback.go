@@ -105,12 +105,19 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	batch := feedback.Batch{Version: 1, ReviewID: s.ownerReviewID, SnapshotID: snapshot.ID, Round: snapshot.Round, Disposition: request.Disposition, Summary: request.Summary, SkillIDs: request.SkillIDs, Comments: []feedback.Comment{}}
+	var sources *componentSources
+	if sess.ReviewType == "live" || sess.ReviewType == "preview" {
+		sources = openComponentSources(sess.RepoRoot)
+		if sources != nil {
+			defer sources.root.Close()
+		}
+	}
 	appendComment := func(path string, c session.Comment) {
 		file, exists := files[path]
 		parent := feedback.Comment{ID: c.ID, Body: c.Body, Path: path, OldPath: file.OldPath, Scope: c.Scope, Side: c.Side, StartLine: c.StartLine, EndLine: c.EndLine, Quote: c.Quote, Anchor: c.Anchor, HeadSHA: c.HeadSHA, FocusKey: c.FocusKey, ContentID: c.ContentID, ViewID: c.ViewID, Outdated: path != "" && (!exists || (c.ContentID != "" && c.ContentID != file.ContentID)), Label: c.Label, Blocking: c.Blocking, ClaimUnchanged: c.ClaimUnchangedRound > 0 && !c.Resolved, Source: c.Source, SourceRef: c.SourceRef, Verdict: c.Verdict}
 		if c.DOMAnchor != nil {
 			parent.Path, parent.OldPath, parent.Outdated = "", "", false
-			parent.Pin = s.pinContext(c, sess.ReviewRound)
+			parent.Pin = s.pinContext(c, sess.ReviewRound, sources)
 			parent.RelatedThreadIDs = c.RelatedThreadIDs
 			parent.RecordedSteps = c.RecordedSteps
 			parent.Outdated = parent.Pin.Status == session.PinOutdated

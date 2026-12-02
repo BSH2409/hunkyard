@@ -283,6 +283,28 @@ when the page provides the names. It also includes the target's accessible
 name, role, landmark, and selection viewport when available. The breadcrumb
 and these details travel with the pin even if its screenshot failed.
 
+### Mapping a component to source
+
+Add `data-hunkyard-component="TrialButton"` to the component's rendered
+element. Hunkyard looks for the nearest hook on the selected element or its
+ancestors. Use a stable key of up to 128 letters, digits, dots, underscores,
+or hyphens, starting with a letter or digit.
+
+In the directory where you run `hunkyard live` or `hunkyard preview`, create
+`.hunkyard/component-sources.json` with the matching key and source location.
+
+```json
+{
+  "TrialButton": { "path": "src/components/TrialButton.tsx", "line": 12 }
+}
+```
+
+Use a slash-separated path to an existing file within that directory and a
+positive, one-based line number. In an agent-owned session, pin the element
+and publish the review to include `component_source` in feedback. Hunkyard reads
+the manifest again on each publication. If the manifest, entry, or file is
+unavailable, the pin still publishes with its DOM context.
+
 ## Commenting on an area
 
 Choose **Area** to review spacing, overlap or empty space. Drag a rectangle,

@@ -161,7 +161,7 @@ func pinBreadcrumb(pin *feedback.PinContext, tags []string) string {
 	return strings.Join(parts, " › ")
 }
 
-func (s *Server) pinContext(c session.Comment, round int) *feedback.PinContext {
+func (s *Server) pinContext(c session.Comment, round int, sources *componentSources) *feedback.PinContext {
 	anchor := c.DOMAnchor
 	pin := &feedback.PinContext{
 		Route:             anchor.Pathname,
@@ -187,6 +187,7 @@ func (s *Server) pinContext(c session.Comment, round int) *feedback.PinContext {
 		}
 	} else {
 		pin.Breadcrumb = pinBreadcrumb(pin, anchor.TagChain)
+		pin.ComponentSource = sources.resolve(anchor.ComponentKey)
 	}
 	if anchor.ViewportWidth > 0 && anchor.ViewportHeight > 0 {
 		pin.Viewport.Width, pin.Viewport.Height = anchor.ViewportWidth, anchor.ViewportHeight
@@ -209,7 +210,7 @@ func (s *Server) pinContext(c session.Comment, round int) *feedback.PinContext {
 		context := s.pinContext(session.Comment{
 			DOMAnchor: &target.DOMAnchor, PinScreenshot: target.Screenshot,
 			ScreenshotStatus: target.Status, ScreenshotReason: target.Reason,
-		}, round)
+		}, round, sources)
 		pin.AdditionalTargets = append(pin.AdditionalTargets, feedback.PinTargetContext{ID: target.ID, PinContext: *context})
 	}
 	for _, capture := range c.PinCaptures {

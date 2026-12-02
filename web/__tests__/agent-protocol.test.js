@@ -45,6 +45,8 @@ test('selection requires DOMAnchor with all required fields', () => {
     },
   };
   assert.equal(validateMessage(good).ok, true);
+  assert.equal(validateMessage({ ...good, dom_anchor: { ...good.dom_anchor, component_key: 'Panel.Button' } }).ok, true);
+  assert.equal(validateMessage({ ...good, dom_anchor: { ...good.dom_anchor, component_key: 42 } }).ok, false);
   assert.equal(validateMessage({ ...good, parent_of: 'sel_1', can_select_parent: false }).ok, true);
   assert.equal(validateMessage({ ...good, parent_of: 1 }).ok, false);
   assert.equal(validateMessage({ ...good, can_select_parent: 'yes' }).ok, false);

@@ -106,6 +106,13 @@ type PinContext struct {
 	AdditionalTargets []PinTargetContext  `json:"additional_targets,omitempty"`
 	Area              *PinArea            `json:"area,omitempty"`
 	Captures          []PinCaptureContext `json:"captures,omitempty"`
+	ComponentSource   ComponentSource     `json:"component_source,omitzero"`
+}
+
+type ComponentSource struct {
+	Component string `json:"component"`
+	Path      string `json:"path"`
+	Line      int    `json:"line"`
 }
 
 type PinArea struct {
@@ -300,7 +307,8 @@ func stateChanged(previous, c Comment, lastSeen map[string]string) bool {
 
 func pinEvidenceChanged(previous, current *PinContext) bool {
 	if previous.Route != current.Route || previous.RouteVariant != current.RouteVariant ||
-		previous.Selector != current.Selector || len(previous.AdditionalTargets) != len(current.AdditionalTargets) ||
+		previous.Selector != current.Selector || previous.ComponentSource != current.ComponentSource ||
+		len(previous.AdditionalTargets) != len(current.AdditionalTargets) ||
 		len(previous.Captures) != len(current.Captures) {
 		return true
 	}
