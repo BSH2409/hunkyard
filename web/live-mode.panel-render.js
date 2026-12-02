@@ -577,22 +577,23 @@
     function installFilterPillAndExpandAll() {
       var header = els.commentsPanel && els.commentsPanel.querySelector('.comments-panel-header');
       if (header) {
-        var threadFilters = document.createElement('div');
-        threadFilters.className = 'hunkyard-live-thread-filters';
-        threadFilters.innerHTML = '<input class="review-search-input" type="search" aria-label="Search threads" placeholder="Search threads" autocomplete="off">' +
-          '<label><input type="checkbox"> Current page</label>';
-        threadSearch = threadFilters.querySelector('input[type="search"]');
+        var searchRow = document.createElement('div');
+        searchRow.className = 'hunkyard-live-thread-search';
+        searchRow.innerHTML = '<input class="review-search-input" type="search" aria-label="Search threads" placeholder="Search threads" autocomplete="off">';
+        threadSearch = searchRow.firstElementChild;
         threadSearch.dataset.liveShortcut = 'search_live_threads';
-        currentPageFilter = threadFilters.querySelector('input[type="checkbox"]');
         threadSearch.addEventListener('input', refreshPanel);
-        currentPageFilter.addEventListener('change', refreshPanel);
-        header.appendChild(threadFilters);
+        header.appendChild(searchRow);
 
-        var unreadLabel = document.createElement('label');
-        unreadLabel.className = 'hunkyard-live-unread-filter';
-        unreadLabel.innerHTML = '<input type="checkbox"> Unread replies';
-        header.querySelector('.comments-panel-header-row2').appendChild(unreadLabel);
-        unreadFilter = unreadLabel.querySelector('input');
+        var filters = document.createElement('div');
+        filters.className = 'hunkyard-live-thread-filters';
+        filters.innerHTML = '<label><input type="checkbox"> Unread replies</label>' +
+          '<label><input type="checkbox"> Current page</label>';
+        header.querySelector('.comments-panel-header-row2').appendChild(filters);
+        var checkboxes = filters.querySelectorAll('input');
+        unreadFilter = checkboxes[0];
+        currentPageFilter = checkboxes[1];
+        currentPageFilter.addEventListener('change', refreshPanel);
         unreadFilter.addEventListener('change', function () {
           readingThreadId = null;
           refreshPanel();

@@ -79,6 +79,18 @@ test('Current page includes secondary targets and combines with status and searc
   const cards = page.locator('#commentsPanelBody .comment-card');
   await expect(cards).toHaveCount(3);
   await expect(currentPage).toBeInViewport();
+  await expect(async () => {
+    const status = await page.getByRole('radiogroup', { name: 'Filter comments' }).boundingBox();
+    expect(status).not.toBeNull();
+    for (const name of ['Unread replies', 'Current page']) {
+      const label = page.locator('label').filter({ has: page.getByRole('checkbox', { name }) });
+      const box = await label.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(status!.x + status!.width);
+      expect(box!.y).toBe(status!.y);
+      expect(box!.height).toBe(status!.height);
+    }
+  }).toPass();
   await currentPage.check();
   await expect(cards).toHaveText([/Update the spacing on both pages/]);
   await exitPinMode(page);
