@@ -44,7 +44,16 @@ test.beforeAll(async () => {
     } catch { /* not written yet */ }
     return port;
   }, { timeout: 15_000 }).toBeGreaterThan(0);
-  url = `http://localhost:${port}`;
+  url = `http://127.0.0.1:${port}`;
+  await expect.poll(async () => {
+    try {
+      const response = await fetch(url + '/api/session');
+      await response.body?.cancel();
+      return response.status;
+    } catch {
+      return 0;
+    }
+  }, { timeout: 15_000 }).toBe(200);
 });
 
 test.afterAll(async () => {
@@ -57,7 +66,6 @@ test.afterAll(async () => {
 });
 
 test('a pin on an HTML preview saves a boxed screenshot', async ({ page }) => {
-  await expect.poll(async () => (await page.request.get(url + '/api/session')).status(), { timeout: 15_000 }).toBe(200);
   await page.goto(url + '/live');
   const frame = page.frameLocator('#hunkyardLiveIframe');
   await expect(frame.locator('#cta')).toBeVisible({ timeout: 15_000 });
