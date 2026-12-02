@@ -328,12 +328,12 @@
       unreadBadge.hidden = true;
       headerLeft.appendChild(unreadBadge);
     }
-    if (c.additional_targets && c.additional_targets.length) {
+    if (c.dom_anchor && !anchor.area) {
       var targets = document.createElement('div');
       targets.className = 'hunkyard-live-thread-targets';
       targets.setAttribute('role', 'group');
       targets.setAttribute('aria-label', 'Pin targets');
-      [{ dom_anchor: anchor, id: '' }].concat(c.additional_targets).forEach(function (target) {
+      [{ dom_anchor: anchor, id: '' }].concat(c.additional_targets || []).forEach(function (target) {
         var label = chipLabel(target.dom_anchor);
         var location = target.dom_anchor.pathname + (target.dom_anchor.route_variant || '');
         if (location !== anchor.pathname + (anchor.route_variant || '')) label += ' · ' + location;
@@ -346,18 +346,16 @@
         link.dataset.pinTarget = target.id;
         targets.appendChild(link);
       });
+      var editTargets = document.createElement('button');
+      editTargets.type = 'button';
+      editTargets.className = 'btn btn-sm hunkyard-live-card-icon hunkyard-live-edit-targets-btn';
+      editTargets.dataset.pinId = commentId;
+      editTargets.title = 'Edit targets';
+      editTargets.setAttribute('aria-label', 'Edit targets');
+      editTargets.innerHTML = deps.iconEdit || '';
+      targets.appendChild(editTargets);
       var body = parts.card.querySelector('.comment-body');
       if (body) body.before(targets);
-      else parts.card.appendChild(targets);
-    } else if (headerLeft && c.dom_anchor) {
-      var chipText = chipLabel(anchor);
-      if (chipText) {
-        var chip = document.createElement('span');
-        chip.className = 'hunkyard-live-comment-chip';
-        chip.textContent = chipText;
-        chip.title = chipText;
-        headerLeft.appendChild(chip);
-      }
     }
 
     // Action buttons — match code-review's icon affordance + ordering
@@ -445,21 +443,15 @@
       details.className = 'hunkyard-live-saved-steps';
       parts.card.appendChild(details);
     });
-    if (c.dom_anchor) {
+    if (headerLeft && c.dom_anchor) {
       var copyLink = document.createElement('button');
       copyLink.type = 'button';
-      copyLink.className = 'btn btn-sm hunkyard-live-copy-thread';
+      copyLink.className = 'btn btn-sm hunkyard-live-card-icon hunkyard-live-copy-thread';
       copyLink.dataset.pinId = commentId;
-      copyLink.textContent = 'Copy link';
-      parts.card.appendChild(copyLink);
-    }
-    if (c.dom_anchor && !c.dom_anchor.area) {
-      var editTargets = document.createElement('button');
-      editTargets.type = 'button';
-      editTargets.className = 'btn btn-sm hunkyard-live-edit-targets-btn';
-      editTargets.dataset.pinId = commentId;
-      editTargets.textContent = 'Edit targets';
-      parts.card.appendChild(editTargets);
+      copyLink.title = 'Copy link';
+      copyLink.setAttribute('aria-label', 'Copy link');
+      copyLink.innerHTML = window.hunkyard.icons.ICON_CLIPBOARD;
+      headerLeft.appendChild(copyLink);
     }
     if (c.source_targets && c.source_targets.length) {
       var sourceActions = document.createElement('div');
@@ -484,7 +476,7 @@
       compare.type = 'button';
       compare.className = 'btn btn-sm hunkyard-live-compare-btn';
       compare.dataset.pinId = commentId;
-      compare.textContent = c.dom_anchor && c.dom_anchor.area ? 'View area' : 'Compare with current';
+      compare.textContent = c.dom_anchor && c.dom_anchor.area ? 'View area' : 'Review changes';
       if (c.dom_anchor && c.dom_anchor.area && c.pin_screenshot && c.pin_screenshot.file) {
         compare.classList.add('hunkyard-live-evidence-preview');
         compare.setAttribute('aria-label', 'View area');
@@ -494,7 +486,8 @@
         eye.innerHTML = window.hunkyard.icons.ICON_EYE;
         compare.replaceChildren(buildAreaThumbnail(c.pin_screenshot), eye);
       }
-      parts.card.appendChild(compare);
+      if (anchor.area) parts.card.appendChild(compare);
+      else resolveBtn.before(compare);
     }
     if (c.dom_anchor && !c.resolved && c.pin_status === 'outdated') {
       var reanchor = document.createElement('button');

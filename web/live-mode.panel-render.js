@@ -39,7 +39,9 @@
     var currentPageFilter;
     var unreadFilter;
     var nextUnreadButton;
+    var previousUnreadButton;
     var nextUnreadThread;
+    var previousUnreadThread;
     var readingThreadId = null;
     var seenReplyIds = new Set();
     var seenRepliesKey;
@@ -333,7 +335,9 @@
       var terms = query ? query.split(/\s+/) : [];
       var currentPageOnly = currentPageFilter && currentPageFilter.checked;
       var unreadOnly = unreadFilter && unreadFilter.checked;
-      nextUnreadThread = null;
+      nextUnreadThread = previousUnreadThread = null;
+      var firstUnreadThread, lastUnreadThread;
+      var passedReadingThread = false;
 
       var cardDeps = getCardDeps();
       var reviewRound = (state.session && state.session.review_round) || 0;
@@ -347,12 +351,17 @@
       var unreadThreads = new Set();
       groups.forEach(function (rows, route) {
         var visibleRows = rows.filter(function (c) {
+          if (deps.isEditingTargets && deps.isEditingTargets(c.id)) return true;
           if ((filter === 'open' && c.resolved) || (filter === 'resolved' && !c.resolved)) return false;
           if (currentPageOnly && !findPageTarget(c)) return false;
           if (query && !hasThreadSearchMatch(c, terms)) return false;
+          if (c.id === readingThreadId) passedReadingThread = true;
           if ((c.replies || []).some(hasUnreadReply)) {
             unreadThreads.add(c.id);
-            if (!nextUnreadThread) nextUnreadThread = c;
+            if (!firstUnreadThread) firstUnreadThread = c;
+            lastUnreadThread = c;
+            if (!passedReadingThread) previousUnreadThread = c;
+            else if (!nextUnreadThread) nextUnreadThread = c;
           }
           return !unreadOnly || unreadThreads.has(c.id) || c.id === readingThreadId;
         });
@@ -363,7 +372,10 @@
           desiredIds.add(String(visibleRows[i].id || ''));
         }
       });
+      nextUnreadThread = nextUnreadThread || firstUnreadThread;
+      previousUnreadThread = previousUnreadThread || lastUnreadThread;
       if (nextUnreadButton) nextUnreadButton.disabled = !nextUnreadThread;
+      if (previousUnreadButton) previousUnreadButton.disabled = !previousUnreadThread;
 
       if (desiredRoutes.length === 0) {
         var msg = query || currentPageOnly ? 'No matching threads.' :
@@ -439,6 +451,7 @@
         var rows = desiredByRoute.get(route);
         var cardsContainer = gEntry.cards;
         var desiredWrappers = new Array(rows.length);
+        var targetEditorFocus;
         for (var i2 = 0; i2 < rows.length; i2++) {
           var c = rows[i2];
           var idStr = String(c.id || '');
@@ -454,6 +467,10 @@
             wrapper = existing.wrapper;
           } else {
             wrapper = buildPinCard(c, cardDeps);
+            if (deps.isEditingTargets && deps.isEditingTargets(c.id)) {
+              if (existing && existing.wrapper.contains(document.activeElement)) targetEditorFocus = document.activeElement;
+              deps.mountTargetEditor(wrapper.querySelector('.comment-card'));
+            }
             _cardEntries.set(idStr, {
               wrapper: wrapper, sig: sig, route: route, isPin: isPin,
             });
@@ -475,6 +492,7 @@
             anchorNode = anchorNode.nextSibling;
           }
         }
+        if (targetEditorFocus && targetEditorFocus.isConnected) targetEditorFocus.focus({ preventScroll: true });
         // 4. Trim any leftover children in this group's cards container
         // (cards that belonged to a different desired set or stale moves).
         while (anchorNode) {
@@ -570,28 +588,39 @@
         currentPageFilter.addEventListener('change', refreshPanel);
         header.appendChild(threadFilters);
 
-        var unreadControls = document.createElement('div');
-        unreadControls.className = 'hunkyard-live-thread-filters hunkyard-live-unread-controls';
-        unreadControls.innerHTML = '<label><input type="checkbox"> Unread replies</label>' +
-          '<button type="button" class="btn btn-sm" disabled>Next unread</button>';
-        unreadFilter = unreadControls.querySelector('input');
-        nextUnreadButton = unreadControls.querySelector('button');
-        nextUnreadButton.dataset.liveShortcut = 'next_unread_live_thread';
+        var unreadLabel = document.createElement('label');
+        unreadLabel.className = 'hunkyard-live-unread-filter';
+        unreadLabel.innerHTML = '<input type="checkbox"> Unread replies';
+        header.querySelector('.comments-panel-header-row2').appendChild(unreadLabel);
+        unreadFilter = unreadLabel.querySelector('input');
         unreadFilter.addEventListener('change', function () {
           readingThreadId = null;
           refreshPanel();
         });
-        nextUnreadButton.addEventListener('click', function () {
-          if (!nextUnreadThread) return;
-          var thread = nextUnreadThread;
+
+        var listActions = document.createElement('div');
+        listActions.className = 'hunkyard-live-list-actions';
+        listActions.innerHTML =
+          '<div class="hunkyard-live-unread-controls" role="group" aria-label="Unread reply navigation">' +
+          '<button type="button" class="btn btn-sm" aria-label="Previous unread" title="Previous unread" disabled>«</button>' +
+          '<button type="button" class="btn btn-sm" aria-label="Next unread" title="Next unread" disabled>»</button></div>';
+        previousUnreadButton = listActions.querySelector('button');
+        nextUnreadButton = previousUnreadButton.nextElementSibling;
+        nextUnreadButton.dataset.liveShortcut = 'next_unread_live_thread';
+        function openUnreadThread(thread) {
+          if (!thread) return;
           var entry = _cardEntries.get(String(thread.id));
           var card = entry && entry.wrapper.querySelector('.comment-card');
           if (!card) return;
           card.focus();
           if (thread.dom_anchor && !thread.dom_anchor.area) activatePinCard(card);
           else readThread(thread);
-        });
-        header.appendChild(unreadControls);
+        }
+        previousUnreadButton.addEventListener('click', function () { openUnreadThread(previousUnreadThread); });
+        nextUnreadButton.addEventListener('click', function () { openUnreadThread(nextUnreadThread); });
+        var expandAll = document.getElementById('commentsPanelExpandAll');
+        if (expandAll) listActions.appendChild(expandAll);
+        header.appendChild(listActions);
 
         var sessionKey = state.session && state.session.session_key;
         if (sessionKey) {
@@ -738,7 +767,7 @@
           activatePinCard(card, target.dataset.pinTarget);
           return;
         }
-        if (e.target.closest('button, a, input, textarea, .hunkyard-live-saved-steps')) return;
+        if (e.target.closest('button, a, input, textarea, .hunkyard-live-saved-steps, .hunkyard-live-inline-target-editor')) return;
         activatePinCard(card);
       });
       els.panelBody.addEventListener('keydown', function (e) {

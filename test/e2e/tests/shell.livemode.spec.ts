@@ -78,13 +78,11 @@ test.describe('live-mode shell — bootstrap', () => {
 });
 
 test.describe('live-mode shell — viewport selector', () => {
-  // R3/R4: viewport selector reuses .scope-toggle + .toggle-btn
   test('viewport selector: 4 presets, Mobile is 390px, Fit fills the pane', async ({ page }) => {
     await page.goto('/live');
-    const group = page.locator('#liveViewportToggle');
-    await expect(group).toHaveClass(/scope-toggle/);
-    await expect(group.locator('.toggle-btn')).toHaveCount(4);
-    await expect(group.locator('.toggle-btn.active')).toHaveCount(1);
+    const viewport = page.getByRole('combobox', { name: 'Viewport size' });
+    await expect(viewport.locator('option')).toHaveText(['Mobile (390 px)', 'Tablet (768 px)', 'Desktop (1280 px)', 'Fit', 'Custom px']);
+    await expect(viewport).toHaveValue('desktop');
 
     const frame = page.locator('.hunkyard-live-iframe-frame');
     await setViewportPreset(page, 'mobile');
@@ -134,9 +132,9 @@ test.describe('live-mode shell — Pin/Navigate toggle', () => {
 });
 
 test.describe('live-mode shell — drag resize', () => {
-  test('dragging the resizer changes iframe frame width and clears active button', async ({ page }) => {
+  test('dragging the resizer changes iframe frame width and selects Custom px', async ({ page }) => {
     await page.goto('/live');
-    await page.locator('button[data-viewport="desktop"]').click();
+    await setViewportPreset(page, 'desktop');
     const before = (await page.locator('.hunkyard-live-iframe-frame').boundingBox())!;
     const handle = page.locator('#hunkyardLiveResizer');
     const handleBox = (await handle.boundingBox())!;
@@ -150,7 +148,7 @@ test.describe('live-mode shell — drag resize', () => {
     await expect.poll(async () =>
       (await page.locator('.hunkyard-live-iframe-frame').boundingBox())!.width,
     ).toBeGreaterThan(before.width + 100);
-    await expect(page.locator('#liveViewportToggle .toggle-btn.active')).toHaveCount(0);
+    await expect(page.getByRole('combobox', { name: 'Viewport size' })).toHaveValue('custom');
   });
 });
 
@@ -256,11 +254,13 @@ test.describe('live-mode shell — error surfaces and sizing', () => {
   test('resizing window in Fit mode resizes iframe frame to match', async ({ page }) => {
     await page.setViewportSize({ width: 1200, height: 800 });
     await page.goto('/live');
-    await page.locator('button[data-viewport="fit"]').click();
-    const beforeW = (await page.locator('.hunkyard-live-iframe-frame').boundingBox())!.width;
+    await setViewportPreset(page, 'fit');
+    const width = () => page.locator('.hunkyard-live-iframe-frame').evaluate(el => el.getBoundingClientRect().width);
+    const paneWidth = () => page.locator('.hunkyard-live-iframe-pane').evaluate(el => el.getBoundingClientRect().width);
+    await expect.poll(async () => Math.abs(await paneWidth() - 32 - await width())).toBeLessThan(1);
+    const beforeWidth = await width();
     await page.setViewportSize({ width: 700, height: 800 });
-    await expect.poll(async () =>
-      (await page.locator('.hunkyard-live-iframe-frame').boundingBox())!.width
-    ).toBeLessThan(beforeW);
+    await expect.poll(width).not.toBe(beforeWidth);
+    await expect.poll(async () => Math.abs(await paneWidth() - 32 - await width())).toBeLessThan(1);
   });
 });

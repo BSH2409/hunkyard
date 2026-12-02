@@ -44,9 +44,8 @@
         '<div class="hunkyard-live-composer-content">',
         '<div class="hunkyard-live-composer-meta">',
           '<span class="hunkyard-live-composer-chip">' + escapeHTML(label) + '</span>',
-          (editTargets ? addTarget : ''),
           '<div class="hunkyard-live-draft-targets" role="group" aria-label="Additional targets" hidden></div>',
-          (editTargets ? '' : addTarget),
+          addTarget,
           '<button type="button" class="btn btn-sm hunkyard-live-composer-parent" hidden>Select parent</button>',
           (editTargets ? '' : '<button type="button" class="btn btn-sm hunkyard-live-link-thread" aria-expanded="false"' +
             (unanchored ? ' hidden' : '') + '>Link thread</button>'),

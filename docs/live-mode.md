@@ -195,11 +195,9 @@ next review. The pin keeps its thread and learning revision.
 
 ## Changing the viewport
 
-Choose Mobile, Tablet, Desktop, or Fit in the review toolbar. On narrow
-screens these presets appear in the **Viewport size** selector. Choose
-**Custom width…** in the selector, or **Width…** on desktop, to enter a width
-from 320 to 8192 pixels. A custom width keeps the current height. Reloading
-restores your last preset.
+Choose Mobile, Tablet, Desktop, or Fit in the **Viewport size** menu. Choose
+**Custom px** to enter a width from 320 to 8192 pixels. Valid widths apply as
+you type and keep the current height. Reloading restores your last preset.
 
 ## Selecting a target
 
@@ -219,11 +217,11 @@ in the thread open the saved page and highlight that element. Copy a target
 link to reopen that location in the same review. Published feedback includes
 each target's location and available screenshot.
 
-Use **Edit targets** on a saved thread to add or remove secondary targets and
-then choose **Save targets**. The thread keeps its text, replies, and resolution
-state. To move a secondary target, choose its **Re-anchor** button, select the
-replacement element, and save. Its existing link opens the replacement. The
-next publication includes the updated target list.
+Select the pencil beside a saved thread’s targets to edit them in the card.
+Use **Add target** to pick another element or **×** to remove a secondary
+target. To move a secondary target, select its chip and pick a replacement.
+Choose **Save targets** below the comment text. The thread keeps its text,
+replies, and resolution state, and links to moved targets open their replacements.
 
 When a single selected element already has an open thread, choose **Reply to
 thread** or **Start new thread** in the same composer. If several threads match,
@@ -254,11 +252,11 @@ In **Browse**, overlapping markers display a count. Open the count to choose
 a thread or target. Use Tab and Enter to select it, or Escape to return focus
 to the count.
 
-New agent replies are marked **Unread replies**. Check **Unread replies** to
-filter the discussion list, or use **Next unread** to open the next unread
-thread that matches your filters. The open thread stays visible while you read
-its replies. Hunkyard remembers which replies you've opened when you reload
-the review at the same address in your browser.
+New agent replies are marked **Unread replies**. Check **Unread replies** next
+to the thread status filters to narrow the list. Use **Previous unread** or
+**Next unread** to open an unread thread that matches your filters. The open
+thread stays visible while you read its replies. Hunkyard remembers which
+replies you’ve opened when you reload the review at the same address.
 
 Use **Copy link** on a thread to copy a link that opens it in the same review.
 Choose **Link thread** while drafting a new comment to reference up to eight
@@ -319,8 +317,9 @@ steps. Escape cancels and restores the previous interaction mode.
 
 An area comment records the rectangle, viewport and scroll position. The eye
 button on its attachment opens the boxed viewport screenshot and its original
-CSS-pixel bounds. If the screenshot failed, the bounds remain available. The evidence stays tied
-to the captured layout when the review viewport changes.
+CSS-pixel bounds. Click outside the viewer or press Escape to close it.
+If the screenshot failed, the bounds remain available. The evidence stays
+tied to the captured layout when the review viewport changes.
 
 ## Recording steps
 
@@ -349,9 +348,9 @@ or disable bindings in Settings.
 
 ## Comparing visual evidence
 
-Choose **Compare with current** on a thread with a saved screenshot. Hunkyard
-loads the saved route at the screenshot’s viewport and shows the fresh image
-beside the saved evidence. For a thread with multiple captured targets, use
+Choose **Review changes** beside **Resolve** on a thread with a saved
+screenshot. Hunkyard loads the saved route at the screenshot’s viewport and
+shows the fresh image beside the saved evidence. For a thread with multiple captured targets, use
 **Target** to choose which one to compare. On narrow screens, switch between
 **Original** and **Current**.
 

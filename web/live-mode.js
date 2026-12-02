@@ -208,24 +208,15 @@
     // --- Header-right: viewport toggle + mode toggle + round counter ---
     var headerRight = document.querySelector('.header .header-right');
     if (headerRight) {
-      // Viewport selector (R3): .scope-toggle + .toggle-btn
       var vp = document.createElement('div');
-      vp.className = 'scope-toggle';
       vp.id = 'liveViewportToggle';
-      vp.setAttribute('aria-label', 'Viewport size');
-      vp.innerHTML = VIEWPORTS.map(function (preset) {
-        var title = preset.w ? preset.label + ' ' + preset.w + ' px' : 'Fit pane';
-        return '<button type="button" class="toggle-btn" data-viewport="' + preset.key +
-          '" aria-pressed="false" title="' + title + '">' + preset.label + '</button>';
-      }).join('') +
-        '<button type="button" class="btn btn-sm hunkyard-live-custom-width" aria-label="Custom viewport width">Width…</button>' +
-        '<select class="hunkyard-live-viewport-select" aria-label="Viewport size"></select>';
+      vp.innerHTML = '<select class="hunkyard-live-viewport-select" aria-label="Viewport size"></select>' +
+        '<input class="hunkyard-live-viewport-width" type="number" inputmode="numeric" aria-label="Width in pixels" hidden>';
       var viewportSelect = vp.querySelector('select');
       VIEWPORTS.forEach(function (preset) {
-        viewportSelect.add(new Option(preset.label + (preset.w ? ' ' + preset.w : ''), preset.key));
+        viewportSelect.add(new Option(preset.label + (preset.w ? ' (' + preset.w + ' px)' : ''), preset.key));
       });
-      viewportSelect.add(new Option('Custom', 'custom'));
-      viewportSelect.add(new Option('Custom width…', 'edit-width'));
+      viewportSelect.add(new Option('Custom px', 'custom'));
 
       // Mode toggle (R4): .diff-mode-toggle + .toggle-btn; pin uses native disabled.
       // Default to Comment mode; the button stays disabled until agent-ready.
@@ -491,19 +482,10 @@
     els.frame.style.width = w + 'px';
     els.frame.style.height = h + 'px';
 
-    var btns = els.viewportToggle.querySelectorAll('.toggle-btn');
-    btns.forEach(function (b) {
-      var active = b.dataset.viewport === vp.key;
-      b.classList.toggle('active', active);
-      b.setAttribute('aria-pressed', active ? 'true' : 'false');
-    });
-    var select = els.viewportToggle.querySelector('select');
-    var custom = select.querySelector('[value="custom"]');
-    custom.hidden = custom.disabled = vp.key !== 'custom';
-    custom.textContent = vp.key === 'custom' ? vp.label : 'Custom';
-    select.value = vp.key;
-    els.viewportToggle.querySelector('.hunkyard-live-custom-width').textContent =
-      vp.key === 'custom' ? vp.label : 'Width…';
+    els.viewportToggle.querySelector('select').value = vp.key;
+    var width = els.viewportToggle.querySelector('input');
+    width.hidden = vp.key !== 'custom';
+    if (vp.key === 'custom' && width.valueAsNumber !== w) width.value = String(w);
     // Silent reflow (strip show/hide) skips the screen-reader announce.
     if (!(opts && opts.silent)) announce('Viewport: ' + vp.label);
     // Tell agent the viewport changed; gate request-resolution on
@@ -524,53 +506,25 @@
 
   registerInstaller(function installViewport() {
     if (!els.viewportToggle) return;
-    var compact = els.viewportToggle.querySelector('select');
-    var customButton = els.viewportToggle.querySelector('.hunkyard-live-custom-width');
-    var editor = document.createElement('dialog');
-    editor.className = 'hunkyard-live-tool-dialog hunkyard-live-width-dialog';
-    editor.setAttribute('aria-labelledby', 'liveWidthHeading');
-    editor.innerHTML =
-      '<form><h2 id="liveWidthHeading">Custom viewport width</h2>' +
-      '<label>Width in pixels<input type="number" inputmode="numeric" required step="1" autofocus min="' +
-      MIN_VIEWPORT_WIDTH + '" max="' + MAX_VIEWPORT_WIDTH + '"></label>' +
-      '<div class="hunkyard-live-tool-actions">' +
-        '<button type="button" class="btn">Cancel</button>' +
-        '<button type="submit" class="btn btn-primary">Apply</button>' +
-      '</div></form>';
-    var width = editor.querySelector('input');
-    document.body.appendChild(editor);
-    function openWidthEditor() {
-      width.value = String(Math.round(els.frame.getBoundingClientRect().width));
-      editor.showModal();
-      width.select();
-    }
-    customButton.addEventListener('click', openWidthEditor);
-    editor.querySelector('button[type="button"]').addEventListener('click', function () { editor.close(); });
-    editor.addEventListener('close', function () {
-      (compact.getClientRects().length ? compact : customButton).focus();
-    });
-    editor.querySelector('form').addEventListener('submit', function (event) {
-      event.preventDefault();
-      applyCustomViewportWidth(width.valueAsNumber);
-      editor.close();
-    });
-    compact.addEventListener('change', function () {
-      if (compact.value === 'edit-width') {
-        compact.value = state.viewport.key;
-        openWidthEditor();
+    var select = els.viewportToggle.querySelector('select');
+    var width = els.viewportToggle.querySelector('input');
+    width.min = MIN_VIEWPORT_WIDTH;
+    width.max = MAX_VIEWPORT_WIDTH;
+    select.addEventListener('change', function () {
+      if (select.value === 'custom') {
+        var currentWidth = Math.round(els.frame.getBoundingClientRect().width);
+        applyCustomViewportWidth(Math.min(MAX_VIEWPORT_WIDTH, Math.max(MIN_VIEWPORT_WIDTH, currentWidth)));
+        width.focus();
+        width.select();
         return;
       }
-      var preset = VIEWPORTS.find(function (v) { return v.key === compact.value; });
+      var preset = VIEWPORTS.find(function (v) { return v.key === select.value; });
       if (preset) applyViewport(preset);
     });
-
-    els.viewportToggle.addEventListener('click', function (e) {
-      var btn = e.target.closest('.toggle-btn');
-      if (!btn) return;
-      var key = btn.dataset.viewport;
-      var vp = VIEWPORTS.find(function (v) { return v.key === key; });
-      if (vp) applyViewport(vp);
+    width.addEventListener('input', function () {
+      if (width.validity.valid && Number.isInteger(width.valueAsNumber)) applyCustomViewportWidth(width.valueAsNumber);
     });
+
     // Hydrate persisted viewport (desktop default).
     var savedKey = (shared && shared.getSetting) ? shared.getSetting('live_viewport', window.innerWidth <= 768 ? 'fit' : 'desktop') : (window.innerWidth <= 768 ? 'fit' : 'desktop');
     var initial = VIEWPORTS.find(function (v) { return v.key === savedKey; })
@@ -994,8 +948,13 @@
     refreshPanel: refreshPanel,
     panelHelpers: panelHelpers,
     onPanelToggled: onCommentsPanelToggled,
+    isEditingTargets: function (id) { return !!targetEdit && targetEdit.pinId === id; },
+    mountTargetEditor: mountTargetEditor,
   });
-  registerPanelRefresh(function () { if (panelCtl) panelCtl.renderCommentsPanel(); });
+  registerPanelRefresh(function () {
+    if (targetEdit && !lookupPin(targetEdit.pinId)) closeComposer();
+    if (panelCtl) panelCtl.renderCommentsPanel();
+  });
   registerPanelRefresh(function () { if (panelCtl) panelCtl.updateUnresolvedBadge(); });
   registerPanelRefresh(updateLiveShortcutHints);
   registerInstaller(function installMarkerVisibility() {
@@ -2131,6 +2090,7 @@
 
   // ---- composer ----
   function ensureComposerHost() {
+    if (targetEdit) return targetEdit.host;
     var h = document.querySelector('.hunkyard-live-composer-host');
     if (h) return h;
     h = document.createElement('div');
@@ -2342,7 +2302,7 @@
       var replace = document.createElement('button');
       replace.type = 'button';
       replace.className = 'btn btn-sm hunkyard-live-target-chip';
-      replace.textContent = 'Re-anchor ' + label;
+      replace.textContent = label;
       replace.title = 'Re-anchor ' + label;
       replace.setAttribute('aria-label', 'Re-anchor target ' + label);
       replace.disabled = saving || !state.agentReady;
@@ -2451,9 +2411,14 @@
         ? { type: 'clear-highlight', restore_selection: selectionId }
         : { type: 'clear-highlight' });
     } catch (_) {}
+    if (previousEdit) {
+      previousEdit.host.before(previousEdit.host.querySelector('.comment-body'));
+      previousEdit.host.remove();
+      previousEdit.targetList.hidden = false;
+      if (restoreFocus) refreshPanel();
+    }
     if (restoreFocus && previousEdit) {
-      var button = previousEdit.button.isConnected ? previousEdit.button :
-        document.querySelector('.hunkyard-live-edit-targets-btn[data-pin-id="' + CSS.escape(previousEdit.pinId) + '"]');
+      var button = document.querySelector('.hunkyard-live-edit-targets-btn[data-pin-id="' + CSS.escape(previousEdit.pinId) + '"]');
       if (button) button.focus();
     } else if (restoreFocus && !selectionId && recordStepsButton && !recordStepsButton.hidden) {
       recordStepsButton.focus();
@@ -2467,9 +2432,21 @@
   }
 
   function focusTargetEditorAction() {
-    var editor = document.querySelector('.hunkyard-live-composer');
+    var editor = targetEdit.host;
     var action = editor.querySelector('.hunkyard-live-add-target:not(:disabled), .hunkyard-live-composer-save:not(:disabled)');
     (action || editor.querySelector('.hunkyard-live-composer-cancel')).focus();
+  }
+
+  function mountTargetEditor(card) {
+    var host = targetEdit.host;
+    var body = card.querySelector(':scope > .comment-body');
+    var targetList = card.querySelector('[aria-label="Pin targets"]');
+    var previousBody = host.querySelector('.comment-body');
+    if (previousBody) previousBody.remove();
+    targetEdit.targetList = targetList;
+    targetList.hidden = true;
+    body.before(host);
+    host.querySelector('.hunkyard-live-composer-actions').before(body);
   }
 
   document.addEventListener('click', function (event) {
@@ -2477,12 +2454,13 @@
     if (!button) return;
     var pin = lookupPin(button.dataset.pinId);
     if (!pin || !pin.dom_anchor) return;
-    if (document.querySelector('.hunkyard-live-composer-host[data-active]') || stepRecording ||
+    if (targetEdit || document.querySelector('.hunkyard-live-composer-host[data-active]') || stepRecording ||
         state.reanchorPending || (composerInFlight && composerInFlight.busy())) {
       showToast('Finish or cancel the active editor before editing a target list.');
       return;
     }
-    var host = ensureComposerHost();
+    var host = document.createElement('div');
+    host.className = 'hunkyard-live-inline-target-editor';
     composerAnchor = pin.dom_anchor;
     draftTargets = (pin.additional_targets || []).map(function (target) {
       return { id: target.id, dom_anchor: target.dom_anchor };
@@ -2492,10 +2470,10 @@
       path: commentStoragePath(pin),
       expectedIDs: draftTargets.map(function (target) { return target.id; }),
       expectedAnchors: draftTargets.map(function (target) { return target.dom_anchor; }),
-      button: button,
+      host: host,
     };
     host.innerHTML = window.hunkyard.live.composer.renderComposerHTML(composerAnchor, true);
-    host.dataset.active = '1';
+    mountTargetEditor(button.closest('.comment-card'));
     updateStepRecordingControl();
     bindDraftTargetPicker(host);
     host.querySelector('.hunkyard-live-composer-cancel').addEventListener('click', function () { closeComposer(true); });

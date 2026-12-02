@@ -290,6 +290,13 @@
       status.hidden = false;
     }
     dialog.querySelector('button').addEventListener('click', function () { dialog.close(); });
+    dialog.addEventListener('click', function (event) {
+      if (event.target === dialog) {
+        var rect = dialog.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX >= rect.right ||
+            event.clientY < rect.top || event.clientY >= rect.bottom) dialog.close();
+      }
+    });
     dialog.addEventListener('close', function () {
       dialog.remove();
       if (opener && opener.isConnected) opener.focus();

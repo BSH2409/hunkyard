@@ -27,7 +27,8 @@ test('compares a stylesheet-only change at the saved viewport without replacing 
 
   await expect(await request.put(css + '?revision=current')).toBeOK();
   await setViewportPreset(page, 'desktop');
-  await page.getByRole('button', { name: 'Compare with current' }).click();
+  await expect(page.locator('.hunkyard-live-compare-btn + .hunkyard-live-comment-resolve')).toBeVisible();
+  await page.getByRole('button', { name: 'Review changes' }).click();
   const comparison = page.getByRole('dialog', { name: 'Visual comparison' });
   const original = comparison.getByRole('img', { name: 'Original capture' });
   const current = comparison.getByRole('img', { name: 'Current capture' });
@@ -62,16 +63,16 @@ test('compares a stylesheet-only change at the saved viewport without replacing 
   await expect(original).toBeHidden();
   await page.keyboard.press('Escape');
   await expect(comparison).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Compare with current' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Review changes' })).toBeFocused();
   expect(await (await request.get(attachment)).body()).toEqual(originalBytes);
   const [saved] = await (await request.get('/api/file/comments?path=%2Fvisual-comparison')).json();
   expect(saved.pin_screenshot.file).toBe(pin.pin_screenshot.file);
   expect(saved.resolved).toBeUndefined();
-  await expect(page.locator('#liveViewportToggle [data-viewport="desktop"]')).toHaveClass(/active/);
+  await expect(page.getByRole('combobox', { name: 'Viewport size' })).toHaveValue('desktop');
   await expect(app.locator('#visual-target')).toHaveCSS('background-color', 'rgb(24, 120, 50)');
 
   await expect(await request.put(css + '?revision=hidden')).toBeOK();
-  await page.getByRole('button', { name: 'Compare with current' }).click();
+  await page.getByRole('button', { name: 'Review changes' }).click();
   await expect(original).toBeVisible();
   await comparison.getByRole('button', { name: 'Current', exact: true }).click();
   await expect(comparison.getByText('The target is missing or hidden on the current page.')).toBeVisible();

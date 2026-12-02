@@ -46,7 +46,7 @@
 #liveDraftPickCancel[hidden],
 #liveModeHintDismiss[hidden] { display: none; }
 
-.hunkyard-live-viewport-select { display: none; }
+#liveViewportToggle { display: inline-flex; align-items: center; gap: 6px; }
 
 .hunkyard-live-tool-dialog {
   box-sizing: border-box;
@@ -62,7 +62,6 @@
 
 .hunkyard-live-tool-dialog::backdrop { background: var(--hunkyard-overlay-bg); }
 .hunkyard-live-tool-dialog h2 { margin: 0 0 16px; font-size: 16px; }
-.hunkyard-live-width-dialog label { display: grid; gap: 6px; font-size: 13px; }
 
 .hunkyard-live-source-dialog { width: min(760px, calc(100vw - 32px)); }
 .hunkyard-live-source-dialog header {
@@ -87,7 +86,7 @@
 .hunkyard-live-source-dialog li[aria-current] { background: var(--hunkyard-live-menu-highlight-bg); }
 .hunkyard-live-source-dialog code { white-space: pre; }
 
-.hunkyard-live-width-dialog input,
+.hunkyard-live-viewport-width,
 .hunkyard-live-viewport-select {
   min-width: 0;
   min-height: 32px;
@@ -99,7 +98,8 @@
   font: inherit;
 }
 
-.hunkyard-live-width-dialog input:focus-visible,
+.hunkyard-live-viewport-width { width: 72px; }
+.hunkyard-live-viewport-width:focus-visible,
 .hunkyard-live-viewport-select:focus-visible { outline: 2px solid var(--hunkyard-brand); }
 
 .hunkyard-live-tool-actions {
@@ -151,16 +151,24 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 16px 12px;
+  padding: 0 16px 6px;
 }
 
 .hunkyard-live-thread-filters input[type="search"] { min-width: 0; }
 
-.hunkyard-live-unread-controls {
+.hunkyard-mode-live .comments-panel-header-row2 {
   flex-wrap: wrap;
-  justify-content: space-between;
-  row-gap: 0;
+  gap: 4px 10px;
+  padding-block-end: 6px;
 }
+.hunkyard-live-list-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px 8px;
+}
+.hunkyard-live-unread-controls { display: flex; gap: 4px; }
+.hunkyard-live-unread-controls .btn { min-width: 28px; min-height: 28px; }
 
 .hunkyard-live-unread-controls .btn:disabled {
   opacity: 0.55;
@@ -173,7 +181,8 @@
   white-space: nowrap;
 }
 
-.hunkyard-live-thread-filters label {
+.hunkyard-live-thread-filters label,
+.hunkyard-live-unread-filter {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -183,7 +192,8 @@
   cursor: pointer;
 }
 
-.hunkyard-live-thread-filters input[type="checkbox"] {
+.hunkyard-live-thread-filters input[type="checkbox"],
+.hunkyard-live-unread-filter input {
   margin: 0;
   accent-color: var(--hunkyard-brand);
 }
@@ -623,11 +633,11 @@ html[data-theme="light"] .hunkyard-mode-live {
   flex-wrap: wrap;
   gap: 6px;
 }
-.hunkyard-live-draft-targets[hidden] { display: none; }
+.hunkyard-live-draft-targets[hidden],
+.hunkyard-live-thread-targets[hidden] { display: none; }
 .hunkyard-live-draft-targets { max-width: 100%; }
 .hunkyard-live-draft-links .hunkyard-live-draft-targets:not([hidden]) + select { margin-top: 6px; }
 .hunkyard-live-related-threads { padding: 0 14px 8px; }
-.hunkyard-live-copy-thread { margin: 0 0 8px 14px; }
 .hunkyard-live-target-entry {
   display: inline-flex;
   gap: 2px;
@@ -749,14 +759,27 @@ html[data-theme="light"] .hunkyard-mode-live {
   background: var(--hunkyard-live-ancestor-menu-hover-bg);
 }
 
-/* Phase D parity: live pin rows mount the shared `.comment-card` chrome
-   from style.css (border, header bar, body padding). The `.hunkyard-live-comment-row`
-   marker class stays so composer/edit selectors keep targeting live pins,
-   but it adds NO chrome of its own — that's the source of the prior
-   "card-in-a-card" mismatch with code-review. */
-.hunkyard-live-comment-row {
-  /* intentionally empty marker class */
+.hunkyard-live-comment-row .comment-actions button { color: var(--hunkyard-editor-fg); }
+.hunkyard-live-comment-row .comment-actions button:hover { background: var(--hunkyard-editor-bg-hover); }
+.hunkyard-live-comment-row .comment-actions .delete-btn:hover { color: var(--hunkyard-red); }
+.hunkyard-live-comment-row .comment-actions .resolve-btn:hover { color: var(--hunkyard-green); }
+.hunkyard-live-comment-row .comment-actions .resolve-btn--active { color: var(--hunkyard-green); opacity: 1; }
+.hunkyard-live-comment-row .comment-actions button svg { opacity: 1; }
+.hunkyard-live-comment-row .comment-actions .hunkyard-live-compare-btn {
+  padding-inline: 6px;
+  font-size: 11px;
+  white-space: nowrap;
 }
+.hunkyard-live-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  min-height: 26px;
+  padding: 3px;
+  color: var(--hunkyard-editor-fg);
+}
+.hunkyard-live-card-icon svg { width: 14px; height: 14px; }
 
 /* Hide-resolved parity: the base rule in style.css excludes
    .panel-comment-block (because code-review's panel reflects the inline
@@ -766,18 +789,6 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   display: none;
 }
 
-.hunkyard-live-comment-chip {
-  display: inline-block;
-  max-width: 18ch;
-  padding: 1px 6px;
-  border-radius: var(--hunkyard-r-sm);
-  background: var(--hunkyard-editor-code-bg);
-  color: var(--hunkyard-editor-fg);
-  font-size: 11px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 /* Per-reply Edit/Delete affordance buttons inside live replies inherit
    the shared `.reply-actions button` chrome — no overrides needed. The
    class hooks `.hunkyard-live-reply-edit` / `.hunkyard-live-reply-delete` are
@@ -830,16 +841,18 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   border-top: 1px solid var(--hunkyard-live-composer-border);
 }
 
-/* Resolved styling now reuses code-review's `.comment-card.resolved`
-   rule from style.css (greyed bg + reduced opacity). The bespoke
-   strikethrough/opacity override that lived here was a half-baked
-   replacement and led to inconsistent visuals between modes. */
-
 .hunkyard-live-reanchor-btn,
-.hunkyard-live-edit-targets-btn,
-.hunkyard-live-compare-btn {
+.hunkyard-live-comment-row > .hunkyard-live-compare-btn {
   margin: 0 14px 8px;
 }
+.hunkyard-live-inline-target-editor .hunkyard-live-composer {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.hunkyard-live-inline-target-editor .hunkyard-live-composer-actions { border-top: 0; }
+.hunkyard-live-comment-row:has(.hunkyard-live-inline-target-editor) .comment-body { display: block; }
 .hunkyard-live-reanchor-btn:disabled,
 .hunkyard-live-composer-save:disabled {
   opacity: 0.55;
@@ -954,7 +967,7 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   color: var(--hunkyard-editor-fg);
   background: var(--hunkyard-editor-bg);
   border: 1px solid var(--hunkyard-border);
-  border-radius: var(--hunkyard-r-sm);
+  border-radius: 50%;
 }
 .hunkyard-live-comparison figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-bottom: 8px; }
 .hunkyard-live-comparison figcaption span { color: var(--hunkyard-editor-fg-muted); font-size: 12px; }
@@ -1038,7 +1051,8 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
 
 @media (max-width: 900px) {
   .hunkyard-mode-live .hunkyard-live-iframe-pane { min-height: 0; }
-  .comments-panel:has(.hunkyard-live-composer-host[data-active]) .hunkyard-live-thread-filters { display: none; }
+  .comments-panel:has(.hunkyard-live-composer-host[data-active]) .hunkyard-live-thread-filters,
+  .comments-panel:has(.hunkyard-live-composer-host[data-active]) .hunkyard-live-list-actions { display: none; }
   .hunkyard-mode-live .comments-panel-header-row1 { padding-block: 4px; }
   .hunkyard-mode-live .comments-panel-close { min-width: 44px; min-height: 44px; }
   .hunkyard-live-comment-row .comment-header { flex-wrap: wrap; gap: 4px 8px; }
@@ -1060,6 +1074,7 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   .hunkyard-live-step-control { min-width: 44px; min-height: 44px; }
   .hunkyard-live-thread-filters input[type="search"],
   .hunkyard-live-thread-filters label,
+  .hunkyard-live-unread-filter,
   .hunkyard-live-unread-controls .btn { min-height: 44px; }
   .hunkyard-live-composer:has(.hunkyard-live-composer-thread:not([hidden])) .hunkyard-live-composer-body {
     min-height: 52px;
@@ -1071,9 +1086,8 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   .hunkyard-live-add-target,
   .hunkyard-live-target-chip { min-height: 44px; }
   .hunkyard-live-reanchor-btn,
-  .hunkyard-live-edit-targets-btn,
+  .hunkyard-live-card-icon,
   .hunkyard-live-compare-btn,
-  .hunkyard-live-copy-thread,
   #liveDraftPickCancel,
   #liveReanchorCancel { min-height: 44px; }
   .hunkyard-mode-live .mini-toast-host {
@@ -1155,24 +1169,16 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   }
   .hunkyard-mode-live #liveViewportToggle,
   .hunkyard-mode-live #liveModeToggle { display: inline-flex !important; }
-  #liveViewportToggle {
-    padding: 0;
-    border: 0;
-    background: transparent;
-  }
-  #liveViewportToggle > button { display: none; }
   .hunkyard-live-viewport-select {
-    display: block;
     max-width: 110px;
     min-height: 36px;
     font-size: 12px;
   }
-  .hunkyard-live-width-dialog input,
+  .hunkyard-live-viewport-width { min-height: 36px; font-size: 16px; }
   .hunkyard-live-tool-actions .btn,
   .hunkyard-live-source-dialog .btn { min-height: 44px; }
   .hunkyard-live-source-dialog code { white-space: pre-wrap; overflow-wrap: anywhere; }
   .hunkyard-live-draft-steps .btn { min-height: 44px; }
-  .hunkyard-live-width-dialog input { font-size: 16px; }
 }
 
 @media (max-width: 420px) {

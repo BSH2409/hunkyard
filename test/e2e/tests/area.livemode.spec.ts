@@ -41,6 +41,12 @@ test('draws an area over elements and whitespace and reopens its captured eviden
   await expect(evidence.getByRole('img', { name: 'Captured review area' }))
     .toHaveJSProperty('naturalWidth', pin.pin_screenshot.width);
   await expect(evidence.getByText(/242 × 123/)).toBeVisible();
+  await evidence.getByRole('img').click();
+  await expect(evidence).toBeVisible();
+  await page.mouse.click(4, 4);
+  await expect(evidence).toBeHidden();
+  await expect(attachment).toBeFocused();
+  await attachment.click();
   await expect(getIframe(page).locator('.hunkyard-area-outline')).toHaveCount(0);
   await page.reload();
   await expect(evidence.getByRole('img', { name: 'Captured review area' })).toBeVisible();

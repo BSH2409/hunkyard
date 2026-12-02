@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
-import { publishFixtureReview } from './helpers';
-import { clearAllLivePins, exitPinMode, getIframe, navigateInIframe, PIN_TARGET, waitForAgentReady } from './livemode-helpers';
+import { getReviewFilePath, publishFixtureReview } from './helpers';
+import { appendAgentReply, clearAllLivePins, exitPinMode, getIframe, navigateInIframe, PIN_TARGET, waitForAgentReady } from './livemode-helpers';
 
 test.beforeEach(async ({ request }) => {
   await clearAllLivePins(request);
@@ -26,9 +26,16 @@ test('edits a saved target list across pages and republishes the existing thread
   await waitForAgentReady(page);
 
   await page.getByRole('button', { name: 'Edit targets', exact: true }).click();
-  const editor = page.getByRole('dialog', { name: 'Edit thread targets' });
+  const editor = page.locator('.comment-card').getByRole('dialog', { name: 'Edit thread targets' });
   await expect(editor).toBeVisible();
+  await expect(editor.locator('.comment-body + .hunkyard-live-composer-actions').getByRole('button', { name: 'Save targets' })).toBeVisible();
   await editor.getByRole('button', { name: /Remove target.*Dashboard/ }).click();
+  const add = editor.getByRole('button', { name: 'Add target', exact: true });
+  await expect(add).toBeFocused();
+  await appendAgentReply(await getReviewFilePath(request), '/', original.id, 'Review update while editing targets.');
+  await expect(page.getByText('Review update while editing targets.', { exact: true })).toBeVisible();
+  await expect(add).toBeFocused();
+  await expect(editor.getByRole('button', { name: /Remove target.*Dashboard/ })).toHaveCount(0);
   await exitPinMode(page);
   await navigateInIframe(page, '#dash-link', '/dashboard');
   await editor.getByRole('button', { name: 'Add target', exact: true }).click();
@@ -44,7 +51,10 @@ test('edits a saved target list across pages and republishes the existing thread
     id: original.id,
     pin_number: original.pin_number,
     body: original.body,
-    replies: [expect.objectContaining({ body: 'Keep the original reply.' })],
+    replies: [
+      expect.objectContaining({ body: 'Keep the original reply.' }),
+      expect.objectContaining({ body: 'Review update while editing targets.' }),
+    ],
     additional_targets: [
       expect.objectContaining({ id: original.additional_targets[0].id }),
       expect.objectContaining({ dom_anchor: expect.objectContaining({ pathname: '/dashboard', css_selector: '#dash-title' }) }),
@@ -83,7 +93,7 @@ test('re-anchors a secondary target and keeps its existing link', async ({ page,
   await expect(page.locator('#liveRouteName')).toHaveText('/dashboard');
   const originalLink = page.url();
   await page.getByRole('button', { name: 'Edit targets', exact: true }).click();
-  const editor = page.getByRole('dialog', { name: 'Edit thread targets' });
+  const editor = page.locator('.comment-card').getByRole('dialog', { name: 'Edit thread targets' });
   await editor.getByRole('button', { name: /Re-anchor target.*Dashboard/ }).click();
   await getIframe(page).locator('#dash-bottom-action').click();
   await expect(editor.getByRole('button', { name: /Re-anchor target.*Bottom action/ })).toBeVisible();

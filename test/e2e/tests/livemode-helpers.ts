@@ -129,22 +129,14 @@ export async function forgeUnauthedWrite(
   }, { apiOrigin, body });
 }
 
-/** Click a viewport preset button. */
+/** Select a viewport preset. */
 export async function setViewportPreset(
   page: Page,
   preset: 'mobile' | 'tablet' | 'desktop' | 'fit',
 ): Promise<void> {
-  const toolbar = page.locator('#liveViewportToggle');
-  await expect(toolbar).toBeVisible();
-  const compact = toolbar.getByRole('combobox', { name: 'Viewport size' });
-  if (await compact.isVisible()) {
-    await compact.selectOption(preset);
-    await expect(compact).toHaveValue(preset);
-  } else {
-    const button = toolbar.locator(`button[data-viewport="${preset}"]`);
-    await button.click();
-    await expect(button).toHaveClass(/active/);
-  }
+  const viewport = page.getByRole('combobox', { name: 'Viewport size' });
+  await viewport.selectOption(preset);
+  await expect(viewport).toHaveValue(preset);
 }
 
 /**

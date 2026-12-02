@@ -38,14 +38,18 @@ test('tracks agent replies across pages and reloads while leaving reviewer repli
   const dashboardCard = cards.filter({ hasText: 'Dashboard thread' });
   const unread = page.getByRole('checkbox', { name: 'Unread replies' });
   const next = page.getByRole('button', { name: 'Next unread' });
+  const previous = page.getByRole('button', { name: 'Previous unread' });
   const unreadBadges = cards.getByText('Unread replies', { exact: true }).filter({ visible: true });
   await expect(cards).toHaveCount(3);
   await expect(next).toBeDisabled();
+  await expect(previous).toBeDisabled();
   await appendAgentReply(reviewFile, '/', home.id, 'The home action is fixed.');
   await expect(homeCard.getByText('Unread replies', { exact: true })).toBeVisible();
   await appendAgentReply(reviewFile, '/dashboard', dashboard.id, 'The dashboard heading is fixed.');
   await expect(unreadBadges).toHaveCount(2);
   await expect(unread).toBeInViewport();
+  await expect(previous).toBeEnabled();
+  await expect(page.locator('.comments-panel-header-row2').getByRole('checkbox', { name: 'Unread replies' })).toBeVisible();
 
   await waitForAgentReady(page);
   await expect(unreadBadges).toHaveCount(2);
@@ -75,7 +79,13 @@ test('tracks agent replies across pages and reloads while leaving reviewer repli
   await appendAgentReply(reviewFile, '/', home.id, 'One more update on the home action.');
   await expect(homeCard.getByText('Unread replies', { exact: true })).toBeVisible();
   await expect(unreadBadges).toHaveCount(1);
+  await appendAgentReply(reviewFile, '/dashboard', dashboard.id, 'One more dashboard update.');
+  await expect(unreadBadges).toHaveCount(2);
+  await previous.click();
+  await expect(dashboardCard).toBeFocused();
+  await expect(unreadBadges).toHaveCount(1);
   await page.setViewportSize({ width: 1280, height: 800 });
+  await page.reload();
   await exitPinMode(page);
   await clickInIframe(page, '.hunkyard-live-marker[data-pin-id="' + home.id + '"]');
   await expect(unreadBadges).toHaveCount(0);
