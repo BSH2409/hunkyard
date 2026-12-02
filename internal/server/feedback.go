@@ -112,6 +112,7 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 			parent.Path, parent.OldPath, parent.Outdated = "", "", false
 			parent.Pin = s.pinContext(c, sess.ReviewRound)
 			parent.RelatedThreadIDs = c.RelatedThreadIDs
+			parent.RecordedSteps = c.RecordedSteps
 			parent.Outdated = parent.Pin.Status == session.PinOutdated
 		}
 		if c.AuthorKind != "agent" {
@@ -132,6 +133,7 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 			child.ParentID = c.ID
 			child.Body = reply.Body
 			child.RelatedThreadIDs = nil
+			child.RecordedSteps = nil
 			// The reply is the reviewer's own words, even under a tool or
 			// rule finding: keep its location, not the finding's provenance.
 			child.Source, child.SourceRef, child.Verdict = "", "", ""

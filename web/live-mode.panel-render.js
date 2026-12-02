@@ -184,6 +184,7 @@
         (c.pin_screenshot && c.pin_screenshot.file) || '',
         (c.pin_captures || []).length,
         JSON.stringify(c.additional_targets || []),
+        JSON.stringify(c.recorded_steps || []),
         JSON.stringify((c.related_thread_ids || []).map(function (id) {
           var thread = findThread(id);
           return [id, thread && thread.pin_number];
@@ -753,7 +754,7 @@
           activatePinCard(card, target.dataset.pinTarget);
           return;
         }
-        if (e.target.closest('button, a, input, textarea')) return;
+        if (e.target.closest('button, a, input, textarea, .hunkyard-live-saved-steps')) return;
         activatePinCard(card);
       });
       els.panelBody.addEventListener('keydown', function (e) {

@@ -598,6 +598,7 @@ func carryForwardComment(old Comment, now string) Comment {
 		DOMAnchor:         old.DOMAnchor,
 		AdditionalTargets: old.AdditionalTargets,
 		RelatedThreadIDs:  old.RelatedThreadIDs,
+		RecordedSteps:     old.RecordedSteps,
 		PinCaptures:       old.PinCaptures,
 		PinNumber:         old.PinNumber,
 

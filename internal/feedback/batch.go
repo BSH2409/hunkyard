@@ -36,8 +36,9 @@ type Comment struct {
 	ClaimUnchanged bool `json:"claim_unchanged,omitempty"`
 	// Pin describes a comment pinned to an element of a live page or HTML
 	// preview; its Path is empty because the route is not a file.
-	Pin              *PinContext `json:"pin,omitempty"`
-	RelatedThreadIDs []string    `json:"related_thread_ids,omitempty"`
+	Pin              *PinContext    `json:"pin,omitempty"`
+	RelatedThreadIDs []string       `json:"related_thread_ids,omitempty"`
+	RecordedSteps    []RecordedStep `json:"recorded_steps,omitempty"`
 	// Source marks a machine-authored comment: "tool" for imported tool
 	// output, "rule" for a preference check. SourceRef names the tool or
 	// rule. Machine comments are never preference evidence.
@@ -49,6 +50,35 @@ type Comment struct {
 
 // MachineAuthored reports whether a tool or a preference check wrote c.
 func (c Comment) MachineAuthored() bool { return c.Source != "" }
+
+type RecordedStep struct {
+	Action string `json:"action"`
+	Target string `json:"target"`
+}
+
+func ValidRecordedSteps(steps []RecordedStep) bool {
+	if len(steps) > 50 {
+		return false
+	}
+	for _, step := range steps {
+		switch step.Action {
+		case "Navigate":
+			if step.Target != "page" {
+				return false
+			}
+		case "Click", "Focus", "Tab", "Enter", "Escape":
+			switch step.Target {
+			case "dialog opener", "dialog button", "dialog", "button", "link",
+				"password field", "text field", "form control", "page":
+			default:
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
 
 // PinContext is what the agent needs to find a pinned element and see it.
 type PinContext struct {
@@ -216,6 +246,9 @@ func validateBatch(batch Batch) error {
 		if len(c.RelatedThreadIDs) > 0 && (c.Pin == nil || !ValidThreadReferences(c.ID, c.RelatedThreadIDs)) {
 			return fmt.Errorf("invalid related threads")
 		}
+		if len(c.RecordedSteps) > 0 && (c.Pin == nil || !ValidRecordedSteps(c.RecordedSteps)) {
+			return fmt.Errorf("invalid recorded steps")
+		}
 		for _, name := range []string{c.Path, c.OldPath} {
 			// A file outside the repository is keyed by its clean absolute
 			// path; anything else must stay inside the review's root.
@@ -241,8 +274,9 @@ func deliveryHash(c Comment) string {
 		Body                               string
 		Label, Verdict                     string
 		Blocking, ClaimUnchanged, Outdated bool
-		RelatedThreadIDs                   []string `json:",omitempty"`
-	}{c.Body, c.Label, c.Verdict, c.Blocking, c.ClaimUnchanged, c.Outdated, c.RelatedThreadIDs})
+		RelatedThreadIDs                   []string       `json:",omitempty"`
+		RecordedSteps                      []RecordedStep `json:",omitempty"`
+	}{c.Body, c.Label, c.Verdict, c.Blocking, c.ClaimUnchanged, c.Outdated, c.RelatedThreadIDs, c.RecordedSteps})
 }
 
 // stateChanged reports whether c differs from what the agent last received:
@@ -256,7 +290,8 @@ func stateChanged(previous, c Comment, lastSeen map[string]string) bool {
 		return true
 	}
 	if lastSeen == nil {
-		return revisionHash(previous) != revisionHash(c) || !slices.Equal(previous.RelatedThreadIDs, c.RelatedThreadIDs)
+		return revisionHash(previous) != revisionHash(c) || !slices.Equal(previous.RelatedThreadIDs, c.RelatedThreadIDs) ||
+			!slices.Equal(previous.RecordedSteps, c.RecordedSteps)
 	}
 	hash, open := lastSeen[c.ID]
 	return !open || hash != deliveryHash(c)

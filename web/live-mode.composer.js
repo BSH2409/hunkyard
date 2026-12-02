@@ -58,6 +58,9 @@
         (editTargets ? '' : '<div class="hunkyard-live-composer-thread hunkyard-live-draft-links" hidden>' +
           '<div class="hunkyard-live-draft-targets" role="group" aria-label="Linked threads" hidden></div>' +
           '<select aria-label="Related thread" hidden></select></div>'),
+        (editTargets ? '' : '<div class="hunkyard-live-draft-steps" hidden><span></span>' +
+          '<button type="button" class="btn btn-sm" data-review-steps>Review recorded steps</button>' +
+          '<button type="button" class="btn btn-sm" data-remove-steps aria-label="Remove recorded steps">Remove</button></div>'),
         '<div class="hunkyard-live-composer-error" role="alert" hidden></div>',
         '<div class="hunkyard-live-composer-actions">',
           '<button type="button" class="btn btn-sm hunkyard-live-composer-cancel">Cancel</button>',

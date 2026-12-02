@@ -41,6 +41,9 @@
 
 .hunkyard-live-reply-label,
 .hunkyard-live-step-control[hidden],
+.hunkyard-live-step-preview [data-attach-steps][hidden],
+.hunkyard-live-draft-steps[hidden],
+.hunkyard-live-draft-steps button[hidden],
 #liveDraftPickCancel[hidden],
 #liveModeHintDismiss[hidden] { display: none; }
 
@@ -100,6 +103,17 @@
   overflow-y: auto;
 }
 .hunkyard-live-step-preview li { padding: 4px 0; }
+
+.hunkyard-live-draft-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px 8px;
+  font-size: 12px;
+}
+.hunkyard-live-saved-steps { padding: 0 14px 8px; font-size: 13px; }
+.hunkyard-live-saved-steps summary { cursor: pointer; }
+.hunkyard-live-saved-steps ol { padding-inline-start: 24px; }
 
 .hunkyard-live-thread-filters {
   display: flex;
@@ -1003,6 +1017,7 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   }
   .hunkyard-live-width-dialog input,
   .hunkyard-live-tool-actions .btn { min-height: 44px; }
+  .hunkyard-live-draft-steps .btn { min-height: 44px; }
   .hunkyard-live-width-dialog input { font-size: 16px; }
 }
 

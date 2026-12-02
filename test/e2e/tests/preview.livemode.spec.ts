@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { getReviewFilePath } from './helpers';
-import { appendAgentReply, clearAllLivePins, enterPinMode, exitPinMode, getIframe, seedLivePin } from './livemode-helpers';
+import { appendAgentReply, clearAllLivePins, enterPinMode, exitPinMode, getIframe, openPinComposerNoNav, seedLivePin } from './livemode-helpers';
 
 // `hunkyard preview page.html` serves a local HTML file through the same pin
 // UI as live mode; pins there capture screenshots too. This spec runs its own
@@ -236,14 +236,22 @@ test('opens overlapping markers from the preview iframe', async ({ page, playwri
   }
 });
 
-test('records explicit Browse steps in HTML Preview', async ({ page }) => {
+test('records and attaches explicit Browse steps in HTML Preview', async ({ page }) => {
   await page.goto(url + '/preview');
   await expect(page.getByRole('button', { name: 'Area', exact: true })).toBeEnabled();
   await exitPinMode(page);
   await page.getByRole('button', { name: 'Record steps', exact: true }).click();
   await getIframe(page).locator('#cta').click();
   await enterPinMode(page);
-  await page.getByRole('button', { name: 'Preview steps', exact: true }).click();
+  await openPinComposerNoNav(page, '#cta');
+  const draft = page.getByRole('textbox', { name: 'Live comment' });
+  await draft.fill('Check the trial button.');
+  await page.getByRole('button', { name: 'Review recorded steps' }).click();
   const preview = page.getByRole('dialog', { name: 'Recorded steps' });
   await expect(preview.getByRole('listitem')).toContainText(['Click · button']);
+  await preview.getByRole('button', { name: 'Attach steps' }).click();
+  await page.getByRole('button', { name: 'Comment', exact: true }).click();
+  const card = page.locator('.comment-card').filter({ hasText: 'Check the trial button.' });
+  await card.getByText('Recorded steps', { exact: true }).press('Enter');
+  await expect(card.getByText('Click · button', { exact: true })).toBeVisible();
 });

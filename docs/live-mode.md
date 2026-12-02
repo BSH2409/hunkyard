@@ -302,8 +302,14 @@ to review it immediately, or **Preview steps** after it stops. **Discard**
 clears the recording.
 
 The preview lists clicks, focus changes, Tab, Enter, Escape, and page changes
-using generic target descriptions. It stays in the current tab and omits
-typed values, page text, URLs, and network traffic.
+using generic target descriptions. It omits typed values, page text, URLs,
+and network traffic.
+
+To share a recording, select a target for a new comment. Choose **Review
+recorded steps** in the composer, then **Attach steps**. You can remove the
+attachment before saving. Unsaved recordings stay in the current tab.
+Saving the comment keeps the ordered list with it, and publishing includes
+the steps in the feedback sent to the agent.
 
 ## Comparing visual evidence
 

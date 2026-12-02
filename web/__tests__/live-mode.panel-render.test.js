@@ -364,7 +364,6 @@ test('panel card click delegates pin focus to the chrome activation path', () =>
     card.dataset.id = 'pin-1';
     const target = {
       closest(selector) {
-        if (selector === 'button, a, input, textarea') return null;
         if (selector === '.comment-card[data-id]') return card;
         return null;
       },
@@ -395,7 +394,7 @@ test('panel card activation preserves control exclusions and supports Enter and 
     card.dataset.id = 'pin-1';
     const interactiveTarget = {
       closest(selector) {
-        if (selector === 'button, a, input, textarea') return {};
+        if (selector === 'button, a, input, textarea, .hunkyard-live-saved-steps') return {};
         if (selector === '.comment-card[data-id]') return card;
         return null;
       },

@@ -172,6 +172,7 @@ func (s *Session) StartLivePinThread(filePath, author string, c Comment) (Commen
 		c.AdditionalTargets[i].ID = randomID("t_")
 	}
 	c.RelatedThreadIDs = slices.Clone(c.RelatedThreadIDs)
+	c.RecordedSteps = slices.Clone(c.RecordedSteps)
 	return s.addLivePin(filePath, author, c)
 }
 
