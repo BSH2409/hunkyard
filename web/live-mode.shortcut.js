@@ -9,7 +9,7 @@
   }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   function handleShortcut(ev, ctx) {
-    if (ctx.focusInInput) return;
+    if (ctx.focusInInput || ev.defaultPrevented || ev.repeat || ev.isComposing) return;
     if (ev.key === '?') {
       if (typeof ev.preventDefault === 'function') ev.preventDefault();
       if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
@@ -42,6 +42,10 @@
       if (typeof ev.preventDefault === 'function') ev.preventDefault();
       if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
       ctx.setMode(ctx.getMode() === 'pin' ? 'navigate' : 'pin');
+      return;
+    }
+    if (ctx.invokeAction && ctx.invokeAction(action)) {
+      ev.preventDefault();
       return;
     }
     if (ev.key === 'Escape') {

@@ -31,6 +31,22 @@
     return doc.documentElement;
   }
 
+  function areaScrollContainer(bounds, doc, win) {
+    var node = doc.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    for (; node && node !== doc.body && node !== doc.documentElement; node = node.parentElement) {
+      if (!isScroller(node, win)) continue;
+      var rect = node.getBoundingClientRect();
+      var left = rect.left + node.clientLeft;
+      var top = rect.top + node.clientTop;
+      if (bounds.x >= left && bounds.y >= top &&
+          bounds.x + bounds.width <= left + node.clientWidth &&
+          bounds.y + bounds.height <= top + node.clientHeight) {
+        return node;
+      }
+    }
+    return null;
+  }
+
   function captureBand(totalHeight, rectY, rectHeight, cap) {
     var limit = cap || MAX_HEIGHT;
     if (totalHeight <= limit) return { offsetY: 0, height: totalHeight };
@@ -118,6 +134,12 @@
       var cssRect;
       var cssWidth;
       var full = await oneAtATime(function () {
+        if (deps.area) {
+          cssRect = deps.area;
+          cssWidth = deps.viewport.width;
+          return deps.snapdom(doc.documentElement, Object.assign(options, { clip: 'viewport', invalidate: true }))
+            .then(function (capture) { return capture.toCanvas({ dpr: 1 }); });
+        }
         var target = captureTargetFor(element, doc, win);
         return withScrollerExpanded(target, doc, async function () {
           // Measured with the panel expanded: widening it can reflow its content.
@@ -162,7 +184,7 @@
             scale: scale,
             band_offset_y: band.offsetY,
             marker_rect: markerRect,
-            viewport: { width: win.innerWidth, height: win.innerHeight, scroll_x: win.scrollX, scroll_y: win.scrollY },
+            viewport: deps.viewport || { width: win.innerWidth, height: win.innerHeight, scroll_x: win.scrollX, scroll_y: win.scrollY },
           };
         }
       }
@@ -172,7 +194,8 @@
     }
   }
 
-  var api = { captureTargetFor: captureTargetFor, captureBand: captureBand, isBlank: isBlank, capturePin: capturePin };
+  var api = { captureTargetFor: captureTargetFor, captureBand: captureBand, isBlank: isBlank, capturePin: capturePin,
+    areaScrollContainer: areaScrollContainer };
   if (typeof window !== 'undefined') {
     window.hunkyard = window.hunkyard || {};
     window.hunkyard.agent = window.hunkyard.agent || {};

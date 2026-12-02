@@ -127,6 +127,17 @@ func TestSameSpotPinMergesIntoExistingPin(t *testing.T) {
 	}
 }
 
+func TestLivePinRouteVariantValidation(t *testing.T) {
+	s, _ := pinServer(t)
+	for _, variant := range []string{"/other", "?tab=\n", "?" + strings.Repeat("a", 4096)} {
+		body := fmt.Sprintf(`{"body":"Feedback","dom_anchor":{"pathname":"/","css_selector":"#pay","route_variant":%q}}`, variant)
+		rec := postPin(s, body)
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Invalid pin route variant") {
+			t.Fatalf("invalid variant accepted: %d %s", rec.Code, rec.Body)
+		}
+	}
+}
+
 func TestReanchorReplacesPinScreenshot(t *testing.T) {
 	s, sess := pinServer(t)
 	oldShot, newShot := savedShot(t, s), savedShot(t, s)
@@ -196,5 +207,137 @@ func TestReanchorKeepsAScreenshotAPublishedBatchUses(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(session.ReviewPathsFor(s.reviewPath).Attachments, oldShot)); err != nil {
 		t.Fatalf("the screenshot a published batch points at was deleted: %v", err)
+	}
+}
+
+func TestMultiTargetPinKeepsOneThreadAndItsEvidence(t *testing.T) {
+	s, sess := pinServer(t)
+	primary, secondary := savedShot(t, s), savedShot(t, s)
+	extra := `,"additional_targets":[{"dom_anchor":{"pathname":"/","css_selector":"#cancel","tag_chain":["BUTTON"]}` + shotJSON(secondary) + ` }]`
+	multi := postPin(s, pinBody("Align both buttons", "#pay", shotJSON(primary)+extra))
+	if multi.Code != http.StatusCreated {
+		t.Fatalf("multi-target pin = %d %s", multi.Code, multi.Body)
+	}
+	var pin session.Comment
+	if err := json.Unmarshal(multi.Body.Bytes(), &pin); err != nil {
+		t.Fatal(err)
+	}
+	if len(pin.AdditionalTargets) != 1 || pin.AdditionalTargets[0].ID == "" ||
+		pin.AdditionalTargets[0].Screenshot == nil || pin.AdditionalTargets[0].Screenshot.File != secondary {
+		t.Fatalf("missing secondary evidence: %+v", pin.AdditionalTargets)
+	}
+	if single := postPin(s, pinBody("Only this button", "#pay", "")); single.Code != http.StatusCreated {
+		t.Fatalf("single comment folded into group: %d %s", single.Code, single.Body)
+	}
+	store, err := s.feedbackStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Publish("published-targets", feedback.Batch{
+		Version: 1, ReviewID: "012345abcdef", SnapshotID: "snapshot_" + strings.Repeat("a", 64),
+		Round: 1, Disposition: "comment", Comments: []feedback.Comment{{ID: pin.ID, Body: pin.Body, Pin: s.pinContext(pin, 1, nil)}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	deletePin := func(id string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, httptest.NewRequest(http.MethodDelete, "/api/comment/"+id+"?path=%2F", nil))
+		if w.Code != http.StatusOK {
+			t.Fatalf("delete pin = %d %s", w.Code, w.Body)
+		}
+	}
+	unpublished := savedShot(t, s)
+	extra = strings.Replace(extra, secondary, unpublished, 1)
+	rec := postPin(s, pinBody("Another group with new evidence", "#pay", extra))
+	if rec.Code != http.StatusCreated || len(sess.GetComments("/")) != 3 {
+		t.Fatalf("new group folded into another thread: %d %s", rec.Code, rec.Body)
+	}
+	var other session.Comment
+	if err := json.Unmarshal(rec.Body.Bytes(), &other); err != nil {
+		t.Fatal(err)
+	}
+	deletePin(other.ID)
+	deletePin(pin.ID)
+	attachments := session.ReviewPathsFor(s.reviewPath).Attachments
+	if _, err := os.Stat(filepath.Join(attachments, unpublished)); !os.IsNotExist(err) {
+		t.Errorf("unpublished screenshot kept: %v", err)
+	}
+	for _, file := range []string{primary, secondary} {
+		if _, err := os.Stat(filepath.Join(attachments, file)); err != nil {
+			t.Errorf("published screenshot %q lost: %v", file, err)
+		}
+	}
+}
+
+func TestMultiTargetPinRejectsInvalidTargets(t *testing.T) {
+	s, sess := pinServer(t)
+	for _, tc := range []struct{ name, target string }{
+		{"missing selector", `{"dom_anchor":{"pathname":"/"}}`},
+		{"external URL", `{"dom_anchor":{"pathname":"https://example.test","css_selector":"#back"}}`},
+		{"authority", `{"dom_anchor":{"pathname":"//example.test","css_selector":"#back"}}`},
+		{"query in pathname", `{"dom_anchor":{"pathname":"/settings?tab=two","css_selector":"#back"}}`},
+		{"invalid variant", `{"dom_anchor":{"pathname":"/other","route_variant":"/settings","css_selector":"#back"}}`},
+		{"duplicate primary", `{"dom_anchor":{"pathname":"/","css_selector":"#pay","tag_chain":["BUTTON"]}}`},
+		{"foreign screenshot", `{"dom_anchor":{"pathname":"/","css_selector":"#back"},"pin_screenshot":{"file":"missing.png"}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := postPin(s, pinBody("Check these", "#pay", `,"additional_targets":[`+tc.target+`]`))
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("got %d %s", rec.Code, rec.Body)
+			}
+		})
+	}
+	if got := sess.GetComments("/"); len(got) != 0 {
+		t.Fatalf("invalid requests created comments: %+v", got)
+	}
+}
+
+func TestReplyToOpenPinDoesNotReopenAResolvedThread(t *testing.T) {
+	s, sess := pinServer(t)
+	anchor := &session.DOMAnchor{Pathname: "/", CSSSelector: "#pay"}
+	pin, _ := sess.AddLivePin("/", "Check the label", "reviewer", anchor)
+	if _, ok := sess.SetCommentResolved("/", pin.ID, true); !ok {
+		t.Fatal("could not resolve pin")
+	}
+	url := "/api/comment/" + pin.ID + "/replies?path=%2F"
+	post := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"body":"Follow-up"}`)))
+		return w
+	}
+	if rec := post(url + "&open_pin=1"); rec.Code != http.StatusNotFound {
+		t.Fatalf("closed thread accepted a guarded reply: %d %s", rec.Code, rec.Body)
+	}
+	if got, _, _ := sess.FindCommentByID(pin.ID, "/"); !got.Resolved || len(got.Replies) != 0 {
+		t.Fatalf("guarded reply changed the resolved thread: %+v", got)
+	}
+	if rec := post(url); rec.Code != http.StatusCreated {
+		t.Fatalf("existing reply route should still reopen the thread: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestAreaPinRequiresBoundsInsideItsViewport(t *testing.T) {
+	s, sess := pinServer(t)
+	body := `{"body":"Space the controls evenly","dom_anchor":{"pathname":"/","css_selector":"","tag_chain":[],
+		"viewport_width":400,"viewport_height":600,"area":{"bounds":{"x":120,"y":30,"width":160,"height":80},"scroll_x":0,"scroll_y":80}}}`
+	for _, invalid := range []string{
+		strings.Replace(body, `"width":160`, `"width":0`, 1),
+		strings.Replace(body, `"x":120`, `"x":300`, 1),
+		strings.Replace(body, `"css_selector":""`, `"css_selector":"#pay"`, 1),
+	} {
+		if rec := postPin(s, invalid); rec.Code != http.StatusBadRequest {
+			t.Errorf("accepted invalid area: %d %s", rec.Code, rec.Body)
+		}
+	}
+	for range 2 {
+		if rec := postPin(s, body); rec.Code != http.StatusCreated {
+			t.Fatalf("valid area rejected: %d %s", rec.Code, rec.Body)
+		}
+	}
+	pins := sess.GetComments("/")
+	if len(pins) != 2 || pins[0].DOMAnchor.Area == nil || pins[0].DOMAnchor.Area.ScrollY != 80 || pins[0].PinScreenshot != nil {
+		t.Fatalf("area geometry missing or merged: %+v", pins)
 	}
 }

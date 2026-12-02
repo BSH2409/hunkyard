@@ -87,6 +87,7 @@ test('renderLivePinRow configures top-level card controls and keyboard focus', (
   const fakeWrapper = makeStubEl('div');
   global.window = {
     hunkyard: {
+      live: { deeplink: require('../live-mode-deeplink.js') },
       commentCard: {
         buildCommentCard: () => ({ wrapper: fakeWrapper, card: fakeCard, actions: fakeActions }),
       },

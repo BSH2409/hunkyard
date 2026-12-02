@@ -8,24 +8,16 @@
     root.hunkyard.live.reanchorClick = api;
   }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
-  function handleTrayClick(ev, post) {
-    const t = ev && ev.target;
-    if (!t || typeof t.matches !== 'function') return;
-    if (!t.matches('.hunkyard-live-reanchor-btn')) return;
-    const pinId = t.getAttribute('data-pin-id');
-    if (!pinId) return;
-    post({ type: 'enter-reanchor-mode', pin_id: pinId });
-  }
-
-  // Controller: arms re-anchor with disable + 30s timeout.
   function armReanchor(ctx, pinId, btnEl) {
     if (ctx.state.reanchorPending) return;
     ctx.state.reanchorPending = pinId;
     if (btnEl) btnEl.disabled = true;
     ctx.state.reanchorBtn = btnEl;
     const setT = ctx.setTimeout || setTimeout;
-    ctx.state.reanchorTimeoutId = setT(() => disarmReanchor(ctx, 'timeout'), 30000);
-    if (typeof ctx.post === 'function') ctx.post({ type: 'enter-reanchor-mode', pin_id: pinId });
+    ctx.state.reanchorTimeoutId = setT(() => {
+      if (ctx.onTimeout) ctx.onTimeout();
+      else disarmReanchor(ctx, 'timeout');
+    }, 30000);
   }
   function disarmReanchor(ctx, reason) {
     if (ctx.state.reanchorBtn) ctx.state.reanchorBtn.disabled = false;
@@ -41,5 +33,5 @@
     }
   }
 
-  return { handleTrayClick, armReanchor, disarmReanchor };
+  return { armReanchor, disarmReanchor };
 });

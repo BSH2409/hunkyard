@@ -78,13 +78,11 @@ test.describe('live-mode shell — bootstrap', () => {
 });
 
 test.describe('live-mode shell — viewport selector', () => {
-  // R3/R4: viewport selector reuses .scope-toggle + .toggle-btn
   test('viewport selector: 4 presets, Mobile is 390px, Fit fills the pane', async ({ page }) => {
     await page.goto('/live');
-    const group = page.locator('#liveViewportToggle');
-    await expect(group).toHaveClass(/scope-toggle/);
-    await expect(group.locator('.toggle-btn')).toHaveCount(4);
-    await expect(group.locator('.toggle-btn.active')).toHaveCount(1);
+    const viewport = page.getByRole('group', { name: 'Viewport size' });
+    await expect(viewport.getByRole('button')).toHaveText(['Mobile', 'Tablet', 'Desktop', 'Fit', 'Custom']);
+    await expect(viewport.getByRole('button', { name: 'Desktop', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
     const frame = page.locator('.hunkyard-live-iframe-frame');
     await setViewportPreset(page, 'mobile');
@@ -103,17 +101,18 @@ test.describe('live-mode shell — Pin/Navigate toggle', () => {
   // R4: uses .diff-mode-toggle + .toggle-btn; pin uses native disabled attr.
   // The agent-ready handshake enables Pin, and live mode launches in
   // Comment (pin) mode by default.
-  test('mode toggle enables Comment after agent-ready and describes both modes', async ({ page }) => {
+  test('mode toggle enables Comment and Area after agent-ready and describes each mode', async ({ page }) => {
     await page.goto('/live');
     const group = page.locator('#liveModeToggle');
     await expect(group).toHaveClass(/diff-mode-toggle/);
-    await expect(group.locator('.toggle-btn')).toHaveCount(2);
+    await expect(group.locator('.toggle-btn')).toHaveCount(3);
     const pinBtn = group.locator('button[data-mode="pin"]');
+    const areaBtn = group.getByRole('button', { name: 'Area', exact: true });
     await expect(pinBtn).toBeEnabled();
+    await expect(areaBtn).toBeEnabled();
     await expect(pinBtn).toHaveClass(/active/);
     await expect(group.locator('button[data-mode="navigate"]')).toHaveText('Browse');
-    await expect(pinBtn).toContainText('P');
-    await expect(pinBtn).toContainText('Comment');
+    await expect(pinBtn).toHaveText('CommentP');
     await expect(page.locator('#liveModeHint')).toBeVisible();
     await expect(page.locator('#liveModeHint')).toContainText('Commenting');
     await expect(page.locator('#liveModeHint')).toContainText('leave feedback');
@@ -122,13 +121,19 @@ test.describe('live-mode shell — Pin/Navigate toggle', () => {
     await expect(page.locator('#liveModeHint')).toBeVisible();
     await expect(page.locator('#liveModeHint')).toContainText('Browsing');
     await expect(page.locator('#liveModeHint')).toHaveAttribute('data-mode', 'navigate');
+
+    await areaBtn.click();
+    await expect(areaBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#liveModeHint')).toContainText('choose two corners');
+    await areaBtn.click();
+    await expect(page.locator('#liveModeHint')).toHaveAttribute('data-mode', 'navigate');
   });
 });
 
 test.describe('live-mode shell — drag resize', () => {
-  test('dragging the resizer changes iframe frame width and clears active button', async ({ page }) => {
+  test('dragging the resizer changes iframe frame width and selects Custom px', async ({ page }) => {
     await page.goto('/live');
-    await page.locator('button[data-viewport="desktop"]').click();
+    await setViewportPreset(page, 'desktop');
     const before = (await page.locator('.hunkyard-live-iframe-frame').boundingBox())!;
     const handle = page.locator('#hunkyardLiveResizer');
     const handleBox = (await handle.boundingBox())!;
@@ -142,7 +147,7 @@ test.describe('live-mode shell — drag resize', () => {
     await expect.poll(async () =>
       (await page.locator('.hunkyard-live-iframe-frame').boundingBox())!.width,
     ).toBeGreaterThan(before.width + 100);
-    await expect(page.locator('#liveViewportToggle .toggle-btn.active')).toHaveCount(0);
+    await expect(page.getByRole('spinbutton', { name: 'Width in pixels' })).toBeVisible();
   });
 });
 
@@ -238,7 +243,7 @@ test.describe('live-mode shell — error surfaces and sizing', () => {
   test('iframe pane scrolls horizontally when iframe wider than pane', async ({ page }) => {
     await page.setViewportSize({ width: 800, height: 700 });
     await page.goto('/live');
-    await page.locator('button[data-viewport="desktop"]').click();
+    await setViewportPreset(page, 'desktop');
     const pane = page.locator('.hunkyard-live-iframe-pane');
     const scrollW = await pane.evaluate((el: HTMLElement) => el.scrollWidth);
     const clientW = await pane.evaluate((el: HTMLElement) => el.clientWidth);
@@ -248,11 +253,13 @@ test.describe('live-mode shell — error surfaces and sizing', () => {
   test('resizing window in Fit mode resizes iframe frame to match', async ({ page }) => {
     await page.setViewportSize({ width: 1200, height: 800 });
     await page.goto('/live');
-    await page.locator('button[data-viewport="fit"]').click();
-    const beforeW = (await page.locator('.hunkyard-live-iframe-frame').boundingBox())!.width;
+    await setViewportPreset(page, 'fit');
+    const width = () => page.locator('.hunkyard-live-iframe-frame').evaluate(el => el.getBoundingClientRect().width);
+    const paneWidth = () => page.locator('.hunkyard-live-iframe-pane').evaluate(el => el.getBoundingClientRect().width);
+    await expect.poll(async () => Math.abs(await paneWidth() - 32 - await width())).toBeLessThan(1);
+    const beforeWidth = await width();
     await page.setViewportSize({ width: 700, height: 800 });
-    await expect.poll(async () =>
-      (await page.locator('.hunkyard-live-iframe-frame').boundingBox())!.width
-    ).toBeLessThan(beforeW);
+    await expect.poll(width).not.toBe(beforeWidth);
+    await expect.poll(async () => Math.abs(await paneWidth() - 32 - await width())).toBeLessThan(1);
   });
 });

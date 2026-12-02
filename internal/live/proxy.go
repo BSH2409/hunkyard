@@ -32,6 +32,7 @@ var agentScriptFiles = []string{
 	"snapdom.min.js",
 	"agent-pin-marker.js",
 	"agent-capture.js",
+	"agent-area.js",
 	"hunkyard-agent.js",
 }
 
@@ -310,13 +311,14 @@ func applyHTMLInjections(body []byte, apiPort int) ([]byte, bool) {
 const routeAnnouncerScript = `<script data-hunkyard-route-announcer>
 (function(){
   function post(){
-    try { parent.postMessage({type:"route-change", pathname: location.pathname}, "*"); } catch(e){}
+    try { parent.postMessage({type:"route-change", pathname: location.pathname, search: location.search, hash: location.hash}, "*"); } catch(e){}
   }
   var _ps = history.pushState;
   history.pushState = function(){ var r = _ps.apply(this, arguments); post(); return r; };
   var _rs = history.replaceState;
   history.replaceState = function(){ var r = _rs.apply(this, arguments); post(); return r; };
   window.addEventListener("popstate", post);
+  window.addEventListener("hashchange", post);
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", post);
   } else {

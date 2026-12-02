@@ -35,6 +35,16 @@
     var utils = deps.utils;
     var shared = deps.shared;
     var refreshPanel = deps.refreshPanel || function () {};
+    var threadSearch;
+    var currentPageFilter;
+    var unreadFilter;
+    var nextUnreadButton;
+    var previousUnreadButton;
+    var nextUnreadThread;
+    var previousUnreadThread;
+    var readingThreadId = null;
+    var seenReplyIds = new Set();
+    var seenRepliesKey;
 
     // Build the deps bundle once per render — buildCommentCard wants a
     // markdown-it instance + a few helpers. Code-review's app.js wires these
@@ -79,6 +89,7 @@
         getReviewRound: function () {
           return (state.session && state.session.review_round) || 0;
         },
+        findThread: findThread,
         getCollapseOverride: function (id) {
           return state.liveCollapseOverrides.has(id)
             ? state.liveCollapseOverrides.get(id)
@@ -86,6 +97,7 @@
         },
         setCollapseOverride: function (id, val) {
           state.liveCollapseOverrides.set(id, val);
+          if (!val) markRepliesRead(findThread(id));
         },
         iconChevron: '<svg viewBox="0 0 16 16" fill="currentColor" width="16" height="16"><path d="M12.78 5.22a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L3.22 6.28a.75.75 0 0 1 1.06-1.06L8 8.94l3.72-3.72a.75.75 0 0 1 1.06 0Z"/></svg>',
         // Icon SVGs — kept byte-equivalent to code-review's ICON_* constants
@@ -134,10 +146,6 @@
       _emptyEl = empty;
     }
 
-    function renderEmptyPanel() {
-      showEmptyState('No pins yet.');
-    }
-
     // Stable signature of every comment field that affects rendering. Two
     // comments with the same signature produce byte-identical DOM, so we can
     // safely reuse the existing wrapper instead of rebuilding it. Anything
@@ -147,6 +155,7 @@
       var anchorKey = anchor
         ? (anchor.pathname || '') + '|' +
           (anchor.accessible_name || '') + '|' +
+          (anchor.shadow_target_label || '') + '|' +
           ((anchor.tag_chain && anchor.tag_chain.join('>')) || '') + '|' +
           (anchor.outer_html || '')
         : '';
@@ -159,6 +168,7 @@
       }
       return [
         c.id || '',
+        c.pin_number || '',
         isPin ? '1' : '0',
         c.body || '',
         c.author || '',
@@ -173,6 +183,16 @@
         c._replyOpen ? '1' : '0',
         c._editOpen ? '1' : '0',
         anchorKey,
+        (c.pin_screenshot && c.pin_screenshot.file) || '',
+        (c.pin_captures || []).length,
+        JSON.stringify(c.additional_targets || []),
+        JSON.stringify(c.source_targets || []),
+        JSON.stringify(c.recorded_steps || []),
+        JSON.stringify(c.step_recordings || []),
+        JSON.stringify((c.related_thread_ids || []).map(function (id) {
+          var thread = findThread(id);
+          return [id, thread && thread.pin_number];
+        })),
         replies,
       ].join('\x1f');
     }
@@ -244,10 +264,80 @@
       return entry;
     }
 
+    function findPageTarget(thread) {
+      var targets = [{ dom_anchor: thread.dom_anchor }].concat(thread.additional_targets || []);
+      return targets.find(function (target) {
+        var anchor = target.dom_anchor;
+        return anchor && utils.normaliseRoute(anchor.pathname || thread.path) === state.currentRoute &&
+          (!anchor.route_variant || anchor.route_variant === state.currentRouteVariant);
+      });
+    }
+
+    function restoreSeenReplies() {
+      if (!seenRepliesKey) return;
+      try {
+        seenReplyIds = new Set(JSON.parse(window.localStorage.getItem(seenRepliesKey) || '[]'));
+      } catch (_) {}
+    }
+
+    function hasUnreadReply(reply) {
+      return reply && reply.id && reply.author_kind === 'agent' && !seenReplyIds.has(reply.id);
+    }
+
+    function markRepliesRead(thread) {
+      if (!thread) return false;
+      restoreSeenReplies();
+      var unread = (thread.replies || []).filter(hasUnreadReply);
+      if (unread.length) {
+        unread.forEach(function (reply) { seenReplyIds.add(reply.id); });
+        if (seenRepliesKey) {
+          try {
+            window.localStorage.setItem(seenRepliesKey, JSON.stringify(Array.from(seenReplyIds)));
+          } catch (_) {}
+        }
+      }
+      var previousThreadId = readingThreadId;
+      if (unread.length) readingThreadId = thread.id;
+      else if (readingThreadId !== thread.id) readingThreadId = null;
+      if (unread.length || previousThreadId !== readingThreadId) refreshPanel();
+      return unread.length > 0;
+    }
+
+    function readThread(thread) {
+      if (!state.commentsPanelOpen || !thread) return;
+      var entry = _cardEntries.get(String(thread.id));
+      if (!entry) return;
+      var card = entry.wrapper.querySelector('.comment-card');
+      if (markRepliesRead(thread) && card && card.classList.contains('collapsed')) {
+        card.querySelector('.comment-collapse-btn').click();
+      }
+    }
+
+    function hasThreadSearchMatch(thread, terms) {
+      var chipLabel = window.hunkyard.live.row.chipLabel;
+      var fields = [thread.body].concat((thread.replies || []).map(function (reply) { return reply.body; }));
+      var targets = [{ dom_anchor: thread.dom_anchor }].concat(thread.additional_targets || []);
+      targets.forEach(function (target) {
+        var anchor = target.dom_anchor;
+        if (anchor) fields.push(chipLabel(anchor), anchor.accessible_name, anchor.shadow_target_label);
+      });
+      var searchText = fields.join(' ').toLowerCase();
+      return terms.every(function (term) {
+        if (/^#\d+$/.test(term)) return term === '#' + thread.pin_number;
+        return searchText.includes(term) || term === String(thread.pin_number || '');
+      });
+    }
+
     function renderCommentsPanel() {
       if (!els.panelBody) return;
       var groups = utils.groupCommentsByRoute(state.comments);
-      if (groups.size === 0) { renderEmptyPanel(); return; }
+      var query = threadSearch ? threadSearch.value.trim().toLowerCase() : '';
+      var terms = query ? query.split(/\s+/) : [];
+      var currentPageOnly = currentPageFilter && currentPageFilter.checked;
+      var unreadOnly = unreadFilter && unreadFilter.checked;
+      nextUnreadThread = previousUnreadThread = null;
+      var firstUnreadThread, lastUnreadThread;
+      var passedReadingThread = false;
 
       var cardDeps = getCardDeps();
       var reviewRound = (state.session && state.session.review_round) || 0;
@@ -258,11 +348,22 @@
       var desiredRoutes = [];
       var desiredByRoute = new Map();
       var desiredIds = new Set();
+      var unreadThreads = new Set();
       groups.forEach(function (rows, route) {
         var visibleRows = rows.filter(function (c) {
-          if (filter === 'open') return !c.resolved;
-          if (filter === 'resolved') return !!c.resolved;
-          return true;
+          if (deps.isEditingTargets && deps.isEditingTargets(c.id)) return true;
+          if ((filter === 'open' && c.resolved) || (filter === 'resolved' && !c.resolved)) return false;
+          if (currentPageOnly && !findPageTarget(c)) return false;
+          if (query && !hasThreadSearchMatch(c, terms)) return false;
+          if (c.id === readingThreadId) passedReadingThread = true;
+          if ((c.replies || []).some(hasUnreadReply)) {
+            unreadThreads.add(c.id);
+            if (!firstUnreadThread) firstUnreadThread = c;
+            lastUnreadThread = c;
+            if (!passedReadingThread) previousUnreadThread = c;
+            else if (!nextUnreadThread) nextUnreadThread = c;
+          }
+          return !unreadOnly || unreadThreads.has(c.id) || c.id === readingThreadId;
         });
         if (!visibleRows.length) return;
         desiredRoutes.push(route);
@@ -271,9 +372,16 @@
           desiredIds.add(String(visibleRows[i].id || ''));
         }
       });
+      nextUnreadThread = nextUnreadThread || firstUnreadThread;
+      previousUnreadThread = previousUnreadThread || lastUnreadThread;
+      if (nextUnreadButton) nextUnreadButton.disabled = !nextUnreadThread;
+      if (previousUnreadButton) previousUnreadButton.disabled = !previousUnreadThread;
 
       if (desiredRoutes.length === 0) {
-        var msg = filter === 'open' ? 'No open pins.' :
+        var msg = query || currentPageOnly ? 'No matching threads.' :
+                  unreadOnly ? 'No unread replies.' :
+                  groups.size === 0 ? 'No pins yet.' :
+                  filter === 'open' ? 'No open pins.' :
                   filter === 'resolved' ? 'No resolved pins.' : 'No pins yet.';
         showEmptyState(msg);
         return;
@@ -343,6 +451,7 @@
         var rows = desiredByRoute.get(route);
         var cardsContainer = gEntry.cards;
         var desiredWrappers = new Array(rows.length);
+        var targetEditorFocus;
         for (var i2 = 0; i2 < rows.length; i2++) {
           var c = rows[i2];
           var idStr = String(c.id || '');
@@ -358,10 +467,23 @@
             wrapper = existing.wrapper;
           } else {
             wrapper = buildPinCard(c, cardDeps);
+            if (existing) {
+              var oldRecordings = existing.wrapper.querySelectorAll('.hunkyard-live-saved-steps');
+              wrapper.querySelectorAll('.hunkyard-live-saved-steps').forEach(function (recording, index) {
+                var oldRecording = oldRecordings[index];
+                if (oldRecording && oldRecording.open && oldRecording.textContent === recording.textContent) recording.open = true;
+              });
+            }
+            if (deps.isEditingTargets && deps.isEditingTargets(c.id)) {
+              if (existing && existing.wrapper.contains(document.activeElement)) targetEditorFocus = document.activeElement;
+              deps.mountTargetEditor(wrapper.querySelector('.comment-card'));
+            }
             _cardEntries.set(idStr, {
               wrapper: wrapper, sig: sig, route: route, isPin: isPin,
             });
           }
+          var unreadBadge = wrapper.querySelector('.hunkyard-live-unread');
+          if (unreadBadge) unreadBadge.hidden = !unreadThreads.has(c.id);
           desiredWrappers[i2] = wrapper;
         }
 
@@ -377,6 +499,7 @@
             anchorNode = anchorNode.nextSibling;
           }
         }
+        if (targetEditorFocus && targetEditorFocus.isConnected) targetEditorFocus.focus({ preventScroll: true });
         // 4. Trim any leftover children in this group's cards container
         // (cards that belonged to a different desired set or stale moves).
         while (anchorNode) {
@@ -420,18 +543,13 @@
     function applyCommentsPanelOpen(open) {
       var panel = els.commentsPanel;
       if (!panel) return;
-      // Match code-review setCommentsPanelCollapsed: measure before toggling
-      // so --comments-panel-width tracks a user-resized panel (margin-right:-W
-      // slide). Without this, a stale default (480px) on a narrower panel
-      // over-collapses and clips the live iframe under overflow-x:clip.
-      var w = panel.getBoundingClientRect().width;
-      if (w > 0) document.body.style.setProperty('--comments-panel-width', w + 'px');
-      // Transition is gated on body.comments-panel-anim (same as code-review).
-      document.body.classList.add('comments-panel-anim');
-      document.body.getBoundingClientRect();
-      if (open) panel.classList.remove('comments-panel-hidden');
-      else panel.classList.add('comments-panel-hidden');
+      panel.classList.toggle('comments-panel-hidden', !open);
       state.commentsPanelOpen = !!open;
+      var toggle = document.getElementById('commentCount');
+      if (toggle) {
+        toggle.setAttribute('aria-expanded', String(state.commentsPanelOpen));
+        toggle.setAttribute('aria-label', open ? 'Collapse comments panel' : 'Expand comments panel');
+      }
     }
 
     function updateUnresolvedBadge() {
@@ -463,17 +581,67 @@
       });
     }
 
-    // panelRefresh — the function live-mode.js registers as the panel's
-    // top-level refresh entry point.
-    function panelRefresh() {
-      if (!state.comments || state.comments.length === 0) {
-        renderEmptyPanel();
-        return;
-      }
-      renderCommentsPanel();
-    }
-
     function installFilterPillAndExpandAll() {
+      var header = els.commentsPanel && els.commentsPanel.querySelector('.comments-panel-header');
+      if (header) {
+        var searchRow = document.createElement('div');
+        searchRow.className = 'hunkyard-live-thread-search';
+        searchRow.innerHTML = '<input class="review-search-input" type="search" aria-label="Search threads" placeholder="Search threads" autocomplete="off">';
+        threadSearch = searchRow.firstElementChild;
+        threadSearch.dataset.liveShortcut = 'search_live_threads';
+        threadSearch.addEventListener('input', refreshPanel);
+        header.appendChild(searchRow);
+
+        var filters = document.createElement('div');
+        filters.className = 'hunkyard-live-thread-filters';
+        filters.innerHTML = '<label><input type="checkbox"> Unread replies</label>' +
+          '<label><input type="checkbox"> Current page</label>';
+        header.querySelector('.comments-panel-header-row2').appendChild(filters);
+        var checkboxes = filters.querySelectorAll('input');
+        unreadFilter = checkboxes[0];
+        currentPageFilter = checkboxes[1];
+        currentPageFilter.addEventListener('change', refreshPanel);
+        unreadFilter.addEventListener('change', function () {
+          readingThreadId = null;
+          refreshPanel();
+        });
+
+        var listActions = document.createElement('div');
+        listActions.className = 'hunkyard-live-list-actions';
+        listActions.innerHTML =
+          '<div class="hunkyard-live-unread-controls" role="group" aria-label="Unread reply navigation">' +
+          '<button type="button" class="btn btn-sm" aria-label="Previous unread" title="Previous unread" disabled>«</button>' +
+          '<button type="button" class="btn btn-sm" aria-label="Next unread" title="Next unread" disabled>»</button></div>';
+        previousUnreadButton = listActions.querySelector('button');
+        nextUnreadButton = previousUnreadButton.nextElementSibling;
+        previousUnreadButton.dataset.liveShortcut = 'previous_unread_live_thread';
+        nextUnreadButton.dataset.liveShortcut = 'next_unread_live_thread';
+        function openUnreadThread(thread) {
+          if (!thread) return;
+          var entry = _cardEntries.get(String(thread.id));
+          var card = entry && entry.wrapper.querySelector('.comment-card');
+          if (!card) return;
+          card.focus();
+          if (thread.dom_anchor && !thread.dom_anchor.area) activatePinCard(card);
+          else readThread(thread);
+        }
+        previousUnreadButton.addEventListener('click', function () { openUnreadThread(previousUnreadThread); });
+        nextUnreadButton.addEventListener('click', function () { openUnreadThread(nextUnreadThread); });
+        var expandAll = document.getElementById('commentsPanelExpandAll');
+        if (expandAll) listActions.appendChild(expandAll);
+        header.appendChild(listActions);
+
+        var sessionKey = state.session && state.session.session_key;
+        if (sessionKey) {
+          seenRepliesKey = 'hunkyard-live-seen-replies:' + sessionKey;
+          restoreSeenReplies();
+          window.addEventListener('storage', function (event) {
+            if (event.key !== seenRepliesKey && event.key !== null) return;
+            restoreSeenReplies();
+            refreshPanel();
+          });
+        }
+      }
       var pill = document.getElementById('commentsFilterPill');
       if (pill) {
         var activate = function (btn, focusBtn) {
@@ -530,7 +698,6 @@
     // live mode keeps its own preference distinct from code review.
     function installCommentsPanelToggle() {
       var btn = document.getElementById('commentCount');
-      var closeBtn = document.querySelector('.comments-panel-close');
       var openSetting = (shared && shared.getSetting)
         ? shared.getSetting('live_commentsPanelOpen', true)
         : true;
@@ -542,32 +709,50 @@
         if (shared && shared.setSetting) {
           try { shared.setSetting('live_commentsPanelOpen', next); } catch (_) {}
         }
+        if (deps.onPanelToggled) deps.onPanelToggled(next);
       }
       if (btn) {
+        btn.setAttribute('aria-controls', 'commentsPanel');
         btn.addEventListener('click', function () { toggle(); });
-        btn.addEventListener('keydown', function (e) {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
-        });
-      }
-      if (closeBtn) {
-        closeBtn.addEventListener('click', function () {
-          applyCommentsPanelOpen(false);
-          if (shared && shared.setSetting) {
-            try { shared.setSetting('live_commentsPanelOpen', false); } catch (_) {}
-          }
-        });
       }
       updateUnresolvedBadge();
     }
 
-    function activatePinCard(card) {
+    function activatePinCard(card, targetId) {
       if (!card || !state || !state.comments) return;
       var id = card.dataset && card.dataset.id;
       if (!id) return;
-      var comment = state.comments.find(function (c) { return String(c.id) === id; });
+      var comment = findThread(id);
       if (comment && typeof state.openPinAndFocus === 'function') {
-        state.openPinAndFocus(comment);
+        if (targetId === undefined && currentPageFilter && currentPageFilter.checked) {
+          var target = findPageTarget(comment);
+          if (target) targetId = target.id;
+        }
+        state.openPinAndFocus(comment, targetId);
       }
+    }
+
+    function findThread(id) {
+      return (state.comments || []).find(function (thread) { return String(thread.id) === id; });
+    }
+
+    function openRelatedThread(id) {
+      var thread = findThread(id);
+      if (!thread) return;
+      if (!_cardEntries.has(id)) {
+        threadSearch.value = '';
+        currentPageFilter.checked = unreadFilter.checked = false;
+        readingThreadId = null;
+        document.querySelector('#commentsFilterPill [data-filter="all"]').click();
+        renderCommentsPanel();
+      }
+      var entry = _cardEntries.get(id);
+      var card = entry && entry.wrapper.querySelector('.comment-card');
+      if (card) {
+        card.focus();
+        if (card.classList.contains('collapsed')) card.querySelector('.comment-collapse-btn').click();
+      }
+      state.openPinAndFocus(thread);
     }
 
     var _cardClickInstalled = false;
@@ -575,10 +760,23 @@
       if (!els.panelBody || _cardClickInstalled) return;
       _cardClickInstalled = true;
       els.panelBody.addEventListener('click', function (e) {
-        // Don't interfere with interactive controls
-        if (e.target.closest && e.target.closest('button, a, input, textarea')) return;
         var card = e.target.closest && e.target.closest('.comment-card[data-id]');
         if (!card) return;
+        var related = e.target.closest('a[data-related-thread]');
+        if (related) {
+          if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          openRelatedThread(related.dataset.relatedThread);
+          return;
+        }
+        var target = e.target.closest('a[data-pin-target]');
+        if (target) {
+          if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          activatePinCard(card, target.dataset.pinTarget);
+          return;
+        }
+        if (e.target.closest('button, a, input, textarea, .hunkyard-live-saved-steps, .hunkyard-live-inline-target-editor')) return;
         activatePinCard(card);
       });
       els.panelBody.addEventListener('keydown', function (e) {
@@ -613,12 +811,11 @@
 
     return {
       // Render functions
-      renderEmptyPanel: renderEmptyPanel,
       renderCommentsPanel: renderCommentsPanel,
+      readThread: readThread,
       applyExpandAllToRenderedCards: applyExpandAllToRenderedCards,
       applyCommentsPanelOpen: applyCommentsPanelOpen,
       updateUnresolvedBadge: updateUnresolvedBadge,
-      panelRefresh: panelRefresh,
       // Installers
       installFilterPillAndExpandAll: installFilterPillAndExpandAll,
       installCommentsPanelToggle: installCommentsPanelToggle,

@@ -5,7 +5,35 @@ import {
   openPinComposer,
   NAV_OTHER,
   PIN_TARGET,
+  waitForAgentReady,
 } from './livemode-helpers';
+
+test.describe('choosing a parent on touch', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test.beforeEach(async ({ request }) => {
+    await clearAllLivePins(request);
+  });
+
+  test('retargets the same draft and saves the parent', async ({ page, request }) => {
+    await waitForAgentReady(page);
+    await getIframe(page).locator(PIN_TARGET).tap();
+    const draft = page.locator('.hunkyard-live-composer-body');
+    await draft.fill('Align the controls in this section.');
+    await page.getByRole('button', { name: 'Select parent' }).tap();
+    await expect(getIframe(page).locator('#main')).toHaveClass(/hunkyard-live-pending-highlight/);
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveValue('Align the controls in this section.');
+    await page.locator('.hunkyard-live-composer-save').tap();
+    await expect(draft).toHaveCount(0);
+    const result = await request.get('/api/file/comments?path=%2F');
+    await expect(result).toBeOK();
+    expect(await result.json()).toEqual([expect.objectContaining({
+      body: 'Align the controls in this section.',
+      dom_anchor: expect.objectContaining({ css_selector: '#main' }),
+    })]);
+  });
+});
 
 test.describe('live-mode pin composer — M11 sustained highlight', () => {
   test.beforeEach(async ({ request }) => {

@@ -14,8 +14,12 @@ type ReviewPaths struct {
 func ReviewPathsFor(identity string) ReviewPaths {
 	return ReviewPaths{
 		Folder:      identity,
-		Review:      filepath.Join(identity, "review.json"),
+		Review:      reviewJSONPath(identity),
 		Snapshots:   filepath.Join(identity, "snapshots.json"),
 		Attachments: filepath.Join(identity, "attachments"),
 	}
+}
+
+func reviewJSONPath(identity string) string {
+	return filepath.Join(identity, "review.json")
 }

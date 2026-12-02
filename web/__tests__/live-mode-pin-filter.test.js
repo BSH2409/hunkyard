@@ -19,6 +19,16 @@ test('filterPinsForPath returns [] on empty pathname', () => {
   assert.deepEqual(filterPinsForPath([{ id: 'a', dom_anchor: { pathname: '/foo' } }], ''), []);
 });
 
+test('filterPinsForPath keeps legacy pins and only the matching route variant', () => {
+  const pins = [
+    { id: 'legacy', dom_anchor: { pathname: '/settings' } },
+    { id: 'a', dom_anchor: { pathname: '/settings', route_variant: '?tab=a#details' } },
+    { id: 'b', dom_anchor: { pathname: '/settings', route_variant: '?tab=a#summary' } },
+  ];
+  assert.deepEqual(filterPinsForPath(pins, '/settings', '?tab=a#details').map(pin => pin.id), ['legacy', 'a']);
+  assert.deepEqual(filterPinsForPath(pins, '/settings', '').map(pin => pin.id), ['legacy']);
+});
+
 test('filterPinsForPath returns [] when pins is not array', () => {
   assert.deepEqual(filterPinsForPath(null, '/x'), []);
 });

@@ -47,6 +47,16 @@ function n(tagName, opts = {}) {
   return node;
 }
 
+test('componentKeyFor reads the nearest source hook', () => {
+  const inner = n('button', { attrs: { 'data-hunkyard-component': 'Icon.Button' } });
+  const plain = n('span');
+  const section = n('section', { attrs: { 'data-hunkyard-component': 'Checkout' }, children: [inner, plain] });
+  assert.equal(u.componentKeyFor(inner), 'Icon.Button');
+  assert.equal(u.componentKeyFor(plain), 'Checkout');
+  assert.equal(u.componentKeyFor(section), 'Checkout');
+  assert.equal(u.componentKeyFor(n('div', { attrs: { 'data-hunkyard-component': '../outside' } })), '');
+});
+
 test('findAnchorRoot returns nearest id ancestor', () => {
   const h1 = n('h1');
   const sec = n('section', { children: [h1] });
@@ -259,6 +269,34 @@ test('resolvePin: selector hits + tag_chain matches → resolved', () => {
   const r = u.resolvePin(anchor, doc);
   assert.equal(r.status, 'resolved');
   assert.equal(r.element, h2);
+});
+
+test('a reordered positional target recovers only a unique semantic match', () => {
+  const first = n('button', { text: 'Save Beta' });
+  const second = n('button', { text: 'Save Alpha' });
+  const main = n('main', { children: [first, second] });
+  main.querySelectorAll = () => main.children;
+  const doc = { querySelector: () => first, querySelectorAll: () => [main] };
+  const anchor = {
+    css_selector: '#main > button:nth-of-type(1)',
+    tag_chain: ['MAIN', 'BUTTON'],
+    role: 'button',
+    accessible_name: 'Save Alpha',
+    landmark: 'main',
+  };
+  assert.equal(u.resolvePin(anchor, doc).element, second);
+  assert.equal(u.resolvePin(anchor, doc).status, 'drifted-recoverable');
+
+  main.children.push(n('button', { text: 'Save Alpha' }));
+  assert.deepEqual(u.resolvePin(anchor, doc), { status: 'drifted', element: null });
+
+  const otherMain = n('main');
+  otherMain.querySelectorAll = () => [second];
+  main.children.pop();
+  doc.querySelectorAll = () => [main, otherMain];
+  assert.deepEqual(u.resolvePin(anchor, doc), { status: 'drifted', element: null });
+
+  assert.equal(u.resolvePin({ ...anchor, css_selector: '#save' }, doc).element, first);
 });
 
 test('resolvePin: selector hits + tag_chain mismatch → fallback', () => {

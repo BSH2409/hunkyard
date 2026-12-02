@@ -123,6 +123,11 @@ func formatCommentsText(entries []ListedComment, unresolvedOnly bool) string {
 				b.WriteString(indentLines(2, "a11y:     "+e.DOMAnchor.AccessibleName))
 			}
 		}
+		for _, target := range e.AdditionalTargets {
+			b.WriteByte('\n')
+			anchor := target.DOMAnchor
+			b.WriteString(indentLines(2, fmt.Sprintf("target:   %s (%s%s)", anchor.CSSSelector, anchor.Pathname, anchor.RouteVariant)))
+		}
 		b.WriteByte('\n')
 		b.WriteString(indentLines(2, "body:   "+e.Body))
 		if len(e.Replies) > 0 {

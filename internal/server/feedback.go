@@ -105,12 +105,19 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	batch := feedback.Batch{Version: 1, ReviewID: s.ownerReviewID, SnapshotID: snapshot.ID, Round: snapshot.Round, Disposition: request.Disposition, Summary: request.Summary, SkillIDs: request.SkillIDs, Comments: []feedback.Comment{}}
+	sources := componentSourcesForReview(sess)
+	if sources != nil {
+		defer sources.root.Close()
+	}
 	appendComment := func(path string, c session.Comment) {
 		file, exists := files[path]
 		parent := feedback.Comment{ID: c.ID, Body: c.Body, Path: path, OldPath: file.OldPath, Scope: c.Scope, Side: c.Side, StartLine: c.StartLine, EndLine: c.EndLine, Quote: c.Quote, Anchor: c.Anchor, HeadSHA: c.HeadSHA, FocusKey: c.FocusKey, ContentID: c.ContentID, ViewID: c.ViewID, Outdated: path != "" && (!exists || (c.ContentID != "" && c.ContentID != file.ContentID)), Label: c.Label, Blocking: c.Blocking, ClaimUnchanged: c.ClaimUnchangedRound > 0 && !c.Resolved, Source: c.Source, SourceRef: c.SourceRef, Verdict: c.Verdict}
 		if c.DOMAnchor != nil {
 			parent.Path, parent.OldPath, parent.Outdated = "", "", false
-			parent.Pin = s.pinContext(c, sess.ReviewRound)
+			parent.Pin = s.pinContext(c, sess.ReviewRound, sources)
+			parent.RelatedThreadIDs = c.RelatedThreadIDs
+			parent.RecordedSteps = c.RecordedSteps
+			parent.StepRecordings = c.StepRecordings
 			parent.Outdated = parent.Pin.Status == session.PinOutdated
 		}
 		if c.AuthorKind != "agent" {
@@ -122,9 +129,17 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			child := parent
+			if parent.Pin != nil && len(parent.Pin.Captures) > 0 {
+				pin := *parent.Pin
+				pin.Captures = nil
+				child.Pin = &pin
+			}
 			child.ID = "reply:" + c.ID + ":" + reply.ID
 			child.ParentID = c.ID
 			child.Body = reply.Body
+			child.RelatedThreadIDs = nil
+			child.RecordedSteps = nil
+			child.StepRecordings = nil
 			// The reply is the reviewer's own words, even under a tool or
 			// rule finding: keep its location, not the finding's provenance.
 			child.Source, child.SourceRef, child.Verdict = "", "", ""

@@ -47,6 +47,9 @@ func TestLivePinPublishesWithRouteAndSelector(t *testing.T) {
 		if c.Path != "" || c.Pin == nil || c.Pin.Route != "/settings/billing" || c.Pin.Selector != "main > form > button.primary" {
 			t.Fatalf("published pin = path %q pin %+v", c.Path, c.Pin)
 		}
+		if c.Pin.Breadcrumb != "button" {
+			t.Errorf("breadcrumb from legacy tag chain = %q", c.Pin.Breadcrumb)
+		}
 		return
 	}
 	t.Fatalf("pin missing from the batch: %+v", batch.Comments)
@@ -58,7 +61,10 @@ func TestFeedbackPinBlocks(t *testing.T) {
 	sess.ReviewRound = 2
 	add := func(route, selector string) session.Comment {
 		t.Helper()
-		pin, ok := sess.AddLivePin(route, "pin on "+selector, "reviewer", &session.DOMAnchor{Pathname: route, CSSSelector: selector, TagChain: []string{"BUTTON"}})
+		pin, ok := sess.AddLivePin(route, "pin on "+selector, "reviewer", &session.DOMAnchor{
+			Pathname: route, CSSSelector: selector, TagChain: []string{"BUTTON"},
+			ViewportWidth: 390, ViewportHeight: 720,
+		})
 		if !ok {
 			t.Fatal("pin not added")
 		}
@@ -74,7 +80,15 @@ func TestFeedbackPinBlocks(t *testing.T) {
 	sess.ReviewRound = 1
 	sess.SetPinStatus("/billing", unloaded.ID, session.PinCurrent)
 	sess.ReviewRound = 2
-	failed := add("/", "#help")
+	failed, ok := sess.AddLivePin("/", "Help is clipped", "reviewer", &session.DOMAnchor{
+		Pathname: "/", CSSSelector: "#help", TagChain: []string{"BUTTON"},
+		AccessibleName: " Help ", Role: "button", Landmark: strings.Repeat("界", 161),
+		ShadowTargetLabel: "Order help",
+		ViewportWidth:     390, ViewportHeight: 720,
+	})
+	if !ok {
+		t.Fatal("failed-capture pin not added")
+	}
 	sess.ReplacePinShot("/", failed.ID, session.PinShot{Status: "failed", Reason: "blank"})
 	sess.SetPinStatus("/", failed.ID, session.PinCurrent)
 
@@ -102,7 +116,14 @@ func TestFeedbackPinBlocks(t *testing.T) {
 	if got.MarkerRect != (feedback.Rect{X: 10, Y: 20, Width: 30, Height: 40}) || got.Viewport != (feedback.Viewport{Width: 1280, Height: 800, ScrollY: 100}) {
 		t.Errorf("marker rect %+v viewport %+v", got.MarkerRect, got.Viewport)
 	}
-	if f := pins[failed.ID].Pin; f.Screenshot != nil || f.ScreenshotStatus != "failed" || f.ScreenshotReason != "blank" {
+	if got.SelectionViewport == nil || *got.SelectionViewport != (feedback.ViewportSize{Width: 390, Height: 720}) {
+		t.Errorf("selection viewport = %+v", got.SelectionViewport)
+	}
+	if f := pins[failed.ID].Pin; f.Screenshot != nil || f.ScreenshotStatus != "failed" || f.ScreenshotReason != "blank" ||
+		f.Viewport != (feedback.Viewport{Width: 390, Height: 720}) || f.SelectionViewport != nil ||
+		f.AccessibleName != "Help" || f.Role != "button" || f.Landmark != strings.Repeat("界", 160) ||
+		f.ShadowTargetLabel != "Order help" ||
+		f.Breadcrumb != strings.Repeat("界", 160)+" › button “Help” › Order help" {
 		t.Errorf("failed capture = %+v", f)
 	}
 }

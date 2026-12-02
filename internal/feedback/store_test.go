@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -126,6 +127,49 @@ func TestPublishReanchoringIsNotHumanRevision(t *testing.T) {
 	}
 }
 
+func TestPublishRedeliversReanchoredPin(t *testing.T) {
+	store, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := sampleBatch()
+	input.Comments[0].Path = ""
+	pin := &PinContext{Route: "/settings", Selector: "#old"}
+	input.Comments[0].Pin = pin
+	if _, err := store.Publish("original", input); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, change := range []struct {
+		requestID string
+		route     string
+		selector  string
+		variant   string
+	}{
+		{"new-selector", "/settings", "#new", ""},
+		{"new-route", "/billing", "#new", ""},
+		{"new-variant", "/billing", "#new", "?tab=card#details"},
+	} {
+		pin.Route, pin.Selector, pin.RouteVariant = change.route, change.selector, change.variant
+		batch, err := store.Publish(change.requestID, input)
+		if err != nil || len(batch.Comments) != 1 {
+			t.Fatalf("%s: want one redelivered pin, got %v (%v)", change.requestID, batch.Comments, err)
+		}
+		comment := batch.Comments[0]
+		if comment.Revision != 1 || comment.Pin == nil ||
+			comment.Pin.Route != change.route || comment.Pin.Selector != change.selector ||
+			comment.Pin.RouteVariant != change.variant {
+			t.Fatalf("%s: want the new pin location at revision 1, got %+v", change.requestID, comment)
+		}
+	}
+
+	pin.Viewport.Width = 390
+	batch, err := store.Publish("same-location", input)
+	if err != nil || len(batch.Comments) != 0 {
+		t.Fatalf("same location delivered again: %v (%v)", batch.Comments, err)
+	}
+}
+
 func TestPublishRedeliversChangedReviewState(t *testing.T) {
 	store, err := Open(t.TempDir())
 	if err != nil {
@@ -219,5 +263,53 @@ func TestPublishAcceptsAFileOutsideTheRepository(t *testing.T) {
 		if _, err := store.Publish(fmt.Sprintf("bad-%d", i), input); err == nil {
 			t.Errorf("%s accepted", name)
 		}
+	}
+}
+
+func TestPublishRedeliversChangedSecondaryPinTarget(t *testing.T) {
+	store, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := sampleBatch()
+	pin := &PinContext{Route: "/", Selector: "#primary", AdditionalTargets: []PinTargetContext{
+		{ID: "target-two", PinContext: PinContext{Route: "/", Selector: "#secondary"}},
+	}}
+	input.Comments[0].Pin = pin
+	if _, err := store.Publish("original-target", input); err != nil {
+		t.Fatal(err)
+	}
+	pin.AdditionalTargets[0].Viewport.Width = 400
+	unchanged, err := store.Publish("resized-target", input)
+	if err != nil || len(unchanged.Comments) != 0 {
+		t.Fatalf("viewport-only change redelivered: %+v, %v", unchanged.Comments, err)
+	}
+	pin.AdditionalTargets[0].Selector = "#moved"
+	moved, err := store.Publish("moved-target", input)
+	if err != nil || len(moved.Comments) != 1 || moved.Comments[0].Revision != 1 ||
+		moved.Comments[0].Pin.AdditionalTargets[0].Selector != "#moved" {
+		t.Fatalf("expected one updated thread at revision 1: %+v, %v", moved.Comments, err)
+	}
+}
+
+func TestPublishRedeliversChangedThreadReferencesWithoutNewRevision(t *testing.T) {
+	store, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := sampleBatch()
+	input.Comments[0].Pin = &PinContext{Route: "/", Selector: "#primary"}
+	if _, err := store.Publish("original-references", input); err != nil {
+		t.Fatal(err)
+	}
+	input.Comments[0].RelatedThreadIDs = []string{"c_related"}
+	changed, err := store.Publish("changed-references", input)
+	if err != nil || len(changed.Comments) != 1 || changed.Comments[0].Revision != 1 ||
+		!slices.Equal(changed.Comments[0].RelatedThreadIDs, []string{"c_related"}) {
+		t.Fatalf("expected one updated thread at revision 1: %+v, %v", changed.Comments, err)
+	}
+	unchanged, err := store.Publish("unchanged-references", input)
+	if err != nil || len(unchanged.Comments) != 0 {
+		t.Fatalf("unchanged references redelivered: %+v, %v", unchanged.Comments, err)
 	}
 }

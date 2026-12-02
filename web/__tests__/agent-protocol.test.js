@@ -12,6 +12,22 @@ test('agent-ready validates with no payload', () => {
   assert.deepEqual(validateMessage({ type: 'agent-ready' }), { ok: true });
 });
 
+test('step recording accepts only bounded controls and safe action and target labels', () => {
+  const recording = { type: 'set-step-recording', recording_id: 3, until: 30_000 };
+  const step = { type: 'recorded-step', recording_id: 3, action: 'Escape', target: 'password field' };
+  assert.equal(validateMessage(recording).ok, true);
+  assert.equal(validateMessage({ ...recording, until: 'now' }).ok, false);
+  assert.equal(validateMessage(step).ok, true);
+  assert.equal(validateMessage({ ...step, action: 'Typed letter' }).ok, false);
+  assert.equal(validateMessage({ ...step, target: '#private-field' }).ok, false);
+  assert.equal(validateMessage({ ...step, recording_id: 0 }).ok, false);
+  assert.equal(validateMessage({ ...step, label: 'Password' }).ok, false);
+  const link = { ...step, action: 'Click', target: 'link' };
+  assert.equal(validateMessage({ ...link, label: 'Données & paramètres' }).ok, true);
+  assert.equal(validateMessage({ ...link, label: 'https://example.com/?token=secret' }).ok, false);
+  assert.equal(validateMessage({ ...link, label: 'x'.repeat(61) }).ok, false);
+});
+
 test('agent-error requires kind and message', () => {
   assert.equal(validateMessage({ type: 'agent-error' }).ok, false);
   assert.equal(
@@ -34,6 +50,11 @@ test('selection requires DOMAnchor with all required fields', () => {
     },
   };
   assert.equal(validateMessage(good).ok, true);
+  assert.equal(validateMessage({ ...good, dom_anchor: { ...good.dom_anchor, component_key: 'Panel.Button' } }).ok, true);
+  assert.equal(validateMessage({ ...good, dom_anchor: { ...good.dom_anchor, component_key: 42 } }).ok, false);
+  assert.equal(validateMessage({ ...good, parent_of: 'sel_1', can_select_parent: false }).ok, true);
+  assert.equal(validateMessage({ ...good, parent_of: 1 }).ok, false);
+  assert.equal(validateMessage({ ...good, can_select_parent: 'yes' }).ok, false);
   const missing = JSON.parse(JSON.stringify(good));
   delete missing.dom_anchor.tag_chain;
   assert.equal(validateMessage(missing).ok, false);
@@ -42,6 +63,21 @@ test('selection requires DOMAnchor with all required fields', () => {
 test('set-mode rejects unknown values', () => {
   assert.equal(validateMessage({ type: 'set-mode', value: 'pin' }).ok, true);
   assert.equal(validateMessage({ type: 'set-mode', value: 'flying' }).ok, false);
+});
+
+test('set-pins accepts optional marker visibility as a boolean', () => {
+  const message = { type: 'set-pins', pins: [] };
+  assert.equal(validateMessage(message).ok, true);
+  assert.equal(validateMessage({ ...message, markers_hidden: true }).ok, true);
+  assert.equal(validateMessage({ ...message, markers_hidden: false }).ok, true);
+  assert.equal(validateMessage({ ...message, markers_hidden: 'false' }).ok, false);
+});
+
+test('route-change accepts only query and fragment suffixes', () => {
+  const route = { type: 'route-change', pathname: '/' };
+  assert.equal(validateMessage({ ...route, search: '?tab=a', hash: '#details' }).ok, true);
+  assert.equal(validateMessage({ ...route, search: '/elsewhere' }).ok, false);
+  assert.equal(validateMessage({ ...route, hash: false }).ok, false);
 });
 
 test('focus-state requires boolean in_input', () => {
@@ -184,11 +220,21 @@ test('keep-highlight requires non-empty selector', () => {
   assert.equal(validateMessage({ type: 'keep-highlight', selector: '#foo', scroll: true }).ok, true);
   assert.equal(validateMessage({ type: 'keep-highlight', selector: '#foo', scroll: false }).ok, true);
   assert.equal(validateMessage({ type: 'keep-highlight', selector: '#foo', scroll: 'yes' }).ok, false);
+  const anchor = { pathname: '/', css_selector: '#foo', tag_chain: ['BUTTON'] };
+  assert.equal(validateMessage({ type: 'keep-highlight', selector: '#foo', dom_anchor: anchor }).ok, true);
+  assert.equal(validateMessage({ type: 'keep-highlight', selector: '#bar', dom_anchor: anchor }).ok, false);
 });
 
 test('clear-highlight validates without payload', () => {
   assert.equal(C2A.CLEAR_HIGHLIGHT, 'clear-highlight');
   assert.deepEqual(validateMessage({ type: 'clear-highlight' }), { ok: true });
+  assert.equal(validateMessage({ type: 'clear-highlight', restore_selection: 'sel_1' }).ok, true);
+  assert.equal(validateMessage({ type: 'clear-highlight', restore_selection: 1 }).ok, false);
+});
+
+test('select-parent requires the original selection ID', () => {
+  assert.deepEqual(validateMessage({ type: 'select-parent', selection_id: 'sel_1' }), { ok: true });
+  assert.equal(validateMessage({ type: 'select-parent', selection_id: '' }).ok, false);
 });
 
 test('activity from the app iframe is a valid agent message and reaches its handler', () => {
@@ -226,4 +272,15 @@ test('request-ancestor-menu rejects options without an integer level and a strin
   assert.equal(validateMessage(msg([{ level: -1, label: 'div' }])).ok, false);
   assert.equal(validateMessage(msg([{ level: 0, label: { toString: () => 'x' } }])).ok, false);
   assert.equal(validateMessage(msg([null])).ok, false);
+});
+
+test('capture-pin requires a selection ID and a routed selector', () => {
+  const request = {
+    type: C2A.CAPTURE_PIN,
+    selection_id: 'compare-1',
+    dom_anchor: { pathname: '/settings', route_variant: '?tab=billing', css_selector: '#pay', tag_chain: ['BUTTON'] },
+  };
+  assert.deepEqual(validateMessage(request), { ok: true });
+  assert.equal(validateMessage({ ...request, selection_id: '' }).ok, false);
+  assert.equal(validateMessage({ ...request, dom_anchor: { css_selector: '#pay' } }).ok, false);
 });

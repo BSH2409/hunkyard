@@ -179,14 +179,33 @@
     return wrap;
   }
 
-  // renderLivePinRow — produces the full row element using buildCommentCard.
-  // deps:
-  //   commentMd       — markdown-it instance
-  //   formatTime      — short timestamp renderer
-  //   authorColorIndex— author colour swatch picker
-  //   getReviewRound  — () => current review round
-  //   getCollapseOverride / setCollapseOverride — live-mode-scoped store
-  //   iconChevron     — SVG string
+  function buildAreaThumbnail(shot) {
+    var image = document.createElement('img');
+    image.src = '/api/attachments/' + encodeURIComponent(shot.file);
+    image.alt = '';
+    image.loading = 'lazy';
+    var rect = shot.marker_rect;
+    if (!rect || ![rect.x, rect.y, rect.width, rect.height, shot.width, shot.height].every(Number.isFinite) ||
+        rect.width <= 0 || rect.height <= 0) return image;
+    var padding = Math.max(16, Math.round(Math.min(rect.width, rect.height) * 0.1));
+    var left = Math.max(0, rect.x - padding);
+    var top = Math.max(0, rect.y - padding);
+    var width = Math.min(shot.width, rect.x + rect.width + padding) - left;
+    var height = Math.min(shot.height, rect.y + rect.height + padding) - top;
+    if (width <= 0 || height <= 0) return image;
+
+    var crop = document.createElement('span');
+    crop.className = 'hunkyard-live-thumbnail-crop';
+    crop.style.aspectRatio = width + ' / ' + height;
+    crop.style.setProperty('--thumbnail-aspect', width / height);
+    image.style.width = (100 * shot.width / width) + '%';
+    image.style.height = (100 * shot.height / height) + '%';
+    image.style.left = (-100 * left / width) + '%';
+    image.style.top = (-100 * top / height) + '%';
+    crop.appendChild(image);
+    return crop;
+  }
+
   function renderLivePinRow(c, deps) {
     deps = deps || {};
     var anchor = c.dom_anchor || {};
@@ -279,7 +298,9 @@
     // technology rather than becoming nested controls inside an ARIA button.
     parts.card.tabIndex = 0;
     parts.card.setAttribute('role', 'group');
-    parts.card.setAttribute('aria-label', 'Pin comment; press Enter to open the pinned element');
+    parts.card.setAttribute('aria-label', c.dom_anchor && c.dom_anchor.area
+      ? 'Area comment. Press Enter to view the captured area.'
+      : 'Pin comment; press Enter to open the pinned element');
     if (c.resolved) {
       parts.card.dataset.resolved = 'true';
       parts.wrapper.dataset.resolved = 'true';
@@ -294,15 +315,47 @@
     // gives us one consistent header bar instead of a second band stacked
     // above the body.
     var headerLeft = parts.card.querySelector('.comment-header-left');
-    if (headerLeft && c.dom_anchor) {
-      var chipText = chipLabel(anchor);
-      if (chipText) {
-        var chip = document.createElement('span');
-        chip.className = 'hunkyard-live-comment-chip';
-        chip.textContent = chipText;
-        chip.title = chipText;
-        headerLeft.appendChild(chip);
-      }
+    if (headerLeft && c.pin_number) {
+      var pinNumber = document.createElement('span');
+      pinNumber.className = 'comment-line-ref';
+      pinNumber.textContent = '#' + c.pin_number;
+      headerLeft.appendChild(pinNumber);
+    }
+    if (headerLeft) {
+      var unreadBadge = document.createElement('span');
+      unreadBadge.className = 'comment-label hunkyard-live-unread';
+      unreadBadge.textContent = 'Unread replies';
+      unreadBadge.hidden = true;
+      headerLeft.appendChild(unreadBadge);
+    }
+    if (c.dom_anchor && !anchor.area) {
+      var targets = document.createElement('div');
+      targets.className = 'hunkyard-live-thread-targets';
+      targets.setAttribute('role', 'group');
+      targets.setAttribute('aria-label', 'Pin targets');
+      [{ dom_anchor: anchor, id: '' }].concat(c.additional_targets || []).forEach(function (target) {
+        var label = chipLabel(target.dom_anchor);
+        var location = target.dom_anchor.pathname + (target.dom_anchor.route_variant || '');
+        if (location !== anchor.pathname + (anchor.route_variant || '')) label += ' · ' + location;
+        var link = document.createElement('a');
+        link.className = 'btn btn-sm hunkyard-live-target-chip';
+        link.href = window.hunkyard.live.deeplink.serializePinFragment(commentId, target.id);
+        link.textContent = label;
+        link.title = label;
+        link.setAttribute('aria-label', 'Show target ' + label);
+        link.dataset.pinTarget = target.id;
+        targets.appendChild(link);
+      });
+      var editTargets = document.createElement('button');
+      editTargets.type = 'button';
+      editTargets.className = 'btn btn-sm hunkyard-live-card-icon hunkyard-live-edit-targets-btn';
+      editTargets.dataset.pinId = commentId;
+      editTargets.title = 'Edit targets';
+      editTargets.setAttribute('aria-label', 'Edit targets');
+      editTargets.innerHTML = deps.iconEdit || '';
+      targets.appendChild(editTargets);
+      var body = parts.card.querySelector('.comment-body');
+      if (body) body.before(targets);
     }
 
     // Action buttons — match code-review's icon affordance + ordering
@@ -344,7 +397,7 @@
     replyBtn.dataset.pathname = storagePath;
     replyBtn.title = 'Reply';
     replyBtn.setAttribute('aria-label', 'Reply to comment');
-    replyBtn.innerHTML = deps.iconReply || '';
+    replyBtn.innerHTML = (deps.iconReply || '') + '<span class="hunkyard-live-reply-label">Reply</span>';
     parts.actions.appendChild(replyBtn);
 
     // Delete affordance — mirrors code-review's `.delete-btn` icon button on
@@ -360,6 +413,90 @@
     deleteBtn.setAttribute('aria-label', 'Delete comment');
     deleteBtn.innerHTML = deps.iconDelete || '';
     parts.actions.appendChild(deleteBtn);
+
+    if (c.related_thread_ids && c.related_thread_ids.length) {
+      var links = document.createElement('div');
+      links.className = 'hunkyard-live-thread-targets hunkyard-live-related-threads';
+      links.setAttribute('role', 'group');
+      links.setAttribute('aria-label', 'Linked threads');
+      c.related_thread_ids.forEach(function (id) {
+        var related = deps.findThread(id);
+        var link = document.createElement(related ? 'a' : 'span');
+        if (related) {
+          link.className = 'btn btn-sm hunkyard-live-target-chip';
+          link.href = window.hunkyard.live.deeplink.serializePinFragment(id);
+          link.dataset.relatedThread = id;
+          link.textContent = 'Thread #' + related.pin_number;
+        } else {
+          link.className = 'comment-label';
+          link.textContent = 'Unavailable thread';
+        }
+        links.appendChild(link);
+      });
+      var body = parts.card.querySelector('.comment-body');
+      if (body) body.after(links);
+      else parts.card.appendChild(links);
+    }
+    var recordings = c.step_recordings || (c.recorded_steps ? [c.recorded_steps] : []);
+    recordings.forEach(function (steps, index) {
+      var details = window.hunkyard.live.composer.renderStepRecording(steps, recordings.length > 1 ? index + 1 : 0);
+      details.className = 'hunkyard-live-saved-steps';
+      parts.card.appendChild(details);
+    });
+    if (headerLeft && c.dom_anchor) {
+      var copyLink = document.createElement('button');
+      copyLink.type = 'button';
+      copyLink.className = 'btn btn-sm hunkyard-live-card-icon hunkyard-live-copy-thread';
+      copyLink.dataset.pinId = commentId;
+      copyLink.title = 'Copy link';
+      copyLink.setAttribute('aria-label', 'Copy link');
+      copyLink.innerHTML = window.hunkyard.icons.ICON_CLIPBOARD;
+      headerLeft.appendChild(copyLink);
+    }
+    if (c.source_targets && c.source_targets.length) {
+      var sourceActions = document.createElement('div');
+      sourceActions.className = 'hunkyard-live-thread-targets';
+      c.source_targets.forEach(function (targetId) {
+        var target = window.hunkyard.live.deeplink.anchorForTarget(c, targetId);
+        if (!target) return;
+        var source = document.createElement('button');
+        source.type = 'button';
+        source.className = 'btn btn-sm hunkyard-live-target-chip hunkyard-live-view-source';
+        source.dataset.pinId = commentId;
+        source.dataset.pathname = storagePath;
+        source.dataset.targetId = targetId;
+        source.textContent = c.additional_targets && c.additional_targets.length ? 'View source · ' + chipLabel(target) : 'View source';
+        sourceActions.appendChild(source);
+      });
+      parts.card.appendChild(sourceActions);
+    }
+    if ((c.dom_anchor && c.dom_anchor.area) || c.pin_screenshot || (c.pin_captures || []).length ||
+        (c.additional_targets || []).some(function (target) { return !!target.pin_screenshot; })) {
+      var compare = document.createElement('button');
+      compare.type = 'button';
+      compare.className = 'btn btn-sm hunkyard-live-compare-btn';
+      compare.dataset.pinId = commentId;
+      compare.textContent = c.dom_anchor && c.dom_anchor.area ? 'View area' : 'Review changes';
+      if (c.dom_anchor && c.dom_anchor.area && c.pin_screenshot && c.pin_screenshot.file) {
+        compare.classList.add('hunkyard-live-evidence-preview');
+        compare.setAttribute('aria-label', 'View area');
+        compare.title = 'View area';
+        var eye = document.createElement('span');
+        eye.className = 'hunkyard-live-evidence-eye';
+        eye.innerHTML = window.hunkyard.icons.ICON_EYE;
+        compare.replaceChildren(buildAreaThumbnail(c.pin_screenshot), eye);
+      }
+      if (anchor.area) parts.card.appendChild(compare);
+      else resolveBtn.before(compare);
+    }
+    if (c.dom_anchor && !c.resolved && c.pin_status === 'outdated') {
+      var reanchor = document.createElement('button');
+      reanchor.type = 'button';
+      reanchor.className = 'btn btn-sm hunkyard-live-reanchor-btn';
+      reanchor.dataset.pinId = commentId;
+      reanchor.textContent = 'Re-anchor';
+      parts.card.appendChild(reanchor);
+    }
 
     // Inline reply composer when open.
     if (c._replyOpen) {

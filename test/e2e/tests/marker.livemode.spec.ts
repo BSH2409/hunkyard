@@ -4,6 +4,7 @@ import {
   getIframe,
   openPinComposer,
   openPinComposerNoNav,
+  seedLivePin,
   setIframeRoute,
   waitForAgentReady,
 } from './livemode-helpers';
@@ -41,6 +42,48 @@ test.describe('marker â€” rendering, click handoff, MO reposition (Scenarios 6â€
     await expect(page.locator('#commentsPanelBody .hunkyard-live-comment-row').nth(1))
       .toBeInViewport();
   });
+
+  for (const ambiguous of [false, true]) {
+    test(`saved positional pin ${ambiguous ? 'stays unplaced with duplicate names' : 'follows its named target after reorder'}`, async ({ page, request }) => {
+      await waitForAgentReady(page);
+      const iframe = getIframe(page);
+      await iframe.locator('#main ul').evaluate((list, duplicateName) => {
+        const [first, second, third] = list.children;
+        list.insertBefore(second, first);
+        if (duplicateName) third.querySelector('h2')!.textContent = 'Card A';
+      }, ambiguous);
+      const pin = await seedLivePin(request, 'Original note on Card A', {
+        pathname: '/',
+        css_selector: '#main > ul:nth-of-type(1) > li:nth-of-type(1) > h2:nth-of-type(1)',
+        tag_chain: ['MAIN', 'UL', 'LI', 'H2'],
+        role: 'heading',
+        accessible_name: 'Card A',
+        landmark: 'main',
+      });
+      const marker = iframe.locator(`.hunkyard-live-marker[data-pin-id="${pin.id}"]`);
+      await expect(marker).toHaveCount(1);
+      if (ambiguous) {
+        await expect(marker).toBeHidden();
+      } else {
+        await expect(marker).toBeVisible();
+        const target = iframe.getByRole('heading', { name: 'Card A' });
+        await expect.poll(async () => {
+          const box = await marker.boundingBox();
+          const heading = await target.boundingBox();
+          return box && heading ? Math.abs(box.y - heading.y) : Infinity;
+        }).toBeLessThan(24);
+      }
+
+      await page.getByText('Original note on Card A', { exact: true }).click();
+      const highlight = iframe.locator('.hunkyard-live-pending-highlight');
+      if (ambiguous) {
+        await expect(page).toHaveURL(new RegExp(`#pin=${pin.id}$`));
+        await expect(highlight).toHaveCount(0);
+      } else {
+        await expect(highlight).toHaveText('Card A');
+      }
+    });
+  }
 
   test('MutationObserver repositions markers on /mutator within rAF', async ({ page }) => {
     await waitForAgentReady(page);

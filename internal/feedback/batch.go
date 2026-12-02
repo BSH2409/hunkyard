@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 type Comment struct {
@@ -35,7 +37,10 @@ type Comment struct {
 	ClaimUnchanged bool `json:"claim_unchanged,omitempty"`
 	// Pin describes a comment pinned to an element of a live page or HTML
 	// preview; its Path is empty because the route is not a file.
-	Pin *PinContext `json:"pin,omitempty"`
+	Pin              *PinContext      `json:"pin,omitempty"`
+	RelatedThreadIDs []string         `json:"related_thread_ids,omitempty"`
+	RecordedSteps    []RecordedStep   `json:"recorded_steps,omitempty"`
+	StepRecordings   [][]RecordedStep `json:"step_recordings,omitempty"`
 	// Source marks a machine-authored comment: "tool" for imported tool
 	// output, "rule" for a preference check. SourceRef names the tool or
 	// rule. Machine comments are never preference evidence.
@@ -48,22 +53,131 @@ type Comment struct {
 // MachineAuthored reports whether a tool or a preference check wrote c.
 func (c Comment) MachineAuthored() bool { return c.Source != "" }
 
+type RecordedStep struct {
+	Action string `json:"action"`
+	Target string `json:"target"`
+	Label  string `json:"label,omitempty"`
+}
+
+var recordedStepLabelPattern = regexp.MustCompile(`^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} &'’(),+_–—-]*$`)
+
+func validRecordedStepLabel(target, label string) bool {
+	switch target {
+	case "link", "button", "dialog opener", "dialog button":
+		return len(label) <= 240 && utf8.RuneCountInString(label) <= 60 &&
+			strings.TrimSpace(label) == label && recordedStepLabelPattern.MatchString(label)
+	default:
+		return false
+	}
+}
+
+func ValidRecordedSteps(steps []RecordedStep) bool {
+	if len(steps) > 50 {
+		return false
+	}
+	for _, step := range steps {
+		if step.Label != "" && !validRecordedStepLabel(step.Target, step.Label) {
+			return false
+		}
+		switch step.Action {
+		case "Navigate":
+			if step.Target != "page" {
+				return false
+			}
+		case "Click", "Focus", "Tab", "Enter", "Escape":
+			switch step.Target {
+			case "dialog opener", "dialog button", "dialog", "button", "link",
+				"password field", "text field", "form control", "page":
+			default:
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func ValidStepRecordings(recordings [][]RecordedStep) bool {
+	if len(recordings) > 4 {
+		return false
+	}
+	for _, steps := range recordings {
+		if len(steps) == 0 || !ValidRecordedSteps(steps) {
+			return false
+		}
+	}
+	return true
+}
+
 // PinContext is what the agent needs to find a pinned element and see it.
 type PinContext struct {
-	Route    string `json:"route"`
-	Selector string `json:"selector"`
+	Route             string `json:"route"`
+	RouteVariant      string `json:"route_variant,omitempty"`
+	Selector          string `json:"selector"`
+	Breadcrumb        string `json:"breadcrumb,omitempty"`
+	AccessibleName    string `json:"accessible_name,omitempty"`
+	Role              string `json:"role,omitempty"`
+	Landmark          string `json:"landmark,omitempty"`
+	ShadowTargetLabel string `json:"shadow_target_label,omitempty"`
 	// Status is "current" (the element looks as it did when pinned),
 	// "outdated" (it changed or is gone) or "unchecked" (its route has not
 	// been loaded since the last round).
 	Status string `json:"status"`
 	// Screenshot is the page with the element boxed; when capture failed it
 	// is nil and ScreenshotStatus/ScreenshotReason say why.
-	Screenshot       *PinShot    `json:"screenshot,omitempty"`
-	ScreenshotStatus string      `json:"screenshot_status,omitempty"`
-	ScreenshotReason string      `json:"screenshot_reason,omitempty"`
-	MarkerRect       Rect        `json:"marker_rect"`
-	Marker           MarkerStyle `json:"marker"`
-	Viewport         Viewport    `json:"viewport"`
+	Screenshot        *PinShot            `json:"screenshot,omitempty"`
+	ScreenshotStatus  string              `json:"screenshot_status,omitempty"`
+	ScreenshotReason  string              `json:"screenshot_reason,omitempty"`
+	MarkerRect        Rect                `json:"marker_rect"`
+	Marker            MarkerStyle         `json:"marker"`
+	Viewport          Viewport            `json:"viewport"`
+	SelectionViewport *ViewportSize       `json:"selection_viewport,omitempty"`
+	AdditionalTargets []PinTargetContext  `json:"additional_targets,omitempty"`
+	Area              *PinArea            `json:"area,omitempty"`
+	Captures          []PinCaptureContext `json:"captures,omitempty"`
+	ComponentSource   ComponentSource     `json:"component_source,omitzero"`
+}
+
+type ComponentSource struct {
+	Component string `json:"component"`
+	Path      string `json:"path"`
+	Line      int    `json:"line"`
+}
+
+type PinArea struct {
+	Bounds    Rect             `json:"bounds"`
+	ScrollX   int              `json:"scroll_x"`
+	ScrollY   int              `json:"scroll_y"`
+	Container *PinAreaScroller `json:"scroll_container,omitempty"`
+}
+
+type PinAreaScroller struct {
+	Selector string `json:"selector"`
+	ScrollX  int    `json:"scroll_x"`
+	ScrollY  int    `json:"scroll_y"`
+}
+
+type PinCaptureContext struct {
+	ID           string `json:"id"`
+	TargetID     string `json:"target_id,omitempty"`
+	Round        int    `json:"round"`
+	Route        string `json:"route"`
+	RouteVariant string `json:"route_variant,omitempty"`
+	Selector     string `json:"selector"`
+	URL          string `json:"url"`
+	OriginalURL  string `json:"original_url"`
+	CurrentURL   string `json:"current_url"`
+}
+
+type PinTargetContext struct {
+	ID string `json:"id"`
+	PinContext
+}
+
+type ViewportSize struct {
+	Width  int `json:"width"`
+	Height int `json:"height"`
 }
 
 // PinShot locates a pin screenshot; URL serves its raw PNG bytes.
@@ -83,7 +197,7 @@ type Rect struct {
 	Height int `json:"height"`
 }
 
-// Viewport is the page's viewport and scroll position when it was captured.
+// Viewport records the frame size and screenshot scroll offsets.
 type Viewport struct {
 	Width   int `json:"width"`
 	Height  int `json:"height"`
@@ -129,6 +243,21 @@ func digest(value any) string {
 
 var snapshotIDPattern = regexp.MustCompile(`^snapshot_[0-9a-f]{64}$`)
 var batchIDPattern = regexp.MustCompile(`^batch_[0-9a-f]{64}$`)
+var threadIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,256}$`)
+
+func ValidThreadReferences(threadID string, relatedIDs []string) bool {
+	if len(relatedIDs) > 8 {
+		return false
+	}
+	seen := make(map[string]bool, len(relatedIDs))
+	for _, id := range relatedIDs {
+		if id == threadID || seen[id] || !threadIDPattern.MatchString(id) {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
+}
 
 //nolint:gocyclo // The full publication schema is checked before a batch is trusted.
 func validateBatch(batch Batch) error {
@@ -151,6 +280,15 @@ func validateBatch(batch Batch) error {
 		seen[c.ID] = true
 		if !ValidLabel(c.Label) {
 			return fmt.Errorf("invalid comment label")
+		}
+		if len(c.RelatedThreadIDs) > 0 && (c.Pin == nil || !ValidThreadReferences(c.ID, c.RelatedThreadIDs)) {
+			return fmt.Errorf("invalid related threads")
+		}
+		if len(c.RecordedSteps) > 0 && (c.Pin == nil || !ValidRecordedSteps(c.RecordedSteps)) {
+			return fmt.Errorf("invalid recorded steps")
+		}
+		if len(c.StepRecordings) > 0 && (c.Pin == nil || len(c.RecordedSteps) > 0 || !ValidStepRecordings(c.StepRecordings)) {
+			return fmt.Errorf("invalid step recordings")
 		}
 		for _, name := range []string{c.Path, c.OldPath} {
 			// A file outside the repository is keyed by its clean absolute
@@ -177,18 +315,50 @@ func deliveryHash(c Comment) string {
 		Body                               string
 		Label, Verdict                     string
 		Blocking, ClaimUnchanged, Outdated bool
-	}{c.Body, c.Label, c.Verdict, c.Blocking, c.ClaimUnchanged, c.Outdated})
+		RelatedThreadIDs                   []string         `json:",omitempty"`
+		RecordedSteps                      []RecordedStep   `json:",omitempty"`
+		StepRecordings                     [][]RecordedStep `json:",omitempty"`
+	}{c.Body, c.Label, c.Verdict, c.Blocking, c.ClaimUnchanged, c.Outdated, c.RelatedThreadIDs, c.RecordedSteps, c.StepRecordings})
 }
 
 // stateChanged reports whether c differs from what the agent last received:
 // changed review state, or reopened after the previous publication left it out.
 // Journals written before Seen existed compare with the last delivered copy.
 func stateChanged(previous, c Comment, lastSeen map[string]string) bool {
+	if (previous.Pin == nil) != (c.Pin == nil) {
+		return true
+	}
+	if c.Pin != nil && pinEvidenceChanged(previous.Pin, c.Pin) {
+		return true
+	}
 	if lastSeen == nil {
-		return revisionHash(previous) != revisionHash(c)
+		return revisionHash(previous) != revisionHash(c) || !slices.Equal(previous.RelatedThreadIDs, c.RelatedThreadIDs) ||
+			!slices.Equal(previous.RecordedSteps, c.RecordedSteps) ||
+			!slices.EqualFunc(previous.StepRecordings, c.StepRecordings, slices.Equal[[]RecordedStep])
 	}
 	hash, open := lastSeen[c.ID]
 	return !open || hash != deliveryHash(c)
+}
+
+func pinEvidenceChanged(previous, current *PinContext) bool {
+	if previous.Route != current.Route || previous.RouteVariant != current.RouteVariant ||
+		previous.Selector != current.Selector || previous.ComponentSource != current.ComponentSource ||
+		len(previous.AdditionalTargets) != len(current.AdditionalTargets) ||
+		len(previous.Captures) != len(current.Captures) {
+		return true
+	}
+	for i, capture := range current.Captures {
+		if previous.Captures[i].ID != capture.ID {
+			return true
+		}
+	}
+	for i, target := range current.AdditionalTargets {
+		old := previous.AdditionalTargets[i]
+		if old.ID != target.ID || pinEvidenceChanged(&old.PinContext, &target.PinContext) {
+			return true
+		}
+	}
+	return false
 }
 
 // ValidLabel reports whether label is a review comment label: none, or one

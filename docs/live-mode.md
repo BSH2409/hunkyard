@@ -183,6 +183,190 @@ As long as the URL returns HTML with a `</body>`, Hunkyard can inject. Checklist
 3. Session cookies forwarded if the page requires auth.
 4. Open Hunkyard’s UI at `http://localhost:<hunkyard-port>/live`.
 
+## Submitting a live review
+
+If you try to finish with an open draft, Hunkyard returns you to its editor.
+Save or cancel the draft, then submit the review. If feedback is still saving,
+wait for it to finish before submitting again. A failed save leaves the draft
+available to retry.
+
+Moving a published pin to another element sends its updated location with the
+next review. The pin keeps its thread and learning revision.
+
+## Changing the viewport
+
+Choose Mobile, Tablet, Desktop, or Fit in the **Viewport size** control.
+Select **Custom** to turn that segment into a width field for 320 to 8192
+pixels. Valid widths apply as you type and keep the current height.
+Reloading restores your last preset.
+
+## Selecting a target
+
+In Comment mode, click or tap an element, or focus a button, link, or disclosure
+and press Enter or Space. Cancelling a keyboard selection returns focus to the
+original control. **Select parent** moves the draft to the enclosing element and
+keeps the comment text. You can also right-click to choose from the ancestor
+chain.
+
+Use **Add target** to pick another element and keep writing in the same draft.
+To pick on another page, switch to **Browse**, navigate within the app, then
+choose **Add target** on the destination page. Select an added chip to remove
+that element from the draft. A thread can reference up to eight elements.
+
+After saving, each numbered marker opens the shared thread. The target links
+in the thread open the saved page and highlight that element. Copy a target
+link to reopen that location in the same review. Published feedback includes
+each target's location and available screenshot.
+
+Select the pencil beside a saved thread’s targets to edit them in the card.
+Use **Add target** to pick another element or **×** to remove a secondary
+target. To move a secondary target, select its chip and pick a replacement.
+Choose **Save targets** below the comment text. The thread keeps its text,
+replies, and resolution state, and links to moved targets open their replacements.
+
+When a single selected element already has an open thread, choose **Reply to
+thread** or **Start new thread** in the same composer. If several threads match,
+choose which one should receive the reply. A draft with multiple selected
+elements starts a new thread with all its targets.
+
+On narrow screens, **Add target** collapses the Comments sheet to make room
+for the page. Pick another element, choose **Cancel picking**, or press
+Escape to return to your draft. You can also reopen the sheet with the
+Comments button in the toolbar.
+
+When a control inside an open shadow root is picked, the composer identifies
+the shadow host as the saved target and includes the inner control's label.
+
+## Finding saved pins
+
+In Comments, use **Search threads** to find a pin by number (for example,
+`#12`), target label, comment text, or reply. **Current page** limits results
+to threads with a target on the page you're viewing. If a thread started on
+another page, opening its card focuses the target on the current page.
+
+Markers are visible by default in each review. **Hide markers** clears them
+from the page while keeping thread links and commenting available. The
+browser remembers that choice for the current review. Use the tab along the
+edge of the Comments panel to collapse or reopen it. The tab shows the thread
+count while the panel is closed.
+
+In **Browse**, overlapping markers display a count. Open the count to choose
+a thread or target. Use Tab and Enter to select it, or Escape to return focus
+to the count.
+
+New agent replies are marked **Unread replies**. Check **Unread replies** next
+to the thread status filters to narrow the list. Use **Previous unread** or
+**Next unread** to open an unread thread that matches your filters. The open
+thread stays visible while you read its replies. Hunkyard remembers which
+replies you’ve opened when you reload the review at the same address.
+
+Use **Copy link** on a thread to copy a link that opens it in the same review.
+Choose **Link thread** while drafting a new comment to reference up to eight
+existing discussions, including ones on other pages. The new comment and
+published feedback carry the linked threads' IDs.
+
+When the app URL has a query or fragment, select **Save URL query and fragment
+with feedback** to include that state in the pin. Opening its thread restores
+the saved view. For a thread with multiple targets, the option applies to all
+of them. It starts unchecked for each new draft. Targets saved without this
+option apply to their page paths across URL variants.
+
+When a positional selector points to an element with a different name, role,
+or landmark, Hunkyard looks for a unique semantic match. If it cannot find one,
+the pin has no marker on the page. Its thread stays available in Comments.
+
+Choose **Re-anchor** on an outdated open pin to return to its saved view and
+pick a replacement for its first target. The other targets, thread, and replies
+stay together. **Cancel** or Escape leaves the saved target in place.
+
+Published feedback includes a breadcrumb such as `Billing › button “Save”`
+when the page provides the names. It also includes the target's accessible
+name, role, landmark, and selection viewport when available. The breadcrumb
+and these details travel with the pin even if its screenshot failed.
+
+### Mapping a component to source
+
+Add `data-hunkyard-component="TrialButton"` to the component's rendered
+element. Hunkyard looks for the nearest hook on the selected element or its
+ancestors. Use a stable key of up to 128 letters, digits, dots, underscores,
+or hyphens, starting with a letter or digit.
+
+In the directory where you run `hunkyard live` or `hunkyard preview`, create
+`.hunkyard/component-sources.json` with the matching key and source location.
+
+```json
+{
+  "TrialButton": { "path": "src/components/TrialButton.tsx", "line": 12 }
+}
+```
+
+Use a slash-separated path to an existing file within that directory and a
+positive, one-based line number. In an agent-owned session, pin the element
+and publish the review to include `component_source` in feedback. Hunkyard reads
+the manifest again on each publication. If the manifest, entry, or file is
+unavailable, the pin still publishes with its DOM context.
+
+Choose **View source** on a mapped pin to read the surrounding lines in
+Hunkyard, with the mapped line highlighted. The viewer supports UTF-8 text
+files up to 1 MiB. Close the viewer to return to the thread.
+
+## Commenting on an area
+
+Choose **Area** to review spacing, overlap or empty space. Drag a rectangle,
+or pick two corners with a mouse or touch. From the keyboard, use the arrow
+keys to move the cursor and Enter to mark each corner. Hold Shift for larger
+steps. Escape cancels and restores the previous interaction mode.
+
+An area comment records the rectangle, viewport and scroll position. The eye
+button on its attachment opens the boxed viewport screenshot and its original
+CSS-pixel bounds. Click outside the viewer or press Escape to close it.
+If the screenshot failed, the bounds remain available. The evidence stays
+tied to the captured layout when the review viewport changes.
+
+## Recording steps
+
+In Browse mode, choose **Record** in the review toolbar and reproduce the
+issue. Choose **Stop** in the same place when you finish. Capture also stops
+after 30 seconds, after 50 steps, or when you leave Browse.
+
+A recording with steps opens a comment draft. Expand the recording to
+review its clicks, focus changes, Tab, Enter, Escape, and page changes.
+The list includes short labels for links and buttons when available. Form
+fields and other targets use generic descriptions. Recordings omit typed
+values, URL destinations, URL-like labels, and network traffic.
+
+Write your comment and choose **Choose element** or **Draw area** to pin it.
+Use **Record more** to add up to four recordings to one comment. Remove a
+recording independently before saving. Unsaved recordings stay in the tab
+and are cleared when you cancel the draft or reload. Saving keeps the
+recordings with the pin, and publishing includes them in agent feedback.
+
+## Keyboard shortcuts
+
+Press **R** to start or stop recording, **A** for Area and **P** for Comment
+mode. **Shift+C** toggles Comments and **/** focuses thread search. Press **U**
+for the next unread thread or **Shift+U** for the previous one. **M** toggles
+markers. Press **?** to view, change, or disable bindings in Settings.
+
+## Comparing visual evidence
+
+Choose **Review changes** beside **Resolve** on a thread with a saved
+screenshot. Hunkyard loads the saved route at the screenshot’s viewport and
+shows the fresh image beside the saved evidence. For a thread with multiple captured targets, use
+**Target** to choose which one to compare. On narrow screens, switch between
+**Original** and **Current**.
+
+The capture loads a fresh instance of the saved page. It reflects the current
+app at that URL, including an opted-in query and fragment. State that exists
+only in the open page, such as an unsaved form or an expanded menu, may differ.
+An unavailable target or capture leaves the saved evidence visible.
+
+Choose **Save round capture** to retain the image pair for that target and
+review round. Use **Capture** to switch between saved rounds and the current
+page. Each saved round has a copyable link that reopens the recorded images,
+including after the target is re-anchored. Publishing sends links to the
+retained evidence with the thread.
+
 ## Pinning from the CLI
 
 `hunkyard comment <file>:<line>` targets code and document reviews. A live review,

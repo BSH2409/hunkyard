@@ -6,6 +6,26 @@
 // Phase F plan. If/when the chrome adopts data-attribute selectors, switch
 // these to match.
 import { expect, type Page, type APIRequestContext, type FrameLocator } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { readFile, rename, writeFile } from 'node:fs/promises';
+
+type StoredComment = {
+  id: string;
+  replies?: { id: string; author_kind: string; author: string; body: string; created_at: string; review_round: number }[];
+};
+
+export async function appendAgentReply(reviewFile: string, route: string, commentId: string, body: string) {
+  const review = JSON.parse(await readFile(reviewFile, 'utf8'));
+  const comment = (review.files[route].comments as StoredComment[]).find(entry => entry.id === commentId);
+  if (!comment) throw new Error('Missing persisted comment ' + commentId);
+  (comment.replies ??= []).push({
+    id: 'rp_' + randomUUID(), author_kind: 'agent', author: 'Codex', body,
+    created_at: new Date().toISOString(), review_round: review.review_round,
+  });
+  const stagingPath = reviewFile + '.agent-reply';
+  await writeFile(stagingPath, JSON.stringify(review));
+  await rename(stagingPath, reviewFile);
+}
 
 /**
  * Bulk-delete every comment (live pins are comments). Same endpoint as
@@ -109,13 +129,14 @@ export async function forgeUnauthedWrite(
   }, { apiOrigin, body });
 }
 
-/** Click a viewport preset button. */
+/** Select a viewport preset. */
 export async function setViewportPreset(
   page: Page,
   preset: 'mobile' | 'tablet' | 'desktop' | 'fit',
 ): Promise<void> {
-  await page.locator(`button[data-viewport="${preset}"]`).click();
-  await expect(page.locator(`button[data-viewport="${preset}"]`)).toHaveClass(/active/);
+  const button = page.locator(`#liveViewportToggle button[data-viewport="${preset}"]`);
+  await button.click();
+  await expect(button).toHaveAttribute('aria-pressed', 'true');
 }
 
 /**

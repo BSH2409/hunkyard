@@ -196,7 +196,7 @@ test('round transition surfaces a reply that landed between rounds (DOM-asserted
   // Setup uses the real panel-render module + a stub renderLivePinRow
   // that emits the comment body + each reply.body as text. The
   // reloadComments dep mimics the real one: pull the latest list from a
-  // staged fetch queue, write into state.comments, then call panelRefresh.
+  // staged fetch queue, write into state.comments, then render the panel.
   // Step 1 stages a comment with zero replies; step 2 stages the SAME
   // comment with one reply. Triggering applyRoundStart must end with the
   // reply's body text rendered in panelBody.
@@ -326,7 +326,7 @@ test('round transition surfaces a reply that landed between rounds (DOM-asserted
       replies: [],
       dom_anchor: { pathname: '/dashboard', css_selector: 'button' },
     }];
-    panelCtl.panelRefresh();
+    panelCtl.renderCommentsPanel();
     assert.ok(flatText(panelBody).includes('pin body'), 'initial render must show pin body');
     assert.ok(!flatText(panelBody).includes('looks great'), 'reply text must not be present yet');
 
@@ -348,7 +348,7 @@ test('round transition surfaces a reply that landed between rounds (DOM-asserted
       reloadComments: () => {
         // Mimic loadAllComments + refreshPanel: pull staged data, then render.
         state.comments = nextFetch.slice();
-        return Promise.resolve().then(() => { panelCtl.panelRefresh(); });
+        return Promise.resolve().then(() => { panelCtl.renderCommentsPanel(); });
       },
     });
 
@@ -397,4 +397,23 @@ test('install does nothing when EventSource is unavailable', () => {
   // failure and returns undefined.
   const res = ctl.install();
   assert.equal(res, undefined);
+});
+
+test('notifies review shutdown and pause so transient data can be discarded', () => {
+  const previousWindow = global.window;
+  let handlers;
+  let unavailable = 0;
+  global.window = { hunkyard: { sse: { createSSE(_path, callbacks) {
+    handlers = callbacks;
+    return { close() {} };
+  } } } };
+  try {
+    create({ state: {}, onReviewUnavailable() { unavailable++; } }).install();
+    handlers.paused({});
+    handlers['server-shutdown']();
+    assert.equal(unavailable, 2);
+  } finally {
+    if (previousWindow === undefined) delete global.window;
+    else global.window = previousWindow;
+  }
 });

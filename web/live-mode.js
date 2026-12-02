@@ -39,6 +39,7 @@
     session: null,
     routes: [],
     currentRoute: '/',
+    currentRouteVariant: '',
     viewport: { w: 1280, h: 800, key: 'desktop' },
     mode: 'pin',
     comments: [],
@@ -138,6 +139,30 @@
     return binding.length === 1 && /^[a-z]$/i.test(binding) ? binding.toUpperCase() : binding;
   }
 
+  function updateLiveShortcutHints() {
+    var shortcuts = window.hunkyard.shortcuts;
+    if (!shortcuts) return;
+    document.querySelectorAll('[data-live-shortcut]').forEach(function (control) {
+      var binding = shortcuts.getBinding(control.dataset.liveShortcut);
+      var label = control.getAttribute('aria-label') || control.firstChild.textContent.trim();
+      var hint = pinShortcutLabel(binding);
+      control.title = label + (hint ? ' (' + hint + ')' : '');
+      if (binding) control.setAttribute('aria-keyshortcuts', binding);
+      else control.removeAttribute('aria-keyshortcuts');
+      if (control.tagName === 'INPUT') {
+        control.placeholder = control.title;
+        return;
+      }
+      var key = control.querySelector('kbd');
+      if (!key && hint) {
+        key = document.createElement('kbd');
+        key.setAttribute('aria-hidden', 'true');
+        control.appendChild(key);
+      }
+      if (key) { key.textContent = hint; key.hidden = !hint; }
+    });
+  }
+
   // Resilient session poll: delegates to the shared base poll, which
   // handles the 503-until-SetSession-completes window. Cap matches the
   // historical 60 * 250ms = 15s budget; the prior implementation used
@@ -159,11 +184,7 @@
 
     // Reveal the comments-panel (existing markup is hidden by default).
     var commentsPanel = document.getElementById('commentsPanel');
-    if (commentsPanel) {
-      commentsPanel.classList.remove('comments-panel-hidden');
-      var cw = commentsPanel.getBoundingClientRect().width;
-      if (cw > 0) document.body.style.setProperty('--comments-panel-width', cw + 'px');
-    }
+    if (commentsPanel) commentsPanel.classList.remove('comments-panel-hidden');
 
     // Sync --header-height + --hunkyard-header-height to the live header height.
     // app.js does this for code-review but doesn't run on /live, so without
@@ -187,16 +208,19 @@
     // --- Header-right: viewport toggle + mode toggle + round counter ---
     var headerRight = document.querySelector('.header .header-right');
     if (headerRight) {
-      // Viewport selector (R3): .scope-toggle + .toggle-btn
       var vp = document.createElement('div');
-      vp.className = 'scope-toggle';
       vp.id = 'liveViewportToggle';
+      vp.className = 'scope-toggle';
+      vp.setAttribute('role', 'group');
       vp.setAttribute('aria-label', 'Viewport size');
-      vp.innerHTML =
-        '<button type="button" class="toggle-btn" data-viewport="mobile" aria-pressed="false" title="Mobile 390">Mobile</button>' +
-        '<button type="button" class="toggle-btn" data-viewport="tablet" aria-pressed="false" title="Tablet 768">Tablet</button>' +
-        '<button type="button" class="toggle-btn active" data-viewport="desktop" aria-pressed="true" title="Desktop 1280">Desktop</button>' +
-        '<button type="button" class="toggle-btn" data-viewport="fit" aria-pressed="false" title="Fit pane">Fit</button>';
+      vp.innerHTML = VIEWPORTS.concat({ key: 'custom', label: 'Custom' }).map(function (preset) {
+        var title = preset.w ? preset.label + ' (' + preset.w + ' px)' : preset.label;
+        return '<button type="button" class="toggle-btn" data-viewport="' + preset.key +
+          '" aria-pressed="false" title="' + title + '">' + preset.label + '</button>';
+      }).join('') +
+        '<div class="hunkyard-live-viewport-width" hidden>' +
+          '<input type="number" inputmode="numeric" aria-label="Width in pixels"><span aria-hidden="true">px</span>' +
+        '</div>';
 
       // Mode toggle (R4): .diff-mode-toggle + .toggle-btn; pin uses native disabled.
       // Default to Comment mode; the button stays disabled until agent-ready.
@@ -206,7 +230,8 @@
       md.setAttribute('aria-label', 'Interaction mode');
       md.innerHTML =
         '<button type="button" class="toggle-btn" data-mode="navigate" aria-pressed="false">Browse</button>' +
-        '<button type="button" class="toggle-btn active" data-mode="pin" disabled title="Loading…" aria-pressed="true" aria-label="Comment mode"><kbd id="liveModeShortcut"></kbd><span>Comment</span></button>';
+        '<button type="button" class="toggle-btn active" data-mode="pin" disabled title="Loading…" aria-pressed="true" aria-label="Comment mode"><span>Comment</span><kbd id="liveModeShortcut" aria-hidden="true"></kbd></button>' +
+        '<button type="button" class="toggle-btn" data-mode="area" data-live-shortcut="toggle_area_mode" disabled aria-pressed="false">Area</button>';
 
       // Connection status chip (connecting / unavailable only — ready is silent).
       var connStatus = document.createElement('div');
@@ -282,6 +307,7 @@
         '<span id="liveModeHintBody"></span>' +
         '</span>' +
         '<button type="button" class="hunkyard-live-context-dismiss" id="liveModeHintDismiss" aria-label="Dismiss hint">Dismiss</button>' +
+        '<button type="button" class="btn btn-sm" id="liveDraftPickCancel" hidden>Cancel picking</button>' +
         '</div>' +
         '<div class="hunkyard-live-context" id="liveUnavailableFlash" data-kind="flash" hidden role="status">' +
         '<span class="hunkyard-live-context-primary">' +
@@ -290,6 +316,10 @@
         '<p class="hunkyard-live-context-help">You can still browse. Hunkyard cannot inject its commenting agent. ' +
         '<a class="hunkyard-live-context-guide" id="liveUnavailableGuide" href="https://github.com/BSH2409/hunkyard/blob/main/docs/live-mode.md" target="_blank" rel="noopener noreferrer">Troubleshooting guide</a>' +
         '</p>' +
+        '</div>' +
+        '<div class="hunkyard-live-context" id="liveReanchorPicker" hidden>' +
+        '<span class="hunkyard-live-context-primary" id="liveReanchorStatus" role="status"></span>' +
+        '<button type="button" class="btn btn-sm" id="liveReanchorCancel" aria-label="Cancel re-anchor">Cancel</button>' +
         '</div>' +
         '<div class="hunkyard-live-iframe-pane-inner">' +
         '<div class="hunkyard-live-iframe-frame" id="hunkyardLiveFrame">' +
@@ -309,6 +339,17 @@
       if (resizerEl) mainLayout.insertBefore(pane, resizerEl);
       else if (commentsPanelEl) mainLayout.insertBefore(pane, commentsPanelEl);
       else mainLayout.appendChild(pane);
+      var commentsToggle = document.getElementById('commentCount');
+      if (commentsToggle && commentsPanelEl) {
+        var edge = document.createElement('div');
+        edge.className = 'hunkyard-live-comments-edge';
+        commentsToggle.dataset.liveShortcut = 'toggle_comments';
+        commentsToggle.querySelector('svg').remove();
+        commentsToggle.insertAdjacentHTML('afterbegin', window.hunkyard.icons.ICON_CHEVRON);
+        edge.appendChild(commentsToggle);
+        pane.after(edge);
+        commentsPanelEl.querySelector('.comments-panel-close').remove();
+      }
     }
 
     // --- Live region for a11y ---
@@ -380,8 +421,9 @@
       state.currentRoute = '/preview-content';
     } else if (state.session.origin) {
       try {
-        var originPath = new URL(state.session.origin).pathname;
-        if (originPath && originPath !== '/') state.currentRoute = originPath;
+        var origin = new URL(state.session.origin);
+        state.currentRoute = origin.pathname;
+        state.currentRouteVariant = origin.search + origin.hash;
       } catch (_) { /* malformed origin — keep default "/" */ }
     }
 
@@ -411,6 +453,13 @@
     { key: 'desktop', label: 'Desktop', w: 1280, h: 800 },
     { key: 'fit',     label: 'Fit',     w: 0,    h: 0 },
   ];
+  var MIN_VIEWPORT_WIDTH = 320;
+  var MAX_VIEWPORT_WIDTH = 8192;
+
+  function applyCustomViewportWidth(width) {
+    var height = parseInt(els.frame.style.height, 10) || 800;
+    applyViewport({ key: 'custom', w: width, h: height, label: width + ' px' });
+  }
 
   function applyViewport(vp, opts) {
     state.viewport = { w: vp.w, h: vp.h, key: vp.key };
@@ -428,7 +477,7 @@
           stripH += Math.ceil(el.getBoundingClientRect().height);
         });
       }
-      w = Math.max(320, paneRect.width - 32);
+      w = Math.max(MIN_VIEWPORT_WIDTH, paneRect.width - 32);
       h = Math.max(240, paneRect.height - 32 - stripH);
     } else {
       w = vp.w;
@@ -437,12 +486,16 @@
     els.frame.style.width = w + 'px';
     els.frame.style.height = h + 'px';
 
-    var btns = els.viewportToggle.querySelectorAll('.toggle-btn');
-    btns.forEach(function (b) {
-      var active = b.dataset.viewport === vp.key;
-      b.classList.toggle('active', active);
-      b.setAttribute('aria-pressed', active ? 'true' : 'false');
+    var custom = vp.key === 'custom';
+    els.viewportToggle.querySelectorAll('[data-viewport]').forEach(function (button) {
+      var active = button.dataset.viewport === vp.key;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+      button.hidden = active && custom;
     });
+    var width = els.viewportToggle.querySelector('input');
+    width.parentElement.hidden = !custom;
+    if (custom && width.valueAsNumber !== w) width.value = String(w);
     // Silent reflow (strip show/hide) skips the screen-reader announce.
     if (!(opts && opts.silent)) announce('Viewport: ' + vp.label);
     // Tell agent the viewport changed; gate request-resolution on
@@ -463,13 +516,27 @@
 
   registerInstaller(function installViewport() {
     if (!els.viewportToggle) return;
-    els.viewportToggle.addEventListener('click', function (e) {
-      var btn = e.target.closest('.toggle-btn');
-      if (!btn) return;
-      var key = btn.dataset.viewport;
-      var vp = VIEWPORTS.find(function (v) { return v.key === key; });
-      if (vp) applyViewport(vp);
+    var width = els.viewportToggle.querySelector('input');
+    width.min = MIN_VIEWPORT_WIDTH;
+    width.max = MAX_VIEWPORT_WIDTH;
+    els.viewportToggle.addEventListener('click', function (event) {
+      var button = event.target.closest('[data-viewport]');
+      if (!button) return;
+      var key = button.dataset.viewport;
+      if (key === 'custom') {
+        var currentWidth = Math.round(els.frame.getBoundingClientRect().width);
+        applyCustomViewportWidth(Math.min(MAX_VIEWPORT_WIDTH, Math.max(MIN_VIEWPORT_WIDTH, currentWidth)));
+        width.focus();
+        width.select();
+        return;
+      }
+      var preset = VIEWPORTS.find(function (v) { return v.key === key; });
+      if (preset) applyViewport(preset);
     });
+    width.addEventListener('input', function () {
+      if (width.validity.valid && Number.isInteger(width.valueAsNumber)) applyCustomViewportWidth(width.valueAsNumber);
+    });
+
     // Hydrate persisted viewport (desktop default).
     var savedKey = (shared && shared.getSetting) ? shared.getSetting('live_viewport', window.innerWidth <= 768 ? 'fit' : 'desktop') : (window.innerWidth <= 768 ? 'fit' : 'desktop');
     var initial = VIEWPORTS.find(function (v) { return v.key === savedKey; })
@@ -519,13 +586,20 @@
   }
 
   function updateModeHint() {
+    updateLiveShortcutHints();
     var hint = document.getElementById('liveModeHint');
     var body = document.getElementById('liveModeHintBody');
     var key = document.getElementById('liveModeShortcut');
     var binding = pinShortcutBinding();
     var bindingLabel = pinShortcutLabel(binding);
     var isPin = state.mode === 'pin';
+    var isArea = state.mode === 'area';
     var ready = state.agentConnectionState === 'ready';
+    var pickingOnCanvas = draftPickerHidPanel && pickingDraftTarget;
+    var pickCancel = document.getElementById('liveDraftPickCancel');
+    var dismiss = document.getElementById('liveModeHintDismiss');
+    if (pickCancel) pickCancel.hidden = !pickingOnCanvas;
+    if (dismiss) dismiss.hidden = pickingOnCanvas;
     if (key) {
       key.textContent = bindingLabel;
       key.hidden = !binding;
@@ -534,16 +608,21 @@
     // chrome doesn't jump. Cookie-gated after Dismiss. Hidden while the
     // agent is still connecting / unavailable (Flash covers that case).
     if (hint) {
-      hint.dataset.mode = isPin ? 'pin' : 'navigate';
-      hint.hidden = !(ready && !modeHintDismissed());
+      hint.dataset.mode = state.mode;
+      hint.hidden = !ready || !!state.reanchorPending || (!isArea && !pickingOnCanvas && modeHintDismissed());
     }
-    if (body) {
+    if (body && pickingOnCanvas) {
+      body.textContent = targetToReplace ? 'Select a replacement element on this page.' :
+        'Select an element on this page. Use Browse to switch pages.';
+    } else if (body) {
       body.replaceChildren();
       var strong = document.createElement('strong');
-      strong.textContent = isPin ? 'Commenting' : 'Browsing';
+      strong.textContent = isArea ? 'Drawing an area' : isPin ? 'Commenting' : 'Browsing';
       body.appendChild(strong);
-      if (isPin) {
-        body.append(' — click an element to leave feedback. Press ');
+      if (isArea) {
+        body.append(' — drag or choose two corners. Use arrow keys and Enter from the keyboard. Esc cancels.');
+      } else if (isPin) {
+        body.append(' — click, tap, or press Enter on a focused control to leave feedback. Press ');
         var pinKbd = document.createElement('kbd');
         pinKbd.textContent = bindingLabel || 'P';
         body.appendChild(pinKbd);
@@ -573,6 +652,7 @@
     var pinBtn = els.modeToggle.querySelector('.toggle-btn[data-mode="pin"]');
     if (!pinBtn) return;
     var ready = state.agentConnectionState === 'ready';
+    els.modeToggle.querySelector('[data-mode="area"]').disabled = !ready;
     if (ready) {
       pinBtn.removeAttribute('disabled');
     } else {
@@ -609,7 +689,7 @@
     // in the markup — Retry was removed (iframe reload rarely fixes CSP /
     // missing </body> / meta CSP failures).
     if (flash) flash.hidden = s !== 'unavailable';
-    if (s === 'unavailable' && state.mode === 'pin') {
+    if (s === 'unavailable' && state.mode !== 'navigate') {
       // Force Browse so the toggle matches what the user can actually do.
       state.mode = 'navigate';
       setActiveModeButton();
@@ -622,24 +702,43 @@
       announce('Commenting unavailable');
     }
     updatePinButton();
+    updateStepRecordingControl();
     reflowFitViewport();
   }
 
+  var previousAreaMode = 'navigate';
+  function cancelArea() {
+    setMode(previousAreaMode);
+    els.modeToggle.querySelector('[data-mode="area"]').focus();
+  }
+
   function setMode(value) {
-    var next = value === 'pin' ? 'pin' : 'navigate';
+    var next = value === 'area' ? 'area' : value === 'pin' ? 'pin' : 'navigate';
     if (state.mode === next) return;
     // Pin mode requires a connected agent. Navigate is always allowed so the
     // user can browse even when commenting is unavailable.
-    if (next === 'pin' && state.agentConnectionState !== 'ready') return;
+    if (next !== 'navigate' && state.agentConnectionState !== 'ready') return;
+    if (next === 'area') {
+      if (composerAnchor || state.reanchorPending) {
+        showToast('Save or cancel the active selection before drawing an area.');
+        return;
+      }
+      previousAreaMode = state.mode;
+    }
+    if (state.reanchorPending) endReanchor('navigation');
+    if (next === 'navigate') cancelDraftTargetPicking();
     state.mode = next;
+    if (next !== 'navigate') finishStepRecording();
+    updateStepRecordingControl();
     postToAgent({ type: 'set-mode', value: next });
     // Also flip marker tabindex so Tab does not jump into the iframe
     // while Pin mode is active.
-    postToAgent({ type: 'set-marker-tabindex', value: next === 'pin' ? -1 : 0 });
+    postToAgent({ type: 'set-marker-tabindex', value: next === 'navigate' ? 0 : -1 });
     setActiveModeButton();
     updateModeHint();
     // Announce mode change so the user knows it took effect.
-    announce(next === 'pin' ? 'Comment mode enabled. Click an element to leave a comment.' : 'Browse mode enabled.');
+    announce(next === 'area' ? 'Area mode enabled. Drag or choose two corners.' :
+      next === 'pin' ? 'Comment mode enabled. Click an element to leave a comment.' : 'Browse mode enabled.');
   }
   state.setMode = setMode;
 
@@ -652,7 +751,8 @@
       var btn = e.target.closest('.toggle-btn');
       if (!btn || btn.hasAttribute('disabled')) return;
       var key = btn.dataset.mode;
-      if (key !== 'navigate' && key !== 'pin') return;
+      if (key === 'area' && state.mode === 'area') { cancelArea(); return; }
+      if (key !== 'navigate' && key !== 'pin' && key !== 'area') return;
       setMode(key);
     });
     setActiveModeButton();
@@ -662,14 +762,16 @@
   // ============================================================
   // Iframe src wired to proxy_port
   // ============================================================
-  function proxyURL(pathname) {
+  function proxyURL(pathname, routeVariant) {
     var s = state.session || {};
     var port = s.proxy_port || 0;
     if (!port) return 'about:blank';
     var p = pathname || '/';
     if (state.isPreview && p.indexOf('/preview-content') !== 0) p = '/preview-content' + p;
     var host = window.location.hostname || 'localhost';
-    return 'http://' + host + ':' + port + p;
+    var url = new URL('http://' + host + ':' + port);
+    url.pathname = p;
+    return url.href + (/^[?#]/.test(routeVariant) ? routeVariant : '');
   }
 
   // Set when agent-ready arrives for the in-flight iframe navigation.
@@ -683,6 +785,10 @@
   function loadIframe(url) {
     agentReadyForCurrentLoad = false;
     state.agentReady = false;
+    if (composerAnchor) {
+      stopDraftTargetPicking();
+      refreshDraftTargets();
+    }
     if (!els || !els.iframe) return;
     els.iframe.src = url;
   }
@@ -727,7 +833,7 @@
     state.currentRoute = utils.normaliseRoute(state.currentRoute);
     if (!els.iframe) return;
     els.iframe.addEventListener('load', onIframeLoad);
-    loadIframe(proxyURL(state.currentRoute));
+    loadIframe(proxyURL(state.currentRoute, state.currentRouteVariant));
     startConnectionTracking();
   });
 
@@ -737,6 +843,7 @@
     dismissBtn.addEventListener('click', function () {
       dismissModeHint();
     });
+    document.getElementById('liveDraftPickCancel').addEventListener('click', cancelDraftTargetPicking);
   });
 
   // ============================================================
@@ -751,9 +858,8 @@
     function onPointerMove(e) {
       if (!dragging || e.pointerId !== activePointerId) return;
       var dx = e.clientX - startX;
-      var newW = Math.max(320, startW + dx);
+      var newW = Math.min(MAX_VIEWPORT_WIDTH, Math.max(MIN_VIEWPORT_WIDTH, startW + dx));
       els.frame.style.width = newW + 'px';
-      state.viewport = { w: newW, h: parseInt(els.frame.style.height, 10) || 800, key: 'custom' };
     }
     function onPointerUp(e) {
       if (!dragging || e.pointerId !== activePointerId) return;
@@ -764,11 +870,8 @@
       els.resizer.removeEventListener('pointerup', onPointerUp);
       els.resizer.removeEventListener('pointercancel', onPointerUp);
       activePointerId = null;
-      // Clear all viewport-toggle active when in custom width.
-      els.viewportToggle.querySelectorAll('.toggle-btn').forEach(function (b) {
-        b.classList.remove('active');
-        b.setAttribute('aria-pressed', 'false');
-      });
+      var width = Math.round(els.frame.getBoundingClientRect().width);
+      if (width !== Math.round(startW)) applyCustomViewportWidth(width);
     }
 
     els.resizer.addEventListener('pointerdown', function (e) {
@@ -785,9 +888,11 @@
     });
 
     els.resizer.addEventListener('keydown', function (e) {
-      var w = els.frame.getBoundingClientRect().width;
-      if (e.key === 'ArrowLeft') { e.preventDefault(); els.frame.style.width = Math.max(320, w - 16) + 'px'; }
-      if (e.key === 'ArrowRight') { e.preventDefault(); els.frame.style.width = (w + 16) + 'px'; }
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      var delta = e.key === 'ArrowLeft' ? -16 : 16;
+      var width = Math.round(els.frame.getBoundingClientRect().width) + delta;
+      applyCustomViewportWidth(Math.min(MAX_VIEWPORT_WIDTH, Math.max(MIN_VIEWPORT_WIDTH, width)));
     });
   });
 
@@ -854,9 +959,35 @@
     shared: shared,
     refreshPanel: refreshPanel,
     panelHelpers: panelHelpers,
+    onPanelToggled: onCommentsPanelToggled,
+    isEditingTargets: function (id) { return !!targetEdit && targetEdit.pinId === id; },
+    mountTargetEditor: mountTargetEditor,
   });
-  registerPanelRefresh(function () { if (panelCtl) panelCtl.panelRefresh(); });
+  registerPanelRefresh(function () {
+    if (targetEdit && !lookupPin(targetEdit.pinId)) closeComposer();
+    if (panelCtl) panelCtl.renderCommentsPanel();
+  });
   registerPanelRefresh(function () { if (panelCtl) panelCtl.updateUnresolvedBadge(); });
+  registerPanelRefresh(updateLiveShortcutHints);
+  registerInstaller(function installMarkerVisibility() {
+    var markerSetting = 'hunkyard:hide-live-markers:' + state.session.session_key;
+    try { state.markersHidden = localStorage.getItem(markerSetting) === 'true'; } catch (_) { state.markersHidden = false; }
+    var actions = els.commentsPanel && els.commentsPanel.querySelector('.comments-panel-header-actions');
+    if (!actions) return;
+    var toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'btn btn-sm hunkyard-live-markers-toggle';
+    toggle.textContent = 'Hide markers';
+    toggle.dataset.liveShortcut = 'toggle_live_markers';
+    toggle.setAttribute('aria-pressed', String(state.markersHidden));
+    toggle.addEventListener('click', function () {
+      state.markersHidden = !state.markersHidden;
+      toggle.setAttribute('aria-pressed', String(state.markersHidden));
+      try { localStorage.setItem(markerSetting, String(state.markersHidden)); } catch (_) {}
+      pushPinsToAgent();
+    });
+    actions.appendChild(toggle);
+  });
   registerInstaller(function installPanel() { refreshPanel(); });
   registerInstaller(function installFilterPillAndExpandAll() {
     if (panelCtl) panelCtl.installFilterPillAndExpandAll();
@@ -869,6 +1000,111 @@
   });
   registerInstaller(function installPanelCardRendererClick() {
     if (panelCtl) panelCtl.installPanelCardRendererClick();
+  });
+
+  var stepRecording = null;
+  var stepRecordingID = 0;
+  var stepRecordingTimer;
+  var recordStepsButton;
+
+  var MAX_STEP_RECORDINGS = 4;
+
+  function updateStepRecordingControl() {
+    if (!recordStepsButton) return;
+    recordStepsButton.hidden = !stepRecording && (state.mode !== 'navigate' || !!targetEdit || draftStepRecordings.length > 0);
+    recordStepsButton.disabled = !stepRecording && !state.agentReady;
+    var label = stepRecording ? 'Stop recording' : 'Record steps';
+    recordStepsButton.title = label;
+    recordStepsButton.setAttribute('aria-label', label);
+    recordStepsButton.innerHTML = stepRecording ? window.hunkyard.icons.ICON_STOP + 'Stop' : window.hunkyard.icons.ICON_RECORD + 'Record';
+    updateLiveShortcutHints();
+    recordStepsButton.toggleAttribute('data-recording', !!stepRecording);
+  }
+
+  function syncStepRecording() {
+    if (stepRecording) postToAgent({
+      type: 'set-step-recording', recording_id: stepRecording.id, until: stepRecording.until,
+    });
+  }
+
+  function startStepRecording() {
+    if (stepRecording || !state.agentReady || targetEdit ||
+        draftStepRecordings.length >= MAX_STEP_RECORDINGS || (composerInFlight && composerInFlight.busy())) return;
+    setMode('navigate');
+    var duration = window.hunkyard.agentProtocol.STEP_RECORDING.durationMs;
+    stepRecording = { id: ++stepRecordingID, until: Date.now() + duration, steps: [] };
+    stepRecordingTimer = setTimeout(finishStepRecording, duration);
+    ensureComposerHost().hidden = true;
+    if (panelCtl && state.commentsPanelOpen && window.matchMedia('(max-width: 900px)').matches) {
+      panelCtl.applyCommentsPanelOpen(false);
+    }
+    syncStepRecording();
+    updateStepRecordingControl();
+    recordStepsButton.focus();
+    announce('Recording steps');
+  }
+
+  function takeRecordedSteps() {
+    if (!stepRecording) return;
+    clearTimeout(stepRecordingTimer);
+    stepRecording.until = 0;
+    syncStepRecording();
+    var steps = stepRecording.steps;
+    stepRecording = null;
+    ensureComposerHost().hidden = false;
+    updateStepRecordingControl();
+    return steps;
+  }
+
+  function finishStepRecording(focusDraft) {
+    var steps = takeRecordedSteps();
+    if (!steps) return;
+    var host = ensureComposerHost();
+    if (steps.length) draftStepRecordings.push(steps);
+    if (!steps.length && !host.dataset.active) {
+      showToast('No steps recorded.');
+      return;
+    }
+    if (!state.commentsPanelOpen && panelCtl) panelCtl.applyCommentsPanelOpen(true);
+    if (!host.dataset.active) {
+      host.innerHTML = window.hunkyard.live.composer.renderComposerHTML(null);
+      host.dataset.active = '1';
+      bindNewComposer(host, null);
+    } else {
+      refreshDraftRecordings();
+    }
+    refreshComposerThreadChoice();
+    updateStepRecordingControl();
+    if (focusDraft) host.querySelector('.hunkyard-live-composer-body').focus();
+    announce(steps.length ? 'Recording added to comment draft' : 'No steps recorded');
+  }
+
+  function clearPageRecordings() {
+    takeRecordedSteps();
+    draftStepRecordings = [];
+    refreshDraftRecordings();
+  }
+
+  function handleRecordedStep(message) {
+    if (!stepRecording || message.recording_id !== stepRecording.id) return;
+    if (Date.now() >= stepRecording.until) { finishStepRecording(); return; }
+    stepRecording.steps.push({ action: message.action, target: message.target, label: message.label });
+    if (stepRecording.steps.length >= window.hunkyard.agentProtocol.STEP_RECORDING.maxSteps) finishStepRecording();
+  }
+
+  registerInstaller(function installStepRecording() {
+    if (!els.modeToggle) return;
+    recordStepsButton = document.createElement('button');
+    recordStepsButton.type = 'button';
+    recordStepsButton.className = 'btn btn-sm hunkyard-live-step-control';
+    recordStepsButton.dataset.liveShortcut = 'toggle_step_recording';
+    els.modeToggle.after(recordStepsButton);
+    recordStepsButton.addEventListener('click', function () {
+      if (stepRecording) finishStepRecording(true);
+      else startStepRecording();
+    });
+    window.addEventListener('pagehide', clearPageRecordings);
+    updateStepRecordingControl();
   });
 
 
@@ -931,11 +1167,63 @@
     }
   }
 
+  function canSubmitLiveReview() {
+    if (state.reanchorPending) {
+      showToast('Select a new target or cancel re-anchoring before submitting the review.');
+      return false;
+    }
+    if ((composerInFlight && composerInFlight.busy()) ||
+        (replyInFlight && replyInFlight.size()) ||
+        (editInFlight && editInFlight.size())) {
+      showToast('Feedback is still saving. Submit the review when it finishes.');
+      return false;
+    }
+    if (hasTargetEdits()) {
+      showToast('Save or cancel your target edits before submitting the review.');
+      if (draftPickerHidPanel) cancelDraftTargetPicking();
+      if (!state.commentsPanelOpen && panelCtl) panelCtl.applyCommentsPanelOpen(true);
+      focusTargetEditorAction();
+      return false;
+    }
+
+    if (stepRecording) {
+      showToast('Stop recording before submitting the review.');
+      recordStepsButton.focus();
+      return false;
+    }
+    var pinDraft = document.querySelector('.hunkyard-live-composer-body');
+    if (pinDraft && !pinDraft.value.trim() && !draftStepRecordings.length) pinDraft = null;
+    var replyEdit = Array.from(document.querySelectorAll('.hunkyard-live-reply-edit-textarea')).find(function (textarea) {
+      return textarea.value.trim() !== textarea.defaultValue.trim();
+    });
+    var thread = (state.comments || []).find(function (c) {
+      return c && ((c._replyOpen && (c._replyDraft || '').trim()) ||
+        (c._editOpen && c._editDraft != null && c._editDraft.trim() !== (c.body || '').trim()));
+    });
+    if (!pinDraft && !thread && !replyEdit) return true;
+
+    showToast('Save or cancel your draft before submitting the review.');
+    if (draftPickerHidPanel) cancelDraftTargetPicking();
+    if (!state.commentsPanelOpen && panelCtl) panelCtl.applyCommentsPanelOpen(true);
+    if (pinDraft || replyEdit) {
+      (pinDraft || replyEdit).focus();
+    } else {
+      if ((state.liveFilter === 'open' && thread.resolved) ||
+          (state.liveFilter === 'resolved' && !thread.resolved)) {
+        document.querySelector('#commentsFilterPill [data-filter="all"]').click();
+      }
+      var editor = thread._replyOpen && (thread._replyDraft || '').trim()
+        ? '.hunkyard-live-reply-composer textarea' : '.hunkyard-live-edit-textarea';
+      focusThreadEditor(thread.id, editor);
+    }
+    return false;
+  }
+
   async function doFinishReview() {
-    // Delegates DOM/clipboard/animation logic to hunkyard.shared.runFinishReview;
-    // this wrapper supplies the live-mode dedup flag and uiState wiring.
+    if (!canSubmitLiveReview()) return null;
     return await shared.runFinishReview({
       dedup: finishInFlight,
+      canSubmit: canSubmitLiveReview,
       onApproved: function () { setUIState('waiting'); },
       onWaiting: function () { setUIState('waiting'); },
       onError: function (err) {
@@ -945,6 +1233,7 @@
     });
   }
   async function resolveAllAndFinish() {
+    if (!canSubmitLiveReview()) return;
     var all = state.comments || [];
     for (var i = 0; i < all.length; i++) {
       var c = all[i];
@@ -973,7 +1262,7 @@
     updateFinishBtn();
 
     finishBtn.addEventListener('click', function () {
-      if (state.uiState !== 'reviewing') return;
+      if (state.uiState !== 'reviewing' || !canSubmitLiveReview()) return;
       var all = state.comments || [];
       var unresolved = 0;
       var hasNew = false;
@@ -1129,18 +1418,19 @@
     return c.file_path || (c.dom_anchor && c.dom_anchor.pathname) || c.path || '/';
   }
 
-  function focusReplyTextareaFor(id) {
+  function focusThreadEditor(id, editor) {
     requestAnimationFrame(function () {
       var card = document.querySelector('.hunkyard-live-comment-row[data-comment-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
       if (!card) return;
-      var ta = card.querySelector('.hunkyard-live-reply-textarea');
+      var ta = card.querySelector(editor);
       if (!ta) return;
+      var expand = card.querySelector('.comment-collapse-btn[aria-label="Expand comment"]');
+      if (expand) expand.click();
       if (window.hunkyard && window.hunkyard.shared && window.hunkyard.shared.attachImageUploads && !ta._imageUploadsAttached) {
         window.hunkyard.shared.attachImageUploads(ta);
         ta._imageUploadsAttached = true;
       }
       ta.focus();
-      // Place cursor at end so existing draft text is preserved usefully.
       try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (_) {}
     });
   }
@@ -1174,7 +1464,7 @@
     var saved = draftMod.loadDraft('live-reply-' + id);
     if (saved && saved.body && !c._replyDraft) { c._replyDraft = saved.body; }
     refreshPanel();
-    focusReplyTextareaFor(id);
+    focusThreadEditor(id, '.hunkyard-live-reply-composer textarea');
   });
 
   document.addEventListener('click', function (e) {
@@ -1292,7 +1582,7 @@
     var ta = document.createElement('textarea');
     ta.className = 'hunkyard-live-reply-edit-textarea hunkyard-live-reply-textarea';
     ta.rows = 3;
-    ta.value = currentText;
+    ta.defaultValue = currentText;
     bodyEl.replaceWith(ta);
     if (window.hunkyard && window.hunkyard.shared && window.hunkyard.shared.attachImageUploads) {
       window.hunkyard.shared.attachImageUploads(ta);
@@ -1314,7 +1604,11 @@
     actions.appendChild(cancelBtn);
     replyEl.appendChild(actions);
 
-    function close() { refreshPanel(); }
+    function close() {
+      ta.replaceWith(bodyEl);
+      actions.remove();
+      refreshPanel();
+    }
     cancelBtn.addEventListener('click', function (ev) { ev.stopPropagation(); close(); });
     saveBtn.addEventListener('click', async function (ev) {
       ev.stopPropagation();
@@ -1324,6 +1618,9 @@
         showToast('Wait for the image to finish uploading.');
         return;
       }
+      var editKey = 'reply:' + replyId;
+      if (editInFlight && editInFlight.has(editKey)) return;
+      if (editInFlight) editInFlight.add(editKey);
       saveBtn.disabled = true;
       try {
         var res = await fetch(replyMutationUrl(commentId, replyId, pathname), {
@@ -1336,6 +1633,8 @@
         saveBtn.disabled = false;
         showToast('Edit failed: ' + (err && err.message || err));
         return;
+      } finally {
+        if (editInFlight) editInFlight.delete(editKey);
       }
       // Optimistic local update — comment-changed SSE refreshes canonical state.
       if (Array.isArray(c.replies)) {
@@ -1419,7 +1718,7 @@
   // Also persist to localStorage via hunkyard-draft module.
   document.addEventListener('input', function (e) {
     var ta = e.target;
-    if (!ta || !ta.classList || !ta.classList.contains('hunkyard-live-reply-textarea')) return;
+    if (!ta.matches || !ta.matches('.hunkyard-live-reply-textarea:not(.hunkyard-live-reply-edit-textarea)')) return;
     var card = ta.closest('.hunkyard-live-comment-row');
     var id = card && card.dataset.commentId;
     if (!id) return;
@@ -1463,21 +1762,6 @@
   // The row template renders an inline editor when c._editOpen is set.
   // Draft text held on c._editDraft so it survives panel re-renders.
   // ============================================================
-  function focusEditTextareaFor(id) {
-    requestAnimationFrame(function () {
-      var card = document.querySelector('.hunkyard-live-comment-row[data-comment-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
-      if (!card) return;
-      var ta = card.querySelector('.hunkyard-live-edit-textarea');
-      if (!ta) return;
-      if (window.hunkyard && window.hunkyard.shared && window.hunkyard.shared.attachImageUploads && !ta._imageUploadsAttached) {
-        window.hunkyard.shared.attachImageUploads(ta);
-        ta._imageUploadsAttached = true;
-      }
-      ta.focus();
-      try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (_) {}
-    });
-  }
-
   function closeEditComposer(c) {
     if (!c) return;
     c._editOpen = false;
@@ -1498,7 +1782,7 @@
     var savedEdit = draftMod.loadDraft('live-edit-' + id);
     c._editDraft = (savedEdit && savedEdit.body) ? savedEdit.body : (c.body || '');
     refreshPanel();
-    focusEditTextareaFor(id);
+    focusThreadEditor(id, '.hunkyard-live-edit-textarea');
   });
 
   document.addEventListener('click', function (e) {
@@ -1747,14 +2031,11 @@
   // ============================================================
   // Deep-link #pin=<id> parsing — activation lives below.
   // ============================================================
-  function parsePinFragment() {
-    var dl = window.hunkyard && window.hunkyard.live && window.hunkyard.live.deeplink;
-    if (dl) return dl.parseDeepLink(window.location.hash || '');
-    var hash = window.location.hash || '';
-    var m = /^#pin=([\w-]+)$/.exec(hash);
-    return m ? m[1] : null;
-  }
-  state.pendingPinId = parsePinFragment();
+  var deepLink = window.hunkyard.live.deeplink;
+  var initialPinLink = deepLink.parseDeepLink(window.location.hash);
+  state.pendingPinId = initialPinLink && initialPinLink.pinId;
+  state.pendingPinTargetId = initialPinLink && initialPinLink.targetId;
+  state.pendingPinCaptureId = initialPinLink && initialPinLink.captureId;
   state.pendingFlashOnLoad = false;
   state.pendingCardHighlightClear = false;
   state.resolutionCache = state.resolutionCache || {};
@@ -1780,7 +2061,7 @@
       '<button type="button">Retry</button>';
     box.querySelector('button').addEventListener('click', function () {
       box.remove();
-      loadIframe(proxyURL(state.currentRoute));
+      loadIframe(proxyURL(state.currentRoute, state.currentRouteVariant));
     });
     els.frame.appendChild(box);
   }
@@ -1821,6 +2102,7 @@
 
   // ---- composer ----
   function ensureComposerHost() {
+    if (targetEdit) return targetEdit.host;
     var h = document.querySelector('.hunkyard-live-composer-host');
     if (h) return h;
     h = document.createElement('div');
@@ -1833,32 +2115,450 @@
   // ===== Draft persistence (delegates to window.hunkyard.draft) =====
   var draftMod = window.hunkyard.draft;
   var activeComposerKey = null;
+  var composerAnchor = null;
+  var draftTargets = [];
+  var draftRelatedThreadIDs = [];
+  var draftStepRecordings = [];
+  var targetEdit = null;
+  var pickingDraftTarget = false;
+  var draftPickerHidPanel = false;
+  var targetToReplace = null;
+  var MAX_PIN_TARGETS = 8;
+  var MAX_RELATED_THREADS = 8;
+
+  function sameTarget(a, b) {
+    return a.pathname === b.pathname && (a.route_variant || '') === (b.route_variant || '') &&
+      a.css_selector === b.css_selector && a.tag_chain.join('>') === b.tag_chain.join('>');
+  }
+
+  function refreshComposerThreadChoice() {
+    if (!composerAnchor || targetEdit) return;
+    var host = document.querySelector('.hunkyard-live-composer-host');
+    var choice = host.querySelector('.hunkyard-live-composer-thread');
+    var select = choice.querySelector('select');
+    var summary = choice.querySelector('.hunkyard-live-composer-thread-summary');
+    var replyBtn = host.querySelector('.hunkyard-live-composer-reply');
+    var saveBtn = host.querySelector('.hunkyard-live-composer-save');
+    var threads = draftTargets.length || draftRelatedThreadIDs.length || draftStepRecordings.length || composerAnchor.area ? [] :
+      window.hunkyard.live.composer.matchingOpenThreads(state.comments || [], composerAnchor);
+    var options = threads.map(function (thread) {
+      var preview = (thread.body || '').replace(/\s+/g, ' ').trim();
+      var label = '#' + thread.pin_number;
+      if (preview) label += ' · ' + (preview.length > 64 ? preview.slice(0, 64) + '…' : preview);
+      return [thread.id, label];
+    });
+    var previousThreadId = replyBtn.dataset.threadId;
+    var changedDestination = previousThreadId && options.length === 1 && options[0][0] !== previousThreadId;
+    var needsThreadSelection = options.length > 1 || changedDestination || choice.dataset.requiresSelection === 'true';
+    choice.dataset.requiresSelection = String(needsThreadSelection);
+    var optionsKey = JSON.stringify(options);
+    if (choice.dataset.options !== optionsKey) {
+      choice.dataset.options = optionsKey;
+      var selected = select.value;
+      select.replaceChildren(new Option('Choose a thread', ''));
+      options.forEach(function (option) { select.add(new Option(option[1], option[0])); });
+      select.value = options.some(function (option) { return option[0] === selected; }) ? selected : '';
+      summary.textContent = options.length === 1 ? 'Open thread ' + options[0][1] : '';
+    }
+    var saving = !!(composerInFlight && composerInFlight.busy());
+    choice.hidden = replyBtn.hidden = options.length === 0;
+    select.hidden = !needsThreadSelection;
+    select.disabled = saving;
+    summary.hidden = needsThreadSelection;
+    replyBtn.dataset.threadId = options.length === 1 && !needsThreadSelection ? options[0][0] : select.value;
+    replyBtn.disabled = saving || !replyBtn.dataset.threadId;
+    host.querySelector('.hunkyard-live-link-thread').disabled = saving || draftRelatedThreadIDs.length >= MAX_RELATED_THREADS ||
+      !(state.comments || []).some(function (thread) {
+        return thread.dom_anchor && !draftRelatedThreadIDs.includes(thread.id);
+      });
+    saveBtn.textContent = options.length ? 'Start new thread' : 'Comment';
+  }
+  registerPanelRefresh(refreshComposerThreadChoice);
+
+  function saveComposerDraft(immediate) {
+    var body = ensureComposerHost().querySelector('.hunkyard-live-composer-body');
+    if (!body || !activeComposerKey) return;
+    var routeConsent = ensureComposerHost().querySelector('.hunkyard-live-composer-route input').checked;
+    var data = { body: body.value, savedAt: Date.now(), routeConsent: routeConsent, relatedThreadIDs: draftRelatedThreadIDs, targets: draftTargets.map(function (target) {
+      var anchor = Object.assign({}, target.dom_anchor);
+      if (!routeConsent) delete anchor.route_variant;
+      return anchor;
+    }) };
+    if (immediate) draftMod.saveDraftImmediate(activeComposerKey, data);
+    else draftMod.saveDraft(activeComposerKey, data);
+  }
+
+  function refreshDraftRecordings() {
+    var row = document.querySelector('.hunkyard-live-draft-steps');
+    if (!row) return;
+    var saving = !!(composerInFlight && composerInFlight.busy());
+    var list = row.querySelector('[data-step-recordings]');
+    list.replaceChildren();
+    draftStepRecordings.forEach(function (steps, index) {
+      var item = document.createElement('div');
+      item.className = 'hunkyard-live-draft-recording';
+      var details = window.hunkyard.live.composer.renderStepRecording(steps, index + 1);
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn btn-sm';
+      remove.textContent = 'Remove';
+      remove.setAttribute('aria-label', 'Remove recording ' + (index + 1));
+      remove.disabled = saving;
+      remove.addEventListener('click', function () {
+        draftStepRecordings.splice(index, 1);
+        refreshDraftRecordings();
+        refreshComposerThreadChoice();
+        ensureComposerHost().querySelector('.hunkyard-live-composer-body').focus();
+      });
+      item.append(details, remove);
+      list.appendChild(item);
+    });
+    var record = row.querySelector('[data-record-more]');
+    var full = draftStepRecordings.length >= MAX_STEP_RECORDINGS;
+    var recordLabel = full ? 'Recording limit reached' : draftStepRecordings.length ? 'Record more' : 'Record steps';
+    record.innerHTML = window.hunkyard.icons.ICON_RECORD + recordLabel;
+    record.disabled = saving || !state.agentReady || full;
+    row.hidden = !!composerAnchor && !draftStepRecordings.length;
+    updateStepRecordingControl();
+  }
+
+  function refreshDraftThreadLinks() {
+    var host = ensureComposerHost();
+    var links = host.querySelector('.hunkyard-live-draft-links');
+    if (!links) return;
+    var trigger = host.querySelector('.hunkyard-live-link-thread');
+    var picker = links.querySelector('select');
+    var chips = links.querySelector('.hunkyard-live-draft-targets');
+    var saving = !!(composerInFlight && composerInFlight.busy());
+    if (trigger.disabled) picker.hidden = true;
+    picker.disabled = saving;
+    trigger.setAttribute('aria-expanded', String(!picker.hidden));
+    if (!picker.hidden) {
+      picker.replaceChildren(new Option('Choose a thread', ''));
+      (state.comments || []).forEach(function (thread) {
+        if (!thread.dom_anchor || draftRelatedThreadIDs.includes(thread.id)) return;
+        var body = (thread.body || '').replace(/\s+/g, ' ').trim().slice(0, 64);
+        picker.add(new Option('#' + thread.pin_number + ' · ' + thread.dom_anchor.pathname + ' · ' + body, thread.id));
+      });
+    }
+    chips.replaceChildren();
+    draftRelatedThreadIDs.forEach(function (id) {
+      var thread = lookupPin(id);
+      var label = thread ? 'Thread #' + thread.pin_number : 'Unavailable thread';
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn btn-sm hunkyard-live-target-chip';
+      remove.textContent = label + ' ×';
+      remove.setAttribute('aria-label', 'Remove link to ' + label.toLowerCase());
+      remove.disabled = saving;
+      remove.addEventListener('click', function () {
+        draftRelatedThreadIDs = draftRelatedThreadIDs.filter(function (relatedID) { return relatedID !== id; });
+        saveComposerDraft(true);
+        refreshComposerThreadChoice();
+        refreshDraftThreadLinks();
+        (trigger.disabled ? host.querySelector('.hunkyard-live-composer-body') : trigger).focus();
+      });
+      chips.appendChild(remove);
+    });
+    chips.hidden = draftRelatedThreadIDs.length === 0;
+    links.hidden = chips.hidden && picker.hidden;
+  }
+
+  function refreshDraftTargets() {
+    var host = ensureComposerHost();
+    var list = host.querySelector('.hunkyard-live-draft-targets');
+    if (!list) return;
+    var button = host.querySelector('.hunkyard-live-add-target');
+    var hint = host.querySelector('.hunkyard-live-target-hint');
+    var routeConsent = host.querySelector('.hunkyard-live-composer-route');
+    var anchors = [composerAnchor].concat(draftTargets.map(function (target) { return target.dom_anchor; }));
+    routeConsent.hidden = targetEdit
+      ? !draftTargets.some(function (target) { return (!target.id || target.replaced) && !!target.dom_anchor.route_variant; })
+      : !anchors.some(function (anchor) { return !!anchor.route_variant; });
+    var full = draftTargets.length >= MAX_PIN_TARGETS - 1;
+    var saving = !!(composerInFlight && composerInFlight.busy());
+    button.textContent = pickingDraftTarget ? 'Cancel picking' : 'Add target';
+    button.disabled = (!pickingDraftTarget && full) || saving || !state.agentReady;
+    hint.textContent = pickingDraftTarget
+      ? (targetToReplace ? 'Select a replacement element on this page.' : 'Select an element on this page. Use Browse to switch pages.')
+      : full ? 'Eight targets attached.' : '';
+    list.hidden = draftTargets.length === 0;
+    list.replaceChildren();
+    draftTargets.forEach(function (target) {
+      var label = window.hunkyard.live.composer.chipLabel(target.dom_anchor);
+      if (target.dom_anchor.pathname !== composerAnchor.pathname) label += ' · ' + target.dom_anchor.pathname;
+      var chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'btn btn-sm hunkyard-live-target-chip';
+      chip.setAttribute('aria-label', 'Remove target ' + label);
+      chip.textContent = label + ' ×';
+      chip.title = label;
+      chip.disabled = saving;
+      chip.addEventListener('click', function () {
+        pinShots.close(target.selectionId);
+        if (targetToReplace === target) {
+          stopDraftTargetPicking();
+        }
+        draftTargets = draftTargets.filter(function (item) { return item !== target; });
+        saveComposerDraft(true);
+        refreshDraftTargets();
+        if (targetEdit) focusTargetEditorAction();
+        else host.querySelector('.hunkyard-live-composer-body').focus();
+      });
+      if (!targetEdit || !target.id) {
+        list.appendChild(chip);
+        return;
+      }
+      var entry = document.createElement('span');
+      entry.className = 'hunkyard-live-target-entry';
+      var replace = document.createElement('button');
+      replace.type = 'button';
+      replace.className = 'btn btn-sm hunkyard-live-target-chip';
+      replace.textContent = label;
+      replace.title = 'Re-anchor ' + label;
+      replace.setAttribute('aria-label', 'Re-anchor target ' + label);
+      replace.disabled = saving || !state.agentReady;
+      replace.addEventListener('click', function () { startDraftTargetPicking(target); });
+      chip.textContent = '×';
+      chip.title = 'Remove ' + label;
+      entry.append(replace, chip);
+      list.appendChild(entry);
+    });
+    if (state.agentReady && !composerAnchor.area) postToAgent({ type: 'set-draft-targets', anchors: anchors, picking: pickingDraftTarget });
+    if (targetEdit) host.querySelector('.hunkyard-live-composer-save').disabled = saving || !hasTargetEdits();
+    refreshComposerThreadChoice();
+  }
+
+  function startDraftTargetPicking(replacement) {
+    setMode('pin');
+    targetToReplace = replacement || null;
+    pickingDraftTarget = true;
+    refreshDraftTargets();
+    if (panelCtl && state.commentsPanelOpen && window.matchMedia('(max-width: 900px)').matches) {
+      draftPickerHidPanel = true;
+      panelCtl.applyCommentsPanelOpen(false);
+      updateModeHint();
+    }
+    announce(replacement ? 'Select a replacement element on this page.' : 'Select an element on this page.');
+    if (els.iframe) els.iframe.focus();
+  }
+
+  function bindDraftTargetPicker(host) {
+    host.querySelector('.hunkyard-live-add-target').addEventListener('click', function () {
+      if (pickingDraftTarget) {
+        cancelDraftTargetPicking();
+        return;
+      }
+      startDraftTargetPicking();
+    });
+  }
+
+  function stopDraftTargetPicking() {
+    pickingDraftTarget = false;
+    targetToReplace = null;
+    if (draftPickerHidPanel) {
+      draftPickerHidPanel = false;
+      panelCtl.applyCommentsPanelOpen(true);
+      updateModeHint();
+    }
+  }
+
+  function cancelDraftTargetPicking() {
+    if (!pickingDraftTarget) return;
+    stopDraftTargetPicking();
+    refreshDraftTargets();
+    var button = document.querySelector('.hunkyard-live-add-target');
+    if (button && !button.disabled) button.focus();
+  }
+
+  function onCommentsPanelToggled(open) {
+    updateLiveShortcutHints();
+    if (!open || !window.matchMedia('(max-width: 900px)').matches) return;
+    if (draftPickerHidPanel) cancelDraftTargetPicking();
+    else if (targetEdit) focusTargetEditorAction();
+    else {
+      var draft = els.commentsPanel.querySelector('.hunkyard-live-composer-body') ||
+        els.panelBody.querySelector('.hunkyard-live-edit-textarea, .hunkyard-live-reply-textarea');
+      if (draft) draft.focus();
+    }
+  }
+
+  function releaseDraftTargets() {
+    draftTargets.forEach(function (target) {
+      if (!composerSelectionId || composerSelectionId !== savingSelectionId) pinShots.close(target.selectionId);
+    });
+    draftTargets = [];
+    stopDraftTargetPicking();
+  }
 
   function composerDraftKey(domAnchor) {
     // Stable key per page path + selector so re-opening the same element restores text.
     var base = (domAnchor && domAnchor.pathname || '/') + '|' + (domAnchor && domAnchor.css_selector || '');
+    if (domAnchor && domAnchor.route_variant) base += '|' + domAnchor.route_variant;
+    if (domAnchor && domAnchor.area) base += '|' + JSON.stringify(domAnchor.area);
     // Simple hash to keep key short.
     var h = 0;
     for (var i = 0; i < base.length; i++) { h = ((h << 5) - h + base.charCodeAt(i)) | 0; }
     return 'live-new-' + (h >>> 0).toString(36);
   }
 
-  function closeComposer() {
+  function closeComposer(restoreFocus) {
+    takeRecordedSteps();
     pinShots.close(composerSelectionId);
+    var previousEdit = targetEdit;
+    targetEdit = null;
+    releaseDraftTargets();
+    draftRelatedThreadIDs = [];
+    draftStepRecordings = [];
+    var selectionId = composerSelectionId;
     composerSelectionId = null;
+    composerAnchor = null;
     if (activeComposerKey) { draftMod.clearDraft(activeComposerKey); activeComposerKey = null; }
     var h = document.querySelector('.hunkyard-live-composer-host');
     if (h) { h.innerHTML = ''; delete h.dataset.active; }
+    updateStepRecordingControl();
     // Drop the sustained outline on the captured element.
-    try { postToAgent({ type: 'clear-highlight' }); } catch (_) {}
+    try {
+      postToAgent(restoreFocus && selectionId
+        ? { type: 'clear-highlight', restore_selection: selectionId }
+        : { type: 'clear-highlight' });
+    } catch (_) {}
+    if (previousEdit) {
+      previousEdit.host.before(previousEdit.host.querySelector('.comment-body'));
+      previousEdit.host.remove();
+      previousEdit.targetList.hidden = false;
+      if (restoreFocus) refreshPanel();
+    }
+    if (restoreFocus && previousEdit) {
+      var button = document.querySelector('.hunkyard-live-edit-targets-btn[data-pin-id="' + CSS.escape(previousEdit.pinId) + '"]');
+      if (button) button.focus();
+    } else if (restoreFocus && !selectionId && recordStepsButton && !recordStepsButton.hidden) {
+      recordStepsButton.focus();
+    }
     // Intentional: do not change state.mode here — keep Pin mode for rapid pinning.
   }
 
-  async function saveComposer(domAnchor) {
+  function hasTargetEdits() {
+    return !!targetEdit && (targetEdit.expectedIDs.length !== draftTargets.length ||
+      draftTargets.some(function (target, i) { return target.replaced || target.id !== targetEdit.expectedIDs[i]; }));
+  }
+
+  function focusTargetEditorAction() {
+    var editor = targetEdit.host;
+    var action = editor.querySelector('.hunkyard-live-add-target:not(:disabled), .hunkyard-live-composer-save:not(:disabled)');
+    (action || editor.querySelector('.hunkyard-live-composer-cancel')).focus();
+  }
+
+  function mountTargetEditor(card) {
+    var host = targetEdit.host;
+    var body = card.querySelector(':scope > .comment-body');
+    var targetList = card.querySelector('[aria-label="Pin targets"]');
+    var previousBody = host.querySelector('.comment-body');
+    if (previousBody) previousBody.remove();
+    targetEdit.targetList = targetList;
+    targetList.hidden = true;
+    body.before(host);
+    host.querySelector('.hunkyard-live-composer-actions').before(body);
+  }
+
+  document.addEventListener('click', function (event) {
+    var button = event.target.closest && event.target.closest('.hunkyard-live-edit-targets-btn');
+    if (!button) return;
+    var pin = lookupPin(button.dataset.pinId);
+    if (!pin || !pin.dom_anchor) return;
+    if (targetEdit || document.querySelector('.hunkyard-live-composer-host[data-active]') || stepRecording ||
+        state.reanchorPending || (composerInFlight && composerInFlight.busy())) {
+      showToast('Finish or cancel the active editor before editing a target list.');
+      return;
+    }
+    var host = document.createElement('div');
+    host.className = 'hunkyard-live-inline-target-editor';
+    composerAnchor = pin.dom_anchor;
+    draftTargets = (pin.additional_targets || []).map(function (target) {
+      return { id: target.id, dom_anchor: target.dom_anchor };
+    });
+    targetEdit = {
+      pinId: pin.id,
+      path: commentStoragePath(pin),
+      expectedIDs: draftTargets.map(function (target) { return target.id; }),
+      expectedAnchors: draftTargets.map(function (target) { return target.dom_anchor; }),
+      host: host,
+    };
+    host.innerHTML = window.hunkyard.live.composer.renderComposerHTML(composerAnchor, true);
+    mountTargetEditor(button.closest('.comment-card'));
+    updateStepRecordingControl();
+    bindDraftTargetPicker(host);
+    host.querySelector('.hunkyard-live-composer-cancel').addEventListener('click', function () { closeComposer(true); });
+    host.querySelector('.hunkyard-live-composer-save').addEventListener('click', saveTargetEdits);
+    host.querySelector('.hunkyard-live-composer').addEventListener('keydown', function (event) {
+      if (!targetEdit || event.isComposing || event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      if (!composerInFlight || !composerInFlight.busy()) closeComposer(true);
+    });
+    refreshDraftTargets();
+    focusTargetEditorAction();
+  });
+
+  async function saveTargetEdits() {
+    if (!hasTargetEdits() || (composerInFlight && composerInFlight.busy())) return;
+    var edit = targetEdit;
+    var host = ensureComposerHost();
+    var error = host.querySelector('.hunkyard-live-composer-error');
+    error.hidden = true;
+    var saveVariant = host.querySelector('.hunkyard-live-composer-route input').checked;
+    var targets = draftTargets.slice();
+    if (composerInFlight) composerInFlight.set();
+    var cancel = host.querySelector('.hunkyard-live-composer-cancel');
+    cancel.disabled = true;
+    stopDraftTargetPicking();
+    refreshDraftTargets();
+    try {
+      var entries = await Promise.all(targets.map(async function (target) {
+        if (target.id && !target.replaced) return { id: target.id };
+        var anchor = Object.assign({}, target.dom_anchor);
+        if (!saveVariant) delete anchor.route_variant;
+        return Object.assign({ id: target.id, dom_anchor: anchor }, await pinScreenshotFields(target.selectionId));
+      }));
+      if (targetEdit !== edit) return;
+      await shared.fetchJSON('/api/comment/' + encodeURIComponent(edit.pinId) + '/targets?path=' + encodeURIComponent(edit.path), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expected_ids: edit.expectedIDs, expected_anchors: edit.expectedAnchors, targets: entries }),
+      });
+      state.userActedThisRound = true;
+      if (targetEdit === edit) closeComposer(true);
+      await refreshCommentsForRoute(edit.path);
+      announce('Saved thread targets');
+    } catch (err) {
+      if (targetEdit === edit) {
+        error.textContent = err.status === 409 ? 'Another edit changed this target list. Cancel and reopen Edit targets to refresh it.' :
+          String(err && err.message || err);
+        error.hidden = false;
+      }
+    } finally {
+      if (composerInFlight) composerInFlight.clear();
+      cancel.disabled = false;
+      if (targetEdit === edit) refreshDraftTargets();
+    }
+  }
+
+  async function saveComposer(replyToThread) {
     var host = document.querySelector('.hunkyard-live-composer-host');
-    if (!host) return;
+    var domAnchor = composerAnchor;
+    if (!host || !domAnchor) return;
+    var replyBtn = host.querySelector('.hunkyard-live-composer-reply');
+    var replyThread = replyToThread && lookupPin(replyBtn.dataset.threadId);
+    if (replyToThread && (!replyThread || replyBtn.hidden || replyBtn.disabled)) return;
+    var routeConsent = host.querySelector('.hunkyard-live-composer-route input');
+    var saveRouteVariant = !!(routeConsent && routeConsent.checked);
+    function anchorForSave(anchor) {
+      if (saveRouteVariant) return anchor;
+      var copy = Object.assign({}, anchor);
+      delete copy.route_variant;
+      return copy;
+    }
+    domAnchor = anchorForSave(domAnchor);
     var selectionId = composerSelectionId;
-    savingSelectionId = selectionId;
     var bodyEl = host.querySelector('.hunkyard-live-composer-body');
     var body = bodyEl ? bodyEl.value.trim() : '';
     var errEl = host.querySelector('.hunkyard-live-composer-error');
@@ -1871,15 +2571,60 @@
       if (errEl) { errEl.hidden = false; errEl.textContent = 'Wait for the image to finish uploading.'; }
       return;
     }
-    // Dedup: Cmd+Enter and Save-button click both call this. A fast
-    // sequence would otherwise create two pins.
+    var additionalAnchors = draftTargets.map(function (target) { return anchorForSave(target.dom_anchor); });
+    var anchorsToSave = [domAnchor].concat(additionalAnchors);
+    if (additionalAnchors.some(function (anchor, index) {
+      return anchorsToSave.slice(0, index + 1).some(function (prior) { return sameTarget(anchor, prior); });
+    })) {
+      errEl.hidden = false;
+      errEl.textContent = 'Remove the duplicate target or save its URL query and fragment to distinguish the views.';
+      return;
+    }
     if (composerInFlight && composerInFlight.busy()) return;
     if (composerInFlight) composerInFlight.set();
+    savingSelectionId = selectionId;
+    var targetsToSave = draftTargets.slice();
+    var relatedThreadIDs = draftRelatedThreadIDs.slice();
+    var recordings = draftStepRecordings.slice();
+    if (pickingDraftTarget || targetsToSave.length) {
+      stopDraftTargetPicking();
+      refreshDraftTargets();
+    }
     var saveBtn = host.querySelector('.hunkyard-live-composer-save');
+    var parentBtn = host.querySelector('.hunkyard-live-composer-parent');
     if (saveBtn) saveBtn.disabled = true;
+    if (parentBtn) parentBtn.disabled = true;
+    refreshComposerThreadChoice();
+    refreshDraftThreadLinks();
+    refreshDraftRecordings();
     try {
+      if (replyThread) {
+        var replyPath = commentStoragePath(replyThread);
+        await shared.fetchJSON('/api/comment/' + encodeURIComponent(replyThread.id) +
+          '/replies?open_pin=1&path=' + encodeURIComponent(replyPath), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ body: body, author: (state.config && state.config.author) || '' }),
+        });
+        state.userActedThisRound = true;
+        announce('Replied to thread #' + replyThread.pin_number);
+        if (composerSelectionId === selectionId) closeComposer();
+        refreshCommentsForRoute(replyPath);
+        return;
+      }
       var url = '/api/file/comments?path=' + encodeURIComponent(domAnchor.pathname);
-      var pin = Object.assign({ start_line: 0, end_line: 0, body: body, dom_anchor: domAnchor, author: (state.config && state.config.author) || '' }, await pinScreenshotFields(selectionId));
+      var shots = await Promise.all([pinScreenshotFields(selectionId)].concat(targetsToSave.map(function (target) {
+        return pinScreenshotFields(target.selectionId);
+      })));
+      var pin = Object.assign({ start_line: 0, end_line: 0, start_new_thread: true, body: body, dom_anchor: domAnchor, author: (state.config && state.config.author) || '' }, shots[0]);
+      if (relatedThreadIDs.length) pin.related_thread_ids = relatedThreadIDs;
+      if (recordings.length === 1) pin.recorded_steps = recordings[0];
+      if (recordings.length > 1) pin.step_recordings = recordings;
+      if (targetsToSave.length) {
+        pin.additional_targets = additionalAnchors.map(function (anchor, index) {
+          return Object.assign({ dom_anchor: anchor }, shots[index + 1]);
+        });
+      }
       var res = await shared.fetchJSON(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1893,12 +2638,25 @@
     } catch (err) {
       if (errEl) {
         errEl.hidden = false;
-        errEl.textContent = String(err && err.message || err);
+        errEl.textContent = replyThread && err.status === 404
+          ? 'That thread is no longer open. Your draft is still here.'
+          : String(err && err.message || err);
       }
+      if (replyThread && err.status === 404) refreshCommentsForRoute(commentStoragePath(replyThread));
     } finally {
       if (saveBtn) saveBtn.disabled = false;
+      if (parentBtn) parentBtn.disabled = false;
       if (composerInFlight) composerInFlight.clear();
       if (savingSelectionId === selectionId) savingSelectionId = null;
+      if (composerSelectionId === selectionId) {
+        refreshDraftTargets();
+        refreshComposerThreadChoice();
+        refreshDraftThreadLinks();
+        refreshDraftRecordings();
+      }
+      if (composerSelectionId !== selectionId) {
+        targetsToSave.forEach(function (target) { pinShots.close(target.selectionId); });
+      }
     }
   }
 
@@ -1939,23 +2697,39 @@
 
   async function handleReanchorSelection(pinId, domAnchor, selectionId) {
     if (!reanchorPutAPI) return;
+    var pin = lookupPin(pinId);
+    if (!pinMatchesRoute(pin, utils.normaliseRoute(domAnchor.pathname), domAnchor.route_variant)) {
+      endReanchor('cancel');
+      pinShots.close(selectionId);
+      showToast('Open the pin’s saved page before choosing a new target.');
+      return;
+    }
+    if (!pin.dom_anchor.route_variant) {
+      delete domAnchor.route_variant;
+    }
+    var editKey = 'anchor:' + pinId;
+    if (editInFlight && editInFlight.has(editKey)) {
+      pinShots.close(selectionId);
+      return;
+    }
+    if (editInFlight) editInFlight.add(editKey);
+    var button = state.reanchorBtn;
+    endReanchor('selected');
     try {
       var shotFields = await pinScreenshotFields(selectionId);
       pinShots.close(selectionId);
-      var req = reanchorPutAPI.buildReanchorRequest(pinId, domAnchor, shotFields);
+      var req = reanchorPutAPI.buildReanchorRequest(pinId, domAnchor, shotFields, commentStoragePath(pin));
       var res = await fetch(req.url, { method: req.method, headers: req.headers, body: req.body });
-      if (!res.ok) {
-        showToast('Re-anchor failed: ' + res.status);
-        return;
-      }
-      // Disarm UI side, refresh comments + re-trigger resolution.
-      if (reanchorClickAPI) reanchorClickAPI.disarmReanchor({ state: state }, 'completed');
-      await refreshCommentsForRoute(domAnchor.pathname);
+      if (!res.ok) throw new Error('Server returned ' + res.status);
+      state.userActedThisRound = true;
+      await loadAllComments();
+      refreshPanel();
       pushPinsToAgent();
-      if (state.resolutionGate) state.resolutionGate.requestResolution();
-      else fireRequestResolution();
     } catch (err) {
-      showToast('Re-anchor error: ' + (err && err.message || err));
+      showToast('Could not move the pin. Select Re-anchor to retry.');
+      if (button && button.isConnected) button.focus();
+    } finally {
+      if (editInFlight) editInFlight.delete(editKey);
     }
   }
 
@@ -1968,7 +2742,7 @@
 
   function handlePinScreenshot(msg) {
     pinShots.receive(msg);
-    if (msg.ok) return;
+    if (msg.ok || msg.selection_id !== composerSelectionId) return;
     var note = document.querySelector('.hunkyard-live-composer-host .hunkyard-live-composer-shot');
     if (note) note.hidden = false;
   }
@@ -1985,71 +2759,185 @@
     }
   }
 
-  function handleSelection(domAnchor, pointer, reanchorFor, selectionId) {
+  function handleSelection(domAnchor, pointer, reanchorFor, selectionId, canSelectParent, parentOf) {
+    if (domAnchor.area) {
+      if (state.mode !== 'area' || composerAnchor) return;
+      setMode(previousAreaMode);
+    }
     if (reanchorFor) {
+      if (reanchorFor !== state.reanchorPending) return;
       pinShots.open(selectionId);
       handleReanchorSelection(reanchorFor, domAnchor, selectionId);
       return;
     }
+    if (parentOf && parentOf !== composerSelectionId) return;
     var sizeMod = window.hunkyard.live.size;
     if (sizeMod && sizeMod.selectionTooLarge(domAnchor)) {
       showToast('selection too large to save');
       return;
     }
-    if (!state.commentsPanelOpen && panelCtl) {
+    if (!state.commentsPanelOpen && panelCtl && !pickingDraftTarget) {
       panelCtl.applyCommentsPanelOpen(true);
       if (shared && shared.setSetting) {
         try { shared.setSetting('live_commentsPanelOpen', true); } catch (_) {}
       }
     }
     var host = ensureComposerHost();
-    host.innerHTML = window.hunkyard.live.composer.renderComposerHTML(domAnchor);
+    if (pickingDraftTarget && !parentOf) {
+      host.querySelector('.hunkyard-live-composer-parent').hidden = true;
+      if (sameTarget(composerAnchor, domAnchor) || draftTargets.some(function (target) {
+        return sameTarget(target.dom_anchor, domAnchor);
+      })) {
+        showToast('This element is already a target.');
+        return;
+      }
+      pinShots.open(selectionId);
+      var replacement = { dom_anchor: domAnchor, selectionId: selectionId };
+      if (targetToReplace) {
+        pinShots.close(targetToReplace.selectionId);
+        replacement.id = targetToReplace.id;
+        replacement.replaced = true;
+        draftTargets[draftTargets.indexOf(targetToReplace)] = replacement;
+        targetToReplace = null;
+      } else {
+        draftTargets.push(replacement);
+      }
+      stopDraftTargetPicking();
+      saveComposerDraft(true);
+      refreshDraftTargets();
+      if (targetEdit) focusTargetEditorAction();
+      else host.querySelector('.hunkyard-live-composer-body').focus();
+      announce('Target added: ' + window.hunkyard.live.composer.chipLabel(domAnchor));
+      return;
+    }
+    if (targetEdit) return;
+    var pendingDraft = !composerAnchor && host.dataset.active;
+    var draftBody = pendingDraft ? host.querySelector('.hunkyard-live-composer-body').value : '';
+    if (composerAnchor && draftStepRecordings.length && !parentOf) {
+      showToast('Use Add target or finish this comment first.');
+      return;
+    }
+    var composer = window.hunkyard.live.composer;
+    var targetLabel = composer.chipLabel(domAnchor);
+    if (parentOf) {
+      var leaf = domAnchor.tag_chain[domAnchor.tag_chain.length - 1];
+      var tag = leaf ? '<' + leaf.toLowerCase() + '>' : '';
+      if (tag && tag !== targetLabel) targetLabel = tag + ' ' + targetLabel;
+      host.querySelector('.hunkyard-live-composer-chip').textContent = targetLabel;
+      host.querySelector('.hunkyard-live-composer-shot').hidden = true;
+    } else {
+      releaseDraftTargets();
+      draftRelatedThreadIDs = [];
+      if (!pendingDraft) draftStepRecordings = [];
+      host.innerHTML = composer.renderComposerHTML(domAnchor);
+    }
     host.dataset.active = '1';
     if (composerSelectionId && composerSelectionId !== savingSelectionId) pinShots.close(composerSelectionId);
     composerSelectionId = selectionId || null;
+    composerAnchor = domAnchor;
     pinShots.open(selectionId);
     // Ask the agent to keep the captured element outlined while the
     // composer is open. Cleared by closeComposer (Save / Cancel / Esc).
     if (domAnchor && domAnchor.css_selector) {
-      try { postToAgent({ type: 'keep-highlight', selector: domAnchor.css_selector }); } catch (_) {}
+      try { postToAgent({ type: 'keep-highlight', selector: domAnchor.css_selector, dom_anchor: domAnchor }); } catch (_) {}
     }
     var ta = host.querySelector('.hunkyard-live-composer-body');
-    if (ta) {
-      if (window.hunkyard && window.hunkyard.shared && window.hunkyard.shared.attachImageUploads) {
-        window.hunkyard.shared.attachImageUploads(ta);
-      }
-      // Restore draft if one exists for this element.
-      activeComposerKey = composerDraftKey(domAnchor);
-      var existing = draftMod.loadDraft(activeComposerKey);
-      if (existing && existing.body) { ta.value = existing.body; }
-      ta.addEventListener('input', function () {
-        draftMod.saveDraft(activeComposerKey, { body: ta.value, savedAt: Date.now() });
-      });
-      ta.focus();
-      ta.addEventListener('keydown', function (e) {
-        // Don't intercept while an IME composition is in progress.
-        if (e.isComposing) return;
-        // Cmd/Ctrl+Enter saves.
-        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-          e.preventDefault();
-          saveComposer(domAnchor);
-          return;
-        }
-        if (e.key === 'Escape') {
-          e.preventDefault();
-          var dirty = ta.value.trim().length > 0;
-          if (dirty) {
-            var ok = window.confirm('Discard pin?');
-            if (!ok) return;
-          }
-          closeComposer();
-        }
-      });
+    var parentBtn = host.querySelector('.hunkyard-live-composer-parent');
+    parentBtn.hidden = !canSelectParent || !selectionId;
+    announce('Selected ' + targetLabel);
+    refreshComposerThreadChoice();
+    if (parentOf) {
+      if (ta) ta.focus();
+      return;
     }
-    var cancelBtn = host.querySelector('.hunkyard-live-composer-cancel');
-    if (cancelBtn) cancelBtn.addEventListener('click', closeComposer);
-    var saveBtn = host.querySelector('.hunkyard-live-composer-save');
-    if (saveBtn) saveBtn.addEventListener('click', function () { saveComposer(domAnchor); });
+    bindNewComposer(host, domAnchor, draftBody);
+    updateStepRecordingControl();
+    ta.focus();
+  }
+
+  function bindNewComposer(host, domAnchor, draftBody) {
+    var ta = host.querySelector('.hunkyard-live-composer-body');
+    host.querySelector('[data-record-more]').addEventListener('click', startStepRecording);
+    refreshDraftRecordings();
+    host.querySelector('.hunkyard-live-composer-cancel').addEventListener('click', function () { closeComposer(true); });
+    ta.addEventListener('keydown', function (e) {
+      if (e.isComposing) return;
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && composerAnchor) {
+        e.preventDefault();
+        var reply = host.querySelector('.hunkyard-live-composer-reply');
+        if (reply.hidden) saveComposer(false);
+        else {
+          var threadSelect = host.querySelector('.hunkyard-live-composer-thread select');
+          (threadSelect.hidden ? reply : threadSelect).focus();
+        }
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if ((ta.value.trim() || draftStepRecordings.length) && !window.confirm('Discard pin?')) return;
+        closeComposer(true);
+      }
+    });
+    if (!domAnchor) {
+      host.querySelectorAll('[data-recording-target]').forEach(function (button) {
+        button.addEventListener('click', function () {
+          if (!state.agentReady) {
+            showToast('Wait for the page to connect before choosing a target.');
+            return;
+          }
+          setMode(button.dataset.recordingTarget);
+          if (panelCtl && window.matchMedia('(max-width: 900px)').matches) {
+            panelCtl.applyCommentsPanelOpen(false);
+          }
+          if (els.iframe) els.iframe.focus();
+        });
+      });
+      return;
+    }
+    host.querySelector('.hunkyard-live-composer-parent').addEventListener('click', function () {
+      if (composerSelectionId) postToAgent({ type: 'select-parent', selection_id: composerSelectionId });
+    });
+    bindDraftTargetPicker(host);
+    if (shared.attachImageUploads) shared.attachImageUploads(ta);
+    activeComposerKey = composerDraftKey(domAnchor);
+    var existing = draftMod.loadDraft(activeComposerKey);
+    var existingBody = (existing && existing.body) || '';
+    ta.value = draftBody && existingBody && existingBody !== draftBody
+      ? existingBody + '\n\n' + draftBody : draftBody || existingBody;
+    if (existing && Array.isArray(existing.relatedThreadIDs)) {
+      draftRelatedThreadIDs = existing.relatedThreadIDs.slice(0, MAX_RELATED_THREADS);
+    }
+    var linkThread = host.querySelector('.hunkyard-live-link-thread');
+    var picker = host.querySelector('.hunkyard-live-draft-links select');
+    linkThread.addEventListener('click', function () {
+      picker.hidden = !picker.hidden;
+      refreshDraftThreadLinks();
+      if (!picker.hidden) picker.focus();
+    });
+    picker.addEventListener('change', function () {
+      if (!picker.value || draftRelatedThreadIDs.includes(picker.value)) return;
+      draftRelatedThreadIDs.push(picker.value);
+      picker.hidden = true;
+      saveComposerDraft(true);
+      refreshComposerThreadChoice();
+      refreshDraftThreadLinks();
+      (linkThread.disabled ? ta : linkThread).focus();
+    });
+    refreshComposerThreadChoice();
+    refreshDraftThreadLinks();
+    var routeConsent = host.querySelector('.hunkyard-live-composer-route input');
+    if (existing && Array.isArray(existing.targets)) {
+      draftTargets = existing.targets.slice(0, MAX_PIN_TARGETS - 1).map(function (anchor) {
+        return { dom_anchor: anchor };
+      });
+      routeConsent.checked = !!existing.routeConsent;
+    }
+    routeConsent.addEventListener('change', function () { saveComposerDraft(true); });
+    if (draftTargets.length) refreshDraftTargets();
+    ta.addEventListener('input', function () { saveComposerDraft(false); });
+    if (draftBody) saveComposerDraft(true);
+    host.querySelector('.hunkyard-live-composer-save').addEventListener('click', function () { saveComposer(false); });
+    host.querySelector('.hunkyard-live-composer-reply').addEventListener('click', function () { saveComposer(true); });
+    host.querySelector('.hunkyard-live-composer-thread select').addEventListener('change', refreshComposerThreadChoice);
   }
 
   // ---- ancestor menu ----
@@ -2064,6 +2952,7 @@
   }
 
   function handleAncestorMenu(options, pointer) {
+    var previousFocus = document.activeElement;
     closeAncestorMenu();
     var iframe = els.iframe;
     if (!iframe) return;
@@ -2111,6 +3000,7 @@
           state.menuController = null;
           closeAncestorMenu();
           postToAgent({ type: 'cancel-ancestor-selection' });
+          if (previousFocus) previousFocus.focus();
         },
         onHighlight: function (i) {
           items.forEach(function (el, j) {
@@ -2137,19 +3027,29 @@
   }
 
   function handleAgentReady() {
+    if (state.reanchorPending && state.reanchorPending !== state.pendingPinId) endReanchor('navigation');
+    var parentBtn = document.querySelector('.hunkyard-live-composer-parent');
+    if (parentBtn) parentBtn.hidden = true;
     state.agentReady = true;
     agentReadyForCurrentLoad = true;
     state.agentConnectionState = 'ready';
     if (connectionCtl) connectionCtl.setReady();
     if (_sender) _sender.markReady();
+    if (stepRecording) syncStepRecording();
+    updateStepRecordingControl();
+    refreshDraftRecordings();
     // Now that the agent is listening, enable the Pin toggle.
     updateConnectionUI();
     // After a round transition the iframe reloads and the new agent starts
     // in navigate mode. If the user was in pin mode, re-sync so the agent
     // honours pin clicks without requiring a manual navigate→pin toggle.
-    if (state.mode === 'pin') {
-      postToAgent({ type: 'set-mode', value: 'pin' });
+    if (state.mode !== 'navigate') {
+      postToAgent({ type: 'set-mode', value: state.mode });
       postToAgent({ type: 'set-marker-tabindex', value: -1 });
+    }
+    if (composerAnchor) {
+      stopDraftTargetPicking();
+      refreshDraftTargets();
     }
     pushPinsToAgent();
     focusPendingPinForCurrentRoute();
@@ -2232,10 +3132,51 @@
   }
 
   function handleIframeShortcutKey(event) {
+    if (event.key === 'Escape' && state.mode === 'area') {
+      cancelArea();
+      return;
+    }
+    if (event.key === 'Escape' && pickingDraftTarget) {
+      cancelDraftTargetPicking();
+      return;
+    }
+    if (event.key === 'Escape' && state.reanchorPending) {
+      endReanchor('cancel');
+      return;
+    }
     var shortcuts = window.hunkyard && window.hunkyard.shortcuts;
-    if (!shortcuts || !shortcuts.actionForEvent ||
-        shortcuts.actionForEvent(event, 'live') !== 'toggle_pin_mode') return;
-    setMode(state.mode === 'pin' ? 'navigate' : 'pin');
+    if (!shortcuts || state.focusInInput || document.querySelector('dialog[open]') ||
+        (state.settingsOverlay && state.settingsOverlay.isOpen())) return;
+    var action = shortcuts.actionForEvent(event, 'live');
+    if (action === 'toggle_pin_mode') setMode(state.mode === 'pin' ? 'navigate' : 'pin');
+    else invokeLiveShortcut(action);
+  }
+
+  function invokeLiveShortcut(action) {
+    if (action === 'toggle_step_recording') {
+      if (stepRecording) finishStepRecording(true);
+      else if (!state.agentReady || targetEdit || draftStepRecordings.length >= MAX_STEP_RECORDINGS ||
+          (composerInFlight && composerInFlight.busy())) return false;
+      else startStepRecording();
+      return true;
+    }
+    var selector = {
+      toggle_area_mode: '#liveModeToggle [data-mode="area"]',
+      toggle_comments: '#commentCount',
+      toggle_live_markers: '.hunkyard-live-markers-toggle',
+      search_live_threads: '[data-live-shortcut="search_live_threads"]',
+      next_unread_live_thread: '[data-live-shortcut="next_unread_live_thread"]',
+      previous_unread_live_thread: '[data-live-shortcut="previous_unread_live_thread"]',
+    }[action];
+    var control = selector && document.querySelector(selector);
+    if (!control || control.disabled) return false;
+    if (action === 'search_live_threads' || action === 'next_unread_live_thread' || action === 'previous_unread_live_thread') {
+      if (!state.commentsPanelOpen) document.getElementById('commentCount').click();
+      if (!control.getClientRects().length) return false;
+    }
+    if (action === 'search_live_threads') control.focus();
+    else control.click();
+    return true;
   }
 
   // ============================================================
@@ -2266,11 +3207,23 @@
 
   function pushPinsToAgent() {
     if (!state.agentReady || !pinFilterAPI) return;
-    var all = (state.comments || []).filter(function (c) { return c && c.dom_anchor; }).map(function (c) {
-      return { id: c.id, pin_number: c.pin_number || 0, dom_anchor: c.dom_anchor, resolved: !!c.resolved };
+    var chipLabel = window.hunkyard.live.composer.chipLabel;
+    var all = (state.comments || []).filter(function (c) { return c && c.dom_anchor; }).flatMap(function (c) {
+      var primary = { id: c.id, pin_number: c.pin_number || 0, dom_anchor: c.dom_anchor, resolved: !!c.resolved };
+      if (!c.additional_targets || !c.additional_targets.length) return [primary];
+      primary.target_label = chipLabel(c.dom_anchor);
+      return [primary].concat(c.additional_targets.map(function (target) {
+        return Object.assign({}, primary, {
+          id: pinMarkerId(c.id, target.id),
+          thread_id: c.id,
+          target_id: target.id,
+          target_label: chipLabel(target.dom_anchor),
+          dom_anchor: target.dom_anchor,
+        });
+      }));
     });
-    var pins = pinFilterAPI.filterPinsForPath(all, currentPathname());
-    postToAgent({ type: 'set-pins', pins: pins });
+    var pins = pinFilterAPI.filterPinsForPath(all, currentPathname(), state.currentRouteVariant);
+    postToAgent({ type: 'set-pins', pins: pins, markers_hidden: !!state.markersHidden });
     if (state.pinState) state.pinState.setComments(state.comments || []);
   }
 
@@ -2339,37 +3292,152 @@
     return utils.normaliseRoute((anchor && anchor.pathname) || (pin && pin.path) || '/');
   }
 
+  function pinMatchesRoute(pin, pathname, routeVariant) {
+    var anchor = pin && (pin.dom_anchor || pin.domAnchor);
+    return !!anchor && pinPath(pin) === pathname &&
+      (!anchor.route_variant || anchor.route_variant === routeVariant);
+  }
+
   function focusPendingPinForCurrentRoute() {
-    if (!state.pendingFlashOnLoad || !state.pendingPinId) return;
+    if (!state.agentReady || !state.pendingFlashOnLoad || !state.pendingPinId) return;
     var pin = lookupPin(state.pendingPinId);
     // Comments may still be loading during initial deep-link boot. Leave the
     // pending id intact so installDeepLinkActivation can retry it.
-    if (!pin || pinPath(pin) !== state.currentRoute) return;
-    performFlashAndScroll(pin);
+    var targetId = state.pendingPinTargetId;
+    var anchor = deepLink.anchorForTarget(pin, targetId);
+    if (!anchor || anchor.pathname !== state.currentRoutePathname ||
+        (anchor.route_variant && anchor.route_variant !== state.currentRouteVariant)) return;
+    performFlashAndScroll(pin, targetId);
   }
 
   function handleRouteChange(msg) {
-    var prevPath = state.currentRoute;
+    var prevPath = state.currentRoutePathname;
+    var prevVariant = state.currentRouteVariant;
+    if (stepRecording && prevPath && prevPath !== msg.pathname) {
+      handleRecordedStep({ recording_id: stepRecording.id, action: 'Navigate', target: 'page' });
+    }
+    state.currentRoutePathname = msg.pathname;
+    state.currentRouteVariant = (msg.search || '') + (msg.hash || '');
     recordRoute(msg.pathname);
-    var dl = window.hunkyard && window.hunkyard.live && window.hunkyard.live.deeplink;
-    if (dl && dl.shouldClearOnRouteChange(state, state.currentRoute)) {
+    if (state.reanchorPending && state.reanchorPending !== state.pendingPinId &&
+        !pinMatchesRoute(lookupPin(state.reanchorPending), state.currentRoute, state.currentRouteVariant)) {
+      endReanchor('navigation');
+    }
+    if (!state.pendingFlashOnLoad && deepLink.shouldClearOnRouteChange(state, msg.pathname, state.currentRouteVariant)) {
       try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (_) { /* noop */ }
       state.openPin = null;
+      state.openPinTargetId = null;
     }
     pushPinsToAgent();
-    if (state.resolutionCache[state.currentRoute] !== 'fresh') {
+    if (prevVariant !== state.currentRouteVariant || state.resolutionCache[state.currentRoute] !== 'fresh') {
       scheduleResolutionForPath(state.currentRoute);
     }
-    focusPendingPinForCurrentRoute();
-    if (prevPath !== state.currentRoute) {
-      // ignored — kept as anchor for future hooks
+    if ((prevPath !== msg.pathname || prevVariant !== state.currentRouteVariant) && composerAnchor) {
+      stopDraftTargetPicking();
+      refreshDraftTargets();
+      var parentBtn = document.querySelector('.hunkyard-live-composer-parent');
+      if (parentBtn) parentBtn.hidden = true;
     }
+    focusPendingPinForCurrentRoute();
   }
 
-  function handlePinClicked(pinId) {
+  function pinMarkerId(pinId, targetId) {
+    return targetId ? pinId + ':' + targetId : pinId;
+  }
+
+  registerInstaller(function installComponentSource() {
+    var dialog = document.createElement('dialog');
+    dialog.className = 'hunkyard-live-tool-dialog hunkyard-live-source-dialog';
+    dialog.setAttribute('aria-labelledby', 'liveSourceHeading');
+    dialog.innerHTML = '<header><h2 id="liveSourceHeading">Component source</h2>' +
+      '<form method="dialog"><button class="btn" autofocus>Close</button></form></header>' +
+      '<p role="status"></p><ol aria-label="Source lines" tabindex="0" hidden></ol>';
+    document.body.appendChild(dialog);
+    var status = dialog.querySelector('[role="status"]');
+    var lines = dialog.querySelector('ol');
+    var request;
+    dialog.addEventListener('close', function () { request.abort(); });
+    document.addEventListener('click', async function (event) {
+      var button = event.target.closest && event.target.closest('.hunkyard-live-view-source');
+      if (!button || dialog.open) return;
+      var query = new URLSearchParams({ path: button.dataset.pathname, target: button.dataset.targetId });
+      var controller = new AbortController();
+      request = controller;
+      lines.hidden = true;
+      lines.replaceChildren();
+      status.textContent = 'Loading source…';
+      dialog.showModal();
+      try {
+        var path = '/api/comment/' + encodeURIComponent(button.dataset.pinId) + '/source?' + query;
+        var excerpt = await shared.fetchJSON(path, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        status.textContent = excerpt.path + ':' + excerpt.line;
+        lines.start = excerpt.start_line;
+        excerpt.lines.forEach(function (text, index) {
+          var row = document.createElement('li');
+          if (excerpt.start_line + index === excerpt.line) row.setAttribute('aria-current', 'location');
+          var code = document.createElement('code');
+          code.textContent = text;
+          row.appendChild(code);
+          lines.appendChild(row);
+        });
+        lines.hidden = false;
+        var current = lines.querySelector('[aria-current]');
+        if (current) lines.scrollTop = current.offsetTop - lines.clientHeight / 2;
+      } catch (_) {
+        if (!controller.signal.aborted) status.textContent = 'Source is unavailable.';
+      }
+    });
+  });
+
+  document.addEventListener('click', async function (event) {
+    var button = event.target.closest && event.target.closest('.hunkyard-live-copy-thread');
+    if (!button) return;
+    var url = new URL(deepLink.serializePinFragment(button.dataset.pinId), window.location.href).href;
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('Thread link copied.');
+    } catch (_) {
+      window.prompt('Copy thread link', url);
+    }
+  });
+
+  document.addEventListener('click', function (event) {
+    var button = event.target.closest && event.target.closest('.hunkyard-live-compare-btn');
+    if (!button) return;
+    var pin = lookupPin(button.dataset.pinId);
+    if (pin && pin.dom_anchor.area) openPinAndFocus(pin);
+    else if (pin) openPinComparison(pin, button);
+  });
+
+  function openPinComparison(pin, button, captureId) {
+    var path = commentStoragePath(pin);
+    window.hunkyard.live.comparison.open(pin, button, {
+      urlForRoute: proxyURL,
+      origin: state.proxyOrigin,
+      round: state.currentRound,
+      path: path,
+      onSaved: function (retained) {
+        var thread = lookupPin(pin.id);
+        if (thread && !(thread.pin_captures || []).some(function (entry) { return entry.id === retained.id; })) {
+          thread.pin_captures = (thread.pin_captures || []).concat(retained);
+        }
+        refreshPanel();
+        refreshCommentsForRoute(path);
+      },
+    }, captureId);
+  }
+
+  function handlePinClicked(pinId, targetId) {
     var pinObj = lookupPin && lookupPin(pinId);
+    if (pinObj && pinObj.additional_targets && pinObj.additional_targets.length) {
+      performFlashAndScroll(pinObj, targetId);
+      return;
+    }
     if (pinObj) {
+      if (panelCtl) panelCtl.readThread(pinObj);
       state.openPin = pinObj;
+      state.openPinTargetId = null;
       var dlMod = window.hunkyard && window.hunkyard.live && window.hunkyard.live.deeplink;
       if (dlMod) {
         try { history.replaceState(null, '', dlMod.serializePinFragment(pinId)); } catch (_) { /* noop */ }
@@ -2389,19 +3457,52 @@
     }
   }
 
-  // Re-anchor click delegation: armed when the user clicks "Re-anchor here?".
+  function endReanchor(reason) {
+    var pinId = state.reanchorPending;
+    if (!pinId) return;
+    var button = state.reanchorBtn;
+    reanchorClickAPI.disarmReanchor({ state: state, toast: showToast }, reason);
+    document.getElementById('liveReanchorPicker').hidden = true;
+    updateModeHint();
+    if (reason === 'selected') return;
+    postToAgent({ type: 'cancel-reanchor' });
+    if (state.pendingPinId === pinId) {
+      state.pendingPinId = null;
+      state.pendingPinTargetId = null;
+      state.pendingFlashOnLoad = false;
+      state.pendingCardHighlightClear = false;
+    }
+    if ((reason === 'cancel' || reason === 'timeout') && button && button.isConnected) button.focus();
+  }
+
+  registerInstaller(function installReanchorCancel() {
+    var cancel = document.getElementById('liveReanchorCancel');
+    if (cancel) cancel.addEventListener('click', function () {
+      endReanchor('cancel');
+    });
+  });
+
   document.addEventListener('click', function (ev) {
     if (!reanchorClickAPI) return;
     var t = ev.target;
     if (!t || typeof t.matches !== 'function') return;
     if (!t.matches('.hunkyard-live-reanchor-btn')) return;
+    if (targetEdit) {
+      showToast('Save or cancel your target edits before re-anchoring.');
+      return;
+    }
     var pinId = t.getAttribute('data-pin-id');
-    if (!pinId) return;
-    reanchorClickAPI.armReanchor(
-      { state: state, post: postToAgent, toast: showToast },
-      pinId,
-      t,
-    );
+    var pin = lookupPin(pinId);
+    if (!pin || state.reanchorPending || (editInFlight && editInFlight.has('anchor:' + pinId))) return;
+    document.getElementById('liveReanchorStatus').textContent = 'Opening the pin’s page…';
+    document.getElementById('liveReanchorPicker').hidden = false;
+    reanchorClickAPI.armReanchor({
+      state: state,
+      onTimeout: function () { endReanchor('timeout'); },
+    }, pinId, t);
+    updateModeHint();
+    openPinAndFocus(pin);
+    document.getElementById('liveReanchorCancel').focus();
   });
 
   registerInstaller(function installAgentBridge() {
@@ -2425,6 +3526,7 @@
       // The reviewer mostly works inside the app iframe, whose events never
       // reach this page; the agent forwards them.
       onActivity: function () { if (activityTracker) activityTracker.mark(); },
+      onRecordedStep: handleRecordedStep,
       onAgentReady: handleAgentReady,
       onAgentError: handleAgentError,
       onSelection: handleSelection,
@@ -2466,7 +3568,7 @@
       if (!guard(ev)) return;
       var log = window.__hunkyardLiveMessages;
       if (!Array.isArray(log)) log = window.__hunkyardLiveMessages = [];
-      log.push(loggedMessage(ev.data));
+      if (ev.data && ev.data.type !== 'recorded-step') log.push(loggedMessage(ev.data));
       if (log.length > LIVE_MESSAGE_LOG_LIMIT) log.splice(0, log.length - LIVE_MESSAGE_LOG_LIMIT);
       try { dispatch(ev.data); } catch (e) { console.error('[live-mode] dispatch error:', e); }
     });
@@ -2476,7 +3578,7 @@
   document.addEventListener('keydown', function (ev) {
     var t = ev.target;
     var localFocus = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || (t.isContentEditable));
-    if (localFocus) return;
+    if (localFocus || document.querySelector('dialog[open]')) return;
     var sc = window.hunkyard && window.hunkyard.live && window.hunkyard.live.shortcut;
     if (!sc) return;
     sc.handleShortcut(ev, {
@@ -2486,6 +3588,7 @@
         var shortcuts = window.hunkyard && window.hunkyard.shortcuts;
         return shortcuts ? shortcuts.actionForEvent(event, 'live') : '';
       },
+      invokeAction: invokeLiveShortcut,
       getMode: function () { return state.mode; },
       setMode: function (m) { setMode(m); },
       toggleShortcuts: function () {
@@ -2556,7 +3659,7 @@
   function scheduleResolutionForPath(path) {
     var rr = window.hunkyard && window.hunkyard.live && window.hunkyard.live.roundResolve;
     if (!rr) return;
-    var pinsHere = (pinsByRoute()[path] || []);
+    var pinsHere = pinFilterAPI.filterPinsForPath(pinsByRoute()[path] || [], path, state.currentRouteVariant);
     var ids = rr.pinsToResolveAtRoundStart(pinsHere, path);
     if (!ids.length) return;
     if (state.viewportInFlight) {
@@ -2580,6 +3683,7 @@
     scheduleResolutionForPath: scheduleResolutionForPath,
     announceLive: announceLive,
     setUIState: setUIState,
+    onReviewUnavailable: clearPageRecordings,
     // comments-changed handler: re-fetch the canonical comment list so
     // CLI-driven mutations (`hunkyard comment --reply-to`, etc.) and other
     // client edits surface live without a manual refresh. refreshPanel
@@ -2599,22 +3703,12 @@
     // against detached frames during teardown.
     reloadIframe: function () {
       if (!els || !els.iframe) return;
-      // Round transition loads a new document — drop any prior ready latch
-      // before reload/src reset so a missing agent times out correctly.
+      endReanchor('navigation');
+      var agentReady = state.agentReady;
       agentReadyForCurrentLoad = false;
       state.agentReady = false;
-      try {
-        var w = els.iframe.contentWindow;
-        if (w && w.location && typeof w.location.reload === 'function') {
-          w.location.reload();
-          return;
-        }
-      } catch (_) { /* fall through to src reset */ }
-      try {
-        var url = els.iframe.src || proxyURL(state.currentRoute || '/');
-        var sep = url.indexOf('?') >= 0 ? '&' : '?';
-        loadIframe(url + sep + '_hunkyardRoundReload=' + Date.now());
-      } catch (_) { /* noop */ }
+      if (agentReady) postToAgent({ type: 'reload-page' });
+      else loadIframe(proxyURL(state.currentRoute, state.currentRouteVariant));
     },
   });
   registerInstaller(function installLiveSSE() {
@@ -2627,8 +3721,9 @@
 
   // ---- deep-link activation ----
   var cardHighlightTimer = null;
-  function performFlashAndScroll(pin) {
+  function performFlashAndScroll(pin, targetId) {
     if (!pin || !pin.id) return;
+    if (panelCtl) panelCtl.readThread(pin);
     var clearCardHighlight = state.pendingCardHighlightClear;
     state.pendingCardHighlightClear = false;
     if (cardHighlightTimer) {
@@ -2640,9 +3735,12 @@
     if (threadScrollAPI && threadScrollAPI.scrollThreadToPin) {
       try { threadScrollAPI.scrollThreadToPin(document, pin.id); } catch (_) { /* noop */ }
     }
-    var anchor = pin.dom_anchor || pin.domAnchor;
-    if (anchor && anchor.css_selector) {
-      try { postToAgent({ type: 'keep-highlight', selector: anchor.css_selector, scroll: true }); } catch (_) { /* noop */ }
+    var anchor = deepLink.anchorForTarget(pin, targetId);
+    if (state.reanchorPending === pin.id) {
+      document.getElementById('liveReanchorStatus').textContent = 'Select a new target for this pin.';
+      postToAgent({ type: 'enter-reanchor-mode', pin_id: pin.id });
+    } else if (anchor && anchor.css_selector) {
+      try { postToAgent({ type: 'keep-highlight', selector: anchor.css_selector, dom_anchor: anchor, scroll: true }); } catch (_) { /* noop */ }
       if (clearCardHighlight) {
         cardHighlightTimer = setTimeout(function () {
           try { postToAgent({ type: 'clear-highlight' }); } catch (_) { /* noop */ }
@@ -2650,37 +3748,74 @@
         }, 1000);
       }
     }
-    try { postToAgent({ type: 'flash-marker', pin_id: pin.id }); } catch (_) { /* noop */ }
+    try { postToAgent({ type: 'flash-marker', pin_id: pinMarkerId(pin.id, targetId) }); } catch (_) { /* noop */ }
     state.openPin = pin;
-    var dl = window.hunkyard.live.deeplink;
-    if (dl) {
-      try { history.replaceState(null, '', dl.serializePinFragment(pin.id)); } catch (_) { /* noop */ }
-    }
+    state.openPinTargetId = targetId || null;
+    try { history.replaceState(null, '', deepLink.serializePinFragment(pin.id, targetId)); } catch (_) { /* noop */ }
     state.pendingFlashOnLoad = false;
     state.pendingPinId = null;
+    state.pendingPinTargetId = null;
     announceLive('Opened pin ' + pin.id + '.');
   }
 
   function activatePendingPinId() {
     var pinId = state.pendingPinId;
     if (!pinId) return;
+    var captureId = state.pendingPinCaptureId;
+    state.pendingPinCaptureId = null;
     var pin = lookupPin(pinId);
     if (!pin) {
       announceLive('Pin ' + pinId + ' not found.');
       state.pendingPinId = null;
+      state.pendingPinTargetId = null;
       state.pendingFlashOnLoad = false;
       state.pendingCardHighlightClear = false;
       return;
     }
-    var targetPath = pinPath(pin);
-    if (state.currentRoute !== targetPath) {
+    if (captureId) {
+      if ((pin.pin_captures || []).some(function (entry) { return entry.id === captureId; })) {
+        state.pendingPinId = null;
+        state.pendingPinTargetId = null;
+        state.pendingFlashOnLoad = false;
+        openPinComparison(pin, null, captureId);
+        return;
+      }
+      showToast('This saved capture is unavailable.');
+    }
+    if (pin.dom_anchor && pin.dom_anchor.area) {
+      if (panelCtl) panelCtl.readThread(pin);
+      state.pendingPinId = state.pendingPinTargetId = null;
+      state.pendingFlashOnLoad = false;
+      history.replaceState(null, '', deepLink.serializePinFragment(pin.id));
+      window.hunkyard.live.comparison.openAreaEvidence(pin, document.activeElement);
+      return;
+    }
+    var targetId = state.pendingPinTargetId;
+    var anchor = deepLink.anchorForTarget(pin, targetId);
+    if (targetId && !anchor) {
+      showToast('This target is no longer available. Opening the first target.');
+      state.pendingPinTargetId = targetId = null;
+      anchor = deepLink.anchorForTarget(pin, null);
+    }
+    try { history.replaceState(null, '', deepLink.serializePinFragment(pinId, targetId)); } catch (_) { /* noop */ }
+    var targetPath = anchor ? anchor.pathname : pinPath(pin);
+    var targetVariant = (anchor && anchor.route_variant) || '';
+    var currentPath = state.currentRoutePathname || state.currentRoute;
+    if (currentPath !== targetPath ||
+        (targetVariant && state.currentRouteVariant !== targetVariant)) {
       // Establish pending state before navigation so even a very fast agent
       // route-change message cannot beat the flash/scroll latch.
       state.pendingFlashOnLoad = true;
-      if (els && els.iframe) {
-        try { loadIframe(proxyURL(targetPath)); } catch (_) { /* noop */ }
+      var url = proxyURL(targetPath, targetVariant);
+      if (els.iframe && state.agentReady && currentPath === targetPath &&
+          targetVariant.split('#')[0] === state.currentRouteVariant.split('#')[0]) {
+        els.iframe.src = url;
+        return;
       }
-      state.currentRoute = targetPath;
+      if (els.iframe) loadIframe(url);
+      state.currentRoutePathname = targetPath;
+      state.currentRoute = utils.normaliseRoute(targetPath);
+      state.currentRouteVariant = targetVariant;
       renderBreadcrumb();
       return;
     }
@@ -2691,16 +3826,19 @@
       state.pendingFlashOnLoad = true;
       return;
     }
-    performFlashAndScroll(pin);
+    performFlashAndScroll(pin, targetId);
   }
   state.activatePendingPinId = activatePendingPinId;
 
   // Shared activation path for comment cards. Same-route pins focus
   // immediately; cross-route pins reuse the deep-link pending latch and are
   // focused when the new document's agent is ready (or an SPA route changes).
-  function openPinAndFocus(pin) {
+  function openPinAndFocus(pin, targetId) {
     if (!pin || !pin.id) return;
+    if (state.reanchorPending && state.reanchorPending !== pin.id) endReanchor('navigation');
     state.pendingPinId = pin.id;
+    state.pendingPinTargetId = targetId || null;
+    state.pendingPinCaptureId = null;
     state.pendingFlashOnLoad = false;
     state.pendingCardHighlightClear = true;
     activatePendingPinId();
@@ -2722,11 +3860,22 @@
     attempt();
   });
 
+  window.addEventListener('hashchange', function () {
+    var link = deepLink.parseDeepLink(window.location.hash);
+    if (!link) return;
+    state.pendingPinId = link.pinId;
+    state.pendingPinTargetId = link.targetId;
+    state.pendingPinCaptureId = link.captureId;
+    state.pendingCardHighlightClear = false;
+    activatePendingPinId();
+  });
+
   // Public helper for any code path that opens a pin (marker click, thread
   // row click, programmatic). Updates fragment via replaceState.
   function openPin(pin) {
     if (!pin) return;
     state.openPin = pin;
+    state.openPinTargetId = null;
     var dl = window.hunkyard.live.deeplink;
     if (dl) {
       try { history.replaceState(null, '', dl.serializePinFragment(pin.id)); } catch (_) { /* noop */ }
@@ -2738,21 +3887,24 @@
   // Esc cancels re-anchor (chrome side).
   // ============================================================
   document.addEventListener('keydown', function (ev) {
-    if (ev.key !== 'Escape') return;
+    if (ev.key !== 'Escape' || document.querySelector('.hunkyard-live-comparison[open], .hunkyard-live-tool-dialog[open]')) return;
+    if (state.mode === 'area') {
+      ev.preventDefault();
+      cancelArea();
+      return;
+    }
+    if (pickingDraftTarget) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      cancelDraftTargetPicking();
+      return;
+    }
     if (!state.reanchorPending) return;
     var t = ev.target;
     var localFocus = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || (t.isContentEditable));
     if (localFocus) return;
     ev.preventDefault();
-    postToAgent({ type: 'cancel-reanchor' });
-    var reanchorClickAPI = window.hunkyard && window.hunkyard.live && window.hunkyard.live.reanchorClick;
-    if (reanchorClickAPI && reanchorClickAPI.disarmReanchor) {
-      reanchorClickAPI.disarmReanchor({ state: state }, 'escape');
-    } else {
-      state.reanchorPending = null;
-      if (state.reanchorBtn) state.reanchorBtn.disabled = false;
-      if (state.reanchorTimeoutId) { clearTimeout(state.reanchorTimeoutId); state.reanchorTimeoutId = null; }
-    }
+    endReanchor('cancel');
   }, true);
 
   // ============================================================
