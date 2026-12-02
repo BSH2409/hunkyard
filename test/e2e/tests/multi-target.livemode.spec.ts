@@ -115,7 +115,9 @@ test.describe('touch review', () => {
     const draft = page.getByRole('textbox', { name: 'Live comment' });
     await draft.fill('Use consistent mobile spacing.');
     await page.getByRole('button', { name: 'Add target', exact: true }).tap();
-    await expect(page.getByText('Select an element on this page. Use Browse to switch pages.', { exact: true })).toBeInViewport();
+    const hint = page.locator('#liveModeHint');
+    await expect(hint).toHaveText(/Select an element on this page/);
+    await expect(hint).toBeInViewport();
     await getIframe(page).locator('#secondary-btn').tap();
     await expect(page.getByRole('button', { name: /Remove target.*Secondary/ })).toBeVisible();
     await expect(draft).toHaveValue('Use consistent mobile spacing.');

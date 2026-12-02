@@ -292,6 +292,7 @@
         '<span id="liveModeHintBody"></span>' +
         '</span>' +
         '<button type="button" class="hunkyard-live-context-dismiss" id="liveModeHintDismiss" aria-label="Dismiss hint">Dismiss</button>' +
+        '<button type="button" class="btn btn-sm" id="liveDraftPickCancel" hidden>Cancel picking</button>' +
         '</div>' +
         '<div class="hunkyard-live-context" id="liveUnavailableFlash" data-kind="flash" hidden role="status">' +
         '<span class="hunkyard-live-context-primary">' +
@@ -596,6 +597,11 @@
     var isPin = state.mode === 'pin';
     var isArea = state.mode === 'area';
     var ready = state.agentConnectionState === 'ready';
+    var pickingOnCanvas = draftPickerHidPanel && pickingDraftTarget;
+    var pickCancel = document.getElementById('liveDraftPickCancel');
+    var dismiss = document.getElementById('liveModeHintDismiss');
+    if (pickCancel) pickCancel.hidden = !pickingOnCanvas;
+    if (dismiss) dismiss.hidden = pickingOnCanvas;
     if (key) {
       key.textContent = bindingLabel;
       key.hidden = !binding;
@@ -605,9 +611,12 @@
     // agent is still connecting / unavailable (Flash covers that case).
     if (hint) {
       hint.dataset.mode = state.mode;
-      hint.hidden = !ready || !!state.reanchorPending || (!isArea && modeHintDismissed());
+      hint.hidden = !ready || !!state.reanchorPending || (!isArea && !pickingOnCanvas && modeHintDismissed());
     }
-    if (body) {
+    if (body && pickingOnCanvas) {
+      body.textContent = targetToReplace ? 'Select a replacement element on this page.' :
+        'Select an element on this page. Use Browse to switch pages.';
+    } else if (body) {
       body.replaceChildren();
       var strong = document.createElement('strong');
       strong.textContent = isArea ? 'Drawing an area' : isPin ? 'Commenting' : 'Browsing';
@@ -776,7 +785,7 @@
     agentReadyForCurrentLoad = false;
     state.agentReady = false;
     if (composerAnchor) {
-      pickingDraftTarget = false;
+      stopDraftTargetPicking();
       refreshDraftTargets();
     }
     if (!els || !els.iframe) return;
@@ -833,6 +842,7 @@
     dismissBtn.addEventListener('click', function () {
       dismissModeHint();
     });
+    document.getElementById('liveDraftPickCancel').addEventListener('click', cancelDraftTargetPicking);
   });
 
   // ============================================================
@@ -948,6 +958,7 @@
     shared: shared,
     refreshPanel: refreshPanel,
     panelHelpers: panelHelpers,
+    onPanelToggled: onCommentsPanelToggled,
   });
   registerPanelRefresh(function () { if (panelCtl) panelCtl.renderCommentsPanel(); });
   registerPanelRefresh(function () { if (panelCtl) panelCtl.updateUnresolvedBadge(); });
@@ -1055,6 +1066,7 @@
     }
     if (hasTargetEdits()) {
       showToast('Save or cancel your target edits before submitting the review.');
+      if (draftPickerHidPanel) cancelDraftTargetPicking();
       if (!state.commentsPanelOpen && panelCtl) panelCtl.applyCommentsPanelOpen(true);
       focusTargetEditorAction();
       return false;
@@ -1072,6 +1084,7 @@
     if (!pinDraft && !thread && !replyEdit) return true;
 
     showToast('Save or cancel your draft before submitting the review.');
+    if (draftPickerHidPanel) cancelDraftTargetPicking();
     if (!state.commentsPanelOpen && panelCtl) panelCtl.applyCommentsPanelOpen(true);
     if (pinDraft || replyEdit) {
       (pinDraft || replyEdit).focus();
@@ -1987,6 +2000,7 @@
   var draftRelatedThreadIDs = [];
   var targetEdit = null;
   var pickingDraftTarget = false;
+  var draftPickerHidPanel = false;
   var targetToReplace = null;
   var MAX_PIN_TARGETS = 8;
   var MAX_RELATED_THREADS = 8;
@@ -2128,8 +2142,7 @@
       chip.addEventListener('click', function () {
         pinShots.close(target.selectionId);
         if (targetToReplace === target) {
-          targetToReplace = null;
-          pickingDraftTarget = false;
+          stopDraftTargetPicking();
         }
         draftTargets = draftTargets.filter(function (item) { return item !== target; });
         saveComposerDraft(true);
@@ -2166,6 +2179,11 @@
     targetToReplace = replacement || null;
     pickingDraftTarget = true;
     refreshDraftTargets();
+    if (panelCtl && state.commentsPanelOpen && window.matchMedia('(max-width: 900px)').matches) {
+      draftPickerHidPanel = true;
+      panelCtl.applyCommentsPanelOpen(false);
+      updateModeHint();
+    }
     announce(replacement ? 'Select a replacement element on this page.' : 'Select an element on this page.');
     if (els.iframe) els.iframe.focus();
   }
@@ -2180,13 +2198,33 @@
     });
   }
 
-  function cancelDraftTargetPicking() {
-    if (!pickingDraftTarget) return;
+  function stopDraftTargetPicking() {
     pickingDraftTarget = false;
     targetToReplace = null;
+    if (draftPickerHidPanel) {
+      draftPickerHidPanel = false;
+      panelCtl.applyCommentsPanelOpen(true);
+      updateModeHint();
+    }
+  }
+
+  function cancelDraftTargetPicking() {
+    if (!pickingDraftTarget) return;
+    stopDraftTargetPicking();
     refreshDraftTargets();
     var button = document.querySelector('.hunkyard-live-add-target');
     if (button && !button.disabled) button.focus();
+  }
+
+  function onCommentsPanelToggled(open) {
+    if (!open || !window.matchMedia('(max-width: 900px)').matches) return;
+    if (draftPickerHidPanel) cancelDraftTargetPicking();
+    else if (targetEdit) focusTargetEditorAction();
+    else {
+      var draft = els.commentsPanel.querySelector('.hunkyard-live-composer-body') ||
+        els.panelBody.querySelector('.hunkyard-live-edit-textarea, .hunkyard-live-reply-textarea');
+      if (draft) draft.focus();
+    }
   }
 
   function releaseDraftTargets() {
@@ -2194,8 +2232,7 @@
       if (!composerSelectionId || composerSelectionId !== savingSelectionId) pinShots.close(target.selectionId);
     });
     draftTargets = [];
-    pickingDraftTarget = false;
-    targetToReplace = null;
+    stopDraftTargetPicking();
   }
 
   function composerDraftKey(domAnchor) {
@@ -2292,7 +2329,7 @@
     if (composerInFlight) composerInFlight.set();
     var cancel = host.querySelector('.hunkyard-live-composer-cancel');
     cancel.disabled = true;
-    pickingDraftTarget = false;
+    stopDraftTargetPicking();
     refreshDraftTargets();
     try {
       var entries = await Promise.all(targets.map(async function (target) {
@@ -2368,7 +2405,7 @@
     var targetsToSave = draftTargets.slice();
     var relatedThreadIDs = draftRelatedThreadIDs.slice();
     if (pickingDraftTarget || targetsToSave.length) {
-      pickingDraftTarget = false;
+      stopDraftTargetPicking();
       refreshDraftTargets();
     }
     var saveBtn = host.querySelector('.hunkyard-live-composer-save');
@@ -2553,7 +2590,7 @@
       showToast('selection too large to save');
       return;
     }
-    if (!state.commentsPanelOpen && panelCtl) {
+    if (!state.commentsPanelOpen && panelCtl && !pickingDraftTarget) {
       panelCtl.applyCommentsPanelOpen(true);
       if (shared && shared.setSetting) {
         try { shared.setSetting('live_commentsPanelOpen', true); } catch (_) {}
@@ -2579,7 +2616,7 @@
       } else {
         draftTargets.push(replacement);
       }
-      pickingDraftTarget = false;
+      stopDraftTargetPicking();
       saveComposerDraft(true);
       refreshDraftTargets();
       if (targetEdit) focusTargetEditorAction();
@@ -2802,7 +2839,7 @@
       postToAgent({ type: 'set-marker-tabindex', value: -1 });
     }
     if (composerAnchor) {
-      pickingDraftTarget = false;
+      stopDraftTargetPicking();
       refreshDraftTargets();
     }
     pushPinsToAgent();
@@ -3055,7 +3092,7 @@
       scheduleResolutionForPath(state.currentRoute);
     }
     if ((prevPath !== msg.pathname || prevVariant !== state.currentRouteVariant) && composerAnchor) {
-      pickingDraftTarget = false;
+      stopDraftTargetPicking();
       refreshDraftTargets();
       var parentBtn = document.querySelector('.hunkyard-live-composer-parent');
       if (parentBtn) parentBtn.hidden = true;

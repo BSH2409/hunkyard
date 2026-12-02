@@ -230,6 +230,11 @@ thread** or **Start new thread** in the same composer. If several threads match,
 choose which one should receive the reply. A draft with multiple selected
 elements starts a new thread with all its targets.
 
+On narrow screens, **Add target** collapses the Comments sheet to make room
+for the page. Pick another element, choose **Cancel picking**, or press
+Escape to return to your draft. You can also reopen the sheet with the
+Comments button in the toolbar.
+
 When a control inside an open shadow root is picked, the composer identifies
 the shadow host as the saved target and includes the inner control's label.
 

@@ -380,7 +380,7 @@
     replyBtn.dataset.pathname = storagePath;
     replyBtn.title = 'Reply';
     replyBtn.setAttribute('aria-label', 'Reply to comment');
-    replyBtn.innerHTML = deps.iconReply || '';
+    replyBtn.innerHTML = (deps.iconReply || '') + '<span class="hunkyard-live-reply-label">Reply</span>';
     parts.actions.appendChild(replyBtn);
 
     // Delete affordance — mirrors code-review's `.delete-btn` icon button on

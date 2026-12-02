@@ -1,9 +1,95 @@
 import { test, expect } from '@playwright/test';
 import {
   clearAllLivePins,
+  exitPinMode,
+  getIframe,
+  navigateInIframe,
   openPinComposer,
+  openPinComposerNoNav,
+  PIN_TARGET,
+  seedLivePin,
   waitForAgentReady,
 } from './livemode-helpers';
+
+test.describe('mobile Comments sheet', () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true });
+
+  test.beforeEach(async ({ request }) => { await clearAllLivePins(request); });
+
+  test('collapses for target picking and restores the draft, focus and page scroll', async ({ page }) => {
+    await waitForAgentReady(page);
+    await exitPinMode(page);
+    await navigateInIframe(page, '#dash-link', '/dashboard');
+    await openPinComposerNoNav(page, '#dash-title');
+    const frame = getIframe(page);
+    const panel = page.locator('#commentsPanel');
+    const toggle = page.getByRole('button', { name: 'Toggle comments panel' });
+    const draft = page.getByRole('textbox', { name: 'Live comment' });
+    const add = page.getByRole('button', { name: 'Add target', exact: true });
+    const cancel = page.getByRole('button', { name: 'Cancel picking', exact: true });
+    const appScroll = () => frame.locator('body').evaluate(() => window.scrollY);
+    await draft.fill('Keep both dashboard actions consistent.');
+    await frame.locator('body').evaluate(() => window.scrollTo(0, 320));
+    await expect.poll(appScroll).toBe(320);
+    const originalHeight = (await page.locator('#hunkyardLiveIframe').boundingBox())!.height;
+
+    await page.getByRole('button', { name: 'Close comments panel', exact: true }).tap();
+    await expect(panel).toBeHidden();
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.press('Enter');
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveValue('Keep both dashboard actions consistent.');
+    await expect.poll(appScroll).toBe(320);
+
+    await add.tap();
+    await expect(panel).toBeHidden();
+    await expect(cancel).toBeInViewport();
+    await expect.poll(async () => (await page.locator('#hunkyardLiveIframe').boundingBox())!.height)
+      .toBeGreaterThan(originalHeight + 150);
+    await page.keyboard.press('Escape');
+    await expect(add).toBeFocused();
+    await expect.poll(appScroll).toBe(320);
+
+    await add.tap();
+    await toggle.tap();
+    await expect(add).toBeFocused();
+    await expect(cancel).toBeHidden();
+
+    await add.tap();
+    await expect(panel).toBeHidden();
+    await frame.locator('#dash-bottom-action').tap();
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveValue('Keep both dashboard actions consistent.');
+    await expect(page.getByRole('button', { name: /Remove target.*Bottom action/ })).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('keeps thread actions visible and touch-sized', async ({ page, request }) => {
+    const pin = await seedLivePin(request, 'Check the primary action.', {
+      pathname: '/', css_selector: PIN_TARGET, tag_chain: ['BUTTON'],
+    });
+    await waitForAgentReady(page);
+    const card = page.locator('.comment-card[data-id="' + pin.id + '"]');
+    const reply = card.getByRole('button', { name: 'Reply to comment' });
+    await expect(reply.getByText('Reply', { exact: true })).toBeVisible();
+    for (const name of ['Reply to comment', 'Edit comment', 'Delete comment', 'Resolve thread']) {
+      const button = card.getByRole('button', { name, exact: true });
+      await expect(button).toBeVisible();
+      await expect.poll(async () => (await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    }
+    await reply.tap();
+    const draft = card.locator('.hunkyard-live-reply-textarea');
+    await expect(draft).toBeFocused();
+    await draft.fill('Check it in the next round.');
+    const toggle = page.getByRole('button', { name: 'Toggle comments panel' });
+    await toggle.tap();
+    await expect(draft).toBeHidden();
+    await toggle.tap();
+    await expect(draft).toBeFocused();
+    await expect(draft).toHaveValue('Check it in the next round.');
+  });
+});
 
 test.describe('live-mode comments panel — M12 toggle (navbar)', () => {
   test('navbar #commentCount toggles the panel open/closed', async ({ page }) => {

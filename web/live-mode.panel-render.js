@@ -527,6 +527,8 @@
       if (open) panel.classList.remove('comments-panel-hidden');
       else panel.classList.add('comments-panel-hidden');
       state.commentsPanelOpen = !!open;
+      var toggle = document.getElementById('commentCount');
+      if (toggle) toggle.setAttribute('aria-expanded', String(state.commentsPanelOpen));
     }
 
     function updateUnresolvedBadge() {
@@ -672,8 +674,10 @@
         if (shared && shared.setSetting) {
           try { shared.setSetting('live_commentsPanelOpen', next); } catch (_) {}
         }
+        if (deps.onPanelToggled) deps.onPanelToggled(next);
       }
       if (btn) {
+        btn.setAttribute('aria-controls', 'commentsPanel');
         btn.addEventListener('click', function () { toggle(); });
         btn.addEventListener('keydown', function (e) {
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
@@ -682,6 +686,7 @@
       if (closeBtn) {
         closeBtn.addEventListener('click', function () {
           applyCommentsPanelOpen(false);
+          if (btn) btn.focus();
           if (shared && shared.setSetting) {
             try { shared.setSetting('live_commentsPanelOpen', false); } catch (_) {}
           }

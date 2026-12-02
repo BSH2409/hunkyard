@@ -39,6 +39,10 @@
   color: var(--hunkyard-brand);
 }
 
+.hunkyard-live-reply-label,
+#liveDraftPickCancel[hidden],
+#liveModeHintDismiss[hidden] { display: none; }
+
 .hunkyard-live-viewport-select { display: none; }
 
 .hunkyard-live-width-dialog {
@@ -890,6 +894,22 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   .hunkyard-mode-live .hunkyard-live-iframe-pane { min-height: 0; }
   .comments-panel:has(.hunkyard-live-composer-host[data-active]) .hunkyard-live-thread-filters { display: none; }
   .hunkyard-mode-live .comments-panel-header-row1 { padding-block: 4px; }
+  .hunkyard-mode-live .comments-panel-close { min-width: 44px; min-height: 44px; }
+  .hunkyard-live-comment-row .comment-header { flex-wrap: wrap; gap: 4px 8px; }
+  .hunkyard-live-comment-row .comment-actions {
+    flex-wrap: wrap;
+    margin-inline-start: auto;
+  }
+  .hunkyard-live-comment-row .comment-actions button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .hunkyard-live-comment-row button.hunkyard-live-comment-reply {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .hunkyard-live-reply-label { display: inline; }
   .hunkyard-live-markers-toggle { min-height: 44px; }
   .hunkyard-live-thread-filters input[type="search"],
   .hunkyard-live-thread-filters label,
@@ -907,6 +927,7 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   .hunkyard-live-edit-targets-btn,
   .hunkyard-live-compare-btn,
   .hunkyard-live-copy-thread,
+  #liveDraftPickCancel,
   #liveReanchorCancel { min-height: 44px; }
   .hunkyard-mode-live .mini-toast-host {
     top: calc(var(--header-height) + 12px);
