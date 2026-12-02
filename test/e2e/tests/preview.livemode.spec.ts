@@ -235,3 +235,15 @@ test('opens overlapping markers from the preview iframe', async ({ page, playwri
     await api.dispose();
   }
 });
+
+test('records explicit Browse steps in HTML Preview', async ({ page }) => {
+  await page.goto(url + '/preview');
+  await expect(page.getByRole('button', { name: 'Area', exact: true })).toBeEnabled();
+  await exitPinMode(page);
+  await page.getByRole('button', { name: 'Record steps', exact: true }).click();
+  await getIframe(page).locator('#cta').click();
+  await enterPinMode(page);
+  await page.getByRole('button', { name: 'Preview steps', exact: true }).click();
+  const preview = page.getByRole('dialog', { name: 'Recorded steps' });
+  await expect(preview.getByRole('listitem')).toContainText(['Click · button']);
+});

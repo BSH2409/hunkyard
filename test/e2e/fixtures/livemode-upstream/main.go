@@ -24,6 +24,10 @@ func main() {
 	mux := http.NewServeMux()
 	registerRoot(mux)
 	registerDashboard(mux)
+	mux.HandleFunc("/step-recording", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, stepRecordingHTML)
+	})
 	registerRedirectSame(mux)
 	registerRedirectCross(mux)
 	registerSPA(mux)
@@ -95,6 +99,22 @@ const dashboardHTML = `<!doctype html>
   <div style="height: 1600px" aria-hidden="true"></div>
   <button id="dash-bottom-action">Bottom action</button>
 </main></body></html>`
+
+const stepRecordingHTML = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Step recording</title></head>
+<body>
+  <button id="open-dialog" aria-haspopup="dialog">Open sample dialog</button>
+  <button id="repeat-action">Repeat action</button>
+  <dialog aria-label="Sample dialog" id="sample-dialog">
+    <label>Private value <input type="password" id="private-field" autofocus></label>
+    <form method="dialog"><button>Close</button></form>
+  </dialog>
+  <script>
+    document.getElementById('open-dialog').addEventListener('click', function () {
+      document.getElementById('sample-dialog').showModal();
+    });
+  </script>
+</body></html>`
 
 func registerRedirectSame(mux *http.ServeMux) {
 	mux.HandleFunc("/redirect-same", func(w http.ResponseWriter, r *http.Request) {

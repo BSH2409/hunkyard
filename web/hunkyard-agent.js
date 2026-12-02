@@ -66,6 +66,49 @@
     try { window.parent.postMessage(msg, expectedApiOrigin, transfer || []); } catch (_) { /* noop */ }
   }
 
+  var stopStepRecording;
+  function setStepRecording(id, until) {
+    if (stopStepRecording) stopStepRecording();
+    var remaining = Math.min(until - Date.now(), protocol.STEP_RECORDING.durationMs);
+    if (remaining <= 0) return;
+    var deadline = Date.now() + remaining;
+    var count = 0;
+    var events = ['click', 'focusin', 'keydown'];
+    var timer = setTimeout(stop, remaining);
+    function stop() {
+      clearTimeout(timer);
+      events.forEach(function (type) { document.removeEventListener(type, capture, true); });
+      stopStepRecording = null;
+    }
+    function capture(event) {
+      if (Date.now() >= deadline) { stop(); return; }
+      if (!event.isTrusted || state.mode !== 'navigate' || event.repeat) return;
+      var action = event.type === 'click' ? 'Click' : event.type === 'focusin' ? 'Focus' : event.key;
+      if (!['Click', 'Focus', 'Tab', 'Enter', 'Escape'].includes(action)) return;
+      var element = event.target;
+      if (element.closest && element.closest('#hunkyard-marker-root, #hunkyard-agent-overlay')) return;
+      postToParent({ type: A2C.RECORDED_STEP, recording_id: id, action: action, target: stepTarget(element) });
+      if (++count >= protocol.STEP_RECORDING.maxSteps) stop();
+    }
+    stopStepRecording = stop;
+    events.forEach(function (type) { document.addEventListener(type, capture, { capture: true, passive: true }); });
+  }
+
+  function stepTarget(element) {
+    if (!element.closest) return 'page';
+    var control = element.closest('button, a[href], input, textarea, select, [contenteditable="true"], [role="button"]');
+    var inDialog = !!element.closest('dialog, [role="dialog"]');
+    if (!control) return inDialog ? 'dialog' : 'page';
+    if (control.matches('button, [role="button"]')) {
+      if (control.getAttribute('aria-haspopup') === 'dialog') return 'dialog opener';
+      return inDialog ? 'dialog button' : 'button';
+    }
+    if (control.matches('a')) return 'link';
+    if (control.matches('input[type="password"]')) return 'password field';
+    if (control.matches('textarea, [contenteditable="true"], input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="tel"], input[type="url"]')) return 'text field';
+    return 'form control';
+  }
+
   // Captures the page as it was when the element was picked; the review page
   // matches the result to its composer by selection_id.
   function capturePinScreenshot(selectionId, target, area, viewport) {
@@ -366,6 +409,7 @@
       case C2A.SET_MARKER_TABINDEX: onSetMarkerTabindex(msg.value); break;
       case C2A.KEEP_HIGHLIGHT: onKeepHighlight(msg); break;
       case C2A.SET_DRAFT_TARGETS: onSetDraftTargets(msg); break;
+      case C2A.SET_STEP_RECORDING: setStepRecording(msg.recording_id, msg.until); break;
       case C2A.CAPTURE_PIN: onCapturePin(msg); break;
       case C2A.CLEAR_HIGHLIGHT:
         onClearHighlight();

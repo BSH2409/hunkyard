@@ -130,10 +130,12 @@
         },
         'server-shutdown': function () {
           conn.close();
+          if (deps.onReviewUnavailable) deps.onReviewUnavailable();
           showLiveDisconnected();
         },
         // The review paused after idle_pause_minutes; the server stops next.
         'paused': function (data) {
+          if (deps.onReviewUnavailable) deps.onReviewUnavailable();
           var info = {};
           try { info = data && data.content ? JSON.parse(data.content) : {}; } catch (e) { info = {}; }
           var shared = window.hunkyard && window.hunkyard.shared;

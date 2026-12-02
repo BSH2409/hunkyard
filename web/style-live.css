@@ -40,12 +40,13 @@
 }
 
 .hunkyard-live-reply-label,
+.hunkyard-live-step-control[hidden],
 #liveDraftPickCancel[hidden],
 #liveModeHintDismiss[hidden] { display: none; }
 
 .hunkyard-live-viewport-select { display: none; }
 
-.hunkyard-live-width-dialog {
+.hunkyard-live-tool-dialog {
   box-sizing: border-box;
   width: min(340px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
@@ -57,8 +58,8 @@
   color: var(--hunkyard-editor-fg);
 }
 
-.hunkyard-live-width-dialog::backdrop { background: var(--hunkyard-overlay-bg); }
-.hunkyard-live-width-dialog h2 { margin: 0 0 16px; font-size: 16px; }
+.hunkyard-live-tool-dialog::backdrop { background: var(--hunkyard-overlay-bg); }
+.hunkyard-live-tool-dialog h2 { margin: 0 0 16px; font-size: 16px; }
 .hunkyard-live-width-dialog label { display: grid; gap: 6px; font-size: 13px; }
 
 .hunkyard-live-width-dialog input,
@@ -76,12 +77,29 @@
 .hunkyard-live-width-dialog input:focus-visible,
 .hunkyard-live-viewport-select:focus-visible { outline: 2px solid var(--hunkyard-brand); }
 
-.hunkyard-live-width-actions {
+.hunkyard-live-tool-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 16px;
 }
+
+.comments-panel-header-row1:has(.hunkyard-live-step-control:not([hidden])) {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.hunkyard-live-step-control { white-space: nowrap; }
+.hunkyard-live-step-control[data-recording] {
+  border-color: var(--hunkyard-brand);
+  color: var(--hunkyard-brand);
+}
+.hunkyard-live-step-preview { width: min(400px, calc(100vw - 32px)); }
+.hunkyard-live-step-preview ol {
+  max-height: min(55dvh, 420px);
+  padding-inline-start: 28px;
+  overflow-y: auto;
+}
+.hunkyard-live-step-preview li { padding: 4px 0; }
 
 .hunkyard-live-thread-filters {
   display: flex;
@@ -911,6 +929,7 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   }
   .hunkyard-live-reply-label { display: inline; }
   .hunkyard-live-markers-toggle { min-height: 44px; }
+  .hunkyard-live-step-control { min-height: 44px; }
   .hunkyard-live-thread-filters input[type="search"],
   .hunkyard-live-thread-filters label,
   .hunkyard-live-unread-controls .btn { min-height: 44px; }
@@ -983,7 +1002,7 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
     font-size: 12px;
   }
   .hunkyard-live-width-dialog input,
-  .hunkyard-live-width-actions .btn { min-height: 44px; }
+  .hunkyard-live-tool-actions .btn { min-height: 44px; }
   .hunkyard-live-width-dialog input { font-size: 16px; }
 }
 

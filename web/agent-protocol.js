@@ -23,6 +23,7 @@
     SHORTCUT_KEY:       'shortcut-key',
     PIN_SCREENSHOT:     'pin-screenshot',
     ACTIVITY:           'activity',  // throttled interaction; keeps the review from pausing
+    RECORDED_STEP:      'recorded-step',
   };
 
   // Chrome → Agent
@@ -43,9 +44,14 @@
     SET_DRAFT_TARGETS:  'set-draft-targets',
     CAPTURE_PIN:        'capture-pin',
     CLEAR_HIGHLIGHT:    'clear-highlight',
+    SET_STEP_RECORDING: 'set-step-recording',
   };
 
   const MESSAGE_TYPES = Object.freeze({ ...A2C, ...C2A });
+  const STEP_RECORDING = Object.freeze({ durationMs: 30_000, maxSteps: 50 });
+  const STEP_ACTIONS = ['Click', 'Focus', 'Tab', 'Enter', 'Escape'];
+  const STEP_TARGETS = ['dialog opener', 'dialog button', 'dialog', 'button', 'link',
+    'password field', 'text field', 'form control', 'page'];
 
   function isFiniteNumber(n) { return typeof n === 'number' && Number.isFinite(n); }
   function isString(v) { return typeof v === 'string'; }
@@ -58,6 +64,12 @@
       case A2C.AGENT_READY:
       case A2C.ACTIVITY:
         return { ok: true };
+      case A2C.RECORDED_STEP:
+        return { ok: Number.isSafeInteger(msg.recording_id) && msg.recording_id > 0 &&
+          STEP_ACTIONS.includes(msg.action) && STEP_TARGETS.includes(msg.target) };
+      case C2A.SET_STEP_RECORDING:
+        return { ok: Number.isSafeInteger(msg.recording_id) && msg.recording_id > 0 &&
+          Number.isSafeInteger(msg.until) && msg.until >= 0 };
       case A2C.AGENT_ERROR:
         if (!isString(msg.kind)) return { ok: false, reason: 'agent-error.kind' };
         if (!isString(msg.message)) return { ok: false, reason: 'agent-error.message' };
@@ -243,5 +255,5 @@
     }
   }
 
-  return { MESSAGE_TYPES, A2C, C2A, validateMessage };
+  return { MESSAGE_TYPES, A2C, C2A, STEP_RECORDING, validateMessage };
 });

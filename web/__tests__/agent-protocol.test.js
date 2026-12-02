@@ -12,6 +12,17 @@ test('agent-ready validates with no payload', () => {
   assert.deepEqual(validateMessage({ type: 'agent-ready' }), { ok: true });
 });
 
+test('step recording accepts only bounded controls and safe action and target labels', () => {
+  const recording = { type: 'set-step-recording', recording_id: 3, until: 30_000 };
+  const step = { type: 'recorded-step', recording_id: 3, action: 'Escape', target: 'password field' };
+  assert.equal(validateMessage(recording).ok, true);
+  assert.equal(validateMessage({ ...recording, until: 'now' }).ok, false);
+  assert.equal(validateMessage(step).ok, true);
+  assert.equal(validateMessage({ ...step, action: 'Typed letter' }).ok, false);
+  assert.equal(validateMessage({ ...step, target: '#private-field' }).ok, false);
+  assert.equal(validateMessage({ ...step, recording_id: 0 }).ok, false);
+});
+
 test('agent-error requires kind and message', () => {
   assert.equal(validateMessage({ type: 'agent-error' }).ok, false);
   assert.equal(

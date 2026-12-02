@@ -496,13 +496,13 @@
     var compact = els.viewportToggle.querySelector('select');
     var customButton = els.viewportToggle.querySelector('.hunkyard-live-custom-width');
     var editor = document.createElement('dialog');
-    editor.className = 'hunkyard-live-width-dialog';
+    editor.className = 'hunkyard-live-tool-dialog hunkyard-live-width-dialog';
     editor.setAttribute('aria-labelledby', 'liveWidthHeading');
     editor.innerHTML =
       '<form><h2 id="liveWidthHeading">Custom viewport width</h2>' +
       '<label>Width in pixels<input type="number" inputmode="numeric" required step="1" autofocus min="' +
       MIN_VIEWPORT_WIDTH + '" max="' + MAX_VIEWPORT_WIDTH + '"></label>' +
-      '<div class="hunkyard-live-width-actions">' +
+      '<div class="hunkyard-live-tool-actions">' +
         '<button type="button" class="btn">Cancel</button>' +
         '<button type="submit" class="btn btn-primary">Apply</button>' +
       '</div></form>';
@@ -704,6 +704,7 @@
       announce('Commenting unavailable');
     }
     updatePinButton();
+    updateStepRecordingControl();
     reflowFitViewport();
   }
 
@@ -729,6 +730,8 @@
     if (state.reanchorPending) endReanchor('navigation');
     if (next === 'navigate') cancelDraftTargetPicking();
     state.mode = next;
+    if (next !== 'navigate') stopStepRecording();
+    updateStepRecordingControl();
     postToAgent({ type: 'set-mode', value: next });
     // Also flip marker tabindex so Tab does not jump into the iframe
     // while Pin mode is active.
@@ -991,6 +994,97 @@
   });
   registerInstaller(function installPanelCardRendererClick() {
     if (panelCtl) panelCtl.installPanelCardRendererClick();
+  });
+
+  var stepRecording = null;
+  var stepRecordingID = 0;
+  var stepRecordingTimer;
+  var recordStepsButton;
+
+  function updateStepRecordingControl() {
+    if (!recordStepsButton) return;
+    recordStepsButton.hidden = !stepRecording && state.mode !== 'navigate';
+    recordStepsButton.disabled = !stepRecording && !state.agentReady;
+    recordStepsButton.textContent = stepRecording
+      ? (stepRecording.until ? 'Stop recording' : 'Preview steps')
+      : 'Record steps';
+    recordStepsButton.toggleAttribute('data-recording', !!(stepRecording && stepRecording.until));
+  }
+
+  function syncStepRecording() {
+    if (stepRecording) postToAgent({
+      type: 'set-step-recording', recording_id: stepRecording.id, until: stepRecording.until,
+    });
+  }
+
+  function stopStepRecording() {
+    if (!stepRecording || !stepRecording.until) return;
+    clearTimeout(stepRecordingTimer);
+    stepRecording.until = 0;
+    syncStepRecording();
+    updateStepRecordingControl();
+  }
+
+  function discardStepRecording() {
+    if (!stepRecording) return;
+    stopStepRecording();
+    stepRecording = null;
+    updateStepRecordingControl();
+    var preview = document.querySelector('.hunkyard-live-step-preview[open]');
+    if (preview) preview.close();
+  }
+
+  function handleRecordedStep(message) {
+    if (!stepRecording || !stepRecording.until || message.recording_id !== stepRecording.id) return;
+    if (Date.now() >= stepRecording.until) { stopStepRecording(); return; }
+    stepRecording.steps.push(message.action + ' · ' + message.target);
+    if (stepRecording.steps.length >= window.hunkyard.agentProtocol.STEP_RECORDING.maxSteps) stopStepRecording();
+  }
+
+  registerInstaller(function installStepRecording() {
+    var close = els.commentsPanel && els.commentsPanel.querySelector('.comments-panel-close');
+    if (!close) return;
+    recordStepsButton = document.createElement('button');
+    recordStepsButton.type = 'button';
+    recordStepsButton.className = 'btn btn-sm hunkyard-live-step-control';
+    close.before(recordStepsButton);
+    var preview = document.createElement('dialog');
+    preview.className = 'hunkyard-live-tool-dialog hunkyard-live-step-preview';
+    preview.setAttribute('aria-labelledby', 'liveStepHeading');
+    preview.innerHTML = '<h2 id="liveStepHeading">Recorded steps</h2><p>No steps recorded.</p><ol></ol>' +
+      '<div class="hunkyard-live-tool-actions"><button type="button" class="btn" data-discard>Discard</button>' +
+      '<button type="button" class="btn btn-primary" autofocus>Close</button></div>';
+    document.body.appendChild(preview);
+    preview.querySelector('[data-discard]').addEventListener('click', discardStepRecording);
+    preview.querySelector('[autofocus]').addEventListener('click', function () { preview.close(); });
+    preview.addEventListener('close', function () {
+      preview.querySelector('ol').replaceChildren();
+      if (!recordStepsButton.hidden) recordStepsButton.focus();
+    });
+    recordStepsButton.addEventListener('click', function () {
+      if (!stepRecording) {
+        if (state.mode !== 'navigate' || !state.agentReady) return;
+        var duration = window.hunkyard.agentProtocol.STEP_RECORDING.durationMs;
+        stepRecording = { id: ++stepRecordingID, until: Date.now() + duration, steps: [] };
+        stepRecordingTimer = setTimeout(stopStepRecording, duration);
+        syncStepRecording();
+        updateStepRecordingControl();
+        return;
+      }
+      stopStepRecording();
+      var list = preview.querySelector('ol');
+      list.replaceChildren();
+      stepRecording.steps.forEach(function (step) {
+        var item = document.createElement('li');
+        item.textContent = step;
+        list.appendChild(item);
+      });
+      list.hidden = !stepRecording.steps.length;
+      preview.querySelector('p').hidden = !list.hidden;
+      preview.showModal();
+    });
+    window.addEventListener('pagehide', discardStepRecording);
+    updateStepRecordingControl();
   });
 
 
@@ -2829,6 +2923,8 @@
     state.agentConnectionState = 'ready';
     if (connectionCtl) connectionCtl.setReady();
     if (_sender) _sender.markReady();
+    if (stepRecording && stepRecording.until) syncStepRecording();
+    updateStepRecordingControl();
     // Now that the agent is listening, enable the Pin toggle.
     updateConnectionUI();
     // After a round transition the iframe reloads and the new agent starts
@@ -3075,6 +3171,9 @@
   function handleRouteChange(msg) {
     var prevPath = state.currentRoutePathname;
     var prevVariant = state.currentRouteVariant;
+    if (stepRecording && prevPath && prevPath !== msg.pathname) {
+      handleRecordedStep({ recording_id: stepRecording.id, action: 'Navigate', target: 'page' });
+    }
     state.currentRoutePathname = msg.pathname;
     state.currentRouteVariant = (msg.search || '') + (msg.hash || '');
     recordRoute(msg.pathname);
@@ -3240,6 +3339,7 @@
       // The reviewer mostly works inside the app iframe, whose events never
       // reach this page; the agent forwards them.
       onActivity: function () { if (activityTracker) activityTracker.mark(); },
+      onRecordedStep: handleRecordedStep,
       onAgentReady: handleAgentReady,
       onAgentError: handleAgentError,
       onSelection: handleSelection,
@@ -3281,7 +3381,7 @@
       if (!guard(ev)) return;
       var log = window.__hunkyardLiveMessages;
       if (!Array.isArray(log)) log = window.__hunkyardLiveMessages = [];
-      log.push(loggedMessage(ev.data));
+      if (ev.data && ev.data.type !== 'recorded-step') log.push(loggedMessage(ev.data));
       if (log.length > LIVE_MESSAGE_LOG_LIMIT) log.splice(0, log.length - LIVE_MESSAGE_LOG_LIMIT);
       try { dispatch(ev.data); } catch (e) { console.error('[live-mode] dispatch error:', e); }
     });
@@ -3395,6 +3495,7 @@
     scheduleResolutionForPath: scheduleResolutionForPath,
     announceLive: announceLive,
     setUIState: setUIState,
+    onReviewUnavailable: discardStepRecording,
     // comments-changed handler: re-fetch the canonical comment list so
     // CLI-driven mutations (`hunkyard comment --reply-to`, etc.) and other
     // client edits surface live without a manual refresh. refreshPanel
@@ -3598,7 +3699,7 @@
   // Esc cancels re-anchor (chrome side).
   // ============================================================
   document.addEventListener('keydown', function (ev) {
-    if (ev.key !== 'Escape' || document.querySelector('.hunkyard-live-comparison[open], .hunkyard-live-width-dialog[open]')) return;
+    if (ev.key !== 'Escape' || document.querySelector('.hunkyard-live-comparison[open], .hunkyard-live-tool-dialog[open]')) return;
     if (state.mode === 'area') {
       ev.preventDefault();
       cancelArea();

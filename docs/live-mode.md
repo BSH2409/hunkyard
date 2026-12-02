@@ -294,6 +294,17 @@ area** reopens the boxed screenshot and its original CSS-pixel bounds. If
 the screenshot failed, the bounds remain available. The evidence stays tied
 to the captured layout when the review viewport changes.
 
+## Recording steps
+
+In Browse mode, choose **Record steps** in Comments. The recording stops
+after 30 seconds, 50 steps, or when you leave Browse. Choose **Stop recording**
+to review it immediately, or **Preview steps** after it stops. **Discard**
+clears the recording.
+
+The preview lists clicks, focus changes, Tab, Enter, Escape, and page changes
+using generic target descriptions. It stays in the current tab and omits
+typed values, page text, URLs, and network traffic.
+
 ## Comparing visual evidence
 
 Choose **Compare with current** on a thread with a saved screenshot. Hunkyard
