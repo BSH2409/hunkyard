@@ -337,6 +337,7 @@ test.describe('live-mode comments panel — M15 panel close button', () => {
     await expect(panel).not.toHaveClass(/comments-panel-hidden/);
     await page.locator('#commentCount').click();
     await expect(panel).toHaveClass(/comments-panel-hidden/);
+    await expect(panel).toHaveCSS('display', 'none');
     await expect(page.getByRole('button', { name: 'Expand comments panel' })).toBeFocused();
   });
 });

@@ -179,14 +179,33 @@
     return wrap;
   }
 
-  // renderLivePinRow — produces the full row element using buildCommentCard.
-  // deps:
-  //   commentMd       — markdown-it instance
-  //   formatTime      — short timestamp renderer
-  //   authorColorIndex— author colour swatch picker
-  //   getReviewRound  — () => current review round
-  //   getCollapseOverride / setCollapseOverride — live-mode-scoped store
-  //   iconChevron     — SVG string
+  function buildAreaThumbnail(shot) {
+    var image = document.createElement('img');
+    image.src = '/api/attachments/' + encodeURIComponent(shot.file);
+    image.alt = '';
+    image.loading = 'lazy';
+    var rect = shot.marker_rect;
+    if (!rect || ![rect.x, rect.y, rect.width, rect.height, shot.width, shot.height].every(Number.isFinite) ||
+        rect.width <= 0 || rect.height <= 0) return image;
+    var padding = Math.max(16, Math.round(Math.min(rect.width, rect.height) * 0.1));
+    var left = Math.max(0, rect.x - padding);
+    var top = Math.max(0, rect.y - padding);
+    var width = Math.min(shot.width, rect.x + rect.width + padding) - left;
+    var height = Math.min(shot.height, rect.y + rect.height + padding) - top;
+    if (width <= 0 || height <= 0) return image;
+
+    var crop = document.createElement('span');
+    crop.className = 'hunkyard-live-thumbnail-crop';
+    crop.style.aspectRatio = width + ' / ' + height;
+    crop.style.setProperty('--thumbnail-aspect', width / height);
+    image.style.width = (100 * shot.width / width) + '%';
+    image.style.height = (100 * shot.height / height) + '%';
+    image.style.left = (-100 * left / width) + '%';
+    image.style.top = (-100 * top / height) + '%';
+    crop.appendChild(image);
+    return crop;
+  }
+
   function renderLivePinRow(c, deps) {
     deps = deps || {};
     var anchor = c.dom_anchor || {};
@@ -470,14 +489,10 @@
         compare.classList.add('hunkyard-live-evidence-preview');
         compare.setAttribute('aria-label', 'View area');
         compare.title = 'View area';
-        var screenshot = document.createElement('img');
-        screenshot.src = '/api/attachments/' + encodeURIComponent(c.pin_screenshot.file);
-        screenshot.alt = '';
-        screenshot.loading = 'lazy';
         var eye = document.createElement('span');
         eye.className = 'hunkyard-live-evidence-eye';
         eye.innerHTML = window.hunkyard.icons.ICON_EYE;
-        compare.replaceChildren(screenshot, eye);
+        compare.replaceChildren(buildAreaThumbnail(c.pin_screenshot), eye);
       }
       parts.card.appendChild(compare);
     }
