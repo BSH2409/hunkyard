@@ -33,10 +33,21 @@ test.describe('mobile Comments sheet', () => {
     await expect.poll(appScroll).toBe(320);
     const originalHeight = (await page.locator('#hunkyardLiveIframe').boundingBox())!.height;
 
+    await expect(toggle).toBeInViewport({ ratio: 1 });
+    await expect(toggle.locator('.comment-count-number')).toBeHidden();
+    await expect.poll(async () => {
+      const box = (await toggle.boundingBox())!;
+      const sheet = (await panel.boundingBox())!;
+      return {
+        seam: Math.abs(box.y - sheet.y),
+        center: Math.abs(box.x + box.width / 2 - (sheet.x + sheet.width / 2)),
+      };
+    }).toEqual({ seam: 0, center: 0 });
     await page.locator('#commentCount').tap();
     await expect(panel).toBeHidden();
     await expect(toggle).toBeFocused();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(toggle).toBeInViewport({ ratio: 1 });
     await toggle.press('Enter');
     await expect(draft).toBeFocused();
     await expect(draft).toHaveValue('Keep both dashboard actions consistent.');
@@ -335,10 +346,26 @@ test.describe('live-mode comments panel — M15 panel close button', () => {
     await waitForAgentReady(page);
     const panel = page.locator('#commentsPanel');
     await expect(panel).not.toHaveClass(/comments-panel-hidden/);
+    const toggle = page.locator('#commentCount');
+    const pane = page.locator('.hunkyard-live-iframe-pane');
+    await expect.poll(async () => {
+      const box = (await toggle.boundingBox())!;
+      const drawer = (await panel.boundingBox())!;
+      return Math.abs(box.x + box.width - drawer.x);
+    }).toBeLessThan(1);
+    const resizer = page.getByRole('separator', { name: 'Resize comments panel' });
+    await expect(resizer).toBeVisible();
+    await expect.poll(() => resizer.evaluate(handle => {
+      const rect = handle.getBoundingClientRect();
+      return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.id;
+    })).toBe('commentsPanelResizer');
+    const beforeWidth = (await pane.boundingBox())!.width;
     await page.locator('#commentCount').click();
     await expect(panel).toHaveClass(/comments-panel-hidden/);
     await expect(panel).toHaveCSS('display', 'none');
     await expect(page.getByRole('button', { name: 'Expand comments panel' })).toBeFocused();
+    await expect(toggle).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => (await pane.boundingBox())!.width).toBeGreaterThan(beforeWidth);
   });
 });
 

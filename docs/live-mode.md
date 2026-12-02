@@ -246,8 +246,9 @@ another page, opening its card focuses the target on the current page.
 
 Markers are visible by default in each review. **Hide markers** clears them
 from the page while keeping thread links and commenting available. The
-browser remembers that choice for the current review. Use the button at the
-edge of the Comments panel to collapse or reopen it.
+browser remembers that choice for the current review. Use the tab along the
+edge of the Comments panel to collapse or reopen it. The tab shows the thread
+count while the panel is closed.
 
 In **Browse**, overlapping markers display a count. Open the count to choose
 a thread or target. Use Tab and Enter to select it, or Escape to return focus
