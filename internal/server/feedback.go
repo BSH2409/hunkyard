@@ -105,12 +105,9 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	batch := feedback.Batch{Version: 1, ReviewID: s.ownerReviewID, SnapshotID: snapshot.ID, Round: snapshot.Round, Disposition: request.Disposition, Summary: request.Summary, SkillIDs: request.SkillIDs, Comments: []feedback.Comment{}}
-	var sources *componentSources
-	if sess.ReviewType == "live" || sess.ReviewType == "preview" {
-		sources = openComponentSources(sess.RepoRoot)
-		if sources != nil {
-			defer sources.root.Close()
-		}
+	sources := componentSourcesForReview(sess)
+	if sources != nil {
+		defer sources.root.Close()
 	}
 	appendComment := func(path string, c session.Comment) {
 		file, exists := files[path]

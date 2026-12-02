@@ -305,6 +305,10 @@ and publish the review to include `component_source` in feedback. Hunkyard reads
 the manifest again on each publication. If the manifest, entry, or file is
 unavailable, the pin still publishes with its DOM context.
 
+Choose **View source** on a mapped pin to read the surrounding lines in
+Hunkyard, with the mapped line highlighted. The viewer supports UTF-8 text
+files up to 1 MiB. Close the viewer to return to the thread.
+
 ## Commenting on an area
 
 Choose **Area** to review spacing, overlap or empty space. Drag a rectangle,

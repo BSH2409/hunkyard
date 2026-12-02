@@ -184,6 +184,7 @@
         (c.pin_screenshot && c.pin_screenshot.file) || '',
         (c.pin_captures || []).length,
         JSON.stringify(c.additional_targets || []),
+        JSON.stringify(c.source_targets || []),
         JSON.stringify(c.recorded_steps || []),
         JSON.stringify((c.related_thread_ids || []).map(function (id) {
           var thread = findThread(id);

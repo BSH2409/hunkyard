@@ -451,6 +451,23 @@
       editTargets.textContent = 'Edit targets';
       parts.card.appendChild(editTargets);
     }
+    if (c.source_targets && c.source_targets.length) {
+      var sourceActions = document.createElement('div');
+      sourceActions.className = 'hunkyard-live-thread-targets';
+      c.source_targets.forEach(function (targetId) {
+        var target = window.hunkyard.live.deeplink.anchorForTarget(c, targetId);
+        if (!target) return;
+        var source = document.createElement('button');
+        source.type = 'button';
+        source.className = 'btn btn-sm hunkyard-live-target-chip hunkyard-live-view-source';
+        source.dataset.pinId = commentId;
+        source.dataset.pathname = storagePath;
+        source.dataset.targetId = targetId;
+        source.textContent = c.additional_targets && c.additional_targets.length ? 'View source · ' + chipLabel(target) : 'View source';
+        sourceActions.appendChild(source);
+      });
+      parts.card.appendChild(sourceActions);
+    }
     if ((c.dom_anchor && c.dom_anchor.area) || c.pin_screenshot || (c.pin_captures || []).length ||
         (c.additional_targets || []).some(function (target) { return !!target.pin_screenshot; })) {
       var compare = document.createElement('button');

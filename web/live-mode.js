@@ -3261,6 +3261,51 @@
     return targetId ? pinId + ':' + targetId : pinId;
   }
 
+  registerInstaller(function installComponentSource() {
+    var dialog = document.createElement('dialog');
+    dialog.className = 'hunkyard-live-tool-dialog hunkyard-live-source-dialog';
+    dialog.setAttribute('aria-labelledby', 'liveSourceHeading');
+    dialog.innerHTML = '<header><h2 id="liveSourceHeading">Component source</h2>' +
+      '<form method="dialog"><button class="btn" autofocus>Close</button></form></header>' +
+      '<p role="status"></p><ol aria-label="Source lines" tabindex="0" hidden></ol>';
+    document.body.appendChild(dialog);
+    var status = dialog.querySelector('[role="status"]');
+    var lines = dialog.querySelector('ol');
+    var request;
+    dialog.addEventListener('close', function () { request.abort(); });
+    document.addEventListener('click', async function (event) {
+      var button = event.target.closest && event.target.closest('.hunkyard-live-view-source');
+      if (!button || dialog.open) return;
+      var query = new URLSearchParams({ path: button.dataset.pathname, target: button.dataset.targetId });
+      var controller = new AbortController();
+      request = controller;
+      lines.hidden = true;
+      lines.replaceChildren();
+      status.textContent = 'Loading source…';
+      dialog.showModal();
+      try {
+        var path = '/api/comment/' + encodeURIComponent(button.dataset.pinId) + '/source?' + query;
+        var excerpt = await shared.fetchJSON(path, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        status.textContent = excerpt.path + ':' + excerpt.line;
+        lines.start = excerpt.start_line;
+        excerpt.lines.forEach(function (text, index) {
+          var row = document.createElement('li');
+          if (excerpt.start_line + index === excerpt.line) row.setAttribute('aria-current', 'location');
+          var code = document.createElement('code');
+          code.textContent = text;
+          row.appendChild(code);
+          lines.appendChild(row);
+        });
+        lines.hidden = false;
+        var current = lines.querySelector('[aria-current]');
+        if (current) lines.scrollTop = current.offsetTop - lines.clientHeight / 2;
+      } catch (_) {
+        if (!controller.signal.aborted) status.textContent = 'Source is unavailable.';
+      }
+    });
+  });
+
   document.addEventListener('click', async function (event) {
     var button = event.target.closest && event.target.closest('.hunkyard-live-copy-thread');
     if (!button) return;

@@ -65,6 +65,29 @@
 .hunkyard-live-tool-dialog h2 { margin: 0 0 16px; font-size: 16px; }
 .hunkyard-live-width-dialog label { display: grid; gap: 6px; font-size: 13px; }
 
+.hunkyard-live-source-dialog { width: min(760px, calc(100vw - 32px)); }
+.hunkyard-live-source-dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.hunkyard-live-source-dialog h2 { margin: 0; }
+.hunkyard-live-source-dialog p { overflow-wrap: anywhere; }
+.hunkyard-live-source-dialog ol {
+  position: relative;
+  max-height: min(55dvh, 420px);
+  margin: 0;
+  padding: 8px 12px 8px 5ch;
+  overflow: auto;
+  background: var(--hunkyard-editor-code-bg);
+  border-radius: var(--hunkyard-r-sm);
+  font: 13px/1.5 var(--hunkyard-font-mono, monospace);
+}
+.hunkyard-live-source-dialog li { min-height: 1.5em; }
+.hunkyard-live-source-dialog li[aria-current] { background: var(--hunkyard-live-menu-highlight-bg); }
+.hunkyard-live-source-dialog code { white-space: pre; }
+
 .hunkyard-live-width-dialog input,
 .hunkyard-live-viewport-select {
   min-width: 0;
@@ -1016,7 +1039,9 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
     font-size: 12px;
   }
   .hunkyard-live-width-dialog input,
-  .hunkyard-live-tool-actions .btn { min-height: 44px; }
+  .hunkyard-live-tool-actions .btn,
+  .hunkyard-live-source-dialog .btn { min-height: 44px; }
+  .hunkyard-live-source-dialog code { white-space: pre-wrap; overflow-wrap: anywhere; }
   .hunkyard-live-draft-steps .btn { min-height: 44px; }
   .hunkyard-live-width-dialog input { font-size: 16px; }
 }

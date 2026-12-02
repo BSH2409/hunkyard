@@ -24,6 +24,7 @@ func TestComponentSourcesRejectUnusableLocations(t *testing.T) {
 		"Button": {"path":"app.js","line":1},
 		"ZeroLine": {"path":"app.js","line":0},
 		"NegativeLine": {"path":"app.js","line":-1},
+		"PastEnd": {"path":"app.js","line":42},
 		"Missing": {"path":"missing.js","line":1},
 		"Directory": {"path":".hunkyard","line":1},
 		"Traversal": {"path":"../app.js","line":1},
@@ -47,6 +48,12 @@ func TestComponentSourcesRejectUnusableLocations(t *testing.T) {
 		if got := sources.resolve(key); got != (feedback.ComponentSource{}) {
 			t.Errorf("unusable mapping %q returned %+v", key, got)
 		}
+	}
+	if excerpt, ok := sources.excerpt("Button"); !ok || excerpt.StartLine != 1 || len(excerpt.Lines) != 1 || excerpt.Lines[0] != "render();" {
+		t.Errorf("excerpt = %+v, available = %t", excerpt, ok)
+	}
+	if excerpt, ok := sources.excerpt("PastEnd"); ok {
+		t.Errorf("line past the end returned %+v", excerpt)
 	}
 	if err := os.Remove(filepath.Join(repo, "app.js")); err != nil {
 		t.Fatal(err)

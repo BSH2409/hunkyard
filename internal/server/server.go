@@ -1176,11 +1176,12 @@ func (s *Server) handleFileComments(w http.ResponseWriter, r *http.Request) {
 		if !valid {
 			return
 		}
-		comments := s.session.Load().GetComments(path)
-		if hasRound && s.session.Load().Mode == "files" {
+		sess := s.session.Load()
+		comments := sess.GetComments(path)
+		if hasRound && sess.Mode == "files" {
 			comments = session.CommentsAtOrBeforeRound(comments, round)
 		}
-		writeJSON(w, comments)
+		writeCommentsWithSourceTargets(w, sess, comments)
 
 	case http.MethodPost:
 		r.Body = http.MaxBytesReader(w, r.Body, 10<<20) // 10MB
@@ -1396,6 +1397,9 @@ func routeCommentByID(trimmed string) (commentRoute, bool) {
 	if id, ok := strings.CutSuffix(trimmed, "/captures"); ok && id != "" {
 		return commentRoute{kind: "captures", id: id}, true
 	}
+	if id, ok := strings.CutSuffix(trimmed, "/source"); ok && id != "" {
+		return commentRoute{kind: "source", id: id}, true
+	}
 	return commentRoute{kind: "comment", id: trimmed}, true
 }
 
@@ -1423,6 +1427,8 @@ func (s *Server) handleCommentByID(w http.ResponseWriter, r *http.Request) {
 		s.handleEditPinTargets(w, r, path, route.id)
 	case "captures":
 		s.handleRetainPinCapture(w, r, path, route.id)
+	case "source":
+		s.handlePinSource(w, r, path, route.id)
 	case "comment":
 		s.handleFileCommentUpdate(w, r, path, route.id)
 	}

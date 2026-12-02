@@ -260,7 +260,8 @@ test('records and attaches explicit Browse steps in HTML Preview', async ({ page
   await expect(card.getByText('Click · button', { exact: true })).toBeVisible();
 });
 
-test('publishes a source hint from an ancestor hook and drops stale mappings', async ({ page, playwright }) => {
+test('opens mapped source and preserves the pin when its mapping disappears', async ({ page, playwright }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   const api = await playwright.request.newContext({ baseURL: url });
   const manifestPath = path.join(root, 'site', '.hunkyard/component-sources.json');
   const manifest = readFileSync(manifestPath);
@@ -272,6 +273,19 @@ test('publishes a source hint from an ancestor hook and drops stale mappings', a
     await draft.fill('Update the trial component.');
     await page.getByRole('button', { name: 'Comment', exact: true }).click();
     await expect(draft).toHaveCount(0);
+    const card = page.locator('.comment-card').filter({ hasText: 'Update the trial component.' });
+    const action = card.getByRole('button', { name: 'View source', exact: true });
+    await expect(action).toBeVisible();
+    await action.press('Enter');
+    const source = page.getByRole('dialog', { name: 'Component source' });
+    await expect(source.getByText('index.html:5', { exact: true })).toBeVisible();
+    await expect(source.locator('[aria-current="location"]')).toContainText('Start trial');
+    await expect(source.locator('[aria-current="location"]')).toBeInViewport();
+    await expect(source.getByRole('button', { name: 'Close' })).toBeFocused();
+    await expect(source).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await expect(source).toBeHidden();
+    await expect(action).toBeFocused();
 
     const response = await publishFixtureReview(api);
     await expect(response).toBeOK();
@@ -280,13 +294,22 @@ test('publishes a source hint from an ancestor hook and drops stale mappings', a
       body: 'Update the trial component.',
       pin: { component_source: { component: 'TrialButton', path: 'index.html', line: 5 } },
     }]);
+    const sourceURL = '/api/comment/' + batch.comments[0].id + '/source?path=%2Fpreview-content';
+    expect((await api.get(sourceURL, { headers: { 'Sec-Fetch-Site': 'same-site' } })).status()).toBe(403);
+    expect((await api.get(sourceURL + '&target=missing')).status()).toBe(404);
 
     writeFileSync(manifestPath, '{}');
+    await action.click();
+    await expect(source.getByText('Source is unavailable.', { exact: true })).toBeVisible();
+    await source.getByRole('button', { name: 'Close' }).click();
     const updated = await publishFixtureReview(api);
     await expect(updated).toBeOK();
     const changed = (await updated.json()).batch.comments;
     expect(changed).toMatchObject([{ id: batch.comments[0].id, pin: { selector: '#cta' } }]);
     expect(changed[0].pin).not.toHaveProperty('component_source');
+    await page.reload();
+    await expect(card).toBeVisible();
+    await expect(action).toHaveCount(0);
   } finally {
     writeFileSync(manifestPath, manifest);
     await api.dispose();
