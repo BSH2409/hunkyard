@@ -106,11 +106,12 @@ test('mobile preview keeps review and viewport controls reachable', async ({ pag
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(url + '/preview');
   await expect(page.locator('#liveModeToggle [data-mode="navigate"]')).toBeVisible();
-  await expect(page.locator('#liveViewportToggle [data-viewport="fit"]')).toBeVisible();
+  const viewport = page.getByRole('combobox', { name: 'Viewport size' });
+  await expect(viewport).toBeVisible();
   await expect(page.locator('#settingsToggle')).toBeInViewport();
   await expect(page.locator('#finishBtn')).toBeInViewport();
-  await page.locator('#liveViewportToggle [data-viewport="fit"]').click();
-  await expect(page.locator('#liveViewportToggle [data-viewport="fit"]')).toHaveAttribute('aria-pressed', 'true');
+  await viewport.selectOption('fit');
+  await expect(viewport).toHaveValue('fit');
   await page.locator('#liveModeToggle [data-mode="navigate"]').click();
   await expect(page.locator('#liveModeToggle [data-mode="navigate"]')).toHaveAttribute('aria-pressed', 'true');
 });

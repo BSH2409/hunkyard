@@ -246,7 +246,7 @@ test.describe('live-mode shell — error surfaces and sizing', () => {
   test('iframe pane scrolls horizontally when iframe wider than pane', async ({ page }) => {
     await page.setViewportSize({ width: 800, height: 700 });
     await page.goto('/live');
-    await page.locator('button[data-viewport="desktop"]').click();
+    await setViewportPreset(page, 'desktop');
     const pane = page.locator('.hunkyard-live-iframe-pane');
     const scrollW = await pane.evaluate((el: HTMLElement) => el.scrollWidth);
     const clientW = await pane.evaluate((el: HTMLElement) => el.clientWidth);

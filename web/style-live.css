@@ -39,6 +39,46 @@
   color: var(--hunkyard-brand);
 }
 
+.hunkyard-live-viewport-select { display: none; }
+
+.hunkyard-live-width-dialog {
+  box-sizing: border-box;
+  width: min(340px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 18px;
+  border: 1px solid var(--hunkyard-border);
+  border-radius: var(--hunkyard-r-md);
+  background: var(--hunkyard-editor-bg);
+  color: var(--hunkyard-editor-fg);
+}
+
+.hunkyard-live-width-dialog::backdrop { background: var(--hunkyard-overlay-bg); }
+.hunkyard-live-width-dialog h2 { margin: 0 0 16px; font-size: 16px; }
+.hunkyard-live-width-dialog label { display: grid; gap: 6px; font-size: 13px; }
+
+.hunkyard-live-width-dialog input,
+.hunkyard-live-viewport-select {
+  min-width: 0;
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 1px solid var(--hunkyard-border);
+  border-radius: var(--hunkyard-r-sm);
+  background: var(--hunkyard-editor-bg);
+  color: var(--hunkyard-editor-fg);
+  font: inherit;
+}
+
+.hunkyard-live-width-dialog input:focus-visible,
+.hunkyard-live-viewport-select:focus-visible { outline: 2px solid var(--hunkyard-brand); }
+
+.hunkyard-live-width-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
 .hunkyard-live-thread-filters {
   display: flex;
   align-items: center;
@@ -909,8 +949,33 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   }
   .hunkyard-mode-live #liveViewportToggle,
   .hunkyard-mode-live #liveModeToggle { display: inline-flex !important; }
+  #liveViewportToggle {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  #liveViewportToggle > button { display: none; }
+  .hunkyard-live-viewport-select {
+    display: block;
+    max-width: 110px;
+    min-height: 36px;
+    font-size: 12px;
+  }
+  .hunkyard-live-width-dialog input,
+  .hunkyard-live-width-actions .btn { min-height: 44px; }
+  .hunkyard-live-width-dialog input { font-size: 16px; }
 }
 
 @media (max-width: 420px) {
+  .hunkyard-mode-live .header-left {
+    flex: 0 1 auto;
+    max-width: 38%;
+  }
+  .hunkyard-mode-live .header-right { display: contents; }
+  .hunkyard-mode-live #finishBtn { margin-inline-start: auto; }
+  .hunkyard-mode-live #liveModeToggle .toggle-btn {
+    min-width: 44px;
+    padding-inline: 7px;
+  }
   .hunkyard-mode-live #liveModeToggle kbd { display: none; }
 }

@@ -134,8 +134,17 @@ export async function setViewportPreset(
   page: Page,
   preset: 'mobile' | 'tablet' | 'desktop' | 'fit',
 ): Promise<void> {
-  await page.locator(`button[data-viewport="${preset}"]`).click();
-  await expect(page.locator(`button[data-viewport="${preset}"]`)).toHaveClass(/active/);
+  const toolbar = page.locator('#liveViewportToggle');
+  await expect(toolbar).toBeVisible();
+  const compact = toolbar.getByRole('combobox', { name: 'Viewport size' });
+  if (await compact.isVisible()) {
+    await compact.selectOption(preset);
+    await expect(compact).toHaveValue(preset);
+  } else {
+    const button = toolbar.locator(`button[data-viewport="${preset}"]`);
+    await button.click();
+    await expect(button).toHaveClass(/active/);
+  }
 }
 
 /**

@@ -193,6 +193,14 @@ available to retry.
 Moving a published pin to another element sends its updated location with the
 next review. The pin keeps its thread and learning revision.
 
+## Changing the viewport
+
+Choose Mobile, Tablet, Desktop, or Fit in the review toolbar. On narrow
+screens these presets appear in the **Viewport size** selector. Choose
+**Custom width…** in the selector, or **Width…** on desktop, to enter a width
+from 320 to 8192 pixels. A custom width keeps the current height. Reloading
+restores your last preset.
+
 ## Selecting a target
 
 In Comment mode, click or tap an element, or focus a button, link, or disclosure
