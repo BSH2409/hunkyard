@@ -23,6 +23,8 @@ test('reviews an opt-in modal dismissal trace without recording typed values', a
   const field = frame.locator('#private-field');
   const record = page.getByRole('button', { name: 'Record steps', exact: true });
   await expect(record).toBeInViewport({ ratio: 1 });
+  await expect(record).toHaveAttribute('title', 'Record steps');
+  await expect(record.locator('svg[aria-hidden="true"] circle')).toHaveCount(1);
 
   await open.click();
   await expect(dialog).toBeVisible();
@@ -31,6 +33,10 @@ test('reviews an opt-in modal dismissal trace without recording typed values', a
   await expect(page.getByRole('button', { name: 'Preview steps' })).toBeHidden();
 
   await record.click();
+  const stop = page.getByRole('button', { name: 'Stop recording', exact: true });
+  await expect(stop).toHaveAttribute('title', 'Stop recording');
+  await expect(stop.locator('svg[aria-hidden="true"] rect')).toHaveCount(1);
+  await expect(stop).toBeFocused();
   await open.click();
   await expect(field).toBeFocused();
   await field.pressSequentially('typed-secret');
@@ -38,7 +44,7 @@ test('reviews an opt-in modal dismissal trace without recording typed values', a
   await expect(dialog).toBeHidden();
   await frame.getByRole('link', { name: 'Domain registry' }).click();
   await frame.getByRole('link', { name: 'example.com?token=fixture-secret' }).click();
-  await page.getByRole('button', { name: 'Stop recording', exact: true }).click();
+  await stop.click();
   const draft = page.getByRole('dialog', { name: 'New live pin' });
   await draft.getByText(/^Recording 1 · /).click();
   await expect(draft.getByRole('listitem')).toContainText([

@@ -1010,7 +1010,10 @@
     if (!stepRecording && recordStepsButton.parentNode !== recordingPanelClose.parentNode) recordingPanelClose.before(recordStepsButton);
     recordStepsButton.hidden = !stepRecording && (state.mode !== 'navigate' || !!targetEdit || draftStepRecordings.length > 0);
     recordStepsButton.disabled = !stepRecording && !state.agentReady;
-    recordStepsButton.textContent = stepRecording ? 'Stop recording' : 'Record steps';
+    var label = stepRecording ? 'Stop recording' : 'Record steps';
+    recordStepsButton.title = label;
+    recordStepsButton.setAttribute('aria-label', label);
+    recordStepsButton.innerHTML = stepRecording ? window.hunkyard.icons.ICON_STOP : window.hunkyard.icons.ICON_RECORD;
     recordStepsButton.toggleAttribute('data-recording', !!stepRecording);
   }
 
@@ -1033,6 +1036,7 @@
     }
     syncStepRecording();
     updateStepRecordingControl();
+    recordStepsButton.focus();
     announce('Recording steps');
   }
 
@@ -2206,7 +2210,8 @@
     });
     var record = row.querySelector('[data-record-more]');
     var full = draftStepRecordings.length >= MAX_STEP_RECORDINGS;
-    record.textContent = full ? 'Recording limit reached' : draftStepRecordings.length ? 'Record more' : 'Record steps';
+    var recordLabel = full ? 'Recording limit reached' : draftStepRecordings.length ? 'Record more' : 'Record steps';
+    record.innerHTML = window.hunkyard.icons.ICON_RECORD + recordLabel;
     record.disabled = saving || !state.agentReady || full;
     row.hidden = !!composerAnchor && !draftStepRecordings.length;
     updateStepRecordingControl();

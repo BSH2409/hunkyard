@@ -323,9 +323,10 @@ to the captured layout when the review viewport changes.
 
 ## Recording steps
 
-In Browse mode, choose **Record steps** in Comments and reproduce the issue.
-Choose **Stop recording** in the review toolbar when you finish. The capture
-also stops after 30 seconds, after 50 steps, or when you leave Browse.
+In Browse mode, choose the circular **Record steps** button in Comments and
+reproduce the issue. Choose the square **Stop recording** button in the review
+toolbar when you finish. Capture also stops after 30 seconds, after 50 steps,
+or when you leave Browse.
 
 A recording with steps opens a comment draft. Expand the recording to
 review its clicks, focus changes, Tab, Enter, Escape, and page changes.
