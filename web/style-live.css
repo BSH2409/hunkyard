@@ -117,6 +117,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 4px;
   min-width: 32px;
   min-height: 32px;
 }
@@ -202,7 +203,33 @@
    index.html template inlines `style="display:none"` on commentNavGroup
    for code-review boot. Override here so the navbar comments-panel toggle
    + count badge render in live mode. */
-.hunkyard-mode-live #commentNavGroup { display: inline-flex !important; }
+.hunkyard-mode-live #commentNavGroup { display: none !important; }
+.hunkyard-live-comments-edge { position: relative; flex: 0 0 0; z-index: 86; }
+.hunkyard-live-comments-edge #commentCount {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  min-width: 36px;
+  min-height: 36px;
+  background: var(--hunkyard-editor-bg);
+  border: 1px solid var(--hunkyard-border);
+  border-radius: var(--hunkyard-r-sm) 0 0 var(--hunkyard-r-sm);
+}
+.hunkyard-live-comments-edge #commentCount svg { transform: rotate(90deg); }
+.hunkyard-live-comments-edge #commentCount[aria-expanded="true"] svg { transform: rotate(-90deg); }
+.hunkyard-mode-live .comments-panel-count-badge {
+  background: var(--hunkyard-brand-subtle);
+  color: var(--hunkyard-brand);
+  border: 1px solid var(--hunkyard-border);
+  font-weight: 600;
+}
+.hunkyard-mode-live .comments-panel-expand-all {
+  padding: 4px 8px;
+  border: 1px solid var(--hunkyard-border);
+  border-radius: var(--hunkyard-r-sm);
+  background: var(--hunkyard-editor-bg-elevated);
+  text-decoration: none;
+}
 /* Hide the prev/next nav arrows in live mode — live pins don't have
    the same in-document navigation flow. Keep only the count toggle. */
 .hunkyard-mode-live #commentNavGroup #commentNavPrev,
@@ -873,6 +900,37 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
 .hunkyard-live-comparison-images { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 16px; }
 .hunkyard-live-comparison figure { min-width: 0; margin: 0; }
 .hunkyard-live-area-evidence { padding: 16px; }
+.hunkyard-live-evidence-preview {
+  position: relative;
+  display: block;
+  width: calc(100% - 28px);
+  padding: 0;
+  overflow: hidden;
+}
+.hunkyard-live-evidence-preview img {
+  display: block;
+  width: 100%;
+  height: 112px;
+  object-fit: contain;
+}
+.hunkyard-live-evidence-eye {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--hunkyard-editor-fg);
+  background: var(--hunkyard-editor-bg);
+  border: 1px solid var(--hunkyard-border);
+  border-radius: var(--hunkyard-r-sm);
+}
+[data-live-shortcut] kbd {
+  margin-inline-start: 4px;
+  color: var(--hunkyard-editor-fg-muted);
+  font-size: 10px;
+}
 .hunkyard-live-comparison figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-bottom: 8px; }
 .hunkyard-live-comparison figcaption span { color: var(--hunkyard-editor-fg-muted); font-size: 12px; }
 .hunkyard-live-comparison img { max-width: 100%; height: auto; border: 1px solid var(--hunkyard-border); }
@@ -1006,6 +1064,16 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
     flex-shrink: 0;
     overflow-y: auto;
   }
+  .hunkyard-live-comments-edge #commentCount {
+    top: auto;
+    bottom: 4px;
+    right: 4px;
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: var(--hunkyard-r-sm);
+  }
+  .hunkyard-live-comments-edge #commentCount svg { transform: rotate(180deg); }
+  .hunkyard-live-comments-edge #commentCount[aria-expanded="true"] svg { transform: none; }
   .hunkyard-mode-live .comments-panel-hidden { display: none !important; }
   .comments-panel:has(.hunkyard-live-composer-host:not([hidden]) .hunkyard-live-draft-steps:not([hidden])) .comments-panel-header-row2,
   .comments-panel:has(.hunkyard-live-composer-host:not([hidden]) .hunkyard-live-draft-steps:not([hidden])) .comments-panel-body {
@@ -1086,5 +1154,6 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
     min-width: 44px;
     padding-inline: 7px;
   }
-  .hunkyard-mode-live #liveModeToggle kbd { display: none; }
+  .hunkyard-mode-live #liveModeToggle kbd,
+  .hunkyard-mode-live .hunkyard-live-step-control kbd { display: none; }
 }

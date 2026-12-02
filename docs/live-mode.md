@@ -245,9 +245,10 @@ In Comments, use **Search threads** to find a pin by number (for example,
 to threads with a target on the page you're viewing. If a thread started on
 another page, opening its card focuses the target on the current page.
 
-Use **Hide markers** in the Comments header to clear the numbered markers
-from the page. You can still open threads from the sidebar or a link, and
-leave new comments. Your browser remembers the toggle across reloads.
+Markers are visible by default in each review. **Hide markers** clears them
+from the page while keeping thread links and commenting available. The
+browser remembers that choice for the current review. Use the button at the
+edge of the Comments panel to collapse or reopen it.
 
 In **Browse**, overlapping markers display a count. Open the count to choose
 a thread or target. Use Tab and Enter to select it, or Escape to return focus
@@ -316,17 +317,16 @@ or pick two corners with a mouse or touch. From the keyboard, use the arrow
 keys to move the cursor and Enter to mark each corner. Hold Shift for larger
 steps. Escape cancels and restores the previous interaction mode.
 
-An area comment records the rectangle, viewport and scroll position. **View
-area** reopens the boxed screenshot and its original CSS-pixel bounds. If
-the screenshot failed, the bounds remain available. The evidence stays tied
+An area comment records the rectangle, viewport and scroll position. The eye
+button on its attachment opens the boxed viewport screenshot and its original
+CSS-pixel bounds. If the screenshot failed, the bounds remain available. The evidence stays tied
 to the captured layout when the review viewport changes.
 
 ## Recording steps
 
-In Browse mode, choose the circular **Record steps** button in Comments and
-reproduce the issue. Choose the square **Stop recording** button in the review
-toolbar when you finish. Capture also stops after 30 seconds, after 50 steps,
-or when you leave Browse.
+In Browse mode, choose **Record** in the review toolbar and reproduce the
+issue. Choose **Stop** in the same place when you finish. Capture also stops
+after 30 seconds, after 50 steps, or when you leave Browse.
 
 A recording with steps opens a comment draft. Expand the recording to
 review its clicks, focus changes, Tab, Enter, Escape, and page changes.
@@ -339,6 +339,13 @@ Use **Record more** to add up to four recordings to one comment. Remove a
 recording independently before saving. Unsaved recordings stay in the tab
 and are cleared when you cancel the draft or reload. Saving keeps the
 recordings with the pin, and publishing includes them in agent feedback.
+
+## Keyboard shortcuts
+
+Press **R** to start or stop recording, **A** for Area and **P** for Comment
+mode. **Shift+C** toggles Comments, **/** focuses thread search, **U** opens
+the next unread thread, and **M** toggles markers. Press **?** to view, change,
+or disable bindings in Settings.
 
 ## Comparing visual evidence
 

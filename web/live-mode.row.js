@@ -466,6 +466,19 @@
       compare.className = 'btn btn-sm hunkyard-live-compare-btn';
       compare.dataset.pinId = commentId;
       compare.textContent = c.dom_anchor && c.dom_anchor.area ? 'View area' : 'Compare with current';
+      if (c.dom_anchor && c.dom_anchor.area && c.pin_screenshot && c.pin_screenshot.file) {
+        compare.classList.add('hunkyard-live-evidence-preview');
+        compare.setAttribute('aria-label', 'View area');
+        compare.title = 'View area';
+        var screenshot = document.createElement('img');
+        screenshot.src = '/api/attachments/' + encodeURIComponent(c.pin_screenshot.file);
+        screenshot.alt = '';
+        screenshot.loading = 'lazy';
+        var eye = document.createElement('span');
+        eye.className = 'hunkyard-live-evidence-eye';
+        eye.innerHTML = window.hunkyard.icons.ICON_EYE;
+        compare.replaceChildren(screenshot, eye);
+      }
       parts.card.appendChild(compare);
     }
     if (c.dom_anchor && !c.resolved && c.pin_status === 'outdated') {

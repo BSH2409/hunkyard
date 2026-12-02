@@ -13,6 +13,11 @@ test('hides markers across routes and reloads while keeping review actions avail
     pathname: '/dashboard', css_selector: '#dash-title', tag_chain: ['H1'],
   });
   await waitForAgentReady(page);
+  await page.evaluate(() => {
+    const { hunkyard } = window as unknown as { hunkyard: { shared: { setSetting: (key: string, value: boolean) => void } } };
+    hunkyard.shared.setSetting('live_hideMarkers', true);
+  });
+  await page.reload();
   const toggle = page.getByRole('button', { name: 'Hide markers', exact: true });
   const marks = getIframe(page).locator('.hunkyard-live-marker');
   await expect(marks).toBeVisible();

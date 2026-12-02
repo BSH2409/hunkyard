@@ -23,7 +23,8 @@ test('reviews an opt-in modal dismissal trace without recording typed values', a
   const field = frame.locator('#private-field');
   const record = page.getByRole('button', { name: 'Record steps', exact: true });
   await expect(record).toBeInViewport({ ratio: 1 });
-  await expect(record).toHaveAttribute('title', 'Record steps');
+  await expect(record).toHaveText('RecordR');
+  await expect(record).toHaveAttribute('title', 'Record steps (R)');
   await expect(record.locator('svg[aria-hidden="true"] circle')).toHaveCount(1);
 
   await open.click();
@@ -34,9 +35,10 @@ test('reviews an opt-in modal dismissal trace without recording typed values', a
 
   await record.click();
   const stop = page.getByRole('button', { name: 'Stop recording', exact: true });
-  await expect(stop).toHaveAttribute('title', 'Stop recording');
+  await expect(stop).toHaveAttribute('title', 'Stop recording (R)');
   await expect(stop.locator('svg[aria-hidden="true"] rect')).toHaveCount(1);
   await expect(stop).toBeFocused();
+  await expect(stop).toHaveText('StopR');
   await open.click();
   await expect(field).toBeFocused();
   await field.pressSequentially('typed-secret');

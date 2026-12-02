@@ -41,4 +41,32 @@ test.describe('Settings shortcuts — Live and Preview controller', () => {
     await page.locator('.settings-tab[data-tab="shortcuts"]').click();
     await page.locator('.shortcut-reset-all').click();
   });
+
+  test('shows and runs the Live shortcuts from the review and its iframe', async ({ page }) => {
+    const area = page.getByRole('button', { name: 'Area', exact: true });
+    await expect(area).toBeEnabled();
+    await expect(area).toHaveAttribute('aria-keyshortcuts', 'a');
+    await page.keyboard.press('a');
+    await expect(area).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
+    await expect(area).toHaveAttribute('aria-pressed', 'false');
+    const sidebar = page.locator('#commentCount');
+    await page.keyboard.press('Shift+C');
+    await expect(sidebar).toHaveAttribute('aria-expanded', 'false');
+    await page.keyboard.press('/');
+    const search = page.getByRole('searchbox', { name: 'Search threads' });
+    await expect(search).toBeFocused();
+    await search.press('r');
+    await expect(page.getByRole('button', { name: 'Stop recording' })).toBeHidden();
+    await sidebar.focus();
+    await page.keyboard.press('m');
+    await expect(page.getByRole('button', { name: 'Hide markers' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Browse', exact: true }).click();
+    const target = getIframe(page).locator('#primary-btn');
+    await target.press('r');
+    const stop = page.getByRole('button', { name: 'Stop recording' });
+    await expect(stop).toHaveAttribute('aria-keyshortcuts', 'r');
+    await page.keyboard.press('r');
+    await expect(stop).toBeHidden();
+  });
 });

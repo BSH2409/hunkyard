@@ -531,7 +531,10 @@
       else panel.classList.add('comments-panel-hidden');
       state.commentsPanelOpen = !!open;
       var toggle = document.getElementById('commentCount');
-      if (toggle) toggle.setAttribute('aria-expanded', String(state.commentsPanelOpen));
+      if (toggle) {
+        toggle.setAttribute('aria-expanded', String(state.commentsPanelOpen));
+        toggle.setAttribute('aria-label', open ? 'Collapse comments panel' : 'Expand comments panel');
+      }
     }
 
     function updateUnresolvedBadge() {
@@ -571,6 +574,7 @@
         threadFilters.innerHTML = '<input class="review-search-input" type="search" aria-label="Search threads" placeholder="Search threads" autocomplete="off">' +
           '<label><input type="checkbox"> Current page</label>';
         threadSearch = threadFilters.querySelector('input[type="search"]');
+        threadSearch.dataset.liveShortcut = 'search_live_threads';
         currentPageFilter = threadFilters.querySelector('input[type="checkbox"]');
         threadSearch.addEventListener('input', refreshPanel);
         currentPageFilter.addEventListener('change', refreshPanel);
@@ -582,6 +586,7 @@
           '<button type="button" class="btn btn-sm" disabled>Next unread</button>';
         unreadFilter = unreadControls.querySelector('input');
         nextUnreadButton = unreadControls.querySelector('button');
+        nextUnreadButton.dataset.liveShortcut = 'next_unread_live_thread';
         unreadFilter.addEventListener('change', function () {
           readingThreadId = null;
           refreshPanel();
@@ -665,7 +670,6 @@
     // live mode keeps its own preference distinct from code review.
     function installCommentsPanelToggle() {
       var btn = document.getElementById('commentCount');
-      var closeBtn = document.querySelector('.comments-panel-close');
       var openSetting = (shared && shared.getSetting)
         ? shared.getSetting('live_commentsPanelOpen', true)
         : true;
@@ -682,18 +686,6 @@
       if (btn) {
         btn.setAttribute('aria-controls', 'commentsPanel');
         btn.addEventListener('click', function () { toggle(); });
-        btn.addEventListener('keydown', function (e) {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }
-        });
-      }
-      if (closeBtn) {
-        closeBtn.addEventListener('click', function () {
-          applyCommentsPanelOpen(false);
-          if (btn) btn.focus();
-          if (shared && shared.setSetting) {
-            try { shared.setSetting('live_commentsPanelOpen', false); } catch (_) {}
-          }
-        });
       }
       updateUnresolvedBadge();
     }

@@ -139,6 +139,30 @@
     return binding.length === 1 && /^[a-z]$/i.test(binding) ? binding.toUpperCase() : binding;
   }
 
+  function updateLiveShortcutHints() {
+    var shortcuts = window.hunkyard.shortcuts;
+    if (!shortcuts) return;
+    document.querySelectorAll('[data-live-shortcut]').forEach(function (control) {
+      var binding = shortcuts.getBinding(control.dataset.liveShortcut);
+      var label = control.getAttribute('aria-label') || control.firstChild.textContent.trim();
+      var hint = pinShortcutLabel(binding);
+      control.title = label + (hint ? ' (' + hint + ')' : '');
+      if (binding) control.setAttribute('aria-keyshortcuts', binding);
+      else control.removeAttribute('aria-keyshortcuts');
+      if (control.tagName === 'INPUT') {
+        control.placeholder = control.title;
+        return;
+      }
+      var key = control.querySelector('kbd');
+      if (!key && hint) {
+        key = document.createElement('kbd');
+        key.setAttribute('aria-hidden', 'true');
+        control.appendChild(key);
+      }
+      if (key) { key.textContent = hint; key.hidden = !hint; }
+    });
+  }
+
   // Resilient session poll: delegates to the shared base poll, which
   // handles the 503-until-SetSession-completes window. Cap matches the
   // historical 60 * 250ms = 15s budget; the prior implementation used
@@ -216,7 +240,7 @@
       md.innerHTML =
         '<button type="button" class="toggle-btn" data-mode="navigate" aria-pressed="false">Browse</button>' +
         '<button type="button" class="toggle-btn active" data-mode="pin" disabled title="Loading…" aria-pressed="true" aria-label="Comment mode"><kbd id="liveModeShortcut"></kbd><span>Comment</span></button>' +
-        '<button type="button" class="toggle-btn" data-mode="area" disabled aria-pressed="false">Area</button>';
+        '<button type="button" class="toggle-btn" data-mode="area" data-live-shortcut="toggle_area_mode" disabled aria-pressed="false">Area</button>';
 
       // Connection status chip (connecting / unavailable only — ready is silent).
       var connStatus = document.createElement('div');
@@ -324,6 +348,17 @@
       if (resizerEl) mainLayout.insertBefore(pane, resizerEl);
       else if (commentsPanelEl) mainLayout.insertBefore(pane, commentsPanelEl);
       else mainLayout.appendChild(pane);
+      var commentsToggle = document.getElementById('commentCount');
+      if (commentsToggle && commentsPanelEl) {
+        var edge = document.createElement('div');
+        edge.className = 'hunkyard-live-comments-edge';
+        commentsToggle.dataset.liveShortcut = 'toggle_comments';
+        commentsToggle.querySelector('svg').remove();
+        commentsToggle.insertAdjacentHTML('afterbegin', window.hunkyard.icons.ICON_CHEVRON);
+        edge.appendChild(commentsToggle);
+        pane.after(edge);
+        commentsPanelEl.querySelector('.comments-panel-close').remove();
+      }
     }
 
     // --- Live region for a11y ---
@@ -589,6 +624,7 @@
   }
 
   function updateModeHint() {
+    updateLiveShortcutHints();
     var hint = document.getElementById('liveModeHint');
     var body = document.getElementById('liveModeHintBody');
     var key = document.getElementById('liveModeShortcut');
@@ -965,22 +1001,25 @@
   });
   registerPanelRefresh(function () { if (panelCtl) panelCtl.renderCommentsPanel(); });
   registerPanelRefresh(function () { if (panelCtl) panelCtl.updateUnresolvedBadge(); });
+  registerPanelRefresh(updateLiveShortcutHints);
   registerInstaller(function installMarkerVisibility() {
-    state.markersHidden = !!(shared && shared.getSetting && shared.getSetting('live_hideMarkers', false));
-    var close = els.commentsPanel && els.commentsPanel.querySelector('.comments-panel-close');
-    if (!close) return;
+    var markerSetting = 'hunkyard:hide-live-markers:' + state.session.session_key;
+    try { state.markersHidden = localStorage.getItem(markerSetting) === 'true'; } catch (_) { state.markersHidden = false; }
+    var actions = els.commentsPanel && els.commentsPanel.querySelector('.comments-panel-header-actions');
+    if (!actions) return;
     var toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'btn btn-sm hunkyard-live-markers-toggle';
     toggle.textContent = 'Hide markers';
+    toggle.dataset.liveShortcut = 'toggle_live_markers';
     toggle.setAttribute('aria-pressed', String(state.markersHidden));
     toggle.addEventListener('click', function () {
       state.markersHidden = !state.markersHidden;
       toggle.setAttribute('aria-pressed', String(state.markersHidden));
-      if (shared && shared.setSetting) shared.setSetting('live_hideMarkers', state.markersHidden);
+      try { localStorage.setItem(markerSetting, String(state.markersHidden)); } catch (_) {}
       pushPinsToAgent();
     });
-    close.before(toggle);
+    actions.appendChild(toggle);
   });
   registerInstaller(function installPanel() { refreshPanel(); });
   registerInstaller(function installFilterPillAndExpandAll() {
@@ -1000,20 +1039,18 @@
   var stepRecordingID = 0;
   var stepRecordingTimer;
   var recordStepsButton;
-  var recordingPanelClose;
 
   var MAX_STEP_RECORDINGS = 4;
 
   function updateStepRecordingControl() {
     if (!recordStepsButton) return;
-    if (stepRecording && recordStepsButton.parentNode !== els.modeToggle.parentNode) els.modeToggle.after(recordStepsButton);
-    if (!stepRecording && recordStepsButton.parentNode !== recordingPanelClose.parentNode) recordingPanelClose.before(recordStepsButton);
     recordStepsButton.hidden = !stepRecording && (state.mode !== 'navigate' || !!targetEdit || draftStepRecordings.length > 0);
     recordStepsButton.disabled = !stepRecording && !state.agentReady;
     var label = stepRecording ? 'Stop recording' : 'Record steps';
     recordStepsButton.title = label;
     recordStepsButton.setAttribute('aria-label', label);
-    recordStepsButton.innerHTML = stepRecording ? window.hunkyard.icons.ICON_STOP : window.hunkyard.icons.ICON_RECORD;
+    recordStepsButton.innerHTML = stepRecording ? window.hunkyard.icons.ICON_STOP + 'Stop' : window.hunkyard.icons.ICON_RECORD + 'Record';
+    updateLiveShortcutHints();
     recordStepsButton.toggleAttribute('data-recording', !!stepRecording);
   }
 
@@ -1089,12 +1126,12 @@
   }
 
   registerInstaller(function installStepRecording() {
-    recordingPanelClose = els.commentsPanel && els.commentsPanel.querySelector('.comments-panel-close');
-    if (!els.modeToggle || !recordingPanelClose) return;
+    if (!els.modeToggle) return;
     recordStepsButton = document.createElement('button');
     recordStepsButton.type = 'button';
     recordStepsButton.className = 'btn btn-sm hunkyard-live-step-control';
-    recordingPanelClose.before(recordStepsButton);
+    recordStepsButton.dataset.liveShortcut = 'toggle_step_recording';
+    els.modeToggle.after(recordStepsButton);
     recordStepsButton.addEventListener('click', function () {
       if (stepRecording) finishStepRecording(true);
       else startStepRecording();
@@ -2367,6 +2404,7 @@
   }
 
   function onCommentsPanelToggled(open) {
+    updateLiveShortcutHints();
     if (!open || !window.matchMedia('(max-width: 900px)').matches) return;
     if (draftPickerHidPanel) cancelDraftTargetPicking();
     else if (targetEdit) focusTargetEditorAction();
@@ -3121,9 +3159,37 @@
       return;
     }
     var shortcuts = window.hunkyard && window.hunkyard.shortcuts;
-    if (!shortcuts || !shortcuts.actionForEvent ||
-        shortcuts.actionForEvent(event, 'live') !== 'toggle_pin_mode') return;
-    setMode(state.mode === 'pin' ? 'navigate' : 'pin');
+    if (!shortcuts || state.focusInInput || document.querySelector('dialog[open]') ||
+        (state.settingsOverlay && state.settingsOverlay.isOpen())) return;
+    var action = shortcuts.actionForEvent(event, 'live');
+    if (action === 'toggle_pin_mode') setMode(state.mode === 'pin' ? 'navigate' : 'pin');
+    else invokeLiveShortcut(action);
+  }
+
+  function invokeLiveShortcut(action) {
+    if (action === 'toggle_step_recording') {
+      if (stepRecording) finishStepRecording(true);
+      else if (!state.agentReady || targetEdit || draftStepRecordings.length >= MAX_STEP_RECORDINGS ||
+          (composerInFlight && composerInFlight.busy())) return false;
+      else startStepRecording();
+      return true;
+    }
+    var selector = {
+      toggle_area_mode: '#liveModeToggle [data-mode="area"]',
+      toggle_comments: '#commentCount',
+      toggle_live_markers: '.hunkyard-live-markers-toggle',
+      search_live_threads: '[data-live-shortcut="search_live_threads"]',
+      next_unread_live_thread: '[data-live-shortcut="next_unread_live_thread"]',
+    }[action];
+    var control = selector && document.querySelector(selector);
+    if (!control || control.disabled) return false;
+    if (action === 'search_live_threads' || action === 'next_unread_live_thread') {
+      if (!state.commentsPanelOpen) document.getElementById('commentCount').click();
+      if (!control.getClientRects().length) return false;
+    }
+    if (action === 'search_live_threads') control.focus();
+    else control.click();
+    return true;
   }
 
   // ============================================================
@@ -3525,7 +3591,7 @@
   document.addEventListener('keydown', function (ev) {
     var t = ev.target;
     var localFocus = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || (t.isContentEditable));
-    if (localFocus) return;
+    if (localFocus || document.querySelector('dialog[open]')) return;
     var sc = window.hunkyard && window.hunkyard.live && window.hunkyard.live.shortcut;
     if (!sc) return;
     sc.handleShortcut(ev, {
@@ -3535,6 +3601,7 @@
         var shortcuts = window.hunkyard && window.hunkyard.shortcuts;
         return shortcuts ? shortcuts.actionForEvent(event, 'live') : '';
       },
+      invokeAction: invokeLiveShortcut,
       getMode: function () { return state.mode; },
       setMode: function (m) { setMode(m); },
       toggleShortcuts: function () {

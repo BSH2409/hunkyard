@@ -51,10 +51,15 @@
     ]},
     { label: 'Live', section: 'live', shortcuts: [
       { id: 'toggle_pin_mode', binding: 'p', action: 'Toggle pin mode', modes: LIVE_ONLY },
+      { id: 'toggle_area_mode', binding: 'a', action: 'Toggle area selection', modes: LIVE_ONLY },
+      { id: 'toggle_step_recording', binding: 'r', action: 'Start or stop recording', modes: LIVE_ONLY },
+      { id: 'search_live_threads', binding: '/', action: 'Search threads', modes: LIVE_ONLY },
+      { id: 'next_unread_live_thread', binding: 'u', action: 'Next unread thread', modes: LIVE_ONLY },
+      { id: 'toggle_live_markers', binding: 'm', action: 'Show or hide markers', modes: LIVE_ONLY },
     ]},
     { label: 'View', section: 'general', shortcuts: [
       { id: 'toggle_file_tree', binding: 'b', action: 'Toggle sidebar (file tree / story chapters)', modes: CODE_REVIEW_ONLY },
-      { id: 'toggle_comments', binding: 'Shift+C', action: 'Toggle comments panel', modes: CODE_REVIEW_ONLY },
+      { id: 'toggle_comments', binding: 'Shift+C', action: 'Toggle comments panel', modes: BOTH },
       { id: 'toggle_toc', binding: 't', action: 'Toggle table of contents', mode: 'file mode', modes: CODE_REVIEW_ONLY },
       { id: 'toggle_resolved', binding: 'h', action: 'Toggle hide resolved', modes: CODE_REVIEW_ONLY },
       { binding: 'Cmd/Ctrl+F', action: 'Find in diff (press again for the browser\'s find)', modes: CODE_REVIEW_ONLY, fixed: true },

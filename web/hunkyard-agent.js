@@ -144,12 +144,12 @@
     var viewport = { width: window.innerWidth, height: window.innerHeight,
       scroll_x: Math.round(window.scrollX), scroll_y: Math.round(window.scrollY) };
     var capture = window.hunkyard.agent.capture;
-    var context = capture && capture.areaCaptureContext(bounds, document, window);
+    var scroller = capture && capture.areaScrollContainer(bounds, document, window);
     var area = { bounds: bounds, scroll_x: viewport.scroll_x, scroll_y: viewport.scroll_y };
-    if (context && context.target !== document.documentElement) {
+    if (scroller) {
       area.scroll_container = {
-        selector: utils.cssSelectorFor(context.target, utils.findAnchorRoot(context.target)),
-        scroll_x: Math.round(context.target.scrollLeft), scroll_y: Math.round(context.target.scrollTop),
+        selector: utils.cssSelectorFor(scroller, utils.findAnchorRoot(scroller)),
+        scroll_x: Math.round(scroller.scrollLeft), scroll_y: Math.round(scroller.scrollTop),
       };
     }
     var selectionId = 'area_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
@@ -158,7 +158,7 @@
       dom_anchor: { pathname: window.location.pathname, route_variant: window.location.search + window.location.hash,
         css_selector: '', tag_chain: [], outer_html: '', viewport_width: viewport.width, viewport_height: viewport.height, area: area },
     });
-    capturePinScreenshot(selectionId, null, context, viewport);
+    capturePinScreenshot(selectionId, null, bounds, viewport);
   }
 
   // Interaction inside the app keeps the review from pausing. The parent

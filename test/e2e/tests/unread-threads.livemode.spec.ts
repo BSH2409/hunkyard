@@ -60,7 +60,8 @@ test('tracks agent replies across pages and reloads while leaving reviewer repli
   await expect(next).toBeDisabled();
   await currentPage.uncheck();
   await expect(next).toBeEnabled();
-  await next.press('Enter');
+  await expect(next).toHaveAttribute('aria-keyshortcuts', 'u');
+  await next.press('u');
   await expect(page.locator('#liveRouteName')).toHaveText('/dashboard');
   await expect(dashboardCard.getByText('The dashboard heading is fixed.', { exact: true })).toBeVisible();
   await expect(dashboardCard).toBeFocused();

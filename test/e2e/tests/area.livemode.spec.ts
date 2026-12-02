@@ -26,7 +26,9 @@ test('draws an area over elements and whitespace and reopens its captured eviden
   expect(pin.dom_anchor.css_selector).toBe('');
   expect(pin.pin_screenshot.marker_rect).toEqual(pin.dom_anchor.area.bounds);
   await setViewportPreset(page, 'mobile');
-  await page.getByRole('button', { name: 'View area', exact: true }).click();
+  const attachment = page.getByRole('button', { name: 'View area', exact: true });
+  await expect(attachment.locator('.hunkyard-live-evidence-eye svg')).toBeVisible();
+  await attachment.click();
   const evidence = page.getByRole('dialog', { name: 'Area evidence' });
   await expect(evidence.getByRole('img', { name: 'Captured review area' })).toBeVisible();
   await expect(evidence.getByRole('img', { name: 'Captured review area' }))
@@ -79,6 +81,38 @@ test('supports keyboard corners, restores Browse on Escape, and keeps bounds if 
   await expect(evidence.getByText(/Screenshot unavailable/)).toBeVisible();
 });
 
+test('captures the visible pixels of a fixed header on a scrolled page', async ({ page, request }) => {
+  await waitForAgentReady(page);
+  const app = getIframe(page);
+  await app.locator('body').evaluate(body => {
+    body.style.minHeight = '2400px';
+    const header = document.createElement('div');
+    header.style.cssText = 'position:fixed;inset:0 0 auto;height:120px;background:#b026ff';
+    body.appendChild(header);
+    window.scrollTo(0, 640);
+  });
+  await expect.poll(() => app.locator('body').evaluate(() => window.scrollY)).toBe(640);
+  await page.getByRole('button', { name: 'Area', exact: true }).click();
+  const picker = app.locator('.hunkyard-area-picker');
+  await picker.click({ position: { x: 28, y: 28 } });
+  await picker.click({ position: { x: 180, y: 90 } });
+  await page.getByRole('textbox', { name: 'Live comment' }).fill('Check the fixed header.');
+  await page.getByRole('button', { name: 'Comment', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'View area' })).toBeVisible();
+  const [pin] = await (await request.get('/api/file/comments?path=%2F')).json();
+  expect(pin.dom_anchor.area.scroll_y).toBe(640);
+  expect(pin.pin_screenshot.marker_rect).toEqual(pin.dom_anchor.area.bounds);
+  const pixel = await page.evaluate(async shot => {
+    const response = await fetch('/api/attachments/' + shot.file);
+    const image = await createImageBitmap(await response.blob());
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, -100, -60);
+    return Array.from(context.getImageData(0, 0, 1, 1).data);
+  }, pin.pin_screenshot);
+  expect(pixel).toEqual([176, 38, 255, 255]);
+});
+
 test.describe('touch area drawing', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
 
@@ -110,7 +144,7 @@ test.describe('touch area drawing', () => {
       bounds: { x: 35, y: 75, width: 165, height: 70 },
       scroll_container: expect.objectContaining({ selector: '#area-scroll-panel', scroll_y: 96 }),
     }));
-    expect(pin.pin_screenshot.marker_rect).toEqual({ x: 15, y: 111, width: 165, height: 70 });
+    expect(pin.pin_screenshot.marker_rect).toEqual(pin.dom_anchor.area.bounds);
     await expect(app.locator('#area-scroll-panel')).toHaveJSProperty('scrollTop', 96);
   });
 });
