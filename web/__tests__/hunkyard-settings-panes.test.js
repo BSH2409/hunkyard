@@ -546,7 +546,7 @@ test('renderShortcutsPane: live mode omits code-review-only shortcuts', () => {
   // wires it up via live-mode.shortcut.handleShortcut.
   assert.match(html, /Finish review/);
   assert.match(html, /Shift<\/kbd>\+<kbd>F/);
-  assert.doesNotMatch(html, /Toggle comments panel/);
+  assert.match(html, /Toggle comments panel/);
   assert.doesNotMatch(html, /Switch scope/);
   assert.doesNotMatch(html, /Next story chapter/);
   assert.doesNotMatch(html, /Story prologue/);

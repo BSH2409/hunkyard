@@ -988,6 +988,7 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   object-fit: contain;
 }
 .hunkyard-live-thumbnail-crop {
+  --thumbnail-aspect: 1;
   display: block;
   position: relative;
   width: min(100%, calc((var(--thumbnail-height) - 2px) * var(--thumbnail-aspect)));

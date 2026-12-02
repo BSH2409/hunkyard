@@ -467,6 +467,13 @@
             wrapper = existing.wrapper;
           } else {
             wrapper = buildPinCard(c, cardDeps);
+            if (existing) {
+              var oldRecordings = existing.wrapper.querySelectorAll('.hunkyard-live-saved-steps');
+              wrapper.querySelectorAll('.hunkyard-live-saved-steps').forEach(function (recording, index) {
+                var oldRecording = oldRecordings[index];
+                if (oldRecording && oldRecording.open && oldRecording.textContent === recording.textContent) recording.open = true;
+              });
+            }
             if (deps.isEditingTargets && deps.isEditingTargets(c.id)) {
               if (existing && existing.wrapper.contains(document.activeElement)) targetEditorFocus = document.activeElement;
               deps.mountTargetEditor(wrapper.querySelector('.comment-card'));

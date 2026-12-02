@@ -50,7 +50,7 @@
     },
     {
       "path": "web/live-mode.js",
-      "gzipBytes": 31000
+      "gzipBytes": 42000
     },
     {
       "path": "web/style.css",
@@ -61,7 +61,7 @@
   "globs": [
     {
       "pattern": "web/hunkyard-*.js",
-      "gzipBytes": 138000,
+      "gzipBytes": 141000,
       "note": "Shared review modules, including the review room and code references."
     }
   ],

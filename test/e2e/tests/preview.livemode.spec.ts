@@ -240,7 +240,7 @@ test('opens overlapping markers from the preview iframe', async ({ page, playwri
   }
 });
 
-test('records and attaches explicit Browse steps in HTML Preview', async ({ page }) => {
+test('records and attaches explicit Browse steps in HTML Preview', async ({ page, playwright }) => {
   await page.goto(url + '/preview');
   await expect(page.getByRole('button', { name: 'Area', exact: true })).toBeEnabled();
   await exitPinMode(page);
@@ -251,10 +251,27 @@ test('records and attaches explicit Browse steps in HTML Preview', async ({ page
   await draft.fill('Check the trial button.');
   await page.getByRole('button', { name: 'Choose element', exact: true }).click();
   await getIframe(page).locator('#cta').click();
+  const saved = page.waitForResponse(res => res.url().includes('/api/file/comments?') && res.request().method() === 'POST');
   await page.getByRole('button', { name: 'Comment', exact: true }).click();
-  const card = page.locator('.comment-card').filter({ hasText: 'Check the trial button.' });
-  await card.getByText('Recorded steps', { exact: true }).press('Enter');
-  await expect(card.getByText('Click · Start trial', { exact: true })).toBeVisible();
+  const response = await saved;
+  expect(response.ok()).toBe(true);
+  const pin = await response.json();
+  await expect(draft).toHaveCount(0);
+  const card = page.locator('.comment-card[data-id="' + pin.id + '"]');
+  await card.getByText('Recorded steps', { exact: true }).click();
+  const recordedStep = card.getByText('Click · Start trial', { exact: true });
+  await expect(recordedStep).toBeVisible();
+
+  const api = await playwright.request.newContext({ baseURL: url });
+  try {
+    const reviewFile = await getReviewFilePath(api);
+    await expect(() => { expect(readFileSync(reviewFile, 'utf8')).toContain(pin.id); }).toPass();
+    await appendAgentReply(reviewFile, pin.dom_anchor.pathname, pin.id, 'I reproduced the trial button click.');
+    await expect(card.getByText('I reproduced the trial button click.')).toBeVisible();
+    await expect(recordedStep).toBeVisible();
+  } finally {
+    await api.dispose();
+  }
 });
 
 test('opens mapped source and preserves the pin when its mapping disappears', async ({ page, playwright }) => {

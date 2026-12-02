@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.2.0 — 2026-12-02
+
+### Live and HTML review
+
+- Attach several elements to one comment, edit the targets in the thread, and link related threads. Draw area comments over elements or whitespace and reopen their screenshot evidence.
+- Use **Review changes** to compare a saved screenshot with a fresh capture at the same viewport. Save comparison captures by review round and share direct links to threads, individual targets, and saved captures.
+- Record steps in **Browse** and attach multiple recordings to a single comment. Recordings include visible control labels and omit typed values.
+- Search comments and replies, filter to the current page or unread replies, and move between unread threads with **U** and **Shift+U**. Collapse the Comments drawer from its edge and set an exact width from the **Custom** viewport segment.
+- Surface semantic component breadcrumbs and open mapped component sources when the app provides source hints. Published feedback includes structured targets, evidence, and recording details for the agent.
+
 ## v1.1.1 — 2026-11-30
 
 ### Preference delivery
