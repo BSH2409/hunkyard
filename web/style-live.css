@@ -1117,9 +1117,19 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   .hunkyard-live-thread-filters,
   .hunkyard-live-thread-search input,
   .hunkyard-live-unread-controls .btn { min-height: 44px; }
-  .hunkyard-mode-live .comments-filter-toggle .toggle-btn,
-  .hunkyard-live-thread-filters label { font-size: 11px; }
-  .hunkyard-mode-live .comments-filter-toggle .toggle-btn { padding-inline: 5px; }
+  .hunkyard-mode-live .comments-filter-toggle .toggle-btn {
+    font-size: 11px;
+    padding-inline: 5px;
+  }
+  .hunkyard-live-thread-filters {
+    flex: 1 1 min-content;
+    justify-content: flex-end;
+  }
+  .hunkyard-live-thread-filters label {
+    font-size: 11px;
+    white-space: normal;
+  }
+  .hunkyard-live-thread-filters input { flex: none; }
   .hunkyard-live-composer:has(.hunkyard-live-composer-thread:not([hidden])) .hunkyard-live-composer-body {
     min-height: 52px;
   }
