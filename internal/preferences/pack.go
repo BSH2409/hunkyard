@@ -1,6 +1,7 @@
 package preferences
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -131,6 +132,9 @@ type packEntry struct {
 	Emoji      string     `json:"emoji,omitempty"`
 	Lines      []string   `json:"lines,omitempty"`
 	Files      []packFile `json:"files,omitempty"`
+	// Muted lists the pack's rules the user turned off. It outlives pack
+	// updates, so a muted rule that a new version brings back stays off.
+	Muted []string `json:"muted,omitempty"`
 	// Declined marks a repository pack the user removed: session start
 	// leaves it out until the pack's content (its digest) changes.
 	Declined bool `json:"declined,omitempty"`
@@ -446,6 +450,9 @@ func (s *Store) importPack(dir string, target packTarget, dryRun bool) (packResu
 			}
 			setPackExample(r, d.example)
 			setPackTier(r, core)
+			if slices.Contains(registry.Packs[entry.Name].Muted, id) {
+				r["retired_at"] = now.UTC().Format(time.RFC3339)
+			}
 			if err := recomputeRule(r, now); err != nil {
 				return err
 			}
@@ -487,6 +494,7 @@ func (s *Store) importPack(dir string, target packTarget, dryRun bool) (packResu
 		entry.ImportedAt = now.UTC().Format(time.RFC3339)
 		entry.Rules = result.Added + result.Kept + result.Changed
 		entry.Files = files
+		entry.Muted = slices.DeleteFunc(slices.Clone(previous.Muted), func(id string) bool { return !wanted[id] })
 		registry.Packs[entry.Name] = entry
 		return s.savePackRegistry(registry)
 	})
@@ -583,6 +591,57 @@ func (s *Store) removePack(name string) (packResult, error) {
 		} else {
 			delete(registry.Packs, name)
 		}
+		return s.savePackRegistry(registry)
+	})
+	return result, err
+}
+
+// mutePackRule turns one rule of a pack off or back on. The rule is named
+// by its key in the pack, or by its rule ID.
+func (s *Store) mutePackRule(pack, key string, mute bool) (map[string]any, error) {
+	var result map[string]any
+	err := s.withGenerationLock(func() error {
+		current, err := s.loadCurrent()
+		if err != nil || current == nil {
+			return cmp.Or(err, fmt.Errorf("no team pack named %s", pack))
+		}
+		registry := s.loadPackRegistry()
+		entry, known := registry.Packs[pack]
+		if !known {
+			return fmt.Errorf("no team pack named %s", pack)
+		}
+		now := s.config.Clock()
+		rules := cloneRules(current.Rules.rules)
+		var target rule
+		for _, r := range rules {
+			if r["pack"] == pack && (r["pack_key"] == key || r["id"] == key) {
+				target = r
+			}
+		}
+		if target == nil {
+			return fmt.Errorf("pack %s has no rule %s", pack, key)
+		}
+		id := textField(target["id"])
+		_, muted := target["retired_at"]
+		result = map[string]any{"status": "unchanged", "pack": pack, "rule_id": id, "muted": muted}
+		if muted == mute {
+			return nil
+		}
+		entry.Muted = slices.DeleteFunc(entry.Muted, func(have string) bool { return have == id })
+		if mute {
+			target["retired_at"] = now.UTC().Format(time.RFC3339)
+			entry.Muted = append(entry.Muted, id)
+		} else {
+			delete(target, "retired_at")
+		}
+		target["updated_at"] = now.UTC().Format(time.RFC3339)
+		action := map[bool]string{true: "mute", false: "unmute"}[mute]
+		generationID, err := s.commitPackRules(current, rules, map[string]any{"pack": pack, "action": action})
+		if err != nil {
+			return err
+		}
+		registry.Packs[pack] = entry
+		result = map[string]any{"status": action + "d", "pack": pack, "rule_id": id, "muted": mute, "generation_id": generationID}
 		return s.savePackRegistry(registry)
 	})
 	return result, err

@@ -193,6 +193,15 @@ hunkyard preferences pack remove shared-backend --json
 
 A repository can commit its own pack under `.hunkyard/preferences-pack/`; every developer's session start imports it for that repository only, and removing the folder removes its rules. To decline a repository's pack, run `hunkyard preferences pack remove repo-…`: it stays out until the pack's content changes. `hunkyard preferences export --scope repository --to conventions.md` writes your repository rules as one markdown file to start from. To write a pack by hand, create `SKILL.md` and the `reference/<surface>.md` files, then run `hunkyard preferences pack seal DIR --name backend --version 1.0.0 --json`: it writes `pack.json` with the digest of the folder's content and reports how many bullets became rules and how many it skipped. Seal again after every edit. Pack rules follow the same rule-writing convention as your own rules (one imperative sentence, condition first, plain weight, a prohibition names its replacement); `wording` in the seal output lists the bullets that depart from it. A bullet can carry the rule's example as two indented lines under it, `prefer: …` and `avoid: …`. A bullet written `- [key] directive` gives its rule a key (lowercase letters, digits and hyphens, unique in the pack): a later version of the pack can reword that rule or move it to another surface and it stays the same rule, so whatever you set against it still applies. Bullets without a key are matched by their text. Your own rules win over the packs you install, which win over source defaults; a repository's committed pack is that repository's standard and ranks above your global rules. A pack only adds directives: it cannot change guards, hooks or configuration.
 
+#### Turning one pack rule off
+
+```bash
+hunkyard preferences pack mute shared-tidy align-rockets --json
+hunkyard preferences pack unmute shared-tidy align-rockets --json
+```
+
+Name the rule by its key in the pack or by its rule ID. A muted rule is never delivered, and it stays muted when the pack is updated, including when the new version rewords it.
+
 #### When a pack's rules load
 
 A reference file may start with a header that says when its rules load. Without one, the file is named after its surface and loads when a prompt or an edited path matches that surface.

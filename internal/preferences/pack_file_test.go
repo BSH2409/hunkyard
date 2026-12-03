@@ -215,7 +215,10 @@ func TestPackAnnouncement(t *testing.T) {
 	}
 	loaded := []rule{{"pack": "shared-tidy"}, {"pack": "shared-tidy"}, {"pack": "shared-database"}, {"pack": "shared-plain"}, {"origin": "feedback"}}
 	got := packAnnouncement(loaded, packs, "seed")
-	if want := "📐 OCD alert! 2 spaces failed inspection · 🗄️ Vault: summoned 1 constraints from the abyss"; got != want {
+	if want := "📐 OCD alert! 2 spaces failed inspection"; got != want {
+		t.Fatalf("announcement = %q, want %q", got, want)
+	}
+	if got, want := packAnnouncement(loaded[2:], packs, "seed"), "🗄️ Vault: summoned 1 constraints from the abyss"; got != want {
 		t.Fatalf("announcement = %q, want %q", got, want)
 	}
 	if got := packAnnouncement([]rule{{"origin": "feedback"}, {"pack": "shared-plain"}}, packs, "seed"); got != "" {

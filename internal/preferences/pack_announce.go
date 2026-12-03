@@ -9,15 +9,13 @@ import (
 )
 
 const (
-	// packAnnouncementLimit is how many packs one announcement names.
-	packAnnouncementLimit = 3
 	// packFlashFor is how long the status line shows the last announcement.
 	packFlashFor = 10 * time.Second
 )
 
-// packAnnouncement is the line shown when pack rules load: for each pack
-// that presents itself, its emoji and one of its status lines with the
-// number of its rules that loaded. It is empty when no such pack loaded.
+// packAnnouncement is the one line shown when pack rules load: the emoji
+// and a status line of the pack that loaded the most rules, with their
+// number. It is empty when no pack that presents itself loaded.
 func packAnnouncement(loaded []rule, packs map[string]packEntry, seed string) string {
 	counts := map[string]int{}
 	for _, r := range loaded {
@@ -35,16 +33,15 @@ func packAnnouncement(loaded []rule, packs map[string]packEntry, seed string) st
 		}
 		return names[i] < names[j]
 	})
-	parts := []string{}
-	for _, name := range names[:min(len(names), packAnnouncementLimit)] {
-		entry := packs[name]
-		line := fillCount(pickMessage(entry.Lines, seed+name), counts[name])
-		if entry.Title != "" && !strings.Contains(strings.ToLower(line), strings.ToLower(entry.Title)) {
-			line = entry.Title + ": " + line
-		}
-		parts = append(parts, strings.TrimSpace(entry.Emoji+" "+line))
+	if len(names) == 0 {
+		return ""
 	}
-	return strings.Join(parts, " · ")
+	entry := packs[names[0]]
+	line := fillCount(pickMessage(entry.Lines, seed+names[0]), counts[names[0]])
+	if entry.Title != "" && !strings.Contains(strings.ToLower(line), strings.ToLower(entry.Title)) {
+		line = entry.Title + ": " + line
+	}
+	return strings.TrimSpace(entry.Emoji + " " + line)
 }
 
 type packFlash struct {

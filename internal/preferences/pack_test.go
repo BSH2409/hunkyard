@@ -395,3 +395,48 @@ func TestImportPackBulletExamples(t *testing.T) {
 		}
 	}
 }
+
+func TestMutedPackRuleStaysMutedAcrossUpdates(t *testing.T) {
+	s := testStore(t)
+	dir := t.TempDir()
+	writePack(t, dir, "backend", "1.0.0", map[string][]string{"api": {"[unknown-ids] Return 404 for unknown ids.", "[request-ids] Log request ids."}})
+	if _, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.mutePackRule("shared-backend", "missing", true); err == nil {
+		t.Fatal("muted a rule the pack does not have")
+	}
+	result, err := s.mutePackRule("shared-backend", "unknown-ids", true)
+	if err != nil || result["status"] != "muted" {
+		t.Fatalf("mute = %v %v", result, err)
+	}
+	delivered := func() string {
+		_, picked, err := s.promptPick("add an api endpoint", "", selectionOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return picked.Text
+	}
+	if text := delivered(); strings.Contains(text, "404") || !strings.Contains(text, "request ids") {
+		t.Fatalf("after mute: %q", text)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	writePack(t, dir, "backend", "1.1.0", map[string][]string{"api": {"[unknown-ids] Respond with 404 when the id is unknown.", "[request-ids] Log request ids."}})
+	if update, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil || update.Changed != 1 {
+		t.Fatalf("update = %+v %v", update, err)
+	}
+	if text := delivered(); strings.Contains(text, "404") {
+		t.Fatalf("reworded rule came back after the update: %q", text)
+	}
+	if muted := s.loadPackRegistry().Packs["shared-backend"].Muted; len(muted) != 1 {
+		t.Fatalf("registry muted = %v", muted)
+	}
+	if result, err := s.mutePackRule("shared-backend", "unknown-ids", false); err != nil || result["status"] != "unmuted" {
+		t.Fatalf("unmute = %v %v", result, err)
+	}
+	if text := delivered(); !strings.Contains(text, "404 when the id is unknown") {
+		t.Fatalf("after unmute: %q", text)
+	}
+}

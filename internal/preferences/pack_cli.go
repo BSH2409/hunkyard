@@ -44,7 +44,7 @@ func runExportCLI(args []string, stdout io.Writer) int {
 	return 0
 }
 
-// runPackCLI handles `pack import|list|remove|export|seal`.
+// runPackCLI handles `pack import|list|remove|export|seal|mute|unmute`.
 //
 //nolint:gocyclo // One case per pack subcommand keeps each beside its flags.
 func runPackCLI(args []string, stdout io.Writer) int {
@@ -114,6 +114,8 @@ func runPackCLI(args []string, stdout io.Writer) int {
 		if err == nil {
 			result, err = s.exportPack(packExport{name: *name, version: *version, author: *author, scope: *scope, repoKey: repoKey, out: *out})
 		}
+	case (command == "pack mute" || command == "pack unmute") && parser.NArg() == 2:
+		result, err = s.mutePackRule(parser.Arg(0), parser.Arg(1), command == "pack mute")
 	case command == "pack seal" && parser.NArg() == 1 && *name != "" && *version != "":
 		var content packContent
 		if content, err = s.sealPack(parser.Arg(0), *name, *version, *author); err == nil {
