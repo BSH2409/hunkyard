@@ -1813,7 +1813,7 @@
   // Hunks as Hunkyard presents them: small gaps merged and gaps that hold a
   // comment pulled in, so comment anchors stay visible. Same model the story
   // view and outdated-comment logic use.
-  function pierrePreparedHunks(file) {
+  function prepareDiffHunksForDisplay(file) {
     autoExpandSmallGaps(file);
     expandHunksForComments(file);
     return file.diffHunks || [];
@@ -1909,7 +1909,7 @@
       }
       return out;
     }
-    const lineKeys = renderedDiffLineKeys(pierrePreparedHunks(file));
+    const lineKeys = renderedDiffLineKeys(prepareDiffHunksForDisplay(file));
     // File-level threads and the outdated notice sit together, on the old
     // side (left of a split diff) unless the file has none.
     const fileSide = A.fileLevelSide(file.status);
@@ -2055,7 +2055,7 @@
       const count = pierreLineCount(file);
       return function(c) { return c.scope === 'file' || (c.side !== 'old' && c.end_line <= count); };
     }
-    const keys = renderedDiffLineKeys(pierrePreparedHunks(file));
+    const keys = renderedDiffLineKeys(prepareDiffHunksForDisplay(file));
     return function(c) { return c.scope === 'file' || keys.has(c.end_line + ':' + (c.side === 'old' ? 'old' : '')); };
   }
 
@@ -2242,7 +2242,7 @@
       // drift 1px per open file. The top border replaces the header's own.
       itemMetrics: { lineHeight: 20, diffHeaderHeight: 41, paddingTop: 0, paddingBottom: 1 },
       annotations: pierreAnnotationsFor,
-      prepareHunks: pierrePreparedHunks,
+      prepareHunks: prepareDiffHunksForDisplay,
       isDocumentView: function(file) { return pierreIsDocumentView(file) || !!pierrePlaceholderText(file); },
       isFileView: pierreIsFileView,
       loadFile: loadPierreFile,
@@ -2302,7 +2302,7 @@
       for (let n = 1; n <= count; n++) rows[n - 1] = { line: n, side: '' };
       return rows;
     }
-    return window.hunkyard.pierreAdapter.navRowsForHunks(pierrePreparedHunks(file), diffMode);
+    return window.hunkyard.pierreAdapter.navRowsForHunks(prepareDiffHunksForDisplay(file), diffMode);
   }
 
   // Blocks marked by a document visual range (Shift+V). Tracked so clearing
@@ -2583,7 +2583,7 @@
     if (!file || file.lazy || file.orphaned || file.collapsed) return [];
     if (pierreIsDocumentView(file) || pierrePlaceholderText(file)) return [];
     const fileView = pierreIsFileView(file);
-    const hunks = fileView ? [] : pierrePreparedHunks(file);
+    const hunks = fileView ? [] : prepareDiffHunksForDisplay(file);
     const cached = pierreFindRowCache.get(file);
     if (cached && cached.fileView === fileView && cached.content === file.content &&
         cached.hunks.length === hunks.length && cached.hunks.every(function(h, i) { return h === hunks[i]; })) {
@@ -2847,7 +2847,7 @@
         (f.fileHash || '') + ':' + (f.diffHunks || []).length + ':' + f.viewMode;
       let hit = pierreRangeCache.get(f.path);
       if (!hit || hit.key !== key) {
-        hit = { key: key, commented: window.hunkyard.pierreDOM.pierreLineSelectors(f, commentRanges, unified, pierreIsFileView(f), pierrePreparedHunks(f)), forming: window.hunkyard.pierreDOM.pierreLineSelectors(f, formRanges, unified, pierreIsFileView(f), pierrePreparedHunks(f)), uncovered: window.hunkyard.pierreDOM.pierreLineSelectors(f, uncoveredRanges, unified, pierreIsFileView(f), pierrePreparedHunks(f)) };
+        hit = { key: key, commented: window.hunkyard.pierreDOM.pierreLineSelectors(f, commentRanges, unified, pierreIsFileView(f), prepareDiffHunksForDisplay(f)), forming: window.hunkyard.pierreDOM.pierreLineSelectors(f, formRanges, unified, pierreIsFileView(f), prepareDiffHunksForDisplay(f)), uncovered: window.hunkyard.pierreDOM.pierreLineSelectors(f, uncoveredRanges, unified, pierreIsFileView(f), prepareDiffHunksForDisplay(f)) };
         pierreRangeCache.set(f.path, hit);
       }
       commented.push.apply(commented, hit.commented);

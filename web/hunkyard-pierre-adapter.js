@@ -162,12 +162,10 @@
     return lang ? P.setLanguageOverride(diff, lang) : diff;
   }
 
-  // Estimated line count for a file whose hunks are not loaded yet (lazy).
-  // numstat additions+deletions plus a hunk header; used to size stub items
-  // so the scroll height is close before the real diff arrives.
-  function estimatedLineCount(file) {
+  // shortcut: large stubs underestimate height until hydration, use an explicit height when Pierre supports it.
+  function placeholderLineCount(file) {
     var changed = (file.additions || 0) + (file.deletions || 0);
-    return Math.max(1, changed) + 1;
+    return Math.min(512, Math.max(1, changed) + 1);
   }
 
   // Hunkyard comment → Pierre DiffLineAnnotation. Comments anchor on their end
@@ -292,7 +290,7 @@
     displayOptions: displayOptions,
     hunksToPatch: hunksToPatch,
     reconstructOldContent: reconstructOldContent,
-    estimatedLineCount: estimatedLineCount,
+    placeholderLineCount: placeholderLineCount,
     annotationForComment: annotationForComment,
     annotationForForm: annotationForForm,
     fileLevelSide: fileLevelSide,

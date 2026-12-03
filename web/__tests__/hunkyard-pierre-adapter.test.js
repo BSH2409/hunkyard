@@ -107,13 +107,14 @@ test('formRangeFromSelection normalizes direction and side', function() {
   assert.equal(a.formRangeFromSelection(null), null);
 });
 
-test('themeTypeFor and estimatedLineCount', function() {
+test('themeTypeFor and placeholderLineCount', function() {
   assert.equal(a.themeTypeFor('light'), 'light');
   assert.equal(a.themeTypeFor('dark'), 'dark');
   assert.equal(a.themeTypeFor('system'), 'system');
   assert.equal(a.themeTypeFor(undefined), 'system');
-  assert.equal(a.estimatedLineCount({ additions: 10, deletions: 3 }), 14);
-  assert.equal(a.estimatedLineCount({}), 2);
+  assert.equal(a.placeholderLineCount({ additions: 10, deletions: 3 }), 14);
+  assert.equal(a.placeholderLineCount({}), 2);
+  assert.equal(a.placeholderLineCount({ additions: 100_000, deletions: 100_000 }), 512);
 });
 
 test('navRowsForHunks: unified visits every line; split pairs change rows', function() {

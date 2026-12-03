@@ -93,7 +93,7 @@
     // CodeView estimates off-screen height from lines, not annotation DOM.
     // Keep this adapter until unloaded items support explicit size estimates.
     function stubDiffFor(file) {
-      var n = adapter.estimatedLineCount(file), p = file.path;
+      var n = adapter.placeholderLineCount(file), p = file.path;
       return memoParsed(p, ['stub', p, n], function(k) {
         var patch = 'diff --git a/' + p + ' b/' + p + '\n--- a/' + p + '\n+++ b/' + p +
           '\n@@ -1,' + n + ' +1,' + n + ' @@\n' + ' \n'.repeat(n);
