@@ -21,6 +21,8 @@ type YardRule struct {
 	Violations   int      `json:"violations"`
 	Dismissals   int      `json:"dismissals"`
 	UpdatedAt    string   `json:"updated_at"`
+	PackTitle    string   `json:"pack_title,omitempty"` // the pack an imported rule belongs to
+	IsMuted      bool     `json:"is_muted"`
 }
 
 // YardRules lists every rule of the current generation with its evidence
@@ -41,11 +43,17 @@ func (s *Store) YardRules() ([]YardRule, error) {
 		}
 	}
 	rules := []YardRule{}
+	packs := s.loadPackRegistry().Packs
 	for _, r := range current.Rules.rules {
 		scope := record(r["scope"])
 		observations, _ := r["observations"].([]any)
 		id := textField(r["id"])
-		rules = append(rules, YardRule{ID: id, Directive: textField(r["directive"]), Status: textField(r["status"]), Origin: textField(r["origin"]), ScopeKind: textField(scope["kind"]), RepoKey: textField(scope["repo_key"]), Surfaces: stringValues(r["surfaces"]), Observations: len(observations), Violations: violations[id], Dismissals: dismissals[id], UpdatedAt: textField(r["updated_at"])})
+		listed := inventoryRule(r, nil)
+		title := ""
+		if entry, installed := packs[listed.Pack]; installed {
+			title = packDisplayName(listed.Pack, entry)
+		}
+		rules = append(rules, YardRule{PackTitle: title, IsMuted: listed.IsMuted, ID: id, Directive: textField(r["directive"]), Status: textField(r["status"]), Origin: textField(r["origin"]), ScopeKind: textField(scope["kind"]), RepoKey: textField(scope["repo_key"]), Surfaces: stringValues(r["surfaces"]), Observations: len(observations), Violations: violations[id], Dismissals: dismissals[id], UpdatedAt: textField(r["updated_at"])})
 	}
 	sort.SliceStable(rules, func(i, j int) bool { return rules[i].UpdatedAt > rules[j].UpdatedAt })
 	return rules, nil

@@ -436,7 +436,10 @@ func ruleDetail(rule preferences.InventoryRule, width int) []line {
 		status = append(status, "accepted")
 	}
 	if !rule.IsEditable {
-		status = append(status, "imported")
+		status = append(status, cmp.Or(rule.PackTitle, "imported"))
+	}
+	if rule.IsMuted {
+		status = append(status, "muted")
 	}
 	fields := []field{{"scope", scope, ""}, {"load", cmp.Or(strings.Join(load, ", "), "none"), ""}, {"seen", seen, ""}, {"status", strings.Join(status, ", "), statusAttrs[statusTag(rule)]}}
 	if len(rule.GuardIDs) > 0 {

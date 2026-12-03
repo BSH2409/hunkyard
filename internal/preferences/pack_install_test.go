@@ -166,3 +166,43 @@ func TestKitInstallsItsPacksAndRemovesThem(t *testing.T) {
 		t.Fatalf("remove = %v %v, registry %+v", removed, err, s.loadPackRegistry())
 	}
 }
+
+func TestInventoryNamesEachRulesPack(t *testing.T) {
+	s := testStore(t)
+	repo := packRepository(t, s)
+	manifestPath := filepath.Join(repo, "packs", "tidy", "pack.json")
+	var manifest packManifest
+	data, _ := os.ReadFile(manifestPath)
+	_ = json.Unmarshal(data, &manifest)
+	manifest.Title, manifest.Emoji = "OCD", "📐"
+	data, _ = json.Marshal(manifest)
+	if err := os.WriteFile(manifestPath, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.installPack(packSource{Path: filepath.Join(repo, "packs", "tidy")}, []packReach{{Remote: "github.com/acme/*"}}, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.mutePackRule("shared-tidy", "place-constructor", true); err != nil {
+		t.Fatal(err)
+	}
+	inventory, err := s.Inventory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inventory.Packs) != 1 || inventory.Packs[0].Title != "OCD" || inventory.Packs[0].Muted != 1 || inventory.Packs[0].Rules != 1 || len(inventory.Packs[0].Reach) != 1 {
+		t.Fatalf("inventory packs = %+v", inventory.Packs)
+	}
+	muted := 0
+	for _, r := range inventory.Rules {
+		if r.Pack != "shared-tidy" || r.PackTitle != "📐 OCD" || r.PackKey == "" {
+			t.Fatalf("inventory rule = %+v", r)
+		}
+		if r.IsMuted {
+			muted++
+		}
+	}
+	yard, err := s.YardRules()
+	if err != nil || len(yard) != 2 || yard[0].PackTitle != "📐 OCD" || muted != 1 {
+		t.Fatalf("yard rules = %+v %v, muted %d", yard, err, muted)
+	}
+}

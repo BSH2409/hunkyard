@@ -108,10 +108,10 @@ func TestInventoryRules(t *testing.T) {
 	if team := inventory.Rules[0]; team.ID != textField(imported["id"]) || team.IsEditable || team.Origin != "team_pack" || team.ScopeKind != "global" || team.GuardIDs == nil {
 		t.Fatalf("team rule = %+v", team)
 	}
-	if keys := jsonKeys(t, inventory.Rules[1]); !slices.Equal(keys, []string{"conflicts_with", "created_at", "directive", "examples", "explicit", "guard_ids", "id", "is_accepted", "is_editable", "is_pinned", "observations", "origin", "repo_key", "repositories", "scope_kind", "sessions", "status", "surfaces", "updated_at"}) {
+	if keys := jsonKeys(t, inventory.Rules[1]); !slices.Equal(keys, []string{"conflicts_with", "created_at", "directive", "examples", "explicit", "guard_ids", "id", "is_accepted", "is_editable", "is_muted", "is_pinned", "observations", "origin", "repo_key", "repositories", "scope_kind", "sessions", "status", "surfaces", "updated_at"}) {
 		t.Fatalf("rule keys = %v", keys)
 	}
-	if keys := jsonKeys(t, inventory); !slices.Equal(keys, []string{"core_load", "generation_id", "observations", "repositories", "rules", "suggestions", "surfaces"}) {
+	if keys := jsonKeys(t, inventory); !slices.Equal(keys, []string{"core_load", "generation_id", "observations", "packs", "repositories", "rules", "suggestions", "surfaces"}) {
 		t.Fatalf("inventory keys = %v", keys)
 	}
 	if !slices.Equal(inventory.Repositories, []string{orion}) {

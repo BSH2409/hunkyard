@@ -17,6 +17,20 @@ type Inventory struct {
 	Repositories []string               `json:"repositories"`
 	Surfaces     []string               `json:"surfaces"`
 	CoreLoad     []CoreLoad             `json:"core_load"`
+	Packs        []InventoryPack        `json:"packs"`
+}
+
+// InventoryPack is one installed pack.
+type InventoryPack struct {
+	Name     string   `json:"name"`
+	Title    string   `json:"title,omitempty"`
+	Emoji    string   `json:"emoji,omitempty"`
+	Version  string   `json:"version,omitempty"`
+	Rules    int      `json:"rules"`
+	Muted    int      `json:"muted"`
+	Disabled bool     `json:"disabled"`
+	Source   string   `json:"source,omitempty"`
+	Reach    []string `json:"reach,omitempty"` // empty: every repository
 }
 
 // InventoryRule is one rule of the current generation.
@@ -30,7 +44,11 @@ type InventoryRule struct {
 	Surfaces      []string     `json:"surfaces"`
 	IsPinned      bool         `json:"is_pinned"`
 	IsAccepted    bool         `json:"is_accepted"`
-	IsEditable    bool         `json:"is_editable"` // false for imported rules
+	IsEditable    bool         `json:"is_editable"`          // false for imported rules
+	Pack          string       `json:"pack,omitempty"`       // the pack an imported rule belongs to
+	PackKey       string       `json:"pack_key,omitempty"`   // its key in that pack
+	PackTitle     string       `json:"pack_title,omitempty"` // the pack's emoji and display name
+	IsMuted       bool         `json:"is_muted"`             // a pack rule the user turned off
 	Observations  int          `json:"observations"`
 	Sessions      int          `json:"sessions"`
 	Repositories  int          `json:"repositories"`
@@ -98,9 +116,24 @@ func (s *Store) Inventory() (Inventory, error) {
 	for _, g := range s.loadGuards() {
 		guardIDs[g.RuleID] = append(guardIDs[g.RuleID], g.ID)
 	}
+	packs := s.loadPackRegistry().Packs
+	inventory.Packs = []InventoryPack{}
+	for _, entry := range s.listPacks() {
+		pack := InventoryPack{Name: entry.Name, Title: entry.Title, Emoji: entry.Emoji, Version: entry.Version, Rules: entry.Rules, Muted: len(entry.Muted), Disabled: entry.Disabled}
+		if entry.Source != nil {
+			pack.Source = cmp.Or(entry.Source.Git, entry.Source.Path)
+		}
+		for _, reach := range entry.Reach {
+			pack.Reach = append(pack.Reach, cmp.Or(reach.PathPrefix, reach.Remote))
+		}
+		inventory.Packs = append(inventory.Packs, pack)
+	}
 	repositories := []string{}
 	for _, r := range rules {
 		item := inventoryRule(r, sortedUnique(guardIDs[textField(r["id"])]))
+		if entry, installed := packs[item.Pack]; installed {
+			item.PackTitle = packDisplayName(item.Pack, entry)
+		}
 		inventory.Rules = append(inventory.Rules, item)
 		if item.RepoKey != "" {
 			repositories = append(repositories, item.RepoKey)
@@ -129,12 +162,22 @@ func (s *Store) Inventory() (Inventory, error) {
 	return inventory, nil
 }
 
+// packDisplayName is a pack as the Yards name it: its emoji and title, or
+// its plain name.
+func packDisplayName(name string, entry packEntry) string {
+	return strings.TrimSpace(entry.Emoji + " " + cmp.Or(entry.Title, strings.TrimPrefix(name, "shared-")))
+}
+
 func inventoryRule(r rule, guardIDs []string) InventoryRule {
 	scope, evidence := record(r["scope"]), record(r["evidence"])
 	count := func(name string) int { n, _ := integer(evidence[name]); return n }
 	_, pinned := r["pinned_at"]
 	_, accepted := r["accepted_at"]
+	_, retired := r["retired_at"]
 	return InventoryRule{
+		Pack:          textField(r["pack"]),
+		PackKey:       textField(r["pack_key"]),
+		IsMuted:       retired && r["origin"] == "team_pack",
 		ID:            textField(r["id"]),
 		Directive:     textField(r["directive"]),
 		Status:        textField(r["status"]),
