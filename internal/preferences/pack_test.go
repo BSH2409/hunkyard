@@ -355,3 +355,43 @@ func TestImportPackKeyedRuleIsNotTakenByAnotherPack(t *testing.T) {
 		t.Fatalf("platform rules after removing backend = %d, want 1", len(left))
 	}
 }
+
+func TestImportPackBulletExamples(t *testing.T) {
+	s := testStore(t)
+	dir := t.TempDir()
+	writePack(t, dir, "backend", "1.0.0", map[string][]string{"naming": {
+		"[predicates] Start a predicate method name with a verb.\n  prefer: has_billing_address?\n  avoid: billing_address?",
+		"[half] Give an example both sides.\n  prefer: only one side",
+		"[plain] Name a value for what it holds.\n\nprefer: not indented, so not an example",
+	}})
+	result, err := s.importPack(dir, packTarget{scope: "global"}, false)
+	if err != nil || result.Added != 2 || result.SkippedInvalid != 1 {
+		t.Fatalf("import = %+v %v", result, err)
+	}
+	examples := map[any]*RuleExample{}
+	for _, r := range packRules(s, "shared-backend") {
+		examples[r["pack_key"]] = ruleExampleOf(r)
+	}
+	if got := examples["predicates"]; got == nil || got.Prefer != "has_billing_address?" || got.Avoid != "billing_address?" {
+		t.Fatalf("predicates example = %+v", got)
+	}
+	if examples["plain"] != nil {
+		t.Fatalf("plain rule got an example: %+v", examples["plain"])
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	writePack(t, dir, "backend", "1.1.0", map[string][]string{"naming": {
+		"[predicates] Start a predicate method name with a verb.",
+		"[plain] Name a value for what it holds.",
+	}})
+	result, err = s.importPack(dir, packTarget{scope: "global"}, false)
+	if err != nil || result.Changed != 1 || result.Kept != 1 {
+		t.Fatalf("update = %+v %v", result, err)
+	}
+	for _, r := range packRules(s, "shared-backend") {
+		if ruleExampleOf(r) != nil {
+			t.Fatalf("example survived its removal from the pack: %v", r)
+		}
+	}
+}

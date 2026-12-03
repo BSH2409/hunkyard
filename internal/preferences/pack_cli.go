@@ -116,7 +116,13 @@ func runPackCLI(args []string, stdout io.Writer) int {
 	case command == "pack seal" && parser.NArg() == 1 && *name != "" && *version != "":
 		var content packContent
 		if content, err = s.sealPack(parser.Arg(0), *name, *version, *author); err == nil {
-			result = map[string]any{"status": "success", "pack": "shared-" + *name, "version": *version, "rules": len(content.directives), "skipped_invalid": content.invalid, "digest": content.digest}
+			wording := []map[string]any{}
+			for _, d := range content.directives {
+				if problems := ruleWritingProblems(d.directive); len(problems) > 0 {
+					wording = append(wording, map[string]any{"surface": d.surface, "key": d.key, "directive": d.directive, "problems": problems})
+				}
+			}
+			result = map[string]any{"status": "success", "pack": "shared-" + *name, "version": *version, "rules": len(content.directives), "skipped_invalid": content.invalid, "wording": wording, "digest": content.digest}
 		}
 	default:
 		return usage()

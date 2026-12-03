@@ -21,6 +21,8 @@ import (
 // that surface. A bullet written "- [key] directive" names its rule: the key
 // identifies the rule across pack versions, so rewording it or moving it to
 // another surface changes the rule in place and what refers to it still does.
+// A bullet may carry the rule's example as two indented lines under it,
+// "prefer: …" and "avoid: …", the way a persona file shows one.
 // pack.json names the pack and pins its content digest. Packs
 // are text: importing one only adds rules; it never changes guards, hooks or
 // configuration, and personal rules keep winning over pack rules.
@@ -41,7 +43,39 @@ type packManifest struct {
 	Digest        string `json:"digest"`
 }
 
-type packDirective struct{ surface, key, directive string }
+type packDirective struct {
+	surface, key, directive string
+	example                 *RuleExample
+}
+
+// packBullet is one "- " bullet of a pack file with the example lines
+// indented under it.
+type packBullet struct{ text, prefer, avoid string }
+
+func packBullets(text string) []packBullet {
+	var bullets []packBullet
+	open := false
+	for _, line := range strings.Split(text, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if bullet, ok := strings.CutPrefix(trimmed, "- "); ok {
+			bullets = append(bullets, packBullet{text: bullet})
+			open = true
+			continue
+		}
+		indented := line != strings.TrimLeft(line, " \t")
+		switch side, isPrefer := strings.CutPrefix(trimmed, "prefer: "); {
+		case !open || !indented:
+			open = open && trimmed == ""
+		case isPrefer:
+			bullets[len(bullets)-1].prefer = side
+		default:
+			if side, ok := strings.CutPrefix(trimmed, "avoid: "); ok {
+				bullets[len(bullets)-1].avoid = side
+			}
+		}
+	}
+	return bullets
+}
 
 var keyedBullet = regexp.MustCompile(`^\[(` + packKeyExpression + `)\] (.+)$`)
 
@@ -163,12 +197,8 @@ func readPackDir(dir string) (packContent, error) {
 		}
 		combined.WriteString(name + "\x00" + digest(text))
 		surface := strings.TrimSuffix(strings.TrimPrefix(name, "reference/"), ".md")
-		for _, line := range strings.Split(text, "\n") {
-			bullet, ok := strings.CutPrefix(strings.TrimSpace(line), "- ")
-			if !ok {
-				continue
-			}
-			directive, key := normalize(bullet), ""
+		for _, bullet := range packBullets(text) {
+			directive, key := normalize(bullet.text), ""
 			if keyed := keyedBullet.FindStringSubmatch(directive); keyed != nil {
 				key, directive = keyed[1], keyed[2]
 			}
@@ -177,8 +207,17 @@ func readPackDir(dir string) (packContent, error) {
 				content.invalid++
 				continue
 			}
+			var example *RuleExample
+			if bullet.prefer != "" || bullet.avoid != "" {
+				checked, err := checkExample(RuleExample{Prefer: bullet.prefer, Avoid: bullet.avoid}, "")
+				if err != nil {
+					content.invalid++
+					continue
+				}
+				example = &checked
+			}
 			keys[key] = key != ""
-			content.directives = append(content.directives, packDirective{surface: surface, key: key, directive: directive})
+			content.directives = append(content.directives, packDirective{surface: surface, key: key, directive: directive, example: example})
 		}
 	}
 	content.digest = digest(combined.String())
@@ -333,11 +372,12 @@ func (s *Store) importPack(dir string, target packTarget, dryRun bool) (packResu
 				case have["pack"] != entry.Name:
 					result.SkippedPersonal++
 					continue
-				case have["directive"] == d.directive && slices.Equal(stringValues(have["surfaces"]), []string{d.surface}):
+				case have["directive"] == d.directive && slices.Equal(stringValues(have["surfaces"]), []string{d.surface}) && sameExample(ruleExampleOf(have), d.example):
 					result.Kept++
 				default:
 					r := rule(cloneMap(have))
 					r["directive"], r["surfaces"], r["updated_at"] = d.directive, []string{d.surface}, now.UTC().Format(time.RFC3339)
+					setPackExample(r, d.example)
 					changed[id] = r
 					result.Changed++
 				}
@@ -350,6 +390,7 @@ func (s *Store) importPack(dir string, target packTarget, dryRun bool) (packResu
 			if d.key != "" {
 				r["id"], r["pack_key"] = id, d.key
 			}
+			setPackExample(r, d.example)
 			if err := recomputeRule(r, now); err != nil {
 				return err
 			}
@@ -394,6 +435,18 @@ func (s *Store) importPack(dir string, target packTarget, dryRun bool) (packResu
 		return s.savePackRegistry(registry)
 	})
 	return result, err
+}
+
+func sameExample(a, b *RuleExample) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
+}
+
+// setPackExample makes r's example the one its pack bullet carries, or none.
+func setPackExample(r rule, example *RuleExample) {
+	if example == nil {
+		example = &RuleExample{}
+	}
+	applyExampleChange(r, example)
 }
 
 // syncRepositoryPack keeps the repository's committed team pack applied: a
