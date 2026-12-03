@@ -1,5 +1,19 @@
 # Changelog
 
+## v2.0.0 — 2026-12-03
+
+### Review interface
+
+- Story mode and the `hunkyard story` command have been removed. Open changes in the standard diff review. Saved reviews retain their comments and round snapshots.
+- Search large diffs without loading each file into the viewer. Large offscreen diffs use bounded placeholders, and **Since last review** reuses the published snapshot across file comparisons.
+- Refresh deleted-file diffs through the batched Git path and detect Git index changes in checkout paths containing spaces. Failed file and diff loads stay visible and can be retried.
+- Review settings share one cookie. If its contents are invalid, the review opens with defaults and saves new settings normally.
+
+### Preferences and tooling
+
+- Reuse filtered rule order across Preference Yard views and validate the rule generation once per guard evaluation.
+- Keep each Playwright project's HTML report for troubleshooting.
+
 ## v1.2.0 — 2026-12-02
 
 ### Live and HTML review
