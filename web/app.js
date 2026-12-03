@@ -280,37 +280,7 @@
     return self.renderToken(tokens, idx, options);
   };
 
-  // ===== Cookie helpers (persist across random ports on 127.0.0.1) =====
-  function setCookie(name, value) {
-    document.cookie = name + '=' + encodeURIComponent(value) + '; path=/; max-age=31536000; SameSite=Strict';
-  }
-  function getCookie(name) {
-    const match = document.cookie.match('(?:^|; )' + name + '=([^;]*)');
-    return match ? decodeURIComponent(match[1]) : null;
-  }
-
-  // ===== Settings (consolidated cookie) =====
-  // All persisted view preferences live in a single `hunkyard-settings` JSON cookie.
-  // Exception: `hunkyard-templates` stays in its own cookie because it's user-defined
-  // and can be longer than the rest combined.
-  const SETTINGS_COOKIE = 'hunkyard-settings';
-
-  function loadSettings() {
-    const raw = getCookie(SETTINGS_COOKIE);
-    try { return raw ? JSON.parse(raw) : {}; }
-    catch { return {}; }
-  }
-
-  function getSetting(key, fallback) {
-    const v = loadSettings()[key];
-    return v === undefined ? fallback : v;
-  }
-
-  function setSetting(key, value) {
-    const s = loadSettings();
-    s[key] = value;
-    setCookie(SETTINGS_COOKIE, JSON.stringify(s));
-  }
+  const { getSetting, setSetting, readSettings } = window.hunkyard.shared;
 
   // Bind Ctrl/Cmd+Enter (submit) and Escape (cancel) to a text input/textarea.
   // opts.stopPropagation defaults to true (matches comment-form keydown behavior).
@@ -2107,7 +2077,7 @@
   function pierreDisplayOptions() {
     return Object.assign(window.hunkyard.pierreAdapter.displayOptions(getSetting), {
       theme: window.hunkyard.themeBoost.themes(window.PierreDiffs,
-        window.hunkyard.themePalette.pair(loadSettings(), window.hunkyard.palettes),
+        window.hunkyard.themePalette.pair(readSettings(), window.hunkyard.palettes),
         getSetting('boostContrast', 'off') === 'on'),
     });
   }
@@ -9222,7 +9192,7 @@
       announceCopy: announceCopy,
       escape: escapeHtml,
       themePalettes: window.hunkyard.palettes,
-      paletteDefaults: window.hunkyard.themePalette.pair(loadSettings(), window.hunkyard.palettes),
+      paletteDefaults: window.hunkyard.themePalette.pair(readSettings(), window.hunkyard.palettes),
       onRendererSettingChange: async function(key, value) {
         setSetting(key, value);
         if (key === 'lightPalette' || key === 'darkPalette' || key === 'boostContrast') {

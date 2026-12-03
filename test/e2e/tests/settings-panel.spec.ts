@@ -20,6 +20,22 @@ test.describe('Settings Panel', () => {
     await loadPage(page);
   });
 
+  for (const value of ['null', '42', '[]', 'invalid JSON']) {
+    test(`loads and saves review settings after a cookie containing ${value}`, async ({ page, context }) => {
+      await context.addCookies([{
+        name: 'hunkyard-settings',
+        value: encodeURIComponent(value),
+        url: page.url(),
+      }]);
+      await page.reload();
+      await expect(page.locator('.loading')).toBeHidden();
+      await page.keyboard.press('h');
+      await expect(page.locator('body')).toHaveClass(/hide-resolved/);
+      const cookie = (await context.cookies(page.url())).find(item => item.name === 'hunkyard-settings');
+      expect(JSON.parse(decodeURIComponent(cookie!.value))).toMatchObject({ hideResolved: true });
+    });
+  }
+
   test('the dialog keeps one height across tabs and tab labels are centred', async ({ page }) => {
     await page.click('#settingsToggle');
     await expect(overlay(page)).toHaveClass(/active/);
