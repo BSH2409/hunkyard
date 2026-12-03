@@ -66,6 +66,8 @@ type Server struct {
 	ownerReviewID       string
 	ownerGeneration     string
 	reviewMu            sync.Mutex
+	publishedBaselineMu sync.Mutex
+	publishedBaseline   publishedBaseline
 	session             atomic.Pointer[Session]
 	mux                 *http.ServeMux
 	assets              fs.FS
@@ -1070,18 +1072,21 @@ func (s *Server) handleFileDiff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ignoreWS := r.URL.Query().Get("w") == "1"
+	sincePublished := r.URL.Query().Get("since") == "published"
+	sinceSupported := sincePublished && sincePublishedComparisonSupported(sess, scope, commit)
+	if sinceSupported && s.serveSinceDiff(w, sess, path) {
+		return
+	}
 	fullDiff, ok := sess.GetFileDiffSnapshotScoped(path, scope, commit, ignoreWS)
 	if !ok {
 		http.Error(w, "File not found", http.StatusNotFound)
 		return
 	}
-	if r.URL.Query().Get("since") == "published" {
-		if sincePublishedComparisonSupported(sess, scope, commit) {
-			s.serveSinceDiff(w, sess, path, fullDiff)
-			return
-		}
+	if sincePublished {
 		fullDiff["since_unavailable"] = true
-		fullDiff["since_unavailable_reason"] = "unsupported_comparison"
+		if !sinceSupported {
+			fullDiff["since_unavailable_reason"] = "unsupported_comparison"
+		}
 	}
 	writeJSON(w, fullDiff)
 }
