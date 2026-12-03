@@ -132,6 +132,11 @@ type packEntry struct {
 	Emoji      string     `json:"emoji,omitempty"`
 	Lines      []string   `json:"lines,omitempty"`
 	Files      []packFile `json:"files,omitempty"`
+	// Source is where an installed pack came from; the store keeps a copy.
+	Source *packSource `json:"source,omitempty"`
+	// Disabled marks an installed pack that is turned off: its rules are
+	// gone, and its copy, reach and muted rules wait for it to be enabled.
+	Disabled bool `json:"disabled,omitempty"`
 	// Reach limits a globally installed pack to some repositories.
 	Reach []packReach `json:"reach,omitempty"`
 	// Muted lists the pack's rules the user turned off. It outlives pack
@@ -145,6 +150,7 @@ type packEntry struct {
 type packRegistry struct {
 	SchemaVersion int                  `json:"schema_version"`
 	Packs         map[string]packEntry `json:"packs"`
+	Kits          map[string]kitEntry  `json:"kits,omitempty"`
 }
 
 // readPackDir reads a pack folder with the source-pack rules: SKILL.md plus
@@ -497,7 +503,7 @@ func (s *Store) importPack(dir string, target packTarget, dryRun bool) (packResu
 		entry.Rules = result.Added + result.Kept + result.Changed
 		entry.Files = files
 		entry.Muted = slices.DeleteFunc(slices.Clone(previous.Muted), func(id string) bool { return !wanted[id] })
-		entry.Reach = previous.Reach
+		entry.Reach, entry.Source = previous.Reach, previous.Source
 		registry.Packs[entry.Name] = entry
 		return s.savePackRegistry(registry)
 	})
@@ -593,6 +599,7 @@ func (s *Store) removePack(name string) (packResult, error) {
 			registry.Packs[name] = entry
 		} else {
 			delete(registry.Packs, name)
+			s.forgetPackCopy(name)
 		}
 		return s.savePackRegistry(registry)
 	})

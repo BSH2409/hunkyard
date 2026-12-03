@@ -45,7 +45,8 @@ func runExportCLI(args []string, stdout io.Writer) int {
 	return 0
 }
 
-// runPackCLI handles `pack import|list|remove|export|seal|mute|unmute`.
+// runPackCLI handles `pack import|install|update|list|remove|enable|disable|
+// export|seal|mute|unmute|reach` and `kit install|list|remove`.
 //
 //nolint:gocyclo // One case per pack subcommand keeps each beside its flags.
 func runPackCLI(args []string, stdout io.Writer) int {
@@ -57,7 +58,7 @@ func runPackCLI(args []string, stdout io.Writer) int {
 	if len(args) < 2 {
 		return usage()
 	}
-	command := "pack " + args[1]
+	command := args[0] + " " + args[1]
 	parser := flag.NewFlagSet(command, flag.ContinueOnError)
 	parser.SetOutput(io.Discard)
 	root := parser.String("root", "", "Canonical preference root")
@@ -71,6 +72,13 @@ func runPackCLI(args []string, stdout io.Writer) int {
 	author := parser.String("author", "", "Pack author (export, seal)")
 	out := parser.String("out", "", "Output folder (export)")
 	everywhere := parser.Bool("everywhere", false, "Apply the pack in every repository (reach)")
+	yes := parser.Bool("yes", false, "Apply instead of previewing (install, update, kit install)")
+	kitFile := parser.String("kit", "", "Kit file inside the source (kit install)")
+	var with []string
+	parser.Func("with", "Optional pack of the kit to install too; * for all (kit install)", func(value string) error {
+		with = append(with, value)
+		return nil
+	})
 	var reach []packReach
 	parser.Func("path", "Apply the pack only to repositories under this directory (import, reach)", func(value string) error {
 		absolute, err := filepath.Abs(value)
@@ -81,7 +89,7 @@ func runPackCLI(args []string, stdout io.Writer) int {
 		reach = append(reach, packReach{Remote: value})
 		return nil
 	})
-	if parser.Parse(clicmd.ReorderFlagsFirst(args[2:], map[string]bool{"json": true, "repo": true, "dry-run": true, "everywhere": true})) != nil {
+	if parser.Parse(clicmd.ReorderFlagsFirst(args[2:], map[string]bool{"json": true, "repo": true, "dry-run": true, "everywhere": true, "yes": true})) != nil {
 		return usage()
 	}
 	if *scope != "global" && *scope != "repository" {
@@ -131,6 +139,26 @@ func runPackCLI(args []string, stdout io.Writer) int {
 		if err == nil {
 			result, err = s.exportPack(packExport{name: *name, version: *version, author: *author, scope: *scope, repoKey: repoKey, out: *out})
 		}
+	case command == "pack install" && parser.NArg() == 1:
+		var source packSource
+		if source, err = parsePackSource(parser.Arg(0)); err == nil {
+			result, err = s.installPack(source, reach, *yes)
+		}
+	case command == "pack update":
+		var updated []map[string]any
+		updated, err = s.updatePacks(parser.Args(), *yes)
+		result = map[string]any{"status": map[bool]string{true: "updated", false: "preview"}[*yes], "packs": updated}
+	case (command == "pack enable" || command == "pack disable") && parser.NArg() == 1:
+		result, err = s.setPackEnabled(parser.Arg(0), command == "pack enable")
+	case command == "kit install" && parser.NArg() == 1 && *kitFile != "":
+		var source packSource
+		if source, err = parsePackSource(parser.Arg(0)); err == nil {
+			result, err = s.installKit(source, *kitFile, with, reach, *yes)
+		}
+	case command == "kit list" && parser.NArg() == 0:
+		result = map[string]any{"status": "success", "kits": s.listKits()}
+	case command == "kit remove" && parser.NArg() == 1:
+		result, err = s.removeKit(parser.Arg(0))
 	case command == "pack reach" && parser.NArg() == 1 && (len(reach) > 0) != *everywhere:
 		result, err = s.setPackReach(parser.Arg(0), reach)
 	case (command == "pack mute" || command == "pack unmute") && parser.NArg() == 2:

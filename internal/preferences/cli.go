@@ -36,7 +36,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) > 0 && slices.Contains(curationCommands, args[0]) {
 		return runCurationCLI(args, stdout)
 	}
-	if len(args) > 0 && args[0] == "pack" {
+	if len(args) > 0 && (args[0] == "pack" || args[0] == "kit") {
 		return runPackCLI(args, stdout)
 	}
 	if len(args) > 0 && args[0] == "export" {
