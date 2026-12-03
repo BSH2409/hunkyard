@@ -200,15 +200,7 @@ func (s *Store) stopHook(input io.Reader, output io.Writer) {
 	}
 	cwd, session := textField(payload["cwd"]), textField(payload["session_id"])
 	repo, _ := RepositoryKey(cwd)
-	var checks []guard
-	for _, binding := range s.diffChecksFor(repo) {
-		for _, g := range s.loadGuards() {
-			if g.Kind == "diff_check" && g.RuleID == binding.ruleID && len(g.Patterns) > 0 && g.Patterns[0] == binding.name {
-				checks = append(checks, g)
-				break
-			}
-		}
-	}
+	checks := s.diffChecksFor(repo)
 	if len(checks) == 0 {
 		return
 	}
@@ -221,26 +213,15 @@ func (s *Store) stopHook(input io.Reader, output io.Writer) {
 	for _, key := range state.TurnAddedLines {
 		existing[key] = true
 	}
-	byPath := map[string][]addedLine{}
+	var added []AddedLine
 	for _, line := range addedLines(cwd) {
 		if !existing[line.key()] {
-			byPath[line.path] = append(byPath[line.path], line)
+			added = append(added, AddedLine{Path: line.path, Number: line.number, Text: line.text})
 		}
 	}
 	var findings []string
-	for _, g := range checks {
-		directive := textField(s.activeRule(g.RuleID)["directive"])
-		for path, lines := range byPath {
-			texts := make([]string, len(lines))
-			for i, line := range lines {
-				texts[i] = line.text
-			}
-			for _, finding := range diffChecks[g.Patterns[0]](path, texts) {
-				index, message, _ := strings.Cut(finding, ": ")
-				i, _ := strconv.Atoi(index)
-				findings = append(findings, fmt.Sprintf("%s:%d %s (%q)", path, lines[i].number, message, directive))
-			}
-		}
+	for _, finding := range diffFindings(checks, added) {
+		findings = append(findings, fmt.Sprintf("%s:%d %s (%q)", finding.Path, finding.Line, finding.Message, finding.Directive))
 	}
 	if len(findings) == 0 {
 		return

@@ -64,7 +64,7 @@ func (s *Store) addGuard(kind, ruleID string, patterns, match, notMatch []string
 	if !slices.Contains(guardKinds, kind) {
 		return guard{}, fmt.Errorf("unknown guard kind")
 	}
-	if s.activeRule(ruleID) == nil {
+	if s.loadActiveRule(ruleID) == nil {
 		return guard{}, fmt.Errorf("guards must reference an active rule")
 	}
 	if (kind == "staged_paths" || kind == "commit_message_format" || kind == "diff_check") && len(patterns) == 0 {
@@ -103,9 +103,16 @@ func (s *Store) removeGuard(id string) error {
 	})
 }
 
-func (s *Store) activeRule(id string) rule {
+func (s *Store) loadActiveRule(id string) rule {
 	current, err := s.loadCurrent()
-	if err != nil || current == nil {
+	if err != nil {
+		return nil
+	}
+	return current.findActiveRule(id)
+}
+
+func (current *generation) findActiveRule(id string) rule {
+	if current == nil {
 		return nil
 	}
 	for _, r := range current.Rules.rules {
@@ -119,7 +126,7 @@ func (s *Store) activeRule(id string) rule {
 // allowOnce lets the next action blocked by ruleID through. Only the user
 // runs it: the PreToolUse guard refuses agent tool calls that invoke it.
 func (s *Store) allowOnce(ruleID string) (map[string]any, error) {
-	if s.activeRule(ruleID) == nil {
+	if s.loadActiveRule(ruleID) == nil {
 		return nil, fmt.Errorf("unknown or inactive rule")
 	}
 	expires := s.config.Clock().Add(overrideLifetime).UTC().Format(time.RFC3339)
@@ -330,6 +337,13 @@ func (v guardVerdict) message() string {
 // it consumes overrides and writes activity; without it (preferences check)
 // it only reports.
 func (s *Store) evaluateCommand(guards []guard, action gitAction, command, cwd string, state sessionState, session string, apply bool) guardVerdict {
+	if len(guards) == 0 {
+		return guardVerdict{}
+	}
+	current, err := s.loadCurrent()
+	if err != nil || current == nil {
+		return guardVerdict{}
+	}
 	dir := cwd
 	if action.Dir != "" {
 		dir = action.Dir
@@ -342,7 +356,7 @@ func (s *Store) evaluateCommand(guards []guard, action gitAction, command, cwd s
 	repo, _ := RepositoryKey(dir)
 	var blockers []guardVerdict
 	for _, g := range guards {
-		r := s.activeRule(g.RuleID)
+		r := current.findActiveRule(g.RuleID)
 		if r == nil {
 			continue
 		}
