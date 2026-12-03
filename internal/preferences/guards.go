@@ -376,6 +376,10 @@ func (s *Store) evaluateCommand(guards []guard, action gitAction, command, cwd s
 	if len(blockers) == 0 {
 		return guardVerdict{}
 	}
+	return s.applyGuardVerdicts(blockers, repo, session)
+}
+
+func (s *Store) applyGuardVerdicts(blockers []guardVerdict, repo, session string) guardVerdict {
 	// The command passes only when every blocking rule has an allow-once, and
 	// the overrides are spent together under one lock: two commands racing on
 	// one allow-once cannot both pass, and a command that stays blocked spends

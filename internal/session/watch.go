@@ -39,6 +39,21 @@ func (s *Session) RefreshDiffs() {
 	baseRef, repoRoot, backend := s.BaseRef, s.RepoRoot, s.VCS
 	s.mu.RUnlock()
 
+	hunksByPath := loadWorkingTreeHunks(backend, repoRoot, baseRef, changes, newFileContents)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Focus.Kind == FocusRange || s.BaseRef != baseRef || s.RepoRoot != repoRoot {
+		return
+	}
+	for _, file := range s.Files {
+		if hunks, ok := hunksByPath[file.Path]; ok && !file.Lazy && !file.Orphaned {
+			file.DiffHunks = hunks
+		}
+	}
+}
+
+func loadWorkingTreeHunks(backend vcs.VCS, repoRoot, baseRef string, changes []vcs.FileChange, newFileContents map[string]string) map[string][]vcs.DiffHunk {
 	hunksByPath := make(map[string][]vcs.DiffHunk, len(changes)+len(newFileContents))
 	for path, content := range newFileContents {
 		hunksByPath[path] = vcs.FileDiffUnifiedNewFile(content)
@@ -60,17 +75,7 @@ func (s *Session) RefreshDiffs() {
 		}
 		hunksByPath[change.Path] = hunks
 	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.Focus.Kind == FocusRange || s.BaseRef != baseRef || s.RepoRoot != repoRoot {
-		return
-	}
-	for _, file := range s.Files {
-		if hunks, ok := hunksByPath[file.Path]; ok && !file.Lazy && !file.Orphaned {
-			file.DiffHunks = hunks
-		}
-	}
+	return hunksByPath
 }
 
 // RefreshFileList re-runs ChangedFiles and updates the session's file list.
