@@ -299,9 +299,9 @@ More pack rules can match an edit than fit. Each pack rule has a score per langu
 | you corrected the agent on a rule, or confirmed a rule-check finding | as above |
 | you dismissed a rule-check finding | ranks lower |
 
-Rules with little evidence get a small bonus, so untried rules get their turn. Evidence counts half after 60 days.
+A rule also borrows from the other rules of its pack file: when a file's rules seldom apply to a kind of code, its untried rules start lower too. Rules with little evidence get a small bonus, so untried rules get their turn. Evidence counts half after 60 days.
 
-Hunkyard keeps every third edit that loaded pack rules as a sample: the text written and the rules that bear on it, at most 40 samples of 4,000 characters, with nothing the privacy filter rejects. Samples and scores stay on your machine. Grade the samples with the model set in `preferences_adviser`:
+Hunkyard keeps every third edit that loaded pack rules as a sample: the text written, a short piece of existing code beside it (so a rule that defers to the repository's style can be judged) and the rules that bear on it, at most 40 samples of 4,000 characters, with nothing the privacy filter rejects. Samples and scores stay on your machine. Grade the samples with the model set in `preferences_adviser`:
 
 ```bash
 hunkyard preferences pack grade --limit 10 --json

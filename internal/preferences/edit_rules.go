@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -157,6 +158,13 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 		return scores.rank(id, cmp.Or(language, anyBucket), placed[id], now)
 	})
 	sample := gradingSample{Language: language, Path: files[0].name, Text: editedText(record(payload["tool_input"])), Held: heldPackRules}
+	if len(candidates)+len(heldPackRules) > 0 {
+		absolute := paths[0]
+		if !filepath.IsAbs(absolute) {
+			absolute = filepath.Join(cwd, absolute)
+		}
+		sample.Nearby = nearbyCode(absolute)
+	}
 	for _, r := range selected {
 		if r["origin"] == "team_pack" {
 			sample.Fresh = append(sample.Fresh, textField(r["id"]))

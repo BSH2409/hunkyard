@@ -21,7 +21,11 @@ const (
 	scoreFirst, scoreLast = 0.8, 0.5
 	// scoreOptimism favours rules with little evidence, so an untried rule
 	// gets its turn before the ranking settles.
-	scoreOptimism = 0.5
+	scoreOptimism = 0.2
+	// scoreFilePool is the most graded edits an untried rule borrows from
+	// the other rules of its pack file, so a file that seldom applies to a
+	// kind of code holds its untried rules back.
+	scoreFilePool = 3.0
 	// scoreHalfLife is how long evidence takes to count half.
 	scoreHalfLife = 60 * 24 * time.Hour
 	// anyBucket holds evidence that is not tied to one kind of file.
@@ -88,7 +92,8 @@ func (scores ruleScores) evidence(id, bucket string, now time.Time) (useful, not
 }
 
 // rank is the rule's score for ordering: its expected usefulness, starting
-// from its place in the author's order, plus a bonus for uncertainty.
+// from its place in the author's order and from how the other rules of its
+// file have fared, plus a bonus for uncertainty.
 func (scores ruleScores) rank(id, bucket string, placement packPlacement, now time.Time) float64 {
 	start := scoreFirst
 	if last := len(placement.file.Rules) - 1; last > 0 {
@@ -96,6 +101,18 @@ func (scores ruleScores) rank(id, bucket string, placement packPlacement, now ti
 	}
 	useful, notUseful := scores.evidence(id, bucket, now)
 	alpha, beta := scorePriorWeight*start+useful, scorePriorWeight*(1-start)+notUseful
+	var fileUseful, fileNotUseful float64
+	for _, sibling := range placement.file.Rules {
+		if sibling != id {
+			u, n := scores.evidence(sibling, bucket, now)
+			fileUseful, fileNotUseful = fileUseful+u, fileNotUseful+n
+		}
+	}
+	if graded := fileUseful + fileNotUseful; graded > 0 {
+		// The more a rule has been graded itself, the less it borrows.
+		borrowed := min(graded, scoreFilePool) * scoreFilePool / (scoreFilePool + useful + notUseful)
+		alpha, beta = alpha+borrowed*fileUseful/graded, beta+borrowed*fileNotUseful/graded
+	}
 	mean := alpha / (alpha + beta)
 	return mean + scoreOptimism*math.Sqrt(mean*(1-mean)/(alpha+beta+1))
 }

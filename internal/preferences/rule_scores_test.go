@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -163,5 +165,38 @@ func TestEditedText(t *testing.T) {
 		if got := editedText(c.input); got != c.want {
 			t.Errorf("editedText(%v) = %q, want %q", c.input, got, c.want)
 		}
+	}
+}
+
+func TestRankBorrowsFromTheOtherRulesOfTheFile(t *testing.T) {
+	seldom := packFile{Name: "reference/metaprogramming.md", Rules: []string{"m1", "m2", "m3", "untried"}}
+	often := packFile{Name: "reference/layout.md", Rules: []string{"l1", "l2", "l3", "fresh"}}
+	scores := ruleScores{}
+	for range 5 {
+		scores.record("ruby", map[string]string{"m1": outcomeNotApplicable, "m2": outcomeNotApplicable, "m3": outcomeNotApplicable, "l1": outcomeNeeded, "l2": outcomeNeeded, "l3": outcomeUnprompted}, packNow)
+	}
+	untried := scores.rank("untried", "ruby", packPlacement{file: seldom, position: 3}, packNow)
+	fresh := scores.rank("fresh", "ruby", packPlacement{file: often, position: 3}, packNow)
+	alone := ruleScores{}.rank("untried", "ruby", packPlacement{file: seldom, position: 3}, packNow)
+	if untried >= alone || fresh <= alone {
+		t.Fatalf("untried rule in a file that seldom applies ranks %.3f, in one that often applies %.3f, with no evidence %.3f", untried, fresh, alone)
+	}
+}
+
+func TestGradingPromptShowsNearbyCodeForStyleRules(t *testing.T) {
+	dir := t.TempDir()
+	existing := filepath.Join(dir, "order.rb")
+	if err := os.WriteFile(existing, []byte("class Order\n  def total\n  end\nend\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := nearbyCode(filepath.Join(dir, "invoice.rb")); !strings.Contains(got, "class Order") {
+		t.Fatalf("nearby code for a new file = %q", got)
+	}
+	if got := nearbyCode(filepath.Join(dir, "main.go")); got != "" {
+		t.Fatalf("nearby code with no file of that kind = %q", got)
+	}
+	prompt := gradingPrompt(gradingSample{Path: "invoice.rb", Language: "ruby", Text: "class Invoice\nend", Nearby: "class Order\n  def total", Fresh: []string{"r"}}, map[string]string{"r": "Indent Ruby with tabs unless the repository uses a different style."})
+	if !strings.Contains(prompt, "class Order") || !strings.Contains(prompt, "you do not grade") {
+		t.Fatalf("prompt = %q", prompt)
 	}
 }
