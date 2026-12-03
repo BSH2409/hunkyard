@@ -59,6 +59,9 @@ func (m Model) frame(width, height int) frame {
 	if width <= 0 {
 		return frame{lines: make([]line, height)}
 	}
+	if m.tab == tabRules {
+		m.frameRules = m.visibleRules()
+	}
 	l := newLayout(width)
 	entries, cursor, empty := m.listEntries(l.listWidth)
 	listLength := max(1, len(entries))
