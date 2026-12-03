@@ -147,3 +147,21 @@ func TestReviewVerdictsAndCorrectionsFeedScores(t *testing.T) {
 		t.Fatal("a learned event changed a score")
 	}
 }
+
+func TestEditedText(t *testing.T) {
+	cases := []struct {
+		input map[string]any
+		want  string
+	}{
+		{map[string]any{"new_string": "x := 1"}, "x := 1"},
+		{map[string]any{"content": "package main"}, "package main"},
+		{map[string]any{"edits": []any{map[string]any{"new_string": "a"}, map[string]any{"new_string": "b"}}}, "a\nb"},
+		{map[string]any{"input": "*** Begin Patch\n*** Add File: a.rb\n+class A\n+end\n-old\n context\n*** End Patch"}, "class A\nend"},
+		{map[string]any{"command": "ls"}, ""},
+	}
+	for _, c := range cases {
+		if got := editedText(c.input); got != c.want {
+			t.Errorf("editedText(%v) = %q, want %q", c.input, got, c.want)
+		}
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -43,7 +44,8 @@ func (s *Store) withScoresLock(fn func() error) error {
 	return withFileLock(s.dataPath("rule-scores.json.lock"), false, fn)
 }
 
-// editedText is what an edit tool call writes.
+// editedText is what an edit tool call writes: the new text of a Claude
+// edit, or the added lines of a Codex apply_patch patch.
 func editedText(input map[string]any) string {
 	parts := []string{textField(input["new_string"]), textField(input["content"])}
 	if edits, ok := input["edits"].([]any); ok {
@@ -51,13 +53,37 @@ func editedText(input map[string]any) string {
 			parts = append(parts, textField(record(edit)["new_string"]))
 		}
 	}
-	return strings.TrimSpace(strings.Join(parts, "\n"))
+	if text := strings.TrimSpace(strings.Join(parts, "\n")); text != "" {
+		return text
+	}
+	var added []string
+	for _, value := range input {
+		patch, _ := value.(string)
+		if !strings.Contains(patch, "*** Begin Patch") {
+			continue
+		}
+		for _, line := range strings.Split(patch, "\n") {
+			if text, ok := strings.CutPrefix(line, "+"); ok && !strings.HasPrefix(line, "+++") {
+				added = append(added, text)
+			}
+		}
+	}
+	return strings.TrimSpace(strings.Join(added, "\n"))
+}
+
+// gradingInterval is how many edits pass between samples.
+// HUNKYARD_GRADING_SAMPLE_EVERY overrides it, for measuring every edit.
+func gradingInterval() int {
+	if every, err := strconv.Atoi(os.Getenv("HUNKYARD_GRADING_SAMPLE_EVERY")); err == nil && every > 0 {
+		return every
+	}
+	return gradingSampleEvery
 }
 
 // queueGradingSample keeps every gradingSampleEvery-th edit that loaded
 // pack rules. Text the privacy filter rejects is not kept.
 func (s *Store) queueGradingSample(sample gradingSample, turn int) {
-	if len(sample.Fresh)+len(sample.Held) == 0 || sample.Text == "" || turn%gradingSampleEvery != 0 {
+	if len(sample.Fresh)+len(sample.Held) == 0 || sample.Text == "" || turn%gradingInterval() != 0 {
 		return
 	}
 	if utf8.RuneCountInString(sample.Text) > gradingExcerptRunes {
@@ -159,6 +185,7 @@ func (s *Store) gradeQueue(ctx context.Context, ask consultFunc, limit int) (map
 		}
 	}
 	graded, rulesGraded := 0, 0
+	details := []map[string]any{}
 	var left []gradingSample
 	var failure error
 	for i, sample := range samples {
@@ -184,11 +211,12 @@ func (s *Store) gradeQueue(ctx context.Context, ask consultFunc, limit int) (map
 		}
 		graded++
 		rulesGraded += len(outcomes)
+		details = append(details, map[string]any{"at": sample.At, "path": sample.Path, "language": sample.Language, "outcomes": outcomes})
 	}
 	if err := s.withScoresLock(func() error { return s.saveGradingQueue(left) }); err != nil {
 		return nil, err
 	}
-	return map[string]any{"status": "success", "graded": graded, "rules_graded": rulesGraded, "waiting": len(left)}, failure
+	return map[string]any{"status": "success", "graded": graded, "rules_graded": rulesGraded, "waiting": len(left), "samples": details}, failure
 }
 
 func filterStrings(values []string, keep func(string) bool) []string {
