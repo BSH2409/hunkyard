@@ -194,6 +194,12 @@ func validateRule(r rule) error {
 	}
 	for _, field := range []string{"load_tier", "source_pack", "source_ref"} {
 		_, present := r[field]
+		if field == "load_tier" && origin == "team_pack" {
+			if present && r[field] != "core" {
+				return invalidRecord("a team pack rule's tier is core or absent")
+			}
+			continue
+		}
 		if present != (origin == "source_pack") {
 			return invalidRecord("incomplete or misplaced source provenance")
 		}

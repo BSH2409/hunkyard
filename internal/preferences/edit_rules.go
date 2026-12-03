@@ -3,7 +3,6 @@ package preferences
 import (
 	"fmt"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -29,8 +28,6 @@ var pathSurfaces = []struct {
 	{"Dockerfile", []string{"devops"}}, {"*.yml", []string{"devops"}}, {"*.yaml", []string{"devops"}}, {".github/**", []string{"devops"}},
 	{"wp-content/**", []string{"wordpress"}}, {"*.php", []string{"wordpress"}},
 }
-
-const editRuleLimit = 10
 
 // editedPaths returns the files an edit tool call will change: Claude's
 // file_path, or the files named in a Codex apply_patch patch.
@@ -81,13 +78,9 @@ func matchPathSuffix(pattern, name string) bool {
 func pathSurfacesFor(paths []string, cwd string) []string {
 	var found []string
 	for _, name := range paths {
-		match := matchPathSuffix
-		if rel, err := filepath.Rel(cwd, name); cwd != "" && filepath.IsAbs(name) && err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			name = filepath.ToSlash(rel)
-			match = matchGuardPattern
-		}
+		file := editedFileFor(name, cwd)
 		for _, mapping := range pathSurfaces {
-			if match(mapping.pattern, name) {
+			if file.matches(mapping.pattern) {
 				found = append(found, mapping.surfaces...)
 			}
 		}
@@ -109,22 +102,31 @@ func (s *Store) injectEditRules(payload map[string]any) map[string]any {
 			restored = selectionText(recovered)
 		}
 	}
+	cwd := textField(payload["cwd"])
 	paths := editedPaths(textField(payload["tool_name"]), record(payload["tool_input"]))
-	surfaces := pathSurfacesFor(paths, textField(payload["cwd"]))
-	if len(surfaces) == 0 {
+	if len(paths) == 0 {
 		return editContextOutput(restored, "")
+	}
+	surfaces := pathSurfacesFor(paths, cwd)
+	files := make([]editedFile, 0, len(paths))
+	for _, name := range paths {
+		files = append(files, editedFileFor(name, cwd))
+	}
+	// An edit outside the repository takes global rules only.
+	if !slices.ContainsFunc(files, func(f editedFile) bool { return f.inside }) {
+		repo = ""
 	}
 	current, err := s.loadCurrent()
 	if err != nil || current == nil {
 		return editContextOutput(restored, "")
 	}
+	placed := s.loadPackRegistry().placements()
 	state := s.loadSession(session)
 	seen := map[string]bool{}
 	for _, id := range state.InjectedRuleIDs {
 		seen[id] = true
 	}
-	var selected []rule
-	reasons := map[string]string{}
+	var candidates []rule
 	for _, r := range current.Rules.rules {
 		scope := record(r["scope"])
 		inScope := scope["kind"] == "global" || scope["kind"] == "repository" && scope["repo_key"] == repo
@@ -134,14 +136,18 @@ func (s *Store) injectEditRules(payload map[string]any) map[string]any {
 		if ranked {
 			held = state.isPresent(r)
 		}
-		if !inScope || !active || held || overlapCount(stringValues(r["surfaces"]), surfaces) == 0 || len(selected) >= editRuleLimit {
+		if !inScope || !active || held || !editCandidate(r, placed, files, surfaces) {
 			continue
 		}
-		selected = append(selected, r)
-		reasons[id] = "editing " + editedPathFor(r, paths, textField(payload["cwd"]))
+		candidates = append(candidates, r)
 	}
+	selected := selectEditRules(candidates, placed, surfaces)
 	if len(selected) == 0 {
 		return editContextOutput(restored, "")
+	}
+	reasons := map[string]string{}
+	for _, r := range selected {
+		reasons[textField(r["id"])] = "editing " + editedPathFor(r, paths, cwd)
 	}
 	_ = s.updateSession(session, func(state *sessionState) {
 		state.noteExposures(selected, "edit")

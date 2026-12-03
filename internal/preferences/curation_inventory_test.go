@@ -55,8 +55,8 @@ func TestInventoryEmptyStore(t *testing.T) {
 			t.Errorf("inventory %s lacks %s", encoded, want)
 		}
 	}
-	if len(inventory.Surfaces) != 16 {
-		t.Errorf("surfaces = %v, want 16", inventory.Surfaces)
+	if len(inventory.Surfaces) != 19 {
+		t.Errorf("surfaces = %v, want 19", inventory.Surfaces)
 	}
 	t.Run("pending observation before the first generation", func(t *testing.T) {
 		s := testStore(t)

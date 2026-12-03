@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 
 	"github.com/BSH2409/hunkyard/internal/clicmd"
 )
@@ -122,7 +123,16 @@ func runPackCLI(args []string, stdout io.Writer) int {
 					wording = append(wording, map[string]any{"surface": d.surface, "key": d.key, "directive": d.directive, "problems": problems})
 				}
 			}
-			result = map[string]any{"status": "success", "pack": "shared-" + *name, "version": *version, "rules": len(content.directives), "skipped_invalid": content.invalid, "wording": wording, "digest": content.digest}
+			files := slices.Clone(content.files)
+			counts := make([]int, len(files))
+			for _, d := range content.directives {
+				counts[d.file]++
+			}
+			layout := []map[string]any{}
+			for i, f := range files {
+				layout = append(layout, map[string]any{"file": f.Name, "surface": f.Surface, "tier": f.Tier, "languages": f.Languages, "paths": f.Paths, "rules": counts[i], "over_guide": counts[i] > packFileRuleGuide})
+			}
+			result = map[string]any{"status": "success", "pack": "shared-" + *name, "version": *version, "rules": len(content.directives), "skipped_invalid": content.invalid, "wording": wording, "files": layout, "digest": content.digest}
 		}
 	default:
 		return usage()

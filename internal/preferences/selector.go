@@ -26,8 +26,11 @@ var personaSurfacePatterns = map[string]*regexp.Regexp{
 	"api":           regexp.MustCompile(`(?i)\b(?:apis?|controllers?|endpoints?|serializers?|request contracts?|response shapes?)\b`),
 	"architecture":  regexp.MustCompile(`(?i)\b(?:architecture|architectural|mcp|tool contracts?)\b`),
 	"communication": regexp.MustCompile(`(?i)\b(?:communication|documentation|docs?|comments?|commit messages?|pull request descriptions?)\b`),
+	"conduct":       regexp.MustCompile(`(?i)\b(?:commit|push|deploy|deployment|destructive|delete|drop|rollback|force[- ]push|production)\b`),
 	"database":      regexp.MustCompile(`(?i)\b(?:database|migrations?|query|queries|sql|schema|index|indexes)\b`),
 	"devops":        regexp.MustCompile(`(?i)\b(?:devops|deployments?|pipelines?|ci/cd|continuous integration|docker|containers?|kubernetes|terraform|infrastructure)\b`),
+	"errors":        regexp.MustCompile(`(?i)\b(?:errors?|exceptions?|rescue|raise|error handling|failures?|panics?)\b`),
+	"formatting":    regexp.MustCompile(`(?i)\b(?:format|formatting|indent|indentation|align|alignment|whitespace|line length|tidy up)\b`),
 	"frontend":      regexp.MustCompile(`(?i)\b(?:front[- ]?end|ui|ux|react|javascript|typescript|css|components?|horizon)\b`),
 	"jobs":          regexp.MustCompile(`(?i)\b(?:background jobs?|jobs?|retry|retries|sidekiq|workers?)\b`),
 	"naming":        regexp.MustCompile(`(?i)\b(?:naming|rename|names?|identifiers?)\b`),
@@ -239,7 +242,7 @@ func (s *Store) SelectPersona(prompt, cwd, repoKey string) (Selection, error) {
 	}
 	rules := []rule{}
 	if current != nil {
-		rules = current.Rules.rules
+		rules = s.promptRules(current.Rules.rules)
 	}
 	return selectPersona(rules, prompt, repoKey), nil
 }

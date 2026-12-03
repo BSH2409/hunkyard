@@ -15,7 +15,7 @@ const coreBudgetTokens = 600
 
 func estimatedTokens(text string) int { return (len(text) + 3) / 4 }
 func isCoreRule(r rule) bool {
-	return r["status"] == "core" || r["origin"] == "source_pack" && r["load_tier"] == "core"
+	return r["status"] == "core" || importedDefault(r) && r["load_tier"] == "core"
 }
 func directiveKey(r rule) string { return strings.ToLower(normalize(fmt.Sprint(r["directive"]))) }
 

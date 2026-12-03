@@ -586,7 +586,16 @@ func (s *Store) promptPick(query, repo string) ([]rule, Selection, error) {
 	if err != nil || current == nil {
 		return nil, Selection{}, err
 	}
-	return current.Rules.rules, selectPersona(current.Rules.rules, query, repo), nil
+	return current.Rules.rules, selectPersona(s.promptRules(current.Rules.rules), query, repo), nil
+}
+
+// promptRules leaves out the pack rules that load on edits only: a prompt
+// about a topic does not bring in a pack file declared for editing.
+func (s *Store) promptRules(rules []rule) []rule {
+	placed := s.loadPackRegistry().placements()
+	return slices.DeleteFunc(slices.Clone(rules), func(r rule) bool {
+		return placed[textField(r["id"])].file.Tier == packTierEdit
+	})
 }
 
 // stickySelection is the classic delivery: the pick plus every non-core
