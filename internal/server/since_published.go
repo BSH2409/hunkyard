@@ -1,7 +1,6 @@
 package server
 
 import (
-	"net/http"
 	"path/filepath"
 	"strings"
 
@@ -21,19 +20,18 @@ type publishedBaseline struct {
 	contents map[string]string
 }
 
-func (s *Server) serveSinceDiff(w http.ResponseWriter, sess *Session, path string) bool {
+func (s *Server) diffSincePublication(sess *Session, path string) map[string]any {
 	baseline := s.latestPublishedBaseline()
 	if baseline == nil {
-		return false
+		return nil
 	}
 	current, found := sess.GetFileSnapshot(path)
 	if !found {
-		return false
+		return nil
 	}
 	content, _ := current["content"].(string)
 	previous := baseline[path]
-	writeJSON(w, map[string]any{"hunks": sincePublishedHunks(previous, content), "previous_content": previous, "since": "published"})
-	return true
+	return map[string]any{"hunks": sincePublishedHunks(previous, content), "previous_content": previous, "since": "published"}
 }
 
 func (s *Server) latestPublishedBaseline() map[string]string {

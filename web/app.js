@@ -697,6 +697,15 @@
     }
   }
 
+  function diffComparisonQuery(scope, commit) {
+    let query = '';
+    if (scope && scope !== 'all') query += '&scope=' + enc(scope);
+    if (commit) query += '&commit=' + enc(commit);
+    if (ignoreWhitespace && !storyNeedsRawDiff()) query += '&w=1';
+    if (sinceReview) query += '&since=published';
+    return query;
+  }
+
   // Load a single file's content and diff from the API. Comments are not
   // loaded here: they come from the bulk /api/files/comments request
   // (loadAllFileData), and a lazy file keeps the list it already has, so a
@@ -724,19 +733,8 @@
         fileHash: '',
       };
     }
-    let diffUrl = '/api/file/diff?path=' + enc(fi.path);
-    if (scope && scope !== 'all') {
-      diffUrl += '&scope=' + enc(scope);
-    }
     const commit = diffCommit;
-    if (commit) {
-      diffUrl += '&commit=' + enc(commit);
-    }
-    // Story references use raw-diff hunk coordinates.
-    if (ignoreWhitespace && !storyNeedsRawDiff()) {
-      diffUrl += '&w=1';
-    }
-    if (sinceReview) diffUrl += '&since=published';
+    const diffUrl = '/api/file/diff?path=' + enc(fi.path) + diffComparisonQuery(scope, commit);
     const [fileResponse, diffResponse] = await Promise.all([
       fetch('/api/file?path=' + enc(fi.path), { signal }),
       fetch(diffUrl, { signal }),
@@ -2579,18 +2577,42 @@
   // are compared one by one: comment and small-gap expansion splice merged
   // hunks into the same array.
   const pierreFindRowCache = new WeakMap();
+  const lazyFindData = new WeakMap();
+
+  async function loadFindData(batch, signal) {
+    const paths = batch.map(function(file) { return 'path=' + enc(file.path); }).join('&');
+    const response = await fetch('/api/files/search-data?' + paths + diffComparisonQuery(fetchScope(), diffCommit), { signal });
+    if (!response.ok) throw new Error('Search batch failed');
+    const byPath = await response.json();
+    let complete = true;
+    for (const file of batch) {
+      if (signal.aborted || !file.lazy) continue;
+      if (!Object.prototype.hasOwnProperty.call(byPath, file.path)) {
+        complete = false;
+        continue;
+      }
+      const data = byPath[file.path];
+      lazyFindData.set(file, { content: data.content, diffHunks: data.hunks });
+    }
+    return complete;
+  }
+
   function pierreFindRows(file) {
-    if (!file || file.lazy || file.orphaned || file.collapsed) return [];
+    if (!file || file.orphaned || file.collapsed) return [];
     if (pierreIsDocumentView(file) || pierrePlaceholderText(file)) return [];
+    const model = file.lazy ? lazyFindData.get(file) : file;
+    if (!model) return [];
+    if (file.lazy) model.comments = file.comments;
+    else lazyFindData.delete(file);
     const fileView = pierreIsFileView(file);
-    const hunks = fileView ? [] : prepareDiffHunksForDisplay(file);
+    const hunks = fileView ? [] : prepareDiffHunksForDisplay(model);
     const cached = pierreFindRowCache.get(file);
-    if (cached && cached.fileView === fileView && cached.content === file.content &&
+    if (cached && cached.fileView === fileView && cached.content === model.content &&
         cached.hunks.length === hunks.length && cached.hunks.every(function(h, i) { return h === hunks[i]; })) {
       return cached.rows;
     }
-    const rows = fileView ? pierreFileFindRows(file) : pierreDiffFindRows(hunks);
-    pierreFindRowCache.set(file, { fileView: fileView, content: file.content, hunks: hunks.slice(), rows: rows });
+    const rows = fileView ? pierreFileFindRows(model) : pierreDiffFindRows(hunks);
+    pierreFindRowCache.set(file, { fileView: fileView, content: model.content, hunks: hunks.slice(), rows: rows });
     return rows;
   }
 
@@ -2627,7 +2649,10 @@
         !document.querySelector('.diagram-overlay.active') &&
         files.some(function(f) { return !f.orphaned && !pierreIsDocumentView(f) && !pierrePlaceholderText(f); });
     },
-    isPending: function(file) { return !!file.lazy && !file.collapsed; },
+    isPending: function(file) {
+      return file.lazy && !file.collapsed && !file.orphaned && file.fileType !== 'binary' &&
+        !pierreIsDocumentView(file) && !lazyFindData.has(file);
+    },
     // Start from the file at the top of the list, like the browser's find
     // starts from the viewport.
     startFile: function() {
@@ -2641,11 +2666,13 @@
       }
       return topPath;
     },
-    load: function(path) { return pierreView ? pierreView.ensureLoaded(path) : null; },
+    loadSearchData: loadFindData,
     reveal: function(match, isCurrent) {
       if (!pierreView) return null;
       return pierreView.ensureLoaded(match.path).then(function() {
         if (!pierreView || !isCurrent()) return null;
+        // Hydration changes the target's geometry before the line jump.
+        pierreView.viewer.render(true);
         pinTreeActive(match.path);
         return pierreView.scrollToLine(match.path, match.line, match.side, 'center');
       });
