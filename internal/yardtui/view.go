@@ -445,6 +445,9 @@ func ruleDetail(rule preferences.InventoryRule, width int) []line {
 	if len(rule.GuardIDs) > 0 {
 		fields = append(fields, field{"guards", strconv.Itoa(len(rule.GuardIDs)), ""})
 	}
+	if rule.Graded != nil {
+		fields = append(fields, field{"graded", rule.Graded.String(), ""})
+	}
 	if len(rule.ConflictsWith) > 0 {
 		fields = append(fields, field{"conflicts", strconv.Itoa(len(rule.ConflictsWith)), ""})
 	}

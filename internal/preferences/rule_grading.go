@@ -195,6 +195,23 @@ func filterStrings(values []string, keep func(string) bool) []string {
 	return slices.DeleteFunc(slices.Clone(values), func(value string) bool { return !keep(value) })
 }
 
+// maintenanceGradingLimit is how many samples one maintenance run grades.
+const maintenanceGradingLimit = 10
+
+// gradeWaitingSamples grades queued edits as part of maintenance. It is
+// nil when nothing waits, and reports a failure instead of returning it,
+// since grading never fails maintenance.
+func (s *Store) gradeWaitingSamples(ctx context.Context) map[string]any {
+	if len(s.loadGradingQueue()) == 0 {
+		return nil
+	}
+	result, err := s.Grade(ctx, maintenanceGradingLimit)
+	if err != nil {
+		return map[string]any{"status": "failed", "error": err.Error()}
+	}
+	return result
+}
+
 // Grade grades queued edits with the configured adviser.
 func (s *Store) Grade(ctx context.Context, limit int) (map[string]any, error) {
 	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())

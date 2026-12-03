@@ -2,6 +2,7 @@ package preferences
 
 import (
 	"cmp"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -18,6 +19,34 @@ type Inventory struct {
 	Surfaces     []string               `json:"surfaces"`
 	CoreLoad     []CoreLoad             `json:"core_load"`
 	Packs        []InventoryPack        `json:"packs"`
+}
+
+// RuleGrades sums a rule's graded evidence over every kind of file.
+type RuleGrades struct {
+	Useful    float64 `json:"useful"`
+	NotUseful float64 `json:"not_useful"`
+	Ignored   float64 `json:"ignored"`
+}
+
+// String is the evidence as the Yards show it.
+func (g RuleGrades) String() string {
+	text := fmt.Sprintf("mattered %.3g · did not %.3g", g.Useful, g.NotUseful)
+	if g.Ignored > 0 {
+		text += fmt.Sprintf(" · ignored %.3g", g.Ignored)
+	}
+	return text
+}
+
+// grades sums the rule's evidence, or is nil when it has none.
+func (scores ruleScores) grades(id string) *RuleGrades {
+	if len(scores[id]) == 0 {
+		return nil
+	}
+	total := &RuleGrades{}
+	for _, score := range scores[id] {
+		total.Useful, total.NotUseful, total.Ignored = total.Useful+score.Useful, total.NotUseful+score.NotUseful, total.Ignored+score.Ignored
+	}
+	return total
 }
 
 // InventoryPack is one installed pack.
@@ -49,6 +78,7 @@ type InventoryRule struct {
 	PackKey       string       `json:"pack_key,omitempty"`   // its key in that pack
 	PackTitle     string       `json:"pack_title,omitempty"` // the pack's emoji and display name
 	IsMuted       bool         `json:"is_muted"`             // a pack rule the user turned off
+	Graded        *RuleGrades  `json:"graded,omitempty"`     // what graded edits say about a pack rule
 	Observations  int          `json:"observations"`
 	Sessions      int          `json:"sessions"`
 	Repositories  int          `json:"repositories"`
@@ -116,7 +146,7 @@ func (s *Store) Inventory() (Inventory, error) {
 	for _, g := range s.loadGuards() {
 		guardIDs[g.RuleID] = append(guardIDs[g.RuleID], g.ID)
 	}
-	packs := s.loadPackRegistry().Packs
+	packs, scores := s.loadPackRegistry().Packs, s.loadRuleScores()
 	inventory.Packs = []InventoryPack{}
 	for _, entry := range s.listPacks() {
 		pack := InventoryPack{Name: entry.Name, Title: entry.Title, Emoji: entry.Emoji, Version: entry.Version, Rules: entry.Rules, Muted: len(entry.Muted), Disabled: entry.Disabled}
@@ -134,6 +164,7 @@ func (s *Store) Inventory() (Inventory, error) {
 		if entry, installed := packs[item.Pack]; installed {
 			item.PackTitle = packDisplayName(item.Pack, entry)
 		}
+		item.Graded = scores.grades(item.ID)
 		inventory.Rules = append(inventory.Rules, item)
 		if item.RepoKey != "" {
 			repositories = append(repositories, item.RepoKey)

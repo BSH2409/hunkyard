@@ -101,7 +101,7 @@
           : '<button type="button" class="btn btn-sm yard-btn" data-yard-action="retire" data-rule-id="' + esc(rule.id) + '">Retire</button>';
       }
       var observations = rule.observations == null ? '' : rule.observations + ' observation' + (rule.observations === 1 ? '' : 's');
-      var meta = [observations, rule.pack_title ? 'from ' + rule.pack_title + (rule.is_muted ? ' (muted)' : '') : ORIGIN_LABELS[rule.origin] || rule.origin, rule.updated_at ? 'updated ' + shortTime(rule.updated_at) : ''].filter(Boolean).join(' · ');
+      var meta = [observations, rule.pack_title ? 'from ' + rule.pack_title + (rule.is_muted ? ' (muted)' : '') : ORIGIN_LABELS[rule.origin] || rule.origin, rule.graded || '', rule.updated_at ? 'updated ' + shortTime(rule.updated_at) : ''].filter(Boolean).join(' · ');
       html += '<li class="yard-row' + (confirmRetire === rule.id ? ' is-confirming' : '') + '">' + statusDot(rule.status, STATUS_LABELS[rule.status] || rule.status) +
         '<div class="yard-row-main"><div class="yard-row-title">' + esc(rule.directive) + '</div>' +
         '<div class="yard-row-labels">' + scope + surfaces + violations + dismissals + '</div>' +
