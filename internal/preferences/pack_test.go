@@ -411,7 +411,7 @@ func TestMutedPackRuleStaysMutedAcrossUpdates(t *testing.T) {
 		t.Fatalf("mute = %v %v", result, err)
 	}
 	delivered := func() string {
-		_, picked, err := s.promptPick("add an api endpoint", "", selectionOptions{})
+		_, picked, err := s.promptPick("add an api endpoint", "", "", selectionOptions{})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 
 	"github.com/BSH2409/hunkyard/internal/clicmd"
@@ -69,7 +70,18 @@ func runPackCLI(args []string, stdout io.Writer) int {
 	version := parser.String("version", "", "Pack version (export, seal)")
 	author := parser.String("author", "", "Pack author (export, seal)")
 	out := parser.String("out", "", "Output folder (export)")
-	if parser.Parse(clicmd.ReorderFlagsFirst(args[2:], map[string]bool{"json": true, "repo": true, "dry-run": true})) != nil {
+	everywhere := parser.Bool("everywhere", false, "Apply the pack in every repository (reach)")
+	var reach []packReach
+	parser.Func("path", "Apply the pack only to repositories under this directory (import, reach)", func(value string) error {
+		absolute, err := filepath.Abs(value)
+		reach = append(reach, packReach{PathPrefix: absolute})
+		return err
+	})
+	parser.Func("remote", "Apply the pack only to repositories whose origin matches host/owner/name (import, reach)", func(value string) error {
+		reach = append(reach, packReach{Remote: value})
+		return nil
+	})
+	if parser.Parse(clicmd.ReorderFlagsFirst(args[2:], map[string]bool{"json": true, "repo": true, "dry-run": true, "everywhere": true})) != nil {
 		return usage()
 	}
 	if *scope != "global" && *scope != "repository" {
@@ -99,8 +111,13 @@ func runPackCLI(args []string, stdout io.Writer) int {
 			target.repository, target.scope = true, "repository"
 			dir, err = repositoryPackDir(*cwd)
 		}
+		var imported packResult
 		if err == nil {
-			result, err = s.importPack(dir, target, *dryRun)
+			imported, err = s.importPack(dir, target, *dryRun)
+			result = imported
+		}
+		if err == nil && len(reach) > 0 && !*dryRun {
+			_, err = s.setPackReach(imported.Pack, reach)
 		}
 	case command == "pack list" && parser.NArg() == 0:
 		result = map[string]any{"status": "success", "packs": s.listPacks()}
@@ -114,6 +131,8 @@ func runPackCLI(args []string, stdout io.Writer) int {
 		if err == nil {
 			result, err = s.exportPack(packExport{name: *name, version: *version, author: *author, scope: *scope, repoKey: repoKey, out: *out})
 		}
+	case command == "pack reach" && parser.NArg() == 1 && (len(reach) > 0) != *everywhere:
+		result, err = s.setPackReach(parser.Arg(0), reach)
 	case (command == "pack mute" || command == "pack unmute") && parser.NArg() == 2:
 		result, err = s.mutePackRule(parser.Arg(0), parser.Arg(1), command == "pack mute")
 	case command == "pack seal" && parser.NArg() == 1 && *name != "" && *version != "":

@@ -128,7 +128,7 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 		seen[id] = true
 	}
 	var candidates []rule
-	for _, r := range current.Rules.rules {
+	for _, r := range s.reachableRules(current.Rules.rules, cwd) {
 		scope := record(r["scope"])
 		inScope := scope["kind"] == "global" || scope["kind"] == "repository" && scope["repo_key"] == repo
 		active := r["status"] == "active" || r["status"] == "core"

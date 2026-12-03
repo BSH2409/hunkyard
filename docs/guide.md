@@ -193,6 +193,19 @@ hunkyard preferences pack remove shared-backend --json
 
 A repository can commit its own pack under `.hunkyard/preferences-pack/`; every developer's session start imports it for that repository only, and removing the folder removes its rules. To decline a repository's pack, run `hunkyard preferences pack remove repo-…`: it stays out until the pack's content changes. `hunkyard preferences export --scope repository --to conventions.md` writes your repository rules as one markdown file to start from. To write a pack by hand, create `SKILL.md` and the `reference/<surface>.md` files, then run `hunkyard preferences pack seal DIR --name backend --version 1.0.0 --json`: it writes `pack.json` with the digest of the folder's content and reports how many bullets became rules and how many it skipped. Seal again after every edit. Pack rules follow the same rule-writing convention as your own rules (one imperative sentence, condition first, plain weight, a prohibition names its replacement); `wording` in the seal output lists the bullets that depart from it. A bullet can carry the rule's example as two indented lines under it, `prefer: …` and `avoid: …`. A bullet written `- [key] directive` gives its rule a key (lowercase letters, digits and hyphens, unique in the pack): a later version of the pack can reword that rule or move it to another surface and it stays the same rule, so whatever you set against it still applies. Bullets without a key are matched by their text. Your own rules win over the packs you install, which win over source defaults; a repository's committed pack is that repository's standard and ranks above your global rules. A pack only adds directives: it cannot change guards, hooks or configuration.
 
+#### Packs for some repositories only
+
+An organisation's pack should apply in that organisation's repositories and nowhere else. Say where at install, or later:
+
+```bash
+hunkyard preferences pack import ./acme-pack --path ~/work --json
+hunkyard preferences pack import ./acme-pack --remote 'github.com/acme/*' --json
+hunkyard preferences pack reach shared-acme --path ~/work --remote 'github.com/acme/*' --json
+hunkyard preferences pack reach shared-acme --everywhere --json
+```
+
+`--path` covers every repository under that directory. `--remote` covers every repository whose `origin` is `host/owner/name` matching the pattern, wherever it is cloned; an ssh host alias is resolved through your ssh config. With several, any one match is enough. Where a pack applies is your setting, kept when the pack is updated.
+
 #### Turning one pack rule off
 
 ```bash

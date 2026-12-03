@@ -185,7 +185,7 @@ func TestPackTiersDecideWhenRulesLoad(t *testing.T) {
 	if !strings.Contains(core.Text, "Create commits only") || strings.Contains(core.Text, "backfill") || strings.Contains(core.Text, "bound parameters") {
 		t.Fatalf("session start text = %q", core.Text)
 	}
-	_, prompt, err := s.promptPick("add a database migration for invoices", "", selectionOptions{})
+	_, prompt, err := s.promptPick("add a database migration for invoices", "", "", selectionOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

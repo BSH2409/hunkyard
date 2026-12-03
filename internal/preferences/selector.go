@@ -334,7 +334,7 @@ func (s *Store) SelectPersona(prompt, cwd, repoKey string) (Selection, error) {
 	}
 	rules := []rule{}
 	if current != nil {
-		rules = current.Rules.rules
+		rules = s.reachableRules(current.Rules.rules, cwd)
 	}
 	placed := s.loadPackRegistry().placements()
 	return selectPersona(promptRules(rules, placed), prompt, repoKey, selectionOptions{placed: placed}), nil

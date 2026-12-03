@@ -81,7 +81,7 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 	}
 	var rules []rule
 	if current != nil {
-		rules = current.Rules.rules
+		rules = s.reachableRules(current.Rules.rules, cwd)
 	}
 	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
 	s.startMaintenanceIfDue(current, global.PreferencesMaintenance)
@@ -253,7 +253,7 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		if ranked {
 			options = selectionOptions{held: state.isPresent, budget: rankedPromptBudgetTokens}
 		}
-		rules, picked, selectionErr = s.promptPick(query, repo, options)
+		rules, picked, selectionErr = s.promptPick(query, repo, textField(payload["cwd"]), options)
 		if ranked {
 			selection = deltaSelection(picked, state, query)
 			overflow = overflowNotice(picked.OmittedCount, picked.omittedSurfaces)
@@ -590,13 +590,14 @@ func isTrivialPrompt(authored string) bool {
 
 // promptPick loads the live rules and selects those matching the prompt.
 // Both deliveries derive what they send from this one pick.
-func (s *Store) promptPick(query, repo string, options selectionOptions) ([]rule, Selection, error) {
+func (s *Store) promptPick(query, repo, cwd string, options selectionOptions) ([]rule, Selection, error) {
 	current, err := s.loadCurrent()
 	if err != nil || current == nil {
 		return nil, Selection{}, err
 	}
 	options.placed = s.loadPackRegistry().placements()
-	return current.Rules.rules, selectPersona(promptRules(current.Rules.rules, options.placed), query, repo, options), nil
+	rules := s.reachableRules(current.Rules.rules, cwd)
+	return rules, selectPersona(promptRules(rules, options.placed), query, repo, options), nil
 }
 
 // promptRules leaves out the pack rules that load on edits only: a prompt

@@ -132,6 +132,8 @@ type packEntry struct {
 	Emoji      string     `json:"emoji,omitempty"`
 	Lines      []string   `json:"lines,omitempty"`
 	Files      []packFile `json:"files,omitempty"`
+	// Reach limits a globally installed pack to some repositories.
+	Reach []packReach `json:"reach,omitempty"`
 	// Muted lists the pack's rules the user turned off. It outlives pack
 	// updates, so a muted rule that a new version brings back stays off.
 	Muted []string `json:"muted,omitempty"`
@@ -495,6 +497,7 @@ func (s *Store) importPack(dir string, target packTarget, dryRun bool) (packResu
 		entry.Rules = result.Added + result.Kept + result.Changed
 		entry.Files = files
 		entry.Muted = slices.DeleteFunc(slices.Clone(previous.Muted), func(id string) bool { return !wanted[id] })
+		entry.Reach = previous.Reach
 		registry.Packs[entry.Name] = entry
 		return s.savePackRegistry(registry)
 	})
