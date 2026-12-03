@@ -856,7 +856,7 @@ func detectVCSChangesAndScopes(vc vcs.VCS, root string, ignorePatterns []string)
 		if baseRef != "" {
 			changes, err = vc.ChangedFilesFromBaseInDir(baseRef, root)
 		} else {
-			changes, err = vc.ChangedFilesOnDefaultInDir(root)
+			changes, err = vc.WorkingTreeChangesAgainstHEAD(root)
 		}
 	}
 	if err != nil {
@@ -872,7 +872,7 @@ func detectVCSChangesAndScopes(vc vcs.VCS, root string, ignorePatterns []string)
 
 // resolveSessionStartBaseRef pins BaseRef to HEAD when reviewing on the default
 // branch. Without this, committing during a multi-round review clears the file
-// list on round-complete because ChangedFilesOnDefaultInDir only diffs the
+// list on round-complete because WorkingTreeChangesAgainstHEAD only diffs the
 // working tree against the current HEAD.
 func resolveSessionStartBaseRef(v vcs.VCS, branch, resolvedBase, baseRef, repoRoot string) (string, error) {
 	if baseRef != "" || branch != resolvedBase {
@@ -895,7 +895,7 @@ func changedFilesForSession(v vcs.VCS, baseRef, repoRoot string) ([]vcs.FileChan
 	if baseRef != "" {
 		return v.ChangedFilesFromBaseInDir(baseRef, repoRoot)
 	}
-	return v.ChangedFilesOnDefaultInDir(repoRoot)
+	return v.WorkingTreeChangesAgainstHEAD(repoRoot)
 }
 
 // baseRefForWorkingTreeDiscovery returns the diff base for rebuilding the
@@ -2529,7 +2529,7 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 	if currentBranch != branch {
 		changes, err = v.ChangedFilesFromBaseInDir(mb, repoRoot)
 	} else {
-		changes, err = v.ChangedFilesOnDefaultInDir(repoRoot)
+		changes, err = v.WorkingTreeChangesAgainstHEAD(repoRoot)
 	}
 	if err != nil {
 		// Rollback all state

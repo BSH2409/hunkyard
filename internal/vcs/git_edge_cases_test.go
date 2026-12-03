@@ -16,16 +16,16 @@ func TestSplitCommitRange_Invalid(t *testing.T) {
 	}
 }
 
-func TestChangedFilesOnDefaultInDir_Git(t *testing.T) {
+func TestWorkingTreeChangesAgainstHEAD_Git(t *testing.T) {
 	dir := InitTestRepo(t)
 	writeFileForTest(t, dir+"/dirty.txt", "uncommitted")
-	files, err := (&GitVCS{}).ChangedFilesOnDefaultInDir(dir)
+	files, err := (&GitVCS{}).WorkingTreeChangesAgainstHEAD(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []FileChange{{Path: "dirty.txt", Status: "untracked"}}
 	if !reflect.DeepEqual(files, want) {
-		t.Errorf("ChangedFilesOnDefaultInDir() = %+v, want %+v", files, want)
+		t.Errorf("WorkingTreeChangesAgainstHEAD() = %+v, want %+v", files, want)
 	}
 }
 

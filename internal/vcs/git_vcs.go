@@ -31,11 +31,11 @@ func (g *GitVCS) MergeBaseOf(a, b, dir string) (string, error) { return MergeBas
 
 func (g *GitVCS) DefaultBaseRef() string { return DefaultBaseRef() }
 
-func (g *GitVCS) ChangedFilesOnDefaultInDir(dir string) ([]FileChange, error) {
+func (g *GitVCS) WorkingTreeChangesAgainstHEAD(dir string) ([]FileChange, error) {
 	if len(g.paths) > 0 {
 		return g.selectedChanges(dir, "", "all")
 	}
-	return changedFilesOnDefaultInDir(dir)
+	return workingTreeChangesAgainstHEAD(dir)
 }
 
 func (g *GitVCS) ChangedFilesFromBaseInDir(baseRef, dir string) ([]FileChange, error) {
