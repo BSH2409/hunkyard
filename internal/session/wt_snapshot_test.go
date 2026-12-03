@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -87,6 +88,55 @@ func TestSnapshotInvalidatesOnHeadAndIndex(t *testing.T) {
 	}
 	if len(after) != 0 {
 		t.Fatalf("changes after commit: %v", snapshotPaths(after))
+	}
+}
+
+// Git's active index is not necessarily <root>/.git/index.
+func TestSnapshotKeyTracksActiveIndex(t *testing.T) {
+	for _, tc := range []string{"checkout with spaces", "linked worktree", "alternate index"} {
+		t.Run(tc, func(t *testing.T) {
+			dir := initTestRepo(t)
+			switch tc {
+			case "checkout with spaces":
+				dst := filepath.Join(t.TempDir(), "two words")
+				if err := os.Rename(dir, dst); err != nil {
+					t.Fatal(err)
+				}
+				dir = dst
+			case "linked worktree":
+				dst := filepath.Join(t.TempDir(), "linked")
+				gitT(t, dir, "worktree", "add", "--detach", dst, "HEAD")
+				dir = dst
+			case "alternate index":
+				t.Setenv("GIT_INDEX_FILE", "alternate index")
+				if _, err := vcs.RunGitInDir(dir, "read-tree", "HEAD"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			head := gitT(t, dir, "rev-parse", "HEAD")
+			vc := &vcs.GitVCS{}
+			before := snapshotKey(vc, dir, "")
+			writeFile(t, filepath.Join(dir, "new.txt"), "new entry")
+			// Unlike gitT, this must preserve the index override.
+			if _, err := vcs.RunGitInDir(dir, "add", "new.txt"); err != nil {
+				t.Fatal(err)
+			}
+			after := snapshotKey(vc, dir, "")
+			if before.head != head || after.head != head || before.index == "" || before.index == after.index {
+				t.Fatalf("staging: HEAD %q -> %q (want %q); index %q -> %q", before.head, after.head, head, before.index, after.index)
+			}
+		})
+	}
+}
+
+func TestSnapshotKeyBeforeFirstCommit(t *testing.T) {
+	dir := t.TempDir()
+	gitT(t, dir, "init", "-b", "main")
+	writeFile(t, filepath.Join(dir, "first.txt"), "contents")
+	gitT(t, dir, "add", "first.txt")
+	key := snapshotKey(&vcs.GitVCS{}, dir, "")
+	if key.head != "" || key.index == "" {
+		t.Fatalf("unborn branch: HEAD=%q index=%q", key.head, key.index)
 	}
 }
 

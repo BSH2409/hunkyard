@@ -28,7 +28,7 @@ func (f *fakeFetchVCS) GetDefaultBranchOverride() string           { return "" }
 func (f *fakeFetchVCS) DefaultBaseRef() string                     { return "main" }
 func (f *fakeFetchVCS) MergeBase(string) (string, error)           { return "", nil }
 func (f *fakeFetchVCS) MergeBaseOf(_, _, _ string) (string, error) { return "", nil }
-func (f *fakeFetchVCS) ChangedFilesOnDefaultInDir(string) ([]FileChange, error) {
+func (f *fakeFetchVCS) WorkingTreeChangesAgainstHEAD(string) ([]FileChange, error) {
 	return nil, nil
 }
 func (f *fakeFetchVCS) ChangedFilesFromBaseInDir(string, string) ([]FileChange, error) {

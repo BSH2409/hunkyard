@@ -32,7 +32,7 @@ type fakeWatchVCS struct {
 func (f *fakeWatchVCS) CurrentBranch() string { return f.currentBranch }
 func (f *fakeWatchVCS) DefaultBranch() string { return f.defaultBranch }
 
-func (f *fakeWatchVCS) ChangedFilesOnDefaultInDir(_ string) ([]vcs.FileChange, error) {
+func (f *fakeWatchVCS) WorkingTreeChangesAgainstHEAD(_ string) ([]vcs.FileChange, error) {
 	atomic.AddInt32(&f.changedFlsCalls, 1)
 	f.mu.Lock()
 	defer f.mu.Unlock()

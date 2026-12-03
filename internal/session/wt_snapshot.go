@@ -48,15 +48,23 @@ func snapshotKey(vc vcs.VCS, root, baseRef string) wtSnapshotKey {
 	if vc == nil || vc.Name() != "git" || root == "" {
 		return key
 	}
-	out, err := vcs.RunGitInDir(root, "rev-parse", "--absolute-git-dir", "HEAD")
-	lines := strings.Fields(out)
-	if len(lines) == 0 {
+	// Ask Git for the active index: linked worktrees and GIT_INDEX_FILE
+	// need not use <root>/.git/index. Keep the path intact, even when it
+	// contains whitespace. On an unborn branch only the index path is printed.
+	out, err := vcs.RunGitInDir(root, "rev-parse", "--git-path", "index", "--verify", "HEAD")
+	indexPath := strings.TrimSuffix(out, "\n")
+	if err == nil {
+		if sep := strings.LastIndexByte(indexPath, '\n'); sep >= 0 {
+			indexPath, key.head = indexPath[:sep], indexPath[sep+1:]
+		}
+	}
+	if indexPath == "" {
 		return key
 	}
-	if err == nil && len(lines) > 1 {
-		key.head = lines[1]
+	if !filepath.IsAbs(indexPath) {
+		indexPath = filepath.Join(root, indexPath)
 	}
-	if info, statErr := os.Stat(filepath.Join(lines[0], "index")); statErr == nil {
+	if info, statErr := os.Stat(indexPath); statErr == nil {
 		key.index = strconv.FormatInt(info.ModTime().UnixNano(), 10) + ":" + strconv.FormatInt(info.Size(), 10)
 	}
 	return key
@@ -117,7 +125,7 @@ func readWorkingTree(vc vcs.VCS, root, baseRef string, key wtSnapshotKey) (*wtSn
 		snap.changesKnown = true
 		return snap, nil
 	}
-	changes, err := vc.ChangedFilesOnDefaultInDir(root)
+	changes, err := vc.WorkingTreeChangesAgainstHEAD(root)
 	if err != nil {
 		return nil, err
 	}

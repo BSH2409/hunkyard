@@ -785,7 +785,7 @@ func (f *fakeNumstatFailVCS) DiffNumstat(_, _ string) (map[string]vcs.NumstatEnt
 	return nil, nil
 }
 
-func (f *fakeNumstatFailVCS) ChangedFilesOnDefaultInDir(_ string) ([]vcs.FileChange, error) {
+func (f *fakeNumstatFailVCS) WorkingTreeChangesAgainstHEAD(_ string) ([]vcs.FileChange, error) {
 	out := make([]vcs.FileChange, len(f.changes))
 	copy(out, f.changes)
 	return out, nil

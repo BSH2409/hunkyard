@@ -78,7 +78,7 @@ func perFileHunks(t *testing.T, dir string, fc FileChange) []DiffHunk {
 
 func TestSplitBatchedPatchEdgeCases(t *testing.T) {
 	dir := batchFixture(t)
-	changes, err := changedFilesOnDefaultInDir(dir)
+	changes, err := workingTreeChangesAgainstHEAD(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestSplitBatchedPatchEdgeCases(t *testing.T) {
 
 func TestNumstatAllMatchesHunkCounts(t *testing.T) {
 	dir := batchFixture(t)
-	changes, err := changedFilesOnDefaultInDir(dir)
+	changes, err := workingTreeChangesAgainstHEAD(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
