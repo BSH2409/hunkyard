@@ -768,17 +768,10 @@ func populateLazyFile(fe *FileEntry, fc vcs.FileChange, numstats map[string]vcs.
 	}
 }
 
-// eagerBatchedHunks diffs the files a review loads eagerly (the first
-// lazyFileThreshold of a large change set) in one batched call. It returns
-// nil when the backend cannot batch or the batch fails (for example a
-// filtered path), and callers then diff file by file.
-func eagerBatchedHunks(v vcs.VCS, root, baseRef string, changes []vcs.FileChange) map[string][]vcs.DiffHunk {
+func batchedWorkingTreeHunks(v vcs.VCS, root, baseRef string, changes []vcs.FileChange) map[string][]vcs.DiffHunk {
 	bd, ok := v.(vcs.BatchDiffer)
 	if !ok || len(changes) == 0 {
 		return nil
-	}
-	if len(changes) > lazyFileThreshold {
-		changes = changes[:lazyFileThreshold]
 	}
 	base := baseRef
 	if base == "" {
@@ -792,7 +785,7 @@ func eagerBatchedHunks(v vcs.VCS, root, baseRef string, changes []vcs.FileChange
 }
 
 // populateEagerFile reads content and computes diffs for a file loaded at startup.
-// batched holds hunks from eagerBatchedHunks; when it is nil the file is
+// batched holds hunks from batchedWorkingTreeHunks; when it is nil the file is
 // diffed on its own through vc (nil falls back to the git package functions).
 func populateEagerFile(fe *FileEntry, fc vcs.FileChange, baseRef, root string, vc vcs.VCS, batched map[string][]vcs.DiffHunk) bool {
 	if fc.Status != "deleted" {
@@ -999,7 +992,7 @@ func newGitSession(v vcs.VCS, ignorePatterns []string, requireChanges bool) (*Se
 		}
 	}
 
-	batched := eagerBatchedHunks(v, root, baseRef, changes)
+	batched := batchedWorkingTreeHunks(v, root, baseRef, changes[:min(len(changes), lazyFileThreshold)])
 	for i, fc := range changes {
 		absPath := filepath.Join(root, fc.Path)
 		fe := &FileEntry{

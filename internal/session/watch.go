@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -15,68 +16,61 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// RefreshDiffs re-computes diff hunks for all files.
-// No-op under FocusRange: diffs are pinned to base..head, not the working tree.
+// RefreshDiffs updates loaded working-tree hunks.
 func (s *Session) RefreshDiffs() {
-	// Snapshot file list and baseRef under read lock
 	s.mu.RLock()
 	if s.Focus.Kind == FocusRange {
 		s.mu.RUnlock()
 		return
 	}
-	type fileSnapshot struct {
-		path    string
-		status  string
-		content string
-	}
-	snapshots := make([]fileSnapshot, 0, len(s.Files))
-	for _, f := range s.Files {
-		if f.Status == "deleted" || f.Lazy {
+	changes := make([]vcs.FileChange, 0, len(s.Files))
+	newFileContents := make(map[string]string)
+	for _, file := range s.Files {
+		if file.Lazy || file.Orphaned {
 			continue
 		}
-		snapshots = append(snapshots, fileSnapshot{
-			path:    f.Path,
-			status:  f.Status,
-			content: f.Content,
-		})
+		switch file.Status {
+		case "added", "untracked":
+			newFileContents[file.Path] = file.Content
+		default:
+			changes = append(changes, vcs.FileChange{Path: file.Path, OldPath: file.OldPath, Status: file.Status})
+		}
 	}
-	baseRef := s.BaseRef
-	repoRoot := s.RepoRoot
-	vc := s.VCS
+	baseRef, repoRoot, backend := s.BaseRef, s.RepoRoot, s.VCS
 	s.mu.RUnlock()
 
-	// Compute diffs without holding any lock
-	type diffResult struct {
-		path  string
-		hunks []vcs.DiffHunk
+	hunksByPath := make(map[string][]vcs.DiffHunk, len(changes)+len(newFileContents))
+	for path, content := range newFileContents {
+		hunksByPath[path] = vcs.FileDiffUnifiedNewFile(content)
 	}
-	results := make([]diffResult, 0, len(snapshots))
-	for _, snap := range snapshots {
-		var hunks []vcs.DiffHunk
-		if snap.status == "added" || snap.status == "untracked" {
-			hunks = vcs.FileDiffUnifiedNewFile(snap.content)
-		} else if vc != nil {
-			h, err := vc.FileDiffUnified(snap.path, baseRef, repoRoot, false)
-			if err != nil {
-				fmt.Fprintf(os.Stderr, "Warning: diff failed for %s: %v\n", snap.path, err)
+	batched := batchedWorkingTreeHunks(backend, repoRoot, baseRef, changes)
+	for _, change := range changes {
+		hunks, ok := batched[change.Path]
+		if !ok && backend != nil {
+			var err error
+			if change.Status == "renamed" && change.OldPath != "" {
+				hunks, err = vcs.FileDiffUnifiedCtx(context.Background(), change.Path, change.OldPath, baseRef, repoRoot, false)
 			} else {
-				hunks = h
+				hunks, err = backend.FileDiffUnified(change.Path, baseRef, repoRoot, false)
+			}
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Warning: diff failed for %s: %v\n", change.Path, err)
+				hunks = nil
 			}
 		}
-		results = append(results, diffResult{path: snap.path, hunks: hunks})
+		hunksByPath[change.Path] = hunks
 	}
 
-	// Assign results under write lock — look up by path, not stale pointer
 	s.mu.Lock()
-	for _, r := range results {
-		for _, f := range s.Files {
-			if f.Path == r.path {
-				f.DiffHunks = r.hunks
-				break
-			}
+	defer s.mu.Unlock()
+	if s.Focus.Kind == FocusRange || s.BaseRef != baseRef || s.RepoRoot != repoRoot {
+		return
+	}
+	for _, file := range s.Files {
+		if hunks, ok := hunksByPath[file.Path]; ok && !file.Lazy && !file.Orphaned {
+			file.DiffHunks = hunks
 		}
 	}
-	s.mu.Unlock()
 }
 
 // RefreshFileList re-runs ChangedFiles and updates the session's file list.
@@ -656,7 +650,7 @@ func (s *Session) carryForwardAllComments() {
 	}
 }
 
-// rereadFileContents re-reads all non-deleted files from disk and updates Content/FileHash.
+// rereadFileContents updates the content and hash of loaded files.
 // If snapshotMarkdown is true, PreviousContent is set before overwriting (for files mode).
 // Must be called with s.mu held for writing.
 // No-op under FocusRange: content is pinned to the head SHA blob, not the working tree.
@@ -665,7 +659,12 @@ func (s *Session) rereadFileContents(snapshotMarkdown bool) {
 		return
 	}
 	for _, f := range s.Files {
-		if f.Status == "deleted" || f.Lazy {
+		if f.Status == "deleted" {
+			f.Content = ""
+			f.FileHash = fileHash(nil)
+			continue
+		}
+		if f.Lazy {
 			continue
 		}
 		data, err := os.ReadFile(f.AbsPath)
