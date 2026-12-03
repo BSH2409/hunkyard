@@ -140,6 +140,9 @@ fi
 # own fixture is ready, so a slow fixture (huge, perf) never delays git-mode.
 PWLOGS=$(mktemp -d)
 FAILED=0
+report_dir=playwright-report
+if [ -n "${CI:-}" ]; then report_dir=test-results/reports; fi
+report_dir="${PLAYWRIGHT_HTML_OUTPUT_DIR:-${PLAYWRIGHT_HTML_REPORT:-$report_dir}}"
 
 # Each invocation gets its own --output dir under test-results/. Playwright
 # empties its output dir when it starts, so with one shared dir a project that
@@ -159,7 +162,8 @@ run_project() {
   shift
   (
     wait_fixture "$port" || exit 1
-    exec env ${envs[@]+"${envs[@]}"} npx playwright test --output="test-results/$name" "$@"
+    exec env PLAYWRIGHT_HTML_OUTPUT_DIR="$report_dir/$name" ${envs[@]+"${envs[@]}"} \
+      npx playwright test --output="test-results/$name" "$@"
   ) > "$PWLOGS/$name.log" 2>&1 &
   printf -v "$(pw_var "$name")" '%s' "$!"
   PW_PIDS+=("$!")
@@ -205,6 +209,20 @@ fi
 for name in ${PW_NAMES[@]+"${PW_NAMES[@]}"}; do
   [ "$name" = git-2 ] || reap "$name"
 done
+
+write_report_index() {
+  mkdir -p "$report_dir"
+  {
+    printf '%s\n' '<!doctype html><html lang="en"><meta charset="utf-8"><title>Playwright reports</title><h1>Playwright reports</h1><ul>'
+    for name in "${PW_NAMES[@]}"; do
+      if [ -f "$report_dir/$name/index.html" ]; then
+        printf '<li><a href="%s/index.html">%s</a></li>\n' "$name" "$name"
+      fi
+    done
+    printf '%s\n' '</ul></html>'
+  } > "$report_dir/index.html"
+}
+write_report_index
 
 # Print results — show summary for passing projects, full output for failures
 for f in "$PWLOGS"/*.log; do
