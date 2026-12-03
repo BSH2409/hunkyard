@@ -1,6 +1,7 @@
 package preferences
 
 import (
+	"cmp"
 	"fmt"
 	"path"
 	"slices"
@@ -128,6 +129,7 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 		seen[id] = true
 	}
 	var candidates []rule
+	var heldPackRules []string
 	for _, r := range s.reachableRules(current.Rules.rules, cwd) {
 		scope := record(r["scope"])
 		inScope := scope["kind"] == "global" || scope["kind"] == "repository" && scope["repo_key"] == repo
@@ -137,12 +139,30 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 		if ranked {
 			held = state.isPresent(r)
 		}
-		if !inScope || !active || held || !editCandidate(r, placed, files, surfaces) {
+		if !inScope || !active || !editCandidate(r, placed, files, surfaces) {
+			continue
+		}
+		if held {
+			if r["origin"] == "team_pack" && len(heldPackRules) < editRuleLimit {
+				heldPackRules = append(heldPackRules, id)
+			}
 			continue
 		}
 		candidates = append(candidates, r)
 	}
-	selected := selectEditRules(candidates, placed, surfaces)
+	language, now := languageOf(files[0].name), s.config.Clock()
+	scores := s.loadRuleScores()
+	selected := selectEditRules(candidates, placed, surfaces, func(r rule) float64 {
+		id := textField(r["id"])
+		return scores.rank(id, cmp.Or(language, anyBucket), placed[id], now)
+	})
+	sample := gradingSample{Language: language, Path: files[0].name, Text: editedText(record(payload["tool_input"])), Held: heldPackRules}
+	for _, r := range selected {
+		if r["origin"] == "team_pack" {
+			sample.Fresh = append(sample.Fresh, textField(r["id"]))
+		}
+	}
+	s.queueGradingSample(sample, len(state.Exposures))
 	if len(selected) == 0 {
 		return editContextOutput(restored, ""), ""
 	}

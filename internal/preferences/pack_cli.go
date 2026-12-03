@@ -1,6 +1,7 @@
 package preferences
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -74,6 +75,7 @@ func runPackCLI(args []string, stdout io.Writer) int {
 	everywhere := parser.Bool("everywhere", false, "Apply the pack in every repository (reach)")
 	yes := parser.Bool("yes", false, "Apply instead of previewing (install, update, kit install)")
 	kitFile := parser.String("kit", "", "Kit file inside the source (kit install)")
+	gradeLimit := parser.Int("limit", 10, "Most queued edits to grade (grade)")
 	var with []string
 	parser.Func("with", "Optional pack of the kit to install too; * for all (kit install)", func(value string) error {
 		with = append(with, value)
@@ -155,6 +157,10 @@ func runPackCLI(args []string, stdout io.Writer) int {
 		if source, err = parsePackSource(parser.Arg(0)); err == nil {
 			result, err = s.installKit(source, *kitFile, with, reach, *yes)
 		}
+	case command == "pack grade" && parser.NArg() == 0:
+		result, err = s.Grade(context.Background(), *gradeLimit)
+	case command == "pack scores" && parser.NArg() == 0:
+		result = map[string]any{"status": "success", "waiting": len(s.loadGradingQueue()), "scores": s.loadRuleScores()}
 	case command == "kit list" && parser.NArg() == 0:
 		result = map[string]any{"status": "success", "kits": s.listKits()}
 	case command == "kit remove" && parser.NArg() == 1:

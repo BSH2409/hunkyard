@@ -51,6 +51,9 @@ func (s *Store) recordActivity(e ActivityEvent) error {
 	if err != nil {
 		return err
 	}
+	if outcome := activityOutcomes[e.Kind]; outcome != "" && e.RuleID != "" {
+		_ = s.recordRuleOutcomes(anyBucket, map[string]string{e.RuleID: outcome})
+	}
 	name := s.dataPath("activity.jsonl")
 	return withFileLock(name+".lock", false, func() error {
 		file, err := os.OpenFile(name, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)

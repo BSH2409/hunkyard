@@ -1,0 +1,149 @@
+package preferences
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestRuleRankStartsFromAuthorOrderAndFollowsEvidence(t *testing.T) {
+	file := packFile{Name: "reference/ruby.md", Rules: []string{"first", "second", "third", "fourth"}}
+	at := func(position int) packPlacement { return packPlacement{file: file, position: position} }
+	scores := ruleScores{}
+	if first, last := scores.rank("first", "ruby", at(0), packNow), scores.rank("fourth", "ruby", at(3), packNow); first <= last {
+		t.Fatalf("with no evidence the first rule ranks %.3f and the last %.3f", first, last)
+	}
+	for range 6 {
+		scores.record("ruby", map[string]string{"fourth": outcomeNeeded, "first": outcomeNotApplicable}, packNow)
+	}
+	first, last := scores.rank("first", "ruby", at(0), packNow), scores.rank("fourth", "ruby", at(3), packNow)
+	if last <= first {
+		t.Fatalf("after evidence the needed rule ranks %.3f and the inapplicable one %.3f", last, first)
+	}
+	if elsewhere := scores.rank("fourth", "go", at(3), packNow); elsewhere >= last {
+		t.Fatalf("ruby evidence moved the go rank: %.3f", elsewhere)
+	}
+	scores.record(anyBucket, map[string]string{"second": outcomeIgnored}, packNow)
+	if scores.rank("second", "go", at(1), packNow) <= (ruleScores{}).rank("second", "go", at(1), packNow) {
+		t.Fatal("untied evidence did not count for every bucket")
+	}
+	muchLater := packNow.Add(10 * scoreHalfLife)
+	if faded, fresh := scores.rank("first", "ruby", at(0), muchLater), (ruleScores{}).rank("first", "ruby", at(0), muchLater); faded < fresh-0.02 {
+		t.Fatalf("old evidence still weighs: %.3f against %.3f", faded, fresh)
+	}
+	if scores["second"][anyBucket].Ignored != 1 {
+		t.Fatalf("ignored count = %+v", scores["second"])
+	}
+}
+
+func TestGradedOutcomes(t *testing.T) {
+	sample := gradingSample{Fresh: []string{"a", "b", "c", "d"}, Held: []string{"e", "f"}}
+	got := gradedOutcomes(sample, map[string]string{"a": "applies_broken", "b": "applies_followed", "c": "not_applicable", "d": "nonsense", "e": "applies_broken", "f": "applies_followed", "x": "applies_broken"})
+	want := map[string]string{"a": outcomeNeeded, "b": outcomeUnprompted, "c": outcomeNotApplicable, "e": outcomeIgnored, "f": outcomeFollowed}
+	if len(got) != len(want) {
+		t.Fatalf("outcomes = %v, want %v", got, want)
+	}
+	for id, outcome := range want {
+		if got[id] != outcome {
+			t.Errorf("outcome of %s = %q, want %q", id, got[id], outcome)
+		}
+	}
+}
+
+func TestEditsAreSampledGradedAndReorderTheNextEdit(t *testing.T) {
+	s := testStore(t)
+	dir := t.TempDir()
+	writeHeaderedPack(t, s, dir, "tidy", map[string]string{
+		"go": "---\nsurface: formatting\ntier: edit\nlanguages: go\n---\n" +
+			"- [r01] Go layout rule one.\n- [r02] Go layout rule two.\n- [r03] Go layout rule three.\n- [r04] Go layout rule four.\n- [r05] Go layout rule five.\n" +
+			"- [r06] Go layout rule six.\n- [r07] Go layout rule seven.\n- [r08] Go layout rule eight.\n- [r09] Go layout rule nine.\n- [r10] Go layout rule ten.\n",
+	})
+	if _, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil {
+		t.Fatal(err)
+	}
+	first := textField(record(editContext(t, s, "Edit", map[string]any{"file_path": "/repo/a.go", "new_string": "func (s *Server) Start() {}"})["hookSpecificOutput"])["additionalContext"])
+	if !strings.Contains(first, "rule one") || strings.Contains(first, "rule ten") {
+		t.Fatalf("first edit = %q", first)
+	}
+	queue := s.loadGradingQueue()
+	if len(queue) != 1 || queue[0].Language != "go" || len(queue[0].Fresh) != editRuleLimit || !strings.Contains(queue[0].Text, "Start") {
+		t.Fatalf("queue = %+v", queue)
+	}
+	tenth, ninth := packRuleID("shared-tidy", "r10"), packRuleID("shared-tidy", "r09")
+	ask := func(_ context.Context, prompt string) (string, error) {
+		if !strings.Contains(prompt, "func (s *Server) Start()") || !strings.Contains(prompt, "Go layout rule one.") {
+			t.Fatalf("prompt = %q", prompt)
+		}
+		answers := map[string]string{}
+		for _, id := range queue[0].Fresh {
+			answers[id] = "not_applicable"
+		}
+		data, _ := json.Marshal(answers)
+		return "Looked at the text.\n" + gradingMarker + " " + string(data), nil
+	}
+	result, err := s.gradeQueue(context.Background(), ask, 5)
+	if err != nil || result["graded"] != 1 || result["rules_graded"] != editRuleLimit || len(s.loadGradingQueue()) != 0 {
+		t.Fatalf("grade = %v %v", result, err)
+	}
+	for range 5 {
+		if err := s.recordRuleOutcomes("go", map[string]string{tenth: outcomeNeeded}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scores := s.loadRuleScores()
+	placed := s.loadPackRegistry().placements()
+	if scores.rank(tenth, "go", placed[tenth], s.config.Clock()) <= scores.rank(ninth, "go", placed[ninth], s.config.Clock()) {
+		t.Fatal("a rule graded needed five times does not outrank its untried neighbour")
+	}
+}
+
+func TestFailedGradingKeepsTheSample(t *testing.T) {
+	s := testStore(t)
+	sample := gradingSample{Language: "go", Path: "a.go", Text: "x := 1", Fresh: []string{"rule_x"}}
+	s.queueGradingSample(sample, 0)
+	s.queueGradingSample(sample, 1)
+	if len(s.loadGradingQueue()) != 1 {
+		t.Fatalf("queue after one sampled and one skipped edit = %d", len(s.loadGradingQueue()))
+	}
+	s.queueGradingSample(gradingSample{Language: "go", Text: "password = \"hunter2hunter2\"", Fresh: []string{"rule_x"}}, 0)
+	if queue := s.loadGradingQueue(); len(queue) != 1 {
+		t.Fatalf("text with a secret was queued: %+v", queue)
+	}
+	dir := t.TempDir()
+	writePack(t, dir, "backend", "1.0.0", map[string][]string{"api": {"[x] Return 404 for unknown ids."}})
+	if _, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil {
+		t.Fatal(err)
+	}
+	later := s.config.Clock().Add(time.Minute)
+	s.config.Clock = func() time.Time { return later }
+	_ = s.withScoresLock(func() error {
+		return s.saveGradingQueue([]gradingSample{{Language: "go", Path: "a.go", Text: "x := 1", Fresh: []string{packRuleID("shared-backend", "x")}}})
+	})
+	result, err := s.gradeQueue(context.Background(), func(context.Context, string) (string, error) { return "", errors.New("model unavailable") }, 5)
+	if err == nil || result["graded"] != 0 || len(s.loadGradingQueue()) != 1 {
+		t.Fatalf("failed grading = %v %v, queue %d", result, err, len(s.loadGradingQueue()))
+	}
+}
+
+func TestReviewVerdictsAndCorrectionsFeedScores(t *testing.T) {
+	s := testStore(t)
+	for kind, want := range map[string]ruleScore{activityViolated: {Useful: 1, Ignored: 1}, activityRuleDismissed: {NotUseful: 1}} {
+		id := "rule_" + kind
+		if err := s.recordActivity(ActivityEvent{Kind: kind, RuleID: id}); err != nil {
+			t.Fatal(err)
+		}
+		got := s.loadRuleScores()[id][anyBucket]
+		if got.Useful != want.Useful || got.NotUseful != want.NotUseful || got.Ignored != want.Ignored {
+			t.Errorf("%s score = %+v, want %+v", kind, got, want)
+		}
+	}
+	if err := s.recordActivity(ActivityEvent{Kind: activityLearned, RuleID: "rule_learned"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, scored := s.loadRuleScores()["rule_learned"]; scored {
+		t.Fatal("a learned event changed a score")
+	}
+}

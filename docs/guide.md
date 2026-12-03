@@ -286,6 +286,28 @@ A pack has at most 3 `core` rules. Keep a file to about 12 bullets with the most
 
 An edit brings in at most 8 rules. Yours come first, and 3 places are kept for pack rules, taken one from each matching pack file in turn. Rules already in the context are not sent again, so the next edit of the same kind of file brings the next rules. A prompt brings in at most 800 tokens of rules the context lacks, with about 250 kept for pack rules. When matching rules are left out, one line says how many and how to list them.
 
+#### Which pack rules come first
+
+More pack rules can match an edit than fit. Each pack rule has a score per language: the chance, learned from graded edits, that the rule matters for that kind of file. A score starts from the rule's place in its file, so a new pack loads in its author's order, and it moves as evidence comes in:
+
+| Evidence | Effect on the rule |
+| --- | --- |
+| the edit broke the rule before it was delivered | ranks higher: the agent needed it |
+| the edit followed the rule before it was delivered | ranks a little lower: the agent does this unprompted |
+| the edit had nothing the rule covers | ranks lower for that language |
+| the edit broke a rule already in the context | ranks higher and counts as ignored, a sign its wording does not work |
+| you corrected the agent on a rule, or confirmed a rule-check finding | as above |
+| you dismissed a rule-check finding | ranks lower |
+
+Rules with little evidence get a small bonus, so untried rules get their turn. Evidence counts half after 60 days.
+
+Hunkyard keeps every third edit that loaded pack rules as a sample: the text written and the rules that bear on it, at most 40 samples of 4,000 characters, with nothing the privacy filter rejects. Samples and scores stay on your machine. Grade the samples with the model set in `preferences_adviser`:
+
+```bash
+hunkyard preferences pack grade --limit 10 --json
+hunkyard preferences pack scores --json
+```
+
 #### How a pack presents itself
 
 `pack.json` may carry `title`, `emoji` and `lines`: short status lines in which `{n}` is the number of the pack's rules that loaded. When a pack's rules load, one of its lines is shown, and the status line shows it for about ten seconds.

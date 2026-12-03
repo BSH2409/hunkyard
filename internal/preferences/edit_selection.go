@@ -1,6 +1,7 @@
 package preferences
 
 import (
+	"cmp"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -73,18 +74,16 @@ func editCandidate(r rule, placed map[string]packPlacement, files []editedFile, 
 
 // selectEditRules picks at most editRuleLimit of the candidates. The user's
 // own rules come first, in precedence order, but leave editPackShare places
-// to pack rules when there are any. Pack rules are taken a file at a time
-// in turn, the files most specific to the edit first, each in its author's
-// order, so one long file cannot crowd out the others. Source-pack rules
-// fill what is left.
-func selectEditRules(candidates []rule, placed map[string]packPlacement, surfaces []string) []rule {
-	var personal, source []rule
-	packFiles := map[string][]rule{}
+// to pack rules when there are any. Pack rules go by rank, the score that
+// starts from each file's author order and follows graded edits; equal
+// ranks go to the file most specific to the edit, so every matching file
+// gets a turn. Source-pack rules fill what is left.
+func selectEditRules(candidates []rule, placed map[string]packPlacement, surfaces []string, rank func(rule) float64) []rule {
+	var personal, source, packs []rule
 	for _, r := range candidates {
 		switch r["origin"] {
 		case "team_pack":
-			name := textField(r["pack"]) + "\x00" + placed[textField(r["id"])].file.Name
-			packFiles[name] = append(packFiles[name], r)
+			packs = append(packs, r)
 		case "source_pack":
 			source = append(source, r)
 		default:
@@ -102,30 +101,8 @@ func selectEditRules(candidates []rule, placed map[string]packPlacement, surface
 	}
 	slices.SortFunc(personal, byPrecedence)
 	slices.SortFunc(source, byPrecedence)
-	packs := interleavePackFiles(packFiles, placed)
-
-	reserved := min(editPackShare, len(packs))
-	selected := slices.Clone(personal[:min(len(personal), editRuleLimit-reserved)])
-	selected = append(selected, packs[:min(len(packs), editRuleLimit-len(selected))]...)
-	if rest := editRuleLimit - len(selected); rest > 0 {
-		selected = append(selected, source[:min(len(source), rest)]...)
-	}
-	return selected
-}
-
-// interleavePackFiles orders pack rules for an edit: files limited to
-// paths, then files limited to languages, then the rest; one rule from
-// each file in turn, each file in its author's order.
-func interleavePackFiles(files map[string][]rule, placed map[string]packPlacement) []rule {
-	names := make([]string, 0, len(files))
-	for name, rules := range files {
-		slices.SortFunc(rules, func(a, b rule) int {
-			return placed[textField(a["id"])].position - placed[textField(b["id"])].position
-		})
-		names = append(names, name)
-	}
-	specificity := func(name string) int {
-		file := placed[textField(files[name][0]["id"])].file
+	specificity := func(r rule) int {
+		file := placed[textField(r["id"])].file
 		switch {
 		case len(file.Paths) > 0:
 			return 0
@@ -134,23 +111,32 @@ func interleavePackFiles(files map[string][]rule, placed map[string]packPlacemen
 		}
 		return 2
 	}
-	slices.SortFunc(names, func(a, b string) int {
+	ranks := map[string]float64{}
+	for _, r := range packs {
+		ranks[textField(r["id"])] = rank(r)
+	}
+	slices.SortFunc(packs, func(a, b rule) int {
+		idA, idB := textField(a["id"]), textField(b["id"])
+		if ranks[idA] != ranks[idB] {
+			return cmp.Compare(ranks[idB], ranks[idA])
+		}
+		if d := selectionGroup(a) - selectionGroup(b); d != 0 {
+			return d
+		}
 		if d := specificity(a) - specificity(b); d != 0 {
 			return d
 		}
-		return strings.Compare(a, b)
+		if d := strings.Compare(textField(a["pack"])+placed[idA].file.Name, textField(b["pack"])+placed[idB].file.Name); d != 0 {
+			return d
+		}
+		return placed[idA].position - placed[idB].position
 	})
-	var ordered []rule
-	for turn := 0; ; turn++ {
-		took := false
-		for _, name := range names {
-			if turn < len(files[name]) {
-				ordered = append(ordered, files[name][turn])
-				took = true
-			}
-		}
-		if !took {
-			return ordered
-		}
+
+	reserved := min(editPackShare, len(packs))
+	selected := slices.Clone(personal[:min(len(personal), editRuleLimit-reserved)])
+	selected = append(selected, packs[:min(len(packs), editRuleLimit-len(selected))]...)
+	if rest := editRuleLimit - len(selected); rest > 0 {
+		selected = append(selected, source[:min(len(source), rest)]...)
 	}
+	return selected
 }

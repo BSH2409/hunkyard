@@ -14,8 +14,19 @@ func packEditRule(t *testing.T, pack, key string) rule {
 }
 
 func placedFile(placed map[string]packPlacement, file packFile, rules ...rule) {
+	for _, r := range rules {
+		file.Rules = append(file.Rules, textField(r["id"]))
+	}
 	for position, r := range rules {
 		placed[textField(r["id"])] = packPlacement{file: file, position: position}
+	}
+}
+
+// authorOrder ranks pack rules with no graded evidence.
+func authorOrder(placed map[string]packPlacement) func(rule) float64 {
+	return func(r rule) float64 {
+		id := textField(r["id"])
+		return ruleScores{}.rank(id, "ruby", placed[id], packNow)
 	}
 }
 
@@ -76,14 +87,14 @@ func TestSelectEditRulesKeepsAShareForPacks(t *testing.T) {
 	placedFile(placed, packFile{Name: "reference/ruby.md", Tier: packTierEdit, Languages: []string{"ruby"}}, ruby...)
 	candidates = append(candidates, neutral[2], ruby[1], neutral[0], ruby[2], neutral[1], ruby[0])
 
-	selected := selectEditRules(candidates, placed, []string{"ruby"})
+	selected := selectEditRules(candidates, placed, []string{"ruby"}, authorOrder(placed))
 	if got, want := keysOf(selected), "personal personal personal personal personal r1 n1 r2"; got != want {
 		t.Fatalf("selected = %s, want %s", got, want)
 	}
-	if got, want := keysOf(selectEditRules(candidates[12:], placed, []string{"ruby"})), "r1 n1 r2 n2 r3 n3"; got != want {
+	if got, want := keysOf(selectEditRules(candidates[12:], placed, []string{"ruby"}, authorOrder(placed))), "r1 n1 r2 n2 r3 n3"; got != want {
 		t.Fatalf("packs alone = %s, want %s", got, want)
 	}
-	if got := selectEditRules(candidates[:12], placed, []string{"ruby"}); len(got) != editRuleLimit {
+	if got := selectEditRules(candidates[:12], placed, []string{"ruby"}, authorOrder(placed)); len(got) != editRuleLimit {
 		t.Fatalf("personal alone = %d rules, want %d", len(got), editRuleLimit)
 	}
 }
