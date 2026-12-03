@@ -536,6 +536,12 @@ func LoadPromptMaps(projectDir string) (global, project map[string]string) {
 			project = projectCfg.Prompts
 		}
 	}
+	// Retired story templates must not block the finish prompt trust gate.
+	for _, prompts := range []map[string]string{global, project} {
+		delete(prompts, "on_story_generate")
+		delete(prompts, "on_finish_unresolved:story")
+		delete(prompts, "on_finish_approved:story")
+	}
 	return global, project
 }
 

@@ -61,7 +61,6 @@
     // Chromium reports a selection inside a shadow root as collapsed on the
     // Selection itself; only the composed range knows its real extent.
     if (!selection || selection.rangeCount === 0 || typeof selection.getComposedRanges !== 'function') return null;
-    // Every Pierre host: the review list and story chapter diffs.
     const hosts = Array.from(document.querySelectorAll('diffs-container'));
     const ranges = selection.getComposedRanges({ shadowRoots: hosts.map(function(h) { return h.shadowRoot; }).filter(Boolean) });
     if (!ranges || ranges.length === 0 || ranges[0].collapsed) return null;
@@ -127,12 +126,6 @@
     return root.querySelector(side === 'old'
       ? 'code[data-unified] [data-line="' + line + '"][data-line-type="change-deletion"], code[data-unified] [data-alt-line="' + line + '"][data-line-type="context"]'
       : 'code:not([data-deletions]) [data-line="' + line + '"]:not([data-line-type="change-deletion"])');
-  }
-
-  function pierreLineElement(container, line, side) {
-    const host = container && container.querySelector('diffs-container');
-    const root = host && host.shadowRoot;
-    return root ? lineInRoot(root, line, side) : null;
   }
 
   function pierreLineSelectors(file, ranges, unified, fileView, hunks) {
@@ -350,7 +343,7 @@
     };
   }
 
-  const api = { hostFor, isFileLevelOnly, createDecorations, unsafeCSS: PIERRE_UNSAFE_CSS, pierreSelectionForComment, pierreLineElement, pierreLineSelectors, rangeForQuote, labelPierreControls };
+  const api = { hostFor, isFileLevelOnly, createDecorations, unsafeCSS: PIERRE_UNSAFE_CSS, pierreSelectionForComment, pierreLineSelectors, rangeForQuote, labelPierreControls };
   if (typeof window !== 'undefined') {
     window.hunkyard = window.hunkyard || {};
     window.hunkyard.pierreDOM = api;

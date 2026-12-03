@@ -12,7 +12,7 @@ var publicCommandNames = []string{
 	"preferences",
 	"feedback",
 	"install", "config", "check", "pr", "pull",
-	"push", "annotate", "ask", "comment", "comments", "review", "live", "preview", "plan", "story",
+	"push", "annotate", "ask", "comment", "comments", "review", "live", "preview", "plan",
 	"stop", "status", "resume", "inbox", "stats", "cleanup",
 }
 
@@ -119,7 +119,6 @@ func TestHelpInterceptionOnlyUsesLeadingCommandArgument(t *testing.T) {
 	for _, args := range [][]string{
 		{"comment", "--", "--help"},
 		{"comment", "--output", "--help"},
-		{"story", "--story-file", "--help"},
 	} {
 		t.Run(strings.Join(args, "/"), func(t *testing.T) {
 			registry := append([]commandDescriptor(nil), commandRegistry...)
@@ -142,7 +141,7 @@ func TestHelpInterceptionOnlyUsesLeadingCommandArgument(t *testing.T) {
 }
 
 func TestLegacyBareHelpUsesRegistryRenderer(t *testing.T) {
-	for _, name := range []string{"config", "story"} {
+	for _, name := range []string{"config"} {
 		t.Run(name, func(t *testing.T) {
 			flagHelp := captureStderr(t, func() {
 				if _, err := dispatchWithRegistry([]string{name, "--help"}, commandRegistry); err != nil {
@@ -167,7 +166,6 @@ func TestCommandHelpDocumentsKeyOptions(t *testing.T) {
 		"install":     {"--force", "all"},
 		"comment":     {"--reply-to", "--resolve", "--json", "--scope"},
 		"plan":        {"[--name <slug>]"},
-		"story":       {"--no-open", "--pr", "--range", "--scope", "--vcs"},
 		"stop":        {"[file...]"},
 	}
 	for name, expected := range tests {
@@ -189,6 +187,7 @@ func TestCommandHelpDocumentsKeyOptions(t *testing.T) {
 func TestInvalidHelpTopicReturnsError(t *testing.T) {
 	for _, args := range [][]string{
 		{"help", "unknown"},
+		{"help", "story"},
 		{"help", "config", "unknown"},
 	} {
 		t.Run(strings.Join(args, "/"), func(t *testing.T) {

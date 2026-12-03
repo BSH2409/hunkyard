@@ -4,8 +4,7 @@ import { clearAllComments, loadPage } from './helpers';
 // Git-mode only: the "Ignore whitespace" toggle controls whether code diffs
 // are re-fetched with `&w=1` (server collapses whitespace-only changes). We
 // verify the toggle renders, fires a `&w=1` diff request when enabled, and
-// persists (checked + cookie) across a reload. Diff content is covered by
-// story.spec.ts "Story keeps raw hunk anchors while Diff honors Ignore whitespace".
+// persists (checked + cookie) across a reload.
 //
 // The toggle uses the `.comments-panel-switch` pattern: a visually-hidden
 // <input opacity:0> behind a styled <span> track. Playwright's `.check()`

@@ -59,21 +59,16 @@ func (s *Session) hunkyardJSONPath() string {
 // writeFilesSnapshot holds all session state needed to write the review file,
 // captured under lock so that disk I/O can happen without holding the lock.
 type writeFilesSnapshot struct {
-	hunkyardPath   string
-	lastMtime      time.Time
-	branch         string
-	baseRef        string
-	reviewRound    int
-	reviewComments []Comment
-	cliArgs        []string
-	cwd            string
-	reviewType     string
-	origin         string
-	// story is the session's in-memory narrative (nil if none). Carried into
-	// HunkyardJSON like the other daemon-managed fields above so `hunkyard story`'s
-	// daemon-side mutators (set via s.SetStory) are actually persisted —
-	// buildHunkyardJSON otherwise only preserves whatever was already on disk.
-	story                   *Story
+	hunkyardPath            string
+	lastMtime               time.Time
+	branch                  string
+	baseRef                 string
+	reviewRound             int
+	reviewComments          []Comment
+	cliArgs                 []string
+	cwd                     string
+	reviewType              string
+	origin                  string
 	toolMarks               map[string]ToolMarks
 	decisions               []feedback.DecisionRequest
 	pendingRemoteDeletes    []RemoteRef
@@ -171,7 +166,6 @@ func buildHunkyardJSON(snap writeFilesSnapshot) HunkyardJSON {
 		cj.ReviewType = snap.reviewType
 		cj.Origin = snap.origin
 	}
-	cj.Story = snap.story
 	cj.ToolMarks = snap.toolMarks
 	cj.Decisions = snap.decisions
 	cj.PendingRemoteDeletes = reconcilePendingRemoteDeletes(
@@ -272,7 +266,7 @@ func mergeFileSnapshotIntoHunkyardJSON(cj *HunkyardJSON, fs writeFileSnapshot) {
 
 func hunkyardJSONIsEmpty(cj HunkyardJSON) bool {
 	return cj.ReviewType == "" && len(cj.Files) == 0 && len(cj.ReviewComments) == 0 &&
-		cj.Story == nil && len(cj.PendingRemoteDeletes) == 0 && len(cj.ToolMarks) == 0 && len(cj.Decisions) == 0
+		len(cj.PendingRemoteDeletes) == 0 && len(cj.ToolMarks) == 0 && len(cj.Decisions) == 0
 }
 
 // WriteFiles writes the review file to disk.
@@ -446,7 +440,6 @@ func (s *Session) snapshotForWrite(hunkyardPath string) writeFilesSnapshot {
 		cwd:                     s.CWD,
 		reviewType:              s.ReviewType,
 		origin:                  s.Origin,
-		story:                   s.story,
 		toolMarks:               cloneToolMarks(s.toolMarks),
 		decisions:               cloneDecisions(s.decisions),
 		pendingRemoteDeletes:    pendDeletes,

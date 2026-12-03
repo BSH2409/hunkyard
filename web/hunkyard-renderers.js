@@ -5,8 +5,8 @@
 // A renderer turns source text into a visual view. Two kinds, registered
 // separately:
 //   - fence renderers, picked by a markdown code-fence info string
-//     (```mermaid), render inside markdown documents, story text and
-//     comments shown in Document view (comments on diff lines may show code);
+//     (```mermaid), render inside markdown documents and comments shown in
+//     Document view (comments on diff lines may show code);
 //   - file renderers, picked by a path glob (*.mmd), give a whole file a
 //     "<label> / Source" toggle, like Document / Diff for markdown.
 //
@@ -337,7 +337,7 @@
     });
   }
 
-  // Wrap bare `pre > code.language-X` blocks (comment bodies, story diagrams)
+  // Wrap bare `pre > code.language-X` blocks in comment bodies
   // that a fence renderer claims, so they render like document fences.
   function wrapBareFences(root) {
     var codes = root.querySelectorAll('pre > code[class*="language-"]');

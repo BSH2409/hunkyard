@@ -58,7 +58,7 @@ func parseInstallArgs(args []string) (target string, force, global bool) {
 }
 
 func printInstallUsage() {
-	fmt.Fprintln(os.Stderr, "Usage: hunkyard install [--global|-g] [--force|-f] <agent|all|preferences|prompts|story-prompts>")
+	fmt.Fprintln(os.Stderr, "Usage: hunkyard install [--global|-g] [--force|-f] <agent|all|preferences|prompts>")
 	fmt.Fprintln(os.Stderr, "")
 	fmt.Fprintln(os.Stderr, "Options:")
 	fmt.Fprintln(os.Stderr, "  -g, --global Install for the user, independent of the current repository")
@@ -70,15 +70,10 @@ func printInstallUsage() {
 	}
 	fmt.Fprintln(os.Stderr, "  all")
 	fmt.Fprintln(os.Stderr, "  prompts")
-	fmt.Fprintln(os.Stderr, "  story-prompts")
 	fmt.Fprintln(os.Stderr, "")
 	fmt.Fprintln(os.Stderr, "Install stock finish templates:")
 	fmt.Fprintln(os.Stderr, "  cd ~ && hunkyard install prompts     # ~/.hunkyard/prompts/")
 	fmt.Fprintln(os.Stderr, "  hunkyard install prompts             # .hunkyard/prompts/ in cwd (from repo root)")
-	fmt.Fprintln(os.Stderr, "")
-	fmt.Fprintln(os.Stderr, "Install the stock on_story_generate template:")
-	fmt.Fprintln(os.Stderr, "  cd ~ && hunkyard install story-prompts   # ~/.hunkyard/prompts/")
-	fmt.Fprintln(os.Stderr, "  hunkyard install story-prompts           # .hunkyard/prompts/ in cwd (from repo root)")
 }
 
 func runInstallTarget(target string, force bool) error {
@@ -87,9 +82,6 @@ func runInstallTarget(target string, force bool) error {
 	}
 	if target == "prompts" {
 		return installPrompts(force)
-	}
-	if target == "story-prompts" {
-		return installStoryPrompts(force)
 	}
 	if target == "all" {
 		return installAllIntegrations(force)
@@ -124,20 +116,6 @@ func installPrompts(force bool) error {
 	}
 	fmt.Printf("Installing stock finish prompts to %s\n", dest)
 	return prompt.InstallPrompts(dest, force)
-}
-
-func installStoryPrompts(force bool) error {
-	cwd := mustGetwd()
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return err
-	}
-	dest := filepath.Join(cwd, ".hunkyard", "prompts")
-	if isGlobalInstall(cwd, home) {
-		dest = filepath.Join(home, ".hunkyard", "prompts")
-	}
-	fmt.Printf("Installing stock story prompt to %s\n", dest)
-	return prompt.InstallStoryPrompt(dest, force)
 }
 
 // globalDestKind selects how an integration's globalDest is interpreted.
@@ -178,20 +156,17 @@ var integrationMap = map[string][]integration{
 	"claude-code": {
 		{source: "integrations/claude-code/skills/hunkyard/SKILL.md", dest: ".claude/skills/hunkyard/SKILL.md", hint: "Run /hunkyard in Claude Code to start a review loop"},
 		{source: "integrations/claude-code/skills/hunkyard-cli/SKILL.md", dest: ".claude/skills/hunkyard-cli/SKILL.md", hint: "The hunkyard-cli skill is available to Claude Code agents when needed"},
-		{source: "integrations/claude-code/skills/hunkyard-story/SKILL.md", dest: ".claude/skills/hunkyard-story/SKILL.md", hint: "Run /hunkyard-story in Claude Code to author a story and continue the review loop"},
 		{source: "integrations/claude-code/skills/hunkyard/references/review-workflow.md", dest: ".claude/skills/hunkyard/references/review-workflow.md"},
 	},
 	"codex": {
 		{source: "integrations/codex/skills/hunkyard/SKILL.md", dest: ".agents/skills/hunkyard/SKILL.md", hint: "Use $hunkyard in Codex to start a review loop"},
 		{source: "integrations/codex/skills/hunkyard-cli/SKILL.md", dest: ".agents/skills/hunkyard-cli/SKILL.md", hint: "The hunkyard-cli skill is available to Codex agents when needed"},
-		{source: "integrations/codex/skills/hunkyard-story/SKILL.md", dest: ".agents/skills/hunkyard-story/SKILL.md", hint: "Use $hunkyard-story in Codex to author a story and continue the review loop"},
 		{source: "integrations/codex/skills/hunkyard/references/review-workflow.md", dest: ".agents/skills/hunkyard/references/review-workflow.md"},
 	},
 	"codex-plugin": {
 		{source: "integrations/codex/plugin/hunkyard/.codex-plugin/plugin.json", dest: "plugins/hunkyard/.codex-plugin/plugin.json", globalDest: ".codex/plugins/hunkyard/.codex-plugin/plugin.json", globalDestKind: globalDestRelHome, hint: "The Hunkyard plugin is registered in the local Codex plugin marketplace"},
 		{source: "integrations/codex/plugin/hunkyard/skills/hunkyard/SKILL.md", dest: "plugins/hunkyard/skills/hunkyard/SKILL.md", globalDest: ".codex/plugins/hunkyard/skills/hunkyard/SKILL.md", globalDestKind: globalDestRelHome, hint: "The plugin-packaged hunkyard skill is available to Codex as $hunkyard"},
 		{source: "integrations/codex/plugin/hunkyard/skills/hunkyard-cli/SKILL.md", dest: "plugins/hunkyard/skills/hunkyard-cli/SKILL.md", globalDest: ".codex/plugins/hunkyard/skills/hunkyard-cli/SKILL.md", globalDestKind: globalDestRelHome, hint: "The plugin-packaged hunkyard-cli skill is available to Codex agents when needed"},
-		{source: "integrations/codex/plugin/hunkyard/skills/hunkyard-story/SKILL.md", dest: "plugins/hunkyard/skills/hunkyard-story/SKILL.md", globalDest: ".codex/plugins/hunkyard/skills/hunkyard-story/SKILL.md", globalDestKind: globalDestRelHome, hint: "The plugin-packaged hunkyard-story skill is available to Codex as $hunkyard-story"},
 		{source: "integrations/codex/plugin/hunkyard/hooks/hooks.json", dest: "plugins/hunkyard/hooks/hooks.json", globalDest: ".codex/plugins/hunkyard/hooks/hooks.json", globalDestKind: globalDestRelHome, hint: "The Hunkyard plugin uses explicit review commands; automatic plan hooks are disabled"},
 		{source: "integrations/codex/plugin/hunkyard/skills/hunkyard/references/review-workflow.md", dest: "plugins/hunkyard/skills/hunkyard/references/review-workflow.md", globalDest: ".codex/plugins/hunkyard/skills/hunkyard/references/review-workflow.md", globalDestKind: globalDestRelHome},
 		{source: "integrations/codex/plugin/hunkyard/skills/hunkyard-preferences/SKILL.md", dest: "plugins/hunkyard/skills/hunkyard-preferences/SKILL.md", globalDest: ".codex/plugins/hunkyard/skills/hunkyard-preferences/SKILL.md", globalDestKind: globalDestRelHome},
@@ -231,10 +206,26 @@ func learnPreferencesSkill(base string, kind globalDestKind) []legacyIntegration
 	return legacy
 }
 
+const retiredStorySkillHash = "d8e4024f501446bd318373fa6317492dec4a9d99f27334482b97bce97f43cdd5"
+
 var legacyIntegrationFiles = map[string][]legacyIntegrationFile{
 	// .agents first: a .claude skill folder may be a symlink to it.
 	"preferences": append(learnPreferencesSkill(".agents/skills", globalDestRelHome), learnPreferencesSkill(".claude/skills", globalDestRelHome)...),
+	"claude-code": {
+		{
+			dest:           ".claude/skills/hunkyard-story/SKILL.md",
+			globalDest:     ".claude/skills/hunkyard-story/SKILL.md",
+			globalDestKind: globalDestRelHome,
+			hashes:         []string{retiredStorySkillHash},
+		},
+	},
 	"codex": {
+		{
+			dest:           ".agents/skills/hunkyard-story/SKILL.md",
+			globalDest:     ".agents/skills/hunkyard-story/SKILL.md",
+			globalDestKind: globalDestRelHome,
+			hashes:         []string{retiredStorySkillHash},
+		},
 		{
 			// Hard allow_implicit_invocation:false gate — replaced by skill wording.
 			dest:           ".agents/skills/hunkyard/agents/openai.yaml",
@@ -244,6 +235,18 @@ var legacyIntegrationFiles = map[string][]legacyIntegrationFile{
 		},
 	},
 	"codex-plugin": {
+		{
+			dest:           "plugins/hunkyard/skills/hunkyard-story/SKILL.md",
+			globalDest:     ".codex/plugins/hunkyard/skills/hunkyard-story/SKILL.md",
+			globalDestKind: globalDestRelHome,
+			hashes:         []string{retiredStorySkillHash},
+		},
+		{
+			dest:           ".agents/skills/hunkyard-story/SKILL.md",
+			globalDest:     ".agents/skills/hunkyard-story/SKILL.md",
+			globalDestKind: globalDestRelHome,
+			hashes:         []string{retiredStorySkillHash},
+		},
 		{
 			dest:           "plugins/hunkyard/skills/hunkyard/agents/openai.yaml",
 			globalDest:     ".codex/plugins/hunkyard/skills/hunkyard/agents/openai.yaml",

@@ -140,15 +140,6 @@
   --hunkyard-focus-ring: color-mix(in srgb, var(--hunkyard-palette-accent) 54%, transparent);
 
   /* Story and low-contrast surface layers */
-  --hunkyard-story-accent: var(--hunkyard-palette-accent);
-  --hunkyard-story-num-bg: color-mix(in srgb, var(--hunkyard-palette-accent) 17%, transparent);
-  --hunkyard-story-support-fg: var(--hunkyard-palette-muted);
-  --hunkyard-l-surface: color-mix(in srgb, var(--hunkyard-palette-fg) 2%, transparent);
-  --hunkyard-l-surface-2: color-mix(in srgb, var(--hunkyard-palette-fg) 4%, transparent);
-  --hunkyard-l-hover: color-mix(in srgb, var(--hunkyard-palette-fg) 6%, transparent);
-  --hunkyard-l-active: color-mix(in srgb, var(--hunkyard-palette-accent) 12%, transparent);
-  --hunkyard-l-hairline: color-mix(in srgb, var(--hunkyard-palette-border) 60%, transparent);
-  --hunkyard-l-hairline-strong: color-mix(in srgb, var(--hunkyard-palette-border) 92%, transparent);
 }
 
 /* Captured GitHub Files changed colors; reference metadata is in test/e2e/fixtures/github-review. */

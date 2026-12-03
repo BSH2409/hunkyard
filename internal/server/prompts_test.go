@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/BSH2409/hunkyard/internal/session"
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
@@ -60,17 +59,6 @@ func TestHandleFinish_CustomProjectPrompt(t *testing.T) {
 	}
 	if resp["prompt"] != "Proceed with the custom playbook." {
 		t.Fatalf("prompt = %v", resp["prompt"])
-	}
-}
-
-func TestBuildPromptContext_StoryModeWhenSessionHasStory(t *testing.T) {
-	s, sess := newTestServer(t)
-	sess.Mode = "git"
-	sess.SetStory(&session.Story{Version: 1})
-
-	ctx := s.buildPromptContext(sess, false, nil)
-	if ctx.Mode != "story" {
-		t.Fatalf("mode = %q, want story", ctx.Mode)
 	}
 }
 
@@ -163,5 +151,43 @@ func TestRenderProjectPromptPreview_DiscoveredUnresolved(t *testing.T) {
 	preview := s.renderProjectPromptPreview(session)
 	if !strings.Contains(preview, "Discovered unresolved hook.") {
 		t.Fatalf("preview = %q, want discovered unresolved text", preview)
+	}
+}
+
+func TestHandleFinish_IgnoresRetiredStoryPrompts(t *testing.T) {
+	for _, source := range []string{"config", "discovered file"} {
+		t.Run(source, func(t *testing.T) {
+			testutil.SetHome(t, t.TempDir())
+			s, sess := newTestServer(t)
+			sess.Mode = "git"
+			dir := sess.RepoRoot
+			switch source {
+			case "config":
+				if err := os.WriteFile(filepath.Join(dir, ".hunkyard.config.json"), []byte(`{
+					"prompts": {
+						"on_story_generate": "inline:legacy",
+						"on_finish_approved:story": "inline:legacy"
+					}
+				}`), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			case "discovered file":
+				promptsDir := filepath.Join(dir, ".hunkyard", "prompts")
+				if err := os.MkdirAll(promptsDir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				for _, name := range []string{"on_story_generate.md", "on_finish_approved.story.md"} {
+					if err := os.WriteFile(filepath.Join(promptsDir, name), []byte("legacy"), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+
+			w := httptest.NewRecorder()
+			s.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/finish", nil))
+			if w.Code != http.StatusOK {
+				t.Fatalf("finish status = %d, want 200: %s", w.Code, w.Body.String())
+			}
+		})
 	}
 }

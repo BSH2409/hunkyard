@@ -24,7 +24,6 @@ type (
 	Status           = session.Status
 	DiffHunk         = session.DiffHunk
 	DOMAnchor        = session.DOMAnchor
-	Story            = session.Story
 	Coverage         = session.Coverage
 	PRListCache      = github.PRListCache
 	GitVCS           = vcs.GitVCS

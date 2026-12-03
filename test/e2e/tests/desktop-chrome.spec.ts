@@ -19,9 +19,7 @@ test.describe('Desktop chrome invariants', () => {
 
     // The mobile breakpoint uses !important to hide these because JS sets
     // their inline display='' unconditionally. Guard against the !important
-    // rule leaking to desktop viewport. Target #scopeToggle specifically: the
-    // story Diff/Story toggle (#storyViewToggle) reuses the .scope-toggle pill
-    // styling, so the bare class matches two elements.
+    // rule leaking to desktop viewport.
     await expect(page.locator('#branchContext')).toBeVisible();
     await expect(page.locator('#diffModeToggle')).toBeVisible();
     await expect(page.locator('#scopeToggle')).toBeVisible();

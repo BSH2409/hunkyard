@@ -12,7 +12,6 @@ items, and the scroll, focus and styling contracts that hold it together.
 | --- | --- |
 | Review list (git and files mode): virtualization, sticky headers, scroll | Pierre `CodeView` in `#filesContainer` |
 | Diff/code rendering: Shiki highlighting, word diffs, split/unified, context expansion | Pierre (tokenization in its worker pool) |
-| Story chapter diffs | Pierre `FileDiff` per chapter file group (`renderPierreInlineDiff`) |
 | File header (viewed, collapse, Document/Diff toggle, `<label> / Source` toggle for renderer-claimed files, badges, comment button) | Hunkyard, in Pierre's custom header slot (`buildPierreFileHeader`) |
 | Comment threads, forms, outdated block, placeholders | Hunkyard elements as Pierre annotations |
 | Rendered markdown (Document view) | Hunkyard's line-block document (`renderDocumentView`), hosted as an annotation |
@@ -123,8 +122,7 @@ and a "Loading diff…" annotation shows. Stubs hydrate when rendered
   into view; an unmounted one asks Pierre to bring its line (or file) in.
 - Pierre's default pause of pointer events for ~120ms after a scroll is off
   (`pointerEventsOnScroll: true`; no measured scroll cost), so clicks right
-  after a jump land. Story chapter `FileDiff`s are not virtualized and never
-  paused.
+  after a jump land.
 
 ## Keyboard
 
@@ -164,7 +162,7 @@ continue from it after the form closes.
   controls inline highlighting; `diffIndicators` selects markers/bars/none;
   `expandUnchanged` selects collapsed or full context. Separators always use
   expandable `line-info`. `hunkyard-pierre-adapter.js` validates these settings for
-  the review list, story diffs and theme preview. All use Pierre's public options. The documented
+  the review list and theme preview. All use Pierre's public options. The documented
   `--diffs-bg-separator-override` blends 5% foreground into the code background
   to soften the separator without modifying its markup or expansion controls.
 - **Fenced code.** Token spans carry `--diffs-token-light/dark`, the same

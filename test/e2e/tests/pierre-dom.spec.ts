@@ -3,7 +3,7 @@ import { clearAllComments, loadPage } from './helpers';
 
 test.beforeEach(async ({ request }) => { await clearAllComments(request); });
 
-test('unified line and quote lookup resolve old context coordinates and avoid opposite-side collisions', async ({ page }) => {
+test('unified quote lookup resolve old context coordinates and avoid opposite-side collisions', async ({ page }) => {
   await loadPage(page);
   const result = await page.evaluate(async () => {
     const P = await window.hunkyardPierreReady;
@@ -17,13 +17,14 @@ test('unified line and quote lookup resolve old context coordinates and avoid op
       instance.render({ fileDiff: P.processFile(patch), containerWrapper: container });
     });
     const dom = window.hunkyard.pierreDOM;
-    const old = dom.pierreLineElement(container, 4, 'old');
-    const context = dom.pierreLineElement(container, 2, 'old');
-    const newSide = dom.pierreLineElement(container, 4, '');
     const host = container.querySelector('diffs-container');
     if (!host) throw new Error('Pierre host did not mount');
     const decorations = dom.createDecorations();
-    decorations.mount(host, 'audit.txt', [{ start: 4, end: 4, side: 'old', quote: 'four', offset: 0 }]);
+    decorations.mount(host, 'audit.txt', [
+      { start: 4, end: 4, side: 'old', quote: 'four', offset: 0 },
+      { start: 2, end: 2, side: 'old', quote: 'two', offset: 0 },
+      { start: 4, end: 4, side: '', quote: 'one', offset: 0 },
+    ]);
     // mount publishes CSS Custom Highlight via queueMicrotask so a cached
     // FileDiff can attach its host in the same task first.
     await Promise.resolve();
@@ -35,10 +36,11 @@ test('unified line and quote lookup resolve old context coordinates and avoid op
     decorations.unmount(host);
     instance.cleanUp();
     container.remove();
-    return { old: old?.textContent, context: context?.textContent, newSide: newSide?.textContent, highlighted };
+    return highlighted;
   });
-  expect(result.old?.trim()).toBe('four');
-  expect(result.context?.trim()).toBe('two');
-  expect(result.newSide?.trim()).toBe('one');
-  expect(result.highlighted).toEqual([{ text: 'four', type: 'change-deletion' }]);
+  expect(result).toEqual([
+    { text: 'four', type: 'change-deletion' },
+    { text: 'two', type: 'context' },
+    { text: 'one', type: 'context' },
+  ]);
 });
