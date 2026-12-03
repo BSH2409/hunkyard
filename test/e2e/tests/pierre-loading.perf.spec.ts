@@ -1,7 +1,25 @@
 import { test, expect } from '@playwright/test';
-import { clearAllComments, loadPage } from './helpers';
+import { clearAllComments, fileItem, loadPage } from './helpers';
 
 test.beforeEach(async ({ request }) => { await clearAllComments(request); });
+
+for (const { fileNumber, endpoint } of [
+  { fileNumber: 1, endpoint: '/api/file' },
+  { fileNumber: 287, endpoint: '/api/file/diff' },
+]) {
+  const path = `file${fileNumber}.go`;
+  test(`retries a failed ${endpoint} request for ${path}`, async ({ page }) => {
+    await page.route(url => url.pathname === endpoint && url.searchParams.get('path') === path,
+      route => route.abort('failed'), { times: 1 });
+    await loadPage(page);
+    await page.locator(`.tree-file[data-tree-path="${path}"]`).click();
+    const item = fileItem(page, path);
+    await expect(item.getByRole('alert')).toHaveText('Could not load this file.');
+    await item.getByRole('button', { name: 'Retry' }).click();
+    await expect(item.getByRole('alert')).toHaveCount(0);
+    await expect(item.locator('[data-line]').filter({ hasText: `Goodbye${fileNumber}()` }).first()).toBeVisible();
+  });
+}
 
 test('a stationary newly mounted lazy viewport shows loading annotations and then hydrates', async ({ page }) => {
   await loadPage(page);

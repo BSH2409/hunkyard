@@ -21,12 +21,14 @@
         if (entry.controller.signal.aborted || entry.generation !== generation || options.getFile(path) !== file) return null;
         if (!loaded) return null;
         const keep = { viewed: file.viewed, collapsed: file.collapsed, viewMode: file.viewMode };
-        Object.assign(file, loaded, keep, { lazy: false });
+        Object.assign(file, loaded, keep, { lazy: false, loadFailed: false });
         if (options.changed) options.changed(path);
         return file;
       }).catch(error => {
-        if (entry.controller.signal.aborted || error.name === 'AbortError') return null;
-        throw error;
+        if (entry.controller.signal.aborted || entry.generation !== generation ||
+            options.getFile(path) !== file || error.name === 'AbortError') return null;
+        file.loadFailed = true;
+        return file;
       }).finally(() => {
         if (pending.get(path) === entry) pending.delete(path);
       });

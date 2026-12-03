@@ -623,62 +623,47 @@
   }
 
   async function loadAllFileData(fileInfos, scope, signal) {
-    const hasLazy = fileInfos.some(function(fi, i) { return !loadsEagerly(fi, i); });
-
-    if (!hasLazy) {
-      const [loaded, byPath] = await Promise.all([
-        Promise.all(fileInfos.map(function(fi) { return loadSingleFile(fi, scope, signal); })),
-        fetchAllFileComments(signal),
-      ]);
-      loaded.forEach(function(f) { setCommentsFrom(f, byPath); });
-      return loaded;
-    }
-
-    // Split into eager and lazy batches
-    const eager = [];
-    const lazy = [];
-    for (let i = 0; i < fileInfos.length; i++) {
-      if (loadsEagerly(fileInfos[i], i)) {
-        eager.push(fileInfos[i]);
+    const eagerLoads = [];
+    const lazyFiles = [];
+    fileInfos.forEach(function(fi, i) {
+      if (loadsEagerly(fi, i)) {
+        eagerLoads.push(loadSingleFile(fi, scope, signal).catch(function() {
+          return signal?.aborted ? null : unloadedReviewFile(fi, true);
+        }));
       } else {
-        lazy.push(fileInfos[i]);
+        lazyFiles.push(unloadedReviewFile(fi));
       }
-    }
-
-    // Load eager files fully. Every file gets its comments from one bulk
-    // request, so lazy files' comments count in the header, tree badges and
-    // comments panel before their diffs load.
-    const [eagerFiles, commentsByPath] = await Promise.all([
-      Promise.all(eager.map(function(fi) { return loadSingleFile(fi, scope, signal); })),
+    });
+    const [eagerFiles, byPath] = await Promise.all([
+      Promise.all(eagerLoads),
       fetchAllFileComments(signal),
     ]);
-    eagerFiles.forEach(function(f) { setCommentsFrom(f, commentsByPath); });
+    const loaded = eagerFiles.concat(lazyFiles);
+    loaded.forEach(function(file) { setCommentsFrom(file, byPath); });
+    return loaded;
+  }
 
-    // Create lightweight placeholders for lazy files
-    const lazyFiles = lazy.map(function(fi) {
-      return {
-        path: fi.path,
-        oldPath: fi.old_path || '',
-        status: fi.status,
-        fileType: fi.file_type,
-        content: '',
-        previousContent: '',
-        comments: (commentsByPath && commentsByPath[fi.path]) || [],
-        diffHunks: [],
-        lineBlocks: null,
-        previousLineBlocks: null,
-        tocItems: [],
-        collapsed: false,
-        viewMode: initialViewMode(fi.file_type, fi.path),
-        additions: fi.additions || 0,
-        deletions: fi.deletions || 0,
-        lazy: true,
-        generated: !!fi.generated,
-        fileHash: '',
-      };
-    });
-
-    return eagerFiles.concat(lazyFiles);
+  function unloadedReviewFile(fi, loadFailed = false) {
+    return {
+      path: fi.path,
+      oldPath: fi.old_path || '',
+      status: fi.status,
+      fileType: fi.file_type,
+      content: '',
+      previousContent: '',
+      diffHunks: [],
+      lineBlocks: null,
+      previousLineBlocks: null,
+      tocItems: [],
+      collapsed: false,
+      viewMode: initialViewMode(fi.file_type, fi.path),
+      additions: fi.additions || 0,
+      deletions: fi.deletions || 0,
+      lazy: true,
+      loadFailed,
+      generated: !!fi.generated,
+      fileHash: '',
+    };
   }
 
   // Every file's comments in one request, keyed by path (files with none
@@ -743,23 +728,33 @@
     if (scope && scope !== 'all') {
       diffUrl += '&scope=' + enc(scope);
     }
-    if (diffCommit) {
-      diffUrl += '&commit=' + enc(diffCommit);
+    const commit = diffCommit;
+    if (commit) {
+      diffUrl += '&commit=' + enc(commit);
     }
     // Story references use raw-diff hunk coordinates.
     if (ignoreWhitespace && !storyNeedsRawDiff()) {
       diffUrl += '&w=1';
     }
     if (sinceReview) diffUrl += '&since=published';
-    const [fileRes, diffRes] = await Promise.all([
-      fetch('/api/file?path=' + enc(fi.path), { signal }).then(function(r) { return r.ok ? r.json() : { content: '' }; }).catch(function() { return { content: '' }; }),
-      fetch(diffUrl, { signal }).then(function(r) { return r.ok ? r.json() : { hunks: [] }; }).catch(function() { return { hunks: [] }; }),
+    const [fileResponse, diffResponse] = await Promise.all([
+      fetch('/api/file?path=' + enc(fi.path), { signal }),
+      fetch(diffUrl, { signal }),
     ]);
-    if (signal && signal.aborted) return null;
+    if (signal?.aborted) return null;
+    if (!diffResponse.ok) throw new Error('Diff request failed');
+    const diffRes = await diffResponse.json();
+    const hasScopedContent = Object.prototype.hasOwnProperty.call(diffRes, 'content');
+    // A historical diff can reference a path that no longer exists in the worktree.
+    if (!fileResponse.ok && !(fileResponse.status === 404 && (commit || hasScopedContent))) {
+      throw new Error('File request failed');
+    }
+    const fileRes = fileResponse.ok ? await fileResponse.json() : {};
+    if (signal?.aborted) return null;
     if (sinceReview && diffRes.since_unavailable && sinceFallbackReason !== 'unsupported_comparison') {
       sinceFallbackReason = diffRes.since_unavailable_reason || 'no_publication';
     }
-    const content = Object.prototype.hasOwnProperty.call(diffRes, 'content')
+    const content = hasScopedContent
       ? diffRes.content
       : (fileRes.content || '');
 
@@ -1944,10 +1939,26 @@
   // Pierre file item. Pierre owns the header, collapse and virtualization.
   // The wrapper keeps the classic section shape so document helpers (TOC,
   // visual selection, comment focus) find it by id.
-  function buildPierreLoading() {
+  function showFileLoadFailure(container, retry) {
+    const message = document.createElement('span');
+    message.setAttribute('role', 'alert');
+    message.textContent = 'Could not load this file.';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-sm';
+    button.textContent = 'Retry';
+    button.addEventListener('click', retry);
+    container.replaceChildren(message, ' ', button);
+  }
+
+  function buildPierreLoading(filePath, failed) {
     const el = document.createElement('div');
     el.className = 'diff-deleted-placeholder pierre-loading';
-    el.textContent = 'Loading diff\u2026';
+    if (failed) {
+      showFileLoadFailure(el, function() { pierreView?.ensureLoaded(filePath, true); });
+    } else {
+      el.textContent = 'Loading diff…';
+    }
     return el;
   }
 
@@ -2250,7 +2261,7 @@
         if (kind === 'placeholder') return buildPierrePlaceholder(filePath);
         if (kind === 'image') return buildPierreImageDiff(filePath);
         if (kind === 'impact') return buildPierreImpact(filePath);
-        if (kind === 'loading') return buildPierreLoading();
+        if (kind === 'loading' || kind === 'load-error') return buildPierreLoading(filePath, kind === 'load-error');
         return buildPierreThread(filePath, id);
       },
       onPostRender: onPierrePostRender,
@@ -10751,6 +10762,7 @@
       file.fileHash = loaded.fileHash;
       file.viewID = loaded.viewID;
       file.lazy = false;
+      file.loadFailed = false;
       file._lazyLoading = false;
       delete file._storyLazyPromise;
       // Drop clones built against the empty lazy placeholder.
@@ -11304,7 +11316,9 @@
     section.appendChild(body);
     if (built && built.clone) highlightQuotesInSection(section, built.clone);
 
-    if (file && file.lazy) {
+    function loadStoryFile() {
+      const placeholder = section.querySelector('.hunkyard-story-file-group__empty');
+      if (placeholder) placeholder.textContent = 'Loading diff…';
       ensureStoryLazyFile(file).then(function () {
         if (!section.isConnected) return;
         const replacement = renderStoryFileGroup(page, filePath, oldStarts, supportReason);
@@ -11317,10 +11331,10 @@
         renderStoryRail();
         updateStoryMarkButton(page);
       }).catch(function () {
-        const emptyEl = section.querySelector('.hunkyard-story-file-group__empty');
-        if (emptyEl) emptyEl.textContent = 'Failed to load diff.';
+        if (section.isConnected && placeholder) showFileLoadFailure(placeholder, loadStoryFile);
       });
     }
+    if (file && file.lazy) loadStoryFile();
 
     return section;
   }
