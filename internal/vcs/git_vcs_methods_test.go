@@ -53,12 +53,12 @@ func TestGitVCS_Methods(t *testing.T) {
 		t.Errorf("DefaultBaseRef() = %q, want main", got)
 	}
 
-	changed, err := g.ChangedFilesOnDefaultInDir(dir)
+	changed, err := g.WorkingTreeChangesAgainstHEAD(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(changed) != 0 {
-		t.Errorf("ChangedFilesOnDefaultInDir(clean) = %+v, want no changes", changed)
+		t.Errorf("WorkingTreeChangesAgainstHEAD(clean) = %+v, want no changes", changed)
 	}
 
 	changed, err = g.ChangedFilesFromBaseInDir("HEAD", dir)

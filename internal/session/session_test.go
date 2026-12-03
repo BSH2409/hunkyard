@@ -4790,7 +4790,7 @@ func (f *initialSnapshotVCS) ChangedFilesFromBaseInDir(string, string) ([]vcs.Fi
 	f.branchCalls++
 	return f.branchChanges, nil
 }
-func (f *initialSnapshotVCS) ChangedFilesOnDefaultInDir(string) ([]vcs.FileChange, error) {
+func (f *initialSnapshotVCS) WorkingTreeChangesAgainstHEAD(string) ([]vcs.FileChange, error) {
 	f.defaultCalls++
 	return f.defaultChanges, nil
 }

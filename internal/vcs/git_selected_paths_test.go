@@ -16,7 +16,7 @@ func TestGitForPathsTreatsPathspecCharactersLiterally(t *testing.T) {
 		}
 	}
 	git := (&GitVCS{}).ForPaths([]string{"code[1].go"})
-	changes, err := git.ChangedFilesOnDefaultInDir(dir)
+	changes, err := git.WorkingTreeChangesAgainstHEAD(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
