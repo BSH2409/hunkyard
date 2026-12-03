@@ -89,10 +89,11 @@ func pathSurfacesFor(paths []string, cwd string) []string {
 }
 
 // injectEditRules adds rules for the edited files that this session has
-// not seen yet. It never denies an edit.
+// not seen yet, and returns the line announcing the packs among them. It
+// never denies an edit.
 //
 //nolint:gocyclo // Scope, status, session and limit filters apply together to each rule.
-func (s *Store) injectEditRules(payload map[string]any) map[string]any {
+func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string) {
 	session := textField(payload["session_id"])
 	repo, _ := RepositoryKey(textField(payload["cwd"]))
 	ranked := s.deliveryMode() == deliveryRanked
@@ -105,7 +106,7 @@ func (s *Store) injectEditRules(payload map[string]any) map[string]any {
 	cwd := textField(payload["cwd"])
 	paths := editedPaths(textField(payload["tool_name"]), record(payload["tool_input"]))
 	if len(paths) == 0 {
-		return editContextOutput(restored, "")
+		return editContextOutput(restored, ""), ""
 	}
 	surfaces := pathSurfacesFor(paths, cwd)
 	files := make([]editedFile, 0, len(paths))
@@ -118,7 +119,7 @@ func (s *Store) injectEditRules(payload map[string]any) map[string]any {
 	}
 	current, err := s.loadCurrent()
 	if err != nil || current == nil {
-		return editContextOutput(restored, "")
+		return editContextOutput(restored, ""), ""
 	}
 	placed := s.loadPackRegistry().placements()
 	state := s.loadSession(session)
@@ -143,7 +144,7 @@ func (s *Store) injectEditRules(payload map[string]any) map[string]any {
 	}
 	selected := selectEditRules(candidates, placed, surfaces)
 	if len(selected) == 0 {
-		return editContextOutput(restored, "")
+		return editContextOutput(restored, ""), ""
 	}
 	reasons := map[string]string{}
 	for _, r := range selected {
@@ -158,7 +159,10 @@ func (s *Store) injectEditRules(payload map[string]any) map[string]any {
 	for _, r := range selected {
 		text.WriteString(personaBullet(r))
 	}
-	return editContextOutput(restored, text.String())
+	if waiting := len(candidates) - len(selected); waiting > 0 {
+		fmt.Fprintf(&text, "%d more preferences for these files load with the next edits.\n", waiting)
+	}
+	return editContextOutput(restored, text.String()), s.announcePacks(selected, session+strings.Join(paths, ","))
 }
 
 // editContextOutput is the PreToolUse context: rules restored after a

@@ -468,7 +468,11 @@ func runStatusline(args []string, stdout io.Writer) int {
 			polish = " · polish failed"
 		}
 	}
-	fmt.Fprintf(stdout, "◆ Hunkyard: %d rules · %d pending · maint %s%s\n", rules, pending, maintenance, polish)
+	flash := ""
+	if announcement := s.recentPackAnnouncement(); announcement != "" {
+		flash = " · " + announcement
+	}
+	fmt.Fprintf(stdout, "◆ Hunkyard: %d rules · %d pending · maint %s%s%s\n", rules, pending, maintenance, polish, flash)
 	return 0
 }
 

@@ -191,7 +191,45 @@ hunkyard preferences pack list --json
 hunkyard preferences pack remove shared-backend --json
 ```
 
-A repository can commit its own pack under `.hunkyard/preferences-pack/`; every developer's session start imports it for that repository only, and removing the folder removes its rules. To decline a repository's pack, run `hunkyard preferences pack remove repo-…`: it stays out until the pack's content changes. `hunkyard preferences export --scope repository --to conventions.md` writes your repository rules as one markdown file to start from. To write a pack by hand, create `SKILL.md` and the `reference/<surface>.md` files, then run `hunkyard preferences pack seal DIR --name backend --version 1.0.0 --json`: it writes `pack.json` with the digest of the folder's content and reports how many bullets became rules and how many it skipped. Seal again after every edit. Pack rules follow the same rule-writing convention as your own rules (one imperative sentence, condition first, plain weight, a prohibition names its replacement); `wording` in the seal output lists the bullets that depart from it. A bullet can carry the rule's example as two indented lines under it, `prefer: …` and `avoid: …`. A bullet written `- [key] directive` gives its rule a key (lowercase letters, digits and hyphens, unique in the pack): a later version of the pack can reword that rule or move it to another surface and it stays the same rule, so whatever you set against it still applies. Bullets without a key are matched by their text. Personal rules always win over pack rules, which win over source defaults. A pack only adds directives: it cannot change guards, hooks or configuration.
+A repository can commit its own pack under `.hunkyard/preferences-pack/`; every developer's session start imports it for that repository only, and removing the folder removes its rules. To decline a repository's pack, run `hunkyard preferences pack remove repo-…`: it stays out until the pack's content changes. `hunkyard preferences export --scope repository --to conventions.md` writes your repository rules as one markdown file to start from. To write a pack by hand, create `SKILL.md` and the `reference/<surface>.md` files, then run `hunkyard preferences pack seal DIR --name backend --version 1.0.0 --json`: it writes `pack.json` with the digest of the folder's content and reports how many bullets became rules and how many it skipped. Seal again after every edit. Pack rules follow the same rule-writing convention as your own rules (one imperative sentence, condition first, plain weight, a prohibition names its replacement); `wording` in the seal output lists the bullets that depart from it. A bullet can carry the rule's example as two indented lines under it, `prefer: …` and `avoid: …`. A bullet written `- [key] directive` gives its rule a key (lowercase letters, digits and hyphens, unique in the pack): a later version of the pack can reword that rule or move it to another surface and it stays the same rule, so whatever you set against it still applies. Bullets without a key are matched by their text. Your own rules win over the packs you install, which win over source defaults; a repository's committed pack is that repository's standard and ranks above your global rules. A pack only adds directives: it cannot change guards, hooks or configuration.
+
+#### When a pack's rules load
+
+A reference file may start with a header that says when its rules load. Without one, the file is named after its surface and loads when a prompt or an edited path matches that surface.
+
+```
+---
+surface: formatting
+tier: edit
+languages: ruby
+paths: db/migrate/**
+---
+
+- [word-arrays] When an array holds only plain words, write it as a `%w` literal.
+  prefer: %w[small large]
+  avoid: ['small', 'large']
+```
+
+| Header | Values | Meaning |
+| --- | --- | --- |
+| `surface` | one surface (required) | the topic of the file's rules |
+| `tier` | `core`, `edit`, `prompt` (default `prompt`) | `core` loads at session start; `edit` loads when a matching file is edited; `prompt` loads when a prompt is about the surface |
+| `languages` | `all` or a comma list such as `ruby, go` | for `edit`: the edited file must be in one of these languages |
+| `paths` | comma list of globs | for `edit`: the edited file must match one of these |
+
+A pack has at most 3 `core` rules. Keep a file to about 12 bullets with the most important first: the order of the bullets is their priority when not everything fits. `pack seal` lists each file's declaration and rule count.
+
+An edit brings in at most 8 rules. Yours come first, and 3 places are kept for pack rules, taken one from each matching pack file in turn. Rules already in the context are not sent again, so the next edit of the same kind of file brings the next rules. A prompt brings in at most 800 tokens of rules the context lacks, with about 250 kept for pack rules. When matching rules are left out, one line says how many and how to list them.
+
+#### How a pack presents itself
+
+`pack.json` may carry `title`, `emoji` and `lines`: short status lines in which `{n}` is the number of the pack's rules that loaded. When a pack's rules load, one of its lines is shown, and the status line shows it for about ten seconds.
+
+```json
+{ "title": "OCD", "emoji": "📐", "lines": ["OCD alert! {n} spaces failed inspection"] }
+```
+
+Write these three by hand and seal again; `pack seal` keeps them.
 
 ### Preferences tab
 

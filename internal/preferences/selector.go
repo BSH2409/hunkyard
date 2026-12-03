@@ -1,6 +1,7 @@
 package preferences
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
@@ -9,10 +10,12 @@ import (
 )
 
 type Selection struct {
-	Text            string   `json:"text"`
-	RuleIDs         []string `json:"rule_ids"`
-	OmittedCount    int      `json:"omitted_count"`
-	EstimatedTokens int      `json:"estimated_tokens"`
+	Text         string   `json:"text"`
+	RuleIDs      []string `json:"rule_ids"`
+	OmittedCount int      `json:"omitted_count"`
+	// omittedSurfaces are the surfaces of the rules the budget left out.
+	omittedSurfaces []string
+	EstimatedTokens int `json:"estimated_tokens"`
 	// Reasons maps each selected rule to why it was loaded (hook paths only).
 	Reasons map[string]string `json:"-"`
 	rules   []rule
@@ -20,8 +23,45 @@ type Selection struct {
 
 const precedenceSentence = "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults."
 
-var selectionGroups = []string{"Repository surface preferences", "Repository core preferences", "Global surface preferences", "Global core preferences", "Team pack defaults", "Source-pack surface defaults", "Source-pack core defaults"}
-var omissionOrder = []int{5, 6, 4, 2, 3, 0, 1}
+// The selection groups, strongest first. A repository's own committed pack
+// is that repository's standard, so it ranks above the user's global rules;
+// every other pack ranks below them.
+const (
+	groupRepositorySurface = iota
+	groupRepositoryCore
+	groupRepositoryPack
+	groupGlobalSurface
+	groupGlobalCore
+	groupTeamPack
+	groupSourceSurface
+	groupSourceCore
+)
+
+var selectionGroups = []string{"Repository surface preferences", "Repository core preferences", "Repository pack standards", "Global surface preferences", "Global core preferences", "Team pack defaults", "Source-pack surface defaults", "Source-pack core defaults"}
+var omissionOrder = []int{groupSourceSurface, groupSourceCore, groupTeamPack, groupGlobalSurface, groupGlobalCore, groupRepositoryPack, groupRepositorySurface, groupRepositoryCore}
+
+const (
+	// promptBudgetTokens bounds one prompt's rules.
+	promptBudgetTokens = 1500
+	// rankedPromptBudgetTokens bounds them when only rules the context
+	// lacks are sent.
+	rankedPromptBudgetTokens = 800
+	// promptPackShareTokens is kept for team pack rules while trimming, so
+	// the user's own rules cannot push every pack rule out.
+	promptPackShareTokens = 250
+)
+
+// selectionOptions adjusts one prompt selection.
+type selectionOptions struct {
+	// held reports rules the context already has: they are left out before
+	// the budget applies, and still hide pack rules they duplicate.
+	held func(rule) bool
+	// budget is the token bound; zero means promptBudgetTokens.
+	budget int
+	// placed orders pack rules by their file and author's order.
+	placed map[string]packPlacement
+}
+
 var personaSurfacePatterns = map[string]*regexp.Regexp{
 	"api":           regexp.MustCompile(`(?i)\b(?:apis?|controllers?|endpoints?|serializers?|request contracts?|response shapes?)\b`),
 	"architecture":  regexp.MustCompile(`(?i)\b(?:architecture|architectural|mcp|tool contracts?)\b`),
@@ -56,24 +96,27 @@ func routedSurfaces(prompt string) []string {
 func selectionGroup(r rule) int {
 	core := isCoreRule(r)
 	if r["origin"] == "team_pack" {
-		return 4
+		if strings.HasPrefix(textField(r["pack"]), "repo-") {
+			return groupRepositoryPack
+		}
+		return groupTeamPack
 	}
 	if r["origin"] == "source_pack" {
 		if core {
-			return 6
+			return groupSourceCore
 		}
-		return 5
+		return groupSourceSurface
 	}
 	if record(r["scope"])["kind"] == "repository" {
 		if core {
-			return 1
+			return groupRepositoryCore
 		}
-		return 0
+		return groupRepositorySurface
 	}
 	if core {
-		return 3
+		return groupGlobalCore
 	}
-	return 2
+	return groupGlobalSurface
 }
 func selectionText(rules []rule) string {
 	sections := []string{precedenceSentence}
@@ -115,8 +158,13 @@ func removalRank(r rule, surfaces []string) []int {
 }
 
 //nolint:gocyclo // Selection preserves the exact six-group precedence and omission order.
-func selectPersona(rules []rule, prompt, repoKey string) Selection {
+func selectPersona(rules []rule, prompt, repoKey string, options selectionOptions) Selection {
 	surfaces := routedSurfaces(prompt)
+	budget := cmp.Or(options.budget, promptBudgetTokens)
+	packOrder := func(r rule) (string, int) {
+		placement := options.placed[textField(r["id"])]
+		return textField(r["pack"]) + "\x00" + placement.file.Name, placement.position
+	}
 	active, relevant := []rule{}, []rule{}
 	personalIDs, personalDirectives, blocked := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, r := range rules {
@@ -129,7 +177,9 @@ func selectPersona(rules []rule, prompt, repoKey string) Selection {
 		}
 		active = append(active, r)
 		if isCoreRule(r) || overlapCount(stringValues(r["surfaces"]), surfaces) > 0 {
-			relevant = append(relevant, r)
+			if options.held == nil || !options.held(r) {
+				relevant = append(relevant, r)
+			}
 			if !importedDefault(r) {
 				personalDirectives[directiveKey(r)] = true
 			}
@@ -172,13 +222,33 @@ func selectPersona(rules []rule, prompt, repoKey string) Selection {
 		if x, y := selectionGroup(a), selectionGroup(b); x != y {
 			return x < y
 		}
+		if a["origin"] == "team_pack" && len(options.placed) > 0 {
+			fileA, positionA := packOrder(a)
+			fileB, positionB := packOrder(b)
+			if positionA != positionB {
+				return positionA < positionB
+			}
+			if fileA != fileB {
+				return fileA < fileB
+			}
+		}
 		if a["directive"] != b["directive"] {
 			return textField(a["directive"]) < textField(b["directive"])
 		}
 		return textField(a["id"]) < textField(b["id"])
 	})
+	packTokens := func() int {
+		tokens := 0
+		for _, r := range selected {
+			if selectionGroup(r) == groupTeamPack {
+				tokens += estimatedTokens(personaBullet(r))
+			}
+		}
+		return tokens
+	}
 	omitted := 0
-	for estimatedTokens(selectionText(selected)) > 1500 && len(selected) > 0 {
+	var omittedSurfaces []string
+	for estimatedTokens(selectionText(selected)) > budget && len(selected) > 0 {
 		removable := []int{}
 		for i, r := range selected {
 			if importedDefault(r) || !slices.Contains(stringValues(r["surfaces"]), "naming") {
@@ -191,9 +261,16 @@ func selectPersona(rules []rule, prompt, repoKey string) Selection {
 			}
 		}
 		group := -1
-		for _, candidate := range omissionOrder {
-			for _, i := range removable {
-				if selectionGroup(selected[i]) == candidate {
+		spared := -1
+		if packTokens() <= promptPackShareTokens {
+			spared = groupTeamPack
+		}
+		for _, pass := range []int{spared, -1} {
+			for _, candidate := range omissionOrder {
+				if candidate == pass {
+					continue
+				}
+				if slices.ContainsFunc(removable, func(i int) bool { return selectionGroup(selected[i]) == candidate }) {
 					group = candidate
 					break
 				}
@@ -211,11 +288,17 @@ func selectPersona(rules []rule, prompt, repoKey string) Selection {
 				worst = i
 				continue
 			}
+			if selected[i]["origin"] == "team_pack" && len(options.placed) > 0 {
+				// Selected pack rules are in author order: the last goes first.
+				worst = i
+				continue
+			}
 			comparison := slices.Compare(removalRank(selected[i], surfaces), removalRank(selected[worst], surfaces))
 			if comparison > 0 || comparison == 0 && textField(selected[i]["id"]) > textField(selected[worst]["id"]) {
 				worst = i
 			}
 		}
+		omittedSurfaces = append(omittedSurfaces, stringValues(selected[worst]["surfaces"])...)
 		selected = append(selected[:worst], selected[worst+1:]...)
 		omitted++
 	}
@@ -224,7 +307,16 @@ func selectPersona(rules []rule, prompt, repoKey string) Selection {
 	for _, r := range selected {
 		ids = append(ids, textField(r["id"]))
 	}
-	return Selection{Text: text, RuleIDs: ids, OmittedCount: omitted, EstimatedTokens: estimatedTokens(text), rules: selected}
+	return Selection{Text: text, RuleIDs: ids, OmittedCount: omitted, omittedSurfaces: sortedUnique(omittedSurfaces), EstimatedTokens: estimatedTokens(text), rules: selected}
+}
+
+// overflowNotice is the one line that tells the agent matching rules were
+// left out of the context and how to read them.
+func overflowNotice(omitted int, surfaces []string) string {
+	if omitted == 0 || len(surfaces) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%d more matching preferences did not fit (%s). List them with: hunkyard preferences search --surface %s --json\n", omitted, strings.Join(surfaces, ", "), surfaces[0])
 }
 
 func (s *Store) SelectPersona(prompt, cwd, repoKey string) (Selection, error) {
@@ -242,9 +334,10 @@ func (s *Store) SelectPersona(prompt, cwd, repoKey string) (Selection, error) {
 	}
 	rules := []rule{}
 	if current != nil {
-		rules = s.promptRules(current.Rules.rules)
+		rules = current.Rules.rules
 	}
-	return selectPersona(rules, prompt, repoKey), nil
+	placed := s.loadPackRegistry().placements()
+	return selectPersona(promptRules(rules, placed), prompt, repoKey, selectionOptions{placed: placed}), nil
 }
 
 // selectCore picks the always-on rules loaded once per session: in-scope

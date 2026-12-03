@@ -71,7 +71,7 @@ func TestImportPackCreatesTeamRules(t *testing.T) {
 	if len(rules) != 3 || rules[0]["origin"] != "team_pack" || rules[0]["status"] != "active" {
 		t.Fatalf("rules = %+v", rules)
 	}
-	if got := selectPersona(rules, "add an api endpoint", ""); !strings.Contains(got.Text, "Return 404 for unknown ids.") {
+	if got := selectPersona(rules, "add an api endpoint", "", selectionOptions{}); !strings.Contains(got.Text, "Return 404 for unknown ids.") {
 		t.Fatalf("team rule not selected:\n%s", got.Text)
 	}
 	listed := s.listPacks()
