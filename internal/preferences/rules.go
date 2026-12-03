@@ -161,7 +161,7 @@ func validateRule(r rule) error {
 	if r == nil {
 		return invalidRecord("rule must be a hash")
 	}
-	if err := exactFields(r, strings.Fields("created_at directive evidence examples id observations origin scope status surfaces updated_at"), strings.Fields("accepted_at conflicts_with example load_tier pack pinned_at retired_at source_pack source_ref superseded_by supersedes")); err != nil {
+	if err := exactFields(r, strings.Fields("created_at directive evidence examples id observations origin scope status surfaces updated_at"), strings.Fields("accepted_at conflicts_with example load_tier pack pack_key pinned_at retired_at source_pack source_ref superseded_by supersedes")); err != nil {
 		return err
 	}
 	if id, ok := r["id"].(string); !ok || !generationIDPattern.MatchString(id) {
@@ -200,6 +200,9 @@ func validateRule(r rule) error {
 	}
 	if pack, present := r["pack"]; present != (origin == "team_pack") || present && !packNamePattern.MatchString(textField(pack)) {
 		return invalidRecord("incomplete or misplaced team pack provenance")
+	}
+	if key, present := r["pack_key"]; present && (origin != "team_pack" || !packKeyPattern.MatchString(textField(key))) {
+		return invalidRecord("invalid or misplaced team pack rule key")
 	}
 	if origin == "source_pack" {
 		if r["load_tier"] != "core" && r["load_tier"] != "surface" {
@@ -458,3 +461,8 @@ func importedDefault(r rule) bool {
 
 // packNamePattern names a team pack: "shared-<name>" or "repo-<repo key>".
 var packNamePattern = regexp.MustCompile(`^(?:shared|repo)-[a-z0-9][a-z0-9-]{0,80}$`)
+
+// A pack rule key names one rule of a team pack across the pack's versions.
+const packKeyExpression = `[a-z0-9][a-z0-9-]{0,62}`
+
+var packKeyPattern = regexp.MustCompile(`^` + packKeyExpression + `$`)
