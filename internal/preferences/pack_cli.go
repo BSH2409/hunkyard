@@ -43,7 +43,7 @@ func runExportCLI(args []string, stdout io.Writer) int {
 	return 0
 }
 
-// runPackCLI handles `pack import|list|remove|export`.
+// runPackCLI handles `pack import|list|remove|export|seal`.
 //
 //nolint:gocyclo // One case per pack subcommand keeps each beside its flags.
 func runPackCLI(args []string, stdout io.Writer) int {
@@ -64,9 +64,9 @@ func runPackCLI(args []string, stdout io.Writer) int {
 	cwd := parser.String("cwd", "", "Repository directory for repository scope")
 	repo := parser.Bool("repo", false, "Import the repository's own pack (.hunkyard/preferences-pack)")
 	dryRun := parser.Bool("dry-run", false, "Report what would change without writing")
-	name := parser.String("name", "", "Pack name (export)")
-	version := parser.String("version", "", "Pack version (export)")
-	author := parser.String("author", "", "Pack author (export)")
+	name := parser.String("name", "", "Pack name (export, seal)")
+	version := parser.String("version", "", "Pack version (export, seal)")
+	author := parser.String("author", "", "Pack author (export, seal)")
 	out := parser.String("out", "", "Output folder (export)")
 	if parser.Parse(clicmd.ReorderFlagsFirst(args[2:], map[string]bool{"json": true, "repo": true, "dry-run": true})) != nil {
 		return usage()
@@ -112,6 +112,11 @@ func runPackCLI(args []string, stdout io.Writer) int {
 		}
 		if err == nil {
 			result, err = s.exportPack(packExport{name: *name, version: *version, author: *author, scope: *scope, repoKey: repoKey, out: *out})
+		}
+	case command == "pack seal" && parser.NArg() == 1 && *name != "" && *version != "":
+		var content packContent
+		if content, err = s.sealPack(parser.Arg(0), *name, *version, *author); err == nil {
+			result = map[string]any{"status": "success", "pack": "shared-" + *name, "version": *version, "rules": len(content.directives), "skipped_invalid": content.invalid, "digest": content.digest}
 		}
 	default:
 		return usage()
