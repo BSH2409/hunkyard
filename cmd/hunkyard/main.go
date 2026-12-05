@@ -14,18 +14,13 @@ import (
 var frontendFS = webassets.FS
 var integrationsFS = integrationassets.FS
 
-var (
-	version = "dev"
-	commit  = "unknown"
-	date    = "unknown"
-)
-
 func main() {
 	localonly.Install()
 	if err := localonly.ValidateArgs(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
+	beforeCommand(os.Args[1:])
 	if len(os.Args) < 2 {
 		clicmd.Exit(session.RunReview(nil))
 		return

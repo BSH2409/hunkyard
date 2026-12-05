@@ -403,7 +403,8 @@ func mergeConfigs(global, project Config, projectPresence ConfigPresence) Config
 	// every other project's reviews; preferences_maintenance and
 	// preferences_adviser so a repo cannot choose which model runs, or at
 	// what cost; preferences_delivery and preferences_pack_delivery, which
-	// shape what every session's agent is given.
+	// shape what every session's agent is given; no_update_check, so a
+	// repository cannot turn the user's update checks on or off.
 	// live_cookie/live_cookie_file/live_cdp_url DO merge from project config — common for local
 	// dev auth. Prefer live_cookie_file pointing at a gitignored path (e.g.
 	// .hunkyard/live-cookies.txt) over committing live_cookie inline. live_cdp_url
@@ -433,9 +434,6 @@ func mergePresenceBools(merged, project *Config, presence ConfigPresence) {
 	}
 	if presence.NoIntegrationCheck {
 		merged.NoIntegrationCheck = project.NoIntegrationCheck
-	}
-	if presence.NoUpdateCheck {
-		merged.NoUpdateCheck = project.NoUpdateCheck
 	}
 	if presence.DisableStats {
 		merged.DisableStats = project.DisableStats

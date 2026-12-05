@@ -30,6 +30,9 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		emit(map[string]any{"status": "unsupported", "error": ErrUnsupportedPlatform.Error()})
 		return 3
 	}
+	if code, stop := upgradeBeforeCommand(args, stderr); stop {
+		return code
+	}
 	if len(args) > 0 && (args[0] == "guard" || args[0] == "allow") {
 		return runGuardCLI(args, stdout)
 	}
@@ -442,6 +445,11 @@ func runStatusline(args []string, stdout io.Writer) int {
 		return 0
 	}
 	current, err := s.loadCurrent()
+	var tooNew *StoreTooNewError
+	if errors.As(err, &tooNew) {
+		fmt.Fprintln(stdout, tooNew.Error())
+		return 0
+	}
 	if err != nil {
 		return 0
 	}

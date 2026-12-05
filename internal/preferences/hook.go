@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -30,6 +31,17 @@ func (s *Store) hook(event string, input io.Reader, output, errorOutput io.Write
 		_ = json.Unmarshal(data, &payload)
 		s.reportTurn(payload.SessionID, state)
 		input = bytes.NewReader(data)
+	}
+	if event == "SessionStart" || event == "UserPromptSubmit" || event == "PreToolUse" || event == "Stop" {
+		var tooNew *StoreTooNewError
+		if _, err := s.loadStoreFormat(); errors.As(err, &tooNew) {
+			response := map[string]any{"continue": true}
+			if event == "SessionStart" {
+				response["systemMessage"] = tooNew.Error()
+			}
+			_ = json.NewEncoder(output).Encode(response)
+			return 0
+		}
 	}
 	switch event {
 	case "ReviewWake":
