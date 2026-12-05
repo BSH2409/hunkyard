@@ -15,14 +15,14 @@ func TestCanShowNotice(t *testing.T) {
 	}
 	none := env(nil)
 	tests := []struct {
-		name          string
-		command       string
-		args          []string
-		getenv        func(string) string
-		terminal      bool
-		source        string
-		checkDisabled bool
-		want          bool
+		name      string
+		command   string
+		args      []string
+		getenv    func(string) string
+		terminal  bool
+		source    string
+		configOff bool
+		want      bool
 	}{
 		{"status on a terminal", "status", nil, none, true, buildinfo.SourceRelease, false, true},
 		{"bare review on a terminal", "review", nil, none, true, buildinfo.SourceRelease, false, true},
@@ -39,7 +39,7 @@ func TestCanShowNotice(t *testing.T) {
 		{"_serve", "_serve", nil, none, true, buildinfo.SourceRelease, false, false},
 	}
 	for _, tt := range tests {
-		if got := canShowNotice(tt.command, tt.args, tt.getenv, tt.terminal, tt.source, tt.checkDisabled); got != tt.want {
+		if got := canShowNotice(tt.command, tt.args, tt.getenv, tt.terminal, tt.source, tt.configOff); got != tt.want {
 			t.Errorf("%s: canShowNotice = %v, want %v", tt.name, got, tt.want)
 		}
 	}

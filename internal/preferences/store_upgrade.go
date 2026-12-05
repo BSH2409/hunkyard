@@ -127,9 +127,24 @@ func latestBackup(backups string, format int) string {
 	return matches[len(matches)-1]
 }
 
+// backupStagingPattern names the folders a backup is copied into before it
+// is renamed into place.
+const backupStagingPattern = ".format-*"
+
 // backupForUpgrade copies the store to backups/<time>-format-<from>/, or
 // returns the backup an interrupted upgrade of the same generation left.
+// It runs under the generation lock, so any staging folder it finds was left
+// by an upgrade that was killed, and is removed.
 func (s *Store) backupForUpgrade(from int) (string, error) {
+	abandoned, err := filepath.Glob(s.dataPath("backups", backupStagingPattern))
+	if err != nil {
+		return "", err
+	}
+	for _, dir := range abandoned {
+		if err := os.RemoveAll(dir); err != nil {
+			return "", err
+		}
+	}
 	currentTarget, err := os.Readlink(s.dataPath("current"))
 	if err != nil {
 		return "", err
@@ -147,7 +162,7 @@ func (s *Store) backupForUpgrade(from int) (string, error) {
 	if err := ensureDirectory(s.dataPath("backups")); err != nil {
 		return "", err
 	}
-	stage, err := os.MkdirTemp(s.dataPath("backups"), ".format-")
+	stage, err := os.MkdirTemp(s.dataPath("backups"), backupStagingPattern)
 	if err != nil {
 		return "", err
 	}

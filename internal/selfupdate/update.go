@@ -105,6 +105,13 @@ func (r releaseServer) runUpdate(ctx context.Context, opts UpdateOptions, env up
 		return 0
 	}
 	target, err := r.prepareUpdate(ctx, toVersion, env.binaryPath)
+	var beforeSelfUpdate *releaseBeforeSelfUpdateError
+	if errors.As(err, &beforeSelfUpdate) {
+		if !refuseUnreadableStore(beforeSelfUpdate.manifest(), storeFormatAt(env.preferencesRoot), env.preferencesRoot, stderr) {
+			fmt.Fprintf(stderr, "%s Install it with:\n  %s\n", err, installScriptCommand(toVersion))
+		}
+		return 1
+	}
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -149,23 +156,12 @@ func (r releaseServer) runUpdate(ctx context.Context, opts UpdateOptions, env up
 // confirmStoreChange refuses an update that cannot read the store and asks
 // before one the running version cannot read afterwards.
 func confirmStoreChange(target updateTarget, env updateEnvironment, stdin io.Reader, stderr io.Writer, assumeYes bool) bool {
-	storeFormat, err := preferences.StoreFormatAt(env.preferencesRoot)
-	var tooNew *preferences.StoreTooNewError
-	switch {
-	case errors.As(err, &tooNew):
-		storeFormat = tooNew.Format
-	case err != nil || storeFormat == 0:
+	manifest := target.Manifest
+	storeFormat := storeFormatAt(env.preferencesRoot)
+	if storeFormat == 0 {
 		return true // no store, or none this binary can open: nothing to protect
 	}
-	manifest := target.Manifest
-	if !slices.Contains(manifest.ReadsStoreFormats, storeFormat) && storeFormat > manifest.StoreFormat {
-		fmt.Fprintf(stderr, "Hunkyard %s cannot read this preference store (format %d).\n", target.ToVersion, storeFormat)
-		if backup := newestBackup(env.preferencesRoot, manifest.ReadsStoreFormats); backup != "" {
-			storeDir, _ := preferences.StoreDir(env.preferencesRoot)
-			fmt.Fprintf(stderr, "To go back, restore %s over %s, then install the release:\n  curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | HUNKYARD_VERSION=%s bash\n", backup, storeDir, target.ToVersion)
-		} else {
-			fmt.Fprintln(stderr, "No backup of an older store format exists to restore.")
-		}
+	if refuseUnreadableStore(manifest, storeFormat, env.preferencesRoot, stderr) {
 		return false
 	}
 	if slices.Contains(preferences.ReadableStoreFormats(), manifest.StoreFormat) {
@@ -183,6 +179,36 @@ func confirmStoreChange(target updateTarget, env updateEnvironment, stdin io.Rea
 	answer, _ := bufio.NewReader(stdin).ReadString('\n')
 	answer = strings.ToLower(strings.TrimSpace(answer))
 	return answer == "y" || answer == "yes"
+}
+
+// storeFormatAt is the format of the store under root, including one newer
+// than this binary reads, or 0 when there is no store this binary can open.
+func storeFormatAt(root string) int {
+	format, err := preferences.StoreFormatAt(root)
+	var tooNew *preferences.StoreTooNewError
+	if errors.As(err, &tooNew) {
+		return tooNew.Format
+	}
+	if err != nil {
+		return 0
+	}
+	return format
+}
+
+// refuseUnreadableStore reports whether release cannot read the store under
+// root, in storeFormat, and when it cannot, explains how to go back to it.
+func refuseUnreadableStore(release ReleaseManifest, storeFormat int, root string, stderr io.Writer) bool {
+	if storeFormat == 0 || slices.Contains(release.ReadsStoreFormats, storeFormat) || storeFormat <= release.StoreFormat {
+		return false
+	}
+	fmt.Fprintf(stderr, "Hunkyard %s cannot read this preference store (format %d).\n", release.Version, storeFormat)
+	if backup := newestBackup(root, release.ReadsStoreFormats); backup != "" {
+		storeDir, _ := preferences.StoreDir(root)
+		fmt.Fprintf(stderr, "To go back, restore %s over %s, then install the release:\n  %s\n", backup, storeDir, installScriptCommand(release.Version))
+	} else {
+		fmt.Fprintln(stderr, "No backup of an older store format exists to restore.")
+	}
+	return true
 }
 
 // storeRestoreAdvice explains how to restore the store when a rolled-back
