@@ -123,7 +123,7 @@
         }
       ],
       "prompt": "Review capistrano controllersx serializersx migrationsx workersx",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -255,7 +255,7 @@
         }
       ],
       "prompt": "Review APIs",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- api directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -388,7 +388,7 @@
         }
       ],
       "prompt": "Review controllers",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- api directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -521,7 +521,7 @@
         }
       ],
       "prompt": "Review endpoints",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- api directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -654,7 +654,7 @@
         }
       ],
       "prompt": "Review migrations",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- database directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -787,7 +787,7 @@
         }
       ],
       "prompt": "Review serializers",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- api directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -920,7 +920,7 @@
         }
       ],
       "prompt": "Review workers",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- jobs directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -1430,7 +1430,7 @@
         }
       ],
       "prompt": "Update lib/widget.rb",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- naming directive.\n- rails directive.\n- ruby directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -1942,7 +1942,7 @@
         }
       ],
       "prompt": "Change this Rails model",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- naming directive.\n- rails directive.\n- ruby directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -2454,7 +2454,7 @@
         }
       ],
       "prompt": "Tune the SQL migration query",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- database directive.\n- naming directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -2965,7 +2965,7 @@
         }
       ],
       "prompt": "Add RSpec tests",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- naming directive.\n- testing directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -3476,7 +3476,7 @@
         }
       ],
       "prompt": "Retry this background job",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- jobs directive.\n- naming directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -3987,7 +3987,7 @@
         }
       ],
       "prompt": "Update the API controller serializer",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- api directive.\n- naming directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -4498,7 +4498,7 @@
         }
       ],
       "prompt": "Design MCP tool contracts",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- architecture directive.\n- naming directive.\n- services directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -5010,7 +5010,7 @@
         }
       ],
       "prompt": "Review tool contracts",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- architecture directive.\n- naming directive.\n- reviews directive.\n- services directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -5523,7 +5523,7 @@
         }
       ],
       "prompt": "Run this with WP-CLI on WordPress",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- naming directive.\n- wordpress directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -6034,7 +6034,7 @@
         }
       ],
       "prompt": "Write concise documentation comments",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- communication directive.\n- naming directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -6545,7 +6545,7 @@
         }
       ],
       "prompt": "Update the CI deployment pipeline",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- devops directive.\n- naming directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -7056,7 +7056,7 @@
         }
       ],
       "prompt": "Refactor this React UI component",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- frontend directive.\n- naming directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -7567,7 +7567,7 @@
         }
       ],
       "prompt": "Rename these identifiers",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- naming directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -8077,7 +8077,7 @@
         }
       ],
       "prompt": "Optimize latency and memory usage",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- naming directive.\n- performance directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -8588,7 +8588,7 @@
         }
       ],
       "prompt": "Review this pull request diff",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- naming directive.\n- reviews directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -9099,7 +9099,7 @@
         }
       ],
       "prompt": "Fix authentication permissions securely",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- naming directive.\n- security directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -9610,7 +9610,7 @@
         }
       ],
       "prompt": "Clean up this code",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- naming directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -9773,7 +9773,7 @@
         }
       ],
       "prompt": "Change this Rails model",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack core defaults:\n- prefer   explicit adapters.\n\n",
         "rule_ids": [
@@ -9841,7 +9841,7 @@
         }
       ],
       "prompt": "Update this WordPress plugin",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nGlobal surface preferences:\n- Prefer explicit adapters.\n\n",
         "rule_ids": [
@@ -10004,7 +10004,7 @@
         }
       ],
       "prompt": "Change this Rails model",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- PREFER   explicit adapters.\n\n",
         "rule_ids": [
@@ -10072,7 +10072,7 @@
         }
       ],
       "prompt": "Update this WordPress plugin",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nGlobal surface preferences:\n- Prefer explicit adapters.\n\n",
         "rule_ids": [
@@ -10184,7 +10184,7 @@
         }
       ],
       "prompt": "Refactor lib/widget.rb",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nGlobal surface preferences:\n- Prefer early returns over nested conditionals.\n\n",
         "rule_ids": [
@@ -10223,7 +10223,7 @@
         }
       ],
       "prompt": "Continue",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nGlobal surface preferences:\n- Apply naming-analyzer to changed identifiers.\n\n",
         "rule_ids": [
@@ -10262,7 +10262,7 @@
         }
       ],
       "prompt": "Fix the parser",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nGlobal surface preferences:\n- Apply naming-analyzer to changed identifiers.\n\n",
         "rule_ids": [
@@ -10301,7 +10301,7 @@
         }
       ],
       "prompt": "Plan the feature",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nGlobal surface preferences:\n- Apply naming-analyzer to changed identifiers.\n\n",
         "rule_ids": [
@@ -10340,7 +10340,7 @@
         }
       ],
       "prompt": "Review the patch",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nGlobal surface preferences:\n- Apply naming-analyzer to changed identifiers.\n\n",
         "rule_ids": [
@@ -10384,7 +10384,7 @@
           "directive": "Keep repository services small.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -10533,8 +10533,8 @@
       "files": {
         "core.md": "<!-- Generated by hunkyard-preferences; do not edit. -->\n<!-- Defaults only: current user instructions and repository standards win. -->\n- Keep methods focused.\n- Prefer explicit contracts.\n",
         "rails.md": "<!-- Generated by hunkyard-preferences; do not edit. -->\n<!-- Defaults only: current user instructions and repository standards win. -->\n- Use conventional Rails service boundaries.\n",
-        "repositories/blogvault-a1b2c3d4e5f6/core.md": "<!-- Generated by hunkyard-preferences; do not edit. -->\n<!-- Defaults only: current user instructions and repository standards win. -->\n",
-        "repositories/blogvault-a1b2c3d4e5f6/services.md": "<!-- Generated by hunkyard-preferences; do not edit. -->\n<!-- Defaults only: current user instructions and repository standards win. -->\n- Keep repository services small.\n"
+        "repositories/acme-a1b2c3d4e5f6/core.md": "<!-- Generated by hunkyard-preferences; do not edit. -->\n<!-- Defaults only: current user instructions and repository standards win. -->\n",
+        "repositories/acme-a1b2c3d4e5f6/services.md": "<!-- Generated by hunkyard-preferences; do not edit. -->\n<!-- Defaults only: current user instructions and repository standards win. -->\n- Keep repository services small.\n"
       },
       "manifest": {
         "rules": {
@@ -10556,11 +10556,11 @@
             "estimated_tokens": 9,
             "origin": "feedback",
             "paths": [
-              "repositories/blogvault-a1b2c3d4e5f6/services.md"
+              "repositories/acme-a1b2c3d4e5f6/services.md"
             ],
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -10733,7 +10733,7 @@
           "directive": "Keep repository services small.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -10780,8 +10780,8 @@
       "files": {
         "core.md": "<!-- Generated by hunkyard-preferences; do not edit. -->\n<!-- Defaults only: current user instructions and repository standards win. -->\n- Keep methods focused.\n- Prefer explicit contracts.\n",
         "rails.md": "<!-- Generated by hunkyard-preferences; do not edit. -->\n<!-- Defaults only: current user instructions and repository standards win. -->\n- Use conventional Rails service boundaries.\n",
-        "repositories/blogvault-a1b2c3d4e5f6/core.md": "<!-- Generated by hunkyard-preferences; do not edit. -->\n<!-- Defaults only: current user instructions and repository standards win. -->\n",
-        "repositories/blogvault-a1b2c3d4e5f6/services.md": "<!-- Generated by hunkyard-preferences; do not edit. -->\n<!-- Defaults only: current user instructions and repository standards win. -->\n- Keep repository services small.\n"
+        "repositories/acme-a1b2c3d4e5f6/core.md": "<!-- Generated by hunkyard-preferences; do not edit. -->\n<!-- Defaults only: current user instructions and repository standards win. -->\n",
+        "repositories/acme-a1b2c3d4e5f6/services.md": "<!-- Generated by hunkyard-preferences; do not edit. -->\n<!-- Defaults only: current user instructions and repository standards win. -->\n- Keep repository services small.\n"
       },
       "manifest": {
         "rules": {
@@ -10803,11 +10803,11 @@
             "estimated_tokens": 9,
             "origin": "feedback",
             "paths": [
-              "repositories/blogvault-a1b2c3d4e5f6/services.md"
+              "repositories/acme-a1b2c3d4e5f6/services.md"
             ],
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -11474,7 +11474,7 @@
           "directive": "Prefer service objects.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -11524,8 +11524,8 @@
       ],
       "files": {
         "core.md": "<!-- Generated by hunkyard-preferences; do not edit. -->\n<!-- Defaults only: current user instructions and repository standards win. -->\n",
-        "repositories/blogvault-a1b2c3d4e5f6/core.md": "<!-- Generated by hunkyard-preferences; do not edit. -->\n<!-- Defaults only: current user instructions and repository standards win. -->\n",
-        "repositories/blogvault-a1b2c3d4e5f6/services.md": "<!-- Generated by hunkyard-preferences; do not edit. -->\n<!-- Defaults only: current user instructions and repository standards win. -->\n- Prefer service objects.\n",
+        "repositories/acme-a1b2c3d4e5f6/core.md": "<!-- Generated by hunkyard-preferences; do not edit. -->\n<!-- Defaults only: current user instructions and repository standards win. -->\n",
+        "repositories/acme-a1b2c3d4e5f6/services.md": "<!-- Generated by hunkyard-preferences; do not edit. -->\n<!-- Defaults only: current user instructions and repository standards win. -->\n- Prefer service objects.\n",
         "services.md": "<!-- Generated by hunkyard-preferences; do not edit. -->\n<!-- Defaults only: current user instructions and repository standards win. -->\n- PREFER   service objects.\n"
       },
       "manifest": {
@@ -11548,11 +11548,11 @@
             "estimated_tokens": 7,
             "origin": "feedback",
             "paths": [
-              "repositories/blogvault-a1b2c3d4e5f6/services.md"
+              "repositories/acme-a1b2c3d4e5f6/services.md"
             ],
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -11570,7 +11570,7 @@
           "directive": "Prefer service objects.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -11619,7 +11619,7 @@
         }
       ],
       "prompt": "Refactor this service",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nRepository surface preferences:\n- Prefer service objects.\n\n",
         "rule_ids": [
@@ -11638,7 +11638,7 @@
           "directive": "Prefer service objects.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -12196,7 +12196,7 @@
         }
       ],
       "prompt": "Implement a Rails background job that retries only retryable failures.",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nSource-pack surface defaults:\n- jobs directive.\n- naming directive.\n- rails directive.\n- ruby directive.\n- testing directive.\n\n\nSource-pack core defaults:\n- core directive.\n\n",
         "rule_ids": [
@@ -13884,7 +13884,7 @@
           "directive": "repo_surface 00 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -13907,7 +13907,7 @@
           "directive": "repo_surface 01 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -13930,7 +13930,7 @@
           "directive": "repo_surface 02 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -13953,7 +13953,7 @@
           "directive": "repo_surface 03 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -13976,7 +13976,7 @@
           "directive": "repo_surface 04 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -13999,7 +13999,7 @@
           "directive": "repo_surface 05 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14022,7 +14022,7 @@
           "directive": "repo_surface 06 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14045,7 +14045,7 @@
           "directive": "repo_surface 07 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14068,7 +14068,7 @@
           "directive": "repo_surface 08 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14091,7 +14091,7 @@
           "directive": "repo_surface 09 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14114,7 +14114,7 @@
           "directive": "repo_surface 10 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14137,7 +14137,7 @@
           "directive": "repo_surface 11 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14160,7 +14160,7 @@
           "directive": "repo_surface 12 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14183,7 +14183,7 @@
           "directive": "repo_surface 13 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14206,7 +14206,7 @@
           "directive": "repo_surface 14 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14229,7 +14229,7 @@
           "directive": "repo_surface 15 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14252,7 +14252,7 @@
           "directive": "repo_core 00 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14275,7 +14275,7 @@
           "directive": "repo_core 01 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14298,7 +14298,7 @@
           "directive": "repo_core 02 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14321,7 +14321,7 @@
           "directive": "repo_core 03 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14344,7 +14344,7 @@
           "directive": "repo_core 04 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14367,7 +14367,7 @@
           "directive": "repo_core 05 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14390,7 +14390,7 @@
           "directive": "repo_core 06 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14413,7 +14413,7 @@
           "directive": "repo_core 07 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14436,7 +14436,7 @@
           "directive": "repo_core 08 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14459,7 +14459,7 @@
           "directive": "repo_core 09 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14482,7 +14482,7 @@
           "directive": "repo_core 10 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14505,7 +14505,7 @@
           "directive": "repo_core 11 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14528,7 +14528,7 @@
           "directive": "repo_core 12 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14551,7 +14551,7 @@
           "directive": "repo_core 13 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14574,7 +14574,7 @@
           "directive": "repo_core 14 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14597,7 +14597,7 @@
           "directive": "repo_core 15 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14617,7 +14617,7 @@
         }
       ],
       "prompt": "Refactor this service",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nRepository core preferences:\n- repo_core 00 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\n- repo_core 01 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\n- repo_core 02 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\n- repo_core 03 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\n- repo_core 04 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\n- repo_core 05 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\n- repo_core 06 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\n- repo_core 07 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\n- repo_core 08 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\n- repo_core 09 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\n- repo_core 10 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\n- repo_core 11 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr\n\n",
         "rule_ids": [
@@ -14647,7 +14647,7 @@
           "directive": "Repository service shape.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -14780,7 +14780,7 @@
         }
       ],
       "prompt": "Refactor this Rails service and add tests",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nRepository surface preferences:\n- Repository service shape.\n\n\nGlobal surface preferences:\n- Global service shape.\n\n\nSource-pack surface defaults:\n- Source-pack service shape.\n\n",
         "rule_ids": [
@@ -14853,7 +14853,7 @@
         }
       ],
       "prompt": "Refactor this service",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nGlobal surface preferences:\n- Personal directive.\n\n",
         "rule_ids": [
@@ -14924,7 +14924,7 @@
         }
       ],
       "prompt": "Refactor this service",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nGlobal surface preferences:\n- Personal directive.\n\n",
         "rule_ids": [
@@ -15072,7 +15072,7 @@
         }
       ],
       "prompt": "Refactor this service",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nGlobal surface preferences:\n- Prefer   service objects.\n\n",
         "rule_ids": [
@@ -15111,7 +15111,7 @@
         }
       ],
       "prompt": "Refactor this service",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nGlobal surface preferences:\n- First service rule.\n\n",
         "rule_ids": [
@@ -15150,7 +15150,7 @@
         }
       ],
       "prompt": "Refactor this service",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nGlobal surface preferences:\n- Second service rule.\n\n",
         "rule_ids": [
@@ -15192,7 +15192,7 @@
           "directive": "For operation 0, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15215,7 +15215,7 @@
           "directive": "For operation 1, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15238,7 +15238,7 @@
           "directive": "For operation 2, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15261,7 +15261,7 @@
           "directive": "For operation 3, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15284,7 +15284,7 @@
           "directive": "For operation 4, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15307,7 +15307,7 @@
           "directive": "For operation 5, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15330,7 +15330,7 @@
           "directive": "For operation 6, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15353,7 +15353,7 @@
           "directive": "For operation 7, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15376,7 +15376,7 @@
           "directive": "For operation 8, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15399,7 +15399,7 @@
           "directive": "For operation 9, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15422,7 +15422,7 @@
           "directive": "For operation 10, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15445,7 +15445,7 @@
           "directive": "For operation 11, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15468,7 +15468,7 @@
           "directive": "For operation 12, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15491,7 +15491,7 @@
           "directive": "For operation 13, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15514,7 +15514,7 @@
           "directive": "For operation 14, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15537,7 +15537,7 @@
           "directive": "For operation 15, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15560,7 +15560,7 @@
           "directive": "For operation 16, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15583,7 +15583,7 @@
           "directive": "For operation 17, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15606,7 +15606,7 @@
           "directive": "For operation 18, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15629,7 +15629,7 @@
           "directive": "For operation 19, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15652,7 +15652,7 @@
           "directive": "For operation 20, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15675,7 +15675,7 @@
           "directive": "For operation 21, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15698,7 +15698,7 @@
           "directive": "For operation 22, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15721,7 +15721,7 @@
           "directive": "For operation 23, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15744,7 +15744,7 @@
           "directive": "For operation 24, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15767,7 +15767,7 @@
           "directive": "For operation 25, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15790,7 +15790,7 @@
           "directive": "For operation 26, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15813,7 +15813,7 @@
           "directive": "For operation 27, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15836,7 +15836,7 @@
           "directive": "For operation 28, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15859,7 +15859,7 @@
           "directive": "For operation 29, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15882,7 +15882,7 @@
           "directive": "For operation 30, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15905,7 +15905,7 @@
           "directive": "For operation 31, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15928,7 +15928,7 @@
           "directive": "For operation 32, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15951,7 +15951,7 @@
           "directive": "For operation 33, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15974,7 +15974,7 @@
           "directive": "For operation 34, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -15997,7 +15997,7 @@
           "directive": "For operation 35, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16020,7 +16020,7 @@
           "directive": "For operation 36, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16043,7 +16043,7 @@
           "directive": "For operation 37, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16066,7 +16066,7 @@
           "directive": "For operation 38, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16089,7 +16089,7 @@
           "directive": "For operation 39, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16112,7 +16112,7 @@
           "directive": "For operation 40, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16135,7 +16135,7 @@
           "directive": "For operation 41, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16158,7 +16158,7 @@
           "directive": "For operation 42, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16181,7 +16181,7 @@
           "directive": "For operation 43, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16204,7 +16204,7 @@
           "directive": "For operation 44, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16227,7 +16227,7 @@
           "directive": "For operation 45, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16250,7 +16250,7 @@
           "directive": "For operation 46, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16273,7 +16273,7 @@
           "directive": "For operation 47, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16296,7 +16296,7 @@
           "directive": "For operation 48, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16319,7 +16319,7 @@
           "directive": "For operation 49, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16342,7 +16342,7 @@
           "directive": "For operation 50, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16365,7 +16365,7 @@
           "directive": "For operation 51, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16388,7 +16388,7 @@
           "directive": "For operation 52, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16411,7 +16411,7 @@
           "directive": "For operation 53, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16434,7 +16434,7 @@
           "directive": "For operation 54, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16457,7 +16457,7 @@
           "directive": "For operation 55, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16480,7 +16480,7 @@
           "directive": "For operation 56, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16503,7 +16503,7 @@
           "directive": "For operation 57, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16526,7 +16526,7 @@
           "directive": "For operation 58, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16549,7 +16549,7 @@
           "directive": "For operation 59, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16572,7 +16572,7 @@
           "directive": "For operation 60, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16595,7 +16595,7 @@
           "directive": "For operation 61, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16618,7 +16618,7 @@
           "directive": "For operation 62, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16641,7 +16641,7 @@
           "directive": "For operation 63, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16664,7 +16664,7 @@
           "directive": "For operation 64, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16687,7 +16687,7 @@
           "directive": "For operation 65, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16710,7 +16710,7 @@
           "directive": "For operation 66, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16733,7 +16733,7 @@
           "directive": "For operation 67, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16756,7 +16756,7 @@
           "directive": "For operation 68, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16779,7 +16779,7 @@
           "directive": "For operation 69, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16802,7 +16802,7 @@
           "directive": "For operation 70, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16825,7 +16825,7 @@
           "directive": "For operation 71, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16848,7 +16848,7 @@
           "directive": "For operation 72, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16871,7 +16871,7 @@
           "directive": "For operation 73, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16894,7 +16894,7 @@
           "directive": "For operation 74, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16917,7 +16917,7 @@
           "directive": "For operation 75, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16940,7 +16940,7 @@
           "directive": "For operation 76, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16963,7 +16963,7 @@
           "directive": "For operation 77, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -16986,7 +16986,7 @@
           "directive": "For operation 78, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -17009,7 +17009,7 @@
           "directive": "For operation 79, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract ",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -17029,7 +17029,7 @@
         }
       ],
       "prompt": "Refactor this service",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "result": {
         "text": "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults.\n\nRepository surface preferences:\n- For operation 0, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 1, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 10, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 11, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 12, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 13, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 14, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 15, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 16, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 17, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 18, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 19, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 2, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 20, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 21, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 22, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 23, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 24, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 25, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 26, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 27, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 28, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 29, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 3, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 30, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 31, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 32, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 33, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 34, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 35, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 36, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 37, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n- For operation 38, preserve the precise service contract preserve the precise service contract preserve the precise service contract preserve the precise service contract\n\n\nGlobal surface preferences:\n- Apply naming-analyzer to changed identifiers.\n\n",
         "rule_ids": [

@@ -11,15 +11,15 @@
             "Source": "hook",
             "SessionID": "session-a",
             "TurnID": "turn-a",
-            "RepoKey": "blogvault-a1b2c3d4e5f6"
+            "RepoKey": "acme-a1b2c3d4e5f6"
           },
           "action": "created",
           "reason": null,
           "observation": {
-            "id": "obs_1b4060a9a2c243b9711f72a056c14eac3826e19dbdc747b7b1549af53d1d3294",
+            "id": "obs_acfbcd39c85f89732305f760df718e98423b45925efdd48e28376a7be59f597f",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "fa57a52dbf08190218529730a3e99db6946c6c29220fb6e0551e21598b0b05db",
             "turn_key": "2dfa6d12e5e99b53826bac533da9c2d2cdfab39a57d0c068344efc283e4878a9",
             "prompt_fingerprint": "aaab188f3fa0be2872f3149055925401bde8e2d3b29906d7cb7411e09154a02a",
@@ -40,15 +40,15 @@
             "Source": "hook",
             "SessionID": "session-a",
             "TurnID": "turn-a",
-            "RepoKey": "blogvault-a1b2c3d4e5f6"
+            "RepoKey": "acme-a1b2c3d4e5f6"
           },
           "action": "duplicate",
           "reason": "duplicate",
           "observation": {
-            "id": "obs_1b4060a9a2c243b9711f72a056c14eac3826e19dbdc747b7b1549af53d1d3294",
+            "id": "obs_acfbcd39c85f89732305f760df718e98423b45925efdd48e28376a7be59f597f",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "fa57a52dbf08190218529730a3e99db6946c6c29220fb6e0551e21598b0b05db",
             "turn_key": "2dfa6d12e5e99b53826bac533da9c2d2cdfab39a57d0c068344efc283e4878a9",
             "prompt_fingerprint": "aaab188f3fa0be2872f3149055925401bde8e2d3b29906d7cb7411e09154a02a",
@@ -76,7 +76,7 @@
             "Source": "hook",
             "SessionID": "session-a",
             "TurnID": "turn-a",
-            "RepoKey": "blogvault-a1b2c3d4e5f6"
+            "RepoKey": "acme-a1b2c3d4e5f6"
           },
           "action": "ignored",
           "reason": "not_capturable",
@@ -95,7 +95,7 @@
             "Source": "hook",
             "SessionID": "session-a",
             "TurnID": "turn-a",
-            "RepoKey": "blogvault-a1b2c3d4e5f6"
+            "RepoKey": "acme-a1b2c3d4e5f6"
           },
           "action": "ignored",
           "reason": "sensitive_content",
@@ -114,7 +114,7 @@
             "Source": "hook",
             "SessionID": "session-a",
             "TurnID": "turn-a",
-            "RepoKey": "blogvault-a1b2c3d4e5f6",
+            "RepoKey": "acme-a1b2c3d4e5f6",
             "Context": {
               "source": "provided",
               "previous_user_request": "Read /private/customer/files/example.rb for customer_id 12345",
@@ -124,10 +124,10 @@
           "action": "created",
           "reason": null,
           "observation": {
-            "id": "obs_d3f60601b0ffad55a8bc135276790010ebd464941bb71e0ef07628ec31657110",
+            "id": "obs_05396ba5fe9050707ce38160474c25de0e6060efbf8b6d075a009a7d1e7cebfa",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "fa57a52dbf08190218529730a3e99db6946c6c29220fb6e0551e21598b0b05db",
             "turn_key": "2dfa6d12e5e99b53826bac533da9c2d2cdfab39a57d0c068344efc283e4878a9",
             "prompt_fingerprint": "74f3b5504f0d9067412c449833780581357e191574b1cf7c6908b8394f23be50",
@@ -158,7 +158,7 @@
             "Source": "hook",
             "SessionID": "session-a",
             "TurnID": null,
-            "RepoKey": "blogvault-a1b2c3d4e5f6",
+            "RepoKey": "acme-a1b2c3d4e5f6",
             "Context": {
               "source": "provided",
               "previous_user_request": "Read /private/customer/files/example.rb for customer_id 12345",
@@ -168,10 +168,10 @@
           "action": "created",
           "reason": null,
           "observation": {
-            "id": "obs_e62ad4e4ee2c397698d4d28444e172a51ebee00ccaf021aa90b83cfc2a8a61d2",
+            "id": "obs_d83ade13a0cff5339fa3ac1331d51ae75a742074d6f8baafb59c826eb146c94e",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "fa57a52dbf08190218529730a3e99db6946c6c29220fb6e0551e21598b0b05db",
             "turn_key": null,
             "prompt_fingerprint": "aaab188f3fa0be2872f3149055925401bde8e2d3b29906d7cb7411e09154a02a",
@@ -197,7 +197,7 @@
             "Source": "hook",
             "SessionID": "session-a",
             "TurnID": null,
-            "RepoKey": "blogvault-a1b2c3d4e5f6",
+            "RepoKey": "acme-a1b2c3d4e5f6",
             "Context": {
               "source": "provided",
               "previous_user_request": "Read /private/customer/files/example.rb for customer_id 12345",
@@ -207,10 +207,10 @@
           "action": "duplicate",
           "reason": "duplicate",
           "observation": {
-            "id": "obs_e62ad4e4ee2c397698d4d28444e172a51ebee00ccaf021aa90b83cfc2a8a61d2",
+            "id": "obs_d83ade13a0cff5339fa3ac1331d51ae75a742074d6f8baafb59c826eb146c94e",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "fa57a52dbf08190218529730a3e99db6946c6c29220fb6e0551e21598b0b05db",
             "turn_key": null,
             "prompt_fingerprint": "aaab188f3fa0be2872f3149055925401bde8e2d3b29906d7cb7411e09154a02a",
@@ -236,7 +236,7 @@
             "Source": "hook",
             "SessionID": "session-a",
             "TurnID": null,
-            "RepoKey": "blogvault-a1b2c3d4e5f6",
+            "RepoKey": "acme-a1b2c3d4e5f6",
             "Context": {
               "source": "provided",
               "previous_user_request": "Read /private/customer/files/example.rb for customer_id 12345",
@@ -246,10 +246,10 @@
           "action": "created",
           "reason": null,
           "observation": {
-            "id": "obs_668fd8257b18866a39ef7c5bc2831d0695935b232c5bb2d43d565dc89b4c61b8",
+            "id": "obs_57916d4ed06c7aa8f27923c3cc542225e3f7522811cf05255db9675004e853fb",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "fa57a52dbf08190218529730a3e99db6946c6c29220fb6e0551e21598b0b05db",
             "turn_key": null,
             "prompt_fingerprint": "aaab188f3fa0be2872f3149055925401bde8e2d3b29906d7cb7411e09154a02a",

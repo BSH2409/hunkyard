@@ -13,7 +13,7 @@ import (
 )
 
 func captureInput() CaptureInput {
-	return CaptureInput{Feedback: "Always use early returns in my Ruby code", Source: "hook", SessionID: "session-a", TurnID: "turn-a", RepoKey: "blogvault-a1b2c3d4e5f6"}
+	return CaptureInput{Feedback: "Always use early returns in my Ruby code", Source: "hook", SessionID: "session-a", TurnID: "turn-a", RepoKey: "acme-a1b2c3d4e5f6"}
 }
 
 func pendingObservations(t *testing.T, s *Store) []observation {

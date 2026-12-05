@@ -68,7 +68,7 @@ func TestInventoryEmptyStore(t *testing.T) {
 		if len(inventory.Observations) != 1 || inventory.Observations[0].ID != captured.ID || len(inventory.Suggestions) != 1 || inventory.Suggestions[0].ObservationID != captured.ID {
 			t.Fatalf("inventory = %+v", inventory)
 		}
-		if !slices.Equal(inventory.Repositories, []string{"blogvault-a1b2c3d4e5f6"}) {
+		if !slices.Equal(inventory.Repositories, []string{"acme-a1b2c3d4e5f6"}) {
 			t.Fatalf("repositories = %v", inventory.Repositories)
 		}
 	})
@@ -130,17 +130,17 @@ func TestInventoryRules(t *testing.T) {
 // short name for each rule.
 func suggestionStore(t *testing.T) (*Store, map[string]rule) {
 	t.Helper()
-	const orion, milo, blogvault = "orion-a1b2c3d4e5f6", "milo-a1b2c3d4e5f6", "blogvault-a1b2c3d4e5f6"
+	const orion, milo, acme = "orion-a1b2c3d4e5f6", "milo-a1b2c3d4e5f6", "acme-a1b2c3d4e5f6"
 	rules := map[string]rule{
-		"refs":           observedRule(t, "Format repository commit subjects as Refs #<issue_number>: <message> when an issue number exists.", orion, "obs_refs", "communication"),
-		"refs plain":     observedRule(t, "Format repository commit subjects as plain sentences.", orion, "obs_refs_plain", "communication"),
-		"tests milo":     observedRule(t, "Keep test files out of commits and pushes; leave them local unless explicitly requested.", milo, "obs_tests_milo", "devops"),
-		"tests orion":    observedRule(t, "Keep test files out of commits and pushes; leave them local unless explicitly requested.", orion, "obs_tests_orion", "devops"),
-		"tabs blogvault": observedRule(t, "Use tabs for indentation in BlogVault Ruby files, including new files.", blogvault, "obs_tabs_blogvault", "ruby"),
-		"tabs orion":     observedRule(t, "Use tabs for indentation in Orion Ruby files, including new files.", orion, "obs_tabs_orion", "ruby"),
-		"unrelated":      observedRule(t, "Prefer early returns over nested conditionals.", milo, "obs_unrelated", "ruby"),
-		"stale":          agedCandidate("Name boolean helpers with a question prefix.", milo, 31),
-		"fresh":          agedCandidate("Wrap SQL keywords in uppercase.", milo, 29),
+		"refs":        observedRule(t, "Format repository commit subjects as Refs #<issue_number>: <message> when an issue number exists.", orion, "obs_refs", "communication"),
+		"refs plain":  observedRule(t, "Format repository commit subjects as plain sentences.", orion, "obs_refs_plain", "communication"),
+		"tests milo":  observedRule(t, "Keep test files out of commits and pushes; leave them local unless explicitly requested.", milo, "obs_tests_milo", "devops"),
+		"tests orion": observedRule(t, "Keep test files out of commits and pushes; leave them local unless explicitly requested.", orion, "obs_tests_orion", "devops"),
+		"tabs acme":   observedRule(t, "Use tabs for indentation in Acme Ruby files, including new files.", acme, "obs_tabs_acme", "ruby"),
+		"tabs orion":  observedRule(t, "Use tabs for indentation in Orion Ruby files, including new files.", orion, "obs_tabs_orion", "ruby"),
+		"unrelated":   observedRule(t, "Prefer early returns over nested conditionals.", milo, "obs_unrelated", "ruby"),
+		"stale":       agedCandidate("Name boolean helpers with a question prefix.", milo, 31),
+		"fresh":       agedCandidate("Wrap SQL keywords in uppercase.", milo, 29),
 	}
 	conflicted(rules["refs"], rules["refs plain"])
 	s := testStore(t)
@@ -200,7 +200,7 @@ func TestInventorySuggestions(t *testing.T) {
 		t.Errorf("conflict rules = %v", got)
 	}
 	duplicates := [][]string{byKind["duplicate"][0].RuleIDs, byKind["duplicate"][1].RuleIDs}
-	for _, want := range [][]string{ruleIDs(rules["tests milo"], rules["tests orion"]), ruleIDs(rules["tabs blogvault"], rules["tabs orion"])} {
+	for _, want := range [][]string{ruleIDs(rules["tests milo"], rules["tests orion"]), ruleIDs(rules["tabs acme"], rules["tabs orion"])} {
 		if !slices.ContainsFunc(duplicates, func(got []string) bool { return slices.Equal(got, want) }) {
 			t.Errorf("duplicates %v lack %v", duplicates, want)
 		}
@@ -222,7 +222,7 @@ func TestInventorySuggestions(t *testing.T) {
 	if again := inventoryOf(t, s); !slices.Equal(suggestionKeys(again), suggestionKeys(inventory)) {
 		t.Errorf("keys changed between reads: %v then %v", suggestionKeys(inventory), suggestionKeys(again))
 	}
-	if !slices.Equal(inventory.Repositories, []string{"blogvault-a1b2c3d4e5f6", "milo-a1b2c3d4e5f6", "orion-a1b2c3d4e5f6"}) {
+	if !slices.Equal(inventory.Repositories, []string{"acme-a1b2c3d4e5f6", "milo-a1b2c3d4e5f6", "orion-a1b2c3d4e5f6"}) {
 		t.Errorf("repositories = %v", inventory.Repositories)
 	}
 	t.Run("a stale duplicate is suggested once", func(t *testing.T) {
@@ -279,7 +279,7 @@ func TestInventoryRetainsGuardedRule(t *testing.T) {
 
 func TestInventoryHonoursSeparations(t *testing.T) {
 	s, rules := suggestionStore(t)
-	tabs := ruleIDs(rules["tabs blogvault"], rules["tabs orion"])
+	tabs := ruleIDs(rules["tabs acme"], rules["tabs orion"])
 	if _, err := s.SeparateRules(tabs); err != nil {
 		t.Fatal(err)
 	}
