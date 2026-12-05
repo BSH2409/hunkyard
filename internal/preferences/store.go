@@ -324,6 +324,10 @@ func (s *Store) loadGeneration(dir, id string) (*generation, error) {
 	if err != nil {
 		return nil, err
 	}
+	fingerprint := generationFingerprint(manifestBytes, actual)
+	if cached, ok := s.cachedGeneration(id, fingerprint); ok {
+		return cached, nil
+	}
 	manifest := map[string]any{}
 	if err := strictjson.Decode(manifestBytes, &manifest); err != nil {
 		return nil, err
@@ -424,7 +428,9 @@ func (s *Store) loadGeneration(dir, id string) (*generation, error) {
 		}
 		files[name] = string(content)
 	}
-	return &generation{ID: id, Rules: validatedRuleSet{issuer: s, rules: rules}, ProcessedIDs: processed, SourcePacks: packs, PersonaFiles: files, Manifest: manifest}, nil
+	loaded := &generation{ID: id, Rules: validatedRuleSet{issuer: s, rules: rules}, ProcessedIDs: processed, SourcePacks: packs, PersonaFiles: files, Manifest: manifest}
+	s.cacheGeneration(loaded, fingerprint)
+	return loaded, nil
 }
 
 func (s *Store) commitGeneration(next generation) (string, error) {

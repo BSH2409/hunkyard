@@ -39,7 +39,7 @@ func TestPersonaReferenceParity(t *testing.T) {
 					t.Fatal("rendered files or manifest differ from Ruby reference")
 				}
 			} else {
-				actual := selectPersona(event.Rules, event.Prompt, event.RepoKey)
+				actual := selectPersona(event.Rules, event.Prompt, event.RepoKey, selectionOptions{})
 				if !sameValue(actual, event.Result) {
 					t.Fatalf("selection differs\nactual %#v\nexpected %#v", actual, event.Result)
 				}
