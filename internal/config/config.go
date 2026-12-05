@@ -39,7 +39,10 @@ type Config struct {
 	DefaultMarkdownView string `json:"default_markdown_view,omitempty"`
 	NoIntegrationCheck  bool   `json:"no_integration_check,omitempty"`
 	NoUpdateCheck       bool   `json:"no_update_check,omitempty"`
-	AgentCmd            string `json:"agent_cmd,omitempty"`
+	// Telemetry turns on the local usage log under ~/.hunkyard/telemetry.
+	// Global-only: a repository must not switch on recording for the user.
+	Telemetry bool   `json:"telemetry,omitempty"`
+	AgentCmd  string `json:"agent_cmd,omitempty"`
 	// PreferencesMaintenance chooses the model CLI that consolidates learned
 	// preferences. Global-only: a repository must not choose which model
 	// runs, or at what cost.
@@ -292,6 +295,7 @@ type ConfigPresence struct {
 	Quiet              bool
 	NoIntegrationCheck bool
 	NoUpdateCheck      bool
+	Telemetry          bool
 	DisableStats       bool
 	CleanupOnApprove   bool
 	NotifyOnRoundReady bool
@@ -321,6 +325,7 @@ func LoadConfigFile(path string) (Config, ConfigPresence, error) {
 	_, presence.Quiet = raw["quiet"]
 	_, presence.NoIntegrationCheck = raw["no_integration_check"]
 	_, presence.NoUpdateCheck = raw["no_update_check"]
+	_, presence.Telemetry = raw["telemetry"]
 	_, presence.DisableStats = raw["disable_stats"]
 	_, presence.CleanupOnApprove = raw["cleanup_on_approve"]
 	_, presence.NotifyOnRoundReady = raw["notify_on_round_ready"]
@@ -404,7 +409,8 @@ func mergeConfigs(global, project Config, projectPresence ConfigPresence) Config
 	// preferences_adviser so a repo cannot choose which model runs, or at
 	// what cost; preferences_delivery and preferences_pack_delivery, which
 	// shape what every session's agent is given; no_update_check, so a
-	// repository cannot turn the user's update checks on or off.
+	// repository cannot turn the user's update checks on or off; telemetry, so a
+	// repository cannot switch on recording of the user's activity.
 	// live_cookie/live_cookie_file/live_cdp_url DO merge from project config — common for local
 	// dev auth. Prefer live_cookie_file pointing at a gitignored path (e.g.
 	// .hunkyard/live-cookies.txt) over committing live_cookie inline. live_cdp_url
@@ -506,6 +512,9 @@ func LoadConfig(projectDir string) Config { //nolint:gocyclo // Config precedenc
 		project, projectPresence, err = LoadConfigFile(projectConfigPath)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Warning: reading project config: %v\n", err)
+		}
+		if projectPresence.Telemetry {
+			fmt.Fprintf(os.Stderr, "Warning: telemetry in %s is ignored; set it in %s\n", projectConfigPath, GlobalConfigPath())
 		}
 	}
 

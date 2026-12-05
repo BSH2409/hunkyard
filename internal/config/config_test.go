@@ -1145,3 +1145,22 @@ func TestConfigRejectsRemovedVCS(t *testing.T) {
 		})
 	}
 }
+
+func TestTelemetryIsGlobalOnly(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	project := t.TempDir()
+	if err := os.WriteFile(filepath.Join(project, ".hunkyard.config.json"), []byte(`{"telemetry":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if LoadConfig(project).Telemetry {
+		t.Error("project config turned telemetry on")
+	}
+	if err := os.WriteFile(filepath.Join(home, ".hunkyard.config.json"), []byte(`{"telemetry":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !LoadConfig(t.TempDir()).Telemetry {
+		t.Error("global config did not turn telemetry on")
+	}
+}
