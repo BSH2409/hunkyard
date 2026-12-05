@@ -64,7 +64,7 @@ func TestWorkingSet(t *testing.T) {
 	state.startEpoch("2026-08-19T12:00:00Z")
 	rules := []rule{first, second, third, retired, core, elsewhere, never}
 
-	got := workingSet(rules, state, "blogvault-a1b2c3d4e5f6")
+	got := workingSet(rules, state, "acme-a1b2c3d4e5f6")
 	if len(got) != 3 || got[0]["id"] != third["id"] || got[1]["id"] != second["id"] || got[2]["id"] != first["id"] {
 		t.Fatalf("working set = %v", got)
 	}
@@ -78,7 +78,7 @@ func TestWorkingSet(t *testing.T) {
 		long = append(long, r)
 	}
 	wide.startEpoch("2026-08-19T12:00:00Z")
-	cut := workingSet(long, wide, "blogvault-a1b2c3d4e5f6")
+	cut := workingSet(long, wide, "acme-a1b2c3d4e5f6")
 	if len(cut) == 0 || len(cut) == len(long) || estimatedTokens(selectionText(cut)) > workingSetBudgetTokens {
 		t.Fatalf("budget cut kept %d rules, %d tokens", len(cut), estimatedTokens(selectionText(cut)))
 	}
@@ -123,7 +123,7 @@ func TestSelectionsDeriveFromOnePick(t *testing.T) {
 	ruby, database := active("Use only info and error log levels.", "ruby"), active("Prefer domain names for database columns.", "database")
 	rules := []rule{ruby, database}
 	query := "now design the database migration for this table"
-	picked := selectPersona(rules, query, "blogvault-a1b2c3d4e5f6", selectionOptions{})
+	picked := selectPersona(rules, query, "acme-a1b2c3d4e5f6", selectionOptions{})
 
 	sticky := stickySelection(rules, picked, []string{textField(ruby["id"])}, query)
 	if !strings.Contains(sticky.Text, "log levels") || !strings.Contains(sticky.Text, "database columns") || len(sticky.rules) != 2 {

@@ -50,9 +50,9 @@ func TestListInboxStates(t *testing.T) {
 	if err := os.MkdirAll(paused, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	writeJSONFile(t, filepath.Join(paused, "review.json"), HunkyardJSON{CWD: "/work/blogvault", Branch: "fix/x", ReviewRound: 4, UpdatedAt: "2026-10-31T09:00:00Z",
+	writeJSONFile(t, filepath.Join(paused, "review.json"), HunkyardJSON{CWD: "/work/acme", Branch: "fix/x", ReviewRound: 4, UpdatedAt: "2026-10-31T09:00:00Z",
 		Files: map[string]HunkyardJSONFile{"a.go": {Comments: []Comment{{ID: "c1", Body: "x"}}}}})
-	if err := WritePausedMarker(paused, PausedMarker{PausedAt: time.Now(), Port: 5050, CWD: "/work/blogvault"}); err != nil {
+	if err := WritePausedMarker(paused, PausedMarker{PausedAt: time.Now(), Port: 5050, CWD: "/work/acme"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -75,7 +75,7 @@ func TestListInboxStates(t *testing.T) {
 		t.Fatalf("unreachable = %+v", b)
 	}
 	c := byKey["cccccccccccc"]
-	if c.State != "paused" || c.Round != 4 || c.Unresolved != 1 || c.URL != "" || c.Repository != "blogvault" || c.Label != "fix/x" {
+	if c.State != "paused" || c.Round != 4 || c.Unresolved != 1 || c.URL != "" || c.Repository != "acme" || c.Label != "fix/x" {
 		t.Fatalf("paused = %+v", c)
 	}
 	if entries[0].Key != "aaaaaaaaaaaa" {
