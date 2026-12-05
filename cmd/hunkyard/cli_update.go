@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"io"
 	"os"
 	"path/filepath"
@@ -37,9 +38,9 @@ func runUpdate(args []string) {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		fmt.Fprintln(os.Stderr, updateUsage)
-		os.Exit(1)
+		clicmd.ExitCode(1)
 	}
-	os.Exit(selfupdate.RunUpdate(opts, os.Stdin, os.Stdout, os.Stderr))
+	clicmd.ExitCode(selfupdate.RunUpdate(opts, os.Stdin, os.Stdout, os.Stderr))
 }
 
 func parseUpdateArgs(args []string) (selfupdate.UpdateOptions, error) {
@@ -77,11 +78,11 @@ func parseUpdateArgs(args []string) (selfupdate.UpdateOptions, error) {
 func runPostUpdate(args []string) {
 	if len(args) != 2 || args[0] != "--from" {
 		fmt.Fprintln(os.Stderr, "Usage: hunkyard _post-update --from VERSION")
-		os.Exit(1)
+		clicmd.ExitCode(1)
 	}
 	if err := finishUpdate(args[1], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		clicmd.ExitCode(1)
 	}
 }
 
@@ -175,7 +176,7 @@ func hasSymlinkedSkill(agent, home string) bool {
 func runReleaseInfo([]string) {
 	if err := writeReleaseInfo(os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		clicmd.ExitCode(1)
 	}
 }
 
@@ -219,4 +220,4 @@ func beforeCommand(args []string) {
 	selfupdate.ShowUpdateNotice(command, args, os.Stderr)
 }
 
-func runUpdateCheck([]string) { os.Exit(selfupdate.RefreshUpdateCheck()) }
+func runUpdateCheck([]string) { clicmd.ExitCode(selfupdate.RefreshUpdateCheck()) }

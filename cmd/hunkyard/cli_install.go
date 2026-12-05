@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"github.com/BSH2409/hunkyard/internal/localonly"
 	"os"
 	"path/filepath"
@@ -23,16 +24,16 @@ func runInstall(args []string) {
 		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
+			clicmd.ExitCode(1)
 		}
 	}
 	if target == "" {
 		printInstallUsage()
-		os.Exit(1)
+		clicmd.ExitCode(1)
 	}
 	if err := runInstallTarget(target, force); err != nil {
 		fmt.Fprintln(os.Stderr, "Error: "+err.Error())
-		os.Exit(1)
+		clicmd.ExitCode(1)
 	}
 }
 
@@ -45,11 +46,11 @@ func parseInstallArgs(args []string) (target string, force, global bool) {
 			force = true
 		case strings.HasPrefix(a, "-"):
 			fmt.Fprintf(os.Stderr, "Unknown flag: %s\n", a)
-			os.Exit(1)
+			clicmd.ExitCode(1)
 		default:
 			if target != "" {
 				fmt.Fprintf(os.Stderr, "Error: only one target allowed (got %q and %q)\n", target, a)
-				os.Exit(1)
+				clicmd.ExitCode(1)
 			}
 			target = a
 		}
@@ -460,7 +461,7 @@ func destFor(f integration, global bool, home, name string) string {
 		resolved, err := resolveGlobalDest(f.globalDestKind, f.globalDest, home)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Error resolving global destination for %s: %v\n", name, err)
-			os.Exit(1)
+			clicmd.ExitCode(1)
 		}
 		return resolved
 	}
