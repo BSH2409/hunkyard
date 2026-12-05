@@ -11,8 +11,10 @@ func TestRepoHash(t *testing.T) {
 	if got := RepoHash("acme-payments-1a2b3c4d5e6f"); got != "1a2b3c4d5e6f" {
 		t.Errorf("RepoHash = %q", got)
 	}
-	if got := RepoHash("1a2b3c4d5e6f"); got != "1a2b3c4d5e6f" {
-		t.Errorf("RepoHash without label = %q", got)
+	for _, bad := range []string{"acme-payments", "nodash", "", "acme-1A2B3C4D5E6F", "acme-1a2b3c4d5e6"} {
+		if got := RepoHash(bad); got != "" {
+			t.Errorf("RepoHash(%q) = %q, want empty", bad, got)
+		}
 	}
 	if got := RepoHash(""); got != "" {
 		t.Errorf("RepoHash empty = %q", got)

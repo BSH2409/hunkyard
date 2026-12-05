@@ -3,8 +3,11 @@ package telemetry
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"regexp"
 	"strings"
 )
+
+var repoHashPattern = regexp.MustCompile(`^[0-9a-f]{12}$`)
 
 const publicPackSource = "github.com/BSH2409/hunkyard-packs"
 
@@ -18,12 +21,14 @@ func HashSession(id string) string {
 	return shortHash(id)
 }
 
-// RepoHash keeps only the hash suffix of a repo key; its label names the project.
+// RepoHash keeps only the hash suffix of a repo key, since its label names the
+// project; anything that does not end in 12 hex digits yields "".
 func RepoHash(repoKey string) string {
-	if i := strings.LastIndex(repoKey, "-"); i >= 0 {
-		return repoKey[i+1:]
+	i := strings.LastIndex(repoKey, "-")
+	if i < 0 || !repoHashPattern.MatchString(repoKey[i+1:]) {
+		return ""
 	}
-	return repoKey
+	return repoKey[i+1:]
 }
 
 // PackLabel keeps the name of a pack from the public pack repository and
