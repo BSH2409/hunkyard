@@ -1,6 +1,20 @@
 # Changelog
 
-## v2.0.0 — 2026-12-03
+## v2.0.0 — 2026-12-05
+
+Breaking: Story mode is gone, and a store holding a rule pack installed by 2.0 can no longer be read by 1.x. See [Upgrading from 1.x](#upgrading-from-1x).
+
+### Rule packs
+
+- Install shared rule packs from a folder or a git repository with `hunkyard preferences pack install`, pinned to a commit, and bring them up to date with `pack update`. A kit installs several packs at once (`hunkyard preferences kit install SOURCE --kit FILE`). Published packs live in [BSH2409/hunkyard-packs](https://github.com/BSH2409/hunkyard-packs).
+- A pack can be limited to the repositories under a directory or matching a remote with `pack reach`, for example a work pack that applies only under `~/work`. `pack enable` and `pack disable` turn a whole pack on and off, `pack mute NAME KEY` one of its rules.
+- Each pack file declares when its rules load: `core` at session start (at most three per pack), `edit` when the edited file matches the file's languages and paths, or `prompt` for advice about a kind of task.
+- Prompt-time pack rules are pulled by default. At session start, and again after a compaction, the agent gets a short index of the installed packs and their topics, and reads a pack's rules with `hunkyard preferences pack show NAME [--topic TOPIC]` when its work turns to that area. In agent runs of 20 tasks per lane, pulled rules were broken about half as often as rules matched and sent with each prompt (Claude 15 against 32, Codex 35 against 66), without making the changes any larger. `preferences_pack_delivery` (`pull` or `push`, global only) or `HUNKYARD_PACK_PROMPT_DELIVERY` chooses.
+- An edit receives eight rules: your own first, with three places kept for pack rules. Pack rules are ordered by a score learned from sampled edits that the adviser model grades during maintenance (`pack grade`, `pack scores`).
+- A pack bullet written `- [key] directive` keeps its identity when a later version rewords or moves it, and may carry a `prefer` and `avoid` example. `pack seal` writes `pack.json` for a hand-written pack and flags bullets that break the rule-writing convention.
+- A pack with a title and emoji announces itself on one status line when it loads rules. The rule inventory and both Yards name each rule's pack.
+- New surfaces: `conduct`, `errors` and `formatting`.
+- Hooks answer about seven times faster (about 98 ms to 13 ms with 14 packs installed): the checked rule generation is cached until its files change.
 
 ### Review interface
 
@@ -13,6 +27,17 @@
 
 - Reuse filtered rule order across Preference Yard views and validate the rule generation once per guard evaluation.
 - Keep each Playwright project's HTML report for troubleshooting.
+
+### Upgrading from 1.x
+
+1. Install 2.0 the way you installed 1.x, for example `curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | bash`.
+2. Refresh the agent integrations so their skills list the new surfaces: `hunkyard install --global claude` and `hunkyard install --global codex`. Hook commands are unchanged.
+3. Upgrade every machine, container and agent that shares the preference store (`~/.agents` by default) before installing a pack with 2.0. A 1.x binary rejects a store that holds such a pack and its hooks then deliver no rules at all. Check with `hunkyard preferences list --json`.
+4. Existing preferences and packs imported with 1.x keep working without changes. Install a pack again with 2.0 to give it load tiers and rule keys.
+5. In Claude Code, allow `hunkyard preferences pack show` (for example `Bash(hunkyard preferences pack show:*)` under `permissions.allow`), or the agent asks each time it reads a pack. To keep the 1.x behaviour of sending matching pack rules with prompts, set `"preferences_pack_delivery": "push"` in `~/.hunkyard.config.json`.
+6. `hunkyard story` is gone. Open the same changes in the standard diff review; saved reviews keep their comments and round snapshots.
+
+To go back to 1.x, first remove the packs installed with 2.0 (`hunkyard preferences pack remove NAME`) so that 1.x can read the store again.
 
 ## v1.2.0 — 2026-12-02
 
