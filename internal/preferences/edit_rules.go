@@ -152,11 +152,6 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 		candidates = append(candidates, r)
 	}
 	language, now := languageOf(files[0].name), s.config.Clock()
-	scores := s.loadRuleScores()
-	selected := selectEditRules(candidates, placed, surfaces, func(r rule) float64 {
-		id := textField(r["id"])
-		return scores.rank(id, cmp.Or(language, anyBucket), placed[id], now)
-	})
 	sample := gradingSample{Language: language, Path: files[0].name, Text: editedText(record(payload["tool_input"])), Held: heldPackRules}
 	if len(candidates)+len(heldPackRules) > 0 {
 		absolute := paths[0]
@@ -165,6 +160,13 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 		}
 		sample.Nearby = nearbyCode(absolute)
 	}
+	code := editCode(sample.Text, sample.Nearby)
+	scores := s.loadRuleScores()
+	selected := selectEditRules(candidates, placed, surfaces, func(r rule) float64 {
+		id := textField(r["id"])
+		fit := signalFit(placed[id].file.Signals[id], code)
+		return scores.rank(id, cmp.Or(language, anyBucket), placed[id], now) + signalBoost*float64(fit)
+	})
 	for _, r := range selected {
 		if r["origin"] == "team_pack" {
 			sample.Fresh = append(sample.Fresh, textField(r["id"]))

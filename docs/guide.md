@@ -286,6 +286,18 @@ A pack has at most 3 `core` rules. Keep a file to about 12 bullets with the most
 
 An edit brings in at most 8 rules. Yours come first, and 3 places are kept for pack rules, taken one from each matching pack file in turn. Rules already in the context are not sent again, so the next edit of the same kind of file brings the next rules. A prompt brings in at most 800 tokens of rules the context lacks, with about 250 kept for pack rules. When matching rules are left out, one line says how many and how to list them.
 
+#### Signals: rules that bear on the code
+
+A bullet may list signals under it: regular expressions (Go syntax) that match code holding what the rule is about.
+
+```
+- [ghost-methods] When overriding `method_missing`, pass unrecognized messages to `super`.
+  signal: \bdef\s+method_missing\b
+  signal: \brespond_to_missing\?
+```
+
+When an edit loads pack rules, Hunkyard matches the signals against the code being written and the start of the file: rules whose signals match come first, rules without signals next, and rules whose signals all miss last. Give a rule signals when it is about a construct you can see in code (a keyword, a call, a literal, a declaration); leave them out for rules about habits no pattern can see. A rule has at most 6 signals of at most 200 characters; a bullet with an invalid signal is skipped, and `pack seal` reports how many rules of each file have signals. Matching is linear in the code's length and stays local.
+
 #### Which pack rules come first
 
 More pack rules can match an edit than fit. Each pack rule has a score per language: the chance, learned from graded edits, that the rule matters for that kind of file. A score starts from the rule's place in its file, so a new pack loads in its author's order, and it moves as evidence comes in:

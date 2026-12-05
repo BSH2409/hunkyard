@@ -28,6 +28,8 @@ type packFile struct {
 	Languages []string `json:"languages,omitempty"` // empty: every language
 	Paths     []string `json:"paths,omitempty"`     // globs an edited file must match
 	Rules     []string `json:"rules,omitempty"`     // rule IDs in the author's order
+	// Signals are the patterns that show a rule bears on code, by rule ID.
+	Signals map[string][]string `json:"signals,omitempty"`
 }
 
 var (

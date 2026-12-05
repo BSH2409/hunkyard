@@ -179,13 +179,16 @@ func runPackCLI(args []string, stdout io.Writer) int {
 				}
 			}
 			files := slices.Clone(content.files)
-			counts := make([]int, len(files))
+			counts, signalled := make([]int, len(files)), make([]int, len(files))
 			for _, d := range content.directives {
 				counts[d.file]++
+				if len(d.signals) > 0 {
+					signalled[d.file]++
+				}
 			}
 			layout := []map[string]any{}
 			for i, f := range files {
-				layout = append(layout, map[string]any{"file": f.Name, "surface": f.Surface, "tier": f.Tier, "languages": f.Languages, "paths": f.Paths, "rules": counts[i], "over_guide": counts[i] > packFileRuleGuide})
+				layout = append(layout, map[string]any{"file": f.Name, "surface": f.Surface, "tier": f.Tier, "languages": f.Languages, "paths": f.Paths, "rules": counts[i], "with_signals": signalled[i], "over_guide": counts[i] > packFileRuleGuide})
 			}
 			result = map[string]any{"status": "success", "pack": "shared-" + *name, "version": *version, "rules": len(content.directives), "skipped_invalid": content.invalid, "wording": wording, "files": layout, "digest": content.digest}
 		}

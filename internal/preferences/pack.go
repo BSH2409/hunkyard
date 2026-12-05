@@ -55,12 +55,16 @@ type packManifest struct {
 type packDirective struct {
 	surface, key, directive string
 	example                 *RuleExample
+	signals                 []string
 	file                    int // index into packContent.files
 }
 
 // packBullet is one "- " bullet of a pack file with the example lines
 // indented under it.
-type packBullet struct{ text, prefer, avoid string }
+type packBullet struct {
+	text, prefer, avoid string
+	signals             []string
+}
 
 func packBullets(text string) []packBullet {
 	var bullets []packBullet
@@ -81,6 +85,9 @@ func packBullets(text string) []packBullet {
 		default:
 			if side, ok := strings.CutPrefix(trimmed, "avoid: "); ok {
 				bullets[len(bullets)-1].avoid = side
+			}
+			if pattern, ok := strings.CutPrefix(trimmed, "signal: "); ok {
+				bullets[len(bullets)-1].signals = append(bullets[len(bullets)-1].signals, pattern)
 			}
 		}
 	}
@@ -247,8 +254,12 @@ func readPackDir(dir string) (packContent, error) {
 				}
 				example = &checked
 			}
+			if checkSignals(bullet.signals) != nil {
+				content.invalid++
+				continue
+			}
 			keys[key] = key != ""
-			content.directives = append(content.directives, packDirective{surface: surface, key: key, directive: directive, example: example, file: len(content.files) - 1})
+			content.directives = append(content.directives, packDirective{surface: surface, key: key, directive: directive, example: example, signals: bullet.signals, file: len(content.files) - 1})
 		}
 	}
 	core := 0
@@ -430,6 +441,12 @@ func (s *Store) importPack(dir string, target packTarget, dryRun bool) (packResu
 				continue
 			}
 			files[d.file].Rules = append(files[d.file].Rules, id)
+			if len(d.signals) > 0 {
+				if files[d.file].Signals == nil {
+					files[d.file].Signals = map[string][]string{}
+				}
+				files[d.file].Signals[id] = d.signals
+			}
 			core := files[d.file].Tier == packTierCore
 			if have, ok := existing[id]; ok {
 				switch {
