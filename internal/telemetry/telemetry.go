@@ -5,6 +5,7 @@ package telemetry
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -174,20 +175,24 @@ func appendEvent(c Context, kind string, fields map[string]any) error {
 		return err
 	}
 	dir := Dir()
+	if dir == "" {
+		return errors.New("no telemetry directory")
+	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	return appendLine(filepath.Join(dir, "events-"+t.Format("2006-01-02")+".jsonl"), append(line, '\n'))
 }
 
-// Dir is the telemetry folder.
+// Dir is the telemetry folder, or "" when there is no home directory: events
+// are then dropped rather than written somewhere shared.
 func Dir() string {
 	if d := os.Getenv("HUNKYARD_TELEMETRY_DIR"); d != "" {
 		return d
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return filepath.Join(os.TempDir(), "hunkyard-telemetry")
+		return ""
 	}
 	return filepath.Join(home, ".hunkyard", "telemetry")
 }

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
@@ -275,5 +276,62 @@ func TestErrorClassNeverText(t *testing.T) {
 	}
 	if errorClass(nil) != "" {
 		t.Fatal("nil error has a class")
+	}
+}
+
+func TestHookHostAndEventAreValidated(t *testing.T) {
+	read := telemetryOn(t)
+	s := testStore(t)
+	s.hostKind = "acme-agent"
+	var out bytes.Buffer
+	s.hook("Acme-Event", strings.NewReader(`{"session_id":"s"}`), &out, &bytes.Buffer{})
+	hook := onlyEvent(t, read(), "hook")
+	if hook["event"] != "other" || hook["host"] != nil && hook["host"] != "other" {
+		t.Fatalf("hook event: %v", hook)
+	}
+	if telemetryHost("codex") != "codex" || telemetryHost("") != "" || telemetryHost("x") != "other" {
+		t.Fatal("telemetryHost")
+	}
+}
+
+func TestSessionStartSweepsOncePerDay(t *testing.T) {
+	_ = telemetryOn(t)
+	telemetry.MarkHookProcess() // a hook process: only SessionStart may sweep
+	dir := os.Getenv("HUNKYARD_TELEMETRY_DIR")
+	s := testStore(t)
+	s.hostKind = "claude"
+	old := time.Now().AddDate(0, 0, -10).Format("2006-01-02")
+	plain := filepath.Join(dir, "events-"+old+".jsonl")
+	marker := filepath.Join(dir, ".last-sweep")
+	seed := func() {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		os.Remove(plain + ".gz")
+		if err := os.WriteFile(plain, []byte("x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fire := func(event string) {
+		var out bytes.Buffer
+		s.hook(event, strings.NewReader(`{"session_id":"s"}`), &out, &bytes.Buffer{})
+	}
+	has := func(p string) bool { _, err := os.Stat(p); return err == nil }
+
+	seed()
+	fire("UserPromptSubmit")
+	fire("PreToolUse")
+	fire("Stop")
+	if !has(plain) || has(marker) {
+		t.Fatal("a per-prompt hook swept")
+	}
+	fire("SessionStart")
+	if has(plain) || !has(plain+".gz") || !has(marker) {
+		t.Fatal("SessionStart without a marker did not sweep")
+	}
+	seed()
+	fire("SessionStart")
+	if !has(plain) {
+		t.Fatal("SessionStart with a fresh marker swept")
 	}
 }

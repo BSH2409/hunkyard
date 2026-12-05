@@ -65,18 +65,36 @@ func (s *Store) traceIdentity(session, repoKey string) {
 	if !telemetry.Enabled() {
 		return
 	}
-	c := telemetry.Context{Host: s.hostKind, Repo: telemetry.RepoHash(repoKey)}
+	c := telemetry.Context{Host: telemetryHost(s.hostKind), Repo: telemetry.RepoHash(repoKey)}
 	if session != "" {
 		c.Session = telemetry.HashSession(session)
 	}
 	telemetry.SetContext(c)
 }
 
+// telemetryHost keeps the host to the two known agents; anything else is "other".
+func telemetryHost(host string) string {
+	switch host {
+	case "", "claude", "codex":
+		return host
+	}
+	return "other"
+}
+
+// telemetryHookEvent keeps the event to the names the dispatcher handles.
+func telemetryHookEvent(event string) string {
+	switch event {
+	case "SessionStart", "UserPromptSubmit", "PreToolUse", "Stop", "Interrupt", "ReviewWake":
+		return event
+	}
+	return "other"
+}
+
 func (s *Store) recordHook(event string, start time.Time, trace *hookTrace) {
 	if !telemetry.Enabled() {
 		return
 	}
-	fields := map[string]any{"event": event, "duration_ms": telemetry.Since(start), "outcome": trace.outcome}
+	fields := map[string]any{"event": telemetryHookEvent(event), "duration_ms": telemetry.Since(start), "outcome": trace.outcome}
 	if trace.errorClass != "" {
 		fields["error_class"] = trace.errorClass
 	}

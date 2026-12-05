@@ -150,3 +150,73 @@ func TestHookProcessNeverSweeps(t *testing.T) {
 		t.Fatal("hook process swept")
 	}
 }
+
+func TestSweepIfStale(t *testing.T) {
+	setup(t, "1")
+	old := time.Now().AddDate(0, 0, -10).Format(dateLayout)
+	plain := writeTelemetryFile(t, "events-"+old+".jsonl", "x\n")
+	marker := filepath.Join(Dir(), sweepMarker)
+
+	// Fresh marker: nothing happens.
+	if err := os.WriteFile(marker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	SweepIfStale()
+	if !exists(plain) || exists(plain+".gz") {
+		t.Fatal("swept despite a fresh marker")
+	}
+
+	// Marker older than a day: sweep and refresh the marker.
+	stale := time.Now().Add(-25 * time.Hour)
+	if err := os.Chtimes(marker, stale, stale); err != nil {
+		t.Fatal(err)
+	}
+	SweepIfStale()
+	if exists(plain) || !exists(plain+".gz") {
+		t.Fatal("stale marker did not sweep")
+	}
+	if fi, err := os.Stat(marker); err != nil || time.Since(fi.ModTime()) > time.Minute {
+		t.Fatalf("marker not refreshed: %v", err)
+	}
+}
+
+func TestSweepIfStaleMissingMarkerWritesIt(t *testing.T) {
+	setup(t, "1")
+	old := time.Now().AddDate(0, 0, -10).Format(dateLayout)
+	plain := writeTelemetryFile(t, "events-"+old+".jsonl", "x\n")
+	SweepIfStale()
+	if !exists(plain+".gz") || !exists(filepath.Join(Dir(), sweepMarker)) {
+		t.Fatal("missing marker should sweep and write the marker")
+	}
+}
+
+func TestSweepIfStaleDisabled(t *testing.T) {
+	setup(t, "0")
+	old := time.Now().AddDate(0, 0, -10).Format(dateLayout)
+	plain := writeTelemetryFile(t, "events-"+old+".jsonl", "x\n")
+	SweepIfStale()
+	if !exists(plain) {
+		t.Fatal("swept while disabled")
+	}
+}
+
+func TestNoHomeMeansNoTelemetryDir(t *testing.T) {
+	setup(t, "1")
+	t.Setenv("HUNKYARD_TELEMETRY_DIR", "")
+	t.Setenv("HOME", "")
+	t.Setenv("USERPROFILE", "")
+	if Dir() != "" {
+		t.Skipf("home dir resolved to %q on this platform", Dir())
+	}
+	Record("command", map[string]any{"phase": "start"})
+	if err := Sweep(sweepDay); err != nil {
+		t.Fatal(err)
+	}
+	SweepIfStale()
+	if st := Status(); st.Files != 0 || st.Dir != "" {
+		t.Fatalf("status = %+v", st)
+	}
+	if _, err := Export(filepath.Join(t.TempDir(), "x.tar.gz"), 0); err == nil {
+		t.Fatal("Export should fail without a telemetry folder")
+	}
+}

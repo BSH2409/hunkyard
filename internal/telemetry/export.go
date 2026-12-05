@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -128,6 +129,9 @@ func listEventFiles(days int) []eventFile {
 // plus summary.json, and returns its absolute path. An empty out means
 // ./hunkyard-telemetry-<date>.tar.gz.
 func Export(out string, days int) (string, error) {
+	if Dir() == "" {
+		return "", errors.New("no home directory, so there is no telemetry folder")
+	}
 	_ = Sweep(now())
 	if out == "" {
 		out = "hunkyard-telemetry-" + now().Format(dateLayout) + ".tar.gz"

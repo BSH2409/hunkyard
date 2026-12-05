@@ -27,6 +27,9 @@ func MarkHookProcess() { hookProcess.Store(true) }
 // later are never touched. A sweep already running elsewhere makes this a no-op.
 func Sweep(t time.Time) error {
 	dir := Dir()
+	if dir == "" {
+		return nil
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -42,6 +45,7 @@ func Sweep(t time.Time) error {
 	if ok, err := tryLockFile(lock); !ok || err != nil {
 		return err
 	}
+	touchSweepMarker(dir)
 	today := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
 	var firstErr error
 	for _, e := range entries {
@@ -50,6 +54,40 @@ func Sweep(t time.Time) error {
 		}
 	}
 	return firstErr
+}
+
+const (
+	sweepMarker   = ".last-sweep"
+	sweepInterval = 24 * time.Hour
+)
+
+func touchSweepMarker(dir string) {
+	p := filepath.Join(dir, sweepMarker)
+	t := now()
+	if os.Chtimes(p, t, t) != nil {
+		if f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE, 0o600); err == nil {
+			f.Close()
+		}
+	}
+}
+
+// SweepIfStale sweeps when the marker file is missing or older than a day. The
+// SessionStart hook calls it, so a machine that only runs hooks still rotates
+// its files. Errors are swallowed.
+func SweepIfStale() {
+	if !Enabled() {
+		return
+	}
+	dir := Dir()
+	if dir == "" {
+		return
+	}
+	if fi, err := os.Stat(filepath.Join(dir, sweepMarker)); err == nil && now().Sub(fi.ModTime()) < sweepInterval {
+		return
+	}
+	if err := Sweep(now()); err != nil {
+		debugFailure(err)
+	}
 }
 
 func sweepEntry(dir, name string, today time.Time) error {

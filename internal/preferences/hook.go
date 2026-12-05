@@ -17,13 +17,21 @@ import (
 
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/strictjson"
+	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
 // hook runs one host hook event and returns the process exit code.
 func (s *Store) hook(event string, input io.Reader, output, errorOutput io.Writer) int {
 	start := time.Now()
 	s.trace = &hookTrace{outcome: "ok"}
-	defer func() { s.recordHook(event, start, s.trace); s.trace = nil }()
+	defer func() {
+		s.recordHook(event, start, s.trace)
+		s.trace = nil
+		if event == "SessionStart" {
+			// The one in-process sweep a hook may run, at most once a day.
+			telemetry.SweepIfStale()
+		}
+	}()
 	// Agent turns keep the session's reviews from pausing: a prompt or a tool
 	// call means the agent is working, Stop means it finished.
 	if state := map[string]string{"UserPromptSubmit": "turn", "PreToolUse": "turn", "Stop": "idle"}[event]; state != "" {
