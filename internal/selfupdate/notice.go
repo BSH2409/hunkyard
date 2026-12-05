@@ -74,11 +74,33 @@ func saveUpdateCheck(check UpdateCheck) error {
 // terminal, where the update notice may show.
 func IsNoticeCommand(command string) bool { return slices.Contains(noticeCommands, command) }
 
-func canShowNotice(command string, args []string, getenv func(string) string, isTerminal bool, installSource string, checkDisabled bool) bool {
+// updateChecksOff reports whether the user turned update checks off, with
+// no_update_check in the global config or HUNKYARD_NO_UPDATE_CHECK=1.
+func updateChecksOff(getenv func(string) string, configOff bool) bool {
+	return configOff || getenv("HUNKYARD_NO_UPDATE_CHECK") == "1"
+}
+
+func configChecksOff() bool {
+	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
+	return global.NoUpdateCheck
+}
+
+// AvailableRelease is the newer release the daily check found, or "" when
+// there is none or update checks are off.
+func AvailableRelease(current string) string {
+	if updateChecksOff(os.Getenv, configChecksOff()) {
+		return ""
+	}
+	if check, ok := ReadUpdateCheck(); ok && IsNewerVersion(check.Latest, current) {
+		return check.Latest
+	}
+	return ""
+}
+
+func canShowNotice(command string, args []string, getenv func(string) string, isTerminal bool, installSource string, configOff bool) bool {
 	return isTerminal &&
 		getenv("CI") == "" &&
-		getenv("HUNKYARD_NO_UPDATE_CHECK") != "1" &&
-		!checkDisabled &&
+		!updateChecksOff(getenv, configOff) &&
 		installSource == buildinfo.SourceRelease &&
 		IsNoticeCommand(command) &&
 		!slices.Contains(args, "--json")
@@ -92,8 +114,7 @@ func ShowUpdateNotice(command string, args []string, stderr io.Writer) {
 	if !IsNoticeCommand(command) || !terminal {
 		return
 	}
-	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
-	if !canShowNotice(command, args, os.Getenv, terminal, buildinfo.InstallSource(), global.NoUpdateCheck) {
+	if !canShowNotice(command, args, os.Getenv, terminal, buildinfo.InstallSource(), configChecksOff()) {
 		return
 	}
 	if noticeFromCache(time.Now(), stderr) {

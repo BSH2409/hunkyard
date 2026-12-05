@@ -248,7 +248,8 @@ func TestUpdateLockRefusesSecond(t *testing.T) {
 	err := withUpdateLock(dir, func() error {
 		return withUpdateLock(dir, func() error { return nil })
 	})
-	if err == nil || !strings.Contains(err.Error(), "another update is running") {
+	lock := filepath.Join(dir, "update.lock")
+	if err == nil || !strings.Contains(err.Error(), "Another hunkyard update is running") || !strings.Contains(err.Error(), lock) || !strings.Contains(err.Error(), "run hunkyard update again") {
 		t.Fatalf("nested lock: %v", err)
 	}
 }
@@ -261,5 +262,32 @@ func TestRemovePreviousBinary(t *testing.T) {
 	RemovePreviousBinary(binary)
 	if _, err := os.Lstat(previousBinaryPath(binary)); !os.IsNotExist(err) {
 		t.Fatal("previous binary kept")
+	}
+}
+
+func TestInstallSetsAsideAPreviousBinaryThatCannotBeRemoved(t *testing.T) {
+	binary := installedBinary(t, string(fakeBinary("v2.0.0")))
+	// A kept binary still running on Windows cannot be removed; a non-empty
+	// directory in its place cannot be removed either.
+	previous := previousBinaryPath(binary)
+	if err := os.MkdirAll(filepath.Join(previous, "in-use"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := prepareAndInstall(t, newFakeRelease(t, "v2.1.0", "v2.1.0", 2, []int{1, 2}), binary); err != nil {
+		t.Fatalf("install with an undeletable kept binary: %v", err)
+	}
+	if kept, err := os.ReadFile(previous); err != nil || !strings.Contains(string(kept), "v2.0.0") {
+		t.Fatalf("kept binary = %q, %v; want the replaced v2.0.0", kept, err)
+	}
+	retired := retiredBinaries(binary)
+	if len(retired) != 1 {
+		t.Fatalf("set-aside binaries = %v, want one", retired)
+	}
+	if err := os.RemoveAll(filepath.Join(retired[0], "in-use")); err != nil {
+		t.Fatal(err)
+	}
+	RemovePreviousBinary(binary)
+	if left := retiredBinaries(binary); len(left) != 0 {
+		t.Fatalf("set-aside binaries after cleanup = %v", left)
 	}
 }

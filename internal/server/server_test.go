@@ -4951,31 +4951,42 @@ func TestPlanHookParam(t *testing.T) {
 }
 
 func TestConfigLatestVersion(t *testing.T) {
-	for _, tc := range []struct{ cached, want string }{
-		{`{"checked_at":"2026-12-05T00:00:00Z","latest":"v2.1.0"}`, "v2.1.0"},
-		{`{"checked_at":"2026-12-05T00:00:00Z","latest":"v2.0.0"}`, ""},
-		{"", ""},
+	const newer = `{"checked_at":"2026-12-05T00:00:00Z","latest":"v2.1.0"}`
+	for _, tc := range []struct{ name, cached, globalConfig, env, want string }{
+		{"newer release", newer, "", "", "v2.1.0"},
+		{"same release", `{"checked_at":"2026-12-05T00:00:00Z","latest":"v2.0.0"}`, "", "", ""},
+		{"no check yet", "", "", "", ""},
+		{"checks off in config", newer, `{"no_update_check":true}`, "", ""},
+		{"checks off in the environment", newer, "", "1", ""},
 	} {
-		home := t.TempDir()
-		testutil.SetHome(t, home)
-		if tc.cached != "" {
-			if err := os.MkdirAll(filepath.Join(home, ".hunkyard"), 0o700); err != nil {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			testutil.SetHome(t, home)
+			t.Setenv("HUNKYARD_NO_UPDATE_CHECK", tc.env)
+			if tc.globalConfig != "" {
+				if err := os.WriteFile(filepath.Join(home, ".hunkyard.config.json"), []byte(tc.globalConfig), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.cached != "" {
+				if err := os.MkdirAll(filepath.Join(home, ".hunkyard"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(home, ".hunkyard", "update-check.json"), []byte(tc.cached), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			s, _ := newTestServer(t)
+			s.currentVersion = "v2.0.0"
+			w := httptest.NewRecorder()
+			s.ServeHTTP(w, httptest.NewRequest("GET", "/api/config", nil))
+			var resp map[string]any
+			if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(home, ".hunkyard", "update-check.json"), []byte(tc.cached), 0o600); err != nil {
-				t.Fatal(err)
+			if resp["latest_version"] != tc.want {
+				t.Errorf("latest_version = %v, want %q", resp["latest_version"], tc.want)
 			}
-		}
-		s, _ := newTestServer(t)
-		s.currentVersion = "v2.0.0"
-		w := httptest.NewRecorder()
-		s.ServeHTTP(w, httptest.NewRequest("GET", "/api/config", nil))
-		var resp map[string]any
-		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
-			t.Fatal(err)
-		}
-		if resp["latest_version"] != tc.want {
-			t.Errorf("cache %q: latest_version = %v, want %q", tc.cached, resp["latest_version"], tc.want)
-		}
+		})
 	}
 }

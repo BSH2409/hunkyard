@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -51,6 +52,28 @@ func BuildReleaseManifest() ReleaseManifest {
 		ReadsStoreFormats: preferences.ReadableStoreFormats(),
 		NotesURL:          releasesURL + "/tag/" + buildinfo.Version,
 	}
+}
+
+// errReleaseFileMissing reports a file the release server does not have.
+var errReleaseFileMissing = errors.New("not found")
+
+// releaseBeforeSelfUpdateError reports a release published before
+// `hunkyard update` existed: it has no release.json and no _post-update to
+// finish an update, so only install.sh can install it.
+type releaseBeforeSelfUpdateError struct{ version string }
+
+func (e *releaseBeforeSelfUpdateError) Error() string {
+	return fmt.Sprintf("Hunkyard %s was released before hunkyard update, which cannot install it.", e.version)
+}
+
+// manifest describes such a release: every one of them reads and writes
+// format 1 stores only.
+func (e *releaseBeforeSelfUpdateError) manifest() ReleaseManifest {
+	return ReleaseManifest{Version: e.version, StoreFormat: 1, ReadsStoreFormats: []int{1}, NotesURL: releasesURL + "/tag/" + e.version}
+}
+
+func installScriptCommand(version string) string {
+	return "curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | HUNKYARD_VERSION=" + version + " bash"
 }
 
 // resolveLatestVersion follows baseURL/latest to the newest release's tag
@@ -102,6 +125,9 @@ func (r releaseServer) openReleaseFile(ctx context.Context, version, name string
 	}
 	if response.StatusCode != http.StatusOK {
 		response.Body.Close()
+		if response.StatusCode == http.StatusNotFound {
+			return nil, fmt.Errorf("downloading %s for %s: %w", name, version, errReleaseFileMissing)
+		}
 		return nil, fmt.Errorf("downloading %s for %s: %s", name, version, response.Status)
 	}
 	return response, nil

@@ -517,15 +517,6 @@ func (s *Server) SetInitErr(err error) {
 	s.initErr.Store(&e)
 }
 
-// latestReleaseVersion is the newer release the daily update check found,
-// or "" when there is none.
-func latestReleaseVersion(current string) string {
-	if check, ok := selfupdate.ReadUpdateCheck(); ok && selfupdate.IsNewerVersion(check.Latest, current) {
-		return check.Latest
-	}
-	return ""
-}
-
 func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) { //nolint:gocyclo // Response reflects multiple independent runtime capabilities.
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -536,7 +527,7 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) { //nolint
 		"local_only":          s.localOnly,
 		"version":             strings.TrimPrefix(s.currentVersion, "v"),
 		"installation_source": s.installationSource,
-		"latest_version":      latestReleaseVersion(s.currentVersion),
+		"latest_version":      selfupdate.AvailableRelease(s.currentVersion),
 		"author":              s.author,
 		"agent_cmd_enabled":   s.agentCmd != "",
 		"agent_name":          agentName(s.agentCmd),

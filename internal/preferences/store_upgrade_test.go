@@ -279,3 +279,17 @@ func TestStoreFormatAtWithoutStore(t *testing.T) {
 		t.Fatalf("StoreFormatAt(no store) = %d, %v; want 0", format, err)
 	}
 }
+
+func TestUpgradeRemovesStagingLeftByAKilledUpgrade(t *testing.T) {
+	s := formatOneStore(t)
+	stale := s.dataPath("backups", ".format-123456")
+	if err := os.MkdirAll(filepath.Join(stale, "generations"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.upgradeFormat(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(stale); !os.IsNotExist(err) {
+		t.Fatalf("staging folder from a killed upgrade is still there: %v", err)
+	}
+}

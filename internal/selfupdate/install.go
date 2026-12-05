@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,6 +41,9 @@ func (r releaseServer) prepareUpdate(ctx context.Context, toVersion, binaryPath 
 		return updateTarget{}, err
 	}
 	checksums, err := r.downloadReleaseFile(ctx, toVersion, "checksums.txt", maxChecksumsBytes)
+	if errors.Is(err, errReleaseFileMissing) {
+		return updateTarget{}, fmt.Errorf("There is no Hunkyard release %s. Releases are listed at %s.", toVersion, releasesURL) //nolint:staticcheck // A sentence shown to the user as it is.
+	}
 	if err != nil {
 		return updateTarget{}, err
 	}
@@ -52,6 +56,9 @@ func (r releaseServer) prepareUpdate(ctx context.Context, toVersion, binaryPath 
 		return updateTarget{}, fmt.Errorf("release %s has no %s", toVersion, asset)
 	}
 	manifestBytes, err := r.downloadReleaseFile(ctx, toVersion, "release.json", maxManifestBytes)
+	if errors.Is(err, errReleaseFileMissing) {
+		return updateTarget{}, &releaseBeforeSelfUpdateError{version: toVersion}
+	}
 	if err != nil {
 		return updateTarget{}, err
 	}
@@ -88,8 +95,8 @@ func (r releaseServer) installBinary(ctx context.Context, target updateTarget) (
 		return nil, err
 	}
 	previous := previousBinaryPath(target.BinaryPath)
-	if err := os.Remove(previous); err != nil && !os.IsNotExist(err) {
-		return nil, fmt.Errorf("removing %s from an earlier update: %w", previous, err)
+	if err := clearPreviousBinary(previous); err != nil {
+		return nil, err
 	}
 	if err := swapBinary(stagedPath, target.BinaryPath, previous); err != nil {
 		return nil, err
@@ -171,14 +178,42 @@ func previousBinaryPath(binaryPath string) string {
 	return binaryPath + ".old"
 }
 
-// RemovePreviousBinary deletes the binary an earlier update kept. Windows
-// keeps the file locked while that update's process runs, so this happens on
-// a later run.
+// retiredBinaryPrefix names a kept binary that an update could not remove,
+// such as one a running daemon still holds open on Windows.
+const retiredBinaryPrefix = ".hunkyard-retired-"
+
+// clearPreviousBinary frees previous for the binary this update replaces. A
+// binary kept by an earlier update that is still running cannot be removed
+// on Windows, but it can be renamed: it moves aside under
+// retiredBinaryPrefix, and a later run removes it.
+func clearPreviousBinary(previous string) error {
+	removeErr := os.Remove(previous)
+	if removeErr == nil || os.IsNotExist(removeErr) {
+		return nil
+	}
+	retired := filepath.Join(filepath.Dir(previous), retiredBinaryPrefix+strconv.FormatInt(time.Now().UnixNano(), 36)+filepath.Ext(previous))
+	if err := os.Rename(previous, retired); err != nil {
+		return fmt.Errorf("removing %s from an earlier update: %w", previous, errors.Join(removeErr, err))
+	}
+	return nil
+}
+
+// retiredBinaries lists the kept binaries set aside beside binaryPath.
+func retiredBinaries(binaryPath string) []string {
+	matches, _ := filepath.Glob(filepath.Join(filepath.Dir(binaryPath), retiredBinaryPrefix+"*"))
+	return matches
+}
+
+// RemovePreviousBinary deletes the binaries earlier updates kept. Windows
+// keeps such a file locked while a process runs it, so this happens on a
+// later run, and a file still in use stays for the next one.
 func RemovePreviousBinary(binaryPath string) {
 	if resolved, err := filepath.EvalSymlinks(binaryPath); err == nil {
 		binaryPath = resolved
 	}
-	_ = os.Remove(previousBinaryPath(binaryPath))
+	for _, kept := range append(retiredBinaries(binaryPath), previousBinaryPath(binaryPath)) {
+		_ = os.Remove(kept)
+	}
 }
 
 // withUpdateLock runs fn while holding lockDir/update.lock, refusing when
@@ -187,13 +222,18 @@ func withUpdateLock(lockDir string, fn func() error) error {
 	if err := os.MkdirAll(lockDir, 0700); err != nil {
 		return err
 	}
-	file, err := os.OpenFile(filepath.Join(lockDir, "update.lock"), os.O_RDWR|os.O_CREATE, 0600)
+	lockPath := filepath.Join(lockDir, "update.lock")
+	file, err := os.OpenFile(lockPath, os.O_RDWR|os.O_CREATE, 0600)
 	if err != nil {
 		return err
 	}
 	defer file.Close()
-	if err := lockFile(file); err != nil {
-		return errors.New("another update is running")
+	acquired, err := tryLockFile(file)
+	if err != nil {
+		return fmt.Errorf("locking %s: %w", lockPath, err)
+	}
+	if !acquired {
+		return fmt.Errorf("Another hunkyard update is running (it holds %s). Wait for it to finish, then run hunkyard update again.", lockPath) //nolint:staticcheck // A sentence shown to the user as it is.
 	}
 	defer unlockFile(file)
 	return fn()

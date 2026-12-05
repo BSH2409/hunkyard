@@ -254,3 +254,47 @@ func TestUpdateCheckJSONWhenVersionInstalled(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestUpdateToUnavailableRelease(t *testing.T) {
+	setRunningVersion(t, "v2.0.0")
+	binary := installedBinary(t, string(fakeBinary("v2.0.0")))
+	predates := newFakeRelease(t, "v1.2.0", "v1.2.0", 1, []int{1})
+	delete(predates.files, "release.json")
+	for _, tc := range []struct {
+		name, to string
+		release  *fakeRelease
+		want     []string
+	}{
+		{"released before hunkyard update", "v1.2.0", predates, []string{"Hunkyard v1.2.0 was released before hunkyard update", "HUNKYARD_VERSION=v1.2.0"}},
+		{"no such release", "v9.9.9", predates, []string{"There is no Hunkyard release v9.9.9"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			run := runTestUpdate(t, tc.release.serve(t), UpdateOptions{ToVersion: tc.to, AssumeYes: true}, testEnvironment(t, binary), "")
+			if run.code != 1 || strings.Contains(run.stderr, "404") {
+				t.Fatalf("code %d, stderr %q", run.code, run.stderr)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(run.stderr, want) {
+					t.Fatalf("stderr %q lacks %q", run.stderr, want)
+				}
+			}
+		})
+	}
+}
+
+func TestUpdateToReleaseBeforeSelfUpdateNamesTheStoreBackup(t *testing.T) {
+	setRunningVersion(t, "v2.0.0")
+	binary := installedBinary(t, string(fakeBinary("v2.0.0")))
+	release := newFakeRelease(t, "v1.2.0", "v1.2.0", 1, []int{1})
+	delete(release.files, "release.json")
+	env := testEnvironment(t, binary)
+	writeStoreFormat(t, env.preferencesRoot, 2)
+	backup := filepath.Join(env.preferencesRoot, "hunkyard-preferences", "backups", "20261205T000000Z-format-1")
+	if err := os.MkdirAll(backup, 0700); err != nil {
+		t.Fatal(err)
+	}
+	run := runTestUpdate(t, release.serve(t), UpdateOptions{ToVersion: "v1.2.0"}, env, "")
+	if run.code != 1 || !strings.Contains(run.stderr, "cannot read this preference store") || !strings.Contains(run.stderr, backup) {
+		t.Fatalf("code %d, stderr %q", run.code, run.stderr)
+	}
+}
