@@ -165,7 +165,6 @@ func NewServer(session *Session, frontendFS embed.FS, author string, currentVers
 
 	// Theme preview page — static samples, no session needed.
 	mux.HandleFunc("/themes", s.serveHTML("themes.html"))
-	mux.HandleFunc("/api/preferences/", s.handleYard)
 
 	// Review inbox — every review on this machine; no session needed.
 	mux.HandleFunc("/inbox", s.serveHTML("inbox.html"))

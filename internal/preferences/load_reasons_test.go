@@ -3,22 +3,26 @@ package preferences
 import (
 	"strings"
 	"testing"
-	"time"
 )
 
 func ruleIDFor(t *testing.T, s *Store, fragment string) string {
 	t.Helper()
-	rules, err := s.YardRules()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, r := range rules {
+	for _, r := range inventoryRules(t, s) {
 		if strings.Contains(r.Directive, fragment) {
 			return r.ID
 		}
 	}
 	t.Fatalf("no rule contains %q", fragment)
 	return ""
+}
+
+func inventoryRules(t *testing.T, s *Store) []InventoryRule {
+	t.Helper()
+	inventory, err := s.Inventory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return inventory.Rules
 }
 
 func TestLoadReasonsRecordedPerPath(t *testing.T) {
@@ -56,23 +60,5 @@ func TestStickyRuleWithoutReasonIsKept(t *testing.T) {
 	promptContext(t, s, "s1", "now design the database migration for this table")
 	if got := s.loadSession("s1").LoadReasons[id]; got != "kept from earlier in this session" {
 		t.Fatalf("sticky reason: %q", got)
-	}
-}
-
-func TestYardLoadsNewestSessionFirst(t *testing.T) {
-	s := testStore(t)
-	captureRule(t, s, "Use only info and error log levels in Ruby services.", "ruby")
-	promptContext(t, s, "older", "add logging to the ruby service")
-	s.config.Clock = func() time.Time { return fixedNow.Add(time.Hour) }
-	promptContext(t, s, "newer", "add logging to the ruby service")
-	loads, err := s.YardLoads()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(loads) != 2 || loads[0].UpdatedAt <= loads[1].UpdatedAt {
-		t.Fatalf("not newest first: %+v", loads)
-	}
-	if len(loads[0].Rules) != 1 || !strings.Contains(loads[0].Rules[0].Directive, "log levels") || loads[0].Rules[0].Reason != `matched "ruby" in your prompt` {
-		t.Fatalf("load entry: %+v", loads[0].Rules)
 	}
 }

@@ -304,7 +304,6 @@
     <div class="settings-tabs" role="tablist" aria-label="Settings sections">
       <button class="settings-tab active" data-tab="settings" role="tab" aria-selected="true" aria-controls="settingsPane" id="tab-settings">Settings</button>
       <button class="settings-tab" data-tab="shortcuts" role="tab" aria-selected="false" aria-controls="shortcutsPane" id="tab-shortcuts">Shortcuts</button>
-      <button class="settings-tab" data-tab="yard" role="tab" aria-selected="false" aria-controls="yardPane" id="tab-yard">Preferences<span class="settings-tab-badge" id="yardTabBadge" hidden></span></button>
       <button class="settings-tab" data-tab="updates" role="tab" aria-selected="false" aria-controls="updatesPane" id="tab-updates">Updates</button>
       <button class="settings-tab" data-tab="about" role="tab" aria-selected="false" aria-controls="aboutPane" id="tab-about">About</button>
       <button class="settings-tab-close" id="settingsClose" aria-label="Close">&times;</button>
@@ -312,7 +311,6 @@
     <div class="settings-content">
       <div class="settings-pane active" data-pane="settings" id="settingsPane" role="tabpanel" aria-labelledby="tab-settings"></div>
       <div class="settings-pane" data-pane="shortcuts" id="shortcutsPane" role="tabpanel" aria-labelledby="tab-shortcuts"></div>
-      <div class="settings-pane" data-pane="yard" id="yardPane" role="tabpanel" aria-labelledby="tab-yard"></div>
       <div class="settings-pane" data-pane="updates" id="updatesPane" role="tabpanel" aria-labelledby="tab-updates"></div>
       <div class="settings-pane" data-pane="about" id="aboutPane" role="tabpanel" aria-labelledby="tab-about"></div>
     </div>
@@ -394,7 +392,6 @@
         'hunkyard-comment-card.js',
         'hunkyard-shortcuts.js',
         'hunkyard-settings-panes.js',
-        'hunkyard-yard.js',
         'hunkyard-activity.js',
         'hunkyard-settings-overlay.js',
         'agent-protocol.js',
@@ -504,7 +501,6 @@
       var ks = document.createElement('script'); ks.src = 'hunkyard-shortcuts.js'; ks.async = false; document.body.appendChild(ks);
       // Shared settings-overlay panes (Shortcuts + About). Must load before app.js.
       var sp = document.createElement('script'); sp.src = 'hunkyard-settings-panes.js'; sp.async = false; document.body.appendChild(sp);
-      var yd = document.createElement('script'); yd.src = 'hunkyard-yard.js'; yd.async = false; document.body.appendChild(yd);
       var chat = document.createElement('script'); chat.src = 'hunkyard-review-chat.js'; chat.async = false; document.body.appendChild(chat);
       var cr = document.createElement('script'); cr.src = 'hunkyard-code-references.js'; cr.async = false; document.body.appendChild(cr);
       var rl = document.createElement('script'); rl.src = 'hunkyard-reload.js'; rl.async = false; document.body.appendChild(rl);

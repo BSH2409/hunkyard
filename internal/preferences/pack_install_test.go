@@ -201,8 +201,7 @@ func TestInventoryNamesEachRulesPack(t *testing.T) {
 			muted++
 		}
 	}
-	yard, err := s.YardRules()
-	if err != nil || len(yard) != 2 || yard[0].PackTitle != "📐 OCD" || muted != 1 {
-		t.Fatalf("yard rules = %+v %v, muted %d", yard, err, muted)
+	if len(inventory.Rules) != 2 || muted != 1 {
+		t.Fatalf("inventory rules = %+v, muted %d", inventory.Rules, muted)
 	}
 }

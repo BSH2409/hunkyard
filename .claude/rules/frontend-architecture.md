@@ -45,7 +45,6 @@ All custom JS uses the IIFE + dual-export pattern:
 | `hunkyard-comment-card-helpers.js` | `window.hunkyard.commentCardHelpers` | Author colors, timestamps, markdown rendering |
 | `hunkyard-settings-overlay.js` | `window.hunkyard.settingsOverlay` | Settings dialog lifecycle |
 | `hunkyard-settings-panes.js` | `window.hunkyard.settingsPanes` | Settings tab content |
-| `hunkyard-yard.js` | `window.hunkyard.yard` | Preference Yard views (Settings Preferences tab); reads `/api/preferences/*` |
 | `comment-html.js` | `window.hunkyard.commentHtml` | DOMPurify allowlist for comment HTML (GitHub-compatible) |
 | `hunkyard-shortcuts.js` | `window.hunkyard.shortcuts` | Keyboard shortcut registry and persistence |
 | `hunkyard-activity.js` | `window.hunkyard.activity` | Reports reviewer activity so an attended tab postpones the idle pause |
