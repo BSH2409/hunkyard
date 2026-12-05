@@ -41,7 +41,7 @@ test('empty views explain what will appear', () => {
 });
 
 test('pipeline board shows counts and captured cards', () => {
-  const html = yard.pipelineHTML({ captured: [{ id: 'obs_1', source: 'review', repo_key: 'blogvault-10d0d94c9194', excerpt: 'we dont use single line definition', captured_at: '2026-10-31T10:00:00Z' }], candidate: 72, active: 207, retired: 41 });
+  const html = yard.pipelineHTML({ captured: [{ id: 'obs_1', source: 'review', repo_key: 'acme-10d0d94c9194', excerpt: 'we dont use single line definition', captured_at: '2026-10-31T10:00:00Z' }], candidate: 72, active: 207, retired: 41 });
   assert.match(html, /Captured<\/span><span class="yard-count">1</);
   assert.match(html, /Active<\/span><span class="yard-count">207</);
   assert.match(html, /single line definition/);

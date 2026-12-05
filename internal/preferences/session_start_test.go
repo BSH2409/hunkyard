@@ -20,7 +20,7 @@ func coreAndSurfaceRules() []rule {
 }
 
 func TestSelectCoreOnlyCoreRules(t *testing.T) {
-	selection := selectCore(coreAndSurfaceRules(), "blogvault-a1b2c3d4e5f6")
+	selection := selectCore(coreAndSurfaceRules(), "acme-a1b2c3d4e5f6")
 	if !strings.Contains(selection.Text, "naming-analyzer") {
 		t.Fatalf("core rule missing: %s", selection.Text)
 	}
