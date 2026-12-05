@@ -41,6 +41,12 @@ func ruleID(directive string, scope map[string]any, surfaces []string) string {
 	return "rule_" + digest(strings.Join(material, "\x00"))
 }
 
+// packRuleID identifies a keyed team pack rule by its pack and key, so the
+// rule keeps its ID when the pack rewords it.
+func packRuleID(pack, key string) string {
+	return "rule_" + digest(strings.Join([]string{"team_pack", pack, key}, "\x00"))
+}
+
 func newRule(directive string, scope map[string]any, surfaces []string, origin string, now time.Time) rule {
 	stamp := now.UTC().Format(time.RFC3339)
 	return rule{"id": ruleID(directive, scope, surfaces), "directive": directive, "scope": cloneMap(scope), "surfaces": surfaces, "origin": origin, "status": "candidate", "observations": []any{}, "evidence": map[string]any{}, "examples": []string{}, "created_at": stamp, "updated_at": stamp}
@@ -97,7 +103,7 @@ func (c *catalog) upsertExplicit(observation map[string]any, directive string, s
 	// provenance of an imported pack and undoes a retirement (a rule
 	// superseded by another rule stays superseded).
 	next["origin"] = "feedback"
-	for _, field := range []string{"load_tier", "pack", "source_pack", "source_ref", "retired_at"} {
+	for _, field := range []string{"load_tier", "pack", "pack_key", "source_pack", "source_ref", "retired_at"} {
 		delete(next, field)
 	}
 	if err := addObservation(next, observation, true, c.store.config.Clock()); err != nil {

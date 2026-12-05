@@ -79,3 +79,20 @@ func TestTeamPackRuleCannotBeRetiredDirectly(t *testing.T) {
 		t.Fatal("team pack rule retired one by one")
 	}
 }
+
+func TestTeamPackKeyValidation(t *testing.T) {
+	keyed := teamRule(t, "Return early from handlers.", "api")
+	keyed["pack_key"] = "return-early"
+	if err := validateRule(keyed); err != nil {
+		t.Fatalf("keyed team pack rule rejected: %v", err)
+	}
+	keyed["pack_key"] = "Return Early"
+	if validateRule(keyed) == nil {
+		t.Fatal("malformed pack key accepted")
+	}
+	personal := personalRule(t, "Name things well.", "naming")
+	personal["pack_key"] = "naming"
+	if validateRule(personal) == nil {
+		t.Fatal("pack key accepted on a personal rule")
+	}
+}

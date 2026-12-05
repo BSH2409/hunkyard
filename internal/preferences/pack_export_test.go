@@ -64,3 +64,41 @@ func TestExportRepositoryMarkdown(t *testing.T) {
 		t.Fatalf("export = %q", got)
 	}
 }
+
+func TestSealPackMakesAHandWrittenFolderImportable(t *testing.T) {
+	s := testStore(t)
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "reference"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"SKILL.md":             "# Backend\n\n## References\n\n- [Api](reference/api.md)\n",
+		"reference/api.md":     "# Api\n\n- [unknown-ids] Return 404 for unknown ids.\n- Log request ids.\n",
+		"reference/ignored.md": "- Not linked from SKILL.md.\n",
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(name)), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.importPack(dir, packTarget{scope: "global"}, true); err == nil {
+		t.Fatal("unsealed shared pack imported")
+	}
+	if _, err := s.sealPack(dir, "Bad Name", "1.0.0", ""); err == nil {
+		t.Fatal("seal accepted a bad pack name")
+	}
+	content, err := s.sealPack(dir, "backend", "1.0.0", "team")
+	if err != nil || len(content.directives) != 2 {
+		t.Fatalf("seal = %+v %v", content, err)
+	}
+	imported, err := s.importPack(dir, packTarget{scope: "global"}, false)
+	if err != nil || imported.Added != 2 || imported.Version != "1.0.0" {
+		t.Fatalf("import of the sealed pack = %+v %v", imported, err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "reference", "api.md"), []byte("- Changed after sealing.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.importPack(dir, packTarget{scope: "global"}, false); err == nil {
+		t.Fatal("pack edited after sealing imported")
+	}
+}
