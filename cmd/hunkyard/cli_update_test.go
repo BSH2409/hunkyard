@@ -147,8 +147,8 @@ func TestBeforeCommandKeepsPreviousBinaryOnUnix(t *testing.T) {
 }
 
 func TestFinishUpdateSurvivesIntegrationWriteError(t *testing.T) {
-	if os.Getuid() == 0 {
-		t.Skip("root writes to read-only directories")
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("needs a directory the test process cannot write to")
 	}
 	isolateAgentPATH(t)
 	home := t.TempDir()
