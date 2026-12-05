@@ -2878,6 +2878,11 @@ body.hide-resolved .comment-block:not(.panel-comment-block):has(.resolved-card) 
   font-family: var(--hunkyard-font-mono);
   font-size: 13px;
 }
+.updates-available {
+  color: var(--hunkyard-brand);
+  font-size: 13px;
+  font-weight: 600;
+}
 .updates-release-notes {
   color: var(--hunkyard-brand);
   font-size: 13px;

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/BSH2409/hunkyard/internal/buildinfo"
 	"os"
 	"strings"
 
@@ -170,6 +171,10 @@ often behind comments.`},
 	{name: "cleanup", handler: runCleanup, help: `Usage: hunkyard cleanup [--days N] [--force]
 
 Delete stale review files. The default age is seven days.`},
+	{name: "update", handler: runUpdate, help: updateUsage},
+	{name: "_post-update", handler: runPostUpdate, help: "Usage: hunkyard _post-update --from VERSION\n\nFinish an update: run by the previous binary after the swap.", hidden: true},
+	{name: "_update-check", handler: runUpdateCheck, help: "Usage: hunkyard _update-check\n\nRefresh the cached latest-release check (started in the background).", hidden: true},
+	{name: "_release-info", handler: runReleaseInfo, help: "Usage: hunkyard _release-info\n\nPrint this binary's release.json.", hidden: true},
 	{name: "plan-hook", handler: runPlanHookCommand, help: `Usage: hunkyard plan-hook [--mode claude|codex]
 
 Run the internal plan hook.`, hidden: true},
@@ -352,13 +357,13 @@ func runPlanHookCommand(args []string) {
 }
 
 func printVersion() {
-	line := "hunkyard " + version
+	line := "hunkyard " + buildinfo.Version
 	var details []string
-	if date != "unknown" {
-		details = append(details, date)
+	if buildinfo.Date != "unknown" {
+		details = append(details, buildinfo.Date)
 	}
-	if commit != "unknown" {
-		short := commit
+	if buildinfo.Commit != "unknown" {
+		short := buildinfo.Commit
 		if len(short) > 7 {
 			short = short[:7]
 		}

@@ -274,6 +274,13 @@ func (s *Store) loadCurrent() (*generation, error) {
 	if err := checkDirectoryChain(s.config.Root, s.dataPath("generations")); err != nil {
 		return nil, err
 	}
+	format, err := s.loadStoreFormat()
+	if err != nil {
+		return nil, err
+	}
+	if format < minReadableStoreFormat {
+		return nil, errStoreFormatOutdated
+	}
 	return s.loadGeneration(s.dataPath("generations", id), id)
 }
 
@@ -439,8 +446,27 @@ func (s *Store) commitGeneration(next generation) (string, error) {
 	return id, err
 }
 
-//nolint:gocyclo // Generation publication and mirror recovery keep their filesystem guards in one transaction.
 func (s *Store) commitLocked(next generation) (string, error) {
+	format, err := s.loadStoreFormat()
+	if err != nil {
+		return "", err
+	}
+	if format < CurrentStoreFormat {
+		return "", errStoreFormatOutdated
+	}
+	if _, err := os.Lstat(s.dataPath(storeMarkerName)); os.IsNotExist(err) {
+		if err := s.writeStoreFormat(CurrentStoreFormat); err != nil {
+			return "", err
+		}
+	}
+	return s.publishLocked(next)
+}
+
+// publishLocked writes next as the current generation. Only commitLocked,
+// after its format check, and the store upgrade call it.
+//
+//nolint:gocyclo // Generation publication and mirror recovery keep their filesystem guards in one transaction.
+func (s *Store) publishLocked(next generation) (string, error) {
 	current, err := s.loadCurrent()
 	if err != nil {
 		return "", err

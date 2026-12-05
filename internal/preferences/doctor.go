@@ -21,6 +21,11 @@ func (s *Store) doctor() map[string]any {
 	} else {
 		add("store", "fail", "audit errors: "+strings.Join(audit.Errors, ", "))
 	}
+	if format, err := s.loadStoreFormat(); err != nil {
+		add("store_format", "fail", err.Error())
+	} else {
+		add("store_format", "ok", fmt.Sprintf("format %d", format))
+	}
 	// Open moves the old folder, so one beside the store was written after
 	// the move — by an older Hunkyard still running — and is invisible here.
 	legacy := filepath.Join(s.config.Root, legacyStoreDirName)

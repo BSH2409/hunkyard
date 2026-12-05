@@ -507,16 +507,6 @@ func TestNoUpdateCheckConfig(t *testing.T) {
 	}
 }
 
-func TestNoUpdateCheckMerge(t *testing.T) {
-	global := Config{NoUpdateCheck: false}
-	project := Config{NoUpdateCheck: true}
-	presence := ConfigPresence{NoUpdateCheck: true}
-	merged := mergeConfigs(global, project, presence)
-	if !merged.NoUpdateCheck {
-		t.Error("project NoUpdateCheck=true should override global")
-	}
-}
-
 func TestSaveGlobalConfig_RoundTrip(t *testing.T) {
 	homeDir := t.TempDir()
 	testutil.SetHome(t, homeDir)

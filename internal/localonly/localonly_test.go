@@ -52,7 +52,7 @@ func TestLocalArguments(t *testing.T) {
 			t.Errorf("accepted external operation: %v", args)
 		}
 	}
-	for _, args := range [][]string{{"review", "--range", "main...HEAD"}, {"review", "--port", "5000"}, {"review", "index.html"}, {"plan", "local.md"}} {
+	for _, args := range [][]string{{"review", "--range", "main...HEAD"}, {"review", "--port", "5000"}, {"review", "index.html"}, {"plan", "local.md"}, {"update"}, {"update", "--check"}, {"_post-update", "--from", "v2.0.0"}} {
 		if err := ValidateArgs(args); err != nil {
 			t.Errorf("rejected local operation: %v: %v", args, err)
 		}

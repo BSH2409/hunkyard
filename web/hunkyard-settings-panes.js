@@ -400,7 +400,7 @@
       return '<div class="updates-row-note">Update the Nix profile or flake that provides Hunkyard.</div>';
     }
     if (source === 'release') {
-      return '<div class="updates-row-note">Download your platform\'s binary from the release page and replace this one.</div>';
+      return '<div class="updates-row-note">Install the latest release in place:</div>' + updateCommandHTML('hunkyard update', '');
     }
     if (source === 'source') {
       return '<div class="updates-row-note">Pull your Hunkyard checkout and rebuild, from the checkout:</div>'
@@ -418,11 +418,12 @@
     var html = '';
 
     html += '<div class="updates-pane">';
-    // Hunkyard is local-only and never checks for new releases, so this shows
-    // the running version and where to look, not an "up to date" claim.
+    // The daily check runs from the CLI and only reports a newer release; with
+    // none known the pane makes no "up to date" claim.
     html += '<div class="updates-section-head"><span class="settings-section-label">Hunkyard</span></div>';
     var version = cfg.version || 'dev';
-    html += '<div class="updates-hunkyard-row"><span class="updates-row-name">Hunkyard</span><span class="updates-version">' + esc(/^\d/.test(version) ? 'v' + version : version) + '</span></div>';
+    var available = cfg.latest_version ? '<span class="updates-available">' + esc(cfg.latest_version) + ' available</span>' : '';
+    html += '<div class="updates-hunkyard-row"><span class="updates-row-name">Hunkyard</span><span class="updates-version">' + esc(/^\d/.test(version) ? 'v' + version : version) + '</span>' + available + '</div>';
     html += '<div class="updates-hunkyard-detail">' + hunkyardUpdateInstructions(cfg.installation_source)
       + '<a class="updates-release-notes" href="https://github.com/BSH2409/hunkyard/releases" target="_blank" rel="noopener">Release notes and downloads</a></div>';
 

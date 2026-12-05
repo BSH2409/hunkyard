@@ -10,8 +10,9 @@ import (
 	"testing"
 )
 
-// Hunkyard never checks for updates, so the page gets no release to announce.
-func TestConfigReportsNoUpdateInformation(t *testing.T) {
+// The page reads the CLI's cached daily check (TestConfigLatestVersion); the
+// server itself never looks for releases or exposes the opt-out.
+func TestConfigReportsNoUpdateCheckSetting(t *testing.T) {
 	s, _ := newTestServer(t)
 	s.currentVersion = "v1.0.0"
 	response := httptest.NewRecorder()
@@ -20,7 +21,7 @@ func TestConfigReportsNoUpdateInformation(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &config); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"latest_version", "no_update_check"} {
+	for _, key := range []string{"no_update_check"} {
 		if _, found := config[key]; found {
 			t.Errorf("/api/config still reports %s", key)
 		}

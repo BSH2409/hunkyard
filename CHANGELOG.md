@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Self-update
+
+- `hunkyard update` installs the latest release in place: it downloads the binary for your platform, verifies it against the release's checksums, checks that it runs, and swaps it in. The previous binary stays beside it as `hunkyard.old` until the next update (on Windows, `hunkyard.old.exe` until the next run). `--check` reports whether a newer release exists, `--to` installs a specific release and `--yes` skips the question before a store change. Release installs only; `go install`, Nix and checkout builds are told their own update command.
+- After the swap the new binary upgrades the preference store, keeping a backup under `backups/<time>-format-<N>/`, and refreshes the agent integrations already installed in your home directory. If that fails, the previous binary is put back.
+- The preference store now records its format in `hunkyard-preferences/store.json`. A Hunkyard that meets a store written by a newer version says so (`Run "hunkyard update"`) instead of failing on an unknown field; its hooks show that line once and deliver nothing. An update that the version being replaced cannot read afterwards asks first, and `--to` refuses a release that cannot read your store.
+- Interactive commands on a terminal print one line when a newer release exists, checked in the background at most once a day. `no_update_check` (now global config only, and in effect again) or `HUNKYARD_NO_UPDATE_CHECK=1` turns it off. The Updates pane in Settings shows `hunkyard update` and the newer release.
+- Each release publishes `release.json` (version, store format, the formats it reads, release notes), listed in `checksums.txt`.
+
+### Upgrading
+
+- Hunkyard 1.x has no `hunkyard update`. Move to this release by running the installer once; later updates use `hunkyard update`.
+- To go back after an update, move `hunkyard.old` over `hunkyard`. If the update changed the preference store, restore the backup it named first.
+
 ## v1.2.0 — 2026-12-02
 
 ### Live and HTML review
