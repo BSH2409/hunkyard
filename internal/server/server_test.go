@@ -4957,7 +4957,7 @@ func TestConfigLatestVersion(t *testing.T) {
 		{"", ""},
 	} {
 		home := t.TempDir()
-		t.Setenv("HOME", home)
+		testutil.SetHome(t, home)
 		if tc.cached != "" {
 			if err := os.MkdirAll(filepath.Join(home, ".hunkyard"), 0o700); err != nil {
 				t.Fatal(err)

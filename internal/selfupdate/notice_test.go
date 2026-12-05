@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/buildinfo"
+	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
 func TestCanShowNotice(t *testing.T) {
@@ -45,7 +46,7 @@ func TestCanShowNotice(t *testing.T) {
 }
 
 func TestNoticeText(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testutil.SetHome(t, t.TempDir())
 	setRunningVersion(t, "v2.0.0")
 	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	if err := saveUpdateCheck(UpdateCheck{CheckedAt: now.Add(-time.Hour), Latest: "v2.1.0"}); err != nil {
@@ -62,7 +63,7 @@ func TestNoticeText(t *testing.T) {
 }
 
 func TestNoticeSilentWhenCurrent(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testutil.SetHome(t, t.TempDir())
 	setRunningVersion(t, "v2.1.0")
 	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	if err := saveUpdateCheck(UpdateCheck{CheckedAt: now, Latest: "v2.1.0"}); err != nil {
@@ -76,7 +77,7 @@ func TestNoticeSilentWhenCurrent(t *testing.T) {
 }
 
 func TestCacheExpiry(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testutil.SetHome(t, t.TempDir())
 	setRunningVersion(t, "v2.1.0")
 	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	var stderr bytes.Buffer

@@ -44,11 +44,16 @@ func ReadableStoreFormats() []int {
 }
 
 // StoreFormatAt reports the format of the store under root ("" for the
-// default root).
+// default root), or 0 when there is no store yet.
 func StoreFormatAt(root string) (int, error) {
 	s, err := Open(Config{Root: root})
 	if err != nil {
 		return 0, err
+	}
+	_, markerErr := os.Lstat(s.dataPath(storeMarkerName))
+	_, currentErr := os.Lstat(s.dataPath("current"))
+	if os.IsNotExist(markerErr) && os.IsNotExist(currentErr) {
+		return 0, nil
 	}
 	return s.loadStoreFormat()
 }

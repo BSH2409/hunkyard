@@ -30,14 +30,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		emit(map[string]any{"status": "unsupported", "error": ErrUnsupportedPlatform.Error()})
 		return 3
 	}
-	if len(args) > 0 && !slices.Contains([]string{"hook", "statusline", "guard", "allow", "check"}, args[0]) {
-		if err := UpgradeStoreWithNotice(rootArgument(args[1:]), stderr); err != nil {
-			fmt.Fprintln(stderr, err)
-			var tooNew *StoreTooNewError
-			if errors.As(err, &tooNew) {
-				return 3
-			}
-		}
+	if code, stop := upgradeBeforeCommand(args, stderr); stop {
+		return code
 	}
 	if len(args) > 0 && (args[0] == "guard" || args[0] == "allow") {
 		return runGuardCLI(args, stdout)

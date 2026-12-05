@@ -499,7 +499,7 @@ func symlinkedSkillDir(dest string) string {
 }
 
 // installOneFile copies a single embedded integration file to dest, skipping
-// if it already exists (unless force is set). Exits on I/O errors.
+// if it already exists (unless force is set).
 func installOneFile(f integration, dest string, force bool) error {
 	if link := symlinkedSkillDir(dest); link != "" {
 		if !force {

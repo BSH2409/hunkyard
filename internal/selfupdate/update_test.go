@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/buildinfo"
+	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
 type updateRun struct {
@@ -28,7 +29,7 @@ func setRunningVersion(t *testing.T, version string) {
 
 func testEnvironment(t *testing.T, binary string) updateEnvironment {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testutil.SetHome(t, t.TempDir())
 	return updateEnvironment{installSource: buildinfo.SourceRelease, binaryPath: binary, lockDir: t.TempDir(), preferencesRoot: t.TempDir()}
 }
 
@@ -231,4 +232,25 @@ func TestUpdateSurvivesInterrupt(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, stderr.String())
 	}
 	assertUnchanged(t, binary, errors.New("interrupted"))
+}
+
+func TestUpdateWithoutStoreSkipsConfirmation(t *testing.T) {
+	setRunningVersion(t, "v2.1.0")
+	binary := installedBinary(t, "old")
+	r := newFakeRelease(t, "v2.2.0", "v2.2.0", 3, []int{2, 3}).serve(t)
+	got := runTestUpdate(t, r, UpdateOptions{}, testEnvironment(t, binary), "")
+	if got.code != 0 || strings.Contains(got.stderr, "cannot read it afterwards") {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestUpdateCheckJSONWhenVersionInstalled(t *testing.T) {
+	setRunningVersion(t, "v2.1.0")
+	binary := installedBinary(t, "old")
+	r := newFakeRelease(t, "v2.1.0", "v2.1.0", 2, []int{1, 2}).serve(t)
+	got := runTestUpdate(t, r, UpdateOptions{CheckOnly: true, JSON: true, ToVersion: "v2.1.0"}, testEnvironment(t, binary), "")
+	var report map[string]any
+	if got.code != 0 || json.Unmarshal([]byte(got.stdout), &report) != nil || report["update_available"] != false || report["latest"] != "v2.1.0" {
+		t.Fatalf("%+v", got)
+	}
 }

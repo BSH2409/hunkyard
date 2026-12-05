@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -113,8 +114,9 @@ func finishUpdate(from string, out io.Writer) error {
 
 // refreshGlobalIntegrations reinstalls the out-of-date integrations installed
 // in the home directory, as `cd ~ && hunkyard install <agent> --force` does.
-// It never installs one the user has not set up, and leaves a symlinked
-// skill folder and editor-managed plugins to the user, with a hint.
+// It never installs one the user has not set up. An integration with a skill
+// folder the user symlinked, and editor-managed plugins, are left to the
+// user with a hint: a forced install would replace the link with a copy.
 func refreshGlobalIntegrations() (refreshed, hints []string, err error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -124,7 +126,7 @@ func refreshGlobalIntegrations() (refreshed, hints []string, err error) {
 	for _, stale := range checkInstalledIntegrations(home, home) {
 		switch {
 		case stale.location != locationProject && stale.location != locationHome,
-			symlinkedSkillDir(stale.dest) != "":
+			hasSymlinkedSkill(stale.agent, home):
 			if hint := stale.updateHint(); !slices.Contains(hints, hint) {
 				hints = append(hints, hint)
 			}
@@ -151,6 +153,21 @@ func refreshGlobalIntegrations() (refreshed, hints []string, err error) {
 		refreshed = append(refreshed, agent)
 	}
 	return refreshed, hints, nil
+}
+
+// hasSymlinkedSkill reports whether any skill folder agent installs in home
+// is a symlink.
+func hasSymlinkedSkill(agent, home string) bool {
+	for _, f := range integrationMap[agent] {
+		dest := destFor(f, true, home, agent)
+		if !filepath.IsAbs(dest) {
+			dest = filepath.Join(home, dest)
+		}
+		if symlinkedSkillDir(dest) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // runReleaseInfo is `hunkyard _release-info`: the release workflow writes its

@@ -11,6 +11,7 @@ import (
 
 	"github.com/BSH2409/hunkyard/internal/buildinfo"
 	"github.com/BSH2409/hunkyard/internal/selfupdate"
+	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
 func TestParseUpdateArgs(t *testing.T) {
@@ -56,7 +57,7 @@ func TestReleaseInfoJSON(t *testing.T) {
 func TestFinishUpdateRefreshesStaleGlobalIntegrations(t *testing.T) {
 	isolateAgentPATH(t)
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testutil.SetHome(t, home)
 	t.Setenv("HUNKYARD_PREFERENCES_HOME", filepath.Join(home, ".agents"))
 	t.Chdir(t.TempDir())
 	skill := filepath.Join(home, ".claude", "skills", "hunkyard", "SKILL.md")
@@ -87,7 +88,7 @@ func TestFinishUpdateRefreshesStaleGlobalIntegrations(t *testing.T) {
 func TestFinishUpdateWithNothingInstalled(t *testing.T) {
 	isolateAgentPATH(t)
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testutil.SetHome(t, home)
 	t.Setenv("HUNKYARD_PREFERENCES_HOME", filepath.Join(home, ".agents"))
 	var out bytes.Buffer
 	if err := finishUpdate("v2.0.0", &out); err != nil {
@@ -151,7 +152,7 @@ func TestFinishUpdateSurvivesIntegrationWriteError(t *testing.T) {
 	}
 	isolateAgentPATH(t)
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testutil.SetHome(t, home)
 	t.Setenv("HUNKYARD_PREFERENCES_HOME", filepath.Join(home, ".agents"))
 	skill := filepath.Join(home, ".claude", "skills", "hunkyard", "SKILL.md")
 	if err := os.MkdirAll(filepath.Dir(skill), 0o755); err != nil {
@@ -170,5 +171,36 @@ func TestFinishUpdateSurvivesIntegrationWriteError(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "Could not refresh integrations") {
 		t.Fatalf("summary:\n%s", out.String())
+	}
+}
+
+func TestFinishUpdateLeavesSymlinkedSkillsAlone(t *testing.T) {
+	isolateAgentPATH(t)
+	home := t.TempDir()
+	testutil.SetHome(t, home)
+	t.Setenv("HUNKYARD_PREFERENCES_HOME", filepath.Join(home, ".agents"))
+	skills := filepath.Join(home, ".claude", "skills")
+	if err := os.MkdirAll(filepath.Join(skills, "hunkyard"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(skills, "hunkyard", "SKILL.md"), []byte("old content"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	linked := t.TempDir()
+	if err := os.WriteFile(filepath.Join(linked, "SKILL.md"), []byte("my checkout"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(linked, filepath.Join(skills, "hunkyard-cli")); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := finishUpdate("v2.0.0", &out); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Lstat(filepath.Join(skills, "hunkyard-cli")); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("symlinked skill replaced: %v", err)
+	}
+	if !strings.Contains(out.String(), "hunkyard install claude-code --force") {
+		t.Fatalf("summary lacks the manual refresh hint:\n%s", out.String())
 	}
 }

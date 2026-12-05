@@ -27,7 +27,7 @@ test('Yard tab lists a rule, shows health, and retires a rule', async ({ page })
   await expect(row.locator('.yard-label--global')).toBeVisible();
 
   await yard.locator('[data-yard-view="health"]').click();
-  await expect(yard.locator('.yard-row-title', { hasText: 'store' })).toBeVisible();
+  await expect(yard.locator('.yard-row-title', { hasText: /^store$/ })).toBeVisible();
 
   await yard.locator('[data-yard-view="rules"]').click();
   const retiring = yard.locator('.yard-row', { hasText: directive });

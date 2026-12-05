@@ -95,16 +95,13 @@ func (r releaseServer) runUpdate(ctx context.Context, opts UpdateOptions, env up
 		}
 		toVersion = latest
 		_ = saveUpdateCheck(newUpdateCheck(latest))
-		if !IsNewerVersion(latest, current) {
-			if opts.CheckOnly && opts.JSON {
-				_ = json.NewEncoder(stdout).Encode(map[string]any{"current": current, "latest": latest, "update_available": false})
-				return 0
-			}
+	}
+	if toVersion == current || opts.ToVersion == "" && !IsNewerVersion(toVersion, current) {
+		if opts.CheckOnly && opts.JSON {
+			_ = json.NewEncoder(stdout).Encode(map[string]any{"current": current, "latest": toVersion, "update_available": false})
+		} else {
 			fmt.Fprintf(stdout, "Hunkyard %s is up to date.\n", current)
-			return 0
 		}
-	} else if toVersion == current {
-		fmt.Fprintf(stdout, "Hunkyard %s is already installed.\n", current)
 		return 0
 	}
 	target, err := r.prepareUpdate(ctx, toVersion, env.binaryPath)
@@ -157,8 +154,8 @@ func confirmStoreChange(target updateTarget, env updateEnvironment, stdin io.Rea
 	switch {
 	case errors.As(err, &tooNew):
 		storeFormat = tooNew.Format
-	case err != nil:
-		return true // no readable store, nothing to protect
+	case err != nil || storeFormat == 0:
+		return true // no store, or none this binary can open: nothing to protect
 	}
 	manifest := target.Manifest
 	if !slices.Contains(manifest.ReadsStoreFormats, storeFormat) && storeFormat > manifest.StoreFormat {

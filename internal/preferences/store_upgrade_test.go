@@ -221,3 +221,61 @@ func TestUpgradeMarkerWithoutGeneration(t *testing.T) {
 		t.Fatalf("upgrade = %+v, %v", result, err)
 	}
 }
+
+func TestRunUpgradesTheRootTheCommandUses(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args func(target, other string) []string
+	}{
+		{"single-dash root", func(target, _ string) []string { return []string{"list", "--json", "-root", target} }},
+		{"last root wins", func(target, other string) []string {
+			return []string{"list", "--json", "--root", other, "--root=" + target}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target, other := formatOneStore(t), formatOneStore(t)
+			t.Setenv("HUNKYARD_PREFERENCES_HOME", other.config.Root)
+			var stdout, stderr bytes.Buffer
+			Run(tc.args(target.config.Root, other.config.Root), strings.NewReader(""), &stdout, &stderr)
+			if format, _ := target.loadStoreFormat(); format != 2 {
+				t.Errorf("target store format = %d, want 2", format)
+			}
+			if format, _ := other.loadStoreFormat(); format != 1 {
+				t.Errorf("other store format = %d, want 1 (untouched)", format)
+			}
+		})
+	}
+}
+
+func TestDryRunDoesNotUpgrade(t *testing.T) {
+	s := formatOneStore(t)
+	var stdout, stderr bytes.Buffer
+	Run([]string{"maintain", "--dry-run", "--json", "--root", s.config.Root}, strings.NewReader(""), &stdout, &stderr)
+	if format, _ := s.loadStoreFormat(); format != 1 {
+		t.Fatalf("dry run upgraded the store to format %d", format)
+	}
+	if got := backupDirs(t, s); len(got) != 0 {
+		t.Fatalf("dry run took a backup: %v", got)
+	}
+}
+
+func TestDoctorReportsNewerStoreAsJSON(t *testing.T) {
+	s := testStore(t)
+	if _, err := s.commitGeneration(emptyGeneration()); err != nil {
+		t.Fatal(err)
+	}
+	writeStoreMarker(t, s, `{"format":99,"written_by":"v9.0.0"}`)
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"doctor", "--json", "--root", s.config.Root}, strings.NewReader(""), &stdout, &stderr); code != 0 {
+		t.Fatalf("doctor exit %d: %s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), `"name":"store_format"`) || !strings.Contains(stdout.String(), "format 99") {
+		t.Fatalf("doctor output = %s", stdout.String())
+	}
+}
+
+func TestStoreFormatAtWithoutStore(t *testing.T) {
+	if format, err := StoreFormatAt(filepath.Join(t.TempDir(), "none")); err != nil || format != 0 {
+		t.Fatalf("StoreFormatAt(no store) = %d, %v; want 0", format, err)
+	}
+}

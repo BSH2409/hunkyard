@@ -1,11 +1,13 @@
 package preferences
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -212,16 +214,44 @@ func UpgradeStoreWithNotice(root string, notice io.Writer) error {
 	return err
 }
 
-// rootArgument returns the value of a --root flag in args, without parsing
-// the command's other flags.
-func rootArgument(args []string) string {
+// upgradeBeforeCommand brings the store a user-run command works on to the
+// current format first. Hooks, the status line and guard checks never
+// upgrade, and neither does a --dry-run, which promises to leave the store as
+// it is. A store from a newer Hunkyard stops the command, except doctor,
+// which reports it.
+func upgradeBeforeCommand(args []string, stderr io.Writer) (code int, stop bool) {
+	if len(args) == 0 || slices.Contains([]string{"hook", "statusline", "guard", "allow", "check"}, args[0]) {
+		return 0, false
+	}
+	if slices.ContainsFunc(args[1:], func(arg string) bool { return arg == "--dry-run" || arg == "-dry-run" }) {
+		return 0, false
+	}
+	err := UpgradeStoreWithNotice(rootFlagValue(args[1:]), stderr)
+	var tooNew *StoreTooNewError
+	switch {
+	case errors.As(err, &tooNew) && args[0] != "doctor":
+		fmt.Fprintln(stderr, err)
+		return 3, true
+	case err != nil && !errors.As(err, &tooNew):
+		fmt.Fprintln(stderr, err)
+	}
+	return 0, false
+}
+
+// rootFlagValue reads --root as the commands' flag parsers do: one or two
+// dashes, a separate or = value, and the last occurrence wins.
+func rootFlagValue(args []string) string {
+	root := ""
 	for i, arg := range args {
-		if value, ok := strings.CutPrefix(arg, "--root="); ok {
-			return value
+		name, value, hasValue := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(arg, "-"), "-"), "=")
+		if !strings.HasPrefix(arg, "-") || name != "root" {
+			continue
 		}
-		if arg == "--root" && i+1 < len(args) {
-			return args[i+1]
+		if hasValue {
+			root = value
+		} else if i+1 < len(args) {
+			root = args[i+1]
 		}
 	}
-	return ""
+	return root
 }
