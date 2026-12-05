@@ -122,30 +122,31 @@ func TestSweepLockContentionSkips(t *testing.T) {
 	}
 }
 
+func TestRecordSweepsOldFiles(t *testing.T) {
+	setup(t, "1")
+	hookProcess.Store(false)
+	now = func() time.Time { return sweepDay }
+	p := writeTelemetryFile(t, "events-2026-11-27.jsonl", "x")
+	Record("command", nil)
+	if exists(p) || !exists(p+".gz") {
+		t.Fatal("first event of the day did not compress the old file")
+	}
+	second := writeTelemetryFile(t, "events-2026-11-26.jsonl", "x")
+	Record("command", nil)
+	if !exists(second) {
+		t.Fatal("second event of the day swept again")
+	}
+}
+
 func TestHookProcessNeverSweeps(t *testing.T) {
 	setup(t, "1")
 	hookProcess.Store(false)
 	t.Cleanup(func() { hookProcess.Store(false) })
 	now = func() time.Time { return sweepDay }
-	p := writeTelemetryFile(t, "events-2026-11-01.jsonl", "x")
+	p := writeTelemetryFile(t, "events-2026-11-27.jsonl", "x")
 	MarkHookProcess()
 	Record("command", nil)
-	if !exists(p) {
+	if !exists(p) || exists(p+".gz") {
 		t.Fatal("hook process swept")
-	}
-}
-
-func TestRecordSweepsOncePerDay(t *testing.T) {
-	setup(t, "1")
-	hookProcess.Store(false)
-	now = func() time.Time { return sweepDay }
-	Record("command", nil)
-	if exists(filepath.Join(Dir(), "events-2026-12-05.jsonl")) == false {
-		t.Fatal("no event")
-	}
-	p := writeTelemetryFile(t, "events-2026-11-01.jsonl", "x")
-	Record("command", nil)
-	if !exists(p) {
-		t.Fatal("second event of the day swept again")
 	}
 }
