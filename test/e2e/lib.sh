@@ -181,6 +181,7 @@ e2e_export_fake_home() {
   # test exercises the integration check.
   export HUNKYARD_NO_INTEGRATION_CHECK=1
   export HUNKYARD_NO_UPDATE_CHECK=1
+  export HUNKYARD_TELEMETRY=0
 }
 
 # Kill all stray fixture processes — used by run.sh cleanup on Windows where

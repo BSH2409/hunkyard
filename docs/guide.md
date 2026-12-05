@@ -585,9 +585,40 @@ Hunkyard serves the page through a proxy on the review port + 1 and injects its 
 
 Each pin takes a screenshot of the whole page inside the frame, with the element boxed in red (`#FF0000`, a 4 px line with a 2 px white halo, 6 px outside the element). The agent receives the screenshot URL, the box's exact position and the pin's status: `current`, `outdated` when the element's text, surroundings, size or HTML changed, or `unchecked` when its page has not been opened since the last round. Screenshots stay in the review folder, are served only to the review page and the agent (never to another site, including the reviewed app), and are deleted with their pin or when the review is approved. Commenting again on exactly the same element adds a reply to its open pin.
 
+## Telemetry
+
+Telemetry is off by default. When you turn it on, every Hunkyard process on your machine appends one line per event to a local file. Nothing is uploaded: the files stay on your disk until you send an export to someone yourself. It exists so a maintainer can see how an agent really uses Hunkyard, and you can read every file it writes.
+
+**What is recorded.** Counts, durations, versions and fixed names:
+
+- Commands: the subcommand (`preferences list`) and the names of the flags used, when it started and, for short commands, how long it took and its exit code. Flag values are never recorded.
+- Preference hooks (SessionStart, UserPromptSubmit, PreToolUse, Stop and the others): how long each took and whether it succeeded.
+- Rule delivery: how many rules and estimated tokens each delivery sent, by layer and by pack.
+- Captures, guard checks, maintenance and polish runs, pack installs and updates, update checks, and review rounds and feedback waits (round number, file and comment counts, durations).
+- Errors, as a short fixed class such as `store_locked`, never the error text.
+- The Hunkyard version, how it was installed, the host (`claude` or `codex`) and the operating system.
+
+**What is never recorded.** Prompt text, code, diffs, file contents, comment bodies, rule directives, file paths, branch names, repository names or URLs. Identifiers are hashed. A repository is its 12-character hash only, a session is the first 12 hex digits of the SHA-256 of the host's session ID, and a pack keeps its name only when it comes from `github.com/BSH2409/hunkyard-packs`; any other pack appears as `private-` plus a hash of its name. A test (`TestTelemetryNeverRecordsContent`) runs hooks, comments, pack installs and an export against marker text and fails if any of it reaches the files.
+
+**Where it lives.** `~/.hunkyard/telemetry/`, one file per day named `events-YYYY-MM-DD.jsonl`. Files are readable by you only. Files seven days old are compressed to `.jsonl.gz`, and compressed files older than 56 days are deleted. Set `HUNKYARD_TELEMETRY_DIR` to keep the folder somewhere else.
+
+**Turning it on and off.**
+
+```bash
+hunkyard telemetry on        # writes "telemetry": true to ~/.hunkyard.config.json
+hunkyard telemetry off
+hunkyard telemetry status    # on or off, where the setting comes from, folder, size, oldest and newest event (--json for scripts)
+```
+
+The setting is global config only; a project `.hunkyard.config.json` cannot turn it on. `HUNKYARD_TELEMETRY=1` or `0` overrides the config. A running review daemon notices `off` within a few seconds.
+
+**Sharing it.** `hunkyard telemetry export [--out FILE] [--days N]` writes a `.tar.gz` of the event files (the last `N` days with `--days`) plus a `summary.json` with the Hunkyard version, platform, date range and event counts by kind, and prints its path. Look inside before you send it.
+
+**Deleting it.** Run `hunkyard telemetry off`, then delete the `~/.hunkyard/telemetry/` folder. Nothing else depends on it.
+
 ## Local-only behavior
 
-Hunkyard performs no telemetry, analytics, remote sharing or forge requests. On a release install, interactive commands look up the latest release tag on github.com at most once a day (turn it off with `no_update_check` or `HUNKYARD_NO_UPDATE_CHECK=1`), and `hunkyard update` downloads the release you ask for from GitHub Releases; both use their own HTTPS client limited to `github.com` and GitHub's release download hosts, and send nothing about you or your repositories. Nothing else leaves the machine. It makes no provider requests itself; the one exception you opt into is automatic preference maintenance, which runs your configured `claude` or `codex` CLI. Browser libraries and fonts ship inside the binary. Git is the only supported version control system. The process HTTP transport rejects external destinations before DNS/proxy use, and the review page's CSP restricts it to local assets. A page under review (live mode or HTML preview) loads its own fonts, scripts and images as it does when opened directly; set `HUNKYARD_BLOCK_EXTERNAL=1` to keep it to local resources. Git runs without remote lazy fetching, external diff/textconv/filter helpers, or filesystem monitor hooks. Dirty comparisons involving Git clean/process filters (including LFS) are rejected with an explanation; use committed `--range` comparisons for those paths. Binary changes stay in the file list as metadata, with raw bytes preserved in private review snapshots. Changed PNG, JPEG, GIF and WebP files show the before and after images side by side, with **Slider** and **Onion skin** comparisons; the images are served only to the review page (10 MB per image). SVG is reviewed as source. Live mode and HTML preview run pages only from this machine (loopback origins and local files); remote review commands are disabled.
+Hunkyard sends no telemetry, analytics or forge requests and shares nothing remotely. The opt-in [Telemetry](#telemetry) mode only writes local files. On a release install, interactive commands look up the latest release tag on github.com at most once a day (turn it off with `no_update_check` or `HUNKYARD_NO_UPDATE_CHECK=1`), and `hunkyard update` downloads the release you ask for from GitHub Releases; both use their own HTTPS client limited to `github.com` and GitHub's release download hosts, and send nothing about you or your repositories. Nothing else leaves the machine. It makes no provider requests itself; the one exception you opt into is automatic preference maintenance, which runs your configured `claude` or `codex` CLI. Browser libraries and fonts ship inside the binary. Git is the only supported version control system. The process HTTP transport rejects external destinations before DNS/proxy use, and the review page's CSP restricts it to local assets. A page under review (live mode or HTML preview) loads its own fonts, scripts and images as it does when opened directly; set `HUNKYARD_BLOCK_EXTERNAL=1` to keep it to local resources. Git runs without remote lazy fetching, external diff/textconv/filter helpers, or filesystem monitor hooks. Dirty comparisons involving Git clean/process filters (including LFS) are rejected with an explanation; use committed `--range` comparisons for those paths. Binary changes stay in the file list as metadata, with raw bytes preserved in private review snapshots. Changed PNG, JPEG, GIF and WebP files show the before and after images side by side, with **Slider** and **Onion skin** comparisons; the images are served only to the review page (10 MB per image). SVG is reviewed as source. Live mode and HTML preview run pages only from this machine (loopback origins and local files); remote review commands are disabled.
 
 The launching Codex/Claude session still communicates with its model provider as usual. Its tools and permissions remain under the host's control. Hunkyard itself only exchanges local HTTP and private files. This is an application-level boundary, not an operating-system network sandbox.
 
