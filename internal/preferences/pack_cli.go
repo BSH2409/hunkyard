@@ -160,7 +160,9 @@ func runPackCLI(args []string, stdout io.Writer) int {
 		}
 	case command == "pack show" && parser.NArg() == 1:
 		var text string
-		if text, err = s.showPack(parser.Arg(0), *topic); err == nil {
+		if text, err = s.showPack(parser.Arg(0), *topic); err != nil {
+			recordError("preferences.showPack", err)
+		} else {
 			if *asJSON {
 				result = map[string]any{"status": "success", "rules": text}
 			} else {

@@ -195,7 +195,8 @@ func (s *Store) appendObservation(entry observation, nonblocking bool) (observat
 func (s *Store) Capture(input CaptureInput) (CaptureResult, error) { return s.capture(input, false) }
 
 //nolint:gocyclo // Privacy, identity, and publication guards remain in the same capture transaction.
-func (s *Store) capture(input CaptureInput, nonblocking bool) (CaptureResult, error) {
+func (s *Store) capture(input CaptureInput, nonblocking bool) (result CaptureResult, err error) {
+	defer func() { recordCapture(input.Source, result, err) }()
 	entry, result, err := s.prepareObservation(input)
 	if err != nil || result.Action == "ignored" {
 		return result, err

@@ -98,6 +98,7 @@ func pathSurfacesFor(paths []string, cwd string) []string {
 func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string) {
 	session := textField(payload["session_id"])
 	repo, _ := RepositoryKey(textField(payload["cwd"]))
+	s.traceIdentity(session, repo)
 	ranked := s.deliveryMode() == deliveryRanked
 	restored := ""
 	if ranked {
@@ -177,6 +178,7 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 	}
 	s.queueGradingSample(sample, len(state.Exposures))
 	if len(selected) == 0 {
+		s.recordDelivery("edit", Selection{}, s.deliveryMode())
 		return editContextOutput(restored, ""), ""
 	}
 	reasons := map[string]string{}
@@ -195,6 +197,7 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 	if waiting := len(candidates) - len(selected); waiting > 0 {
 		fmt.Fprintf(&text, "%d more preferences for these files load with the next edits.\n", waiting)
 	}
+	s.recordDelivery("edit", Selection{rules: selected, OmittedCount: len(candidates) - len(selected), EstimatedTokens: estimatedTokens(text.String())}, s.deliveryMode())
 	return editContextOutput(restored, text.String()), s.announcePacks(selected, session+strings.Join(paths, ","))
 }
 

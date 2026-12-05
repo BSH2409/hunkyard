@@ -77,11 +77,14 @@ func (s *Store) claimBatch(session, batchID, wakeToken string) bool {
 func (s *Store) reviewWakeHook(input io.Reader, errorOutput io.Writer) int {
 	payload := readHookPayload(input)
 	if payload == nil || reviewWaiter == nil || payload["stop_hook_active"] == true || os.Getenv("LEARN_PREFERENCES_MAINTENANCE") == "1" {
+		s.trace.skip()
 		return 0
 	}
 	session := textField(payload["session_id"])
+	s.traceIdentity(session, "")
 	notices := s.ownedReviewNotices(session)
 	if len(notices) == 0 {
+		s.trace.skip()
 		return 0
 	}
 	token := randomID()

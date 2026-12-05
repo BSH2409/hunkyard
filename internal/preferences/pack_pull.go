@@ -99,6 +99,7 @@ func (s *Store) showPack(name, topic string) (string, error) {
 		byID[textField(r["id"])] = r
 	}
 	var text strings.Builder
+	var shown []rule
 	for _, file := range entry.Files {
 		short := strings.TrimSuffix(strings.TrimPrefix(file.Name, "reference/"), ".md")
 		if file.Tier != packTierPrompt || topic != "" && short != topic {
@@ -108,11 +109,13 @@ func (s *Store) showPack(name, topic string) (string, error) {
 		for _, id := range file.Rules {
 			if r, ok := byID[id]; ok && r["status"] == "active" {
 				text.WriteString(personaBullet(r))
+				shown = append(shown, r)
 			}
 		}
 	}
 	if text.Len() == 0 {
 		return "", fmt.Errorf("pack %s has no topic %q", name, topic)
 	}
+	s.recordDelivery("pack_show", Selection{rules: shown, EstimatedTokens: estimatedTokens(text.String())}, packPromptDelivery())
 	return text.String(), nil
 }
