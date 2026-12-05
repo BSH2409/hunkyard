@@ -2,7 +2,6 @@ package preferences
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,18 +10,14 @@ import (
 	"time"
 )
 
-func TestMaintenanceBatchSourceBinding(t *testing.T) {
+func TestMaintenanceBatchIsDigestBound(t *testing.T) {
 	s := testStore(t)
-	root := sourcePackFixture(t, s)
-	if err := os.WriteFile(filepath.Join(root, "unreferenced.md"), []byte("not supplied to the host"), 0600); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := s.Capture(captureInput()); err != nil {
 		t.Fatal(err)
 	}
 	batch, _, err := s.buildMaintenanceBatch(false)
-	if err != nil || batch.source == nil || len(batch.source.files) != 4 || len(batch.observations) != 1 {
-		t.Fatal("batch contains extra source files or lacks evidence", err)
+	if err != nil || len(batch.observations) != 1 {
+		t.Fatal("batch lacks evidence", err)
 	}
 	document := batch.document()
 	delete(document, "input_digest")
@@ -31,37 +26,14 @@ func TestMaintenanceBatchSourceBinding(t *testing.T) {
 		t.Fatal("batch digest does not bind canonical input", err)
 	}
 	if result, err := s.maintain("due", ignoredProposal(t, batch)); err != nil || result["status"] != "success" {
-		t.Fatal("source import failed", result, err)
+		t.Fatal("maintenance failed", result, err)
 	}
 	if _, err := s.Capture(captureInput()); err != nil {
 		t.Fatal(err)
 	}
 	next, _, err := s.buildMaintenanceBatch(false)
-	if err != nil || len(next.observations) != 0 || next.source != nil {
-		t.Fatal("processed evidence or unchanged sources were restaged", err)
-	}
-	name := filepath.Join(root, "SKILL.md")
-	data, err := regularFile(name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(name, append(data, []byte("\nNew source guidance.\n")...), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if audit := s.audit(false); audit.Status != "failed" || !strings.Contains(strings.Join(audit.Errors, ","), "source_pack_stale") {
-		t.Fatal("audit accepted changed source bytes", audit)
-	}
-	var out, errOut bytes.Buffer
-	if exit := Run([]string{"audit", "--root", s.config.Root, "--json"}, strings.NewReader(""), &out, &errOut); exit != 5 {
-		t.Fatal("CLI audit accepted stale source metadata", exit, out.String())
-	}
-	result, err := s.maintain("force", nil)
-	if err != nil || result["status"] != "needs_proposal" || len(record(result["source_pack_files"])) != 4 {
-		t.Fatal("changed allowlisted source snapshot was not exported", result, err)
-	}
-	request, err := json.Marshal(result)
-	if err != nil || strings.Contains(string(request), "not supplied to the host") || strings.Contains(string(request), "unreferenced.md") {
-		t.Fatal("unreferenced source was exported", err)
+	if err != nil || len(next.observations) != 0 {
+		t.Fatal("processed evidence was restaged", err)
 	}
 }
 
@@ -184,7 +156,6 @@ func TestMaintenanceInterruptedPublicationPreservesConcurrentCapture(t *testing.
 	for _, stage := range []string{"maintenance_published", "maintenance_archived"} {
 		t.Run(stage, func(t *testing.T) {
 			s := testStore(t)
-			sourceFixture(t, s)
 			input := captureInput()
 			if _, err := s.Capture(input); err != nil {
 				t.Fatal(err)
@@ -230,7 +201,7 @@ func TestGenerationRemainsReadableAsCandidatesAge(t *testing.T) {
 	s := testStore(t)
 	catalog := testCatalog(t, s, ruleFixture("repository"))
 	files, manifest := renderPersona(catalog.rules)
-	if _, err := s.commitGeneration(generation{Rules: catalog.ruleSet(), ProcessedIDs: []string{}, SourcePacks: map[string]any{}, PersonaFiles: files, Manifest: manifest}); err != nil {
+	if _, err := s.commitGeneration(generation{Rules: catalog.ruleSet(), ProcessedIDs: []string{}, PersonaFiles: files, Manifest: manifest}); err != nil {
 		t.Fatal(err)
 	}
 	later := s.config.Clock().Add(181 * 24 * time.Hour)
@@ -279,35 +250,6 @@ func TestMaintenanceRetentionPreservesOnePriorGeneration(t *testing.T) {
 	}
 }
 
-func TestMaintenanceWithoutAnOptionalSourcePack(t *testing.T) {
-	s := testStore(t)
-	if _, err := s.Capture(captureInput()); err != nil {
-		t.Fatal(err)
-	}
-	batch, _, err := s.buildMaintenanceBatch(false)
-	if err != nil {
-		t.Fatal("personal maintenance requires an unrelated source skill", err)
-	}
-	if batch.source != nil || batch.document()["source_pack_digest"] != nil {
-		t.Fatal("missing source baseline was invented")
-	}
-	result, err := s.maintain("due", ignoredProposal(t, batch))
-	if err != nil || result["status"] != "success" {
-		t.Fatal("personal-only maintenance failed", result, err)
-	}
-}
-
-func sourceFixture(t *testing.T, s *Store) {
-	t.Helper()
-	root := s.dataPath("sources", "code-like-him")
-	if err := os.MkdirAll(root, 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "SKILL.md"), []byte("# Fixture\n## References\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func ignoredProposal(t *testing.T, batch maintenanceBatch) []byte {
 	t.Helper()
 	actions := []any{}
@@ -315,18 +257,10 @@ func ignoredProposal(t *testing.T, batch maintenanceBatch) []byte {
 	for _, name := range summaryFields {
 		summary[name] = 0
 	}
-	add := func(kind, reason string, ids []string, citation any) {
-		actions = append(actions, map[string]any{"type": kind, "reason_code": reason, "observation_ids": ids, "rule_id": nil, "target_rule_ids": []string{}, "source_ref": citation, "proposed_rule": nil})
-		summary[summaryActions[kind]] = summary[summaryActions[kind]].(int) + 1
-	}
 	for _, o := range batch.observations {
-		add("ignore_observation", "too_vague", []string{textField(o["id"])}, nil)
+		actions = append(actions, map[string]any{"type": "ignore_observation", "reason_code": "too_vague", "observation_ids": []string{textField(o["id"])}, "rule_id": nil, "target_rule_ids": []string{}, "proposed_rule": nil})
+		summary["ignored"] = summary["ignored"].(int) + 1
 		summary["processed"] = summary["processed"].(int) + 1
-	}
-	if batch.source != nil {
-		for _, file := range batch.source.files {
-			add("refresh_source_pack", "source_no_actionable_rule", []string{}, map[string]any{"file": file.Path, "digest": file.Digest})
-		}
 	}
 	data, err := canonicalJSON(map[string]any{"schema_version": schemaVersion, "input_digest": batch.digest, "actions": actions, "summary": summary})
 	if err != nil {
@@ -337,7 +271,6 @@ func ignoredProposal(t *testing.T, batch maintenanceBatch) []byte {
 
 func TestMaintenanceLocalProposalAndRecovery(t *testing.T) {
 	s := testStore(t)
-	sourceFixture(t, s)
 	if _, err := s.Capture(captureInput()); err != nil {
 		t.Fatal(err)
 	}
@@ -387,17 +320,10 @@ func TestMaintenanceLocalProposalAndRecovery(t *testing.T) {
 	if err != nil || current.ID != first["generation_id"] {
 		t.Fatal("recovery reapplied actions", err)
 	}
-	if err := os.RemoveAll(s.dataPath("sources", "code-like-him")); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := s.buildMaintenanceBatch(false); err == nil {
-		t.Fatal("a missing recorded source pack was silently forgotten")
-	}
 }
 
 func TestMaintenanceRecoversPublicationAcrossMidnight(t *testing.T) {
 	s := testStore(t)
-	sourceFixture(t, s)
 	if _, err := s.Capture(captureInput()); err != nil {
 		t.Fatal(err)
 	}

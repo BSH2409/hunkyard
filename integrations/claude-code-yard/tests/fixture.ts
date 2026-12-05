@@ -44,7 +44,7 @@ export const fixture = (): Inventory => ({
     rule('r-core', 'core', 'global', '', ['communication'], { is_pinned: true }),
     rule('r-conf1', 'conflicted', 'global', '', ['testing'], { conflicts_with: ['r-conf2'] }),
     rule('r-conf2', 'conflicted', 'global', '', ['testing'], { conflicts_with: ['r-conf1'] }),
-    rule('r-imported', 'active', 'global', '', ['security'], { origin: 'source_pack', is_editable: false }),
+    rule('r-imported', 'active', 'global', '', ['security'], { origin: 'team_pack', is_editable: false }),
     rule('r-dup1', 'active', 'repository', REPO_A, ['testing'], { observations: 3, sessions: 2, explicit: 1 }),
     rule('r-dup2', 'candidate', 'repository', REPO_B, ['testing']),
     rule('r-retired', 'superseded', 'global', '', ['naming']),

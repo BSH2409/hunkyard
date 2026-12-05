@@ -89,7 +89,7 @@ func extractProposalJSON(output []byte) ([]byte, error) {
 }
 
 func maintenancePrompt(dry map[string]any, rejection string) ([]byte, error) {
-	input, err := json.Marshal(map[string]any{"input_digest": dry["input_digest"], "batch": dry["batch"], "source_pack_files": dry["source_pack_files"]})
+	input, err := json.Marshal(map[string]any{"input_digest": dry["input_digest"], "batch": dry["batch"]})
 	if err != nil {
 		return nil, err
 	}
@@ -158,8 +158,7 @@ func (s *Store) runAutomaticMaintenance(ctx context.Context, p config.Preference
 		case []map[string]any:
 			observations = len(values)
 		}
-		sources := record(dry["source_pack_files"])
-		if dry["status"] != "needs_proposal" || observations == 0 && len(sources) == 0 {
+		if dry["status"] != "needs_proposal" || observations == 0 {
 			result = map[string]any{"status": "no_work"}
 			return nil
 		}

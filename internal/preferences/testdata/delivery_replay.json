@@ -1,5 +1,5 @@
 {
-  "classic_total_tokens": 1165,
+  "classic_total_tokens": 1143,
   "rules": [
     {"directive": "Use only info and error log levels in Ruby services.", "surfaces": ["ruby"]},
     {"directive": "Write Ruby method definitions over multiple lines.", "surfaces": ["ruby"]},

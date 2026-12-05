@@ -46,8 +46,6 @@ func rendererPrecedence(r rule) []string {
 	origin := "0"
 	if r["origin"] == "team_pack" {
 		origin = "1"
-	} else if r["origin"] == "source_pack" {
-		origin = "2"
 	}
 	tier := "1"
 	if isCoreRule(r) {

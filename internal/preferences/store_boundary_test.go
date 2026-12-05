@@ -16,11 +16,6 @@ func TestMirrorInterruptionPreservesPublicationAndRollback(t *testing.T) {
 	if _, err := s.commitGeneration(first); err != nil {
 		t.Fatal(err)
 	}
-	sourcePackFixture(t, s)
-	snapshot, err := s.snapshotSourcePack()
-	if err != nil {
-		t.Fatal(err)
-	}
 	original := syncDirectory
 	t.Cleanup(func() { syncDirectory = original })
 	root := filepath.Join(s.config.Root, "persona")
@@ -37,17 +32,12 @@ func TestMirrorInterruptionPreservesPublicationAndRollback(t *testing.T) {
 	next := emptyGeneration()
 	next.Manifest["generation_id"] = "g-next"
 	next.PersonaFiles["ruby.md"] = generatedHeader + "\n- New guidance.\n"
-	next.SourcePacks = snapshot.metadata
 	if _, err := s.commitGeneration(next); err != nil || s.mirrorError == nil {
 		t.Fatal("mid-mirror failure lost published generation or repair status", err)
 	}
 	current, err := s.loadCurrent()
 	if err != nil || current.ID != "g-next" {
 		t.Fatal("mirror interruption changed current", err)
-	}
-	data, err := regularFile(s.dataPath("source-packs.yml"))
-	if err != nil || !strings.Contains(string(data), snapshot.digest) {
-		t.Fatal("persona failure prevented source mirror refresh", err)
 	}
 	staging, err := filepath.Glob(s.dataPath(".persona-mirror-*"))
 	if err != nil || len(staging) != 0 {
@@ -105,73 +95,6 @@ func TestPersonaMirrorSyncsRenamedAndRemovedParents(t *testing.T) {
 		if synced[dir] == 0 {
 			t.Errorf("mirror parent was not synced: %s", dir)
 		}
-	}
-}
-
-func TestGenerationSourceCitationsAndRollback(t *testing.T) {
-	s := testStore(t)
-	root := sourcePackFixture(t, s)
-	snapshot, err := s.snapshotSourcePack()
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := ruleFixture("global")
-	r["origin"], r["source_pack"], r["load_tier"] = "source_pack", "code-like-him", "core"
-	r["source_ref"] = map[string]any{"file": "SKILL.md", "digest": snapshot.files["SKILL.md"].Digest}
-	c := testCatalog(t, s, r)
-	files, manifest := renderPersona(c.rules)
-	next := generation{Rules: c.ruleSet(), ProcessedIDs: []string{}, SourcePacks: snapshot.metadata, PersonaFiles: files, Manifest: manifest}
-	id, err := s.commitGeneration(next)
-	if err != nil {
-		t.Fatal("exact source citation rejected", err)
-	}
-	current, err := s.loadCurrent()
-	if err != nil || current.Rules.rules[0]["status"] != "active" {
-		t.Fatal("source core default needs invented personal evidence", err)
-	}
-	data, err := regularFile(s.dataPath("source-packs.yml"))
-	if err != nil || !strings.HasPrefix(string(data), sourceMirrorHeader) || strings.Contains(string(data), root) || strings.Contains(string(data), "Keep contracts") {
-		t.Fatal("source mirror disclosed source prose or paths", err)
-	}
-	for _, kind := range []string{"missing", "stale", "unknown_file", "wrong_pack"} {
-		t.Run(kind, func(t *testing.T) {
-			next := generation{Rules: c.ruleSet(), ProcessedIDs: []string{}, SourcePacks: cloneMap(snapshot.metadata), PersonaFiles: files, Manifest: map[string]any{"fixture": kind}}
-			switch kind {
-			case "missing":
-				next.SourcePacks = map[string]any{}
-			case "stale":
-				record(next.Rules.rules[0]["source_ref"])["digest"] = strings.Repeat("f", 64)
-			case "unknown_file":
-				record(next.Rules.rules[0]["source_ref"])["file"] = "reference/unknown.md"
-			case "wrong_pack":
-				next.Rules.rules[0]["source_pack"] = "unknown"
-			}
-			if _, err := s.commitGeneration(next); err == nil {
-				t.Fatal("invalid transaction citation accepted")
-			}
-			current, err := s.loadCurrent()
-			if err != nil || current.ID != id {
-				t.Fatal("invalid citation changed current", err)
-			}
-		})
-	}
-	empty := emptyGeneration()
-	empty.Rules = testCatalog(t, s).ruleSet()
-	if _, err := s.commitGeneration(empty); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.rollback(id); err != nil || s.mirrorError != nil {
-		t.Fatal("source rollback failed", err)
-	}
-	after, err := regularFile(s.dataPath("source-packs.yml"))
-	if err != nil || string(after) != string(data) {
-		t.Fatal("rollback did not restore source mirror", err)
-	}
-	if _, err := c.upsertExplicit(observationFixture("personal", "session-one", "alpha-a1b2c3d4e5f6"), "Prefer personal service boundaries.", map[string]any{"kind": "global", "repo_key": nil}, []string{"services"}); err != nil {
-		t.Fatal(err)
-	}
-	if c.orderedActive()[0]["origin"] != "feedback" {
-		t.Fatal("personal preference did not outrank source defaults")
 	}
 }
 
@@ -281,7 +204,7 @@ func TestGenerationAuthorityBoundary(t *testing.T) {
 	if _, err := s.catalogFromGeneration(&generation{Rules: validatedRuleSet{rules: []rule{ruleFixture("global")}}}); err == nil {
 		t.Fatal("untrusted catalog seed accepted")
 	}
-	for _, kind := range []string{"raw_changed", "foreign_issuer", "unknown_rule_field", "unknown_pack_field"} {
+	for _, kind := range []string{"raw_changed", "foreign_issuer", "unknown_rule_field"} {
 		t.Run(kind, func(t *testing.T) {
 			next := emptyGeneration()
 			next.Rules = current.Rules
@@ -295,8 +218,6 @@ func TestGenerationAuthorityBoundary(t *testing.T) {
 				next.Rules.rules[0]["directive"] = "Prefer forged guidance."
 			case "unknown_rule_field":
 				next.Rules.rules[0]["model_note"] = "not canonical"
-			case "unknown_pack_field":
-				next.SourcePacks = map[string]any{"code-like-him": map[string]any{"digest": strings.Repeat("a", 64), "files": map[string]any{"SKILL.md": strings.Repeat("b", 64)}, "refreshed_at": "2026-08-19T12:00:00Z", "content": "must not persist"}}
 			}
 			if _, err := s.commitGeneration(next); err == nil {
 				t.Fatal("forged generation accepted")
@@ -334,67 +255,36 @@ func TestGenerationAuthorityBoundary(t *testing.T) {
 	}
 }
 
-func TestGenerationMirrorIndependenceAndRepair(t *testing.T) {
-	for _, kind := range []string{"source", "persona", "both", "unsigned_source"} {
-		t.Run(kind, func(t *testing.T) {
-			s := testStore(t)
-			if _, err := s.commitGeneration(emptyGeneration()); err != nil {
-				t.Fatal(err)
-			}
-			persona := filepath.Join(s.config.Root, "persona", "core.md")
-			source := s.dataPath("source-packs.yml")
-			if kind == "source" || kind == "both" || kind == "unsigned_source" {
-				content := "manual source\n"
-				if kind == "unsigned_source" {
-					content = "schema_version: 1\npacks: {}\n"
-				}
-				if err := os.WriteFile(source, []byte(content), 0600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if kind == "persona" || kind == "both" {
-				if err := os.WriteFile(persona, []byte("manual persona\n"), 0600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			next := emptyGeneration()
-			next.PersonaFiles["core.md"] += "- New guidance.\n"
-			next.Manifest["fixture"] = kind
-			id, err := s.commitGeneration(next)
-			if err != nil || s.mirrorError == nil {
-				t.Fatal("mirror failure lost publication or repair status", err)
-			}
-			current, err := s.loadCurrent()
-			if err != nil || current.ID != id {
-				t.Fatal("mirror failure rolled back publication", err)
-			}
-			data, err := regularFile(persona)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if kind == "source" || kind == "unsigned_source" {
-				if string(data) != next.PersonaFiles["core.md"] {
-					t.Fatal("source failure prevented persona refresh")
-				}
-			} else if string(data) != "manual persona\n" {
-				t.Fatal("manual persona overwritten")
-			}
-			if kind == "both" && (!strings.Contains(s.mirrorError.Error(), "persona") || !strings.Contains(s.mirrorError.Error(), "source-pack")) {
-				t.Fatal("simultaneous mirror errors not aggregated")
-			}
-			if err := os.Remove(persona); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Remove(source); err != nil {
-				t.Fatal(err)
-			}
-			if err := s.repairMirrors(); err != nil || s.mirrorError != nil {
-				t.Fatal("mirror repair failed", err)
-			}
-			if data, err := regularFile(persona); err != nil || string(data) != next.PersonaFiles["core.md"] {
-				t.Fatal("repair restored wrong persona", err)
-			}
-		})
+func TestPersonaMirrorFailureKeepsPublicationAndRepairs(t *testing.T) {
+	s := testStore(t)
+	if _, err := s.commitGeneration(emptyGeneration()); err != nil {
+		t.Fatal(err)
+	}
+	persona := filepath.Join(s.config.Root, "persona", "core.md")
+	if err := os.WriteFile(persona, []byte("manual persona\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	next := emptyGeneration()
+	next.PersonaFiles["core.md"] += "- New guidance.\n"
+	id, err := s.commitGeneration(next)
+	if err != nil || s.mirrorError == nil {
+		t.Fatal("mirror failure lost publication or repair status", err)
+	}
+	current, err := s.loadCurrent()
+	if err != nil || current.ID != id {
+		t.Fatal("mirror failure rolled back publication", err)
+	}
+	if data, err := regularFile(persona); err != nil || string(data) != "manual persona\n" {
+		t.Fatal("manual persona overwritten", err)
+	}
+	if err := os.Remove(persona); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.repairMirrors(); err != nil || s.mirrorError != nil {
+		t.Fatal("mirror repair failed", err)
+	}
+	if data, err := regularFile(persona); err != nil || string(data) != next.PersonaFiles["core.md"] {
+		t.Fatal("repair restored wrong persona", err)
 	}
 }
 

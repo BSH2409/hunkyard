@@ -6,6 +6,11 @@
 
 - The **Preferences** tab is gone from a review's Settings, and the review server no longer serves `/api/preferences/*`. Browse and curate rules with `hunkyard preferences yard` in a terminal, `/yard` in Claude Code, or the `hunkyard preferences` commands; `hunkyard stats` shows the review insights. Rule-check comments and their Confirm and Dismiss verdicts stay in the review.
 
+### Preferences
+
+- The `code-like-him` source pack is gone. Team packs (`hunkyard preferences pack install`) are the only way to import shared rules. Maintenance no longer reads `hunkyard-preferences/sources/`, its proposals lose the `refresh_source_pack` action and the source citation fields, and `audit` and `status` stop reporting on the source pack.
+- The preference store moves to format 3. The first `preferences` command or `hunkyard update` drops the rules the source pack imported, along with the links other rules held to them, and removes `sources/` and `source-packs.yml`, keeping a backup under `backups/<time>-format-2/`. Until then, hooks read a format 2 store without its source-pack rules, and Hunkyard 2.0 cannot read a store once it is upgraded.
+
 ## v2.0.0 — 2026-12-05
 
 Breaking: Story mode is gone, and a store holding a rule pack installed by 2.0 can no longer be read by 1.x. From 2.0 on, `hunkyard update` installs new releases. See [Upgrading from 1.x](#upgrading-from-1x).

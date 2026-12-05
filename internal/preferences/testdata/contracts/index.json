@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "purpose": "284 Ruby source contracts mapped to executable Go tests, with explicit replacements for removed provider subprocesses and private Go APIs; synthetic fixtures only.",
+  "purpose": "233 Ruby source contracts mapped to executable Go tests, with explicit replacements for removed provider subprocesses and private Go APIs; synthetic fixtures only.",
   "tests": [
     {
       "source_file": "tests/hook_installer_test.rb",
@@ -230,17 +230,9 @@
     },
     {
       "source_file": "tests/maintenance_test.rb",
-      "test": "test_changed_source_pack_is_staged_from_allowlisted_snapshot_only",
-      "owner": "P9",
-      "go_test": "TestMaintenanceBatchSourceBinding",
-      "provenance": "source-manifest.json#tests/maintenance_test.rb; isolated Go source binding / ordered catalog regression",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/maintenance_test.rb",
       "test": "test_batch_is_canonical_digest_bound_and_excludes_processed_observations",
       "owner": "P9",
-      "go_test": "TestMaintenanceBatchSourceBinding",
+      "go_test": "TestMaintenanceBatchIsDigestBound",
       "provenance": "source-manifest.json#tests/maintenance_test.rb; isolated Go source binding / ordered catalog regression",
       "status": "covered"
     },
@@ -532,14 +524,6 @@
     },
     {
       "source_file": "tests/migration_cli_test.rb",
-      "test": "test_audit_rejects_recorded_source_metadata_after_source_bytes_change",
-      "owner": "P11",
-      "go_test": "TestMaintenanceBatchSourceBinding",
-      "provenance": "source-manifest.json#tests/migration_cli_test.rb; isolated Go source binding / ordered catalog regression",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/migration_cli_test.rb",
       "test": "test_wrappers_map_legacy_commands_to_the_one_canonical_cli",
       "owner": "P11",
       "go_test": "TestPreferencesBinaryWithoutRubyOrProviderCLI",
@@ -565,74 +549,10 @@
     },
     {
       "source_file": "tests/persona_test.rb",
-      "test": "test_renderer_emits_only_active_and_core_directives_without_private_rule_metadata",
-      "owner": "P7",
-      "go_test": "TestPersonaReferenceParity/test_renderer_emits_only_active_and_core_directives_without_private_rule_metadata",
-      "provenance": "persona.json#test_renderer_emits_only_active_and_core_directives_without_private_rule_metadata",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/persona_test.rb",
-      "test": "test_selector_applies_personal_precedence_exact_relevance_and_supersession_before_budgeting",
-      "owner": "P7",
-      "go_test": "TestPersonaReferenceParity/test_selector_applies_personal_precedence_exact_relevance_and_supersession_before_budgeting",
-      "provenance": "persona.json#test_selector_applies_personal_precedence_exact_relevance_and_supersession_before_budgeting",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/persona_test.rb",
-      "test": "test_selector_filters_normalized_global_duplicates_and_renderer_emits_one_global_bullet",
-      "owner": "P7",
-      "go_test": "TestPersonaReferenceParity/test_selector_filters_normalized_global_duplicates_and_renderer_emits_one_global_bullet",
-      "provenance": "persona.json#test_selector_filters_normalized_global_duplicates_and_renderer_emits_one_global_bullet",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/persona_test.rb",
-      "test": "test_repository_duplicate_suppresses_source_only_in_that_repository",
-      "owner": "P7",
-      "go_test": "TestPersonaReferenceParity/test_repository_duplicate_suppresses_source_only_in_that_repository",
-      "provenance": "persona.json#test_repository_duplicate_suppresses_source_only_in_that_repository",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/persona_test.rb",
-      "test": "test_disjoint_surface_duplicates_remain_rendered_and_only_prompt_relevant_personal_rules_suppress_sources",
-      "owner": "P7",
-      "go_test": "TestPersonaReferenceParity/test_disjoint_surface_duplicates_remain_rendered_and_only_prompt_relevant_personal_rules_suppress_sources",
-      "provenance": "persona.json#test_disjoint_surface_duplicates_remain_rendered_and_only_prompt_relevant_personal_rules_suppress_sources",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/persona_test.rb",
-      "test": "test_core_source_duplicate_is_suppressed_only_when_the_personal_surface_is_relevant",
-      "owner": "P7",
-      "go_test": "TestPersonaReferenceParity/test_core_source_duplicate_is_suppressed_only_when_the_personal_surface_is_relevant",
-      "provenance": "persona.json#test_core_source_duplicate_is_suppressed_only_when_the_personal_surface_is_relevant",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/persona_test.rb",
-      "test": "test_selector_filters_direct_conflicts_from_either_side",
-      "owner": "P7",
-      "go_test": "TestPersonaReferenceParity/test_selector_filters_direct_conflicts_from_either_side",
-      "provenance": "persona.json#test_selector_filters_direct_conflicts_from_either_side",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/persona_test.rb",
       "test": "test_token_estimate_and_core_files_use_conservative_deterministic_budgets",
       "owner": "P7",
       "go_test": "TestPersonaReferenceParity/test_token_estimate_and_core_files_use_conservative_deterministic_budgets",
       "provenance": "persona.json#test_token_estimate_and_core_files_use_conservative_deterministic_budgets",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/persona_test.rb",
-      "test": "test_selection_budget_uses_the_exact_six_group_omission_order_and_count",
-      "owner": "P7",
-      "go_test": "TestPersonaReferenceParity/test_selection_budget_uses_the_exact_six_group_omission_order_and_count",
-      "provenance": "persona.json#test_selection_budget_uses_the_exact_six_group_omission_order_and_count",
       "status": "covered"
     },
     {
@@ -1149,50 +1069,10 @@
     },
     {
       "source_file": "tests/proposal_test.rb",
-      "test": "test_changed_source_pack_rejects_incomplete_source_file_coverage",
-      "owner": "P6",
-      "go_test": "TestProposalReferenceParity/test_changed_source_pack_rejects_incomplete_source_file_coverage",
-      "provenance": "source-manifest.json#tests/proposal_test.rb; proposals.json#test_changed_source_pack_rejects_incomplete_source_file_coverage",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/proposal_test.rb",
-      "test": "test_changed_source_pack_rejects_a_stale_source_citation",
-      "owner": "P6",
-      "go_test": "TestProposalReferenceParity/test_changed_source_pack_rejects_a_stale_source_citation",
-      "provenance": "source-manifest.json#tests/proposal_test.rb; proposals.json#test_changed_source_pack_rejects_a_stale_source_citation",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/proposal_test.rb",
-      "test": "test_changed_source_pack_accepts_complete_fresh_source_file_coverage",
-      "owner": "P6",
-      "go_test": "TestProposalReferenceParity/test_changed_source_pack_accepts_complete_fresh_source_file_coverage",
-      "provenance": "source-manifest.json#tests/proposal_test.rb; proposals.json#test_changed_source_pack_accepts_complete_fresh_source_file_coverage",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/proposal_test.rb",
-      "test": "test_source_rule_requires_matching_action_and_proposed_citations",
-      "owner": "P6",
-      "go_test": "TestProposalReferenceParity/test_source_rule_requires_matching_action_and_proposed_citations",
-      "provenance": "source-manifest.json#tests/proposal_test.rb; proposals.json#test_source_rule_requires_matching_action_and_proposed_citations",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/proposal_test.rb",
       "test": "test_validated_application_uses_authorized_catalog_and_returns_defensive_state",
       "owner": "P6",
       "go_test": "TestProposalReferenceParity/test_validated_application_uses_authorized_catalog_and_returns_defensive_state",
       "provenance": "source-manifest.json#tests/proposal_test.rb; proposals.json#test_validated_application_uses_authorized_catalog_and_returns_defensive_state",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/proposal_test.rb",
-      "test": "test_application_rejects_a_duck_typed_source_authority",
-      "owner": "P6",
-      "go_test": "TestProposalReferenceParity/test_application_rejects_a_duck_typed_source_authority",
-      "provenance": "source-manifest.json#tests/proposal_test.rb; proposals.json#test_application_rejects_a_duck_typed_source_authority",
       "status": "covered"
     },
     {
@@ -1225,38 +1105,6 @@
       "owner": "P6",
       "go_test": "TestProposalReferenceParity/test_application_rejects_a_public_untrusted_catalog_without_mutation",
       "provenance": "source-manifest.json#tests/proposal_test.rb; proposals.json#test_application_rejects_a_public_untrusted_catalog_without_mutation",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/proposal_test.rb",
-      "test": "test_source_refresh_application_returns_metadata_only_from_fresh_source_pack",
-      "owner": "P6",
-      "go_test": "TestProposalReferenceParity/test_source_refresh_application_returns_metadata_only_from_fresh_source_pack",
-      "provenance": "source-manifest.json#tests/proposal_test.rb; proposals.json#test_source_refresh_application_returns_metadata_only_from_fresh_source_pack",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/proposal_test.rb",
-      "test": "test_refresh_source_pack_cannot_supersede_a_personal_rule",
-      "owner": "P6",
-      "go_test": "TestProposalReferenceParity/test_refresh_source_pack_cannot_supersede_a_personal_rule",
-      "provenance": "source-manifest.json#tests/proposal_test.rb; proposals.json#test_refresh_source_pack_cannot_supersede_a_personal_rule",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/proposal_test.rb",
-      "test": "test_supersede_rule_cannot_rewrite_an_existing_source_successor",
-      "owner": "P6",
-      "go_test": "TestProposalReferenceParity/test_supersede_rule_cannot_rewrite_an_existing_source_successor",
-      "provenance": "source-manifest.json#tests/proposal_test.rb; proposals.json#test_supersede_rule_cannot_rewrite_an_existing_source_successor",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/proposal_test.rb",
-      "test": "test_evidenced_personal_successor_may_supersede_a_source_predecessor",
-      "owner": "P6",
-      "go_test": "TestProposalReferenceParity/test_evidenced_personal_successor_may_supersede_a_source_predecessor",
-      "provenance": "source-manifest.json#tests/proposal_test.rb; proposals.json#test_evidenced_personal_successor_may_supersede_a_source_predecessor",
       "status": "covered"
     },
     {
@@ -1337,14 +1185,6 @@
       "owner": "P6",
       "go_test": "TestProposalReferenceParity/test_explicit_instruction_reason_requires_an_explicit_observation",
       "provenance": "source-manifest.json#tests/proposal_test.rb; proposals.json#test_explicit_instruction_reason_requires_an_explicit_observation",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/proposal_test.rb",
-      "test": "test_merge_from_source_to_personal_provenance_strips_source_fields",
-      "owner": "P6",
-      "go_test": "TestProposalReferenceParity/test_merge_from_source_to_personal_provenance_strips_source_fields",
-      "provenance": "source-manifest.json#tests/proposal_test.rb; proposals.json#test_merge_from_source_to_personal_provenance_strips_source_fields",
       "status": "covered"
     },
     {
@@ -1604,150 +1444,6 @@
       "status": "covered"
     },
     {
-      "source_file": "tests/source_pack_test.rb",
-      "test": "test_snapshot_imports_only_sorted_allowlisted_reference_files",
-      "owner": "P8",
-      "go_test": "TestSourcePackReferenceParity/test_snapshot_imports_only_sorted_allowlisted_reference_files",
-      "provenance": "source-pack-metadata.json and synthetic source-pack fixture",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/source_pack_test.rb",
-      "test": "test_snapshot_digest_is_deterministic_and_changes_with_a_referenced_file",
-      "owner": "P8",
-      "go_test": "TestSourcePackReferenceParity/test_snapshot_digest_is_deterministic_and_changes_with_a_referenced_file",
-      "provenance": "source-pack-metadata.json and synthetic source-pack fixture",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/source_pack_test.rb",
-      "test": "test_unreferenced_metadata_does_not_change_the_snapshot",
-      "owner": "P8",
-      "go_test": "TestSourcePackReferenceParity/test_unreferenced_metadata_does_not_change_the_snapshot",
-      "provenance": "source-pack-metadata.json and synthetic source-pack fixture",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/source_pack_test.rb",
-      "test": "test_reference_section_ends_at_the_next_level_two_heading",
-      "owner": "P8",
-      "go_test": "TestSourcePackReferenceParity/test_reference_section_ends_at_the_next_level_two_heading",
-      "provenance": "source-pack-metadata.json and synthetic source-pack fixture",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/source_pack_test.rb",
-      "test": "test_absolute_reference_is_rejected",
-      "owner": "P8",
-      "go_test": "TestSourcePackReferenceParity/test_absolute_reference_is_rejected",
-      "provenance": "source-pack-metadata.json and synthetic source-pack fixture",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/source_pack_test.rb",
-      "test": "test_parent_traversal_reference_is_rejected",
-      "owner": "P8",
-      "go_test": "TestSourcePackReferenceParity/test_parent_traversal_reference_is_rejected",
-      "provenance": "source-pack-metadata.json and synthetic source-pack fixture",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/source_pack_test.rb",
-      "test": "test_missing_reference_is_rejected",
-      "owner": "P8",
-      "go_test": "TestSourcePackReferenceParity/test_missing_reference_is_rejected",
-      "provenance": "source-pack-metadata.json and synthetic source-pack fixture",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/source_pack_test.rb",
-      "test": "test_symlink_that_escapes_the_source_root_is_rejected",
-      "owner": "P8",
-      "go_test": "TestSourcePackReferenceParity/test_symlink_that_escapes_the_source_root_is_rejected",
-      "provenance": "source-pack-metadata.json and synthetic source-pack fixture",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/source_pack_test.rb",
-      "test": "test_citation_requires_an_allowlisted_path_and_current_digest",
-      "owner": "P8",
-      "go_test": "TestSourcePackReferenceParity/test_citation_requires_an_allowlisted_path_and_current_digest",
-      "provenance": "source-pack-metadata.json and synthetic source-pack fixture",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/source_pack_test.rb",
-      "test": "test_citation_becomes_stale_when_the_source_file_changes",
-      "owner": "P8",
-      "go_test": "TestSourcePackReferenceParity/test_citation_becomes_stale_when_the_source_file_changes",
-      "provenance": "source-pack-metadata.json and synthetic source-pack fixture",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/source_pack_test.rb",
-      "test": "test_metadata_contains_only_digest_manifest_and_refresh_time",
-      "owner": "P8",
-      "go_test": "TestSourcePackReferenceParity/test_metadata_contains_only_digest_manifest_and_refresh_time",
-      "provenance": "source-pack-metadata.json and synthetic source-pack fixture",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/source_pack_test.rb",
-      "test": "test_rule_validation_accepts_cross_cutting_core_and_surface_specific_rules",
-      "owner": "P8",
-      "go_test": "TestSourcePackReferenceParity/test_rule_validation_accepts_cross_cutting_core_and_surface_specific_rules",
-      "provenance": "source-pack-metadata.json and synthetic source-pack fixture",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/source_pack_test.rb",
-      "test": "test_rule_validation_rejects_wrong_pack_stale_citation_and_non_active_import",
-      "owner": "P8",
-      "go_test": "TestSourcePackReferenceParity/test_rule_validation_rejects_wrong_pack_stale_citation_and_non_active_import",
-      "provenance": "source-pack-metadata.json and synthetic source-pack fixture",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/source_pack_test.rb",
-      "test": "test_rule_validation_requires_surface_tier_for_single_surface_guidance",
-      "owner": "P8",
-      "go_test": "TestSourcePackReferenceParity/test_rule_validation_requires_surface_tier_for_single_surface_guidance",
-      "provenance": "source-pack-metadata.json and synthetic source-pack fixture",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/source_pack_test.rb",
-      "test": "test_rule_validation_accepts_aligned_negative_guidance_about_the_discouraged_habit",
-      "owner": "P8",
-      "go_test": "TestSourcePackReferenceParity/test_rule_validation_accepts_aligned_negative_guidance_about_the_discouraged_habit",
-      "provenance": "source-pack-metadata.json and synthetic source-pack fixture",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/source_pack_test.rb",
-      "test": "test_rule_validation_rejects_positive_advocacy_for_the_discouraged_habit",
-      "owner": "P8",
-      "go_test": "TestSourcePackReferenceParity/test_rule_validation_rejects_positive_advocacy_for_the_discouraged_habit",
-      "provenance": "source-pack-metadata.json and synthetic source-pack fixture",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/source_pack_test.rb",
-      "test": "test_rule_validation_uses_the_nearest_positive_controller_for_a_discouraged_phrase",
-      "owner": "P8",
-      "go_test": "TestSourcePackReferenceParity/test_rule_validation_uses_the_nearest_positive_controller_for_a_discouraged_phrase",
-      "provenance": "source-pack-metadata.json and synthetic source-pack fixture",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/source_pack_test.rb",
-      "test": "test_rule_validation_honors_an_immediate_contrastive_negation",
-      "owner": "P8",
-      "go_test": "TestSourcePackReferenceParity/test_rule_validation_honors_an_immediate_contrastive_negation",
-      "provenance": "source-pack-metadata.json and synthetic source-pack fixture",
-      "status": "covered"
-    },
-    {
       "source_file": "tests/state_rules_test.rb",
       "test": "test_explicit_global_feedback_is_active_on_first_observation",
       "owner": "P4",
@@ -1793,22 +1489,6 @@
       "owner": "P4",
       "go_test": "TestStateReferenceParity/test_personal_rule_becomes_core_after_five_observations_in_three_sessions",
       "provenance": "source-manifest.json#tests/state_rules_test.rb; synthetic Go boundary regression / state.json catalog oracle",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/state_rules_test.rb",
-      "test": "test_source_pack_core_tier_remains_active_without_personal_evidence",
-      "owner": "P4",
-      "go_test": "TestGenerationSourceCitationsAndRollback",
-      "provenance": "source-manifest.json#tests/state_rules_test.rb; isolated Go source binding / ordered catalog regression",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/state_rules_test.rb",
-      "test": "test_personal_rule_outranks_conflicting_source_pack_rule",
-      "owner": "P4",
-      "go_test": "TestGenerationSourceCitationsAndRollback",
-      "provenance": "source-manifest.json#tests/state_rules_test.rb; isolated Go source binding / ordered catalog regression",
       "status": "covered"
     },
     {
@@ -1872,14 +1552,6 @@
       "test": "test_rule_validator_requires_exact_fields_and_iso_string_timestamps",
       "owner": "P4",
       "go_test": "TestStateReferenceParity/test_rule_validator_requires_exact_fields_and_iso_string_timestamps",
-      "provenance": "source-manifest.json#tests/state_rules_test.rb; synthetic Go boundary regression / state.json catalog oracle",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/state_rules_test.rb",
-      "test": "test_rule_validator_requires_complete_source_provenance_and_rejects_it_on_personal_rules",
-      "owner": "P4",
-      "go_test": "TestStateReferenceParity/test_rule_validator_requires_complete_source_provenance_and_rejects_it_on_personal_rules",
       "provenance": "source-manifest.json#tests/state_rules_test.rb; synthetic Go boundary regression / state.json catalog oracle",
       "status": "covered"
     },
@@ -1989,38 +1661,6 @@
     },
     {
       "source_file": "tests/state_rules_test.rb",
-      "test": "test_commit_accepts_a_source_rule_with_an_exact_transaction_citation",
-      "owner": "P4",
-      "go_test": "TestGenerationSourceCitationsAndRollback",
-      "provenance": "source-manifest.json#tests/state_rules_test.rb; synthetic Go transaction regression / state.json full action oracle",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/state_rules_test.rb",
-      "test": "test_commit_rejects_missing_stale_unknown_and_wrong_pack_citations_before_publication",
-      "owner": "P4",
-      "go_test": "TestGenerationSourceCitationsAndRollback",
-      "provenance": "source-manifest.json#tests/state_rules_test.rb; synthetic Go transaction regression / state.json full action oracle",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/state_rules_test.rb",
-      "test": "test_successful_commit_refreshes_the_versioned_source_pack_mirror_without_prose_or_paths",
-      "owner": "P4",
-      "go_test": "TestGenerationSourceCitationsAndRollback",
-      "provenance": "source-manifest.json#tests/state_rules_test.rb; synthetic Go transaction regression / state.json full action oracle",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/state_rules_test.rb",
-      "test": "test_rollback_refreshes_the_source_pack_mirror_from_the_selected_generation",
-      "owner": "P4",
-      "go_test": "TestGenerationSourceCitationsAndRollback",
-      "provenance": "source-manifest.json#tests/state_rules_test.rb; synthetic Go transaction regression / state.json full action oracle",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/state_rules_test.rb",
       "test": "test_untrusted_commit_cannot_forge_status_driving_state_and_preserves_current",
       "owner": "P4",
       "go_test": "TestGenerationAuthorityBoundary",
@@ -2126,58 +1766,10 @@
     },
     {
       "source_file": "tests/state_rules_test.rb",
-      "test": "test_source_pack_mirror_failure_does_not_erase_a_successful_persona_mirror",
-      "owner": "P4",
-      "go_test": "TestGenerationMirrorIndependenceAndRepair",
-      "provenance": "source-manifest.json#tests/state_rules_test.rb; synthetic Go boundary regression / state.json catalog oracle",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/state_rules_test.rb",
       "test": "test_mid_apply_persona_failure_keeps_current_attempts_source_mirror_and_cleans_staging",
       "owner": "P4",
       "go_test": "TestMirrorInterruptionPreservesPublicationAndRollback",
       "provenance": "source-manifest.json#tests/state_rules_test.rb; synthetic Go transaction regression / state.json full action oracle",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/state_rules_test.rb",
-      "test": "test_successful_source_pack_submirror_does_not_erase_an_earlier_persona_error",
-      "owner": "P4",
-      "go_test": "TestGenerationMirrorIndependenceAndRepair",
-      "provenance": "source-manifest.json#tests/state_rules_test.rb; synthetic Go boundary regression / state.json catalog oracle",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/state_rules_test.rb",
-      "test": "test_source_pack_mirror_refuses_manual_content_and_clears_after_a_later_repair",
-      "owner": "P4",
-      "go_test": "TestGenerationMirrorIndependenceAndRepair",
-      "provenance": "source-manifest.json#tests/state_rules_test.rb; synthetic Go boundary regression / state.json catalog oracle",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/state_rules_test.rb",
-      "test": "test_source_pack_mirror_refuses_canonical_yaml_without_the_generated_signature",
-      "owner": "P4",
-      "go_test": "TestGenerationMirrorIndependenceAndRepair",
-      "provenance": "source-manifest.json#tests/state_rules_test.rb; synthetic Go boundary regression / state.json catalog oracle",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/state_rules_test.rb",
-      "test": "test_properly_signed_source_pack_mirror_is_refreshed",
-      "owner": "P4",
-      "go_test": "TestGenerationMirrorIndependenceAndRepair",
-      "provenance": "source-manifest.json#tests/state_rules_test.rb; synthetic Go boundary regression / state.json catalog oracle",
-      "status": "covered"
-    },
-    {
-      "source_file": "tests/state_rules_test.rb",
-      "test": "test_simultaneous_mirror_failures_are_aggregated_after_publication",
-      "owner": "P4",
-      "go_test": "TestGenerationMirrorIndependenceAndRepair",
-      "provenance": "source-manifest.json#tests/state_rules_test.rb; synthetic Go boundary regression / state.json catalog oracle",
       "status": "covered"
     },
     {

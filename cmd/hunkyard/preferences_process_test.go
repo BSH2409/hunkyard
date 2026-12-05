@@ -79,13 +79,6 @@ func TestPreferencesBinaryWithoutRubyOrProviderCLI(t *testing.T) {
 			t.Fatalf("%s hook did not continue: %v", event, result)
 		}
 	}
-	source := filepath.Join(root, "hunkyard-preferences", "sources", "code-like-him")
-	if err := os.MkdirAll(source, 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(source, "SKILL.md"), []byte("# Fixture\n## References\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
 	result = run("", "preferences", "maintain", "--dry-run", "--json")
 	if result["status"] != "needs_proposal" || result["batch"] == nil {
 		t.Fatal("compiled maintenance did not return local input")

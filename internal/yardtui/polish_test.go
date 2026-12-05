@@ -27,7 +27,7 @@ func polishInventory() preferences.Inventory {
 	core := fixtureRule("p-core", "core", "global", "", "communication")
 	core.IsPinned = true
 	imported := fixtureRule("p-imported", "active", "global", "", "security")
-	imported.Origin, imported.IsEditable = "source_pack", false
+	imported.Origin, imported.IsEditable = "team_pack", false
 	merged := fixtureRule("p-merged", "superseded", "global", "")
 	merged.SupersededBy = "p-core"
 	return preferences.Inventory{

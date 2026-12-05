@@ -258,10 +258,9 @@ func (s *Store) capture(input CaptureInput, nonblocking bool) (CaptureResult, er
 			return fmt.Errorf("duplicate observation cannot activate a different rule")
 		}
 		files, manifest := renderPersona(catalog.rules)
-		next := generation{Rules: catalog.ruleSet(), ProcessedIDs: []string{entry.ID}, SourcePacks: map[string]any{}, PersonaFiles: files, Manifest: baseManifest(current)}
+		next := generation{Rules: catalog.ruleSet(), ProcessedIDs: []string{entry.ID}, PersonaFiles: files, Manifest: baseManifest(current)}
 		if current != nil {
 			next.ProcessedIDs = append(append([]string{}, current.ProcessedIDs...), entry.ID)
-			next.SourcePacks = current.SourcePacks
 		}
 		for key, value := range manifest {
 			next.Manifest[key] = value

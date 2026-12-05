@@ -62,32 +62,7 @@ func (s *Store) audit(duplicates bool) auditResult {
 			add("core_budget_exceeded")
 		}
 	}
-	data, err := regularFile(s.dataPath("source-packs.yml"))
-	var mirror struct {
-		SchemaVersion int            `yaml:"schema_version"`
-		Packs         map[string]any `yaml:"packs"`
-	}
-	if err != nil || !bytes.HasPrefix(data, []byte(sourceMirrorHeader)) || decodeYAML(bytes.TrimPrefix(data, []byte(sourceMirrorHeader)), &mirror) != nil || mirror.SchemaVersion != schemaVersion || !sameValue(mirror.Packs, current.SourcePacks) {
-		add("source_mirror_mismatch")
-	}
-	if current.SourcePacks["code-like-him"] != nil {
-		source, err := s.snapshotSourcePack()
-		if err != nil {
-			add("source_pack_stale")
-		} else {
-			recorded := record(current.SourcePacks["code-like-him"])
-			expected := record(source.metadata["code-like-him"])
-			if recorded["digest"] != expected["digest"] || !sameValue(recorded["files"], expected["files"]) {
-				add("source_pack_stale")
-			}
-			for _, r := range current.Rules.rules {
-				if r["origin"] == "source_pack" && r["status"] != "superseded" && source.validateCitation(record(r["source_ref"])) != nil {
-					add("source_pack_stale")
-				}
-			}
-		}
-	}
-	data, err = regularFile(s.dataPath("observations", "pending.jsonl"))
+	data, err := regularFile(s.dataPath("observations", "pending.jsonl"))
 	if err != nil {
 		add("pending_observations_invalid")
 	} else {
@@ -184,11 +159,5 @@ func (s *Store) status() (map[string]any, error) {
 	result["status"] = "ok"
 	result["generation"] = current.ID
 	result["rule_counts"] = counts
-	result["source_pack_digest"] = nil
-	result["source_pack_changed"] = nil
-	if source, err := s.snapshotSourcePack(); err == nil {
-		result["source_pack_digest"] = source.digest
-		result["source_pack_changed"] = source.digest != record(current.SourcePacks["code-like-him"])["digest"]
-	}
 	return result, nil
 }

@@ -17,7 +17,7 @@ func seedRules(t *testing.T, s *Store, rules ...rule) {
 		t.Fatal(err)
 	}
 	files, manifest := renderPersona(normalized)
-	if _, err := s.commitGeneration(generation{Rules: validatedRuleSet{issuer: s, rules: normalized}, ProcessedIDs: []string{}, SourcePacks: map[string]any{}, PersonaFiles: files, Manifest: manifest}); err != nil {
+	if _, err := s.commitGeneration(generation{Rules: validatedRuleSet{issuer: s, rules: normalized}, ProcessedIDs: []string{}, PersonaFiles: files, Manifest: manifest}); err != nil {
 		t.Fatal(err)
 	}
 }

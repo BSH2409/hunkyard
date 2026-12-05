@@ -3,6 +3,7 @@ package preferences
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -122,7 +123,7 @@ func TestReadableStoreFormats(t *testing.T) {
 
 func TestDoctorReportsStoreFormat(t *testing.T) {
 	s := testStore(t)
-	if check := doctorCheck(s.doctor(), "store_format"); check == nil || check["status"] != "ok" || check["detail"] != "format 2" {
+	if check := doctorCheck(s.doctor(), "store_format"); check == nil || check["status"] != "ok" || check["detail"] != fmt.Sprintf("format %d", CurrentStoreFormat) {
 		t.Fatalf("store_format check = %v", check)
 	}
 	writeStoreMarker(t, s, `{"format":99,"written_by":"v9.0.0"}`)

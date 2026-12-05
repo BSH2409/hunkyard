@@ -25,16 +25,15 @@ var actionReasons = map[string][]string{
 	"merge_rules": {"conditional_merge", "duplicate"}, "refine_rule": {"factual_correction", "too_vague"},
 	"change_scope": {"scope_evidence", "explicit_instruction"}, "supersede_rule": {"explicit_supersession", "factual_correction"},
 	"quarantine_conflict": {"conflict_detected", "factual_correction"}, "mark_dormant": {"stale_candidate"},
-	"reactivate_rule": {"confirming_evidence", "explicit_instruction", "durable_preference"}, "refresh_source_pack": {"source_refresh", "source_no_actionable_rule"},
+	"reactivate_rule": {"confirming_evidence", "explicit_instruction", "durable_preference"},
 }
-var summaryActions = map[string]string{"ignore_observation": "ignored", "create_rule": "created", "confirm_rule": "confirmed", "merge_rules": "merged", "refine_rule": "refined", "change_scope": "scoped", "supersede_rule": "superseded", "quarantine_conflict": "conflicted", "mark_dormant": "dormant", "reactivate_rule": "reactivated", "refresh_source_pack": "source_pack_refreshed"}
-var summaryFields = strings.Fields("processed ignored created confirmed merged refined scoped superseded conflicted dormant reactivated source_pack_refreshed")
-var proposedFields = strings.Fields("id directive scope surfaces load_tier origin source_pack source_ref supersedes conflicts_with")
+var summaryActions = map[string]string{"ignore_observation": "ignored", "create_rule": "created", "confirm_rule": "confirmed", "merge_rules": "merged", "refine_rule": "refined", "change_scope": "scoped", "supersede_rule": "superseded", "quarantine_conflict": "conflicted", "mark_dormant": "dormant", "reactivate_rule": "reactivated"}
+var summaryFields = strings.Fields("processed ignored created confirmed merged refined scoped superseded conflicted dormant reactivated")
+var proposedFields = strings.Fields("id directive scope surfaces origin supersedes conflicts_with")
 
 type maintenanceBatch struct {
 	localDate    string
 	generationID *string
-	sourceDigest string
 	digest       string
 	observations []map[string]any
 	rules        []rule
@@ -45,7 +44,6 @@ type maintenanceBatch struct {
 	// join them. Omitted from the document when empty.
 	separatedPairs [][2]string
 	catalog        *catalog
-	source         *sourceSnapshot
 }
 type validatedProposal struct {
 	document map[string]any
@@ -55,7 +53,6 @@ type validatedProposal struct {
 type proposalApplication struct {
 	rules        validatedRuleSet
 	processedIDs []string
-	sourcePacks  map[string]any
 	counts       map[string]any
 }
 
@@ -88,16 +85,6 @@ func uniqueProposalStrings(value any, ruleIDs bool) error {
 	}
 	return nil
 }
-func validateProposalCitation(value any) error {
-	citation := record(value)
-	if err := exactFields(citation, []string{"file", "digest"}, nil); err != nil {
-		return err
-	}
-	if textField(citation["file"]) == "" || !sha256Pattern.MatchString(textField(citation["digest"])) {
-		return proposalError("invalid source citation")
-	}
-	return nil
-}
 func validateProposedRule(value any) error {
 	proposed := record(value)
 	if err := exactFields(proposed, proposedFields, nil); err != nil {
@@ -113,13 +100,8 @@ func validateProposedRule(value any) error {
 	if err := validateSurfaces(proposed["surfaces"]); err != nil {
 		return err
 	}
-	if !optionalEnum(proposed["load_tier"], []string{"core", "surface"}) || !slices.Contains([]string{"feedback", "inferred", "legacy_seed", "source_pack"}, textField(proposed["origin"])) || !optionalEnum(proposed["source_pack"], []string{"code-like-him"}) {
+	if !slices.Contains([]string{"feedback", "inferred", "legacy_seed"}, textField(proposed["origin"])) {
 		return proposalError("invalid proposed provenance")
-	}
-	if proposed["source_ref"] != nil {
-		if err := validateProposalCitation(proposed["source_ref"]); err != nil {
-			return err
-		}
 	}
 	for _, field := range []string{"supersedes", "conflicts_with"} {
 		if err := uniqueProposalStrings(proposed[field], true); err != nil {
@@ -153,7 +135,7 @@ func parseProposal(input []byte) (map[string]any, error) {
 		}
 	}
 	for _, action := range actions {
-		if err := exactFields(action, strings.Fields("type observation_ids rule_id target_rule_ids reason_code source_ref proposed_rule"), nil); err != nil {
+		if err := exactFields(action, strings.Fields("type observation_ids rule_id target_rule_ids reason_code proposed_rule"), nil); err != nil {
 			return nil, err
 		}
 		if actionReasons[textField(action["type"])] == nil || !reasons[textField(action["reason_code"])] {
@@ -167,11 +149,6 @@ func parseProposal(input []byte) (map[string]any, error) {
 		}
 		if action["rule_id"] != nil && !generationIDPattern.MatchString(textField(action["rule_id"])) {
 			return nil, proposalError("invalid action rule identity")
-		}
-		if action["source_ref"] != nil {
-			if err := validateProposalCitation(action["source_ref"]); err != nil {
-				return nil, err
-			}
 		}
 		if action["proposed_rule"] != nil {
 			// Maintenance neither sets nor drops a rule's example. The batch
@@ -225,9 +202,6 @@ func validateProposal(input []byte, batch maintenanceBatch) (validatedProposal, 
 	if err := validateRuleGraph(batch.rules); err != nil {
 		return validatedProposal{}, err
 	}
-	if batch.source != nil && (batch.source.issuer == nil || (batch.catalog != nil && batch.source.issuer != batch.catalog.store)) {
-		return validatedProposal{}, proposalError("invalid source-pack authority")
-	}
 	actions, _ := mapArray(document["actions"])
 	v := proposalValidator{batch: batch, actions: actions, observations: map[string]map[string]any{}, rules: map[string]rule{}, proposed: map[string]map[string]any{}, scopeChanges: map[string]map[string]any{}, now: time.Now().UTC()}
 	if batch.catalog != nil {
@@ -251,9 +225,6 @@ func validateProposal(input []byte, batch maintenanceBatch) (validatedProposal, 
 	for _, action := range actions {
 		kind := textField(action["type"])
 		ids := stringValues(action["observation_ids"])
-		if kind == "refresh_source_pack" && len(ids) > 0 {
-			return validatedProposal{}, proposalError("source refresh cannot consume observations")
-		}
 		for _, id := range ids {
 			if v.observations[id] == nil || seen[id] {
 				return validatedProposal{}, proposalError("unknown or repeated observation")
@@ -285,9 +256,6 @@ func validateProposal(input []byte, batch maintenanceBatch) (validatedProposal, 
 		if err := v.validateAction(action); err != nil {
 			return validatedProposal{}, err
 		}
-	}
-	if err := v.validateSourceCoverage(); err != nil {
-		return validatedProposal{}, err
 	}
 	if err := v.validateGraphs(); err != nil {
 		return validatedProposal{}, err
@@ -364,7 +332,7 @@ func validateProposedDirective(directive string) error {
 }
 func (v *proposalValidator) personalProposed(proposed map[string]any, observations []map[string]any, isNew bool) error {
 	origin := textField(proposed["origin"])
-	if !slices.Contains([]string{"inferred", "feedback", "legacy_seed"}, origin) || (isNew && origin != "inferred") || proposed["load_tier"] != nil || proposed["source_pack"] != nil || proposed["source_ref"] != nil {
+	if !slices.Contains([]string{"inferred", "feedback", "legacy_seed"}, origin) || (isNew && origin != "inferred") {
 		return proposalError("personal rule cannot invent provenance")
 	}
 	if err := validateProposedDirective(textField(proposed["directive"])); err != nil {
@@ -384,12 +352,6 @@ func (v *proposalValidator) personalProposed(proposed map[string]any, observatio
 	}
 	return nil
 }
-func (v *proposalValidator) personalOrSource(proposed map[string]any, observations []map[string]any, existing rule) error {
-	if proposed["origin"] == "source_pack" {
-		return v.sourceProposed(proposed)
-	}
-	return v.personalProposed(proposed, observations, existing == nil)
-}
 func preservedRelationships(existing rule, proposed map[string]any) bool {
 	for _, field := range []string{"supersedes", "conflicts_with"} {
 		if !reflect.DeepEqual(sortedUnique(stringValues(existing[field])), sortedUnique(stringValues(proposed[field]))) {
@@ -399,12 +361,7 @@ func preservedRelationships(existing rule, proposed map[string]any) bool {
 	return true
 }
 func sameProvenance(existing rule, proposed map[string]any) bool {
-	for _, field := range []string{"origin", "load_tier", "source_pack", "source_ref"} {
-		if !sameValue(existing[field], proposed[field]) {
-			return false
-		}
-	}
-	return true
+	return existing["origin"] == proposed["origin"]
 }
 func mergedOrigin(rules []rule) string {
 	for _, origin := range []string{"feedback", "inferred", "legacy_seed"} {
@@ -414,7 +371,7 @@ func mergedOrigin(rules []rule) string {
 			}
 		}
 	}
-	return "source_pack"
+	return ""
 }
 
 var refinementTokensPattern = regexp.MustCompile(`[a-z0-9]+`)
@@ -462,12 +419,4 @@ func lexicallyContinuous(before, after string) bool {
 		minimum = max(2, (shorter*6+9)/10)
 	}
 	return shared >= minimum
-}
-
-func optionalEnum(value any, allowed []string) bool {
-	if value == nil {
-		return true
-	}
-	text, ok := value.(string)
-	return ok && slices.Contains(allowed, text)
 }

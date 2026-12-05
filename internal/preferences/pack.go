@@ -37,6 +37,11 @@ const (
 	RepositoryPackDir = ".hunkyard/preferences-pack"
 )
 
+var referenceLink = regexp.MustCompile(`!?\[[^\]\n]*\]\(([^)\s]+)(?:\s+["'][^)]*["'])?\)`)
+var referencePath = regexp.MustCompile(`^reference/[a-z0-9-]+\.md$`)
+var sectionHeading = regexp.MustCompile(`^##\s+`)
+var referencesHeading = regexp.MustCompile(`^## References\s*$`)
+
 type packManifest struct {
 	SchemaVersion int    `json:"schema_version"`
 	Name          string `json:"name"`
@@ -160,7 +165,7 @@ type packRegistry struct {
 	Kits          map[string]kitEntry  `json:"kits,omitempty"`
 }
 
-// readPackDir reads a pack folder with the source-pack rules: SKILL.md plus
+// readPackDir reads a pack folder: SKILL.md plus
 // only the reference/*.md files its References section links, each a
 // regular file inside the folder.
 //
@@ -740,9 +745,9 @@ func (s *Store) commitPackRules(current *generation, rules []rule, note map[stri
 	}
 	catalog := &catalog{store: s, rules: normalized}
 	files, manifest := renderPersona(catalog.orderedActive())
-	next := generation{Rules: catalog.ruleSet(), ProcessedIDs: []string{}, SourcePacks: map[string]any{}, PersonaFiles: files, Manifest: baseManifest(current)}
+	next := generation{Rules: catalog.ruleSet(), ProcessedIDs: []string{}, PersonaFiles: files, Manifest: baseManifest(current)}
 	if current != nil {
-		next.ProcessedIDs, next.SourcePacks = current.ProcessedIDs, current.SourcePacks
+		next.ProcessedIDs = current.ProcessedIDs
 	}
 	for key, value := range manifest {
 		next.Manifest[key] = value

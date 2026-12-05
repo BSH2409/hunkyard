@@ -11,7 +11,7 @@ import (
 
 // CurrentStoreFormat is the store format this binary writes. Format 1 is
 // every store written before 2.0, which carries no store.json.
-const CurrentStoreFormat = 2
+const CurrentStoreFormat = 3
 
 const minReadableStoreFormat = 1
 

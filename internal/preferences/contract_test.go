@@ -33,8 +33,8 @@ func TestContractInventory(t *testing.T) {
 		Tests []contractCase `json:"tests"`
 	}
 	readContract(t, "index.json", &inventory)
-	if len(inventory.Tests) != 284 {
-		t.Fatalf("source cases = %d, want 284", len(inventory.Tests))
+	if len(inventory.Tests) != 233 {
+		t.Fatalf("source cases = %d, want 233", len(inventory.Tests))
 	}
 	seen := map[string]bool{}
 	for _, c := range inventory.Tests {

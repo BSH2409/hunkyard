@@ -44,7 +44,7 @@ func fixtureInventory() preferences.Inventory {
 	conf2 := fixtureRule("r-conf2", "conflicted", "global", "", "testing")
 	conf2.ConflictsWith = []string{"r-conf1"}
 	imported := fixtureRule("r-imported", "active", "global", "", "security")
-	imported.Origin, imported.IsEditable = "source_pack", false
+	imported.Origin, imported.IsEditable = "team_pack", false
 	merged := fixtureRule("r-merged", "superseded", "global", "")
 	merged.SupersededBy = "r-active"
 	return preferences.Inventory{

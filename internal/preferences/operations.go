@@ -48,7 +48,7 @@ func (s *Store) build() (operationResult, error) {
 			return nil
 		}
 		manifest["build"] = map[string]any{"run_id": randomID()}
-		id, err := s.commitLocked(generation{Rules: current.Rules, ProcessedIDs: current.ProcessedIDs, SourcePacks: current.SourcePacks, PersonaFiles: files, Manifest: manifest})
+		id, err := s.commitLocked(generation{Rules: current.Rules, ProcessedIDs: current.ProcessedIDs, PersonaFiles: files, Manifest: manifest})
 		if err == nil {
 			result.Status = "success"
 			result.GenerationID = &id
@@ -77,7 +77,7 @@ func (s *Store) retire(id string) (operationResult, error) {
 		}
 		files, manifest := renderPersona(catalog.orderedActive())
 		manifest["retire"] = map[string]any{"rule_id": id}
-		generationID, err := s.commitLocked(generation{Rules: catalog.ruleSet(), ProcessedIDs: current.ProcessedIDs, SourcePacks: current.SourcePacks, PersonaFiles: files, Manifest: manifest})
+		generationID, err := s.commitLocked(generation{Rules: catalog.ruleSet(), ProcessedIDs: current.ProcessedIDs, PersonaFiles: files, Manifest: manifest})
 		if err == nil {
 			action := "retired"
 			result.GenerationID = &generationID

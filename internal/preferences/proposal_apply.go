@@ -18,22 +18,6 @@ func applyProposal(proposal validatedProposal, batch maintenanceBatch) (proposal
 		return proposalApplication{}, err
 	}
 	actions, _ := mapArray(checked.document["actions"])
-	var packs map[string]any
-	if batch.source != nil {
-		if err := batch.source.revalidate(); err != nil {
-			return proposalApplication{}, err
-		}
-		packs = cloneMap(batch.source.metadata)
-		files := record(record(packs["code-like-him"])["files"])
-		for _, action := range actions {
-			if action["type"] == "refresh_source_pack" {
-				citation := record(action["source_ref"])
-				if files[textField(citation["file"])] != citation["digest"] {
-					return proposalApplication{}, proposalError("source metadata changed during application")
-				}
-			}
-		}
-	}
 	working := &catalog{store: batch.catalog.store, rules: cloneRules(batch.catalog.rules)}
 	if err := working.applyActions(actions, batch.observations); err != nil {
 		return proposalApplication{}, err
@@ -42,7 +26,7 @@ func applyProposal(proposal validatedProposal, batch maintenanceBatch) (proposal
 	for _, action := range actions {
 		ids = append(ids, stringValues(action["observation_ids"])...)
 	}
-	return proposalApplication{rules: working.ruleSet(), processedIDs: sortedUnique(ids), sourcePacks: packs, counts: cloneMap(record(checked.document["summary"]))}, nil
+	return proposalApplication{rules: working.ruleSet(), processedIDs: sortedUnique(ids), counts: cloneMap(record(checked.document["summary"]))}, nil
 }
 
 func (c *catalog) mutableRule(id string) (rule, error) {
@@ -75,7 +59,7 @@ func (c *catalog) applyActions(actions []map[string]any, observations []map[stri
 			switch kind {
 			case "confirm_rule":
 				if importedDefault(r) || !slices.Contains([]string{"candidate", "active", "core"}, textField(r["status"])) {
-					return proposalError("cannot confirm an inactive or source rule")
+					return proposalError("cannot confirm an inactive or pack rule")
 				}
 			case "mark_dormant":
 				if r["status"] != "candidate" || !dormancyEligible(r, c.store.config.Clock()) {
@@ -171,13 +155,6 @@ func validateActionRule(action map[string]any, origin string) (map[string]any, e
 	if err := validateProposedDirective(textField(proposed["directive"])); err != nil {
 		return nil, err
 	}
-	if origin == "source_pack" {
-		if !slices.Contains([]string{"core", "surface"}, textField(proposed["load_tier"])) || textField(proposed["source_pack"]) == "" || record(proposed["source_ref"]) == nil {
-			return nil, proposalError("source rule needs complete provenance")
-		}
-	} else if proposed["load_tier"] != nil || proposed["source_pack"] != nil || proposed["source_ref"] != nil {
-		return nil, proposalError("personal rule cannot claim source provenance")
-	}
 	return proposed, nil
 }
 func updateFromProposal(r rule, proposed map[string]any, now time.Time) {
@@ -185,16 +162,8 @@ func updateFromProposal(r rule, proposed map[string]any, now time.Time) {
 	r["scope"] = cloneMap(record(proposed["scope"]))
 	r["surfaces"] = sortedUnique(stringValues(proposed["surfaces"]))
 	r["origin"] = proposed["origin"]
-	for _, field := range []string{"load_tier", "source_pack", "source_ref"} {
-		if proposed["origin"] == "source_pack" {
-			r[field] = cloneValue(proposed[field])
-		} else {
-			delete(r, field)
-		}
-	}
 	r["updated_at"] = now.UTC().Format(time.RFC3339)
 }
-func cloneValue(value any) any { return cloneMap(map[string]any{"value": value})["value"] }
 func (c *catalog) unlinkConflicts(r rule) {
 	id := textField(r["id"])
 	for _, other := range stringValues(r["conflicts_with"]) {
@@ -217,17 +186,8 @@ func (c *catalog) upsertAction(proposed map[string]any, action map[string]any, i
 	id := textField(proposed["id"])
 	r, err := c.mutableRule(id)
 	if err != nil {
-		origin := "inferred"
-		if proposed["origin"] == "source_pack" {
-			origin = "source_pack"
-		}
-		r = newRule(textField(proposed["directive"]), record(proposed["scope"]), sortedUnique(stringValues(proposed["surfaces"])), origin, c.store.config.Clock())
+		r = newRule(textField(proposed["directive"]), record(proposed["scope"]), sortedUnique(stringValues(proposed["surfaces"])), "inferred", c.store.config.Clock())
 		r["id"] = id
-		for _, field := range []string{"load_tier", "source_pack", "source_ref"} {
-			if value, exists := proposed[field]; exists {
-				r[field] = cloneValue(value)
-			}
-		}
 		c.rules = append(c.rules, r)
 	}
 	if err := c.addActionObservations(r, action, index, true, false); err != nil {
@@ -340,7 +300,7 @@ func (c *catalog) applyAction(action map[string]any, index map[string]map[string
 		}
 		successor, successorErr := c.mutableRule(id)
 		if successorErr == nil && importedDefault(successor) {
-			return proposalError("cannot rewrite source successor")
+			return proposalError("cannot rewrite pack successor")
 		}
 		if action["proposed_rule"] != nil {
 			if successorErr == nil {
@@ -399,48 +359,6 @@ func (c *catalog) applyAction(action map[string]any, index map[string]map[string
 		}
 		if len(actionIDs(action)) > 0 || action["proposed_rule"] != nil || !slices.Contains([]string{"candidate", "dormant"}, textField(r["status"])) || !dormancyEligible(r, now) {
 			return proposalError("dormancy needs an old candidate")
-		}
-	case "refresh_source_pack":
-		if len(actionIDs(action)) > 0 {
-			return proposalError("source refresh cannot consume evidence")
-		}
-		if action["proposed_rule"] == nil {
-			return nil
-		}
-		proposed, err := validateActionRule(action, "source_pack")
-		if err != nil {
-			return err
-		}
-		refreshed, refreshedErr := c.mutableRule(id)
-		if refreshedErr == nil {
-			if refreshed["origin"] != "source_pack" {
-				return proposalError("source refresh cannot replace personal provenance")
-			}
-			for _, field := range []string{"directive", "scope", "surfaces", "load_tier", "source_pack", "source_ref"} {
-				refreshed[field] = cloneValue(proposed[field])
-			}
-		} else {
-			source := cloneMap(proposed)
-			for field, value := range source {
-				if value == nil {
-					delete(source, field)
-				}
-			}
-			if err := c.upsertAction(source, map[string]any{"observation_ids": []string{}}, index); err != nil {
-				return err
-			}
-			refreshed, _ = c.mutableRule(id)
-		}
-		if refs := stringValues(proposed["supersedes"]); len(refs) > 0 {
-			refreshed["supersedes"] = sortedUnique(refs)
-		}
-		for _, target := range stringValues(refreshed["supersedes"]) {
-			predecessor, err := c.mutableRule(target)
-			if err != nil || predecessor["origin"] != "source_pack" {
-				return proposalError("source refresh can supersede only source rules")
-			}
-			predecessor["superseded_by"] = id
-			predecessor["updated_at"] = stamp
 		}
 	case "retire":
 		r, err := c.mutableRule(id)

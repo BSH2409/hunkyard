@@ -7,7 +7,7 @@ export type InventoryRule = {
   directive: string
   /** candidate | dormant | active | core | conflicted | superseded */
   status: string
-  /** user, or source_pack / team_pack for an imported rule */
+  /** user, or team_pack for an imported rule */
   origin: string
   scope_kind: 'global' | 'repository'
   repo_key?: string

@@ -21,7 +21,7 @@ type Selection struct {
 	rules   []rule
 }
 
-const precedenceSentence = "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override source-pack defaults."
+const precedenceSentence = "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override pack defaults."
 
 // The selection groups, strongest first. A repository's own committed pack
 // is that repository's standard, so it ranks above the user's global rules;
@@ -33,12 +33,10 @@ const (
 	groupGlobalSurface
 	groupGlobalCore
 	groupTeamPack
-	groupSourceSurface
-	groupSourceCore
 )
 
-var selectionGroups = []string{"Repository surface preferences", "Repository core preferences", "Repository pack standards", "Global surface preferences", "Global core preferences", "Team pack defaults", "Source-pack surface defaults", "Source-pack core defaults"}
-var omissionOrder = []int{groupSourceSurface, groupSourceCore, groupTeamPack, groupGlobalSurface, groupGlobalCore, groupRepositoryPack, groupRepositorySurface, groupRepositoryCore}
+var selectionGroups = []string{"Repository surface preferences", "Repository core preferences", "Repository pack standards", "Global surface preferences", "Global core preferences", "Team pack defaults"}
+var omissionOrder = []int{groupTeamPack, groupGlobalSurface, groupGlobalCore, groupRepositoryPack, groupRepositorySurface, groupRepositoryCore}
 
 const (
 	// promptBudgetTokens bounds one prompt's rules.
@@ -100,12 +98,6 @@ func selectionGroup(r rule) int {
 			return groupRepositoryPack
 		}
 		return groupTeamPack
-	}
-	if r["origin"] == "source_pack" {
-		if core {
-			return groupSourceCore
-		}
-		return groupSourceSurface
 	}
 	if record(r["scope"])["kind"] == "repository" {
 		if core {
@@ -349,8 +341,8 @@ func selectCore(rules []rule, repoKey string) Selection {
 		if scope["kind"] != "global" && (scope["kind"] != "repository" || scope["repo_key"] != repoKey) {
 			continue
 		}
-		// Only live rules load: a source-pack rule keeps its core tier after
-		// maintenance supersedes or quarantines it.
+		// Only live rules load: a pack rule keeps its core tier after it is
+		// superseded or quarantined.
 		if status := r["status"]; isCoreRule(r) && (status == "core" || status == "active") {
 			selected = append(selected, r)
 		}

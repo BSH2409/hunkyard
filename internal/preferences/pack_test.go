@@ -193,9 +193,6 @@ func TestRemovePack(t *testing.T) {
 	if _, err := s.removePack("shared-backend"); err == nil {
 		t.Fatal("removing an unknown pack succeeded")
 	}
-	if _, err := s.removePack("code-like-him"); err == nil {
-		t.Fatal("the source pack was removable")
-	}
 }
 
 func TestSessionStartSyncsTheRepositoryPack(t *testing.T) {

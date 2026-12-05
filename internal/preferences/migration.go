@@ -58,18 +58,8 @@ func (s *Store) migrationBatch(plan migrationPlan) (maintenanceBatch, *generatio
 			batch.observations = append(batch.observations, cloneMap(observation))
 		}
 	}
-	source, err := s.sourcePackForGeneration(current)
-	if err != nil {
-		return batch, nil, err
-	}
-	if source != nil {
-		batch.sourceDigest = source.digest
-	}
 	if current != nil {
 		batch.generationID = &current.ID
-	}
-	if source != nil && (current == nil || record(current.SourcePacks["code-like-him"])["digest"] != source.digest) {
-		batch.source = source
 	}
 	document := batch.document()
 	delete(document, "input_digest")
@@ -171,13 +161,6 @@ func (s *Store) migrate(projectRoot, repo string, dry bool, proposal []byte) (ma
 			result["status"] = "needs_proposal"
 			result["batch"] = batch.document()
 			result["migration_input_digests"] = plan.digests
-			files := map[string]any{}
-			if batch.source != nil {
-				for name, file := range batch.source.files {
-					files[name] = map[string]any{"digest": file.Digest, "content": file.Content}
-				}
-			}
-			result["source_pack_files"] = files
 			return nil
 		}
 		var backup string
@@ -215,20 +198,13 @@ func (s *Store) migrate(projectRoot, repo string, dry bool, proposal []byte) (ma
 		}
 		files, manifest := renderPersona(application.rules.rules)
 		manifest["migration"] = map[string]any{"name": "legacy_v1", "input_digests": plan.digests, "batch_input_digest": batch.digest, "backup": filepath.Base(backup)}
-		packs := application.sourcePacks
 		ids := application.processedIDs
 		if current != nil {
 			ids = append(ids, current.ProcessedIDs...)
-			if packs == nil {
-				packs = current.SourcePacks
-			}
-		}
-		if packs == nil {
-			packs = map[string]any{}
 		}
 		s.legacyPersona = approved
 		defer func() { s.legacyPersona = nil }()
-		id, err := s.commitLocked(generation{Rules: application.rules, ProcessedIDs: ids, SourcePacks: packs, PersonaFiles: files, Manifest: manifest})
+		id, err := s.commitLocked(generation{Rules: application.rules, ProcessedIDs: ids, PersonaFiles: files, Manifest: manifest})
 		if err != nil {
 			return err
 		}
