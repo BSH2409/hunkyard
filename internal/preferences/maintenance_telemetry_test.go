@@ -110,7 +110,7 @@ func TestBackgroundStartsCarryTheirTrigger(t *testing.T) {
 }
 
 func TestTriggerOfAcceptsOnlyTheKnownTriggers(t *testing.T) {
-	for flag, want := range map[string]string{"session_start": "session_start", "background": "background", "bogus": "", "": ""} {
+	for flag, want := range map[string]string{"session_start": "session_start", "background": "background", "cron": "cron", "bogus": "", "": ""} {
 		if got := triggerOf(flag); got != want {
 			t.Errorf("triggerOf(%q) = %q, want %q", flag, got, want)
 		}

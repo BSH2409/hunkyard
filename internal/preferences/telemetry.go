@@ -169,7 +169,7 @@ func recordCapture(source string, result CaptureResult, err error) {
 // triggerOf is the trigger a --trigger flag names. Anything else, and no flag,
 // is a user's own run.
 func triggerOf(flag string) string {
-	if flag == "session_start" || flag == "background" {
+	if flag == "session_start" || flag == "background" || flag == "cron" {
 		return flag
 	}
 	return ""
