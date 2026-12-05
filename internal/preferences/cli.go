@@ -120,7 +120,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		parser.BoolVar(&polishAll, "polish-all", false, "With --auto, auto polish every scope now, changed or not")
 		parser.BoolVar(&background, "background", false, "With --auto, start maintenance now (or polish, with --polish-now) in the background and return")
 		parser.StringVar(&proposalPath, "proposal", "", "Local proposal JSON")
-		parser.StringVar(&trigger, "trigger", "", "Internal: what started this run (session_start or background)")
+		parser.StringVar(&trigger, "trigger", "", "Internal: what started this run (session_start, background or cron)")
 	case "migrate":
 		parser.BoolVar(&dry, "dry-run", false, "Inspect legacy inputs")
 		parser.StringVar(&projectRoot, "project-root", "", "Project preference root")

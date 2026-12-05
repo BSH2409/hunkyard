@@ -16,7 +16,7 @@
 
 ### Telemetry
 
-- An opt-in telemetry mode records how Hunkyard is used into local files, `~/.hunkyard/telemetry/events-YYYY-MM-DD.jsonl`: commands (names and flag names), preference hooks, rule delivery with estimated tokens, maintenance, pack and update runs, review rounds and errors. It is off by default and nothing is uploaded. It never records prompts, code, comments, rule text, paths or branch names; repositories, sessions and private packs appear only as hashes. Turn it on with `hunkyard telemetry on` (global config only) or `HUNKYARD_TELEMETRY=1`, bundle it with `hunkyard telemetry export`, and see `hunkyard telemetry status`. Files are gzipped after 7 days and deleted after 56.
+- An opt-in telemetry mode records how Hunkyard is used into local files, `~/.hunkyard/telemetry/events-YYYY-MM-DD.jsonl`: commands (names and flag names), preference hooks, rule delivery with estimated tokens, maintenance, pack and update runs, review rounds and errors. It is off by default and nothing is uploaded. It never records prompts, code, comments, rule text, paths or branch names; repositories, sessions and private packs appear only as hashes. Turn it on with `hunkyard telemetry on` (global config only) or `HUNKYARD_TELEMETRY=1`, bundle it with `hunkyard telemetry export`, and see `hunkyard telemetry status`. Files are gzipped after 7 days and deleted after 56. Downgrading to an older binary after `install-cron` makes the cron run fail, because older binaries reject `--trigger`; run `install-cron` again with the older binary.
 - A crontab installed before this change records maintenance runs as `cli` instead of `cron` until you run `hunkyard preferences install-cron` again.
 
 ## v2.0.0 — 2026-12-05
