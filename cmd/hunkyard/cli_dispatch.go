@@ -171,6 +171,7 @@ often behind comments.`},
 
 Delete stale review files. The default age is seven days.`},
 	{name: "update", handler: runUpdate, help: updateUsage},
+	{name: "telemetry", handler: runTelemetry, help: telemetryUsage},
 	{name: "_post-update", handler: runPostUpdate, help: "Usage: hunkyard _post-update --from VERSION\n\nFinish an update: run by the previous binary after the swap.", hidden: true},
 	{name: "_update-check", handler: runUpdateCheck, help: "Usage: hunkyard _update-check\n\nRefresh the cached latest-release check (started in the background).", hidden: true},
 	{name: "_release-info", handler: runReleaseInfo, help: "Usage: hunkyard _release-info\n\nPrint this binary's release.json.", hidden: true},
@@ -280,6 +281,7 @@ Setup and management:
   hunkyard stop --session ID          Stop an owned review daemon
   hunkyard cleanup --days N           Clean eligible old review files
   hunkyard config                    Inspect local configuration
+  hunkyard telemetry on|off|status|export  Opt-in local usage log
   hunkyard help COMMAND              Show command options
 
 Options:

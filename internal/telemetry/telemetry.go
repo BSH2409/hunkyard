@@ -51,14 +51,7 @@ var (
 // and is read once; the global config is re-checked at most every 5 seconds so
 // turning telemetry off reaches a long-running daemon.
 func Enabled() bool {
-	envOnce.Do(func() {
-		switch os.Getenv("HUNKYARD_TELEMETRY") {
-		case "1":
-			envSet, envEnabled = true, true
-		case "0":
-			envSet, envEnabled = true, false
-		}
-	})
+	readEnv()
 	if envSet {
 		return envEnabled
 	}
@@ -80,6 +73,17 @@ func Enabled() bool {
 	cfgState.exists, cfgState.mtime, cfgState.size = true, fi.ModTime(), fi.Size()
 	cfgState.enabled = readConfigSwitch(configPath())
 	return cfgState.enabled
+}
+
+func readEnv() {
+	envOnce.Do(func() {
+		switch os.Getenv("HUNKYARD_TELEMETRY") {
+		case "1":
+			envSet, envEnabled = true, true
+		case "0":
+			envSet, envEnabled = true, false
+		}
+	})
 }
 
 // readConfigSwitch parses only the telemetry key so a malformed or unrelated

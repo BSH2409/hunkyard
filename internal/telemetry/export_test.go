@@ -1,0 +1,186 @@
+package telemetry
+
+import (
+	"archive/tar"
+	"compress/gzip"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+	"time"
+)
+
+func fixedClock(t *testing.T, day string) {
+	t.Helper()
+	d, err := time.ParseInLocation(dateLayout, day, time.Local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = func() time.Time { return d.Add(12 * time.Hour) }
+}
+
+func writeDay(t *testing.T, name, content string) {
+	t.Helper()
+	if err := os.MkdirAll(Dir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(Dir(), name), []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func writeGzDay(t *testing.T, name, content string) {
+	t.Helper()
+	if err := os.MkdirAll(Dir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(filepath.Join(Dir(), name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := gzip.NewWriter(f)
+	zw.Write([]byte(content))
+	zw.Close()
+	f.Close()
+}
+
+func readBundle(t *testing.T, path string) map[string][]byte {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := tar.NewReader(zr)
+	out := map[string][]byte{}
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			return out
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(tr)
+		out[h.Name] = b
+	}
+}
+
+func TestExportBundle(t *testing.T) {
+	setup(t, "1")
+	fixedClock(t, "2026-12-05")
+	writeGzDay(t, "events-2026-11-20.jsonl.gz", `{"kind":"command"}`+"\n"+`{"kind":"review"}`+"\n")
+	writeDay(t, "events-2026-12-04.jsonl", `{"kind":"command"}`+"\n"+"not json\n"+`{"kind":"command"}`+"\n")
+	writeDay(t, "events-2026-12-05.jsonl", `{"kind":"review"}`+"\n")
+	out := filepath.Join(t.TempDir(), "bundle.tar.gz")
+
+	got, err := Export(out, 0)
+	if err != nil || got != out {
+		t.Fatalf("Export = %q, %v", got, err)
+	}
+	if fi, _ := os.Stat(out); runtimeUnix() && fi.Mode().Perm() != 0o600 {
+		t.Fatalf("mode = %v", fi.Mode())
+	}
+	entries := readBundle(t, out)
+	for _, name := range []string{"events-2026-11-20.jsonl.gz", "events-2026-12-04.jsonl", "events-2026-12-05.jsonl", "summary.json"} {
+		if _, ok := entries[name]; !ok {
+			t.Fatalf("missing %s in %v", name, keys(entries))
+		}
+	}
+	var sum struct {
+		Hunkyard, OS, Arch, Install, From, To string
+		Counts                                map[string]int
+	}
+	raw := map[string]any{}
+	json.Unmarshal(entries["summary.json"], &raw)
+	for _, k := range []string{"hunkyard", "os", "arch", "install", "from", "to", "counts"} {
+		if _, ok := raw[k]; !ok {
+			t.Fatalf("summary lacks %q: %s", k, entries["summary.json"])
+		}
+	}
+	json.Unmarshal(entries["summary.json"], &sum)
+	if sum.From != "2026-11-20" || sum.To != "2026-12-05" || !reflect.DeepEqual(sum.Counts, map[string]int{"command": 3, "review": 2}) {
+		t.Fatalf("summary = %+v", sum)
+	}
+
+	if _, err := Export(out, 1); err != nil {
+		t.Fatal(err)
+	}
+	entries = readBundle(t, out)
+	if len(entries) != 2 || entries["events-2026-12-05.jsonl"] == nil || entries["summary.json"] == nil {
+		t.Fatalf("--days 1 entries = %v", keys(entries))
+	}
+}
+
+func TestExportWhenOffStillExports(t *testing.T) {
+	setup(t, "0")
+	fixedClock(t, "2026-12-05")
+	writeDay(t, "events-2026-12-05.jsonl", `{"kind":"command"}`+"\n")
+	out := filepath.Join(t.TempDir(), "b.tar.gz")
+	if _, err := Export(out, 0); err != nil {
+		t.Fatal(err)
+	}
+	if readBundle(t, out)["events-2026-12-05.jsonl"] == nil {
+		t.Fatal("existing file not exported while off")
+	}
+}
+
+func TestStatus(t *testing.T) {
+	cfg := setup(t, "")
+	fixedClock(t, "2026-12-05")
+	if s := Status(); s.Enabled || s.Source != "default" || s.Files != 0 {
+		t.Fatalf("default = %+v", s)
+	}
+	os.WriteFile(cfg, []byte(`{"telemetry":true}`), 0o600)
+	writeDay(t, "events-2026-12-04.jsonl", "aaaa\n")
+	writeGzDay(t, "events-2026-11-01.jsonl.gz", "x")
+	resetForTest()
+	s := Status()
+	if !s.Enabled || s.Source != "config" || s.Files != 2 || s.Oldest != "2026-11-01" || s.Newest != "2026-12-04" || s.Dir != Dir() {
+		t.Fatalf("config = %+v", s)
+	}
+	setup(t, "0")
+	fixedClock(t, "2026-12-05")
+	if s := Status(); s.Enabled || s.Source != "env" {
+		t.Fatalf("env = %+v", s)
+	}
+}
+
+func TestSetEnabledInConfigKeepsKeysAndRefreshes(t *testing.T) {
+	setup(t, "")
+	home := os.Getenv("HOME")
+	cfg := filepath.Join(home, ".hunkyard.config.json")
+	configPath = func() string { return cfg }
+	os.WriteFile(cfg, []byte(`{"port":1234}`), 0o600)
+	if Enabled() {
+		t.Fatal("enabled before on")
+	}
+	if err := SetEnabledInConfig(true); err != nil {
+		t.Fatal(err)
+	}
+	if !Enabled() {
+		t.Fatal("cache not refreshed after on")
+	}
+	var m map[string]any
+	data, _ := os.ReadFile(cfg)
+	json.Unmarshal(data, &m)
+	if m["port"] != float64(1234) || m["telemetry"] != true {
+		t.Fatalf("config = %s", data)
+	}
+}
+
+func keys(m map[string][]byte) []string {
+	var k []string
+	for n := range m {
+		k = append(k, n)
+	}
+	return k
+}
+
+func runtimeUnix() bool { return filepath.Separator == '/' }
