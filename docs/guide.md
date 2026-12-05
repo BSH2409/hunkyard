@@ -596,7 +596,7 @@ Telemetry is off by default. When you turn it on, every Hunkyard process on your
 - Rule delivery: how many rules and estimated tokens each delivery sent, by layer and by pack.
 - Captures, guard checks, maintenance and polish runs, pack installs and updates, update checks, and review rounds and feedback waits (round number, file and comment counts, durations).
 - Errors, as a short fixed class such as `store_locked`, never the error text.
-- The Hunkyard version, how it was installed, the host (`claude` or `codex`) and the operating system.
+- The Hunkyard version, how it was installed and the host (`claude` or `codex`). An export's `summary.json` adds the operating system and architecture.
 
 **What is never recorded.** Prompt text, code, diffs, file contents, comment bodies, rule directives, file paths, branch names, repository names or URLs. Identifiers are hashed. A repository is its 12-character hash only, a session is the first 12 hex digits of the SHA-256 of the host's session ID, and a pack keeps its name only when it comes from `github.com/BSH2409/hunkyard-packs`; any other pack appears as `private-` plus a hash of its name. A test (`TestTelemetryNeverRecordsContent`) runs hooks, comments, pack installs and an export against marker text and fails if any of it reaches the files.
 

@@ -22,7 +22,7 @@ import (
 // export paths with marker text and checks that none of it, nor a repository
 // name, branch or path, reaches the telemetry folder or its export.
 func TestTelemetryNeverRecordsContent(t *testing.T) {
-	root := t.TempDir()
+	root := filepath.Join(t.TempDir(), "marker-root")
 	home := filepath.Join(root, "home")
 	prefs := filepath.Join(home, ".agents")
 	repo := filepath.Join(root, "acme-secret-repo")
@@ -104,8 +104,18 @@ func TestTelemetryNeverRecordsContent(t *testing.T) {
 
 	events, _ := telemetryLines(t, dir)
 	kinds := map[string]bool{}
+	hookEvents := map[string]bool{}
 	for _, ev := range events {
 		kinds[ev["kind"].(string)] = true
+		if ev["kind"] == "hook" {
+			name, _ := ev["event"].(string)
+			hookEvents[name] = true
+		}
+	}
+	for _, want := range []string{"SessionStart", "UserPromptSubmit", "PreToolUse"} {
+		if !hookEvents[want] {
+			t.Errorf("no hook event for %s (got %v)", want, hookEvents)
+		}
 	}
 	t.Logf("kinds: %v", kinds)
 	for _, want := range []string{"command", "hook", "delivery", "pack"} {
@@ -135,7 +145,7 @@ func TestTelemetryNeverRecordsContent(t *testing.T) {
 	if len(texts) < 2 {
 		t.Fatalf("nothing to check: %v", texts)
 	}
-	forbidden := []string{"acme-secret-repo", "acme-secret-org", "marker-branch", "MARKER_", "marker-pack", "marker-key", "marker-session", root, home, repo, filepath.Base(root)}
+	forbidden := []string{"acme-secret-repo", "acme-secret-org", "marker-branch", "MARKER_", "marker-pack", "marker-key", "marker-session", root, home, repo, "marker-root"}
 	for name, text := range texts {
 		for _, bad := range forbidden {
 			if strings.Contains(text, bad) {
