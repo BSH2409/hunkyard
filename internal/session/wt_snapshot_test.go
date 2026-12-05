@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -88,6 +89,45 @@ func TestSnapshotInvalidatesOnHeadAndIndex(t *testing.T) {
 	if len(after) != 0 {
 		t.Fatalf("changes after commit: %v", snapshotPaths(after))
 	}
+}
+
+func TestSnapshotKeyUsesGitIndexPath(t *testing.T) {
+	source := initTestRepo(t)
+	root := t.TempDir()
+	checkout := filepath.Join(root, "checkout with spaces")
+	gitT(t, root, "clone", source, checkout)
+	worktree := filepath.Join(root, "linked checkout")
+	gitT(t, checkout, "worktree", "add", "-b", "linked", worktree)
+	unborn := filepath.Join(root, "unborn checkout")
+	gitT(t, root, "init", unborn)
+
+	for _, dir := range []string{checkout, worktree, unborn} {
+		t.Run(filepath.Base(dir), func(t *testing.T) {
+			before := snapshotKey(&vcs.GitVCS{}, dir, "")
+			wantHead, err := vcs.RunGitInDir(dir, "rev-parse", "--verify", "HEAD")
+			if err != nil {
+				wantHead = ""
+			}
+			writeFile(t, filepath.Join(dir, "staged.go"), "package p\n")
+			gitT(t, dir, "add", "staged.go")
+			after := snapshotKey(&vcs.GitVCS{}, dir, "")
+			if after.head != strings.TrimSpace(wantHead) || after.index == "" || after.index == before.index {
+				t.Errorf("index change was not recognized: before %+v, after %+v, want HEAD %q", before, after, wantHead)
+			}
+		})
+	}
+
+	t.Run("index override", func(t *testing.T) {
+		t.Setenv("GIT_INDEX_FILE", filepath.Join(root, "alternate index"))
+		before := snapshotKey(&vcs.GitVCS{}, worktree, "")
+		if _, err := vcs.RunGitInDir(worktree, "add", "staged.go"); err != nil {
+			t.Fatal(err)
+		}
+		after := snapshotKey(&vcs.GitVCS{}, worktree, "")
+		if before.index != "" || after.index == "" {
+			t.Errorf("alternate index was not recognized: before %+v, after %+v", before, after)
+		}
+	})
 }
 
 func TestFreshSnapshotSeesReviewerEdit(t *testing.T) {

@@ -88,6 +88,12 @@ test('all modified question-mark chords are reserved', () => {
   assert.equal(shortcuts.isReservedBinding('Meta+Alt+Shift+/'), true);
 });
 
+test('number keys can be assigned to review shortcuts', () => {
+  const { shortcuts } = loadShortcuts();
+  assert.equal(shortcuts.setBinding('next_block', '1'), true);
+  assert.equal(shortcuts.getBinding('next_block'), '1');
+});
+
 test('two disabled shortcuts are not a conflict', () => {
   const { shortcuts } = loadShortcuts({ shortcuts: { next_block: '', previous_block: '' } });
   assert.equal(shortcuts.getBinding('next_block'), '');

@@ -90,10 +90,6 @@
         </svg>
       </button>
     </div>
-    <div class="scope-toggle hunkyard-story-view-toggle" id="storyViewToggle" style="display:none">
-      <button class="toggle-btn active" data-story-view="story" title="Show story view">Story</button>
-      <button class="toggle-btn" data-story-view="diff" title="Show diff view">Diff</button>
-    </div>
     <button class="btn btn-sm" id="diffToggle" style="display:none">Toggle Diff</button>
     <a class="theme-toggle" id="inboxLink" href="/inbox" target="_blank" rel="noopener" title="Review inbox: every review on this machine" aria-label="Review inbox">
       <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2.8 2.06A1.75 1.75 0 0 1 4.41 1h7.18c.7 0 1.333.417 1.61 1.06l2.74 6.395c.04.093.06.194.06.295v4.5A1.75 1.75 0 0 1 14.25 15H1.75A1.75 1.75 0 0 1 0 13.25v-4.5c0-.101.02-.202.06-.295Zm1.61.44a.25.25 0 0 0-.23.152L1.887 8H4.75a.75.75 0 0 1 .6.3L6.625 10h2.75l1.275-1.7a.75.75 0 0 1 .6-.3h2.863L11.82 2.652a.25.25 0 0 0-.23-.152Zm10.09 7h-2.875l-1.275 1.7a.75.75 0 0 1-.6.3h-3.5a.75.75 0 0 1-.6-.3L4.375 9.5H1.5v3.75c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25Z"/></svg>
@@ -177,16 +173,6 @@
 
     <div id="filesContainer">
       <div class="loading" style="padding: 40px; text-align: center; color: var(--hunkyard-editor-fg-muted);">Loading...</div>
-    </div>
-    <!-- Story mode root: rail + paginated pane. Hidden (display:none) unless
-         session.story is present; populated by app.js renderStory* functions. -->
-    <div id="storyRoot" class="hunkyard-story-root">
-      <nav class="hunkyard-story-rail" id="storyRail" aria-label="Story chapters"></nav>
-      <div class="sidebar-resize-handle hunkyard-story-rail-resizer" id="storyRailResizer" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize story chapter list" aria-valuenow="50" aria-valuemin="0" aria-valuemax="100"></div>
-      <div class="hunkyard-story-rail-scrim" id="storyRailScrim"></div>
-      <main class="hunkyard-story-pane" id="storyPane">
-        <div class="hunkyard-story-pane__inner" id="storyPaneInner"></div>
-      </main>
     </div>
   </div>
   <div class="sidebar-resize-handle" id="commentsPanelResizer" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize comments panel" aria-valuenow="50" aria-valuemin="0" aria-valuemax="100"></div>

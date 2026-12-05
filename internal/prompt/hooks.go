@@ -5,7 +5,6 @@ import "strings"
 const (
 	HookFinishUnresolved = "on_finish_unresolved"
 	HookFinishApproved   = "on_finish_approved"
-	HookStoryGenerate    = "on_story_generate"
 )
 
 // PromptMode maps a session to the user-facing hook mode suffix.

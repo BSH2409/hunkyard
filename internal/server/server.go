@@ -66,6 +66,8 @@ type Server struct {
 	ownerReviewID       string
 	ownerGeneration     string
 	reviewMu            sync.Mutex
+	publishedBaselineMu sync.Mutex
+	publishedBaseline   publishedBaseline
 	session             atomic.Pointer[Session]
 	mux                 *http.ServeMux
 	assets              fs.FS
@@ -226,8 +228,8 @@ func NewServer(session *Session, frontendFS embed.FS, author string, currentVers
 	mux.HandleFunc("/api/comments", s.withReady(s.handleReviewComments))
 	mux.HandleFunc("/api/review-comment/", s.withReady(s.handleReviewCommentByID))
 	mux.HandleFunc("/api/files/list", s.withReady(s.handleFilesList))
+	mux.HandleFunc("/api/files/search-data", s.withReady(s.handleSearchData))
 	mux.HandleFunc("/api/files/comments", s.withReady(s.handleAllFileComments))
-	mux.HandleFunc("/api/story", s.withReady(s.handleStory))
 
 	// File-scoped endpoints (use ?path= query param)
 	mux.HandleFunc("/api/file", s.withReady(s.handleFile))
@@ -984,15 +986,10 @@ func (s *Server) handleFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	snapshot, ok := s.session.Load().GetFileSnapshot(path)
+	snapshot, ok := currentFileSnapshot(s.session.Load(), path)
 	if !ok {
-		// File not in session (e.g. scoped view showing a file added after startup).
-		// Try to serve it directly from disk.
-		snapshot, ok = s.session.Load().GetFileSnapshotFromDisk(path)
-		if !ok {
-			http.Error(w, "File not found", http.StatusNotFound)
-			return
-		}
+		http.Error(w, "File not found", http.StatusNotFound)
+		return
 	}
 	writeJSON(w, snapshot)
 }
@@ -1063,25 +1060,15 @@ func (s *Server) handleFileDiff(w http.ResponseWriter, r *http.Request) {
 	if served := serveFileDiffAtRound(w, r, sess, path); served {
 		return
 	}
-	scope := r.URL.Query().Get("scope")
-	commit := r.URL.Query().Get("commit")
-	if !session.ValidCommitSelection(commit) {
+	comparison := fileComparisonFromRequest(r)
+	if !session.ValidCommitSelection(comparison.commit) {
 		http.Error(w, "Bad request: commit must be a SHA or a SHA range", http.StatusBadRequest)
 		return
 	}
-	ignoreWS := r.URL.Query().Get("w") == "1"
-	fullDiff, ok := sess.GetFileDiffSnapshotScoped(path, scope, commit, ignoreWS)
+	fullDiff, ok := s.fileDiffForComparison(sess, path, comparison)
 	if !ok {
 		http.Error(w, "File not found", http.StatusNotFound)
 		return
-	}
-	if r.URL.Query().Get("since") == "published" {
-		if sincePublishedComparisonSupported(sess, scope, commit) {
-			s.serveSinceDiff(w, sess, path, fullDiff)
-			return
-		}
-		fullDiff["since_unavailable"] = true
-		fullDiff["since_unavailable_reason"] = "unsupported_comparison"
 	}
 	writeJSON(w, fullDiff)
 }

@@ -281,13 +281,10 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		injected := state.InjectedRuleIDs
 		turnDigest := ""
 		var baseline []string
-		for _, g := range s.loadGuards() {
-			if g.Kind == "diff_check" {
-				turnDigest = workingDiffDigest(cwd)
-				for _, line := range addedLines(cwd) {
-					baseline = append(baseline, line.key())
-				}
-				break
+		if len(s.diffChecksFor(repo)) != 0 {
+			turnDigest = workingDiffDigest(cwd)
+			for _, line := range addedLines(cwd) {
+				baseline = append(baseline, line.key())
 			}
 		}
 		_ = s.updateSession(session, func(stored *sessionState) {

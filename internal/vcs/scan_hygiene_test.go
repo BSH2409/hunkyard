@@ -57,7 +57,7 @@ func TestChangedFilesListsUntrackedOnce(t *testing.T) {
 
 	selected := (&GitVCS{}).ForPaths([]string{"src", "newdir"})
 	calls := countGit(t)
-	all, err := changedFilesOnDefaultInDir(dir)
+	all, err := workingTreeChangesAgainstHEAD(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestFilterAttributeOnUntrackedFileStillRejected(t *testing.T) {
 	gitT(t, dir, "commit", "-qm", "attributes")
 	writeFile(t, filepath.Join(dir, "big.lfs"), "binary-ish\n")
 	var filterErr *UnsupportedFilterError
-	if _, err := changedFilesOnDefaultInDir(dir); !errors.As(err, &filterErr) {
+	if _, err := workingTreeChangesAgainstHEAD(dir); !errors.As(err, &filterErr) {
 		t.Fatalf("unselected listing: want UnsupportedFilterError, got %v", err)
 	}
 	if _, err := (&GitVCS{}).ForPaths([]string{"big.lfs"}).selectedChanges(dir, "HEAD", "all"); !errors.As(err, &filterErr) {

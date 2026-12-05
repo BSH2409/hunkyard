@@ -11,12 +11,10 @@ Prompt hooks are **templates** (Go `text/template`), not shell commands. They fe
 | `on_finish_unresolved` | Finish review with open comments (fallback for all modes) |
 | `on_finish_unresolved:files` | Unresolved finish - single-file or plan review |
 | `on_finish_unresolved:diff` | Unresolved finish - branch / PR / range review |
-| `on_finish_unresolved:story` | Unresolved finish - branch / PR / range review with story mode present |
 | `on_finish_unresolved:live` | Unresolved finish - live URL review |
 | `on_finish_unresolved:preview` | Unresolved finish - static HTML preview |
 | `on_finish_approved` | Approve with zero unresolved comments (fallback) |
-| `on_finish_approved:files` / `:diff` / `:story` / `:live` / `:preview` | Mode-specific approve hooks |
-| `on_story_generate` | Before `hunkyard story` builds the prompt sent to `agent_cmd` to author a story, and when `hunkyard story --guide` resolves the guide to print |
+| `on_finish_approved:files` / `:diff` / `:live` / `:preview` | Mode-specific approve hooks |
 
 Resolution order for e.g. `on_finish_unresolved` in a PR review:
 
@@ -24,20 +22,6 @@ Resolution order for e.g. `on_finish_unresolved` in a PR review:
 2. `on_finish_unresolved` (fallback)
 
 Internally, git branch/PR/range reviews use mode `diff`; plan and file-based reviews use `files`.
-
-When a diff review has a saved story, finish prompts use mode `story`, not
-`diff`. Story finish resolution is intentionally different:
-
-1. `on_finish_unresolved:story` (if set)
-2. Stock Hunkyard `on_finish_unresolved.story.md`
-3. `on_finish_unresolved` (fallback)
-4. Stock Hunkyard `on_finish_unresolved.md`
-
-The same order applies to `on_finish_approved:story`. Hunkyard does not fall back
-from story mode to `:diff`, because story mode is a generated editorial view
-over the diff and needs different agent instructions.
-
-`on_story_generate` has **no `:mode` split** - `hunkyard story` only operates on diff scopes (git / `--pr` / `--range`), so there's nothing to disambiguate. See [Story generation prompt](#story-generation-prompt-on_story_generate) below.
 
 ## Configuration
 
@@ -54,9 +38,6 @@ over the diff and needs different agent instructions.
 4. **Global** conventional file under `~/.hunkyard/prompts/` (same naming)
 5. **Stock Hunkyard** built-in defaults (when nothing above matches)
 
-Story mode is the exception: project/global `:story` overrides are checked
-first, then Hunkyard's stock story template is used before generic user prompts.
-
 Config `file:` paths and conventional filenames both use `.` instead of `:` for mode suffixes (`on_finish_unresolved:diff` → `on_finish_unresolved.diff.md`).
 
 You do **not** need a `prompts` map entry when the file already lives at the conventional path. Install stock templates the same way as agent integrations:
@@ -72,7 +53,6 @@ Explicit `prompts` config still wins over conventional files and is useful for n
 | ---------- | -------------------- |
 | `on_finish_unresolved` | `.hunkyard/prompts/on_finish_unresolved.md` |
 | `on_finish_unresolved:diff` | `.hunkyard/prompts/on_finish_unresolved.diff.md` |
-| `on_finish_unresolved:story` | `.hunkyard/prompts/on_finish_unresolved.story.md` |
 | `on_finish_approved` | `.hunkyard/prompts/on_finish_approved.md` |
 | `on_finish_approved:files` | `.hunkyard/prompts/on_finish_approved.files.md` |
 
@@ -85,10 +65,7 @@ Config keys use `:` for mode suffixes; filenames use `.` instead (e.g. `on_finis
 | Path | Purpose |
 | ---- | ------- |
 | [`integrations/prompts/on_finish_approved.md`](../integrations/prompts/on_finish_approved.md) | Stock approve message |
-| [`integrations/prompts/on_finish_approved.story.md`](../integrations/prompts/on_finish_approved.story.md) | Stock story-mode approve message |
 | [`integrations/prompts/on_finish_unresolved.md`](../integrations/prompts/on_finish_unresolved.md) | Stock unresolved finish (count, embedded comments, actions, reconnect) |
-| [`integrations/prompts/on_finish_unresolved.story.md`](../integrations/prompts/on_finish_unresolved.story.md) | Stock story-mode unresolved finish with instructions to edit source files, not saved story JSON |
-| [`integrations/prompts/on_story_generate.md`](../integrations/prompts/on_story_generate.md) | Stock story authoring guide - the **entire** prompt sent to `agent_cmd` for `hunkyard story`, principles + JSON shape included |
 | [`integrations/prompts/examples/`](../integrations/prompts/examples/) | Optional playbooks (large-PR batching, AGENTS.md extraction, etc.) |
 
 Copy the defaults with `cd ~ && hunkyard install prompts` (global) or `hunkyard install prompts` from your repo root, wire them in `.hunkyard.config.json` if you use non-standard paths, and customize from there.
@@ -97,10 +74,9 @@ Copy the defaults with `cd ~ && hunkyard install prompts` (global) or `hunkyard 
 
 | Command | Copies |
 | ------- | ------ |
-| `hunkyard install prompts` | `on_finish_approved.md` + `on_finish_approved.story.md` + `on_finish_unresolved.md` + `on_finish_unresolved.story.md` |
-| `hunkyard install story-prompts` | `on_story_generate.md` |
+| `hunkyard install prompts` | `on_finish_approved.md` + `on_finish_unresolved.md` |
 
-Both follow the same global-vs-project rule: run from `$HOME` to install to
+Run from `$HOME` to install to
 `~/.hunkyard/prompts/`, or from a repo root to install to `.hunkyard/prompts/`. Pass
 `--force` to overwrite an existing file.
 
@@ -150,70 +126,6 @@ Templates receive these variables (snake_case in templates):
 
 **Conditionals:** [Go `text/template` syntax](https://pkg.go.dev/text/template), e.g. `{{if gt .unresolved_count 10}}…{{else}}…{{end}}`.
 
-## Story generation prompt (`on_story_generate`)
-
-`hunkyard story` groups a diff's changed hunks into editorial chapters (see
-`hunkyard story --help`). Before it execs `agent_cmd` to author that story - and
-whenever `hunkyard story --guide` resolves the guide to print - it renders the
-`on_story_generate` hook through the **same 5-level precedence** as the
-finish hooks above, minus the `:mode` split (story is diff-scoped only):
-
-1. Project `.hunkyard.config.json` `prompts.on_story_generate`
-2. Global `~/.hunkyard.config.json` `prompts.on_story_generate`
-3. Project `.hunkyard/prompts/on_story_generate.md`
-4. Global `~/.hunkyard/prompts/on_story_generate.md`
-5. Stock template ([`integrations/prompts/on_story_generate.md`](../integrations/prompts/on_story_generate.md))
-
-Project-level overrides go through the same [project prompt trust](#project-prompt-trust) mechanism as `on_finish_*` - an untrusted project's `on_story_generate` override is ignored (falls through to global/stock) until you trust it.
-
-**Override semantics are replace, not append.** Whichever level resolves
-becomes the entire prompt sent to `agent_cmd` - there's no `{{.story_guide_md}}`
-indirection to a separate file, and no "keep hunkyard's constraints" hybrid.
-If you override `on_story_generate`, you own the whole authoring guide,
-including the JSON-shape instructions the agent needs to produce a story
-hunkyard can ingest.
-
-Install the stock template with `hunkyard install story-prompts` (see
-[Install command](#install-command) below), then edit
-`.hunkyard/prompts/on_story_generate.md` or `~/.hunkyard/prompts/on_story_generate.md`
-directly.
-
-### Story template variables
-
-In addition to the shared variables above (`{{.session_key}}`,
-`{{.review_path}}`), `on_story_generate` receives:
-
-| Variable | Description |
-| -------- | ----------- |
-| `{{.prep_path}}` | Path to the prep file on disk (full, untrimmed hunks with `(file_path, old_start)` ids). The prompt instructs the agent to **read this file** - the diff is never inlined into the prompt. |
-| `{{.story_schema_json}}` | JSON shape the agent must emit (`prologue`, `chapters`, `support` only - `hunkyard story` fills in `version`, `generated_at`, `base_sha`, `head_sha`, `scope_fingerprint`, `coverage` after ingest) |
-| `{{.commit_messages}}` | `git log --oneline`-style commit messages over the diff scope |
-| `{{.diff_scope_kind}}` | `"committed"` or `"workingTree"` |
-| `{{.base_sha}}` / `{{.head_sha}}` / `{{.merge_base_sha}}` | SHAs for the diff scope (PR / range reviews) |
-| `{{.pr_number}}` / `{{.pr_url}}` / `{{.pr_title}}` / `{{.pr_body}}` | PR-mode variables |
-
-### `agent_cmd` must be an agentic CLI
-
-`hunkyard story` reuses the existing `agent_cmd` config key (global-only, see
-[Send to agent](../README.md#send-to-agent-experimental)) - there is no
-separate story-specific LLM config. The prompt is **by reference**: it never
-inlines the diff, it tells the agent to read `{{.prep_path}}`. This means
-`agent_cmd` must be an agentic CLI with filesystem access that can read a
-file from the prompt and write JSON to stdout - e.g. `claude -p` or
-`codex exec`. A bare completion-API pipe (curl to a chat endpoint with no
-tool access) was never supported for `agent_cmd`, including for the existing
-"Send to agent" comment-reply feature this reuses.
-
-### `hunkyard story --guide` output
-
-`hunkyard story --guide` prints the resolved `on_story_generate` template body,
-then `\n\n---\n\n`, then the JSON schema in a ```` ```json ```` fenced block,
-and exits 0. This lets a skill-less agent (or a human) pipe it directly:
-`hunkyard story --guide | less`, or extract the schema with a fence-aware tool.
-It always re-resolves at runtime, so a customized template take effect
-immediately - the `/hunkyard-story` skill deliberately calls `hunkyard story --guide`
-rather than embedding a copy of the stock guide in its own skill body.
-
 ## Project prompt trust
 
 Project-level prompts are treated like untrusted `AGENTS.md` until you confirm them.
@@ -262,6 +174,4 @@ Custom templates choose what to include. Omit `{{.comments_unresolved_json}}` / 
 ## See also
 
 - [Configuration](../README.md#configuration) - `hunkyard config --generate`, global vs project keys
-- [Story mode](story-mode.md) - feature overview, manual story authoring, and custom story prompts
 - [hunkyard skill](../integrations/) - how agents consume finish JSON
-- [hunkyard-story skill](../integrations/claude-code/skills/hunkyard-story/SKILL.md) - the thin shim that invokes `hunkyard story --guide` / `--prep` / `--story-file`

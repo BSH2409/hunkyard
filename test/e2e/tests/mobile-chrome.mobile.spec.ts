@@ -17,8 +17,6 @@ test.describe('Mobile chrome layout (F1)', () => {
     // mobile breakpoint uses !important to win.
     await expect(page.locator('#branchContext')).toBeHidden();
     await expect(page.locator('#diffModeToggle')).toBeHidden();
-    // #scopeToggle specifically: the story Diff/Story toggle (#storyViewToggle)
-    // reuses the .scope-toggle pill styling, so the bare class matches two.
     await expect(page.locator('#scopeToggle')).toBeHidden();
 
     await expect(page.locator('#mobileFilePickerBar')).toBeVisible();

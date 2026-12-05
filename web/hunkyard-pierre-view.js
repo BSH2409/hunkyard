@@ -27,7 +27,7 @@
     var P = opts.pierre;
     var root = opts.root;
     var versions = new Map();          // path → item version
-    var stubs = new Set();             // paths rendered as line-count stubs
+    var stubs = new Map();             // path → placeholder annotation kind
     var hydrating = new Map();         // path → Promise
     var hydrateQueue = [];
     var elements = new Map();          // "kind:id" → HTMLElement (annotation cache)
@@ -93,7 +93,7 @@
     // CodeView estimates off-screen height from lines, not annotation DOM.
     // Keep this adapter until unloaded items support explicit size estimates.
     function stubDiffFor(file) {
-      var n = adapter.estimatedLineCount(file), p = file.path;
+      var n = adapter.placeholderLineCount(file), p = file.path;
       return memoParsed(p, ['stub', p, n], function(k) {
         var patch = 'diff --git a/' + p + ' b/' + p + '\n--- a/' + p + '\n+++ b/' + p +
           '\n@@ -1,' + n + ' +1,' + n + ' @@\n' + ' \n'.repeat(n);
@@ -102,21 +102,24 @@
     }
 
     function itemFor(file) {
-      var isStub = !!file.lazy;
-      if (isStub) stubs.add(file.path); else stubs.delete(file.path);
-      if (isStub) return {
-        id: file.path, type: 'diff', fileDiff: stubDiffFor(file),
-        annotations: [{ side: 'additions', lineNumber: 0, metadata: metadataFor('loading', file.path) }],
-        collapsed: !!file.collapsed, version: nextVersion(file.path),
-      };
+      if (file.lazy) {
+        var kind = file.loadFailed ? 'load-error' : 'loading';
+        stubs.set(file.path, kind);
+        return {
+          id: file.path, type: 'diff', fileDiff: stubDiffFor(file),
+          annotations: [{ side: 'additions', lineNumber: 0, metadata: metadataFor(kind, file.path) }],
+          collapsed: !!file.collapsed, version: nextVersion(file.path),
+        };
+      }
+      stubs.delete(file.path);
       // Markdown "Document" view in git mode: an empty file item whose
       // file-level annotation is Hunkyard's rendered document (see app.js
       // buildPierreDocument). Pierre still owns header, collapse and scroll.
-      if (!isStub && opts.isDocumentView && opts.isDocumentView(file)) {
+      if (opts.isDocumentView && opts.isDocumentView(file)) {
         return fileItem(file, emptyContents(file.path));
       }
       // Files-mode code file: the whole file, comments per line.
-      if (!isStub && opts.isFileView && opts.isFileView(file)) {
+      if (opts.isFileView && opts.isFileView(file)) {
         return fileItem(file, memoParsed(file.path, ['file', file.path, file.content || ''], function(k) { return adapter.buildFileContents(P, file, k); }));
       }
       return {
@@ -307,7 +310,7 @@
       var rendered = viewer.getRenderedItems();
       for (var i = 0; i < rendered.length; i++) {
         var path = rendered[i].id;
-        if (stubs.has(path) && !hydrating.has(path)) hydrateQueue.push(path), hydrating.set(path, null);
+        if (stubs.get(path) === 'loading' && !hydrating.has(path)) hydrateQueue.push(path), hydrating.set(path, null);
       }
       pumpHydration();
     }
@@ -350,6 +353,7 @@
       // Loads started for the previous generation are dropped when they land;
       // forget them so hydrateVisible below starts fresh ones.
       hydrating.clear();
+      stubs.clear();
       hydrateQueue.length = 0;
       // A full render follows a reload, round or view toggle: rebuild
       // annotations from the current model, except open forms (they hold
@@ -388,8 +392,9 @@
     }
 
     // Make sure a file's real diff is loaded (for jumps to lazy files).
-    function ensureLoaded(path) {
-      return stubs.has(path) ? hydrate(path) : Promise.resolve();
+    function ensureLoaded(path, retry = false) {
+      var kind = stubs.get(path);
+      return (kind === 'loading' || kind === 'load-error' && retry) ? hydrate(path) : Promise.resolve();
     }
 
     function scrollToFile(path, align) {

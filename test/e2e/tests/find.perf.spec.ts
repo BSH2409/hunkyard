@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { loadPage, clearAllComments, revealFile, diffLine } from './helpers';
+import { loadPage, clearAllComments, countRequests, revealFile, diffLine } from './helpers';
 
 // Find in diff. The review list is virtualized and files past the
 // eager limit (25) load lazily, so the browser's own find misses most of the
@@ -38,6 +38,9 @@ test.beforeEach(async ({ request }) => {
 
 test('finds and reveals a match in a lazy, off-screen file', async ({ page }) => {
   await loadPage(page);
+  const contentRequests = countRequests(page, '/api/file');
+  const diffRequests = countRequests(page, '/api/file/diff');
+  const searchRequests = countRequests(page, '/api/files/search-data');
   await openFind(page);
   await input(page).fill('Goodbye287()');
 
@@ -46,6 +49,10 @@ test('finds and reveals a match in a lazy, off-screen file', async ({ page }) =>
     path: 'file287.go', text: 'Goodbye287()', visible: true,
   });
   await expect(page.locator('.tree-file[data-tree-path="file287.go"]')).toHaveClass(/active/);
+  expect(contentRequests.n).toBeLessThan(10);
+  expect(diffRequests.n).toBeLessThan(10);
+  expect(searchRequests.n).toBeGreaterThan(0);
+  expect(searchRequests.n).toBeLessThanOrEqual(20);
 });
 
 test('Esc closes the bar, clears highlights and stays put', async ({ page }) => {
@@ -66,6 +73,30 @@ test('Esc closes the bar, clears highlights and stays put', async ({ page }) => 
   }));
   expect(scrolled).toBe(false);
   expect(await page.evaluate(() => CSS.highlights.has('hunkyard-find') || CSS.highlights.has('hunkyard-find-current'))).toBe(false);
+});
+
+test('closing Find cancels an off-screen search batch', async ({ page }) => {
+  await loadPage(page);
+  const endpoint = /\/api\/files\/search-data\?/;
+  let release: () => void = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route(endpoint, async route => {
+    await held;
+    await route.continue().catch(() => {});
+  });
+  try {
+    await openFind(page);
+    const started = page.waitForRequest(endpoint);
+    const failed = page.waitForEvent('requestfailed', request => endpoint.test(request.url()));
+    await input(page).fill('Goodbye287()');
+    await started;
+    await page.keyboard.press('Escape');
+    await expect(bar(page)).toBeHidden();
+    release();
+    expect((await failed).failure()?.errorText).toContain('ERR_ABORTED');
+  } finally {
+    release();
+  }
 });
 
 test('collapsed files are not searched', async ({ page }) => {

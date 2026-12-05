@@ -2,6 +2,7 @@ package preferences
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,12 +37,19 @@ type diffCheckBinding struct {
 // diffChecksFor returns the diff_check guards whose rule is active and
 // applies to repoKey (global rules always do).
 func (s *Store) diffChecksFor(repoKey string) []diffCheckBinding {
+	guards := slices.DeleteFunc(s.loadGuards(), func(g guard) bool {
+		return g.Kind != "diff_check" || len(g.Patterns) == 0 || diffChecks[g.Patterns[0]] == nil
+	})
+	if len(guards) == 0 {
+		return nil
+	}
+	current, err := s.loadCurrent()
+	if err != nil || current == nil {
+		return nil
+	}
 	var checks []diffCheckBinding
-	for _, g := range s.loadGuards() {
-		if g.Kind != "diff_check" || len(g.Patterns) == 0 || diffChecks[g.Patterns[0]] == nil {
-			continue
-		}
-		r := s.activeRule(g.RuleID)
+	for _, g := range guards {
+		r := current.findActiveRule(g.RuleID)
 		if r == nil {
 			continue
 		}
@@ -57,7 +65,10 @@ func (s *Store) diffChecksFor(repoKey string) []diffCheckBinding {
 // DiffFindings runs every applicable diff_check guard over lines, file by
 // file.
 func (s *Store) DiffFindings(repoKey string, lines []AddedLine) []DiffFinding {
-	checks := s.diffChecksFor(repoKey)
+	return diffFindings(s.diffChecksFor(repoKey), lines)
+}
+
+func diffFindings(checks []diffCheckBinding, lines []AddedLine) []DiffFinding {
 	if len(checks) == 0 {
 		return nil
 	}
@@ -104,7 +115,7 @@ func (s *Store) RecordRuleVerdict(ruleID, repoKey, verdict string) error {
 	if kind == "" {
 		return fmt.Errorf("unknown verdict %q", verdict)
 	}
-	if s.activeRule(ruleID) == nil {
+	if s.loadActiveRule(ruleID) == nil {
 		return fmt.Errorf("unknown or inactive rule")
 	}
 	return s.recordActivity(ActivityEvent{Kind: kind, RuleID: ruleID, RepoKey: repoKey, Detail: "review " + verdict + " a rule finding"})

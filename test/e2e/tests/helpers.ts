@@ -589,8 +589,8 @@ export async function getMdPath(request: APIRequestContext): Promise<string> {
  * line or rendered document). Counting cards is not enough: a card placed
  * below a long document, or at a wrong scroll offset, still counts.
  *
- * `scope` holds the file-level threads and form (a Pierre item, or a story
- * file group); `content` is the file's first visible line or document.
+ * `scope` holds the Pierre item with its file-level threads and form.
+ * `content` is the file's first visible line or document.
  */
 export async function submitFileLevelComment(
   page: Page,
@@ -622,7 +622,7 @@ export async function submitFileLevelComment(
     return !!c && !!t && c.y + c.height <= t.y + 1;
   }, { message: 'file-level card should sit above the file content' }).toBe(true);
   const gaps = await card.evaluate(el => {
-    const item = el.closest('.pierre-file-level, .file-comments > *')!;
+    const item = el.closest('.pierre-file-level')!;
     // Files-mode source centers its whole panel; its cards fill that panel.
     // Measure the inset against the file, rather than the annotation cell.
     const area = item.closest('diffs-container[data-hunkyard-file-view]') || item.parentElement!;
@@ -631,9 +631,7 @@ export async function submitFileLevelComment(
     const r = el.getBoundingClientRect();
     return {
       // Pierre diffs (not documents, placeholders or files-mode source).
-      diff: item.matches('.pierre-file-level') && !item.closest('[data-hunkyard-document], [data-hunkyard-file-view]'),
-      // Story chapters: file-level threads sit above the diff, outside Pierre.
-      story: item.matches('.file-comments > *'),
+      diff: !item.closest('[data-hunkyard-document], [data-hunkyard-file-view]'),
       left: r.left - (a.left + parseFloat(cs.paddingLeft)),
       right: (a.right - parseFloat(cs.paddingRight)) - r.right,
       outer: r.left - a.left,
@@ -642,10 +640,6 @@ export async function submitFileLevelComment(
   if (gaps.diff) {
     // Diffs: starts at the code column, like line comments.
     expect(Math.abs(gaps.outer), 'file-level card starts at the code column').toBeLessThan(1);
-  } else if (gaps.story) {
-    // Story diffs: left-aligned at the container's 16px inset.
-    expect(Math.abs(gaps.left), 'story file-level card is left-aligned').toBeLessThan(1);
-    expect(gaps.outer, 'story file-level card has a left margin').toBeGreaterThanOrEqual(12);
   } else {
     // Documents and files-mode source: centered, with margin on each side.
     expect(Math.abs(gaps.left - gaps.right), 'file-level card is centered').toBeLessThan(2);

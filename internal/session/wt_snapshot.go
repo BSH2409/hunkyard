@@ -48,15 +48,20 @@ func snapshotKey(vc vcs.VCS, root, baseRef string) wtSnapshotKey {
 	if vc == nil || vc.Name() != "git" || root == "" {
 		return key
 	}
-	out, err := vcs.RunGitInDir(root, "rev-parse", "--absolute-git-dir", "HEAD")
-	lines := strings.Fields(out)
-	if len(lines) == 0 {
+	out, err := vcs.RunGitInDir(root, "rev-parse", "--git-path", "index", "HEAD")
+	out = strings.TrimSuffix(out, "\n")
+	lineBreak := strings.LastIndexByte(out, '\n')
+	if lineBreak < 0 {
 		return key
 	}
-	if err == nil && len(lines) > 1 {
-		key.head = lines[1]
+	indexPath, head := out[:lineBreak], out[lineBreak+1:]
+	if !filepath.IsAbs(indexPath) {
+		indexPath = filepath.Join(root, indexPath)
 	}
-	if info, statErr := os.Stat(filepath.Join(lines[0], "index")); statErr == nil {
+	if err == nil {
+		key.head = head
+	}
+	if info, statErr := os.Stat(indexPath); statErr == nil {
 		key.index = strconv.FormatInt(info.ModTime().UnixNano(), 10) + ":" + strconv.FormatInt(info.Size(), 10)
 	}
 	return key
@@ -117,7 +122,7 @@ func readWorkingTree(vc vcs.VCS, root, baseRef string, key wtSnapshotKey) (*wtSn
 		snap.changesKnown = true
 		return snap, nil
 	}
-	changes, err := vc.ChangedFilesOnDefaultInDir(root)
+	changes, err := vc.WorkingTreeChangesAgainstHEAD(root)
 	if err != nil {
 		return nil, err
 	}

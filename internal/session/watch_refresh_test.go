@@ -32,7 +32,7 @@ type fakeWatchVCS struct {
 func (f *fakeWatchVCS) CurrentBranch() string { return f.currentBranch }
 func (f *fakeWatchVCS) DefaultBranch() string { return f.defaultBranch }
 
-func (f *fakeWatchVCS) ChangedFilesOnDefaultInDir(_ string) ([]vcs.FileChange, error) {
+func (f *fakeWatchVCS) WorkingTreeChangesAgainstHEAD(_ string) ([]vcs.FileChange, error) {
 	atomic.AddInt32(&f.changedFlsCalls, 1)
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -77,7 +77,36 @@ func newWatchSession(t *testing.T, v *fakeWatchVCS) *Session {
 	}
 }
 
-func TestRefreshDiffs_SkipsDeletedAndLazyFiles(t *testing.T) {
+func TestRoundCompleteRefreshesDeletedFile(t *testing.T) {
+	dir := initTestRepo(t)
+	t.Chdir(dir)
+	setHome(t, t.TempDir())
+	writeFile(t, filepath.Join(dir, "sample.go"), "package sample\n\nvar count = 1\n")
+	gitT(t, dir, "add", "sample.go")
+	gitT(t, dir, "commit", "-m", "add sample")
+	gitT(t, dir, "checkout", "-b", "feature")
+	writeFile(t, filepath.Join(dir, "sample.go"), "package sample\n\nvar count = 2\n")
+
+	s, err := NewGitSession(&vcs.GitVCS{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.QuiesceForTest)
+	if err := os.Remove(filepath.Join(dir, "sample.go")); err != nil {
+		t.Fatal(err)
+	}
+	s.handleRoundCompleteGit()
+
+	file := s.Files[0]
+	if file.Status != "deleted" || file.Content != "" || file.FileHash != fileHash(nil) {
+		t.Errorf("expected deleted file with empty current content, got status %q and content %q", file.Status, file.Content)
+	}
+	if len(file.DiffHunks) != 1 || file.DiffHunks[0].OldCount != 3 || file.DiffHunks[0].NewCount != 0 {
+		t.Fatalf("expected the three-line deletion, got %+v", file.DiffHunks)
+	}
+}
+
+func TestRefreshDiffs_RefreshesDeletedAndSkipsLazyFiles(t *testing.T) {
 	v := &fakeWatchVCS{
 		currentBranch: "feature",
 		defaultBranch: "main",
@@ -103,8 +132,8 @@ func TestRefreshDiffs_SkipsDeletedAndLazyFiles(t *testing.T) {
 				t.Errorf("keep.go: want 1 hunk, got %d", len(f.DiffHunks))
 			}
 		case "gone.go":
-			if f.DiffHunks != nil {
-				t.Errorf("gone.go: should be skipped, got %v", f.DiffHunks)
+			if len(f.DiffHunks) != 1 {
+				t.Errorf("gone.go: want 1 hunk, got %v", f.DiffHunks)
 			}
 		case "lazy.go":
 			if f.DiffHunks != nil {
@@ -117,8 +146,8 @@ func TestRefreshDiffs_SkipsDeletedAndLazyFiles(t *testing.T) {
 			}
 		}
 	}
-	if got := atomic.LoadInt32(&v.diffCalls); got != 1 {
-		t.Errorf("FileDiffUnified called %d times, want 1 (only keep.go)", got)
+	if got := atomic.LoadInt32(&v.diffCalls); got != 2 {
+		t.Errorf("FileDiffUnified called %d times, want 2", got)
 	}
 }
 

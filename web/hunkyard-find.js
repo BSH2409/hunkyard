@@ -14,6 +14,7 @@
   const HIGHLIGHT_ALL = 'hunkyard-find';
   const HIGHLIGHT_CURRENT = 'hunkyard-find-current';
   const MAX_MATCHES = 10000;
+  const SEARCH_BATCH_SIZE = 16;
 
   // Styles injected into Pierre's shadow roots (append to unsafeCSS).
   const UNSAFE_CSS =
@@ -139,6 +140,7 @@
     let open = false;
     let revealSeq = 0;
     let loadRun = null;
+    let searchIncomplete = false;
     let matchedRows = new Set();
     let returnFocus = null;
     let startPath = null; // file the current query started from
@@ -163,6 +165,7 @@
       if (!query) count.textContent = '';
       else if (matches.length === 0) count.textContent = loadRun ? 'Searching…' : 'No results';
       else count.textContent = (current + 1) + ' of ' + matches.length + (matches.length >= MAX_MATCHES ? '+' : '') + (loadRun ? '…' : '');
+      if (query && searchIncomplete && !loadRun) count.textContent += ' (incomplete)';
       bar.classList.toggle('hunkyard-find-empty', !!query && matches.length === 0 && !loadRun);
     }
 
@@ -231,40 +234,53 @@
       syncHighlights();
     }
 
-    // Lazy files have no rows until loaded. Load them in the background
-    // while the bar is open and fold their matches in as they land. One run
-    // at a time; each step takes the next lazy file from the current list,
-    // so a reload (new round, scope change) is picked up by the same run.
+    function stopLoading() {
+      if (!loadRun) return;
+      loadRun.controller.abort();
+      clearTimeout(loadRun.updateTimer);
+      loadRun = null;
+    }
+
+    function refreshMatches() {
+      const hadCurrent = current >= 0;
+      search(true);
+      if (!hadCurrent && matches.length) go(0);
+    }
+
     function loadPending() {
-      if (loadRun || !opts.files().some(opts.isPending)) return;
-      const tried = new Set();
-      let researchQueued = false;
-      const research = function() {
-        if (researchQueued) return;
-        researchQueued = true;
-        setTimeout(function() {
-          researchQueued = false;
-          if (!open || !query) return;
-          const hadCurrent = current >= 0;
-          search(true);
-          if (!hadCurrent && matches.length) go(0);
-        }, 300);
+      if (loadRun) return;
+      const files = opts.files();
+      const pending = files.filter(opts.isPending);
+      if (!pending.length) return;
+
+      const controller = new AbortController();
+      const run = { files, controller, updateTimer: undefined };
+      loadRun = run;
+      searchIncomplete = false;
+      let next = 0;
+      const worker = async function() {
+        while (!controller.signal.aborted && next < pending.length) {
+          const batch = pending.slice(next, next + SEARCH_BATCH_SIZE).filter(opts.isPending);
+          next += SEARCH_BATCH_SIZE;
+          if (!batch.length) continue;
+          try {
+            if (!await opts.loadSearchData(batch, controller.signal) && !controller.signal.aborted) searchIncomplete = true;
+          } catch {
+            if (!controller.signal.aborted) searchIncomplete = true;
+          }
+          if (controller.signal.aborted || run.updateTimer !== undefined) continue;
+          run.updateTimer = setTimeout(function() {
+            run.updateTimer = undefined;
+            refreshMatches();
+          }, 120);
+        }
       };
-      const worker = function() {
-        if (!open) return Promise.resolve();
-        const file = opts.files().find(function(f) { return opts.isPending(f) && !tried.has(f.path); });
-        if (!file) return Promise.resolve();
-        tried.add(file.path);
-        return Promise.resolve(opts.load(file.path)).catch(function() {}).then(function() {
-          if (query) research();
-          return worker();
-        });
-      };
-      const workers = [];
-      for (let i = 0; i < 4; i++) workers.push(worker());
-      loadRun = Promise.all(workers).then(function() {
+      Promise.all([worker(), worker()]).then(function() {
+        if (loadRun !== run) return;
+        clearTimeout(run.updateTimer);
         loadRun = null;
-        renderCount();
+        refreshMatches();
+        if (!searchIncomplete) loadPending();
       });
       renderCount();
     }
@@ -302,7 +318,9 @@
     }
 
     function setQuery(value) {
+      revealSeq++;
       query = value;
+      if (!query) stopLoading();
       startPath = opts.startFile ? opts.startFile() : null;
       search(false);
       if (matches.length) go(0);
@@ -324,6 +342,7 @@
     function hide() {
       if (!open) return;
       open = false;
+      stopLoading();
       clearTimeout(inputTimer);
       revealSeq++;
       bar.hidden = true;
@@ -413,6 +432,11 @@
       // Call when the file list or a file's rows change.
       filesChanged: function() {
         if (!open || !query) return;
+        if (loadRun && loadRun.files !== opts.files()) {
+          stopLoading();
+          revealSeq++;
+        }
+        searchIncomplete = false;
         search(true);
         loadPending();
       },

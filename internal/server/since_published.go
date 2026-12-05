@@ -1,7 +1,6 @@
 package server
 
 import (
-	"net/http"
 	"path/filepath"
 	"strings"
 
@@ -16,56 +15,62 @@ func sincePublishedComparisonSupported(sess *Session, scope, commit string) bool
 	return (scope == "" || scope == "all") && commit == "" && sess.Focus.Kind != FocusRange
 }
 
-// serveSinceDiff answers /api/file/diff?since=published: the file's changes
-// since the reviewer last published. Before the first publication it returns
-// the requested comparison with since_unavailable.
-func (s *Server) serveSinceDiff(w http.ResponseWriter, sess *Session, path string, fullDiff map[string]any) {
-	snapshot, ok := s.latestPublishedSnapshot()
-	current, found := sess.GetFileSnapshot(path)
-	if !ok || !found {
-		fullDiff["since_unavailable"] = true
-		writeJSON(w, fullDiff)
-		return
-	}
-	content, _ := current["content"].(string)
-	writeJSON(w, map[string]any{"hunks": sinceSnapshotHunks(snapshot, path, content), "previous_content": publishedContent(snapshot, path), "since": "published"})
+type publishedBaseline struct {
+	id       string
+	contents map[string]string
 }
 
-func (s *Server) latestPublishedSnapshot() (session.ReviewSnapshot, bool) {
+func (s *Server) diffSincePublication(sess *Session, path string) map[string]any {
+	baseline := s.latestPublishedBaseline()
+	if baseline == nil {
+		return nil
+	}
+	current, found := sess.GetFileSnapshot(path)
+	if !found {
+		return nil
+	}
+	content, _ := current["content"].(string)
+	previous := baseline[path]
+	return map[string]any{"hunks": sincePublishedHunks(previous, content), "previous_content": previous, "since": "published"}
+}
+
+func (s *Server) latestPublishedBaseline() map[string]string {
+	s.publishedBaselineMu.Lock()
+	defer s.publishedBaselineMu.Unlock()
+
 	store, err := s.feedbackStore()
 	if err != nil {
-		return session.ReviewSnapshot{}, false
+		return nil
 	}
 	id, err := store.LatestSnapshotID()
 	if err != nil || id == "" {
-		return session.ReviewSnapshot{}, false
+		return nil
 	}
+	if id == s.publishedBaseline.id {
+		return s.publishedBaseline.contents
+	}
+	s.publishedBaseline = publishedBaseline{}
 	dir := s.reviewPath
 	if dir == "" {
 		dir = filepath.Dir(s.session.Load().HunkyardJSONPath())
 	}
 	snapshot, err := session.LoadReviewSnapshot(dir, id)
-	return snapshot, err == nil
+	if err != nil {
+		return nil
+	}
+	contents := make(map[string]string, len(snapshot.Files))
+	for _, file := range snapshot.Files {
+		contents[file.Path] = string(file.Content)
+	}
+	s.publishedBaseline = publishedBaseline{id: id, contents: contents}
+	return contents
 }
 
-// sinceSnapshotHunks diffs content against the path's bytes in snapshot; a
-// path the snapshot lacks diffs against empty, so the whole file is added.
-func sinceSnapshotHunks(snapshot session.ReviewSnapshot, path, content string) []diff.DiffHunk {
-	previous := publishedContent(snapshot, path)
-	// SplitLines turns a final newline into an empty last line; drop it so a
-	// new file does not show a phantom added line.
-	hunks := diff.DiffEntriesToHunks(diff.ComputeLineDiff(strings.TrimSuffix(previous, "\n"), strings.TrimSuffix(content, "\n")))
+func sincePublishedHunks(previous, current string) []diff.DiffHunk {
+	// Ignore the empty final element SplitLines creates after a trailing newline.
+	hunks := diff.DiffEntriesToHunks(diff.ComputeLineDiff(strings.TrimSuffix(previous, "\n"), strings.TrimSuffix(current, "\n")))
 	if hunks == nil {
 		hunks = []diff.DiffHunk{}
 	}
 	return hunks
-}
-
-func publishedContent(snapshot session.ReviewSnapshot, path string) string {
-	for _, file := range snapshot.Files {
-		if file.Path == path {
-			return string(file.Content)
-		}
-	}
-	return ""
 }

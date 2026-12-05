@@ -17,6 +17,7 @@ import {
   STATUS_FILTERS,
   isLive,
   observationById,
+  prepareRulesFrame,
   repoShortName,
   ruleById,
   sameScope,
@@ -357,8 +358,9 @@ function bodyLines(view: ViewState, inventory: Inventory, columns: number, rest:
  * item's detail, the menu or the open form, and a footer with the message
  * or the keys.
  */
-export function frameOf(view: ViewState, inventory: Inventory, columns: number, rows: number): Frame {
+export function frameOf(viewState: ViewState, inventory: Inventory, columns: number, rows: number): Frame {
   if (rows <= 0 || columns <= 0) return { lines: [], regions: [] }
+  const view = prepareRulesFrame(inventory, viewState)
   const top: Drawn[] = [header(view, inventory, columns)]
   if (rows === 1) return framed(top, columns)
 

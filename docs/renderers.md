@@ -8,7 +8,7 @@ Hunkyard does not load renderer scripts from outside its embedded assets.
 ## Built-in: Mermaid
 
 - ` ```mermaid ` fences in markdown documents render as diagrams, and so do
-  fences in story text and in comments shown in Document view. Comments on
+  fences in comments shown in Document view. Comments on
   diff lines may show the fence as code.
 - `mermaid.min.js` loads only when the first diagram renders. A review with
   no Mermaid fence or file never downloads it.
@@ -36,7 +36,7 @@ while the document is built (see `docs/markdown.md`).
 
 | Kind | Selected by | Where it shows |
 | --- | --- | --- |
-| `fence` | `langs`: info strings of a code fence (` ```mermaid `) | markdown documents (Document and Rendered views), story text, comments shown in Document view (not comments on diff lines) |
+| `fence` | `langs`: info strings of a code fence (` ```mermaid `) | markdown documents (Document and Rendered views), comments shown in Document view (not comments on diff lines) |
 | `file` | `paths`: globs on the file path (`*.mmd`, `**/*.arazzo.yaml`) | a `<label> / Source` toggle in the file header |
 
 File renderers apply only to files Hunkyard treats as code. A glob that matches
@@ -101,7 +101,7 @@ Fill `ctx.container`, or return one of:
 | `container` | element to render into (already in the page on first render) |
 | `source` | the text: the fence body, or the whole file |
 | `kind` | `'fence'` or `'file'` |
-| `path` | the file under review (`''` for fences in comments or story text) |
+| `path` | the file under review (`''` for fences in comments) |
 | `startLine`, `endLine` | where `source` sits in the file (`0` when it is not part of a file) |
 | `theme` | `'light'` or `'dark'` |
 | `renderer` | the `name` of the renderer being called |

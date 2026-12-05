@@ -22,7 +22,7 @@ type slowListingVCS struct {
 
 func (v *slowListingVCS) Name() string         { return "slow" }
 func (v *slowListingVCS) HasStagingArea() bool { return false }
-func (v *slowListingVCS) ChangedFilesOnDefaultInDir(string) ([]vcs.FileChange, error) {
+func (v *slowListingVCS) WorkingTreeChangesAgainstHEAD(string) ([]vcs.FileChange, error) {
 	if v.entered != nil {
 		v.once.Do(func() { close(v.entered) })
 		<-v.release

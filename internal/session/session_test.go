@@ -4790,7 +4790,7 @@ func (f *initialSnapshotVCS) ChangedFilesFromBaseInDir(string, string) ([]vcs.Fi
 	f.branchCalls++
 	return f.branchChanges, nil
 }
-func (f *initialSnapshotVCS) ChangedFilesOnDefaultInDir(string) ([]vcs.FileChange, error) {
+func (f *initialSnapshotVCS) WorkingTreeChangesAgainstHEAD(string) ([]vcs.FileChange, error) {
 	f.defaultCalls++
 	return f.defaultChanges, nil
 }
@@ -6040,5 +6040,59 @@ func TestComment_DriftedOnRound_OmitWhenZero(t *testing.T) {
 	}
 	if bytes.Contains(b, []byte("drifted_on_round")) {
 		t.Fatalf("zero value should be omitted: %s", b)
+	}
+}
+
+func TestLegacyStoryReviewRestoresCommentsAndSnapshots(t *testing.T) {
+	s := newTestSession(t)
+	s.Mode = "files"
+	s.ReviewDir = filepath.Join(t.TempDir(), "review")
+	paths := ReviewPathsFor(s.ReviewDir)
+	if err := os.MkdirAll(s.ReviewDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, paths.Review, `{
+		"review_round": 2,
+		"review_comments": [{"id": "r_1", "body": "Review note"}],
+		"files": {
+			"plan.md": {
+				"status": "added",
+				"file_hash": "sha256:test1",
+				"comments": [{"id": "c_1", "body": "Line note", "start_line": 1, "end_line": 1}]
+			}
+		},
+		"story": {"version": 1, "chapters": []}
+	}`)
+	writeFile(t, paths.Snapshots, `{"round_snapshots":{"plan.md":{"1":{"content":"Original plan"}}}}`)
+
+	s.loadHunkyardJSON()
+	if err := s.SyncWriteFiles(); err != nil {
+		t.Fatal(err)
+	}
+
+	rewritten, err := readHunkyardJSONFromDisk(s.ReviewDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	comments := rewritten.Files["plan.md"].Comments
+	if len(comments) != 1 || comments[0].Body != "Line note" {
+		t.Fatalf("line comments = %+v", comments)
+	}
+	if len(rewritten.ReviewComments) != 1 || rewritten.ReviewComments[0].Body != "Review note" {
+		t.Fatalf("review comments = %+v", rewritten.ReviewComments)
+	}
+	if rewritten.ReviewRound != 2 || s.RoundSnapshots["plan.md"][1].Content != "Original plan" {
+		t.Fatalf("review round = %d, snapshots = %+v", rewritten.ReviewRound, s.RoundSnapshots)
+	}
+	snapshots, err := loadSnapshotsFromDisk(paths.Snapshots)
+	if err != nil || snapshots.RoundSnapshots["plan.md"][1].Content != "Original plan" {
+		t.Fatalf("snapshots on disk = %+v, error = %v", snapshots, err)
+	}
+	encoded, err := os.ReadFile(paths.Review)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(encoded, []byte(`"story":`)) {
+		t.Fatalf("rewrite retained retired Story data: %s", encoded)
 	}
 }

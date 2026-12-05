@@ -20,6 +20,22 @@ test.describe('Settings Panel', () => {
     await loadPage(page);
   });
 
+  for (const value of ['null', '42', '[]', 'invalid JSON']) {
+    test(`loads and saves review settings after a cookie containing ${value}`, async ({ page, context }) => {
+      await context.addCookies([{
+        name: 'hunkyard-settings',
+        value: encodeURIComponent(value),
+        url: page.url(),
+      }]);
+      await page.reload();
+      await expect(page.locator('.loading')).toBeHidden();
+      await page.keyboard.press('h');
+      await expect(page.locator('body')).toHaveClass(/hide-resolved/);
+      const cookie = (await context.cookies(page.url())).find(item => item.name === 'hunkyard-settings');
+      expect(JSON.parse(decodeURIComponent(cookie!.value))).toMatchObject({ hideResolved: true });
+    });
+  }
+
   test('the dialog keeps one height across tabs and tab labels are centred', async ({ page }) => {
     await page.click('#settingsToggle');
     await expect(overlay(page)).toHaveClass(/active/);
@@ -107,12 +123,9 @@ test.describe('Settings Panel', () => {
     await page.keyboard.press('?');
     await expect(overlay(page)).toHaveClass(/active/);
     await expect(page.locator('.settings-tab.active')).toHaveText('Shortcuts');
-    // Code-review mode shows five groups in two sections: General (Navigation,
-    // View) and Review (Comments, Review, Story). The Live group is filtered
-    // out; Story shortcuts carry a "story mode" badge and always render.
     const pane = page.locator('.settings-pane[data-pane="shortcuts"]');
     await expect(pane.locator('.shortcuts-section-label')).toHaveText(['General', 'Review']);
-    await expect(pane.locator('.shortcuts-group-label')).toHaveText(['Navigation', 'View', 'Comments', 'Review', 'Story']);
+    await expect(pane.locator('.shortcuts-group-label')).toHaveText(['Navigation', 'View', 'Comments', 'Review']);
 
     // ? again on the Shortcuts tab closes.
     await page.keyboard.press('?');

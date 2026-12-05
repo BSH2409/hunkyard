@@ -75,6 +75,7 @@ func hasStatus(statuses ...string) func(preferences.InventoryRule) bool {
 // Model is the Yard's whole screen state. Update never changes its receiver.
 type Model struct {
 	inventory     preferences.Inventory
+	frameRules    []preferences.InventoryRule
 	tab           tab
 	inboxCursor   int // index into inventory.Suggestions
 	ruleCursor    int // index into visibleRules()
@@ -227,6 +228,9 @@ func doesNothingMessage(name string) string {
 // visibleRules is the rules the filters show, grouped by scope: global
 // first, then repositories by short name, each in the engine's order.
 func (m Model) visibleRules() []preferences.InventoryRule {
+	if m.frameRules != nil {
+		return m.frameRules
+	}
 	visible := []preferences.InventoryRule{}
 	for _, rule := range m.inventory.Rules {
 		if m.isVisible(rule) {
