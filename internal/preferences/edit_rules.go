@@ -1,6 +1,7 @@
 package preferences
 
 import (
+	"cmp"
 	"fmt"
 	"path"
 	"path/filepath"
@@ -29,8 +30,6 @@ var pathSurfaces = []struct {
 	{"Dockerfile", []string{"devops"}}, {"*.yml", []string{"devops"}}, {"*.yaml", []string{"devops"}}, {".github/**", []string{"devops"}},
 	{"wp-content/**", []string{"wordpress"}}, {"*.php", []string{"wordpress"}},
 }
-
-const editRuleLimit = 10
 
 // editedPaths returns the files an edit tool call will change: Claude's
 // file_path, or the files named in a Codex apply_patch patch.
@@ -81,13 +80,9 @@ func matchPathSuffix(pattern, name string) bool {
 func pathSurfacesFor(paths []string, cwd string) []string {
 	var found []string
 	for _, name := range paths {
-		match := matchPathSuffix
-		if rel, err := filepath.Rel(cwd, name); cwd != "" && filepath.IsAbs(name) && err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			name = filepath.ToSlash(rel)
-			match = matchGuardPattern
-		}
+		file := editedFileFor(name, cwd)
 		for _, mapping := range pathSurfaces {
-			if match(mapping.pattern, name) {
+			if file.matches(mapping.pattern) {
 				found = append(found, mapping.surfaces...)
 			}
 		}
@@ -96,10 +91,11 @@ func pathSurfacesFor(paths []string, cwd string) []string {
 }
 
 // injectEditRules adds rules for the edited files that this session has
-// not seen yet. It never denies an edit.
+// not seen yet, and returns the line announcing the packs among them. It
+// never denies an edit.
 //
 //nolint:gocyclo // Scope, status, session and limit filters apply together to each rule.
-func (s *Store) injectEditRules(payload map[string]any) map[string]any {
+func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string) {
 	session := textField(payload["session_id"])
 	repo, _ := RepositoryKey(textField(payload["cwd"]))
 	ranked := s.deliveryMode() == deliveryRanked
@@ -107,25 +103,38 @@ func (s *Store) injectEditRules(payload map[string]any) map[string]any {
 	if ranked {
 		if recovered := s.recoverCompaction(payload, session, repo); len(recovered) > 0 {
 			restored = selectionText(recovered)
+			if index := s.packIndex(); index != "" {
+				restored += "\n" + index
+			}
 		}
 	}
+	cwd := textField(payload["cwd"])
 	paths := editedPaths(textField(payload["tool_name"]), record(payload["tool_input"]))
-	surfaces := pathSurfacesFor(paths, textField(payload["cwd"]))
-	if len(surfaces) == 0 {
-		return editContextOutput(restored, "")
+	if len(paths) == 0 {
+		return editContextOutput(restored, ""), ""
+	}
+	surfaces := pathSurfacesFor(paths, cwd)
+	files := make([]editedFile, 0, len(paths))
+	for _, name := range paths {
+		files = append(files, editedFileFor(name, cwd))
+	}
+	// An edit outside the repository takes global rules only.
+	if !slices.ContainsFunc(files, func(f editedFile) bool { return f.inside }) {
+		repo = ""
 	}
 	current, err := s.loadCurrent()
 	if err != nil || current == nil {
-		return editContextOutput(restored, "")
+		return editContextOutput(restored, ""), ""
 	}
+	placed := s.loadPackRegistry().placements()
 	state := s.loadSession(session)
 	seen := map[string]bool{}
 	for _, id := range state.InjectedRuleIDs {
 		seen[id] = true
 	}
-	var selected []rule
-	reasons := map[string]string{}
-	for _, r := range current.Rules.rules {
+	var candidates []rule
+	var heldPackRules []string
+	for _, r := range s.reachableRules(current.Rules.rules, cwd) {
 		scope := record(r["scope"])
 		inScope := scope["kind"] == "global" || scope["kind"] == "repository" && scope["repo_key"] == repo
 		active := r["status"] == "active" || r["status"] == "core"
@@ -134,14 +143,45 @@ func (s *Store) injectEditRules(payload map[string]any) map[string]any {
 		if ranked {
 			held = state.isPresent(r)
 		}
-		if !inScope || !active || held || overlapCount(stringValues(r["surfaces"]), surfaces) == 0 || len(selected) >= editRuleLimit {
+		if !inScope || !active || !editCandidate(r, placed, files, surfaces) {
 			continue
 		}
-		selected = append(selected, r)
-		reasons[id] = "editing " + editedPathFor(r, paths, textField(payload["cwd"]))
+		if held {
+			if r["origin"] == "team_pack" && len(heldPackRules) < editRuleLimit {
+				heldPackRules = append(heldPackRules, id)
+			}
+			continue
+		}
+		candidates = append(candidates, r)
 	}
+	language, now := languageOf(files[0].name), s.config.Clock()
+	sample := gradingSample{Language: language, Path: files[0].name, Text: editedText(record(payload["tool_input"])), Held: heldPackRules}
+	if len(candidates)+len(heldPackRules) > 0 {
+		absolute := paths[0]
+		if !filepath.IsAbs(absolute) {
+			absolute = filepath.Join(cwd, absolute)
+		}
+		sample.Nearby = nearbyCode(absolute)
+	}
+	code := editCode(sample.Text, sample.Nearby)
+	scores := s.loadRuleScores()
+	selected := selectEditRules(candidates, placed, surfaces, func(r rule) float64 {
+		id := textField(r["id"])
+		fit := signalFit(placed[id].file.Signals[id], code)
+		return scores.rank(id, cmp.Or(language, anyBucket), placed[id], now) + signalBoost*float64(fit)
+	})
+	for _, r := range selected {
+		if r["origin"] == "team_pack" {
+			sample.Fresh = append(sample.Fresh, textField(r["id"]))
+		}
+	}
+	s.queueGradingSample(sample, len(state.Exposures))
 	if len(selected) == 0 {
-		return editContextOutput(restored, "")
+		return editContextOutput(restored, ""), ""
+	}
+	reasons := map[string]string{}
+	for _, r := range selected {
+		reasons[textField(r["id"])] = "editing " + editedPathFor(r, paths, cwd)
 	}
 	_ = s.updateSession(session, func(state *sessionState) {
 		state.noteExposures(selected, "edit")
@@ -152,7 +192,10 @@ func (s *Store) injectEditRules(payload map[string]any) map[string]any {
 	for _, r := range selected {
 		text.WriteString(personaBullet(r))
 	}
-	return editContextOutput(restored, text.String())
+	if waiting := len(candidates) - len(selected); waiting > 0 {
+		fmt.Fprintf(&text, "%d more preferences for these files load with the next edits.\n", waiting)
+	}
+	return editContextOutput(restored, text.String()), s.announcePacks(selected, session+strings.Join(paths, ","))
 }
 
 // editContextOutput is the PreToolUse context: rules restored after a

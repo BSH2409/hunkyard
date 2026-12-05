@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/BSH2409/hunkyard/internal/buildinfo"
 	"io"
 	"os"
 	"os/exec"
@@ -93,8 +94,8 @@ func TestSubcommandDispatch_Version(t *testing.T) {
 	if err != nil {
 		t.Fatalf("version exited with error: %v\noutput: %s", err, out)
 	}
-	if !strings.HasPrefix(string(out), "hunkyard "+version) {
-		t.Fatalf("version output = %q, want it to start with %q", out, "hunkyard "+version)
+	if !strings.HasPrefix(string(out), "hunkyard "+buildinfo.Version) {
+		t.Fatalf("version output = %q, want it to start with %q", out, "hunkyard "+buildinfo.Version)
 	}
 }
 

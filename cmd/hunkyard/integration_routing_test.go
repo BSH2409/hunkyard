@@ -121,7 +121,9 @@ func TestInstallOneFile_WritesAndSkips(t *testing.T) {
 	f := integration{source: "integrations/claude-code/skills/hunkyard/SKILL.md", dest: dest}
 
 	// First install: file written.
-	installOneFile(f, dest, false)
+	if err := installOneFile(f, dest, false); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := os.ReadFile(dest); err != nil {
 		t.Fatalf("expected file at %s: %v", dest, err)
 	}
@@ -131,14 +133,18 @@ func TestInstallOneFile_WritesAndSkips(t *testing.T) {
 	if err := os.WriteFile(dest, []byte("hand-edited"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	installOneFile(f, dest, false)
+	if err := installOneFile(f, dest, false); err != nil {
+		t.Fatal(err)
+	}
 	got, _ := os.ReadFile(dest)
 	if string(got) != "hand-edited" {
 		t.Errorf("non-force should skip; file was overwritten: %q", got)
 	}
 
 	// Force install: file overwritten with embedded content.
-	installOneFile(f, dest, true)
+	if err := installOneFile(f, dest, true); err != nil {
+		t.Fatal(err)
+	}
 	got, _ = os.ReadFile(dest)
 	if string(got) == "hand-edited" {
 		t.Errorf("force should overwrite; file still has hand-edited content")
@@ -945,12 +951,16 @@ func TestInstallOneFile_NeverWritesThroughSymlinkedSkillFolder(t *testing.T) {
 	f := integrationMap["preferences"][0]
 	dest := filepath.Join(link, "SKILL.md")
 
-	installOneFile(f, dest, false)
+	if err := installOneFile(f, dest, false); err != nil {
+		t.Fatal(err)
+	}
 	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
 		t.Fatal("install without --force replaced the symlink")
 	}
 
-	installOneFile(f, dest, true)
+	if err := installOneFile(f, dest, true); err != nil {
+		t.Fatal(err)
+	}
 	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink != 0 {
 		t.Fatal("install with --force kept writing through the symlink")
 	}

@@ -30,13 +30,16 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		emit(map[string]any{"status": "unsupported", "error": ErrUnsupportedPlatform.Error()})
 		return 3
 	}
+	if code, stop := upgradeBeforeCommand(args, stderr); stop {
+		return code
+	}
 	if len(args) > 0 && (args[0] == "guard" || args[0] == "allow") {
 		return runGuardCLI(args, stdout)
 	}
 	if len(args) > 0 && slices.Contains(curationCommands, args[0]) {
 		return runCurationCLI(args, stdout)
 	}
-	if len(args) > 0 && args[0] == "pack" {
+	if len(args) > 0 && (args[0] == "pack" || args[0] == "kit") {
 		return runPackCLI(args, stdout)
 	}
 	if len(args) > 0 && args[0] == "export" {
@@ -442,6 +445,11 @@ func runStatusline(args []string, stdout io.Writer) int {
 		return 0
 	}
 	current, err := s.loadCurrent()
+	var tooNew *StoreTooNewError
+	if errors.As(err, &tooNew) {
+		fmt.Fprintln(stdout, tooNew.Error())
+		return 0
+	}
 	if err != nil {
 		return 0
 	}
@@ -468,7 +476,11 @@ func runStatusline(args []string, stdout io.Writer) int {
 			polish = " · polish failed"
 		}
 	}
-	fmt.Fprintf(stdout, "◆ Hunkyard: %d rules · %d pending · maint %s%s\n", rules, pending, maintenance, polish)
+	flash := ""
+	if announcement := s.recentPackAnnouncement(); announcement != "" {
+		flash = " · " + announcement
+	}
+	fmt.Fprintf(stdout, "◆ Hunkyard: %d rules · %d pending · maint %s%s%s\n", rules, pending, maintenance, polish, flash)
 	return 0
 }
 

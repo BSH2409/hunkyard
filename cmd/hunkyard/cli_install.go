@@ -340,7 +340,9 @@ func installIntegration(name string, force bool) error {
 		}
 		for _, f := range integrationMap["codex"] {
 			dest := destFor(f, global, home, "codex")
-			installOneFile(f, dest, force)
+			if err := installOneFile(f, dest, force); err != nil {
+				return err
+			}
 			if f.hint != "" {
 				hints = append(hints, f.hint)
 			}
@@ -348,7 +350,9 @@ func installIntegration(name string, force bool) error {
 	}
 	for _, f := range files {
 		dest := destFor(f, global, home, name)
-		installOneFile(f, dest, force || name == "codex-plugin")
+		if err := installOneFile(f, dest, force || name == "codex-plugin"); err != nil {
+			return err
+		}
 		if f.hint != "" {
 			hints = append(hints, f.hint)
 		}
@@ -498,35 +502,33 @@ func symlinkedSkillDir(dest string) string {
 }
 
 // installOneFile copies a single embedded integration file to dest, skipping
-// if it already exists (unless force is set). Exits on I/O errors.
-func installOneFile(f integration, dest string, force bool) {
+// if it already exists (unless force is set).
+func installOneFile(f integration, dest string, force bool) error {
 	if link := symlinkedSkillDir(dest); link != "" {
 		if !force {
 			fmt.Printf("  Skipped:   %s (skill folder is a symlink, use --force to replace it with a copy)\n", dest)
-			return
+			return nil
 		}
 		if err := os.Remove(link); err != nil {
-			fmt.Fprintf(os.Stderr, "Error replacing symlinked skill folder %s: %v\n", link, err)
-			os.Exit(1)
+			return fmt.Errorf("replacing symlinked skill folder %s: %w", link, err)
 		}
 		fmt.Printf("  Replaced:  %s (was a symlink; installing a copy)\n", link)
 	}
 	if !force {
 		if _, err := os.Stat(dest); err == nil {
 			fmt.Printf("  Skipped:   %s (already exists, use --force to overwrite)\n", dest)
-			return
+			return nil
 		}
 	}
 	data, err := integrationsFS.ReadFile(f.source)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error reading embedded file %s: %v\n", f.source, err)
-		os.Exit(1)
+		return fmt.Errorf("reading embedded file %s: %w", f.source, err)
 	}
 	if err := atomicWriteFile(dest, data, 0o644); err != nil {
-		fmt.Fprintf(os.Stderr, "Error writing %s: %v\n", dest, err)
-		os.Exit(1)
+		return fmt.Errorf("writing %s: %w", dest, err)
 	}
 	fmt.Printf("  Installed: %s\n", dest)
+	return nil
 }
 
 func codexPluginMarketplacePath(global bool, home string) string {

@@ -88,15 +88,32 @@ func (s *Store) exportPack(e packExport) (map[string]any, error) {
 	if err := os.WriteFile(filepath.Join(e.out, "SKILL.md"), []byte(skill), 0o644); err != nil {
 		return nil, err
 	}
-	content, err := readPackDir(e.out)
+	content, err := s.sealPack(e.out, e.name, e.version, e.author)
 	if err != nil {
 		return nil, err
 	}
-	manifest, _ := json.MarshalIndent(packManifest{SchemaVersion: 1, Name: e.name, Version: e.version, Author: e.author, CreatedAt: s.config.Clock().UTC().Format(time.RFC3339), Digest: content.digest}, "", "  ")
-	if err := os.WriteFile(filepath.Join(e.out, "pack.json"), append(manifest, '\n'), 0o644); err != nil {
-		return nil, err
-	}
 	return map[string]any{"status": "success", "out": e.out, "rules": count, "skipped": skipped, "digest": content.digest}, nil
+}
+
+// sealPack writes pack.json for the pack folder dir with the digest of its
+// current content, which is what makes a hand-written folder importable. It
+// keeps the title, emoji and lines of a pack.json already there.
+func (s *Store) sealPack(dir, name, version, author string) (packContent, error) {
+	if !packNamePattern.MatchString("shared-"+name) || strings.TrimSpace(version) == "" || len(version) > 64 || len(author) > 128 {
+		return packContent{}, fmt.Errorf("pack name must be lowercase letters, digits and dashes, and a version is required")
+	}
+	content, err := readPackDir(dir)
+	if err != nil {
+		return packContent{}, err
+	}
+	sealed := packManifest{SchemaVersion: 1, Name: name, Version: version, Author: author, CreatedAt: s.config.Clock().UTC().Format(time.RFC3339), Digest: content.digest}
+	if written, found, err := readPackManifest(dir); found && err == nil {
+		sealed.Title, sealed.Emoji, sealed.Lines = written.Title, written.Emoji, written.Lines
+	} else if found {
+		return packContent{}, err
+	}
+	manifest, _ := json.MarshalIndent(sealed, "", "  ")
+	return content, os.WriteFile(filepath.Join(dir, "pack.json"), append(manifest, '\n'), 0o644)
 }
 
 // repositoryMarkdown renders this repository's own rules as one markdown

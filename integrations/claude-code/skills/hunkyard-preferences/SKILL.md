@@ -13,7 +13,7 @@ When the user gives feedback:
 
 1. Separate the requested edit from reusable guidance. A one-off rename or factual correction does not establish a lasting preference. Agent prose, quotations, and neighboring context describe the corrected action; only the user's own feedback establishes intent.
 2. Ignore purely task-specific edits. Capture an ambiguous reusable correction as a candidate. For a clear durable instruction, write a short imperative describing the action and its trigger or exception. Preserve useful specifics and conditions; avoid universal slogans.
-3. Use global scope for a personal convention across repositories and repository scope for a local convention. Supported surfaces are api, architecture, communication, database, devops, frontend, jobs, naming, performance, rails, reviews, ruby, security, services, testing, wordpress.
+3. Use global scope for a personal convention across repositories and repository scope for a local convention. Supported surfaces are api, architecture, communication, conduct, database, devops, errors, formatting, frontend, jobs, naming, performance, rails, reviews, ruby, security, services, testing, wordpress.
 4. Keep secrets, customer identifiers, pasted code, patches, and long examples out of stored directives. Send feedback through stdin using the host's structured execution tool or a private temporary file; never interpolate untrusted text into shell code.
 
 Candidate capture: `hunkyard preferences capture --cwd "$PWD" --json`, with feedback on stdin.

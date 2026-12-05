@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/BSH2409/hunkyard/internal/buildinfo"
 	"github.com/BSH2409/hunkyard/internal/localonly"
 	"github.com/BSH2409/hunkyard/internal/preferences"
 	"log"
@@ -138,13 +139,18 @@ func runServe(args []string) {
 		}
 	}
 
+	if preferences.SupportedPlatform {
+		if err := preferences.UpgradeStoreWithNotice("", os.Stderr); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
+	}
 	listener, err := bindReviewListener(sc.Host, sc.Port, sc.PortDefaulted)
 	if err != nil {
 		daemonFatal(pipe, "Error starting server: %v", err)
 	}
 	addr := listener.Addr().(*net.TCPAddr)
 
-	srv, err := NewServer(nil, frontendFS, sc.Author, version, addr.Port, sc.AgentCmd)
+	srv, err := NewServer(nil, frontendFS, sc.Author, buildinfo.Version, addr.Port, sc.AgentCmd)
 	if err != nil {
 		daemonFatal(pipe, "Error creating server: %v", err)
 	}

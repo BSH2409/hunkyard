@@ -52,6 +52,10 @@ func Run(args []string, in, out *os.File, errOut io.Writer) int {
 		fmt.Fprintln(errOut, notTerminalLine)
 		return 2
 	}
+	if err := preferences.UpgradeStoreWithNotice(*root, errOut); err != nil {
+		fmt.Fprintln(errOut, err)
+		return 3
+	}
 	store, err := preferences.Open(preferences.Config{Root: *root})
 	if err != nil {
 		fmt.Fprintln(errOut, err)

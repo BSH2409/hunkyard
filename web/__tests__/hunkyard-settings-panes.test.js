@@ -292,11 +292,11 @@ test('renderUpdatesPane: uses brand icons for all agents with SVG assets', () =>
 test('renderUpdatesPane: shows the running version without claiming it is current', () => {
   const sp = loadShared();
   const pane = makePane();
-  // Hunkyard never checks for releases, so even a stale latest_version is ignored.
-  sp.renderUpdatesPane(pane, { version: '0.20.2', latest_version: '9.9.9' }, {});
+  // Without a newer release from the daily check the pane makes no claim.
+  sp.renderUpdatesPane(pane, { version: '0.20.2', latest_version: '' }, {});
   assert.match(pane.innerHTML, /v0\.20\.2/);
   assert.match(pane.innerHTML, /href="https:\/\/github\.com\/BSH2409\/hunkyard\/releases"/);
-  assert.doesNotMatch(pane.innerHTML, /Up to date|Update available|9\.9\.9|Don't remind me/);
+  assert.doesNotMatch(pane.innerHTML, /Up to date|available<|Don't remind me/);
 });
 
 test('renderUpdatesPane: shows muted integrations before uninstalled integrations', () => {
@@ -619,10 +619,20 @@ test('renderUpdatesPane: release and checkout builds get their own update steps'
   const sp = loadShared();
   const release = makePane();
   sp.renderUpdatesPane(release, { version: '1.0.2', installation_source: 'release' }, {});
-  assert.match(release.innerHTML, /Download your platform's binary from the release page/);
+  assert.match(release.innerHTML, /\$ hunkyard update/);
+  assert.match(release.innerHTML, /data-copy="hunkyard update"/);
   assert.doesNotMatch(release.innerHTML, /go build/);
+  assert.doesNotMatch(release.innerHTML, /updates-available/);
   const source = makePane();
   sp.renderUpdatesPane(source, { version: '1.0.2', installation_source: 'source' }, {});
   assert.match(source.innerHTML, /git pull &amp;&amp; go build -o &quot;\$\(command -v hunkyard\)&quot; \.\/cmd\/hunkyard/);
   assert.doesNotMatch(source.innerHTML, /release page/);
+});
+
+test('renderUpdatesPane: a newer release from the daily check is shown beside the version', () => {
+  const sp = loadShared();
+  const pane = makePane();
+  sp.renderUpdatesPane(pane, { version: '2.0.0', installation_source: 'release', latest_version: 'v2.1.0' }, {});
+  assert.match(pane.innerHTML, /v2\.1\.0 available/);
+  assert.match(pane.innerHTML, /\$ hunkyard update/);
 });

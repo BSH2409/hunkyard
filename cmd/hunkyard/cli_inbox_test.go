@@ -28,7 +28,7 @@ func TestInboxCLI(t *testing.T) {
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(folder, "review.json"), []byte(`{"cwd":"/work/blogvault","branch":"fix/x","review_round":2,"files":{}}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(folder, "review.json"), []byte(`{"cwd":"/work/acme","branch":"fix/x","review_round":2,"files":{}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := session.WritePausedMarker(folder, session.PausedMarker{PausedAt: time.Now(), Port: 5050}); err != nil {
@@ -38,7 +38,7 @@ func TestInboxCLI(t *testing.T) {
 	if err := inboxCommand(context.Background(), nil, &out); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"paused", "fix/x", "blogvault", "round 2", "hunkyard --session cccccccccccc"} {
+	for _, want := range []string{"paused", "fix/x", "acme", "round 2", "hunkyard --session cccccccccccc"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("inbox text lacks %q:\n%s", want, out.String())
 		}

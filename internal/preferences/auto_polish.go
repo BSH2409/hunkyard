@@ -44,6 +44,9 @@ func (s *Store) runMaintenanceAndPolish(ctx context.Context, global config.Confi
 	switch status := result["status"]; status {
 	case "success", "no_work", "already_complete":
 		result["polish"] = s.runAutoPolish(ctx, global.PreferencesMaintenance.Polish, global.PreferencesAdviser, request)
+		if grading := s.gradeWaitingSamples(ctx); grading != nil {
+			result["grading"] = grading
+		}
 	default:
 		result["polish"] = map[string]any{"status": "skipped", "reason": fmt.Sprint("maintenance_", status)}
 	}

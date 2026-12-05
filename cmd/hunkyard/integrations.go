@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/BSH2409/hunkyard/internal/buildinfo"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -545,7 +546,7 @@ func runCheck() {
 		os.Exit(1)
 	}
 
-	fmt.Fprintf(os.Stderr, "hunkyard %s — checking installed integrations...\n\n", version)
+	fmt.Fprintf(os.Stderr, "hunkyard %s — checking installed integrations...\n\n", buildinfo.Version)
 
 	stale := checkInstalledIntegrations(cwd, home)
 	missing := checkMissingIntegrations(cwd, home)

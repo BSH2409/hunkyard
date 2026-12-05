@@ -25,12 +25,14 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/BSH2409/hunkyard/internal/buildinfo"
 	"github.com/BSH2409/hunkyard/internal/comment"
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/diff"
 	"github.com/BSH2409/hunkyard/internal/feedback"
 	"github.com/BSH2409/hunkyard/internal/prompt"
 	"github.com/BSH2409/hunkyard/internal/review"
+	"github.com/BSH2409/hunkyard/internal/selfupdate"
 	"github.com/BSH2409/hunkyard/internal/session"
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
@@ -147,7 +149,7 @@ type Server struct {
 
 // NewServer creates a Server with the given session and configuration.
 func NewServer(session *Session, frontendFS embed.FS, author string, currentVersion string, port int, agentCmd string) (*Server, error) {
-	s := &Server{assets: frontendFS, author: author, agentCmd: agentCmd, currentVersion: currentVersion, installationSource: detectInstallationSource(), port: port, prList: &PRListCache{}, codeFontDiscovery: discoverCodeFontFamilies}
+	s := &Server{assets: frontendFS, author: author, agentCmd: agentCmd, currentVersion: currentVersion, installationSource: buildinfo.InstallSource(), port: port, prList: &PRListCache{}, codeFontDiscovery: discoverCodeFontFamilies}
 	if session != nil {
 		s.session.Store(session)
 	}
@@ -517,6 +519,15 @@ func (s *Server) SetInitErr(err error) {
 	s.initErr.Store(&e)
 }
 
+// latestReleaseVersion is the newer release the daily update check found,
+// or "" when there is none.
+func latestReleaseVersion(current string) string {
+	if check, ok := selfupdate.ReadUpdateCheck(); ok && selfupdate.IsNewerVersion(check.Latest, current) {
+		return check.Latest
+	}
+	return ""
+}
+
 func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) { //nolint:gocyclo // Response reflects multiple independent runtime capabilities.
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -527,6 +538,7 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) { //nolint
 		"local_only":          s.localOnly,
 		"version":             strings.TrimPrefix(s.currentVersion, "v"),
 		"installation_source": s.installationSource,
+		"latest_version":      latestReleaseVersion(s.currentVersion),
 		"author":              s.author,
 		"agent_cmd_enabled":   s.agentCmd != "",
 		"agent_name":          agentName(s.agentCmd),

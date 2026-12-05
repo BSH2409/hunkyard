@@ -2,7 +2,8 @@ VERSION ?= dev
 COMMIT ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo unknown)
 DATE ?= $(shell date -u +%Y-%m-%d)
 DISTRIBUTION ?=
-LDFLAGS := -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.date=$(DATE) -X github.com/BSH2409/hunkyard/internal/server.buildDistribution=$(DISTRIBUTION)
+BUILDINFO := github.com/BSH2409/hunkyard/internal/buildinfo
+LDFLAGS := -s -w -X $(BUILDINFO).Version=$(VERSION) -X $(BUILDINFO).Commit=$(COMMIT) -X $(BUILDINFO).Date=$(DATE) -X $(BUILDINFO).Distribution=$(DISTRIBUTION)
 
 build: generate
 	go build -ldflags "$(LDFLAGS)" -o hunkyard ./cmd/hunkyard

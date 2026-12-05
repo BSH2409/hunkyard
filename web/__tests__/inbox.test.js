@@ -6,7 +6,7 @@ const inbox = require('../inbox.js');
 const entries = [
   { key: 'aaaaaaaaaaaa', label: 'feat/<login>', repository: 'orion', state: 'waiting_for_reviewer', round: 2, unresolved: 3, url: 'http://localhost:5000' },
   { key: 'bbbbbbbbbbbb', label: 'main', repository: 'orion', state: 'agent_working', round: 1, unresolved: 0, url: 'http://localhost:5002' },
-  { key: 'cccccccccccc', label: 'fix/x', repository: 'blogvault', state: 'paused', round: 4, unresolved: 1 },
+  { key: 'cccccccccccc', label: 'fix/x', repository: 'acme', state: 'paused', round: 4, unresolved: 1 },
   { key: 'dddddddddddd', label: 'docs', repository: 'site', state: 'unreachable', round: 0, unresolved: 0, url: 'http://localhost:5004' },
 ];
 

@@ -143,7 +143,7 @@ func ValidateArgs(args []string) error {
 		}
 	}
 	switch args[0] {
-	case "pr", "pull", "push", "update":
+	case "pr", "pull", "push":
 		return fmt.Errorf("local-only build: %s is unavailable; use a local --range comparison", args[0])
 	}
 	for i, arg := range args {

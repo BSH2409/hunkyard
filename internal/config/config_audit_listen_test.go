@@ -14,15 +14,17 @@ import (
 //   mergeConfigs overlays project on global:
 //     port: project wins when != 0; output: project wins when != "";
 //     host: NEVER merged (global-only, DNS-rebinding defense);
-//     no_open/quiet/no_integration_check/no_update_check: project wins when
-//     presence bit set (so explicit false overrides global true).
+//     no_open/quiet/no_integration_check: project wins when presence bit
+//     set (so explicit false overrides global true); no_update_check: NEVER
+//     merged (global-only, so a repository cannot turn update checks on or off).
 //   LoadConfig applies Host default "0.0.0.0" when empty.
 //   Consumers (resolve.go + call sites):
 //     port/output/host -> ResolvePort/ResolveHost/ResolveOutputDir
 //     (flag > env > config), used by internal/live, internal/session plan_cli,
 //     internal/preview; no_open -> f.noOpen || cfg.NoOpen; quiet ->
 //     pc.quiet || cfg.Quiet -> connectOrStartDaemon quiet suppression;
-//     no_integration_check/no_update_check gate tips/update in cmd/hunkyard/cli_serve.go.
+//     no_integration_check gates tips in cmd/hunkyard/cli_serve.go;
+//     no_update_check gates the daily update check (internal/selfupdate).
 
 func writeAuditListenConfig(t *testing.T, dir, raw string) string {
 	t.Helper()
@@ -242,10 +244,6 @@ func TestAuditListenBoolFalseOverride(t *testing.T) {
 			func(c *Config, v bool) { c.NoIntegrationCheck = v },
 			func(p *ConfigPresence) { p.NoIntegrationCheck = true },
 			func(c Config) bool { return c.NoIntegrationCheck }},
-		{"no_update_check",
-			func(c *Config, v bool) { c.NoUpdateCheck = v },
-			func(p *ConfigPresence) { p.NoUpdateCheck = true },
-			func(c Config) bool { return c.NoUpdateCheck }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.key+"/project false overrides global true", func(t *testing.T) {
@@ -330,8 +328,8 @@ func TestAuditListenNoChecksEndToEnd(t *testing.T) {
 	if cfg.NoIntegrationCheck {
 		t.Errorf("NoIntegrationCheck = true, want false (project explicit false wins)")
 	}
-	if cfg.NoUpdateCheck {
-		t.Errorf("NoUpdateCheck = true, want false (project explicit false wins)")
+	if !cfg.NoUpdateCheck {
+		t.Errorf("NoUpdateCheck = false, want true (global only; the project cannot turn it off)")
 	}
 }
 
@@ -393,5 +391,18 @@ func TestAuditListenResolveFromMergedConfig(t *testing.T) {
 	}
 	if got := ResolveOutputDir("/explicit", merged); got != "/explicit" {
 		t.Errorf("ResolveOutputDir explicit = %q, want /explicit", got)
+	}
+}
+
+func TestNoUpdateCheckGlobalOnly(t *testing.T) {
+	for _, tc := range []struct{ global, project, want bool }{
+		{false, true, false},
+		{true, false, true},
+		{true, true, true},
+	} {
+		got := mergeConfigs(Config{NoUpdateCheck: tc.global}, Config{NoUpdateCheck: tc.project}, ConfigPresence{NoUpdateCheck: true})
+		if got.NoUpdateCheck != tc.want {
+			t.Errorf("global %v, project %v: NoUpdateCheck = %v, want %v", tc.global, tc.project, got.NoUpdateCheck, tc.want)
+		}
 	}
 }

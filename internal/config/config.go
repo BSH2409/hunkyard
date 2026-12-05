@@ -50,6 +50,11 @@ type Config struct {
 	// PreferencesDelivery chooses how preference rules reach the agent:
 	// "ranked" (the default) or "classic". Global-only.
 	PreferencesDelivery string `json:"preferences_delivery,omitempty"`
+	// PreferencesPackDelivery chooses how prompt-time pack rules reach the
+	// agent: "pull" (the default: an index of packs at session start, the
+	// agent reads a pack with pack show) or "push" (matched to each prompt
+	// and sent with it). Global-only.
+	PreferencesPackDelivery string `json:"preferences_pack_delivery,omitempty"`
 	// PlanApproveMode selects the Claude Code permission mode after a plan-hook
 	// approval. Global-only so a repository cannot weaken a user's permission
 	// policy. Empty leaves Claude Code's current behavior unchanged.
@@ -146,6 +151,9 @@ func (c Config) CloseOnApproveAfterMsEnabled() (ms int, enabled bool) {
 
 // PreferencesDeliveryModes are the values preferences_delivery accepts.
 var PreferencesDeliveryModes = []string{"classic", "ranked"}
+
+// PreferencesPackDeliveryModes are the values preferences_pack_delivery accepts.
+var PreferencesPackDeliveryModes = []string{"pull", "push"}
 
 // DefaultIdlePauseMinutes is the idle time before a review pauses when
 // idle_pause_minutes is unset.
@@ -337,6 +345,10 @@ func LoadConfigFile(path string) (Config, ConfigPresence, error) {
 		fmt.Fprintf(os.Stderr, "Warning: invalid preferences_delivery %q in %s (want \"classic\" or \"ranked\"); ignoring\n", cfg.PreferencesDelivery, path)
 		cfg.PreferencesDelivery = ""
 	}
+	if cfg.PreferencesPackDelivery != "" && !slices.Contains(PreferencesPackDeliveryModes, cfg.PreferencesPackDelivery) {
+		fmt.Fprintf(os.Stderr, "Warning: invalid preferences_pack_delivery %q in %s (want \"pull\" or \"push\"); ignoring\n", cfg.PreferencesPackDelivery, path)
+		cfg.PreferencesPackDelivery = ""
+	}
 	cfg.PreferencesAdviser = checkedAdviser(cfg.PreferencesAdviser, path)
 	cfg.PreferencesMaintenance.Polish = checkedAutoPolish(cfg.PreferencesMaintenance.Polish, path)
 	return cfg, presence, nil
@@ -390,7 +402,9 @@ func mergeConfigs(global, project Config, projectPresence ConfigPresence) Config
 	// stale_review_days so a project repo cannot shorten the retention of
 	// every other project's reviews; preferences_maintenance and
 	// preferences_adviser so a repo cannot choose which model runs, or at
-	// what cost.
+	// what cost; preferences_delivery and preferences_pack_delivery, which
+	// shape what every session's agent is given; no_update_check, so a
+	// repository cannot turn the user's update checks on or off.
 	// live_cookie/live_cookie_file/live_cdp_url DO merge from project config — common for local
 	// dev auth. Prefer live_cookie_file pointing at a gitignored path (e.g.
 	// .hunkyard/live-cookies.txt) over committing live_cookie inline. live_cdp_url
@@ -420,9 +434,6 @@ func mergePresenceBools(merged, project *Config, presence ConfigPresence) {
 	}
 	if presence.NoIntegrationCheck {
 		merged.NoIntegrationCheck = project.NoIntegrationCheck
-	}
-	if presence.NoUpdateCheck {
-		merged.NoUpdateCheck = project.NoUpdateCheck
 	}
 	if presence.DisableStats {
 		merged.DisableStats = project.DisableStats

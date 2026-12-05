@@ -293,8 +293,12 @@ func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 		return
 	}
 	if editTools[textField(payload["tool_name"])] {
-		if output := s.injectEditRules(payload); output != nil {
+		output, announcement := s.injectEditRules(payload)
+		if output != nil {
 			response["hookSpecificOutput"] = output
+		}
+		if announcement != "" {
+			response["systemMessage"] = announcement
 		}
 		return
 	}

@@ -1,15 +1,19 @@
 package preferences
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 )
@@ -17,7 +21,12 @@ import (
 // A team pack is a folder a team shares (committed in a repository, or passed
 // around as files): SKILL.md lists reference/<surface>.md files under
 // "## References", and each "- directive" bullet in them becomes one rule of
-// that surface. pack.json names the pack and pins its content digest. Packs
+// that surface. A bullet written "- [key] directive" names its rule: the key
+// identifies the rule across pack versions, so rewording it or moving it to
+// another surface changes the rule in place and what refers to it still does.
+// A bullet may carry the rule's example as two indented lines under it,
+// "prefer: …" and "avoid: …", the way a persona file shows one.
+// pack.json names the pack and pins its content digest. Packs
 // are text: importing one only adds rules; it never changes guards, hooks or
 // configuration, and personal rules keep winning over pack rules.
 
@@ -35,13 +44,62 @@ type packManifest struct {
 	Author        string `json:"author,omitempty"`
 	CreatedAt     string `json:"created_at"`
 	Digest        string `json:"digest"`
+	// Title, Emoji and Lines are how the pack presents itself when its
+	// rules load: a display name, one emoji, and short status lines in
+	// which "{n}" stands for the number of rules.
+	Title string   `json:"title,omitempty"`
+	Emoji string   `json:"emoji,omitempty"`
+	Lines []string `json:"lines,omitempty"`
 }
 
-type packDirective struct{ surface, directive string }
+type packDirective struct {
+	surface, key, directive string
+	example                 *RuleExample
+	signals                 []string
+	file                    int // index into packContent.files
+}
+
+// packBullet is one "- " bullet of a pack file with the example lines
+// indented under it.
+type packBullet struct {
+	text, prefer, avoid string
+	signals             []string
+}
+
+func packBullets(text string) []packBullet {
+	var bullets []packBullet
+	open := false
+	for _, line := range strings.Split(text, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if bullet, ok := strings.CutPrefix(trimmed, "- "); ok {
+			bullets = append(bullets, packBullet{text: bullet})
+			open = true
+			continue
+		}
+		indented := line != strings.TrimLeft(line, " \t")
+		switch side, isPrefer := strings.CutPrefix(trimmed, "prefer: "); {
+		case !open || !indented:
+			open = open && trimmed == ""
+		case isPrefer:
+			bullets[len(bullets)-1].prefer = side
+		default:
+			if side, ok := strings.CutPrefix(trimmed, "avoid: "); ok {
+				bullets[len(bullets)-1].avoid = side
+			}
+			if pattern, ok := strings.CutPrefix(trimmed, "signal: "); ok {
+				bullets[len(bullets)-1].signals = append(bullets[len(bullets)-1].signals, pattern)
+			}
+		}
+	}
+	return bullets
+}
+
+var keyedBullet = regexp.MustCompile(`^\[(` + packKeyExpression + `)\] (.+)$`)
 
 type packContent struct {
 	digest     string
 	directives []packDirective
+	files      []packFile
 	invalid    int
 }
 
@@ -59,6 +117,7 @@ type packResult struct {
 	Version         string `json:"version,omitempty"`
 	Added           int    `json:"added"`
 	Kept            int    `json:"kept"`
+	Changed         int    `json:"changed"`
 	Removed         int    `json:"removed"`
 	SkippedPersonal int    `json:"skipped_personal"`
 	SkippedInvalid  int    `json:"skipped_invalid"`
@@ -67,15 +126,29 @@ type packResult struct {
 
 // packEntry is one imported pack in packs.json.
 type packEntry struct {
-	Name       string `json:"name"`
-	Kind       string `json:"kind"` // shared | repository
-	Scope      string `json:"scope"`
-	RepoKey    string `json:"repo_key,omitempty"`
-	Version    string `json:"version,omitempty"`
-	Author     string `json:"author,omitempty"`
-	Digest     string `json:"digest"`
-	ImportedAt string `json:"imported_at"`
-	Rules      int    `json:"rules"`
+	Name       string     `json:"name"`
+	Kind       string     `json:"kind"` // shared | repository
+	Scope      string     `json:"scope"`
+	RepoKey    string     `json:"repo_key,omitempty"`
+	Version    string     `json:"version,omitempty"`
+	Author     string     `json:"author,omitempty"`
+	Digest     string     `json:"digest"`
+	ImportedAt string     `json:"imported_at"`
+	Rules      int        `json:"rules"`
+	Title      string     `json:"title,omitempty"`
+	Emoji      string     `json:"emoji,omitempty"`
+	Lines      []string   `json:"lines,omitempty"`
+	Files      []packFile `json:"files,omitempty"`
+	// Source is where an installed pack came from; the store keeps a copy.
+	Source *packSource `json:"source,omitempty"`
+	// Disabled marks an installed pack that is turned off: its rules are
+	// gone, and its copy, reach and muted rules wait for it to be enabled.
+	Disabled bool `json:"disabled,omitempty"`
+	// Reach limits a globally installed pack to some repositories.
+	Reach []packReach `json:"reach,omitempty"`
+	// Muted lists the pack's rules the user turned off. It outlives pack
+	// updates, so a muted rule that a new version brings back stays off.
+	Muted []string `json:"muted,omitempty"`
 	// Declined marks a repository pack the user removed: session start
 	// leaves it out until the pack's content (its digest) changes.
 	Declined bool `json:"declined,omitempty"`
@@ -84,6 +157,7 @@ type packEntry struct {
 type packRegistry struct {
 	SchemaVersion int                  `json:"schema_version"`
 	Packs         map[string]packEntry `json:"packs"`
+	Kits          map[string]kitEntry  `json:"kits,omitempty"`
 }
 
 // readPackDir reads a pack folder with the source-pack rules: SKILL.md plus
@@ -148,26 +222,54 @@ func readPackDir(dir string) (packContent, error) {
 	var combined strings.Builder
 	combined.WriteString("SKILL.md\x00" + digest(main))
 	content := packContent{}
+	keys := map[string]bool{}
 	for _, name := range refs {
 		text, err := read(name)
 		if err != nil {
 			return packContent{}, err
 		}
 		combined.WriteString(name + "\x00" + digest(text))
-		surface := strings.TrimSuffix(strings.TrimPrefix(name, "reference/"), ".md")
-		for _, line := range strings.Split(text, "\n") {
-			bullet, ok := strings.CutPrefix(strings.TrimSpace(line), "- ")
-			if !ok {
-				continue
+		file, body, err := parsePackFile(name, text)
+		if err != nil {
+			return packContent{}, err
+		}
+		surface := file.Surface
+		content.files = append(content.files, file)
+		for _, bullet := range packBullets(body) {
+			directive, key := normalize(bullet.text), ""
+			if keyed := keyedBullet.FindStringSubmatch(directive); keyed != nil {
+				key, directive = keyed[1], keyed[2]
 			}
-			directive := normalize(bullet)
 			privacy := sanitize(directive)
-			if !slices.Contains(surfaces, surface) || directive == "" || len([]rune(directive)) > 240 || !privacy.Accepted || privacy.Excerpt != directive {
+			if !slices.Contains(surfaces, surface) || directive == "" || len([]rune(directive)) > 240 || !privacy.Accepted || privacy.Excerpt != directive || keys[key] {
 				content.invalid++
 				continue
 			}
-			content.directives = append(content.directives, packDirective{surface: surface, directive: directive})
+			var example *RuleExample
+			if bullet.prefer != "" || bullet.avoid != "" {
+				checked, err := checkExample(RuleExample{Prefer: bullet.prefer, Avoid: bullet.avoid}, "")
+				if err != nil {
+					content.invalid++
+					continue
+				}
+				example = &checked
+			}
+			if checkSignals(bullet.signals) != nil {
+				content.invalid++
+				continue
+			}
+			keys[key] = key != ""
+			content.directives = append(content.directives, packDirective{surface: surface, key: key, directive: directive, example: example, signals: bullet.signals, file: len(content.files) - 1})
 		}
+	}
+	core := 0
+	for _, d := range content.directives {
+		if content.files[d.file].Tier == packTierCore {
+			core++
+		}
+	}
+	if core > packCoreRuleLimit {
+		return packContent{}, fmt.Errorf("a pack has at most %d core rules; this one has %d", packCoreRuleLimit, core)
 	}
 	content.digest = digest(combined.String())
 	return content, nil
@@ -210,7 +312,27 @@ func readPackManifest(dir string) (packManifest, bool, error) {
 	if !packNamePattern.MatchString("shared-"+m.Name) || strings.TrimSpace(m.Version) == "" || len(m.Version) > 64 || len(m.Author) > 128 {
 		return packManifest{}, true, fmt.Errorf("pack.json needs a lowercase name and a version")
 	}
+	if err := validatePackPresentation(m); err != nil {
+		return packManifest{}, true, err
+	}
 	return m, true, nil
+}
+
+// validatePackPresentation keeps a pack's title, emoji and status lines
+// short single-line text, since they are printed in the status line.
+func validatePackPresentation(m packManifest) error {
+	plain := func(text string, most int) bool {
+		return utf8.RuneCountInString(text) <= most && !strings.ContainsFunc(text, unicode.IsControl)
+	}
+	if !plain(m.Title, 40) || !plain(m.Emoji, 8) || len(m.Lines) > 8 {
+		return fmt.Errorf("pack.json title, emoji or lines are too long")
+	}
+	for _, line := range m.Lines {
+		if strings.TrimSpace(line) == "" || !plain(line, 60) {
+			return fmt.Errorf("pack.json lines must be 1 to 60 characters each")
+		}
+	}
+	return nil
 }
 
 func (s *Store) loadPackRegistry() packRegistry {
@@ -237,8 +359,9 @@ func (s *Store) savePackRegistry(registry packRegistry) error {
 }
 
 // importPack makes the rules of pack dir match its content: new directives
-// become rules, dropped ones are removed, and a directive a personal or
-// source rule already holds is left to that rule.
+// become rules, dropped ones are removed, a keyed rule whose text or surface
+// changed is updated in place, and an unkeyed directive a personal or source
+// rule already holds is left to that rule.
 //
 //nolint:gocyclo // One locked pass computes, applies and records the pack's rule set.
 func (s *Store) importPack(dir string, target packTarget, dryRun bool) (packResult, error) {
@@ -268,6 +391,7 @@ func (s *Store) importPack(dir string, target packTarget, dryRun bool) (packResu
 			return result, fmt.Errorf("pack content does not match the digest in pack.json")
 		}
 		entry.Version, entry.Author = manifest.Version, manifest.Author
+		entry.Title, entry.Emoji, entry.Lines = manifest.Title, manifest.Emoji, manifest.Lines
 	}
 	if entry.Scope != "global" && entry.Scope != "repository" || entry.Scope == "repository" && !repositoryKeyPattern.MatchString(target.repoKey) {
 		return result, fmt.Errorf("pack scope must be global, or repository with a repository key")
@@ -305,24 +429,55 @@ func (s *Store) importPack(dir string, target packTarget, dryRun bool) (packResu
 		}
 		now := s.config.Clock()
 		wanted := map[string]bool{}
+		files := slices.Clone(content.files)
+		changed := map[string]rule{}
 		var next []rule
 		for _, d := range content.directives {
 			id := ruleID(d.directive, scope, []string{d.surface})
+			if d.key != "" {
+				id = packRuleID(entry.Name, d.key)
+			}
 			if wanted[id] {
 				continue
 			}
-			if have, ok := existing[id]; ok {
-				if have["pack"] == entry.Name {
-					wanted[id] = true
-					result.Kept++
-				} else {
-					result.SkippedPersonal++
+			files[d.file].Rules = append(files[d.file].Rules, id)
+			if len(d.signals) > 0 {
+				if files[d.file].Signals == nil {
+					files[d.file].Signals = map[string][]string{}
 				}
+				files[d.file].Signals[id] = d.signals
+			}
+			core := files[d.file].Tier == packTierCore
+			if have, ok := existing[id]; ok {
+				switch {
+				case have["pack"] != entry.Name:
+					result.SkippedPersonal++
+					files[d.file].Rules = files[d.file].Rules[:len(files[d.file].Rules)-1]
+					continue
+				case have["directive"] == d.directive && slices.Equal(stringValues(have["surfaces"]), []string{d.surface}) && sameExample(ruleExampleOf(have), d.example) && (have["load_tier"] == "core") == core:
+					result.Kept++
+				default:
+					r := rule(cloneMap(have))
+					r["directive"], r["surfaces"], r["updated_at"] = d.directive, []string{d.surface}, now.UTC().Format(time.RFC3339)
+					setPackExample(r, d.example)
+					setPackTier(r, core)
+					changed[id] = r
+					result.Changed++
+				}
+				wanted[id] = true
 				continue
 			}
 			wanted[id] = true
 			r := newRule(d.directive, scope, []string{d.surface}, "team_pack", now)
 			r["pack"] = entry.Name
+			if d.key != "" {
+				r["id"], r["pack_key"] = id, d.key
+			}
+			setPackExample(r, d.example)
+			setPackTier(r, core)
+			if slices.Contains(registry.Packs[entry.Name].Muted, id) {
+				r["retired_at"] = now.UTC().Format(time.RFC3339)
+			}
 			if err := recomputeRule(r, now); err != nil {
 				return err
 			}
@@ -337,7 +492,7 @@ func (s *Store) importPack(dir string, target packTarget, dryRun bool) (packResu
 		}
 		result.Removed = len(removed)
 		previous, known := registry.Packs[entry.Name]
-		if result.Added == 0 && result.Removed == 0 && known && previous.Digest == entry.Digest {
+		if result.Added == 0 && result.Removed == 0 && result.Changed == 0 && known && previous.Digest == entry.Digest {
 			result.Status = "unchanged"
 			return nil
 		}
@@ -350,6 +505,11 @@ func (s *Store) importPack(dir string, target packTarget, dryRun bool) (packResu
 			return nil
 		}
 		rules := withoutRules(catalog.rules, removed)
+		for i, r := range rules {
+			if reworded, ok := changed[textField(r["id"])]; ok {
+				rules[i] = reworded
+			}
+		}
 		rules = append(rules, next...)
 		id, err := s.commitPackRules(current, rules, map[string]any{"pack": entry.Name, "action": "import"})
 		if err != nil {
@@ -357,11 +517,36 @@ func (s *Store) importPack(dir string, target packTarget, dryRun bool) (packResu
 		}
 		result.GenerationID = id
 		entry.ImportedAt = now.UTC().Format(time.RFC3339)
-		entry.Rules = result.Added + result.Kept
+		entry.Rules = result.Added + result.Kept + result.Changed
+		entry.Files = files
+		entry.Muted = slices.DeleteFunc(slices.Clone(previous.Muted), func(id string) bool { return !wanted[id] })
+		entry.Reach, entry.Source = previous.Reach, previous.Source
 		registry.Packs[entry.Name] = entry
 		return s.savePackRegistry(registry)
 	})
 	return result, err
+}
+
+func sameExample(a, b *RuleExample) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
+}
+
+// setPackExample makes r's example the one its pack bullet carries, or none.
+func setPackExample(r rule, example *RuleExample) {
+	if example == nil {
+		example = &RuleExample{}
+	}
+	applyExampleChange(r, example)
+}
+
+// setPackTier marks r as loaded in every session when its pack file is
+// core.
+func setPackTier(r rule, core bool) {
+	if core {
+		r["load_tier"] = "core"
+	} else {
+		delete(r, "load_tier")
+	}
 }
 
 // syncRepositoryPack keeps the repository's committed team pack applied: a
@@ -431,7 +616,59 @@ func (s *Store) removePack(name string) (packResult, error) {
 			registry.Packs[name] = entry
 		} else {
 			delete(registry.Packs, name)
+			s.forgetPackCopy(name)
 		}
+		return s.savePackRegistry(registry)
+	})
+	return result, err
+}
+
+// mutePackRule turns one rule of a pack off or back on. The rule is named
+// by its key in the pack, or by its rule ID.
+func (s *Store) mutePackRule(pack, key string, mute bool) (map[string]any, error) {
+	var result map[string]any
+	err := s.withGenerationLock(func() error {
+		current, err := s.loadCurrent()
+		if err != nil || current == nil {
+			return cmp.Or(err, fmt.Errorf("no team pack named %s", pack))
+		}
+		registry := s.loadPackRegistry()
+		entry, known := registry.Packs[pack]
+		if !known {
+			return fmt.Errorf("no team pack named %s", pack)
+		}
+		now := s.config.Clock()
+		rules := cloneRules(current.Rules.rules)
+		var target rule
+		for _, r := range rules {
+			if r["pack"] == pack && (r["pack_key"] == key || r["id"] == key) {
+				target = r
+			}
+		}
+		if target == nil {
+			return fmt.Errorf("pack %s has no rule %s", pack, key)
+		}
+		id := textField(target["id"])
+		_, muted := target["retired_at"]
+		result = map[string]any{"status": "unchanged", "pack": pack, "rule_id": id, "muted": muted}
+		if muted == mute {
+			return nil
+		}
+		entry.Muted = slices.DeleteFunc(entry.Muted, func(have string) bool { return have == id })
+		if mute {
+			target["retired_at"] = now.UTC().Format(time.RFC3339)
+			entry.Muted = append(entry.Muted, id)
+		} else {
+			delete(target, "retired_at")
+		}
+		target["updated_at"] = now.UTC().Format(time.RFC3339)
+		action := map[bool]string{true: "mute", false: "unmute"}[mute]
+		generationID, err := s.commitPackRules(current, rules, map[string]any{"pack": pack, "action": action})
+		if err != nil {
+			return err
+		}
+		registry.Packs[pack] = entry
+		result = map[string]any{"status": action + "d", "pack": pack, "rule_id": id, "muted": mute, "generation_id": generationID}
 		return s.savePackRegistry(registry)
 	})
 	return result, err

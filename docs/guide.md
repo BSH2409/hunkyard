@@ -21,7 +21,24 @@ curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | 
 curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | HUNKYARD_INSTALL_DIR="$HOME/bin" bash
 ```
 
-Run the installer again to update to the latest release. To uninstall, remove the installed `hunkyard` binary; review state and agent integrations remain in place.
+### Update
+
+```sh
+hunkyard update                 # install the latest release, then finish the upgrade
+hunkyard update --check         # report whether a newer release exists (add --json for a report)
+hunkyard update --to v2.3.1     # install a specific release
+hunkyard update --yes           # do not ask before an update that changes the preference store
+```
+
+`hunkyard update` follows the same steps as the installer: it downloads the release binary for your platform beside the current one, verifies it against the release's `checksums.txt`, checks that it reports the expected version, and only then swaps it in. The previous binary stays next to the new one as `hunkyard.old` until the next `hunkyard update` (on Windows, `hunkyard.old.exe` until the next run, since Windows locks it while the update runs); to go back by hand, move it over `hunkyard`. Run `hunkyard update` as yourself, not with sudo: it upgrades your own store and integrations. If the binary sits in a folder you cannot write, it asks you to reinstall into one you own. The new binary then upgrades the preference store, keeping a copy of the old store under `~/.agents/hunkyard-preferences/backups/<time>-format-<N>/`, and refreshes the agent integrations already installed in your home directory. If that step fails, the previous binary is put back, and when the store was already upgraded the message names the backup to restore. Ctrl+C during the download leaves the installed binary untouched.
+
+When a release changes the preference store so that the version you are replacing cannot read it afterwards, `hunkyard update` says so and asks first (`--yes` skips the question; without a terminal it stops and asks you to rerun with `--yes`). `--to` refuses a release that cannot read your current store and names the backup to restore before installing it with `HUNKYARD_VERSION`. Exit codes: 0 updated or already current, 1 failed with nothing changed, 2 not a release install.
+
+`hunkyard update` works for release installs only. A `go install` build updates with `go install github.com/BSH2409/hunkyard/cmd/hunkyard@latest`, a Nix install through its profile or flake, and a checkout build with `git pull` and `go build`; `hunkyard update` prints the right command. Hunkyard 1.x has no `hunkyard update`: run the installer once to move to 2.x.
+
+Interactive commands such as `hunkyard`, `hunkyard status` and `hunkyard inbox`, run at a terminal from a release install, print one line on stderr when a newer release exists, at most once a day. The check runs in the background and never delays the command; hooks, the review server, agent-facing commands, `--json` output and CI (`CI` set) never show it. Turn it off with `"no_update_check": true` in `~/.hunkyard.config.json` (global only) or `HUNKYARD_NO_UPDATE_CHECK=1`.
+
+To uninstall, remove the installed `hunkyard` binary; review state and agent integrations remain in place.
 
 Native Windows users can download the matching `.exe` from [GitHub Releases](https://github.com/BSH2409/hunkyard/releases/latest).
 
@@ -191,7 +208,152 @@ hunkyard preferences pack list --json
 hunkyard preferences pack remove shared-backend --json
 ```
 
-A repository can commit its own pack under `.hunkyard/preferences-pack/`; every developer's session start imports it for that repository only, and removing the folder removes its rules. To decline a repository's pack, run `hunkyard preferences pack remove repo-…`: it stays out until the pack's content changes. `hunkyard preferences export --scope repository --to conventions.md` writes your repository rules as one markdown file to start from. Personal rules always win over pack rules, which win over source defaults. A pack only adds directives: it cannot change guards, hooks or configuration.
+A repository can commit its own pack under `.hunkyard/preferences-pack/`; every developer's session start imports it for that repository only, and removing the folder removes its rules. To decline a repository's pack, run `hunkyard preferences pack remove repo-…`: it stays out until the pack's content changes. `hunkyard preferences export --scope repository --to conventions.md` writes your repository rules as one markdown file to start from. To write a pack by hand, create `SKILL.md` and the `reference/<surface>.md` files, then run `hunkyard preferences pack seal DIR --name backend --version 1.0.0 --json`: it writes `pack.json` with the digest of the folder's content and reports how many bullets became rules and how many it skipped. Seal again after every edit. Pack rules follow the same rule-writing convention as your own rules (one imperative sentence, condition first, plain weight, a prohibition names its replacement); `wording` in the seal output lists the bullets that depart from it. A bullet can carry the rule's example as two indented lines under it, `prefer: …` and `avoid: …`. A bullet written `- [key] directive` gives its rule a key (lowercase letters, digits and hyphens, unique in the pack): a later version of the pack can reword that rule or move it to another surface and it stays the same rule, so whatever you set against it still applies. Bullets without a key are matched by their text. Your own rules win over the packs you install, which win over source defaults; a repository's committed pack is that repository's standard and ranks above your global rules. A pack only adds directives: it cannot change guards, hooks or configuration.
+
+#### Installing packs and kits
+
+`pack import` reads a folder in place. `pack install` copies the pack into your store, so it keeps working when the folder moves, and remembers where it came from:
+
+```bash
+hunkyard preferences pack install ./packs/tidy --json
+hunkyard preferences pack install \
+  'https://github.com/acme/packs.git#v1.2.0//packs/tidy' --json
+hunkyard preferences pack install ./packs/tidy --yes --json
+hunkyard preferences pack update --json
+hunkyard preferences pack update shared-tidy --yes --json
+hunkyard preferences pack disable shared-tidy --json
+hunkyard preferences pack enable shared-tidy --json
+```
+
+A source is a folder or a git repository, written `URL`, `URL#ref` or `URL#ref//folder` (`URL.git//folder` for the default branch). Git sources are fetched with your own `git`, so private repositories work with the access you already have. Without `--yes`, `install` and `update` only show what would change, with every rule of the pack, so you can read a pack before it reaches your agent. A git pack is pinned to the commit installed; only `pack update` moves it. `disable` takes a pack's rules away and keeps its copy, where it applies and what you muted for `enable`.
+
+A **kit** is a file that lists packs, so the packs of one kind of developer install together:
+
+```bash
+hunkyard preferences kit install https://github.com/acme/packs.git \
+  --kit kits/craft.json --json
+hunkyard preferences kit install https://github.com/acme/packs.git \
+  --kit kits/craft.json --with '*' --yes --json
+hunkyard preferences kit list --json
+hunkyard preferences kit remove craft --json
+```
+
+```json
+{
+  "schema_version": 1,
+  "name": "craft",
+  "version": "1.0.0",
+  "title": "The Craftsman",
+  "packs": [
+    {"name": "tidy", "source": "packs/tidy"},
+    {"name": "ruby", "source": "packs/ruby", "optional": true}
+  ]
+}
+```
+
+A pack's `source` is a folder in the kit's repository or a pack source of its own. Optional packs install with `--with NAME` or `--with '*'`. Each pack stays an ordinary pack you can mute, limit, update or remove; `kit remove` removes the packs no other kit lists.
+
+#### Packs for some repositories only
+
+An organisation's pack should apply in that organisation's repositories and nowhere else. Say where at install, or later:
+
+```bash
+hunkyard preferences pack import ./acme-pack --path ~/work --json
+hunkyard preferences pack import ./acme-pack --remote 'github.com/acme/*' --json
+hunkyard preferences pack reach shared-acme --path ~/work --remote 'github.com/acme/*' --json
+hunkyard preferences pack reach shared-acme --everywhere --json
+```
+
+`--path` covers every repository under that directory. `--remote` covers every repository whose `origin` is `host/owner/name` matching the pattern, wherever it is cloned; an ssh host alias is resolved through your ssh config. With several, any one match is enough. Where a pack applies is your setting, kept when the pack is updated.
+
+#### Turning one pack rule off
+
+```bash
+hunkyard preferences pack mute shared-tidy align-rockets --json
+hunkyard preferences pack unmute shared-tidy align-rockets --json
+```
+
+Name the rule by its key in the pack or by its rule ID. A muted rule is never delivered, and it stays muted when the pack is updated, including when the new version rewords it.
+
+#### When a pack's rules load
+
+A reference file may start with a header that says when its rules load. Without one, the file is named after its surface and loads when a prompt or an edited path matches that surface.
+
+```
+---
+surface: formatting
+tier: edit
+languages: ruby
+paths: db/migrate/**
+---
+
+- [word-arrays] When an array holds only plain words, write it as a `%w` literal.
+  prefer: %w[small large]
+  avoid: ['small', 'large']
+```
+
+| Header | Values | Meaning |
+| --- | --- | --- |
+| `surface` | one surface (required) | the topic of the file's rules |
+| `tier` | `core`, `edit`, `prompt` (default `prompt`) | `core` loads at session start; `edit` loads when a matching file is edited; `prompt` loads when a prompt is about the surface |
+| `languages` | `all` or a comma list such as `ruby, go` | for `edit`: the edited file must be in one of these languages |
+| `paths` | comma list of globs | for `edit`: the edited file must match one of these |
+
+A pack has at most 3 `core` rules. Keep a file to about 12 bullets with the most important first: the order of the bullets is their priority when not everything fits. `pack seal` lists each file's declaration and rule count.
+
+Rules in `prompt` files are pulled by default: at session start, and again after a compaction, the agent gets a short index of the installed packs and their topics, and reads a pack's rules when its work turns to that area:
+
+```bash
+hunkyard preferences pack show shared-database --topic transactions
+```
+
+In agent runs comparing the two, agents that pulled rules broke about half as many of them as agents that were sent rules matched to each prompt. To send them with matching prompts instead, set `"preferences_pack_delivery": "push"` in `~/.hunkyard.config.json`. Edit-time and core rules are sent either way.
+
+An edit brings in at most 8 rules. Yours come first, and 3 places are kept for pack rules, taken one from each matching pack file in turn. Rules already in the context are not sent again, so the next edit of the same kind of file brings the next rules. A prompt brings in at most 800 tokens of rules the context lacks, with about 250 kept for pack rules. When matching rules are left out, one line says how many and how to list them.
+
+#### Signals: rules that bear on the code
+
+A bullet may list signals under it: regular expressions (Go syntax) that match code holding what the rule is about.
+
+```
+- [ghost-methods] When overriding `method_missing`, pass unrecognized messages to `super`.
+  signal: \bdef\s+method_missing\b
+  signal: \brespond_to_missing\?
+```
+
+When an edit loads pack rules, Hunkyard matches the signals against the code being written and the start of the file: rules whose signals match come first, rules without signals next, and rules whose signals all miss last. Give a rule signals when it is about a construct you can see in code (a keyword, a call, a literal, a declaration); leave them out for rules about habits no pattern can see. A rule has at most 6 signals of at most 200 characters; a bullet with an invalid signal is skipped, and `pack seal` reports how many rules of each file have signals. Matching is linear in the code's length and stays local.
+
+#### Which pack rules come first
+
+More pack rules can match an edit than fit. Each pack rule has a score per language: the chance, learned from graded edits, that the rule matters for that kind of file. A score starts from the rule's place in its file, so a new pack loads in its author's order, and it moves as evidence comes in:
+
+| Evidence | Effect on the rule |
+| --- | --- |
+| the edit broke the rule before it was delivered | ranks higher: the agent needed it |
+| the edit followed the rule before it was delivered | ranks a little lower: the agent does this unprompted |
+| the edit had nothing the rule covers | ranks lower for that language |
+| the edit broke a rule already in the context | ranks higher and counts as ignored, a sign its wording does not work |
+| you corrected the agent on a rule, or confirmed a rule-check finding | as above |
+| you dismissed a rule-check finding | ranks lower |
+
+A rule also borrows from the other rules of its pack file: when a file's rules seldom apply to a kind of code, its untried rules start lower too. Rules with little evidence get a small bonus, so untried rules get their turn. Evidence counts half after 60 days.
+
+Hunkyard keeps every third edit that loaded pack rules as a sample: the text written, a short piece of existing code beside it (so a rule that defers to the repository's style can be judged) and the rules that bear on it, at most 40 samples of 4,000 characters, with nothing the privacy filter rejects. Samples and scores stay on your machine. Grade the samples with the model set in `preferences_adviser`:
+
+```bash
+hunkyard preferences pack grade --limit 10 --json
+hunkyard preferences pack scores --json
+```
+
+#### How a pack presents itself
+
+`pack.json` may carry `title`, `emoji` and `lines`: short status lines in which `{n}` is the number of the pack's rules that loaded. When a pack's rules load, one of its lines is shown, and the status line shows it for about ten seconds.
+
+```json
+{ "title": "OCD", "emoji": "📐", "lines": ["OCD alert! {n} spaces failed inspection"] }
+```
+
+Write these three by hand and seal again; `pack seal` keeps them.
 
 ### Preferences tab
 
@@ -400,7 +562,7 @@ Each pin takes a screenshot of the whole page inside the frame, with the element
 
 ## Local-only behavior
 
-Hunkyard performs no telemetry, analytics, update checks, remote sharing, forge requests, or automatic downloads. It makes no provider requests itself; the one exception you opt into is automatic preference maintenance, which runs your configured `claude` or `codex` CLI. Browser libraries and fonts ship inside the binary. Git is the only supported version control system. The process HTTP transport rejects external destinations before DNS/proxy use, and the review page's CSP restricts it to local assets. A page under review (live mode or HTML preview) loads its own fonts, scripts and images as it does when opened directly; set `HUNKYARD_BLOCK_EXTERNAL=1` to keep it to local resources. Git runs without remote lazy fetching, external diff/textconv/filter helpers, or filesystem monitor hooks. Dirty comparisons involving Git clean/process filters (including LFS) are rejected with an explanation; use committed `--range` comparisons for those paths. Binary changes stay in the file list as metadata, with raw bytes preserved in private review snapshots. Changed PNG, JPEG, GIF and WebP files show the before and after images side by side, with **Slider** and **Onion skin** comparisons; the images are served only to the review page (10 MB per image). SVG is reviewed as source. Live mode and HTML preview run pages only from this machine (loopback origins and local files); remote review commands are disabled.
+Hunkyard performs no telemetry, analytics, remote sharing or forge requests. On a release install, interactive commands look up the latest release tag on github.com at most once a day (turn it off with `no_update_check` or `HUNKYARD_NO_UPDATE_CHECK=1`), and `hunkyard update` downloads the release you ask for from GitHub Releases; both use their own HTTPS client limited to `github.com` and GitHub's release download hosts, and send nothing about you or your repositories. Nothing else leaves the machine. It makes no provider requests itself; the one exception you opt into is automatic preference maintenance, which runs your configured `claude` or `codex` CLI. Browser libraries and fonts ship inside the binary. Git is the only supported version control system. The process HTTP transport rejects external destinations before DNS/proxy use, and the review page's CSP restricts it to local assets. A page under review (live mode or HTML preview) loads its own fonts, scripts and images as it does when opened directly; set `HUNKYARD_BLOCK_EXTERNAL=1` to keep it to local resources. Git runs without remote lazy fetching, external diff/textconv/filter helpers, or filesystem monitor hooks. Dirty comparisons involving Git clean/process filters (including LFS) are rejected with an explanation; use committed `--range` comparisons for those paths. Binary changes stay in the file list as metadata, with raw bytes preserved in private review snapshots. Changed PNG, JPEG, GIF and WebP files show the before and after images side by side, with **Slider** and **Onion skin** comparisons; the images are served only to the review page (10 MB per image). SVG is reviewed as source. Live mode and HTML preview run pages only from this machine (loopback origins and local files); remote review commands are disabled.
 
 The launching Codex/Claude session still communicates with its model provider as usual. Its tools and permissions remain under the host's control. Hunkyard itself only exchanges local HTTP and private files. This is an application-level boundary, not an operating-system network sandbox.
 

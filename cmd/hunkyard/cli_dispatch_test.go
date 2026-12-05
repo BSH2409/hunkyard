@@ -13,7 +13,7 @@ var publicCommandNames = []string{
 	"feedback",
 	"install", "config", "check", "pr", "pull",
 	"push", "annotate", "ask", "comment", "comments", "review", "live", "preview", "plan",
-	"stop", "status", "resume", "inbox", "stats", "cleanup",
+	"stop", "status", "resume", "inbox", "stats", "cleanup", "update",
 }
 
 func TestCommandRegistry_PublicInventory(t *testing.T) {

@@ -17,7 +17,7 @@ import (
 
 const schemaVersion = 1
 
-var surfaces = strings.Fields("api architecture communication database devops frontend jobs naming performance rails reviews ruby security services testing wordpress")
+var surfaces = strings.Fields("api architecture communication conduct database devops errors formatting frontend jobs naming performance rails reviews ruby security services testing wordpress")
 
 type NeighboringContext struct {
 	Source              string `json:"source,omitempty"`

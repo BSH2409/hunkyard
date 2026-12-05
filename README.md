@@ -52,7 +52,7 @@ On **Linux or macOS** (Intel or ARM64):
 curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | bash
 ```
 
-The installer checks prerequisites, downloads the latest release, verifies its SHA-256 checksum, and installs it to `~/.local/bin` without sudo. It adds that directory to your Bash or Zsh startup file if needed; open a new terminal or run the printed PATH command to use it immediately.
+The installer checks prerequisites, downloads the latest release, verifies its SHA-256 checksum, and installs it to `~/.local/bin` without sudo. It adds that directory to your Bash or Zsh startup file if needed; open a new terminal or run the printed PATH command to use it immediately. Update later with `hunkyard update`.
 
 You need **Bash, Git, curl**, and either **sha256sum** or **shasum**. Go and Node are not required. On native Windows, download a binary from [Releases](https://github.com/BSH2409/hunkyard/releases/latest), or run the installer in WSL.
 
@@ -140,7 +140,7 @@ Preference learning is supported on macOS and Linux, including WSL. Reviews also
 
 ## Local review, familiar workflow
 
-Reviews work with local files and Git objects. Hunkyard requires no GitHub account, push, or remote fetch. Review state stays under `~/.hunkyard`; browser libraries and fonts ship in the binary. Hunkyard performs no telemetry or update checks.
+Reviews work with local files and Git objects. Hunkyard requires no GitHub account, push, or remote fetch. Review state stays under `~/.hunkyard`; browser libraries and fonts ship in the binary. Hunkyard performs no telemetry; a release install looks up the latest release tag once a day, which `no_update_check` turns off.
 
 Your coding agent still uses its model provider as usual. Optional automatic preference maintenance runs the model CLI you configure. Pages opened in live or preview mode can load their own external resources; `HUNKYARD_BLOCK_EXTERNAL=1` restricts them to local resources.
 

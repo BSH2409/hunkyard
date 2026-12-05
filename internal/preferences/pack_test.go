@@ -71,7 +71,7 @@ func TestImportPackCreatesTeamRules(t *testing.T) {
 	if len(rules) != 3 || rules[0]["origin"] != "team_pack" || rules[0]["status"] != "active" {
 		t.Fatalf("rules = %+v", rules)
 	}
-	if got := selectPersona(rules, "add an api endpoint", ""); !strings.Contains(got.Text, "Return 404 for unknown ids.") {
+	if got := selectPersona(rules, "add an api endpoint", "", selectionOptions{}); !strings.Contains(got.Text, "Return 404 for unknown ids.") {
 		t.Fatalf("team rule not selected:\n%s", got.Text)
 	}
 	listed := s.listPacks()
@@ -280,5 +280,163 @@ func TestPackManifestMustBeASmallRegularFile(t *testing.T) {
 	}
 	if _, _, err := readPackManifest(dir); err == nil {
 		t.Fatal("a symlinked pack.json was read")
+	}
+}
+
+func TestImportPackKeyedBullets(t *testing.T) {
+	s := testStore(t)
+	dir := t.TempDir()
+	writePack(t, dir, "backend", "1.0.0", map[string][]string{"api": {
+		"[unknown-ids] Return 404 for unknown ids.",
+		"[unknown-ids] A second bullet reusing the key.",
+		"[Bad Key] Brackets that are not a key stay in the text.",
+		"Log request ids.",
+	}})
+	result, err := s.importPack(dir, packTarget{scope: "global"}, false)
+	if err != nil || result.Added != 3 || result.SkippedInvalid != 1 {
+		t.Fatalf("import = %+v %v", result, err)
+	}
+	keys := map[string]any{}
+	for _, r := range packRules(s, "shared-backend") {
+		keys[textField(r["directive"])] = r["pack_key"]
+	}
+	want := map[string]any{"Return 404 for unknown ids.": "unknown-ids", "[Bad Key] Brackets that are not a key stay in the text.": nil, "Log request ids.": nil}
+	for directive, key := range want {
+		if got, ok := keys[directive]; !ok || got != key {
+			t.Fatalf("rule %q has key %v (present %v), want %v; all: %v", directive, got, ok, key, keys)
+		}
+	}
+}
+
+func TestImportPackKeyedRuleKeepsItsIdentityAcrossVersions(t *testing.T) {
+	s := testStore(t)
+	dir := t.TempDir()
+	writePack(t, dir, "backend", "1.0.0", map[string][]string{"api": {"[unknown-ids] Return 404 for unknown ids."}})
+	if _, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil {
+		t.Fatal(err)
+	}
+	before := packRules(s, "shared-backend")[0]
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	writePack(t, dir, "backend", "1.1.0", map[string][]string{"services": {"[unknown-ids] Respond with 404 when the id is unknown."}})
+	result, err := s.importPack(dir, packTarget{scope: "global"}, false)
+	if err != nil || result.Status != "updated" || result.Changed != 1 || result.Added != 0 || result.Removed != 0 {
+		t.Fatalf("update = %+v %v", result, err)
+	}
+	rules := packRules(s, "shared-backend")
+	if len(rules) != 1 {
+		t.Fatalf("rules after update = %d, want 1", len(rules))
+	}
+	after := rules[0]
+	if after["id"] != before["id"] || after["directive"] != "Respond with 404 when the id is unknown." || strings.Join(stringValues(after["surfaces"]), ",") != "services" || after["created_at"] != before["created_at"] {
+		t.Fatalf("reworded rule = %v, was %v", after, before)
+	}
+	again, err := s.importPack(dir, packTarget{scope: "global"}, false)
+	if err != nil || again.Status != "unchanged" || again.Kept != 1 {
+		t.Fatalf("second import = %+v %v", again, err)
+	}
+}
+
+func TestImportPackKeyedRuleIsNotTakenByAnotherPack(t *testing.T) {
+	s := testStore(t)
+	first, second := t.TempDir(), t.TempDir()
+	writePack(t, first, "backend", "1.0.0", map[string][]string{"api": {"[unknown-ids] Return 404 for unknown ids."}})
+	writePack(t, second, "platform", "1.0.0", map[string][]string{"api": {"[unknown-ids] Return 404 for unknown ids."}})
+	for _, dir := range []string{first, second} {
+		if result, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil || result.Added != 1 {
+			t.Fatalf("import = %+v %v", result, err)
+		}
+	}
+	if _, err := s.removePack("shared-backend"); err != nil {
+		t.Fatal(err)
+	}
+	if left := packRules(s, "shared-platform"); len(left) != 1 {
+		t.Fatalf("platform rules after removing backend = %d, want 1", len(left))
+	}
+}
+
+func TestImportPackBulletExamples(t *testing.T) {
+	s := testStore(t)
+	dir := t.TempDir()
+	writePack(t, dir, "backend", "1.0.0", map[string][]string{"naming": {
+		"[predicates] Start a predicate method name with a verb.\n  prefer: has_billing_address?\n  avoid: billing_address?",
+		"[half] Give an example both sides.\n  prefer: only one side",
+		"[plain] Name a value for what it holds.\n\nprefer: not indented, so not an example",
+	}})
+	result, err := s.importPack(dir, packTarget{scope: "global"}, false)
+	if err != nil || result.Added != 2 || result.SkippedInvalid != 1 {
+		t.Fatalf("import = %+v %v", result, err)
+	}
+	examples := map[any]*RuleExample{}
+	for _, r := range packRules(s, "shared-backend") {
+		examples[r["pack_key"]] = ruleExampleOf(r)
+	}
+	if got := examples["predicates"]; got == nil || got.Prefer != "has_billing_address?" || got.Avoid != "billing_address?" {
+		t.Fatalf("predicates example = %+v", got)
+	}
+	if examples["plain"] != nil {
+		t.Fatalf("plain rule got an example: %+v", examples["plain"])
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	writePack(t, dir, "backend", "1.1.0", map[string][]string{"naming": {
+		"[predicates] Start a predicate method name with a verb.",
+		"[plain] Name a value for what it holds.",
+	}})
+	result, err = s.importPack(dir, packTarget{scope: "global"}, false)
+	if err != nil || result.Changed != 1 || result.Kept != 1 {
+		t.Fatalf("update = %+v %v", result, err)
+	}
+	for _, r := range packRules(s, "shared-backend") {
+		if ruleExampleOf(r) != nil {
+			t.Fatalf("example survived its removal from the pack: %v", r)
+		}
+	}
+}
+
+func TestMutedPackRuleStaysMutedAcrossUpdates(t *testing.T) {
+	s := testStore(t)
+	dir := t.TempDir()
+	writePack(t, dir, "backend", "1.0.0", map[string][]string{"api": {"[unknown-ids] Return 404 for unknown ids.", "[request-ids] Log request ids."}})
+	if _, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.mutePackRule("shared-backend", "missing", true); err == nil {
+		t.Fatal("muted a rule the pack does not have")
+	}
+	result, err := s.mutePackRule("shared-backend", "unknown-ids", true)
+	if err != nil || result["status"] != "muted" {
+		t.Fatalf("mute = %v %v", result, err)
+	}
+	delivered := func() string {
+		_, picked, err := s.promptPick("add an api endpoint", "", "", selectionOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return picked.Text
+	}
+	if text := delivered(); strings.Contains(text, "404") || !strings.Contains(text, "request ids") {
+		t.Fatalf("after mute: %q", text)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	writePack(t, dir, "backend", "1.1.0", map[string][]string{"api": {"[unknown-ids] Respond with 404 when the id is unknown.", "[request-ids] Log request ids."}})
+	if update, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil || update.Changed != 1 {
+		t.Fatalf("update = %+v %v", update, err)
+	}
+	if text := delivered(); strings.Contains(text, "404") {
+		t.Fatalf("reworded rule came back after the update: %q", text)
+	}
+	if muted := s.loadPackRegistry().Packs["shared-backend"].Muted; len(muted) != 1 {
+		t.Fatalf("registry muted = %v", muted)
+	}
+	if result, err := s.mutePackRule("shared-backend", "unknown-ids", false); err != nil || result["status"] != "unmuted" {
+		t.Fatalf("unmute = %v %v", result, err)
+	}
+	if text := delivered(); !strings.Contains(text, "404 when the id is unknown") {
+		t.Fatalf("after unmute: %q", text)
 	}
 }
