@@ -334,9 +334,10 @@ func (s *Server) handleFeedbackRound(w http.ResponseWriter, r *http.Request) {
 		// A new round after an approval keeps the review open.
 		s.disarmApprovalClose()
 		sess.SetAwaitingFirstReview(false)
+		comments := sess.NewCommentCount() // the round just reviewed; signalling clears it
 		sess.SignalRoundComplete()
 		sess.SetWaitingForAgent(false)
-		s.recordReview(sess, "round_ready", false)
+		s.recordReviewCounting(sess, "round_ready", false, comments)
 	}
 	writeJSON(w, map[string]string{"status": "reviewing"})
 }

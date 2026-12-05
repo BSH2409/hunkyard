@@ -101,12 +101,14 @@ func TestReviewModeUsesTheReviewType(t *testing.T) {
 
 func TestRoundCompleteEvent(t *testing.T) {
 	read := telemetryOn(t)
-	s, _ := newTestServer(t)
+	s, sess := newTestServer(t)
+	sess.AddReviewComment("first", "tester")
+	sess.AddReviewComment("second", "tester")
 	if rec := serve(s, http.MethodPost, "/api/round-complete", "", nil); rec.Code != http.StatusOK {
 		t.Fatalf("round-complete = %d %s", rec.Code, rec.Body)
 	}
 	ev := oneEvent(t, read, "review", "round_ready")
-	if ev["round"] != float64(1) || ev["mode"] != "files" {
+	if ev["round"] != float64(1) || ev["mode"] != "files" || ev["comments"] != float64(2) {
 		t.Fatalf("round_ready = %v", ev)
 	}
 }

@@ -30,6 +30,15 @@ func (s *Server) telemetryContext() telemetry.Context {
 // recordReview appends one review event with the review's current counts.
 // withDuration adds the time since the daemon started.
 func (s *Server) recordReview(sess *Session, action string, withDuration bool) {
+	if sess == nil {
+		return
+	}
+	s.recordReviewCounting(sess, action, withDuration, sess.NewCommentCount())
+}
+
+// recordReviewCounting is recordReview with the comment count taken by the
+// caller, for events that follow a step that clears the comments.
+func (s *Server) recordReviewCounting(sess *Session, action string, withDuration bool, comments int) {
 	if !telemetry.Enabled() || sess == nil {
 		return
 	}
@@ -44,7 +53,7 @@ func (s *Server) recordReview(sess *Session, action string, withDuration bool) {
 		"mode":     mode,
 		"round":    sess.GetReviewRound(),
 		"files":    files,
-		"comments": sess.NewCommentCount(),
+		"comments": comments,
 	}
 	if withDuration && !s.sessionStartedAt.IsZero() {
 		fields["duration_ms"] = telemetry.Since(s.sessionStartedAt)
