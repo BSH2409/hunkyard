@@ -91,6 +91,9 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 	if len(kept) > 0 {
 		text = selectionText(append(slices.Clone(selection.rules), kept...))
 	}
+	if index := s.packIndex(); index != "" {
+		text = strings.TrimSpace(text + "\n\n" + index)
+	}
 	if health := s.healthLine(current, global.PreferencesMaintenance); health != "" {
 		text = strings.TrimSpace(text + "\n" + health)
 	}
@@ -270,6 +273,9 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 	}
 	if len(recovered) > 0 {
 		selection = restoredSelection(recovered, selection)
+		if index := s.packIndex(); index != "" {
+			selection.Text += "\n" + index
+		}
 		health["emitted_tokens"] = selection.EstimatedTokens
 	}
 	if selectionErr != nil {
@@ -604,7 +610,7 @@ func (s *Store) promptPick(query, repo, cwd string, options selectionOptions) ([
 // about a topic does not bring in a pack file declared for editing.
 func promptRules(rules []rule, placed map[string]packPlacement) []rule {
 	return slices.DeleteFunc(slices.Clone(rules), func(r rule) bool {
-		return placed[textField(r["id"])].file.Tier == packTierEdit
+		return placed[textField(r["id"])].file.Tier == packTierEdit || pulledByAgent(r, placed)
 	})
 }
 

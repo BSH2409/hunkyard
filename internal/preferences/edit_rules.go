@@ -103,6 +103,9 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 	if ranked {
 		if recovered := s.recoverCompaction(payload, session, repo); len(recovered) > 0 {
 			restored = selectionText(recovered)
+			if index := s.packIndex(); index != "" {
+				restored += "\n" + index
+			}
 		}
 	}
 	cwd := textField(payload["cwd"])

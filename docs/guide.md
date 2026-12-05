@@ -284,6 +284,14 @@ paths: db/migrate/**
 
 A pack has at most 3 `core` rules. Keep a file to about 12 bullets with the most important first: the order of the bullets is their priority when not everything fits. `pack seal` lists each file's declaration and rule count.
 
+Rules in `prompt` files are pulled by default: at session start, and again after a compaction, the agent gets a short index of the installed packs and their topics, and reads a pack's rules when its work turns to that area:
+
+```bash
+hunkyard preferences pack show shared-database --topic transactions
+```
+
+In agent runs comparing the two, agents that pulled rules broke about half as many of them as agents that were sent rules matched to each prompt. To send them with matching prompts instead, set `"preferences_pack_delivery": "push"` in `~/.hunkyard.config.json`. Edit-time and core rules are sent either way.
+
 An edit brings in at most 8 rules. Yours come first, and 3 places are kept for pack rules, taken one from each matching pack file in turn. Rules already in the context are not sent again, so the next edit of the same kind of file brings the next rules. A prompt brings in at most 800 tokens of rules the context lacks, with about 250 kept for pack rules. When matching rules are left out, one line says how many and how to list them.
 
 #### Signals: rules that bear on the code

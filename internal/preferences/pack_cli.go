@@ -63,7 +63,7 @@ func runPackCLI(args []string, stdout io.Writer) int {
 	parser := flag.NewFlagSet(command, flag.ContinueOnError)
 	parser.SetOutput(io.Discard)
 	root := parser.String("root", "", "Canonical preference root")
-	parser.Bool("json", false, "JSON output")
+	asJSON := parser.Bool("json", false, "JSON output")
 	scope := parser.String("scope", "global", "global or repository")
 	cwd := parser.String("cwd", "", "Repository directory for repository scope")
 	repo := parser.Bool("repo", false, "Import the repository's own pack (.hunkyard/preferences-pack)")
@@ -76,6 +76,7 @@ func runPackCLI(args []string, stdout io.Writer) int {
 	yes := parser.Bool("yes", false, "Apply instead of previewing (install, update, kit install)")
 	kitFile := parser.String("kit", "", "Kit file inside the source (kit install)")
 	gradeLimit := parser.Int("limit", 10, "Most queued edits to grade (grade)")
+	topic := parser.String("topic", "", "One topic of the pack (show)")
 	var with []string
 	parser.Func("with", "Optional pack of the kit to install too; * for all (kit install)", func(value string) error {
 		with = append(with, value)
@@ -156,6 +157,16 @@ func runPackCLI(args []string, stdout io.Writer) int {
 		var source packSource
 		if source, err = parsePackSource(parser.Arg(0)); err == nil {
 			result, err = s.installKit(source, *kitFile, with, reach, *yes)
+		}
+	case command == "pack show" && parser.NArg() == 1:
+		var text string
+		if text, err = s.showPack(parser.Arg(0), *topic); err == nil {
+			if *asJSON {
+				result = map[string]any{"status": "success", "rules": text}
+			} else {
+				_, _ = io.WriteString(stdout, text)
+				return 0
+			}
 		}
 	case command == "pack grade" && parser.NArg() == 0:
 		result, err = s.Grade(context.Background(), *gradeLimit)

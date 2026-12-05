@@ -49,3 +49,26 @@ func TestPreferencesDeliveryIsGlobalOnly(t *testing.T) {
 		})
 	}
 }
+
+func TestPreferencesPackDelivery(t *testing.T) {
+	for _, tc := range []struct{ name, raw, want, wantWarning string }{
+		{name: "pull", raw: `{"preferences_pack_delivery": "pull"}`, want: "pull"},
+		{name: "push", raw: `{"preferences_pack_delivery": "push"}`, want: "push"},
+		{name: "unset", raw: `{}`},
+		{name: "unknown", raw: `{"preferences_pack_delivery": "bm25"}`, wantWarning: `invalid preferences_pack_delivery "bm25"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, warned := loadCapturingStderr(t, tc.raw)
+			if cfg.PreferencesPackDelivery != tc.want || tc.wantWarning == "" && warned != "" || !strings.Contains(warned, tc.wantWarning) {
+				t.Errorf("preferences_pack_delivery = %q, warning %q", cfg.PreferencesPackDelivery, warned)
+			}
+		})
+	}
+	homeDir, projectDir := t.TempDir(), t.TempDir()
+	testutil.SetHome(t, homeDir)
+	writeAuditConfig(t, filepath.Join(homeDir, ".hunkyard.config.json"), `{"preferences_pack_delivery": "push"}`)
+	writeAuditConfig(t, filepath.Join(projectDir, ".hunkyard.config.json"), `{"preferences_pack_delivery": "pull"}`)
+	if got := LoadConfig(projectDir).PreferencesPackDelivery; got != "push" {
+		t.Fatalf("project config changed preferences_pack_delivery to %q", got)
+	}
+}
