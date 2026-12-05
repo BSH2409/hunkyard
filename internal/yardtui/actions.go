@@ -12,6 +12,7 @@ import (
 const (
 	onSuggestion = "suggestion" // any inbox item
 	onRule       = "rule"       // the rule selected on the Rules tab
+	onPack       = "pack"       // the pack selected on the Packs tab
 	onFilter     = "filter"     // the Rules tab's filters
 	onRules      = "rules"      // the Rules tab as a whole
 	onInbox      = "inbox"      // the Inbox tab as a whole
@@ -41,6 +42,7 @@ var (
 	pendingOnly   = []string{"observation"}
 	staleOrRule   = []string{"stale_candidate", onRule}
 	ruleOnly      = []string{onRule}
+	packOnly      = []string{onPack}
 	filterOnly    = []string{onFilter}
 	rulesOnly     = []string{onRules}
 	anyItem       = []string{onSuggestion}
@@ -136,6 +138,50 @@ var actions = []action{
 		return m, &Effect{Kind: effectRestore, RuleID: rule.ID}
 	})},
 	{
+		key: "z", on: ruleOnly, hint: "mute", menu: "Mute", single: true,
+		refusal: func(m Model) string {
+			rule, missing := m.actionRule()
+			if missing == "" && rule.Pack == "" {
+				return "Only a pack rule can be muted."
+			}
+			return missing
+		},
+		labels: func(m Model) (string, string) {
+			if rule, _ := m.actionRule(); rule.IsMuted {
+				return "unmute", "Unmute"
+			}
+			return "mute", "Mute"
+		},
+		run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
+			kind := map[bool]EffectKind{true: effectUnmute, false: effectMute}[rule.IsMuted]
+			return m, &Effect{Kind: kind, Pack: rule.Pack, RuleID: rule.ID}
+		}),
+	},
+	{
+		key: "d", on: packOnly, hint: "disable", menu: "Disable",
+		refusal: func(m Model) string {
+			pack, ok := m.selectedPack()
+			switch {
+			case !ok:
+				return "No pack is selected."
+			case pack.Source == "":
+				return "Only a pack installed from a source can be turned off; remove it with hunkyard preferences pack remove."
+			}
+			return ""
+		},
+		labels: func(m Model) (string, string) {
+			if pack, _ := m.selectedPack(); pack.Disabled {
+				return "enable", "Enable"
+			}
+			return "disable", "Disable"
+		},
+		run: func(m Model) (Model, *Effect) {
+			pack, _ := m.selectedPack()
+			kind := map[bool]EffectKind{true: effectEnablePack, false: effectDisablePack}[pack.Disabled]
+			return m, &Effect{Kind: kind, Pack: pack.Name}
+		},
+	},
+	{
 		key: " ", on: itemOrRule, hint: "mark", menu: "Mark",
 		refusal: func(m Model) string {
 			if _, ok := m.selectedID(); !ok {
@@ -196,6 +242,34 @@ var actions = []action{
 			return m, nil
 		},
 	},
+	{
+		key: "b", on: filterOnly, hint: "pack", menu: "Pack", cycles: true,
+		refusal: func(m Model) string {
+			if m.packFilter == "" && len(m.packsInUse()) == 0 {
+				return "No rule comes from a pack."
+			}
+			return ""
+		},
+		labels: func(m Model) (string, string) { return "pack", "Pack: " + m.packName(m.packFilter) },
+		run: func(m Model) (Model, *Effect) {
+			m.packFilter, m.ruleCursor = nextOption(append([]string{""}, m.packsInUse()...), m.packFilter), 0
+			return m, nil
+		},
+	},
+	{
+		key: "L", on: filterOnly, hint: "layer", menu: "Layer", cycles: true,
+		refusal: func(m Model) string {
+			if m.layerFilter == "" && len(m.layersInUse()) < 2 {
+				return "Every rule ranks in one layer."
+			}
+			return ""
+		},
+		labels: func(m Model) (string, string) { return "layer", "Layer: " + layerName(m.layerFilter) },
+		run: func(m Model) (Model, *Effect) {
+			m.layerFilter, m.ruleCursor = nextOption(append([]string{""}, m.layersInUse()...), m.layerFilter), 0
+			return m, nil
+		},
+	},
 	{key: "/", on: filterOnly, hint: "search", menu: "Search", run: func(m Model) (Model, *Effect) {
 		m.form = form{kind: formSearch, step: stepText, input: m.search}
 		return m, nil
@@ -216,6 +290,10 @@ var actions = []action{
 	}},
 	{key: "2", on: anywhere, hint: "rules", run: func(m Model) (Model, *Effect) {
 		m.tab = tabRules
+		return m, nil
+	}},
+	{key: "3", on: anywhere, hint: "packs", run: func(m Model) (Model, *Effect) {
+		m.tab = tabPacks
 		return m, nil
 	}},
 	{key: "r", on: anywhere, hint: "reload", menu: "Reload", run: func(m Model) (Model, *Effect) { return m, &Effect{Kind: effectReload} }},
@@ -284,6 +362,9 @@ func (m Model) itemContexts() []string {
 	if m.tab == tabRules {
 		contexts = append(contexts, onRule)
 	}
+	if _, ok := m.selectedPack(); ok && m.tab == tabPacks {
+		contexts = append(contexts, onPack)
+	}
 	if len(m.marks()) > 0 {
 		contexts = append(contexts, onMarks)
 	}
@@ -291,8 +372,11 @@ func (m Model) itemContexts() []string {
 }
 
 func (m Model) viewContexts() []string {
-	if m.tab == tabRules {
+	switch m.tab {
+	case tabRules:
 		return []string{onRules, onFilter, onAnywhere}
+	case tabPacks:
+		return []string{onAnywhere}
 	}
 	return []string{onInbox, onAnywhere}
 }
@@ -329,6 +413,8 @@ func (m Model) dispatch(key string) (Model, *Effect) {
 	switch {
 	case !ok && m.tab == tabInbox && len(m.inventory.Suggestions) == 0:
 		m.message = "The inbox is empty."
+	case !ok && m.tab == tabPacks && len(m.inventory.Packs) == 0:
+		m.message = "No packs are installed."
 	case !ok:
 		m.message = doesNothingMessage(key)
 	case a.batch != nil && len(m.marks()) > 0:

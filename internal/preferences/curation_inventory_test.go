@@ -2,6 +2,7 @@ package preferences
 
 import (
 	"encoding/json"
+	"os"
 	"reflect"
 	"slices"
 	"sort"
@@ -12,7 +13,7 @@ import (
 
 func inventoryOf(t *testing.T, s *Store) Inventory {
 	t.Helper()
-	inventory, err := s.Inventory()
+	inventory, err := s.Inventory("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +99,7 @@ func TestInventoryRules(t *testing.T) {
 	want := InventoryRule{
 		ID: textField(pinned["id"]), Directive: "Never stage plan files.", Status: "core", Origin: "inferred",
 		ScopeKind: "repository", RepoKey: orion, Surfaces: []string{"devops"},
-		IsPinned: true, IsAccepted: true, IsEditable: true,
+		IsPinned: true, IsAccepted: true, IsEditable: true, Layer: "repository",
 		Observations: 1, Sessions: 1, Repositories: 1, Explicit: 1, Examples: []string{}, ConflictsWith: []string{},
 		GuardIDs: []string{"g_plan"}, CreatedAt: textField(stored["created_at"]), UpdatedAt: "2026-08-02T09:00:00Z",
 	}
@@ -108,7 +109,7 @@ func TestInventoryRules(t *testing.T) {
 	if team := inventory.Rules[0]; team.ID != textField(imported["id"]) || team.IsEditable || team.Origin != "team_pack" || team.ScopeKind != "global" || team.GuardIDs == nil {
 		t.Fatalf("team rule = %+v", team)
 	}
-	if keys := jsonKeys(t, inventory.Rules[1]); !slices.Equal(keys, []string{"conflicts_with", "created_at", "directive", "examples", "explicit", "guard_ids", "id", "is_accepted", "is_editable", "is_muted", "is_pinned", "observations", "origin", "repo_key", "repositories", "scope_kind", "sessions", "status", "surfaces", "updated_at"}) {
+	if keys := jsonKeys(t, inventory.Rules[1]); !slices.Equal(keys, []string{"conflicts_with", "created_at", "directive", "examples", "explicit", "guard_ids", "id", "is_accepted", "is_editable", "is_muted", "is_pinned", "layer", "observations", "origin", "repo_key", "repositories", "scope_kind", "sessions", "status", "surfaces", "updated_at"}) {
 		t.Fatalf("rule keys = %v", keys)
 	}
 	if keys := jsonKeys(t, inventory); !slices.Equal(keys, []string{"core_load", "generation_id", "observations", "packs", "repositories", "rules", "suggestions", "surfaces"}) {
@@ -291,5 +292,141 @@ func TestInventoryHonoursSeparations(t *testing.T) {
 		if slices.Equal(suggestion.RuleIDs, tabs) {
 			t.Fatalf("separated rules are still suggested: %+v", suggestion)
 		}
+	}
+}
+
+func TestInventoryPackDelivery(t *testing.T) {
+	here, elsewhere := t.TempDir(), t.TempDir()
+	gitIn(t, here, "init", "-q")
+	repoKey, err := RepositoryKey(here)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inPack := func(r rule, pack string) rule {
+		r["pack"] = pack
+		if err := recomputeRule(r, packNow); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	muted := teamRule(t, "Keep imports grouped.", "formatting")
+	muted["retired_at"] = "2026-11-01T12:00:00Z"
+	otherRepository := inPack(teamRule(t, "Use the other repository's envelope.", "api"), "repo-other-a1b2c3d4e5f6")
+	otherRepository["scope"] = map[string]any{"kind": "repository", "repo_key": "other-a1b2c3d4e5f6"}
+	superseded := teamRule(t, "Name handlers after their route.", "naming")
+	superseding := personalRule(t, "Name handlers after the action they take.", "naming")
+	superseding["supersedes"] = []string{textField(superseded["id"])}
+	rules := map[string]rule{
+		"deliverable":                teamRule(t, "Return early from handlers.", "api"),
+		"muted":                      inPack(muted, "shared-backend"),
+		"reach excludes the repo":    inPack(teamRule(t, "Wrap responses in the acme envelope.", "api"), "shared-far"),
+		"another repository's pack":  otherRepository,
+		"same directive as personal": teamRule(t, "Prefer table-driven tests.", "testing"),
+		"superseded by personal":     superseded,
+		"candidate does not hide":    teamRule(t, "Prefer small commits.", "devops"),
+	}
+	personal := []rule{
+		personalRule(t, "Prefer table-driven tests.", "testing", "naming"),
+		superseding,
+		candidateRule("Prefer small commits.", "global", "", "devops", "naming"),
+		candidateRule("Keep this repository's handlers thin.", "repository", repoKey, "api"),
+	}
+	seeded := slices.Clone(personal)
+	for _, r := range rules {
+		seeded = append(seeded, r)
+	}
+	s := testStore(t)
+	seedRules(t, s, seeded...)
+	registry := s.loadPackRegistry()
+	registry.Packs = map[string]packEntry{
+		"shared-backend": {Kind: "shared", Scope: "global"},
+		"shared-far":     {Kind: "shared", Scope: "global", Reach: []packReach{{PathPrefix: elsewhere}}},
+	}
+	if err := s.savePackRegistry(registry); err != nil {
+		t.Fatal(err)
+	}
+	inventory, err := s.Inventory(here)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]InventoryRule{}
+	for _, r := range inventory.Rules {
+		byID[r.ID] = r
+	}
+	for _, tc := range []struct {
+		name, want, layer string
+	}{
+		{"deliverable", "", "team_pack"},
+		{"muted", "muted", "team_pack"},
+		{"reach excludes the repo", "pack_not_active_here", "team_pack"},
+		{"another repository's pack", "pack_not_active_here", "repository_pack"},
+		{"same directive as personal", "displaced_by_personal", "team_pack"},
+		{"superseded by personal", "displaced_by_personal", "team_pack"},
+		{"candidate does not hide", "", "team_pack"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := byID[textField(rules[tc.name]["id"])]
+			if got.NotDelivered != tc.want || got.Layer != tc.layer {
+				t.Fatalf("not_delivered %q layer %q, want %q %q", got.NotDelivered, got.Layer, tc.want, tc.layer)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		rule  rule
+		layer string
+	}{{personal[0], "global"}, {personal[3], "repository"}} {
+		if got := byID[textField(tc.rule["id"])]; got.Layer != tc.layer || got.NotDelivered != "" {
+			t.Errorf("personal rule %q: layer %q not_delivered %q, want %q", got.Directive, got.Layer, got.NotDelivered, tc.layer)
+		}
+	}
+	displaced := map[string]int{}
+	for _, pack := range inventory.Packs {
+		displaced[pack.Name] = pack.Displaced
+	}
+	if want := map[string]int{"shared-backend": 2, "shared-far": 0}; !reflect.DeepEqual(displaced, want) {
+		t.Fatalf("displaced per pack = %v, want %v", displaced, want)
+	}
+}
+
+func TestInventoryPackDeliveries(t *testing.T) {
+	s := testStore(t)
+	kept, other, personal := teamRule(t, "Return early from handlers.", "api"), teamRule(t, "Log every retry.", "jobs"), personalRule(t, "Prefer table-driven tests.", "testing")
+	other["pack"] = "shared-jobs"
+	if err := recomputeRule(other, packNow); err != nil {
+		t.Fatal(err)
+	}
+	seedRules(t, s, kept, other, personal)
+	registry := s.loadPackRegistry()
+	registry.Packs = map[string]packEntry{"shared-backend": {Kind: "shared", Scope: "global"}, "shared-jobs": {Kind: "shared", Scope: "global"}}
+	if err := s.savePackRegistry(registry); err != nil {
+		t.Fatal(err)
+	}
+	ids := func(rules ...rule) []string {
+		out := []string{}
+		for _, r := range rules {
+			out = append(out, textField(r["id"]))
+		}
+		return out
+	}
+	for session, injected := range map[string][]string{"recent": ids(kept, personal), "also recent": ids(kept, other)} {
+		if err := s.updateSession(session, func(state *sessionState) { state.InjectedRuleIDs = injected }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old, _ := json.Marshal(sessionState{InjectedRuleIDs: ids(kept, other), UpdatedAt: s.config.Clock().AddDate(0, 0, -8).Format(time.RFC3339)})
+	if err := os.WriteFile(s.sessionPath("last month"), old, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	inventory := inventoryOf(t, s)
+	got := map[string][2]int{}
+	for _, pack := range inventory.Packs {
+		got[pack.Name] = [2]int{pack.Delivered, pack.Tokens}
+	}
+	want := map[string][2]int{
+		"shared-backend": {2, 2 * estimatedTokens(personaBullet(kept))},
+		"shared-jobs":    {1, estimatedTokens(personaBullet(other))},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("deliveries = %v, want %v", got, want)
 	}
 }

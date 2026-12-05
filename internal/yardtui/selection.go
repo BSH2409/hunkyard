@@ -35,12 +35,18 @@ func (m Model) isMarked(id string) bool {
 }
 
 // rowIDs is what each row of the current tab's list marks: a suggestion's
-// key or a rule's ID, in list order.
+// key, a rule's ID or a pack's name, in list order.
 func (m Model) rowIDs() []string {
 	ids := []string{}
-	if m.tab == tabRules {
+	switch m.tab {
+	case tabRules:
 		for _, rule := range m.visibleRules() {
 			ids = append(ids, rule.ID)
+		}
+		return ids
+	case tabPacks:
+		for _, pack := range m.inventory.Packs {
+			ids = append(ids, pack.Name)
 		}
 		return ids
 	}
@@ -51,16 +57,22 @@ func (m Model) rowIDs() []string {
 }
 
 func (m Model) cursor() int {
-	if m.tab == tabRules {
+	switch m.tab {
+	case tabRules:
 		return m.ruleCursor
+	case tabPacks:
+		return m.packCursor
 	}
 	return m.inboxCursor
 }
 
 func (m Model) withCursor(cursor int) Model {
-	if m.tab == tabRules {
+	switch m.tab {
+	case tabRules:
 		m.ruleCursor = cursor
-	} else {
+	case tabPacks:
+		m.packCursor = cursor
+	default:
 		m.inboxCursor, m.member = cursor, 0
 	}
 	return m

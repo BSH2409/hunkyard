@@ -337,7 +337,7 @@ func TestAlikeRulesAreToldApart(t *testing.T) {
 
 func TestHelpListsTheMovementKeys(t *testing.T) {
 	want := []string{"Move", "↑↓ j k move", "pgup pgdn page", "home end first and last", "←→ h l tabs", "enter actions", "A auto resolve", "* resolve all", "ctrl+c quit"}
-	for _, size := range [][2]int{{120, 34}, {80, 24}, {60, 18}} {
+	for _, size := range [][2]int{{120, 34}, {80, 24}, {60, 20}} {
 		m, _ := press(NewModel(fixtureInventory()), keys("?"))
 		lines := plainScreen(m.View(size[0], size[1]))
 		screen := strings.Join(lines, "\n")

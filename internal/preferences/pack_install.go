@@ -215,9 +215,9 @@ func (s *Store) updatePacks(names []string, apply bool) ([]map[string]any, error
 	return results, nil
 }
 
-// setPackEnabled turns a whole installed pack off, keeping its copy, its
+// SetPackEnabled turns a whole installed pack off, keeping its copy, its
 // reach and its muted rules, or back on.
-func (s *Store) setPackEnabled(name string, enabled bool) (map[string]any, error) {
+func (s *Store) SetPackEnabled(name string, enabled bool) (map[string]any, error) {
 	registry := s.loadPackRegistry()
 	entry, known := registry.Packs[name]
 	if !known || entry.Source == nil {

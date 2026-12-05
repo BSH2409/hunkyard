@@ -211,9 +211,9 @@ func TestViewEmptyState(t *testing.T) {
 		{"empty inbox", preferences.Inventory{}, nil, "Inbox clear."},
 		{"empty inbox teaches the next step", preferences.Inventory{}, nil, "2 browses the rules."},
 		{"empty store", preferences.Inventory{}, keys("2"), "No rules yet"},
-		{"search hides every rule", fixtureInventory(), slices.Concat(keys("2 /"), typed("no such rule"), keys("enter")), `No rules match search "no such rule"; t, o, f or / change the filters.`},
-		{"filters hide every rule", fixtureInventory(), keys("2 t t t o o"), "No rules match status core, scope milo; t, o, f or / change the filters."},
-		{"the default filter hides every rule", retiredOnly(), keys("2"), "No rules match status live; t, o, f or / change the filters."},
+		{"search hides every rule", fixtureInventory(), slices.Concat(keys("2 /"), typed("no such rule"), keys("enter")), `No rules match search "no such rule"; t, o, f, b, L or / change the filters.`},
+		{"filters hide every rule", fixtureInventory(), keys("2 t t t o o"), "No rules match status core, scope milo; t, o, f, b, L or / change the filters."},
+		{"the default filter hides every rule", retiredOnly(), keys("2"), "No rules match status live; t, o, f, b, L or / change the filters."},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -279,7 +279,7 @@ func TestViewHeaderSummary(t *testing.T) {
 			if strings.Contains(header, "generation") || strings.Contains(header, "…") {
 				t.Fatalf("header = %q", header)
 			}
-			_, right, _ := strings.Cut(header, fmt.Sprintf("Rules %d ", m.liveRuleCount()))
+			_, right, _ := strings.Cut(header, fmt.Sprintf("Packs %d ", len(m.inventory.Packs)))
 			if got := strings.TrimSpace(right); got != tc.want {
 				t.Fatalf("header right side = %q, want %q (header %q)", got, tc.want, header)
 			}
@@ -310,19 +310,19 @@ func TestViewRulesHeader(t *testing.T) {
 		{"a search", slices.Concat(keys("2 /"), typed("dup"), keys("enter")), 120, `2 of 9 · ` + dflt + ` · "dup"`, []string{`"dup"`}},
 		{"retired rules count in the total", keys("2 t t t t"), 120, "2 of 11 · status retired · scope all · surface all", []string{"status retired"}},
 		{"a search that hides nothing has no count", slices.Concat(keys("2 /"), typed("directive"), keys("enter")), 120, dflt + ` · "directive"`, []string{`"directive"`}},
-		{"everything fits", narrowed, 98, full, []string{"status candidate", `"d"`}},
-		{"the count goes first", narrowed, 97, `status candidate · scope all · surface all · "d"`, []string{"status candidate", `"d"`}},
-		{"then the surface", narrowed, 88, `status candidate · scope all · "d"`, []string{"status candidate", `"d"`}},
-		{"then the status", narrowed, 74, `scope all · "d"`, []string{`"d"`}},
-		{"then the scope", narrowed, 55, `"d"`, []string{`"d"`}},
-		{"then the search", narrowed, 43, "", nil},
+		{"everything fits", narrowed, 108, full, []string{"status candidate", `"d"`}},
+		{"the count goes first", narrowed, 107, `status candidate · scope all · surface all · "d"`, []string{"status candidate", `"d"`}},
+		{"then the surface", narrowed, 98, `status candidate · scope all · "d"`, []string{"status candidate", `"d"`}},
+		{"then the status", narrowed, 84, `scope all · "d"`, []string{`"d"`}},
+		{"then the scope", narrowed, 65, `"d"`, []string{`"d"`}},
+		{"then the search", narrowed, 53, "", nil},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			m, _ := press(NewModel(fixtureInventory()), tc.keys)
 			raw := m.View(tc.width, 30)[0]
 			header := stripANSI(raw)
-			_, right, _ := strings.Cut(header, "Rules 9 ")
+			_, right, _ := strings.Cut(header, "Packs 0 ")
 			if got := strings.TrimSpace(right); got != tc.want || strings.Contains(header, "…") {
 				t.Fatalf("header right side = %q, want %q (header %q)", got, tc.want, header)
 			}

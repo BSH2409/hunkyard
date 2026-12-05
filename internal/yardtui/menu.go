@@ -22,13 +22,19 @@ var menuHints = []keyHint{{"↑↓", "move"}, {"enter", "run"}, {"esc", "close"}
 // menu that leaves no room for its whole detail.
 const menuHeadlineRows = 2
 
-// headline is what the selected item is, wrapped: a rule's directive, an
-// observation's excerpt, a stale candidate's directive, or the reason a
+// headline is what the selected item is, wrapped: a rule's directive, a
+// pack's name, an observation's excerpt, a stale candidate's directive, or the reason a
 // conflict or duplicate is in the inbox.
 func (m Model) headline(width int) []line {
-	if m.tab == tabRules {
+	switch m.tab {
+	case tabRules:
 		if rule, ok := m.selectedRule(); ok {
 			return plainLines(wrap(rule.Directive, width))
+		}
+		return nil
+	case tabPacks:
+		if pack, ok := m.selectedPack(); ok {
+			return plainLines(wrap(packTitle(pack), width))
 		}
 		return nil
 	}

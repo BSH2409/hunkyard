@@ -228,7 +228,7 @@ func TestInventoryCarriesTheExample(t *testing.T) {
 	with := withExample(personalRule(t, "Start boolean method names with has.", "ruby"), goodExample)
 	without := personalRule(t, "Prefer early returns.", "ruby")
 	seedRules(t, s, with, without)
-	inventory, err := s.Inventory()
+	inventory, err := s.Inventory("")
 	if err != nil {
 		t.Fatal(err)
 	}

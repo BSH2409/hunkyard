@@ -101,14 +101,17 @@ func (m Model) body(l layout, width int, list []line) []line {
 // header is the tabs and, right-aligned, the inbox breakdown or the Rules
 // filters; an inbox summary that does not fit is left out whole.
 func (m Model) header(width int) line {
-	inbox, rules := tabLabel("Inbox", len(m.inventory.Suggestions), m.tab == tabInbox), tabLabel("Rules", m.liveRuleCount(), m.tab == tabRules)
+	inbox, rules, packs := tabLabel("Inbox", len(m.inventory.Suggestions), m.tab == tabInbox), tabLabel("Rules", m.liveRuleCount(), m.tab == tabRules), tabLabel("Packs", len(m.inventory.Packs), m.tab == tabPacks)
 	if m.form.kind == "" {
-		inbox.click, rules.click = click{kind: clickKey, key: "1"}, click{kind: clickKey, key: "2"}
+		inbox.click, rules.click, packs.click = click{kind: clickKey, key: "1"}, click{kind: clickKey, key: "2"}, click{kind: clickKey, key: "3"}
 	}
-	header := line{{text: " Preference Yard  "}, inbox, {text: " "}, rules}
+	header := line{{text: " Preference Yard  "}, inbox, {text: " "}, rules, {text: " "}, packs}
 	summary := line{{text: m.inboxSummary(), attr: ansiDim}}
-	if m.tab == tabRules {
+	switch m.tab {
+	case tabRules:
 		summary = m.filterSummary(width - lineWidth(header) - 4)
+	case tabPacks:
+		summary = nil
 	}
 	gap := width - lineWidth(header) - lineWidth(summary) - 1
 	if lineWidth(summary) == 0 || gap < 3 {
@@ -119,10 +122,10 @@ func (m Model) header(width int) line {
 
 // filterSummary is the Rules filters in room cells, as `3 of 9 · status
 // live · scope all · surface all · "text"`: the count only when they narrow
-// the list, the search only when there is one. A filter off its default is
-// bold, the rest dim, and a click on a filter presses its key. Short of
-// room it drops whole parts: the count, then surface, status, scope and the
-// search.
+// the list, the pack and layer only when set, the search only when there is
+// one. A filter off its default is bold, the rest dim, and a click on a
+// filter presses its key. Short of room it drops whole parts: the count,
+// then surface, layer, pack, status, scope and the search.
 func (m Model) filterSummary(room int) line {
 	visible, total := len(m.visibleRules()), m.filterableRuleCount()
 	parts := []span{
@@ -131,12 +134,20 @@ func (m Model) filterSummary(room int) line {
 		m.filterSpan("scope "+cmp.Or(repoShortName(m.scopeFilter), "all"), m.scopeFilter != "", "o"),
 		m.filterSpan("surface "+cmp.Or(m.surfaceFilter, "all"), m.surfaceFilter != "", "f"),
 		m.filterSpan(fmt.Sprintf("%q", m.search), true, "/"),
+		m.filterSpan("pack "+m.packName(m.packFilter), true, "b"),
+		m.filterSpan("layer "+layerName(m.layerFilter), true, "L"),
 	}
 	if visible == total {
 		parts[0].text = ""
 	}
 	if m.search == "" {
 		parts[4].text = ""
+	}
+	if m.packFilter == "" {
+		parts[5].text = ""
+	}
+	if m.layerFilter == "" {
+		parts[6].text = ""
 	}
 	joined := func() line {
 		summary := line{}
@@ -151,7 +162,7 @@ func (m Model) filterSummary(room int) line {
 		}
 		return summary
 	}
-	for _, drop := range []int{0, 3, 1, 2, 4} {
+	for _, drop := range []int{0, 3, 6, 5, 1, 2, 4} {
 		if lineWidth(joined()) <= room {
 			break
 		}
@@ -213,6 +224,12 @@ func (m Model) activeFilters() []string {
 	if m.surfaceFilter != "" {
 		active = append(active, "surface "+m.surfaceFilter)
 	}
+	if m.packFilter != "" {
+		active = append(active, "pack "+m.packName(m.packFilter))
+	}
+	if m.layerFilter != "" {
+		active = append(active, "layer "+layerName(m.layerFilter))
+	}
 	if m.search != "" {
 		active = append(active, fmt.Sprintf("search %q", m.search))
 	}
@@ -245,11 +262,17 @@ type listEntry struct {
 // says in width cells. Each scope's rules start with a header naming it and
 // counting them, also when the scope filter shows one scope.
 func (m Model) listEntries(width int) (entries []listEntry, cursor int, empty []line) {
-	if m.tab == tabInbox {
+	switch m.tab {
+	case tabInbox:
 		for i, suggestion := range m.inventory.Suggestions {
 			entries = append(entries, listEntry{m.inboxRow(suggestion), i})
 		}
 		return entries, m.inboxCursor, []line{plain(" Inbox clear."), dim(" 2 browses the rules.")}
+	case tabPacks:
+		for i, pack := range m.inventory.Packs {
+			entries = append(entries, listEntry{packRow(pack), i})
+		}
+		return entries, m.packCursor, []line{plain(" No packs installed."), dim(" Install one with: hunkyard preferences pack install SOURCE")}
 	}
 	visible := m.visibleRules()
 	for i, rule := range visible {
@@ -290,7 +313,7 @@ func groupHeader(rules []preferences.InventoryRule, width int) line {
 // one line when it fits and else broken after the filters.
 func filteredOut(filters []string, width int) []line {
 	what := " No rules match " + strings.Join(filters, ", ") + ";"
-	how := " t, o, f or / change the filters."
+	how := " t, o, f, b, L or / change the filters."
 	if textWidth(what+how) <= width {
 		return []line{{{text: what}, {text: how, attr: ansiDim}}}
 	}
@@ -370,8 +393,11 @@ func (m Model) listArea(entries []listEntry, cursor int, empty []line, width, ro
 			marker.text = markGlyph + " "
 		}
 		target, markTarget := click{kind: clickRow, index: entry.index}, click{kind: clickMark, index: entry.index}
-		if m.form.kind != "" {
+		switch {
+		case m.form.kind != "":
 			target, markTarget = click{}, click{}
+		case m.tab == tabPacks:
+			markTarget = target
 		}
 		row := pad(slices.Concat(clickable(line{cursorCell}, target), clickable(line{marker}, markTarget), clickable(entry.ln, target)), width)
 		row[len(row)-1].click = target
@@ -406,9 +432,15 @@ func (m Model) areaLines(width, rows int) []line {
 
 // detailLines is the selected rule's or inbox item's detail.
 func (m Model) detailLines(width int) []line {
-	if m.tab == tabRules {
+	switch m.tab {
+	case tabRules:
 		if rule, ok := m.selectedRule(); ok {
 			return ruleDetail(rule, width)
+		}
+		return nil
+	case tabPacks:
+		if pack, ok := m.selectedPack(); ok {
+			return packDetail(pack, width)
 		}
 		return nil
 	}
@@ -450,6 +482,12 @@ func ruleDetail(rule preferences.InventoryRule, width int) []line {
 	}
 	if len(rule.ConflictsWith) > 0 {
 		fields = append(fields, field{"conflicts", strconv.Itoa(len(rule.ConflictsWith)), ""})
+	}
+	if rule.Layer != "" {
+		fields = append(fields, field{"layer", layerName(rule.Layer), ""})
+	}
+	if reason := rule.NotDelivered; reason != "" {
+		fields = append(fields, field{"not sent", cmp.Or(notDeliveredText[reason], reason), ansiYellow})
 	}
 	lines := append(plainLines(wrap(rule.Directive, width)), exampleLines(rule.Example, width)...)
 	lines = append(lines, nil)

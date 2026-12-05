@@ -628,9 +628,9 @@ func (s *Store) removePack(name string) (packResult, error) {
 	return result, err
 }
 
-// mutePackRule turns one rule of a pack off or back on. The rule is named
+// MutePackRule turns one rule of a pack off or back on. The rule is named
 // by its key in the pack, or by its rule ID.
-func (s *Store) mutePackRule(pack, key string, mute bool) (map[string]any, error) {
+func (s *Store) MutePackRule(pack, key string, mute bool) (map[string]any, error) {
 	var result map[string]any
 	err := s.withGenerationLock(func() error {
 		current, err := s.loadCurrent()

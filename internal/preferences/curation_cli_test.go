@@ -163,7 +163,7 @@ func TestCurationCLICreateStoresItsExample(t *testing.T) {
 	if exit != 0 {
 		t.Fatalf("exit %d: %v", exit, payload)
 	}
-	inventory, err := s.Inventory()
+	inventory, err := s.Inventory("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestCurationCLICreateByHandMatchesTheYard(t *testing.T) {
 	if exit != 0 {
 		t.Fatalf("exit %d: %v", exit, payload)
 	}
-	inventory, err := s.Inventory()
+	inventory, err := s.Inventory("")
 	if err != nil {
 		t.Fatal(err)
 	}

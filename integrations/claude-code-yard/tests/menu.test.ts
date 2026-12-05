@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { ACTIONS, EMPTY_INVENTORY, initialView, menuItems, reconcile, reduceKey } from '../hooks/model'
-import type { ViewState } from '../types'
-import { LIVE, fixture, keys, press, typed } from './fixture'
+import type { Inventory, ViewState } from '../types'
+import { LIVE, fixture, keys, packFixture, press, typed } from './fixture'
 
 const down = (count: number) => Array<string>(count).fill('j')
 
@@ -19,6 +19,13 @@ const STARTS: [string, string[]][] = [
   ['every inbox item marked', keys('1 space shift+end k')],
   ['every live rule marked', keys('2 space shift+end k')],
   ['a retired rule marked', keys('2 t t t t space')],
+]
+
+// The places only the pack fixture has: a pack rule, a muted one, a pack.
+const PACK_STARTS: [string, string[], Inventory][] = [
+  ['a pack rule', keys('2 j j j j j j'), packFixture()],
+  ['a muted pack rule', keys('2 t t t t end'), packFixture()],
+  ['a pack', keys('3'), packFixture()],
 ]
 
 const labelsOn = (sequence: string[]) => {
@@ -49,9 +56,9 @@ describe('the actions menu', () => {
   }
 
   test('every action with a menu label is a row somewhere, and every row shows its shortcut', () => {
-    const inventory = fixture()
     const rowKeys = new Set<string>()
-    for (const [, sequence] of STARTS) {
+    const starts: [string, string[], Inventory][] = [...STARTS.map(([name, sequence]): [string, string[], Inventory] => [name, sequence, fixture()]), ...PACK_STARTS]
+    for (const [, sequence, inventory] of starts) {
       for (const item of menuItems(press(inventory, sequence).view, inventory).items) {
         // A conflict's Keep rows stand for c on each member.
         expect(item.shortcut).toBe(item.member >= 0 ? '' : item.key)
@@ -59,7 +66,7 @@ describe('the actions menu', () => {
       }
     }
     expect([...rowKeys].sort()).toEqual([...new Set(ACTIONS.filter(action => action.menu !== '').map(action => action.key))].sort())
-    expect(ACTIONS.filter(action => action.menu === '').map(action => action.key)).toEqual(['c', 'tab', '1', '2'])
+    expect(ACTIONS.filter(action => action.menu === '').map(action => action.key)).toEqual(['c', 'tab', '1', '2', '3'])
   })
 
   const menus: [string, string[], string[]][] = [
@@ -143,7 +150,7 @@ describe('the actions menu', () => {
     },
     { name: 'a shortcut runs with the menu open and closes it', keys: keys('2 enter a'), mode: 'browse', op: { type: 'accept', id: 'r-cand' } },
     { name: 'a shortcut that opens a form', keys: keys('2 enter e'), mode: 'editDirective' },
-    { name: 'a key that is no shortcut does nothing', keys: keys('2 enter z'), mode: 'menu' },
+    { name: 'a key that is no shortcut does nothing', keys: keys('2 enter w'), mode: 'menu' },
     { name: 'left closes it and goes to the Inbox', keys: keys('2 enter left'), mode: 'browse', check: view => expect(view.tab).toBe('inbox') },
     { name: 'l closes it and goes to the Rules tab', keys: keys('1 enter l'), mode: 'browse', check: view => expect(view.tab).toBe('rules') },
     { name: 'Help opens help', keys: [...keys('1 enter'), ...down(6), 'enter'], mode: 'help' },
@@ -201,7 +208,8 @@ describe('arrows and h, l', () => {
   const cases: [string, string[], ViewState['tab']][] = [
     ['right goes to the Rules tab', keys('right'), 'rules'],
     ['l goes to the Rules tab', keys('l'), 'rules'],
-    ['right on the Rules tab stays', keys('2 right'), 'rules'],
+    ['right goes to the Packs tab', keys('2 right'), 'packs'],
+    ['right on the Packs tab stays', keys('3 right'), 'packs'],
     ['left goes to the Inbox', keys('2 left'), 'inbox'],
     ['h goes to the Inbox', keys('2 h'), 'inbox'],
     ['left on the Inbox stays', keys('left'), 'inbox'],

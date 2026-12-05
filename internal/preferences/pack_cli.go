@@ -152,7 +152,7 @@ func runPackCLI(args []string, stdout io.Writer) int {
 		updated, err = s.updatePacks(parser.Args(), *yes)
 		result = map[string]any{"status": map[bool]string{true: "updated", false: "preview"}[*yes], "packs": updated}
 	case (command == "pack enable" || command == "pack disable") && parser.NArg() == 1:
-		result, err = s.setPackEnabled(parser.Arg(0), command == "pack enable")
+		result, err = s.SetPackEnabled(parser.Arg(0), command == "pack enable")
 	case command == "kit install" && parser.NArg() == 1 && *kitFile != "":
 		var source packSource
 		if source, err = parsePackSource(parser.Arg(0)); err == nil {
@@ -179,7 +179,7 @@ func runPackCLI(args []string, stdout io.Writer) int {
 	case command == "pack reach" && parser.NArg() == 1 && (len(reach) > 0) != *everywhere:
 		result, err = s.setPackReach(parser.Arg(0), reach)
 	case (command == "pack mute" || command == "pack unmute") && parser.NArg() == 2:
-		result, err = s.mutePackRule(parser.Arg(0), parser.Arg(1), command == "pack mute")
+		result, err = s.MutePackRule(parser.Arg(0), parser.Arg(1), command == "pack mute")
 	case command == "pack seal" && parser.NArg() == 1 && *name != "" && *version != "":
 		var content packContent
 		if content, err = s.sealPack(parser.Arg(0), *name, *version, *author); err == nil {

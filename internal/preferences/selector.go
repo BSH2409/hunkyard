@@ -36,6 +36,10 @@ const (
 )
 
 var selectionGroups = []string{"Repository surface preferences", "Repository core preferences", "Repository pack standards", "Global surface preferences", "Global core preferences", "Team pack defaults"}
+
+// selectionLayers names the layer each group ranks in, as the curation
+// views filter by it: a scope's surface and core rules share one layer.
+var selectionLayers = []string{"repository", "repository", "repository_pack", "global", "global", "team_pack"}
 var omissionOrder = []int{groupTeamPack, groupGlobalSurface, groupGlobalCore, groupRepositoryPack, groupRepositorySurface, groupRepositoryCore}
 
 const (
@@ -149,6 +153,46 @@ func removalRank(r rule, surfaces []string) []int {
 	return []int{naming, -overlapCount(stringValues(r["surfaces"]), surfaces), implicit, -sessions, -observations}
 }
 
+// inScope reports whether r applies in the repository repoKey names.
+func inScope(r rule, repoKey string) bool {
+	scope := record(r["scope"])
+	return scope["kind"] == "global" || scope["kind"] == "repository" && scope["repo_key"] == repoKey
+}
+
+// displacedPackRules are the pack rules among rules that a personal rule
+// among them hides: one whose directive is in directives, one that
+// conflicts with or supersedes it, or one it names as its successor or
+// conflict.
+func displacedPackRules(rules []rule, directives map[string]bool) map[string]bool {
+	personalIDs, claimed := map[string]bool{}, map[string]bool{}
+	for _, r := range rules {
+		if importedDefault(r) {
+			continue
+		}
+		personalIDs[textField(r["id"])] = true
+		for _, field := range []string{"conflicts_with", "supersedes"} {
+			for _, id := range stringValues(r[field]) {
+				claimed[id] = true
+			}
+		}
+	}
+	displaced := map[string]bool{}
+	for _, r := range rules {
+		if !importedDefault(r) {
+			continue
+		}
+		id := textField(r["id"])
+		refs := append(append([]string{}, stringValues(r["conflicts_with"])...), stringValues(r["supersedes"])...)
+		if successor := textField(r["superseded_by"]); successor != "" {
+			refs = append(refs, successor)
+		}
+		if claimed[id] || directives[directiveKey(r)] || slices.ContainsFunc(refs, func(ref string) bool { return personalIDs[ref] }) {
+			displaced[id] = true
+		}
+	}
+	return displaced
+}
+
 //nolint:gocyclo // Selection preserves the exact six-group precedence and omission order.
 func selectPersona(rules []rule, prompt, repoKey string, options selectionOptions) Selection {
 	surfaces := routedSurfaces(prompt)
@@ -158,13 +202,9 @@ func selectPersona(rules []rule, prompt, repoKey string, options selectionOption
 		return textField(r["pack"]) + "\x00" + placement.file.Name, placement.position
 	}
 	active, relevant := []rule{}, []rule{}
-	personalIDs, personalDirectives, blocked := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	personalDirectives := map[string]bool{}
 	for _, r := range rules {
-		scope := record(r["scope"])
-		if scope["kind"] != "global" && (scope["kind"] != "repository" || scope["repo_key"] != repoKey) {
-			continue
-		}
-		if r["status"] != "active" && r["status"] != "core" {
+		if !inScope(r, repoKey) || r["status"] != "active" && r["status"] != "core" {
 			continue
 		}
 		active = append(active, r)
@@ -176,36 +216,11 @@ func selectPersona(rules []rule, prompt, repoKey string, options selectionOption
 				personalDirectives[directiveKey(r)] = true
 			}
 		}
-		if !importedDefault(r) {
-			personalIDs[textField(r["id"])] = true
-			for _, field := range []string{"conflicts_with", "supersedes"} {
-				for _, id := range stringValues(r[field]) {
-					blocked[id] = true
-				}
-			}
-		}
 	}
-	for _, r := range active {
-		if !importedDefault(r) {
-			continue
-		}
-		id := textField(r["id"])
-		if personalDirectives[directiveKey(r)] {
-			blocked[id] = true
-		}
-		refs := append(append([]string{}, stringValues(r["conflicts_with"])...), stringValues(r["supersedes"])...)
-		if successor := textField(r["superseded_by"]); successor != "" {
-			refs = append(refs, successor)
-		}
-		for _, ref := range refs {
-			if personalIDs[ref] {
-				blocked[id] = true
-			}
-		}
-	}
+	displaced := displacedPackRules(active, personalDirectives)
 	selected := []rule{}
 	for _, r := range relevant {
-		if !importedDefault(r) || !blocked[textField(r["id"])] {
+		if !displaced[textField(r["id"])] {
 			selected = append(selected, r)
 		}
 	}
@@ -337,8 +352,7 @@ func (s *Store) SelectPersona(prompt, cwd, repoKey string) (Selection, error) {
 func selectCore(rules []rule, repoKey string) Selection {
 	selected := []rule{}
 	for _, r := range rules {
-		scope := record(r["scope"])
-		if scope["kind"] != "global" && (scope["kind"] != "repository" || scope["repo_key"] != repoKey) {
+		if !inScope(r, repoKey) {
 			continue
 		}
 		// Only live rules load: a pack rule keeps its core tier after it is

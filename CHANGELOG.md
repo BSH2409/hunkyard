@@ -10,6 +10,8 @@
 
 - The `code-like-him` source pack is gone. Team packs (`hunkyard preferences pack install`) are the only way to import shared rules. Maintenance no longer reads `hunkyard-preferences/sources/`, its proposals lose the `refresh_source_pack` action and the source citation fields, and `audit` and `status` stop reporting on the source pack.
 - The preference store moves to format 3. The first `preferences` command or `hunkyard update` drops the rules the source pack imported, along with the links other rules held to them, and removes `sources/` and `source-packs.yml`, keeping a backup under `backups/<time>-format-2/`. Until then, hooks read a format 2 store without its source-pack rules, and Hunkyard 2.0 cannot read a store once it is upgraded.
+- `hunkyard preferences list --json` judges pack delivery for one repository, the current directory or `--cwd DIR`. Each rule has a `layer` and, for a pack rule that is not delivered there, `not_delivered` (`muted`, `pack_not_active_here` or `displaced_by_personal`). Each pack has `delivered` and `tokens` for the last 7 days, and `displaced`, the rules your own rules hide.
+- The Yard, in a terminal and in `/yard`, has a **Packs** tab (`3`) where `d` disables or enables a pack. On the Rules tab `z` mutes or unmutes a pack rule, `b` and `L` filter by pack and by layer, and a pack rule's detail shows its layer and why it is not sent.
 
 ## v2.0.0 — 2026-12-05
 

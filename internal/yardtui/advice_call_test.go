@@ -169,9 +169,9 @@ func (c *orderedCurator) record(entry string) {
 	c.order = append(c.order, entry)
 }
 
-func (c *orderedCurator) Inventory() (preferences.Inventory, error) {
+func (c *orderedCurator) Inventory(string) (preferences.Inventory, error) {
 	c.record("Inventory")
-	return c.loopCurator.Inventory()
+	return c.loopCurator.Inventory("")
 }
 
 func (c *orderedCurator) SeparateRules(ids []string) (preferences.CurationResult, error) {

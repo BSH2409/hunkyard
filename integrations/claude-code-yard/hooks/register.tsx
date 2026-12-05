@@ -38,7 +38,7 @@ const ASKED_TO_POLISH = 'Asked Claude to polish these rules.'
 const POLISH_FAILED = 'Could not ask Claude to polish these rules.'
 
 const inventoryA = atom({ plugin: 'hunkyard-yard', key: 'inventory' } as const, EMPTY_INVENTORY)
-const viewA = atom({ plugin: 'hunkyard-yard', key: 'view' } as const, initialView(), { shape: 'view-4' })
+const viewA = atom({ plugin: 'hunkyard-yard', key: 'view' } as const, initialView(), { shape: 'view-5' })
 const isOpenA = atom({ plugin: 'hunkyard-yard', key: 'isOpen' } as const, false)
 const errorA = atom({ plugin: 'hunkyard-yard', key: 'error' } as const, null as string | null)
 const keySeqA = atom({ plugin: 'hunkyard-yard', key: 'keySeq' } as const, 0)

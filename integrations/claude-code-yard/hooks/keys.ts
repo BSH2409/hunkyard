@@ -6,12 +6,17 @@ import type { Inventory, ViewState } from '../types'
 import { type MenuItem, actionFor, dispatch, menuItems } from './actions'
 import { STOPPING_MESSAGE, stoppedBatch } from './batch'
 import { NAMED_KEYS, type Result, none, reduceForm } from './forms'
-import { RANGE_MOVES, extended } from './marks'
-import { TEXT_MODES, movedCursor, visibleRules } from './selection'
+import { RANGE_MOVES, cursorOf, extended, rowIds, withCursor } from './marks'
+import { TEXT_MODES, movedCursor } from './selection'
 
 const MOVES = new Set(['j', 'down', 'k', 'up', 'pgdn', 'pgup', 'home', 'end'])
 
 const TAB_KEYS = new Set(['left', 'right', 'h', 'l'])
+
+const TABS: ViewState['tab'][] = ['inbox', 'rules', 'packs']
+
+/** The tab step tabs away, stopping at the first and the last. */
+const steppedTab = (view: ViewState, step: number): ViewState['tab'] => TABS[Math.max(0, Math.min(TABS.length - 1, TABS.indexOf(view.tab) + step))]!
 
 /** More than one character and not a key name: text the host pasted. */
 const isPaste = (key: string) => [...key].length > 1 && !NAMED_KEYS.has(key)
@@ -55,16 +60,13 @@ function reduceBrowse(marking: ViewState, inventory: Inventory, key: string): Re
     return none({ ...view, mode: 'menu', menuCursor: 0 })
   }
   if (key === 'left' || key === 'h') {
-    return none({ ...view, tab: 'inbox' })
+    return none({ ...view, tab: steppedTab(view, -1) })
   }
   if (key === 'right' || key === 'l') {
-    return none({ ...view, tab: 'rules' })
+    return none({ ...view, tab: steppedTab(view, 1) })
   }
   if (MOVES.has(key)) {
-    if (view.tab === 'inbox') {
-      return none({ ...view, inboxCursor: movedCursor(view.inboxCursor, inventory.suggestions.length, key), member: 0 })
-    }
-    return none({ ...view, ruleCursor: movedCursor(view.ruleCursor, visibleRules(inventory, view).length, key) })
+    return none(withCursor(view, movedCursor(cursorOf(view), rowIds(view, inventory).length, key)))
   }
   return dispatch(view, inventory, key)
 }

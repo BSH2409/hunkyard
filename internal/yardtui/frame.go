@@ -190,21 +190,11 @@ func (m Model) Clicked(x, y, width, height int) (Model, *Effect) {
 // clickedRow selects list row index; a click on the selected row opens the
 // actions menu.
 func (m Model) clickedRow(index int) (Model, *Effect) {
-	selected := m.inboxCursor
-	if m.tab == tabRules {
-		selected = m.ruleCursor
-	}
 	m.showMenu, m.menuCursor = false, 0
-	if index == selected {
+	if index == m.cursor() {
 		return m.Update(Key{Name: "enter"})
 	}
-	m = m.droppedAnchors()
-	if m.tab == tabRules {
-		m.ruleCursor = index
-	} else {
-		m.inboxCursor, m.member = index, 0
-	}
-	return m, nil
+	return m.droppedAnchors().withCursor(index), nil
 }
 
 // clickedChoice toggles a checklist row, or selects a chooser row and
@@ -234,10 +224,5 @@ func (m Model) Scrolled(x, y, delta, width, height int) (Model, *Effect) {
 	m.message = ""
 	m.showMenu, m.menuCursor = false, 0
 	m = m.droppedAnchors()
-	if m.tab == tabRules {
-		m.ruleCursor = clamped(m.ruleCursor+wheelStep*delta, len(m.visibleRules()))
-	} else {
-		m.inboxCursor, m.member = clamped(m.inboxCursor+wheelStep*delta, len(m.inventory.Suggestions)), 0
-	}
-	return m, nil
+	return m.withCursor(clamped(m.cursor()+wheelStep*delta, len(m.rowIDs()))), nil
 }

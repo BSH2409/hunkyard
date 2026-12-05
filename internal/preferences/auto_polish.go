@@ -92,7 +92,7 @@ func (s *Store) autoPolishLocked(ctx context.Context, setting config.AutoPolish,
 		return s.finishAutoPolish(run, "skipped", "no_adviser")
 	}
 	run.Adviser = adviser.Label()
-	inventory, err := s.Inventory()
+	inventory, err := s.Inventory("")
 	if err != nil {
 		return s.finishAutoPolish(run, "failed", "store_error")
 	}
@@ -156,7 +156,7 @@ func (s *Store) applyAutoPolishProposals(proposals []Advice, counts *autoPolishC
 // updateStamps is the updated_at of each of ids as the rules are now.
 func (s *Store) updateStamps(ids []string) map[string]string {
 	stamps := map[string]string{}
-	if inventory, err := s.Inventory(); err == nil {
+	if inventory, err := s.Inventory(""); err == nil {
 		for _, r := range inventory.Rules {
 			if slices.Contains(ids, r.ID) {
 				stamps[r.ID] = cmp.Or(r.UpdatedAt, r.CreatedAt)

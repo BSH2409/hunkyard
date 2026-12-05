@@ -275,6 +275,26 @@ hunkyard preferences pack unmute shared-tidy align-rockets --json
 
 Name the rule by its key in the pack or by its rule ID. A muted rule is never delivered, and it stays muted when the pack is updated, including when the new version rewords it.
 
+#### Seeing what a pack delivers
+
+`hunkyard preferences list --json` judges every rule for one repository: the current directory, or the one `--cwd DIR` names.
+
+```bash
+hunkyard preferences list --cwd ~/work/api --json
+```
+
+Each rule has a `layer`, the precedence layer it ranks in: `repository`, `repository_pack`, `global` or `team_pack`. A pack rule that does not reach the agent there says why in `not_delivered`:
+
+| `not_delivered` | Why |
+| --- | --- |
+| `muted` | you muted it |
+| `pack_not_active_here` | its pack's reach leaves this repository out, or it is another repository's pack |
+| `displaced_by_personal` | one of your live rules here says the same thing, or supersedes or conflicts with it |
+
+Each pack has `delivered`, how many times its rules were sent to sessions in the last 7 days (each rule counted once a session), `tokens`, what those sends cost, and `displaced`, how many of its rules your own rules hide here.
+
+In the Yard, `3` opens the **Packs** tab: one row per pack with its state, version, rules, muted rules, reach and last week's sends, and the selected pack's detail. `d` disables or enables the selected pack. On the Rules tab, a pack rule's detail shows its layer and, under `not sent`, why it is not delivered; `z` mutes or unmutes it, and `b` and `L` filter the list by pack and by layer.
+
 #### When a pack's rules load
 
 A reference file may start with a header that says when its rules load. Without one, the file is named after its surface and loads when a prompt or an edited path matches that surface.
@@ -421,10 +441,12 @@ Every action is reachable three ways: its key, the actions menu, or the mouse. `
 | Rules | `u` | restore a rule you retired |
 | Rules | `m` | merge the marked rules |
 | Rules | `n` | new rule by hand: directive, scope (global or a repository, the scope filter's preselected), surfaces |
-| Rules | `t` `o` `f` `/` | filter by status, scope, surface; search |
+| Rules | `z` | mute a pack rule, or unmute it |
+| Rules | `t` `o` `f` `b` `L` `/` | filter by status, scope, surface, pack, layer; search |
 | Rules | `P` | polish the rules of the scope shown with a model (see below) |
 | Anywhere | enter | open the actions menu |
-| Anywhere | `1` `2`, `←` `→` or `h` `l` | Inbox, Rules |
+| Packs | `d` | disable the selected pack, or enable it |
+| Anywhere | `1` `2` `3`, `←` `→` or `h` `l` | Inbox, Rules, Packs |
 | Anywhere | `j` `k` or `↑` `↓`, pageup pagedown, home end | move |
 | Anywhere | space; shift+`↑` `↓` or `J` `K`, shift+pageup pagedown, shift+home end; esc | mark the selected row; mark a run of rows; clear the marks (see below) |
 | Anywhere | `M` | choose the AI, model and effort auto resolve and Polish run (see below) |

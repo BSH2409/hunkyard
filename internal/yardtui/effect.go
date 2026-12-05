@@ -14,7 +14,7 @@ import (
 
 // Curator is the part of *preferences.Store the Yard changes rules through.
 type Curator interface {
-	Inventory() (preferences.Inventory, error)
+	Inventory(cwd string) (preferences.Inventory, error)
 	// Advise asks the model CLI for a decision on one inbox suggestion and
 	// reports its notes to progress as they arrive; it changes no rule.
 	Advise(ctx context.Context, suggestionKey string, progress func(preferences.AdviceEvent)) (preferences.Advice, error)
@@ -52,6 +52,11 @@ type Curator interface {
 	IgnoreObservation(id string) (preferences.CurationResult, error)
 	CreateRuleFromObservation(input preferences.ObservationRule) (preferences.CurationResult, error)
 	YardCreateRule(directive, scope, repoKey, cwd string, surfaces []string, feedback string) (preferences.CaptureResult, error)
+	// MutePackRule turns one rule of pack, named by its key or ID, off or
+	// back on.
+	MutePackRule(pack, key string, mute bool) (map[string]any, error)
+	// SetPackEnabled turns an installed pack on or off.
+	SetPackEnabled(name string, enabled bool) (map[string]any, error)
 }
 
 // EffectKind names what the loop must do after a key.
@@ -72,6 +77,11 @@ const (
 	effectSeparate EffectKind = "separate"
 	effectIgnore   EffectKind = "ignore"
 	effectCreate   EffectKind = "create"
+	// Mute and unmute the pack rule RuleID of Pack; enable and disable Pack.
+	effectMute        EffectKind = "mute"
+	effectUnmute      EffectKind = "unmute"
+	effectEnablePack  EffectKind = "enable pack"
+	effectDisablePack EffectKind = "disable pack"
 	// The loop starts a polish of the scope ScopeKind and RepoKey name;
 	// both empty is every scope.
 	effectPolish EffectKind = "polish"
@@ -89,6 +99,7 @@ type Effect struct {
 	Kind          EffectKind
 	RuleID        string
 	RuleIDs       []string
+	Pack          string
 	ObservationID string
 	Edit          preferences.RuleEdit
 	ScopeKind     string
@@ -106,6 +117,8 @@ type curation struct {
 }
 
 func ignoringResult(_ preferences.CurationResult, err error) error { return err }
+
+func ignoringReport(_ map[string]any, err error) error { return err }
 
 var curations = map[EffectKind]curation{
 	effectQuit:       {},
@@ -142,6 +155,18 @@ var curations = map[EffectKind]curation{
 			return createdByHand(c, e.NewRule)
 		}
 		return ignoringResult(c.CreateRuleFromObservation(e.NewRule))
+	}},
+	effectMute: {"Pack rule muted.", func(c Curator, e Effect) error {
+		return ignoringReport(c.MutePackRule(e.Pack, e.RuleID, true))
+	}},
+	effectUnmute: {"Pack rule unmuted.", func(c Curator, e Effect) error {
+		return ignoringReport(c.MutePackRule(e.Pack, e.RuleID, false))
+	}},
+	effectEnablePack: {"Pack enabled.", func(c Curator, e Effect) error {
+		return ignoringReport(c.SetPackEnabled(e.Pack, true))
+	}},
+	effectDisablePack: {"Pack disabled.", func(c Curator, e Effect) error {
+		return ignoringReport(c.SetPackEnabled(e.Pack, false))
 	}},
 	effectChooseAdviser: {},
 }

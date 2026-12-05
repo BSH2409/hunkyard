@@ -198,7 +198,7 @@ func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struc
 	s := &session{c: c, logIn: logIn}
 	defer func() { s.call.abandon() }()
 
-	if s.inventory, err = c.Inventory(); err != nil {
+	if s.inventory, err = c.Inventory(""); err != nil {
 		return err
 	}
 	s.model = NewModel(s.inventory)
@@ -361,7 +361,7 @@ func (s *session) finished(result adviceResult) *Effect {
 // failed read keeps the inventory.
 func (s *session) executed(effect Effect) *Effect {
 	status, err := Execute(s.c, effect)
-	if reloaded, readErr := s.c.Inventory(); readErr != nil {
+	if reloaded, readErr := s.c.Inventory(""); readErr != nil {
 		err = cmp.Or(err, readErr)
 	} else {
 		s.inventory = reloaded

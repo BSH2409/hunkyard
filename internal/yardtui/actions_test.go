@@ -41,24 +41,33 @@ func actionID(a action) string { return fmt.Sprint(a.key, a.on) }
 // row leaves the same model and effect as pressing its shortcut.
 func TestMenuRowsRunLikeTheirShortcuts(t *testing.T) {
 	situations := []struct {
-		name string
-		keys []Key
+		name  string
+		keys  []Key
+		packs bool // packInventory instead of fixtureInventory
 	}{
-		{"conflict", keys("1")},
-		{"duplicate", keys("1 j")},
-		{"observation", keys("1 j j")},
-		{"stale candidate", keys("1 end")},
-		{"candidate rule", keys("2")},
-		{"pinned rule", keys("2 j j j")},
-		{"retired rule", keys("2 t t t t")},
-		{"two marked rules", keys("2 space j space")},
-		{"marked inbox items", keys("1 space J J J")},
-		{"marked retired rule", keys("2 t t t t space")},
-		{"marked pinned rule", keys("2 j j j space")},
+		{"conflict", keys("1"), false},
+		{"duplicate", keys("1 j"), false},
+		{"observation", keys("1 j j"), false},
+		{"stale candidate", keys("1 end"), false},
+		{"candidate rule", keys("2"), false},
+		{"pinned rule", keys("2 j j j"), false},
+		{"retired rule", keys("2 t t t t"), false},
+		{"two marked rules", keys("2 space j space"), false},
+		{"marked inbox items", keys("1 space J J J"), false},
+		{"marked retired rule", keys("2 t t t t space"), false},
+		{"marked pinned rule", keys("2 j j j space"), false},
+		{"pack rule", keys("2 j j j j j j"), true},
+		{"muted pack rule", keys("2 t t t t end"), true},
+		{"pack", keys("3"), true},
+		{"disabled pack", keys("3 j"), true},
 	}
 	covered := map[string]bool{}
 	for _, situation := range situations {
-		base, _ := press(NewModel(fixtureInventory()), situation.keys)
+		inventory := fixtureInventory()
+		if situation.packs {
+			inventory = packInventory()
+		}
+		base, _ := press(NewModel(inventory), situation.keys)
 		opened, _ := base.Update(Key{Name: "enter"})
 		if !opened.showMenu {
 			t.Fatalf("%s: enter did not open the menu", situation.name)
@@ -208,7 +217,7 @@ func TestMenu(t *testing.T) {
 		}},
 		{name: "a filter shortcut closes the menu", keys: keys("2 enter t"), check: unchangedFrom(keys("2 t"))},
 		{name: "h switches tabs from the menu", keys: keys("2 enter h"), check: unchangedFrom(keys("2 1"))},
-		{name: "a key that does nothing keeps the menu", keys: keys("2 enter down z"), wantOpen: true, check: func(m Model) string { return cursorAt(m, 1) }},
+		{name: "a key that does nothing keeps the menu", keys: keys("2 enter down w"), wantOpen: true, check: func(m Model) string { return cursorAt(m, 1) }},
 		{name: "space marks from the menu", keys: keys("2 enter space"), check: unchangedFrom(keys("2 space"))},
 		{name: "help from the menu", keys: keys("2 enter end up enter"), check: unchangedFrom(keys("2 ?"))},
 		{name: "quit from the menu", keys: keys("1 enter end enter"), wantEffect: &Effect{Kind: effectQuit}},

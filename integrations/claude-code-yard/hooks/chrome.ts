@@ -5,7 +5,7 @@
 import type { Click, Inventory, Region, ViewState, YardProps } from '../types'
 import { type Context, ACTIONS, actionsIn, applies, batchActions, itemContexts, labelsOf, offered } from './actions'
 import { marksOf } from './marks'
-import { KIND_LABELS, SURFACE_MODES, TEXT_MODES, isLive, repoShortName, statusFilterOf, visibleRules } from './selection'
+import { KIND_LABELS, SURFACE_MODES, TEXT_MODES, isLive, layerName, packName, repoShortName, statusFilterOf, visibleRules } from './selection'
 import { CANCEL_KEY, type Drawn, type Hint, fit, fitHints, flat, keyDisplay, packHints, padRight, widthOf, wrap } from './text'
 
 const HELP_INDENT = 11
@@ -41,8 +41,8 @@ const SELECT_HINTS: Hint[] = [
   { key: 'esc', label: 'clear marks' },
 ]
 
-const HELP_SECTIONS: Context[] = ['conflict', 'duplicate', 'observation', 'stale_candidate', 'suggestion', 'rule', 'rules', 'filter', 'anywhere']
-const HELP_HEADINGS: Partial<Record<Context, string>> = { suggestion: 'Any item', rule: 'Rules', rules: 'Rules tab', filter: 'Filters', anywhere: 'Anywhere' }
+const HELP_SECTIONS: Context[] = ['conflict', 'duplicate', 'observation', 'stale_candidate', 'suggestion', 'rule', 'rules', 'filter', 'pack', 'anywhere']
+const HELP_HEADINGS: Partial<Record<Context, string>> = { suggestion: 'Any item', rule: 'Rules', rules: 'Rules tab', filter: 'Filters', pack: 'Packs', anywhere: 'Anywhere' }
 
 // ── Hints ───────────────────────────────────────────────────────────────
 
@@ -119,13 +119,16 @@ export function header(view: ViewState, inventory: Inventory, columns: number): 
   const tab = (name: string, count: number, isActive: boolean) => (isActive ? `[${name} ${count}]` : ` ${name} ${count} `)
   const inbox = tab('Inbox', inventory.suggestions.length, view.tab === 'inbox')
   const rules = tab('Rules', inventory.rules.filter(isLive).length, view.tab === 'rules')
-  const tabs = `${title}${inbox} ${rules}`
+  const packs = tab('Packs', inventory.packs.length, view.tab === 'packs')
+  const tabs = `${title}${inbox} ${rules} ${packs}`
   const inboxAt = widthOf(title)
   const rulesAt = inboxAt + widthOf(inbox) + 1
+  const packsAt = rulesAt + widthOf(rules) + 1
   const isClickable = view.form === null && view.mode !== 'help'
   const clicks = [
     { from: inboxAt, to: inboxAt + widthOf(inbox), click: { kind: 'key', key: '1' } as Click },
     { from: rulesAt, to: rulesAt + widthOf(rules), click: { kind: 'key', key: '2' } as Click },
+    { from: packsAt, to: packsAt + widthOf(packs), click: { kind: 'key', key: '3' } as Click },
   ]
   const summary = view.tab === 'rules' ? filterSummary(view, inventory, columns - widthOf(tabs) - 4) : { text: '', clicks: [] }
   const gap = columns - widthOf(tabs) - widthOf(summary.text) - 1
@@ -140,9 +143,9 @@ export function header(view: ViewState, inventory: Inventory, columns: number): 
 /**
  * The Rules filters in room characters, as `3 of 9 · status live · scope all
  * · surface all · "text"`: the count only when they narrow the list, the
- * search only when there is one, each filter a click on its key. Short of
- * room it drops whole parts: the count, then surface, status, scope and the
- * search. Mirrors filterSummary in internal/yardtui/view.go; a pane line has
+ * pack, layer and search only when set, each filter a click on its key.
+ * Short of room it drops whole parts: the count, then surface, layer, pack,
+ * status, scope and the search. Mirrors filterSummary in internal/yardtui/view.go; a pane line has
  * one tone, so a filter off its default is not set apart.
  */
 function filterSummary(view: ViewState, inventory: Inventory, room: number): Drawn & { clicks: Omit<Region, 'row'>[] } {
@@ -155,10 +158,12 @@ function filterSummary(view: ViewState, inventory: Inventory, room: number): Dra
     { text: `scope ${view.scopeFilter === '' ? 'all' : repoShortName(view.scopeFilter)}`, key: 'o' },
     { text: `surface ${view.surfaceFilter || 'all'}`, key: 'f' },
     { text: view.search === '' ? '' : `"${view.search}"`, key: '/' },
+    { text: view.packFilter === '' ? '' : `pack ${packName(inventory, view.packFilter)}`, key: 'b' },
+    { text: view.layerFilter === '' ? '' : `layer ${layerName(view.layerFilter)}`, key: 'L' },
   ]
   const joined = () => parts.filter(part => part.text !== '')
   const widthOfJoined = () => widthOf(joined().map(part => part.text).join(FILTER_GAP))
-  for (const drop of [0, 3, 1, 2, 4]) {
+  for (const drop of [0, 3, 6, 5, 1, 2, 4]) {
     if (widthOfJoined() <= room) break
     parts[drop]!.text = ''
   }

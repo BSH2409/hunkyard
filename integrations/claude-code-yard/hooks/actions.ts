@@ -39,12 +39,17 @@ import {
 import { clearedMarks, cursorOf, isMarked, markedInOrder, marksOf, selectedId, toggledMark } from './marks'
 import {
   STATUS_FILTERS,
+  layerName,
+  layersInUse,
   onlyRule,
+  packName,
+  packsInUse,
   repoShortName,
   ruleById,
   ruleKeyRefusal,
   scopeChoices,
   scopeOf,
+  selectedPack,
   selectedRule,
   selectedSuggestion,
   sortedUnique,
@@ -53,10 +58,10 @@ import { flat, keyDisplay } from './text'
 
 /**
  * Where an action applies: an inbox kind, any inbox item, the selected
- * rule, the Rules tab as a whole, its filters, anywhere, or the current tab
- * while it has marks.
+ * rule, the Rules tab as a whole, its filters, the selected pack, anywhere,
+ * or the current tab while it has marks.
  */
-export type Context = Suggestion['kind'] | 'suggestion' | 'rule' | 'rules' | 'filter' | 'anywhere' | 'marks'
+export type Context = Suggestion['kind'] | 'suggestion' | 'rule' | 'rules' | 'filter' | 'pack' | 'anywhere' | 'marks'
 
 type Labels = { hint: string; menu: string }
 
@@ -262,6 +267,35 @@ export const ACTIONS: Action[] = [
     run: withRule((view, _, rule) => ({ view, op: { type: 'restore', id: rule.id } })),
   },
   {
+    key: 'z',
+    hint: 'mute',
+    menu: 'Mute',
+    on: ['rule'],
+    single: true,
+    refusal: (view, inventory) => {
+      const rule = actionRule(view, inventory)
+      return typeof rule === 'string' ? rule : rule.pack ? '' : 'Only a pack rule can be muted.'
+    },
+    labels: (view, inventory) => (selectedRule(inventory, view)?.is_muted ? { hint: 'unmute', menu: 'Unmute' } : { hint: 'mute', menu: 'Mute' }),
+    run: withRule((view, _, rule) => ({ view, op: { type: rule.is_muted ? 'unmute' : 'mute', pack: rule.pack ?? '', id: rule.id } })),
+  },
+  {
+    key: 'd',
+    hint: 'disable',
+    menu: 'Disable',
+    on: ['pack'],
+    refusal: (view, inventory) => {
+      const pack = selectedPack(inventory, view)
+      if (!pack) return 'No pack is selected.'
+      return pack.source ? '' : 'Only a pack installed from a source can be turned off; remove it with hunkyard preferences pack remove.'
+    },
+    labels: (view, inventory) => (selectedPack(inventory, view)?.disabled ? { hint: 'enable', menu: 'Enable' } : { hint: 'disable', menu: 'Disable' }),
+    run: (view, inventory) => {
+      const pack = selectedPack(inventory, view)!
+      return { view, op: { type: pack.disabled ? 'enable' : 'disable', pack: pack.name } }
+    },
+  },
+  {
     key: ' ',
     hint: 'mark',
     menu: 'Mark',
@@ -326,6 +360,26 @@ export const ACTIONS: Action[] = [
     run: (view, inventory) => none({ ...view, surfaceFilter: nextOption(['', ...surfacesInUse(inventory)], view.surfaceFilter), ruleCursor: 0 }),
   },
   {
+    key: 'b',
+    hint: 'pack',
+    menu: 'Pack',
+    on: ['filter'],
+    cycles: true,
+    refusal: (view, inventory) => (view.packFilter === '' && packsInUse(inventory).length === 0 ? 'No rule comes from a pack.' : ''),
+    labels: (view, inventory) => ({ hint: 'pack', menu: `Pack: ${packName(inventory, view.packFilter)}` }),
+    run: (view, inventory) => none({ ...view, packFilter: nextOption(['', ...packsInUse(inventory)], view.packFilter), ruleCursor: 0 }),
+  },
+  {
+    key: 'L',
+    hint: 'layer',
+    menu: 'Layer',
+    on: ['filter'],
+    cycles: true,
+    refusal: (view, inventory) => (view.layerFilter === '' && layersInUse(inventory).length < 2 ? 'Every rule ranks in one layer.' : ''),
+    labels: view => ({ hint: 'layer', menu: `Layer: ${layerName(view.layerFilter)}` }),
+    run: (view, inventory) => none({ ...view, layerFilter: nextOption(['', ...layersInUse(inventory)], view.layerFilter), ruleCursor: 0 }),
+  },
+  {
     key: '/',
     hint: 'search',
     menu: 'Search',
@@ -334,6 +388,7 @@ export const ACTIONS: Action[] = [
   },
   { key: '1', hint: 'inbox', menu: '', on: ['anywhere'], run: view => none({ ...view, tab: 'inbox' }) },
   { key: '2', hint: 'rules', menu: '', on: ['anywhere'], run: view => none({ ...view, tab: 'rules' }) },
+  { key: '3', hint: 'packs', menu: '', on: ['anywhere'], run: view => none({ ...view, tab: 'packs' }) },
   { key: 'r', hint: 'reload', menu: 'Reload', on: ['anywhere'], run: view => ({ view, op: { type: 'reload' } }) },
   { key: '?', hint: 'help', menu: 'Help', on: ['anywhere'], run: view => none({ ...view, mode: 'help' }) },
 ]
@@ -342,6 +397,7 @@ export const ACTIONS: Action[] = [
 export function itemContexts(view: ViewState, inventory: Inventory): Context[] {
   const marks: Context[] = marksOf(view).length > 0 ? ['marks'] : []
   if (view.tab === 'rules') return ['rule', ...marks]
+  if (view.tab === 'packs') return selectedPack(inventory, view) ? ['pack'] : []
   const suggestion = selectedSuggestion(inventory, view)
   return suggestion ? [suggestion.kind, 'suggestion', ...marks] : marks
 }
@@ -361,7 +417,7 @@ export const labelsOf = (action: Action, view: ViewState, inventory: Inventory):
 const INBOX_KINDS: Context[] = ['conflict', 'duplicate', 'observation', 'stale_candidate', 'suggestion']
 
 /** The actions that work on the current tab's marks, in table order. */
-export const batchActions = (view: ViewState) => actionsIn(view.tab === 'inbox' ? INBOX_KINDS : ['rule']).filter(action => action.batch)
+export const batchActions = (view: ViewState) => actionsIn(view.tab === 'inbox' ? INBOX_KINDS : view.tab === 'rules' ? ['rule'] : []).filter(action => action.batch)
 
 /** The marked items a batch action fits, in list order. */
 export function fitting(view: ViewState, inventory: Inventory, action: Action): string[] {
@@ -396,7 +452,9 @@ export function dispatch(view: ViewState, inventory: Inventory, key: string): Re
   const action = actionFor(view, inventory, key)
   if (!action) {
     const isEmptyInbox = view.tab === 'inbox' && inventory.suggestions.length === 0
-    return none({ ...view, message: isEmptyInbox ? 'The inbox is empty.' : `${keyDisplay(key)} does nothing here; press ? for help.` })
+    const isEmptyPacks = view.tab === 'packs' && inventory.packs.length === 0
+    const message = isEmptyInbox ? 'The inbox is empty.' : isEmptyPacks ? 'No packs are installed.' : `${keyDisplay(key)} does nothing here; press ? for help.`
+    return none({ ...view, message })
   }
   const marked = marksOf(view).length > 0
   if (action.batch && marked) return startBatch(view, inventory, action)

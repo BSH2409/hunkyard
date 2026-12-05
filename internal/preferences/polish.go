@@ -129,7 +129,7 @@ func PolishBatches(inventory Inventory, scope PolishScope) []PolishBatch {
 // after others finished, their proposals come back with the error. A
 // cancelled ctx stops the CLI and returns ctx's error.
 func (s *Store) Polish(ctx context.Context, adviser Adviser, scope PolishScope, progress func(AdviceEvent)) (PolishResult, error) {
-	inventory, err := s.Inventory()
+	inventory, err := s.Inventory("")
 	if err != nil {
 		return PolishResult{}, err
 	}

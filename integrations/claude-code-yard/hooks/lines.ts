@@ -6,23 +6,28 @@
 // Mirrors internal/yardtui/view.go, inbox_view.go, menu.go and frame.go;
 // the header, footer, keys and help are in chrome.ts.
 
-import type { Click, Frame, Inventory, InventoryRule, Line, Suggestion, ViewState } from '../types'
+import type { Click, Frame, Inventory, InventoryPack, InventoryRule, Line, Suggestion, ViewState } from '../types'
 import { menuItems } from './actions'
 import { footer, header, helpLines, itemHints } from './chrome'
 import { formLines } from './form-lines'
 import { isMarked, marksOf, rowIds } from './marks'
 import {
   KIND_LABELS,
+  NOT_DELIVERED_TEXT,
   READ_ONLY_MESSAGE,
   STATUS_FILTERS,
   isLive,
+  layerName,
   observationById,
+  packName,
+  packTitle,
   prepareRulesFrame,
   repoShortName,
   ruleById,
   sameScope,
   scopeName,
   scopeOf,
+  selectedPack,
   selectedRule,
   selectedSuggestion,
   visibleRules,
@@ -103,11 +108,13 @@ function inboxRow(inventory: Inventory, suggestion: Suggestion, width: number): 
 }
 
 /** The filters not at their default, as "scope milo"; the status filter when none is. */
-function activeFilters(view: ViewState): string[] {
+function activeFilters(view: ViewState, inventory: Inventory): string[] {
   const active: string[] = []
   if (view.statusFilter !== STATUS_FILTERS[0]!.name) active.push(`status ${view.statusFilter}`)
   if (view.scopeFilter !== '') active.push(`scope ${repoShortName(view.scopeFilter)}`)
   if (view.surfaceFilter !== '') active.push(`surface ${view.surfaceFilter}`)
+  if (view.packFilter !== '') active.push(`pack ${packName(inventory, view.packFilter)}`)
+  if (view.layerFilter !== '') active.push(`layer ${layerName(view.layerFilter)}`)
   if (view.search !== '') active.push(`search "${view.search}"`)
   return active.length > 0 ? active : [`status ${view.statusFilter}`]
 }
@@ -120,8 +127,32 @@ function groupHeader(rules: InventoryRule[], width: number): string {
   return label + '─'.repeat(Math.max(0, width - widthOf(label)))
 }
 
-/** The inbox items, or the rules the filters show; unless the scope filter shows one scope, each scope's rules start with a header naming it. */
+const packState = (pack: InventoryPack) => (pack.disabled ? 'off' : 'on')
+
+const packReach = (pack: InventoryPack) => (pack.reach?.length ? pack.reach.join(', ') : 'everywhere')
+
+/** "on  🧱 Backend  v1.2.0 · 1 rule · 1 muted · everywhere · 3 sent · 45 tokens". */
+function packRow(pack: InventoryPack): string {
+  const details = [
+    ...(pack.version ? [`v${pack.version}`] : []),
+    plural(pack.rules, 'rule'),
+    ...(pack.muted > 0 ? [`${pack.muted} muted`] : []),
+    packReach(pack),
+    `${pack.delivered} sent · ${pack.tokens} tokens`,
+  ]
+  return `${padRight(packState(pack), STATUS_WIDTH)} ${packTitle(pack)}  ${details.join(' · ')}`
+}
+
+/** The inbox items, the rules the filters show, or the installed packs; each scope's rules start with a header naming it. */
 function listOf(view: ViewState, inventory: Inventory, columns: number): List {
+  if (view.tab === 'packs') {
+    return {
+      entries: inventory.packs.map((pack, index) => ({ text: packRow(pack), index })),
+      cursor: view.packCursor,
+      ids: rowIds(view, inventory),
+      empty: [{ text: ' No packs installed.' }, ...plain(wrap('Install one with: hunkyard preferences pack install SOURCE', columns - 1).map(text => ' ' + text), 'dim')],
+    }
+  }
   if (view.tab === 'inbox') {
     const width = scopeWidth(columns)
     return {
@@ -145,8 +176,8 @@ function listOf(view: ViewState, inventory: Inventory, columns: number): List {
   if (inventory.rules.length === 0) {
     return { entries, cursor, ids, empty: [{ text: ' No rules yet', tone: 'dim' }] }
   }
-  const what = plain(wrap(`No rules match ${activeFilters(view).join(', ')};`, columns - 1).map(text => ' ' + text))
-  const how = plain(wrap('t, o, f or / change the filters.', columns - 1).map(text => ' ' + text), 'dim')
+  const what = plain(wrap(`No rules match ${activeFilters(view, inventory).join(', ')};`, columns - 1).map(text => ' ' + text))
+  const how = plain(wrap('t, o, f, b, L or / change the filters.', columns - 1).map(text => ' ' + text), 'dim')
   return { entries, cursor, ids, empty: [...what, ...how] }
 }
 
@@ -177,11 +208,13 @@ function listLines(view: ViewState, list: List, rows: number, columns: number): 
     const select: Click = { kind: 'row', index: entry.index }
     const markerAt = CURSOR_COLUMN
     const itemAt = CURSOR_COLUMN + MARKER_COLUMN
+    // The Packs tab marks nothing: its marker column selects the row.
+    const mark: Click = view.tab === 'packs' ? select : { kind: 'mark', index: entry.index }
     return {
       ...row,
       clicks: [
         { from: 0, to: markerAt, click: select },
-        { from: markerAt, to: itemAt, click: { kind: 'mark', index: entry.index } },
+        { from: markerAt, to: itemAt, click: mark },
         { from: itemAt, to: widthOf(text), click: select },
       ],
     }
@@ -199,7 +232,7 @@ function ruleDetail(rule: InventoryRule, width: number): Drawn[] {
   const scope = rule.scope_kind === 'repository' ? `repository · ${repoShortName(rule.repo_key ?? '')}` : 'global'
   const load = [...rule.surfaces, ...(rule.is_pinned ? ['always'] : [])]
   const seen = `${plural(rule.observations, 'time')} · ${plural(rule.sessions, 'session')}${rule.explicit > 0 ? ` · ${rule.explicit} explicit` : ''}`
-  const status = [rule.status, ...(rule.is_accepted ? ['accepted'] : []), ...(rule.is_editable ? [] : ['imported'])]
+  const status = [rule.status, ...(rule.is_accepted ? ['accepted'] : []), ...(rule.is_editable ? [] : [rule.pack_title || 'imported']), ...(rule.is_muted ? ['muted'] : [])]
   const fields: [string, string][] = [
     ['scope', scope],
     ['load', load.join(', ') || 'none'],
@@ -208,6 +241,8 @@ function ruleDetail(rule: InventoryRule, width: number): Drawn[] {
   ]
   if (rule.guard_ids.length > 0) fields.push(['guards', String(rule.guard_ids.length)])
   if (rule.conflicts_with.length > 0) fields.push(['conflicts', String(rule.conflicts_with.length)])
+  if (rule.layer) fields.push(['layer', layerName(rule.layer)])
+  if (rule.not_delivered) fields.push(['not sent', NOT_DELIVERED_TEXT[rule.not_delivered] ?? rule.not_delivered])
   // What the developer said is evidence for the rule, not its example.
   for (const example of rule.examples.slice(0, MAX_EXAMPLES)) fields.push(['said', flat(example)])
   const example = rule.example ? [...labelled('prefer', rule.example.prefer, width), ...labelled('avoid', rule.example.avoid, width)] : []
@@ -257,11 +292,25 @@ function suggestionDetail(view: ViewState, inventory: Inventory, suggestion: Sug
   return lines
 }
 
-/** The selected rule's or inbox item's detail. */
+function packDetail(pack: InventoryPack, width: number): Drawn[] {
+  const fields: [string, string][] = [['pack', pack.name]]
+  if (pack.version) fields.push(['version', pack.version])
+  if (pack.source) fields.push(['source', pack.source])
+  fields.push(['state', packState(pack)], ['rules', `${plural(pack.rules, 'rule')}${pack.muted > 0 ? ` · ${pack.muted} muted` : ''}`], ['reach', packReach(pack)])
+  if (pack.displaced > 0) fields.push(['hidden', `${plural(pack.displaced, 'rule')} by personal rules`])
+  fields.push(['sent', `${plural(pack.delivered, 'rule')} to sessions in 7 days · ${pack.tokens} tokens`])
+  return [...plain(wrap(packTitle(pack), width)), { text: '' }, ...fields.flatMap(([label, value]) => labelled(label, value, width))]
+}
+
+/** The selected rule's, pack's or inbox item's detail. */
 function detailLines(view: ViewState, inventory: Inventory, width: number): Drawn[] {
   if (view.tab === 'rules') {
     const rule = selectedRule(inventory, view)
     return rule ? ruleDetail(rule, width) : []
+  }
+  if (view.tab === 'packs') {
+    const pack = selectedPack(inventory, view)
+    return pack ? packDetail(pack, width) : []
   }
   const suggestion = selectedSuggestion(inventory, view)
   return suggestion ? suggestionDetail(view, inventory, suggestion, width) : []

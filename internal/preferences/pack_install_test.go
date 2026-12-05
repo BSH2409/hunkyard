@@ -83,7 +83,7 @@ func TestInstallPackFromGitPinsTheCommitAndUpdates(t *testing.T) {
 	if _, err := os.Stat(s.dataPath("packs", "tidy", "reference", "go.md")); err != nil {
 		t.Fatalf("store copy missing: %v", err)
 	}
-	if _, err := s.mutePackRule("shared-tidy", "place-constructor", true); err != nil {
+	if _, err := s.MutePackRule("shared-tidy", "place-constructor", true); err != nil {
 		t.Fatal(err)
 	}
 
@@ -107,13 +107,13 @@ func TestInstallPackFromGitPinsTheCommitAndUpdates(t *testing.T) {
 	// the generation distinct.
 	later := s.config.Clock().Add(time.Minute)
 	s.config.Clock = func() time.Time { return later }
-	if _, err := s.setPackEnabled("shared-tidy", false); err != nil {
+	if _, err := s.SetPackEnabled("shared-tidy", false); err != nil {
 		t.Fatal(err)
 	}
 	if left := packRules(s, "shared-tidy"); len(left) != 0 {
 		t.Fatalf("disabled pack still has %d rules", len(left))
 	}
-	if _, err := s.setPackEnabled("shared-tidy", true); err != nil {
+	if _, err := s.SetPackEnabled("shared-tidy", true); err != nil {
 		t.Fatal(err)
 	}
 	muted := 0
@@ -182,10 +182,10 @@ func TestInventoryNamesEachRulesPack(t *testing.T) {
 	if _, err := s.installPack(packSource{Path: filepath.Join(repo, "packs", "tidy")}, []packReach{{Remote: "github.com/acme/*"}}, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.mutePackRule("shared-tidy", "place-constructor", true); err != nil {
+	if _, err := s.MutePackRule("shared-tidy", "place-constructor", true); err != nil {
 		t.Fatal(err)
 	}
-	inventory, err := s.Inventory()
+	inventory, err := s.Inventory("")
 	if err != nil {
 		t.Fatal(err)
 	}

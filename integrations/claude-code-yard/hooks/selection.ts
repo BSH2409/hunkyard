@@ -1,7 +1,7 @@
 // What the view selects from the inventory, and why a rule refuses a key.
 // Shared by the reducers and the drawing; mirrors internal/yardtui/model.go.
 
-import type { Form, Inventory, InventoryObservation, InventoryRule, Mode, Scope, StatusFilter, Suggestion, ViewState } from '../types'
+import type { Form, Inventory, InventoryObservation, InventoryPack, InventoryRule, Mode, Scope, StatusFilter, Suggestion, ViewState } from '../types'
 
 export const READ_ONLY_MESSAGE = 'imported rules are read-only'
 
@@ -61,12 +61,16 @@ export function visibleRules(inventory: Inventory, view: RulesFrame): InventoryR
           (view.scopeFilter === 'global' && rule.scope_kind === 'global') ||
           (rule.scope_kind === 'repository' && rule.repo_key === view.scopeFilter)) &&
         (view.surfaceFilter === '' || rule.surfaces.includes(view.surfaceFilter)) &&
+        (view.packFilter === '' || rule.pack === view.packFilter) &&
+        (view.layerFilter === '' || rule.layer === view.layerFilter) &&
         (rule.directive.toLowerCase().includes(query) || rule.id.toLowerCase().includes(query)),
     )
     .sort(byGroup)
 }
 
 export const selectedRule = (inventory: Inventory, view: ViewState): InventoryRule | undefined => visibleRules(inventory, view)[view.ruleCursor]
+
+export const selectedPack = (inventory: Inventory, view: ViewState): InventoryPack | undefined => inventory.packs[view.packCursor]
 
 export const selectedSuggestion = (inventory: Inventory, view: ViewState): Suggestion | undefined => inventory.suggestions[view.inboxCursor]
 
@@ -107,6 +111,31 @@ export function repoShortName(repoKey: string): string {
 }
 
 export const sortedUnique = (values: readonly string[]) => [...new Set(values)].sort()
+
+/** Every pack some rule comes from, sorted. */
+export const packsInUse = (inventory: Inventory) => sortedUnique(inventory.rules.flatMap(rule => (rule.pack ? [rule.pack] : [])))
+
+/** Every selection layer some rule ranks in, sorted. */
+export const layersInUse = (inventory: Inventory) => sortedUnique(inventory.rules.flatMap(rule => (rule.layer ? [rule.layer] : [])))
+
+/** A pack as the Yard names it: its emoji and title, or its name. */
+export const packTitle = (pack: InventoryPack) => [pack.emoji, pack.title].filter(Boolean).join(' ') || pack.name
+
+/** The pack filter's value as the Yard names it. */
+export function packName(inventory: Inventory, name: string): string {
+  const pack = inventory.packs.find(one => one.name === name)
+  return pack ? packTitle(pack) : name || 'all'
+}
+
+/** A selection layer in words, or "all". */
+export const layerName = (layer: string) => layer.replaceAll('_', ' ') || 'all'
+
+/** Why a pack rule does not reach sessions here, in words. */
+export const NOT_DELIVERED_TEXT: Record<string, string> = {
+  muted: 'muted',
+  pack_not_active_here: 'its pack does not reach this repository',
+  displaced_by_personal: 'a personal rule hides it',
+}
 
 /** Modes whose keys type into the draft. */
 export const TEXT_MODES = new Set<Mode>(['search', 'editDirective', 'mergeDirective', 'newRuleDirective', 'examplePrefer', 'exampleAvoid'])

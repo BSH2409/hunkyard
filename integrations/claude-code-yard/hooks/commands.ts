@@ -1,5 +1,6 @@
 // What an operation runs and what `A` and `P` ask: the arguments after
-// `hunkyard preferences` (internal/preferences/curation_cli.go) and the
+// `hunkyard preferences` (internal/preferences/curation_cli.go, and
+// pack_cli.go for mute, unmute, enable and disable) and the
 // prompts that ask the session's model to judge an inbox item or to polish
 // the rules of a scope.
 
@@ -33,6 +34,12 @@ export function argvOf(op: CommandOp): string[] {
       ]
     case 'separate':
       return ['separate', ...op.ids]
+    case 'mute':
+    case 'unmute':
+      return ['pack', op.type, op.pack, op.id]
+    case 'enable':
+    case 'disable':
+      return ['pack', op.type, op.pack]
     case 'create':
       // Without --from the engine adds the rule by hand, as the terminal's n does.
       return ['create', ...(op.from ? ['--from', op.from] : []), '--directive', op.directive, ...scopeFlags(op.scope, op.repoKey), ...surfaceFlags(op.surfaces), ...exampleFlags(op)]

@@ -118,7 +118,7 @@ type loopCurator struct {
 	reads        int
 }
 
-func (c *loopCurator) Inventory() (preferences.Inventory, error) {
+func (c *loopCurator) Inventory(string) (preferences.Inventory, error) {
 	read := c.reads
 	c.reads++
 	if read < len(c.inventoryErr) && c.inventoryErr[read] != nil {

@@ -27,14 +27,14 @@ const searched = (text: string) => [...keys('2 /'), ...typed(text), 'enter']
 
 describe('the filters in the header', () => {
   const cases: [string, string[], number, string][] = [
-    ['default at 40', keys('2'), 40, ' Yard   Inbox 4  [Rules 9]    scope all '],
-    ['default at 48', keys('2'), 48, ' Yard   Inbox 4  [Rules 9]            scope all '],
-    ['default at 60', keys('2'), 60, ' Yard   Inbox 4  [Rules 9]          status live · scope all '],
-    ['one scope at 48', keys('2 o o'), 48, ' Yard   Inbox 4  [Rules 9]           scope milo '],
-    ['one scope at 60', keys('2 o o'), 60, ' Yard   Inbox 4  [Rules 9]         status live · scope milo '],
-    ['a search at 60', searched('dup'), 60, ' Yard   Inbox 4  [Rules 9]                scope all · "dup" '],
-    ['a search too long for the room at 40', searched('a much longer search'), 40, ' Yard   Inbox 4  [Rules 9]'],
-    ['the Inbox shows no filters', [], 60, ' Yard  [Inbox 4]  Rules 9'],
+    ['default at 50', keys('2'), 50, ' Yard   Inbox 4  [Rules 9]  Packs 0     scope all '],
+    ['default at 58', keys('2'), 58, ' Yard   Inbox 4  [Rules 9]  Packs 0             scope all '],
+    ['default at 70', keys('2'), 70, ' Yard   Inbox 4  [Rules 9]  Packs 0           status live · scope all '],
+    ['one scope at 58', keys('2 o o'), 58, ' Yard   Inbox 4  [Rules 9]  Packs 0            scope milo '],
+    ['one scope at 70', keys('2 o o'), 70, ' Yard   Inbox 4  [Rules 9]  Packs 0          status live · scope milo '],
+    ['a search at 70', searched('dup'), 70, ' Yard   Inbox 4  [Rules 9]  Packs 0                 scope all · "dup" '],
+    ['a search too long for the room at 50', searched('a much longer search'), 50, ' Yard   Inbox 4  [Rules 9]  Packs 0'],
+    ['the Inbox shows no filters', [], 60, ' Yard  [Inbox 4]  Rules 9   Packs 0'],
   ]
   for (const [name, sequence, columns, want] of cases) {
     test(name, () => {
@@ -54,7 +54,7 @@ describe('the filters in the header', () => {
     for (let columns = 26; columns <= 100; columns += 1) {
       const header = draw(fixture(), searched('dup'), columns, 30)[0]!.text
       expect([...header].length).toBeLessThanOrEqual(columns)
-      const summary = header.slice(' Yard   Inbox 4  [Rules 9]'.length).trim()
+      const summary = header.slice(' Yard   Inbox 4  [Rules 9]  Packs 0'.length).trim()
       if (summary === '') continue
       for (const part of summary.split(' · ')) expect(parts.has(part)).toBe(true)
     }
@@ -294,6 +294,6 @@ describe('a rule added by hand', () => {
   test('help has a Rules tab section, and the footer puts its keys with the global ones', () => {
     const help = draw(fixture(), keys('2 ?'), 60, 40).map(line => line.text)
     expect(help).toContain(' Rules tab n new rule  P polish')
-    expect(draw(fixture(), keys('2'), 100, 30).at(-1)?.text).toBe(' t status  o scope  f surface  / search  n new rule  P polish  1 inbox  2 rules  r reload  ? help')
+    expect(draw(fixture(), keys('2'), 110, 30).at(-1)?.text).toBe(' t status  o scope  f surface  / search  n new rule  P polish  1 inbox  2 rules  3 packs  r reload  ? help')
   })
 })

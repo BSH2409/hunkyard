@@ -151,7 +151,7 @@ describe('a batch a reload of the module cut short', () => {
     const view = {
       ...initialView(),
       tab: 'rules' as const,
-      marks: { inbox: [], rules: ['rule_cand', 'rule_dup2'] },
+      marks: { inbox: [], rules: ['rule_cand', 'rule_dup2'], packs: [] },
       message: 'Accepting 1 of 2…',
       batch: {
         doing: 'Accepting %d of %d…',
@@ -167,7 +167,7 @@ describe('a batch a reload of the module cut short', () => {
         stopping: false,
       },
     }
-    let stored: { value: unknown; version: number } = { value: { shape: 'view-4', value: view }, version: 1 }
+    let stored: { value: unknown; version: number } = { value: { shape: 'view-5', value: view }, version: 1 }
     on('state.get', ($, e, next) => (e.key === 'view' ? { value: stored } : next(e)))
     on('state.set', ($, e, next) => {
       if (e.key !== 'view') return next(e)

@@ -2,8 +2,9 @@
 
 hunkyard's Preference Yard in a Claude Code pane, as a mod. The pane lists
 the inbox of preference suggestions (conflicts, duplicates, pending
-observations, stale candidates) and every learned rule. You accept, pin,
-merge, rescope, edit or retire rules with single keys.
+observations, stale candidates), every learned rule and the installed
+packs. You accept, pin, merge, rescope, edit or retire rules, mute pack
+rules and turn packs on or off with single keys.
 
 **Early version.**
 
@@ -49,13 +50,24 @@ under a dim header with its rule count (`── milo · 3 ───`), also when
 scope filter shows one scope. The cursor, the page keys, the wheel
 and clicks pass over the headers, and the position on the separator counts
 rules only. The tab's header line shows the filters at its right, as
-`status live · scope all · surface all`, with the search and, when the
-filters narrow the list, `N of M`; a narrow pane drops whole parts (the
-count, then surface, status, scope and the search) rather than cut one, and
-a click on a filter steps it as its key does. A rule's
-detail shows its example, when it has one, as a `prefer` row and an `avoid`
-row under the directive, and what you originally said under `said`: that is
-evidence for the rule, not its example.
+`status live · scope all · surface all`, with the pack, the layer and the
+search when they are set and, when the filters narrow the list, `N of M`; a
+narrow pane drops whole parts (the count, then surface, layer, pack, status,
+scope and the search) rather than cut one, and a click on a filter steps it
+as its key does. A rule's detail shows its example, when it has one, as a
+`prefer` row and an `avoid` row under the directive, and what you originally
+said under `said`: that is evidence for the rule, not its example. It also
+shows the layer the rule ranks in (repository, repository pack, global or
+team pack) and, for a pack rule that sessions in this repository do not
+receive, why under `not sent`: muted, its pack is turned off, its pack does
+not reach this repository, or a personal rule hides it.
+
+The Packs tab lists the installed packs, one row each: on or off, the
+pack's emoji and title, its version, its rules and muted rules, where it
+applies (`everywhere`, or the directories and remotes it is limited to), and
+how many of its rules sessions received in the last 7 days with the tokens
+they cost. The detail adds the source and how many of its rules your own
+rules hide here.
 
 `enter` opens the actions menu under the selected item's detail: one row per
 action the item takes now, with its key at the right, then a rule and the
@@ -92,6 +104,7 @@ Keys on the selected rule (Rules tab):
 | `p` | pin, or unpin |
 | `x` | retire (asks y / n) |
 | `u` | restore a rule you retired |
+| `z` | mute a pack rule, or unmute it (imported rules take no other change) |
 | space | mark it (see below) |
 | `m` | merge the marked rules |
 
@@ -101,14 +114,20 @@ On the Rules tab as a whole:
 | --- | --- |
 | `n` | new rule by hand: the directive (at most 240 characters, counted as you type), the scope (global or a repository; the one the scope filter shows is preselected), the surfaces, then Yes / No |
 | `P` | ask Claude to polish the rules of the scope the scope filter shows (every scope when it shows all) |
-| `t` `o` `f` `/` | filter by status, scope, surface; search |
+| `t` `o` `f` `b` `L` `/` | filter by status, scope, surface, pack, layer; search (`b` and `L` show when there are pack rules or more than one layer) |
+
+Keys on the selected pack (Packs tab):
+
+| key | does |
+| --- | --- |
+| `d` | turn the pack off, or back on (packs installed from a source; a repository's own pack is removed instead) |
 
 Anywhere:
 
 | key | does |
 | --- | --- |
 | `enter` | open the actions menu |
-| `1` `2`, ← → or `h` `l` | Inbox, Rules |
+| `1` `2` `3`, ← → or `h` `l` | Inbox, Rules, Packs |
 | `j` `k` or ↑ ↓, pageup pagedown, home end | move |
 | shift+↑ ↓ or `J` `K`, shift+pageup pagedown, shift+home end | mark a run of rows |
 | `r` | reload |
@@ -117,7 +136,7 @@ Anywhere:
 
 ### Marking several items
 
-Both tabs mark rows, as the terminal Yard does. space marks or unmarks the
+The Inbox and Rules tabs mark rows, as the terminal Yard does. space marks or unmarks the
 selected row, and a marked row shows `*` in the column left of its kind or
 status; the separator under the list counts them (`3 marked`). Holding shift
 while you move marks every row you pass: shift+↑ ↓ (or `J` `K`), shift+pageup
@@ -190,8 +209,11 @@ from the pane (`e` edits a directive, `E` the example, space and `m` merge).
 The pane never writes the preference store itself. Each decision runs one
 `hunkyard preferences <command> --json` (`accept`, `pin`, `unpin`, `retire`,
 `restore`, `rescope`, `edit`, `merge`, `resolve`, `separate`, `ignore`,
-`create`; a rule added with `n` is `create` without `--from`), and the pane reads the rules again with
-`hunkyard preferences list --json` afterwards. When hunkyard refuses a change
+`create`; a rule added with `n` is `create` without `--from`; `z` is
+`pack mute` or `pack unmute`, `d` is `pack enable` or `pack disable`), and
+the pane reads the rules again with `hunkyard preferences list --json`
+afterwards. That list judges pack delivery in the directory Claude Code runs
+in. When hunkyard refuses a change
 (the rule changed underneath, an imported rule, a full core budget), the
 refusal shows as a toast.
 
@@ -199,7 +221,8 @@ refusal shows as a toast.
   supersede, quarantine or rescope a pinned rule, or merge rules you kept
   separate. Accept, rescope and edit do not bind it; maintenance may still
   act on those rules under its usual evidence rules.
-- Imported rules (from a source or team pack) are read-only.
+- Imported rules (from a team pack) are read-only; `z` mutes or unmutes
+  one.
 - Claude itself may not run `merge`, `resolve`, `edit`, `rescope`, `unpin` or
   `retire`; the preference hook refuses them. The pane runs them because you
   pressed the key.
