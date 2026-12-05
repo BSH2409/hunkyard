@@ -609,7 +609,7 @@ func TestResolveConflict(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		selection := selectPersona(current.Rules.rules, "write tests", "")
+		selection := selectPersona(current.Rules.rules, "write tests", "", selectionOptions{})
 		if !slices.Contains(selection.RuleIDs, keptID) || slices.Contains(selection.RuleIDs, importedID) {
 			t.Fatalf("selected %v", selection.RuleIDs)
 		}

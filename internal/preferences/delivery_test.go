@@ -123,7 +123,7 @@ func TestSelectionsDeriveFromOnePick(t *testing.T) {
 	ruby, database := active("Use only info and error log levels.", "ruby"), active("Prefer domain names for database columns.", "database")
 	rules := []rule{ruby, database}
 	query := "now design the database migration for this table"
-	picked := selectPersona(rules, query, "blogvault-a1b2c3d4e5f6")
+	picked := selectPersona(rules, query, "blogvault-a1b2c3d4e5f6", selectionOptions{})
 
 	sticky := stickySelection(rules, picked, []string{textField(ruby["id"])}, query)
 	if !strings.Contains(sticky.Text, "log levels") || !strings.Contains(sticky.Text, "database columns") || len(sticky.rules) != 2 {

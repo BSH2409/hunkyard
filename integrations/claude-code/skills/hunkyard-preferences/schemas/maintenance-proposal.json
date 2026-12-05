@@ -56,9 +56,10 @@
           "minItems": 1,
           "items": {
             "enum": [
-              "api", "architecture", "communication", "database", "devops",
-              "frontend", "jobs", "naming", "performance", "rails", "reviews",
-              "ruby", "security", "services", "testing", "wordpress"
+              "api", "architecture", "communication", "conduct", "database",
+              "devops", "errors", "formatting", "frontend", "jobs", "naming",
+              "performance", "rails", "reviews", "ruby", "security",
+              "services", "testing", "wordpress"
             ]
           }
         },

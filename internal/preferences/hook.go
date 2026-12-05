@@ -81,7 +81,7 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 	}
 	var rules []rule
 	if current != nil {
-		rules = current.Rules.rules
+		rules = s.reachableRules(current.Rules.rules, cwd)
 	}
 	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
 	s.startMaintenanceIfDue(current, global.PreferencesMaintenance)
@@ -90,6 +90,9 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 	text := selection.Text
 	if len(kept) > 0 {
 		text = selectionText(append(slices.Clone(selection.rules), kept...))
+	}
+	if index := s.packIndex(); index != "" {
+		text = strings.TrimSpace(text + "\n\n" + index)
 	}
 	if health := s.healthLine(current, global.PreferencesMaintenance); health != "" {
 		text = strings.TrimSpace(text + "\n" + health)
@@ -242,15 +245,21 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 	var shown []rule
 	var selection Selection
 	var selectionErr error
+	overflow := ""
 	if !isTrivialPrompt(authored) {
 		turned = true
 		state.Turn++
 		query := authored + " " + context.PreviousUserRequest
 		var rules []rule
 		var picked Selection
-		rules, picked, selectionErr = s.promptPick(query, repo)
+		options := selectionOptions{}
+		if ranked {
+			options = selectionOptions{held: state.isPresent, budget: rankedPromptBudgetTokens}
+		}
+		rules, picked, selectionErr = s.promptPick(query, repo, textField(payload["cwd"]), options)
 		if ranked {
 			selection = deltaSelection(picked, state, query)
+			overflow = overflowNotice(picked.OmittedCount, picked.omittedSurfaces)
 		} else {
 			selection = stickySelection(rules, picked, state.InjectedRuleIDs, query)
 			if selectionErr == nil {
@@ -264,13 +273,19 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 	}
 	if len(recovered) > 0 {
 		selection = restoredSelection(recovered, selection)
+		if index := s.packIndex(); index != "" {
+			selection.Text += "\n" + index
+		}
 		health["emitted_tokens"] = selection.EstimatedTokens
 	}
 	if selectionErr != nil {
 		diagnose("selection_failed")
 	} else if len(selection.RuleIDs) > 0 && selection.Text != "" {
-		response["hookSpecificOutput"] = map[string]any{"hookEventName": "UserPromptSubmit", "additionalContext": selection.Text}
+		response["hookSpecificOutput"] = map[string]any{"hookEventName": "UserPromptSubmit", "additionalContext": selection.Text + overflow}
 		response["systemMessage"] = fillCount(pickMessage(afterHookNotes, session+prompt), len(selection.RuleIDs))
+		if announcement := s.announcePacks(selection.rules, session+prompt); announcement != "" {
+			response["systemMessage"] = announcement
+		}
 		health["context_emitted"] = true
 		health["selected_rule_count"] = len(selection.RuleIDs)
 		health["omitted_rule_count"] = selection.OmittedCount
@@ -581,12 +596,22 @@ func isTrivialPrompt(authored string) bool {
 
 // promptPick loads the live rules and selects those matching the prompt.
 // Both deliveries derive what they send from this one pick.
-func (s *Store) promptPick(query, repo string) ([]rule, Selection, error) {
+func (s *Store) promptPick(query, repo, cwd string, options selectionOptions) ([]rule, Selection, error) {
 	current, err := s.loadCurrent()
 	if err != nil || current == nil {
 		return nil, Selection{}, err
 	}
-	return current.Rules.rules, selectPersona(current.Rules.rules, query, repo), nil
+	options.placed = s.loadPackRegistry().placements()
+	rules := s.reachableRules(current.Rules.rules, cwd)
+	return rules, selectPersona(promptRules(rules, options.placed), query, repo, options), nil
+}
+
+// promptRules leaves out the pack rules that load on edits only: a prompt
+// about a topic does not bring in a pack file declared for editing.
+func promptRules(rules []rule, placed map[string]packPlacement) []rule {
+	return slices.DeleteFunc(slices.Clone(rules), func(r rule) bool {
+		return placed[textField(r["id"])].file.Tier == packTierEdit || pulledByAgent(r, placed)
+	})
 }
 
 // stickySelection is the classic delivery: the pick plus every non-core
