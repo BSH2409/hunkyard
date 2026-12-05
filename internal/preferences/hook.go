@@ -142,19 +142,19 @@ func (s *Store) recordSessionStart(session, source string, core Selection, rules
 }
 
 // healthLine tells the agent when preference work needs attention, one
-// line each: pending observations, a failed maintenance run or a failed
-// auto polish; the inbox items waiting in the Yard; and, while auto polish
-// is off and has work, the tip to turn it on.
+// line each: pending observations and when maintenance runs next, a failed
+// maintenance run or a failed auto polish; the inbox items waiting in the
+// Yard; and, while auto polish is off and has work, the tip to turn it on.
 func (s *Store) healthLine(current *generation, maintenance config.PreferencesMaintenance) string {
-	pending := s.unprocessedCount(current)
+	schedule := s.runSchedule(current, maintenance)
 	parts := []string{}
-	if run := s.lastMaintenanceRun(); run.Outcome == "failed" {
-		parts = append(parts, fmt.Sprintf("%d observations pending; maintenance failed (%s)", pending, run.ErrorClass))
-	} else if pending > 0 {
-		parts = append(parts, fmt.Sprintf("%d observations pending; maintenance due", pending))
+	if failed := schedule.Maintenance.Failed; failed != "" {
+		parts = append(parts, fmt.Sprintf("%d observations pending; maintenance failed (%s)", schedule.Pending, failed))
+	} else if schedule.Pending > 0 {
+		parts = append(parts, fmt.Sprintf("%d observations pending; maintenance %s", schedule.Pending, schedule.Maintenance.Next))
 	}
-	if polish := s.lastAutoPolish(); autoPolishOn(maintenance) && polish.failed() {
-		parts = append(parts, fmt.Sprintf("auto polish %s (%s), next %s", polish.Outcome, polish.ErrorClass, autoPolishNext(maintenance, polish, s.config.Clock())))
+	if polish := s.lastAutoPolish(); schedule.Polish.Failed != "" {
+		parts = append(parts, fmt.Sprintf("auto polish %s (%s), next %s", polish.Outcome, polish.ErrorClass, schedule.Polish.Next))
 	}
 	lines := []string{}
 	if len(parts) > 0 {

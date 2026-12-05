@@ -120,7 +120,7 @@ func TestPreferencesCLIStateAndSafeFailureCodes(t *testing.T) {
 	run(0, "", "build")
 	run(0, "", "audit")
 	status := run(0, "", "status")
-	if status["pending_count"] != float64(2) || len(status) != 11 || status["hook_trust"] != "unknown" || status["cron_installed"] != false {
+	if status["pending_count"] != float64(2) || len(status) != 12 || status["hook_trust"] != "unknown" || status["cron_installed"] != false {
 		t.Fatal("status leaked records or lost operational fields", status)
 	}
 	found := run(0, "", "search", "--query", "explicit service")

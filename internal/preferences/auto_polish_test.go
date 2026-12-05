@@ -570,7 +570,7 @@ func TestAutoPolishDueAndNext(t *testing.T) {
 		{name: "exactly now", setting: on, next: "2026-08-20T09:00:00Z", wantDue: true, wantNext: "due now"},
 		{name: "in half an hour", setting: on, next: "2026-08-20T09:30:00Z", wantNext: "in 1h"},
 		{name: "in a day", setting: on, next: "2026-08-21T09:00:00Z", wantNext: "in 24h"},
-		{name: "in a week", setting: on, next: "2026-08-27T09:00:00Z", wantNext: "on " + time.Date(2026, 8, 27, 9, 0, 0, 0, time.UTC).Local().Format("2006-01-02")},
+		{name: "in a week", setting: on, next: "2026-08-27T09:00:00Z", wantNext: "in 7d"},
 		{name: "unreadable", setting: on, next: "soon", wantDue: true, wantNext: "due now"},
 		{name: "maintenance off", next: "2026-08-21T09:00:00Z", wantNext: "off"},
 		{name: "polish off", setting: config.PreferencesMaintenance{Host: "claude", Polish: config.AutoPolish{Auto: &off}}, wantDue: true, wantNext: "off"},

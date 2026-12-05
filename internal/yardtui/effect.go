@@ -32,6 +32,13 @@ type Curator interface {
 	// AutoPolishTip suggests turning auto polish on while it is off and
 	// has rules to polish, or is "".
 	AutoPolishTip() string
+	// MaintenanceLabel says when automatic maintenance runs next, such as
+	// "next in 9h", "running", "idle" or "off".
+	MaintenanceLabel() string
+	// RunNow starts automatic maintenance or auto polish
+	// (preferences.JobMaintenance, JobPolish) in the background; it refuses
+	// without a maintenance host and while a run is going.
+	RunNow(job string) error
 	// AdviserSetup is what the AI and model picker starts from: the
 	// advisers Advise and Polish run (zero when there is none) and the
 	// adviser CLIs installed.
@@ -92,6 +99,9 @@ const (
 	// The loop saves Adviser as the setting of the jobs AdviserFor names
 	// and switches them to it.
 	effectChooseAdviser EffectKind = "choose adviser"
+	// Start automatic maintenance, or auto polish, in the background now.
+	effectMaintainNow EffectKind = "maintain now"
+	effectPolishNow   EffectKind = "polish now"
 )
 
 // Effect is a decision the model made; the fields its Kind needs are set.
@@ -169,6 +179,12 @@ var curations = map[EffectKind]curation{
 		return ignoringReport(c.SetPackEnabled(e.Pack, false))
 	}},
 	effectChooseAdviser: {},
+	effectMaintainNow: {"Maintenance started in the background.", func(c Curator, _ Effect) error {
+		return c.RunNow(preferences.JobMaintenance)
+	}},
+	effectPolishNow: {"Auto polish started in the background.", func(c Curator, _ Effect) error {
+		return c.RunNow(preferences.JobPolish)
+	}},
 }
 
 // createdByHand adds a rule no observation stands behind. The engine needs

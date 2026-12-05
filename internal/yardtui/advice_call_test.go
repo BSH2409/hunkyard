@@ -319,3 +319,19 @@ func TestAdvisingStoreWithoutAnAdviser(t *testing.T) {
 		t.Fatalf("AdviserLabel = %q, %v", label, err)
 	}
 }
+
+func TestRunNowRefusesWithoutAMaintenanceHost(t *testing.T) {
+	store, err := preferences.Open(preferences.Config{Root: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	advising := &advisingStore{Store: store}
+	for _, job := range []string{preferences.JobMaintenance, preferences.JobPolish} {
+		if err := advising.RunNow(job); err == nil || !strings.Contains(err.Error(), "preferences_maintenance.host") {
+			t.Errorf("%s: err = %v", job, err)
+		}
+	}
+	if label := advising.MaintenanceLabel(); label != "off" {
+		t.Errorf("maintenance label %q", label)
+	}
+}

@@ -83,6 +83,13 @@ func (f *fakeCurator) AutoPolishLabel() string { return "next in 5h" }
 
 func (f *fakeCurator) AutoPolishTip() string { return "" }
 
+func (f *fakeCurator) MaintenanceLabel() string { return "next in 9h" }
+
+func (f *fakeCurator) RunNow(job string) error {
+	_, err := f.record("RunNow", job)
+	return err
+}
+
 type polishingCurator struct {
 	loopCurator
 	polish func(ctx context.Context, scope preferences.PolishScope, progress func(preferences.AdviceEvent)) (preferences.PolishResult, error)

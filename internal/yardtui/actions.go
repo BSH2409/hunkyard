@@ -296,6 +296,8 @@ var actions = []action{
 		m.tab = tabPacks
 		return m, nil
 	}},
+	{key: "N", on: anywhere, hint: "maintain now", menu: "Maintain now", run: func(m Model) (Model, *Effect) { return m, &Effect{Kind: effectMaintainNow} }},
+	{key: "O", on: anywhere, hint: "polish now", menu: "Auto polish now", run: func(m Model) (Model, *Effect) { return m, &Effect{Kind: effectPolishNow} }},
 	{key: "r", on: anywhere, hint: "reload", menu: "Reload", run: func(m Model) (Model, *Effect) { return m, &Effect{Kind: effectReload} }},
 	{key: "?", on: anywhere, hint: "help", menu: "Help", run: func(m Model) (Model, *Effect) {
 		m.showHelp = true

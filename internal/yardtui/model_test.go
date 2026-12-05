@@ -563,6 +563,8 @@ func TestExecute(t *testing.T) {
 		{effect: Effect{Kind: effectUnmute, Pack: "shared-tidy", RuleID: "r1"}, wantCall: "MutePackRule shared-tidy r1 false", wantStatus: "Pack rule unmuted."},
 		{effect: Effect{Kind: effectEnablePack, Pack: "shared-tidy"}, wantCall: "SetPackEnabled shared-tidy true", wantStatus: "Pack enabled."},
 		{effect: Effect{Kind: effectDisablePack, Pack: "shared-tidy"}, wantCall: "SetPackEnabled shared-tidy false", wantStatus: "Pack disabled."},
+		{effect: Effect{Kind: effectMaintainNow}, wantCall: "RunNow maintenance", wantStatus: "Maintenance started in the background."},
+		{effect: Effect{Kind: effectPolishNow}, wantCall: "RunNow polish", wantStatus: "Auto polish started in the background."},
 	}
 	for _, tc := range tests {
 		t.Run(string(tc.effect.Kind), func(t *testing.T) {

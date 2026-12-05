@@ -2,6 +2,9 @@
 // that stands for the engine.
 
 import type { JsonValue, On, RenderPropsOf } from 'claude-code'
+import { mock } from 'claude-code/testing'
+
+import type { Schedule } from '../types'
 
 export const PANE_PROPS: RenderPropsOf['Pane'] = {
   title: 'Yard',
@@ -75,14 +78,35 @@ export type Reply = { exitCode: number; stdout: string; stderr?: string }
 export const LISTED: Reply = { exitCode: 0, stdout: JSON.stringify(INVENTORY) }
 export const DONE: Reply = { exitCode: 0, stdout: JSON.stringify({ status: 'success', action: 'accepted', rule_id: 'rule_cand', generation_id: 'g-2' }) }
 
-/** Stands for the engine: answers hunkyard runs with reply, or refuses to start them with 'missing'. */
-export function world(on: On, reply: (argv: readonly string[]) => Reply | 'missing' | Promise<Reply> = argv => (argv[2] === 'list' ? LISTED : DONE)) {
+/** A `status --json` schedule: no host, nothing pending, so neither the status line nor the band says anything. */
+export const QUIET: Schedule = { pending: 0, maintenance: { state: 'off', next: 'off' }, polish: { state: 'off', next: 'off' } }
+
+export const statusOf = (schedule: Schedule): Reply => ({ exitCode: 0, stdout: JSON.stringify({ status: 'ok', schedule }) })
+
+/**
+ * Stands for the engine: answers hunkyard runs with reply, or refuses to
+ * start them with 'missing'. The schedule reads (`status --json`) are
+ * answered with status and kept apart in statusRuns, as the pane's tests
+ * count only the pane's runs.
+ */
+export function world(
+  on: On,
+  reply: (argv: readonly string[]) => Reply | 'missing' | Promise<Reply> = argv => (argv[2] === 'list' ? LISTED : DONE),
+  status: () => Reply = () => statusOf(QUIET),
+) {
   const runs: string[][] = []
+  const statusRuns: string[][] = []
   const toasts: string[] = []
   const submitted: string[] = []
+  const clock = mock.clock(on)
   on('session.start', ($, e) => ({ cwd: e.cwd }))
   on('command.register', ($, e) => ({ value: { command: e.name } }))
   on('process.run', async ($, e) => {
+    if (e.argv[2] === 'status') {
+      statusRuns.push([...e.argv])
+      const answer = status()
+      return { value: { exitCode: answer.exitCode, stdout: answer.stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    }
     runs.push([...e.argv])
     const answer = await reply(e.argv)
     if (answer === 'missing') return { deny: 'no such file or directory' }
@@ -99,7 +123,7 @@ export function world(on: On, reply: (argv: readonly string[]) => Reply | 'missi
     return { text: e.text }
   })
   on('turn.complete', () => ({ text: '' }))
-  return { runs, toasts, submitted }
+  return { runs, statusRuns, toasts, submitted, clock }
 }
 
 export function textOf(tree: unknown): string {

@@ -292,10 +292,10 @@ func TestViewAdviserPicker(t *testing.T) {
 			// 60×18 is too short for help's last lines.
 			want: []string{"M model", "auto resolve: claude · claude-sonnet-5-5 · medium", "polish: claude · claude-fable-5-2 · medium"}, sizes: [][2]int{{120, 34}, {80, 24}},
 		},
-		{name: "help without an adviser", model: pickerModel(preferences.Adviser{}), keys: keys("?"), want: []string{"auto resolve: none", "polish: none", "auto polish: off"}, sizes: [][2]int{{120, 34}, {80, 25}}},
+		{name: "help without an adviser", model: pickerModel(preferences.Adviser{}), keys: keys("?"), want: []string{"auto resolve: none", "polish: none", "auto polish: off"}, sizes: [][2]int{{120, 36}, {80, 27}}},
 		{
 			name: "help says when auto polish runs", model: withAutoPolish(pickerModel(sonnetMedium, "claude"), "next in 5h"), keys: keys("?"),
-			want: []string{"polish: claude · claude-opus-5-5 · high", "auto polish: next in 5h"}, sizes: [][2]int{{120, 34}, {80, 25}},
+			want: []string{"polish: claude · claude-opus-5-5 · high", "auto polish: next in 5h"}, sizes: [][2]int{{120, 36}, {80, 27}},
 		},
 		{
 			name: "help suggests auto polish while it is off", model: func() Model {
@@ -303,11 +303,11 @@ func TestViewAdviserPicker(t *testing.T) {
 				m.autoPolishTip = autoPolishTip
 				return m
 			}(), keys: keys("?"),
-			want: []string{"auto polish: off", "Tip: auto polish is off.", "preferences_maintenance.polish.auto"}, sizes: [][2]int{{120, 36}},
+			want: []string{"auto polish: off", "Tip: auto polish is off.", "preferences_maintenance.polish.auto"}, sizes: [][2]int{{120, 38}},
 		},
 		{
 			name: "help without the tip", model: withAutoPolish(pickerModel(sonnetMedium, "claude"), "off"), keys: keys("?"),
-			want: []string{"auto polish: off"}, wantNot: []string{"Tip:"}, sizes: [][2]int{{120, 34}},
+			want: []string{"auto polish: off"}, wantNot: []string{"Tip:"}, sizes: [][2]int{{120, 36}},
 		},
 	}
 	for _, tc := range tests {

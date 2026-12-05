@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, ProcessRunResult, Register } from 'claude-code'
 
-import type { BatchItem, CommandOp, InputEntry, Inventory, Op, ViewState, YardProps } from '../types'
+import type { BatchItem, CommandOp, InputEntry, Inventory, Job, Op, RunNow, Schedule, ViewState, YardProps } from '../types'
 import {
   EMPTY_INVENTORY,
   argvOf,
@@ -21,6 +21,7 @@ import {
   scrolled,
   stoppedBatch,
 } from './model'
+import { bandOf, finishedOf, parseSchedule, settled, startReplyOf, tailOf, withStarted } from './schedule'
 
 type $ = EngineInterface
 
@@ -42,6 +43,15 @@ const viewA = atom({ plugin: 'hunkyard-yard', key: 'view' } as const, initialVie
 const isOpenA = atom({ plugin: 'hunkyard-yard', key: 'isOpen' } as const, false)
 const errorA = atom({ plugin: 'hunkyard-yard', key: 'error' } as const, null as string | null)
 const keySeqA = atom({ plugin: 'hunkyard-yard', key: 'keySeq' } as const, 0)
+const scheduleA = atom({ plugin: 'hunkyard-yard', key: 'schedule' } as const, null as Schedule | null)
+const runNowA = atom({ plugin: 'hunkyard-yard', key: 'runNow' } as const, null as RunNow | null)
+
+/** How often the schedule is read while nothing runs, and while a run started from the band goes on. */
+const SCHEDULE_REFRESH_MS = 5 * 60_000
+const RUN_WATCH_MS = 10_000
+
+/** The same engine status line hunkyard installs already names maintenance and polish. */
+const HUNKYARD_STATUS_LINE = '◆ Hunkyard:'
 
 let hunkyardBin = 'hunkyard'
 
@@ -123,6 +133,73 @@ async function runOp($: $, op: CommandOp) {
     $.ui.toast(refusal)
   }
   await load($)
+}
+
+/**
+ * Reads when maintenance and polish run next, and settles a run started
+ * from the band: once it is over, a toast says so. A status it cannot read
+ * keeps the last schedule. It runs in the background, so it never rejects.
+ */
+async function refreshSchedule($: $) {
+  try {
+    const schedule = parseSchedule((await preferences($, ['status'])).stdout)
+    if (!schedule) {
+      return
+    }
+    await update($, scheduleA, () => schedule)
+    const now = await $.clock.now()
+    const ended: { job: Job | null } = { job: null }
+    await update($, runNowA, started => {
+      const next = settled(started, schedule, now)
+      ended.job = started && !next ? started.job : null
+      return next
+    })
+    if (ended.job) {
+      $.ui.toast(finishedOf(ended.job))
+    }
+  } catch {
+    // A hunkyard that cannot start, or a session going away.
+  }
+}
+
+// Whether a watch reads the schedule every RUN_WATCH_MS until the run started from the band is over.
+let isWatching = false
+
+function watchRun($: $) {
+  if (isWatching) {
+    return
+  }
+  isWatching = true
+  $.clock.after(RUN_WATCH_MS, () => {
+    void refreshSchedule($).then(async () => {
+      isWatching = false
+      if (await read($, runNowA)) {
+        watchRun($)
+      }
+    })
+  })
+}
+
+/** Starts job in the background from the band; refuses with a toast while one runs or when hunkyard says no. */
+async function runNow($: $, job: Job) {
+  if (await read($, runNowA)) {
+    return
+  }
+  let run: ProcessRunResult
+  try {
+    run = await preferences($, ['maintain', '--auto', '--background', ...(job === 'polish' ? ['--polish-now'] : [])])
+  } catch {
+    $.ui.toast(CLI_NOT_FOUND)
+    return
+  }
+  const reply = startReplyOf(job, run.stdout)
+  $.ui.toast(reply.message)
+  if (!reply.isStarted) {
+    return
+  }
+  const at = await $.clock.now()
+  await update($, runNowA, () => ({ job, at, isSeen: false }))
+  watchRun($)
 }
 
 // Whether this module is running the batch the view holds. The view
@@ -265,6 +342,8 @@ export const register: Register = (on, options) => {
       argumentHint: '[close]',
       immediate: true,
     })
+    void refreshSchedule($)
+    $.clock.every(SCHEDULE_REFRESH_MS, () => void refreshSchedule($))
     return started
   })
 
@@ -292,6 +371,9 @@ export const register: Register = (on, options) => {
 
   on('turn.complete', async ($, e, next) => {
     const done = await next(e)
+    if (!e.agentId) {
+      void refreshSchedule($)
+    }
     if (!e.agentId && (await read($, isOpenA))) {
       await serially(() => load($))
     }
@@ -349,5 +431,41 @@ export const register: Register = (on, options) => {
     const lines = error !== null ? errorLinesOf(error, columns, rows) : linesOf(view, await read($, inventoryA), columns, lineRows)
     const props: YardProps = { lines, escapeButton, ackSeq: await read($, keySeqA) }
     return <Client key="yard" module="./client.tsx" props={props} width={columns} height={rows} />
+  })
+
+  // The status line's dim tail, after whatever the person's status command printed.
+  on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
+    const schedule = await read($, scheduleA)
+    const tail = schedule ? tailOf(withStarted(schedule, await read($, runNowA))) : ''
+    const text = e.props.text?.trimEnd() ?? ''
+    if (!tail || text.includes(HUNKYARD_STATUS_LINE)) {
+      return next(e)
+    }
+    const dim = `\x1b[2m${tail}\x1b[22m`
+    return next({ ...e, props: { ...e.props, text: text ? `${text} · ${dim}` : dim } })
+  })
+
+  // The band above the prompt, while there is maintenance or polish to start or one runs.
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const schedule = await read($, scheduleA)
+    const band = e.props.hasSurvey || !schedule ? null : bandOf(withStarted(schedule, await read($, runNowA)))
+    if (!band) {
+      return next(e)
+    }
+    const { Box, Button, Text } = $.ui.resolve(e)
+    return (
+      <Box flexDirection="row" gap={2}>
+        <Text color="magenta">preferences</Text>
+        <Text dimColor>{band.text}</Text>
+        {band.running ? (
+          <Text dimColor>{band.running} running…</Text>
+        ) : (
+          <Box flexDirection="row" gap={2}>
+            <Button key="band-maintain" hotkey="m" label="maintain now" onPress={() => void runNow($, 'maintenance')} />
+            <Button key="band-polish" hotkey="p" label="polish now" onPress={() => void runNow($, 'polish')} />
+          </Box>
+        )}
+      </Box>
+    )
   })
 }

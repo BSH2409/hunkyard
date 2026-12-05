@@ -63,7 +63,7 @@ func (s *Store) runAutoPolish(ctx context.Context, setting config.AutoPolish, ad
 		return map[string]any{"status": "skipped", "reason": "off"}
 	}
 	var report map[string]any
-	err := withFileLock(s.dataPath(".auto-maintenance.lock"), true, func() error {
+	err := s.withAutoLock(JobPolish, func() error {
 		report = s.autoPolishLocked(ctx, setting, adviserSetting, request)
 		return nil
 	})

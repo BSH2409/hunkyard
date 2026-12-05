@@ -116,6 +116,10 @@ type Model struct {
 	// help shows both.
 	autoPolishLabel string
 	autoPolishTip   string
+	// maintenanceLabel says when automatic maintenance runs next; help
+	// shows it above auto polish. The loop sets both labels at start and
+	// after every reload.
+	maintenanceLabel string
 	// afterLogin is what to press once the login a failed run asked for is
 	// done.
 	afterLogin string

@@ -204,6 +204,31 @@ convention, and list the merges, rewordings and example changes it proposes
 with the command for each. It changes nothing: you apply what you agree with
 from the pane (`e` edits a directive, `E` the example, space and `m` merge).
 
+## When maintenance and polish run next
+
+Outside the pane, the mod says when automatic maintenance and auto polish
+run next, from `hunkyard preferences status --json` (its `schedule`), read
+at session start, after each of Claude's turns and every five minutes.
+
+- The status line ends with a dim `maint in 9h · polish in 5h`: maintenance
+  `due now`, `in 9h` once today's run is done, `running` or `failed`, and
+  polish the same with `in 3d` further ahead. A job that is off, or
+  maintenance with nothing waiting, is left out. It is added after your own
+  status command's output, and left off when that output is hunkyard's own
+  `preferences statusline`, which already says it.
+- A band above the prompt shows only while there is something to act on:
+  observations pending, a failed run, or polish due. It reads
+  `preferences  4 observations pending · maint in 9h · polish due now` with
+  **maintain now** (`m`) and **polish now** (`p`); the hotkeys work while
+  the band has the focus (ctrl+x tab, or a click). A press runs
+  `hunkyard preferences maintain --auto --background --json` (with
+  `--polish-now` for polish), which starts the run in the background and
+  returns at once. The band then shows `maintenance running…` in place of
+  the buttons, reads the schedule every ten seconds, and toasts
+  `Maintenance finished.` once the run is over. Without
+  `preferences_maintenance.host` in `~/.hunkyard.config.json` neither job
+  can run, so there is no band; a refusal (`already running`) is a toast.
+
 ## Decisions go through the hunkyard CLI
 
 The pane never writes the preference store itself. Each decision runs one
@@ -256,6 +281,9 @@ claude plugin test integrations/claude-code-yard
   and the regions a click can land on; `pointer.ts` hit-tests clicks and the wheel against
   those regions; `commands.ts` is the command line each decision runs and
   the prompts `A` and `P` submit.
+- `hooks/schedule.ts` is pure too: it reads the `schedule` of
+  `status --json` and makes the status line's tail, the band and the
+  replies of a run started from it.
 - `hooks/register.tsx` keeps the inventory and the view in `$.state`, runs
   the commands one at a time in the order the keys arrived (a batch one
   item per turn, so ctrl+g can stop it between items), and draws the pane

@@ -210,7 +210,8 @@ func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struc
 	}
 	s.model.adviser, s.model.polishAdviser, s.model.installedHosts = c.AdviserSetup()
 	s.model.polishAdviserLabel, _ = c.PolishAdviserLabel()
-	s.model.autoPolishLabel, s.model.autoPolishTip = c.AutoPolishLabel(), c.AutoPolishTip()
+	s.model.autoPolishTip = c.AutoPolishTip()
+	s.readSchedule()
 	for {
 		// A click hits the frame it was made on: the one drawn at this size.
 		width, height := size()
@@ -366,9 +367,15 @@ func (s *session) executed(effect Effect) *Effect {
 	} else {
 		s.inventory = reloaded
 	}
+	s.readSchedule()
 	var next *Effect
 	s.model, next = s.model.Loaded(s.inventory, status, err)
 	return next
+}
+
+// readSchedule reads when automatic maintenance and auto polish run next.
+func (s *session) readSchedule() {
+	s.model.maintenanceLabel, s.model.autoPolishLabel = s.c.MaintenanceLabel(), s.c.AutoPolishLabel()
 }
 
 // writeFrame sends a whole frame in one write, so a slow terminal never shows

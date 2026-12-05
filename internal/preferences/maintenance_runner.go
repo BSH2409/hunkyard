@@ -146,7 +146,7 @@ func (s *Store) runAutomaticMaintenance(ctx context.Context, p config.Preference
 		return map[string]any{"status": "already_complete"}, nil
 	}
 	var result map[string]any
-	err := withFileLock(s.dataPath(".auto-maintenance.lock"), true, func() error {
+	err := s.withAutoLock(JobMaintenance, func() error {
 		dry, err := s.maintain("dry_run", nil)
 		if err != nil {
 			return err
@@ -251,9 +251,5 @@ func (s *Store) startMaintenanceIfDue(current *generation, maintenance config.Pr
 	if !maintenanceDue && !s.autoPolishDue(maintenance) {
 		return
 	}
-	binary, err := os.Executable()
-	if err != nil || ensureDirectory(s.dataPath("logs")) != nil {
-		return
-	}
-	_ = startDetached([]string{binary, "preferences", "maintain", "--auto", "--json", "--root", s.config.Root}, s.dataPath("logs", "auto-maintenance.log"))
+	_, _ = s.startAutoMaintenance()
 }

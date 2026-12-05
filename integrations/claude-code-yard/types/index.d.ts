@@ -346,6 +346,27 @@ export type YardProps = {
   ackSeq: number
 }
 
+/** An unattended job `hunkyard preferences maintain --auto` runs. */
+export type Job = 'maintenance' | 'polish'
+
+/** When one job runs next (internal/preferences/schedule.go jobTiming). */
+export type JobTiming = {
+  /** off: no maintenance host (or auto polish off); idle: no observation waits; due: the next session start runs it; scheduled: it waits for `at`. */
+  state: 'off' | 'idle' | 'due' | 'scheduled' | 'running'
+  /** As people read it: off, idle, due now, in 9h, in 3d, running. */
+  next: string
+  /** RFC3339, while scheduled. */
+  at?: string
+  /** The error class of the last run, when it failed. */
+  failed?: string
+}
+
+/** The `schedule` object of `hunkyard preferences status --json`. */
+export type Schedule = { pending: number; maintenance: JobTiming; polish: JobTiming }
+
+/** A run started from the band: when (`$.clock.now()`), and whether status has shown it running. */
+export type RunNow = { job: Job; at: number; isSeen: boolean }
+
 declare module 'claude-code' {
   interface PluginState {
     'hunkyard-yard': {
@@ -357,6 +378,10 @@ declare module 'claude-code' {
       error: string | null
       /** The highest input sequence number received from the client; 0 before the first. */
       keySeq: number
+      /** When maintenance and polish run next, as status last read it; null before the first read. */
+      schedule: Schedule | null
+      /** The run started from the band that has not finished, or null. */
+      runNow: RunNow | null
     }
   }
 }

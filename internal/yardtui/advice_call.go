@@ -126,6 +126,22 @@ func (s *advisingStore) AutoPolishTip() string {
 	return s.Store.AutoPolishTip(s.maintenance)
 }
 
+func (s *advisingStore) MaintenanceLabel() string {
+	return s.MaintenanceSummary(s.maintenance)
+}
+
+func (s *advisingStore) RunNow(job string) error {
+	switch s.StartAutoRun(s.maintenance, job)["status"] {
+	case preferences.RunStarted:
+		return nil
+	case preferences.RunDisabled:
+		return &preferences.CurationError{Code: preferences.RunDisabled, Message: "Running it needs preferences_maintenance.host in the global config."}
+	case preferences.RunAlreadyRunning:
+		return &preferences.CurationError{Code: preferences.RunAlreadyRunning, Message: "A maintenance or polish run is already going."}
+	}
+	return &preferences.CurationError{Code: "start_failed", Message: "The run could not start."}
+}
+
 // loginCommand is the login of the adviser's CLI, or nil without one.
 func (s *advisingStore) loginCommand() *exec.Cmd {
 	adviser, problem := s.current()
