@@ -186,7 +186,7 @@ func (s *Store) StartAutoRun(p config.PreferencesMaintenance, job string) map[st
 	if job == JobPolish {
 		flag = "--polish-now"
 	}
-	log, err := s.startAutoMaintenance(flag)
+	log, err := s.startAutoMaintenance(flag, "--trigger", "background")
 	if err != nil {
 		result["status"], result["error_class"] = "failed", "start_failed"
 		return result

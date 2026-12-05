@@ -148,6 +148,14 @@ func (s *Store) installPackFolder(folder string, source packSource, reach []pack
 		return s.savePackRegistry(registry)
 	})
 	result["status"], result["generation_id"] = imported.Status, imported.GenerationID
+	if err == nil {
+		switch imported.Status {
+		case "imported":
+			s.recordPack("install", name, source.Git, imported.Added+imported.Changed)
+		case "updated":
+			s.recordPack("update", name, source.Git, imported.Added+imported.Changed)
+		}
+	}
 	delete(result, "rules")
 	return result, err
 }
@@ -226,10 +234,13 @@ func (s *Store) SetPackEnabled(name string, enabled bool) (map[string]any, error
 	if enabled == !entry.Disabled {
 		return map[string]any{"status": "unchanged", "pack": name, "enabled": enabled}, nil
 	}
+	rules := 0
 	if enabled {
-		if _, err := s.importPack(s.dataPath("packs", strings.TrimPrefix(name, "shared-")), packTarget{scope: "global"}, false); err != nil {
+		imported, err := s.importPack(s.dataPath("packs", strings.TrimPrefix(name, "shared-")), packTarget{scope: "global"}, false)
+		if err != nil {
 			return nil, err
 		}
+		rules = imported.Added + imported.Changed + imported.Kept
 	} else {
 		err := s.withGenerationLock(func() error {
 			current, err := s.loadCurrent()
@@ -242,6 +253,7 @@ func (s *Store) SetPackEnabled(name string, enabled bool) (map[string]any, error
 					removed[textField(r["id"])] = true
 				}
 			}
+			rules = len(removed)
 			_, err = s.commitPackRules(current, withoutRules(current.Rules.rules, removed), map[string]any{"pack": name, "action": "disable"})
 			return err
 		})
@@ -259,6 +271,9 @@ func (s *Store) SetPackEnabled(name string, enabled bool) (map[string]any, error
 		registry.Packs[name] = kept
 		return s.savePackRegistry(registry)
 	})
+	if err == nil {
+		s.recordPack(map[bool]string{true: "enable", false: "disable"}[enabled], name, gitOf(entry.Source), rules)
+	}
 	return map[string]any{"status": map[bool]string{true: "enabled", false: "disabled"}[enabled], "pack": name, "enabled": enabled}, err
 }
 

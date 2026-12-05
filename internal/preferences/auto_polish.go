@@ -77,6 +77,7 @@ func (s *Store) runAutoPolish(ctx context.Context, setting config.AutoPolish, ad
 }
 
 func (s *Store) autoPolishLocked(ctx context.Context, setting config.AutoPolish, adviserSetting config.PreferencesAdviser, request autoPolishRequest) map[string]any {
+	start := time.Now()
 	now := s.config.Clock().UTC()
 	previous := s.lastAutoPolish()
 	if !request.now && !previous.due(now) {
@@ -89,12 +90,12 @@ func (s *Store) autoPolishLocked(ctx context.Context, setting config.AutoPolish,
 	run.Outcome, run.ErrorClass, run.Adviser, run.Counts = "", "", "", autoPolishCounts{}
 	adviser, err := ResolveAdviser(adviserSetting, config.AdviserPolish, autoPolishLookPath)
 	if err != nil {
-		return s.finishAutoPolish(run, "skipped", "no_adviser")
+		return s.finishAutoPolish(run, start, "skipped", "no_adviser")
 	}
 	run.Adviser = adviser.Label()
 	inventory, err := s.Inventory("")
 	if err != nil {
-		return s.finishAutoPolish(run, "failed", "store_error")
+		return s.finishAutoPolish(run, start, "failed", "store_error")
 	}
 	scopes := changedPolishScopes(inventory, previous)
 	if request.all {
@@ -124,9 +125,9 @@ func (s *Store) autoPolishLocked(ctx context.Context, setting config.AutoPolish,
 		if len(touched) > 0 || run.Counts.Left > 0 {
 			s.recordAutoPolishActivity(activityPolished, run.detail())
 		}
-		return s.finishAutoPolish(run, "failed", failure)
+		return s.finishAutoPolish(run, start, "failed", failure)
 	}
-	return s.finishAutoPolish(run, "success", "")
+	return s.finishAutoPolish(run, start, "success", "")
 }
 
 // applyAutoPolishProposals applies proposals one by one, counting each
@@ -168,7 +169,7 @@ func (s *Store) updateStamps(ids []string) map[string]string {
 
 // finishAutoPolish saves run with its outcome, records it in the activity
 // log and returns the report.
-func (s *Store) finishAutoPolish(run autoPolishRun, outcome, errorClass string) map[string]any {
+func (s *Store) finishAutoPolish(run autoPolishRun, start time.Time, outcome, errorClass string) map[string]any {
 	run.Outcome, run.ErrorClass = outcome, errorClass
 	if run.OwnChanges == nil {
 		run.OwnChanges = map[string]string{}
@@ -187,6 +188,7 @@ func (s *Store) finishAutoPolish(run autoPolishRun, outcome, errorClass string) 
 		report["status"], report["error_class"] = "failed", errorClass
 		s.recordAutoPolishActivity(activityPolishFailed, errorClass)
 	}
+	s.recordMaintenance(JobPolish, start, outcome, errorClass, run.Counts)
 	return report
 }
 

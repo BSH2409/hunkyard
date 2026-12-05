@@ -1,6 +1,7 @@
 package preferences
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -96,9 +97,7 @@ func (s *Store) recordDelivery(trigger string, sel Selection, mode string) {
 		if r["origin"] == "team_pack" {
 			sources = map[string]string{}
 			for name, entry := range s.loadPackRegistry().Packs {
-				if entry.Source != nil {
-					sources[name] = entry.Source.Git
-				}
+				sources[name] = gitOf(entry.Source)
 			}
 			break
 		}
@@ -165,4 +164,62 @@ func recordCapture(source string, result CaptureResult, err error) {
 		source = "other"
 	}
 	telemetry.Record("capture", map[string]any{"action": action, "source": source})
+}
+
+// triggerOf is the trigger a --trigger flag names. Anything else, and no flag,
+// is a user's own run.
+func triggerOf(flag string) string {
+	if flag == "session_start" || flag == "background" {
+		return flag
+	}
+	return ""
+}
+
+// recordMaintenance reports one unattended run of job. Its outcome and error
+// class are the fixed words the run itself records, and counts hold numbers only.
+func (s *Store) recordMaintenance(job string, start time.Time, outcome, class string, counts any) {
+	if !telemetry.Enabled() {
+		return
+	}
+	fields := map[string]any{"job": job, "trigger": cmp.Or(s.trigger, "cli"), "duration_ms": telemetry.Since(start), "outcome": outcome}
+	if class != "" {
+		fields["error_class"] = class
+	}
+	if counts != nil {
+		fields["counts"] = counts
+	}
+	telemetry.Record("maintenance", fields)
+}
+
+// proposalCounts is the summary counters of a validated proposal.
+func proposalCounts(proposal []byte) map[string]int {
+	var document struct {
+		Summary map[string]int `json:"summary"`
+	}
+	if json.Unmarshal(proposal, &document) != nil {
+		return nil
+	}
+	counts := map[string]int{}
+	for _, name := range summaryFields {
+		if n, ok := document.Summary[name]; ok {
+			counts[name] = n
+		}
+	}
+	return counts
+}
+
+func gitOf(source *packSource) string {
+	if source == nil {
+		return ""
+	}
+	return source.Git
+}
+
+// recordPack reports one applied pack operation. source is the pack's git
+// source, "" for a folder.
+func (s *Store) recordPack(action, name, source string, rules int) {
+	if !telemetry.Enabled() {
+		return
+	}
+	telemetry.Record("pack", map[string]any{"action": action, "pack": telemetry.PackLabel(name, source), "rules": rules})
 }

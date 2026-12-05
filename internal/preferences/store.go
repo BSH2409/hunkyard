@@ -35,6 +35,7 @@ type Store struct {
 	config        Config
 	hostKind      string
 	trace         *hookTrace
+	trigger       string // what started an unattended maintenance run; "" is a user's own
 	fault         func(string) error
 	mirrorError   error
 	legacyPersona map[string]string

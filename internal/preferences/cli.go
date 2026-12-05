@@ -77,6 +77,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	asJSON := parser.Bool("json", false, "JSON output")
 	var feedback, directive, scope, repo, cwd, previous, response, query, proposalPath, projectRoot, host, event string
 	var explicit, duplicates, dry, due, force, auto, polishNow, polishAll, background bool
+	var trigger string
 	modeCount := 0
 	modeFlag := func(name, help string, target *bool) {
 		parser.BoolFunc(name, help, func(value string) error {
@@ -119,6 +120,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		parser.BoolVar(&polishAll, "polish-all", false, "With --auto, auto polish every scope now, changed or not")
 		parser.BoolVar(&background, "background", false, "With --auto, start maintenance now (or polish, with --polish-now) in the background and return")
 		parser.StringVar(&proposalPath, "proposal", "", "Local proposal JSON")
+		parser.StringVar(&trigger, "trigger", "", "Internal: what started this run (session_start or background)")
 	case "migrate":
 		parser.BoolVar(&dry, "dry-run", false, "Inspect legacy inputs")
 		parser.StringVar(&projectRoot, "project-root", "", "Project preference root")
@@ -254,6 +256,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if auto && proposal == nil {
 			global, _, _ = config.LoadConfigFile(config.GlobalConfigPath())
 		}
+		s.trigger = triggerOf(trigger)
 		switch {
 		case background:
 			job := JobMaintenance

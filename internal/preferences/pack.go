@@ -623,7 +623,11 @@ func (s *Store) removePack(name string) (packResult, error) {
 			delete(registry.Packs, name)
 			s.forgetPackCopy(name)
 		}
-		return s.savePackRegistry(registry)
+		if err := s.savePackRegistry(registry); err != nil {
+			return err
+		}
+		s.recordPack("remove", name, gitOf(entry.Source), result.Removed)
+		return nil
 	})
 	return result, err
 }
@@ -674,7 +678,11 @@ func (s *Store) MutePackRule(pack, key string, mute bool) (map[string]any, error
 		}
 		registry.Packs[pack] = entry
 		result = map[string]any{"status": action + "d", "pack": pack, "rule_id": id, "muted": mute, "generation_id": generationID}
-		return s.savePackRegistry(registry)
+		if err := s.savePackRegistry(registry); err != nil {
+			return err
+		}
+		s.recordPack(action, pack, gitOf(entry.Source), 1)
+		return nil
 	})
 	return result, err
 }

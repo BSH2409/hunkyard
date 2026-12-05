@@ -87,6 +87,16 @@ func (r releaseServer) runUpdate(ctx context.Context, opts UpdateOptions, env up
 		fmt.Fprintf(stderr, "Invalid release version %q; use a tag such as v2.1.0.\n", toVersion)
 		return 1
 	}
+	action, outcome := "install", "error"
+	if opts.CheckOnly {
+		action = "check"
+	}
+	// An update the user declines is not an event.
+	defer func() {
+		if outcome != "" {
+			recordUpdate(action, outcome, toVersion)
+		}
+	}()
 	if toVersion == "" {
 		latest, err := r.resolveLatestVersion(ctx)
 		if err != nil {
@@ -97,6 +107,7 @@ func (r releaseServer) runUpdate(ctx context.Context, opts UpdateOptions, env up
 		_ = saveUpdateCheck(newUpdateCheck(latest))
 	}
 	if toVersion == current || opts.ToVersion == "" && !IsNewerVersion(toVersion, current) {
+		action, outcome = "check", "current"
 		if opts.CheckOnly && opts.JSON {
 			_ = json.NewEncoder(stdout).Encode(map[string]any{"current": current, "latest": toVersion, "update_available": false})
 		} else {
@@ -117,6 +128,7 @@ func (r releaseServer) runUpdate(ctx context.Context, opts UpdateOptions, env up
 		return 1
 	}
 	if opts.CheckOnly {
+		outcome = "newer"
 		if opts.JSON {
 			_ = json.NewEncoder(stdout).Encode(map[string]any{"current": current, "latest": toVersion, "update_available": true, "store_format": target.Manifest.StoreFormat, "notes_url": target.Manifest.NotesURL})
 		} else {
@@ -125,6 +137,7 @@ func (r releaseServer) runUpdate(ctx context.Context, opts UpdateOptions, env up
 		return 0
 	}
 	if !confirmStoreChange(target, env, stdin, stderr, opts.AssumeYes) {
+		outcome = ""
 		return 1
 	}
 	fmt.Fprintf(stdout, "Updating Hunkyard %s → %s\nRelease notes: %s\n", current, toVersion, target.Manifest.NotesURL)
@@ -150,6 +163,7 @@ func (r releaseServer) runUpdate(ctx context.Context, opts UpdateOptions, env up
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	outcome = "ok"
 	return 0
 }
 

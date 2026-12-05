@@ -116,7 +116,7 @@ func (s *Store) lastMaintenanceRun() maintenanceRun {
 	return run
 }
 
-func (s *Store) recordMaintenanceRun(p config.PreferencesMaintenance, outcome, errorClass string) {
+func (s *Store) recordMaintenanceRun(p config.PreferencesMaintenance, start time.Time, outcome, errorClass string, counts map[string]int) {
 	run := maintenanceRun{At: s.config.Clock().UTC().Format(time.RFC3339), Host: p.Host, Model: p.Model, Effort: p.Effort, Outcome: outcome, ErrorClass: errorClass}
 	if encoded, err := json.Marshal(run); err == nil && ensureDirectory(s.dataPath()) == nil {
 		_ = atomicReplace(s.dataPath("maintenance-run.json"), append(encoded, '\n'))
@@ -126,6 +126,7 @@ func (s *Store) recordMaintenanceRun(p config.PreferencesMaintenance, outcome, e
 		kind, detail = activityMaintenanceFailed, errorClass
 	}
 	_ = s.recordActivity(ActivityEvent{Kind: kind, Detail: detail})
+	s.recordMaintenance(JobMaintenance, start, outcome, errorClass, counts)
 }
 
 // runAutomaticMaintenance consolidates pending observations with the
@@ -134,12 +135,13 @@ func (s *Store) recordMaintenanceRun(p config.PreferencesMaintenance, outcome, e
 //
 //nolint:gocyclo // Each failure class maps to one recorded outcome in a single locked run.
 func (s *Store) runAutomaticMaintenance(ctx context.Context, p config.PreferencesMaintenance, force bool, run maintenanceRunner) (map[string]any, error) {
+	start := time.Now()
 	p = p.Resolved()
 	if p.Host == "" {
 		return map[string]any{"status": "disabled"}, nil
 	}
 	if !p.Supported() {
-		s.recordMaintenanceRun(p, "failed", "invalid_config")
+		s.recordMaintenanceRun(p, start, "failed", "invalid_config", nil)
 		return map[string]any{"status": "failed", "error_class": "invalid_config"}, nil
 	}
 	if !force && readJSONFile(s.dataPath("state.json"))["last_success_local_date"] == s.config.Clock().Local().Format("2006-01-02") {
@@ -163,7 +165,7 @@ func (s *Store) runAutomaticMaintenance(ctx context.Context, p config.Preference
 			return nil
 		}
 		fail := func(class string) {
-			s.recordMaintenanceRun(p, "failed", class)
+			s.recordMaintenanceRun(p, start, "failed", class, nil)
 			result = map[string]any{"status": "failed", "error_class": class}
 		}
 		rejection := ""
@@ -198,7 +200,7 @@ func (s *Store) runAutomaticMaintenance(ctx context.Context, p config.Preference
 			}
 			applied, err := s.maintain(mode, proposal)
 			if err == nil {
-				s.recordMaintenanceRun(p, "success", "")
+				s.recordMaintenanceRun(p, start, "success", "", proposalCounts(proposal))
 				result = applied
 				return nil
 			}
@@ -251,5 +253,5 @@ func (s *Store) startMaintenanceIfDue(current *generation, maintenance config.Pr
 	if !maintenanceDue && !s.autoPolishDue(maintenance) {
 		return
 	}
-	_, _ = s.startAutoMaintenance()
+	_, _ = s.startAutoMaintenance("--trigger", "session_start")
 }
