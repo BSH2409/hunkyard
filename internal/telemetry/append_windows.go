@@ -12,7 +12,9 @@ import (
 // atomic across processes on Windows. A crash releases the lock, and a busy
 // lock fails at once rather than waiting.
 func appendLine(path string, line []byte) error {
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	// O_RDWR: with O_WRONLY|O_APPEND Go grants only FILE_APPEND_DATA, and
+	// LockFileEx needs read or write access on the handle.
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
 		return err
 	}
