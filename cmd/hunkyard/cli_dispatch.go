@@ -212,9 +212,13 @@ func dispatchWithRegistry(args []string, registry []commandDescriptor) (bool, er
 		printCommandHelp(command)
 		return true, nil
 	}
-	if isHookInvocation(command.name, commandArgs) {
+	hook := isHookInvocation(command.name, commandArgs)
+	if hook {
 		markHookProcess()
-	} else {
+	}
+	// plan-hook is a hook process that blocks on a review: it records a start
+	// like the other blocking commands, the preference hooks record their own events.
+	if !hook || command.name == "plan-hook" {
 		startCommandTelemetry(commandTelemetryName(command.name, commandArgs), commandArgs)
 	}
 	command.handler(commandArgs)

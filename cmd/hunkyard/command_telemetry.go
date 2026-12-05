@@ -1,7 +1,6 @@
 package main
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -21,9 +20,21 @@ var (
 	packWords = strings.Fields("import export seal list remove install update enable disable show grade scores reach mute unmute")
 
 	// blockingCommands record only a start: they run until a review ends.
-	blockingCommands = []string{"review", "plan", "feedback await", "_serve", "live", "preview"}
+	blockingCommands = []string{"review", "plan", "plan-hook", "resume", "feedback await", "_serve", "live", "preview"}
 
-	flagNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+	// knownFlags is every flag name Hunkyard's commands define, plus their short
+	// forms. Only these are recorded, so a dash-prefixed value or positional
+	// ("-rename-acme-login") never reaches a record.
+	knownFlags = strings.Fields(`agent-response all allow-other allow-unauthenticated-network auto author avoid
+		background base-branch batch blocking bare cdp-url check clear context cookie cookie-file count cwd days decisions
+		directive dry-run duplicates due effort event everywhere explicit feedback file follow force format from generate
+		global help host include input into json kind kit late limit list live-cookie live-origin match max-wait message
+		method mode model name no-example no-ignore no-mouse no-open no-wait not-match once option out output path pattern
+		plan plan-dir polish-all polish-now port pr prefer preview-file previous-user-request project-root proposal
+		public-url query quiet range remote reply-to repo repo-key resolve root route rule scope selector session
+		session-key skills-file state stdin surface text timeout title to tool tools topic trigger update vcs verify
+		version with yes
+		e f h l m o p q v y`)
 
 	markHookProcess = telemetry.MarkHookProcess
 )
@@ -56,7 +67,7 @@ func commandTelemetryName(command string, args []string) string {
 }
 
 // flagNames returns the sorted, unique names of the flags in args. Values are
-// never recorded: a token counts only when its name looks like a flag name.
+// never recorded, and neither is a dash-prefixed token that is not a known flag.
 func flagNames(args []string) []string {
 	seen := map[string]bool{}
 	for _, arg := range args {
@@ -67,7 +78,7 @@ func flagNames(args []string) []string {
 			continue
 		}
 		name, _, _ := strings.Cut(strings.TrimLeft(arg, "-"), "=")
-		if flagNamePattern.MatchString(name) {
+		if slices.Contains(knownFlags, name) {
 			seen[name] = true
 		}
 	}
@@ -109,8 +120,11 @@ func endCommandTelemetry(code int) {
 	})
 }
 
-// isHookInvocation reports the preference hook and statusline processes, which
-// run on every prompt or render and get their own events.
+// isHookInvocation reports the preference hook, statusline and plan-hook
+// processes, which agents start on every prompt, render or plan.
 func isHookInvocation(command string, args []string) bool {
+	if command == "plan-hook" {
+		return true
+	}
 	return command == "preferences" && len(args) > 0 && (args[0] == "hook" || args[0] == "statusline")
 }

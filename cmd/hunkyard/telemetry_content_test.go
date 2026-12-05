@@ -95,7 +95,7 @@ func TestTelemetryNeverRecordsContent(t *testing.T) {
 	hook("SessionStart", nil)
 	hook("UserPromptSubmit", map[string]any{"prompt": "MARKER_PROMPT please rename the helper"})
 	hook("PreToolUse", map[string]any{"tool_name": "Edit", "tool_input": map[string]any{"file_path": filepath.Join(repo, "a.go"), "new_string": "MARKER_PROMPT"}})
-	run("comment", "--output", repo, "a.go:1", "MARKER_COMMENT body")
+	run("comment", "--output", repo, "a.go:1", "MARKER_COMMENT body", "-marker-dash", "--author", "-MARKER_DASHVALUE")
 	run("preferences", "list", "--json")
 	run("preferences", "pack", "seal", packDir, "--name", "marker-pack", "--version", "1.0.0")
 	run("preferences", "pack", "install", packDir, "--yes")
@@ -145,7 +145,7 @@ func TestTelemetryNeverRecordsContent(t *testing.T) {
 	if len(texts) < 2 {
 		t.Fatalf("nothing to check: %v", texts)
 	}
-	forbidden := []string{"acme-secret-repo", "acme-secret-org", "marker-branch", "MARKER_", "marker-pack", "marker-key", "marker-session", root, home, repo, "marker-root"}
+	forbidden := []string{"acme-secret-repo", "acme-secret-org", "marker-branch", "MARKER_", "marker-dash", "marker-pack", "marker-key", "marker-session", root, home, repo, "marker-root"}
 	for name, text := range texts {
 		for _, bad := range forbidden {
 			if strings.Contains(text, bad) {

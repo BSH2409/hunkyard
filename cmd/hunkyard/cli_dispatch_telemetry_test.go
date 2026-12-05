@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -88,7 +89,7 @@ func TestBlockingCommandStartOnly(t *testing.T) {
 		command string
 		args    []string
 	}{
-		{"review", nil}, {"plan", nil}, {"feedback", []string{"await", "--session", "x"}},
+		{"review", nil}, {"plan", nil}, {"resume", nil}, {"plan-hook", []string{"--mode", "claude"}}, {"feedback", []string{"await", "--session", "x"}},
 		{"_serve", nil}, {"live", nil}, {"preview", nil},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
@@ -106,13 +107,29 @@ func TestBlockingCommandStartOnly(t *testing.T) {
 
 func TestFlagValuesNeverRecorded(t *testing.T) {
 	dir := telemetryOn(t)
-	args := []string{"push", "-m", "fix acme bug", "--out", "/home/u/secret", "--=/home/u/x", "-fix acme"}
+	args := []string{"push", "-m", "fix acme bug", "--out", "/home/u/secret", "--=/home/u/x", "-fix acme",
+		"-marker-dash", "--directive", "-no-acme-mocks", "--option", "-acme-v2", "-rename-acme-login"}
 	if _, err := dispatchWithRegistry(args, stubRegistry("push")); err != nil {
 		t.Fatal(err)
 	}
 	_, raw := telemetryLines(t, dir)
-	if raw == "" || strings.Contains(raw, "acme") || strings.Contains(raw, "/home/u") {
+	if raw == "" || strings.Contains(raw, "acme") || strings.Contains(raw, "/home/u") ||
+		strings.Contains(raw, "marker-dash") || strings.Contains(raw, "no-acme") || strings.Contains(raw, "rename") {
 		t.Fatalf("raw = %q", raw)
+	}
+}
+
+func TestKnownFlagsCoverage(t *testing.T) {
+	if len(knownFlags) < 50 {
+		t.Fatalf("knownFlags has only %d names", len(knownFlags))
+	}
+	for _, want := range []string{"json", "out", "days", "session", "root", "cwd", "message", "event", "host", "port", "scope", "directive"} {
+		if !slices.Contains(knownFlags, want) {
+			t.Errorf("knownFlags lacks %q", want)
+		}
+	}
+	if got := flagNames([]string{"-rename-acme-login", "-acme-notes", "--json"}); !reflect.DeepEqual(got, []string{"json"}) {
+		t.Fatalf("flagNames = %v", got)
 	}
 }
 
