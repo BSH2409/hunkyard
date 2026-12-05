@@ -216,7 +216,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           },
@@ -995,7 +995,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -1013,7 +1013,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -1043,7 +1043,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -1074,7 +1074,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -1172,7 +1172,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           }
@@ -1183,7 +1183,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -1209,7 +1209,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -1278,7 +1278,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           }
@@ -1289,7 +1289,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -1315,7 +1315,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -1507,7 +1507,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           }
@@ -1629,7 +1629,7 @@
     {
       "case": "test_create_rule_rejects_target_rule_ids_transactionally",
       "kind": "parse",
-      "input": "{\"schema_version\":1,\"input_digest\":\"200e54d24345107794fcfbba25c4041ceb5bcdb94bec17386849e2331e481904\",\"actions\":[{\"type\":\"create_rule\",\"observation_ids\":[\"obs-1\"],\"rule_id\":\"new-rule\",\"target_rule_ids\":[\"existing\"],\"reason_code\":\"durable_preference\",\"source_ref\":null,\"proposed_rule\":{\"id\":\"new-rule\",\"directive\":\"Prefer explicit service boundaries.\",\"scope\":{\"kind\":\"repository\",\"repo_key\":\"blogvault-a1b2c3d4e5f6\"},\"surfaces\":[\"services\"],\"load_tier\":null,\"origin\":\"inferred\",\"source_pack\":null,\"source_ref\":null,\"supersedes\":[],\"conflicts_with\":[]}}],\"summary\":{\"processed\":1,\"ignored\":0,\"created\":1,\"confirmed\":0,\"merged\":0,\"refined\":0,\"scoped\":0,\"superseded\":0,\"conflicted\":0,\"dormant\":0,\"reactivated\":0,\"source_pack_refreshed\":0}}",
+      "input": "{\"schema_version\":1,\"input_digest\":\"200e54d24345107794fcfbba25c4041ceb5bcdb94bec17386849e2331e481904\",\"actions\":[{\"type\":\"create_rule\",\"observation_ids\":[\"obs-1\"],\"rule_id\":\"new-rule\",\"target_rule_ids\":[\"existing\"],\"reason_code\":\"durable_preference\",\"source_ref\":null,\"proposed_rule\":{\"id\":\"new-rule\",\"directive\":\"Prefer explicit service boundaries.\",\"scope\":{\"kind\":\"repository\",\"repo_key\":\"acme-a1b2c3d4e5f6\"},\"surfaces\":[\"services\"],\"load_tier\":null,\"origin\":\"inferred\",\"source_pack\":null,\"source_ref\":null,\"supersedes\":[],\"conflicts_with\":[]}}],\"summary\":{\"processed\":1,\"ignored\":0,\"created\":1,\"confirmed\":0,\"merged\":0,\"refined\":0,\"scoped\":0,\"superseded\":0,\"conflicted\":0,\"dormant\":0,\"reactivated\":0,\"source_pack_refreshed\":0}}",
       "accepted": true,
       "result": {
         "schema_version": 1,
@@ -1651,7 +1651,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -1704,7 +1704,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -1740,7 +1740,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           }
@@ -1821,7 +1821,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -1839,7 +1839,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -1869,7 +1869,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -1917,7 +1917,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -1970,7 +1970,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -2029,7 +2029,7 @@
           "id": "stored-a",
           "captured_at": "2026-08-19T12:00:00Z",
           "source": "hook",
-          "repo_key": "blogvault-a1b2c3d4e5f6",
+          "repo_key": "acme-a1b2c3d4e5f6",
           "session_key": "session-stored-a",
           "safe_excerpt": "Prefer explicit service boundaries."
         }
@@ -2041,7 +2041,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -2053,7 +2053,7 @@
               "id": "stored-a",
               "captured_at": "2026-08-19T12:00:00Z",
               "session_key": "session-stored-a",
-              "repo_key": "blogvault-a1b2c3d4e5f6",
+              "repo_key": "acme-a1b2c3d4e5f6",
               "explicit": false,
               "safe_excerpt": "Prefer explicit service boundaries."
             }
@@ -2105,7 +2105,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -2117,7 +2117,7 @@
                 "id": "stored-a",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-stored-a",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               }
@@ -2187,7 +2187,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -2199,7 +2199,7 @@
               "id": "stored-a",
               "captured_at": "2026-08-19T12:00:00Z",
               "session_key": "session-stored-a",
-              "repo_key": "blogvault-a1b2c3d4e5f6",
+              "repo_key": "acme-a1b2c3d4e5f6",
               "explicit": false,
               "safe_excerpt": "Prefer explicit service boundaries."
             }
@@ -2437,7 +2437,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -2449,7 +2449,7 @@
                 "id": "stored-a",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-stored-a",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               }
@@ -2508,7 +2508,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -2520,7 +2520,7 @@
                   "id": "stored-a",
                   "captured_at": "2026-08-19T12:00:00Z",
                   "session_key": "session-stored-a",
-                  "repo_key": "blogvault-a1b2c3d4e5f6",
+                  "repo_key": "acme-a1b2c3d4e5f6",
                   "explicit": false,
                   "safe_excerpt": "Prefer explicit service boundaries."
                 }
@@ -2590,7 +2590,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -2602,7 +2602,7 @@
                 "id": "stored-a",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-stored-a",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               }
@@ -2755,7 +2755,7 @@
               "id": "stored-a",
               "captured_at": "2026-08-19T12:00:00Z",
               "session_key": "session-stored-a",
-              "repo_key": "blogvault-a1b2c3d4e5f6",
+              "repo_key": "acme-a1b2c3d4e5f6",
               "explicit": false,
               "safe_excerpt": "Prefer explicit service boundaries."
             },
@@ -2921,7 +2921,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -2933,7 +2933,7 @@
                 "id": "stored-a",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-stored-a",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               }
@@ -2992,7 +2992,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -3004,7 +3004,7 @@
                   "id": "stored-a",
                   "captured_at": "2026-08-19T12:00:00Z",
                   "session_key": "session-stored-a",
-                  "repo_key": "blogvault-a1b2c3d4e5f6",
+                  "repo_key": "acme-a1b2c3d4e5f6",
                   "explicit": false,
                   "safe_excerpt": "Prefer explicit service boundaries."
                 }
@@ -3090,7 +3090,7 @@
                 "id": "stored-a",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-stored-a",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               },
@@ -3191,7 +3191,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -3209,7 +3209,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -3239,7 +3239,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -3287,7 +3287,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -3333,7 +3333,7 @@
     {
       "case": "test_cross_scope_merge_must_match_the_change_scope_final_scope",
       "kind": "parse",
-      "input": "{\"schema_version\":1,\"input_digest\":\"200e54d24345107794fcfbba25c4041ceb5bcdb94bec17386849e2331e481904\",\"actions\":[{\"type\":\"change_scope\",\"observation_ids\":[\"obs-1\",\"obs-2\"],\"rule_id\":\"retained\",\"target_rule_ids\":[\"retained\"],\"reason_code\":\"scope_evidence\",\"source_ref\":null,\"proposed_rule\":{\"id\":\"retained\",\"directive\":\"Prefer explicit service boundaries.\",\"scope\":{\"kind\":\"global\",\"repo_key\":null},\"surfaces\":[\"services\"],\"load_tier\":null,\"origin\":\"inferred\",\"source_pack\":null,\"source_ref\":null,\"supersedes\":[],\"conflicts_with\":[]}},{\"type\":\"merge_rules\",\"observation_ids\":[],\"rule_id\":\"retained\",\"target_rule_ids\":[\"retained\",\"merged\"],\"reason_code\":\"conditional_merge\",\"source_ref\":null,\"proposed_rule\":{\"id\":\"retained\",\"directive\":\"Prefer explicit service boundaries.\",\"scope\":{\"kind\":\"repository\",\"repo_key\":\"blogvault-a1b2c3d4e5f6\"},\"surfaces\":[\"services\"],\"load_tier\":null,\"origin\":\"inferred\",\"source_pack\":null,\"source_ref\":null,\"supersedes\":[\"merged\"],\"conflicts_with\":[]}}],\"summary\":{\"processed\":2,\"ignored\":0,\"created\":0,\"confirmed\":0,\"merged\":1,\"refined\":0,\"scoped\":1,\"superseded\":0,\"conflicted\":0,\"dormant\":0,\"reactivated\":0,\"source_pack_refreshed\":0}}",
+      "input": "{\"schema_version\":1,\"input_digest\":\"200e54d24345107794fcfbba25c4041ceb5bcdb94bec17386849e2331e481904\",\"actions\":[{\"type\":\"change_scope\",\"observation_ids\":[\"obs-1\",\"obs-2\"],\"rule_id\":\"retained\",\"target_rule_ids\":[\"retained\"],\"reason_code\":\"scope_evidence\",\"source_ref\":null,\"proposed_rule\":{\"id\":\"retained\",\"directive\":\"Prefer explicit service boundaries.\",\"scope\":{\"kind\":\"global\",\"repo_key\":null},\"surfaces\":[\"services\"],\"load_tier\":null,\"origin\":\"inferred\",\"source_pack\":null,\"source_ref\":null,\"supersedes\":[],\"conflicts_with\":[]}},{\"type\":\"merge_rules\",\"observation_ids\":[],\"rule_id\":\"retained\",\"target_rule_ids\":[\"retained\",\"merged\"],\"reason_code\":\"conditional_merge\",\"source_ref\":null,\"proposed_rule\":{\"id\":\"retained\",\"directive\":\"Prefer explicit service boundaries.\",\"scope\":{\"kind\":\"repository\",\"repo_key\":\"acme-a1b2c3d4e5f6\"},\"surfaces\":[\"services\"],\"load_tier\":null,\"origin\":\"inferred\",\"source_pack\":null,\"source_ref\":null,\"supersedes\":[\"merged\"],\"conflicts_with\":[]}}],\"summary\":{\"processed\":2,\"ignored\":0,\"created\":0,\"confirmed\":0,\"merged\":1,\"refined\":0,\"scoped\":1,\"superseded\":0,\"conflicted\":0,\"dormant\":0,\"reactivated\":0,\"source_pack_refreshed\":0}}",
       "accepted": true,
       "result": {
         "schema_version": 1,
@@ -3384,7 +3384,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -3468,7 +3468,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -3506,7 +3506,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           },
@@ -3525,7 +3525,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -3574,7 +3574,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -3849,7 +3849,7 @@
           "id": "stored-a",
           "captured_at": "2026-08-19T12:00:00Z",
           "source": "hook",
-          "repo_key": "blogvault-a1b2c3d4e5f6",
+          "repo_key": "acme-a1b2c3d4e5f6",
           "session_key": "session-stored-a",
           "safe_excerpt": "Prefer explicit service boundaries."
         }
@@ -3873,7 +3873,7 @@
               "id": "stored-a",
               "captured_at": "2026-08-19T12:00:00Z",
               "session_key": "session-stored-a",
-              "repo_key": "blogvault-a1b2c3d4e5f6",
+              "repo_key": "acme-a1b2c3d4e5f6",
               "explicit": false,
               "safe_excerpt": "Prefer explicit service boundaries."
             }
@@ -3937,7 +3937,7 @@
                 "id": "stored-a",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-stored-a",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               }
@@ -4019,7 +4019,7 @@
               "id": "stored-a",
               "captured_at": "2026-08-19T12:00:00Z",
               "session_key": "session-stored-a",
-              "repo_key": "blogvault-a1b2c3d4e5f6",
+              "repo_key": "acme-a1b2c3d4e5f6",
               "explicit": false,
               "safe_excerpt": "Prefer explicit service boundaries."
             }
@@ -4075,7 +4075,7 @@
     {
       "case": "test_cross_scope_repository_merge_rejects_mixed_repository_evidence",
       "kind": "parse",
-      "input": "{\"schema_version\":1,\"input_digest\":\"200e54d24345107794fcfbba25c4041ceb5bcdb94bec17386849e2331e481904\",\"actions\":[{\"type\":\"change_scope\",\"observation_ids\":[\"pending-a\"],\"rule_id\":\"retained\",\"target_rule_ids\":[\"retained\"],\"reason_code\":\"scope_evidence\",\"source_ref\":null,\"proposed_rule\":{\"id\":\"retained\",\"directive\":\"Prefer explicit service boundaries.\",\"scope\":{\"kind\":\"repository\",\"repo_key\":\"blogvault-a1b2c3d4e5f6\"},\"surfaces\":[\"services\"],\"load_tier\":null,\"origin\":\"inferred\",\"source_pack\":null,\"source_ref\":null,\"supersedes\":[],\"conflicts_with\":[]}},{\"type\":\"merge_rules\",\"observation_ids\":[],\"rule_id\":\"retained\",\"target_rule_ids\":[\"retained\",\"merged\"],\"reason_code\":\"conditional_merge\",\"source_ref\":null,\"proposed_rule\":{\"id\":\"retained\",\"directive\":\"Prefer explicit service boundaries.\",\"scope\":{\"kind\":\"repository\",\"repo_key\":\"blogvault-a1b2c3d4e5f6\"},\"surfaces\":[\"services\"],\"load_tier\":null,\"origin\":\"inferred\",\"source_pack\":null,\"source_ref\":null,\"supersedes\":[\"merged\"],\"conflicts_with\":[]}}],\"summary\":{\"processed\":1,\"ignored\":0,\"created\":0,\"confirmed\":0,\"merged\":1,\"refined\":0,\"scoped\":1,\"superseded\":0,\"conflicted\":0,\"dormant\":0,\"reactivated\":0,\"source_pack_refreshed\":0}}",
+      "input": "{\"schema_version\":1,\"input_digest\":\"200e54d24345107794fcfbba25c4041ceb5bcdb94bec17386849e2331e481904\",\"actions\":[{\"type\":\"change_scope\",\"observation_ids\":[\"pending-a\"],\"rule_id\":\"retained\",\"target_rule_ids\":[\"retained\"],\"reason_code\":\"scope_evidence\",\"source_ref\":null,\"proposed_rule\":{\"id\":\"retained\",\"directive\":\"Prefer explicit service boundaries.\",\"scope\":{\"kind\":\"repository\",\"repo_key\":\"acme-a1b2c3d4e5f6\"},\"surfaces\":[\"services\"],\"load_tier\":null,\"origin\":\"inferred\",\"source_pack\":null,\"source_ref\":null,\"supersedes\":[],\"conflicts_with\":[]}},{\"type\":\"merge_rules\",\"observation_ids\":[],\"rule_id\":\"retained\",\"target_rule_ids\":[\"retained\",\"merged\"],\"reason_code\":\"conditional_merge\",\"source_ref\":null,\"proposed_rule\":{\"id\":\"retained\",\"directive\":\"Prefer explicit service boundaries.\",\"scope\":{\"kind\":\"repository\",\"repo_key\":\"acme-a1b2c3d4e5f6\"},\"surfaces\":[\"services\"],\"load_tier\":null,\"origin\":\"inferred\",\"source_pack\":null,\"source_ref\":null,\"supersedes\":[\"merged\"],\"conflicts_with\":[]}}],\"summary\":{\"processed\":1,\"ignored\":0,\"created\":0,\"confirmed\":0,\"merged\":1,\"refined\":0,\"scoped\":1,\"superseded\":0,\"conflicted\":0,\"dormant\":0,\"reactivated\":0,\"source_pack_refreshed\":0}}",
       "accepted": true,
       "result": {
         "schema_version": 1,
@@ -4097,7 +4097,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -4125,7 +4125,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -4180,7 +4180,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -4208,7 +4208,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -4246,7 +4246,7 @@
             "id": "pending-a",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-pending-a",
             "safe_excerpt": "Prefer explicit service boundaries."
           }
@@ -4269,7 +4269,7 @@
                 "id": "stored-a",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-stored-a",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               }
@@ -4340,7 +4340,7 @@
                   "id": "stored-a",
                   "captured_at": "2026-08-19T12:00:00Z",
                   "session_key": "session-stored-a",
-                  "repo_key": "blogvault-a1b2c3d4e5f6",
+                  "repo_key": "acme-a1b2c3d4e5f6",
                   "explicit": false,
                   "safe_excerpt": "Prefer explicit service boundaries."
                 }
@@ -4754,7 +4754,7 @@
           "id": "obs-1",
           "captured_at": "2026-08-19T12:00:00Z",
           "source": "hook",
-          "repo_key": "blogvault-a1b2c3d4e5f6",
+          "repo_key": "acme-a1b2c3d4e5f6",
           "session_key": "session-obs-1",
           "safe_excerpt": "Prefer explicit service boundaries."
         }
@@ -4778,7 +4778,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -4796,7 +4796,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -4826,7 +4826,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -4857,7 +4857,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -4887,7 +4887,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -4927,7 +4927,7 @@
           "id": "obs-1",
           "captured_at": "2026-08-19T12:00:00Z",
           "source": "hook",
-          "repo_key": "blogvault-a1b2c3d4e5f6",
+          "repo_key": "acme-a1b2c3d4e5f6",
           "session_key": "session-obs-1",
           "safe_excerpt": "Prefer explicit service boundaries."
         }
@@ -5284,7 +5284,7 @@
           "id": "obs-1",
           "captured_at": "2026-08-19T12:00:00Z",
           "source": "hook",
-          "repo_key": "blogvault-a1b2c3d4e5f6",
+          "repo_key": "acme-a1b2c3d4e5f6",
           "session_key": "session-obs-1",
           "safe_excerpt": "Prefer explicit service boundaries."
         }
@@ -5308,7 +5308,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -5326,7 +5326,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -5356,7 +5356,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -5387,7 +5387,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -5417,7 +5417,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -5457,7 +5457,7 @@
           "id": "obs-1",
           "captured_at": "2026-08-19T12:00:00Z",
           "source": "hook",
-          "repo_key": "blogvault-a1b2c3d4e5f6",
+          "repo_key": "acme-a1b2c3d4e5f6",
           "session_key": "session-obs-1",
           "safe_excerpt": "Prefer explicit service boundaries."
         }
@@ -5481,7 +5481,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -5498,7 +5498,7 @@
           "id": "existing-obs",
           "captured_at": "2026-08-19T12:00:00Z",
           "source": "hook",
-          "repo_key": "blogvault-a1b2c3d4e5f6",
+          "repo_key": "acme-a1b2c3d4e5f6",
           "session_key": "session-existing-obs",
           "safe_excerpt": "Prefer explicit service boundaries."
         }
@@ -5510,7 +5510,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -5522,7 +5522,7 @@
               "id": "existing-obs",
               "captured_at": "2026-08-19T12:00:00Z",
               "session_key": "session-existing-obs",
-              "repo_key": "blogvault-a1b2c3d4e5f6",
+              "repo_key": "acme-a1b2c3d4e5f6",
               "explicit": false,
               "safe_excerpt": "Prefer explicit service boundaries."
             }
@@ -5551,7 +5551,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -5563,7 +5563,7 @@
                 "id": "existing-obs",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-existing-obs",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               }
@@ -5593,7 +5593,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -5605,7 +5605,7 @@
               "id": "existing-obs",
               "captured_at": "2026-08-19T12:00:00Z",
               "session_key": "session-existing-obs",
-              "repo_key": "blogvault-a1b2c3d4e5f6",
+              "repo_key": "acme-a1b2c3d4e5f6",
               "explicit": false,
               "safe_excerpt": "Prefer explicit service boundaries."
             }
@@ -5634,7 +5634,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -5646,7 +5646,7 @@
                 "id": "existing-obs",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-existing-obs",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               }
@@ -5685,7 +5685,7 @@
           "id": "existing-obs",
           "captured_at": "2026-08-19T12:00:00Z",
           "source": "hook",
-          "repo_key": "blogvault-a1b2c3d4e5f6",
+          "repo_key": "acme-a1b2c3d4e5f6",
           "session_key": "session-existing-obs",
           "safe_excerpt": "Prefer explicit service boundaries."
         }
@@ -5810,7 +5810,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -5828,7 +5828,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -5858,7 +5858,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -5889,7 +5889,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -5919,7 +5919,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -5972,7 +5972,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -5990,7 +5990,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -6020,7 +6020,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -6068,7 +6068,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -6341,7 +6341,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           },
@@ -6360,7 +6360,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -6409,7 +6409,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -6646,7 +6646,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           },
@@ -6807,7 +6807,7 @@
           "id": "obs-1",
           "captured_at": "2026-08-19T12:00:00Z",
           "source": "hook",
-          "repo_key": "blogvault-a1b2c3d4e5f6",
+          "repo_key": "acme-a1b2c3d4e5f6",
           "session_key": "session-obs-1",
           "safe_excerpt": "Prefer explicit service boundaries."
         },
@@ -6869,7 +6869,7 @@
               "id": "obs-1",
               "captured_at": "2026-08-19T12:00:00Z",
               "session_key": "session-obs-1",
-              "repo_key": "blogvault-a1b2c3d4e5f6",
+              "repo_key": "acme-a1b2c3d4e5f6",
               "explicit": false,
               "safe_excerpt": "Prefer explicit service boundaries."
             },
@@ -6961,7 +6961,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           },
@@ -7093,7 +7093,7 @@
                 "id": "obs-1",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-obs-1",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               },
@@ -7159,7 +7159,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -7177,7 +7177,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -7207,7 +7207,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -7255,7 +7255,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -7474,7 +7474,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           },
@@ -7493,7 +7493,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -7542,7 +7542,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -7602,7 +7602,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -7714,7 +7714,7 @@
           "id": "obs-1",
           "captured_at": "2026-08-19T12:00:00Z",
           "source": "hook",
-          "repo_key": "blogvault-a1b2c3d4e5f6",
+          "repo_key": "acme-a1b2c3d4e5f6",
           "session_key": "session-obs-1",
           "safe_excerpt": "Prefer explicit service boundaries."
         },
@@ -7746,7 +7746,7 @@
               "id": "obs-1",
               "captured_at": "2026-08-19T12:00:00Z",
               "session_key": "session-obs-1",
-              "repo_key": "blogvault-a1b2c3d4e5f6",
+              "repo_key": "acme-a1b2c3d4e5f6",
               "explicit": false,
               "safe_excerpt": "Prefer explicit service boundaries."
             },
@@ -7891,7 +7891,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           },
@@ -7910,7 +7910,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -7959,7 +7959,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -8027,7 +8027,7 @@
                 "id": "obs-1",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-obs-1",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               },
@@ -8159,7 +8159,7 @@
     {
       "case": "test_explicit_instruction_reason_requires_an_explicit_observation",
       "kind": "parse",
-      "input": "{\"schema_version\":1,\"input_digest\":\"200e54d24345107794fcfbba25c4041ceb5bcdb94bec17386849e2331e481904\",\"actions\":[{\"type\":\"change_scope\",\"observation_ids\":[\"obs-1\"],\"rule_id\":\"existing\",\"target_rule_ids\":[\"existing\"],\"reason_code\":\"explicit_instruction\",\"source_ref\":null,\"proposed_rule\":{\"id\":\"existing\",\"directive\":\"Prefer explicit service boundaries.\",\"scope\":{\"kind\":\"repository\",\"repo_key\":\"blogvault-a1b2c3d4e5f6\"},\"surfaces\":[\"services\"],\"load_tier\":null,\"origin\":\"inferred\",\"source_pack\":null,\"source_ref\":null,\"supersedes\":[],\"conflicts_with\":[]}}],\"summary\":{\"processed\":1,\"ignored\":0,\"created\":0,\"confirmed\":0,\"merged\":0,\"refined\":0,\"scoped\":1,\"superseded\":0,\"conflicted\":0,\"dormant\":0,\"reactivated\":0,\"source_pack_refreshed\":0}}",
+      "input": "{\"schema_version\":1,\"input_digest\":\"200e54d24345107794fcfbba25c4041ceb5bcdb94bec17386849e2331e481904\",\"actions\":[{\"type\":\"change_scope\",\"observation_ids\":[\"obs-1\"],\"rule_id\":\"existing\",\"target_rule_ids\":[\"existing\"],\"reason_code\":\"explicit_instruction\",\"source_ref\":null,\"proposed_rule\":{\"id\":\"existing\",\"directive\":\"Prefer explicit service boundaries.\",\"scope\":{\"kind\":\"repository\",\"repo_key\":\"acme-a1b2c3d4e5f6\"},\"surfaces\":[\"services\"],\"load_tier\":null,\"origin\":\"inferred\",\"source_pack\":null,\"source_ref\":null,\"supersedes\":[],\"conflicts_with\":[]}}],\"summary\":{\"processed\":1,\"ignored\":0,\"created\":0,\"confirmed\":0,\"merged\":0,\"refined\":0,\"scoped\":1,\"superseded\":0,\"conflicted\":0,\"dormant\":0,\"reactivated\":0,\"source_pack_refreshed\":0}}",
       "accepted": true,
       "result": {
         "schema_version": 1,
@@ -8181,7 +8181,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -8234,7 +8234,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -8270,7 +8270,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           }
@@ -8684,7 +8684,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -8702,7 +8702,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -8822,7 +8822,7 @@
             "id": "ignored",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-ignored",
             "safe_excerpt": "Prefer explicit service boundaries."
           },
@@ -8830,7 +8830,7 @@
             "id": "confirmed",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-confirmed",
             "safe_excerpt": "Prefer explicit service boundaries."
           }
@@ -8841,7 +8841,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -8867,7 +8867,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -8904,7 +8904,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -8955,7 +8955,7 @@
           "id": "ignored",
           "captured_at": "2026-08-19T12:00:00Z",
           "source": "hook",
-          "repo_key": "blogvault-a1b2c3d4e5f6",
+          "repo_key": "acme-a1b2c3d4e5f6",
           "session_key": "session-ignored",
           "safe_excerpt": "Prefer explicit service boundaries."
         },
@@ -8963,7 +8963,7 @@
           "id": "confirmed",
           "captured_at": "2026-08-19T12:00:00Z",
           "source": "hook",
-          "repo_key": "blogvault-a1b2c3d4e5f6",
+          "repo_key": "acme-a1b2c3d4e5f6",
           "session_key": "session-confirmed",
           "safe_excerpt": "Prefer explicit service boundaries."
         }
@@ -8975,7 +8975,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -8987,7 +8987,7 @@
               "id": "confirmed",
               "captured_at": "2026-08-19T12:00:00Z",
               "session_key": "session-confirmed",
-              "repo_key": "blogvault-a1b2c3d4e5f6",
+              "repo_key": "acme-a1b2c3d4e5f6",
               "explicit": false,
               "safe_excerpt": "Prefer explicit service boundaries."
             }
@@ -9058,7 +9058,7 @@
             "id": "ignored",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-ignored",
             "safe_excerpt": "Prefer explicit service boundaries."
           },
@@ -9066,7 +9066,7 @@
             "id": "confirmed",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-confirmed",
             "safe_excerpt": "Prefer explicit service boundaries."
           }
@@ -9077,7 +9077,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -9103,7 +9103,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -9136,7 +9136,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -9148,7 +9148,7 @@
                 "id": "confirmed",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-confirmed",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               }
@@ -9203,7 +9203,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -9221,7 +9221,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -9317,7 +9317,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -9343,7 +9343,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -9380,7 +9380,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -9421,7 +9421,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -9482,7 +9482,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -9508,7 +9508,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -9541,7 +9541,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -9656,7 +9656,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           }
@@ -9667,7 +9667,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -9693,7 +9693,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -9730,7 +9730,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -9770,7 +9770,7 @@
           "id": "obs-1",
           "captured_at": "2026-08-19T12:00:00Z",
           "source": "hook",
-          "repo_key": "blogvault-a1b2c3d4e5f6",
+          "repo_key": "acme-a1b2c3d4e5f6",
           "session_key": "session-obs-1",
           "safe_excerpt": "Prefer explicit service boundaries."
         }
@@ -9782,7 +9782,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -9794,7 +9794,7 @@
               "id": "obs-1",
               "captured_at": "2026-08-19T12:00:00Z",
               "session_key": "session-obs-1",
-              "repo_key": "blogvault-a1b2c3d4e5f6",
+              "repo_key": "acme-a1b2c3d4e5f6",
               "explicit": false,
               "safe_excerpt": "Prefer explicit service boundaries."
             }
@@ -9854,7 +9854,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           }
@@ -9865,7 +9865,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -9891,7 +9891,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -9924,7 +9924,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -9936,7 +9936,7 @@
                 "id": "obs-1",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-obs-1",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               }
@@ -9990,7 +9990,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -10008,7 +10008,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -10038,7 +10038,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -10069,7 +10069,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -10165,7 +10165,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -10191,7 +10191,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -10260,7 +10260,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -10286,7 +10286,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -12183,7 +12183,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -12201,7 +12201,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -12297,7 +12297,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -12323,7 +12323,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -12360,7 +12360,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -12401,7 +12401,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -12462,7 +12462,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -12488,7 +12488,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -12521,7 +12521,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -13251,7 +13251,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -13268,7 +13268,7 @@
           "id": "existing-obs",
           "captured_at": "2026-08-19T12:00:00Z",
           "source": "hook",
-          "repo_key": "blogvault-a1b2c3d4e5f6",
+          "repo_key": "acme-a1b2c3d4e5f6",
           "session_key": "session-existing-obs",
           "safe_excerpt": "Prefer explicit service boundaries."
         }
@@ -13280,7 +13280,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -13292,7 +13292,7 @@
               "id": "existing-obs",
               "captured_at": "2026-08-19T12:00:00Z",
               "session_key": "session-existing-obs",
-              "repo_key": "blogvault-a1b2c3d4e5f6",
+              "repo_key": "acme-a1b2c3d4e5f6",
               "explicit": false,
               "safe_excerpt": "Prefer explicit service boundaries."
             }
@@ -13321,7 +13321,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -13333,7 +13333,7 @@
                 "id": "existing-obs",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-existing-obs",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               }
@@ -13363,7 +13363,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -13375,7 +13375,7 @@
               "id": "existing-obs",
               "captured_at": "2026-08-19T12:00:00Z",
               "session_key": "session-existing-obs",
-              "repo_key": "blogvault-a1b2c3d4e5f6",
+              "repo_key": "acme-a1b2c3d4e5f6",
               "explicit": false,
               "safe_excerpt": "Prefer explicit service boundaries."
             }
@@ -13472,7 +13472,7 @@
             "id": "existing-obs",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-existing-obs",
             "safe_excerpt": "Prefer explicit service boundaries."
           }
@@ -13483,7 +13483,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -13495,7 +13495,7 @@
                 "id": "existing-obs",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-existing-obs",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               }
@@ -13520,7 +13520,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -13532,7 +13532,7 @@
                   "id": "existing-obs",
                   "captured_at": "2026-08-19T12:00:00Z",
                   "session_key": "session-existing-obs",
-                  "repo_key": "blogvault-a1b2c3d4e5f6",
+                  "repo_key": "acme-a1b2c3d4e5f6",
                   "explicit": false,
                   "safe_excerpt": "Prefer explicit service boundaries."
                 }
@@ -13600,7 +13600,7 @@
             "id": "existing-obs",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-existing-obs",
             "safe_excerpt": "Prefer explicit service boundaries."
           }
@@ -13611,7 +13611,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -13623,7 +13623,7 @@
                 "id": "existing-obs",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-existing-obs",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               }
@@ -13648,7 +13648,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -13660,7 +13660,7 @@
                   "id": "existing-obs",
                   "captured_at": "2026-08-19T12:00:00Z",
                   "session_key": "session-existing-obs",
-                  "repo_key": "blogvault-a1b2c3d4e5f6",
+                  "repo_key": "acme-a1b2c3d4e5f6",
                   "explicit": false,
                   "safe_excerpt": "Prefer explicit service boundaries."
                 }
@@ -13855,7 +13855,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries.",
             "signals": {
@@ -13990,7 +13990,7 @@
           "id": "obs-1",
           "captured_at": "2026-08-19T12:00:00Z",
           "source": "hook",
-          "repo_key": "blogvault-a1b2c3d4e5f6",
+          "repo_key": "acme-a1b2c3d4e5f6",
           "session_key": "session-obs-1",
           "safe_excerpt": "Prefer explicit service boundaries.",
           "signals": {
@@ -14017,7 +14017,7 @@
               "id": "obs-1",
               "captured_at": "2026-08-19T12:00:00Z",
               "session_key": "session-obs-1",
-              "repo_key": "blogvault-a1b2c3d4e5f6",
+              "repo_key": "acme-a1b2c3d4e5f6",
               "explicit": false,
               "safe_excerpt": "Prefer explicit service boundaries."
             }
@@ -14095,7 +14095,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries.",
             "signals": {
@@ -14180,7 +14180,7 @@
                 "id": "obs-1",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-obs-1",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               }
@@ -14386,7 +14386,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries.",
             "signals": {
@@ -14521,7 +14521,7 @@
           "id": "obs-1",
           "captured_at": "2026-08-19T12:00:00Z",
           "source": "hook",
-          "repo_key": "blogvault-a1b2c3d4e5f6",
+          "repo_key": "acme-a1b2c3d4e5f6",
           "session_key": "session-obs-1",
           "safe_excerpt": "Prefer explicit service boundaries.",
           "signals": {
@@ -14548,7 +14548,7 @@
               "id": "obs-1",
               "captured_at": "2026-08-19T12:00:00Z",
               "session_key": "session-obs-1",
-              "repo_key": "blogvault-a1b2c3d4e5f6",
+              "repo_key": "acme-a1b2c3d4e5f6",
               "explicit": false,
               "safe_excerpt": "Prefer explicit service boundaries."
             }
@@ -14626,7 +14626,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries.",
             "signals": {
@@ -14711,7 +14711,7 @@
                 "id": "obs-1",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-obs-1",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               }
@@ -14917,7 +14917,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries.",
             "signals": {
@@ -15052,7 +15052,7 @@
           "id": "obs-1",
           "captured_at": "2026-08-19T12:00:00Z",
           "source": "hook",
-          "repo_key": "blogvault-a1b2c3d4e5f6",
+          "repo_key": "acme-a1b2c3d4e5f6",
           "session_key": "session-obs-1",
           "safe_excerpt": "Prefer explicit service boundaries.",
           "signals": {
@@ -15079,7 +15079,7 @@
               "id": "obs-1",
               "captured_at": "2026-08-19T12:00:00Z",
               "session_key": "session-obs-1",
-              "repo_key": "blogvault-a1b2c3d4e5f6",
+              "repo_key": "acme-a1b2c3d4e5f6",
               "explicit": false,
               "safe_excerpt": "Prefer explicit service boundaries."
             }
@@ -15157,7 +15157,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries.",
             "signals": {
@@ -15242,7 +15242,7 @@
                 "id": "obs-1",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-obs-1",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               }
@@ -15448,7 +15448,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries.",
             "signals": {
@@ -15583,7 +15583,7 @@
           "id": "obs-1",
           "captured_at": "2026-08-19T12:00:00Z",
           "source": "hook",
-          "repo_key": "blogvault-a1b2c3d4e5f6",
+          "repo_key": "acme-a1b2c3d4e5f6",
           "session_key": "session-obs-1",
           "safe_excerpt": "Prefer explicit service boundaries.",
           "signals": {
@@ -15610,7 +15610,7 @@
               "id": "obs-1",
               "captured_at": "2026-08-19T12:00:00Z",
               "session_key": "session-obs-1",
-              "repo_key": "blogvault-a1b2c3d4e5f6",
+              "repo_key": "acme-a1b2c3d4e5f6",
               "explicit": false,
               "safe_excerpt": "Prefer explicit service boundaries."
             }
@@ -15688,7 +15688,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries.",
             "signals": {
@@ -15773,7 +15773,7 @@
                 "id": "obs-1",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-obs-1",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               }
@@ -15979,7 +15979,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries.",
             "signals": {
@@ -16215,7 +16215,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries.",
             "signals": {
@@ -16451,7 +16451,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries.",
             "signals": {
@@ -16687,7 +16687,7 @@
             "id": "obs-2",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-2",
             "safe_excerpt": "Prefer explicit service boundaries.",
             "signals": {
@@ -16923,7 +16923,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           }
@@ -17156,7 +17156,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries.",
             "signals": {
@@ -17392,7 +17392,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries.",
             "signals": {
@@ -17628,7 +17628,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries.",
             "signals": {
@@ -17864,7 +17864,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries.",
             "signals": {
@@ -18100,7 +18100,7 @@
             "id": "obs-3",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-3",
             "safe_excerpt": "Prefer explicit service boundaries.",
             "signals": {
@@ -18338,7 +18338,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           }
@@ -18575,7 +18575,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries.",
             "signals": {
@@ -19296,7 +19296,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           },
@@ -19443,7 +19443,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           },
@@ -19451,7 +19451,7 @@
             "id": "obs-2",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-2",
             "safe_excerpt": "Prefer explicit service boundaries."
           }
@@ -20348,7 +20348,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           },
@@ -20356,7 +20356,7 @@
             "id": "obs-2",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-2",
             "safe_excerpt": "Prefer explicit service boundaries."
           }
@@ -20451,7 +20451,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           }
@@ -20546,7 +20546,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           }
@@ -20673,7 +20673,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           }
@@ -20706,7 +20706,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -20724,7 +20724,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -20754,7 +20754,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -20802,7 +20802,7 @@
           "directive": "Prefer explicit service boundaries.",
           "scope": {
             "kind": "repository",
-            "repo_key": "blogvault-a1b2c3d4e5f6"
+            "repo_key": "acme-a1b2c3d4e5f6"
           },
           "surfaces": [
             "services"
@@ -20848,7 +20848,7 @@
     {
       "case": "test_rejects_merge_across_incompatible_scopes_without_explicit_change_scope",
       "kind": "parse",
-      "input": "{\"schema_version\":1,\"input_digest\":\"200e54d24345107794fcfbba25c4041ceb5bcdb94bec17386849e2331e481904\",\"actions\":[{\"type\":\"merge_rules\",\"observation_ids\":[],\"rule_id\":\"repo-one\",\"target_rule_ids\":[\"repo-one\",\"repo-two\"],\"reason_code\":\"conditional_merge\",\"source_ref\":null,\"proposed_rule\":{\"id\":\"repo-one\",\"directive\":\"Prefer explicit service boundaries.\",\"scope\":{\"kind\":\"repository\",\"repo_key\":\"blogvault-a1b2c3d4e5f6\"},\"surfaces\":[\"services\"],\"load_tier\":null,\"origin\":\"inferred\",\"source_pack\":null,\"source_ref\":null,\"supersedes\":[],\"conflicts_with\":[]}}],\"summary\":{\"processed\":0,\"ignored\":0,\"created\":0,\"confirmed\":0,\"merged\":1,\"refined\":0,\"scoped\":0,\"superseded\":0,\"conflicted\":0,\"dormant\":0,\"reactivated\":0,\"source_pack_refreshed\":0}}",
+      "input": "{\"schema_version\":1,\"input_digest\":\"200e54d24345107794fcfbba25c4041ceb5bcdb94bec17386849e2331e481904\",\"actions\":[{\"type\":\"merge_rules\",\"observation_ids\":[],\"rule_id\":\"repo-one\",\"target_rule_ids\":[\"repo-one\",\"repo-two\"],\"reason_code\":\"conditional_merge\",\"source_ref\":null,\"proposed_rule\":{\"id\":\"repo-one\",\"directive\":\"Prefer explicit service boundaries.\",\"scope\":{\"kind\":\"repository\",\"repo_key\":\"acme-a1b2c3d4e5f6\"},\"surfaces\":[\"services\"],\"load_tier\":null,\"origin\":\"inferred\",\"source_pack\":null,\"source_ref\":null,\"supersedes\":[],\"conflicts_with\":[]}}],\"summary\":{\"processed\":0,\"ignored\":0,\"created\":0,\"confirmed\":0,\"merged\":1,\"refined\":0,\"scoped\":0,\"superseded\":0,\"conflicted\":0,\"dormant\":0,\"reactivated\":0,\"source_pack_refreshed\":0}}",
       "accepted": true,
       "result": {
         "schema_version": 1,
@@ -20869,7 +20869,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -20921,7 +20921,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -20959,7 +20959,7 @@
             "directive": "Prefer explicit service boundaries.",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "services"
@@ -21008,7 +21008,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -21137,7 +21137,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           }
@@ -21226,7 +21226,7 @@
     {
       "case": "test_repository_scope_rejects_mismatched_evidence_repository",
       "kind": "parse",
-      "input": "{\"schema_version\":1,\"input_digest\":\"200e54d24345107794fcfbba25c4041ceb5bcdb94bec17386849e2331e481904\",\"actions\":[{\"type\":\"create_rule\",\"observation_ids\":[\"obs-1\"],\"rule_id\":\"new-rule\",\"target_rule_ids\":[],\"reason_code\":\"durable_preference\",\"source_ref\":null,\"proposed_rule\":{\"id\":\"new-rule\",\"directive\":\"Prefer explicit service boundaries.\",\"scope\":{\"kind\":\"repository\",\"repo_key\":\"blogvault-a1b2c3d4e5f6\"},\"surfaces\":[\"services\"],\"load_tier\":null,\"origin\":\"inferred\",\"source_pack\":null,\"source_ref\":null,\"supersedes\":[],\"conflicts_with\":[]}}],\"summary\":{\"processed\":1,\"ignored\":0,\"created\":1,\"confirmed\":0,\"merged\":0,\"refined\":0,\"scoped\":0,\"superseded\":0,\"conflicted\":0,\"dormant\":0,\"reactivated\":0,\"source_pack_refreshed\":0}}",
+      "input": "{\"schema_version\":1,\"input_digest\":\"200e54d24345107794fcfbba25c4041ceb5bcdb94bec17386849e2331e481904\",\"actions\":[{\"type\":\"create_rule\",\"observation_ids\":[\"obs-1\"],\"rule_id\":\"new-rule\",\"target_rule_ids\":[],\"reason_code\":\"durable_preference\",\"source_ref\":null,\"proposed_rule\":{\"id\":\"new-rule\",\"directive\":\"Prefer explicit service boundaries.\",\"scope\":{\"kind\":\"repository\",\"repo_key\":\"acme-a1b2c3d4e5f6\"},\"surfaces\":[\"services\"],\"load_tier\":null,\"origin\":\"inferred\",\"source_pack\":null,\"source_ref\":null,\"supersedes\":[],\"conflicts_with\":[]}}],\"summary\":{\"processed\":1,\"ignored\":0,\"created\":1,\"confirmed\":0,\"merged\":0,\"refined\":0,\"scoped\":0,\"superseded\":0,\"conflicted\":0,\"dormant\":0,\"reactivated\":0,\"source_pack_refreshed\":0}}",
       "accepted": true,
       "result": {
         "schema_version": 1,
@@ -21246,7 +21246,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -21297,7 +21297,7 @@
               "directive": "Prefer explicit service boundaries.",
               "scope": {
                 "kind": "repository",
-                "repo_key": "blogvault-a1b2c3d4e5f6"
+                "repo_key": "acme-a1b2c3d4e5f6"
               },
               "surfaces": [
                 "services"
@@ -22233,7 +22233,7 @@
           "id": "stored",
           "captured_at": "2026-08-19T12:00:00Z",
           "source": "hook",
-          "repo_key": "blogvault-a1b2c3d4e5f6",
+          "repo_key": "acme-a1b2c3d4e5f6",
           "session_key": "session-stored",
           "safe_excerpt": "Prefer explicit service boundaries.",
           "signals": {
@@ -22260,7 +22260,7 @@
               "id": "stored",
               "captured_at": "2026-08-19T12:00:00Z",
               "session_key": "session-stored",
-              "repo_key": "blogvault-a1b2c3d4e5f6",
+              "repo_key": "acme-a1b2c3d4e5f6",
               "explicit": false,
               "safe_excerpt": "Prefer explicit service boundaries."
             }
@@ -22393,7 +22393,7 @@
             "id": "pending",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-pending",
             "safe_excerpt": "Prefer explicit service boundaries."
           }
@@ -22416,7 +22416,7 @@
                 "id": "stored",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-stored",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               }
@@ -22453,7 +22453,7 @@
                   "id": "stored",
                   "captured_at": "2026-08-19T12:00:00Z",
                   "session_key": "session-stored",
-                  "repo_key": "blogvault-a1b2c3d4e5f6",
+                  "repo_key": "acme-a1b2c3d4e5f6",
                   "explicit": false,
                   "safe_excerpt": "Prefer explicit service boundaries."
                 }
@@ -22654,7 +22654,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           },
@@ -22797,7 +22797,7 @@
           "id": "obs-1",
           "captured_at": "2026-08-19T12:00:00Z",
           "source": "hook",
-          "repo_key": "blogvault-a1b2c3d4e5f6",
+          "repo_key": "acme-a1b2c3d4e5f6",
           "session_key": "session-obs-1",
           "safe_excerpt": "Prefer explicit service boundaries."
         },
@@ -22853,7 +22853,7 @@
               "id": "obs-1",
               "captured_at": "2026-08-19T12:00:00Z",
               "session_key": "session-obs-1",
-              "repo_key": "blogvault-a1b2c3d4e5f6",
+              "repo_key": "acme-a1b2c3d4e5f6",
               "explicit": false,
               "safe_excerpt": "Prefer explicit service boundaries."
             },
@@ -22945,7 +22945,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           },
@@ -23059,7 +23059,7 @@
                 "id": "obs-1",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-obs-1",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               },
@@ -23622,7 +23622,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           },
@@ -23689,7 +23689,7 @@
           "id": "obs-1",
           "captured_at": "2026-08-19T12:00:00Z",
           "source": "hook",
-          "repo_key": "blogvault-a1b2c3d4e5f6",
+          "repo_key": "acme-a1b2c3d4e5f6",
           "session_key": "session-obs-1",
           "safe_excerpt": "Prefer explicit service boundaries."
         },
@@ -23721,7 +23721,7 @@
               "id": "obs-1",
               "captured_at": "2026-08-19T12:00:00Z",
               "session_key": "session-obs-1",
-              "repo_key": "blogvault-a1b2c3d4e5f6",
+              "repo_key": "acme-a1b2c3d4e5f6",
               "explicit": false,
               "safe_excerpt": "Prefer explicit service boundaries."
             },
@@ -23806,7 +23806,7 @@
             "id": "obs-1",
             "captured_at": "2026-08-19T12:00:00Z",
             "source": "hook",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": "session-obs-1",
             "safe_excerpt": "Prefer explicit service boundaries."
           },
@@ -23848,7 +23848,7 @@
                 "id": "obs-1",
                 "captured_at": "2026-08-19T12:00:00Z",
                 "session_key": "session-obs-1",
-                "repo_key": "blogvault-a1b2c3d4e5f6",
+                "repo_key": "acme-a1b2c3d4e5f6",
                 "explicit": false,
                 "safe_excerpt": "Prefer explicit service boundaries."
               },

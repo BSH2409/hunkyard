@@ -126,7 +126,7 @@ func TestCreateRuleFromObservation(t *testing.T) {
 		wantScope map[string]any
 	}{
 		{"global", ObservationRule{Directive: "Use early returns in Ruby.", ScopeKind: "global", Surfaces: []string{"ruby"}}, map[string]any{"kind": "global", "repo_key": nil}},
-		{"repository from the observation", ObservationRule{Directive: "Use early returns in Ruby.", ScopeKind: "repository", Surfaces: []string{"ruby"}}, map[string]any{"kind": "repository", "repo_key": "blogvault-a1b2c3d4e5f6"}},
+		{"repository from the observation", ObservationRule{Directive: "Use early returns in Ruby.", ScopeKind: "repository", Surfaces: []string{"ruby"}}, map[string]any{"kind": "repository", "repo_key": "acme-a1b2c3d4e5f6"}},
 		{"named repository", ObservationRule{Directive: "Use early returns in Ruby.", ScopeKind: "repository", RepoKey: "other-0123456789ab", Surfaces: []string{"ruby"}}, map[string]any{"kind": "repository", "repo_key": "other-0123456789ab"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
