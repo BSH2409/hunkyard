@@ -43,6 +43,8 @@ var (
 	}
 
 	debugOnce sync.Once
+
+	lastSweepDay string
 )
 
 // Enabled reports whether events are recorded. HUNKYARD_TELEMETRY=1|0 wins
@@ -118,6 +120,27 @@ func RecordFor(c Context, kind string, fields map[string]any) {
 	}
 	if err := appendEvent(c, kind, fields); err != nil {
 		debugFailure(err)
+		return
+	}
+	sweepOncePerDay()
+}
+
+// sweepOncePerDay runs Sweep for the first event of each local day, never in a
+// hook process.
+func sweepOncePerDay() {
+	if hookProcess.Load() {
+		return
+	}
+	t := now()
+	day := t.Format(dateLayout)
+	mu.Lock()
+	due := lastSweepDay != day
+	lastSweepDay = day
+	mu.Unlock()
+	if due {
+		if err := Sweep(t); err != nil {
+			debugFailure(err)
+		}
 	}
 }
 
@@ -188,5 +211,6 @@ func resetForTest() {
 	cfgState.checked, cfgState.mtime, cfgState.size = time.Time{}, time.Time{}, 0
 	cfgState.exists, cfgState.enabled = false, false
 	processCtx = Context{}
+	lastSweepDay = ""
 	mu.Unlock()
 }
