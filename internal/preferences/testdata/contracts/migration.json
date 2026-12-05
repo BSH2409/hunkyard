@@ -59,14 +59,14 @@
     {
       "case": "test_audit_rejects_recorded_source_metadata_after_source_bytes_change",
       "kind": "read",
-      "text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_blogvault_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven BlogVault workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this BlogVault workflow.\n```\n",
+      "text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_acme_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven Acme workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this Acme workflow.\n```\n",
       "scope": {
         "kind": "repository",
-        "repo_key": "blogvault-a1b2c3d4e5f6"
+        "repo_key": "acme-a1b2c3d4e5f6"
       },
       "accepted": true,
       "result": {
-        "digest": "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4",
+        "digest": "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9",
         "rules": [
           {
             "legacy_id": "seed_service_boundary_project",
@@ -74,7 +74,7 @@
             "source": "seed",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "architecture"
@@ -92,7 +92,7 @@
             "source": "feedback",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "testing"
@@ -107,19 +107,19 @@
             "legacy_usage_count": 7
           },
           {
-            "legacy_id": "feedback_blogvault_only",
-            "directive": "Avoid callback-driven BlogVault workflows.",
+            "legacy_id": "feedback_acme_only",
+            "directive": "Avoid callback-driven Acme workflows.",
             "source": "feedback",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "rails"
             ],
             "persona_file": "rails.md",
             "safe_examples": [
-              "Again, avoid callbacks for this BlogVault workflow."
+              "Again, avoid callbacks for this Acme workflow."
             ],
             "first_seen": "2026-08-04T09:00:00Z",
             "last_seen": "2026-08-05T09:00:00Z",
@@ -134,8 +134,8 @@
       "case": "test_audit_rejects_recorded_source_metadata_after_source_bytes_change",
       "kind": "plan",
       "global_text": "# Legacy global lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T10:00:00Z\"\nrules:\n  - id: seed_service_boundary\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 4\n    usage_count: 12\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n      - Always test observable retry behavior.\n      - Never log token sk-abcdefghijklmnopqrstuvwxyz123456.\n```\n",
-      "project_text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_blogvault_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven BlogVault workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this BlogVault workflow.\n```\n",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "project_text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_acme_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven Acme workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this Acme workflow.\n```\n",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "clock": "2026-08-19T12:00:00Z",
       "result": {
         "seeds": [
@@ -196,14 +196,14 @@
             "suggested_surfaces": []
           },
           {
-            "id": "obs_ed3accf5d43cc2c56c0734a018c4a3b9259bc4ade20a8fe4e48ce8eb6b38e407",
+            "id": "obs_51b3f7849801d418e4863c947e7f9a8a51e7debcf5b6214ebf0af1a2ecf338f8",
             "captured_at": "2026-08-05T09:00:00Z",
             "source": "migration",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": null,
             "turn_key": "ab2be4457c4edb1785fe97a298c1806897a1d63f90ac618b8404df0ce6fca0fc",
-            "prompt_fingerprint": "339a648d4a6b8df203c70cf8f386cb2e09a3a66786197f8ee975e29d883a4050",
-            "safe_excerpt": "Again, avoid callbacks for this BlogVault workflow.",
+            "prompt_fingerprint": "70bccafd89193128c52937245e79da5565e54b37fe4f4743826ecf4806268aa5",
+            "safe_excerpt": "Again, avoid callbacks for this Acme workflow.",
             "signals": {
               "correction": true,
               "durable_language": true,
@@ -217,7 +217,7 @@
           "migration": "legacy_v1",
           "input_digests": [
             "5d8280dd995a11e64d5071d30968354833457a589c367b99577f567132765efd",
-            "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4"
+            "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9"
           ],
           "legacy_rules": {
             "global": 2,
@@ -243,7 +243,7 @@
         },
         "input_digests": [
           "5d8280dd995a11e64d5071d30968354833457a589c367b99577f567132765efd",
-          "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4"
+          "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9"
         ],
         "legacy_global_persona_files": [
           "architecture.md",
@@ -309,14 +309,14 @@
     {
       "case": "test_idempotent_migration_repairs_a_missing_daily_success_stamp_without_model_or_generation_write",
       "kind": "read",
-      "text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_blogvault_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven BlogVault workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this BlogVault workflow.\n```\n",
+      "text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_acme_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven Acme workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this Acme workflow.\n```\n",
       "scope": {
         "kind": "repository",
-        "repo_key": "blogvault-a1b2c3d4e5f6"
+        "repo_key": "acme-a1b2c3d4e5f6"
       },
       "accepted": true,
       "result": {
-        "digest": "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4",
+        "digest": "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9",
         "rules": [
           {
             "legacy_id": "seed_service_boundary_project",
@@ -324,7 +324,7 @@
             "source": "seed",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "architecture"
@@ -342,7 +342,7 @@
             "source": "feedback",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "testing"
@@ -357,19 +357,19 @@
             "legacy_usage_count": 7
           },
           {
-            "legacy_id": "feedback_blogvault_only",
-            "directive": "Avoid callback-driven BlogVault workflows.",
+            "legacy_id": "feedback_acme_only",
+            "directive": "Avoid callback-driven Acme workflows.",
             "source": "feedback",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "rails"
             ],
             "persona_file": "rails.md",
             "safe_examples": [
-              "Again, avoid callbacks for this BlogVault workflow."
+              "Again, avoid callbacks for this Acme workflow."
             ],
             "first_seen": "2026-08-04T09:00:00Z",
             "last_seen": "2026-08-05T09:00:00Z",
@@ -384,8 +384,8 @@
       "case": "test_idempotent_migration_repairs_a_missing_daily_success_stamp_without_model_or_generation_write",
       "kind": "plan",
       "global_text": "# Legacy global lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T10:00:00Z\"\nrules:\n  - id: seed_service_boundary\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 4\n    usage_count: 12\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n      - Always test observable retry behavior.\n      - Never log token sk-abcdefghijklmnopqrstuvwxyz123456.\n```\n",
-      "project_text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_blogvault_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven BlogVault workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this BlogVault workflow.\n```\n",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "project_text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_acme_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven Acme workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this Acme workflow.\n```\n",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "clock": "2026-08-19T12:00:00Z",
       "result": {
         "seeds": [
@@ -446,14 +446,14 @@
             "suggested_surfaces": []
           },
           {
-            "id": "obs_ed3accf5d43cc2c56c0734a018c4a3b9259bc4ade20a8fe4e48ce8eb6b38e407",
+            "id": "obs_51b3f7849801d418e4863c947e7f9a8a51e7debcf5b6214ebf0af1a2ecf338f8",
             "captured_at": "2026-08-05T09:00:00Z",
             "source": "migration",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": null,
             "turn_key": "ab2be4457c4edb1785fe97a298c1806897a1d63f90ac618b8404df0ce6fca0fc",
-            "prompt_fingerprint": "339a648d4a6b8df203c70cf8f386cb2e09a3a66786197f8ee975e29d883a4050",
-            "safe_excerpt": "Again, avoid callbacks for this BlogVault workflow.",
+            "prompt_fingerprint": "70bccafd89193128c52937245e79da5565e54b37fe4f4743826ecf4806268aa5",
+            "safe_excerpt": "Again, avoid callbacks for this Acme workflow.",
             "signals": {
               "correction": true,
               "durable_language": true,
@@ -467,7 +467,7 @@
           "migration": "legacy_v1",
           "input_digests": [
             "5d8280dd995a11e64d5071d30968354833457a589c367b99577f567132765efd",
-            "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4"
+            "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9"
           ],
           "legacy_rules": {
             "global": 2,
@@ -493,7 +493,7 @@
         },
         "input_digests": [
           "5d8280dd995a11e64d5071d30968354833457a589c367b99577f567132765efd",
-          "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4"
+          "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9"
         ],
         "legacy_global_persona_files": [
           "architecture.md",
@@ -559,14 +559,14 @@
     {
       "case": "test_legacy_reader_parses_one_safe_yaml_document_and_maps_scopes",
       "kind": "read",
-      "text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_blogvault_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven BlogVault workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this BlogVault workflow.\n```\n",
+      "text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_acme_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven Acme workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this Acme workflow.\n```\n",
       "scope": {
         "kind": "repository",
-        "repo_key": "blogvault-a1b2c3d4e5f6"
+        "repo_key": "acme-a1b2c3d4e5f6"
       },
       "accepted": true,
       "result": {
-        "digest": "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4",
+        "digest": "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9",
         "rules": [
           {
             "legacy_id": "seed_service_boundary_project",
@@ -574,7 +574,7 @@
             "source": "seed",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "architecture"
@@ -592,7 +592,7 @@
             "source": "feedback",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "testing"
@@ -607,19 +607,19 @@
             "legacy_usage_count": 7
           },
           {
-            "legacy_id": "feedback_blogvault_only",
-            "directive": "Avoid callback-driven BlogVault workflows.",
+            "legacy_id": "feedback_acme_only",
+            "directive": "Avoid callback-driven Acme workflows.",
             "source": "feedback",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "rails"
             ],
             "persona_file": "rails.md",
             "safe_examples": [
-              "Again, avoid callbacks for this BlogVault workflow."
+              "Again, avoid callbacks for this Acme workflow."
             ],
             "first_seen": "2026-08-04T09:00:00Z",
             "last_seen": "2026-08-05T09:00:00Z",
@@ -738,14 +738,14 @@
     {
       "case": "test_migration_backup_precedes_model_apply_and_second_run_is_idempotent",
       "kind": "read",
-      "text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_blogvault_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven BlogVault workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this BlogVault workflow.\n```\n",
+      "text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_acme_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven Acme workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this Acme workflow.\n```\n",
       "scope": {
         "kind": "repository",
-        "repo_key": "blogvault-a1b2c3d4e5f6"
+        "repo_key": "acme-a1b2c3d4e5f6"
       },
       "accepted": true,
       "result": {
-        "digest": "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4",
+        "digest": "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9",
         "rules": [
           {
             "legacy_id": "seed_service_boundary_project",
@@ -753,7 +753,7 @@
             "source": "seed",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "architecture"
@@ -771,7 +771,7 @@
             "source": "feedback",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "testing"
@@ -786,19 +786,19 @@
             "legacy_usage_count": 7
           },
           {
-            "legacy_id": "feedback_blogvault_only",
-            "directive": "Avoid callback-driven BlogVault workflows.",
+            "legacy_id": "feedback_acme_only",
+            "directive": "Avoid callback-driven Acme workflows.",
             "source": "feedback",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "rails"
             ],
             "persona_file": "rails.md",
             "safe_examples": [
-              "Again, avoid callbacks for this BlogVault workflow."
+              "Again, avoid callbacks for this Acme workflow."
             ],
             "first_seen": "2026-08-04T09:00:00Z",
             "last_seen": "2026-08-05T09:00:00Z",
@@ -813,8 +813,8 @@
       "case": "test_migration_backup_precedes_model_apply_and_second_run_is_idempotent",
       "kind": "plan",
       "global_text": "# Legacy global lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T10:00:00Z\"\nrules:\n  - id: seed_service_boundary\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 4\n    usage_count: 12\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n      - Always test observable retry behavior.\n      - Never log token sk-abcdefghijklmnopqrstuvwxyz123456.\n```\n",
-      "project_text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_blogvault_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven BlogVault workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this BlogVault workflow.\n```\n",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "project_text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_acme_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven Acme workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this Acme workflow.\n```\n",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "clock": "2026-08-19T12:00:00Z",
       "result": {
         "seeds": [
@@ -875,14 +875,14 @@
             "suggested_surfaces": []
           },
           {
-            "id": "obs_ed3accf5d43cc2c56c0734a018c4a3b9259bc4ade20a8fe4e48ce8eb6b38e407",
+            "id": "obs_51b3f7849801d418e4863c947e7f9a8a51e7debcf5b6214ebf0af1a2ecf338f8",
             "captured_at": "2026-08-05T09:00:00Z",
             "source": "migration",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": null,
             "turn_key": "ab2be4457c4edb1785fe97a298c1806897a1d63f90ac618b8404df0ce6fca0fc",
-            "prompt_fingerprint": "339a648d4a6b8df203c70cf8f386cb2e09a3a66786197f8ee975e29d883a4050",
-            "safe_excerpt": "Again, avoid callbacks for this BlogVault workflow.",
+            "prompt_fingerprint": "70bccafd89193128c52937245e79da5565e54b37fe4f4743826ecf4806268aa5",
+            "safe_excerpt": "Again, avoid callbacks for this Acme workflow.",
             "signals": {
               "correction": true,
               "durable_language": true,
@@ -896,7 +896,7 @@
           "migration": "legacy_v1",
           "input_digests": [
             "5d8280dd995a11e64d5071d30968354833457a589c367b99577f567132765efd",
-            "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4"
+            "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9"
           ],
           "legacy_rules": {
             "global": 2,
@@ -922,7 +922,7 @@
         },
         "input_digests": [
           "5d8280dd995a11e64d5071d30968354833457a589c367b99577f567132765efd",
-          "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4"
+          "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9"
         ],
         "legacy_global_persona_files": [
           "architecture.md",
@@ -988,14 +988,14 @@
     {
       "case": "test_migration_dry_run_validates_without_changing_the_root",
       "kind": "read",
-      "text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_blogvault_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven BlogVault workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this BlogVault workflow.\n```\n",
+      "text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_acme_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven Acme workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this Acme workflow.\n```\n",
       "scope": {
         "kind": "repository",
-        "repo_key": "blogvault-a1b2c3d4e5f6"
+        "repo_key": "acme-a1b2c3d4e5f6"
       },
       "accepted": true,
       "result": {
-        "digest": "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4",
+        "digest": "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9",
         "rules": [
           {
             "legacy_id": "seed_service_boundary_project",
@@ -1003,7 +1003,7 @@
             "source": "seed",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "architecture"
@@ -1021,7 +1021,7 @@
             "source": "feedback",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "testing"
@@ -1036,19 +1036,19 @@
             "legacy_usage_count": 7
           },
           {
-            "legacy_id": "feedback_blogvault_only",
-            "directive": "Avoid callback-driven BlogVault workflows.",
+            "legacy_id": "feedback_acme_only",
+            "directive": "Avoid callback-driven Acme workflows.",
             "source": "feedback",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "rails"
             ],
             "persona_file": "rails.md",
             "safe_examples": [
-              "Again, avoid callbacks for this BlogVault workflow."
+              "Again, avoid callbacks for this Acme workflow."
             ],
             "first_seen": "2026-08-04T09:00:00Z",
             "last_seen": "2026-08-05T09:00:00Z",
@@ -1063,8 +1063,8 @@
       "case": "test_migration_dry_run_validates_without_changing_the_root",
       "kind": "plan",
       "global_text": "# Legacy global lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T10:00:00Z\"\nrules:\n  - id: seed_service_boundary\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 4\n    usage_count: 12\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n      - Always test observable retry behavior.\n      - Never log token sk-abcdefghijklmnopqrstuvwxyz123456.\n```\n",
-      "project_text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_blogvault_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven BlogVault workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this BlogVault workflow.\n```\n",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "project_text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_acme_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven Acme workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this Acme workflow.\n```\n",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "clock": "2026-08-19T12:00:00Z",
       "result": {
         "seeds": [
@@ -1125,14 +1125,14 @@
             "suggested_surfaces": []
           },
           {
-            "id": "obs_ed3accf5d43cc2c56c0734a018c4a3b9259bc4ade20a8fe4e48ce8eb6b38e407",
+            "id": "obs_51b3f7849801d418e4863c947e7f9a8a51e7debcf5b6214ebf0af1a2ecf338f8",
             "captured_at": "2026-08-05T09:00:00Z",
             "source": "migration",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": null,
             "turn_key": "ab2be4457c4edb1785fe97a298c1806897a1d63f90ac618b8404df0ce6fca0fc",
-            "prompt_fingerprint": "339a648d4a6b8df203c70cf8f386cb2e09a3a66786197f8ee975e29d883a4050",
-            "safe_excerpt": "Again, avoid callbacks for this BlogVault workflow.",
+            "prompt_fingerprint": "70bccafd89193128c52937245e79da5565e54b37fe4f4743826ecf4806268aa5",
+            "safe_excerpt": "Again, avoid callbacks for this Acme workflow.",
             "signals": {
               "correction": true,
               "durable_language": true,
@@ -1146,7 +1146,7 @@
           "migration": "legacy_v1",
           "input_digests": [
             "5d8280dd995a11e64d5071d30968354833457a589c367b99577f567132765efd",
-            "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4"
+            "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9"
           ],
           "legacy_rules": {
             "global": 2,
@@ -1172,7 +1172,7 @@
         },
         "input_digests": [
           "5d8280dd995a11e64d5071d30968354833457a589c367b99577f567132765efd",
-          "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4"
+          "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9"
         ],
         "legacy_global_persona_files": [
           "architecture.md",
@@ -1238,14 +1238,14 @@
     {
       "case": "test_migration_failure_keeps_verified_backup_without_current_or_completion_state",
       "kind": "read",
-      "text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_blogvault_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven BlogVault workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this BlogVault workflow.\n```\n",
+      "text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_acme_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven Acme workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this Acme workflow.\n```\n",
       "scope": {
         "kind": "repository",
-        "repo_key": "blogvault-a1b2c3d4e5f6"
+        "repo_key": "acme-a1b2c3d4e5f6"
       },
       "accepted": true,
       "result": {
-        "digest": "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4",
+        "digest": "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9",
         "rules": [
           {
             "legacy_id": "seed_service_boundary_project",
@@ -1253,7 +1253,7 @@
             "source": "seed",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "architecture"
@@ -1271,7 +1271,7 @@
             "source": "feedback",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "testing"
@@ -1286,19 +1286,19 @@
             "legacy_usage_count": 7
           },
           {
-            "legacy_id": "feedback_blogvault_only",
-            "directive": "Avoid callback-driven BlogVault workflows.",
+            "legacy_id": "feedback_acme_only",
+            "directive": "Avoid callback-driven Acme workflows.",
             "source": "feedback",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "rails"
             ],
             "persona_file": "rails.md",
             "safe_examples": [
-              "Again, avoid callbacks for this BlogVault workflow."
+              "Again, avoid callbacks for this Acme workflow."
             ],
             "first_seen": "2026-08-04T09:00:00Z",
             "last_seen": "2026-08-05T09:00:00Z",
@@ -1313,8 +1313,8 @@
       "case": "test_migration_failure_keeps_verified_backup_without_current_or_completion_state",
       "kind": "plan",
       "global_text": "# Legacy global lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T10:00:00Z\"\nrules:\n  - id: seed_service_boundary\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 4\n    usage_count: 12\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n      - Always test observable retry behavior.\n      - Never log token sk-abcdefghijklmnopqrstuvwxyz123456.\n```\n",
-      "project_text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_blogvault_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven BlogVault workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this BlogVault workflow.\n```\n",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "project_text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_acme_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven Acme workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this Acme workflow.\n```\n",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "clock": "2026-08-19T12:00:00Z",
       "result": {
         "seeds": [
@@ -1375,14 +1375,14 @@
             "suggested_surfaces": []
           },
           {
-            "id": "obs_ed3accf5d43cc2c56c0734a018c4a3b9259bc4ade20a8fe4e48ce8eb6b38e407",
+            "id": "obs_51b3f7849801d418e4863c947e7f9a8a51e7debcf5b6214ebf0af1a2ecf338f8",
             "captured_at": "2026-08-05T09:00:00Z",
             "source": "migration",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": null,
             "turn_key": "ab2be4457c4edb1785fe97a298c1806897a1d63f90ac618b8404df0ce6fca0fc",
-            "prompt_fingerprint": "339a648d4a6b8df203c70cf8f386cb2e09a3a66786197f8ee975e29d883a4050",
-            "safe_excerpt": "Again, avoid callbacks for this BlogVault workflow.",
+            "prompt_fingerprint": "70bccafd89193128c52937245e79da5565e54b37fe4f4743826ecf4806268aa5",
+            "safe_excerpt": "Again, avoid callbacks for this Acme workflow.",
             "signals": {
               "correction": true,
               "durable_language": true,
@@ -1396,7 +1396,7 @@
           "migration": "legacy_v1",
           "input_digests": [
             "5d8280dd995a11e64d5071d30968354833457a589c367b99577f567132765efd",
-            "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4"
+            "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9"
           ],
           "legacy_rules": {
             "global": 2,
@@ -1422,7 +1422,7 @@
         },
         "input_digests": [
           "5d8280dd995a11e64d5071d30968354833457a589c367b99577f567132765efd",
-          "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4"
+          "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9"
         ],
         "legacy_global_persona_files": [
           "architecture.md",
@@ -1488,14 +1488,14 @@
     {
       "case": "test_migration_plan_deduplicates_seeds_and_real_examples_without_trusting_counts",
       "kind": "read",
-      "text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_blogvault_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven BlogVault workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this BlogVault workflow.\n```\n",
+      "text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_acme_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven Acme workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this Acme workflow.\n```\n",
       "scope": {
         "kind": "repository",
-        "repo_key": "blogvault-a1b2c3d4e5f6"
+        "repo_key": "acme-a1b2c3d4e5f6"
       },
       "accepted": true,
       "result": {
-        "digest": "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4",
+        "digest": "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9",
         "rules": [
           {
             "legacy_id": "seed_service_boundary_project",
@@ -1503,7 +1503,7 @@
             "source": "seed",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "architecture"
@@ -1521,7 +1521,7 @@
             "source": "feedback",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "testing"
@@ -1536,19 +1536,19 @@
             "legacy_usage_count": 7
           },
           {
-            "legacy_id": "feedback_blogvault_only",
-            "directive": "Avoid callback-driven BlogVault workflows.",
+            "legacy_id": "feedback_acme_only",
+            "directive": "Avoid callback-driven Acme workflows.",
             "source": "feedback",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "rails"
             ],
             "persona_file": "rails.md",
             "safe_examples": [
-              "Again, avoid callbacks for this BlogVault workflow."
+              "Again, avoid callbacks for this Acme workflow."
             ],
             "first_seen": "2026-08-04T09:00:00Z",
             "last_seen": "2026-08-05T09:00:00Z",
@@ -1563,8 +1563,8 @@
       "case": "test_migration_plan_deduplicates_seeds_and_real_examples_without_trusting_counts",
       "kind": "plan",
       "global_text": "# Legacy global lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T10:00:00Z\"\nrules:\n  - id: seed_service_boundary\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 4\n    usage_count: 12\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n      - Always test observable retry behavior.\n      - Never log token sk-abcdefghijklmnopqrstuvwxyz123456.\n```\n",
-      "project_text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_blogvault_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven BlogVault workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this BlogVault workflow.\n```\n",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "project_text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_acme_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven Acme workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this Acme workflow.\n```\n",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "clock": "2026-08-19T12:00:00Z",
       "result": {
         "seeds": [
@@ -1625,14 +1625,14 @@
             "suggested_surfaces": []
           },
           {
-            "id": "obs_ed3accf5d43cc2c56c0734a018c4a3b9259bc4ade20a8fe4e48ce8eb6b38e407",
+            "id": "obs_51b3f7849801d418e4863c947e7f9a8a51e7debcf5b6214ebf0af1a2ecf338f8",
             "captured_at": "2026-08-05T09:00:00Z",
             "source": "migration",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": null,
             "turn_key": "ab2be4457c4edb1785fe97a298c1806897a1d63f90ac618b8404df0ce6fca0fc",
-            "prompt_fingerprint": "339a648d4a6b8df203c70cf8f386cb2e09a3a66786197f8ee975e29d883a4050",
-            "safe_excerpt": "Again, avoid callbacks for this BlogVault workflow.",
+            "prompt_fingerprint": "70bccafd89193128c52937245e79da5565e54b37fe4f4743826ecf4806268aa5",
+            "safe_excerpt": "Again, avoid callbacks for this Acme workflow.",
             "signals": {
               "correction": true,
               "durable_language": true,
@@ -1646,7 +1646,7 @@
           "migration": "legacy_v1",
           "input_digests": [
             "5d8280dd995a11e64d5071d30968354833457a589c367b99577f567132765efd",
-            "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4"
+            "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9"
           ],
           "legacy_rules": {
             "global": 2,
@@ -1672,7 +1672,7 @@
         },
         "input_digests": [
           "5d8280dd995a11e64d5071d30968354833457a589c367b99577f567132765efd",
-          "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4"
+          "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9"
         ],
         "legacy_global_persona_files": [
           "architecture.md",
@@ -1738,14 +1738,14 @@
     {
       "case": "test_migration_retry_after_post_swap_audit_failure_excludes_processed_observations",
       "kind": "read",
-      "text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_blogvault_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven BlogVault workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this BlogVault workflow.\n```\n",
+      "text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_acme_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven Acme workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this Acme workflow.\n```\n",
       "scope": {
         "kind": "repository",
-        "repo_key": "blogvault-a1b2c3d4e5f6"
+        "repo_key": "acme-a1b2c3d4e5f6"
       },
       "accepted": true,
       "result": {
-        "digest": "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4",
+        "digest": "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9",
         "rules": [
           {
             "legacy_id": "seed_service_boundary_project",
@@ -1753,7 +1753,7 @@
             "source": "seed",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "architecture"
@@ -1771,7 +1771,7 @@
             "source": "feedback",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "testing"
@@ -1786,19 +1786,19 @@
             "legacy_usage_count": 7
           },
           {
-            "legacy_id": "feedback_blogvault_only",
-            "directive": "Avoid callback-driven BlogVault workflows.",
+            "legacy_id": "feedback_acme_only",
+            "directive": "Avoid callback-driven Acme workflows.",
             "source": "feedback",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "rails"
             ],
             "persona_file": "rails.md",
             "safe_examples": [
-              "Again, avoid callbacks for this BlogVault workflow."
+              "Again, avoid callbacks for this Acme workflow."
             ],
             "first_seen": "2026-08-04T09:00:00Z",
             "last_seen": "2026-08-05T09:00:00Z",
@@ -1813,8 +1813,8 @@
       "case": "test_migration_retry_after_post_swap_audit_failure_excludes_processed_observations",
       "kind": "plan",
       "global_text": "# Legacy global lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T10:00:00Z\"\nrules:\n  - id: seed_service_boundary\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 4\n    usage_count: 12\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n      - Always test observable retry behavior.\n      - Never log token sk-abcdefghijklmnopqrstuvwxyz123456.\n```\n",
-      "project_text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_blogvault_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven BlogVault workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this BlogVault workflow.\n```\n",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "project_text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_acme_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven Acme workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this Acme workflow.\n```\n",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "clock": "2026-08-19T12:00:00Z",
       "result": {
         "seeds": [
@@ -1875,14 +1875,14 @@
             "suggested_surfaces": []
           },
           {
-            "id": "obs_ed3accf5d43cc2c56c0734a018c4a3b9259bc4ade20a8fe4e48ce8eb6b38e407",
+            "id": "obs_51b3f7849801d418e4863c947e7f9a8a51e7debcf5b6214ebf0af1a2ecf338f8",
             "captured_at": "2026-08-05T09:00:00Z",
             "source": "migration",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": null,
             "turn_key": "ab2be4457c4edb1785fe97a298c1806897a1d63f90ac618b8404df0ce6fca0fc",
-            "prompt_fingerprint": "339a648d4a6b8df203c70cf8f386cb2e09a3a66786197f8ee975e29d883a4050",
-            "safe_excerpt": "Again, avoid callbacks for this BlogVault workflow.",
+            "prompt_fingerprint": "70bccafd89193128c52937245e79da5565e54b37fe4f4743826ecf4806268aa5",
+            "safe_excerpt": "Again, avoid callbacks for this Acme workflow.",
             "signals": {
               "correction": true,
               "durable_language": true,
@@ -1896,7 +1896,7 @@
           "migration": "legacy_v1",
           "input_digests": [
             "5d8280dd995a11e64d5071d30968354833457a589c367b99577f567132765efd",
-            "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4"
+            "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9"
           ],
           "legacy_rules": {
             "global": 2,
@@ -1922,7 +1922,7 @@
         },
         "input_digests": [
           "5d8280dd995a11e64d5071d30968354833457a589c367b99577f567132765efd",
-          "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4"
+          "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9"
         ],
         "legacy_global_persona_files": [
           "architecture.md",
@@ -1988,14 +1988,14 @@
     {
       "case": "test_migration_retry_after_post_swap_audit_failure_excludes_processed_observations",
       "kind": "read",
-      "text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_blogvault_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven BlogVault workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this BlogVault workflow.\n```\n",
+      "text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_acme_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven Acme workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this Acme workflow.\n```\n",
       "scope": {
         "kind": "repository",
-        "repo_key": "blogvault-a1b2c3d4e5f6"
+        "repo_key": "acme-a1b2c3d4e5f6"
       },
       "accepted": true,
       "result": {
-        "digest": "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4",
+        "digest": "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9",
         "rules": [
           {
             "legacy_id": "seed_service_boundary_project",
@@ -2003,7 +2003,7 @@
             "source": "seed",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "architecture"
@@ -2021,7 +2021,7 @@
             "source": "feedback",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "testing"
@@ -2036,19 +2036,19 @@
             "legacy_usage_count": 7
           },
           {
-            "legacy_id": "feedback_blogvault_only",
-            "directive": "Avoid callback-driven BlogVault workflows.",
+            "legacy_id": "feedback_acme_only",
+            "directive": "Avoid callback-driven Acme workflows.",
             "source": "feedback",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "rails"
             ],
             "persona_file": "rails.md",
             "safe_examples": [
-              "Again, avoid callbacks for this BlogVault workflow."
+              "Again, avoid callbacks for this Acme workflow."
             ],
             "first_seen": "2026-08-04T09:00:00Z",
             "last_seen": "2026-08-05T09:00:00Z",
@@ -2063,8 +2063,8 @@
       "case": "test_migration_retry_after_post_swap_audit_failure_excludes_processed_observations",
       "kind": "plan",
       "global_text": "# Legacy global lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T10:00:00Z\"\nrules:\n  - id: seed_service_boundary\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 4\n    usage_count: 12\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n      - Always test observable retry behavior.\n      - Never log token sk-abcdefghijklmnopqrstuvwxyz123456.\n```\n",
-      "project_text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_blogvault_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven BlogVault workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this BlogVault workflow.\n```\n",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "project_text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_acme_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven Acme workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this Acme workflow.\n```\n",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "clock": "2026-08-19T12:00:00Z",
       "result": {
         "seeds": [
@@ -2125,14 +2125,14 @@
             "suggested_surfaces": []
           },
           {
-            "id": "obs_ed3accf5d43cc2c56c0734a018c4a3b9259bc4ade20a8fe4e48ce8eb6b38e407",
+            "id": "obs_51b3f7849801d418e4863c947e7f9a8a51e7debcf5b6214ebf0af1a2ecf338f8",
             "captured_at": "2026-08-05T09:00:00Z",
             "source": "migration",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": null,
             "turn_key": "ab2be4457c4edb1785fe97a298c1806897a1d63f90ac618b8404df0ce6fca0fc",
-            "prompt_fingerprint": "339a648d4a6b8df203c70cf8f386cb2e09a3a66786197f8ee975e29d883a4050",
-            "safe_excerpt": "Again, avoid callbacks for this BlogVault workflow.",
+            "prompt_fingerprint": "70bccafd89193128c52937245e79da5565e54b37fe4f4743826ecf4806268aa5",
+            "safe_excerpt": "Again, avoid callbacks for this Acme workflow.",
             "signals": {
               "correction": true,
               "durable_language": true,
@@ -2146,7 +2146,7 @@
           "migration": "legacy_v1",
           "input_digests": [
             "5d8280dd995a11e64d5071d30968354833457a589c367b99577f567132765efd",
-            "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4"
+            "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9"
           ],
           "legacy_rules": {
             "global": 2,
@@ -2172,7 +2172,7 @@
         },
         "input_digests": [
           "5d8280dd995a11e64d5071d30968354833457a589c367b99577f567132765efd",
-          "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4"
+          "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9"
         ],
         "legacy_global_persona_files": [
           "architecture.md",
@@ -2238,14 +2238,14 @@
     {
       "case": "test_migration_retry_reuses_the_verified_backup_after_model_failure",
       "kind": "read",
-      "text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_blogvault_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven BlogVault workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this BlogVault workflow.\n```\n",
+      "text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_acme_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven Acme workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this Acme workflow.\n```\n",
       "scope": {
         "kind": "repository",
-        "repo_key": "blogvault-a1b2c3d4e5f6"
+        "repo_key": "acme-a1b2c3d4e5f6"
       },
       "accepted": true,
       "result": {
-        "digest": "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4",
+        "digest": "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9",
         "rules": [
           {
             "legacy_id": "seed_service_boundary_project",
@@ -2253,7 +2253,7 @@
             "source": "seed",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "architecture"
@@ -2271,7 +2271,7 @@
             "source": "feedback",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "testing"
@@ -2286,19 +2286,19 @@
             "legacy_usage_count": 7
           },
           {
-            "legacy_id": "feedback_blogvault_only",
-            "directive": "Avoid callback-driven BlogVault workflows.",
+            "legacy_id": "feedback_acme_only",
+            "directive": "Avoid callback-driven Acme workflows.",
             "source": "feedback",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "rails"
             ],
             "persona_file": "rails.md",
             "safe_examples": [
-              "Again, avoid callbacks for this BlogVault workflow."
+              "Again, avoid callbacks for this Acme workflow."
             ],
             "first_seen": "2026-08-04T09:00:00Z",
             "last_seen": "2026-08-05T09:00:00Z",
@@ -2313,8 +2313,8 @@
       "case": "test_migration_retry_reuses_the_verified_backup_after_model_failure",
       "kind": "plan",
       "global_text": "# Legacy global lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T10:00:00Z\"\nrules:\n  - id: seed_service_boundary\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 4\n    usage_count: 12\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n      - Always test observable retry behavior.\n      - Never log token sk-abcdefghijklmnopqrstuvwxyz123456.\n```\n",
-      "project_text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_blogvault_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven BlogVault workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this BlogVault workflow.\n```\n",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "project_text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_acme_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven Acme workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this Acme workflow.\n```\n",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "clock": "2026-08-19T12:00:00Z",
       "result": {
         "seeds": [
@@ -2375,14 +2375,14 @@
             "suggested_surfaces": []
           },
           {
-            "id": "obs_ed3accf5d43cc2c56c0734a018c4a3b9259bc4ade20a8fe4e48ce8eb6b38e407",
+            "id": "obs_51b3f7849801d418e4863c947e7f9a8a51e7debcf5b6214ebf0af1a2ecf338f8",
             "captured_at": "2026-08-05T09:00:00Z",
             "source": "migration",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": null,
             "turn_key": "ab2be4457c4edb1785fe97a298c1806897a1d63f90ac618b8404df0ce6fca0fc",
-            "prompt_fingerprint": "339a648d4a6b8df203c70cf8f386cb2e09a3a66786197f8ee975e29d883a4050",
-            "safe_excerpt": "Again, avoid callbacks for this BlogVault workflow.",
+            "prompt_fingerprint": "70bccafd89193128c52937245e79da5565e54b37fe4f4743826ecf4806268aa5",
+            "safe_excerpt": "Again, avoid callbacks for this Acme workflow.",
             "signals": {
               "correction": true,
               "durable_language": true,
@@ -2396,7 +2396,7 @@
           "migration": "legacy_v1",
           "input_digests": [
             "5d8280dd995a11e64d5071d30968354833457a589c367b99577f567132765efd",
-            "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4"
+            "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9"
           ],
           "legacy_rules": {
             "global": 2,
@@ -2422,7 +2422,7 @@
         },
         "input_digests": [
           "5d8280dd995a11e64d5071d30968354833457a589c367b99577f567132765efd",
-          "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4"
+          "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9"
         ],
         "legacy_global_persona_files": [
           "architecture.md",
@@ -2488,14 +2488,14 @@
     {
       "case": "test_migration_retry_reuses_the_verified_backup_after_model_failure",
       "kind": "read",
-      "text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_blogvault_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven BlogVault workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this BlogVault workflow.\n```\n",
+      "text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_acme_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven Acme workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this Acme workflow.\n```\n",
       "scope": {
         "kind": "repository",
-        "repo_key": "blogvault-a1b2c3d4e5f6"
+        "repo_key": "acme-a1b2c3d4e5f6"
       },
       "accepted": true,
       "result": {
-        "digest": "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4",
+        "digest": "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9",
         "rules": [
           {
             "legacy_id": "seed_service_boundary_project",
@@ -2503,7 +2503,7 @@
             "source": "seed",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "architecture"
@@ -2521,7 +2521,7 @@
             "source": "feedback",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "testing"
@@ -2536,19 +2536,19 @@
             "legacy_usage_count": 7
           },
           {
-            "legacy_id": "feedback_blogvault_only",
-            "directive": "Avoid callback-driven BlogVault workflows.",
+            "legacy_id": "feedback_acme_only",
+            "directive": "Avoid callback-driven Acme workflows.",
             "source": "feedback",
             "scope": {
               "kind": "repository",
-              "repo_key": "blogvault-a1b2c3d4e5f6"
+              "repo_key": "acme-a1b2c3d4e5f6"
             },
             "surfaces": [
               "rails"
             ],
             "persona_file": "rails.md",
             "safe_examples": [
-              "Again, avoid callbacks for this BlogVault workflow."
+              "Again, avoid callbacks for this Acme workflow."
             ],
             "first_seen": "2026-08-04T09:00:00Z",
             "last_seen": "2026-08-05T09:00:00Z",
@@ -2563,8 +2563,8 @@
       "case": "test_migration_retry_reuses_the_verified_backup_after_model_failure",
       "kind": "plan",
       "global_text": "# Legacy global lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T10:00:00Z\"\nrules:\n  - id: seed_service_boundary\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 4\n    usage_count: 12\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n      - Always test observable retry behavior.\n      - Never log token sk-abcdefghijklmnopqrstuvwxyz123456.\n```\n",
-      "project_text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_blogvault_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven BlogVault workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this BlogVault workflow.\n```\n",
-      "repo_key": "blogvault-a1b2c3d4e5f6",
+      "project_text": "# Legacy project lessons\n\n```yaml\nversion: 1\nupdated_at: \"2026-08-18T11:00:00Z\"\nrules:\n  - id: seed_service_boundary_project\n    category: architecture\n    persona_file: architecture.md\n    description: Prefer explicit service boundaries.\n    confidence: 5\n    usage_count: 5\n    first_seen: \"2026-07-01T09:00:00Z\"\n    last_seen: \"2026-08-01T09:00:00Z\"\n    status: persona\n    source: seed\n    raw_examples: []\n  - id: feedback_retry_project\n    category: testing\n    persona_file: testing.md\n    description: Keep retries idempotent.\n    confidence: 3\n    usage_count: 7\n    first_seen: \"2026-08-02T09:00:00Z\"\n    last_seen: \"2026-08-03T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, keep retries idempotent.\n  - id: feedback_acme_only\n    category: rails\n    persona_file: rails.md\n    description: Avoid callback-driven Acme workflows.\n    confidence: 2\n    usage_count: 3\n    first_seen: \"2026-08-04T09:00:00Z\"\n    last_seen: \"2026-08-05T09:00:00Z\"\n    status: lesson\n    source: feedback\n    raw_examples:\n      - Again, avoid callbacks for this Acme workflow.\n```\n",
+      "repo_key": "acme-a1b2c3d4e5f6",
       "clock": "2026-08-19T12:00:00Z",
       "result": {
         "seeds": [
@@ -2625,14 +2625,14 @@
             "suggested_surfaces": []
           },
           {
-            "id": "obs_ed3accf5d43cc2c56c0734a018c4a3b9259bc4ade20a8fe4e48ce8eb6b38e407",
+            "id": "obs_51b3f7849801d418e4863c947e7f9a8a51e7debcf5b6214ebf0af1a2ecf338f8",
             "captured_at": "2026-08-05T09:00:00Z",
             "source": "migration",
-            "repo_key": "blogvault-a1b2c3d4e5f6",
+            "repo_key": "acme-a1b2c3d4e5f6",
             "session_key": null,
             "turn_key": "ab2be4457c4edb1785fe97a298c1806897a1d63f90ac618b8404df0ce6fca0fc",
-            "prompt_fingerprint": "339a648d4a6b8df203c70cf8f386cb2e09a3a66786197f8ee975e29d883a4050",
-            "safe_excerpt": "Again, avoid callbacks for this BlogVault workflow.",
+            "prompt_fingerprint": "70bccafd89193128c52937245e79da5565e54b37fe4f4743826ecf4806268aa5",
+            "safe_excerpt": "Again, avoid callbacks for this Acme workflow.",
             "signals": {
               "correction": true,
               "durable_language": true,
@@ -2646,7 +2646,7 @@
           "migration": "legacy_v1",
           "input_digests": [
             "5d8280dd995a11e64d5071d30968354833457a589c367b99577f567132765efd",
-            "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4"
+            "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9"
           ],
           "legacy_rules": {
             "global": 2,
@@ -2672,7 +2672,7 @@
         },
         "input_digests": [
           "5d8280dd995a11e64d5071d30968354833457a589c367b99577f567132765efd",
-          "644c5ae54e662e1f7816288adbae565934c01c655e63a0ea629e77792731bbd4"
+          "f74578446636cbcdf934cd7845d7ffe7ba726e53f19ca322d33a35ed532a91e9"
         ],
         "legacy_global_persona_files": [
           "architecture.md",

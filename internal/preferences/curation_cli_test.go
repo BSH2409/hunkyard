@@ -68,7 +68,7 @@ func TestCurationCLI(t *testing.T) {
 		exact     bool           // the output has no other keys
 	}{
 		{name: "list on an empty root", emptyRoot: true, args: []string{"list", "--json"}, want: map[string]any{"rules": []any{}, "observations": []any{}}},
-		{name: "list", args: []string{"list"}, want: map[string]any{"repositories": []any{"blogvault-a1b2c3d4e5f6"}}},
+		{name: "list", args: []string{"list"}, want: map[string]any{"repositories": []any{"acme-a1b2c3d4e5f6"}}},
 		{name: "accept", args: []string{"accept", "$candidate", "--json"}, want: map[string]any{"status": "success", "action": "accepted", "rule_id": "$candidate"}},
 		{name: "pin", args: []string{"pin", "$candidate"}, want: map[string]any{"status": "success", "action": "pinned", "rule_id": "$candidate"}},
 		{name: "unpin", args: []string{"unpin", "$pinned"}, want: map[string]any{"status": "success", "action": "unpinned", "rule_id": "$pinned"}},

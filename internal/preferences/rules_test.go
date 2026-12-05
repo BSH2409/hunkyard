@@ -9,7 +9,7 @@ import (
 func ruleFixture(scope string) rule {
 	var repo any
 	if scope == "repository" {
-		repo = "blogvault-a1b2c3d4e5f6"
+		repo = "acme-a1b2c3d4e5f6"
 	}
 	return rule{"id": "rule-1", "directive": "Prefer early returns over nested conditionals.", "scope": map[string]any{"kind": scope, "repo_key": repo}, "surfaces": []string{"ruby"}, "origin": "inferred", "status": "candidate", "observations": []any{}, "evidence": map[string]any{"observation_count": 0, "session_count": 0, "repository_count": 0, "explicit_count": 0}, "examples": []string{}, "created_at": "2026-08-19T12:00:00Z", "updated_at": "2026-08-19T12:00:00Z"}
 }
