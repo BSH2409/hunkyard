@@ -17,6 +17,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/preferences"
 	"github.com/BSH2409/hunkyard/internal/session"
 	"github.com/BSH2409/hunkyard/internal/strictjson"
+	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
 func (s *Server) feedbackStore() (*feedback.Store, error) {
@@ -191,6 +192,7 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	writeJSONComplete(w, response)
 	encoded, _ := json.Marshal(response)
 	sess.Notify(SSEEvent{Type: "finish", Content: string(encoded)})
+	s.recordFinish(sess, request.Disposition == "approve")
 }
 
 //nolint:gocyclo // The HTTP boundary validates the complete publication or bounded waiter before acting.
@@ -213,6 +215,7 @@ func (s *Server) handleFeedbackAwait(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "cannot open feedback store", 500)
 		return
 	}
+	started := time.Now()
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	sess := s.session.Load()
@@ -250,6 +253,7 @@ func (s *Server) handleFeedbackAwait(w http.ResponseWriter, r *http.Request) {
 				selected[batch.ID] = refs
 			}
 			writeJSON(w, map[string]any{"status": "published", "session_id": s.ownerReviewID, "batches": batches, "selected_skills": selected, "blocked_skills": blocked})
+			s.recordFeedback("await", batchComments(batches), started)
 			return
 		}
 		select {
@@ -281,11 +285,22 @@ func (s *Server) handleFeedbackAck(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "cannot open feedback store", 500)
 		return
 	}
+	items := 0
+	if telemetry.Enabled() {
+		if pending, err := store.Pending(); err == nil {
+			for _, batch := range pending {
+				if batch.ID == request.BatchID {
+					items = len(batch.Comments)
+				}
+			}
+		}
+	}
 	if err := store.Ack(request.BatchID); err != nil {
 		http.Error(w, err.Error(), 400)
 		return
 	}
 	writeJSON(w, map[string]string{"status": "acknowledged"})
+	s.recordFeedback("ack", items, time.Time{})
 }
 
 func (s *Server) handleFeedbackRound(w http.ResponseWriter, r *http.Request) {
@@ -321,6 +336,7 @@ func (s *Server) handleFeedbackRound(w http.ResponseWriter, r *http.Request) {
 		sess.SetAwaitingFirstReview(false)
 		sess.SignalRoundComplete()
 		sess.SetWaitingForAgent(false)
+		s.recordReview(sess, "round_ready", false)
 	}
 	writeJSON(w, map[string]string{"status": "reviewing"})
 }
@@ -425,6 +441,9 @@ func (s *Server) handleFeedbackLearn(w http.ResponseWriter, r *http.Request) {
 		notification = "Preference classification needs attention in the launching CLI."
 	}
 	sess.Notify(SSEEvent{Type: "preferences-updated", Content: notification})
+	if err == nil {
+		s.recordFeedback("learn", len(request.Decisions), time.Time{})
+	}
 }
 
 const reviewerEditLineCap = 40

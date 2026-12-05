@@ -57,6 +57,7 @@ func (s *Server) pauseIfIdle(idle time.Duration, now time.Time) bool {
 	} else if err := session.RecordPausedReview(sess.SessionKey, s.reviewPath); err != nil {
 		log.Printf("Warning: could not record where the paused review lives: %v", err)
 	}
+	s.recordReview(sess, "pause", false)
 	if s.stopDaemon != nil {
 		s.stopDaemon()
 	}

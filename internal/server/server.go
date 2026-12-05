@@ -502,6 +502,7 @@ func (s *Server) SetSession(session *Session) {
 		session.MarkSessionStarted()
 	}
 	s.session.Store(session)
+	s.recordSessionStart(session)
 }
 
 // SetPRInfo updates the PR metadata after the session is already ready.
@@ -1894,6 +1895,7 @@ func (s *Server) handleRoundComplete(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sess.SignalRoundComplete()
+	s.recordReview(sess, "round_ready", false)
 	writeJSON(w, map[string]string{"status": "ok"})
 }
 
@@ -2023,7 +2025,7 @@ func (s *Server) handleFinish(w http.ResponseWriter, r *http.Request) {
 		session.RecordSessionStats(sess, s.author, s.sessionStartedAt, true)
 		s.statsRecorded = true
 	}
-
+	s.recordFinish(sess, approved)
 }
 
 // buildSessionStats returns duration/files/comments for the current session,
