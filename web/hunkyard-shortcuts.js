@@ -41,14 +41,6 @@
       { id: 'scope_staged', binding: 'Shift+3', action: 'Switch to staged changes', mode: 'vcs mode', modes: CODE_REVIEW_ONLY },
       { id: 'scope_unstaged', binding: 'Shift+4', action: 'Switch to unstaged changes', mode: 'vcs mode', modes: CODE_REVIEW_ONLY },
     ]},
-    { label: 'Story', section: 'review', shortcuts: [
-      { id: 'story_next', binding: 'Shift+J', action: 'Next story chapter', mode: 'story mode', modes: CODE_REVIEW_ONLY },
-      { id: 'story_previous', binding: 'Shift+K', action: 'Previous story chapter', mode: 'story mode', modes: CODE_REVIEW_ONLY },
-      { id: 'story_prologue', binding: 'Shift+O', action: 'Story prologue', mode: 'story mode', modes: CODE_REVIEW_ONLY },
-      { id: 'story_support', binding: 'Shift+S', action: 'Story support', mode: 'story mode', modes: CODE_REVIEW_ONLY },
-      { binding: '1–9', action: 'Jump to story chapter', mode: 'story mode', modes: CODE_REVIEW_ONLY, fixed: true },
-      { id: 'story_toggle_list', binding: '\\', action: 'Toggle sidebar (story chapter list)', mode: 'story mode', modes: CODE_REVIEW_ONLY },
-    ]},
     { label: 'Live', section: 'live', shortcuts: [
       { id: 'toggle_pin_mode', binding: 'p', action: 'Toggle pin mode', modes: LIVE_ONLY },
       { id: 'toggle_area_mode', binding: 'a', action: 'Toggle area selection', modes: LIVE_ONLY },
@@ -59,7 +51,7 @@
       { id: 'toggle_live_markers', binding: 'm', action: 'Show or hide markers', modes: LIVE_ONLY },
     ]},
     { label: 'View', section: 'general', shortcuts: [
-      { id: 'toggle_file_tree', binding: 'b', action: 'Toggle sidebar (file tree / story chapters)', modes: CODE_REVIEW_ONLY },
+      { id: 'toggle_file_tree', binding: 'b', action: 'Toggle file tree', modes: CODE_REVIEW_ONLY },
       { id: 'toggle_comments', binding: 'Shift+C', action: 'Toggle comments panel', modes: BOTH },
       { id: 'toggle_toc', binding: 't', action: 'Toggle table of contents', mode: 'file mode', modes: CODE_REVIEW_ONLY },
       { id: 'toggle_resolved', binding: 'h', action: 'Toggle hide resolved', modes: CODE_REVIEW_ONLY },
@@ -82,7 +74,7 @@
   }
 
   function isReservedBinding(binding) {
-    if (['Esc', 'Tab', 'Enter', '1', '2', '3', '4', '5', '6', '7', '8', '9'].indexOf(binding) !== -1) return true;
+    if (['Esc', 'Tab', 'Enter'].indexOf(binding) !== -1) return true;
     var parts = binding ? binding.split('+') : [];
     return parts[parts.length - 1] === '/' && parts.indexOf('Shift') !== -1 ||
       parts[parts.length - 1] === 'Enter' && (parts.indexOf('Ctrl') !== -1 || parts.indexOf('Meta') !== -1);

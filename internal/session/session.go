@@ -493,10 +493,6 @@ type Session struct {
 
 	reviewComments []Comment
 
-	// story is the loaded narrative from review.json (nil unless `hunkyard story`
-	// ingested one). Read/write under s.mu; surfaced via GetSessionInfo.
-	story *Story
-
 	// roundBusy is set while a round transition is applied (pause.go).
 	roundBusy atomic.Bool
 	// gitWatchTicks counts the git watcher's ticks; a count of 2 means the
@@ -635,13 +631,6 @@ type HunkyardJSON struct {
 	// Empty for code reviews.
 	Origin string `json:"origin,omitempty"`
 
-	// Story is the optional LLM-authored narrative grouping of diff hunks into
-	// chapters. Nil unless `hunkyard story` has ingested one. Preserved across the
-	// daemon's read-merge-modify write cycle by being a field on HunkyardJSON (see
-	// buildHunkyardJSON): as long as the field exists here, an externally-set story
-	// survives the debounced writes.
-	Story *Story `json:"story,omitempty"`
-
 	// ToolMarks holds line marks imported by `hunkyard annotate`, keyed by
 	// tool name (for example uncovered changed lines from a coverage run).
 	ToolMarks map[string]ToolMarks `json:"tool_marks,omitempty"`
@@ -679,68 +668,6 @@ func ReplaceGitHubRemoteDeletes(cj *HunkyardJSON, replacement []RemoteRef) {
 	cj.PendingRemoteDeletes = kept
 }
 
-// Story is the LLM-authored narrative for a review: a prologue, an ordered set
-// of chapters grouping diff hunks by theme, and a second-class Support bucket
-// for mechanical/ignored/back-filled hunks. It is an explainer, not a reviewer.
-type Story struct {
-	Version          int                 `json:"version"`                     // 1
-	GeneratedAt      string              `json:"generated_at,omitempty"`      // RFC3339 timestamp
-	Agent            string              `json:"agent,omitempty"`             // e.g. "claude-sonnet-4-6"
-	BaseSHA          string              `json:"base_sha,omitempty"`          // diff scope snapshot, set at prep time
-	HeadSHA          string              `json:"head_sha,omitempty"`          // empty for working-tree scopes
-	ScopeFingerprint string              `json:"scope_fingerprint,omitempty"` // sha256 over sorted prep hunk ids+headers; detects working-tree drift
-	Prologue         *StoryPrologue      `json:"prologue,omitempty"`
-	Chapters         []StoryChapter      `json:"chapters"`           // array order IS display order
-	Support          []StorySupportEntry `json:"support,omitempty"`  // second-class bucket for mechanical hunks
-	Coverage         *StoryCoverage      `json:"coverage,omitempty"` // post-validation report
-}
-
-// StoryPrologue is the story's opening overview. Guard rails: it is an
-// explainer, so there is deliberately no verdict field.
-type StoryPrologue struct {
-	Title      string   `json:"title,omitempty"`       // <= 48 chars
-	Overview   string   `json:"overview,omitempty"`    // 1-3 sentences
-	KeyChanges []string `json:"key_changes,omitempty"` // concise bullets
-	Risks      []string `json:"risks,omitempty"`       // concise bullets
-	Diagram    string   `json:"diagram,omitempty"`     // Mermaid or empty
-}
-
-// StoryChapter is one thematic grouping of hunks. Chapters array position is
-// the canonical display order — there is intentionally no Order field.
-type StoryChapter struct {
-	ID       string         `json:"id"`                // "ch1"
-	Title    string         `json:"title"`             // <= 48 chars
-	Summary  string         `json:"summary,omitempty"` // one-liner; must stand alone
-	HunkRefs []StoryHunkRef `json:"hunk_refs"`
-	Diagram  string         `json:"diagram,omitempty"` // Mermaid, mostly empty
-}
-
-// StoryHunkRef points at a diff hunk by (file_path, old_start). old_start is 0
-// for new files (stage-cli convention).
-type StoryHunkRef struct {
-	FilePath string `json:"file_path"`
-	OldStart int    `json:"old_start"` // 0 for new files
-}
-
-// StorySupportEntry is a group of hunks the story treats as second-class:
-// mechanical churn, ignored files, or auto-repaired omissions. Reason explains
-// why (free text, or the sentinels "auto-repaired" / "ignored" / "stub").
-type StorySupportEntry struct {
-	HunkRefs []StoryHunkRef `json:"hunk_refs"`
-	Reason   string         `json:"reason"`
-}
-
-// StoryCoverage is the post-validation report. OK is true only when the story
-// saved with zero repairs; saved-with-repairs is ok:false, auto_repaired:true.
-type StoryCoverage struct {
-	OK           bool     `json:"ok"`
-	Indexed      int      `json:"indexed"` // total hunks in diff
-	Placed       int      `json:"placed"`
-	Missing      []string `json:"missing,omitempty"` // human "(file, oldStart)" ids
-	Duplicated   []string `json:"duplicated,omitempty"`
-	AutoRepaired bool     `json:"auto_repaired,omitempty"` // back-fill into Support triggered
-}
-
 // HunkyardJSONFile is the per-file section in review files.
 type HunkyardJSONFile struct {
 	Status   string    `json:"status"`
@@ -768,17 +695,10 @@ func populateLazyFile(fe *FileEntry, fc vcs.FileChange, numstats map[string]vcs.
 	}
 }
 
-// eagerBatchedHunks diffs the files a review loads eagerly (the first
-// lazyFileThreshold of a large change set) in one batched call. It returns
-// nil when the backend cannot batch or the batch fails (for example a
-// filtered path), and callers then diff file by file.
-func eagerBatchedHunks(v vcs.VCS, root, baseRef string, changes []vcs.FileChange) map[string][]vcs.DiffHunk {
+func batchedWorkingTreeHunks(v vcs.VCS, root, baseRef string, changes []vcs.FileChange) map[string][]vcs.DiffHunk {
 	bd, ok := v.(vcs.BatchDiffer)
 	if !ok || len(changes) == 0 {
 		return nil
-	}
-	if len(changes) > lazyFileThreshold {
-		changes = changes[:lazyFileThreshold]
 	}
 	base := baseRef
 	if base == "" {
@@ -792,7 +712,7 @@ func eagerBatchedHunks(v vcs.VCS, root, baseRef string, changes []vcs.FileChange
 }
 
 // populateEagerFile reads content and computes diffs for a file loaded at startup.
-// batched holds hunks from eagerBatchedHunks; when it is nil the file is
+// batched holds hunks from batchedWorkingTreeHunks; when it is nil the file is
 // diffed on its own through vc (nil falls back to the git package functions).
 func populateEagerFile(fe *FileEntry, fc vcs.FileChange, baseRef, root string, vc vcs.VCS, batched map[string][]vcs.DiffHunk) bool {
 	if fc.Status != "deleted" {
@@ -863,7 +783,7 @@ func detectVCSChangesAndScopes(vc vcs.VCS, root string, ignorePatterns []string)
 		if baseRef != "" {
 			changes, err = vc.ChangedFilesFromBaseInDir(baseRef, root)
 		} else {
-			changes, err = vc.ChangedFilesOnDefaultInDir(root)
+			changes, err = vc.WorkingTreeChangesAgainstHEAD(root)
 		}
 	}
 	if err != nil {
@@ -879,7 +799,7 @@ func detectVCSChangesAndScopes(vc vcs.VCS, root string, ignorePatterns []string)
 
 // resolveSessionStartBaseRef pins BaseRef to HEAD when reviewing on the default
 // branch. Without this, committing during a multi-round review clears the file
-// list on round-complete because ChangedFilesOnDefaultInDir only diffs the
+// list on round-complete because WorkingTreeChangesAgainstHEAD only diffs the
 // working tree against the current HEAD.
 func resolveSessionStartBaseRef(v vcs.VCS, branch, resolvedBase, baseRef, repoRoot string) (string, error) {
 	if baseRef != "" || branch != resolvedBase {
@@ -902,7 +822,7 @@ func changedFilesForSession(v vcs.VCS, baseRef, repoRoot string) ([]vcs.FileChan
 	if baseRef != "" {
 		return v.ChangedFilesFromBaseInDir(baseRef, repoRoot)
 	}
-	return v.ChangedFilesOnDefaultInDir(repoRoot)
+	return v.WorkingTreeChangesAgainstHEAD(repoRoot)
 }
 
 // baseRefForWorkingTreeDiscovery returns the diff base for rebuilding the
@@ -999,7 +919,7 @@ func newGitSession(v vcs.VCS, ignorePatterns []string, requireChanges bool) (*Se
 		}
 	}
 
-	batched := eagerBatchedHunks(v, root, baseRef, changes)
+	batched := batchedWorkingTreeHunks(v, root, baseRef, changes[:min(len(changes), lazyFileThreshold)])
 	for i, fc := range changes {
 		absPath := filepath.Join(root, fc.Path)
 		fe := &FileEntry{
@@ -2536,7 +2456,7 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 	if currentBranch != branch {
 		changes, err = v.ChangedFilesFromBaseInDir(mb, repoRoot)
 	} else {
-		changes, err = v.ChangedFilesOnDefaultInDir(repoRoot)
+		changes, err = v.WorkingTreeChangesAgainstHEAD(repoRoot)
 	}
 	if err != nil {
 		// Rollback all state
@@ -2786,8 +2706,6 @@ func (s *Session) loadHunkyardJSONLocked() {
 	// Restore review-level comments.
 	s.reviewComments = cj.ReviewComments
 
-	// Restore the story (nil if none), so GetSessionInfo can surface it.
-	s.story = cj.Story
 	s.toolMarks = cloneToolMarks(cj.ToolMarks)
 	s.decisions = cloneDecisions(cj.Decisions)
 
@@ -3226,7 +3144,6 @@ type SessionInfo struct {
 	Focus            Focus             `json:"focus"`
 	LastRangeFocus   *Focus            `json:"last_range_focus,omitempty"`
 	HiddenUnresolved int               `json:"hidden_unresolved"`
-	Story            *Story            `json:"story,omitempty"`
 }
 
 // SessionFileInfo is a summary of a file for the session API response.
@@ -3282,7 +3199,6 @@ func (s *Session) GetSessionInfo() SessionInfo {
 		SessionKey:     s.SessionKey,
 		Focus:          s.Focus,
 		LastRangeFocus: s.LastRangeFocus,
-		Story:          s.story,
 		Stale:          s.stale,
 	}
 

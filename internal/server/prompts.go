@@ -23,9 +23,6 @@ func (s *Server) promptTrustState() (prompt.TrustState, error) {
 
 func (s *Server) buildPromptContext(sess *Session, approved bool, stats map[string]any) prompt.Context {
 	mode := prompt.PromptMode(sess.ReviewType, sess.Mode)
-	if mode == "diff" && sess.GetStory() != nil {
-		mode = "story"
-	}
 	reviewPath := sess.HunkyardJSONPath()
 	quoted := shellQuoteArg(reviewPath)
 	ctx := prompt.Context{

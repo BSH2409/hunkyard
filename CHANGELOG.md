@@ -1,19 +1,52 @@
 # Changelog
 
-## Unreleased
+## v2.0.0 — 2026-12-05
+
+Breaking: Story mode is gone, and a store holding a rule pack installed by 2.0 can no longer be read by 1.x. From 2.0 on, `hunkyard update` installs new releases. See [Upgrading from 1.x](#upgrading-from-1x).
 
 ### Self-update
 
 - `hunkyard update` installs the latest release in place: it downloads the binary for your platform, verifies it against the release's checksums, checks that it runs, and swaps it in. The previous binary stays beside it as `hunkyard.old` until the next update (on Windows, `hunkyard.old.exe` until the next run). `--check` reports whether a newer release exists, `--to` installs a specific release and `--yes` skips the question before a store change. Release installs only; `go install`, Nix and checkout builds are told their own update command.
 - After the swap the new binary upgrades the preference store, keeping a backup under `backups/<time>-format-<N>/`, and refreshes the agent integrations already installed in your home directory. If that fails, the previous binary is put back.
-- The preference store now records its format in `hunkyard-preferences/store.json`. A Hunkyard that meets a store written by a newer version says so (`Run "hunkyard update"`) instead of failing on an unknown field; its hooks show that line once and deliver nothing. An update that the version being replaced cannot read afterwards asks first, and `--to` refuses a release that cannot read your store.
-- Interactive commands on a terminal print one line when a newer release exists, checked in the background at most once a day. `no_update_check` (now global config only, and in effect again) or `HUNKYARD_NO_UPDATE_CHECK=1` turns it off. The Updates pane in Settings shows `hunkyard update` and the newer release.
+- The preference store now records its format in `hunkyard-preferences/store.json`. A Hunkyard that meets a store written by a newer version says so (`Run "hunkyard update"`) instead of failing on an unknown field; its hooks show that line once and deliver nothing. An update that the version being replaced cannot read afterwards asks first, and `--to` refuses a release that cannot read your store, and gives the installer command for 1.x releases, which it cannot install.
+- Interactive commands on a terminal print one line when a newer release exists, checked in the background at most once a day. The Updates pane in Settings shows `hunkyard update` and the newer release. `no_update_check` (now global config only, and in effect again) or `HUNKYARD_NO_UPDATE_CHECK=1` turns both off.
 - Each release publishes `release.json` (version, store format, the formats it reads, release notes), listed in `checksums.txt`.
 
-### Upgrading
+### Rule packs
 
-- Hunkyard 1.x has no `hunkyard update`. Move to this release by running the installer once; later updates use `hunkyard update`.
-- To go back after an update, move `hunkyard.old` over `hunkyard`. If the update changed the preference store, restore the backup it named first.
+- Install shared rule packs from a folder or a git repository with `hunkyard preferences pack install`, pinned to a commit, and bring them up to date with `pack update`. A kit installs several packs at once (`hunkyard preferences kit install SOURCE --kit FILE`). Published packs live in [BSH2409/hunkyard-packs](https://github.com/BSH2409/hunkyard-packs).
+- A pack can be limited to the repositories under a directory or matching a remote with `pack reach`, for example a work pack that applies only under `~/work`. `pack enable` and `pack disable` turn a whole pack on and off, `pack mute NAME KEY` one of its rules.
+- Each pack file declares when its rules load: `core` at session start (at most three per pack), `edit` when the edited file matches the file's languages and paths, or `prompt` for advice about a kind of task.
+- Prompt-time pack rules are pulled by default. At session start, and again after a compaction, the agent gets a short index of the installed packs and their topics, and reads a pack's rules with `hunkyard preferences pack show NAME [--topic TOPIC]` when its work turns to that area. In agent runs of 20 tasks per lane, pulled rules were broken about half as often as rules matched and sent with each prompt (Claude 15 against 32, Codex 35 against 66), without making the changes any larger. `preferences_pack_delivery` (`pull` or `push`, global only) or `HUNKYARD_PACK_PROMPT_DELIVERY` chooses.
+- An edit receives eight rules: your own first, with three places kept for pack rules. Pack rules are ordered by a score learned from sampled edits that the adviser model grades during maintenance (`pack grade`, `pack scores`).
+- A pack bullet written `- [key] directive` keeps its identity when a later version rewords or moves it, and may carry a `prefer` and `avoid` example. `pack seal` writes `pack.json` for a hand-written pack and flags bullets that break the rule-writing convention.
+- A pack with a title and emoji announces itself on one status line when it loads rules. The rule inventory and both Yards name each rule's pack.
+- New surfaces: `conduct`, `errors` and `formatting`.
+- Hooks answer about seven times faster (about 98 ms to 13 ms with 14 packs installed): the checked rule generation is cached until its files change.
+
+### Review interface
+
+- Story mode and the `hunkyard story` command have been removed. Open changes in the standard diff review. Saved reviews retain their comments and round snapshots.
+- Search large diffs without loading each file into the viewer. Large offscreen diffs use bounded placeholders, and **Since last review** reuses the published snapshot across file comparisons.
+- Refresh deleted-file diffs through the batched Git path and detect Git index changes in checkout paths containing spaces. Failed file and diff loads stay visible and can be retried.
+- Review settings share one cookie. If its contents are invalid, the review opens with defaults and saves new settings normally.
+
+### Preferences and tooling
+
+- Reuse filtered rule order across Preference Yard views and validate the rule generation once per guard evaluation.
+- Keep each Playwright project's HTML report for troubleshooting.
+
+### Upgrading from 1.x
+
+1. Install 2.0 with the installer, once: 1.x has no `hunkyard update`. Run `curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | bash`. Later releases install with `hunkyard update`.
+2. Refresh the agent integrations so their skills list the new surfaces: `hunkyard install --global claude` and `hunkyard install --global codex`. Hook commands are unchanged. (`hunkyard update` does this by itself from now on.)
+3. Upgrade every machine, container and agent that shares the preference store (`~/.agents` by default) before installing a pack with 2.0. A 1.x binary rejects a store that holds such a pack and its hooks then deliver no rules at all. Check with `hunkyard preferences list --json`.
+4. Existing preferences and packs imported with 1.x keep working without changes. The first `preferences` command marks the store as format 2 and keeps a backup under `backups/<time>-format-1/`. Install a pack again with 2.0 to give it load tiers and rule keys.
+5. In Claude Code, allow `hunkyard preferences pack show` (for example `Bash(hunkyard preferences pack show:*)` under `permissions.allow`), or the agent asks each time it reads a pack. To keep the 1.x behaviour of sending matching pack rules with prompts, set `"preferences_pack_delivery": "push"` in `~/.hunkyard.config.json`.
+6. `hunkyard story` is gone. Open the same changes in the standard diff review; saved reviews keep their comments and round snapshots.
+
+To go back to 1.x, remove the packs installed with 2.0 (`hunkyard preferences pack remove NAME`) so that 1.x can read the store, then install it with the installer and `HUNKYARD_VERSION`, for example `HUNKYARD_VERSION=v1.2.0`. To go back after a later `hunkyard update`, move `hunkyard.old` over `hunkyard`; if that update changed the preference store, restore the backup it named first.
+
 
 ## v1.2.0 — 2026-12-02
 

@@ -130,25 +130,13 @@ func ValidateArgs(args []string) error {
 	if args[0] == "preferences" {
 		return nil
 	} // This namespace parses host names, not listener addresses.
-	if args[0] == "story" {
-		local := false
-		for _, arg := range args[1:] {
-			flag, _, _ := strings.Cut(arg, "=")
-			if flag == "--prep" || flag == "--skip-llm" || flag == "--story-file" || flag == "--clear" || flag == "--no-spend" || flag == "--help" || flag == "-h" {
-				local = true
-			}
-		}
-		if !local {
-			return fmt.Errorf("local-only build: story requires --prep, --story-file, --skip-llm, --clear, or --no-spend")
-		}
-	}
 	if args[0] == "install" && len(args) > 1 {
 		for _, arg := range args[1:] {
 			if strings.HasPrefix(arg, "-") {
 				continue
 			}
 			switch arg {
-			case "codex", "codex-plugin", "claude", "claude-code", "all", "preferences", "prompts", "story-prompts":
+			case "codex", "codex-plugin", "claude", "claude-code", "all", "preferences", "prompts":
 			default:
 				return fmt.Errorf("local-only build: install supports Codex and Claude file-based integrations")
 			}

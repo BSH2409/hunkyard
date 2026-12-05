@@ -85,13 +85,12 @@ func TestIntegrationMap_SnapshotGlobalRouting(t *testing.T) {
 		kind       globalDestKind
 	}
 	expected := map[string][]want{
-		"claude-code": {{"", globalDestNone}, {"", globalDestNone}, {"", globalDestNone}, {"", globalDestNone}},
-		"codex":       {{"", globalDestNone}, {"", globalDestNone}, {"", globalDestNone}, {"", globalDestNone}},
+		"claude-code": {{"", globalDestNone}, {"", globalDestNone}, {"", globalDestNone}},
+		"codex":       {{"", globalDestNone}, {"", globalDestNone}, {"", globalDestNone}},
 		"codex-plugin": {
 			{".codex/plugins/hunkyard/.codex-plugin/plugin.json", globalDestRelHome},
 			{".codex/plugins/hunkyard/skills/hunkyard/SKILL.md", globalDestRelHome},
 			{".codex/plugins/hunkyard/skills/hunkyard-cli/SKILL.md", globalDestRelHome},
-			{".codex/plugins/hunkyard/skills/hunkyard-story/SKILL.md", globalDestRelHome},
 			{".codex/plugins/hunkyard/hooks/hooks.json", globalDestRelHome},
 			{".codex/plugins/hunkyard/skills/hunkyard/references/review-workflow.md", globalDestRelHome},
 			{".codex/plugins/hunkyard/skills/hunkyard-preferences/SKILL.md", globalDestRelHome},
@@ -237,6 +236,41 @@ func TestCleanupLegacyIntegrationFiles_RemovesOnlyKnownContent(t *testing.T) {
 	cleanupLegacyIntegrationFiles("test-global-empty", true, home)
 	if _, err := os.Stat("project-only/hunkyard.md"); err != nil {
 		t.Fatalf("project-only legacy file must remain during global cleanup: %v", err)
+	}
+}
+
+func TestCleanupLegacyIntegrationFiles_RetiresStockStorySkills(t *testing.T) {
+	stock, err := os.ReadFile(filepath.Join("testdata", "legacy", "hunkyard-story.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	claudeDir := filepath.Join(home, ".claude-office")
+	t.Setenv("CLAUDE_CONFIG_DIR", claudeDir)
+
+	for _, tc := range []struct {
+		integration string
+		path        string
+	}{
+		{"claude-code", filepath.Join(claudeDir, "skills", "hunkyard-story", "SKILL.md")},
+		{"codex", filepath.Join(home, ".agents", "skills", "hunkyard-story", "SKILL.md")},
+		{"codex-plugin", filepath.Join(home, ".codex", "plugins", "hunkyard", "skills", "hunkyard-story", "SKILL.md")},
+	} {
+		t.Run(tc.integration, func(t *testing.T) {
+			testutil.WriteFile(t, tc.path, string(stock))
+			cleanupLegacyIntegrationFiles(tc.integration, true, home)
+			if _, err := os.Stat(tc.path); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("stock skill still present after cleanup, stat error = %v", err)
+			}
+
+			edited := string(stock) + "\nLocal customizations\n"
+			testutil.WriteFile(t, tc.path, edited)
+			cleanupLegacyIntegrationFiles(tc.integration, true, home)
+			got, err := os.ReadFile(tc.path)
+			if err != nil || string(got) != edited {
+				t.Fatalf("edited skill changed, read error = %v", err)
+			}
+		})
 	}
 }
 

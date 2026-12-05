@@ -523,10 +523,10 @@ func FileDiffForCommit(path, sha, dir string, ignoreWhitespace bool) ([]DiffHunk
 }
 
 func changedFilesOnDefault() ([]FileChange, error) {
-	return changedFilesOnDefaultInDir("")
+	return workingTreeChangesAgainstHEAD("")
 }
 
-func changedFilesOnDefaultInDir(dir string) ([]FileChange, error) {
+func workingTreeChangesAgainstHEAD(dir string) ([]FileChange, error) {
 	untracked, err := workingTreeListing(dir, nil)
 	if err != nil {
 		return nil, err

@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/localonly"
-	"github.com/BSH2409/hunkyard/internal/session"
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
@@ -38,8 +37,6 @@ func TestLocalRuntimeDoesNotProbeForgeOrOtherAgents(t *testing.T) {
 		}
 		_ = detectInstalledIntegrations(t.TempDir(), t.TempDir())
 		_ = detectPresentAgents(t.TempDir())
-		scope := session.StoryScope{}
-		fillStoryPRContext(&scope)
 		if got := availableIntegrations(); !reflect.DeepEqual(got, []string{"claude-code", "codex"}) {
 			t.Fatalf("supported integrations: %v", got)
 		}

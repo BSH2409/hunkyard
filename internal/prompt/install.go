@@ -10,31 +10,15 @@ import (
 
 var stockPromptFiles = []string{
 	"on_finish_approved.md",
-	"on_finish_approved.story.md",
 	"on_finish_unresolved.md",
-	"on_finish_unresolved.story.md",
-}
-
-var stockStoryPromptFiles = []string{
-	"on_story_generate.md",
 }
 
 // InstallPrompts copies stock finish templates into destDir (typically ~/.hunkyard/prompts or .hunkyard/prompts).
 func InstallPrompts(destDir string, force bool) error {
-	return installStockFiles(destDir, force, stockPromptFiles)
-}
-
-// InstallStoryPrompt copies the stock on_story_generate template into destDir
-// (typically ~/.hunkyard/prompts or .hunkyard/prompts).
-func InstallStoryPrompt(destDir string, force bool) error {
-	return installStockFiles(destDir, force, stockStoryPromptFiles)
-}
-
-func installStockFiles(destDir string, force bool, names []string) error {
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		return fmt.Errorf("creating %s: %w", destDir, err)
 	}
-	for _, name := range names {
+	for _, name := range stockPromptFiles {
 		src := "integrations/prompts/" + name
 		data, err := integrationassets.FS.ReadFile(src)
 		if err != nil {

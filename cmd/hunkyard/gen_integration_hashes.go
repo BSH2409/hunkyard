@@ -43,7 +43,7 @@ func main() {
 			copyAsset(filepath.Join(polishSkill, filepath.FromSlash(name)), filepath.Join(integrationsDir, filepath.FromSlash(dir), "hunkyard-preferences-polish", filepath.FromSlash(name)))
 		}
 	}
-	for _, name := range []string{"hunkyard", "hunkyard-cli", "hunkyard-story"} {
+	for _, name := range []string{"hunkyard", "hunkyard-cli"} {
 		copyAsset(filepath.Join(integrationsDir, "codex", "skills", name, "SKILL.md"), filepath.Join(integrationsDir, "codex", "plugin", "hunkyard", "skills", name, "SKILL.md"))
 	}
 	for _, dir := range []string{"codex/skills/hunkyard", "codex/plugin/hunkyard/skills/hunkyard", "claude-code/skills/hunkyard"} {

@@ -39,11 +39,13 @@ git checkout -q -b huge/review
 # Linux, minutes on Git Bash).
 DIRS=40
 for ((d = 0; d < DIRS; d++)); do printf -v dir 'pkg%02d' "$d"; mkdir -p "$dir"; done
-awk -v files="$FILES" -v lines="$LINES_PER_FILE" -v dirs="$DIRS" 'BEGIN {
+# The last tree entry grows when its bounded placeholder hydrates.
+awk -v files="$FILES" -v lines="$LINES_PER_FILE" -v dirs="$DIRS" -v large_file=2479 'BEGIN {
   for (i = 1; i <= files; i++) {
     path = sprintf("pkg%02d/file%04d.go", i % dirs, i)
     printf("package pkg%d\n\n", i) > path
-    for (l = 1; l <= lines; l++) {
+    file_lines = i == large_file ? lines * 100 : lines
+    for (l = 1; l <= file_lines; l++) {
       printf("func F%d_%d() int { return %d }\n", i, l, l) > path
     }
     close(path)

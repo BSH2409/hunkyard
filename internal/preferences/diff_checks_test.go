@@ -112,3 +112,25 @@ func TestPromptRecordsTurnDiffDigest(t *testing.T) {
 		t.Fatal("changes from before this turn were reviewed")
 	}
 }
+
+func TestPromptSkipsDiffBaselineForOtherRepositories(t *testing.T) {
+	s := testStore(t)
+	repo := guardRepo(t)
+	result, err := s.Capture(CaptureInput{
+		Feedback: "Write Ruby methods over several lines.", Directive: "Write Ruby methods over several lines.",
+		Scope: "repository", RepoKey: "other-0123456789ab", Surfaces: []string{"ruby"},
+		Explicit: true, Source: "cli", SessionID: "seed", TurnID: "seed",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.addGuard("diff_check", result.RuleID, []string{"ruby_single_line_def"}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := json.Marshal(map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": "s1", "cwd": repo, "prompt": "status?"})
+	s.hook("UserPromptSubmit", bytes.NewReader(payload), &bytes.Buffer{}, &bytes.Buffer{})
+	state := s.loadSession("s1")
+	if state.TurnDiffDigest != "" || len(state.TurnAddedLines) != 0 {
+		t.Fatal("an out-of-scope guard captured the repository diff")
+	}
+}

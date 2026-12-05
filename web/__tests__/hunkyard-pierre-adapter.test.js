@@ -107,13 +107,14 @@ test('formRangeFromSelection normalizes direction and side', function() {
   assert.equal(a.formRangeFromSelection(null), null);
 });
 
-test('themeTypeFor and estimatedLineCount', function() {
+test('themeTypeFor and placeholderLineCount', function() {
   assert.equal(a.themeTypeFor('light'), 'light');
   assert.equal(a.themeTypeFor('dark'), 'dark');
   assert.equal(a.themeTypeFor('system'), 'system');
   assert.equal(a.themeTypeFor(undefined), 'system');
-  assert.equal(a.estimatedLineCount({ additions: 10, deletions: 3 }), 14);
-  assert.equal(a.estimatedLineCount({}), 2);
+  assert.equal(a.placeholderLineCount({ additions: 10, deletions: 3 }), 14);
+  assert.equal(a.placeholderLineCount({}), 2);
+  assert.equal(a.placeholderLineCount({ additions: 100_000, deletions: 100_000 }), 512);
 });
 
 test('navRowsForHunks: unified visits every line; split pairs change rows', function() {
@@ -134,26 +135,6 @@ test('navRowsForHunks: unified visits every line; split pairs change rows', func
   ]);
   assert.deepEqual(a.navRowsForHunks([], 'split'), []);
 });
-
-test('buildFileDiff: a subset with an omitted earlier hunk falls back to the patch alone', function() {
-  const seen = [];
-  const P = { processFile(patch, opts) { seen.push({ patch, full: !!(opts && opts.oldFile) }); return {}; } };
-  const newContent = '1\nB\nB2\n3\n4\n5\nF\n7\n';
-  const all = [
-    hunk(2, 1, 2, 2, [['del', 'b'], ['add', 'B'], ['add', 'B2']]),
-    hunk(6, 1, 7, 1, [['del', 'f'], ['add', 'F']]),
-  ];
-  const file = { path: 'x.txt', status: 'modified', content: newContent };
-  // Chapter shows only the second hunk: the first (which adds a line) is
-  // omitted before it, so full contents cannot line up.
-  a.buildFileDiff(P, file, [all[1]], 'k', all);
-  assert.equal(seen[0].full, false);
-  assert.match(seen[0].patch, /@@ -6 \+7 @@/, 'real line numbers kept');
-  // Chapter shows only the first hunk: nothing omitted before it.
-  a.buildFileDiff(P, file, [all[0]], 'k2', all);
-  assert.equal(seen[1].full, true);
-});
-
 
 test('display settings use defaults and reject unsupported persisted values', function() {
   const defaults = {

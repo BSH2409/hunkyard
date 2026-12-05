@@ -34,6 +34,7 @@ const loadSingleFile = new Function(`
   const session = { mode: 'git' };
   const window = { hunkyard: { renderers: { forFile: function() { return null; } } } };
   function enc(value) { return value; }
+  ${extractFunction('diffComparisonQuery')}
   ${extractFunction('initialViewMode')}
   ${extractFunction('fileRendererFor')}
   ${extractFunction('loadSingleFile').replace(/^function /, 'async function ')}
@@ -62,7 +63,7 @@ test('range focus forces diffScope to all on init', () => {
   );
 });
 
-test('file diff loads use the story-aware file data scope helper', () => {
+test('file diff loads use the range-aware scope helper', () => {
   assert.match(
     appJs,
     /function effectiveDiffScope\(\)\s*\{\s*return sessionInRangeFocus\(\) \? 'all' : diffScope;/,
@@ -70,8 +71,8 @@ test('file diff loads use the story-aware file data scope helper', () => {
   );
   assert.match(
     appJs,
-    /loadAllFileData\(session\.files[^)]*fetchScope\(\)/,
-    'loadAllFileData must use fetchScope so story and range scopes agree'
+    /loadAllFileData\(session\.files[^)]*effectiveDiffScope\(\)/,
+    'loadAllFileData must use the range-aware scope'
   );
 });
 

@@ -70,18 +70,10 @@
   // Scroll/expand/flash a comment card located anywhere in the document, given just its id.
   // Distinct from scrollToComment(commentId, filePath) below — that one needs filePath context.
   function scrollToCommentRef(id) {
-    if (pierreViewActive()) {
-      const owner = files.find(function(f) {
-        return (f.comments || []).some(function(c) { return c.id === id; });
-      });
-      if (owner) pierreJumpToComment(id, owner.path, flashCommentRefCard);
-      return;
-    }
-    // Story view: the card is in the chapter pane when its chapter is shown.
-    const card = document.querySelector('.comment-card[data-comment-id="' + CSS.escape(id) + '"]');
-    if (!card) return;
-    flashCommentRefCard(card);
-    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const owner = files.find(function(f) {
+      return (f.comments || []).some(function(c) { return c.id === id; });
+    });
+    if (owner) pierreJumpToComment(id, owner.path, flashCommentRefCard);
   }
 
   function flashCommentRefCard(card) {
@@ -120,11 +112,6 @@
     event.preventDefault();
     const path = reference.dataset.path;
     const line = Number(reference.dataset.line);
-    if (storyActive()) {
-      storyHidden = true;
-      applyStoryPresence();
-      renderAllFiles();
-    }
     await scrollToFile(path);
     if (line > 0 && pierreView) await pierreView.scrollToLine(path, line, '', 'center');
   }
@@ -293,37 +280,7 @@
     return self.renderToken(tokens, idx, options);
   };
 
-  // ===== Cookie helpers (persist across random ports on 127.0.0.1) =====
-  function setCookie(name, value) {
-    document.cookie = name + '=' + encodeURIComponent(value) + '; path=/; max-age=31536000; SameSite=Strict';
-  }
-  function getCookie(name) {
-    const match = document.cookie.match('(?:^|; )' + name + '=([^;]*)');
-    return match ? decodeURIComponent(match[1]) : null;
-  }
-
-  // ===== Settings (consolidated cookie) =====
-  // All persisted view preferences live in a single `hunkyard-settings` JSON cookie.
-  // Exception: `hunkyard-templates` stays in its own cookie because it's user-defined
-  // and can be longer than the rest combined.
-  const SETTINGS_COOKIE = 'hunkyard-settings';
-
-  function loadSettings() {
-    const raw = getCookie(SETTINGS_COOKIE);
-    try { return raw ? JSON.parse(raw) : {}; }
-    catch { return {}; }
-  }
-
-  function getSetting(key, fallback) {
-    const v = loadSettings()[key];
-    return v === undefined ? fallback : v;
-  }
-
-  function setSetting(key, value) {
-    const s = loadSettings();
-    s[key] = value;
-    setCookie(SETTINGS_COOKIE, JSON.stringify(s));
-  }
+  const { getSetting, setSetting, readSettings } = window.hunkyard.shared;
 
   // Bind Ctrl/Cmd+Enter (submit) and Escape (cancel) to a text input/textarea.
   // opts.stopPropagation defaults to true (matches comment-form keydown behavior).
@@ -424,7 +381,7 @@
       } else {
         diffMode = getSetting('diffMode', 'split');
       }
-      renderAllFiles();
+      renderPierreFiles();
     });
   }
   let diffScope = getSetting('diffScope', null); // null = no preference saved yet
@@ -623,62 +580,47 @@
   }
 
   async function loadAllFileData(fileInfos, scope, signal) {
-    const hasLazy = fileInfos.some(function(fi, i) { return !loadsEagerly(fi, i); });
-
-    if (!hasLazy) {
-      const [loaded, byPath] = await Promise.all([
-        Promise.all(fileInfos.map(function(fi) { return loadSingleFile(fi, scope, signal); })),
-        fetchAllFileComments(signal),
-      ]);
-      loaded.forEach(function(f) { setCommentsFrom(f, byPath); });
-      return loaded;
-    }
-
-    // Split into eager and lazy batches
-    const eager = [];
-    const lazy = [];
-    for (let i = 0; i < fileInfos.length; i++) {
-      if (loadsEagerly(fileInfos[i], i)) {
-        eager.push(fileInfos[i]);
+    const eagerLoads = [];
+    const lazyFiles = [];
+    fileInfos.forEach(function(fi, i) {
+      if (loadsEagerly(fi, i)) {
+        eagerLoads.push(loadSingleFile(fi, scope, signal).catch(function() {
+          return signal?.aborted ? null : unloadedReviewFile(fi, true);
+        }));
       } else {
-        lazy.push(fileInfos[i]);
+        lazyFiles.push(unloadedReviewFile(fi));
       }
-    }
-
-    // Load eager files fully. Every file gets its comments from one bulk
-    // request, so lazy files' comments count in the header, tree badges and
-    // comments panel before their diffs load.
-    const [eagerFiles, commentsByPath] = await Promise.all([
-      Promise.all(eager.map(function(fi) { return loadSingleFile(fi, scope, signal); })),
+    });
+    const [eagerFiles, byPath] = await Promise.all([
+      Promise.all(eagerLoads),
       fetchAllFileComments(signal),
     ]);
-    eagerFiles.forEach(function(f) { setCommentsFrom(f, commentsByPath); });
+    const loaded = eagerFiles.concat(lazyFiles);
+    loaded.forEach(function(file) { setCommentsFrom(file, byPath); });
+    return loaded;
+  }
 
-    // Create lightweight placeholders for lazy files
-    const lazyFiles = lazy.map(function(fi) {
-      return {
-        path: fi.path,
-        oldPath: fi.old_path || '',
-        status: fi.status,
-        fileType: fi.file_type,
-        content: '',
-        previousContent: '',
-        comments: (commentsByPath && commentsByPath[fi.path]) || [],
-        diffHunks: [],
-        lineBlocks: null,
-        previousLineBlocks: null,
-        tocItems: [],
-        collapsed: false,
-        viewMode: initialViewMode(fi.file_type, fi.path),
-        additions: fi.additions || 0,
-        deletions: fi.deletions || 0,
-        lazy: true,
-        generated: !!fi.generated,
-        fileHash: '',
-      };
-    });
-
-    return eagerFiles.concat(lazyFiles);
+  function unloadedReviewFile(fi, loadFailed = false) {
+    return {
+      path: fi.path,
+      oldPath: fi.old_path || '',
+      status: fi.status,
+      fileType: fi.file_type,
+      content: '',
+      previousContent: '',
+      diffHunks: [],
+      lineBlocks: null,
+      previousLineBlocks: null,
+      tocItems: [],
+      collapsed: false,
+      viewMode: initialViewMode(fi.file_type, fi.path),
+      additions: fi.additions || 0,
+      deletions: fi.deletions || 0,
+      lazy: true,
+      loadFailed,
+      generated: !!fi.generated,
+      fileHash: '',
+    };
   }
 
   // Every file's comments in one request, keyed by path (files with none
@@ -712,6 +654,15 @@
     }
   }
 
+  function diffComparisonQuery(scope, commit) {
+    let query = '';
+    if (scope && scope !== 'all') query += '&scope=' + enc(scope);
+    if (commit) query += '&commit=' + enc(commit);
+    if (ignoreWhitespace) query += '&w=1';
+    if (sinceReview) query += '&since=published';
+    return query;
+  }
+
   // Load a single file's content and diff from the API. Comments are not
   // loaded here: they come from the bulk /api/files/comments request
   // (loadAllFileData), and a lazy file keeps the list it already has, so a
@@ -739,27 +690,26 @@
         fileHash: '',
       };
     }
-    let diffUrl = '/api/file/diff?path=' + enc(fi.path);
-    if (scope && scope !== 'all') {
-      diffUrl += '&scope=' + enc(scope);
-    }
-    if (diffCommit) {
-      diffUrl += '&commit=' + enc(diffCommit);
-    }
-    // Story references use raw-diff hunk coordinates.
-    if (ignoreWhitespace && !storyNeedsRawDiff()) {
-      diffUrl += '&w=1';
-    }
-    if (sinceReview) diffUrl += '&since=published';
-    const [fileRes, diffRes] = await Promise.all([
-      fetch('/api/file?path=' + enc(fi.path), { signal }).then(function(r) { return r.ok ? r.json() : { content: '' }; }).catch(function() { return { content: '' }; }),
-      fetch(diffUrl, { signal }).then(function(r) { return r.ok ? r.json() : { hunks: [] }; }).catch(function() { return { hunks: [] }; }),
+    const commit = diffCommit;
+    const diffUrl = '/api/file/diff?path=' + enc(fi.path) + diffComparisonQuery(scope, commit);
+    const [fileResponse, diffResponse] = await Promise.all([
+      fetch('/api/file?path=' + enc(fi.path), { signal }),
+      fetch(diffUrl, { signal }),
     ]);
-    if (signal && signal.aborted) return null;
+    if (signal?.aborted) return null;
+    if (!diffResponse.ok) throw new Error('Diff request failed');
+    const diffRes = await diffResponse.json();
+    const hasScopedContent = Object.prototype.hasOwnProperty.call(diffRes, 'content');
+    // A historical diff can reference a path that no longer exists in the worktree.
+    if (!fileResponse.ok && !(fileResponse.status === 404 && (commit || hasScopedContent))) {
+      throw new Error('File request failed');
+    }
+    const fileRes = fileResponse.ok ? await fileResponse.json() : {};
+    if (signal?.aborted) return null;
     if (sinceReview && diffRes.since_unavailable && sinceFallbackReason !== 'unsupported_comparison') {
       sinceFallbackReason = diffRes.since_unavailable_reason || 'no_publication';
     }
-    const content = Object.prototype.hasOwnProperty.call(diffRes, 'content')
+    const content = hasScopedContent
       ? diffRes.content
       : (fileRes.content || '');
 
@@ -948,7 +898,7 @@
     saveViewedState();
     updateViewedCount();
     updateTreeViewedState();
-    if (pierreView && pierreViewActive()) {
+    if (pierreView) {
       // Header is rebuilt by the item update (checkbox state included).
       pierreView.setCollapsed(file, file.viewed ? true : file.collapsed);
       hunkyardFind.filesChanged();
@@ -1061,11 +1011,9 @@
       fetchWhenReady('/api/session' + (diffScope ? '?scope=' + enc(diffScope) : '')),
       fetchWhenReady('/api/config'),
     ]);
-    let sessionRes = initialResponses[0];
+    const sessionRes = initialResponses[0];
     const configRes = initialResponses[1];
 
-    sessionRes = await hydrateStoryIfMissing(sessionRes);
-    sessionRes = await hydrateFullSessionForStoryIfNeeded(sessionRes);
     session = sessionRes;
     reviewComments = sessionRes.review_comments || [];
     loadToolMarks();
@@ -1223,7 +1171,7 @@
         setSetting('diffScope', 'all');
         // Re-fetch session with corrected scope — the initial fetch used the
         // stale cookie value and may have returned an empty file list.
-        const corrected = await hydrateStoryIfMissing(await fetchWhenReady('/api/session?scope=all'));
+        const corrected = await fetchWhenReady('/api/session?scope=all');
         session = corrected;
         reviewComments = corrected.review_comments || [];
       }
@@ -1239,7 +1187,7 @@
       ? 'Hunkyard — ' + (session.branch || 'review')
       : 'Hunkyard — ' + (session.files || []).map(f => f.path).join(', '));
 
-    files = await loadAllFileData(session.files || [], fetchScope());
+    files = await loadAllFileData(session.files || [], effectiveDiffScope());
     hiddenUnresolved = session.hidden_unresolved || 0;
 
     orderFiles();
@@ -1251,16 +1199,13 @@
     // The Pierre bundle loads as an ES module in parallel with this script.
     if (window.hunkyardPierreReady) await window.hunkyardPierreReady;
     applyHunkyardPalette();
-    renderAllFiles();
+    renderPierreFiles();
     buildToc();
     updateCommentCount();
     updateViewedCount();
     restoreDrafts();
     applyHideResolved();
     scrollToHashHeading();
-    // Story layer (opt-in). No-op when session.story is absent.
-    applyStoryPresence();
-    updateDiffModeToggle();
   }
 
   function setReviewToggleSelection(id, optionKey, activeOption) {
@@ -1273,13 +1218,6 @@
 
   // Show/hide the Toggle Diff button and Split/Unified toggle in file mode
   function updateDiffModeToggle() {
-    if (storyActive()) {
-      document.querySelector('.header-right').insertBefore(document.getElementById('diffModeToggle'), document.getElementById('settingsToggle'));
-      document.getElementById('diffModeToggle').style.display = '';
-      setReviewToggleSelection('diffModeToggle', 'mode', diffMode);
-      return;
-    }
-    document.getElementById('reviewToolbar').appendChild(document.getElementById('diffModeToggle'));
     if (session.mode === 'git') return; // git mode handles this in init
     const hasDiffs = files.some(function(f) {
       return f.fileType === 'markdown' && f.previousLineBlocks && f.previousLineBlocks.length > 0;
@@ -1469,7 +1407,7 @@
       collapseBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M4.22 3.22a.75.75 0 0 1 1.06 0L8 5.94l2.72-2.72a.75.75 0 1 1 1.06 1.06l-3.25 3.25a.75.75 0 0 1-1.06 0L4.22 4.28a.75.75 0 0 1 0-1.06zm0 5a.75.75 0 0 1 1.06 0L8 10.94l2.72-2.72a.75.75 0 1 1 1.06 1.06l-3.25 3.25a.75.75 0 0 1-1.06 0L4.22 9.28a.75.75 0 0 1 0-1.06z"/></svg>';
       collapseBtn.addEventListener('click', function() {
         const anyExpanded = files.some(function(f) { return !f.collapsed; });
-        if (pierreViewActive() && pierreView) {
+        if (pierreView) {
           pierreView.setAllCollapsed(files, anyExpanded);
           hunkyardFind.filesChanged();
         } else {
@@ -1667,20 +1605,6 @@
 
       (function(path) {
         fileEl.addEventListener('click', function() {
-          // In story view, clicking a file activates its owning chapter and
-          // scrolls to its hunk group; otherwise use the flat-view scroll.
-          const chipPage = storyState && storyState.fileChapters.has(path)
-            ? storyPageId(storyState.pages[Array.from(storyState.fileChapters.get(path))[0]])
-            : null;
-          if (storyActive() && chipPage) {
-            showStory(chipPage);
-            requestAnimationFrame(function () {
-              const pane = document.getElementById('storyPane');
-              const group = pane && pane.querySelector('.hunkyard-story-file-group[data-story-file="' + CSS.escape(path) + '"]');
-              if (group) group.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            });
-            return;
-          }
           scrollToFile(path);
         });
       })(f.path);
@@ -1773,26 +1697,12 @@
     // Preserve a click made during that reload instead of dropping it when
     // the old viewer has already been disposed.
     await scopeReloader.whenIdle();
-    if (!pierreView || !pierreViewActive()) return;
+    if (!pierreView) return;
     const file = getFileByPath(filePath);
     if (file && file.collapsed) pierreView.setCollapsed(file, false);
     ignoreTreeObserverUntil = Date.now() + 400;
     updateTreeActive(filePath);
     return pierreView.scrollToFile(filePath);
-  }
-
-  function renderAllFiles() {
-    if (!storyActive()) {
-      renderPierreFiles();
-      return;
-    }
-    // Story view renders chapters in its own pane and the review list is
-    // hidden; drop the list until the reader switches back to Diff.
-    disposePierreView();
-    document.getElementById('filesContainer').replaceChildren();
-    renderReviewConversation();
-    rebuildNavList();
-    applyHideResolved();
   }
 
   // ===== Pierre review view (the review list, git and files mode) =====
@@ -1805,20 +1715,11 @@
   let pierreWorkerController = null;
   let pierreUnsubscribeTree = null;
 
-  // The review list always renders through Pierre (git and files mode; the
-  // story pane hosts its own Pierre FileDiffs). If the bundle failed to load
-  // there is no second engine to fall back to — renderAllFiles shows an
-  // error instead.
-  function pierreViewActive() {
-    return !storyActive();
-  }
-
   function pierreThreadKey(commentId) { return 'thread:' + commentId; }
 
   // Hunks as Hunkyard presents them: small gaps merged and gaps that hold a
-  // comment pulled in, so comment anchors stay visible. Same model the story
-  // view and outdated-comment logic use.
-  function pierrePreparedHunks(file) {
+  // comment pulled in, so comment anchors stay visible.
+  function prepareDiffHunksForDisplay(file) {
     autoExpandSmallGaps(file);
     expandHunksForComments(file);
     return file.diffHunks || [];
@@ -1914,7 +1815,7 @@
       }
       return out;
     }
-    const lineKeys = renderedDiffLineKeys(pierrePreparedHunks(file));
+    const lineKeys = renderedDiffLineKeys(prepareDiffHunksForDisplay(file));
     // File-level threads and the outdated notice sit together, on the old
     // side (left of a split diff) unless the file has none.
     const fileSide = A.fileLevelSide(file.status);
@@ -1944,10 +1845,26 @@
   // Pierre file item. Pierre owns the header, collapse and virtualization.
   // The wrapper keeps the classic section shape so document helpers (TOC,
   // visual selection, comment focus) find it by id.
-  function buildPierreLoading() {
+  function showFileLoadFailure(container, retry) {
+    const message = document.createElement('span');
+    message.setAttribute('role', 'alert');
+    message.textContent = 'Could not load this file.';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-sm';
+    button.textContent = 'Retry';
+    button.addEventListener('click', retry);
+    container.replaceChildren(message, ' ', button);
+  }
+
+  function buildPierreLoading(filePath, failed) {
     const el = document.createElement('div');
     el.className = 'diff-deleted-placeholder pierre-loading';
-    el.textContent = 'Loading diff\u2026';
+    if (failed) {
+      showFileLoadFailure(el, function() { pierreView?.ensureLoaded(filePath, true); });
+    } else {
+      el.textContent = 'Loading diff…';
+    }
     return el;
   }
 
@@ -2044,7 +1961,7 @@
       const count = pierreLineCount(file);
       return function(c) { return c.scope === 'file' || (c.side !== 'old' && c.end_line <= count); };
     }
-    const keys = renderedDiffLineKeys(pierrePreparedHunks(file));
+    const keys = renderedDiffLineKeys(prepareDiffHunksForDisplay(file));
     return function(c) { return c.scope === 'file' || keys.has(c.end_line + ':' + (c.side === 'old' ? 'old' : '')); };
   }
 
@@ -2133,7 +2050,7 @@
       return loadSingleFile({
         path: file.path, old_path: file.oldPath, status: file.status, file_type: file.fileType,
         additions: file.additions, deletions: file.deletions, generated: file.generated,
-      }, fetchScope(), signal).then(function(loaded) {
+      }, effectiveDiffScope(), signal).then(function(loaded) {
         // A lazy file's hash arrives now; un-view it if it changed since viewed.
         const seen = loaded && file.viewed ? storedViewedState()[file.path] : undefined;
         if (seen && viewedStateFor(seen, loaded.fileHash).changed) {
@@ -2160,7 +2077,7 @@
   function pierreDisplayOptions() {
     return Object.assign(window.hunkyard.pierreAdapter.displayOptions(getSetting), {
       theme: window.hunkyard.themeBoost.themes(window.PierreDiffs,
-        window.hunkyard.themePalette.pair(loadSettings(), window.hunkyard.palettes),
+        window.hunkyard.themePalette.pair(readSettings(), window.hunkyard.palettes),
         getSetting('boostContrast', 'off') === 'on'),
     });
   }
@@ -2196,8 +2113,7 @@
           window.hunkyard.codeHighlight.configure({ pool: pierreWorkerPoolReady });
           requestAnimationFrame(function() {
             disposePierreView();
-            renderAllFiles();
-            if (storyActive()) renderStory();
+            renderPierreFiles();
           });
         },
       });
@@ -2231,7 +2147,7 @@
       // drift 1px per open file. The top border replaces the header's own.
       itemMetrics: { lineHeight: 20, diffHeaderHeight: 41, paddingTop: 0, paddingBottom: 1 },
       annotations: pierreAnnotationsFor,
-      prepareHunks: pierrePreparedHunks,
+      prepareHunks: prepareDiffHunksForDisplay,
       isDocumentView: function(file) { return pierreIsDocumentView(file) || !!pierrePlaceholderText(file); },
       isFileView: pierreIsFileView,
       loadFile: loadPierreFile,
@@ -2250,7 +2166,7 @@
         if (kind === 'placeholder') return buildPierrePlaceholder(filePath);
         if (kind === 'image') return buildPierreImageDiff(filePath);
         if (kind === 'impact') return buildPierreImpact(filePath);
-        if (kind === 'loading') return buildPierreLoading();
+        if (kind === 'loading' || kind === 'load-error') return buildPierreLoading(filePath, kind === 'load-error');
         return buildPierreThread(filePath, id);
       },
       onPostRender: onPierrePostRender,
@@ -2291,7 +2207,7 @@
       for (let n = 1; n <= count; n++) rows[n - 1] = { line: n, side: '' };
       return rows;
     }
-    return window.hunkyard.pierreAdapter.navRowsForHunks(pierrePreparedHunks(file), diffMode);
+    return window.hunkyard.pierreAdapter.navRowsForHunks(prepareDiffHunksForDisplay(file), diffMode);
   }
 
   // Blocks marked by a document visual range (Shift+V). Tracked so clearing
@@ -2511,52 +2427,6 @@
     });
   }
 
-  // Story FileDiffs by container. Each one subscribes to the worker pool's
-  // theme changes until cleanUp(), so story re-renders clean up the diffs
-  // inside the DOM they are about to drop.
-  const storyFileDiffs = new Map();
-  function cleanUpStoryDiffs(root) {
-    storyFileDiffs.forEach(function(diff, container) {
-      if (root && !root.contains(container)) return;
-      diff.cleanUp();
-      storyFileDiffs.delete(container);
-    });
-  }
-
-  // Inline (non-virtualized) Pierre FileDiff for a story chapter group
-  // (filtered hunks; #storyPane scrolls). The group keeps Hunkyard's header and
-  // re-renders as a whole on comment changes, so no element cache is needed.
-  function renderPierreInlineDiff(clone) {
-    const P = window.PierreDiffs;
-    const container = document.createElement('div');
-    container.className = 'pierre-story-diff';
-    const annotations = pierreAnnotationsFor(clone).filter(function(a) { return a.lineNumber !== 0; });
-    const A = window.hunkyard.pierreAdapter;
-    const diff = new P.FileDiff(Object.assign(A.baseOptions(A.themeTypeFor(getSetting('theme', 'system')), diffMode), pierreDisplayOptions(), {
-      disableFileHeader: true,
-      unsafeCSS: PIERRE_UNSAFE_CSS,
-      onLineNumberClick: function(props) { pierreTouchComment(props, clone.path); },
-      onLineEnter: pierreLineEnter,
-      onPostRender: function(node, _instance, phase) { onPierrePostRender(clone.path, node, phase); },
-      renderAnnotation: function(annotation) {
-        const m = annotation.metadata;
-        if (m.kind === 'form') return buildPierreForm(clone.path, m.id);
-        return buildPierreThread(clone.path, m.id);
-      },
-      onGutterUtilityClick: function(range) {
-        const r = A.formRangeFromSelection(range);
-        if (r) openForm({ filePath: clone.path, afterBlockIndex: null, startLine: r.startLine, endLine: r.endLine, side: r.side });
-      },
-    }), ensurePierreWorkerPool());
-    diff.render({
-      fileDiff: A.buildFileDiff(P, clone, clone.diffHunks, 'story:' + clone.path + ':' + (clone.fileHash || '') + ':' + clone.diffHunks.map(function(h) { return h.OldStart; }).join(','), clone.allDiffHunks),
-      lineAnnotations: annotations,
-      containerWrapper: container,
-    });
-    storyFileDiffs.set(container, diff);
-    return container;
-  }
-
   // ----- Find in diff (Cmd/Ctrl+F) -----
   // Pierre only mounts rows near the viewport, so the browser's find misses
   // the rest. hunkyard-find.js searches the model and jumps with Pierre's scroll
@@ -2568,18 +2438,42 @@
   // are compared one by one: comment and small-gap expansion splice merged
   // hunks into the same array.
   const pierreFindRowCache = new WeakMap();
+  const lazyFindData = new WeakMap();
+
+  async function loadFindData(batch, signal) {
+    const paths = batch.map(function(file) { return 'path=' + enc(file.path); }).join('&');
+    const response = await fetch('/api/files/search-data?' + paths + diffComparisonQuery(effectiveDiffScope(), diffCommit), { signal });
+    if (!response.ok) throw new Error('Search batch failed');
+    const byPath = await response.json();
+    let complete = true;
+    for (const file of batch) {
+      if (signal.aborted || !file.lazy) continue;
+      if (!Object.prototype.hasOwnProperty.call(byPath, file.path)) {
+        complete = false;
+        continue;
+      }
+      const data = byPath[file.path];
+      lazyFindData.set(file, { content: data.content, diffHunks: data.hunks });
+    }
+    return complete;
+  }
+
   function pierreFindRows(file) {
-    if (!file || file.lazy || file.orphaned || file.collapsed) return [];
+    if (!file || file.orphaned || file.collapsed) return [];
     if (pierreIsDocumentView(file) || pierrePlaceholderText(file)) return [];
+    const model = file.lazy ? lazyFindData.get(file) : file;
+    if (!model) return [];
+    if (file.lazy) model.comments = file.comments;
+    else lazyFindData.delete(file);
     const fileView = pierreIsFileView(file);
-    const hunks = fileView ? [] : pierrePreparedHunks(file);
+    const hunks = fileView ? [] : prepareDiffHunksForDisplay(model);
     const cached = pierreFindRowCache.get(file);
-    if (cached && cached.fileView === fileView && cached.content === file.content &&
+    if (cached && cached.fileView === fileView && cached.content === model.content &&
         cached.hunks.length === hunks.length && cached.hunks.every(function(h, i) { return h === hunks[i]; })) {
       return cached.rows;
     }
-    const rows = fileView ? pierreFileFindRows(file) : pierreDiffFindRows(hunks);
-    pierreFindRowCache.set(file, { fileView: fileView, content: file.content, hunks: hunks.slice(), rows: rows });
+    const rows = fileView ? pierreFileFindRows(model) : pierreDiffFindRows(hunks);
+    pierreFindRowCache.set(file, { fileView: fileView, content: model.content, hunks: hunks.slice(), rows: rows });
     return rows;
   }
 
@@ -2602,7 +2496,6 @@
   }
 
   const hunkyardFind = window.hunkyard.find.createFind({
-    // Story chapters are Pierre hosts too; only the review list is searched.
     hostSelector: '#filesContainer diffs-container',
     // Esc from here (or the page body) closes the bar.
     scopeSelector: '#filesContainer',
@@ -2612,11 +2505,14 @@
     // search; leave Cmd+F to the browser.
     isActive: function() {
       // The diagram overlay (z-index 500) covers the bar (300).
-      return !!pierreView && pierreViewActive() && !settingsPanelOpen &&
+      return !!pierreView && !settingsPanelOpen &&
         !document.querySelector('.diagram-overlay.active') &&
         files.some(function(f) { return !f.orphaned && !pierreIsDocumentView(f) && !pierrePlaceholderText(f); });
     },
-    isPending: function(file) { return !!file.lazy && !file.collapsed; },
+    isPending: function(file) {
+      return file.lazy && !file.collapsed && !file.orphaned && file.fileType !== 'binary' &&
+        !pierreIsDocumentView(file) && !lazyFindData.has(file);
+    },
     // Start from the file at the top of the list, like the browser's find
     // starts from the viewport.
     startFile: function() {
@@ -2630,11 +2526,13 @@
       }
       return topPath;
     },
-    load: function(path) { return pierreView ? pierreView.ensureLoaded(path) : null; },
+    loadSearchData: loadFindData,
     reveal: function(match, isCurrent) {
       if (!pierreView) return null;
       return pierreView.ensureLoaded(match.path).then(function() {
         if (!pierreView || !isCurrent()) return null;
+        // Hydration changes the target's geometry before the line jump.
+        pierreView.viewer.render(true);
         pinTreeActive(match.path);
         return pierreView.scrollToLine(match.path, match.line, match.side, 'center');
       });
@@ -2836,7 +2734,7 @@
         (f.fileHash || '') + ':' + (f.diffHunks || []).length + ':' + f.viewMode;
       let hit = pierreRangeCache.get(f.path);
       if (!hit || hit.key !== key) {
-        hit = { key: key, commented: window.hunkyard.pierreDOM.pierreLineSelectors(f, commentRanges, unified, pierreIsFileView(f), pierrePreparedHunks(f)), forming: window.hunkyard.pierreDOM.pierreLineSelectors(f, formRanges, unified, pierreIsFileView(f), pierrePreparedHunks(f)), uncovered: window.hunkyard.pierreDOM.pierreLineSelectors(f, uncoveredRanges, unified, pierreIsFileView(f), pierrePreparedHunks(f)) };
+        hit = { key: key, commented: window.hunkyard.pierreDOM.pierreLineSelectors(f, commentRanges, unified, pierreIsFileView(f), prepareDiffHunksForDisplay(f)), forming: window.hunkyard.pierreDOM.pierreLineSelectors(f, formRanges, unified, pierreIsFileView(f), prepareDiffHunksForDisplay(f)), uncovered: window.hunkyard.pierreDOM.pierreLineSelectors(f, uncoveredRanges, unified, pierreIsFileView(f), prepareDiffHunksForDisplay(f)) };
         pierreRangeCache.set(f.path, hit);
       }
       commented.push.apply(commented, hit.commented);
@@ -2892,7 +2790,7 @@
   // has mounted the annotation. Line forms use 'nearest', so a gutter click
   // on a visible line does not move the page.
   function pierreRevealForm(form) {
-    if (!pierreView || !pierreViewActive() || !form) return;
+    if (!pierreView || !form) return;
     const textarea = function() {
       return document.querySelector('#filesContainer .comment-form[data-form-key="' + CSS.escape(form.formKey) + '"] textarea');
     };
@@ -3049,12 +2947,12 @@
   // baked in at render time via isHideResolved(), so toggle them in place on
   // currently-mounted bodies instead of wiping #filesContainer.
   // Hide-resolved changes which threads show and which lines are tinted.
-  // The body class hides resolved cards (story included) and applyHideResolved
+  // The body class hides resolved cards and applyHideResolved
   // re-syncs the tints; the review list also drops or restores the
   // annotations themselves, in one batched render.
   function refreshHideResolvedView() {
     applyHideResolved();
-    if (pierreView && pierreViewActive()) renderPierreFiles();
+    if (pierreView) renderPierreFiles();
   }
 
   function rebuildNavList() {
@@ -3063,9 +2961,9 @@
     restoreKeyboardFocus();
   }
 
-  // j/k. The review list is Pierre's; story chapters have their own keys.
+  // j/k navigate the review list.
   function navigateBlock(direction) {
-    if (pierreView && pierreViewActive()) navigatePierre(direction);
+    if (pierreView) navigatePierre(direction);
   }
 
   function rememberKeyboardFocusTarget(target) {
@@ -3075,16 +2973,14 @@
 
   function rememberKeyboardFocusFromForm(formObj) {
     if (!formObj || !formObj.filePath || formObj.scope === 'file') return;
-    if (pierreViewActive()) {
-      // j/k continue from the commented line once the form closes.
-      const file = getFileByPath(formObj.filePath);
-      const bi = formObj.afterBlockIndex;
-      const block = file && bi !== null && bi !== undefined && file.lineBlocks ? file.lineBlocks[bi] : null;
-      pierreFocus = block
-        ? { path: formObj.filePath, line: block.startLine, endLine: block.endLine, side: '', block: bi }
-        : { path: formObj.filePath, line: formObj.endLine || formObj.startLine, side: formObj.side || '' };
-      pierreVisualAnchor = null;
-    }
+    // j/k continue from the commented line once the form closes.
+    const file = getFileByPath(formObj.filePath);
+    const bi = formObj.afterBlockIndex;
+    const block = file && bi !== null && bi !== undefined && file.lineBlocks ? file.lineBlocks[bi] : null;
+    pierreFocus = block
+      ? { path: formObj.filePath, line: block.startLine, endLine: block.endLine, side: '', block: bi }
+      : { path: formObj.filePath, line: formObj.endLine || formObj.startLine, side: formObj.side || '' };
+    pierreVisualAnchor = null;
     const target = { filePath: formObj.filePath };
     if (formObj.afterBlockIndex !== null && formObj.afterBlockIndex !== undefined) {
       target.blockIndex = String(formObj.afterBlockIndex);
@@ -3209,7 +3105,7 @@
     // Document view: color-coded change blocks + deletion markers
     // Hunkyard owns and caches document annotations across Pierre unmounts. Keep
     // their change groups available even when another file is in view.
-    const documents = pierreView && pierreViewActive()
+    const documents = pierreView
       ? files.map(function(file) { return pierreView.annotationElement('document:' + file.path); }).filter(Boolean)
       : [document];
     const docEls = documents.flatMap(function(root) {
@@ -3326,7 +3222,7 @@
       if (!isNaN(bi)) focusedBlockIndex = bi;
       updateChangeCounters();
     }
-    if (!group.elements[0].isConnected && pierreView && pierreViewActive()) {
+    if (!group.elements[0].isConnected && pierreView) {
       pierreView.scrollToFile(group.filePath).then(function() {
         whenMounted(function() {
           const annotation = pierreView && pierreView.annotationElement('document:' + group.filePath);
@@ -3384,27 +3280,9 @@
     const file = getFileByPath(filePath);
     if (!file) return;
     saveOpenFormContent(filePath);
-    if (storyActive()) {
-      if (!renderStoryFileByPath(filePath)) renderStory();
-      return;
-    }
-    if (!pierreView) { renderAllFiles(); return; }
+    if (!pierreView) { renderPierreFiles(); return; }
     refreshPierreFile(filePath);
     updateTreeCommentBadges(filePath);
-  }
-
-  function currentRenderedFileSection(filePath) {
-    if (storyActive()) {
-      const page = storyPageById(storyView);
-      if (page) {
-        const view = document.getElementById('hunkyard-story-view-' + storyPageId(page));
-        if (view) {
-          const storySection = view.querySelector('.hunkyard-story-file-group[data-story-file="' + CSS.escape(filePath) + '"]');
-          if (storySection) return storySection;
-        }
-      }
-    }
-    return document.getElementById('file-section-' + filePath);
   }
 
   // Fill a file header (name, badge, stats, markdown toggle, change nav,
@@ -4215,8 +4093,6 @@
         NewStart: prevHunk.NewStart,
         Header: prevHunk.Header,
         Lines: prevHunk.Lines.concat(contextLines, nextHunk.Lines),
-        _StoryRawHunks: storyRawHunksWithTrailingContext(prevHunk, contextLines)
-          .concat(storyRawHunks(nextHunk))
       };
       merged.OldCount = (nextHunk.OldStart + nextHunk.OldCount) - merged.OldStart;
       merged.NewCount = (nextHunk.NewStart + nextHunk.NewCount) - merged.NewStart;
@@ -4252,25 +4128,6 @@
   // Pre-process diffHunks: merge adjacent hunks where the gap between them
   // is ≤ 8 unchanged lines. This removes visual noise from tiny spacers.
   // Mutates file.diffHunks in place so it only runs once per file.
-  function storyRawHunks(hunk) {
-    if (hunk && Array.isArray(hunk._StoryRawHunks)) return hunk._StoryRawHunks;
-    return hunk ? [{ OldStart: hunk.OldStart, Lines: hunk.Lines || [] }] : [];
-  }
-
-  // Context synthesized between visual hunks historically belongs to the
-  // preceding Story hunk. Preserve that ownership while keeping the original
-  // raw hunk objects immutable for other render passes.
-  function storyRawHunksWithTrailingContext(hunk, contextLines) {
-    const rawHunks = storyRawHunks(hunk).map(function(rawHunk) {
-      return { OldStart: rawHunk.OldStart, Lines: (rawHunk.Lines || []).slice() };
-    });
-    if (rawHunks.length && contextLines.length) {
-      const last = rawHunks[rawHunks.length - 1];
-      last.Lines = last.Lines.concat(contextLines);
-    }
-    return rawHunks;
-  }
-
   function autoExpandSmallGaps(file) {
     if (!file.content || !file.diffHunks || file.diffHunks.length < 2) return;
     if (file._autoExpandDone) return;
@@ -4297,11 +4154,6 @@
           OldStart: hunks[i].OldStart,
           NewStart: hunks[i].NewStart,
           Lines: hunks[i].Lines.concat(contextLines, hunks[i + 1].Lines),
-          // Story refs identify raw hunks by OldStart. Keep that identity when
-          // nearby hunks become one visual hunk so comment navigation can
-          // still select the chapter that owns the matched raw line.
-          _StoryRawHunks: storyRawHunksWithTrailingContext(hunks[i], contextLines)
-            .concat(storyRawHunks(hunks[i + 1]))
         };
         merged.OldCount = (hunks[i + 1].OldStart + hunks[i + 1].OldCount) - merged.OldStart;
         merged.NewCount = (hunks[i + 1].NewStart + hunks[i + 1].NewCount) - merged.NewStart;
@@ -4466,7 +4318,7 @@
   // Update drag selection CSS classes on existing DOM without full re-render.
   // Handles both markdown line blocks and diff gutter elements.
   function updateDragSelectionVisuals(filePath) {
-    const section = currentRenderedFileSection(filePath);
+    const section = document.getElementById('file-section-' + filePath);
     if (!section) return;
 
     // Markdown line blocks: toggle .selected on line-block, update comment gutter drag classes
@@ -7173,7 +7025,7 @@
 
 
   function flashCommentCard(commentCard) {
-    if (pierreView && pierreViewActive()) scrollPierreElementIntoView(commentCard);
+    if (pierreView) scrollPierreElementIntoView(commentCard);
     else commentCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
     commentCard.classList.remove('comment-card-highlight');
     void commentCard.offsetWidth;
@@ -7184,40 +7036,7 @@
   }
 
   function scrollToComment(commentId, filePath) {
-    // Story view: the comment renders inside its owning chapter, not a
-    // file-section. Activate that chapter first (chapter-aware navigation),
-    // then locate + flash the card within the story pane on the next frame.
-    if (storyActive()) {
-      const file = getFileByPath(filePath);
-      let line = null;
-      let side;
-      let fileScope = false;
-      if (file && file.comments) {
-        const c = file.comments.find(function (x) { return x.id === commentId; });
-        if (c) {
-          fileScope = c.scope === 'file';
-          if (!fileScope) {
-            line = c.end_line;
-            side = c.side === 'old'
-              ? 'old'
-              : (c.side === undefined || c.side === null ? undefined : 'new');
-          }
-        }
-      }
-      const navigated = fileScope
-        ? storyActivatePageForFile(filePath)
-        : (line !== null ? storyActivatePageForLine(filePath, line, side) : false);
-      const locate = function () {
-        const pane = document.getElementById('storyPane');
-        if (!pane) return;
-        const card = pane.querySelector('.comment-card[data-comment-id="' + CSS.escape(commentId) + '"]');
-        if (card) flashCommentCard(card);
-      };
-      if (navigated) requestAnimationFrame(locate); else locate();
-      return;
-    }
-
-    if (pierreView && pierreViewActive()) pierreJumpToComment(commentId, filePath, flashCommentCard);
+    if (pierreView) pierreJumpToComment(commentId, filePath, flashCommentCard);
   }
 
   // ===== PR Overview Panel =====
@@ -7679,13 +7498,11 @@
         }
         checkAgentReplies(reviewComments);
         // Re-render only the files whose comments actually changed.
-        const inStory = storyActive();
         for (let i = 0; i < files.length; i++) {
           const before = previousCommentSignatures.get(files[i].path) || '[]';
           const after = JSON.stringify(files[i].comments || []);
           if (before === after) continue;
-          if (inStory) renderStoryFileByPath(files[i].path);
-          else renderFileByPath(files[i].path);
+          renderFileByPath(files[i].path);
         }
         if (JSON.stringify(reviewComments || []) !== previousReviewSignature) {
           renderReviewConversation();
@@ -7739,14 +7556,13 @@
         clearCommitPins();
 
         // Re-fetch everything on file-changed (round complete)
-        let sessionRes = await hydrateStoryIfMissing(await fetchWhenReady('/api/session?scope=' + enc(fetchScope())));
-        sessionRes = await hydrateFullSessionForStoryIfNeeded(sessionRes);
+        const sessionRes = await fetchWhenReady('/api/session?scope=' + enc(effectiveDiffScope()));
         session = sessionRes;
         updateSinceReviewAvailability();
         reviewComments = sessionRes.review_comments || [];
 
         // Reload all files
-        files = await loadAllFileData(session.files || [], fetchScope());
+        files = await loadAllFileData(session.files || [], effectiveDiffScope());
         hiddenUnresolved = session.hidden_unresolved || 0;
 
         // Restore per-file user state from previous round
@@ -7802,15 +7618,11 @@
         updateHeaderRound();
         updateDiffModeToggle();
         renderFileTree();
-        renderAllFiles();
+        renderPierreFiles();
         buildToc();
         updateCommentCount();
         updateViewedCount();
         updateTreeViewedState();
-        // Re-render the story layer against the fresh file data (or tear it
-        // down if the round dropped the story). Preserves position when the
-        // current chapter still exists (storyFromHash re-reads the hash).
-        applyStoryPresence();
         setUIState('reviewing');
         // Signal "ready" in the tab bar if the user has tabbed away.
         // Cleared on visibilitychange → visible.
@@ -7878,31 +7690,6 @@
       // Reuse the same refresh path as base-changed.
       reloadForScope();
       fetchCommits();
-      },
-      'story-updated': function(data) {
-      try {
-        // Envelope: {type, filename, content} where content is JSON {story:...}.
-        const envelope = data || {};
-        const inner = envelope.content ? JSON.parse(envelope.content) : envelope;
-        const nextStory = (inner && 'story' in inner) ? inner.story : null;
-        if (session) session.story = nextStory;
-        // A fresh ingest must always surface the story view — clear any prior
-        // "Hide story view" state. (A null story clears storyHidden inside
-        // applyStoryPresence via the no-story branch.)
-        if (nextStory) {
-          storyCleared = false;
-          storyHidden = false;
-          storyExpandedFileCache.clear();
-          reloadForScope();
-        } else {
-          storyCleared = true;
-          storyHidden = false;
-          storyExpandedFileCache.clear();
-          reloadForScope();
-        }
-      } catch (err) {
-        console.error('story-updated parse:', err);
-      }
       },
       'server-shutdown': function() {
       conn.close();
@@ -8019,10 +7806,9 @@
     setupTocScrollspy(allItems);
   }
 
-  // The review list scrolls inside Pierre's container (#filesContainer) when
-  // the Pierre view is active, otherwise with the window (story pane).
+  // Pierre owns the review list scroll container.
   function reviewScroller() {
-    return pierreView && pierreViewActive() ? document.getElementById('filesContainer') : window;
+    return pierreView ? document.getElementById('filesContainer') : window;
   }
 
   // Top edge (viewport px) that scrolled content disappears under.
@@ -8102,7 +7888,7 @@
   });
 
   // Fenced code outside rendered documents (comment cards, replies, the
-  // comments panel, PR description, story text) renders plain and is
+  // comments panel or PR description) renders plain and is
   // highlighted once its grammar has loaded. One observer covers every place
   // such markdown is inserted; each block is upgraded once.
   // Also renders math placeholders (comments, and documents whose KaTeX load
@@ -8174,7 +7960,6 @@
     else document.documentElement.removeAttribute('data-theme');
     applyHunkyardPalette();
     if (pierreView) pierreView.setThemeType(window.hunkyard.pierreAdapter.themeTypeFor(choice));
-    if (storyActive() && window.PierreDiffs) renderStory();
 
     // The fullscreen clone keeps the old theme's colors — close it, then
     // re-render diagrams in the new theme.
@@ -8204,7 +7989,6 @@
   // and overflow just adds a horizontal scrollbar.
   const SIDEBAR_RESIZE = [
     { handleId: 'fileTreeResizer',     targetId: 'fileTreePanel',  settingKey: 'fileTreeWidth',     min: 180, edge: 'right' },
-    { handleId: 'storyRailResizer',    targetId: 'storyRail',      settingKey: 'storyRailWidth',    min: 180, edge: 'right' },
     { handleId: 'commentsPanelResizer', targetId: 'commentsPanel', settingKey: 'commentsPanelWidth', min: 300, edge: 'left'  },
   ];
 
@@ -8240,7 +8024,7 @@
       diffMode = mode;
       setSetting('diffMode', mode);
       setReviewToggleSelection('diffModeToggle', 'mode', mode);
-      if (storyActive()) renderStory(); else renderAllFiles();
+      renderPierreFiles();
     });
   });
 
@@ -8248,7 +8032,7 @@
   document.getElementById('diffToggle').addEventListener('click', function() {
     diffActive = !diffActive;
     updateDiffModeToggle();
-    renderAllFiles();
+    renderPierreFiles();
   });
 
   // ===== Compare chrome (target + commit range) =====
@@ -8277,16 +8061,6 @@
   // BaseSHA..HeadSHA server-side.
   function effectiveDiffScope() {
     return sessionInRangeFocus() ? 'all' : diffScope;
-  }
-
-  function sessionFocusIsRange(s) {
-    return !!(s && s.focus && s.focus.kind === 'range');
-  }
-
-  // fetchScope is the diff scope sent with file and session requests: the
-  // story view needs the raw diff, everything else the range-aware scope.
-  function fetchScope() {
-    return storyNeedsRawDiff() ? 'all' : effectiveDiffScope();
   }
 
   function restoreWorkingTreeDiffScope() {
@@ -9015,8 +8789,8 @@
 
   function reloadForScope() {
     updateSinceReviewAvailability();
-    const diffFetchMode = ignoreWhitespace && !storyNeedsRawDiff() ? 'filtered' : 'raw';
-    const key = fetchScope() + '\0' + fetchScope() + '\0' + diffCommit + '\0' + diffFetchMode + '\0' + sinceReview;
+    const diffFetchMode = ignoreWhitespace ? 'filtered' : 'raw';
+    const key = effectiveDiffScope() + '\0' + diffCommit + '\0' + diffFetchMode + '\0' + sinceReview;
     return scopeReloader.start(key);
   }
 
@@ -9024,24 +8798,13 @@
     const container = document.getElementById('filesContainer');
     container.setAttribute('aria-busy', 'true');
     try {
-      let sessionUrl = '/api/session?scope=' + enc(fetchScope());
+      let sessionUrl = '/api/session?scope=' + enc(effectiveDiffScope());
       if (diffCommit) sessionUrl += '&commit=' + enc(diffCommit);
-      let sessionRes = await fetchWhenReady(sessionUrl, signal);
-      if (signal.aborted) return;
-      if (!storyHasContent(sessionRes.story) && storyHasContent(session && session.story)) {
-        sessionRes.story = session.story;
-      } else {
-        sessionRes = await hydrateStoryIfMissing(sessionRes);
-      }
-      sessionRes = await hydrateFullSessionForStoryIfNeeded(sessionRes);
+      const sessionRes = await fetchWhenReady(sessionUrl, signal);
       if (signal.aborted) return;
       // Keep unsent replies: a comment still in the new scope reopens its
       // reply form with the text, one outside it keeps it for later.
       rememberExpandedReplyForms(document);
-      // Scope/base/commit changes can replace diff hunks without changing
-      // the final file content hash. Cached Story clones are keyed by that
-      // hash, so invalidate them before loading the new scoped file data.
-      storyExpandedFileCache.clear();
       session = sessionRes;
       updateSinceReviewAvailability();
       reviewComments = sessionRes.review_comments || [];
@@ -9059,60 +8822,37 @@
         renderFileTree();
         updateCommentCount();
         updateViewedCount();
-        if (storyCleared && session) delete session.story;
-        applyStoryPresence();
         return;
       }
 
-      const loaded = await loadAllFileData(session.files, fetchScope(), signal);
+      const loaded = await loadAllFileData(session.files, effectiveDiffScope(), signal);
       if (signal.aborted) return;
       files = loaded;
       hiddenUnresolved = session.hidden_unresolved || 0;
       orderFiles();
       restoreViewedState();
       renderFileTree();
-      renderAllFiles();
+      renderPierreFiles();
       buildToc();
       updateCommentCount();
       updateViewedCount();
-      if (storyCleared && session) delete session.story;
-      applyStoryPresence();
     } finally {
       // A newer reload owns the busy state once this one is aborted.
       if (!signal.aborted) container.removeAttribute('aria-busy');
     }
   }
 
-  // ===== Sidebar Toggle (file tree in diff mode, chapter rail in story) =====
-  // One header-left control; same icon. Diff: collapses the file tree.
-  // Story: collapses the chapter rail (desktop slide / mobile off-canvas drawer).
-  function isStoryMobileRail() {
-    return window.matchMedia('(max-width: 768px)').matches;
-  }
-
-  function isStoryRailCollapsed() {
-    if (isStoryMobileRail()) return !document.body.classList.contains('hunkyard-story-rail-open');
-    return document.body.classList.contains('hunkyard-story-rail-collapsed');
-  }
-
+  // ===== File Tree Toggle =====
   function syncSidebarToggleAria() {
     const btn = document.getElementById('fileTreeToggle');
     if (!btn) return;
-    const expanded = (typeof storyActive === 'function' && storyActive())
-      ? !isStoryRailCollapsed()
-      : !document.body.classList.contains('file-tree-collapsed');
+    const expanded = !document.body.classList.contains('file-tree-collapsed');
     btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
   }
 
-  // Keep the left toggle visible whenever story is active (chapter rail), even
-  // if renderFileTree ran before applyStoryPresence and hid it for single-file.
   function syncSidebarToggleVisibility() {
     const treeToggle = document.getElementById('fileTreeToggle');
     if (!treeToggle) return;
-    if (typeof storyActive === 'function' && storyActive()) {
-      treeToggle.style.display = '';
-      return;
-    }
     if (files.length <= 1 && session && session.mode !== 'git') {
       treeToggle.style.display = 'none';
     } else {
@@ -9142,54 +8882,11 @@
     document.body.getBoundingClientRect();
   }
 
-  function setStoryRailCollapsed(collapsed, animate) {
-    const rail = document.getElementById('storyRail');
-    if (!rail) return;
-    if (isStoryMobileRail()) {
-      document.body.classList.toggle('hunkyard-story-rail-open', !collapsed);
-    } else {
-      const w = rail.getBoundingClientRect().width;
-      if (w > 0) document.body.style.setProperty('--story-rail-width', w + 'px');
-      if (animate) {
-        document.body.classList.add('story-rail-anim');
-        document.body.getBoundingClientRect();
-      }
-      document.body.classList.toggle('hunkyard-story-rail-collapsed', collapsed);
-    }
-    syncSidebarToggleAria();
-  }
-
-  function toggleSidebar(animate) {
-    if (typeof storyActive === 'function' && storyActive()) {
-      setStoryRailCollapsed(!isStoryRailCollapsed(), animate);
-      return;
-    }
-    setFileTreeCollapsed(!document.body.classList.contains('file-tree-collapsed'), animate);
-  }
-
   document.getElementById('fileTreeToggle').addEventListener('click', function() {
     // Animate user toggles only — a sidebar restored collapsed at load
     // shouldn't slide in.
-    toggleSidebar(true);
+    setFileTreeCollapsed(!document.body.classList.contains('file-tree-collapsed'), true);
   });
-
-  // Drop the rail class that doesn't apply on this breakpoint so a leftover
-  // hunkyard-story-rail-collapsed can't keep the mobile drawer invisible under
-  // an open scrim (and vice versa).
-  (function wireStoryRailBreakpoint() {
-    const mq = window.matchMedia('(max-width: 768px)');
-    function onBreakpointChange() {
-      if (typeof storyActive !== 'function' || !storyActive()) return;
-      if (mq.matches) {
-        document.body.classList.remove('hunkyard-story-rail-collapsed');
-      } else {
-        document.body.classList.remove('hunkyard-story-rail-open');
-      }
-      syncSidebarToggleAria();
-    }
-    if (mq.addEventListener) mq.addEventListener('change', onBreakpointChange);
-    else if (mq.addListener) mq.addListener(onBreakpointChange);
-  })();
 
   // ===== Comments Panel Toggle (mirrors file-tree slide on right) =====
   function setCommentsPanelCollapsed(collapsed, animate) {
@@ -9265,7 +8962,7 @@
   }
 
   function highlightNavComment(commentId, filePath) {
-    if (!pierreView || !pierreViewActive()) return;
+    if (!pierreView) return;
     pierreJumpToComment(commentId, filePath, function(card) {
       if (navHighlightTimer) {
         clearTimeout(navHighlightTimer);
@@ -9495,7 +9192,7 @@
       announceCopy: announceCopy,
       escape: escapeHtml,
       themePalettes: window.hunkyard.palettes,
-      paletteDefaults: window.hunkyard.themePalette.pair(loadSettings(), window.hunkyard.palettes),
+      paletteDefaults: window.hunkyard.themePalette.pair(readSettings(), window.hunkyard.palettes),
       onRendererSettingChange: async function(key, value) {
         setSetting(key, value);
         if (key === 'lightPalette' || key === 'darkPalette' || key === 'boostContrast') {
@@ -9509,8 +9206,7 @@
           if (key === 'inlineDiff' && pool) await pool.setRenderOptions({ lineDiffType: pierreDisplayOptions().lineDiffType });
           // Line numbers and long lines reach rendered markdown through CSS.
           window.hunkyard.shared.applyDisplayAttributes();
-          renderAllFiles();
-          if (storyActive()) renderStory();
+          renderPierreFiles();
         }
       },
     };
@@ -9628,9 +9324,6 @@
     );
     if (interactive && [' ', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
 
-    // Story navigation actions (chapter nav / overview / jump / help). Scoped
-    // to the active story view. Returns early if consumed.
-    if (handleStoryKey(e, shortcutAction)) return;
 
     switch (shortcutAction || e.key) {
       case 'next_block': case 'previous_block': {
@@ -9640,7 +9333,7 @@
       }
       case 'visual_mode': {
         e.preventDefault();
-        if (pierreView && pierreViewActive()) {
+        if (pierreView) {
           if (pierreVisualAnchor) {
             pierreVisualAnchor = null;
             document.body.classList.remove('visual-mode');
@@ -9657,7 +9350,7 @@
         // If text is selected, comment on the selection (with quote).
         // Otherwise fall back to the focused block.
         if (tryOpenFormFromSelection()) return;
-        if (pierreView && pierreViewActive()) {
+        if (pierreView) {
           if (!pierreFocus) return;
           const anchor = pierreVisualAnchor && pierreVisualAnchor.path === pierreFocus.path ? pierreVisualAnchor : pierreFocus;
           const start = Math.min(anchor.line, pierreFocus.line);
@@ -9728,7 +9421,6 @@
       }
       case 'toggle_comments': {
         e.preventDefault();
-        if (storyActive() && tryOpenFormFromSelection()) return;
         toggleCommentsPanel();
         break;
       }
@@ -9742,10 +9434,9 @@
       }
       case 'toggle_file_tree': {
         const treeBtn = document.getElementById('fileTreeToggle');
-        // CSS hides the button on mobile (diff) / single-file; inline style
+        // CSS hides the button on mobile; inline style
         // only covers the single-file path in renderFileTree. Read computed
         // display so `b` no-ops whenever the control is meant to be unavailable.
-        // In story mode the same button stays visible and toggles the chapter rail.
         if (!treeBtn || getComputedStyle(treeBtn).display === 'none') return;
         e.preventDefault();
         treeBtn.click();
@@ -9840,7 +9531,7 @@
   // Returns true if a form was opened from an active selection.
   function tryOpenFormFromSelection() {
     const selection = window.getSelection();
-    // Code lines (Pierre shadow roots, list or story); otherwise the light
+    // Code lines (Pierre shadow roots); otherwise the light
     // DOM path below (rendered markdown documents).
     const sel = window.hunkyard.pierreDOM.pierreSelectionForComment(selection);
     if (sel) {
@@ -10458,1232 +10149,6 @@
     });
   }
 
-  // ===== Story mode =====
-  // Opt-in editorial layer: session.story groups the diff's hunks into
-  // chapters. When absent, storyState stays null and every branch below is
-  // skipped — flat file/diff rendering is byte-identical to before. The
-  // chapter body reuses the SAME diff renderer (renderDiffHunks) via a
-  // shallow file clone whose diffHunks are filtered to the chapter's hunks;
-  // comments follow their hunk with no duplicated comment logic.
-  //
-  // storyState (rebuilt on session.story change):
-  //   { story, pages: [{kind:'chapter'|'support', idx, id, title, summary,
-  //                      groups: [{filePath, hunks:[hunkObj]}] }],
-  //     hunkOwner: Map("<path>\0<oldStart>" -> pageIndex),
-  //     fileChapters: Map(path -> Set(pageIndex)) }
-  // storyView: 'overview' | page id ('ch1' | 'support' | chapter id).
-  let storyState = null;
-  let storyView = 'overview';
-  // storyHidden: per-page-session escape hatch. "Hide story view" sets this
-  // (non-destructive — the story stays on disk and in session.story); the flat
-  // file layout renders instead, with a "Show story view" re-entry affordance.
-  // NOT persisted: a reload with a story present shows the story view again. A
-  // fresh story via SSE resets it to false; a null story clears it entirely.
-  let storyHidden = false;
-  let storyCleared = false;
-  const storyExpandedFileCache = new Map();
-
-  function hunkKey(filePath, oldStart) { return filePath + '\0' + oldStart; }
-
-  // Stable page id: chapters use their author id (or 'chN'); support is 'support'.
-  function storyPageId(page) {
-    if (page.kind === 'support') return 'support';
-    return page.id || ('ch' + (page.idx + 1));
-  }
-
-  function storyHasContent(story) {
-    if (!story) return false;
-    const chapters = Array.isArray(story.chapters) ? story.chapters : [];
-    const support = Array.isArray(story.support) ? story.support : [];
-    return chapters.length > 0 || support.length > 0;
-  }
-
-  function storyNeedsRawDiff() {
-    return storyHasContent(session && session.story) && !storyHidden;
-  }
-
-  async function hydrateStoryIfMissing(nextSession) {
-    if (storyCleared) {
-      if (nextSession) delete nextSession.story;
-      return nextSession;
-    }
-    if (!nextSession || storyHasContent(nextSession.story)) return nextSession;
-    if (storyHasContent(session && session.story)) {
-      nextSession.story = session.story;
-      return nextSession;
-    }
-    try {
-      const res = await fetch('/api/story');
-      if (!res.ok || res.status === 204) return nextSession;
-      const story = await res.json();
-      if (storyHasContent(story)) nextSession.story = story;
-    } catch {
-      // Story mode is additive; a failed side fetch should not block diff review.
-    }
-    return nextSession;
-  }
-
-  function storyReferencedFilePaths(story) {
-    const paths = new Set();
-    function addRefs(refs) {
-      (refs || []).forEach(function (ref) {
-        const fp = ref.file_path || ref.filePath;
-        if (fp !== undefined && fp !== null) paths.add(fp);
-      });
-    }
-    (Array.isArray(story && story.chapters) ? story.chapters : []).forEach(function (chapter) {
-      addRefs(chapter.hunk_refs || chapter.hunkRefs);
-    });
-    (Array.isArray(story && story.support) ? story.support : []).forEach(function (entry) {
-      addRefs(entry.hunk_refs || entry.hunkRefs);
-    });
-    return paths;
-  }
-
-  function sessionIsMissingStoryFiles(nextSession) {
-    if (!nextSession || !storyHasContent(nextSession.story)) return false;
-    const sessionPaths = new Set((nextSession.files || []).map(function (fileInfo) { return fileInfo.path; }));
-    const storyPaths = storyReferencedFilePaths(nextSession.story);
-    for (const filePath of storyPaths) {
-      if (!sessionPaths.has(filePath)) return true;
-    }
-    return false;
-  }
-
-  async function hydrateFullSessionForStoryIfNeeded(nextSession) {
-    if (storyCleared) {
-      if (nextSession) delete nextSession.story;
-      return nextSession;
-    }
-    if (!nextSession || nextSession.mode !== 'git' || storyHidden || sessionFocusIsRange(nextSession)) return nextSession;
-    if (!sessionIsMissingStoryFiles(nextSession)) return nextSession;
-    try {
-      let fullSession = await fetchWhenReady('/api/session?scope=all');
-      if (!storyHasContent(fullSession.story)) fullSession.story = nextSession.story;
-      fullSession = await hydrateStoryIfMissing(fullSession);
-      return fullSession;
-    } catch {
-      return nextSession;
-    }
-  }
-
-  function updateStoryViewToggle() {
-    const toggle = document.getElementById('storyViewToggle');
-    if (!toggle) return;
-    const present = !!(session && storyHasContent(session.story));
-    toggle.style.display = present ? '' : 'none';
-    toggle.querySelectorAll('.toggle-btn').forEach(function (btn) {
-      const active = storyHidden ? btn.dataset.storyView === 'diff' : btn.dataset.storyView === 'story';
-      btn.classList.toggle('active', active);
-    });
-  }
-
-  function buildStoryState(story) {
-    // Accept a support-only story (chapters: [] or absent) — the --skip-llm
-    // stub places every hunk in one support entry to exercise the renderer.
-    if (!storyHasContent(story)) return null;
-    const pages = [];
-    const hunkOwner = new Map();
-    const fileChapters = new Map();
-
-    function addRefsToPage(refs, pageIndex) {
-      const byFile = new Map();
-      (refs || []).forEach(function (ref) {
-        const fp = ref.file_path || ref.filePath;
-        if (fp === undefined || fp === null) return;
-        let oldStart = 0;
-        if (ref.old_start !== undefined && ref.old_start !== null) oldStart = ref.old_start;
-        else if (ref.oldStart !== undefined && ref.oldStart !== null) oldStart = ref.oldStart;
-        hunkOwner.set(hunkKey(fp, oldStart), pageIndex);
-        if (!byFile.has(fp)) byFile.set(fp, []);
-        byFile.get(fp).push(oldStart);
-        if (!fileChapters.has(fp)) fileChapters.set(fp, new Set());
-        fileChapters.get(fp).add(pageIndex);
-      });
-      return byFile;
-    }
-
-    (Array.isArray(story.chapters) ? story.chapters : []).forEach(function (ch, i) {
-      const page = { kind: 'chapter', idx: i, id: ch.id || ('ch' + (i + 1)), title: ch.title || ('Chapter ' + (i + 1)), summary: ch.summary || '', diagram: ch.diagram || '', refsByFile: null };
-      page.refsByFile = addRefsToPage(ch.hunk_refs || ch.hunkRefs, pages.length);
-      pages.push(page);
-    });
-
-    if (Array.isArray(story.support) && story.support.length) {
-      // Support is a single page; concatenate every support entry's refs, but
-      // keep each entry's reason for display.
-      const supportPage = { kind: 'support', idx: 0, id: 'support', title: 'Support', summary: '', entries: story.support, refsByFile: null };
-      const allRefs = [];
-      story.support.forEach(function (e) { (e.hunk_refs || e.hunkRefs || []).forEach(function (r) { allRefs.push(r); }); });
-      supportPage.refsByFile = addRefsToPage(allRefs, pages.length);
-      pages.push(supportPage);
-    }
-
-    return { story: story, pages: pages, hunkOwner: hunkOwner, fileChapters: fileChapters };
-  }
-
-  // Display label for the support page. Falls back to a friendly label when
-  // the only reason is an internal ingest sentinel (stub / auto-repaired /
-  // ignored) or when no reason was authored.
-  function supportPageLabel(page) {
-    const reason = page && page.entries && page.entries[0] && page.entries[0].reason;
-    if (!reason) return 'Support';
-    if (reason === 'stub') return 'All changes';
-    if (reason === 'auto-repaired') return 'Auto-repaired changes';
-    if (reason === 'ignored') return 'Ignored files';
-    return reason;
-  }
-
-  function storyPageById(id) {
-    if (!storyState) return null;
-    for (let i = 0; i < storyState.pages.length; i++) {
-      if (storyPageId(storyState.pages[i]) === id) return storyState.pages[i];
-    }
-    return null;
-  }
-
-  // ----- Story progress -----
-  // Story mode uses the same file.viewed state and localStorage key as the
-  // regular diff. A file marked viewed in a chapter is viewed everywhere.
-  function isStoryFileViewed(filePath) {
-    const file = getFileByPath(filePath);
-    return !!(file && file.viewed);
-  }
-
-  // Progress for a page: {done, total} over its file groups.
-  function storyPageProgress(page) {
-    const groupFiles = Array.from(page.refsByFile.keys());
-    let done = 0;
-    groupFiles.forEach(function (fp) { if (isStoryFileViewed(fp)) done++; });
-    return { done: done, total: groupFiles.length };
-  }
-
-  // Keep the chapter mark button in sync when per-file Viewed state changes.
-  // Updates the existing button in place (preserves scroll/open state) — the
-  // click handler itself reads storyPageProgress live, so only the label needs
-  // syncing here.
-  function updateStoryMarkButton(page) {
-    if (!page || !storyState) return;
-    if (typeof storyView !== 'undefined' && storyView !== storyPageId(page)) return;
-    const view = document.getElementById('hunkyard-story-view-' + storyPageId(page));
-    if (!view) return;
-    const markBtn = view.querySelector('.hunkyard-story-chapter__mark');
-    if (!markBtn) return;
-    const prog = storyPageProgress(page);
-    const allViewed = prog.total > 0 && prog.done >= prog.total;
-    const label = allViewed ? 'Chapter viewed' : 'Mark chapter viewed';
-    if (markBtn.textContent !== label) markBtn.textContent = label;
-  }
-
-  function storyStatusClass(page) {
-    const p = storyPageProgress(page);
-    if (p.total === 0) return '';
-    if (p.done >= p.total) return 'done';
-    if (p.done > 0) return 'partial';
-    return '';
-  }
-  function storyStatusPercent(page) {
-    const p = storyPageProgress(page);
-    return p.total ? Math.round((p.done / p.total) * 100) : 0;
-  }
-
-  function storyExpandedFileKey(pageId, filePath, oldStarts) {
-    return pageId + '\0' + filePath + '\0' + (oldStarts || []).join(',');
-  }
-
-  function copyDiffHunk(hunk) {
-    return Object.assign({}, hunk, { Lines: (hunk.Lines || []).slice() });
-  }
-
-  function hunkContainsOldStart(hunk, oldStart) {
-    if (!hunk) return false;
-    if (hunk.OldStart === oldStart) return true;
-    if (hunk.OldCount <= 0) return false;
-    return oldStart >= hunk.OldStart && oldStart < hunk.OldStart + hunk.OldCount;
-  }
-
-  function syncStoryCloneFromFile(clone, file) {
-    clone.oldPath = file.oldPath;
-    clone.status = file.status;
-    clone.fileType = file.fileType;
-    clone.content = file.content;
-    clone.previousContent = file.previousContent;
-    clone.comments = file.comments;
-    clone.lineBlocks = file.lineBlocks;
-    clone.previousLineBlocks = file.previousLineBlocks;
-    clone.tocItems = file.tocItems;
-    clone.collapsed = file.collapsed;
-    clone.viewed = file.viewed;
-    clone.additions = file.additions;
-    clone.deletions = file.deletions;
-    clone.lazy = file.lazy;
-    clone.generated = file.generated;
-    clone.fileHash = file.fileHash;
-    clone.viewID = file.viewID;
-    clone.viewMode = 'diff';
-  }
-
-  // Story chapters render independently of the flat Diff-view <details>
-  // sections. Lazy files ship with empty diffHunks until opened there, which
-  // made Story show "These hunks are no longer in the diff." Hydrate
-  // the file data here so chapter groups can filter real hunks.
-  function ensureStoryLazyFile(file) {
-    if (!file || !file.lazy) return Promise.resolve(file);
-    if (file._storyLazyPromise) return file._storyLazyPromise;
-    // Match loadAllFileData: when Story is visible, file data is scoped to
-    // 'all' so chapter hunk_refs line up with the loaded diff.
-    file._storyLazyPromise = loadSingleFile({
-      path: file.path,
-      old_path: file.oldPath,
-      status: file.status,
-      file_type: file.fileType,
-      additions: file.additions,
-      deletions: file.deletions,
-    }, fetchScope()).then(function (loaded) {
-      file.oldPath = loaded.oldPath;
-      file.content = loaded.content;
-      file.previousContent = loaded.previousContent;
-      file.diffHunks = loaded.diffHunks;
-      file._autoExpandDone = false;
-      file.lineBlocks = loaded.lineBlocks;
-      file.previousLineBlocks = loaded.previousLineBlocks;
-      file.tocItems = loaded.tocItems;
-      file.fileHash = loaded.fileHash;
-      file.viewID = loaded.viewID;
-      file.lazy = false;
-      file._lazyLoading = false;
-      delete file._storyLazyPromise;
-      // Drop clones built against the empty lazy placeholder.
-      storyExpandedFileCache.clear();
-      if (file.viewMode === 'rendered-diff') {
-        return ensurePreviousLineBlocks(file).then(function () { return file; });
-      }
-      return file;
-    }).catch(function (err) {
-      delete file._storyLazyPromise;
-      throw err;
-    });
-    return file._storyLazyPromise;
-  }
-
-  // Build a shallow file clone whose diffHunks are just the referenced ones,
-  // preserving comments/path so the existing diff+comment renderer works
-  // unchanged. Returns null if the file isn't loaded or has no matching hunks.
-  function cloneFileForHunks(filePath, oldStarts, pageId) {
-    const file = getFileByPath(filePath);
-    if (!file) return null;
-    const wanted = new Set(oldStarts);
-    const allHunks = file.diffHunks || [];
-    const key = storyExpandedFileKey(pageId, filePath, oldStarts);
-    const cached = storyExpandedFileCache.get(key);
-    if (cached && cached.fileHash === file.fileHash) {
-      syncStoryCloneFromFile(cached.clone, file);
-      return { clone: cached.clone, total: cached.total, shown: cached.clone.diffHunks.length };
-    }
-
-    // Deep-copy and apply the same small-gap coalescing that normal diff
-    // rendering applies before filtering. Story refs are generated from the
-    // reviewer-facing hunk starts, while the raw git diff can split a logical
-    // GitHub-style hunk into several close zero-context hunks. Filtering first
-    // drops the later pieces of that visual hunk.
-    const expandedFile = Object.assign({}, file, {
-      diffHunks: allHunks.map(copyDiffHunk),
-      _autoExpandDone: false,
-      viewMode: 'diff',
-    });
-    autoExpandSmallGaps(expandedFile);
-    const expandedHunks = expandedFile.diffHunks || [];
-    const filtered = expandedHunks.filter(function (h) {
-      for (const oldStart of wanted) {
-        if (hunkContainsOldStart(h, oldStart)) return true;
-      }
-      return false;
-    });
-    const copiedHunks = filtered.map(copyDiffHunk);
-    const clone = Object.assign({}, file, {
-      diffHunks: copiedHunks,
-      // Every hunk of the file, so Pierre's old-side content is rebuilt
-      // correctly when the chapter shows only some of them.
-      allDiffHunks: expandedHunks,
-      _autoExpandDone: false,
-      // Force diff view for the group body regardless of markdown viewMode.
-      viewMode: 'diff',
-    });
-    storyExpandedFileCache.set(key, { fileHash: file.fileHash, clone: clone, total: expandedHunks.length });
-    return { clone: clone, total: expandedHunks.length, shown: copiedHunks.length };
-  }
-
-  // ----- Rail -----
-  function renderStoryRail() {
-    const rail = document.getElementById('storyRail');
-    if (!rail || !storyState) return;
-    const chapters = storyState.pages.filter(function (p) { return p.kind === 'chapter'; });
-    const support = storyState.pages.filter(function (p) { return p.kind === 'support'; });
-    const totalHunks = storyState.hunkOwner.size;
-
-    rail.innerHTML = '';
-
-    const titleRow = document.createElement('div');
-    titleRow.className = 'hunkyard-story-rail__title';
-    titleRow.innerHTML = '<h2>Story</h2>';
-    rail.appendChild(titleRow);
-
-    const meta = document.createElement('div');
-    meta.className = 'hunkyard-story-rail__meta';
-    const hunkLbl = totalHunks + ' hunk' + (totalHunks === 1 ? '' : 's');
-    if (chapters.length) {
-      meta.textContent = hunkLbl + ' across ' + chapters.length + ' chapter' + (chapters.length === 1 ? '' : 's') + (support.length ? ' · support' : '');
-    } else {
-      // Support-only story (e.g. the --skip-llm stub).
-      meta.textContent = hunkLbl + ' · support only';
-    }
-    rail.appendChild(meta);
-
-    function railRow(page, isOverview) {
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = 'hunkyard-story-row' + (page && page.kind === 'support' ? ' support' : '');
-      const targetId = isOverview ? 'overview' : storyPageId(page);
-      row.dataset.storyTarget = targetId;
-      if (storyView === targetId) row.classList.add('active');
-
-      let indexLabel, name, sub, statusHtml = '';
-      if (isOverview) {
-        indexLabel = '◇';
-        name = 'Prologue &amp; index';
-        sub = 'Why this change exists';
-      } else if (page.kind === 'support') {
-        indexLabel = 'S';
-        const prog = storyPageProgress(page);
-        name = escapeHtml(supportPageLabel(page));
-        sub = prog.total + ' file' + (prog.total === 1 ? '' : 's');
-        statusHtml = railStatusHtml(page);
-      } else {
-        indexLabel = String(page.idx + 1);
-        name = escapeHtml(page.title);
-        const prog = storyPageProgress(page);
-        const nh = countHunksForPage(page);
-        sub = prog.total + ' file' + (prog.total === 1 ? '' : 's') + ' · ' + nh + ' hunk' + (nh === 1 ? '' : 's');
-        statusHtml = railStatusHtml(page);
-      }
-      row.innerHTML =
-        '<span class="hunkyard-story-row__index">' + indexLabel + '</span>' +
-        '<span class="hunkyard-story-row__body">' +
-          '<span class="hunkyard-story-row__name">' + name + '</span>' +
-          '<span class="hunkyard-story-row__sub">' + escapeHtml(sub) + '</span>' +
-        '</span>' + statusHtml;
-      row.addEventListener('click', function () { showStory(targetId); });
-      return row;
-    }
-
-    const ovLabel = document.createElement('div');
-    ovLabel.className = 'hunkyard-story-rail__label';
-    ovLabel.textContent = 'Overview';
-    rail.appendChild(ovLabel);
-    rail.appendChild(railRow(null, true));
-
-    if (chapters.length) {
-      const chLabel = document.createElement('div');
-      chLabel.className = 'hunkyard-story-rail__label';
-      chLabel.textContent = 'Chapters';
-      rail.appendChild(chLabel);
-      chapters.forEach(function (p) { rail.appendChild(railRow(p, false)); });
-    }
-
-    if (support.length) {
-      const sLabel = document.createElement('div');
-      sLabel.className = 'hunkyard-story-rail__label';
-      sLabel.textContent = 'Support';
-      rail.appendChild(sLabel);
-      support.forEach(function (p) { rail.appendChild(railRow(p, false)); });
-    }
-
-    const spacer = document.createElement('div');
-    spacer.className = 'hunkyard-story-rail__spacer';
-    rail.appendChild(spacer);
-
-  }
-
-  function railStatusHtml(page) {
-    const cls = storyStatusClass(page);
-    const pct = storyStatusPercent(page);
-    const style = cls === 'partial' ? ' style="--p:' + pct + '%"' : '';
-    const title = cls === 'done' ? 'Reviewed' : (cls === 'partial' ? pct + '% reviewed' : 'Not reviewed');
-    return '<span class="hunkyard-story-status ' + cls + '"' + style + ' title="' + title + '"></span>';
-  }
-
-  function countHunksForPage(page) {
-    let n = 0;
-    page.refsByFile.forEach(function (arr) { n += arr.length; });
-    return n;
-  }
-
-  // ----- Overview -----
-  function renderStoryOverview() {
-    const inner = document.getElementById('storyPaneInner');
-    const view = document.createElement('section');
-    view.className = 'hunkyard-story-view active';
-    view.id = 'hunkyard-story-view-overview';
-
-    const story = storyState.story;
-    const prologue = story.prologue || {};
-    const chapterPages = storyState.pages.filter(function (p) { return p.kind === 'chapter'; });
-    const hasPrologueContent = !!(prologue.title || prologue.overview ||
-      (Array.isArray(prologue.key_changes) && prologue.key_changes.length) ||
-      (Array.isArray(prologue.risks) && prologue.risks.length) ||
-      prologue.diagram);
-
-    const prologueEl = document.createElement('div');
-    prologueEl.className = 'hunkyard-story-prologue';
-    let ph = '<div class="hunkyard-story-prologue__eyebrow"><span class="dot"></span> Prologue</div>';
-    if (prologue.title) {
-      ph += '<h2>' + escapeHtml(prologue.title) + '</h2>';
-    } else if (!hasPrologueContent) {
-      // Support-only / stub story with no authored prologue — give the page a
-      // heading so it doesn't read as a bare eyebrow.
-      ph += '<h2>' + (chapterPages.length ? 'Story overview' : 'Changes grouped for review') + '</h2>';
-    }
-    prologueEl.innerHTML = ph;
-    if (prologue.overview) {
-      const overview = document.createElement('div');
-      overview.className = 'hunkyard-story-prologue__overview';
-      overview.innerHTML = commentMd.render(prologue.overview);
-      prologueEl.appendChild(overview);
-    }
-    const bullets = renderStoryPrologueBullets(prologue);
-    if (bullets) prologueEl.appendChild(bullets);
-    if (prologue.diagram) {
-      const dia = document.createElement('div');
-      dia.className = 'hunkyard-story-chapter__diagram';
-      const pre = document.createElement('pre');
-      const code = document.createElement('code');
-      code.className = 'language-mermaid';
-      code.textContent = prologue.diagram;
-      pre.appendChild(code);
-      dia.appendChild(pre);
-      prologueEl.appendChild(dia);
-    }
-    view.appendChild(prologueEl);
-
-    const divider = document.createElement('div');
-    divider.className = 'hunkyard-story-divider';
-    divider.textContent = chapterPages.length ? 'Read in order' : 'Changes';
-    view.appendChild(divider);
-
-    const toc = document.createElement('div');
-    toc.className = 'hunkyard-story-toc';
-    storyState.pages.forEach(function (page) {
-      const item = document.createElement('button');
-      item.type = 'button';
-      item.className = 'hunkyard-story-toc__item' + (page.kind === 'support' ? ' support' : '');
-      const pid = storyPageId(page);
-      item.dataset.storyTarget = pid;
-      const prog = storyPageProgress(page);
-      const nh = countHunksForPage(page);
-      const indexLabel = page.kind === 'support' ? 'S' : String(page.idx + 1);
-      const title = page.kind === 'support' ? supportPageLabel(page) : page.title;
-      const summaryHtml = page.kind === 'support'
-        ? 'Mechanical or repaired changes — skimmable.'
-        : (page.summary ? commentMd.renderInline(page.summary) : '');
-      item.innerHTML =
-        '<span class="hunkyard-story-toc__index">' + indexLabel + '</span>' +
-        '<span class="hunkyard-story-toc__main">' +
-          '<span class="hunkyard-story-toc__title">' + escapeHtml(title) + '</span>' +
-          (summaryHtml ? '<span class="hunkyard-story-toc__summary">' + summaryHtml + '</span>' : '') +
-        '</span>' +
-        '<span class="hunkyard-story-toc__meta">' +
-          railStatusHtml(page) +
-          '<span>' + prog.total + 'f · ' + nh + 'h</span>' +
-          '<span class="hunkyard-story-toc__go">→</span>' +
-        '</span>';
-      item.addEventListener('click', function () { showStory(pid); });
-      toc.appendChild(item);
-    });
-    view.appendChild(toc);
-
-    inner.appendChild(view);
-  }
-
-  function renderStoryPrologueBullets(prologue) {
-    const groups = [
-      { label: 'Key changes', items: prologue.key_changes || [] },
-      { label: 'Risks', items: prologue.risks || [] },
-    ].filter(function (group) { return Array.isArray(group.items) && group.items.length; });
-    if (!groups.length) return null;
-
-    const wrap = document.createElement('div');
-    wrap.className = 'hunkyard-story-prologue__bullets';
-    groups.forEach(function (group) {
-      const section = document.createElement('section');
-      section.className = 'hunkyard-story-prologue__bullet-group';
-      const heading = document.createElement('h3');
-      heading.textContent = group.label;
-      section.appendChild(heading);
-      const list = document.createElement('ul');
-      group.items.forEach(function (item) {
-        const li = document.createElement('li');
-        li.innerHTML = commentMd.renderInline(String(item || ''));
-        list.appendChild(li);
-      });
-      section.appendChild(list);
-      wrap.appendChild(section);
-    });
-    return wrap;
-  }
-
-  // ----- Chapter / Support page -----
-  function renderStoryPage(page) {
-    const inner = document.getElementById('storyPaneInner');
-    const isSupport = page.kind === 'support';
-    const pid = storyPageId(page);
-    const chapters = storyState.pages.filter(function (p) { return p.kind === 'chapter'; });
-
-    const view = document.createElement('section');
-    view.className = 'hunkyard-story-view active';
-    view.id = 'hunkyard-story-view-' + pid;
-
-    // Heading
-    const top = document.createElement('div');
-    top.className = 'hunkyard-story-chapter__top';
-    const eyebrow = isSupport ? 'Support · mechanical' : ('Chapter ' + (page.idx + 1) + ' of ' + chapters.length);
-    const indexLabel = isSupport ? 'S' : String(page.idx + 1);
-    const title = isSupport ? supportPageLabel(page) : page.title;
-    top.innerHTML =
-      '<span class="hunkyard-story-chapter__index' + (isSupport ? ' support' : '') + '">' + indexLabel + '</span>' +
-      '<div class="hunkyard-story-chapter__heading">' +
-        '<div class="hunkyard-story-chapter__eyebrow">' + escapeHtml(eyebrow) + '</div>' +
-        '<h2>' + escapeHtml(title) + '</h2>' +
-      '</div>';
-    view.appendChild(top);
-
-    // Summary
-    if (isSupport) {
-      const sum = document.createElement('p');
-      sum.className = 'hunkyard-story-chapter__summary';
-      sum.textContent = 'Skimmable — nothing here changes behaviour.';
-      view.appendChild(sum);
-    } else if (page.summary) {
-      const sum = document.createElement('div');
-      sum.className = 'hunkyard-story-chapter__summary';
-      sum.innerHTML = commentMd.render(page.summary);
-      view.appendChild(sum);
-    }
-    if (!isSupport && page.diagram) {
-      const dia = document.createElement('div');
-      dia.className = 'hunkyard-story-chapter__diagram';
-      const pre = document.createElement('pre');
-      const code = document.createElement('code');
-      code.className = 'language-mermaid';
-      code.textContent = page.diagram;
-      pre.appendChild(code);
-      dia.appendChild(pre);
-      view.appendChild(dia);
-    }
-
-    // Per-file hunk groups
-    const supportReasonByFile = new Map();
-    if (isSupport && page.entries) {
-      page.entries.forEach(function (e) {
-        (e.hunk_refs || e.hunkRefs || []).forEach(function (r) {
-          const fp = r.file_path || r.filePath;
-          if (fp && !supportReasonByFile.has(fp)) supportReasonByFile.set(fp, e.reason || '');
-        });
-      });
-    }
-
-    page.refsByFile.forEach(function (oldStarts, filePath) {
-      view.appendChild(renderStoryFileGroup(page, filePath, oldStarts, supportReasonByFile.get(filePath)));
-    });
-
-    const prog = storyPageProgress(page);
-    const allViewed = prog.total > 0 && prog.done >= prog.total;
-    const markRow = document.createElement('div');
-    markRow.className = 'hunkyard-story-chapter__mark-row';
-    const markBtn = document.createElement('button');
-    markBtn.type = 'button';
-    markBtn.className = 'hunkyard-story-chapter__mark';
-    markBtn.textContent = allViewed ? 'Chapter viewed' : 'Mark chapter viewed';
-    markBtn.addEventListener('click', function () {
-      const cur = storyPageProgress(page);
-      const curAll = cur.total > 0 && cur.done >= cur.total;
-      markPageViewed(page, !curAll);
-    });
-    markRow.appendChild(markBtn);
-    view.appendChild(markRow);
-
-    // Footer: previous/next chapter navigation.
-    const footer = document.createElement('div');
-    footer.className = 'hunkyard-story-footer';
-    const pageIndexInPages = storyState.pages.indexOf(page);
-    const prevPage = storyState.pages[pageIndexInPages - 1];
-    if (prevPage || pageIndexInPages === 0) {
-      const prevCard = document.createElement('button');
-      prevCard.type = 'button';
-      prevCard.className = 'hunkyard-story-next prev';
-      const pidPrev = prevPage ? storyPageId(prevPage) : 'overview';
-      const pLabel = prevPage ? (prevPage.kind === 'support' ? 'S' : String(prevPage.idx + 1)) : 'P';
-      const pTitle = prevPage ? (prevPage.kind === 'support' ? supportPageLabel(prevPage) : prevPage.title) : 'Prologue';
-      prevCard.innerHTML =
-        '<span class="go">←</span>' +
-        '<span class="idx">' + pLabel + '</span>' +
-        '<span class="body"><span class="lbl">Previous</span><span class="nm">' + escapeHtml(pTitle) + '</span></span>';
-      prevCard.addEventListener('click', function () { showStory(pidPrev); });
-      footer.appendChild(prevCard);
-    }
-    const nextCard = document.createElement('button');
-    nextCard.type = 'button';
-    nextCard.className = 'hunkyard-story-next';
-    const nextPage = storyState.pages[pageIndexInPages + 1];
-    if (nextPage) {
-      const nid = storyPageId(nextPage);
-      const nLabel = nextPage.kind === 'support' ? 'S' : String(nextPage.idx + 1);
-      const nTitle = nextPage.kind === 'support' ? supportPageLabel(nextPage) : nextPage.title;
-      nextCard.innerHTML =
-        '<span class="idx">' + nLabel + '</span>' +
-        '<span class="body"><span class="lbl">Next</span><span class="nm">' + escapeHtml(nTitle) + '</span></span>' +
-        '<span class="go">→</span>';
-      nextCard.addEventListener('click', function () { showStory(nid); });
-    } else {
-      nextCard.className += ' done';
-      nextCard.innerHTML =
-        '<span class="idx">✓</span>' +
-        '<span class="body"><span class="lbl">End of story</span><span class="nm">Back to overview</span></span>' +
-        '<span class="go">→</span>';
-      nextCard.addEventListener('click', function () { showStory('overview'); });
-    }
-    footer.appendChild(nextCard);
-    view.appendChild(footer);
-
-    inner.appendChild(view);
-  }
-
-  function renderStoryFileGroup(page, filePath, oldStarts, supportReason) {
-    const pid = storyPageId(page);
-    const file = getFileByPath(filePath);
-    // Lazy placeholders have empty diffHunks — don't filter/cache them as a miss.
-    const built = (file && file.lazy) ? null : cloneFileForHunks(filePath, oldStarts, pid);
-    const section = document.createElement('details');
-    section.className = 'file-section hunkyard-story-file-group';
-    section.id = 'story-file-section-' + pid + '-' + filePath;
-    section.dataset.storyFile = filePath;
-    if (file && file.viewed) section.classList.add('viewed');
-    if (!file || !file.collapsed) section.open = true;
-
-    const header = document.createElement('summary');
-    header.className = 'file-header hunkyard-review-file-header hunkyard-story-file-header';
-    header.addEventListener('click', function (e) {
-      if (e.target.closest('.file-header-toggle') || e.target.closest('.file-header-viewed') || e.target.closest('.file-comment-btn') || e.target.closest('.file-header-copy-path') || e.target.closest('.hunkyard-story-elsewhere')) {
-        e.preventDefault();
-        return;
-      }
-      if (file && section.open) {
-        e.preventDefault();
-        if (section.getBoundingClientRect().top < 0) section.scrollIntoView({ behavior: 'instant' });
-        section.open = false;
-        file.collapsed = true;
-      }
-    });
-    section.addEventListener('toggle', function () {
-      if (file) file.collapsed = !section.open;
-    });
-
-    const shown = built ? built.shown : 0;
-    const total = built ? built.total : 0;
-    let statText;
-    if (supportReason) statText = escapeHtml(supportReason);
-    else if (file && file.lazy) statText = 'Loading\u2026';
-    else if (total > 1 && shown < total) statText = 'hunk' + (shown === 1 ? ' ' : 's ') + shown + ' of ' + total;
-    else statText = shown + ' hunk' + (shown === 1 ? '' : 's');
-    const adds = file ? (file.additions || 0) : 0;
-    const dels = file ? (file.deletions || 0) : 0;
-    const dirParts = filePath.split('/');
-    const fileName = dirParts.pop();
-    const dirPath = dirParts.length > 0 ? dirParts.join('/') + '/' : '';
-    header.innerHTML =
-      '<div class="file-header-chevron"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M12.78 5.22a.749.749 0 0 1 0 1.06l-4.25 4.25a.749.749 0 0 1-1.06 0L3.22 6.28a.749.749 0 1 1 1.06-1.06L8 8.939l3.72-3.719a.749.749 0 0 1 1.06 0Z"/></svg></div>' +
-      ICON_FILE +
-      '<span class="file-header-name"><span class="dir">' + escapeHtml(dirPath) + '</span><span class="filename">' + escapeHtml(fileName || filePath) + '</span>' +
-        '<button type="button" class="file-header-copy-path" aria-label="Copy file path">' + ICON_COPY_PATH + '</button>' +
-      '</span>' +
-      '<span class="hunkyard-story-file-group__stat">' + statText +
-        (adds ? ' · <span class="add">+' + adds + '</span>' : '') +
-        (dels ? ' <span class="del">-' + dels + '</span>' : '') +
-      '</span>';
-
-    const copyPathBtn = header.querySelector('.file-header-copy-path');
-    if (copyPathBtn) {
-      copyPathBtn.addEventListener('click', function(e) {
-        e.preventDefault();
-        e.stopPropagation();
-        const originalLabel = copyPathBtn.getAttribute('aria-label');
-        const abs = session.cwd ? session.cwd + '/' + filePath : filePath;
-        navigator.clipboard.writeText(abs).then(function() {
-          copyPathBtn.innerHTML = ICON_COPY_PATH_CHECK;
-          copyPathBtn.setAttribute('aria-label', 'Copied!');
-          setTimeout(function() { copyPathBtn.innerHTML = ICON_COPY_PATH; copyPathBtn.setAttribute('aria-label', originalLabel); }, 1500);
-        }).catch(function() {
-          // Clipboard access is best-effort.
-        });
-      });
-    }
-
-    // Elsewhere hint: this file's other hunks live in other pages.
-    const owners = storyState.fileChapters.get(filePath);
-    if (owners && owners.size > 1) {
-      const others = [];
-      owners.forEach(function (pi) { if (pi !== storyState.pages.indexOf(page)) others.push(pi); });
-      if (others.length) {
-        const first = storyState.pages[others[0]];
-        const hint = document.createElement('button');
-        hint.type = 'button';
-        hint.className = 'hunkyard-story-elsewhere';
-        const lbl = first.kind === 'support' ? 'Support' : ('Ch ' + (first.idx + 1));
-        hint.textContent = 'also in ' + lbl + (others.length > 1 ? ' +' + (others.length - 1) : '');
-        hint.title = 'This file has hunks in other chapters';
-        hint.addEventListener('click', function () { showStory(storyPageId(first)); });
-        header.appendChild(hint);
-      }
-    }
-
-    if (file && !file.orphaned) {
-      const fileCommentBtn = document.createElement('button');
-      fileCommentBtn.className = 'file-comment-btn';
-      fileCommentBtn.title = 'Add file-level comment';
-      fileCommentBtn.setAttribute('aria-label', 'Add file-level comment');
-      fileCommentBtn.innerHTML = ICON_COMMENT;
-      fileCommentBtn.addEventListener('click', function(e) {
-        e.stopPropagation();
-        e.preventDefault();
-        openFileCommentForm(file.path);
-      });
-      header.appendChild(fileCommentBtn);
-    }
-
-    const viewedLabel = document.createElement('label');
-    viewedLabel.className = 'file-header-viewed';
-    viewedLabel.title = 'Viewed';
-    viewedLabel.innerHTML = '<input type="checkbox"' + (file && file.viewed ? ' checked' : '') + '><span>Viewed</span>';
-    viewedLabel.addEventListener('click', function(e) { e.stopPropagation(); });
-    viewedLabel.querySelector('input').addEventListener('change', function () {
-      toggleViewed(filePath);
-      if (file && file.viewed && section.open) section.open = false;
-      section.classList.toggle('viewed', !!(file && file.viewed));
-      renderStoryRail();
-      updateStoryMarkButton(page);
-    });
-    header.appendChild(viewedLabel);
-    section.appendChild(header);
-
-    if (file) {
-      const fileComments = file.comments.filter(function(c) { return c.scope === 'file'; });
-      const fileForm = getFileComposeForm(file.path);
-      if (fileComments.length > 0 || fileForm) {
-        const fileCommentsContainer = document.createElement('div');
-        fileCommentsContainer.className = 'file-comments';
-        fileComments.forEach(function(comment) {
-          fileCommentsContainer.appendChild(comment.resolved ? createResolvedElement(comment, file.path) : createCommentElement(comment, file.path));
-        });
-        if (fileForm) fileCommentsContainer.appendChild(createFileCommentForm(fileForm));
-        section.appendChild(fileCommentsContainer);
-      }
-    }
-
-    // Body: reuse the existing diff renderer via the filtered file clone.
-    const body = document.createElement('div');
-    body.className = 'file-body';
-    if (built && built.clone.diffHunks.length) {
-      body.appendChild(renderPierreInlineDiff(built.clone));
-    } else {
-      const empty = document.createElement('div');
-      empty.className = 'hunkyard-story-file-group__empty';
-      if (!file) empty.textContent = 'File not loaded.';
-      else if (file.lazy) empty.textContent = 'Loading diff\u2026';
-      else empty.textContent = 'These hunks are no longer in the diff.';
-      body.appendChild(empty);
-    }
-    section.appendChild(body);
-    if (built && built.clone) highlightQuotesInSection(section, built.clone);
-
-    if (file && file.lazy) {
-      ensureStoryLazyFile(file).then(function () {
-        if (!section.isConnected) return;
-        const replacement = renderStoryFileGroup(page, filePath, oldStarts, supportReason);
-        replacement.open = section.open;
-        cleanUpStoryDiffs(section);
-        section.replaceWith(replacement);
-        renderPluggableBlocks();
-        rebuildNavList();
-        applyHideResolved();
-        renderStoryRail();
-        updateStoryMarkButton(page);
-      }).catch(function () {
-        const emptyEl = section.querySelector('.hunkyard-story-file-group__empty');
-        if (emptyEl) emptyEl.textContent = 'Failed to load diff.';
-      });
-    }
-
-    return section;
-  }
-
-  function storySupportReasonForFile(page, filePath) {
-    if (!page || page.kind !== 'support' || !page.entries) return undefined;
-    for (let i = 0; i < page.entries.length; i++) {
-      const entry = page.entries[i];
-      const refs = entry.hunk_refs || entry.hunkRefs || [];
-      for (let r = 0; r < refs.length; r++) {
-        const fp = refs[r].file_path || refs[r].filePath;
-        if (fp === filePath) return entry.reason || '';
-      }
-    }
-    return undefined;
-  }
-
-  function renderStoryFileByPath(filePath) {
-    if (!storyState || storyView === 'overview') return false;
-    const page = storyPageById(storyView);
-    if (!page || !page.refsByFile || !page.refsByFile.has(filePath)) return false;
-    const view = document.getElementById('hunkyard-story-view-' + storyPageId(page));
-    if (!view) return false;
-    const oldSection = view.querySelector('.hunkyard-story-file-group[data-story-file="' + CSS.escape(filePath) + '"]');
-    if (!oldSection) return false;
-    const replacement = renderStoryFileGroup(page, filePath, page.refsByFile.get(filePath), storySupportReasonForFile(page, filePath));
-    cleanUpStoryDiffs(oldSection);
-    oldSection.replaceWith(replacement);
-    renderPluggableBlocks();
-    rebuildNavList();
-    applyHideResolved();
-    renderStoryRail();
-    updateStoryMarkButton(page);
-    return true;
-  }
-
-  function markPageViewed(page, viewed) {
-    page.refsByFile.forEach(function (_starts, filePath) {
-      const file = getFileByPath(filePath);
-      if (!file || file.viewed === viewed) return;
-      file.viewed = viewed;
-      if (viewed) file.collapsed = true;
-    });
-    saveViewedState();
-    updateViewedCount();
-    updateTreeViewedState();
-    renderStory();
-  }
-
-  // ----- Router -----
-  function renderStory() {
-    if (!storyState) return;
-    const inner = document.getElementById('storyPaneInner');
-    cleanUpStoryDiffs();
-    inner.innerHTML = '';
-    if (storyView === 'overview' || !storyPageById(storyView)) {
-      storyView = storyPageById(storyView) ? storyView : 'overview';
-      if (storyView === 'overview') {
-        renderStoryOverview();
-      } else {
-        renderStoryPage(storyPageById(storyView));
-      }
-    } else {
-      renderStoryPage(storyPageById(storyView));
-    }
-    renderStoryRail();
-    renderPluggableBlocks();
-    rebuildNavList();
-    applyHideResolved();
-    // Keep active rail row visible. Instant: a smooth scroll here outlives the
-    // resetStoryScroll() that showStory() runs next.
-    const activeRow = document.querySelector('.hunkyard-story-row.active');
-    if (activeRow) activeRow.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-  }
-
-  function resetStoryScroll() {
-    const pane = document.getElementById('storyPane');
-    if (pane) pane.scrollTop = 0;
-    const scrollingEl = document.scrollingElement || document.documentElement;
-    if (scrollingEl) scrollingEl.scrollTop = 0;
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-  }
-
-  function showStory(target) {
-    if (!storyState) return;
-    if (target !== 'overview' && !storyPageById(target)) target = 'overview';
-    storyView = target;
-    const hash = target === 'overview' ? '#story' : '#story/' + target;
-    if (location.hash !== hash) history.replaceState(null, '', hash);
-    // Close the mobile chapter drawer on navigate; leave desktop collapsed state alone.
-    document.body.classList.remove('hunkyard-story-rail-open');
-    syncSidebarToggleAria();
-    renderStory();
-    resetStoryScroll();
-  }
-
-  function storyFromHash() {
-    const h = location.hash || '';
-    if (h.indexOf('#story') !== 0) return;
-    if (h.indexOf('/') > -1) {
-      const target = h.split('/')[1];
-      storyView = storyPageById(target) ? target : 'overview';
-    } else {
-      storyView = 'overview';
-    }
-  }
-
-  // Activate/deactivate the whole story layout. Respects storyHidden: when a
-  // story is present but the reviewer chose "Hide story view", the flat layout
-  // renders and a "Show story view" re-entry affordance is surfaced instead.
-  function applyStoryPresence() {
-    const present = !!(session && storyHasContent(session.story));
-    if (present) {
-      storyState = buildStoryState(session.story);
-      if (storyHidden) {
-        // Present but hidden: flat layout + re-entry affordance. Navigating to
-        // a #story hash un-hides (handled in the hashchange listener).
-        document.body.classList.remove('hunkyard-story-active');
-        document.body.classList.remove('hunkyard-story-rail-open');
-        document.body.classList.remove('hunkyard-story-rail-collapsed');
-        document.body.classList.add('hunkyard-story-hidden');
-      } else {
-        document.body.classList.remove('hunkyard-story-hidden');
-        document.body.classList.add('hunkyard-story-active');
-        storyFromHash();
-        renderStory();
-        syncSidebarToggleVisibility();
-        syncSidebarToggleAria();
-      }
-    } else {
-      storyState = null;
-      storyHidden = false;
-      document.body.classList.remove('hunkyard-story-active');
-      document.body.classList.remove('hunkyard-story-hidden');
-      document.body.classList.remove('hunkyard-story-rail-open');
-      document.body.classList.remove('hunkyard-story-rail-collapsed');
-      cleanUpStoryDiffs();
-      const inner = document.getElementById('storyPaneInner');
-      if (inner) inner.innerHTML = '';
-      const rail = document.getElementById('storyRail');
-      if (rail) rail.innerHTML = '';
-    }
-    updateStoryViewToggle();
-    updateDiffModeToggle();
-    syncSidebarToggleVisibility();
-  }
-
-  // "Hide story view" is a non-destructive view toggle (Task 7 user-feedback
-  // fix): it does NOT delete the story. It flips into the flat file layout for
-  // this page session and surfaces a "Show story view" re-entry affordance. The
-  // story stays on disk and in session.story; a reload restores the story view.
-  // Real removal is `hunkyard story --clear` / DELETE /api/story.
-  async function hideStoryView() {
-    storyHidden = true;
-    applyStoryPresence();
-    await reloadForScope();
-  }
-
-  // Restore the story view after "Hide story view". Un-hides and renders at the
-  // overview (or the page named by the current #story hash, if any).
-  async function showStoryView() {
-    storyHidden = false;
-    await reloadForScope();
-  }
-
-  // Chapter that owns the hunk containing a given (filePath, line). Returns
-  // the story page id, or null. Used to make comment/anchor navigation
-  // cross chapter boundaries.
-  function storyRawHunkForLine(hunks, line, side) {
-    const candidates = [];
-    (hunks || []).forEach(function (hunk) {
-      storyRawHunks(hunk).forEach(function (rawHunk) {
-        candidates.push({ hunk: hunk, rawHunk: rawHunk });
-      });
-    });
-
-    // Preserve the anchor's coordinate space when it is known. A deletion can
-    // shift a later NewNum onto an earlier hunk's OldNum (and an old-side
-    // deletion can collide with a NewNum elsewhere), so crossing sides for an
-    // explicit anchor can select the wrong chapter. Side-less legacy anchors
-    // retain the historical new-then-old fallback.
-    const fields = side === 'old'
-      ? ['OldNum']
-      : (side === 'new' || side === '' ? ['NewNum'] : ['NewNum', 'OldNum']);
-    for (let fi = 0; fi < fields.length; fi++) {
-      const field = fields[fi];
-      for (let i = 0; i < candidates.length; i++) {
-        const lines = candidates[i].rawHunk.Lines || [];
-        for (let li = 0; li < lines.length; li++) {
-          if (lines[li][field] === line) return candidates[i];
-        }
-      }
-    }
-    return null;
-  }
-
-  // Translate a Story anchor's review coordinate into the row identity used
-  // by the active renderer. Ownership always stays in the anchor's true
-  // old/new coordinate space; only unified context rows need translation
-  // because they are represented once, using NewNum and the new-side DOM tag.
-  function storyDisplayAnchorForLine(hunks, line, side, mode) {
-    let normalizedSide = side === 'old'
-      ? 'old'
-      : (side === 'new' || side === '' ? 'new' : undefined);
-    const match = storyRawHunkForLine(hunks, line, normalizedSide);
-    if (!match) return null;
-    if (normalizedSide === undefined) {
-      const lines = match.rawHunk.Lines || [];
-      normalizedSide = lines.some(function (rawLine) { return rawLine.NewNum === line; })
-        ? 'new'
-        : 'old';
-    }
-    const field = normalizedSide === 'old' ? 'OldNum' : 'NewNum';
-    const lines = match.rawHunk.Lines || [];
-    let rawLine = null;
-    for (let i = 0; i < lines.length; i++) {
-      if (lines[i][field] === line) { rawLine = lines[i]; break; }
-    }
-    if (!rawLine) return null;
-    if (mode === 'unified' && normalizedSide === 'old' &&
-        rawLine.Type === 'context' && rawLine.NewNum > 0) {
-      return { line: rawLine.NewNum, side: '' };
-    }
-    return { line: line, side: normalizedSide === 'old' ? 'old' : '' };
-  }
-
-  function storyPageForLine(filePath, line, side) {
-    if (!storyState) return null;
-    const file = getFileByPath(filePath);
-    if (!file || !file.diffHunks) return null;
-    const match = storyRawHunkForLine(file.diffHunks, line, side);
-    if (match) {
-      let owner = storyState.hunkOwner.get(hunkKey(filePath, match.rawHunk.OldStart));
-      if (owner === undefined) {
-        const ownedStarts = storyOwnedStartsInHunk(filePath, match.hunk);
-        if (ownedStarts.length) {
-          let chosen = ownedStarts[0];
-          for (let s = 0; s < ownedStarts.length; s++) {
-            if (ownedStarts[s] <= match.rawHunk.OldStart) chosen = ownedStarts[s];
-          }
-          owner = storyState.hunkOwner.get(hunkKey(filePath, chosen));
-        }
-      }
-      if (owner !== undefined) return storyPageId(storyState.pages[owner]);
-    }
-    // Only side-less legacy callers get the historical file-level fallback.
-    // An explicit-side miss must not jump to an unrelated chapter.
-    if (side === undefined || side === null) {
-      return storyPageForFile(filePath);
-    }
-    return null;
-  }
-
-  function storyPageForFile(filePath) {
-    if (!storyState) return null;
-    const owners = storyState.fileChapters.get(filePath);
-    if (!owners || !owners.size) return null;
-    const first = Array.from(owners)[0];
-    return storyPageId(storyState.pages[first]);
-  }
-
-  function storyOwnedStartsInHunk(filePath, hunk) {
-    if (!storyState || !hunk) return [];
-    const starts = [];
-    const oldEnd = hunk.OldStart + Math.max(1, hunk.OldCount || 0);
-    storyState.pages.forEach(function (page) {
-      const refs = page.refsByFile && page.refsByFile.get(filePath);
-      (refs || []).forEach(function (oldStart) {
-        const inRange = hunk.OldCount <= 0
-          ? oldStart === hunk.OldStart
-          : oldStart >= hunk.OldStart && oldStart < oldEnd;
-        if (inRange) starts.push(oldStart);
-      });
-    });
-    starts.sort(function (a, b) { return a - b; });
-    return starts;
-  }
-
-  // Ensure the chapter owning (filePath, line) is active; returns true if a
-  // navigation happened (caller should defer scroll to next frame).
-  function storyActivatePageForLine(filePath, line, side) {
-    if (!storyState) return false;
-    const pid = storyPageForLine(filePath, line, side);
-    if (pid && pid !== storyView) { showStory(pid); return true; }
-    return false;
-  }
-
-  function storyActivatePageForFile(filePath) {
-    if (!storyState) return false;
-    const pid = storyPageForFile(filePath);
-    if (pid && pid !== storyView) { showStory(pid); return true; }
-    return false;
-  }
-
-  function storyActive() { return !!storyState && document.body.classList.contains('hunkyard-story-active'); }
-
-  // Handle a keydown when story view is active. Returns true if consumed.
-  // Scoped story actions don't fire when typing or outside the story view.
-  function handleStoryKey(e, shortcutAction) {
-    if (!storyActive()) return false;
-    const pages = storyState.pages;
-    const curIdx = storyView === 'overview' ? -1 : pages.indexOf(storyPageById(storyView));
-    switch (shortcutAction || e.key) {
-      case 'story_next':
-        e.preventDefault();
-        if (curIdx === -1) { if (pages.length) showStory(storyPageId(pages[0])); }
-        else if (curIdx < pages.length - 1) showStory(storyPageId(pages[curIdx + 1]));
-        return true;
-      case 'story_previous':
-        e.preventDefault();
-        if (curIdx <= 0) showStory('overview');
-        else showStory(storyPageId(pages[curIdx - 1]));
-        return true;
-      case 'story_prologue':
-        e.preventDefault(); showStory('overview'); return true;
-      case 'story_support':
-        e.preventDefault();
-        { const sp = storyPageById('support'); if (sp) showStory('support'); }
-        return true;
-      case '1': case '2': case '3': case '4': case '5':
-      case '6': case '7': case '8': case '9': {
-        const n = parseInt(e.key, 10) - 1;
-        const chs = pages.filter(function (p) { return p.kind === 'chapter'; });
-        if (n < chs.length) { e.preventDefault(); showStory(storyPageId(chs[n])); return true; }
-        return false;
-      }
-      case 'story_toggle_list':
-        e.preventDefault();
-        setStoryRailCollapsed(!isStoryRailCollapsed(), true);
-        return true;
-      case 'Escape':
-        if (document.body.classList.contains('hunkyard-story-rail-open')) {
-          e.preventDefault(); setStoryRailCollapsed(true, true); return true;
-        }
-        return false;
-    }
-    return false;
-  }
-
-  // Scrim closes the mobile chapter drawer (safe when element absent).
-  (function wireStoryChrome() {
-    const scrim = document.getElementById('storyRailScrim');
-    if (scrim) scrim.addEventListener('click', function () { setStoryRailCollapsed(true, true); });
-    const storyViewToggle = document.getElementById('storyViewToggle');
-    if (storyViewToggle) {
-      storyViewToggle.addEventListener('click', function (e) {
-        const btn = e.target.closest('.toggle-btn');
-        if (!btn || !storyViewToggle.contains(btn)) return;
-        if (btn.dataset.storyView === 'diff') hideStoryView();
-        else showStoryView();
-      });
-    }
-    window.addEventListener('hashchange', function () {
-      const h = location.hash || '';
-      if (h.indexOf('#story') !== 0) return;
-      // Navigating to a #story hash un-hides a hidden-but-present story.
-      if (storyHidden && storyState) { showStoryView(); return; }
-      if (!storyActive()) return;
-      storyFromHash();
-      renderStory();
-    });
-  })();
-
   // ===== Start =====
   init()
     .then(function() {
@@ -11711,40 +10176,7 @@
         window.hunkyard.renderer.register({
           scrollToAnchor: function (anchor) {
             if (anchor.type !== 'line') return Promise.resolve();
-            // Story view: activate the owning chapter, then scroll to the
-            // matching diff line inside the story pane.
-            if (storyActive()) {
-              const side = anchor.side === 'old'
-                ? 'old'
-                : (anchor.side === undefined || anchor.side === null ? undefined : 'new');
-              const file = getFileByPath(anchor.filePath);
-              if (anchor.scope === 'file') {
-                const navigated = storyActivatePageForFile(anchor.filePath);
-                const locateFile = function () {
-                  const pane = document.getElementById('storyPane');
-                  if (!pane) return;
-                  const group = pane.querySelector('.hunkyard-story-file-group[data-story-file="' + CSS.escape(anchor.filePath) + '"]');
-                  if (group) group.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                };
-                if (navigated) requestAnimationFrame(locateFile); else locateFile();
-                return Promise.resolve();
-              }
-              const displayAnchor = file
-                ? storyDisplayAnchorForLine(file.diffHunks, anchor.endLine, side, diffMode)
-                : null;
-              const navigated = storyActivatePageForLine(anchor.filePath, anchor.endLine, side);
-              const locate = function () {
-                const pane = document.getElementById('storyPane');
-                if (!pane || !displayAnchor) return;
-                const group = pane.querySelector('.hunkyard-story-file-group[data-story-file="' + CSS.escape(anchor.filePath) + '"]');
-                const el = window.hunkyard.pierreDOM.pierreLineElement(group, displayAnchor.line, displayAnchor.side) ||
-                  (side !== 'old' ? pane.querySelector('.line-block[data-file-path="' + CSS.escape(anchor.filePath) + '"][data-end-line="' + anchor.endLine + '"]') : null);
-                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              };
-              if (navigated) requestAnimationFrame(locate); else locate();
-              return Promise.resolve();
-            }
-            if (pierreView && pierreViewActive()) {
+            if (pierreView) {
               if (anchor.scope === 'file') return pierreView.scrollToFile(anchor.filePath);
               return pierreView.scrollToLine(anchor.filePath, anchor.endLine, anchor.side === 'old' ? 'old' : '', 'center');
             }
@@ -11758,7 +10190,6 @@
 
           highlightAnchor: function (anchor) {
             if (anchor.type !== 'line') return Promise.resolve();
-            if (storyActive()) return Promise.resolve();
             const section = document.getElementById('file-section-' + anchor.filePath);
             if (!section) return Promise.resolve();
             const blocks = section.querySelectorAll('.line-block[data-file-path="' + CSS.escape(anchor.filePath) + '"]');

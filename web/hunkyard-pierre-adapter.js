@@ -66,11 +66,11 @@
   // Lines outside hunks are identical on both sides, so only hunk ranges
   // differ. Returns null when the hunks do not line up with newContent (stale
   // content vs diff); callers then fall back to a partial (patch-only) diff.
-  function reconstructOldContent(newContent, hunks, allHunks) {
+  function reconstructOldContent(newContent, hunks) {
     if (typeof newContent !== 'string') return null;
     var trailingNewline = newContent.length === 0 || newContent.endsWith('\n');
     var markedEnding = false, oldMissingNewline = false;
-    (allHunks || hunks || []).forEach(function(h) { (h.Lines || []).forEach(function(line) {
+    (hunks || []).forEach(function(h) { (h.Lines || []).forEach(function(line) {
       if (!line.NoFinalNewline) return;
       markedEnding = true;
       if (line.Type === 'del' || line.Type === 'context') oldMissingNewline = true;
@@ -121,36 +121,16 @@
     return lang ? P.setLanguageOverride(contents, lang) : contents;
   }
 
-  // Does `all` hold a hunk that `shown` leaves out, before the last shown one?
-  // A hunk counts as shown when a shown hunk covers its new-side range
-  // (shown hunks may have been merged with neighbours).
-  function omitsHunkBeforeShown(shown, all) {
-    if (!all || !shown || shown.length === 0) return false;
-    var covered = function(h) {
-      return shown.some(function(s) {
-        return h.NewStart >= s.NewStart && h.NewStart + h.NewCount <= s.NewStart + s.NewCount;
-      });
-    };
-    var lastShown = Math.max.apply(null, shown.map(function(s) { return s.NewStart; }));
-    return all.some(function(h) { return h.NewStart < lastShown && !covered(h); });
-  }
-
   // Pierre FileDiffMetadata for a Hunkyard file and the hunks to show. With both
   // sides reconstructed Pierre gets a full (expandable) diff; if the content
   // and hunks disagree (file changed after the diff was computed) it falls
   // back to the patch alone, where context expansion is unavailable.
-  //
-  // `allHunks` (optional) is every hunk of the file when `hunks` is a subset
-  // (a story chapter). Pierre treats the text between shown hunks as
-  // unchanged, so full contents only work when no omitted hunk sits before a
-  // shown one; otherwise the old-side line numbers would not line up and the
-  // diff falls back to the patch alone (correct numbers, no expansion).
   // P is window.PierreDiffs (processFile, setLanguageOverride).
-  function buildFileDiff(P, file, hunks, cacheKey, allHunks) {
+  function buildFileDiff(P, file, hunks, cacheKey) {
     var model = { path: file.path, old_path: file.oldPath || file.old_path, status: file.status, diffHunks: hunks };
     var patch = hunksToPatch(model);
     var newContent = file.content || '';
-    var oldContent = omitsHunkBeforeShown(hunks, allHunks) ? null : reconstructOldContent(newContent, hunks, allHunks);
+    var oldContent = reconstructOldContent(newContent, hunks);
     var diff = oldContent === null
       ? P.processFile(patch, { cacheKey: cacheKey })
       : P.processFile(patch, {
@@ -162,12 +142,10 @@
     return lang ? P.setLanguageOverride(diff, lang) : diff;
   }
 
-  // Estimated line count for a file whose hunks are not loaded yet (lazy).
-  // numstat additions+deletions plus a hunk header; used to size stub items
-  // so the scroll height is close before the real diff arrives.
-  function estimatedLineCount(file) {
+  // shortcut: large stubs underestimate height until hydration, use an explicit height when Pierre supports it.
+  function placeholderLineCount(file) {
     var changed = (file.additions || 0) + (file.deletions || 0);
-    return Math.max(1, changed) + 1;
+    return Math.min(512, Math.max(1, changed) + 1);
   }
 
   // Hunkyard comment → Pierre DiffLineAnnotation. Comments anchor on their end
@@ -252,8 +230,7 @@
   // Unmodified Shiki defaults; Settings can choose another bundled theme.
   var THEME = { dark: 'github-dark-default', light: 'github-light-default' };
 
-  // Rendering options every Hunkyard Pierre surface shares (the review list's
-  // CodeView and story chapter FileDiffs).
+  // Rendering options for the review list.
   function baseOptions(themeType, diffStyle) {
     return {
       theme: THEME,
@@ -266,7 +243,7 @@
     };
   }
 
-  // Shared renderer settings for the review list, story diffs and previews.
+  // Shared renderer settings for the review list and theme previews.
   // Theme registration stays with the caller, which owns the Pierre instance.
   function displayOptions(getSetting) {
     var granularity = getSetting('inlineDiff', 'word-alt');
@@ -292,7 +269,7 @@
     displayOptions: displayOptions,
     hunksToPatch: hunksToPatch,
     reconstructOldContent: reconstructOldContent,
-    estimatedLineCount: estimatedLineCount,
+    placeholderLineCount: placeholderLineCount,
     annotationForComment: annotationForComment,
     annotationForForm: annotationForForm,
     fileLevelSide: fileLevelSide,
@@ -301,7 +278,6 @@
     navRowsForHunks: navRowsForHunks,
     buildFileDiff: buildFileDiff,
     buildFileContents: buildFileContents,
-    omitsHunkBeforeShown: omitsHunkBeforeShown,
     languageOverride: languageOverride,
   };
 

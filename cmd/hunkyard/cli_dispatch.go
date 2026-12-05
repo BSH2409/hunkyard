@@ -140,7 +140,6 @@ Options:
       --no-open           Do not open a browser
       --no-wait           Save the version and exit; do not start a review
   -q, --quiet             On success, suppress connect/start status, tips, and session summary`},
-	{name: "story", handler: runStory, helpFn: printStoryUsage, bareHelp: true},
 	{name: "stop", handler: runStop, help: `Usage: hunkyard stop [--session ID | --all] [file...]
 
 Stop the review daemon for the current session. Specify files to target an
@@ -262,7 +261,6 @@ Review:
   hunkyard FILE [...]                 Review local files
   hunkyard --session ID               Reconnect or start the next requested review round
   hunkyard plan --name NAME FILE      Review a local plan
-  hunkyard story --story-file FILE    Review a host-authored story
 
 CLI feedback:
   hunkyard feedback await --session ID --json   Wait for published feedback (run in the background)

@@ -647,7 +647,7 @@ func (s *Session) buildFilesForWorkingTree(v vcs.VCS, repoRoot string) ([]*FileE
 		}
 	}
 	out := make([]*FileEntry, 0, len(changes))
-	batched := eagerBatchedHunks(v, repoRoot, baseRef, changes)
+	batched := batchedWorkingTreeHunks(v, repoRoot, baseRef, changes[:min(len(changes), lazyFileThreshold)])
 	for i, fc := range changes {
 		fe := &FileEntry{
 			Path:     fc.Path,

@@ -10,7 +10,7 @@
   // backgrounds code sits on (plain, added/deleted line, word highlight) moved
   // in lightness only, keeping hue and chroma. Readable colours are untouched.
   // Pierre resolves themes on the main thread and hands the data to its
-  // workers, so the copy applies to diffs, story and fenced code alike.
+  // workers, so the copy applies to diffs and fenced code alike.
   // A palette stylesheet (hunkyard-palette.css) can paint its own line colours
   // over Pierre's tints; those count as code backgrounds too.
   // Reads window.PierreDiffs (registerCustomTheme, resolveTheme) at call time.

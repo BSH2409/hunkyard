@@ -15,15 +15,6 @@ test('range selectors keep old and new sides separate and do not invent rows', (
   delete global.CSS;
 });
 
-test('line lookup is contained in one renderer root and gracefully handles no host', () => {
-  assert.equal(dom.pierreLineElement(null, 2, 'old'), null);
-  const selectors = [];
-  const root = { querySelector: selector => { selectors.push(selector); return null; } };
-  dom.pierreLineElement({ querySelector: () => ({ shadowRoot: root }) }, 2, 'old');
-  assert.equal(selectors[0], 'code[data-deletions] [data-line="2"]');
-  assert.equal(selectors.length, 2);
-});
-
 test('compatibility styles use public spacing and separator variables', () => {
   assert.match(dom.unsafeCSS, /--diffs-gap-block: 0px/);
   assert.match(dom.unsafeCSS, /--diffs-bg-separator-override/);
@@ -77,13 +68,13 @@ test('cached rendering retains quotes when the returned host attaches in the sam
   const decorations = dom.createDecorations();
 
   // A cached FileDiff invokes onPostRender before its caller appends the
-  // returned story chapter. Connection happens later in the same JS task.
+  // host. Connection happens later in the same JS task.
   decorations.mount(host, 'example.js', quoted);
   host.isConnected = true;
   await Promise.resolve();
   assert.deepEqual([...(CSS.highlights.get('hunkyard-quote') || [])].map(range => range.toString()), ['selectedWord']);
 
-  // Closing/replacing the chapter releases its registered quote.
+  // Unmounting the host releases its registered quote.
   decorations.unmount(host);
   host.isConnected = false;
   await Promise.resolve();
@@ -95,8 +86,8 @@ test('cached rendering retains quotes when the returned host attaches in the sam
   await Promise.resolve();
   assert.equal(CSS.highlights.has('hunkyard-quote'), false);
 
-  // Replacing a whole story also removes hosts without individual unmounts.
-  // Mounting its next unquoted file must clear the previous chapter's quote.
+  // If a host detaches without an explicit unmount, mounting another host
+  // prunes the detached host's quote.
   host.isConnected = true;
   decorations.mount(host, 'example.js', quoted);
   await Promise.resolve();

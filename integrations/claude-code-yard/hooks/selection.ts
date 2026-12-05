@@ -39,8 +39,18 @@ const byGroup = (a: InventoryRule, b: InventoryRule) => {
   return x < y ? -1 : x > y ? 1 : 0
 }
 
+const frameRuleOrder = Symbol('frameRuleOrder')
+type RulesFrame = ViewState & { [frameRuleOrder]?: InventoryRule[] }
+
+export function prepareRulesFrame(inventory: Inventory, view: ViewState): ViewState {
+  if (view.tab !== 'rules') return view
+  const frame: RulesFrame = { ...view, [frameRuleOrder]: visibleRules(inventory, view) }
+  return frame
+}
+
 /** The rules the filters show, grouped by scope in the order the list shows the groups. */
-export function visibleRules(inventory: Inventory, view: ViewState): InventoryRule[] {
+export function visibleRules(inventory: Inventory, view: RulesFrame): InventoryRule[] {
+  if (view[frameRuleOrder]) return view[frameRuleOrder]
   const status = statusFilterOf(view)
   const query = view.search.toLowerCase()
   return inventory.rules

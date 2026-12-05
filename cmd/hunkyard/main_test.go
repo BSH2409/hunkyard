@@ -36,7 +36,7 @@ func TestPrintHelpMentionsSession(t *testing.T) {
 	if !strings.Contains(out, "--session") {
 		t.Fatalf("help missing --session:\n%s", out)
 	}
-	for _, removed := range []string{"--public-url", "HUNKYARD_PUBLIC_URL", "default: random"} {
+	for _, removed := range []string{"--public-url", "HUNKYARD_PUBLIC_URL", "default: random", "hunkyard story"} {
 		if strings.Contains(out, removed) {
 			t.Fatalf("help advertises unavailable option %s", removed)
 		}
@@ -45,9 +45,6 @@ func TestPrintHelpMentionsSession(t *testing.T) {
 		if !strings.Contains(out, supported) {
 			t.Fatalf("help missing %s", supported)
 		}
-	}
-	if !strings.Contains(out, "hunkyard story") {
-		t.Fatalf("help missing hunkyard story:\n%s", out)
 	}
 }
 

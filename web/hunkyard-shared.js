@@ -52,25 +52,14 @@
     return null;
   }
 
-  // 2-arg signature, matching app.js's policy byte-for-byte: 1-year max-age
-  // (preferences should survive browser restarts), SameSite=Strict, and
-  // URL-encode the value so JSON / special chars round-trip safely.
+  // Persist preferences across browser restarts.
   function setCookie(name, value) {
     document.cookie = name + '=' + encodeURIComponent(value)
       + '; path=/; max-age=31536000; SameSite=Strict';
   }
 
-  // The hunkyard-settings cookie is JSON. getCookie URL-decodes for us, so we
-  // hand the raw JSON straight to JSON.parse — same shape as app.js.
   function readThemeFromSettings() {
-    const raw = getCookie('hunkyard-settings');
-    if (!raw) return 'system';
-    try {
-      const parsed = JSON.parse(raw);
-      return (parsed && parsed.theme) || 'system';
-    } catch (_) {
-      return 'system';
-    }
+    return getSetting('theme') || 'system';
   }
 
   function applyThemeFromCookie() {
@@ -92,24 +81,26 @@
     html.setAttribute('data-code-overflow', getSetting('codeOverflow', 'scroll') === 'wrap' ? 'wrap' : 'scroll');
   }
 
-  // Generic hunkyard-settings JSON cookie accessors (mirror app.js semantics).
+  const SETTINGS_COOKIE = 'hunkyard-settings';
+
   function readSettings() {
-    const raw = getCookie('hunkyard-settings');
+    const raw = getCookie(SETTINGS_COOKIE);
     if (!raw) return {};
-    try { return JSON.parse(raw) || {}; }
-    catch (_) { return {}; }
-  }
-  function writeSettings(obj) {
-    setCookie('hunkyard-settings', JSON.stringify(obj || {}));
+    try {
+      const settings = JSON.parse(raw);
+      return settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : {};
+    } catch (_) {
+      return {};
+    }
   }
   function getSetting(key, fallback) {
-    const s = readSettings();
-    return Object.prototype.hasOwnProperty.call(s, key) ? s[key] : fallback;
+    const settings = readSettings();
+    return Object.prototype.hasOwnProperty.call(settings, key) ? settings[key] : fallback;
   }
   function setSetting(key, value) {
-    const s = readSettings();
-    s[key] = value;
-    writeSettings(s);
+    const settings = readSettings();
+    settings[key] = value;
+    setCookie(SETTINGS_COOKIE, JSON.stringify(settings));
   }
 
   // ---- Code font ----
@@ -1214,6 +1205,7 @@
     readThemeFromSettings,
     applyThemeFromCookie,
     applyDisplayAttributes,
+    readSettings,
     getSetting,
     setSetting,
     CODE_FONT_PRESETS,

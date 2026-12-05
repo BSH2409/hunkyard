@@ -66,28 +66,6 @@ func TestHunkyardCLIStaysModelDiscoverableWithoutStartingInteractiveHunkyard(t *
 	}
 }
 
-func TestHunkyardStorySkillsAreWordingGated(t *testing.T) {
-	paths := []string{
-		"integrations/claude-code/skills/hunkyard-story/SKILL.md",
-		"integrations/codex/skills/hunkyard-story/SKILL.md",
-		"integrations/codex/plugin/hunkyard/skills/hunkyard-story/SKILL.md",
-	}
-	for _, path := range paths {
-		t.Run(path, func(t *testing.T) {
-			content := readIntegrationForPolicyTest(t, path)
-			if !strings.Contains(content, "name: hunkyard-story") {
-				t.Fatalf("%s is not a hunkyard-story skill", path)
-			}
-			if !strings.Contains(content, "Do not infer") {
-				t.Fatalf("%s lacks wording-gate language", path)
-			}
-			if strings.Contains(content, "disable-model-invocation: true") {
-				t.Fatalf("%s uses hard disable; prefer wording gate", path)
-			}
-		})
-	}
-}
-
 func TestLocalHostsDoNotInterceptPlanExit(t *testing.T) {
 	for _, path := range []string{"integrations/claude-code/hooks/hooks.json", "integrations/codex/plugin/hunkyard/hooks/hooks.json"} {
 		content := readIntegrationForPolicyTest(t, path)

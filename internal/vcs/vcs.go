@@ -40,8 +40,8 @@ type VCS interface {
 	// is often stale.
 	DefaultBaseRef() string
 
-	// ChangedFilesOnDefaultInDir returns changed files when on the default branch.
-	ChangedFilesOnDefaultInDir(dir string) ([]FileChange, error)
+	// WorkingTreeChangesAgainstHEAD lists staged, unstaged and untracked changes.
+	WorkingTreeChangesAgainstHEAD(dir string) ([]FileChange, error)
 
 	// ChangedFilesFromBaseInDir returns files changed between baseRef and the working tree.
 	ChangedFilesFromBaseInDir(baseRef, dir string) ([]FileChange, error)

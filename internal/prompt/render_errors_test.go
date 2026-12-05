@@ -3,7 +3,6 @@ package prompt_test
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/prompt"
@@ -45,16 +44,6 @@ func TestRenderFinish_MalformedTemplateUsesSafeFallback(t *testing.T) {
 	}
 	if result.Meta != nil {
 		t.Fatalf("Meta = %+v, want nil when rendering fails", result.Meta)
-	}
-}
-
-func TestRenderHook_UnknownHookReturnsError(t *testing.T) {
-	result, err := prompt.RenderHook(nil, nil, "", "", false, "unknown_hook", nil)
-	if err == nil {
-		t.Fatalf("RenderHook() = %+v, nil; want error", result)
-	}
-	if !strings.Contains(err.Error(), `no template found for hook "unknown_hook"`) {
-		t.Fatalf("error = %q", err)
 	}
 }
 

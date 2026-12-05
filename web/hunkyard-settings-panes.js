@@ -40,8 +40,7 @@
 
   function bindingHTML(binding) {
     if (!binding) return '<span class="shortcut-unassigned">Unassigned</span>';
-    // En dash is used by the fixed story chapter range and is not a chord.
-    var parts = binding.indexOf('–') !== -1 ? [binding] : binding.split('+');
+    var parts = binding.split('+');
     return parts.map(function (part) { return '<kbd>' + escapeHTML(part) + '</kbd>'; }).join('+');
   }
 

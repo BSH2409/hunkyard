@@ -33,7 +33,7 @@ hunkyard/
 3. **Two modes**: "git" mode (auto-detect changes, optionally restricted to selected code paths) and "files" mode (explicit Markdown documents, unchanged files, or files outside Git)
 4. **markdown-it for parsing** — chosen because it provides `token.map` (source line mappings per block)
 5. **Block-level splitting** — lists, code blocks, tables, blockquotes split into per-item/per-line/per-row blocks so each source line is independently commentable
-6. **Diff rendering is `@pierre/diffs`** — the review list (git and files mode) is one Pierre `CodeView`: virtualization, sticky headers, Shiki highlighting in a worker pool, word diffs, split/unified, context expansion. Hunkyard supplies the file header, comments/forms as annotations, keyboard focus and jumps. Rendered markdown (Document view) is Hunkyard's line-block document inside a Pierre item. Story chapters use Pierre `FileDiff`. See `docs/frontend-js.md`.
+6. **Diff rendering is `@pierre/diffs`** — the review list (git and files mode) is one Pierre `CodeView`: virtualization, sticky headers, Shiki highlighting in a worker pool, word diffs, split/unified, context expansion. Hunkyard supplies the file header, comments/forms as annotations, keyboard focus and jumps. Rendered markdown (Document view) is Hunkyard's line-block document inside a Pierre item. See `docs/frontend-js.md`.
 7. **Comments reference source line numbers** — stored in `~/.hunkyard/reviews/<key>.json` with per-file sections
 8. **Real-time output** — review file written on every comment change (200ms debounce)
 9. **File watching** — git mode polls `git status --porcelain`; files mode polls mtimes; reloads via SSE

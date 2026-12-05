@@ -22,9 +22,9 @@ Safe to re-run. Existing files are skipped (use `--force` to overwrite).
 
 | Tool | Install command | Project destination | Global destination |
 |------|----------------|---------------------|--------------------|
-| Claude Code | `hunkyard install claude-code` | `.claude/skills/hunkyard/SKILL.md` + `hunkyard-cli` + `hunkyard-story` | `~/.claude/skills/hunkyard{,-cli,-story}/SKILL.md` |
-| Codex | `hunkyard install codex` | `.agents/skills/hunkyard{,-cli,-story}/SKILL.md` | `~/.agents/skills/hunkyard{,-cli,-story}/SKILL.md` |
-| Codex plugin | `hunkyard install codex-plugin` | loose skills + marketplace + `plugins/hunkyard/` (incl. hunkyard-story) | `~/.agents/` + `~/.codex/plugins/hunkyard/` |
+| Claude Code | `hunkyard install claude-code` | `.claude/skills/hunkyard/SKILL.md` + `hunkyard-cli` | `~/.claude/skills/hunkyard{,-cli}/SKILL.md` |
+| Codex | `hunkyard install codex` | `.agents/skills/hunkyard{,-cli}/SKILL.md` | `~/.agents/skills/hunkyard{,-cli}/SKILL.md` |
+| Codex plugin | `hunkyard install codex-plugin` | loose skills + marketplace + `plugins/hunkyard/` | `~/.agents/` + `~/.codex/plugins/hunkyard/` |
 
 ## Recommended skills
 
@@ -45,7 +45,6 @@ Follow each external project's installation instructions for your agent.
 For the full experience, install via the plugin marketplace. This gives you:
 - A `/hunkyard` slash command for the review loop
 - A model-discoverable `hunkyard-cli` skill for review files, `hunkyard comment`, `hunkyard pull/push`, etc.
-- A wording-gated `/hunkyard-story` skill for chaptered diff overviews that then continues the `/hunkyard` review loop
 
 ```
 claude plugin marketplace add BSH2409/hunkyard
@@ -59,7 +58,7 @@ The marketplace manifest lives at the repo root (`.claude-plugin/marketplace.jso
 | | `hunkyard install claude-code` | Plugin marketplace |
 |---|---|---|
 | **Scope** | Per-project (committed to repo), or user-wide with `cd ~ && hunkyard install claude-code` | User-wide |
-| **What's installed** | `/hunkyard`, `hunkyard-cli` and `hunkyard-story` skills | `/hunkyard`, `hunkyard-cli` and `/hunkyard-story`, plus the plan-mode review hook |
+| **What's installed** | `/hunkyard` and `hunkyard-cli` skills | `/hunkyard` and `hunkyard-cli`, plus the plan-mode review hook |
 | **Plan mode** | Ask for the review yourself with `/hunkyard` | Hook intercepts `ExitPlanMode` and opens Hunkyard for review automatically |
 | **Good for** | Teams - everyone gets the integration when they clone | Individual users - works across all projects |
 | **Setup** | Run once per project | Install once, works everywhere |
@@ -150,12 +149,6 @@ request to review code, a plan, a diff, a PR, or a page does not count.
 `hunkyard-cli` is intentionally model-discoverable. It teaches agents how to leave
 and reply to Hunkyard comments, interpret review JSON, and synchronize
 GitHub PR feedback, but it does not start the interactive review cycle.
-
-`hunkyard-story` is wording-gated like `/hunkyard`: agents author a chaptered story
-overview only when the user invokes `/hunkyard-story` (or the tool equivalent) or
-directly asks to generate a hunkyard story. After ingest they reconnect with bare
-`hunkyard` and continue the same wait → address → next-round cycle. It does not run
-as part of a normal review request.
 
 The only automatic interactive path is a lifecycle hook immediately after
 planning mode. The Claude Code plugin and Codex plugin

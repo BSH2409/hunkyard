@@ -43,30 +43,7 @@ func DiscoverPromptFile(baseDir, hook, mode string, layer Layer) (text, sourceLa
 	return "", "", false
 }
 
-// DiscoverPromptFileSpecific loads exactly hook+mode from a conventional
-// prompt file. Pass mode="" to load only the generic hook file.
-func DiscoverPromptFileSpecific(baseDir, hook, mode string, layer Layer) (text, sourceLabel string, ok bool) {
-	key := hook
-	if mode != "" {
-		key, _ = ResolveHookKey(hook, mode)
-	}
-	name := hookKeyToFilename(key)
-	path := filepath.Join(baseDir, promptsSubdir, name)
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return "", "", false
-	}
-	label := string(layer) + ":" + filepath.ToSlash(filepath.Join(promptsSubdir, name))
-	return string(data), label, true
-}
-
-// discoveredHookPrefixes are the conventional filename prefixes recognized
-// under .hunkyard/prompts/ for trust hashing and source listing. Extend this
-// list when a new hook family is added.
-var discoveredHookPrefixes = []string{"on_finish_", "on_story_"}
-
-// ListDiscoveredProjectPromptFiles returns on_finish_*.md / on_story_*.md
-// paths under project/.hunkyard/prompts/.
+// ListDiscoveredProjectPromptFiles returns conventional finish prompts for trust checks.
 func ListDiscoveredProjectPromptFiles(projectDir string) []string {
 	dir := filepath.Join(projectDir, promptsSubdir)
 	entries, err := os.ReadDir(dir)
@@ -78,19 +55,10 @@ func ListDiscoveredProjectPromptFiles(projectDir string) []string {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") {
 			continue
 		}
-		if !hasAnyPrefix(e.Name(), discoveredHookPrefixes) {
+		if !strings.HasPrefix(e.Name(), "on_finish_") || strings.HasSuffix(e.Name(), ".story.md") {
 			continue
 		}
 		out = append(out, filepath.Join(dir, e.Name()))
 	}
 	return out
-}
-
-func hasAnyPrefix(name string, prefixes []string) bool {
-	for _, p := range prefixes {
-		if strings.HasPrefix(name, p) {
-			return true
-		}
-	}
-	return false
 }
