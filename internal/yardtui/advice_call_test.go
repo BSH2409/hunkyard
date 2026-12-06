@@ -321,6 +321,9 @@ func TestAdvisingStoreWithoutAnAdviser(t *testing.T) {
 }
 
 func TestRunNowRefusesWithoutAMaintenanceHost(t *testing.T) {
+	if !preferences.SupportedPlatform {
+		t.Skip("preferences are unsupported on this platform")
+	}
 	store, err := preferences.Open(preferences.Config{Root: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
