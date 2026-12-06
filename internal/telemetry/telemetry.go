@@ -216,6 +216,7 @@ func resetForTest() {
 	envOnce = sync.Once{}
 	envSet, envEnabled = false, false
 	debugOnce = sync.Once{}
+	hookProcess.Store(false)
 	mu.Lock()
 	cfgState.checked, cfgState.mtime, cfgState.size = time.Time{}, time.Time{}, 0
 	cfgState.exists, cfgState.enabled = false, false
