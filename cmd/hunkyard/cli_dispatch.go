@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"github.com/BSH2409/hunkyard/internal/buildinfo"
+	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"os"
 	"strings"
 
@@ -26,10 +27,10 @@ type commandDescriptor struct {
 var commandRegistry = []commandDescriptor{
 	{name: "preferences", handler: func(args []string) {
 		if len(args) > 0 && args[0] == "yard" {
-			os.Exit(yardtui.Run(args[1:], os.Stdin, os.Stdout, os.Stderr))
+			clicmd.ExitCode(yardtui.Run(args[1:], os.Stdin, os.Stdout, os.Stderr))
 		}
-		os.Exit(preferences.Run(args, os.Stdin, os.Stdout, os.Stderr))
-	}, help: "Usage: hunkyard preferences <capture|search|select|build|audit|retire|maintain|migrate|install-hook|install-cron|status|hook|guard|allow|doctor|statusline|pack|export|list|accept|pin|unpin|restore|resolve|rescope|merge|edit|separate|ignore|create|yard> [options]\n\nLocal Go preference engine. Maintenance accepts --proposal FILE, or --auto to use the Claude or Codex CLI set in preferences_maintenance (global config), which then also runs auto polish when preferences_maintenance.polish.auto is true and it is due (--polish-now: by hand, whatever the interval; --polish-all: every scope).\nTeam packs: pack import DIR | pack export --name N --version V --out DIR | pack seal DIR --name N --version V (writes pack.json for a hand-written pack) | pack list | pack remove NAME | pack install SOURCE [--yes] (SOURCE is a folder or URL#ref//folder; copies the pack into the store and pins a git commit; without --yes it previews) | pack update [NAME...] [--yes] | pack enable|disable NAME | kit install SOURCE --kit FILE [--with NAME|*] [--yes] | kit list | kit remove NAME | pack show NAME [--topic TOPIC] (print a pack's prompt-time rules; agents read packs this way) | pack grade [--limit N] (grade sampled edits with the adviser model to rank pack rules) | pack scores | pack import DIR --path DIR | --remote host/owner/* (install for the repositories under a directory or of a remote owner only) | pack reach NAME --path DIR | --remote PATTERN | --everywhere | pack mute NAME KEY | pack unmute NAME KEY (turn one rule of a pack off or on; it stays off across pack updates); export --scope repository --to FILE.\nCuration: list | accept|pin|unpin|restore|resolve RULE_ID | rescope RULE_ID --scope S [--repo-key K | --cwd DIR] | edit RULE_ID [--directive T] [--surface S]... [--prefer T --avoid T | --no-example] | merge --into RULE_ID --from RULE_ID... [--prefer T --avoid T | --no-example] | separate RULE_ID RULE_ID... | ignore OBSERVATION_ID | create --from OBSERVATION_ID --directive T --scope S --surface S... [--prefer T --avoid T] | create --directive T --scope S [--repo-key K | --cwd DIR] --surface S... (a rule by hand, as the Yard's n adds it); yard [--no-mouse] opens a terminal UI, where A auto resolves an inbox item with the claude or codex CLI and P polishes the rules of a scope.\nOnly the user may run merge, resolve, edit, rescope and unpin, like retire."},
+		clicmd.ExitCode(preferences.Run(args, os.Stdin, os.Stdout, os.Stderr))
+	}, help: "Usage: hunkyard preferences <capture|search|select|build|audit|retire|maintain|migrate|install-hook|install-cron|status|hook|guard|allow|doctor|statusline|pack|export|list|accept|pin|unpin|restore|resolve|rescope|merge|edit|separate|ignore|create|yard> [options]\n\nLocal Go preference engine. Maintenance accepts --proposal FILE, or --auto to use the Claude or Codex CLI set in preferences_maintenance (global config), which then also runs auto polish when preferences_maintenance.polish.auto is true and it is due (--polish-now: by hand, whatever the interval; --polish-all: every scope). --auto --background starts maintenance now (with --polish-now, auto polish) as a background process and returns at once; status --json says when each runs next under schedule.\nTeam packs: pack import DIR | pack export --name N --version V --out DIR | pack seal DIR --name N --version V (writes pack.json for a hand-written pack) | pack list | pack remove NAME | pack install SOURCE [--yes] (SOURCE is a folder or URL#ref//folder; copies the pack into the store and pins a git commit; without --yes it previews) | pack update [NAME...] [--yes] | pack enable|disable NAME | kit install SOURCE --kit FILE [--with NAME|*] [--yes] | kit list | kit remove NAME | pack show NAME [--topic TOPIC] (print a pack's prompt-time rules; agents read packs this way) | pack grade [--limit N] (grade sampled edits with the adviser model to rank pack rules) | pack scores | pack import DIR --path DIR | --remote host/owner/* (install for the repositories under a directory or of a remote owner only) | pack reach NAME --path DIR | --remote PATTERN | --everywhere | pack mute NAME KEY | pack unmute NAME KEY (turn one rule of a pack off or on; it stays off across pack updates); export --scope repository --to FILE.\nCuration: list | accept|pin|unpin|restore|resolve RULE_ID | rescope RULE_ID --scope S [--repo-key K | --cwd DIR] | edit RULE_ID [--directive T] [--surface S]... [--prefer T --avoid T | --no-example] | merge --into RULE_ID --from RULE_ID... [--prefer T --avoid T | --no-example] | separate RULE_ID RULE_ID... | ignore OBSERVATION_ID | create --from OBSERVATION_ID --directive T --scope S --surface S... [--prefer T --avoid T] | create --directive T --scope S [--repo-key K | --cwd DIR] --surface S... (a rule by hand, as the Yard's n adds it); yard [--no-mouse] opens a terminal UI, where A auto resolves an inbox item with the claude or codex CLI and P polishes the rules of a scope.\nOnly the user may run merge, resolve, edit, rescope and unpin, like retire."},
 	{name: "feedback", handler: runFeedback, help: "Usage: hunkyard feedback <await|learn|ack> --session ID [--once] [--timeout 45s] [--max-wait 9m] [--batch ID] [--decisions FILE] [--json]\n\nReceive or acknowledge locally published feedback in the launching CLI session.\nawait keeps waiting, renewing its requests silently, until feedback is published. Run it once as a background task and wait for that task; do not poll or loop.\nAfter --max-wait (default 9m, under Claude Code's 10-minute background limit; 0 for no limit), or when stopped, it prints pending with next_command, the command to run again.\n--once waits a single request and prints pending when it times out. --timeout (at most 45s) bounds each request.\n--follow is still accepted; it is the default."},
 	{name: "install", handler: runInstall, helpFn: printInstallUsage},
 	{name: "config", handler: runConfig, bareHelp: true, helpFn: config.PrintConfigHelp},
@@ -171,6 +172,7 @@ often behind comments.`},
 
 Delete stale review files. The default age is seven days.`},
 	{name: "update", handler: runUpdate, help: updateUsage},
+	{name: "telemetry", handler: runTelemetry, help: telemetryUsage},
 	{name: "_post-update", handler: runPostUpdate, help: "Usage: hunkyard _post-update --from VERSION\n\nFinish an update: run by the previous binary after the swap.", hidden: true},
 	{name: "_update-check", handler: runUpdateCheck, help: "Usage: hunkyard _update-check\n\nRefresh the cached latest-release check (started in the background).", hidden: true},
 	{name: "_release-info", handler: runReleaseInfo, help: "Usage: hunkyard _release-info\n\nPrint this binary's release.json.", hidden: true},
@@ -210,7 +212,17 @@ func dispatchWithRegistry(args []string, registry []commandDescriptor) (bool, er
 		printCommandHelp(command)
 		return true, nil
 	}
+	hook := isHookInvocation(command.name, commandArgs)
+	if hook {
+		markHookProcess()
+	}
+	// plan-hook is a hook process that blocks on a review: it records a start
+	// like the other blocking commands, the preference hooks record their own events.
+	if !hook || command.name == "plan-hook" {
+		startCommandTelemetry(commandTelemetryName(command.name, commandArgs), commandArgs)
+	}
 	command.handler(commandArgs)
+	endCommandTelemetry(0)
 	return true, nil
 }
 
@@ -280,6 +292,7 @@ Setup and management:
   hunkyard stop --session ID          Stop an owned review daemon
   hunkyard cleanup --days N           Clean eligible old review files
   hunkyard config                    Inspect local configuration
+  hunkyard telemetry on|off|status|export  Opt-in local usage log
   hunkyard help COMMAND              Show command options
 
 Options:
@@ -331,7 +344,7 @@ func runPlanHookCommand(args []string) {
 		case arg == "--mode":
 			if i+1 >= len(args) {
 				fmt.Fprintln(os.Stderr, "Error: --mode requires a value")
-				os.Exit(1)
+				clicmd.ExitCode(1)
 			}
 			i++
 			mode = args[i]
@@ -339,7 +352,7 @@ func runPlanHookCommand(args []string) {
 			mode = strings.TrimPrefix(arg, "--mode=")
 		default:
 			fmt.Fprintf(os.Stderr, "Unknown plan-hook flag: %s\n", arg)
-			os.Exit(1)
+			clicmd.ExitCode(1)
 		}
 	}
 
@@ -350,7 +363,7 @@ func runPlanHookCommand(args []string) {
 		runCodexPlanHook()
 	default:
 		fmt.Fprintf(os.Stderr, "Unknown plan-hook mode: %s\n", mode)
-		os.Exit(1)
+		clicmd.ExitCode(1)
 	}
 }
 

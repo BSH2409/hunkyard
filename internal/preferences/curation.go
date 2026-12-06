@@ -40,7 +40,7 @@ func (s *Store) curate(action string, change func(c *catalog, current *generatio
 		if err != nil {
 			return err
 		}
-		previous := generation{ProcessedIDs: []string{}, SourcePacks: map[string]any{}}
+		previous := generation{ProcessedIDs: []string{}}
 		if current != nil {
 			previous = *current
 		}
@@ -66,7 +66,7 @@ func (s *Store) curate(action string, change func(c *catalog, current *generatio
 			manifest[key] = value
 		}
 		manifest["curation"] = map[string]any{"action": action, "rule_id": ruleID}
-		generationID, err := s.commitLocked(generation{Rules: c.ruleSet(), ProcessedIDs: append(slices.Clone(previous.ProcessedIDs), processedIDs...), SourcePacks: previous.SourcePacks, PersonaFiles: files, Manifest: manifest})
+		generationID, err := s.commitLocked(generation{Rules: c.ruleSet(), ProcessedIDs: append(slices.Clone(previous.ProcessedIDs), processedIDs...), PersonaFiles: files, Manifest: manifest})
 		if err != nil {
 			return err
 		}

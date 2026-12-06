@@ -18,7 +18,7 @@ import (
 // The files are hashed on every load, so a changed generation falls back to
 // the full check.
 
-const generationCacheVersion = 1
+const generationCacheVersion = 2
 
 type generationCache struct {
 	Version      int               `json:"version"`
@@ -26,7 +26,6 @@ type generationCache struct {
 	Fingerprint  string            `json:"fingerprint"`
 	Rules        []rule            `json:"rules"`
 	ProcessedIDs []string          `json:"processed_ids"`
-	SourcePacks  map[string]any    `json:"source_packs"`
 	PersonaFiles map[string]string `json:"persona_files"`
 	Manifest     map[string]any    `json:"manifest"`
 }
@@ -63,13 +62,13 @@ func (s *Store) cachedGeneration(id, fingerprint string) (*generation, bool) {
 	if decoder.Decode(&cached) != nil || cached.Version != generationCacheVersion || cached.ID != id || cached.Fingerprint != fingerprint || cached.Rules == nil {
 		return nil, false
 	}
-	return &generation{ID: id, Rules: validatedRuleSet{issuer: s, rules: cached.Rules}, ProcessedIDs: cached.ProcessedIDs, SourcePacks: cached.SourcePacks, PersonaFiles: cached.PersonaFiles, Manifest: cached.Manifest}, true
+	return &generation{ID: id, Rules: validatedRuleSet{issuer: s, rules: cached.Rules}, ProcessedIDs: cached.ProcessedIDs, PersonaFiles: cached.PersonaFiles, Manifest: cached.Manifest}, true
 }
 
 // cacheGeneration leaves a fully checked generation for later loads and
 // removes the caches of other generations. A failure only costs speed.
 func (s *Store) cacheGeneration(g *generation, fingerprint string) {
-	data, err := json.Marshal(generationCache{Version: generationCacheVersion, ID: g.ID, Fingerprint: fingerprint, Rules: g.Rules.rules, ProcessedIDs: g.ProcessedIDs, SourcePacks: g.SourcePacks, PersonaFiles: g.PersonaFiles, Manifest: g.Manifest})
+	data, err := json.Marshal(generationCache{Version: generationCacheVersion, ID: g.ID, Fingerprint: fingerprint, Rules: g.Rules.rules, ProcessedIDs: g.ProcessedIDs, PersonaFiles: g.PersonaFiles, Manifest: g.Manifest})
 	if err != nil || ensureDirectory(s.dataPath("cache")) != nil {
 		return
 	}

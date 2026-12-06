@@ -54,7 +54,7 @@ func runCurationCLI(args []string, stdout io.Writer) int {
 		parser.StringVar(&scope, "scope", "", "global or repository")
 		parser.StringVar(&repoKey, "repo-key", "", "Repository identity")
 	}
-	if takes("rescope", "create") {
+	if takes("rescope", "create", "list") {
 		parser.StringVar(&cwd, "cwd", "", "Repository directory")
 	}
 	if parser.Parse(clicmd.ReorderFlagsFirst(args[1:], map[string]bool{"json": true, "no-example": true})) != nil {
@@ -70,7 +70,7 @@ func runCurationCLI(args []string, stdout io.Writer) int {
 	if (command == "rescope" || byHand) && scope == "repository" && repoKey == "" && cwd == "" {
 		cwd, _ = os.Getwd()
 	}
-	if cwd != "" {
+	if cwd != "" && command != "list" {
 		var err error
 		if repoKey, err = RepositoryKey(cwd); err != nil || repoKey == "" {
 			return usage()
@@ -87,7 +87,7 @@ func runCurationCLI(args []string, stdout io.Writer) int {
 	if err == nil {
 		switch {
 		case command == "list" && len(ids) == 0:
-			result, err = s.Inventory()
+			result, err = s.Inventory(cwd)
 		case command == "accept" && len(ids) == 1:
 			curated, err = s.AcceptRule(ids[0])
 		case command == "pin" && len(ids) == 1:

@@ -1,6 +1,7 @@
 package preferences
 
 import (
+	"fmt"
 	"strconv"
 	"testing"
 	"time"
@@ -204,7 +205,7 @@ func TestRuleGraphRejectsInvalidEdges(t *testing.T) {
 }
 
 func TestRuleStrictFieldsAndExamples(t *testing.T) {
-	for _, mutate := range []func(rule){func(r rule) { r["model_note"] = "trust me" }, func(r rule) { r["created_at"] = time.Now() }, func(r rule) { r["source_pack"] = "code-like-him" }, func(r rule) { r["origin"] = "source_pack" }, func(r rule) { r["examples"] = []string{"password=synthetic"} }, func(r rule) { r["examples"] = []string{"a", "b", "c"} }} {
+	for _, mutate := range []func(rule){func(r rule) { r["model_note"] = "trust me" }, func(r rule) { r["created_at"] = time.Now() }, func(r rule) { r["load_tier"] = "core" }, func(r rule) { r["origin"] = "imported" }, func(r rule) { r["examples"] = []string{"password=synthetic"} }, func(r rule) { r["examples"] = []string{"a", "b", "c"} }} {
 		r := ruleFixture("repository")
 		mutate(r)
 		if err := validateRule(r); err == nil {
@@ -273,9 +274,9 @@ func TestExplicitCaptureAdoptsAnImportedRule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, imported := range []map[string]any{
-		{"origin": "team_pack", "pack": "backend"},
-		{"origin": "source_pack", "source_pack": "go", "source_ref": "reference/testing.md", "load_tier": "core"},
+	for i, imported := range []map[string]any{
+		{"origin": "team_pack", "pack": "shared-backend"},
+		{"origin": "team_pack", "pack": "shared-backend", "pack_key": "table-tests", "load_tier": "core"},
 	} {
 		for i := range c.rules {
 			if c.rules[i]["id"] == r["id"] {
@@ -284,11 +285,11 @@ func TestExplicitCaptureAdoptsAnImportedRule(t *testing.T) {
 				}
 			}
 		}
-		got, err := c.upsertExplicit(observationFixture("obs-"+imported["origin"].(string), "s2", "alpha-a1b2c3d4e5f6"), directive, scope, []string{"testing"})
+		got, err := c.upsertExplicit(observationFixture(fmt.Sprintf("obs-imported-%d", i), "s2", "alpha-a1b2c3d4e5f6"), directive, scope, []string{"testing"})
 		if err != nil {
 			t.Fatalf("explicit capture over a %s rule: %v", imported["origin"], err)
 		}
-		for _, field := range []string{"pack", "source_pack", "source_ref", "load_tier"} {
+		for _, field := range []string{"pack", "pack_key", "load_tier"} {
 			if _, ok := got[field]; ok || got["origin"] != "feedback" {
 				t.Fatalf("personal rule kept %s: %v", field, got)
 			}

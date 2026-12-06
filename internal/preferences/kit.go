@@ -117,6 +117,15 @@ func (s *Store) installKit(source packSource, file string, with []string, reach 
 			registry.Kits[kit.Name] = kitEntry{Version: kit.Version, Title: kit.Title, Source: source, File: file, Packs: installed}
 			return s.savePackRegistry(registry)
 		})
+		if err == nil {
+			rules := 0
+			for _, result := range results {
+				added, _ := result["added"].(int)
+				changed, _ := result["changed"].(int)
+				rules += added + changed
+			}
+			s.recordPack("kit_install", kit.Name, source.Git, rules)
+		}
 	}
 	return map[string]any{"status": status, "kit": kit.Name, "version": kit.Version, "title": kit.Title, "packs": results, "optional_not_installed": skipped}, err
 }

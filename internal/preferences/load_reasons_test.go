@@ -18,7 +18,7 @@ func ruleIDFor(t *testing.T, s *Store, fragment string) string {
 
 func inventoryRules(t *testing.T, s *Store) []InventoryRule {
 	t.Helper()
-	inventory, err := s.Inventory()
+	inventory, err := s.Inventory("")
 	if err != nil {
 		t.Fatal(err)
 	}

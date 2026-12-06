@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/BSH2409/hunkyard/internal/feedback"
 	"github.com/BSH2409/hunkyard/internal/session"
@@ -31,6 +32,7 @@ func (s *Server) handleFeedbackAsk(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	_ = json.NewEncoder(w).Encode(d)
+	s.recordFeedback("ask", len(req.Options), time.Time{})
 }
 
 // handleDecisions handles GET /api/decisions (every request of the review)

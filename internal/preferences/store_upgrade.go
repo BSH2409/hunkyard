@@ -13,16 +13,46 @@ import (
 )
 
 // storeUpgradeStep moves a store from fromFormat to fromFormat+1. upgrade
-// returns nil when no document changes.
+// returns nil when no document changes. cleanup, when set, removes files the
+// new format no longer has; it runs after the upgraded generation is
+// published and before the marker is written, so a run that stops before
+// the marker repeats it.
 type storeUpgradeStep struct {
 	fromFormat int
 	upgrade    func(current *generation) (*generation, error)
+	cleanup    func(s *Store) error
 }
 
 // Format 2 only adds fields 2.0 reads alongside 1.x data, so 1 to 2 changes
-// no document.
+// no document. Format 3 drops the rules of the retired source pack, which
+// the loader already leaves out, so 2 to 3 republishes the generation as
+// loaded and removes the source pack's files.
 var storeUpgradeSteps = []storeUpgradeStep{
 	{fromFormat: 1, upgrade: func(*generation) (*generation, error) { return nil, nil }},
+	{fromFormat: 2, upgrade: republishWithoutUnsupportedRules, cleanup: removeSourcePackFiles},
+}
+
+func republishWithoutUnsupportedRules(current *generation) (*generation, error) {
+	next := *current
+	files, rendered := renderPersona(current.Rules.rules)
+	next.PersonaFiles = files
+	next.Manifest = cloneMap(current.Manifest)
+	for key, value := range rendered {
+		next.Manifest[key] = value
+	}
+	return &next, nil
+}
+
+// removeSourcePackFiles removes the retired source pack's folder and the
+// mirror of its metadata.
+func removeSourcePackFiles(s *Store) error {
+	if err := os.RemoveAll(s.dataPath("sources")); err != nil {
+		return err
+	}
+	if err := s.interrupt("source_pack_folder_removed"); err != nil {
+		return err
+	}
+	return os.RemoveAll(s.dataPath("source-packs.yml"))
 }
 
 // StoreUpgrade describes a completed upgrade; the zero value means the store
@@ -47,6 +77,7 @@ func UpgradeStore(root string) (StoreUpgrade, error) {
 	return s.upgradeFormat()
 }
 
+//nolint:gocyclo // Each recovery branch of an interrupted upgrade runs under the one generation lock.
 func (s *Store) upgradeFormat() (StoreUpgrade, error) {
 	from, err := s.loadStoreFormat()
 	if err != nil || from == CurrentStoreFormat {
@@ -77,13 +108,16 @@ func (s *Store) upgradeFormat() (StoreUpgrade, error) {
 				return err
 			}
 			if next != nil {
-				next.Manifest = cloneMap(current.Manifest)
+				next.Manifest = cloneMap(next.Manifest)
 				delete(next.Manifest, "generation_id")
 				next.Manifest["store_format"] = CurrentStoreFormat
 				if _, err := s.publishLocked(*next); err != nil {
 					return err
 				}
 			}
+		}
+		if err := s.cleanUpAfterUpgradeSteps(from); err != nil {
+			return err
 		}
 		if err := s.interrupt("before_marker"); err != nil {
 			return err
@@ -115,6 +149,20 @@ func applyUpgradeSteps(from int, current *generation) (*generation, error) {
 		}
 	}
 	return upgraded, nil
+}
+
+// cleanUpAfterUpgradeSteps runs the cleanup of each step from format from up
+// to CurrentStoreFormat in order.
+func (s *Store) cleanUpAfterUpgradeSteps(from int) error {
+	for _, step := range storeUpgradeSteps {
+		if step.cleanup == nil || step.fromFormat < from || step.fromFormat >= CurrentStoreFormat {
+			continue
+		}
+		if err := step.cleanup(s); err != nil {
+			return fmt.Errorf("cleaning up after the upgrade from format %d: %w", step.fromFormat, err)
+		}
+	}
+	return nil
 }
 
 // latestBackup is the newest backups/*-format-<format> directory.

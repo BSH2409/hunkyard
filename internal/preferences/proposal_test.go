@@ -16,18 +16,12 @@ type proposalCatalogFixture struct {
 	Authorized bool   `json:"authorized"`
 	Clock      string `json:"clock"`
 }
-type proposalSourceFixture struct {
-	Files    []struct{ Path, Digest, Content string } `json:"files"`
-	Metadata map[string]any                           `json:"metadata"`
-	Invalid  bool                                     `json:"invalid_authority"`
-}
 type proposalBatchFixture struct {
 	Digest       string                  `json:"input_digest"`
 	Observations []map[string]any        `json:"observations"`
 	Rules        []rule                  `json:"rules"`
 	Catalog      *proposalCatalogFixture `json:"catalog"`
 	Coherent     bool                    `json:"catalogs_coherent"`
-	Source       *proposalSourceFixture  `json:"source_pack"`
 }
 type proposalTrace struct {
 	ErrorClass   string `json:"error_class"`
@@ -55,7 +49,7 @@ func proposalTraces(t *testing.T) []proposalTrace {
 	if err := strictjson.Decode(data, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	if len(fixture.Events) != 264 {
+	if len(fixture.Events) != 230 {
 		t.Fatal("incomplete synthetic reference traces")
 	}
 	return fixture.Events
@@ -112,15 +106,6 @@ func TestProposalReferenceParity(t *testing.T) {
 						batch.catalog = &catalog{rules: cloneRules(fixture.Rules)}
 					}
 				}
-				if source := trace.Batch.Source; source != nil {
-					batch.source = &sourceSnapshot{issuer: store, metadata: source.Metadata, files: map[string]sourceFile{}}
-					if source.Invalid {
-						batch.source.issuer = nil
-					}
-					for _, file := range source.Files {
-						batch.source.files[file.Path] = sourceFile{Path: file.Path, Digest: file.Digest, Content: file.Content}
-					}
-				}
 			}
 			input, _ := json.Marshal(trace.Proposal)
 			validated, err := validateProposal(input, batch)
@@ -135,7 +120,6 @@ func TestProposalReferenceParity(t *testing.T) {
 					var expected struct {
 						Rules        []rule         `json:"rules"`
 						ProcessedIDs []string       `json:"processed_ids"`
-						SourcePacks  map[string]any `json:"source_packs"`
 						Counts       map[string]any `json:"action_counts"`
 					}
 					if err := strictjson.Decode(trace.Result, &expected); err != nil {
@@ -149,8 +133,8 @@ func TestProposalReferenceParity(t *testing.T) {
 					if !reflect.DeepEqual(result.processedIDs, expected.ProcessedIDs) {
 						t.Fatal("processed observation IDs differ")
 					}
-					if !sameValue(result.sourcePacks, expected.SourcePacks) || !sameValue(result.counts, expected.Counts) {
-						t.Fatal("source metadata or action counts differ")
+					if !sameValue(result.counts, expected.Counts) {
+						t.Fatal("action counts differ")
 					}
 				} else if !reflect.DeepEqual(before, batch.rules) {
 					t.Fatal("failed proposal changed authoritative input")
@@ -213,13 +197,13 @@ func TestProposalSchemaReferenceContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	definitions := record(schema["$defs"])
-	for _, name := range []string{"action", "proposed_rule", "scope", "source_ref", "summary"} {
+	for _, name := range []string{"action", "proposed_rule", "scope", "summary"} {
 		if record(definitions[name])["additionalProperties"] != false {
 			t.Fatalf("%s schema permits unknown properties", name)
 		}
 	}
 	actionProperties := record(record(definitions["action"])["properties"])
-	if schema["additionalProperties"] != false || len(stringValues(record(actionProperties["type"])["enum"])) != 11 {
+	if schema["additionalProperties"] != false || len(stringValues(record(actionProperties["type"])["enum"])) != 10 {
 		t.Fatal("schema action contract changed")
 	}
 	if !sameValue(sortedUnique(stringValues(record(definitions["proposed_rule"])["required"])), sortedUnique(proposedFields)) {
@@ -283,7 +267,7 @@ func TestProposalAtomicityAndForgery(t *testing.T) {
 	}
 	summary["processed"] = 1
 	summary["ignored"] = 1
-	document := map[string]any{"schema_version": 1, "input_digest": batch.digest, "actions": []any{map[string]any{"type": "ignore_observation", "observation_ids": []string{"obs-one"}, "rule_id": nil, "target_rule_ids": []string{}, "reason_code": "task_local", "source_ref": nil, "proposed_rule": nil}}, "summary": summary}
+	document := map[string]any{"schema_version": 1, "input_digest": batch.digest, "actions": []any{map[string]any{"type": "ignore_observation", "observation_ids": []string{"obs-one"}, "rule_id": nil, "target_rule_ids": []string{}, "reason_code": "task_local", "proposed_rule": nil}}, "summary": summary}
 	encoded, _ := canonicalJSON(document)
 	validated, err := validateProposal(encoded, batch)
 	if err != nil {
@@ -315,14 +299,6 @@ func TestProposalAtomicityAndForgery(t *testing.T) {
 	}
 }
 
-func TestProposalMalformedEnumCannotPanic(t *testing.T) {
-	document := map[string]any{"schema_version": 1, "input_digest": digest("fixture"), "actions": []any{map[string]any{"type": "create_rule", "observation_ids": []string{"obs-one"}, "rule_id": "new", "target_rule_ids": []string{}, "reason_code": "durable_preference", "source_ref": nil, "proposed_rule": map[string]any{"id": "new", "directive": "Prefer clear names.", "scope": map[string]any{"kind": "global", "repo_key": nil}, "surfaces": []string{"naming"}, "load_tier": map[string]any{"unexpected": true}, "origin": "inferred", "source_pack": nil, "source_ref": nil, "supersedes": []string{}, "conflicts_with": []string{}}}}, "summary": map[string]any{}}
-	encoded, _ := canonicalJSON(document)
-	if _, err := parseProposal(encoded); err == nil {
-		t.Fatal("object accepted as an optional enum")
-	}
-}
-
 func singleActionProposal(t *testing.T, batch maintenanceBatch, action map[string]any) []byte {
 	t.Helper()
 	summary := map[string]any{}
@@ -339,10 +315,10 @@ func singleActionProposal(t *testing.T, batch maintenanceBatch, action map[strin
 
 func TestProposalRespectsCuration(t *testing.T) {
 	retainedRule := func(r rule, supersedes ...string) map[string]any {
-		return map[string]any{"id": r["id"], "directive": r["directive"], "scope": r["scope"], "surfaces": r["surfaces"], "load_tier": nil, "origin": r["origin"], "source_pack": nil, "source_ref": nil, "supersedes": append([]string{}, supersedes...), "conflicts_with": []string{}}
+		return map[string]any{"id": r["id"], "directive": r["directive"], "scope": r["scope"], "surfaces": r["surfaces"], "origin": r["origin"], "supersedes": append([]string{}, supersedes...), "conflicts_with": []string{}}
 	}
 	action := func(kind, reason string, id any, targets []string, proposed map[string]any) map[string]any {
-		return map[string]any{"type": kind, "reason_code": reason, "observation_ids": []string{}, "rule_id": id, "target_rule_ids": targets, "source_ref": nil, "proposed_rule": proposed}
+		return map[string]any{"type": kind, "reason_code": reason, "observation_ids": []string{}, "rule_id": id, "target_rule_ids": targets, "proposed_rule": proposed}
 	}
 	tests := []struct {
 		name     string

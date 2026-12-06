@@ -103,7 +103,7 @@ func (c *catalog) upsertExplicit(observation map[string]any, directive string, s
 	// provenance of an imported pack and undoes a retirement (a rule
 	// superseded by another rule stays superseded).
 	next["origin"] = "feedback"
-	for _, field := range []string{"load_tier", "pack", "pack_key", "source_pack", "source_ref", "retired_at"} {
+	for _, field := range []string{"load_tier", "pack", "pack_key", "retired_at"} {
 		delete(next, field)
 	}
 	if err := addObservation(next, observation, true, c.store.config.Clock()); err != nil {
@@ -201,9 +201,6 @@ func (c *catalog) retire(id string) (rule, error) {
 	if err != nil {
 		return nil, err
 	}
-	if next["origin"] == "source_pack" {
-		return nil, fmt.Errorf("source-pack rules cannot be retired directly")
-	}
 	if next["origin"] == "team_pack" {
 		return nil, fmt.Errorf("team pack rules are removed with their pack (preferences pack remove)")
 	}
@@ -242,8 +239,6 @@ func rulePrecedence(r rule) []string {
 		origin = "0"
 	case "team_pack":
 		origin = "1"
-	case "source_pack":
-		origin = "2"
 	default:
 		origin = "3"
 	}

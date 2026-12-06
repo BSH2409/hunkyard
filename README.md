@@ -140,7 +140,7 @@ Preference learning is supported on macOS and Linux, including WSL. Reviews also
 
 ## Local review, familiar workflow
 
-Reviews work with local files and Git objects. Hunkyard requires no GitHub account, push, or remote fetch. Review state stays under `~/.hunkyard`; browser libraries and fonts ship in the binary. Hunkyard performs no telemetry; a release install looks up the latest release tag once a day, which `no_update_check` turns off.
+Reviews work with local files and Git objects. Hunkyard requires no GitHub account, push, or remote fetch. Review state stays under `~/.hunkyard`; browser libraries and fonts ship in the binary. Hunkyard sends no telemetry (an opt-in local usage log is off by default; see the guide); a release install looks up the latest release tag once a day, which `no_update_check` turns off.
 
 Your coding agent still uses its model provider as usual. Optional automatic preference maintenance runs the model CLI you configure. Pages opened in live or preview mode can load their own external resources; `HUNKYARD_BLOCK_EXTERNAL=1` restricts them to local resources.
 

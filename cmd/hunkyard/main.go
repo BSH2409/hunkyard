@@ -20,8 +20,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
+	clicmd.BeforeExit = endCommandTelemetry
 	beforeCommand(os.Args[1:])
 	if len(os.Args) < 2 {
+		startCommandTelemetry("review", nil)
 		clicmd.Exit(session.RunReview(nil))
 		return
 	}

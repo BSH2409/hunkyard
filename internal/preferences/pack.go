@@ -37,6 +37,11 @@ const (
 	RepositoryPackDir = ".hunkyard/preferences-pack"
 )
 
+var referenceLink = regexp.MustCompile(`!?\[[^\]\n]*\]\(([^)\s]+)(?:\s+["'][^)]*["'])?\)`)
+var referencePath = regexp.MustCompile(`^reference/[a-z0-9-]+\.md$`)
+var sectionHeading = regexp.MustCompile(`^##\s+`)
+var referencesHeading = regexp.MustCompile(`^## References\s*$`)
+
 type packManifest struct {
 	SchemaVersion int    `json:"schema_version"`
 	Name          string `json:"name"`
@@ -160,7 +165,7 @@ type packRegistry struct {
 	Kits          map[string]kitEntry  `json:"kits,omitempty"`
 }
 
-// readPackDir reads a pack folder with the source-pack rules: SKILL.md plus
+// readPackDir reads a pack folder: SKILL.md plus
 // only the reference/*.md files its References section links, each a
 // regular file inside the folder.
 //
@@ -618,14 +623,18 @@ func (s *Store) removePack(name string) (packResult, error) {
 			delete(registry.Packs, name)
 			s.forgetPackCopy(name)
 		}
-		return s.savePackRegistry(registry)
+		if err := s.savePackRegistry(registry); err != nil {
+			return err
+		}
+		s.recordPack("remove", name, gitOf(entry.Source), result.Removed)
+		return nil
 	})
 	return result, err
 }
 
-// mutePackRule turns one rule of a pack off or back on. The rule is named
+// MutePackRule turns one rule of a pack off or back on. The rule is named
 // by its key in the pack, or by its rule ID.
-func (s *Store) mutePackRule(pack, key string, mute bool) (map[string]any, error) {
+func (s *Store) MutePackRule(pack, key string, mute bool) (map[string]any, error) {
 	var result map[string]any
 	err := s.withGenerationLock(func() error {
 		current, err := s.loadCurrent()
@@ -669,7 +678,11 @@ func (s *Store) mutePackRule(pack, key string, mute bool) (map[string]any, error
 		}
 		registry.Packs[pack] = entry
 		result = map[string]any{"status": action + "d", "pack": pack, "rule_id": id, "muted": mute, "generation_id": generationID}
-		return s.savePackRegistry(registry)
+		if err := s.savePackRegistry(registry); err != nil {
+			return err
+		}
+		s.recordPack(action, pack, gitOf(entry.Source), 1)
+		return nil
 	})
 	return result, err
 }
@@ -740,9 +753,9 @@ func (s *Store) commitPackRules(current *generation, rules []rule, note map[stri
 	}
 	catalog := &catalog{store: s, rules: normalized}
 	files, manifest := renderPersona(catalog.orderedActive())
-	next := generation{Rules: catalog.ruleSet(), ProcessedIDs: []string{}, SourcePacks: map[string]any{}, PersonaFiles: files, Manifest: baseManifest(current)}
+	next := generation{Rules: catalog.ruleSet(), ProcessedIDs: []string{}, PersonaFiles: files, Manifest: baseManifest(current)}
 	if current != nil {
-		next.ProcessedIDs, next.SourcePacks = current.ProcessedIDs, current.SourcePacks
+		next.ProcessedIDs = current.ProcessedIDs
 	}
 	for key, value := range manifest {
 		next.Manifest[key] = value

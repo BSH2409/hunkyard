@@ -66,7 +66,9 @@ func changeReviewArgs(args []string) ([]string, bool) {
 
 // runPositionalCLI dispatches bare positional arguments from main.
 func runPositionalCLI(args []string) {
-	switch routePositionalArgs(args) {
+	route := routePositionalArgs(args)
+	startCommandTelemetry(positionalTelemetryName(route), args)
+	switch route {
 	case positionalRouteChangeReview:
 		changeArgs, _ := changeReviewArgs(args)
 		clicmd.Exit(runReviewForPositionalCLI(changeArgs))
@@ -76,5 +78,16 @@ func runPositionalCLI(args []string) {
 		runPreviewForPositionalCLI(args)
 	default:
 		clicmd.Exit(runReviewForPositionalCLI(args))
+	}
+}
+
+func positionalTelemetryName(route positionalRoute) string {
+	switch route {
+	case positionalRouteLive:
+		return "live"
+	case positionalRoutePreview:
+		return "preview"
+	default:
+		return "review"
 	}
 }

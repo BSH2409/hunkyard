@@ -191,6 +191,7 @@ func (s *Store) stopHook(input io.Reader, output io.Writer) {
 	defer func() { _ = json.NewEncoder(output).Encode(response) }()
 	payload := readHookPayload(input)
 	if payload == nil || payload["stop_hook_active"] == true || os.Getenv("LEARN_PREFERENCES_MAINTENANCE") == "1" {
+		s.trace.skip()
 		return
 	}
 	if reason := s.claimUnseenPublication(textField(payload["session_id"])); reason != "" {
@@ -200,8 +201,10 @@ func (s *Store) stopHook(input io.Reader, output io.Writer) {
 	}
 	cwd, session := textField(payload["cwd"]), textField(payload["session_id"])
 	repo, _ := RepositoryKey(cwd)
+	s.traceIdentity(session, repo)
 	checks := s.diffChecksFor(repo)
 	if len(checks) == 0 {
+		s.trace.skip()
 		return
 	}
 	state := s.loadSession(session)

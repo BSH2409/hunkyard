@@ -44,7 +44,7 @@ func TestReleaseInfoJSON(t *testing.T) {
 	if err := writeReleaseInfo(&out); err != nil {
 		t.Fatal(err)
 	}
-	want := `{"version":"v2.1.0","store_format":2,"reads_store_formats":[1,2],"notes_url":"https://github.com/BSH2409/hunkyard/releases/tag/v2.1.0"}`
+	want := `{"version":"v2.1.0","store_format":3,"reads_store_formats":[1,2,3],"notes_url":"https://github.com/BSH2409/hunkyard/releases/tag/v2.1.0"}`
 	if strings.TrimSpace(out.String()) != want {
 		t.Fatalf("release info = %s", out.String())
 	}

@@ -77,15 +77,13 @@ func editCandidate(r rule, placed map[string]packPlacement, files []editedFile, 
 // to pack rules when there are any. Pack rules go by rank, the score that
 // starts from each file's author order and follows graded edits; equal
 // ranks go to the file most specific to the edit, so every matching file
-// gets a turn. Source-pack rules fill what is left.
+// gets a turn.
 func selectEditRules(candidates []rule, placed map[string]packPlacement, surfaces []string, rank func(rule) float64) []rule {
-	var personal, source, packs []rule
+	var personal, packs []rule
 	for _, r := range candidates {
 		switch r["origin"] {
 		case "team_pack":
 			packs = append(packs, r)
-		case "source_pack":
-			source = append(source, r)
 		default:
 			personal = append(personal, r)
 		}
@@ -100,7 +98,6 @@ func selectEditRules(candidates []rule, placed map[string]packPlacement, surface
 		return strings.Compare(textField(a["id"]), textField(b["id"]))
 	}
 	slices.SortFunc(personal, byPrecedence)
-	slices.SortFunc(source, byPrecedence)
 	specificity := func(r rule) int {
 		file := placed[textField(r["id"])].file
 		switch {
@@ -135,8 +132,5 @@ func selectEditRules(candidates []rule, placed map[string]packPlacement, surface
 	reserved := min(editPackShare, len(packs))
 	selected := slices.Clone(personal[:min(len(personal), editRuleLimit-reserved)])
 	selected = append(selected, packs[:min(len(packs), editRuleLimit-len(selected))]...)
-	if rest := editRuleLimit - len(selected); rest > 0 {
-		selected = append(selected, source[:min(len(source), rest)]...)
-	}
 	return selected
 }

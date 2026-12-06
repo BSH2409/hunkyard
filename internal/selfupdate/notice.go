@@ -153,10 +153,16 @@ func startBackgroundCheck() {
 func RefreshUpdateCheck() int {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	latest, err := githubReleases().resolveLatestVersion(ctx)
+	return githubReleases().refreshUpdateCheck(ctx)
+}
+
+func (r releaseServer) refreshUpdateCheck(ctx context.Context) int {
+	latest, err := r.resolveLatestVersion(ctx)
 	if err != nil {
+		recordUpdate("check", "error", "")
 		return 1
 	}
+	recordUpdate("check", checkOutcome(latest), latest)
 	if saveUpdateCheck(newUpdateCheck(latest)) != nil {
 		return 1
 	}

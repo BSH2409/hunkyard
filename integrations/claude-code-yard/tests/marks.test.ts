@@ -60,12 +60,12 @@ describe('marking rows', () => {
   }
 
   test('a run on an empty list marks nothing', () => {
-    expect(press(EMPTY_INVENTORY, keys('1 shift+down J')).view.marks).toEqual({ inbox: [], rules: [] })
+    expect(press(EMPTY_INVENTORY, keys('1 shift+down J')).view.marks).toEqual({ inbox: [], rules: [], packs: [] })
   })
 
   test('esc clears only the current tab, and without marks it does nothing', () => {
     const { view } = press(fixture(), keys('1 space 2 space esc 1'))
-    expect(view.marks).toEqual({ inbox: ['conflict:1'], rules: [] })
+    expect(view.marks).toEqual({ inbox: ['conflict:1'], rules: [], packs: [] })
     expect(press(fixture(), keys('esc esc'), view).view.message).toBe('ctrl+g does nothing here; press ? for help.')
   })
 
@@ -79,7 +79,7 @@ describe('marking rows', () => {
       rules: inventory.rules.filter(one => one.id !== 'r-dup1'),
     }
     const after = reconcile(view, reloaded)
-    expect(after.marks).toEqual({ inbox: ['stale_candidate:1'], rules: ['r-cand', 'r-dup2'] })
+    expect(after.marks).toEqual({ inbox: ['stale_candidate:1'], rules: ['r-cand', 'r-dup2'], packs: [] })
     expect(after.range).toBeNull()
   })
 })

@@ -6,7 +6,7 @@
 // forms.ts, lines.ts and chrome.ts (the drawing and its clickable regions),
 // pointer.ts (clicks and the wheel) and commands.ts.
 
-import type { Inventory, InventoryObservation, InventoryRule, Suggestion, ViewState } from '../types'
+import type { Inventory, InventoryObservation, InventoryPack, InventoryRule, Suggestion, ViewState } from '../types'
 import { menuItems } from './actions'
 import { prunedMarks } from './marks'
 import { clamped, visibleRules } from './selection'
@@ -28,6 +28,7 @@ export const EMPTY_INVENTORY: Inventory = {
   repositories: [],
   surfaces: [],
   core_load: [],
+  packs: [],
 }
 
 export function initialView(): ViewState {
@@ -35,12 +36,15 @@ export function initialView(): ViewState {
     tab: 'inbox',
     inboxCursor: 0,
     ruleCursor: 0,
+    packCursor: 0,
     member: 0,
     statusFilter: 'live',
     scopeFilter: '',
     surfaceFilter: '',
+    packFilter: '',
+    layerFilter: '',
     search: '',
-    marks: { inbox: [], rules: [] },
+    marks: { inbox: [], rules: [], packs: [] },
     range: null,
     batch: null,
     mode: 'browse',
@@ -83,6 +87,9 @@ export function parseInventory(stdout: string): Inventory | null {
     repositories: listOf(value.repositories),
     surfaces: listOf(value.surfaces),
     core_load: listOf(value.core_load),
+    packs: listOf<Record<string, unknown>>(value.packs)
+      .filter(isRecord)
+      .map(pack => ({ ...(pack as unknown as InventoryPack), reach: listOf(pack.reach) })),
   }
 }
 
@@ -98,6 +105,7 @@ export function reconcile(view: ViewState, inventory: Inventory): ViewState {
     ...prunedMarks(view, inventory),
     inboxCursor,
     ruleCursor: clamped(view.ruleCursor, visibleRules(inventory, view).length),
+    packCursor: clamped(view.packCursor, inventory.packs.length),
     member: clamped(view.member, members),
   }
   return { ...fitted, menuCursor: clamped(view.menuCursor, menuItems(fitted, inventory).items.length) }

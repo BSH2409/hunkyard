@@ -192,6 +192,19 @@ func TestCronUsesAutoMaintenance(t *testing.T) {
 	}
 }
 
+func TestCronLineCarriesItsTriggerAndRefreshesAnOldBlock(t *testing.T) {
+	s := testStore(t)
+	rendered, err := s.renderCron("")
+	if err != nil || !strings.Contains(rendered, " --trigger cron ") {
+		t.Fatalf("cron line: %q %v", rendered, err)
+	}
+	old := "MAILTO=\n" + cronBegin + "\n17 * * * * /bin/hunkyard preferences maintain --auto --json --root /r >> /l 2>&1\n" + cronEnd + "\n"
+	refreshed, err := s.renderCron(old)
+	if err != nil || strings.Count(refreshed, cronBegin) != 1 || strings.Contains(refreshed, "/bin/hunkyard") || !strings.Contains(refreshed, "--trigger cron") || !strings.HasPrefix(refreshed, "MAILTO=\n") {
+		t.Fatalf("old block not refreshed: %q %v", refreshed, err)
+	}
+}
+
 // A capture while the model runs makes its proposal stale; the retry must be
 // built from the new batch, or it is stale again and both paid runs fail.
 func TestAutomaticMaintenanceRetriesAStaleProposalOnTheNewBatch(t *testing.T) {

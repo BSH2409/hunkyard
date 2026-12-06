@@ -36,17 +36,18 @@ var selectHints = []keyHint{{" ", "mark"}, {"shift+↑↓ J K", "mark a run"}, {
 // helpSections orders the help screen: one section per place actions
 // apply, an inbox kind under its label, the others under these headings.
 var (
-	helpSections    = []string{"conflict", "duplicate", "observation", "stale_candidate", onSuggestion, onRule, onRules, onFilter, onInbox, onAnywhere}
-	contextHeadings = map[string]string{onSuggestion: "Any item", onRule: "Rules", onRules: "Rules tab", onFilter: "Filters", onInbox: "Inbox", onAnywhere: "Anywhere"}
+	helpSections    = []string{"conflict", "duplicate", "observation", "stale_candidate", onSuggestion, onRule, onRules, onFilter, onPack, onInbox, onAnywhere}
+	contextHeadings = map[string]string{onSuggestion: "Any item", onRule: "Rules", onRules: "Rules tab", onFilter: "Filters", onPack: "Packs", onInbox: "Inbox", onAnywhere: "Anywhere"}
 )
 
 // helpLines is the key table, one section per place actions apply, each
 // packed into as few lines as fit, the keys that move and open the menu
 // with the ones that apply anywhere, then the keys that mark rows and the
 // actions that work on marks, and last the advisers auto resolve
-// and Polish run, when auto polish runs next with the tip to turn it on
-// while it is off, and the store generation the Yard shows.
-func helpLines(width int, generation, adviser, polishAdviser, autoPolish, autoPolishTip string) []line {
+// and Polish run, when automatic maintenance and auto polish run next with
+// the tip to turn auto polish on while it is off, and the store generation
+// the Yard shows.
+func helpLines(width int, generation, adviser, polishAdviser, maintenance, autoPolish, autoPolishTip string) []line {
 	lines := helpSection("Move", moveHints, width)
 	for _, on := range helpSections {
 		hints := []keyHint{}
@@ -60,7 +61,7 @@ func helpLines(width int, generation, adviser, polishAdviser, autoPolish, autoPo
 	}
 	lines = slices.Concat(lines, helpSection("Select", selectHints, width), helpSection("Marked", batchHints(), width))
 	// Last, so a screen too short for help loses them first.
-	lines = append(lines, nil, dim(" auto resolve: "+cmp.Or(adviser, "none")), dim(" polish: "+cmp.Or(polishAdviser, "none")), dim(" auto polish: "+cmp.Or(autoPolish, "off")))
+	lines = append(lines, nil, dim(" auto resolve: "+cmp.Or(adviser, "none")), dim(" polish: "+cmp.Or(polishAdviser, "none")), dim(" maintenance: "+cmp.Or(maintenance, "off")), dim(" auto polish: "+cmp.Or(autoPolish, "off")))
 	for _, text := range wrap(autoPolishTip, width-2) {
 		lines = append(lines, dim(" "+text))
 	}

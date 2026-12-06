@@ -6,8 +6,8 @@ import type { Inventory, Region, ViewState } from '../types'
 import { type Result, none } from './forms'
 import { closedMenu, reduceKey } from './keys'
 import { frameOf } from './lines'
-import { toggledMark } from './marks'
-import { clamped, visibleRules } from './selection'
+import { cursorOf, rowIds, toggledMark, withCursor } from './marks'
+import { clamped } from './selection'
 
 /** How many rows one notch of the wheel moves the selection. */
 const WHEEL_STEP = 3
@@ -41,10 +41,10 @@ export function clicked(view: ViewState, inventory: Inventory, x: number, y: num
     case 'row': {
       // A click on the selected row opens the menu; on another row, selects it.
       const browsing = closedMenu({ ...cleared, range: null })
-      if (click.index === (view.tab === 'rules' ? view.ruleCursor : view.inboxCursor)) {
+      if (click.index === cursorOf(view)) {
         return reduceKey(browsing, inventory, 'enter')
       }
-      return none(view.tab === 'rules' ? { ...browsing, ruleCursor: click.index } : { ...browsing, inboxCursor: click.index, member: 0 })
+      return none(withCursor(browsing, click.index))
     }
     case 'header':
       return none(view)
@@ -80,8 +80,5 @@ export function scrolled(view: ViewState, inventory: Inventory, x: number, y: nu
     return none(view)
   }
   const browsing = closedMenu({ ...view, message: '', range: null })
-  if (view.tab === 'rules') {
-    return none({ ...browsing, ruleCursor: clamped(view.ruleCursor + WHEEL_STEP * delta, visibleRules(inventory, view).length) })
-  }
-  return none({ ...browsing, inboxCursor: clamped(view.inboxCursor + WHEEL_STEP * delta, inventory.suggestions.length), member: 0 })
+  return none(withCursor(browsing, clamped(cursorOf(view) + WHEEL_STEP * delta, rowIds(view, inventory).length)))
 }

@@ -129,6 +129,7 @@ func (s *Server) closeIfApprovalHandled(settle, grace time.Duration, now time.Ti
 	} else {
 		log.Printf("Review approved and handled; closing")
 	}
+	s.recordReview(sess, "close", true)
 	if s.stopDaemon != nil {
 		s.stopDaemon()
 	}

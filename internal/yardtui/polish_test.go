@@ -27,7 +27,7 @@ func polishInventory() preferences.Inventory {
 	core := fixtureRule("p-core", "core", "global", "", "communication")
 	core.IsPinned = true
 	imported := fixtureRule("p-imported", "active", "global", "", "security")
-	imported.Origin, imported.IsEditable = "source_pack", false
+	imported.Origin, imported.IsEditable = "team_pack", false
 	merged := fixtureRule("p-merged", "superseded", "global", "")
 	merged.SupersededBy = "p-core"
 	return preferences.Inventory{
@@ -82,6 +82,13 @@ func (f *fakeCurator) PolishAdviserLabel() (string, error) {
 func (f *fakeCurator) AutoPolishLabel() string { return "next in 5h" }
 
 func (f *fakeCurator) AutoPolishTip() string { return "" }
+
+func (f *fakeCurator) MaintenanceLabel() string { return "next in 9h" }
+
+func (f *fakeCurator) RunNow(job string) error {
+	_, err := f.record("RunNow", job)
+	return err
+}
 
 type polishingCurator struct {
 	loopCurator

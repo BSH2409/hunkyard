@@ -169,9 +169,9 @@ func (c *orderedCurator) record(entry string) {
 	c.order = append(c.order, entry)
 }
 
-func (c *orderedCurator) Inventory() (preferences.Inventory, error) {
+func (c *orderedCurator) Inventory(string) (preferences.Inventory, error) {
 	c.record("Inventory")
-	return c.loopCurator.Inventory()
+	return c.loopCurator.Inventory("")
 }
 
 func (c *orderedCurator) SeparateRules(ids []string) (preferences.CurationResult, error) {
@@ -317,5 +317,24 @@ func TestAdvisingStoreWithoutAnAdviser(t *testing.T) {
 	labelled := &advisingStore{adviser: preferences.Adviser{Host: "codex", Model: "gpt-5.5", Effort: "low"}}
 	if label, err := labelled.AdviserLabel(); label != "codex · gpt-5.5 · low" || err != nil {
 		t.Fatalf("AdviserLabel = %q, %v", label, err)
+	}
+}
+
+func TestRunNowRefusesWithoutAMaintenanceHost(t *testing.T) {
+	if !preferences.SupportedPlatform {
+		t.Skip("preferences are unsupported on this platform")
+	}
+	store, err := preferences.Open(preferences.Config{Root: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	advising := &advisingStore{Store: store}
+	for _, job := range []string{preferences.JobMaintenance, preferences.JobPolish} {
+		if err := advising.RunNow(job); err == nil || !strings.Contains(err.Error(), "preferences_maintenance.host") {
+			t.Errorf("%s: err = %v", job, err)
+		}
+	}
+	if label := advising.MaintenanceLabel(); label != "off" {
+		t.Errorf("maintenance label %q", label)
 	}
 }

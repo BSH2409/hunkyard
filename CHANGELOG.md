@@ -6,6 +6,19 @@
 
 - The **Preferences** tab is gone from a review's Settings, and the review server no longer serves `/api/preferences/*`. Browse and curate rules with `hunkyard preferences yard` in a terminal, `/yard` in Claude Code, or the `hunkyard preferences` commands; `hunkyard stats` shows the review insights. Rule-check comments and their Confirm and Dismiss verdicts stay in the review.
 
+### Preferences
+
+- The `code-like-him` source pack is gone. Team packs (`hunkyard preferences pack install`) are the only way to import shared rules. Maintenance no longer reads `hunkyard-preferences/sources/`, its proposals lose the `refresh_source_pack` action and the source citation fields, and `audit` and `status` stop reporting on the source pack.
+- The preference store moves to format 3. The first `preferences` command or `hunkyard update` drops the rules the source pack imported, along with the links other rules held to them, and removes `sources/` and `source-packs.yml`, keeping a backup under `backups/<time>-format-2/`. Until then, hooks read a format 2 store without its source-pack rules, and Hunkyard 2.0 cannot read a store once it is upgraded.
+- `hunkyard preferences list --json` judges pack delivery for one repository, the current directory or `--cwd DIR`. Each rule has a `layer` and, for a pack rule that is not delivered there, `not_delivered` (`muted`, `pack_not_active_here` or `displaced_by_personal`). Each pack has `delivered` and `tokens` for the last 7 days, and `displaced`, the rules your own rules hide.
+- Hunkyard says when maintenance and auto polish run next, and the session-start summary no longer says `maintenance due` once today's run is done: it reads `4 observations pending; maintenance in 9h.` `status --json` adds `schedule` (`pending`, and per job `state`, `next`, `at`, `failed`); the `preferences statusline` and the terminal Yard's help show the same. `maintain --auto --background` starts maintenance now in the background (`--polish-now`: auto polish) and returns `started`, `disabled` or `already_running` at once. The terminal Yard runs them with `N` and `O`; the `hunkyard-yard` mod ends the status line with a dim `maint in 9h · polish in 5h` and, while observations wait or polish is due or failed, shows a band above the prompt with **maintain now** (`m`) and **polish now** (`p`); in Codex the `hunkyard-preferences` skill runs them when asked.
+- The Yard, in a terminal and in `/yard`, has a **Packs** tab (`3`) where `d` disables or enables a pack. On the Rules tab `z` mutes or unmutes a pack rule, `b` and `L` filter by pack and by layer, and a pack rule's detail shows its layer and why it is not sent.
+
+### Telemetry
+
+- An opt-in telemetry mode records how Hunkyard is used into local files, `~/.hunkyard/telemetry/events-YYYY-MM-DD.jsonl`: commands (names and flag names), preference hooks, rule delivery with estimated tokens, maintenance, pack and update runs, review rounds and errors. It is off by default and nothing is uploaded. It never records prompts, code, comments, rule text, paths or branch names; repositories, sessions and private packs appear only as hashes. Turn it on with `hunkyard telemetry on` (global config only) or `HUNKYARD_TELEMETRY=1`, bundle it with `hunkyard telemetry export`, and see `hunkyard telemetry status`. Files are gzipped after 7 days and deleted after 56. Downgrading to an older binary after `install-cron` makes the cron run fail, because older binaries reject `--trigger`; run `install-cron` again with the older binary.
+- A crontab installed before this change records maintenance runs as `cli` instead of `cron` until you run `hunkyard preferences install-cron` again.
+
 ## v2.0.0 — 2026-12-05
 
 Breaking: Story mode is gone, and a store holding a rule pack installed by 2.0 can no longer be read by 1.x. From 2.0 on, `hunkyard update` installs new releases. See [Upgrading from 1.x](#upgrading-from-1x).

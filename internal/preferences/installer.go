@@ -271,7 +271,7 @@ func (s *Store) renderCron(existing string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	command := binary + " preferences maintain --auto --json --root " + shellQuote(s.config.Root)
+	command := binary + " preferences maintain --auto --json --root " + shellQuote(s.config.Root) + " --trigger cron"
 	line := "17 * * * * " + command + " >> " + shellQuote(s.dataPath("logs", "cron.log")) + " 2>&1"
 	line = strings.ReplaceAll(line, "%", `\%`)
 	block := cronBegin + "\n" + line + "\n" + cronEnd + "\n"

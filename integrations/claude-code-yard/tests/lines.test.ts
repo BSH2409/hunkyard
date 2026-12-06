@@ -120,7 +120,7 @@ describe('empty states', () => {
     const lines = draw(fixture(), [...keys('2 t t t /'), ...typed('zzz'), 'enter'], 48, 30)
     const what = lines.findIndex(line => line.text.includes('No rules match'))
     expect(lines[what]!.text).toBe(' No rules match status core, search "zzz";')
-    expect(lines[what + 1]).toEqual({ text: ' t, o, f or / change the filters.', tone: 'dim' })
+    expect(lines[what + 1]).toEqual({ text: ' t, o, f, b, L or / change the filters.', tone: 'dim' })
   })
 
   test('the live filter alone is named when nothing else hides the rules', () => {

@@ -17,10 +17,21 @@ import (
 
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/strictjson"
+	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
 // hook runs one host hook event and returns the process exit code.
 func (s *Store) hook(event string, input io.Reader, output, errorOutput io.Writer) int {
+	start := time.Now()
+	s.trace = &hookTrace{outcome: "ok"}
+	defer func() {
+		s.recordHook(event, start, s.trace)
+		s.trace = nil
+		if event == "SessionStart" {
+			// The one in-process sweep a hook may run, at most once a day.
+			telemetry.SweepIfStale()
+		}
+	}()
 	// Agent turns keep the session's reviews from pausing: a prompt or a tool
 	// call means the agent is working, Stop means it finished.
 	if state := map[string]string{"UserPromptSubmit": "turn", "PreToolUse": "turn", "Stop": "idle"}[event]; state != "" {
@@ -29,12 +40,14 @@ func (s *Store) hook(event string, input io.Reader, output, errorOutput io.Write
 			SessionID string `json:"session_id"`
 		}
 		_ = json.Unmarshal(data, &payload)
+		s.traceIdentity(payload.SessionID, "")
 		s.reportTurn(payload.SessionID, state)
 		input = bytes.NewReader(data)
 	}
 	if event == "SessionStart" || event == "UserPromptSubmit" || event == "PreToolUse" || event == "Stop" {
 		var tooNew *StoreTooNewError
 		if _, err := s.loadStoreFormat(); errors.As(err, &tooNew) {
+			s.trace.fail(errorClass(err))
 			response := map[string]any{"continue": true}
 			if event == "SessionStart" {
 				response["systemMessage"] = tooNew.Error()
@@ -57,6 +70,7 @@ func (s *Store) hook(event string, input io.Reader, output, errorOutput io.Write
 	case "Stop":
 		s.stopHook(input, output)
 	default:
+		s.trace.skip()
 		_ = json.NewEncoder(output).Encode(map[string]any{"continue": true})
 	}
 	return 0
@@ -79,16 +93,20 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 	defer func() { _ = json.NewEncoder(output).Encode(response) }()
 	payload := readHookPayload(input)
 	if payload == nil || os.Getenv("LEARN_PREFERENCES_MAINTENANCE") == "1" {
+		s.trace.skip()
 		return
 	}
 	cwd, session := textField(payload["cwd"]), textField(payload["session_id"])
 	repo, err := RepositoryKey(cwd)
 	if err != nil {
+		s.trace.fail(errorClass(err))
 		return
 	}
+	s.traceIdentity(session, repo)
 	s.syncRepositoryPack(cwd, repo)
 	current, err := s.loadCurrent()
 	if err != nil {
+		s.trace.fail(errorClass(err))
 		return
 	}
 	var rules []rule
@@ -102,7 +120,10 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 	text := selection.Text
 	if len(kept) > 0 {
 		text = selectionText(append(slices.Clone(selection.rules), kept...))
+		selection.rules = append(slices.Clone(selection.rules), kept...)
+		selection.EstimatedTokens = estimatedTokens(text)
 	}
+	s.recordDelivery("session_start", selection, s.deliveryMode())
 	if index := s.packIndex(); index != "" {
 		text = strings.TrimSpace(text + "\n\n" + index)
 	}
@@ -142,19 +163,19 @@ func (s *Store) recordSessionStart(session, source string, core Selection, rules
 }
 
 // healthLine tells the agent when preference work needs attention, one
-// line each: pending observations, a failed maintenance run or a failed
-// auto polish; the inbox items waiting in the Yard; and, while auto polish
-// is off and has work, the tip to turn it on.
+// line each: pending observations and when maintenance runs next, a failed
+// maintenance run or a failed auto polish; the inbox items waiting in the
+// Yard; and, while auto polish is off and has work, the tip to turn it on.
 func (s *Store) healthLine(current *generation, maintenance config.PreferencesMaintenance) string {
-	pending := s.unprocessedCount(current)
+	schedule := s.runSchedule(current, maintenance)
 	parts := []string{}
-	if run := s.lastMaintenanceRun(); run.Outcome == "failed" {
-		parts = append(parts, fmt.Sprintf("%d observations pending; maintenance failed (%s)", pending, run.ErrorClass))
-	} else if pending > 0 {
-		parts = append(parts, fmt.Sprintf("%d observations pending; maintenance due", pending))
+	if failed := schedule.Maintenance.Failed; failed != "" {
+		parts = append(parts, fmt.Sprintf("%d observations pending; maintenance failed (%s)", schedule.Pending, failed))
+	} else if schedule.Pending > 0 {
+		parts = append(parts, fmt.Sprintf("%d observations pending; maintenance %s", schedule.Pending, schedule.Maintenance.Next))
 	}
-	if polish := s.lastAutoPolish(); autoPolishOn(maintenance) && polish.failed() {
-		parts = append(parts, fmt.Sprintf("auto polish %s (%s), next %s", polish.Outcome, polish.ErrorClass, autoPolishNext(maintenance, polish, s.config.Clock())))
+	if polish := s.lastAutoPolish(); schedule.Polish.Failed != "" {
+		parts = append(parts, fmt.Sprintf("auto polish %s (%s), next %s", polish.Outcome, polish.ErrorClass, schedule.Polish.Next))
 	}
 	lines := []string{}
 	if len(parts) > 0 {
@@ -187,9 +208,15 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		}
 	}()
 	if os.Getenv("LEARN_PREFERENCES_MAINTENANCE") == "1" {
+		s.trace.skip()
 		return
 	}
 	diagnose := func(code string) {
+		class := "unknown"
+		if code == "malformed_input" || code == "input_too_large" {
+			class = "invalid_payload"
+		}
+		s.trace.fail(class)
 		health["last_error_code"] = code
 		_ = json.NewEncoder(errorOutput).Encode(map[string]any{"timestamp": s.config.Clock().UTC().Format(time.RFC3339), "error_class": "LearnPreferences::ValidationError", "error_code": code})
 	}
@@ -238,6 +265,7 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 	}
 	authored := userAuthoredText(prompt)
 	session := textField(payload["session_id"])
+	s.traceIdentity(session, repo)
 	mode := s.deliveryMode()
 	ranked := mode == deliveryRanked
 	health["delivery_mode"] = mode
@@ -290,8 +318,12 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		}
 		health["emitted_tokens"] = selection.EstimatedTokens
 	}
+	if selectionErr == nil {
+		s.recordDelivery("prompt", selection, mode)
+	}
 	if selectionErr != nil {
 		diagnose("selection_failed")
+		s.trace.fail(errorClass(selectionErr))
 	} else if len(selection.RuleIDs) > 0 && selection.Text != "" {
 		response["hookSpecificOutput"] = map[string]any{"hookEventName": "UserPromptSubmit", "additionalContext": selection.Text + overflow}
 		response["systemMessage"] = fillCount(pickMessage(afterHookNotes, session+prompt), len(selection.RuleIDs))
@@ -342,6 +374,7 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 	result, err := s.capture(CaptureInput{Feedback: authored, Source: "hook", CWD: cwd, RepoKey: repo, SessionID: textField(payload["session_id"]), TurnID: textField(payload["turn_id"]), Context: context, Interrupted: interrupted}, true)
 	if err != nil {
 		diagnose("capture_failed")
+		s.trace.fail(errorClass(err))
 	} else {
 		health["capture_action"] = result.Action
 		if result.Action == "created" {
@@ -727,8 +760,10 @@ func (s *Store) interruptHook(input io.Reader, output io.Writer) {
 	payload := readHookPayload(input)
 	session := textField(payload["session_id"])
 	if payload == nil || session == "" || os.Getenv("LEARN_PREFERENCES_MAINTENANCE") == "1" {
+		s.trace.skip()
 		return
 	}
+	s.traceIdentity(session, "")
 	_ = s.updateSession(session, func(state *sessionState) {
 		state.InterruptedAt = s.config.Clock().UTC().Format(time.RFC3339)
 	})

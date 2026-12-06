@@ -176,7 +176,7 @@ func execAdviceRunner(ctx context.Context, argv, env []string, dir string, stdin
 // thinking as they arrive, on the goroutine that called Advise; it should
 // return promptly. A cancelled ctx stops the CLI and returns ctx's error.
 func (s *Store) Advise(ctx context.Context, adviser Adviser, suggestionKey string, progress func(AdviceEvent)) (Advice, error) {
-	inventory, err := s.Inventory()
+	inventory, err := s.Inventory("")
 	if err != nil {
 		return Advice{}, err
 	}

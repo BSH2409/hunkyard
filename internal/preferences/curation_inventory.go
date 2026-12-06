@@ -2,10 +2,14 @@ package preferences
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Inventory is everything the curation UIs draw: every rule, the pending
@@ -60,25 +64,35 @@ type InventoryPack struct {
 	Disabled bool     `json:"disabled"`
 	Source   string   `json:"source,omitempty"`
 	Reach    []string `json:"reach,omitempty"` // empty: every repository
+	// Delivered counts the pack's rules sessions received in the last
+	// week, one per rule and session; Tokens is what they cost.
+	Delivered int `json:"delivered"`
+	Tokens    int `json:"tokens"`
+	Displaced int `json:"displaced"` // rules a personal rule hides here
 }
 
 // InventoryRule is one rule of the current generation.
 type InventoryRule struct {
-	ID            string       `json:"id"`
-	Directive     string       `json:"directive"`
-	Status        string       `json:"status"`
-	Origin        string       `json:"origin"`
-	ScopeKind     string       `json:"scope_kind"`
-	RepoKey       string       `json:"repo_key,omitempty"`
-	Surfaces      []string     `json:"surfaces"`
-	IsPinned      bool         `json:"is_pinned"`
-	IsAccepted    bool         `json:"is_accepted"`
-	IsEditable    bool         `json:"is_editable"`          // false for imported rules
-	Pack          string       `json:"pack,omitempty"`       // the pack an imported rule belongs to
-	PackKey       string       `json:"pack_key,omitempty"`   // its key in that pack
-	PackTitle     string       `json:"pack_title,omitempty"` // the pack's emoji and display name
-	IsMuted       bool         `json:"is_muted"`             // a pack rule the user turned off
-	Graded        *RuleGrades  `json:"graded,omitempty"`     // what graded edits say about a pack rule
+	ID         string   `json:"id"`
+	Directive  string   `json:"directive"`
+	Status     string   `json:"status"`
+	Origin     string   `json:"origin"`
+	ScopeKind  string   `json:"scope_kind"`
+	RepoKey    string   `json:"repo_key,omitempty"`
+	Surfaces   []string `json:"surfaces"`
+	IsPinned   bool     `json:"is_pinned"`
+	IsAccepted bool     `json:"is_accepted"`
+	IsEditable bool     `json:"is_editable"`          // false for imported rules
+	Pack       string   `json:"pack,omitempty"`       // the pack an imported rule belongs to
+	PackKey    string   `json:"pack_key,omitempty"`   // its key in that pack
+	PackTitle  string   `json:"pack_title,omitempty"` // the pack's emoji and display name
+	IsMuted    bool     `json:"is_muted"`             // a pack rule the user turned off
+	Layer      string   `json:"layer"`                // the selection layer the rule ranks in
+	// NotDelivered says why a pack rule does not reach sessions in the
+	// repository the inventory was read in: muted, pack_not_active_here or
+	// displaced_by_personal.
+	NotDelivered  string       `json:"not_delivered,omitempty"`
+	Graded        *RuleGrades  `json:"graded,omitempty"` // what graded edits say about a pack rule
 	Observations  int          `json:"observations"`
 	Sessions      int          `json:"sessions"`
 	Repositories  int          `json:"repositories"`
@@ -124,7 +138,10 @@ type CoreLoad struct {
 	BudgetTokens    int    `json:"budget_tokens"`
 }
 
-func (s *Store) Inventory() (Inventory, error) {
+// Inventory reads every rule as the curation UIs draw it, judging whether
+// each pack rule is delivered in the repository at cwd ("" is the working
+// directory).
+func (s *Store) Inventory(cwd string) (Inventory, error) {
 	current, err := s.loadCurrent()
 	if err != nil {
 		return Inventory{}, err
@@ -147,17 +164,11 @@ func (s *Store) Inventory() (Inventory, error) {
 		guardIDs[g.RuleID] = append(guardIDs[g.RuleID], g.ID)
 	}
 	packs, scores := s.loadPackRegistry().Packs, s.loadRuleScores()
-	inventory.Packs = []InventoryPack{}
-	for _, entry := range s.listPacks() {
-		pack := InventoryPack{Name: entry.Name, Title: entry.Title, Emoji: entry.Emoji, Version: entry.Version, Rules: entry.Rules, Muted: len(entry.Muted), Disabled: entry.Disabled}
-		if entry.Source != nil {
-			pack.Source = cmp.Or(entry.Source.Git, entry.Source.Path)
-		}
-		for _, reach := range entry.Reach {
-			pack.Reach = append(pack.Reach, cmp.Or(reach.PathPrefix, reach.Remote))
-		}
-		inventory.Packs = append(inventory.Packs, pack)
+	undelivered, err := s.undeliveredPackRules(rules, cwd)
+	if err != nil {
+		return Inventory{}, err
 	}
+	inventory.Packs = s.inventoryPacks(undelivered, s.packDeliveries(rules))
 	repositories := []string{}
 	for _, r := range rules {
 		item := inventoryRule(r, sortedUnique(guardIDs[textField(r["id"])]))
@@ -165,6 +176,7 @@ func (s *Store) Inventory() (Inventory, error) {
 			item.PackTitle = packDisplayName(item.Pack, entry)
 		}
 		item.Graded = scores.grades(item.ID)
+		item.NotDelivered = undelivered[item.ID].reason
 		inventory.Rules = append(inventory.Rules, item)
 		if item.RepoKey != "" {
 			repositories = append(repositories, item.RepoKey)
@@ -193,6 +205,150 @@ func (s *Store) Inventory() (Inventory, error) {
 	return inventory, nil
 }
 
+// inventoryPacks lists the installed packs with what they delivered and how
+// many of their rules personal rules displace.
+func (s *Store) inventoryPacks(undelivered map[string]undelivered, deliveries map[string]packDelivery) []InventoryPack {
+	packs := []InventoryPack{}
+	for _, entry := range s.listPacks() {
+		delivered := deliveries[entry.Name]
+		pack := InventoryPack{
+			Name:      entry.Name,
+			Title:     entry.Title,
+			Emoji:     entry.Emoji,
+			Version:   entry.Version,
+			Rules:     entry.Rules,
+			Muted:     len(entry.Muted),
+			Disabled:  entry.Disabled,
+			Delivered: delivered.rules,
+			Tokens:    delivered.tokens,
+		}
+		for _, reason := range undelivered {
+			if reason.pack == entry.Name && reason.reason == "displaced_by_personal" {
+				pack.Displaced++
+			}
+		}
+		if entry.Source != nil {
+			pack.Source = cmp.Or(entry.Source.Git, entry.Source.Path)
+		}
+		for _, reach := range entry.Reach {
+			pack.Reach = append(pack.Reach, cmp.Or(reach.PathPrefix, reach.Remote))
+		}
+		packs = append(packs, pack)
+	}
+	return packs
+}
+
+// undelivered is why one pack rule does not reach sessions.
+type undelivered struct {
+	pack, reason string
+}
+
+// undeliveredPackRules says, for each pack rule of rules that sessions in
+// the repository at cwd do not receive, why: the selector's own reach,
+// scope and personal-rule checks decide it.
+func (s *Store) undeliveredPackRules(rules []rule, cwd string) (map[string]undelivered, error) {
+	if !slices.ContainsFunc(rules, importedDefault) {
+		return nil, nil
+	}
+	if cwd == "" {
+		cwd, _ = os.Getwd()
+	}
+	repoKey, err := RepositoryKey(cwd)
+	if err != nil {
+		return nil, err
+	}
+	reachable := map[string]bool{}
+	for _, r := range s.reachableRules(rules, cwd) {
+		reachable[textField(r["id"])] = true
+	}
+	inPlay, directives := []rule{}, map[string]bool{}
+	for _, r := range rules {
+		if !inScope(r, repoKey) {
+			continue
+		}
+		if !importedDefault(r) {
+			if r["status"] != "active" && r["status"] != "core" {
+				continue
+			}
+			directives[directiveKey(r)] = true
+		}
+		inPlay = append(inPlay, r)
+	}
+	displaced := displacedPackRules(inPlay, directives)
+	reasons := map[string]undelivered{}
+	for _, r := range rules {
+		if !importedDefault(r) {
+			continue
+		}
+		id, pack := textField(r["id"]), textField(r["pack"])
+		if reason := undeliveredReason(r, reachable[id] && inScope(r, repoKey), displaced[id]); reason != "" {
+			reasons[id] = undelivered{pack: pack, reason: reason}
+		}
+	}
+	return reasons, nil
+}
+
+// undeliveredReason names why the pack rule r is not delivered, in the order
+// the checks apply, or "" when it is.
+func undeliveredReason(r rule, active, displaced bool) string {
+	_, muted := r["retired_at"]
+	switch {
+	case muted:
+		return "muted"
+	case !active:
+		return "pack_not_active_here"
+	case displaced:
+		return "displaced_by_personal"
+	}
+	return ""
+}
+
+// packDelivery is what one pack's rules cost the sessions that received
+// them.
+type packDelivery struct {
+	rules, tokens int
+}
+
+// packDeliveries sums, per pack, the rules of rules that sessions updated in
+// the last week received, and their estimated tokens.
+func (s *Store) packDeliveries(rules []rule) map[string]packDelivery {
+	byID := map[string]rule{}
+	for _, r := range rules {
+		if importedDefault(r) {
+			byID[textField(r["id"])] = r
+		}
+	}
+	entries, err := os.ReadDir(s.dataPath("sessions"))
+	if err != nil || len(byID) == 0 {
+		return nil
+	}
+	since := s.config.Clock().Add(-7 * 24 * time.Hour)
+	deliveries := map[string]packDelivery{}
+	for _, entry := range entries {
+		if !entry.Type().IsRegular() || filepath.Ext(entry.Name()) != ".json" {
+			continue
+		}
+		var state sessionState
+		data, err := regularFile(s.dataPath("sessions", entry.Name()))
+		if err != nil || json.Unmarshal(data, &state) != nil {
+			continue
+		}
+		if updated, err := time.Parse(time.RFC3339, state.UpdatedAt); err != nil || updated.Before(since) {
+			continue
+		}
+		for _, id := range sortedUnique(state.InjectedRuleIDs) {
+			if r, known := byID[id]; known {
+				pack := textField(r["pack"])
+				delivery := deliveries[pack]
+				delivery.rules++
+				delivery.tokens += estimatedTokens(personaBullet(r))
+				deliveries[pack] = delivery
+			}
+		}
+	}
+	return deliveries
+}
+
 // packDisplayName is a pack as the Yards name it: its emoji and title, or
 // its plain name.
 func packDisplayName(name string, entry packEntry) string {
@@ -209,6 +365,7 @@ func inventoryRule(r rule, guardIDs []string) InventoryRule {
 		Pack:          textField(r["pack"]),
 		PackKey:       textField(r["pack_key"]),
 		IsMuted:       retired && r["origin"] == "team_pack",
+		Layer:         selectionLayers[selectionGroup(r)],
 		ID:            textField(r["id"]),
 		Directive:     textField(r["directive"]),
 		Status:        textField(r["status"]),

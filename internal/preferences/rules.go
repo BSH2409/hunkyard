@@ -161,7 +161,7 @@ func validateRule(r rule) error {
 	if r == nil {
 		return invalidRecord("rule must be a hash")
 	}
-	if err := exactFields(r, strings.Fields("created_at directive evidence examples id observations origin scope status surfaces updated_at"), strings.Fields("accepted_at conflicts_with example load_tier pack pack_key pinned_at retired_at source_pack source_ref superseded_by supersedes")); err != nil {
+	if err := exactFields(r, strings.Fields("created_at directive evidence examples id observations origin scope status surfaces updated_at"), strings.Fields("accepted_at conflicts_with example load_tier pack pack_key pinned_at retired_at superseded_by supersedes")); err != nil {
 		return err
 	}
 	if id, ok := r["id"].(string); !ok || !generationIDPattern.MatchString(id) {
@@ -178,7 +178,7 @@ func validateRule(r rule) error {
 		return err
 	}
 	origin, ok := r["origin"].(string)
-	if !ok || !slices.Contains([]string{"feedback", "inferred", "legacy_seed", "source_pack", "team_pack"}, origin) {
+	if !ok || !slices.Contains([]string{"feedback", "inferred", "legacy_seed", "team_pack"}, origin) {
 		return invalidRecord("invalid origin")
 	}
 	status, ok := r["status"].(string)
@@ -192,45 +192,14 @@ func validateRule(r rule) error {
 			}
 		}
 	}
-	for _, field := range []string{"load_tier", "source_pack", "source_ref"} {
-		_, present := r[field]
-		if field == "load_tier" && origin == "team_pack" {
-			if present && r[field] != "core" {
-				return invalidRecord("a team pack rule's tier is core or absent")
-			}
-			continue
-		}
-		if present != (origin == "source_pack") {
-			return invalidRecord("incomplete or misplaced source provenance")
-		}
+	if tier, present := r["load_tier"]; present && (origin != "team_pack" || tier != "core") {
+		return invalidRecord("a team pack rule's tier is core or absent")
 	}
 	if pack, present := r["pack"]; present != (origin == "team_pack") || present && !packNamePattern.MatchString(textField(pack)) {
 		return invalidRecord("incomplete or misplaced team pack provenance")
 	}
 	if key, present := r["pack_key"]; present && (origin != "team_pack" || !packKeyPattern.MatchString(textField(key))) {
 		return invalidRecord("invalid or misplaced team pack rule key")
-	}
-	if origin == "source_pack" {
-		if r["load_tier"] != "core" && r["load_tier"] != "surface" {
-			return invalidRecord("invalid source tier")
-		}
-		if name, ok := r["source_pack"].(string); !ok || name == "" {
-			return invalidRecord("source pack needs name")
-		}
-		ref, ok := r["source_ref"].(map[string]any)
-		if !ok {
-			return invalidRecord("invalid source citation")
-		}
-		if err := exactFields(ref, []string{"digest", "file"}, nil); err != nil {
-			return err
-		}
-		hash, ok := ref["digest"].(string)
-		if !ok || !sha256Pattern.MatchString(hash) {
-			return invalidRecord("invalid source digest")
-		}
-		if _, ok := ref["file"].(string); !ok {
-			return invalidRecord("invalid citation file")
-		}
 	}
 	evidence, ok := r["evidence"].(map[string]any)
 	if !ok {
@@ -457,12 +426,11 @@ func normalizeRules(rules []rule, now time.Time) ([]rule, error) {
 	return result, validateRuleGraph(result)
 }
 
-// importedDefault reports whether a rule came from a pack (the code-like-him
-// source pack or a team pack) rather than the user's own feedback. Imported
-// rules are always active, rank below personal rules, and are never edited
-// by maintenance proposals.
+// importedDefault reports whether a rule came from a team pack rather than the
+// user's own feedback. Imported rules are always active, rank below personal
+// rules, and are never edited by maintenance proposals.
 func importedDefault(r rule) bool {
-	return r["origin"] == "source_pack" || r["origin"] == "team_pack"
+	return r["origin"] == "team_pack"
 }
 
 // packNamePattern names a team pack: "shared-<name>" or "repo-<repo key>".

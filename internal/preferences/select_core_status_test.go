@@ -2,12 +2,12 @@ package preferences
 
 import "testing"
 
-// A source-pack core rule that maintenance replaced or quarantined is not
-// injected at session start next to its replacement.
+// A pack core rule that was superseded or quarantined is not injected at
+// session start next to its replacement.
 func TestSelectCoreSkipsRulesThatAreNotLive(t *testing.T) {
 	global := map[string]any{"kind": "global", "repo_key": nil}
 	coreRule := func(id, directive, status string) rule {
-		return rule{"id": id, "directive": directive, "scope": global, "origin": "source_pack", "load_tier": "core", "status": status, "surfaces": []any{"naming"}}
+		return rule{"id": id, "directive": directive, "scope": global, "origin": "team_pack", "pack": "shared-backend", "load_tier": "core", "status": status, "surfaces": []any{"naming"}}
 	}
 	selection := selectCore([]rule{
 		coreRule("rule_live", "Name services by domain operation.", "active"),

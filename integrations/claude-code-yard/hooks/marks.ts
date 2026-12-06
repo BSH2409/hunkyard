@@ -27,13 +27,20 @@ export const isMarked = (view: ViewState, id: string) => marksOf(view).includes(
 
 const withMarks = (view: ViewState, marked: string[]): ViewState => ({ ...view, marks: { ...view.marks, [view.tab]: marked } })
 
-/** What each row of the current tab's list marks: a suggestion's key or a rule's ID, in list order. */
-export const rowIds = (view: ViewState, inventory: Inventory): string[] =>
-  view.tab === 'rules' ? visibleRules(inventory, view).map(rule => rule.id) : inventory.suggestions.map(suggestion => suggestion.key)
+/** What each row of the current tab's list stands for: a suggestion's key, a rule's ID or a pack's name, in list order. */
+export function rowIds(view: ViewState, inventory: Inventory): string[] {
+  if (view.tab === 'rules') return visibleRules(inventory, view).map(rule => rule.id)
+  if (view.tab === 'packs') return inventory.packs.map(pack => pack.name)
+  return inventory.suggestions.map(suggestion => suggestion.key)
+}
 
-export const cursorOf = (view: ViewState) => (view.tab === 'rules' ? view.ruleCursor : view.inboxCursor)
+export const cursorOf = (view: ViewState) => (view.tab === 'rules' ? view.ruleCursor : view.tab === 'packs' ? view.packCursor : view.inboxCursor)
 
-const withCursor = (view: ViewState, cursor: number): ViewState => (view.tab === 'rules' ? { ...view, ruleCursor: cursor } : { ...view, inboxCursor: cursor, member: 0 })
+export function withCursor(view: ViewState, cursor: number): ViewState {
+  if (view.tab === 'rules') return { ...view, ruleCursor: cursor }
+  if (view.tab === 'packs') return { ...view, packCursor: cursor }
+  return { ...view, inboxCursor: cursor, member: 0 }
+}
 
 /** What the selected row marks, or undefined without one. */
 export const selectedId = (view: ViewState, inventory: Inventory): string | undefined => rowIds(view, inventory)[cursorOf(view)]
@@ -68,7 +75,7 @@ export function prunedMarks(view: ViewState, inventory: Inventory): ViewState {
   return {
     ...view,
     range: null,
-    marks: { inbox: view.marks.inbox.filter(key => keys.has(key)), rules: view.marks.rules.filter(id => ids.has(id)) },
+    marks: { inbox: view.marks.inbox.filter(key => keys.has(key)), rules: view.marks.rules.filter(id => ids.has(id)), packs: [] },
   }
 }
 

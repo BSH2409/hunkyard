@@ -114,14 +114,14 @@ func TestAuditAcceptsExamples(t *testing.T) {
 
 func TestMaintenanceKeepsTheExample(t *testing.T) {
 	proposed := func(r rule, directive string, example any, supersedes ...string) map[string]any {
-		fields := map[string]any{"id": r["id"], "directive": directive, "scope": r["scope"], "surfaces": r["surfaces"], "load_tier": nil, "origin": r["origin"], "source_pack": nil, "source_ref": nil, "supersedes": append([]string{}, supersedes...), "conflicts_with": []string{}}
+		fields := map[string]any{"id": r["id"], "directive": directive, "scope": r["scope"], "surfaces": r["surfaces"], "origin": r["origin"], "supersedes": append([]string{}, supersedes...), "conflicts_with": []string{}}
 		if example != nil {
 			fields["example"] = example
 		}
 		return fields
 	}
 	action := func(kind, reason string, id any, targets []string, rewritten map[string]any) map[string]any {
-		return map[string]any{"type": kind, "reason_code": reason, "observation_ids": []string{}, "rule_id": id, "target_rule_ids": targets, "source_ref": nil, "proposed_rule": rewritten}
+		return map[string]any{"type": kind, "reason_code": reason, "observation_ids": []string{}, "rule_id": id, "target_rule_ids": targets, "proposed_rule": rewritten}
 	}
 	actions := []struct {
 		name   string
@@ -187,8 +187,8 @@ func TestMaintenanceProposalRefusesOtherUnknownRuleFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rewritten := map[string]any{"id": kept["id"], "directive": "Start boolean method names with has.", "scope": kept["scope"], "surfaces": kept["surfaces"], "load_tier": nil, "origin": kept["origin"], "source_pack": nil, "source_ref": nil, "supersedes": []string{}, "conflicts_with": []string{}, "pinned_at": "2026-08-19T12:00:00Z"}
-	refine := map[string]any{"type": "refine_rule", "reason_code": "too_vague", "observation_ids": []string{}, "rule_id": kept["id"], "target_rule_ids": []string{textField(kept["id"])}, "source_ref": nil, "proposed_rule": rewritten}
+	rewritten := map[string]any{"id": kept["id"], "directive": "Start boolean method names with has.", "scope": kept["scope"], "surfaces": kept["surfaces"], "origin": kept["origin"], "supersedes": []string{}, "conflicts_with": []string{}, "pinned_at": "2026-08-19T12:00:00Z"}
+	refine := map[string]any{"type": "refine_rule", "reason_code": "too_vague", "observation_ids": []string{}, "rule_id": kept["id"], "target_rule_ids": []string{textField(kept["id"])}, "proposed_rule": rewritten}
 	if _, err := validateProposal(singleActionProposal(t, batch, refine), batch); err == nil || !strings.Contains(err.Error(), "pinned_at") {
 		t.Fatalf("validate = %v, want the unknown field refused", err)
 	}

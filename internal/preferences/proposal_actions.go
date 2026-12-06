@@ -19,9 +19,6 @@ func (v *proposalValidator) validateAction(action map[string]any) error {
 	if reason == "explicit_instruction" && kind != "reactivate_rule" && !explicit {
 		return proposalError("explicit instruction needs explicit evidence")
 	}
-	if kind != "refresh_source_pack" && action["source_ref"] != nil {
-		return proposalError("only source refresh can cite a source")
-	}
 	if proposed != nil && proposed["id"] != action["rule_id"] {
 		return proposalError("proposed identity does not match action")
 	}
@@ -88,7 +85,7 @@ func (v *proposalValidator) validateAction(action map[string]any) error {
 		if proposed["origin"] != mergedOrigin(rules) {
 			return proposalError("merge cannot change provenance")
 		}
-		if err := v.personalOrSource(proposed, merged, existing); err != nil {
+		if err := v.personalProposed(proposed, merged, existing == nil); err != nil {
 			return err
 		}
 		supersedes := []string{}
@@ -148,7 +145,7 @@ func (v *proposalValidator) validateAction(action map[string]any) error {
 			if before != after && (directivePolarity(before) != directivePolarity(after) || !lexicallyContinuous(before, after)) {
 				return proposalError("refinement cannot invert polarity or replace rule meaning")
 			}
-			return v.personalOrSource(proposed, v.mergedObservations([]rule{existing}, action), existing)
+			return v.personalProposed(proposed, v.mergedObservations([]rule{existing}, action), false)
 		}
 	case "supersede_rule":
 		if len(targets) != 1 || v.rules[targets[0]] == nil || id == "" || id == targets[0] || existing != nil && importedDefault(existing) {
@@ -228,30 +225,6 @@ func (v *proposalValidator) validateAction(action map[string]any) error {
 			}
 		}
 		return validateScopeEvidence(record(existing["scope"]), evidence)
-	case "refresh_source_pack":
-		if v.batch.source == nil || action["source_ref"] == nil || len(targets) > 0 {
-			return proposalError("source refresh needs changed source authority and exact citation")
-		}
-		if err := v.batch.source.validateCitation(record(action["source_ref"])); err != nil {
-			return err
-		}
-		if proposed == nil {
-			if action["rule_id"] != nil || reason != "source_no_actionable_rule" {
-				return proposalError("empty source refresh needs exact no-action reason")
-			}
-			return nil
-		}
-		if reason != "source_refresh" || !sameValue(action["source_ref"], proposed["source_ref"]) || existing != nil && existing["origin"] != "source_pack" {
-			return proposalError("source refresh cannot change personal provenance or citation")
-		}
-		if err := v.sourceProposed(proposed); err != nil {
-			return err
-		}
-		for _, target := range stringValues(proposed["supersedes"]) {
-			if v.rules[target] == nil || v.rules[target]["origin"] != "source_pack" {
-				return proposalError("source refresh can supersede only source rules")
-			}
-		}
 	default:
 		return proposalError("unknown action")
 	}
@@ -265,26 +238,6 @@ func dormancyEligible(r rule, now time.Time) bool {
 	}
 	stamp, err := time.Parse(time.RFC3339, timestamp)
 	return err == nil && now.Sub(stamp) >= 180*24*time.Hour
-}
-func (v *proposalValidator) validateSourceCoverage() error {
-	cited := map[string]bool{}
-	for _, action := range v.actions {
-		if action["type"] == "refresh_source_pack" {
-			cited[textField(record(action["source_ref"])["file"])] = true
-		}
-	}
-	if v.batch.source == nil {
-		if len(cited) > 0 {
-			return proposalError("unchanged source cannot be refreshed")
-		}
-		return nil
-	}
-	for path := range v.batch.source.files {
-		if !cited[path] {
-			return proposalError("every allowlisted source file must be classified")
-		}
-	}
-	return nil
 }
 
 //nolint:gocyclo // Each schema action stays beside the common evidence and provenance guards.
@@ -371,14 +324,4 @@ func (v *proposalValidator) validateGraphs() error {
 		}
 	}
 	return nil
-}
-
-func (v *proposalValidator) sourceProposed(proposed map[string]any) error {
-	if v.batch.source == nil || proposed["origin"] != "source_pack" || proposed["source_pack"] != "code-like-him" || !slices.Contains([]string{"core", "surface"}, textField(proposed["load_tier"])) || proposed["source_ref"] == nil {
-		return proposalError("source proposal lacks exact authority")
-	}
-	if err := validateProposedDirective(textField(proposed["directive"])); err != nil {
-		return err
-	}
-	return v.batch.source.validateProposedRule(proposed)
 }

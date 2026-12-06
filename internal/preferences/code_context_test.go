@@ -47,7 +47,7 @@ func TestBatchIncludesOldestCandidates(t *testing.T) {
 		catalog.rules = append(catalog.rules, r)
 	}
 	files, manifest := renderPersona(catalog.rules)
-	if _, err := s.commitGeneration(generation{Rules: catalog.ruleSet(), ProcessedIDs: []string{}, SourcePacks: map[string]any{}, PersonaFiles: files, Manifest: manifest}); err != nil {
+	if _, err := s.commitGeneration(generation{Rules: catalog.ruleSet(), ProcessedIDs: []string{}, PersonaFiles: files, Manifest: manifest}); err != nil {
 		t.Fatal(err)
 	}
 	batch, _, err := s.buildMaintenanceBatch(false)

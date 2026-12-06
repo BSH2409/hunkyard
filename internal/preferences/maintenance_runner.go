@@ -89,7 +89,7 @@ func extractProposalJSON(output []byte) ([]byte, error) {
 }
 
 func maintenancePrompt(dry map[string]any, rejection string) ([]byte, error) {
-	input, err := json.Marshal(map[string]any{"input_digest": dry["input_digest"], "batch": dry["batch"], "source_pack_files": dry["source_pack_files"]})
+	input, err := json.Marshal(map[string]any{"input_digest": dry["input_digest"], "batch": dry["batch"]})
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +116,7 @@ func (s *Store) lastMaintenanceRun() maintenanceRun {
 	return run
 }
 
-func (s *Store) recordMaintenanceRun(p config.PreferencesMaintenance, outcome, errorClass string) {
+func (s *Store) recordMaintenanceRun(p config.PreferencesMaintenance, start time.Time, outcome, errorClass string, counts map[string]int) {
 	run := maintenanceRun{At: s.config.Clock().UTC().Format(time.RFC3339), Host: p.Host, Model: p.Model, Effort: p.Effort, Outcome: outcome, ErrorClass: errorClass}
 	if encoded, err := json.Marshal(run); err == nil && ensureDirectory(s.dataPath()) == nil {
 		_ = atomicReplace(s.dataPath("maintenance-run.json"), append(encoded, '\n'))
@@ -126,6 +126,7 @@ func (s *Store) recordMaintenanceRun(p config.PreferencesMaintenance, outcome, e
 		kind, detail = activityMaintenanceFailed, errorClass
 	}
 	_ = s.recordActivity(ActivityEvent{Kind: kind, Detail: detail})
+	s.recordMaintenance(JobMaintenance, start, outcome, errorClass, counts)
 }
 
 // runAutomaticMaintenance consolidates pending observations with the
@@ -134,19 +135,20 @@ func (s *Store) recordMaintenanceRun(p config.PreferencesMaintenance, outcome, e
 //
 //nolint:gocyclo // Each failure class maps to one recorded outcome in a single locked run.
 func (s *Store) runAutomaticMaintenance(ctx context.Context, p config.PreferencesMaintenance, force bool, run maintenanceRunner) (map[string]any, error) {
+	start := time.Now()
 	p = p.Resolved()
 	if p.Host == "" {
 		return map[string]any{"status": "disabled"}, nil
 	}
 	if !p.Supported() {
-		s.recordMaintenanceRun(p, "failed", "invalid_config")
+		s.recordMaintenanceRun(p, start, "failed", "invalid_config", nil)
 		return map[string]any{"status": "failed", "error_class": "invalid_config"}, nil
 	}
 	if !force && readJSONFile(s.dataPath("state.json"))["last_success_local_date"] == s.config.Clock().Local().Format("2006-01-02") {
 		return map[string]any{"status": "already_complete"}, nil
 	}
 	var result map[string]any
-	err := withFileLock(s.dataPath(".auto-maintenance.lock"), true, func() error {
+	err := s.withAutoLock(JobMaintenance, func() error {
 		dry, err := s.maintain("dry_run", nil)
 		if err != nil {
 			return err
@@ -158,13 +160,12 @@ func (s *Store) runAutomaticMaintenance(ctx context.Context, p config.Preference
 		case []map[string]any:
 			observations = len(values)
 		}
-		sources := record(dry["source_pack_files"])
-		if dry["status"] != "needs_proposal" || observations == 0 && len(sources) == 0 {
+		if dry["status"] != "needs_proposal" || observations == 0 {
 			result = map[string]any{"status": "no_work"}
 			return nil
 		}
 		fail := func(class string) {
-			s.recordMaintenanceRun(p, "failed", class)
+			s.recordMaintenanceRun(p, start, "failed", class, nil)
 			result = map[string]any{"status": "failed", "error_class": class}
 		}
 		rejection := ""
@@ -199,7 +200,7 @@ func (s *Store) runAutomaticMaintenance(ctx context.Context, p config.Preference
 			}
 			applied, err := s.maintain(mode, proposal)
 			if err == nil {
-				s.recordMaintenanceRun(p, "success", "")
+				s.recordMaintenanceRun(p, start, "success", "", proposalCounts(proposal))
 				result = applied
 				return nil
 			}
@@ -252,9 +253,5 @@ func (s *Store) startMaintenanceIfDue(current *generation, maintenance config.Pr
 	if !maintenanceDue && !s.autoPolishDue(maintenance) {
 		return
 	}
-	binary, err := os.Executable()
-	if err != nil || ensureDirectory(s.dataPath("logs")) != nil {
-		return
-	}
-	_ = startDetached([]string{binary, "preferences", "maintain", "--auto", "--json", "--root", s.config.Root}, s.dataPath("logs", "auto-maintenance.log"))
+	_, _ = s.startAutoMaintenance("--trigger", "session_start")
 }

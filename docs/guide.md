@@ -275,6 +275,26 @@ hunkyard preferences pack unmute shared-tidy align-rockets --json
 
 Name the rule by its key in the pack or by its rule ID. A muted rule is never delivered, and it stays muted when the pack is updated, including when the new version rewords it.
 
+#### Seeing what a pack delivers
+
+`hunkyard preferences list --json` judges every rule for one repository: the current directory, or the one `--cwd DIR` names.
+
+```bash
+hunkyard preferences list --cwd ~/work/api --json
+```
+
+Each rule has a `layer`, the precedence layer it ranks in: `repository`, `repository_pack`, `global` or `team_pack`. A pack rule that does not reach the agent there says why in `not_delivered`:
+
+| `not_delivered` | Why |
+| --- | --- |
+| `muted` | you muted it |
+| `pack_not_active_here` | its pack's reach leaves this repository out, or it is another repository's pack |
+| `displaced_by_personal` | one of your live rules here says the same thing, or supersedes or conflicts with it |
+
+Each pack has `delivered`, how many times its rules were sent to sessions in the last 7 days (each rule counted once a session), `tokens`, what those sends cost, and `displaced`, how many of its rules your own rules hide here.
+
+In the Yard, `3` opens the **Packs** tab: one row per pack with its state, version, rules, muted rules, reach and last week's sends, and the selected pack's detail. `d` disables or enables the selected pack. On the Rules tab, a pack rule's detail shows its layer and, under `not sent`, why it is not delivered; `z` mutes or unmutes it, and `b` and `L` filter the list by pack and by layer.
+
 #### When a pack's rules load
 
 A reference file may start with a header that says when its rules load. Without one, the file is named after its surface and loads when a prompt or an edited path matches that surface.
@@ -371,7 +391,19 @@ Without a proposal, maintenance returns a digest-bound batch for the host to rev
 {"preferences_maintenance": {"host": "claude", "model": "claude-opus-5-5", "effort": "high"}}
 ```
 
-`host` is `claude` or `codex`; `model` and `effort` default to `claude-opus-5-5`/`high` for Claude and `gpt-6.1-sol`/`high` for Codex. When it is set, the hourly cron job and session start run `hunkyard preferences maintain --auto` whenever observations are pending and today's maintenance has not succeeded, or auto polish is on and due. A rejected proposal is retried once with the validation error; every outcome is recorded and shown at session start, in `doctor`, and in the status line. Without the setting, the cron job only saves local requests and an agent session prepares the proposal. The Go engine validates evidence, scope, citations, action counters, and rule relationships before atomic publication. See [maintenance, migration, and recovery](../integrations/preferences/references/local-maintenance.md).
+`host` is `claude` or `codex`; `model` and `effort` default to `claude-opus-5-5`/`high` for Claude and `gpt-6.1-sol`/`high` for Codex. When it is set, the hourly cron job and session start run `hunkyard preferences maintain --auto` whenever observations are pending and today's maintenance has not succeeded, or auto polish is on and due. A rejected proposal is retried once with the validation error; every outcome is recorded and shown at session start, in `doctor`, and in the status line.
+
+**When it runs next.** The session-start summary, the status line, `status --json` and both Yards say when maintenance and auto polish run next. While observations wait, maintenance is `due now` until today's run has succeeded, then `in 9h` (the next session start or hourly job after local midnight); it is `idle` when nothing waits, `off` without a host, and `running` while a run holds its lock. Auto polish reads `due now`, `in 5h`, `in 3d`, `running` or `off`. The session-start summary reads `Hunkyard preferences: 4 observations pending; maintenance in 9h.` (a failed run keeps `maintenance failed (auth_failed)`). `status --json` has it under `schedule`:
+
+```json
+"schedule": {
+  "pending": 4,
+  "maintenance": {"state": "scheduled", "next": "in 9h", "at": "2026-12-06T00:00:00+01:00"},
+  "polish": {"state": "due", "next": "due now"}
+}
+```
+
+`state` is `off`, `idle`, `due`, `scheduled` or `running`; `at` is set while scheduled, and `failed` holds the last run's error class after a failure. To run either now, `hunkyard preferences maintain --auto --background --json` starts maintenance whatever today's run did, and `--polish-now` added starts auto polish (after any maintenance that is due); both return at once with `{"status":"started","job":"maintenance","log":"…/logs/auto-maintenance.log"}`, `disabled` without a host, or `already_running`. The run logs to `logs/auto-maintenance.log` as the automatic one does. In the Yard, `N` and `O` do the same; in Claude Code, the `hunkyard-yard` mod's band above the prompt has **maintain now** (`m`) and **polish now** (`p`); in Codex, ask the agent to run maintenance or polish now and the `hunkyard-preferences` skill runs the command. Without the setting, the cron job only saves local requests and an agent session prepares the proposal. The Go engine validates evidence, scope, citations, action counters, and rule relationships before atomic publication. See [maintenance, migration, and recovery](../integrations/preferences/references/local-maintenance.md).
 
 **Auto polish.** Auto polish is off by default. Turned on, with automatic maintenance set, `maintain --auto` also polishes your rules once the polish interval has passed: after maintenance has added its rules, and also when maintenance had nothing to do. To turn it on, once a day:
 
@@ -421,13 +453,16 @@ Every action is reachable three ways: its key, the actions menu, or the mouse. `
 | Rules | `u` | restore a rule you retired |
 | Rules | `m` | merge the marked rules |
 | Rules | `n` | new rule by hand: directive, scope (global or a repository, the scope filter's preselected), surfaces |
-| Rules | `t` `o` `f` `/` | filter by status, scope, surface; search |
+| Rules | `z` | mute a pack rule, or unmute it |
+| Rules | `t` `o` `f` `b` `L` `/` | filter by status, scope, surface, pack, layer; search |
 | Rules | `P` | polish the rules of the scope shown with a model (see below) |
 | Anywhere | enter | open the actions menu |
-| Anywhere | `1` `2`, `←` `→` or `h` `l` | Inbox, Rules |
+| Packs | `d` | disable the selected pack, or enable it |
+| Anywhere | `1` `2` `3`, `←` `→` or `h` `l` | Inbox, Rules, Packs |
 | Anywhere | `j` `k` or `↑` `↓`, pageup pagedown, home end | move |
 | Anywhere | space; shift+`↑` `↓` or `J` `K`, shift+pageup pagedown, shift+home end; esc | mark the selected row; mark a run of rows; clear the marks (see below) |
 | Anywhere | `M` | choose the AI, model and effort auto resolve and Polish run (see below) |
+| Anywhere | `N` `O` | start automatic maintenance, or auto polish, in the background now (needs `preferences_maintenance.host`) |
 | Anywhere | `r` `?` `q` | reload, help, quit |
 | In a form | enter, esc | confirm, leave the form |
 
@@ -478,7 +513,7 @@ Every part is optional. Without `host` the Yard uses the first of `claude` and `
 
 `M` (or **AI and model** in the actions menu) chooses from inside the Yard. The first step, **Use for**, says which jobs the choice is for: **Auto resolve and Polish** (selected first), **Auto resolve only** or **Polish only**. Then come the AI (one not installed is dimmed and cannot be chosen), the model (the known models, **Other…** for any model id of letters, digits, `.`, `-`, `_` and `:`) and the effort (`low`, `medium` or `high`). Each step opens on what the chosen job runs now; for both jobs, on what auto resolve runs. A model or effort that is the job's default is marked `default`; for both jobs, where the two defaults differ, each is marked `default for auto resolve` or `default for polish`. Both jobs share one AI, so **Polish only** skips the AI step and its title names the AI Polish runs on.
 
-Enter on the effort writes `preferences_adviser` to `~/.hunkyard.config.json`, keeping every other key, and the Yard switches at once. For both jobs it sets `host`, `model` and `effort` and the same model and effort under `polish`; for auto resolve only it sets `host`, `model` and `effort` and leaves `polish` (except a polish model of the old AI when the AI changes); for Polish only it sets `polish` alone. The footer names what changed: `Auto resolve and Polish now use claude · claude-fable-5-2 · medium.`, `Auto resolve now uses …`, or `Polish now uses …`; when a choice for auto resolve alone moves to another AI, it adds what Polish now uses there. `esc` at any step leaves the setting as it was. `M` is refused while an auto resolve runs. Help (`?`) shows both choices on its last lines, `auto resolve: …` and `polish: …`, and then when auto polish runs next, `auto polish: next in 5h` or `auto polish: off`, followed by the auto polish tip while it is off and there is something to polish.
+Enter on the effort writes `preferences_adviser` to `~/.hunkyard.config.json`, keeping every other key, and the Yard switches at once. For both jobs it sets `host`, `model` and `effort` and the same model and effort under `polish`; for auto resolve only it sets `host`, `model` and `effort` and leaves `polish` (except a polish model of the old AI when the AI changes); for Polish only it sets `polish` alone. The footer names what changed: `Auto resolve and Polish now use claude · claude-fable-5-2 · medium.`, `Auto resolve now uses …`, or `Polish now uses …`; when a choice for auto resolve alone moves to another AI, it adds what Polish now uses there. `esc` at any step leaves the setting as it was. `M` is refused while an auto resolve runs. Help (`?`) shows both choices on its last lines, `auto resolve: …` and `polish: …`, and then when automatic maintenance and auto polish run next, `maintenance: next in 9h` and `auto polish: next in 5h` (or `running`, `idle`, `off`), read again at every reload, followed by the auto polish tip while it is off and there is something to polish.
 
 While the model works, the right pane shows the item and the model's notes as they arrive. What happens next depends on the decision:
 
@@ -550,9 +585,40 @@ Hunkyard serves the page through a proxy on the review port + 1 and injects its 
 
 Each pin takes a screenshot of the whole page inside the frame, with the element boxed in red (`#FF0000`, a 4 px line with a 2 px white halo, 6 px outside the element). The agent receives the screenshot URL, the box's exact position and the pin's status: `current`, `outdated` when the element's text, surroundings, size or HTML changed, or `unchecked` when its page has not been opened since the last round. Screenshots stay in the review folder, are served only to the review page and the agent (never to another site, including the reviewed app), and are deleted with their pin or when the review is approved. Commenting again on exactly the same element adds a reply to its open pin.
 
+## Telemetry
+
+Telemetry is off by default. When you turn it on, every Hunkyard process on your machine appends one line per event to a local file. Nothing is uploaded: the files stay on your disk until you send an export to someone yourself. It exists so a maintainer can see how an agent really uses Hunkyard, and you can read every file it writes.
+
+**What is recorded.** Counts, durations, versions and fixed names:
+
+- Commands: the subcommand (`preferences list`) and the names of the flags used, from Hunkyard's own list of flags (anything else on the command line is dropped), when it started and, for short commands, how long it took and its exit code. Flag values are never recorded.
+- Preference hooks (SessionStart, UserPromptSubmit, PreToolUse, Stop and the others): how long each took and whether it succeeded.
+- Rule delivery: how many rules and estimated tokens each delivery sent, by layer and by pack.
+- Captures, guard checks, maintenance and polish runs, pack actions (`install`, `kit_install`, `update` and `remove`), update checks, and review rounds and feedback waits (round number, file and comment counts, durations).
+- Errors, as a short fixed class such as `store_locked`, never the error text.
+- The Hunkyard version, how it was installed and the host (`claude` or `codex`). An export's `summary.json` adds the operating system and architecture.
+
+**What is never recorded.** Prompt text, code, diffs, file contents, comment bodies, rule directives, file paths, branch names, repository names or URLs. Identifiers are hashed. A repository is its 12-character hash only, a session is the first 12 hex digits of the SHA-256 of the host's session ID, and a pack keeps its name only when it comes from `github.com/BSH2409/hunkyard-packs`; any other pack appears as `private-` plus a hash of its name. A test (`TestTelemetryNeverRecordsContent`) runs hooks, comments, pack installs and an export against marker text and fails if any of it reaches the files.
+
+**Where it lives.** `~/.hunkyard/telemetry/`, one file per day named `events-YYYY-MM-DD.jsonl`. Files are readable by you only. Files seven days old are compressed to `.jsonl.gz`, and compressed files older than 56 days are deleted. Hunkyard does this with the first event of each day. Hooks must stay fast, so only the SessionStart hook does it, at most once a day (it keeps a `.last-sweep` file in the folder); the per-prompt and tool hooks never do. Set `HUNKYARD_TELEMETRY_DIR` to keep the folder somewhere else.
+
+**Turning it on and off.**
+
+```bash
+hunkyard telemetry on        # writes "telemetry": true to ~/.hunkyard.config.json
+hunkyard telemetry off
+hunkyard telemetry status    # on or off, where the setting comes from, folder, size, oldest and newest event (--json for scripts)
+```
+
+The setting is global config only; a project `.hunkyard.config.json` cannot turn it on. `HUNKYARD_TELEMETRY=1` or `0` overrides the config. A running review daemon notices `off` within a few seconds.
+
+**Sharing it.** `hunkyard telemetry export [--out FILE] [--days N]` writes a `.tar.gz` of the event files (the last `N` days with `--days`) plus a `summary.json` with the Hunkyard version, platform, date range and event counts by kind, and prints its path. Look inside before you send it.
+
+**Deleting it.** Run `hunkyard telemetry off`, then delete the `~/.hunkyard/telemetry/` folder. Nothing else depends on it.
+
 ## Local-only behavior
 
-Hunkyard performs no telemetry, analytics, remote sharing or forge requests. On a release install, interactive commands look up the latest release tag on github.com at most once a day (turn it off with `no_update_check` or `HUNKYARD_NO_UPDATE_CHECK=1`), and `hunkyard update` downloads the release you ask for from GitHub Releases; both use their own HTTPS client limited to `github.com` and GitHub's release download hosts, and send nothing about you or your repositories. Nothing else leaves the machine. It makes no provider requests itself; the one exception you opt into is automatic preference maintenance, which runs your configured `claude` or `codex` CLI. Browser libraries and fonts ship inside the binary. Git is the only supported version control system. The process HTTP transport rejects external destinations before DNS/proxy use, and the review page's CSP restricts it to local assets. A page under review (live mode or HTML preview) loads its own fonts, scripts and images as it does when opened directly; set `HUNKYARD_BLOCK_EXTERNAL=1` to keep it to local resources. Git runs without remote lazy fetching, external diff/textconv/filter helpers, or filesystem monitor hooks. Dirty comparisons involving Git clean/process filters (including LFS) are rejected with an explanation; use committed `--range` comparisons for those paths. Binary changes stay in the file list as metadata, with raw bytes preserved in private review snapshots. Changed PNG, JPEG, GIF and WebP files show the before and after images side by side, with **Slider** and **Onion skin** comparisons; the images are served only to the review page (10 MB per image). SVG is reviewed as source. Live mode and HTML preview run pages only from this machine (loopback origins and local files); remote review commands are disabled.
+Hunkyard sends no telemetry, analytics or forge requests and shares nothing remotely. The opt-in [Telemetry](#telemetry) mode only writes local files. On a release install, interactive commands look up the latest release tag on github.com at most once a day (turn it off with `no_update_check` or `HUNKYARD_NO_UPDATE_CHECK=1`), and `hunkyard update` downloads the release you ask for from GitHub Releases; both use their own HTTPS client limited to `github.com` and GitHub's release download hosts, and send nothing about you or your repositories. Nothing else leaves the machine. It makes no provider requests itself; the one exception you opt into is automatic preference maintenance, which runs your configured `claude` or `codex` CLI. Browser libraries and fonts ship inside the binary. Git is the only supported version control system. The process HTTP transport rejects external destinations before DNS/proxy use, and the review page's CSP restricts it to local assets. A page under review (live mode or HTML preview) loads its own fonts, scripts and images as it does when opened directly; set `HUNKYARD_BLOCK_EXTERNAL=1` to keep it to local resources. Git runs without remote lazy fetching, external diff/textconv/filter helpers, or filesystem monitor hooks. Dirty comparisons involving Git clean/process filters (including LFS) are rejected with an explanation; use committed `--range` comparisons for those paths. Binary changes stay in the file list as metadata, with raw bytes preserved in private review snapshots. Changed PNG, JPEG, GIF and WebP files show the before and after images side by side, with **Slider** and **Onion skin** comparisons; the images are served only to the review page (10 MB per image). SVG is reviewed as source. Live mode and HTML preview run pages only from this machine (loopback origins and local files); remote review commands are disabled.
 
 The launching Codex/Claude session still communicates with its model provider as usual. Its tools and permissions remain under the host's control. Hunkyard itself only exchanges local HTTP and private files. This is an application-level boundary, not an operating-system network sandbox.
 

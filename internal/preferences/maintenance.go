@@ -13,11 +13,7 @@ import (
 )
 
 func (b maintenanceBatch) document() map[string]any {
-	var sourceDigest any
-	if b.sourceDigest != "" {
-		sourceDigest = b.sourceDigest
-	}
-	document := map[string]any{"schema_version": schemaVersion, "local_date": b.localDate, "generation_id": b.generationID, "observations": b.observations, "rules": b.rules, "source_pack_digest": sourceDigest, "input_digest": b.digest}
+	document := map[string]any{"schema_version": schemaVersion, "local_date": b.localDate, "generation_id": b.generationID, "observations": b.observations, "rules": b.rules, "input_digest": b.digest}
 	if len(b.candidateReview) > 0 {
 		document["candidate_review"] = b.candidateReview
 	}
@@ -116,7 +112,6 @@ func (s *Store) pending(repair bool) ([]map[string]any, error) {
 	return observations, nil
 }
 
-//nolint:gocyclo // The canonical batch binds pending evidence, current rules, and an optional source snapshot.
 func (s *Store) buildMaintenanceBatch(repair bool) (maintenanceBatch, *generation, error) {
 	batch := maintenanceBatch{localDate: s.config.Clock().Local().Format("2006-01-02"), observations: []map[string]any{}}
 	current, err := s.loadCurrent()
@@ -151,18 +146,8 @@ func (s *Store) buildMaintenanceBatch(repair bool) (maintenanceBatch, *generatio
 	if err != nil {
 		return batch, nil, err
 	}
-	source, err := s.sourcePackForGeneration(current)
-	if err != nil {
-		return batch, nil, err
-	}
-	if source != nil {
-		batch.sourceDigest = source.digest
-	}
 	if current != nil {
 		batch.generationID = &current.ID
-	}
-	if source != nil && (current == nil || record(current.SourcePacks["code-like-him"])["digest"] != source.digest) {
-		batch.source = source
 	}
 	document := batch.document()
 	delete(document, "input_digest")
@@ -214,13 +199,6 @@ func (s *Store) maintain(mode string, proposal []byte) (map[string]any, error) {
 		if len(proposal) == 0 {
 			result["status"] = "needs_proposal"
 			result["batch"] = batch.document()
-			files := map[string]any{}
-			if batch.source != nil {
-				for name, file := range batch.source.files {
-					files[name] = map[string]any{"digest": file.Digest, "content": file.Content}
-				}
-			}
-			result["source_pack_files"] = files
 			if mode != "dry_run" {
 				if err := ensureDirectory(s.dataPath("proposals")); err != nil {
 					return err
@@ -251,18 +229,11 @@ func (s *Store) maintain(mode string, proposal []byte) (map[string]any, error) {
 		}
 		files, manifest := renderPersona(application.rules.rules)
 		manifest["maintenance"] = map[string]any{"input_digest": batch.digest, "local_date": batch.localDate, "run_id": randomID(), "runner": "local_proposal", "action_counts": application.counts}
-		packs := application.sourcePacks
 		ids := application.processedIDs
 		if current != nil {
 			ids = append(ids, current.ProcessedIDs...)
-			if packs == nil {
-				packs = current.SourcePacks
-			}
 		}
-		if packs == nil {
-			packs = map[string]any{}
-		}
-		id, err := s.commitLocked(generation{Rules: application.rules, ProcessedIDs: ids, SourcePacks: packs, PersonaFiles: files, Manifest: manifest})
+		id, err := s.commitLocked(generation{Rules: application.rules, ProcessedIDs: ids, PersonaFiles: files, Manifest: manifest})
 		if err != nil {
 			return err
 		}
@@ -299,7 +270,7 @@ func (s *Store) maintain(mode string, proposal []byte) (map[string]any, error) {
 }
 
 func (s *Store) finishMaintenance(current *generation, localDate string) error {
-	if err := s.refreshMirrors(current.PersonaFiles, current.SourcePacks, current); err != nil {
+	if err := s.refreshPersonaMirror(current.PersonaFiles, current); err != nil {
 		return err
 	}
 	if err := s.compactPending(current.ProcessedIDs, localDate); err != nil {

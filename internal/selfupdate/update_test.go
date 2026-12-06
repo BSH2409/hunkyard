@@ -133,9 +133,9 @@ func TestUpdateRefusesStoreDowngrade(t *testing.T) {
 func TestUpdateNeedsYesWithoutTerminal(t *testing.T) {
 	setRunningVersion(t, "v2.1.0")
 	binary := installedBinary(t, "old")
-	r := newFakeRelease(t, "v2.2.0", "v2.2.0", 3, []int{2, 3}).serve(t)
+	r := newFakeRelease(t, "v2.2.0", "v2.2.0", 4, []int{3, 4}).serve(t)
 	env := testEnvironment(t, binary)
-	writeStoreFormat(t, env.preferencesRoot, 2)
+	writeStoreFormat(t, env.preferencesRoot, 3)
 	got := runTestUpdate(t, r, UpdateOptions{}, env, "")
 	if got.code != 1 || !strings.Contains(got.stderr, "v2.1.0 cannot read it afterwards") || !strings.Contains(got.stderr, "--yes") {
 		t.Fatalf("%+v", got)
@@ -148,10 +148,10 @@ func TestUpdateNeedsYesWithoutTerminal(t *testing.T) {
 func TestUpdateAsksOnTerminal(t *testing.T) {
 	setRunningVersion(t, "v2.1.0")
 	binary := installedBinary(t, "old")
-	r := newFakeRelease(t, "v2.2.0", "v2.2.0", 3, []int{2, 3}).serve(t)
+	r := newFakeRelease(t, "v2.2.0", "v2.2.0", 4, []int{3, 4}).serve(t)
 	env := testEnvironment(t, binary)
 	env.interactive = true
-	writeStoreFormat(t, env.preferencesRoot, 2)
+	writeStoreFormat(t, env.preferencesRoot, 3)
 	if got := runTestUpdate(t, r, UpdateOptions{}, env, "n\n"); got.code != 1 {
 		t.Fatalf("declined: %+v", got)
 	}
@@ -189,11 +189,11 @@ func TestUpdateRollbackAfterStoreUpgradeNamesBackup(t *testing.T) {
 	setRunningVersion(t, "v2.1.0")
 	binary := installedBinary(t, "old")
 	env := testEnvironment(t, binary)
-	writeStoreFormat(t, env.preferencesRoot, 2)
+	writeStoreFormat(t, env.preferencesRoot, 3)
 	store := filepath.Join(env.preferencesRoot, "hunkyard-preferences")
-	backup := filepath.Join(store, "backups", "20261205T000000Z-format-2")
-	script := "#!/bin/sh\ncase \"$1\" in --version) echo 'hunkyard v2.2.0';;\n_post-update) mkdir -p '" + backup + "'; printf '{\"format\":3,\"written_by\":\"v2.2.0\"}' > '" + store + "/store.json'; exit 1;; esac\n"
-	release := newFakeReleaseWithBinary(t, "v2.2.0", []byte(script), 3, []int{2, 3})
+	backup := filepath.Join(store, "backups", "20261205T000000Z-format-3")
+	script := "#!/bin/sh\ncase \"$1\" in --version) echo 'hunkyard v2.2.0';;\n_post-update) mkdir -p '" + backup + "'; printf '{\"format\":4,\"written_by\":\"v2.2.0\"}' > '" + store + "/store.json'; exit 1;; esac\n"
+	release := newFakeReleaseWithBinary(t, "v2.2.0", []byte(script), 4, []int{3, 4})
 	got := runTestUpdate(t, release.serve(t), UpdateOptions{AssumeYes: true}, env, "")
 	if got.code != 1 || !strings.Contains(got.stderr, "restored v2.1.0") || !strings.Contains(got.stderr, backup) {
 		t.Fatalf("%+v", got)

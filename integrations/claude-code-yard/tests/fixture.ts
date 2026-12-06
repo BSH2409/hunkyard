@@ -19,6 +19,8 @@ export const rule = (id: string, status: string, scope: 'global' | 'repository',
   is_pinned: false,
   is_accepted: false,
   is_editable: true,
+  is_muted: false,
+  layer: '',
   observations: 1,
   sessions: 1,
   repositories: 1,
@@ -44,7 +46,7 @@ export const fixture = (): Inventory => ({
     rule('r-core', 'core', 'global', '', ['communication'], { is_pinned: true }),
     rule('r-conf1', 'conflicted', 'global', '', ['testing'], { conflicts_with: ['r-conf2'] }),
     rule('r-conf2', 'conflicted', 'global', '', ['testing'], { conflicts_with: ['r-conf1'] }),
-    rule('r-imported', 'active', 'global', '', ['security'], { origin: 'source_pack', is_editable: false }),
+    rule('r-imported', 'active', 'global', '', ['security'], { origin: 'team_pack', is_editable: false }),
     rule('r-dup1', 'active', 'repository', REPO_A, ['testing'], { observations: 3, sessions: 2, explicit: 1 }),
     rule('r-dup2', 'candidate', 'repository', REPO_B, ['testing']),
     rule('r-retired', 'superseded', 'global', '', ['naming']),
@@ -69,7 +71,40 @@ export const fixture = (): Inventory => ({
   repositories: [REPO_A, REPO_B],
   surfaces: SURFACES,
   core_load: [{ scope_kind: 'global', rules: 1, estimated_tokens: 12, budget_tokens: 600 }],
+  packs: [],
 })
+
+// The Go terminal UI's pack fixture (internal/yardtui/packs_test.go): the
+// fixture with r-imported in the Backend pack, a muted Backend rule r-muted
+// (shown by the retired filter), every rule's layer, and three packs:
+// Backend, on; tidy, off and limited to one directory; milo's own, with no
+// source.
+export function packFixture(): Inventory {
+  const inventory = fixture()
+  const layered = inventory.rules.map(one =>
+    one.id === 'r-imported'
+      ? { ...one, pack: 'shared-backend', pack_title: '🧱 Backend', layer: 'team_pack', not_delivered: 'displaced_by_personal' }
+      : { ...one, layer: one.scope_kind },
+  )
+  const muted = rule('r-muted', 'superseded', 'global', '', ['api'], {
+    origin: 'team_pack',
+    is_editable: false,
+    is_muted: true,
+    pack: 'shared-backend',
+    pack_title: '🧱 Backend',
+    layer: 'team_pack',
+    not_delivered: 'muted',
+  })
+  return {
+    ...inventory,
+    rules: [...layered, muted],
+    packs: [
+      { name: 'shared-backend', title: 'Backend', emoji: '🧱', version: '1.2.0', rules: 1, muted: 1, disabled: false, source: 'https://example.test/packs.git', reach: [], delivered: 3, tokens: 45, displaced: 1 },
+      { name: 'shared-tidy', version: '0.3.0', rules: 0, muted: 0, disabled: true, source: '/work/packs/tidy', reach: ['/work'], delivered: 0, tokens: 0, displaced: 0 },
+      { name: 'repo-milo-0123456789ab', rules: 2, muted: 0, disabled: false, reach: [], delivered: 0, tokens: 0, displaced: 0 },
+    ],
+  }
+}
 
 export const LIVE = ['r-cand', 'r-dormant', 'r-active', 'r-core', 'r-conf1', 'r-conf2', 'r-imported', 'r-dup1', 'r-dup2']
 

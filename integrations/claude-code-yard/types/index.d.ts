@@ -7,7 +7,7 @@ export type InventoryRule = {
   directive: string
   /** candidate | dormant | active | core | conflicted | superseded */
   status: string
-  /** user, or source_pack / team_pack for an imported rule */
+  /** user, or team_pack for an imported rule */
   origin: string
   scope_kind: 'global' | 'repository'
   repo_key?: string
@@ -16,6 +16,22 @@ export type InventoryRule = {
   is_accepted: boolean
   /** False for an imported rule, which is read-only. */
   is_editable: boolean
+  /** The pack an imported rule belongs to, its key there, and the pack's emoji and display name. */
+  pack?: string
+  pack_key?: string
+  pack_title?: string
+  /** A pack rule the user turned off. */
+  is_muted: boolean
+  /** The selection layer the rule ranks in: repository | repository_pack | global | team_pack. */
+  layer: string
+  /**
+   * Why a pack rule does not reach sessions in the repository the list was
+   * read in: muted | pack_not_active_here | displaced_by_personal; absent
+   * when it does.
+   */
+  not_delivered?: string
+  /** What graded edits say about a pack rule. */
+  graded?: RuleGrades
   observations: number
   sessions: number
   repositories: number
@@ -30,6 +46,29 @@ export type InventoryRule = {
   guard_ids: string[]
   created_at: string
   updated_at: string
+}
+
+/** A rule's graded evidence summed over every kind of file. */
+export type RuleGrades = { useful: number; not_useful: number; ignored: number }
+
+/** One installed pack. */
+export type InventoryPack = {
+  name: string
+  title?: string
+  emoji?: string
+  version?: string
+  rules: number
+  muted: number
+  disabled: boolean
+  /** Where it was installed from; absent for a pack imported from a folder or a repository's own. */
+  source?: string
+  /** The directories and remote patterns it is limited to; absent: every repository. */
+  reach?: string[]
+  /** Its rules sessions received in the last week, one per rule and session, and their estimated tokens. */
+  delivered: number
+  tokens: number
+  /** Its rules a personal rule hides in this repository. */
+  displaced: number
 }
 
 /** A rule's example: one line that follows the rule and one it replaces. */
@@ -77,9 +116,10 @@ export type Inventory = {
   /** The engine's canonical surfaces, offered by every surfaces checklist. */
   surfaces: string[]
   core_load: CoreLoad[]
+  packs: InventoryPack[]
 }
 
-export type Tab = 'inbox' | 'rules'
+export type Tab = 'inbox' | 'rules' | 'packs'
 
 export type StatusFilter = 'live' | 'candidate' | 'active' | 'core' | 'retired' | 'all'
 
@@ -174,6 +214,8 @@ export type ViewState = {
   inboxCursor: number
   /** Index into the rules the filters show, grouped by scope; group headers are not counted. */
   ruleCursor: number
+  /** Index into inventory.packs. */
+  packCursor: number
   /** The selected member of the conflict under inboxCursor. */
   member: number
   statusFilter: StatusFilter
@@ -181,8 +223,12 @@ export type ViewState = {
   scopeFilter: string
   /** '' for every surface, or one surface. */
   surfaceFilter: string
+  /** '' for every rule, or a pack's name. */
+  packFilter: string
+  /** '' for every layer, or one selection layer. */
+  layerFilter: string
   search: string
-  /** Each tab's marks, sorted: suggestion keys on the Inbox, rule IDs on Rules. */
+  /** Each tab's marks, sorted: suggestion keys on the Inbox, rule IDs on Rules; the Packs tab marks nothing. */
   marks: Record<Tab, string[]>
   /**
    * A run marked with shift held: the current tab's row where it started and
@@ -213,6 +259,10 @@ export type Op =
   | { type: 'separate'; ids: string[] }
   /** `from` is the observation the rule is made from; absent for a rule added by hand. */
   | { type: 'create'; from?: string; directive: string; scope: 'global' | 'repository'; repoKey?: string; surfaces: string[]; example?: RuleExample }
+  /** Mute or unmute the rule with this ID in pack. */
+  | { type: 'mute' | 'unmute'; pack: string; id: string }
+  /** Turn an installed pack on or off. */
+  | { type: 'enable' | 'disable'; pack: string }
   /** Ask Claude about the inbox items with these keys. */
   | { type: 'ask'; keys: string[] }
   /** Ask Claude to polish the rules of a scope: '' is every scope, 'global', or a repository key. */
@@ -296,6 +346,27 @@ export type YardProps = {
   ackSeq: number
 }
 
+/** An unattended job `hunkyard preferences maintain --auto` runs. */
+export type Job = 'maintenance' | 'polish'
+
+/** When one job runs next (internal/preferences/schedule.go jobTiming). */
+export type JobTiming = {
+  /** off: no maintenance host (or auto polish off); idle: no observation waits; due: the next session start runs it; scheduled: it waits for `at`. */
+  state: 'off' | 'idle' | 'due' | 'scheduled' | 'running'
+  /** As people read it: off, idle, due now, in 9h, in 3d, running. */
+  next: string
+  /** RFC3339, while scheduled. */
+  at?: string
+  /** The error class of the last run, when it failed. */
+  failed?: string
+}
+
+/** The `schedule` object of `hunkyard preferences status --json`. */
+export type Schedule = { pending: number; maintenance: JobTiming; polish: JobTiming }
+
+/** A run started from the band: when (`$.clock.now()`), and whether status has shown it running. */
+export type RunNow = { job: Job; at: number; isSeen: boolean }
+
 declare module 'claude-code' {
   interface PluginState {
     'hunkyard-yard': {
@@ -307,6 +378,10 @@ declare module 'claude-code' {
       error: string | null
       /** The highest input sequence number received from the client; 0 before the first. */
       keySeq: number
+      /** When maintenance and polish run next, as status last read it; null before the first read. */
+      schedule: Schedule | null
+      /** The run started from the band that has not finished, or null. */
+      runNow: RunNow | null
     }
   }
 }

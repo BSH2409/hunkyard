@@ -193,9 +193,6 @@ func TestRemovePack(t *testing.T) {
 	if _, err := s.removePack("shared-backend"); err == nil {
 		t.Fatal("removing an unknown pack succeeded")
 	}
-	if _, err := s.removePack("code-like-him"); err == nil {
-		t.Fatal("the source pack was removable")
-	}
 }
 
 func TestSessionStartSyncsTheRepositoryPack(t *testing.T) {
@@ -403,10 +400,10 @@ func TestMutedPackRuleStaysMutedAcrossUpdates(t *testing.T) {
 	if _, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.mutePackRule("shared-backend", "missing", true); err == nil {
+	if _, err := s.MutePackRule("shared-backend", "missing", true); err == nil {
 		t.Fatal("muted a rule the pack does not have")
 	}
-	result, err := s.mutePackRule("shared-backend", "unknown-ids", true)
+	result, err := s.MutePackRule("shared-backend", "unknown-ids", true)
 	if err != nil || result["status"] != "muted" {
 		t.Fatalf("mute = %v %v", result, err)
 	}
@@ -433,7 +430,7 @@ func TestMutedPackRuleStaysMutedAcrossUpdates(t *testing.T) {
 	if muted := s.loadPackRegistry().Packs["shared-backend"].Muted; len(muted) != 1 {
 		t.Fatalf("registry muted = %v", muted)
 	}
-	if result, err := s.mutePackRule("shared-backend", "unknown-ids", false); err != nil || result["status"] != "unmuted" {
+	if result, err := s.MutePackRule("shared-backend", "unknown-ids", false); err != nil || result["status"] != "unmuted" {
 		t.Fatalf("unmute = %v %v", result, err)
 	}
 	if text := delivered(); !strings.Contains(text, "404 when the id is unknown") {

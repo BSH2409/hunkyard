@@ -19,15 +19,6 @@
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
     },
-    "source_ref": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["file", "digest"],
-      "properties": {
-        "file": { "type": "string" },
-        "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
-      }
-    },
     "scope": {
       "type": "object",
       "additionalProperties": false,
@@ -44,8 +35,8 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "id", "directive", "scope", "surfaces", "load_tier", "origin",
-        "source_pack", "source_ref", "supersedes", "conflicts_with"
+        "id", "directive", "scope", "surfaces", "origin", "supersedes",
+        "conflicts_with"
       ],
       "properties": {
         "id": { "$ref": "#/$defs/rule_id" },
@@ -63,15 +54,7 @@
             ]
           }
         },
-        "load_tier": { "type": ["string", "null"], "enum": ["core", "surface", null] },
-        "origin": { "enum": ["feedback", "inferred", "legacy_seed", "source_pack"] },
-        "source_pack": { "type": ["string", "null"], "enum": ["code-like-him", null] },
-        "source_ref": {
-          "anyOf": [
-            { "$ref": "#/$defs/source_ref" },
-            { "type": "null" }
-          ]
-        },
+        "origin": { "enum": ["feedback", "inferred", "legacy_seed"] },
         "supersedes": {
           "type": "array",
           "items": { "$ref": "#/$defs/rule_id" }
@@ -87,14 +70,14 @@
       "additionalProperties": false,
       "required": [
         "type", "observation_ids", "rule_id", "target_rule_ids", "reason_code",
-        "source_ref", "proposed_rule"
+        "proposed_rule"
       ],
       "properties": {
         "type": {
           "enum": [
             "ignore_observation", "create_rule", "confirm_rule", "merge_rules",
             "refine_rule", "change_scope", "supersede_rule", "quarantine_conflict",
-            "mark_dormant", "reactivate_rule", "refresh_source_pack"
+            "mark_dormant", "reactivate_rule"
           ]
         },
         "observation_ids": {
@@ -116,14 +99,7 @@
             "task_local", "factual_correction", "too_vague", "duplicate",
             "durable_preference", "conditional_merge", "explicit_supersession",
             "scope_evidence", "conflict_detected", "stale_candidate",
-            "confirming_evidence", "explicit_instruction", "source_refresh",
-            "source_no_actionable_rule"
-          ]
-        },
-        "source_ref": {
-          "anyOf": [
-            { "$ref": "#/$defs/source_ref" },
-            { "type": "null" }
+            "confirming_evidence", "explicit_instruction"
           ]
         },
         "proposed_rule": {
@@ -139,8 +115,7 @@
       "additionalProperties": false,
       "required": [
         "processed", "ignored", "created", "confirmed", "merged", "refined",
-        "scoped", "superseded", "conflicted", "dormant", "reactivated",
-        "source_pack_refreshed"
+        "scoped", "superseded", "conflicted", "dormant", "reactivated"
       ],
       "properties": {
         "processed": { "type": "integer", "minimum": 0 },
@@ -153,8 +128,7 @@
         "superseded": { "type": "integer", "minimum": 0 },
         "conflicted": { "type": "integer", "minimum": 0 },
         "dormant": { "type": "integer", "minimum": 0 },
-        "reactivated": { "type": "integer", "minimum": 0 },
-        "source_pack_refreshed": { "type": "integer", "minimum": 0 }
+        "reactivated": { "type": "integer", "minimum": 0 }
       }
     }
   }

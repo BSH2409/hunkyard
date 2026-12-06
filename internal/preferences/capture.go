@@ -195,7 +195,8 @@ func (s *Store) appendObservation(entry observation, nonblocking bool) (observat
 func (s *Store) Capture(input CaptureInput) (CaptureResult, error) { return s.capture(input, false) }
 
 //nolint:gocyclo // Privacy, identity, and publication guards remain in the same capture transaction.
-func (s *Store) capture(input CaptureInput, nonblocking bool) (CaptureResult, error) {
+func (s *Store) capture(input CaptureInput, nonblocking bool) (result CaptureResult, err error) {
+	defer func() { recordCapture(input.Source, result, err) }()
 	entry, result, err := s.prepareObservation(input)
 	if err != nil || result.Action == "ignored" {
 		return result, err
@@ -258,10 +259,9 @@ func (s *Store) capture(input CaptureInput, nonblocking bool) (CaptureResult, er
 			return fmt.Errorf("duplicate observation cannot activate a different rule")
 		}
 		files, manifest := renderPersona(catalog.rules)
-		next := generation{Rules: catalog.ruleSet(), ProcessedIDs: []string{entry.ID}, SourcePacks: map[string]any{}, PersonaFiles: files, Manifest: baseManifest(current)}
+		next := generation{Rules: catalog.ruleSet(), ProcessedIDs: []string{entry.ID}, PersonaFiles: files, Manifest: baseManifest(current)}
 		if current != nil {
 			next.ProcessedIDs = append(append([]string{}, current.ProcessedIDs...), entry.ID)
-			next.SourcePacks = current.SourcePacks
 		}
 		for key, value := range manifest {
 			next.Manifest[key] = value

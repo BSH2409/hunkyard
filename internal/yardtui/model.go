@@ -44,7 +44,8 @@ type tab int
 const (
 	tabInbox tab = iota
 	tabRules
-	tabCount = 2
+	tabPacks
+	tabCount = 3
 )
 
 const pageStep = 10
@@ -79,10 +80,13 @@ type Model struct {
 	tab           tab
 	inboxCursor   int // index into inventory.Suggestions
 	ruleCursor    int // index into visibleRules()
+	packCursor    int // index into inventory.Packs
 	member        int // the selected rule of the conflict under inboxCursor
 	statusFilter  int // index into statusFilters
 	scopeFilter   string
 	surfaceFilter string
+	packFilter    string // a pack's name, or "" for every rule
+	layerFilter   string // a selection layer, or "" for every one
 	search        string
 	selections    [tabCount]selection // each tab's marks
 	batch         batchRun
@@ -112,6 +116,10 @@ type Model struct {
 	// help shows both.
 	autoPolishLabel string
 	autoPolishTip   string
+	// maintenanceLabel says when automatic maintenance runs next; help
+	// shows it above auto polish. The loop sets both labels at start and
+	// after every reload.
+	maintenanceLabel string
 	// afterLogin is what to press once the login a failed run asked for is
 	// done.
 	afterLogin string
@@ -132,6 +140,7 @@ func (m Model) Loaded(inventory preferences.Inventory, status string, err error)
 	m.showMenu, m.menuCursor = false, 0
 	m.inboxCursor = clamped(m.inboxCursor, len(inventory.Suggestions))
 	m.ruleCursor = clamped(m.ruleCursor, len(m.visibleRules()))
+	m.packCursor = clamped(m.packCursor, len(inventory.Packs))
 	m = m.prunedMarks()
 	if m.batch.phase == batchFinishing {
 		m = m.batchFinished()
@@ -192,12 +201,7 @@ func (m Model) updateBrowse(name string) (Model, *Effect) {
 	case "right", "l":
 		m.tab = tab(min(tabCount-1, int(m.tab)+1))
 	case "j", "down", "k", "up", "pgdn", "pgup", "home", "end":
-		if m.tab == tabInbox {
-			m.inboxCursor = movedCursor(m.inboxCursor, len(m.inventory.Suggestions), name)
-			m.member = 0
-		} else {
-			m.ruleCursor = movedCursor(m.ruleCursor, len(m.visibleRules()), name)
-		}
+		m = m.withCursor(movedCursor(m.cursor(), len(m.rowIDs()), name))
 	default:
 		return m.dispatch(name)
 	}
@@ -257,6 +261,8 @@ func (m Model) isVisible(rule preferences.InventoryRule) bool {
 	return statusFilters[m.statusFilter].matches(rule) &&
 		(m.scopeFilter == "" || m.scopeFilter == "global" && rule.ScopeKind == "global" || rule.ScopeKind == "repository" && rule.RepoKey == m.scopeFilter) &&
 		(m.surfaceFilter == "" || slices.Contains(rule.Surfaces, m.surfaceFilter)) &&
+		(m.packFilter == "" || rule.Pack == m.packFilter) &&
+		(m.layerFilter == "" || rule.Layer == m.layerFilter) &&
 		(strings.Contains(strings.ToLower(rule.Directive), query) || strings.Contains(strings.ToLower(rule.ID), query))
 }
 
@@ -266,6 +272,13 @@ func (m Model) selectedRule() (preferences.InventoryRule, bool) {
 		return preferences.InventoryRule{}, false
 	}
 	return visible[m.ruleCursor], true
+}
+
+func (m Model) selectedPack() (preferences.InventoryPack, bool) {
+	if m.packCursor >= len(m.inventory.Packs) {
+		return preferences.InventoryPack{}, false
+	}
+	return m.inventory.Packs[m.packCursor], true
 }
 
 func (m Model) selectedSuggestion() (preferences.Suggestion, bool) {
@@ -296,6 +309,28 @@ func (m Model) surfacesInUse() []string {
 	used := []string{}
 	for _, rule := range m.inventory.Rules {
 		used = append(used, rule.Surfaces...)
+	}
+	return sortedUnique(used)
+}
+
+// packsInUse is every pack some rule in the inventory comes from, sorted.
+func (m Model) packsInUse() []string {
+	used := []string{}
+	for _, rule := range m.inventory.Rules {
+		if rule.Pack != "" {
+			used = append(used, rule.Pack)
+		}
+	}
+	return sortedUnique(used)
+}
+
+// layersInUse is every selection layer some rule ranks in, sorted.
+func (m Model) layersInUse() []string {
+	used := []string{}
+	for _, rule := range m.inventory.Rules {
+		if rule.Layer != "" {
+			used = append(used, rule.Layer)
+		}
 	}
 	return sortedUnique(used)
 }

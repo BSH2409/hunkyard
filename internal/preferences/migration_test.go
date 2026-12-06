@@ -55,7 +55,7 @@ func TestMigrationFailureAndRetryBoundaries(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if stage == "migration_published" && (len(retry.observations) != 0 || retry.source != nil) {
+			if stage == "migration_published" && len(retry.observations) != 0 {
 				t.Fatal("retry reprocessed published migration evidence")
 			}
 			result, err := s.migrate(project, "example-a1b2c3d4e5f6", false, ignoredProposal(t, retry))
@@ -202,7 +202,6 @@ func legacyFixture(t *testing.T, root string) {
 
 func TestMigrationLocalBackupAndIdempotency(t *testing.T) {
 	s := testStore(t)
-	sourceFixture(t, s)
 	project := filepath.Join(t.TempDir(), "project")
 	legacyFixture(t, s.config.Root)
 	legacyFixture(t, project)

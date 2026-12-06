@@ -100,33 +100,31 @@ func autoPolishOn(p config.PreferencesMaintenance) bool {
 }
 
 // autoPolishNext says when auto polish runs next: "off", "due now", "in 5h"
-// within two days, or the local date after that.
+// within two days, or "in 3d" after that.
 func autoPolishNext(p config.PreferencesMaintenance, run autoPolishRun, now time.Time) string {
 	if !autoPolishOn(p) {
 		return "off"
 	}
 	next, err := time.Parse(time.RFC3339, run.NextPolishAt)
-	switch wait := next.Sub(now); {
+	wait := next.Sub(now)
+	switch {
 	case err != nil || wait <= 0:
 		return "due now"
 	case wait < 48*time.Hour:
-		return fmt.Sprintf("in %dh", (wait+time.Hour-1)/time.Hour)
+		return inHours(wait)
 	}
-	return "on " + next.Local().Format("2006-01-02")
+	return fmt.Sprintf("in %dd", (wait+24*time.Hour-1)/(24*time.Hour))
 }
 
-// AutoPolishSummary is the Yard's help line value: "off", or "next" and
-// when, with the last run's failure when it failed.
+// AutoPolishSummary is the Yard's help line value: "off", "running", or
+// "next" and when, with the last run's failure when it failed.
 func (s *Store) AutoPolishSummary(p config.PreferencesMaintenance) string {
+	timing := s.polishTiming(p)
+	if timing.State == timingOff {
+		return timing.Next
+	}
 	run := s.lastAutoPolish()
-	next := autoPolishNext(p, run, s.config.Clock())
-	if next == "off" {
-		return next
-	}
-	if run.failed() {
-		next += " (last run " + run.Outcome + ": " + run.ErrorClass + ")"
-	}
-	return "next " + next
+	return timingSummary(timing, "last run "+run.Outcome+": "+run.ErrorClass)
 }
 
 // autoPolishStatus is the auto_polish object of status --json.

@@ -40,7 +40,7 @@ function claims(view: ViewState, inventory: Inventory, region: Region): string {
   const { click } = region
   switch (click.kind) {
     case 'key':
-      return { '1': 'Inbox', '2': 'Rules', y: 'Yes', n: 'No', t: 'status ', o: 'scope ', f: 'surface ', '/': '"' }[click.key] ?? `key ${click.key}`
+      return { '1': 'Inbox', '2': 'Rules', '3': 'Packs', y: 'Yes', n: 'No', t: 'status ', o: 'scope ', f: 'surface ', b: 'pack ', L: 'layer ', '/': '"' }[click.key] ?? `key ${click.key}`
     case 'header':
       return '── '
     case 'row':
@@ -161,7 +161,7 @@ describe('regions', () => {
   test('the tabs, a conflict member and the answers by their clicks', () => {
     const inventory = fixture()
     const frame = frameOf(initialConflict(inventory), inventory, 48, 30)
-    expect(frame.regions.filter(region => region.click.kind === 'key').map(region => cut(frame.lines[region.row]!.text, region))).toEqual(['[Inbox 4]', ' Rules 9'])
+    expect(frame.regions.filter(region => region.click.kind === 'key').map(region => cut(frame.lines[region.row]!.text, region))).toEqual(['[Inbox 4]', ' Rules 9 ', ' Packs 0'])
     const second = frame.regions.filter(region => region.click.kind === 'member' && region.click.index === 1)
     expect(second.map(region => frame.lines[region.row]!.text.trim())).toEqual(['Directive of r-conf2', 'global · conflicted · seen 1× in 1 session'])
     const chooser = frameOf(press(inventory, keys('2 x')).view, inventory, 48, 30)

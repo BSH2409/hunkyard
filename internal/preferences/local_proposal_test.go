@@ -44,7 +44,7 @@ func TestMaintenanceSkillContainsSafetyAndActionContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	phrases := []string{"input_digest", "observation_ids", "reason_code", "target_rule_ids", "source_ref", "proposed_rule", "schema_version", "evidence", "polarity"}
+	phrases := []string{"input_digest", "observation_ids", "reason_code", "target_rule_ids", "proposed_rule", "schema_version", "evidence", "polarity"}
 	for action := range summaryActions {
 		phrases = append(phrases, action)
 	}

@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
 var guardKinds = []string{"staged_paths", "no_coauthor_trailer", "commit_message_format", "no_unrequested_commit", "diff_check"}
@@ -290,8 +292,10 @@ func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 	}
 	payload := readHookPayload(input)
 	if payload == nil || os.Getenv("LEARN_PREFERENCES_MAINTENANCE") == "1" {
+		s.trace.skip()
 		return
 	}
+	s.traceIdentity(textField(payload["session_id"]), "")
 	if editTools[textField(payload["tool_name"])] {
 		output, announcement := s.injectEditRules(payload)
 		if output != nil {
@@ -304,6 +308,7 @@ func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 	}
 	command := shellCommandText(record(payload["tool_input"])["command"])
 	if command == "" {
+		s.trace.skip()
 		return
 	}
 	if runsPreferenceOverride(command) {
@@ -312,13 +317,16 @@ func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 	}
 	action, ok := parseGitInvocation(command)
 	if !ok {
+		s.trace.skip()
 		return
 	}
 	if info, err := os.Lstat(s.dataPath()); err != nil || !info.IsDir() {
+		s.trace.skip()
 		return
 	}
 	guards := s.loadGuards()
 	if len(guards) == 0 {
+		s.trace.skip()
 		return
 	}
 	session := textField(payload["session_id"])
@@ -340,7 +348,7 @@ func (v guardVerdict) message() string {
 // evaluateCommand applies in-scope guards to a git action. With apply set
 // it consumes overrides and writes activity; without it (preferences check)
 // it only reports.
-func (s *Store) evaluateCommand(guards []guard, action gitAction, command, cwd string, state sessionState, session string, apply bool) guardVerdict {
+func (s *Store) evaluateCommand(guards []guard, action gitAction, command, cwd string, state sessionState, session string, apply bool) (verdict guardVerdict) {
 	if len(guards) == 0 {
 		return guardVerdict{}
 	}
@@ -348,6 +356,11 @@ func (s *Store) evaluateCommand(guards []guard, action gitAction, command, cwd s
 	if err != nil || current == nil {
 		return guardVerdict{}
 	}
+	defer func() {
+		if telemetry.Enabled() {
+			telemetry.Record("guard", map[string]any{"rule_count": len(guards), "blocked": verdict.blocked, "dry_run": !apply})
+		}
+	}()
 	dir := cwd
 	if action.Dir != "" {
 		dir = action.Dir
@@ -371,11 +384,11 @@ func (s *Store) evaluateCommand(guards []guard, action gitAction, command, cwd s
 		if finding == "" {
 			continue
 		}
-		verdict := guardVerdict{blocked: true, ruleID: g.RuleID, guardID: g.ID, finding: finding, directive: textField(r["directive"])}
+		found := guardVerdict{blocked: true, ruleID: g.RuleID, guardID: g.ID, finding: finding, directive: textField(r["directive"])}
 		if !apply {
-			return verdict
+			return found
 		}
-		blockers = append(blockers, verdict)
+		blockers = append(blockers, found)
 	}
 	if len(blockers) == 0 {
 		return guardVerdict{}

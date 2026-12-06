@@ -44,7 +44,7 @@ func fixtureInventory() preferences.Inventory {
 	conf2 := fixtureRule("r-conf2", "conflicted", "global", "", "testing")
 	conf2.ConflictsWith = []string{"r-conf1"}
 	imported := fixtureRule("r-imported", "active", "global", "", "security")
-	imported.Origin, imported.IsEditable = "source_pack", false
+	imported.Origin, imported.IsEditable = "team_pack", false
 	merged := fixtureRule("r-merged", "superseded", "global", "")
 	merged.SupersededBy = "r-active"
 	return preferences.Inventory{
@@ -157,7 +157,7 @@ func TestModelUpdate(t *testing.T) {
 		{name: "l switches to the rules", keys: keys("l"), unchangedAfter: keys("2")},
 		{name: "left switches to the inbox", keys: keys("2 left"), unchangedAfter: keys("2 1")},
 		{name: "h switches to the inbox", keys: keys("2 h"), unchangedAfter: keys("2 1")},
-		{name: "right stays on the last tab", keys: keys("2 right"), unchangedAfter: keys("2")},
+		{name: "right stays on the last tab", keys: keys("3 right"), unchangedAfter: keys("3")},
 		{name: "h and l type in a text field", keys: keys("2 e h l"), wantForm: formEdit, wantInput: "Directive of r-candhl"},
 		{name: "left and right do nothing in a text field", keys: keys("2 e left right"), wantForm: formEdit, wantInput: "Directive of r-cand"},
 		{name: "pin an unpinned rule", keys: keys("2 j j p"), wantEffect: &Effect{Kind: effectPin, RuleID: "r-active"}},
@@ -477,7 +477,7 @@ func (f *fakeCurator) record(call string, args ...any) (preferences.CurationResu
 	return preferences.CurationResult{Status: "ok"}, f.err
 }
 
-func (f *fakeCurator) Inventory() (preferences.Inventory, error) {
+func (f *fakeCurator) Inventory(string) (preferences.Inventory, error) {
 	_, err := f.record("Inventory")
 	return preferences.Inventory{}, err
 }
@@ -523,6 +523,15 @@ func (f *fakeCurator) YardCreateRule(directive, scope, repoKey, cwd string, surf
 	return cmp.Or(f.captured, preferences.CaptureResult{Status: "success", Action: "activated"}), err
 }
 
+func (f *fakeCurator) MutePackRule(pack, key string, mute bool) (map[string]any, error) {
+	_, err := f.record("MutePackRule", pack, " ", key, " ", mute)
+	return map[string]any{"status": "ok"}, err
+}
+func (f *fakeCurator) SetPackEnabled(name string, enabled bool) (map[string]any, error) {
+	_, err := f.record("SetPackEnabled", name, " ", enabled)
+	return map[string]any{"status": "ok"}, err
+}
+
 func TestExecute(t *testing.T) {
 	merge := preferences.RuleMerge{RetainedID: "r1", MergedIDs: []string{"r2"}, Directive: "D"}
 	newRule := preferences.ObservationRule{ObservationID: "o1", Directive: "D", ScopeKind: "global", Surfaces: []string{"naming"}}
@@ -550,6 +559,12 @@ func TestExecute(t *testing.T) {
 			wantCall:   `YardCreateRule "D" "repository" "` + repoA + `" "" ["naming" "ruby"] "D"`,
 			wantStatus: "Rule created.",
 		},
+		{effect: Effect{Kind: effectMute, Pack: "shared-tidy", RuleID: "r1"}, wantCall: "MutePackRule shared-tidy r1 true", wantStatus: "Pack rule muted."},
+		{effect: Effect{Kind: effectUnmute, Pack: "shared-tidy", RuleID: "r1"}, wantCall: "MutePackRule shared-tidy r1 false", wantStatus: "Pack rule unmuted."},
+		{effect: Effect{Kind: effectEnablePack, Pack: "shared-tidy"}, wantCall: "SetPackEnabled shared-tidy true", wantStatus: "Pack enabled."},
+		{effect: Effect{Kind: effectDisablePack, Pack: "shared-tidy"}, wantCall: "SetPackEnabled shared-tidy false", wantStatus: "Pack disabled."},
+		{effect: Effect{Kind: effectMaintainNow}, wantCall: "RunNow maintenance", wantStatus: "Maintenance started in the background."},
+		{effect: Effect{Kind: effectPolishNow}, wantCall: "RunNow polish", wantStatus: "Auto polish started in the background."},
 	}
 	for _, tc := range tests {
 		t.Run(string(tc.effect.Kind), func(t *testing.T) {

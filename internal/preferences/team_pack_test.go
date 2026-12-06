@@ -51,19 +51,16 @@ func TestTeamPackRuleValidation(t *testing.T) {
 	}
 }
 
-func TestSelectPersonaPlacesTeamPacksBetweenPersonalAndSource(t *testing.T) {
+func TestSelectPersonaPlacesTeamPacksAfterPersonal(t *testing.T) {
 	personal := personalRule(t, "Prefer table tests in Go.", "testing")
 	team := teamRule(t, "Return early from handlers.", "testing")
 	shadowed := teamRule(t, "Prefer table tests in Go.", "testing")
 	shadowed["id"] = "rule_shadowed"
-	source := newRule("Keep functions small.", map[string]any{"kind": "global", "repo_key": nil}, []string{"testing", "naming"}, "source_pack", packNow)
-	source["load_tier"], source["source_pack"], source["source_ref"] = "surface", "code-like-him", map[string]any{"file": "SKILL.md", "digest": strings.Repeat("a", 64)}
-	_ = recomputeRule(source, packNow)
-	got := selectPersona([]rule{source, team, shadowed, personal}, "write tests", "", selectionOptions{})
+	got := selectPersona([]rule{team, shadowed, personal}, "write tests", "", selectionOptions{})
 	text := got.Text
-	p, tm, src := strings.Index(text, "Prefer table tests"), strings.Index(text, "Return early"), strings.Index(text, "Keep functions small")
-	if p < 0 || tm < 0 || src < 0 || !(p < tm && tm < src) {
-		t.Fatalf("order personal < team < source broken:\n%s", text)
+	p, tm := strings.Index(text, "Prefer table tests"), strings.Index(text, "Return early")
+	if p < 0 || tm < 0 || p > tm {
+		t.Fatalf("order personal < team broken:\n%s", text)
 	}
 	if strings.Count(text, "Prefer table tests") != 1 {
 		t.Fatalf("a team rule repeating a personal one was not blocked:\n%s", text)
