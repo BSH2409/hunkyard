@@ -1,0 +1,52 @@
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from xml.etree import ElementTree
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class CodexPluginZipTest(unittest.TestCase):
+    def test_builds_reproducible_skills_only_archive(self):
+        with TemporaryDirectory() as tmp:
+            output = Path(tmp) / "hunkyard.zip"
+            command = [sys.executable, "scripts/build-codex-plugin-zip.py", str(output)]
+            subprocess.run(command, cwd=ROOT, check=True)
+            original = output.read_bytes()
+            subprocess.run(command, cwd=ROOT, check=True)
+            self.assertEqual(output.read_bytes(), original)
+
+            with ZipFile(output) as archive:
+                self.assertIsNone(archive.testzip())
+                names = set(archive.namelist())
+                manifest_path = ".codex-plugin/plugin.json"
+                manifest = json.loads(archive.read(manifest_path))
+                self.assertTrue(manifest["requires_local_executor"])
+                self.assertNotIn("hooks", manifest)
+                self.assertRegex(manifest["version"], r"^\d+\.\d+\.\d+$")
+                interface = manifest["interface"]
+                self.assertLessEqual(len(interface["shortDescription"]), 30)
+                icons = {interface[key].removeprefix("./") for key in ("logo", "composerIcon")}
+                for path in icons:
+                    svg = ElementTree.fromstring(archive.read(path))
+                    self.assertEqual(svg.attrib["width"], svg.attrib["height"])
+                    self.assertGreaterEqual(int(svg.attrib["width"]), 48)
+
+                skills = {
+                    "hunkyard", "hunkyard-cli", "hunkyard-preferences", "hunkyard-preferences-polish",
+                }
+                self.assertEqual(names, {manifest_path, "LICENSE"} | icons | {
+                    f"skills/{skill}/SKILL.md" for skill in skills
+                } | {
+                    "skills/hunkyard/references/review-workflow.md",
+                    "skills/hunkyard-preferences/references/local-maintenance.md",
+                    "skills/hunkyard-preferences/schemas/maintenance-proposal.json",
+                    "skills/hunkyard-preferences-polish/references/rule-writing.md",
+                })
+                for skill in skills:
+                    body = archive.read(f"skills/{skill}/SKILL.md").decode()
+                    self.assertIn("command -v hunkyard", body.split("\n\n", 2)[2].split("\n\n", 1)[0])

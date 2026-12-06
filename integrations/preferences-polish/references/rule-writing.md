@@ -1,6 +1,6 @@
 # How a preference rule is written
 
-One convention for every rule Hunkyard stores, whoever writes it: the developer, daily maintenance, auto resolve or polish. It follows what the Claude Code, Cursor and AGENTS.md guidance agree on: specific, short, verifiable instructions are followed more reliably than long or vague ones; concrete examples beat prose for patterns; stale and contradictory rules hurt.
+One convention for every rule Hunkyard stores, whoever writes it: the developer, daily maintenance, auto resolve or polish. Write specific, short, verifiable instructions. Use concrete examples for patterns and remove stale or contradictory rules.
 
 ## The directive
 

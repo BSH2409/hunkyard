@@ -5,6 +5,8 @@ description: Use when the user asks to polish, tidy, clean up, consolidate or de
 
 # Polish preference rules
 
+When invoked as a skill in an agent session, first check that the Hunkyard CLI is on PATH with `command -v hunkyard` or, in PowerShell, `Get-Command hunkyard -CommandType Application`. If it is missing, tell the user to install the CLI for their platform from [Hunkyard releases](https://github.com/BSH2409/hunkyard/releases), ensure it is on PATH, and stop. Do not install it on their behalf.
+
 Hunkyard keeps preference rules it learned from a developer's corrections and review comments. Each rule is one directive that coding agents load before they work. Rules arrive one correction at a time, so the set drifts: two rules come to say the same thing in different words, a rule keeps the detail of the day it was written, a rule is too vague to act on. Polishing reviews a whole set of rules and proposes the changes that leave it shorter and written one way.
 
 Every wording follows one convention, [How a preference rule is written](references/rule-writing.md). Read it before you judge a rule or write one.
