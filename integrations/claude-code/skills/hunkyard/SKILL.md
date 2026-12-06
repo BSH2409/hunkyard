@@ -5,6 +5,8 @@ description: Use when the user asks for Hunkyard browser review of local changes
 
 # Hunkyard in Claude CLI
 
+Every step runs the `hunkyard` binary. If `command -v hunkyard` finds nothing, stop and tell the user to install it: `curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | bash` on Linux or macOS, or a binary from https://github.com/BSH2409/hunkyard/releases/latest on Windows. Never run the installer or download anything yourself.
+
 Read [the shared review protocol](references/review-workflow.md), then use the current Claude session to launch and process the review.
 
 For code-change reviews, preserve Git diff mode when selecting code paths. Follow the shared protocol’s mode check so a source-file review is not presented as a Git diff.
@@ -12,6 +14,8 @@ For code-change reviews, preserve Git diff mode when selecting code paths. Follo
 Prefix **every** Hunkyard command with `HUNKYARD_OWNER_ID="claude:${CLAUDE_SESSION_ID}"`. Claude's local skill substitution supplies this session's ID; keep that owner for launch, waits, learning, acknowledgment, and replies. If the placeholder is unavailable, use the actual stable current session ID consistently. Never change owners on reconnect or launch a second Claude process.
 
 Example: `HUNKYARD_OWNER_ID="claude:${CLAUDE_SESSION_ID}" hunkyard --range HEAD~1..HEAD`.
+
+In the skills manifest, set each skill's `source` to `claude` (or its plugin's name), and reply to comments with `--author Claude`.
 
 Use Bash with `run_in_background: true` for the initial review. Relay the actual printed local URL while the user reviews.
 

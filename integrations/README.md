@@ -6,6 +6,7 @@ This page is for you if you already use an AI coding agent and want it to hand i
 
 **Which do I need?**
 
+- Claude Code, installed user-wide and kept up to date: use the plugin from the Claude Code plugin marketplace. It adds the same skills as `hunkyard install claude-code`.
 - To register Hunkyard as a local Codex plugin, run `hunkyard install codex-plugin`.
 - Skills only: `hunkyard install claude-code` or `hunkyard install codex` adds the skills, and you ask for a review with `/hunkyard` (or `$hunkyard` in Codex).
 
@@ -42,9 +43,12 @@ Follow each external project's installation instructions for your agent.
 
 ## Plugin marketplace (Claude Code)
 
-For the full experience, install via the plugin marketplace. This gives you:
+Install the plugin from the marketplace to get the skills user-wide, with updates through `claude plugin update`. This gives you:
 - A `/hunkyard` slash command for the review loop
-- A model-discoverable `hunkyard-cli` skill for review files, `hunkyard comment`, `hunkyard pull/push`, etc.
+- A model-discoverable `hunkyard-cli` skill for reading feedback, replying to comments and acknowledging rounds
+- The `hunkyard-preferences` and `hunkyard-preferences-polish` skills
+
+The plugin has no hooks and needs the `hunkyard` binary on your `PATH`. See [`claude-code/README.md`](./claude-code/README.md) for what it runs and writes.
 
 ```
 claude plugin marketplace add BSH2409/hunkyard
@@ -58,17 +62,37 @@ The marketplace manifest lives at the repo root (`.claude-plugin/marketplace.jso
 | | `hunkyard install claude-code` | Plugin marketplace |
 |---|---|---|
 | **Scope** | Per-project (committed to repo), or user-wide with `cd ~ && hunkyard install claude-code` | User-wide |
-| **What's installed** | `/hunkyard` and `hunkyard-cli` skills | `/hunkyard` and `hunkyard-cli`, plus the plan-mode review hook |
-| **Plan mode** | Ask for the review yourself with `/hunkyard` | Hook intercepts `ExitPlanMode` and opens Hunkyard for review automatically |
+| **What's installed** | `/hunkyard` and `hunkyard-cli` skills | `/hunkyard`, `hunkyard-cli` and the two preference skills |
+| **Updates** | Re-run with `--force` after `hunkyard update` | `claude plugin update hunkyard@hunkyard` |
 | **Good for** | Teams - everyone gets the integration when they clone | Individual users - works across all projects |
 | **Setup** | Run once per project | Install once, works everywhere |
 
-Both give you the `/hunkyard` review loop and the `hunkyard-cli` skill, which teaches the agent `hunkyard comment`, the review file format, `hunkyard pull/push` and resolving comments without opening the browser loop. Only the plugin marketplace adds the plan-mode hook.
+Both give you the `/hunkyard` review loop and the `hunkyard-cli` skill, which teaches the agent to read published feedback, reply to comments and acknowledge each round. Neither adds a plan-mode hook; to review plans automatically, add the hook yourself as described below.
 
 ## Claude Code plan approval mode
 
-The Claude Code plugin intercepts `ExitPlanMode` with a narrowly matched
-`PermissionRequest` hook. By default, approving in Hunkyard allows the plan exit and
+Hunkyard can review a plan when Claude Code leaves plan mode, through a
+`PermissionRequest` hook on `ExitPlanMode`. Neither the plugin nor
+`hunkyard install claude-code` adds it. To use it, add it to
+`~/.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "PermissionRequest": [
+      {
+        "matcher": "ExitPlanMode",
+        "hooks": [
+          { "type": "command", "command": "hunkyard plan-hook", "timeout": 3600 }
+        ]
+      }
+    ]
+  }
+}
+```
+
+`timeout` is in seconds; the hook waits while you review, so allow as long as
+a review takes. By default, approving in Hunkyard allows the plan exit and
 leaves Claude Code to restore its existing permission mode. To choose the mode
 deterministically, set `plan_approve_mode` in your global Hunkyard config:
 
@@ -134,10 +158,10 @@ or directly asks to use Hunkyard. A normal
 request to review code, a plan, a diff, a PR, or a page does not count.
 
 `hunkyard-cli` is intentionally model-discoverable. It teaches agents how to leave
-and reply to Hunkyard comments, interpret review JSON, and synchronize
-GitHub PR feedback, but it does not start the interactive review cycle.
+and reply to Hunkyard comments and interpret review JSON, but it does not start
+the interactive review cycle.
 
-The bundled skills start reviews on request. To review an in-chat plan in Codex, save it to a file first.
+The bundled skills start reviews on request. To review an in-chat plan in Codex, save it to a file first. In Claude Code, a plan hook you add to your own settings can open a review when Claude leaves plan mode.
 
 ## What these do
 
@@ -151,7 +175,6 @@ All integrations follow the same pattern:
 Each integration also teaches the agent about:
 - **`hunkyard comment`** - leave inline review comments programmatically without opening the browser
 - **review file format** - how to read comments, resolve them with threaded replies
-- **`hunkyard pull/push`** - sync reviews with GitHub PRs (push supports `--event approve|request-changes|comment`)
 
 ## Next steps
 

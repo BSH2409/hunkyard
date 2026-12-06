@@ -6,6 +6,8 @@ user-invocable: false
 
 # Local Hunkyard CLI
 
+Every command runs the `hunkyard` binary. If `command -v hunkyard` finds nothing, tell the user to install it as the `hunkyard` skill describes, and never install it yourself.
+
 Read [the shared review protocol](../hunkyard/references/review-workflow.md). Prefix every command with `HUNKYARD_OWNER_ID="claude:${CLAUDE_SESSION_ID}"` and target `--session ID` from the launching review.
 
 - `hunkyard feedback await --session ID --json` (run once with `run_in_background: true`, no `timeout`; wait for its completion notification)

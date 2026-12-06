@@ -1,8 +1,15 @@
 {
   "name": "hunkyard",
-  "version": "1.0.0",
-  "description": "Local browser diff review and feedback for the launching Claude CLI session.",
+  "displayName": "Hunkyard",
+  "version": "2.1.0",
+  "description": "Review local changes, commit ranges and plans in your browser with inline comments, and send the feedback back to the Claude Code session that started the review. Requires the hunkyard CLI.",
   "author": {
-    "name": "BSH2409"
-  }
+    "name": "BSH2409",
+    "url": "https://github.com/BSH2409"
+  },
+  "homepage": "https://github.com/BSH2409/hunkyard",
+  "repository": "https://github.com/BSH2409/hunkyard",
+  "license": "MIT",
+  "keywords": ["code-review", "diff", "inline-comments", "plan-review"],
+  "icon": "./assets/icon.svg"
 }
