@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v2.1.0 — 2026-12-06
+
+Preference management leaves the review UI for the terminal Yard and `/yard`, team packs become the one pack model, and an opt-in local telemetry mode arrives. The preference store moves to format 3, which 2.0 cannot read. See [Upgrading from 2.0](#upgrading-from-20).
 
 ### Review interface
 
@@ -18,6 +20,13 @@
 
 - An opt-in telemetry mode records how Hunkyard is used into local files, `~/.hunkyard/telemetry/events-YYYY-MM-DD.jsonl`: commands (names and flag names), preference hooks, rule delivery with estimated tokens, maintenance, pack and update runs, review rounds and errors. It is off by default and nothing is uploaded. It never records prompts, code, comments, rule text, paths or branch names; repositories, sessions and private packs appear only as hashes. Turn it on with `hunkyard telemetry on` (global config only) or `HUNKYARD_TELEMETRY=1`, bundle it with `hunkyard telemetry export`, and see `hunkyard telemetry status`. Files are gzipped after 7 days and deleted after 56. Downgrading to an older binary after `install-cron` makes the cron run fail, because older binaries reject `--trigger`; run `install-cron` again with the older binary.
 - A crontab installed before this change records maintenance runs as `cli` instead of `cron` until you run `hunkyard preferences install-cron` again.
+
+### Upgrading from 2.0
+
+1. Run `hunkyard update`. The new binary upgrades the preference store to format 3: it drops the rules the `code-like-him` source pack imported and removes `sources/` and `source-packs.yml`, keeping a backup under `backups/<time>-format-2/`.
+2. Upgrade every machine, container and agent that shares the store (`~/.agents` by default) before running a `preferences` command with 2.1. A 2.0 binary refuses a format 3 store and its hooks then deliver no rules.
+3. If you installed the maintenance cron job, run `hunkyard preferences install-cron` again so its runs are recorded with the `cron` trigger.
+4. To go back to 2.0, run `hunkyard update --to v2.0.0`; it offers the format 2 backup, since 2.0 cannot read the upgraded store.
 
 ## v2.0.0 — 2026-12-05
 
