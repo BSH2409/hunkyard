@@ -31,6 +31,7 @@ func setup(t *testing.T, env string) (cfg string) {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
 	t.Setenv("HUNKYARD_TELEMETRY_DIR", filepath.Join(dir, "telemetry"))
 	t.Setenv("HUNKYARD_TELEMETRY_DEBUG", "")
 	if env == "" {

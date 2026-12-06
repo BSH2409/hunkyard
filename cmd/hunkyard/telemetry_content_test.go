@@ -22,6 +22,9 @@ import (
 // export paths with marker text and checks that none of it, nor a repository
 // name, branch or path, reaches the telemetry folder or its export.
 func TestTelemetryNeverRecordsContent(t *testing.T) {
+	if !preferences.SupportedPlatform {
+		t.Skip("preferences are unsupported on this platform")
+	}
 	root := filepath.Join(t.TempDir(), "marker-root")
 	home := filepath.Join(root, "home")
 	prefs := filepath.Join(home, ".agents")

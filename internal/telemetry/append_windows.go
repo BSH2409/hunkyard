@@ -9,8 +9,8 @@ import (
 )
 
 // appendLine takes an OS lock on the data file because O_APPEND writes are not
-// atomic across processes on Windows. A crash releases the lock, and a busy
-// lock fails at once rather than waiting.
+// atomic across processes on Windows. A crash releases the lock; a writer
+// holds it for one short write, so waiting for it costs microseconds.
 func appendLine(path string, line []byte) error {
 	// O_RDWR: with O_WRONLY|O_APPEND Go grants only FILE_APPEND_DATA, and
 	// LockFileEx needs read or write access on the handle.
@@ -20,7 +20,7 @@ func appendLine(path string, line []byte) error {
 	}
 	h := windows.Handle(f.Fd())
 	var ol windows.Overlapped
-	flags := uint32(windows.LOCKFILE_EXCLUSIVE_LOCK | windows.LOCKFILE_FAIL_IMMEDIATELY)
+	flags := uint32(windows.LOCKFILE_EXCLUSIVE_LOCK)
 	// The lock is on a byte range past any real offset, so it never blocks the write.
 	ol.Offset, ol.OffsetHigh = 0xFFFFFFFF, 0x7FFFFFFF
 	if err := windows.LockFileEx(h, flags, 0, 1, 0, &ol); err != nil {
