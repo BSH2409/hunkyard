@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Review interface
+
+- The **Preferences** tab is gone from a review's Settings, and the review server no longer serves `/api/preferences/*`. Browse and curate rules with `hunkyard preferences yard` in a terminal, `/yard` in Claude Code, or the `hunkyard preferences` commands; `hunkyard stats` shows the review insights. Rule-check comments and their Confirm and Dismiss verdicts stay in the review.
+
 ## v2.0.0 — 2026-12-05
 
 Breaking: Story mode is gone, and a store holding a rule pack installed by 2.0 can no longer be read by 1.x. From 2.0 on, `hunkyard update` installs new releases. See [Upgrading from 1.x](#upgrading-from-1x).

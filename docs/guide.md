@@ -109,7 +109,7 @@ Keep the same owner on every command. `feedback await` waits until publication o
   go test -json ./... | hunkyard annotate --format go-test-json -
   ```
 
-- **Rule checks.** A learned preference bound to a `diff_check` guard is checked against the lines the review adds when it opens and at every new round. A match is posted as a **rule check** comment. **Confirm** keeps it open for the agent and counts as a violation of the rule; **Dismiss** resolves it and counts against the check in the Preferences tab. Checks: `ruby_single_line_def`, `ruby_semicolon_statement`, `js_console_log`, `todo_without_owner`, `skipped_test_added`.
+- **Rule checks.** A learned preference bound to a `diff_check` guard is checked against the lines the review adds when it opens and at every new round. A match is posted as a **rule check** comment. **Confirm** keeps it open for the agent and counts as a violation of the rule; **Dismiss** resolves it and counts against the check. Checks: `ruby_single_line_def`, `ruby_semicolon_statement`, `js_console_log`, `todo_without_owner`, `skipped_test_added`.
 
 Tool and rule comments carry `source` and `source_ref` in the published batch and are never preference evidence.
 
@@ -123,7 +123,7 @@ Tool and rule comments carry `source` and `source_ref` in the published batch an
 - **Refresh.** The page does not redraw when files change underneath it. When the working tree, index, HEAD or refs move, a **This review has updates** banner offers **Refresh**. Changing the base or picking a commit always loads the latest state. Agent review rounds still update automatically.
 
 - **Inbox.** The inbox button in the header opens `/inbox`, a list of every review on this machine: which ones wait for you, where the agent is working, and which paused. A paused review has a **Resume** button. `hunkyard inbox` prints the same list.
-- **Insights.** `hunkyard stats --days 30` (and the **Insights** view in the Preferences tab) shows how your reviews went: rounds per review, comments per round, time to approve, comments by label and resolution, repositories, and the learned rules most often behind your comments. Everything is computed from local files; `disable_stats` turns recording off.
+- **Insights.** `hunkyard stats --days 30` shows how your reviews went: rounds per review, comments per round, time to approve, comments by label and resolution, repositories, and the learned rules most often behind your comments. Everything is computed from local files; `disable_stats` turns recording off.
 
 ### Large repositories
 
@@ -355,17 +355,7 @@ hunkyard preferences pack scores --json
 
 Write these three by hand and seal again; `pack seal` keeps them.
 
-### Preferences tab
-
-A review's Settings has a **Preferences** tab (the Preference Yard). It shows:
-
-- **Rules** with evidence and violation counts. You can retire a rule, move a repository rule to global, or add a rule.
-- **Pipeline**: captured observations and the candidate, active and retired rules, with a button to run maintenance while observations or candidates are waiting.
-- **Persona**: the generated files agents receive, rendered as markdown.
-- **Loads**: which rules each recent session received, and why. The reasons are core at session start, a surface matched in your prompt, kept from earlier, or a file being edited.
-- **Activity** and **Health**.
-
-Changes are accepted only from the review page itself (same-origin).
+### Maintenance
 
 Maintenance uses a **local proposal file** prepared by the launching host:
 

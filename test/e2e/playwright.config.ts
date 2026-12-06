@@ -11,7 +11,6 @@ const RANGE_PORT = process.env.HUNKYARD_TEST_RANGE_PORT || '3128';
 const PERF_PORT = process.env.HUNKYARD_TEST_PERF_PORT || '3134';
 // Huge-review fixture (~2,500 files) whose flat document is taller than 2^22px.
 const HUGE_PORT = process.env.HUNKYARD_TEST_HUGE_PORT || '3136';
-const YARD_PORT = process.env.HUNKYARD_TEST_YARD_PORT || '3137';
 // Live mode: a local upstream app proxied into the review page.
 const LIVE_PORT = process.env.HUNKYARD_TEST_LIVE_PORT || '3129';
 // Big working tree (5,000 tracked, 300 untracked, 30,000 ignored files) behind selected code paths.
@@ -121,14 +120,6 @@ const allFixtureServers: FixtureServer[] = [
     timeout: 120_000,
     stdout: 'pipe',
   },
-  {
-    key: 'yard',
-    command: `bash setup-fixtures-yard.sh ${YARD_PORT}`,
-    url: `http://localhost:${YARD_PORT}/api/session`,
-    reuseExistingServer: true,
-    timeout: 30_000,
-    stdout: 'pipe',
-  },
 ];
 
 export default defineConfig({
@@ -167,7 +158,7 @@ export default defineConfig({
   projects: [
     {
       name: 'git-mode',
-      testMatch: /^(?!.*\.(filemode|singlefile|multifile|rangemode|mobile|livemode|perf|huge|bigtree|yard)\.).*\.spec\.ts$/,
+      testMatch: /^(?!.*\.(filemode|singlefile|multifile|rangemode|mobile|livemode|perf|huge|bigtree)\.).*\.spec\.ts$/,
       use: {
         browserName: 'chromium',
         baseURL: `http://localhost:${GIT_PORT}`,
@@ -255,14 +246,6 @@ export default defineConfig({
       use: {
         browserName: 'chromium',
         baseURL: `http://localhost:${LIVE_PORT}`,
-      },
-    },
-    {
-      name: 'yard',
-      testMatch: /\.yard\.spec\.ts$/,
-      use: {
-        browserName: 'chromium',
-        baseURL: `http://localhost:${YARD_PORT}`,
       },
     },
   ],

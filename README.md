@@ -132,7 +132,7 @@ Read a plan as a document, comment on a table row, and keep the feedback attache
 
 “Fix this boundary case” belongs to this change. “Always test exact time boundaries” can be a reusable coding preference.
 
-Hunkyard's preference workflow classifies human feedback, keeps uncertain rules pending, and makes relevant active rules available to later agent sessions. Agent replies and imported tool findings are excluded from preference evidence. The Preferences tab lets you inspect the rules, their evidence, and what each session received.
+Hunkyard's preference workflow classifies human feedback, keeps uncertain rules pending, and makes relevant active rules available to later agent sessions. Agent replies and imported tool findings are excluded from preference evidence. The Preference Yard (`hunkyard preferences yard` in a terminal, or `/yard` in Claude Code) lets you inspect and curate the rules and their evidence.
 
 Preference learning is supported on macOS and Linux, including WSL. Reviews also work on native Windows; preference learning there is unsupported.
 

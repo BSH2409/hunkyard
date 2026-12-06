@@ -67,14 +67,18 @@ func TestRecordRuleVerdictAppendsActivity(t *testing.T) {
 	if err := s.RecordRuleVerdict(ruleID, "", "maybe"); err == nil {
 		t.Fatal("unknown verdict accepted")
 	}
-	rules, err := s.YardRules()
+	events, err := s.Activity(10)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, r := range rules {
-		if r.ID == ruleID && (r.Dismissals != 1 || r.Violations != 1) {
-			t.Fatalf("yard counts = %+v", r)
+	kinds := map[string]int{}
+	for _, e := range events {
+		if e.RuleID == ruleID {
+			kinds[e.Kind]++
 		}
+	}
+	if kinds[activityRuleDismissed] != 1 || kinds[activityRuleConfirmed] != 1 {
+		t.Fatalf("verdict activity = %v", kinds)
 	}
 }
 

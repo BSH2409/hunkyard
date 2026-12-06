@@ -9131,7 +9131,6 @@
           loadCodeFonts(cachedConfig);
         }
         renderShortcutsPane();
-        renderYardPane();
       },
       onTabSwitch: function (tab) { settingsPanelTab = tab; },
       onClose: function () { settingsPanelOpen = false; },
@@ -9247,26 +9246,6 @@
   }
   window.hunkyardOpenBlockingComments = countOpenBlockingComments;
   window.hunkyardOpenBlockingDecisions = function() { return window.hunkyard.decisions.openBlockingCount(decisionRequests); };
-
-  // The Preferences tab (the Yard) shows hunkyard-preferences activity since this page opened.
-  const yardSince = new Date().toISOString();
-  function renderYardPane() {
-    const yard = window.hunkyard && window.hunkyard.yard;
-    const pane = document.getElementById('yardPane');
-    if (!yard || !pane) return;
-    yard.render(pane, { since: yardSince, onAttention: setYardBadge });
-  }
-
-  function setYardBadge(count) {
-    const badge = document.getElementById('yardTabBadge');
-    if (!badge) return;
-    badge.hidden = !count;
-    badge.textContent = count ? String(count) : '';
-    const label = count ? count + ' preference health ' + (count === 1 ? 'item needs' : 'items need') + ' attention; see Preferences, Health' : '';
-    badge.title = label;
-    if (count) badge.setAttribute('aria-label', label);
-    else badge.removeAttribute('aria-label');
-  }
 
   function renderShortcutsPane() {
     const shared = window.hunkyard && window.hunkyard.settingsPanes;

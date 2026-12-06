@@ -176,7 +176,7 @@ make e2e-report                                       # View HTML report with sc
 
 ### Projects
 
-Eleven Playwright projects. Test naming convention determines which project runs which file:
+Ten Playwright projects. Test naming convention determines which project runs which file:
 
 | Project | Port | Fixture | Test glob |
 | --- | --- | --- | --- |
@@ -190,7 +190,6 @@ Eleven Playwright projects. Test naming convention determines which project runs
 | `perf` | 3134 | `setup-fixtures-perf.sh` (300 files + large markdown) | `*.perf.spec.ts` |
 | `huge` | 3136 | `setup-fixtures-huge.sh` (~2,500 files; document taller than 2^22px) | `*.huge.spec.ts` |
 | `bigtree` | 3138 | `setup-fixtures-bigtree.sh` (5,000 tracked, 300 untracked and 30,000 ignored files; 200 remote refs; served with code paths `src newpkg`) | `*.bigtree.spec.ts` |
-| `yard` | 3137 | `setup-fixtures-yard.sh` (small git review with a seeded preference store) | `*.yard.spec.ts` |
 
 The `mobile` project shares a git-mode fixture. `run.sh` runs git-mode as two shards on two fixtures (3123, 3131) and starts mobile on the 3131 fixture only after git shard 2/2 finishes, so the two never race on shared comment state (both `DELETE /api/comments` in `beforeEach`).
 
@@ -238,7 +237,6 @@ Session-scoped:
 - `POST /api/round-complete` — agent signals all edits done; triggers new round
 - `POST /api/activity` — the page reports reviewer activity (throttled), which postpones the idle pause
 - `POST /api/refresh` — reload the working tree against the current base after `review-stale` (the Refresh banner)
-- `…/api/preferences/*` — Preferences tab: `GET rules|persona|pipeline|loads|activity|health`, `POST rules`, `POST rules/{id}/{retire,promote}` (promote moves a repository rule to global, keeping its ID), `POST maintenance` (no readiness gate; POSTs require same-origin)
 - `…/api/focus` — set/clear focus (file or range scope)
 - `…/api/picker` — file-picker UI backend
 - `POST /api/agent/request` — send comment to configured `agent_cmd`
