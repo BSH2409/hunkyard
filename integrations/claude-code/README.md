@@ -1,6 +1,6 @@
 # Hunkyard for Claude Code
 
-![Hunkyard](assets/icon.svg)
+![Hunkyard](assets/icon.png)
 
 Hunkyard opens your local changes, a commit range or a Markdown plan in a browser page where you comment inline on lines, the way you would on a pull request. When you publish the review, your comments go back to the Claude Code session that started it. Claude revises the code, replies in the threads and opens the next round. The loop ends only when you approve.
 

@@ -10,6 +10,13 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def icon_size(data):
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+    svg = ElementTree.fromstring(data)
+    return int(svg.attrib["width"]), int(svg.attrib["height"])
+
+
 class CodexPluginZipTest(unittest.TestCase):
     def test_builds_reproducible_skills_only_archive(self):
         with TemporaryDirectory() as tmp:
@@ -32,9 +39,9 @@ class CodexPluginZipTest(unittest.TestCase):
                 self.assertLessEqual(len(interface["shortDescription"]), 30)
                 icons = {interface[key].removeprefix("./") for key in ("logo", "composerIcon")}
                 for path in icons:
-                    svg = ElementTree.fromstring(archive.read(path))
-                    self.assertEqual(svg.attrib["width"], svg.attrib["height"])
-                    self.assertGreaterEqual(int(svg.attrib["width"]), 48)
+                    width, height = icon_size(archive.read(path))
+                    self.assertEqual(width, height)
+                    self.assertGreaterEqual(width, 48)
 
                 skills = {
                     "hunkyard", "hunkyard-cli", "hunkyard-preferences", "hunkyard-preferences-polish",
