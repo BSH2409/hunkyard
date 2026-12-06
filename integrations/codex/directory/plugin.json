@@ -1,0 +1,32 @@
+{
+  "name": "hunkyard",
+  "version": "1.0.0",
+  "description": "Review local Git changes and files in a browser and return inline feedback to the Codex session that opened the review.",
+  "author": {
+    "name": "BSH2409",
+    "url": "https://github.com/BSH2409"
+  },
+  "license": "MIT",
+  "keywords": ["code-review", "diff", "inline-comments", "coding-preferences"],
+  "skills": "./skills/",
+  "requires_local_executor": true,
+  "interface": {
+    "displayName": "Hunkyard",
+    "shortDescription": "Inline review of local diffs",
+    "longDescription": "Open a browser review of local Git changes, commit ranges, or files. Leave inline comments on individual lines, send feedback to the Codex session that opened the review, and review the next round after edits. Turn reusable corrections into local coding preferences you can inspect and refine. Requires Codex desktop, a local browser, and the separately installed Hunkyard CLI on PATH. To review a plan, save it to a file and open it with Hunkyard. Manual local integration and preference hooks are optional and change local Codex configuration only when you request their installation.",
+    "developerName": "BSH2409",
+    "category": "Developer Tools",
+    "capabilities": ["Code Review", "Local Feedback", "Coding Preferences"],
+    "websiteURL": "https://github.com/BSH2409/hunkyard",
+    "supportURL": "https://github.com/BSH2409/hunkyard/issues",
+    "privacyPolicyURL": "https://github.com/BSH2409/hunkyard/blob/main/docs/codex-plugin-privacy.md",
+    "termsOfServiceURL": "https://github.com/BSH2409/hunkyard/blob/main/docs/codex-plugin-terms.md",
+    "logo": "./assets/hunkyard.svg",
+    "composerIcon": "./assets/hunkyard.svg",
+    "defaultPrompt": [
+      "Use $hunkyard to review my current local changes.",
+      "Use $hunkyard to review HEAD~3..HEAD.",
+      "Use $hunkyard-preferences to show my coding preference rules."
+    ]
+  }
+}

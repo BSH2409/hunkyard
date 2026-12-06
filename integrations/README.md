@@ -6,7 +6,7 @@ This page is for you if you already use an AI coding agent and want it to hand i
 
 **Which do I need?**
 
-- Claude Code or Codex, and you want plans reviewed automatically: use the plugin (the Claude Code plugin marketplace, or `hunkyard install codex-plugin`). Both add a plan-mode hook.
+- To register Hunkyard as a local Codex plugin, run `hunkyard install codex-plugin`.
 - Skills only: `hunkyard install claude-code` or `hunkyard install codex` adds the skills, and you ask for a review with `/hunkyard` (or `$hunkyard` in Codex).
 
 ## Quick install
@@ -110,11 +110,11 @@ otherwise Claude Code treats the update as a no-op.
 
 ## Codex plugin
 
-For the full Codex experience, install the plugin. This gives you:
+The local Codex plugin bundles the review and preference skills.
 
 - A `$hunkyard` skill for the review loop (plus loose copies under `.agents/skills/` so bare `$hunkyard` works even outside the plugin)
-- A `hunkyard-cli` skill that auto-activates when working with review files, `hunkyard comment`, `hunkyard pull/push`, etc.
-- A **proposed-plan review hook** - intercepts Codex's `Stop` hook when the agent proposes a plan in Plan mode, writes it to disk, and opens Hunkyard for inline review before the turn ends
+- A `hunkyard-cli` skill for local comments and published review feedback.
+- The `hunkyard-preferences` and `hunkyard-preferences-polish` skills for local coding preferences.
 
 ```bash
 cd ~ && hunkyard install codex-plugin    # global (recommended)
@@ -123,20 +123,7 @@ hunkyard install codex-plugin            # per-project (commit plugins/hunkyard/
 
 `hunkyard install codex-plugin` registers the plugin in a local Codex marketplace (`.agents/plugins/marketplace.json` or `~/.agents/plugins/marketplace.json`), copies plugin files to `plugins/hunkyard/` (project) or `~/.codex/plugins/hunkyard/` (global), enables the plugin in `~/.codex/config.toml`, and turns on `features.plugins`, `features.hooks`, and `features.plugin_hooks`.
 
-Plugin source files live in `integrations/codex/plugin/hunkyard/`. See [`integrations/codex/README.md`](./codex/README.md) for layout and manual setup.
-
-### `hunkyard install codex` vs `hunkyard install codex-plugin`
-
-| | `hunkyard install codex` | `hunkyard install codex-plugin` |
-|---|---|---|
-| **Scope** | Skills only (project or global) | Skills + Codex plugin + plan hook |
-| **What's installed** | `$hunkyard` and `hunkyard-cli` skills under `.agents/skills/` | Same skills, plus `plugins/hunkyard/` (or `~/.codex/plugins/hunkyard/`) with bundled skills and a `Stop` hook |
-| **Plan mode** | Agent must write the plan to a file before `$hunkyard` works | Hook captures in-chat proposed plans (`<proposed_plan>`) and reviews them automatically |
-
-Both approaches give you `$hunkyard` and the `hunkyard-cli` skill. Only `codex-plugin` adds the proposed-plan hook - without it, typing `$hunkyard` on an in-chat plan (e.g. after choosing "No and stay in Plan Mode") does nothing useful because there is no file path for `hunkyard` to open.
-
-Disable automatic plan review per shell or globally with
-`export HUNKYARD_PLAN_REVIEW=off`. Manual `hunkyard plan` invocations are unaffected.
+Plugin source files live in `integrations/codex/plugin/hunkyard/`. For plans, ask Codex to save the plan to a Markdown file and open that file with `$hunkyard`. See the [Codex integration guide](./codex/README.md) for installation options and the OpenAI directory package.
 
 ## Invocation policy
 
@@ -150,9 +137,7 @@ request to review code, a plan, a diff, a PR, or a page does not count.
 and reply to Hunkyard comments, interpret review JSON, and synchronize
 GitHub PR feedback, but it does not start the interactive review cycle.
 
-The only automatic interactive path is a lifecycle hook immediately after
-planning mode. The Claude Code plugin and Codex plugin
-retain their existing plan-exit hooks.
+The bundled skills start reviews on request. To review an in-chat plan in Codex, save it to a file first.
 
 ## What these do
 

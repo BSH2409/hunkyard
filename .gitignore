@@ -2,6 +2,7 @@
 /hunkyard
 /hunkyard.exe
 *.test
+/dist/hunkyard-codex-plugin.zip
 
 # Review session files (generated at runtime)
 *.comments.json

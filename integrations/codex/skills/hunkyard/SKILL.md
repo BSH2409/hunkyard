@@ -5,6 +5,8 @@ description: Use when the user asks for Hunkyard browser review of local changes
 
 # Hunkyard in Codex
 
+First, check that the Hunkyard CLI is on PATH with `command -v hunkyard` or, in PowerShell, `Get-Command hunkyard -CommandType Application`. If it is missing, tell the user to install the CLI for their platform from [Hunkyard releases](https://github.com/BSH2409/hunkyard/releases), ensure it is on PATH, and stop. Do not install it on their behalf.
+
 Use the current Codex session to launch the local browser review and process its published feedback. Read [the shared review protocol](references/review-workflow.md), then follow its persistent wait, skill application, preference classification, reply, and acknowledgment loop.
 
 For code-change reviews, preserve Git diff mode when selecting code paths. Follow the shared protocol’s mode check so a source-file review is not presented as a Git diff.
