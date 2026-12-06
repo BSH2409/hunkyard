@@ -11,5 +11,5 @@
   "repository": "https://github.com/BSH2409/hunkyard",
   "license": "MIT",
   "keywords": ["code-review", "diff", "inline-comments", "plan-review"],
-  "icon": "./assets/icon.svg"
+  "icon": "./assets/icon.png"
 }

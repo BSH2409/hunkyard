@@ -21,8 +21,8 @@
     "supportURL": "https://github.com/BSH2409/hunkyard/issues",
     "privacyPolicyURL": "https://github.com/BSH2409/hunkyard/blob/main/docs/codex-plugin-privacy.md",
     "termsOfServiceURL": "https://github.com/BSH2409/hunkyard/blob/main/docs/codex-plugin-terms.md",
-    "logo": "./assets/hunkyard.svg",
-    "composerIcon": "./assets/hunkyard.svg",
+    "logo": "./assets/logo.png",
+    "composerIcon": "./assets/composer-icon.svg",
     "defaultPrompt": [
       "Use $hunkyard to review my current local changes.",
       "Use $hunkyard to review HEAD~3..HEAD.",

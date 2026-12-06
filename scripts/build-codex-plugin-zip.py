@@ -22,7 +22,8 @@ if __name__ == "__main__":
     package = {
         ".codex-plugin/plugin.json": CODEX / "directory/plugin.json",
         "LICENSE": ROOT / "LICENSE",
-        "assets/hunkyard.svg": ROOT / "web/favicon.svg",
+        "assets/logo.png": CODEX / "directory/assets/logo.png",
+        "assets/composer-icon.svg": CODEX / "directory/assets/composer-icon.svg",
         **{name: PLUGIN / name for name in SKILL_FILES},
     }
     contents = BytesIO()

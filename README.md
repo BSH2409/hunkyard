@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/images/logo.png" alt="Hunkyard robot logo" width="160">
+
 # Hunkyard
 
 **Your agent writes code. You get the review.**
