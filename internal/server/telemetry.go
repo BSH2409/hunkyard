@@ -33,7 +33,16 @@ func (s *Server) recordReview(sess *Session, action string, withDuration bool) {
 	if sess == nil {
 		return
 	}
-	s.recordReviewCounting(sess, action, withDuration, sess.NewCommentCount())
+	s.recordReviewCounting(sess, action, withDuration, commentsForTelemetry(sess))
+}
+
+// commentsForTelemetry counts the session's new comments only while
+// telemetry is on, so a review with it off does no extra work.
+func commentsForTelemetry(sess *Session) int {
+	if !telemetry.Enabled() {
+		return 0
+	}
+	return sess.NewCommentCount()
 }
 
 // recordReviewCounting is recordReview with the comment count taken by the

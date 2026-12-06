@@ -1894,7 +1894,7 @@ func (s *Server) handleRoundComplete(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	comments := sess.NewCommentCount() // the round just reviewed; signalling clears it
+	comments := commentsForTelemetry(sess) // the round just reviewed; signalling clears it
 	sess.SignalRoundComplete()
 	s.recordReviewCounting(sess, "round_ready", false, comments)
 	writeJSON(w, map[string]string{"status": "ok"})
