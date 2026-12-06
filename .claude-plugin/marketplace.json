@@ -1,13 +1,14 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "hunkyard",
+  "description": "Hunkyard: local browser code review with inline comments for Claude Code, and its Preference Yard pane.",
   "owner": {
     "name": "BSH2409"
   },
   "plugins": [
     {
       "name": "hunkyard",
-      "description": "Local browser diff review and feedback for the launching Claude CLI session.",
+      "description": "Review local changes, commit ranges and plans in your browser with inline comments, and send the feedback back to the Claude Code session that started the review. Requires the hunkyard CLI.",
       "source": "./integrations/claude-code",
       "homepage": "https://github.com/BSH2409/hunkyard",
       "category": "development"
