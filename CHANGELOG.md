@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.1.1 — 2026-12-07
+
+### Preferences
+
+- The maintenance cron job finds a `claude` or `codex` CLI installed under the home directory. Cron starts jobs with a bare PATH, so auto polish and rule grading skipped with `no_adviser` on every cron run. `hunkyard preferences install-cron` now gives its job a PATH of the directories where those CLIs were found plus the system directories, never the shell's whole PATH. Run `hunkyard preferences install-cron` again after updating, and again after moving or installing either CLI.
+
+### Integrations
+
+- The Claude Code and Codex plugins carry the metadata, privacy policy and terms their plugin directories ask for, and Hunkyard has a new logo and icon.
+
 ## v2.1.0 — 2026-12-06
 
 Preference management leaves the review UI for the terminal Yard and `/yard`, team packs become the one pack model, and an opt-in local telemetry mode arrives. The preference store moves to format 3, which 2.0 cannot read. See [Upgrading from 2.0](#upgrading-from-20).
