@@ -10,9 +10,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 )
 
@@ -266,12 +268,43 @@ func (s *Store) installHook(host string) (map[string]any, error) {
 	return result, err
 }
 
+// cronLookPath finds the adviser CLIs whose directories the cron job's PATH
+// needs; tests replace it.
+var cronLookPath = exec.LookPath
+
+// cronSearchPath is the PATH the maintenance cron job runs with: the
+// directories of the claude and codex CLIs found now, then the system
+// directories. Cron starts jobs with a bare PATH that misses CLIs installed
+// under the home directory, and the interactive PATH is not copied because
+// it can hold relative or project-local directories an unattended job
+// should not search.
+func cronSearchPath() string {
+	directories := []string{}
+	for _, host := range config.AdviserHosts {
+		found, err := cronLookPath(host)
+		if err != nil || !filepath.IsAbs(found) {
+			continue
+		}
+		directory := filepath.Dir(found)
+		if strings.ContainsAny(directory, ":\x00\r\n") || slices.Contains(directories, directory) {
+			continue
+		}
+		directories = append(directories, directory)
+	}
+	for _, directory := range []string{"/usr/local/bin", "/usr/bin", "/bin"} {
+		if !slices.Contains(directories, directory) {
+			directories = append(directories, directory)
+		}
+	}
+	return strings.Join(directories, ":")
+}
+
 func (s *Store) renderCron(existing string) (string, error) {
 	binary, err := s.binaryCommand()
 	if err != nil {
 		return "", err
 	}
-	command := binary + " preferences maintain --auto --json --root " + shellQuote(s.config.Root) + " --trigger cron"
+	command := "PATH=" + shellQuote(cronSearchPath()) + " " + binary + " preferences maintain --auto --json --root " + shellQuote(s.config.Root) + " --trigger cron"
 	line := "17 * * * * " + command + " >> " + shellQuote(s.dataPath("logs", "cron.log")) + " 2>&1"
 	line = strings.ReplaceAll(line, "%", `\%`)
 	block := cronBegin + "\n" + line + "\n" + cronEnd + "\n"

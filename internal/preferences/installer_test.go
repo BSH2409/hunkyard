@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -88,6 +89,32 @@ func TestCronMergeReferenceBoundaries(t *testing.T) {
 		if _, err := s.renderCron(invalid); err == nil {
 			t.Fatal("malformed cron markers accepted")
 		}
+	}
+}
+
+func TestCronPathFindsAdviserCLIs(t *testing.T) {
+	s := testStore(t)
+	found := map[string]string{"claude": "/home/dev/.local/bin/claude", "codex": "relative/bin/codex"}
+	original := cronLookPath
+	cronLookPath = func(name string) (string, error) {
+		if path, ok := found[name]; ok {
+			return path, nil
+		}
+		return "", exec.ErrNotFound
+	}
+	t.Cleanup(func() { cronLookPath = original })
+	text, err := s.renderCron("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "17 * * * * PATH='/home/dev/.local/bin:/usr/local/bin:/usr/bin:/bin' "
+	if !strings.Contains(text, want) || strings.Contains(text, "relative/bin") {
+		t.Fatalf("cron PATH differs:\n%s", text)
+	}
+	found = map[string]string{"claude": "/usr/bin/claude", "codex": "/usr/bin/codex"}
+	text, err = s.renderCron("")
+	if err != nil || !strings.Contains(text, "PATH='/usr/bin:/usr/local/bin:/bin' ") {
+		t.Fatalf("cron PATH repeats a directory:\n%s", text)
 	}
 }
 
