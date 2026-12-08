@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.2.0 — 2026-12-08
+
+### Telemetry
+
+- Run `hunkyard telemetry summary --days 7` to see local rule delivery, estimated tokens, omitted rules, and pack usage. Exports include the same aggregates in `summary.json`.
+- Pack usage distinguishes topic suggestions, whole-pack reads, and topic reads. Reads include a hashed session when the host provides one. Older reads have unknown scope.
+
+### Preferences
+
+- In pull mode, prompts that mention explicit workflows such as issue triage or incident response can suggest up to three topics from your installed packs. Open a suggested topic to load its rules.
+
 ## v2.1.1 — 2026-12-07
 
 ### Preferences
