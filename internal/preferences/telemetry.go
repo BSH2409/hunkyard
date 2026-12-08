@@ -123,6 +123,25 @@ func (s *Store) recordDelivery(trigger string, sel Selection, mode string) {
 	telemetry.Record("delivery", deliveryFields(trigger, sel, mode, sources))
 }
 
+func (s *Store) recordPackRead(name, topic, source string, sel Selection) {
+	if !telemetry.Enabled() {
+		return
+	}
+	fields := deliveryFields("pack_show", sel, packPromptDelivery(), map[string]string{name: source})
+	fields["pack_read_scope"] = "whole_pack"
+	if topic != "" {
+		fields["pack_read_scope"] = "topic"
+		fields["pack_topic"] = telemetry.PackLabel(topic, source)
+	}
+	var context telemetry.Context
+	if session := cmp.Or(os.Getenv("CLAUDE_CODE_SESSION_ID"), os.Getenv("CLAUDE_SESSION_ID")); session != "" {
+		context.Host, context.Session = "claude", telemetry.HashSession(session)
+	} else if session := cmp.Or(os.Getenv("CODEX_THREAD_ID"), os.Getenv("CODEX_SESSION_ID")); session != "" {
+		context.Host, context.Session = "codex", telemetry.HashSession(session)
+	}
+	telemetry.RecordFor(context, "delivery", fields)
+}
+
 // deliveryFields counts a selection by layer and pack. Pack names pass through
 // PackLabel with sources (pack name to install source); rule text and IDs
 // never leave.

@@ -292,7 +292,7 @@ Setup and management:
   hunkyard stop --session ID          Stop an owned review daemon
   hunkyard cleanup --days N           Clean eligible old review files
   hunkyard config                    Inspect local configuration
-  hunkyard telemetry on|off|status|export  Opt-in local usage log
+  hunkyard telemetry on|off|status|summary|export  Opt-in local usage log
   hunkyard help COMMAND              Show command options
 
 Options:

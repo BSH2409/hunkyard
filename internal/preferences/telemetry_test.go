@@ -169,6 +169,9 @@ func TestEditDelivery(t *testing.T) {
 }
 
 func TestPackShowDelivery(t *testing.T) {
+	t.Setenv("CODEX_THREAD_ID", "private-session-value")
+	t.Setenv("CLAUDE_CODE_SESSION_ID", "")
+	t.Setenv("CLAUDE_SESSION_ID", "")
 	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", "")
 	read := telemetryOn(t)
 	s := testStore(t)
@@ -185,6 +188,10 @@ func TestPackShowDelivery(t *testing.T) {
 	d := onlyEvent(t, read(), "delivery")
 	if d["trigger"] != "pack_show" || d["rules"] != float64(1) || d["mode"] != "pull" {
 		t.Fatalf("pack show delivery: %v", d)
+	}
+	if d["pack_read_scope"] != "topic" || !strings.HasPrefix(textField(d["pack_topic"]), "private-") ||
+		d["host"] != "codex" || d["session"] != telemetry.HashSession("private-session-value") {
+		t.Fatalf("pack read identity: %v", d)
 	}
 	for name := range d["by_pack"].(map[string]any) {
 		if !strings.HasPrefix(name, "private-") {

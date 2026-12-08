@@ -3,11 +3,13 @@ package preferences
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/BSH2409/hunkyard/internal/config"
+	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
 // Prompt-time pack rules reach the agent one of two ways. Pulled (the
@@ -69,14 +71,87 @@ func (s *Store) packIndex() string {
 	if len(lines) == 0 {
 		return ""
 	}
-	command := "hunkyard preferences pack show NAME [--topic TOPIC]"
-	if binary, err := s.binaryCommand(); err == nil {
-		command = binary + " preferences pack show NAME [--topic TOPIC]"
-		if s.config.explicitRoot {
-			command += " --root " + shellQuote(s.config.Root)
+	return "Rule packs to consult before planning or changing code in their area. When your work touches one, read its rules first with `" + s.packShowCommand("NAME [--topic TOPIC]") + "`:\n" + strings.Join(lines, "\n") + "\n"
+}
+
+func (s *Store) packShowCommand(target string) string {
+	binary, err := s.binaryCommand()
+	if err != nil {
+		binary = "hunkyard"
+	}
+	command := binary + " preferences pack show " + target
+	if s.config.explicitRoot {
+		command += " --root " + shellQuote(s.config.Root)
+	}
+	return command
+}
+
+var workflowPackTopics = []struct {
+	pack    string
+	topic   string
+	pattern *regexp.Regexp
+}{
+	{"shared-design-review", "review-questions", regexp.MustCompile(`(?i)\b(?:design review|review (?:the |this )?(?:design|proposal|implementation plan))\b`)},
+	{"shared-planning", "requirements", regexp.MustCompile(`(?i)\b(?:acceptance criteria|gather requirements|define requirements|refine requirements|feature requirements|implementation plan|(?:software|engineering|development) planning)\b`)},
+	{"shared-planning", "work-breakdown", regexp.MustCompile(`(?i)\b(?:work breakdown|break down (?:the |this )?(?:work|feature|project))\b`)},
+	{"shared-issue-management", "triage", regexp.MustCompile(`(?i)\b(?:issue triage|issue management|triage (?:a |an |the |this |these |open )?(?:issues?|bugs?|reports?))\b`)},
+	{"shared-teamwork", "coordination", regexp.MustCompile(`(?i)\b(?:team manag(?:e|ement)|team coordination|team handoff|engineering handoff)\b`)},
+	{"shared-investigation", "debugging", regexp.MustCompile(`(?i)\b(?:root cause|debug (?:the |this )?(?:failure|crash|hang|regression)|diagnose (?:the |this )?(?:failure|crash|hang|regression))\b`)},
+	{"shared-delivery", "rollout", regexp.MustCompile(`(?i)\b(?:staged rollout|canary release|rollback plan|release readiness)\b`)},
+	{"shared-reliability", "incident-response", regexp.MustCompile(`(?i)\b(?:incident response|production incident|incident postmortem)\b`)},
+	{"shared-maintenance", "upgrades-and-retirement", regexp.MustCompile(`(?i)\b(?:dependency upgrade|deprecation plan|service retirement)\b`)},
+	{"shared-accessibility", "keyboard-and-focus", regexp.MustCompile(`(?i)\b(?:keyboard navigation|keyboard accessibility|focus order)\b`)},
+}
+
+func (s *Store) workflowPackHints(prompt, repo, cwd string) string {
+	var commands []string
+	var registry packRegistry
+	hintCounts := map[string]int{}
+	for _, workflow := range workflowPackTopics {
+		if !workflow.pattern.MatchString(prompt) {
+			continue
+		}
+		if registry.Packs == nil {
+			if packPromptDelivery() != packPromptPull {
+				return ""
+			}
+			registry = s.loadPackRegistry()
+		}
+		entry, ok := registry.Packs[workflow.pack]
+		if !ok || !entry.hasPromptTopic(workflow.topic, repo, cwd) {
+			continue
+		}
+		commands = append(commands, "- `"+s.packShowCommand(workflow.pack+" --topic "+workflow.topic)+"`")
+		if telemetry.Enabled() {
+			hintCounts[telemetry.PackLabel(workflow.pack, gitOf(entry.Source))]++
+		}
+		if len(commands) == 3 {
+			break
 		}
 	}
-	return "Rule packs to consult before planning or changing code in their area. When your work touches one, read its rules first with `" + command + "`:\n" + strings.Join(lines, "\n") + "\n"
+	if len(commands) == 0 {
+		return ""
+	}
+	if len(hintCounts) > 0 {
+		telemetry.Record("pack_hint", map[string]any{"packs": hintCounts})
+	}
+	return "Pack topics for this request:\n" + strings.Join(commands, "\n") + "\n"
+}
+
+func (entry packEntry) hasPromptTopic(topic, repo, cwd string) bool {
+	if entry.Disabled || entry.Scope == "repository" && entry.RepoKey != repo {
+		return false
+	}
+	if len(entry.Reach) > 0 {
+		place := workingPlaceFor(cwd)
+		if !slices.ContainsFunc(entry.Reach, func(reach packReach) bool { return reach.covers(place) }) {
+			return false
+		}
+	}
+	return slices.ContainsFunc(entry.Files, func(file packFile) bool {
+		return file.Tier == packTierPrompt && file.Name == "reference/"+topic+".md" &&
+			slices.ContainsFunc(file.Rules, func(id string) bool { return !slices.Contains(entry.Muted, id) })
+	})
 }
 
 // showPack is the text of a pack's prompt-time rules, optionally one
@@ -116,6 +191,6 @@ func (s *Store) showPack(name, topic string) (string, error) {
 	if text.Len() == 0 {
 		return "", fmt.Errorf("pack %s has no topic %q", name, topic)
 	}
-	s.recordDelivery("pack_show", Selection{rules: shown, EstimatedTokens: estimatedTokens(text.String())}, packPromptDelivery())
+	s.recordPackRead(name, topic, gitOf(entry.Source), Selection{rules: shown, EstimatedTokens: estimatedTokens(text.String())})
 	return text.String(), nil
 }
