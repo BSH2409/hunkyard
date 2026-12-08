@@ -2,22 +2,18 @@ package telemetry
 
 import (
 	"archive/tar"
-	"bufio"
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/BSH2409/hunkyard/internal/buildinfo"
 	"github.com/BSH2409/hunkyard/internal/config"
 )
 
@@ -164,7 +160,7 @@ func Export(out string, days int) (string, error) {
 func writeBundle(w io.Writer, files []eventFile) error {
 	zw := gzip.NewWriter(w)
 	tw := tar.NewWriter(zw)
-	counts := map[string]int{}
+	summary := newUsageSummary(files)
 	for _, ef := range files {
 		data, err := os.ReadFile(filepath.Join(Dir(), ef.name))
 		if err != nil {
@@ -173,25 +169,9 @@ func writeBundle(w io.Writer, files []eventFile) error {
 		if err := addEntry(tw, ef.name, data); err != nil {
 			return err
 		}
-		events := data
-		if filepath.Ext(ef.name) == ".gz" {
-			if events, err = gunzip(data); err != nil {
-				return fmt.Errorf("%s: %w", ef.name, err)
-			}
+		if err := summary.addFile(ef.name, data); err != nil {
+			return err
 		}
-		countKinds(events, counts)
-	}
-	summary := map[string]any{
-		"hunkyard": buildinfo.Version,
-		"os":       runtime.GOOS,
-		"arch":     runtime.GOARCH,
-		"install":  buildinfo.InstallSource(),
-		"from":     "",
-		"to":       "",
-		"counts":   counts,
-	}
-	if len(files) > 0 {
-		summary["from"], summary["to"] = files[0].date, files[len(files)-1].date
 	}
 	data, err := json.MarshalIndent(summary, "", "  ")
 	if err != nil {
@@ -222,21 +202,4 @@ func gunzip(data []byte) ([]byte, error) {
 	}
 	defer zr.Close()
 	return io.ReadAll(zr)
-}
-
-// countKinds tallies events by kind, skipping lines that do not parse.
-func countKinds(data []byte, counts map[string]int) {
-	r := bufio.NewReader(bytes.NewReader(data))
-	for {
-		line, err := r.ReadBytes('\n')
-		var ev struct {
-			Kind string `json:"kind"`
-		}
-		if len(line) > 0 && json.Unmarshal(line, &ev) == nil && ev.Kind != "" {
-			counts[ev.Kind]++
-		}
-		if err != nil {
-			return
-		}
-	}
 }

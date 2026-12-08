@@ -336,6 +336,14 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		state.InjectedRuleIDs = append(state.InjectedRuleIDs, selection.RuleIDs...)
 		state.noteLoads(selection.Reasons)
 	}
+	if hints := s.workflowPackHints(authored, repo, cwd); hints != "" {
+		context := selection.Text + overflow
+		if context != "" {
+			context += "\n"
+		}
+		response["hookSpecificOutput"] = map[string]any{"hookEventName": "UserPromptSubmit", "additionalContext": context + hints}
+		health["context_emitted"] = true
+	}
 	if session != "" {
 		injected := state.InjectedRuleIDs
 		turnDigest := ""

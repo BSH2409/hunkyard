@@ -42,3 +42,32 @@ func TestPulledPackRulesWaitForTheAgent(t *testing.T) {
 		t.Fatal("push delivery did not send the rule with the prompt")
 	}
 }
+
+func TestPromptSuggestsRelevantPackTopicWithoutSendingRules(t *testing.T) {
+	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", "pull")
+	s := testStore(t)
+	dir := t.TempDir()
+	writeHeaderedPack(t, s, dir, "issue-management", map[string]string{
+		"triage":  "---\nsurface: communication\ntier: prompt\n---\n- [confirm-report] Record the affected version before confirming the report.\n",
+		"backlog": "---\nsurface: communication\ntier: prompt\n---\n- [name-owner] Name the person who can unblock an issue.\n",
+	})
+	if _, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil {
+		t.Fatal(err)
+	}
+	cwd := t.TempDir()
+	context := func(prompt string) string {
+		response := hookResponse(t, s, "UserPromptSubmit", map[string]any{"session_id": "topic-session", "cwd": cwd, "prompt": prompt})
+		return textField(record(response["hookSpecificOutput"])["additionalContext"])
+	}
+	if got := context("triage this issue"); !strings.Contains(got, "shared-issue-management --topic triage") ||
+		strings.Contains(got, "affected version") || strings.Contains(got, "--topic backlog") {
+		t.Fatalf("triage context = %q", got)
+	}
+	if got := context("change this button label"); strings.Contains(got, "issue-management") {
+		t.Fatalf("unrelated context = %q", got)
+	}
+	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", "push")
+	if got := context("triage this issue"); strings.Contains(got, "--topic triage") {
+		t.Fatalf("push context = %q", got)
+	}
+}

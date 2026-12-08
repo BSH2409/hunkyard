@@ -15,7 +15,7 @@ var (
 	subcommandWords = map[string][]string{
 		"preferences": strings.Fields("capture search select build audit retire maintain migrate install-hook install-cron status guard allow doctor pack kit export list accept pin unpin restore resolve rescope merge edit separate ignore create yard check"),
 		"feedback":    {"await", "learn", "ack"},
-		"telemetry":   {"on", "off", "status", "export"},
+		"telemetry":   {"on", "off", "status", "summary", "export"},
 	}
 	packWords = strings.Fields("import export seal list remove install update enable disable show grade scores reach mute unmute")
 

@@ -327,6 +327,8 @@ Rules in `prompt` files are pulled by default: at session start, and again after
 hunkyard preferences pack show shared-database --topic transactions
 ```
 
+In pull mode, explicit workflow phrases such as “triage this issue” or “incident response” also suggest up to three topic commands from the installed packs that apply to the repository. The commands let the agent load those topics on demand.
+
 In agent runs comparing the two, agents that pulled rules broke about half as many of them as agents that were sent rules matched to each prompt. To send them with matching prompts instead, set `"preferences_pack_delivery": "push"` in `~/.hunkyard.config.json`. Edit-time and core rules are sent either way.
 
 An edit brings in at most 8 rules. Yours come first, and 3 places are kept for pack rules, taken one from each matching pack file in turn. Rules already in the context are not sent again, so the next edit of the same kind of file brings the next rules. A prompt brings in at most 800 tokens of rules the context lacks, with about 250 kept for pack rules. When matching rules are left out, one line says how many and how to list them.
@@ -593,12 +595,12 @@ Telemetry is off by default. When you turn it on, every Hunkyard process on your
 
 - Commands: the subcommand (`preferences list`) and the names of the flags used, from Hunkyard's own list of flags (anything else on the command line is dropped), when it started and, for short commands, how long it took and its exit code. Flag values are never recorded.
 - Preference hooks (SessionStart, UserPromptSubmit, PreToolUse, Stop and the others): how long each took and whether it succeeded.
-- Rule delivery: how many rules and estimated tokens each delivery sent, by layer and by pack.
+- Rule delivery: how many rules and estimated tokens each delivery sent, by layer and by pack, and how many eligible rules were left out. Pack topic hints and explicit pack reads have separate counts. Reads include whole-pack or topic scope and a hashed session when the host provides one.
 - Captures, guard checks, maintenance and polish runs, pack actions (`install`, `kit_install`, `update` and `remove`), update checks, and review rounds and feedback waits (round number, file and comment counts, durations).
 - Errors, as a short fixed class such as `store_locked`, never the error text.
 - The Hunkyard version, how it was installed and the host (`claude` or `codex`). An export's `summary.json` adds the operating system and architecture.
 
-**What is never recorded.** Prompt text, code, diffs, file contents, comment bodies, rule directives, file paths, branch names, repository names or URLs. Identifiers are hashed. A repository is its 12-character hash only, a session is the first 12 hex digits of the SHA-256 of the host's session ID, and a pack keeps its name only when it comes from `github.com/BSH2409/hunkyard-packs`; any other pack appears as `private-` plus a hash of its name. A test (`TestTelemetryNeverRecordsContent`) runs hooks, comments, pack installs and an export against marker text and fails if any of it reaches the files.
+**What is never recorded.** Prompt text, code, diffs, file contents, comment bodies, rule directives, file paths, branch names, repository names or URLs. Identifiers are hashed. A repository is its 12-character hash only, a session is the first 12 hex digits of the SHA-256 of the host's session ID, and a pack keeps its name only when it comes from `github.com/BSH2409/hunkyard-packs`; any other pack appears as `private-` plus a hash of its name. Topic names follow the same policy. A test (`TestTelemetryNeverRecordsContent`) runs hooks, comments, pack installs and an export against marker text and fails if any of it reaches the files.
 
 **Where it lives.** `~/.hunkyard/telemetry/`, one file per day named `events-YYYY-MM-DD.jsonl`. Files are readable by you only. Files seven days old are compressed to `.jsonl.gz`, and compressed files older than 56 days are deleted. Hunkyard does this with the first event of each day. Hooks must stay fast, so only the SessionStart hook does it, at most once a day (it keeps a `.last-sweep` file in the folder); the per-prompt and tool hooks never do. Set `HUNKYARD_TELEMETRY_DIR` to keep the folder somewhere else.
 
@@ -607,12 +609,15 @@ Telemetry is off by default. When you turn it on, every Hunkyard process on your
 ```bash
 hunkyard telemetry on        # writes "telemetry": true to ~/.hunkyard.config.json
 hunkyard telemetry off
-hunkyard telemetry status    # on or off, where the setting comes from, folder, size, oldest and newest event (--json for scripts)
+hunkyard telemetry status    # recording status and stored files (--json for scripts)
+hunkyard telemetry summary --days 7  # aggregate local events, delivery, and pack reads as JSON
 ```
 
 The setting is global config only; a project `.hunkyard.config.json` cannot turn it on. `HUNKYARD_TELEMETRY=1` or `0` overrides the config. A running review daemon notices `off` within a few seconds.
 
-**Sharing it.** `hunkyard telemetry export [--out FILE] [--days N]` writes a `.tar.gz` of the event files (the last `N` days with `--days`) plus a `summary.json` with the Hunkyard version, platform, date range and event counts by kind, and prints its path. Look inside before you send it.
+**Reading usage.** The summary counts pack suggestions, rule deliveries, whole-pack and topic reads, and reads with session attribution. Older reads appear under unknown scope. A suggestion records that Hunkyard offered a topic. A read records that the topic or pack was opened. Rule adherence requires separate evidence.
+
+**Sharing it.** `hunkyard telemetry export [--out FILE] [--days N]` writes a `.tar.gz` of the event files (the last `N` days with `--days`) plus the same aggregates in `summary.json`, and prints its path. Look inside before you send it.
 
 **Deleting it.** Run `hunkyard telemetry off`, then delete the `~/.hunkyard/telemetry/` folder. Nothing else depends on it.
 

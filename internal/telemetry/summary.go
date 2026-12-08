@@ -1,0 +1,178 @@
+package telemetry
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+
+	"github.com/BSH2409/hunkyard/internal/buildinfo"
+)
+
+// UsageSummary describes local telemetry events and preference delivery.
+type UsageSummary struct {
+	Hunkyard string                    `json:"hunkyard"`
+	OS       string                    `json:"os"`
+	Arch     string                    `json:"arch"`
+	Install  string                    `json:"install"`
+	From     string                    `json:"from"`
+	To       string                    `json:"to"`
+	Counts   map[string]int            `json:"counts"`
+	Delivery map[string]*deliveryUsage `json:"delivery"`
+	Packs    map[string]*packUsage     `json:"packs"`
+}
+
+type deliveryUsage struct {
+	Events          int `json:"events"`
+	WithRules       int `json:"with_rules"`
+	Rules           int `json:"rules"`
+	EstimatedTokens int `json:"estimated_tokens"`
+	WithOmissions   int `json:"with_omissions"`
+	OmittedRules    int `json:"omitted_rules"`
+}
+
+type packUsage struct {
+	Suggested         int            `json:"suggested"`
+	Deliveries        int            `json:"deliveries"`
+	Rules             int            `json:"rules"`
+	EstimatedTokens   int            `json:"estimated_tokens"`
+	Reads             int            `json:"reads"`
+	TopicReads        int            `json:"topic_reads"`
+	WholePackReads    int            `json:"whole_pack_reads"`
+	UnknownScopeReads int            `json:"unknown_scope_reads"`
+	AttributedReads   int            `json:"attributed_reads"`
+	Topics            map[string]int `json:"topics,omitempty"`
+}
+
+func newUsageSummary(files []eventFile) UsageSummary {
+	summary := UsageSummary{
+		Hunkyard: buildinfo.Version,
+		OS:       runtime.GOOS,
+		Arch:     runtime.GOARCH,
+		Install:  buildinfo.InstallSource(),
+		Counts:   map[string]int{},
+		Delivery: map[string]*deliveryUsage{},
+		Packs:    map[string]*packUsage{},
+	}
+	if len(files) > 0 {
+		summary.From, summary.To = files[0].date, files[len(files)-1].date
+	}
+	return summary
+}
+
+// Summarize reads local telemetry for the last days calendar days (0 = all).
+func Summarize(days int) (UsageSummary, error) {
+	files := listEventFiles(days)
+	summary := newUsageSummary(files)
+	for _, file := range files {
+		data, err := os.ReadFile(filepath.Join(Dir(), file.name))
+		if err != nil {
+			return UsageSummary{}, err
+		}
+		if err := summary.addFile(file.name, data); err != nil {
+			return UsageSummary{}, err
+		}
+	}
+	return summary, nil
+}
+
+func (s *UsageSummary) addFile(name string, data []byte) error {
+	if filepath.Ext(name) == ".gz" {
+		events, err := gunzip(data)
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		data = events
+	}
+	for line := range bytes.SplitSeq(data, []byte{'\n'}) {
+		if len(line) > 0 {
+			s.addEvent(line)
+		}
+	}
+	return nil
+}
+
+func (s *UsageSummary) addEvent(line []byte) {
+	var event struct {
+		Kind    string         `json:"kind"`
+		Trigger string         `json:"trigger"`
+		Rules   int            `json:"rules"`
+		Tokens  int            `json:"tokens"`
+		Omitted int            `json:"omitted"`
+		Session string         `json:"session"`
+		Scope   string         `json:"pack_read_scope"`
+		Topic   string         `json:"pack_topic"`
+		Hints   map[string]int `json:"packs"`
+		ByPack  map[string]struct {
+			Rules  int `json:"rules"`
+			Tokens int `json:"tokens"`
+		} `json:"by_pack"`
+	}
+	if json.Unmarshal(line, &event) != nil || event.Kind == "" {
+		return
+	}
+	s.Counts[event.Kind]++
+	if event.Kind == "pack_hint" {
+		for name, count := range event.Hints {
+			s.pack(name).Suggested += count
+		}
+	}
+	if event.Kind != "delivery" || event.Trigger == "" {
+		return
+	}
+	delivery := s.Delivery[event.Trigger]
+	if delivery == nil {
+		delivery = &deliveryUsage{}
+		s.Delivery[event.Trigger] = delivery
+	}
+	delivery.Events++
+	delivery.Rules += event.Rules
+	delivery.EstimatedTokens += event.Tokens
+	delivery.OmittedRules += event.Omitted
+	if event.Rules > 0 {
+		delivery.WithRules++
+	}
+	if event.Omitted > 0 {
+		delivery.WithOmissions++
+	}
+	for name, contribution := range event.ByPack {
+		pack := s.pack(name)
+		pack.Deliveries++
+		pack.Rules += contribution.Rules
+		pack.EstimatedTokens += contribution.Tokens
+		if event.Trigger == "pack_show" {
+			pack.recordRead(event.Scope, event.Topic, event.Session != "")
+		}
+	}
+
+}
+
+func (p *packUsage) recordRead(scope, topic string, attributed bool) {
+	p.Reads++
+	if attributed {
+		p.AttributedReads++
+	}
+	switch scope {
+	case "topic":
+		p.TopicReads++
+		if topic != "" {
+			if p.Topics == nil {
+				p.Topics = map[string]int{}
+			}
+			p.Topics[topic]++
+		}
+	case "whole_pack":
+		p.WholePackReads++
+	default:
+		p.UnknownScopeReads++
+	}
+}
+
+func (s *UsageSummary) pack(name string) *packUsage {
+	if s.Packs[name] == nil {
+		s.Packs[name] = &packUsage{}
+	}
+	return s.Packs[name]
+}

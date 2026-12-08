@@ -12,7 +12,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
-const telemetryUsage = `Usage: hunkyard telemetry <on|off|status [--json]|export [--out FILE] [--days N]>
+const telemetryUsage = `Usage: hunkyard telemetry <on|off|status [--json]|summary [--days N]|export [--out FILE] [--days N]>
 
 Opt-in, local-only usage log under ~/.hunkyard/telemetry. It records counts,
 durations, versions and hashed IDs; no prompts, code, paths or names. Nothing
@@ -20,10 +20,11 @@ is sent anywhere.
 
   on, off     Switch recording in the global config
   status      Show whether it is on, where that was set, and the stored files
+  summary     Print aggregate delivery and pack usage as JSON
   export      Write a tar.gz of the stored files and a summary to share
 
-Export options:
-      --out FILE   Archive path (default ./hunkyard-telemetry-<date>.tar.gz)
+Summary and export options:
+      --out FILE   Export archive path (default ./hunkyard-telemetry-<date>.tar.gz)
       --days N     Only the last N days, today included (default 0 = all)
 
 HUNKYARD_TELEMETRY=1|0 overrides the config.`
@@ -49,8 +50,8 @@ func telemetryCommand(args []string, out io.Writer) error {
 		return telemetrySwitch(args[0] == "on", out)
 	case "status":
 		return telemetryStatus(rest, out)
-	case "export":
-		return telemetryExport(rest, out)
+	case "summary", "export":
+		return telemetryOutput(args[0], rest, out)
 	}
 	return telemetryUsageError("unknown subcommand %q", args[0])
 }
@@ -97,7 +98,33 @@ func telemetryStatus(args []string, out io.Writer) error {
 	return nil
 }
 
-func telemetryExport(args []string, out io.Writer) error {
+func telemetryOutput(command string, args []string, out io.Writer) error {
+	path, days, err := telemetryOutputOptions(command, args)
+	if err != nil {
+		return err
+	}
+	if command == "summary" {
+		summary, err := telemetry.Summarize(days)
+		if err != nil {
+			return err
+		}
+		encoder := json.NewEncoder(out)
+		encoder.SetIndent("", "  ")
+		return encoder.Encode(summary)
+	}
+	archive, err := telemetry.Export(path, days)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(out, archive)
+	fmt.Fprintln(out, "contains counts, durations, versions and hashed IDs; no prompts, code, paths or names.")
+	if !telemetry.Enabled() {
+		fmt.Fprintln(out, "Telemetry is off; the files stored earlier were exported.")
+	}
+	return nil
+}
+
+func telemetryOutputOptions(command string, args []string) (string, int, error) {
 	var path string
 	days := 0
 	for i := 0; i < len(args); i++ {
@@ -113,34 +140,25 @@ func telemetryExport(args []string, out io.Writer) error {
 			return args[i], nil
 		}
 		switch {
-		case arg == "--out" || strings.HasPrefix(arg, "--out="):
+		case command == "export" && (arg == "--out" || strings.HasPrefix(arg, "--out=")):
 			v, err := value("--out")
 			if err != nil {
-				return err
+				return "", 0, err
 			}
 			path = v
 		case arg == "--days" || strings.HasPrefix(arg, "--days="):
 			v, err := value("--days")
 			if err != nil {
-				return err
+				return "", 0, err
 			}
 			n, convErr := strconv.Atoi(v)
 			if convErr != nil || n < 0 {
-				return telemetryUsageError("--days needs a number of days, 0 or more")
+				return "", 0, telemetryUsageError("--days needs a number of days, 0 or more")
 			}
 			days = n
 		default:
-			return telemetryUsageError("unknown argument %q", arg)
+			return "", 0, telemetryUsageError("unknown argument %q", arg)
 		}
 	}
-	archive, err := telemetry.Export(path, days)
-	if err != nil {
-		return err
-	}
-	fmt.Fprintln(out, archive)
-	fmt.Fprintln(out, "contains counts, durations, versions and hashed IDs; no prompts, code, paths or names.")
-	if !telemetry.Enabled() {
-		fmt.Fprintln(out, "Telemetry is off; the files stored earlier were exported.")
-	}
-	return nil
+	return path, days, nil
 }
