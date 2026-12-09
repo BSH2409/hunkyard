@@ -14,12 +14,14 @@ set -e
 # (web/hunkyard-find.js).
 # --hunkyard-uncovered-range-* tint lines a coverage tool marked
 # (pierreCommentRangeCSS in web/app.js).
+# --hunkyard-diff-form-* is set in the diff annotation stylesheet (web/hunkyard-pierre-dom.js).
 # --hunkyard-review-pad-* is read by pierreListLayout in web/app.js.
 DEAD_VAR_ALLOWLIST="
 --hunkyard-find-bg --hunkyard-find-current-bg --hunkyard-find-current-fg
 --hunkyard-uncovered-range-bg --hunkyard-uncovered-range-edge
 --font-sans --header-height --review-chrome-height --file-tree-width --comments-panel-width --p
 --hunkyard-review-pad-top --hunkyard-review-pad-bottom
+--hunkyard-diff-form-gutter --hunkyard-diff-form-max-width
 --hunkyard-border-strong --hunkyard-dur-base --hunkyard-dur-slow --hunkyard-ease-in --hunkyard-ease-out
 --hunkyard-fg-muted --hunkyard-fg-secondary --hunkyard-header-height
 --hunkyard-r-sm --hunkyard-r-xl
