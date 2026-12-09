@@ -8,6 +8,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/BSH2409/hunkyard/internal/daemon"
+	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
 // --- Migration gaps ---
@@ -252,9 +255,9 @@ func TestFindStaleReviews_OrphanFolder_BoundaryNotStale(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	stale := findStaleReviews(dir, 7)
+	stale := FindStaleReviews(dir, 7)
 	for _, s := range stale {
-		if s.path == orphan {
+		if s.Path == orphan {
 			t.Fatalf("recent orphan folder must not be collected: %+v", s)
 		}
 	}
@@ -273,9 +276,9 @@ func TestFindStaleReviews_EmptyFolder_Skipped(t *testing.T) {
 	if err := os.Chtimes(empty, old, old); err != nil {
 		t.Fatal(err)
 	}
-	stale := findStaleReviews(dir, 7)
+	stale := FindStaleReviews(dir, 7)
 	for _, s := range stale {
-		if s.path == empty {
+		if s.Path == empty {
 			t.Fatalf("empty folder must not be considered stale: %+v", s)
 		}
 	}
@@ -307,51 +310,58 @@ func TestFindStaleReviews_MixedFolderAndFlat(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	stale := findStaleReviews(dir, 7)
+	stale := FindStaleReviews(dir, 7)
 	if len(stale) != 2 {
 		t.Fatalf("expected 2 stale (folder + flat), got %d: %+v", len(stale), stale)
 	}
 	branches := map[string]bool{}
 	for _, s := range stale {
-		branches[s.branch] = true
+		branches[s.Branch] = true
 	}
 	if !branches["old1"] || !branches["old2"] {
 		t.Errorf("missing branch: %+v", branches)
 	}
 }
 
-// TestDeleteStaleReviews_PartialFailureContinues: when one entry's path is
-// missing on disk, the sweep must continue and delete the remaining entries
-// rather than aborting at the first failure. removeStaleReviewPath returns
-// false on missing path; deleteStaleReviews logs and continues.
-func TestDeleteStaleReviews_PartialFailureContinues(t *testing.T) {
+// The sweep rechecks the candidates it found before taking session locks.
+func TestBackgroundCleanupRechecksCandidates(t *testing.T) {
+	testutil.SetHome(t, t.TempDir())
 	dir := t.TempDir()
-	// Real folder.
-	good := filepath.Join(dir, "good")
-	if err := os.MkdirAll(good, 0o755); err != nil {
+	old := time.Now().Add(-30 * 24 * time.Hour)
+	for _, key := range []string{"missing", "refreshed", "restarted", "stale"} {
+		path := filepath.Join(dir, key+".json")
+		if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stale := FindStaleReviews(dir, 7)
+	if len(stale) != 4 {
+		t.Fatalf("collected %d stale candidates, want 4", len(stale))
+	}
+
+	if err := os.Remove(filepath.Join(dir, "missing.json")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(good, "review.json"), []byte("{}"), 0o644); err != nil {
+	now := time.Now()
+	if err := os.Chtimes(filepath.Join(dir, "refreshed.json"), now, now); err != nil {
 		t.Fatal(err)
 	}
-	missing := filepath.Join(dir, "missing-never-created")
-
-	// Hide stderr to avoid polluting test output.
-	devnull, _ := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
-	defer devnull.Close()
-	prev := os.Stderr
-	os.Stderr = devnull
-	defer func() { os.Stderr = prev }()
-
-	deleted := deleteStaleReviews([]staleReview{
-		{key: "missing", path: missing},
-		{key: "good", path: good},
-	})
-	if deleted != 1 {
-		t.Errorf("deleted = %d, want 1 (missing skipped, good removed)", deleted)
+	if err := daemon.WriteSessionFile("restarted", daemon.SessionEntry{}); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := os.Stat(good); !os.IsNotExist(err) {
-		t.Error("good folder not removed after partial-failure sweep")
+
+	deleteStaleReviewsSilent(dir, stale, "", 7)
+
+	if _, err := os.Stat(filepath.Join(dir, "stale.json")); !os.IsNotExist(err) {
+		t.Errorf("remaining stale candidate should be deleted, stat error = %v", err)
+	}
+	for _, key := range []string{"refreshed", "restarted"} {
+		if _, err := os.Stat(filepath.Join(dir, key+".json")); err != nil {
+			t.Errorf("%s candidate should be retained: %v", key, err)
+		}
 	}
 }
 

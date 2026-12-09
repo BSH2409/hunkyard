@@ -24,8 +24,8 @@ func TestCleanupSelectsPausedReviewWithoutComments(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	stale := findStaleReviews(dir, 7)
-	if len(stale) != 1 || filepath.Base(stale[0].path) != "oldpaused" {
+	stale := FindStaleReviews(dir, 7)
+	if len(stale) != 1 || filepath.Base(stale[0].Path) != "oldpaused" {
 		t.Fatalf("stale = %+v, want only the old paused review", stale)
 	}
 }
