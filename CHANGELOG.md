@@ -1,5 +1,19 @@
 # Changelog
 
+## v2.2.1 — 2026-12-09
+
+### Reviews
+
+- Inline comment composers span their diff pane in split and unified views.
+- Following `hunkyard feedback await` waits through daemon startup within its existing wait budget.
+- Feedback journal reads validate the stored data without re-encoding it.
+- Manual cleanup and background expiry use the same rules to find stale reviews.
+
+### Preferences
+
+- The terminal and Claude sidebar Yards show graded evidence and base ranking scores by language.
+- Grading preserves edits queued while the adviser is running.
+
 ## v2.2.0 — 2026-12-08
 
 ### Telemetry
