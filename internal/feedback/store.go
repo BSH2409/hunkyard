@@ -42,14 +42,20 @@ func Open(reviewDir string) (*Store, error) {
 	return &Store{root: root}, nil
 }
 
-func (s *Store) transaction(update func(*journal) error) error {
+func (s *Store) withJournal(use func(*journal) error) error {
 	return withLock(filepath.Join(s.root, ".lock"), func() error {
 		state, err := s.read()
 		if err != nil {
 			return err
 		}
+		return use(&state)
+	})
+}
+
+func (s *Store) transaction(update func(*journal) error) error {
+	return s.withJournal(func(state *journal) error {
 		before, _ := json.Marshal(state)
-		if err := update(&state); err != nil {
+		if err := update(state); err != nil {
 			return err
 		}
 		after, err := json.Marshal(state)
@@ -196,7 +202,7 @@ func (s *Store) Publish(requestID string, batch Batch) (Batch, error) {
 
 func (s *Store) Pending() ([]Batch, error) {
 	batches := []Batch{}
-	err := s.transaction(func(state *journal) error {
+	err := s.withJournal(func(state *journal) error {
 		for _, p := range state.Publications {
 			if !p.Acked {
 				batches = append(batches, p.Batch)
@@ -245,7 +251,7 @@ func revisionClassified(state *journal, c Comment) bool {
 func (s *Store) ReferencesAttachment(file string) (bool, error) {
 	suffix := "/api/attachments/" + file
 	found := false
-	err := s.transaction(func(state *journal) error {
+	err := s.withJournal(func(state *journal) error {
 		for _, p := range state.Publications {
 			for _, c := range p.Batch.Comments {
 				if c.Pin != nil && c.Pin.referencesAttachment(suffix) {
@@ -278,7 +284,7 @@ func (p PinContext) referencesAttachment(suffix string) bool {
 
 func (s *Store) HasPublications() (bool, error) {
 	published := false
-	err := s.transaction(func(state *journal) error { published = len(state.Publications) > 0; return nil })
+	err := s.withJournal(func(state *journal) error { published = len(state.Publications) > 0; return nil })
 	return published, err
 }
 
@@ -286,7 +292,7 @@ func (s *Store) HasPublications() (bool, error) {
 // ("approve", "comment" or "request_changes"), or "" before the first one,
 // and how many publications are still unacknowledged.
 func (s *Store) LatestDisposition() (disposition string, pending int, err error) {
-	err = s.transaction(func(state *journal) error {
+	err = s.withJournal(func(state *journal) error {
 		if n := len(state.Publications); n > 0 {
 			disposition = state.Publications[n-1].Batch.Disposition
 		}
@@ -304,7 +310,7 @@ func (s *Store) LatestDisposition() (disposition string, pending int, err error)
 // before the first one.
 func (s *Store) LatestSnapshotID() (string, error) {
 	id := ""
-	err := s.transaction(func(state *journal) error {
+	err := s.withJournal(func(state *journal) error {
 		if n := len(state.Publications); n > 0 {
 			id = state.Publications[n-1].Batch.SnapshotID
 		}
