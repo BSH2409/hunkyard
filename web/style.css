@@ -6294,10 +6294,13 @@ button.file-header-chevron:focus-visible { outline: 2px solid var(--hunkyard-bra
   margin-left: 16px;
   margin-right: auto;
 }
-/* Line comments and forms inside a diff stay at
-   reading width, like classic Hunkyard, instead of spanning a wide diff. */
 .pierre-annotation:not(.pierre-file-level) {
   max-width: var(--content-width);
+}
+.pierre-annotation.comment-form-wrapper:not(.pierre-file-level) {
+  width: calc(100% + var(--hunkyard-diff-form-gutter, 0px));
+  max-width: var(--hunkyard-diff-form-max-width, var(--content-width));
+  margin-left: calc(-1 * var(--hunkyard-diff-form-gutter, 0px));
 }
 
 /* The rendered document sits in a Pierre annotation slot, which inherits

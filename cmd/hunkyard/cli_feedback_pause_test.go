@@ -142,7 +142,9 @@ func TestFollowWaiterWaitsForAResumedDaemonToBeReady(t *testing.T) {
 	key := feedbackCLIServer(t, func(w http.ResponseWriter, r *http.Request) {
 		requests++
 		if requests <= 2 {
+			w.Header().Set("Retry-After", "1")
 			w.WriteHeader(http.StatusServiceUnavailable)
+			w.Write([]byte(`{"status":"loading"}`))
 			return
 		}
 		w.Write([]byte(`{"status":"published","batches":[]}`))
@@ -176,7 +178,9 @@ func TestFollowWaiterStartedWhilePausedWaitsOutInitialization(t *testing.T) {
 	key := feedbackCLIServer(t, func(w http.ResponseWriter, r *http.Request) {
 		requests++
 		if requests <= 2 {
+			w.Header().Set("Retry-After", "1")
 			w.WriteHeader(http.StatusServiceUnavailable)
+			w.Write([]byte(`{"status":"loading"}`))
 			return
 		}
 		w.Write([]byte(`{"status":"published","batches":[]}`))
