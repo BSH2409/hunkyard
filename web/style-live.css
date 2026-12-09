@@ -281,6 +281,92 @@
   border: 1px solid var(--hunkyard-border);
   font-weight: 600;
 }
+
+.hunkyard-mode-live .hunkyard-live-checklist {
+  flex: 0 0 auto;
+  max-height: 35vh;
+  overflow: auto;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--hunkyard-border);
+  color: var(--hunkyard-editor-fg);
+  font-size: 13px;
+}
+.hunkyard-live-checklist summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+.hunkyard-live-checklist summary::marker { content: ''; }
+.hunkyard-live-checklist summary::-webkit-details-marker { display: none; }
+.hunkyard-live-checklist-progress { margin-inline-start: auto; color: var(--hunkyard-editor-fg-muted); font-size: 12px; font-weight: 400; white-space: nowrap; }
+.hunkyard-live-checklist-chevron { display: inline-flex; flex: 0 0 auto; color: var(--hunkyard-editor-fg-muted); transition: transform 0.15s ease; }
+.hunkyard-live-checklist[open] .hunkyard-live-checklist-chevron { transform: rotate(180deg); }
+.hunkyard-live-checklist-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px;
+  column-gap: 8px;
+  align-items: start;
+  padding: 7px 6px;
+  border-bottom: 1px solid var(--hunkyard-border);
+  border-radius: 4px;
+}
+.hunkyard-live-checklist-item--current { background: var(--hunkyard-brand-subtle); }
+.hunkyard-live-checklist-action {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  min-height: 32px;
+  padding: 3px 5px;
+  border: 1px solid var(--hunkyard-green);
+  border-radius: 4px;
+  background: var(--hunkyard-green-subtle);
+  color: var(--hunkyard-green);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+}
+.hunkyard-live-checklist-action:hover { background: var(--hunkyard-green); color: var(--hunkyard-bg-page); }
+.hunkyard-live-checklist-action:focus-visible { outline: 2px solid var(--hunkyard-live-focus-ring); outline-offset: 2px; }
+.hunkyard-live-checklist-action--complete {
+  border-color: var(--hunkyard-border-strong);
+  background: var(--hunkyard-editor-bg-elevated);
+  color: var(--hunkyard-editor-fg);
+}
+.hunkyard-live-checklist-action--complete:hover { background: var(--hunkyard-editor-bg-hover); color: var(--hunkyard-editor-fg); }
+.hunkyard-live-checklist-action svg { width: 16px; height: 16px; }
+.hunkyard-live-checklist-content { grid-column: 1; grid-row: 1; min-width: 0; }
+.hunkyard-live-checklist-heading { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.hunkyard-live-checklist-number {
+  flex: 0 0 2ch;
+  color: var(--hunkyard-editor-fg-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.hunkyard-live-checklist-heading > a,
+.hunkyard-live-checklist-heading > span:not(.hunkyard-live-checklist-number) {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hunkyard-live-checklist-item--complete .hunkyard-live-checklist-heading > a { color: var(--hunkyard-editor-fg-muted); }
+.hunkyard-live-checklist-item .hunkyard-live-checklist-note {
+  padding-left: calc(2ch + 8px);
+  min-width: 0;
+  color: var(--hunkyard-editor-fg-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.hunkyard-live-checklist-item a { color: var(--hunkyard-brand); }
+.hunkyard-live-checklist-item a[aria-current="location"] { font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 .hunkyard-mode-live .comments-panel-expand-all {
   padding: 4px 8px;
   border: 1px solid var(--hunkyard-border);
@@ -1157,6 +1243,17 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
     flex-shrink: 0;
     overflow-y: auto;
   }
+  .hunkyard-mode-live .comments-panel:has(.hunkyard-live-checklist) > .comments-panel-body {
+    flex: 0 0 auto;
+    min-height: auto;
+    overflow: visible;
+  }
+  .hunkyard-mode-live .hunkyard-live-checklist {
+    max-height: none;
+    overflow: visible;
+  }
+  .hunkyard-live-checklist-action { min-width: 44px; min-height: 44px; }
+  .hunkyard-live-checklist-action--complete { min-width: 58px; }
   .hunkyard-mode-live .main-layout { --hunkyard-live-panel-resizer-width: 0px; }
   .hunkyard-live-comments-edge:has(#commentCount[aria-expanded="false"]) { flex-basis: 44px; }
   .hunkyard-live-comments-edge #commentCount {

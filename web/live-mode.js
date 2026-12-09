@@ -960,6 +960,13 @@
     refreshPanel: refreshPanel,
     panelHelpers: panelHelpers,
     onPanelToggled: onCommentsPanelToggled,
+    navigateChecklistRoute: function (href) {
+      try {
+        var route = new URL(href);
+        if (route.origin !== state.proxyOrigin || !els.iframe) return;
+        loadIframe(proxyURL(route.pathname, route.search + route.hash));
+      } catch (_) {}
+    },
     isEditingTargets: function (id) { return !!targetEdit && targetEdit.pinId === id; },
     mountTargetEditor: mountTargetEditor,
   });

@@ -116,17 +116,25 @@ function makeDocument() {
 // asserting against without hauling in the full row module.
 function setupDom() {
   const doc = makeDocument();
+  const panel = doc.createElement('div');
   const panelBody = doc.createElement('div');
   panelBody.className = 'comments-panel-body';
+  panel.appendChild(panelBody);
   const win = { hunkyard: { liveUtils: require('../live-route-utils.js'), live: {} } };
+  const storage = new Map();
   global.document = doc;
   global.window = win;
-  return { doc, panelBody, win };
+  global.localStorage = {
+    getItem(key) { return storage.has(key) ? storage.get(key) : null; },
+    setItem(key, value) { storage.set(key, String(value)); },
+  };
+  return { doc, panel, panelBody, win };
 }
 
 function teardownDom(prev) {
   global.document = prev.document;
   global.window = prev.window;
+  global.localStorage = prev.localStorage;
 }
 
 function snapshotIds(panelBody) {
@@ -145,17 +153,19 @@ function snapshotIds(panelBody) {
   return out;
 }
 
-function makeCtl(panelBody) {
+function makeCtl(panelBody, extras) {
   const state = {
     comments: [],
     liveFilter: 'all',
     liveExpandAll: false,
     liveCollapseOverrides: new Map(),
     session: { review_round: 0 },
+    proxyOrigin: 'http://localhost:4321',
   };
   const utils = require('../live-route-utils.js');
   const ctl = create({
     state, els: { panelBody }, utils, shared: null,
+    navigateChecklistRoute: extras && extras.navigateChecklistRoute,
   });
   return { ctl, state };
 }
@@ -172,6 +182,100 @@ test('renderCommentsPanel: empty comments -> "No pins yet" placeholder', () => {
     assert.equal(panelBody.childNodes.length, 1);
     assert.ok(panelBody.firstChild.classList.contains('comments-panel-empty'));
     assert.equal(panelBody.firstChild.textContent, 'No pins yet.');
+  } finally {
+    teardownDom(prev);
+  }
+});
+
+test('renderCommentsPanel: checklist is omitted when session payload is absent', () => {
+  const prev = { document: global.document, window: global.window, localStorage: global.localStorage };
+  const { panel, panelBody } = setupDom();
+  try {
+    const { ctl } = makeCtl(panelBody);
+    ctl.renderCommentsPanel();
+    assert.equal(panel.childNodes.length, 1);
+    assert.equal(panel.childNodes[0], panelBody);
+  } finally {
+    teardownDom(prev);
+  }
+});
+
+test('renderCommentsPanel: checklist persists checks by round and opens routes without checking', () => {
+  const prev = { document: global.document, window: global.window, localStorage: global.localStorage };
+  const { panel, panelBody } = setupDom();
+  const navigated = [];
+  try {
+    const { ctl, state } = makeCtl(panelBody, { navigateChecklistRoute: (href) => navigated.push(href) });
+    localStorage.setItem('hunkyard-live-checklist:demo:2', '["removed"]');
+    state.session = {
+      session_key: 'demo', review_round: 2,
+      review_checklist: [{ id: 'a', title: 'Check heading', note: 'Looks right', route: '/page?tab=one#top' }],
+    };
+    state.currentRoutePathname = '/page';
+    state.currentRouteVariant = '?tab=one#top';
+    ctl.renderCommentsPanel();
+    const checklist = panel.childNodes[0];
+    assert.equal(checklist.id, 'liveReviewChecklist');
+    const summary = checklist.firstChild;
+    assert.equal(summary.childNodes[0].textContent, 'Review checklist');
+    assert.match(summary.childNodes[1].textContent, /0 of 1 reviewed/);
+    assert.match(summary.childNodes[2].innerHTML, /<svg/);
+    const row = checklist.childNodes[1].firstChild;
+    const content = row.childNodes[0];
+    const action = row.childNodes[1];
+    const link = content.childNodes[0].childNodes[1];
+    assert.equal(action.getAttribute('aria-label'), 'Mark Check heading reviewed');
+    assert.equal(link.getAttribute('aria-current'), 'location');
+    state.currentRouteVariant = '?tab=other';
+    ctl.renderCommentsPanel();
+    assert.equal(link.getAttribute('aria-current'), 'false');
+    state.currentRouteVariant = '?tab=one#top';
+    link._listeners.click[0]({ preventDefault() {} });
+    assert.deepEqual(navigated, ['http://localhost:4321/page?tab=one#top']);
+    assert.match(action.innerHTML, /<svg/);
+    action._listeners.click[0]();
+    assert.match(summary.childNodes[1].textContent, /1 of 1 reviewed/);
+    assert.equal(action.innerHTML, 'Reopen');
+    assert.equal(action.getAttribute('aria-label'), 'Reopen Check heading');
+    assert.ok(row.classList.contains('hunkyard-live-checklist-item--complete'));
+
+    state.session.review_round = 3;
+    state.currentRouteVariant = '?tab=two';
+    ctl.renderCommentsPanel();
+    assert.notEqual(panel.childNodes[0].childNodes[1].firstChild.childNodes[1].innerHTML, 'Reopen');
+    state.session.review_round = 2;
+    state.currentRouteVariant = '?tab=one#top';
+    ctl.renderCommentsPanel();
+    assert.equal(panel.childNodes[0].childNodes[1].firstChild.childNodes[1].innerHTML, 'Reopen');
+    const restoredRow = panel.childNodes[0].childNodes[1].firstChild;
+    assert.equal(restoredRow.childNodes[0].childNodes[0].childNodes[1].getAttribute('aria-current'), 'location');
+    restoredRow.childNodes[1]._listeners.click[0]();
+    assert.equal(restoredRow.childNodes[1].innerHTML.match(/Reopen/), null);
+    assert.match(localStorage.getItem('hunkyard-live-checklist:demo:2'), /^\[\]$/);
+  } finally {
+    teardownDom(prev);
+  }
+});
+
+test('renderCommentsPanel: unsafe and malformed checklist routes have no navigation link', () => {
+  const prev = { document: global.document, window: global.window, localStorage: global.localStorage };
+  const { panelBody } = setupDom();
+  try {
+    const { ctl, state } = makeCtl(panelBody, { navigateChecklistRoute() { assert.fail('unsafe route navigated'); } });
+    state.session = {
+      session_key: 'demo', review_round: 1,
+      review_checklist: [
+        { id: 'external', title: 'External', route: '//evil.example/path' },
+        { id: 'malformed', title: 'Malformed', route: '/bad%zz' },
+        { id: 'valid', title: 'Valid', route: '/account?view=summary#top' },
+      ],
+    };
+    ctl.renderCommentsPanel();
+    const rows = panelBody.parentNode.childNodes[0].childNodes[1].childNodes;
+    assert.equal(rows.length, 3);
+    assert.equal(rows[0].childNodes[0].childNodes[0].childNodes[1].tagName, 'SPAN');
+    assert.equal(rows[1].childNodes[0].childNodes[0].childNodes[1].tagName, 'SPAN');
+    assert.equal(rows[2].childNodes[0].childNodes[0].childNodes[1].href, 'http://localhost:4321/account?view=summary#top');
   } finally {
     teardownDom(prev);
   }
