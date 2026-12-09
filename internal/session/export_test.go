@@ -46,6 +46,8 @@ func loadHunkyardJSONForTest(hunkyardPath string) (HunkyardJSON, error) {
 	return readHunkyardJSONFromDisk(hunkyardPath)
 }
 
+var BackgroundCleanupForTest = backgroundCleanup
+
 type testServerConfig struct {
 	files       []string
 	focus       *Focus

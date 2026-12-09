@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/daemon"
+	"github.com/BSH2409/hunkyard/internal/session"
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
@@ -85,12 +86,12 @@ func TestExportedSnapshotsRoundTrip(t *testing.T) {
 }
 
 func TestStaleReviewMetaLabel(t *testing.T) {
-	sr := staleReview{reviewType: "live", origin: "http://x"}
-	if sr.metaLabel() != "live: http://x, " {
-		t.Errorf("got %q", sr.metaLabel())
+	sr := session.StaleReview{ReviewType: "live", Origin: "http://x"}
+	if staleReviewLabel(sr) != "live: http://x, " {
+		t.Errorf("got %q", staleReviewLabel(sr))
 	}
-	sr2 := staleReview{branch: "main"}
-	if sr2.metaLabel() != "main, " {
-		t.Errorf("got %q", sr2.metaLabel())
+	sr2 := session.StaleReview{Branch: "main"}
+	if staleReviewLabel(sr2) != "main, " {
+		t.Errorf("got %q", staleReviewLabel(sr2))
 	}
 }

@@ -29,14 +29,14 @@ func movableClock(s *Store, at time.Time) *time.Time {
 // fakeLookPath makes installed the adviser CLIs on PATH for auto polish.
 func fakeLookPath(t *testing.T, installed ...string) {
 	t.Helper()
-	previous := autoPolishLookPath
-	autoPolishLookPath = func(name string) (string, error) {
+	previous := maintenanceAdviserLookPath
+	maintenanceAdviserLookPath = func(name string) (string, error) {
 		if slices.Contains(installed, name) {
 			return "/usr/bin/" + name, nil
 		}
 		return "", errors.New("not found")
 	}
-	t.Cleanup(func() { autoPolishLookPath = previous })
+	t.Cleanup(func() { maintenanceAdviserLookPath = previous })
 }
 
 func setAutoPolishMaxCalls(t *testing.T, calls int) {

@@ -37,10 +37,7 @@ var (
 		return entry, err == nil
 	}
 	pausedPollInterval = 5 * time.Second
-	readyPollInterval  = 500 * time.Millisecond
-	// resumeInitWaits bounds how long a follow waiter lets a resumed daemon
-	// answer 503 while it initializes (about 30s at readyPollInterval).
-	resumeInitWaits = 60
+	readyPollInterval  = time.Second
 )
 
 // errReviewClosed means the review's daemon has ended after an approval, or
@@ -219,10 +216,6 @@ func feedbackCommand(ctx context.Context, args []string, out io.Writer) error {
 		waitCtx, cancelWait = context.WithTimeout(ctx, *maxWait)
 		defer cancelWait()
 	}
-	// A waiter that starts while the review is paused is handed the resumed
-	// daemon, which may still be initializing: it gets the same bounded wait
-	// as one that reconnects after a pause.
-	_, startedPaused := session.PausedReviewDir(*key)
 	entry, err := liveDaemonOrWaitForResume(waitCtx, *key, follow)
 	if follow && waitCtx.Err() != nil {
 		return reportWaitEnded(out, *key, *jsonOutput)
@@ -276,10 +269,6 @@ func feedbackCommand(ctx context.Context, args []string, out io.Writer) error {
 	default:
 		return fmt.Errorf("unknown feedback action %q", action)
 	}
-	initWaitsLeft := 0
-	if startedPaused {
-		initWaitsLeft = resumeInitWaits
-	}
 	for {
 		requestCtx, cancel := context.WithTimeout(waitCtx, *timeout+5*time.Second)
 		resp, err := daemon.OwnerRequest(requestCtx, entry, *key, method, path, strings.NewReader(body))
@@ -292,7 +281,6 @@ func feedbackCommand(ctx context.Context, args []string, out io.Writer) error {
 				next, resumeErr := liveDaemonOrWaitForResume(waitCtx, *key, true)
 				if resumeErr == nil && !sameDaemon(next, entry) {
 					entry = next
-					initWaitsLeft = resumeInitWaits
 					continue
 				}
 				if errors.Is(resumeErr, errReviewClosed) {
@@ -319,11 +307,11 @@ func feedbackCommand(ctx context.Context, args []string, out io.Writer) error {
 			}
 			return err
 		}
-		// A daemon that just resumed answers 503 until its session is ready;
-		// a follow waiter gives it a bounded while rather than giving up. A
-		// 503 from the daemon it was already talking to is a real error.
-		if resp.StatusCode == http.StatusServiceUnavailable && follow && initWaitsLeft > 0 {
-			initWaitsLeft--
+		var result struct {
+			Status string `json:"status"`
+		}
+		if follow && resp.StatusCode == http.StatusServiceUnavailable &&
+			json.Unmarshal(content, &result) == nil && result.Status == "loading" {
 			select {
 			case <-waitCtx.Done():
 				return reportWaitEnded(out, *key, *jsonOutput)
@@ -337,9 +325,6 @@ func feedbackCommand(ctx context.Context, args []string, out io.Writer) error {
 		}
 		if resp.StatusCode != 200 {
 			return fmt.Errorf("feedback request failed (HTTP %d): %s", resp.StatusCode, strings.TrimSpace(string(content)))
-		}
-		var result struct {
-			Status string `json:"status"`
 		}
 		if action == "await" || !*jsonOutput {
 			if err := json.Unmarshal(content, &result); err != nil {

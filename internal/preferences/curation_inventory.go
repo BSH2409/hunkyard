@@ -27,9 +27,15 @@ type Inventory struct {
 
 // RuleGrades sums a rule's graded evidence over every kind of file.
 type RuleGrades struct {
-	Useful    float64 `json:"useful"`
-	NotUseful float64 `json:"not_useful"`
-	Ignored   float64 `json:"ignored"`
+	Useful    float64    `json:"useful"`
+	NotUseful float64    `json:"not_useful"`
+	Ignored   float64    `json:"ignored"`
+	Ranks     []RuleRank `json:"ranks,omitempty"`
+}
+
+type RuleRank struct {
+	Language string  `json:"language"`
+	Score    float64 `json:"score"`
 }
 
 // String is the evidence as the Yards show it.
@@ -42,13 +48,22 @@ func (g RuleGrades) String() string {
 }
 
 // grades sums the rule's evidence, or is nil when it has none.
-func (scores ruleScores) grades(id string) *RuleGrades {
+func (scores ruleScores) grades(id string, placements map[string]packPlacement, now time.Time) *RuleGrades {
 	if len(scores[id]) == 0 {
 		return nil
 	}
 	total := &RuleGrades{}
-	for _, score := range scores[id] {
+	placement, placed := placements[id]
+	for _, bucket := range slices.Sorted(maps.Keys(scores[id])) {
+		score := scores[id][bucket]
 		total.Useful, total.NotUseful, total.Ignored = total.Useful+score.Useful, total.NotUseful+score.NotUseful, total.Ignored+score.Ignored
+		if placed && (placement.file.Tier == "" || placement.file.Tier == packTierEdit) {
+			language := bucket
+			if bucket == anyBucket {
+				language = "all files"
+			}
+			total.Ranks = append(total.Ranks, RuleRank{Language: language, Score: scores.rank(id, bucket, placement, now)})
+		}
 	}
 	return total
 }
@@ -163,7 +178,8 @@ func (s *Store) Inventory(cwd string) (Inventory, error) {
 	for _, g := range s.loadGuards() {
 		guardIDs[g.RuleID] = append(guardIDs[g.RuleID], g.ID)
 	}
-	packs, scores := s.loadPackRegistry().Packs, s.loadRuleScores()
+	registry, scores := s.loadPackRegistry(), s.loadRuleScores()
+	placements, now := registry.placements(), s.config.Clock()
 	undelivered, err := s.undeliveredPackRules(rules, cwd)
 	if err != nil {
 		return Inventory{}, err
@@ -172,10 +188,10 @@ func (s *Store) Inventory(cwd string) (Inventory, error) {
 	repositories := []string{}
 	for _, r := range rules {
 		item := inventoryRule(r, sortedUnique(guardIDs[textField(r["id"])]))
-		if entry, installed := packs[item.Pack]; installed {
+		if entry, installed := registry.Packs[item.Pack]; installed {
 			item.PackTitle = packDisplayName(item.Pack, entry)
 		}
-		item.Graded = scores.grades(item.ID)
+		item.Graded = scores.grades(item.ID, placements, now)
 		item.NotDelivered = undelivered[item.ID].reason
 		inventory.Rules = append(inventory.Rules, item)
 		if item.RepoKey != "" {

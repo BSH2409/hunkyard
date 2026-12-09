@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"sync"
 	"testing"
 )
 
@@ -60,6 +62,82 @@ func TestPublishDurableReplayAndRevisions(t *testing.T) {
 	unchanged, err := store.Publish("request-three", input)
 	if err != nil || len(unchanged.Comments) != 0 {
 		t.Fatalf("unchanged human revision repeated: %#v %v", unchanged, err)
+	}
+}
+
+func TestJournalReadsAcknowledgedLegacyBatch(t *testing.T) {
+	store, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const snapshotID = "snapshot_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	const legacy = `{"version":1,"publications":[{
+		"request_id":"legacy",
+		"input_hash":"52f60f489852b54f6b7d7f495ec6101ca57fb5fabac0d65e4b48f6ed45778e89",
+		"batch":{"version":1,
+			"id":"batch_2463d41fcd1c7990114a7e037f022d1b005bfd01f5ce900d59d1c734314e3a23",
+			"review_id":"012345abcdef","snapshot_id":"` + snapshotID + `",
+			"round":1,"disposition":"approve","summary":"","comments":[],"skill_ids":[]},
+		"acked":true,"seen":{}
+	}]}`
+	if err := os.WriteFile(filepath.Join(store.root, "state.json"), []byte(legacy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if published, err := store.HasPublications(); err != nil || !published {
+		t.Fatalf("HasPublications: %v, %v", published, err)
+	}
+	if disposition, pending, err := store.LatestDisposition(); err != nil || disposition != "approve" || pending != 0 {
+		t.Fatalf("LatestDisposition: %q, %d, %v", disposition, pending, err)
+	}
+	if id, err := store.LatestSnapshotID(); err != nil || id != snapshotID {
+		t.Fatalf("LatestSnapshotID: %q, %v", id, err)
+	}
+	if batches, err := store.Pending(); err != nil || len(batches) != 0 {
+		t.Fatalf("Pending: %v, %v", batches, err)
+	}
+}
+
+func TestPendingDuringPublication(t *testing.T) {
+	dir := t.TempDir()
+	writer, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const rounds = 10
+	var publish sync.WaitGroup
+	publish.Go(func() {
+		for round := 1; round <= rounds; round++ {
+			batch := sampleBatch()
+			batch.Round = round
+			if _, err := writer.Publish(strconv.Itoa(round), batch); err != nil {
+				t.Error(err)
+				return
+			}
+		}
+	})
+	defer publish.Wait()
+
+	lastCount := 0
+	for range rounds {
+		batches, err := reader.Pending()
+		if err != nil || len(batches) < lastCount || len(batches) > rounds {
+			t.Fatalf("Pending: %d batches after seeing %d, %v", len(batches), lastCount, err)
+		}
+		for i, batch := range batches {
+			if batch.Round != i+1 {
+				t.Fatalf("Pending batch %d has round %d, want %d", i, batch.Round, i+1)
+			}
+		}
+		lastCount = len(batches)
+	}
+	publish.Wait()
+	if batches, err := reader.Pending(); err != nil || len(batches) != rounds {
+		t.Fatalf("Pending after publication: %d batches, %v", len(batches), err)
 	}
 }
 

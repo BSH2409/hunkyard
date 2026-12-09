@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -33,6 +32,7 @@ const (
 // edit, so the text was written without them; held rules were already in
 // the context. Samples never leave the machine.
 type gradingSample struct {
+	ID       string `json:"id,omitempty"`
 	At       string `json:"at"`
 	Language string `json:"language"`
 	Path     string `json:"path"`
@@ -210,49 +210,89 @@ func gradedOutcomes(sample gradingSample, answers map[string]string) map[string]
 // consultFunc asks a model one question and returns its final text.
 type consultFunc func(ctx context.Context, prompt string) (string, error)
 
-// gradeQueue grades up to limit queued samples with ask and records the
-// outcomes. Samples whose grading fails stay queued.
 func (s *Store) gradeQueue(ctx context.Context, ask consultFunc, limit int) (map[string]any, error) {
-	samples := s.loadGradingQueue()
+	var result map[string]any
+	err := withFileLock(s.dataPath("grading-queue.jsonl.lock"), true, func() error {
+		var err error
+		result, err = s.gradeSamples(ctx, ask, limit)
+		return err
+	})
+	if lockBusy(err) {
+		return map[string]any{"status": "skipped", "reason": "already_grading"}, nil
+	}
+	return result, err
+}
+
+func (s *Store) gradingSnapshot() ([]gradingSample, error) {
+	var samples []gradingSample
+	err := s.withScoresLock(func() error {
+		samples = s.loadGradingQueue()
+		changed := false
+		for i := range samples {
+			if samples[i].ID == "" {
+				samples[i].ID = randomID()
+				changed = true
+			}
+		}
+		if changed {
+			return s.saveGradingQueue(samples)
+		}
+		return nil
+	})
+	return samples, err
+}
+
+func (s *Store) gradeSamples(ctx context.Context, ask consultFunc, limit int) (map[string]any, error) {
+	samples, err := s.gradingSnapshot()
+	if err != nil {
+		return nil, err
+	}
 	directives := map[string]string{}
 	if current, err := s.loadCurrent(); err == nil && current != nil {
 		for _, r := range current.Rules.rules {
 			directives[textField(r["id"])] = textField(r["directive"])
 		}
 	}
-	graded, rulesGraded := 0, 0
+	rulesGraded := 0
 	details := []map[string]any{}
-	var left []gradingSample
+	processed := map[string]bool{}
 	var failure error
-	for i, sample := range samples {
-		known := func(id string) bool { return directives[id] != "" }
+	known := func(id string) bool { return directives[id] != "" }
+	for _, sample := range samples {
+		if len(details) >= limit {
+			break
+		}
 		sample.Fresh, sample.Held = filterStrings(sample.Fresh, known), filterStrings(sample.Held, known)
-		if graded >= limit || failure != nil {
-			left = append(left, samples[i])
-			continue
+		if len(sample.Fresh)+len(sample.Held) > 0 {
+			text, err := ask(ctx, gradingPrompt(sample, directives))
+			answers := map[string]string{}
+			if err != nil || !decodeAnswer(text, gradingMarker, &answers) {
+				failure = cmp.Or(err, fmt.Errorf("the model's grades could not be read"))
+				break
+			}
+			outcomes := gradedOutcomes(sample, answers)
+			if failure = s.recordRuleOutcomes(sample.Language, outcomes); failure != nil {
+				break
+			}
+			rulesGraded += len(outcomes)
+			details = append(details, map[string]any{"at": sample.At, "path": sample.Path, "language": sample.Language, "outcomes": outcomes})
 		}
-		if len(sample.Fresh)+len(sample.Held) == 0 {
-			continue
-		}
-		text, err := ask(ctx, gradingPrompt(sample, directives))
-		answers := map[string]string{}
-		if err != nil || !decodeAnswer(text, gradingMarker, &answers) {
-			failure = cmp.Or(err, fmt.Errorf("the model's grades could not be read"))
-			left = append(left, samples[i])
-			continue
-		}
-		outcomes := gradedOutcomes(sample, answers)
-		if err := s.recordRuleOutcomes(sample.Language, outcomes); err != nil {
-			return nil, err
-		}
-		graded++
-		rulesGraded += len(outcomes)
-		details = append(details, map[string]any{"at": sample.At, "path": sample.Path, "language": sample.Language, "outcomes": outcomes})
+		processed[sample.ID] = true
 	}
-	if err := s.withScoresLock(func() error { return s.saveGradingQueue(left) }); err != nil {
+	waiting := 0
+	err = s.withScoresLock(func() error {
+		queue := s.loadGradingQueue()
+		left := slices.DeleteFunc(queue, func(sample gradingSample) bool { return processed[sample.ID] })
+		waiting = len(left)
+		if len(left) < len(queue) {
+			return s.saveGradingQueue(left)
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"status": "success", "graded": graded, "rules_graded": rulesGraded, "waiting": len(left), "samples": details}, failure
+	return map[string]any{"status": "success", "graded": len(details), "rules_graded": rulesGraded, "waiting": waiting, "samples": details}, failure
 }
 
 func filterStrings(values []string, keep func(string) bool) []string {
@@ -265,11 +305,11 @@ const maintenanceGradingLimit = 10
 // gradeWaitingSamples grades queued edits as part of maintenance. It is
 // nil when nothing waits, and reports a failure instead of returning it,
 // since grading never fails maintenance.
-func (s *Store) gradeWaitingSamples(ctx context.Context) map[string]any {
+func (s *Store) gradeWaitingSamples(ctx context.Context, adviser config.PreferencesAdviser) map[string]any {
 	if len(s.loadGradingQueue()) == 0 {
 		return nil
 	}
-	result, err := s.Grade(ctx, maintenanceGradingLimit)
+	result, err := s.grade(ctx, adviser, maintenanceGradingLimit)
 	if err != nil {
 		return map[string]any{"status": "failed", "error": err.Error()}
 	}
@@ -279,7 +319,11 @@ func (s *Store) gradeWaitingSamples(ctx context.Context) map[string]any {
 // Grade grades queued edits with the configured adviser.
 func (s *Store) Grade(ctx context.Context, limit int) (map[string]any, error) {
 	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
-	adviser, err := ResolveAdviser(global.PreferencesAdviser, config.AdviserResolve, exec.LookPath)
+	return s.grade(ctx, global.PreferencesAdviser, limit)
+}
+
+func (s *Store) grade(ctx context.Context, setting config.PreferencesAdviser, limit int) (map[string]any, error) {
+	adviser, err := ResolveAdviser(setting, config.AdviserResolve, maintenanceAdviserLookPath)
 	if err != nil {
 		return nil, err
 	}

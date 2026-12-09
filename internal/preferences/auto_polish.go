@@ -24,8 +24,8 @@ const (
 // 3 × polishBatchRules rules.
 var autoPolishMaxCalls = 3
 
-// autoPolishLookPath finds the adviser's CLI; tests replace it.
-var autoPolishLookPath = exec.LookPath
+// maintenanceAdviserLookPath finds the adviser's CLI; tests replace it.
+var maintenanceAdviserLookPath = exec.LookPath
 
 // autoPolishRequest is what maintain --auto asked of auto polish: run now
 // whatever the interval (--polish-now), and review every scope rather than
@@ -44,7 +44,7 @@ func (s *Store) runMaintenanceAndPolish(ctx context.Context, global config.Confi
 	switch status := result["status"]; status {
 	case "success", "no_work", "already_complete":
 		result["polish"] = s.runAutoPolish(ctx, global.PreferencesMaintenance.Polish, global.PreferencesAdviser, request)
-		if grading := s.gradeWaitingSamples(ctx); grading != nil {
+		if grading := s.gradeWaitingSamples(ctx, global.PreferencesAdviser); grading != nil {
 			result["grading"] = grading
 		}
 	default:
@@ -88,7 +88,7 @@ func (s *Store) autoPolishLocked(ctx context.Context, setting config.AutoPolish,
 	run := previous
 	run.LastPolishAt, run.NextPolishAt = now.Format(time.RFC3339), now.Add(setting.Every()).Format(time.RFC3339)
 	run.Outcome, run.ErrorClass, run.Adviser, run.Counts = "", "", "", autoPolishCounts{}
-	adviser, err := ResolveAdviser(adviserSetting, config.AdviserPolish, autoPolishLookPath)
+	adviser, err := ResolveAdviser(adviserSetting, config.AdviserPolish, maintenanceAdviserLookPath)
 	if err != nil {
 		return s.finishAutoPolish(run, start, "skipped", "no_adviser")
 	}

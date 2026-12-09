@@ -24,6 +24,10 @@
     ':host(:not([data-hunkyard-document])) pre[data-file] [data-line-annotation] [data-annotation-content] { width: 100%; left: 0; }' +
     ':host(:not([data-hunkyard-document])) pre[data-file] [data-line-annotation]:not([data-line-annotation="-1,-1"]) [data-annotation-content] {' +
     ' max-width: min(var(--hunkyard-comment-width, var(--content-width, 1040px)), calc(100% - 2 * var(--hunkyard-comment-inset, 16px))); margin-inline: auto; }' +
+    // Inline composers extend over the gutter, which paints above Pierre's default annotation layer.
+    'pre[data-diff] [data-line-annotation]:not([data-line-annotation="-1,-1"]) {' +
+    ' --hunkyard-diff-form-gutter: var(--diffs-column-number-width, var(--hunkyard-number-width, 0px));' +
+    ' --hunkyard-diff-form-max-width: none; position: relative; z-index: 3; }' +
     // Comment rows (file-level and line) sit on the plain code background,
     // not Pierre's context tint. Same selectors Pierre uses to set the
     // variable; --diffs-bg-context-override would also hide the scrollbar

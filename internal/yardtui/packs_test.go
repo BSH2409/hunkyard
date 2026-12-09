@@ -20,6 +20,9 @@ func packInventory() preferences.Inventory {
 		if rule.ID == "r-imported" {
 			inventory.Rules[i].Pack, inventory.Rules[i].PackTitle, inventory.Rules[i].Layer = "shared-backend", "🧱 Backend", "team_pack"
 			inventory.Rules[i].NotDelivered = "displaced_by_personal"
+			inventory.Rules[i].Graded = &preferences.RuleGrades{
+				Useful: 3.5, NotUseful: 2, Ignored: 1, Ranks: []preferences.RuleRank{{Language: "go", Score: 0.6871}},
+			}
 		}
 	}
 	muted := fixtureRule("r-muted", "superseded", "global", "", "api")
@@ -91,7 +94,7 @@ func TestPackActions(t *testing.T) {
 func TestPackRuleDetailAndMenu(t *testing.T) {
 	m, _ := press(NewModel(packInventory()), keys("2 j j j j j j"))
 	screen := strings.Join(plainScreen(m.View(140, 34)), "\n")
-	for _, want := range []string{"layer     team pack", "not sent  a personal rule hides it", "🧱 Backend", "z mute"} {
+	for _, want := range []string{"graded    mattered 3.5 · did not 2 · ignored 1", "base rank go 0.687", "layer     team pack", "not sent  a personal rule hides it", "🧱 Backend", "z mute"} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("pack rule detail lacks %q:\n%s", want, screen)
 		}

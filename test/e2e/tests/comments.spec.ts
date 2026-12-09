@@ -157,9 +157,7 @@ test.describe('Diff Comments', () => {
     }).toEqual(['1:Comment on new code']);
   });
 
-  test('unified mode: comments work on addition lines, and the form width is capped', async ({ page }) => {
-    // Wide enough that an uncapped form would exceed --content-width.
-    await page.setViewportSize({ width: 1800, height: 900 });
+  test('unified mode: comments work on addition lines', async ({ page }) => {
     await loadPage(page);
     await setDiffStyle(page, 'unified');
     const section = await goSection(page);
@@ -169,13 +167,6 @@ test.describe('Diff Comments', () => {
 
     const form = await openLineComment(page, section, 5);
     await expect(form.locator('.comment-form-header')).toHaveText('Comment on Line 5');
-
-    // In unified mode, max-width is var(--content-width), defaulting to 1040px.
-    const formWrapper = section.locator('.comment-form-wrapper');
-    await expect(formWrapper).toBeVisible();
-    const box = await formWrapper.boundingBox();
-    expect(box).toBeTruthy();
-    expect(box!.width).toBeLessThanOrEqual(1050);
 
     await form.locator('textarea').fill('Unified mode comment');
     await form.locator('.btn-primary').click();
