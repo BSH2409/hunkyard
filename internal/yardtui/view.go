@@ -477,9 +477,7 @@ func ruleDetail(rule preferences.InventoryRule, width int) []line {
 	if len(rule.GuardIDs) > 0 {
 		fields = append(fields, field{"guards", strconv.Itoa(len(rule.GuardIDs)), ""})
 	}
-	if rule.Graded != nil {
-		fields = append(fields, field{"graded", rule.Graded.String(), ""})
-	}
+	fields = append(fields, gradingFields(rule.Graded)...)
 	if len(rule.ConflictsWith) > 0 {
 		fields = append(fields, field{"conflicts", strconv.Itoa(len(rule.ConflictsWith)), ""})
 	}
@@ -502,6 +500,17 @@ func ruleDetail(rule preferences.InventoryRule, width int) []line {
 		}
 	}
 	return lines
+}
+
+func gradingFields(graded *preferences.RuleGrades) []field {
+	if graded == nil {
+		return nil
+	}
+	fields := []field{{"graded", graded.String(), ""}}
+	for _, rank := range graded.Ranks {
+		fields = append(fields, field{"base rank", fmt.Sprintf("%s %.3f", rank.Language, rank.Score), ""})
+	}
+	return fields
 }
 
 func plural(count int, noun string) string {

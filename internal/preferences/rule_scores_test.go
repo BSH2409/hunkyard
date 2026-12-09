@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/BSH2409/hunkyard/internal/config"
 )
 
 func TestRuleRankStartsFromAuthorOrderAndFollowsEvidence(t *testing.T) {
@@ -100,6 +102,82 @@ func TestEditsAreSampledGradedAndReorderTheNextEdit(t *testing.T) {
 	if scores.rank(tenth, "go", placed[tenth], s.config.Clock()) <= scores.rank(ninth, "go", placed[ninth], s.config.Clock()) {
 		t.Fatal("a rule graded needed five times does not outrank its untried neighbour")
 	}
+}
+
+func TestGradingKeepsEditsQueuedDuringConsultation(t *testing.T) {
+	s := testStore(t)
+	dir := t.TempDir()
+	writePack(t, dir, "backend", "1.0.0", map[string][]string{"api": {"[x] Return 404 for unknown ids."}})
+	if _, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil {
+		t.Fatal(err)
+	}
+	id := packRuleID("shared-backend", "x")
+	old := gradingSample{Language: "go", Path: "old.go", Text: "x := 1", Fresh: []string{id}}
+	if err := s.saveGradingQueue([]gradingSample{old, old}); err != nil {
+		t.Fatal(err)
+	}
+	result, err := s.gradeQueue(context.Background(), func(ctx context.Context, _ string) (string, error) {
+		s.queueGradingSample(gradingSample{Language: "go", Path: "new.go", Text: "x := 2", Fresh: []string{id}}, 0)
+		overlap, err := s.gradeQueue(ctx, func(context.Context, string) (string, error) {
+			t.Fatal("a second grader reached the adviser")
+			return "", nil
+		}, 1)
+		if err != nil || overlap["reason"] != "already_grading" {
+			t.Fatalf("second grader = %v, error = %v", overlap, err)
+		}
+		return gradingMarker + ` {"` + id + `":"applies_broken"}`, nil
+	}, 1)
+	if err != nil || result["graded"] != 1 || result["waiting"] != 2 {
+		t.Fatalf("grade = %v, error = %v", result, err)
+	}
+	if queue := s.loadGradingQueue(); len(queue) != 2 || queue[0].Path != "old.go" || queue[1].Path != "new.go" {
+		t.Fatalf("grading queue = %+v", queue)
+	}
+}
+
+func TestAutomaticMaintenanceGradesWithoutPendingObservations(t *testing.T) {
+	s := testStore(t)
+	dir := t.TempDir()
+	writeHeaderedPack(t, s, dir, "backend", map[string]string{
+		"go": "---\nsurface: api\ntier: edit\nlanguages: go\n---\n- [x] Return 404 for unknown ids.\n",
+	})
+	if _, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil {
+		t.Fatal(err)
+	}
+	id := packRuleID("shared-backend", "x")
+	s.queueGradingSample(gradingSample{Language: "go", Path: "handler.go", Text: "return 500", Fresh: []string{id}}, 0)
+	prompts := []string{}
+	fakeLookPath(t, "claude")
+	fakeAdvice(t, answering(t, &prompts, gradingMarker+` {"`+id+`":"applies_broken"}`))
+	runner := func(context.Context, []string, []string, string, []byte) ([]byte, error) {
+		t.Fatal("maintenance consulted the adviser with no pending observations")
+		return nil, nil
+	}
+	result, err := s.runMaintenanceAndPolish(context.Background(), config.Config{
+		PreferencesMaintenance: config.PreferencesMaintenance{Host: "claude"}, PreferencesAdviser: claudeSet,
+	}, false, runner, autoPolishRequest{})
+	grading, _ := result["grading"].(map[string]any)
+	if err != nil || result["status"] != "no_work" || grading["graded"] != 1 || len(prompts) != 1 {
+		t.Fatalf("maintenance = %v, error = %v, adviser calls = %d", result, err, len(prompts))
+	}
+	inventory, err := s.Inventory("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range inventory.Rules {
+		if item.ID == id {
+			if item.Graded == nil || item.Graded.Useful != 1 {
+				t.Fatalf("graded rule = %+v", item.Graded)
+			}
+			placement := s.loadPackRegistry().placements()[id]
+			want := s.loadRuleScores().rank(id, "go", placement, s.config.Clock())
+			if ranks := item.Graded.Ranks; len(ranks) != 1 || ranks[0] != (RuleRank{Language: "go", Score: want}) {
+				t.Fatalf("ranking scores = %+v, want go %v", ranks, want)
+			}
+			return
+		}
+	}
+	t.Fatal("graded rule is missing from the inventory")
 }
 
 func TestFailedGradingKeepsTheSample(t *testing.T) {

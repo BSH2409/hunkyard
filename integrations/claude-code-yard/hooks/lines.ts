@@ -240,6 +240,13 @@ function ruleDetail(rule: InventoryRule, width: number): Drawn[] {
     ['status', status.join(', ')],
   ]
   if (rule.guard_ids.length > 0) fields.push(['guards', String(rule.guard_ids.length)])
+  if (rule.graded) {
+    const { useful, not_useful, ignored, ranks } = rule.graded
+    const count = (value: number) => Number(value.toPrecision(3))
+    const evidence = `mattered ${count(useful)} · did not ${count(not_useful)}`
+    fields.push(['graded', ignored > 0 ? `${evidence} · ignored ${count(ignored)}` : evidence])
+    for (const { language, score } of ranks ?? []) fields.push(['base rank', `${language} ${score.toFixed(3)}`])
+  }
   if (rule.conflicts_with.length > 0) fields.push(['conflicts', String(rule.conflicts_with.length)])
   if (rule.layer) fields.push(['layer', layerName(rule.layer)])
   if (rule.not_delivered) fields.push(['not sent', NOT_DELIVERED_TEXT[rule.not_delivered] ?? rule.not_delivered])

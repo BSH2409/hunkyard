@@ -49,7 +49,12 @@ export type InventoryRule = {
 }
 
 /** A rule's graded evidence summed over every kind of file. */
-export type RuleGrades = { useful: number; not_useful: number; ignored: number }
+export type RuleGrades = {
+  useful: number
+  not_useful: number
+  ignored: number
+  ranks?: { language: string; score: number }[]
+}
 
 /** One installed pack. */
 export type InventoryPack = {

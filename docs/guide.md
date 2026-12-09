@@ -360,12 +360,14 @@ More pack rules can match an edit than fit. Each pack rule has a score per langu
 
 A rule also borrows from the other rules of its pack file: when a file's rules seldom apply to a kind of code, its untried rules start lower too. Rules with little evidence get a small bonus, so untried rules get their turn. Evidence counts half after 60 days.
 
-Hunkyard keeps every third edit that loaded pack rules as a sample: the text written, a short piece of existing code beside it (so a rule that defers to the repository's style can be judged) and the rules that bear on it, at most 40 samples of 4,000 characters, with nothing the privacy filter rejects. Samples and scores stay on your machine. Grade the samples with the model set in `preferences_adviser`:
+Hunkyard keeps every third edit that loaded pack rules as a sample: the text written, a short piece of existing code beside it (so a rule that defers to the repository's style can be judged) and the rules that bear on it, at most 40 samples of 4,000 characters, with nothing the privacy filter rejects. Hunkyard stores the queue and scores locally. Grading sends the sampled excerpts and relevant rules to the model set in `preferences_adviser`:
 
 ```bash
 hunkyard preferences pack grade --limit 10 --json
 hunkyard preferences pack scores --json
 ```
+
+Configured automatic maintenance also grades up to 10 queued edits per run, including runs with no new observations. Rule details in the terminal and Claude sidebar Yards show the graded evidence and the base rank by language. An individual edit can change the ordering when a pack rule’s code signals match.
 
 #### How a pack presents itself
 
