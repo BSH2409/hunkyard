@@ -43,21 +43,30 @@ func (s *Store) hookCommand(host, event string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return binary + " preferences hook --event " + event + " --host " + host + " --root " + shellQuote(s.config.Root), nil
+	command := binary + " preferences hook --event " + event + " --host " + host + " --root " + shellQuote(s.config.Root)
+	if event == "PreToolUse" {
+		command += " --confirm-edits"
+	}
+	return command, nil
 }
 
 // hookEvent is one Hunkyard handler: name is the host's settings event,
 // handler the --event it runs (defaults to name), host limits it to one host.
 type hookEvent struct {
 	name, handler, host, matcher, statusMessage string
-	emitsContext, asyncRewake                   bool
+	emitsContext, asyncRewake, async            bool
 	timeout                                     int
 }
+
+const editAndShellTools = "Bash|shell|exec_command|Edit|Write|MultiEdit|apply_patch"
 
 var hookEvents = []hookEvent{
 	{name: "SessionStart", statusMessage: loadingMessages[0], emitsContext: true},
 	{name: "UserPromptSubmit", statusMessage: loadingMessages[0], emitsContext: true},
-	{name: "PreToolUse", matcher: "Bash|shell|exec_command|Edit|Write|MultiEdit|apply_patch", statusMessage: "Checking your preferences"},
+	{name: "PreToolUse", matcher: editAndShellTools, statusMessage: "Checking your preferences"},
+	{name: "SubagentStart", statusMessage: loadingMessages[0], emitsContext: true},
+	{name: "PostToolUse", matcher: editAndShellTools, statusMessage: "Recording the tool outcome"},
+	{name: "PostToolUseFailure", host: "claude", matcher: editAndShellTools, statusMessage: "Recording the tool outcome"},
 	{name: "Stop", statusMessage: "Reviewing against your preferences"},
 	{name: "Interrupt", host: "codex", statusMessage: capturingMessages[2]},
 	{name: "Stop", handler: "ReviewWake", host: "claude", statusMessage: reviewWaitingMessages[1], asyncRewake: true, timeout: reviewWakeTimeout},
@@ -76,6 +85,9 @@ func hookEventsFor(host string) []hookEvent {
 		if event.host == "" || event.host == host {
 			events = append(events, event)
 		}
+	}
+	if host == "codex" && modelRequestTelemetryEnabled() {
+		events = append(events, hookEvent{name: "PostModelRequest", async: true, statusMessage: "Recording model usage"})
 	}
 	return events
 }
@@ -129,8 +141,9 @@ func (s *Store) installHook(host string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	events := hookEventsFor(host)
 	commands := map[string]any{}
-	for _, event := range hookEventsFor(host) {
+	for _, event := range events {
 		command, err := s.hookCommand(host, event.handlerName())
 		if err != nil {
 			return nil, err
@@ -187,7 +200,7 @@ func (s *Store) installHook(host string) (map[string]any, error) {
 			}
 			hooks[name] = retained
 		}
-		for _, event := range hookEventsFor(host) {
+		for _, event := range events {
 			timeout := event.timeout
 			if timeout == 0 {
 				timeout = 5
@@ -195,6 +208,9 @@ func (s *Store) installHook(host string) (map[string]any, error) {
 			handler := map[string]any{"type": "command", "command": commands[event.handlerName()], "timeout": timeout, "statusMessage": event.statusMessage}
 			if host == "codex" && event.emitsContext {
 				handler["additionalContextLimit"] = 1500
+			}
+			if event.async {
+				handler["async"] = true
 			}
 			if event.asyncRewake {
 				handler["asyncRewake"] = true

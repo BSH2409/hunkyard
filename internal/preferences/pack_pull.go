@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/telemetry"
@@ -44,7 +45,7 @@ func pulledByAgent(r rule, placed map[string]packPlacement) bool {
 // packIndex is the session-start text that lists the packs whose
 // prompt-time rules the agent reads on demand, with the command to read
 // them. It is empty when rules are pushed.
-func (s *Store) packIndex() string {
+func (s *Store) packIndex(repo, cwd string) string {
 	if packPromptDelivery() != packPromptPull {
 		return ""
 	}
@@ -55,15 +56,21 @@ func (s *Store) packIndex() string {
 	}
 	sort.Strings(names)
 	var lines []string
+	place := sync.OnceValue(func() workingPlace { return workingPlaceFor(cwd) })
 	for _, name := range names {
 		entry := registry.Packs[name]
+		if !entry.appliesAt(repo, place) {
+			continue
+		}
 		topics := []string{}
 		for _, file := range entry.Files {
-			if file.Tier == packTierPrompt && len(file.Rules) > 0 {
+			if file.Tier == packTierPrompt && slices.ContainsFunc(file.Rules, func(id string) bool {
+				return !slices.Contains(entry.Muted, id)
+			}) {
 				topics = append(topics, strings.TrimSuffix(strings.TrimPrefix(file.Name, "reference/"), ".md"))
 			}
 		}
-		if len(topics) == 0 || entry.Disabled {
+		if len(topics) == 0 {
 			continue
 		}
 		lines = append(lines, fmt.Sprintf("- %s (%s): %s", name, strings.TrimSpace(entry.Emoji+" "+entry.Title), strings.Join(topics, ", ")))
@@ -107,6 +114,7 @@ func (s *Store) workflowPackHints(prompt, repo, cwd string) string {
 	var commands []string
 	var registry packRegistry
 	hintCounts := map[string]int{}
+	place := sync.OnceValue(func() workingPlace { return workingPlaceFor(cwd) })
 	for _, workflow := range workflowPackTopics {
 		if !workflow.pattern.MatchString(prompt) {
 			continue
@@ -118,7 +126,7 @@ func (s *Store) workflowPackHints(prompt, repo, cwd string) string {
 			registry = s.loadPackRegistry()
 		}
 		entry, ok := registry.Packs[workflow.pack]
-		if !ok || !entry.hasPromptTopic(workflow.topic, repo, cwd) {
+		if !ok || !entry.hasPromptTopic(workflow.topic, repo, place) {
 			continue
 		}
 		commands = append(commands, "- `"+s.packShowCommand(workflow.pack+" --topic "+workflow.topic)+"`")
@@ -138,17 +146,19 @@ func (s *Store) workflowPackHints(prompt, repo, cwd string) string {
 	return "Pack topics for this request:\n" + strings.Join(commands, "\n") + "\n"
 }
 
-func (entry packEntry) hasPromptTopic(topic, repo, cwd string) bool {
+func (entry packEntry) appliesAt(repo string, place func() workingPlace) bool {
 	if entry.Disabled || entry.Scope == "repository" && entry.RepoKey != repo {
 		return false
 	}
-	if len(entry.Reach) > 0 {
-		place := workingPlaceFor(cwd)
-		if !slices.ContainsFunc(entry.Reach, func(reach packReach) bool { return reach.covers(place) }) {
-			return false
-		}
+	if len(entry.Reach) == 0 {
+		return true
 	}
-	return slices.ContainsFunc(entry.Files, func(file packFile) bool {
+	location := place()
+	return slices.ContainsFunc(entry.Reach, func(reach packReach) bool { return reach.covers(location) })
+}
+
+func (entry packEntry) hasPromptTopic(topic, repo string, place func() workingPlace) bool {
+	return entry.appliesAt(repo, place) && slices.ContainsFunc(entry.Files, func(file packFile) bool {
 		return file.Tier == packTierPrompt && file.Name == "reference/"+topic+".md" &&
 			slices.ContainsFunc(file.Rules, func(id string) bool { return !slices.Contains(entry.Muted, id) })
 	})

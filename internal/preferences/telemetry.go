@@ -84,7 +84,7 @@ func telemetryHost(host string) string {
 // telemetryHookEvent keeps the event to the names the dispatcher handles.
 func telemetryHookEvent(event string) string {
 	switch event {
-	case "SessionStart", "UserPromptSubmit", "PreToolUse", "Stop", "Interrupt", "ReviewWake":
+	case "SessionStart", "SubagentStart", "UserPromptSubmit", "PreToolUse", "Stop", "Interrupt", "ReviewWake":
 		return event
 	}
 	return "other"

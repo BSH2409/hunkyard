@@ -183,12 +183,17 @@ func TestAutomaticMaintenanceGradesWithoutPendingObservations(t *testing.T) {
 func TestFailedGradingKeepsTheSample(t *testing.T) {
 	s := testStore(t)
 	sample := gradingSample{Language: "go", Path: "a.go", Text: "x := 1", Fresh: []string{"rule_x"}}
-	s.queueGradingSample(sample, 0)
-	s.queueGradingSample(sample, 1)
+	queueEdit := func(sample gradingSample, turn int) {
+		if sample, ok := s.prepareGradingSample(sample, turn); ok {
+			s.queueGradingSample(sample)
+		}
+	}
+	queueEdit(sample, 0)
+	queueEdit(sample, 1)
 	if len(s.loadGradingQueue()) != 1 {
 		t.Fatalf("queue after one sampled and one skipped edit = %d", len(s.loadGradingQueue()))
 	}
-	s.queueGradingSample(gradingSample{Language: "go", Text: "password = \"hunter2hunter2\"", Fresh: []string{"rule_x"}}, 0)
+	queueEdit(gradingSample{Language: "go", Text: "password = \"hunter2hunter2\"", Fresh: []string{"rule_x"}}, 0)
 	if queue := s.loadGradingQueue(); len(queue) != 1 {
 		t.Fatalf("text with a secret was queued: %+v", queue)
 	}

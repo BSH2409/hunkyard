@@ -164,7 +164,9 @@ hunkyard preferences install-cron --json
 
 - `SessionStart` loads your core preferences once, with a health line when maintenance is due or failed, and says when a Hunkyard review this session launched has published feedback waiting.
 - `UserPromptSubmit` adds rules relevant to what you typed and keeps them for the rest of the session. The first prompt after you interrupt the agent (Codex `Interrupt`, or Claude's "interrupted by user" and rejected tool calls) is recorded as a correction.
-- `PreToolUse` checks `git commit` and `git push` against your guards, and when the agent edits a file it adds the rules for that file's area (for example Ruby, migrations, jobs, frontend) once per session.
+- `SubagentStart` loads applicable core rules in the child’s context. In pull mode, known planner, reviewer, and investigation roles receive a relevant topic when installed. Other roles receive the applicable topic index.
+- `PreToolUse` checks `git commit` and `git push` against your guards and adds rules for the files an agent is about to edit. Rule delivery is tracked separately for the parent and its subagents.
+- `PostToolUse` pairs sampled edits with the tool result before they enter the grading queue. Claude Code also uses `PostToolUseFailure`. With telemetry enabled, these hooks count edit and recognized verification-command outcomes. A tool response without a recognizable status is counted as unknown.
 - `Stop` delivers any review batch published while the agent worked, then runs mechanical checks on lines added this turn, including new untracked files. On Claude, a background `asyncRewake` handler also waits up to an hour for your next publication and wakes Claude when you publish. Inspect and trust the commands through the host's normal `/hooks` UI. Installers replace earlier Hunkyard hooks, preserve unrelated settings, back up changed configuration, and roll back failed writes. Infrastructure failures in a hook are advisory and never block the host. On Claude, install also adds Hunkyard spinner verbs and tips to your own and offers `hunkyard preferences statusline` as the status line when none is set.
 
 How often a rule is sent is the global setting `preferences_delivery`:
@@ -596,7 +598,7 @@ Telemetry is off by default. When you turn it on, every Hunkyard process on your
 **What is recorded.** Counts, durations, versions and fixed names:
 
 - Commands: the subcommand (`preferences list`) and the names of the flags used, from Hunkyard's own list of flags (anything else on the command line is dropped), when it started and, for short commands, how long it took and its exit code. Flag values are never recorded.
-- Preference hooks (SessionStart, UserPromptSubmit, PreToolUse, Stop and the others): how long each took and whether it succeeded.
+- Preference hooks such as SessionStart, SubagentStart, UserPromptSubmit, PreToolUse, and Stop record their duration and outcome. Post-tool events count edit and verification-tool results. With model-request telemetry enabled, Codex also records attempt outcomes and provider-reported token counters when available.
 - Rule delivery: how many rules and estimated tokens each delivery sent, by layer and by pack, and how many eligible rules were left out. Pack topic hints and explicit pack reads have separate counts. Reads include whole-pack or topic scope and a hashed session when the host provides one.
 - Captures, guard checks, maintenance and polish runs, pack actions (`install`, `kit_install`, `update` and `remove`), update checks, and review rounds and feedback waits (round number, file and comment counts, durations).
 - Errors, as a short fixed class such as `store_locked`, never the error text.
@@ -615,9 +617,11 @@ hunkyard telemetry status    # recording status and stored files (--json for scr
 hunkyard telemetry summary --days 7  # aggregate local events, delivery, and pack reads as JSON
 ```
 
-The setting is global config only; a project `.hunkyard.config.json` cannot turn it on. `HUNKYARD_TELEMETRY=1` or `0` overrides the config. A running review daemon notices `off` within a few seconds.
+The setting is global config only. `HUNKYARD_TELEMETRY=1` or `0` overrides the config. A running review daemon notices `off` within a few seconds.
 
-**Reading usage.** The summary counts pack suggestions, rule deliveries, whole-pack and topic reads, and reads with session attribution. Older reads appear under unknown scope. A suggestion records that Hunkyard offered a topic. A read records that the topic or pack was opened. Rule adherence requires separate evidence.
+To collect Codex model-attempt counts, enable telemetry and set `"telemetry_model_requests": true` in `~/.hunkyard.config.json`. Rerun `hunkyard preferences install-hook --host codex --json` and review the new handler in Codex. A Codex version with `PostModelRequest` support is required. Changing the setting back to `false` stops model-attempt recording, and reinstalling removes the handler.
+
+**Reading usage.** The summary counts pack suggestions, rule deliveries, whole-pack and topic reads, and reads with session attribution. It also totals tool outcomes by category and model-attempt outcomes and token counters when those events are present. Older reads appear under unknown scope. A suggestion records that Hunkyard offered a topic. A read records that the topic or pack was opened. Rule adherence requires separate evidence.
 
 **Sharing it.** `hunkyard telemetry export [--out FILE] [--days N]` writes a `.tar.gz` of the event files (the last `N` days with `--days`) plus the same aggregates in `summary.json`, and prints its path. Look inside before you send it.
 
