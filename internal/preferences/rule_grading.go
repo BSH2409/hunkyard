@@ -109,22 +109,26 @@ func gradingInterval() int {
 	return gradingSampleEvery
 }
 
-// queueGradingSample keeps every gradingSampleEvery-th edit that loaded
-// pack rules. Text the privacy filter rejects is not kept.
-func (s *Store) queueGradingSample(sample gradingSample, turn int) {
+// prepareGradingSample samples edits and filters their text before either
+// the pending-edit state or the grading queue can retain it.
+func (s *Store) prepareGradingSample(sample gradingSample, turn int) (gradingSample, bool) {
 	if len(sample.Fresh)+len(sample.Held) == 0 || sample.Text == "" || turn%gradingInterval() != 0 {
-		return
+		return gradingSample{}, false
 	}
 	if utf8.RuneCountInString(sample.Text) > gradingExcerptRunes {
 		sample.Text = string([]rune(sample.Text)[:gradingExcerptRunes])
 	}
 	if privacy := sanitize(sample.Text); !privacy.Accepted {
-		return
+		return gradingSample{}, false
 	}
 	if privacy := sanitize(sample.Nearby); !privacy.Accepted {
 		sample.Nearby = ""
 	}
 	sample.At = s.config.Clock().UTC().Format(time.RFC3339)
+	return sample, true
+}
+
+func (s *Store) queueGradingSample(sample gradingSample) {
 	_ = s.withScoresLock(func() error {
 		samples := append(s.loadGradingQueue(), sample)
 		if extra := len(samples) - gradingQueueLimit; extra > 0 {

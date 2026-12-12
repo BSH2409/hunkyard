@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/config"
@@ -47,7 +48,7 @@ func packPromptDeliveryConfig() (string, []string) {
 // packIndex is the session-start text that lists the packs whose
 // prompt-time rules the agent reads on demand, with the command to read
 // them. It is empty when rules are pushed.
-func (s *Store) packIndex() string {
+func (s *Store) packIndex(repo, cwd string) string {
 	if packPromptDelivery() != packPromptPull {
 		return ""
 	}
@@ -58,15 +59,21 @@ func (s *Store) packIndex() string {
 	}
 	sort.Strings(names)
 	var lines []string
+	place := sync.OnceValue(func() workingPlace { return workingPlaceFor(cwd) })
 	for _, name := range names {
 		entry := registry.Packs[name]
+		if entry.packScopeBlock(repo, place) != "" {
+			continue
+		}
 		topics := []string{}
 		for _, file := range entry.Files {
-			if file.Tier == packTierPrompt && len(file.Rules) > 0 {
+			if file.Tier == packTierPrompt && slices.ContainsFunc(file.Rules, func(id string) bool {
+				return !slices.Contains(entry.Muted, id)
+			}) {
 				topics = append(topics, strings.TrimSuffix(strings.TrimPrefix(file.Name, "reference/"), ".md"))
 			}
 		}
-		if len(topics) == 0 || entry.Disabled {
+		if len(topics) == 0 {
 			continue
 		}
 		lines = append(lines, fmt.Sprintf("- %s (%s): %s", name, strings.TrimSpace(entry.Emoji+" "+entry.Title), strings.Join(topics, ", ")))
@@ -126,6 +133,7 @@ func (s *Store) evaluatePackHints(prompt, repo, cwd, mode string, measure bool) 
 
 	var commands []string
 	var registry packRegistry
+	place := sync.OnceValue(func() workingPlace { return workingPlaceFor(cwd) })
 	if measure {
 		decision.reasons = map[string]int{}
 		decision.packs = map[string]int{}
@@ -147,7 +155,7 @@ func (s *Store) evaluatePackHints(prompt, repo, cwd, mode string, measure bool) 
 		entry, ok := registry.Packs[workflow.pack]
 		reason := "pack_missing"
 		if ok {
-			reason = entry.promptTopicBlock(workflow.topic, repo, cwd)
+			reason = entry.promptTopicBlock(workflow.topic, repo, place)
 		}
 		if reason != "" {
 			decision.outcome = "blocked"
@@ -186,7 +194,7 @@ func (decision packHintDecision) record(mode, turnID string, state sessionState,
 	telemetry.Record("pack_hint_decision", fields)
 }
 
-func (entry packEntry) promptTopicBlock(topic, repo, cwd string) string {
+func (entry packEntry) packScopeBlock(repo string, place func() workingPlace) string {
 	if entry.Disabled {
 		return "pack_disabled"
 	}
@@ -194,10 +202,17 @@ func (entry packEntry) promptTopicBlock(topic, repo, cwd string) string {
 		return "repository_scope"
 	}
 	if len(entry.Reach) > 0 {
-		place := workingPlaceFor(cwd)
-		if !slices.ContainsFunc(entry.Reach, func(reach packReach) bool { return reach.covers(place) }) {
+		location := place()
+		if !slices.ContainsFunc(entry.Reach, func(reach packReach) bool { return reach.covers(location) }) {
 			return "outside_reach"
 		}
+	}
+	return ""
+}
+
+func (entry packEntry) promptTopicBlock(topic, repo string, place func() workingPlace) string {
+	if reason := entry.packScopeBlock(repo, place); reason != "" {
+		return reason
 	}
 	for _, file := range entry.Files {
 		if file.Tier == packTierPrompt && file.Name == "reference/"+topic+".md" {

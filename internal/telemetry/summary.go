@@ -24,6 +24,8 @@ type UsageSummary struct {
 	Packs             map[string]*packUsage       `json:"packs"`
 	PackHintDecisions map[string]int              `json:"pack_hint_decisions,omitempty"`
 	PackHintBlocks    map[string]int              `json:"pack_hint_blocks,omitempty"`
+	ToolResults       map[string]map[string]int   `json:"tool_results,omitempty"`
+	ModelRequests     *modelRequestUsage          `json:"model_requests,omitempty"`
 	PackShadow        map[string]*packShadowUsage `json:"pack_shadow,omitempty"`
 }
 
@@ -34,6 +36,12 @@ type deliveryUsage struct {
 	EstimatedTokens int `json:"estimated_tokens"`
 	WithOmissions   int `json:"with_omissions"`
 	OmittedRules    int `json:"omitted_rules"`
+}
+
+type modelRequestUsage struct {
+	Outcomes       map[string]int   `json:"outcomes"`
+	WithTokenUsage int              `json:"with_token_usage"`
+	Tokens         map[string]int64 `json:"tokens,omitempty"`
 }
 
 type packUsage struct {
@@ -114,17 +122,19 @@ func (s *UsageSummary) addFile(name string, data []byte) error {
 func (s *UsageSummary) addEvent(line []byte) {
 	var event struct {
 		packShadowObservation
-		Outcome    string         `json:"outcome"`
-		HintBlocks map[string]int `json:"blocked_candidates"`
-		Kind       string         `json:"kind"`
-		Trigger    string         `json:"trigger"`
-		Rules      int            `json:"rules"`
-		Tokens     int            `json:"tokens"`
-		Omitted    int            `json:"omitted"`
-		Session    string         `json:"session"`
-		Scope      string         `json:"pack_read_scope"`
-		Topic      string         `json:"pack_topic"`
-		Hints      map[string]int `json:"packs"`
+		Kind       string           `json:"kind"`
+		Trigger    string           `json:"trigger"`
+		Rules      int              `json:"rules"`
+		Tokens     int              `json:"tokens"`
+		Omitted    int              `json:"omitted"`
+		Session    string           `json:"session"`
+		Scope      string           `json:"pack_read_scope"`
+		Topic      string           `json:"pack_topic"`
+		Category   string           `json:"category"`
+		Outcome    string           `json:"outcome"`
+		TokenUsage map[string]int64 `json:"token_usage"`
+		Hints      map[string]int   `json:"packs"`
+		HintBlocks map[string]int   `json:"blocked_candidates"`
 		ByPack     map[string]struct {
 			Rules  int `json:"rules"`
 			Tokens int `json:"tokens"`
@@ -134,15 +144,20 @@ func (s *UsageSummary) addEvent(line []byte) {
 		return
 	}
 	s.Counts[event.Kind]++
-	if event.Kind == "pack_shadow" {
+	switch event.Kind {
+	case "tool_result":
+		s.countToolResult(event.Category, event.Outcome)
+		return
+	case "model_request":
+		s.countModelRequest(event.Outcome, event.TokenUsage)
+		return
+	case "pack_shadow":
 		s.countPackShadow(event.packShadowObservation)
 		return
-	}
-	if event.Kind == "pack_hint_decision" {
+	case "pack_hint_decision":
 		s.countPackHintDecision(event.Outcome, event.HintBlocks)
 		return
-	}
-	if event.Kind == "pack_hint" {
+	case "pack_hint":
 		for name, count := range event.Hints {
 			s.pack(name).Suggested += count
 		}
@@ -174,7 +189,6 @@ func (s *UsageSummary) addEvent(line []byte) {
 			pack.recordRead(event.Scope, event.Topic, event.Session != "")
 		}
 	}
-
 }
 
 type packShadowObservation struct {
@@ -262,4 +276,34 @@ func (s *UsageSummary) pack(name string) *packUsage {
 		s.Packs[name] = &packUsage{}
 	}
 	return s.Packs[name]
+}
+
+func (s *UsageSummary) countToolResult(category, outcome string) {
+	if category == "" || outcome == "" {
+		return
+	}
+	if s.ToolResults == nil {
+		s.ToolResults = map[string]map[string]int{}
+	}
+	if s.ToolResults[category] == nil {
+		s.ToolResults[category] = map[string]int{}
+	}
+	s.ToolResults[category][outcome]++
+}
+
+func (s *UsageSummary) countModelRequest(outcome string, tokens map[string]int64) {
+	if outcome == "" {
+		return
+	}
+	if s.ModelRequests == nil {
+		s.ModelRequests = &modelRequestUsage{Outcomes: map[string]int{}, Tokens: map[string]int64{}}
+	}
+	s.ModelRequests.Outcomes[outcome]++
+	if len(tokens) == 0 {
+		return
+	}
+	s.ModelRequests.WithTokenUsage++
+	for key, count := range tokens {
+		s.ModelRequests.Tokens[key] += count
+	}
 }

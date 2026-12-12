@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.2.3 — 2026-12-12
+
+### Preferences
+
+- Subagents receive applicable core rules and can get a focused pack topic based on their role. Edit rule delivery tracks each subagent's context separately.
+- Current preference hooks check the tool outcome before adding a sampled edit to the grading queue. Pack indexes respect repository scope, reach, and muted topics.
+
+### Telemetry
+
+- Opt-in local telemetry reports outcomes for edits and recognized verification commands. Codex model-attempt outcomes and token counts require the separate global `telemetry_model_requests` setting.
+- Run `hunkyard preferences install-hook --host codex --json` or use `--host claude` to add the handlers to the corresponding host. Review the updated hooks in the host before trusting them.
+
 ## v2.2.2 — 2026-12-12
 
 ### Telemetry
