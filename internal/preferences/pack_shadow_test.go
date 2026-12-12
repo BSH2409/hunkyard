@@ -59,6 +59,12 @@ func TestPackShadowLeavesLivePromptDeliveryAndStateIntact(t *testing.T) {
 						event["shadow_mode"] == packPromptPush && event["shadow_pack_rules"] != float64(1) {
 						t.Fatalf("expected real analysis of shadow mode: %v", event)
 					}
+					if event["shadow_mode"] == packPromptPush {
+						refs, _ := event["shadow_rule_refs"].([]any)
+						if len(refs) != 1 || len(textField(refs[0])) != 12 {
+							t.Fatalf("expected a hashed rule reference: %v", event)
+						}
+					}
 					if event["control"] == true && (event["added_rules"] != float64(0) || event["removed_rules"] != float64(0)) {
 						t.Fatalf("same-mode comparison changed selection: %v", event)
 					}

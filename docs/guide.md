@@ -662,7 +662,9 @@ binary, run its `preferences install-hook` command for that same profile.
 The `pack_shadow` summary groups comparisons by live mode and observed
 mode. Each comparison uses the current live turn's held rules, matcher,
 and budget. It reports hypothetical hints, added and removed rules, and
-estimated rule and hint payloads. Startup, edit delivery and compaction
+estimated rule and hint payloads. Raw local comparison events include up
+to 20 hashed prompt-tier rule IDs per mode for auditing. Startup, edit
+delivery and compaction
 recovery are outside the comparison. A shadow has no independent history,
 and only live deliveries can affect the agent's subsequent decisions.
 
