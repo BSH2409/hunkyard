@@ -61,7 +61,8 @@ type selectionOptions struct {
 	// budget is the token bound; zero means promptBudgetTokens.
 	budget int
 	// placed orders pack rules by their file and author's order.
-	placed map[string]packPlacement
+	placed   map[string]packPlacement
+	packMode string
 }
 
 var personaSurfacePatterns = map[string]*regexp.Regexp{
@@ -344,7 +345,7 @@ func (s *Store) SelectPersona(prompt, cwd, repoKey string) (Selection, error) {
 		rules = s.reachableRules(current.Rules.rules, cwd)
 	}
 	placed := s.loadPackRegistry().placements()
-	return selectPersona(promptRules(rules, placed), prompt, repoKey, selectionOptions{placed: placed}), nil
+	return selectPersona(promptRules(rules, placed, packPromptDelivery()), prompt, repoKey, selectionOptions{placed: placed}), nil
 }
 
 // selectCore picks the always-on rules loaded once per session: in-scope

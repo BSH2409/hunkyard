@@ -285,18 +285,21 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 	var shown []rule
 	var selection Selection
 	var selectionErr error
+	var rules []rule
+	var query string
+	packMode, shadowModes := packPromptDeliveryConfig()
+	options := selectionOptions{packMode: packMode}
 	overflow := ""
 	if !isTrivialPrompt(authored) {
 		turned = true
 		state.Turn++
-		query := authored + " " + context.PreviousUserRequest
-		var rules []rule
+		query = authored + " " + context.PreviousUserRequest
 		var picked Selection
-		options := selectionOptions{}
 		if ranked {
-			options = selectionOptions{held: state.isPresent, budget: rankedPromptBudgetTokens}
+			options.held, options.budget = state.isPresent, rankedPromptBudgetTokens
 		}
-		rules, picked, selectionErr = s.promptPick(query, repo, textField(payload["cwd"]), options)
+		options.placed = s.loadPackRegistry().placements()
+		rules, picked, selectionErr = s.promptPick(query, repo, cwd, options)
 		if ranked {
 			selection = deltaSelection(picked, state, query)
 			overflow = overflowNotice(picked.OmittedCount, picked.omittedSurfaces)
@@ -310,6 +313,18 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		}
 		shown = selection.rules
 		health["emitted_tokens"] = selection.EstimatedTokens
+	}
+	measureHints := telemetry.Enabled()
+	hintStarted := time.Now()
+	hints := s.evaluatePackHints(authored, repo, cwd, packMode, measureHints)
+	turnID := textField(payload["turn_id"])
+	if measureHints {
+		hints.record(packMode, turnID, state, hintStarted)
+		if selectionErr == nil {
+			for _, shadowMode := range shadowModes {
+				s.recordPackShadow(authored, repo, cwd, turnID, state, options, rules, query, selection, hints, shadowMode)
+			}
+		}
 	}
 	if len(recovered) > 0 {
 		selection = restoredSelection(recovered, selection)
@@ -335,13 +350,6 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		health["omitted_rule_count"] = selection.OmittedCount
 		state.InjectedRuleIDs = append(state.InjectedRuleIDs, selection.RuleIDs...)
 		state.noteLoads(selection.Reasons)
-	}
-	measureHints := telemetry.Enabled()
-	packMode := packPromptDelivery()
-	hintStarted := time.Now()
-	hints := s.evaluatePackHints(authored, repo, cwd, packMode, measureHints)
-	if measureHints {
-		hints.record(packMode, textField(payload["turn_id"]), state, hintStarted)
 	}
 	if hints.text != "" {
 		context := selection.Text + overflow
@@ -658,16 +666,22 @@ func (s *Store) promptPick(query, repo, cwd string, options selectionOptions) ([
 	if err != nil || current == nil {
 		return nil, Selection{}, err
 	}
-	options.placed = s.loadPackRegistry().placements()
+	if options.placed == nil {
+		options.placed = s.loadPackRegistry().placements()
+	}
+	if options.packMode == "" {
+		options.packMode = packPromptDelivery()
+	}
 	rules := s.reachableRules(current.Rules.rules, cwd)
-	return rules, selectPersona(promptRules(rules, options.placed), query, repo, options), nil
+	return rules, selectPersona(promptRules(rules, options.placed, options.packMode), query, repo, options), nil
 }
 
 // promptRules leaves out the pack rules that load on edits only: a prompt
 // about a topic does not bring in a pack file declared for editing.
-func promptRules(rules []rule, placed map[string]packPlacement) []rule {
+func promptRules(rules []rule, placed map[string]packPlacement, mode string) []rule {
 	return slices.DeleteFunc(slices.Clone(rules), func(r rule) bool {
-		return placed[textField(r["id"])].file.Tier == packTierEdit || pulledByAgent(r, placed)
+		tier := placed[textField(r["id"])].file.Tier
+		return tier == packTierEdit || tier == packTierPrompt && mode == packPromptPull && r["origin"] == "team_pack"
 	})
 }
 

@@ -2,6 +2,7 @@ package config
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -70,5 +71,25 @@ func TestPreferencesPackDelivery(t *testing.T) {
 	writeAuditConfig(t, filepath.Join(projectDir, ".hunkyard.config.json"), `{"preferences_pack_delivery": "pull"}`)
 	if got := LoadConfig(projectDir).PreferencesPackDelivery; got != "push" {
 		t.Fatalf("project config changed preferences_pack_delivery to %q", got)
+	}
+}
+
+func TestPreferencesPackShadowIsGlobalOnly(t *testing.T) {
+	for _, tc := range []struct {
+		raw  string
+		want []string
+	}{
+		{`{}`, nil},
+		{`{"preferences_pack_shadow":["pull"]}`, []string{"pull"}},
+		{`{"preferences_pack_shadow":["push"]}`, []string{"push"}},
+		{`{"preferences_pack_shadow":["pull","push","pull"]}`, []string{"pull", "push"}},
+	} {
+		homeDir, projectDir := t.TempDir(), t.TempDir()
+		testutil.SetHome(t, homeDir)
+		writeAuditConfig(t, filepath.Join(homeDir, ".hunkyard.config.json"), tc.raw)
+		writeAuditConfig(t, filepath.Join(projectDir, ".hunkyard.config.json"), `{"preferences_pack_shadow":["push","pull"]}`)
+		if got := LoadConfig(projectDir).PreferencesPackShadow; !slices.Equal(got, tc.want) {
+			t.Fatalf("preferences_pack_shadow = %v, want %v", got, tc.want)
+		}
 	}
 }

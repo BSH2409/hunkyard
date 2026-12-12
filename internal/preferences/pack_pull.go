@@ -28,18 +28,20 @@ const (
 )
 
 func packPromptDelivery() string {
-	if mode := os.Getenv("HUNKYARD_PACK_PROMPT_DELIVERY"); slices.Contains(config.PreferencesPackDeliveryModes, mode) {
-		return mode
-	}
-	if global, _, _ := config.LoadConfigFile(config.GlobalConfigPath()); global.PreferencesPackDelivery != "" {
-		return global.PreferencesPackDelivery
-	}
-	return packPromptPull
+	mode, _ := packPromptDeliveryConfig()
+	return mode
 }
 
-// pulledByAgent reports whether a rule waits for the agent to read it.
-func pulledByAgent(r rule, placed map[string]packPlacement) bool {
-	return packPromptDelivery() == packPromptPull && r["origin"] == "team_pack" && placed[textField(r["id"])].file.Tier == packTierPrompt
+func packPromptDeliveryConfig() (string, []string) {
+	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
+	mode := os.Getenv("HUNKYARD_PACK_PROMPT_DELIVERY")
+	if !slices.Contains(config.PreferencesPackDeliveryModes, mode) {
+		mode = global.PreferencesPackDelivery
+	}
+	if mode == "" {
+		mode = packPromptPull
+	}
+	return mode, global.PreferencesPackShadow
 }
 
 // packIndex is the session-start text that lists the packs whose

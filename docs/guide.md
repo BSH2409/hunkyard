@@ -623,6 +623,49 @@ The setting is global config only; a project `.hunkyard.config.json` cannot turn
 
 **Deleting it.** Run `hunkyard telemetry off`, then delete the `~/.hunkyard/telemetry/` folder. Nothing else depends on it.
 
+### Compare pull and push in a development build
+
+In a development build from the `dev/pack-delivery-shadow` branch, add
+these keys to your global `~/.hunkyard.config.json`, alongside your
+existing settings.
+
+```json
+{
+  "telemetry": true,
+  "preferences_pack_delivery": "pull",
+  "preferences_pack_shadow": ["pull", "push"]
+}
+```
+
+The live setting selects the only mode that provides prompt context.
+Choose `["push"]` to observe push while pull is live, or switch the live
+mode to push and choose `["pull"]` to observe pull. The two-entry list
+includes the live selection as a comparison baseline. An empty list
+turns shadow evaluation off. Shadow evaluation requires telemetry.
+
+Build the development binary from that branch, then install its hooks into
+the profile you want to observe. Use the absolute binary path so hook
+commands can find the development build.
+
+```sh
+make build VERSION=dev-pack-shadow
+CLAUDE_CONFIG_DIR="$HOME/.claude-office" \
+  "$PWD/hunkyard" preferences install-hook --host claude --json
+"$PWD/hunkyard" telemetry summary --days 7
+```
+
+For Codex, run the same install command with `--host codex` and the
+appropriate `CODEX_HOME` if you use a separate profile. Restart the host
+so it loads the updated hook configuration. To return to the stable
+binary, run its `preferences install-hook` command for that same profile.
+
+The `pack_shadow` summary groups comparisons by live mode and observed
+mode. Each comparison uses the current live turn's held rules, matcher,
+and budget. It reports hypothetical hints, added and removed rules, and
+estimated rule and hint payloads. Startup, edit delivery and compaction
+recovery are outside the comparison. A shadow has no independent history,
+and only live deliveries can affect the agent's subsequent decisions.
+
 ## Local-only behavior
 
 Hunkyard sends no telemetry, analytics or forge requests and shares nothing remotely. The opt-in [Telemetry](#telemetry) mode only writes local files. On a release install, interactive commands look up the latest release tag on github.com at most once a day (turn it off with `no_update_check` or `HUNKYARD_NO_UPDATE_CHECK=1`), and `hunkyard update` downloads the release you ask for from GitHub Releases; both use their own HTTPS client limited to `github.com` and GitHub's release download hosts, and send nothing about you or your repositories. Nothing else leaves the machine. It makes no provider requests itself; the one exception you opt into is automatic preference maintenance, which runs your configured `claude` or `codex` CLI. Browser libraries and fonts ship inside the binary. Git is the only supported version control system. The process HTTP transport rejects external destinations before DNS/proxy use, and the review page's CSP restricts it to local assets. A page under review (live mode or HTML preview) loads its own fonts, scripts and images as it does when opened directly; set `HUNKYARD_BLOCK_EXTERNAL=1` to keep it to local resources. Git runs without remote lazy fetching, external diff/textconv/filter helpers, or filesystem monitor hooks. Dirty comparisons involving Git clean/process filters (including LFS) are rejected with an explanation; use committed `--range` comparisons for those paths. Binary changes stay in the file list as metadata, with raw bytes preserved in private review snapshots. Changed PNG, JPEG, GIF and WebP files show the before and after images side by side, with **Slider** and **Onion skin** comparisons; the images are served only to the review page (10 MB per image). SVG is reviewed as source. Live mode and HTML preview run pages only from this machine (loopback origins and local files); remote review commands are disabled.

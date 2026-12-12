@@ -13,17 +13,18 @@ import (
 
 // UsageSummary describes local telemetry events and preference delivery.
 type UsageSummary struct {
-	Hunkyard          string                    `json:"hunkyard"`
-	OS                string                    `json:"os"`
-	Arch              string                    `json:"arch"`
-	Install           string                    `json:"install"`
-	From              string                    `json:"from"`
-	To                string                    `json:"to"`
-	Counts            map[string]int            `json:"counts"`
-	Delivery          map[string]*deliveryUsage `json:"delivery"`
-	Packs             map[string]*packUsage     `json:"packs"`
-	PackHintDecisions map[string]int            `json:"pack_hint_decisions,omitempty"`
-	PackHintBlocks    map[string]int            `json:"pack_hint_blocks,omitempty"`
+	Hunkyard          string                      `json:"hunkyard"`
+	OS                string                      `json:"os"`
+	Arch              string                      `json:"arch"`
+	Install           string                      `json:"install"`
+	From              string                      `json:"from"`
+	To                string                      `json:"to"`
+	Counts            map[string]int              `json:"counts"`
+	Delivery          map[string]*deliveryUsage   `json:"delivery"`
+	Packs             map[string]*packUsage       `json:"packs"`
+	PackHintDecisions map[string]int              `json:"pack_hint_decisions,omitempty"`
+	PackHintBlocks    map[string]int              `json:"pack_hint_blocks,omitempty"`
+	PackShadow        map[string]*packShadowUsage `json:"pack_shadow,omitempty"`
 }
 
 type deliveryUsage struct {
@@ -46,6 +47,20 @@ type packUsage struct {
 	UnknownScopeReads int            `json:"unknown_scope_reads"`
 	AttributedReads   int            `json:"attributed_reads"`
 	Topics            map[string]int `json:"topics,omitempty"`
+}
+
+type packShadowUsage struct {
+	Evaluations          int            `json:"evaluations"`
+	SelectionEvaluations int            `json:"selection_evaluations"`
+	LivePackRules        int            `json:"live_pack_rules"`
+	ShadowPackRules      int            `json:"shadow_pack_rules"`
+	AddedRules           int            `json:"added_rules"`
+	RemovedRules         int            `json:"removed_rules"`
+	LiveRuleTokens       int            `json:"live_rule_tokens"`
+	ShadowRuleTokens     int            `json:"shadow_rule_tokens"`
+	LiveHintTokens       int            `json:"live_hint_tokens"`
+	ShadowHintTokens     int            `json:"shadow_hint_tokens"`
+	HintOutcomes         map[string]int `json:"hint_outcomes"`
 }
 
 func newUsageSummary(files []eventFile) UsageSummary {
@@ -98,6 +113,7 @@ func (s *UsageSummary) addFile(name string, data []byte) error {
 
 func (s *UsageSummary) addEvent(line []byte) {
 	var event struct {
+		packShadowObservation
 		Outcome    string         `json:"outcome"`
 		HintBlocks map[string]int `json:"blocked_candidates"`
 		Kind       string         `json:"kind"`
@@ -118,6 +134,10 @@ func (s *UsageSummary) addEvent(line []byte) {
 		return
 	}
 	s.Counts[event.Kind]++
+	if event.Kind == "pack_shadow" {
+		s.countPackShadow(event.packShadowObservation)
+		return
+	}
 	if event.Kind == "pack_hint_decision" {
 		s.countPackHintDecision(event.Outcome, event.HintBlocks)
 		return
@@ -155,6 +175,49 @@ func (s *UsageSummary) addEvent(line []byte) {
 		}
 	}
 
+}
+
+type packShadowObservation struct {
+	LiveMode           string `json:"live_mode"`
+	ShadowMode         string `json:"shadow_mode"`
+	HintOutcome        string `json:"hint_outcome"`
+	SelectionEvaluated bool   `json:"selection_evaluated"`
+	LivePackRules      int    `json:"live_pack_rules"`
+	ShadowPackRules    int    `json:"shadow_pack_rules"`
+	AddedRules         int    `json:"added_rules"`
+	RemovedRules       int    `json:"removed_rules"`
+	LiveRuleTokens     int    `json:"live_rule_tokens"`
+	ShadowRuleTokens   int    `json:"shadow_rule_tokens"`
+	LiveHintTokens     int    `json:"live_hint_tokens"`
+	ShadowHintTokens   int    `json:"hint_tokens"`
+}
+
+func (s *UsageSummary) countPackShadow(event packShadowObservation) {
+	if event.LiveMode == "" || event.ShadowMode == "" {
+		return
+	}
+	if s.PackShadow == nil {
+		s.PackShadow = map[string]*packShadowUsage{}
+	}
+	key := event.LiveMode + ":" + event.ShadowMode
+	comparison := s.PackShadow[key]
+	if comparison == nil {
+		comparison = &packShadowUsage{HintOutcomes: map[string]int{}}
+		s.PackShadow[key] = comparison
+	}
+	comparison.Evaluations++
+	if event.SelectionEvaluated {
+		comparison.SelectionEvaluations++
+	}
+	comparison.LivePackRules += event.LivePackRules
+	comparison.ShadowPackRules += event.ShadowPackRules
+	comparison.AddedRules += event.AddedRules
+	comparison.RemovedRules += event.RemovedRules
+	comparison.LiveRuleTokens += event.LiveRuleTokens
+	comparison.ShadowRuleTokens += event.ShadowRuleTokens
+	comparison.LiveHintTokens += event.LiveHintTokens
+	comparison.ShadowHintTokens += event.ShadowHintTokens
+	comparison.HintOutcomes[event.HintOutcome]++
 }
 
 func (s *UsageSummary) countPackHintDecision(outcome string, blocks map[string]int) {

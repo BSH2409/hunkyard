@@ -57,7 +57,8 @@ type Config struct {
 	// agent: "pull" (the default: an index of packs at session start, the
 	// agent reads a pack with pack show) or "push" (matched to each prompt
 	// and sent with it). Global-only.
-	PreferencesPackDelivery string `json:"preferences_pack_delivery,omitempty"`
+	PreferencesPackDelivery string   `json:"preferences_pack_delivery,omitempty"`
+	PreferencesPackShadow   []string `json:"preferences_pack_shadow,omitempty"`
 	// PlanApproveMode selects the Claude Code permission mode after a plan-hook
 	// approval. Global-only so a repository cannot weaken a user's permission
 	// policy. Empty leaves Claude Code's current behavior unchanged.
@@ -354,9 +355,24 @@ func LoadConfigFile(path string) (Config, ConfigPresence, error) {
 		fmt.Fprintf(os.Stderr, "Warning: invalid preferences_pack_delivery %q in %s (want \"pull\" or \"push\"); ignoring\n", cfg.PreferencesPackDelivery, path)
 		cfg.PreferencesPackDelivery = ""
 	}
+	cfg.PreferencesPackShadow = checkedPackShadowModes(cfg.PreferencesPackShadow)
 	cfg.PreferencesAdviser = checkedAdviser(cfg.PreferencesAdviser, path)
 	cfg.PreferencesMaintenance.Polish = checkedAutoPolish(cfg.PreferencesMaintenance.Polish, path)
 	return cfg, presence, nil
+}
+
+func checkedPackShadowModes(modes []string) []string {
+	var valid []string
+	for _, mode := range modes {
+		if !slices.Contains(PreferencesPackDeliveryModes, mode) {
+			fmt.Fprintln(os.Stderr, "Warning: invalid preferences_pack_shadow mode; want pull or push")
+			continue
+		}
+		if !slices.Contains(valid, mode) {
+			valid = append(valid, mode)
+		}
+	}
+	return valid
 }
 
 // mergeConfigs merges project config on top of global config.
