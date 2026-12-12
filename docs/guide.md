@@ -617,7 +617,7 @@ hunkyard telemetry summary --days 7  # aggregate local events, delivery, and pac
 
 The setting is global config only; a project `.hunkyard.config.json` cannot turn it on. `HUNKYARD_TELEMETRY=1` or `0` overrides the config. A running review daemon notices `off` within a few seconds.
 
-**Reading usage.** The summary counts pack suggestions, rule deliveries, whole-pack and topic reads, and reads with session attribution. Older reads appear under unknown scope. A suggestion records that Hunkyard offered a topic. A read records that the topic or pack was opened. Rule adherence requires separate evidence.
+**Reading usage.** The summary counts pack suggestions, rule deliveries, whole-pack and topic reads, and reads with session attribution. Older reads appear under unknown scope. The `pack_hint_decisions` totals cover evaluated prompts, including those with no match or with push mode active. `pack_hint_blocks` counts rejected candidates by reason. A single decision may have multiple blocked candidates. A suggestion records that Hunkyard offered a topic. A read records that the topic or pack was opened. Rule adherence requires separate evidence.
 
 **Sharing it.** `hunkyard telemetry export [--out FILE] [--days N]` writes a `.tar.gz` of the event files (the last `N` days with `--days`) plus the same aggregates in `summary.json`, and prints its path. Look inside before you send it.
 
