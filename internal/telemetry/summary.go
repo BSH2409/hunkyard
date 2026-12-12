@@ -118,17 +118,9 @@ func (s *UsageSummary) addEvent(line []byte) {
 		return
 	}
 	s.Counts[event.Kind]++
-	if event.Kind == "pack_hint_decision" && event.Outcome != "" {
-		if s.PackHintDecisions == nil {
-			s.PackHintDecisions = map[string]int{}
-		}
-		s.PackHintDecisions[event.Outcome]++
-		for reason, count := range event.HintBlocks {
-			if s.PackHintBlocks == nil {
-				s.PackHintBlocks = map[string]int{}
-			}
-			s.PackHintBlocks[reason] += count
-		}
+	if event.Kind == "pack_hint_decision" {
+		s.countPackHintDecision(event.Outcome, event.HintBlocks)
+		return
 	}
 	if event.Kind == "pack_hint" {
 		for name, count := range event.Hints {
@@ -163,6 +155,22 @@ func (s *UsageSummary) addEvent(line []byte) {
 		}
 	}
 
+}
+
+func (s *UsageSummary) countPackHintDecision(outcome string, blocks map[string]int) {
+	if outcome == "" {
+		return
+	}
+	if s.PackHintDecisions == nil {
+		s.PackHintDecisions = map[string]int{}
+	}
+	s.PackHintDecisions[outcome]++
+	for reason, count := range blocks {
+		if s.PackHintBlocks == nil {
+			s.PackHintBlocks = map[string]int{}
+		}
+		s.PackHintBlocks[reason] += count
+	}
 }
 
 func (p *packUsage) recordRead(scope, topic string, attributed bool) {
