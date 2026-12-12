@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.2.2 — 2026-12-12
+
+### Telemetry
+
+- The local telemetry summary counts evaluated pack suggestion decisions, including prompts with no match, and reports why candidates were blocked.
+
 ## v2.2.1 — 2026-12-09
 
 ### Reviews
