@@ -336,12 +336,19 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		state.InjectedRuleIDs = append(state.InjectedRuleIDs, selection.RuleIDs...)
 		state.noteLoads(selection.Reasons)
 	}
-	if hints := s.workflowPackHints(authored, repo, cwd); hints != "" {
+	measureHints := telemetry.Enabled()
+	packMode := packPromptDelivery()
+	hintStarted := time.Now()
+	hints := s.evaluatePackHints(authored, repo, cwd, packMode, measureHints)
+	if measureHints {
+		hints.record(packMode, textField(payload["turn_id"]), state, hintStarted)
+	}
+	if hints.text != "" {
 		context := selection.Text + overflow
 		if context != "" {
 			context += "\n"
 		}
-		response["hookSpecificOutput"] = map[string]any{"hookEventName": "UserPromptSubmit", "additionalContext": context + hints}
+		response["hookSpecificOutput"] = map[string]any{"hookEventName": "UserPromptSubmit", "additionalContext": context + hints.text}
 		health["context_emitted"] = true
 	}
 	if session != "" {
