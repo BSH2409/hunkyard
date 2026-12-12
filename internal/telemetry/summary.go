@@ -158,9 +158,8 @@ func (s *UsageSummary) addEvent(line []byte) {
 		s.countPackHintDecision(event.Outcome, event.HintBlocks)
 		return
 	case "pack_hint":
-		for name, count := range event.Hints {
-			s.pack(name).Suggested += count
-		}
+		s.countPackHints(event.Hints)
+		return
 	}
 	if event.Kind != "delivery" || event.Trigger == "" {
 		return
@@ -232,6 +231,12 @@ func (s *UsageSummary) countPackShadow(event packShadowObservation) {
 	comparison.LiveHintTokens += event.LiveHintTokens
 	comparison.ShadowHintTokens += event.ShadowHintTokens
 	comparison.HintOutcomes[event.HintOutcome]++
+}
+
+func (s *UsageSummary) countPackHints(packs map[string]int) {
+	for name, count := range packs {
+		s.pack(name).Suggested += count
+	}
 }
 
 func (s *UsageSummary) countPackHintDecision(outcome string, blocks map[string]int) {
