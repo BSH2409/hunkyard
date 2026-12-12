@@ -40,7 +40,10 @@
     var announceLive = deps.announceLive || function () {};
     var setUIState = deps.setUIState || function () {};
     var reloadComments = deps.reloadComments || function () { return Promise.resolve(); };
+    var refreshChecklist = deps.refreshChecklist || function () { return Promise.resolve(); };
     var reloadIframe = deps.reloadIframe || function () {};
+
+    var refreshChecklistCoalesced = windowSSECoalesced(refreshChecklist);
 
     // Dedup guard — if a burst of comments-changed events arrives while a
     // reload is in flight, coalesce them into a single trailing reload.
@@ -128,6 +131,9 @@
           // list so we don't have to mirror reconciliation rules client-side.
           applyCommentsChanged();
         },
+        'review-checklist-changed': function () {
+          return refreshChecklistCoalesced();
+        },
         'server-shutdown': function () {
           conn.close();
           if (deps.onReviewUnavailable) deps.onReviewUnavailable();
@@ -141,7 +147,7 @@
           var shared = window.hunkyard && window.hunkyard.shared;
           if (shared && typeof shared.showPaused === 'function') shared.showPaused(info);
         },
-      });
+      }, { onOpen: refreshChecklistCoalesced });
       state.liveSSE = conn;
       return conn;
     }
@@ -151,6 +157,11 @@
       applyCommentsChanged: applyCommentsChanged,
       install: install,
     };
+  }
+
+  function windowSSECoalesced(run) {
+    var sse = typeof window !== 'undefined' && window.hunkyard && window.hunkyard.sse;
+    return sse && typeof sse.coalesced === 'function' ? sse.coalesced(run) : run;
   }
 
   return { create: create };

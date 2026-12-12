@@ -183,7 +183,36 @@ As long as the URL returns HTML with a `</body>`, Hunkyard can inject. Checklist
 3. Session cookies forwarded if the page requires auth.
 4. Open Hunkyard’s UI at `http://localhost:<hunkyard-port>/live`.
 
+## Review checklist
+
+An agent can provide an ordered checklist for the reviewer with
+`hunkyard checklist --session ID --file PATH`. The file (or stdin when
+`--file -` is used) is a JSON array. Each item needs a stable `id`, a `title`,
+and an origin-relative `route`, including any query or hash. `note` is
+optional.
+
+```json
+[
+  {
+    "id": "declined-payment",
+    "title": "Check declined payment",
+    "note": "Confirm the error message and retry action.",
+    "route": "/?state=declined#payment-form"
+  }
+]
+```
+
+Replacing the list is safe to repeat, and `[]` clears it. The live review UI
+keeps each reviewer's progress locally in that browser.
+
 ## Submitting a live review
+
+The submission dialog lists any checklist items still open. You can submit
+with items open. The feedback batch returned by `hunkyard feedback await`
+includes every item for that round under `review_checklist`. Each entry has
+the original title and route and a `reviewed` status, even if there are no
+comments. If the agent changes the checklist while the dialog is open, close
+it and review the updated list before submitting.
 
 If you try to finish with an open draft, Hunkyard returns you to its editor.
 Save or cancel the draft, then submit the review. If feedback is still saving,

@@ -3,10 +3,12 @@ package session
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/BSH2409/hunkyard/internal/feedback"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
+
+	"github.com/BSH2409/hunkyard/internal/feedback"
 )
 
 // writeDebounce is how long scheduleWrite waits before writing; a variable
@@ -71,6 +73,7 @@ type writeFilesSnapshot struct {
 	origin                  string
 	toolMarks               map[string]ToolMarks
 	decisions               []feedback.DecisionRequest
+	reviewChecklist          []ReviewChecklistItem
 	pendingRemoteDeletes    []RemoteRef
 	lastLoadedRemoteDeletes map[RemoteRef]struct{}
 	deletedCommentIDs       map[string]map[string]struct{}
@@ -116,6 +119,7 @@ func (s *Session) handleExternalDeletion(hunkyardPath string) bool {
 func (s *Session) clearAllCommentData() {
 	s.mu.Lock()
 	s.lastHunkyardJSONMtime = time.Time{}
+	hadChecklist := len(s.reviewChecklist) > 0
 	anyComments := false
 	for _, f := range s.Files {
 		if len(f.Comments) > 0 {
@@ -127,12 +131,16 @@ func (s *Session) clearAllCommentData() {
 		anyComments = true
 	}
 	s.reviewComments = nil
+	s.reviewChecklist = nil
 	s.deletedCommentIDs = nil
 	s.ReviewRound = 1
 	s.RoundSnapshots = nil
 	s.mu.Unlock()
 	if anyComments {
 		s.notify(SSEEvent{Type: "comments-changed"})
+	}
+	if hadChecklist {
+		s.notify(SSEEvent{Type: "review-checklist-changed"})
 	}
 }
 
@@ -168,6 +176,7 @@ func buildHunkyardJSON(snap writeFilesSnapshot) HunkyardJSON {
 	}
 	cj.ToolMarks = snap.toolMarks
 	cj.Decisions = snap.decisions
+	cj.ReviewChecklist = snap.reviewChecklist
 	cj.PendingRemoteDeletes = reconcilePendingRemoteDeletes(
 		snap.pendingRemoteDeletes, cj.PendingRemoteDeletes, snap.lastLoadedRemoteDeletes,
 	)
@@ -265,7 +274,7 @@ func mergeFileSnapshotIntoHunkyardJSON(cj *HunkyardJSON, fs writeFileSnapshot) {
 }
 
 func hunkyardJSONIsEmpty(cj HunkyardJSON) bool {
-	return cj.ReviewType == "" && len(cj.Files) == 0 && len(cj.ReviewComments) == 0 &&
+	return cj.ReviewType == "" && len(cj.Files) == 0 && len(cj.ReviewComments) == 0 && len(cj.ReviewChecklist) == 0 &&
 		len(cj.PendingRemoteDeletes) == 0 && len(cj.ToolMarks) == 0 && len(cj.Decisions) == 0
 }
 
@@ -442,6 +451,7 @@ func (s *Session) snapshotForWrite(hunkyardPath string) writeFilesSnapshot {
 		origin:                  s.Origin,
 		toolMarks:               cloneToolMarks(s.toolMarks),
 		decisions:               cloneDecisions(s.decisions),
+		reviewChecklist:          slices.Clone(s.reviewChecklist),
 		pendingRemoteDeletes:    pendDeletes,
 		lastLoadedRemoteDeletes: lastLoaded,
 		deletedCommentIDs:       deletedByPath,

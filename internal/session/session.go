@@ -11,6 +11,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/feedback"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -440,19 +441,20 @@ func diffHunksForFileCtx(ctx context.Context, path, oldPath, status, baseRef, re
 
 // Session is the top-level state manager for a multi-file review.
 type Session struct {
-	VCS            vcs.VCS // nil for non-VCS sessions (e.g. files mode without a repo)
-	Files          []*FileEntry
-	Mode           string   // "files" (explicit markdown files) or "git" (auto-detected from git)
-	CLIArgs        []string // original file arguments passed on the command line
-	SessionKey     string   // stable ID for reconnect via hunkyard --session (set by daemon)
-	CWD            string   // daemon working directory, recorded in review.json for hunkyard resume (set by daemon)
-	Branch         string
-	BaseRef        string
-	BaseBranchName string // display name of the base branch (e.g. "production", "master")
-	RepoRoot       string
-	OutputDir      string // custom output directory for the review file (empty = RepoRoot)
-	toolMarks      map[string]ToolMarks
-	decisions      []feedback.DecisionRequest
+	VCS             vcs.VCS // nil for non-VCS sessions (e.g. files mode without a repo)
+	Files           []*FileEntry
+	Mode            string   // "files" (explicit markdown files) or "git" (auto-detected from git)
+	CLIArgs         []string // original file arguments passed on the command line
+	SessionKey      string   // stable ID for reconnect via hunkyard --session (set by daemon)
+	CWD             string   // daemon working directory, recorded in review.json for hunkyard resume (set by daemon)
+	Branch          string
+	BaseRef         string
+	BaseBranchName  string // display name of the base branch (e.g. "production", "master")
+	RepoRoot        string
+	OutputDir       string // custom output directory for the review file (empty = RepoRoot)
+	toolMarks       map[string]ToolMarks
+	decisions       []feedback.DecisionRequest
+	reviewChecklist []ReviewChecklistItem
 	// impactCache holds FileImpact results per path; impactGrep replaces
 	// vcs.GrepTracked in tests.
 	impactCache map[string]impactEntry
@@ -636,7 +638,8 @@ type HunkyardJSON struct {
 	ToolMarks map[string]ToolMarks `json:"tool_marks,omitempty"`
 
 	// Decisions are `hunkyard ask` requests and the reviewer's answers.
-	Decisions []feedback.DecisionRequest `json:"decisions,omitempty"`
+	Decisions       []feedback.DecisionRequest `json:"decisions,omitempty"`
+	ReviewChecklist []ReviewChecklistItem      `json:"review_checklist,omitempty"`
 }
 
 // remoteForgeGitHub tags pending deletes for GitHub review comments. Review
@@ -2374,6 +2377,7 @@ func (s *Session) ClearAllComments() {
 		s.writeTimer.Stop()
 	}
 	s.writeGen++
+	hadChecklist := len(s.reviewChecklist) > 0
 	// Reset all file state, drop the review file entry and orphaned phantom entries.
 	filtered := make([]*FileEntry, 0, len(s.Files))
 	for _, f := range s.Files {
@@ -2392,7 +2396,9 @@ func (s *Session) ClearAllComments() {
 	s.reviewComments = nil
 	s.toolMarks = nil
 	s.decisions = nil
-	s.ReviewRound = 1
+	if !hadChecklist {
+		s.ReviewRound = 1
+	}
 	s.RoundSnapshots = nil // v4 lock-discipline: reset in-lock alongside ReviewRound
 	s.lastHunkyardJSONMtime = time.Time{}
 	s.pendingWrite = false
@@ -2406,6 +2412,15 @@ func (s *Session) ClearAllComments() {
 	// Full-folder cleanup; idempotent on missing folder.
 	if err := os.RemoveAll(hunkyardPath); err != nil && !os.IsNotExist(err) {
 		fmt.Fprintf(os.Stderr, "Warning: removing review folder: %v\n", err)
+	}
+	if hadChecklist {
+		// DELETE /api/comments is a comment reset, not authorization to erase
+		// the owner-authored checklist. Recreate review.json with the retained
+		// checklist while writeMu still serializes against the debounce writer.
+		if err := s.writeFilesErr(); err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: preserving review checklist: %v\n", err)
+		}
+		s.notify(SSEEvent{Type: "review-checklist-changed"})
 	}
 }
 
@@ -2705,6 +2720,7 @@ func (s *Session) loadHunkyardJSONLocked() {
 
 	// Restore review-level comments.
 	s.reviewComments = cj.ReviewComments
+	s.reviewChecklist = slices.Clone(cj.ReviewChecklist)
 
 	s.toolMarks = cloneToolMarks(cj.ToolMarks)
 	s.decisions = cloneDecisions(cj.Decisions)
@@ -3129,21 +3145,23 @@ func (s *Session) GetFileDiffSnapshot(path string, ignoreWhitespace bool) (map[s
 
 // SessionInfo returns metadata about the session for the API.
 type SessionInfo struct {
-	Mode             string            `json:"mode"` // "files" or "git"
-	VCSName          string            `json:"vcs_name,omitempty"`
-	Branch           string            `json:"branch"`
-	BaseRef          string            `json:"base_ref"`
-	BaseBranchName   string            `json:"base_branch_name,omitempty"`
-	ReviewRound      int               `json:"review_round"`
-	Stale            bool              `json:"stale,omitempty"` // files changed outside a round; the page offers Refresh
-	AvailableScopes  []string          `json:"available_scopes"`
-	Files            []SessionFileInfo `json:"files"`
-	ReviewComments   []Comment         `json:"review_comments"`
-	Cwd              string            `json:"cwd,omitempty"`
-	SessionKey       string            `json:"session_key,omitempty"`
-	Focus            Focus             `json:"focus"`
-	LastRangeFocus   *Focus            `json:"last_range_focus,omitempty"`
-	HiddenUnresolved int               `json:"hidden_unresolved"`
+	Mode                    string                `json:"mode"` // "files" or "git"
+	VCSName                 string                `json:"vcs_name,omitempty"`
+	Branch                  string                `json:"branch"`
+	BaseRef                 string                `json:"base_ref"`
+	BaseBranchName          string                `json:"base_branch_name,omitempty"`
+	ReviewRound             int                   `json:"review_round"`
+	Stale                   bool                  `json:"stale,omitempty"` // files changed outside a round; the page offers Refresh
+	AvailableScopes         []string              `json:"available_scopes"`
+	Files                   []SessionFileInfo     `json:"files"`
+	ReviewComments          []Comment             `json:"review_comments"`
+	Cwd                     string                `json:"cwd,omitempty"`
+	SessionKey              string                `json:"session_key,omitempty"`
+	Focus                   Focus                 `json:"focus"`
+	LastRangeFocus          *Focus                `json:"last_range_focus,omitempty"`
+	HiddenUnresolved        int                   `json:"hidden_unresolved"`
+	ReviewChecklist         []ReviewChecklistItem `json:"review_checklist,omitempty"`
+	ReviewChecklistRevision string                `json:"review_checklist_revision,omitempty"`
 }
 
 // SessionFileInfo is a summary of a file for the session API response.
@@ -3200,6 +3218,10 @@ func (s *Session) GetSessionInfo() SessionInfo {
 		Focus:          s.Focus,
 		LastRangeFocus: s.LastRangeFocus,
 		Stale:          s.stale,
+	}
+	if s.ReviewType == "live" {
+		info.ReviewChecklist = slices.Clone(s.reviewChecklist)
+		info.ReviewChecklistRevision = reviewChecklistRevision(info.ReviewChecklist)
 	}
 
 	info.AvailableScopes = scopes

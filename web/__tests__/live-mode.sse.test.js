@@ -417,3 +417,28 @@ test('notifies review shutdown and pause so transient data can be discarded', ()
     else global.window = previousWindow;
   }
 });
+
+test('refreshes the canonical checklist on change and SSE reconnect', async () => {
+  const previousWindow = global.window;
+  let handlers;
+  let options;
+  let refreshes = 0;
+  global.window = { hunkyard: { sse: {
+    createSSE(_path, callbacks, opts) {
+      handlers = callbacks;
+      options = opts;
+      return { close() {} };
+    },
+    coalesced(run) { return run; },
+  } } };
+  try {
+    const ctl = create({ state: {}, refreshChecklist() { refreshes++; return Promise.resolve(); } });
+    ctl.install();
+    await handlers['review-checklist-changed']();
+    await options.onOpen();
+    assert.equal(refreshes, 2);
+  } finally {
+    if (previousWindow === undefined) delete global.window;
+    else global.window = previousWindow;
+  }
+});

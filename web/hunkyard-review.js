@@ -5,6 +5,10 @@
   var form = dialog.querySelector('form');
   var summary = document.getElementById('publishSummary');
   var submit = document.getElementById('publishReviewSubmit');
+  var checklistDetails = document.getElementById('publishChecklist');
+  var checklistCount = document.getElementById('publishChecklistCount');
+  var checklistItems = document.getElementById('publishChecklistItems');
+  var checklistStale = document.getElementById('publishChecklistStale');
   var pending = null;
   var request = null;
   var fingerprint = '';
@@ -18,12 +22,40 @@
     var hex = Array.prototype.map.call(b, function (x) { return (x + 0x100).toString(16).slice(1); }).join('');
     return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' + hex.slice(16, 20) + '-' + hex.slice(20);
   }
+  function checklistProgress(context) {
+    var value = context && context.review_checklist;
+    if (!value || typeof value !== 'object') return null;
+    return {
+      round: value.round,
+      revision: value.revision,
+      reviewed_ids: Array.isArray(value.reviewed_ids) ? value.reviewed_ids.slice() : [],
+    };
+  }
+  function sameChecklistProgress(left, right) {
+    return JSON.stringify(left) === JSON.stringify(right);
+  }
+  function showOpenChecklist(progress) {
+    if (!checklistDetails || !checklistItems) return;
+    while (checklistItems.firstChild) checklistItems.removeChild(checklistItems.firstChild);
+    var items = progress && Array.isArray(progress.open_items) ? progress.open_items : [];
+    checklistDetails.hidden = items.length === 0;
+    checklistDetails.open = items.length > 0;
+    if (checklistCount) checklistCount.textContent = String(items.length);
+    items.forEach(function (item) {
+      var row = document.createElement('li');
+      row.textContent = item && typeof item.title === 'string' ? item.title : '';
+      checklistItems.appendChild(row);
+    });
+  }
   window.hunkyardReview = {
     newRequestID: newRequestID,
     prepare: function (publicationKey) {
       if (pending) return pending;
       pending = (async function () {
       if (window.hunkyardSkills) await window.hunkyardSkills.render(document.getElementById('publishSkills'), window.fetch.bind(window));
+      var contextAtOpen = typeof publicationKey === 'function' ? publicationKey() : null;
+      var checklistAtOpen = checklistProgress(contextAtOpen);
+      showOpenChecklist(contextAtOpen && contextAtOpen.review_checklist);
       return new Promise(function (resolve) {
         var previousFocus = document.activeElement;
         function close(value) {
@@ -40,6 +72,16 @@
           event.preventDefault();
           var value = { disposition: new FormData(form).get('disposition'), summary: summary.value, skill_ids: window.hunkyardSkills ? window.hunkyardSkills.selection(document.getElementById('publishSkills')) : [] };
           var context = typeof publicationKey === 'function' ? publicationKey() : null;
+          var currentChecklist = checklistProgress(context);
+          if (!sameChecklistProgress(checklistAtOpen, currentChecklist)) {
+            if (checklistStale) {
+              checklistStale.textContent = 'Checklist changed. Review the updated list and submit again.';
+              checklistStale.hidden = false;
+            }
+            submit.disabled = true;
+            return;
+          }
+          if (currentChecklist) value.review_checklist = currentChecklist;
           if (context && context.displayed_files) value.displayed_files = context.displayed_files;
           var nextFingerprint = JSON.stringify([value, context]);
           if (!request || fingerprint !== nextFingerprint) {
@@ -53,6 +95,10 @@
         dialog.addEventListener('cancel', cancel);
         document.getElementById('publishReviewCancel').addEventListener('click', cancel);
         submit.disabled = false;
+        if (checklistStale) {
+          checklistStale.hidden = true;
+          checklistStale.textContent = '';
+        }
         var blockingComments = typeof window.hunkyardOpenBlockingComments === 'function' ? window.hunkyardOpenBlockingComments() : 0;
         var blockingDecisions = typeof window.hunkyardOpenBlockingDecisions === 'function' ? window.hunkyardOpenBlockingDecisions() : 0;
         var blocking = blockingComments + blockingDecisions;

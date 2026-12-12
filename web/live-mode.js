@@ -1231,9 +1231,17 @@
     return await shared.runFinishReview({
       dedup: finishInFlight,
       canSubmit: canSubmitLiveReview,
+      publicationKey: function () {
+        if (state.isPreview || !panelCtl) return null;
+        return { review_checklist: panelCtl.getReviewChecklistPublication() };
+      },
       onApproved: function () { setUIState('waiting'); },
       onWaiting: function () { setUIState('waiting'); },
       onError: function (err) {
+        if (err && typeof err.message === 'string' && err.message.indexOf('review checklist changed;') === 0) {
+          showToast('Checklist changed. Reload the review and submit again.');
+          return;
+        }
         console.error('[live-mode] finish review failed:', err);
         showToast('Failed to finish review');
       },
@@ -3695,6 +3703,23 @@
       return loadAllComments().then(function () {
         refreshPanel();
         pushPinsToAgent();
+      });
+    },
+    // Checklist authoring happens through the owner-only CLI. Refresh only
+    // this field so an asynchronous session fetch cannot roll back round/UI
+    // state updated by a concurrent SSE event.
+    refreshChecklist: function () {
+      return shared.fetchJSON('/api/session').then(function (fresh) {
+        if (!fresh || typeof fresh !== 'object') return;
+        state.session = state.session || {};
+        state.session.review_checklist = Array.isArray(fresh.review_checklist) ? fresh.review_checklist : [];
+        state.session.review_checklist_revision = fresh.review_checklist_revision || '';
+        if (sseCtl && typeof fresh.review_round === 'number' && fresh.review_round > state.currentRound) {
+          sseCtl.applyRoundStart(fresh.review_round);
+        }
+        if (panelCtl) panelCtl.renderCommentsPanel();
+      }).catch(function (err) {
+        if (window.console && window.console.warn) window.console.warn('[live-mode] checklist refresh failed:', err);
       });
     },
     // Reload the proxied target page on round transition so reviewers see

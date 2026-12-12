@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 // NewLiveSession builds a minimal session for live mode (no files, no VCS).
@@ -36,9 +37,10 @@ func NewLiveSession(liveOrigin, reviewPath string) (*Session, error) {
 					}
 				}
 			}
-			if hasComments && cj.ReviewRound > 0 {
+			if (hasComments || len(cj.ReviewChecklist) > 0) && cj.ReviewRound > 0 {
 				s.ReviewRound = cj.ReviewRound
 			}
+			s.reviewChecklist = slices.Clone(cj.ReviewChecklist)
 			for path, fe := range cj.Files {
 				s.Files = append(s.Files, &FileEntry{
 					Path:     path,

@@ -264,6 +264,14 @@
         <textarea id="publishSummary" rows="4" maxlength="65536" placeholder="Summarize your feedback…" aria-describedby="publishSummaryHint"></textarea>
         <p id="publishSummaryHint">Optional. Applies to the whole review.</p>
       </div>
+      <details class="publish-checklist" id="publishChecklist" hidden>
+        <summary>
+          <span>Still open</span>
+          <span class="publish-checklist-count" id="publishChecklistCount">0</span>
+        </summary>
+        <ul id="publishChecklistItems"></ul>
+      </details>
+      <p class="publish-checklist-stale" id="publishChecklistStale" role="alert" hidden></p>
       <fieldset class="publish-decision">
         <legend>Review decision</legend>
         <label><input type="radio" name="disposition" value="comment" checked> Comment</label>

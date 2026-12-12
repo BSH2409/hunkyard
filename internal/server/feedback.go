@@ -38,6 +38,13 @@ type publishRequest struct {
 		ContentID string `json:"content_id"`
 		ViewID    string `json:"view_id"`
 	} `json:"displayed_files,omitempty"`
+	ReviewChecklist *publishChecklistProgress `json:"review_checklist,omitempty"`
+}
+
+type publishChecklistProgress struct {
+	Round       int      `json:"round"`
+	Revision    string   `json:"revision"`
+	ReviewedIDs []string `json:"reviewed_ids"`
 }
 
 //nolint:gocyclo // The HTTP boundary validates the complete publication or bounded waiter before acting.
@@ -84,6 +91,47 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, fmt.Sprintf("cannot capture review: %v", err), http.StatusConflict)
 		return
 	}
+	var checklistResults []feedback.ReviewChecklistResult
+	items, checklistRound, revision, live := sess.ReviewChecklistForPublication()
+	var reviewed map[string]bool
+	if live && len(items) > 0 && snapshot.Round != checklistRound {
+		http.Error(w, "review checklist changed; review the updated list and submit again", http.StatusConflict)
+		return
+	}
+	if request.ReviewChecklist != nil {
+		progress := request.ReviewChecklist
+		if !live || progress.Round != checklistRound || snapshot.Round != checklistRound || progress.Revision != revision {
+			http.Error(w, "review checklist changed; review the updated list and submit again", http.StatusConflict)
+			return
+		}
+		if progress.ReviewedIDs == nil || len(progress.ReviewedIDs) > 100 {
+			http.Error(w, "invalid checklist review status", http.StatusBadRequest)
+			return
+		}
+		reviewed = make(map[string]bool, len(items))
+		for _, item := range items {
+			reviewed[item.ID] = false
+		}
+		for _, id := range progress.ReviewedIDs {
+			if checked, exists := reviewed[id]; !exists || checked {
+				http.Error(w, "invalid checklist review status", http.StatusBadRequest)
+				return
+			}
+			reviewed[id] = true
+		}
+	}
+	if live && len(items) > 0 {
+		checklistResults = make([]feedback.ReviewChecklistResult, 0, len(items))
+		for _, item := range items {
+			checklistResults = append(checklistResults, feedback.ReviewChecklistResult{
+				ID:       item.ID,
+				Title:    item.Title,
+				Note:     item.Note,
+				Route:    item.Route,
+				Reviewed: reviewed[item.ID],
+			})
+		}
+	}
 	files := map[string]session.ReviewSnapshotFile{}
 	for _, file := range snapshot.Files {
 		files[file.Path] = file
@@ -105,7 +153,7 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "cannot persist review snapshot", 500)
 		return
 	}
-	batch := feedback.Batch{Version: 1, ReviewID: s.ownerReviewID, SnapshotID: snapshot.ID, Round: snapshot.Round, Disposition: request.Disposition, Summary: request.Summary, SkillIDs: request.SkillIDs, Comments: []feedback.Comment{}}
+	batch := feedback.Batch{Version: 1, ReviewID: s.ownerReviewID, SnapshotID: snapshot.ID, Round: snapshot.Round, Disposition: request.Disposition, Summary: request.Summary, SkillIDs: request.SkillIDs, Comments: []feedback.Comment{}, ReviewChecklist: checklistResults}
 	sources := componentSourcesForReview(sess)
 	if sources != nil {
 		defer sources.root.Close()

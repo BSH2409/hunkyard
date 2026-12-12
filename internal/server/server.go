@@ -204,6 +204,7 @@ func NewServer(session *Session, frontendFS embed.FS, author string, currentVers
 	mux.HandleFunc("/api/feedback/ack", s.withReady(s.handleFeedbackAck))
 	mux.HandleFunc("/api/feedback/round", s.withReady(s.handleFeedbackRound))
 	mux.HandleFunc("/api/feedback/ask", s.withReady(s.handleFeedbackAsk))
+	mux.HandleFunc("/api/feedback/checklist", s.withReady(s.handleFeedbackChecklist))
 	mux.HandleFunc("/api/decisions", s.withReady(s.handleDecisions))
 	mux.HandleFunc("/api/decisions/", s.withReady(s.handleDecisions))
 	mux.HandleFunc("/api/config", s.withReady(s.handleConfig))

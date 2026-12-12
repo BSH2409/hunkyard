@@ -12,7 +12,7 @@ var publicCommandNames = []string{
 	"preferences",
 	"feedback",
 	"install", "config", "check", "pr", "pull",
-	"push", "annotate", "ask", "comment", "comments", "review", "live", "preview", "plan",
+	"push", "annotate", "ask", "checklist", "comment", "comments", "review", "live", "preview", "plan",
 	"stop", "status", "resume", "inbox", "stats", "cleanup", "update", "telemetry",
 }
 

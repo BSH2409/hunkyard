@@ -55,6 +55,7 @@ Options:
   -o, --output <dir>     Hunkyard data root for reviews`},
 	{name: "annotate", handler: runAnnotate, help: annotateUsage},
 	{name: "ask", handler: runAsk, help: askUsage},
+	{name: "checklist", handler: runChecklist, help: checklistUsage},
 	{name: "comment", handler: runComment, help: `Usage: hunkyard comment [options] <body>
        hunkyard comment [options] <path> <body>
        hunkyard comment [options] <path>:<line[-end]> <body>
@@ -282,6 +283,7 @@ CLI feedback:
   hunkyard comments --session ID --json
   hunkyard annotate --format sarif FILE  Import tool findings and coverage into the review
   hunkyard ask --session ID --option A --option B 'Question?'  Ask the reviewer to decide
+  hunkyard checklist --session ID --file PATH  Replace a live review checklist (- reads stdin)
 
 Setup and management:
   hunkyard install --global codex      Install the Codex review skills

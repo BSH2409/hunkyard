@@ -6522,6 +6522,15 @@ button.file-header-chevron:focus-visible { outline: 2px solid var(--hunkyard-bra
 .publish-review-header { padding: 16px 20px; border-bottom: 1px solid var(--hunkyard-border); flex-shrink: 0; }
 .publish-review-header h3 { margin: 0; font-size: 16px; font-weight: 600; }
 .publish-review-body { display: grid; gap: 20px; padding: 20px; overflow-y: auto; overscroll-behavior: contain; }
+.publish-checklist { min-width: 0; border: 1px solid var(--hunkyard-border); border-radius: 6px; background: var(--hunkyard-editor-bg-elevated); }
+.publish-checklist[hidden] { display: none; }
+.publish-checklist summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; padding: 8px 12px; cursor: pointer; font-weight: 600; }
+.publish-checklist summary:focus-visible { outline: 2px solid var(--hunkyard-brand); outline-offset: -2px; border-radius: 6px; }
+.publish-checklist-count { color: var(--hunkyard-editor-fg-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.publish-checklist ul { display: grid; gap: 4px; max-height: 140px; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 0 12px 10px 32px; }
+.publish-checklist li { overflow-wrap: anywhere; padding: 2px 0; }
+.publish-checklist-stale { padding: 8px 10px; border: 1px solid var(--hunkyard-border); border-radius: 6px; background: var(--hunkyard-editor-bg-elevated); color: var(--hunkyard-red) !important; }
+.publish-checklist-stale[hidden] { display: none; }
 .publish-summary > label { display: block; margin-bottom: 8px; font-weight: 600; }
 .publish-review-dialog textarea {
   display: block;

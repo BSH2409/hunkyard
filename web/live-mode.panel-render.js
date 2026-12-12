@@ -48,6 +48,7 @@
     var checklistEl;
     var checklistSignature;
     var checklistProgressEl;
+    var checklistReviewedIds = new Set();
 
     // Build the deps bundle once per render — buildCommentCard wants a
     // markdown-it instance + a few helpers. Code-review's app.js wires these
@@ -539,6 +540,7 @@
         checklistEl = null;
         checklistSignature = null;
         checklistProgressEl = null;
+        checklistReviewedIds = new Set();
         return;
       }
       var session = state.session || {};
@@ -557,6 +559,7 @@
       } catch (_) {}
       var itemIds = new Set(items.map(function (item) { return item.id; }));
       reviewedIds = new Set(Array.from(reviewedIds).filter(function (id) { return itemIds.has(id); }));
+      checklistReviewedIds = reviewedIds;
       if (!checklistEl) {
         checklistEl = document.createElement('details');
         checklistEl.id = 'liveReviewChecklist';
@@ -668,6 +671,27 @@
           child.setAttribute('aria-current', active ? 'location' : 'false');
         });
       });
+    }
+
+    function getReviewChecklistPublication() {
+      // Reconcile first so an SSE round bump is reflected even if its
+      // comment reload has not rendered the panel yet.
+      renderReviewChecklist();
+      var session = state.session || {};
+      var items = Array.isArray(session.review_checklist) ? session.review_checklist : [];
+      var revision = session.review_checklist_revision || '';
+      var reviewed = [];
+      var open = [];
+      items.forEach(function (item) {
+        if (checklistReviewedIds.has(item.id)) reviewed.push(item.id);
+        else open.push({ id: item.id, title: item.title });
+      });
+      return {
+        round: state.currentRound || session.review_round || 1,
+        revision: revision,
+        reviewed_ids: reviewed,
+        open_items: open,
+      };
     }
 
     function applyExpandAllToRenderedCards(expand) {
@@ -961,6 +985,7 @@
       applyExpandAllToRenderedCards: applyExpandAllToRenderedCards,
       applyCommentsPanelOpen: applyCommentsPanelOpen,
       updateUnresolvedBadge: updateUnresolvedBadge,
+      getReviewChecklistPublication: getReviewChecklistPublication,
       // Installers
       installFilterPillAndExpandAll: installFilterPillAndExpandAll,
       installCommentsPanelToggle: installCommentsPanelToggle,

@@ -257,6 +257,38 @@ test('renderCommentsPanel: checklist persists checks by round and opens routes w
   }
 });
 
+test('checklist publication reads current round and browser progress from live state', () => {
+  const prev = { document: global.document, window: global.window, localStorage: global.localStorage };
+  const { panelBody } = setupDom();
+  try {
+    const { ctl, state } = makeCtl(panelBody);
+    state.session = {
+      session_key: 'demo', review_round: 2,
+      review_checklist_revision: 'revision-two',
+      review_checklist: [
+        { id: 'a', title: 'A', route: '/a' },
+        { id: 'b', title: 'B', route: '/b' },
+      ],
+    };
+    state.currentRound = 2;
+    localStorage.setItem('hunkyard-live-checklist:demo:2', '["b","stale"]');
+    assert.deepEqual(ctl.getReviewChecklistPublication(), {
+      round: 2, revision: 'revision-two', reviewed_ids: ['b'],
+      open_items: [{ id: 'a', title: 'A' }],
+    });
+    state.currentRound = 3;
+    assert.deepEqual(ctl.getReviewChecklistPublication(), {
+      round: 3, revision: 'revision-two', reviewed_ids: [],
+      open_items: [
+        { id: 'a', title: 'A' },
+        { id: 'b', title: 'B' },
+      ],
+    });
+  } finally {
+    teardownDom(prev);
+  }
+});
+
 test('renderCommentsPanel: unsafe and malformed checklist routes have no navigation link', () => {
   const prev = { document: global.document, window: global.window, localStorage: global.localStorage };
   const { panelBody } = setupDom();
