@@ -194,14 +194,19 @@ func TestUsageSummarySeparatesReadsFromDelivery(t *testing.T) {
 {"kind":"delivery","trigger":"pack_show","rules":2,"tokens":35,"by_pack":{"shared-testing":{"rules":2,"tokens":30}}}
 {"kind":"delivery","trigger":"pack_show","rules":2,"tokens":35,"session":"012345abcdef","pack_read_scope":"topic","pack_topic":"test-strategy","by_pack":{"shared-testing":{"rules":2,"tokens":30}}}
 {"kind":"pack_hint","packs":{"shared-testing":1}}
+{"kind":"pack_hint_decision","outcome":"blocked","blocked_candidates":{"pack_missing":2}}
+{"kind":"pack_hint_decision","outcome":"no_match"}
 bad json
 `)
 	summary, err := Summarize(1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if summary.From != "2026-12-05" || summary.To != summary.From || !reflect.DeepEqual(summary.Counts, map[string]int{"delivery": 4, "pack_hint": 1}) {
+	if summary.From != "2026-12-05" || summary.To != summary.From || !reflect.DeepEqual(summary.Counts, map[string]int{"delivery": 4, "pack_hint": 1, "pack_hint_decision": 2}) {
 		t.Fatalf("wrong window: %+v", summary)
+	}
+	if summary.PackHintDecisions["blocked"] != 1 || summary.PackHintDecisions["no_match"] != 1 || summary.PackHintBlocks["pack_missing"] != 2 {
+		t.Fatalf("hint decisions or candidate blocks missing: %+v", summary)
 	}
 	if got := summary.Delivery["prompt"]; got.Events != 1 || got.WithRules != 0 {
 		t.Fatalf("empty prompt: %+v", got)

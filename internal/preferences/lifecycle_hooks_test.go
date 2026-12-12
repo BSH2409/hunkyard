@@ -125,6 +125,7 @@ func TestCodexPostToolUseClassifiesObservedResultFormats(t *testing.T) {
 		{"Bash", "go: toolchain not available\n", "unknown"},
 		{"Bash", "Chunk ID: x\nWall time: 0.002 seconds\nProcess exited with code 0\nFinal output:\nok", "succeeded"},
 		{"Bash", "Output:\nProcess exited with code 0\n", "unknown"},
+		{"Bash", "Process exited with code 0\n", "unknown"},
 	} {
 		if got := toolOutcome("codex", "PostToolUse", fixture.tool, map[string]any{"tool_response": fixture.response}); got != fixture.outcome {
 			t.Errorf("%s %q: got %s, want %s", fixture.tool, fixture.response, got, fixture.outcome)

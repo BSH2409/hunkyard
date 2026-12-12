@@ -146,6 +146,9 @@ func codexToolOutcome(tool string, response any) string {
 		}
 		return "unknown"
 	}
+	if !strings.HasPrefix(first, "Chunk ID: ") || !strings.HasPrefix(rest, "Wall time: ") {
+		return "unknown"
+	}
 	for line := range strings.SplitSeq(text, "\n") {
 		if line == "Output:" || line == "Final output:" {
 			break

@@ -13,17 +13,19 @@ import (
 
 // UsageSummary describes local telemetry events and preference delivery.
 type UsageSummary struct {
-	Hunkyard      string                    `json:"hunkyard"`
-	OS            string                    `json:"os"`
-	Arch          string                    `json:"arch"`
-	Install       string                    `json:"install"`
-	From          string                    `json:"from"`
-	To            string                    `json:"to"`
-	Counts        map[string]int            `json:"counts"`
-	Delivery      map[string]*deliveryUsage `json:"delivery"`
-	Packs         map[string]*packUsage     `json:"packs"`
-	ToolResults   map[string]map[string]int `json:"tool_results,omitempty"`
-	ModelRequests *modelRequestUsage        `json:"model_requests,omitempty"`
+	Hunkyard          string                    `json:"hunkyard"`
+	OS                string                    `json:"os"`
+	Arch              string                    `json:"arch"`
+	Install           string                    `json:"install"`
+	From              string                    `json:"from"`
+	To                string                    `json:"to"`
+	Counts            map[string]int            `json:"counts"`
+	Delivery          map[string]*deliveryUsage `json:"delivery"`
+	Packs             map[string]*packUsage     `json:"packs"`
+	PackHintDecisions map[string]int            `json:"pack_hint_decisions,omitempty"`
+	PackHintBlocks    map[string]int            `json:"pack_hint_blocks,omitempty"`
+	ToolResults       map[string]map[string]int `json:"tool_results,omitempty"`
+	ModelRequests     *modelRequestUsage        `json:"model_requests,omitempty"`
 }
 
 type deliveryUsage struct {
@@ -116,6 +118,7 @@ func (s *UsageSummary) addEvent(line []byte) {
 		Outcome    string           `json:"outcome"`
 		TokenUsage map[string]int64 `json:"token_usage"`
 		Hints      map[string]int   `json:"packs"`
+		HintBlocks map[string]int   `json:"blocked_candidates"`
 		ByPack     map[string]struct {
 			Rules  int `json:"rules"`
 			Tokens int `json:"tokens"`
@@ -131,6 +134,9 @@ func (s *UsageSummary) addEvent(line []byte) {
 		return
 	case "model_request":
 		s.countModelRequest(event.Outcome, event.TokenUsage)
+		return
+	case "pack_hint_decision":
+		s.countPackHintDecision(event.Outcome, event.HintBlocks)
 		return
 	case "pack_hint":
 		for name, count := range event.Hints {
@@ -163,6 +169,22 @@ func (s *UsageSummary) addEvent(line []byte) {
 		if event.Trigger == "pack_show" {
 			pack.recordRead(event.Scope, event.Topic, event.Session != "")
 		}
+	}
+}
+
+func (s *UsageSummary) countPackHintDecision(outcome string, blocks map[string]int) {
+	if outcome == "" {
+		return
+	}
+	if s.PackHintDecisions == nil {
+		s.PackHintDecisions = map[string]int{}
+	}
+	s.PackHintDecisions[outcome]++
+	for reason, count := range blocks {
+		if s.PackHintBlocks == nil {
+			s.PackHintBlocks = map[string]int{}
+		}
+		s.PackHintBlocks[reason] += count
 	}
 }
 

@@ -117,7 +117,7 @@ func TestGradingKeepsEditsQueuedDuringConsultation(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := s.gradeQueue(context.Background(), func(ctx context.Context, _ string) (string, error) {
-		s.queueGradingSample(gradingSample{Language: "go", Path: "new.go", Text: "x := 2", Fresh: []string{id}}, 0)
+		s.queueGradingSample(gradingSample{Language: "go", Path: "new.go", Text: "x := 2", Fresh: []string{id}})
 		overlap, err := s.gradeQueue(ctx, func(context.Context, string) (string, error) {
 			t.Fatal("a second grader reached the adviser")
 			return "", nil
@@ -145,7 +145,7 @@ func TestAutomaticMaintenanceGradesWithoutPendingObservations(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := packRuleID("shared-backend", "x")
-	s.queueGradingSample(gradingSample{Language: "go", Path: "handler.go", Text: "return 500", Fresh: []string{id}}, 0)
+	s.queueGradingSample(gradingSample{Language: "go", Path: "handler.go", Text: "return 500", Fresh: []string{id}})
 	prompts := []string{}
 	fakeLookPath(t, "claude")
 	fakeAdvice(t, answering(t, &prompts, gradingMarker+` {"`+id+`":"applies_broken"}`))
