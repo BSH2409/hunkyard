@@ -340,6 +340,17 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		hints.record(packMode, turnID, state, hintStarted)
 		if selectionErr == nil {
 			for _, shadowMode := range shadowModes {
+				if shadowMode == packShadowEdit {
+					continue
+				}
+				if shadowMode == packShadowIntent {
+					reply := context.AgentResponse
+					if reply == "" && !capture && !interrupted {
+						reply = s.transcriptContext(payload).AgentResponse
+					}
+					s.recordIntentShadow(repo, cwd, turnID, authored, reply, state, options, rules, selection)
+					continue
+				}
 				s.recordPackShadow(authored, repo, cwd, turnID, state, options, rules, query, selection, hints, shadowMode)
 			}
 		}

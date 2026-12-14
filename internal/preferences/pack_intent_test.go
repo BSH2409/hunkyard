@@ -1,0 +1,123 @@
+package preferences
+
+import (
+	"encoding/json"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/BSH2409/hunkyard/internal/config"
+	"github.com/BSH2409/hunkyard/internal/testutil"
+)
+
+func TestClassifyRequest(t *testing.T) {
+	for _, tc := range []struct {
+		name, prompt, reply string
+		wantKind, wantFrom  string
+	}{
+		{"go-ahead alone", "yes", "", requestSteering, "prompt"},
+		{"go-ahead to an offered deletion", "yes", "The branch is merged. Want me to delete the remote branch as well?", requestOperate, "reply"},
+		{"go-ahead to an offered question", "sure", "Want me to tell you what changed?", requestSteering, "prompt"},
+		{"deletion named in the prompt", "yes delete the branch", "", requestOperate, "prompt"},
+		{"remote target", "on 829 we run with -e production", "", requestOperate, "prompt"},
+		{"code review", "launch chunk based review of the branch", "", requestReview, "prompt"},
+		{"failure", "why is the nightly export failing", "", requestInvestigate, "prompt"},
+		{"question", "what does the retry wrapper do?", "", requestQuestion, "prompt"},
+		{"change", "please add a retry limit to the importer", "", requestImplement, "prompt"},
+		{"plan", "lets plan the migration to the new queue", "", requestPlan, "prompt"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			kind, from := classifyRequest(tc.prompt, tc.reply)
+			if kind != tc.wantKind || from != tc.wantFrom {
+				t.Fatalf("classifyRequest(%q) = %s from %s, want %s from %s", tc.prompt, kind, from, tc.wantKind, tc.wantFrom)
+			}
+		})
+	}
+}
+
+func TestIntentShadowMeasuresRequestTypeRulesWithoutChangingDelivery(t *testing.T) {
+	read := telemetryOn(t)
+	testutil.SetHome(t, t.TempDir())
+	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", packPromptPull)
+	s := testStore(t)
+	dir := t.TempDir()
+	writeHeaderedPack(t, s, dir, "investigation", map[string]string{
+		"claims": "---\nsurface: reviews\ntier: prompt\n---\n- [anchor-behavior-claims] When explaining existing behavior, cite the implementation location.\n",
+	})
+	if _, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil {
+		t.Fatal(err)
+	}
+	cwd := t.TempDir()
+	prompt := "what does the settlement job do with refunds?"
+	run := func(session string) map[string]any {
+		return hookResponse(t, s, "UserPromptSubmit", map[string]any{"session_id": session, "cwd": cwd, "prompt": prompt})
+	}
+	baseline := run("baseline")
+	if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":["intent","edit"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result := run("observed")
+	if !reflect.DeepEqual(baseline["hookSpecificOutput"], result["hookSpecificOutput"]) || !reflect.DeepEqual(s.loadSession("baseline"), s.loadSession("observed")) {
+		t.Fatal("intent shadow changed live output or state")
+	}
+	events := eventsOf(read(), "pack_shadow")
+	if len(events) != 1 {
+		t.Fatalf("got %d shadow events, want 1 (the edit arm records no prompt event)", len(events))
+	}
+	event := events[0]
+	refs, _ := event["shadow_rule_refs"].([]any)
+	if event["shadow_mode"] != packShadowIntent || event["request_type"] != requestQuestion || event["request_type_source"] != "prompt" || len(refs) != 1 || len(textField(refs[0])) != 12 {
+		t.Fatalf("unexpected intent shadow event: %v", event)
+	}
+	raw, _ := json.Marshal(event)
+	for _, private := range []string{prompt, cwd, "cite the implementation"} {
+		if strings.Contains(string(raw), private) {
+			t.Fatalf("shadow telemetry contains %q", private)
+		}
+	}
+}
+
+func TestRequestTypeSelectionSkipsCoreAndOutOfScopeRules(t *testing.T) {
+	packRule := func(pack, key, status, kind string) rule {
+		return rule{"id": "rule_" + key, "origin": "team_pack", "pack": pack, "pack_key": key, "status": status, "scope": map[string]any{"kind": kind, "repo_key": "other"}}
+	}
+	rules := []rule{
+		packRule("shared-conduct", "confirm-active-target", "active", "global"),
+		packRule("shared-conduct", "confirm-destructive-action", "core", "global"),
+		packRule("shared-conduct", "report-observed-verification", "active", "repository"),
+	}
+	got := requestTypeSelection(rules, requestOperate, "repo")
+	if len(got) != 1 || got[0]["pack_key"] != "confirm-active-target" {
+		t.Fatalf("got %v, want only the in-scope non-core rule", got)
+	}
+}
+
+func TestShadowEditRulesGatesPackFilesAndKeepsLiveSlots(t *testing.T) {
+	fastapi := packPlacement{file: packFile{Name: "reference/fastapi.md", Tier: packTierEdit, Languages: []string{"python"}}}
+	idioms := packPlacement{file: packFile{Name: "reference/idioms.md", Tier: packTierEdit, Languages: []string{"python"}}}
+	placed := map[string]packPlacement{"depends": fastapi, "with": {file: idioms.file, position: 0}, "none": {file: idioms.file, position: 1}}
+	candidates := []rule{
+		{"id": "depends", "origin": "team_pack", "pack": "shared-python", "directive": "Obtain sessions through `Depends` in route handlers."},
+		{"id": "with", "origin": "team_pack", "pack": "shared-python", "directive": "Acquire files with a `with` statement."},
+		{"id": "none", "origin": "team_pack", "pack": "shared-python", "directive": "Use None as the default for a mutable parameter."},
+	}
+	rank := func(r rule) float64 {
+		return map[string]float64{"depends": 0.9, "with": 0.5, "none": 0.4}[textField(r["id"])]
+	}
+	for _, tc := range []struct {
+		name, code string
+		wantFirst  string
+		wantGated  int
+	}{
+		{"plain script", "with open(path) as report:\n    rows = report.read()", "with", 1},
+		{"fastapi route", "from fastapi import Depends\n@router.get('/users')\ndef users(db = Depends(get_db)):", "depends", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, gated := shadowEditRules(candidates, placed, "app/users.py", tc.code, rank)
+			if gated != tc.wantGated || len(got) == 0 || got[0]["id"] != tc.wantFirst {
+				t.Fatalf("got %v (gated %d), want %s first and %d gated", got, gated, tc.wantFirst, tc.wantGated)
+			}
+		})
+	}
+}

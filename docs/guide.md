@@ -629,7 +629,8 @@ To collect Codex model-attempt counts, enable telemetry and set `"telemetry_mode
 
 ### Compare pull and push in a development build
 
-In a development build from the `dev/pack-delivery-shadow` branch, add
+In a development build from the `dev/pack-delivery-shadow` branch (or
+`dev/pack-shadow-intent` for the `intent` and `edit` arms below), add
 these keys to your global `~/.hunkyard.config.json`, alongside your
 existing settings.
 
@@ -671,6 +672,29 @@ to 20 hashed prompt-tier rule IDs per mode for auditing. Startup, edit
 delivery and compaction
 recovery are outside the comparison. A shadow has no independent history,
 and only live deliveries can affect the agent's subsequent decisions.
+
+Two more arms measure alternatives that did better than keyword push and
+today's edit ranking on labelled real sessions:
+
+- `"intent"` classifies each prompt as one kind of work (steering,
+  question, investigate, implement, review, operate, plan or write) and
+  measures sending that kind's one to three rules. A go-ahead such as "yes"
+  is read as the action the agent's previous reply offered. Its
+  `pack_shadow` events carry `request_type`, `request_type_source` (`prompt`
+  or `reply`) and `reply_available`. It also runs on prompts too short for
+  the other arms.
+- `"edit"` measures edit-time rules with some pack files gated on what the
+  edit shows (pytest rules on test files, FastAPI rules on FastAPI code,
+  WordPress and web-performance rules on matching code) and the order
+  reranked by how the code's names match each rule. Each edit hook writes
+  an `edit_shadow` event with up to 20 hashed rule IDs for the live and
+  shadow selections, the candidate count and how many the gates removed.
+
+```json
+{
+  "preferences_pack_shadow": ["push", "intent", "edit"]
+}
+```
 
 ## Local-only behavior
 

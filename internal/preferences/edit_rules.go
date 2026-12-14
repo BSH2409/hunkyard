@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
 var editTools = map[string]bool{"Edit": true, "Write": true, "MultiEdit": true, "apply_patch": true}
@@ -166,11 +168,17 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 	}
 	code := editCode(sample.Text, sample.Nearby)
 	scores := s.loadRuleScores()
-	selected := selectEditRules(candidates, placed, surfaces, func(r rule) float64 {
+	rank := func(r rule) float64 {
 		id := textField(r["id"])
 		fit := signalFit(placed[id].file.Signals[id], code)
 		return scores.rank(id, cmp.Or(language, anyBucket), placed[id], now) + signalBoost*float64(fit)
-	})
+	}
+	selected := selectEditRules(candidates, placed, surfaces, rank)
+	if telemetry.Enabled() && len(candidates) > 0 {
+		if _, shadowModes := packPromptDeliveryConfig(); slices.Contains(shadowModes, packShadowEdit) {
+			recordEditShadow(candidates, selected, placed, files[0].name, language, code, rank)
+		}
+	}
 	for _, r := range selected {
 		if r["origin"] == "team_pack" {
 			sample.Fresh = append(sample.Fresh, textField(r["id"]))
