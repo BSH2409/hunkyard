@@ -12,7 +12,7 @@ curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | 
 
 The installer supports x86_64 and ARM64, including WSL. It checks for Git, curl, standard shell utilities, and a SHA-256 tool (`sha256sum` or `shasum`). It downloads the release binary and its checksums from GitHub over HTTPS, verifies the checksum, and checks that the binary runs before replacing an existing installation. A failed download or verification leaves the previous binary in place.
 
-The default destination is `~/.local/bin`. When that directory is missing from PATH, the installer adds it to `~/.zshrc` for Zsh, `~/.bashrc` for Bash on Linux, or the first existing Bash login file (`~/.bash_profile`, `~/.bash_login`, or `~/.profile`) on macOS. If no Bash login file exists, it creates `~/.bash_profile`. Open a new terminal or run the printed command to update your current shell. Other shells receive instructions to configure PATH themselves. No sudo is used, and agent integrations are installed separately.
+The default destination is `~/.local/bin`. For Bash, Zsh, and Fish, the installer adds the directory to PATH if needed and enables Tab completion when the installed release supports it. On Linux, Bash uses `~/.bashrc`. On macOS, it uses the first existing login file (`~/.bash_profile`, `~/.bash_login`, or `~/.profile`), or creates `~/.bash_profile`. Zsh uses `~/.zshrc` (or `$ZDOTDIR/.zshrc`), and Fish uses `~/.config/fish/config.fish` (or `$XDG_CONFIG_HOME/fish/config.fish`). Open a new terminal to load the changes. Other shells receive instructions to configure PATH themselves. No sudo is used, and agent integrations are installed separately.
 
 To pin a release or use another absolute install directory:
 
@@ -23,7 +23,7 @@ curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | 
 
 ### Shell completion
 
-Add the line for your shell to its startup file, or run it to enable completion in the current shell. In Zsh, load it after `compinit`.
+For manual setup, add the line for your shell to its startup file, or run it to enable completion in the current shell. In Zsh, load it after `compinit`.
 
 | Shell | Startup file | Line to add |
 | --- | --- | --- |
