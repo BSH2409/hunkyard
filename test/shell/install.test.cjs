@@ -22,7 +22,15 @@ function fixture(t, options = {}) {
     assert.ok(found, `${name} required to run installer tests`);
     fs.symlinkSync(found, path.join(bin, name));
   }
-  const payload = '#!/bin/sh\nprintf "hunkyard v9.8.7\\n"\n';
+  const payload = options.legacy ? '#!/bin/sh\nprintf "hunkyard v1.0.4\\n"\n' : `#!/bin/sh
+case "$1:$2" in
+  --help:) printf '  hunkyard completion SHELL   Print Tab completion\\n' >&2 ;;
+  completion:bash) printf 'complete -W preferences hunkyard\\n' ;;
+  completion:zsh) printf 'compdef _files hunkyard\\n' ;;
+  completion:fish) printf 'complete -c hunkyard -a preferences\\n' ;;
+  *) printf 'hunkyard v9.8.7\\n' ;;
+esac
+`;
   const checksum = crypto.createHash('sha256').update(payload).digest('hex');
   fs.writeFileSync(path.join(bin, 'uname'), '#!/bin/sh\ncase "$1" in -s) echo "$TEST_OS";; -m) echo "$TEST_ARCH";; esac\n', { mode: 0o755 });
   if (options.missing !== 'curl') fs.writeFileSync(path.join(bin, 'curl'), `#!${process.execPath}
@@ -41,7 +49,7 @@ fs.writeFileSync(args[args.indexOf('--output') + 1], content);
   const platform = options.os || 'Linux';
   const arch = options.arch || 'aarch64';
   const installDir = path.join(home, '.local', 'bin');
-  const env = { ...process.env, PATH: bin, HOME: home, SHELL: options.shell || '/bin/bash', HUNKYARD_VERSION: '', HUNKYARD_INSTALL_DIR: '', TEST_OS: platform, TEST_ARCH: arch, TEST_ASSET: `${platform === 'Darwin' ? 'darwin' : 'linux'}-${arch === 'x86_64' ? 'amd64' : 'arm64'}`, TEST_LOG: path.join(root, 'downloads'), TEST_FAILURE: options.failure || '' };
+  const env = { ...process.env, PATH: bin, HOME: home, ZDOTDIR: '', XDG_CONFIG_HOME: '', SHELL: options.shell || '/bin/bash', HUNKYARD_VERSION: '', HUNKYARD_INSTALL_DIR: '', TEST_OS: platform, TEST_ARCH: arch, TEST_ASSET: `${platform === 'Darwin' ? 'darwin' : 'linux'}-${arch === 'x86_64' ? 'amd64' : 'arm64'}`, TEST_LOG: path.join(root, 'downloads'), TEST_FAILURE: options.failure || '' };
   return { root, home, installDir, env, run(overrides = {}) { return spawnSync(bash, [installer], { env: { ...env, ...overrides }, encoding: 'utf8' }); } };
 }
 
@@ -59,8 +67,12 @@ for (const [platform, arch, shasum, shell, profile] of [
     assert.ok(fs.statSync(path.join(f.installDir, 'hunkyard')).mode & 0o111);
     const profilePath = path.join(f.home, profile);
     const startup = fs.readFileSync(profilePath, 'utf8');
-    const configured = spawnSync(bash, ['-c', 'source "$1"; command -v hunkyard', 'test', profilePath], { env: f.env, encoding: 'utf8' });
-    assert.equal(configured.stdout.trim(), path.join(f.installDir, 'hunkyard'));
+    assert.match(startup, /hunkyard completion (bash|zsh)/);
+    if (shell === '/bin/bash') {
+      const configured = spawnSync(bash, ['-c', 'source "$1"; command -v hunkyard; complete -p hunkyard', 'test', profilePath], { env: f.env, encoding: 'utf8' });
+      assert.equal(configured.status, 0, configured.stderr);
+      assert.deepEqual(configured.stdout.trim().split('\n'), [path.join(f.installDir, 'hunkyard'), "complete -W 'preferences' hunkyard"]);
+    }
     const second = f.run();
     assert.equal(second.status, 0, second.stderr);
     assert.equal(fs.readFileSync(profilePath, 'utf8'), startup);
@@ -99,8 +111,8 @@ for (const [options, overrides, message] of [
   });
 }
 
-test('supports a pinned release and an install directory already on PATH', t => {
-  const f = fixture(t);
+test('supports a pinned release without completion when the install directory is already on PATH', t => {
+  const f = fixture(t, { legacy: true });
   const result = f.run({ HUNKYARD_VERSION: 'v1.0.4', HUNKYARD_INSTALL_DIR: f.installDir, PATH: `${f.installDir}:${f.env.PATH}` });
   assert.equal(result.status, 0, result.stderr);
   const downloads = fs.readFileSync(path.join(f.root, 'downloads'), 'utf8');
@@ -109,6 +121,39 @@ test('supports a pinned release and an install directory already on PATH', t => 
   assert.equal(fs.existsSync(path.join(f.home, '.bashrc')), false);
 });
 
+test('enables completion when the install directory is already on PATH', t => {
+  const f = fixture(t);
+  const result = f.run({ PATH: `${f.installDir}:${f.env.PATH}` });
+  assert.equal(result.status, 0, result.stderr);
+  const startup = fs.readFileSync(path.join(f.home, '.bashrc'), 'utf8');
+  assert.match(startup, /hunkyard completion bash/);
+  assert.doesNotMatch(startup, /export PATH=/);
+});
+
+test('keeps an existing manual completion line', t => {
+  const f = fixture(t);
+  const profile = path.join(f.home, '.bashrc');
+  const startup = 'source <(hunkyard completion bash)\n';
+  fs.writeFileSync(profile, startup);
+  const result = f.run({ PATH: `${f.installDir}:${f.env.PATH}` });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.readFileSync(profile, 'utf8'), startup);
+});
+
+test('enables Fish completion in the configured startup directory', t => {
+  const f = fixture(t, { shell: '/usr/bin/fish' });
+  const config = path.join(f.home, 'custom config');
+  const installDir = path.join(f.home, "O'Connor\\bin");
+  const overrides = { XDG_CONFIG_HOME: config, HUNKYARD_INSTALL_DIR: installDir };
+  const first = f.run(overrides);
+  assert.equal(first.status, 0, first.stderr);
+  const profile = path.join(config, 'fish', 'config.fish');
+  const startup = fs.readFileSync(profile, 'utf8');
+  assert.ok(startup.includes("fish_add_path --path '" + installDir.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'"));
+  assert.match(startup, /hunkyard completion fish/);
+  assert.equal(f.run(overrides).status, 0);
+  assert.equal(fs.readFileSync(profile, 'utf8'), startup);
+});
 
 test('preserves an existing macOS login profile and its startup behavior', t => {
   const f = fixture(t, { os: 'Darwin', arch: 'arm64' });
