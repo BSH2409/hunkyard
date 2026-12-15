@@ -3,6 +3,7 @@ package preferences
 import (
 	"cmp"
 	"math"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -37,7 +38,18 @@ var packFileGates = map[string]packFileGate{
 	"shared-wordpress\x00reference/handlers.md":      {code: regexp.MustCompile(`\badd_(?:action|filter)\(|\bregister_rest_route\(|\bwp_ajax_|\bcheck_ajax_referer\(|\bcurrent_user_can\(`)},
 }
 
+// proseExtensions name documents. Pack edit rules are written for code, so
+// on a document only a file whose paths name it explicitly can load.
+var proseExtensions = []string{".md", ".markdown", ".mdx", ".txt", ".rst", ".adoc"}
+
+func isProseFile(name string) bool {
+	return slices.Contains(proseExtensions, strings.ToLower(path.Ext(name)))
+}
+
 func packFileGateAllows(r rule, placement packPlacement, name, code string) bool {
+	if isProseFile(name) && len(placement.file.Paths) == 0 {
+		return false
+	}
 	gate, ok := packFileGates[textField(r["pack"])+"\x00"+placement.file.Name]
 	if !ok {
 		return true
@@ -223,7 +235,7 @@ func recordEditShadow(candidates, selected []rule, placed map[string]packPlaceme
 		}
 	}
 	telemetry.Record("edit_shadow", map[string]any{
-		"shadow_mode": packShadowEdit, "language": language, "candidates": len(candidates), "gated_out": gated,
+		"shadow_mode": packShadowEdit, "language": language, "prose": isProseFile(name), "candidates": len(candidates), "gated_out": gated,
 		"live_pack_rules": len(live), "shadow_pack_rules": len(proposed), "shared_rules": shared,
 		"live_rule_refs": live, "shadow_rule_refs": proposed, "duration_ms": telemetry.Since(start),
 	})

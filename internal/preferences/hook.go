@@ -338,7 +338,9 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 	turnID := textField(payload["turn_id"])
 	if measureHints {
 		hints.record(packMode, turnID, state, hintStarted)
-		if selectionErr == nil {
+		// A prompt with nothing the user typed, such as a background task's
+		// notification, is not a request for any arm to answer.
+		if selectionErr == nil && authored != "" {
 			for _, shadowMode := range shadowModes {
 				if shadowMode == packShadowEdit {
 					continue

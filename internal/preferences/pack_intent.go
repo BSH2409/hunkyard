@@ -32,16 +32,18 @@ const (
 const requestTypeLead = `(?:^|[.;!?\n]\s*|\b(?:lets|let's|let us|please|pls|go ahead and|can you|could you|now|then|and|also|just|yes|yeah|yep|ok|okay|sure),?\s+)`
 
 // requestTypePatterns are tried in order; the first match names the type.
+// The review verb also accepts the common misspellings of "review".
 var requestTypePatterns = []struct {
 	kind    string
 	pattern *regexp.Regexp
 }{
 	{requestSteering, regexp.MustCompile(`(?i)^\s*(?:y|yes|yep|yeah|ok|okay|sure|go|go ahead|continue|proceed|do it|done|thanks|thank you|no|nope|carry on|both|all|\d+|[a-d])\W*$`)},
-	{requestReview, regexp.MustCompile(`(?i)\b(?:code[- ]review|review(?:ing)?\s+(?:of\s+)?(?:the\s+|this\s+|my\s+|our\s+|that\s+)?(?:pr|prs|pull requests?|branch|diff|changes?|code|commits?|implementation|patch)|(?:pr|pull request)\s+review|security review|audit)\b`)},
+	{requestReview, regexp.MustCompile(`(?i)\b(?:code[- ]review|re(?:v[a-z]{1,3}|iv[a-z]{1,2}|wi[a-z]{1,2})w(?:ing)?\s+(?:of\s+)?(?:the\s+|this\s+|my\s+|our\s+|that\s+)?(?:pr|prs|pull requests?|branch|diff|changes?|code|commits?|implementation|patch|https?://\S+/pull/\d+)|(?:pr|pull request)\s+review|security review|audit)\b`)},
 	{requestOperate, regexp.MustCompile(`(?i)` + requestTypeLead + `(?:deploy|push|merge|delete|remove|drop|stop|start|restart|kill|launch|run|install|uninstall|close|export|import|ssh|create (?:a |the )?(?:branch|issue|pr|pull request)|file an issue|open (?:a |the )?(?:pr|issue)|rebase|cherry[- ]pick|tag|release|rollback|roll back|revert|publish|upload|update the (?:issue|pr)|commit)\b|\b(?:on|in|to|against)\s+(?:prod|production|staging|the server)\b|-e production`)},
-	{requestInvestigate, regexp.MustCompile(`(?i)\b(?:why|debug|investigate|diagnose|root cause|failing|fails|failed|broken|not working|isn'?t working|doesn'?t work|error|exception|stack ?trace|crash|regression|slow|timeout|check (?:why|if|whether))\b`)},
+	{requestInvestigate, regexp.MustCompile(`(?i)\b(?:why|debug|investigate|diagnose|root cause|failing|fails|failed|broken|not working|isn'?t working|doesn'?t work|error|exception|stack ?trace|crash|regression|slow|slows down|timeout|check (?:why|if|whether|how)|(?:check|analy[sz]e|assess) (?:the )?impact|impact of|analy[sz]e|analysis|research|compare|comparison|pros and cons|look into|figure out|validate|verify why)\b`)},
 	{requestPlan, regexp.MustCompile(`(?i)\b(?:plan|design|approach|propose|proposal|brainstorm|architecture|strategy|trade-?offs?)\b`)},
 	{requestWrite, regexp.MustCompile(`(?i)\b(?:write|draft|document|docs|readme|description|changelog|summari[sz]e|write-?up)\b`)},
+	{requestQuestion, regexp.MustCompile(`(?i)\b(?:explain|understand|walk me through|tell me (?:what|how|why|where))\b`)},
 	{requestImplement, regexp.MustCompile(`(?i)` + requestTypeLead + `(?:add|implement|fix|change|update|refactor|build|make|create|rename|move|replace|support|wire|migrate|convert|extract)\b`)},
 	{requestQuestion, regexp.MustCompile(`(?i)\?\s*$|^\s*(?:what|how|where|which|who|when|is|are|does|do|did|can|could|should|would|will|whats|hows)\b`)},
 }

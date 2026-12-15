@@ -26,6 +26,11 @@ func TestClassifyRequest(t *testing.T) {
 		{"question", "what does the retry wrapper do?", "", requestQuestion, "prompt"},
 		{"change", "please add a retry limit to the importer", "", requestImplement, "prompt"},
 		{"plan", "lets plan the migration to the new queue", "", requestPlan, "prompt"},
+		{"review of a pull request link, misspelt", "revoew of https://github.com/acme/shop/pull/36873", "", requestReview, "prompt"},
+		{"impact check", "i want to check the impact on the staging model after the tunnel move", "", requestInvestigate, "prompt"},
+		{"research", "lets research how teams store server credentials", "", requestInvestigate, "prompt"},
+		{"slowdown", "the sync monitor slows down every time we deploy now", "", requestInvestigate, "prompt"},
+		{"understanding", "i want to understand what exact change you need in the deploy repo", "", requestQuestion, "prompt"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			kind, from := classifyRequest(tc.prompt, tc.reply)
@@ -56,6 +61,10 @@ func TestIntentShadowMeasuresRequestTypeRulesWithoutChangingDelivery(t *testing.
 	baseline := run("baseline")
 	if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":["intent","edit"]}`), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	hookResponse(t, s, "UserPromptSubmit", map[string]any{"session_id": "observed", "cwd": cwd, "prompt": "<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n</task-notification>"})
+	if got := len(eventsOf(read(), "pack_shadow")); got != 0 {
+		t.Fatalf("a task notification was measured as a prompt: %d shadow events", got)
 	}
 	result := run("observed")
 	if !reflect.DeepEqual(baseline["hookSpecificOutput"], result["hookSpecificOutput"]) || !reflect.DeepEqual(s.loadSession("baseline"), s.loadSession("observed")) {
@@ -106,16 +115,21 @@ func TestShadowEditRulesGatesPackFilesAndKeepsLiveSlots(t *testing.T) {
 		return map[string]float64{"depends": 0.9, "with": 0.5, "none": 0.4}[textField(r["id"])]
 	}
 	for _, tc := range []struct {
-		name, code string
-		wantFirst  string
-		wantGated  int
+		name, file, code string
+		wantFirst        string
+		wantGated        int
 	}{
-		{"plain script", "with open(path) as report:\n    rows = report.read()", "with", 1},
-		{"fastapi route", "from fastapi import Depends\n@router.get('/users')\ndef users(db = Depends(get_db)):", "depends", 0},
+		{"plain script", "app/users.py", "with open(path) as report:\n    rows = report.read()", "with", 1},
+		{"fastapi route", "app/users.py", "from fastapi import Depends\n@router.get('/users')\ndef users(db = Depends(get_db)):", "depends", 0},
+		{"document", "docs/Design.MD", "Obtain sessions with Depends and open files with a with statement.", "", 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, gated := shadowEditRules(candidates, placed, "app/users.py", tc.code, rank)
-			if gated != tc.wantGated || len(got) == 0 || got[0]["id"] != tc.wantFirst {
+			got, gated := shadowEditRules(candidates, placed, tc.file, tc.code, rank)
+			first := ""
+			if len(got) > 0 {
+				first = textField(got[0]["id"])
+			}
+			if gated != tc.wantGated || first != tc.wantFirst {
 				t.Fatalf("got %v (gated %d), want %s first and %d gated", got, gated, tc.wantFirst, tc.wantGated)
 			}
 		})

@@ -694,10 +694,12 @@ today's edit ranking on labelled real sessions:
   is read as the action the agent's previous reply offered. Its
   `pack_shadow` events carry `request_type`, `request_type_source` (`prompt`
   or `reply`) and `reply_available`. It also runs on prompts too short for
-  the other arms.
+  the other arms. Neither arm measures a prompt that holds nothing the
+  user typed, such as a background task's notification.
 - `"edit"` measures edit-time rules with some pack files gated on what the
   edit shows (pytest rules on test files, FastAPI rules on FastAPI code,
-  WordPress and web-performance rules on matching code) and the order
+  WordPress and web-performance rules on matching code, and on documents
+  such as Markdown only files whose `paths:` name them) and the order
   reranked by how the code's names match each rule. Each edit hook writes
   an `edit_shadow` event with up to 20 hashed rule IDs for the live and
   shadow selections, the candidate count and how many the gates removed.
