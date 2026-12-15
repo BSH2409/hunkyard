@@ -165,7 +165,7 @@ func TestIntentModelJobLabelsTrainsAndChecksBeforeReplacing(t *testing.T) {
 	runner := func(_ context.Context, argv, env []string, dir string, stdin []byte) ([]byte, error) {
 		calls = append(calls, argv)
 		entries, _ := os.ReadDir(dir)
-		if len(entries) != 0 || !slices.Contains(env, "LEARN_PREFERENCES_MAINTENANCE=1") || !slices.Contains(argv, "--tools") || strings.Contains(string(stdin), "codex prompt") {
+		if len(entries) != 0 || !slices.Contains(env, "LEARN_PREFERENCES_MAINTENANCE=1") || !slices.Contains(argv, "--tools") || slices.Contains(argv, "--setting-sources") || strings.Contains(string(stdin), "codex prompt") {
 			t.Fatalf("labeller ran in %s with %d files, argv %v", dir, len(entries), argv)
 		}
 		var out strings.Builder

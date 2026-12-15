@@ -731,9 +731,9 @@ after 30 days, and a prompt that looks like it holds a secret is not kept;
 links and email addresses are replaced. Telemetry never carries the text.
 
 Once a day an unattended job runs beside maintenance and polish. It labels
-the new Claude prompts with `claude -p` (Sonnet 5.5, no tools, no hooks or
-user settings, from an empty folder; at most 10 calls of 60 prompts a
-day), then retrains each project with at least 40 labelled prompts. The
+the new Claude prompts with `claude -p` (Sonnet 5.5, no tools, from an
+empty folder, signed in through your user settings as maintenance is;
+Hunkyard's own hooks stand aside; at most 10 calls of 60 prompts a day), then retrains each project with at least 40 labelled prompts. The
 newest fifth of the labels is held out: a layer trained without them
 replaces the one in use only if it scores at least as well on them, and
 the layer kept is then trained on every label. Prompts from other hosts

@@ -289,7 +289,9 @@ func (s *Store) labelIntentPrompts(ctx context.Context, runner maintenanceRunner
 		batch := waiting[start:min(start+intentLabelBatch, len(waiting))]
 		calls++
 		runCtx, cancel := context.WithTimeout(ctx, intentLabelTimeout)
-		argv := []string{"claude", "-p", "--model", intentLabelModel, "--effort", "medium", "--output-format", "text", "--setting-sources", "project", "--tools", ""}
+		// User settings stay loaded, as for maintenance: a profile that signs
+		// in with a token set there cannot authenticate without them.
+		argv := []string{"claude", "-p", "--model", intentLabelModel, "--effort", "medium", "--output-format", "text", "--tools", ""}
 		output, err := runner(runCtx, argv, maintenanceChildEnv(os.Environ()), empty, intentLabelPrompt(batch))
 		timedOut := errors.Is(runCtx.Err(), context.DeadlineExceeded)
 		cancel()
