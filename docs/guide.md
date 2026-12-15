@@ -21,6 +21,18 @@ curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | 
 curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | HUNKYARD_INSTALL_DIR="$HOME/bin" bash
 ```
 
+### Shell completion
+
+Add the line for your shell to its startup file, or run it to enable completion in the current shell. In Zsh, load it after `compinit`.
+
+| Shell | Startup file | Line to add |
+| --- | --- | --- |
+| Bash | `~/.bashrc` | `source <(hunkyard completion bash)` |
+| Zsh | `~/.zshrc` | `source <(hunkyard completion zsh)` |
+| Fish | `~/.config/fish/config.fish` | `hunkyard completion fish \| source` |
+
+Type `hunkyard ` or `hunkyard preferences pack ` and press Tab to see suggestions. A unique match fills in the rest of the word.
+
 ### Update
 
 ```sh

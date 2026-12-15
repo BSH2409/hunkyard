@@ -2,11 +2,11 @@ package main
 
 import (
 	"fmt"
-	"github.com/BSH2409/hunkyard/internal/buildinfo"
-	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"os"
 	"strings"
 
+	"github.com/BSH2409/hunkyard/internal/buildinfo"
+	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/localonly"
 	"github.com/BSH2409/hunkyard/internal/preferences"
@@ -30,8 +30,62 @@ var commandRegistry = []commandDescriptor{
 			clicmd.ExitCode(yardtui.Run(args[1:], os.Stdin, os.Stdout, os.Stderr))
 		}
 		clicmd.ExitCode(preferences.Run(args, os.Stdin, os.Stdout, os.Stderr))
-	}, help: "Usage: hunkyard preferences <capture|search|select|build|audit|retire|maintain|migrate|install-hook|install-cron|status|hook|guard|allow|doctor|statusline|pack|export|list|accept|pin|unpin|restore|resolve|rescope|merge|edit|separate|ignore|create|yard> [options]\n\nLocal Go preference engine. Maintenance accepts --proposal FILE, or --auto to use the Claude or Codex CLI set in preferences_maintenance (global config), which then also runs auto polish when preferences_maintenance.polish.auto is true and it is due (--polish-now: by hand, whatever the interval; --polish-all: every scope). --auto --background starts maintenance now (with --polish-now, auto polish) as a background process and returns at once; status --json says when each runs next under schedule.\nTeam packs: pack import DIR | pack export --name N --version V --out DIR | pack seal DIR --name N --version V (writes pack.json for a hand-written pack) | pack list | pack remove NAME | pack install SOURCE [--yes] (SOURCE is a folder or URL#ref//folder; copies the pack into the store and pins a git commit; without --yes it previews) | pack update [NAME...] [--yes] | pack enable|disable NAME | kit install SOURCE --kit FILE [--with NAME|*] [--yes] | kit list | kit remove NAME | pack show NAME [--topic TOPIC] (print a pack's prompt-time rules; agents read packs this way) | pack grade [--limit N] (grade sampled edits with the adviser model to rank pack rules) | pack scores | pack import DIR --path DIR | --remote host/owner/* (install for the repositories under a directory or of a remote owner only) | pack reach NAME --path DIR | --remote PATTERN | --everywhere | pack mute NAME KEY | pack unmute NAME KEY (turn one rule of a pack off or on; it stays off across pack updates); export --scope repository --to FILE.\nCuration: list | accept|pin|unpin|restore|resolve RULE_ID | rescope RULE_ID --scope S [--repo-key K | --cwd DIR] | edit RULE_ID [--directive T] [--surface S]... [--prefer T --avoid T | --no-example] | merge --into RULE_ID --from RULE_ID... [--prefer T --avoid T | --no-example] | separate RULE_ID RULE_ID... | ignore OBSERVATION_ID | create --from OBSERVATION_ID --directive T --scope S --surface S... [--prefer T --avoid T] | create --directive T --scope S [--repo-key K | --cwd DIR] --surface S... (a rule by hand, as the Yard's n adds it); yard [--no-mouse] opens a terminal UI, where A auto resolves an inbox item with the claude or codex CLI and P polishes the rules of a scope.\nOnly the user may run merge, resolve, edit, rescope and unpin, like retire."},
+	}, bareHelp: true, help: `Usage: hunkyard preferences <command> [options]
+
+Browse and inspect
+  yard [--no-mouse] [--root DIR]
+                        Open the terminal Yard.
+                        A auto resolves an inbox item with the claude or codex CLI.
+                        P polishes the rules of a scope.
+  list                  List rules and pending observations.
+  search | select       Find rules or select a persona.
+  status | doctor       Inspect the preference store and maintenance schedule.
+  audit | build         Audit rules or rebuild generated personas.
+  export --scope repository --to FILE
+                        Write the repository's own rules as Markdown.
+
+Curate rules
+  accept | pin | unpin | restore | resolve RULE_ID
+  retire RULE_ID
+  rescope RULE_ID --scope S [--repo-key K | --cwd DIR]
+  edit RULE_ID [--directive TEXT] [--surface S]...
+  merge --into RULE_ID --from RULE_ID...
+  separate RULE_ID RULE_ID...
+  ignore OBSERVATION_ID
+  create --directive TEXT --scope S --surface S... [--from OBSERVATION_ID]
+         [--repo-key K | --cwd DIR] [--prefer TEXT --avoid TEXT]
+  For edit and merge, use --prefer TEXT --avoid TEXT or --no-example.
+  Only the user may run edit, merge, resolve, rescope, retire or unpin.
+
+Manage packs and kits
+  pack list | show NAME [--topic TOPIC] | scores | grade [--limit N]
+  pack install SOURCE [--yes] | update [NAME...] [--yes]
+  pack import DIR [--path DIR | --remote PATTERN]
+  pack export --name NAME --version VERSION --out DIR
+  pack seal DIR --name NAME --version VERSION
+  pack enable | disable | remove NAME
+  pack reach NAME (--path DIR | --remote PATTERN | --everywhere)
+  pack mute | unmute NAME KEY
+  kit install SOURCE --kit FILE [--with NAME|*] [--yes]
+  kit list | remove NAME
+  Install sources are local directories or URLs of the form URL#ref//folder.
+  Install and update preview changes unless you pass --yes.
+
+Maintain the store
+  maintain --proposal FILE (--dry-run | --due | --force)
+  maintain --auto [--background | --polish-all] [--polish-now]
+  Auto maintenance uses preferences_maintenance from the global config.
+  With automatic polish enabled, it also polishes when due.
+  --polish-now skips the interval, and --polish-all covers every scope.
+  --background starts maintenance and returns immediately. With --polish-now,
+  it starts only polish.
+  status --json reports the next maintenance and polish runs.
+
+Integration commands
+  capture | migrate | install-hook | install-cron | hook | guard | allow
+  check | statusline`},
 	{name: "feedback", handler: runFeedback, help: "Usage: hunkyard feedback <await|learn|ack> --session ID [--once] [--timeout 45s] [--max-wait 9m] [--batch ID] [--decisions FILE] [--json]\n\nReceive or acknowledge locally published feedback in the launching CLI session.\nawait keeps waiting, renewing its requests silently, until feedback is published. Run it once as a background task and wait for that task; do not poll or loop.\nAfter --max-wait (default 9m, under Claude Code's 10-minute background limit; 0 for no limit), or when stopped, it prints pending with next_command, the command to run again.\n--once waits a single request and prints pending when it times out. --timeout (at most 45s) bounds each request.\n--follow is still accepted; it is the default."},
+	{name: "completion", handler: runCompletion, help: completionUsage},
 	{name: "install", handler: runInstall, helpFn: printInstallUsage},
 	{name: "config", handler: runConfig, bareHelp: true, helpFn: config.PrintConfigHelp},
 	{name: "check", handler: func([]string) { runCheck() }, help: `Usage: hunkyard check
@@ -292,6 +346,7 @@ Setup and management:
   hunkyard stop --session ID          Stop an owned review daemon
   hunkyard cleanup --days N           Clean eligible old review files
   hunkyard config                    Inspect local configuration
+  hunkyard completion SHELL          Print Tab completion for Bash, Zsh, or Fish
   hunkyard telemetry on|off|status|summary|export  Opt-in local usage log
   hunkyard help COMMAND              Show command options
 

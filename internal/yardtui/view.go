@@ -57,6 +57,10 @@ func (l layout) allocate(rest, listLength, areaLength, need, keep int) layout {
 		}
 	}
 	if need > 0 {
+		if !l.side && rest < 2 {
+			l.areaRows, l.listRows = rest+l.listRows, 0
+			return l
+		}
 		claimArea(min(need, areaMinRows, rest-1))
 	}
 	if rest >= 2 {
@@ -90,7 +94,9 @@ func (m Model) body(l layout, width int, list []line) []line {
 	if l.areaRows == 0 {
 		return body
 	}
-	body = append(body, dim(labelledRule(width, "")))
+	if l.listRows > 0 {
+		body = append(body, dim(labelledRule(width, "")))
+	}
 	area := m.areaLines(l.areaWidth, l.areaRows)
 	for i := range l.areaRows {
 		body = append(body, margined(lineAt(area, i)))
@@ -521,19 +527,20 @@ func plural(count int, noun string) string {
 }
 
 func labelled(label, value string, width int) []line {
-	return hanging(span{text: padRight(label, labelWidth), attr: ansiDim}, value, width)
-}
-
-// hanging wraps text beside head, indenting the following lines under it.
-func hanging(head span, text string, width int) []line {
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
 	lines := []line{}
-	indent := strings.Repeat(" ", textWidth(head.text))
-	for i, part := range wrap(text, max(1, width-len(indent))) {
-		if i == 0 {
-			lines = append(lines, line{head, {text: part}})
-			continue
-		}
-		lines = append(lines, line{{text: indent}, {text: part}})
+	indent := labelWidth
+	head := span{text: padRight(label, indent), attr: ansiDim}
+	if width <= indent+2 {
+		lines = append(lines, line{{text: label, attr: ansiDim}, {}})
+		head, indent = span{}, 0
+	}
+	continuation := span{text: strings.Repeat(" ", indent)}
+	for _, part := range wrap(value, width-indent) {
+		lines = append(lines, line{head, {text: part}})
+		head = continuation
 	}
 	return lines
 }

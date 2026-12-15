@@ -28,6 +28,12 @@ func TestTextWidth(t *testing.T) {
 		{"カタ", 4},
 		{"ＡＢ", 4},
 		{"…█❯", 3},
+		{"🐍", 2},
+		{"🏛️", 2},
+		{"👩🏽‍💻", 2},
+		{"🇯🇵", 2},
+		{"#️⃣", 2},
+		{"a\tb", 3},
 	}
 	for _, tc := range tests {
 		if got := textWidth(tc.text); got != tc.want {
@@ -50,6 +56,9 @@ func TestTruncate(t *testing.T) {
 		{"日本語", 5, "日本…"},
 		{"日本語", 4, "日…"},
 		{"aé日", 3, "aé…"},
+		{"x👩🏽‍💻y", 3, "x…"},
+		{"👩🏽‍💻xy", 3, "👩🏽‍💻…"},
+		{"#️⃣xy", 3, "#️⃣…"},
 	}
 	for _, tc := range tests {
 		if got := truncate(tc.text, tc.width); got != tc.want {
@@ -88,6 +97,7 @@ func TestWrap(t *testing.T) {
 		{"abcdefgh", 3, []string{"abc", "def", "gh"}},
 		{"日本語 x", 4, []string{"日本", "語 x"}},
 		{"日本", 1, []string{"日", "本"}},
+		{"👩🏽‍💻x", 1, []string{"👩🏽‍💻", "x"}},
 	}
 	for _, tc := range tests {
 		if got := wrap(tc.text, tc.width); !slices.Equal(got, tc.want) {

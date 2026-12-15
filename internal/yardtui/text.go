@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/rivo/uniseg"
 )
 
 // A span's attribute is one or more of these sequences joined. The colours
@@ -61,36 +63,38 @@ func plainLines(texts []string) []line {
 	return lines
 }
 
-// cellWidth is how many terminal cells r takes: two for East Asian wide and
-// fullwidth runes, none for combining marks.
-func cellWidth(r rune) int {
-	switch {
-	case unicode.In(r, unicode.Mn, unicode.Me):
-		return 0
-	case unicode.In(r, unicode.Han, unicode.Hangul, unicode.Hiragana, unicode.Katakana), r >= 0xFF00 && r <= 0xFF60:
-		return 2
-	}
-	return 1
-}
-
 func textWidth(s string) int {
 	width := 0
-	for _, r := range s {
-		width += cellWidth(r)
+	clusters := uniseg.NewGraphemes(s)
+	for clusters.Next() {
+		width += clusterWidth(clusters.Str(), clusters.Width())
 	}
 	return width
 }
 
-// cutCells is the longest prefix of s that fits in width cells.
-func cutCells(s string, width int) string {
-	used := 0
-	for i, r := range s {
-		if used+cellWidth(r) > width {
-			return s[:i]
-		}
-		used += cellWidth(r)
+func clusterWidth(cluster string, width int) int {
+	if width == 0 {
+		return uniseg.StringWidth(printable(cluster))
 	}
-	return s
+	// Keycaps use two cells even though their ASCII base is narrow.
+	if width == 1 && strings.HasSuffix(cluster, "\u20e3") && strings.ContainsRune("0123456789#*", rune(cluster[0])) {
+		return 2
+	}
+	return width
+}
+
+func cutCells(s string, width int) string {
+	clusters := uniseg.NewGraphemes(s)
+	end := 0
+	for clusters.Next() {
+		cells := clusterWidth(clusters.Str(), clusters.Width())
+		if cells > width {
+			break
+		}
+		width -= cells
+		_, end = clusters.Positions()
+	}
+	return s[:end]
 }
 
 // truncate fits s in width cells, ending a shortened text with "…".
@@ -108,9 +112,6 @@ func padRight(s string, width int) string {
 	return s + strings.Repeat(" ", max(0, width-textWidth(s)))
 }
 
-// wrap breaks s into lines of at most width cells at spaces, and inside
-// words longer than a line. A rune wider than the line still gets a line
-// of its own.
 func wrap(s string, width int) []string {
 	var lines []string
 	current := ""
@@ -126,7 +127,7 @@ func wrap(s string, width int) []string {
 		for textWidth(current) > width {
 			head := cutCells(current, width)
 			if head == "" {
-				head = string([]rune(current)[:1])
+				head, _, _, _ = uniseg.FirstGraphemeClusterInString(current, -1)
 			}
 			lines = append(lines, head)
 			current = current[len(head):]

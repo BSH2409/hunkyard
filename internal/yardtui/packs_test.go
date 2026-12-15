@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
@@ -88,6 +89,36 @@ func TestPackActions(t *testing.T) {
 				t.Fatalf("effect %+v message %q, want %+v %q", effect, m.message, tc.wantEffect, tc.wantMessage)
 			}
 		})
+	}
+}
+
+func TestPackDividerWithEmoji(t *testing.T) {
+	inventory := packInventory()
+	inventory.Packs[1].Emoji = "#️⃣"
+	m, _ := press(NewModel(inventory), keys("3"))
+	emojiCells := strings.NewReplacer("🧱", "xx", "#️⃣", "xx")
+	for _, ln := range plainScreen(m.View(262, 15)) {
+		prefix, _, found := strings.Cut(ln, "│")
+		if !found {
+			continue
+		}
+		if column := utf8.RuneCountInString(emojiCells.Replace(prefix)); column != 130 {
+			t.Errorf("divider at column %d, want 130: %q", column, ln)
+		}
+	}
+}
+
+func TestPackMenuStaysVisibleAfterEnter(t *testing.T) {
+	m, _ := press(NewModel(packInventory()), keys("3 enter"))
+	for _, height := range []int{3, 4, 5, 12, 30} {
+		screen := strings.Join(plainScreen(m.View(80, height)), "\n")
+		if !strings.Contains(screen, "▸ Disable") {
+			t.Errorf("no selected action at height %d:\n%s", height, screen)
+		}
+	}
+	_, effect := m.Update(Key{Name: "enter"})
+	if effect == nil || effect.Kind != effectDisablePack || effect.Pack != "shared-backend" {
+		t.Fatalf("selected action = %+v", effect)
 	}
 }
 
