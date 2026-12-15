@@ -731,13 +731,17 @@ after 30 days, and a prompt that looks like it holds a secret is not kept;
 links and email addresses are replaced. Telemetry never carries the text.
 
 Once a day an unattended job runs beside maintenance and polish. It labels
-the new Claude prompts with `claude -p` (Sonnet 5.5, no tools, from an
-empty folder, signed in through your user settings as maintenance is;
-Hunkyard's own hooks stand aside; at most 10 calls of 60 prompts a day), then retrains each project with at least 40 labelled prompts. The
-newest fifth of the labels is held out: a layer trained without them
-replaces the one in use only if it scores at least as well on them, and
-the layer kept is then trained on every label. Prompts from other hosts
-wait, since a transcript is judged only by its own model family.
+each new prompt with its own host's model family, the model auto resolve
+uses by default: Claude prompts with `claude -p` (Sonnet 5.5, no tools,
+signed in through your user settings as maintenance is) and Codex prompts
+with `codex exec` (`gpt-6.2-sol`, read-only sandbox). Each call runs from
+an empty folder, Hunkyard's own hooks stand aside, and a run makes at
+most 10 calls of 60 prompts across every host and project. A host whose
+CLI is missing leaves its prompts waiting. The job then retrains each
+project with at least 40 labelled prompts. The newest fifth of the labels
+is held out: a layer trained without them replaces the one in use only if
+it scores at least as well on them, and the layer kept is then trained on
+every label.
 
 ```sh
 hunkyard preferences intent-model status --json   # projects, labels, layers and checks; next run
@@ -749,7 +753,7 @@ The job's `maintenance` telemetry event (job `intent-model`) and one
 
 ## Local-only behavior
 
-Hunkyard sends no telemetry, analytics or forge requests and shares nothing remotely. The opt-in [Telemetry](#telemetry) mode only writes local files. On a release install, interactive commands look up the latest release tag on github.com at most once a day (turn it off with `no_update_check` or `HUNKYARD_NO_UPDATE_CHECK=1`), and `hunkyard update` downloads the release you ask for from GitHub Releases; both use their own HTTPS client limited to `github.com` and GitHub's release download hosts, and send nothing about you or your repositories. Nothing else leaves the machine. It makes no provider requests itself; the exceptions you opt into are automatic preference maintenance, which runs your configured `claude` or `codex` CLI, and the `intent-model` shadow arm of a development build, which runs `claude` to label your prompts. Browser libraries and fonts ship inside the binary. Git is the only supported version control system. The process HTTP transport rejects external destinations before DNS/proxy use, and the review page's CSP restricts it to local assets. A page under review (live mode or HTML preview) loads its own fonts, scripts and images as it does when opened directly; set `HUNKYARD_BLOCK_EXTERNAL=1` to keep it to local resources. Git runs without remote lazy fetching, external diff/textconv/filter helpers, or filesystem monitor hooks. Dirty comparisons involving Git clean/process filters (including LFS) are rejected with an explanation; use committed `--range` comparisons for those paths. Binary changes stay in the file list as metadata, with raw bytes preserved in private review snapshots. Changed PNG, JPEG, GIF and WebP files show the before and after images side by side, with **Slider** and **Onion skin** comparisons; the images are served only to the review page (10 MB per image). SVG is reviewed as source. Live mode and HTML preview run pages only from this machine (loopback origins and local files); remote review commands are disabled.
+Hunkyard sends no telemetry, analytics or forge requests and shares nothing remotely. The opt-in [Telemetry](#telemetry) mode only writes local files. On a release install, interactive commands look up the latest release tag on github.com at most once a day (turn it off with `no_update_check` or `HUNKYARD_NO_UPDATE_CHECK=1`), and `hunkyard update` downloads the release you ask for from GitHub Releases; both use their own HTTPS client limited to `github.com` and GitHub's release download hosts, and send nothing about you or your repositories. Nothing else leaves the machine. It makes no provider requests itself; the exceptions you opt into are automatic preference maintenance, which runs your configured `claude` or `codex` CLI, and the `intent-model` shadow arm of a development build, which runs `claude` or `codex` to label your prompts. Browser libraries and fonts ship inside the binary. Git is the only supported version control system. The process HTTP transport rejects external destinations before DNS/proxy use, and the review page's CSP restricts it to local assets. A page under review (live mode or HTML preview) loads its own fonts, scripts and images as it does when opened directly; set `HUNKYARD_BLOCK_EXTERNAL=1` to keep it to local resources. Git runs without remote lazy fetching, external diff/textconv/filter helpers, or filesystem monitor hooks. Dirty comparisons involving Git clean/process filters (including LFS) are rejected with an explanation; use committed `--range` comparisons for those paths. Binary changes stay in the file list as metadata, with raw bytes preserved in private review snapshots. Changed PNG, JPEG, GIF and WebP files show the before and after images side by side, with **Slider** and **Onion skin** comparisons; the images are served only to the review page (10 MB per image). SVG is reviewed as source. Live mode and HTML preview run pages only from this machine (loopback origins and local files); remote review commands are disabled.
 
 The launching Codex/Claude session still communicates with its model provider as usual. Its tools and permissions remain under the host's control. Hunkyard itself only exchanges local HTTP and private files. This is an application-level boundary, not an operating-system network sandbox.
 

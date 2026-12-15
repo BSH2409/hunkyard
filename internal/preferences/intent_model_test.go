@@ -341,3 +341,56 @@ func TestIntentModelJobNeverHoldsUpThePromptHook(t *testing.T) {
 		t.Fatalf("logged %d prompts, want 2", got)
 	}
 }
+
+func TestIntentModelJobLabelsEachHostWithItsOwnFamily(t *testing.T) {
+	testutil.SetHome(t, t.TempDir())
+	fakeLookPath(t, "claude", "codex")
+	s := testStore(t)
+	for _, host := range []string{"claude", "codex", "other"} {
+		s.hostKind = host
+		for i := range 3 {
+			s.logIntentPrompt("/work/shop", "session", fmt.Sprintf("a %s prompt about the totals %d", host, i), "")
+		}
+	}
+	seen := map[string]string{}
+	runner := func(_ context.Context, argv, _ []string, _ string, stdin []byte) ([]byte, error) {
+		seen[argv[0]] = string(stdin)
+		var out strings.Builder
+		for i := 1; i <= strings.Count(string(stdin), "\n=== P"); i++ {
+			fmt.Fprintf(&out, `{"id":"P%03d","intent":"investigate"}`+"\n", i)
+		}
+		if argv[0] == "codex" && !slices.Contains(argv, "read-only") {
+			t.Fatalf("codex labeller argv %v is not read-only", argv)
+		}
+		return []byte(out.String()), nil
+	}
+	report := s.runIntentModelJob(context.Background(), config.Config{PreferencesPackShadow: []string{packShadowIntentModel}}, true, runner)
+	counts, _ := report["counts"].(intentModelCounts)
+	if report["status"] != "success" || counts.Labelled != 6 || counts.LabelCalls != 2 || counts.Waiting != 3 {
+		t.Fatalf("report = %v", report)
+	}
+	for host, other := range map[string]string{"claude": "codex prompt", "codex": "claude prompt"} {
+		if !strings.Contains(seen[host], "a "+host+" prompt") || strings.Contains(seen[host], other) || strings.Contains(seen[host], "other prompt") {
+			t.Fatalf("%s labeller saw %q", host, seen[host])
+		}
+	}
+}
+
+func TestIntentModelJobKeepsOneCallBudgetForTheWholeRun(t *testing.T) {
+	testutil.SetHome(t, t.TempDir())
+	fakeLookPath(t, "claude")
+	s := testStore(t)
+	s.hostKind = "claude"
+	for project := range 3 {
+		for i := range 4 * intentLabelBatch {
+			s.logIntentPrompt(fmt.Sprintf("/work/project-%d", project), "session", fmt.Sprintf("the totals look off %d", i), "")
+		}
+	}
+	runner := func(_ context.Context, _, _ []string, _ string, stdin []byte) ([]byte, error) {
+		return []byte(`{"id":"P001","intent":"investigate"}`), nil
+	}
+	report := s.runIntentModelJob(context.Background(), config.Config{PreferencesPackShadow: []string{packShadowIntentModel}}, true, runner)
+	if counts, _ := report["counts"].(intentModelCounts); counts.LabelCalls != intentLabelMaxBatches {
+		t.Fatalf("made %d labelling calls across projects, want %d", counts.LabelCalls, intentLabelMaxBatches)
+	}
+}

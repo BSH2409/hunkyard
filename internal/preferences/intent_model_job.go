@@ -20,13 +20,12 @@ import (
 )
 
 // The intent-model job labels a day's new prompts and retrains each
-// project's layer. Claude prompts are labelled by Claude; prompts from
-// other hosts wait, since a transcript is judged only by its own model
-// family.
+// project's layer. Each prompt is labelled by its own host's model family,
+// Claude prompts by Claude and Codex prompts by Codex, with the model
+// auto resolve uses by default; prompts from any other host wait.
 const (
-	intentLabelModel      = "claude-sonnet-5-5"
 	intentLabelBatch      = 60
-	intentLabelMaxBatches = 10
+	intentLabelMaxBatches = 10 // labelling calls per run, every host and project together
 	intentLabelTimeout    = 10 * time.Minute
 	// intentMinExamples is the fewest labelled prompts a project needs
 	// before it gets a layer of its own.
@@ -155,22 +154,53 @@ func (s *Store) runIntentModelJob(ctx context.Context, global config.Config, for
 // intentModelGrowth is one run of the intent-model job: what it uses and
 // what it has done so far.
 type intentModelGrowth struct {
-	store     *Store
-	runner    maintenanceRunner
-	global    *intentLayer
-	now       time.Time
-	labelling bool // false once labelling is unavailable or a call failed
-	run       intentModelRun
+	store  *Store
+	runner maintenanceRunner
+	global *intentLayer
+	now    time.Time
+	// labellers holds the hosts whose prompts can be labelled: the CLI is
+	// installed and no call to it has failed this run.
+	labellers map[string]bool
+	callsLeft int
+	// unlabellable is set when a prompt waits for a host without a
+	// labeller; with no labeller installed at all, the run is skipped.
+	unlabellable bool
+	emptyDir     string
+	run          intentModelRun
+}
+
+// intentLabelHosts are the hosts with a labeller, in the order they label.
+var intentLabelHosts = []string{"claude", "codex"}
+
+// intentLabellerArgv runs host's CLI with no tools, or read-only, on the
+// prompt from stdin. Claude keeps user settings loaded, as maintenance
+// does: a profile that signs in with a token set there cannot
+// authenticate without them.
+func intentLabellerArgv(host string) []string {
+	model := config.AdviserDefault(config.AdviserResolve, host)
+	if host == "codex" {
+		return maintenanceArgv(config.PreferencesMaintenance{Host: host, Model: model.Model, Effort: model.Effort})
+	}
+	return []string{"claude", "-p", "--model", model.Model, "--effort", model.Effort, "--output-format", "text", "--tools", ""}
 }
 
 func (s *Store) intentModelJobLocked(ctx context.Context, runner maintenanceRunner) map[string]any {
 	start := time.Now()
 	now := s.config.Clock()
-	growth := &intentModelGrowth{store: s, runner: runner, global: loadGlobalIntentLayer(), now: now, labelling: true,
+	growth := &intentModelGrowth{store: s, runner: runner, global: loadGlobalIntentLayer(), now: now, labellers: map[string]bool{}, callsLeft: intentLabelMaxBatches,
 		run: intentModelRun{At: now.UTC().Format(time.RFC3339), LocalDate: now.Local().Format("2006-01-02"), Outcome: "success"}}
-	if _, err := maintenanceAdviserLookPath("claude"); err != nil {
-		growth.labelling, growth.run.Outcome, growth.run.ErrorClass = false, "skipped", "no_labeller"
+	installed := false
+	for _, host := range intentLabelHosts {
+		if _, err := maintenanceAdviserLookPath(host); err == nil {
+			growth.labellers[host], installed = true, true
+		}
 	}
+	empty, err := os.MkdirTemp("", "hunkyard-intent-label-")
+	if err != nil {
+		return map[string]any{"status": "failed", "error_class": "store_error"}
+	}
+	defer os.RemoveAll(empty)
+	growth.emptyDir = empty
 	keys, _ := os.ReadDir(s.dataPath("intent-model", "projects"))
 	projects := []map[string]any{}
 	for _, entry := range keys {
@@ -185,6 +215,9 @@ func (s *Store) intentModelJobLocked(ctx context.Context, runner maintenanceRunn
 		}
 		projects = append(projects, project)
 		s.recordIntentProject(project)
+	}
+	if growth.unlabellable && growth.run.Outcome == "success" && !installed {
+		growth.run.Outcome, growth.run.ErrorClass = "skipped", "no_labeller"
 	}
 	run := growth.run
 	if encoded, err := json.Marshal(run); err == nil && ensureDirectory(s.dataPath("intent-model")) == nil {
@@ -215,15 +248,7 @@ func (g *intentModelGrowth) growProject(ctx context.Context, key string, project
 	if err != nil {
 		return err
 	}
-	if g.labelling {
-		labelled, calls, class := s.labelIntentPrompts(ctx, g.runner, prompts, labels)
-		g.run.Counts.Labelled += len(labelled)
-		g.run.Counts.LabelCalls += calls
-		labels = append(labels, labelled...)
-		if class != "" {
-			g.labelling, g.run.Outcome, g.run.ErrorClass = false, "failed", class
-		}
-	}
+	labels = append(labels, g.labelPrompts(ctx, prompts, labels)...)
 	if err := writeJSONLines(s.intentProjectPath(key, "labels.jsonl"), labels); err != nil {
 		return err
 	}
@@ -266,45 +291,59 @@ func (s *Store) pruneIntentProject(key string, now time.Time) (prompts []loggedP
 	return prompts, labels, pruned
 }
 
-// labelIntentPrompts labels the unlabelled Claude prompts in batches, at
-// most intentLabelMaxBatches calls. It stops at the first failed call and
-// returns its error class with the labels it got.
-func (s *Store) labelIntentPrompts(ctx context.Context, runner maintenanceRunner, prompts []loggedPrompt, labels []promptLabel) (labelled []promptLabel, calls int, errorClass string) {
+// labelPrompts labels a project's unlabelled prompts, each host's with its
+// own labeller, while the run's calls last. A host whose call fails labels
+// nothing more this run, and the run records the failure.
+func (g *intentModelGrowth) labelPrompts(ctx context.Context, prompts []loggedPrompt, labels []promptLabel) []promptLabel {
 	done := map[string]bool{}
 	for _, label := range labels {
 		done[label.ID] = true
 	}
-	var waiting []loggedPrompt
+	waiting := map[string][]loggedPrompt{}
 	for _, prompt := range prompts {
-		if !done[prompt.ID] && prompt.Host == "claude" {
-			waiting = append(waiting, prompt)
+		if done[prompt.ID] {
+			continue
+		}
+		if !slices.Contains(intentLabelHosts, prompt.Host) {
+			g.unlabellable = true
+			continue
+		}
+		waiting[prompt.Host] = append(waiting[prompt.Host], prompt)
+	}
+	var labelled []promptLabel
+	for _, host := range intentLabelHosts {
+		if len(waiting[host]) > 0 && !g.labellers[host] {
+			g.unlabellable = true
+		}
+		for start := 0; start < len(waiting[host]) && g.labellers[host] && g.callsLeft > 0; start += intentLabelBatch {
+			batch := waiting[host][start:min(start+intentLabelBatch, len(waiting[host]))]
+			got, class := g.labelBatch(ctx, host, batch, done)
+			labelled = append(labelled, got...)
+			if class != "" {
+				g.labellers[host], g.run.Outcome, g.run.ErrorClass = false, "failed", class
+			}
 		}
 	}
-	empty, err := os.MkdirTemp("", "hunkyard-intent-label-")
-	if err != nil {
-		return nil, 0, "store_error"
+	return labelled
+}
+
+// labelBatch makes one labelling call, returning its labels or the error
+// class of its failure.
+func (g *intentModelGrowth) labelBatch(ctx context.Context, host string, batch []loggedPrompt, done map[string]bool) ([]promptLabel, string) {
+	g.callsLeft--
+	g.run.Counts.LabelCalls++
+	runCtx, cancel := context.WithTimeout(ctx, intentLabelTimeout)
+	defer cancel()
+	output, err := g.runner(runCtx, intentLabellerArgv(host), maintenanceChildEnv(os.Environ()), g.emptyDir, intentLabelPrompt(batch))
+	if class := labellerFailure(errors.Is(runCtx.Err(), context.DeadlineExceeded), err, output); class != "" {
+		return nil, class
 	}
-	defer os.RemoveAll(empty)
-	for start := 0; start < len(waiting) && calls < intentLabelMaxBatches; start += intentLabelBatch {
-		batch := waiting[start:min(start+intentLabelBatch, len(waiting))]
-		calls++
-		runCtx, cancel := context.WithTimeout(ctx, intentLabelTimeout)
-		// User settings stay loaded, as for maintenance: a profile that signs
-		// in with a token set there cannot authenticate without them.
-		argv := []string{"claude", "-p", "--model", intentLabelModel, "--effort", "medium", "--output-format", "text", "--tools", ""}
-		output, err := runner(runCtx, argv, maintenanceChildEnv(os.Environ()), empty, intentLabelPrompt(batch))
-		timedOut := errors.Is(runCtx.Err(), context.DeadlineExceeded)
-		cancel()
-		if class := labellerFailure(timedOut, err, output); class != "" {
-			return labelled, calls, class
-		}
-		got := parseIntentLabels(output, batch, done)
-		if len(got) == 0 {
-			return labelled, calls, "invalid_output"
-		}
-		labelled = append(labelled, got...)
+	got := parseIntentLabels(output, batch, done)
+	if len(got) == 0 {
+		return nil, "invalid_output"
 	}
-	return labelled, calls, ""
+	g.run.Counts.Labelled += len(got)
+	return got, ""
 }
 
 // intentLabelPrompt is the labeller's instructions and the batch, each
