@@ -93,6 +93,16 @@ func TestViewNarrowStacksDetail(t *testing.T) {
 	}
 }
 
+func TestDetailFieldStacksBelowLabelInNarrowPane(t *testing.T) {
+	var rows []string
+	for _, ln := range labelled("source", "pack", 10) {
+		rows = append(rows, stripANSI(render(clip(ln, 10), false)))
+	}
+	if !slices.Equal(rows, []string{"source", "pack"}) {
+		t.Fatalf("field rows = %q", rows)
+	}
+}
+
 func TestViewFitsAnyTerminal(t *testing.T) {
 	modes := []struct {
 		name string
@@ -100,6 +110,8 @@ func TestViewFitsAnyTerminal(t *testing.T) {
 	}{
 		{"browse inbox", nil},
 		{"browse rules", keys("2")},
+		{"browse packs", keys("3")},
+		{"menu on a pack", keys("3 enter")},
 		{"edit form", slices.Concat(keys("2 e"), typed(strings.Repeat("long input ", 30)))},
 		{"merge confirm", keys("2 space j space m enter enter enter")},
 		{"merge chooser", keys("2 space j space m")},
@@ -123,7 +135,7 @@ func TestViewFitsAnyTerminal(t *testing.T) {
 	}
 	sizes := [][2]int{{0, 0}, {0, 5}, {5, 0}, {-1, -1}, {1, 1}, {10, 3}, {20, 5}, {60, 18}, {80, 24}, {99, 30}, {100, 30}, {120, 34}, {300, 100}}
 	for _, mode := range modes {
-		m, _ := press(NewModel(fixtureInventory()), mode.keys)
+		m, _ := press(NewModel(packInventory()), mode.keys)
 		for _, size := range sizes {
 			width, height := size[0], size[1]
 			for _, color := range []bool{false, true} {

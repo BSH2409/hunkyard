@@ -5,7 +5,7 @@
 
   outputs = { self, nixpkgs }:
     let
-      version = "2.2.3";
+      version = "2.2.4";
       systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
       forAllSystems = nixpkgs.lib.genAttrs systems;
     in rec {
@@ -17,7 +17,7 @@
             inherit version;
             src = self;
             subPackages = [ "cmd/hunkyard" ];
-            vendorHash = "sha256-X0OqstDm8a1yF2NXKTyFOvv+xbQgjvv/wYqRAUGm3tw=";
+            vendorHash = "sha256-GuYpPBL7boLClNpgCSENO766SzVYwVHtIpWYPfwsBpo=";
             # Tests run in dedicated CI jobs (test + e2e); the Nix sandbox's
             # /build TMPDIR cleanup races with the debounced review file writer.
             doCheck = false;
