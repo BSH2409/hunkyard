@@ -163,8 +163,10 @@ var PreferencesPackDeliveryModes = []string{"pull", "push"}
 
 // PreferencesPackShadowModes are the arms preferences_pack_shadow measures
 // beside live delivery: the two delivery modes, request-type routing for
-// prompts ("intent"), and gated, reranked edit rules ("edit").
-var PreferencesPackShadowModes = []string{"pull", "push", "intent", "edit"}
+// prompts by keyword ("intent") or by keyword and a model that learns from
+// this machine's prompts ("intent-model"), and gated, reranked edit rules
+// ("edit").
+var PreferencesPackShadowModes = []string{"pull", "push", "intent", "intent-model", "edit"}
 
 // DefaultIdlePauseMinutes is the idle time before a review pauses when
 // idle_pause_minutes is unset.
@@ -372,7 +374,7 @@ func checkedPackShadowModes(modes []string) []string {
 	var valid []string
 	for _, mode := range modes {
 		if !slices.Contains(PreferencesPackShadowModes, mode) {
-			fmt.Fprintln(os.Stderr, "Warning: invalid preferences_pack_shadow mode; want pull, push, intent or edit")
+			fmt.Fprintln(os.Stderr, "Warning: invalid preferences_pack_shadow mode; want pull, push, intent, intent-model or edit")
 			continue
 		}
 		if !slices.Contains(valid, mode) {

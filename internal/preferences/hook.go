@@ -132,7 +132,7 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 		rules = s.reachableRules(current.Rules.rules, cwd)
 	}
 	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
-	s.startMaintenanceIfDue(current, global.PreferencesMaintenance)
+	s.startAutoJobsIfDue(current, global)
 	selection := selectCore(rules, repo)
 	kept := s.recordSessionStart(session, textField(payload["source"]), selection, rules, repo)
 	text := selection.Text
@@ -341,19 +341,25 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		// A prompt with nothing the user typed, such as a background task's
 		// notification, is not a request for any arm to answer.
 		if selectionErr == nil && authored != "" {
+			reply := context.AgentResponse
+			replyRead := reply != "" || capture || interrupted
+			previousReply := func() string {
+				if !replyRead {
+					reply, replyRead = s.transcriptContext(payload).AgentResponse, true
+				}
+				return reply
+			}
 			for _, shadowMode := range shadowModes {
-				if shadowMode == packShadowEdit {
-					continue
+				switch shadowMode {
+				case packShadowEdit:
+				case packShadowIntent:
+					s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, rules, selection)
+				case packShadowIntentModel:
+					s.logIntentPrompt(repo, session, authored, previousReply())
+					s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, rules, selection)
+				default:
+					s.recordPackShadow(authored, repo, cwd, turnID, state, options, rules, query, selection, hints, shadowMode)
 				}
-				if shadowMode == packShadowIntent {
-					reply := context.AgentResponse
-					if reply == "" && !capture && !interrupted {
-						reply = s.transcriptContext(payload).AgentResponse
-					}
-					s.recordIntentShadow(repo, cwd, turnID, authored, reply, state, options, rules, selection)
-					continue
-				}
-				s.recordPackShadow(authored, repo, cwd, turnID, state, options, rules, query, selection, hints, shadowMode)
 			}
 		}
 	}

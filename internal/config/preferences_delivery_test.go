@@ -84,6 +84,7 @@ func TestPreferencesPackShadowIsGlobalOnly(t *testing.T) {
 		{`{"preferences_pack_shadow":["push"]}`, []string{"push"}},
 		{`{"preferences_pack_shadow":["pull","push","pull"]}`, []string{"pull", "push"}},
 		{`{"preferences_pack_shadow":["intent","edit","bogus"]}`, []string{"intent", "edit"}},
+		{`{"preferences_pack_shadow":["intent-model"]}`, []string{"intent-model"}},
 	} {
 		homeDir, projectDir := t.TempDir(), t.TempDir()
 		testutil.SetHome(t, homeDir)

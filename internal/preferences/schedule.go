@@ -13,6 +13,7 @@ import (
 const (
 	JobMaintenance = "maintenance"
 	JobPolish      = "polish"
+	JobIntentModel = "intent-model"
 )
 
 // The states of a jobTiming.
@@ -35,14 +36,21 @@ type jobTiming struct {
 // runSchedule is the schedule object of status --json: the observations
 // waiting for maintenance and when maintenance and auto polish run next.
 type runSchedule struct {
-	Pending     int       `json:"pending"`
-	Maintenance jobTiming `json:"maintenance"`
-	Polish      jobTiming `json:"polish"`
+	Pending     int        `json:"pending"`
+	Maintenance jobTiming  `json:"maintenance"`
+	Polish      jobTiming  `json:"polish"`
+	IntentModel *jobTiming `json:"intent_model,omitempty"` // only while the intent-model arm is on
 }
 
 func (s *Store) runSchedule(current *generation, p config.PreferencesMaintenance) runSchedule {
 	pending := s.unprocessedCount(current)
-	return runSchedule{Pending: pending, Maintenance: s.maintenanceTiming(pending, p), Polish: s.polishTiming(p)}
+	schedule := runSchedule{Pending: pending, Maintenance: s.maintenanceTiming(pending, p), Polish: s.polishTiming(p)}
+	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
+	if intentModelOn(global) {
+		timing := s.intentModelTiming()
+		schedule.IntentModel = &timing
+	}
+	return schedule
 }
 
 // statuslineParts are the status line's maintenance word ("ok" while
@@ -175,18 +183,21 @@ const (
 func (s *Store) StartAutoRun(p config.PreferencesMaintenance, job string) map[string]any {
 	result := map[string]any{"job": job}
 	switch {
-	case p.Host == "":
+	case p.Host == "" && job != JobIntentModel:
 		result["status"], result["reason"] = RunDisabled, "no_maintenance_host"
 		return result
-	case s.jobRunning(JobMaintenance) || s.jobRunning(JobPolish):
+	case s.jobRunning(JobMaintenance) || s.jobRunning(JobPolish) || s.jobRunning(JobIntentModel):
 		result["status"] = RunAlreadyRunning
 		return result
 	}
-	flag := "--force"
-	if job == JobPolish {
-		flag = "--polish-now"
+	flags := []string{"--force"}
+	switch job {
+	case JobPolish:
+		flags = []string{"--polish-now"}
+	case JobIntentModel:
+		flags = []string{"--job", JobIntentModel}
 	}
-	log, err := s.startAutoMaintenance(flag, "--trigger", "background")
+	log, err := s.startAutoMaintenance(append(flags, "--trigger", "background")...)
 	if err != nil {
 		result["status"], result["error_class"] = "failed", "start_failed"
 		return result

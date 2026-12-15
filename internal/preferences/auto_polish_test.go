@@ -486,7 +486,7 @@ func TestMaintainAutoThenPolish(t *testing.T) {
 			fakeLookPath(t, "claude")
 			prompts := []string{}
 			fakeAdvice(t, answering(t, &prompts, `PROPOSALS: {"proposals":[]}`))
-			result, err := s.runMaintenanceAndPolish(context.Background(), config.Config{PreferencesMaintenance: config.PreferencesMaintenance{Host: "claude", Polish: polishOn}, PreferencesAdviser: claudeSet}, false, tc.runner(t, s), autoPolishRequest{})
+			result, err := s.runAutoJobs(context.Background(), autoJobRequest{global: config.Config{PreferencesMaintenance: config.PreferencesMaintenance{Host: "claude", Polish: polishOn}, PreferencesAdviser: claudeSet}, runner: tc.runner(t, s)})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -1,6 +1,7 @@
 package preferences
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -51,6 +52,9 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "statusline" {
 		return runStatusline(args[1:], stdout)
 	}
+	if len(args) > 0 && args[0] == "intent-model" {
+		return runIntentModelCLI(args[1:], stdout)
+	}
 	if len(args) > 0 && args[0] == "doctor" {
 		parser := flag.NewFlagSet("doctor", flag.ContinueOnError)
 		parser.SetOutput(io.Discard)
@@ -77,7 +81,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	asJSON := parser.Bool("json", false, "JSON output")
 	var feedback, directive, scope, repo, cwd, previous, response, query, proposalPath, projectRoot, host, event string
 	var explicit, duplicates, dry, due, force, auto, polishNow, polishAll, background bool
-	var trigger string
+	var trigger, onlyJob string
 	var confirmEdits bool
 	modeCount := 0
 	modeFlag := func(name, help string, target *bool) {
@@ -122,6 +126,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		parser.BoolVar(&background, "background", false, "With --auto, start maintenance now (or polish, with --polish-now) in the background and return")
 		parser.StringVar(&proposalPath, "proposal", "", "Local proposal JSON")
 		parser.StringVar(&trigger, "trigger", "", "Internal: what started this run (session_start, background or cron)")
+		parser.StringVar(&onlyJob, "job", "", "With --auto, run this job alone now: maintenance, polish or intent-model")
 	case "migrate":
 		parser.BoolVar(&dry, "dry-run", false, "Inspect legacy inputs")
 		parser.StringVar(&projectRoot, "project-root", "", "Project preference root")
@@ -149,6 +154,9 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return usage("LearnPreferences::CLIUsageError")
 	}
 	if command == "retire" && ruleID == "" {
+		return usage("LearnPreferences::CLIUsageError")
+	}
+	if command == "maintain" && onlyJob != "" && (!auto || !slices.Contains(autoJobNames(), onlyJob)) {
 		return usage("LearnPreferences::CLIUsageError")
 	}
 	if command == "maintain" && (auto && (dry || modeCount > 1) || !auto && (modeCount != 1 || polishNow || polishAll || background) || background && (due || polishAll || proposalPath != "")) {
@@ -262,7 +270,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		s.trigger = triggerOf(trigger)
 		switch {
 		case background:
-			job := JobMaintenance
+			job := cmp.Or(onlyJob, JobMaintenance)
 			if polishNow {
 				job = JobPolish
 			}
@@ -271,9 +279,9 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			if value["status"] == "failed" {
 				exit = 4
 			}
-		case err == nil && global.PreferencesMaintenance.Host != "":
+		case err == nil && (global.PreferencesMaintenance.Host != "" || intentModelOn(global)):
 			var value map[string]any
-			value, err = s.runMaintenanceAndPolish(context.Background(), global, force, execMaintenanceRunner, autoPolishRequest{now: polishNow, all: polishAll})
+			value, err = s.runAutoJobs(context.Background(), autoJobRequest{global: global, force: force, polish: autoPolishRequest{now: polishNow, all: polishAll}, only: onlyJob, runner: execMaintenanceRunner})
 			result = value
 			if value["status"] == "failed" {
 				exit = 4

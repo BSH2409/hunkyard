@@ -127,10 +127,12 @@ func requestTypeSelection(rules []rule, kind, repo string) []rule {
 	return picked
 }
 
-// recordIntentShadow measures what request-type delivery would send for this
-// prompt beside what the live mode sent. Unlike the keyword arms it runs on
-// trivial prompts too, since a go-ahead can carry an action.
-func (s *Store) recordIntentShadow(repo, cwd, turnID, prompt, reply string, state sessionState, options selectionOptions, rules []rule, live Selection) {
+// recordRequestTypeShadow measures what request-type delivery would send
+// for this prompt beside what the live mode sent, with the type read by
+// the arm: keyword patterns for intent, keyword patterns and the learned
+// layers for intent-model. Unlike the keyword arms it runs on trivial
+// prompts too, since a go-ahead can carry an action.
+func (s *Store) recordRequestTypeShadow(arm, repo, cwd, turnID, prompt, reply string, state sessionState, options selectionOptions, rules []rule, live Selection) {
 	start := time.Now()
 	if rules == nil {
 		current, err := s.loadCurrent()
@@ -140,6 +142,12 @@ func (s *Store) recordIntentShadow(repo, cwd, turnID, prompt, reply string, stat
 		rules = s.reachableRules(current.Rules.rules, cwd)
 	}
 	kind, source := classifyRequest(prompt, reply)
+	projectLayer := false
+	if arm == packShadowIntentModel && !matchesRequestTypePattern(prompt) {
+		project, _ := s.loadIntentProjectLayer(intentProjectKey(repo))
+		projectLayer = project != nil
+		kind, source = predictRequestType(loadGlobalIntentLayer(), project, prompt, reply)
+	}
 	picked := requestTypeSelection(rules, kind, repo)
 	if options.held != nil {
 		picked = absentRules(picked, state)
@@ -168,7 +176,7 @@ func (s *Store) recordIntentShadow(repo, cwd, turnID, prompt, reply string, stat
 		}
 	}
 	fields := map[string]any{
-		"live_mode": options.packMode, "shadow_mode": packShadowIntent, "control": false,
+		"live_mode": options.packMode, "shadow_mode": arm, "control": false,
 		"turn": state.Turn, "context_epoch": state.Epoch,
 		"request_type": kind, "request_type_source": source, "reply_available": reply != "",
 		"selection_evaluated": true, "duration_ms": telemetry.Since(start),
@@ -176,6 +184,9 @@ func (s *Store) recordIntentShadow(repo, cwd, turnID, prompt, reply string, stat
 		"live_pack_rules": livePackRules, "shadow_pack_rules": shadowPackRules,
 		"live_rule_refs": liveRuleRefs, "shadow_rule_refs": shadowRuleRefs,
 		"shared_rules": shared, "added_rules": len(shadow.RuleIDs) - shared, "removed_rules": len(live.RuleIDs) - shared,
+	}
+	if arm == packShadowIntentModel {
+		fields["project_layer"] = projectLayer
 	}
 	if turnID != "" {
 		fields["turn_id"] = telemetry.HashSession(turnID)

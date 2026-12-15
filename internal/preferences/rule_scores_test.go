@@ -153,9 +153,9 @@ func TestAutomaticMaintenanceGradesWithoutPendingObservations(t *testing.T) {
 		t.Fatal("maintenance consulted the adviser with no pending observations")
 		return nil, nil
 	}
-	result, err := s.runMaintenanceAndPolish(context.Background(), config.Config{
+	result, err := s.runAutoJobs(context.Background(), autoJobRequest{global: config.Config{
 		PreferencesMaintenance: config.PreferencesMaintenance{Host: "claude"}, PreferencesAdviser: claudeSet,
-	}, false, runner, autoPolishRequest{})
+	}, runner: runner})
 	grading, _ := result["grading"].(map[string]any)
 	if err != nil || result["status"] != "no_work" || grading["graded"] != 1 || len(prompts) != 1 {
 		t.Fatalf("maintenance = %v, error = %v, adviser calls = %d", result, err, len(prompts))

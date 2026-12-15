@@ -240,18 +240,3 @@ var startDetached = func(argv []string, logPath string) error {
 	}
 	return command.Process.Release()
 }
-
-// startMaintenanceIfDue starts automatic maintenance in the background when
-// a model host is configured and unprocessed observations are waiting and
-// today's maintenance has not succeeded, or auto polish is due.
-func (s *Store) startMaintenanceIfDue(current *generation, maintenance config.PreferencesMaintenance) {
-	if maintenance.Host == "" {
-		return
-	}
-	state := readJSONFile(s.dataPath("state.json"))
-	maintenanceDue := s.unprocessedCount(current) > 0 && state["last_success_local_date"] != s.config.Clock().Local().Format("2006-01-02")
-	if !maintenanceDue && !s.autoPolishDue(maintenance) {
-		return
-	}
-	_, _ = s.startAutoMaintenance("--trigger", "session_start")
-}

@@ -32,27 +32,6 @@ var maintenanceAdviserLookPath = exec.LookPath
 // the changed ones (--polish-all, which implies now).
 type autoPolishRequest struct{ now, all bool }
 
-// runMaintenanceAndPolish is maintain --auto with a configured host:
-// automatic maintenance, then auto polish unless maintenance failed or
-// another run holds the lock. The result is maintenance's, with the
-// polish report under "polish".
-func (s *Store) runMaintenanceAndPolish(ctx context.Context, global config.Config, force bool, run maintenanceRunner, request autoPolishRequest) (map[string]any, error) {
-	result, err := s.runAutomaticMaintenance(ctx, global.PreferencesMaintenance, force, run)
-	if err != nil {
-		return result, err
-	}
-	switch status := result["status"]; status {
-	case "success", "no_work", "already_complete":
-		result["polish"] = s.runAutoPolish(ctx, global.PreferencesMaintenance.Polish, global.PreferencesAdviser, request)
-		if grading := s.gradeWaitingSamples(ctx, global.PreferencesAdviser); grading != nil {
-			result["grading"] = grading
-		}
-	default:
-		result["polish"] = map[string]any{"status": "skipped", "reason": fmt.Sprint("maintenance_", status)}
-	}
-	return result, nil
-}
-
 // runAutoPolish polishes the changed scopes when auto polish is on and due,
 // under the maintenance lock so it never interleaves with a maintenance
 // run. It applies what it may unattended and leaves the rest for P in the

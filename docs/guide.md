@@ -411,6 +411,8 @@ Without a proposal, maintenance returns a digest-bound batch for the host to rev
 
 `host` is `claude` or `codex`; `model` and `effort` default to `claude-opus-5-5`/`high` for Claude and `gpt-6.1-sol`/`high` for Codex. When it is set, the hourly cron job and session start run `hunkyard preferences maintain --auto` whenever observations are pending and today's maintenance has not succeeded, or auto polish is on and due. A rejected proposal is retried once with the validation error; every outcome is recorded and shown at session start, in `doctor`, and in the status line.
 
+Every unattended job runs through one ordered table (`internal/preferences/auto_jobs.go`): maintenance, then auto polish and grading, which run only when maintenance finished cleanly, then the intent-model job of a development build, which needs no maintenance host. The session-start hook and the cron line start a run when any job is due, each job checks for itself whether it has work, and `maintain --auto --job maintenance|polish|intent-model` runs one job alone now, its report as the top level.
+
 **When it runs next.** The session-start summary, the status line, `status --json` and both Yards say when maintenance and auto polish run next. While observations wait, maintenance is `due now` until today's run has succeeded, then `in 9h` (the next session start or hourly job after local midnight); it is `idle` when nothing waits, `off` without a host, and `running` while a run holds its lock. Auto polish reads `due now`, `in 5h`, `in 3d`, `running` or `off`. The session-start summary reads `Hunkyard preferences: 4 observations pending; maintenance in 9h.` (a failed run keeps `maintenance failed (auth_failed)`). `status --json` has it under `schedule`:
 
 ```json
@@ -704,15 +706,50 @@ today's edit ranking on labelled real sessions:
   an `edit_shadow` event with up to 20 hashed rule IDs for the live and
   shadow selections, the candidate count and how many the gates removed.
 
+- `"intent-model"` reads the request type as `"intent"` does when a
+  keyword pattern matches, and with a learned model when none does (about
+  four prompts in ten). The model is a global layer built into the binary,
+  trained on labelled prompts and limited to a reviewed vocabulary of
+  words used across several repositories, plus a layer per project that
+  this machine trains from its own prompts. Its `pack_shadow` events carry
+  `request_type_source` (`keyword`, `model` or `project`) and
+  `project_layer`.
+
 ```json
 {
-  "preferences_pack_shadow": ["push", "intent", "edit"]
+  "preferences_pack_shadow": ["push", "intent", "intent-model", "edit"]
 }
 ```
 
+#### How the intent model grows
+
+While the `intent-model` arm is on and telemetry is enabled, the prompt
+hook keeps each prompt you type, and the end of the agent's previous
+reply, in `intent-model/projects/<project>/prompts.jsonl` under the
+preference store's data folder. Files are owner-only, entries are deleted
+after 30 days, and a prompt that looks like it holds a secret is not kept;
+links and email addresses are replaced. Telemetry never carries the text.
+
+Once a day an unattended job runs beside maintenance and polish. It labels
+the new Claude prompts with `claude -p` (Sonnet 5.5, no tools, no hooks or
+user settings, from an empty folder; at most 10 calls of 60 prompts a
+day), then retrains each project with at least 40 labelled prompts. The
+newest fifth of the labels is held out: a layer trained without them
+replaces the one in use only if it scores at least as well on them, and
+the layer kept is then trained on every label. Prompts from other hosts
+wait, since a transcript is judged only by its own model family.
+
+```sh
+hunkyard preferences intent-model status --json   # projects, labels, layers and checks; next run
+hunkyard preferences intent-model grow --json     # run the job now, in the foreground
+```
+
+The job's `maintenance` telemetry event (job `intent-model`) and one
+`intent_model_project` event per project carry counts and scores only.
+
 ## Local-only behavior
 
-Hunkyard sends no telemetry, analytics or forge requests and shares nothing remotely. The opt-in [Telemetry](#telemetry) mode only writes local files. On a release install, interactive commands look up the latest release tag on github.com at most once a day (turn it off with `no_update_check` or `HUNKYARD_NO_UPDATE_CHECK=1`), and `hunkyard update` downloads the release you ask for from GitHub Releases; both use their own HTTPS client limited to `github.com` and GitHub's release download hosts, and send nothing about you or your repositories. Nothing else leaves the machine. It makes no provider requests itself; the one exception you opt into is automatic preference maintenance, which runs your configured `claude` or `codex` CLI. Browser libraries and fonts ship inside the binary. Git is the only supported version control system. The process HTTP transport rejects external destinations before DNS/proxy use, and the review page's CSP restricts it to local assets. A page under review (live mode or HTML preview) loads its own fonts, scripts and images as it does when opened directly; set `HUNKYARD_BLOCK_EXTERNAL=1` to keep it to local resources. Git runs without remote lazy fetching, external diff/textconv/filter helpers, or filesystem monitor hooks. Dirty comparisons involving Git clean/process filters (including LFS) are rejected with an explanation; use committed `--range` comparisons for those paths. Binary changes stay in the file list as metadata, with raw bytes preserved in private review snapshots. Changed PNG, JPEG, GIF and WebP files show the before and after images side by side, with **Slider** and **Onion skin** comparisons; the images are served only to the review page (10 MB per image). SVG is reviewed as source. Live mode and HTML preview run pages only from this machine (loopback origins and local files); remote review commands are disabled.
+Hunkyard sends no telemetry, analytics or forge requests and shares nothing remotely. The opt-in [Telemetry](#telemetry) mode only writes local files. On a release install, interactive commands look up the latest release tag on github.com at most once a day (turn it off with `no_update_check` or `HUNKYARD_NO_UPDATE_CHECK=1`), and `hunkyard update` downloads the release you ask for from GitHub Releases; both use their own HTTPS client limited to `github.com` and GitHub's release download hosts, and send nothing about you or your repositories. Nothing else leaves the machine. It makes no provider requests itself; the exceptions you opt into are automatic preference maintenance, which runs your configured `claude` or `codex` CLI, and the `intent-model` shadow arm of a development build, which runs `claude` to label your prompts. Browser libraries and fonts ship inside the binary. Git is the only supported version control system. The process HTTP transport rejects external destinations before DNS/proxy use, and the review page's CSP restricts it to local assets. A page under review (live mode or HTML preview) loads its own fonts, scripts and images as it does when opened directly; set `HUNKYARD_BLOCK_EXTERNAL=1` to keep it to local resources. Git runs without remote lazy fetching, external diff/textconv/filter helpers, or filesystem monitor hooks. Dirty comparisons involving Git clean/process filters (including LFS) are rejected with an explanation; use committed `--range` comparisons for those paths. Binary changes stay in the file list as metadata, with raw bytes preserved in private review snapshots. Changed PNG, JPEG, GIF and WebP files show the before and after images side by side, with **Slider** and **Onion skin** comparisons; the images are served only to the review page (10 MB per image). SVG is reviewed as source. Live mode and HTML preview run pages only from this machine (loopback origins and local files); remote review commands are disabled.
 
 The launching Codex/Claude session still communicates with its model provider as usual. Its tools and permissions remain under the host's control. Hunkyard itself only exchanges local HTTP and private files. This is an application-level boundary, not an operating-system network sandbox.
 
