@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.2.4 — 2026-12-15
+
+- The Preference Yard aligns its divider around emoji and wide text, wraps fields on narrow screens, and keeps action menus visible in short terminals.
+- Bash, Zsh, and Fish can complete Hunkyard commands, preference and pack subcommands, and common options with Tab.
+
 ## v2.2.3 — 2026-12-12
 
 ### Preferences
