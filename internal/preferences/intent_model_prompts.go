@@ -17,7 +17,7 @@ import (
 const intentPromptRetention = 30 * 24 * time.Hour
 
 // loggedPrompt is one prompt the intent-model arm saw, kept on this machine
-// so the daily job can label it and train the project's layer on it. The
+// so the twice-daily job can label it and train the project's layer on it. The
 // text passes the same privacy filter as captured feedback: a prompt that
 // looks like it carries a secret is not logged, and links and email
 // addresses are replaced.

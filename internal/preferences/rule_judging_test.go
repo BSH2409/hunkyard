@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/testutil"
@@ -133,7 +134,7 @@ func sortedIDs(ids ...string) []string {
 	return ids
 }
 
-func TestRuleJudgeStopsAtTheDailyLimit(t *testing.T) {
+func TestRuleJudgeStopsAtTheRunLimit(t *testing.T) {
 	testutil.SetHome(t, t.TempDir())
 	fakeLookPath(t, "claude")
 	s := testStore(t)
@@ -141,15 +142,15 @@ func TestRuleJudgeStopsAtTheDailyLimit(t *testing.T) {
 	captureRule(t, s, backupRule, "devops")
 	backup := storeRuleIDs(t, s)[backupRule]
 	for project := range 2 {
-		for i := range ruleJudgeDailyLimit/2 + 3 {
+		for i := range ruleJudgeRunLimit/2 + 3 {
 			s.logIntentPrompt(fmt.Sprintf("/work/project-%d", project), "session", fmt.Sprintf("check the backup %d", i), "", nil, map[string][]string{ruleJudgeLiveArm: {backup}})
 		}
 	}
 	var seen []string
 	report := s.runIntentModelJob(context.Background(), config.Config{PreferencesPackShadow: []string{packShadowIntentModel}}, true, judgeRunner(t, &seen))
 	counts, _ := report["counts"].(intentModelCounts)
-	if counts.Judged != ruleJudgeDailyLimit || counts.JudgeCalls > ruleJudgeDailyLimit/ruleJudgeBatch+1 {
-		t.Fatalf("judged %d prompts in %d calls, want %d", counts.Judged, counts.JudgeCalls, ruleJudgeDailyLimit)
+	if counts.Judged != ruleJudgeRunLimit || counts.JudgeCalls > ruleJudgeRunLimit/ruleJudgeBatch+1 {
+		t.Fatalf("judged %d prompts in %d calls, want %d", counts.Judged, counts.JudgeCalls, ruleJudgeRunLimit)
 	}
 }
 
@@ -197,5 +198,49 @@ func TestRuleJudgementsFollowThePromptPrune(t *testing.T) {
 	data, err := os.ReadFile(s.intentProjectPath(key, "rule_labels.jsonl"))
 	if err != nil || strings.Contains(string(data), "gone") {
 		t.Fatalf("judgements after the prune: %q, %v", data, err)
+	}
+}
+
+func TestIntentModelJobRunsOncePerHalfDay(t *testing.T) {
+	testutil.SetHome(t, t.TempDir())
+	fakeLookPath(t, "claude")
+	t.Setenv("TZ", "Asia/Kolkata")
+	zone, err := time.LoadLocation("Asia/Kolkata")
+	if err != nil {
+		t.Skip("no time zone data")
+	}
+	previous := time.Local
+	time.Local = zone
+	t.Cleanup(func() { time.Local = previous })
+	global := config.Config{PreferencesPackShadow: []string{packShadowIntentModel}}
+	at := func(day, hour int) time.Time { return time.Date(2026, 12, day, hour, 0, 0, 0, zone) }
+	cases := []struct {
+		name     string
+		ran, now time.Time
+		due      bool
+		next     time.Time
+	}{
+		{name: "morning run, still morning", ran: at(17, 9), now: at(17, 11), next: at(17, 12)},
+		{name: "morning run, afternoon", ran: at(17, 9), now: at(17, 13), due: true},
+		{name: "afternoon run, still evening", ran: at(17, 13), now: at(17, 23), next: at(18, 0)},
+		{name: "afternoon run, next morning", ran: at(17, 13), now: at(18, 1), due: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := testStore(t)
+			s.config.Clock = func() time.Time { return tc.ran }
+			runner := func(context.Context, []string, []string, string, []byte) ([]byte, error) { return nil, nil }
+			if report := s.runIntentModelJob(context.Background(), global, false, runner); report["status"] != "success" {
+				t.Fatalf("first run = %v", report)
+			}
+			s.config.Clock = func() time.Time { return tc.now }
+			timing := s.intentModelTiming()
+			if s.intentModelJobDue(global) != tc.due || tc.due != (timing.State == timingDue) {
+				t.Fatalf("due = %v, timing %+v; want due %v", s.intentModelJobDue(global), timing, tc.due)
+			}
+			if !tc.due && timing.At != tc.next.Format(time.RFC3339) {
+				t.Fatalf("next run at %s, want %s", timing.At, tc.next.Format(time.RFC3339))
+			}
+		})
 	}
 }

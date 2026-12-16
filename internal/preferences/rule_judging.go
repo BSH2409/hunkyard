@@ -17,12 +17,12 @@ import (
 // picked a rule. Like labelling, each prompt goes to its own host's model
 // family.
 const (
-	// ruleJudgeDailyLimit is how many prompts one run judges. The busiest
-	// day logged 193 prompts and the median day 108, so a run keeps up with
-	// every day so far.
-	ruleJudgeDailyLimit = 200
-	ruleJudgeBatch      = 10
-	ruleJudgeLiveArm    = "live"
+	// ruleJudgeRunLimit is how many prompts one run judges. The busiest
+	// day logged 193 prompts and the median day 108, and the job runs
+	// twice a day, so a run keeps up with every day so far.
+	ruleJudgeRunLimit = 200
+	ruleJudgeBatch    = 10
+	ruleJudgeLiveArm  = "live"
 )
 
 const ruleJudgeInstructions = `You judge which coding rules apply to a developer's request to a coding agent. For each item you get the end of the agent's previous reply, the developer's prompt, and numbered candidate rules.

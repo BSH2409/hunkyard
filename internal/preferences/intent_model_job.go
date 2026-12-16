@@ -19,8 +19,9 @@ import (
 	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
-// The intent-model job labels a day's new prompts and retrains each
-// project's layer. Each prompt is labelled by its own host's model family,
+// The intent-model job runs twice a day, once before local noon and once
+// after, so the rule judge keeps up with a busy day: it labels the new
+// prompts and retrains each project's layer. Each prompt is labelled by its own host's model family,
 // Claude prompts by Claude and Codex prompts by Codex, with the model
 // auto resolve uses by default; prompts from any other host wait.
 const (
@@ -64,6 +65,7 @@ type intentLayerCheck struct {
 type intentModelRun struct {
 	At         string            `json:"at"`
 	LocalDate  string            `json:"local_date"`
+	Slot       string            `json:"slot"`
 	Outcome    string            `json:"outcome"`
 	ErrorClass string            `json:"error_class,omitempty"`
 	Counts     intentModelCounts `json:"counts"`
@@ -103,13 +105,24 @@ func (s *Store) lastIntentModelRun() intentModelRun {
 	return run
 }
 
-// intentModelJobDue is whether the arm is on and today's job has not run.
-func (s *Store) intentModelJobDue(global config.Config) bool {
-	return intentModelOn(global) && s.lastIntentModelRun().LocalDate != s.config.Clock().Local().Format("2006-01-02")
+// intentModelSlot names the half day t falls in, local time: the date and
+// am or pm.
+func intentModelSlot(t time.Time) string {
+	local := t.Local()
+	if local.Hour() < 12 {
+		return local.Format("2006-01-02") + " am"
+	}
+	return local.Format("2006-01-02") + " pm"
 }
 
-// intentModelTiming says when the job runs next: now when today's run is
-// missing, after local midnight once it ran.
+// intentModelJobDue is whether the arm is on and this half day's job has
+// not run.
+func (s *Store) intentModelJobDue(global config.Config) bool {
+	return intentModelOn(global) && s.lastIntentModelRun().Slot != intentModelSlot(s.config.Clock())
+}
+
+// intentModelTiming says when the job runs next: now when this half day's
+// run is missing, at the next local noon or midnight once it ran.
 func (s *Store) intentModelTiming() jobTiming {
 	now := s.config.Clock()
 	run := s.lastIntentModelRun()
@@ -121,16 +134,19 @@ func (s *Store) intentModelTiming() jobTiming {
 	switch {
 	case s.jobRunning(JobIntentModel):
 		timing.State, timing.Next = timingRunning, "running"
-	case run.LocalDate != local.Format("2006-01-02"):
+	case run.Slot != intentModelSlot(now):
 		timing.State, timing.Next = timingDue, "due now"
 	default:
-		midnight := time.Date(local.Year(), local.Month(), local.Day()+1, 0, 0, 0, 0, local.Location())
-		timing.State, timing.Next, timing.At = timingScheduled, inHours(midnight.Sub(now)), midnight.Format(time.RFC3339)
+		next := time.Date(local.Year(), local.Month(), local.Day(), 12, 0, 0, 0, local.Location())
+		if local.Hour() >= 12 {
+			next = time.Date(local.Year(), local.Month(), local.Day()+1, 0, 0, 0, 0, local.Location())
+		}
+		timing.State, timing.Next, timing.At = timingScheduled, inHours(next.Sub(now)), next.Format(time.RFC3339)
 	}
 	return timing
 }
 
-// runIntentModelJob labels and retrains every project once a day, or now
+// runIntentModelJob labels and retrains every project twice a day, or now
 // when forced. A failed labelling call ends labelling for the run but
 // still lets every project retrain on the labels it has.
 func (s *Store) runIntentModelJob(ctx context.Context, global config.Config, force bool, runner maintenanceRunner) map[string]any {
@@ -195,8 +211,8 @@ func intentLabellerArgv(host string) []string {
 func (s *Store) intentModelJobLocked(ctx context.Context, runner maintenanceRunner) map[string]any {
 	start := time.Now()
 	now := s.config.Clock()
-	growth := &intentModelGrowth{store: s, runner: runner, global: loadGlobalIntentLayer(), now: now, labellers: map[string]bool{}, callsLeft: intentLabelMaxBatches, judges: map[string]bool{}, judgeLeft: ruleJudgeDailyLimit,
-		run: intentModelRun{At: now.UTC().Format(time.RFC3339), LocalDate: now.Local().Format("2006-01-02"), Outcome: "success"}}
+	growth := &intentModelGrowth{store: s, runner: runner, global: loadGlobalIntentLayer(), now: now, labellers: map[string]bool{}, callsLeft: intentLabelMaxBatches, judges: map[string]bool{}, judgeLeft: ruleJudgeRunLimit,
+		run: intentModelRun{At: now.UTC().Format(time.RFC3339), LocalDate: now.Local().Format("2006-01-02"), Slot: intentModelSlot(now), Outcome: "success"}}
 	installed := false
 	for _, host := range intentLabelHosts {
 		if _, err := maintenanceAdviserLookPath(host); err == nil {

@@ -17,7 +17,7 @@ import (
 // packShadowIntentModel is the shadow arm that reads the request type the
 // way the intent arm does when a keyword pattern matches, and with a
 // learned model when none does. The model is a global layer embedded in
-// the binary plus, per project, a layer the daily intent-model job trains
+// the binary plus, per project, a layer the twice-daily intent-model job trains
 // from this machine's own prompts.
 const packShadowIntentModel = "intent-model"
 
