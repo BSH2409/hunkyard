@@ -245,6 +245,30 @@ func TestLoopWritesWholeFrames(t *testing.T) {
 	}
 }
 
+func TestLoopMergesQueuedWheelNotches(t *testing.T) {
+	rules, _ := NewModel(fixtureInventory()).Update(Key{Rune: '2'})
+	row, _ := regionWith(rules.frame(120, 30), click{kind: clickRow, index: 0})
+	notch := func(wheel int) Key { return Key{Mouse: &Mouse{X: row.middle(), Y: row.row, Wheel: wheel}} }
+	down, _ := rules.Scrolled(row.middle(), row.row, 3, 120, 30)
+	back, _ := down.Scrolled(row.middle(), row.row, -1, 120, 30)
+	second, _ := regionWith(back.frame(120, 30), click{kind: clickRow, index: 1})
+	clicked, _ := back.Clicked(second.middle(), second.row, 120, 30)
+	sequence := []Key{{Rune: '2'}, notch(1), notch(1), notch(1), notch(-1), {Mouse: &Mouse{X: second.middle(), Y: second.row}}}
+	var out bytes.Buffer
+	curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
+	if err := loop(curator, bufferedKeys(sequence), nil, nil, fixedSize(120, 30), &out, false, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	drawn := frames(strings.TrimSuffix(out.String(), mouseOff+leaveSequence))
+	want := func(m Model) string { return "\033[K" + strings.Join(m.View(120, 30), "\r\n\033[K") }
+	if len(drawn) != 5 || drawn[2] != want(down) || drawn[3] != want(back) {
+		t.Fatalf("frames = %d, want 5: three notches down drawn once, then the notch back up, then the click", len(drawn))
+	}
+	if drawn[4] != want(clicked) || clicked.ruleCursor != 1 {
+		t.Fatalf("the click after the scroll was lost or hit the wrong row (cursor %d)", clicked.ruleCursor)
+	}
+}
+
 func TestLoopTakesClicksAndWheel(t *testing.T) {
 	inbox := NewModel(fixtureInventory()).frame(120, 30)
 	tab, _ := regionWith(inbox, click{kind: clickKey, key: "2"})
@@ -264,10 +288,10 @@ func TestLoopTakesClicksAndWheel(t *testing.T) {
 	}
 	drawn := frames(strings.TrimSuffix(out.String(), mouseOff+leaveSequence))
 	scrolled, _ := rules.Scrolled(row.middle(), row.row, 1, 120, 30)
-	if len(drawn) != 5 || drawn[2] != "\033[K"+strings.Join(scrolled.View(120, 30), "\r\n\033[K") {
-		t.Fatalf("frames = %d, want 5 with the wheel moving the selection", len(drawn))
+	if len(drawn) != 6 || drawn[2] != "\033[K"+strings.Join(scrolled.View(120, 30), "\r\n\033[K") {
+		t.Fatalf("frames = %d, want 6 with the wheel moving the selection", len(drawn))
 	}
-	if !reflect.DeepEqual(curator.calls, []string{"AcceptRule r-cand"}) || !strings.Contains(drawn[4], "Rule accepted.") {
+	if !reflect.DeepEqual(curator.calls, []string{"AcceptRule r-cand"}) || !strings.Contains(drawn[5], "Rule accepted.") {
 		t.Fatalf("calls = %q, want one accept from the clicked hint", curator.calls)
 	}
 }
@@ -302,8 +326,8 @@ func TestLoopShowsRefusalAndReloads(t *testing.T) {
 				t.Fatal(err)
 			}
 			drawn := frames(out.String())
-			if len(drawn) != 3 {
-				t.Fatalf("frames = %d, want 3", len(drawn))
+			if len(drawn) != 4 || !strings.Contains(drawn[2], "Accepting the rule…") {
+				t.Fatalf("frames = %d, want 4 with the accept shown as running before its result", len(drawn))
 			}
 			last := drawn[len(drawn)-1]
 			if !strings.Contains(last, tc.wantMessage) || !strings.Contains(last, "Directive of r-cand") {

@@ -187,6 +187,31 @@ var curations = map[EffectKind]curation{
 	}},
 }
 
+// workingTexts is what the footer says while an effect runs, drawn before
+// it starts so a slow store write or inventory read never looks like a
+// stall.
+var workingTexts = map[EffectKind]string{
+	effectReload:      "Reloading…",
+	effectAccept:      "Accepting the rule…",
+	effectPin:         "Pinning the rule…",
+	effectUnpin:       "Unpinning the rule…",
+	effectRetire:      "Retiring the rule…",
+	effectRestore:     "Restoring the rule…",
+	effectEdit:        "Saving the rule…",
+	effectRescope:     "Rescoping the rule…",
+	effectMerge:       "Merging the rules…",
+	effectResolve:     "Resolving the conflict…",
+	effectSeparate:    "Keeping the rules separate…",
+	effectIgnore:      "Ignoring the observation…",
+	effectCreate:      "Creating the rule…",
+	effectMute:        "Muting the pack rule…",
+	effectUnmute:      "Unmuting the pack rule…",
+	effectEnablePack:  "Enabling the pack…",
+	effectDisablePack: "Disabling the pack…",
+	effectMaintainNow: "Starting maintenance…",
+	effectPolishNow:   "Starting auto polish…",
+}
+
 // createdByHand adds a rule no observation stands behind. The engine needs
 // the words the rule came from; as the web Yard does, they are the
 // directive. A capture it ignores (private details, say) is a refusal.

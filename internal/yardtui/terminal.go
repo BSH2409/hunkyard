@@ -242,6 +242,11 @@ func (s *session) next(keys <-chan Key, resized, stop <-chan struct{}, width, he
 		return s.betweenItems(keys, stop, width, height)
 	case keys == nil:
 		return nil, nil, true
+	case s.held != nil:
+		key := *s.held
+		s.held = nil
+		s.model, effect = keyed(s.model, key, width, height)
+		return keys, effect, false
 	}
 	select {
 	case <-stop:
@@ -257,9 +262,35 @@ func (s *session) next(keys <-chan Key, resized, stop <-chan struct{}, width, he
 		if !ok {
 			return keys, nil, true
 		}
-		s.model, effect = keyed(s.model, key, width, height)
+		s.model, effect = keyed(s.model, s.mergedWheel(key, keys), width, height)
 	}
 	return keys, effect, false
+}
+
+// mergedWheel adds the wheel notches already queued behind key that turn
+// the same way into it, so a fast scroll costs one frame and a click after
+// it waits for that frame only. The first other key it reads is held for
+// the next turn.
+func (s *session) mergedWheel(key Key, keys <-chan Key) Key {
+	if key.Mouse == nil || key.Mouse.Wheel == 0 {
+		return key
+	}
+	merged := *key.Mouse
+	for {
+		select {
+		case next, ok := <-keys:
+			if !ok {
+				return Key{Mouse: &merged}
+			}
+			if next.Mouse == nil || next.Mouse.Wheel == 0 || next.Mouse.Wheel*merged.Wheel < 0 {
+				s.held = &next
+				return Key{Mouse: &merged}
+			}
+			merged.Wheel += next.Mouse.Wheel
+		default:
+			return Key{Mouse: &merged}
+		}
+	}
 }
 
 // betweenItems takes what comes between two items of a batch: stop, or a
@@ -301,6 +332,7 @@ type session struct {
 	inventory preferences.Inventory
 	call      *adviceCall
 	logIn     func() error // runs the adviser CLI's login in this terminal; nil when it cannot
+	held      *Key         // read while merging wheel notches; handled before the next read
 }
 
 // apply carries out effect and each effect the model asks for after it,
@@ -340,6 +372,10 @@ func (s *session) apply(effect *Effect, draw func()) (quit bool) {
 				continue
 			}
 			if s.model.resolve.phase == resolveSettling {
+				draw()
+			}
+			if text, ok := workingTexts[effect.Kind]; ok {
+				s.model.message = text
 				draw()
 			}
 			effect = s.executed(*effect)
