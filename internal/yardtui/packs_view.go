@@ -2,6 +2,7 @@ package yardtui
 
 import (
 	"cmp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -50,28 +51,92 @@ func packReach(pack preferences.InventoryPack) string {
 	return strings.Join(pack.Reach, ", ")
 }
 
-// packRow is one pack in the list: on or off, its name, then its version,
-// rules, muted rules, reach and last week's deliveries, dim.
-func packRow(pack preferences.InventoryPack) line {
-	details := []string{}
-	if pack.Version != "" {
-		details = append(details, "v"+pack.Version)
+// packColumn is one column of the pack table: its heading, each pack's
+// cell, and whether it lines up on the right, as numbers do.
+type packColumn struct {
+	heading string
+	cell    func(preferences.InventoryPack) string
+	right   bool
+}
+
+// packColumns are the pack table's columns after the state. Reach comes
+// last, since a repository path can be long; muted shows only when a pack
+// has muted rules.
+func packColumns(packs []preferences.InventoryPack) []packColumn {
+	count := func(n func(preferences.InventoryPack) int) func(preferences.InventoryPack) string {
+		return func(pack preferences.InventoryPack) string { return strconv.Itoa(n(pack)) }
 	}
-	details = append(details, plural(pack.Rules, "rule"))
-	if pack.Muted > 0 {
-		details = append(details, strconv.Itoa(pack.Muted)+" muted")
+	columns := []packColumn{
+		{"pack", packTitle, false},
+		{"version", func(pack preferences.InventoryPack) string {
+			if pack.Version == "" {
+				return ""
+			}
+			return "v" + pack.Version
+		}, false},
+		{"rules", count(func(pack preferences.InventoryPack) int { return pack.Rules }), true},
 	}
-	details = append(details, packReach(pack), strconv.Itoa(pack.Delivered)+" sent · "+strconv.Itoa(pack.Tokens)+" tokens")
-	state := packState(pack)
-	attr := ""
-	if pack.Disabled {
-		attr = ansiDim
+	if slices.ContainsFunc(packs, func(pack preferences.InventoryPack) bool { return pack.Muted > 0 }) {
+		columns = append(columns, packColumn{"muted", count(func(pack preferences.InventoryPack) int { return pack.Muted }), true})
 	}
-	return line{
-		{text: state, attr: attr},
-		{text: strings.Repeat(" ", statusWidth+1-textWidth(state)) + packTitle(pack) + "  "},
-		{text: strings.Join(details, " · "), attr: ansiDim},
+	return append(columns,
+		packColumn{"sent", count(func(pack preferences.InventoryPack) int { return pack.Delivered }), true},
+		packColumn{"tokens", count(func(pack preferences.InventoryPack) int { return pack.Tokens }), true},
+		packColumn{"reach", packReach, false},
+	)
+}
+
+// packColumnGap separates the pack table's columns; packStateWidth fits
+// "off" and its gap.
+const (
+	packColumnGap  = "  "
+	packStateWidth = 5
+)
+
+// packTable is the pack list as a table: a dim heading row, then one row
+// per pack with its state and its cells padded to each column's widest.
+// A disabled pack's state and name are dim; the other cells always are.
+func packTable(packs []preferences.InventoryPack) (heading line, rows []line) {
+	columns := packColumns(packs)
+	cells := make([][]string, len(packs))
+	widths := make([]int, len(columns))
+	for c, column := range columns {
+		widths[c] = textWidth(column.heading)
+		for p, pack := range packs {
+			if c == 0 {
+				cells[p] = make([]string, len(columns))
+			}
+			cells[p][c] = column.cell(pack)
+			widths[c] = max(widths[c], textWidth(cells[p][c]))
+		}
 	}
+	aligned := func(c int, text string) string {
+		gap := strings.Repeat(" ", widths[c]-textWidth(text))
+		if columns[c].right {
+			return gap + text
+		}
+		return text + gap
+	}
+	// The heading starts under the rows' text, past the cursor and mark
+	// cells the list adds to each row.
+	headingText := strings.Repeat(" ", 4) + padRight("", packStateWidth)
+	for c, column := range columns {
+		headingText += aligned(c, column.heading) + packColumnGap
+	}
+	heading = line{{text: strings.TrimRight(headingText, " "), attr: ansiDim}}
+	for p, pack := range packs {
+		nameAttr := ""
+		if pack.Disabled {
+			nameAttr = ansiDim
+		}
+		row := line{{text: padRight(packState(pack), packStateWidth), attr: nameAttr}, {text: aligned(0, cells[p][0]) + packColumnGap, attr: nameAttr}}
+		rest := ""
+		for c := 1; c < len(columns); c++ {
+			rest += aligned(c, cells[p][c]) + packColumnGap
+		}
+		rows = append(rows, append(row, span{text: strings.TrimRight(rest, " "), attr: ansiDim}))
+	}
+	return heading, rows
 }
 
 func packDetail(pack preferences.InventoryPack, width int) []line {

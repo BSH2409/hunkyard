@@ -295,10 +295,14 @@ func (m Model) listEntries(width int) (entries []listEntry, cursor int, empty []
 		}
 		return entries, m.inboxCursor, []line{plain(" Inbox clear."), dim(" 2 browses the rules.")}
 	case tabPacks:
-		for i, pack := range m.inventory.Packs {
-			entries = append(entries, listEntry{ln: packRow(pack), index: i})
+		if len(m.inventory.Packs) > 0 {
+			heading, rows := packTable(m.inventory.Packs)
+			entries = append(entries, listEntry{ln: heading, index: -1})
+			for i, row := range rows {
+				entries = append(entries, listEntry{ln: row, index: i})
+			}
 		}
-		return entries, m.packCursor, []line{plain(" No packs installed."), dim(" Install one with: hunkyard preferences pack install SOURCE")}
+		return entries, m.packCursor + 1, []line{plain(" No packs installed."), dim(" Install one with: hunkyard preferences pack install SOURCE")}
 	}
 	visible := m.visibleRules()
 	for i, rule := range visible {

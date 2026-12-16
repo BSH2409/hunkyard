@@ -43,8 +43,6 @@ func TestViewPacksTab(t *testing.T) {
 	screen := strings.Join(plainScreen(m.View(140, 30)), "\n")
 	for _, want := range []string{
 		"Packs 3",
-		"on         🧱 Backend  v1.2.0 · 1 rule · 1 muted · everywhere",
-		"off        shared-tidy  v0.3.0 · 0 rules · /work",
 		"source    https://example.test/packs.git",
 		"hidden    1 rule by personal rules",
 		"sent      3 rules to sessions in 7 days · 45 tokens",
@@ -54,8 +52,24 @@ func TestViewPacksTab(t *testing.T) {
 			t.Errorf("packs tab lacks %q:\n%s", want, screen)
 		}
 	}
-	if row := stripANSI(render(packRow(packInventory().Packs[0]), false)); row != "on         🧱 Backend  v1.2.0 · 1 rule · 1 muted · everywhere · 3 sent · 45 tokens" {
-		t.Errorf("pack row = %q", row)
+	heading, rows := packTable(packInventory().Packs)
+	table := []string{stripANSI(render(heading, false))}
+	for _, row := range rows {
+		table = append(table, stripANSI(render(row, false)))
+	}
+	want := []string{
+		"         pack                    version  rules  muted  sent  tokens  reach",
+		"on   🧱 Backend              v1.2.0       1      1     3      45  everywhere",
+		"off  shared-tidy             v0.3.0       0      0     0       0  /work",
+		"on   repo-milo-0123456789ab               2      0     0       0  everywhere",
+	}
+	if !slices.Equal(table, want) {
+		t.Errorf("pack table =\n%s\nwant\n%s", strings.Join(table, "\n"), strings.Join(want, "\n"))
+	}
+	noMutes := packInventory().Packs
+	noMutes[0].Muted = 0
+	if heading, _ := packTable(noMutes); strings.Contains(stripANSI(render(heading, false)), "muted") {
+		t.Error("the muted column shows while no pack has muted rules")
 	}
 	empty, _ := press(NewModel(fixtureInventory()), keys("3"))
 	if screen := strings.Join(plainScreen(empty.View(100, 20)), "\n"); !strings.Contains(screen, "No packs installed.") {
