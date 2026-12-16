@@ -38,6 +38,14 @@ func packInventory() preferences.Inventory {
 	return inventory
 }
 
+func TestThousands(t *testing.T) {
+	for count, want := range map[int]string{0: "0", 37: "37", 99: "99", 100: "0.1k", 317: "0.3k", 5385: "5.4k", 24650: "24.7k", 29762: "29.8k", 1234567: "1234.6k"} {
+		if got := thousands(count); got != want {
+			t.Errorf("thousands(%d) = %q, want %q", count, got, want)
+		}
+	}
+}
+
 func TestViewPacksTab(t *testing.T) {
 	m, _ := press(NewModel(packInventory()), keys("3"))
 	screen := strings.Join(plainScreen(m.View(140, 30)), "\n")

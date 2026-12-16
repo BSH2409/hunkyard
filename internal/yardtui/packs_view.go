@@ -81,9 +81,19 @@ func packColumns(packs []preferences.InventoryPack) []packColumn {
 	}
 	return append(columns,
 		packColumn{"sent", count(func(pack preferences.InventoryPack) int { return pack.Delivered }), true},
-		packColumn{"tokens", count(func(pack preferences.InventoryPack) int { return pack.Tokens }), true},
+		packColumn{"tokens", func(pack preferences.InventoryPack) string { return thousands(pack.Tokens) }, true},
 		packColumn{"reach", packReach, false},
 	)
+}
+
+// thousands is a token count in thousands to one decimal, as 24.7k, or
+// the plain count below 0.1k.
+func thousands(count int) string {
+	if count < 100 {
+		return strconv.Itoa(count)
+	}
+	tenths := (count + 50) / 100
+	return strconv.Itoa(tenths/10) + "." + strconv.Itoa(tenths%10) + "k"
 }
 
 // packColumnGap separates the pack table's columns; packStateWidth fits
@@ -155,7 +165,7 @@ func packDetail(pack preferences.InventoryPack, width int) []line {
 	if pack.Displaced > 0 {
 		fields = append(fields, field{"hidden", plural(pack.Displaced, "rule") + " by personal rules", ""})
 	}
-	fields = append(fields, field{"sent", plural(pack.Delivered, "rule") + " to sessions in 7 days · " + strconv.Itoa(pack.Tokens) + " tokens", ""})
+	fields = append(fields, field{"sent", plural(pack.Delivered, "rule") + " to sessions in 7 days · " + thousands(pack.Tokens) + " tokens", ""})
 	lines := append(plainLines(wrap(packTitle(pack), width)), nil)
 	for _, f := range fields {
 		lines = append(lines, labelled(f.label, f.value, width)...)
