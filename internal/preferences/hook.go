@@ -334,6 +334,25 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		shown = selection.rules
 		health["emitted_tokens"] = selection.EstimatedTokens
 	}
+	reply := context.AgentResponse
+	replyRead := reply != "" || capture || interrupted
+	previousReply := func() string {
+		if !replyRead {
+			reply, replyRead = s.transcriptContext(payload).AgentResponse, true
+		}
+		return reply
+	}
+	if packTypesPushed(packMode) && selectionErr == nil && authored != "" {
+		pick := s.pickByRequestType(packMode, repo, cwd, authored, previousReply(), rules)
+		typed := slices.DeleteFunc(pick.rules, func(r rule) bool {
+			return slices.Contains(selection.RuleIDs, textField(r["id"])) || ranked && state.isPresent(r)
+		})
+		if len(typed) > 0 {
+			selection = prependedSelection(typed, "request type "+pick.kind, selection)
+			shown = selection.rules
+			health["emitted_tokens"] = selection.EstimatedTokens
+		}
+	}
 	measureHints := telemetry.Enabled()
 	hintStarted := time.Now()
 	hints := s.evaluatePackHints(authored, repo, cwd, packMode, measureHints)
@@ -343,14 +362,6 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		// A prompt with nothing the user typed, such as a background task's
 		// notification, is not a request for any arm to answer.
 		if selectionErr == nil && authored != "" {
-			reply := context.AgentResponse
-			replyRead := reply != "" || capture || interrupted
-			previousReply := func() string {
-				if !replyRead {
-					reply, replyRead = s.transcriptContext(payload).AgentResponse, true
-				}
-				return reply
-			}
 			picks := map[string][]string{ruleJudgeLiveArm: selection.RuleIDs}
 			var signals *promptSignals
 			for _, shadowMode := range shadowModes {
@@ -734,7 +745,7 @@ func (s *Store) promptPick(query, repo, cwd string, options selectionOptions) ([
 func promptRules(rules []rule, placed map[string]packPlacement, mode string) []rule {
 	return slices.DeleteFunc(slices.Clone(rules), func(r rule) bool {
 		tier := placed[textField(r["id"])].file.Tier
-		return tier == packTierEdit || tier == packTierPrompt && mode == packPromptPull && r["origin"] == "team_pack"
+		return tier == packTierEdit || tier == packTierPrompt && mode != packPromptPush && r["origin"] == "team_pack"
 	})
 }
 

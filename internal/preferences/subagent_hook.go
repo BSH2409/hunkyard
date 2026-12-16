@@ -57,7 +57,7 @@ func (s *Store) subagentStartHook(input io.Reader, output io.Writer) {
 }
 
 func (s *Store) subagentPackTopics(agentType, repo, cwd string) string {
-	if packPromptDelivery() != packPromptPull {
+	if packPromptDelivery() == packPromptPush {
 		return ""
 	}
 	pack, topic := "", ""

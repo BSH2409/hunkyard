@@ -57,8 +57,10 @@ type Config struct {
 	PreferencesDelivery string `json:"preferences_delivery,omitempty"`
 	// PreferencesPackDelivery chooses how prompt-time pack rules reach the
 	// agent: "pull" (the default: an index of packs at session start, the
-	// agent reads a pack with pack show) or "push" (matched to each prompt
-	// and sent with it). Global-only.
+	// agent reads a pack with pack show), "push" (matched to each prompt
+	// and sent with it), or "intent" / "intent-model" (the pull index, plus
+	// the rules of the prompt's request type as that arm gives it, pushed).
+	// Global-only.
 	PreferencesPackDelivery string   `json:"preferences_pack_delivery,omitempty"`
 	PreferencesPackShadow   []string `json:"preferences_pack_shadow,omitempty"`
 	// PlanApproveMode selects the Claude Code permission mode after a plan-hook
@@ -159,7 +161,7 @@ func (c Config) CloseOnApproveAfterMsEnabled() (ms int, enabled bool) {
 var PreferencesDeliveryModes = []string{"classic", "ranked"}
 
 // PreferencesPackDeliveryModes are the values preferences_pack_delivery accepts.
-var PreferencesPackDeliveryModes = []string{"pull", "push"}
+var PreferencesPackDeliveryModes = []string{"pull", "push", "intent", "intent-model"}
 
 var PreferencesPackShadowModes = []string{"pull", "push", "intent", "intent-model", "edit", "vector-push", "vector-knn", "vector-edit", "vector-pull"}
 
@@ -356,7 +358,7 @@ func LoadConfigFile(path string) (Config, ConfigPresence, error) {
 		cfg.PreferencesDelivery = ""
 	}
 	if cfg.PreferencesPackDelivery != "" && !slices.Contains(PreferencesPackDeliveryModes, cfg.PreferencesPackDelivery) {
-		fmt.Fprintf(os.Stderr, "Warning: invalid preferences_pack_delivery %q in %s (want \"pull\" or \"push\"); ignoring\n", cfg.PreferencesPackDelivery, path)
+		fmt.Fprintf(os.Stderr, "Warning: invalid preferences_pack_delivery %q in %s (want \"pull\", \"push\", \"intent\" or \"intent-model\"); ignoring\n", cfg.PreferencesPackDelivery, path)
 		cfg.PreferencesPackDelivery = ""
 	}
 	cfg.PreferencesPackShadow = checkedPackShadowModes(cfg.PreferencesPackShadow)

@@ -19,14 +19,19 @@ import (
 // after a compaction, the agent gets a short index of the packs and their
 // topics, and reads a pack's rules with `pack show` when its work turns to
 // that topic. Pushed, they are matched to each prompt and sent with it.
-// Edit-time and core rules are pushed either way. The global setting
-// preferences_pack_delivery chooses; HUNKYARD_PACK_PROMPT_DELIVERY
-// overrides it.
+// The intent and intent-model deliveries keep the pull index and push the
+// rules of the request type that arm gives each prompt. Edit-time and core
+// rules are pushed either way. The global setting preferences_pack_delivery
+// chooses; HUNKYARD_PACK_PROMPT_DELIVERY overrides it.
 
 const (
 	packPromptPull = "pull"
 	packPromptPush = "push"
 )
+
+func packTypesPushed(mode string) bool {
+	return mode == packShadowIntent || mode == packShadowIntentModel
+}
 
 func packPromptDelivery() string {
 	mode, _ := packPromptDeliveryConfig()
@@ -49,7 +54,7 @@ func packPromptDeliveryConfig() (string, []string) {
 // prompt-time rules the agent reads on demand, with the command to read
 // them. It is empty when rules are pushed.
 func (s *Store) packIndex(repo, cwd string) string {
-	if packPromptDelivery() != packPromptPull {
+	if packPromptDelivery() == packPromptPush {
 		return ""
 	}
 	registry := s.loadPackRegistry()
@@ -125,7 +130,7 @@ type packHintDecision struct {
 
 func (s *Store) evaluatePackHints(prompt, repo, cwd, mode string, measure bool) packHintDecision {
 	decision := packHintDecision{outcome: "no_match"}
-	if mode != packPromptPull {
+	if mode == packPromptPush {
 		decision.outcome = "push_mode"
 		return decision
 	}

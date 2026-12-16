@@ -109,25 +109,40 @@ func requestTypeSelection(rules []rule, kind, repo string) []rule {
 	return picked
 }
 
+// requestTypePick is the rules an intent arm sends for a prompt: those of
+// the request type the keyword patterns, or for intent-model its layers,
+// give the prompt and the agent's previous reply.
+type requestTypePick struct {
+	rules        []rule
+	kind, source string
+	projectLayer bool
+}
+
+func (s *Store) pickByRequestType(arm, repo, cwd, prompt, reply string, rules []rule) requestTypePick {
+	if rules == nil {
+		current, err := s.loadCurrent()
+		if err != nil || current == nil {
+			return requestTypePick{}
+		}
+		rules = s.reachableRules(current.Rules.rules, cwd)
+	}
+	pick := requestTypePick{}
+	pick.kind, pick.source = classifyRequest(prompt, reply)
+	if arm == packShadowIntentModel && !matchesRequestTypePattern(prompt) {
+		project, _ := s.loadIntentProjectLayer(intentProjectKey(repo))
+		pick.projectLayer = project != nil
+		pick.kind, pick.source = predictRequestType(loadGlobalIntentLayer(), project, prompt, reply)
+	}
+	pick.rules = requestTypeSelection(rules, pick.kind, repo)
+	return pick
+}
+
 // Unlike the keyword arms this runs on trivial prompts too: a go-ahead can
 // carry an action.
 func (s *Store) recordRequestTypeShadow(arm, repo, cwd, turnID, prompt, reply string, state sessionState, options selectionOptions, rules []rule, live Selection) []string {
 	start := time.Now()
-	if rules == nil {
-		current, err := s.loadCurrent()
-		if err != nil || current == nil {
-			return nil
-		}
-		rules = s.reachableRules(current.Rules.rules, cwd)
-	}
-	kind, source := classifyRequest(prompt, reply)
-	projectLayer := false
-	if arm == packShadowIntentModel && !matchesRequestTypePattern(prompt) {
-		project, _ := s.loadIntentProjectLayer(intentProjectKey(repo))
-		projectLayer = project != nil
-		kind, source = predictRequestType(loadGlobalIntentLayer(), project, prompt, reply)
-	}
-	picked := requestTypeSelection(rules, kind, repo)
+	pick := s.pickByRequestType(arm, repo, cwd, prompt, reply, rules)
+	kind, source, projectLayer, picked := pick.kind, pick.source, pick.projectLayer, pick.rules
 	if options.held != nil {
 		picked = absentRules(picked, state)
 	}

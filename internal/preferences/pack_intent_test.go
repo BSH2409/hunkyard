@@ -135,3 +135,49 @@ func TestShadowEditRulesGatesPackFilesAndKeepsLiveSlots(t *testing.T) {
 		})
 	}
 }
+
+func TestIntentDeliveryKeepsThePullIndexAndPushesTheRequestTypeRules(t *testing.T) {
+	testutil.SetHome(t, t.TempDir())
+	s := testStore(t)
+	dir := t.TempDir()
+	writeHeaderedPack(t, s, dir, "investigation", map[string]string{
+		"claims": "---\nsurface: reviews\ntier: prompt\n---\n- [anchor-behavior-claims] Cite the implementation location when explaining existing behavior.\n- [other-claims] Keep claims about logs to what the logs show.\n",
+	})
+	if _, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil {
+		t.Fatal(err)
+	}
+	cwd := t.TempDir()
+	const question = "what does the settlement job do with refunds?"
+	for _, tc := range []struct {
+		mode            string
+		pushed, indexed bool
+	}{
+		{packPromptPull, false, true},
+		{packPromptPush, false, false},
+		{packShadowIntent, true, true},
+		{packShadowIntentModel, true, true},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", tc.mode)
+			session := "session-" + tc.mode
+			start := hookResponse(t, s, "SessionStart", map[string]any{"session_id": session, "cwd": cwd})
+			index := textField(record(start["hookSpecificOutput"])["additionalContext"])
+			if strings.Contains(index, "shared-investigation") != tc.indexed {
+				t.Errorf("session start = %q", index)
+			}
+			first := promptContextIn(t, s, session, cwd, question)
+			if strings.Contains(first, "Cite the implementation location") != tc.pushed || strings.Contains(first, "what the logs show") {
+				t.Errorf("first prompt = %q", first)
+			}
+			if again := promptContextIn(t, s, session, cwd, "and what does it do with chargebacks?"); strings.Contains(again, "Cite the implementation location") {
+				t.Errorf("a rule the context holds was sent again: %q", again)
+			}
+		})
+	}
+}
+
+func promptContextIn(t *testing.T, s *Store, session, cwd, prompt string) string {
+	t.Helper()
+	response := hookResponse(t, s, "UserPromptSubmit", map[string]any{"session_id": session, "cwd": cwd, "prompt": prompt})
+	return textField(record(response["hookSpecificOutput"])["additionalContext"])
+}

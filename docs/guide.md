@@ -343,7 +343,7 @@ hunkyard preferences pack show shared-database --topic transactions
 
 In pull mode, explicit workflow phrases such as “triage this issue” or “incident response” also suggest up to three topic commands from the installed packs that apply to the repository. The commands let the agent load those topics on demand.
 
-In agent runs comparing the two, agents that pulled rules broke about half as many of them as agents that were sent rules matched to each prompt. To send them with matching prompts instead, set `"preferences_pack_delivery": "push"` in `~/.hunkyard.config.json`. Edit-time and core rules are sent either way.
+In agent runs comparing the two, agents that pulled rules broke about half as many of them as agents that were sent rules matched to each prompt. To send them with matching prompts instead, set `"preferences_pack_delivery": "push"` in `~/.hunkyard.config.json`. With `"intent"` or `"intent-model"`, the agent keeps the pack list and also gets, with each prompt, a few rules for the kind of request it is (a question, an investigation, a change, a review, an operation, a plan): `intent` tells the kind from the prompt's wording, and `intent-model` also from a model trained on your labelled prompts. Edit-time and core rules are sent either way.
 
 An edit brings in at most 8 rules. Yours come first, and 3 places are kept for pack rules, taken one from each matching pack file in turn. Rules already in the context are not sent again, so the next edit of the same kind of file brings the next rules. A prompt brings in at most 800 tokens of rules the context lacks, with about 250 kept for pack rules. When matching rules are left out, one line says how many and how to list them.
 
