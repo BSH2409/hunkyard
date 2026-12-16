@@ -423,3 +423,57 @@ func TestIntentModelCheckComparesAgainstTheGlobalLayerOutOfSample(t *testing.T) 
 		t.Fatalf("the check's baseline moved from %.3f to %.3f with no new prompts: a layer trained on the held-out prompts was scored on them", baselines[0], baselines[1])
 	}
 }
+
+func TestIntentModelDropsAProjectLayerThatLosesToTheGlobalLayer(t *testing.T) {
+	s := testStore(t)
+	weights := map[string][]float64{"w:zebra": make([]float64, len(intentClasses))}
+	weights["w:zebra"][slices.Index(intentClasses, requestQuestion)] = 5
+	encoded, err := encodeIntentLayer(intentLayerHeader{Version: "test", Bias: make([]float64, len(intentClasses)), Vocabulary: []string{"zebra"}}, weights)
+	if err != nil {
+		t.Fatal(err)
+	}
+	global, err := decodeIntentLayer(encoded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := intentProjectKey("/work/shop")
+	if err := ensureDirectory(s.intentProjectPath(key)); err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicReplace(s.intentProjectPath(key, "layer.bin"), encoded); err != nil {
+		t.Fatal(err)
+	}
+	record, _ := json.Marshal(intentProject{Repo: "/work/shop", Layer: &intentLayerRecord{TrainedAt: "2026-08-18T12:00:00Z", Examples: 50}})
+	if err := atomicReplace(s.intentProjectPath(key, "project.json"), record); err != nil {
+		t.Fatal(err)
+	}
+	// The project's older prompts read as operate and its newest fifth,
+	// held out, as question: a layer trained on the older ones loses there.
+	var prompts []loggedPrompt
+	var labels []promptLabel
+	for i := range 50 {
+		prompt := loggedPrompt{ID: fmt.Sprint("p", i), At: fmt.Sprintf("2026-08-19T10:%02d:00Z", i), Host: "claude", Prompt: fmt.Sprintf("zebra stripes and spots on page %d today", i)}
+		intent := requestOperate
+		if i >= 40 {
+			intent = requestQuestion
+		}
+		prompts = append(prompts, prompt)
+		labels = append(labels, promptLabel{ID: prompt.ID, Intent: intent})
+	}
+	check, err := s.retrainIntentProject(key, global, prompts, labels, s.config.Clock())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if check == nil || check.Adopted || check.GlobalF1 != 1 || check.ProjectF1 >= check.GlobalF1 {
+		t.Fatalf("check = %+v, want the project layer to lose", check)
+	}
+	if _, err := os.Stat(s.intentProjectPath(key, "layer.bin")); !os.IsNotExist(err) {
+		t.Fatalf("the losing project kept its layer: %v", err)
+	}
+	if kept := s.loadIntentProject(key); kept.Layer != nil || kept.Check == nil || kept.Check.Adopted {
+		t.Fatalf("project record = %+v", kept)
+	}
+	if layer, _ := s.loadIntentProjectLayer(key); layer != nil {
+		t.Fatal("the shadow arm would still read the dropped layer")
+	}
+}
