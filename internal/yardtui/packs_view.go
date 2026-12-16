@@ -119,22 +119,22 @@ func packTable(packs []preferences.InventoryPack) (heading line, rows []line) {
 	}
 	// The heading starts under the rows' text, past the cursor and mark
 	// cells the list adds to each row.
-	headingText := strings.Repeat(" ", 4) + padRight("", packStateWidth)
+	headings := make([]string, len(columns))
 	for c, column := range columns {
-		headingText += aligned(c, column.heading) + packColumnGap
+		headings[c] = aligned(c, column.heading)
 	}
-	heading = line{{text: strings.TrimRight(headingText, " "), attr: ansiDim}}
+	heading = line{{text: strings.TrimRight(strings.Repeat(" ", 4+packStateWidth)+strings.Join(headings, packColumnGap), " "), attr: ansiDim}}
 	for p, pack := range packs {
 		nameAttr := ""
 		if pack.Disabled {
 			nameAttr = ansiDim
 		}
 		row := line{{text: padRight(packState(pack), packStateWidth), attr: nameAttr}, {text: aligned(0, cells[p][0]) + packColumnGap, attr: nameAttr}}
-		rest := ""
+		rest := make([]string, 0, len(columns)-1)
 		for c := 1; c < len(columns); c++ {
-			rest += aligned(c, cells[p][c]) + packColumnGap
+			rest = append(rest, aligned(c, cells[p][c]))
 		}
-		rows = append(rows, append(row, span{text: strings.TrimRight(rest, " "), attr: ansiDim}))
+		rows = append(rows, append(row, span{text: strings.TrimRight(strings.Join(rest, packColumnGap), " "), attr: ansiDim}))
 	}
 	return heading, rows
 }
