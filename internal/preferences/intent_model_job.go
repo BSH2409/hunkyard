@@ -49,14 +49,15 @@ type intentLayerRecord struct {
 }
 
 // intentLayerCheck is the last retraining's check: the newest labelled
-// prompts were held out, and the candidate layer trained without them
-// replaced the layer in use only if it scored at least as well on them.
+// prompts were held out, and a project layer trained without them was
+// scored on them against the global layer alone, neither having seen them.
+// The project keeps a layer only while it scores at least as well.
 type intentLayerCheck struct {
 	At        string  `json:"at"`
 	Held      int     `json:"held"`
-	CurrentF1 float64 `json:"current_f1"`
-	NewF1     float64 `json:"new_f1"`
-	Promoted  bool    `json:"promoted"`
+	GlobalF1  float64 `json:"global_f1"`
+	ProjectF1 float64 `json:"project_f1"`
+	Adopted   bool    `json:"adopted"`
 }
 
 // intentModelRun is the outcome of the last intent-model job.
@@ -76,7 +77,7 @@ type intentModelCounts struct {
 	LabelCalls int `json:"label_calls"`
 	Waiting    int `json:"waiting"` // prompts still unlabelled, other hosts' included
 	Trained    int `json:"trained"`
-	Promoted   int `json:"promoted"`
+	Adopted    int `json:"adopted"`
 }
 
 var intentLabelLine = regexp.MustCompile(`\{[^{}]*\}`)
@@ -259,10 +260,10 @@ func (g *intentModelGrowth) growProject(ctx context.Context, key string, project
 		return err
 	}
 	g.run.Counts.Trained++
-	if check.Promoted {
-		g.run.Counts.Promoted++
+	if check.Adopted {
+		g.run.Counts.Adopted++
 	}
-	project["held"], project["current_f1"], project["new_f1"], project["promoted"] = check.Held, check.CurrentF1, check.NewF1, check.Promoted
+	project["held"], project["global_f1"], project["project_f1"], project["adopted"] = check.Held, check.GlobalF1, check.ProjectF1, check.Adopted
 	return nil
 }
 
@@ -397,11 +398,13 @@ func parseIntentLabels(output []byte, batch []loggedPrompt, done map[string]bool
 	return labels
 }
 
-// retrainIntentProject trains a candidate layer without the newest fifth
-// of the labelled prompts and checks it on them against the layer in use.
-// When it scores at least as well, a layer trained on every labelled
-// prompt replaces the one in use. It returns nil when the project has too
-// few labels to train.
+// retrainIntentProject trains a project layer without the newest fifth of
+// the labelled prompts and checks it on them against the global layer
+// alone. The layer in use is never the baseline: it was trained on those
+// prompts. When the project layer scores at least as well, one trained on
+// every labelled prompt becomes the layer in use; otherwise the project
+// drops its layer and reads the global one. It returns nil when the
+// project has too few labels to train.
 func (s *Store) retrainIntentProject(key string, global *intentLayer, prompts []loggedPrompt, labels []promptLabel, now time.Time) (*intentLayerCheck, error) {
 	if global == nil {
 		return nil, nil
@@ -431,11 +434,11 @@ func (s *Store) retrainIntentProject(key string, global *intentLayer, prompts []
 	if err != nil {
 		return nil, err
 	}
-	current, _ := s.loadIntentProjectLayer(key)
-	check := &intentLayerCheck{At: now.UTC().Format(time.RFC3339), Held: held, CurrentF1: requestTypeRuleF1(global, current, test), NewF1: requestTypeRuleF1(global, candidateLayer, test)}
-	check.Promoted = check.NewF1 >= check.CurrentF1
+	check := &intentLayerCheck{At: now.UTC().Format(time.RFC3339), Held: held, GlobalF1: requestTypeRuleF1(global, nil, test), ProjectF1: requestTypeRuleF1(global, candidateLayer, test)}
+	check.Adopted = check.ProjectF1 >= check.GlobalF1
 	record := s.loadIntentProject(key)
-	if check.Promoted {
+	switch {
+	case check.Adopted:
 		final, err := s.trainIntentProjectLayer(global, examples, now)
 		if err != nil {
 			return nil, err
@@ -444,6 +447,12 @@ func (s *Store) retrainIntentProject(key string, global *intentLayer, prompts []
 			return nil, err
 		}
 		record.Layer = &intentLayerRecord{TrainedAt: check.At, Examples: len(examples)}
+
+	case record.Layer != nil:
+		if err := os.Remove(s.intentProjectPath(key, "layer.bin")); err != nil && !os.IsNotExist(err) {
+			return nil, err
+		}
+		record.Layer = nil
 	}
 	record.Check = check
 	encoded, err := json.Marshal(record)

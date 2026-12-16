@@ -739,9 +739,10 @@ an empty folder, Hunkyard's own hooks stand aside, and a run makes at
 most 10 calls of 60 prompts across every host and project. A host whose
 CLI is missing leaves its prompts waiting. The job then retrains each
 project with at least 40 labelled prompts. The newest fifth of the labels
-is held out: a layer trained without them replaces the one in use only if
-it scores at least as well on them, and the layer kept is then trained on
-every label.
+is held out, and a project layer trained without them is scored on them
+against the global layer alone, neither having seen them. When it scores
+at least as well, a layer trained on every label becomes the project's;
+otherwise the project drops its layer and reads the global one.
 
 ```sh
 hunkyard preferences intent-model status --json   # projects, labels, layers and checks; next run

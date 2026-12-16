@@ -178,7 +178,7 @@ func TestIntentModelJobLabelsTrainsAndChecksBeforeReplacing(t *testing.T) {
 	global := config.Config{PreferencesPackShadow: []string{packShadowIntentModel}}
 	report := s.runIntentModelJob(context.Background(), global, false, runner)
 	counts, _ := report["counts"].(intentModelCounts)
-	if report["status"] != "success" || counts.Labelled != 60 || counts.LabelCalls != 1 || counts.Waiting != 1 || counts.Trained != 1 || counts.Promoted != 1 {
+	if report["status"] != "success" || counts.Labelled != 60 || counts.LabelCalls != 1 || counts.Waiting != 1 || counts.Trained != 1 || counts.Adopted != 1 {
 		t.Fatalf("first run = %v", report)
 	}
 	if layer, err := s.loadIntentProjectLayer(key); err != nil || layer == nil {
@@ -392,5 +392,34 @@ func TestIntentModelJobKeepsOneCallBudgetForTheWholeRun(t *testing.T) {
 	report := s.runIntentModelJob(context.Background(), config.Config{PreferencesPackShadow: []string{packShadowIntentModel}}, true, runner)
 	if counts, _ := report["counts"].(intentModelCounts); counts.LabelCalls != intentLabelMaxBatches {
 		t.Fatalf("made %d labelling calls across projects, want %d", counts.LabelCalls, intentLabelMaxBatches)
+	}
+}
+
+func TestIntentModelCheckComparesAgainstTheGlobalLayerOutOfSample(t *testing.T) {
+	testutil.SetHome(t, t.TempDir())
+	fakeLookPath(t, "claude")
+	s := testStore(t)
+	s.hostKind = "claude"
+	repo := "/work/shop"
+	prompts := []string{"the totals on the invoice page look off", "push the build to staging", "walk me through the refund flow", "tidy the checkout handler", "the importer hangs on large files"}
+	for i := range 80 {
+		s.logIntentPrompt(repo, "session", fmt.Sprintf("%s (%d)", prompts[i%len(prompts)], i), "")
+	}
+	runner := func(_ context.Context, _, _ []string, _ string, stdin []byte) ([]byte, error) {
+		var out strings.Builder
+		for i := 1; i <= strings.Count(string(stdin), "\n=== P"); i++ {
+			fmt.Fprintf(&out, `{"id":"P%03d","intent":"%s"}`+"\n", i, []string{requestInvestigate, requestOperate, requestQuestion, requestImplement, requestInvestigate}[(i-1)%5])
+		}
+		return []byte(out.String()), nil
+	}
+	global := config.Config{PreferencesPackShadow: []string{packShadowIntentModel}}
+	key := intentProjectKey(repo)
+	var baselines []float64
+	for range 2 {
+		s.runIntentModelJob(context.Background(), global, true, runner)
+		baselines = append(baselines, s.loadIntentProject(key).Check.GlobalF1)
+	}
+	if baselines[0] != baselines[1] {
+		t.Fatalf("the check's baseline moved from %.3f to %.3f with no new prompts: a layer trained on the held-out prompts was scored on them", baselines[0], baselines[1])
 	}
 }
