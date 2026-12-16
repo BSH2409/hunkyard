@@ -70,24 +70,11 @@ func waitForReviewPublication(reviewID, ownerID string, timeout time.Duration, a
 	}()
 	excluded := []string{}
 	for ctx.Err() == nil && active() {
-		entry, err := daemon.ReadSessionFile(reviewID)
-		if err != nil {
+		batches, ok := awaitUnseenBatches(ctx, reviewID, ownerID, excluded)
+		if !ok {
 			return "", "", false
 		}
-		path := "/api/feedback/await?timeout=45s&exclude=" + url.QueryEscape(strings.Join(excluded, ","))
-		response, err := daemon.OwnerRequestForIdentity(ctx, entry, reviewID, http.MethodGet, path, nil, feedback.IdentityForSeed(ownerID))
-		if err != nil {
-			return "", "", false
-		}
-		var result struct {
-			Batches []feedback.Batch `json:"batches"`
-		}
-		err = json.NewDecoder(io.LimitReader(response.Body, 32<<20)).Decode(&result)
-		response.Body.Close()
-		if err != nil || response.StatusCode != http.StatusOK {
-			return "", "", false
-		}
-		for _, batch := range result.Batches {
+		for _, batch := range batches {
 			if active() && accept(batch.ID) {
 				return batch.ID, batch.Disposition, true
 			}
@@ -95,4 +82,28 @@ func waitForReviewPublication(reviewID, ownerID string, timeout time.Duration, a
 		}
 	}
 	return "", "", false
+}
+
+// awaitUnseenBatches makes one bounded wait for the review's published
+// batches other than excluded. It reports false when the review cannot be
+// reached or is approved with nothing left to deliver.
+func awaitUnseenBatches(ctx context.Context, reviewID, ownerID string, excluded []string) ([]feedback.Batch, bool) {
+	entry, err := daemon.ReadSessionFile(reviewID)
+	if err != nil {
+		return nil, false
+	}
+	path := "/api/feedback/await?timeout=45s&exclude=" + url.QueryEscape(strings.Join(excluded, ","))
+	response, err := daemon.OwnerRequestForIdentity(ctx, entry, reviewID, http.MethodGet, path, nil, feedback.IdentityForSeed(ownerID))
+	if err != nil {
+		return nil, false
+	}
+	defer response.Body.Close()
+	var result struct {
+		Status  string           `json:"status"`
+		Batches []feedback.Batch `json:"batches"`
+	}
+	if err := json.NewDecoder(io.LimitReader(response.Body, 32<<20)).Decode(&result); err != nil || response.StatusCode != http.StatusOK || result.Status == "approved" {
+		return nil, false
+	}
+	return result.Batches, true
 }

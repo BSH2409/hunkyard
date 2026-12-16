@@ -331,6 +331,9 @@ func feedbackCommand(ctx context.Context, args []string, out io.Writer) error {
 				return fmt.Errorf("invalid feedback response")
 			}
 		}
+		if action == "await" && result.Status == "approved" {
+			return reportClosed(out, *key, closedReview{approved: true}, *jsonOutput)
+		}
 		if follow {
 			switch result.Status {
 			case "pending":

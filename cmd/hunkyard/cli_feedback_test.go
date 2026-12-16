@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -310,7 +311,7 @@ func TestFeedbackCLIFollowStopsOnError(t *testing.T) {
 		{"authentication error", http.StatusForbidden, "wrong owner"},
 		{"malformed JSON", http.StatusOK, "{"},
 		{"missing status", http.StatusOK, "{}"},
-		{"unknown status", http.StatusOK, `{"status":"approved"}`},
+		{"unknown status", http.StatusOK, `{"status":"accepted"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			requests := 0
@@ -470,6 +471,27 @@ func TestFeedbackCLIAwaitWhenTheDaemonClosesAfterApproval(t *testing.T) {
 			}
 			if !strings.Contains(output.String(), `"status":"closed"`) || !strings.Contains(output.String(), `"approved":true`) {
 				t.Fatalf("output = %q", output.String())
+			}
+		})
+	}
+}
+
+func TestFeedbackCLIAwaitReportsAHandledApproval(t *testing.T) {
+	for _, follow := range []bool{false, true} {
+		t.Run(fmt.Sprintf("follow=%v", follow), func(t *testing.T) {
+			key := feedbackCLIServer(t, func(w http.ResponseWriter, r *http.Request) {
+				io.WriteString(w, `{"status":"approved","batches":[]}`)
+			})
+			args := []string{"await", "--session", key, "--json"}
+			if !follow {
+				args = append(args, "--once")
+			}
+			var output bytes.Buffer
+			if err := feedbackCommand(context.Background(), args, &output); err != nil {
+				t.Fatal(err)
+			}
+			if want := `{"approved":true,"pending":0,"review_id":"` + key + `","status":"closed"}` + "\n"; output.String() != want {
+				t.Fatalf("output = %q, want %q", output.String(), want)
 			}
 		})
 	}

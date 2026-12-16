@@ -235,6 +235,12 @@ type Batch struct {
 	Decisions []DecisionRequest `json:"decisions,omitempty"`
 }
 
+// CarriesNothing reports whether b is an approval with nothing for the
+// agent to act on: no comments, summary, decisions or selected skills.
+func (b Batch) CarriesNothing() bool {
+	return b.Disposition == "approve" && len(b.Comments) == 0 && strings.TrimSpace(b.Summary) == "" && len(b.Decisions) == 0 && len(b.SkillIDs) == 0
+}
+
 func digest(value any) string {
 	encoded, _ := json.Marshal(value)
 	hash := sha256.Sum256(encoded)

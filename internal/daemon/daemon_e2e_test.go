@@ -229,8 +229,8 @@ func TestDaemonLifecycle(t *testing.T) {
 	}
 	body, _ = io.ReadAll(response.Body)
 	response.Body.Close()
-	if !strings.Contains(string(body), `"status":"pending"`) {
-		t.Fatalf("acknowledged batch returned: %s", body)
+	if !strings.Contains(string(body), `"status":"approved"`) {
+		t.Fatalf("acknowledged approval returned: %s", body)
 	}
 
 	// Kill daemon

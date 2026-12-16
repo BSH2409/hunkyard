@@ -166,3 +166,53 @@ func TestOwnerRequestsPostponeTheClose(t *testing.T) {
 		t.Fatal("did not close once the approval was acknowledged")
 	}
 }
+
+// An approval that carries nothing is acknowledged when await delivers it,
+// so the agent is not asked to acknowledge it and the review closes; a later
+// await reports the approval instead of waiting for the close.
+func TestAwaitAcknowledgesAnApprovalThatCarriesNothing(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		summary     string
+		wantPending int
+	}{
+		{name: "approval alone", wantPending: 0},
+		{name: "approval with a summary", summary: "Ship it after the migration lands.", wantPending: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, owner, _ := approvalServer(t)
+			body, _ := json.Marshal(map[string]any{"request_id": "first", "disposition": "approve", "summary": tc.summary})
+			rec := httptest.NewRecorder()
+			s.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/finish", strings.NewReader(string(body))))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("publish: %d %s", rec.Code, rec.Body)
+			}
+			await := func() map[string]any {
+				req := httptest.NewRequest(http.MethodGet, "/api/feedback/await?timeout=50ms", nil)
+				req.Header.Set(feedback.OwnerHeader, owner.Credential())
+				rec := httptest.NewRecorder()
+				s.ServeHTTP(rec, req)
+				var result map[string]any
+				if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &result) != nil {
+					t.Fatalf("await: %d %s", rec.Code, rec.Body)
+				}
+				return result
+			}
+			if first := await(); first["status"] != "published" {
+				t.Fatalf("first await = %v, want the approval delivered", first)
+			}
+			store, err := s.feedbackStore()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, pending, _ := store.LatestDisposition(); pending != tc.wantPending {
+				t.Fatalf("pending after delivery = %d, want %d", pending, tc.wantPending)
+			}
+			if tc.wantPending == 0 {
+				if second := await(); second["status"] != "approved" {
+					t.Fatalf("second await = %v, want approved", second)
+				}
+			}
+		})
+	}
+}

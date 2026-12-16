@@ -34,7 +34,7 @@ The waiter ends without feedback only after 9 minutes (`--max-wait`, set just un
 
 Claude commands must retain `HUNKYARD_OWNER_ID="claude:${CLAUDE_SESSION_ID}"`. Codex normally uses `CODEX_THREAD_ID`; when unavailable, provide the same explicit owner ID on every command. Credentials remain in private files and authenticated headers. The CLI verifies the daemon's challenge response before sending them.
 
-After an approval the review's daemon ends by itself and frees its port: once the agent has acknowledged the approval, or two minutes after it when no agent handles it. An approval nobody acknowledged stays queued; `hunkyard --session ID` reopens the review to deliver it. `feedback await` on a closed review prints `{"status":"closed","approved":true,"pending":N}`, with `command` when feedback is still queued; there is nothing more to wait for.
+After an approval the review's daemon ends by itself and frees its port: once the agent has acknowledged the approval, or two minutes after it when no agent handles it. An approval with no comments, summary or decisions is acknowledged when `feedback await` delivers it, and a later `feedback await` reports the approval instead of waiting. An approval nobody acknowledged stays queued; `hunkyard --session ID` reopens the review to deliver it. `feedback await` on a closed review prints `{"status":"closed","approved":true,"pending":N}`, with `command` when feedback is still queued; there is nothing more to wait for.
 
 A paused review is not approval. Resume it with `hunkyard --session ID`. An interrupted waiter reconnects using `feedback await`, without advancing the round.
 

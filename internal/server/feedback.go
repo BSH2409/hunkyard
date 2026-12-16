@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -228,6 +229,10 @@ func (s *Server) handleFeedbackAwait(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "cannot read feedback queue", 500)
 			return
 		}
+		if len(batches) == 0 && s.approvalArmedAt.Load() != 0 {
+			writeJSON(w, map[string]any{"status": "approved", "session_id": s.ownerReviewID, "batches": []feedback.Batch{}})
+			return
+		}
 		visible := batches[:0]
 		for _, batch := range batches {
 			if !slices.Contains(excluded, batch.ID) {
@@ -252,8 +257,11 @@ func (s *Server) handleFeedbackAwait(w http.ResponseWriter, r *http.Request) {
 				}
 				selected[batch.ID] = refs
 			}
-			writeJSON(w, map[string]any{"status": "published", "session_id": s.ownerReviewID, "batches": batches, "selected_skills": selected, "blocked_skills": blocked})
+			writeJSONComplete(w, map[string]any{"status": "published", "session_id": s.ownerReviewID, "batches": batches, "selected_skills": selected, "blocked_skills": blocked})
 			s.recordFeedback("await", batchComments(batches), started)
+			if r.Context().Err() == nil {
+				acknowledgeDelivered(store, batches)
+			}
 			return
 		}
 		select {
@@ -263,6 +271,19 @@ func (s *Server) handleFeedbackAwait(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, map[string]any{"status": "pending", "session_id": s.ownerReviewID, "batches": []feedback.Batch{}})
 			return
 		case <-events:
+		}
+	}
+}
+
+// acknowledgeDelivered acknowledges the delivered approvals that carry
+// nothing to classify or act on, so the agent that received one is not asked
+// to acknowledge it and the review can close.
+func acknowledgeDelivered(store *feedback.Store, batches []feedback.Batch) {
+	for _, batch := range batches {
+		if batch.CarriesNothing() {
+			if err := store.Ack(batch.ID); err != nil {
+				log.Printf("Warning: could not acknowledge approval %s: %v", batch.ID, err)
+			}
 		}
 	}
 }
