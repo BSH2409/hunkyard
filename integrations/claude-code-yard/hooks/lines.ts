@@ -6,13 +6,16 @@
 // Mirrors internal/yardtui/view.go, inbox_view.go, menu.go and frame.go;
 // the header, footer, keys and help are in chrome.ts.
 
-import type { Click, Frame, Inventory, InventoryPack, InventoryRule, Line, Suggestion, ViewState } from '../types'
+import type { Click, Frame, Inventory, InventoryPack, InventoryRule, Line, RuleGrades, Span, Suggestion, ViewState } from '../types'
 import { menuItems } from './actions'
 import { footer, header, helpLines, itemHints } from './chrome'
 import { formLines } from './form-lines'
 import { isMarked, marksOf, rowIds } from './marks'
 import {
+  COMPLIANCE_GOOD_SHARE,
+  type Compliance,
   KIND_LABELS,
+  complianceOf,
   NOT_DELIVERED_TEXT,
   READ_ONLY_MESSAGE,
   STATUS_FILTERS,
@@ -30,10 +33,12 @@ import {
   selectedPack,
   selectedRule,
   selectedSuggestion,
+  usefulCount,
   visibleRules,
 } from './selection'
 import {
   type Drawn,
+  cellWidth,
   clickable,
   fit,
   flat,
@@ -71,13 +76,54 @@ const scopeWidth = (columns: number) => Math.max(9, Math.min(12, Math.floor(colu
 
 // ── The list ────────────────────────────────────────────────────────────
 
-/** One list row without the cursor and marker columns: an item, or a group header (index -1), which the cursor, the wheel and clicks pass over. */
-type Entry = { text: string; index: number }
+/**
+ * One list row without the cursor and marker columns: an item, or a group
+ * header (index -1), which the cursor, the wheel and clicks pass over. A
+ * coloured row has spans, and a rule that edits often break a background.
+ */
+type Entry = { text: string; index: number; spans?: Span[]; background?: string }
 
 /** The rows, the cursor's row, what each item row marks, and what an empty list says. */
 type List = { entries: Entry[]; cursor: number; ids: string[]; empty: Drawn[] }
 
 const statusTag = (rule: InventoryRule) => (isLive(rule) ? rule.status : rule.superseded_by ? 'merged' : 'retired')
+
+// Theme keys follow the person's light or dark mode. The theme has a soft
+// red background but no soft amber, so a warning's is a fixed colour that
+// suits a dark one.
+const STATUS_SPANS: Record<string, Omit<Span, 'text'>> = {
+  core: { color: 'merged', bold: true },
+  active: { color: 'success' },
+  candidate: { color: 'warning' },
+  dormant: { color: 'warning', dim: true },
+  conflicted: { color: 'error' },
+  retired: { dim: true },
+  merged: { dim: true },
+}
+const ROW_TINTS: Partial<Record<Compliance, string>> = { warn: '#3a321c', attention: 'diffRemovedDimmed' }
+const USEFUL_CELLS = 5
+const USEFUL_PER_CELL = 2
+
+/** One cell for every two times grading found the rule useful, so nine or more fill all five. */
+function usefulBar(useful: number): Span {
+  const filled = Math.min(USEFUL_CELLS, Math.ceil(useful / USEFUL_PER_CELL))
+  const text = '▮'.repeat(filled) + '▯'.repeat(USEFUL_CELLS - filled)
+  return filled === 0 ? { text, dim: true } : { text, color: 'suggestion' }
+}
+
+/** "active     ▮▮▯▯▯ directive", the status in its colour, the bar blue. */
+function ruleEntry(rule: InventoryRule, index: number): Entry {
+  const status = statusTag(rule)
+  const spans: Span[] = [
+    { text: status, ...STATUS_SPANS[status] },
+    { text: ' '.repeat(Math.max(1, STATUS_WIDTH + 1 - widthOf(status))) },
+    usefulBar(usefulCount(rule)),
+    { text: ' ' },
+    { text: flat(rule.directive), ...(isLive(rule) ? {} : { dim: true }) },
+  ]
+  const background = ROW_TINTS[complianceOf(rule.graded).band]
+  return { text: spans.map(span => span.text).join(''), index, spans, ...(background ? { background } : {}) }
+}
 
 /** The first scope and the count of the others, cutting the name rather than the count. */
 function scopeCell(scopes: string[], width: number): string {
@@ -115,6 +161,7 @@ function activeFilters(view: ViewState, inventory: Inventory): string[] {
   if (view.surfaceFilter !== '') active.push(`surface ${view.surfaceFilter}`)
   if (view.packFilter !== '') active.push(`pack ${packName(inventory, view.packFilter)}`)
   if (view.layerFilter !== '') active.push(`layer ${layerName(view.layerFilter)}`)
+  if (view.complianceFilter !== 'all') active.push(`compliance ${view.complianceFilter}`)
   if (view.search !== '') active.push(`search "${view.search}"`)
   return active.length > 0 ? active : [`status ${view.statusFilter}`]
 }
@@ -131,24 +178,73 @@ const packState = (pack: InventoryPack) => (pack.disabled ? 'off' : 'on')
 
 const packReach = (pack: InventoryPack) => (pack.reach?.length ? pack.reach.join(', ') : 'everywhere')
 
-/** "on  🧱 Backend  v1.2.0 · 1 rule · 1 muted · everywhere · 3 sent · 45 tokens". */
-function packRow(pack: InventoryPack): string {
-  const details = [
-    ...(pack.version ? [`v${pack.version}`] : []),
-    plural(pack.rules, 'rule'),
-    ...(pack.muted > 0 ? [`${pack.muted} muted`] : []),
-    packReach(pack),
-    `${pack.delivered} sent · ${pack.tokens} tokens`,
+/** A token count in thousands: plain below 100, to one decimal below 10,000 (5.4k), whole from there (25k). */
+export function thousands(count: number): string {
+  if (count < 100) return String(count)
+  if (count < 9950) {
+    const tenths = Math.floor((count + 50) / 100)
+    return `${Math.floor(tenths / 10)}.${tenths % 10}k`
+  }
+  return `${Math.floor((count + 500) / 1000)}k`
+}
+
+type PackColumn = { heading: string; cell: (pack: InventoryPack) => string; right: boolean }
+
+/**
+ * The pack table's columns after the state. The pane is narrow, so the
+ * counts come before the version and reach, which a cut row loses first;
+ * muted shows only when a pack has muted rules.
+ */
+function packColumns(packs: InventoryPack[]): PackColumn[] {
+  return [
+    { heading: 'pack', cell: packTitle, right: false },
+    { heading: 'rules', cell: pack => String(pack.rules), right: true },
+    ...(packs.some(pack => pack.muted > 0) ? [{ heading: 'muted', cell: (pack: InventoryPack) => String(pack.muted), right: true }] : []),
+    { heading: 'sent', cell: pack => String(pack.delivered), right: true },
+    { heading: 'tokens', cell: pack => thousands(pack.tokens), right: true },
+    { heading: 'version', cell: pack => (pack.version ? `v${pack.version}` : ''), right: false },
+    { heading: 'reach', cell: packReach, right: false },
   ]
-  return `${padRight(packState(pack), STATUS_WIDTH)} ${packTitle(pack)}  ${details.join(' · ')}`
+}
+
+const PACK_COLUMN_GAP = '  '
+const PACK_STATE_WIDTH = 5
+
+/**
+ * The pack list as a table: a heading entry, then each pack with its state
+ * and its cells padded to each column's widest; a disabled pack's state and
+ * name are dim, the other cells always are. Mirrors packTable in
+ * internal/yardtui/packs_view.go.
+ */
+function packTable(packs: InventoryPack[]): { heading: string; entries: Entry[] } {
+  const columns = packColumns(packs)
+  const cells = packs.map(pack => columns.map(column => column.cell(pack)))
+  const widths = columns.map((column, at) => Math.max(cellWidth(column.heading), ...cells.map(row => cellWidth(row[at]!))))
+  const aligned = (at: number, text: string) => {
+    const gap = ' '.repeat(widths[at]! - cellWidth(text))
+    return columns[at]!.right ? gap + text : text + gap
+  }
+  // The heading starts under the rows' text, past the cursor and marker columns.
+  const heading = (' '.repeat(CURSOR_COLUMN + MARKER_COLUMN + PACK_STATE_WIDTH) + columns.map((column, at) => aligned(at, column.heading)).join(PACK_COLUMN_GAP)).trimEnd()
+  const entries = packs.map((pack, index): Entry => {
+    const dim = pack.disabled ? { dim: true } : {}
+    const spans: Span[] = [
+      { text: padRight(packState(pack), PACK_STATE_WIDTH), ...dim },
+      { text: aligned(0, cells[index]![0]!) + PACK_COLUMN_GAP, ...dim },
+      { text: cells[index]!.slice(1).map((cell, at) => aligned(at + 1, cell)).join(PACK_COLUMN_GAP).trimEnd(), dim: true },
+    ]
+    return { text: spans.map(span => span.text).join(''), index, spans }
+  })
+  return { heading, entries }
 }
 
 /** The inbox items, the rules the filters show, or the installed packs; each scope's rules start with a header naming it. */
 function listOf(view: ViewState, inventory: Inventory, columns: number): List {
   if (view.tab === 'packs') {
+    const table = packTable(inventory.packs)
     return {
-      entries: inventory.packs.map((pack, index) => ({ text: packRow(pack), index })),
-      cursor: view.packCursor,
+      entries: inventory.packs.length === 0 ? [] : [{ text: table.heading, index: -1 }, ...table.entries],
+      cursor: view.packCursor + 1,
       ids: rowIds(view, inventory),
       empty: [{ text: ' No packs installed.' }, ...plain(wrap('Install one with: hunkyard preferences pack install SOURCE', columns - 1).map(text => ' ' + text), 'dim')],
     }
@@ -170,7 +266,7 @@ function listOf(view: ViewState, inventory: Inventory, columns: number): List {
       entries.push({ text: groupHeader(visible.slice(index), columns), index: -1 })
     }
     if (index === view.ruleCursor) cursor = entries.length
-    entries.push({ text: `${padRight(statusTag(rule), STATUS_WIDTH)} ${flat(rule.directive)}`, index })
+    entries.push(ruleEntry(rule, index))
   })
   const ids = visible.map(rule => rule.id)
   if (inventory.rules.length === 0) {
@@ -203,7 +299,11 @@ function listLines(view: ViewState, list: List, rows: number, columns: number): 
     const cursor = isSelected ? '❯ ' : '  '
     const marker = isMarked(view, list.ids[entry.index] ?? '') ? `${MARK_GLYPH} ` : '  '
     const text = padRight(cursor + marker + entry.text, columns)
-    const row: Drawn = isSelected ? { text, tone: 'cursor' } : { text }
+    const row: Drawn = isSelected ? { text, tone: 'cursor' } : { text, ...(entry.background ? { background: entry.background } : {}) }
+    if (entry.spans) {
+      const padding = ' '.repeat(widthOf(text) - widthOf(cursor + marker + entry.text))
+      row.spans = [{ text: cursor + marker }, ...entry.spans, ...(padding === '' ? [] : [{ text: padding }])]
+    }
     if (!isClickable) return row
     const select: Click = { kind: 'row', index: entry.index }
     const markerAt = CURSOR_COLUMN
@@ -233,27 +333,45 @@ function ruleDetail(rule: InventoryRule, width: number): Drawn[] {
   const load = [...rule.surfaces, ...(rule.is_pinned ? ['always'] : [])]
   const seen = `${plural(rule.observations, 'time')} · ${plural(rule.sessions, 'session')}${rule.explicit > 0 ? ` · ${rule.explicit} explicit` : ''}`
   const status = [rule.status, ...(rule.is_accepted ? ['accepted'] : []), ...(rule.is_editable ? [] : [rule.pack_title || 'imported']), ...(rule.is_muted ? ['muted'] : [])]
-  const fields: [string, string][] = [
+  const fields: [string, string, string?][] = [
     ['scope', scope],
     ['load', load.join(', ') || 'none'],
     ['seen', seen],
     ['status', status.join(', ')],
   ]
   if (rule.guard_ids.length > 0) fields.push(['guards', String(rule.guard_ids.length)])
-  if (rule.graded) {
-    const { useful, not_useful, ignored, ranks } = rule.graded
-    const count = (value: number) => Number(value.toPrecision(3))
-    const evidence = `mattered ${count(useful)} · did not ${count(not_useful)}`
-    fields.push(['graded', ignored > 0 ? `${evidence} · ignored ${count(ignored)}` : evidence])
-    for (const { language, score } of ranks ?? []) fields.push(['base rank', `${language} ${score.toFixed(3)}`])
-  }
+  if (rule.graded) fields.push(...gradingFields(rule.graded))
   if (rule.conflicts_with.length > 0) fields.push(['conflicts', String(rule.conflicts_with.length)])
   if (rule.layer) fields.push(['layer', layerName(rule.layer)])
   if (rule.not_delivered) fields.push(['not sent', NOT_DELIVERED_TEXT[rule.not_delivered] ?? rule.not_delivered])
   // What the developer said is evidence for the rule, not its example.
   for (const example of rule.examples.slice(0, MAX_EXAMPLES)) fields.push(['said', flat(example)])
   const example = rule.example ? [...labelled('prefer', rule.example.prefer, width), ...labelled('avoid', rule.example.avoid, width)] : []
-  return [...plain(wrap(rule.directive, width)), ...example, { text: '' }, ...fields.flatMap(([label, value]) => labelled(label, value, width))]
+  return [...plain(wrap(rule.directive, width)), ...example, { text: '' }, ...fields.flatMap(([label, value, color]) => coloured(labelled(label, value, width), color))]
+}
+
+/** A field's lines with its value, not its label, in color. */
+function coloured(lines: Drawn[], color: string | undefined): Drawn[] {
+  if (!color) return lines
+  return lines.map(line => ({ ...line, spans: [{ text: line.text.slice(0, LABEL_COLUMN) }, { text: line.text.slice(LABEL_COLUMN), color }] }))
+}
+
+const LABEL_COLUMN = 10
+const COMPLIANCE_COLORS: Partial<Record<Compliance, string>> = { warn: 'warning', attention: 'error' }
+
+/** The grading lines of a rule's detail; mirrors gradingFields in internal/yardtui/health.go. */
+function gradingFields(graded: RuleGrades): [string, string, string?][] {
+  const fields: [string, string, string?][] = []
+  const { share, edits, band } = complianceOf(graded)
+  if (share !== null) fields.push(['followed', `${Math.round(share * 100)}% · ${Math.trunc(graded.followed ?? 0)} of ${edits} graded edits`, COMPLIANCE_COLORS[band]])
+  else if (edits > 0) fields.push(['followed', `${plural(edits, 'edit')} graded so far, too few to judge`])
+  if (graded.ignored > 0) fields.push(['ignored', `${plural(Math.trunc(graded.ignored), 'edit')} broke it while it was in context`])
+  const bar = usefulBar(graded.useful)
+  fields.push(['useful', `${bar.text} ${plural(Math.round(graded.useful), 'time')}`, bar.color])
+  if (Math.round(graded.not_useful) > 0) fields.push(['unhelpful', plural(Math.round(graded.not_useful), 'time')])
+  if (share !== null && share < COMPLIANCE_GOOD_SHARE) fields.push(['next', 'Reword it, or deliver it at the edit where it applies'])
+  for (const { language, score } of graded.ranks ?? []) fields.push(['base rank', `${language} ${score.toFixed(3)}`])
+  return fields
 }
 
 /** "scope · status · seen 3× in 2 sessions · 1 explicit", in parts. */
@@ -305,7 +423,7 @@ function packDetail(pack: InventoryPack, width: number): Drawn[] {
   if (pack.source) fields.push(['source', pack.source])
   fields.push(['state', packState(pack)], ['rules', `${plural(pack.rules, 'rule')}${pack.muted > 0 ? ` · ${pack.muted} muted` : ''}`], ['reach', packReach(pack)])
   if (pack.displaced > 0) fields.push(['hidden', `${plural(pack.displaced, 'rule')} by personal rules`])
-  fields.push(['sent', `${plural(pack.delivered, 'rule')} to sessions in 7 days · ${pack.tokens} tokens`])
+  fields.push(['sent', `${plural(pack.delivered, 'rule')} to sessions in 7 days · ${thousands(pack.tokens)} tokens`])
   return [...plain(wrap(packTitle(pack), width)), { text: '' }, ...fields.flatMap(([label, value]) => labelled(label, value, width))]
 }
 

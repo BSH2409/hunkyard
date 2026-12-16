@@ -44,6 +44,8 @@ export function initialView(): ViewState {
     packFilter: '',
     layerFilter: '',
     search: '',
+    complianceFilter: 'all',
+    byUseful: false,
     marks: { inbox: [], rules: [], packs: [] },
     range: null,
     batch: null,

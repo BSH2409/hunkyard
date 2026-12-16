@@ -79,6 +79,23 @@ export const fixture = (): Inventory => ({
 // (shown by the retired filter), every rule's layer, and three packs:
 // Backend, on; tidy, off and limited to one directory; milo's own, with no
 // source.
+/** A global rule in each compliance band, in list order: followed, warn, attention, too few edits, no grades. */
+export function gradedFixture(): Inventory {
+  const inventory = fixture()
+  const grades: (InventoryRule['graded'] | undefined)[] = [
+    { useful: 9, not_useful: 0, ignored: 1, followed: 9 },
+    { useful: 4, not_useful: 0, ignored: 1, followed: 3 },
+    { useful: 1.5, not_useful: 2, ignored: 3, followed: 1 },
+    { useful: 0.5, not_useful: 0, ignored: 0, followed: 1 },
+    undefined,
+  ]
+  inventory.rules = ['good', 'warn', 'attention', 'few', 'none'].map((name, at) =>
+    rule(`r-${name}`, 'active', 'global', '', ['testing'], grades[at] ? { graded: grades[at] } : {}),
+  )
+  inventory.suggestions = []
+  return inventory
+}
+
 export function packFixture(): Inventory {
   const inventory = fixture()
   const layered = inventory.rules.map(one =>

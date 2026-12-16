@@ -92,8 +92,22 @@ export default function Yard(props: YardProps, surface: ClientSurface) {
   return (
     <Box flexDirection="column">
       {props.lines.map(line => (
-        <Text inverse={line.tone === 'cursor'} dimColor={line.tone === 'dim'} wrap="truncate-end">
-          {line.text === '' ? ' ' : line.text}
+        <Text
+          inverse={line.tone === 'cursor'}
+          dimColor={line.tone === 'dim'}
+          {...(line.color ? { color: line.color } : {})}
+          {...(line.background ? { backgroundColor: line.background } : {})}
+          wrap="truncate-end"
+        >
+          {line.spans
+            ? line.spans.map(span => (
+                <Text {...(span.color ? { color: span.color } : {})} {...(span.dim ? { dimColor: true } : {})} {...(span.bold ? { bold: true } : {})}>
+                  {span.text}
+                </Text>
+              ))
+            : line.text === ''
+              ? ' '
+              : line.text}
         </Text>
       ))}
       {props.escapeButton ? <Button key="esc" label={props.escapeButton} dimColor onPress={() => send({ key: 'esc' })} /> : null}

@@ -101,14 +101,14 @@ describe('rules grouped by scope', () => {
       const rows = listRows(draw(grouped(), keys('2'), columns, 30))
       expect(rows.map(line => line.text.trimEnd())).toEqual([
         '── global · 3 ' + '─'.repeat(columns - 14),
-        '❯   active     Directive of g1',
-        '    active     Directive of g2',
-        '    active     Directive of g3',
+        '❯   active     ▯▯▯▯▯ Directive of g1',
+        '    active     ▯▯▯▯▯ Directive of g2',
+        '    active     ▯▯▯▯▯ Directive of g3',
         '── milo · 2 ' + '─'.repeat(columns - 12),
-        '    active     Directive of m1',
-        '    active     Directive of m2',
+        '    active     ▯▯▯▯▯ Directive of m1',
+        '    active     ▯▯▯▯▯ Directive of m2',
         '── orion · 1 ' + '─'.repeat(columns - 13),
-        '    active     Directive of o1',
+        '    active     ▯▯▯▯▯ Directive of o1',
       ])
       expect(rows.filter(line => line.text.startsWith('──')).every(line => line.tone === 'dim')).toBe(true)
     }
@@ -120,7 +120,7 @@ describe('rules grouped by scope', () => {
 
   test('one scope shown keeps its header', () => {
     const rows = listRows(draw(grouped(), keys('2 o o'), 48, 30))
-    expect(rows.map(line => line.text.replace(/ ─+$/, '').trimEnd())).toEqual(['── milo · 2', '❯   active     Directive of m1', '    active     Directive of m2'])
+    expect(rows.map(line => line.text.replace(/ ─+$/, '').trimEnd())).toEqual(['── milo · 2', '❯   active     ▯▯▯▯▯ Directive of m1', '    active     ▯▯▯▯▯ Directive of m2'])
   })
 
   test('a status filter counts what it shows', () => {
@@ -130,7 +130,7 @@ describe('rules grouped by scope', () => {
 
   test('the rows have no scope column', () => {
     const selected = draw(fixture(), keys('2 end'), 40, 20).find(line => line.tone === 'cursor')!.text
-    expect(selected).toBe('❯   candidate  Directive of r-dup2'.padEnd(40))
+    expect(selected).toBe('❯   candidate  ▯▯▯▯▯ Directive of r-dup2'.padEnd(40))
   })
 
   const moves: [string, string[], string][] = [
@@ -293,7 +293,8 @@ describe('a rule added by hand', () => {
 
   test('help has a Rules tab section, and the footer puts its keys with the global ones', () => {
     const help = draw(fixture(), keys('2 ?'), 60, 40).map(line => line.text)
-    expect(help).toContain(' Rules tab n new rule  P polish')
+    expect(help).toContain(' Rules tab n new rule  P polish  C compliance')
+    expect(help).toContain('           U sort by useful')
     expect(draw(fixture(), keys('2'), 110, 30).at(-1)?.text).toBe(' t status  o scope  f surface  / search  n new rule  P polish  1 inbox  2 rules  3 packs  r reload  ? help')
   })
 })

@@ -307,7 +307,7 @@ Each rule has a `layer`, the precedence layer it ranks in: `repository`, `reposi
 
 Each pack has `delivered`, how many times its rules were sent to sessions in the last 7 days (each rule counted once a session), `tokens`, what those sends cost, and `displaced`, how many of its rules your own rules hide here.
 
-In the Yard, `3` opens the **Packs** tab: one row per pack with its state, version, rules, muted rules, reach and last week's sends, and the selected pack's detail. `d` disables or enables the selected pack. On the Rules tab, a pack rule's detail shows its layer and, under `not sent`, why it is not delivered; `z` mutes or unmutes it, and `b` and `L` filter the list by pack and by layer.
+In the Yard, `3` opens the **Packs** tab: a table of the packs with their state, rules, muted rules (when a pack has some), last week's sends and their tokens (in thousands from 100), version and reach, and the selected pack's detail. `d` disables or enables the selected pack. On the Rules tab, a pack rule's detail shows its layer and, under `not sent`, why it is not delivered; `z` mutes or unmutes it, and `b` and `L` filter the list by pack and by layer.
 
 #### When a pack's rules load
 
@@ -381,7 +381,7 @@ hunkyard preferences pack grade --limit 10 --json
 hunkyard preferences pack scores --json
 ```
 
-Configured automatic maintenance also grades up to 10 queued edits per run, including runs with no new observations. Rule details in the terminal and Claude sidebar Yards show the graded evidence and the base rank by language. In the terminal Yard, each rule row has a five-cell bar for how often grading found it useful, and its status in its own colour. A rule that at least 3 graded edits held in context gets a compliance figure in its detail: the share of those edits that followed it. Its row turns amber below 80% and rose below 50%, so the rules that edits keep breaking stand out. An individual edit can change the ordering when a pack rule’s code signals match.
+Configured automatic maintenance also grades up to 10 queued edits per run, including runs with no new observations. Rule details in the terminal and Claude sidebar Yards show the graded evidence and the base rank by language. In both Yards, each rule row has a five-cell bar for how often grading found it useful, and its status in its own colour. A rule that at least 3 graded edits held in context gets a compliance figure in its detail: the share of those edits that followed it. Its row turns amber below 80% and rose below 50%, so the rules that edits keep breaking stand out. An individual edit can change the ordering when a pack rule’s code signals match.
 
 #### How a pack presents itself
 

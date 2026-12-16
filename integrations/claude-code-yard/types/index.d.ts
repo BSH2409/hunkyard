@@ -53,6 +53,8 @@ export type RuleGrades = {
   useful: number
   not_useful: number
   ignored: number
+  /** Graded edits that held the rule in context and followed it. */
+  followed?: number
   ranks?: { language: string; score: number }[]
 }
 
@@ -127,6 +129,8 @@ export type Inventory = {
 export type Tab = 'inbox' | 'rules' | 'packs'
 
 export type StatusFilter = 'live' | 'candidate' | 'active' | 'core' | 'retired' | 'all'
+
+export type ComplianceFilter = 'all' | 'needs attention' | 'followed' | 'ungraded'
 
 /**
  * What the keys drive now: the list, the actions menu, the help screen, or
@@ -233,6 +237,10 @@ export type ViewState = {
   /** '' for every layer, or one selection layer. */
   layerFilter: string
   search: string
+  /** The compliance filter: all | needs attention | followed | ungraded. */
+  complianceFilter: ComplianceFilter
+  /** Sort each scope's rules by how often grading found them useful. */
+  byUseful: boolean
   /** Each tab's marks, sorted: suggestion keys on the Inbox, rule IDs on Rules; the Packs tab marks nothing. */
   marks: Record<Tab, string[]>
   /**
@@ -305,7 +313,19 @@ export type KeyName =
   | 'shift+end'
 
 /** One drawn line. `cursor` is the selected row, `dim` is chrome and hints. */
-export type Line = { text: string; tone?: 'cursor' | 'dim' }
+export type Line = {
+  text: string
+  tone?: 'cursor' | 'dim'
+  /** The text's colour, a theme key or a raw colour. */
+  color?: string
+  /** The row's background, behind every span. */
+  background?: string
+  /** The text in runs of their own colour; joined, they are text. */
+  spans?: Span[]
+}
+
+/** A run of a line's text drawn in its own colour, dimmed or bold. */
+export type Span = { text: string; color?: string; dim?: boolean; bold?: boolean }
 
 /**
  * What a click on a region does, as the key or selection it stands for:

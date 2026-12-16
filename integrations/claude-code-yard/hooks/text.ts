@@ -2,9 +2,41 @@
 // they can be clicked. Width is counted in characters (code points), as the
 // hunkyard-tui mod's model does.
 
-import type { Click, Line, Region } from '../types'
+import type { Click, Line, Region, Span } from '../types'
 
 export const widthOf = (text: string) => [...text].length
+
+/**
+ * The terminal cells text takes: two for an emoji, and for a character a
+ * variation selector or keycap mark turns into one; none for a mark or for
+ * the parts of a joined emoji after its first. widthOf counts characters,
+ * which is what the rest of the pane lays out by; a table that lines up
+ * names with emoji needs cells.
+ */
+export function cellWidth(text: string): number {
+  let width = 0
+  let last = 0
+  let joined = false
+  for (const char of text) {
+    const code = char.codePointAt(0)!
+    if (code === 0x200d) {
+      joined = true
+      continue
+    }
+    if (code === 0xfe0f || code === 0x20e3) {
+      if (last === 1) [width, last] = [width + 1, 2]
+      continue
+    }
+    if (/\p{M}/u.test(char)) continue
+    if (joined) {
+      joined = false
+      continue
+    }
+    last = /\p{Extended_Pictographic}/u.test(char) ? 2 : 1
+    width += last
+  }
+  return width
+}
 
 /** Fits text in width characters, ending a shortened text with "…". */
 export function fit(text: string, width: number): string {
@@ -83,8 +115,26 @@ export const clickable = (line: Drawn, click: Click): Drawn => ({ ...line, click
 export const prefixed = (prefix: string, line: Drawn): Drawn => ({
   ...line,
   text: prefix + line.text,
+  ...(line.spans ? { spans: [{ text: prefix }, ...line.spans] } : {}),
   ...(line.clicks ? { clicks: line.clicks.map(span => ({ ...span, from: span.from + widthOf(prefix), to: span.to + widthOf(prefix) })) } : {}),
 })
+
+/** spans cut down to text, which fit made from their joined text: the span text ends in takes its "…". */
+export function cutSpans(spans: Span[], text: string): Span[] {
+  const cut: Span[] = []
+  let rest = text
+  for (const span of spans) {
+    if (rest === '') break
+    if (rest.startsWith(span.text)) {
+      cut.push(span)
+      rest = rest.slice(span.text.length)
+      continue
+    }
+    cut.push({ ...span, text: rest })
+    break
+  }
+  return cut
+}
 
 /** The lines cut to columns, and their clicks as regions inside what is left. */
 export function framed(lines: Drawn[], columns: number): { lines: Line[]; regions: Region[] } {
@@ -95,7 +145,8 @@ export function framed(lines: Drawn[], columns: number): { lines: Line[]; region
       const to = Math.min(span.to, widthOf(text))
       if (span.from < to) regions.push({ row, from: span.from, to, click: span.click })
     }
-    return line.tone ? { text, tone: line.tone } : { text }
+    const { clicks: _, ...rest } = line
+    return { ...rest, text, ...(line.spans ? { spans: cutSpans(line.spans, text) } : {}) }
   })
   return { lines: drawn, regions }
 }

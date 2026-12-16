@@ -62,12 +62,23 @@ team pack) and, for a pack rule that sessions in this repository do not
 receive, why under `not sent`: muted, its pack is turned off, its pack does
 not reach this repository, or a personal rule hides it.
 
-The Packs tab lists the installed packs, one row each: on or off, the
-pack's emoji and title, its version, its rules and muted rules, where it
-applies (`everywhere`, or the directories and remotes it is limited to), and
-how many of its rules sessions received in the last 7 days with the tokens
-they cost. The detail adds the source and how many of its rules your own
-rules hide here.
+Each rule row shows its status in its own colour (core, active, candidate,
+dormant, conflicted; retired and merged rules dim) and a five-cell bar for
+how often grading found it useful, a cell for every two times. Once at
+least 3 graded edits held a rule in context, its detail shows `followed`:
+the share of those edits that followed it. Its row turns amber below 80%
+and rose below 50%; the figures stay in the detail. `C` filters by
+compliance (needs attention, followed, ungraded) and `U` sorts each scope
+by usefulness; both wait until some rule has grades. The colours follow
+the theme, except the amber, which is a fixed colour for a dark one.
+
+The Packs tab lists the installed packs as a table under a dim heading:
+on or off, the pack's emoji and title, its rules, muted rules (only when a
+pack has some), how many of its rules sessions received in the last 7 days
+and the tokens they cost (in thousands from 100), its version, and where it
+applies (`everywhere`, or the directories and remotes it is limited to).
+The counts come first, since a narrow pane cuts the end of a row. The
+detail adds the source and how many of its rules your own rules hide here.
 
 `enter` opens the actions menu under the selected item's detail: one row per
 action the item takes now, with its key at the right, then a rule and the
@@ -115,6 +126,7 @@ On the Rules tab as a whole:
 | `n` | new rule by hand: the directive (at most 240 characters, counted as you type), the scope (global or a repository; the one the scope filter shows is preselected), the surfaces, then Yes / No |
 | `P` | ask Claude to polish the rules of the scope the scope filter shows (every scope when it shows all) |
 | `t` `o` `f` `b` `L` `/` | filter by status, scope, surface, pack, layer; search (`b` and `L` show when there are pack rules or more than one layer) |
+| `C` `U` | filter by compliance; sort each scope by usefulness (once some rule has grades) |
 
 Keys on the selected pack (Packs tab):
 

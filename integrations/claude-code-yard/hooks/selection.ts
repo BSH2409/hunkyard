@@ -1,7 +1,7 @@
 // What the view selects from the inventory, and why a rule refuses a key.
 // Shared by the reducers and the drawing; mirrors internal/yardtui/model.go.
 
-import type { Form, Inventory, InventoryObservation, InventoryPack, InventoryRule, Mode, Scope, StatusFilter, Suggestion, ViewState } from '../types'
+import type { ComplianceFilter, Form, Inventory, InventoryObservation, InventoryPack, InventoryRule, Mode, RuleGrades, Scope, StatusFilter, Suggestion, ViewState } from '../types'
 
 export const READ_ONLY_MESSAGE = 'imported rules are read-only'
 
@@ -21,6 +21,32 @@ export const STATUS_FILTERS: { name: StatusFilter; matches: (rule: InventoryRule
   { name: 'retired', matches: rule => !isLive(rule) },
   { name: 'all', matches: () => true },
 ]
+
+/** How often graded edits holding a rule followed it; mirrors internal/yardtui/health.go. */
+export type Compliance = 'ungraded' | 'good' | 'warn' | 'attention'
+
+/** Graded edits it takes before a rule's compliance means anything, and the shares below which its row is tinted. */
+const COMPLIANCE_MINIMUM = 3
+export const COMPLIANCE_GOOD_SHARE = 0.8
+const COMPLIANCE_WARN_SHARE = 0.5
+
+/** The share of graded edits holding the rule that followed it, and their count; share is null below the minimum. */
+export function complianceOf(graded: RuleGrades | undefined): { share: number | null; edits: number; band: Compliance } {
+  const followed = graded?.followed ?? 0
+  const edits = Math.trunc(followed + (graded?.ignored ?? 0))
+  if (edits < COMPLIANCE_MINIMUM) return { share: null, edits, band: 'ungraded' }
+  const share = followed / (followed + graded!.ignored)
+  return { share, edits, band: share < COMPLIANCE_WARN_SHARE ? 'attention' : share < COMPLIANCE_GOOD_SHARE ? 'warn' : 'good' }
+}
+
+export const COMPLIANCE_FILTERS: { name: ComplianceFilter; matches: (band: Compliance) => boolean }[] = [
+  { name: 'all', matches: () => true },
+  { name: 'needs attention', matches: band => band === 'warn' || band === 'attention' },
+  { name: 'followed', matches: band => band === 'good' },
+  { name: 'ungraded', matches: band => band === 'ungraded' },
+]
+
+export const usefulCount = (rule: InventoryRule) => rule.graded?.useful ?? 0
 
 export const KIND_LABELS: Record<string, string> = {
   conflict: 'CONFLICT',
@@ -63,9 +89,10 @@ export function visibleRules(inventory: Inventory, view: RulesFrame): InventoryR
         (view.surfaceFilter === '' || rule.surfaces.includes(view.surfaceFilter)) &&
         (view.packFilter === '' || rule.pack === view.packFilter) &&
         (view.layerFilter === '' || rule.layer === view.layerFilter) &&
+        (COMPLIANCE_FILTERS.find(filter => filter.name === view.complianceFilter) ?? COMPLIANCE_FILTERS[0]!).matches(complianceOf(rule.graded).band) &&
         (rule.directive.toLowerCase().includes(query) || rule.id.toLowerCase().includes(query)),
     )
-    .sort(byGroup)
+    .sort((a, b) => byGroup(a, b) || (view.byUseful ? usefulCount(b) - usefulCount(a) : 0))
 }
 
 export const selectedRule = (inventory: Inventory, view: ViewState): InventoryRule | undefined => visibleRules(inventory, view)[view.ruleCursor]

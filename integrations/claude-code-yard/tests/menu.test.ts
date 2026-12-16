@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import { ACTIONS, EMPTY_INVENTORY, initialView, menuItems, reconcile, reduceKey } from '../hooks/model'
 import type { Inventory, ViewState } from '../types'
-import { LIVE, fixture, keys, packFixture, press, typed } from './fixture'
+import { LIVE, fixture, gradedFixture, keys, packFixture, press, typed } from './fixture'
 
 const down = (count: number) => Array<string>(count).fill('j')
 
@@ -26,6 +26,7 @@ const PACK_STARTS: [string, string[], Inventory][] = [
   ['a pack rule', keys('2 j j j j j j'), packFixture()],
   ['a muted pack rule', keys('2 t t t t end'), packFixture()],
   ['a pack', keys('3'), packFixture()],
+  ['a graded rule', keys('2'), gradedFixture()],
 ]
 
 const labelsOn = (sequence: string[]) => {

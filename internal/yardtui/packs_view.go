@@ -59,8 +59,9 @@ type packColumn struct {
 	right   bool
 }
 
-// packColumns are the pack table's columns after the state. Reach comes
-// last, since a repository path can be long; muted shows only when a pack
+// packColumns are the pack table's columns after the state: the counts
+// first, then the version and reach, which a narrow list cuts first, reach
+// last since a repository path can be long; muted shows only when a pack
 // has muted rules.
 func packColumns(packs []preferences.InventoryPack) []packColumn {
 	count := func(n func(preferences.InventoryPack) int) func(preferences.InventoryPack) string {
@@ -68,12 +69,6 @@ func packColumns(packs []preferences.InventoryPack) []packColumn {
 	}
 	columns := []packColumn{
 		{"pack", packTitle, false},
-		{"version", func(pack preferences.InventoryPack) string {
-			if pack.Version == "" {
-				return ""
-			}
-			return "v" + pack.Version
-		}, false},
 		{"rules", count(func(pack preferences.InventoryPack) int { return pack.Rules }), true},
 	}
 	if slices.ContainsFunc(packs, func(pack preferences.InventoryPack) bool { return pack.Muted > 0 }) {
@@ -82,6 +77,12 @@ func packColumns(packs []preferences.InventoryPack) []packColumn {
 	return append(columns,
 		packColumn{"sent", count(func(pack preferences.InventoryPack) int { return pack.Delivered }), true},
 		packColumn{"tokens", func(pack preferences.InventoryPack) string { return thousands(pack.Tokens) }, true},
+		packColumn{"version", func(pack preferences.InventoryPack) string {
+			if pack.Version == "" {
+				return ""
+			}
+			return "v" + pack.Version
+		}, false},
 		packColumn{"reach", packReach, false},
 	)
 }

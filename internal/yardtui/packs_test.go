@@ -66,10 +66,10 @@ func TestViewPacksTab(t *testing.T) {
 		table = append(table, stripANSI(render(row, false)))
 	}
 	want := []string{
-		"         pack                    version  rules  muted  sent  tokens  reach",
-		"on   🧱 Backend              v1.2.0       1      1     3      45  everywhere",
-		"off  shared-tidy             v0.3.0       0      0     0       0  /work",
-		"on   repo-milo-0123456789ab               2      0     0       0  everywhere",
+		"         pack                    rules  muted  sent  tokens  version  reach",
+		"on   🧱 Backend                  1      1     3      45  v1.2.0   everywhere",
+		"off  shared-tidy                 0      0     0       0  v0.3.0   /work",
+		"on   repo-milo-0123456789ab      2      0     0       0           everywhere",
 	}
 	if !slices.Equal(table, want) {
 		t.Errorf("pack table =\n%s\nwant\n%s", strings.Join(table, "\n"), strings.Join(want, "\n"))

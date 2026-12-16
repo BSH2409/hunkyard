@@ -126,14 +126,16 @@ export function world(
   return { runs, statusRuns, toasts, submitted, clock }
 }
 
-export function textOf(tree: unknown): string {
+/** The drawn text, a line for each Text; a Text inside a Text is a run of its line. */
+export function textOf(tree: unknown, inText = false): string {
   if (typeof tree === 'string' || typeof tree === 'number') return String(tree)
-  if (Array.isArray(tree)) return tree.map(textOf).join('')
+  if (Array.isArray(tree)) return tree.map(kid => textOf(kid, inText)).join('')
   if (typeof tree !== 'object' || !tree) return ''
   const props = Reflect.get(tree, 'props') as Record<string, unknown> | undefined
   const label = typeof props?.label === 'string' ? props.label : ''
   const kids = Reflect.get(tree, 'children') ?? props?.children ?? []
-  return `${label}${textOf(kids)}${Reflect.get(tree, 'type') === 'Text' ? '\n' : ''}`
+  const isText = Reflect.get(tree, 'type') === 'Text'
+  return `${label}${textOf(kids, inText || isText)}${isText && !inText ? '\n' : ''}`
 }
 
 export const verbs = (runs: string[][]) => runs.map(argv => argv.slice(2).join(' '))

@@ -38,6 +38,7 @@ import {
 } from './forms'
 import { clearedMarks, cursorOf, isMarked, markedInOrder, marksOf, selectedId, toggledMark } from './marks'
 import {
+  COMPLIANCE_FILTERS,
   STATUS_FILTERS,
   layerName,
   layersInUse,
@@ -104,6 +105,10 @@ function actionRule(view: ViewState, inventory: Inventory): InventoryRule | stri
   const suggestion = selectedSuggestion(inventory, view)
   return (suggestion && onlyRule(inventory, suggestion)) ?? GONE_RULE
 }
+
+/** Refuses the compliance filter and the useful sort while no rule has grades, unless one of them is on. */
+const needsGrades = (view: ViewState, inventory: Inventory) =>
+  view.complianceFilter !== 'all' || view.byUseful || inventory.rules.some(rule => rule.graded) ? '' : 'No rule has been graded yet.'
 
 const ruleRefusal = (key: string) => (view: ViewState, inventory: Inventory) => {
   const rule = actionRule(view, inventory)
@@ -331,6 +336,29 @@ export const ACTIONS: Action[] = [
     on: ['rules'],
     labels: view => ({ hint: 'polish', menu: `Polish: ${view.scopeFilter === '' ? 'all scopes' : repoShortName(view.scopeFilter)}` }),
     run: view => ({ view, op: { type: 'polish', scope: view.scopeFilter } }),
+  },
+  {
+    key: 'C',
+    hint: 'compliance',
+    menu: 'Compliance',
+    on: ['rules'],
+    cycles: true,
+    refusal: needsGrades,
+    labels: view => ({ hint: 'compliance', menu: `Compliance: ${view.complianceFilter}` }),
+    run: view => {
+      const at = COMPLIANCE_FILTERS.findIndex(filter => filter.name === view.complianceFilter)
+      return none({ ...view, complianceFilter: COMPLIANCE_FILTERS[(at + 1) % COMPLIANCE_FILTERS.length]!.name, ruleCursor: 0 })
+    },
+  },
+  {
+    key: 'U',
+    hint: 'sort by useful',
+    menu: 'Sort by useful',
+    on: ['rules'],
+    cycles: true,
+    refusal: needsGrades,
+    labels: view => (view.byUseful ? { hint: 'sort scope', menu: 'Sort: by useful' } : { hint: 'sort useful', menu: 'Sort: by scope' }),
+    run: view => none({ ...view, byUseful: !view.byUseful, ruleCursor: 0 }),
   },
   {
     key: 't',

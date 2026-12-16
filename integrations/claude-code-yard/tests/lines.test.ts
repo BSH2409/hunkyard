@@ -59,7 +59,7 @@ describe('inbox rows', () => {
   test('a rules row is status and directive', () => {
     const lines = draw(wordy(), keys('2 j j'), 40, 20)
     const row = lines.find(line => line.tone === 'cursor')!.text
-    expect(row).toMatch(/^❯   active +r-active Keep/)
+    expect(row).toMatch(/^❯   active +▯▯▯▯▯ r-active Keep/)
     expect(40 - row.indexOf('r-active')).toBeGreaterThanOrEqual(40 / 3)
   })
 })

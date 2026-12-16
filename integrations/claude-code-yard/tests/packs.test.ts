@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
+import { thousands } from '../hooks/lines'
 import { argvOf, clicked, frameOf, initialView, linesOf, menuItems, parseInventory, reconcile, reduceKey, visibleRules } from '../hooks/model'
 import type { Op } from '../types'
 import { fixture, keys, packFixture, press, shown } from './fixture'
@@ -10,12 +11,29 @@ const draw = (sequence: string[], columns: number, rows: number) => {
 }
 
 describe('the Packs tab', () => {
-  test('one row per pack: on or off, its name, version, rules, muted, reach and last week', () => {
-    const text = shown(draw(keys('3'), 100, 30))
+  test('the packs are a table under a heading: state, name, rules, muted, last week, version and reach', () => {
+    const lines = draw(keys('3'), 100, 30)
+    const text = shown(lines)
     expect(text).toContain(' Yard   Inbox 4   Rules 9  [Packs 3]')
-    expect(text).toContain('❯   on         🧱 Backend  v1.2.0 · 1 rule · 1 muted · everywhere · 3 sent · 45 tokens')
-    expect(text).toContain('    off        shared-tidy  v0.3.0 · 0 rules · /work · 0 sent · 0 tokens')
-    expect(text).toContain('    on         repo-milo-0123456789ab  2 rules · everywhere · 0 sent · 0 tokens')
+    const table = lines.map(line => line.text.trimEnd())
+    const at = table.findIndex(line => line.includes('pack') && line.includes('tokens'))
+    expect(table.slice(at, at + 4)).toEqual([
+      '         pack                    rules  muted  sent  tokens  version  reach',
+      '❯   on   🧱 Backend                  1      1     3      45  v1.2.0   everywhere',
+      '    off  shared-tidy                 0      0     0       0  v0.3.0   /work',
+      '    on   repo-milo-0123456789ab      2      0     0       0           everywhere',
+    ])
+    expect(lines[at]!.tone).toBe('dim')
+    const off = lines[at + 2]!.spans!
+    expect(off.filter(span => span.dim).map(span => span.text.trim())).toEqual(['off', 'shared-tidy', '0      0     0       0  v0.3.0   /work'])
+    const noMutes = packFixture()
+    noMutes.packs[0]!.muted = 0
+    expect(shown(linesOf(press(noMutes, keys('3')).view, noMutes, 100, 30))).not.toContain('muted')
+  })
+
+  test('token counts read in thousands from 100, without the decimal from 10k', () => {
+    const cases: [number, string][] = [[0, '0'], [37, '37'], [99, '99'], [100, '0.1k'], [317, '0.3k'], [5385, '5.4k'], [9949, '9.9k'], [9950, '10k'], [24650, '25k'], [29762, '30k']]
+    for (const [count, want] of cases) expect(thousands(count)).toBe(want)
   })
 
   test("the selected pack's detail and keys", () => {
@@ -115,9 +133,10 @@ describe('a pack rule', () => {
     const rule = inventory.rules.find(rule => rule.id === 'r-imported')!
     rule.graded = { useful: 3.5, not_useful: 2, ignored: 1, ranks: [{ language: 'go', score: 0.6871 }] }
     const text = shown(linesOf(press(inventory, keys('2 j j j j j j')).view, inventory, 100, 40))
-    expect(text).toContain('graded    mattered 3.5 · did not 2 · ignored 1')
-    expect(text).toContain('base rank go 0.687')
-    expect(shown(draw(keys('2 j j j j j j'), 100, 40))).not.toContain('graded')
+    for (const want of ['followed  1 edit graded so far, too few to judge', 'ignored   1 edit broke it while it was in context', 'useful    ▮▮▯▯▯ 4 times', 'unhelpful 2 times', 'base rank go 0.687']) {
+      expect(text).toContain(want)
+    }
+    expect(shown(draw(keys('2 j j j j j j'), 100, 40))).not.toContain('useful ')
   })
 
   test('its menu offers Mute under the read-only note', () => {

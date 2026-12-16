@@ -160,10 +160,12 @@ function filterSummary(view: ViewState, inventory: Inventory, room: number): Dra
     { text: view.search === '' ? '' : `"${view.search}"`, key: '/' },
     { text: view.packFilter === '' ? '' : `pack ${packName(inventory, view.packFilter)}`, key: 'b' },
     { text: view.layerFilter === '' ? '' : `layer ${layerName(view.layerFilter)}`, key: 'L' },
+    { text: view.complianceFilter === 'all' ? '' : `compliance ${view.complianceFilter}`, key: 'C' },
+    { text: view.byUseful ? 'sort useful' : '', key: 'U' },
   ]
   const joined = () => parts.filter(part => part.text !== '')
   const widthOfJoined = () => widthOf(joined().map(part => part.text).join(FILTER_GAP))
-  for (const drop of [0, 3, 6, 5, 1, 2, 4]) {
+  for (const drop of [0, 3, 8, 6, 5, 7, 1, 2, 4]) {
     if (widthOfJoined() <= room) break
     parts[drop]!.text = ''
   }
