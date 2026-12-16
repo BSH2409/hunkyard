@@ -174,9 +174,18 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 		return scores.rank(id, cmp.Or(language, anyBucket), placed[id], now) + signalBoost*float64(fit)
 	}
 	selected := selectEditRules(candidates, placed, surfaces, rank)
-	if telemetry.Enabled() && len(candidates) > 0 {
-		if _, shadowModes := packPromptDeliveryConfig(); slices.Contains(shadowModes, packShadowEdit) {
+	if telemetry.Enabled() {
+		_, shadowModes := packPromptDeliveryConfig()
+		if len(candidates) > 0 && slices.Contains(shadowModes, packShadowEdit) {
 			recordEditShadow(candidates, selected, placed, files[0].name, language, code, rank)
+		}
+		if slices.Contains(shadowModes, packShadowVectorEdit) {
+			s.recordVectorEditShadow(s.reachableRules(current.Rules.rules, cwd), selected, placed, files, surfaces, cwd, repo, language, files[0].name+"\n"+code, func(r rule) bool {
+				if ranked {
+					return state.isPresent(r)
+				}
+				return seen[textField(r["id"])]
+			})
 		}
 	}
 	for _, r := range selected {

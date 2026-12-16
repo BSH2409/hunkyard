@@ -253,6 +253,7 @@ func (g *intentModelGrowth) growProject(ctx context.Context, key string, project
 	if err := writeJSONLines(s.intentProjectPath(key, "labels.jsonl"), labels); err != nil {
 		return err
 	}
+	s.writeIntentNeighbours(key, prompts, labels)
 	g.run.Counts.Waiting += len(prompts) - len(labels)
 	project["labelled"] = len(labels)
 	check, err := s.retrainIntentProject(key, g.global, prompts, labels, g.now)

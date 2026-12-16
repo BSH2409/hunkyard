@@ -359,6 +359,13 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 					signals.Turn = state.Turn
 					s.logIntentPrompt(repo, session, authored, previousReply(), &signals)
 					s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, rules, selection)
+				case packShadowVectorPush, packShadowVectorKNN:
+					s.recordVectorShadow(shadowMode, repo, cwd, turnID, authored, state, options, rules, selection)
+				case packShadowVectorPull:
+					if state.Turn == 1 {
+						s.recordVectorPull(session, repo, cwd, authored, rules)
+					}
+				case packShadowVectorEdit:
 				default:
 					s.recordPackShadow(authored, repo, cwd, turnID, state, options, rules, query, selection, hints, shadowMode)
 				}
