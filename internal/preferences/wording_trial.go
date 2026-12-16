@@ -54,6 +54,14 @@ func (s *Store) wordingArm() string {
 	return wordingArmReworded
 }
 
+// wordingSessionRef is a hash of the session in the trial, or "".
+func (s *Store) wordingSessionRef() string {
+	if s.wording == nil {
+		return ""
+	}
+	return digest(s.wordingSession)[:16]
+}
+
 // reworded returns rules with the trial's directives in place of the
 // originals for a session in the reworded arm. Changed rules are copies, so
 // the loaded generation keeps its text.
@@ -75,9 +83,9 @@ func (s *Store) reworded(rules []rule) []rule {
 }
 
 // recordWordingOutcomes keeps each graded outcome with its sample's arm.
-func (s *Store) recordWordingOutcomes(arm, language string, outcomes map[string]string) error {
+func (s *Store) recordWordingOutcomes(sample gradingSample, outcomes map[string]string) error {
 	trial := s.loadWordingTrial()
-	if arm == "" || trial == nil {
+	if sample.Arm == "" || trial == nil {
 		return nil
 	}
 	file, err := os.OpenFile(s.dataPath("wording-trial-grades.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
@@ -88,7 +96,7 @@ func (s *Store) recordWordingOutcomes(arm, language string, outcomes map[string]
 	at := s.config.Clock().UTC().Format(time.RFC3339)
 	encoder := json.NewEncoder(file)
 	for id, outcome := range outcomes {
-		if err := encoder.Encode(map[string]string{"at": at, "trial": trial.Name, "arm": arm, "rule": id, "language": language, "outcome": outcome}); err != nil {
+		if err := encoder.Encode(map[string]string{"at": at, "trial": trial.Name, "arm": sample.Arm, "session": sample.Session, "rule": id, "language": sample.Language, "outcome": outcome}); err != nil {
 			return err
 		}
 	}

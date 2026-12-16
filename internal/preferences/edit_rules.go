@@ -159,7 +159,8 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 		candidates = append(candidates, r)
 	}
 	language, now := languageOf(files[0].name), s.config.Clock()
-	sample := gradingSample{Language: language, Path: files[0].name, Text: editedText(record(payload["tool_input"])), Held: heldPackRules, Arm: s.wordingArm()}
+	sample := gradingSample{Language: language, Path: files[0].name, Text: editedText(record(payload["tool_input"])), Held: heldPackRules}
+	sample.Arm, sample.Session = s.wordingArm(), s.wordingSessionRef()
 	if len(candidates)+len(heldPackRules) > 0 {
 		absolute := paths[0]
 		if !filepath.IsAbs(absolute) {

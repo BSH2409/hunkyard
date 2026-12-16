@@ -44,8 +44,10 @@ type gradingSample struct {
 	Nearby string   `json:"nearby,omitempty"`
 	Fresh  []string `json:"fresh"`
 	Held   []string `json:"held,omitempty"`
-	// Arm is the session's arm of the wording trial running at the edit.
-	Arm string `json:"arm,omitempty"`
+	// Arm is the session's arm of the wording trial running at the edit,
+	// and Session a hash of the session, the unit the trial compares.
+	Arm     string `json:"arm,omitempty"`
+	Session string `json:"session,omitempty"`
 }
 
 func (s *Store) withScoresLock(fn func() error) error {
@@ -329,7 +331,7 @@ func (s *Store) gradeBatch(ctx context.Context, ask consultFunc, batch []grading
 		if err := s.recordRuleOutcomes(sample.Language, outcomes); err != nil {
 			return details, rulesGraded, err
 		}
-		if err := s.recordWordingOutcomes(sample.Arm, sample.Language, outcomes); err != nil {
+		if err := s.recordWordingOutcomes(sample, outcomes); err != nil {
 			return details, rulesGraded, err
 		}
 		rulesGraded += len(outcomes)

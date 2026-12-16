@@ -61,7 +61,7 @@ func TestWordingTrialRewordsPackRulesForTheRewordedArmOnly(t *testing.T) {
 			t.Errorf("%s arm edit context = %q", arm, edit)
 		}
 		queue := s.loadGradingQueue()
-		if last := queue[len(queue)-1]; last.Arm != arm {
+		if last := queue[len(queue)-1]; last.Arm != arm || last.Session != digest(session)[:16] {
 			t.Errorf("%s arm sample = %+v", arm, last)
 		}
 		fresh := &Store{config: s.config}
@@ -93,7 +93,7 @@ func TestGradingBatchesEditsAndRecordsEachArm(t *testing.T) {
 	id := packRuleID("shared-tidy", "r01")
 	arms := []string{wordingArmOriginal, wordingArmReworded}
 	for i := range 7 {
-		s.queueGradingSample(gradingSample{Language: "go", Path: fmt.Sprint(i, ".go"), Text: "x := 1", Held: []string{id}, Arm: arms[i%2]})
+		s.queueGradingSample(gradingSample{Language: "go", Path: fmt.Sprint(i, ".go"), Text: "x := 1", Held: []string{id}, Arm: arms[i%2], Session: fmt.Sprint("s", i)})
 	}
 	batches := []int{}
 	result, err := s.gradeQueue(context.Background(), func(_ context.Context, prompt string) (string, error) {
@@ -120,7 +120,7 @@ func TestGradingBatchesEditsAndRecordsEachArm(t *testing.T) {
 	counts := map[string]int{}
 	for scanner := bufio.NewScanner(file); scanner.Scan(); {
 		var line map[string]string
-		if err := json.Unmarshal(scanner.Bytes(), &line); err != nil || line["trial"] != "action-first" || line["outcome"] != outcomeFollowed {
+		if err := json.Unmarshal(scanner.Bytes(), &line); err != nil || line["trial"] != "action-first" || line["outcome"] != outcomeFollowed || line["session"] == "" {
 			t.Fatalf("trial line = %s", scanner.Text())
 		}
 		counts[line["arm"]]++
