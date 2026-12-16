@@ -355,7 +355,9 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 				case packShadowIntent:
 					s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, rules, selection)
 				case packShadowIntentModel:
-					s.logIntentPrompt(repo, session, authored, previousReply())
+					signals := turnSignals(s.transcriptTail(payload), session, authored, cwd, s.config.Clock())
+					signals.Turn = state.Turn
+					s.logIntentPrompt(repo, session, authored, previousReply(), &signals)
 					s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, rules, selection)
 				default:
 					s.recordPackShadow(authored, repo, cwd, turnID, state, options, rules, query, selection, hints, shadowMode)

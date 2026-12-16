@@ -148,11 +148,11 @@ func TestIntentModelJobLabelsTrainsAndChecksBeforeReplacing(t *testing.T) {
 	repo := "/work/shop"
 	prompts := []string{"the totals on the invoice page look off", "deploy it to staging", "walk me through the refund flow", "tidy the checkout handler"}
 	for i := range 60 {
-		s.logIntentPrompt(repo, "session", fmt.Sprintf("%s (%d)", prompts[i%len(prompts)], i), "")
+		s.logIntentPrompt(repo, "session", fmt.Sprintf("%s (%d)", prompts[i%len(prompts)], i), "", nil)
 	}
-	s.logIntentPrompt(repo, "session", "use token: abcdefghijklmnopqrstuvwxyz0123456789 for the call", "")
+	s.logIntentPrompt(repo, "session", "use token: abcdefghijklmnopqrstuvwxyz0123456789 for the call", "", nil)
 	s.hostKind = "codex"
-	s.logIntentPrompt(repo, "session", "a codex prompt that claude must not label", "")
+	s.logIntentPrompt(repo, "session", "a codex prompt that claude must not label", "", nil)
 	key := intentProjectKey(repo)
 	logged := readJSONLines[loggedPrompt](s.intentProjectPath(key, "prompts.jsonl"))
 	if len(logged) != 61 || strings.Contains(fmt.Sprint(logged), "abcdefghijklmnop") {
@@ -218,7 +218,7 @@ func TestIntentModelJobReportsLabellerFailures(t *testing.T) {
 			fakeLookPath(t, tc.installed...)
 			s := testStore(t)
 			s.hostKind = "claude"
-			s.logIntentPrompt("/work/shop", "session", "the totals look off", "")
+			s.logIntentPrompt("/work/shop", "session", "the totals look off", "", nil)
 			runner := func(context.Context, []string, []string, string, []byte) ([]byte, error) {
 				return []byte(tc.output), tc.err
 			}
@@ -319,11 +319,11 @@ func TestIntentModelJobNeverHoldsUpThePromptHook(t *testing.T) {
 	fakeLookPath(t, "claude")
 	s := testStore(t)
 	s.hostKind = "claude"
-	s.logIntentPrompt("/work/shop", "session", "the totals look off", "")
+	s.logIntentPrompt("/work/shop", "session", "the totals look off", "", nil)
 	runner := func(context.Context, []string, []string, string, []byte) ([]byte, error) {
 		logged := make(chan struct{})
 		go func() {
-			s.logIntentPrompt("/work/shop", "session", "a prompt typed while labelling runs", "")
+			s.logIntentPrompt("/work/shop", "session", "a prompt typed while labelling runs", "", nil)
 			close(logged)
 		}()
 		select {
@@ -349,7 +349,7 @@ func TestIntentModelJobLabelsEachHostWithItsOwnFamily(t *testing.T) {
 	for _, host := range []string{"claude", "codex", "other"} {
 		s.hostKind = host
 		for i := range 3 {
-			s.logIntentPrompt("/work/shop", "session", fmt.Sprintf("a %s prompt about the totals %d", host, i), "")
+			s.logIntentPrompt("/work/shop", "session", fmt.Sprintf("a %s prompt about the totals %d", host, i), "", nil)
 		}
 	}
 	seen := map[string]string{}
@@ -383,7 +383,7 @@ func TestIntentModelJobKeepsOneCallBudgetForTheWholeRun(t *testing.T) {
 	s.hostKind = "claude"
 	for project := range 3 {
 		for i := range 4 * intentLabelBatch {
-			s.logIntentPrompt(fmt.Sprintf("/work/project-%d", project), "session", fmt.Sprintf("the totals look off %d", i), "")
+			s.logIntentPrompt(fmt.Sprintf("/work/project-%d", project), "session", fmt.Sprintf("the totals look off %d", i), "", nil)
 		}
 	}
 	runner := func(_ context.Context, _, _ []string, _ string, stdin []byte) ([]byte, error) {
@@ -403,7 +403,7 @@ func TestIntentModelCheckComparesAgainstTheGlobalLayerOutOfSample(t *testing.T) 
 	repo := "/work/shop"
 	prompts := []string{"the totals on the invoice page look off", "push the build to staging", "walk me through the refund flow", "tidy the checkout handler", "the importer hangs on large files"}
 	for i := range 80 {
-		s.logIntentPrompt(repo, "session", fmt.Sprintf("%s (%d)", prompts[i%len(prompts)], i), "")
+		s.logIntentPrompt(repo, "session", fmt.Sprintf("%s (%d)", prompts[i%len(prompts)], i), "", nil)
 	}
 	runner := func(_ context.Context, _, _ []string, _ string, stdin []byte) ([]byte, error) {
 		var out strings.Builder

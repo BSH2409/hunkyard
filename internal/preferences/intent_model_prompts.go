@@ -22,12 +22,13 @@ const intentPromptRetention = 30 * 24 * time.Hour
 // looks like it carries a secret is not logged, and links and email
 // addresses are replaced.
 type loggedPrompt struct {
-	ID      string `json:"id"`
-	At      string `json:"at"`
-	Session string `json:"session"` // hashed
-	Host    string `json:"host"`
-	Prompt  string `json:"prompt"`
-	Reply   string `json:"reply,omitempty"` // the end of the agent's previous reply
+	ID      string         `json:"id"`
+	At      string         `json:"at"`
+	Session string         `json:"session"` // hashed
+	Host    string         `json:"host"`
+	Prompt  string         `json:"prompt"`
+	Reply   string         `json:"reply,omitempty"` // the end of the agent's previous reply
+	Signals *promptSignals `json:"signals,omitempty"`
 }
 
 // promptLabel is the request type a labeller gave a logged prompt.
@@ -59,12 +60,12 @@ func (s *Store) withIntentProjectLock(key string, fn func() error) error {
 
 // logIntentPrompt appends the prompt to its project's log, and records the
 // project's repository the first time.
-func (s *Store) logIntentPrompt(repo, session, prompt, reply string) {
+func (s *Store) logIntentPrompt(repo, session, prompt, reply string, signals *promptSignals) {
 	filtered := sanitize(prompt)
 	if !filtered.Accepted || filtered.Excerpt == "" {
 		return
 	}
-	entry := loggedPrompt{ID: randomID(), At: s.config.Clock().UTC().Format(time.RFC3339), Session: telemetry.HashSession(session), Host: s.hostKind, Prompt: filtered.Excerpt}
+	entry := loggedPrompt{ID: randomID(), At: s.config.Clock().UTC().Format(time.RFC3339), Session: telemetry.HashSession(session), Host: s.hostKind, Prompt: filtered.Excerpt, Signals: signals}
 	if len(reply) > replyOfferWindow {
 		reply = reply[len(reply)-replyOfferWindow:]
 	}
