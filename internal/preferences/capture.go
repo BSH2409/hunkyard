@@ -69,9 +69,7 @@ func (s *Store) prepareObservation(input CaptureInput) (observation, CaptureResu
 		return observation{}, CaptureResult{Status: "no_work", Action: "ignored", Reason: privacy.Reason}, nil
 	}
 	repo := input.RepoKey
-	if input.Explicit && input.Scope == "global" {
-		repo = ""
-	} else if repo == "" && input.CWD != "" {
+	if repo == "" && input.CWD != "" {
 		var err error
 		repo, err = RepositoryKey(input.CWD)
 		if err != nil {
@@ -219,13 +217,7 @@ func (s *Store) capture(input CaptureInput, nonblocking bool) (result CaptureRes
 		if err != nil {
 			return err
 		}
-		var repo any
-		if input.RepoKey != "" {
-			repo = input.RepoKey
-		} else if input.Scope != "global" && entry.RepoKey != nil {
-			repo = *entry.RepoKey
-		}
-		scope := map[string]any{"kind": input.Scope, "repo_key": repo}
+		scope := explicitRuleScope(input, entry.RepoKey)
 		encoded, err := canonicalJSON(entry)
 		if err != nil {
 			return err
@@ -271,11 +263,14 @@ func (s *Store) capture(input CaptureInput, nonblocking bool) (result CaptureRes
 		}
 		result.Action = "activated"
 		result.Reason = ""
+		if scope["kind"] != input.Scope {
+			result.Reason = "language_rule_scoped_to_repository"
+		}
 		kind := activityLearned
 		if repeated {
 			kind = activityViolated
 		}
-		if err := s.recordActivity(ActivityEvent{Kind: kind, RuleID: result.RuleID, RepoKey: textField(repo), Detail: normalize(input.Directive)}); err != nil {
+		if err := s.recordActivity(ActivityEvent{Kind: kind, RuleID: result.RuleID, RepoKey: textField(scope["repo_key"]), Detail: normalize(input.Directive)}); err != nil {
 			fmt.Fprintf(os.Stderr, "preferences: activity not recorded: %v\n", err)
 		}
 		if s.mirrorError != nil {
@@ -284,6 +279,23 @@ func (s *Store) capture(input CaptureInput, nonblocking bool) (result CaptureRes
 		return nil
 	})
 	return result, err
+}
+
+// explicitRuleScope is the scope of a rule the user stated. A global rule
+// that names a language surface stays in the repository its feedback came
+// from: the language may not be the user's everywhere.
+func explicitRuleScope(input CaptureInput, sourceRepo *string) map[string]any {
+	switch {
+	case input.RepoKey != "":
+		return map[string]any{"kind": input.Scope, "repo_key": input.RepoKey}
+	case sourceRepo == nil:
+		return map[string]any{"kind": input.Scope, "repo_key": nil}
+	case input.Scope != "global":
+		return map[string]any{"kind": input.Scope, "repo_key": *sourceRepo}
+	case len(namedLanguages(input.Surfaces)) > 0:
+		return map[string]any{"kind": "repository", "repo_key": *sourceRepo}
+	}
+	return map[string]any{"kind": input.Scope, "repo_key": nil}
 }
 
 func baseManifest(current *generation) map[string]any {

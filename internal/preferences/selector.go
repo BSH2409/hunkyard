@@ -63,6 +63,8 @@ type selectionOptions struct {
 	// placed orders pack rules by their file and author's order.
 	placed   map[string]packPlacement
 	packMode string
+	// repoLanguages is the language surfaces of the prompt's repository.
+	repoLanguages []string
 }
 
 var personaSurfacePatterns = map[string]*regexp.Regexp{
@@ -197,6 +199,7 @@ func displacedPackRules(rules []rule, directives map[string]bool) map[string]boo
 //nolint:gocyclo // Selection preserves the exact six-group precedence and omission order.
 func selectPersona(rules []rule, prompt, repoKey string, options selectionOptions) Selection {
 	surfaces := routedSurfaces(prompt)
+	languages := append(slices.Clone(options.repoLanguages), surfaces...)
 	budget := cmp.Or(options.budget, promptBudgetTokens)
 	packOrder := func(r rule) (string, int) {
 		placement := options.placed[textField(r["id"])]
@@ -209,7 +212,7 @@ func selectPersona(rules []rule, prompt, repoKey string, options selectionOption
 			continue
 		}
 		active = append(active, r)
-		if isCoreRule(r) || overlapCount(stringValues(r["surfaces"]), surfaces) > 0 {
+		if isCoreRule(r) || overlapCount(stringValues(r["surfaces"]), surfaces) > 0 && matchesLanguage(r, languages) {
 			if options.held == nil || !options.held(r) {
 				relevant = append(relevant, r)
 			}
@@ -345,7 +348,7 @@ func (s *Store) SelectPersona(prompt, cwd, repoKey string) (Selection, error) {
 		rules = s.reachableRules(current.Rules.rules, cwd)
 	}
 	placed := s.loadPackRegistry().placements()
-	return selectPersona(promptRules(rules, placed, packPromptDelivery()), prompt, repoKey, selectionOptions{placed: placed}), nil
+	return selectPersona(promptRules(rules, placed, packPromptDelivery()), prompt, repoKey, selectionOptions{placed: placed, repoLanguages: repositoryLanguages(cwd)}), nil
 }
 
 // selectCore picks the always-on rules loaded once per session: in-scope

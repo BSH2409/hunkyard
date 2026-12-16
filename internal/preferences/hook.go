@@ -306,7 +306,7 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 	var rules []rule
 	var query string
 	packMode, shadowModes := packPromptDeliveryConfig()
-	options := selectionOptions{packMode: packMode}
+	options := selectionOptions{packMode: packMode, repoLanguages: repositoryLanguages(cwd)}
 	overflow := ""
 	if !isTrivialPrompt(authored) {
 		turned = true
