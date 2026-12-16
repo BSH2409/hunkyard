@@ -39,7 +39,7 @@ type runSchedule struct {
 	Pending     int        `json:"pending"`
 	Maintenance jobTiming  `json:"maintenance"`
 	Polish      jobTiming  `json:"polish"`
-	IntentModel *jobTiming `json:"intent_model,omitempty"` // only while the intent-model arm is on
+	IntentModel *jobTiming `json:"intent_model,omitempty"`
 }
 
 func (s *Store) runSchedule(current *generation, p config.PreferencesMaintenance) runSchedule {

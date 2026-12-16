@@ -161,14 +161,6 @@ var PreferencesDeliveryModes = []string{"classic", "ranked"}
 // PreferencesPackDeliveryModes are the values preferences_pack_delivery accepts.
 var PreferencesPackDeliveryModes = []string{"pull", "push"}
 
-// PreferencesPackShadowModes are the arms preferences_pack_shadow measures
-// beside live delivery: the two delivery modes, request-type routing for
-// prompts by keyword ("intent") or by keyword and a model that learns from
-// this machine's prompts ("intent-model"), gated, reranked edit rules
-// ("edit"), and the same deliveries by meaning with the embedded vector
-// model: prompt rules ("vector-push"), the request type of the nearest
-// labelled prompts ("vector-knn"), edit rules ("vector-edit") and a pack
-// topic index ranked for the session ("vector-pull").
 var PreferencesPackShadowModes = []string{"pull", "push", "intent", "intent-model", "edit", "vector-push", "vector-knn", "vector-edit", "vector-pull"}
 
 // DefaultIdlePauseMinutes is the idle time before a review pauses when

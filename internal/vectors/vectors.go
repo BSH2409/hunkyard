@@ -1,8 +1,6 @@
-// Package vectors turns text into a meaning vector with a static embedding
-// model (Model2Vec potion-base-8M, MIT licence): a BERT word-piece
-// tokenizer and one vector per piece, averaged and normalized. The table
-// is embedded and read in place, so a hook process pays nothing to load
-// it; encoding a prompt takes microseconds and never leaves the machine.
+// Package vectors embeds text with a static model (Model2Vec potion-base-8M,
+// MIT licence) built into the binary, so encoding needs no download, no
+// start-up cost and no network.
 package vectors
 
 import (
@@ -18,10 +16,10 @@ import (
 //go:embed potion-base-8M.hyvec
 var table []byte
 
-// maxPieces is the model's truncation, as Model2Vec applies it.
+// Model2Vec truncates at this length.
 const maxPieces = 512
 
-// maxWordRunes turns a longer word into the unknown piece, as BERT does.
+// BERT maps longer words to the unknown piece.
 const maxWordRunes = 100
 
 type model struct {
@@ -66,7 +64,6 @@ func load() *model {
 	return &loaded
 }
 
-// Dimensions is the length of every vector Encode returns.
 func Dimensions() int {
 	if m := load(); m != nil {
 		return m.dim
@@ -80,7 +77,6 @@ func (m *model) piece(i int) string {
 	return string(m.text[start:end])
 }
 
-// lookup is the id of a word piece, or -1.
 func (m *model) lookup(p string) int {
 	i := sort.Search(m.pieces, func(i int) bool { return m.piece(i) >= p })
 	if i < m.pieces && m.piece(i) == p {
@@ -89,8 +85,6 @@ func (m *model) lookup(p string) int {
 	return -1
 }
 
-// Encode is text's normalized meaning vector; the zero vector for text
-// with no known pieces.
 func Encode(text string) []float32 {
 	m := load()
 	if m == nil {
@@ -128,7 +122,6 @@ func Encode(text string) []float32 {
 	return out
 }
 
-// Cosine is the similarity of two normalized vectors, 0 when either is missing.
 func Cosine(a, b []float32) float64 {
 	if len(a) != len(b) {
 		return 0
@@ -140,8 +133,7 @@ func Cosine(a, b []float32) float64 {
 	return dot
 }
 
-// tokenize is BERT's uncased basic tokenizer followed by greedy
-// longest-match word pieces, truncated to maxPieces.
+// Reproduces BERT's uncased tokenizer so vectors match the reference model.
 func (m *model) tokenize(text string) []int {
 	var ids []int
 	for _, word := range basicWords(text) {
@@ -181,8 +173,6 @@ func (m *model) wordPieces(word string) []int {
 	return ids
 }
 
-// basicWords cleans, lowercases, strips accents and splits text into words
-// and single punctuation marks; CJK characters stand alone.
 func basicWords(text string) []string {
 	var b strings.Builder
 	for _, r := range text {
@@ -227,7 +217,7 @@ func isPunctuation(r rune) bool {
 	return unicode.IsPunct(r)
 }
 
-// cjkRanges are the CJK ideograph blocks BERT puts spaces around.
+// BERT splits these ideograph blocks into single characters.
 var cjkRanges = [][2]rune{
 	{0x4E00, 0x9FFF}, {0x3400, 0x4DBF}, {0x20000, 0x2A6DF}, {0x2A700, 0x2B73F},
 	{0x2B740, 0x2B81F}, {0x2B820, 0x2CEAF}, {0xF900, 0xFAFF}, {0x2F800, 0x2FA1F},

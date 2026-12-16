@@ -13,18 +13,16 @@ import (
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 )
 
-// promptSignals is what happened around a logged prompt, kept with it so the
-// request-type model can later be trained with and without each signal. It
-// holds classes and surfaces, never command output, file contents or paths;
-// the earlier prompts pass the same privacy filter as the prompt itself.
+// Only classes and surfaces are kept, never command output, file contents or
+// paths; earlier prompts pass the same privacy filter as the prompt.
 type promptSignals struct {
-	PreviousPrompts []string `json:"previous_prompts,omitempty"` // newest first, at most two
-	Commands        []string `json:"commands,omitempty"`         // the class of each shell command in the last turn
-	Reads           []string `json:"reads,omitempty"`            // surfaces and extensions of files read or searched
-	Edits           []string `json:"edits,omitempty"`            // surfaces and extensions of files edited
-	Errors          int      `json:"errors,omitempty"`           // tool calls that failed
+	PreviousPrompts []string `json:"previous_prompts,omitempty"`
+	Commands        []string `json:"commands,omitempty"`
+	Reads           []string `json:"reads,omitempty"`
+	Edits           []string `json:"edits,omitempty"`
+	Errors          int      `json:"errors,omitempty"`
 	TestFailed      bool     `json:"test_failed,omitempty"`
-	GapSeconds      *int     `json:"gap_seconds,omitempty"` // since the previous prompt
+	GapSeconds      *int     `json:"gap_seconds,omitempty"`
 	Turn            int      `json:"turn,omitempty"`
 }
 
@@ -67,8 +65,6 @@ func classifyCommand(command string) []string {
 	return classes
 }
 
-// fileSignals is a file's surfaces and its extension: what the request-type
-// model may learn from without keeping the path.
 func fileSignals(name, cwd string) []string {
 	found := pathSurfacesFor([]string{name}, cwd)
 	if ext := strings.ToLower(filepath.Ext(name)); ext != "" && len(ext) <= 8 {
@@ -77,9 +73,6 @@ func fileSignals(name, cwd string) []string {
 	return found
 }
 
-// turnSignals reads the transcript tail for the signals of the prompt being
-// submitted: the earlier prompts, and the tool calls since the last one.
-//
 //nolint:gocyclo // Both host transcript formats are read in one bounded pass.
 func turnSignals(data []byte, session, prompt, cwd string, now time.Time) promptSignals {
 	type event struct {
@@ -216,7 +209,7 @@ func turnSignals(data []byte, session, prompt, cwd string, now time.Time) prompt
 			}
 		}
 	}
-	// The prompt being submitted may already be the transcript's last entry.
+	// The transcript may already hold the submitted prompt.
 	for len(events) > 0 && events[len(events)-1].prompt != "" && normalize(events[len(events)-1].prompt) == normalize(prompt) {
 		events = events[:len(events)-1]
 	}

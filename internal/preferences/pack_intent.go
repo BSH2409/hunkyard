@@ -9,12 +9,8 @@ import (
 	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
-// packShadowIntent is the shadow arm that sends rules by request type: the
-// prompt is classified as one kind of work, and that kind's few rules are
-// what would load. It is measured only; it never delivers.
 const packShadowIntent = "intent"
 
-// Request types, as the prompt classifier names them.
 const (
 	requestSteering    = "steering"
 	requestQuestion    = "question"
@@ -26,13 +22,10 @@ const (
 	requestWrite       = "write"
 )
 
-// requestTypeLead matches where an instruction starts: the start of a
-// sentence, a softener such as "can you" or "lets", or a go-ahead such as
-// "yes" in "yes delete the branch".
 const requestTypeLead = `(?:^|[.;!?\n]\s*|\b(?:lets|let's|let us|please|pls|go ahead and|can you|could you|now|then|and|also|just|yes|yeah|yep|ok|okay|sure),?\s+)`
 
-// requestTypePatterns are tried in order; the first match names the type.
-// The review verb also accepts the common misspellings of "review".
+// Order matters: the first match wins. The review verb accepts common
+// misspellings.
 var requestTypePatterns = []struct {
 	kind    string
 	pattern *regexp.Regexp
@@ -48,17 +41,11 @@ var requestTypePatterns = []struct {
 	{requestQuestion, regexp.MustCompile(`(?i)\?\s*$|^\s*(?:what|how|where|which|who|when|is|are|does|do|did|can|could|should|would|will|whats|hows)\b`)},
 }
 
-// agentOffer finds the action an agent proposes at the end of its reply, so
-// a go-ahead such as "yes" reads as that action.
 var agentOffer = regexp.MustCompile(`(?i)(?:want me to|should i|shall i|do you want|would you like me to|i can|ready to|next,? i(?:'ll| will)|proceed (?:with|to))\s+([^?.\n]{3,160})`)
 
-// replyOfferWindow is how much of the end of the agent's reply is searched
-// for an offer.
 const replyOfferWindow = 600
 
-// classifyRequest names the prompt's request type and where it was read
-// from: the prompt itself, or the action the agent's previous reply offered
-// when the prompt is only a go-ahead.
+// A bare go-ahead takes the type of the action the agent's reply offered.
 func classifyRequest(prompt, reply string) (kind, source string) {
 	kind = classifyPrompt(prompt)
 	if kind != requestSteering || reply == "" {
@@ -90,13 +77,10 @@ func classifyPrompt(prompt string) string {
 	return requestImplement
 }
 
-// packRuleKey names a pack rule by its pack and key.
 type packRuleKey struct{ pack, key string }
 
-// requestTypeRules are each request type's rules, learned from 397 real
-// prompts labelled by two models: the rules at least a tenth of a type's
-// prompts needed, at most three. Core rules among them are already in
-// context and are skipped.
+// Learned from labelled prompts: the rules at least a tenth of a type's
+// prompts needed, at most three per type.
 var requestTypeRules = map[string][]packRuleKey{
 	requestQuestion:    {{"shared-investigation", "anchor-behavior-claims"}},
 	requestInvestigate: {{"shared-investigation", "inspect-run-evidence"}, {"shared-investigation", "anchor-behavior-claims"}, {"shared-investigation", "trace-effective-configuration"}},
@@ -107,8 +91,6 @@ var requestTypeRules = map[string][]packRuleKey{
 	requestWrite:       {{"shared-security", "runtime-secrets"}, {"shared-conduct", "resolve-material-ambiguity"}, {"shared-conduct", "confirm-destructive-action"}},
 }
 
-// requestTypeSelection picks the live, in-scope, non-core pack rules of the
-// request type, in the order the type lists them.
 func requestTypeSelection(rules []rule, kind, repo string) []rule {
 	var picked []rule
 	for _, want := range requestTypeRules[kind] {
@@ -127,11 +109,8 @@ func requestTypeSelection(rules []rule, kind, repo string) []rule {
 	return picked
 }
 
-// recordRequestTypeShadow measures what request-type delivery would send
-// for this prompt beside what the live mode sent, with the type read by
-// the arm: keyword patterns for intent, keyword patterns and the learned
-// layers for intent-model. Unlike the keyword arms it runs on trivial
-// prompts too, since a go-ahead can carry an action.
+// Unlike the keyword arms this runs on trivial prompts too: a go-ahead can
+// carry an action.
 func (s *Store) recordRequestTypeShadow(arm, repo, cwd, turnID, prompt, reply string, state sessionState, options selectionOptions, rules []rule, live Selection) []string {
 	start := time.Now()
 	if rules == nil {

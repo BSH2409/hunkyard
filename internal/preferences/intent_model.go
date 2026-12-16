@@ -14,26 +14,19 @@ import (
 	"sync"
 )
 
-// packShadowIntentModel is the shadow arm that reads the request type the
-// way the intent arm does when a keyword pattern matches, and with a
-// learned model when none does. The model is a global layer embedded in
-// the binary plus, per project, a layer the twice-daily intent-model job trains
-// from this machine's own prompts.
+// The global layer ships in the binary; each project adds a layer trained
+// on this machine's own prompts.
 const packShadowIntentModel = "intent-model"
 
-// intentClasses are the request types in the order a layer's weights list them.
+// The order is part of the encoded layer format.
 var intentClasses = []string{requestSteering, requestQuestion, requestInvestigate, requestImplement, requestReview, requestOperate, requestPlan, requestWrite}
 
 //go:embed assets/intent-model-global.bin
 var encodedGlobalIntentLayer []byte
 
-// intentLayerMagic starts an encoded layer: then the header's length and
-// JSON, the length and bytes of the sorted, newline-separated feature
-// names, and each name's weights as int16 times the header's scale.
 const intentLayerMagic = "HYIM1"
 
-// intentLayerHeader describes a layer. A project layer adds its logits to
-// the global layer's; only the global layer limits its words to Vocabulary.
+// Only the global layer limits its words to Vocabulary.
 type intentLayerHeader struct {
 	Version    string    `json:"version"`
 	TrainedAt  string    `json:"trained_at"`
@@ -43,8 +36,7 @@ type intentLayerHeader struct {
 	Scale      float64   `json:"scale"`
 }
 
-// intentLayer is one logistic layer over the prompt's features, as decoded:
-// names stay sorted so a lookup is a binary search, with no map to build.
+// Names stay sorted for binary search, so decoding builds no map.
 type intentLayer struct {
 	intentLayerHeader
 	names   []string
@@ -52,7 +44,6 @@ type intentLayer struct {
 	allowed map[string]bool
 }
 
-// intentExample is one prompt as the model reads it.
 type intentExample struct {
 	prompt, reply, keyword string
 	class                  int
@@ -63,8 +54,7 @@ var (
 	globalIntentLayer     *intentLayer
 )
 
-// loadGlobalIntentLayer decodes the embedded layer on first use, so only
-// prompts the keyword patterns miss pay for it.
+// Decoded on first use so only prompts the keyword patterns miss pay for it.
 func loadGlobalIntentLayer() *intentLayer {
 	globalIntentLayerOnce.Do(func() {
 		globalIntentLayer, _ = decodeIntentLayer(encodedGlobalIntentLayer)
@@ -72,7 +62,6 @@ func loadGlobalIntentLayer() *intentLayer {
 	return globalIntentLayer
 }
 
-// encodeIntentLayer writes a layer's header and weights in the encoded form.
 func encodeIntentLayer(header intentLayerHeader, weights map[string][]float64) ([]byte, error) {
 	names := make([]string, 0, len(weights))
 	top := 0.0
@@ -108,8 +97,6 @@ func encodeIntentLayer(header intentLayerHeader, weights map[string][]float64) (
 	return out.Bytes(), nil
 }
 
-// decodeIntentLayer reads an encoded layer, refusing one that is cut short
-// or whose shape does not match the request types.
 func decodeIntentLayer(data []byte) (*intentLayer, error) {
 	invalid := errors.New("invalid intent layer")
 	if !bytes.HasPrefix(data, []byte(intentLayerMagic)) {
@@ -165,8 +152,6 @@ var (
 	intentWord     = regexp.MustCompile(`[a-z][a-z']*|[0-9]+`)
 )
 
-// intentWords lower-cases the text, names links and numbers by kind, and
-// strips the commonest English suffixes.
 func intentWords(text string) []string {
 	text = intentPullLink.ReplaceAllString(strings.ToLower(text), " pulllink ")
 	text = intentWebLink.ReplaceAllString(text, " weblink ")
@@ -190,7 +175,6 @@ func intentWords(text string) []string {
 	return out
 }
 
-// replyOffer is the action the end of the agent's reply offers, or "".
 func replyOffer(reply string) string {
 	if len(reply) > replyOfferWindow {
 		reply = reply[len(reply)-replyOfferWindow:]
@@ -202,13 +186,9 @@ func replyOffer(reply string) string {
 	return offers[len(offers)-1][1]
 }
 
-// intentFeatures are the binary features of a prompt: its words, word
-// pairs and first words, character grams, length, question marks, the
-// keyword type, and the words of the action the previous reply offered.
-// With allowed set, words outside it are left out; character grams come
-// only from allowed words while training, so weights exist only for grams
-// of shared words, and from every word when predicting, so a misspelling
-// still reaches them.
+// Character grams come only from allowed words while training, so weights
+// exist only for grams of shared words, and from every word when
+// predicting, so a misspelling still reaches them.
 func intentFeatures(example intentExample, allowed map[string]bool, training bool) map[string]float64 {
 	features := map[string]float64{"kw:" + example.keyword: 1}
 	isShared := func(word string) bool { return allowed == nil || allowed[word] }
@@ -234,8 +214,6 @@ func intentFeatures(example intentExample, allowed map[string]bool, training boo
 	return features
 }
 
-// addWordFeatures adds the prompt's shared words, word pairs and first
-// words, and the character grams of its words.
 func addWordFeatures(features map[string]float64, words []string, isShared func(string) bool, training bool) {
 	for i, word := range words {
 		if isShared(word) {
@@ -262,7 +240,6 @@ func addWordFeatures(features map[string]float64, words []string, isShared func(
 	}
 }
 
-// lengthFeature names the prompt's length band in words.
 func lengthFeature(words int) string {
 	switch {
 	case words <= 3:
@@ -291,8 +268,6 @@ func (l *intentLayer) logits(features map[string]float64, into []float64) {
 	}
 }
 
-// intentLogits are the global layer's logits for the example plus the
-// project layer's, when there is one.
 func intentLogits(global, project *intentLayer, example intentExample) []float64 {
 	out := make([]float64, len(intentClasses))
 	global.logits(intentFeatures(example, global.allowed, false), out)
@@ -302,9 +277,7 @@ func intentLogits(global, project *intentLayer, example intentExample) []float64
 	return out
 }
 
-// predictRequestType is the intent-model arm's request type: the keyword
-// type when a pattern matched the prompt, else the class the model's
-// layers rank first. source says which: keyword, model or project.
+// A keyword pattern match wins over the model.
 func predictRequestType(global, project *intentLayer, prompt, reply string) (kind, source string) {
 	kind, _ = classifyRequest(prompt, reply)
 	if matchesRequestTypePattern(prompt) || global == nil {
@@ -328,8 +301,6 @@ func argmax(values []float64) int {
 	return best
 }
 
-// matchesRequestTypePattern is whether one of the request-type patterns matched
-// the prompt, rather than the length fallback naming its type.
 func matchesRequestTypePattern(prompt string) bool {
 	text := strings.TrimSpace(prompt)
 	return slices.ContainsFunc(requestTypePatterns, func(candidate struct {
@@ -340,9 +311,7 @@ func matchesRequestTypePattern(prompt string) bool {
 	})
 }
 
-// trainIntentLayer fits a logistic layer with AdaGrad and L2 on top of the
-// base logits, when base is set, and returns it encoded. Weights under a
-// thousandth are dropped, which keeps a stored layer small.
+// Weights under a thousandth are dropped to keep stored layers small.
 func trainIntentLayer(header intentLayerHeader, examples []intentExample, featurize func(intentExample) map[string]float64, base func(intentExample) []float64, l2 float64, epochs int) ([]byte, error) {
 	k := len(intentClasses)
 	encoded := make([]map[string]float64, len(examples))
@@ -394,16 +363,13 @@ func trainIntentLayer(header intentLayerHeader, examples []intentExample, featur
 	return encodeIntentLayer(header, kept)
 }
 
-// indexedFeature is a feature by its index in the sorted names of the
-// training set. Training sums features in index order, so a layer trained
-// twice on the same prompts comes out the same.
+// Training sums features in index order so retraining on the same prompts
+// gives the same layer.
 type indexedFeature struct {
 	index int
 	value float64
 }
 
-// intentGradients is one epoch's mean gradient of the log loss, for each
-// feature's weights and for the bias.
 func intentGradients(examples []intentExample, features [][]indexedFeature, bases [][]float64, weights [][]float64, bias []float64) ([][]float64, []float64) {
 	k := len(intentClasses)
 	n := float64(len(examples))
@@ -439,8 +405,6 @@ func intentGradients(examples []intentExample, features [][]indexedFeature, base
 	return gradients, biasGradient
 }
 
-// adaGradStep moves each value against its gradient plus the L2 penalty,
-// scaled by its accumulated squared gradients. A nil gradient is zero.
 func adaGradStep(values, gradient, history []float64, l2 float64) {
 	for c := range values {
 		step := l2 * values[c]

@@ -6,13 +6,11 @@ import (
 	"slices"
 )
 
-// languageSurfaces are the surfaces that name a language or framework. A
-// global rule carrying one applies only where that language is in play, so
-// the always-routed naming surface cannot carry a Ruby rule into a Go prompt.
+// A global rule with one of these surfaces applies only where that language
+// is in play, so the always-routed naming surface cannot carry a Ruby rule
+// into a Go prompt.
 var languageSurfaces = []string{"rails", "ruby", "wordpress"}
 
-// repositoryLanguageMarkers are the files at a repository's root that show
-// it is written in a language surface.
 var repositoryLanguageMarkers = []struct {
 	surface string
 	paths   []string
@@ -22,9 +20,6 @@ var repositoryLanguageMarkers = []struct {
 	{"wordpress", []string{"wp-config.php", "wp-content"}},
 }
 
-// repositoryLanguages is the language surfaces of the repository holding
-// cwd, read from marker files at its root: the nearest folder with a .git
-// entry, or cwd itself outside a repository.
 func repositoryLanguages(cwd string) []string {
 	if cwd == "" {
 		return nil
@@ -51,9 +46,8 @@ func repositoryLanguages(cwd string) []string {
 	return languages
 }
 
-// matchesLanguage reports whether r may load where languages are in play:
-// a repository rule always may, and a global rule only when it names none
-// of the language surfaces or one of them is in play.
+// Repository rules are already specific to one codebase, so only global
+// rules are gated.
 func matchesLanguage(r rule, languages []string) bool {
 	if record(r["scope"])["kind"] == "repository" {
 		return true
@@ -62,7 +56,6 @@ func matchesLanguage(r rule, languages []string) bool {
 	return len(named) == 0 || slices.ContainsFunc(named, func(surface string) bool { return slices.Contains(languages, surface) })
 }
 
-// namedLanguages is the language surfaces among surfaces.
 func namedLanguages(surfaces []string) []string {
 	return slices.DeleteFunc(slices.Clone(surfaces), func(surface string) bool { return !slices.Contains(languageSurfaces, surface) })
 }

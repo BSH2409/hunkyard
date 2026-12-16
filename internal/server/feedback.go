@@ -275,9 +275,8 @@ func (s *Server) handleFeedbackAwait(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// acknowledgeDelivered acknowledges the delivered approvals that carry
-// nothing to classify or act on, so the agent that received one is not asked
-// to acknowledge it and the review can close.
+// Approvals that carry nothing are acknowledged on delivery, so the review
+// can close without the agent acting.
 func acknowledgeDelivered(store *feedback.Store, batches []feedback.Batch) {
 	for _, batch := range batches {
 		if batch.CarriesNothing() {

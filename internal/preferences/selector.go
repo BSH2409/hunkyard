@@ -61,9 +61,8 @@ type selectionOptions struct {
 	// budget is the token bound; zero means promptBudgetTokens.
 	budget int
 	// placed orders pack rules by their file and author's order.
-	placed   map[string]packPlacement
-	packMode string
-	// repoLanguages is the language surfaces of the prompt's repository.
+	placed        map[string]packPlacement
+	packMode      string
 	repoLanguages []string
 }
 

@@ -8,30 +8,23 @@ import (
 	"github.com/BSH2409/hunkyard/internal/config"
 )
 
-// autoJob is one unattended job that maintain --auto runs. Every trigger,
-// whether the session-start hook, the hourly cron line, the Yard's run now
-// or the command line, runs the jobs in autoJobs order through
-// runAutoJobs, and each job checks for itself whether it has work.
+// Every trigger runs the jobs through runAutoJobs in autoJobs order, and
+// each job decides for itself whether it has work.
 type autoJob struct {
 	name string
-	// reportKey holds the job's report in maintain --auto --json; the
-	// maintenance report is the top level, so its key is empty.
-	reportKey string
-	// prerequisite names a job that must finish cleanly earlier in the same
-	// run, or this one is skipped.
+	// Empty for maintenance, whose report is the top level.
+	reportKey    string
 	prerequisite string
-	// isDue says whether the session-start hook should start a run for
-	// this job; a job without it only runs beside another.
+	// A job without isDue only runs beside another.
 	isDue func(s *Store, global config.Config, current *generation) bool
 	run   func(ctx context.Context, s *Store, request autoJobRequest) (map[string]any, error)
 }
 
-// autoJobRequest is what one maintain --auto run was asked to do.
 type autoJobRequest struct {
 	global config.Config
-	force  bool // maintenance whatever its daily stamp
+	force  bool
 	polish autoPolishRequest
-	only   string // run this job alone, whether due or not
+	only   string
 	runner maintenanceRunner
 }
 
@@ -79,15 +72,9 @@ var autoJobs = []autoJob{
 	},
 }
 
-// jobGrading grades queued rule samples beside maintenance; it has no
-// schedule of its own.
 const jobGrading = "grading"
 
-// runAutoJobs runs the unattended jobs in order. A job whose prerequisite
-// did not finish cleanly is reported as skipped with the prerequisite's
-// status, except one without a schedule of its own, which leaves no key,
-// as does a job with nothing to report. A run of one job alone returns
-// that job's report as the top level.
+// A run of one job alone returns that job's report as the top level.
 func (s *Store) runAutoJobs(ctx context.Context, request autoJobRequest) (map[string]any, error) {
 	result := map[string]any{}
 	statuses := map[string]any{}
@@ -122,13 +109,10 @@ func (s *Store) runAutoJobs(ctx context.Context, request autoJobRequest) (map[st
 	return result, nil
 }
 
-// finishedCleanly is whether a job's status lets the jobs that depend on it run.
 func finishedCleanly(status any) bool {
 	return slices.Contains([]any{"success", "no_work", "already_complete"}, status)
 }
 
-// startAutoJobsIfDue starts maintain --auto in the background when any job
-// is due.
 func (s *Store) startAutoJobsIfDue(current *generation, global config.Config) {
 	for _, job := range autoJobs {
 		if job.isDue != nil && job.isDue(s, global, current) {
@@ -138,7 +122,6 @@ func (s *Store) startAutoJobsIfDue(current *generation, global config.Config) {
 	}
 }
 
-// autoJobNames are the jobs maintain --auto --job accepts.
 func autoJobNames() []string {
 	var names []string
 	for _, job := range autoJobs {

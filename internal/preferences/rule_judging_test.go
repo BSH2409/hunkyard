@@ -26,8 +26,6 @@ func storeRuleIDs(t *testing.T, s *Store) map[string]string {
 	return ids
 }
 
-// judgeRunner answers labelling calls with one type and judging calls by
-// calling relevant every rule whose text holds "backup".
 func judgeRunner(t *testing.T, seen *[]string) maintenanceRunner {
 	return func(_ context.Context, argv, _ []string, _ string, stdin []byte) ([]byte, error) {
 		text := string(stdin)

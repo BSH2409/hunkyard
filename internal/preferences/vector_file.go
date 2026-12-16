@@ -7,8 +7,7 @@ import (
 	"math"
 )
 
-// vectorEntry is one stored vector: a key (a rule or prompt id), a tag (the
-// rule text's digest, or the prompt's request type) and the vector.
+// tag is the rule text's digest for a rule and the request type for a prompt.
 type vectorEntry struct {
 	key, tag string
 	vector   []float32
@@ -16,8 +15,6 @@ type vectorEntry struct {
 
 var vectorFileMagic = []byte("HYVF1\x00\x00\x00")
 
-// encodeVectorFile lays entries out as: magic, u32 count, u32 dimensions,
-// then per entry u16 key length, key, u16 tag length, tag, and the vector.
 func encodeVectorFile(entries []vectorEntry, dim int) []byte {
 	var b bytes.Buffer
 	b.Write(vectorFileMagic)

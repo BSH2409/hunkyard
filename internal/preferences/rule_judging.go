@@ -11,15 +11,10 @@ import (
 	"strings"
 )
 
-// The rule judge says, for each logged prompt, which of the rules any arm
-// would have sent apply to it, so the arms can be scored on the same
-// prompts. The judge sees one sorted list per prompt and never which arm
-// picked a rule. Like labelling, each prompt goes to its own host's model
-// family.
+// The judge sees one sorted list per prompt, never which arm picked a rule,
+// so it cannot favour an arm. Each prompt goes to its own host's model family.
 const (
-	// ruleJudgeRunLimit is how many prompts one run judges. The busiest
-	// day logged 193 prompts and the median day 108, and the job runs
-	// twice a day, so a run keeps up with every day so far.
+	// Two runs a day at this limit cover the busiest day seen so far.
 	ruleJudgeRunLimit = 200
 	ruleJudgeBatch    = 10
 	ruleJudgeLiveArm  = "live"
@@ -33,8 +28,6 @@ A rule applies when following it would shape or check the agent's work on this r
 # Items
 `
 
-// ruleJudgement is the judge's answer for one logged prompt: the rules it
-// was shown and those it found relevant.
 type ruleJudgement struct {
 	ID       string   `json:"id"`
 	Judged   []string `json:"judged"`
@@ -46,9 +39,6 @@ type ruleJudgeItem struct {
 	rules  []rule
 }
 
-// judgeRules judges a project's prompts that have picks and no judgement
-// yet, oldest first, while the run's allowance lasts, and rewrites the
-// project's judgements without those whose prompt was pruned.
 func (g *intentModelGrowth) judgeRules(ctx context.Context, key string, prompts []loggedPrompt) error {
 	s := g.store
 	kept := map[string]bool{}
@@ -82,8 +72,6 @@ func (g *intentModelGrowth) judgeRules(ctx context.Context, key string, prompts 
 	return writeJSONLines(s.intentProjectPath(key, "rule_labels.jsonl"), judgements)
 }
 
-// ruleJudgeItems groups by host the prompts still to judge, each with the
-// live rules its arms picked between them, sorted by ID.
 func (g *intentModelGrowth) ruleJudgeItems(prompts []loggedPrompt, judged map[string]bool) map[string][]ruleJudgeItem {
 	waiting := map[string][]ruleJudgeItem{}
 	for _, prompt := range prompts {
@@ -108,7 +96,7 @@ func (g *intentModelGrowth) ruleJudgeItems(prompts []loggedPrompt, judged map[st
 	return waiting
 }
 
-// ruleByID is every rule of the store, active or not, read once per run.
+// Rules retired since a prompt was logged are still judged.
 func (g *intentModelGrowth) ruleByID() map[string]rule {
 	if g.rules == nil {
 		g.rules = map[string]rule{}
@@ -121,8 +109,6 @@ func (g *intentModelGrowth) ruleByID() map[string]rule {
 	return g.rules
 }
 
-// judgeBatch makes one judging call, returning its judgements or the error
-// class of its failure.
 func (g *intentModelGrowth) judgeBatch(ctx context.Context, host string, batch []ruleJudgeItem) ([]ruleJudgement, string) {
 	g.judgeLeft -= len(batch)
 	g.run.Counts.JudgeCalls++
@@ -140,8 +126,6 @@ func (g *intentModelGrowth) judgeBatch(ctx context.Context, host string, batch [
 	return got, ""
 }
 
-// ruleJudgePrompt is the judge's instructions and the batch, prompts
-// numbered P001 on and each prompt's rules R1 on.
 func ruleJudgePrompt(batch []ruleJudgeItem) []byte {
 	var text strings.Builder
 	text.WriteString(ruleJudgeInstructions)
@@ -154,8 +138,6 @@ func ruleJudgePrompt(batch []ruleJudgeItem) []byte {
 	return []byte(text.String())
 }
 
-// parseRuleJudgements reads the judge's JSON lines, keeping the first
-// valid answer for each numbered prompt of the batch.
 func parseRuleJudgements(output []byte, batch []ruleJudgeItem) []ruleJudgement {
 	var judgements []ruleJudgement
 	answered := map[int]bool{}

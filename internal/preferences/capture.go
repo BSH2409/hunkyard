@@ -281,9 +281,8 @@ func (s *Store) capture(input CaptureInput, nonblocking bool) (result CaptureRes
 	return result, err
 }
 
-// explicitRuleScope is the scope of a rule the user stated. A global rule
-// that names a language surface stays in the repository its feedback came
-// from: the language may not be the user's everywhere.
+// A global rule that names a language surface stays in its source
+// repository: the language may not be the user's everywhere.
 func explicitRuleScope(input CaptureInput, sourceRepo *string) map[string]any {
 	switch {
 	case input.RepoKey != "":

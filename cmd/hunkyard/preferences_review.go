@@ -84,9 +84,6 @@ func waitForReviewPublication(reviewID, ownerID string, timeout time.Duration, a
 	return "", "", false
 }
 
-// awaitUnseenBatches makes one bounded wait for the review's published
-// batches other than excluded. It reports false when the review cannot be
-// reached or is approved with nothing left to deliver.
 func awaitUnseenBatches(ctx context.Context, reviewID, ownerID string, excluded []string) ([]feedback.Batch, bool) {
 	entry, err := daemon.ReadSessionFile(reviewID)
 	if err != nil {

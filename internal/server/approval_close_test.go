@@ -167,9 +167,6 @@ func TestOwnerRequestsPostponeTheClose(t *testing.T) {
 	}
 }
 
-// An approval that carries nothing is acknowledged when await delivers it,
-// so the agent is not asked to acknowledge it and the review closes; a later
-// await reports the approval instead of waiting for the close.
 func TestAwaitAcknowledgesAnApprovalThatCarriesNothing(t *testing.T) {
 	for _, tc := range []struct {
 		name        string

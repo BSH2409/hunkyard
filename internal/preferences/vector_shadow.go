@@ -15,39 +15,27 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vectors"
 )
 
-// The vector arms measure rule delivery by meaning instead of keywords: a
-// prompt, an edit or a session is turned into a vector with the embedded
-// static model and compared with rule vectors (push, edit), with labelled
-// prompts (knn) or with pack topics (pull). Like every shadow arm they only
-// record what they would send.
 const (
 	packShadowVectorPush = "vector-push"
 	packShadowVectorKNN  = "vector-knn"
 	packShadowVectorEdit = "vector-edit"
 	packShadowVectorPull = "vector-pull"
 
-	// vectorPushThreshold and vectorPushLimit were tuned on the push-accuracy
-	// study's prompts; the candidates recorded beside them let the end-of-week
-	// review choose others.
+	// Tuned offline; the candidates each event records allow retuning without
+	// new data.
 	vectorPushThreshold = 0.45
 	vectorPushLimit     = 3
 	vectorCandidateRefs = 12
 	vectorNeighbours    = 10
-	// vectorMinExamples is the fewest labelled prompts a project needs before
-	// the knn arm reads a request type from its neighbours.
-	vectorMinExamples = 20
+	vectorMinExamples   = 20
 )
 
-// ruleVectorText is what a rule's vector is made from: its bullet as the
-// agent reads it and its surfaces.
 func ruleVectorText(r rule) string {
 	return personaBullet(r) + strings.Join(stringValues(r["surfaces"]), " ")
 }
 
-// ruleVectors returns a vector for each rule, from the cache when the
-// rule's text is unchanged. New or changed rules are encoded and merged
-// into the cache, which keeps the vectors of rules outside this call so
-// arms asking for different subsets share one cache.
+// The cache keeps the vectors of rules outside the call, so arms asking for
+// different subsets do not overwrite each other's entries.
 func (s *Store) ruleVectors(rules []rule) map[string][]float32 {
 	path := s.dataPath("vectors", "rules.bin")
 	var entries []vectorEntry
@@ -89,7 +77,6 @@ type scoredRule struct {
 	cosine float64
 }
 
-// rankByVector scores each rule against the query vector, best first.
 func rankByVector(rules []rule, ruleVecs map[string][]float32, query []float32) []scoredRule {
 	scored := make([]scoredRule, 0, len(rules))
 	for _, r := range rules {
@@ -104,9 +91,7 @@ func rankByVector(rules []rule, ruleVecs map[string][]float32, query []float32) 
 	return scored
 }
 
-// vectorPool is the rules a vector arm may pick from: in scope, live, not
-// core (core rules load at session start), not edit-only pack rules, and
-// through the language gate.
+// Core rules are left out: they already load at session start.
 func vectorPool(rules []rule, placed map[string]packPlacement, repo string, languages []string) []rule {
 	var pool []rule
 	for _, r := range rules {
@@ -121,8 +106,6 @@ func vectorPool(rules []rule, placed map[string]packPlacement, repo string, lang
 	return pool
 }
 
-// vectorCandidates is the top candidates as hashed refs with their cosine,
-// so the end-of-week review can pick another threshold or limit.
 func vectorCandidates(scored []scoredRule) []map[string]any {
 	var out []map[string]any
 	for _, c := range scored[:min(vectorCandidateRefs, len(scored))] {
@@ -135,8 +118,6 @@ func vectorCandidates(scored []scoredRule) []map[string]any {
 	return out
 }
 
-// neighbourType reads a request type from the project's labelled prompts
-// nearest the query: the type with the most similarity among the nearest.
 func neighbourType(examples []vectorEntry, query []float32) (kind string, agreement float64) {
 	if len(examples) < vectorMinExamples {
 		return "", 0
@@ -168,8 +149,6 @@ func neighbourType(examples []vectorEntry, query []float32) (kind string, agreem
 	return kind, votes[kind] / total
 }
 
-// intentNeighbours is the project's labelled prompts as vectors, built from
-// its logs when the daily job has not written them yet.
 func (s *Store) intentNeighbours(key string) []vectorEntry {
 	if data, err := regularFile(s.intentProjectPath(key, "neighbours.bin")); err == nil {
 		if entries, err := decodeVectorFile(data); err == nil {
@@ -184,8 +163,6 @@ func (s *Store) intentNeighbours(key string) []vectorEntry {
 	return s.writeIntentNeighbours(key, prompts, labels)
 }
 
-// writeIntentNeighbours stores a vector for each labelled prompt, tagged
-// with its request type.
 func (s *Store) writeIntentNeighbours(key string, prompts []loggedPrompt, labels []promptLabel) []vectorEntry {
 	intents := map[string]string{}
 	for _, label := range labels {
@@ -203,8 +180,6 @@ func (s *Store) writeIntentNeighbours(key string, prompts []loggedPrompt, labels
 	return entries
 }
 
-// recordVectorShadow measures what a prompt-time vector arm would send
-// beside what the live mode sent.
 func (s *Store) recordVectorShadow(arm, repo, cwd, turnID, prompt string, state sessionState, options selectionOptions, rules []rule, live Selection) []string {
 	start := time.Now()
 	if rules == nil {
@@ -249,9 +224,6 @@ func (s *Store) recordVectorShadow(arm, repo, cwd, turnID, prompt string, state 
 	return shadow.RuleIDs
 }
 
-// vectorPushPick is the rules closest to the prompt above the threshold,
-// at most vectorPushLimit, within the prompt budget; it records the top
-// candidates in fields.
 func (s *Store) vectorPushPick(repo, prompt string, query []float32, state sessionState, options selectionOptions, rules []rule, fields map[string]any) []rule {
 	languages := append(slices.Clone(options.repoLanguages), routedSurfaces(prompt)...)
 	pool := vectorPool(rules, options.placed, repo, languages)
@@ -273,8 +245,6 @@ func (s *Store) vectorPushPick(repo, prompt string, query []float32, state sessi
 	return picked
 }
 
-// vectorKNNPick is the rule set of the request type the nearest labelled
-// prompts carry; it records the type and how strongly they agreed.
 func (s *Store) vectorKNNPick(repo string, query []float32, state sessionState, options selectionOptions, rules []rule, fields map[string]any) []rule {
 	examples := s.intentNeighbours(intentProjectKey(repo))
 	kind, agreement := neighbourType(examples, query)
@@ -287,8 +257,6 @@ func (s *Store) vectorKNNPick(repo string, query []float32, state sessionState, 
 	return picked
 }
 
-// shadowRefs counts a selection's prompt-tier pack rules and returns their
-// hashed refs, and the refs of its other rules.
 func shadowRefs(selection Selection, placed map[string]packPlacement) (packRules int, packRefs, otherRefs []string) {
 	for _, r := range selection.rules {
 		ref := digest(textField(r["id"]))[:12]
@@ -306,13 +274,8 @@ func shadowRefs(selection Selection, placed map[string]packPlacement) (packRules
 	return packRules, packRefs, otherRefs
 }
 
-// vectorEditThreshold is the similarity an edit-time vector pick needs; the
-// candidates recorded beside it let the review choose another.
 const vectorEditThreshold = 0.45
 
-// vectorEditPool is the rules the vector edit arm may pick: in scope, live,
-// not core, through the language gate, not already in the context, and not
-// pack rules whose file loads at another time.
 func vectorEditPool(rules []rule, placed map[string]packPlacement, repo string, languages []string, held func(rule) bool) []rule {
 	var pool []rule
 	for _, r := range rules {
@@ -327,9 +290,7 @@ func vectorEditPool(rules []rule, placed map[string]packPlacement, repo string, 
 	return pool
 }
 
-// recordVectorEditShadow measures the vector edit arm: the edited file's
-// path and code against every rule a prompt could not have loaded, in
-// place of path-surface matching, with the live edit cap.
+// Capped at the live edit limit so the arms compare at the same size.
 func (s *Store) recordVectorEditShadow(rules, selected []rule, placed map[string]packPlacement, files []editedFile, surfaces []string, cwd, repo, language, editText string, held func(rule) bool) {
 	start := time.Now()
 	query := vectors.Encode(editText)
@@ -363,20 +324,13 @@ func (s *Store) recordVectorEditShadow(rules, selected []rule, placed map[string
 	})
 }
 
-// vectorPullRetention is how long a session's topic ranking is kept for
-// the pack reads that follow it.
 const vectorPullRetention = 7 * 24 * time.Hour
 
-// vectorPullPath is where a session's topic ranking waits for its pack
-// reads, under the hashed session id.
+// Keyed by the hashed session id so no raw session id is written.
 func (s *Store) vectorPullPath(hashedSession string) string {
 	return s.dataPath("vectors", "pull", hashedSession+".json")
 }
 
-// recordVectorPull ranks the pack topics the pull index lists by how close
-// each topic's rules are to the session's first prompt, records the
-// ranking's size, and keeps the ranks so later pack reads can say where
-// the topic they read was ranked.
 func (s *Store) recordVectorPull(session, repo, cwd, prompt string, rules []rule) {
 	start := time.Now()
 	query := vectors.Encode(prompt)
@@ -399,8 +353,6 @@ func (s *Store) recordVectorPull(session, repo, cwd, prompt string, rules []rule
 	})
 }
 
-// rankPackTopics orders the prompt-tier topics the pull index lists by
-// the similarity of each topic's rule centroid to the query, best first.
 func (s *Store) rankPackTopics(repo, cwd string, rules []rule, query []float32) []string {
 	byID := map[string]rule{}
 	for _, r := range rules {
@@ -451,7 +403,6 @@ func (s *Store) rankPackTopics(repo, cwd string, rules []rule, query []float32) 
 	return keys
 }
 
-// topicRules is a pack file's live, unmuted rules.
 func topicRules(file packFile, muted []string, byID map[string]rule) []rule {
 	var members []rule
 	for _, id := range file.Rules {
@@ -462,9 +413,7 @@ func topicRules(file packFile, muted []string, byID map[string]rule) []rule {
 	return members
 }
 
-// vectorPullRank is where the session's ranking put a pack read: the
-// topic's rank, or the pack's best-ranked topic for a whole-pack read; 0
-// when the session has no ranking or the topic is not in it.
+// A whole-pack read counts as the pack's best-ranked topic.
 func (s *Store) vectorPullRank(hashedSession, pack, topic string) (rank, ranked int) {
 	data, err := regularFile(s.vectorPullPath(hashedSession))
 	if err != nil {

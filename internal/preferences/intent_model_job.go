@@ -19,40 +19,30 @@ import (
 	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
-// The intent-model job runs twice a day, once before local noon and once
-// after, so the rule judge keeps up with a busy day: it labels the new
-// prompts and retrains each project's layer. Each prompt is labelled by its own host's model family,
-// Claude prompts by Claude and Codex prompts by Codex, with the model
-// auto resolve uses by default; prompts from any other host wait.
+// Each prompt is labelled by its own host's model family; prompts from other
+// hosts wait. Two runs a day let the rule judge keep up with a busy day.
 const (
 	intentLabelBatch      = 60
-	intentLabelMaxBatches = 10 // labelling calls per run, every host and project together
+	intentLabelMaxBatches = 10 // one budget for the whole run, every host and project
 	intentLabelTimeout    = 10 * time.Minute
-	// intentMinExamples is the fewest labelled prompts a project needs
-	// before it gets a layer of its own.
-	intentMinExamples = 40
-	intentProjectL2   = 0.03
-	intentEpochs      = 150
+	intentMinExamples     = 40
+	intentProjectL2       = 0.03
+	intentEpochs          = 150
 )
 
-// intentProject is a project's record: its repository, and how its layer
-// was last trained and checked.
 type intentProject struct {
 	Repo  string             `json:"repo"`
 	Layer *intentLayerRecord `json:"layer,omitempty"`
 	Check *intentLayerCheck  `json:"check,omitempty"`
 }
 
-// intentLayerRecord describes the project layer in use.
 type intentLayerRecord struct {
 	TrainedAt string `json:"trained_at"`
 	Examples  int    `json:"examples"`
 }
 
-// intentLayerCheck is the last retraining's check: the newest labelled
-// prompts were held out, and a project layer trained without them was
-// scored on them against the global layer alone, neither having seen them.
-// The project keeps a layer only while it scores at least as well.
+// A project keeps its layer only while, on held-out prompts neither layer
+// saw, it scores at least as well as the global layer.
 type intentLayerCheck struct {
 	At        string  `json:"at"`
 	Held      int     `json:"held"`
@@ -61,7 +51,6 @@ type intentLayerCheck struct {
 	Adopted   bool    `json:"adopted"`
 }
 
-// intentModelRun is the outcome of the last intent-model job.
 type intentModelRun struct {
 	At         string            `json:"at"`
 	LocalDate  string            `json:"local_date"`
@@ -71,13 +60,12 @@ type intentModelRun struct {
 	Counts     intentModelCounts `json:"counts"`
 }
 
-// intentModelCounts is what one run did, in numbers only.
 type intentModelCounts struct {
 	Projects   int `json:"projects"`
 	Pruned     int `json:"pruned"`
 	Labelled   int `json:"labelled"`
 	LabelCalls int `json:"label_calls"`
-	Waiting    int `json:"waiting"` // prompts still unlabelled, other hosts' included
+	Waiting    int `json:"waiting"`
 	Trained    int `json:"trained"`
 	Adopted    int `json:"adopted"`
 	Judged     int `json:"judged"`
@@ -105,8 +93,6 @@ func (s *Store) lastIntentModelRun() intentModelRun {
 	return run
 }
 
-// intentModelSlot names the half day t falls in, local time: the date and
-// am or pm.
 func intentModelSlot(t time.Time) string {
 	local := t.Local()
 	if local.Hour() < 12 {
@@ -115,14 +101,10 @@ func intentModelSlot(t time.Time) string {
 	return local.Format("2006-01-02") + " pm"
 }
 
-// intentModelJobDue is whether the arm is on and this half day's job has
-// not run.
 func (s *Store) intentModelJobDue(global config.Config) bool {
 	return intentModelOn(global) && s.lastIntentModelRun().Slot != intentModelSlot(s.config.Clock())
 }
 
-// intentModelTiming says when the job runs next: now when this half day's
-// run is missing, at the next local noon or midnight once it ran.
 func (s *Store) intentModelTiming() jobTiming {
 	now := s.config.Clock()
 	run := s.lastIntentModelRun()
@@ -146,9 +128,7 @@ func (s *Store) intentModelTiming() jobTiming {
 	return timing
 }
 
-// runIntentModelJob labels and retrains every project twice a day, or now
-// when forced. A failed labelling call ends labelling for the run but
-// still lets every project retrain on the labels it has.
+// A failed labelling call ends labelling for the run, not retraining.
 func (s *Store) runIntentModelJob(ctx context.Context, global config.Config, force bool, runner maintenanceRunner) map[string]any {
 	if !intentModelOn(global) && !force {
 		return nil
@@ -170,36 +150,25 @@ func (s *Store) runIntentModelJob(ctx context.Context, global config.Config, for
 	return report
 }
 
-// intentModelGrowth is one run of the intent-model job: what it uses and
-// what it has done so far.
 type intentModelGrowth struct {
-	store  *Store
-	runner maintenanceRunner
-	global *intentLayer
-	now    time.Time
-	// labellers holds the hosts whose prompts can be labelled: the CLI is
-	// installed and no call to it has failed this run.
-	labellers map[string]bool
-	callsLeft int
-	// unlabellable is set when a prompt waits for a host without a
-	// labeller; with no labeller installed at all, the run is skipped.
+	store        *Store
+	runner       maintenanceRunner
+	global       *intentLayer
+	now          time.Time
+	labellers    map[string]bool
+	callsLeft    int
 	unlabellable bool
 	emptyDir     string
 	run          intentModelRun
-	// judges holds the hosts whose prompts the rule judge can take this
-	// run, and judgeLeft the prompts it may still judge.
-	judges    map[string]bool
-	judgeLeft int
-	rules     map[string]rule
+	judges       map[string]bool
+	judgeLeft    int
+	rules        map[string]rule
 }
 
-// intentLabelHosts are the hosts with a labeller, in the order they label.
 var intentLabelHosts = []string{"claude", "codex"}
 
-// intentLabellerArgv runs host's CLI with no tools, or read-only, on the
-// prompt from stdin. Claude keeps user settings loaded, as maintenance
-// does: a profile that signs in with a token set there cannot
-// authenticate without them.
+// Claude keeps user settings loaded, as maintenance does: a profile that
+// signs in with a token set there cannot authenticate without them.
 func intentLabellerArgv(host string) []string {
 	model := config.AdviserDefault(config.AdviserResolve, host)
 	if host == "codex" {
@@ -255,10 +224,8 @@ func (s *Store) intentModelJobLocked(ctx context.Context, runner maintenanceRunn
 	return report
 }
 
-// growProject prunes, labels and retrains one project, adding what it did
-// to project. Only the prune's rewrite of the prompt log takes the project
-// lock the prompt hook appends under, so a slow labelling call never holds
-// up a prompt.
+// Only the prompt-log rewrite takes the lock the prompt hook appends under,
+// so a slow labelling call never holds up a prompt.
 func (g *intentModelGrowth) growProject(ctx context.Context, key string, project map[string]any) error {
 	s := g.store
 	var prompts []loggedPrompt
@@ -294,8 +261,6 @@ func (g *intentModelGrowth) growProject(ctx context.Context, key string, project
 	return nil
 }
 
-// pruneIntentProject drops prompts past retention, labels whose prompt is
-// gone, and returns what is left with how many prompts it dropped.
 func (s *Store) pruneIntentProject(key string, now time.Time) (prompts []loggedPrompt, labels []promptLabel, pruned int) {
 	cutoff := now.Add(-intentPromptRetention)
 	all := readJSONLines[loggedPrompt](s.intentProjectPath(key, "prompts.jsonl"))
@@ -319,9 +284,6 @@ func (s *Store) pruneIntentProject(key string, now time.Time) (prompts []loggedP
 	return prompts, labels, pruned
 }
 
-// labelPrompts labels a project's unlabelled prompts, each host's with its
-// own labeller, while the run's calls last. A host whose call fails labels
-// nothing more this run, and the run records the failure.
 func (g *intentModelGrowth) labelPrompts(ctx context.Context, prompts []loggedPrompt, labels []promptLabel) []promptLabel {
 	done := map[string]bool{}
 	for _, label := range labels {
@@ -355,8 +317,6 @@ func (g *intentModelGrowth) labelPrompts(ctx context.Context, prompts []loggedPr
 	return labelled
 }
 
-// labelBatch makes one labelling call, returning its labels or the error
-// class of its failure.
 func (g *intentModelGrowth) labelBatch(ctx context.Context, host string, batch []loggedPrompt, done map[string]bool) ([]promptLabel, string) {
 	g.callsLeft--
 	g.run.Counts.LabelCalls++
@@ -374,8 +334,6 @@ func (g *intentModelGrowth) labelBatch(ctx context.Context, host string, batch [
 	return got, ""
 }
 
-// intentLabelPrompt is the labeller's instructions and the batch, each
-// prompt numbered P001 on.
 func intentLabelPrompt(batch []loggedPrompt) []byte {
 	var text strings.Builder
 	text.WriteString(intentLabelInstructions)
@@ -389,7 +347,6 @@ func intentLabelPrompt(batch []loggedPrompt) []byte {
 	return []byte(text.String())
 }
 
-// labellerFailure is the error class of a failed labelling call, or "".
 func labellerFailure(timedOut bool, err error, output []byte) string {
 	switch {
 	case timedOut:
@@ -402,9 +359,6 @@ func labellerFailure(timedOut bool, err error, output []byte) string {
 	return ""
 }
 
-// parseIntentLabels reads the labeller's JSON lines, keeping one valid
-// label per numbered prompt of the batch that has none yet, and marks
-// each labelled prompt done.
 func parseIntentLabels(output []byte, batch []loggedPrompt, done map[string]bool) []promptLabel {
 	var labels []promptLabel
 	for _, match := range intentLabelLine.FindAll(output, -1) {
@@ -425,13 +379,8 @@ func parseIntentLabels(output []byte, batch []loggedPrompt, done map[string]bool
 	return labels
 }
 
-// retrainIntentProject trains a project layer without the newest fifth of
-// the labelled prompts and checks it on them against the global layer
-// alone. The layer in use is never the baseline: it was trained on those
-// prompts. When the project layer scores at least as well, one trained on
-// every labelled prompt becomes the layer in use; otherwise the project
-// drops its layer and reads the global one. It returns nil when the
-// project has too few labels to train.
+// The baseline is the global layer alone: the layer in use was trained on
+// the held-out prompts.
 func (s *Store) retrainIntentProject(key string, global *intentLayer, prompts []loggedPrompt, labels []promptLabel, now time.Time) (*intentLayerCheck, error) {
 	if global == nil {
 		return nil, nil
@@ -505,8 +454,6 @@ func (s *Store) loadIntentProject(key string) intentProject {
 	return record
 }
 
-// loadIntentProjectLayer decodes a project's layer; a project without one
-// has a nil layer.
 func (s *Store) loadIntentProjectLayer(key string) (*intentLayer, error) {
 	data, err := regularFile(s.intentProjectPath(key, "layer.bin"))
 	if err != nil {
@@ -515,8 +462,8 @@ func (s *Store) loadIntentProjectLayer(key string) (*intentLayer, error) {
 	return decodeIntentLayer(data)
 }
 
-// requestTypeRuleF1 scores the arm's predictions by the rules they would
-// send: each request type's rules, against the rules of the labelled type.
+// Scored by the rules each prediction would send rather than type accuracy:
+// confusing two types that share rules costs nothing.
 func requestTypeRuleF1(global, project *intentLayer, examples []intentExample) float64 {
 	var sent, needed, right float64
 	for _, example := range examples {
@@ -538,17 +485,12 @@ func requestTypeRuleF1(global, project *intentLayer, examples []intentExample) f
 	return math.Round(2*precision*recall/(precision+recall)*1000) / 1000
 }
 
-// recordIntentProject reports one project's retraining by its hashed key
-// and numbers only.
 func (s *Store) recordIntentProject(project map[string]any) {
 	if telemetry.Enabled() {
 		telemetry.Record("intent_model_project", project)
 	}
 }
 
-// intentModelStatus is the intent-model command's status: the arm, the
-// last run, the next one, and each project's logged and labelled prompts
-// and layer.
 func (s *Store) intentModelStatus(global config.Config) map[string]any {
 	projects := []map[string]any{}
 	keys, _ := os.ReadDir(s.dataPath("intent-model", "projects"))
@@ -577,8 +519,6 @@ func (s *Store) intentModelStatus(global config.Config) map[string]any {
 	return status
 }
 
-// runIntentModelCLI is preferences intent-model status|grow: the job's
-// state, or a run of the job now, in the foreground.
 func runIntentModelCLI(args []string, stdout io.Writer) int {
 	emit := func(value any) { _ = json.NewEncoder(stdout).Encode(value) }
 	if len(args) == 0 || args[0] != "status" && args[0] != "grow" {

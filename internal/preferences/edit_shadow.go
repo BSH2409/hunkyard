@@ -12,18 +12,12 @@ import (
 	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
-// packShadowEdit is the shadow arm for edit rules: the same candidates,
-// with pack files gated on what the edit shows and the order reranked by
-// how the code's names match each rule's text. It is measured only.
 const packShadowEdit = "edit"
 
-// editLexicalWeight scales the lexical match against the learned rank; it
-// was chosen on 158 real edits labelled by two models.
+// Chosen on labelled real edits.
 const editLexicalWeight = 0.25
 
-// packFileGate says what an edit must show before a pack file's rules can
-// load: a path, or code that uses what the file is about. It stands in for
-// a pack header the format does not have yet.
+// Stands in for a pack header the format does not have yet.
 type packFileGate struct {
 	path *regexp.Regexp
 	code *regexp.Regexp
@@ -38,8 +32,8 @@ var packFileGates = map[string]packFileGate{
 	"shared-wordpress\x00reference/handlers.md":      {code: regexp.MustCompile(`\badd_(?:action|filter)\(|\bregister_rest_route\(|\bwp_ajax_|\bcheck_ajax_referer\(|\bcurrent_user_can\(`)},
 }
 
-// proseExtensions name documents. Pack edit rules are written for code, so
-// on a document only a file whose paths name it explicitly can load.
+// Pack edit rules are written for code, so on a document only a file whose
+// paths name it explicitly can load.
 var proseExtensions = []string{".md", ".markdown", ".mdx", ".txt", ".rst", ".adoc"}
 
 func isProseFile(name string) bool {
@@ -73,7 +67,6 @@ func init() {
 	}
 }
 
-// lexicalTerms lowers, splits and crudely stems text for the lexical match.
 func lexicalTerms(text string) []string {
 	var terms []string
 	for _, word := range lexicalWord.FindAllString(strings.ToLower(text), -1) {
@@ -91,8 +84,6 @@ func lexicalTerms(text string) []string {
 	return terms
 }
 
-// codeTerms are the words of the code's identifiers, split at case changes
-// and underscores.
 func codeTerms(code string) []string {
 	var parts []string
 	for _, name := range codeIdentifier.FindAllString(code, -1) {
@@ -101,8 +92,6 @@ func codeTerms(code string) []string {
 	return lexicalTerms(strings.Join(parts, " "))
 }
 
-// lexicalScores is BM25 between the code's terms and each rule's directive,
-// examples and file name, over the given rules.
 func lexicalScores(rules []rule, placed map[string]packPlacement, code string) map[string]float64 {
 	const k1, b = 1.2, 0.75
 	docs := map[string][]string{}
@@ -153,10 +142,8 @@ func lexicalScores(rules []rule, placed map[string]packPlacement, code string) m
 	return scores
 }
 
-// shadowEditRules orders the pack candidates as the edit shadow arm would:
-// gated pack files left out, then the learned rank plus the scaled lexical
-// match, ties broken as the live selector breaks them. It returns as many as
-// the live selector had room for, and how many candidates the gates removed.
+// Returns no more rules than the live selector had room for, so the arms
+// compare at the same size.
 func shadowEditRules(candidates []rule, placed map[string]packPlacement, name, code string, rank func(rule) float64) ([]rule, int) {
 	var packs []rule
 	personal := 0
@@ -214,7 +201,6 @@ func shadowEditRules(candidates []rule, placed map[string]packPlacement, name, c
 	return kept[:min(len(kept), slots)], gated
 }
 
-// recordEditShadow measures the edit shadow arm beside the live selection.
 func recordEditShadow(candidates, selected []rule, placed map[string]packPlacement, name, language, code string, rank func(rule) float64) {
 	start := time.Now()
 	shadow, gated := shadowEditRules(candidates, placed, name, code, rank)
