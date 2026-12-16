@@ -121,6 +121,7 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 		return
 	}
 	s.traceIdentity(session, repo)
+	s.joinWordingTrial(session)
 	s.syncRepositoryPack(cwd, repo)
 	current, err := s.loadCurrent()
 	if err != nil {
@@ -284,6 +285,7 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 	authored := userAuthoredText(prompt)
 	session := textField(payload["session_id"])
 	s.traceIdentity(session, repo)
+	s.joinWordingTrial(session)
 	mode := s.deliveryMode()
 	ranked := mode == deliveryRanked
 	health["delivery_mode"] = mode

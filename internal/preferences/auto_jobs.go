@@ -56,8 +56,11 @@ var autoJobs = []autoJob{
 		name:         jobGrading,
 		reportKey:    "grading",
 		prerequisite: JobMaintenance,
+		isDue: func(s *Store, _ config.Config, _ *generation) bool {
+			return s.gradingDue()
+		},
 		run: func(ctx context.Context, s *Store, request autoJobRequest) (map[string]any, error) {
-			return s.gradeWaitingSamples(ctx, request.global.PreferencesAdviser), nil
+			return s.gradeWaitingSamples(ctx, request.global.PreferencesAdviser, request.only == jobGrading), nil
 		},
 	},
 	{

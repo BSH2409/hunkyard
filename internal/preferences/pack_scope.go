@@ -116,16 +116,16 @@ func (s *Store) reachableRules(rules []rule, cwd string) []rule {
 		limited = limited || len(entry.Reach) > 0
 	}
 	if !limited {
-		return rules
+		return s.reworded(rules)
 	}
 	if cwd == "" {
 		cwd, _ = os.Getwd()
 	}
 	place := workingPlaceFor(cwd)
-	return slices.DeleteFunc(slices.Clone(rules), func(r rule) bool {
+	return s.reworded(slices.DeleteFunc(slices.Clone(rules), func(r rule) bool {
 		reach := registry.Packs[textField(r["pack"])].Reach
 		return len(reach) > 0 && !slices.ContainsFunc(reach, func(one packReach) bool { return one.covers(place) })
-	})
+	}))
 }
 
 // setPackReach replaces where an installed pack applies; no reaches means

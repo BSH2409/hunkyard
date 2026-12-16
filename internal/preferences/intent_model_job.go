@@ -93,7 +93,7 @@ func (s *Store) lastIntentModelRun() intentModelRun {
 	return run
 }
 
-func intentModelSlot(t time.Time) string {
+func halfDaySlot(t time.Time) string {
 	local := t.Local()
 	if local.Hour() < 12 {
 		return local.Format("2006-01-02") + " am"
@@ -102,7 +102,7 @@ func intentModelSlot(t time.Time) string {
 }
 
 func (s *Store) intentModelJobDue(global config.Config) bool {
-	return intentModelOn(global) && s.lastIntentModelRun().Slot != intentModelSlot(s.config.Clock())
+	return intentModelOn(global) && s.lastIntentModelRun().Slot != halfDaySlot(s.config.Clock())
 }
 
 func (s *Store) intentModelTiming() jobTiming {
@@ -116,7 +116,7 @@ func (s *Store) intentModelTiming() jobTiming {
 	switch {
 	case s.jobRunning(JobIntentModel):
 		timing.State, timing.Next = timingRunning, "running"
-	case run.Slot != intentModelSlot(now):
+	case run.Slot != halfDaySlot(now):
 		timing.State, timing.Next = timingDue, "due now"
 	default:
 		next := time.Date(local.Year(), local.Month(), local.Day(), 12, 0, 0, 0, local.Location())
@@ -181,7 +181,7 @@ func (s *Store) intentModelJobLocked(ctx context.Context, runner maintenanceRunn
 	start := time.Now()
 	now := s.config.Clock()
 	growth := &intentModelGrowth{store: s, runner: runner, global: loadGlobalIntentLayer(), now: now, labellers: map[string]bool{}, callsLeft: intentLabelMaxBatches, judges: map[string]bool{}, judgeLeft: ruleJudgeRunLimit,
-		run: intentModelRun{At: now.UTC().Format(time.RFC3339), LocalDate: now.Local().Format("2006-01-02"), Slot: intentModelSlot(now), Outcome: "success"}}
+		run: intentModelRun{At: now.UTC().Format(time.RFC3339), LocalDate: now.Local().Format("2006-01-02"), Slot: halfDaySlot(now), Outcome: "success"}}
 	installed := false
 	for _, host := range intentLabelHosts {
 		if _, err := maintenanceAdviserLookPath(host); err == nil {

@@ -31,6 +31,7 @@ func (s *Store) subagentStartHook(input io.Reader, output io.Writer) {
 	}
 	session := hookContextID(payload)
 	s.traceIdentity(session, repo)
+	s.joinWordingTrial(textField(payload["session_id"]))
 	current, err := s.loadCurrent()
 	if err != nil || current == nil {
 		if err != nil {

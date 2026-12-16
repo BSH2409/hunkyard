@@ -85,7 +85,7 @@ func TestEditsAreSampledGradedAndReorderTheNextEdit(t *testing.T) {
 		for _, id := range queue[0].Fresh {
 			answers[id] = "not_applicable"
 		}
-		data, _ := json.Marshal(answers)
+		data, _ := json.Marshal(map[string]any{"1": answers})
 		return "Looked at the text.\n" + gradingMarker + " " + string(data), nil
 	}
 	result, err := s.gradeQueue(context.Background(), ask, 5)
@@ -125,7 +125,7 @@ func TestGradingKeepsEditsQueuedDuringConsultation(t *testing.T) {
 		if err != nil || overlap["reason"] != "already_grading" {
 			t.Fatalf("second grader = %v, error = %v", overlap, err)
 		}
-		return gradingMarker + ` {"` + id + `":"applies_broken"}`, nil
+		return gradingMarker + ` {"1":{"` + id + `":"applies_broken"}}`, nil
 	}, 1)
 	if err != nil || result["graded"] != 1 || result["waiting"] != 2 {
 		t.Fatalf("grade = %v, error = %v", result, err)
@@ -148,7 +148,7 @@ func TestAutomaticMaintenanceGradesWithoutPendingObservations(t *testing.T) {
 	s.queueGradingSample(gradingSample{Language: "go", Path: "handler.go", Text: "return 500", Fresh: []string{id}})
 	prompts := []string{}
 	fakeLookPath(t, "claude")
-	fakeAdvice(t, answering(t, &prompts, gradingMarker+` {"`+id+`":"applies_broken"}`))
+	fakeAdvice(t, answering(t, &prompts, gradingMarker+` {"1":{"`+id+`":"applies_broken"}}`))
 	runner := func(context.Context, []string, []string, string, []byte) ([]byte, error) {
 		t.Fatal("maintenance consulted the adviser with no pending observations")
 		return nil, nil
@@ -278,7 +278,7 @@ func TestGradingPromptShowsNearbyCodeForStyleRules(t *testing.T) {
 	if got := nearbyCode(filepath.Join(dir, "main.go")); got != "" {
 		t.Fatalf("nearby code with no file of that kind = %q", got)
 	}
-	prompt := gradingPrompt(gradingSample{Path: "invoice.rb", Language: "ruby", Text: "class Invoice\nend", Nearby: "class Order\n  def total", Fresh: []string{"r"}}, map[string]string{"r": "Indent Ruby with tabs unless the repository uses a different style."})
+	prompt := gradingPrompt([]gradingSample{{Path: "invoice.rb", Language: "ruby", Text: "class Invoice\nend", Nearby: "class Order\n  def total", Fresh: []string{"r"}}}, map[string]string{"r": "Indent Ruby with tabs unless the repository uses a different style."})
 	if !strings.Contains(prompt, "class Order") || !strings.Contains(prompt, "you do not grade") {
 		t.Fatalf("prompt = %q", prompt)
 	}

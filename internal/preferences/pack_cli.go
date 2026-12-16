@@ -77,6 +77,7 @@ func runPackCLI(args []string, stdout io.Writer) int {
 	kitFile := parser.String("kit", "", "Kit file inside the source (kit install)")
 	gradeLimit := parser.Int("limit", 10, "Most queued edits to grade (grade)")
 	topic := parser.String("topic", "", "One topic of the pack (show)")
+	session := parser.String("session", "", "Session the rules are shown to, for the wording trial (show)")
 	var with []string
 	parser.Func("with", "Optional pack of the kit to install too; * for all (kit install)", func(value string) error {
 		with = append(with, value)
@@ -160,6 +161,7 @@ func runPackCLI(args []string, stdout io.Writer) int {
 		}
 	case command == "pack show" && parser.NArg() == 1:
 		var text string
+		s.joinWordingTrial(*session)
 		if text, err = s.showPack(parser.Arg(0), *topic); err != nil {
 			recordError("preferences.showPack", err)
 		} else {

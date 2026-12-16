@@ -90,6 +90,9 @@ func (s *Store) packShowCommand(target string) string {
 		binary = "hunkyard"
 	}
 	command := binary + " preferences pack show " + target
+	if s.wording != nil {
+		command += " --session " + shellQuote(s.wordingSession)
+	}
 	if s.config.explicitRoot {
 		command += " --root " + shellQuote(s.config.Root)
 	}
@@ -241,7 +244,7 @@ func (s *Store) showPack(name, topic string) (string, error) {
 		return "", err
 	}
 	byID := map[string]rule{}
-	for _, r := range current.Rules.rules {
+	for _, r := range s.reworded(current.Rules.rules) {
 		byID[textField(r["id"])] = r
 	}
 	var text strings.Builder
