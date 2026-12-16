@@ -86,14 +86,17 @@ func packColumns(packs []preferences.InventoryPack) []packColumn {
 	)
 }
 
-// thousands is a token count in thousands to one decimal, as 24.7k, or
-// the plain count below 0.1k.
+// thousands is a token count in thousands: plain below 100, to one
+// decimal below 10,000 (5.4k), whole from there (25k).
 func thousands(count int) string {
-	if count < 100 {
+	switch {
+	case count < 100:
 		return strconv.Itoa(count)
+	case count < 9950:
+		tenths := (count + 50) / 100
+		return strconv.Itoa(tenths/10) + "." + strconv.Itoa(tenths%10) + "k"
 	}
-	tenths := (count + 50) / 100
-	return strconv.Itoa(tenths/10) + "." + strconv.Itoa(tenths%10) + "k"
+	return strconv.Itoa((count+500)/1000) + "k"
 }
 
 // packColumnGap separates the pack table's columns; packStateWidth fits

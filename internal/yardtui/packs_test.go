@@ -39,7 +39,7 @@ func packInventory() preferences.Inventory {
 }
 
 func TestThousands(t *testing.T) {
-	for count, want := range map[int]string{0: "0", 37: "37", 99: "99", 100: "0.1k", 317: "0.3k", 5385: "5.4k", 24650: "24.7k", 29762: "29.8k", 1234567: "1234.6k"} {
+	for count, want := range map[int]string{0: "0", 37: "37", 99: "99", 100: "0.1k", 317: "0.3k", 5385: "5.4k", 9949: "9.9k", 9950: "10k", 24650: "25k", 29762: "30k", 1234567: "1235k"} {
 		if got := thousands(count); got != want {
 			t.Errorf("thousands(%d) = %q, want %q", count, got, want)
 		}
