@@ -11,6 +11,7 @@ var (
 	bareProhibition = regexp.MustCompile(`(?i)^(do not|don't|avoid)\b`)
 	namesAnOutcome  = regexp.MustCompile(`(?i)\b(instead|unless|use|keep|prefer)\b|[;:]`)
 	secondSentence  = regexp.MustCompile(`[.!?] +\p{Lu}`)
+	leadingClause   = regexp.MustCompile(`^(?i:when|whenever|if|in|for|before|after|while|once|on|unless|where)\b[^,]{2,},\s`)
 )
 
 // ruleWritingProblems lists where a directive departs from the parts of the
@@ -20,7 +21,10 @@ var (
 func ruleWritingProblems(directive string) []string {
 	problems := []string{}
 	if first := []rune(directive); len(first) > 0 && !unicode.IsUpper(first[0]) {
-		problems = append(problems, "start with a capitalized verb or condition")
+		problems = append(problems, "start with a capitalized verb")
+	}
+	if leadingClause.MatchString(directive) {
+		problems = append(problems, "action first: move the condition after the verb")
 	}
 	if secondSentence.MatchString(directive) {
 		problems = append(problems, "one sentence, one behaviour: split into two rules")

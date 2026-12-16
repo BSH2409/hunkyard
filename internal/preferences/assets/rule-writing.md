@@ -5,7 +5,7 @@ One convention for every rule Hunkyard stores, whoever writes it: the developer,
 ## The directive
 
 1. **One imperative sentence, one behaviour.** Start with a verb: `Use`, `Keep`, `Name`, `Run`, `Write`. Two behaviours are two rules. At most 240 characters; most fit in 120.
-2. **Condition first, when there is one.** `When <situation>, <verb> …` or `In <kind of file or task>, <verb> …`. No condition means it always applies within the rule's scope.
+2. **Action first, condition after it.** `<Verb> … when <situation>` or `<Verb> … in <kind of file or task>`, never `When <situation>, <verb> …`: agents follow a rule that opens with what to do far more often than one that opens with a condition. No condition means it always applies within the rule's scope.
 3. **Say what to do.** A prohibition names its replacement: `Use X instead of Y`, not `Don't use Y`. A bare `Do not …` is for the rare case with no replacement.
 4. **Specific enough to check.** State an action or outcome a reviewer can check in the diff, the test results or the commands that were run. Name the construct, command, file kind or value. `Write clean code` and `Follow best practices` are not rules.
 5. **Plain weight.** No capitals for emphasis, no `always`, `never`, `must`, `important`, `strictly`: an imperative already binds. No hedges (`try to`, `where possible`) unless the exception is the point, and then name the exception: `… unless <case>`.
@@ -32,6 +32,7 @@ A new wording changes how a rule is said, never what it requires.
 | --- | --- |
 | `dont use comments that just explain what the code does!!` | `Comment only decisions the code cannot show.` |
 | `In Acme always indent Ruby files with tabs` (stored for that repository) | `Indent Ruby files with tabs.` |
-| `ALWAYS use a query object, never raw SQL in controllers!` | `In controllers, use a query object instead of raw SQL.` |
+| `ALWAYS use a query object, never raw SQL in controllers!` | `Use a query object instead of raw SQL in controllers.` |
+| `When a channel signals completion by closing, make the sender close it.` | `Close a completion channel on the sending side.` |
 | `Start predicate methods with has_ when they report possession` | unchanged, with prefer `has_billing_address?`, avoid `billing_address?` |
 | `Be careful with production scripts` | unchanged: too vague to act on, and nothing the developer said makes it specific |

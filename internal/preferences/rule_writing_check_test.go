@@ -7,7 +7,11 @@ func TestRuleWritingProblems(t *testing.T) {
 		directive string
 		problems  int
 	}{
-		{"In controllers, use a query object instead of raw SQL.", 0},
+		{"Use a query object instead of raw SQL in controllers.", 0},
+		{"In controllers, use a query object instead of raw SQL.", 1},
+		{"When a channel signals completion by closing, make the sender close it.", 1},
+		{"Wrap code at 100 columns when the project has no limit.", 0},
+		{"Information about the build goes in the README.", 0},
 		{"Comment only decisions the code cannot show.", 0},
 		{"Do not reopen core classes; use a refinement or a wrapper.", 0},
 		{"Avoid Redis Lua scripts.", 1},

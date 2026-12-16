@@ -44,7 +44,7 @@ Judge every rule against each point of the convention's section on the directive
 - Fix only the points the rule breaks, and keep the rule's own terms for things. Do not invent a condition, a reason or an exception so that a rule looks like the convention's patterns: a rule without a condition applies everywhere in its scope.
 - Make a vague rule specific only when what the developer said, which is kept with the rule, clearly states the action, condition or value as something to do every time. A detail of the one task they were on is context, not part of the rule. When their words allow more than one reading, leave the rule.
 - Propose a wording only when it follows the convention and keeps the meaning. A polish cannot split a rule: leave one that holds two behaviours, one that passes 240 characters when worded faithfully, and one too vague to ground, and name it in your notes so the developer can fix it by hand.
-- In the reason, say which point of the convention the new wording fixes, in plain words and not by its number: "puts the condition first", "names the replacement", "drops the emphasis".
+- In the reason, say which point of the convention the new wording fixes, in plain words and not by its number: "puts the action first", "names the replacement", "drops the emphasis".
 
 ### Nothing
 
