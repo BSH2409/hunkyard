@@ -1,0 +1,201 @@
+package preferences
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/BSH2409/hunkyard/internal/config"
+	"github.com/BSH2409/hunkyard/internal/testutil"
+)
+
+func storeRuleIDs(t *testing.T, s *Store) map[string]string {
+	t.Helper()
+	current, err := s.loadCurrent()
+	if err != nil || current == nil {
+		t.Fatal(err)
+	}
+	ids := map[string]string{}
+	for _, r := range current.Rules.rules {
+		ids[textField(r["directive"])] = textField(r["id"])
+	}
+	return ids
+}
+
+// judgeRunner answers labelling calls with one type and judging calls by
+// calling relevant every rule whose text holds "backup".
+func judgeRunner(t *testing.T, seen *[]string) maintenanceRunner {
+	return func(_ context.Context, argv, _ []string, _ string, stdin []byte) ([]byte, error) {
+		text := string(stdin)
+		var out strings.Builder
+		if !strings.Contains(text, "\nRules:\n") {
+			for i := 1; i <= strings.Count(text, "\n=== P"); i++ {
+				fmt.Fprintf(&out, `{"id":"P%03d","intent":"operate"}`+"\n", i)
+			}
+			return []byte(out.String()), nil
+		}
+		*seen = append(*seen, argv[0]+"\x00"+text)
+		for i, item := range strings.Split(text, "\n=== P")[1:] {
+			relevant := []string{}
+			for _, line := range strings.Split(item, "\n") {
+				if number, rest, ok := strings.Cut(line, ". "); ok && strings.HasPrefix(number, "R") && strings.Contains(rest, "backup") {
+					relevant = append(relevant, `"`+number+`"`)
+				}
+			}
+			fmt.Fprintf(&out, `{"id":"P%03d","relevant":[%s]}`+"\n", i+1, strings.Join(relevant, ","))
+		}
+		return []byte(out.String()), nil
+	}
+}
+
+func TestPromptLogKeepsEveryArmsPicks(t *testing.T) {
+	s, _ := vectorArmStore(t, `"intent-model","vector-push"`)
+	cwd := t.TempDir()
+	hookResponse(t, s, "UserPromptSubmit", map[string]any{"session_id": "s1", "cwd": cwd, "prompt": "the nightly database backup server keeps fourteen days, check it"})
+	repo, _ := RepositoryKey(cwd)
+	logged := readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(repo), "prompts.jsonl"))
+	if len(logged) != 1 {
+		t.Fatalf("logged %d prompts", len(logged))
+	}
+	picks := logged[0].Picks
+	for _, arm := range []string{ruleJudgeLiveArm, packShadowIntentModel, packShadowVectorPush} {
+		if _, ok := picks[arm]; !ok {
+			t.Fatalf("no picks for %s in %v", arm, picks)
+		}
+	}
+	if backup := storeRuleIDs(t, s)[backupRule]; !slices.Contains(picks[packShadowVectorPush], backup) {
+		t.Fatalf("vector push picks %v miss the backup rule", picks[packShadowVectorPush])
+	}
+}
+
+func TestRuleJudgeScoresTheUnionOfPicksWithoutNamingArms(t *testing.T) {
+	testutil.SetHome(t, t.TempDir())
+	fakeLookPath(t, "claude", "codex")
+	s := testStore(t)
+	captureRule(t, s, predicateRule, "naming")
+	captureRule(t, s, backupRule, "devops")
+	ids := storeRuleIDs(t, s)
+	predicate, backup := ids[predicateRule], ids[backupRule]
+	repo := "/work/ops"
+	s.hostKind = "claude"
+	s.logIntentPrompt(repo, "session", "check the nightly backup", "", nil, map[string][]string{ruleJudgeLiveArm: {predicate}, packShadowVectorPush: {backup, predicate}, packShadowIntent: nil})
+	s.logIntentPrompt(repo, "session", "a prompt nobody picked a rule for", "", nil, map[string][]string{ruleJudgeLiveArm: nil})
+	s.logIntentPrompt(repo, "session", "a prompt logged before picks were kept", "", nil, nil)
+	s.hostKind = "codex"
+	s.logIntentPrompt(repo, "session", "a codex prompt about the backup", "", nil, map[string][]string{ruleJudgeLiveArm: {backup}})
+	var seen []string
+	global := config.Config{PreferencesPackShadow: []string{packShadowIntentModel}}
+	report := s.runIntentModelJob(context.Background(), global, true, judgeRunner(t, &seen))
+	counts, _ := report["counts"].(intentModelCounts)
+	if report["status"] != "success" || counts.Judged != 2 || counts.JudgeCalls != 2 {
+		t.Fatalf("report = %v", report)
+	}
+	for _, call := range seen {
+		host, text, _ := strings.Cut(call, "\x00")
+		for _, leak := range []string{ruleJudgeLiveArm + ":", packShadowVectorPush, packShadowIntent, "nobody picked", "before picks"} {
+			if strings.Contains(text, leak) {
+				t.Fatalf("judge prompt holds %q: %s", leak, text)
+			}
+		}
+		if other := map[string]string{"claude": "codex prompt", "codex": "nightly backup"}[host]; strings.Contains(text, other) {
+			t.Fatalf("%s judge saw another family's prompt: %s", host, text)
+		}
+	}
+	judgements := readJSONLines[ruleJudgement](s.intentProjectPath(intentProjectKey(repo), "rule_labels.jsonl"))
+	want := map[string]ruleJudgement{}
+	for _, prompt := range readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(repo), "prompts.jsonl")) {
+		switch prompt.Prompt {
+		case "check the nightly backup":
+			want[prompt.ID] = ruleJudgement{ID: prompt.ID, Judged: sortedIDs(backup, predicate), Relevant: []string{backup}}
+		case "a codex prompt about the backup":
+			want[prompt.ID] = ruleJudgement{ID: prompt.ID, Judged: []string{backup}, Relevant: []string{backup}}
+		}
+	}
+	if len(judgements) != len(want) {
+		t.Fatalf("judgements %+v, want %+v", judgements, want)
+	}
+	for _, got := range judgements {
+		if w := want[got.ID]; !slices.Equal(got.Judged, w.Judged) || !slices.Equal(got.Relevant, w.Relevant) {
+			t.Fatalf("judgement %+v, want %+v", got, w)
+		}
+	}
+	again := s.runIntentModelJob(context.Background(), global, true, judgeRunner(t, &seen))
+	if counts, _ := again["counts"].(intentModelCounts); counts.JudgeCalls != 0 || len(seen) != 2 {
+		t.Fatalf("a second run judged again: %v", again)
+	}
+}
+
+func sortedIDs(ids ...string) []string {
+	slices.Sort(ids)
+	return ids
+}
+
+func TestRuleJudgeStopsAtTheDailyLimit(t *testing.T) {
+	testutil.SetHome(t, t.TempDir())
+	fakeLookPath(t, "claude")
+	s := testStore(t)
+	s.hostKind = "claude"
+	captureRule(t, s, backupRule, "devops")
+	backup := storeRuleIDs(t, s)[backupRule]
+	for project := range 2 {
+		for i := range ruleJudgeDailyLimit/2 + 3 {
+			s.logIntentPrompt(fmt.Sprintf("/work/project-%d", project), "session", fmt.Sprintf("check the backup %d", i), "", nil, map[string][]string{ruleJudgeLiveArm: {backup}})
+		}
+	}
+	var seen []string
+	report := s.runIntentModelJob(context.Background(), config.Config{PreferencesPackShadow: []string{packShadowIntentModel}}, true, judgeRunner(t, &seen))
+	counts, _ := report["counts"].(intentModelCounts)
+	if counts.Judged != ruleJudgeDailyLimit || counts.JudgeCalls > ruleJudgeDailyLimit/ruleJudgeBatch+1 {
+		t.Fatalf("judged %d prompts in %d calls, want %d", counts.Judged, counts.JudgeCalls, ruleJudgeDailyLimit)
+	}
+}
+
+func TestParseRuleJudgements(t *testing.T) {
+	batch := []ruleJudgeItem{
+		{prompt: loggedPrompt{ID: "a"}, rules: []rule{{"id": "r1"}, {"id": "r2"}}},
+		{prompt: loggedPrompt{ID: "b"}, rules: []rule{{"id": "r3"}}},
+	}
+	cases := []struct {
+		name   string
+		output string
+		want   map[string][]string
+	}{
+		{name: "both answered", output: `{"id":"P001","relevant":["R2"]}` + "\n" + `{"id":"P002","relevant":[]}`, want: map[string][]string{"a": {"r2"}, "b": {}}},
+		{name: "a rule out of range drops the answer", output: `{"id":"P001","relevant":["R3"]}`, want: map[string][]string{}},
+		{name: "first answer wins", output: `{"id":"P002","relevant":["R1"]}{"id":"P002","relevant":[]}`, want: map[string][]string{"b": {"r3"}}},
+		{name: "a missing list is no answer", output: `{"id":"P001"}`, want: map[string][]string{}},
+		{name: "an unknown prompt is ignored", output: `{"id":"P009","relevant":["R1"]}`, want: map[string][]string{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := map[string][]string{}
+			for _, j := range parseRuleJudgements([]byte(tc.output), batch) {
+				got[j.ID] = j.Relevant
+			}
+			if fmt.Sprint(got) != fmt.Sprint(tc.want) {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRuleJudgementsFollowThePromptPrune(t *testing.T) {
+	testutil.SetHome(t, t.TempDir())
+	fakeLookPath(t, "claude")
+	s := testStore(t)
+	s.hostKind = "claude"
+	key := intentProjectKey("/work/ops")
+	s.logIntentPrompt("/work/ops", "session", "check the backup", "", nil, nil)
+	if err := writeJSONLines(s.intentProjectPath(key, "rule_labels.jsonl"), []ruleJudgement{{ID: "gone", Judged: []string{"r1"}, Relevant: []string{}}}); err != nil {
+		t.Fatal(err)
+	}
+	var seen []string
+	s.runIntentModelJob(context.Background(), config.Config{PreferencesPackShadow: []string{packShadowIntentModel}}, true, judgeRunner(t, &seen))
+	data, err := os.ReadFile(s.intentProjectPath(key, "rule_labels.jsonl"))
+	if err != nil || strings.Contains(string(data), "gone") {
+		t.Fatalf("judgements after the prune: %q, %v", data, err)
+	}
+}

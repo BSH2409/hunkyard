@@ -349,26 +349,31 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 				}
 				return reply
 			}
+			picks := map[string][]string{ruleJudgeLiveArm: selection.RuleIDs}
+			var signals *promptSignals
 			for _, shadowMode := range shadowModes {
 				switch shadowMode {
 				case packShadowEdit:
 				case packShadowIntent:
-					s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, rules, selection)
+					picks[shadowMode] = s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, rules, selection)
 				case packShadowIntentModel:
-					signals := turnSignals(s.transcriptTail(payload), session, authored, cwd, s.config.Clock())
-					signals.Turn = state.Turn
-					s.logIntentPrompt(repo, session, authored, previousReply(), &signals)
-					s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, rules, selection)
+					turn := turnSignals(s.transcriptTail(payload), session, authored, cwd, s.config.Clock())
+					turn.Turn = state.Turn
+					signals = &turn
+					picks[shadowMode] = s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, rules, selection)
 				case packShadowVectorPush, packShadowVectorKNN:
-					s.recordVectorShadow(shadowMode, repo, cwd, turnID, authored, state, options, rules, selection)
+					picks[shadowMode] = s.recordVectorShadow(shadowMode, repo, cwd, turnID, authored, state, options, rules, selection)
 				case packShadowVectorPull:
 					if state.Turn == 1 {
 						s.recordVectorPull(session, repo, cwd, authored, rules)
 					}
 				case packShadowVectorEdit:
 				default:
-					s.recordPackShadow(authored, repo, cwd, turnID, state, options, rules, query, selection, hints, shadowMode)
+					picks[shadowMode] = s.recordPackShadow(authored, repo, cwd, turnID, state, options, rules, query, selection, hints, shadowMode)
 				}
+			}
+			if signals != nil {
+				s.logIntentPrompt(repo, session, authored, previousReply(), signals, picks)
 			}
 		}
 	}

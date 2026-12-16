@@ -205,18 +205,18 @@ func (s *Store) writeIntentNeighbours(key string, prompts []loggedPrompt, labels
 
 // recordVectorShadow measures what a prompt-time vector arm would send
 // beside what the live mode sent.
-func (s *Store) recordVectorShadow(arm, repo, cwd, turnID, prompt string, state sessionState, options selectionOptions, rules []rule, live Selection) {
+func (s *Store) recordVectorShadow(arm, repo, cwd, turnID, prompt string, state sessionState, options selectionOptions, rules []rule, live Selection) []string {
 	start := time.Now()
 	if rules == nil {
 		current, err := s.loadCurrent()
 		if err != nil || current == nil {
-			return
+			return nil
 		}
 		rules = s.reachableRules(current.Rules.rules, cwd)
 	}
 	query := vectors.Encode(prompt)
 	if query == nil {
-		return
+		return nil
 	}
 	fields := map[string]any{"live_mode": options.packMode, "shadow_mode": arm, "control": false, "turn": state.Turn, "context_epoch": state.Epoch, "selection_evaluated": true}
 	var picked []rule
@@ -226,7 +226,7 @@ func (s *Store) recordVectorShadow(arm, repo, cwd, turnID, prompt string, state 
 	case packShadowVectorKNN:
 		picked = s.vectorKNNPick(repo, query, state, options, rules, fields)
 	default:
-		return
+		return nil
 	}
 	shadow := explainedSelection(picked, 0, prompt, nil)
 	livePack, liveRefs, _ := shadowRefs(live, options.placed)
@@ -246,6 +246,7 @@ func (s *Store) recordVectorShadow(arm, repo, cwd, turnID, prompt string, state 
 		fields["turn_id"] = telemetry.HashSession(turnID)
 	}
 	telemetry.Record("pack_shadow", fields)
+	return shadow.RuleIDs
 }
 
 // vectorPushPick is the rules closest to the prompt above the threshold,

@@ -78,6 +78,8 @@ type intentModelCounts struct {
 	Waiting    int `json:"waiting"` // prompts still unlabelled, other hosts' included
 	Trained    int `json:"trained"`
 	Adopted    int `json:"adopted"`
+	Judged     int `json:"judged"`
+	JudgeCalls int `json:"judge_calls"`
 }
 
 var intentLabelLine = regexp.MustCompile(`\{[^{}]*\}`)
@@ -168,6 +170,11 @@ type intentModelGrowth struct {
 	unlabellable bool
 	emptyDir     string
 	run          intentModelRun
+	// judges holds the hosts whose prompts the rule judge can take this
+	// run, and judgeLeft the prompts it may still judge.
+	judges    map[string]bool
+	judgeLeft int
+	rules     map[string]rule
 }
 
 // intentLabelHosts are the hosts with a labeller, in the order they label.
@@ -188,12 +195,12 @@ func intentLabellerArgv(host string) []string {
 func (s *Store) intentModelJobLocked(ctx context.Context, runner maintenanceRunner) map[string]any {
 	start := time.Now()
 	now := s.config.Clock()
-	growth := &intentModelGrowth{store: s, runner: runner, global: loadGlobalIntentLayer(), now: now, labellers: map[string]bool{}, callsLeft: intentLabelMaxBatches,
+	growth := &intentModelGrowth{store: s, runner: runner, global: loadGlobalIntentLayer(), now: now, labellers: map[string]bool{}, callsLeft: intentLabelMaxBatches, judges: map[string]bool{}, judgeLeft: ruleJudgeDailyLimit,
 		run: intentModelRun{At: now.UTC().Format(time.RFC3339), LocalDate: now.Local().Format("2006-01-02"), Outcome: "success"}}
 	installed := false
 	for _, host := range intentLabelHosts {
 		if _, err := maintenanceAdviserLookPath(host); err == nil {
-			growth.labellers[host], installed = true, true
+			growth.labellers[host], growth.judges[host], installed = true, true, true
 		}
 	}
 	empty, err := os.MkdirTemp("", "hunkyard-intent-label-")
@@ -254,6 +261,9 @@ func (g *intentModelGrowth) growProject(ctx context.Context, key string, project
 		return err
 	}
 	s.writeIntentNeighbours(key, prompts, labels)
+	if err := g.judgeRules(ctx, key, prompts); err != nil {
+		return err
+	}
 	g.run.Counts.Waiting += len(prompts) - len(labels)
 	project["labelled"] = len(labels)
 	check, err := s.retrainIntentProject(key, g.global, prompts, labels, g.now)

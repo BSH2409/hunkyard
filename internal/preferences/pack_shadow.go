@@ -9,7 +9,9 @@ import (
 
 const maxShadowRuleRefs = 20
 
-func (s *Store) recordPackShadow(authored, repo, cwd, turnID string, state sessionState, options selectionOptions, rules []rule, query string, live Selection, liveHints packHintDecision, mode string) {
+// recordPackShadow measures a pack delivery arm and returns the rule IDs
+// it would have sent.
+func (s *Store) recordPackShadow(authored, repo, cwd, turnID string, state sessionState, options selectionOptions, rules []rule, query string, live Selection, liveHints packHintDecision, mode string) []string {
 	start := time.Now()
 	shadow := live
 	hints := liveHints
@@ -65,4 +67,5 @@ func (s *Store) recordPackShadow(authored, repo, cwd, turnID string, state sessi
 		fields["turn_id"] = telemetry.HashSession(turnID)
 	}
 	telemetry.Record("pack_shadow", fields)
+	return shadow.RuleIDs
 }

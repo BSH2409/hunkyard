@@ -29,6 +29,9 @@ type loggedPrompt struct {
 	Prompt  string         `json:"prompt"`
 	Reply   string         `json:"reply,omitempty"` // the end of the agent's previous reply
 	Signals *promptSignals `json:"signals,omitempty"`
+	// Picks are the rule IDs each prompt arm would have sent, live delivery
+	// under ruleJudgeLiveArm, for the rule judge.
+	Picks map[string][]string `json:"picks,omitempty"`
 }
 
 // promptLabel is the request type a labeller gave a logged prompt.
@@ -60,12 +63,12 @@ func (s *Store) withIntentProjectLock(key string, fn func() error) error {
 
 // logIntentPrompt appends the prompt to its project's log, and records the
 // project's repository the first time.
-func (s *Store) logIntentPrompt(repo, session, prompt, reply string, signals *promptSignals) {
+func (s *Store) logIntentPrompt(repo, session, prompt, reply string, signals *promptSignals, picks map[string][]string) {
 	filtered := sanitize(prompt)
 	if !filtered.Accepted || filtered.Excerpt == "" {
 		return
 	}
-	entry := loggedPrompt{ID: randomID(), At: s.config.Clock().UTC().Format(time.RFC3339), Session: telemetry.HashSession(session), Host: s.hostKind, Prompt: filtered.Excerpt, Signals: signals}
+	entry := loggedPrompt{ID: randomID(), At: s.config.Clock().UTC().Format(time.RFC3339), Session: telemetry.HashSession(session), Host: s.hostKind, Prompt: filtered.Excerpt, Signals: signals, Picks: picks}
 	if len(reply) > replyOfferWindow {
 		reply = reply[len(reply)-replyOfferWindow:]
 	}

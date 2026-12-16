@@ -132,12 +132,12 @@ func requestTypeSelection(rules []rule, kind, repo string) []rule {
 // the arm: keyword patterns for intent, keyword patterns and the learned
 // layers for intent-model. Unlike the keyword arms it runs on trivial
 // prompts too, since a go-ahead can carry an action.
-func (s *Store) recordRequestTypeShadow(arm, repo, cwd, turnID, prompt, reply string, state sessionState, options selectionOptions, rules []rule, live Selection) {
+func (s *Store) recordRequestTypeShadow(arm, repo, cwd, turnID, prompt, reply string, state sessionState, options selectionOptions, rules []rule, live Selection) []string {
 	start := time.Now()
 	if rules == nil {
 		current, err := s.loadCurrent()
 		if err != nil || current == nil {
-			return
+			return nil
 		}
 		rules = s.reachableRules(current.Rules.rules, cwd)
 	}
@@ -192,4 +192,5 @@ func (s *Store) recordRequestTypeShadow(arm, repo, cwd, turnID, prompt, reply st
 		fields["turn_id"] = telemetry.HashSession(turnID)
 	}
 	telemetry.Record("pack_shadow", fields)
+	return shadow.RuleIDs
 }
