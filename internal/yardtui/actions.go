@@ -36,6 +36,15 @@ type action struct {
 	single          bool
 }
 
+// needsGrades refuses the compliance filter and the useful sort while no
+// rule has grades, unless one of them is already on.
+func needsGrades(m Model) string {
+	if m.compliance != 0 || m.byUseful || slices.ContainsFunc(m.inventory.Rules, func(rule preferences.InventoryRule) bool { return rule.Graded != nil }) {
+		return ""
+	}
+	return "No rule has been graded yet."
+}
+
 var (
 	conflictOnly  = []string{"conflict"}
 	duplicateOnly = []string{"duplicate"}
@@ -267,6 +276,31 @@ var actions = []action{
 		labels: func(m Model) (string, string) { return "layer", "Layer: " + layerName(m.layerFilter) },
 		run: func(m Model) (Model, *Effect) {
 			m.layerFilter, m.ruleCursor = nextOption(append([]string{""}, m.layersInUse()...), m.layerFilter), 0
+			return m, nil
+		},
+	},
+	{
+		key: "C", on: rulesOnly, hint: "compliance", menu: "Compliance", cycles: true,
+		refusal: needsGrades,
+		labels: func(m Model) (string, string) {
+			return "compliance", "Compliance: " + complianceFilters[m.compliance].name
+		},
+		run: func(m Model) (Model, *Effect) {
+			m.compliance, m.ruleCursor = (m.compliance+1)%len(complianceFilters), 0
+			return m, nil
+		},
+	},
+	{
+		key: "U", on: rulesOnly, hint: "sort by useful", menu: "Sort by useful", cycles: true,
+		refusal: needsGrades,
+		labels: func(m Model) (string, string) {
+			if m.byUseful {
+				return "sort scope", "Sort: by useful"
+			}
+			return "sort useful", "Sort: by scope"
+		},
+		run: func(m Model) (Model, *Effect) {
+			m.byUseful, m.ruleCursor = !m.byUseful, 0
 			return m, nil
 		},
 	},

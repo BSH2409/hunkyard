@@ -303,7 +303,7 @@ func TestViewAdviserPicker(t *testing.T) {
 				m.autoPolishTip = autoPolishTip
 				return m
 			}(), keys: keys("?"),
-			want: []string{"auto polish: off", "Tip: auto polish is off.", "preferences_maintenance.polish.auto"}, sizes: [][2]int{{120, 38}},
+			want: []string{"auto polish: off", "Tip: auto polish is off.", "preferences_maintenance.polish.auto"}, sizes: [][2]int{{120, 39}},
 		},
 		{
 			name: "help without the tip", model: withAutoPolish(pickerModel(sonnetMedium, "claude"), "off"), keys: keys("?"),

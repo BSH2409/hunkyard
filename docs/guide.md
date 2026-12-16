@@ -381,7 +381,7 @@ hunkyard preferences pack grade --limit 10 --json
 hunkyard preferences pack scores --json
 ```
 
-Configured automatic maintenance also grades up to 10 queued edits per run, including runs with no new observations. Rule details in the terminal and Claude sidebar Yards show the graded evidence and the base rank by language. An individual edit can change the ordering when a pack rule’s code signals match.
+Configured automatic maintenance also grades up to 10 queued edits per run, including runs with no new observations. Rule details in the terminal and Claude sidebar Yards show the graded evidence and the base rank by language. In the terminal Yard, each rule row has a five-cell bar for how often grading found it useful, and its status in its own colour. A rule that at least 3 graded edits held in context gets a compliance figure in its detail: the share of those edits that followed it. Its row turns amber below 80% and rose below 50%, so the rules that edits keep breaking stand out. An individual edit can change the ordering when a pack rule’s code signals match.
 
 #### How a pack presents itself
 
@@ -475,6 +475,7 @@ Every action is reachable three ways: its key, the actions menu, or the mouse. `
 | Rules | `n` | new rule by hand: directive, scope (global or a repository, the scope filter's preselected), surfaces |
 | Rules | `z` | mute a pack rule, or unmute it |
 | Rules | `t` `o` `f` `b` `L` `/` | filter by status, scope, surface, pack, layer; search |
+| Rules | `C` `U` | filter by compliance (needs attention, followed, ungraded); sort each scope by usefulness |
 | Rules | `P` | polish the rules of the scope shown with a model (see below) |
 | Anywhere | enter | open the actions menu |
 | Packs | `d` | disable the selected pack, or enable it |

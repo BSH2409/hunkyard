@@ -3,7 +3,6 @@ package preferences
 import (
 	"cmp"
 	"encoding/json"
-	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -30,6 +29,7 @@ type RuleGrades struct {
 	Useful    float64    `json:"useful"`
 	NotUseful float64    `json:"not_useful"`
 	Ignored   float64    `json:"ignored"`
+	Followed  float64    `json:"followed"`
 	Ranks     []RuleRank `json:"ranks,omitempty"`
 }
 
@@ -38,13 +38,18 @@ type RuleRank struct {
 	Score    float64 `json:"score"`
 }
 
-// String is the evidence as the Yards show it.
-func (g RuleGrades) String() string {
-	text := fmt.Sprintf("mattered %.3g · did not %.3g", g.Useful, g.NotUseful)
-	if g.Ignored > 0 {
-		text += fmt.Sprintf(" · ignored %.3g", g.Ignored)
+// complianceMinimum is how many graded edits with the rule in context it
+// takes before its compliance means anything.
+const complianceMinimum = 3
+
+// Compliance is the share of graded edits holding the rule that followed
+// it, and the number of those edits; ok is false below complianceMinimum.
+func (g RuleGrades) Compliance() (share float64, edits int, ok bool) {
+	edits = int(g.Followed + g.Ignored)
+	if edits < complianceMinimum {
+		return 0, edits, false
 	}
-	return text
+	return g.Followed / (g.Followed + g.Ignored), edits, true
 }
 
 // grades sums the rule's evidence, or is nil when it has none.
@@ -56,7 +61,8 @@ func (scores ruleScores) grades(id string, placements map[string]packPlacement, 
 	placement, placed := placements[id]
 	for _, bucket := range slices.Sorted(maps.Keys(scores[id])) {
 		score := scores[id][bucket]
-		total.Useful, total.NotUseful, total.Ignored = total.Useful+score.Useful, total.NotUseful+score.NotUseful, total.Ignored+score.Ignored
+		total.Useful, total.NotUseful = total.Useful+score.Useful, total.NotUseful+score.NotUseful
+		total.Ignored, total.Followed = total.Ignored+score.Ignored, total.Followed+score.Followed
 		if placed && (placement.file.Tier == "" || placement.file.Tier == packTierEdit) {
 			language := bucket
 			if bucket == anyBucket {

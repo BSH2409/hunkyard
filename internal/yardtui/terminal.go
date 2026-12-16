@@ -203,6 +203,9 @@ func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struc
 	}
 	s.model = NewModel(s.inventory)
 	s.model.color = color
+	if color {
+		s.model.tints = tintsFor(os.LookupEnv)
+	}
 	if label, err := c.AdviserLabel(); err != nil {
 		s.model.adviserProblem = err.Error()
 	} else {

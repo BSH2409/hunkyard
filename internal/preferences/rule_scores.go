@@ -46,6 +46,7 @@ type ruleScore struct {
 	Useful    float64 `json:"useful"`
 	NotUseful float64 `json:"not_useful"`
 	Ignored   float64 `json:"ignored,omitempty"`
+	Followed  float64 `json:"followed,omitempty"`
 	UpdatedAt string  `json:"updated_at"`
 }
 
@@ -135,6 +136,7 @@ func (scores ruleScores) record(bucket string, outcomes map[string]string, now t
 			score.Ignored++
 		case outcomeFollowed:
 			score.Useful += 0.5
+			score.Followed++
 		default:
 			continue
 		}

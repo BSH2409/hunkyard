@@ -283,3 +283,19 @@ func TestGradingPromptShowsNearbyCodeForStyleRules(t *testing.T) {
 		t.Fatalf("prompt = %q", prompt)
 	}
 }
+
+func TestComplianceCountsFollowedAgainstIgnoredEdits(t *testing.T) {
+	scores := ruleScores{}
+	for _, bucket := range []string{"go", "ruby", anyBucket} {
+		scores.record(bucket, map[string]string{"rule": outcomeFollowed}, packNow)
+	}
+	scores.record("go", map[string]string{"rule": outcomeIgnored}, packNow)
+	grades := scores.grades("rule", nil, packNow)
+	share, edits, ok := grades.Compliance()
+	if !ok || edits != 4 || share != 0.75 {
+		t.Fatalf("compliance = %.2f over %d edits (ok %v), want 0.75 over 4; grades %+v", share, edits, ok, grades)
+	}
+	if _, edits, ok := (RuleGrades{Followed: 1, Ignored: 1}).Compliance(); ok || edits != 2 {
+		t.Fatalf("two graded edits gave a compliance (edits %d, ok %v)", edits, ok)
+	}
+}

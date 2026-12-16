@@ -25,7 +25,15 @@ const (
 
 type field struct{ label, value, attr string }
 
-var statusAttrs = map[string]string{"core": ansiBold, "candidate": ansiYellow, "dormant": ansiYellow, "conflicted": ansiRed, "retired": ansiDim, "merged": ansiDim}
+var statusAttrs = map[string]string{
+	"core":       ansiBold + ansiMagenta,
+	"active":     ansiGreen,
+	"candidate":  ansiYellow,
+	"dormant":    ansiDim + ansiYellow,
+	"conflicted": ansiRed,
+	"retired":    ansiDim,
+	"merged":     ansiDim,
+}
 
 // layout places the regions: the list on the left (or on top) and the
 // detail area, which holds a rule's detail or the open form.
@@ -142,6 +150,8 @@ func (m Model) filterSummary(room int) line {
 		m.filterSpan(fmt.Sprintf("%q", m.search), true, "/"),
 		m.filterSpan("pack "+m.packName(m.packFilter), true, "b"),
 		m.filterSpan("layer "+layerName(m.layerFilter), true, "L"),
+		m.filterSpan("compliance "+complianceFilters[m.compliance].name, true, "C"),
+		m.filterSpan("sort useful", true, "U"),
 	}
 	if visible == total {
 		parts[0].text = ""
@@ -154,6 +164,12 @@ func (m Model) filterSummary(room int) line {
 	}
 	if m.layerFilter == "" {
 		parts[6].text = ""
+	}
+	if m.compliance == 0 {
+		parts[7].text = ""
+	}
+	if !m.byUseful {
+		parts[8].text = ""
 	}
 	joined := func() line {
 		summary := line{}
@@ -168,7 +184,7 @@ func (m Model) filterSummary(room int) line {
 		}
 		return summary
 	}
-	for _, drop := range []int{0, 3, 6, 5, 1, 2, 4} {
+	for _, drop := range []int{0, 3, 8, 6, 5, 7, 1, 2, 4} {
 		if lineWidth(joined()) <= room {
 			break
 		}
@@ -236,6 +252,9 @@ func (m Model) activeFilters() []string {
 	if m.layerFilter != "" {
 		active = append(active, "layer "+layerName(m.layerFilter))
 	}
+	if m.compliance != 0 {
+		active = append(active, "compliance "+complianceFilters[m.compliance].name)
+	}
 	if m.search != "" {
 		active = append(active, fmt.Sprintf("search %q", m.search))
 	}
@@ -260,8 +279,9 @@ func labelledRule(width int, label string) string {
 // group header, which the cursor, the page keys, the wheel and clicks pass
 // over.
 type listEntry struct {
-	ln    line
-	index int // the item's index into the suggestions or visibleRules(); -1 on a group header
+	ln         line
+	index      int // the item's index into the suggestions or visibleRules(); -1 on a group header
+	compliance compliance
 }
 
 // listEntries is every list row, the cursor's row, and what an empty list
@@ -271,28 +291,35 @@ func (m Model) listEntries(width int) (entries []listEntry, cursor int, empty []
 	switch m.tab {
 	case tabInbox:
 		for i, suggestion := range m.inventory.Suggestions {
-			entries = append(entries, listEntry{m.inboxRow(suggestion), i})
+			entries = append(entries, listEntry{ln: m.inboxRow(suggestion), index: i})
 		}
 		return entries, m.inboxCursor, []line{plain(" Inbox clear."), dim(" 2 browses the rules.")}
 	case tabPacks:
 		for i, pack := range m.inventory.Packs {
-			entries = append(entries, listEntry{packRow(pack), i})
+			entries = append(entries, listEntry{ln: packRow(pack), index: i})
 		}
 		return entries, m.packCursor, []line{plain(" No packs installed."), dim(" Install one with: hunkyard preferences pack install SOURCE")}
 	}
 	visible := m.visibleRules()
 	for i, rule := range visible {
 		if i == 0 || scopeOf(rule) != scopeOf(visible[i-1]) {
-			entries = append(entries, listEntry{groupHeader(visible[i:], width), -1})
+			entries = append(entries, listEntry{ln: groupHeader(visible[i:], width), index: -1})
 		}
 		if i == m.ruleCursor {
 			cursor = len(entries)
 		}
 		status := statusTag(rule)
-		entries = append(entries, listEntry{line{
+		directive := span{text: collapsed(rule.Directive)}
+		if !isLive(rule) {
+			directive.attr = ansiDim
+		}
+		entries = append(entries, listEntry{ln: line{
 			{text: status, attr: statusAttrs[status]},
-			{text: strings.Repeat(" ", max(1, statusWidth+1-textWidth(status))) + collapsed(rule.Directive)},
-		}, i})
+			{text: strings.Repeat(" ", max(1, statusWidth+1-textWidth(status)))},
+			usefulBar(usefulCount(rule.Graded)),
+			{text: " "},
+			directive,
+		}, index: i, compliance: gradedCompliance(rule.Graded)})
 	}
 	if len(m.inventory.Rules) == 0 {
 		return entries, cursor, []line{dim(" No rules yet")}
@@ -407,8 +434,11 @@ func (m Model) listArea(entries []listEntry, cursor int, empty []line, width, ro
 		}
 		row := pad(slices.Concat(clickable(line{cursorCell}, target), clickable(line{marker}, markTarget), clickable(entry.ln, target)), width)
 		row[len(row)-1].click = target
-		if i == cursor {
+		switch tint := m.tints.of(entry.compliance); {
+		case i == cursor:
 			row = styled(row, ansiReverse)
+		case tint != "":
+			row = styled(row, tint)
 		}
 		lines = append(lines, row)
 	}
@@ -506,17 +536,6 @@ func ruleDetail(rule preferences.InventoryRule, width int) []line {
 		}
 	}
 	return lines
-}
-
-func gradingFields(graded *preferences.RuleGrades) []field {
-	if graded == nil {
-		return nil
-	}
-	fields := []field{{"graded", graded.String(), ""}}
-	for _, rank := range graded.Ranks {
-		fields = append(fields, field{"base rank", fmt.Sprintf("%s %.3f", rank.Language, rank.Score), ""})
-	}
-	return fields
 }
 
 func plural(count int, noun string) string {

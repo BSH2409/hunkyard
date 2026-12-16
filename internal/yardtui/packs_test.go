@@ -125,7 +125,7 @@ func TestPackMenuStaysVisibleAfterEnter(t *testing.T) {
 func TestPackRuleDetailAndMenu(t *testing.T) {
 	m, _ := press(NewModel(packInventory()), keys("2 j j j j j j"))
 	screen := strings.Join(plainScreen(m.View(140, 34)), "\n")
-	for _, want := range []string{"graded    mattered 3.5 · did not 2 · ignored 1", "base rank go 0.687", "layer     team pack", "not sent  a personal rule hides it", "🧱 Backend", "z mute"} {
+	for _, want := range []string{"ignored   1 edit broke it while it was in context", "useful    ▮▮▯▯▯ 4 times", "unhelpful 2 times", "base rank go 0.687", "layer     team pack", "not sent  a personal rule hides it", "🧱 Backend", "z mute"} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("pack rule detail lacks %q:\n%s", want, screen)
 		}

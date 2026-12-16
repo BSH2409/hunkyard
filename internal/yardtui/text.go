@@ -15,12 +15,15 @@ const (
 	ansiDim     = "\033[2m"
 	ansiReverse = "\033[7m"
 	ansiRed     = "\033[31m"
+	ansiGreen   = "\033[32m"
 	ansiYellow  = "\033[33m"
+	ansiBlue    = "\033[34m"
+	ansiMagenta = "\033[35m"
 	ansiCyan    = "\033[36m"
 	ansiReset   = "\033[0m"
 )
 
-var withoutColor = strings.NewReplacer(ansiRed, "", ansiYellow, "", ansiCyan, "")
+var withoutColor = strings.NewReplacer(ansiRed, "", ansiGreen, "", ansiYellow, "", ansiBlue, "", ansiMagenta, "", ansiCyan, "")
 
 // span is text drawn with one attribute, and what a click on it means; a
 // line is one screen row.

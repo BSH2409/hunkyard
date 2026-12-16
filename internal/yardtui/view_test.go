@@ -423,7 +423,11 @@ func TestViewColor(t *testing.T) {
 		always  []string // present with colour on and off
 	}{
 		{"inbox kinds", keys("1 end"), []string{ansiRed + "CONFLICT", ansiYellow + "DUPLICATE", ansiCyan + "PENDING"}, []string{ansiDim + ansiReverse + "STALE 31d", ansiBold + "a" + ansiReset}},
-		{"rule statuses", keys("2 j"), []string{ansiYellow + "candidate", ansiYellow + ansiReverse + "dormant", ansiRed + "conflicted"}, []string{ansiBold + "core"}},
+		{
+			"rule statuses", keys("2 j"),
+			[]string{ansiYellow + "candidate", ansiDim + ansiYellow + ansiReverse + "dormant", ansiRed + "conflicted", ansiBold + ansiMagenta + "core", ansiGreen + "active"},
+			[]string{ansiDim + "▯▯▯▯▯"},
+		},
 		{"retired rules", keys("2 t t t t"), nil, []string{ansiDim + ansiReverse + "retired", ansiDim + "merged"}},
 		{"counter within the limit", keys("2 e"), nil, []string{ansiDim + "19/240"}},
 		{"counter past the limit", slices.Concat(keys("2 e"), typed(strings.Repeat(" word", 50))), []string{ansiRed + "269/240"}, []string{"269/240"}},
@@ -520,7 +524,7 @@ func TestViewShows(t *testing.T) {
 			wantNot: []string{"third example"},
 		},
 		{name: "imported rule detail", keys: keys("2 j j j j j j"), want: []string{"status    active, imported"}, wantNot: []string{"guards", "conflicts"}},
-		{name: "rules list rows", keys: keys("2 space"), want: []string{"❯ * candidate  Directive of r-cand", "    active     Directive of r-active"}, wantNot: []string{"global       Directive"}},
+		{name: "rules list rows", keys: keys("2 space"), want: []string{"❯ * candidate  ▯▯▯▯▯ Directive of r-cand", "    active     ▯▯▯▯▯ Directive of r-active"}, wantNot: []string{"global       Directive"}},
 		{name: "retired and merged tags", keys: keys("2 t t t t"), want: []string{"retired", "merged"}},
 		{name: "stale age", inventory: &stale, want: []string{"STALE 87d  milo         Directive of r-cand"}},
 		{name: "conflict detail marks the member", keys: keys("1 tab"), want: []string{"▸ Directive of r-conf2", "  Directive of r-conf1", "  global · conflicted"}},
@@ -824,16 +828,16 @@ func TestViewGroupsRulesByScope(t *testing.T) {
 			name: "global first, then repositories by name",
 			keys: keys("2"),
 			want: []string{
-				"── global · 3 ", "❯   active     Directive of g1", "    active     Directive of g2", "    active     Directive of g3",
-				"── milo · 2 ", "    active     Directive of m1", "    active     Directive of m2",
-				"── orion · 1 ", "    active     Directive of o1",
+				"── global · 3 ", "❯   active     ▯▯▯▯▯ Directive of g1", "    active     ▯▯▯▯▯ Directive of g2", "    active     ▯▯▯▯▯ Directive of g3",
+				"── milo · 2 ", "    active     ▯▯▯▯▯ Directive of m1", "    active     ▯▯▯▯▯ Directive of m2",
+				"── orion · 1 ", "    active     ▯▯▯▯▯ Directive of o1",
 			},
 		},
-		{name: "a scope filter shows one group under its header", keys: keys("2 o o"), want: []string{"── milo · 2 ", "❯   active     Directive of m1", "    active     Directive of m2"}},
+		{name: "a scope filter shows one group under its header", keys: keys("2 o o"), want: []string{"── milo · 2 ", "❯   active     ▯▯▯▯▯ Directive of m1", "    active     ▯▯▯▯▯ Directive of m2"}},
 		{
 			name: "a search counts the rules it leaves",
 			keys: slices.Concat(keys("2 /"), typed("2"), keys("enter")),
-			want: []string{"── global · 1 ", "❯   active     Directive of g2", "── milo · 1 ", "    active     Directive of m2"},
+			want: []string{"── global · 1 ", "❯   active     ▯▯▯▯▯ Directive of g2", "── milo · 1 ", "    active     ▯▯▯▯▯ Directive of m2"},
 		},
 	}
 	for _, tc := range tests {

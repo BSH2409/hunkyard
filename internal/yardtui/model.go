@@ -1,6 +1,7 @@
 package yardtui
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -87,6 +88,8 @@ type Model struct {
 	surfaceFilter string
 	packFilter    string // a pack's name, or "" for every rule
 	layerFilter   string // a selection layer, or "" for every one
+	compliance    int    // index into complianceFilters
+	byUseful      bool   // sort each scope's rules by how often they were useful
 	search        string
 	selections    [tabCount]selection // each tab's marks
 	batch         batchRun
@@ -96,6 +99,7 @@ type Model struct {
 	showMenu      bool // the actions menu is open in the detail pane
 	menuCursor    int  // index into menuItems()
 	color         bool // draw colours; set once from the environment by Run
+	tints         rowTints
 	resolve       resolveRun
 	// adviserLabel names the model CLI auto resolve runs; adviserProblem,
 	// when set, says why there is none. adviser is the one auto resolve
@@ -242,7 +246,10 @@ func (m Model) visibleRules() []preferences.InventoryRule {
 		}
 	}
 	slices.SortStableFunc(visible, func(a, b preferences.InventoryRule) int {
-		return strings.Compare(groupKey(scopeOf(a)), groupKey(scopeOf(b)))
+		if order := strings.Compare(groupKey(scopeOf(a)), groupKey(scopeOf(b))); order != 0 || !m.byUseful {
+			return order
+		}
+		return cmp.Compare(usefulCount(b.Graded), usefulCount(a.Graded))
 	})
 	return visible
 }
@@ -259,6 +266,7 @@ func groupKey(s scope) string {
 func (m Model) isVisible(rule preferences.InventoryRule) bool {
 	query := strings.ToLower(m.search)
 	return statusFilters[m.statusFilter].matches(rule) &&
+		complianceFilters[m.compliance].matches(gradedCompliance(rule.Graded)) &&
 		(m.scopeFilter == "" || m.scopeFilter == "global" && rule.ScopeKind == "global" || rule.ScopeKind == "repository" && rule.RepoKey == m.scopeFilter) &&
 		(m.surfaceFilter == "" || slices.Contains(rule.Surfaces, m.surfaceFilter)) &&
 		(m.packFilter == "" || rule.Pack == m.packFilter) &&
