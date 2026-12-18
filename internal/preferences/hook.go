@@ -380,10 +380,13 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 					if state.Turn == 1 {
 						s.recordVectorPull(session, repo, cwd, authored, rules)
 					}
-				case packShadowVectorEdit:
+				case packShadowVectorEdit, packShadowRerank:
 				default:
 					picks[shadowMode] = s.recordPackShadow(authored, repo, cwd, turnID, state, options, rules, query, selection, hints, shadowMode)
 				}
+			}
+			if slices.Contains(shadowModes, packShadowRerank) {
+				picks[packShadowRerank] = s.recordRerankShadow(turnID, state, options, rules, selection, picks)
 			}
 			if signals != nil {
 				s.logIntentPrompt(repo, session, authored, previousReply(), signals, picks)

@@ -163,7 +163,7 @@ var PreferencesDeliveryModes = []string{"classic", "ranked"}
 // PreferencesPackDeliveryModes are the values preferences_pack_delivery accepts.
 var PreferencesPackDeliveryModes = []string{"pull", "push", "intent", "intent-model"}
 
-var PreferencesPackShadowModes = []string{"pull", "push", "intent", "intent-model", "edit", "vector-push", "vector-knn", "vector-edit", "vector-pull"}
+var PreferencesPackShadowModes = []string{"pull", "push", "intent", "intent-model", "edit", "vector-push", "vector-knn", "vector-edit", "vector-pull", "rerank"}
 
 // DefaultIdlePauseMinutes is the idle time before a review pauses when
 // idle_pause_minutes is unset.

@@ -69,15 +69,16 @@ func (r intentModelRun) retryPending(now time.Time) bool {
 }
 
 type intentModelCounts struct {
-	Projects   int `json:"projects"`
-	Pruned     int `json:"pruned"`
-	Labelled   int `json:"labelled"`
-	LabelCalls int `json:"label_calls"`
-	Waiting    int `json:"waiting"`
-	Trained    int `json:"trained"`
-	Adopted    int `json:"adopted"`
-	Judged     int `json:"judged"`
-	JudgeCalls int `json:"judge_calls"`
+	Projects    int `json:"projects"`
+	Pruned      int `json:"pruned"`
+	Labelled    int `json:"labelled"`
+	LabelCalls  int `json:"label_calls"`
+	Waiting     int `json:"waiting"`
+	Trained     int `json:"trained"`
+	Adopted     int `json:"adopted"`
+	Judged      int `json:"judged"`
+	JudgeCalls  int `json:"judge_calls"`
+	RerankPairs int `json:"rerank_pairs"`
 }
 
 var intentLabelLine = regexp.MustCompile(`\{[^{}]*\}`)
@@ -224,6 +225,7 @@ func (s *Store) intentModelJobLocked(ctx context.Context, runner maintenanceRunn
 		projects = append(projects, project)
 		s.recordIntentProject(project)
 	}
+	growth.trainRerank()
 	if growth.unlabellable && growth.run.Outcome == "success" && !installed {
 		growth.run.Outcome, growth.run.ErrorClass = "skipped", "no_labeller"
 	}
