@@ -32,8 +32,9 @@ func TestAutoPolishRetriesSoonAfterGoingOfflineOrSleeping(t *testing.T) {
 		wantNext  string
 		wantRetry bool
 	}{
-		{"the CLI cannot reach its service", errors.New("exit status 1: getaddrinfo ENOTFOUND api.anthropic.com"), false, "offline", "2026-08-20T09:30:00Z", true},
-		{"the machine slept during the call", errors.New("exit status 1: stream closed"), true, "suspended", "2026-08-20T09:30:00Z", true},
+		{"the CLI cannot reach its service", errors.New("exit status 1: getaddrinfo ENOTFOUND api.anthropic.com"), false, "offline", "2026-08-20T10:30:00Z", true},
+		{"the machine slept during the call", errors.New("exit status 1: stream closed"), true, "suspended", "2026-08-20T10:30:00Z", true},
+		{"a login failure the machine slept through", errors.New("exit status 1: 401 Unauthorized"), true, "auth_failed", "2026-08-21T09:00:00Z", false},
 		{"an ordinary failure", errors.New("exit status 1: stream closed"), false, "command_failed", "2026-08-21T09:00:00Z", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -44,13 +45,18 @@ func TestAutoPolishRetriesSoonAfterGoingOfflineOrSleeping(t *testing.T) {
 			calls := 0
 			fakeAdvice(t, func(context.Context, []string, []string, string, []byte) (io.Reader, func() error, error) {
 				calls++
+				*now = now.Add(time.Hour)
 				return strings.NewReader(""), func() error { return tc.exit }, nil
 			})
 			report := s.runAutoPolish(context.Background(), polishOn, claudeSet, autoPolishRequest{})
 			if report["status"] != "failed" || report["error_class"] != tc.wantClass || report["next_polish_at"] != tc.wantNext {
 				t.Fatalf("report %v", report)
 			}
-			*now = now.Add(jobRetryDelay)
+			*now = now.Add(jobRetryDelay - time.Minute)
+			if early := s.runAutoPolish(context.Background(), polishOn, claudeSet, autoPolishRequest{}); calls != 1 {
+				t.Fatalf("retried before %v had passed since the failure: %v", jobRetryDelay, early)
+			}
+			*now = now.Add(time.Minute)
 			again := s.runAutoPolish(context.Background(), polishOn, claudeSet, autoPolishRequest{})
 			if retried := calls == 2; retried != tc.wantRetry {
 				t.Fatalf("retried after %v: %v (%v)", jobRetryDelay, retried, again)
@@ -90,6 +96,7 @@ func TestAutomaticMaintenanceNamesOfflineAndSleepFailures(t *testing.T) {
 		{"no network before the run", false, false, "", "skipped", "", 0},
 		{"the CLI cannot reach its service", true, false, "API Error: Connection error.", "failed", "offline", 1},
 		{"the machine slept during the call", true, true, "", "failed", "suspended", 1},
+		{"a login failure the machine slept through", true, true, "401 Unauthorized", "failed", "auth_failed", 1},
 		{"an ordinary failure", true, false, "something broke", "failed", "command_failed", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

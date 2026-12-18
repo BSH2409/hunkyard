@@ -127,7 +127,7 @@ func (s *Store) autoPolishLocked(ctx context.Context, setting config.AutoPolish,
 	run.ChangedSince, run.OwnChanges = now.Format(time.RFC3339), s.updateStamps(touched)
 	failure = machineFailure(failure, start)
 	if retryableFailure(failure) {
-		run.NextPolishAt = now.Add(jobRetryDelay).Format(time.RFC3339)
+		run.NextPolishAt = s.config.Clock().UTC().Add(jobRetryDelay).Format(time.RFC3339)
 	}
 	if failure != "" {
 		if len(touched) > 0 || run.Counts.Left > 0 {

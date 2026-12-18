@@ -183,15 +183,15 @@ func (s *Store) runAutomaticMaintenance(ctx context.Context, p config.Preference
 			timedOut := errors.Is(runCtx.Err(), context.DeadlineExceeded)
 			cancel()
 			switch {
+			case err != nil && !timedOut && (authFailure.MatchString(err.Error()) || authFailure.Match(output)):
+				fail("auth_failed")
+				return nil //nolint:nilerr // The failure is recorded as a maintenance outcome, not returned.
 			case (timedOut || err != nil) && sleptSince(start):
 				fail(errorSuspended)
 				return nil
 			case timedOut:
 				fail("timeout")
 				return nil
-			case err != nil && (authFailure.MatchString(err.Error()) || authFailure.Match(output)):
-				fail("auth_failed")
-				return nil //nolint:nilerr // The failure is recorded as a maintenance outcome, not returned.
 			case err != nil && (offlineFailure.MatchString(err.Error()) || offlineFailure.Match(output)):
 				fail(errorOffline)
 				return nil //nolint:nilerr // The failure is recorded as a maintenance outcome, not returned.

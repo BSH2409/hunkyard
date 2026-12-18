@@ -56,9 +56,10 @@ var sleptSince = func(start time.Time) bool {
 }
 
 // machineFailure is failure, or suspended when the machine slept during
-// the run that failed.
+// a run that timed out or whose CLI failed. A failure with a definite
+// cause, such as a login, keeps its class.
 func machineFailure(failure string, start time.Time) string {
-	if failure != "" && failure != "cancelled" && sleptSince(start) {
+	if (failure == "timeout" || failure == "command_failed") && sleptSince(start) {
 		return errorSuspended
 	}
 	return failure
