@@ -24,6 +24,7 @@ type loggedPrompt struct {
 	Host    string              `json:"host"`
 	Prompt  string              `json:"prompt"`
 	Reply   string              `json:"reply,omitempty"`
+	Kind    string              `json:"kind,omitempty"`
 	Signals *promptSignals      `json:"signals,omitempty"`
 	Picks   map[string][]string `json:"picks,omitempty"`
 }
@@ -50,12 +51,12 @@ func (s *Store) withIntentProjectLock(key string, fn func() error) error {
 	return withFileLock(s.intentProjectPath(key, ".lock"), false, fn)
 }
 
-func (s *Store) logIntentPrompt(repo, session, prompt, reply string, signals *promptSignals, picks map[string][]string) {
+func (s *Store) logIntentPrompt(repo, session, prompt, reply, kind string, signals *promptSignals, picks map[string][]string) {
 	filtered := sanitize(prompt)
 	if !filtered.Accepted || filtered.Excerpt == "" {
 		return
 	}
-	entry := loggedPrompt{ID: randomID(), At: s.config.Clock().UTC().Format(time.RFC3339), Session: telemetry.HashSession(session), Host: s.hostKind, Prompt: filtered.Excerpt, Signals: signals, Picks: picks}
+	entry := loggedPrompt{ID: randomID(), At: s.config.Clock().UTC().Format(time.RFC3339), Session: telemetry.HashSession(session), Host: s.hostKind, Prompt: filtered.Excerpt, Kind: kind, Signals: signals, Picks: picks}
 	if len(reply) > replyOfferWindow {
 		reply = reply[len(reply)-replyOfferWindow:]
 	}

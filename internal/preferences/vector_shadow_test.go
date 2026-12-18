@@ -119,8 +119,8 @@ func TestVectorKNNShadowReadsTheTypeOfTheNearestLabelledPrompts(t *testing.T) {
 	key := intentProjectKey(repo)
 	var labels []promptLabel
 	for i := range 15 {
-		s.logIntentPrompt(repo, "seed", fmt.Sprintf("review this pull request for bugs and risky changes %d", i), "", nil, nil)
-		s.logIntentPrompt(repo, "seed", fmt.Sprintf("restart the sync workers on the production server %d", i), "", nil, nil)
+		s.logIntentPrompt(repo, "seed", fmt.Sprintf("review this pull request for bugs and risky changes %d", i), "", "", nil, nil)
+		s.logIntentPrompt(repo, "seed", fmt.Sprintf("restart the sync workers on the production server %d", i), "", "", nil, nil)
 	}
 	for _, p := range readJSONLines[loggedPrompt](s.intentProjectPath(key, "prompts.jsonl")) {
 		intent := "operate"

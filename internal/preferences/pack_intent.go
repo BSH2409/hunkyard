@@ -139,14 +139,14 @@ func (s *Store) pickByRequestType(arm, repo, cwd, prompt, reply string, rules []
 
 // Unlike the keyword arms this runs on trivial prompts too: a go-ahead can
 // carry an action.
-func (s *Store) recordRequestTypeShadow(arm, repo, cwd, turnID, prompt, reply string, state sessionState, options selectionOptions, rules []rule, live Selection) []string {
+func (s *Store) recordRequestTypeShadow(arm, repo, cwd, turnID, prompt, reply string, state sessionState, options selectionOptions, rules []rule, live Selection) (picked []string, kind string) {
 	start := time.Now()
 	pick := s.pickByRequestType(arm, repo, cwd, prompt, reply, rules)
-	kind, source, projectLayer, picked := pick.kind, pick.source, pick.projectLayer, pick.rules
+	kind, source, projectLayer, chosen := pick.kind, pick.source, pick.projectLayer, pick.rules
 	if options.held != nil {
-		picked = absentRules(picked, state)
+		chosen = absentRules(chosen, state)
 	}
-	shadow := explainedSelection(picked, 0, prompt, nil)
+	shadow := explainedSelection(chosen, 0, prompt, nil)
 	refs := func(selection Selection) (int, []string) {
 		var out []string
 		count := 0
@@ -186,5 +186,5 @@ func (s *Store) recordRequestTypeShadow(arm, repo, cwd, turnID, prompt, reply st
 		fields["turn_id"] = telemetry.HashSession(turnID)
 	}
 	telemetry.Record("pack_shadow", fields)
-	return shadow.RuleIDs
+	return shadow.RuleIDs, kind
 }

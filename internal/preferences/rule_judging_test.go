@@ -80,11 +80,11 @@ func TestRuleJudgeScoresTheUnionOfPicksWithoutNamingArms(t *testing.T) {
 	predicate, backup := ids[predicateRule], ids[backupRule]
 	repo := "/work/ops"
 	s.hostKind = "claude"
-	s.logIntentPrompt(repo, "session", "check the nightly backup", "", nil, map[string][]string{ruleJudgeLiveArm: {predicate}, packShadowVectorPush: {backup, predicate}, packShadowIntent: nil})
-	s.logIntentPrompt(repo, "session", "a prompt nobody picked a rule for", "", nil, map[string][]string{ruleJudgeLiveArm: nil})
-	s.logIntentPrompt(repo, "session", "a prompt logged before picks were kept", "", nil, nil)
+	s.logIntentPrompt(repo, "session", "check the nightly backup", "", "", nil, map[string][]string{ruleJudgeLiveArm: {predicate}, packShadowVectorPush: {backup, predicate}, packShadowIntent: nil})
+	s.logIntentPrompt(repo, "session", "a prompt nobody picked a rule for", "", "", nil, map[string][]string{ruleJudgeLiveArm: nil})
+	s.logIntentPrompt(repo, "session", "a prompt logged before picks were kept", "", "", nil, nil)
 	s.hostKind = "codex"
-	s.logIntentPrompt(repo, "session", "a codex prompt about the backup", "", nil, map[string][]string{ruleJudgeLiveArm: {backup}})
+	s.logIntentPrompt(repo, "session", "a codex prompt about the backup", "", "", nil, map[string][]string{ruleJudgeLiveArm: {backup}})
 	var seen []string
 	global := config.Config{PreferencesPackShadow: []string{packShadowIntentModel}}
 	report := s.runIntentModelJob(context.Background(), global, true, judgeRunner(t, &seen))
@@ -141,7 +141,7 @@ func TestRuleJudgeStopsAtTheRunLimit(t *testing.T) {
 	backup := storeRuleIDs(t, s)[backupRule]
 	for project := range 2 {
 		for i := range ruleJudgeRunLimit/2 + 3 {
-			s.logIntentPrompt(fmt.Sprintf("/work/project-%d", project), "session", fmt.Sprintf("check the backup %d", i), "", nil, map[string][]string{ruleJudgeLiveArm: {backup}})
+			s.logIntentPrompt(fmt.Sprintf("/work/project-%d", project), "session", fmt.Sprintf("check the backup %d", i), "", "", nil, map[string][]string{ruleJudgeLiveArm: {backup}})
 		}
 	}
 	var seen []string
@@ -187,7 +187,7 @@ func TestRuleJudgementsFollowThePromptPrune(t *testing.T) {
 	s := testStore(t)
 	s.hostKind = "claude"
 	key := intentProjectKey("/work/ops")
-	s.logIntentPrompt("/work/ops", "session", "check the backup", "", nil, nil)
+	s.logIntentPrompt("/work/ops", "session", "check the backup", "", "", nil, nil)
 	if err := writeJSONLines(s.intentProjectPath(key, "rule_labels.jsonl"), []ruleJudgement{{ID: "gone", Judged: []string{"r1"}, Relevant: []string{}}}); err != nil {
 		t.Fatal(err)
 	}

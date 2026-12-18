@@ -364,16 +364,17 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		if selectionErr == nil && authored != "" {
 			picks := map[string][]string{ruleJudgeLiveArm: selection.RuleIDs}
 			var signals *promptSignals
+			modelKind := ""
 			for _, shadowMode := range shadowModes {
 				switch shadowMode {
 				case packShadowEdit:
 				case packShadowIntent:
-					picks[shadowMode] = s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, rules, selection)
+					picks[shadowMode], _ = s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, rules, selection)
 				case packShadowIntentModel:
 					turn := turnSignals(s.transcriptTail(payload), session, authored, cwd, s.config.Clock())
 					turn.Turn = state.Turn
 					signals = &turn
-					picks[shadowMode] = s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, rules, selection)
+					picks[shadowMode], modelKind = s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, rules, selection)
 				case packShadowVectorPush, packShadowVectorKNN:
 					picks[shadowMode] = s.recordVectorShadow(shadowMode, repo, cwd, turnID, authored, state, options, rules, selection)
 				case packShadowVectorPull:
@@ -386,10 +387,10 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 				}
 			}
 			if slices.Contains(shadowModes, packShadowRerank) {
-				picks[packShadowRerank] = s.recordRerankShadow(turnID, state, options, rules, selection, picks)
+				picks[packShadowRerank] = s.recordRerankShadow(turnID, modelKind, state, options, rules, selection, picks)
 			}
 			if signals != nil {
-				s.logIntentPrompt(repo, session, authored, previousReply(), signals, picks)
+				s.logIntentPrompt(repo, session, authored, previousReply(), modelKind, signals, picks)
 			}
 		}
 	}

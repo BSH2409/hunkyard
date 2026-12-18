@@ -13,13 +13,12 @@ import (
 
 // packShadowRerank keeps the rules the other arms picked for a prompt
 // whose learned chance of being relevant reaches rerankThreshold. It
-// learns from the rule judge's verdicts: how often each rule was relevant
-// when an arm offered it, and how often a rule was relevant given which
-// arms offered it.
+// learns from the rule judge's verdicts: how often a rule was relevant
+// given which arms offered it, how often each rule was relevant, and how
+// often it was relevant to prompts of intent-model's request type.
 const packShadowRerank = "rerank"
 
-// rerankArms are the arms whose picks the re-ranker scores. Their order
-// fixes the vote key.
+// The order of rerankArms fixes the vote key.
 var rerankArms = []string{ruleJudgeLiveArm, packShadowIntent, packShadowIntentModel, packPromptPush, packShadowVectorPush, packShadowVectorKNN}
 
 // rerankThreshold and rerankLimit were chosen by cross-validating over
@@ -29,11 +28,13 @@ const (
 	rerankLimit     = 6
 )
 
-// A rule seen fewer times is pulled towards the rate of its vote pattern
-// by this many pseudo-observations, and a vote pattern towards one half.
+// Each rate is pulled towards the one before it by this many
+// pseudo-observations: a vote pattern towards one half, a rule towards
+// its vote pattern, a rule within a request type towards the rule.
 const (
-	rerankRulePrior = 2
 	rerankVotePrior = 2
+	rerankRulePrior = 2
+	rerankKindPrior = 2
 )
 
 type rerankModel struct {
@@ -42,10 +43,11 @@ type rerankModel struct {
 	Pairs     int               `json:"pairs"`
 	Votes     map[string][2]int `json:"votes"`
 	Rules     map[string][2]int `json:"rules"`
+	Kinds     map[string][2]int `json:"kinds"`
 }
 
-// rerankVotes is the vote key of id: the arms that picked it, in
-// rerankArms order.
+func rerankKindKey(id, kind string) string { return id + " " + kind }
+
 func rerankVotes(picks map[string][]string, id string) string {
 	var voters []string
 	for _, arm := range rerankArms {
@@ -65,22 +67,26 @@ func rerankCandidates(picks map[string][]string) []string {
 	return slices.Compact(ids)
 }
 
-func (m *rerankModel) score(picks map[string][]string, id string) float64 {
-	votes := m.Votes[rerankVotes(picks, id)]
-	voteRate := (float64(votes[0]) + 0.5*rerankVotePrior) / (float64(votes[1]) + rerankVotePrior)
-	seen := m.Rules[id]
-	return (float64(seen[0]) + voteRate*rerankRulePrior) / (float64(seen[1]) + rerankRulePrior)
+func (m *rerankModel) score(picks map[string][]string, id, kind string) float64 {
+	shrunk := func(counts [2]int, prior, weight float64) float64 {
+		return (float64(counts[0]) + prior*weight) / (float64(counts[1]) + weight)
+	}
+	rate := shrunk(m.Votes[rerankVotes(picks, id)], 0.5, rerankVotePrior)
+	rate = shrunk(m.Rules[id], rate, rerankRulePrior)
+	if kind != "" {
+		rate = shrunk(m.Kinds[rerankKindKey(id, kind)], rate, rerankKindPrior)
+	}
+	return rate
 }
 
-// pick is the candidates scoring at least rerankThreshold, best first.
-func (m *rerankModel) pick(picks map[string][]string) []string {
+func (m *rerankModel) pick(picks map[string][]string, kind string) []string {
 	type scored struct {
 		id    string
 		score float64
 	}
 	var kept []scored
 	for _, id := range rerankCandidates(picks) {
-		if score := m.score(picks, id); score >= rerankThreshold {
+		if score := m.score(picks, id, kind); score >= rerankThreshold {
 			kept = append(kept, scored{id, score})
 		}
 	}
@@ -92,10 +98,8 @@ func (m *rerankModel) pick(picks map[string][]string) []string {
 	return ids
 }
 
-// trainRerankModel counts, over every judged prompt, each candidate's
-// verdict by rule and by vote pattern.
 func trainRerankModel(prompts []loggedPrompt, judgements map[string]ruleJudgement, now time.Time) rerankModel {
-	model := rerankModel{TrainedAt: now.UTC().Format(time.RFC3339), Votes: map[string][2]int{}, Rules: map[string][2]int{}}
+	model := rerankModel{TrainedAt: now.UTC().Format(time.RFC3339), Votes: map[string][2]int{}, Rules: map[string][2]int{}, Kinds: map[string][2]int{}}
 	for _, prompt := range prompts {
 		judgement, ok := judgements[prompt.ID]
 		if !ok {
@@ -107,9 +111,14 @@ func trainRerankModel(prompts []loggedPrompt, judgements map[string]ruleJudgemen
 			if slices.Contains(judgement.Relevant, id) {
 				relevant = 1
 			}
-			votes, seen := model.Votes[rerankVotes(prompt.Picks, id)], model.Rules[id]
-			model.Votes[rerankVotes(prompt.Picks, id)] = [2]int{votes[0] + relevant, votes[1] + 1}
-			model.Rules[id] = [2]int{seen[0] + relevant, seen[1] + 1}
+			count := func(counts map[string][2]int, key string) {
+				counts[key] = [2]int{counts[key][0] + relevant, counts[key][1] + 1}
+			}
+			count(model.Votes, rerankVotes(prompt.Picks, id))
+			count(model.Rules, id)
+			if prompt.Kind != "" {
+				count(model.Kinds, rerankKindKey(id, prompt.Kind))
+			}
 			model.Pairs++
 		}
 	}
@@ -128,7 +137,6 @@ func (s *Store) loadRerankModel() *rerankModel {
 	return &model
 }
 
-// trainRerank retrains the re-ranker on every project's judged prompts.
 // A model it cannot save fails the run.
 func (g *intentModelGrowth) trainRerank() {
 	s := g.store
@@ -140,7 +148,13 @@ func (g *intentModelGrowth) trainRerank() {
 			continue
 		}
 		key := entry.Name()
-		prompts = append(prompts, readJSONLines[loggedPrompt](s.intentProjectPath(key, "prompts.jsonl"))...)
+		project, _ := s.loadIntentProjectLayer(key)
+		for _, prompt := range readJSONLines[loggedPrompt](s.intentProjectPath(key, "prompts.jsonl")) {
+			if prompt.Kind == "" {
+				prompt.Kind, _ = predictRequestType(loadGlobalIntentLayer(), project, prompt.Prompt, prompt.Reply)
+			}
+			prompts = append(prompts, prompt)
+		}
 		for _, j := range readJSONLines[ruleJudgement](s.intentProjectPath(key, "rule_labels.jsonl")) {
 			judgements[j.ID] = j
 		}
@@ -159,9 +173,7 @@ func (g *intentModelGrowth) trainRerank() {
 	}
 }
 
-// recordRerankShadow scores the other arms' picks for this prompt and
-// records what the re-ranker would send.
-func (s *Store) recordRerankShadow(turnID string, state sessionState, options selectionOptions, rules []rule, live Selection, picks map[string][]string) []string {
+func (s *Store) recordRerankShadow(turnID, kind string, state sessionState, options selectionOptions, rules []rule, live Selection, picks map[string][]string) []string {
 	start := time.Now()
 	model := s.loadRerankModel()
 	if model == nil {
@@ -172,7 +184,7 @@ func (s *Store) recordRerankShadow(turnID string, state sessionState, options se
 		byID[textField(r["id"])] = r
 	}
 	var picked []rule
-	for _, id := range model.pick(picks) {
+	for _, id := range model.pick(picks, kind) {
 		if r, ok := byID[id]; ok {
 			picked = append(picked, r)
 		}
@@ -189,7 +201,7 @@ func (s *Store) recordRerankShadow(turnID string, state sessionState, options se
 	fields := map[string]any{
 		"live_mode": options.packMode, "shadow_mode": packShadowRerank, "control": false,
 		"turn": state.Turn, "context_epoch": state.Epoch, "selection_evaluated": true,
-		"candidates": len(rerankCandidates(picks)), "model_pairs": model.Pairs,
+		"candidates": len(rerankCandidates(picks)), "model_pairs": model.Pairs, "request_type": kind,
 		"duration_ms":      telemetry.Since(start),
 		"live_rule_tokens": live.EstimatedTokens, "shadow_rule_tokens": shadow.EstimatedTokens,
 		"live_pack_rules": livePack, "shadow_pack_rules": shadowPack,

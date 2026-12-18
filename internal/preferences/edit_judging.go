@@ -15,7 +15,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
-// editJudgeExcerptRunes bounds how much of an edit the judge reads.
 const editJudgeExcerptRunes = 1500
 
 const editJudgeInstructions = `You judge which coding rules apply to a code edit a coding agent made. For each item you get the file path, its language, the edited text, and numbered candidate rules.
@@ -26,9 +25,6 @@ A rule applies when it governs what this edit writes: the edited text contains o
 # Items
 `
 
-// loggedEdit is an edit and the rules each edit-time arm picked for it.
-// Kept on this machine only; the text passes the captured-feedback
-// privacy filter.
 type loggedEdit struct {
 	ID       string              `json:"id"`
 	At       string              `json:"at"`
@@ -64,9 +60,6 @@ func (s *Store) logShadowEdit(repo, session, path, language, text string, picks 
 	})
 }
 
-// judgeEdits drops edits past the prompt retention, then judges the
-// candidate rules of each edit not yet judged, within the run's judge
-// budget.
 func (g *intentModelGrowth) judgeEdits(ctx context.Context, key string) error {
 	s := g.store
 	var edits []loggedEdit
@@ -115,8 +108,6 @@ func (g *intentModelGrowth) judgeEdits(ctx context.Context, key string) error {
 	return writeJSONLines(s.intentProjectPath(key, "edit_rule_labels.jsonl"), judgements)
 }
 
-// editJudgeItems groups the unjudged edits by host with their candidate
-// rules, the union of every arm's picks.
 func (g *intentModelGrowth) editJudgeItems(edits []loggedEdit, judged map[string]bool) (map[string][]ruleJudgeItem, map[string]loggedEdit) {
 	waiting, byID := map[string][]ruleJudgeItem{}, map[string]loggedEdit{}
 	for _, edit := range edits {
