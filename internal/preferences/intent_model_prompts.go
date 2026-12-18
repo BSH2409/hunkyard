@@ -1,7 +1,6 @@
 package preferences
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -60,7 +59,7 @@ func (s *Store) logIntentPrompt(repo, cwd, session, prompt, reply, kind string, 
 	}
 	entry := loggedPrompt{ID: randomID(), At: s.config.Clock().UTC().Format(time.RFC3339), Session: telemetry.HashSession(session), Host: s.hostKind, Prompt: filtered.Excerpt, Kind: kind, Signals: signals, Picks: picks}
 	if topicDemandChosen(entry.ID) {
-		entry.TopicScope = &topicScope{Packs: s.loadPackRegistry().promptPacksInScope(repo, cwd)}
+		entry.TopicScope = &topicScope{Topics: s.loadPackRegistry().promptTopicsInScope(repo, cwd)}
 	}
 	if len(reply) > replyOfferWindow {
 		reply = reply[len(reply)-replyOfferWindow:]
@@ -94,11 +93,9 @@ func readJSONLines[T any](name string) []T {
 		return nil
 	}
 	var out []T
-	scanner := bufio.NewScanner(bytes.NewReader(data))
-	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
-	for scanner.Scan() {
+	for line := range bytes.Lines(data) {
 		var value T
-		if json.Unmarshal(scanner.Bytes(), &value) == nil {
+		if json.Unmarshal(line, &value) == nil {
 			out = append(out, value)
 		}
 	}

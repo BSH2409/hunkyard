@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -41,7 +42,20 @@ type workingPlace struct {
 	remote string // host/owner/name of origin, or ""
 }
 
+// A hook process asks for its working place several times; the git and
+// ssh lookups behind it run once per directory.
+var workingPlaces sync.Map
+
 func workingPlaceFor(cwd string) workingPlace {
+	if place, ok := workingPlaces.Load(cwd); ok {
+		return place.(workingPlace)
+	}
+	place := lookUpWorkingPlace(cwd)
+	workingPlaces.Store(cwd, place)
+	return place
+}
+
+func lookUpWorkingPlace(cwd string) workingPlace {
 	dir := cwd
 	if top := strings.TrimSpace(gitOutput(cwd, "rev-parse", "--show-toplevel")); top != "" {
 		dir = top

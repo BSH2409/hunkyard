@@ -171,6 +171,7 @@ func TestParseRuleJudgements(t *testing.T) {
 		{name: "first answer wins", output: `{"id":"P002","relevant":["R1"]}{"id":"P002","relevant":[]}`, want: map[string][]string{"b": {"r3"}}},
 		{name: "a missing list is no answer", output: `{"id":"P001"}`, want: map[string][]string{}},
 		{name: "an unknown prompt is ignored", output: `{"id":"P009","relevant":["R1"]}`, want: map[string][]string{}},
+		{name: "an id with trailing text is ignored", output: `{"id":"P001garbage","relevant":["R1"]}`, want: map[string][]string{}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

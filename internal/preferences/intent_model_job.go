@@ -185,13 +185,19 @@ type intentModelGrowth struct {
 
 var intentLabelHosts = []string{"claude", "codex"}
 
-// fail keeps a failure that may be the machine going offline or asleep
-// over a later one that is not, so the run still retries.
+// fail keeps the run's first failure unless a later one is likelier to be
+// the machine going offline or asleep, so the run still retries.
 func (g *intentModelGrowth) fail(class string) {
-	mayRetry := func(class string) bool {
-		return class == errorOffline || class == "timeout" || class == "command_failed"
+	retryRank := func(class string) int {
+		switch class {
+		case errorOffline:
+			return 2
+		case "timeout", "command_failed":
+			return 1
+		}
+		return 0
 	}
-	if g.run.Outcome == "failed" && mayRetry(g.run.ErrorClass) && !mayRetry(class) {
+	if g.run.Outcome == "failed" && retryRank(class) <= retryRank(g.run.ErrorClass) {
 		return
 	}
 	g.run.Outcome, g.run.ErrorClass = "failed", class
