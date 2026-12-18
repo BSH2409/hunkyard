@@ -70,14 +70,7 @@ func (s *Store) packIndex(repo, cwd string) string {
 		if entry.packScopeBlock(repo, place) != "" {
 			continue
 		}
-		topics := []string{}
-		for _, file := range entry.Files {
-			if file.Tier == packTierPrompt && slices.ContainsFunc(file.Rules, func(id string) bool {
-				return !slices.Contains(entry.Muted, id)
-			}) {
-				topics = append(topics, strings.TrimSuffix(strings.TrimPrefix(file.Name, "reference/"), ".md"))
-			}
-		}
+		topics := entry.promptTopics()
 		if len(topics) == 0 {
 			continue
 		}
@@ -87,6 +80,18 @@ func (s *Store) packIndex(repo, cwd string) string {
 		return ""
 	}
 	return "Rule packs to consult before planning or changing code in their area. When your work touches one, read its rules first with `" + s.packShowCommand("NAME [--topic TOPIC]") + "`:\n" + strings.Join(lines, "\n") + "\n"
+}
+
+func (entry packEntry) promptTopics() []string {
+	topics := []string{}
+	for _, file := range entry.Files {
+		if file.Tier == packTierPrompt && slices.ContainsFunc(file.Rules, func(id string) bool {
+			return !slices.Contains(entry.Muted, id)
+		}) {
+			topics = append(topics, strings.TrimSuffix(strings.TrimPrefix(file.Name, "reference/"), ".md"))
+		}
+	}
+	return topics
 }
 
 func (s *Store) packShowCommand(target string) string {
