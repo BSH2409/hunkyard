@@ -57,7 +57,15 @@ type intentModelRun struct {
 	Slot       string            `json:"slot"`
 	Outcome    string            `json:"outcome"`
 	ErrorClass string            `json:"error_class,omitempty"`
+	RetryAt    string            `json:"retry_at,omitempty"`
 	Counts     intentModelCounts `json:"counts"`
+}
+
+// retryPending is whether a run that went offline or slept is still
+// waiting out its retry delay.
+func (r intentModelRun) retryPending(now time.Time) bool {
+	retry, err := time.Parse(time.RFC3339, r.RetryAt)
+	return err == nil && now.Before(retry)
 }
 
 type intentModelCounts struct {
@@ -102,7 +110,8 @@ func halfDaySlot(t time.Time) string {
 }
 
 func (s *Store) intentModelJobDue(global config.Config) bool {
-	return intentModelOn(global) && s.lastIntentModelRun().Slot != halfDaySlot(s.config.Clock())
+	run, now := s.lastIntentModelRun(), s.config.Clock()
+	return intentModelOn(global) && run.Slot != halfDaySlot(now) && !run.retryPending(now)
 }
 
 func (s *Store) intentModelTiming() jobTiming {
@@ -116,6 +125,9 @@ func (s *Store) intentModelTiming() jobTiming {
 	switch {
 	case s.jobRunning(JobIntentModel):
 		timing.State, timing.Next = timingRunning, "running"
+	case run.retryPending(now):
+		retry, _ := time.Parse(time.RFC3339, run.RetryAt)
+		timing.State, timing.Next, timing.At = timingScheduled, inHours(retry.Sub(now)), run.RetryAt
 	case run.Slot != halfDaySlot(now):
 		timing.State, timing.Next = timingDue, "due now"
 	default:
@@ -135,6 +147,9 @@ func (s *Store) runIntentModelJob(ctx context.Context, global config.Config, for
 	}
 	if !force && !s.intentModelJobDue(global) {
 		return map[string]any{"status": "already_complete"}
+	}
+	if !networkUp() {
+		return map[string]any{"status": "skipped", "reason": errorOffline}
 	}
 	var report map[string]any
 	err := s.withAutoLock(JobIntentModel, func() error {
@@ -213,6 +228,12 @@ func (s *Store) intentModelJobLocked(ctx context.Context, runner maintenanceRunn
 		growth.run.Outcome, growth.run.ErrorClass = "skipped", "no_labeller"
 	}
 	run := growth.run
+	if run.Outcome == "failed" {
+		run.ErrorClass = machineFailure(run.ErrorClass, start)
+	}
+	if retryableFailure(run.ErrorClass) {
+		run.Slot, run.RetryAt = "", s.config.Clock().Add(jobRetryDelay).UTC().Format(time.RFC3339)
+	}
 	if encoded, err := json.Marshal(run); err == nil && ensureDirectory(s.dataPath("intent-model")) == nil {
 		_ = atomicReplace(s.dataPath("intent-model", "run.json"), append(encoded, '\n'))
 	}
@@ -353,6 +374,8 @@ func labellerFailure(timedOut bool, err error, output []byte) string {
 		return "timeout"
 	case err != nil && (authFailure.MatchString(err.Error()) || authFailure.Match(output)):
 		return "auth_failed"
+	case err != nil && (offlineFailure.MatchString(err.Error()) || offlineFailure.Match(output)):
+		return errorOffline
 	case err != nil:
 		return "command_failed"
 	}

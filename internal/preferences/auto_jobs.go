@@ -113,7 +113,7 @@ func (s *Store) runAutoJobs(ctx context.Context, request autoJobRequest) (map[st
 }
 
 func finishedCleanly(status any) bool {
-	return slices.Contains([]any{"success", "no_work", "already_complete"}, status)
+	return slices.Contains([]any{"success", "no_work", "already_complete", "skipped"}, status)
 }
 
 func (s *Store) startAutoJobsIfDue(current *generation, global config.Config) {

@@ -349,9 +349,20 @@ func filterStrings(values []string, keep func(string) bool) []string {
 const maintenanceGradingLimit = 75
 
 // gradingDue holds grading to one run in each half day, whatever triggers
-// the auto jobs.
+// the auto jobs. A run that went offline or slept leaves no slot, and the
+// next run waits until its retry_at.
 func (s *Store) gradingDue() bool {
-	return len(s.loadGradingQueue()) > 0 && textField(readJSONFile(s.dataPath("grading-run.json"))["slot"]) != halfDaySlot(s.config.Clock())
+	run, now := readJSONFile(s.dataPath("grading-run.json")), s.config.Clock()
+	if retry, err := time.Parse(time.RFC3339, textField(run["retry_at"])); err == nil && now.Before(retry) {
+		return false
+	}
+	return len(s.loadGradingQueue()) > 0 && textField(run["slot"]) != halfDaySlot(now)
+}
+
+func (s *Store) saveGradingRun(run map[string]string) {
+	if encoded, err := json.Marshal(run); err == nil {
+		_ = atomicReplace(s.dataPath("grading-run.json"), encoded)
+	}
 }
 
 // gradeWaitingSamples grades queued edits once each half day, or now when
@@ -361,13 +372,18 @@ func (s *Store) gradeWaitingSamples(ctx context.Context, adviser config.Preferen
 	if len(s.loadGradingQueue()) == 0 || !force && !s.gradingDue() {
 		return nil
 	}
-	now := s.config.Clock()
-	if run, err := json.Marshal(map[string]string{"slot": halfDaySlot(now), "at": now.UTC().Format(time.RFC3339)}); err == nil {
-		_ = atomicReplace(s.dataPath("grading-run.json"), run)
+	if !networkUp() {
+		return map[string]any{"status": "skipped", "reason": errorOffline}
 	}
+	start, now := time.Now(), s.config.Clock()
+	s.saveGradingRun(map[string]string{"slot": halfDaySlot(now), "at": now.UTC().Format(time.RFC3339)})
 	result, err := s.grade(ctx, adviser, maintenanceGradingLimit)
 	if err != nil {
-		return map[string]any{"status": "failed", "error": err.Error()}
+		class := machineFailure(autoPolishErrorClass(ctx, err), start)
+		if retryableFailure(class) {
+			s.saveGradingRun(map[string]string{"at": now.UTC().Format(time.RFC3339), "retry_at": s.config.Clock().Add(jobRetryDelay).UTC().Format(time.RFC3339)})
+		}
+		return map[string]any{"status": "failed", "error_class": class, "error": err.Error()}
 	}
 	return result
 }

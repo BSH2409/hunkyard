@@ -383,6 +383,7 @@ func TestAutoPolishErrorClasses(t *testing.T) {
 	}{
 		{context.Background(), &CurationError{Code: "adviser_timeout"}, "timeout"},
 		{context.Background(), &CurationError{Code: "not_logged_in"}, "auth_failed"},
+		{context.Background(), &CurationError{Code: "adviser_offline"}, "offline"},
 		{context.Background(), &CurationError{Code: "adviser_failed"}, "command_failed"},
 		{context.Background(), &CurationError{Code: "no_decision"}, "invalid_output"},
 		{context.Background(), &CurationError{Code: "no_adviser"}, "no_adviser"},
