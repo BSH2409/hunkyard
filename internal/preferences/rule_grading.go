@@ -313,6 +313,9 @@ func (s *Store) gradeWaitingSamples(ctx context.Context, adviser config.Preferen
 	if len(s.loadGradingQueue()) == 0 {
 		return nil
 	}
+	if !networkUp() {
+		return map[string]any{"status": "skipped", "reason": errorOffline}
+	}
 	result, err := s.grade(ctx, adviser, maintenanceGradingLimit)
 	if err != nil {
 		return map[string]any{"status": "failed", "error": err.Error()}

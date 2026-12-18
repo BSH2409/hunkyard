@@ -38,6 +38,8 @@ describe('tailOf', () => {
     ['idle maintenance', NOTHING_TO_DO, 'polish in 2d'],
     ['nothing on', QUIET, ''],
     ['a failed maintenance run', { ...WAITING, maintenance: { state: 'due', next: 'due now', failed: 'auth_failed' } }, 'maint failed · polish in 2d'],
+    ['an offline maintenance run', { ...WAITING, maintenance: { state: 'due', next: 'due now', failed: 'offline' } }, 'maint retrying · polish in 2d'],
+    ['a polish run the machine slept through', { ...WAITING, polish: { state: 'due', next: 'due now', failed: 'suspended' } }, 'maint in 9h · polish retrying'],
     ['polish running', { ...WAITING, polish: { state: 'running', next: 'running', failed: 'timeout' } }, 'maint in 9h · polish running'],
   ]
   for (const [name, schedule, tail] of cases) {

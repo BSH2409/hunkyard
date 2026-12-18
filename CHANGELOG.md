@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.2.5 — 2026-12-18
+
+- Automatic maintenance, auto polish and grading wait for a network connection instead of failing while the machine wakes up or the network is down, and run at the next session start or hourly job once it is back.
+- A run that cannot reach the model's service fails as `offline`, and one interrupted by the machine sleeping fails as `suspended`. Auto polish tries either again after 30 minutes instead of the next day, and the status line shows `retrying`.
+
 ## v2.2.4 — 2026-12-15
 
 - The Preference Yard aligns its divider around emoji and wide text, wraps fields on narrow screens, and keeps action menus visible in short terminals.
