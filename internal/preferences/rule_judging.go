@@ -57,7 +57,7 @@ func (g *intentModelGrowth) judgeRules(ctx context.Context, key string, prompts 
 		items := waiting[host]
 		for start := 0; start < len(items) && g.judges[host] && g.judgeLeft > 0; start += ruleJudgeBatch {
 			batch := items[start:min(start+ruleJudgeBatch, len(items), start+g.judgeLeft)]
-			got, class := g.judgeBatch(ctx, host, batch)
+			got, class := g.judgeBatch(ctx, host, batch, ruleJudgePrompt(batch))
 			judgements = append(judgements, got...)
 			if class != "" {
 				g.judges[host], g.run.Outcome, g.run.ErrorClass = false, "failed", class
@@ -109,12 +109,12 @@ func (g *intentModelGrowth) ruleByID() map[string]rule {
 	return g.rules
 }
 
-func (g *intentModelGrowth) judgeBatch(ctx context.Context, host string, batch []ruleJudgeItem) ([]ruleJudgement, string) {
+func (g *intentModelGrowth) judgeBatch(ctx context.Context, host string, batch []ruleJudgeItem, prompt []byte) ([]ruleJudgement, string) {
 	g.judgeLeft -= len(batch)
 	g.run.Counts.JudgeCalls++
 	runCtx, cancel := context.WithTimeout(ctx, intentLabelTimeout)
 	defer cancel()
-	output, err := g.runner(runCtx, intentLabellerArgv(host), maintenanceChildEnv(os.Environ()), g.emptyDir, ruleJudgePrompt(batch))
+	output, err := g.runner(runCtx, intentLabellerArgv(host), maintenanceChildEnv(os.Environ()), g.emptyDir, prompt)
 	if class := labellerFailure(errors.Is(runCtx.Err(), context.DeadlineExceeded), err, output); class != "" {
 		return nil, class
 	}

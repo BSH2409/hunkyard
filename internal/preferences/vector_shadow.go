@@ -291,20 +291,21 @@ func vectorEditPool(rules []rule, placed map[string]packPlacement, repo string, 
 }
 
 // Capped at the live edit limit so the arms compare at the same size.
-func (s *Store) recordVectorEditShadow(rules, selected []rule, placed map[string]packPlacement, files []editedFile, surfaces []string, cwd, repo, language, editText string, held func(rule) bool) {
+func (s *Store) recordVectorEditShadow(rules, selected []rule, placed map[string]packPlacement, files []editedFile, surfaces []string, cwd, repo, language, editText string, held func(rule) bool) []string {
 	start := time.Now()
 	query := vectors.Encode(editText)
 	if query == nil {
-		return
+		return nil
 	}
 	pool := vectorEditPool(rules, placed, repo, append(repositoryLanguages(cwd), surfaces...), held)
 	scored := rankByVector(pool, s.ruleVectors(pool), query)
-	var picked []string
+	var picked, pickedIDs []string
 	for _, c := range scored {
 		if len(picked) == editRuleLimit || c.cosine < vectorEditThreshold {
 			break
 		}
 		picked = append(picked, digest(textField(c.rule["id"]))[:12])
+		pickedIDs = append(pickedIDs, textField(c.rule["id"]))
 	}
 	live := []string{}
 	for _, r := range selected {
@@ -322,6 +323,7 @@ func (s *Store) recordVectorEditShadow(rules, selected []rule, placed map[string
 		"live_rule_refs": live, "shadow_rule_refs": picked, "vector_candidates": vectorCandidates(scored),
 		"threshold": vectorEditThreshold, "limit": editRuleLimit, "duration_ms": telemetry.Since(start),
 	})
+	return pickedIDs
 }
 
 const vectorPullRetention = 7 * 24 * time.Hour

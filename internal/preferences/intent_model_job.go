@@ -79,6 +79,7 @@ type intentModelCounts struct {
 	Judged      int `json:"judged"`
 	JudgeCalls  int `json:"judge_calls"`
 	RerankPairs int `json:"rerank_pairs"`
+	EditsJudged int `json:"edits_judged"`
 }
 
 var intentLabelLine = regexp.MustCompile(`\{[^{}]*\}`)
@@ -268,6 +269,9 @@ func (g *intentModelGrowth) growProject(ctx context.Context, key string, project
 	}
 	s.writeIntentNeighbours(key, prompts, labels)
 	if err := g.judgeRules(ctx, key, prompts); err != nil {
+		return err
+	}
+	if err := g.judgeEdits(ctx, key); err != nil {
 		return err
 	}
 	g.run.Counts.Waiting += len(prompts) - len(labels)

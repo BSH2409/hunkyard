@@ -201,7 +201,7 @@ func shadowEditRules(candidates []rule, placed map[string]packPlacement, name, c
 	return kept[:min(len(kept), slots)], gated
 }
 
-func recordEditShadow(candidates, selected []rule, placed map[string]packPlacement, name, language, code string, rank func(rule) float64) {
+func recordEditShadow(candidates, selected []rule, placed map[string]packPlacement, name, language, code string, rank func(rule) float64) []string {
 	start := time.Now()
 	shadow, gated := shadowEditRules(candidates, placed, name, code, rank)
 	packRefs := func(rules []rule) []string {
@@ -225,4 +225,5 @@ func recordEditShadow(candidates, selected []rule, placed map[string]packPlaceme
 		"live_pack_rules": len(live), "shadow_pack_rules": len(proposed), "shared_rules": shared,
 		"live_rule_refs": live, "shadow_rule_refs": proposed, "duration_ms": telemetry.Since(start),
 	})
+	return idsOf(shadow)
 }

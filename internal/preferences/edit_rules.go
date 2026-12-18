@@ -3,6 +3,7 @@ package preferences
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -178,16 +179,21 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 	selected := selectEditRules(candidates, placed, surfaces, rank)
 	if telemetry.Enabled() {
 		_, shadowModes := packPromptDeliveryConfig()
+		picks := map[string][]string{}
 		if len(candidates) > 0 && slices.Contains(shadowModes, packShadowEdit) {
-			recordEditShadow(candidates, selected, placed, files[0].name, language, code, rank)
+			picks[packShadowEdit] = recordEditShadow(candidates, selected, placed, files[0].name, language, code, rank)
 		}
 		if slices.Contains(shadowModes, packShadowVectorEdit) {
-			s.recordVectorEditShadow(s.reachableRules(current.Rules.rules, cwd), selected, placed, files, surfaces, cwd, repo, language, files[0].name+"\n"+code, func(r rule) bool {
+			picks[packShadowVectorEdit] = s.recordVectorEditShadow(s.reachableRules(current.Rules.rules, cwd), selected, placed, files, surfaces, cwd, repo, language, files[0].name+"\n"+code, func(r rule) bool {
 				if ranked {
 					return state.isPresent(r)
 				}
 				return seen[textField(r["id"])]
 			})
+		}
+		picks[ruleJudgeLiveArm] = idsOf(selected)
+		if slices.ContainsFunc(slices.Collect(maps.Values(picks)), func(ids []string) bool { return len(ids) > 0 }) {
+			s.logShadowEdit(repo, session, files[0].name, language, sample.Text, picks)
 		}
 	}
 	for _, r := range selected {
