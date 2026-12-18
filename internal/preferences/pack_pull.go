@@ -2,10 +2,10 @@ package preferences
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -58,28 +58,27 @@ func (s *Store) packIndex(repo, cwd string) string {
 		return ""
 	}
 	registry := s.loadPackRegistry()
-	names := make([]string, 0, len(registry.Packs))
-	for name := range registry.Packs {
-		names = append(names, name)
-	}
-	sort.Strings(names)
 	var lines []string
-	place := sync.OnceValue(func() workingPlace { return workingPlaceFor(cwd) })
-	for _, name := range names {
+	for _, name := range registry.promptPacksInScope(repo, cwd) {
 		entry := registry.Packs[name]
-		if entry.packScopeBlock(repo, place) != "" {
-			continue
-		}
-		topics := entry.promptTopics()
-		if len(topics) == 0 {
-			continue
-		}
-		lines = append(lines, fmt.Sprintf("- %s (%s): %s", name, strings.TrimSpace(entry.Emoji+" "+entry.Title), strings.Join(topics, ", ")))
+		lines = append(lines, fmt.Sprintf("- %s (%s): %s", name, strings.TrimSpace(entry.Emoji+" "+entry.Title), strings.Join(entry.promptTopics(), ", ")))
 	}
 	if len(lines) == 0 {
 		return ""
 	}
 	return "Rule packs to consult before planning or changing code in their area. When your work touches one, read its rules first with `" + s.packShowCommand("NAME [--topic TOPIC]") + "`:\n" + strings.Join(lines, "\n") + "\n"
+}
+
+func (registry packRegistry) promptPacksInScope(repo, cwd string) []string {
+	names := []string{}
+	place := sync.OnceValue(func() workingPlace { return workingPlaceFor(cwd) })
+	for _, name := range slices.Sorted(maps.Keys(registry.Packs)) {
+		entry := registry.Packs[name]
+		if entry.packScopeBlock(repo, place) == "" && len(entry.promptTopics()) > 0 {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 func (entry packEntry) promptTopics() []string {

@@ -177,8 +177,8 @@ func (g *intentModelGrowth) trainRerank() {
 			err = atomicReplace(path, append(encoded, '\n'))
 		}
 	}
-	if err != nil && g.run.Outcome == "success" {
-		g.run.Outcome, g.run.ErrorClass = "failed", "store_error"
+	if err != nil {
+		g.fail("store_error")
 	}
 }
 

@@ -185,6 +185,18 @@ type intentModelGrowth struct {
 
 var intentLabelHosts = []string{"claude", "codex"}
 
+// fail keeps a failure that may be the machine going offline or asleep
+// over a later one that is not, so the run still retries.
+func (g *intentModelGrowth) fail(class string) {
+	mayRetry := func(class string) bool {
+		return class == errorOffline || class == "timeout" || class == "command_failed"
+	}
+	if g.run.Outcome == "failed" && mayRetry(g.run.ErrorClass) && !mayRetry(class) {
+		return
+	}
+	g.run.Outcome, g.run.ErrorClass = "failed", class
+}
+
 // Claude keeps user settings loaded, as maintenance does: a profile that
 // signs in with a token set there cannot authenticate without them.
 func intentLabellerArgv(host string) []string {
@@ -221,7 +233,7 @@ func (s *Store) intentModelJobLocked(ctx context.Context, runner maintenanceRunn
 		growth.run.Counts.Projects++
 		project := map[string]any{"project": entry.Name()}
 		if err := growth.growProject(ctx, entry.Name(), project); err != nil {
-			growth.run.Outcome, growth.run.ErrorClass = "failed", "store_error"
+			growth.fail("store_error")
 			project["error_class"] = "store_error"
 		}
 		projects = append(projects, project)
@@ -339,7 +351,8 @@ func (g *intentModelGrowth) labelPrompts(ctx context.Context, prompts []loggedPr
 			got, class := g.labelBatch(ctx, host, batch, done)
 			labelled = append(labelled, got...)
 			if class != "" {
-				g.labellers[host], g.run.Outcome, g.run.ErrorClass = false, "failed", class
+				g.labellers[host] = false
+				g.fail(class)
 			}
 		}
 	}
@@ -397,11 +410,11 @@ func parseIntentLabels(output []byte, batch []loggedPrompt, done map[string]bool
 			ID     string `json:"id"`
 			Intent string `json:"intent"`
 		}
-		var index int
 		if json.Unmarshal(match, &item) != nil || !slices.Contains(intentClasses, item.Intent) {
 			continue
 		}
-		if _, err := fmt.Sscanf(item.ID, "P%d", &index); err != nil || index < 1 || index > len(batch) || done[batch[index-1].ID] {
+		index, ok := judgeItemNumber(item.ID, len(batch))
+		if !ok || done[batch[index-1].ID] {
 			continue
 		}
 		done[batch[index-1].ID] = true

@@ -27,6 +27,8 @@ type loggedPrompt struct {
 	Kind    string              `json:"kind,omitempty"`
 	Signals *promptSignals      `json:"signals,omitempty"`
 	Picks   map[string][]string `json:"picks,omitempty"`
+	// Set only on the prompts chosen for topic demand sampling.
+	TopicScope *topicScope `json:"topic_scope,omitempty"`
 }
 
 type promptLabel struct {
@@ -51,12 +53,15 @@ func (s *Store) withIntentProjectLock(key string, fn func() error) error {
 	return withFileLock(s.intentProjectPath(key, ".lock"), false, fn)
 }
 
-func (s *Store) logIntentPrompt(repo, session, prompt, reply, kind string, signals *promptSignals, picks map[string][]string) {
+func (s *Store) logIntentPrompt(repo, cwd, session, prompt, reply, kind string, signals *promptSignals, picks map[string][]string) {
 	filtered := sanitize(prompt)
 	if !filtered.Accepted || filtered.Excerpt == "" {
 		return
 	}
 	entry := loggedPrompt{ID: randomID(), At: s.config.Clock().UTC().Format(time.RFC3339), Session: telemetry.HashSession(session), Host: s.hostKind, Prompt: filtered.Excerpt, Kind: kind, Signals: signals, Picks: picks}
+	if topicDemandChosen(entry.ID) {
+		entry.TopicScope = &topicScope{Packs: s.loadPackRegistry().promptPacksInScope(repo, cwd)}
+	}
 	if len(reply) > replyOfferWindow {
 		reply = reply[len(reply)-replyOfferWindow:]
 	}

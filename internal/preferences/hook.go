@@ -397,7 +397,7 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 				picks[packShadowRerank] = s.recordRerankShadow(turnID, modelKind, state, options, shadowRules, selection, picks)
 			}
 			if signals != nil {
-				s.logIntentPrompt(repo, session, authored, previousReply(), modelKind, signals, picks)
+				s.logIntentPrompt(repo, cwd, session, authored, previousReply(), modelKind, signals, picks)
 			}
 		}
 	}

@@ -37,7 +37,7 @@ func TestIntentModelJobRetriesWithinItsHalfDayAfterGoingOfflineOrSleeping(t *tes
 			s := testStore(t)
 			s.hostKind = "claude"
 			now := movableClock(s, halfDayStart)
-			s.logIntentPrompt("/work/shop", "session", "the totals look off", "", "", nil, nil)
+			s.logIntentPrompt("/work/shop", "", "session", "the totals look off", "", "", nil, nil)
 			calls := 0
 			runner := func(context.Context, []string, []string, string, []byte) ([]byte, error) {
 				calls++

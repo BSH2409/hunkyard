@@ -81,7 +81,8 @@ func (g *intentModelGrowth) judgeLog(ctx context.Context, path string, kept []st
 			judged += len(got)
 			judgements = append(judgements, got...)
 			if class != "" {
-				g.judges[host], g.run.Outcome, g.run.ErrorClass = false, "failed", class
+				g.judges[host] = false
+				g.fail(class)
 			}
 		}
 	}
@@ -159,11 +160,11 @@ func parseRuleJudgements(output []byte, batch []ruleJudgeItem) []ruleJudgement {
 			ID       string   `json:"id"`
 			Relevant []string `json:"relevant"`
 		}
-		var index int
 		if json.Unmarshal(match, &item) != nil || item.Relevant == nil {
 			continue
 		}
-		if _, err := fmt.Sscanf(item.ID, "P%d", &index); err != nil || index < 1 || index > len(batch) || answered[index] {
+		index, ok := judgeItemNumber(item.ID, len(batch))
+		if !ok || answered[index] {
 			continue
 		}
 		rules := batch[index-1].rules
