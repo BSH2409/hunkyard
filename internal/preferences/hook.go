@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/config"
@@ -22,6 +23,8 @@ import (
 
 // hook runs one host hook event and returns the process exit code.
 func (s *Store) hook(event string, input io.Reader, output, errorOutput io.Writer) int {
+	s.workingPlaces = &sync.Map{}
+	defer func() { s.workingPlaces = nil }()
 	switch event {
 	case "PostToolUse", "PostToolUseFailure":
 		s.postToolUseHook(event, readHookPayload(input))

@@ -59,7 +59,7 @@ func (s *Store) packIndex(repo, cwd string) string {
 	}
 	registry := s.loadPackRegistry()
 	var lines []string
-	for _, name := range registry.promptPacksInScope(repo, cwd) {
+	for _, name := range registry.promptPacksInScope(repo, func() workingPlace { return s.workingPlace(cwd) }) {
 		entry := registry.Packs[name]
 		lines = append(lines, fmt.Sprintf("- %s (%s): %s", name, strings.TrimSpace(entry.Emoji+" "+entry.Title), strings.Join(entry.promptTopics(), ", ")))
 	}
@@ -69,9 +69,8 @@ func (s *Store) packIndex(repo, cwd string) string {
 	return "Rule packs to consult before planning or changing code in their area. When your work touches one, read its rules first with `" + s.packShowCommand("NAME [--topic TOPIC]") + "`:\n" + strings.Join(lines, "\n") + "\n"
 }
 
-func (registry packRegistry) promptPacksInScope(repo, cwd string) []string {
+func (registry packRegistry) promptPacksInScope(repo string, place func() workingPlace) []string {
 	names := []string{}
-	place := sync.OnceValue(func() workingPlace { return workingPlaceFor(cwd) })
 	for _, name := range slices.Sorted(maps.Keys(registry.Packs)) {
 		entry := registry.Packs[name]
 		if entry.packScopeBlock(repo, place) == "" && len(entry.promptTopics()) > 0 {
@@ -145,7 +144,7 @@ func (s *Store) evaluatePackHints(prompt, repo, cwd, mode string, measure bool) 
 
 	var commands []string
 	var registry packRegistry
-	place := sync.OnceValue(func() workingPlace { return workingPlaceFor(cwd) })
+	place := sync.OnceValue(func() workingPlace { return s.workingPlace(cwd) })
 	if measure {
 		decision.reasons = map[string]int{}
 		decision.packs = map[string]int{}

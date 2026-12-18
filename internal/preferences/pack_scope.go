@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -42,20 +41,21 @@ type workingPlace struct {
 	remote string // host/owner/name of origin, or ""
 }
 
-// A hook process asks for its working place several times; the git and
-// ssh lookups behind it run once per directory.
-var workingPlaces sync.Map
-
-func workingPlaceFor(cwd string) workingPlace {
-	if place, ok := workingPlaces.Load(cwd); ok {
+// workingPlace looks a directory up once for each hook call, which asks for
+// it from several places; outside a hook call it looks it up every time.
+func (s *Store) workingPlace(cwd string) workingPlace {
+	if s.workingPlaces == nil {
+		return workingPlaceFor(cwd)
+	}
+	if place, ok := s.workingPlaces.Load(cwd); ok {
 		return place.(workingPlace)
 	}
-	place := lookUpWorkingPlace(cwd)
-	workingPlaces.Store(cwd, place)
+	place := workingPlaceFor(cwd)
+	s.workingPlaces.Store(cwd, place)
 	return place
 }
 
-func lookUpWorkingPlace(cwd string) workingPlace {
+func workingPlaceFor(cwd string) workingPlace {
 	dir := cwd
 	if top := strings.TrimSpace(gitOutput(cwd, "rev-parse", "--show-toplevel")); top != "" {
 		dir = top
@@ -135,7 +135,7 @@ func (s *Store) reachableRules(rules []rule, cwd string) []rule {
 	if cwd == "" {
 		cwd, _ = os.Getwd()
 	}
-	place := workingPlaceFor(cwd)
+	place := s.workingPlace(cwd)
 	return s.reworded(slices.DeleteFunc(slices.Clone(rules), func(r rule) bool {
 		reach := registry.Packs[textField(r["pack"])].Reach
 		return len(reach) > 0 && !slices.ContainsFunc(reach, func(one packReach) bool { return one.covers(place) })

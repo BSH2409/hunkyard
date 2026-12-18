@@ -59,7 +59,7 @@ func (s *Store) logIntentPrompt(repo, cwd, session, prompt, reply, kind string, 
 	}
 	entry := loggedPrompt{ID: randomID(), At: s.config.Clock().UTC().Format(time.RFC3339), Session: telemetry.HashSession(session), Host: s.hostKind, Prompt: filtered.Excerpt, Kind: kind, Signals: signals, Picks: picks}
 	if topicDemandChosen(entry.ID) {
-		entry.TopicScope = &topicScope{Topics: s.loadPackRegistry().promptTopicsInScope(repo, cwd)}
+		entry.TopicScope = &topicScope{Topics: s.loadPackRegistry().promptTopicsInScope(repo, func() workingPlace { return s.workingPlace(cwd) })}
 	}
 	if len(reply) > replyOfferWindow {
 		reply = reply[len(reply)-replyOfferWindow:]
@@ -88,9 +88,19 @@ func (s *Store) logIntentPrompt(repo, cwd, session, prompt, reply, kind string, 
 }
 
 func readJSONLines[T any](name string) []T {
+	values, _ := loadJSONLines[T](name)
+	return values
+}
+
+// loadJSONLines skips the lines it cannot parse; a missing file holds no
+// values and any other read error is returned.
+func loadJSONLines[T any](name string) ([]T, error) {
 	data, err := regularFile(name)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var out []T
 	for line := range bytes.Lines(data) {
@@ -99,7 +109,7 @@ func readJSONLines[T any](name string) []T {
 			out = append(out, value)
 		}
 	}
-	return out
+	return out, nil
 }
 
 func writeJSONLines[T any](name string, values []T) error {

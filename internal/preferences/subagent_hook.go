@@ -73,7 +73,7 @@ func (s *Store) subagentPackTopics(agentType, repo, cwd string) string {
 	case "explore", "debugger":
 		pack, topic = "shared-investigation", "debugging"
 	}
-	if pack != "" && s.loadPackRegistry().Packs[pack].promptTopicBlock(topic, repo, func() workingPlace { return workingPlaceFor(cwd) }) == "" {
+	if pack != "" && s.loadPackRegistry().Packs[pack].promptTopicBlock(topic, repo, func() workingPlace { return s.workingPlace(cwd) }) == "" {
 		return "Pack topic for this role: `" + s.packShowCommand(pack+" --topic "+topic) + "`"
 	}
 	return s.packIndex(repo, cwd)

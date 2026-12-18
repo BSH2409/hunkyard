@@ -69,9 +69,9 @@ func topicDemandChosen(id string) bool {
 	return err == nil && n%topicDemandEvery == 0
 }
 
-func (registry packRegistry) promptTopicsInScope(repo, cwd string) []string {
+func (registry packRegistry) promptTopicsInScope(repo string, place func() workingPlace) []string {
 	topics := []string{}
-	for _, name := range registry.promptPacksInScope(repo, cwd) {
+	for _, name := range registry.promptPacksInScope(repo, place) {
 		for _, topic := range registry.Packs[name].promptTopics() {
 			topics = append(topics, name+"/"+topic)
 		}
@@ -81,14 +81,7 @@ func (registry packRegistry) promptTopicsInScope(repo, cwd string) []string {
 
 func (g *intentModelGrowth) sampleTopicDemand(ctx context.Context) {
 	labels, pending := g.topicDemandPending()
-	pending = slices.DeleteFunc(pending, func(sample topicSample) bool {
-		return len(sample.prompt.TopicScope.Topics) > 0 && !g.judges[sample.prompt.Host]
-	})
-	type group struct {
-		host, index string
-		samples     []topicSample
-	}
-	var groups []*group
+	changed, answered := map[string]bool{}, map[string]int{}
 	settle := func(sample topicSample, demand topicDemand) {
 		at := slices.IndexFunc(labels[sample.project], func(d topicDemand) bool { return d.ID == demand.ID })
 		if at < 0 {
@@ -96,44 +89,49 @@ func (g *intentModelGrowth) sampleTopicDemand(ctx context.Context) {
 		} else {
 			labels[sample.project][at] = demand
 		}
+		changed[sample.project] = true
 	}
-	changed, answered := map[string]bool{}, map[string]int{}
-	for _, sample := range pending[:min(len(pending), topicDemandRunLimit)] {
-		if len(sample.prompt.TopicScope.Topics) == 0 {
-			settle(sample, topicDemand{ID: sample.prompt.ID, Topics: []string{}})
-			changed[sample.project] = true
-			answered[sample.project]++
-			continue
+	// A place a host leaves by failing goes to the next pending prompts.
+	for left := topicDemandRunLimit; left > 0; {
+		pending = slices.DeleteFunc(pending, func(sample topicSample) bool {
+			return len(sample.prompt.TopicScope.Topics) > 0 && !g.judges[sample.prompt.Host]
+		})
+		taken := pending[:min(len(pending), left)]
+		pending = pending[len(taken):]
+		if len(taken) == 0 {
+			break
 		}
-		index := topicIndex(sample.prompt.TopicScope.Topics)
-		at := slices.IndexFunc(groups, func(gr *group) bool { return gr.host == sample.prompt.Host && gr.index == index })
-		if at < 0 {
-			groups, at = append(groups, &group{host: sample.prompt.Host, index: index}), len(groups)
-		}
-		groups[at].samples = append(groups[at].samples, sample)
-	}
-	for _, gr := range groups {
-		if !g.judges[gr.host] {
-			continue
-		}
-		got, class := g.judgeTopics(ctx, gr.host, gr.samples, gr.index)
-		if class != "" {
-			g.judges[gr.host] = false
-			g.fail(class)
-			if class != "invalid_output" {
+		for _, gr := range groupTopicSamples(taken) {
+			if gr.index == "" {
+				for _, sample := range gr.samples {
+					settle(sample, topicDemand{ID: sample.prompt.ID, Topics: []string{}})
+					answered[sample.project]++
+				}
 				continue
 			}
-		}
-		for _, sample := range gr.samples {
-			demand, ok := got[sample.prompt.ID]
-			if ok {
-				answered[sample.project]++
-			} else {
-				demand = topicDemand{ID: sample.prompt.ID, Attempts: sample.attempts + 1}
-				demand.Unanswered = demand.Attempts >= topicDemandAttempts
+			if !g.judges[gr.host] {
+				continue
 			}
-			settle(sample, demand)
-			changed[sample.project] = true
+			left -= len(gr.samples)
+			got, class := g.judgeTopics(ctx, gr.host, gr.samples, gr.index)
+			if class != "" {
+				g.judges[gr.host] = false
+				g.fail(class)
+				if class != "invalid_output" {
+					left += len(gr.samples)
+					continue
+				}
+			}
+			for _, sample := range gr.samples {
+				demand, ok := got[sample.prompt.ID]
+				if ok {
+					answered[sample.project]++
+				} else {
+					demand = topicDemand{ID: sample.prompt.ID, Attempts: sample.attempts + 1}
+					demand.Unanswered = demand.Attempts >= topicDemandAttempts
+				}
+				settle(sample, demand)
+			}
 		}
 	}
 	for key := range changed {
@@ -143,6 +141,28 @@ func (g *intentModelGrowth) sampleTopicDemand(ctx context.Context) {
 		}
 		g.run.Counts.TopicsSampled += answered[key]
 	}
+}
+
+type topicSampleGroup struct {
+	host, index string
+	samples     []topicSample
+}
+
+// Samples with an empty scope share one group with no host and no index.
+func groupTopicSamples(samples []topicSample) []*topicSampleGroup {
+	var groups []*topicSampleGroup
+	for _, sample := range samples {
+		host, index := sample.prompt.Host, topicIndex(sample.prompt.TopicScope.Topics)
+		if index == "" {
+			host = ""
+		}
+		at := slices.IndexFunc(groups, func(gr *topicSampleGroup) bool { return gr.host == host && gr.index == index })
+		if at < 0 {
+			groups, at = append(groups, &topicSampleGroup{host: host, index: index}), len(groups)
+		}
+		groups[at].samples = append(groups[at].samples, sample)
+	}
+	return groups
 }
 
 func topicIndex(topics []string) string {
@@ -177,12 +197,15 @@ func (g *intentModelGrowth) topicDemandPending() (map[string][]topicDemand, []to
 	entries, _ := os.ReadDir(s.dataPath("intent-model", "projects"))
 	for _, entry := range entries {
 		key := entry.Name()
-		promptLog, path := s.intentProjectPath(key, "prompts.jsonl"), s.intentProjectPath(key, "topic_labels.jsonl")
-		if !entry.IsDir() || !readableOrMissing(promptLog) || !readableOrMissing(path) {
+		if !entry.IsDir() {
 			continue
 		}
-		prompts := readJSONLines[loggedPrompt](promptLog)
-		all := readJSONLines[topicDemand](path)
+		path := s.intentProjectPath(key, "topic_labels.jsonl")
+		prompts, promptErr := loadJSONLines[loggedPrompt](s.intentProjectPath(key, "prompts.jsonl"))
+		all, labelErr := loadJSONLines[topicDemand](path)
+		if promptErr != nil || labelErr != nil {
+			continue
+		}
 		labels[key] = slices.DeleteFunc(slices.Clone(all), func(d topicDemand) bool {
 			return !slices.ContainsFunc(prompts, func(prompt loggedPrompt) bool { return prompt.ID == d.ID })
 		})
@@ -190,7 +213,7 @@ func (g *intentModelGrowth) topicDemandPending() (map[string][]topicDemand, []to
 			g.fail("store_error")
 		}
 		for _, prompt := range prompts {
-			if prompt.TopicScope == nil {
+			if prompt.TopicScope == nil || prompt.TopicScope.Topics == nil {
 				continue
 			}
 			at := slices.IndexFunc(labels[key], func(d topicDemand) bool { return d.ID == prompt.ID })
@@ -205,11 +228,6 @@ func (g *intentModelGrowth) topicDemandPending() (map[string][]topicDemand, []to
 		return cmp.Or(cmp.Compare(a.attempts, b.attempts), cmp.Compare(a.prompt.At, b.prompt.At))
 	})
 	return labels, pending
-}
-
-func readableOrMissing(name string) bool {
-	_, err := regularFile(name)
-	return err == nil || errors.Is(err, os.ErrNotExist)
 }
 
 func (g *intentModelGrowth) judgeTopics(ctx context.Context, host string, batch []topicSample, index string) (map[string]topicDemand, string) {

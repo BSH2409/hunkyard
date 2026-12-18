@@ -360,7 +360,7 @@ func (s *Store) rankPackTopics(repo, cwd string, rules []rule, query []float32) 
 	}
 	var topics []topic
 	var all []rule
-	place := workingPlaceFor(cwd)
+	place := s.workingPlace(cwd)
 	for name, entry := range s.loadPackRegistry().Packs {
 		if entry.packScopeBlock(repo, func() workingPlace { return place }) != "" {
 			continue

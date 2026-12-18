@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -32,9 +33,10 @@ var sha256Pattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 var repositoryKeyPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}-[0-9a-f]{12}$`)
 
 type Store struct {
-	config       Config
-	hostKind     string
-	confirmEdits bool
+	config        Config
+	workingPlaces *sync.Map
+	hostKind      string
+	confirmEdits  bool
 	// wordingSession is the session a hook serves, which picks its arm of
 	// the wording trial.
 	wordingSession string

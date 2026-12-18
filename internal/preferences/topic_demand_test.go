@@ -1,6 +1,7 @@
 package preferences
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -76,16 +78,17 @@ func TestTopicDemandChoosesPromptsByIDAtLogTime(t *testing.T) {
 }
 
 type topicJudge struct {
-	calls   []string
-	answers func(item int) string
-	fail    error
+	calls    []string
+	answers  func(item int) string
+	fail     error
+	failHost string
 }
 
 func (j *topicJudge) run(_ context.Context, argv []string, _ []string, _ string, stdin []byte) ([]byte, error) {
 	text := string(stdin)
 	j.calls = append(j.calls, argv[0]+"\x00"+text)
-	if j.fail != nil {
-		return nil, j.fail
+	if j.fail != nil || j.failHost == argv[0] {
+		return nil, cmp.Or(j.fail, errors.New("exit status 1"))
 	}
 	var out strings.Builder
 	for i := 1; i <= strings.Count(text, "\n=== P"); i++ {
@@ -181,7 +184,7 @@ func TestTopicDemandGroupsPromptsByScope(t *testing.T) {
 	if len(judge.calls) != 2 || strings.Contains(judge.calls[0], "billing") || !strings.Contains(judge.calls[1], "- shared-billing: invoices\n- shared-investigation: evidence\n") {
 		t.Fatalf("calls %q", judge.calls)
 	}
-	if empty, ok := finalLabel(topicLabels(s, key), chosenPrompt(3, "", nil).ID); !ok || len(empty.Topics) != 0 {
+	if empty, ok := finalLabel(topicLabels(s, key), chosenPrompt(3, "", nil).ID); !ok || empty.Topics == nil || len(empty.Topics) != 0 || empty.Unanswered {
 		t.Fatalf("a prompt with nothing in scope: %+v", topicLabels(s, key))
 	}
 }
@@ -205,6 +208,10 @@ func TestTopicDemandRecordsAPromptUnansweredAfterItsAttempts(t *testing.T) {
 	}
 	if len(judge.calls) != topicDemandAttempts || strings.Count(judge.calls[1], "\n=== P") != 1 {
 		t.Fatalf("calls %d: %q", len(judge.calls), judge.calls)
+	}
+	topicGrowth(t, s, judge).sampleTopicDemand(context.Background())
+	if again, _ := finalLabel(topicLabels(s, key), chosenPrompt(1, "", nil).ID); len(judge.calls) != topicDemandAttempts || !again.Unanswered {
+		t.Fatalf("an unanswered prompt was judged again: %d calls, %+v", len(judge.calls), again)
 	}
 	invalid := &topicJudge{answers: func(int) string { return `"shared-made-up/topic"` }}
 	other := writeChosenPrompts(t, s, "orion-0123456789ab", chosenPrompt(3, "codex", evidenceScope))
@@ -366,14 +373,16 @@ func TestIntentModelJobRetriesAfterAnOfflineLabeller(t *testing.T) {
 	captureRule(t, s, backupRule, "devops")
 	backup := storeRuleIDs(t, s)[backupRule]
 	s.logIntentPrompt("/work/shop", "", "session", "check the nightly backup", "", "", nil, map[string][]string{ruleJudgeLiveArm: {backup}})
+	judgeFailed := false
 	runner := func(_ context.Context, _ []string, _ []string, _ string, stdin []byte) ([]byte, error) {
 		if strings.Contains(string(stdin), "\nRules:\n") {
+			judgeFailed = true
 			return []byte("unexpected failure"), errors.New("exit status 1")
 		}
 		return []byte("getaddrinfo ENOTFOUND api.anthropic.com"), errors.New("exit status 1")
 	}
 	s.runIntentModelJob(context.Background(), config.Config{PreferencesPackShadow: []string{packShadowIntentModel}}, true, runner)
-	if run := s.lastIntentModelRun(); run.ErrorClass != errorOffline || run.RetryAt == "" {
+	if run := s.lastIntentModelRun(); !judgeFailed || run.ErrorClass != errorOffline || run.RetryAt == "" {
 		t.Fatalf("run %+v", run)
 	}
 }
@@ -391,23 +400,104 @@ func TestTopicDemandJudgesFreshPromptsBeforeRetriedOnes(t *testing.T) {
 		t.Fatal(err)
 	}
 	topicGrowth(t, s, &topicJudge{answers: func(int) string { return "" }}).sampleTopicDemand(context.Background())
-	if _, ok := finalLabel(topicLabels(s, key), retried.ID); ok {
+	labels := topicLabels(s, key)
+	if _, ok := finalLabel(labels, retried.ID); ok {
 		t.Fatal("a retried prompt took a fresh prompt's place")
+	}
+	for n := 1; n <= topicDemandRunLimit; n++ {
+		if _, ok := finalLabel(labels, chosenPrompt(n, "", nil).ID); !ok {
+			t.Fatalf("fresh prompt %d not judged: %+v", n, labels)
+		}
 	}
 }
 
-func TestWorkingPlaceIsLookedUpOncePerDirectory(t *testing.T) {
+func TestWorkingPlaceIsLookedUpOncePerHookCall(t *testing.T) {
+	telemetryOn(t)
+	testutil.SetHome(t, t.TempDir())
+	s := testStore(t)
 	repo := t.TempDir()
-	for _, args := range [][]string{{"init", "-q", repo}, {"-C", repo, "remote", "add", "origin", "git@github.com:acme/shop.git"}} {
+	git := func(args ...string) {
+		t.Helper()
 		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v %s", args, err, out)
 		}
 	}
-	first := workingPlaceFor(repo)
-	if out, err := exec.Command("git", "-C", repo, "remote", "set-url", "origin", "git@github.com:acme/other.git").CombinedOutput(); err != nil {
-		t.Fatalf("git: %v %s", err, out)
+	git("init", "-q", repo)
+	git("-C", repo, "remote", "add", "origin", "git@github.com:acme/shop.git")
+	s.workingPlaces = &sync.Map{}
+	first := s.workingPlace(repo)
+	git("-C", repo, "remote", "set-url", "origin", "git@github.com:acme/other.git")
+	if again := s.workingPlace(repo); again != first || first.remote != "github.com/acme/shop" {
+		t.Fatalf("within a hook call: first %+v, again %+v", first, again)
 	}
-	if again := workingPlaceFor(repo); again != first || first.remote != "github.com/acme/shop" {
-		t.Fatalf("first %+v, again %+v", first, again)
+	hookResponse(t, s, "UserPromptSubmit", map[string]any{"session_id": "s1", "cwd": repo, "prompt": "hello there"})
+	if s.workingPlaces != nil {
+		t.Fatal("the hook call left its lookups behind")
+	}
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin, calls := t.TempDir(), filepath.Join(t.TempDir(), "calls")
+	wrapper := "#!/bin/sh\necho \"$*\" >> " + calls + "\nexec " + real + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(wrapper), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	installTopicPacks(t, s, repo)
+	if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":["push","intent-model","vector-knn","vector-pull","rerank"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	hookResponse(t, s, "UserPromptSubmit", map[string]any{"session_id": "s2", "cwd": repo, "prompt": "why did the nightly import fail this morning"})
+	logged, _ := os.ReadFile(calls)
+	if lookups := strings.Count(string(logged), "remote get-url origin"); lookups != 1 {
+		t.Fatalf("a hook call looked the remote up %d times", lookups)
+	}
+	if later := s.workingPlace(repo); later.remote != "github.com/acme/other" {
+		t.Fatalf("outside a hook call: %+v", later)
+	}
+}
+
+func TestTopicDemandGivesAFailedHostsPlacesToTheNextPrompts(t *testing.T) {
+	testutil.SetHome(t, t.TempDir())
+	s := testStore(t)
+	prompts := []loggedPrompt{chosenPrompt(0, "codex", evidenceScope)}
+	for n := 1; n < topicDemandRunLimit; n++ {
+		prompts = append(prompts, chosenPrompt(n, "claude", evidenceScope))
+	}
+	prompts = append(prompts, chosenPrompt(topicDemandRunLimit, "claude", []string{"shared-billing/invoices"}))
+	late := chosenPrompt(topicDemandRunLimit+1, "codex", evidenceScope)
+	key := writeChosenPrompts(t, s, "atlas-0123456789ab", append(prompts, late)...)
+	judge := &topicJudge{answers: func(int) string { return "" }, failHost: "claude"}
+	g := topicGrowth(t, s, judge)
+	g.sampleTopicDemand(context.Background())
+	labels := topicLabels(s, key)
+	for _, id := range []string{prompts[0].ID, late.ID} {
+		if _, ok := finalLabel(labels, id); !ok {
+			t.Fatalf("codex prompt %s not judged: %+v", id, labels)
+		}
+	}
+	if len(labels) != 2 || g.judges["claude"] {
+		t.Fatalf("labels %+v", labels)
+	}
+}
+
+func TestTopicDemandSkipsPromptsChosenBeforeScopesListedTopics(t *testing.T) {
+	testutil.SetHome(t, t.TempDir())
+	s := testStore(t)
+	key := writeChosenPrompts(t, s, "atlas-0123456789ab", chosenPrompt(1, "claude", evidenceScope))
+	old := `{"id":"0010aa","at":"2026-12-18T09:00:00Z","host":"claude","prompt":"an earlier prompt","topic_scope":{"packs":["shared-investigation"]}}` + "\n"
+	file, err := os.OpenFile(s.intentProjectPath(key, "prompts.jsonl"), os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.WriteString(old); err != nil {
+		t.Fatal(err)
+	}
+	_ = file.Close()
+	judge := &topicJudge{answers: func(int) string { return "" }}
+	topicGrowth(t, s, judge).sampleTopicDemand(context.Background())
+	if labels := topicLabels(s, key); len(labels) != 1 || labels[0].ID == "0010aa" || len(judge.calls) != 1 {
+		t.Fatalf("labels %+v, calls %d", labels, len(judge.calls))
 	}
 }
