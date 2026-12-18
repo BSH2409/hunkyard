@@ -226,6 +226,8 @@ func (s *Store) consult(ctx context.Context, adviser Adviser, prompt, marker str
 		return "", &CurationError{Code: "adviser_timeout", Message: host + " took longer than 5 minutes"}
 	case failure != nil && authFailure.MatchString(failure.Error()):
 		return "", &CurationError{Code: "not_logged_in", Message: fmt.Sprintf("%s is not logged in or its login expired; log in with `%s`", host, strings.Join(loginCommands[host], " "))}
+	case failure != nil && offlineFailure.MatchString(failure.Error()):
+		return "", &CurationError{Code: "adviser_offline", Message: host + " could not reach its service; check the network connection"}
 	case failure != nil:
 		detail, _, _ := strings.Cut(strings.TrimSpace(failure.Error()), "\n")
 		return "", &CurationError{Code: "adviser_failed", Message: host + " failed: " + truncate(detail, failureDetailRunes)}

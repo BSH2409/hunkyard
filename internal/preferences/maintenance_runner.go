@@ -164,6 +164,10 @@ func (s *Store) runAutomaticMaintenance(ctx context.Context, p config.Preference
 			result = map[string]any{"status": "no_work"}
 			return nil
 		}
+		if !networkUp() {
+			result = map[string]any{"status": "skipped", "reason": errorOffline}
+			return nil
+		}
 		fail := func(class string) {
 			s.recordMaintenanceRun(p, start, "failed", class, nil)
 			result = map[string]any{"status": "failed", "error_class": class}
@@ -179,11 +183,17 @@ func (s *Store) runAutomaticMaintenance(ctx context.Context, p config.Preference
 			timedOut := errors.Is(runCtx.Err(), context.DeadlineExceeded)
 			cancel()
 			switch {
+			case (timedOut || err != nil) && sleptSince(start):
+				fail(errorSuspended)
+				return nil
 			case timedOut:
 				fail("timeout")
 				return nil
 			case err != nil && (authFailure.MatchString(err.Error()) || authFailure.Match(output)):
 				fail("auth_failed")
+				return nil //nolint:nilerr // The failure is recorded as a maintenance outcome, not returned.
+			case err != nil && (offlineFailure.MatchString(err.Error()) || offlineFailure.Match(output)):
+				fail(errorOffline)
 				return nil //nolint:nilerr // The failure is recorded as a maintenance outcome, not returned.
 			case err != nil:
 				fail("command_failed")
