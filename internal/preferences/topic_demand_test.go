@@ -49,8 +49,9 @@ func TestTopicDemandSamplesPromptsAgainstPackTopics(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range 8 {
-		s.logIntentPrompt("/work/shop", "session", fmt.Sprintf("why did the nightly import fail %d", i), "", "", nil, nil)
+		s.logIntentPrompt("/work/shop", "session", fmt.Sprintf("why did the nightly import fail %d", i), "", "", nil, map[string][]string{ruleJudgeLiveArm: nil})
 	}
+	s.logIntentPrompt("/work/shop", "session", "a prompt logged before picks were", "", "", nil, nil)
 	global := config.Config{PreferencesPackShadow: []string{packShadowIntentModel}}
 	var calls []string
 	s.runIntentModelJob(context.Background(), global, true, topicRunner(&calls))

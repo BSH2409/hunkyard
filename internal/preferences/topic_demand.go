@@ -14,7 +14,9 @@ import (
 )
 
 // A run judges this many prompts drawn at random, whatever any arm picked
-// for them, so the verdicts estimate how often each topic is needed.
+// for them, so the verdicts estimate how often each topic is needed. Only
+// prompts logged with the arms' picks are drawn, so each verdict can be
+// set against what the arms offered.
 const topicDemandSample = 5
 
 const topicDemandInstructions = `You judge which rule topics a coding agent should have read before working on a developer's request. You get the topics, one pack per line, then each request with the end of the agent's previous reply.
@@ -105,7 +107,7 @@ func (g *intentModelGrowth) topicDemandPool() (map[string][]topicDemand, []topic
 			g.run.Outcome, g.run.ErrorClass = "failed", "store_error"
 		}
 		for _, prompt := range prompts {
-			if g.judges[prompt.Host] && !slices.ContainsFunc(labels[key], func(d topicDemand) bool { return d.ID == prompt.ID }) {
+			if prompt.Picks != nil && g.judges[prompt.Host] && !slices.ContainsFunc(labels[key], func(d topicDemand) bool { return d.ID == prompt.ID }) {
 				pool = append(pool, topicSample{key, prompt})
 			}
 		}
