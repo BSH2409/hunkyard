@@ -3,6 +3,7 @@ package preferences
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"os"
 	"slices"
 	"strings"
@@ -19,7 +20,7 @@ import (
 const packShadowRerank = "rerank"
 
 // The order of rerankArms fixes the vote key.
-var rerankArms = []string{ruleJudgeLiveArm, packShadowIntent, packShadowIntentModel, packPromptPush, packShadowVectorPush, packShadowVectorKNN}
+var rerankArms = []string{ruleJudgeLiveArm, packShadowIntent, packShadowIntentModel, packPromptPush, packShadowVectorPush, packShadowVectorKNN, packPromptPull}
 
 // rerankThreshold and rerankLimit were chosen by cross-validating over
 // sessions on the judged prompts: the threshold gave the best F1.
@@ -107,6 +108,9 @@ func trainRerankModel(prompts []loggedPrompt, judgements map[string]ruleJudgemen
 		}
 		model.Prompts++
 		for _, id := range rerankCandidates(prompt.Picks) {
+			if !slices.Contains(judgement.Judged, id) {
+				continue
+			}
 			relevant := 0
 			if slices.Contains(judgement.Relevant, id) {
 				relevant = 1
@@ -161,12 +165,17 @@ func (g *intentModelGrowth) trainRerank() {
 	}
 	model := trainRerankModel(prompts, judgements, g.now)
 	g.run.Counts.RerankPairs = model.Pairs
+	path := s.dataPath("intent-model", "rerank.json")
+	var err error
 	if model.Pairs == 0 {
-		return
-	}
-	encoded, err := json.Marshal(model)
-	if err == nil {
-		err = atomicReplace(s.dataPath("intent-model", "rerank.json"), append(encoded, '\n'))
+		if err = os.Remove(path); errors.Is(err, os.ErrNotExist) {
+			err = nil
+		}
+	} else {
+		var encoded []byte
+		if encoded, err = json.Marshal(model); err == nil {
+			err = atomicReplace(path, append(encoded, '\n'))
+		}
 	}
 	if err != nil && g.run.Outcome == "success" {
 		g.run.Outcome, g.run.ErrorClass = "failed", "store_error"

@@ -144,18 +144,22 @@ func TestRuleJudgeStopsAtTheRunLimit(t *testing.T) {
 			s.logIntentPrompt(fmt.Sprintf("/work/project-%d", project), "session", fmt.Sprintf("check the backup %d", i), "", "", nil, map[string][]string{ruleJudgeLiveArm: {backup}})
 		}
 	}
+	for i := range 3 {
+		s.logShadowEdit("/work/project-1", "session", []editedFile{{name: "backup.sh", inside: true}}, fmt.Sprintf("pg_dump nightly %d", i), map[string][]string{ruleJudgeLiveArm: {backup}})
+	}
 	var seen []string
 	report := s.runIntentModelJob(context.Background(), config.Config{PreferencesPackShadow: []string{packShadowIntentModel}}, true, judgeRunner(t, &seen))
 	counts, _ := report["counts"].(intentModelCounts)
-	if counts.Judged != ruleJudgeRunLimit || counts.JudgeCalls > ruleJudgeRunLimit/ruleJudgeBatch+1 {
-		t.Fatalf("judged %d prompts in %d calls, want %d", counts.Judged, counts.JudgeCalls, ruleJudgeRunLimit)
+	prompts := ruleJudgeRunLimit - editJudgeReserve
+	if counts.Judged > prompts || counts.Judged < prompts-3 || counts.EditsJudged != 3 || counts.JudgeCalls > ruleJudgeRunLimit/ruleJudgeBatch+2 {
+		t.Fatalf("judged %d prompts and %d edits in %d calls", counts.Judged, counts.EditsJudged, counts.JudgeCalls)
 	}
 }
 
 func TestParseRuleJudgements(t *testing.T) {
 	batch := []ruleJudgeItem{
-		{prompt: loggedPrompt{ID: "a"}, rules: []rule{{"id": "r1"}, {"id": "r2"}}},
-		{prompt: loggedPrompt{ID: "b"}, rules: []rule{{"id": "r3"}}},
+		{id: "a", rules: []rule{{"id": "r1"}, {"id": "r2"}}},
+		{id: "b", rules: []rule{{"id": "r3"}}},
 	}
 	cases := []struct {
 		name   string

@@ -191,9 +191,11 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 				return seen[textField(r["id"])]
 			})
 		}
-		picks[ruleJudgeLiveArm] = idsOf(selected)
-		if slices.ContainsFunc(slices.Collect(maps.Values(picks)), func(ids []string) bool { return len(ids) > 0 }) {
-			s.logShadowEdit(repo, session, files[0].name, language, sample.Text, picks)
+		if len(picks) > 0 && slices.Contains(shadowModes, packShadowIntentModel) {
+			picks[ruleJudgeLiveArm] = idsOf(selected)
+			if slices.ContainsFunc(slices.Collect(maps.Values(picks)), func(ids []string) bool { return len(ids) > 0 }) {
+				s.logShadowEdit(repo, session, files, sample.Text, picks)
+			}
 		}
 	}
 	for _, r := range selected {

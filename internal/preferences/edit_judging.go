@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -17,7 +18,7 @@ import (
 
 const editJudgeExcerptRunes = 1500
 
-const editJudgeInstructions = `You judge which coding rules apply to a code edit a coding agent made. For each item you get the file path, its language, the edited text, and numbered candidate rules.
+const editJudgeInstructions = `You judge which coding rules apply to a code edit a coding agent made. For each item you get the edited files with their languages, the edited text, and numbered candidate rules.
 
 A rule applies when it governs what this edit writes: the edited text contains or should contain the construct, pattern or wording the rule is about. A rule that is good advice in general, or only shares the file's language, does not apply. Output one JSON object per line and nothing else, listing the rules that apply, an empty list when none does:
 {"id":"P001","relevant":["R1","R4"]}
@@ -26,25 +27,36 @@ A rule applies when it governs what this edit writes: the edited text contains o
 `
 
 type loggedEdit struct {
-	ID       string              `json:"id"`
-	At       string              `json:"at"`
-	Session  string              `json:"session"` // hashed
-	Host     string              `json:"host"`
-	Path     string              `json:"path"`
-	Language string              `json:"language"`
-	Text     string              `json:"text"`
-	Picks    map[string][]string `json:"picks"`
+	ID      string              `json:"id"`
+	At      string              `json:"at"`
+	Session string              `json:"session"` // hashed
+	Host    string              `json:"host"`
+	Files   string              `json:"files"`
+	Text    string              `json:"text"`
+	Picks   map[string][]string `json:"picks"`
 }
 
-func (s *Store) logShadowEdit(repo, session, path, language, text string, picks map[string][]string) {
+func editedFilesLabel(files []editedFile) string {
+	var names []string
+	for _, f := range files {
+		name := f.name
+		if !f.inside {
+			name = filepath.Base(name)
+		}
+		names = append(names, fmt.Sprintf("%s (%s)", name, cmp.Or(languageOf(f.name), "unknown")))
+	}
+	return strings.Join(names, ", ")
+}
+
+func (s *Store) logShadowEdit(repo, session string, files []editedFile, text string, picks map[string][]string) {
 	if utf8.RuneCountInString(text) > editJudgeExcerptRunes {
 		text = string([]rune(text)[:editJudgeExcerptRunes])
 	}
-	filtered := sanitize(text)
-	if !filtered.Accepted || strings.TrimSpace(filtered.Excerpt) == "" {
+	label, excerpt := sanitize(editedFilesLabel(files)), sanitize(text)
+	if !label.Accepted || !excerpt.Accepted || strings.TrimSpace(excerpt.Excerpt) == "" {
 		return
 	}
-	entry := loggedEdit{ID: randomID(), At: s.config.Clock().UTC().Format(time.RFC3339), Session: telemetry.HashSession(session), Host: s.hostKind, Path: path, Language: language, Text: filtered.Excerpt, Picks: picks}
+	entry := loggedEdit{ID: randomID(), At: s.config.Clock().UTC().Format(time.RFC3339), Session: telemetry.HashSession(session), Host: s.hostKind, Files: label.Excerpt, Text: excerpt.Excerpt, Picks: picks}
 	line, err := json.Marshal(entry)
 	if err != nil {
 		return
@@ -75,75 +87,28 @@ func (g *intentModelGrowth) judgeEdits(ctx context.Context, key string) error {
 		}
 		return nil
 	})
-	if err != nil || len(edits) == 0 {
+	if err != nil {
 		return err
 	}
-	kept := map[string]bool{}
+	var kept []string
 	for _, edit := range edits {
-		kept[edit.ID] = true
+		kept = append(kept, edit.ID)
 	}
-	var judgements []ruleJudgement
-	judged := map[string]bool{}
-	for _, j := range readJSONLines[ruleJudgement](s.intentProjectPath(key, "edit_rule_labels.jsonl")) {
-		if kept[j.ID] && !judged[j.ID] {
-			judgements, judged[j.ID] = append(judgements, j), true
-		}
-	}
-	waiting, byID := g.editJudgeItems(edits, judged)
-	for _, host := range intentLabelHosts {
-		items := waiting[host]
-		for start := 0; start < len(items) && g.judges[host] && g.judgeLeft > 0; start += ruleJudgeBatch {
-			batch := items[start:min(start+ruleJudgeBatch, len(items), start+g.judgeLeft)]
-			got, class := g.judgeBatch(ctx, host, batch, editJudgePrompt(batch, byID))
-			g.run.Counts.EditsJudged += len(got)
-			judgements = append(judgements, got...)
-			if class != "" {
-				g.judges[host], g.run.Outcome, g.run.ErrorClass = false, "failed", class
+	judged, err := g.judgeLog(ctx, s.intentProjectPath(key, "edit_rule_labels.jsonl"), kept, editJudgeInstructions, 0, func(done map[string]bool) map[string][]ruleJudgeItem {
+		waiting := map[string][]ruleJudgeItem{}
+		for _, edit := range edits {
+			if done[edit.ID] || !slices.Contains(intentLabelHosts, edit.Host) {
+				continue
+			}
+			context := fmt.Sprintf("Files: %s\nEdited text:\n%s\n", edit.Files, edit.Text)
+			if rules := g.candidateRules(edit.Picks); len(rules) > 0 {
+				waiting[edit.Host] = append(waiting[edit.Host], ruleJudgeItem{id: edit.ID, context: context, rules: rules})
 			}
 		}
-	}
-	if len(judgements) == 0 {
-		return nil
-	}
-	return writeJSONLines(s.intentProjectPath(key, "edit_rule_labels.jsonl"), judgements)
-}
-
-func (g *intentModelGrowth) editJudgeItems(edits []loggedEdit, judged map[string]bool) (map[string][]ruleJudgeItem, map[string]loggedEdit) {
-	waiting, byID := map[string][]ruleJudgeItem{}, map[string]loggedEdit{}
-	for _, edit := range edits {
-		if judged[edit.ID] || !slices.Contains(intentLabelHosts, edit.Host) {
-			continue
-		}
-		var ids []string
-		for _, picked := range edit.Picks {
-			ids = append(ids, picked...)
-		}
-		slices.Sort(ids)
-		var rules []rule
-		for _, id := range slices.Compact(ids) {
-			if r, ok := g.ruleByID()[id]; ok && strings.TrimSpace(textField(r["directive"])) != "" {
-				rules = append(rules, r)
-			}
-		}
-		if len(rules) > 0 {
-			waiting[edit.Host] = append(waiting[edit.Host], ruleJudgeItem{prompt: loggedPrompt{ID: edit.ID}, rules: rules})
-			byID[edit.ID] = edit
-		}
-	}
-	return waiting, byID
-}
-
-func editJudgePrompt(batch []ruleJudgeItem, edits map[string]loggedEdit) []byte {
-	var text strings.Builder
-	text.WriteString(editJudgeInstructions)
-	for i, item := range batch {
-		edit := edits[item.prompt.ID]
-		fmt.Fprintf(&text, "\n=== P%03d\nFile: %s (%s)\nEdited text:\n%s\nRules:\n", i+1, edit.Path, cmp.Or(edit.Language, "unknown"), edit.Text)
-		for n, r := range item.rules {
-			fmt.Fprintf(&text, "R%d. %s\n", n+1, strings.Join(strings.Fields(textField(r["directive"])), " "))
-		}
-	}
-	return []byte(text.String())
+		return waiting
+	})
+	g.run.Counts.EditsJudged += judged
+	return err
 }
 
 func idsOf(rules []rule) []string {

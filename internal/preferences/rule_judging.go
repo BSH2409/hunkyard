@@ -18,6 +18,8 @@ const (
 	ruleJudgeRunLimit = 200
 	ruleJudgeBatch    = 10
 	ruleJudgeLiveArm  = "live"
+	// Prompt judging leaves this much of a run's limit for edits.
+	editJudgeReserve = ruleJudgeRunLimit / 4
 )
 
 const ruleJudgeInstructions = `You judge which coding rules apply to a developer's request to a coding agent. For each item you get the end of the agent's previous reply, the developer's prompt, and numbered candidate rules.
@@ -35,29 +37,48 @@ type ruleJudgement struct {
 }
 
 type ruleJudgeItem struct {
-	prompt loggedPrompt
-	rules  []rule
+	id      string
+	context string
+	rules   []rule
 }
 
 func (g *intentModelGrowth) judgeRules(ctx context.Context, key string, prompts []loggedPrompt) error {
-	s := g.store
-	kept := map[string]bool{}
+	var kept []string
 	for _, prompt := range prompts {
-		kept[prompt.ID] = true
+		kept = append(kept, prompt.ID)
 	}
+	judged, err := g.judgeLog(ctx, g.store.intentProjectPath(key, "rule_labels.jsonl"), kept, ruleJudgeInstructions, editJudgeReserve, func(done map[string]bool) map[string][]ruleJudgeItem {
+		waiting := map[string][]ruleJudgeItem{}
+		for _, prompt := range prompts {
+			if done[prompt.ID] || !slices.Contains(intentLabelHosts, prompt.Host) {
+				continue
+			}
+			context := fmt.Sprintf("Previous reply (end): %s\nPrompt: %s\n", cmp.Or(prompt.Reply, "(none)"), prompt.Prompt)
+			if rules := g.candidateRules(prompt.Picks); len(rules) > 0 {
+				waiting[prompt.Host] = append(waiting[prompt.Host], ruleJudgeItem{id: prompt.ID, context: context, rules: rules})
+			}
+		}
+		return waiting
+	})
+	g.run.Counts.Judged += judged
+	return err
+}
+
+func (g *intentModelGrowth) judgeLog(ctx context.Context, path string, kept []string, instructions string, reserve int, waitingItems func(done map[string]bool) map[string][]ruleJudgeItem) (int, error) {
 	var judgements []ruleJudgement
-	judged := map[string]bool{}
-	for _, j := range readJSONLines[ruleJudgement](s.intentProjectPath(key, "rule_labels.jsonl")) {
-		if kept[j.ID] && !judged[j.ID] {
-			judgements, judged[j.ID] = append(judgements, j), true
+	done := map[string]bool{}
+	for _, j := range readJSONLines[ruleJudgement](path) {
+		if slices.Contains(kept, j.ID) && !done[j.ID] {
+			judgements, done[j.ID] = append(judgements, j), true
 		}
 	}
-	waiting := g.ruleJudgeItems(prompts, judged)
+	waiting, judged := waitingItems(done), 0
 	for _, host := range intentLabelHosts {
 		items := waiting[host]
-		for start := 0; start < len(items) && g.judges[host] && g.judgeLeft > 0; start += ruleJudgeBatch {
-			batch := items[start:min(start+ruleJudgeBatch, len(items), start+g.judgeLeft)]
-			got, class := g.judgeBatch(ctx, host, batch, ruleJudgePrompt(batch))
+		for start := 0; start < len(items) && g.judges[host] && g.judgeLeft > reserve; start += ruleJudgeBatch {
+			batch := items[start:min(start+ruleJudgeBatch, len(items), start+g.judgeLeft-reserve)]
+			got, class := g.judgeBatch(ctx, host, batch, ruleJudgePrompt(instructions, batch))
+			judged += len(got)
 			judgements = append(judgements, got...)
 			if class != "" {
 				g.judges[host], g.run.Outcome, g.run.ErrorClass = false, "failed", class
@@ -65,35 +86,28 @@ func (g *intentModelGrowth) judgeRules(ctx context.Context, key string, prompts 
 		}
 	}
 	if len(judgements) == 0 {
-		if _, err := os.Lstat(s.intentProjectPath(key, "rule_labels.jsonl")); errors.Is(err, os.ErrNotExist) {
-			return nil
+		if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+			return 0, nil
 		}
 	}
-	return writeJSONLines(s.intentProjectPath(key, "rule_labels.jsonl"), judgements)
+	return judged, writeJSONLines(path, judgements)
 }
 
-func (g *intentModelGrowth) ruleJudgeItems(prompts []loggedPrompt, judged map[string]bool) map[string][]ruleJudgeItem {
-	waiting := map[string][]ruleJudgeItem{}
-	for _, prompt := range prompts {
-		if judged[prompt.ID] || len(prompt.Picks) == 0 || !slices.Contains(intentLabelHosts, prompt.Host) {
-			continue
-		}
-		var ids []string
-		for _, picked := range prompt.Picks {
-			ids = append(ids, picked...)
-		}
-		slices.Sort(ids)
-		var rules []rule
-		for _, id := range slices.Compact(ids) {
-			if r, ok := g.ruleByID()[id]; ok && strings.TrimSpace(textField(r["directive"])) != "" {
-				rules = append(rules, r)
-			}
-		}
-		if len(rules) > 0 {
-			waiting[prompt.Host] = append(waiting[prompt.Host], ruleJudgeItem{prompt: prompt, rules: rules})
+// candidateRules is every rule any arm picked, sorted by id so the judge
+// cannot tell which arm picked it.
+func (g *intentModelGrowth) candidateRules(picks map[string][]string) []rule {
+	var ids []string
+	for _, picked := range picks {
+		ids = append(ids, picked...)
+	}
+	slices.Sort(ids)
+	var rules []rule
+	for _, id := range slices.Compact(ids) {
+		if r, ok := g.ruleByID()[id]; ok && strings.TrimSpace(textField(r["directive"])) != "" {
+			rules = append(rules, r)
 		}
 	}
-	return waiting
+	return rules
 }
 
 // Rules retired since a prompt was logged are still judged.
@@ -122,15 +136,14 @@ func (g *intentModelGrowth) judgeBatch(ctx context.Context, host string, batch [
 	if len(got) == 0 {
 		return nil, "invalid_output"
 	}
-	g.run.Counts.Judged += len(got)
 	return got, ""
 }
 
-func ruleJudgePrompt(batch []ruleJudgeItem) []byte {
+func ruleJudgePrompt(instructions string, batch []ruleJudgeItem) []byte {
 	var text strings.Builder
-	text.WriteString(ruleJudgeInstructions)
+	text.WriteString(instructions)
 	for i, item := range batch {
-		fmt.Fprintf(&text, "\n=== P%03d\nPrevious reply (end): %s\nPrompt: %s\nRules:\n", i+1, cmp.Or(item.prompt.Reply, "(none)"), item.prompt.Prompt)
+		fmt.Fprintf(&text, "\n=== P%03d\n%sRules:\n", i+1, item.context)
 		for n, r := range item.rules {
 			fmt.Fprintf(&text, "R%d. %s\n", n+1, strings.Join(strings.Fields(textField(r["directive"])), " "))
 		}
@@ -154,7 +167,7 @@ func parseRuleJudgements(output []byte, batch []ruleJudgeItem) []ruleJudgement {
 			continue
 		}
 		rules := batch[index-1].rules
-		judgement := ruleJudgement{ID: batch[index-1].prompt.ID, Relevant: []string{}}
+		judgement := ruleJudgement{ID: batch[index-1].id, Relevant: []string{}}
 		for _, r := range rules {
 			judgement.Judged = append(judgement.Judged, textField(r["id"]))
 		}

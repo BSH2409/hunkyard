@@ -3,6 +3,7 @@ package preferences
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"slices"
@@ -15,18 +16,18 @@ import (
 
 // Three judged prompts: rule a was relevant both times intent and push
 // offered it to an investigation; push alone offered b twice and c once,
-// never relevant.
+// never relevant. The judge never saw x, whose pack was removed first.
 func rerankExample() ([]loggedPrompt, map[string]ruleJudgement) {
 	prompts := []loggedPrompt{
-		{ID: "p1", Kind: "investigate", Picks: map[string][]string{"intent": {"a"}, "push": {"a", "b"}}},
+		{ID: "p1", Kind: "investigate", Picks: map[string][]string{"intent": {"a"}, "push": {"a", "b", "x"}}},
 		{ID: "p2", Kind: "investigate", Picks: map[string][]string{"intent": {"a"}, "push": {"a", "c"}}},
 		{ID: "p3", Kind: "implement", Picks: map[string][]string{"push": {"b"}}},
 		{ID: "unjudged", Picks: map[string][]string{"push": {"a"}}},
 	}
 	judgements := map[string]ruleJudgement{
-		"p1": {ID: "p1", Relevant: []string{"a"}},
-		"p2": {ID: "p2", Relevant: []string{"a"}},
-		"p3": {ID: "p3", Relevant: []string{}},
+		"p1": {ID: "p1", Judged: []string{"a", "b"}, Relevant: []string{"a"}},
+		"p2": {ID: "p2", Judged: []string{"a", "c"}, Relevant: []string{"a"}},
+		"p3": {ID: "p3", Judged: []string{"b"}, Relevant: []string{}},
 	}
 	return prompts, judgements
 }
@@ -34,7 +35,7 @@ func rerankExample() ([]loggedPrompt, map[string]ruleJudgement) {
 func TestRerankModelScoresRulesByTheirVerdictsAndVotes(t *testing.T) {
 	prompts, judgements := rerankExample()
 	model := trainRerankModel(prompts, judgements, time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC))
-	if model.Prompts != 3 || model.Pairs != 5 || model.Votes["intent+push"] != [2]int{2, 2} || model.Votes["push"] != [2]int{0, 3} || model.Rules["a"] != [2]int{2, 2} || model.Kinds["a investigate"] != [2]int{2, 2} || model.Kinds["b implement"] != [2]int{0, 1} {
+	if model.Prompts != 3 || model.Pairs != 5 || model.Votes["intent+push"] != [2]int{2, 2} || model.Votes["push"] != [2]int{0, 3} || model.Rules["a"] != [2]int{2, 2} || model.Kinds["a investigate"] != [2]int{2, 2} || model.Kinds["b implement"] != [2]int{0, 1} || model.Rules["x"] != [2]int{} {
 		t.Fatalf("model %+v", model)
 	}
 	picks := map[string][]string{"intent": {"a", "d"}, "push": {"a", "b", "d", "e"}}
@@ -65,10 +66,16 @@ func TestIntentModelJobTrainsTheReranker(t *testing.T) {
 	s := testStore(t)
 	key := intentProjectKey("/work/shop")
 	prompts, judgements := rerankExample()
-	movableClock(s, halfDayStart)
+	now := movableClock(s, halfDayStart)
+	texts := map[string]string{"p1": "why does the nightly import fail", "p2": "why does the nightly import fail", "p3": "add a retry flag to the importer"}
+	investigate, _ := predictRequestType(loadGlobalIntentLayer(), nil, texts["p1"], "")
+	implement, _ := predictRequestType(loadGlobalIntentLayer(), nil, texts["p3"], "")
+	if investigate == implement {
+		t.Fatalf("both prompts predict %q", investigate)
+	}
 	for i := range prompts {
 		prompts[i].At = halfDayStart.UTC().Format(time.RFC3339)
-		prompts[i].Kind, prompts[i].Prompt = "", "why does the nightly import fail"
+		prompts[i].Kind, prompts[i].Prompt = "", texts[prompts[i].ID]
 	}
 	if err := os.MkdirAll(s.intentProjectPath(key), 0o700); err != nil {
 		t.Fatal(err)
@@ -86,49 +93,84 @@ func TestIntentModelJobTrainsTheReranker(t *testing.T) {
 	global := config.Config{PreferencesPackShadow: []string{packShadowIntentModel}}
 	report := s.runIntentModelJob(context.Background(), global, true, nil)
 	model := s.loadRerankModel()
-	if model == nil || model.Pairs != 5 || len(model.Kinds) == 0 || s.lastIntentModelRun().Counts.RerankPairs != 5 {
+	if model == nil || model.Pairs != 5 || model.Kinds[rerankKindKey("a", investigate)] != [2]int{2, 2} || model.Kinds[rerankKindKey("b", implement)] != [2]int{0, 1} || s.lastIntentModelRun().Counts.RerankPairs != 5 {
 		t.Fatalf("report %v, model %+v", report, model)
+	}
+	*now = now.Add(intentPromptRetention + time.Hour)
+	s.runIntentModelJob(context.Background(), global, true, nil)
+	if s.loadRerankModel() != nil {
+		t.Fatal("a model trained on expired prompts is still used")
 	}
 }
 
 func TestRerankArmScoresTheOtherArmsPicksForAPrompt(t *testing.T) {
-	read := telemetryOn(t)
-	testutil.SetHome(t, t.TempDir())
-	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", packPromptPull)
-	s := testStore(t)
-	s.hostKind = "claude"
-	dir := t.TempDir()
-	writeHeaderedPack(t, s, dir, "investigation", map[string]string{
-		"evidence": "---\nsurface: reviews\ntier: prompt\n---\n- [inspect-run-evidence] Read the run's logs before proposing a cause when diagnosing a failure.\n",
-	})
-	if _, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil {
-		t.Fatal(err)
+	cases := []struct {
+		name, prompt string
+		verdicts     [2]int
+		kept         bool
+	}{
+		{name: "relevant", prompt: "why is the nightly import failing since this morning", verdicts: [2]int{10, 10}, kept: true},
+		{name: "short follow-up", prompt: "why import failing", verdicts: [2]int{10, 10}, kept: true},
+		{name: "never relevant", prompt: "why is the nightly import failing since this morning", kept: false},
 	}
-	id := packRuleID("shared-investigation", "inspect-run-evidence")
-	model := rerankModel{Pairs: 1, Votes: map[string][2]int{}, Rules: map[string][2]int{id: {1, 10}}, Kinds: map[string][2]int{}}
-	for _, kind := range intentClasses {
-		model.Kinds[rerankKindKey(id, kind)] = [2]int{10, 10}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			read := telemetryOn(t)
+			testutil.SetHome(t, t.TempDir())
+			t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", packPromptPull)
+			s := testStore(t)
+			s.hostKind = "claude"
+			dir := t.TempDir()
+			writeHeaderedPack(t, s, dir, "investigation", map[string]string{
+				"evidence": "---\nsurface: reviews\ntier: prompt\n---\n- [inspect-run-evidence] Read the run's logs before proposing a cause when diagnosing a failure.\n",
+			})
+			if _, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil {
+				t.Fatal(err)
+			}
+			id := packRuleID("shared-investigation", "inspect-run-evidence")
+			model := rerankModel{Pairs: 1, Votes: map[string][2]int{}, Rules: map[string][2]int{id: {0, 10}}, Kinds: map[string][2]int{}}
+			for _, kind := range intentClasses {
+				model.Kinds[rerankKindKey(id, kind)] = tc.verdicts
+			}
+			encoded, _ := json.Marshal(model)
+			if err := os.MkdirAll(s.dataPath("intent-model"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(s.dataPath("intent-model", "rerank.json"), encoded, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":["intent-model","rerank"]}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cwd := t.TempDir()
+			hookResponse(t, s, "UserPromptSubmit", map[string]any{"session_id": "observed", "cwd": cwd, "prompt": tc.prompt})
+			events := eventsOf(read(), "pack_shadow")
+			rerank := slices.IndexFunc(events, func(e map[string]any) bool { return e["shadow_mode"] == packShadowRerank })
+			want, packRules := []string(nil), float64(0)
+			if tc.kept {
+				want, packRules = []string{id}, 1
+			}
+			if rerank < 0 || events[rerank]["candidates"] != float64(1) || events[rerank]["shadow_pack_rules"] != packRules || events[rerank]["request_type"] == "" {
+				t.Fatalf("pack_shadow events = %v", events)
+			}
+			repo, _ := RepositoryKey(cwd)
+			logged := readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(repo), "prompts.jsonl"))
+			if len(logged) != 1 || logged[0].Kind != events[rerank]["request_type"] || !slices.Equal(logged[0].Picks[packShadowRerank], want) {
+				t.Fatalf("logged = %+v", logged)
+			}
+		})
 	}
-	encoded, _ := json.Marshal(model)
-	if err := os.MkdirAll(s.dataPath("intent-model"), 0o700); err != nil {
-		t.Fatal(err)
+}
+
+func TestRerankModelKeepsAtMostItsLimit(t *testing.T) {
+	model := rerankModel{Rules: map[string][2]int{}}
+	picks := map[string][]string{}
+	for i := range rerankLimit + 2 {
+		id := fmt.Sprintf("r%d", i)
+		model.Rules[id] = [2]int{10, 10}
+		picks[packShadowIntent] = append(picks[packShadowIntent], id)
 	}
-	if err := os.WriteFile(s.dataPath("intent-model", "rerank.json"), encoded, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":["intent-model","rerank"]}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cwd := t.TempDir()
-	hookResponse(t, s, "UserPromptSubmit", map[string]any{"session_id": "observed", "cwd": cwd, "prompt": "why is the nightly import failing since this morning"})
-	events := eventsOf(read(), "pack_shadow")
-	rerank := slices.IndexFunc(events, func(e map[string]any) bool { return e["shadow_mode"] == packShadowRerank })
-	if rerank < 0 || events[rerank]["shadow_pack_rules"] != float64(1) || events[rerank]["request_type"] == "" {
-		t.Fatalf("pack_shadow events = %v", events)
-	}
-	repo, _ := RepositoryKey(cwd)
-	logged := readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(repo), "prompts.jsonl"))
-	if len(logged) != 1 || logged[0].Kind != events[rerank]["request_type"] || !slices.Equal(logged[0].Picks[packShadowRerank], []string{id}) {
-		t.Fatalf("logged picks = %+v", logged)
+	if got := model.pick(picks, ""); len(got) != rerankLimit {
+		t.Fatalf("picked %d, want %d", len(got), rerankLimit)
 	}
 }

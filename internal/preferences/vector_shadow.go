@@ -180,15 +180,8 @@ func (s *Store) writeIntentNeighbours(key string, prompts []loggedPrompt, labels
 	return entries
 }
 
-func (s *Store) recordVectorShadow(arm, repo, cwd, turnID, prompt string, state sessionState, options selectionOptions, rules []rule, live Selection) []string {
+func (s *Store) recordVectorShadow(arm, repo, turnID, prompt string, state sessionState, options selectionOptions, rules []rule, live Selection) []string {
 	start := time.Now()
-	if rules == nil {
-		current, err := s.loadCurrent()
-		if err != nil || current == nil {
-			return nil
-		}
-		rules = s.reachableRules(current.Rules.rules, cwd)
-	}
 	query := vectors.Encode(prompt)
 	if query == nil {
 		return nil
