@@ -199,8 +199,14 @@ func TestTopicDemandRecordsAPromptUnansweredAfterItsAttempts(t *testing.T) {
 		}
 		return ""
 	}}
+	var sampled []int
 	for range topicDemandAttempts {
-		topicGrowth(t, s, judge).sampleTopicDemand(context.Background())
+		g := topicGrowth(t, s, judge)
+		g.sampleTopicDemand(context.Background())
+		sampled = append(sampled, g.run.Counts.TopicsSampled)
+	}
+	if !slices.Equal(sampled, []int{1, 0, 0}) {
+		t.Fatalf("sampled per run %v", sampled)
 	}
 	labels := topicLabels(s, key)
 	if stuck, ok := finalLabel(labels, chosenPrompt(1, "", nil).ID); !ok || !stuck.Unanswered || stuck.Attempts != topicDemandAttempts || stuck.Topics != nil {
@@ -219,6 +225,23 @@ func TestTopicDemandRecordsAPromptUnansweredAfterItsAttempts(t *testing.T) {
 	g.sampleTopicDemand(context.Background())
 	if labels := topicLabels(s, other); len(labels) != 1 || labels[0].Attempts != 1 || g.run.Counts.TopicsSampled != 0 {
 		t.Fatalf("an answer with no valid verdict did not count an attempt: %+v, %d sampled", labels, g.run.Counts.TopicsSampled)
+	}
+}
+
+func TestTopicDemandCountsARetriedPromptOnceItIsAnswered(t *testing.T) {
+	testutil.SetHome(t, t.TempDir())
+	s := testStore(t)
+	key := writeChosenPrompts(t, s, "atlas-0123456789ab", chosenPrompt(1, "claude", evidenceScope))
+	answer := `"shared-made-up/topic"`
+	var sampled []int
+	for range 2 {
+		g := topicGrowth(t, s, &topicJudge{answers: func(int) string { return answer }})
+		g.sampleTopicDemand(context.Background())
+		sampled = append(sampled, g.run.Counts.TopicsSampled)
+		answer = `"shared-investigation/evidence"`
+	}
+	if label, ok := finalLabel(topicLabels(s, key), chosenPrompt(1, "", nil).ID); !ok || label.Attempts != 0 || !slices.Equal(sampled, []int{0, 1}) {
+		t.Fatalf("label %+v, sampled per run %v", label, sampled)
 	}
 }
 
