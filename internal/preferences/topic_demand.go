@@ -90,6 +90,9 @@ func (g *intentModelGrowth) sampleTopicDemand(ctx context.Context) {
 			labels[sample.project][at] = demand
 		}
 		changed[sample.project] = true
+		if demand.Topics != nil {
+			answered[sample.project]++
+		}
 	}
 	// A place a host leaves by failing goes to the next pending prompts.
 	for left := topicDemandRunLimit; left > 0; {
@@ -102,35 +105,13 @@ func (g *intentModelGrowth) sampleTopicDemand(ctx context.Context) {
 			break
 		}
 		for _, gr := range groupTopicSamples(taken) {
-			if gr.index == "" {
-				for _, sample := range gr.samples {
-					settle(sample, topicDemand{ID: sample.prompt.ID, Topics: []string{}})
-					answered[sample.project]++
-				}
+			if gr.index != "" && !g.judges[gr.host] {
 				continue
 			}
-			if !g.judges[gr.host] {
-				continue
-			}
-			left -= len(gr.samples)
-			got, class := g.judgeTopics(ctx, gr.host, gr.samples, gr.index)
-			if class != "" {
-				g.judges[gr.host] = false
-				g.fail(class)
-				if class != "invalid_output" {
-					left += len(gr.samples)
-					continue
-				}
-			}
-			for _, sample := range gr.samples {
-				demand, ok := got[sample.prompt.ID]
-				if ok {
-					answered[sample.project]++
-				} else {
-					demand = topicDemand{ID: sample.prompt.ID, Attempts: sample.attempts + 1}
-					demand.Unanswered = demand.Attempts >= topicDemandAttempts
-				}
-				settle(sample, demand)
+			verdicts := g.topicGroupVerdicts(ctx, gr)
+			left -= len(verdicts)
+			for i, demand := range verdicts {
+				settle(gr.samples[i], demand)
 			}
 		}
 	}
@@ -141,6 +122,35 @@ func (g *intentModelGrowth) sampleTopicDemand(ctx context.Context) {
 		}
 		g.run.Counts.TopicsSampled += answered[key]
 	}
+}
+
+// topicGroupVerdicts returns a verdict for each of the group's samples, or
+// none when its host fails for a reason other than its answer.
+func (g *intentModelGrowth) topicGroupVerdicts(ctx context.Context, gr *topicSampleGroup) []topicDemand {
+	verdicts := make([]topicDemand, len(gr.samples))
+	if gr.index == "" {
+		for i, sample := range gr.samples {
+			verdicts[i] = topicDemand{ID: sample.prompt.ID, Topics: []string{}}
+		}
+		return verdicts
+	}
+	got, class := g.judgeTopics(ctx, gr.host, gr.samples, gr.index)
+	if class != "" {
+		g.judges[gr.host] = false
+		g.fail(class)
+		if class != "invalid_output" {
+			return nil
+		}
+	}
+	for i, sample := range gr.samples {
+		demand, ok := got[sample.prompt.ID]
+		if !ok {
+			demand = topicDemand{ID: sample.prompt.ID, Attempts: sample.attempts + 1}
+			demand.Unanswered = demand.Attempts >= topicDemandAttempts
+		}
+		verdicts[i] = demand
+	}
+	return verdicts
 }
 
 type topicSampleGroup struct {

@@ -215,9 +215,10 @@ func TestTopicDemandRecordsAPromptUnansweredAfterItsAttempts(t *testing.T) {
 	}
 	invalid := &topicJudge{answers: func(int) string { return `"shared-made-up/topic"` }}
 	other := writeChosenPrompts(t, s, "orion-0123456789ab", chosenPrompt(3, "codex", evidenceScope))
-	topicGrowth(t, s, invalid).sampleTopicDemand(context.Background())
-	if labels := topicLabels(s, other); len(labels) != 1 || labels[0].Attempts != 1 {
-		t.Fatalf("an answer with no valid verdict did not count an attempt: %+v", labels)
+	g := topicGrowth(t, s, invalid)
+	g.sampleTopicDemand(context.Background())
+	if labels := topicLabels(s, other); len(labels) != 1 || labels[0].Attempts != 1 || g.run.Counts.TopicsSampled != 0 {
+		t.Fatalf("an answer with no valid verdict did not count an attempt: %+v, %d sampled", labels, g.run.Counts.TopicsSampled)
 	}
 }
 
@@ -456,29 +457,73 @@ func TestWorkingPlaceIsLookedUpOncePerHookCall(t *testing.T) {
 	if later := s.workingPlace(repo); later.remote != "github.com/acme/other" {
 		t.Fatalf("outside a hook call: %+v", later)
 	}
+	git("-C", repo, "remote", "set-url", "origin", "git@github.com:acme/shop.git")
+	if latest := s.workingPlace(repo); latest.remote != "github.com/acme/shop" {
+		t.Fatalf("a second lookup outside a hook call: %+v", latest)
+	}
 }
 
 func TestTopicDemandGivesAFailedHostsPlacesToTheNextPrompts(t *testing.T) {
 	testutil.SetHome(t, t.TempDir())
 	s := testStore(t)
-	prompts := []loggedPrompt{chosenPrompt(0, "codex", evidenceScope)}
-	for n := 1; n < topicDemandRunLimit; n++ {
-		prompts = append(prompts, chosenPrompt(n, "claude", evidenceScope))
+	var prompts, codex []loggedPrompt
+	for n := range topicDemandRunLimit / 2 {
+		scope := evidenceScope
+		if n == topicDemandRunLimit/2-1 {
+			scope = []string{"shared-billing/invoices"}
+		}
+		prompts = append(prompts, chosenPrompt(n, "claude", scope))
 	}
-	prompts = append(prompts, chosenPrompt(topicDemandRunLimit, "claude", []string{"shared-billing/invoices"}))
-	late := chosenPrompt(topicDemandRunLimit+1, "codex", evidenceScope)
-	key := writeChosenPrompts(t, s, "atlas-0123456789ab", append(prompts, late)...)
+	for n := range topicDemandRunLimit {
+		codex = append(codex, chosenPrompt(topicDemandRunLimit/2+n, "codex", evidenceScope))
+	}
+	key := writeChosenPrompts(t, s, "atlas-0123456789ab", append(prompts, codex...)...)
 	judge := &topicJudge{answers: func(int) string { return "" }, failHost: "claude"}
 	g := topicGrowth(t, s, judge)
 	g.sampleTopicDemand(context.Background())
 	labels := topicLabels(s, key)
-	for _, id := range []string{prompts[0].ID, late.ID} {
-		if _, ok := finalLabel(labels, id); !ok {
-			t.Fatalf("codex prompt %s not judged: %+v", id, labels)
+	for _, prompt := range codex {
+		if _, ok := finalLabel(labels, prompt.ID); !ok {
+			t.Fatalf("codex prompt %s not judged: %d labels", prompt.ID, len(labels))
 		}
 	}
-	if len(labels) != 2 || g.judges["claude"] {
-		t.Fatalf("labels %+v", labels)
+	claudeCalls := 0
+	for _, call := range judge.calls {
+		if strings.HasPrefix(call, "claude\x00") {
+			claudeCalls++
+		}
+	}
+	if len(labels) != len(codex) || claudeCalls != 1 || g.judges["claude"] {
+		t.Fatalf("%d labels, %d claude calls", len(labels), claudeCalls)
+	}
+}
+
+func TestTopicDemandCountsEverySettledPromptTowardItsLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		scope  []string
+		answer string
+	}{
+		{"nothing in scope", []string{}, ""},
+		{"no valid answer", evidenceScope, `"shared-made-up/topic"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testutil.SetHome(t, t.TempDir())
+			s := testStore(t)
+			var prompts []loggedPrompt
+			for n := range topicDemandRunLimit + 5 {
+				host := "claude"
+				if n >= topicDemandRunLimit {
+					host = "codex"
+				}
+				prompts = append(prompts, chosenPrompt(n, host, tc.scope))
+			}
+			key := writeChosenPrompts(t, s, "atlas-0123456789ab", prompts...)
+			topicGrowth(t, s, &topicJudge{answers: func(int) string { return tc.answer }}).sampleTopicDemand(context.Background())
+			if labels := topicLabels(s, key); len(labels) != topicDemandRunLimit {
+				t.Fatalf("settled %d prompts in one run", len(labels))
+			}
+		})
 	}
 }
 
