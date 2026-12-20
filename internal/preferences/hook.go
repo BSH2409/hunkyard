@@ -366,6 +366,9 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		// notification, is not a request for any arm to answer.
 		if selectionErr == nil && authored != "" {
 			picks := map[string][]string{ruleJudgeLiveArm: selection.RuleIDs}
+			if len(recovered) > 0 {
+				picks[ruleJudgeRestored] = idsOf(recovered)
+			}
 			shadowRules := rules
 			if shadowRules == nil {
 				if current, err := s.loadCurrent(); err == nil && current != nil {

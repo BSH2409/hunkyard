@@ -22,6 +22,10 @@ const (
 	ruleJudgeRunLimit = 200
 	ruleJudgeBatch    = 10
 	ruleJudgeLiveArm  = "live"
+	// ruleJudgeRestored keys the rules re-sent after a compaction the host
+	// did not announce: delivered and judged with the picks, though no
+	// arm chose them for the prompt.
+	ruleJudgeRestored = "restored"
 	// Prompt judging leaves this much of a run's limit for edits.
 	editJudgeReserve = ruleJudgeRunLimit / 4
 	// A judged prompt also gets this many personal rules and, on average,

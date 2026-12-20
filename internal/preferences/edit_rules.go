@@ -106,8 +106,9 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 	s.joinWordingTrial(textField(payload["session_id"]))
 	ranked := s.deliveryMode() == deliveryRanked
 	restored := ""
+	var recovered []rule
 	if ranked && textField(payload["agent_id"]) == "" {
-		if recovered := s.recoverCompaction(payload, session, repo); len(recovered) > 0 {
+		if recovered = s.recoverCompaction(payload, session, repo); len(recovered) > 0 {
 			restored = selectionText(recovered)
 			if index := s.packIndex(repo, cwd); index != "" {
 				restored += "\n" + index
@@ -193,6 +194,9 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 		}
 		if len(picks) > 0 && slices.Contains(shadowModes, packShadowIntentModel) {
 			picks[ruleJudgeLiveArm] = idsOf(selected)
+			if len(recovered) > 0 {
+				picks[ruleJudgeRestored] = idsOf(recovered)
+			}
 			if slices.ContainsFunc(slices.Collect(maps.Values(picks)), func(ids []string) bool { return len(ids) > 0 }) {
 				s.logShadowEdit(repo, session, files, sample.Text, picks)
 			}

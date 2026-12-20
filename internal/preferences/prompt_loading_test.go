@@ -6,8 +6,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/BSH2409/hunkyard/internal/config"
+	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
 func promptContext(t *testing.T, s *Store, session, prompt string) string {
@@ -346,5 +350,50 @@ func TestSessionStartCompactThenTranscriptSummaryIsOneEpoch(t *testing.T) {
 	}
 	if epoch := s.loadSession("s1").Epoch; epoch != 1 {
 		t.Fatalf("epoch = %d, want 1", epoch)
+	}
+}
+
+func TestRulesRestoredAfterAnUnannouncedCompactionAreLoggedApartFromLive(t *testing.T) {
+	for _, event := range []string{"UserPromptSubmit", "PreToolUse"} {
+		t.Run(event, func(t *testing.T) {
+			testutil.SetHome(t, t.TempDir())
+			telemetryOn(t)
+			s, write, run := transcriptSession(t)
+			s.hostKind = "claude"
+			if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":["intent-model","edit"]}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			run("SessionStart", map[string]any{"source": "startup"})
+			run("UserPromptSubmit", map[string]any{"prompt": "now design the database migration for this table"})
+			write(fmt.Sprintf(compactSummaryLine, "2026-08-19T13:00:00Z"))
+			restored := []string{textField(storedRule(t, s, "naming-analyzer")["id"]), textField(storedRule(t, s, "database columns")["id"])}
+			var picks map[string][]string
+			if event == "UserPromptSubmit" {
+				run(event, map[string]any{"prompt": rubyPrompt})
+				prompts := readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(""), "prompts.jsonl"))
+				picks = prompts[len(prompts)-1].Picks
+			} else {
+				run(event, map[string]any{"tool_name": "Edit", "tool_input": map[string]any{"file_path": "/repo/db/migrate/001_x.rb", "new_string": "add_column :users, :name, :string"}})
+				edits := readJSONLines[loggedEdit](s.intentProjectPath(intentProjectKey(""), "edits.jsonl"))
+				if len(edits) == 0 {
+					t.Fatal("no edit logged")
+				}
+				picks = edits[len(edits)-1].Picks
+			}
+			if got := slices.Sorted(slices.Values(picks[ruleJudgeRestored])); !slices.Equal(got, slices.Sorted(slices.Values(restored))) {
+				t.Fatalf("restored %v, want %v; picks %v", got, restored, picks)
+			}
+			for _, id := range restored {
+				if slices.Contains(picks[ruleJudgeLiveArm], id) {
+					t.Fatalf("live's own picks hold restored rule %s: %v", id, picks)
+				}
+			}
+			judged := (&intentModelGrowth{store: s}).candidateRules(picks)
+			for _, id := range restored {
+				if !slices.ContainsFunc(judged, func(r rule) bool { return textField(r["id"]) == id }) {
+					t.Fatalf("restored rule %s is not judged: %v", id, judged)
+				}
+			}
+		})
 	}
 }
