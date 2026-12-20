@@ -395,10 +395,13 @@ func TestRulesRestoredAfterAnUnannouncedCompactionAreLoggedApartFromLive(t *test
 					t.Fatalf("restored %v, want %s among them; picks %v", picks["restored"], id, picks)
 				}
 			}
-			for _, id := range restored {
+			for _, id := range picks["restored"] {
 				if slices.Contains(picks["live"], id) {
-					t.Fatalf("live's own picks hold restored rule %s: %v", id, picks)
+					t.Fatalf("rule %s is both restored and live's own pick: %v", id, picks)
 				}
+			}
+			if _, recorded := picks["edit"]; tc.event == "PreToolUse" && !recorded {
+				t.Fatalf("the edit arm ran without recording its picks: %v", picks)
 			}
 			judged := (&intentModelGrowth{store: s}).candidateRules(picks)
 			for _, id := range restored {

@@ -181,8 +181,11 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 	if telemetry.Enabled() {
 		_, shadowModes := packPromptDeliveryConfig()
 		picks := map[string][]string{}
-		if len(candidates) > 0 && slices.Contains(shadowModes, packShadowEdit) {
-			picks[packShadowEdit] = recordEditShadow(candidates, selected, placed, files[0].name, language, code, rank)
+		if slices.Contains(shadowModes, packShadowEdit) {
+			picks[packShadowEdit] = []string{}
+			if len(candidates) > 0 {
+				picks[packShadowEdit] = recordEditShadow(candidates, selected, placed, files[0].name, language, code, rank)
+			}
 		}
 		if slices.Contains(shadowModes, packShadowVectorEdit) {
 			picks[packShadowVectorEdit] = s.recordVectorEditShadow(s.reachableRules(current.Rules.rules, cwd), selected, placed, files, surfaces, cwd, repo, language, files[0].name+"\n"+code, func(r rule) bool {
