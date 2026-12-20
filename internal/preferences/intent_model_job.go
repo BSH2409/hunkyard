@@ -181,6 +181,7 @@ type intentModelGrowth struct {
 	judges       map[string]bool
 	judgeLeft    int
 	rules        map[string]rule
+	demand       *packDemand
 }
 
 var intentLabelHosts = []string{"claude", "codex"}

@@ -302,7 +302,7 @@ func TestRuleJudgeSamplesRulesNoArmOfferedFromThoseThatCouldReachTheRepository(t
 	}
 	for _, id := range packs {
 		if id != backups {
-			chances[id] = rulePackSampleFloor * 2 / 3
+			chances[id] = 0.5
 		}
 	}
 	drawn := map[string]int{}
@@ -325,7 +325,7 @@ func TestRuleJudgeSamplesRulesNoArmOfferedFromThoseThatCouldReachTheRepository(t
 			t.Fatalf("pack rule %s drawn %d times in 40 prompts", id, drawn[id])
 		}
 	}
-	growth := &intentModelGrowth{store: s}
+	growth := &intentModelGrowth{store: s, demand: &packDemand{prompts: map[string]int{}, hits: map[[2]string]int{}}}
 	pool := growth.samplePool(repo)
 	prompts := readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(repo), "prompts.jsonl"))
 	for _, j := range judgements[:3] {
@@ -336,22 +336,78 @@ func TestRuleJudgeSamplesRulesNoArmOfferedFromThoseThatCouldReachTheRepository(t
 	}
 }
 
-func TestPackSampleChancesFavourOverlapAndKeepAFloor(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		overlaps []int
-		want     []float64
-	}{
-		{"no overlap draws evenly", []int{0, 0, 0, 0}, []float64{0.5, 0.5, 0.5, 0.5}},
-		{"overlap takes the rest", []int{0, 0, 1, 1}, []float64{0.1, 0.1, 0.9, 0.9}},
-		{"a chance stops at one", []int{0, 1, 3}, []float64{2.0 / 15, 2.0/15 + 0.4, 1}},
-		{"fewer rules than draws", []int{0}, []float64{1}},
+func TestPackChancesFollowEachPacksDemandForTheRequestType(t *testing.T) {
+	pool := samplePool{packSizes: map[string]int{"shared-ops": 1, "shared-flags": 3}}
+	for _, r := range []struct{ id, pack, directive string }{
+		{"r-backups", "shared-ops", "Keep fourteen days of database backups."},
+		{"r-remove", "shared-flags", "Remove a feature flag once its rollout ends."},
+		{"r-name", "shared-flags", "Name feature flags after the behaviour they gate."},
+		{"r-log", "shared-flags", "Log each flag evaluation at debug level."},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got := packSampleChances(tc.overlaps)
-			if !slices.EqualFunc(got, tc.want, func(a, b float64) bool { return math.Abs(a-b) < 1e-9 }) {
-				t.Fatalf("chances %v, want %v", got, tc.want)
-			}
-		})
+		pool.packs = append(pool.packs, rule{"id": r.id, "pack": r.pack, "directive": r.directive})
+		pool.packTerms = append(pool.packTerms, termSet(r.directive))
+	}
+	chancesOf := func(demand packDemand, prompt loggedPrompt, offered ...rule) map[string]float64 {
+		pool.demand = demand
+		packs, chances := pool.packChances(prompt, offered)
+		got, total := map[string]float64{}, 0.0
+		for at, r := range packs {
+			got[textField(r["id"])], total = chances[at], total+chances[at]
+		}
+		if math.Abs(total-ruleSampleDraws) > 1e-9 && !slices.Contains(chances, 1) {
+			t.Fatalf("chances %v sum to %v", got, total)
+		}
+		return got
+	}
+	near := func(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
+	none := packDemand{prompts: map[string]int{}, hits: map[[2]string]int{}}
+	got := chancesOf(none, loggedPrompt{Prompt: "why is the release late"})
+	if !near(got["r-backups"], 0.75) || !near(got["r-remove"], 0.25+1.0/6) || !near(got["r-log"], got["r-remove"]) {
+		t.Fatalf("with no verdicts each pack shares its weight among its rules: %v", got)
+	}
+	if again := chancesOf(none, loggedPrompt{Prompt: "why is the release late"}, pool.packs[0]); len(again) != 3 || !near(again["r-remove"], 2.0/3) {
+		t.Fatalf("an offered rule is drawn from: %v", again)
+	}
+	if worded := chancesOf(none, loggedPrompt{Prompt: "go ahead", Reply: "I can remove the flag after the rollout"}); worded["r-remove"] <= got["r-remove"] || worded["r-remove"] <= worded["r-name"] || worded["r-backups"] >= got["r-backups"] {
+		t.Fatalf("shared words did not favour a rule: %v, before %v", worded, got)
+	}
+	found := packDemand{prompts: map[string]int{"": 10, "operate": 5}, hits: map[[2]string]int{{"shared-flags", ""}: 5, {"shared-flags", "operate"}: 5}}
+	operate := chancesOf(found, loggedPrompt{Prompt: "why is the release late", Kind: "operate"})
+	investigate := chancesOf(found, loggedPrompt{Prompt: "why is the release late", Kind: "investigate"})
+	if operate["r-log"] <= investigate["r-log"] || investigate["r-log"] <= got["r-log"] || operate["r-backups"] < rulePackSampleFloor*0.5 || operate["r-backups"] >= investigate["r-backups"] {
+		t.Fatalf("operate %v, investigate %v, no verdicts %v", operate, investigate, got)
+	}
+	ops := packDemand{prompts: map[string]int{"": 50, "operate": 50}, hits: map[[2]string]int{{"shared-ops", ""}: 50, {"shared-ops", "operate"}: 50}}
+	if capped := chancesOf(ops, loggedPrompt{Prompt: "rotate the database backups", Kind: "operate"}); capped["r-backups"] != 1 {
+		t.Fatalf("a chance passed 1: %v", capped)
+	}
+}
+
+func TestPackDemandCountsEveryProjectsVerdictsByRequestType(t *testing.T) {
+	testutil.SetHome(t, t.TempDir())
+	s := testStore(t)
+	g := &intentModelGrowth{store: s, rules: map[string]rule{"r-flag": {"id": "r-flag", "pack": "shared-flags"}, "r-mine": {"id": "r-mine"}}}
+	for project, rows := range map[string][]struct{ id, kind string }{"atlas": {{"p1", "operate"}, {"p2", "operate"}}, "orion": {{"p3", "investigate"}, {"p4", "operate"}}} {
+		key := intentProjectKey(project)
+		var prompts []loggedPrompt
+		var verdicts []ruleJudgement
+		for _, row := range rows {
+			prompts = append(prompts, loggedPrompt{ID: row.id, Kind: row.kind})
+			verdicts = append(verdicts, ruleJudgement{ID: row.id, Relevant: []string{"r-flag", "r-mine"}})
+		}
+		verdicts = append(verdicts, ruleJudgement{ID: "pruned", Relevant: []string{"r-flag"}})
+		if err := ensureDirectory(s.intentProjectPath(key)); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeJSONLines(s.intentProjectPath(key, "prompts.jsonl"), prompts); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeJSONLines(s.intentProjectPath(key, "rule_labels.jsonl"), verdicts); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := packDemand{prompts: map[string]int{"": 4, "operate": 3, "investigate": 1}, hits: map[[2]string]int{{"shared-flags", ""}: 4, {"shared-flags", "operate"}: 3, {"shared-flags", "investigate"}: 1}}
+	if got := g.packDemand(); !maps.Equal(got.prompts, want.prompts) || !maps.Equal(got.hits, want.hits) {
+		t.Fatalf("demand %+v, want %+v", got, want)
 	}
 }

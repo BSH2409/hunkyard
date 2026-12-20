@@ -27,7 +27,7 @@ const (
 	// as many pack rules no arm offered, drawn at random, to estimate what
 	// every arm misses.
 	ruleSampleDraws     = 2
-	rulePackSampleFloor = 0.2
+	rulePackSampleFloor = 0.5
 )
 
 const ruleJudgeInstructions = `You judge which coding rules apply to a developer's request to a coding agent. For each item you get the end of the agent's previous reply, the developer's prompt, and numbered candidate rules.
@@ -134,10 +134,12 @@ func (g *intentModelGrowth) candidateRules(picks map[string][]string) []rule {
 type samplePool struct {
 	personal, packs []rule
 	packTerms       []map[string]bool
+	packSizes       map[string]int
+	demand          packDemand
 }
 
 func (g *intentModelGrowth) samplePool(repo string) samplePool {
-	var pool samplePool
+	pool := samplePool{packSizes: map[string]int{}, demand: g.packDemand()}
 	if repo == "" {
 		return pool
 	}
@@ -155,6 +157,7 @@ func (g *intentModelGrowth) samplePool(repo string) samplePool {
 		case pack != "" && (entry.Scope != "repository" || entry.RepoKey == repo):
 			pool.packs = append(pool.packs, r)
 			pool.packTerms = append(pool.packTerms, termSet(textField(r["directive"])))
+			pool.packSizes[pack]++
 		}
 	}
 	return pool
@@ -168,29 +171,94 @@ func termSet(text string) map[string]bool {
 	return terms
 }
 
+// packDemand counts, over every project's rule verdicts, the judged prompts
+// of each request type and each pack's relevant rules, overall under the
+// empty type and within each type.
+type packDemand struct {
+	prompts map[string]int
+	hits    map[[2]string]int
+}
+
+func (g *intentModelGrowth) packDemand() packDemand {
+	if g.demand != nil {
+		return *g.demand
+	}
+	demand := packDemand{prompts: map[string]int{}, hits: map[[2]string]int{}}
+	entries, _ := os.ReadDir(g.store.dataPath("intent-model", "projects"))
+	for _, entry := range entries {
+		kinds := map[string]string{}
+		for _, prompt := range readJSONLines[loggedPrompt](g.store.intentProjectPath(entry.Name(), "prompts.jsonl")) {
+			kinds[prompt.ID] = prompt.Kind
+		}
+		for _, judgement := range readJSONLines[ruleJudgement](g.store.intentProjectPath(entry.Name(), "rule_labels.jsonl")) {
+			kind, logged := kinds[judgement.ID]
+			if !logged {
+				continue
+			}
+			demand.prompts[""]++
+			demand.prompts[kind]++
+			for _, id := range judgement.Relevant {
+				if pack := textField(g.ruleByID()[id]["pack"]); pack != "" {
+					demand.hits[[2]string{pack, ""}]++
+					demand.hits[[2]string{pack, kind}]++
+				}
+			}
+		}
+	}
+	g.demand = &demand
+	return demand
+}
+
+// weight is how likely a pack rule is to apply to a prompt of this type: its
+// pack's relevant rules per judged prompt of the type, shrunk towards the
+// pack's rate over every type and that towards a small rate, so a pack no
+// verdict has found yet still counts, shared by the pack's rules and raised
+// by the words the rule shares with the prompt.
+func (demand packDemand) weight(pack, kind string, size, overlap int) float64 {
+	packRate := float64(demand.hits[[2]string{pack, ""}]+1) / float64(demand.prompts[""]+10)
+	typeRate := (float64(demand.hits[[2]string{pack, kind}]) + 2*packRate) / float64(demand.prompts[kind]+2)
+	return typeRate / float64(size) * float64(1+overlap)
+}
+
 // draw picks rules no arm offered, the same ones for the same prompt, each
 // with its chance of being drawn: ruleSampleDraws personal rules uniformly,
-// and pack rules one by one at the chances packSampleChances gives them,
-// since a uniform draw from a thousand pack rules almost never finds one
-// that applies.
+// and pack rules one by one at the chances packChances gives them, since a
+// uniform draw from a thousand pack rules almost never finds one that
+// applies.
 func (pool samplePool) draw(prompt loggedPrompt, offered []rule) map[string]float64 {
-	isOffered := func(r rule) bool {
-		return slices.ContainsFunc(offered, func(o rule) bool { return textField(o["id"]) == textField(r["id"]) })
-	}
 	seed := fnv.New64a()
 	_, _ = seed.Write([]byte(prompt.ID))
 	random := rand.New(rand.NewPCG(seed.Sum64(), 0))
 	drawn := map[string]float64{}
-	personal := slices.DeleteFunc(slices.Clone(pool.personal), isOffered)
+	personal := slices.DeleteFunc(slices.Clone(pool.personal), func(r rule) bool { return isOffered(r, offered) })
 	draws := min(ruleSampleDraws, len(personal))
 	for _, at := range random.Perm(len(personal))[:draws] {
 		drawn[textField(personal[at]["id"])] = float64(draws) / float64(len(personal))
 	}
+	packs, chances := pool.packChances(prompt, offered)
+	for at, chance := range chances {
+		if random.Float64() < chance {
+			drawn[textField(packs[at]["id"])] = chance
+		}
+	}
+	return drawn
+}
+
+func isOffered(r rule, offered []rule) bool {
+	return slices.ContainsFunc(offered, func(o rule) bool { return textField(o["id"]) == textField(r["id"]) })
+}
+
+// packChances spreads ruleSampleDraws expected draws over the pack rules no
+// arm offered: rulePackSampleFloor of them evenly, so a rule no verdict
+// points to keeps half its uniform chance, and the rest by weight. A chance
+// is capped at 1.
+func (pool samplePool) packChances(prompt loggedPrompt, offered []rule) ([]rule, []float64) {
 	asked := termSet(prompt.Prompt + "\n" + prompt.Reply)
 	var packs []rule
-	var overlaps []int
+	var weights []float64
+	total := 0.0
 	for at, r := range pool.packs {
-		if isOffered(r) {
+		if isOffered(r, offered) {
 			continue
 		}
 		overlap := 0
@@ -199,35 +267,16 @@ func (pool samplePool) draw(prompt loggedPrompt, offered []rule) map[string]floa
 				overlap++
 			}
 		}
-		packs, overlaps = append(packs, r), append(overlaps, overlap)
+		pack := textField(r["pack"])
+		weight := pool.demand.weight(pack, prompt.Kind, pool.packSizes[pack], overlap)
+		packs, weights, total = append(packs, r), append(weights, weight), total+weight
 	}
-	for at, chance := range packSampleChances(overlaps) {
-		if random.Float64() < chance {
-			drawn[textField(packs[at]["id"])] = chance
-		}
+	chances := make([]float64, len(packs))
+	for at, weight := range weights {
+		even := float64(ruleSampleDraws) / float64(len(packs))
+		chances[at] = min(1, rulePackSampleFloor*even+(1-rulePackSampleFloor)*float64(ruleSampleDraws)*weight/total)
 	}
-	return drawn
-}
-
-// packSampleChances spreads ruleSampleDraws expected draws over rules with
-// the given word overlaps: rulePackSampleFloor of them evenly, so every rule
-// keeps a chance, and the rest in proportion to overlap. A chance is capped
-// at 1.
-func packSampleChances(overlaps []int) []float64 {
-	total := 0
-	for _, overlap := range overlaps {
-		total += overlap
-	}
-	chances := make([]float64, len(overlaps))
-	for at, overlap := range overlaps {
-		even := float64(ruleSampleDraws) / float64(len(overlaps))
-		chances[at] = even
-		if total > 0 {
-			chances[at] = rulePackSampleFloor*even + (1-rulePackSampleFloor)*float64(ruleSampleDraws*overlap)/float64(total)
-		}
-		chances[at] = min(1, chances[at])
-	}
-	return chances
+	return packs, chances
 }
 
 // Rules retired since a prompt was logged are still judged.
