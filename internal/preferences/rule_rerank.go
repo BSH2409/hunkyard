@@ -182,12 +182,8 @@ func (g *intentModelGrowth) trainRerank() {
 	}
 }
 
-func (s *Store) recordRerankShadow(turnID, kind string, state sessionState, options selectionOptions, rules []rule, live Selection, picks map[string][]string) []string {
+func (s *Store) recordRerankShadow(model *rerankModel, turnID, kind string, state sessionState, options selectionOptions, rules []rule, live Selection, picks map[string][]string) []string {
 	start := time.Now()
-	model := s.loadRerankModel()
-	if model == nil {
-		return nil
-	}
 	byID := map[string]rule{}
 	for _, r := range rules {
 		byID[textField(r["id"])] = r

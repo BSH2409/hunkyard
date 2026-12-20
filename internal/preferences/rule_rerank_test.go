@@ -108,10 +108,12 @@ func TestRerankArmScoresTheOtherArmsPicksForAPrompt(t *testing.T) {
 		name, prompt string
 		verdicts     [2]int
 		kept         bool
+		untrained    bool
 	}{
 		{name: "relevant", prompt: "why is the nightly import failing since this morning", verdicts: [2]int{10, 10}, kept: true},
 		{name: "short follow-up", prompt: "why import failing", verdicts: [2]int{10, 10}, kept: true},
 		{name: "never relevant", prompt: "why is the nightly import failing since this morning", kept: false},
+		{name: "no model trained yet", prompt: "why is the nightly import failing since this morning", untrained: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -136,8 +138,10 @@ func TestRerankArmScoresTheOtherArmsPicksForAPrompt(t *testing.T) {
 			if err := os.MkdirAll(s.dataPath("intent-model"), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(s.dataPath("intent-model", "rerank.json"), encoded, 0o600); err != nil {
-				t.Fatal(err)
+			if !tc.untrained {
+				if err := os.WriteFile(s.dataPath("intent-model", "rerank.json"), encoded, 0o600); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":["intent-model","rerank"]}`), 0o600); err != nil {
 				t.Fatal(err)
@@ -146,6 +150,14 @@ func TestRerankArmScoresTheOtherArmsPicksForAPrompt(t *testing.T) {
 			hookResponse(t, s, "UserPromptSubmit", map[string]any{"session_id": "observed", "cwd": cwd, "prompt": tc.prompt})
 			events := eventsOf(read(), "pack_shadow")
 			rerank := slices.IndexFunc(events, func(e map[string]any) bool { return e["shadow_mode"] == packShadowRerank })
+			repo, _ := RepositoryKey(cwd)
+			logged := readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(repo), "prompts.jsonl"))
+			if tc.untrained {
+				if _, recorded := logged[0].Picks[packShadowRerank]; recorded || rerank >= 0 {
+					t.Fatalf("an arm with no model recorded picks: %+v, events %v", logged, events)
+				}
+				return
+			}
 			want, packRules := []string(nil), float64(0)
 			if tc.kept {
 				want, packRules = []string{id}, 1
@@ -153,8 +165,6 @@ func TestRerankArmScoresTheOtherArmsPicksForAPrompt(t *testing.T) {
 			if rerank < 0 || events[rerank]["candidates"] != float64(1) || events[rerank]["shadow_pack_rules"] != packRules || events[rerank]["request_type"] == "" {
 				t.Fatalf("pack_shadow events = %v", events)
 			}
-			repo, _ := RepositoryKey(cwd)
-			logged := readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(repo), "prompts.jsonl"))
 			if len(logged) != 1 || logged[0].Kind != events[rerank]["request_type"] || !slices.Equal(logged[0].Picks[packShadowRerank], want) {
 				t.Fatalf("logged = %+v", logged)
 			}

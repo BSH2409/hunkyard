@@ -397,7 +397,9 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 				}
 			}
 			if slices.Contains(shadowModes, packShadowRerank) {
-				picks[packShadowRerank] = s.recordRerankShadow(turnID, modelKind, state, options, shadowRules, selection, picks)
+				if model := s.loadRerankModel(); model != nil {
+					picks[packShadowRerank] = s.recordRerankShadow(model, turnID, modelKind, state, options, shadowRules, selection, picks)
+				}
 			}
 			if signals != nil {
 				s.logIntentPrompt(repo, cwd, session, authored, previousReply(), modelKind, signals, picks)

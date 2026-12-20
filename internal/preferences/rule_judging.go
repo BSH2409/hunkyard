@@ -150,12 +150,16 @@ type samplePool struct {
 	personal, packs []rule
 	packTerms       []map[string]bool
 	packSizes       map[string]int
+	packImported    map[string]string
 	demand          packDemand
 }
 
 func (g *intentModelGrowth) samplePool(repo string) samplePool {
-	pool := samplePool{packSizes: map[string]int{}, demand: g.packDemand()}
+	pool := samplePool{packSizes: map[string]int{}, packImported: map[string]string{}, demand: g.packDemand()}
 	registry := g.store.loadPackRegistry()
+	for name, entry := range registry.Packs {
+		pool.packImported[name] = entry.ImportedAt
+	}
 	placed := registry.placements()
 	for _, id := range slices.Sorted(maps.Keys(g.ruleByID())) {
 		r := g.ruleByID()[id]
@@ -243,7 +247,7 @@ func (demand packDemand) weight(pack, kind string, size, overlap int) float64 {
 // them, since a uniform draw from a thousand pack rules almost never finds
 // one that applies.
 func (pool samplePool) draw(prompt loggedPrompt, offered []rule) *ruleSample {
-	drawable := func(r rule) bool { return !isOffered(r, offered) && unchangedSince(r, prompt.At) }
+	drawable := func(r rule) bool { return !isOffered(r, offered) && pool.unchangedSince(r, prompt.At) }
 	seed := fnv.New64a()
 	_, _ = seed.Write([]byte(prompt.ID))
 	random := rand.New(rand.NewPCG(seed.Sum64(), 0))
@@ -267,20 +271,15 @@ func isOffered(r rule, offered []rule) bool {
 }
 
 // unchangedSince is whether a rule existed when the prompt was logged and,
-// for a pack rule, whether a pack update has not changed it since, which may
-// have moved it between tiers. A personal rule's update time moves whenever
-// it gathers evidence, so only its creation counts.
-func unchangedSince(r rule, at string) bool {
+// for a pack rule, whether its pack has not been imported again since: an
+// update can move a rule between tiers without touching the rule itself.
+func (pool samplePool) unchangedSince(r rule, at string) bool {
 	logged, err := time.Parse(time.RFC3339Nano, at)
 	if err != nil {
 		return true
 	}
-	fields := []string{"created_at"}
-	if textField(r["pack"]) != "" {
-		fields = append(fields, "updated_at")
-	}
-	for _, field := range fields {
-		if changed, err := time.Parse(time.RFC3339Nano, textField(r[field])); err == nil && changed.After(logged) {
+	for _, changedAt := range []string{textField(r["created_at"]), pool.packImported[textField(r["pack"])]} {
+		if changed, err := time.Parse(time.RFC3339Nano, changedAt); err == nil && changed.After(logged) {
 			return false
 		}
 	}
