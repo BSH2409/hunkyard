@@ -50,8 +50,12 @@ type ruleJudgement struct {
 // ruleSample is what was drawn for a prompt from the rules no arm offered,
 // with the sizes of the pools drawn from: a prompt can draw no pack rule.
 type ruleSample struct {
-	PersonalPool int                    `json:"personal_pool"`
-	PackPool     int                    `json:"pack_pool"`
+	PersonalPool int `json:"personal_pool"`
+	PackPool     int `json:"pack_pool"`
+	// PacksChanged marks a prompt logged before the installed packs last
+	// changed, or before they were fingerprinted: no pack rule is drawn,
+	// since which ones it could be offered is no longer known.
+	PacksChanged bool                   `json:"packs_changed,omitempty"`
 	Rules        map[string]sampledRule `json:"rules"`
 }
 
@@ -150,16 +154,13 @@ type samplePool struct {
 	personal, packs []rule
 	packTerms       []map[string]bool
 	packSizes       map[string]int
-	packImported    map[string]string
+	packState       string
 	demand          packDemand
 }
 
 func (g *intentModelGrowth) samplePool(repo string) samplePool {
-	pool := samplePool{packSizes: map[string]int{}, packImported: map[string]string{}, demand: g.packDemand()}
 	registry := g.store.loadPackRegistry()
-	for name, entry := range registry.Packs {
-		pool.packImported[name] = entry.ImportedAt
-	}
+	pool := samplePool{packSizes: map[string]int{}, packState: registry.state(), demand: g.packDemand()}
 	placed := registry.placements()
 	for _, id := range slices.Sorted(maps.Keys(g.ruleByID())) {
 		r := g.ruleByID()[id]
@@ -241,19 +242,26 @@ func (demand packDemand) weight(pack, kind string, size, overlap int) float64 {
 	return typeRate / float64(size) * float64(1+overlap)
 }
 
-// draw picks rules no arm offered and that were as they are now when the
-// prompt was logged, the same ones for the same prompt: ruleSampleDraws personal rules
-// uniformly, and pack rules one by one at the chances packChances gives
-// them, since a uniform draw from a thousand pack rules almost never finds
-// one that applies.
+// draw picks rules no arm offered that could have been offered when the
+// prompt was logged, the same ones for the same prompt: ruleSampleDraws
+// personal rules uniformly, and pack rules one by one at the chances
+// packChances gives them, since a uniform draw from a thousand pack rules
+// almost never finds one that applies.
 func (pool samplePool) draw(prompt loggedPrompt, offered []rule) *ruleSample {
-	drawable := func(r rule) bool { return !isOffered(r, offered) && pool.unchangedSince(r, prompt.At) }
+	drawable := func(r rule) bool {
+		return !isOffered(r, offered) && createdBefore(r, prompt.At) && !slices.Contains(prompt.OutOfReach, textField(r["pack"]))
+	}
 	seed := fnv.New64a()
 	_, _ = seed.Write([]byte(prompt.ID))
 	random := rand.New(rand.NewPCG(seed.Sum64(), 0))
 	personal := slices.DeleteFunc(slices.Clone(pool.personal), func(r rule) bool { return !drawable(r) })
-	packs, chances := pool.packChances(prompt, drawable)
-	sample := &ruleSample{PersonalPool: len(personal), PackPool: len(packs), Rules: map[string]sampledRule{}}
+	sample := &ruleSample{PersonalPool: len(personal), PacksChanged: prompt.PackState != pool.packState, Rules: map[string]sampledRule{}}
+	var packs []rule
+	var chances []float64
+	if !sample.PacksChanged {
+		packs, chances = pool.packChances(prompt, drawable)
+		sample.PackPool = len(packs)
+	}
 	draws := min(ruleSampleDraws, len(personal))
 	for _, at := range random.Perm(len(personal))[:draws] {
 		sample.Rules[textField(personal[at]["id"])] = sampledRule{Chance: float64(draws) / float64(len(personal))}
@@ -270,20 +278,12 @@ func isOffered(r rule, offered []rule) bool {
 	return slices.ContainsFunc(offered, func(o rule) bool { return textField(o["id"]) == textField(r["id"]) })
 }
 
-// unchangedSince is whether a rule existed when the prompt was logged and,
-// for a pack rule, whether its pack has not been imported again since: an
-// update can move a rule between tiers without touching the rule itself.
-func (pool samplePool) unchangedSince(r rule, at string) bool {
-	logged, err := time.Parse(time.RFC3339Nano, at)
-	if err != nil {
-		return true
-	}
-	for _, changedAt := range []string{textField(r["created_at"]), pool.packImported[textField(r["pack"])]} {
-		if changed, err := time.Parse(time.RFC3339Nano, changedAt); err == nil && changed.After(logged) {
-			return false
-		}
-	}
-	return true
+// createdBefore is whether a rule existed when the prompt was logged. Both
+// times are in whole seconds, so a rule from the same second is left out.
+func createdBefore(r rule, at string) bool {
+	created, err := time.Parse(time.RFC3339Nano, textField(r["created_at"]))
+	logged, loggedErr := time.Parse(time.RFC3339Nano, at)
+	return err != nil || loggedErr != nil || created.Before(logged)
 }
 
 // packChances spreads ruleSampleDraws expected draws over the drawable pack

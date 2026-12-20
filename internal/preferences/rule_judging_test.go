@@ -83,6 +83,8 @@ func TestRuleJudgeScoresTheUnionOfPicksWithoutNamingArms(t *testing.T) {
 	predicate, backup := ids[predicateRule], ids[backupRule]
 	repo := "/work/ops"
 	s.hostKind = "claude"
+	promptsAt := time.Date(2026, 8, 19, 12, 1, 0, 0, time.UTC)
+	s.config.Clock = func() time.Time { return promptsAt }
 	s.logIntentPrompt(repo, "", "session", "check the nightly backup", "", "", nil, map[string][]string{ruleJudgeLiveArm: {predicate}, packShadowVectorPush: {backup, predicate}, packShadowIntent: nil})
 	s.logIntentPrompt(repo, "", "session", "a prompt nobody picked a rule for", "", "", nil, map[string][]string{ruleJudgeLiveArm: nil})
 	s.logIntentPrompt(repo, "", "session", "a prompt logged before picks were kept", "", "", nil, nil)
@@ -256,7 +258,8 @@ func TestRuleJudgeSamplesRulesNoArmOfferedFromThoseThatCouldReachTheRepository(t
 	fakeLookPath(t, "claude", "codex")
 	s := testStore(t)
 	repo := "atlas-0123456789ab"
-	installTopicPacks(t, s, t.TempDir())
+	work := t.TempDir()
+	installTopicPacks(t, s, work)
 	dir := t.TempDir()
 	writeHeaderedPack(t, s, dir, "muting", map[string]string{
 		"topic":   "---\nsurface: reviews\ntier: prompt\n---\n- [muted-rule] Name feature flags after the behaviour they gate.\n- [kept-rule] Remove a feature flag once its rollout ends.\n- [extra-rule] Log each flag evaluation at debug level.\n",
@@ -285,8 +288,10 @@ func TestRuleJudgeSamplesRulesNoArmOfferedFromThoseThatCouldReachTheRepository(t
 	packs := map[string]string{ids["Keep fourteen days of database backups."]: "shared-ops", ids["Remove a feature flag once its rollout ends."]: "shared-muting", ids["Log each flag evaluation at debug level."]: "shared-muting"}
 	offered, offeredPack := ids[predicateRule], ids["Read the run's logs before proposing a cause when diagnosing a failure."]
 	s.hostKind = "claude"
+	promptsAt := time.Date(2026, 8, 19, 12, 1, 0, 0, time.UTC)
+	s.config.Clock = func() time.Time { return promptsAt }
 	for n := range 40 {
-		s.logIntentPrompt(repo, "", fmt.Sprintf("session %d", n), fmt.Sprintf("go ahead %d", n), "I can check the nightly backup next.", "", nil, map[string][]string{ruleJudgeLiveArm: {offered}, packShadowIntentModel: {offeredPack}})
+		s.logIntentPrompt(repo, work, fmt.Sprintf("session %d", n), fmt.Sprintf("go ahead %d", n), "I can check the nightly backup next.", "", nil, map[string][]string{ruleJudgeLiveArm: {offered}, packShadowIntentModel: {offeredPack}})
 	}
 	later := time.Date(2026, 8, 20, 12, 0, 0, 0, time.UTC)
 	s.config.Clock = func() time.Time { return later }
@@ -505,18 +510,17 @@ func TestPackDemandCountsEveryProjectsVerdictsByRequestType(t *testing.T) {
 	}
 }
 
-func TestSampleDrawsOnlyRulesAsTheyWereWhenThePromptWasLogged(t *testing.T) {
-	before, after := "2026-08-19T11:00:00Z", "2026-08-19T13:00:00Z"
-	pool := samplePool{packSizes: map[string]int{"shared-ops": 2, "shared-flags": 1}, packImported: map[string]string{"shared-ops": before, "shared-flags": after}, demand: packDemand{prompts: map[string]int{}, hits: map[[2]string]int{}}}
-	for _, r := range []struct{ id, pack, created, updated string }{
-		{"personal-old", "", before, before},
-		{"personal-evidence", "", before, after},
-		{"personal-late", "", after, after},
-		{"pack-old", "shared-ops", before, before},
-		{"pack-unmuted", "shared-ops", before, after},
-		{"pack-reimported", "shared-flags", before, before},
+func TestSampleDrawsOnlyRulesThePromptCouldHaveBeenOffered(t *testing.T) {
+	before, logged, after := "2026-08-19T11:00:00Z", "2026-08-19T12:00:00Z", "2026-08-19T13:00:00Z"
+	pool := samplePool{packSizes: map[string]int{"shared-ops": 1, "shared-flags": 1}, packState: "installed", demand: packDemand{prompts: map[string]int{}, hits: map[[2]string]int{}}}
+	for _, r := range []struct{ id, pack, created string }{
+		{"personal-old", "", before},
+		{"personal-same-second", "", logged},
+		{"personal-late", "", after},
+		{"pack-old", "shared-ops", before},
+		{"pack-out-of-reach", "shared-flags", before},
 	} {
-		value := rule{"id": r.id, "pack": r.pack, "directive": "a rule", "created_at": r.created, "updated_at": r.updated}
+		value := rule{"id": r.id, "pack": r.pack, "directive": "a rule", "created_at": r.created}
 		if r.pack == "" {
 			pool.personal = append(pool.personal, value)
 		} else {
@@ -524,16 +528,30 @@ func TestSampleDrawsOnlyRulesAsTheyWereWhenThePromptWasLogged(t *testing.T) {
 			pool.packTerms = append(pool.packTerms, termSet("a rule"))
 		}
 	}
-	sample := pool.draw(loggedPrompt{ID: "0001", At: "2026-08-19T12:00:00Z"}, nil)
-	want := map[string]sampledRule{"personal-old": {Chance: 1}, "personal-evidence": {Chance: 1}, "pack-old": {Chance: 1, Pack: "shared-ops"}, "pack-unmuted": {Chance: 1, Pack: "shared-ops"}}
-	if sample.PersonalPool != 2 || sample.PackPool != 2 || !maps.Equal(sample.Rules, want) {
-		t.Fatalf("sample %+v", sample)
+	for _, tc := range []struct {
+		name  string
+		state string
+		want  ruleSample
+	}{
+		{"packs unchanged", "installed", ruleSample{PersonalPool: 1, PackPool: 1, Rules: map[string]sampledRule{"personal-old": {Chance: 1}, "pack-old": {Chance: 1, Pack: "shared-ops"}}}},
+		{"packs changed since", "earlier", ruleSample{PersonalPool: 1, PacksChanged: true, Rules: map[string]sampledRule{"personal-old": {Chance: 1}}}},
+		{"logged before packs were fingerprinted", "", ruleSample{PersonalPool: 1, PacksChanged: true, Rules: map[string]sampledRule{"personal-old": {Chance: 1}}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := pool.draw(loggedPrompt{ID: "0001", At: logged, PackState: tc.state, OutOfReach: []string{"shared-flags"}}, nil)
+			if !reflect.DeepEqual(*got, tc.want) {
+				t.Fatalf("sample %+v, want %+v", *got, tc.want)
+			}
+		})
 	}
 }
 
-func TestSamplePoolKnowsWhenAPackUpdateMovedARuleIntoPromptTime(t *testing.T) {
+func TestLoggedPromptsRecordWhichPacksTheyCouldBeOffered(t *testing.T) {
 	testutil.SetHome(t, t.TempDir())
 	s := testStore(t)
+	tick := time.Date(2026, 8, 19, 12, 0, 0, 0, time.UTC)
+	s.config.Clock = func() time.Time { tick = tick.Add(time.Second); return tick }
+	s.hostKind = "claude"
 	dir := t.TempDir()
 	install := func(tier string) {
 		writeHeaderedPack(t, s, dir, "flags", map[string]string{"topic": "---\nsurface: reviews\ntier: " + tier + "\n---\n- [remove-flag] Remove a feature flag once its rollout ends.\n"})
@@ -541,21 +559,47 @@ func TestSamplePoolKnowsWhenAPackUpdateMovedARuleIntoPromptTime(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	install("edit")
-	logged := loggedPrompt{ID: "0001", At: "2026-08-19T12:30:00Z"}
-	later := time.Date(2026, 8, 19, 13, 0, 0, 0, time.UTC)
-	s.config.Clock = func() time.Time { return later }
-	install("prompt")
-	growth := &intentModelGrowth{store: s, demand: &packDemand{}}
-	pool := growth.samplePool("")
-	if len(pool.packs) != 1 {
-		t.Fatalf("pack pool %v", pool.packs)
+	cwd, elsewhere := t.TempDir(), t.TempDir()
+	repo := "atlas-0123456789ab"
+	var logged []loggedPrompt
+	logPrompt := func(change func()) loggedPrompt {
+		change()
+		s.logIntentPrompt(repo, cwd, "session", fmt.Sprintf("go ahead %d", len(logged)), "", "", nil, nil)
+		all := readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(repo), "prompts.jsonl"))
+		logged = append(logged, all[len(all)-1])
+		return all[len(all)-1]
 	}
-	if sample := pool.draw(logged, nil); sample.PackPool != 0 || len(sample.Rules) != 0 {
-		t.Fatalf("a rule that loaded on edits when the prompt was logged was drawn: %+v", sample)
+	setReach := func(reach []packReach) func() {
+		return func() {
+			if _, err := s.setPackReach("shared-flags", reach); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
-	if sample := pool.draw(loggedPrompt{ID: "0002", At: "2026-08-19T13:30:00Z"}, nil); sample.PackPool != 1 {
-		t.Fatalf("sample after the update %+v", sample)
+	mute := func(muted bool) func() {
+		return func() {
+			if _, err := s.MutePackRule("shared-flags", "remove-flag", muted); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	onEdits := logPrompt(func() { install("edit") })
+	onPrompts := logPrompt(func() { install("prompt") })
+	whileMuted := logPrompt(mute(true))
+	outOfReach := logPrompt(func() { mute(false)(); setReach([]packReach{{PathPrefix: elsewhere}})() })
+	setReach(nil)()
+	if onPrompts.PackState == onEdits.PackState || whileMuted.PackState == onPrompts.PackState || !slices.Equal(outOfReach.OutOfReach, []string{"shared-flags"}) || onPrompts.OutOfReach != nil {
+		t.Fatalf("logged %+v", logged)
+	}
+	pool := (&intentModelGrowth{store: s, demand: &packDemand{}}).samplePool(repo)
+	for _, tc := range []struct {
+		prompt loggedPrompt
+		pool   int
+	}{{onEdits, 0}, {onPrompts, 1}, {whileMuted, 0}, {outOfReach, 0}} {
+		tc.prompt.At = "2100-01-01T00:00:00Z"
+		if got := pool.draw(tc.prompt, nil); got.PackPool != tc.pool || got.PacksChanged != (tc.prompt.PackState != onPrompts.PackState) {
+			t.Fatalf("%s drew %+v", tc.prompt.Prompt, got)
+		}
 	}
 }
 

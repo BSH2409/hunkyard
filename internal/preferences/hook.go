@@ -397,8 +397,8 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 				}
 			}
 			if slices.Contains(shadowModes, packShadowRerank) {
-				if model := s.loadRerankModel(); model != nil {
-					picks[packShadowRerank] = s.recordRerankShadow(model, turnID, modelKind, state, options, shadowRules, selection, picks)
+				if picked, scored := s.recordRerankShadow(turnID, modelKind, state, options, shadowRules, selection, picks); scored {
+					picks[packShadowRerank] = picked
 				}
 			}
 			if signals != nil {

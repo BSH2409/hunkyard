@@ -182,8 +182,14 @@ func (g *intentModelGrowth) trainRerank() {
 	}
 }
 
-func (s *Store) recordRerankShadow(model *rerankModel, turnID, kind string, state sessionState, options selectionOptions, rules []rule, live Selection, picks map[string][]string) []string {
+// recordRerankShadow reports whether the arm scored the prompt: it needs a
+// trained model.
+func (s *Store) recordRerankShadow(turnID, kind string, state sessionState, options selectionOptions, rules []rule, live Selection, picks map[string][]string) ([]string, bool) {
 	start := time.Now()
+	model := s.loadRerankModel()
+	if model == nil {
+		return nil, false
+	}
 	byID := map[string]rule{}
 	for _, r := range rules {
 		byID[textField(r["id"])] = r
@@ -217,5 +223,5 @@ func (s *Store) recordRerankShadow(model *rerankModel, turnID, kind string, stat
 		fields["turn_id"] = telemetry.HashSession(turnID)
 	}
 	telemetry.Record("pack_shadow", fields)
-	return shadow.RuleIDs
+	return shadow.RuleIDs, true
 }

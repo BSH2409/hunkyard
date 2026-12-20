@@ -165,7 +165,7 @@ func TestRerankArmScoresTheOtherArmsPicksForAPrompt(t *testing.T) {
 			if rerank < 0 || events[rerank]["candidates"] != float64(1) || events[rerank]["shadow_pack_rules"] != packRules || events[rerank]["request_type"] == "" {
 				t.Fatalf("pack_shadow events = %v", events)
 			}
-			if len(logged) != 1 || logged[0].Kind != events[rerank]["request_type"] || !slices.Equal(logged[0].Picks[packShadowRerank], want) {
+			if picked, recorded := logged[0].Picks[packShadowRerank]; len(logged) != 1 || !recorded || logged[0].Kind != events[rerank]["request_type"] || !slices.Equal(picked, want) {
 				t.Fatalf("logged = %+v", logged)
 			}
 		})

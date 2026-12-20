@@ -763,3 +763,10 @@ func (s *Store) commitPackRules(current *generation, rules []rule, note map[stri
 	next.Manifest["team_pack"] = note
 	return s.commitLocked(next)
 }
+
+// state fingerprints what the installed packs can deliver: any install,
+// update, mute, reach or enablement change gives another.
+func (registry packRegistry) state() string {
+	encoded, _ := json.Marshal(registry.Packs)
+	return digest(string(encoded))[:16]
+}

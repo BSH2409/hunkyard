@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/config"
@@ -26,6 +28,10 @@ type loggedPrompt struct {
 	Kind    string              `json:"kind,omitempty"`
 	Signals *promptSignals      `json:"signals,omitempty"`
 	Picks   map[string][]string `json:"picks,omitempty"`
+	// PackState fingerprints the installed packs when the prompt was
+	// logged, and OutOfReach names those whose reach left the prompt out.
+	PackState  string   `json:"pack_state,omitempty"`
+	OutOfReach []string `json:"out_of_reach,omitempty"`
 	// Set only on the prompts chosen for topic demand sampling.
 	TopicScope *topicScope `json:"topic_scope,omitempty"`
 }
@@ -57,9 +63,16 @@ func (s *Store) logIntentPrompt(repo, cwd, session, prompt, reply, kind string, 
 	if !filtered.Accepted || filtered.Excerpt == "" {
 		return
 	}
-	entry := loggedPrompt{ID: randomID(), At: s.config.Clock().UTC().Format(time.RFC3339), Session: telemetry.HashSession(session), Host: s.hostKind, Prompt: filtered.Excerpt, Kind: kind, Signals: signals, Picks: picks}
+	registry := s.loadPackRegistry()
+	place := sync.OnceValue(func() workingPlace { return s.workingPlace(cwd) })
+	entry := loggedPrompt{ID: randomID(), At: s.config.Clock().UTC().Format(time.RFC3339), Session: telemetry.HashSession(session), Host: s.hostKind, Prompt: filtered.Excerpt, Kind: kind, Signals: signals, Picks: picks, PackState: registry.state()}
+	for _, name := range slices.Sorted(maps.Keys(registry.Packs)) {
+		if registry.Packs[name].packScopeBlock(repo, place) == "outside_reach" {
+			entry.OutOfReach = append(entry.OutOfReach, name)
+		}
+	}
 	if topicDemandChosen(entry.ID) {
-		entry.TopicScope = &topicScope{Topics: s.loadPackRegistry().promptTopicsInScope(repo, func() workingPlace { return s.workingPlace(cwd) })}
+		entry.TopicScope = &topicScope{Topics: registry.promptTopicsInScope(repo, place)}
 	}
 	if len(reply) > replyOfferWindow {
 		reply = reply[len(reply)-replyOfferWindow:]
