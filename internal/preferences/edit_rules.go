@@ -192,7 +192,8 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 				return seen[textField(r["id"])]
 			})
 		}
-		if len(picks) > 0 && slices.Contains(shadowModes, packShadowIntentModel) {
+		editArms := slices.Contains(shadowModes, packShadowEdit) || slices.Contains(shadowModes, packShadowVectorEdit)
+		if editArms && slices.Contains(shadowModes, packShadowIntentModel) {
 			picks[ruleJudgeLiveArm] = idsOf(selected)
 			if len(recovered) > 0 {
 				picks[ruleJudgeRestored] = idsOf(recovered)

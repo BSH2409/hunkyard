@@ -354,8 +354,18 @@ func TestSessionStartCompactThenTranscriptSummaryIsOneEpoch(t *testing.T) {
 }
 
 func TestRulesRestoredAfterAnUnannouncedCompactionAreLoggedApartFromLive(t *testing.T) {
-	for _, event := range []string{"UserPromptSubmit", "PreToolUse"} {
-		t.Run(event, func(t *testing.T) {
+	dbEdit := func(name string) map[string]any {
+		return map[string]any{"tool_name": "Edit", "tool_input": map[string]any{"file_path": "/repo/db/migrate/" + name, "new_string": "add_column :users, :name, :string"}}
+	}
+	for _, tc := range []struct {
+		name, event   string
+		before, after map[string]any
+	}{
+		{"a prompt", "UserPromptSubmit", nil, map[string]any{"prompt": rubyPrompt}},
+		{"an edit", "PreToolUse", nil, dbEdit("001_x.rb")},
+		{"an edit whose only rules were restored", "PreToolUse", dbEdit("001_x.rb"), dbEdit("002_y.rb")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			testutil.SetHome(t, t.TempDir())
 			telemetryOn(t)
 			s, write, run := transcriptSession(t)
@@ -365,26 +375,28 @@ func TestRulesRestoredAfterAnUnannouncedCompactionAreLoggedApartFromLive(t *test
 			}
 			run("SessionStart", map[string]any{"source": "startup"})
 			run("UserPromptSubmit", map[string]any{"prompt": "now design the database migration for this table"})
-			write(fmt.Sprintf(compactSummaryLine, "2026-08-19T13:00:00Z"))
-			restored := []string{textField(storedRule(t, s, "naming-analyzer")["id"]), textField(storedRule(t, s, "database columns")["id"])}
-			var picks map[string][]string
-			if event == "UserPromptSubmit" {
-				run(event, map[string]any{"prompt": rubyPrompt})
-				prompts := readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(""), "prompts.jsonl"))
-				picks = prompts[len(prompts)-1].Picks
-			} else {
-				run(event, map[string]any{"tool_name": "Edit", "tool_input": map[string]any{"file_path": "/repo/db/migrate/001_x.rb", "new_string": "add_column :users, :name, :string"}})
-				edits := readJSONLines[loggedEdit](s.intentProjectPath(intentProjectKey(""), "edits.jsonl"))
-				if len(edits) == 0 {
-					t.Fatal("no edit logged")
-				}
-				picks = edits[len(edits)-1].Picks
+			if tc.before != nil {
+				run(tc.event, tc.before)
 			}
-			if got := slices.Sorted(slices.Values(picks[ruleJudgeRestored])); !slices.Equal(got, slices.Sorted(slices.Values(restored))) {
-				t.Fatalf("restored %v, want %v; picks %v", got, restored, picks)
+			log := s.intentProjectPath(intentProjectKey(""), map[string]string{"UserPromptSubmit": "prompts.jsonl", "PreToolUse": "edits.jsonl"}[tc.event])
+			logged := len(readJSONLines[map[string]any](log))
+			write(fmt.Sprintf(compactSummaryLine, "2026-08-19T13:00:00Z"))
+			run(tc.event, tc.after)
+			lines := readJSONLines[map[string]any](log)
+			if len(lines) != logged+1 {
+				t.Fatalf("%d entries logged after the compaction, want 1", len(lines)-logged)
+			}
+			encoded, _ := json.Marshal(lines[len(lines)-1]["picks"])
+			var picks map[string][]string
+			_ = json.Unmarshal(encoded, &picks)
+			restored := []string{textField(storedRule(t, s, "naming-analyzer")["id"]), textField(storedRule(t, s, "database columns")["id"])}
+			for _, id := range restored {
+				if !slices.Contains(picks["restored"], id) {
+					t.Fatalf("restored %v, want %s among them; picks %v", picks["restored"], id, picks)
+				}
 			}
 			for _, id := range restored {
-				if slices.Contains(picks[ruleJudgeLiveArm], id) {
+				if slices.Contains(picks["live"], id) {
 					t.Fatalf("live's own picks hold restored rule %s: %v", id, picks)
 				}
 			}

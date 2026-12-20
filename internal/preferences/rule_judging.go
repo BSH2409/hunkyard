@@ -194,7 +194,7 @@ func termSet(text string) map[string]bool {
 }
 
 // packDemand counts, over every project's rule verdicts, the judged prompts
-// and each pack's relevant rules, overall under the empty type and within
+// and each pack's relevant rules that were not already restored to context, overall under the empty type and within
 // each type the prompt was logged with.
 type packDemand struct {
 	prompts map[string]int
@@ -208,15 +208,16 @@ func (g *intentModelGrowth) packDemand() packDemand {
 	demand := packDemand{prompts: map[string]int{}, hits: map[[2]string]int{}}
 	entries, _ := os.ReadDir(g.store.dataPath("intent-model", "projects"))
 	for _, entry := range entries {
-		kinds := map[string]string{}
+		prompts := map[string]loggedPrompt{}
 		for _, prompt := range readJSONLines[loggedPrompt](g.store.intentProjectPath(entry.Name(), "prompts.jsonl")) {
-			kinds[prompt.ID] = prompt.Kind
+			prompts[prompt.ID] = prompt
 		}
 		for _, judgement := range readJSONLines[ruleJudgement](g.store.intentProjectPath(entry.Name(), "rule_labels.jsonl")) {
-			kind, logged := kinds[judgement.ID]
+			prompt, logged := prompts[judgement.ID]
 			if !logged {
 				continue
 			}
+			kind := prompt.Kind
 			keys := []string{""}
 			if kind != "" {
 				keys = append(keys, kind)
@@ -224,7 +225,7 @@ func (g *intentModelGrowth) packDemand() packDemand {
 			for _, key := range keys {
 				demand.prompts[key]++
 				for _, id := range judgement.Relevant {
-					if pack := textField(g.ruleByID()[id]["pack"]); pack != "" {
+					if pack := textField(g.ruleByID()[id]["pack"]); pack != "" && !slices.Contains(prompt.Picks[ruleJudgeRestored], id) {
 						demand.hits[[2]string{pack, key}]++
 					}
 				}

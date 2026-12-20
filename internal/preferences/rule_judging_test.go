@@ -474,15 +474,15 @@ func TestPackDemandCountsEveryProjectsVerdictsByRequestType(t *testing.T) {
 	testutil.SetHome(t, t.TempDir())
 	s := testStore(t)
 	g := &intentModelGrowth{store: s, rules: map[string]rule{"r-flag": {"id": "r-flag", "pack": "shared-flags"}, "r-ops": {"id": "r-ops", "pack": "shared-ops"}, "r-mine": {"id": "r-mine"}}}
-	for project, rows := range map[string][]struct{ id, kind, sampled string }{
-		"atlas": {{"p1", "operate", ""}, {"p2", "operate", ""}, {"p5", "", ""}},
-		"orion": {{"p3", "investigate", ""}, {"p4", "operate", "r-ops"}},
+	for project, rows := range map[string][]struct{ id, kind, sampled, restored string }{
+		"atlas": {{"p1", "operate", "", ""}, {"p2", "operate", "", ""}, {"p5", "", "", ""}},
+		"orion": {{"p3", "investigate", "", ""}, {"p4", "operate", "r-ops", ""}, {"p6", "operate", "", "r-flag"}},
 	} {
 		key := intentProjectKey(project)
 		var prompts []loggedPrompt
 		var verdicts []ruleJudgement
 		for _, row := range rows {
-			prompts = append(prompts, loggedPrompt{ID: row.id, Kind: row.kind})
+			prompts = append(prompts, loggedPrompt{ID: row.id, Kind: row.kind, Picks: map[string][]string{"restored": {row.restored}}})
 			verdict := ruleJudgement{ID: row.id, Relevant: []string{"r-flag", "r-mine"}}
 			if row.sampled != "" {
 				verdict.Relevant = append(verdict.Relevant, row.sampled)
@@ -502,7 +502,7 @@ func TestPackDemandCountsEveryProjectsVerdictsByRequestType(t *testing.T) {
 		}
 	}
 	want := packDemand{
-		prompts: map[string]int{"": 5, "operate": 3, "investigate": 1},
+		prompts: map[string]int{"": 6, "operate": 4, "investigate": 1},
 		hits:    map[[2]string]int{{"shared-flags", ""}: 5, {"shared-flags", "operate"}: 3, {"shared-flags", "investigate"}: 1, {"shared-ops", ""}: 1, {"shared-ops", "operate"}: 1},
 	}
 	if got := g.packDemand(); !maps.Equal(got.prompts, want.prompts) || !maps.Equal(got.hits, want.hits) {

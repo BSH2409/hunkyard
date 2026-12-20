@@ -32,6 +32,15 @@ func rerankExample() ([]loggedPrompt, map[string]ruleJudgement) {
 	return prompts, judgements
 }
 
+func TestRerankModelLeavesOutRulesAlreadyRestoredToContext(t *testing.T) {
+	prompts := []loggedPrompt{{ID: "p1", Picks: map[string][]string{"intent": {"a", "b"}, "restored": {"a"}}}}
+	judgements := map[string]ruleJudgement{"p1": {ID: "p1", Judged: []string{"a", "b"}, Relevant: []string{"a", "b"}}}
+	model := trainRerankModel(prompts, judgements, time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC))
+	if model.Pairs != 1 || model.Rules["a"] != [2]int{} || model.Rules["b"] != [2]int{1, 1} {
+		t.Fatalf("model %+v", model)
+	}
+}
+
 func TestRerankModelScoresRulesByTheirVerdictsAndVotes(t *testing.T) {
 	prompts, judgements := rerankExample()
 	model := trainRerankModel(prompts, judgements, time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC))

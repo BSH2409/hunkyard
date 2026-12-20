@@ -108,7 +108,7 @@ func trainRerankModel(prompts []loggedPrompt, judgements map[string]ruleJudgemen
 		}
 		model.Prompts++
 		for _, id := range rerankCandidates(prompt.Picks) {
-			if !slices.Contains(judgement.Judged, id) {
+			if !slices.Contains(judgement.Judged, id) || slices.Contains(prompt.Picks[ruleJudgeRestored], id) {
 				continue
 			}
 			relevant := 0
