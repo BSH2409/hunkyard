@@ -1,31 +1,84 @@
 package preferences
 
 import (
+	"encoding/json"
+	"os"
 	"slices"
 	"testing"
+
+	"github.com/BSH2409/hunkyard/internal/config"
+	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
 func TestPersonalRateKeepsLivePersonalRulesOftenJudgedRelevant(t *testing.T) {
-	rules := []rule{{"id": "often"}, {"id": "sometimes"}, {"id": "rarely"}, {"id": "new"}, {"id": "in-reviews"}, {"id": "pack-rule", "pack": "shared-ops"}, {"id": "not-sent"}}
-	model := rerankModel{
-		Rules: map[string][2]int{"often": {4, 10}, "sometimes": {2, 12}, "rarely": {0, 40}, "in-reviews": {1, 30}, "pack-rule": {30, 30}, "not-sent": {2, 40}, "retired": {40, 40}},
-		Kinds: map[string][2]int{rerankKindKey("in-reviews", "review"): {3, 4}},
-	}
-	live := []string{"often", "sometimes", "rarely", "new", "in-reviews", "pack-rule"}
+	rules := []rule{{"id": "often"}, {"id": "edge"}, {"id": "rarely"}, {"id": "new"}, {"id": "pack-rule", "pack": "shared-ops"}}
+	live := []string{"often", "edge", "rarely", "new", "pack-rule"}
 	for _, tc := range []struct {
-		name, kind string
-		want       []string
+		name   string
+		live   []string
+		counts map[string][2]int
+		want   []string
 	}{
-		{"without a request type", "", []string{"often", "sometimes"}},
-		{"within a request type the rule applies to", "review", []string{"often", "sometimes", "in-reviews"}},
+		{
+			name:   "a rule clears the threshold only after its rate is pulled towards every personal rule's",
+			counts: map[string][2]int{"often": {4, 10}, "edge": {1, 9}, "rarely": {0, 91}, "pack-rule": {30, 30}, "gone": {40, 40}},
+			want:   []string{"often"},
+		},
+		{
+			name:   "a rule with no verdicts starts at every personal rule's rate",
+			live:   []string{"new", "pack-rule"},
+			counts: map[string][2]int{"rarely": {4, 40}},
+			want:   []string{"new"},
+		},
+		{
+			name:   "no personal verdicts",
+			counts: map[string][2]int{"pack-rule": {3, 3}},
+			want:   []string{},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := model.personalRatePicks(live, rules, tc.kind); !slices.Equal(got, tc.want) {
+			if tc.live == nil {
+				tc.live = live
+			}
+			if got := (&rerankModel{Rules: tc.counts}).personalRatePicks(tc.live, rules); got == nil || !slices.Equal(got, tc.want) {
 				t.Fatalf("picked %v, want %v", got, tc.want)
 			}
 		})
 	}
-	if got := (&rerankModel{Rules: map[string][2]int{"pack-rule": {3, 3}}}).personalRatePicks(live, rules, ""); got == nil || len(got) != 0 {
-		t.Fatalf("picked %v with no personal verdicts", got)
+}
+
+func TestPersonalRateArmLogsWhichOfLivesPersonalRulesItKeeps(t *testing.T) {
+	for _, trained := range []bool{true, false} {
+		testutil.SetHome(t, t.TempDir())
+		telemetryOn(t)
+		s := testStore(t)
+		s.hostKind = "claude"
+		captureRule(t, s, "Prefer domain names for database columns.", "database")
+		captureRule(t, s, "Add an index for each foreign key column in a database migration.", "database")
+		ids := storeRuleIDs(t, s)
+		kept, dropped := ids["Prefer domain names for database columns."], ids["Add an index for each foreign key column in a database migration."]
+		if err := os.MkdirAll(s.dataPath("intent-model"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if trained {
+			encoded, _ := json.Marshal(rerankModel{Pairs: 50, Rules: map[string][2]int{kept: {5, 10}, dropped: {0, 40}}})
+			if err := os.WriteFile(s.dataPath("intent-model", "rerank.json"), encoded, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":["intent-model","personal-rate"]}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cwd := t.TempDir()
+		hookResponse(t, s, "UserPromptSubmit", map[string]any{"session_id": "observed", "cwd": cwd, "prompt": "now design the database migration for this table"})
+		repo, _ := RepositoryKey(cwd)
+		logged := readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(repo), "prompts.jsonl"))
+		if len(logged) != 1 || !slices.Contains(logged[0].Picks[ruleJudgeLiveArm], kept) || !slices.Contains(logged[0].Picks[ruleJudgeLiveArm], dropped) {
+			t.Fatalf("live did not send both rules: %+v", logged)
+		}
+		picked, recorded := logged[0].Picks[packShadowPersonalRate]
+		if recorded != trained || trained && !slices.Equal(picked, []string{kept}) {
+			t.Fatalf("trained %v: personal-rate %v (recorded %v)", trained, picked, recorded)
+		}
 	}
 }

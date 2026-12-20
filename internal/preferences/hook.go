@@ -396,14 +396,15 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 					picks[shadowMode] = s.recordPackShadow(authored, repo, cwd, turnID, state, options, rules, query, selection, hints, shadowMode)
 				}
 			}
-			if slices.Contains(shadowModes, packShadowRerank) {
-				if picked, scored := s.recordRerankShadow(turnID, modelKind, state, options, shadowRules, selection, picks); scored {
-					picks[packShadowRerank] = picked
-				}
-			}
-			if slices.Contains(shadowModes, packShadowPersonalRate) {
+			if slices.Contains(shadowModes, packShadowRerank) || slices.Contains(shadowModes, packShadowPersonalRate) {
+				loadStarted := time.Now()
 				if model := s.loadRerankModel(); model != nil {
-					picks[packShadowPersonalRate] = model.personalRatePicks(selection.RuleIDs, shadowRules, modelKind)
+					if slices.Contains(shadowModes, packShadowRerank) {
+						picks[packShadowRerank] = s.recordRerankShadow(model, loadStarted, turnID, modelKind, state, options, shadowRules, selection, picks)
+					}
+					if slices.Contains(shadowModes, packShadowPersonalRate) {
+						picks[packShadowPersonalRate] = model.personalRatePicks(selection.RuleIDs, shadowRules)
+					}
 				}
 			}
 			if signals != nil {

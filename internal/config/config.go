@@ -378,6 +378,9 @@ func checkedPackShadowModes(modes []string) []string {
 			valid = append(valid, mode)
 		}
 	}
+	if !slices.Contains(valid, "intent-model") && slices.ContainsFunc(valid, func(mode string) bool { return mode == "rerank" || mode == "personal-rate" }) {
+		fmt.Fprintln(os.Stderr, "Warning: preferences_pack_shadow modes rerank and personal-rate record nothing without intent-model, which logs the prompts they score")
+	}
 	return valid
 }
 

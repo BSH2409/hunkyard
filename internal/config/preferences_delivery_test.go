@@ -1,6 +1,8 @@
 package config
 
 import (
+	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -92,6 +94,32 @@ func TestPreferencesPackShadowIsGlobalOnly(t *testing.T) {
 		writeAuditConfig(t, filepath.Join(projectDir, ".hunkyard.config.json"), `{"preferences_pack_shadow":["push","pull"]}`)
 		if got := LoadConfig(projectDir).PreferencesPackShadow; !slices.Equal(got, tc.want) {
 			t.Fatalf("preferences_pack_shadow = %v, want %v", got, tc.want)
+		}
+	}
+}
+
+func TestPackShadowArmsThatScoreLoggedPromptsWarnWithoutIntentModel(t *testing.T) {
+	for _, tc := range []struct {
+		modes []string
+		warns bool
+	}{
+		{[]string{"rerank"}, true},
+		{[]string{"push", "personal-rate"}, true},
+		{[]string{"intent-model", "rerank", "personal-rate"}, false},
+		{[]string{"push", "intent"}, false},
+	} {
+		old := os.Stderr
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.Stderr = w
+		got := checkedPackShadowModes(tc.modes)
+		_ = w.Close()
+		os.Stderr = old
+		out, _ := io.ReadAll(r)
+		if !slices.Equal(got, tc.modes) || strings.Contains(string(out), "without intent-model") != tc.warns {
+			t.Fatalf("%v: kept %v, stderr %q", tc.modes, got, out)
 		}
 	}
 }

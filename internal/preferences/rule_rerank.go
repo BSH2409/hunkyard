@@ -182,14 +182,8 @@ func (g *intentModelGrowth) trainRerank() {
 	}
 }
 
-// recordRerankShadow reports whether the arm scored the prompt: it needs a
-// trained model.
-func (s *Store) recordRerankShadow(turnID, kind string, state sessionState, options selectionOptions, rules []rule, live Selection, picks map[string][]string) ([]string, bool) {
-	start := time.Now()
-	model := s.loadRerankModel()
-	if model == nil {
-		return nil, false
-	}
+// recordRerankShadow times the arm from when its model began loading.
+func (s *Store) recordRerankShadow(model *rerankModel, loadStarted time.Time, turnID, kind string, state sessionState, options selectionOptions, rules []rule, live Selection, picks map[string][]string) []string {
 	byID := map[string]rule{}
 	for _, r := range rules {
 		byID[textField(r["id"])] = r
@@ -213,7 +207,7 @@ func (s *Store) recordRerankShadow(turnID, kind string, state sessionState, opti
 		"live_mode": options.packMode, "shadow_mode": packShadowRerank, "control": false,
 		"turn": state.Turn, "context_epoch": state.Epoch, "selection_evaluated": true,
 		"candidates": len(rerankCandidates(picks)), "model_pairs": model.Pairs, "request_type": kind,
-		"duration_ms":      telemetry.Since(start),
+		"duration_ms":      telemetry.Since(loadStarted),
 		"live_rule_tokens": live.EstimatedTokens, "shadow_rule_tokens": shadow.EstimatedTokens,
 		"live_pack_rules": livePack, "shadow_pack_rules": shadowPack,
 		"live_rule_refs": liveRefs, "shadow_rule_refs": shadowPackRefs, "shadow_personal_refs": personalRefs,
@@ -223,5 +217,5 @@ func (s *Store) recordRerankShadow(turnID, kind string, state sessionState, opti
 		fields["turn_id"] = telemetry.HashSession(turnID)
 	}
 	telemetry.Record("pack_shadow", fields)
-	return shadow.RuleIDs, true
+	return shadow.RuleIDs
 }
