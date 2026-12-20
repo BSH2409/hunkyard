@@ -386,13 +386,26 @@ func TestSampleDrawsEachRuleAsOftenAsItsChance(t *testing.T) {
 		pool.packTerms = append(pool.packTerms, termSet(r.directive))
 	}
 	const prompts = 4000
-	counts, chances := map[string]int{}, map[string]float64{}
+	counts, chances, noPack := map[string]int{}, map[string]float64{}, 0
 	for n := range prompts {
 		sample := pool.draw(loggedPrompt{ID: fmt.Sprintf("%016x", n*7919), Prompt: "why is the release late"}, nil)
+		personal := 0
 		for id, drawn := range sample.Rules {
 			counts[id]++
 			chances[id] = drawn.Chance
+			if drawn.Pack == "" {
+				personal++
+			}
 		}
+		if sample.PersonalPool != 5 || sample.PackPool != 4 || personal != ruleSampleDraws {
+			t.Fatalf("sample %+v", sample)
+		}
+		if personal == len(sample.Rules) {
+			noPack++
+		}
+	}
+	if noPack == 0 {
+		t.Fatal("no prompt drew zero pack rules")
 	}
 	for id, chance := range chances {
 		spread := 4 * math.Sqrt(chance*(1-chance)/prompts)
@@ -489,5 +502,49 @@ func TestPackDemandCountsEveryProjectsVerdictsByRequestType(t *testing.T) {
 	}
 	if got := g.packDemand(); !maps.Equal(got.prompts, want.prompts) || !maps.Equal(got.hits, want.hits) {
 		t.Fatalf("demand %+v, want %+v", got, want)
+	}
+}
+
+func TestSampleDrawsOnlyRulesAsTheyWereWhenThePromptWasLogged(t *testing.T) {
+	before, after := "2026-08-19T11:00:00Z", "2026-08-19T13:00:00Z"
+	pool := samplePool{packSizes: map[string]int{"shared-ops": 3}, demand: packDemand{prompts: map[string]int{}, hits: map[[2]string]int{}}}
+	for _, r := range []struct{ id, pack, created, updated string }{
+		{"personal-old", "", before, before},
+		{"personal-evidence", "", before, after},
+		{"personal-late", "", after, after},
+		{"pack-old", "shared-ops", before, before},
+		{"pack-updated", "shared-ops", before, after},
+		{"pack-late", "shared-ops", after, after},
+	} {
+		value := rule{"id": r.id, "pack": r.pack, "directive": "a rule", "created_at": r.created, "updated_at": r.updated}
+		if r.pack == "" {
+			pool.personal = append(pool.personal, value)
+		} else {
+			pool.packs = append(pool.packs, value)
+			pool.packTerms = append(pool.packTerms, termSet("a rule"))
+		}
+	}
+	sample := pool.draw(loggedPrompt{ID: "0001", At: "2026-08-19T12:00:00Z"}, nil)
+	want := map[string]sampledRule{"personal-old": {Chance: 1}, "personal-evidence": {Chance: 1}, "pack-old": {Chance: 1, Pack: "shared-ops"}}
+	if sample.PersonalPool != 2 || sample.PackPool != 1 || !maps.Equal(sample.Rules, want) {
+		t.Fatalf("sample %+v", sample)
+	}
+}
+
+func TestSamplePoolLeavesOutRulesOfAPackMissingFromTheRegistry(t *testing.T) {
+	testutil.SetHome(t, t.TempDir())
+	s := testStore(t)
+	installTopicPacks(t, s, t.TempDir())
+	registry := s.loadPackRegistry()
+	delete(registry.Packs, "shared-billing")
+	if err := s.savePackRegistry(registry); err != nil {
+		t.Fatal(err)
+	}
+	for _, repo := range []string{"", "atlas-0123456789ab"} {
+		for _, r := range (&intentModelGrowth{store: s, demand: &packDemand{}}).samplePool(repo).packs {
+			if r["pack"] == "shared-billing" {
+				t.Fatalf("pool for %q holds %v", repo, r)
+			}
+		}
 	}
 }

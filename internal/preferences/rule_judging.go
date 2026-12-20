@@ -163,11 +163,11 @@ func (g *intentModelGrowth) samplePool(repo string) samplePool {
 			continue
 		}
 		pack := textField(r["pack"])
-		entry := registry.Packs[pack]
+		entry, installed := registry.Packs[pack]
 		switch {
 		case pack == "" && inScope(r, repo):
 			pool.personal = append(pool.personal, r)
-		case pack != "" && placed[id].file.Tier != packTierEdit && (entry.Scope != "repository" || entry.RepoKey == repo):
+		case installed && placed[id].file.Tier != packTierEdit && (entry.Scope != "repository" || entry.RepoKey == repo):
 			pool.packs = append(pool.packs, r)
 			pool.packTerms = append(pool.packTerms, termSet(textField(r["directive"])))
 			pool.packSizes[pack]++
@@ -237,13 +237,13 @@ func (demand packDemand) weight(pack, kind string, size, overlap int) float64 {
 	return typeRate / float64(size) * float64(1+overlap)
 }
 
-// draw picks rules no arm offered and that existed when the prompt was
-// logged, the same ones for the same prompt: ruleSampleDraws personal rules
+// draw picks rules no arm offered and that were as they are now when the
+// prompt was logged, the same ones for the same prompt: ruleSampleDraws personal rules
 // uniformly, and pack rules one by one at the chances packChances gives
 // them, since a uniform draw from a thousand pack rules almost never finds
 // one that applies.
 func (pool samplePool) draw(prompt loggedPrompt, offered []rule) *ruleSample {
-	drawable := func(r rule) bool { return !isOffered(r, offered) && existedAt(r, prompt.At) }
+	drawable := func(r rule) bool { return !isOffered(r, offered) && unchangedSince(r, prompt.At) }
 	seed := fnv.New64a()
 	_, _ = seed.Write([]byte(prompt.ID))
 	random := rand.New(rand.NewPCG(seed.Sum64(), 0))
@@ -266,10 +266,25 @@ func isOffered(r rule, offered []rule) bool {
 	return slices.ContainsFunc(offered, func(o rule) bool { return textField(o["id"]) == textField(r["id"]) })
 }
 
-func existedAt(r rule, at string) bool {
-	created, err := time.Parse(time.RFC3339Nano, textField(r["created_at"]))
-	logged, loggedErr := time.Parse(time.RFC3339Nano, at)
-	return err != nil || loggedErr != nil || !created.After(logged)
+// unchangedSince is whether a rule existed when the prompt was logged and,
+// for a pack rule, whether a pack update has not changed it since, which may
+// have moved it between tiers. A personal rule's update time moves whenever
+// it gathers evidence, so only its creation counts.
+func unchangedSince(r rule, at string) bool {
+	logged, err := time.Parse(time.RFC3339Nano, at)
+	if err != nil {
+		return true
+	}
+	fields := []string{"created_at"}
+	if textField(r["pack"]) != "" {
+		fields = append(fields, "updated_at")
+	}
+	for _, field := range fields {
+		if changed, err := time.Parse(time.RFC3339Nano, textField(r[field])); err == nil && changed.After(logged) {
+			return false
+		}
+	}
+	return true
 }
 
 // packChances spreads ruleSampleDraws expected draws over the drawable pack
