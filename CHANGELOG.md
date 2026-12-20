@@ -1,5 +1,33 @@
 # Changelog
 
+## v2.2.5 — 2026-12-18
+
+- Automatic maintenance, auto polish and grading wait for a network connection instead of failing while the machine wakes up or the network is down, and run at the next session start or hourly job once it is back.
+- A run that cannot reach the model's service fails as `offline`, and one interrupted by the machine sleeping fails as `suspended`. Auto polish tries either again after 30 minutes instead of the next day, and the status line shows `retrying`.
+
+## v2.2.4 — 2026-12-15
+
+- The Preference Yard aligns its divider around emoji and wide text, wraps fields on narrow screens, and keeps action menus visible in short terminals.
+- Bash, Zsh, and Fish can complete Hunkyard commands, preference and pack subcommands, and common options with Tab.
+
+## v2.2.3 — 2026-12-12
+
+### Preferences
+
+- Subagents receive applicable core rules and can get a focused pack topic based on their role. Edit rule delivery tracks each subagent's context separately.
+- Current preference hooks check the tool outcome before adding a sampled edit to the grading queue. Pack indexes respect repository scope, reach, and muted topics.
+
+### Telemetry
+
+- Opt-in local telemetry reports outcomes for edits and recognized verification commands. Codex model-attempt outcomes and token counts require the separate global `telemetry_model_requests` setting.
+- Run `hunkyard preferences install-hook --host codex --json` or use `--host claude` to add the handlers to the corresponding host. Review the updated hooks in the host before trusting them.
+
+## v2.2.2 — 2026-12-12
+
+### Telemetry
+
+- The local telemetry summary counts evaluated pack suggestion decisions, including prompts with no match, and reports why candidates were blocked.
+
 ## v2.2.1 — 2026-12-09
 
 ### Reviews

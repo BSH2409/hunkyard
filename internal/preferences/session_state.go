@@ -20,11 +20,12 @@ type sessionState struct {
 	WakeToken        string            `json:"wake_token,omitempty"`
 	// Epoch counts the contexts this session has had: a compaction or a
 	// clear starts a new one, and a rule shown in an earlier one is gone.
-	Epoch          int                     `json:"epoch,omitempty"`
-	Turn           int                     `json:"turn,omitempty"`
-	EpochStartedAt string                  `json:"epoch_started_at,omitempty"`
-	Exposures      map[string]ruleExposure `json:"exposures,omitempty"`
-	UpdatedAt      string                  `json:"updated_at"`
+	Epoch          int                      `json:"epoch,omitempty"`
+	Turn           int                      `json:"turn,omitempty"`
+	EpochStartedAt string                   `json:"epoch_started_at,omitempty"`
+	Exposures      map[string]ruleExposure  `json:"exposures,omitempty"`
+	PendingEdits   map[string]gradingSample `json:"pending_edits,omitempty"`
+	UpdatedAt      string                   `json:"updated_at"`
 }
 
 func (s *Store) sessionPath(sessionID string) string {

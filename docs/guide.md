@@ -12,7 +12,7 @@ curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | 
 
 The installer supports x86_64 and ARM64, including WSL. It checks for Git, curl, standard shell utilities, and a SHA-256 tool (`sha256sum` or `shasum`). It downloads the release binary and its checksums from GitHub over HTTPS, verifies the checksum, and checks that the binary runs before replacing an existing installation. A failed download or verification leaves the previous binary in place.
 
-The default destination is `~/.local/bin`. When that directory is missing from PATH, the installer adds it to `~/.zshrc` for Zsh, `~/.bashrc` for Bash on Linux, or the first existing Bash login file (`~/.bash_profile`, `~/.bash_login`, or `~/.profile`) on macOS. If no Bash login file exists, it creates `~/.bash_profile`. Open a new terminal or run the printed command to update your current shell. Other shells receive instructions to configure PATH themselves. No sudo is used, and agent integrations are installed separately.
+The default destination is `~/.local/bin`. For Bash, Zsh, and Fish, the installer adds the directory to PATH if needed and enables Tab completion when the installed release supports it. On Linux, Bash uses `~/.bashrc`. On macOS, it uses the first existing login file (`~/.bash_profile`, `~/.bash_login`, or `~/.profile`), or creates `~/.bash_profile`. Zsh uses `~/.zshrc` (or `$ZDOTDIR/.zshrc`), and Fish uses `~/.config/fish/config.fish` (or `$XDG_CONFIG_HOME/fish/config.fish`). Open a new terminal to load the changes. Other shells receive instructions to configure PATH themselves. No sudo is used, and agent integrations are installed separately.
 
 To pin a release or use another absolute install directory:
 
@@ -20,6 +20,18 @@ To pin a release or use another absolute install directory:
 curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | HUNKYARD_VERSION=v1.0.5 bash
 curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | HUNKYARD_INSTALL_DIR="$HOME/bin" bash
 ```
+
+### Shell completion
+
+For manual setup, add the line for your shell to its startup file, or run it to enable completion in the current shell. In Zsh, load it after `compinit`.
+
+| Shell | Startup file | Line to add |
+| --- | --- | --- |
+| Bash | `~/.bashrc` | `source <(hunkyard completion bash)` |
+| Zsh | `~/.zshrc` | `source <(hunkyard completion zsh)` |
+| Fish | `~/.config/fish/config.fish` | `hunkyard completion fish \| source` |
+
+Type `hunkyard ` or `hunkyard preferences pack ` and press Tab to see suggestions. A unique match fills in the rest of the word.
 
 ### Update
 
@@ -164,7 +176,9 @@ hunkyard preferences install-cron --json
 
 - `SessionStart` loads your core preferences once, with a health line when maintenance is due or failed, and says when a Hunkyard review this session launched has published feedback waiting.
 - `UserPromptSubmit` adds rules relevant to what you typed and keeps them for the rest of the session. The first prompt after you interrupt the agent (Codex `Interrupt`, or Claude's "interrupted by user" and rejected tool calls) is recorded as a correction.
-- `PreToolUse` checks `git commit` and `git push` against your guards, and when the agent edits a file it adds the rules for that file's area (for example Ruby, migrations, jobs, frontend) once per session.
+- `SubagentStart` loads applicable core rules in the child’s context. In pull mode, known planner, reviewer, and investigation roles receive a relevant topic when installed. Other roles receive the applicable topic index.
+- `PreToolUse` checks `git commit` and `git push` against your guards and adds rules for the files an agent is about to edit. Rule delivery is tracked separately for the parent and its subagents.
+- `PostToolUse` pairs sampled edits with the tool result before they enter the grading queue. Claude Code also uses `PostToolUseFailure`. With telemetry enabled, these hooks count edit and recognized verification-command outcomes. A tool response without a recognizable status is counted as unknown.
 - `Stop` delivers any review batch published while the agent worked, then runs mechanical checks on lines added this turn, including new untracked files. On Claude, a background `asyncRewake` handler also waits up to an hour for your next publication and wakes Claude when you publish. Inspect and trust the commands through the host's normal `/hooks` UI. Installers replace earlier Hunkyard hooks, preserve unrelated settings, back up changed configuration, and roll back failed writes. Infrastructure failures in a hook are advisory and never block the host. On Claude, install also adds Hunkyard spinner verbs and tips to your own and offers `hunkyard preferences statusline` as the status line when none is set.
 
 How often a rule is sent is the global setting `preferences_delivery`:
@@ -397,7 +411,7 @@ Without a proposal, maintenance returns a digest-bound batch for the host to rev
 
 `host` is `claude` or `codex`; `model` and `effort` default to `claude-opus-5-5`/`high` for Claude and `gpt-6.1-sol`/`high` for Codex. When it is set, the hourly cron job and session start run `hunkyard preferences maintain --auto` whenever observations are pending and today's maintenance has not succeeded, or auto polish is on and due. A rejected proposal is retried once with the validation error; every outcome is recorded and shown at session start, in `doctor`, and in the status line.
 
-**When it runs next.** The session-start summary, the status line, `status --json` and both Yards say when maintenance and auto polish run next. While observations wait, maintenance is `due now` until today's run has succeeded, then `in 9h` (the next session start or hourly job after local midnight); it is `idle` when nothing waits, `off` without a host, and `running` while a run holds its lock. Auto polish reads `due now`, `in 5h`, `in 3d`, `running` or `off`. The session-start summary reads `Hunkyard preferences: 4 observations pending; maintenance in 9h.` (a failed run keeps `maintenance failed (auth_failed)`). `status --json` has it under `schedule`:
+**When it runs next.** The session-start summary, the status line, `status --json` and both Yards say when maintenance and auto polish run next. While observations wait, maintenance is `due now` until today's run has succeeded, then `in 9h` (the next session start or hourly job after local midnight); it is `idle` when nothing waits, `off` without a host, and `running` while a run holds its lock. Auto polish reads `due now`, `in 5h`, `in 3d`, `running` or `off`. The session-start summary reads `Hunkyard preferences: 4 observations pending; maintenance in 9h.` (a failed run keeps `maintenance failed (auth_failed)`). Maintenance, auto polish and grading check for a network connection before calling the model: without one they skip the run as `offline` and run at the next session start or hourly job once the network is back. A run that could not reach the model's service fails as `offline`, and one interrupted by the machine sleeping fails as `suspended`; the status line shows either as `retrying`. `status --json` has it under `schedule`:
 
 ```json
 "schedule": {
@@ -421,7 +435,7 @@ A run reviews only the scopes where one of your own live rules was added or chan
 
 Unattended, it applies rewordings, example changes and merges of rules within one scope, each with the same edit or merge the Yard runs; rewording never changes a rule's evidence. It leaves for you any proposal that touches a pinned rule, merges rules you kept separate, or would move rules to another scope (a repository's rules into a global rule): `P` on the Yard's Rules tab proposes them again for you to confirm. A proposal whose rule has gone since, or that the engine refuses, is skipped.
 
-Whatever the outcome, the next run is one interval later, so a failing CLI is tried again the next day rather than every hour. Each run adds one line to the activity log, such as `auto polished: 3 reworded, 1 merged, 2 left for review`, or `auto polish failed` with the error class (for example `auth_failed` or `no_adviser`). `status --json` (`auto_polish`), `doctor`, the status line (`polish in 5h`, `polish failed`), the session-start summary (after a failure) and the Yard's help (`auto polish: next in 5h`) show the last outcome and when the next run is due. `maintain --auto --json` adds a `polish` object: `status` is `ran`, `skipped` with a `reason` (`not_due`, `off`, `no_adviser`, `already_running`, `maintenance_failed`), or `failed` with an `error_class`, beside `counts` and `next_polish_at`.
+Whatever the outcome, the next run is one interval later, so a failing CLI is tried again the next day rather than every hour. A run that failed as `offline` or `suspended` is tried again after 30 minutes instead, and a run skipped for want of a network keeps its schedule. Each run adds one line to the activity log, such as `auto polished: 3 reworded, 1 merged, 2 left for review`, or `auto polish failed` with the error class (for example `auth_failed` or `no_adviser`). `status --json` (`auto_polish`), `doctor`, the status line (`polish in 5h`, `polish failed`), the session-start summary (after a failure) and the Yard's help (`auto polish: next in 5h`) show the last outcome and when the next run is due. `maintain --auto --json` adds a `polish` object: `status` is `ran`, `skipped` with a `reason` (`not_due`, `off`, `offline`, `no_adviser`, `already_running`, `maintenance_failed`), or `failed` with an `error_class`, beside `counts` and `next_polish_at`.
 
 To try it, `hunkyard preferences maintain --auto --polish-now` runs it whatever the interval, even while it is off, still on the changed scopes only; `--polish-all` reviews every scope.
 
@@ -596,7 +610,7 @@ Telemetry is off by default. When you turn it on, every Hunkyard process on your
 **What is recorded.** Counts, durations, versions and fixed names:
 
 - Commands: the subcommand (`preferences list`) and the names of the flags used, from Hunkyard's own list of flags (anything else on the command line is dropped), when it started and, for short commands, how long it took and its exit code. Flag values are never recorded.
-- Preference hooks (SessionStart, UserPromptSubmit, PreToolUse, Stop and the others): how long each took and whether it succeeded.
+- Preference hooks such as SessionStart, SubagentStart, UserPromptSubmit, PreToolUse, and Stop record their duration and outcome. Post-tool events count edit and verification-tool results. With model-request telemetry enabled, Codex also records attempt outcomes and provider-reported token counters when available.
 - Rule delivery: how many rules and estimated tokens each delivery sent, by layer and by pack, and how many eligible rules were left out. Pack topic hints and explicit pack reads have separate counts. Reads include whole-pack or topic scope and a hashed session when the host provides one.
 - Captures, guard checks, maintenance and polish runs, pack actions (`install`, `kit_install`, `update` and `remove`), update checks, and review rounds and feedback waits (round number, file and comment counts, durations).
 - Errors, as a short fixed class such as `store_locked`, never the error text.
@@ -615,9 +629,11 @@ hunkyard telemetry status    # recording status and stored files (--json for scr
 hunkyard telemetry summary --days 7  # aggregate local events, delivery, and pack reads as JSON
 ```
 
-The setting is global config only; a project `.hunkyard.config.json` cannot turn it on. `HUNKYARD_TELEMETRY=1` or `0` overrides the config. A running review daemon notices `off` within a few seconds.
+The setting is global config only. `HUNKYARD_TELEMETRY=1` or `0` overrides the config. A running review daemon notices `off` within a few seconds.
 
-**Reading usage.** The summary counts pack suggestions, rule deliveries, whole-pack and topic reads, and reads with session attribution. Older reads appear under unknown scope. A suggestion records that Hunkyard offered a topic. A read records that the topic or pack was opened. Rule adherence requires separate evidence.
+To collect Codex model-attempt counts, enable telemetry and set `"telemetry_model_requests": true` in `~/.hunkyard.config.json`. Rerun `hunkyard preferences install-hook --host codex --json` and review the new handler in Codex. A Codex version with `PostModelRequest` support is required. Changing the setting back to `false` stops model-attempt recording, and reinstalling removes the handler.
+
+**Reading usage.** The summary counts pack suggestions, rule deliveries, whole-pack and topic reads, and reads with session attribution. Older reads appear under unknown scope. The summary also totals tool outcomes by category and model-attempt outcomes and token counts when those events are available. The `pack_hint_decisions` totals cover evaluated prompts, including those with no match or with push mode active. `pack_hint_blocks` counts rejected candidates by reason. A single decision may have multiple blocked candidates. A suggestion records that Hunkyard offered a topic. A read records that the topic or pack was opened. Rule adherence requires separate evidence.
 
 **Sharing it.** `hunkyard telemetry export [--out FILE] [--days N]` writes a `.tar.gz` of the event files (the last `N` days with `--days`) plus the same aggregates in `summary.json`, and prints its path. Look inside before you send it.
 

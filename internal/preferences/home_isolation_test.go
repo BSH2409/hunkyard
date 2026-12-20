@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"time"
 )
 
 // TestMain keeps tests away from the user's real configuration, so a
@@ -14,6 +15,9 @@ func TestMain(m *testing.M) {
 		fmt.Println("skipping preference engine tests:", ErrUnsupportedPlatform)
 		os.Exit(0)
 	}
+	// Automatic jobs check the machine's network and sleep; tests choose both.
+	networkUp = func() bool { return true }
+	sleptSince = func(time.Time) bool { return false }
 	home, err := os.MkdirTemp("", "preferences-test-home-")
 	if err != nil {
 		panic(err)
@@ -22,6 +26,7 @@ func TestMain(m *testing.M) {
 	os.Setenv("USERPROFILE", home)
 	os.Unsetenv("HUNKYARD_PREFERENCES_HOME")
 	os.Unsetenv("HUNKYARD_PREFERENCES_DELIVERY")
+	os.Unsetenv("HUNKYARD_GRADING_SAMPLE_EVERY")
 	// Hook installers read these before HOME; never let a test reach the real ones.
 	os.Unsetenv("CLAUDE_CONFIG_DIR")
 	os.Unsetenv("CODEX_HOME")

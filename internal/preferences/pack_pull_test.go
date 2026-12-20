@@ -26,7 +26,7 @@ func TestPulledPackRulesWaitForTheAgent(t *testing.T) {
 	if strings.Contains(prompt(), "bound parameters") {
 		t.Fatal("by default a prompt-time pack rule was pushed with the prompt")
 	}
-	index := s.packIndex()
+	index := s.packIndex("", "")
 	if !strings.Contains(index, "shared-database") || !strings.Contains(index, "queries") || strings.Contains(index, "schema") || !strings.Contains(index, "pack show") {
 		t.Fatalf("index = %q", index)
 	}
@@ -38,7 +38,7 @@ func TestPulledPackRulesWaitForTheAgent(t *testing.T) {
 		t.Fatal("unknown topic shown")
 	}
 	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", "push")
-	if !strings.Contains(prompt(), "bound parameters") || s.packIndex() != "" {
+	if !strings.Contains(prompt(), "bound parameters") || s.packIndex("", "") != "" {
 		t.Fatal("push delivery did not send the rule with the prompt")
 	}
 }

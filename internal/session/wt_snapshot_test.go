@@ -128,6 +128,21 @@ func TestSnapshotKeyUsesGitIndexPath(t *testing.T) {
 			t.Errorf("alternate index was not recognized: before %+v, after %+v", before, after)
 		}
 	})
+
+	t.Run("relative index override", func(t *testing.T) {
+		t.Setenv("GIT_INDEX_FILE", "alternate index")
+		if _, err := vcs.RunGitInDir(checkout, "read-tree", "HEAD"); err != nil {
+			t.Fatal(err)
+		}
+		before := snapshotKey(&vcs.GitVCS{}, checkout, "")
+		if _, err := vcs.RunGitInDir(checkout, "add", "staged.go"); err != nil {
+			t.Fatal(err)
+		}
+		after := snapshotKey(&vcs.GitVCS{}, checkout, "")
+		if before.index == "" || after.index == before.index {
+			t.Errorf("relative alternate index change was not recognized: before %+v, after %+v", before, after)
+		}
+	})
 }
 
 func TestFreshSnapshotSeesReviewerEdit(t *testing.T) {

@@ -22,6 +22,18 @@ import (
 
 // hook runs one host hook event and returns the process exit code.
 func (s *Store) hook(event string, input io.Reader, output, errorOutput io.Writer) int {
+	switch event {
+	case "PostToolUse", "PostToolUseFailure":
+		s.postToolUseHook(event, readHookPayload(input))
+		_, _ = io.WriteString(output, "{}\n")
+		return 0
+	case "PostModelRequest":
+		if s.hostKind == "codex" && telemetry.Enabled() && modelRequestTelemetryEnabled() {
+			s.recordModelRequest(readHookPayload(input))
+		}
+		_, _ = io.WriteString(output, "{}\n")
+		return 0
+	}
 	start := time.Now()
 	s.trace = &hookTrace{outcome: "ok"}
 	defer func() {
@@ -44,7 +56,7 @@ func (s *Store) hook(event string, input io.Reader, output, errorOutput io.Write
 		s.reportTurn(payload.SessionID, state)
 		input = bytes.NewReader(data)
 	}
-	if event == "SessionStart" || event == "UserPromptSubmit" || event == "PreToolUse" || event == "Stop" {
+	if event == "SessionStart" || event == "SubagentStart" || event == "UserPromptSubmit" || event == "PreToolUse" || event == "Stop" {
 		var tooNew *StoreTooNewError
 		if _, err := s.loadStoreFormat(); errors.As(err, &tooNew) {
 			s.trace.fail(errorClass(err))
@@ -56,6 +68,10 @@ func (s *Store) hook(event string, input io.Reader, output, errorOutput io.Write
 			return 0
 		}
 	}
+	return s.dispatchHook(event, input, output, errorOutput)
+}
+
+func (s *Store) dispatchHook(event string, input io.Reader, output, errorOutput io.Writer) int {
 	switch event {
 	case "ReviewWake":
 		return s.reviewWakeHook(input, errorOutput)
@@ -65,6 +81,8 @@ func (s *Store) hook(event string, input io.Reader, output, errorOutput io.Write
 		s.promptSubmitHook(input, output, errorOutput)
 	case "SessionStart":
 		s.sessionStartHook(input, output)
+	case "SubagentStart":
+		s.subagentStartHook(input, output)
 	case "PreToolUse":
 		s.preToolUseHook(input, output)
 	case "Stop":
@@ -124,7 +142,7 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 		selection.EstimatedTokens = estimatedTokens(text)
 	}
 	s.recordDelivery("session_start", selection, s.deliveryMode())
-	if index := s.packIndex(); index != "" {
+	if index := s.packIndex(repo, cwd); index != "" {
 		text = strings.TrimSpace(text + "\n\n" + index)
 	}
 	if health := s.healthLine(current, global.PreferencesMaintenance); health != "" {
@@ -313,7 +331,7 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 	}
 	if len(recovered) > 0 {
 		selection = restoredSelection(recovered, selection)
-		if index := s.packIndex(); index != "" {
+		if index := s.packIndex(repo, cwd); index != "" {
 			selection.Text += "\n" + index
 		}
 		health["emitted_tokens"] = selection.EstimatedTokens
@@ -336,12 +354,19 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		state.InjectedRuleIDs = append(state.InjectedRuleIDs, selection.RuleIDs...)
 		state.noteLoads(selection.Reasons)
 	}
-	if hints := s.workflowPackHints(authored, repo, cwd); hints != "" {
+	measureHints := telemetry.Enabled()
+	packMode := packPromptDelivery()
+	hintStarted := time.Now()
+	hints := s.evaluatePackHints(authored, repo, cwd, packMode, measureHints)
+	if measureHints {
+		hints.record(packMode, textField(payload["turn_id"]), state, hintStarted)
+	}
+	if hints.text != "" {
 		context := selection.Text + overflow
 		if context != "" {
 			context += "\n"
 		}
-		response["hookSpecificOutput"] = map[string]any{"hookEventName": "UserPromptSubmit", "additionalContext": context + hints}
+		response["hookSpecificOutput"] = map[string]any{"hookEventName": "UserPromptSubmit", "additionalContext": context + hints.text}
 		health["context_emitted"] = true
 	}
 	if session != "" {

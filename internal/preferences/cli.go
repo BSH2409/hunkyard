@@ -78,6 +78,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	var feedback, directive, scope, repo, cwd, previous, response, query, proposalPath, projectRoot, host, event string
 	var explicit, duplicates, dry, due, force, auto, polishNow, polishAll, background bool
 	var trigger string
+	var confirmEdits bool
 	modeCount := 0
 	modeFlag := func(name, help string, target *bool) {
 		parser.BoolFunc(name, help, func(value string) error {
@@ -128,11 +129,12 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		parser.StringVar(&proposalPath, "proposal", "", "Local proposal JSON")
 	case "hook":
 		parser.StringVar(&event, "event", "UserPromptSubmit", "Host hook event")
+		parser.BoolVar(&confirmEdits, "confirm-edits", false, "Pair grading samples with the post-tool result")
 		parser.StringVar(&host, "host", "", "claude or codex")
 	case "install-hook":
 		parser.StringVar(&host, "host", "codex", "codex or claude")
 	}
-	remaining := clicmd.ReorderFlagsFirst(args[1:], map[string]bool{"json": true, "explicit": true, "duplicates": true, "dry-run": true, "due": true, "force": true, "auto": true, "polish-now": true, "polish-all": true, "background": true})
+	remaining := clicmd.ReorderFlagsFirst(args[1:], map[string]bool{"json": true, "explicit": true, "duplicates": true, "dry-run": true, "due": true, "force": true, "auto": true, "polish-now": true, "polish-all": true, "background": true, "confirm-edits": true})
 	var ruleID string
 	if err := parser.Parse(remaining); err != nil {
 		class := "OptionParser::InvalidOption"
@@ -200,6 +202,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	if command == "hook" {
 		s.hostKind = host
+		s.confirmEdits = confirmEdits
 		return s.hook(event, stdin, stdout, stderr)
 	}
 	var result any

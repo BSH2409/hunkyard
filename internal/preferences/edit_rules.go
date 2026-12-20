@@ -96,20 +96,20 @@ func pathSurfacesFor(paths []string, cwd string) []string {
 //
 //nolint:gocyclo // Scope, status, session and limit filters apply together to each rule.
 func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string) {
-	session := textField(payload["session_id"])
-	repo, _ := RepositoryKey(textField(payload["cwd"]))
+	session := hookContextID(payload)
+	cwd := textField(payload["cwd"])
+	repo, _ := RepositoryKey(cwd)
 	s.traceIdentity(session, repo)
 	ranked := s.deliveryMode() == deliveryRanked
 	restored := ""
-	if ranked {
+	if ranked && textField(payload["agent_id"]) == "" {
 		if recovered := s.recoverCompaction(payload, session, repo); len(recovered) > 0 {
 			restored = selectionText(recovered)
-			if index := s.packIndex(); index != "" {
+			if index := s.packIndex(repo, cwd); index != "" {
 				restored += "\n" + index
 			}
 		}
 	}
-	cwd := textField(payload["cwd"])
 	paths := editedPaths(textField(payload["tool_name"]), record(payload["tool_input"]))
 	if len(paths) == 0 {
 		return editContextOutput(restored, ""), ""
@@ -176,19 +176,29 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 			sample.Fresh = append(sample.Fresh, textField(r["id"]))
 		}
 	}
-	s.queueGradingSample(sample, len(state.Exposures))
-	if len(selected) == 0 {
-		s.recordDelivery("edit", Selection{}, s.deliveryMode())
-		return editContextOutput(restored, ""), ""
+	sample, sampled := s.prepareGradingSample(sample, len(state.Exposures))
+	toolUseID := textField(payload["tool_use_id"])
+	awaitResult := sampled && s.confirmEdits && session != "" && toolUseID != ""
+	if sampled && !awaitResult {
+		s.queueGradingSample(sample)
 	}
 	reasons := map[string]string{}
 	for _, r := range selected {
 		reasons[textField(r["id"])] = "editing " + editedPathFor(r, paths, cwd)
 	}
-	_ = s.updateSession(session, func(state *sessionState) {
-		state.noteExposures(selected, "edit")
-		state.noteLoads(reasons)
-	})
+	if awaitResult || len(selected) > 0 {
+		_ = s.updateSession(session, func(state *sessionState) {
+			state.noteExposures(selected, "edit")
+			state.noteLoads(reasons)
+			if awaitResult {
+				state.stageGradingSample(digest(toolUseID), sample)
+			}
+		})
+	}
+	if len(selected) == 0 {
+		s.recordDelivery("edit", Selection{}, s.deliveryMode())
+		return editContextOutput(restored, ""), ""
+	}
 	var text strings.Builder
 	fmt.Fprintf(&text, "Preferences for %s:\n", strings.Join(slices.Compact(paths), ", "))
 	for _, r := range selected {
