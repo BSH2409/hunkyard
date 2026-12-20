@@ -37,7 +37,7 @@ export const vendoredAssets = [
   },
   {
     path: "web/mermaid.min.js",
-    sources: ["mermaid@12.3.0"],
+    sources: ["mermaid@12.4.1"],
     packagePath: "dist/mermaid.min.js",
     kind: "copy",
   },
