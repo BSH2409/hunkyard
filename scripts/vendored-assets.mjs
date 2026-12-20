@@ -19,7 +19,7 @@ export function hashAsset(path) {
 export const vendoredAssets = [
   {
     path: "web/dompurify.min.js",
-    sources: ["dompurify@3.5.0"],
+    sources: ["dompurify@3.5.1"],
     packagePath: "dist/purify.min.js",
     kind: "copy",
   },
@@ -37,7 +37,7 @@ export const vendoredAssets = [
   },
   {
     path: "web/mermaid.min.js",
-    sources: ["mermaid@12.3.0"],
+    sources: ["mermaid@12.4.1"],
     packagePath: "dist/mermaid.min.js",
     kind: "copy",
   },
