@@ -23,9 +23,11 @@ const (
 	ruleJudgeLiveArm  = "live"
 	// Prompt judging leaves this much of a run's limit for edits.
 	editJudgeReserve = ruleJudgeRunLimit / 4
-	// A judged prompt also gets this many personal and as many pack rules
-	// no arm offered, drawn at random, to estimate what every arm misses.
-	ruleSampleDraws = 2
+	// A judged prompt also gets this many personal rules and, on average,
+	// as many pack rules no arm offered, drawn at random, to estimate what
+	// every arm misses.
+	ruleSampleDraws     = 2
+	rulePackSampleFloor = 0.2
 )
 
 const ruleJudgeInstructions = `You judge which coding rules apply to a developer's request to a coding agent. For each item you get the end of the agent's previous reply, the developer's prompt, and numbered candidate rules.
@@ -52,7 +54,7 @@ type ruleJudgeItem struct {
 }
 
 func (g *intentModelGrowth) judgeRules(ctx context.Context, key string, prompts []loggedPrompt) error {
-	pools := g.samplePools(g.store.loadIntentProject(key).Repo)
+	pool := g.samplePool(g.store.loadIntentProject(key).Repo)
 	var kept []string
 	for _, prompt := range prompts {
 		kept = append(kept, prompt.ID)
@@ -65,7 +67,7 @@ func (g *intentModelGrowth) judgeRules(ctx context.Context, key string, prompts 
 			}
 			context := fmt.Sprintf("Previous reply (end): %s\nPrompt: %s\n", cmp.Or(prompt.Reply, "(none)"), prompt.Prompt)
 			if rules := g.candidateRules(prompt.Picks); len(rules) > 0 {
-				sampled := drawRules(pools, prompt.ID, rules)
+				sampled := pool.draw(prompt, rules)
 				for _, id := range slices.Sorted(maps.Keys(sampled)) {
 					rules = append(rules, g.ruleByID()[id])
 				}
@@ -126,13 +128,18 @@ func (g *intentModelGrowth) candidateRules(picks map[string][]string) []rule {
 	return rules
 }
 
-// samplePools are the active rules that could reach the repository,
-// personal rules first and pack rules second. A pack's reach is left out:
-// the job does not know where a prompt was written.
-func (g *intentModelGrowth) samplePools(repo string) [2][]rule {
-	var pools [2][]rule
+// samplePool holds the active rules that could reach a repository and that
+// a judged prompt's sample is drawn from. A pack's reach is left out: the
+// job does not know where a prompt was written.
+type samplePool struct {
+	personal, packs []rule
+	packTerms       []map[string]bool
+}
+
+func (g *intentModelGrowth) samplePool(repo string) samplePool {
+	var pool samplePool
 	if repo == "" {
-		return pools
+		return pool
 	}
 	registry := g.store.loadPackRegistry()
 	for _, id := range slices.Sorted(maps.Keys(g.ruleByID())) {
@@ -144,31 +151,83 @@ func (g *intentModelGrowth) samplePools(repo string) [2][]rule {
 		entry := registry.Packs[pack]
 		switch {
 		case pack == "" && inScope(r, repo):
-			pools[0] = append(pools[0], r)
+			pool.personal = append(pool.personal, r)
 		case pack != "" && (entry.Scope != "repository" || entry.RepoKey == repo):
-			pools[1] = append(pools[1], r)
+			pool.packs = append(pool.packs, r)
+			pool.packTerms = append(pool.packTerms, termSet(textField(r["directive"])))
 		}
 	}
-	return pools
+	return pool
 }
 
-// drawRules draws ruleSampleDraws rules from each pool that are not among
-// offered, the same ones for the same prompt.
-func drawRules(pools [2][]rule, promptID string, offered []rule) map[string]float64 {
+func termSet(text string) map[string]bool {
+	terms := map[string]bool{}
+	for _, term := range lexicalTerms(text) {
+		terms[term] = true
+	}
+	return terms
+}
+
+// draw picks rules no arm offered, the same ones for the same prompt, each
+// with its chance of being drawn: ruleSampleDraws personal rules uniformly,
+// and pack rules one by one at the chances packSampleChances gives them,
+// since a uniform draw from a thousand pack rules almost never finds one
+// that applies.
+func (pool samplePool) draw(prompt loggedPrompt, offered []rule) map[string]float64 {
+	isOffered := func(r rule) bool {
+		return slices.ContainsFunc(offered, func(o rule) bool { return textField(o["id"]) == textField(r["id"]) })
+	}
 	seed := fnv.New64a()
-	_, _ = seed.Write([]byte(promptID))
+	_, _ = seed.Write([]byte(prompt.ID))
 	random := rand.New(rand.NewPCG(seed.Sum64(), 0))
 	drawn := map[string]float64{}
-	for _, pool := range pools {
-		pool = slices.DeleteFunc(slices.Clone(pool), func(r rule) bool {
-			return slices.ContainsFunc(offered, func(o rule) bool { return textField(o["id"]) == textField(r["id"]) })
-		})
-		draws := min(ruleSampleDraws, len(pool))
-		for _, at := range random.Perm(len(pool))[:draws] {
-			drawn[textField(pool[at]["id"])] = float64(draws) / float64(len(pool))
+	personal := slices.DeleteFunc(slices.Clone(pool.personal), isOffered)
+	draws := min(ruleSampleDraws, len(personal))
+	for _, at := range random.Perm(len(personal))[:draws] {
+		drawn[textField(personal[at]["id"])] = float64(draws) / float64(len(personal))
+	}
+	asked := termSet(prompt.Prompt + "\n" + prompt.Reply)
+	var packs []rule
+	var overlaps []int
+	for at, r := range pool.packs {
+		if isOffered(r) {
+			continue
+		}
+		overlap := 0
+		for term := range pool.packTerms[at] {
+			if asked[term] {
+				overlap++
+			}
+		}
+		packs, overlaps = append(packs, r), append(overlaps, overlap)
+	}
+	for at, chance := range packSampleChances(overlaps) {
+		if random.Float64() < chance {
+			drawn[textField(packs[at]["id"])] = chance
 		}
 	}
 	return drawn
+}
+
+// packSampleChances spreads ruleSampleDraws expected draws over rules with
+// the given word overlaps: rulePackSampleFloor of them evenly, so every rule
+// keeps a chance, and the rest in proportion to overlap. A chance is capped
+// at 1.
+func packSampleChances(overlaps []int) []float64 {
+	total := 0
+	for _, overlap := range overlaps {
+		total += overlap
+	}
+	chances := make([]float64, len(overlaps))
+	for at, overlap := range overlaps {
+		even := float64(ruleSampleDraws) / float64(len(overlaps))
+		chances[at] = even
+		if total > 0 {
+			chances[at] = rulePackSampleFloor*even + (1-rulePackSampleFloor)*float64(ruleSampleDraws*overlap)/float64(total)
+		}
+		chances[at] = min(1, chances[at])
+	}
+	return chances
 }
 
 // Rules retired since a prompt was logged are still judged.

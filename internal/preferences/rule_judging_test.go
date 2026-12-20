@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"math"
 	"os"
 	"slices"
 	"strings"
@@ -257,7 +258,7 @@ func TestRuleJudgeSamplesRulesNoArmOfferedFromThoseThatCouldReachTheRepository(t
 	installTopicPacks(t, s, t.TempDir())
 	dir := t.TempDir()
 	writeHeaderedPack(t, s, dir, "muting", map[string]string{
-		"topic":  "---\nsurface: reviews\ntier: prompt\n---\n- [muted-rule] Name feature flags after the behaviour they gate.\n- [kept-rule] Remove a feature flag once its rollout ends.\n",
+		"topic":  "---\nsurface: reviews\ntier: prompt\n---\n- [muted-rule] Name feature flags after the behaviour they gate.\n- [kept-rule] Remove a feature flag once its rollout ends.\n- [extra-rule] Log each flag evaluation at debug level.\n",
 		"always": "---\nsurface: reviews\ntier: core\n---\n- [core-rule] State which checks ran before handing off.\n",
 	})
 	if _, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil {
@@ -279,11 +280,11 @@ func TestRuleJudgeSamplesRulesNoArmOfferedFromThoseThatCouldReachTheRepository(t
 		t.Fatal(err)
 	}
 	personal := []string{ids[backupRule], ids["Keep this repository's migrations reversible."]}
-	packs := []string{ids["Read the run's logs before proposing a cause when diagnosing a failure."], ids["Keep fourteen days of database backups."], ids["Remove a feature flag once its rollout ends."]}
-	offered := ids[predicateRule]
+	packs := []string{ids["Keep fourteen days of database backups."], ids["Remove a feature flag once its rollout ends."], ids["Log each flag evaluation at debug level."]}
+	offered, offeredPack := ids[predicateRule], ids["Read the run's logs before proposing a cause when diagnosing a failure."]
 	s.hostKind = "claude"
 	for n := range 40 {
-		s.logIntentPrompt(repo, "", fmt.Sprintf("session %d", n), fmt.Sprintf("check the nightly backup %d", n), "", "", nil, map[string][]string{ruleJudgeLiveArm: {offered}})
+		s.logIntentPrompt(repo, "", fmt.Sprintf("session %d", n), fmt.Sprintf("go ahead %d", n), "I can check the nightly backup next.", "", nil, map[string][]string{ruleJudgeLiveArm: {offered}, packShadowIntentModel: {offeredPack}})
 	}
 	var seen []string
 	report := s.runIntentModelJob(context.Background(), config.Config{PreferencesPackShadow: []string{packShadowIntentModel}}, true, judgeRunner(t, &seen))
@@ -294,18 +295,25 @@ func TestRuleJudgeSamplesRulesNoArmOfferedFromThoseThatCouldReachTheRepository(t
 	if len(judgements) != 40 {
 		t.Fatalf("%d judgements", len(judgements))
 	}
+	backups := ids["Keep fourteen days of database backups."]
+	chances := map[string]float64{backups: 1}
+	for _, id := range personal {
+		chances[id] = 1
+	}
+	for _, id := range packs {
+		if id != backups {
+			chances[id] = rulePackSampleFloor * 2 / 3
+		}
+	}
 	drawn := map[string]int{}
 	for _, j := range judgements {
-		inPool := map[bool]int{}
 		for id, chance := range j.Sampled {
-			isPersonal, isPack := slices.Contains(personal, id), slices.Contains(packs, id)
-			if !isPersonal && !isPack || chance != map[bool]float64{true: 1, false: 2.0 / 3}[isPersonal] || !slices.Contains(j.Judged, id) {
+			if want, ok := chances[id]; !ok || math.Abs(chance-want) > 1e-9 || !slices.Contains(j.Judged, id) {
 				t.Fatalf("sampled %s with chance %v: %+v", id, chance, j)
 			}
-			inPool[isPersonal]++
 			drawn[id]++
 		}
-		if inPool[true] != 2 || inPool[false] != 2 || !slices.Contains(j.Judged, offered) || len(j.Judged) != 5 {
+		if !slices.Contains(j.Judged, offered) || !slices.Contains(j.Judged, offeredPack) || len(j.Judged) != 2+len(j.Sampled) {
 			t.Fatalf("judgement %+v", j)
 		}
 		if backupDrawn := slices.Contains(j.Relevant, ids[backupRule]); !backupDrawn {
@@ -313,16 +321,37 @@ func TestRuleJudgeSamplesRulesNoArmOfferedFromThoseThatCouldReachTheRepository(t
 		}
 	}
 	for _, id := range packs {
-		if drawn[id] == 0 || drawn[id] == 40 {
+		if want := map[bool]bool{true: drawn[id] == 40, false: drawn[id] > 0 && drawn[id] < 40}[id == backups]; !want {
 			t.Fatalf("pack rule %s drawn %d times in 40 prompts", id, drawn[id])
 		}
 	}
-	again := readJSONLines[ruleJudgement](s.intentProjectPath(intentProjectKey(repo), "rule_labels.jsonl"))
 	growth := &intentModelGrowth{store: s}
-	pools := growth.samplePools(repo)
-	for _, j := range again[:3] {
-		if got := drawRules(pools, j.ID, []rule{growth.ruleByID()[offered]}); !maps.Equal(got, j.Sampled) {
+	pool := growth.samplePool(repo)
+	prompts := readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(repo), "prompts.jsonl"))
+	for _, j := range judgements[:3] {
+		at := slices.IndexFunc(prompts, func(p loggedPrompt) bool { return p.ID == j.ID })
+		if got := pool.draw(prompts[at], []rule{growth.ruleByID()[offered], growth.ruleByID()[offeredPack]}); !maps.Equal(got, j.Sampled) {
 			t.Fatalf("drawing again for %s gave %v, first %v", j.ID, got, j.Sampled)
 		}
+	}
+}
+
+func TestPackSampleChancesFavourOverlapAndKeepAFloor(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		overlaps []int
+		want     []float64
+	}{
+		{"no overlap draws evenly", []int{0, 0, 0, 0}, []float64{0.5, 0.5, 0.5, 0.5}},
+		{"overlap takes the rest", []int{0, 0, 1, 1}, []float64{0.1, 0.1, 0.9, 0.9}},
+		{"a chance stops at one", []int{0, 1, 3}, []float64{2.0 / 15, 2.0/15 + 0.4, 1}},
+		{"fewer rules than draws", []int{0}, []float64{1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := packSampleChances(tc.overlaps)
+			if !slices.EqualFunc(got, tc.want, func(a, b float64) bool { return math.Abs(a-b) < 1e-9 }) {
+				t.Fatalf("chances %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
