@@ -391,7 +391,7 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 					if state.Turn == 1 {
 						s.recordVectorPull(session, repo, cwd, authored, rules)
 					}
-				case packShadowVectorEdit, packShadowRerank:
+				case packShadowVectorEdit, packShadowRerank, packShadowPersonalRate:
 				default:
 					picks[shadowMode] = s.recordPackShadow(authored, repo, cwd, turnID, state, options, rules, query, selection, hints, shadowMode)
 				}
@@ -399,6 +399,11 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 			if slices.Contains(shadowModes, packShadowRerank) {
 				if picked, scored := s.recordRerankShadow(turnID, modelKind, state, options, shadowRules, selection, picks); scored {
 					picks[packShadowRerank] = picked
+				}
+			}
+			if slices.Contains(shadowModes, packShadowPersonalRate) {
+				if model := s.loadRerankModel(); model != nil {
+					picks[packShadowPersonalRate] = model.personalRatePicks(selection.RuleIDs, shadowRules, modelKind)
 				}
 			}
 			if signals != nil {
