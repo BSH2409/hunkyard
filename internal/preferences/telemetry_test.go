@@ -64,6 +64,51 @@ func onlyEvent(t *testing.T, events []map[string]any, kind string) map[string]an
 	return got[0]
 }
 
+func TestPackHintDecisions(t *testing.T) {
+	read := telemetryOn(t)
+	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", "pull")
+	s := testStore(t)
+	repo := guardRepo(t)
+	for _, tc := range []struct {
+		mode, prompt, outcome, reason string
+	}{
+		{"pull", "<task-notification>incident response</task-notification>", "empty_prompt", ""},
+		{"pull", "Check this tiny change", "no_match", ""},
+		{"pull", "Start an incident response", "blocked", "pack_missing"},
+		{"push", "Start an incident response", "push_mode", ""},
+	} {
+		t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", tc.mode)
+		before := len(read())
+		payload, _ := json.Marshal(map[string]any{
+			"hook_event_name": "UserPromptSubmit", "session_id": "test-session",
+			"turn_id": "synthetic-turn-id", "cwd": repo, "prompt": tc.prompt,
+		})
+		var out bytes.Buffer
+		s.hook("UserPromptSubmit", bytes.NewReader(payload), &out, &bytes.Buffer{})
+		events := read()[before:]
+		decision := onlyEvent(t, events, "pack_hint_decision")
+		if decision["outcome"] != tc.outcome || decision["pack_mode"] != tc.mode ||
+			decision["turn_id"] != telemetry.HashSession("synthetic-turn-id") {
+			t.Fatalf("got %v for %q", decision, tc.prompt)
+		}
+		if tc.reason != "" {
+			blocks, _ := decision["blocked_candidates"].(map[string]any)
+			if blocks[tc.reason] != float64(1) {
+				t.Fatalf("missing %s in %v", tc.reason, decision)
+			}
+		}
+		raw, _ := json.Marshal(decision)
+		for _, private := range []string{tc.prompt, repo, "synthetic-turn-id"} {
+			if strings.Contains(string(raw), private) {
+				t.Fatalf("decision exposes %q", private)
+			}
+		}
+		if len(eventsOf(events, "pack_hint")) != 0 {
+			t.Fatalf("unexpected hint for %q", tc.prompt)
+		}
+	}
+}
+
 func TestHookEvents(t *testing.T) {
 	read := telemetryOn(t)
 	s := testStore(t)

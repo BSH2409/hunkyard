@@ -41,8 +41,10 @@ type Config struct {
 	NoUpdateCheck       bool   `json:"no_update_check,omitempty"`
 	// Telemetry turns on the local usage log under ~/.hunkyard/telemetry.
 	// Global-only: a repository must not switch on recording for the user.
-	Telemetry bool   `json:"telemetry,omitempty"`
-	AgentCmd  string `json:"agent_cmd,omitempty"`
+	Telemetry bool `json:"telemetry,omitempty"`
+	// TelemetryModelRequests opts in to the Codex model-attempt hook.
+	TelemetryModelRequests bool   `json:"telemetry_model_requests,omitempty"`
+	AgentCmd               string `json:"agent_cmd,omitempty"`
 	// PreferencesMaintenance chooses the model CLI that consolidates learned
 	// preferences. Global-only: a repository must not choose which model
 	// runs, or at what cost.

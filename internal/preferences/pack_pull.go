@@ -7,6 +7,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/telemetry"
@@ -44,7 +46,7 @@ func pulledByAgent(r rule, placed map[string]packPlacement) bool {
 // packIndex is the session-start text that lists the packs whose
 // prompt-time rules the agent reads on demand, with the command to read
 // them. It is empty when rules are pushed.
-func (s *Store) packIndex() string {
+func (s *Store) packIndex(repo, cwd string) string {
 	if packPromptDelivery() != packPromptPull {
 		return ""
 	}
@@ -55,15 +57,21 @@ func (s *Store) packIndex() string {
 	}
 	sort.Strings(names)
 	var lines []string
+	place := sync.OnceValue(func() workingPlace { return workingPlaceFor(cwd) })
 	for _, name := range names {
 		entry := registry.Packs[name]
+		if entry.packScopeBlock(repo, place) != "" {
+			continue
+		}
 		topics := []string{}
 		for _, file := range entry.Files {
-			if file.Tier == packTierPrompt && len(file.Rules) > 0 {
+			if file.Tier == packTierPrompt && slices.ContainsFunc(file.Rules, func(id string) bool {
+				return !slices.Contains(entry.Muted, id)
+			}) {
 				topics = append(topics, strings.TrimSuffix(strings.TrimPrefix(file.Name, "reference/"), ".md"))
 			}
 		}
-		if len(topics) == 0 || entry.Disabled {
+		if len(topics) == 0 {
 			continue
 		}
 		lines = append(lines, fmt.Sprintf("- %s (%s): %s", name, strings.TrimSpace(entry.Emoji+" "+entry.Title), strings.Join(topics, ", ")))
@@ -103,55 +111,116 @@ var workflowPackTopics = []struct {
 	{"shared-accessibility", "keyboard-and-focus", regexp.MustCompile(`(?i)\b(?:keyboard navigation|keyboard accessibility|focus order)\b`)},
 }
 
-func (s *Store) workflowPackHints(prompt, repo, cwd string) string {
+type packHintDecision struct {
+	outcome string
+	reasons map[string]int
+	packs   map[string]int
+	text    string
+}
+
+func (s *Store) evaluatePackHints(prompt, repo, cwd, mode string, measure bool) packHintDecision {
+	decision := packHintDecision{outcome: "no_match"}
+	if mode != packPromptPull {
+		decision.outcome = "push_mode"
+		return decision
+	}
+	if prompt == "" {
+		decision.outcome = "empty_prompt"
+		return decision
+	}
+
 	var commands []string
 	var registry packRegistry
-	hintCounts := map[string]int{}
+	place := sync.OnceValue(func() workingPlace { return workingPlaceFor(cwd) })
+	if measure {
+		decision.reasons = map[string]int{}
+		decision.packs = map[string]int{}
+	}
 	for _, workflow := range workflowPackTopics {
 		if !workflow.pattern.MatchString(prompt) {
 			continue
 		}
-		if registry.Packs == nil {
-			if packPromptDelivery() != packPromptPull {
-				return ""
+		if len(commands) == 3 {
+			if !measure {
+				break
 			}
+			decision.reasons["hint_limit"]++
+			continue
+		}
+		if registry.Packs == nil {
 			registry = s.loadPackRegistry()
 		}
 		entry, ok := registry.Packs[workflow.pack]
-		if !ok || !entry.hasPromptTopic(workflow.topic, repo, cwd) {
+		reason := "pack_missing"
+		if ok {
+			reason = entry.promptTopicBlock(workflow.topic, repo, place)
+		}
+		if reason != "" {
+			decision.outcome = "blocked"
+			if measure {
+				decision.reasons[reason]++
+			}
 			continue
 		}
 		commands = append(commands, "- `"+s.packShowCommand(workflow.pack+" --topic "+workflow.topic)+"`")
-		if telemetry.Enabled() {
-			hintCounts[telemetry.PackLabel(workflow.pack, gitOf(entry.Source))]++
-		}
-		if len(commands) == 3 {
-			break
+		if measure {
+			decision.packs[telemetry.PackLabel(workflow.pack, gitOf(entry.Source))]++
 		}
 	}
-	if len(commands) == 0 {
-		return ""
+	if len(commands) > 0 {
+		decision.outcome = "emitted"
+		decision.text = "Pack topics for this request:\n" + strings.Join(commands, "\n") + "\n"
 	}
-	if len(hintCounts) > 0 {
-		telemetry.Record("pack_hint", map[string]any{"packs": hintCounts})
-	}
-	return "Pack topics for this request:\n" + strings.Join(commands, "\n") + "\n"
+	return decision
 }
 
-func (entry packEntry) hasPromptTopic(topic, repo, cwd string) bool {
-	if entry.Disabled || entry.Scope == "repository" && entry.RepoKey != repo {
-		return false
+func (decision packHintDecision) record(mode, turnID string, state sessionState, start time.Time) {
+	fields := map[string]any{
+		"outcome": decision.outcome, "pack_mode": mode, "matcher_revision": 1,
+		"duration_ms": telemetry.Since(start), "turn": state.Turn, "context_epoch": state.Epoch,
+	}
+	if turnID != "" {
+		fields["turn_id"] = telemetry.HashSession(turnID)
+	}
+	if len(decision.reasons) > 0 {
+		fields["blocked_candidates"] = decision.reasons
+	}
+	if len(decision.packs) > 0 {
+		fields["hint_tokens"] = estimatedTokens(decision.text)
+		telemetry.Record("pack_hint", map[string]any{"packs": decision.packs})
+	}
+	telemetry.Record("pack_hint_decision", fields)
+}
+
+func (entry packEntry) packScopeBlock(repo string, place func() workingPlace) string {
+	if entry.Disabled {
+		return "pack_disabled"
+	}
+	if entry.Scope == "repository" && entry.RepoKey != repo {
+		return "repository_scope"
 	}
 	if len(entry.Reach) > 0 {
-		place := workingPlaceFor(cwd)
-		if !slices.ContainsFunc(entry.Reach, func(reach packReach) bool { return reach.covers(place) }) {
-			return false
+		location := place()
+		if !slices.ContainsFunc(entry.Reach, func(reach packReach) bool { return reach.covers(location) }) {
+			return "outside_reach"
 		}
 	}
-	return slices.ContainsFunc(entry.Files, func(file packFile) bool {
-		return file.Tier == packTierPrompt && file.Name == "reference/"+topic+".md" &&
-			slices.ContainsFunc(file.Rules, func(id string) bool { return !slices.Contains(entry.Muted, id) })
-	})
+	return ""
+}
+
+func (entry packEntry) promptTopicBlock(topic, repo string, place func() workingPlace) string {
+	if reason := entry.packScopeBlock(repo, place); reason != "" {
+		return reason
+	}
+	for _, file := range entry.Files {
+		if file.Tier == packTierPrompt && file.Name == "reference/"+topic+".md" {
+			if slices.ContainsFunc(file.Rules, func(id string) bool { return !slices.Contains(entry.Muted, id) }) {
+				return ""
+			}
+			return "topic_muted"
+		}
+	}
+	return "topic_missing"
 }
 
 // showPack is the text of a pack's prompt-time rules, optionally one

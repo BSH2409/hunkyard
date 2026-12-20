@@ -2,11 +2,11 @@ package main
 
 import (
 	"fmt"
-	"github.com/BSH2409/hunkyard/internal/localonly"
 	"os"
 
 	integrationassets "github.com/BSH2409/hunkyard/integrations"
 	"github.com/BSH2409/hunkyard/internal/clicmd"
+	"github.com/BSH2409/hunkyard/internal/localonly"
 	"github.com/BSH2409/hunkyard/internal/session"
 	webassets "github.com/BSH2409/hunkyard/web"
 )
@@ -16,6 +16,12 @@ var integrationsFS = integrationassets.FS
 
 func main() {
 	localonly.Install()
+	if len(os.Args) > 1 && os.Args[1] == "_complete" {
+		for _, candidate := range completionCandidates(os.Args[2:]) {
+			fmt.Println(candidate)
+		}
+		return
+	}
 	if err := localonly.ValidateArgs(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
