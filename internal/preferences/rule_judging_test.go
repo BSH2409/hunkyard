@@ -3,6 +3,7 @@ package preferences
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -110,14 +111,14 @@ func TestRuleJudgeScoresTheUnionOfPicksWithoutNamingArms(t *testing.T) {
 		case "check the nightly backup":
 			want[prompt.ID] = ruleJudgement{ID: prompt.ID, Judged: sortedIDs(backup, predicate), Relevant: []string{backup}}
 		case "a codex prompt about the backup":
-			want[prompt.ID] = ruleJudgement{ID: prompt.ID, Judged: []string{backup}, Relevant: []string{backup}}
+			want[prompt.ID] = ruleJudgement{ID: prompt.ID, Judged: sortedIDs(backup, predicate), Relevant: []string{backup}, Sampled: map[string]float64{predicate: 1}}
 		}
 	}
 	if len(judgements) != len(want) {
 		t.Fatalf("judgements %+v, want %+v", judgements, want)
 	}
 	for _, got := range judgements {
-		if w := want[got.ID]; !slices.Equal(got.Judged, w.Judged) || !slices.Equal(got.Relevant, w.Relevant) {
+		if w := want[got.ID]; !slices.Equal(got.Judged, w.Judged) || !slices.Equal(got.Relevant, w.Relevant) || !maps.Equal(got.Sampled, w.Sampled) {
 			t.Fatalf("judgement %+v, want %+v", got, w)
 		}
 	}
@@ -245,5 +246,83 @@ func TestIntentModelJobRunsOncePerHalfDay(t *testing.T) {
 				t.Fatalf("next run at %s, want %s", timing.At, tc.next.Format(time.RFC3339))
 			}
 		})
+	}
+}
+
+func TestRuleJudgeSamplesRulesNoArmOfferedFromThoseThatCouldReachTheRepository(t *testing.T) {
+	testutil.SetHome(t, t.TempDir())
+	fakeLookPath(t, "claude", "codex")
+	s := testStore(t)
+	repo := "atlas-0123456789ab"
+	installTopicPacks(t, s, t.TempDir())
+	dir := t.TempDir()
+	writeHeaderedPack(t, s, dir, "muting", map[string]string{
+		"topic":  "---\nsurface: reviews\ntier: prompt\n---\n- [muted-rule] Name feature flags after the behaviour they gate.\n- [kept-rule] Remove a feature flag once its rollout ends.\n",
+		"always": "---\nsurface: reviews\ntier: core\n---\n- [core-rule] State which checks ran before handing off.\n",
+	})
+	if _, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.MutePackRule("shared-muting", "muted-rule", true); err != nil {
+		t.Fatal(err)
+	}
+	captureRule(t, s, predicateRule, "naming")
+	captureRule(t, s, backupRule, "devops")
+	for _, r := range []struct{ directive, repo string }{{"Keep this repository's migrations reversible.", repo}, {"Pin another repository's base image by digest.", "orion-0123456789ab"}} {
+		if _, err := s.Capture(CaptureInput{Feedback: r.directive, Directive: r.directive, Scope: "repository", RepoKey: r.repo, Surfaces: []string{"devops"}, Explicit: true, Source: "cli", SessionID: "seed", TurnID: r.directive}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	captureRule(t, s, "Answer in the language of the question.", "naming")
+	ids := storeRuleIDs(t, s)
+	if _, err := s.PinRule(ids["Answer in the language of the question."]); err != nil {
+		t.Fatal(err)
+	}
+	personal := []string{ids[backupRule], ids["Keep this repository's migrations reversible."]}
+	packs := []string{ids["Read the run's logs before proposing a cause when diagnosing a failure."], ids["Keep fourteen days of database backups."], ids["Remove a feature flag once its rollout ends."]}
+	offered := ids[predicateRule]
+	s.hostKind = "claude"
+	for n := range 40 {
+		s.logIntentPrompt(repo, "", fmt.Sprintf("session %d", n), fmt.Sprintf("check the nightly backup %d", n), "", "", nil, map[string][]string{ruleJudgeLiveArm: {offered}})
+	}
+	var seen []string
+	report := s.runIntentModelJob(context.Background(), config.Config{PreferencesPackShadow: []string{packShadowIntentModel}}, true, judgeRunner(t, &seen))
+	if counts, _ := report["counts"].(intentModelCounts); counts.Judged != 40 {
+		t.Fatalf("report = %v", report)
+	}
+	judgements := readJSONLines[ruleJudgement](s.intentProjectPath(intentProjectKey(repo), "rule_labels.jsonl"))
+	if len(judgements) != 40 {
+		t.Fatalf("%d judgements", len(judgements))
+	}
+	drawn := map[string]int{}
+	for _, j := range judgements {
+		inPool := map[bool]int{}
+		for id, chance := range j.Sampled {
+			isPersonal, isPack := slices.Contains(personal, id), slices.Contains(packs, id)
+			if !isPersonal && !isPack || chance != map[bool]float64{true: 1, false: 2.0 / 3}[isPersonal] || !slices.Contains(j.Judged, id) {
+				t.Fatalf("sampled %s with chance %v: %+v", id, chance, j)
+			}
+			inPool[isPersonal]++
+			drawn[id]++
+		}
+		if inPool[true] != 2 || inPool[false] != 2 || !slices.Contains(j.Judged, offered) || len(j.Judged) != 5 {
+			t.Fatalf("judgement %+v", j)
+		}
+		if backupDrawn := slices.Contains(j.Relevant, ids[backupRule]); !backupDrawn {
+			t.Fatalf("the judge's verdict on a sampled rule was dropped: %+v", j)
+		}
+	}
+	for _, id := range packs {
+		if drawn[id] == 0 || drawn[id] == 40 {
+			t.Fatalf("pack rule %s drawn %d times in 40 prompts", id, drawn[id])
+		}
+	}
+	again := readJSONLines[ruleJudgement](s.intentProjectPath(intentProjectKey(repo), "rule_labels.jsonl"))
+	growth := &intentModelGrowth{store: s}
+	pools := growth.samplePools(repo)
+	for _, j := range again[:3] {
+		if got := drawRules(pools, j.ID, []rule{growth.ruleByID()[offered]}); !maps.Equal(got, j.Sampled) {
+			t.Fatalf("drawing again for %s gave %v, first %v", j.ID, got, j.Sampled)
+		}
 	}
 }

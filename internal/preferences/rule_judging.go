@@ -6,6 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
+	"maps"
+	"math/rand/v2"
 	"os"
 	"slices"
 	"strings"
@@ -20,6 +23,9 @@ const (
 	ruleJudgeLiveArm  = "live"
 	// Prompt judging leaves this much of a run's limit for edits.
 	editJudgeReserve = ruleJudgeRunLimit / 4
+	// A judged prompt also gets this many personal and as many pack rules
+	// no arm offered, drawn at random, to estimate what every arm misses.
+	ruleSampleDraws = 2
 )
 
 const ruleJudgeInstructions = `You judge which coding rules apply to a developer's request to a coding agent. For each item you get the end of the agent's previous reply, the developer's prompt, and numbered candidate rules.
@@ -34,15 +40,19 @@ type ruleJudgement struct {
 	ID       string   `json:"id"`
 	Judged   []string `json:"judged"`
 	Relevant []string `json:"relevant"`
+	// Sampled maps each randomly drawn rule to its chance of being drawn.
+	Sampled map[string]float64 `json:"sampled,omitempty"`
 }
 
 type ruleJudgeItem struct {
 	id      string
 	context string
 	rules   []rule
+	sampled map[string]float64
 }
 
 func (g *intentModelGrowth) judgeRules(ctx context.Context, key string, prompts []loggedPrompt) error {
+	pools := g.samplePools(g.store.loadIntentProject(key).Repo)
 	var kept []string
 	for _, prompt := range prompts {
 		kept = append(kept, prompt.ID)
@@ -55,7 +65,12 @@ func (g *intentModelGrowth) judgeRules(ctx context.Context, key string, prompts 
 			}
 			context := fmt.Sprintf("Previous reply (end): %s\nPrompt: %s\n", cmp.Or(prompt.Reply, "(none)"), prompt.Prompt)
 			if rules := g.candidateRules(prompt.Picks); len(rules) > 0 {
-				waiting[prompt.Host] = append(waiting[prompt.Host], ruleJudgeItem{id: prompt.ID, context: context, rules: rules})
+				sampled := drawRules(pools, prompt.ID, rules)
+				for _, id := range slices.Sorted(maps.Keys(sampled)) {
+					rules = append(rules, g.ruleByID()[id])
+				}
+				slices.SortFunc(rules, func(a, b rule) int { return strings.Compare(textField(a["id"]), textField(b["id"])) })
+				waiting[prompt.Host] = append(waiting[prompt.Host], ruleJudgeItem{id: prompt.ID, context: context, rules: rules, sampled: sampled})
 			}
 		}
 		return waiting
@@ -109,6 +124,51 @@ func (g *intentModelGrowth) candidateRules(picks map[string][]string) []rule {
 		}
 	}
 	return rules
+}
+
+// samplePools are the active rules that could reach the repository,
+// personal rules first and pack rules second. A pack's reach is left out:
+// the job does not know where a prompt was written.
+func (g *intentModelGrowth) samplePools(repo string) [2][]rule {
+	var pools [2][]rule
+	if repo == "" {
+		return pools
+	}
+	registry := g.store.loadPackRegistry()
+	for _, id := range slices.Sorted(maps.Keys(g.ruleByID())) {
+		r := g.ruleByID()[id]
+		if r["status"] != "active" || isCoreRule(r) || strings.TrimSpace(textField(r["directive"])) == "" {
+			continue
+		}
+		pack := textField(r["pack"])
+		entry := registry.Packs[pack]
+		switch {
+		case pack == "" && inScope(r, repo):
+			pools[0] = append(pools[0], r)
+		case pack != "" && (entry.Scope != "repository" || entry.RepoKey == repo):
+			pools[1] = append(pools[1], r)
+		}
+	}
+	return pools
+}
+
+// drawRules draws ruleSampleDraws rules from each pool that are not among
+// offered, the same ones for the same prompt.
+func drawRules(pools [2][]rule, promptID string, offered []rule) map[string]float64 {
+	seed := fnv.New64a()
+	_, _ = seed.Write([]byte(promptID))
+	random := rand.New(rand.NewPCG(seed.Sum64(), 0))
+	drawn := map[string]float64{}
+	for _, pool := range pools {
+		pool = slices.DeleteFunc(slices.Clone(pool), func(r rule) bool {
+			return slices.ContainsFunc(offered, func(o rule) bool { return textField(o["id"]) == textField(r["id"]) })
+		})
+		draws := min(ruleSampleDraws, len(pool))
+		for _, at := range random.Perm(len(pool))[:draws] {
+			drawn[textField(pool[at]["id"])] = float64(draws) / float64(len(pool))
+		}
+	}
+	return drawn
 }
 
 // Rules retired since a prompt was logged are still judged.
@@ -168,7 +228,7 @@ func parseRuleJudgements(output []byte, batch []ruleJudgeItem) []ruleJudgement {
 			continue
 		}
 		rules := batch[index-1].rules
-		judgement := ruleJudgement{ID: batch[index-1].id, Relevant: []string{}}
+		judgement := ruleJudgement{ID: batch[index-1].id, Relevant: []string{}, Sampled: batch[index-1].sampled}
 		for _, r := range rules {
 			judgement.Judged = append(judgement.Judged, textField(r["id"]))
 		}
