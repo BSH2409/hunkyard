@@ -19,7 +19,7 @@ export function hashAsset(path) {
 export const vendoredAssets = [
   {
     path: "web/dompurify.min.js",
-    sources: ["dompurify@3.5.0"],
+    sources: ["dompurify@3.5.1"],
     packagePath: "dist/purify.min.js",
     kind: "copy",
   },
