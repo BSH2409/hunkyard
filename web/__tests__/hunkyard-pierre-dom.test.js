@@ -21,7 +21,7 @@ test('compatibility styles use public spacing and separator variables', () => {
   assert.match(dom.unsafeCSS, /:host\(\[data-hunkyard-stub\]\)/);
 });
 
-test('documents and placeholders drop the empty code row; loading stubs keep theirs', () => {
+test('documents and placeholders shrink the empty code row; loading stubs keep theirs', () => {
   // The host only needs querySelector; answer with what the selector asks for.
   const host = classes => ({
     querySelector(selector) {
@@ -35,8 +35,13 @@ test('documents and placeholders drop the empty code row; loading stubs keep the
   assert.equal(dom.isFileLevelOnly(host(['diff-deleted-placeholder'])), true);
   assert.equal(dom.isFileLevelOnly(host(['diff-deleted-placeholder', 'pierre-loading'])), false);
   assert.equal(dom.isFileLevelOnly(host([])), false);
-  // The rule that keeps Pierre from counting the empty row next to the content.
-  assert.ok(dom.unsafeCSS.includes(':host([data-hunkyard-document]) [data-content] > [data-line] { display: none; }'));
+  // The rule that keeps Pierre from counting a full empty row under the
+  // content while leaving the row measurable, so Pierre measures the content.
+  const emptyRow = dom.unsafeCSS.match(/:host\(\[data-hunkyard-document\]\) \[data-content\] > \[data-line\] \{([^}]*)\}/);
+  assert.ok(emptyRow, 'rule for the empty row');
+  assert.match(emptyRow[1], /height: 1px;/);
+  assert.match(emptyRow[1], /visibility: hidden;/);
+  assert.doesNotMatch(emptyRow[1], /display: none/);
 });
 
 test('cached rendering retains quotes when the returned host attaches in the same task', async t => {

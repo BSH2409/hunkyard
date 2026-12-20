@@ -44,12 +44,14 @@
     // isFileLevelOnly) have no code lines; do not reserve a gutter.
     ':host([data-hunkyard-document]) [data-gutter] { display: none; }' +
     // The content grid inherits both columns once it spans them, so keep the
-    // document on its own row and drop the empty line under it. Otherwise the
+    // document on its own row and shrink the empty line under it. Otherwise the
     // line sits beside the document at the same height and Pierre adds both
-    // to the item height, which throws off every later file's position.
+    // to the item height, which throws off every later file's position. The
+    // line keeps 1px: Pierre treats a 0px row as not yet laid out and then
+    // skips measuring the document above it.
     ':host([data-hunkyard-document]) [data-content] { grid-column: 1 / -1; }' +
     ':host([data-hunkyard-document]) [data-content] > * { grid-column: 1 / -1; }' +
-    ':host([data-hunkyard-document]) [data-content] > [data-line] { display: none; }' +
+    ':host([data-hunkyard-document]) [data-content] > [data-line] { height: 1px; min-height: 0; padding: 0; overflow: hidden; visibility: hidden; }' +
     // Match Hunkyard's quoted-text cue without wrapping renderer-owned tokens.
     // Highlight pseudos support text-decoration rather than border-bottom.
     '::highlight(' + PIERRE_QUOTE_HIGHLIGHT + ') { background-color: var(--hunkyard-quote-highlight-bg);' +
