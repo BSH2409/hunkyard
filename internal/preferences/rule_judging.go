@@ -12,6 +12,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 )
 
 // The judge sees one sorted list per prompt, never which arm picked a rule,
@@ -42,15 +43,28 @@ type ruleJudgement struct {
 	ID       string   `json:"id"`
 	Judged   []string `json:"judged"`
 	Relevant []string `json:"relevant"`
-	// Sampled maps each randomly drawn rule to its chance of being drawn.
-	Sampled map[string]float64 `json:"sampled,omitempty"`
+	// Sample is nil on verdicts judged before rules were sampled.
+	Sample *ruleSample `json:"sample,omitempty"`
+}
+
+// ruleSample is what was drawn for a prompt from the rules no arm offered,
+// with the sizes of the pools drawn from: a prompt can draw no pack rule.
+type ruleSample struct {
+	PersonalPool int                    `json:"personal_pool"`
+	PackPool     int                    `json:"pack_pool"`
+	Rules        map[string]sampledRule `json:"rules"`
+}
+
+type sampledRule struct {
+	Chance float64 `json:"chance"`
+	Pack   string  `json:"pack,omitempty"`
 }
 
 type ruleJudgeItem struct {
 	id      string
 	context string
 	rules   []rule
-	sampled map[string]float64
+	sample  *ruleSample
 }
 
 func (g *intentModelGrowth) judgeRules(ctx context.Context, key string, prompts []loggedPrompt) error {
@@ -67,12 +81,12 @@ func (g *intentModelGrowth) judgeRules(ctx context.Context, key string, prompts 
 			}
 			context := fmt.Sprintf("Previous reply (end): %s\nPrompt: %s\n", cmp.Or(prompt.Reply, "(none)"), prompt.Prompt)
 			if rules := g.candidateRules(prompt.Picks); len(rules) > 0 {
-				sampled := pool.draw(prompt, rules)
-				for _, id := range slices.Sorted(maps.Keys(sampled)) {
+				sample := pool.draw(prompt, rules)
+				for _, id := range slices.Sorted(maps.Keys(sample.Rules)) {
 					rules = append(rules, g.ruleByID()[id])
 				}
 				slices.SortFunc(rules, func(a, b rule) int { return strings.Compare(textField(a["id"]), textField(b["id"])) })
-				waiting[prompt.Host] = append(waiting[prompt.Host], ruleJudgeItem{id: prompt.ID, context: context, rules: rules, sampled: sampled})
+				waiting[prompt.Host] = append(waiting[prompt.Host], ruleJudgeItem{id: prompt.ID, context: context, rules: rules, sample: sample})
 			}
 		}
 		return waiting
@@ -128,9 +142,10 @@ func (g *intentModelGrowth) candidateRules(picks map[string][]string) []rule {
 	return rules
 }
 
-// samplePool holds the active rules that could reach a repository and that
-// a judged prompt's sample is drawn from. A pack's reach is left out: the
-// job does not know where a prompt was written.
+// samplePool holds the active rules a prompt-time arm could offer in a
+// repository, or outside any when repo is empty, that a judged prompt's
+// sample is drawn from. Pack reach is left out: the job does not know
+// where a prompt was written.
 type samplePool struct {
 	personal, packs []rule
 	packTerms       []map[string]bool
@@ -140,10 +155,8 @@ type samplePool struct {
 
 func (g *intentModelGrowth) samplePool(repo string) samplePool {
 	pool := samplePool{packSizes: map[string]int{}, demand: g.packDemand()}
-	if repo == "" {
-		return pool
-	}
 	registry := g.store.loadPackRegistry()
+	placed := registry.placements()
 	for _, id := range slices.Sorted(maps.Keys(g.ruleByID())) {
 		r := g.ruleByID()[id]
 		if r["status"] != "active" || isCoreRule(r) || strings.TrimSpace(textField(r["directive"])) == "" {
@@ -154,7 +167,7 @@ func (g *intentModelGrowth) samplePool(repo string) samplePool {
 		switch {
 		case pack == "" && inScope(r, repo):
 			pool.personal = append(pool.personal, r)
-		case pack != "" && (entry.Scope != "repository" || entry.RepoKey == repo):
+		case pack != "" && placed[id].file.Tier != packTierEdit && (entry.Scope != "repository" || entry.RepoKey == repo):
 			pool.packs = append(pool.packs, r)
 			pool.packTerms = append(pool.packTerms, termSet(textField(r["directive"])))
 			pool.packSizes[pack]++
@@ -172,8 +185,8 @@ func termSet(text string) map[string]bool {
 }
 
 // packDemand counts, over every project's rule verdicts, the judged prompts
-// of each request type and each pack's relevant rules, overall under the
-// empty type and within each type.
+// and each pack's relevant rules, overall under the empty type and within
+// each type the prompt was logged with.
 type packDemand struct {
 	prompts map[string]int
 	hits    map[[2]string]int
@@ -195,12 +208,16 @@ func (g *intentModelGrowth) packDemand() packDemand {
 			if !logged {
 				continue
 			}
-			demand.prompts[""]++
-			demand.prompts[kind]++
-			for _, id := range judgement.Relevant {
-				if pack := textField(g.ruleByID()[id]["pack"]); pack != "" {
-					demand.hits[[2]string{pack, ""}]++
-					demand.hits[[2]string{pack, kind}]++
+			keys := []string{""}
+			if kind != "" {
+				keys = append(keys, kind)
+			}
+			for _, key := range keys {
+				demand.prompts[key]++
+				for _, id := range judgement.Relevant {
+					if pack := textField(g.ruleByID()[id]["pack"]); pack != "" {
+						demand.hits[[2]string{pack, key}]++
+					}
 				}
 			}
 		}
@@ -220,45 +237,52 @@ func (demand packDemand) weight(pack, kind string, size, overlap int) float64 {
 	return typeRate / float64(size) * float64(1+overlap)
 }
 
-// draw picks rules no arm offered, the same ones for the same prompt, each
-// with its chance of being drawn: ruleSampleDraws personal rules uniformly,
-// and pack rules one by one at the chances packChances gives them, since a
-// uniform draw from a thousand pack rules almost never finds one that
-// applies.
-func (pool samplePool) draw(prompt loggedPrompt, offered []rule) map[string]float64 {
+// draw picks rules no arm offered and that existed when the prompt was
+// logged, the same ones for the same prompt: ruleSampleDraws personal rules
+// uniformly, and pack rules one by one at the chances packChances gives
+// them, since a uniform draw from a thousand pack rules almost never finds
+// one that applies.
+func (pool samplePool) draw(prompt loggedPrompt, offered []rule) *ruleSample {
+	drawable := func(r rule) bool { return !isOffered(r, offered) && existedAt(r, prompt.At) }
 	seed := fnv.New64a()
 	_, _ = seed.Write([]byte(prompt.ID))
 	random := rand.New(rand.NewPCG(seed.Sum64(), 0))
-	drawn := map[string]float64{}
-	personal := slices.DeleteFunc(slices.Clone(pool.personal), func(r rule) bool { return isOffered(r, offered) })
+	personal := slices.DeleteFunc(slices.Clone(pool.personal), func(r rule) bool { return !drawable(r) })
+	packs, chances := pool.packChances(prompt, drawable)
+	sample := &ruleSample{PersonalPool: len(personal), PackPool: len(packs), Rules: map[string]sampledRule{}}
 	draws := min(ruleSampleDraws, len(personal))
 	for _, at := range random.Perm(len(personal))[:draws] {
-		drawn[textField(personal[at]["id"])] = float64(draws) / float64(len(personal))
+		sample.Rules[textField(personal[at]["id"])] = sampledRule{Chance: float64(draws) / float64(len(personal))}
 	}
-	packs, chances := pool.packChances(prompt, offered)
 	for at, chance := range chances {
 		if random.Float64() < chance {
-			drawn[textField(packs[at]["id"])] = chance
+			sample.Rules[textField(packs[at]["id"])] = sampledRule{Chance: chance, Pack: textField(packs[at]["pack"])}
 		}
 	}
-	return drawn
+	return sample
 }
 
 func isOffered(r rule, offered []rule) bool {
 	return slices.ContainsFunc(offered, func(o rule) bool { return textField(o["id"]) == textField(r["id"]) })
 }
 
-// packChances spreads ruleSampleDraws expected draws over the pack rules no
-// arm offered: rulePackSampleFloor of them evenly, so a rule no verdict
-// points to keeps half its uniform chance, and the rest by weight. A chance
-// is capped at 1.
-func (pool samplePool) packChances(prompt loggedPrompt, offered []rule) ([]rule, []float64) {
+func existedAt(r rule, at string) bool {
+	created, err := time.Parse(time.RFC3339Nano, textField(r["created_at"]))
+	logged, loggedErr := time.Parse(time.RFC3339Nano, at)
+	return err != nil || loggedErr != nil || !created.After(logged)
+}
+
+// packChances spreads ruleSampleDraws expected draws over the drawable pack
+// rules: rulePackSampleFloor of them evenly, so a rule no verdict points to
+// keeps half its uniform chance, and the rest by weight. A chance is capped
+// at 1.
+func (pool samplePool) packChances(prompt loggedPrompt, drawable func(rule) bool) ([]rule, []float64) {
 	asked := termSet(prompt.Prompt + "\n" + prompt.Reply)
 	var packs []rule
 	var weights []float64
 	total := 0.0
 	for at, r := range pool.packs {
-		if isOffered(r, offered) {
+		if !drawable(r) {
 			continue
 		}
 		overlap := 0
@@ -336,7 +360,7 @@ func parseRuleJudgements(output []byte, batch []ruleJudgeItem) []ruleJudgement {
 			continue
 		}
 		rules := batch[index-1].rules
-		judgement := ruleJudgement{ID: batch[index-1].id, Relevant: []string{}, Sampled: batch[index-1].sampled}
+		judgement := ruleJudgement{ID: batch[index-1].id, Relevant: []string{}, Sample: batch[index-1].sample}
 		for _, r := range rules {
 			judgement.Judged = append(judgement.Judged, textField(r["id"]))
 		}
