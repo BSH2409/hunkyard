@@ -45,7 +45,8 @@ func recoverInterruptedMigration(identity string) bool {
 }
 
 func ensureReviewFolder(identity string) error {
-	if isDir(identity) || (isMissing(identity) && isMissing(identity+".json")) {
+	info, err := os.Stat(identity)
+	if (err == nil && info.IsDir()) || (os.IsNotExist(err) && isMissing(identity+".json")) {
 		return nil
 	}
 	// A lock of its own: a caller may hold the review's lock already.
