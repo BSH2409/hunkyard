@@ -36,7 +36,8 @@ test.describe('Sidebar resize', () => {
     await expect(page.locator('#commentsPanel')).toBeVisible();
   }
 
-  test('file tree defaults to 280px, clamps at 180px and grows freely', async ({ page }) => {
+  test('file tree defaults to 280px, clamps at 180px and grows with the window', async ({ page }) => {
+    await page.setViewportSize({ width: 2200, height: 800 });
     await loadPage(page);
     const panel = page.locator('#fileTreePanel');
     const handle = page.locator('#fileTreeResizer');
@@ -50,9 +51,48 @@ test.describe('Sidebar resize', () => {
     await dragHandle(page, handle, 30);
     await expect.poll(() => widthOf(panel)).toBe(210);
 
-    // No upper bound: dragging far right grows past the old 600px cap.
+    // A large screen still allows a very wide tree.
     await dragHandle(page, handle, 600);
     await expect.poll(() => widthOf(panel)).toBe(810);
+  });
+
+  test('a wide file tree leaves the review toolbar on one row', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 800 });
+    await loadPage(page);
+    const panel = page.locator('#fileTreePanel');
+    const handle = page.locator('#fileTreeResizer');
+    const toolbar = page.locator('#reviewToolbar');
+    const oneRow = (await toolbar.boundingBox())!.height;
+
+    await dragHandle(page, handle, 5000);
+    const widest = await widthOf(panel);
+    expect(widest).toBeLessThan(1600 / 2);
+    await expect(handle).toHaveAttribute('aria-valuemax', String(widest));
+    await expect.poll(async () => (await toolbar.boundingBox())!.height).toBe(oneRow);
+    await handle.press('ArrowRight');
+    await expect.poll(() => widthOf(panel)).toBe(widest);
+
+    // A smaller window shows less of the saved width; a larger one gets it back.
+    await page.setViewportSize({ width: 1300, height: 800 });
+    await expect.poll(() => widthOf(panel)).toBeLessThan(widest);
+    await page.reload();
+    await expect.poll(async () => (await toolbar.boundingBox())!.height).toBe(oneRow);
+    await page.setViewportSize({ width: 1600, height: 800 });
+    await expect.poll(() => widthOf(panel)).toBe(widest);
+
+    await handle.dblclick();
+    await expect.poll(() => widthOf(panel)).toBe(280);
+    await page.reload();
+    await expect.poll(() => widthOf(panel)).toBe(280);
+  });
+
+  test('a split-diff impact panel is a closed card', async ({ page }) => {
+    await loadPage(page);
+    await page.locator('#fileTreeBody').getByText('server.go').click();
+    await page.locator('.pierre-file-header', { hasText: 'server.go' }).locator('.file-header-impact').click();
+    const panel = page.locator('.pierre-impact');
+    await expect(panel).toBeVisible();
+    await expect(panel).toHaveCSS('border-right-style', 'solid');
   });
 
   test('comments-panel resizer is hidden until panel is open, hidden again when closed', async ({ page }) => {

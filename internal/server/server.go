@@ -1257,7 +1257,8 @@ func (s *Server) handleFileComments(w http.ResponseWriter, r *http.Request) {
 			}
 			sess := s.session.Load()
 			shot := session.PinShot{Screenshot: req.PinScreenshot, Status: req.ScreenshotStatus, Reason: req.ScreenshotReason}
-			if req.StartNewThread || req.DOMAnchor.Area != nil || len(req.AdditionalTargets) > 0 ||
+			// A labelled pin starts its own thread: a reply cannot carry its label.
+			if req.StartNewThread || req.Label != "" || req.Blocking || req.DOMAnchor.Area != nil || len(req.AdditionalTargets) > 0 ||
 				len(req.RelatedThreadIDs) > 0 || len(req.RecordedSteps) > 0 || len(req.StepRecordings) > 0 {
 				c, ok := sess.StartLivePinThread(path, author, session.Comment{
 					Body: req.Body, DOMAnchor: req.DOMAnchor, AdditionalTargets: req.AdditionalTargets,

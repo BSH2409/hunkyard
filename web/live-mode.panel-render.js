@@ -793,9 +793,8 @@
       });
     }
 
-    // Resizable side panel. Reuses #commentsPanelResizer. NO clamping
-    // against viewport preset width — the user gets the width they ask
-    // for. Persisted to hunkyard-settings.live_commentsPanelWidth (separate
+    // Resizable side panel. Reuses #commentsPanelResizer. The viewport preset
+    // never limits it; only the pane's smallest usable width does. Persisted to hunkyard-settings.live_commentsPanelWidth (separate
     // from code review's commentsPanelWidth so the two modes don't fight).
     //
     // Delegates to shared.installSidebarResize so live-mode picks up the
@@ -810,6 +809,8 @@
         settingKey: 'live_commentsPanelWidth',
         min: 200,
         edge: 'left',
+        column: document.getElementById('hunkyardLivePane'),
+        columnMin: 360,
       });
     }
 

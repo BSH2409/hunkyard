@@ -24,6 +24,18 @@
   }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
 
+  // Marker boxes are 22px; stacked and clustered ones are spaced 24px apart.
+  const MARKER_SIZE = 22;
+
+  // A marker sits above its element so the first letters stay readable. At the
+  // top of the viewport it goes beside the element, or failing that against the
+  // edge; an element scrolled past the top takes its marker with it.
+  function markerCorner(rect) {
+    if (rect.top < 0 || rect.top >= MARKER_SIZE) return { x: rect.left, y: rect.top - MARKER_SIZE };
+    if (rect.left >= MARKER_SIZE) return { x: rect.left - MARKER_SIZE, y: rect.top };
+    return { x: rect.left, y: 0 };
+  }
+
   function createOverlay(doc) {
     const root = doc.createElement('div');
     root.setAttribute('id', 'hunkyard-marker-root');
@@ -36,7 +48,7 @@
     root.style.pointerEvents = 'none';
     root.style.zIndex = '2147483600';
     doc.documentElement.appendChild(root);
-    // markersById: pin_id -> { el, anchor, status, element, rect }
+    // markersById: pin_id -> { el, anchor, excerpt, status, element, rect }
     const markersById = new Map();
     return { root, markersById, clusters: new Map() };
   }
@@ -132,10 +144,11 @@
       const index = markersPerTarget.get(m.target) || 0;
       markersPerTarget.set(m.target, index + 1);
       const direction = win && r.left > win.innerWidth / 2 ? -1 : 1;
-      const room = !win ? Infinity : direction < 0 ? r.left : win.innerWidth - r.left - 22;
+      const corner = markerCorner(r);
+      const room = !win ? Infinity : direction < 0 ? corner.x : win.innerWidth - corner.x - MARKER_SIZE;
       const columns = Number.isFinite(room) ? Math.max(1, Math.floor(room / 24) + 1) : Infinity;
-      const x = r.left + (index % columns) * 24 * direction;
-      const y = r.top + Math.floor(index / columns) * 24;
+      const x = corner.x + (index % columns) * 24 * direction;
+      const y = corner.y + Math.floor(index / columns) * 24;
       m.el.style.display = '';
       m.el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
       if (canCluster && x + 24 > 0 && x < win.innerWidth && y + 24 > 0 && y < win.innerHeight) {
@@ -170,10 +183,11 @@
         if (markerLabels.indexOf(label) === markerLabels.lastIndexOf(label)) return label;
         return label + ' · ' + overlay.markersById.get(ids[index]).anchor.css_selector;
       });
-      const key = JSON.stringify([ids, labels]);
+      const excerpts = ids.map(id => overlay.markersById.get(id).excerpt || '');
+      const key = JSON.stringify([ids, labels, excerpts]);
       let cluster = overlay.clusters.get(key);
       if (!cluster) {
-        cluster = createCluster(overlay, ids, labels);
+        cluster = createCluster(overlay, ids, labels, excerpts);
         overlay.clusters.set(key, cluster);
       }
       active.add(key);
@@ -196,7 +210,7 @@
     }
   }
 
-  function createCluster(overlay, ids, labels) {
+  function createCluster(overlay, ids, labels, excerpts) {
     const doc = overlay.root.ownerDocument;
     const trigger = doc.createElement('button');
     trigger.type = 'button';
@@ -213,6 +227,11 @@
       const option = doc.createElement('button');
       option.type = 'button';
       option.textContent = labels[index];
+      if (excerpts[index]) {
+        const excerpt = doc.createElement('span');
+        excerpt.textContent = excerpts[index];
+        option.appendChild(excerpt);
+      }
       option.setAttribute('data-cluster-pin-id', id);
       if (index === 0) option.autofocus = true;
       option.addEventListener('click', () => {

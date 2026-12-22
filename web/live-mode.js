@@ -213,13 +213,18 @@
       vp.className = 'scope-toggle';
       vp.setAttribute('role', 'group');
       vp.setAttribute('aria-label', 'Viewport size');
-      vp.innerHTML = VIEWPORTS.concat({ key: 'custom', label: 'Custom' }).map(function (preset) {
+      var presetButtons = VIEWPORTS.concat({ key: 'custom', label: 'Custom' }).map(function (preset) {
         var title = preset.w ? preset.label + ' (' + preset.w + ' px)' : preset.label;
         return '<button type="button" class="toggle-btn" data-viewport="' + preset.key +
           '" aria-pressed="false" title="' + title + '">' + preset.label + '</button>';
-      }).join('') +
-        '<div class="hunkyard-live-viewport-width" hidden>' +
-          '<input type="number" inputmode="numeric" aria-label="Width in pixels"><span aria-hidden="true">px</span>' +
+      });
+      // The width field takes the Custom button's place, at the button's width.
+      var customButton = presetButtons.pop();
+      vp.innerHTML = presetButtons.join('') +
+        '<div class="hunkyard-live-viewport-custom">' + customButton +
+          '<div class="hunkyard-live-viewport-width" hidden>' +
+            '<input type="number" inputmode="numeric" aria-label="Width in pixels"><span aria-hidden="true">px</span>' +
+          '</div>' +
         '</div>';
 
       // Mode toggle (R4): .diff-mode-toggle + .toggle-btn; pin uses native disabled.
@@ -463,11 +468,6 @@
 
   function applyViewport(vp, opts) {
     state.viewport = { w: vp.w, h: vp.h, key: vp.key };
-    // Persist viewport key in hunkyard-settings cookie. Skip 'custom'
-    // (drag-resize) so the next session restarts at the nearest preset.
-    if (vp.key && vp.key !== 'custom' && shared && shared.setSetting) {
-      try { shared.setSetting('live_viewport', vp.key); } catch (_) { /* noop */ }
-    }
     var paneRect = els.pane.getBoundingClientRect();
     var w, h;
     if (vp.key === 'fit') {
@@ -491,7 +491,7 @@
       var active = button.dataset.viewport === vp.key;
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', String(active));
-      button.hidden = active && custom;
+      button.style.visibility = active && custom ? 'hidden' : '';
     });
     var width = els.viewportToggle.querySelector('input');
     width.parentElement.hidden = !custom;
@@ -512,7 +512,7 @@
   function reflowFitViewport() {
     if (!state.viewport || state.viewport.key !== 'fit') return;
     if (!els.pane || !els.frame) return;
-    applyViewport({ key: 'fit', w: 0, h: 0, label: 'Fit' }, { silent: true });
+    applyViewport(presetByKey('fit'), { silent: true });
   }
 
   registerInstaller(function installViewport() {
@@ -532,8 +532,10 @@
         width.select();
         return;
       }
-      var preset = VIEWPORTS.find(function (v) { return v.key === key; });
-      if (preset) applyViewport(preset);
+      var preset = presetByKey(key);
+      if (!preset) return;
+      applyViewport(preset);
+      shared.setSetting('live_viewport', preset.key);
     });
     width.addEventListener('input', function () {
       var valid = width.validity.valid && Number.isInteger(width.valueAsNumber);
@@ -541,26 +543,30 @@
       if (valid) applyCustomViewportWidth(width.valueAsNumber);
     });
 
-    // Hydrate persisted viewport (desktop default).
-    var savedKey = (shared && shared.getSetting) ? shared.getSetting('live_viewport', window.innerWidth <= 768 ? 'fit' : 'desktop') : (window.innerWidth <= 768 ? 'fit' : 'desktop');
-    var initial = VIEWPORTS.find(function (v) { return v.key === savedKey; })
-      || VIEWPORTS.find(function (v) { return v.key === 'desktop'; });
-    applyViewport(initial);
-
     window.addEventListener('resize', function () {
-      if (state.viewport.key === 'fit') applyViewport({ key: 'fit', w: 0, h: 0, label: 'Fit' });
+      if (state.viewport.key === 'fit') applyViewport(presetByKey('fit'));
     });
 
     if (typeof ResizeObserver !== 'undefined') {
       var ro = new ResizeObserver(function () {
-        if (state.viewport.key === 'fit') {
-          var fit = VIEWPORTS.find(function (v) { return v.key === 'fit'; });
-          if (fit) applyViewport(fit);
-        }
+        if (state.viewport.key === 'fit') applyViewport(presetByKey('fit'));
       });
       if (els.pane) ro.observe(els.pane);
     }
   });
+
+  function presetByKey(key) {
+    return VIEWPORTS.find(function (v) { return v.key === key; });
+  }
+
+  // Without a saved choice, start in Desktop when the pane holds it and in Fit
+  // otherwise. Chosen once: a later resize must not re-lay out the reviewed page.
+  function applyStartingViewport() {
+    if (!els.viewportToggle) return;
+    var desktop = presetByKey('desktop');
+    var saved = presetByKey(shared.getSetting('live_viewport', null));
+    applyViewport(saved || (els.pane.clientWidth - 32 >= desktop.w ? desktop : presetByKey('fit')));
+  }
 
   // ============================================================
   // Browse/Comment toggle activation + set-mode dispatch to agent
@@ -1003,6 +1009,8 @@
   registerInstaller(function installCommentsPanelResize() {
     if (panelCtl) panelCtl.installCommentsPanelResize();
   });
+  // Runs once the comments panel has its saved state and width.
+  registerInstaller(applyStartingViewport);
   registerInstaller(function installPanelCardRendererClick() {
     if (panelCtl) panelCtl.installPanelCardRendererClick();
   });
@@ -2128,6 +2136,7 @@
   // ===== Draft persistence (delegates to window.hunkyard.draft) =====
   var draftMod = window.hunkyard.draft;
   var activeComposerKey = null;
+  var composerLabels = null;
   var composerAnchor = null;
   var draftTargets = [];
   var draftRelatedThreadIDs = [];
@@ -2144,6 +2153,12 @@
       a.css_selector === b.css_selector && a.tag_chain.join('>') === b.tag_chain.join('>');
   }
 
+  // One line of a comment, short enough for a menu entry.
+  function commentExcerpt(body) {
+    var letters = Array.from((body || '').replace(/\s+/g, ' ').trim());
+    return letters.length > 64 ? letters.slice(0, 64).join('') + '…' : letters.join('');
+  }
+
   function refreshComposerThreadChoice() {
     if (!composerAnchor || targetEdit) return;
     var host = document.querySelector('.hunkyard-live-composer-host');
@@ -2155,9 +2170,9 @@
     var threads = draftTargets.length || draftRelatedThreadIDs.length || draftStepRecordings.length || composerAnchor.area ? [] :
       window.hunkyard.live.composer.matchingOpenThreads(state.comments || [], composerAnchor);
     var options = threads.map(function (thread) {
-      var preview = (thread.body || '').replace(/\s+/g, ' ').trim();
+      var preview = commentExcerpt(thread.body);
       var label = '#' + thread.pin_number;
-      if (preview) label += ' · ' + (preview.length > 64 ? preview.slice(0, 64) + '…' : preview);
+      if (preview) label += ' · ' + preview;
       return [thread.id, label];
     });
     var previousThreadId = replyBtn.dataset.threadId;
@@ -2185,6 +2200,11 @@
         return thread.dom_anchor && !draftRelatedThreadIDs.includes(thread.id);
       });
     saveBtn.textContent = options.length ? 'Start new thread' : 'Comment';
+    saveBtn.disabled = saving || !host.querySelector('.hunkyard-live-composer-body').value.trim();
+    var labels = composerLabels.getValue();
+    var labelled = !!(labels.label || labels.blocking);
+    if (labelled) replyBtn.disabled = true;
+    host.querySelector('.hunkyard-live-composer-label-note').hidden = !labelled || replyBtn.hidden;
   }
   registerPanelRefresh(refreshComposerThreadChoice);
 
@@ -2192,7 +2212,7 @@
     var body = ensureComposerHost().querySelector('.hunkyard-live-composer-body');
     if (!body || !activeComposerKey) return;
     var routeConsent = ensureComposerHost().querySelector('.hunkyard-live-composer-route input').checked;
-    var data = { body: body.value, savedAt: Date.now(), routeConsent: routeConsent, relatedThreadIDs: draftRelatedThreadIDs, targets: draftTargets.map(function (target) {
+    var data = { body: body.value, labels: composerLabels.getValue(), savedAt: Date.now(), routeConsent: routeConsent, relatedThreadIDs: draftRelatedThreadIDs, targets: draftTargets.map(function (target) {
       var anchor = Object.assign({}, target.dom_anchor);
       if (!routeConsent) delete anchor.route_variant;
       return anchor;
@@ -2261,8 +2281,7 @@
       picker.replaceChildren(new Option('Choose a thread', ''));
       (state.comments || []).forEach(function (thread) {
         if (!thread.dom_anchor || draftRelatedThreadIDs.includes(thread.id)) return;
-        var body = (thread.body || '').replace(/\s+/g, ' ').trim().slice(0, 64);
-        picker.add(new Option('#' + thread.pin_number + ' · ' + thread.dom_anchor.pathname + ' · ' + body, thread.id));
+        picker.add(new Option('#' + thread.pin_number + ' · ' + thread.dom_anchor.pathname + ' · ' + commentExcerpt(thread.body), thread.id));
       });
     }
     chips.replaceChildren();
@@ -2603,15 +2622,14 @@
     if (composerInFlight) composerInFlight.set();
     savingSelectionId = selectionId;
     var targetsToSave = draftTargets.slice();
+    var labels = composerLabels.getValue();
     var relatedThreadIDs = draftRelatedThreadIDs.slice();
     var recordings = draftStepRecordings.slice();
     if (pickingDraftTarget || targetsToSave.length) {
       stopDraftTargetPicking();
       refreshDraftTargets();
     }
-    var saveBtn = host.querySelector('.hunkyard-live-composer-save');
     var parentBtn = host.querySelector('.hunkyard-live-composer-parent');
-    if (saveBtn) saveBtn.disabled = true;
     if (parentBtn) parentBtn.disabled = true;
     refreshComposerThreadChoice();
     refreshDraftThreadLinks();
@@ -2635,7 +2653,7 @@
       var shots = await Promise.all([pinScreenshotFields(selectionId)].concat(targetsToSave.map(function (target) {
         return pinScreenshotFields(target.selectionId);
       })));
-      var pin = Object.assign({ start_line: 0, end_line: 0, start_new_thread: true, body: body, dom_anchor: domAnchor, author: (state.config && state.config.author) || '' }, shots[0]);
+      var pin = Object.assign({ start_line: 0, end_line: 0, start_new_thread: true, body: body, dom_anchor: domAnchor, author: (state.config && state.config.author) || '' }, labels, shots[0]);
       if (relatedThreadIDs.length) pin.related_thread_ids = relatedThreadIDs;
       if (recordings.length === 1) pin.recorded_steps = recordings[0];
       if (recordings.length > 1) pin.step_recordings = recordings;
@@ -2663,7 +2681,6 @@
       }
       if (replyThread && err.status === 404) refreshCommentsForRoute(commentStoragePath(replyThread));
     } finally {
-      if (saveBtn) saveBtn.disabled = false;
       if (parentBtn) parentBtn.disabled = false;
       if (composerInFlight) composerInFlight.clear();
       if (savingSelectionId === selectionId) savingSelectionId = null;
@@ -2832,6 +2849,7 @@
     if (targetEdit) return;
     var pendingDraft = !composerAnchor && host.dataset.active;
     var draftBody = pendingDraft ? host.querySelector('.hunkyard-live-composer-body').value : '';
+    var draftLabels = pendingDraft ? composerLabels.getValue() : null;
     if (composerAnchor && draftStepRecordings.length && !parentOf) {
       showToast('Use Add target or finish this comment first.');
       return;
@@ -2842,7 +2860,7 @@
       var leaf = domAnchor.tag_chain[domAnchor.tag_chain.length - 1];
       var tag = leaf ? '<' + leaf.toLowerCase() + '>' : '';
       if (tag && tag !== targetLabel) targetLabel = tag + ' ' + targetLabel;
-      host.querySelector('.hunkyard-live-composer-chip').textContent = targetLabel;
+      host.querySelector('.hunkyard-live-composer-target').textContent = targetLabel;
       host.querySelector('.hunkyard-live-composer-shot').hidden = true;
     } else {
       releaseDraftTargets();
@@ -2864,18 +2882,28 @@
     var parentBtn = host.querySelector('.hunkyard-live-composer-parent');
     parentBtn.hidden = !canSelectParent || !selectionId;
     announce('Selected ' + targetLabel);
-    refreshComposerThreadChoice();
     if (parentOf) {
+      refreshComposerThreadChoice();
       if (ta) ta.focus();
       return;
     }
-    bindNewComposer(host, domAnchor, draftBody);
+    bindNewComposer(host, domAnchor, draftBody, draftLabels);
     updateStepRecordingControl();
     ta.focus();
   }
 
-  function bindNewComposer(host, domAnchor, draftBody) {
+  function bindNewComposer(host, domAnchor, draftBody, draftLabels) {
     var ta = host.querySelector('.hunkyard-live-composer-body');
+    var draftKey = domAnchor ? composerDraftKey(domAnchor) : null;
+    var existing = draftKey ? draftMod.loadDraft(draftKey) : null;
+    var chose = draftLabels && (draftLabels.label || draftLabels.blocking);
+    composerLabels = window.hunkyard.commentForm.buildLabelPicker(chose ? draftLabels : existing && existing.labels);
+    composerLabels.el.addEventListener('click', function () {
+      saveComposerDraft(true);
+      refreshComposerThreadChoice();
+    });
+    ta.after(composerLabels.el);
+    window.hunkyard.commentForm.attachTemplates(ta, host.querySelector('.hunkyard-live-composer-actions'));
     host.querySelector('[data-record-more]').addEventListener('click', startStepRecording);
     refreshDraftRecordings();
     host.querySelector('.hunkyard-live-composer-cancel').addEventListener('click', function () { closeComposer(true); });
@@ -2887,7 +2915,8 @@
         if (reply.hidden) saveComposer(false);
         else {
           var threadSelect = host.querySelector('.hunkyard-live-composer-thread select');
-          (threadSelect.hidden ? reply : threadSelect).focus();
+          var destination = threadSelect.hidden ? reply : threadSelect;
+          (destination.disabled ? host.querySelector('.hunkyard-live-composer-save') : destination).focus();
         }
       }
       if (e.key === 'Escape') {
@@ -2917,8 +2946,7 @@
     });
     bindDraftTargetPicker(host);
     if (shared.attachImageUploads) shared.attachImageUploads(ta);
-    activeComposerKey = composerDraftKey(domAnchor);
-    var existing = draftMod.loadDraft(activeComposerKey);
+    activeComposerKey = draftKey;
     var existingBody = (existing && existing.body) || '';
     ta.value = draftBody && existingBody && existingBody !== draftBody
       ? existingBody + '\n\n' + draftBody : draftBody || existingBody;
@@ -2952,7 +2980,10 @@
     }
     routeConsent.addEventListener('change', function () { saveComposerDraft(true); });
     if (draftTargets.length) refreshDraftTargets();
-    ta.addEventListener('input', function () { saveComposerDraft(false); });
+    ta.addEventListener('input', function () {
+      saveComposerDraft(false);
+      refreshComposerThreadChoice();
+    });
     if (draftBody) saveComposerDraft(true);
     host.querySelector('.hunkyard-live-composer-save').addEventListener('click', function () { saveComposer(false); });
     host.querySelector('.hunkyard-live-composer-reply').addEventListener('click', function () { saveComposer(true); });
@@ -3228,7 +3259,8 @@
     if (!state.agentReady || !pinFilterAPI) return;
     var chipLabel = window.hunkyard.live.composer.chipLabel;
     var all = (state.comments || []).filter(function (c) { return c && c.dom_anchor; }).flatMap(function (c) {
-      var primary = { id: c.id, pin_number: c.pin_number || 0, dom_anchor: c.dom_anchor, resolved: !!c.resolved };
+      var primary = { id: c.id, pin_number: c.pin_number || 0, dom_anchor: c.dom_anchor, resolved: !!c.resolved,
+        excerpt: commentExcerpt(c.body) };
       if (!c.additional_targets || !c.additional_targets.length) return [primary];
       primary.target_label = chipLabel(c.dom_anchor);
       return [primary].concat(c.additional_targets.map(function (target) {

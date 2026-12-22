@@ -46,7 +46,6 @@
 #liveDraftPickCancel[hidden],
 #liveModeHintDismiss[hidden] { display: none; }
 
-#liveViewportToggle > [hidden] { display: none; }
 #liveViewportToggle .toggle-btn { font-weight: 500; }
 
 /* Cards fill the panel width, so an outset ring would be clipped. */
@@ -98,30 +97,29 @@
 .hunkyard-live-source-dialog li[aria-current] { background: var(--hunkyard-live-menu-highlight-bg); }
 .hunkyard-live-source-dialog code { white-space: pre; }
 
-#liveViewportToggle [data-viewport="custom"],
+.hunkyard-live-viewport-custom { display: grid; }
+.hunkyard-live-viewport-custom > * { grid-area: 1 / 1; }
 .hunkyard-live-viewport-width {
   box-sizing: border-box;
-  flex: none;
-  inline-size: 86px;
-}
-.hunkyard-live-viewport-width {
-  display: inline-flex;
+  contain: inline-size;
+  display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 5px 0 3px;
+  gap: 2px;
+  padding: 0 3px;
   border: 1px solid color-mix(in srgb, var(--hunkyard-brand) 22%, transparent);
   border-radius: var(--hunkyard-r-sm);
   background: var(--hunkyard-seg-active);
   color: var(--hunkyard-editor-fg-muted);
   font-size: 12px;
 }
+.hunkyard-live-viewport-width[hidden] { display: none; }
 .hunkyard-live-viewport-width input {
   box-sizing: border-box;
   flex: 1;
   inline-size: 0;
   min-width: 0;
   min-height: 24px;
-  padding: 1px 3px;
+  padding: 1px 2px;
   appearance: textfield;
   border: 0;
   border-radius: var(--hunkyard-r-sm);
@@ -568,28 +566,35 @@
 /* ============================================================
  * Phase C: composer, ancestor menu, toast, mode toggle, comment row
  * ============================================================ */
+/* In a short panel the composer scrolls above its actions. */
 .hunkyard-live-composer-host {
+  display: flex;
+  min-height: 0;
   padding: 8px;
 }
-/* Capture composer — mirrors code-review's `.comment-form` chrome:
-   brand-colored border + subtle outer ring + brand header strip,
-   borderless integrated textarea, top-bordered actions row. */
 .hunkyard-live-composer {
-  position: relative;
-  display: block;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
   margin: 0;
-  background: var(--hunkyard-editor-comment-bg);
-  border: 1px solid var(--hunkyard-brand);
-  border-radius: var(--hunkyard-r-md);
+}
+.hunkyard-live-composer-content {
+  min-height: 0;
+  overflow-y: auto;
+}
+.hunkyard-live-composer-actions { flex-shrink: 0; }
+.hunkyard-live-composer .comment-form-header {
   overflow: hidden;
-  box-shadow: 0 0 0 2px var(--hunkyard-brand-subtle);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .hunkyard-live-composer-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 6px 14px 0;
+  padding: 6px 14px;
   font-size: 11px;
   color: var(--hunkyard-editor-fg-muted);
 }
@@ -648,25 +653,6 @@ button.hunkyard-live-composer-chip {
   color: var(--hunkyard-editor-fg-muted);
   font-size: 12px;
 }
-.hunkyard-live-composer-body {
-  display: block;
-  width: 100%;
-  min-height: 80px;
-  margin-top: 8px;
-  padding: 10px 14px;
-  border: none;
-  background: var(--hunkyard-editor-comment-bg);
-  color: var(--hunkyard-editor-fg);
-  font-family: var(--hunkyard-font-body);
-  font-size: 14px;
-  line-height: 1.6;
-  resize: none;
-  field-sizing: content;
-  outline: none;
-}
-.hunkyard-live-composer-body::placeholder {
-  color: var(--hunkyard-editor-fg-muted);
-}
 .hunkyard-live-thread-targets a {
   display: inline-flex;
   align-items: center;
@@ -704,18 +690,15 @@ button.hunkyard-live-composer-chip {
   font: inherit;
 }
 .hunkyard-live-composer-reply[hidden] { display: none; }
+.hunkyard-live-composer-label-note {
+  padding: 0 14px 8px;
+  font-size: 12px;
+  color: var(--hunkyard-editor-fg-muted);
+}
 .hunkyard-live-composer-error {
   padding: 0 14px 8px;
   font-size: 12px;
   color: var(--hunkyard-live-composer-error-fg);
-}
-.hunkyard-live-composer-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 8px 14px;
-  border-top: 1px solid var(--hunkyard-live-composer-border);
 }
 .hunkyard-live-ancestor-menu-host {
   pointer-events: auto;
@@ -777,6 +760,10 @@ button.hunkyard-live-composer-chip {
   white-space: nowrap;
 }
 .hunkyard-live-comment-row.collapsed > :not(.comment-header) { display: none; }
+/* Labels push the actions to a second row instead of squeezing the author out. */
+.hunkyard-live-comment-row .comment-header:has(.comment-label:not([hidden])) { flex-wrap: wrap; row-gap: 4px; }
+.hunkyard-live-comment-row .comment-header:has(.comment-label:not([hidden])) .comment-header-left { flex: 1 0 auto; }
+.hunkyard-live-comment-row .comment-header:has(.comment-label:not([hidden])) .comment-actions { margin-left: auto; }
 @container (max-width: 520px) {
   .hunkyard-live-comment-row .outdated-badge {
     gap: 0;
@@ -839,12 +826,6 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
 .hunkyard-live-reanchor-btn,
 .hunkyard-live-comment-row > .hunkyard-live-compare-btn {
   margin: 0 14px 8px;
-}
-.hunkyard-live-inline-target-editor .hunkyard-live-composer {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
 }
 .hunkyard-live-inline-target-editor .hunkyard-live-composer-actions { border-top: 0; }
 .hunkyard-live-comment-row:has(.hunkyard-live-inline-target-editor) .comment-body { display: block; }
@@ -1085,24 +1066,13 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   .comments-panel:has(.hunkyard-live-composer-host:not([hidden]) .hunkyard-live-draft-steps:not([hidden])) .comments-panel-body {
     display: none;
   }
-  .hunkyard-live-composer-host:not([hidden]):has(.hunkyard-live-draft-steps:not([hidden])) {
-    display: flex;
-    flex: 1;
-    min-height: 0;
-  }
-  .hunkyard-live-composer:has(.hunkyard-live-draft-steps:not([hidden])) {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-  }
-  .hunkyard-live-composer:has(.hunkyard-live-draft-steps:not([hidden])) .hunkyard-live-composer-content {
-    min-height: 0;
-    overflow-y: auto;
-  }
-  .hunkyard-live-composer:has(.hunkyard-live-draft-steps:not([hidden])) .hunkyard-live-composer-actions {
-    flex-shrink: 0;
-  }
+  .hunkyard-live-composer-host:has(.hunkyard-live-draft-steps:not([hidden])) { flex: 1; }
   .hunkyard-mode-live #commentsPanelResizer { display: none !important; }
+}
+
+/* A short window gives the thread list's room to the composer. */
+@media (max-height: 600px) {
+  .hunkyard-mode-live .comments-panel:has(.hunkyard-live-composer-host[data-active]) :is(.comments-panel-header-row2, .hunkyard-live-thread-search, .hunkyard-live-list-actions, .comments-panel-body) { display: none; }
 }
 
 /* A long route or preview file name gives way before the toolbar does. */
@@ -1153,9 +1123,15 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   }
   .hunkyard-mode-live .header::after { margin-block-end: -4px; }
   .hunkyard-live-context { padding-inline: 10px; }
+  /* The main button takes what the mode toggle leaves, wrapping its label
+     before it would drop to a row of its own. */
   .hunkyard-mode-live #finishBtn {
     order: 2;
+    flex: 1 1 0;
+    max-width: max-content;
     margin-inline-start: auto;
+    padding-inline: 10px;
+    white-space: normal;
   }
   .hunkyard-mode-live #liveModeToggle .toggle-btn {
     min-width: 44px;

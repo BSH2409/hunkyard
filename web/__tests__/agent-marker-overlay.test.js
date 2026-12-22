@@ -78,8 +78,8 @@ test('applyRects reads all rects before writing positions', () => {
     });
   }
   const targets = [
-    { getBoundingClientRect: () => { reads.push('a'); return { left: 1, top: 2 }; } },
-    { getBoundingClientRect: () => { reads.push('b'); return { left: 3, top: 4 }; } },
+    { getBoundingClientRect: () => { reads.push('a'); return { left: 1, top: 32 }; } },
+    { getBoundingClientRect: () => { reads.push('b'); return { left: 3, top: 34 }; } },
   ];
   const markers = [
     { target: targets[0], el: { style: makeStyleProxy('a') } },
@@ -87,7 +87,7 @@ test('applyRects reads all rects before writing positions', () => {
   ];
   overlay.applyRects(markers);
   assert.deepEqual(reads, ['a', 'b']);
-  assert.deepEqual(writes, ['a:translate(1px, 2px)', 'b:translate(3px, 4px)']);
+  assert.deepEqual(writes, ['a:translate(1px, 10px)', 'b:translate(3px, 12px)']);
 });
 
 test('applyRects hides marker when target is null', () => {
@@ -114,7 +114,7 @@ test('applyRects writes viewport coordinates for markers in a fixed overlay', ()
   const target = { getBoundingClientRect: () => ({ left: 100, top: 400 }) };
   const win = { scrollX: 0, scrollY: 400 };
   overlay.applyRects([{ target, el: { style: makeStyleProxy('a') } }], win);
-  assert.deepEqual(writes, ['a:translate(100px, 400px)']);
+  assert.deepEqual(writes, ['a:translate(100px, 378px)']);
 });
 
 test('the overlay is fixed to the viewport and lives outside the body', () => {
@@ -141,10 +141,22 @@ test('applyRects without scroll offsets behaves as before (back-compat)', () => 
       get(t, k) { return t[k]; },
     });
   }
-  const target = { getBoundingClientRect: () => ({ left: 5, top: 10 }) };
+  const target = { getBoundingClientRect: () => ({ left: 5, top: 40 }) };
   const markers = [{ target, el: { style: makeStyleProxy('a') } }];
   overlay.applyRects(markers); // no win arg -> treat scroll as 0
-  assert.deepEqual(writes, ['a:translate(5px, 10px)']);
+  assert.deepEqual(writes, ['a:translate(5px, 18px)']);
+});
+
+test('a marker stays off its element: above it, beside it at the page top, else at the top edge', () => {
+  const position = (rect) => {
+    const m = { target: { getBoundingClientRect: () => rect }, el: { style: {} } };
+    overlay.applyRects([m]);
+    return m.el.style.transform;
+  };
+  assert.equal(position({ left: 40, top: 100 }), 'translate(40px, 78px)');
+  assert.equal(position({ left: 40, top: 10 }), 'translate(18px, 10px)');
+  assert.equal(position({ left: 8, top: 10 }), 'translate(8px, 0px)');
+  assert.equal(position({ left: 8, top: -30 }), 'translate(8px, -52px)');
 });
 
 test('applyRects hides marker when target is disconnected from DOM', () => {
@@ -171,12 +183,12 @@ test('applyRects positions marker when target is connected with zero-size rect',
 test('applyRects shows marker when target is connected with non-zero rect', () => {
   const target = {
     isConnected: true,
-    getBoundingClientRect: () => ({ left: 10, top: 20, width: 100, height: 50 }),
+    getBoundingClientRect: () => ({ left: 10, top: 60, width: 100, height: 50 }),
   };
   const m = { target, el: { style: {} } };
   overlay.applyRects([m]);
   assert.equal(m.el.style.display, '');
-  assert.equal(m.el.style.transform, 'translate(10px, 20px)');
+  assert.equal(m.el.style.transform, 'translate(10px, 38px)');
 });
 
 test('setMarkersTabindex toggles all markers atomically', () => {
@@ -205,7 +217,7 @@ test('applyRects hides a marker whose element is scrolled out of view inside its
   overlay.applyRects([hidden, shown], win);
   assert.equal(hidden.el.style.display, 'none');
   assert.equal(shown.el.style.display, '');
-  assert.equal(shown.el.style.transform, 'translate(10px, 100px)');
+  assert.equal(shown.el.style.transform, 'translate(10px, 78px)');
 });
 
 test('in Comment (pin) mode markers let the pointer through to the page', () => {
