@@ -251,38 +251,27 @@ test.describe('live-mode markers — keyboard + click activation', () => {
   });
 });
 
-test.describe('live-mode markers — drift PUT guard for current-round pins', () => {
+test.describe('live-mode markers — status of a new pin', () => {
   test.beforeEach(async ({ request }) => {
     await clearAllLivePins(request);
   });
 
-  // Regression for commit 73877e9: clicking a freshly-created pin would
-  // race the round-start scan against the optimistic insert, and a late
-  // pin-resolution-result could fire a PUT /api/comment/{id} with
-  // drifted_on_round set, marking the pin drifted on the same round it
-  // was created in.
-  test('clicking a freshly-created pin does not fire a drift PUT', async ({ page }) => {
+  test('clicking a new pin does not mark it outdated', async ({ page }) => {
     await openPinComposer(page);
-    await page.locator('.hunkyard-live-composer-body').fill('fresh pin no drift');
+    await page.locator('.hunkyard-live-composer-body').fill('new pin');
     await page.locator('.hunkyard-live-composer-save').click();
     await expect(page.locator('.hunkyard-live-composer')).toHaveCount(0);
     const row = page.locator('#commentsPanelBody .hunkyard-live-comment-row').first();
     await expect(row).toBeVisible();
 
-    // Capture any PUT /api/comment/{id} that carries drift fields.
-    const driftPuts: string[] = [];
+    const reportedOutdated: string[] = [];
     page.on('request', (req) => {
       if (req.method() !== 'PUT') return;
       if (!/\/api\/comment\//.test(req.url())) return;
-      const body = req.postDataJSON() as { drifted?: boolean; drifted_on_round?: number } | null;
-      if (body && (body.drifted === true || typeof body.drifted_on_round === 'number')) {
-        driftPuts.push(req.url());
-      }
+      const body = req.postDataJSON() as { pin_status?: string } | null;
+      if (body?.pin_status === 'outdated') reportedOutdated.push(req.url());
     });
 
-    // Click the marker (the in-iframe dot) — this exercises the
-    // pin-clicked round-trip + the request-resolution path that
-    // previously raced into a drift PUT before commit 73877e9.
     // Exit pin mode first so document-level click capture doesn't
     // swallow the marker click.
     await page.locator('#liveModeToggle button[data-mode="navigate"]').click();
@@ -308,8 +297,7 @@ test.describe('live-mode markers — drift PUT guard for current-round pins', ()
       { timeout: 5_000 },
     ).toBe(pinId);
 
-    // No drift PUT was fired against the freshly-created pin.
-    expect(driftPuts).toEqual([]);
+    expect(reportedOutdated).toEqual([]);
 
     // Iframe didn't reload — marker still attached.
     await expect(getIframe(page).locator('.hunkyard-live-marker')).toHaveCount(1);

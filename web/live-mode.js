@@ -497,9 +497,6 @@
     if (!custom || width.valueAsNumber === w) width.removeAttribute('aria-invalid');
     // Silent reflow (strip show/hide) skips the screen-reader announce.
     if (!(opts && opts.silent)) announce('Viewport: ' + vp.label);
-    if (state.postToAgent && w > 0 && h > 0) {
-      state.postToAgent({ type: 'set-viewport', width: w, height: h });
-    }
   }
 
   // Fit subtracts visible context-strip height; ResizeObserver only watches

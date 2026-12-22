@@ -18,7 +18,6 @@
     FOCUS_STATE:        'focus-state',
     ROUTE_CHANGE:       'route-change',
     PIN_RESOLUTION_RESULT: 'pin-resolution-result',
-    VIEWPORT_APPLIED:   'viewport-applied',
     HOVERED_ANCESTOR_LEVEL: 'hovered-ancestor-level',
     SHORTCUT_KEY:       'shortcut-key',
     PIN_SCREENSHOT:     'pin-screenshot',
@@ -36,7 +35,6 @@
     REQUEST_RESOLUTION: 'request-resolution',
     RELOAD_PAGE:        'reload-page',
     ENTER_REANCHOR_MODE: 'enter-reanchor-mode',
-    SET_VIEWPORT:       'set-viewport',
     FLASH_MARKER:       'flash-marker',
     CANCEL_REANCHOR:    'cancel-reanchor',
     SET_MARKER_TABINDEX: 'set-marker-tabindex',
@@ -155,20 +153,12 @@
         }
         return { ok: true };
       }
-      case A2C.VIEWPORT_APPLIED:
-        if (!isFiniteNumber(msg.width) || !isFiniteNumber(msg.height)) return { ok: false, reason: 'viewport-applied.size' };
-        return { ok: true };
       case C2A.REQUEST_RESOLUTION:
       case C2A.RELOAD_PAGE:
         return { ok: true };
       case C2A.ENTER_REANCHOR_MODE:
         if (!isString(msg.pin_id)) return { ok: false, reason: 'enter-reanchor-mode.pin_id' };
         return { ok: true };
-      case C2A.SET_VIEWPORT: {
-        if (!isFiniteNumber(msg.width) || !isFiniteNumber(msg.height)) return { ok: false, reason: 'set-viewport.size' };
-        if (msg.width <= 0 || msg.height <= 0) return { ok: false, reason: 'set-viewport.nonpositive' };
-        return { ok: true };
-      }
       case A2C.REQUEST_ANCESTOR_MENU:
         if (!Array.isArray(msg.options) || msg.options.length === 0) return { ok: false, reason: 'menu.options' };
         if (!msg.options.every(function (o) { return o && Number.isInteger(o.level) && o.level >= 0 && isString(o.label); })) {
