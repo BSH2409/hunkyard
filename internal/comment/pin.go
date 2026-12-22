@@ -71,10 +71,6 @@ func appendPin(cj *session.HunkyardJSON, selector, route, body, author string, p
 	if cf.Comments == nil {
 		cf.Comments = []session.Comment{}
 	}
-	round := cj.ReviewRound
-	if round == 0 {
-		round = 1
-	}
 	c := session.Comment{
 		AuthorKind:  "agent",
 		ID:          session.RandomCommentID(),
@@ -84,7 +80,7 @@ func appendPin(cj *session.HunkyardJSON, selector, route, body, author string, p
 		PinNumber:   nextPinNumber(cj),
 		CreatedAt:   now,
 		UpdatedAt:   now,
-		ReviewRound: round,
+		ReviewRound: currentRound(cj),
 	}
 	cf.Comments = append(cf.Comments, c)
 	cj.Files[route] = cf
