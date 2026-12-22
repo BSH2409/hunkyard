@@ -143,11 +143,22 @@ func TestTheFirstCommentStartsFromTheRunningReview(t *testing.T) {
 }
 
 func TestTheFirstCommentClaimsNoRoundWithoutAnAnswer(t *testing.T) {
-	launch, reviewPath := t.TempDir(), filepath.Join(t.TempDir(), "review-key")
-	serveReview(t, launch, reviewPath, nil)
-	t.Chdir(t.TempDir())
-	if cj, _ := firstComment(t, reviewPath); cj.ReviewRound != 0 || cj.CWD != launch {
-		t.Errorf("round %d in %s, want no round in %s", cj.ReviewRound, cj.CWD, launch)
+	repo, reviewPath := testutil.InitTestRepo(t), filepath.Join(t.TempDir(), "review-key")
+	if err := os.WriteFile(filepath.Join(repo, "notes.md"), []byte("from the review\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	folder := filepath.Join(repo, "folder")
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	serveReview(t, repo, reviewPath, nil)
+	t.Chdir(folder)
+	cj, c := firstComment(t, reviewPath)
+	if cj.ReviewRound != 0 || cj.CWD != repo {
+		t.Errorf("round %d in %s, want no round in %s", cj.ReviewRound, cj.CWD, repo)
+	}
+	if c.Anchor != "from the review" {
+		t.Errorf("anchor = %q, want the line of the file in the repository", c.Anchor)
 	}
 }
 
