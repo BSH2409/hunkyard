@@ -237,6 +237,7 @@ func (s *Session) SetFocus(f Focus) error {
 	oldBaseRef := s.BaseRef
 	s.mu.Unlock()
 
+	loaded := s.beginFocusLoad(f, vc)
 	newFiles, newBaseRef, err := s.buildFilesForFocus(f, vc, repoRoot)
 	if err != nil {
 		return fmt.Errorf("rebuilding file list for focus: %w", err)
@@ -304,6 +305,7 @@ func (s *Session) SetFocus(f Focus) error {
 	}
 
 	s.mu.Lock()
+	s.setLoadedTreeLocked(loaded)
 	s.scheduleWrite()
 	s.mu.Unlock()
 
@@ -723,6 +725,7 @@ type scopedSessionSnapshot struct {
 	branch           string
 	reviewRound      int
 	ignorePatterns   []string
+	generatedRules   []vcs.GeneratedRule
 	commentCounts    map[string]int
 	unresolvedCounts map[string]int
 	totalUnresolved  int
@@ -773,6 +776,7 @@ func (s *Session) snapshotForScoped() scopedSessionSnapshot {
 		branch:           s.Branch,
 		reviewRound:      s.ReviewRound,
 		ignorePatterns:   s.IgnorePatterns,
+		generatedRules:   s.generatedRules,
 		commentCounts:    commentCounts,
 		unresolvedCounts: unresolvedCounts,
 		totalUnresolved:  totalUnresolved,
@@ -949,6 +953,7 @@ func (s *Session) GetSessionInfoScoped(ctx context.Context, scope, commit string
 			Status:       fc.Status,
 			FileType:     detectFileType(fc.Path),
 			CommentCount: snap.commentCounts[fc.Path],
+			Generated:    vcs.IsGenerated(fc.Path, snap.generatedRules),
 		}
 
 		_, lazy := snap.lazyFiles[fc.Path]

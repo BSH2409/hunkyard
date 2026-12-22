@@ -36,6 +36,7 @@ function fakeElement() {
     style: {},
     children: [],
     addEventListener() {},
+    setAttribute() {},
     appendChild(child) { this.children.push(child); },
   };
 }
@@ -56,6 +57,7 @@ function renderTree(paths) {
     const session = { mode: 'git' };
     const treeFolderState = {};
     const activeTreePath = null;
+    const ICON_CHEVRON = '';
     function escapeHtml(s) { return s; }
     function fileStatusIcon() { return ''; }
     ${extractFunction('fileSortComparator')}
@@ -100,6 +102,7 @@ test('risk order: an ordered flat node keeps the list order and shows full paths
     const session = { mode: 'git' };
     const treeFolderState = {};
     const activeTreePath = null;
+    const ICON_CHEVRON = '';
     function escapeHtml(s) { return s; }
     function fileStatusIcon() { return ''; }
     ${extractFunction('renderTreeNode')}

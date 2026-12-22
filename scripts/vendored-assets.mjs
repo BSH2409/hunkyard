@@ -48,6 +48,12 @@ export const vendoredAssets = [
     kind: "generated",
   },
   {
+    path: "web/inter",
+    sources: ["@fontsource-variable/inter@5.3.2"],
+    packagePath: "-",
+    kind: "generated",
+  },
+  {
     path: "web/gemoji.min.js",
     sources: ["gemoji@8.1.0"],
     packagePath: "-",

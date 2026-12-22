@@ -7,6 +7,7 @@
 # kind=copy: byte-identical to the path inside the npm tarball.
 # kind=generated: deterministically built by copy-deps.js (web/pierre via scripts/build-pierre.mjs) from the listed packages.
 # web/katex holds katex.min.js, the woff2 fonts and a stylesheet rewritten to point at them; web/gemoji.min.js is GitHub's shortcode table.
+# web/inter holds the variable Latin woff2 subsets of the Inter interface font and its licence (SIL OFL 1.1).
 #
 # sha256 path npm-sources path-in-package kind
 a13be6d8a4a810f42894a3112b219d642e403146100afee22d923a0ae9476d64 web/dompurify.min.js dompurify@3.5.1 dist/purify.min.js copy
@@ -14,6 +15,7 @@ a13be6d8a4a810f42894a3112b219d642e403146100afee22d923a0ae9476d64 web/dompurify.m
 8b804dbe10d1b8926d8688f4eb2377c81a83fa7283cb3f8cdcfcebd1ce5b84fc web/snapdom.min.js @zumer/snapdom@3.10.1 dist/snapdom.js copy
 9b5293fd4b93ee841010d1089147c585d2a29a7f9605070d2a0d8d3c32f90820 web/mermaid.min.js mermaid@12.4.1 dist/mermaid.min.js copy
 1b0df3528a64775df2406f05899573d874a302886949d1c945940df92b325ece web/katex katex@0.19.1 - generated
+7d8cd4f9f0a16b9a9162dfa12059be97f94d2e1aab15f54274830e8858247a9e web/inter @fontsource-variable/inter@5.3.2 - generated
 1377eba51803cd2455c3a048ea9ce8d8a3d38d42a8ac2d3074f752fa5ee510d8 web/gemoji.min.js gemoji@8.1.0 - generated
 85535fef664d09befcafe5d45eb2fcaa83d84eb91058c68aa8f5e2a58aefc662 web/diff-match-patch.min.js @sanity/diff-match-patch@3.2.1,esbuild@0.28.2 - generated
-248b9a3386df49bb6bddac0cd32b6e21b7355b04b4eea763899b38847725d3af web/pierre @pierre/diffs@1.7.3,shiki@4.6.1,@shikijs/themes@4.6.1,esbuild@0.28.2 - generated
+fcc18760945afa862ae93865cbd387bd924ea2187e90d1820812241125bab22c web/pierre @pierre/diffs@1.7.3,shiki@4.6.1,@shikijs/themes@4.6.1,esbuild@0.28.2 - generated

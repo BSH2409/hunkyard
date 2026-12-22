@@ -409,6 +409,8 @@ func runServe(args []string) {
 		log.Printf("Warning: background goroutines did not drain within 30s; proceeding with shutdown")
 	}
 
+	sess.ForgetDeletedComments()
+
 	// Synchronous: a debounce timer armed just before shutdown may be
 	// writing the same file, and two atomic replaces race on Windows.
 	if err := sess.SyncWriteFiles(); err != nil {

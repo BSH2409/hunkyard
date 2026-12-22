@@ -81,7 +81,7 @@
     header.className = 'comment-header';
 
     var collapseBtn = document.createElement('button');
-    collapseBtn.className = 'comment-collapse-btn';
+    collapseBtn.className = 'icon-btn comment-collapse-btn';
     collapseBtn.title = isCollapsed ? 'Expand comment' : 'Collapse comment';
     collapseBtn.setAttribute('aria-label', isCollapsed ? 'Expand comment' : 'Collapse comment');
     collapseBtn.innerHTML = iconChevron;
@@ -101,6 +101,7 @@
       var authorBadge = document.createElement('span');
       authorBadge.className = 'comment-author-badge author-color-' + authorColorIndex(comment.author);
       authorBadge.textContent = '@' + comment.author;
+      authorBadge.title = comment.author;
       headerLeft.appendChild(authorBadge);
     }
     if (comment.source) {
@@ -140,10 +141,12 @@
     if (comment.review_round >= 1) {
       var roundBadge = document.createElement('span');
       var currentRound = getReviewRound();
-      var rc = comment.review_round === currentRound ? ' round-current'
-        : comment.review_round === currentRound - 1 ? ' round-latest' : '';
-      roundBadge.className = 'comment-round-badge' + rc;
-      roundBadge.textContent = 'R' + comment.review_round;
+      var earlier = comment.review_round < currentRound;
+      roundBadge.className = 'comment-round-badge' + (earlier ? ' comment-round-badge--earlier' : '');
+      roundBadge.textContent = earlier ? 'From round ' + comment.review_round : 'R' + comment.review_round;
+      roundBadge.title = earlier
+        ? 'Written in round ' + comment.review_round + ' and carried into this one'
+        : 'Written in this round';
       headerLeft.appendChild(roundBadge);
     }
     if (opts.showLineRef && comment.scope !== 'file') {

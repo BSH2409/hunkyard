@@ -6,6 +6,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/feedback"
 	"os"
 	"path/filepath"
+	"reflect"
 	"time"
 )
 
@@ -17,6 +18,7 @@ var writeDebounce = 200 * time.Millisecond
 // scheduleWrite must be called with s.mu held.
 func (s *Session) scheduleWrite() {
 	s.pendingWrite = true
+	s.changeSeq++
 	if s.writeTimer != nil {
 		s.writeTimer.Stop()
 	}
@@ -59,6 +61,7 @@ func (s *Session) hunkyardJSONPath() string {
 // writeFilesSnapshot holds all session state needed to write the review file,
 // captured under lock so that disk I/O can happen without holding the lock.
 type writeFilesSnapshot struct {
+	changeSeq               int
 	hunkyardPath            string
 	branch                  string
 	baseRef                 string
@@ -66,6 +69,7 @@ type writeFilesSnapshot struct {
 	reviewComments          []Comment
 	cliArgs                 []string
 	cwd                     string
+	root                    string
 	reviewType              string
 	origin                  string
 	toolMarks               map[string]ToolMarks
@@ -86,7 +90,7 @@ type writeFileSnapshot struct {
 }
 
 // handleExternalDeletion checks if the review file was deleted externally and clears
-// in-memory comments if so. Returns true if the file was deleted.
+// the in-memory review if so. Returns true if the file was deleted.
 func (s *Session) handleExternalDeletion(hunkyardPath string) bool {
 	s.mu.RLock()
 	lastMtime := s.lastHunkyardJSONMtime
@@ -99,40 +103,54 @@ func (s *Session) handleExternalDeletion(hunkyardPath string) bool {
 		return false
 	}
 
-	s.clearAllCommentData()
-	return true
+	return s.clearReviewData(lastMtime)
 }
 
-// clearAllCommentData resets all in-memory comment state (file comments,
-// review comments, and ID counters) and notifies if any comments existed.
-// Caller must NOT hold s.mu.
-//
-// ReviewRound is also reset to 1: this function runs when the review file
-// is deleted out from under the daemon (`hunkyard cleanup`, manual `rm`). Without the reset, a long-lived daemon (idle
-// timeout 1h) keeps an in-memory ReviewRound from a prior life, and the
-// next pin authored after the disk wipe ships against that stale round —
-// surfaced in the UI as "Round #2 (or higher) on a brand-new review".
-func (s *Session) clearAllCommentData() {
+// clearReviewData resets everything a review file holds after that file was
+// deleted from outside (`hunkyard comment --clear`, `hunkyard cleanup`, manual
+// `rm`), so the next write does not bring any of it back. The review starts
+// again at round 1. lastMtime is the modification time the caller compared
+// with; when it is no longer the current one, someone else handled the
+// deletion and the review may hold new data, so nothing is cleared. Reports
+// whether it cleared the review. Caller must NOT hold s.mu.
+func (s *Session) clearReviewData(lastMtime time.Time) bool {
 	s.mu.Lock()
+	if !s.lastHunkyardJSONMtime.Equal(lastMtime) {
+		s.mu.Unlock()
+		return false
+	}
 	s.lastHunkyardJSONMtime = time.Time{}
-	anyComments := false
+	var cleared []string
+	anyComments := len(s.reviewComments) > 0
 	for _, f := range s.Files {
 		if len(f.Comments) > 0 {
 			f.Comments = []Comment{}
 			anyComments = true
 		}
 	}
-	if len(s.reviewComments) > 0 {
-		anyComments = true
+	if anyComments {
+		cleared = append(cleared, "comments-changed")
+	}
+	if len(s.toolMarks) > 0 {
+		cleared = append(cleared, "annotations-changed")
+	}
+	if len(s.decisions) > 0 {
+		cleared = append(cleared, "decisions-changed")
 	}
 	s.reviewComments = nil
+	s.toolMarks = nil
+	s.decisions = nil
 	s.deletedCommentIDs = nil
+	s.pendingRemoteDeletes = nil
+	s.lastLoadedPendingDeletes = nil
 	s.ReviewRound = 1
 	s.RoundSnapshots = nil
 	s.mu.Unlock()
-	if anyComments {
-		s.notify(SSEEvent{Type: "comments-changed"})
+	s.ForgetDeletedComments()
+	for _, event := range cleared {
+		s.notify(SSEEvent{Type: event})
 	}
+	return true
 }
 
 // buildHunkyardJSON loads the existing review file from disk, applies the snapshot metadata,
@@ -159,17 +177,16 @@ func buildHunkyardJSON(snap writeFilesSnapshot) HunkyardJSON {
 	if snap.cwd != "" {
 		cj.CWD = snap.cwd
 	}
+	if snap.root != "" {
+		cj.Root = snap.root
+	}
 	// A live or preview review records what it shows, so `hunkyard comment
 	// --selector` and resume know the review's kind from the file alone.
 	if snap.reviewType != "" {
 		cj.ReviewType = snap.reviewType
 		cj.Origin = snap.origin
 	}
-	cj.ToolMarks = snap.toolMarks
-	cj.Decisions = snap.decisions
-	cj.PendingRemoteDeletes = reconcilePendingRemoteDeletes(
-		snap.pendingRemoteDeletes, cj.PendingRemoteDeletes, snap.lastLoadedRemoteDeletes,
-	)
+	cj.takeDaemonState(snap)
 
 	for _, fs := range snap.files {
 		mergeFileSnapshotIntoHunkyardJSON(&cj, fs)
@@ -200,6 +217,16 @@ func applyDeletedCommentIDs(cj *HunkyardJSON, deletedByPath map[string]map[strin
 		file.Comments = comments
 		cj.Files[path] = file
 	}
+}
+
+// takeDaemonState copies what only the daemon changes, besides comments, from
+// its memory into the review file.
+func (cj *HunkyardJSON) takeDaemonState(snap writeFilesSnapshot) {
+	cj.ToolMarks = snap.toolMarks
+	cj.Decisions = snap.decisions
+	cj.PendingRemoteDeletes = reconcilePendingRemoteDeletes(
+		snap.pendingRemoteDeletes, cj.PendingRemoteDeletes, snap.lastLoadedRemoteDeletes,
+	)
 }
 
 func reconcilePendingRemoteDeletes(snap, disk []RemoteRef, lastLoaded map[RemoteRef]struct{}) []RemoteRef {
@@ -343,7 +370,7 @@ func (s *Session) writeReviewFile(hunkyardPath string) error {
 		}
 		s.mu.Lock()
 		s.lastHunkyardJSONMtime = time.Time{}
-		s.pendingWrite = false
+		s.pendingWrite = s.changeSeq != snap.changeSeq
 		s.clearWrittenDeletedCommentIDs(snap.deletedCommentIDs)
 		s.pendingRemoteDeletes = nil
 		s.lastLoadedPendingDeletes = nil
@@ -361,10 +388,11 @@ func (s *Session) writeReviewFile(hunkyardPath string) error {
 		return fmt.Errorf("writing review file: %w", err)
 	}
 	if info, err := os.Stat(paths.Review); err == nil {
+		written := newWrittenState(cj)
 		s.mu.Lock()
 		s.lastHunkyardJSONMtime = info.ModTime()
-		s.lastWritten = newWrittenState(cj)
-		s.pendingWrite = false
+		s.lastWritten = written
+		s.pendingWrite = s.changeSeq != snap.changeSeq
 		s.clearWrittenDeletedCommentIDs(snap.deletedCommentIDs)
 		// Sync in-memory pending-delete state to what we just wrote, so the
 		// next snapshot does not re-include IDs that a concurrent
@@ -429,6 +457,7 @@ func (s *Session) snapshotForWrite(hunkyardPath string) writeFilesSnapshot {
 		}
 	}
 	snap := writeFilesSnapshot{
+		changeSeq:               s.changeSeq,
 		hunkyardPath:            hunkyardPath,
 		branch:                  s.Branch,
 		baseRef:                 s.BaseRef,
@@ -436,6 +465,7 @@ func (s *Session) snapshotForWrite(hunkyardPath string) writeFilesSnapshot {
 		reviewComments:          rc,
 		cliArgs:                 s.CLIArgs,
 		cwd:                     s.CWD,
+		root:                    s.RepoRoot,
 		reviewType:              s.ReviewType,
 		origin:                  s.Origin,
 		toolMarks:               cloneToolMarks(s.toolMarks),
@@ -457,167 +487,46 @@ func (s *Session) snapshotForWrite(hunkyardPath string) writeFilesSnapshot {
 	return snap
 }
 
-// handleHunkyardJSONDeleted clears all in-memory comment state when the review file
-// has been deleted. Returns true unconditionally to signal the deletion.
-func (s *Session) handleHunkyardJSONDeleted() bool {
-	s.clearAllCommentData()
-	return true
-}
-
-func (s *Session) mergeFileCommentsFromDisk(f *FileEntry, diskFile HunkyardJSONFile) bool {
-	changed := false
-
-	memIDs := make(map[string]struct{}, len(f.Comments))
-	for _, c := range f.Comments {
-		memIDs[c.ID] = struct{}{}
+// adoptComments replaces mem with the comments on disk, keeping mem's order,
+// and reports whether anything changed. Only for a time without pending
+// changes, when whatever differs was changed on disk.
+func adoptComments(mem *[]Comment, disk []Comment) bool {
+	onDisk := make(map[string]Comment, len(disk))
+	for _, c := range disk {
+		onDisk[c.ID] = c
 	}
-
-	for _, dc := range diskFile.Comments {
-		if _, exists := memIDs[dc.ID]; !exists {
-			f.Comments = append(f.Comments, dc)
-			changed = true
-		} else {
-			changed = s.mergeCommentRepliesAndState(f.Comments, dc) || changed
+	adopted := make([]Comment, 0, len(disk))
+	for _, c := range *mem {
+		if stored, ok := onDisk[c.ID]; ok {
+			adopted = append(adopted, stored)
+			delete(onDisk, c.ID)
 		}
 	}
-
-	// Remove comments deleted on disk.
-	if len(diskFile.Comments) != len(f.Comments) {
-		changed = filterDeletedComments(f, diskFile.Comments) || changed
+	for _, c := range disk {
+		if _, isNew := onDisk[c.ID]; isNew {
+			adopted = append(adopted, c)
+			delete(onDisk, c.ID)
+		}
 	}
-
+	changed := len(*mem)+len(adopted) > 0 && !reflect.DeepEqual(deepCopyComments(*mem), deepCopyComments(adopted))
+	*mem = adopted
 	return changed
-}
-
-func (s *Session) mergeCommentRepliesAndState(comments []Comment, dc Comment) bool {
-	changed := false
-	for i, mc := range comments {
-		if mc.ID != dc.ID {
-			continue
-		}
-		memReplyIDs := make(map[string]struct{}, len(mc.Replies))
-		for _, r := range mc.Replies {
-			memReplyIDs[r.ID] = struct{}{}
-		}
-		for _, dr := range dc.Replies {
-			if _, exists := memReplyIDs[dr.ID]; !exists {
-				comments[i].Replies = append(comments[i].Replies, dr)
-				changed = true
-			}
-		}
-		if dc.Resolved != mc.Resolved {
-			comments[i].Resolved = dc.Resolved
-			changed = true
-		}
-		if dc.ResolvedRound != mc.ResolvedRound {
-			comments[i].ResolvedRound = dc.ResolvedRound
-			changed = true
-		}
-		break
-	}
-	return changed
-}
-
-func filterDeletedComments(f *FileEntry, diskComments []Comment) bool {
-	diskIDs := make(map[string]struct{}, len(diskComments))
-	for _, dc := range diskComments {
-		diskIDs[dc.ID] = struct{}{}
-	}
-	filtered := f.Comments[:0]
-	for _, c := range f.Comments {
-		if _, exists := diskIDs[c.ID]; exists {
-			filtered = append(filtered, c)
-		}
-	}
-	if len(filtered) != len(f.Comments) {
-		f.Comments = filtered
-		return true
-	}
-	return false
-}
-
-func (s *Session) mergeReviewCommentsFromDisk(diskComments []Comment) bool {
-	changed := false
-
-	memReviewIDs := make(map[string]struct{}, len(s.reviewComments))
-	for _, c := range s.reviewComments {
-		memReviewIDs[c.ID] = struct{}{}
-	}
-	for _, dc := range diskComments {
-		if _, exists := memReviewIDs[dc.ID]; !exists {
-			s.reviewComments = append(s.reviewComments, dc)
-			memReviewIDs[dc.ID] = struct{}{}
-			changed = true
-		} else {
-			changed = s.mergeReviewCommentRepliesAndState(dc) || changed
-		}
-	}
-
-	// Remove review comments deleted on disk.
-	changed = s.filterDeletedReviewComments(diskComments) || changed
-
-	return changed
-}
-
-func (s *Session) mergeReviewCommentRepliesAndState(dc Comment) bool {
-	changed := false
-	for i, mc := range s.reviewComments {
-		if mc.ID != dc.ID {
-			continue
-		}
-		if dc.Resolved != mc.Resolved {
-			s.reviewComments[i].Resolved = dc.Resolved
-			changed = true
-		}
-		if dc.ResolvedRound != mc.ResolvedRound {
-			s.reviewComments[i].ResolvedRound = dc.ResolvedRound
-			changed = true
-		}
-		memRIDs := make(map[string]struct{}, len(mc.Replies))
-		for _, r := range mc.Replies {
-			memRIDs[r.ID] = struct{}{}
-		}
-		for _, dr := range dc.Replies {
-			if _, exists := memRIDs[dr.ID]; !exists {
-				s.reviewComments[i].Replies = append(s.reviewComments[i].Replies, dr)
-				changed = true
-			}
-		}
-		break
-	}
-	return changed
-}
-
-func (s *Session) filterDeletedReviewComments(diskComments []Comment) bool {
-	diskRIDs := make(map[string]struct{}, len(diskComments))
-	for _, dc := range diskComments {
-		diskRIDs[dc.ID] = struct{}{}
-	}
-	filtered := s.reviewComments[:0]
-	for _, c := range s.reviewComments {
-		if _, exists := diskRIDs[c.ID]; exists {
-			filtered = append(filtered, c)
-		}
-	}
-	if len(filtered) != len(s.reviewComments) {
-		s.reviewComments = filtered
-		return true
-	}
-	return false
 }
 
 func (s *Session) mergeExternalHunkyardJSON() bool {
 	hunkyardPath := s.hunkyardJSONPath()
 
-	info, err := os.Stat(ReviewPathsFor(hunkyardPath).Review)
-
+	// Read before looking at the file, so a deletion someone else handles
+	// meanwhile is recognized as handled.
 	s.mu.RLock()
 	lastMtime := s.lastHunkyardJSONMtime
 	s.mu.RUnlock()
 
+	info, err := os.Stat(ReviewPathsFor(hunkyardPath).Review)
 	if err != nil {
-		if !lastMtime.IsZero() {
-			return s.handleHunkyardJSONDeleted()
+		// A file that cannot be reached is not a deleted one.
+		if os.IsNotExist(err) && !lastMtime.IsZero() {
+			return s.clearReviewData(lastMtime)
 		}
 		return false
 	}
@@ -659,7 +568,8 @@ func (s *Session) mergeExternalHunkyardJSON() bool {
 	}
 
 	s.mu.Lock()
-	if s.pendingWrite {
+	// A save or load since the file was read makes cj outdated.
+	if s.pendingWrite || !s.lastHunkyardJSONMtime.Equal(lastMtime) {
 		s.mu.Unlock()
 		return false
 	}
@@ -679,12 +589,16 @@ func (s *Session) mergeExternalHunkyardJSON() bool {
 			}
 			continue
 		}
-		changed = s.mergeFileCommentsFromDisk(f, diskFile) || changed
+		changed = adoptComments(&f.Comments, diskFile.Comments) || changed
 	}
 	changed = s.adoptExternalPinRoutes(&cj) || changed
 
-	changed = s.mergeReviewCommentsFromDisk(cj.ReviewComments) || changed
+	changed = adoptComments(&s.reviewComments, cj.ReviewComments) || changed
+	replaced := s.adoptMarksAndDecisions(&cj)
 	s.mu.Unlock()
+	for _, event := range replaced {
+		s.notify(SSEEvent{Type: event})
+	}
 
 	if changed {
 		// `hunkyard comment` writes here without the server: agent activity.
@@ -692,6 +606,23 @@ func (s *Session) mergeExternalHunkyardJSON() bool {
 		s.notify(SSEEvent{Type: "comments-changed"})
 	}
 
+	return changed
+}
+
+// adoptMarksAndDecisions takes over the stored tool marks and questions and
+// returns the events for what changed. Only the daemon adds any, so they
+// differ once the review was deleted and started again between two looks at
+// the file. Must be called with s.mu held and no write pending.
+func (s *Session) adoptMarksAndDecisions(cj *HunkyardJSON) []string {
+	var changed []string
+	if len(s.toolMarks) > 0 && len(cj.ToolMarks) == 0 {
+		s.toolMarks = nil
+		changed = append(changed, "annotations-changed")
+	}
+	if len(s.decisions) > 0 && len(cj.Decisions) == 0 {
+		s.decisions = nil
+		changed = append(changed, "decisions-changed")
+	}
 	return changed
 }
 

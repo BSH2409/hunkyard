@@ -335,7 +335,10 @@ func (s *Server) handleFeedbackRound(w http.ResponseWriter, r *http.Request) {
 		s.disarmApprovalClose()
 		sess.SetAwaitingFirstReview(false)
 		comments := commentsForTelemetry(sess) // the round just reviewed; signalling clears it
-		sess.SignalRoundComplete()
+		if err := sess.SignalRoundComplete(); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
 		sess.SetWaitingForAgent(false)
 		s.recordReviewCounting(sess, "round_ready", false, comments)
 	}

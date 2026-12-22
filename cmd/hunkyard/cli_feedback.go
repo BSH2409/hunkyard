@@ -28,8 +28,7 @@ var errReviewPaused = errors.New("review is paused")
 
 // lookupSession and pausedPollInterval are variables so tests can stand in
 // for a daemon that pauses and comes back. The lookup only reads the session
-// file: a health probe would delete the entry of a daemon too busy to answer.
-// A crashed daemon's leftover entry fails at the request, and a follow
+// file: a crashed daemon's leftover entry fails at the request, and a follow
 // waiter retries only when a different daemon run is registered.
 var (
 	lookupSession = func(key string) (daemon.SessionEntry, bool) {

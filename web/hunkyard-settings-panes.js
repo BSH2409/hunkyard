@@ -49,8 +49,33 @@
     return shortcuts && shortcuts.isReservedBinding ? shortcuts.isReservedBinding(binding) : false;
   }
 
-  // Shortcut groups declare a section; sections render in this order.
-  var SHORTCUT_SECTIONS = { general: 'General', review: 'Review', live: 'Live' };
+  // Shortcut groups declare a section; groups render in this section order.
+  var SHORTCUT_SECTIONS = ['general', 'review', 'live'];
+
+  function sectionLabel(text, className) {
+    return '<div class="section-label ' + className + '">' + text + '</div>';
+  }
+
+  function settingsRow(label, control, className) {
+    return '<div class="settings-display-row' + (className ? ' ' + className : '') + '"><span class="settings-display-label">' + label + '</span>' + control + '</div>';
+  }
+
+  function versionLabel(version) {
+    return /^\d/.test(version) ? 'v' + version : version;
+  }
+
+  function controlSelector(control) {
+    if (control.id) return '#' + control.id;
+    var names = ['data-settings-theme', 'data-settings-width'];
+    for (var i = 0; i < names.length; i++) {
+      if (control.hasAttribute(names[i])) return '[' + names[i] + '="' + control.getAttribute(names[i]) + '"]';
+    }
+    return '';
+  }
+
+  function renderLoading(pane) {
+    if (pane) pane.innerHTML = '<div class="settings-loading" role="status"><span class="spinner" aria-hidden="true"></span>Loading…</div>';
+  }
 
   function renderShortcutsPane(pane, opts) {
     if (!pane) return;
@@ -64,23 +89,16 @@
     html += '<button type="button" class="btn btn-sm shortcut-reset-all">Reset all</button>';
     html += '</div>';
 
-    var shownSections = {};
-    var sectionOrder = Object.keys(SHORTCUT_SECTIONS);
     var orderedGroups = shortcuts.groups.slice().sort(function (a, b) {
-      return sectionOrder.indexOf(a.section || 'general') - sectionOrder.indexOf(b.section || 'general');
+      return SHORTCUT_SECTIONS.indexOf(a.section) - SHORTCUT_SECTIONS.indexOf(b.section);
     });
     orderedGroups.forEach(function (group) {
       var visible = group.shortcuts.filter(function (s) {
         return s.modes && s.modes.indexOf(mode) !== -1;
       });
       if (visible.length === 0) return;
-      var section = SHORTCUT_SECTIONS[group.section] || SHORTCUT_SECTIONS.general;
-      if (!shownSections[section]) {
-        shownSections[section] = true;
-        html += '<div class="shortcuts-section-label">' + section + '</div>';
-      }
-      html += '<div class="shortcuts-group-label">' + group.label + '</div>';
-      html += '<table class="shortcuts-table">';
+      html += sectionLabel(group.label, 'shortcuts-group-label');
+      html += '<div class="settings-display-group">';
       visible.forEach(function (s) {
         var modeTag = s.mode ? '<span class="shortcut-mode-badge">' + s.mode + '</span>' : '';
         var binding = s.id ? shortcuts.getBinding(s.id) : s.binding;
@@ -91,15 +109,25 @@
             + '" data-shortcut-action="' + escapeHTML(s.action)
             + '" aria-pressed="false" aria-label="Change shortcut for ' + escapeHTML(s.action) + '">' + key + '</button>';
         }
-        html += '<tr><td>' + key + '</td><td>' + escapeHTML(s.action) + modeTag + '</td></tr>';
+        html += '<div class="settings-display-row shortcuts-row"><span class="settings-display-label">' + escapeHTML(s.action) + modeTag
+          + '</span><span class="shortcuts-keys">' + key + '</span></div>';
       });
-      html += '</table>';
+      html += '</div>';
     });
 
     pane.innerHTML = html;
 
     function rerender() {
+      var active = document.activeElement;
+      var focused = active && pane.contains && pane.contains(active) ? active : null;
+      // Removing a focused capturing button fires blur, which must not re-render again.
+      if (focused) focused.classList.remove('is-capturing');
       renderShortcutsPane(pane, opts);
+      if (focused) {
+        var id = focused.dataset.shortcutId;
+        var next = pane.querySelector(id ? '.shortcut-binding[data-shortcut-id="' + id + '"]' : '.shortcut-reset-all');
+        if (next) next.focus();
+      }
       if (typeof opts.onChange === 'function') opts.onChange();
     }
 
@@ -174,41 +202,27 @@
     var session = sessionInfo || {};
     var html = '';
 
-    // Version header
-    html += '<div class="about-header">';
-    html += '<h2>Hunkyard</h2>';
-    var ver = cfg.version || 'dev';
-    html += '<div class="about-version">' + escapeHTML(ver) + '</div>';
-    html += '</div>';
+    html += '<div class="about-header"><h2 class="section-label settings-section-label">Hunkyard</h2></div>';
+    html += '<div class="settings-display-group">' + settingsRow('Version', '<span class="about-version">' + escapeHTML(versionLabel(cfg.version || 'dev')) + '</span>') + '</div>';
 
     // Session info
-    html += '<div class="settings-section-label">Current Session</div>';
-    html += '<div class="about-session"><div class="about-session-grid">';
-    var modeLabel = session.vcs_name || session.mode || 'live';
-    html += '<span class="about-session-label">Mode</span><span class="about-session-value">' + escapeHTML(modeLabel) + '</span>';
-    if (session.mode === 'git' && session.branch) {
-      html += '<span class="about-session-label">Branch</span><span class="about-session-value">' + escapeHTML(session.branch) + '</span>';
-    }
-    if (session.base_ref) {
-      html += '<span class="about-session-label">Base</span><span class="about-session-value">' + escapeHTML(session.base_branch_name || session.base_ref) + '</span>';
-    }
-    if (session.upstream_url) {
-      html += '<span class="about-session-label">Upstream</span><span class="about-session-value"><code>' + escapeHTML(session.upstream_url) + '</code></span>';
-    }
-    html += '<span class="about-session-label">Round</span><span class="about-session-value">' + (session.review_round || 1) + '</span>';
-    if (session.files !== undefined) {
-      html += '<span class="about-session-label">Files</span><span class="about-session-value">' + (session.files ? session.files.length : 0) + ' changed</span>';
-    }
-    if (cfg.review_path) {
-      html += '<span class="about-session-label">Review file</span><span class="about-session-value"><code>' + escapeHTML(cfg.review_path) + '</code></span>';
-    }
-    html += '</div></div>';
+    function sessionRow(label, value) { return settingsRow(label, '<span class="about-session-value">' + value + '</span>'); }
+    html += sectionLabel('Current session', 'settings-section-label');
+    html += '<div class="about-session settings-display-group">';
+    html += sessionRow('Mode', escapeHTML(session.vcs_name || session.mode || 'live'));
+    if (session.mode === 'git' && session.branch) html += sessionRow('Branch', escapeHTML(session.branch));
+    if (session.base_ref) html += sessionRow('Base', escapeHTML(session.base_branch_name || session.base_ref));
+    if (session.upstream_url) html += sessionRow('Upstream', '<code>' + escapeHTML(session.upstream_url) + '</code>');
+    html += sessionRow('Round', session.review_round || 1);
+    if (session.files !== undefined) html += sessionRow('Files', (session.files ? session.files.length : 0) + ' changed');
+    if (cfg.review_path) html += sessionRow('Review file', '<code>' + escapeHTML(cfg.review_path) + '</code>');
+    html += '</div>';
 
     // Links
-    html += '<div class="settings-section-label">Links</div>';
+    html += sectionLabel('Links', 'settings-section-label');
     html += '<div class="about-links">';
-    html += '<a class="about-link" href="https://github.com/BSH2409/hunkyard" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>Project source</a>';
-    html += '<a class="about-link" href="https://github.com/BSH2409/hunkyard#readme" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M1 7.775V2.75C1 1.784 1.784 1 2.75 1h5.025c.464 0 .91.184 1.238.513l6.25 6.25a1.75 1.75 0 0 1 0 2.474l-5.026 5.026a1.75 1.75 0 0 1-2.474 0l-6.25-6.25A1.752 1.752 0 0 1 1 7.775Zm1.5 0c0 .066.026.13.073.177l6.25 6.25a.25.25 0 0 0 .354 0l5.025-5.025a.25.25 0 0 0 0-.354l-6.25-6.25a.25.25 0 0 0-.177-.073H2.75a.25.25 0 0 0-.25.25ZM6 5a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z"/></svg>Documentation</a>';
+    html += '<a class="btn about-link" href="https://github.com/BSH2409/hunkyard" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>Project source</a>';
+    html += '<a class="btn about-link" href="https://github.com/BSH2409/hunkyard#readme" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M1 7.775V2.75C1 1.784 1.784 1 2.75 1h5.025c.464 0 .91.184 1.238.513l6.25 6.25a1.75 1.75 0 0 1 0 2.474l-5.026 5.026a1.75 1.75 0 0 1-2.474 0l-6.25-6.25A1.752 1.752 0 0 1 1 7.775Zm1.5 0c0 .066.026.13.073.177l6.25 6.25a.25.25 0 0 0 .354 0l5.025-5.025a.25.25 0 0 0 0-.354l-6.25-6.25a.25.25 0 0 0-.177-.073H2.75a.25.25 0 0 0-.25.25ZM6 5a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z"/></svg>Documentation</a>';
     html += '</div>';
 
     pane.innerHTML = html;
@@ -272,14 +286,30 @@
     if (s && s.setSetting) s.setSetting(key, value);
   }
 
-  function updatePillIndicator(pane, indicatorId, values, current) {
-    var indicator = pane.querySelector('#' + indicatorId);
-    if (!indicator) return;
-    var idx = values.indexOf(current);
-    if (idx >= 0) {
-      indicator.style.left = (idx * (100 / values.length)) + '%';
-      indicator.style.width = (100 / values.length) + '%';
-    }
+  function segmentedControl(id, label, attribute, options, selected) {
+    var html = '<div class="scope-toggle settings-segmented" id="' + id + '" role="group" aria-label="' + label + '">';
+    options.forEach(function (option) {
+      var on = option.value === selected;
+      html += '<button type="button" class="toggle-btn' + (on ? ' active' : '') + '" ' + attribute + '="' + option.value
+        + '" aria-pressed="' + on + '"' + (option.title ? ' title="' + option.title + '" aria-label="' + option.title + '"' : '')
+        + '>' + option.content + '</button>';
+    });
+    return html + '</div>';
+  }
+
+  function wireSegmentedControl(pane, attribute, onSelect) {
+    var buttons = pane.querySelectorAll('[' + attribute + ']');
+    buttons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        var value = button.getAttribute(attribute);
+        onSelect(value);
+        buttons.forEach(function (other) {
+          var on = other.getAttribute(attribute) === value;
+          other.classList.toggle('active', on);
+          other.setAttribute('aria-pressed', String(on));
+        });
+      });
+    });
   }
 
   var THEME_ICONS = {
@@ -307,54 +337,49 @@
       var list = item.parentNode;
       var firstMissing = list && list.querySelector('[data-update-status="missing"]');
       if (firstMissing) list.insertBefore(item, firstMissing);
+      var row = item.querySelector('[data-updates-row]');
+      if (row) row.focus();
     }
 
-    pane.querySelectorAll('[data-dismiss-integration]').forEach(function (integrationDismissBtn) {
-      integrationDismissBtn.addEventListener('click', function () {
-        var agent = integrationDismissBtn.dataset.dismissIntegration || '';
-        var hash = integrationDismissBtn.dataset.hash || '';
-        if (!agent || !hash) return;
-        var map = getSetting('dismissedIntegrations', {}) || {};
-        map[agent] = hash;
-        setSetting('dismissedIntegrations', map);
-        if (hooks.syncPendingUpdateButtons) hooks.syncPendingUpdateButtons();
-        var updateBtn = document.getElementById('updateBtn');
-        var pending = hooks.hasActivePendingUpdates ? !!hooks.hasActivePendingUpdates() : false;
-        if (updateBtn && !pending) updateBtn.style.display = 'none';
-        markIntegrationMuted(integrationDismissBtn);
-        integrationDismissBtn.outerHTML = '<span class="config-card-dismissed" id="integrationDismissedNote">Dismissed — will remind you when this integration changes</span>';
+    function dismiss(button, key, value) {
+      var map = getSetting('dismissedIntegrations', {}) || {};
+      map[key] = value;
+      setSetting('dismissedIntegrations', map);
+      if (hooks.syncPendingUpdateButtons) hooks.syncPendingUpdateButtons();
+      var updateBtn = document.getElementById('updateBtn');
+      var pending = hooks.hasActivePendingUpdates ? !!hooks.hasActivePendingUpdates() : false;
+      if (updateBtn && !pending) updateBtn.style.display = 'none';
+      markIntegrationMuted(button);
+      var actions = button.parentNode;
+      if (actions && actions.remove) actions.remove();
+    }
+
+    pane.querySelectorAll('[data-dismiss-integration]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var agent = button.dataset.dismissIntegration || '';
+        var hash = button.dataset.hash || '';
+        if (agent && hash) dismiss(button, agent, hash);
       });
     });
 
-    pane.querySelectorAll('[data-dismiss-missing]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var agent = btn.dataset.dismissMissing || '';
-        if (!agent) return;
-        var map = getSetting('dismissedIntegrations', {}) || {};
-        map['missing:' + agent] = true;
-        setSetting('dismissedIntegrations', map);
-        if (hooks.syncPendingUpdateButtons) hooks.syncPendingUpdateButtons();
-        var updateBtn = document.getElementById('updateBtn');
-        var pending = hooks.hasActivePendingUpdates ? !!hooks.hasActivePendingUpdates() : false;
-        if (updateBtn && !pending) updateBtn.style.display = 'none';
-        markIntegrationMuted(btn);
-        btn.outerHTML = '<span class="config-card-dismissed">Dismissed — will remind you when this integration changes</span>';
+    pane.querySelectorAll('[data-dismiss-missing]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var agent = button.dataset.dismissMissing || '';
+        if (agent) dismiss(button, 'missing:' + agent, true);
       });
     });
 
-    pane.querySelectorAll('.config-card-copy').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var text = btn.dataset.copy;
-        navigator.clipboard.writeText(text).then(function () {
-          var iconOnly = btn.classList.contains('updates-command-copy');
-          btn.innerHTML = iconOnly ? commandCopyCheckIcon() : '✓ Copied';
-          btn.setAttribute('aria-label', 'Copied');
+    pane.querySelectorAll('.updates-command-copy').forEach(function (button) {
+      button.addEventListener('click', function () {
+        navigator.clipboard.writeText(button.dataset.copy).then(function () {
+          button.innerHTML = commandCopyCheckIcon();
+          button.setAttribute('aria-label', 'Copied');
           if (hooks.announceCopy) hooks.announceCopy();
-          btn.classList.add('copied');
+          button.classList.add('copied');
           setTimeout(function () {
-            btn.innerHTML = iconOnly ? commandCopyIcon() : 'Copy';
-            btn.setAttribute('aria-label', iconOnly ? 'Copy command' : 'Copy');
-            btn.classList.remove('copied');
+            button.innerHTML = commandCopyIcon();
+            button.setAttribute('aria-label', 'Copy command');
+            button.classList.remove('copied');
           }, 1500);
         });
       });
@@ -388,7 +413,7 @@
   function updateCommandHTML(command, label) {
     return '<div class="config-card-cmd updates-command">' +
       (label ? '<span class="config-card-cmd-label">' + escapeHTML(label) + '</span>' : '') +
-      '<span>$ ' + escapeHTML(command) + '</span><button type="button" class="config-card-copy updates-command-copy" data-copy="' + escapeHTML(command) + '" aria-label="Copy command">' + commandCopyIcon() + '</button></div>';
+      '<span class="updates-command-text">$ ' + escapeHTML(command) + '</span><button type="button" class="icon-btn updates-command-copy" data-copy="' + escapeHTML(command) + '" aria-label="Copy command">' + commandCopyIcon() + '</button></div>';
   }
 
   function hunkyardUpdateInstructions(source) {
@@ -419,12 +444,12 @@
     html += '<div class="updates-pane">';
     // The daily check runs from the CLI and only reports a newer release; with
     // none known the pane makes no "up to date" claim.
-    html += '<div class="updates-section-head"><span class="settings-section-label">Hunkyard</span></div>';
+    html += '<div class="updates-section-head">' + sectionLabel('Hunkyard', 'settings-section-label') + '</div>';
     var version = cfg.version || 'dev';
     var available = cfg.latest_version ? '<span class="updates-available">' + esc(cfg.latest_version) + ' available</span>' : '';
-    html += '<div class="updates-hunkyard-row"><span class="updates-row-name">Hunkyard</span><span class="updates-version">' + esc(/^\d/.test(version) ? 'v' + version : version) + '</span>' + available + '</div>';
+    html += settingsRow('Version', '<span class="updates-versions"><span class="updates-version">' + esc(versionLabel(version)) + '</span>' + available + '</span>', 'updates-hunkyard-row');
     html += '<div class="updates-hunkyard-detail">' + hunkyardUpdateInstructions(cfg.installation_source)
-      + '<a class="updates-release-notes" href="https://github.com/BSH2409/hunkyard/releases" target="_blank" rel="noopener">Release notes and downloads</a></div>';
+      + '<a class="text-link updates-release-notes" href="https://github.com/BSH2409/hunkyard/releases" target="_blank" rel="noopener">Release notes and downloads</a></div>';
 
     if (!cfg.no_integration_check) {
       var dismissedMap = getSetting('dismissedIntegrations', {}) || {};
@@ -443,7 +468,7 @@
         });
       });
       missing.forEach(function (entry) { if (!entry.muted) copyAll.push('hunkyard install ' + entry.agent); });
-      html += '<div class="updates-section-head"><span class="settings-section-label">AI integrations</span>' + (copyAll.length ? '<button type="button" class="updates-copy-all" data-copy-all>Copy all commands</button>' : '') + '</div><div class="updates-list">';
+      html += '<div class="updates-section-head">' + sectionLabel('AI integrations', 'settings-section-label') + (copyAll.length ? '<button type="button" class="btn btn-sm updates-copy-all" data-copy-all>Copy all commands</button>' : '') + '</div><div class="updates-list">';
       stale.forEach(function (entry) {
         var si = entry.item;
         var name = formatAgentName(si.agent);
@@ -458,7 +483,7 @@
         html += '<div class="updates-list-item" data-update-status="' + (entry.muted ? 'muted' : 'stale') + '"><button type="button" class="updates-row" data-updates-row aria-expanded="false"><span class="updates-row-icon">' + integrationIconHTML(si.agent) + '</span><span class="updates-row-name">' + esc(name) + '</span><span class="updates-row-preview">' + esc(commands[0] ? commands[0].command : 'Update integration') + '</span><span class="updates-status updates-status--' + (entry.muted ? 'muted' : 'stale') + '">' + status + '</span></button>';
         html += '<div class="updates-row-detail" hidden>';
         commands.forEach(function (item) { html += updateCommandHTML(item.command, item.label); });
-        if (si.hash) html += '<div class="config-card-actions config-card-actions--end"><button type="button" class="config-card-dismiss" data-dismiss-integration="' + esc(si.agent) + '" data-hash="' + esc(si.hash) + '">Don\'t remind me until next version</button></div>';
+        if (si.hash && !entry.muted) html += '<div class="config-card-actions"><button type="button" class="btn btn-sm config-card-dismiss" data-dismiss-integration="' + esc(si.agent) + '" data-hash="' + esc(si.hash) + '">Don\'t remind me until next version</button></div>';
         html += '</div></div>';
       });
       mutedMissing.concat(uninstalled).forEach(function (entry) {
@@ -467,7 +492,8 @@
         var installCommand = 'hunkyard install ' + agent;
         var missingStatus = entry.muted ? 'Muted' : 'Not installed';
         html += '<div class="updates-list-item" data-update-status="' + (entry.muted ? 'muted' : 'missing') + '"><button type="button" class="updates-row" data-updates-row aria-expanded="false"><span class="updates-row-icon">' + integrationIconHTML(agent) + '</span><span class="updates-row-name">' + esc(name) + '</span><span class="updates-row-preview">' + esc(installCommand) + '</span><span class="updates-status updates-status--' + (entry.muted ? 'muted' : 'missing') + '">' + missingStatus + '</span></button>';
-        html += '<div class="updates-row-detail" hidden><div class="updates-row-note">' + esc(name) + ' is installed on your system but does not have the Hunkyard integration yet.</div>' + updateCommandHTML(installCommand, '') + '<div class="config-card-actions config-card-actions--end"><button type="button" class="config-card-dismiss" data-dismiss-missing="' + esc(agent) + '">Don\'t show again</button></div></div></div>';
+        html += '<div class="updates-row-detail" hidden><div class="updates-row-note">' + esc(name) + ' is installed on your system but does not have the Hunkyard integration yet.</div>' + updateCommandHTML(installCommand, '')
+          + (entry.muted ? '' : '<div class="config-card-actions"><button type="button" class="btn btn-sm config-card-dismiss" data-dismiss-missing="' + esc(agent) + '">Don\'t show again</button></div>') + '</div></div>';
       });
       if (!stale.length && !missing.length) html += '<div class="updates-empty">All integrations are up to date.</div>';
       html += '</div>';
@@ -493,12 +519,39 @@
     if (copyAllBtn) {
       copyAllBtn.addEventListener('click', function () {
         navigator.clipboard.writeText(copyAll.join('\n')).then(function () {
-          copyAllBtn.innerHTML = commandCopyCheckIcon() + '<span>Copied</span>';
+          copyAllBtn.textContent = 'Copied';
           if (hooks.announceCopy) hooks.announceCopy();
-          setTimeout(function () { copyAllBtn.innerHTML = commandCopyIcon() + '<span>Copy all commands</span>'; }, 1500);
+          setTimeout(function () { copyAllBtn.textContent = 'Copy all commands'; }, 1500);
         });
       });
     }
+  }
+
+  // Runs a setting that reloads the review, with a progress mark beside the
+  // control until it settles. `revert` puts the control back if it fails.
+  function applyWithProgress(control, apply, revert) {
+    var row = control.closest && control.closest('.settings-display-row');
+    var progress = null;
+    if (row) {
+      progress = document.createElement('span');
+      progress.className = 'settings-progress';
+      progress.setAttribute('role', 'status');
+      progress.innerHTML = '<span class="spinner" aria-hidden="true"></span>Applying…';
+      row.insertBefore(progress, row.firstElementChild.nextSibling);
+    }
+    var hadFocus = document.activeElement === control;
+    control.disabled = true;
+    new Promise(function (resolve) { resolve(apply()); }).catch(function (err) {
+      revert();
+      console.error('Could not update display settings', err);
+      var s = sharedApi();
+      if (s.showToast) s.showToast('Could not update display settings. Try again.', { kind: 'error' });
+    }).finally(function () {
+      control.disabled = false;
+      // Disabling a focused control drops focus to the body, outside the dialog.
+      if (hadFocus) control.focus();
+      if (progress) progress.remove();
+    });
   }
 
   function renderSettingsTab(pane, opts) {
@@ -520,22 +573,13 @@
     var review = '';
 
     // ---------- General ----------
-    html += '<div class="settings-section-label">General</div>';
+    html += sectionLabel('General', 'settings-section-label');
     html += '<div class="settings-display-group">';
 
     // Theme row (always shown)
-    html += '<div class="settings-display-row">';
-    html += '<span class="settings-display-label">Theme</span>';
-    html += '<div class="settings-pill settings-pill--theme" id="settingsThemePill" role="group" aria-label="Theme">';
-    html += '<div class="settings-pill-indicator" id="settingsThemeIndicator"></div>';
-    ['system', 'light', 'dark'].forEach(function (theme) {
-      var active = theme === currentTheme ? ' active' : '';
-      var label = theme.charAt(0).toUpperCase() + theme.slice(1);
-      html += '<button type="button" class="settings-pill-btn' + active +
-        '" data-settings-theme="' + theme + '" aria-pressed="' + (theme === currentTheme) +
-        '" title="' + label + ' theme">' + THEME_ICONS[theme] + '</button>';
-    });
-    html += '</div></div>';
+    html += settingsRow('Theme', segmentedControl('settingsThemePill', 'Theme', 'data-settings-theme', ['system', 'light', 'dark'].map(function (theme) {
+      return { value: theme, title: theme.charAt(0).toUpperCase() + theme.slice(1) + ' theme', content: THEME_ICONS[theme] };
+    }), currentTheme));
 
     if (opts.mode !== 'live') {
       // --hunkyard-font-mono drives code and diffs in code-review mode. The server
@@ -584,32 +628,23 @@
         if (isPalette) s.options = s.options.slice().sort(function(a, b) { return a.displayName.localeCompare(b.displayName); });
         // Palettes use the validated saved theme (unknown ids fall back to defaults).
         var value = isPalette ? s.fallback : getSetting(s.key, s.fallback);
-        var row = '<div class="settings-display-row"><label class="settings-display-label" for="' + s.key + 'Select">' + esc(s.label) + '</label>';
+        var previewLink = s.key === 'darkPalette' && show.themePreview
+          ? '<a class="text-link settings-theme-preview-link" href="/themes" target="_blank" rel="noopener">Preview all themes</a>' : '';
+        var row = '<div class="settings-display-row"><label class="settings-display-label" for="' + s.key + 'Select">' + esc(s.label) + '</label>' + previewLink;
         row += '<select class="settings-select" id="' + s.key + 'Select" data-renderer-setting="' + s.key + '">';
         s.options.forEach(function(o) {
           row += '<option value="' + esc(o.id) + '"' + (value === o.id ? ' selected' : '') + '>' + esc(o.displayName || o.name || o.id) + '</option>';
         });
         row += '</select></div>';
         if (s.section === 'review') review += row; else html += row;
-        if (s.key === 'darkPalette' && show.themePreview) {
-          html += '<div class="settings-display-row"><span class="settings-display-label"></span>' +
-            '<a class="settings-theme-preview-link" href="/themes" target="_blank" rel="noopener">Preview all themes</a></div>';
-        }
       });
     }
 
     // Width row (file-mode in code review; off in live)
     if (show.width) {
-      html += '<div class="settings-display-row">';
-      html += '<span class="settings-display-label">Content Width <span style="font-weight:400;color:var(--hunkyard-editor-fg-muted)">(file mode)</span></span>';
-      html += '<div class="settings-pill settings-pill--width" id="settingsWidthPill" role="group" aria-label="Content width">';
-      html += '<div class="settings-pill-indicator" id="settingsWidthIndicator"></div>';
-      ['compact', 'default', 'wide'].forEach(function (w) {
-        var active = w === currentWidth ? ' active' : '';
-        html += '<button type="button" class="settings-pill-btn' + active +
-          '" data-settings-width="' + w + '">' + w.charAt(0).toUpperCase() + w.slice(1) + '</button>';
-      });
-      html += '</div></div>';
+      html += settingsRow('Content width', segmentedControl('settingsWidthPill', 'Content width', 'data-settings-width', ['compact', 'default', 'wide'].map(function (width) {
+        return { value: width, content: width.charAt(0).toUpperCase() + width.slice(1) };
+      }), currentWidth));
     }
 
     // Hide resolved row
@@ -640,53 +675,38 @@
 
     // ---------- Review ----------
     if (review) {
-      html += '<div class="settings-section-label">Review</div>';
+      html += sectionLabel('Review', 'settings-section-label');
       html += '<div class="settings-display-group">' + review + '</div>';
     }
 
     // ---------- Configuration ----------
     if (show.agent) {
-      html += '<div class="settings-section-label">Configuration</div>';
-      html += '<div class="config-cards">';
-
-      // Agent Command card
-      if (cfg.agent_cmd_enabled) {
-        html += '<div class="config-card config-card--green"><div class="config-card-header">';
-        html += '<span class="config-card-icon" style="color:var(--hunkyard-green)">&#10003;</span>';
-        html += '<span class="config-card-title">Agent Command</span>';
-        html += '</div>';
-        html += '<div class="config-card-cmd-value"><code>' + esc(cfg.agent_cmd || cfg.agent_name || '') + '</code></div>';
-        html += '</div>';
-      } else {
-        html += '<div class="config-card config-card--orange config-card--unconfigured"><div class="config-card-header">';
-        html += '<span class="config-card-icon" style="color:var(--hunkyard-yellow)">&#9675;</span>';
-        html += '<span class="config-card-title">Agent Command</span>';
-        html += '</div>';
-        html += '<div class="config-card-body">Edit <code>~/.hunkyard.config.json</code> and set <code>agent_cmd</code> to send comments directly to your AI agent. <a href="https://github.com/BSH2409/hunkyard#send-to-agent-experimental" target="_blank" rel="noopener" style="color:var(--hunkyard-brand)">Learn more</a></div>';
-        html += '<div class="config-card-snippet">{"agent_cmd": "claude -p"}\n// Also: "codex exec"</div>';
-        html += '</div>';
+      html += sectionLabel('Configuration', 'settings-section-label');
+      var configured = !!cfg.agent_cmd_enabled;
+      var command = configured
+        ? '<span class="config-card-cmd-value"><code>' + esc(cfg.agent_cmd || cfg.agent_name || '') + '</code></span>'
+        : '<span class="config-card-cmd-value">Not set</span>';
+      html += '<div class="config-card' + (configured ? '' : ' config-card--unconfigured') + '">';
+      html += '<div class="settings-display-row"><span class="settings-display-label config-card-title">Agent command</span>' + command + '</div>';
+      if (!configured) {
+        html += '<div class="config-card-body">To send comments to your agent, add <code>"agent_cmd": "claude -p"</code> to <code>~/.hunkyard.config.json</code>. <a class="text-link" href="https://github.com/BSH2409/hunkyard#send-to-agent-experimental" target="_blank" rel="noopener">Learn more</a></div>';
       }
-
-      html += '</div>'; // close config-cards
+      html += '</div>';
     }
+
+    // The pane renders again when config or fonts arrive; keep the focused control.
+    var focused = document.activeElement && pane.contains && pane.contains(document.activeElement)
+      ? controlSelector(document.activeElement) : '';
 
     pane.innerHTML = html;
 
     // ---------- Wire-up ----------
-    pane.querySelectorAll('[data-settings-theme]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var t = btn.dataset.settingsTheme;
-        if (hooks.applyTheme) hooks.applyTheme(t);
-        else { setSetting('theme', t); var s = window.hunkyard && window.hunkyard.shared; if (s && s.applyThemeFromCookie) s.applyThemeFromCookie(); }
-        pane.querySelectorAll('[data-settings-theme]').forEach(function (b) {
-          var on = b.dataset.settingsTheme === t;
-          b.classList.toggle('active', on);
-          b.setAttribute('aria-pressed', String(on));
-        });
-        updatePillIndicator(pane, 'settingsThemeIndicator', ['system', 'light', 'dark'], t);
-      });
+    wireSegmentedControl(pane, 'data-settings-theme', function (theme) {
+      if (hooks.applyTheme) { hooks.applyTheme(theme); return; }
+      setSetting('theme', theme);
+      var shared = sharedApi();
+      if (shared.applyThemeFromCookie) shared.applyThemeFromCookie();
     });
-    updatePillIndicator(pane, 'settingsThemeIndicator', ['system', 'light', 'dark'], currentTheme);
 
     var fontSelect = pane.querySelector('#codeFontSelect');
     var fontCustomRow = pane.querySelector('#codeFontCustomRow');
@@ -734,19 +754,9 @@
       });
     }
 
-    if (show.width) {
-      pane.querySelectorAll('[data-settings-width]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          var w = btn.dataset.settingsWidth;
-          if (hooks.applyWidth) hooks.applyWidth(w);
-          pane.querySelectorAll('[data-settings-width]').forEach(function (b) {
-            b.classList.toggle('active', b.dataset.settingsWidth === w);
-          });
-          updatePillIndicator(pane, 'settingsWidthIndicator', ['compact', 'default', 'wide'], w);
-        });
-      });
-      updatePillIndicator(pane, 'settingsWidthIndicator', ['compact', 'default', 'wide'], currentWidth);
-    }
+    wireSegmentedControl(pane, 'data-settings-width', function (width) {
+      if (hooks.applyWidth) hooks.applyWidth(width);
+    });
 
     if (show.hideResolved && hooks.getHideResolved) {
       var hrToggle = pane.querySelector('#hideResolvedToggle');
@@ -762,23 +772,29 @@
       var iwToggle = pane.querySelector('#ignoreWhitespaceToggle');
       if (iwToggle) {
         iwToggle.addEventListener('change', function () {
-          if (hooks.setIgnoreWhitespace) hooks.setIgnoreWhitespace(iwToggle.checked);
-          if (hooks.onIgnoreWhitespaceChange) hooks.onIgnoreWhitespaceChange();
+          var checked = iwToggle.checked;
+          if (hooks.setIgnoreWhitespace) hooks.setIgnoreWhitespace(checked);
+          if (!hooks.onIgnoreWhitespaceChange) return;
+          applyWithProgress(iwToggle, hooks.onIgnoreWhitespaceChange, function () {
+            iwToggle.checked = !checked;
+            if (hooks.setIgnoreWhitespace) hooks.setIgnoreWhitespace(!checked);
+          });
         });
       }
     }
 
     pane.querySelectorAll('[data-renderer-setting]').forEach(function(select) {
+      var applied = select.value;
       select.addEventListener('change', function() {
-        select.disabled = true;
-        Promise.resolve(hooks.onRendererSettingChange(select.dataset.rendererSetting, select.value)).catch(function(err) {
-          console.error('Could not update display settings', err);
-          var s = sharedApi();
-          if (s.showToast) s.showToast('Could not update display settings. Try again.', { kind: 'error' });
-        }).finally(function() { select.disabled = false; });
+        applyWithProgress(select, function () {
+          return Promise.resolve(hooks.onRendererSettingChange(select.dataset.rendererSetting, select.value))
+            .then(function () { applied = select.value; });
+        }, function () { select.value = applied; });
       });
     });
     wireConfigCardActions(pane, hooks);
+    var next = focused && pane.querySelector(focused);
+    if (next) next.focus();
   }
 
   window.hunkyard = window.hunkyard || {};
@@ -787,6 +803,7 @@
     renderAboutPane: renderAboutPane,
     renderUpdatesPane: renderUpdatesPane,
     renderSettingsTab: renderSettingsTab,
+    renderLoading: renderLoading,
     fontFamilyStack: fontFamilyStack,
   };
 })();

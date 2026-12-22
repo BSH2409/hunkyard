@@ -146,5 +146,4 @@ Live-mode splits into focused files under `window.hunkyard.live.<name>`:
 1. Create the IIFE file with the dual-export pattern
 2. Add it to `liveDeps` or code-review script chain in `index.html`
 3. Create a matching `web/__tests__/<name>.test.js` using Node's `--test`
-4. Add the test file to `Makefile` `e2e-live-utils` target (if live-mode)
-5. Document dependencies in a header comment (which `window.hunkyard.*` namespaces it reads)
+4. Document dependencies in a header comment (which `window.hunkyard.*` namespaces it reads)

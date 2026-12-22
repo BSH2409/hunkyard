@@ -12,7 +12,6 @@ import (
 	"os"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	"github.com/gorilla/websocket"
 )
@@ -33,8 +32,6 @@ func main() {
 	registerSPA(mux)
 	registerMutator(mux)
 	registerWS(mux)
-	registerCookie(mux)
-	registerSlow(mux)
 	registerWidgets(mux)
 	registerShiftMutator(mux)
 	registerPins(mux)
@@ -215,14 +212,6 @@ func registerWS(mux *http.ServeMux) {
 	})
 }
 
-func registerCookie(mux *http.ServeMux) {
-	mux.HandleFunc("/cookie", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Add("Set-Cookie", "foo=bar; Domain=upstream.test; Path=/")
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprint(w, "<!doctype html><html><body>cookie set</body></html>")
-	})
-}
-
 // /widgets — page with an input, a draggable element, a focusable button, and
 // a shadow-DOM host. Used by agent.livemode.spec for suppression carve-outs
 // and shadow-DOM error emission.
@@ -308,18 +297,6 @@ func registerShiftMutator(mux *http.ServeMux) {
 	mux.HandleFunc("/shift-mutator", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		fmt.Fprint(w, shiftMutatorHTML)
-	})
-}
-
-func registerSlow(mux *http.ServeMux) {
-	mux.HandleFunc("/slow", func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case <-time.After(2 * time.Second):
-		case <-r.Context().Done():
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprint(w, "<!doctype html><html><body>slow</body></html>")
 	})
 }
 

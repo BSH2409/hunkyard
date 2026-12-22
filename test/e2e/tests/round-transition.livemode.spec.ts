@@ -19,7 +19,7 @@
 // 5d4ca72 already added a unit-level reply-rendering regression. This file
 // covers the integration shape — chrome + iframe + SSE + server.
 import { test, expect } from '@playwright/test';
-import { clearAllLivePins, getIframe, openPinComposer, waitForAgentReady } from './livemode-helpers';
+import { clearAllLivePins, openPinComposer, waitForAgentReady } from './livemode-helpers';
 import { publishFixtureReview, signalRoundComplete } from './helpers';
 
 test.describe('live-mode round transition', () => {
