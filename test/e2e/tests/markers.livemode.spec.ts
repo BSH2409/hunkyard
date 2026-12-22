@@ -260,9 +260,7 @@ test.describe('live-mode markers — drift PUT guard for current-round pins', ()
   // race the round-start scan against the optimistic insert, and a late
   // pin-resolution-result could fire a PUT /api/comment/{id} with
   // drifted_on_round set, marking the pin drifted on the same round it
-  // was created in. The fix stamps optimistic inserts with
-  // _createdInRound and skips the drift PUT when prev._createdInRound
-  // === state.currentRound.
+  // was created in.
   test('clicking a freshly-created pin does not fire a drift PUT', async ({ page }) => {
     await openPinComposer(page);
     await page.locator('.hunkyard-live-composer-body').fill('fresh pin no drift');

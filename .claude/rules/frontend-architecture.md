@@ -36,7 +36,6 @@ All custom JS uses the IIFE + dual-export pattern:
 | Module | Namespace | Purpose |
 |--------|-----------|---------|
 | `hunkyard-shared.js` | `window.hunkyard.shared` | Cookie helpers, theme, tip rotation, image upload |
-| `hunkyard-renderer.js` | `window.hunkyard.renderer` | ContentRenderer registry (register/deregister/current) |
 | `hunkyard-sse.js` | `window.hunkyard.sse` | SSE client factory (createSSE) |
 | `hunkyard-draft.js` | `window.hunkyard.draft` | Autosave drafts to localStorage |
 | `hunkyard-comment-templates.js` | `window.hunkyard.commentTemplates` | Template bar + saved-snippet CRUD |
@@ -92,23 +91,6 @@ Served from the API port and injected by the proxy (live) or the preview server,
 | `agent-capture.js` | `window.hunkyard.agent.capture` | Full-page capture around a pinned element, band crop, size cap |
 | `hunkyard-agent.js` | (none) | The entry point: wires the modules above to the parent page |
 
-## ContentRenderer Interface
-
-Modes register a renderer that the shared chrome (comment cards, settings) can call without knowing the active mode:
-
-```javascript
-window.hunkyard.renderer.register({
-  scrollToAnchor(anchor),     // scroll viewport to a comment's target
-  highlightAnchor(anchor),    // visually highlight the target
-  clearHighlight(),           // remove highlight
-  onAnnotationIntent(cb),     // subscribe to "user wants to comment here"
-  getMode(),                  // "code-review" | "live"
-  getAnchorType(),            // "line" | "dom"
-});
-```
-
-Code-review registers its renderer in `app.js`. Live-mode registers in `live-mode.js`.
-
 ## Script Loading
 
 No bundler. Scripts are loaded dynamically with `async=false` (preserves execution order while loading in parallel). A Promise-based boot gate waits for all dependencies before loading the mode's main entry point:
@@ -130,9 +112,7 @@ Live-mode splits into focused files under `window.hunkyard.live.<name>`:
 | File | Namespace | Concern |
 |------|-----------|---------|
 | `live-mode.dispatch.js` | `.live.dispatch` | Message dispatch table |
-| `live-mode.toggle.js` | `.live.toggle` | Pin/Browse mode toggle |
 | `live-mode.composer.js` | `.live.composer` | Comment composition UI |
-| `live-mode.panel.js` | `.live.panel` | Side panel lifecycle |
 | `live-mode.panel-render.js` | `.live.panelRender` | Panel card rendering |
 | `live-mode.sse.js` | `.live.sse` | Live-mode SSE handlers |
 | `live-mode.size.js` | `.live.size` | Panel resize logic |

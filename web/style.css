@@ -1904,17 +1904,6 @@ textarea.drag-active {
   color: var(--hunkyard-editor-fg-muted);
 }
 
-/* ===== File Reference in Comments ===== */
-.file-ref {
-  font-family: var(--hunkyard-font-mono);
-  font-size: 0.88em;
-  background: var(--hunkyard-editor-bg-elevated);
-  color: var(--hunkyard-brand);
-  padding: 1px 5px;
-  border-radius: var(--hunkyard-r-sm);
-  white-space: nowrap;
-}
-
 /* ===== Comment Reference Chip ===== */
 .comment-ref {
   font-family: var(--hunkyard-font-mono);
@@ -3588,8 +3577,6 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur
   scroll-margin-top: calc(var(--header-height, 49px) + 8px); /* accounts for sticky app header + gap */
 }
 .file-header {
-  /* stylelint-disable-next-line declaration-block-no-duplicate-properties */
-  position: -webkit-sticky;
   position: sticky;
   top: var(--header-height, 49px);
   z-index: 80;
@@ -3618,7 +3605,6 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur
   align-items: center;
   justify-content: center;
 }
-.file-section:not([open]) .file-header-chevron { transform: rotate(-90deg); }
 .file-header-icon { width: 16px; height: 16px; flex-shrink: 0; }
 .file-header-name {
   font-family: var(--hunkyard-font-mono);
@@ -3920,13 +3906,6 @@ html[data-theme="light"] .toggle-btn.active {
   color: var(--hunkyard-brand);
   font-weight: 600;
 }
-/* Commits that fall between two checked commits: included in the diff range
-   but not themselves checked. Left accent bar + muted hint make this honest. */
-.commit-picker-item.in-range {
-  border-left: 2px solid var(--hunkyard-brand);
-  padding-left: 6px;
-  color: var(--hunkyard-editor-fg-muted);
-}
 .commit-picker-item-sha {
   font-family: var(--hunkyard-font-mono);
   font-size: 10px;
@@ -3953,7 +3932,6 @@ html[data-theme="light"] .toggle-btn.active {
 /* Word-level highlights (suggestion diffs, rendered markdown round diff) */
 .diff-word-add { background: var(--hunkyard-diff-word-add-bg); border-radius: 2px; padding: 0 1px; }
 .diff-word-del { background: var(--hunkyard-diff-word-del-bg); border-radius: 2px; padding: 0 1px; }
-/* ===== Split Diff (side-by-side) ===== */
 
 /* Large diff placeholder */
 .diff-deleted-placeholder {
@@ -4107,7 +4085,6 @@ html[data-theme="light"] .toggle-btn.active {
   max-height: 240px;
   overflow-y: auto;
   white-space: pre;
-  -webkit-overflow-scrolling: touch;
 }
 .drifted-line {
   display: flex;
@@ -4648,11 +4625,6 @@ html[data-theme="light"] .toggle-btn.active {
 /* Resume PR pill — visible only in working-tree focus when the session
    has a stashed last range focus.
    Click restores that range focus via POST /api/focus. */
-/* Resume pill — appears in working-tree mode after exiting a stack.
-   Treated as a quiet "you-were-here" breadcrumb annotation rather than a
-   call-to-action: dashed border, no fill, brand color appears only on
-   hover so the affordance reads as available without competing with the
-   live diff target chips. */
 .resume-pr-pill {
   display: inline-flex;
   align-items: center;

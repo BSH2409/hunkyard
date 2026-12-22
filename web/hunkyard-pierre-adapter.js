@@ -278,7 +278,6 @@
     navRowsForHunks: navRowsForHunks,
     buildFileDiff: buildFileDiff,
     buildFileContents: buildFileContents,
-    languageOverride: languageOverride,
   };
 
   if (typeof window !== 'undefined') {

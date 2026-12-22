@@ -125,8 +125,6 @@
   --hunkyard-dur-base:   180ms;
   --hunkyard-dur-slow:   280ms;
   --hunkyard-ease:       cubic-bezier(0.2, 0.6, 0.2, 1);
-  --hunkyard-ease-in:    cubic-bezier(0.4, 0, 1, 1);
-  --hunkyard-ease-out:   cubic-bezier(0, 0, 0.2, 1);
 
 
   /* ---- Fonts ---- */
@@ -239,10 +237,6 @@
   --hunkyard-live-ancestor-menu-hover-bg:#2f3342;
 
   /* ---- Phase D: markers + drifted tray + re-anchor ---- */
-  --hunkyard-live-marker-bg:             #3b82f6;
-  --hunkyard-live-marker-fg:             #ffffff;
-  --hunkyard-live-marker-border:         rgba(255,255,255,0.18);
-  --hunkyard-live-marker-shadow:         0 1px 3px rgba(0,0,0,0.5);
   --hunkyard-live-reanchor-active-outline: #f59e0b;
 
   /* ---- Phase E: drift-this-round, focus, tooltip, marker flash, menu hl ---- */
@@ -430,10 +424,6 @@
     --hunkyard-live-ancestor-menu-hover-bg:#eef2f7;
 
     /* ---- Phase D: markers + drifted tray + re-anchor ---- */
-    --hunkyard-live-marker-bg:             #2563eb;
-    --hunkyard-live-marker-fg:             #ffffff;
-    --hunkyard-live-marker-border:         rgba(0,0,0,0.15);
-    --hunkyard-live-marker-shadow:         0 1px 2px rgba(0,0,0,0.25);
     --hunkyard-live-reanchor-active-outline: #d97706;
 
     /* ---- Phase E ---- */
@@ -624,10 +614,6 @@
   --hunkyard-live-ancestor-menu-hover-bg:#2f3342;
 
   /* ---- Phase D: markers + drifted tray + re-anchor ---- */
-  --hunkyard-live-marker-bg:             #3b82f6;
-  --hunkyard-live-marker-fg:             #ffffff;
-  --hunkyard-live-marker-border:         rgba(255,255,255,0.18);
-  --hunkyard-live-marker-shadow:         0 1px 3px rgba(0,0,0,0.5);
   --hunkyard-live-reanchor-active-outline: #f59e0b;
 
   /* ---- Phase E ---- */
@@ -816,10 +802,6 @@
   --hunkyard-live-ancestor-menu-hover-bg:#eef2f7;
 
   /* ---- Phase D: markers + drifted tray + re-anchor ---- */
-  --hunkyard-live-marker-bg:             #2563eb;
-  --hunkyard-live-marker-fg:             #ffffff;
-  --hunkyard-live-marker-border:         rgba(0,0,0,0.15);
-  --hunkyard-live-marker-shadow:         0 1px 2px rgba(0,0,0,0.25);
   --hunkyard-live-reanchor-active-outline: #d97706;
 
   /* ---- Phase E ---- */

@@ -1,6 +1,6 @@
 // live-mode.row.js — DOM-composed live pin row.
 //
-// Rows mount the shared buildCommentCard from frontend/hunkyard-comment-card.js
+// Rows mount the shared buildCommentCard from web/hunkyard-comment-card.js
 // so live pins reach parity with code-review's comment-card affordances
 // (Edit/Resolve/Reply/Collapse, body markdown render, live-thread badge).
 // Live-specific meta — route badge, chip label — is composed into the

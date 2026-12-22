@@ -600,10 +600,6 @@
     buildLineBlocks: buildLineBlocks,
     findCloseToken: findCloseToken,
     addGapLineBlocks: addGapLineBlocks,
-    handleFenceToken: handleFenceToken,
-    handleListToken: handleListToken,
-    handleTableToken: handleTableToken,
-    handleBlockquoteToken: handleBlockquoteToken,
     slugifyHeading: slugifyHeading
   };
   if (typeof window !== 'undefined') {

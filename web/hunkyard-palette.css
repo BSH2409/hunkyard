@@ -134,8 +134,6 @@
   --hunkyard-comment-ref-underline: color-mix(in srgb, var(--hunkyard-palette-accent) 38%, transparent);
   --hunkyard-option-hover: color-mix(in srgb, var(--hunkyard-palette-accent) 7%, transparent);
   --hunkyard-option-selected-bg: color-mix(in srgb, var(--hunkyard-palette-accent) 10%, transparent);
-
-  /* Story and low-contrast surface layers */
 }
 
 /* Captured GitHub Files changed colors; reference metadata is in test/e2e/fixtures/github-review. */

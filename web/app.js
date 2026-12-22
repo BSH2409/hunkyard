@@ -441,10 +441,6 @@
     return form.filePath + ':' + form.startLine + ':' + form.endLine + ':' + (form.side || '');
   }
 
-  // Convention-based form-key for edit/reply forms keyed by comment id.
-  // Used by buildCommentCard reply input + live-mode mounts.
-  // Delegates to the shared helper module so both controllers stay aligned.
-
   function addForm(form) {
   const sourceFile = files.find(function(file) { return file.path === form.filePath; });
   if (sourceFile && form.contentID === undefined) {
@@ -886,21 +882,6 @@
       // Header is rebuilt by the item update (checkbox state included).
       pierreView.setCollapsed(file, file.viewed ? true : file.collapsed);
       hunkyardFind.filesChanged();
-      return;
-    }
-    // Update the checkbox in the file header
-    const section = document.getElementById('file-section-' + filePath);
-    if (section) {
-      const cb = section.querySelector('.file-header-viewed input');
-      if (cb) cb.checked = file.viewed;
-      // Collapse when marking as viewed
-      if (file.viewed && section.open) {
-        if (section.getBoundingClientRect().top < 0) {
-          section.scrollIntoView({ behavior: 'instant' });
-        }
-        section.open = false;
-        file.collapsed = true;
-      }
     }
   }
 
@@ -1921,7 +1902,6 @@
     const section = document.createElement('div');
     section.className = 'file-section pierre-document';
     section.id = 'file-section-' + filePath;
-    section.open = true;
     const body = document.createElement('div');
     body.className = 'file-body';
     section.appendChild(body);
@@ -3320,8 +3300,7 @@
   }
 
   // Fill a file header (name, badge, stats, markdown toggle, change nav,
-  // file-comment button, viewed checkbox). Shared by the classic <summary>
-  // header and Pierre's custom header slot.
+  // file-comment button, viewed checkbox).
   function populateFileHeader(file, header) {
     const dirParts = file.path.split('/');
     const fileName = dirParts.pop();
@@ -4273,17 +4252,15 @@
 
   // ===== Comment Helpers =====
 
-  // Single-pass builder that produces all three comment index structures:
+  // Single-pass builder that produces the comment index structures:
   //   commentsMap: { end_line → [comment] }          (document view, new side)
   //   oldCommentsMap: { end_line → [comment] }       (old-side comments)
-  //   diffCommentsMap: { "end_line:side" → [comment] } (diff view)
   //   commentedRangeSet: Set<"line:side">              (highlight ranges)
   // Old-side comments (left on deleted lines in the diff) use old line
   // numbers, so they must not share a map with the current document's lines.
   function buildCommentIndices(comments) {
     const commentsMap = {};
     const oldCommentsMap = {};
-    const diffCommentsMap = {};
     const rangeSet = new Set();
     const hideResolved = isHideResolved();
     for (const c of comments) {
@@ -4292,10 +4269,6 @@
       const byLine = c.side === 'old' && c.scope !== 'file' ? oldCommentsMap : commentsMap;
       if (!byLine[lineKey]) byLine[lineKey] = [];
       byLine[lineKey].push(c);
-      // diffCommentsMap — keyed by "end_line:side"
-      const sideKey = c.end_line + ':' + (c.side || '');
-      if (!diffCommentsMap[sideKey]) diffCommentsMap[sideKey] = [];
-      diffCommentsMap[sideKey].push(c);
       // commentedRangeSet — non-file-scope comments; skip resolved when the
       // hide-resolved toggle is on so the line highlight tracks card visibility.
       if (c.scope !== 'file' && !(hideResolved && c.resolved)) {
@@ -4303,7 +4276,7 @@
         for (let ln = c.start_line; ln <= c.end_line; ln++) rangeSet.add(ln + ':' + side);
       }
     }
-    return { commentsMap: commentsMap, oldCommentsMap: oldCommentsMap, diffCommentsMap: diffCommentsMap, rangeSet: rangeSet };
+    return { commentsMap: commentsMap, oldCommentsMap: oldCommentsMap, rangeSet: rangeSet };
   }
 
   function getCommentsForBlock(block, commentsMap) {
@@ -4405,7 +4378,6 @@
     dragState = {
       filePath,
       anchorStartLine: startLine, anchorEndLine: endLine,
-      anchorBlockIndex: blockIndex,
       currentStartLine: startLine, currentEndLine: endLine,
       currentBlockIndex: blockIndex,
     };
@@ -5439,7 +5411,7 @@
   // Shared helper for building comment card skeleton (header, body, replies).
   // Code-review-internal callers pass a sparse opts object; this wrapper
   // injects the module-scoped deps and the default override callbacks. The
-  // real implementation lives in frontend/hunkyard-comment-card.js so live-mode
+  // real implementation lives in web/hunkyard-comment-card.js so live-mode
   // can mount the same renderer with its own deps.
   function buildCommentCard(comment, filePath, opts) {
     opts = opts || {};
@@ -7945,7 +7917,6 @@
         if (sectionEl) {
           const file = getFileByPath(item.filePath);
           if (file) file.collapsed = false;
-          sectionEl.open = true;
         }
         // Find the line block matching this heading's start line
         const target = sectionEl && sectionEl.querySelector('.line-block[data-start-line="' + item.startLine + '"]');
@@ -10337,68 +10308,6 @@
     .then(function() {
       // Interaction keeps the review from pausing (idle_pause_minutes).
       if (window.hunkyard.activity) window.hunkyard.activity.start();
-    })
-    .then(function() {
-      // Register as InlineContentRenderer
-      if (window.hunkyard && window.hunkyard.renderer) {
-        // eslint-disable-next-line no-unused-vars
-        let annotationIntentCb = null;
-
-        window.hunkyard.renderer.register({
-          scrollToAnchor: function (anchor) {
-            if (anchor.type !== 'line') return Promise.resolve();
-            if (pierreView) {
-              if (anchor.scope === 'file') return pierreView.scrollToFile(anchor.filePath);
-              return pierreView.scrollToLine(anchor.filePath, anchor.endLine, anchor.side === 'old' ? 'old' : '', 'center');
-            }
-            const section = document.getElementById('file-section-' + anchor.filePath);
-            if (!section) return Promise.resolve();
-            if (!section.open) section.open = true;
-            const el = section.querySelector('.line-block[data-file-path="' + CSS.escape(anchor.filePath) + '"][data-end-line="' + anchor.endLine + '"]');
-            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            return Promise.resolve();
-          },
-
-          highlightAnchor: function (anchor) {
-            if (anchor.type !== 'line') return Promise.resolve();
-            const section = document.getElementById('file-section-' + anchor.filePath);
-            if (!section) return Promise.resolve();
-            const blocks = section.querySelectorAll('.line-block[data-file-path="' + CSS.escape(anchor.filePath) + '"]');
-            blocks.forEach(function (el) {
-              const start = parseInt(el.dataset.startLine);
-              const end = parseInt(el.dataset.endLine);
-              if (start >= anchor.startLine && end <= anchor.endLine) {
-                el.classList.remove('comment-card-highlight');
-                void el.offsetWidth;
-                el.classList.add('comment-card-highlight');
-                el.addEventListener('animationend', function () {
-                  el.classList.remove('comment-card-highlight');
-                }, { once: true });
-              }
-            });
-            return Promise.resolve();
-          },
-
-          clearHighlight: function () {
-            document.querySelectorAll('.line-block.comment-card-highlight').forEach(function (el) {
-              el.classList.remove('comment-card-highlight');
-            });
-          },
-
-          onAnnotationIntent: function (callback) {
-            annotationIntentCb = callback;
-            return function () { annotationIntentCb = null; };
-          },
-
-          getMode: function () {
-            return (session && session.mode) || 'files';
-          },
-
-          getAnchorType: function () {
-            return 'line';
-          },
-        });
-      }
     })
     .catch(function(err) {
       console.error('Init failed:', err.message);

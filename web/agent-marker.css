@@ -1,4 +1,3 @@
-/* frontend/agent-marker.css */
 /* The reviewed page has none of Hunkyard's theme variables, and its own colours
    are unknown, so every frame outline shares one fixed blue. */
 :root { --hunkyard-frame-accent: #2563eb; }

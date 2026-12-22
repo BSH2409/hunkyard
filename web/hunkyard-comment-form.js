@@ -156,7 +156,7 @@
     return { el: el, getValue: function () { return { label: value.label, blocking: value.blocking }; } };
   }
 
-  var api = { attachTemplates: attachTemplates, buildLabelPicker: buildLabelPicker, COMMENT_LABELS: COMMENT_LABELS };
+  var api = { attachTemplates: attachTemplates, buildLabelPicker: buildLabelPicker };
 
   if (typeof window !== 'undefined') {
     window.hunkyard = window.hunkyard || {};

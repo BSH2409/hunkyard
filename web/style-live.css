@@ -491,8 +491,6 @@
   background: var(--hunkyard-brand);
 }
 
-/* Drift tray heading colour reserved for Phase D — use --hunkyard-yellow. */
-
 /* a11y: visually hidden live region. */
 .hunkyard-live-sr-only {
   position: absolute;
@@ -780,11 +778,6 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   display: none;
 }
 
-/* Per-reply Edit/Delete affordance buttons inside live replies inherit
-   the shared `.reply-actions button` chrome — no overrides needed. The
-   class hooks `.hunkyard-live-reply-edit` / `.hunkyard-live-reply-delete` are
-   here purely so future event delegation in live-mode.js can target
-   them without colliding with code-review's reply edit/delete. */
 /* Reply, reply edit and comment edit sit flush inside their card. */
 .hunkyard-live-text-form {
   background: var(--hunkyard-editor-comment-bg);

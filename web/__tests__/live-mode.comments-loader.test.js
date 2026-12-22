@@ -141,24 +141,6 @@ test('loadAllComments early-returns if even the refreshed session has no files',
   assert.equal(shared.log.length, 1, 'only /api/session is hit, no comment fetches');
 });
 
-test('loadAllComments stamps _createdInRound on every comment', async () => {
-  // Round-faithful drift detection in handlePinResolutionResult relies on
-  // _createdInRound being set on every reload — both the boot reload and
-  // every SSE refresh. Pulled out of the original loadAllComments so this
-  // contract is explicit.
-  const state = { session: { files: [{ path: '/' }] }, currentRound: 3 };
-  const shared = makeShared({
-    '/api/session': { files: [{ path: '/' }], review_round: 3 },
-    '/api/file/comments?path=%2F': [
-      { id: 'a', body: 'one', review_round: 2, dom_anchor: { pathname: '/' } },
-      { id: 'b', body: 'two', dom_anchor: { pathname: '/' } },
-    ],
-  });
-  await create({ state, shared }).loadAllComments();
-  assert.equal(state.comments[0]._createdInRound, 2, 'persisted review_round wins');
-  assert.equal(state.comments[1]._createdInRound, 3, 'falls back to currentRound');
-});
-
 test('a reload keeps open reply and edit composers with their drafts', async () => {
   const state = {
     session: { review_round: 1, files: [{ path: '/' }] },
