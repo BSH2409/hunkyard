@@ -1107,7 +1107,7 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
 
 /* A long route or preview file name gives way before the toolbar does. */
 .hunkyard-mode-live .header { gap: 12px; }
-.hunkyard-mode-live .header-left { flex: 1; min-width: 0; }
+.hunkyard-mode-live .header-left { flex: 1; flex-direction: row; align-items: center; gap: 8px; min-width: 0; }
 .hunkyard-mode-live .header-right { flex: none; }
 .hunkyard-mode-live .header-title { flex: none; }
 .hunkyard-mode-live #liveRouteChip { max-width: 40ch; }

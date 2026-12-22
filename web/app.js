@@ -6133,7 +6133,7 @@
       context.appendChild(cancel); form.appendChild(context);
     }
     const textarea = document.createElement('textarea'); textarea.rows = 3; textarea.value = reviewChatDraft;
-    textarea.placeholder = 'Message the room…'; textarea.setAttribute('aria-label', 'Message the review room'); textarea.dataset.formKey = 'review:new';
+    textarea.placeholder = 'Write a message…'; textarea.setAttribute('aria-label', 'Message the review conversation'); textarea.dataset.formKey = 'review:new';
     const stopped = window.hunkyard.shared.isServerStopped();
     textarea.disabled = reviewChatSubmitting || stopped;
     if (stopped) textarea.placeholder = 'Session complete';
@@ -7134,7 +7134,7 @@
 
     const chevron = document.createElement('span');
     chevron.className = 'comments-panel-file-chevron';
-    chevron.textContent = '\u25BC';
+    chevron.innerHTML = ICON_CHEVRON;
     chevron.setAttribute('aria-hidden', 'true');
     groupName.appendChild(chevron);
 

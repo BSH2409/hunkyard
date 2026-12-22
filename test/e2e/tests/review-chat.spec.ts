@@ -102,7 +102,7 @@ test('agents must be explicitly invited before a group request', async ({ page, 
   await expect(codex).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.review-chat-heading')).toContainText('You · Claude · Codex');
   await expect(page.locator('.review-chat-composer-actions')).toContainText('Send to Claude + Codex');
-  const composer = page.getByRole('textbox', { name: 'Message the review room', exact: true });
+  const composer = page.getByRole('textbox', { name: 'Message the review conversation', exact: true });
   await composer.fill('@Claude can you explain this?');
   await expect(page.locator('.review-chat-composer-actions')).toContainText('Send to Claude');
   await expect(page.locator('.review-chat-composer-actions')).not.toContainText('Codex');
@@ -141,7 +141,7 @@ test('both agents appear on the left and unread replies badge the launcher', asy
   const received = await page.locator('.review-chat-row--received .review-chat-message').first().boundingBox();
   expect(sent!.x).toBeGreaterThan(received!.x);
   await expect(page.locator('#reviewChatUnread')).toBeHidden();
-  const composer = page.getByRole('textbox', { name: 'Message the review room', exact: true });
+  const composer = page.getByRole('textbox', { name: 'Message the review conversation', exact: true });
   await composer.fill('Draft while agents reply');
   replyFromAgent('Claude', 'A follow-up while you type');
   await expect(page.locator('.review-chat-row--received')).toHaveCount(3);
