@@ -391,6 +391,9 @@ func (s *Session) watchGit(stop <-chan struct{}) { //nolint:gocyclo // one loop 
 			s.mu.RLock()
 			root := s.RepoRoot
 			s.mu.RUnlock()
+			// Taken before the probe, so a commit seen by a load that ends in
+			// between is not older than the probe it is compared with.
+			loaded := s.takeLoadedTree()
 			// HEAD and the index only: a base change is not a working-tree change.
 			probe := snapshotKey(vc, root, "")
 			key := probe.String()
@@ -401,7 +404,7 @@ func (s *Session) watchGit(stop <-chan struct{}) { //nolint:gocyclo // one loop 
 			// the fingerprint.
 			headMoved := lastHead != "" && probe.head != lastHead
 			lastKey, lastHead = key, probe.head
-			if loaded := s.takeLoadedTree(); loaded != nil {
+			if loaded != nil {
 				lastFP, haveBaseline = loaded.fingerprint, true
 				headMoved = loaded.head != probe.head
 				lastWalk = time.Time{}
@@ -446,6 +449,7 @@ func (s *Session) watchGit(stop <-chan struct{}) { //nolint:gocyclo // one loop 
 		case <-s.roundComplete:
 			s.handleRoundCompleteGit()
 			s.invalidateWorkingTreeSnapshot()
+			s.takeLoadedTree() // the round read a newer tree
 			lastKey, wasWaiting, haveBaseline = "", false, false
 		}
 	}

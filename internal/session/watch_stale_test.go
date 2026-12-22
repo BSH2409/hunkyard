@@ -39,13 +39,18 @@ func waitWatchTicks(t *testing.T, s *Session, n int64) {
 
 func watchedReview(t *testing.T, slowWalk time.Duration) (*Session, string, chan SSEEvent) {
 	t.Helper()
+	return watchedReviewWithPoll(t, 50*time.Millisecond, slowWalk)
+}
+
+func watchedReviewWithPoll(t *testing.T, poll, slowWalk time.Duration) (*Session, string, chan SSEEvent) {
+	t.Helper()
 	dir := newBudgetRepo(t, 25, 2)
 	sess, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	sess.ReviewDir = t.TempDir() // the default is inside the watched repository
-	sess.pollInterval = 50 * time.Millisecond
+	sess.pollInterval = poll
 	sess.slowWalkInterval = slowWalk
 	sess.InitTestChannels()
 	events := sess.Subscribe()
@@ -139,12 +144,14 @@ func TestIndexRewriteAloneDoesNotMarkReviewStale(t *testing.T) {
 	}
 }
 
+// treeLoads are the ways a review reloads the working tree.
+var treeLoads = map[string]func(*Session) error{
+	"refresh":      (*Session).RefreshWorkingTree,
+	"focus switch": func(s *Session) error { return s.SetFocus(Focus{Kind: FocusWorkingTree}) },
+}
+
 func TestLoadingTheWorkingTreeIsNotReportedAsAnUpdate(t *testing.T) {
-	loads := map[string]func(*Session) error{
-		"refresh":      (*Session).RefreshWorkingTree,
-		"focus switch": func(s *Session) error { return s.SetFocus(Focus{Kind: FocusWorkingTree}) },
-	}
-	for name, load := range loads {
+	for name, load := range treeLoads {
 		t.Run(name, func(t *testing.T) {
 			sess, dir, events := watchedReview(t, 100*time.Millisecond)
 			waitWatchTicks(t, sess, 2)
@@ -167,15 +174,75 @@ func TestLoadingTheWorkingTreeIsNotReportedAsAnUpdate(t *testing.T) {
 	}
 }
 
+// editDuringLoad writes a file while the review computes its merge base, which
+// every load does before it reads the changed files.
+type editDuringLoad struct {
+	vcs.VCS
+	edit func()
+}
+
+func (v *editDuringLoad) MergeBase(base string) (string, error) {
+	if edit := v.edit; edit != nil {
+		v.edit = nil
+		edit()
+	}
+	return v.VCS.MergeBase(base)
+}
+
 func TestAChangeDuringTheLoadIsReported(t *testing.T) {
-	sess, dir, events := watchedReview(t, time.Hour)
-	waitWatchTicks(t, sess, 2)
-	loaded := sess.readTree(sess.VCS)
-	writeFile(t, filepath.Join(dir, "newpkg", "during.go"), "package p\n")
+	for name, load := range treeLoads {
+		t.Run(name, func(t *testing.T) {
+			sess, dir, events := watchedReview(t, time.Hour)
+			waitWatchTicks(t, sess, 2)
+			vc := &editDuringLoad{VCS: sess.VCS, edit: func() {
+				writeFile(t, filepath.Join(dir, "newpkg", "during.go"), "package p\n")
+			}}
+			sess.mu.Lock()
+			sess.VCS = vc
+			sess.mu.Unlock()
+			if err := load(sess); err != nil {
+				t.Fatal(err)
+			}
+			if vc.edit != nil {
+				t.Fatal("precondition: the load did not compute a merge base")
+			}
+			if !waitForEvent(events, "review-stale", 3*time.Second) {
+				t.Fatal("a change made while the review was loading was not reported")
+			}
+		})
+	}
+}
+
+func TestARoundReplacesAnEarlierLoad(t *testing.T) {
+	// Without ticks, only the round can take the reading.
+	sess, _, _ := watchedReviewWithPoll(t, time.Hour, time.Hour)
+	if err := sess.RefreshWorkingTree(); err != nil {
+		t.Fatal(err)
+	}
+	pending := func() bool {
+		sess.mu.RLock()
+		defer sess.mu.RUnlock()
+		return sess.loadedTree != nil
+	}
+	if !pending() {
+		t.Fatal("precondition: the refresh recorded no reading")
+	}
+	sess.SignalRoundComplete()
+	deadline := time.Now().Add(5 * time.Second)
+	for pending() {
+		if time.Now().After(deadline) {
+			t.Fatal("the reading from before the round is still the next baseline")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestFileReviewsRecordNoLoadedTree(t *testing.T) {
+	sess, _, _ := watchedReview(t, time.Hour)
 	sess.mu.Lock()
-	sess.setLoadedTreeLocked(loaded)
+	sess.Mode = "files"
 	sess.mu.Unlock()
-	if !waitForEvent(events, "review-stale", 3*time.Second) {
-		t.Fatal("a change made while the review was loading was not reported")
+	if sess.readTree(sess.VCS) != nil {
+		t.Fatal("a file review recorded a tree that no watcher takes")
 	}
 }

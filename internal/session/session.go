@@ -2596,16 +2596,16 @@ type treeReading struct {
 	head        string
 }
 
-// readTree reads the tree for a load, or returns nil without a VCS. Take it
-// before reading any file, so a change made during the load still differs
-// from it.
+// readTree reads the tree for a load, or returns nil outside git mode, where
+// no watcher compares trees. Take it before reading any file, so a change made
+// during the load still differs from it.
 func (s *Session) readTree(vc vcs.VCS) *treeReading {
-	if vc == nil {
+	s.mu.RLock()
+	mode, root := s.Mode, s.RepoRoot
+	s.mu.RUnlock()
+	if vc == nil || mode != "git" {
 		return nil
 	}
-	s.mu.RLock()
-	root := s.RepoRoot
-	s.mu.RUnlock()
 	return &treeReading{fingerprint: vc.WorkingTreeFingerprint(), head: snapshotKey(vc, root, "").head}
 }
 
