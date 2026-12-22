@@ -2815,6 +2815,9 @@ func (s *Session) restoreOrphanedComments() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.appendOrphanedFiles(cj.Files)
+	if s.lastWritten != nil {
+		s.lastWritten = s.lastWritten.withLoaded(cj.Files)
+	}
 }
 
 // appendOrphanedFiles merges comments onto matching FileEntry objects and creates

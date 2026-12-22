@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"testing"
 	"time"
 )
@@ -182,5 +183,34 @@ func TestACommentLoadedForARoundStaysDeletedOutside(t *testing.T) {
 	}
 	if got := readDisk(t, s).ReviewComments; len(got) != 0 {
 		t.Errorf("review comments = %+v, want none", got)
+	}
+}
+
+func TestACommentRestoredForARoundStaysDeletedOutside(t *testing.T) {
+	s, _ := writtenReview(t)
+	s.loadResolvedComments()
+	path := s.Files[0].Path
+	setComments := func(change func([]Comment) []Comment) {
+		cliEdit(t, s, func(cj *HunkyardJSON) {
+			f := cj.Files[path]
+			f.Comments = change(f.Comments)
+			cj.Files[path] = f
+		})
+	}
+	isAgents := func(c Comment) bool { return c.ID == "c_agent" }
+	setComments(func(c []Comment) []Comment {
+		return append(c, Comment{ID: "c_agent", StartLine: 1, EndLine: 1, Body: "from the agent"})
+	})
+	s.restoreOrphanedComments()
+	setComments(func(c []Comment) []Comment { return slices.DeleteFunc(c, isAgents) })
+	later := time.Now().Add(4 * time.Second)
+	if err := os.Chtimes(ReviewPathsFor(s.hunkyardJSONPath()).Review, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SyncWriteFiles(); err != nil {
+		t.Fatal(err)
+	}
+	if got := readDisk(t, s).Files[path].Comments; slices.ContainsFunc(got, isAgents) {
+		t.Errorf("comments = %+v, want the deleted one gone", got)
 	}
 }

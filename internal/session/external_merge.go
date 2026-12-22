@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"reflect"
 	"slices"
@@ -31,6 +32,22 @@ func newWrittenState(cj HunkyardJSON) *writtenState {
 	}
 	add(cj.ReviewComments)
 	return w
+}
+
+// withLoaded returns the state extended by the comments of files it does not
+// know yet, for comments that were loaded without the rest of the review.
+func (w *writtenState) withLoaded(files map[string]HunkyardJSONFile) *writtenState {
+	extended := newWrittenState(HunkyardJSON{Files: files})
+	for id, c := range extended.comments {
+		if _, known := w.comments[id]; known {
+			for _, r := range c.Replies {
+				delete(extended.replies, r.ID)
+			}
+		}
+	}
+	maps.Copy(extended.comments, w.comments)
+	maps.Copy(extended.replies, w.replies)
+	return extended
 }
 
 // deepCopyComments copies comments as review.json stores them, so later
