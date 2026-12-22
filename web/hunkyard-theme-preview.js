@@ -65,7 +65,7 @@
     return '<div class="comment-card' + (resolved ? ' resolved-card' : '') + '"><div class="comment-header"><div class="comment-header-left">' +
       '<button class="comment-collapse-btn" aria-label="Collapse comment">' + ICON_CHEVRON + '</button>' +
       '<span class="comment-author-badge author-color-' + color + '">@' + author + '</span>' +
-      '<span class="comment-round-badge round-current">R1</span><span class="comment-time">1:47 PM</span></div>' +
+      '<span class="comment-round-badge">R1</span><span class="comment-time">1:47 PM</span></div>' +
       '<div class="comment-actions"><button class="resolve-btn" aria-label="Resolve thread">' + ICON_CHECK + '<span>Resolve</span></button>' +
       '<button aria-label="Edit">' + ICON_EDIT + '</button><button class="delete-btn" aria-label="Delete">' + ICON_DELETE + '</button></div></div>' +
       '<div class="comment-body">' + body + '</div>' +

@@ -141,10 +141,12 @@
     if (comment.review_round >= 1) {
       var roundBadge = document.createElement('span');
       var currentRound = getReviewRound();
-      var rc = comment.review_round === currentRound ? ' round-current'
-        : comment.review_round === currentRound - 1 ? ' round-latest' : '';
-      roundBadge.className = 'comment-round-badge' + rc;
-      roundBadge.textContent = 'R' + comment.review_round;
+      var earlier = comment.review_round < currentRound;
+      roundBadge.className = 'comment-round-badge' + (earlier ? ' comment-round-badge--earlier' : '');
+      roundBadge.textContent = earlier ? 'From round ' + comment.review_round : 'R' + comment.review_round;
+      roundBadge.title = earlier
+        ? 'Written in round ' + comment.review_round + ' and carried into this one'
+        : 'Written in this round';
       headerLeft.appendChild(roundBadge);
     }
     if (opts.showLineRef && comment.scope !== 'file') {

@@ -11,6 +11,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/feedback"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -552,6 +553,9 @@ type Session struct {
 	// writes from resurrecting already-completed operations.
 	pendingRemoteDeletes     []RemoteRef
 	lastLoadedPendingDeletes map[RemoteRef]struct{}
+
+	deletedRecords            []deletedRecord
+	onDeletedCommentForgotten func(Comment)
 
 	mu          sync.RWMutex
 	subscribers map[chan SSEEvent]struct{}
@@ -1515,6 +1519,7 @@ func (s *Session) DeleteReviewComment(id string) bool {
 	defer s.mu.Unlock()
 	for i, c := range s.reviewComments {
 		if c.ID == id {
+			s.deletedRecords = append(s.deletedRecords, deletedRecord{commentID: id, comment: c, index: i})
 			s.reviewComments = append(s.reviewComments[:i], s.reviewComments[i+1:]...)
 			s.scheduleWrite()
 			return true
@@ -1629,6 +1634,7 @@ func (s *Session) DeleteReviewCommentReply(commentID, replyID string) bool {
 		if c.ID == commentID {
 			for j, r := range c.Replies {
 				if r.ID == replyID {
+					s.deletedRecords = append(s.deletedRecords, deletedRecord{commentID: commentID, replyID: replyID, reply: r, index: j})
 					s.reviewComments[i].Replies = append(s.reviewComments[i].Replies[:j], s.reviewComments[i].Replies[j+1:]...)
 					s.reviewComments[i].UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 					s.scheduleWrite()
@@ -1773,27 +1779,24 @@ func (s *Session) DeleteComment(filePath, id string) bool {
 		return false
 	}
 	c := f.Comments[i]
-	if c.GitHubID != 0 {
-		s.appendPendingRemoteDelete(RemoteRef{Forge: remoteForgeGitHub, ChangeNumber: s.Focus.ChangeNumber, CommentID: c.GitHubID})
-	}
+	s.deletedRecords = append(s.deletedRecords, deletedRecord{
+		filePath: f.Path, commentID: id, comment: c, index: i,
+		queuedRemoteDelete: s.appendPendingRemoteDelete(RemoteRef{Forge: remoteForgeGitHub, ChangeNumber: s.Focus.ChangeNumber, CommentID: c.GitHubID}),
+	})
 	f.Comments = append(f.Comments[:i], f.Comments[i+1:]...)
 	s.trackDeletedComment(f.Path, id)
 	s.scheduleWrite()
 	return true
 }
 
-// appendPendingRemoteDelete queues a provider comment without duplicates.
-// Caller must hold s.mu.
-func (s *Session) appendPendingRemoteDelete(ref RemoteRef) {
-	if ref.CommentID == 0 || ref.Forge == "" {
-		return
-	}
-	for _, existing := range s.pendingRemoteDeletes {
-		if existing == ref {
-			return
-		}
+// appendPendingRemoteDelete queues a provider comment without duplicates and
+// returns what it queued, or a zero ref. Caller must hold s.mu.
+func (s *Session) appendPendingRemoteDelete(ref RemoteRef) RemoteRef {
+	if ref.CommentID == 0 || ref.Forge == "" || slices.Contains(s.pendingRemoteDeletes, ref) {
+		return RemoteRef{}
 	}
 	s.pendingRemoteDeletes = append(s.pendingRemoteDeletes, ref)
+	return ref
 }
 
 // trackDeletedComment records a file comment ID as deleted so the merge logic
@@ -1902,9 +1905,10 @@ func (s *Session) DeleteReply(filePath, commentID, replyID string) bool {
 	}
 	for j, r := range f.Comments[i].Replies {
 		if r.ID == replyID {
-			if r.GitHubID != 0 {
-				s.appendPendingRemoteDelete(RemoteRef{Forge: remoteForgeGitHub, ChangeNumber: s.Focus.ChangeNumber, CommentID: r.GitHubID})
-			}
+			s.deletedRecords = append(s.deletedRecords, deletedRecord{
+				filePath: f.Path, commentID: commentID, replyID: replyID, reply: r, index: j,
+				queuedRemoteDelete: s.appendPendingRemoteDelete(RemoteRef{Forge: remoteForgeGitHub, ChangeNumber: s.Focus.ChangeNumber, CommentID: r.GitHubID}),
+			})
 			f.Comments[i].Replies = append(f.Comments[i].Replies[:j], f.Comments[i].Replies[j+1:]...)
 			f.Comments[i].UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 			s.scheduleWrite()
@@ -2336,6 +2340,7 @@ func (s *Session) SignalRoundComplete() {
 			s.addPendingCommentsToChangedFile()
 		}
 	}
+	s.ForgetDeletedComments()
 	s.mu.Lock()
 	if s.writeTimer != nil {
 		s.writeTimer.Stop()
@@ -2362,6 +2367,7 @@ func (s *Session) SignalRoundComplete() {
 // It also removes the review file entry from s.Files and deletes the review file from disk
 // (centralized storage under ~/.hunkyard/reviews/).
 func (s *Session) ClearAllComments() {
+	s.ForgetDeletedComments()
 	// Hold writeMu for the duration so any in-flight debounced write must
 	// finish (and observe the new writeGen) before we proceed. Without this,
 	// a WriteFiles() call that passed the gen check a moment ago could

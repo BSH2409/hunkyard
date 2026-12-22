@@ -151,7 +151,7 @@ type Server struct {
 func NewServer(session *Session, frontendFS embed.FS, author string, currentVersion string, port int, agentCmd string) (*Server, error) {
 	s := &Server{assets: frontendFS, author: author, agentCmd: agentCmd, currentVersion: currentVersion, installationSource: buildinfo.InstallSource(), port: port, prList: &PRListCache{}, codeFontDiscovery: discoverCodeFontFamilies}
 	if session != nil {
-		s.session.Store(session)
+		s.storeSession(session)
 	}
 
 	mux := http.NewServeMux()
@@ -501,8 +501,15 @@ func (s *Server) SetSession(session *Session) {
 	if session != nil {
 		session.MarkSessionStarted()
 	}
-	s.session.Store(session)
+	s.storeSession(session)
 	s.recordSessionStart(session)
+}
+
+func (s *Server) storeSession(session *Session) {
+	if session != nil {
+		session.SetOnDeletedCommentForgotten(s.removePinAttachments)
+	}
+	s.session.Store(session)
 }
 
 // SetPRInfo updates the PR metadata after the session is already ready.
@@ -1363,38 +1370,29 @@ func normalizeCommentSide(s string) string {
 // DELETE     /api/comment/{id}/replies/{rid}?path=server.go
 // commentRoute holds the parsed components of a comment-by-ID URL path.
 type commentRoute struct {
-	kind string // "reply", "resolve", or "comment"
+	kind string // "comment", "reply", "resolve", "restore", ...
 	id   string // the comment ID
 	sub  string // for replies: the reply ID (may be empty for POST)
 }
 
 // routeCommentByID parses a URL suffix like "c5", "c5/replies", "c5/replies/r2",
-// or "c5/resolve" and returns the route components. Returns false if the suffix is empty.
+// "c5/resolve" or "c5/replies/r2/restore" and returns the route components.
+// Returns false if the suffix is empty.
 func routeCommentByID(trimmed string) (commentRoute, bool) {
 	if trimmed == "" {
 		return commentRoute{}, false
 	}
 	if parts := strings.SplitN(trimmed, "/replies", 2); len(parts) == 2 {
-		return commentRoute{
-			kind: "reply",
-			id:   parts[0],
-			sub:  strings.TrimPrefix(parts[1], "/"),
-		}, true
+		sub := strings.TrimPrefix(parts[1], "/")
+		if replyID, ok := strings.CutSuffix(sub, "/restore"); ok && replyID != "" {
+			return commentRoute{kind: "reply-restore", id: parts[0], sub: replyID}, true
+		}
+		return commentRoute{kind: "reply", id: parts[0], sub: sub}, true
 	}
-	if parts := strings.SplitN(trimmed, "/resolve", 2); len(parts) == 2 && parts[1] == "" {
-		return commentRoute{kind: "resolve", id: parts[0]}, true
-	}
-	if id, ok := strings.CutSuffix(trimmed, "/verdict"); ok && id != "" {
-		return commentRoute{kind: "verdict", id: id}, true
-	}
-	if id, ok := strings.CutSuffix(trimmed, "/targets"); ok && id != "" {
-		return commentRoute{kind: "targets", id: id}, true
-	}
-	if id, ok := strings.CutSuffix(trimmed, "/captures"); ok && id != "" {
-		return commentRoute{kind: "captures", id: id}, true
-	}
-	if id, ok := strings.CutSuffix(trimmed, "/source"); ok && id != "" {
-		return commentRoute{kind: "source", id: id}, true
+	for _, action := range []string{"resolve", "restore", "verdict", "targets", "captures", "source"} {
+		if id, ok := strings.CutSuffix(trimmed, "/"+action); ok && id != "" {
+			return commentRoute{kind: action, id: id}, true
+		}
 	}
 	return commentRoute{kind: "comment", id: trimmed}, true
 }
@@ -1415,6 +1413,10 @@ func (s *Server) handleCommentByID(w http.ResponseWriter, r *http.Request) {
 	switch route.kind {
 	case "reply":
 		s.handleReplyRoute(w, r, path, route.id, route.sub)
+	case "restore":
+		s.handleRestore(w, r, func(sess *Session) (any, bool) { return sess.RestoreComment(route.id) })
+	case "reply-restore":
+		s.handleRestore(w, r, func(sess *Session) (any, bool) { return sess.RestoreReply(route.id, route.sub) })
 	case "resolve":
 		s.handleFileCommentResolve(w, r, path, route.id)
 	case "verdict":
@@ -1428,6 +1430,22 @@ func (s *Server) handleCommentByID(w http.ResponseWriter, r *http.Request) {
 	case "comment":
 		s.handleFileCommentUpdate(w, r, path, route.id)
 	}
+}
+
+// handleRestore handles POST .../restore, which undoes a delete.
+func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request, restore func(*Session) (any, bool)) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	sess := s.session.Load()
+	restored, ok := restore(sess)
+	if !ok {
+		http.Error(w, "Nothing to restore", http.StatusNotFound)
+		return
+	}
+	sess.Notify(SSEEvent{Type: "comments-changed"})
+	writeJSON(w, restored)
 }
 
 // handleFileCommentResolve handles PUT /api/comment/{id}/resolve?path=X.
@@ -1537,15 +1555,11 @@ func (s *Server) handleFileCommentUpdate(w http.ResponseWriter, r *http.Request,
 
 	case http.MethodDelete:
 		sess := s.session.Load()
-		deleted, _, _ := sess.FindCommentByID(id, path)
 		// Replies cascade automatically because they're nested inside the
 		// parent Comment struct.
 		if !sess.DeleteComment(path, id) {
 			http.Error(w, "Comment not found", http.StatusNotFound)
 			return
-		}
-		for _, shot := range deleted.PinShots() {
-			s.removeAttachment(shot.File)
 		}
 		// Fan out to SSE so other tabs (and the originating tab's review
 		// panel) drop the deleted comment without waiting for the watcher's
@@ -1795,6 +1809,10 @@ func (s *Server) handleReviewCommentByID(w http.ResponseWriter, r *http.Request)
 	switch route.kind {
 	case "reply":
 		s.handleReviewCommentReplyRoute(w, r, route.id, route.sub)
+	case "restore":
+		s.handleRestore(w, r, func(sess *Session) (any, bool) { return sess.RestoreReviewComment(route.id) })
+	case "reply-restore":
+		s.handleRestore(w, r, func(sess *Session) (any, bool) { return sess.RestoreReviewCommentReply(route.id, route.sub) })
 	case "resolve":
 		s.handleReviewCommentResolve(w, r, route.id)
 	case "comment":

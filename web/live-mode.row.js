@@ -193,6 +193,8 @@
     });
     save.dataset.pathname = options.pathname || '';
 
+    if (shared && shared.disableWhileEmpty) shared.disableWhileEmpty(ta, [save]);
+
     actions.appendChild(cancel);
     actions.appendChild(save);
     wrap.appendChild(ta);
