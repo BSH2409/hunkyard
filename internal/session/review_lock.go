@@ -3,9 +3,7 @@ package session
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -33,14 +31,15 @@ func WithReviewLock(identity string, fn func() error) error {
 }
 
 // lockReviewFolder locks review.lock inside an existing review folder, or
-// returns nil when there is no folder yet. A daemon started by an earlier
-// release takes only this lock, and keeps running through an update.
+// returns nil when there is no folder yet or the review is still one file in
+// the old format. A daemon started by an earlier release takes only this lock,
+// and keeps running through an update.
 func lockReviewFolder(identity string) (*os.File, error) {
 	folder := filepath.Dir(ReviewPathsFor(identity).Review)
-	f, err := os.OpenFile(filepath.Join(folder, "review.lock"), os.O_CREATE|os.O_RDWR, 0o600)
-	if errors.Is(err, fs.ErrNotExist) {
+	if !isDir(folder) {
 		return nil, nil
 	}
+	f, err := os.OpenFile(filepath.Join(folder, "review.lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -98,4 +97,9 @@ func reviewLockPath(identity string) (string, error) {
 	}
 	sum := sha256.Sum256([]byte(filepath.Join(parent, filepath.Base(identity))))
 	return filepath.Join(locks, hex.EncodeToString(sum[:])[:12]+".lock"), nil
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
