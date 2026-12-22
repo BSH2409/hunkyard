@@ -841,8 +841,16 @@
    Pierre's diffs; the themes are the light/dark palette pair from settings.
    Dark is the default (also for data-theme="dark"), like the variables
    above. */
-.hunkyard-code span[style] { color: var(--diffs-token-dark); }
-@media (prefers-color-scheme: light) {
-  html:not([data-theme]) .hunkyard-code span[style] { color: var(--diffs-token-light); }
+/* Tinted rows lower --hunkyard-code-token-strength to keep tokens readable. */
+.hunkyard-code span[style] {
+  --hunkyard-code-token: var(--diffs-token-dark);
+  color: color-mix(in srgb, var(--hunkyard-code-token) var(--hunkyard-code-token-strength, 100%), var(--hunkyard-editor-fg));
 }
-[data-theme="light"] .hunkyard-code span[style] { color: var(--diffs-token-light); }
+@media (prefers-color-scheme: light) {
+  html:not([data-theme]) .hunkyard-code span[style] {
+    --hunkyard-code-token: var(--diffs-token-light);
+  }
+}
+[data-theme="light"] .hunkyard-code span[style] {
+  --hunkyard-code-token: var(--diffs-token-light);
+}

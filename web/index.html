@@ -58,7 +58,7 @@
           <span class="stack-chip-label" id="stackChipLabel">Stack</span>
           <span class="stack-chip-chevron" aria-hidden="true">&#x25BE;</span>
         </button>
-        <button class="stack-chip-exit" id="stackChipExit" type="button" title="Exit to working tree" aria-label="Exit to working tree">&#x2715;</button>
+        <button class="stack-chip-exit" id="stackChipExit" type="button" title="Exit to working tree" aria-label="Exit to working tree"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
         <div class="stack-popover" id="stackPopover" role="menu" aria-label="Stack navigation"></div>
       </div>
       <button class="resume-pr-pill" id="resumePrPill" type="button" style="display:none" aria-label="Resume previous range view"></button>
@@ -90,7 +90,7 @@
         </svg>
       </button>
     </div>
-    <button class="btn btn-sm" id="diffToggle" style="display:none">Toggle Diff</button>
+    <button class="btn btn-sm" id="diffToggle" style="display:none" aria-pressed="false">Toggle Diff</button>
     <a class="theme-toggle" id="inboxLink" href="/inbox" target="_blank" rel="noopener" title="Review inbox: every review on this machine" aria-label="Review inbox">
       <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2.8 2.06A1.75 1.75 0 0 1 4.41 1h7.18c.7 0 1.333.417 1.61 1.06l2.74 6.395c.04.093.06.194.06.295v4.5A1.75 1.75 0 0 1 14.25 15H1.75A1.75 1.75 0 0 1 0 13.25v-4.5c0-.101.02-.202.06-.295Zm1.61.44a.25.25 0 0 0-.23.152L1.887 8H4.75a.75.75 0 0 1 .6.3L6.625 10h2.75l1.275-1.7a.75.75 0 0 1 .6-.3h2.863L11.82 2.652a.25.25 0 0 0-.23-.152Zm10.09 7h-2.875l-1.275 1.7a.75.75 0 0 1-.6.3h-3.5a.75.75 0 0 1-.6-.3L4.375 9.5H1.5v3.75c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25Z"/></svg>
     </a>
@@ -106,8 +106,8 @@
 
 <div id="toc" class="toc toc-hidden">
   <div class="toc-header">
-    <span>Contents</span>
-    <button class="toc-close" title="Close table of contents" aria-label="Close table of contents">&#x2715;</button>
+    <span class="section-label">Contents</span>
+    <button type="button" class="icon-btn toc-close" title="Close table of contents" aria-label="Close table of contents"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
   </div>
   <ul class="toc-list"></ul>
 </div>
@@ -323,7 +323,7 @@
     <span class="diagram-overlay-zoom" id="diagramZoomLabel" aria-live="polite">100%</span>
     <button class="btn btn-sm" id="diagramZoomIn" aria-label="Zoom in" title="Zoom in">+</button>
     <button class="btn btn-sm" id="diagramZoomReset" aria-label="Reset view" title="Reset view">Reset</button>
-    <button class="btn btn-sm" id="diagramOverlayClose" aria-label="Close fullscreen view" title="Close (Esc)">&times;</button>
+    <button type="button" class="icon-btn" id="diagramOverlayClose" aria-label="Close fullscreen view" title="Close (Esc)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
   </div>
   <div class="diagram-overlay-viewport" id="diagramOverlayViewport">
     <div class="diagram-overlay-canvas" id="diagramOverlayCanvas"></div>
