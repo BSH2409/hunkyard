@@ -3,8 +3,8 @@
   "files": [
     {
       "path": "web/snapdom.min.js",
-      "gzipBytes": 125000,
-      "note": "SnapDOM 3.7.6 for pin screenshots; injected only into live/preview frames"
+      "gzipBytes": 145000,
+      "note": "SnapDOM 3.10.1 for pin screenshots; injected only into live/preview frames"
     },
     {
       "path": "web/mermaid.min.js",
