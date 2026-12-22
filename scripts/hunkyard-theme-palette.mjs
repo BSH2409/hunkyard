@@ -30,11 +30,12 @@ export function themePalette(theme) {
     red: hueRole(pick(['terminal.ansiRed', 'editorError.foreground'], '#d73a49')),
     green: hueRole(pick(['terminal.ansiGreen', 'editorGutter.addedBackground'], '#22863a')),
     yellow: hueRole(pick(['terminal.ansiYellow', 'editorWarning.foreground'], '#b08800')),
-    orange: hueRole(pick(['editorGutter.modifiedBackground'], '#d18616')),
     purple: hueRole(pick(['terminal.ansiMagenta'], '#8957e5')),
     blue: hueRole(pick(['terminal.ansiBlue'], '#0969da')),
     cyan: hueRole(pick(['terminal.ansiCyan'], '#1b7c83')),
   };
+  hues.orange = orangeRole(['terminal.ansiBrightYellow', 'editorWarning.foreground', 'editorGutter.modifiedBackground']
+    .map(key => color(colors[key], bg)).filter(Boolean), hues.yellow, backgrounds, fg);
   return {
     id: theme.name, type: theme.type, displayName: theme.displayName || theme.name,
     colors: {
@@ -84,6 +85,24 @@ function authorColors(hues, backgrounds, fg) {
     out['author-' + i] = value;
   });
   return out;
+}
+
+// Orange marks modified, outdated and drifted content. Many themes paint the
+// keys that would supply it blue or teal, so a candidate counts only when it is
+// still orange, and apart from the theme's yellow, once made readable.
+const ORANGE_HUES = [35, 75];
+function orangeRole(candidates, yellow, backgrounds, fg) {
+  const looksOrange = value => {
+    const hue = oklch(value)[2];
+    return hue >= ORANGE_HUES[0] && hue <= ORANGE_HUES[1] && distance(value, yellow) >= 0.05;
+  };
+  const [lightness, chroma] = oklch(readableHue('#d18616', backgrounds, fg));
+  const shifted = [0, 0.08, -0.08].flatMap(step => [50, 40].map(hue => fromOklch(lightness + step, Math.max(chroma, 0.13), hue)));
+  for (const candidate of [...candidates, '#d18616', ...shifted]) {
+    const value = readableHue(candidate, backgrounds, fg);
+    if (looksOrange(value)) return value;
+  }
+  return readableHue('#d18616', backgrounds, fg);
 }
 
 // Status and tag colours: keep the theme's hue and colourfulness and move

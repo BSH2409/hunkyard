@@ -41,10 +41,10 @@
   <main class="theme-preview-main">
     <div class="theme-preview-bar">
       <div>
-        <div class="theme-preview-name" id="themeName"></div>
+        <div class="theme-preview-name" id="themeName"><span class="spinner" aria-hidden="true"></span> Loading themes…</div>
         <div class="theme-preview-status" id="themeStatus" aria-live="polite"></div>
       </div>
-      <button class="btn btn-primary" id="useTheme"></button>
+      <button class="btn btn-primary" id="useTheme" hidden></button>
     </div>
     <div id="themeSamples" inert></div>
   </main>
@@ -54,7 +54,7 @@
   <div class="settings-dialog">
     <div class="settings-tabs" role="tablist" aria-label="Settings sections">
       <button class="settings-tab active" data-tab="settings" role="tab" aria-selected="true" aria-controls="settingsPane" id="tab-settings">Settings</button>
-      <button class="settings-tab-close" id="settingsClose" aria-label="Close">&times;</button>
+      <button class="icon-btn icon-btn--md settings-tab-close" id="settingsClose" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </div>
     <div class="settings-content">
       <div class="settings-pane active" data-pane="settings" id="settingsPane" role="tabpanel" aria-labelledby="tab-settings"></div>

@@ -331,11 +331,6 @@
 .hunkyard-mode-live {
   --hunkyard-live-flash-bg: color-mix(in srgb, var(--hunkyard-red) 12%, var(--hunkyard-bg-card, var(--hunkyard-editor-bg-elevated)));
 }
-[data-theme="light"] .hunkyard-mode-live,
-html[data-theme="light"] .hunkyard-mode-live {
-  --hunkyard-live-flash-bg: color-mix(in srgb, var(--hunkyard-red) 8%, #ffffff);
-}
-
 .hunkyard-live-context {
   display: flex;
   align-items: center;

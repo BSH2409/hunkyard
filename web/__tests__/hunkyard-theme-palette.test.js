@@ -3,6 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { pathToFileURL } = require('node:url');
+const fs = require('node:fs');
+const zlib = require('node:zlib');
 const path = require('node:path');
 const palette = require('../hunkyard-theme-palette.js');
 
@@ -195,4 +197,63 @@ test('apply selects explicit and system light/dark modes on a fake root', () => 
       assert.equal(root.values.get(`--hunkyard-palette-${role}`), value);
     }
   }
+});
+
+test('apply pins data-theme for an explicit theme and leaves system to the OS', () => {
+  const themes = [{ id: 'github-light-default', type: 'light', colors: {} }, { id: 'github-dark-default', type: 'dark', colors: {} }];
+  const root = { dataset: {}, style: { setProperty() {} } };
+  palette.apply({ theme: 'light' }, themes, root, false);
+  assert.equal(root.dataset.theme, 'light');
+  palette.apply({ theme: 'system' }, themes, root, false);
+  assert.equal('theme' in root.dataset, false);
+});
+
+function shippedPalettes() {
+  const source = zlib.gunzipSync(fs.readFileSync(path.join(__dirname, '../pierre/palettes.js.gz'))).toString();
+  const window = {};
+  new Function('window', source)(window);
+  return window.hunkyard.palettes;
+}
+
+test('primary button text reads at 4.5:1 in every shipped palette', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../hunkyard-palette.css'), 'utf8');
+  const declared = (selector, name) => {
+    const block = css.slice(css.indexOf(selector + ' {'));
+    return block.slice(0, block.indexOf('\n}')).match(new RegExp(name + ':\\s*([^;]+);'))?.[1];
+  };
+  assert.equal(declared(':root[data-hunkyard-palette]', '--hunkyard-fg-on-cta'), 'var(--hunkyard-palette-on-accent)');
+  assert.equal(declared(':root[data-hunkyard-palette]', '--hunkyard-brand-cta'), 'var(--hunkyard-palette-accent)');
+
+  const palettes = shippedPalettes();
+  assert.ok(palettes.length >= 65);
+  for (const { id, colors } of palettes) {
+    const selector = `:root[data-hunkyard-palette="${id}"]`;
+    const overridden = css.includes(selector + ' {') && declared(selector, '--hunkyard-brand-cta');
+    const button = overridden
+      ? { text: declared(selector, '--hunkyard-fg-on-cta'), fills: [overridden, declared(selector, '--hunkyard-brand-cta-hover')] }
+      : { text: colors['on-accent'], fills: [colors.accent, mixHex(colors.accent, colors.fg, 0.88)] };
+    // GitHub's own hover green is 4.0:1 with white.
+    for (const [i, fill] of button.fills.entries()) {
+      assert.ok(contrast(button.text, fill) >= (overridden && i ? 4 : 4.5), `${id} ${button.text} on ${fill}`);
+    }
+  }
+});
+
+test('orange stays orange and apart from yellow in every shipped palette', async () => {
+  const { oklch, distance } = require('../hunkyard-theme-boost.js');
+  for (const { id, colors } of shippedPalettes()) {
+    const hue = oklch(colors.orange)[2];
+    assert.ok(hue >= 25 && hue <= 75, `${id} orange ${colors.orange} has hue ${hue.toFixed(0)}`);
+    assert.ok(distance(colors.orange, colors.yellow) >= 0.04, `${id} orange ${colors.orange} looks like yellow ${colors.yellow}`);
+  }
+});
+
+test('the shipped palettes are what the generator produces', async () => {
+  const { bundledThemesInfo, bundledThemes, normalizeTheme } = await import('shiki');
+  const { themePalette } = await import(paletteModule);
+  const generated = await Promise.all(bundledThemesInfo.map(async info => {
+    const theme = normalizeTheme((await bundledThemes[info.id]()).default);
+    return themePalette({ ...theme, name: info.id, displayName: info.displayName });
+  }));
+  assert.deepEqual(shippedPalettes(), generated);
 });

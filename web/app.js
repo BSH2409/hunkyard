@@ -9111,6 +9111,10 @@
         settingsPanelOpen = true;
         settingsPanelTab = tab || 'settings';
         if (!cachedConfig) {
+          const panes = window.hunkyard.settingsPanes;
+          ['settingsPane', 'updatesPane', 'aboutPane'].forEach(function (id) {
+            panes.renderLoading(document.getElementById(id));
+          });
           fetch('/api/config').then(function (r) {
             if (!r.ok) throw new Error('Could not load configuration');
             return r.json();
@@ -9193,19 +9197,30 @@
       themePalettes: window.hunkyard.palettes,
       paletteDefaults: window.hunkyard.themePalette.pair(readSettings(), window.hunkyard.palettes),
       onRendererSettingChange: async function(key, value) {
-        setSetting(key, value);
-        if (key === 'lightPalette' || key === 'darkPalette' || key === 'boostContrast') {
-          applyHunkyardPalette();
-          const pool = await pierreWorkerPoolReady();
-          if (pool) await pool.setRenderOptions({ theme: pierreDisplayOptions().theme });
-          window.hunkyard.codeHighlight.configure({ pool: pierreWorkerPoolReady });
-          await reloadForScope();
-        } else {
-          const pool = await pierreWorkerPoolReady();
-          if (key === 'inlineDiff' && pool) await pool.setRenderOptions({ lineDiffType: pierreDisplayOptions().lineDiffType });
-          // Line numbers and long lines reach rendered markdown through CSS.
-          window.hunkyard.shared.applyDisplayAttributes();
-          renderPierreFiles();
+        const previous = readSettings()[key];
+        async function apply(setting) {
+          setSetting(key, setting);
+          if (key === 'lightPalette' || key === 'darkPalette' || key === 'boostContrast') {
+            applyHunkyardPalette();
+            const pool = await pierreWorkerPoolReady();
+            if (pool) await pool.setRenderOptions({ theme: pierreDisplayOptions().theme });
+            window.hunkyard.codeHighlight.configure({ pool: pierreWorkerPoolReady });
+            await reloadForScope();
+          } else {
+            const pool = await pierreWorkerPoolReady();
+            if (key === 'inlineDiff' && pool) await pool.setRenderOptions({ lineDiffType: pierreDisplayOptions().lineDiffType });
+            // Line numbers and long lines reach rendered markdown through CSS.
+            window.hunkyard.shared.applyDisplayAttributes();
+            renderPierreFiles();
+          }
+        }
+        try {
+          await apply(value);
+        } catch (err) {
+          await apply(previous).catch(function (restoreError) {
+            console.error('Could not restore display settings', restoreError);
+          });
+          throw err;
         }
       },
     };
@@ -9215,7 +9230,7 @@
     if (isGit) {
       hooks.getIgnoreWhitespace = function () { return ignoreWhitespace; };
       hooks.setIgnoreWhitespace = function (v) { ignoreWhitespace = !!v; setSetting('ignoreWhitespace', ignoreWhitespace); };
-      hooks.onIgnoreWhitespaceChange = function () { reloadForScope(); };
+      hooks.onIgnoreWhitespaceChange = function () { return reloadForScope(); };
     }
     shared.renderSettingsTab(pane, {
       mode: 'code-review',
