@@ -20,12 +20,18 @@ func TestOpeningAReviewRecoversAnInterruptedMigration(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(tmp, "review.json"), []byte(`{"branch":"main","files":{}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(identity+".json.snapshots.json", []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := readHunkyardJSONFromDisk(identity); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(identity, "review.json"))
 	if err != nil || string(data) != `{"branch":"main","files":{}}` {
 		t.Fatalf("review not recovered: %q %v", data, err)
+	}
+	if isMissing(ReviewPathsFor(identity).Snapshots) {
+		t.Error("the snapshots were left beside the review")
 	}
 }
 
@@ -125,7 +131,7 @@ func TestAReviewBeingMigratedIsNotTakenForMissing(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(tmp, "snapshots.json"), []byte(`{}`), 0o600); err != nil {
 				t.Error("the folder moved before the snapshots were in it")
 			}
-			if err := finishMigration(identity); err != nil {
+			if err := finishMigration(identity+".json", identity); err != nil {
 				t.Error(err)
 			}
 			releaseReviewLock(migration)

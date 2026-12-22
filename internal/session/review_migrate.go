@@ -101,7 +101,7 @@ func migrateToFolder(identity string) error {
 	case err == nil && !info.IsDir():
 		return migrateFlatToFolder(legacy, identity)
 	case os.IsNotExist(err):
-		return finishMigration(identity)
+		return finishMigration(legacy, identity)
 	default:
 		return fmt.Errorf("stat legacy review identity: %w", err)
 	}
@@ -159,21 +159,21 @@ func migrateFlatToFolder(flatPath, identity string) error {
 		return fmt.Errorf("moving review file into folder: %w", err)
 	}
 
+	return finishMigration(flatPath, identity)
+}
+
+// finishMigration moves the temp folder into place if it holds the review,
+// together with the snapshots stored beside the flat file.
+func finishMigration(flatPath, identity string) error {
+	tmp := identity + migrateTmpSuffix
+	if isMissing(filepath.Join(tmp, "review.json")) {
+		return nil
+	}
 	flatSidecar := flatPath + ".snapshots.json"
 	if _, err := os.Stat(flatSidecar); err == nil {
 		if err := os.Rename(flatSidecar, filepath.Join(tmp, "snapshots.json")); err != nil {
 			fmt.Fprintf(os.Stderr, "hunkyard: warning: could not move snapshot sidecar during migration: %v\n", err)
 		}
-	}
-
-	return finishMigration(identity)
-}
-
-// finishMigration moves the temp folder into place if it holds the review.
-func finishMigration(identity string) error {
-	tmp := identity + migrateTmpSuffix
-	if isMissing(filepath.Join(tmp, "review.json")) {
-		return nil
 	}
 	if err := os.Rename(tmp, identity); err != nil {
 		return fmt.Errorf("finalizing folder migration: %w", err)
