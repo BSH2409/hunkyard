@@ -21,7 +21,7 @@ func TestCodexInterruptMarksNextPromptAsCorrection(t *testing.T) {
 	if len(observations) != 1 || !observations[0].Signals.Correction {
 		t.Fatalf("prompt after interrupt not captured as a correction: %+v", observations)
 	}
-	events, _ := s.Activity(10)
+	events, _ := s.readActivity()
 	found := false
 	for _, e := range events {
 		found = found || e.Kind == activityInterrupted

@@ -984,40 +984,6 @@ func HasObject(sha, dir string) bool {
 	return cmd.Run() == nil
 }
 
-// untrackedFilesInDir returns untracked files, running from the specified
-// directory. Start with status's cache-aware normal mode: it reports standalone
-// files exactly and collapses wholly-untracked directories with a trailing slash.
-// Only those directories require the slower full enumeration.
-func untrackedFilesInDir(dir string) ([]FileChange, error) {
-	cmd := exec.Command("git", "--no-optional-locks", "status", "--porcelain=v2", "-z", "--untracked-files=normal")
-	if dir != "" {
-		cmd.Dir = dir
-	}
-	out, err := cmd.Output()
-	if err == nil {
-		changes, needsFullScan := parseNormalUntrackedStatus(out)
-		if !needsFullScan {
-			return excludeUntrackedDirectories(dir, changes), nil
-		}
-	}
-	return untrackedFilesFullScanInDir(dir)
-}
-
-func parseNormalUntrackedStatus(out []byte) ([]FileChange, bool) {
-	var changes []FileChange
-	for _, record := range bytes.Split(out, []byte{0}) {
-		if !bytes.HasPrefix(record, []byte("? ")) {
-			continue
-		}
-		path := string(record[2:])
-		if strings.HasSuffix(path, "/") {
-			return nil, true
-		}
-		changes = append(changes, FileChange{Path: path, Status: "untracked"})
-	}
-	return changes, false
-}
-
 func untrackedFilesFullScanInDir(dir string) ([]FileChange, error) {
 	cmd := exec.Command("git", "ls-files", "-z", "--others", "--exclude-standard")
 	if dir != "" {

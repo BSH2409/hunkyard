@@ -102,13 +102,6 @@ type SessionEntry struct {
 	StartedAt  string   `json:"started_at"`
 }
 
-// displayHost returns the host suitable for user-facing URLs.
-// Falls back to "localhost" for the default 127.0.0.1 binding or
-// when host is empty (older session files).
-func (e SessionEntry) DisplayHost() string {
-	return HostForDisplay(e.Host)
-}
-
 // BaseURL returns the user-facing HTTP base URL (browser, stderr).
 func (e SessionEntry) BaseURL() string {
 	return AdvertisedURL(e.PublicURL, e.Host, e.Port, "")

@@ -127,8 +127,7 @@ func TestSessionEntry_DisplayHost(t *testing.T) {
 		{"192.168.1.10", "192.168.1.10"},
 	}
 	for _, tt := range tests {
-		e := SessionEntry{Host: tt.host, Port: 3000}
-		if got := e.DisplayHost(); got != tt.want {
+		if got := HostForDisplay(tt.host); got != tt.want {
 			t.Errorf("displayHost(%q) = %q, want %q", tt.host, got, tt.want)
 		}
 	}

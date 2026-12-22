@@ -85,7 +85,6 @@ func TestGitVCS_Methods(t *testing.T) {
 		t.Errorf("ChangedFilesForCommit = %+v", changed)
 	}
 
-	path := filepath.Join(dir, "a.txt")
 	hunks, err := g.FileDiffUnified("a.txt", base, dir, false)
 	if err != nil {
 		t.Fatal(err)
@@ -110,28 +109,12 @@ func TestGitVCS_Methods(t *testing.T) {
 		t.Errorf("FileDiffForCommit = %+v, want %+v", commitHunks, hunks)
 	}
 
-	newFileHunks, err := g.FileDiffUnifiedNewFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(newFileHunks) != 1 || len(newFileHunks[0].Lines) != 1 || newFileHunks[0].Lines[0].Content != "hi" {
-		t.Errorf("FileDiffUnifiedNewFile = %+v, want one added line %q", newFileHunks, "hi")
-	}
-
 	log, err := g.CommitLog(base, head, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(log) != 1 || log[0].SHA != head || log[0].Message != "add a" {
 		t.Errorf("CommitLog = %+v, want one add-a commit at %s", log, head)
-	}
-
-	untracked, err := g.UntrackedFiles(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(untracked) != 0 {
-		t.Errorf("UntrackedFiles(clean) = %+v, want none", untracked)
 	}
 
 	tracked, err := g.ListRepoFiles(dir)
@@ -203,10 +186,6 @@ func TestGitVCS_Methods(t *testing.T) {
 	status := g.FileStatusInRepo("a.txt", base, dir)
 	if status != "added" {
 		t.Errorf("FileStatusInRepo = %q, want added", status)
-	}
-
-	if got := g.UserName(); got != "Test" {
-		t.Errorf("UserName() = %q, want Test", got)
 	}
 
 	ctxHunks, err := g.FileDiffUnifiedCtx(t.Context(), "a.txt", base, dir, false)

@@ -47,12 +47,12 @@ func TestPersonaOperations(t *testing.T) {
 	if !strings.Contains(strings.Join(audit.Errors, ","), "persona_mirror_mismatch") {
 		t.Fatal("audit missed mirror modification")
 	}
-	if err := s.repairMirrors(); err == nil {
-		t.Fatal("repair overwrote a manual persona")
-	}
 	current, err := s.loadCurrent()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if err := s.refreshPersonaMirror(current.PersonaFiles, current); err == nil {
+		t.Fatal("repair overwrote a manual persona")
 	}
 	if err := os.WriteFile(filepath.Join(s.config.Root, "persona", "ruby.md"), []byte(current.PersonaFiles["ruby.md"]), 0600); err != nil {
 		t.Fatal(err)

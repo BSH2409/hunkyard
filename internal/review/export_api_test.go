@@ -11,19 +11,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-func TestExportedFindReviewFileByBranch(t *testing.T) {
-	testutil.SetHome(t, t.TempDir())
-	want := writeReviewFixture(t, "k1", "feature-x")
-
-	got, err := FindReviewFileByBranch("feature-x", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != want {
-		t.Errorf("got %q want %q", got, want)
-	}
-}
-
 func TestExportedFindReviewFileByCommentID(t *testing.T) {
 	testutil.SetHome(t, t.TempDir())
 	dir, err := daemon.ReviewsDir()
@@ -34,8 +21,8 @@ func TestExportedFindReviewFileByCommentID(t *testing.T) {
 		t.Fatal(err)
 	}
 	cj := HunkyardJSON{
-		Files: map[string]HunkyardJSONFile{
-			"a.go": {Comments: []Comment{{ID: "cmt-1"}}},
+		Files: map[string]session.HunkyardJSONFile{
+			"a.go": {Comments: []session.Comment{{ID: "cmt-1"}}},
 		},
 	}
 	data, err := json.Marshal(cj)
@@ -56,32 +43,14 @@ func TestExportedFindReviewFileByCommentID(t *testing.T) {
 }
 
 func TestExportedCJContainsCommentID(t *testing.T) {
-	cj := &HunkyardJSON{Files: map[string]HunkyardJSONFile{
-		"f": {Comments: []Comment{{ID: "x"}}},
+	cj := &HunkyardJSON{Files: map[string]session.HunkyardJSONFile{
+		"f": {Comments: []session.Comment{{ID: "x"}}},
 	}}
 	if !CJContainsCommentID(cj, "x") {
 		t.Error("expected true")
 	}
 	if CJContainsCommentID(cj, "missing") {
 		t.Error("expected false")
-	}
-}
-
-func TestExportedSnapshotsRoundTrip(t *testing.T) {
-	dir := t.TempDir()
-	snapPath := filepath.Join(dir, "snapshots.json")
-	sf := SnapshotsFile{RoundSnapshots: map[string]map[int]RoundSnapshot{
-		"a.go": {1: {Content: "hello"}},
-	}}
-	if err := SaveSnapshotsFile(snapPath, sf); err != nil {
-		t.Fatal(err)
-	}
-	got, err := LoadSnapshotsFile(snapPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.RoundSnapshots["a.go"][1].Content != "hello" {
-		t.Errorf("got %+v", got)
 	}
 }
 

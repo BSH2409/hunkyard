@@ -33,8 +33,6 @@ type Output struct {
 	Stdout   []byte
 	Stderr   []byte
 	ExitCode int
-	Duration time.Duration
-	TimedOut bool
 }
 
 // Run executes the resolved hook and captures its output.
@@ -77,12 +75,10 @@ func Run(ctx context.Context, ec ExecutableCommand, in Input) (*Output, error) {
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
-	start := time.Now()
 	err := cmd.Run()
 	out := &Output{
-		Stdout:   stdout.Bytes(),
-		Stderr:   stderr.Bytes(),
-		Duration: time.Since(start),
+		Stdout: stdout.Bytes(),
+		Stderr: stderr.Bytes(),
 	}
 	if cmd.ProcessState != nil {
 		out.ExitCode = cmd.ProcessState.ExitCode()
@@ -92,7 +88,6 @@ func Run(ctx context.Context, ec ExecutableCommand, in Input) (*Output, error) {
 	case err == nil:
 		return out, nil
 	case isTimeout(ctx, err):
-		out.TimedOut = true
 		return out, fmt.Errorf("hook %s timed out after %s", ec.Hook, timeoutFor(in))
 	default:
 		return out, fmt.Errorf("hook %s exited %d: %w", ec.Hook, out.ExitCode, err)

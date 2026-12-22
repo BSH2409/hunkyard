@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/review"
+	"github.com/BSH2409/hunkyard/internal/session"
 )
 
 func TestLooksLikeLineSpec(t *testing.T) {
@@ -48,14 +49,14 @@ func TestFileExistsOnDiskOrSession_OnDisk(t *testing.T) {
 
 func TestFileExistsOnDiskOrSession_InReviewFile(t *testing.T) {
 	dir := t.TempDir()
-	cj := HunkyardJSON{Files: map[string]HunkyardJSONFile{
+	cj := HunkyardJSON{Files: map[string]session.HunkyardJSONFile{
 		"session-only.go": {Status: "modified"},
 	}}
 	hunkyardPath, err := review.ResolveReviewPath(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := saveHunkyardJSON(hunkyardPath, cj); err != nil {
+	if err := review.SaveHunkyardJSON(hunkyardPath, cj); err != nil {
 		t.Fatal(err)
 	}
 	if !fileExistsOnDiskOrSession("session-only.go", dir) {

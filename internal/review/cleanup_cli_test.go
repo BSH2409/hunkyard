@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/clicmd"
+	"github.com/BSH2409/hunkyard/internal/session"
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
@@ -25,8 +26,8 @@ func TestRunCleanup_NoStale(t *testing.T) {
 func TestExportedReviewAPIs(t *testing.T) {
 	dir := t.TempDir()
 	hunkyardPath := filepath.Join(dir, ".hunkyard")
-	cj := HunkyardJSON{Branch: "main", Files: map[string]HunkyardJSONFile{}}
-	if err := EnsureReviewFolder(hunkyardPath); err != nil {
+	cj := HunkyardJSON{Branch: "main", Files: map[string]session.HunkyardJSONFile{}}
+	if err := session.EnsureReviewFolder(hunkyardPath); err != nil {
 		t.Fatal(err)
 	}
 	if err := SaveHunkyardJSON(hunkyardPath, cj); err != nil {
