@@ -64,7 +64,7 @@ func TestHandleFocus_BadJSON(t *testing.T) {
 
 func TestSessionInfo_IncludesFocus(t *testing.T) {
 	s, sess := newTestServer(t)
-	sess.Focus = Focus{Kind: FocusRange, BaseSHA: "b", HeadSHA: "h", DiffScope: DiffScopeLayer, IsStacked: true}
+	sess.Focus = Focus{Kind: FocusRange, BaseSHA: "b", HeadSHA: "h", DiffScope: session.DiffScopeLayer, IsStacked: true}
 	s.StoreSessionForTest(sess)
 
 	req := httptest.NewRequest("GET", "/api/session", nil)

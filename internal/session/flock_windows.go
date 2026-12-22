@@ -9,10 +9,8 @@ import (
 )
 
 const (
-	lockOffsetLow  uint32 = 0
-	lockOffsetHigh uint32 = 0
-	lockLenLow     uint32 = 1
-	lockLenHigh    uint32 = 0
+	lockLenLow  uint32 = 1
+	lockLenHigh uint32 = 0
 )
 
 func flockExclusive(f *os.File) error {

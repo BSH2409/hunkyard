@@ -9,14 +9,14 @@ test.beforeEach(async ({ request }) => {
   await clearAllComments(request);
 });
 
-test('a .mmd file opens on Source in git mode and loads mermaid.min.js only for Diagram', async ({ page }) => {
+test('a .mmd file opens on Diff in git mode and loads mermaid.min.js only for Diagram', async ({ page }) => {
   const requested: string[] = [];
   page.on('request', req => { if (req.url().includes('mermaid.min.js')) requested.push(req.url()); });
   await loadPage(page);
 
   const item = await revealFile(page, MMD);
   const toggle = fileHeader(page, MMD).locator('.file-header-toggle');
-  await expect(toggle.locator('.toggle-btn')).toHaveText(['Diagram', 'Source']);
+  await expect(toggle.locator('.toggle-btn')).toHaveText(['Diff', 'Diagram']);
   await expect(toggle.locator('[data-mode="diff"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(diffLine(item, 1)).toContainText('flowchart TD');
   await expect(item.locator('.hunkyard-render')).toHaveCount(0);

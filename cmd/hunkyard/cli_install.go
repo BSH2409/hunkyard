@@ -360,7 +360,7 @@ func installIntegration(name string, force bool) error {
 	}
 	cleanupLegacyIntegrationFiles(name, global, home)
 	if name == "codex-plugin" {
-		if err := installCodexPluginActivation(global, home, codexMarketplaceName); err != nil {
+		if err := installCodexPluginActivation(home, codexMarketplaceName); err != nil {
 			return err
 		}
 		hints = append(hints, "The Hunkyard Codex plugin is enabled as hunkyard@"+codexMarketplaceName)
@@ -988,7 +988,7 @@ func samePath(a, b string) bool {
 const codexPluginEmbeddedPrefix = "integrations/codex/plugin/hunkyard/"
 
 //nolint:unparam // global is passed for symmetry with other install* funcs; activation always targets ~/.codex
-func installCodexPluginActivation(global bool, home, marketplaceName string) error {
+func installCodexPluginActivation(home, marketplaceName string) error {
 	if marketplaceName == "" {
 		marketplaceName = "local"
 	}

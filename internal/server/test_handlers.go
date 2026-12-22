@@ -41,11 +41,6 @@ func (s *Server) SetAuthorForTest(author string) {
 	s.author = author
 }
 
-// LoadSessionForTest returns the current session snapshot for tests.
-func (s *Server) LoadSessionForTest() *Session {
-	return s.session.Load()
-}
-
 // StoreSessionForTest replaces the current session for tests.
 func (s *Server) StoreSessionForTest(sess *Session) {
 	s.session.Store(sess)

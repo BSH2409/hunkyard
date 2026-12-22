@@ -72,10 +72,10 @@ test.describe('Review-level comments — Git Mode', () => {
       await expect(card).toBeVisible();
 
       await card.locator('button[title="Edit"]').click();
-      const textarea = page.locator('#reviewConversation .comment-form textarea').first();
+      const textarea = card.locator('textarea');
       await expect(textarea).toHaveValue('original review');
       await textarea.fill('updated review');
-      await page.locator('#reviewConversation .comment-form .btn-primary').first().click();
+      await card.getByRole('button', { name: 'Save' }).click();
       await expect(page.locator('#reviewConversation .comment-card .comment-body')).toContainText('updated review');
 
       await card.getByRole('button', { name: 'Reply', exact: true }).click();

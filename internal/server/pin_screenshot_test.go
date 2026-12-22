@@ -260,6 +260,7 @@ func TestMultiTargetPinKeepsOneThreadAndItsEvidence(t *testing.T) {
 	}
 	deletePin(other.ID)
 	deletePin(pin.ID)
+	sess.ForgetDeletedComments()
 	attachments := session.ReviewPathsFor(s.reviewPath).Attachments
 	if _, err := os.Stat(filepath.Join(attachments, unpublished)); !os.IsNotExist(err) {
 		t.Errorf("unpublished screenshot kept: %v", err)

@@ -391,6 +391,9 @@ func (s *Session) watchGit(stop <-chan struct{}) { //nolint:gocyclo // one loop 
 			s.mu.RLock()
 			root := s.RepoRoot
 			s.mu.RUnlock()
+			// Taken before the probe, so a commit seen by a load that ends in
+			// between is not older than the probe it is compared with.
+			loaded := s.takeLoadedTree()
 			// HEAD and the index only: a base change is not a working-tree change.
 			probe := snapshotKey(vc, root, "")
 			key := probe.String()
@@ -401,6 +404,11 @@ func (s *Session) watchGit(stop <-chan struct{}) { //nolint:gocyclo // one loop 
 			// the fingerprint.
 			headMoved := lastHead != "" && probe.head != lastHead
 			lastKey, lastHead = key, probe.head
+			if loaded != nil {
+				lastFP, haveBaseline = loaded.fingerprint, true
+				headMoved = loaded.head != probe.head
+				lastWalk = time.Time{}
+			}
 			waiting := s.isWaitingForAgent()
 			interval := reviewingInterval
 			if waiting {
@@ -686,9 +694,8 @@ func (s *Session) rereadFileContents(snapshotMarkdown bool) {
 	}
 }
 
-// finishRoundComplete emits terminal status and notifies SSE subscribers.
-func (s *Session) finishRoundComplete(edits int) {
-	s.emitRoundStatus(edits)
+// finishRoundComplete notifies SSE subscribers.
+func (s *Session) finishRoundComplete() {
 	s.notify(SSEEvent{
 		Type:    "file-changed",
 		Content: "session",
@@ -709,12 +716,16 @@ func (s *Session) finishRoundComplete(edits int) {
 func (s *Session) handleRoundCompleteGit() {
 	s.roundBusy.Store(true)
 	defer s.roundBusy.Store(false)
+	s.mu.RLock()
+	vc := s.VCS
+	s.mu.RUnlock()
+	loaded := s.beginTreeLoad(vc)
 	s.mu.Lock()
 	s.stale = false
+	// Recorded before the round reads the files, so a refresh that ends while
+	// the round runs replaces it.
+	s.setLoadedTreeLocked(loaded)
 	s.mu.Unlock()
-	s.mu.RLock()
-	edits := s.lastRoundEdits
-	s.mu.RUnlock()
 
 	s.loadResolvedComments()
 
@@ -766,7 +777,7 @@ func (s *Session) handleRoundCompleteGit() {
 	// Refresh diffs for all files
 	s.RefreshDiffs()
 
-	s.finishRoundComplete(edits)
+	s.finishRoundComplete()
 }
 
 // relPathFromRoot returns a slash-separated path relative to repoRoot, falling
@@ -797,14 +808,13 @@ func (s *Session) buildFileEntry(absPath, repoRoot, baseRef string, vc vcs.VCS) 
 	}
 
 	fe := &FileEntry{
-		Path:      relPath,
-		AbsPath:   absPath,
-		Status:    "modified",
-		FileType:  detectFileType(absPath),
-		Content:   string(data),
-		FileHash:  fileHash(data),
-		Comments:  []Comment{},
-		Generated: vcs.IsGenerated(relPath, s.generatedRules),
+		Path:     relPath,
+		AbsPath:  absPath,
+		Status:   "modified",
+		FileType: detectFileType(absPath),
+		Content:  string(data),
+		FileHash: fileHash(data),
+		Comments: []Comment{},
 	}
 
 	if vc != nil {
@@ -890,9 +900,6 @@ func (s *Session) handleRoundCompleteFiles() {
 	s.mu.Lock()
 	s.stale = false
 	s.mu.Unlock()
-	s.mu.RLock()
-	edits := s.lastRoundEdits
-	s.mu.RUnlock()
 
 	// Pick up files the agent created inside watched CLI dir args before
 	// re-reading existing contents, so the new files participate in the
@@ -957,7 +964,7 @@ func (s *Session) handleRoundCompleteFiles() {
 	// or mergeExternalHunkyardJSON can see a stale on-disk round.
 	s.persistAfterRoundComplete()
 
-	s.finishRoundComplete(edits)
+	s.finishRoundComplete()
 }
 
 // persistAfterRoundComplete flushes review.json after a round bump. Failures
@@ -968,28 +975,6 @@ func (s *Session) persistAfterRoundComplete() {
 	if err := s.SyncWriteFiles(); err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: persist review after round-complete: %v\n", err)
 	}
-}
-
-// emitRoundStatus prints terminal status for a completed round.
-func (s *Session) emitRoundStatus(edits int) {
-	if s.status == nil {
-		return
-	}
-	s.mu.RLock()
-	round := s.ReviewRound
-	resolved, open := 0, 0
-	for _, f := range s.Files {
-		for _, c := range f.PreviousComments {
-			if c.Resolved {
-				resolved++
-			} else {
-				open++
-			}
-		}
-	}
-	s.mu.RUnlock()
-	s.status.FileUpdated(edits)
-	s.status.RoundReady(round, resolved, open)
 }
 
 // loadResolvedComments reads the review file to pick up resolved fields the agent wrote.
@@ -1035,6 +1020,7 @@ func (s *Session) loadResolvedComments() {
 	// round completed.
 	if statErr == nil {
 		s.lastHunkyardJSONMtime = info.ModTime()
+		s.lastWritten = newWrittenState(cj)
 	}
 }
 

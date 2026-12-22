@@ -35,6 +35,7 @@ const loadSingleFile = new Function(`
   const window = { hunkyard: { renderers: { forFile: function() { return null; } } } };
   function enc(value) { return value; }
   ${extractFunction('diffComparisonQuery')}
+  ${extractFunction('startsCollapsed')}
   ${extractFunction('initialViewMode')}
   ${extractFunction('fileRendererFor')}
   ${extractFunction('loadSingleFile').replace(/^function /, 'async function ')}

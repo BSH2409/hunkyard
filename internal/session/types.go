@@ -4,10 +4,8 @@ import "github.com/BSH2409/hunkyard/internal/vcs"
 
 // VCS type aliases for cross-package use within session.
 type (
-	FileChange  = vcs.FileChange
-	DiffHunk    = vcs.DiffHunk
-	CommitInfo  = vcs.CommitInfo
-	BranchEntry = vcs.BranchEntry
+	DiffHunk   = vcs.DiffHunk
+	CommitInfo = vcs.CommitInfo
 )
 
 // InheritedScope is focus metadata stamped on comments authored via CLI tools.

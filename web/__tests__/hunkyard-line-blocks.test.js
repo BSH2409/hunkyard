@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
 const markdownit = require('markdown-it');
+const gfm = require('../hunkyard-gfm.js');
 
 // Load hunkyard-line-blocks.js in a fake-browser shim.
 const src = fs.readFileSync(path.join(__dirname, '..', 'hunkyard-line-blocks.js'), 'utf8');
@@ -233,4 +234,98 @@ test('buildLineBlocks skips hidden tokens', () => {
   assert.equal(blocks[0].startLine, 1);
   // Gap block for the uncovered line
   assert.equal(blocks[0].html, 'visible line');
+});
+
+// --- buildLineBlocks: split disclosures, quote rows, indented code ---
+
+function blocksFor(content) {
+  const md = gfm.use(markdownit({ html: true }));
+  return lineBlocks.buildLineBlocks(md.parse(content, {}), md, content);
+}
+
+function assertEveryLineMapped(blocks, content) {
+  const covered = [];
+  for (const b of blocks) {
+    for (let ln = b.startLine; ln <= b.endLine; ln++) covered.push(ln);
+  }
+  const expected = content.split('\n').map((_, i) => i + 1);
+  assert.deepEqual(covered, expected);
+}
+
+const at = (blocks, line) => blocks.find(b => b.startLine <= line && b.endLine >= line);
+
+test('a <details> split by blank lines keeps its body in the disclosure group', () => {
+  const content = '<details>\n<summary>More</summary>\n\nHidden.\n\n- item\n\n</details>\n\nAfter.';
+  const blocks = blocksFor(content);
+  assertEveryLineMapped(blocks, content);
+  assert.deepEqual(at(blocks, 1).detailsOpened, ['1:0']);
+  assert.match(at(blocks, 1).html, /<details open>/);
+  for (const line of [3, 4, 6, 8]) assert.deepEqual(at(blocks, line).detailsIn, ['1:0'], 'line ' + line);
+  assert.equal(at(blocks, 1).detailsIn, undefined);
+  assert.equal(at(blocks, 10).detailsIn, undefined);
+});
+
+test('nested split <details> puts inner lines in both groups', () => {
+  const content = '<details>\n<summary>A</summary>\n\n<details>\n<summary>B</summary>\n\ndeep\n\n</details>\n\nshallow\n\n</details>';
+  const blocks = blocksFor(content);
+  assertEveryLineMapped(blocks, content);
+  assert.deepEqual(at(blocks, 4).detailsIn, ['1:0']);
+  assert.deepEqual(at(blocks, 7).detailsIn, ['1:0', '4:0']);
+  assert.deepEqual(at(blocks, 11).detailsIn, ['1:0']);
+});
+
+test('an unclosed <details> groups the rest of the document', () => {
+  const content = '<details>\n<summary>A</summary>\n\nbody\n\n## Heading';
+  const blocks = blocksFor(content);
+  assertEveryLineMapped(blocks, content);
+  assert.deepEqual(at(blocks, 4).detailsIn, ['1:0']);
+  assert.deepEqual(at(blocks, 6).detailsIn, ['1:0']);
+});
+
+test('a self-contained <details> stays closed and forms no group', () => {
+  const content = '<details>\n<summary>A</summary>\nbody\n</details>\n\nAfter.';
+  const blocks = blocksFor(content);
+  assert.doesNotMatch(at(blocks, 1).html, /open/);
+  assert.equal(at(blocks, 1).detailsOpened, undefined);
+  assert.equal(at(blocks, 6).detailsIn, undefined);
+});
+
+test('a <details> written inside an HTML comment is not a disclosure', () => {
+  const content = '<!-- <details> --><details>\n<summary>A</summary>\n\nbody\n\n</details>';
+  const blocks = blocksFor(content);
+  assert.match(at(blocks, 1).html, /<!-- <details> --><details open>/);
+  assert.equal(at(blocks, 4).detailsIn.length, 1);
+
+  const unclosed = blocksFor('text\n\n<!-- <details>\n\nbody');
+  assert.ok(unclosed.every(block => !block.detailsOpened && !block.detailsIn));
+});
+
+test('one block closing a disclosure and opening another starts a new group', () => {
+  const content = '<details>\n\none\n\n</details>\n<details>\n\ntwo\n\n</details>';
+  const blocks = blocksFor(content);
+  assertEveryLineMapped(blocks, content);
+  assert.deepEqual(at(blocks, 3).detailsIn, ['1:0']);
+  assert.deepEqual(at(blocks, 8).detailsIn, ['5:0']);
+});
+
+test('bare > lines inside any blockquote are empty quote rows, not text', () => {
+  const content = '> Para.\n>\n> > Nested.\n> >\n> > More.\n>\n> Back.\n>';
+  const blocks = blocksFor(content);
+  assertEveryLineMapped(blocks, content);
+  for (const line of [2, 6, 8]) {
+    const block = at(blocks, line);
+    assert.doesNotMatch(block.html, /&gt;/, 'line ' + line);
+    assert.match(block.html, /<blockquote>/);
+    assert.match(block.cssClass, /quote-gap/);
+  }
+});
+
+test('indented code splits into the same per-line blocks as a fence', () => {
+  const content = 'Intro\n\n    a := 1\n\n    b := <2>\n\nAfter';
+  const blocks = blocksFor(content);
+  assertEveryLineMapped(blocks, content);
+  assert.equal(at(blocks, 3).cssClass, 'code-line code-first');
+  assert.equal(at(blocks, 4).cssClass, 'code-line');
+  assert.equal(at(blocks, 5).cssClass, 'code-line code-last');
+  assert.equal(at(blocks, 5).html, '<code class="hunkyard-code">b := &lt;2&gt;</code>');
 });

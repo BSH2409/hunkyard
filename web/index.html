@@ -8,6 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="manifest" href="site.webmanifest">
+<link rel="preload" href="inter/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="hunkyard-palette.css">
 <link rel="stylesheet" href="style.css">
@@ -20,7 +21,7 @@
 
 <div class="header">
   <div class="header-left">
-    <button class="ft-toggle" id="fileTreeToggle" title="Toggle sidebar (b)" aria-label="Toggle sidebar" aria-expanded="true">
+    <button class="icon-btn icon-btn--md" id="fileTreeToggle" title="Toggle sidebar (b)" aria-label="Toggle sidebar" aria-expanded="true">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true"><path class="ft-toggle-fill" d="M2.5 3.5h3v9h-3z" fill="currentColor" stroke="none"/><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M5.5 2.5v11"/></svg>
     </button>
     <span class="header-title" aria-label="Hunkyard">hunkyard<span class="header-logo-dot">.</span></span>
@@ -31,16 +32,16 @@
     <div class="compare-rail" id="compareRail" role="group" aria-label="Diff target">
       <span class="base-branch-picker" id="baseBranchPicker" style="display:none">
         <button class="header-chip base-branch-btn" id="baseBranchBtn" title="Compare against" aria-haspopup="listbox" aria-expanded="false">
-          <span class="compare-target-prefix">against</span>
+          <span class="compare-target-prefix section-label">against</span>
           <span class="base-branch-label" id="baseBranchLabel"></span>
           <svg class="base-branch-chevron" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 3.75 5 6.25 7.5 3.75"/></svg>
         </button>
         <div class="base-branch-menu" id="baseBranchMenu">
           <input class="base-branch-search" id="baseBranchSearch" type="text" placeholder="Search refs or rev…" autocomplete="off" aria-label="Search compare targets or enter a revision" />
           <div class="compare-target-use-custom" id="compareTargetUseCustom" style="display:none"></div>
-          <div class="compare-target-tabs" id="compareTargetTabs">
-            <button type="button" class="compare-target-tab active" data-tab="refs">Refs</button>
-            <button type="button" class="compare-target-tab" data-tab="commits">Commits</button>
+          <div class="compare-target-tabs" id="compareTargetTabs" role="group" aria-label="Compare target kind">
+            <button type="button" class="toggle-btn compare-target-tab active" data-tab="refs" aria-pressed="true">Refs</button>
+            <button type="button" class="toggle-btn compare-target-tab" data-tab="commits" aria-pressed="false">Commits</button>
           </div>
           <div class="base-branch-list" id="baseBranchList"></div>
         </div>
@@ -58,7 +59,7 @@
           <span class="stack-chip-label" id="stackChipLabel">Stack</span>
           <span class="stack-chip-chevron" aria-hidden="true">&#x25BE;</span>
         </button>
-        <button class="stack-chip-exit" id="stackChipExit" type="button" title="Exit to working tree" aria-label="Exit to working tree">&#x2715;</button>
+        <button class="stack-chip-exit" id="stackChipExit" type="button" title="Exit to working tree" aria-label="Exit to working tree"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
         <div class="stack-popover" id="stackPopover" role="menu" aria-label="Stack navigation"></div>
       </div>
       <button class="resume-pr-pill" id="resumePrPill" type="button" style="display:none" aria-label="Resume previous range view"></button>
@@ -73,31 +74,31 @@
       <span class="pr-toggle-number" id="prToggleNumber"></span>
     </button>
     <div class="comment-nav-group" id="commentNavGroup" style="display:none">
-      <button class="comment-nav-btn" id="commentNavPrev" title="Previous comment ([)" aria-label="Previous comment">
+      <button class="icon-btn comment-nav-btn" id="commentNavPrev" title="Previous comment ([)" aria-label="Previous comment">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
           <path d="M4 10l4-4 4 4" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </button>
-      <button class="comment-count-btn" id="commentCount" title="Toggle comments panel" aria-label="Toggle comments panel">
+      <button class="icon-btn icon-btn--md comment-count-btn" id="commentCount" title="Toggle comments panel" aria-label="Toggle comments panel">
         <svg class="comment-count-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
           <path d="M1 2.75C1 1.784 1.784 1 2.75 1h10.5c.966 0 1.75.784 1.75 1.75v7.5A1.75 1.75 0 0 1 13.25 12H9.06l-2.573 2.573A1.458 1.458 0 0 1 4 13.543V12H2.75A1.75 1.75 0 0 1 1 10.25Z" stroke-linejoin="round"/>
         </svg>
         <span class="comment-count-number" id="commentCountNumber"></span>
       </button>
-      <button class="comment-nav-btn" id="commentNavNext" title="Next comment (])" aria-label="Next comment">
+      <button class="icon-btn comment-nav-btn" id="commentNavNext" title="Next comment (])" aria-label="Next comment">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
           <path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </button>
     </div>
-    <button class="btn btn-sm" id="diffToggle" style="display:none">Toggle Diff</button>
-    <a class="theme-toggle" id="inboxLink" href="/inbox" target="_blank" rel="noopener" title="Review inbox: every review on this machine" aria-label="Review inbox">
+    <button class="btn btn-sm" id="diffToggle" style="display:none" aria-pressed="false">Round diff</button>
+    <a class="icon-btn icon-btn--md theme-toggle" id="inboxLink" href="/inbox" target="_blank" rel="noopener" title="Review inbox: every review on this machine" aria-label="Review inbox">
       <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2.8 2.06A1.75 1.75 0 0 1 4.41 1h7.18c.7 0 1.333.417 1.61 1.06l2.74 6.395c.04.093.06.194.06.295v4.5A1.75 1.75 0 0 1 14.25 15H1.75A1.75 1.75 0 0 1 0 13.25v-4.5c0-.101.02-.202.06-.295Zm1.61.44a.25.25 0 0 0-.23.152L1.887 8H4.75a.75.75 0 0 1 .6.3L6.625 10h2.75l1.275-1.7a.75.75 0 0 1 .6-.3h2.863L11.82 2.652a.25.25 0 0 0-.23-.152Zm10.09 7h-2.875l-1.275 1.7a.75.75 0 0 1-.6.3h-3.5a.75.75 0 0 1-.6-.3L4.375 9.5H1.5v3.75c0 .138.112.25.25.25h12.5a.25.25 0 0 0 .25-.25Z"/></svg>
     </a>
-    <button class="theme-toggle" id="settingsToggle" title="Settings" aria-label="Settings">
+    <button class="icon-btn icon-btn--md theme-toggle" id="settingsToggle" title="Settings" aria-label="Settings">
       <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0a8.2 8.2 0 0 1 .701.031C9.444.095 9.99.645 10.16 1.29l.288 1.107c.018.066.079.158.212.224.231.114.454.243.668.386.123.082.233.09.299.071l1.103-.303c.644-.176 1.392.021 1.82.63.27.385.506.792.704 1.218.315.675.111 1.422-.364 1.891l-.814.806c-.049.048-.098.147-.088.294.016.257.016.515 0 .772-.01.147.038.246.088.294l.814.806c.475.469.679 1.216.364 1.891a7.977 7.977 0 0 1-.704 1.217c-.428.61-1.176.807-1.82.63l-1.102-.302c-.067-.019-.177-.011-.3.071a5.909 5.909 0 0 1-.668.386c-.133.066-.194.158-.211.224l-.29 1.106c-.168.646-.715 1.196-1.458 1.26a8.006 8.006 0 0 1-1.402 0c-.743-.064-1.289-.614-1.458-1.26l-.289-1.106c-.018-.066-.079-.158-.212-.224a5.738 5.738 0 0 1-.668-.386c-.123-.082-.233-.09-.299-.071l-1.103.303c-.644.176-1.392-.021-1.82-.63a8.12 8.12 0 0 1-.704-1.218c-.315-.675-.111-1.422.363-1.891l.815-.806c.05-.048.098-.147.088-.294a6.214 6.214 0 0 1 0-.772c.01-.147-.038-.246-.088-.294l-.815-.806C.635 6.045.431 5.298.746 4.623a7.92 7.92 0 0 1 .704-1.217c.428-.61 1.176-.807 1.82-.63l1.102.302c.067.019.177.011.3-.071.214-.143.437-.272.668-.386.133-.066.194-.158.211-.224l.29-1.106C6.009.645 6.556.095 7.299.03 7.53.01 7.764 0 8 0Zm-.571 1.525c-.036.003-.108.036-.137.146l-.289 1.105c-.147.561-.549.967-.998 1.189-.173.086-.34.183-.5.29-.417.278-.97.423-1.529.27l-1.103-.303c-.109-.03-.175.016-.195.045-.22.312-.412.644-.573.99-.014.031-.021.11.059.19l.815.806c.411.406.562.957.53 1.456a4.709 4.709 0 0 0 0 .582c.032.499-.119 1.05-.53 1.456l-.815.806c-.081.08-.073.159-.059.19.162.346.353.677.573.989.02.03.085.076.195.046l1.102-.303c.56-.153 1.113-.008 1.53.27.161.107.328.204.501.29.447.222.85.629.997 1.189l.289 1.105c.029.109.101.143.137.146a6.6 6.6 0 0 0 1.142 0c.036-.003.108-.036.137-.146l.289-1.105c.147-.561.549-.967.998-1.189.173-.086.34-.183.5-.29.417-.278.97-.423 1.529-.27l1.103.303c.109.029.175-.016.195-.045.22-.313.411-.644.573-.99.014-.031.021-.11-.059-.19l-.815-.806c-.411-.406-.562-.957-.53-1.456a4.709 4.709 0 0 0 0-.582c-.032-.499.119-1.05.53-1.456l.815-.806c.081-.08.073-.159.059-.19a6.464 6.464 0 0 0-.573-.989c-.02-.03-.085-.076-.195-.046l-1.102.303c-.56.153-1.113.008-1.53-.27a4.44 4.44 0 0 0-.501-.29c-.447-.222-.85-.629-.997-1.189l-.289-1.105c-.029-.11-.101-.143-.137-.146a6.6 6.6 0 0 0-1.142 0ZM11 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9.5 8a1.5 1.5 0 1 0-3.001.001A1.5 1.5 0 0 0 9.5 8Z"/></svg>
     </button>
-    <button class="theme-toggle" id="tocToggle" title="Table of contents" aria-label="Table of contents">
+    <button class="icon-btn icon-btn--md theme-toggle" id="tocToggle" title="Table of contents" aria-label="Table of contents">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" stroke-linecap="round"/></svg>
     </button>
     <button class="btn btn-primary" id="finishBtn">Review changes</button>
@@ -106,8 +107,8 @@
 
 <div id="toc" class="toc toc-hidden">
   <div class="toc-header">
-    <span>Contents</span>
-    <button class="toc-close" title="Close table of contents" aria-label="Close table of contents">&#x2715;</button>
+    <span class="section-label">Contents</span>
+    <button type="button" class="icon-btn toc-close" title="Close table of contents" aria-label="Close table of contents"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
   </div>
   <ul class="toc-list"></ul>
 </div>
@@ -123,20 +124,20 @@
   <div class="file-tree-panel" id="fileTreePanel">
     <div class="tree-section--conversation" id="treeConversationSection"></div>
     <div class="file-tree-header">
-      <span class="file-tree-title">Files</span>
+      <span class="file-tree-title section-label">Files</span>
       <span class="file-tree-count" id="fileTreeCount"></span>
       <span class="file-tree-stats" id="fileTreeStats"></span>
     </div>
     <div class="file-tree-search"><input id="fileTreeFilter" type="search" placeholder="Filter changed files…" aria-label="Filter changed files" autocomplete="off"></div>
     <div class="commit-picker" id="commitDropdown" style="display:none">
-      <button class="commit-picker-btn" id="commitDropdownBtn">
-        <span class="commit-picker-prefix">commits</span>
+      <button class="commit-picker-btn" id="commitDropdownBtn" aria-haspopup="true" aria-expanded="false">
+        <span class="commit-picker-prefix section-label">commits</span>
         <span class="commit-picker-label" id="commitDropdownLabel">All commits</span>
         <svg class="commit-picker-chevron" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 3.75 5 6.25 7.5 3.75"/></svg>
       </button>
       <div class="commit-picker-menu" id="commitDropdownMenu">
         <div class="commit-picker-hint">Click: from · Alt+click: through</div>
-        <div class="commit-picker-item active" data-commit="" role="button" tabindex="0"><span class="commit-picker-item-check-spacer" aria-hidden="true"></span>All commits</div>
+        <div class="commit-picker-item active" data-commit="" role="button" tabindex="0">All commits</div>
         <button type="button" class="commit-picker-clear-through" id="commitClearThrough" style="display:none">Clear through</button>
         <div class="commit-picker-separator"></div>
         <div class="commit-picker-list" id="commitDropdownList"></div>
@@ -149,22 +150,24 @@
     <div class="review-toolbar" id="reviewToolbar">
       <div class="review-toolbar-title"><strong id="filesChangedTitle">Files changed</strong><span class="review-file-count" id="filesChangedCount"></span></div>
       <span class="viewed-count" id="viewedCount"></span>
-      <button type="button" class="btn btn-sm" id="singleFileToggle" aria-pressed="false">Single file</button>
-      <div class="scope-toggle" id="scopeToggle" style="display:none" role="group" aria-label="Change scope">
-        <button class="toggle-btn active" data-scope="all" aria-pressed="true" title="All changes">All</button>
-        <button class="toggle-btn" data-scope="branch" aria-pressed="false" title="Committed changes">Branch</button>
-        <button class="toggle-btn" data-scope="staged" aria-pressed="false" title="Staged changes">Staged</button>
-        <button class="toggle-btn" data-scope="unstaged" aria-pressed="false" title="Unstaged changes">Unstaged</button>
-      </div>
-      <div class="scope-toggle" id="sinceToggle" style="display:none" role="group" aria-label="Diff comparison">
-        <button class="toggle-btn active" data-since="all" aria-pressed="true" title="Show the full diff for the current scope and comparison target">Full diff</button>
-        <button class="toggle-btn" data-since="published" aria-pressed="false" aria-describedby="sinceReviewHint" title="Only what changed since you last published a review">Since last review</button>
-      </div>
-      <div class="diff-mode-toggle" id="diffModeToggle" style="display:none" role="group" aria-label="Diff layout">
-        <button class="toggle-btn active" data-mode="split" aria-pressed="true" title="Split diff">Split</button>
-        <button class="toggle-btn" data-mode="unified" aria-pressed="false" title="Unified diff">Unified</button>
-      </div>
       <span class="since-review-hint" id="sinceReviewHint" hidden></span>
+      <div class="review-toolbar-controls">
+        <button type="button" class="btn btn-sm" id="singleFileToggle" aria-pressed="false">Single file</button>
+        <div class="scope-toggle" id="scopeToggle" style="display:none" role="group" aria-label="Change scope">
+          <button class="toggle-btn active" data-scope="all" aria-pressed="true" title="All changes">All</button>
+          <button class="toggle-btn" data-scope="branch" aria-pressed="false" title="Committed changes">Branch</button>
+          <button class="toggle-btn" data-scope="staged" aria-pressed="false" title="Staged changes">Staged</button>
+          <button class="toggle-btn" data-scope="unstaged" aria-pressed="false" title="Unstaged changes">Unstaged</button>
+        </div>
+        <div class="scope-toggle" id="sinceToggle" style="display:none" role="group" aria-label="Diff comparison">
+          <button class="toggle-btn active" data-since="all" aria-pressed="true" title="Show the full diff for the current scope and comparison target">Full diff</button>
+          <button class="toggle-btn" data-since="published" aria-pressed="false" aria-describedby="sinceReviewHint" title="Only what changed since you last published a review">Since last review</button>
+        </div>
+        <div class="diff-mode-toggle" id="diffModeToggle" style="display:none" role="group" aria-label="Diff layout">
+          <button class="toggle-btn active" data-mode="split" aria-pressed="true" title="Split diff">Split</button>
+          <button class="toggle-btn" data-mode="unified" aria-pressed="false" title="Unified diff">Unified</button>
+        </div>
+      </div>
     </div>
     <div class="review-updates-banner" id="reviewUpdatesBanner" role="status" hidden>
       <span id="reviewUpdatesMessage">This review has updates</span>
@@ -184,7 +187,7 @@
           <span class="comments-panel-count-badge" id="commentsPanelCountBadge">0</span>
         </div>
         <div class="comments-panel-header-actions">
-          <button class="comments-panel-close" title="Close comments panel" aria-label="Close comments panel">&#x2715;</button>
+          <button type="button" class="icon-btn comments-panel-close" title="Close comments panel" aria-label="Close comments panel"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
         </div>
       </div>
       <div class="comments-panel-header-row2">
@@ -194,7 +197,7 @@
           <button type="button" class="toggle-btn" data-filter="resolved" role="radio" aria-checked="false" tabindex="-1">Resolved <span class="filter-count">0</span></button>
           <button type="button" class="toggle-btn" data-filter="machine" role="radio" aria-checked="false" tabindex="-1" title="Comments from tools and preference checks">Tools <span class="filter-count">0</span></button>
         </div>
-        <button type="button" class="comments-panel-expand-all" id="commentsPanelExpandAll" aria-pressed="false">Expand all</button>
+        <button type="button" class="btn-link comments-panel-expand-all" id="commentsPanelExpandAll" aria-pressed="false">Expand all</button>
       </div>
     </div>
     <div class="comments-panel-body" id="commentsPanelBody" aria-live="polite" aria-label="Comments list"></div>
@@ -211,21 +214,21 @@
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 10V3h7M3 3l8 8"/></svg>
     </button>
   </section>
-  <button type="button" class="review-chat-launcher" id="reviewChatToggle" aria-label="Open review conversation" title="Review room" aria-expanded="false" aria-controls="reviewChatPanel">
+  <button type="button" class="review-chat-launcher" id="reviewChatToggle" aria-label="Open review conversation" title="Review conversation" aria-expanded="false" aria-controls="reviewChatPanel">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H6l-4 2v-6.5A8.5 8.5 0 0 1 10.5 7h2a8.5 8.5 0 0 1 8.5 4.5Z"/><path d="M8 3h6a8 8 0 0 1 8 8"/></svg>
     <span class="review-chat-unread" id="reviewChatUnread" hidden></span>
   </button>
 </div>
 
-<div class="waiting-overlay" id="waitingOverlay" role="dialog" aria-modal="true" aria-labelledby="waitingHeading">
-  <div class="waiting-dialog" id="waitingDialog">
+<dialog class="modal" id="waitingOverlay" aria-labelledby="waitingHeading">
+  <div class="modal-body waiting-dialog" id="waitingDialog">
     <!-- Header -->
     <div class="waiting-header">
       <svg class="success-mark" viewBox="0 0 64 64" aria-hidden="true">
         <circle class="success-mark-ring" cx="32" cy="32" r="28"/>
         <path class="success-mark-check" d="M19 33 L28 42 L45 23"/>
       </svg>
-      <h3 id="waitingHeading">Review submitted</h3>
+      <h3 class="modal-title" id="waitingHeading">Review submitted</h3>
       <p id="waitingMessage"></p>
       <p id="preferenceStatus" role="status"></p>
       <div class="summary-receipt" id="summaryReceipt" style="display:none">
@@ -241,7 +244,7 @@
     <!-- Prompt copy row -->
     <div class="prompt-copy-row" id="promptCopyRow">
       <span class="prompt-preview" id="promptPreview"></span>
-      <button class="prompt-copy-btn" id="waitingClipboard" aria-label="Copy prompt to clipboard">
+      <button class="btn btn-sm prompt-copy-btn" id="waitingClipboard" aria-label="Copy prompt to clipboard">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         <span class="copy-label">Copy</span>
       </button>
@@ -249,15 +252,15 @@
     <div class="prompt-full-text" id="waitingPrompt"></div>
 
     <!-- Footer -->
-    <div class="waiting-footer">
-      <button class="btn btn-sm" id="backToEditing">Back to editing</button>
+    <div class="modal-footer waiting-footer">
+      <button class="btn" id="backToEditing">Back to editing</button>
     </div>
   </div>
-</div>
+</dialog>
 
-<dialog id="publishReviewDialog" class="publish-review-dialog" aria-labelledby="publishReviewHeading">
-  <form>
-    <header class="publish-review-header"><h3 id="publishReviewHeading">Submit review</h3></header>
+<dialog id="publishReviewDialog" class="modal modal--md publish-review-dialog" aria-labelledby="publishReviewHeading">
+  <form class="modal-body">
+    <h3 class="modal-title" id="publishReviewHeading">Submit review</h3>
     <div class="publish-review-body">
       <div class="publish-summary">
         <label for="publishSummary">Review summary</label>
@@ -275,7 +278,7 @@
     </div>
     <footer class="publish-review-footer">
       <p>Sent to the CLI session that opened this review.</p>
-      <div class="confirm-actions-row">
+      <div class="modal-footer">
         <button type="button" class="btn" id="publishReviewCancel">Cancel</button>
         <button type="submit" class="btn btn-primary" id="publishReviewSubmit">Submit review</button>
       </div>
@@ -285,19 +288,17 @@
 <script src="hunkyard-skills.js"></script>
 <script src="hunkyard-review.js"></script>
 
-<div class="confirm-overlay" id="noChangesOverlay" role="dialog" aria-modal="true" aria-labelledby="noChangesHeading">
-  <div class="confirm-dialog">
-    <h3 id="noChangesHeading">No changes this round</h3>
-    <p>You haven't added any new comments or replies. The remaining unresolved threads are from a previous round — the agent has no new feedback to act on.</p>
-    <div class="confirm-actions">
-      <div class="confirm-actions-row">
-        <button class="btn btn-primary" id="noChangesResolveAll">Resolve all &amp; approve</button>
-        <button class="btn" id="noChangesGoBack">Go back</button>
-      </div>
-      <button class="confirm-send-anyway" id="noChangesSendAnyway">Send anyway</button>
+<dialog class="modal" id="noChangesOverlay" aria-labelledby="noChangesHeading">
+  <div class="modal-body">
+    <h3 class="modal-title" id="noChangesHeading">No changes this round</h3>
+    <p class="modal-text">You haven't added any new comments or replies. The remaining unresolved threads are from a previous round — the agent has no new feedback to act on.</p>
+    <div class="modal-footer">
+      <button type="button" class="btn-link modal-footer-start" id="noChangesSendAnyway">Send anyway</button>
+      <button type="button" class="btn" id="noChangesGoBack">Go back</button>
+      <button type="button" class="btn btn-primary" id="noChangesResolveAll">Resolve all &amp; approve</button>
     </div>
   </div>
-</div>
+</dialog>
 
 <div class="settings-overlay" id="settingsOverlay" role="dialog" aria-modal="true" aria-label="Settings">
   <div class="settings-dialog">
@@ -306,7 +307,7 @@
       <button class="settings-tab" data-tab="shortcuts" role="tab" aria-selected="false" aria-controls="shortcutsPane" id="tab-shortcuts">Shortcuts</button>
       <button class="settings-tab" data-tab="updates" role="tab" aria-selected="false" aria-controls="updatesPane" id="tab-updates">Updates</button>
       <button class="settings-tab" data-tab="about" role="tab" aria-selected="false" aria-controls="aboutPane" id="tab-about">About</button>
-      <button class="settings-tab-close" id="settingsClose" aria-label="Close">&times;</button>
+      <button class="icon-btn icon-btn--md settings-tab-close" id="settingsClose" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </div>
     <div class="settings-content">
       <div class="settings-pane active" data-pane="settings" id="settingsPane" role="tabpanel" aria-labelledby="tab-settings"></div>
@@ -323,7 +324,7 @@
     <span class="diagram-overlay-zoom" id="diagramZoomLabel" aria-live="polite">100%</span>
     <button class="btn btn-sm" id="diagramZoomIn" aria-label="Zoom in" title="Zoom in">+</button>
     <button class="btn btn-sm" id="diagramZoomReset" aria-label="Reset view" title="Reset view">Reset</button>
-    <button class="btn btn-sm" id="diagramOverlayClose" aria-label="Close fullscreen view" title="Close (Esc)">&times;</button>
+    <button type="button" class="icon-btn" id="diagramOverlayClose" aria-label="Close fullscreen view" title="Close (Esc)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
   </div>
   <div class="diagram-overlay-viewport" id="diagramOverlayViewport">
     <div class="diagram-overlay-canvas" id="diagramOverlayCanvas"></div>
@@ -349,9 +350,6 @@
       // window.hunkyard.shared as they load.
       var sh = document.createElement('script'); sh.src = 'hunkyard-shared.js'; sh.async = false;
       document.head.appendChild(sh);
-
-      var cr = document.createElement('script'); cr.src = 'hunkyard-renderer.js'; cr.async = false;
-      document.head.appendChild(cr);
 
       var dr = document.createElement('script'); dr.src = 'hunkyard-draft.js'; dr.async = false;
       document.head.appendChild(dr);
@@ -397,7 +395,6 @@
         'agent-protocol.js',
         'live-mode.dispatch.js',
         'live-mode.inflight.js',
-        'live-mode.toggle.js',
         'live-mode.composer.js',
         'live-mode-pin-shot.js',
         'live-mode-comparison.js',
@@ -408,15 +405,12 @@
         'live-mode.connection.js',
         'live-mode.size.js',
         'live-mode.row.js',
-        'live-mode.panel.js',
         'live-mode.panel-render.js',
         'live-mode.sse.js',
         'hunkyard-tab-ready.js',
         'live-mode.comments-loader.js',
         'live-mode.redirect-notice.js',
         'live-mode-pin-filter.js',
-        'live-mode-resolution-gate.js',
-        'live-mode-pin-state.js',
         'live-mode-thread-scroll.js',
         'live-mode-reanchor-click.js',
         'live-mode-reanchor-put.js',
@@ -458,7 +452,8 @@
           });
         });
       }
-      var bootGate = [trackTag(sh), trackTag(cr), trackTag(dr), trackTag(ctpl), trackTag(sse), trackTag(cf), trackTag(ru), trackTag(mi, true), trackTag(dp), trackTag(chm)]
+      // The starting viewport is chosen from the styled pane's width, once.
+      var bootGate = [trackTag(l, true), trackTag(sh), trackTag(dr), trackTag(ctpl), trackTag(sse), trackTag(cf), trackTag(ru), trackTag(mi, true), trackTag(dp), trackTag(chm)]
         .concat(depTags.map(function (t) { return trackTag(t); }));
       Promise.all(bootGate).then(function (results) {
         var failed = results.filter(function (r) { return !r.ok && !r.optional; });
@@ -488,7 +483,6 @@
       // Shared helpers (escapeHTML, fetchJSON, installSidebarResize, theme cookie, etc.)
       // used by app.js. Must load before app.js.
       var sh = document.createElement('script'); sh.src = 'hunkyard-shared.js'; sh.async = false; document.body.appendChild(sh);
-      var cr = document.createElement('script'); cr.src = 'hunkyard-renderer.js'; cr.async = false; document.body.appendChild(cr);
       var dr = document.createElement('script'); dr.src = 'hunkyard-draft.js'; dr.async = false; document.body.appendChild(dr);
       var ctpl = document.createElement('script'); ctpl.src = 'hunkyard-comment-templates.js'; ctpl.async = false; document.body.appendChild(ctpl);
       var sse = document.createElement('script'); sse.src = 'hunkyard-sse.js'; sse.async = false; document.body.appendChild(sse);

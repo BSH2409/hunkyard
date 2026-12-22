@@ -737,6 +737,17 @@ func TestPopulateLazyFile_DiskFallbackFlag(t *testing.T) {
 	}
 }
 
+func TestPopulateLazyFile_BinaryHasNoLineCounts(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "image.png")
+	writeFile(t, path, "\x89PNG\r\n\x1a\n\x00\n\n")
+	fe := &FileEntry{Path: "image.png", AbsPath: path, Status: "untracked", FileType: detectFileType(path)}
+
+	populateLazyFile(fe, vcs.FileChange{Path: "image.png", Status: "untracked"}, nil, true)
+	if !fe.Lazy || fe.LazyAdditions != 0 {
+		t.Fatalf("lazy=%v adds=%d, want a lazy entry with 0 additions", fe.Lazy, fe.LazyAdditions)
+	}
+}
+
 func TestGetFileSnapshot_RangeLazy_RemoteErrorReturnsFalse(t *testing.T) {
 	wantErr := errors.New("fetch failed")
 	var calls int32
@@ -940,7 +951,7 @@ func TestSetFocus_CanonicalizesBranchRefsToFullSHAs(t *testing.T) {
 	}
 	visible := 0
 	for _, comment := range got.Comments {
-		if visibleInFocus(comment, s.Focus) {
+		if visibleInFocusKey(comment, focusKeyFor(s.Focus), s.Focus) {
 			visible++
 		}
 	}

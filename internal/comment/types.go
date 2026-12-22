@@ -6,25 +6,11 @@ import (
 )
 
 type (
-	HunkyardJSON     = session.HunkyardJSON
-	HunkyardJSONFile = session.HunkyardJSONFile
-	Comment          = session.Comment
-	DOMAnchor        = session.DOMAnchor
-	PinScreenshot    = session.PinScreenshot
-	Reply            = session.Reply
-	Focus            = session.Focus
-	inheritedScope   = session.InheritedScope
-)
-
-const (
-	FocusRange         = session.FocusRange
-	FocusWorkingTree   = session.FocusWorkingTree
-	DiffScopeLayer     = session.DiffScopeLayer
-	DiffScopeFullStack = session.DiffScopeFullStack
+	HunkyardJSON = session.HunkyardJSON
+	Comment      = session.Comment
+	DOMAnchor    = session.DOMAnchor
 )
 
 var (
-	reviewPathsFor   = session.ReviewPathsFor
 	loadHunkyardJSON = review.LoadHunkyardJSON
-	saveHunkyardJSON = review.SaveHunkyardJSON
 )

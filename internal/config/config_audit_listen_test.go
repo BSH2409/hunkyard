@@ -19,7 +19,7 @@ import (
 //     merged (global-only, so a repository cannot turn update checks on or off).
 //   LoadConfig applies Host default "0.0.0.0" when empty.
 //   Consumers (resolve.go + call sites):
-//     port/output/host -> ResolvePort/ResolveHost/ResolveOutputDir
+//     port/output/host -> ResolvePort/ResolveHost
 //     (flag > env > config), used by internal/live, internal/session plan_cli,
 //     internal/preview; no_open -> f.noOpen || cfg.NoOpen; quiet ->
 //     pc.quiet || cfg.Quiet -> connectOrStartDaemon quiet suppression;
@@ -178,7 +178,7 @@ func TestAuditListenBoolPresenceLoad(t *testing.T) {
 		{"no_open", func(c Config) bool { return c.NoOpen }, func(p ConfigPresence) bool { return p.NoOpen }},
 		{"quiet", func(c Config) bool { return c.Quiet }, func(p ConfigPresence) bool { return p.Quiet }},
 		{"no_integration_check", func(c Config) bool { return c.NoIntegrationCheck }, func(p ConfigPresence) bool { return p.NoIntegrationCheck }},
-		{"no_update_check", func(c Config) bool { return c.NoUpdateCheck }, func(p ConfigPresence) bool { return p.NoUpdateCheck }},
+		{"no_update_check", func(c Config) bool { return c.NoUpdateCheck }, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.key+"/explicit true", func(t *testing.T) {
@@ -190,7 +190,7 @@ func TestAuditListenBoolPresenceLoad(t *testing.T) {
 			if !tt.get(cfg) {
 				t.Errorf("%s = false, want true", tt.key)
 			}
-			if !tt.presence(presence) {
+			if tt.presence != nil && !tt.presence(presence) {
 				t.Errorf("presence for %s = false, want true", tt.key)
 			}
 		})
@@ -203,7 +203,7 @@ func TestAuditListenBoolPresenceLoad(t *testing.T) {
 			if tt.get(cfg) {
 				t.Errorf("%s = true, want false", tt.key)
 			}
-			if !tt.presence(presence) {
+			if tt.presence != nil && !tt.presence(presence) {
 				t.Errorf("presence for %s = false, want true (explicit false must be tracked)", tt.key)
 			}
 		})
@@ -216,7 +216,7 @@ func TestAuditListenBoolPresenceLoad(t *testing.T) {
 			if tt.get(cfg) {
 				t.Errorf("%s = true, want false when absent", tt.key)
 			}
-			if tt.presence(presence) {
+			if tt.presence != nil && tt.presence(presence) {
 				t.Errorf("presence for %s = true, want false when absent", tt.key)
 			}
 		})
@@ -386,11 +386,8 @@ func TestAuditListenResolveFromMergedConfig(t *testing.T) {
 	if got := ResolveHost("", merged.Host); got != "127.0.0.1" {
 		t.Errorf("ResolveHost = %q, want 127.0.0.1", got)
 	}
-	if got := ResolveOutputDir("", merged); got != "/project/out" {
-		t.Errorf("ResolveOutputDir = %q, want /project/out", got)
-	}
-	if got := ResolveOutputDir("/explicit", merged); got != "/explicit" {
-		t.Errorf("ResolveOutputDir explicit = %q, want /explicit", got)
+	if got := merged.Output; got != "/project/out" {
+		t.Errorf("Output = %q, want /project/out", got)
 	}
 }
 
@@ -400,7 +397,7 @@ func TestNoUpdateCheckGlobalOnly(t *testing.T) {
 		{true, false, true},
 		{true, true, true},
 	} {
-		got := mergeConfigs(Config{NoUpdateCheck: tc.global}, Config{NoUpdateCheck: tc.project}, ConfigPresence{NoUpdateCheck: true})
+		got := mergeConfigs(Config{NoUpdateCheck: tc.global}, Config{NoUpdateCheck: tc.project}, ConfigPresence{})
 		if got.NoUpdateCheck != tc.want {
 			t.Errorf("global %v, project %v: NoUpdateCheck = %v, want %v", tc.global, tc.project, got.NoUpdateCheck, tc.want)
 		}

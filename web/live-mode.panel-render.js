@@ -26,8 +26,6 @@
   //   utils          — window.hunkyard.liveUtils (groupCommentsByRoute)
   //   shared         — window.hunkyard.shared (settings, indicators)
   //   refreshPanel   — () => void
-  //   (resize math/DOM wiring now lives in shared.installSidebarResize, so
-  //    panelHelpers is no longer required here)
   function create(deps) {
     deps = deps || {};
     var state = deps.state;
@@ -173,6 +171,8 @@
         c.body || '',
         c.author || '',
         c.resolved ? '1' : '0',
+        c.label || '',
+        c.blocking ? '1' : '0',
         c.created_at || '',
         c.updated_at || '',
         c.review_round == null ? '' : c.review_round,
@@ -182,6 +182,7 @@
         // the caret away; the open flags decide whether a composer shows.
         c._replyOpen ? '1' : '0',
         c._editOpen ? '1' : '0',
+        Object.keys(c._replyEdits || {}).join(','),
         anchorKey,
         (c.pin_screenshot && c.pin_screenshot.file) || '',
         (c.pin_captures || []).length,
@@ -590,7 +591,10 @@
         threadSearch = searchRow.firstElementChild;
         threadSearch.dataset.liveShortcut = 'search_live_threads';
         threadSearch.addEventListener('input', refreshPanel);
-        header.appendChild(searchRow);
+        var threadTools = document.createElement('div');
+        threadTools.className = 'hunkyard-live-thread-tools';
+        threadTools.appendChild(searchRow);
+        header.appendChild(threadTools);
 
         var filters = document.createElement('div');
         filters.className = 'hunkyard-live-thread-filters';
@@ -629,7 +633,7 @@
         nextUnreadButton.addEventListener('click', function () { openUnreadThread(nextUnreadThread); });
         var expandAll = document.getElementById('commentsPanelExpandAll');
         if (expandAll) listActions.appendChild(expandAll);
-        header.appendChild(listActions);
+        threadTools.appendChild(listActions);
 
         var sessionKey = state.session && state.session.session_key;
         if (sessionKey) {
@@ -789,9 +793,8 @@
       });
     }
 
-    // Resizable side panel. Reuses #commentsPanelResizer. NO clamping
-    // against viewport preset width — the user gets the width they ask
-    // for. Persisted to hunkyard-settings.live_commentsPanelWidth (separate
+    // Resizable side panel. Reuses #commentsPanelResizer. The viewport preset
+    // never limits it; only the pane's smallest usable width does. Persisted to hunkyard-settings.live_commentsPanelWidth (separate
     // from code review's commentsPanelWidth so the two modes don't fight).
     //
     // Delegates to shared.installSidebarResize so live-mode picks up the
@@ -806,6 +809,8 @@
         settingKey: 'live_commentsPanelWidth',
         min: 200,
         edge: 'left',
+        column: document.getElementById('hunkyardLivePane'),
+        columnMin: 360,
       });
     }
 
@@ -813,7 +818,6 @@
       // Render functions
       renderCommentsPanel: renderCommentsPanel,
       readThread: readThread,
-      applyExpandAllToRenderedCards: applyExpandAllToRenderedCards,
       applyCommentsPanelOpen: applyCommentsPanelOpen,
       updateUnresolvedBadge: updateUnresolvedBadge,
       // Installers

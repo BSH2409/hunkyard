@@ -14,6 +14,7 @@ import (
 
 	sesspkg "github.com/BSH2409/hunkyard/internal/session"
 	"github.com/BSH2409/hunkyard/internal/testutil"
+	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
 func discussionHTTP(s *Server, method string, body any) *httptest.ResponseRecorder {
@@ -122,7 +123,7 @@ func TestDiscussionOmitsDeletedPrivateKey(t *testing.T) {
 	testutil.Git(t, root, "add", "config.txt")
 	testutil.Git(t, root, "commit", "-m", "fixture baseline")
 	testutil.WriteFile(t, filepath.Join(root, "config.txt"), "public configuration\n")
-	sess, err := sesspkg.NewSessionFromGit(nil)
+	sess, err := sesspkg.NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

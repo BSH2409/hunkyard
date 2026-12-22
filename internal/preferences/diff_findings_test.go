@@ -67,7 +67,7 @@ func TestRecordRuleVerdictAppendsActivity(t *testing.T) {
 	if err := s.RecordRuleVerdict(ruleID, "", "maybe"); err == nil {
 		t.Fatal("unknown verdict accepted")
 	}
-	events, err := s.Activity(10)
+	events, err := s.readActivity()
 	if err != nil {
 		t.Fatal(err)
 	}

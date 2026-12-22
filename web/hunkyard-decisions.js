@@ -81,9 +81,9 @@
       (ref ? '<button type="button" class="decision-ref" data-decision-context="' + esc(ref) + '" title="Show in the diff">' + esc(ref) + '</button>' : '') +
       '<div class="decision-options" role="radiogroup" aria-label="Answer">' + options + other + '</div>' +
       '<footer class="decision-nav">' +
-        '<button type="button" class="decision-dismiss" data-decision-dismiss aria-pressed="' + !!draft.dismiss + '">' + (draft.dismiss ? 'Will be dismissed' : 'Dismiss question') + '</button>' +
-        '<button type="button" class="decision-step" data-decision-back' + (index === 0 ? ' disabled' : '') + '>Back</button>' +
-        '<button type="button" class="decision-step decision-step--primary" data-decision-next>' + (last ? 'Review answers' : 'Next') + '</button>' +
+        '<button type="button" class="btn-link decision-dismiss" data-decision-dismiss aria-pressed="' + !!draft.dismiss + '">' + (draft.dismiss ? 'Will be dismissed' : 'Dismiss question') + '</button>' +
+        '<button type="button" class="btn decision-step" data-decision-back' + (index === 0 ? ' disabled' : '') + '>Back</button>' +
+        '<button type="button" class="btn btn-primary decision-step decision-step--primary" data-decision-next>' + (last ? 'Review answers' : 'Next') + '</button>' +
       '</footer></div>';
   }
 
@@ -94,15 +94,15 @@
       return '<li class="decision-review-row">' +
         '<p class="decision-review-question">' + esc(d.question) + '</p>' +
         '<p class="decision-review-answer' + (answer ? '' : ' decision-review-answer--empty') + '">' + esc(answer || 'No answer yet') + '</p>' +
-        '<button type="button" class="decision-change" data-decision-goto="' + i + '">Change</button></li>';
+        '<button type="button" class="btn-link decision-change" data-decision-goto="' + i + '">Change</button></li>';
     }).join('');
     return '<div class="decision-page decision-page--review" data-decision-review>' +
       '<p class="decision-progress">Your answers · ' + done + ' of ' + open.length + ' answered</p>' +
       '<ol class="decision-review">' + rows + '</ol>' +
       '<p class="decision-error" role="alert" data-decision-error hidden></p>' +
       '<footer class="decision-nav">' +
-        '<button type="button" class="decision-step" data-decision-back>Back</button>' +
-        '<button type="button" class="decision-step decision-step--primary" data-decision-submit' + (done ? '' : ' disabled') + '>Submit answers</button>' +
+        '<button type="button" class="btn decision-step" data-decision-back>Back</button>' +
+        '<button type="button" class="btn btn-primary decision-step decision-step--primary" data-decision-submit' + (done ? '' : ' disabled') + '>Submit answers</button>' +
       '</footer></div>';
   }
 
@@ -161,7 +161,7 @@
     return '<div class="decision-panel" role="region" aria-label="Questions from the agent">' +
       '<header class="decision-head"><h2 class="decision-title">Questions from the agent</h2>' +
         '<span class="decision-count" data-decision-count></span>' +
-        '<button type="button" class="decision-minimise" data-decision-minimise aria-label="Minimise questions">' + ICON_MINIMISE + '</button></header>' +
+        '<button type="button" class="icon-btn icon-btn--md decision-minimise" data-decision-minimise aria-label="Minimise questions">' + ICON_MINIMISE + '</button></header>' +
       '<div class="decision-body" data-decision-body></div></div>' +
       '<button type="button" class="decision-launcher" data-decision-launcher aria-expanded="false">' + ICON_CHAT +
         '<span>Agent asks</span><span class="decision-badge" data-decision-badge></span></button>';
