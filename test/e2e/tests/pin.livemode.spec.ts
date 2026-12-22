@@ -3,6 +3,7 @@ import {
   clearAllLivePins,
   getIframe,
   openPinComposer,
+  openPinComposerNoNav,
   NAV_OTHER,
   PIN_TARGET,
   waitForAgentReady,
@@ -200,6 +201,23 @@ test.describe('live-mode reply edit / delete — parity with code-review', () =>
 
     await expect(row.locator('.hunkyard-live-reply-composer textarea')).toBeFocused();
     await expect(editor).toHaveValue('Older reply, still being edited');
+  });
+
+  test('saving another pin on the page keeps an unsaved reply edit', async ({ page }) => {
+    await seedPinWithReply(page, 'Older reply');
+    const row = page.locator('#commentsPanelBody .hunkyard-live-comment-row')
+      .filter({ has: page.locator('.hunkyard-live-reply-edit') });
+    await row.locator('.hunkyard-live-reply-edit').dispatchEvent('click');
+    const editor = row.locator('textarea.hunkyard-live-reply-edit-textarea');
+    await editor.fill('Older reply, still being edited');
+
+    await openPinComposerNoNav(page, '#secondary-btn');
+    await page.locator('.hunkyard-live-composer-body').fill('Second pin');
+    await page.locator('.hunkyard-live-composer-save').click();
+    await expect(page.locator('.hunkyard-live-composer')).toHaveCount(0);
+    await expect(page.locator('#commentsPanelBody .hunkyard-live-comment-row')).toHaveCount(2);
+
+    await expect(page.locator('textarea.hunkyard-live-reply-edit-textarea')).toHaveValue('Older reply, still being edited');
   });
 
   test('clicking the reply Delete button removes the reply', async ({ page }) => {

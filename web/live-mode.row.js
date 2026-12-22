@@ -140,11 +140,6 @@
     };
   }
 
-  // Back-compat: plain (no markdown, no icons) builder. Older callers and
-  // unit tests reach for this directly. New live-mode mounts go through
-  // makeReplyListBuilder via renderLivePinRow.
-  var buildLiveReplyList = makeReplyListBuilder({});
-
   var TEXT_FORM_WRAPPERS = {
     reply: 'hunkyard-live-reply-composer',
     edit: 'hunkyard-live-edit-composer',

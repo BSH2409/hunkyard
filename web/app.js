@@ -2395,13 +2395,20 @@
   // Outdated and file-level comments anchor at the file top.
   // Each jump takes a sequence number; a jump that a newer one has replaced
   // (rapid next-comment navigation) skips its alignment and `done`.
+  // Finds a reply when replyId is given, otherwise the comment.
+  function recordSelector(commentId, replyId) {
+    return replyId
+      ? '[data-reply-id="' + CSS.escape(replyId) + '"]'
+      : '[data-comment-id="' + CSS.escape(commentId) + '"]';
+  }
+
   let pierreJumpSeq = 0;
   function pierreJumpToComment(commentId, filePath, done) {
     if (!pierreView) return;
     const seq = ++pierreJumpSeq;
     const isCurrent = function() { return seq === pierreJumpSeq; };
     const card = function() {
-      return document.querySelector('#filesContainer .comment-card[data-comment-id="' + CSS.escape(commentId) + '"]');
+      return document.querySelector('#filesContainer .comment-card' + recordSelector(commentId));
     };
     pierreView.ensureLoaded(filePath).then(function() {
       if (!isCurrent()) return;
@@ -5812,16 +5819,16 @@
   }
 
   // Focuses the delete button of a restored comment or reply.
-  function focusRestored(recordSelector) {
+  function focusRestored(restored) {
     requestAnimationFrame(function() {
-      const button = document.querySelector(recordSelector + ' .delete-btn');
+      const button = document.querySelector(restored + ' .delete-btn');
       if (button) button.focus();
     });
   }
 
   // Sends focus to a comment near one that is gone.
   function focusRemainingComment(commentId) {
-    const target = document.querySelector('#filesContainer .comment-card[data-comment-id="' + CSS.escape(commentId) + '"] .comment-collapse-btn')
+    const target = document.querySelector('#filesContainer .comment-card' + recordSelector(commentId) + ' .comment-collapse-btn')
       || document.querySelector('#filesContainer .comment-collapse-btn')
       || document.getElementById('finishBtn');
     target.focus({ preventScroll: true });
@@ -5846,7 +5853,7 @@
       onRestored: async function(undoFromKeyboard) {
         userActedThisRound = true;
         await refreshFileComments(filePath);
-        if (undoFromKeyboard) focusRestored('#filesContainer .comment-card[data-comment-id="' + CSS.escape(id) + '"]');
+        if (undoFromKeyboard) focusRestored('#filesContainer .comment-card' + recordSelector(id));
       },
     });
   }
@@ -5984,7 +5991,7 @@
       onRestored: async function(undoFromKeyboard) {
         userActedThisRound = true;
         await refreshCommentsIn('');
-        if (undoFromKeyboard) focusRestored('#reviewConversation [data-comment-id="' + CSS.escape(id) + '"]');
+        if (undoFromKeyboard) focusRestored('#reviewConversation ' + recordSelector(id));
       },
     });
   }
@@ -6328,9 +6335,7 @@
         deliverReviewChatMessage(commentID, delivery.recipients, delivery.requestID, delivery.messageID);
       });
       error.appendChild(retry);
-      const sent = body.querySelector(delivery.messageID
-        ? '[data-reply-id="' + CSS.escape(delivery.messageID) + '"]'
-        : '[data-comment-id="' + CSS.escape(commentID) + '"]');
+      const sent = body.querySelector(recordSelector(commentID, delivery.messageID));
       if (sent) sent.parentElement.after(error);
       else body.appendChild(error);
     });
@@ -6341,10 +6346,8 @@
     }
     body.scrollTop = followLatest ? body.scrollHeight : scrollTop;
     if (focusedMessage) {
-      const messageSelector = focusedMessage.dataset.replyId
-        ? '[data-reply-id="' + CSS.escape(focusedMessage.dataset.replyId) + '"]'
-        : '[data-comment-id="' + CSS.escape(focusedMessage.dataset.commentId) + '"]';
-      const again = body.querySelector(messageSelector + ' [data-action="' + focusedAction.dataset.action + '"]');
+      const message = recordSelector(focusedMessage.dataset.commentId, focusedMessage.dataset.replyId);
+      const again = body.querySelector(message + ' [data-action="' + focusedAction.dataset.action + '"]');
       if (again) again.focus({ preventScroll: true });
     }
     const rebuilt = document.querySelector(REVIEW_EDITOR);
@@ -6485,7 +6488,7 @@
   function scrollToReviewComment(commentId) {
     closeCoveringCommentsPanel();
     setReviewChatOpen(true);
-    const card = document.querySelector('#reviewConversation .comment-card[data-comment-id="' + CSS.escape(commentId) + '"]');
+    const card = document.querySelector('#reviewConversation .comment-card' + recordSelector(commentId));
     if (!card) return;
     card.scrollIntoView({ behavior: 'smooth', block: 'center' });
     card.classList.remove('comment-card-highlight'); void card.offsetWidth; card.classList.add('comment-card-highlight');
@@ -6603,7 +6606,7 @@
       onRestored: async function(undoFromKeyboard) {
         userActedThisRound = true;
         await refreshCommentsIn(filePath);
-        if (undoFromKeyboard) focusRestored(scope + '[data-reply-id="' + CSS.escape(replyId) + '"]');
+        if (undoFromKeyboard) focusRestored(scope + recordSelector(null, replyId));
       },
     });
   }
@@ -6611,7 +6614,7 @@
   // The selector skips the panel copy of the comment, which has no reply form.
   function focusRebuiltReplyForm(commentId) {
     requestAnimationFrame(function() {
-      const sel = '.comment-card[data-comment-id="' + commentId + '"] ';
+      const sel = '.comment-card' + recordSelector(commentId) + ' ';
       const ta = document.querySelector(sel + '.reply-textarea');
       if (ta) ta.focus();
       const btns = document.querySelector(sel + '.reply-form-buttons');
@@ -7158,7 +7161,7 @@
 
   // On a narrow screen the panel covers the files, so it makes way for the comment.
   function closeCoveringCommentsPanel() {
-    if (window.matchMedia('(max-width: 768px)').matches) setCommentsPanelCollapsed(true, true);
+    if (mobileDiffQuery && mobileDiffQuery.matches) setCommentsPanelCollapsed(true, true);
   }
 
   function scrollToComment(commentId, filePath) {
@@ -7637,8 +7640,8 @@
         } else if (activeEl && activeEl.matches('#filesContainer .comment-card button[title]')) {
           const reply = activeEl.closest('.comment-reply');
           const record = reply
-            ? '[data-reply-id="' + CSS.escape(reply.dataset.replyId) + '"]'
-            : '.comment-card[data-comment-id="' + CSS.escape(activeEl.closest('.comment-card').dataset.commentId) + '"]';
+            ? recordSelector(null, reply.dataset.replyId)
+            : '.comment-card' + recordSelector(activeEl.closest('.comment-card').dataset.commentId);
           focusedCardButton = '#filesContainer ' + record + ' button[title="' + CSS.escape(activeEl.title) + '"]';
         }
         for (let i = 0; i < files.length; i++) {
@@ -7665,7 +7668,7 @@
         if (focusedFormKey) {
           focusTarget = document.querySelector('.comment-form[data-form-key="' + focusedFormKey + '"] textarea, .review-chat-composer[data-form-key="' + focusedFormKey + '"] textarea');
         } else if (focusedReplyCommentId) {
-          focusTarget = document.querySelector('.comment-card[data-comment-id="' + focusedReplyCommentId + '"] .reply-textarea');
+          focusTarget = document.querySelector('.comment-card' + recordSelector(focusedReplyCommentId) + ' .reply-textarea');
         }
         if (focusTarget) {
           focusTarget.focus();
@@ -9179,7 +9182,7 @@
       let targetIdx = -1;
       for (let j = 0; j < eligible.length; j++) {
         const card = document.querySelector(
-          '.main-content .comment-card[data-comment-id="' + CSS.escape(eligible[j].id) + '"]'
+          '.main-content .comment-card' + recordSelector(eligible[j].id)
         );
         if (!card) continue;
         if (card.getBoundingClientRect().top > headerHeight + 8) { targetIdx = j; break; }

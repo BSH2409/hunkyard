@@ -3,11 +3,6 @@
 
   var captureSequence = 0;
 
-  function closeButton() {
-    return '<button type="button" class="icon-btn icon-btn--md" aria-label="Close" autofocus>' +
-      window.hunkyard.icons.ICON_CLOSE + '</button>';
-  }
-
   function captureAtViewport(target, viewport, routes, signal) {
     return new Promise(function (resolve) {
       var protocol = window.hunkyard.agentProtocol;
@@ -95,7 +90,7 @@
     dialog.setAttribute('aria-labelledby', 'liveComparisonTitle');
     dialog.innerHTML =
       '<header><h2 id="liveComparisonTitle">Visual comparison</h2>' +
-        closeButton() + '</header>' +
+        window.hunkyard.icons.CLOSE_BUTTON + '</header>' +
       '<label class="hunkyard-live-comparison-target" hidden>Target <select></select></label>' +
       '<label class="hunkyard-live-comparison-target" hidden>Capture <select></select></label>' +
       '<div class="hunkyard-live-comparison-retain">' +
@@ -280,7 +275,7 @@
     dialog.className = 'hunkyard-live-comparison';
     dialog.setAttribute('aria-labelledby', 'liveAreaEvidenceTitle');
     dialog.innerHTML = '<header><h2 id="liveAreaEvidenceTitle">Area evidence</h2>' +
-      closeButton() + '</header>' +
+      window.hunkyard.icons.CLOSE_BUTTON + '</header>' +
       '<figure class="hunkyard-live-area-evidence"><figcaption></figcaption>' +
       '<img alt="Captured review area" hidden><p role="status" hidden>Screenshot unavailable. The selected bounds are shown above.</p></figure>';
     dialog.querySelector('figcaption').textContent =

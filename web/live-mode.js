@@ -2733,6 +2733,7 @@
         c._createdInRound = c.review_round || state.currentRound || 1;
         return c;
       });
+      window.hunkyard.live.commentsLoader.carryOpenForms(state.comments, out);
       // Replace comments for that route only.
       state.comments = (state.comments || []).filter(function (c) {
         var p = (c.dom_anchor && c.dom_anchor.pathname) || c.path;
@@ -3413,13 +3414,13 @@
     dialog.className = 'hunkyard-live-tool-dialog hunkyard-live-source-dialog';
     dialog.setAttribute('aria-labelledby', 'liveSourceHeading');
     dialog.innerHTML = '<header><h2 id="liveSourceHeading">Component source</h2>' +
-      '<form method="dialog"><button class="icon-btn icon-btn--md" aria-label="Close" autofocus>' +
-      window.hunkyard.icons.ICON_CLOSE + '</button></form></header>' +
+      window.hunkyard.icons.CLOSE_BUTTON + '</header>' +
       '<p role="status"></p><ol aria-label="Source lines" tabindex="0" hidden></ol>';
     document.body.appendChild(dialog);
     var status = dialog.querySelector('[role="status"]');
     var lines = dialog.querySelector('ol');
     var request;
+    dialog.querySelector('header button').addEventListener('click', function () { dialog.close(); });
     dialog.addEventListener('close', function () { request.abort(); });
     document.addEventListener('click', async function (event) {
       var button = event.target.closest && event.target.closest('.hunkyard-live-view-source');

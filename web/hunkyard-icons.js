@@ -22,10 +22,12 @@
   var ICON_COPY_PATH_CHECK = '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0z"/></svg>';
   var ICON_ALERT = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 1.5 13.5h13Z"/><path d="M8 6.5v3M8 11.6v.1"/></svg>';
   var ICON_CLOSE = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+  var CLOSE_BUTTON = '<button type="button" class="icon-btn icon-btn--md" aria-label="Close" autofocus>' + ICON_CLOSE + '</button>';
 
   var api = {
     ICON_ALERT: ICON_ALERT,
     ICON_CLOSE: ICON_CLOSE,
+    CLOSE_BUTTON: CLOSE_BUTTON,
     ICON_CHEVRON: ICON_CHEVRON,
     ICON_EDIT: ICON_EDIT,
     ICON_DELETE: ICON_DELETE,

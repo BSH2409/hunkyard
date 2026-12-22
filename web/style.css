@@ -2873,16 +2873,7 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
   .header:has(.comment-nav-group.has-comments)::before { content: ""; order: 1; flex-basis: 100%; }
   .header:has(.comment-nav-group.has-comments) .header-right > :not(#finishBtn) { order: 2; }
   .header:has(.comment-nav-group.has-comments) #finishBtn { margin-left: auto; }
-  .header-context:not(.is-file-name) { display: none; }
-  .base-branch-picker { display: none; }
-  .file-tree-panel { display: none; }
-  .sidebar-resize-handle { display: none !important; }
   #updateBtn { display: none !important; }
-  .file-header { padding: 8px 12px; }
-  .file-header-toggle { display: none; }
-  .change-nav { display: none; }
-  #scopeToggle, #sinceToggle, #liveViewportToggle { display: none !important; }
-  .diff-mode-toggle { display: none !important; }
 
   /* Wrap long code lines on mobile instead of per-line scrolling */
   .line-content.code-line {

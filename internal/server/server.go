@@ -1268,7 +1268,8 @@ func (s *Server) handleFileComments(w http.ResponseWriter, r *http.Request) {
 			if req.StartNewThread || req.Label != "" || req.Blocking || req.DOMAnchor.Area != nil || len(req.AdditionalTargets) > 0 ||
 				len(req.RelatedThreadIDs) > 0 || len(req.RecordedSteps) > 0 || len(req.StepRecordings) > 0 {
 				c, ok := sess.StartLivePinThread(path, author, session.Comment{
-					Body: req.Body, DOMAnchor: req.DOMAnchor, AdditionalTargets: req.AdditionalTargets,
+					Body: req.Body, Label: req.Label, Blocking: req.Blocking,
+					DOMAnchor: req.DOMAnchor, AdditionalTargets: req.AdditionalTargets,
 					RelatedThreadIDs: req.RelatedThreadIDs, RecordedSteps: req.RecordedSteps, StepRecordings: req.StepRecordings,
 					PinScreenshot:    shot.Screenshot,
 					ScreenshotStatus: shot.Status, ScreenshotReason: shot.Reason,
@@ -1277,7 +1278,6 @@ func (s *Server) handleFileComments(w http.ResponseWriter, r *http.Request) {
 					http.Error(w, "Choose up to eight distinct threads from this review", http.StatusBadRequest)
 					return
 				}
-				c = labelled(c)
 				sess.Notify(SSEEvent{Type: "comments-changed"})
 				writeJSONStatus(w, http.StatusCreated, c)
 				return
@@ -1818,6 +1818,8 @@ func (s *Server) handleReviewCommentByID(w http.ResponseWriter, r *http.Request)
 		s.handleReviewCommentResolve(w, r, route.id)
 	case "comment":
 		s.handleReviewCommentUpdate(w, r, route.id)
+	default:
+		http.NotFound(w, r)
 	}
 }
 

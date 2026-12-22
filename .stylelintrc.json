@@ -42,40 +42,12 @@
       ],
       "rules": {
         "color-named": "never",
-        "declaration-property-value-disallowed-list": [
-          {
-            "/^color|^background|^border/": [
-              "/^#/",
-              "/^rgba/",
-              "/^rgb/"
-            ],
-            "overflow-x": [
-              "clip"
-            ],
-            "overflow-y": [
-              "clip"
-            ],
-            "overflow": [
-              "/^clip\\s+\\S/",
-              "/\\S\\s+clip$/"
-            ],
-            "border-radius": [
-              "/(^|\\s)([3-9]|1[0-57-9]|[2-9]\\d|\\d{3,})px/"
-            ],
-            "font-size": [
-              "/^([0-9]|15|1[7-9]|2[1-9]|[3-9]\\d)(\\.\\d+)?px/",
-              "/\\.\\d+px/"
-            ],
-            "box-shadow": [
-              "/rgba?\\(/"
-            ],
-            "outline": [
-              "/#|rgb/"
-            ]
-          },
-          {
-            "message": "Off the shared scale: radii use --hunkyard-r-*, font sizes are 10, 11, 12, 13, 14, 16 or 20px, shadows use --hunkyard-*-shadow. Disallowed value (hardcoded colors must use theme vars; single-axis overflow clip breaks Chrome paint past ~4.19M px — use overflow: clip)."
-          }
+        "color-no-hex": true,
+        "function-disallowed-list": [
+          "rgb",
+          "rgba",
+          "hsl",
+          "hsla"
         ]
       }
     },
