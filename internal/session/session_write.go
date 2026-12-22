@@ -624,7 +624,8 @@ func (s *Session) mergeExternalHunkyardJSON() bool {
 	s.mu.RUnlock()
 
 	if err != nil {
-		if !lastMtime.IsZero() {
+		// A file that cannot be reached is not a deleted one.
+		if os.IsNotExist(err) && !lastMtime.IsZero() {
 			return s.handleHunkyardJSONDeleted()
 		}
 		return false
@@ -692,7 +693,11 @@ func (s *Session) mergeExternalHunkyardJSON() bool {
 	changed = s.adoptExternalPinRoutes(&cj) || changed
 
 	changed = s.mergeReviewCommentsFromDisk(cj.ReviewComments) || changed
+	replaced := s.adoptMarksAndDecisions(&cj)
 	s.mu.Unlock()
+	for _, event := range replaced {
+		s.notify(SSEEvent{Type: event})
+	}
 
 	if changed {
 		// `hunkyard comment` writes here without the server: agent activity.
@@ -700,6 +705,23 @@ func (s *Session) mergeExternalHunkyardJSON() bool {
 		s.notify(SSEEvent{Type: "comments-changed"})
 	}
 
+	return changed
+}
+
+// adoptMarksAndDecisions takes over the stored tool marks and questions and
+// returns the events for what changed. Only the daemon adds any, so they
+// differ once the review was deleted and started again between two looks at
+// the file. Must be called with s.mu held and no write pending.
+func (s *Session) adoptMarksAndDecisions(cj *HunkyardJSON) []string {
+	var changed []string
+	if len(s.toolMarks) > 0 && len(cj.ToolMarks) == 0 {
+		s.toolMarks = nil
+		changed = append(changed, "annotations-changed")
+	}
+	if len(s.decisions) > 0 && len(cj.Decisions) == 0 {
+		s.decisions = nil
+		changed = append(changed, "decisions-changed")
+	}
 	return changed
 }
 

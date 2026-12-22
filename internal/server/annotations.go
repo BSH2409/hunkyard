@@ -52,6 +52,9 @@ func (s *Server) handleAnnotations(w http.ResponseWriter, r *http.Request) {
 			}
 			incoming = append(incoming, session.MachineComment{Path: f.Path, Line: f.Line, EndLine: f.EndLine, Body: body, Author: req.Tool})
 		}
+		// An agent may have cleared the review a moment ago. Noticing that
+		// later would delete these findings too.
+		sess.MergeStoredReview()
 		resp := annotationsResponse{ReplaceResult: sess.ReplaceMachineComments("tool", req.Tool, incoming)}
 		if req.Marks != nil {
 			marks := make(map[string][]session.MarkRange, len(req.Marks))
