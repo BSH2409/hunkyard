@@ -48,8 +48,6 @@
   };
 
   const MESSAGE_TYPES = Object.freeze({ ...A2C, ...C2A });
-  // The longest comment excerpt set-pins may carry into the reviewed page.
-  const MAX_PIN_EXCERPT = 160;
   const STEP_RECORDING = Object.freeze({ durationMs: 30_000, maxSteps: 50 });
   const STEP_ACTIONS = ['Click', 'Focus', 'Tab', 'Enter', 'Escape'];
   const LABELED_STEP_TARGETS = ['dialog opener', 'dialog button', 'button', 'link'];
@@ -210,10 +208,6 @@
         return { ok: true };
       case C2A.SET_PINS:
         if (!Array.isArray(msg.pins)) return { ok: false, reason: 'set-pins.pins' };
-        if (!msg.pins.every(pin => pin && (pin.excerpt === undefined ||
-            (isString(pin.excerpt) && pin.excerpt.length <= MAX_PIN_EXCERPT)))) {
-          return { ok: false, reason: 'set-pins.excerpt' };
-        }
         if (msg.markers_hidden !== undefined && typeof msg.markers_hidden !== 'boolean') {
           return { ok: false, reason: 'set-pins.markers_hidden' };
         }

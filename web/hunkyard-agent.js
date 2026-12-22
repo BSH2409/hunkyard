@@ -319,7 +319,7 @@
       state.overlay.root.appendChild(el);
       if (state.mode === 'pin') el.setAttribute('tabindex', '-1');
       state.overlay.markersById.set(pin.id, {
-        el: el, anchor: pin.dom_anchor, excerpt: pin.excerpt, status: 'resolved', element: null,
+        el: el, anchor: pin.dom_anchor, status: 'resolved', element: null,
       });
     });
     if (markersAPI.setMarkersPassThrough) markersAPI.setMarkersPassThrough(state.overlay.markersById, state.mode === 'pin');
