@@ -15,25 +15,25 @@ import (
 // starts while the lock is held; it must wait and keep the marker.
 func writeWhileLocked(t *testing.T, hunkyardPath string, write func() error) {
 	t.Helper()
-	locked := make(chan struct{})
-	held := make(chan error, 1)
-	go func() {
-		held <- session.WithReviewLock(hunkyardPath, func() error {
-			close(locked)
-			cj, err := review.LoadHunkyardJSON(hunkyardPath)
-			if err != nil {
-				return err
-			}
-			time.Sleep(200 * time.Millisecond)
-			cj.Files["daemon-write.md"] = session.HunkyardJSONFile{Status: "added", Comments: []session.Comment{}}
-			return review.SaveHunkyardJSON(hunkyardPath, cj)
-		})
-	}()
-	<-locked
-	if err := write(); err != nil {
+	finished := make(chan error, 1)
+	err := session.WithReviewLock(hunkyardPath, func() error {
+		cj, err := review.LoadHunkyardJSON(hunkyardPath)
+		if err != nil {
+			return err
+		}
+		go func() { finished <- write() }()
+		select {
+		case <-finished:
+			t.Fatal("the write did not wait for the review lock")
+		case <-time.After(200 * time.Millisecond):
+		}
+		cj.Files["daemon-write.md"] = session.HunkyardJSONFile{Status: "added", Comments: []session.Comment{}}
+		return review.SaveHunkyardJSON(hunkyardPath, cj)
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := <-held; err != nil {
+	if err := <-finished; err != nil {
 		t.Fatal(err)
 	}
 	cj, err := review.LoadHunkyardJSON(hunkyardPath)
@@ -42,6 +42,20 @@ func writeWhileLocked(t *testing.T, hunkyardPath string, write func() error) {
 	}
 	if _, ok := cj.Files["daemon-write.md"]; !ok {
 		t.Fatal("the write ignored the review lock and dropped the daemon's change")
+	}
+}
+
+func TestTheFirstCommentWaitsForAnotherFirstWriter(t *testing.T) {
+	hunkyardPath := filepath.Join(t.TempDir(), "review-key")
+	writeWhileLocked(t, hunkyardPath, func() error {
+		return addCommentToHunkyardJSONAtPath("a.go", 1, 1, "first", "bot", hunkyardPath, session.InheritedScope{})
+	})
+	cj, err := review.LoadHunkyardJSON(hunkyardPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if comments := cj.Files["a.go"].Comments; len(comments) != 1 {
+		t.Fatalf("comments = %+v, want the first comment", comments)
 	}
 }
 
