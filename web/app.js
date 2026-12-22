@@ -7611,10 +7611,7 @@
         activeFilePath = null;
         selectionStart = null;
         selectionEnd = null;
-        focusedBlockIndex = null;
-        focusedFilePath = null;
-        focusedElement = null;
-        clearPierreFocus();
+        clearKeyboardFocus();
         diffActive = false;
         reviewCommentFormActive = false;
         reviewCommentEditingId = null;
