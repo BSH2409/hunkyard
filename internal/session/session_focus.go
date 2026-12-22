@@ -752,6 +752,7 @@ type scopedSessionSnapshot struct {
 	branch           string
 	reviewRound      int
 	ignorePatterns   []string
+	generatedRules   []vcs.GeneratedRule
 	commentCounts    map[string]int
 	unresolvedCounts map[string]int
 	totalUnresolved  int
@@ -802,6 +803,7 @@ func (s *Session) snapshotForScoped() scopedSessionSnapshot {
 		branch:           s.Branch,
 		reviewRound:      s.ReviewRound,
 		ignorePatterns:   s.IgnorePatterns,
+		generatedRules:   s.generatedRules,
 		commentCounts:    commentCounts,
 		unresolvedCounts: unresolvedCounts,
 		totalUnresolved:  totalUnresolved,
@@ -978,6 +980,7 @@ func (s *Session) GetSessionInfoScoped(ctx context.Context, scope, commit string
 			Status:       fc.Status,
 			FileType:     detectFileType(fc.Path),
 			CommentCount: snap.commentCounts[fc.Path],
+			Generated:    vcs.IsGenerated(fc.Path, snap.generatedRules),
 		}
 
 		_, lazy := snap.lazyFiles[fc.Path]

@@ -797,14 +797,13 @@ func (s *Session) buildFileEntry(absPath, repoRoot, baseRef string, vc vcs.VCS) 
 	}
 
 	fe := &FileEntry{
-		Path:      relPath,
-		AbsPath:   absPath,
-		Status:    "modified",
-		FileType:  detectFileType(absPath),
-		Content:   string(data),
-		FileHash:  fileHash(data),
-		Comments:  []Comment{},
-		Generated: vcs.IsGenerated(relPath, s.generatedRules),
+		Path:     relPath,
+		AbsPath:  absPath,
+		Status:   "modified",
+		FileType: detectFileType(absPath),
+		Content:  string(data),
+		FileHash: fileHash(data),
+		Comments: []Comment{},
 	}
 
 	if vc != nil {
