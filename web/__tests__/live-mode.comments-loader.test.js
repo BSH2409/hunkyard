@@ -127,6 +127,42 @@ test('loadAllComments tolerates a transient /api/session failure (falls back to 
   assert.equal(state.comments[0].id, 'c1', 'stale session still drives a fetch');
 });
 
+test('a failed comment request keeps that page\'s comments and open forms', async () => {
+  const session = { review_round: 1, files: [{ path: '/' }, { path: '/other' }] };
+  const state = {
+    session,
+    comments: [
+      { id: 'kept', path: '/', file_path: '/', _replyOpen: true, _replyDraft: 'not sent yet' },
+      { id: 'deleted', path: '/other', file_path: '/other' },
+    ],
+  };
+  const responses = {
+    '/api/session': session,
+    '/api/file/comments?path=%2F': () => { throw new Error('503'); },
+    '/api/file/comments?path=%2Fother': [],
+  };
+  await create({ state, shared: makeShared(responses) }).loadAllComments();
+  assert.deepEqual(state.comments.map((c) => c.id), ['kept'],
+    'an empty answer removes comments, a failed request does not');
+
+  responses['/api/file/comments?path=%2F'] = [{ id: 'kept', replies: [] }];
+  await create({ state, shared: makeShared(responses) }).loadAllComments();
+  assert.equal(state.comments[0]._replyDraft, 'not sent yet');
+});
+
+test('a comment deleted while another request fails stays deleted', async () => {
+  const session = { review_round: 1, files: [{ path: '/' }, { path: '/slow' }] };
+  const state = { session, comments: [{ id: 'deleted', path: '/', file_path: '/' }] };
+  await create({ state, shared: makeShared({
+    '/api/session': session,
+    '/api/file/comments?path=%2F': () => { throw new Error('503'); },
+    '/api/file/comments?path=%2Fslow': () => new Promise((resolve) => {
+      setImmediate(() => { state.comments = []; resolve([]); });
+    }),
+  }) }).loadAllComments();
+  assert.deepEqual(state.comments, []);
+});
+
 test('loadAllComments early-returns if even the refreshed session has no files', async () => {
   // A brand-new live daemon with zero pins: refresh succeeds, files is
   // still []. Don't fan out a phantom fetch and don't clobber any

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type APIRequestContext } from '@playwright/test';
 import { publishFixtureReview, signalRoundComplete } from './helpers';
 import { clearAllLivePins, openPinComposer, seedLivePin, waitForAgentReady } from './livemode-helpers';
 
@@ -142,7 +142,7 @@ for (const saveSucceeds of [true, false]) {
   });
 }
 
-test('carried feedback actions recheck drafts before publishing or resolving', async ({ page, request }) => {
+async function seedCarriedPin(request: APIRequestContext) {
   await seedLivePin(request, 'Carried pin', {
     pathname: '/',
     css_selector: '#primary-btn',
@@ -155,6 +155,10 @@ test('carried feedback actions recheck drafts before publishing or resolving', a
     const pins = await response.json() as Array<{ carried_forward?: boolean }>;
     return pins.some((pin) => pin.carried_forward);
   }).toBe(true);
+}
+
+test('carried feedback actions recheck drafts before publishing or resolving', async ({ page, request }) => {
+  await seedCarriedPin(request);
 
   await openPinComposer(page, '#secondary-btn');
   await page.locator('#finishBtn').click();
@@ -178,4 +182,33 @@ test('carried feedback actions recheck drafts before publishing or resolving', a
   await expect(saved).toBeOK();
   const pins = await saved.json() as Array<{ resolved?: boolean }>;
   expect(pins.map((pin) => pin.resolved ?? false)).toEqual([false]);
+});
+
+test('Resolve all submits nothing while it runs or after a failure', async ({ page, request }) => {
+  await seedCarriedPin(request);
+  await waitForAgentReady(page);
+  await expect(page.locator('#commentsPanelBody').getByText('Carried pin')).toBeVisible();
+  let answerResolve = () => {};
+  const held = new Promise<void>((resolve) => { answerResolve = resolve; });
+  await page.route('**/api/comment/*/resolve?*', async (route) => {
+    await held;
+    await route.fulfill({ status: 500, body: 'cannot resolve' });
+  });
+
+  await page.locator('#finishBtn').click();
+  const resolving = page.waitForRequest('**/api/comment/*/resolve?*');
+  await page.locator('#noChangesResolveAll').click();
+  await resolving;
+  await page.locator('#finishBtn').click();
+  await page.locator('#noChangesSendAnyway').click();
+  await expect(page.locator('#noChangesOverlay')).toBeHidden();
+  await expect(page.locator('#publishReviewDialog')).toBeHidden();
+
+  answerResolve();
+  await expect(page.getByText('Could not resolve 1 comment; the review was not finished.')).toBeVisible();
+  await expect(page.locator('#publishReviewDialog')).toBeHidden();
+
+  await page.locator('#finishBtn').click();
+  await page.locator('#noChangesSendAnyway').click();
+  await expect(page.locator('#publishReviewDialog')).toBeVisible();
 });

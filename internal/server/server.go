@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"embed"
 	"encoding/json"
@@ -1653,8 +1654,9 @@ type replyOps struct {
 	delete func(replyID string) bool
 }
 
-// handleReplyCRUD handles POST/PUT/DELETE for reply routes using the provided operations.
-func handleReplyCRUD(w http.ResponseWriter, r *http.Request, replyID string, ops replyOps) {
+// handleReplyCRUD handles POST/PUT/DELETE for reply routes using the provided
+// operations. A reply without an author gets the configured one, as a pin does.
+func (s *Server) handleReplyCRUD(w http.ResponseWriter, r *http.Request, replyID string, ops replyOps) {
 	switch {
 	case r.Method == http.MethodPost && replyID == "":
 		r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
@@ -1670,7 +1672,7 @@ func handleReplyCRUD(w http.ResponseWriter, r *http.Request, replyID string, ops
 			http.Error(w, "Reply body is required", http.StatusBadRequest)
 			return
 		}
-		reply, ok := ops.add(req.Body, req.Author)
+		reply, ok := ops.add(req.Body, cmp.Or(req.Author, s.author))
 		if !ok {
 			http.Error(w, "Comment not found", http.StatusNotFound)
 			return
@@ -1721,7 +1723,7 @@ func (s *Server) handleReplyRoute(w http.ResponseWriter, r *http.Request, filePa
 	if r.URL.Query().Get("open_pin") == "1" {
 		addReply = sess.AddReplyToOpenPin
 	}
-	handleReplyCRUD(w, r, replyID, replyOps{
+	s.handleReplyCRUD(w, r, replyID, replyOps{
 		add: func(body, author string) (Reply, bool) {
 			rep, ok := addReply(filePath, commentID, body, author)
 			if ok {
@@ -1747,7 +1749,7 @@ func (s *Server) handleReplyRoute(w http.ResponseWriter, r *http.Request, filePa
 }
 
 func (s *Server) handleReviewCommentReplyRoute(w http.ResponseWriter, r *http.Request, commentID, replyID string) {
-	handleReplyCRUD(w, r, replyID, replyOps{
+	s.handleReplyCRUD(w, r, replyID, replyOps{
 		add: func(body, author string) (Reply, bool) {
 			return s.session.Load().AddReviewCommentReply(commentID, body, author)
 		},
