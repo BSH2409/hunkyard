@@ -134,21 +134,14 @@ func currentRound(cj *session.HunkyardJSON) int {
 	return max(cj.ReviewRound, 1)
 }
 
-// reviewedFile locates a file of the review on disk. The command may run in
-// another folder than the review, whose paths start at its repository's root.
-// An older review file does not record its folder; the current one stands in.
+// reviewedFile locates a file of the review on disk, since the command may run
+// in another folder. A review file that does not record its root yet is read
+// from the current folder.
 func reviewedFile(cj *session.HunkyardJSON, path string) string {
-	if cj.CWD == "" || filepath.IsAbs(path) {
+	if cj.Root == "" || filepath.IsAbs(path) {
 		return path
 	}
-	for dir := cj.CWD; ; dir = filepath.Dir(dir) {
-		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
-			return filepath.Join(dir, path)
-		}
-		if dir == filepath.Dir(dir) {
-			return filepath.Join(cj.CWD, path)
-		}
-	}
+	return filepath.Join(cj.Root, path)
 }
 
 // checkLineRange refuses the ranges the review page refuses too.
@@ -511,6 +504,9 @@ func processBulkFileOrLineEntry(cj *session.HunkyardJSON, i int, e BulkCommentEn
 func processBulkLineComment(cj *session.HunkyardJSON, i int, e BulkCommentEntry, cleaned, author string, scope session.InheritedScope) error {
 	startLine := e.Line
 	endLine := e.EndLine
+	if endLine == 0 {
+		endLine = startLine
+	}
 
 	if e.LineSpec != "" && startLine == 0 {
 		var err error
@@ -520,9 +516,6 @@ func processBulkLineComment(cj *session.HunkyardJSON, i int, e BulkCommentEntry,
 		}
 	}
 
-	if endLine == 0 {
-		endLine = startLine
-	}
 	if err := checkLineRange(startLine, endLine); err != nil {
 		return fmt.Errorf("entry %d: %w", i, err)
 	}

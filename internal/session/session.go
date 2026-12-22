@@ -617,6 +617,10 @@ type HunkyardJSON struct {
 	// before this field existed; such reviews resume in the current directory.
 	CWD string `json:"cwd,omitempty"`
 
+	// Root is the folder the paths in Files start at: the repository, the
+	// folder of the first reviewed file outside git, or the plan's folder.
+	Root string `json:"root,omitempty"`
+
 	// ActiveDiffScope is the most recent focus diff_scope from this session.
 	// Read by `hunkyard push` to gate full-stack pushes; "" indicates working-tree mode.
 	ActiveDiffScope string `json:"active_diff_scope,omitempty"`

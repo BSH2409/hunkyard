@@ -35,41 +35,47 @@ func TestNewCommentsBelongToTheCurrentRound(t *testing.T) {
 	}
 }
 
-func TestCommentsReadFilesFromTheReviewsFolder(t *testing.T) {
-	repo, elsewhere, reviewPath := t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "review-key")
+func TestCommentsReadFilesFromTheReviewsRoot(t *testing.T) {
+	launch, elsewhere, reviewPath := t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "review-key")
+	docs := filepath.Join(launch, "docs")
+	if err := os.Mkdir(docs, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	for path, content := range map[string]string{
-		filepath.Join(repo, "a.go"):      "from the repository\n",
-		filepath.Join(elsewhere, "a.go"): "from the caller's folder\n",
+		filepath.Join(docs, "notes.md"):      "from the review\n",
+		filepath.Join(docs, "only-here.md"):  "",
+		filepath.Join(elsewhere, "notes.md"): "from the caller's folder\n",
 	} {
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	subfolder := filepath.Join(repo, "sub")
-	for _, dir := range []string{filepath.Join(repo, ".git"), subfolder} {
-		if err := os.Mkdir(dir, 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := os.WriteFile(filepath.Join(repo, "only-here.go"), nil, 0o600); err != nil {
+	t.Chdir(launch)
+	s, err := session.NewSessionFromFiles([]string{filepath.Join("docs", "notes.md")}, nil)
+	if err != nil {
 		t.Fatal(err)
 	}
-	t.Chdir(elsewhere)
-	if err := review.SaveHunkyardJSON(reviewPath, HunkyardJSON{CWD: subfolder, Files: map[string]HunkyardJSONFile{}}); err != nil {
+	s.ReviewDir = reviewPath
+	if _, ok := s.AddComment("notes.md", 1, 1, "", "from the page", "", "reviewer"); !ok {
+		t.Fatal("comment not added")
+	}
+	if err := s.SyncWriteFiles(); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := addCommentToHunkyardJSONAtPath("a.go", 1, 1, "body", "bot", reviewPath, session.InheritedScope{}); err != nil {
+	t.Chdir(elsewhere)
+	if err := addCommentToHunkyardJSONAtPath("notes.md", 1, 1, "body", "bot", reviewPath, session.InheritedScope{}); err != nil {
 		t.Fatal(err)
 	}
 	cj, err := review.LoadHunkyardJSON(reviewPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := cj.Files["a.go"].Comments[0].Anchor; got != "from the repository" {
-		t.Errorf("anchor = %q, want the line in the reviewed repository", got)
+	comments := cj.Files["notes.md"].Comments
+	if len(comments) != 2 || comments[1].Anchor != "from the review" {
+		t.Errorf("comments = %+v, want the second one anchored to the reviewed file", comments)
 	}
-	if !fileExistsOnDiskOrReview("only-here.go", reviewPath) {
-		t.Error("a file of the reviewed repository was not found")
+	if !fileExistsOnDiskOrReview("only-here.md", reviewPath) {
+		t.Error("a file next to the reviewed one was not found")
 	}
 }

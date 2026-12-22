@@ -37,6 +37,11 @@ func TestProcessBulkLineComment(t *testing.T) {
 			wantStart: 5, wantEnd: 9,
 		},
 		{
+			name:    "LineSpec range ending at zero",
+			entry:   BulkCommentEntry{Body: "x", LineSpec: "10-0"},
+			wantErr: "ends before it starts",
+		},
+		{
 			name:    "LineSpec invalid",
 			entry:   BulkCommentEntry{Body: "x", LineSpec: "not-a-number"},
 			wantErr: "invalid line spec",
