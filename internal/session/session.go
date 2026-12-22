@@ -270,10 +270,6 @@ type FileEntry struct {
 	// Orphaned: file has comments in the review file but is no longer in the session's
 	// file list (e.g., added on branch then deleted). No content or diff available.
 	Orphaned bool `json:"-"`
-
-	// Generated: file is marked linguist-generated in the repo's top-level
-	// .gitattributes. The frontend renders these collapsed by default.
-	Generated bool `json:"-"`
 }
 
 // ensureFileLoaded loads a lazy file using the session's current focus.
@@ -926,12 +922,11 @@ func newGitSession(v vcs.VCS, ignorePatterns []string, requireChanges bool) (*Se
 	for i, fc := range changes {
 		absPath := filepath.Join(root, fc.Path)
 		fe := &FileEntry{
-			Path:      fc.Path,
-			OldPath:   fc.OldPath,
-			AbsPath:   absPath,
-			Status:    fc.Status,
-			FileType:  detectFileType(fc.Path),
-			Generated: vcs.IsGenerated(fc.Path, s.generatedRules),
+			Path:     fc.Path,
+			OldPath:  fc.OldPath,
+			AbsPath:  absPath,
+			Status:   fc.Status,
+			FileType: detectFileType(fc.Path),
 		}
 
 		if len(changes) > lazyFileThreshold && i >= lazyFileThreshold {
@@ -1101,14 +1096,13 @@ func NewSessionFromFiles(paths []string, ignorePatterns []string) (*Session, err
 		}
 
 		fe := &FileEntry{
-			Path:      relPath,
-			AbsPath:   absPath,
-			Status:    "modified",
-			FileType:  detectFileType(absPath),
-			Content:   string(data),
-			FileHash:  fileHash(data),
-			Comments:  []Comment{},
-			Generated: vcs.IsGenerated(relPath, s.generatedRules),
+			Path:     relPath,
+			AbsPath:  absPath,
+			Status:   "modified",
+			FileType: detectFileType(absPath),
+			Content:  string(data),
+			FileHash: fileHash(data),
+			Comments: []Comment{},
 		}
 
 		if vc != nil {
@@ -2137,14 +2131,13 @@ func (s *Session) EnsureFileEntry(path string) bool {
 	}
 
 	fe := &FileEntry{
-		Path:      path,
-		AbsPath:   absPath,
-		Status:    status,
-		FileType:  detectFileType(path),
-		Content:   string(data),
-		FileHash:  fileHash(data),
-		Comments:  []Comment{},
-		Generated: vcs.IsGenerated(path, s.generatedRules),
+		Path:     path,
+		AbsPath:  absPath,
+		Status:   status,
+		FileType: detectFileType(path),
+		Content:  string(data),
+		FileHash: fileHash(data),
+		Comments: []Comment{},
 	}
 
 	// Generate diff hunks
@@ -2451,7 +2444,6 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 	repoRoot := s.RepoRoot
 	currentBranch := s.Branch
 	ignorePatterns := s.IgnorePatterns
-	generatedRules := s.generatedRules
 
 	s.mu.Unlock()
 
@@ -2503,13 +2495,12 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 	for i, fc := range changes {
 		absPath := filepath.Join(repoRoot, fc.Path)
 		fe := &FileEntry{
-			Path:      fc.Path,
-			OldPath:   fc.OldPath,
-			AbsPath:   absPath,
-			Status:    fc.Status,
-			FileType:  detectFileType(fc.Path),
-			Comments:  []Comment{},
-			Generated: vcs.IsGenerated(fc.Path, generatedRules),
+			Path:     fc.Path,
+			OldPath:  fc.OldPath,
+			AbsPath:  absPath,
+			Status:   fc.Status,
+			FileType: detectFileType(fc.Path),
+			Comments: []Comment{},
 		}
 		if i >= eagerCount {
 			populateLazyFile(fe, fc, numstats, true)
@@ -3277,7 +3268,7 @@ func (s *Session) GetSessionInfo() SessionInfo {
 			CommentCount: visibleCount,
 			Lazy:         f.Lazy,
 			Orphaned:     f.Orphaned,
-			Generated:    f.Generated,
+			Generated:    vcs.IsGenerated(f.Path, s.generatedRules),
 		}
 		if f.Lazy {
 			// Use pre-computed stats from git diff --numstat

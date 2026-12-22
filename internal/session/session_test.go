@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -5825,8 +5824,7 @@ func TestDirIgnored(t *testing.T) {
 }
 
 // TestSession_GeneratedFlowsThrough verifies that a path matched by a top-level
-// .gitattributes linguist-generated rule is flagged on the FileEntry, exposed
-// through SessionFileInfo.
+// .gitattributes linguist-generated rule is flagged in SessionFileInfo.
 func TestSession_GeneratedFlowsThrough(t *testing.T) {
 	dir := initTestRepo(t)
 	origDir, _ := os.Getwd()
@@ -5849,17 +5847,6 @@ func TestSession_GeneratedFlowsThrough(t *testing.T) {
 		t.Fatalf("NewSessionFromFiles: %v", err)
 	}
 
-	byPath := map[string]*FileEntry{}
-	for _, f := range session.Files {
-		byPath[filepath.Base(f.Path)] = f
-	}
-	if fe := byPath["api.pb.go"]; fe == nil || !fe.Generated {
-		t.Fatalf("expected api.pb.go FileEntry.Generated=true, got %+v (paths=%v)", fe, mapKeys(byPath))
-	}
-	if fe := byPath["handwritten.go"]; fe == nil || fe.Generated {
-		t.Fatalf("expected handwritten.go FileEntry.Generated=false, got %+v", fe)
-	}
-
 	info := session.GetSessionInfo()
 	infoByPath := map[string]SessionFileInfo{}
 	for _, fi := range info.Files {
@@ -5871,15 +5858,6 @@ func TestSession_GeneratedFlowsThrough(t *testing.T) {
 	if infoByPath["handwritten.go"].Generated {
 		t.Fatalf("SessionFileInfo for handwritten.go should not be Generated")
 	}
-}
-
-func mapKeys[V any](m map[string]V) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 func TestDOMAnchor_JSONRoundTrip(t *testing.T) {
