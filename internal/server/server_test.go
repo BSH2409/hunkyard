@@ -790,9 +790,8 @@ func TestFinish_IncludesStructuredComments(t *testing.T) {
 	if !strings.Contains(prompt, "1 unresolved comment") {
 		t.Errorf("prompt should summarize comment count, got: %s", prompt)
 	}
-	wantCommentsCmd := buildCommentsListCommand(session)
-	if strings.Contains(prompt, wantCommentsCmd) {
-		t.Errorf("prompt should embed comments inline, not %q, got: %s", wantCommentsCmd, prompt)
+	if strings.Contains(prompt, "hunkyard comments") {
+		t.Errorf("prompt should embed comments inline, got: %s", prompt)
 	}
 	if strings.Contains(prompt, "Next review round") {
 		t.Errorf("prompt should not use legacy next review round heading, got: %s", prompt)

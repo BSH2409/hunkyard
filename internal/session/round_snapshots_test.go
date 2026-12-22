@@ -201,7 +201,7 @@ func TestMigrate_BothFolderAndOrphanSidecar_FolderWins(t *testing.T) {
 	}
 }
 
-// --- Task 3: loadHunkyardJSON / saveHunkyardJSON / clearHunkyardJSON folder layout ---
+// --- loadHunkyardJSON / saveHunkyardJSON folder layout ---
 
 func TestSaveAndLoadHunkyardJSON_FolderLayout(t *testing.T) {
 	dir := t.TempDir()

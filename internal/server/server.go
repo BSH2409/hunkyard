@@ -2044,10 +2044,6 @@ func listComments(sess *Session, unresolvedOnly bool) []comment.ListedComment {
 	return comment.ListCommentsFromHunkyardJSON(cj, unresolvedOnly)
 }
 
-func buildCommentsListCommand(sess *Session) string {
-	return "hunkyard comments --json " + shellQuoteArg(sess.HunkyardJSONPath())
-}
-
 // APIVersion is the HTTP API protocol version returned by GET /api/health as
 // api_version. Bump only for breaking changes (removed/renamed fields or
 // endpoints, changed field meaning, or changed request shape). Additive

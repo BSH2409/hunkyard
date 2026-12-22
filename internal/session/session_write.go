@@ -336,7 +336,7 @@ func (s *Session) writeReviewFile(hunkyardPath string) error {
 	if hunkyardJSONIsEmpty(cj) {
 		// B1: remove ONLY review.json. Snapshots are server-only state and
 		// may still be valid for the timeline; full-folder cleanup belongs to
-		// explicit cleanup paths (clearHunkyardJSON, ClearAllComments,
+		// explicit cleanup paths (review.ClearReviewPath, ClearAllComments,
 		// stale review retention, CleanupOnApproval).
 		if err := os.Remove(paths.Review); err != nil && !os.IsNotExist(err) {
 			return fmt.Errorf("removing empty review file: %w", err)
