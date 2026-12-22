@@ -365,9 +365,10 @@ func (s *Session) writeReviewFile(hunkyardPath string) error {
 		return fmt.Errorf("writing review file: %w", err)
 	}
 	if info, err := os.Stat(paths.Review); err == nil {
+		written := newWrittenState(cj)
 		s.mu.Lock()
 		s.lastHunkyardJSONMtime = info.ModTime()
-		s.lastWritten = newWrittenState(cj)
+		s.lastWritten = written
 		s.pendingWrite = s.changeSeq != snap.changeSeq
 		s.clearWrittenDeletedCommentIDs(snap.deletedCommentIDs)
 		// Sync in-memory pending-delete state to what we just wrote, so the

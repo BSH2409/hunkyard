@@ -2312,8 +2312,9 @@ func (s *Session) mergePendingIntoChangedFile() error {
 		for _, f := range snap.files {
 			saved.Files[f.path] = HunkyardJSONFile{Comments: f.comments}
 		}
+		written = newWrittenState(saved)
 		s.mu.Lock()
-		s.lastWritten = newWrittenState(saved)
+		s.lastWritten = written
 		s.mu.Unlock()
 		return nil
 	})
