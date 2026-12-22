@@ -914,6 +914,7 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
 .hunkyard-live-comparison p { margin: 0; padding: 12px; background: var(--hunkyard-editor-code-bg); font-size: 13px; }
 
 @media (max-width: 650px) {
+  .hunkyard-live-hint-keys { display: none; }
   .hunkyard-live-comparison-toggle { display: inline-flex; }
   .hunkyard-live-comparison button,
   .hunkyard-live-comparison select { min-height: 44px; }

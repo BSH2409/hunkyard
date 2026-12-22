@@ -130,7 +130,7 @@ test.describe('Sidebar resize', () => {
     const fileTree = page.locator('#fileTreePanel');
     const comments = page.locator('#commentsPanel');
     const ftBefore = await widthOf(fileTree);
-    const cBefore = await widthOf(comments);
+    const cBefore = Math.round(await widthOf(comments));
 
     await dragHandle(page, page.locator('#fileTreeResizer'), 40);
     await expect.poll(() => widthOf(fileTree)).toBe(ftBefore + 40);

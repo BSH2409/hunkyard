@@ -8141,10 +8141,10 @@
   // absent = use the CSS default.
   // A sidebar may grow as far as the window allows while the review column
   // keeps columnMin, so large screens still allow very wide sidebars. The file
-  // tree leaves the review toolbar its one row (900px); the comments panel,
+  // tree leaves the review toolbar its one row (940px); the comments panel,
   // opened to be read, may take most of the column.
   const SIDEBAR_RESIZE = [
-    { handleId: 'fileTreeResizer',     targetId: 'fileTreePanel',  settingKey: 'fileTreeWidth',     min: 180, edge: 'right', columnMin: 900 },
+    { handleId: 'fileTreeResizer',     targetId: 'fileTreePanel',  settingKey: 'fileTreeWidth',     min: 180, edge: 'right', columnMin: 940 },
     { handleId: 'commentsPanelResizer', targetId: 'commentsPanel', settingKey: 'commentsPanelWidth', min: 300, edge: 'left',  columnMin: 400 },
   ];
 

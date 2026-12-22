@@ -595,6 +595,14 @@
     updateModeHint();
   }
 
+  // Keyboard instructions, which the stylesheet leaves out on phones.
+  function keyboardHint() {
+    var hint = document.createElement('span');
+    hint.className = 'hunkyard-live-hint-keys';
+    hint.append.apply(hint, arguments);
+    return hint;
+  }
+
   function updateModeHint() {
     updateLiveShortcutHints();
     var hint = document.getElementById('liveModeHint');
@@ -630,13 +638,12 @@
       strong.textContent = isArea ? 'Drawing an area' : isPin ? 'Commenting' : 'Browsing';
       body.appendChild(strong);
       if (isArea) {
-        body.append(' — drag or choose two corners. Use arrow keys and Enter from the keyboard. Esc cancels.');
+        body.append(' — drag or choose two corners.', keyboardHint(' Use arrow keys and Enter from the keyboard. Esc cancels.'));
       } else if (isPin) {
-        body.append(' — click, tap, or press Enter on a focused control to leave feedback. Press ');
         var pinKbd = document.createElement('kbd');
         pinKbd.textContent = bindingLabel || 'P';
-        body.appendChild(pinKbd);
-        body.append(' to browse.');
+        body.append(' — click or tap an element to leave feedback.',
+          keyboardHint(' Press Enter on a focused control, or ', pinKbd, ' to browse.'));
       } else if (binding) {
         body.append(' — press ');
         var navKbd = document.createElement('kbd');

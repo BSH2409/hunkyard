@@ -925,7 +925,7 @@
 
     function save() {
       if (!settingKey) return;
-      try { setSetting(settingKey, preferred === null ? null : Math.round(preferred)); } catch (_) {}
+      try { setSetting(settingKey, preferred); } catch (_) {}
     }
 
     // The separator's value is the panel width in pixels; a hidden panel
@@ -956,7 +956,7 @@
 
     function onMove(ev) {
       if (ev.pointerId !== activePointerId) return;
-      preferred = resizedWidth(startW, startX, ev.clientX, edge, min, dragMax);
+      preferred = Math.round(resizedWidth(startW, startX, ev.clientX, edge, min, dragMax));
       dragged = true;
       panel.style.setProperty('--panel-width', preferred + 'px');
       reportWidth();
@@ -1005,7 +1005,7 @@
       var dir = edge === 'left' ? -1 : 1;
       var sign = e.key === 'ArrowRight' ? 1 : -1;
       var current = panel.getBoundingClientRect().width;
-      preferred = Math.max(min, Math.min(maxWidth(), current + sign * dir * 16));
+      preferred = Math.round(Math.max(min, Math.min(maxWidth(), current + sign * dir * 16)));
       panel.style.setProperty('--panel-width', preferred + 'px');
       reportWidth();
       save();
