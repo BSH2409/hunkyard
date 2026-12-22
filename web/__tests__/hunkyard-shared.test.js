@@ -1183,6 +1183,45 @@ test('installSidebarResize: applies persisted width on install', () => {
   assert.equal(panel.style.width, '612px');
 });
 
+// A 1400px row: the panel (400px by default) and the column share it.
+function makeSharedRow(saved) {
+  const box = makeResizeSandbox(400);
+  const column = { getBoundingClientRect: () => ({ width: 1400 - box.panel.getBoundingClientRect().width }) };
+  if (saved) box.doc.cookie = 'hunkyard-settings=' + encodeURIComponent(JSON.stringify({ k: saved }));
+  box.shared.installSidebarResize(box.handle, box.panel, { settingKey: 'k', min: 200, edge: 'right', column, columnMin: 720 });
+  return box;
+}
+const savedWidth = (doc) => JSON.parse(decodeURIComponent(doc.cookie.match(/^hunkyard-settings=([^;]*)/)[1])).k;
+
+test('installSidebarResize: the neighbouring column keeps its minimum', () => {
+  const { handle, panel } = makeSharedRow();
+  handle.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 400 });
+  handle.dispatch('pointermove', { pointerId: 1, clientX: 1300 });
+  assert.equal(panel.style.width, '680px');
+  assert.equal(handle._attrs['aria-valuemax'], '680');
+  handle.dispatch('pointerup', { pointerId: 1 });
+  handle.dispatch('keydown', { key: 'ArrowRight' });
+  assert.equal(panel.style.width, '680px');
+});
+
+test('installSidebarResize: a saved width too wide for the window is narrowed, and kept', () => {
+  const { handle, panel, doc } = makeSharedRow(900);
+  assert.equal(panel.style.width, '680px');
+  handle.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 680 });
+  handle.dispatch('pointerup', { pointerId: 1 });
+  assert.equal(savedWidth(doc), 900);
+});
+
+test('installSidebarResize: double-click and Enter return to the default width', () => {
+  for (const [type, props] of [['dblclick'], ['keydown', { key: 'Enter' }]]) {
+    const { handle, panel, doc } = makeSharedRow(500);
+    handle.dispatch(type, props);
+    assert.equal(panel.style.width, '');
+    assert.equal(savedWidth(doc), null);
+    assert.equal(handle._attrs['aria-valuenow'], '400');
+  }
+});
+
 test('installSidebarResize: ignores non-primary mouse buttons', () => {
   const { shared: s, handle, panel, body } = makeResizeSandbox(400);
   s.installSidebarResize(handle, panel, { settingKey: 'k', min: 200, edge: 'left' });

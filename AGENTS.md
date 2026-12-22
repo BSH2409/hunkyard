@@ -340,7 +340,7 @@ When the agent runs `hunkyard` again (or calls `POST /api/round-complete`):
 - **Code files**: re-run git diff against base ref to get updated hunks
 - **File list**: re-run `ChangedFiles()` to detect new/removed files
 - Waiting modal shows live count of file edits while the agent works
-- Diff toggle for markdown shows inter-round changes
+- The header Round diff toggle (and the Diff toggle for markdown in git mode) shows inter-round changes
 </important>
 
 <important if="you are modifying daemon spawning, session lookup, or ~/.hunkyard/sessions/">

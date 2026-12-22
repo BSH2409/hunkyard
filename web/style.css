@@ -915,7 +915,8 @@ body.dragging { user-select: none; cursor: grabbing; }
   display: none;
   position: fixed;
   inset: 0;
-  background: var(--hunkyard-overlay-bg);
+  /* Opaque: the toolbar must not sit half over the dimmed app header. */
+  background: var(--hunkyard-editor-bg);
   z-index: 500;
   align-items: center;
   justify-content: center;
@@ -3694,7 +3695,9 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis 0.22s ease; }
 .file-header-impact { font-size: 11px; padding: 1px 8px; border: 1px solid var(--hunkyard-border); border-radius: var(--hunkyard-r-pill); background: transparent; color: var(--hunkyard-editor-fg-secondary); cursor: pointer; white-space: nowrap; flex: 0 1 auto; min-width: 0; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
 .file-header-impact:hover { background: var(--hunkyard-editor-bg-hover); color: var(--hunkyard-editor-fg); }
 .file-header-impact[aria-pressed="true"] { border-color: var(--hunkyard-brand); background: var(--hunkyard-brand-subtle); color: var(--hunkyard-brand); }
-.pierre-impact { padding: 10px 16px; font-size: 13px; color: var(--hunkyard-editor-fg-secondary); border-bottom: 1px solid var(--hunkyard-border); }
+/* Pierre keeps a diff annotation inside one column of a split diff, so the
+   panel is a closed card like the comment threads that share that cell. */
+.pierre-impact { max-width: var(--content-width); margin: 12px; padding: 10px 16px; font-size: 13px; color: var(--hunkyard-editor-fg-secondary); border: 1px solid var(--hunkyard-border); border-radius: var(--hunkyard-r-md); }
 .impact-panel h4 { margin: 10px 0 4px; font-size: 12px; font-weight: 600; color: var(--hunkyard-editor-fg); }
 .impact-panel ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
 .impact-panel p { margin: 0; }
@@ -5282,7 +5285,6 @@ body:has(.decision-dock:not([hidden])) .review-chat-dock { bottom: 84px; }
   .diff-view,
   .diff-view-unified { overflow-x: auto; }
 
-  .file-header-viewed { display: none; }
   .file-comment-btn { margin-left: auto; }
 }
 
@@ -5306,6 +5308,11 @@ body:has(.decision-dock:not([hidden])) .review-chat-dock { bottom: 84px; }
   .pierre-file-header > .file-header-stats { order: 22; }
   .pierre-file-header > .file-header-coverage { order: 23; }
   .pierre-file-header > .file-header-impact { order: 24; }
+}
+/* On a phone-width card Viewed joins row 2, so row 1 keeps room for the name. */
+@container file-header (max-width: 400px) {
+  .pierre-file-header > .file-header-toggle { margin-left: 0; }
+  .pierre-file-header > .file-header-viewed { order: 25; }
 }
 
 /* Mobile file picker — shown instead of the hidden file-tree sidebar. */

@@ -280,24 +280,7 @@
     return self.renderToken(tokens, idx, options);
   };
 
-  const { getSetting, setSetting, readSettings } = window.hunkyard.shared;
-
-  // Bind Ctrl/Cmd+Enter (submit) and Escape (cancel) to a text input/textarea.
-  // opts.stopPropagation defaults to true (matches comment-form keydown behavior).
-  function bindSubmitCancelKeys(el, onSubmit, onCancel, opts) {
-    const stop = !opts || opts.stopPropagation !== false;
-    el.addEventListener('keydown', function(e) {
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-        e.preventDefault();
-        if (stop) e.stopPropagation();
-        onSubmit(e);
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        if (stop) e.stopPropagation();
-        onCancel(e);
-      }
-    });
-  }
+  const { getSetting, setSetting, readSettings, bindSubmitCancelKeys } = window.hunkyard.shared;
 
   // ===== State =====
   let session = {};       // { mode, branch, base_ref, review_round, files: [...] }
@@ -1222,7 +1205,7 @@
     });
   }
 
-  // Show/hide the Toggle Diff button and Split/Unified toggle in file mode
+  // Show/hide the Round diff button and Split/Unified toggle in file mode
   function updateDiffModeToggle() {
     if (session.mode === 'git') return; // git mode handles this in init
     const hasDiffs = files.some(function(f) {
@@ -4630,123 +4613,6 @@
   // ===== Comment Templates =====
   // Template CRUD and bar DOM delegated to window.hunkyard.commentTemplates (hunkyard-comment-templates.js).
 
-  function attachTemplateUI(form, textarea, actions) {
-    const tmplModule = window.hunkyard.commentTemplates;
-
-    const templateBar = tmplModule.buildTemplateBar({
-      onInsert: function(body) {
-        const start = textarea.selectionStart;
-        const end = textarea.selectionEnd;
-        // Start the template on its own line unless the cursor is already at a line start.
-        const text = start > 0 && textarea.value[start - 1] !== '\n' ? '\n' + body : body;
-        textarea.value = textarea.value.substring(0, start) + text + textarea.value.substring(end);
-        textarea.selectionStart = textarea.selectionEnd = start + text.length;
-        textarea.focus();
-        textarea.dispatchEvent(new Event('input'));
-      }
-    });
-
-    const saveTemplateBtn = document.createElement('button');
-    saveTemplateBtn.className = 'btn btn-sm';
-    saveTemplateBtn.textContent = '+ Template';
-    saveTemplateBtn.addEventListener('click', function(e) {
-      e.preventDefault();
-      showSaveTemplateDialog(textarea, templateBar);
-    });
-
-    const suggestBtn = document.createElement('button');
-    suggestBtn.className = 'btn btn-sm';
-    suggestBtn.textContent = '± Suggest';
-    suggestBtn.title = 'Insert the selected lines as a suggestion';
-    suggestBtn.addEventListener('click', function() { insertSuggestion(textarea); });
-
-    const leftGroup = document.createElement('div');
-    leftGroup.className = 'comment-form-actions-left';
-    leftGroup.appendChild(suggestBtn);
-    leftGroup.appendChild(saveTemplateBtn);
-
-    actions.insertBefore(leftGroup, actions.firstChild);
-    form.insertBefore(templateBar, form.querySelector('textarea'));
-  }
-
-  function showSaveTemplateDialog(textarea, templateBar) {
-    const text = textarea.value.trim();
-    if (!text) {
-      textarea.focus();
-      return;
-    }
-    const overlay = document.createElement('dialog');
-    overlay.className = 'modal save-template-overlay';
-    overlay.setAttribute('aria-labelledby', 'saveTemplateHeading');
-
-    const dialog = document.createElement('div');
-    dialog.className = 'modal-body';
-
-    const title = document.createElement('h3');
-    title.className = 'modal-title';
-    title.id = 'saveTemplateHeading';
-    title.textContent = 'Save as template';
-    dialog.appendChild(title);
-
-    const desc = document.createElement('p');
-    desc.className = 'modal-text';
-    desc.textContent = 'Give the template a short title, edit its text, then save.';
-    dialog.appendChild(desc);
-
-    const titleInput = document.createElement('input');
-    titleInput.type = 'text';
-    titleInput.className = 'save-template-input save-template-title';
-    titleInput.placeholder = 'Title (optional)';
-    titleInput.setAttribute('aria-label', 'Template title');
-    dialog.appendChild(titleInput);
-
-    const input = document.createElement('textarea');
-    input.className = 'save-template-input';
-    input.setAttribute('aria-label', 'Template text');
-    input.value = text;
-    input.rows = 3;
-    dialog.appendChild(input);
-
-    const btns = document.createElement('div');
-    btns.className = 'modal-footer';
-
-    function close() {
-      window.hunkyard.shared.closeModal(overlay);
-      overlay.remove();
-      textarea.focus();
-    }
-
-    const cancelBtn = document.createElement('button');
-    cancelBtn.type = 'button';
-    cancelBtn.className = 'btn';
-    cancelBtn.textContent = 'Cancel';
-    cancelBtn.addEventListener('click', close);
-
-    const saveBtn = document.createElement('button');
-    saveBtn.type = 'button';
-    saveBtn.className = 'btn btn-primary';
-    saveBtn.textContent = 'Save';
-    saveBtn.addEventListener('click', function() {
-      const val = input.value.trim();
-      if (!val) return;
-      templateBar._saveNew(titleInput.value.trim(), val);
-      close();
-    });
-
-    btns.appendChild(cancelBtn);
-    btns.appendChild(saveBtn);
-    dialog.appendChild(btns);
-
-    bindSubmitCancelKeys(input, function() { saveBtn.click(); }, close, { stopPropagation: false });
-    bindSubmitCancelKeys(titleInput, function() { saveBtn.click(); }, close, { stopPropagation: false });
-
-    overlay.appendChild(dialog);
-    overlay.addEventListener('click', function(e) {
-      if (e.target === overlay) close();
-    });
-    document.body.appendChild(overlay);
-    window.hunkyard.shared.openModal(overlay, { focus: titleInput, onCancel: close });
-  }
 
   // ===== File Picker Autocomplete =====
 
@@ -5193,7 +5059,13 @@
       form.appendChild(formObj.labelPicker.el);
     }
     form.appendChild(actions);
-    attachTemplateUI(form, textarea, actions);
+    const suggestBtn = document.createElement('button');
+    suggestBtn.type = 'button';
+    suggestBtn.className = 'btn btn-sm';
+    suggestBtn.textContent = '± Suggest';
+    suggestBtn.title = 'Insert the selected lines as a suggestion';
+    suggestBtn.addEventListener('click', function() { insertSuggestion(textarea); });
+    window.hunkyard.commentForm.attachTemplates(textarea, actions).prepend(suggestBtn);
     wrapper.appendChild(form);
 
     if (opts.autoFocus) {
@@ -8267,12 +8139,13 @@
   // File-tree and comments-panel widths are user-resizable via drag handles.
   // Persisted as numeric pixels in the consolidated `hunkyard-settings` cookie;
   // absent = use the CSS default.
-  // Only a minimum is enforced (keeps the handle reachable and the panel usable).
-  // No upper bound — ultrawide users may legitimately want very wide sidebars,
-  // and overflow just adds a horizontal scrollbar.
+  // A sidebar may grow as far as the window allows while the review column
+  // keeps columnMin, so large screens still allow very wide sidebars. The file
+  // tree leaves the review toolbar its one row (900px); the comments panel,
+  // opened to be read, may take most of the column.
   const SIDEBAR_RESIZE = [
-    { handleId: 'fileTreeResizer',     targetId: 'fileTreePanel',  settingKey: 'fileTreeWidth',     min: 180, edge: 'right' },
-    { handleId: 'commentsPanelResizer', targetId: 'commentsPanel', settingKey: 'commentsPanelWidth', min: 300, edge: 'left'  },
+    { handleId: 'fileTreeResizer',     targetId: 'fileTreePanel',  settingKey: 'fileTreeWidth',     min: 180, edge: 'right', columnMin: 900 },
+    { handleId: 'commentsPanelResizer', targetId: 'commentsPanel', settingKey: 'commentsPanelWidth', min: 300, edge: 'left',  columnMin: 400 },
   ];
 
   function initSidebarWidths() {
@@ -8290,6 +8163,8 @@
         settingKey: cfg.settingKey,
         min: cfg.min,
         edge: cfg.edge,
+        column: document.querySelector('.main-content'),
+        columnMin: cfg.columnMin,
       });
     });
   }
@@ -8311,7 +8186,7 @@
     });
   });
 
-  // ===== Toggle Diff (rendered diff view for file mode) =====
+  // ===== Round diff (rendered diff view for file mode) =====
   document.getElementById('diffToggle').addEventListener('click', function() {
     diffActive = !diffActive;
     updateDiffModeToggle();

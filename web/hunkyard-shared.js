@@ -7,6 +7,23 @@
 (function () {
   'use strict';
 
+  // Bind Ctrl/Cmd+Enter (submit) and Escape (cancel) to a text input/textarea.
+  // opts.stopPropagation defaults to true (matches comment-form keydown behavior).
+  function bindSubmitCancelKeys(el, onSubmit, onCancel, opts) {
+    const stop = !opts || opts.stopPropagation !== false;
+    el.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        if (stop) e.stopPropagation();
+        onSubmit(e);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        if (stop) e.stopPropagation();
+        onCancel(e);
+      }
+    });
+  }
+
   // escapeHTML — canonical HTML escaper for the entire frontend. Escapes
   // &, <, >, ", and ' (single quote). Safe in both content and attribute
   // contexts.
@@ -841,8 +858,9 @@
   //     selection page-wide so the cursor doesn't flicker when the pointer
   //     leaves the strip mid-drag (style.css owns the rules).
   //   - Persistence on pointerup via setSetting(settingKey, width).
-  //   - Min clamp (no upper bound — overflow is a horizontal scrollbar).
+  //   - Min clamp, and a max that leaves the neighbouring column usable.
   //   - Keyboard a11y: ArrowLeft / ArrowRight nudges by 16px.
+  //   - Double-click or Enter returns to the stylesheet's default width.
   //
   // Args:
   //   handle — the resize handle element (gets pointer events).
@@ -853,16 +871,23 @@
   //     edge       — 'left' | 'right'. Which edge of the panel the handle sits on.
   //                  'right' (default): handle on panel's right edge, drag-right grows.
   //                  'left':  handle on panel's left edge,  drag-left  grows.
+  //     column     — element sharing the row with the panel. The panel may not
+  //                  widen past what leaves it columnMin px, though its default
+  //                  width and a quarter of the window are always allowed. A
+  //                  saved width that no longer fits is shown narrower and kept
+  //                  for a larger window.
+  //     columnMin  — number. Required with column.
   //
   // Returns a teardown function that removes the listeners and clears state.
   //
   // Pure helper exposed alongside (resizedWidth) so tests can exercise
   // the math without a DOM.
-  function resizedWidth(startWidth, startX, currentX, edge, min) {
+  function resizedWidth(startWidth, startX, currentX, edge, min, max) {
     if (typeof min !== 'number' || min < 0) min = 200;
     var dir = edge === 'left' ? -1 : 1;
     var delta = (currentX - startX) * dir;
     var w = startWidth + delta;
+    if (w > max) w = max;
     if (w < min) w = min;
     return w;
   }
@@ -874,18 +899,31 @@
     var min = (typeof o.min === 'number') ? o.min : 200;
     var edge = (o.edge === 'left') ? 'left' : 'right';
 
-    // Apply persisted width on install.
-    if (settingKey) {
-      var saved = getSetting(settingKey, null);
-      if (typeof saved === 'number' && saved >= min) {
-        panel.style.width = saved + 'px';
-      }
-    }
+    var column = o.column || null;
+    // The width the user asked for; null follows the stylesheet.
+    var preferred = settingKey ? getSetting(settingKey, null) : null;
+    if (typeof preferred !== 'number' || preferred < min) preferred = null;
 
     var activePointerId = null;
     var startX = 0;
     var startW = 0;
-    var lastWidth = 0;
+    var dragMax = Infinity;
+    var dragged = false;
+
+    function maxWidth() {
+      if (!column) return Infinity;
+      var spare = panel.getBoundingClientRect().width + column.getBoundingClientRect().width - o.columnMin;
+      var set = panel.style.width;
+      panel.style.width = '';
+      var byDefault = panel.getBoundingClientRect().width;
+      panel.style.width = set;
+      return Math.floor(Math.max(byDefault, spare, (window.innerWidth || 0) / 4));
+    }
+
+    function save() {
+      if (!settingKey) return;
+      try { setSetting(settingKey, preferred === null ? null : Math.round(preferred)); } catch (_) {}
+    }
 
     // The separator's value is the panel width in pixels; a hidden panel
     // measures 0 and keeps the last value.
@@ -893,18 +931,32 @@
       var width = Math.round(panel.getBoundingClientRect().width);
       if (!width) return;
       handle.setAttribute('aria-valuemin', String(min));
-      handle.setAttribute('aria-valuemax', String(Math.max(width, window.innerWidth || 0)));
+      var max = column ? maxWidth() : window.innerWidth || 0;
+      handle.setAttribute('aria-valuemax', String(Math.max(width, max)));
       handle.setAttribute('aria-valuenow', String(width));
     }
-    reportWidth();
+
+    function fit() {
+      if (preferred !== null && activePointerId === null) {
+        panel.style.width = Math.min(preferred, maxWidth()) + 'px';
+      }
+      reportWidth();
+    }
+    fit();
+    var observer = null;
+    if (column && typeof ResizeObserver !== 'undefined') {
+      // Deferred a frame: resizing the panel resizes the observed column.
+      observer = new ResizeObserver(function () { requestAnimationFrame(fit); });
+      observer.observe(column);
+    }
     handle.addEventListener('focus', reportWidth);
 
     function onMove(ev) {
       if (ev.pointerId !== activePointerId) return;
-      var w = resizedWidth(startW, startX, ev.clientX, edge, min);
-      panel.style.width = w + 'px';
+      preferred = resizedWidth(startW, startX, ev.clientX, edge, min, dragMax);
+      dragged = true;
+      panel.style.width = preferred + 'px';
       reportWidth();
-      lastWidth = w;
     }
     function onEnd(ev) {
       if (ev.pointerId !== activePointerId) return;
@@ -915,9 +967,8 @@
       activePointerId = null;
       handle.classList.remove('dragging');
       document.body.classList.remove('sidebar-resizing');
-      if (settingKey) {
-        try { setSetting(settingKey, Math.round(lastWidth)); } catch (_) {}
-      }
+      // A plain click must not replace a saved width with a narrowed one.
+      if (dragged) save();
     }
     function onDown(e) {
       if (e.button !== 0) return;
@@ -925,7 +976,8 @@
       activePointerId = e.pointerId;
       startX = e.clientX;
       startW = panel.getBoundingClientRect().width;
-      lastWidth = startW;
+      dragMax = maxWidth();
+      dragged = false;
       try { handle.setPointerCapture(e.pointerId); } catch (_) {}
       handle.classList.add('dragging');
       document.body.classList.add('sidebar-resizing');
@@ -933,24 +985,36 @@
       handle.addEventListener('pointerup', onEnd);
       handle.addEventListener('pointercancel', onEnd);
     }
+    function reset() {
+      preferred = null;
+      panel.style.width = '';
+      reportWidth();
+      save();
+    }
     function onKey(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        reset();
+        return;
+      }
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       e.preventDefault();
       var dir = edge === 'left' ? -1 : 1;
       var sign = e.key === 'ArrowRight' ? 1 : -1;
       var current = panel.getBoundingClientRect().width;
-      var w = Math.max(min, current + sign * dir * 16);
-      panel.style.width = w + 'px';
+      preferred = Math.max(min, Math.min(maxWidth(), current + sign * dir * 16));
+      panel.style.width = preferred + 'px';
       reportWidth();
-      if (settingKey) {
-        try { setSetting(settingKey, Math.round(w)); } catch (_) {}
-      }
+      save();
     }
 
     handle.addEventListener('pointerdown', onDown);
     handle.addEventListener('keydown', onKey);
+    handle.addEventListener('dblclick', reset);
 
     return function teardown() {
+      if (observer) observer.disconnect();
+      handle.removeEventListener('dblclick', reset);
       handle.removeEventListener('pointerdown', onDown);
       handle.removeEventListener('keydown', onKey);
       handle.removeEventListener('focus', reportWidth);
@@ -1361,6 +1425,7 @@
 
   window.hunkyard = window.hunkyard || {};
   window.hunkyard.shared = {
+    bindSubmitCancelKeys,
     pathCompare,
     escapeHTML,
     fetchJSON,

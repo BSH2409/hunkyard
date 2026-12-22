@@ -284,3 +284,10 @@ test('capture-pin requires a selection ID and a routed selector', () => {
   assert.equal(validateMessage({ ...request, selection_id: '' }).ok, false);
   assert.equal(validateMessage({ ...request, dom_anchor: { css_selector: '#pay' } }).ok, false);
 });
+
+test('set-pins carries only a short text excerpt into the page', () => {
+  const pins = (excerpt) => validateMessage({ type: 'set-pins', pins: [{ id: 'c1', excerpt }] });
+  assert.equal(pins('Tighten the spacing').ok, true);
+  assert.equal(pins('x'.repeat(161)).ok, false);
+  assert.equal(pins({ html: '<img>' }).ok, false);
+});

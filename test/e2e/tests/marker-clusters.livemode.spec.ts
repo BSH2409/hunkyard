@@ -103,7 +103,7 @@ test.describe('touch marker clusters', () => {
     const cluster = frame.getByRole('button', { name: /overlapping markers/ });
     await expect(cluster).toHaveCount(1);
     await cluster.tap();
-    const option = frame.getByRole('button', { name: 'Comment ' + thread.pin_number + ', Secondary', exact: true });
+    const option = frame.getByRole('button', { name: new RegExp('^Comment ' + thread.pin_number + ', Secondary') });
     await expect(option).toBeInViewport({ ratio: 1 });
     await option.tap();
     await expect(page).toHaveURL(new RegExp('#pin=' + thread.id + '&target=' + thread.additional_targets[0].id + '$'));
