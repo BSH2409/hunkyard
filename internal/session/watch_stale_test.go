@@ -44,6 +44,7 @@ func watchedReview(t *testing.T, slowWalk time.Duration) (*Session, string, chan
 	if err != nil {
 		t.Fatal(err)
 	}
+	sess.ReviewDir = t.TempDir() // the default is inside the watched repository
 	sess.pollInterval = 50 * time.Millisecond
 	sess.slowWalkInterval = slowWalk
 	sess.InitTestChannels()
@@ -95,6 +96,7 @@ func TestBaseChangeDoesNotMarkReviewStale(t *testing.T) {
 	sess, dir, events := watchedReview(t, 0)
 	waitWatchTicks(t, sess, 2)
 	// A real base change: compare against the previous commit.
+	t.Cleanup(func() { vcs.SetDefaultBranchOverride("") })
 	if err := sess.ChangeBaseBranch(gitT(t, dir, "rev-parse", "HEAD~1")); err != nil {
 		t.Fatal(err)
 	}
@@ -134,5 +136,46 @@ func TestIndexRewriteAloneDoesNotMarkReviewStale(t *testing.T) {
 	}
 	if sess.GetSessionInfo().Stale {
 		t.Fatal("review reports stale after an index-only rewrite")
+	}
+}
+
+func TestLoadingTheWorkingTreeIsNotReportedAsAnUpdate(t *testing.T) {
+	loads := map[string]func(*Session) error{
+		"refresh":      (*Session).RefreshWorkingTree,
+		"focus switch": func(s *Session) error { return s.SetFocus(Focus{Kind: FocusWorkingTree}) },
+	}
+	for name, load := range loads {
+		t.Run(name, func(t *testing.T) {
+			sess, dir, events := watchedReview(t, 100*time.Millisecond)
+			waitWatchTicks(t, sess, 2)
+			writeFile(t, filepath.Join(dir, "newpkg", "loaded.go"), "package p\n")
+			gitT(t, dir, "commit", "--allow-empty", "-qm", "reviewer commit")
+			if err := load(sess); err != nil {
+				t.Fatal(err)
+			}
+			for len(events) > 0 {
+				<-events
+			}
+			if waitForEvent(events, "review-stale", 500*time.Millisecond) || sess.GetSessionInfo().Stale {
+				t.Fatal("the change the review just loaded was reported as an update")
+			}
+			writeFile(t, filepath.Join(dir, "newpkg", "later.go"), "package p\n")
+			if !waitForEvent(events, "review-stale", 3*time.Second) {
+				t.Fatal("a change made after the load was not reported")
+			}
+		})
+	}
+}
+
+func TestAChangeDuringTheLoadIsReported(t *testing.T) {
+	sess, dir, events := watchedReview(t, time.Hour)
+	waitWatchTicks(t, sess, 2)
+	loaded := sess.readTree(sess.VCS)
+	writeFile(t, filepath.Join(dir, "newpkg", "during.go"), "package p\n")
+	sess.mu.Lock()
+	sess.setLoadedTreeLocked(loaded)
+	sess.mu.Unlock()
+	if !waitForEvent(events, "review-stale", 3*time.Second) {
+		t.Fatal("a change made while the review was loading was not reported")
 	}
 }

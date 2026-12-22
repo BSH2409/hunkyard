@@ -508,6 +508,9 @@ type Session struct {
 	// stale records that the working tree changed outside an agent round;
 	// the page offers Refresh instead of redrawing. Guarded by mu.
 	stale bool
+	// loadedTree is the tree the review last loaded, until the watcher takes
+	// it as its baseline. Guarded by mu.
+	loadedTree *treeReading
 
 	// Working-tree snapshot shared by scope, commit and file requests
 	// (wt_snapshot.go); guarded by snapMu, not mu.
@@ -2412,7 +2415,13 @@ func (s *Session) ClearAllComments() {
 // ChangeBaseBranch changes the diff base to the given branch, recomputes merge-base,
 // rebuilds the file list with new diffs, and notifies connected browsers via SSE.
 // Comments are preserved even when their files no longer appear in the new diff.
-func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // inherent complexity: rollback, recompute diffs, preserve comments
+func (s *Session) ChangeBaseBranch(branch string) error {
+	return s.changeBaseBranch(branch, nil)
+}
+
+// changeBaseBranch does the work of ChangeBaseBranch. loaded is the tree a
+// refresh read beforehand, or nil.
+func (s *Session) changeBaseBranch(branch string, loaded *treeReading) error { //nolint:gocyclo // inherent complexity: rollback, recompute diffs, preserve comments
 	s.mu.RLock()
 	mode := s.Mode
 	v := s.VCS
@@ -2575,15 +2584,67 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 
 	s.mu.Lock()
 	s.stale = false
+	s.setLoadedTreeLocked(loaded)
 	s.mu.Unlock()
 	s.notify(SSEEvent{Type: "base-changed"})
 	return nil
 }
 
+// treeReading identifies the state of the working tree at one moment.
+type treeReading struct {
+	fingerprint string
+	head        string
+}
+
+// readTree reads the tree for a load, or returns nil without a VCS. Take it
+// before reading any file, so a change made during the load still differs
+// from it.
+func (s *Session) readTree(vc vcs.VCS) *treeReading {
+	if vc == nil {
+		return nil
+	}
+	s.mu.RLock()
+	root := s.RepoRoot
+	s.mu.RUnlock()
+	return &treeReading{fingerprint: vc.WorkingTreeFingerprint(), head: snapshotKey(vc, root, "").head}
+}
+
+// readTreeForFocus is readTree for a focus switch. A commit range does not show
+// the working tree, so it has no reading.
+func (s *Session) readTreeForFocus(f Focus, vc vcs.VCS) *treeReading {
+	if f.Kind != FocusWorkingTree {
+		return nil
+	}
+	return s.readTree(vc)
+}
+
+// setLoadedTreeLocked records that the review now shows the tree as read. A
+// nil reading changes nothing.
+func (s *Session) setLoadedTreeLocked(loaded *treeReading) {
+	if loaded == nil {
+		return
+	}
+	s.stale = false
+	s.loadedTree = loaded
+}
+
+func (s *Session) takeLoadedTree() *treeReading {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	loaded := s.loadedTree
+	s.loadedTree = nil
+	return loaded
+}
+
 // markStale records a working-tree change outside an agent round and tells
-// the page, which offers Refresh rather than redrawing.
+// the page, which offers Refresh rather than redrawing. A load that finished
+// since the watcher last looked wins: the next tick compares against it.
 func (s *Session) markStale() {
 	s.mu.Lock()
+	if s.loadedTree != nil {
+		s.mu.Unlock()
+		return
+	}
 	s.stale = true
 	s.mu.Unlock()
 	s.notify(SSEEvent{Type: "review-stale"})

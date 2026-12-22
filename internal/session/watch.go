@@ -401,6 +401,11 @@ func (s *Session) watchGit(stop <-chan struct{}) { //nolint:gocyclo // one loop 
 			// the fingerprint.
 			headMoved := lastHead != "" && probe.head != lastHead
 			lastKey, lastHead = key, probe.head
+			if loaded := s.takeLoadedTree(); loaded != nil {
+				lastFP, haveBaseline = loaded.fingerprint, true
+				headMoved = loaded.head != probe.head
+				lastWalk = time.Time{}
+			}
 			waiting := s.isWaitingForAgent()
 			interval := reviewingInterval
 			if waiting {
