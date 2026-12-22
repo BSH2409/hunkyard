@@ -156,7 +156,7 @@ func (s *Server) handlePinSource(w http.ResponseWriter, r *http.Request, path, i
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
-	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
+	if sourceOf(r) == sourceOtherPage {
 		http.Error(w, "Source is only served to the review origin", http.StatusForbidden)
 		return
 	}
