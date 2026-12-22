@@ -3351,10 +3351,19 @@
     var status = dialog.querySelector('[role="status"]');
     var lines = dialog.querySelector('ol');
     var request;
-    dialog.addEventListener('close', function () { request.abort(); });
+    var opener;
+    dialog.addEventListener('close', function () {
+      request.abort();
+      // The card may have been redrawn while the dialog was open.
+      var button = opener.isConnected ? opener : Array.from(document.querySelectorAll('.hunkyard-live-view-source')).find(function (other) {
+        return other.dataset.pinId === opener.dataset.pinId && other.dataset.targetId === opener.dataset.targetId;
+      });
+      if (button) button.focus();
+    });
     document.addEventListener('click', async function (event) {
       var button = event.target.closest && event.target.closest('.hunkyard-live-view-source');
       if (!button || dialog.open) return;
+      opener = button;
       var query = new URLSearchParams({ path: button.dataset.pathname, target: button.dataset.targetId });
       var controller = new AbortController();
       request = controller;
