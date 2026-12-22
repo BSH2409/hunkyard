@@ -45,6 +45,20 @@ func writeWhileLocked(t *testing.T, hunkyardPath string, write func() error) {
 	}
 }
 
+func TestTheFirstCommentWaitsForAnotherFirstWriter(t *testing.T) {
+	hunkyardPath := filepath.Join(t.TempDir(), "review-key")
+	writeWhileLocked(t, hunkyardPath, func() error {
+		return addCommentToHunkyardJSONAtPath("a.go", 1, 1, "first", "bot", hunkyardPath, session.InheritedScope{})
+	})
+	cj, err := review.LoadHunkyardJSON(hunkyardPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if comments := cj.Files["a.go"].Comments; len(comments) != 1 {
+		t.Fatalf("comments = %+v, want the first comment", comments)
+	}
+}
+
 func TestAddPinCommentWaitsForTheReviewLock(t *testing.T) {
 	dir := t.TempDir()
 	htmlPath := writePreviewPage(t, dir)

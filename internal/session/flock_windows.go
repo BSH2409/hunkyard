@@ -24,3 +24,10 @@ func funlock(f *os.File) error {
 	ol := new(windows.Overlapped)
 	return windows.UnlockFileEx(windows.Handle(f.Fd()), 0, lockLenLow, lockLenHigh, ol)
 }
+
+// releaseReviewLock keeps the lock file: opening a file fails on Windows while
+// another process deletes it.
+func releaseReviewLock(f *os.File) {
+	_ = funlock(f)
+	f.Close()
+}

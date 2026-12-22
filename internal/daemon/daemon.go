@@ -626,7 +626,7 @@ func acquireSessionLock(key string) (*os.File, error) {
 	for time.Now().Before(deadline) {
 		err = flockExclusiveNB(f)
 		if err == nil {
-			if isFileAt(f, lockPath) {
+			if IsFileAt(f, lockPath) {
 				return f, nil
 			}
 			// The holder deleted the file while this process waited on it,
@@ -646,8 +646,8 @@ func acquireSessionLock(key string) (*os.File, error) {
 	return nil, fmt.Errorf("could not acquire session lock for %s", key)
 }
 
-// isFileAt reports whether f is still the file at path.
-func isFileAt(f *os.File, path string) bool {
+// IsFileAt reports whether f is still the file at path.
+func IsFileAt(f *os.File, path string) bool {
 	held, err := f.Stat()
 	if err != nil {
 		return false
@@ -692,7 +692,7 @@ func removeOpenedLockIfFree(f *os.File, path string) {
 	}
 	// The file may have been replaced after OpenFile but before the lock was
 	// acquired. Never remove a newer session's lock by its pathname.
-	if !isFileAt(f, path) {
+	if !IsFileAt(f, path) {
 		_ = Funlock(f)
 		f.Close()
 		return

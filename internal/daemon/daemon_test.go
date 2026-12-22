@@ -389,7 +389,7 @@ func TestAcquireSessionLock_ReopensAFileDeletedWhileWaiting(t *testing.T) {
 			return
 		}
 		defer releaseSessionLock(f)
-		if !isFileAt(f, f.Name()) {
+		if !IsFileAt(f, f.Name()) {
 			t.Error("the waiter holds the deleted lock file instead of the one at the path")
 		}
 	case <-time.After(10 * time.Second):
@@ -411,7 +411,7 @@ func TestCleanOrphanedSessions_KeepsAHeldSessionLock(t *testing.T) {
 
 	cleanOrphanedSessions()
 
-	if !isFileAt(lock, lock.Name()) {
+	if !IsFileAt(lock, lock.Name()) {
 		t.Error("the dead session's cleanup deleted a session lock that a starting client holds")
 	}
 }
@@ -427,7 +427,7 @@ func TestRemoveSessionFile_KeepsAHeldSessionLock(t *testing.T) {
 
 	// StartDaemonInDir calls RemoveSessionFile while holding this lock.
 	RemoveSessionFile(key)
-	if !isFileAt(lock, lock.Name()) {
+	if !IsFileAt(lock, lock.Name()) {
 		t.Fatal("startup removed its own held session lock")
 	}
 }
@@ -456,7 +456,7 @@ func TestRemoveOpenedLockIfFree_KeepsReplacement(t *testing.T) {
 	t.Cleanup(func() { releaseSessionLock(replacement) })
 
 	removeOpenedLockIfFree(oldFile, replacement.Name())
-	if !isFileAt(replacement, replacement.Name()) {
+	if !IsFileAt(replacement, replacement.Name()) {
 		t.Fatal("orphan cleanup removed a replacement session lock")
 	}
 }
@@ -468,7 +468,7 @@ func TestIsFileAt_ClosedLock(t *testing.T) {
 		t.Fatalf("acquireSessionLock: %v", err)
 	}
 	releaseSessionLock(lock)
-	if isFileAt(lock, lock.Name()) {
+	if IsFileAt(lock, lock.Name()) {
 		t.Fatal("closed lock file cannot still protect its path")
 	}
 }
