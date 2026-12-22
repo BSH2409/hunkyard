@@ -447,9 +447,6 @@ func (s *Session) watchGit(stop <-chan struct{}) { //nolint:gocyclo // one loop 
 				Content: strconv.Itoa(s.GetPendingEdits()),
 			})
 		case <-s.roundComplete:
-			// The round reads a newer tree than any load before it. A load that
-			// ends while the round runs stays the next baseline.
-			s.takeLoadedTree()
 			s.handleRoundCompleteGit()
 			s.invalidateWorkingTreeSnapshot()
 			lastKey, wasWaiting, haveBaseline = "", false, false
@@ -720,8 +717,15 @@ func (s *Session) finishRoundComplete(edits int) {
 func (s *Session) handleRoundCompleteGit() {
 	s.roundBusy.Store(true)
 	defer s.roundBusy.Store(false)
+	s.mu.RLock()
+	vc := s.VCS
+	s.mu.RUnlock()
+	loaded := s.beginTreeLoad(vc)
 	s.mu.Lock()
 	s.stale = false
+	// Recorded before the round reads the files, so a refresh that ends while
+	// the round runs replaces it.
+	s.setLoadedTreeLocked(loaded)
 	s.mu.Unlock()
 	s.mu.RLock()
 	edits := s.lastRoundEdits

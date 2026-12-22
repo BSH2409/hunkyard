@@ -2559,6 +2559,7 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 		}
 	}
 	s.Files = newFiles
+	s.setLoadedTreeLocked(loaded)
 	commentFiles := make(map[string]HunkyardJSONFile, len(commentsByPath))
 	for path, comments := range commentsByPath {
 		commentFiles[path] = HunkyardJSONFile{Comments: comments}
@@ -2577,9 +2578,6 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 	// missing paths become orphaned phantom entries.
 	s.restoreOrphanedComments()
 
-	s.mu.Lock()
-	s.setLoadedTreeLocked(loaded)
-	s.mu.Unlock()
 	s.notify(SSEEvent{Type: "base-changed"})
 	return nil
 }

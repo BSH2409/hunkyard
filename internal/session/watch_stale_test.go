@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -151,6 +152,17 @@ var treeLoads = map[string]func(*Session) error{
 	"refresh":      (*Session).RefreshWorkingTree,
 	"base change":  func(s *Session) error { return s.ChangeBaseBranch(s.BaseBranchName) },
 	"focus switch": func(s *Session) error { return s.SetFocus(Focus{Kind: FocusWorkingTree}) },
+	"round": func(s *Session) error {
+		next := s.GetReviewRound() + 1
+		s.SignalRoundComplete()
+		for deadline := time.Now().Add(10 * time.Second); s.GetReviewRound() < next || s.roundBusy.Load(); {
+			if time.Now().After(deadline) {
+				return errors.New("the round did not end")
+			}
+			time.Sleep(time.Millisecond)
+		}
+		return nil
+	},
 }
 
 func TestLoadingTheWorkingTreeIsNotReportedAsAnUpdate(t *testing.T) {
@@ -182,19 +194,33 @@ func TestLoadingTheWorkingTreeIsNotReportedAsAnUpdate(t *testing.T) {
 	}
 }
 
-// editDuringLoad writes a file while the review computes its merge base, which
-// every load does before it reads the changed files.
+// editDuringLoad writes a file at the first step of a load that asks for the
+// merge base or the changed files.
 type editDuringLoad struct {
 	vcs.VCS
 	edit func()
 }
 
-func (v *editDuringLoad) MergeBase(base string) (string, error) {
+func (v *editDuringLoad) editOnce() {
 	if edit := v.edit; edit != nil {
 		v.edit = nil
 		edit()
 	}
+}
+
+func (v *editDuringLoad) MergeBase(base string) (string, error) {
+	v.editOnce()
 	return v.VCS.MergeBase(base)
+}
+
+func (v *editDuringLoad) ChangedFilesFromBaseInDir(base, dir string) ([]vcs.FileChange, error) {
+	v.editOnce()
+	return v.VCS.ChangedFilesFromBaseInDir(base, dir)
+}
+
+func (v *editDuringLoad) WorkingTreeChangesAgainstHEAD(dir string) ([]vcs.FileChange, error) {
+	v.editOnce()
+	return v.VCS.WorkingTreeChangesAgainstHEAD(dir)
 }
 
 func TestAChangeDuringTheLoadIsReported(t *testing.T) {
@@ -212,36 +238,12 @@ func TestAChangeDuringTheLoadIsReported(t *testing.T) {
 				t.Fatal(err)
 			}
 			if vc.edit != nil {
-				t.Fatal("precondition: the load did not compute a merge base")
+				t.Fatal("precondition: the load did not ask for the changes")
 			}
 			if !waitForEvent(events, "review-stale", 3*time.Second) {
 				t.Fatal("a change made while the review was loading was not reported")
 			}
 		})
-	}
-}
-
-func TestARoundReplacesAnEarlierLoad(t *testing.T) {
-	// Without ticks, only the round can take the reading.
-	sess, _, _ := watchedReviewWithPoll(t, time.Hour, time.Hour)
-	if err := sess.RefreshWorkingTree(); err != nil {
-		t.Fatal(err)
-	}
-	pending := func() bool {
-		sess.mu.RLock()
-		defer sess.mu.RUnlock()
-		return sess.loadedTree != nil
-	}
-	if !pending() {
-		t.Fatal("precondition: the refresh recorded no reading")
-	}
-	sess.SignalRoundComplete()
-	deadline := time.Now().Add(5 * time.Second)
-	for pending() {
-		if time.Now().After(deadline) {
-			t.Fatal("the reading from before the round is still the next baseline")
-		}
-		time.Sleep(5 * time.Millisecond)
 	}
 }
 
