@@ -188,7 +188,7 @@ body {
   cursor: pointer;
   white-space: nowrap;
   line-height: 1.4;
-  transition: background 0.1s, border-color 0.1s;
+  transition: background var(--hunkyard-dur-fast) var(--hunkyard-ease), border-color var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .compare-target-prefix,
 .commit-picker-prefix { flex-shrink: 0; }
@@ -227,7 +227,7 @@ body {
 }
 .base-branch-chevron {
   flex-shrink: 0;
-  transition: transform 0.15s ease;
+  transition: transform var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .base-branch-picker.open .base-branch-chevron { transform: rotate(180deg); }
 .base-branch-menu {
@@ -302,7 +302,7 @@ body {
   font-family: var(--hunkyard-font-mono);
   font-size: 12px;
   white-space: nowrap;
-  transition: background 0.15s, color 0.15s;
+  transition: background var(--hunkyard-dur-fast) var(--hunkyard-ease), color var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .pr-toggle-btn:hover {
   background: var(--hunkyard-editor-bg-hover);
@@ -345,7 +345,7 @@ body {
   color: var(--hunkyard-green);
   font-size: 13px;
   padding: 5px 6px;
-  transition: color 0.15s, border-color 0.15s, background 0.15s;
+  transition: color var(--hunkyard-dur-fast) var(--hunkyard-ease), border-color var(--hunkyard-dur-fast) var(--hunkyard-ease), background var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .update-btn svg {
   width: 16px;
@@ -717,7 +717,7 @@ body.dragging { user-select: none; cursor: grabbing; }
   text-decoration: none;
   border: none;
   border-bottom: none;
-  transition: opacity 0.15s;
+  transition: opacity var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .line-content .heading-anchor:hover { color: var(--hunkyard-brand); }
 .line-content .heading-anchor:focus-visible {
@@ -752,7 +752,7 @@ body.dragging { user-select: none; cursor: grabbing; }
   color: var(--hunkyard-brand);
   text-decoration: none;
   border-bottom: 1px solid transparent;
-  transition: border-color 0.15s;
+  transition: border-color var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .line-content a:hover { border-bottom-color: var(--hunkyard-brand); }
 
@@ -1290,7 +1290,7 @@ body.dragging { user-select: none; cursor: grabbing; }
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
-.comment-collapse-btn { margin: -4px; transition: transform 0.15s ease; }
+.comment-collapse-btn { margin: -4px; transition: transform var(--hunkyard-dur-fast) var(--hunkyard-ease); }
 
 .comment-card.collapsed .comment-collapse-btn {
   transform: rotate(-90deg);
@@ -1395,7 +1395,7 @@ body.dragging { user-select: none; cursor: grabbing; }
   color: var(--hunkyard-editor-fg-muted);
   font-size: 11px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: color var(--hunkyard-dur-fast) var(--hunkyard-ease), background var(--hunkyard-dur-fast) var(--hunkyard-ease), border-color var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .comment-actions .resolve-btn span { line-height: 1; }
 .comment-actions .resolve-btn svg { width: 12px; height: 12px; flex-shrink: 0; }
@@ -1500,7 +1500,7 @@ body.dragging { user-select: none; cursor: grabbing; }
   color: var(--hunkyard-brand);
   text-decoration: none;
   border-bottom: 1px solid var(--hunkyard-brand-subtle);
-  transition: color 0.15s, border-color 0.15s;
+  transition: color var(--hunkyard-dur-fast) var(--hunkyard-ease), border-color var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .comment-body a:hover {
   color: var(--hunkyard-brand-hover);
@@ -1658,7 +1658,7 @@ body.dragging { user-select: none; cursor: grabbing; }
   color: var(--hunkyard-brand);
   text-decoration: none;
   border-bottom: 1px solid var(--hunkyard-brand-subtle);
-  transition: color 0.15s, border-color 0.15s;
+  transition: color var(--hunkyard-dur-fast) var(--hunkyard-ease), border-color var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .reply-body a:hover {
   color: var(--hunkyard-brand-hover);
@@ -1850,7 +1850,7 @@ textarea.drag-active {
   font-family: var(--hunkyard-font-body);
   line-height: 1.4;
   max-width: 220px;
-  transition: border-color 0.15s, color 0.15s;
+  transition: border-color var(--hunkyard-dur-fast) var(--hunkyard-ease), color var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .template-chip-label {
   overflow: hidden;
@@ -2265,7 +2265,7 @@ textarea.drag-active {
 }
 .settings-overlay.active {
   display: flex;
-  animation: settings-overlay-in 0.18s ease-out;
+  animation: settings-overlay-in var(--hunkyard-dur-base) var(--hunkyard-ease);
 }
 @keyframes settings-overlay-in {
   from { opacity: 0; }
@@ -2283,7 +2283,7 @@ textarea.drag-active {
   display: flex;
   flex-direction: column;
   box-shadow: var(--hunkyard-shadow);
-  animation: settings-dialog-in 0.18s ease-out;
+  animation: settings-dialog-in var(--hunkyard-dur-base) var(--hunkyard-ease);
 }
 @keyframes settings-dialog-in {
   from { opacity: 0; transform: scale(0.97) translateY(4px); }
@@ -2308,7 +2308,7 @@ textarea.drag-active {
   pointer-events: none;
 }
 .settings-tab-underline.is-positioned {
-  transition: left 0.2s ease, width 0.2s ease;
+  transition: left var(--hunkyard-dur-base) var(--hunkyard-ease), width var(--hunkyard-dur-base) var(--hunkyard-ease);
 }
 .settings-tab {
   padding: 12px 16px;
@@ -2320,7 +2320,7 @@ textarea.drag-active {
   border: none;
   border-bottom: 2px solid transparent;
   margin-bottom: -1px;
-  transition: color 0.15s;
+  transition: color var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .settings-tab:hover { color: var(--hunkyard-editor-fg); }
 .settings-tab.active {
@@ -2470,7 +2470,7 @@ textarea.drag-active {
   background: var(--hunkyard-bg-card);
   border: 1px solid var(--hunkyard-border);
   border-radius: var(--hunkyard-r-pill);
-  transition: background 0.15s, border-color 0.15s;
+  transition: background var(--hunkyard-dur-fast) var(--hunkyard-ease), border-color var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .comments-panel-switch-thumb {
   position: absolute;
@@ -2480,7 +2480,7 @@ textarea.drag-active {
   height: 14px;
   background: var(--hunkyard-editor-fg-muted);
   border-radius: var(--hunkyard-r-pill);
-  transition: left 0.15s cubic-bezier(0.4, 0, 0.2, 1), background 0.15s;
+  transition: left var(--hunkyard-dur-fast) var(--hunkyard-ease), background var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .comments-panel-switch input:checked ~ .comments-panel-switch-track {
   background: var(--hunkyard-brand);
@@ -2800,7 +2800,7 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
   border-radius: var(--hunkyard-r-lg);
   box-shadow: var(--hunkyard-shadow);
   font-size: 12px;
-  transition: right 0.2s, opacity 0.2s, transform 0.2s, visibility 0.2s;
+  transition: right var(--hunkyard-dur-base) var(--hunkyard-ease), opacity var(--hunkyard-dur-base) var(--hunkyard-ease), transform var(--hunkyard-dur-base) var(--hunkyard-ease), visibility var(--hunkyard-dur-base);
 }
 .toc.toc-hidden {
   opacity: 0;
@@ -2834,7 +2834,7 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
   text-decoration: none;
   line-height: 1.45;
   border-left: 2px solid transparent;
-  transition: color 0.1s, background 0.1s, border-color 0.1s;
+  transition: color var(--hunkyard-dur-fast) var(--hunkyard-ease), background var(--hunkyard-dur-fast) var(--hunkyard-ease), border-color var(--hunkyard-dur-fast) var(--hunkyard-ease);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2852,8 +2852,6 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
   .document-wrapper { padding-left: 8px; padding-right: 8px; }
   .comment-block, .comment-form-wrapper { padding-left: 8px; }
   .line-gutter { min-width: 36px; }
-  .file-tree-panel { width: 220px; }
-  .comments-panel { width: 380px; }
   .pr-toggle-btn .pr-toggle-number { display: none; }
   .header { padding-inline: 12px; }
   .header-left { gap: 8px; }
@@ -2937,7 +2935,7 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
   height: calc(100vh - var(--header-height, 49px));
   z-index: 86;
   background: transparent;
-  transition: background 0.15s ease;
+  transition: background var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .sidebar-resize-handle:hover,
 .sidebar-resize-handle:focus-visible,
@@ -2953,7 +2951,7 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
    (margin-left:-W was tried first; it collapses space without moving the panel,
    so there was nothing to animate.) */
 .comments-panel-hidden {
-  margin-right: calc(-1 * var(--comments-panel-width, 480px));
+  margin-right: calc(-1 * var(--panel-width));
   visibility: hidden;
 }
 .main-layout:has(#commentsPanel.comments-panel-hidden) #commentsPanelResizer {
@@ -2962,9 +2960,9 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
   visibility: hidden;
 }
 body.comments-panel-anim .comments-panel {
-  transition: margin-right 0.22s ease, visibility 0.22s;
+  transition: margin-right var(--hunkyard-dur-base) var(--hunkyard-ease), visibility var(--hunkyard-dur-base);
 }
-body.comments-panel-anim #commentsPanelResizer { transition: flex-basis 0.22s ease; }
+body.comments-panel-anim #commentsPanelResizer { transition: flex-basis var(--hunkyard-dur-base) var(--hunkyard-ease); }
 @media (prefers-reduced-motion: reduce) {
   body.comments-panel-anim .comments-panel,
   body.comments-panel-anim #commentsPanelResizer { transition: none; }
@@ -2979,13 +2977,11 @@ body.sidebar-resizing * {
 /* ===== File Tree Sidebar ===== */
 /* Collapsed via the header toggle: a negative margin equal to the panel's own
    width pulls it off the left edge, so animating that one property slides the
-   panel out and expands the content in lockstep. --file-tree-width is written
-   by app.js from the measured width, so the distance tracks a user-resized
-   sidebar. `visibility` is in the transition list on purpose: it interpolates
+   panel out and expands the content in lockstep. `visibility` is in the transition list on purpose: it interpolates
    discretely, so the panel stays visible for the whole slide out and reappears
    instantly on the way back — and once hidden it's out of the tab order. */
 body.file-tree-collapsed .file-tree-panel {
-  margin-left: calc(-1 * var(--file-tree-width, 280px));
+  margin-left: calc(-1 * var(--panel-width));
   visibility: hidden;
 }
 body.file-tree-collapsed #fileTreeResizer {
@@ -2999,17 +2995,18 @@ body.file-tree-collapsed #fileTreeResizer {
    animate in on page load. The content's left edge stays put; only the
    sidebar margin animates, so the diff expands into the freed space. */
 body.file-tree-anim .file-tree-panel {
-  transition: margin-left 0.22s ease, visibility 0.22s;
+  transition: margin-left var(--hunkyard-dur-base) var(--hunkyard-ease), visibility var(--hunkyard-dur-base);
 }
-body.file-tree-anim #fileTreeResizer { transition: flex-basis 0.22s ease; }
+body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur-base) var(--hunkyard-ease); }
 @media (prefers-reduced-motion: reduce) {
   body.file-tree-anim .file-tree-panel,
   body.file-tree-anim #fileTreeResizer { transition: none; }
 }
-#fileTreeToggle .ft-toggle-fill { opacity: 0.35; transition: opacity 0.15s ease; }
+#fileTreeToggle .ft-toggle-fill { opacity: 0.35; transition: opacity var(--hunkyard-dur-fast) var(--hunkyard-ease); }
 #fileTreeToggle[aria-expanded="false"] .ft-toggle-fill { opacity: 0; }
 .file-tree-panel {
-  width: 280px;
+  --panel-width: clamp(220px, 22vw, 280px);
+  width: var(--panel-width);
   flex-shrink: 0;
   background: var(--hunkyard-bg-card);
   border-right: 1px solid var(--hunkyard-border);
@@ -3070,7 +3067,7 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis 0.22s ease; }
 
 #fileTreeResizer { margin-right: -4px; }
 .file-tree-collapse-btn svg {
-  transition: transform 0.15s;
+  transition: transform var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .file-tree-collapse-btn.all-collapsed svg {
   transform: rotate(180deg);
@@ -3113,7 +3110,7 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis 0.22s ease; }
   color: var(--hunkyard-editor-fg-secondary);
   font-size: 13px;
   font-weight: 500;
-  transition: background 0.08s;
+  transition: background var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .tree-folder-row:hover { background: var(--hunkyard-editor-bg-hover); }
 .tree-folder-chevron {
@@ -3123,7 +3120,7 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis 0.22s ease; }
   align-items: center;
   justify-content: center;
   color: var(--hunkyard-editor-fg-muted);
-  transition: transform 0.12s;
+  transition: transform var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .tree-folder-chevron svg { width: 12px; height: 12px; }
 .tree-folder.collapsed .tree-folder-chevron { transform: rotate(-90deg); }
@@ -3149,7 +3146,7 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis 0.22s ease; }
   cursor: pointer;
   color: var(--hunkyard-editor-fg-secondary);
   font-size: 13px;
-  transition: background 0.08s;
+  transition: background var(--hunkyard-dur-fast) var(--hunkyard-ease);
   border-left: 2px solid transparent;
 }
 .tree-file.active:hover { background: var(--hunkyard-brand-subtle); }
@@ -3192,8 +3189,11 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis 0.22s ease; }
 .header-copy-path.icon-btn { width: 20px; height: 20px; margin-right: -6px; color: inherit; }
 
 /* ===== Comments Panel (Right Sidebar) ===== */
+:is(.comments-panel, .pr-panel) {
+  --panel-width: clamp(340px, 34vw, 480px);
+  width: var(--panel-width);
+}
 .comments-panel {
-  width: 480px;
   flex-shrink: 0;
   background: var(--hunkyard-bg-card);
   border-left: 1px solid var(--hunkyard-border);
@@ -3340,7 +3340,7 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis 0.22s ease; }
 .comments-panel-file-chevron {
   display: flex;
   flex-shrink: 0;
-  transition: transform 0.15s;
+  transition: transform var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .comments-panel-file-chevron svg { width: 12px; height: 12px; }
 .comments-panel-file-group.collapsed .comments-panel-file-chevron {
@@ -3377,7 +3377,6 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis 0.22s ease; }
 
 /* ===== PR Overview Panel ===== */
 .pr-panel {
-  width: 480px;
   flex-shrink: 0;
   background: var(--hunkyard-bg-card);
   border-left: 1px solid var(--hunkyard-border);
@@ -3431,7 +3430,7 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis 0.22s ease; }
   font-size: 14px;
   font-weight: 600;
   line-height: 1.4;
-  transition: color 0.15s;
+  transition: color var(--hunkyard-dur-fast) var(--hunkyard-ease);
   min-width: 0;
   flex: 1;
 }
@@ -3617,14 +3616,14 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis 0.22s ease; }
   align-items: center;
   gap: 8px;
   cursor: default;
-  transition: background 0.1s;
+  transition: background var(--hunkyard-dur-fast) var(--hunkyard-ease);
   list-style: none; /* Remove default <summary> disclosure triangle */
 }
 .file-header::-webkit-details-marker { display: none; } /* Safari */
 .file-header::marker { display: none; } /* Firefox */
 .file-header-chevron {
   color: var(--hunkyard-editor-fg-muted);
-  transition: transform 0.15s;
+  transition: transform var(--hunkyard-dur-fast) var(--hunkyard-ease);
   flex-shrink: 0;
   width: 16px;
   height: 16px;
@@ -3731,7 +3730,7 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis 0.22s ease; }
   border-radius: var(--hunkyard-r-sm);
   background: transparent;
   position: relative;
-  transition: border-color 0.15s, background 0.15s;
+  transition: border-color var(--hunkyard-dur-fast) var(--hunkyard-ease), background var(--hunkyard-dur-fast) var(--hunkyard-ease);
   flex-shrink: 0;
 }
 .file-header-viewed input[type="checkbox"]:checked {
@@ -3769,7 +3768,7 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis 0.22s ease; }
   font-family: var(--hunkyard-font-body);
   font-weight: 500;
   letter-spacing: -0.01em;
-  transition: background 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
+  transition: background var(--hunkyard-dur-fast) var(--hunkyard-ease), color var(--hunkyard-dur-fast) var(--hunkyard-ease), box-shadow var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .toggle-btn.active {
   background: var(--hunkyard-seg-active);
@@ -3896,7 +3895,7 @@ html[data-theme="light"] .toggle-btn.active {
   width: 10px;
   height: 10px;
   flex-shrink: 0;
-  transition: transform 0.15s ease;
+  transition: transform var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .commit-picker.open .commit-picker-chevron { transform: rotate(180deg); }
 .commit-picker-menu {
@@ -4062,7 +4061,7 @@ html[data-theme="light"] .toggle-btn.active {
   font-size: 11px;
   font-weight: 400;
   line-height: 1;
-  transition: color 0.15s, background 0.15s;
+  transition: color var(--hunkyard-dur-fast) var(--hunkyard-ease), background var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .drifted-toggle:hover {
   color: var(--hunkyard-editor-fg);
@@ -4079,7 +4078,7 @@ html[data-theme="light"] .toggle-btn.active {
   width: 16px;
   height: 16px;
   flex-shrink: 0;
-  transition: transform 0.2s cubic-bezier(0.25, 0.1, 0.25, 1);
+  transition: transform var(--hunkyard-dur-base) var(--hunkyard-ease);
 }
 .drifted-context.expanded .drifted-chevron {
   transform: rotate(90deg);
@@ -4098,7 +4097,7 @@ html[data-theme="light"] .toggle-btn.active {
 .drifted-panel-wrapper {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 0.2s cubic-bezier(0.25, 0.1, 0.25, 1);
+  transition: grid-template-rows var(--hunkyard-dur-base) var(--hunkyard-ease);
 }
 .drifted-context.expanded .drifted-panel-wrapper {
   grid-template-rows: 1fr;
@@ -4185,7 +4184,7 @@ html[data-theme="light"] .toggle-btn.active {
   max-width: 360px;
   opacity: 0;
   transform: translateY(20px);
-  transition: opacity 0.3s, transform 0.3s;
+  transition: opacity var(--hunkyard-dur-slow) var(--hunkyard-ease), transform var(--hunkyard-dur-slow) var(--hunkyard-ease);
   pointer-events: auto;
 }
 .mini-toast--action { display: flex; align-items: center; gap: 12px; }
@@ -4438,7 +4437,7 @@ html[data-theme="light"] .toggle-btn.active {
   color: var(--hunkyard-pill-fg-muted);
   opacity: 0.7;
   font-size: 10px;
-  transition: transform 120ms ease;
+  transition: transform var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .stack-chip.open .stack-chip-chevron { transform: rotate(180deg); }
 .stack-chip-exit {
@@ -4805,7 +4804,7 @@ html[data-theme="light"] .toggle-btn.active {
   box-shadow: var(--hunkyard-dock-shadow);
   overflow: hidden;
   transform-origin: bottom right;
-  transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 220ms cubic-bezier(0.16, 1, 0.3, 1), visibility 0s;
+  transition: opacity var(--hunkyard-dur-base) var(--hunkyard-ease), transform var(--hunkyard-dur-base) var(--hunkyard-ease), visibility 0s;
 }
 .decision-dock[data-state="closed"] .decision-panel {
   opacity: 0;
@@ -4815,7 +4814,7 @@ html[data-theme="light"] .toggle-btn.active {
   position: absolute;
   right: 0;
   bottom: 0;
-  transition: opacity 120ms ease-out, transform 160ms ease-out, visibility 0s 160ms;
+  transition: opacity var(--hunkyard-dur-fast) var(--hunkyard-ease), transform var(--hunkyard-dur-base) var(--hunkyard-ease), visibility 0s var(--hunkyard-dur-base);
 }
 .decision-head {
   display: flex;
@@ -4869,7 +4868,7 @@ html[data-theme="light"] .toggle-btn.active {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color 120ms ease-out, background-color 120ms ease-out;
+  transition: border-color var(--hunkyard-dur-fast) var(--hunkyard-ease), background-color var(--hunkyard-dur-fast) var(--hunkyard-ease);
 }
 .decision-option:hover { border-color: var(--hunkyard-brand); }
 .decision-option[aria-checked="true"] { border-color: var(--hunkyard-brand); background: var(--hunkyard-brand-subtle); }
@@ -5870,7 +5869,7 @@ body.pierre-review .file-header-icon { display: none; }
 
 /* A reload keeps the current list on screen, dimmed under a thin moving bar,
    until the new list replaces it. */
-#filesContainer[aria-busy="true"] { opacity: 0.6; transition: opacity 0.15s ease; }
+#filesContainer[aria-busy="true"] { opacity: 0.6; transition: opacity var(--hunkyard-dur-fast) var(--hunkyard-ease); }
 #filesContainer[aria-busy="true"]::before {
   content: "";
   position: sticky;

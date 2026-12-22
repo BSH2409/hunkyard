@@ -86,6 +86,21 @@ test.describe('Sidebar resize', () => {
     await expect.poll(() => widthOf(panel)).toBe(280);
   });
 
+  test('a hidden comments panel leaves the review its whole width after a resize', async ({ page }) => {
+    await page.setViewportSize({ width: 2200, height: 800 });
+    await loadPage(page);
+    const review = page.locator('.main-content');
+    const rightEdge = async () => { const box = (await review.boundingBox())!; return box.x + box.width; };
+    const whole = await rightEdge();
+    await page.locator('#commentCount').click();
+    await dragHandle(page, page.locator('#commentsPanelResizer'), -700);
+    await page.setViewportSize({ width: 1440, height: 800 });
+    await page.locator('#commentCount').click();
+    await expect.poll(rightEdge).toBe(whole - 760);
+    await page.setViewportSize({ width: 2200, height: 800 });
+    await expect.poll(rightEdge).toBe(whole);
+  });
+
   test('a split-diff impact panel is a closed card', async ({ page }) => {
     await loadPage(page);
     await page.locator('#fileTreeBody').getByText('server.go').click();

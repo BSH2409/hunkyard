@@ -1090,7 +1090,11 @@ function makeResizeSandbox(panelWidth) {
       _attrs: {},
       setAttribute(name, value) { this._attrs[name] = value; },
       classList: classList(),
-      style: {},
+      style: {
+        setProperty(name, value) { this[name] = value; },
+        getPropertyValue(name) { return this[name] || ''; },
+        removeProperty(name) { delete this[name]; },
+      },
       addEventListener(evt, cb) {
         (this._listeners[evt] = this._listeners[evt] || []).push(cb);
       },
@@ -1107,7 +1111,7 @@ function makeResizeSandbox(panelWidth) {
       releasePointerCapture() {},
       getBoundingClientRect() {
         // Panel bounding rect: width comes from style if set; default to seed.
-        const w = parseFloat(this.style.width);
+        const w = parseFloat(this.style['--panel-width']);
         return { width: Number.isFinite(w) ? w : panelWidth };
       },
     };
@@ -1147,12 +1151,12 @@ test('installSidebarResize: pointerup removes body.sidebar-resizing', () => {
   assert.equal(handle.classList.contains('dragging'), false);
 });
 
-test('installSidebarResize: pointermove updates panel.style.width (left edge grows on drag-left)', () => {
+test('installSidebarResize: pointermove updates the panel width (left edge grows on drag-left)', () => {
   const { shared: s, handle, panel } = makeResizeSandbox(400);
   s.installSidebarResize(handle, panel, { settingKey: 'k', min: 200, edge: 'left' });
   handle.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 1000 });
   handle.dispatch('pointermove', { pointerId: 1, clientX: 900 });
-  assert.equal(panel.style.width, '500px');
+  assert.equal(panel.style['--panel-width'], '500px');
 });
 
 test('installSidebarResize: min is respected during drag', () => {
@@ -1160,7 +1164,7 @@ test('installSidebarResize: min is respected during drag', () => {
   s.installSidebarResize(handle, panel, { settingKey: 'k', min: 200, edge: 'left' });
   handle.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 1000 });
   handle.dispatch('pointermove', { pointerId: 1, clientX: 5000 }); // would be -3600
-  assert.equal(panel.style.width, '200px');
+  assert.equal(panel.style['--panel-width'], '200px');
 });
 
 test('installSidebarResize: width persisted via setSetting on pointerup', () => {
@@ -1180,7 +1184,7 @@ test('installSidebarResize: applies persisted width on install', () => {
   const { shared: s, handle, panel, doc } = makeResizeSandbox(400);
   doc.cookie = 'hunkyard-settings=' + encodeURIComponent(JSON.stringify({ k: 612 }));
   s.installSidebarResize(handle, panel, { settingKey: 'k', min: 200, edge: 'left' });
-  assert.equal(panel.style.width, '612px');
+  assert.equal(panel.style['--panel-width'], '612px');
 });
 
 // A 1400px row: the panel (400px by default) and the column share it.
@@ -1197,16 +1201,16 @@ test('installSidebarResize: the neighbouring column keeps its minimum', () => {
   const { handle, panel } = makeSharedRow();
   handle.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 400 });
   handle.dispatch('pointermove', { pointerId: 1, clientX: 1300 });
-  assert.equal(panel.style.width, '680px');
+  assert.equal(panel.style['--panel-width'], '680px');
   assert.equal(handle._attrs['aria-valuemax'], '680');
   handle.dispatch('pointerup', { pointerId: 1 });
   handle.dispatch('keydown', { key: 'ArrowRight' });
-  assert.equal(panel.style.width, '680px');
+  assert.equal(panel.style['--panel-width'], '680px');
 });
 
 test('installSidebarResize: a saved width too wide for the window is narrowed, and kept', () => {
   const { handle, panel, doc } = makeSharedRow(900);
-  assert.equal(panel.style.width, '680px');
+  assert.equal(panel.style['--panel-width'], '680px');
   handle.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 680 });
   handle.dispatch('pointerup', { pointerId: 1 });
   assert.equal(savedWidth(doc), 900);
@@ -1216,7 +1220,7 @@ test('installSidebarResize: double-click and Enter return to the default width',
   for (const [type, props] of [['dblclick'], ['keydown', { key: 'Enter' }]]) {
     const { handle, panel, doc } = makeSharedRow(500);
     handle.dispatch(type, props);
-    assert.equal(panel.style.width, '');
+    assert.equal(panel.style['--panel-width'], undefined);
     assert.equal(savedWidth(doc), null);
     assert.equal(handle._attrs['aria-valuenow'], '400');
   }
@@ -1227,7 +1231,7 @@ test('installSidebarResize: ignores non-primary mouse buttons', () => {
   s.installSidebarResize(handle, panel, { settingKey: 'k', min: 200, edge: 'left' });
   handle.dispatch('pointerdown', { button: 2, pointerId: 1, clientX: 1000 });
   assert.equal(body.classList.contains('sidebar-resizing'), false);
-  assert.equal(panel.style.width, undefined);
+  assert.equal(panel.style['--panel-width'], undefined);
 });
 
 test('installSidebarResize: teardown clears listeners and class state', () => {

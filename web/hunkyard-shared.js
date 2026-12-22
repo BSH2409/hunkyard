@@ -862,6 +862,9 @@
   //   - Keyboard a11y: ArrowLeft / ArrowRight nudges by 16px.
   //   - Double-click or Enter returns to the stylesheet's default width.
   //
+  // The width is written to --panel-width on the panel. The stylesheet uses it
+  // for both the width and the distance a hidden panel slides.
+  //
   // Args:
   //   handle — the resize handle element (gets pointer events).
   //   panel  — the panel whose width is being changed.
@@ -913,10 +916,10 @@
     function maxWidth() {
       if (!column) return Infinity;
       var spare = panel.getBoundingClientRect().width + column.getBoundingClientRect().width - o.columnMin;
-      var set = panel.style.width;
-      panel.style.width = '';
+      var set = panel.style.getPropertyValue('--panel-width');
+      panel.style.removeProperty('--panel-width');
       var byDefault = panel.getBoundingClientRect().width;
-      panel.style.width = set;
+      if (set) panel.style.setProperty('--panel-width', set);
       return Math.floor(Math.max(byDefault, spare, (window.innerWidth || 0) / 4));
     }
 
@@ -938,7 +941,7 @@
 
     function fit() {
       if (preferred !== null && activePointerId === null) {
-        panel.style.width = Math.min(preferred, maxWidth()) + 'px';
+        panel.style.setProperty('--panel-width', Math.min(preferred, maxWidth()) + 'px');
       }
       reportWidth();
     }
@@ -955,7 +958,7 @@
       if (ev.pointerId !== activePointerId) return;
       preferred = resizedWidth(startW, startX, ev.clientX, edge, min, dragMax);
       dragged = true;
-      panel.style.width = preferred + 'px';
+      panel.style.setProperty('--panel-width', preferred + 'px');
       reportWidth();
     }
     function onEnd(ev) {
@@ -987,7 +990,7 @@
     }
     function reset() {
       preferred = null;
-      panel.style.width = '';
+      panel.style.removeProperty('--panel-width');
       reportWidth();
       save();
     }
@@ -1003,7 +1006,7 @@
       var sign = e.key === 'ArrowRight' ? 1 : -1;
       var current = panel.getBoundingClientRect().width;
       preferred = Math.max(min, Math.min(maxWidth(), current + sign * dir * 16));
-      panel.style.width = preferred + 'px';
+      panel.style.setProperty('--panel-width', preferred + 'px');
       reportWidth();
       save();
     }

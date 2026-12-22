@@ -9037,12 +9037,6 @@
   }
 
   function setFileTreeCollapsed(collapsed, animate) {
-    const panel = document.getElementById('fileTreePanel');
-    // Slide distance = the panel's own width, which the user can resize.
-    // The negative margin shifts the panel without changing its width, so
-    // this measures correctly in both directions.
-    const w = panel.getBoundingClientRect().width;
-    if (w > 0) document.body.style.setProperty('--file-tree-width', w + 'px');
     if (animate) startFileTreeAnimation();
     document.body.classList.toggle('file-tree-collapsed', collapsed);
     setSetting('fileTree', collapsed ? 'collapsed' : 'open');
@@ -9068,8 +9062,6 @@
   function setCommentsPanelCollapsed(collapsed, animate) {
     const panel = document.getElementById('commentsPanel');
     if (!panel) return;
-    const w = panel.getBoundingClientRect().width;
-    if (w > 0) document.body.style.setProperty('--comments-panel-width', w + 'px');
     if (animate) startCommentsPanelAnimation();
     panel.classList.toggle('comments-panel-hidden', collapsed);
     // Not persisted yet — keeps the existing "hidden after reload" test green.

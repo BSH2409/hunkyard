@@ -718,7 +718,7 @@ button.hunkyard-live-composer-chip {
   line-height: 1.4;
   opacity: 0;
   transform: translateY(-2px);
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  transition: opacity var(--hunkyard-dur-base) var(--hunkyard-ease), transform var(--hunkyard-dur-base) var(--hunkyard-ease);
 }
 .hunkyard-live-ancestor-menu-item {
   appearance: none;
@@ -947,7 +947,7 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   font-size: 12px;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--hunkyard-dur-fast) var(--hunkyard-ease);
   z-index: 2147483600;
 }
 .hunkyard-live-round-tooltip--open { opacity: 1; }
