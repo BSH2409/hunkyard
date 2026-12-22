@@ -312,15 +312,15 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 	var query string
 	packMode, shadowModes := packPromptDeliveryConfig()
 	options := selectionOptions{packMode: packMode, repoLanguages: repositoryLanguages(cwd)}
+	if ranked {
+		options.held, options.budget = state.isPresent, rankedPromptBudgetTokens
+	}
 	overflow := ""
 	if !isTrivialPrompt(authored) {
 		turned = true
 		state.Turn++
 		query = authored + " " + context.PreviousUserRequest
 		var picked Selection
-		if ranked {
-			options.held, options.budget = state.isPresent, rankedPromptBudgetTokens
-		}
 		options.placed = s.loadPackRegistry().placements()
 		rules, picked, selectionErr = s.promptPick(query, repo, cwd, options)
 		if ranked {

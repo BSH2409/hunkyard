@@ -124,3 +124,14 @@ func TestPackShadowArmsThatScoreLoggedPromptsWarnWithoutIntentModel(t *testing.T
 		}
 	}
 }
+
+func TestUnknownPackShadowModeWarningListsEveryMode(t *testing.T) {
+	cfg, warned := loadCapturingStderr(t, `{"preferences_pack_shadow":["intent-model","intent-persnal"]}`)
+	if !slices.Equal(cfg.PreferencesPackShadow, []string{"intent-model"}) || !strings.Contains(warned, `invalid preferences_pack_shadow mode "intent-persnal"`) {
+		t.Fatalf("kept %v, warning %q", cfg.PreferencesPackShadow, warned)
+	}
+	_, listed, _ := strings.Cut(strings.TrimSpace(warned), "want one of ")
+	if !slices.Equal(strings.Split(listed, ", "), PreferencesPackShadowModes) {
+		t.Fatalf("warning lists %q, want %v", listed, PreferencesPackShadowModes)
+	}
+}

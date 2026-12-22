@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -84,6 +85,57 @@ func TestIntentShadowMeasuresRequestTypeRulesWithoutChangingDelivery(t *testing.
 		if strings.Contains(string(raw), private) {
 			t.Fatalf("shadow telemetry contains %q", private)
 		}
+	}
+}
+
+func TestRequestTypeShadowsSkipRulesTheContextHoldsOnShortPrompts(t *testing.T) {
+	for _, tc := range []struct {
+		delivery string
+		resends  bool
+	}{
+		{delivery: deliveryRanked},
+		{delivery: deliveryClassic, resends: true},
+	} {
+		t.Run(tc.delivery, func(t *testing.T) {
+			testutil.SetHome(t, t.TempDir())
+			telemetryOn(t)
+			t.Setenv("HUNKYARD_PREFERENCES_DELIVERY", tc.delivery)
+			t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", packShadowIntentModel)
+			s := testStore(t)
+			s.hostKind = "claude"
+			dir := t.TempDir()
+			writeHeaderedPack(t, s, dir, "investigation", map[string]string{
+				"evidence": "---\nsurface: reviews\ntier: prompt\n---\n- [inspect-run-evidence] Read the run's logs before proposing a cause when diagnosing a failure.\n",
+			})
+			if _, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":["intent","intent-model"]}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cwd := t.TempDir()
+			prompts := []string{"why is the nightly import failing since this morning", "why import failing"}
+			if !isTrivialPrompt(prompts[1]) {
+				t.Fatalf("%q is not a short prompt", prompts[1])
+			}
+			for _, prompt := range prompts {
+				hookResponse(t, s, "UserPromptSubmit", map[string]any{"session_id": "observed", "cwd": cwd, "prompt": prompt})
+			}
+			repo, _ := RepositoryKey(cwd)
+			logged := readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(repo), "prompts.jsonl"))
+			if len(logged) != 2 {
+				t.Fatalf("logged %d prompts, want 2", len(logged))
+			}
+			packID := packRuleID("shared-investigation", "inspect-run-evidence")
+			for _, arm := range []string{ruleJudgeLiveArm, packShadowIntent, packShadowIntentModel} {
+				if !slices.Contains(logged[0].Picks[arm], packID) {
+					t.Fatalf("%s did not pick the rule on the first prompt: %v", arm, logged[0].Picks)
+				}
+				if got := slices.Contains(logged[1].Picks[arm], packID); got != tc.resends {
+					t.Errorf("%s picked the rule again on the short prompt: %v, want %v", arm, got, tc.resends)
+				}
+			}
+		})
 	}
 }
 

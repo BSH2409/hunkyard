@@ -371,7 +371,7 @@ func checkedPackShadowModes(modes []string) []string {
 	var valid []string
 	for _, mode := range modes {
 		if !slices.Contains(PreferencesPackShadowModes, mode) {
-			fmt.Fprintln(os.Stderr, "Warning: invalid preferences_pack_shadow mode; want pull, push, intent, intent-model or edit")
+			fmt.Fprintf(os.Stderr, "Warning: invalid preferences_pack_shadow mode %q; want one of %s\n", mode, strings.Join(PreferencesPackShadowModes, ", "))
 			continue
 		}
 		if !slices.Contains(valid, mode) {

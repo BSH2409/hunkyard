@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/config"
@@ -126,7 +127,11 @@ func TestIntentPersonalArmLogsIntentModelsPackRulesWithThePersonalRulesKept(t *t
 				t.Fatal(err)
 			}
 			cwd := t.TempDir()
-			hookResponse(t, s, "UserPromptSubmit", map[string]any{"session_id": "observed", "cwd": cwd, "prompt": "why is the database migration for this table failing since this morning"})
+			response := hookResponse(t, s, "UserPromptSubmit", map[string]any{"session_id": "observed", "cwd": cwd, "prompt": "why is the database migration for this table failing since this morning"})
+			sent := textField(record(response["hookSpecificOutput"])["additionalContext"])
+			if !strings.Contains(sent, "Prefer domain names for database columns.") || !strings.Contains(sent, "Add an index for each foreign key column") || strings.Contains(sent, "Read the run's logs") {
+				t.Fatalf("the arm changed what live sent: %q", sent)
+			}
 			repo, _ := RepositoryKey(cwd)
 			logged := readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(repo), "prompts.jsonl"))
 			if len(logged) != 1 || !slices.Equal(logged[0].Picks[packShadowIntentModel], []string{packID}) || !slices.Contains(logged[0].Picks[ruleJudgeLiveArm], dropped) {
