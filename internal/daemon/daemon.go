@@ -102,13 +102,6 @@ type SessionEntry struct {
 	StartedAt  string   `json:"started_at"`
 }
 
-// displayHost returns the host suitable for user-facing URLs.
-// Falls back to "localhost" for the default 127.0.0.1 binding or
-// when host is empty (older session files).
-func (e SessionEntry) DisplayHost() string {
-	return HostForDisplay(e.Host)
-}
-
 // BaseURL returns the user-facing HTTP base URL (browser, stderr).
 func (e SessionEntry) BaseURL() string {
 	return AdvertisedURL(e.PublicURL, e.Host, e.Port, "")
@@ -321,6 +314,14 @@ func RemoveSessionFile(key string) {
 	removeLockIfFree(filepath.Join(dir, key+".lock"))
 }
 
+// removeGoneSession removes the session file of a daemon found gone, unless
+// another daemon has registered under key since it was read.
+func removeGoneSession(key string, gone SessionEntry) {
+	if sessionOwnedBy(key, gone.PID) {
+		RemoveSessionFile(key)
+	}
+}
+
 // FindAliveSession looks up a session by key and returns it if alive.
 // Cleans up stale session files for dead processes.
 func FindAliveSession(key string) (SessionEntry, bool) {
@@ -329,7 +330,7 @@ func FindAliveSession(key string) (SessionEntry, bool) {
 		return SessionEntry{}, false
 	}
 	if !isDaemonAlive(entry) {
-		RemoveSessionFile(key)
+		removeGoneSession(key, entry)
 		return SessionEntry{}, false
 	}
 	return entry, true
@@ -405,7 +406,7 @@ func ListAllSessions() ([]SessionEntry, []string) {
 			alive = append(alive, entry)
 			keys = append(keys, key)
 		} else {
-			RemoveSessionFile(key)
+			removeGoneSession(key, entry)
 		}
 	}
 	return alive, keys
@@ -459,7 +460,7 @@ func scanSessionsForCWD(cwd string) ([]SessionEntry, []string, error) {
 			alive = append(alive, entry)
 			keys = append(keys, key)
 		} else {
-			RemoveSessionFile(key)
+			removeGoneSession(key, entry)
 		}
 	}
 	return alive, keys, nil
@@ -535,43 +536,64 @@ func ListSessionsForRepoRoot(repoRoot string) ([]SessionEntry, []string) {
 	return alive, keys
 }
 
-// isDaemonAlive checks if the daemon process is running AND responding to HTTP.
-// After PID recycling, a different process could listen on the same port,
-// so we validate that the response body contains {"status":"ok"}.
+// daemonState is what a probe tells about a registered daemon.
+type daemonState int
+
+const (
+	daemonGone daemonState = iota
+	// daemonBusy: the process runs and its port is held, but nothing answered
+	// in time. The computer may be overloaded, or was just woken up.
+	daemonBusy
+	daemonAnswering
+)
+
+// isDaemonAlive reports whether the daemon still runs. A busy one counts:
+// taking it for gone would start a second daemon on the same review.
 func isDaemonAlive(s SessionEntry) bool {
+	return probeDaemon(s) != daemonGone
+}
+
+// probeDaemon checks the daemon's process and asks for its health. Only an
+// answer of {"status":"ok"} proves it is ours: after PID recycling, another
+// process could have the PID or listen on the port.
+func probeDaemon(s SessionEntry) daemonState {
 	if s.PID <= 0 || s.Port <= 0 {
-		return false
+		return daemonGone
 	}
 	proc, err := os.FindProcess(s.PID)
-	if err != nil {
-		return false
+	if err != nil || !processExists(proc) {
+		return daemonGone
 	}
-	if !processExists(proc) {
-		return false
-	}
-	// HTTP health probe — ensures the port belongs to our daemon, not a reused PID.
-	// We validate the response body to guard against a non-hunkyard process on the same port.
 	resp, err := aliveClient.Get(s.ConnURL() + "/api/health")
-	if err != nil {
-		return false
+	status := ""
+	if err == nil {
+		defer resp.Body.Close()
+		status, err = responseStatus(resp)
 	}
-	defer resp.Body.Close()
-	return responseStatus(resp) == "ok"
+	switch {
+	case os.IsTimeout(err):
+		return daemonBusy
+	case err != nil || status != "ok":
+		return daemonGone
+	default:
+		return daemonAnswering
+	}
 }
 
 // responseStatus returns the "status" field of a 200 JSON response and "" for
-// anything else, so callers can tell a hunkyard daemon from another service.
-func responseStatus(resp *http.Response) string {
+// another status code, so callers can tell a hunkyard daemon from another
+// service.
+func responseStatus(resp *http.Response) (string, error) {
 	if resp.StatusCode != http.StatusOK {
-		return ""
+		return "", nil
 	}
 	var body struct {
 		Status string `json:"status"`
 	}
-	if json.NewDecoder(resp.Body).Decode(&body) != nil {
-		return ""
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		return "", err
 	}
-	return body.Status
+	return body.Status, nil
 }
 
 // DaemonHasBrowser checks if the daemon has any connected browser clients.
@@ -1044,7 +1066,7 @@ func RequestShutdown(s SessionEntry) ShutdownResult {
 	if resp.StatusCode == http.StatusConflict {
 		return ShutdownWrongDaemon
 	}
-	if responseStatus(resp) == "stopping" {
+	if status, _ := responseStatus(resp); status == "stopping" {
 		return ShutdownAccepted
 	}
 	return ShutdownUnavailable
@@ -1127,10 +1149,13 @@ func StopDaemon(key string) error {
 		return fmt.Errorf("no session found: %w", err)
 	}
 
-	// Verify this PID is actually our hunkyard daemon (not a reused PID)
-	if !isDaemonAlive(entry) {
-		RemoveSessionFile(key)
+	// Only signal a PID that answered as our daemon: it may be reused.
+	switch probeDaemon(entry) {
+	case daemonGone:
+		removeGoneSession(key, entry)
 		return nil
+	case daemonBusy:
+		return fmt.Errorf("daemon %s (pid %d) is not answering; try again, or end that process if it stays stuck", key, entry.PID)
 	}
 
 	proc, err := os.FindProcess(entry.PID)
@@ -1207,10 +1232,7 @@ func cleanOrphanedSessions() {
 			continue
 		}
 		if !isDaemonAlive(entry) {
-			os.Remove(path)
-			key := strings.TrimSuffix(de.Name(), ".json")
-			os.Remove(filepath.Join(sessDir, key+".log"))
-			removeLockIfFree(filepath.Join(sessDir, key+".lock"))
+			removeGoneSession(strings.TrimSuffix(de.Name(), ".json"), entry)
 		}
 	}
 }

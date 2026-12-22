@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import * as fs from 'fs';
 import {
   clearAllComments, loadPage, switchToDocumentView, addComment, getMdPath, getReviewFilePath,
-  openDocLineComment, resolveComment, roundComplete, waitForScrollStable, reviewScroller,
+  openDocLineComment, roundComplete, waitForScrollStable, reviewScroller,
   recordClassAdditions, expectClassAddedTo, classAdditions, publishFixtureReview } from './helpers';
 
 // Comment links and highlighted code in panel cards: comment-markdown.spec.ts.

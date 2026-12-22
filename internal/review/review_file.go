@@ -39,20 +39,6 @@ func ResolveReviewPath(outputDir string) (string, error) {
 	return ResolveReviewPathWithArgs(outputDir, nil)
 }
 
-// ResolveCommandReviewPath resolves a headless command's review identity.
-// Explicit output belongs to the current invocation and wins first. A live
-// daemon then preserves the identity selected when the review was launched,
-// followed by configured output and finally centralized storage.
-func ResolveCommandReviewPath(explicitOutput, configuredOutput string) (string, error) {
-	return resolveCommandReviewPathWithArgs(explicitOutput, configuredOutput, nil)
-}
-
-// ResolveCommandReviewPathWithArgs applies command-path precedence while
-// retaining file arguments for the centralized fallback session key.
-func ResolveCommandReviewPathWithArgs(explicitOutput, configuredOutput string, fileArgs []string) (string, error) {
-	return resolveCommandReviewPathWithArgs(explicitOutput, configuredOutput, fileArgs)
-}
-
 func resolveCommandReviewPathWithArgs(explicitOutput, configuredOutput string, fileArgs []string) (string, error) {
 	cwd, err := daemon.ResolvedCWD()
 	if err != nil {
@@ -75,16 +61,10 @@ func resolveCommandReviewPathWithArgs(explicitOutput, configuredOutput string, f
 }
 
 // ResolveCommandReviewPathWithSession prefers an explicit --session override,
-// then falls through to ResolveCommandReviewPath. --session cannot be combined
+// then falls through to resolveCommandReviewPathWithArgs. --session cannot be combined
 // with --output (session selects the review identity; output selects storage).
 func ResolveCommandReviewPathWithSession(sessionID, explicitOutput, configuredOutput string) (string, error) {
 	return resolveCommandReviewPathWithSession(sessionID, explicitOutput, configuredOutput, nil)
-}
-
-// ResolveCommandReviewPathWithSessionArgs is ResolveCommandReviewPathWithSession
-// with file arguments retained for the centralized fallback session key.
-func ResolveCommandReviewPathWithSessionArgs(sessionID, explicitOutput, configuredOutput string, fileArgs []string) (string, error) {
-	return resolveCommandReviewPathWithSession(sessionID, explicitOutput, configuredOutput, fileArgs)
 }
 
 func resolveCommandReviewPathWithSession(sessionID, explicitOutput, configuredOutput string, fileArgs []string) (string, error) {
@@ -274,47 +254,9 @@ func ResolveReviewPathFromSessions(sessions []daemon.SessionEntry, keys []string
 	return "", nil
 }
 
-// SnapshotsFile is the per-round-content sidecar inside a review folder. Lives
-// at <folder>/snapshots.json. The hunkyard server reads/writes it; agents do not.
-type SnapshotsFile struct {
-	RoundSnapshots map[string]map[int]RoundSnapshot `json:"round_snapshots"`
-}
-
 type reviewPaths = session.ReviewPaths
 
 var ReviewPathsFor = session.ReviewPathsFor
-
-// loadSnapshotsFile reads <folder>/snapshots.json. Missing file = empty map +
-// nil error (first-boot, legacy review with no snapshots yet, or the folder is
-// in the orphan-snapshots state which is benign on read).
-func loadSnapshotsFile(snapshotsPath string) (SnapshotsFile, error) {
-	sf := SnapshotsFile{RoundSnapshots: map[string]map[int]RoundSnapshot{}}
-	data, err := session.ReadFileShared(snapshotsPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return sf, nil
-		}
-		return sf, fmt.Errorf("reading snapshots file: %w", err)
-	}
-	if err := json.Unmarshal(data, &sf); err != nil {
-		return sf, fmt.Errorf("invalid snapshots file: %w", err)
-	}
-	if sf.RoundSnapshots == nil {
-		sf.RoundSnapshots = map[string]map[int]RoundSnapshot{}
-	}
-	return sf, nil
-}
-
-// saveSnapshotsFile writes the sidecar atomically. Mirrors saveHunkyardJSON.
-func SaveSnapshotsFile(snapshotsPath string, sf SnapshotsFile) error {
-	data, err := json.MarshalIndent(sf, "", "  ")
-	if err != nil {
-		return fmt.Errorf("marshaling snapshots file: %w", err)
-	}
-	// config.AtomicWriteFile MkdirAlls the parent, so the review folder is created
-	// implicitly on first sidecar write.
-	return config.AtomicWriteFile(snapshotsPath, append(data, '\n'), 0o644)
-}
 
 // LoadHunkyardJSON reads the review file from disk (folder layout
 // <identity>/review.json), or returns a fresh HunkyardJSON if it doesn't exist.
@@ -345,11 +287,13 @@ func LoadHunkyardJSON(hunkyardPath string) (HunkyardJSON, error) {
 		// before any daemon runs, and this is the same cwd the review's
 		// identity was derived from.
 		cwd, _ := daemon.ResolvedCWD()
+		root, _ := vcs.RepoRoot()
 		cj = HunkyardJSON{
 			Branch:      branch,
 			BaseRef:     baseRef,
 			ReviewRound: 1,
 			CWD:         cwd,
+			Root:        root,
 			Files:       make(map[string]session.HunkyardJSONFile),
 		}
 	} else {
@@ -369,16 +313,6 @@ func LoadHunkyardJSON(hunkyardPath string) (HunkyardJSON, error) {
 // defense-in-depth, regardless of which package symbol it calls.
 func SaveHunkyardJSON(hunkyardPath string, cj HunkyardJSON) error {
 	return session.SaveHunkyardJSON(hunkyardPath, cj)
-}
-
-// clearHunkyardJSON removes the review folder (review.json, snapshots.json, and
-// any attachments) for the resolved path or outputDir.
-func clearHunkyardJSON(outputDir string) error {
-	hunkyardPath, err := ResolveReviewPath(outputDir)
-	if err != nil {
-		return err
-	}
-	return clearReviewFolder(hunkyardPath)
 }
 
 // clearReviewFolder removes the entire review folder (review.json,

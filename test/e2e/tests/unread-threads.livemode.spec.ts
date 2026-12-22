@@ -43,9 +43,9 @@ test('tracks agent replies across pages and reloads while leaving reviewer repli
   await expect(cards).toHaveCount(3);
   await expect(next).toBeDisabled();
   await expect(previous).toBeDisabled();
-  await appendAgentReply(reviewFile, '/', home.id, 'The home action is fixed.');
+  await appendAgentReply(request, '/', home.id, 'The home action is fixed.');
   await expect(homeCard.getByText('Unread replies', { exact: true })).toBeVisible();
-  await appendAgentReply(reviewFile, '/dashboard', dashboard.id, 'The dashboard heading is fixed.');
+  await appendAgentReply(request, '/dashboard', dashboard.id, 'The dashboard heading is fixed.');
   await expect(unreadBadges).toHaveCount(2);
   await expect(unread).toBeInViewport();
   await expect(previous).toBeEnabled();
@@ -76,10 +76,10 @@ test('tracks agent replies across pages and reloads while leaving reviewer repli
   await waitForAgentReady(page);
   await expect(cards).toHaveCount(3);
   await expect(unreadBadges).toHaveCount(0);
-  await appendAgentReply(reviewFile, '/', home.id, 'One more update on the home action.');
+  await appendAgentReply(request, '/', home.id, 'One more update on the home action.');
   await expect(homeCard.getByText('Unread replies', { exact: true })).toBeVisible();
   await expect(unreadBadges).toHaveCount(1);
-  await appendAgentReply(reviewFile, '/dashboard', dashboard.id, 'One more dashboard update.');
+  await appendAgentReply(request, '/dashboard', dashboard.id, 'One more dashboard update.');
   await expect(unreadBadges).toHaveCount(2);
   const search = page.getByRole('searchbox', { name: 'Search threads' });
   await search.fill('Dashboard thread');

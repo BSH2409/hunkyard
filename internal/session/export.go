@@ -2,8 +2,6 @@ package session
 
 import (
 	"time"
-
-	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
 const MaxAttachmentBytes = maxAttachmentBytes
@@ -69,10 +67,6 @@ func SavePlanSlug(sessionID, slug string) error {
 	return savePlanSlug(sessionID, slug)
 }
 
-func WhitespaceIgnoredHunks(cached []vcs.DiffHunk, status, oldPath string, ignoreWhitespace bool, path, baseRef, repoRoot string, vc vcs.VCS, focus Focus) []vcs.DiffHunk {
-	return whitespaceIgnoredHunks(cached, status, oldPath, ignoreWhitespace, path, baseRef, repoRoot, vc, focus)
-}
-
 func CarryForwardComment(old Comment, now string) Comment {
 	return carryForwardComment(old, now)
 }
@@ -102,10 +96,6 @@ func RemoveStaleReviewPath(path string) bool {
 	return removeStaleReviewPath(path)
 }
 
-func (s *Session) StartWatchFileMtimesForTest(stop <-chan struct{}) {
-	go s.watchFileMtimes(stop)
-}
-
 func (s *Session) QuiesceForTest() {
 	s.mu.Lock()
 	if s.writeTimer != nil {
@@ -113,6 +103,6 @@ func (s *Session) QuiesceForTest() {
 	}
 	s.writeGen++
 	s.mu.Unlock()
-	s.writeMu.Lock()   // wait for any in-flight writeHunkyardJSON
+	s.writeMu.Lock()   // wait for any in-flight review write
 	s.writeMu.Unlock() //nolint:staticcheck // intentional barrier
 }

@@ -305,6 +305,8 @@
   let promptTrustConfig = { project_prompts_untrusted: false };
 
   let uiState = 'reviewing';
+  // Files changed again while the page was still loading the new round.
+  let changedSinceRound = false;
   let waitingNotApproved = false;
   let hiddenUnresolved = 0;
   let pendingUpdates = [];
@@ -580,6 +582,11 @@
     return loaded;
   }
 
+  function startsCollapsed(fi) {
+    return fi.status === 'deleted' || fi.generated === true ||
+      (fi.status === 'renamed' && !fi.additions && !fi.deletions);
+  }
+
   function unloadedReviewFile(fi, loadFailed = false) {
     return {
       path: fi.path,
@@ -592,7 +599,7 @@
       lineBlocks: null,
       previousLineBlocks: null,
       tocItems: [],
-      collapsed: false,
+      collapsed: startsCollapsed(fi),
       viewMode: initialViewMode(fi.file_type, fi.path),
       additions: fi.additions || 0,
       deletions: fi.deletions || 0,
@@ -704,8 +711,7 @@
       lineBlocks: null,
       previousLineBlocks: null,
       tocItems: [],
-      collapsed: fi.status === 'deleted' || fi.generated === true ||
-        (fi.status === 'renamed' && !fi.additions && !fi.deletions),
+      collapsed: startsCollapsed(fi),
       viewMode: initialViewMode(fi.file_type, fi.path),
       additions: fi.additions || 0,
       deletions: fi.deletions || 0,
@@ -2048,6 +2054,7 @@
           file.viewed = false;
           file.changedSinceViewed = true;
           file.viewedHash = seen;
+          file.collapsed = loaded.collapsed;
           updateViewedCount();
           updateTreeViewedState();
         }
@@ -3023,8 +3030,14 @@
     return target;
   }
 
-  function clearKeyboardFocusTarget() {
+  // Clears every record of the focus: rebuildNavList restores it from any one
+  // that is left.
+  function clearKeyboardFocus() {
+    clearPierreFocus();
     keyboardFocusTarget = null;
+    focusedBlockIndex = null;
+    focusedFilePath = null;
+    focusedElement = null;
   }
 
   function getKeyboardFocusTarget() {
@@ -7662,6 +7675,7 @@
       'file-changed': async function() {
       try {
         setUpdatesBanner(false);
+        changedSinceRound = false;
         // Reset action tracking for new round
         userActedThisRound = false;
         publishedThisRound = false;
@@ -7708,8 +7722,7 @@
             } else {
               files[fi].viewMode = prev.viewMode;
             }
-            // Lazy files must stay collapsed — they have no content to render
-            if (!files[fi].lazy && !contentChanged) files[fi].collapsed = prev.collapsed;
+            if (!contentChanged) files[fi].collapsed = prev.collapsed;
             if (prev.viewed && !contentChanged) files[fi].viewed = true;
             if (prev.viewed && contentChanged) {
               files[fi].changedSinceViewed = true;
@@ -7732,10 +7745,7 @@
         activeFilePath = null;
         selectionStart = null;
         selectionEnd = null;
-        focusedBlockIndex = null;
-        focusedFilePath = null;
-        focusedElement = null;
-        clearPierreFocus();
+        clearKeyboardFocus();
         diffActive = false;
         reviewCommentFormActive = false;
         reviewCommentEditingId = null;
@@ -7751,6 +7761,7 @@
         updateViewedCount();
         updateTreeViewedState();
         setUIState('reviewing');
+        if (changedSinceRound) setUpdatesBanner(true);
         // Signal "ready" in the tab bar if the user has tabbed away.
         // Cleared on visibilitychange → visible.
         if (document.visibilityState !== 'visible') notifyRoundReady();
@@ -7831,6 +7842,7 @@
       // Files changed outside an agent round: offer Refresh, never redraw.
       'review-stale': function() {
       if (uiState !== 'waiting') setUpdatesBanner(true);
+      else changedSinceRound = true;
       },
     }, {
       onError: function() {
@@ -9651,16 +9663,9 @@
           pierreVisualAnchor = null;
           document.body.classList.remove('visual-mode');
           showPierreFocus();
-        } else if (pierreFocus) {
-          clearPierreFocus();
+        } else if (pierreFocus || focusedElement) {
+          clearKeyboardFocus();
           document.body.classList.remove('visual-mode');
-          clearKeyboardFocusTarget();
-        } else if (focusedElement) {
-          document.querySelectorAll('.kb-nav.focused').forEach(function(el) { el.classList.remove('focused'); });
-          focusedBlockIndex = null;
-          focusedFilePath = null;
-          focusedElement = null;
-          clearKeyboardFocusTarget();
         }
         break;
       }

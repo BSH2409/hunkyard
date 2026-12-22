@@ -25,7 +25,7 @@ func writeWhileLocked(t *testing.T, hunkyardPath string, write func() error) {
 				return err
 			}
 			time.Sleep(200 * time.Millisecond)
-			cj.Files["daemon-write.md"] = HunkyardJSONFile{Status: "added", Comments: []session.Comment{}}
+			cj.Files["daemon-write.md"] = session.HunkyardJSONFile{Status: "added", Comments: []session.Comment{}}
 			return review.SaveHunkyardJSON(hunkyardPath, cj)
 		})
 	}()
@@ -48,7 +48,7 @@ func writeWhileLocked(t *testing.T, hunkyardPath string, write func() error) {
 func TestAddPinCommentWaitsForTheReviewLock(t *testing.T) {
 	dir := t.TempDir()
 	htmlPath := writePreviewPage(t, dir)
-	seedPinReview(t, dir, HunkyardJSON{ReviewType: "preview", Origin: htmlPath, ReviewRound: 1, Files: map[string]HunkyardJSONFile{}})
+	seedPinReview(t, dir, HunkyardJSON{ReviewType: "preview", Origin: htmlPath, ReviewRound: 1, Files: map[string]session.HunkyardJSONFile{}})
 	hunkyardPath, err := review.ResolveReviewPath(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -68,16 +68,16 @@ func TestRedirectedBulkReplyWaitsForTheTargetReviewLock(t *testing.T) {
 	reviews := filepath.Join(home, ".hunkyard", "reviews")
 	primary := filepath.Join(reviews, "aaaaaaaaaaaa")
 	target := filepath.Join(reviews, "bbbbbbbbbbbb")
-	if err := review.SaveHunkyardJSON(primary, HunkyardJSON{Files: map[string]HunkyardJSONFile{}}); err != nil {
+	if err := review.SaveHunkyardJSON(primary, HunkyardJSON{Files: map[string]session.HunkyardJSONFile{}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := review.SaveHunkyardJSON(target, HunkyardJSON{Files: map[string]HunkyardJSONFile{
+	if err := review.SaveHunkyardJSON(target, HunkyardJSON{Files: map[string]session.HunkyardJSONFile{
 		"a.go": {Status: "modified", Comments: []session.Comment{{ID: "c_target", Body: "fix this", StartLine: 1, EndLine: 1}}},
 	}}); err != nil {
 		t.Fatal(err)
 	}
 	writeWhileLocked(t, target, func() error {
-		return bulkAddCommentsToHunkyardJSONAtPath([]BulkCommentEntry{{ReplyTo: "c_target", Body: "done"}}, "bot", primary, inheritedScope{})
+		return bulkAddCommentsToHunkyardJSONAtPath([]BulkCommentEntry{{ReplyTo: "c_target", Body: "done"}}, "bot", primary, session.InheritedScope{})
 	})
 	cj, err := review.LoadHunkyardJSON(target)
 	if err != nil {

@@ -401,7 +401,7 @@ func TestAdvise(t *testing.T) {
 			if after.GenerationID != before.GenerationID || !slices.Equal(suggestionKeys(after), suggestionKeys(before)) {
 				t.Errorf("generation %s became %s", before.GenerationID, after.GenerationID)
 			}
-			if events, err := s.Activity(10); err != nil || len(events) != 0 {
+			if events, err := s.readActivity(); err != nil || len(events) != 0 {
 				t.Errorf("activity = %+v %v", events, err)
 			}
 		})

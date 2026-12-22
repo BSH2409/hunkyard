@@ -36,7 +36,7 @@ func TestSeparateRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eventsBefore, err := s.Activity(100)
+	eventsBefore, err := s.readActivity()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestSeparateRules(t *testing.T) {
 	if rewritten, err := os.ReadFile(s.dataPath("yard-separations.json")); err != nil || !bytes.Equal(rewritten, written) {
 		t.Fatalf("repeating a separation rewrote the file: %s %v", rewritten, err)
 	}
-	if eventsAfter, err := s.Activity(100); err != nil || len(eventsAfter) != len(eventsBefore) {
+	if eventsAfter, err := s.readActivity(); err != nil || len(eventsAfter) != len(eventsBefore) {
 		t.Fatalf("repeating a separation recorded activity: %d events, had %d (%v)", len(eventsAfter), len(eventsBefore), err)
 	}
 	after, err := s.loadCurrent()
@@ -57,7 +57,7 @@ func TestSeparateRules(t *testing.T) {
 	if after.ID != before.ID {
 		t.Fatalf("separating committed generation %s", after.ID)
 	}
-	events, err := s.Activity(10)
+	events, err := s.readActivity()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestSeparateRules(t *testing.T) {
 		if _, err := s.SeparateRules(ids[:2]); err != nil {
 			t.Fatal(err)
 		}
-		eventsBefore, err := s.Activity(100)
+		eventsBefore, err := s.readActivity()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -102,7 +102,7 @@ func TestSeparateRules(t *testing.T) {
 		if got, want := s.separatedPairs(), [][2]string{{ids[0], ids[1]}, {ids[0], ids[2]}, {ids[1], ids[2]}}; !slices.Equal(got, want) {
 			t.Fatalf("pairs = %v, want %v", got, want)
 		}
-		if eventsAfter, err := s.Activity(100); err != nil || len(eventsAfter) != len(eventsBefore)+1 {
+		if eventsAfter, err := s.readActivity(); err != nil || len(eventsAfter) != len(eventsBefore)+1 {
 			t.Fatalf("%d events after, %d before (%v)", len(eventsAfter), len(eventsBefore), err)
 		}
 	})

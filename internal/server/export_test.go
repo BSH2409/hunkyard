@@ -8,6 +8,5 @@ import (
 var (
 	resolveHost             = config.ResolveHost
 	randomUUID              = session.RandomUUID
-	maxAttachmentBytes      = session.MaxAttachmentBytes
 	parseDaemonFlagsForTest = parseDaemonFlags
 )

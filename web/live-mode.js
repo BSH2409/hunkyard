@@ -1243,8 +1243,23 @@
       },
     });
   }
+  // Finishes only if every comment was resolved, so a failure never ships
+  // comments the reviewer meant to close.
   async function resolveAllAndFinish() {
     if (!canSubmitLiveReview()) return;
+    var failed = await finishInFlight.run(resolveAllComments);
+    if (failed === undefined) return;
+    refreshPanel();
+    if (failed > 0) {
+      showToast('Could not resolve ' + failed + (failed === 1 ? ' comment' : ' comments') + '; the review was not finished.');
+      return;
+    }
+    await doFinishReview();
+  }
+
+  // Resolves every open comment and returns how many could not be resolved.
+  async function resolveAllComments() {
+    var failed = 0;
     var all = state.comments || [];
     for (var i = 0; i < all.length; i++) {
       var c = all[i];
@@ -1259,11 +1274,11 @@
         if (!rr.ok) throw new Error('resolve-all HTTP ' + rr.status);
         c.resolved = true;
       } catch (e) {
-        console.warn('[live-mode] resolve-all skipped a comment:', c && c.id, e);
+        console.warn('[live-mode] could not resolve comment:', c.id, e);
+        failed++;
       }
     }
-    refreshPanel();
-    await doFinishReview();
+    return failed;
   }
 
   registerInstaller(function installFinishReview() {
@@ -3329,10 +3344,19 @@
     var lines = dialog.querySelector('ol');
     var request;
     dialog.querySelector('header button').addEventListener('click', function () { dialog.close(); });
-    dialog.addEventListener('close', function () { request.abort(); });
+    var opener;
+    dialog.addEventListener('close', function () {
+      request.abort();
+      // The card may have been redrawn while the dialog was open.
+      var button = opener.isConnected ? opener : Array.from(document.querySelectorAll('.hunkyard-live-view-source')).find(function (other) {
+        return other.dataset.pinId === opener.dataset.pinId && other.dataset.targetId === opener.dataset.targetId;
+      });
+      if (button) button.focus();
+    });
     document.addEventListener('click', async function (event) {
       var button = event.target.closest && event.target.closest('.hunkyard-live-view-source');
       if (!button || dialog.open) return;
+      opener = button;
       var query = new URLSearchParams({ path: button.dataset.pathname, target: button.dataset.targetId });
       var controller = new AbortController();
       request = controller;

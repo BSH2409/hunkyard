@@ -112,10 +112,6 @@ e2e_kill_ports() {
   fi
 }
 
-e2e_kill_port() {
-  e2e_kill_ports "$1"
-}
-
 # True when a Chromium headless shell is in Playwright's browser cache
 # (PLAYWRIGHT_BROWSERS_PATH, else the per-OS default). Version-agnostic: CI
 # keys that cache on package-lock.json, so a hit is the pinned build.

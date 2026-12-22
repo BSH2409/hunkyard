@@ -7,19 +7,23 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/BSH2409/hunkyard/internal/daemon"
+	"github.com/BSH2409/hunkyard/internal/server"
+	"github.com/BSH2409/hunkyard/internal/session"
 )
 
 func TestPreviewSessionKey(t *testing.T) {
-	k1 := previewSessionKey("/app", "/app/index.html")
-	k2 := previewSessionKey("/app", "/app/index.html")
+	k1 := PreviewSessionKey("/app", "/app/index.html")
+	k2 := PreviewSessionKey("/app", "/app/index.html")
 	if k1 != k2 {
 		t.Errorf("same inputs produced different keys: %q vs %q", k1, k2)
 	}
-	k3 := previewSessionKey("/app", "/app/other.html")
+	k3 := PreviewSessionKey("/app", "/app/other.html")
 	if k1 == k3 {
 		t.Error("different files produced same key")
 	}
-	k4 := previewSessionKey("/other", "/app/index.html")
+	k4 := PreviewSessionKey("/other", "/app/index.html")
 	if k1 == k4 {
 		t.Error("different cwds produced same key")
 	}
@@ -30,8 +34,8 @@ func TestPreviewSessionKey(t *testing.T) {
 
 func TestPreviewSessionKey_NoCollisionWithLive(t *testing.T) {
 	cwd := "/app"
-	pk := previewSessionKey(cwd, "http://localhost:3000")
-	dk := liveSessionKey(cwd, "http://localhost:3000")
+	pk := PreviewSessionKey(cwd, "http://localhost:3000")
+	dk := daemon.LiveSessionKey(cwd, "http://localhost:3000")
 	if pk == dk {
 		t.Error("preview and live keys collide for same input")
 	}
@@ -65,7 +69,7 @@ func TestLooksLikePreviewArgs(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := looksLikePreviewArgs(tc.args)
+			got := LooksLikePreviewArgs(tc.args)
 			if got != tc.want {
 				t.Errorf("looksLikePreviewArgs(%v) = %v, want %v", tc.args, got, tc.want)
 			}
@@ -78,10 +82,9 @@ func TestCreatePreviewSession(t *testing.T) {
 	htmlFile := filepath.Join(dir, "index.html")
 	writeTestFile(t, htmlFile, "<html><body>hello</body></html>")
 
-	sc := &serverConfig{previewFile: htmlFile}
-	sess, err := createPreviewSession(sc)
+	sess, err := session.NewPreviewSession(htmlFile, "")
 	if err != nil {
-		t.Fatalf("createPreviewSession: %v", err)
+		t.Fatalf("NewPreviewSession: %v", err)
 	}
 	if sess.ReviewType != "preview" {
 		t.Errorf("ReviewType = %q, want %q", sess.ReviewType, "preview")
@@ -101,31 +104,29 @@ func TestCreatePreviewSession(t *testing.T) {
 }
 
 func TestCreatePreviewSession_MissingFile(t *testing.T) {
-	sc := &serverConfig{previewFile: "/nonexistent/test.html"}
-	_, err := createPreviewSession(sc)
+	_, err := session.NewPreviewSession("/nonexistent/test.html", "")
 	if err == nil {
 		t.Error("expected error for missing file")
 	}
 }
 
 func TestCreatePreviewSession_EmptyPath(t *testing.T) {
-	sc := &serverConfig{}
-	_, err := createPreviewSession(sc)
+	_, err := session.NewPreviewSession("", "")
 	if err == nil {
 		t.Error("expected error for empty previewFile")
 	}
 }
 
-func newPreviewTestServer(t *testing.T, dir string) (*Server, *Session) {
+func newPreviewTestServer(t *testing.T, dir string) (*server.Server, *server.Session) {
 	t.Helper()
 	htmlFile := filepath.Join(dir, "index.html")
-	sess := &Session{
+	sess := &server.Session{
 		Mode:        "files",
 		RepoRoot:    dir,
 		ReviewRound: 1,
 		ReviewType:  "preview",
 		Origin:      htmlFile,
-		Files: []*FileEntry{
+		Files: []*session.FileEntry{
 			{
 				Path:     "index.html",
 				Status:   "added",
@@ -135,7 +136,7 @@ func newPreviewTestServer(t *testing.T, dir string) (*Server, *Session) {
 		},
 	}
 	sess.InitTestChannels()
-	s, err := NewServer(sess, frontendFS, "", "test", 0, "")
+	s, err := server.NewServer(sess, server.FrontendFS, "", "test", 0, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,7 +373,7 @@ func TestHandlePreviewContent_NotFound(t *testing.T) {
 
 // Verify newTestServer from embed.FS compiles with preview routes registered.
 func TestPreviewRouteRegistered(t *testing.T) {
-	s, err := NewServer(nil, frontendFS, "", "test", 0, "")
+	s, err := server.NewServer(nil, server.FrontendFS, "", "test", 0, "")
 	if err != nil {
 		t.Fatal(err)
 	}

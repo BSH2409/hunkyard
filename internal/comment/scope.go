@@ -52,15 +52,6 @@ func normalizeScopeSpec(s string) (session.DiffScope, bool, error) {
 	}
 }
 
-func loadHunkyardJSONForOutputDir(outputDir string) (session.HunkyardJSON, bool) {
-	hunkyardPath, err := review.ResolveReviewPath(outputDir)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: cannot resolve review path: %v\n", err)
-		return session.HunkyardJSON{}, false
-	}
-	return loadHunkyardJSONForPath(hunkyardPath)
-}
-
 func loadHunkyardJSONForPath(hunkyardPath string) (session.HunkyardJSON, bool) {
 	cj, err := review.LoadHunkyardJSON(hunkyardPath)
 	if err != nil {
@@ -71,17 +62,6 @@ func loadHunkyardJSONForPath(hunkyardPath string) (session.HunkyardJSON, bool) {
 		return session.HunkyardJSON{}, false
 	}
 	return cj, true
-}
-
-// ResolveCommentScope decides which scope tags `hunkyard comment` should stamp,
-// based on the --scope flag, a running daemon's Focus, and the on-disk
-// ActiveDiffScope.
-func ResolveCommentScope(override CommentFocusOverride, outputDir string) (session.InheritedScope, error) {
-	hunkyardPath, err := review.ResolveReviewPath(outputDir)
-	if err != nil {
-		return session.InheritedScope{}, err
-	}
-	return resolveCommentScopeAtPath(override, hunkyardPath)
 }
 
 func resolveCommentScopeAtPath(override CommentFocusOverride, hunkyardPath string) (session.InheritedScope, error) {
@@ -138,9 +118,4 @@ func resolveAutoCommentScope(daemonFocus *session.Focus, hunkyardPath string) se
 		return session.InheritedScope{DiffScope: cj.ActiveDiffScope}
 	}
 	return session.InheritedScope{}
-}
-
-// SetProbeDaemonFocusFnForTest replaces daemon focus probing during tests.
-func SetProbeDaemonFocusFnForTest(fn func() *session.Focus) (restore func()) {
-	return session.SetProbeDaemonFocusFnForTest(fn)
 }

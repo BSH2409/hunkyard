@@ -951,7 +951,7 @@ func TestSetFocus_CanonicalizesBranchRefsToFullSHAs(t *testing.T) {
 	}
 	visible := 0
 	for _, comment := range got.Comments {
-		if visibleInFocus(comment, s.Focus) {
+		if visibleInFocusKey(comment, focusKeyFor(s.Focus), s.Focus) {
 			visible++
 		}
 	}

@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/comment"
-	"github.com/BSH2409/hunkyard/internal/focus"
 	"github.com/BSH2409/hunkyard/internal/review"
 	"github.com/BSH2409/hunkyard/internal/session"
 )
@@ -316,7 +315,7 @@ func TestHelperProcess_CommentJSON(t *testing.T) {
 func TestRunComment_JSONFlagMixed(t *testing.T) {
 	// Step 1: Create a comment and capture its ID
 	tmp := t.TempDir()
-	err := comment.AddCommentToHunkyardJSONScoped("main.go", 1, 1, "comment", "TestBot", tmp, focus.InheritedScope{})
+	err := comment.AddCommentToHunkyardJSONScoped("main.go", 1, 1, "comment", "TestBot", tmp, session.InheritedScope{})
 	if err != nil {
 		t.Fatalf("setup comment: %v", err)
 	}

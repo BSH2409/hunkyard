@@ -34,15 +34,6 @@ func LoadCurrentConfig() (Config, error) {
 	return LoadConfigForCommands(configDir), nil
 }
 
-// ResolveOutputDir returns the explicit CLI/plan output when set, otherwise
-// the output from merged config.
-func ResolveOutputDir(explicit string, cfg Config) string {
-	if explicit != "" {
-		return explicit
-	}
-	return cfg.Output
-}
-
 // ResolvePort returns the effective listen port (flag > env > config).
 func ResolvePort(flagPort, cfgPort int) int {
 	if flagPort != 0 {

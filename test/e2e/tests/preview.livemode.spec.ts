@@ -4,7 +4,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { getReviewFilePath, publishFixtureReview } from './helpers';
+import { publishFixtureReview } from './helpers';
 import { appendAgentReply, clearAllLivePins, enterPinMode, exitPinMode, getIframe, openPinComposerNoNav, seedLivePin } from './livemode-helpers';
 
 // `hunkyard preview page.html` serves a local HTML file through the same pin
@@ -197,9 +197,7 @@ test('reopens an area and reads its replies in HTML preview', async ({ page, pla
 
   const api = await playwright.request.newContext({ baseURL: url });
   try {
-    const reviewFile = await getReviewFilePath(api);
-    await expect(() => { expect(readFileSync(reviewFile, 'utf8')).toContain(pin.id); }).toPass();
-    await appendAgentReply(reviewFile, pin.dom_anchor.pathname, pin.id, 'The preview area has been adjusted.');
+    await appendAgentReply(api, pin.dom_anchor.pathname, pin.id, 'The preview area has been adjusted.');
     await page.getByRole('checkbox', { name: 'Unread replies' }).check();
     await page.getByRole('button', { name: 'Next unread' }).click();
     await expect(evidence).toBeHidden();
@@ -272,9 +270,7 @@ test('records and attaches explicit Browse steps in HTML Preview', async ({ page
 
   const api = await playwright.request.newContext({ baseURL: url });
   try {
-    const reviewFile = await getReviewFilePath(api);
-    await expect(() => { expect(readFileSync(reviewFile, 'utf8')).toContain(pin.id); }).toPass();
-    await appendAgentReply(reviewFile, pin.dom_anchor.pathname, pin.id, 'I reproduced the trial button click.');
+    await appendAgentReply(api, pin.dom_anchor.pathname, pin.id, 'I reproduced the trial button click.');
     await expect(card.getByText('I reproduced the trial button click.')).toBeVisible();
     await expect(recordedStep).toBeVisible();
   } finally {
@@ -305,9 +301,17 @@ test('opens mapped source and preserves the pin when its mapping disappears', as
     await expect(source.locator('[aria-current="location"]')).toBeInViewport();
     await expect(source.getByRole('button', { name: 'Close' })).toBeFocused();
     await expect(source).toBeInViewport({ ratio: 1 });
+
+    // A reply redraws the card, and with it the button that opened the dialog.
+    const id = await card.getAttribute('data-id');
+    const replies = `/api/comment/${id}/replies`;
+    const reply = await api.post(replies + '?path=%2Fpreview-content', { data: { body: 'Looking at it.' } });
+    await expect(reply).toBeOK();
+    await expect(card).toContainText('Looking at it.');
     await page.keyboard.press('Escape');
     await expect(source).toBeHidden();
     await expect(action).toBeFocused();
+    await expect(await api.delete(`${replies}/${(await reply.json()).id}?path=%2Fpreview-content`)).toBeOK();
 
     const response = await publishFixtureReview(api);
     await expect(response).toBeOK();

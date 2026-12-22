@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/clicmd"
+	"github.com/BSH2409/hunkyard/internal/session"
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
@@ -25,8 +26,8 @@ func TestRunCleanup_NoStale(t *testing.T) {
 func TestExportedReviewAPIs(t *testing.T) {
 	dir := t.TempDir()
 	hunkyardPath := filepath.Join(dir, ".hunkyard")
-	cj := HunkyardJSON{Branch: "main", Files: map[string]HunkyardJSONFile{}}
-	if err := EnsureReviewFolder(hunkyardPath); err != nil {
+	cj := HunkyardJSON{Branch: "main", Files: map[string]session.HunkyardJSONFile{}}
+	if err := session.EnsureReviewFolder(hunkyardPath); err != nil {
 		t.Fatal(err)
 	}
 	if err := SaveHunkyardJSON(hunkyardPath, cj); err != nil {
@@ -39,8 +40,11 @@ func TestExportedReviewAPIs(t *testing.T) {
 	if got.Branch != "main" {
 		t.Errorf("branch = %q", got.Branch)
 	}
-	if err := ClearHunkyardJSON(dir); err != nil {
+	if err := ClearReviewPath(hunkyardPath); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Stat(hunkyardPath); !os.IsNotExist(err) {
+		t.Errorf("review folder still there: %v", err)
 	}
 }
 

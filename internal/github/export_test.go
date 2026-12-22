@@ -44,7 +44,6 @@ var (
 	addReplyToHunkyardJSON               = comment.AddReplyToHunkyardJSON
 	bulkAddCommentsToHunkyardJSONScoped  = comment.BulkAddCommentsToHunkyardJSONScoped
 	resolveReviewPath                    = review.ResolveReviewPath
-	clearHunkyardJSON                    = review.ClearHunkyardJSON
 	processBulkReviewEntry               = comment.ProcessBulkReviewEntry
 	resolvePullScope                     = session.ResolvePullScope
 	fetchPRByNumber                      = FetchPRByNumber

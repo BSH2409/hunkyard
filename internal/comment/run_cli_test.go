@@ -10,6 +10,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"github.com/BSH2409/hunkyard/internal/daemon"
 	"github.com/BSH2409/hunkyard/internal/review"
+	"github.com/BSH2409/hunkyard/internal/session"
 )
 
 func loadOutputReview(t *testing.T, dataRoot string) HunkyardJSON {
@@ -120,7 +121,7 @@ func TestRunComment_Clear(t *testing.T) {
 	}
 	key := daemon.SessionKey(cwd, "", nil)
 	reviewPath := filepath.Join(tmp, "reviews", key)
-	if err := saveHunkyardJSON(reviewPath, HunkyardJSON{Files: map[string]HunkyardJSONFile{}}); err != nil {
+	if err := review.SaveHunkyardJSON(reviewPath, HunkyardJSON{Files: map[string]session.HunkyardJSONFile{}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := RunComment([]string{"--output", tmp, "--clear"}); err != nil {
@@ -140,9 +141,9 @@ func TestRunComment_ReplyUsesResolvedReviewPath(t *testing.T) {
 	}
 	key := daemon.SessionKey(cwd, "", nil)
 	reviewPath := filepath.Join(outputDir, "reviews", key)
-	if err := saveHunkyardJSON(reviewPath, HunkyardJSON{
+	if err := review.SaveHunkyardJSON(reviewPath, HunkyardJSON{
 		ReviewComments: []Comment{{ID: "r_reply", Body: "parent", Scope: "review"}},
-		Files:          map[string]HunkyardJSONFile{},
+		Files:          map[string]session.HunkyardJSONFile{},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -206,6 +207,34 @@ func TestRunComment_InvalidReviewReturnsErrors(t *testing.T) {
 	}
 }
 
+func TestCommentCLIGuard_LiveReview(t *testing.T) {
+	dir := t.TempDir()
+	hunkyardPath := filepath.Join(dir, "review")
+	cj := session.HunkyardJSON{ReviewType: "live", Origin: "http://localhost:3000", ReviewRound: 1, Files: map[string]session.HunkyardJSONFile{}}
+	if err := review.SaveHunkyardJSON(hunkyardPath, cj); err != nil {
+		t.Fatalf("saveHunkyardJSON: %v", err)
+	}
+	err := checkCommentCLIAllowed(hunkyardPath, "hunkyard comment <path>:<line>")
+	if err == nil {
+		t.Fatal("expected error for live review")
+	}
+	if !strings.Contains(err.Error(), "live") {
+		t.Errorf("error should mention live: %v", err)
+	}
+}
+
+func TestCommentCLIGuard_CodeReview_Allowed(t *testing.T) {
+	dir := t.TempDir()
+	hunkyardPath := filepath.Join(dir, "review")
+	cj := session.HunkyardJSON{ReviewRound: 1, Files: map[string]session.HunkyardJSONFile{}}
+	if err := review.SaveHunkyardJSON(hunkyardPath, cj); err != nil {
+		t.Fatalf("saveHunkyardJSON: %v", err)
+	}
+	if err := checkCommentCLIAllowed(hunkyardPath, "hunkyard comment <path>:<line>"); err != nil {
+		t.Errorf("code review should allow hunkyard comment: %v", err)
+	}
+}
+
 func TestRunCommentRejectsLiveReviewByForm(t *testing.T) {
 	tests := []struct {
 		name string
@@ -219,7 +248,7 @@ func TestRunCommentRejectsLiveReviewByForm(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := t.TempDir()
-			seedPinReview(t, dir, HunkyardJSON{ReviewType: "live", Files: map[string]HunkyardJSONFile{}})
+			seedPinReview(t, dir, HunkyardJSON{ReviewType: "live", Files: map[string]session.HunkyardJSONFile{}})
 			err := RunComment(append([]string{"--output", dir}, tt.args...))
 			if err == nil || !strings.Contains(err.Error(), tt.want) || !strings.Contains(err.Error(), "--selector") {
 				t.Fatalf("error = %v, want %q and a --selector hint", err, tt.want)
@@ -230,7 +259,7 @@ func TestRunCommentRejectsLiveReviewByForm(t *testing.T) {
 
 func TestRunCommentBareOnLiveReviewPrintsUsage(t *testing.T) {
 	dir := t.TempDir()
-	seedPinReview(t, dir, HunkyardJSON{ReviewType: "live", Files: map[string]HunkyardJSONFile{}})
+	seedPinReview(t, dir, HunkyardJSON{ReviewType: "live", Files: map[string]session.HunkyardJSONFile{}})
 	err := RunComment([]string{"--output", dir})
 	var exitErr clicmd.ExitError
 	if !errors.As(err, &exitErr) || strings.Contains(err.Error(), "not supported") {
@@ -276,7 +305,7 @@ func TestRunCommentJSONScoped_CountsCommentsAndReplies(t *testing.T) {
 	tmp := t.TempDir()
 	// Seed a comment to reply to.
 	cj := HunkyardJSON{
-		Files: map[string]HunkyardJSONFile{
+		Files: map[string]session.HunkyardJSONFile{
 			"a.go": {Comments: []Comment{{ID: "c1", Body: "orig"}}},
 		},
 	}
@@ -284,7 +313,7 @@ func TestRunCommentJSONScoped_CountsCommentsAndReplies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := saveHunkyardJSON(hunkyardPath, cj); err != nil {
+	if err := review.SaveHunkyardJSON(hunkyardPath, cj); err != nil {
 		t.Fatal(err)
 	}
 

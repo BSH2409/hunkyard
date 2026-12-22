@@ -15,6 +15,7 @@ make build-all
 # Outputs to dist/:
 #   hunkyard-darwin-arm64, hunkyard-darwin-amd64
 #   hunkyard-linux-amd64, hunkyard-linux-arm64
+#   hunkyard-windows-amd64.exe, hunkyard-windows-arm64.exe
 ```
 
 ## Go Tests
@@ -85,4 +86,7 @@ When you ship a review-UI feature, leave a seeded scenario in `test/shell/test-d
 ```bash
 gofmt -l .
 golangci-lint run ./...
+npx eslint web/app.js
+npx stylelint "web/*.css"
+bash scripts/check-css-vars.sh
 ```
