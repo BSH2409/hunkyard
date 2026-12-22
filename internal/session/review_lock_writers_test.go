@@ -2,6 +2,7 @@ package session
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -125,6 +126,58 @@ func TestSignalRoundCompleteKeepsTheLastDebouncedChange(t *testing.T) {
 	}
 	if len(cj.Files[s.Files[0].Path].Comments) != 1 {
 		t.Fatalf("the comment added just before round complete was not written: %+v", cj.Files)
+	}
+}
+
+func TestSignalRoundCompleteKeepsCommentsItCannotSave(t *testing.T) {
+	previous := writeDebounce
+	writeDebounce = time.Hour
+	t.Cleanup(func() { writeDebounce = previous })
+	unwritable := map[string]func(t *testing.T, s *Session){
+		"review folder cannot be created": func(t *testing.T, s *Session) {
+			blocker := filepath.Join(t.TempDir(), "file")
+			if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			s.ReviewDir = filepath.Join(blocker, "review-key")
+		},
+		"review file is unreadable": func(t *testing.T, s *Session) {
+			s.ReviewDir = t.TempDir()
+			if err := os.WriteFile(ReviewPathsFor(s.ReviewDir).Review, []byte("{"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	for name, block := range unwritable {
+		t.Run(name, func(t *testing.T) {
+			s := newTestSession(t)
+			block(t, s)
+			path := s.Files[0].Path
+			if _, ok := s.AddComment(path, 1, 1, "", "unsaved comment", "", "reviewer"); !ok {
+				t.Fatal("comment not added")
+			}
+			if err := s.SignalRoundComplete(); err == nil {
+				t.Fatal("the round started although the review could not be saved")
+			}
+			if len(s.GetComments(path)) != 1 {
+				t.Fatal("the unsaved comment was cleared")
+			}
+			if len(s.roundComplete) != 0 {
+				t.Fatal("the watcher was told to start a round")
+			}
+
+			s.ReviewDir = filepath.Join(t.TempDir(), "review-key")
+			if err := s.SignalRoundComplete(); err != nil {
+				t.Fatal(err)
+			}
+			cj, err := readHunkyardJSONFromDisk(s.ReviewDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(cj.Files[path].Comments) != 1 {
+				t.Fatalf("the retry did not save the comment: %+v", cj.Files)
+			}
+		})
 	}
 }
 

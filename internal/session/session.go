@@ -2236,12 +2236,6 @@ func (s *Session) isWaitingForAgent() bool {
 	return s.waitingForAgent
 }
 
-// SignalRoundComplete prepares the session for a new round by clearing current
-// comments and sending a signal to the watcher goroutine. The ReviewRound counter
-// is NOT incremented here — it is deferred to the watcher's handleRoundComplete*
-// handler, which increments it only after comments have been carried forward from
-// the review file. This prevents a TOCTOU race where GetSessionInfo could observe the
-// new round number before carry-forward is complete, returning empty comments.
 // pendingWriteState reports an unwritten change in memory, and whether
 // review.json is exactly as this daemon last read or wrote it.
 func (s *Session) pendingWriteState() (pending, fileUnchanged bool) {
@@ -2262,10 +2256,10 @@ func (s *Session) pendingWriteState() (pending, fileUnchanged bool) {
 // debounced write into a review.json another writer changed, leaving every
 // other edit in that file alone: only comments the file does not have yet
 // are added.
-func (s *Session) addPendingCommentsToChangedFile() {
+func (s *Session) addPendingCommentsToChangedFile() error {
 	hunkyardPath := s.hunkyardJSONPath()
 	if hunkyardPath == "" {
-		return
+		return nil
 	}
 	type pendingFile struct {
 		status   string
@@ -2280,7 +2274,7 @@ func (s *Session) addPendingCommentsToChangedFile() {
 	}
 	reviewLevel := cloneCommentsWithReplies(s.reviewComments)
 	s.mu.RUnlock()
-	_ = WithReviewLock(hunkyardPath, func() error {
+	return WithReviewLock(hunkyardPath, func() error {
 		cj, err := readHunkyardJSONFromDisk(hunkyardPath)
 		if err != nil {
 			return err
@@ -2323,17 +2317,28 @@ func (s *Session) addPendingCommentsToChangedFile() {
 	})
 }
 
-func (s *Session) SignalRoundComplete() {
+// SignalRoundComplete prepares the session for a new round by clearing current
+// comments and sending a signal to the watcher goroutine. The ReviewRound counter
+// is NOT incremented here — it is deferred to the watcher's handleRoundComplete*
+// handler, which increments it only after comments have been carried forward from
+// the review file. This prevents a TOCTOU race where GetSessionInfo could observe the
+// new round number before carry-forward is complete, returning empty comments.
+//
+// When the last change cannot be saved it returns the error and starts no
+// round: the comments stay in memory for another attempt.
+func (s *Session) SignalRoundComplete() error {
 	// Save what the reviewer did in the last debounce window first: the
 	// pending write is cancelled below and the comments cleared. A review
 	// file another writer changed since this daemon last touched it is not
 	// rewritten from memory, which would overwrite that writer's edits; only
 	// the comments it lacks are added.
 	if pending, unchanged := s.pendingWriteState(); pending {
+		save := s.addPendingCommentsToChangedFile
 		if unchanged {
-			_ = s.SyncWriteFiles()
-		} else {
-			s.addPendingCommentsToChangedFile()
+			save = s.SyncWriteFiles
+		}
+		if err := save(); err != nil {
+			return fmt.Errorf("saving the review before the next round: %w", err)
 		}
 	}
 	s.mu.Lock()
@@ -2355,6 +2360,7 @@ func (s *Session) SignalRoundComplete() {
 	case s.roundComplete <- struct{}{}:
 	default:
 	}
+	return nil
 }
 
 // ClearAllComments removes all comments from all files and resets comment IDs and review round.

@@ -1895,7 +1895,10 @@ func (s *Server) handleRoundComplete(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	comments := commentsForTelemetry(sess) // the round just reviewed; signalling clears it
-	sess.SignalRoundComplete()
+	if err := sess.SignalRoundComplete(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	s.recordReviewCounting(sess, "round_ready", false, comments)
 	writeJSON(w, map[string]string{"status": "ok"})
 }
@@ -2160,7 +2163,10 @@ func (s *Server) handleReviewCycle(w http.ResponseWriter, r *http.Request) {
 
 	if !sess.IsAwaitingFirstReview() {
 		// Agent finished changes — signal round-complete so browser refreshes
-		sess.SignalRoundComplete()
+		if err := sess.SignalRoundComplete(); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
 	}
 
 	for {

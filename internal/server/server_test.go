@@ -1304,6 +1304,34 @@ func TestRoundComplete(t *testing.T) {
 	}
 }
 
+func TestNextRoundReportsAReviewItCannotSave(t *testing.T) {
+	for _, endpoint := range []string{"/api/round-complete", "/api/review-cycle"} {
+		t.Run(endpoint, func(t *testing.T) {
+			s, sess := newTestServer(t)
+			sess.SetAwaitingFirstReview(false)
+			blocker := filepath.Join(t.TempDir(), "file")
+			if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			sess.ReviewDir = filepath.Join(blocker, "review-key")
+			path := sess.Files[0].Path
+			if _, ok := sess.AddComment(path, 1, 1, "", "unsaved comment", "", "reviewer"); !ok {
+				t.Fatal("comment not added")
+			}
+
+			w := httptest.NewRecorder()
+			s.ServeHTTP(w, httptest.NewRequest(http.MethodPost, endpoint, nil))
+
+			if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "saving the review") {
+				t.Fatalf("response = %d %s, want 500 naming the failed save", w.Code, w.Body)
+			}
+			if len(sess.GetComments(path)) != 1 {
+				t.Fatal("the unsaved comment was cleared")
+			}
+		})
+	}
+}
+
 func TestRoundComplete_MethodNotAllowed(t *testing.T) {
 	s, _ := newTestServer(t)
 	req := httptest.NewRequest("GET", "/api/round-complete", nil)
