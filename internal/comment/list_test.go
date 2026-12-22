@@ -27,7 +27,7 @@ func writeTestReview(t *testing.T, dir string, cj HunkyardJSON) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := saveHunkyardJSON(hunkyardPath, cj); err != nil {
+	if err := review.SaveHunkyardJSON(hunkyardPath, cj); err != nil {
 		t.Fatal(err)
 	}
 	return hunkyardPath
@@ -39,7 +39,7 @@ func TestListCommentsFromHunkyardJSON_OrderAndFilter(t *testing.T) {
 			{ID: "r_1", Body: "review note", Scope: "review", Resolved: false},
 			{ID: "r_2", Body: "resolved review", Scope: "review", Resolved: true},
 		},
-		Files: map[string]HunkyardJSONFile{
+		Files: map[string]session.HunkyardJSONFile{
 			"b.go": {
 				Comments: []Comment{
 					{ID: "c_line", Body: "line", StartLine: 20, EndLine: 20},
@@ -103,7 +103,7 @@ func TestFormatCommentsText_WithReplies(t *testing.T) {
 		Comment: Comment{
 			ID: "c_1", StartLine: 10, EndLine: 12, Body: "fix this",
 			Quote: "selected text", Drifted: true,
-			Replies: []Reply{{ID: "rp_1", Author: "Bot", Body: "on it"}},
+			Replies: []session.Reply{{ID: "rp_1", Author: "Bot", Body: "on it"}},
 		},
 	}}
 	out := formatCommentsText(entries, true)
@@ -157,7 +157,7 @@ func TestRunComments_JSONOutput(t *testing.T) {
 
 func TestListCommentsFromHunkyardJSON_PreservesPreviewFields(t *testing.T) {
 	cj := HunkyardJSON{
-		Files: map[string]HunkyardJSONFile{
+		Files: map[string]session.HunkyardJSONFile{
 			"/preview-content/": {
 				Comments: []Comment{{
 					ID: "c_pin", Body: "fix heading", StartLine: 0, EndLine: 0,
@@ -229,12 +229,12 @@ func TestListedCommentJSONIncludesAllCommentFields(t *testing.T) {
 		ReviewRound: 1, GitHubID: 99, HeadSHA: "abc", DiffScope: "layer",
 		PinNumber: 5, FocusKey: "pr:42",
 		PinStatus: "outdated", PinCheckedRound: 2, ScreenshotStatus: "failed", ScreenshotReason: "blank",
-		PinScreenshot: &PinScreenshot{File: "a.png"},
+		PinScreenshot: &session.PinScreenshot{File: "a.png"},
 		DOMAnchor: &DOMAnchor{
 			Pathname: "/preview-content/", CSSSelector: "#main", TagChain: []string{"MAIN"},
 			AccessibleName: "title", OuterHTML: "<main/>", ViewportWidth: 100, ViewportHeight: 200,
 		},
-		Replies: []Reply{{ID: "rp_1", Body: "reply", Author: "bob", CreatedAt: "2026-01-03T00:00:00Z"}},
+		Replies: []session.Reply{{ID: "rp_1", Body: "reply", Author: "bob", CreatedAt: "2026-01-03T00:00:00Z"}},
 	}
 
 	commentKeys := jsonObjectKeys(t, c)
@@ -277,7 +277,7 @@ func jsonObjectKeys(t *testing.T, v any) map[string]bool {
 func TestRunComments_ExplicitReviewJSONPath(t *testing.T) {
 	tmp := t.TempDir()
 	hunkyardPath := writeTestReview(t, tmp, HunkyardJSON{
-		Files: map[string]HunkyardJSONFile{
+		Files: map[string]session.HunkyardJSONFile{
 			"x.go": {Comments: []Comment{{ID: "c_1", Body: "hello", StartLine: 1}}},
 		},
 	})

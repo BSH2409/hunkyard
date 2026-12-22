@@ -65,8 +65,6 @@ func randomReviewCommentID() string { return randomID("r_") }
 // RandomReplyID returns a random reply ID (e.g. "rp_d7e2a0").
 func RandomReplyID() string { return randomID("rp_") }
 
-func stampWithFocus(c Comment, f Focus) Comment { return StampWithFocus(c, f) }
-
 // Reply represents a single reply in a comment thread.
 type Reply struct {
 	AuthorKind string `json:"author_kind,omitempty"`
@@ -568,13 +566,12 @@ type Session struct {
 	// snapshot-taken-before-clear from resurrecting the file.
 	writeMu               sync.Mutex
 	pendingWrite          bool
-	status                *Status
+	changeSeq             int // counts changes that need a write, so a save can tell whether it is complete
 	roundComplete         chan struct{}
 	pollInterval          time.Duration // watcher tick; 0 means 1s (tests shorten it)
 	pendingEdits          int
-	lastRoundEdits        int
 	lastHunkyardJSONMtime time.Time     // mtime after our last WriteFiles(); used to detect external changes
-	lastWritten           *writtenState // IDs and resolved flags of the review.json last written or loaded
+	lastWritten           *writtenState // comments of the review.json last written or loaded
 	awaitingFirstReview   bool          // true until first review-cycle completes
 	waitingForAgent       bool          // true between finish (with unresolved comments) and round-complete
 	planHook              string        // plan_mode | codex while a plan hook waits on review-cycle
@@ -758,13 +755,6 @@ func populateEagerFileDiff(fe *FileEntry, fc vcs.FileChange, baseRef, root strin
 	}
 }
 
-// NewSessionFromGit creates a session by auto-detecting changed files via git.
-// It delegates to NewGitSession with a vcs.GitVCS backend.
-// Retained for test compatibility; production code uses NewGitSession directly.
-func NewSessionFromGit(ignorePatterns []string) (*Session, error) {
-	return NewGitSession(&vcs.GitVCS{}, ignorePatterns)
-}
-
 // DetectVCSChanges resolves the base ref and returns the list of changed files using the vcs.VCS interface.
 func DetectVCSChanges(vc vcs.VCS, root string, ignorePatterns []string) (branch, baseRef, resolvedBase string, changes []vcs.FileChange, err error) {
 	branch, baseRef, resolvedBase, changes, _, err = detectVCSChangesAndScopes(vc, root, ignorePatterns)
@@ -853,7 +843,6 @@ func (s *Session) baseRefForWorkingTreeDiscovery(v vcs.VCS) (string, error) {
 }
 
 // NewGitSession creates a session by auto-detecting changed files using the given VCS backend.
-// This is the VCS-agnostic equivalent of NewSessionFromGit.
 func NewGitSession(v vcs.VCS, ignorePatterns []string) (*Session, error) {
 	return newGitSession(v, ignorePatterns, true)
 }
@@ -1041,7 +1030,7 @@ func resolveGitContext() (root, branch, baseRef, baseBranchName string, vc vcs.V
 // NewSessionFromFiles creates a session from explicitly provided file or directory paths.
 // When a directory is passed, all files within it are included recursively.
 // The base branch is read from DefaultBranch(), which respects defaultBranchOverride
-// set by resolveServerConfig(). See NewSessionFromGit for rationale.
+// set from the daemon's base branch.
 func NewSessionFromFiles(paths []string, ignorePatterns []string) (*Session, error) {
 	if len(paths) == 0 {
 		return nil, fmt.Errorf("no files provided")
@@ -1139,12 +1128,12 @@ func NewSessionFromFiles(paths []string, ignorePatterns []string) (*Session, err
 // sessions are unaffected) and best-effort writes the sidecar to disk.
 //
 // Skips the sidecar write when the identity would fall back to RepoRoot —
-// this path runs before applySessionOverrides has a chance to assign
+// this path runs before ApplySessionOverrides has a chance to assign
 // ReviewDir / OutputDir. The first WriteFiles or round-complete will
 // re-emit the sidecar at the canonical centralized path.
 //
 // Pre-SetSession only — caller is the constructor and no concurrent readers
-// exist. See plan v4 §Lock discipline.
+// exist.
 func (s *Session) captureBaselineAndPersist() {
 	s.captureRoundSnapshot(s.ReviewRound)
 	if s.ReviewDir == "" && s.OutputDir == "" {
@@ -1284,18 +1273,6 @@ func detectFileType(path string) string {
 		return "markdown"
 	}
 	return "code"
-}
-
-// FileByPath returns the FileEntry for a given relative path, or nil.
-func (s *Session) FileByPath(path string) *FileEntry {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	for _, f := range s.Files {
-		if f.Path == path {
-			return f
-		}
-	}
-	return nil
 }
 
 // extractAnchor returns the joined text of lines[startLine..endLine] (1-indexed)
@@ -1641,12 +1618,6 @@ func (s *Session) DeleteReviewCommentReply(commentID, replyID string) bool {
 		}
 	}
 	return false
-}
-
-// UpdateComment updates a comment in a specific file.
-func (s *Session) UpdateComment(filePath, id, body string) (Comment, bool) {
-	c, ok, _ := s.UpdateCommentWithAnchor(filePath, id, body, nil)
-	return c, ok
 }
 
 // UpdateCommentWithAnchor updates a comment's body and optionally its DOMAnchor.
@@ -2183,13 +2154,6 @@ func (s *Session) GetPendingEdits() int {
 	return s.pendingEdits
 }
 
-// GetLastRoundEdits returns the edit count from the last round.
-func (s *Session) GetLastRoundEdits() int {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.lastRoundEdits
-}
-
 // IsAwaitingFirstReview returns true if no review cycle has completed yet.
 func (s *Session) IsAwaitingFirstReview() bool {
 	s.mu.RLock()
@@ -2235,12 +2199,6 @@ func (s *Session) isWaitingForAgent() bool {
 	return s.waitingForAgent
 }
 
-// SignalRoundComplete prepares the session for a new round by clearing current
-// comments and sending a signal to the watcher goroutine. The ReviewRound counter
-// is NOT incremented here — it is deferred to the watcher's handleRoundComplete*
-// handler, which increments it only after comments have been carried forward from
-// the review file. This prevents a TOCTOU race where GetSessionInfo could observe the
-// new round number before carry-forward is complete, returning empty comments.
 // pendingWriteState reports an unwritten change in memory, and whether
 // review.json is exactly as this daemon last read or wrote it.
 func (s *Session) pendingWriteState() (pending, fileUnchanged bool) {
@@ -2257,29 +2215,15 @@ func (s *Session) pendingWriteState() (pending, fileUnchanged bool) {
 	return true, info.ModTime().Equal(lastMtime)
 }
 
-// addPendingCommentsToChangedFile saves comments still waiting for their
-// debounced write into a review.json another writer changed, leaving every
-// other edit in that file alone: only comments the file does not have yet
-// are added.
-func (s *Session) addPendingCommentsToChangedFile() {
+// mergePendingIntoChangedFile saves changes still waiting for their debounced
+// write into a review.json another writer changed. It adds them to that file
+// instead of rewriting it from memory, which would drop the other edits.
+func (s *Session) mergePendingIntoChangedFile() error {
 	hunkyardPath := s.hunkyardJSONPath()
 	if hunkyardPath == "" {
-		return
+		return nil
 	}
-	type pendingFile struct {
-		status   string
-		comments []Comment
-	}
-	s.mu.RLock()
-	files := map[string]pendingFile{}
-	for _, f := range s.Files {
-		if len(f.Comments) > 0 {
-			files[f.Path] = pendingFile{status: f.Status, comments: cloneCommentsWithReplies(f.Comments)}
-		}
-	}
-	reviewLevel := cloneCommentsWithReplies(s.reviewComments)
-	s.mu.RUnlock()
-	_ = WithReviewLock(hunkyardPath, func() error {
+	return WithReviewLock(hunkyardPath, func() error {
 		cj, err := readHunkyardJSONFromDisk(hunkyardPath)
 		if err != nil {
 			return err
@@ -2287,62 +2231,107 @@ func (s *Session) addPendingCommentsToChangedFile() {
 		if cj.Files == nil {
 			cj.Files = map[string]HunkyardJSONFile{}
 		}
-		changed := false
-		for path, pf := range files {
-			file := cj.Files[path]
-			have := map[string]bool{}
-			for _, c := range file.Comments {
-				have[c.ID] = true
+		snap := s.snapshotForWrite(hunkyardPath)
+		s.mu.RLock()
+		written := s.lastWritten
+		s.mu.RUnlock()
+		if written == nil {
+			written = newWrittenState(HunkyardJSON{})
+		}
+		for _, f := range snap.files {
+			if len(f.comments) == 0 {
+				continue
 			}
-			for _, c := range pf.comments {
-				if !have[c.ID] {
-					file.Comments = append(file.Comments, c)
-					changed = true
-				}
+			file := cj.Files[f.path]
+			written.mergeChanges(&file.Comments, f.comments, nil)
+			if len(file.Comments) == 0 {
+				continue
 			}
 			if file.Status == "" {
-				file.Status = pf.status
+				file.Status = f.status
 			}
-			cj.Files[path] = file
+			cj.Files[f.path] = file
 		}
-		haveReview := map[string]bool{}
-		for _, c := range cj.ReviewComments {
-			haveReview[c.ID] = true
+		written.mergeChanges(&cj.ReviewComments, snap.reviewComments, nil)
+		// Deleted review-level comments leave no tombstone, unlike a file's.
+		inMemory := map[string]struct{}{}
+		for _, c := range snap.reviewComments {
+			inMemory[c.ID] = struct{}{}
 		}
-		for _, c := range reviewLevel {
-			if !haveReview[c.ID] {
-				cj.ReviewComments = append(cj.ReviewComments, c)
-				changed = true
-			}
+		cj.ReviewComments = slices.DeleteFunc(cj.ReviewComments, func(c Comment) bool {
+			_, kept := inMemory[c.ID]
+			_, wasWritten := written.comments[c.ID]
+			return !kept && wasWritten
+		})
+		applyDeletedCommentIDs(&cj, snap.deletedCommentIDs)
+		cj.takeDaemonState(snap)
+		if err := saveHunkyardJSONToDisk(hunkyardPath, cj); err != nil {
+			return err
 		}
-		if !changed {
-			return nil
+		// A later change in memory is measured from what this save took from
+		// it, not from the merged file, whose other edits memory lacks.
+		saved := HunkyardJSON{Files: map[string]HunkyardJSONFile{}, ReviewComments: snap.reviewComments}
+		for _, f := range snap.files {
+			saved.Files[f.path] = HunkyardJSONFile{Comments: f.comments}
 		}
-		return saveHunkyardJSONToDisk(hunkyardPath, cj)
+		written = newWrittenState(saved)
+		s.mu.Lock()
+		s.lastWritten = written
+		s.mu.Unlock()
+		return nil
 	})
 }
 
-func (s *Session) SignalRoundComplete() {
-	// Save what the reviewer did in the last debounce window first: the
-	// pending write is cancelled below and the comments cleared. A review
-	// file another writer changed since this daemon last touched it is not
-	// rewritten from memory, which would overwrite that writer's edits; only
-	// the comments it lacks are added.
-	if pending, unchanged := s.pendingWriteState(); pending {
-		if unchanged {
-			_ = s.SyncWriteFiles()
-		} else {
-			s.addPendingCommentsToChangedFile()
+// savePendingChanges writes changes still waiting for their debounced write,
+// or checks that the stored review is readable when there are none.
+func (s *Session) savePendingChanges() error {
+	pending, unchanged := s.pendingWriteState()
+	switch {
+	case !pending:
+		// The next round reads the comments back from this file.
+		path := s.hunkyardJSONPath()
+		if path == "" {
+			return nil
 		}
+		_, err := readHunkyardJSONFromDisk(path)
+		return err
+	case unchanged:
+		return s.SyncWriteFiles()
+	default:
+		return s.mergePendingIntoChangedFile()
 	}
-	s.ForgetDeletedComments()
-	s.mu.Lock()
+}
+
+// SignalRoundComplete prepares the session for a new round by clearing current
+// comments and sending a signal to the watcher goroutine. The ReviewRound counter
+// is NOT incremented here — it is deferred to the watcher's handleRoundComplete*
+// handler, which increments it only after comments have been carried forward from
+// the review file. This prevents a TOCTOU race where GetSessionInfo could observe the
+// new round number before carry-forward is complete, returning empty comments.
+//
+// When the last change cannot be saved it returns the error and starts no
+// round: the comments stay in memory for another attempt.
+func (s *Session) SignalRoundComplete() error {
+	// The debounced write is cancelled and the comments cleared below, so save
+	// first, and again when the reviewer changed something meanwhile.
+	for {
+		s.mu.RLock()
+		saved := s.changeSeq
+		s.mu.RUnlock()
+		if err := s.savePendingChanges(); err != nil {
+			return fmt.Errorf("saving the review before the next round: %w", err)
+		}
+		s.mu.Lock()
+		if s.changeSeq == saved {
+			break
+		}
+		s.mu.Unlock()
+	}
 	if s.writeTimer != nil {
 		s.writeTimer.Stop()
 	}
 	s.writeGen++
 	s.pendingWrite = false
-	s.lastRoundEdits = s.pendingEdits
 	s.pendingEdits = 0
 	s.waitingForAgent = false
 	// Clear comments on all files.
@@ -2351,10 +2340,12 @@ func (s *Session) SignalRoundComplete() {
 		f.Comments = []Comment{}
 	}
 	s.mu.Unlock()
+	s.ForgetDeletedComments()
 	select {
 	case s.roundComplete <- struct{}{}:
 	default:
 	}
+	return nil
 }
 
 // ClearAllComments removes all comments from all files and resets comment IDs and review round.
@@ -2401,7 +2392,6 @@ func (s *Session) ClearAllComments() {
 	// Cleanup also resets the watcher's round state. A detected fixture edit
 	// must not suppress the next markdown PreviousContent snapshot.
 	s.pendingEdits = 0
-	s.lastRoundEdits = 0
 	hunkyardPath := s.hunkyardJSONPath()
 	s.mu.Unlock()
 	// Full-folder cleanup; idempotent on missing folder.
@@ -2642,8 +2632,7 @@ func (s *Session) markStale() {
 
 // reportLoadHunkyardJSONLockViolation surfaces a post-SetSession loadHunkyardJSON
 // call. In production it logs to stderr and returns so the daemon stays up;
-// in dev/CI (HUNKYARD_DEBUG set) it panics so the regression fails loudly. See
-// plan v4 §Lock discipline.
+// in dev/CI (HUNKYARD_DEBUG set) it panics so the regression fails loudly.
 func reportLoadHunkyardJSONLockViolation() {
 	const msg = "BUG: Session.loadHunkyardJSON called post-SetSession; ignoring (see plan v4 §Lock discipline)"
 	if os.Getenv("HUNKYARD_DEBUG") != "" {
@@ -2655,9 +2644,9 @@ func reportLoadHunkyardJSONLockViolation() {
 // loadHunkyardJSON loads comments and review state from an existing review file.
 //
 // Lock contract: PRE-SETSESSION ONLY. Safe to call only from the constructor
-// path (NewSessionFromFiles, applySessionOverrides, etc.) before any goroutine
+// path (NewSessionFromFiles, ApplySessionOverrides, etc.) before any goroutine
 // reads s.RoundSnapshots / s.reviewComments / etc. Runtime callers that hold
-// s.mu.Lock() must use loadHunkyardJSONLocked instead. See plan v4 §Lock discipline.
+// s.mu.Lock() must use loadHunkyardJSONLocked instead.
 //
 // Acquires s.mu.Lock() defensively: even pre-SetSession, a prior mutation
 // (e.g. AddReviewComment in a test) may have armed scheduleWrite's debounced
@@ -2716,7 +2705,7 @@ func (s *Session) loadHunkyardJSONLocked() {
 	identityOnEntry := s.ReviewDir != "" || s.OutputDir != ""
 
 	// MIGRATION-REMOVAL: trigger v3->v4 folder migration on read.
-	if err := ensureReviewFolder(identity); err != nil {
+	if err := openReviewFolder(identity); err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: review folder migration: %v\n", err)
 	}
 
@@ -2836,7 +2825,22 @@ func (s *Session) restoreOrphanedComments() {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	inMemory := map[string]struct{}{}
+	for _, f := range s.Files {
+		for _, c := range f.Comments {
+			inMemory[c.ID] = struct{}{}
+		}
+	}
+	var restored []Comment
+	for _, f := range cj.Files {
+		for _, c := range f.Comments {
+			if _, ok := inMemory[c.ID]; !ok {
+				restored = append(restored, c)
+			}
+		}
+	}
 	s.appendOrphanedFiles(cj.Files)
+	s.lastWritten = s.lastWritten.withLoaded(restored)
 }
 
 // appendOrphanedFiles merges comments onto matching FileEntry objects and creates

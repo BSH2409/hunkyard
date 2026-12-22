@@ -9,10 +9,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/BSH2409/hunkyard/internal/session"
 )
 
 func TestBulkAddCommentsAtPathEmptyInput(t *testing.T) {
-	err := bulkAddCommentsToHunkyardJSONAtPath(nil, "", filepath.Join(t.TempDir(), ".hunkyard"), inheritedScope{})
+	err := bulkAddCommentsToHunkyardJSONAtPath(nil, "", filepath.Join(t.TempDir(), ".hunkyard"), session.InheritedScope{})
 	if err == nil || !strings.Contains(err.Error(), "no comment entries") {
 		t.Fatalf("error = %v, want no comment entries", err)
 	}

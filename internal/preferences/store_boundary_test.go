@@ -55,22 +55,13 @@ func TestMirrorInterruptionPreservesPublicationAndRollback(t *testing.T) {
 		t.Fatal("failed pre-swap commit erased prior repair state")
 	}
 	s.fault = nil
-	syncDirectory = func(name string) error {
-		if name == root {
-			return errors.New("injected rollback mirror failure")
-		}
-		return original(name)
-	}
-	if err := s.rollback("g-first"); err != nil || s.mirrorError == nil {
-		t.Fatal("rollback mirror failure lost selected generation", err)
-	}
-	current, err = s.loadCurrent()
-	if err != nil || current.ID != "g-first" {
-		t.Fatal("rollback did not preserve selected generation", err)
-	}
 	syncDirectory = original
-	if err := s.repairMirrors(); err != nil || s.mirrorError != nil {
-		t.Fatal("interrupted mirror could not be repaired", err)
+	current, err = s.loadCurrent()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.mirrorError = s.refreshPersonaMirror(current.PersonaFiles, current); s.mirrorError != nil {
+		t.Fatal("interrupted mirror could not be repaired", s.mirrorError)
 	}
 }
 
@@ -242,7 +233,7 @@ func TestGenerationAuthorityBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := c.confirm("rule-1", observationFixture("obs-confirm", "session-one", "alpha-a1b2c3d4e5f6"))
+	r, err := confirmRule(c, "rule-1", observationFixture("obs-confirm", "session-one", "alpha-a1b2c3d4e5f6"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,8 +271,12 @@ func TestPersonaMirrorFailureKeepsPublicationAndRepairs(t *testing.T) {
 	if err := os.Remove(persona); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.repairMirrors(); err != nil || s.mirrorError != nil {
-		t.Fatal("mirror repair failed", err)
+	current, err = s.loadCurrent()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.mirrorError = s.refreshPersonaMirror(current.PersonaFiles, current); s.mirrorError != nil {
+		t.Fatal("mirror repair failed", s.mirrorError)
 	}
 	if data, err := regularFile(persona); err != nil || string(data) != next.PersonaFiles["core.md"] {
 		t.Fatal("repair restored wrong persona", err)

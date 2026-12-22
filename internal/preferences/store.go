@@ -769,41 +769,6 @@ func checkDirectoryChain(root, dir string) error {
 	return nil
 }
 
-func (s *Store) rollback(id string) error {
-	if !generationIDPattern.MatchString(id) || strings.Contains(id, "..") {
-		return fmt.Errorf("invalid rollback generation id")
-	}
-	return s.withGenerationLock(func() error {
-		selected, err := s.loadGeneration(s.dataPath("generations", id), id)
-		if err != nil {
-			return err
-		}
-		previous, err := s.loadCurrent()
-		if err != nil {
-			return err
-		}
-		if err := s.swapCurrent(id); err != nil {
-			return err
-		}
-		s.mirrorError = s.refreshPersonaMirror(selected.PersonaFiles, previous)
-		return nil
-	})
-}
-
-func (s *Store) repairMirrors() error {
-	return s.withGenerationLock(func() error {
-		current, err := s.loadCurrent()
-		if err != nil {
-			return err
-		}
-		if current == nil {
-			return nil
-		}
-		s.mirrorError = s.refreshPersonaMirror(current.PersonaFiles, current)
-		return s.mirrorError
-	})
-}
-
 func atomicReplace(target string, content []byte) error {
 	temp, err := os.CreateTemp(filepath.Dir(target), ".pending-")
 	if err != nil {

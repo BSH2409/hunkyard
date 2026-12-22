@@ -62,14 +62,14 @@ func newTestSession(t *testing.T) *Session {
 
 func TestSession_FileByPath(t *testing.T) {
 	s := newTestSession(t)
-	f := s.FileByPath("plan.md")
+	f := s.fileByPathLocked("plan.md")
 	if f == nil {
 		t.Fatal("expected to find plan.md")
 	}
 	if f.FileType != "markdown" {
 		t.Errorf("FileType = %q, want markdown", f.FileType)
 	}
-	if s.FileByPath("nonexistent.txt") != nil {
+	if s.fileByPathLocked("nonexistent.txt") != nil {
 		t.Error("expected nil for nonexistent file")
 	}
 }
@@ -111,7 +111,7 @@ func TestSession_AddComment_NonexistentFile(t *testing.T) {
 func TestSession_UpdateComment(t *testing.T) {
 	s := newTestSession(t)
 	c, _ := s.AddComment("plan.md", 1, 1, "", "original", "", "")
-	updated, ok := s.UpdateComment("plan.md", c.ID, "updated body")
+	updated, ok, _ := s.UpdateCommentWithAnchor("plan.md", c.ID, "updated body", nil)
 	if !ok {
 		t.Fatal("UpdateComment failed")
 	}
@@ -122,7 +122,7 @@ func TestSession_UpdateComment(t *testing.T) {
 
 func TestSession_UpdateComment_NotFound(t *testing.T) {
 	s := newTestSession(t)
-	_, ok := s.UpdateComment("plan.md", "c999", "body")
+	_, ok, _ := s.UpdateCommentWithAnchor("plan.md", "c999", "body", nil)
 	if ok {
 		t.Error("expected update to fail for nonexistent comment")
 	}
@@ -657,9 +657,6 @@ func TestSession_SignalRoundComplete(t *testing.T) {
 	if s.GetPendingEdits() != 0 {
 		t.Errorf("pending edits = %d after round-complete", s.GetPendingEdits())
 	}
-	if s.GetLastRoundEdits() != 2 {
-		t.Errorf("last round edits = %d, want 2", s.GetLastRoundEdits())
-	}
 	// ReviewRound is NOT incremented by SignalRoundComplete — it is deferred
 	// to the watcher's handleRoundComplete* handler to prevent a race where
 	// GetSessionInfo could observe the new round before carry-forward completes.
@@ -682,7 +679,7 @@ func TestSession_ConcurrentAccess(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			c, _ := s.AddComment("plan.md", 1, 1, "", "concurrent", "", "")
-			s.UpdateComment("plan.md", c.ID, "updated")
+			s.UpdateCommentWithAnchor("plan.md", c.ID, "updated", nil)
 			s.GetComments("plan.md")
 			s.DeleteComment("plan.md", c.ID)
 		}()
@@ -1169,7 +1166,7 @@ func TestNewSessionFromGit_SubdirectoryCwd(t *testing.T) {
 	os.Chdir(filepath.Join(dir, "src"))
 	defer os.Chdir(origDir)
 
-	session, err := NewSessionFromGit(nil)
+	session, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1198,14 +1195,14 @@ func TestNewSessionFromGit_SubdirectoryCwd_UntrackedFiles(t *testing.T) {
 	// Create a subdirectory with an untracked file
 	writeFile(t, filepath.Join(dir, "src", "new.go"), "package main\n\nfunc New() {}\n")
 
-	// Also make a tracked change so NewSessionFromGit doesn't fail with "no changed files"
+	// Also make a tracked change so NewGitSession doesn't fail with "no changed files"
 	writeFile(t, filepath.Join(dir, "README.md"), "# Modified\n")
 
 	origDir, _ := os.Getwd()
 	os.Chdir(filepath.Join(dir, "src"))
 	defer os.Chdir(origDir)
 
-	session, err := NewSessionFromGit(nil)
+	session, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1229,7 +1226,7 @@ func TestNewSessionFromGit_SubdirectoryCwd_UntrackedFiles(t *testing.T) {
 }
 
 // TestNewSessionFromGit_BaseBranchParam verifies that setting defaultBranchOverride
-// causes NewSessionFromGit to diff against that branch instead of auto-detecting.
+// causes NewGitSession to diff against that branch instead of auto-detecting.
 func TestNewSessionFromGit_BaseBranchParam(t *testing.T) {
 	dir := initTestRepo(t)
 
@@ -1260,7 +1257,7 @@ func TestNewSessionFromGit_BaseBranchParam(t *testing.T) {
 	// Set the override — this is how resolveServerConfig() wires --base-branch
 	vcs.SetDefaultBranchOverride("base")
 
-	session, err := NewSessionFromGit(nil)
+	session, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1320,7 +1317,7 @@ func TestChangeBaseBranch(t *testing.T) {
 	gitT(t, dir, "commit", "-m", "feature commit")
 
 	// Create session with default base (main)
-	session, err := NewSessionFromGit(nil)
+	session, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1426,9 +1423,9 @@ func TestChangeBaseBranch_CommentsPreserved(t *testing.T) {
 	gitT(t, dir, "commit", "-m", "feature commit")
 
 	// Create session (base=main, so both prod.go and feature.go appear)
-	session, err := NewSessionFromGit(nil)
+	session, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
-		t.Fatalf("NewSessionFromGit: %v", err)
+		t.Fatalf("NewGitSession: %v", err)
 	}
 	// AddComment arms a 200ms debounced disk write. Drain it before t.TempDir's
 	// RemoveAll runs — on Windows the lingering write races cleanup and fails
@@ -1487,7 +1484,7 @@ func TestChangeBaseBranch_CommentsPreserved(t *testing.T) {
 	}
 
 	// prod.go should remain as an orphaned phantom with its comment.
-	prod := session.FileByPath("prod.go")
+	prod := session.fileByPathLocked("prod.go")
 	if prod == nil {
 		t.Fatal("prod.go should remain as an orphaned file when base is production")
 	}
@@ -1501,7 +1498,7 @@ func TestChangeBaseBranch_CommentsPreserved(t *testing.T) {
 	if len(prodComments) != 1 || prodComments[0].Body != "keep while orphaned" {
 		t.Fatalf("prod.go orphaned comments = %+v, want preserved comment", prodComments)
 	}
-	if gone := session.FileByPath("gone.go"); gone != nil {
+	if gone := session.fileByPathLocked("gone.go"); gone != nil {
 		t.Fatalf("gone.go should not have a phantom after its sole comment was deleted: %+v", gone)
 	}
 	if err := session.SyncWriteFiles(); err != nil {
@@ -1519,7 +1516,7 @@ func TestChangeBaseBranch_CommentsPreserved(t *testing.T) {
 		t.Error("gone.go deleted comment remained in review JSON")
 	}
 	session.restoreOrphanedComments()
-	if gone := session.FileByPath("gone.go"); gone != nil {
+	if gone := session.fileByPathLocked("gone.go"); gone != nil {
 		t.Fatalf("gone.go was restored after its deletion was persisted: %+v", gone)
 	}
 
@@ -1527,7 +1524,7 @@ func TestChangeBaseBranch_CommentsPreserved(t *testing.T) {
 	if err := session.ChangeBaseBranch("main"); err != nil {
 		t.Fatalf("ChangeBaseBranch(main): %v", err)
 	}
-	prod = session.FileByPath("prod.go")
+	prod = session.fileByPathLocked("prod.go")
 	if prod == nil {
 		t.Fatal("prod.go should reappear when base is main")
 	}
@@ -1608,7 +1605,7 @@ func TestChangeBaseBranch_RenameReattachesOldPathComments(t *testing.T) {
 	if err := s.ChangeBaseBranch("main"); err != nil {
 		t.Fatalf("ChangeBaseBranch(main): %v", err)
 	}
-	renamed := s.FileByPath("new.go")
+	renamed := s.fileByPathLocked("new.go")
 	if renamed == nil {
 		t.Fatal("new.go missing after base change")
 	}
@@ -1621,7 +1618,7 @@ func TestChangeBaseBranch_RenameReattachesOldPathComments(t *testing.T) {
 	if len(renamed.Comments) != 1 || renamed.Comments[0].ID != "c1" {
 		t.Fatalf("new.go comments = %+v, want old-path comment", renamed.Comments)
 	}
-	if old := s.FileByPath("old.go"); old != nil {
+	if old := s.fileByPathLocked("old.go"); old != nil {
 		t.Fatalf("old.go should not remain as a phantom: %+v", old)
 	}
 	data, err = os.ReadFile(ReviewPathsFor(s.hunkyardJSONPath()).Review)
@@ -2744,7 +2741,7 @@ func TestSession_EnsureFileEntry_NewFile(t *testing.T) {
 	}
 
 	// File not in session, should not be findable
-	if s.FileByPath("newfile.py") != nil {
+	if s.fileByPathLocked("newfile.py") != nil {
 		t.Fatal("file should not exist in session yet")
 	}
 
@@ -2755,7 +2752,7 @@ func TestSession_EnsureFileEntry_NewFile(t *testing.T) {
 	}
 
 	// Now it should be findable
-	f := s.FileByPath("newfile.py")
+	f := s.fileByPathLocked("newfile.py")
 	if f == nil {
 		t.Fatal("file not found after EnsureFileEntry")
 	}
@@ -3369,9 +3366,9 @@ func TestNewSessionFromGitLazyThreshold(t *testing.T) {
 	t.Setenv("HOME", dir)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 
-	s, err := NewSessionFromGit(nil)
+	s, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
-		t.Fatalf("NewSessionFromGit failed: %v", err)
+		t.Fatalf("NewGitSession failed: %v", err)
 	}
 
 	if len(s.Files) != 120 {
@@ -3427,9 +3424,9 @@ func TestNewSessionFromGitUnderThreshold(t *testing.T) {
 	os.Chdir(dir)
 	defer os.Chdir(origDir)
 
-	s, err := NewSessionFromGit(nil)
+	s, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
-		t.Fatalf("NewSessionFromGit failed: %v", err)
+		t.Fatalf("NewGitSession failed: %v", err)
 	}
 
 	for _, f := range s.Files {
@@ -3461,9 +3458,9 @@ func TestDeletedFileHasRemovedLineHunks(t *testing.T) {
 	os.Chdir(dir)
 	defer os.Chdir(origDir)
 
-	s, err := NewSessionFromGit(nil)
+	s, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
-		t.Fatalf("NewSessionFromGit failed: %v", err)
+		t.Fatalf("NewGitSession failed: %v", err)
 	}
 	removed := func(hunks []vcs.DiffHunk) []string {
 		var out []string
@@ -4480,151 +4477,46 @@ func TestExtractAnchor(t *testing.T) {
 	}
 }
 
-func TestFilterDeletedComments(t *testing.T) {
+func TestAdoptComments(t *testing.T) {
+	reply := func(id string) Reply { return Reply{ID: id, Body: id} }
+	mem := func() []Comment {
+		return []Comment{{ID: "c1", Body: "one", Replies: []Reply{reply("r1")}}, {ID: "c2", Body: "two"}}
+	}
 	tests := []struct {
-		name         string
-		memComments  []Comment
-		diskComments []Comment
-		wantChanged  bool
-		wantCount    int
+		name    string
+		disk    []Comment
+		changed bool
 	}{
-		{
-			name: "disk subset removes extras",
-			memComments: []Comment{
-				{ID: "c1", Body: "keep"},
-				{ID: "c2", Body: "remove"},
-				{ID: "c3", Body: "also remove"},
-			},
-			diskComments: []Comment{
-				{ID: "c1", Body: "keep"},
-			},
-			wantChanged: true,
-			wantCount:   1,
-		},
-		{
-			name: "matching comments no-op",
-			memComments: []Comment{
-				{ID: "c1", Body: "a"},
-				{ID: "c2", Body: "b"},
-			},
-			diskComments: []Comment{
-				{ID: "c1", Body: "a"},
-				{ID: "c2", Body: "b"},
-			},
-			wantChanged: false,
-			wantCount:   2,
-		},
-		{
-			name: "all deleted",
-			memComments: []Comment{
-				{ID: "c1", Body: "gone"},
-				{ID: "c2", Body: "also gone"},
-			},
-			diskComments: []Comment{},
-			wantChanged:  true,
-			wantCount:    0,
-		},
+		{"same comments", mem(), false},
+		{"reply added", []Comment{{ID: "c1", Body: "one", Replies: []Reply{reply("r1"), reply("r2")}}, {ID: "c2", Body: "two"}}, true},
+		{"reply deleted", []Comment{{ID: "c1", Body: "one"}, {ID: "c2", Body: "two"}}, true},
+		{"resolved", []Comment{{ID: "c1", Body: "one", Replies: []Reply{reply("r1")}, Resolved: true, ResolvedRound: 2}, {ID: "c2", Body: "two"}}, true},
+		{"body edited", []Comment{{ID: "c1", Body: "changed", Replies: []Reply{reply("r1")}}, {ID: "c2", Body: "two"}}, true},
+		{"comment deleted", []Comment{{ID: "c2", Body: "two"}}, true},
+		{"comment added", append(mem(), Comment{ID: "c3", Body: "three"}), true},
+		{"all deleted", nil, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := &FileEntry{
-				Comments: make([]Comment, len(tt.memComments)),
+			comments := mem()
+			if changed := adoptComments(&comments, tt.disk); changed != tt.changed {
+				t.Errorf("changed = %v, want %v", changed, tt.changed)
 			}
-			copy(f.Comments, tt.memComments)
-			changed := filterDeletedComments(f, tt.diskComments)
-			if changed != tt.wantChanged {
-				t.Errorf("changed = %v, want %v", changed, tt.wantChanged)
-			}
-			if len(f.Comments) != tt.wantCount {
-				t.Errorf("len(Comments) = %d, want %d", len(f.Comments), tt.wantCount)
+			if !reflect.DeepEqual(deepCopyComments(comments), deepCopyComments(tt.disk)) && len(comments)+len(tt.disk) > 0 {
+				t.Errorf("comments = %+v, want %+v", comments, tt.disk)
 			}
 		})
 	}
-}
-
-func TestMergeReviewCommentRepliesAndState(t *testing.T) {
-	t.Run("new reply added", func(t *testing.T) {
-		s := &Session{
-			reviewComments: []Comment{
-				{ID: "r1", Body: "original", Replies: []Reply{
-					{ID: "rep1", Body: "existing reply"},
-				}},
-			},
-			subscribers: make(map[chan SSEEvent]struct{}),
-		}
-		dc := Comment{
-			ID:   "r1",
-			Body: "original",
-			Replies: []Reply{
-				{ID: "rep1", Body: "existing reply"},
-				{ID: "rep2", Body: "new reply"},
-			},
-		}
-		changed := s.mergeReviewCommentRepliesAndState(dc)
-		if !changed {
-			t.Error("expected changed=true when new reply added")
-		}
-		if len(s.reviewComments[0].Replies) != 2 {
-			t.Fatalf("expected 2 replies, got %d", len(s.reviewComments[0].Replies))
-		}
-		if s.reviewComments[0].Replies[1].ID != "rep2" {
-			t.Errorf("expected new reply ID rep2, got %q", s.reviewComments[0].Replies[1].ID)
+	t.Run("a duplicate on disk is taken once", func(t *testing.T) {
+		var comments []Comment
+		if !adoptComments(&comments, []Comment{{ID: "c1"}, {ID: "c1"}}) || len(comments) != 1 {
+			t.Errorf("comments = %+v, want c1 once", comments)
 		}
 	})
-
-	t.Run("duplicate reply skipped", func(t *testing.T) {
-		s := &Session{
-			reviewComments: []Comment{
-				{ID: "r1", Body: "original", Replies: []Reply{
-					{ID: "rep1", Body: "reply"},
-				}},
-			},
-			subscribers: make(map[chan SSEEvent]struct{}),
-		}
-		dc := Comment{
-			ID:   "r1",
-			Body: "original",
-			Replies: []Reply{
-				{ID: "rep1", Body: "reply"},
-			},
-		}
-		changed := s.mergeReviewCommentRepliesAndState(dc)
-		if changed {
-			t.Error("expected changed=false for duplicate reply")
-		}
-		if len(s.reviewComments[0].Replies) != 1 {
-			t.Fatalf("expected 1 reply, got %d", len(s.reviewComments[0].Replies))
-		}
-	})
-
-	t.Run("resolved state propagated", func(t *testing.T) {
-		s := &Session{
-			reviewComments: []Comment{
-				{ID: "r1", Body: "original", Resolved: false},
-			},
-			subscribers: make(map[chan SSEEvent]struct{}),
-		}
-		dc := Comment{ID: "r1", Body: "original", Resolved: true}
-		changed := s.mergeReviewCommentRepliesAndState(dc)
-		if !changed {
-			t.Error("expected changed=true when resolved state differs")
-		}
-		if !s.reviewComments[0].Resolved {
-			t.Error("expected Resolved=true after merge")
-		}
-	})
-
-	t.Run("no matching comment returns false", func(t *testing.T) {
-		s := &Session{
-			reviewComments: []Comment{
-				{ID: "r1", Body: "original"},
-			},
-			subscribers: make(map[chan SSEEvent]struct{}),
-		}
-		dc := Comment{ID: "r999", Body: "nonexistent"}
-		changed := s.mergeReviewCommentRepliesAndState(dc)
-		if changed {
-			t.Error("expected changed=false for non-matching comment ID")
+	t.Run("order in memory stays", func(t *testing.T) {
+		comments := mem()
+		if adoptComments(&comments, []Comment{mem()[1], mem()[0]}) || comments[0].ID != "c1" {
+			t.Errorf("comments were reordered: %+v", comments)
 		}
 	})
 }
@@ -4696,7 +4588,7 @@ func TestCountHunkStats(t *testing.T) {
 	}
 }
 
-func TestHandleHunkyardJSONDeleted(t *testing.T) {
+func TestClearReviewData(t *testing.T) {
 	s := &Session{
 		Files: []*FileEntry{
 			{
@@ -4717,9 +4609,9 @@ func TestHandleHunkyardJSONDeleted(t *testing.T) {
 		roundComplete:     make(chan struct{}, 1),
 	}
 
-	result := s.handleHunkyardJSONDeleted()
+	result := s.clearReviewData(s.lastHunkyardJSONMtime)
 	if !result {
-		t.Error("handleHunkyardJSONDeleted should always return true")
+		t.Error("clearReviewData should report that it cleared the review")
 	}
 
 	for _, f := range s.Files {
@@ -4735,19 +4627,19 @@ func TestHandleHunkyardJSONDeleted(t *testing.T) {
 	}
 }
 
-// TestHandleHunkyardJSONDeleted_ResetsReviewRound: when the review file is wiped
+// TestClearReviewData_ResetsReviewRound: when the review file is wiped
 // out from under a long-lived daemon (`hunkyard cleanup`, manual `rm`), the next
 // pin authored against a fresh review must land on round
 // 1 — not on whatever round the daemon's in-memory state still remembered.
-func TestHandleHunkyardJSONDeleted_ResetsReviewRound(t *testing.T) {
+func TestClearReviewData_ResetsReviewRound(t *testing.T) {
 	s := &Session{
 		Files:         []*FileEntry{{Path: "/", Comments: []Comment{{ID: "c1"}}}},
 		ReviewRound:   3,
 		subscribers:   make(map[chan SSEEvent]struct{}),
 		roundComplete: make(chan struct{}, 1),
 	}
-	if !s.handleHunkyardJSONDeleted() {
-		t.Fatal("handleHunkyardJSONDeleted should return true")
+	if !s.clearReviewData(s.lastHunkyardJSONMtime) {
+		t.Fatal("clearReviewData should report that it cleared the review")
 	}
 	if s.ReviewRound != 1 {
 		t.Errorf("ReviewRound = %d after disk wipe, want 1", s.ReviewRound)
@@ -5063,44 +4955,6 @@ func TestGetSessionInfoScoped_GitScopeNoVCS(t *testing.T) {
 	}
 }
 
-// --- emitRoundStatus tests ---
-
-func TestEmitRoundStatus_NilStatus(t *testing.T) {
-	s := &Session{
-		status:      nil,
-		subscribers: make(map[chan SSEEvent]struct{}),
-		Files:       []*FileEntry{},
-	}
-	// Should be a no-op, not panic.
-	s.emitRoundStatus(5)
-}
-
-func TestEmitRoundStatus_WithStatus(t *testing.T) {
-	var buf strings.Builder
-	s := &Session{
-		status:      &Status{w: &buf, color: false},
-		ReviewRound: 2,
-		subscribers: make(map[chan SSEEvent]struct{}),
-		Files: []*FileEntry{
-			{
-				Path: "plan.md",
-				PreviousComments: []Comment{
-					{ID: "c1", Resolved: true},
-					{ID: "c2", Resolved: false},
-					{ID: "c3", Resolved: false},
-				},
-			},
-		},
-	}
-
-	s.emitRoundStatus(3)
-
-	output := buf.String()
-	if output == "" {
-		t.Error("expected status output, got empty")
-	}
-}
-
 // --- Shutdown tests ---
 
 func TestShutdown(t *testing.T) {
@@ -5149,179 +5003,6 @@ func TestBrowserConnectDisconnect(t *testing.T) {
 		t.Error("double disconnect should still show no clients")
 	}
 }
-
-// --- mergeReviewCommentsFromDisk tests ---
-
-func TestMergeReviewCommentsFromDisk_AddNew(t *testing.T) {
-	s := &Session{
-		reviewComments: []Comment{
-			{ID: "r1", Body: "existing"},
-		},
-		subscribers: make(map[chan SSEEvent]struct{}),
-	}
-
-	diskComments := []Comment{
-		{ID: "r1", Body: "existing"},
-		{ID: "r2", Body: "new from disk"},
-	}
-
-	changed := s.mergeReviewCommentsFromDisk(diskComments)
-	if !changed {
-		t.Error("expected changed=true when adding new comment")
-	}
-	if len(s.reviewComments) != 2 {
-		t.Errorf("expected 2 comments, got %d", len(s.reviewComments))
-	}
-}
-
-func TestMergeReviewCommentsFromDisk_RemoveDeleted(t *testing.T) {
-	s := &Session{
-		reviewComments: []Comment{
-			{ID: "r1", Body: "keep"},
-			{ID: "r2", Body: "will be deleted"},
-		},
-		subscribers: make(map[chan SSEEvent]struct{}),
-	}
-
-	// Disk only has r1 — r2 was deleted externally.
-	diskComments := []Comment{
-		{ID: "r1", Body: "keep"},
-	}
-
-	changed := s.mergeReviewCommentsFromDisk(diskComments)
-	if !changed {
-		t.Error("expected changed=true when removing deleted comment")
-	}
-	if len(s.reviewComments) != 1 {
-		t.Errorf("expected 1 comment, got %d", len(s.reviewComments))
-	}
-	if s.reviewComments[0].ID != "r1" {
-		t.Errorf("expected r1, got %s", s.reviewComments[0].ID)
-	}
-}
-
-func TestMergeReviewCommentsFromDisk_NoChange(t *testing.T) {
-	s := &Session{
-		reviewComments: []Comment{
-			{ID: "r1", Body: "same"},
-		},
-		subscribers: make(map[chan SSEEvent]struct{}),
-	}
-
-	diskComments := []Comment{
-		{ID: "r1", Body: "same"},
-	}
-
-	changed := s.mergeReviewCommentsFromDisk(diskComments)
-	if changed {
-		t.Error("expected changed=false when nothing changed")
-	}
-}
-
-func TestMergeReviewCommentsFromDisk_ResolvedStateSync(t *testing.T) {
-	s := &Session{
-		reviewComments: []Comment{
-			{ID: "r1", Body: "note", Resolved: false},
-		},
-		subscribers: make(map[chan SSEEvent]struct{}),
-	}
-
-	diskComments := []Comment{
-		{ID: "r1", Body: "note", Resolved: true},
-	}
-
-	changed := s.mergeReviewCommentsFromDisk(diskComments)
-	if !changed {
-		t.Error("expected changed=true when resolved state changes")
-	}
-	if !s.reviewComments[0].Resolved {
-		t.Error("expected resolved=true after merge")
-	}
-}
-
-func TestMergeReviewCommentsFromDisk_NewReplies(t *testing.T) {
-	s := &Session{
-		reviewComments: []Comment{
-			{ID: "r1", Body: "note", Replies: []Reply{{ID: "rp1", Body: "existing reply"}}},
-		},
-		subscribers: make(map[chan SSEEvent]struct{}),
-	}
-
-	diskComments := []Comment{
-		{ID: "r1", Body: "note", Replies: []Reply{
-			{ID: "rp1", Body: "existing reply"},
-			{ID: "rp2", Body: "new reply from disk"},
-		}},
-	}
-
-	changed := s.mergeReviewCommentsFromDisk(diskComments)
-	if !changed {
-		t.Error("expected changed=true when new replies added")
-	}
-	if len(s.reviewComments[0].Replies) != 2 {
-		t.Errorf("expected 2 replies, got %d", len(s.reviewComments[0].Replies))
-	}
-}
-
-func TestMergeReviewCommentsFromDisk_DedupesDuplicateDiskIDs(t *testing.T) {
-	s := &Session{
-		reviewComments: []Comment{},
-		subscribers:    make(map[chan SSEEvent]struct{}),
-	}
-
-	diskComments := []Comment{
-		{ID: "r1", Body: "from disk"},
-		{ID: "r1", Body: "from disk duplicate"},
-	}
-
-	changed := s.mergeReviewCommentsFromDisk(diskComments)
-	if !changed {
-		t.Error("expected changed=true when adding new comment")
-	}
-	if len(s.reviewComments) != 1 {
-		t.Fatalf("expected 1 comment after dedupe, got %d", len(s.reviewComments))
-	}
-	if s.reviewComments[0].ID != "r1" {
-		t.Errorf("expected r1, got %s", s.reviewComments[0].ID)
-	}
-}
-
-// --- filterDeletedReviewComments tests ---
-
-func TestFilterDeletedReviewComments_NoneDeleted(t *testing.T) {
-	s := &Session{
-		reviewComments: []Comment{
-			{ID: "r1"}, {ID: "r2"},
-		},
-	}
-	diskComments := []Comment{
-		{ID: "r1"}, {ID: "r2"},
-	}
-	changed := s.filterDeletedReviewComments(diskComments)
-	if changed {
-		t.Error("expected no change when all comments exist on disk")
-	}
-}
-
-func TestFilterDeletedReviewComments_SomeDeleted(t *testing.T) {
-	s := &Session{
-		reviewComments: []Comment{
-			{ID: "r1"}, {ID: "r2"}, {ID: "r3"},
-		},
-	}
-	diskComments := []Comment{
-		{ID: "r1"}, {ID: "r3"},
-	}
-	changed := s.filterDeletedReviewComments(diskComments)
-	if !changed {
-		t.Error("expected change when comment deleted from disk")
-	}
-	if len(s.reviewComments) != 2 {
-		t.Errorf("expected 2 comments, got %d", len(s.reviewComments))
-	}
-}
-
-// --- computeScopedDiffHunks tests ---
 
 func TestComputeScopedDiffHunks_UntrackedFile(t *testing.T) {
 	hunks := computeScopedDiffHunks("test.go", "unstaged", "", "untracked", "", "package main\n", "", "", nil, false)

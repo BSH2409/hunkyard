@@ -26,8 +26,6 @@
   //   utils          — window.hunkyard.liveUtils (groupCommentsByRoute)
   //   shared         — window.hunkyard.shared (settings, indicators)
   //   refreshPanel   — () => void
-  //   (resize math/DOM wiring now lives in shared.installSidebarResize, so
-  //    panelHelpers is no longer required here)
   function create(deps) {
     deps = deps || {};
     var state = deps.state;
@@ -820,7 +818,6 @@
       // Render functions
       renderCommentsPanel: renderCommentsPanel,
       readThread: readThread,
-      applyExpandAllToRenderedCards: applyExpandAllToRenderedCards,
       applyCommentsPanelOpen: applyCommentsPanelOpen,
       updateUnresolvedBadge: updateUnresolvedBadge,
       // Installers

@@ -350,7 +350,6 @@ func TestHandleRoundCompleteGit_AdvancesRoundAndRefreshes(t *testing.T) {
 	}
 	s := newWatchSession(t, v)
 	s.ReviewRound = 3
-	s.lastRoundEdits = 4
 	if err := os.WriteFile(filepath.Join(s.RepoRoot, "x.go"), []byte("xxx"), 0o644); err != nil {
 		t.Fatal(err)
 	}

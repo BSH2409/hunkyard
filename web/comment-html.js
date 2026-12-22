@@ -40,7 +40,7 @@
   // language-* survives so fenced code can be highlighted after sanitize
   // (hunkyard-code-highlight.js upgrades the mounted block); math-inline and
   // math-display placeholders are rendered by hunkyard-math.js the same way.
-  var SAFE_CLASS = /^(?:language-[\w-]+|file-ref|comment-ref|comment-ref-code|suggestion(?:-[\w-]+)+|diff-word-(?:del|add)|task-list-item(?:-checkbox|-label)?|contains-task-list|markdown-alert(?:-(?:note|tip|important|warning|caution|title))?|math-(?:inline|display|block))$/;
+  var SAFE_CLASS = /^(?:language-[\w-]+|comment-ref|comment-ref-code|suggestion-[\w-]+|diff-word-(?:del|add)|task-list-item(?:-checkbox|-label)?|contains-task-list|markdown-alert(?:-(?:note|tip|important|warning|caution|title))?|math-(?:inline|display|block))$/;
   var SAFE_COMMENT_REF = /^(?:c|r|rp)_[a-f0-9]{6,}$/;
   var SAFE_URL = /^(?:(?:https?|mailto):|(?:\/|\.{1,2}\/|#))/i;
 

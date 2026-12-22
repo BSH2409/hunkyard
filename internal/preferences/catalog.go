@@ -182,20 +182,6 @@ func contextFromMap(value any) *NeighboringContext {
 	return sanitizeContext(NeighboringContext{Source: source, PreviousUserRequest: previous, AgentResponse: agent})
 }
 
-func (c *catalog) confirm(id string, observation map[string]any) (rule, error) {
-	next, err := c.findRule(id)
-	if err != nil {
-		return nil, err
-	}
-	if err := addObservation(next, observation, false, c.store.config.Clock()); err != nil {
-		return nil, err
-	}
-	if err := recomputeRule(next, c.store.config.Clock()); err != nil {
-		return nil, err
-	}
-	return c.replaceRule(next)
-}
-
 func (c *catalog) retire(id string) (rule, error) {
 	next, err := c.findRule(id)
 	if err != nil {

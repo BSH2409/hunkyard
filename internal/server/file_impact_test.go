@@ -16,7 +16,7 @@ func TestFileImpactEndpoint(t *testing.T) {
 	writeGitFile(t, filepath.Join(dir, "routes.go"), "package a\n\nvar r = ServeLogin\n")
 	gitCommit(t, dir, "add", ".")
 	gitCommit(t, dir, "commit", "-m", "impact")
-	sess := &Session{Mode: "git", RepoRoot: dir, VCS: &GitVCS{}, Files: []*FileEntry{{Path: "api.go", Status: "modified", FileType: "code",
+	sess := &Session{Mode: "git", RepoRoot: dir, VCS: &vcs.GitVCS{}, Files: []*FileEntry{{Path: "api.go", Status: "modified", FileType: "code",
 		DiffHunks: []vcs.DiffHunk{{Lines: []vcs.DiffLine{{Type: "add", Content: "func ServeLogin() {}", NewNum: 3}}}}}}}
 	sess.InitTestChannels()
 	s, err := NewServer(sess, frontendFS, "", "test", 0, "")

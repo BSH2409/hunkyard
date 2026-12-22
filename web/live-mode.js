@@ -127,7 +127,6 @@
     var live = document.getElementById('hunkyardLiveAnnouncer');
     if (live) live.textContent = msg;
   }
-  state.announce = announce;
 
   function pinShortcutBinding() {
     var shortcuts = window.hunkyard && window.hunkyard.shortcuts;
@@ -387,7 +386,6 @@
     // Cache references.
     els.viewportToggle = document.getElementById('liveViewportToggle');
     els.modeToggle = document.getElementById('liveModeToggle');
-    els.routeChip = document.getElementById('liveRouteChip');
     els.routeName = document.getElementById('liveRouteName');
     els.round = document.getElementById('liveRoundCounter');
     els.pane = document.getElementById('hunkyardLivePane');
@@ -499,12 +497,6 @@
     if (!custom || width.valueAsNumber === w) width.removeAttribute('aria-invalid');
     // Silent reflow (strip show/hide) skips the screen-reader announce.
     if (!(opts && opts.silent)) announce('Viewport: ' + vp.label);
-    // Tell agent the viewport changed; gate request-resolution on
-    // viewport-applied ack.
-    if (state.resolutionGate) state.resolutionGate.beginViewportChange();
-    if (state.postToAgent && w > 0 && h > 0) {
-      state.postToAgent({ type: 'set-viewport', width: w, height: h });
-    }
   }
 
   // Fit subtracts visible context-strip height; ResizeObserver only watches
@@ -968,7 +960,6 @@
   // create a controller bound to local state/els here, then register its
   // installers and refresh hooks.
   // ============================================================
-  var panelHelpers = (window.hunkyard && window.hunkyard.live && window.hunkyard.live.panel) || null;
   var panelRenderMod = (window.hunkyard && window.hunkyard.live && window.hunkyard.live.panelRender) || null;
   var panelCtl = panelRenderMod && panelRenderMod.create({
     state: state,
@@ -976,7 +967,6 @@
     utils: utils,
     shared: shared,
     refreshPanel: refreshPanel,
-    panelHelpers: panelHelpers,
     onPanelToggled: onCommentsPanelToggled,
     isEditingTargets: function (id) { return !!targetEdit && targetEdit.pinId === id; },
     mountTargetEditor: mountTargetEditor,
@@ -1578,8 +1568,7 @@
   // `deleteReply` (app.js: renderReplyList wires these directly on each
   // reply's edit/delete buttons). Live-mode renders the same chrome via
   // makeReplyListBuilder (see live-mode.row.js: .hunkyard-live-reply-edit /
-  // .hunkyard-live-reply-delete) but the click wiring lived nowhere — replies
-  // appeared editable but nothing happened on click.
+  // .hunkyard-live-reply-delete).
   //
   // Endpoints are mode-agnostic:
   //   PUT    /api/comment/{id}/replies/{rid}?path=<pathname>
@@ -2090,7 +2079,6 @@
   state.currentRound = state.currentRound || 1;
   state.openPin = state.openPin || null;
   state.pendingByPath = state.pendingByPath || {};
-  state.pendingResolutionPaths = state.pendingResolutionPaths || null;
   state.liveFilter = state.liveFilter || 'all';
   state.liveExpandAll = !!state.liveExpandAll;
   state.userActedThisRound = !!state.userActedThisRound;
@@ -2726,10 +2714,6 @@
   function optimisticInsertComment(pathname, comment) {
     if (!comment || !comment.id) return;
     var c = Object.assign({}, comment, { path: pathname });
-    // Stamp the round the pin was created in. Drift PUTs were removed,
-    // but the stamp is still consulted by round-resolve bookkeeping so
-    // freshly created pins aren't double-counted on route-change scans.
-    c._createdInRound = state.currentRound || 1;
     state.comments = state.comments || [];
     state.comments.unshift(c);
     state.userActedThisRound = true;
@@ -2742,10 +2726,6 @@
       var out = (list || []).map(function (c) {
         c.file_path = pathname;
         c.path = (c.dom_anchor && c.dom_anchor.pathname) || pathname;
-        // Same _createdInRound stamping as loadAllComments — see comment
-        // there. refreshCommentsForRoute fires immediately after a pin POST
-        // (saveComposer) and would otherwise wipe the optimistic stamp.
-        c._createdInRound = c.review_round || state.currentRound || 1;
         return c;
       });
       window.hunkyard.live.commentsLoader.carryOpenForms(state.comments, out);
@@ -3131,55 +3111,6 @@
     }
     pushPinsToAgent();
     focusPendingPinForCurrentRoute();
-
-    // Register as the active ContentRenderer so chrome modules (comment
-    // list click-to-scroll, deeplinks) can interact with the live iframe
-    // through the unified renderer interface.
-    if (window.hunkyard && window.hunkyard.renderer) {
-      window.hunkyard.renderer.register({
-        scrollToAnchor: function (anchor) {
-          if (anchor.type !== 'dom') return Promise.resolve();
-          // Use keep-highlight which causes the agent to find and scroll
-          // the element into view. Resolve after a timeout since the agent
-          // does not ack scroll completion.
-          return new Promise(function (resolve) {
-            try {
-              postToAgent({ type: 'keep-highlight', selector: anchor.selector, scroll: true });
-            } catch (_) { /* noop */ }
-            setTimeout(resolve, 500);
-          });
-        },
-
-        highlightAnchor: function (anchor) {
-          if (anchor.type !== 'dom') return Promise.resolve();
-          try {
-            postToAgent({ type: 'keep-highlight', selector: anchor.selector });
-          } catch (_) { /* noop */ }
-          return Promise.resolve();
-        },
-
-        clearHighlight: function () {
-          try {
-            postToAgent({ type: 'clear-highlight' });
-          } catch (_) { /* noop */ }
-        },
-
-        onAnnotationIntent: function () {
-          // Live mode's pin flow IS the annotation intent. The pin
-          // composer UX is already built and triggered by the agent's
-          // selection message — no additional wiring needed here.
-          return function () {};
-        },
-
-        getMode: function () {
-          return 'live';
-        },
-
-        getAnchorType: function () {
-          return 'dom';
-        },
-      });
-    }
   }
   function handleAgentError(e) {
     // Screenshot capture is best-effort. Real-world pages frequently use CSS
@@ -3258,26 +3189,16 @@
   }
 
   // ============================================================
-  // Pins, resolution gate, re-anchor flow.
+  // Pins, re-anchor flow.
   // ============================================================
-  var pinStateAPI = window.hunkyard && window.hunkyard.live && window.hunkyard.live.pinState;
   var pinFilterAPI = window.hunkyard && window.hunkyard.live && window.hunkyard.live.pinFilter;
   var threadScrollAPI = window.hunkyard && window.hunkyard.live && window.hunkyard.live.threadScroll;
   var reanchorClickAPI = window.hunkyard && window.hunkyard.live && window.hunkyard.live.reanchorClick;
   var reanchorPutAPI = window.hunkyard && window.hunkyard.live && window.hunkyard.live.reanchorPut;
-  var resolutionGateAPI = window.hunkyard && window.hunkyard.live && window.hunkyard.live.resolutionGate;
 
-  state.pinState = pinStateAPI && pinStateAPI.PinState ? new pinStateAPI.PinState() : null;
   state.reanchorPending = null;
   state.reanchorBtn = null;
   state.reanchorTimeoutId = null;
-
-  function fireRequestResolution() {
-    if (state.agentReady) postToAgent({ type: 'request-resolution' });
-  }
-  state.resolutionGate = resolutionGateAPI && resolutionGateAPI.ResolutionGate
-    ? new resolutionGateAPI.ResolutionGate(fireRequestResolution)
-    : null;
 
   function currentPathname() {
     return state.currentRoute || '/';
@@ -3302,12 +3223,10 @@
     });
     var pins = pinFilterAPI.filterPinsForPath(all, currentPathname(), state.currentRouteVariant);
     postToAgent({ type: 'set-pins', pins: pins, markers_hidden: !!state.markersHidden });
-    if (state.pinState) state.pinState.setComments(state.comments || []);
   }
 
   function handlePinResolutionResult(msg) {
     var prev = lookupPin && lookupPin(msg && msg.pin_id);
-    if (state.pinState) state.pinState.applyResolution(msg);
     // Every resolution reports; reportPinStatus skips what the server has.
     if (prev) reportPinStatus(prev, msg);
     if (prev) {
@@ -3352,16 +3271,6 @@
       try { console.warn('[live-mode] pin status not saved:', err && err.message); } catch (_) {}
     } finally {
       pin._statusInFlight = false;
-    }
-  }
-
-  function handleViewportApplied(_msg) {
-    if (state.resolutionGate) state.resolutionGate.onViewportApplied();
-    state.viewportInFlight = false;
-    if (state.pendingResolutionPaths && state.pendingResolutionPaths.size) {
-      var paths = Array.from(state.pendingResolutionPaths);
-      state.pendingResolutionPaths.clear();
-      paths.forEach(function (p) { scheduleResolutionForPath(p); });
     }
   }
 
@@ -3435,10 +3344,19 @@
     var lines = dialog.querySelector('ol');
     var request;
     dialog.querySelector('header button').addEventListener('click', function () { dialog.close(); });
-    dialog.addEventListener('close', function () { request.abort(); });
+    var opener;
+    dialog.addEventListener('close', function () {
+      request.abort();
+      // The card may have been redrawn while the dialog was open.
+      var button = opener.isConnected ? opener : Array.from(document.querySelectorAll('.hunkyard-live-view-source')).find(function (other) {
+        return other.dataset.pinId === opener.dataset.pinId && other.dataset.targetId === opener.dataset.targetId;
+      });
+      if (button) button.focus();
+    });
     document.addEventListener('click', async function (event) {
       var button = event.target.closest && event.target.closest('.hunkyard-live-view-source');
       if (!button || dialog.open) return;
+      opener = button;
       var query = new URLSearchParams({ path: button.dataset.pathname, target: button.dataset.targetId });
       var controller = new AbortController();
       request = controller;
@@ -3616,7 +3534,6 @@
       onRouteChange: handleRouteChange,
       onPinClicked: handlePinClicked,
       onPinResolutionResult: handlePinResolutionResult,
-      onViewportApplied: handleViewportApplied,
       onHoveredAncestorLevel: function (level) {
         if (state.menuController && typeof state.menuController.setHoveredLevel === 'function') {
           state.menuController.setHoveredLevel(level);
@@ -3741,12 +3658,6 @@
     var pinsHere = pinFilterAPI.filterPinsForPath(pinsByRoute()[path] || [], path, state.currentRouteVariant);
     var ids = rr.pinsToResolveAtRoundStart(pinsHere, path);
     if (!ids.length) return;
-    if (state.viewportInFlight) {
-      if (!state.pendingResolutionPaths) state.pendingResolutionPaths = new Set();
-      state.pendingResolutionPaths.add(path);
-      state.resolutionCache[path] = 'queued-on-viewport';
-      return;
-    }
     postToAgent({ type: 'request-resolution' });
     state.resolutionCache[path] = 'in-flight';
     state.pendingByPath[path] = ids.length;
@@ -4007,7 +3918,6 @@
     tip.id = 'hunkyard-live-round-tooltip';
     btn.setAttribute('aria-describedby', tip.id);
     document.body.appendChild(tip);
-    state.roundTooltipEl = tip;
 
     function show() {
       var allPins = (state.comments || []).filter(function (c) { return c && c.dom_anchor; });

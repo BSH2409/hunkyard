@@ -118,8 +118,8 @@ func TestRestoreReplyNeedsItsComment(t *testing.T) {
 func TestResetsForgetDeletedComments(t *testing.T) {
 	for name, reset := range map[string]func(*Session){
 		"clear all":      (*Session).ClearAllComments,
-		"round complete": (*Session).SignalRoundComplete,
-		"review removed": (*Session).clearAllCommentData,
+		"round complete": func(s *Session) { _ = s.SignalRoundComplete() },
+		"review removed": func(s *Session) { s.clearReviewData(s.lastHunkyardJSONMtime) },
 		"shutdown":       (*Session).ForgetDeletedComments,
 	} {
 		s, added := restoreSession(t)

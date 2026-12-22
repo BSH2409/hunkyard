@@ -410,7 +410,6 @@
       case C2A.REQUEST_RESOLUTION: resolveAllPins(); break;
       case C2A.RELOAD_PAGE: window.location.reload(); break;
       case C2A.ENTER_REANCHOR_MODE: onEnterReanchor(msg.pin_id); break;
-      case C2A.SET_VIEWPORT: onSetViewport(msg.width, msg.height); break;
       case C2A.FLASH_MARKER: onFlashMarker(msg.pin_id); break;
       case C2A.CANCEL_REANCHOR: onCancelReanchor(); break;
       case C2A.SET_MARKER_TABINDEX: onSetMarkerTabindex(msg.value); break;
@@ -566,18 +565,6 @@
       attachHoverListeners();
       attachClickCapture();
     }
-  }
-
-  function onSetViewport(_w, _h) {
-    // Iframe is resized externally by chrome; ack on the next animation frame
-    // when window.innerWidth/Height reflect the new size.
-    requestAnimationFrame(function () {
-      postToParent({
-        type: A2C.VIEWPORT_APPLIED,
-        width: window.innerWidth,
-        height: window.innerHeight,
-      });
-    });
   }
 
   // ---------- Mode state ----------

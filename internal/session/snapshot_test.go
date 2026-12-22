@@ -115,7 +115,7 @@ func TestSnapshotPreservesPartialStaging(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := repositoryInventory(t, root)
-	s, err := NewSessionFromGit(nil)
+	s, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestSnapshotNoRepositoryWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := repositoryInventory(t, root)
-	s, err := NewSessionFromGit(nil)
+	s, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +262,7 @@ func TestRealSessionsPreserveBinaryChanges(t *testing.T) {
 			}
 		}
 	}
-	s, err := NewSessionFromGit(nil)
+	s, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +289,7 @@ func TestCommitRangeRemainsAvailableWithGitFilters(t *testing.T) {
 	gitT(t, root, "add", "README.md")
 	gitT(t, root, "commit", "-m", "range change")
 	writeFile(t, filepath.Join(root, ".gitattributes"), "README.md filter=lfs\n")
-	if _, err := NewSessionFromGit(nil); err == nil {
+	if _, err := NewGitSession(&vcs.GitVCS{}, nil); err == nil {
 		t.Fatal("dirty filtered comparison accepted")
 	}
 	if _, err := NewSessionFromFiles([]string{"README.md"}, nil); err == nil {

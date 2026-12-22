@@ -301,9 +301,17 @@ test('opens mapped source and preserves the pin when its mapping disappears', as
     await expect(source.locator('[aria-current="location"]')).toBeInViewport();
     await expect(source.getByRole('button', { name: 'Close' })).toBeFocused();
     await expect(source).toBeInViewport({ ratio: 1 });
+
+    // A reply redraws the card, and with it the button that opened the dialog.
+    const id = await card.getAttribute('data-id');
+    const replies = `/api/comment/${id}/replies`;
+    const reply = await api.post(replies + '?path=%2Fpreview-content', { data: { body: 'Looking at it.' } });
+    await expect(reply).toBeOK();
+    await expect(card).toContainText('Looking at it.');
     await page.keyboard.press('Escape');
     await expect(source).toBeHidden();
     await expect(action).toBeFocused();
+    await expect(await api.delete(`${replies}/${(await reply.json()).id}?path=%2Fpreview-content`)).toBeOK();
 
     const response = await publishFixtureReview(api);
     await expect(response).toBeOK();

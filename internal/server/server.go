@@ -42,10 +42,10 @@ import (
 // so tests can shrink it. 30s comfortably under the server's 60s IdleTimeout.
 var sseHeartbeatInterval = 30 * time.Second
 
-// agentScriptFiles lists the JS files injected into live/preview iframes.
-// Used by server.go (route registration), preview.go (relative script tags),
-// and proxy.go (absolute script tags). Order matters: protocol first, then
-// helpers, then the main agent entry point last.
+// AgentScriptFiles lists the JS files injected into live/preview iframes.
+// Used by server.go (route registration), preview_handlers.go (relative script
+// tags), and live/proxy.go (absolute script tags). Order matters: protocol
+// first, then helpers, then the main agent entry point last.
 var AgentScriptFiles = []string{
 	"agent-protocol.js",
 	"agent-anchor-utils.js",
@@ -83,12 +83,10 @@ type Server struct {
 	staleIntegrations   []StaleIntegration
 	missingIntegrations []string
 	port                int
-	status              *Status
 	initErr             atomic.Pointer[error]
 	projectDir          string
 	homeDir             string
 	cfg                 Config
-	configConfigured    bool
 	reviewPath          string
 	// inFlight counts requests being served, excluding the event stream and
 	// the feedback waits (longLivedRequest); a review never pauses with one
@@ -107,7 +105,6 @@ type Server struct {
 	approvalClean       atomic.Bool
 	lastOwnerRequest    atomic.Int64
 	closedAfterApproval atomic.Bool
-	cliArgs             []string     // positional file args; flags (--pr, --range, etc.) are not preserved
 	prList              *PRListCache // 60s cache for picker "Other PRs"
 
 	// listenHost is the host the server is bound to (e.g. "127.0.0.1" or
@@ -184,9 +181,6 @@ func NewServer(session *Session, frontendFS embed.FS, author string, currentVers
 	}
 	mux.HandleFunc("/agent-marker.css", s.serveEmbeddedCSS("agent-marker.css"))
 	mux.HandleFunc("/live-mode-pin-filter.js", s.serveEmbeddedJS("live-mode-pin-filter.js"))
-	mux.HandleFunc("/live-mode-resolution-gate.js", s.serveEmbeddedJS("live-mode-resolution-gate.js"))
-	mux.HandleFunc("/live-mode-drift-tray.js", s.serveEmbeddedJS("live-mode-drift-tray.js"))
-	mux.HandleFunc("/live-mode-pin-state.js", s.serveEmbeddedJS("live-mode-pin-state.js"))
 	mux.HandleFunc("/live-mode-thread-scroll.js", s.serveEmbeddedJS("live-mode-thread-scroll.js"))
 	mux.HandleFunc("/live-mode-reanchor-click.js", s.serveEmbeddedJS("live-mode-reanchor-click.js"))
 	mux.HandleFunc("/live-mode-reanchor-put.js", s.serveEmbeddedJS("live-mode-reanchor-put.js"))
@@ -278,11 +272,6 @@ func (s *Server) SetListenHost(host string) {
 // if the server is bound to loopback — needed for tailscale serve and similar proxies.
 func (s *Server) SetPublicURL(publicURL string) {
 	s.publicURLHost = config.PublicURLHost(publicURL)
-}
-
-// isLoopbackHost reports whether host (no port) is a loopback address.
-func isLoopbackHost(host string) bool {
-	return config.IsLoopbackHost(host)
 }
 
 // hostAllowed returns true if the request is allowed to proceed: the DNS-
@@ -490,14 +479,14 @@ func (s *Server) WaitBackground(timeout time.Duration) bool {
 // Uses atomic.Pointer to ensure the session pointer is visible to all goroutines
 // immediately after store, which is critical on weakly-ordered architectures (ARM64).
 //
-// Also flips the session's sessionStarted flag so Session.review.LoadHunkyardJSON can
-// enforce its pre-SetSession-only lock contract (see plan v4 §Lock discipline).
+// Also flips the session's sessionStarted flag so Session.loadHunkyardJSON can
+// enforce its pre-SetSession-only lock contract.
 //
 // Ordering matters: sessionStarted MUST be stored BEFORE the session pointer
 // is published. After s.session.Store, withReady (and any goroutine that
 // observes the session pointer) can call session methods immediately. If
 // sessionStarted were still 0 at that moment, a code path that reaches
-// review.LoadHunkyardJSON would falsely believe it's pre-SetSession and skip the guard.
+// loadHunkyardJSON would falsely believe it's pre-SetSession and skip the guard.
 func (s *Server) SetSession(session *Session) {
 	if session != nil {
 		session.MarkSessionStarted()
@@ -674,7 +663,7 @@ func (s *Server) addIntegrationStatus(resp map[string]interface{}) {
 //   - (0, false, false): invalid — the function has already written a 400
 //     response and the caller MUST return without writing further.
 //
-// All four round-aware endpoints (/api/session, /api/file, /api/file/diff,
+// The round-aware endpoints (/api/session, /api/file, /api/file/diff,
 // /api/file/comments, /api/comments) go through this helper so the contract
 // stays uniform: a malformed value (e.g. "abc", "-1", "0") always yields 400.
 func parseRoundParam(w http.ResponseWriter, r *http.Request) (round int, ok bool, valid bool) {
@@ -1918,7 +1907,10 @@ func (s *Server) handleRoundComplete(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	comments := commentsForTelemetry(sess) // the round just reviewed; signalling clears it
-	sess.SignalRoundComplete()
+	if err := sess.SignalRoundComplete(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	s.recordReviewCounting(sess, "round_ready", false, comments)
 	writeJSON(w, map[string]string{"status": "ok"})
 }
@@ -1974,7 +1966,6 @@ func (s *Server) handleFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	newComments := sess.NewCommentCount()
 	unresolvedComments := sess.UnresolvedCommentCount()
 	stats := s.buildSessionStats(sess)
 
@@ -2037,14 +2028,6 @@ func (s *Server) handleFinish(w http.ResponseWriter, r *http.Request) {
 		Content: string(eventData),
 	})
 
-	if s.status != nil {
-		round := sess.GetReviewRound()
-		s.status.RoundFinished(round, newComments, unresolvedComments > 0)
-		if unresolvedComments > 0 {
-			s.status.WaitingForAgent()
-		}
-	}
-
 	if approved && !s.statsRecorded && !s.sessionStartedAt.IsZero() && !s.cfg.DisableStats {
 		session.RecordSessionStats(sess, s.author, s.sessionStartedAt, true)
 		s.statsRecorded = true
@@ -2083,10 +2066,6 @@ func listComments(sess *Session, unresolvedOnly bool) []comment.ListedComment {
 		return nil
 	}
 	return comment.ListCommentsFromHunkyardJSON(cj, unresolvedOnly)
-}
-
-func buildCommentsListCommand(sess *Session) string {
-	return "hunkyard comments --json " + shellQuoteArg(sess.HunkyardJSONPath())
 }
 
 // APIVersion is the HTTP API protocol version returned by GET /api/health as
@@ -2183,7 +2162,10 @@ func (s *Server) handleReviewCycle(w http.ResponseWriter, r *http.Request) {
 
 	if !sess.IsAwaitingFirstReview() {
 		// Agent finished changes — signal round-complete so browser refreshes
-		sess.SignalRoundComplete()
+		if err := sess.SignalRoundComplete(); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
 	}
 
 	for {

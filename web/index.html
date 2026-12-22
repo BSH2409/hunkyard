@@ -351,9 +351,6 @@
       var sh = document.createElement('script'); sh.src = 'hunkyard-shared.js'; sh.async = false;
       document.head.appendChild(sh);
 
-      var cr = document.createElement('script'); cr.src = 'hunkyard-renderer.js'; cr.async = false;
-      document.head.appendChild(cr);
-
       var dr = document.createElement('script'); dr.src = 'hunkyard-draft.js'; dr.async = false;
       document.head.appendChild(dr);
 
@@ -398,7 +395,6 @@
         'agent-protocol.js',
         'live-mode.dispatch.js',
         'live-mode.inflight.js',
-        'live-mode.toggle.js',
         'live-mode.composer.js',
         'live-mode-pin-shot.js',
         'live-mode-comparison.js',
@@ -409,15 +405,12 @@
         'live-mode.connection.js',
         'live-mode.size.js',
         'live-mode.row.js',
-        'live-mode.panel.js',
         'live-mode.panel-render.js',
         'live-mode.sse.js',
         'hunkyard-tab-ready.js',
         'live-mode.comments-loader.js',
         'live-mode.redirect-notice.js',
         'live-mode-pin-filter.js',
-        'live-mode-resolution-gate.js',
-        'live-mode-pin-state.js',
         'live-mode-thread-scroll.js',
         'live-mode-reanchor-click.js',
         'live-mode-reanchor-put.js',
@@ -460,7 +453,7 @@
         });
       }
       // The starting viewport is chosen from the styled pane's width, once.
-      var bootGate = [trackTag(l, true), trackTag(sh), trackTag(cr), trackTag(dr), trackTag(ctpl), trackTag(sse), trackTag(cf), trackTag(ru), trackTag(mi, true), trackTag(dp), trackTag(chm)]
+      var bootGate = [trackTag(l, true), trackTag(sh), trackTag(dr), trackTag(ctpl), trackTag(sse), trackTag(cf), trackTag(ru), trackTag(mi, true), trackTag(dp), trackTag(chm)]
         .concat(depTags.map(function (t) { return trackTag(t); }));
       Promise.all(bootGate).then(function (results) {
         var failed = results.filter(function (r) { return !r.ok && !r.optional; });
@@ -490,7 +483,6 @@
       // Shared helpers (escapeHTML, fetchJSON, installSidebarResize, theme cookie, etc.)
       // used by app.js. Must load before app.js.
       var sh = document.createElement('script'); sh.src = 'hunkyard-shared.js'; sh.async = false; document.body.appendChild(sh);
-      var cr = document.createElement('script'); cr.src = 'hunkyard-renderer.js'; cr.async = false; document.body.appendChild(cr);
       var dr = document.createElement('script'); dr.src = 'hunkyard-draft.js'; dr.async = false; document.body.appendChild(dr);
       var ctpl = document.createElement('script'); ctpl.src = 'hunkyard-comment-templates.js'; ctpl.async = false; document.body.appendChild(ctpl);
       var sse = document.createElement('script'); sse.src = 'hunkyard-sse.js'; sse.async = false; document.body.appendChild(sse);

@@ -143,7 +143,6 @@
           if (shared && typeof shared.showPaused === 'function') shared.showPaused(info);
         },
       });
-      state.liveSSE = conn;
       return conn;
     }
 

@@ -4,39 +4,26 @@ import (
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/github"
 	"github.com/BSH2409/hunkyard/internal/session"
-	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
 type (
-	Session          = session.Session
-	RoundSnapshot    = session.RoundSnapshot
-	Config           = config.Config
-	Focus            = session.Focus
-	Comment          = session.Comment
-	Reply            = session.Reply
-	HunkyardJSON     = session.HunkyardJSON
-	HunkyardJSONFile = session.HunkyardJSONFile
-	FileEntry        = session.FileEntry
-	SSEEvent         = session.SSEEvent
-	SessionInfo      = session.SessionInfo
-	SessionFileInfo  = session.SessionFileInfo
-	PRInfo           = github.PRInfo
-	Status           = session.Status
-	DiffHunk         = session.DiffHunk
-	DOMAnchor        = session.DOMAnchor
-	Coverage         = session.Coverage
-	PRListCache      = github.PRListCache
-	GitVCS           = vcs.GitVCS
-	CommitInfo       = vcs.CommitInfo
+	Session         = session.Session
+	Config          = config.Config
+	Focus           = session.Focus
+	Comment         = session.Comment
+	Reply           = session.Reply
+	FileEntry       = session.FileEntry
+	SSEEvent        = session.SSEEvent
+	SessionInfo     = session.SessionInfo
+	SessionFileInfo = session.SessionFileInfo
+	PRInfo          = github.PRInfo
+	DOMAnchor       = session.DOMAnchor
+	PRListCache     = github.PRListCache
 )
 
 const (
-	FocusRange         = session.FocusRange
-	DiffScopeLayer     = session.DiffScopeLayer
-	DiffScopeFullStack = session.DiffScopeFullStack
+	FocusRange = session.FocusRange
 )
-
-type PRSummary = github.PRSummary
 
 const MaxAttachmentBytes = session.MaxAttachmentBytes
 

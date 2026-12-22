@@ -31,16 +31,6 @@ describe('hunkyard-draft', () => {
     assert.equal(draft.loadDraft('test-key'), null);
   });
 
-  it('clearAllDrafts removes matching keys', () => {
-    draft.saveDraftImmediate('file-a', { body: 'a' });
-    draft.saveDraftImmediate('file-b', { body: 'b' });
-    draft.saveDraftImmediate('live-c', { body: 'c' });
-    draft.clearAllDrafts('file-');
-    assert.equal(draft.loadDraft('file-a'), null);
-    assert.equal(draft.loadDraft('file-b'), null);
-    assert.deepEqual(draft.loadDraft('live-c'), { body: 'c' });
-  });
-
   it('loadDraft returns null for missing key', () => {
     assert.equal(draft.loadDraft('nonexistent'), null);
   });

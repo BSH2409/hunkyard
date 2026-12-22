@@ -22,7 +22,7 @@ func mustMkdirAll(path string) string {
 }
 
 // Strip GIT_* from the test process env so production code paths that exec
-// git (e.g. NewSessionFromGit) don't target the parent repo when tests run
+// git (e.g. NewGitSession) don't target the parent repo when tests run
 // inside a git hook (pre-commit's `go test ./...` inherits GIT_DIR /
 // GIT_INDEX_FILE / GIT_WORK_TREE from the commit that triggered it).
 func init() {

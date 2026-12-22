@@ -8,9 +8,9 @@ import (
 	"github.com/BSH2409/hunkyard/internal/session"
 )
 
-func withDaemonFocus(t *testing.T, f *Focus) {
+func withDaemonFocus(t *testing.T, f *session.Focus) {
 	t.Helper()
-	restore := SetProbeDaemonFocusFnForTest(func() *session.Focus {
+	restore := session.SetProbeDaemonFocusFnForTest(func() *session.Focus {
 		if f == nil {
 			return nil
 		}
@@ -28,8 +28,8 @@ func writeReviewFileWithScope(t *testing.T, dir, scope string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cj := HunkyardJSON{ActiveDiffScope: scope, Files: map[string]HunkyardJSONFile{}}
-	if err := saveHunkyardJSON(hunkyardPath, cj); err != nil {
+	cj := HunkyardJSON{ActiveDiffScope: scope, Files: map[string]session.HunkyardJSONFile{}}
+	if err := review.SaveHunkyardJSON(hunkyardPath, cj); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -38,7 +38,11 @@ func TestLoadHunkyardJSONForOutputDir(t *testing.T) {
 	outputDir := t.TempDir()
 	writeReviewFileWithScope(t, outputDir, "layer")
 
-	cj, ok := loadHunkyardJSONForOutputDir(outputDir)
+	hunkyardPath, err := review.ResolveReviewPath(outputDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cj, ok := loadHunkyardJSONForPath(hunkyardPath)
 	if !ok || cj.ActiveDiffScope != "layer" {
 		t.Fatalf("review = %+v, ok = %v; want layer scope", cj, ok)
 	}
@@ -48,7 +52,7 @@ func TestResolveCommentScope(t *testing.T) {
 	cases := []struct {
 		name        string
 		override    CommentFocusOverride
-		daemonFocus *Focus
+		daemonFocus *session.Focus
 		diskScope   string
 		wantHead    string
 		wantScope   string
@@ -63,14 +67,14 @@ func TestResolveCommentScope(t *testing.T) {
 		{
 			name:        "no override, daemon in layer -> inherits both",
 			override:    ScopeOverrideUnset,
-			daemonFocus: &Focus{Kind: FocusRange, HeadSHA: "abc123", DiffScope: DiffScopeLayer},
+			daemonFocus: &session.Focus{Kind: session.FocusRange, HeadSHA: "abc123", DiffScope: session.DiffScopeLayer},
 			wantHead:    "abc123",
 			wantScope:   "layer",
 		},
 		{
 			name:        "no override, daemon in full-stack -> inherits both",
 			override:    ScopeOverrideUnset,
-			daemonFocus: &Focus{Kind: FocusRange, HeadSHA: "def456", DiffScope: DiffScopeFullStack},
+			daemonFocus: &session.Focus{Kind: session.FocusRange, HeadSHA: "def456", DiffScope: session.DiffScopeFullStack},
 			wantHead:    "def456",
 			wantScope:   "full_stack",
 		},
@@ -84,7 +88,7 @@ func TestResolveCommentScope(t *testing.T) {
 		{
 			name:        "override=working-tree, daemon in range -> empty (override wins)",
 			override:    ScopeOverrideWorkingTree,
-			daemonFocus: &Focus{Kind: FocusRange, HeadSHA: "abc", DiffScope: DiffScopeLayer},
+			daemonFocus: &session.Focus{Kind: session.FocusRange, HeadSHA: "abc", DiffScope: session.DiffScopeLayer},
 			wantHead:    "",
 			wantScope:   "",
 		},
@@ -96,14 +100,14 @@ func TestResolveCommentScope(t *testing.T) {
 		{
 			name:        "override=full-stack matches daemon -> uses daemon head",
 			override:    ScopeOverrideFullStack,
-			daemonFocus: &Focus{Kind: FocusRange, HeadSHA: "fs1", DiffScope: DiffScopeFullStack},
+			daemonFocus: &session.Focus{Kind: session.FocusRange, HeadSHA: "fs1", DiffScope: session.DiffScopeFullStack},
 			wantHead:    "fs1",
 			wantScope:   "full_stack",
 		},
 		{
 			name:        "override=layer, daemon in full-stack -> error (mismatch)",
 			override:    ScopeOverrideLayer,
-			daemonFocus: &Focus{Kind: FocusRange, HeadSHA: "x", DiffScope: DiffScopeFullStack},
+			daemonFocus: &session.Focus{Kind: session.FocusRange, HeadSHA: "x", DiffScope: session.DiffScopeFullStack},
 			wantErr:     "no active layer focus",
 		},
 		{
@@ -122,7 +126,11 @@ func TestResolveCommentScope(t *testing.T) {
 			}
 			withDaemonFocus(t, tc.daemonFocus)
 
-			got, err := ResolveCommentScope(tc.override, outputDir)
+			hunkyardPath, err := review.ResolveReviewPath(outputDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := resolveCommentScopeAtPath(tc.override, hunkyardPath)
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 					t.Fatalf("err=%v want substring %q", err, tc.wantErr)
@@ -141,12 +149,16 @@ func TestResolveCommentScope(t *testing.T) {
 
 func TestResolveCommentScopeCopiesChangeIdentity(t *testing.T) {
 	dir := t.TempDir()
-	withDaemonFocus(t, &Focus{
-		Kind: FocusRange, Forge: "github", ChangeNumber: 17,
-		HeadSHA: "head", BaseSHA: "base", DiffScope: DiffScopeLayer,
+	withDaemonFocus(t, &session.Focus{
+		Kind: session.FocusRange, Forge: "github", ChangeNumber: 17,
+		HeadSHA: "head", BaseSHA: "base", DiffScope: session.DiffScopeLayer,
 	})
 
-	scope, err := ResolveCommentScope(ScopeOverrideUnset, dir)
+	hunkyardPath, err := review.ResolveReviewPath(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope, err := resolveCommentScopeAtPath(ScopeOverrideUnset, hunkyardPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,9 +169,13 @@ func TestResolveCommentScopeCopiesChangeIdentity(t *testing.T) {
 
 func TestRunComment_StampsScopeFromDaemon_LineLevel(t *testing.T) {
 	dir := t.TempDir()
-	withDaemonFocus(t, &Focus{Kind: FocusRange, HeadSHA: "head1", DiffScope: DiffScopeLayer})
+	withDaemonFocus(t, &session.Focus{Kind: session.FocusRange, HeadSHA: "head1", DiffScope: session.DiffScopeLayer})
 
-	scope, err := ResolveCommentScope(ScopeOverrideUnset, dir)
+	hunkyardPath, err := review.ResolveReviewPath(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope, err := resolveCommentScopeAtPath(ScopeOverrideUnset, hunkyardPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,10 +183,6 @@ func TestRunComment_StampsScopeFromDaemon_LineLevel(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	hunkyardPath, err := review.ResolveReviewPath(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
 	cj, err := loadHunkyardJSON(hunkyardPath)
 	if err != nil {
 		t.Fatal(err)
@@ -189,7 +201,11 @@ func TestRunComment_NoStampWithoutDaemonAndDisk(t *testing.T) {
 	dir := t.TempDir()
 	withDaemonFocus(t, nil)
 
-	scope, err := ResolveCommentScope(ScopeOverrideUnset, dir)
+	hunkyardPath, err := review.ResolveReviewPath(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope, err := resolveCommentScopeAtPath(ScopeOverrideUnset, hunkyardPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,10 +213,6 @@ func TestRunComment_NoStampWithoutDaemonAndDisk(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	hunkyardPath, err := review.ResolveReviewPath(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
 	cj, _ := loadHunkyardJSON(hunkyardPath)
 	cf := cj.Files["foo.go"]
 	if cf.Comments[0].HeadSHA != "" || cf.Comments[0].DiffScope != "" {

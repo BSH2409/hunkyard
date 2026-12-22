@@ -14,11 +14,7 @@ const REQUIRED_VARS = [
   '--hunkyard-live-ancestor-menu-bg',
   '--hunkyard-live-ancestor-menu-fg',
   '--hunkyard-live-ancestor-menu-hover-bg',
-  // Phase D markers + re-anchor
-  '--hunkyard-live-marker-bg',
-  '--hunkyard-live-marker-fg',
-  '--hunkyard-live-marker-border',
-  '--hunkyard-live-marker-shadow',
+  // Phase D re-anchor
   '--hunkyard-live-reanchor-active-outline',
 ];
 

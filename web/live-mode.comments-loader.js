@@ -85,14 +85,6 @@
               // (?path=). path is the iframe route for panel grouping.
               c.file_path = p;
               c.path = (c.dom_anchor && c.dom_anchor.pathname) || p;
-              // Stamp _createdInRound from the persisted review_round so
-              // the drift guard in handlePinResolutionResult survives
-              // reloads (initial boot, SSE refresh,
-              // refreshCommentsForRoute). Without this, navigating away
-              // and back triggers a resolution scan whose results land
-              // before route data settles, marking the just-created pin
-              // as drifted.
-              c._createdInRound = c.review_round || state.currentRound || 1;
               return c;
             });
           })

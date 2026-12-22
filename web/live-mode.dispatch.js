@@ -28,7 +28,6 @@
         case A2C.ROUTE_CHANGE: if (handlers.onRouteChange) handlers.onRouteChange(msg); break;
         case A2C.PIN_CLICKED: if (handlers.onPinClicked) handlers.onPinClicked(msg.pin_id, msg.target_id); break;
         case A2C.PIN_RESOLUTION_RESULT: if (handlers.onPinResolutionResult) handlers.onPinResolutionResult(msg); break;
-        case A2C.VIEWPORT_APPLIED: if (handlers.onViewportApplied) handlers.onViewportApplied(msg); break;
         case A2C.HOVERED_ANCESTOR_LEVEL: if (handlers.onHoveredAncestorLevel) handlers.onHoveredAncestorLevel(msg.level); break;
         case A2C.ACTIVITY: if (handlers.onActivity) handlers.onActivity(); break;
         case A2C.RECORDED_STEP: if (handlers.onRecordedStep) handlers.onRecordedStep(msg); break;

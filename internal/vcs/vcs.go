@@ -68,18 +68,12 @@ type VCS interface {
 	// When ignoreWhitespace is true, whitespace-only changes collapse to context.
 	FileDiffForCommit(path, sha, dir string, ignoreWhitespace bool) ([]DiffHunk, error)
 
-	// FileDiffUnifiedNewFile returns diff hunks showing an entire file as added.
-	FileDiffUnifiedNewFile(path string) ([]DiffHunk, error)
-
 	// CommitLog returns the commits between baseRef and headRef, newest first.
 	// If headRef is empty, the VCS's working-tree head (e.g. git HEAD) is used.
 	CommitLog(baseRef, headRef, dir string) ([]CommitInfo, error)
 
 	// WorkingTreeFingerprint returns a string representing the current working tree state.
 	WorkingTreeFingerprint() string
-
-	// UntrackedFiles returns untracked files, running from the specified directory.
-	UntrackedFiles(dir string) ([]FileChange, error)
 
 	// ListRepoFiles returns all tracked files plus untracked non-ignored files.
 	ListRepoFiles(dir string) ([]string, error)
@@ -93,9 +87,6 @@ type VCS interface {
 	// DiffNumstatBetweenSHAs returns per-file addition/deletion counts for the
 	// fixed range baseSHA..headSHA (not vs the working tree).
 	DiffNumstatBetweenSHAs(baseSHA, headSHA, dir string) (map[string]NumstatEntry, error)
-
-	// UserName returns the VCS-configured user name.
-	UserName() string
 
 	// FileContentAtRef returns the content of a file at a given ref/revision.
 	FileContentAtRef(path, ref, dir string) (string, error)
@@ -125,10 +116,6 @@ type VCS interface {
 
 	// HasStagingArea returns true if the VCS has a staging area (e.g. git index).
 	HasStagingArea() bool
-
-	// SkipDirNames returns directory names that should be skipped during walks
-	// (e.g. ".git").
-	SkipDirNames() []string
 }
 
 // InitialChangeSnapshotter is an optional fast path for VCS backends that can

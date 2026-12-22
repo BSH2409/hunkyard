@@ -59,21 +59,6 @@
     } catch (e) {}
   }
 
-  function clearAllDrafts(prefix) {
-    try {
-      var toRemove = [];
-      for (var i = 0; i < localStorage.length; i++) {
-        var key = localStorage.key(i);
-        if (key && key.indexOf(keyPrefix() + (prefix || '')) === 0) {
-          toRemove.push(key);
-        }
-      }
-      for (var j = 0; j < toRemove.length; j++) {
-        localStorage.removeItem(toRemove[j]);
-      }
-    } catch (e) {}
-  }
-
   function flushAll() {
     var keys = Object.keys(timers);
     for (var i = 0; i < keys.length; i++) {
@@ -88,7 +73,6 @@
     saveDraftImmediate: saveDraftImmediate,
     loadDraft: loadDraft,
     clearDraft: clearDraft,
-    clearAllDrafts: clearAllDrafts,
     flushAll: flushAll,
     setScope: setScope,
     keyPrefix: keyPrefix,

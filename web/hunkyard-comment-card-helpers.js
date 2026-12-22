@@ -60,14 +60,6 @@
     return Math.abs(hash) % AUTHOR_COLOR_COUNT;
   }
 
-  // formKeyFor — convention-based form-key for edit/reply/etc. forms keyed by
-  // comment id. Used by the shared comment-card / comment-form modules and by
-  // live-mode mounts so both controllers produce matching keys.
-  // kind: 'edit' | 'reply' | string
-  function formKeyFor(commentId, kind) {
-    return 'comment:' + kind + ':' + commentId;
-  }
-
   // chipLabel — canonical live-pin label heuristic. Prefers accessible_name,
   // then a short slice of textContent extracted from outer_html, then the leaf
   // tag from tag_chain, then a.role, and finally falls back to 'pin'.
@@ -86,29 +78,12 @@
     return 'pin';
   }
 
-  // Standard class strings. These are deliberately simple constants so that
-  // both renderers stay in sync if we tweak them later. Adding a class here
-  // does NOT make every existing card pick it up — call sites still need to
-  // include them — but having a single source-of-truth string makes drift
-  // harder.
-  var BTN_CLASS = 'btn';
-  var BTN_SM_CLASS = 'btn btn-sm';
-  var COMMENT_CARD_CLASS = 'comment-card';
-  var COMMENT_BODY_CLASS = 'comment-body';
-  var COMMENT_ACTIONS_CLASS = 'comment-actions';
-
   return {
     escapeHtml: escapeHtml,
     chipLabel: chipLabel,
     relativeTime: relativeTime,
     formatTime: formatTime,
-    formKeyFor: formKeyFor,
     authorColorIndex: authorColorIndex,
     AUTHOR_COLOR_COUNT: AUTHOR_COLOR_COUNT,
-    BTN_CLASS: BTN_CLASS,
-    BTN_SM_CLASS: BTN_SM_CLASS,
-    COMMENT_CARD_CLASS: COMMENT_CARD_CLASS,
-    COMMENT_BODY_CLASS: COMMENT_BODY_CLASS,
-    COMMENT_ACTIONS_CLASS: COMMENT_ACTIONS_CLASS,
   };
 });

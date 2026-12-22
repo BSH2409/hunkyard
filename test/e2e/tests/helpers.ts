@@ -528,17 +528,6 @@ export async function clearFocus(page: Page) {
   await page.locator('body').click({ position: { x: 0, y: 0 } });
 }
 
-async function kbNavIndex(page: Page, locator: ReturnType<Page['locator']>) {
-  return locator.evaluate(el => Array.from(document.querySelectorAll('.kb-nav')).indexOf(el));
-}
-
-export async function focusKbNavElement(page: Page, locator: ReturnType<Page['locator']>) {
-  await clearFocus(page);
-  const index = await kbNavIndex(page, locator);
-  expect(index).toBeGreaterThanOrEqual(0);
-  for (let i = 0; i <= index; i++) await page.keyboard.press('j');
-}
-
 /**
  * Press `key` until `reached()` holds, at most `max` times. With `state`,
  * wait after each press until its value changes, so a slow re-render can't

@@ -97,9 +97,6 @@
 
     populate();
 
-    // Expose a refresh handle so callers can re-populate after saving.
-    bar._populate = populate;
-
     // Wire up the onSaveNew callback so external "save template" buttons can
     // call bar._saveNew(title, body) and the bar refreshes automatically.
     bar._saveNew = function (title, body) {

@@ -382,7 +382,7 @@
     };
   }
 
-  const api = { hostFor, isFileLevelOnly, createDecorations, unsafeCSS: PIERRE_UNSAFE_CSS, pierreSelectionForComment, pierreLineSelectors, rangeForQuote, labelPierreControls };
+  const api = { hostFor, isFileLevelOnly, createDecorations, unsafeCSS: PIERRE_UNSAFE_CSS, pierreSelectionForComment, pierreLineSelectors, labelPierreControls };
   if (typeof window !== 'undefined') {
     window.hunkyard = window.hunkyard || {};
     window.hunkyard.pierreDOM = api;
