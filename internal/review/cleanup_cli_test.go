@@ -40,8 +40,11 @@ func TestExportedReviewAPIs(t *testing.T) {
 	if got.Branch != "main" {
 		t.Errorf("branch = %q", got.Branch)
 	}
-	if err := ClearHunkyardJSON(dir); err != nil {
+	if err := ClearReviewPath(hunkyardPath); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Stat(hunkyardPath); !os.IsNotExist(err) {
+		t.Errorf("review folder still there: %v", err)
 	}
 }
 

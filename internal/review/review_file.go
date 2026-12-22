@@ -313,16 +313,6 @@ func SaveHunkyardJSON(hunkyardPath string, cj HunkyardJSON) error {
 	return session.SaveHunkyardJSON(hunkyardPath, cj)
 }
 
-// clearHunkyardJSON removes the review folder (review.json, snapshots.json, and
-// any attachments) for the resolved path or outputDir.
-func clearHunkyardJSON(outputDir string) error {
-	hunkyardPath, err := ResolveReviewPath(outputDir)
-	if err != nil {
-		return err
-	}
-	return clearReviewFolder(hunkyardPath)
-}
-
 // clearReviewFolder removes the entire review folder (review.json,
 // snapshots.json, attachments). Idempotent: a missing folder is fine.
 func clearReviewFolder(identity string) error {

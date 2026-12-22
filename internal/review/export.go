@@ -10,11 +10,6 @@ func CJContainsCommentID(cj *HunkyardJSON, id string) bool {
 	return cjContainsCommentID(cj, id)
 }
 
-// ClearHunkyardJSON removes the review file for the given output directory.
-func ClearHunkyardJSON(outputDir string) error {
-	return clearHunkyardJSON(outputDir)
-}
-
 // ClearReviewPath removes a resolved review identity folder.
 func ClearReviewPath(reviewPath string) error {
 	return clearReviewFolder(reviewPath)

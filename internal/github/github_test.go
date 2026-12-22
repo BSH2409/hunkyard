@@ -2250,27 +2250,6 @@ func TestAddReviewCommentToHunkyardJSON_RoundTrip(t *testing.T) {
 	}
 }
 
-func TestClearHunkyardJSON(t *testing.T) {
-	dir := testutil.InitTestRepo(t)
-	t.Chdir(dir)
-
-	addCommentToHunkyardJSONScoped("README.md", 1, 1, "test", "author", dir, inheritedScope{})
-
-	hunkyardPath := outputDataRootIdentity(t, dir)
-	if _, err := os.Stat(hunkyardPath); err != nil {
-		t.Fatal("expected review identity to exist")
-	}
-
-	err := clearHunkyardJSON(dir)
-	if err != nil {
-		t.Fatalf("clearHunkyardJSON: %v", err)
-	}
-
-	if _, err := os.Stat(hunkyardPath); !os.IsNotExist(err) {
-		t.Error("expected review identity to be deleted")
-	}
-}
-
 // TestAddReplyToHunkyardJSON_RandomIDs exercises the reply threading workflow
 // end-to-end with the new random hex ID format (c_XXXXXX, r_XXXXXX, rp_XXXXXX).
 func TestAddReplyToHunkyardJSON_RandomIDs(t *testing.T) {
