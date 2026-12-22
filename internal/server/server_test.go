@@ -4990,3 +4990,30 @@ func TestConfigLatestVersion(t *testing.T) {
 		})
 	}
 }
+
+func TestAReplyWithoutAnAuthorGetsTheConfiguredOne(t *testing.T) {
+	s, sess := newTestServer(t)
+	s.author = "reviewer"
+	fileComment, ok := sess.AddComment("test.md", 1, 1, "", "file comment", "", "")
+	if !ok {
+		t.Fatal("comment not added")
+	}
+	reviewComment := sess.AddReviewComment("review comment", "")
+	for _, path := range []string{
+		"/api/comment/" + fileComment.ID + "/replies?path=test.md",
+		"/api/review-comment/" + reviewComment.ID + "/replies",
+	} {
+		for sent, want := range map[string]string{"": "reviewer", "someone": "someone"} {
+			body := strings.NewReader(`{"body":"reply","author":"` + sent + `"}`)
+			w := httptest.NewRecorder()
+			s.ServeHTTP(w, httptest.NewRequest(http.MethodPost, path, body))
+			var reply Reply
+			if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil {
+				t.Fatalf("%s = %d %s", path, w.Code, w.Body)
+			}
+			if reply.Author != want {
+				t.Errorf("%s with author %q stored %q, want %q", path, sent, reply.Author, want)
+			}
+		}
+	}
+}
