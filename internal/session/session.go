@@ -2303,6 +2303,7 @@ func (s *Session) mergePendingIntoChangedFile() error {
 			return !kept && wasWritten
 		})
 		applyDeletedCommentIDs(&cj, snap.deletedCommentIDs)
+		cj.takeDaemonState(snap)
 		if err := saveHunkyardJSONToDisk(hunkyardPath, cj); err != nil {
 			return err
 		}
@@ -2814,10 +2815,22 @@ func (s *Session) restoreOrphanedComments() {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.appendOrphanedFiles(cj.Files)
-	if s.lastWritten != nil {
-		s.lastWritten = s.lastWritten.withLoaded(cj.Files)
+	inMemory := map[string]struct{}{}
+	for _, f := range s.Files {
+		for _, c := range f.Comments {
+			inMemory[c.ID] = struct{}{}
+		}
 	}
+	var restored []Comment
+	for _, f := range cj.Files {
+		for _, c := range f.Comments {
+			if _, ok := inMemory[c.ID]; !ok {
+				restored = append(restored, c)
+			}
+		}
+	}
+	s.appendOrphanedFiles(cj.Files)
+	s.lastWritten = s.lastWritten.withLoaded(restored)
 }
 
 // appendOrphanedFiles merges comments onto matching FileEntry objects and creates

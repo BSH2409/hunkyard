@@ -34,19 +34,16 @@ func newWrittenState(cj HunkyardJSON) *writtenState {
 	return w
 }
 
-// withLoaded returns the state extended by the comments of files it does not
-// know yet, for comments that were loaded without the rest of the review.
-func (w *writtenState) withLoaded(files map[string]HunkyardJSONFile) *writtenState {
-	extended := newWrittenState(HunkyardJSON{Files: files})
-	for id, c := range extended.comments {
-		if _, known := w.comments[id]; known {
-			for _, r := range c.Replies {
-				delete(extended.replies, r.ID)
-			}
-		}
+// withLoaded returns the state after comments were loaded without the rest of
+// the review. w may be nil.
+func (w *writtenState) withLoaded(comments []Comment) *writtenState {
+	loaded := newWrittenState(HunkyardJSON{ReviewComments: comments})
+	if w == nil {
+		return loaded
 	}
-	maps.Copy(extended.comments, w.comments)
-	maps.Copy(extended.replies, w.replies)
+	extended := &writtenState{comments: maps.Clone(w.comments), replies: maps.Clone(w.replies)}
+	maps.Copy(extended.comments, loaded.comments)
+	maps.Copy(extended.replies, loaded.replies)
 	return extended
 }
 

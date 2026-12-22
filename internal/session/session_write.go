@@ -169,11 +169,7 @@ func buildHunkyardJSON(snap writeFilesSnapshot) HunkyardJSON {
 		cj.ReviewType = snap.reviewType
 		cj.Origin = snap.origin
 	}
-	cj.ToolMarks = snap.toolMarks
-	cj.Decisions = snap.decisions
-	cj.PendingRemoteDeletes = reconcilePendingRemoteDeletes(
-		snap.pendingRemoteDeletes, cj.PendingRemoteDeletes, snap.lastLoadedRemoteDeletes,
-	)
+	cj.takeDaemonState(snap)
 
 	for _, fs := range snap.files {
 		mergeFileSnapshotIntoHunkyardJSON(&cj, fs)
@@ -204,6 +200,16 @@ func applyDeletedCommentIDs(cj *HunkyardJSON, deletedByPath map[string]map[strin
 		file.Comments = comments
 		cj.Files[path] = file
 	}
+}
+
+// takeDaemonState copies what only the daemon changes, besides comments, from
+// its memory into the review file.
+func (cj *HunkyardJSON) takeDaemonState(snap writeFilesSnapshot) {
+	cj.ToolMarks = snap.toolMarks
+	cj.Decisions = snap.decisions
+	cj.PendingRemoteDeletes = reconcilePendingRemoteDeletes(
+		snap.pendingRemoteDeletes, cj.PendingRemoteDeletes, snap.lastLoadedRemoteDeletes,
+	)
 }
 
 func reconcilePendingRemoteDeletes(snap, disk []RemoteRef, lastLoaded map[RemoteRef]struct{}) []RemoteRef {
@@ -551,7 +557,8 @@ func (s *Session) mergeExternalHunkyardJSON() bool {
 	}
 
 	s.mu.Lock()
-	if s.pendingWrite {
+	// A save or load since the file was read makes cj outdated.
+	if s.pendingWrite || !s.lastHunkyardJSONMtime.Equal(lastMtime) {
 		s.mu.Unlock()
 		return false
 	}

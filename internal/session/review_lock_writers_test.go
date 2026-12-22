@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BSH2409/hunkyard/internal/feedback"
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
@@ -448,5 +449,35 @@ func TestSignalRoundCompleteLeavesAnExternallyEditedReviewFile(t *testing.T) {
 	}
 	if !second {
 		t.Fatalf("the comment still waiting for its write was lost: %+v", after.Files[path].Comments)
+	}
+}
+
+func TestSignalRoundCompleteSavesADecisionIntoAChangedFile(t *testing.T) {
+	previous := writeDebounce
+	writeDebounce = time.Hour
+	t.Cleanup(func() { writeDebounce = previous })
+	s := newTestSession(t)
+	s.ReviewDir = filepath.Join(t.TempDir(), "review-key")
+	s.AddComment(s.Files[0].Path, 1, 1, "", "first", "", "reviewer")
+	if err := s.SyncWriteFiles(); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	s.decisions = []feedback.DecisionRequest{{ID: "d_1", Question: "Which one?"}}
+	s.scheduleWrite()
+	s.mu.Unlock()
+	later := time.Now().Add(4 * time.Second)
+	if err := os.Chtimes(ReviewPathsFor(s.ReviewDir).Review, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SignalRoundComplete(); err != nil {
+		t.Fatal(err)
+	}
+	cj, err := readHunkyardJSONFromDisk(s.ReviewDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cj.Decisions) != 1 {
+		t.Errorf("decisions = %+v, want the pending one", cj.Decisions)
 	}
 }
