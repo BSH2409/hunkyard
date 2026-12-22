@@ -484,30 +484,32 @@
     return { nextIndex: bqCloseIdx + 1, coveredUpTo: coveredUpTo };
   }
 
+  var COMMENT_OR_DETAILS_TAG = /<!--[\s\S]*?(?:-->|$)|<\/?details(?=[\s/>])[^>]*>/gi;
+
   // A raw <details> that blank lines split across several blocks cannot wrap
   // its body in the DOM. Its blocks carry the disclosure's id instead
   // (detailsOpened on the opening block, detailsIn on the body), and the
   // opening tag renders open so nothing under review starts out hidden.
   function groupSplitDetails(blocks) {
-    var openDisclosures = [];
+    var openIds = [];
     blocks.forEach(function (block) {
-      if (openDisclosures.length) {
-        block.detailsIn = openDisclosures.map(function (d) { return d.id; });
-      }
+      if (openIds.length) block.detailsIn = openIds.slice();
       if (!block.isHtmlBlock) return;
       var openedHere = [];
-      var tags = block.html.replace(/<!--[\s\S]*?-->/g, '').match(/<\/?details(?=[\s/>])[^>]*>/gi) || [];
-      tags.forEach(function (tag) {
-        if (tag.charAt(1) !== '/') openedHere.push(tag);
+      Array.from(block.html.matchAll(COMMENT_OR_DETAILS_TAG)).forEach(function (match) {
+        if (match[0].startsWith('<!--')) return;
+        if (match[0].charAt(1) !== '/') openedHere.push(match);
         else if (openedHere.length) openedHere.pop();
-        else openDisclosures.pop();
+        else openIds.pop();
       });
       if (!openedHere.length) return;
-      block.detailsOpened = openedHere.map(function (tag, index) {
-        if (!/\sopen(?=[\s=/>])/i.test(tag)) block.html = block.html.replace(tag, '<details open' + tag.slice('<details'.length));
-        var id = block.startLine + ':' + index;
-        openDisclosures.push({ id: id });
-        return id;
+      block.detailsOpened = openedHere.map(function (_, index) { return block.startLine + ':' + index; });
+      openIds = openIds.concat(block.detailsOpened);
+      // Last tag first, so earlier match positions stay valid.
+      openedHere.reverse().forEach(function (match) {
+        if (/\sopen(?=[\s=/>])/i.test(match[0])) return;
+        var nameEnd = match.index + '<details'.length;
+        block.html = block.html.slice(0, nameEnd) + ' open' + block.html.slice(nameEnd);
       });
     });
   }

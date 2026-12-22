@@ -290,6 +290,16 @@ test('a self-contained <details> stays closed and forms no group', () => {
   assert.equal(at(blocks, 6).detailsIn, undefined);
 });
 
+test('a <details> written inside an HTML comment is not a disclosure', () => {
+  const content = '<!-- <details> --><details>\n<summary>A</summary>\n\nbody\n\n</details>';
+  const blocks = blocksFor(content);
+  assert.match(at(blocks, 1).html, /<!-- <details> --><details open>/);
+  assert.equal(at(blocks, 4).detailsIn.length, 1);
+
+  const unclosed = blocksFor('text\n\n<!-- <details>\n\nbody');
+  assert.ok(unclosed.every(block => !block.detailsOpened && !block.detailsIn));
+});
+
 test('one block closing a disclosure and opening another starts a new group', () => {
   const content = '<details>\n\none\n\n</details>\n<details>\n\ntwo\n\n</details>';
   const blocks = blocksFor(content);
