@@ -1037,6 +1037,8 @@ function makeResizeSandbox(panelWidth) {
   function makeEl() {
     return {
       _listeners: {},
+      _attrs: {},
+      setAttribute(name, value) { this._attrs[name] = value; },
       classList: classList(),
       style: {},
       addEventListener(evt, cb) {
@@ -1068,6 +1070,15 @@ function makeResizeSandbox(panelWidth) {
   new Function('window', 'document', src)(win, doc);
   return { shared: win.hunkyard.shared, handle, panel, body, doc };
 }
+
+test('installSidebarResize: the separator reports the panel width', () => {
+  const { shared: s, handle, panel } = makeResizeSandbox(400);
+  s.installSidebarResize(handle, panel, { min: 200, edge: 'right' });
+  assert.equal(handle._attrs['aria-valuenow'], '400');
+  assert.equal(handle._attrs['aria-valuemin'], '200');
+  handle.dispatch('keydown', { key: 'ArrowRight' });
+  assert.equal(handle._attrs['aria-valuenow'], '416');
+});
 
 test('installSidebarResize: pointerdown adds body.sidebar-resizing + handle.dragging', () => {
   const { shared: s, handle, panel, body } = makeResizeSandbox(400);

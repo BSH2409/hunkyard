@@ -26,7 +26,7 @@ DEAD_VAR_ALLOWLIST="
 --hunkyard-fg-muted --hunkyard-fg-secondary --hunkyard-header-height
 --hunkyard-live-marker-bg --hunkyard-live-marker-border --hunkyard-live-marker-fg --hunkyard-live-marker-shadow
 --hunkyard-live-reanchor-active-outline
---diffs-font-family --diffs-font-size --diffs-line-height --diffs-tab-size --diffs-token-light --diffs-token-dark --diffs-modified-color-override
+--diffs-font-family --diffs-header-font-family --diffs-font-size --diffs-line-height --diffs-tab-size --diffs-token-light --diffs-token-dark --diffs-modified-color-override
 --hunkyard-diff-tint-mix
 --diffs-bg-deletion-override --diffs-bg-addition-override
 --diffs-bg-deletion-number-override --diffs-bg-addition-number-override

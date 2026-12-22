@@ -29,7 +29,6 @@
   --hunkyard-seg-track: color-mix(in srgb, var(--hunkyard-palette-accent) 7%, var(--hunkyard-palette-bg));
   --hunkyard-seg-active: color-mix(in srgb, var(--hunkyard-palette-accent) 12%, transparent);
   --hunkyard-seg-active-fg: var(--hunkyard-palette-accent);
-  --hunkyard-rail-fg: var(--hunkyard-palette-muted);
   --hunkyard-rail-arrow: color-mix(in srgb, var(--hunkyard-palette-muted) 72%, var(--hunkyard-palette-bg));
 
   /* Editor and Markdown surfaces */

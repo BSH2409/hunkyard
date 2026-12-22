@@ -28,6 +28,7 @@ body {
   /* Pierre code (review list and theme preview) uses the
      code font setting. */
   --diffs-font-family: var(--hunkyard-font-code, var(--hunkyard-font-mono));
+  --diffs-header-font-family: var(--hunkyard-font-body);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -69,6 +70,7 @@ body {
 
 /* Heading of a group of rows inside a panel, menu or dialog. */
 .section-label {
+  font-family: var(--hunkyard-font-body);
   font-size: 11px;
   font-weight: 600;
   line-height: 16px;
@@ -94,13 +96,17 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
 
 .header-left {
   display: flex;
+  flex: 1 1 0;
+  min-width: 0;
   align-items: center;
   gap: 12px;
 }
+.header-left > :not(.compare-rail, .header-notify) { flex-shrink: 0; }
 
 .header-title {
   display: flex;
@@ -145,12 +151,14 @@ body {
 }
 /* Brand-tint variant — used by the active branch (head) chip. */
 .header-chip.header-context {
+  min-width: 72px;
   color: var(--hunkyard-brand);
   background: var(--hunkyard-brand-subtle);
   border-color: var(--hunkyard-brand-bg);
 }
-.header-chip.header-context .branch-icon { opacity: 1; }
+.header-chip.header-context .branch-icon { opacity: 1; flex-shrink: 0; }
 .header-chip.header-context #branchName {
+  min-width: 0;
   max-width: 38ch;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -168,6 +176,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
 }
 /* Compare arrow ← between base and head. */
 .compare-rail-arrow {
@@ -181,35 +190,9 @@ body {
   line-height: 1.4;
   transition: background 0.1s, border-color 0.1s;
 }
-.compare-target-prefix {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--hunkyard-editor-fg-muted);
-  flex-shrink: 0;
-}
-.compare-target-tabs {
-  display: flex;
-  gap: 2px;
-  padding: 4px 6px;
-  border-bottom: 1px solid var(--hunkyard-border);
-}
-.compare-target-tab {
-  flex: 1;
-  padding: 4px 6px;
-  font-size: 11px;
-  border: none;
-  border-radius: var(--hunkyard-r-sm);
-  background: transparent;
-  color: var(--hunkyard-editor-fg-muted);
-  cursor: pointer;
-}
-.compare-target-tab:hover { background: var(--hunkyard-editor-bg-hover); }
-.compare-target-tab.active {
-  background: var(--hunkyard-editor-bg-hover);
-  color: var(--hunkyard-editor-fg);
-  font-weight: 500;
-}
+.compare-target-prefix,
+.commit-picker-prefix { flex-shrink: 0; }
+.compare-target-tabs .toggle-btn { flex: 1; }
 .compare-target-use-custom {
   border-bottom: 1px solid var(--hunkyard-border);
 }
@@ -225,13 +208,7 @@ body {
   cursor: pointer;
 }
 .compare-target-use-custom button:hover { background: var(--hunkyard-editor-bg-hover); }
-.compare-target-group-label {
-  padding: 6px 10px 2px;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--hunkyard-editor-fg-muted);
-}
+.compare-target-group-label { padding: 6px 10px 2px; }
 .compare-target-detected {
   font-size: 10px;
   color: var(--hunkyard-editor-fg-muted);
@@ -242,7 +219,8 @@ body {
   border-color: var(--hunkyard-border-strong);
 }
 .base-branch-label {
-  max-width: 160px;
+  min-width: 0;
+  max-width: clamp(64px, 14vw, 160px);
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -313,23 +291,25 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  height: 32px;
   background: none;
   border: none;
-  border-radius: var(--hunkyard-r-md);
-  padding: 3px 10px;
+  border-radius: var(--hunkyard-r-sm);
+  padding: 0 8px;
   cursor: pointer;
-  color: var(--hunkyard-brand);
+  color: var(--hunkyard-editor-fg-muted);
   font-family: var(--hunkyard-font-mono);
   font-size: 12px;
   white-space: nowrap;
-  transition: background 0.15s;
+  transition: background 0.15s, color 0.15s;
 }
 .pr-toggle-btn:hover {
-  background: var(--hunkyard-brand-subtle);
+  background: var(--hunkyard-editor-bg-hover);
+  color: var(--hunkyard-editor-fg);
 }
 .pr-toggle-icon {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   flex-shrink: 0;
 }
 .pr-toggle-number {
@@ -343,6 +323,10 @@ body {
 }
 
 .header-notify {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 12px;
   font-weight: 500;
   color: var(--hunkyard-green);
@@ -382,8 +366,15 @@ body {
 
 .header-right {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  margin-left: auto;
+}
+.header-right [aria-expanded="true"] {
+  background: var(--hunkyard-editor-bg-hover);
+  color: var(--hunkyard-editor-fg);
 }
 
 .viewed-count {
@@ -395,41 +386,15 @@ body {
   color: var(--hunkyard-green);
 }
 
-.comment-count-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: none;
-  border: none;
-  padding: 4px;
-  cursor: pointer;
-  color: var(--hunkyard-brand);
-  border-radius: var(--hunkyard-r-sm);
-  transition: color 0.15s, background 0.15s;
-}
-.comment-count-btn:hover { background: var(--hunkyard-brand-subtle); }
-.comment-count-resolved { color: var(--hunkyard-editor-fg-muted); opacity: 0.45; }
-.comment-count-resolved:hover { opacity: 1; background: var(--hunkyard-editor-bg-elevated); }
-.comment-count-icon { width: 16px; height: 16px; display: block; }
-.comment-count-number { font-size: 12px; font-weight: 600; margin-left: 2px; line-height: 1; }
+.comment-count-btn.icon-btn { width: auto; min-width: 32px; grid-auto-flow: column; padding: 0 4px; }
+.comment-count-resolved { opacity: 0.45; }
+.comment-count-resolved:hover { opacity: 1; }
+.comment-count-number { font-size: 12px; font-weight: 600; margin-left: 2px; line-height: 1; color: var(--hunkyard-brand); }
+.comment-count-resolved .comment-count-number { color: inherit; }
 
 .comment-nav-group { display: flex; align-items: center; }
-.comment-nav-btn {
-  display: none;
-  align-items: center;
-  justify-content: center;
-  background: none;
-  border: none;
-  padding: 4px;
-  cursor: pointer;
-  color: var(--hunkyard-editor-fg-muted);
-  border-radius: var(--hunkyard-r-sm);
-  transition: color 0.15s, background 0.15s;
-  line-height: 0;
-}
-.comment-nav-btn:hover { color: var(--hunkyard-editor-fg); background: var(--hunkyard-editor-bg-hover); }
-.comment-nav-btn svg { width: 14px; height: 14px; display: block; }
-.comment-nav-group.has-comments .comment-nav-btn { display: flex; }
+.comment-nav-group .comment-nav-btn { display: none; }
+.comment-nav-group.has-comments .comment-nav-btn { display: inline-grid; }
 .comment-nav-highlight {
   outline: 2px solid var(--hunkyard-brand);
   outline-offset: 3px;
@@ -471,23 +436,6 @@ body {
   padding: 3px 10px;
 }
 
-.theme-toggle,
-.ft-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: none;
-  border: none;
-  border-radius: var(--hunkyard-r-md);
-  padding: 4px 7px;
-  cursor: pointer;
-  color: var(--hunkyard-editor-fg-muted);
-  transition: all 0.15s;
-}
-.theme-toggle svg,
-.ft-toggle svg { width: 16px; height: 16px; display: block; }
-.theme-toggle:hover,
-.ft-toggle:hover { color: var(--hunkyard-editor-fg); background: var(--hunkyard-editor-bg-hover); }
 
 /* ===== Project-prompt trust dialog ===== */
 .ppt-overlay {
@@ -3085,14 +3033,28 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
   .file-tree-panel { width: 220px; }
   .comments-panel { width: 380px; }
   .pr-toggle-btn .pr-toggle-number { display: none; }
+  .header { padding-inline: 12px; }
+  .header-left { gap: 8px; }
+  .compare-target-prefix { display: none; }
 }
 @media (max-width: 600px) {
   .toc, #tocToggle { display: none !important; }
   .comments-panel { display: none !important; }
-  .header { padding: 10px 14px; }
-  .header-title { font-size: 16px; }
-  .header-right { gap: 6px; }
-  .header-context { display: none; }
+  .header { flex-wrap: wrap; padding: 10px 14px; }
+  .header-title { font-size: 16px; line-height: 1.3; }
+  .header-right { gap: 4px; }
+  /* The round sits under the wordmark, leaving the row to the actions. */
+  .header-left { flex: 1 0 auto; flex-direction: column; align-items: flex-start; gap: 0; }
+  .header-notify { line-height: 1.3; }
+  .header-context #branchName { max-width: 16ch; }
+  /* With comment navigation the actions cannot share a row with the title:
+     Review stays beside it and the icons move below. */
+  .header:has(.comment-nav-group.has-comments) { row-gap: 2px; }
+  .header:has(.comment-nav-group.has-comments) .header-right { display: contents; }
+  .header:has(.comment-nav-group.has-comments)::before { content: ""; order: 1; flex-basis: 100%; }
+  .header:has(.comment-nav-group.has-comments) .header-right > :not(#finishBtn) { order: 2; }
+  .header:has(.comment-nav-group.has-comments) #finishBtn { margin-left: auto; }
+  .header-context:not(.is-file-name) { display: none; }
   .base-branch-picker { display: none; }
   .file-tree-panel { display: none; }
   .sidebar-resize-handle { display: none !important; }
@@ -3108,6 +3070,10 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+}
+@media (max-width: 360px) {
+  .header { padding-inline: 10px; gap: 4px; }
+  .header-right .btn { padding-inline: 12px; }
 }
 /* ===== Main Layout ===== */
 .main-layout {
@@ -3203,6 +3169,7 @@ body.file-tree-collapsed .file-tree-panel {
 }
 body.file-tree-collapsed #fileTreeResizer {
   flex-basis: 0;
+  margin-right: 0;
   /* visibility:hidden drops tabindex=0 from the tab order (flex-basis:0 alone does not). */
   visibility: hidden;
 }
@@ -3238,35 +3205,40 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis 0.22s ease; }
 .file-tree-panel::-webkit-scrollbar-thumb { background: var(--hunkyard-editor-scrollbar-thumb); border-radius: var(--hunkyard-r-sm); }
 
 .file-tree-header {
-  padding: 12px 16px 8px;
+  padding: 12px 12px 8px;
   display: flex;
   align-items: center;
   gap: 8px;
   border-bottom: 1px solid var(--hunkyard-border);
   flex-shrink: 0;
 }
-.file-tree-title {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--hunkyard-editor-fg-muted);
-}
-.file-tree-count {
+.file-tree-count,
+.review-file-count,
+.tree-comment-badge,
+.tree-conversation-badge {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   min-width: 18px;
   height: 18px;
   padding: 0 6px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--hunkyard-editor-fg-muted);
-  background: var(--hunkyard-editor-bg-elevated);
   border-radius: var(--hunkyard-r-pill);
+  background: color-mix(in srgb, var(--hunkyard-editor-fg-muted) 16%, transparent);
+  color: var(--hunkyard-editor-fg-muted);
+  font-family: var(--hunkyard-font-body);
+  font-size: 11px;
+  font-weight: 600;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
-.file-tree-count:empty { display: none; }
+.file-tree-count:empty,
+.review-file-count:empty { display: none; }
+.tree-comment-badge,
+.tree-conversation-badge {
+  background: var(--hunkyard-brand-bg);
+  color: var(--hunkyard-brand);
+}
 .file-tree-stats {
   margin-left: auto;
   font-size: 11px;
@@ -3278,21 +3250,7 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis 0.22s ease; }
 .file-tree-stats .tree-stat-add { color: var(--hunkyard-green); }
 .file-tree-stats .tree-stat-del { color: var(--hunkyard-red); }
 
-.file-tree-collapse-btn {
-  background: none;
-  border: none;
-  padding: 2px;
-  cursor: pointer;
-  color: var(--hunkyard-editor-fg-muted);
-  display: flex;
-  align-items: center;
-  border-radius: var(--hunkyard-r-sm);
-  transition: color 0.12s, background 0.12s;
-}
-.file-tree-collapse-btn:hover {
-  color: var(--hunkyard-editor-fg-secondary);
-  background: var(--hunkyard-editor-bg-hover);
-}
+#fileTreeResizer { margin-right: -4px; }
 .file-tree-collapse-btn svg {
   transition: transform 0.15s;
 }
@@ -3316,6 +3274,18 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis 0.22s ease; }
 .tree-folder {
   user-select: none;
 }
+.tree-folder-row,
+.tree-file,
+.tree-conversation-row {
+  width: 100%;
+  border: 0;
+  background: none;
+  line-height: inherit;
+  text-align: left;
+}
+.tree-folder-row:focus-visible,
+.tree-file:focus-visible,
+.tree-conversation-row:focus-visible { outline-offset: -2px; }
 .tree-folder-row {
   display: flex;
   align-items: center;
@@ -3334,10 +3304,10 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis 0.22s ease; }
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 10px;
   color: var(--hunkyard-editor-fg-muted);
   transition: transform 0.12s;
 }
+.tree-folder-chevron svg { width: 12px; height: 12px; }
 .tree-folder.collapsed .tree-folder-chevron { transform: rotate(-90deg); }
 .tree-folder.collapsed .tree-folder-children { display: none; }
 .tree-folder-icon {
@@ -3364,6 +3334,7 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis 0.22s ease; }
   transition: background 0.08s;
   border-left: 2px solid transparent;
 }
+.tree-file.active:hover { background: var(--hunkyard-brand-subtle); }
 .tree-file:hover { background: var(--hunkyard-editor-bg-hover); }
 .tree-file.active {
   background: var(--hunkyard-brand-subtle);
@@ -3388,78 +3359,19 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis 0.22s ease; }
   text-overflow: ellipsis;
 }
 
-/* Comment badge in tree */
-.tree-comment-badge {
-  background: var(--hunkyard-brand-bg);
-  color: var(--hunkyard-brand);
-  font-size: 10px;
-  font-weight: 600;
-  border-radius: var(--hunkyard-r-lg);
-  min-width: 16px;
-  height: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 4px;
-  flex-shrink: 0;
-  font-family: var(--hunkyard-font-body);
-}
-
 /* Viewed indicator in tree */
 .tree-file.viewed .tree-file-name { color: var(--hunkyard-editor-fg-muted); }
 .tree-viewed-check {
-  font-size: 11px;
+  display: flex;
   color: var(--hunkyard-green);
   flex-shrink: 0;
-  line-height: 1;
 }
+.tree-viewed-check svg { width: 12px; height: 12px; }
 
 /* Copy path button in file header */
-.file-header-copy-path {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: none;
-  border: none;
-  margin-left: 6px;
-  padding: 2px;
-  cursor: pointer;
-  color: var(--hunkyard-editor-fg-muted);
-  flex-shrink: 0;
-  line-height: 1;
-  border-radius: var(--hunkyard-r-sm);
-  transition: color 0.15s;
-}
-.file-header-copy-path:hover {
-  color: var(--hunkyard-brand);
-}
-.file-header-copy-path:focus-visible {
-  color: var(--hunkyard-brand);
-  outline: 2px solid var(--hunkyard-brand);
-  outline-offset: 2px;
-  border-radius: var(--hunkyard-r-sm);
-}
+.file-header-copy-path { margin-left: 6px; }
 /* Copy button in navbar (branch name / filename chip) */
-.header-copy-path {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: none;
-  border: none;
-  padding: 0 0 0 4px;
-  cursor: pointer;
-  color: var(--hunkyard-editor-fg-muted);
-  line-height: 1;
-}
-.header-copy-path:hover {
-  color: var(--hunkyard-brand);
-}
-.header-copy-path:focus-visible {
-  color: var(--hunkyard-brand);
-  outline: 2px solid var(--hunkyard-brand);
-  outline-offset: 2px;
-  border-radius: var(--hunkyard-r-sm);
-}
+.header-copy-path.icon-btn { width: 20px; height: 20px; margin-right: -6px; color: inherit; }
 
 /* ===== Comments Panel (Right Sidebar) ===== */
 .comments-panel {
@@ -3962,22 +3874,27 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis 0.22s ease; }
   white-space: nowrap;
   min-width: 0;
 }
-.file-header-badge {
+.file-header-badge,
+.file-header-changed {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 20px;
+  padding: 1px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--hunkyard-r-pill);
   font-size: 11px;
   font-weight: 600;
-  padding: 1px 6px;
-  border-radius: var(--hunkyard-r-sm);
+  line-height: 1;
+  white-space: nowrap;
 }
+.file-header-badge.renamed { background: var(--hunkyard-brand-subtle); color: var(--hunkyard-brand); border-color: var(--hunkyard-brand-bg); }
 .file-header-badge.modified { background: var(--hunkyard-badge-modified-bg); color: var(--hunkyard-yellow); border: 1px solid var(--hunkyard-yellow-border); }
 .file-header-badge.added, .file-header-badge.untracked { background: var(--hunkyard-badge-resolved-bg); color: var(--hunkyard-green); border: 1px solid color-mix(in srgb, var(--hunkyard-green) 20%, transparent); }
 .file-header-badge.deleted { background: var(--hunkyard-badge-deleted-bg); color: var(--hunkyard-red); border: 1px solid color-mix(in srgb, var(--hunkyard-red) 20%, transparent); }
 .file-header-changed {
-  font-size: 11px;
-  padding: 1px 6px;
-  border-radius: var(--hunkyard-r-pill);
   color: var(--hunkyard-yellow);
-  border: 1px solid var(--hunkyard-yellow-border);
-  white-space: nowrap;
+  border-color: var(--hunkyard-yellow-border);
 }
 .file-header-badge.removed { background: var(--hunkyard-badge-removed-bg); color: var(--hunkyard-badge-removed-color); border: 1px solid var(--hunkyard-badge-removed-border); }
 .file-header-stats {
@@ -3991,7 +3908,8 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis 0.22s ease; }
 .file-header-coverage { font-size: 11px; color: var(--hunkyard-green); white-space: nowrap; }
 .file-header-coverage--gaps { color: var(--hunkyard-red); }
 .file-header-impact { font-size: 11px; padding: 1px 8px; border: 1px solid var(--hunkyard-border); border-radius: var(--hunkyard-r-pill); background: transparent; color: var(--hunkyard-editor-fg-secondary); cursor: pointer; white-space: nowrap; flex: 0 1 auto; min-width: 0; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
-.file-header-impact[aria-pressed="true"] { border-color: var(--hunkyard-brand); color: var(--hunkyard-brand); }
+.file-header-impact:hover { background: var(--hunkyard-editor-bg-hover); color: var(--hunkyard-editor-fg); }
+.file-header-impact[aria-pressed="true"] { border-color: var(--hunkyard-brand); background: var(--hunkyard-brand-subtle); color: var(--hunkyard-brand); }
 .pierre-impact { padding: 10px 16px; font-size: 13px; color: var(--hunkyard-editor-fg-secondary); border-bottom: 1px solid var(--hunkyard-border); }
 .impact-panel h4 { margin: 10px 0 4px; font-size: 12px; font-weight: 600; color: var(--hunkyard-editor-fg); }
 .impact-panel ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
@@ -4014,6 +3932,7 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis 0.22s ease; }
   padding-left: 8px;
   flex-shrink: 0;
 }
+.file-header-viewed:hover { color: var(--hunkyard-editor-fg); }
 .file-header-viewed input[type="checkbox"] {
   appearance: none;
   -webkit-appearance: none;
@@ -4080,7 +3999,11 @@ html[data-theme="light"] .toggle-btn.active {
   background: color-mix(in srgb, var(--hunkyard-editor-fg) 4%, transparent);
 }
 
-.file-header-toggle {
+.file-header-toggle,
+.scope-toggle,
+.diff-mode-toggle,
+.overview-order [role="group"],
+.compare-target-tabs {
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -4088,13 +4011,19 @@ html[data-theme="light"] .toggle-btn.active {
   border: 1px solid var(--hunkyard-border);
   border-radius: var(--hunkyard-r-lg);
   padding: 3px;
-  margin-left: 4px;
 }
-.file-header-toggle .toggle-btn {
-  font-size: 10px;
-  height: 22px;
+[role="group"].compare-target-tabs { display: flex; margin: 4px 6px; }
+:is(.file-header-toggle, .compare-target-tabs) .toggle-btn {
+  font-size: 12px;
+  height: 24px;
   padding: 0 8px;
 }
+:is(.scope-toggle, .diff-mode-toggle, .overview-order) .toggle-btn {
+  font-size: 12px;
+  height: 26px;
+  padding: 0 10px;
+}
+.pierre-file-header > .file-header-toggle { margin-left: 4px; }
 
 /* Change navigation widget (document view) */
 .change-nav {
@@ -4103,78 +4032,35 @@ html[data-theme="light"] .toggle-btn.active {
   gap: 4px;
   margin-left: 8px;
 }
-.change-nav-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  background: var(--hunkyard-editor-bg);
-  border: 1px solid var(--hunkyard-border);
-  border-radius: var(--hunkyard-r-sm);
-  color: var(--hunkyard-editor-fg-muted);
-  cursor: pointer;
-  font-size: 10px;
-  line-height: 1;
-  transition: all 0.15s;
-}
-.change-nav-btn:hover {
-  background: var(--hunkyard-editor-bg-hover);
-  color: var(--hunkyard-editor-fg);
-}
+.change-nav-btn[data-dir="-1"] svg,
+.hunkyard-find-prev svg { transform: rotate(180deg); }
 .change-nav-label {
   font-size: 11px;
   color: var(--hunkyard-editor-fg-muted);
   white-space: nowrap;
 }
 
-/* Scope toggle in header (all/branch/staged/unstaged) */
-.scope-toggle,
-.overview-order [role="group"] {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  background: var(--hunkyard-seg-track);
-  border: 1px solid var(--hunkyard-border);
-  border-radius: var(--hunkyard-r-lg);
-  padding: 3px;
-}
-.scope-toggle .toggle-btn,
-.overview-order .toggle-btn {
-  font-size: 12px;
-  height: 26px;
-  padding: 0 10px;
-}
-
 /* Commit picker (sidebar dropdown) */
 .commit-picker {
   position: relative;
   border-bottom: 1px solid var(--hunkyard-border);
-  padding: 6px 8px;
+  padding: 0 12px 8px;
 }
 .commit-picker-btn {
   display: flex;
   align-items: center;
   gap: 6px;
   width: 100%;
-  font-size: 11px;
+  min-height: 32px;
+  font-size: 12px;
   padding: 4px 8px;
   background: var(--hunkyard-editor-bg-elevated);
   border: 1px solid var(--hunkyard-border);
-  border-radius: var(--hunkyard-r-sm);
+  border-radius: var(--hunkyard-r-md);
   color: var(--hunkyard-editor-fg);
   cursor: pointer;
   white-space: nowrap;
-  font-family: inherit;
   line-height: 1.4;
-}
-.commit-picker-prefix {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--hunkyard-editor-fg-muted);
-  flex-shrink: 0;
 }
 .commit-picker-hint {
   padding: 6px 10px 2px;
@@ -4233,14 +4119,14 @@ html[data-theme="light"] .toggle-btn.active {
 .commit-picker-menu {
   display: none;
   position: absolute;
-  top: calc(100% + 2px);
-  left: 8px;
-  right: 8px;
+  top: calc(100% - 2px);
+  left: 12px;
+  right: 12px;
   max-height: 320px;
   overflow-y: auto;
   background: var(--hunkyard-bg-card);
   border: 1px solid var(--hunkyard-border);
-  border-radius: var(--hunkyard-r-md);
+  border-radius: var(--hunkyard-r-lg);
   box-shadow: var(--hunkyard-popover-shadow);
   z-index: 100;
   padding: 4px;
@@ -4251,7 +4137,7 @@ html[data-theme="light"] .toggle-btn.active {
   align-items: baseline;
   gap: 8px;
   padding: 5px 8px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--hunkyard-editor-fg);
   cursor: pointer;
   border-radius: var(--hunkyard-r-sm);
@@ -4264,23 +4150,6 @@ html[data-theme="light"] .toggle-btn.active {
   background: var(--hunkyard-brand-subtle);
   color: var(--hunkyard-brand);
   font-weight: 600;
-}
-.commit-picker-item-check {
-  flex-shrink: 0;
-  width: 13px;
-  height: 13px;
-  margin: 0;
-  accent-color: var(--hunkyard-brand);
-  cursor: pointer;
-  align-self: center;
-}
-/* Non-interactive spacer that mirrors the checkbox footprint so the "All
-   commits" row's text aligns with the SHA column of the checkbox-prefixed
-   commit rows. Hidden from AT (aria-hidden) since "All commits" is not itself
-   a selectable commit. Width matches .commit-picker-item-check exactly. */
-.commit-picker-item-check-spacer {
-  width: 13px;
-  flex-shrink: 0;
 }
 /* Commits that fall between two checked commits: included in the diff range
    but not themselves checked. Left accent bar + muted hint make this honest. */
@@ -4319,22 +4188,6 @@ html[data-theme="light"] .toggle-btn.active {
   margin: 4px 6px;
 }
 
-/* Diff mode toggle in header (split/unified) */
-.diff-mode-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  background: var(--hunkyard-seg-track);
-  border: 1px solid var(--hunkyard-border);
-  border-radius: var(--hunkyard-r-lg);
-  padding: 3px;
-}
-.diff-mode-toggle .toggle-btn {
-  font-size: 12px;
-  height: 26px;
-  padding: 0 10px;
-}
-
 /* Word-level highlights (suggestion diffs, rendered markdown round diff) */
 .diff-word-add { background: var(--hunkyard-diff-word-add-bg); border-radius: 2px; padding: 0 1px; }
 .diff-word-del { background: var(--hunkyard-diff-word-del-bg); border-radius: 2px; padding: 0 1px; }
@@ -4347,10 +4200,9 @@ html[data-theme="light"] .toggle-btn.active {
   color: var(--hunkyard-editor-fg-muted);
   font-size: 14px;
 }
-.file-header-name .rename-paths {
-  font-family: var(--hunkyard-font-mono, ui-monospace, monospace);
-  font-size: 13px;
-}
+.file-header-name .rename-paths { display: flex; min-width: 0; gap: 6px; }
+.file-header-name .rename-old,
+.file-header-name .rename-new { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-header-name .rename-arrow {
   color: var(--hunkyard-editor-fg-muted);
 }
@@ -4645,22 +4497,7 @@ html[data-theme="light"] .toggle-btn.active {
 }
 
 /* ===== File-Level Comments ===== */
-.file-comment-btn {
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: var(--hunkyard-brand);
-  padding: 2px 6px;
-  border-radius: var(--hunkyard-r-sm);
-  margin-left: 8px;
-  transition: opacity 0.15s;
-}
-
-.file-comment-btn svg { width: 13px; height: 13px; }
-
-.file-comment-btn:hover {
-  opacity: 0.8;
-}
+.file-comment-btn { margin-left: 8px; }
 
 /* Send now button */
 .btn-agent {
@@ -4750,6 +4587,7 @@ html[data-theme="light"] .toggle-btn.active {
   opacity: 0.5;
   pointer-events: none;
 }
+
 
 
 /* Stack chip + popover — vertical-tree alternative to the old horizontal
@@ -5075,11 +4913,11 @@ html[data-theme="light"] .toggle-btn.active {
   align-items: center;
   height: 24px;
   padding: 0 10px;
-  border-radius: var(--hunkyard-r-pill);
+  border-radius: var(--hunkyard-r-md);
   border: 1px dashed var(--hunkyard-pill-border);
   background: transparent;
-  color: var(--hunkyard-rail-fg);
-  font-family: var(--hunkyard-font-body);
+  color: var(--hunkyard-editor-fg-muted);
+  font-family: var(--hunkyard-font-mono);
   font-size: 12px;
   font-weight: 500;
   line-height: 1;
@@ -5137,18 +4975,29 @@ html[data-theme="light"] .toggle-btn.active {
 .pr-panel-link-section:has(> .pr-panel-pr-title-text) { align-items: center; font-size: 14px; font-weight: 600; }
 .pr-panel-close { margin-left: auto; }
 
-.image-diff { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; }
+.image-diff { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 12px 16px; }
 .image-diff-toolbar { align-self: flex-start; }
-.image-diff-stage { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; position: relative; }
+.image-diff-compare { display: flex; flex-direction: column; gap: 6px; }
+.image-diff-stage {
+  --image-diff-split: 50%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  position: relative;
+}
 .image-diff[data-mode="single"] .image-diff-stage { grid-template-columns: 1fr; }
-.image-diff[data-mode="slider"] .image-diff-stage,
-.image-diff[data-mode="onion"] .image-diff-stage { grid-template-columns: 1fr; }
-.image-diff[data-mode="slider"] .image-diff-pane--head,
-.image-diff[data-mode="onion"] .image-diff-pane--head { grid-area: 1 / 1; }
-.image-diff[data-mode="slider"] .image-diff-pane--base,
-.image-diff[data-mode="onion"] .image-diff-pane--base { grid-area: 1 / 1; }
-.image-diff[data-mode="slider"] .image-diff-caption,
-.image-diff[data-mode="onion"] .image-diff-caption { display: none; }
+.image-diff:is([data-mode="slider"], [data-mode="onion"]) .image-diff-compare { align-self: center; width: fit-content; max-width: 100%; }
+.image-diff:is([data-mode="slider"], [data-mode="onion"]) .image-diff-stage { grid-template-columns: minmax(0, 1fr); }
+.image-diff:is([data-mode="slider"], [data-mode="onion"]) .image-diff-pane { grid-area: 1 / 1; }
+.image-diff:is([data-mode="slider"], [data-mode="onion"]) .image-diff-caption { display: none; }
+.image-diff[data-mode="slider"] .image-diff-stage::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--image-diff-split);
+  border-left: 1px solid var(--hunkyard-brand);
+}
 .image-diff-pane { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .image-diff-pane img {
   max-width: 100%;
@@ -5161,10 +5010,15 @@ html[data-theme="light"] .toggle-btn.active {
 }
 .image-diff-pane--base img { outline: 2px solid var(--hunkyard-red); outline-offset: -2px; }
 .image-diff-pane--head img { outline: 2px solid var(--hunkyard-green); outline-offset: -2px; }
-.image-diff[data-mode="slider"] .image-diff-pane img,
-.image-diff[data-mode="onion"] .image-diff-pane img { outline: 0; }
+.image-diff:is([data-mode="slider"], [data-mode="onion"]) .image-diff-pane img { outline: 0; }
 .image-diff-caption { font-size: 12px; color: var(--hunkyard-editor-fg-muted); }
-.image-diff-range { width: min(480px, 100%); align-self: center; }
+.image-diff-failure { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--hunkyard-red); }
+/* width 0 + min-width 100% keeps the range's intrinsic width from widening
+   the images it is measured against. */
+.image-diff-range { width: 0; min-width: 100%; accent-color: var(--hunkyard-brand); }
+.image-diff-range[hidden],
+.image-diff-ends[hidden] { display: none; }
+.image-diff-ends { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--hunkyard-editor-fg-muted); }
 /* ===== Questions from the agent: chat dock (hunkyard-decisions.js) ===== */
 .decision-dock {
   position: fixed;
@@ -5663,8 +5517,9 @@ body:has(.decision-dock:not([hidden])) .review-chat-dock { bottom: 84px; }
   display: flex;
   align-items: center;
   gap: 10px;
+  width: calc(100% - 8px);
   height: 28px;
-  padding: 0 10px;
+  padding: 0 8px;
   margin: 0 4px;
   cursor: pointer;
   color: var(--hunkyard-editor-fg-secondary);
@@ -5702,20 +5557,6 @@ body:has(.decision-dock:not([hidden])) .review-chat-dock { bottom: 84px; }
   text-overflow: ellipsis;
   letter-spacing: -0.005em;
 }
-.tree-conversation-badge {
-  font-family: var(--hunkyard-font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--hunkyard-editor-fg-muted);
-  background: none;
-  padding: 0;
-}
-.tree-conversation-row.active .tree-conversation-badge {
-  color: var(--hunkyard-brand);
-}
-
-
 /* ===== Mobile / Touch ===== */
 
 /* 768px (tablet portrait) breakpoint — hide sidebars and secondary controls.
@@ -5730,8 +5571,9 @@ body:has(.decision-dock:not([hidden])) .review-chat-dock { bottom: 84px; }
   .comments-panel { display: none !important; }
   #scopeToggle, #sinceToggle, #liveViewportToggle { display: none !important; }
   .diff-mode-toggle { display: none !important; }
-  .header-context { display: none !important; }
+  .header-context:not(.is-file-name) { display: none !important; }
   .base-branch-picker { display: none !important; }
+  .compare-rail-arrow { display: none; }
 
   /* Chrome on mobile computes viewport width from getBoundingClientRect() of
      all descendants, including those inside overflow:clip containers. A
@@ -5744,41 +5586,30 @@ body:has(.decision-dock:not([hidden])) .review-chat-dock { bottom: 84px; }
   .diff-view,
   .diff-view-unified { overflow-x: auto; }
 
-  /* File header on mobile: two-row layout.
-     Row 1: [chevron] [icon] [name ………………] [comment-btn]
-     Row 2:           [toggle] ……………… [badge] [+/- stats]
-     Row 2 is indented past the chevron and aligned with the icon. Hide the
-     "Viewed" checkbox whose margin-left:auto would otherwise consume all
-     remaining flex space and crush the filename. Override the base 10px
-     gap on the wrap axis so row 2 sits tight under row 1 (the base gap is
-     fine as column-gap for inline spacing within each row). */
-  .file-header { flex-wrap: wrap; row-gap: 2px; }
   .file-header-viewed { display: none; }
-
-  /* Row 1: chevron, icon, name, comment-btn (default flex order = source
-     order). Push the comment button to the right edge via margin-left:auto
-     so the name expands to fill the row. */
   .file-comment-btn { margin-left: auto; }
+}
 
-  /* Force a row break before row 2's items. The pseudo-element on
-     .file-header-name uses the flex-wrap trick: a 100%-basis item triggers
-     wrap before whatever comes after the name in source order.
-     Place it AFTER the name so row 1 ends at the comment button. */
-  .file-header::after {
+/* A narrow file card, whether from the viewport or an open side panel, takes
+   two rows:
+   Row 1: [chevron] [name ………………] [comment] [viewed]
+   Row 2:           [toggle] ……… [badge] [stats] [coverage] [impact]
+   The full-width ::after forces the break; everything ordered after it lands
+   on row 2. */
+@container file-header (max-width: 620px) {
+  .pierre-file-header::after {
     content: '';
     flex-basis: 100%;
     width: 0;
     height: 0;
     order: 5;
   }
-
-  /* Row 2 items — assign explicit order so they all land after the break. */
-  .file-header-toggle { order: 10; margin-left: 28px; }
-  .file-header-badge  { order: 20; margin-left: auto; }
-  .file-header-stats  { order: 21; }
-  /* Row 1 items keep default order (0); the comment button stays on row 1
-     because order:0 < 5 < 10. */
-
+  .pierre-file-header > .file-header-toggle { order: 10; margin-left: 28px; }
+  .pierre-file-header > .file-header-badge { order: 20; margin-left: auto; }
+  .pierre-file-header > .file-header-changed { order: 21; }
+  .pierre-file-header > .file-header-stats { order: 22; }
+  .pierre-file-header > .file-header-coverage { order: 23; }
+  .pierre-file-header > .file-header-impact { order: 24; }
 }
 
 /* Mobile file picker — shown instead of the hidden file-tree sidebar. */
@@ -5813,7 +5644,8 @@ body:has(.decision-dock:not([hidden])) .review-chat-dock { bottom: 84px; }
     background: var(--hunkyard-editor-bg-elevated);
     border: 1px solid var(--hunkyard-border);
     border-radius: var(--hunkyard-r-md);
-    padding: 6px 8px;
+    padding: 6px 28px 6px 8px;
+    text-overflow: ellipsis;
     cursor: pointer;
     min-height: 44px;
   }
@@ -5832,27 +5664,18 @@ body:has(.decision-dock:not([hidden])) .review-chat-dock { bottom: 84px; }
     opacity: 1;
   }
 
-  .comment-nav-btn {
-    padding: 12px;
-    min-width: 44px;
-    min-height: 44px;
-  }
-  .comment-count-btn {
-    padding: 10px;
-    min-width: 44px;
-    min-height: 44px;
-  }
-  .theme-toggle {
-    padding: 12px;
-    min-width: 44px;
-    min-height: 44px;
-  }
+  .comment-count-btn.icon-btn { min-width: 44px; }
+  .header-copy-path.icon-btn { width: 44px; height: 44px; }
+  .pr-toggle-btn,
+  .header-right .btn,
+  .review-toolbar .btn,
+  .commit-picker-btn,
+  .file-header-viewed { min-height: 44px; min-width: 44px; }
+  .image-diff-range { min-height: 44px; }
+  /* Segments keep their drawn size; the hit area reaches 44px. */
+  .toggle-btn { position: relative; }
+  .toggle-btn::after { content: ""; position: absolute; inset: -10px 0; }
   .update-btn {
-    min-width: 44px;
-    min-height: 44px;
-  }
-  .file-comment-btn {
-    padding: 12px 10px;
     min-width: 44px;
     min-height: 44px;
   }
@@ -5866,18 +5689,12 @@ body:has(.decision-dock:not([hidden])) .review-chat-dock { bottom: 84px; }
   .comment-form textarea,
   .reply-input,
   .settings-select,
-  .settings-text-input {
+  .settings-text-input,
+  .file-tree-search input,
+  .mobile-file-picker-select {
     font-size: 16px;
   }
 
-  /* Tiny header-row affordances: copy-path icon in .file-header-name and
-     the diff hunk-expand button. Both render in the file body on mobile so
-     they need real touch targets. */
-  .file-header-copy-path {
-    min-width: 44px;
-    min-height: 44px;
-    padding: 12px;
-  }
 }
 
 /* F3: add-comment affordance for touch in rendered documents.
@@ -5952,18 +5769,17 @@ body.pierre-review #filesContainer diffs-container .hunkyard-review-file-header.
 }
 .pierre-file-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   width: 100%;
   cursor: default;
+  container: file-header / inline-size;
+  font-family: var(--hunkyard-font-body);
 }
-button.file-header-chevron {
-  padding: 0;
-  border: 0;
-  border-radius: var(--hunkyard-r-sm);
-  background: none;
-  cursor: pointer;
-}
+.pierre-impact,
+.diff-deleted-placeholder,
+.image-diff { font-family: var(--hunkyard-font-body); }
 .pierre-file-header.collapsed .file-header-chevron {
   transform: rotate(-90deg);
 }
@@ -6178,9 +5994,11 @@ button.file-header-chevron {
 
 /* ===== Find in diff (hunkyard-find.js) ===== */
 .hunkyard-find-bar {
+  --hunkyard-find-top: calc(var(--header-height, 49px) + 8px);
+  --hunkyard-find-right: 16px;
   position: fixed;
-  top: calc(var(--header-height, 49px) + 8px);
-  right: 24px;
+  top: var(--hunkyard-find-top);
+  right: var(--hunkyard-find-right);
   z-index: 300;
   display: flex;
   align-items: center;
@@ -6214,25 +6032,15 @@ button.file-header-chevron {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.hunkyard-find-btn {
-  min-width: 26px;
-  height: 26px;
-  padding: 0 4px;
-  font-size: 13px;
-  background: transparent;
-  color: var(--hunkyard-fg-secondary);
-  border: none;
-  border-radius: var(--hunkyard-r-sm);
-  cursor: pointer;
+.hunkyard-find-case { width: auto; min-width: 24px; padding: 0 4px; border: 1px solid transparent; font-size: 12px; font-weight: 600; }
+.hunkyard-find-case[aria-pressed="true"] { border-color: var(--hunkyard-brand); background: var(--hunkyard-brand-subtle); color: var(--hunkyard-brand); }
+@media (pointer: coarse) {
+  .hunkyard-find-case { min-width: 44px; }
 }
-.hunkyard-find-btn:hover { background: var(--hunkyard-editor-bg-hover); color: var(--hunkyard-fg-primary); }
-.hunkyard-find-btn:focus-visible { outline: 2px solid var(--hunkyard-brand); }
-.hunkyard-find-case { font-size: 12px; font-weight: 600; }
-.hunkyard-find-case[aria-pressed="true"] { background: var(--hunkyard-brand-bg); color: var(--hunkyard-brand); }
 @media (max-width: 768px) {
   .hunkyard-find-bar { left: 16px; right: 16px; }
   /* 16px stops iOS Safari zooming the page when the input takes focus. */
-  .hunkyard-find-input { flex: 1 1 auto; width: auto; min-width: 0; font-size: 16px; }
+  .hunkyard-find-input { flex: 1 1 0; width: auto; min-width: 0; font-size: 16px; }
   .hunkyard-find-count { min-width: 0; white-space: nowrap; }
   .hunkyard-find-count, .hunkyard-find-btn { flex-shrink: 0; }
 }
@@ -6310,8 +6118,8 @@ button.file-header-chevron {
   font-size: 13px;
 }
 .review-toolbar[hidden] { display: none; }
-.review-toolbar-title { display: flex; align-items: center; gap: 8px; margin-right: auto; white-space: nowrap; }
-.review-file-count { padding: 0 6px; border-radius: var(--hunkyard-r-xl); background: var(--hunkyard-editor-bg-elevated); font-size: 12px; font-variant-numeric: tabular-nums; }
+.review-toolbar-title { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.review-toolbar-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 12px; margin-left: auto; }
 .since-review-hint { color: var(--hunkyard-editor-fg-muted); font-size: 12px; }
 .file-tree-search { padding: 4px 12px 12px; }
 .file-tree-search input,
@@ -6320,31 +6128,25 @@ button.file-header-chevron {
 .review-search-input::placeholder { color: var(--hunkyard-editor-fg-muted); }
 .file-tree-search input:focus-visible,
 .review-search-input:focus-visible { outline: 2px solid var(--hunkyard-brand); outline-offset: -1px; }
-body.pierre-review .header { flex-wrap: wrap; gap: 8px; }
-body.pierre-review .header-left { min-width: 0; }
-body.pierre-review .header-right { flex-shrink: 0; }
 body.pierre-review .file-header-name { font-size: 12px; font-weight: 600; }
 body.pierre-review .file-header-chevron { width: 24px; height: 24px; }
 body.pierre-review .file-header-toggle { flex-shrink: 0; }
 body.pierre-review .file-header-icon { display: none; }
 @media (min-width: 769px) {
   body.pierre-review .pierre-file-header .file-header-name { font-size: 13px; }
-  .pierre-file-header :is(.file-header-toggle .toggle-btn, .file-header-impact, .file-header-viewed) { font-size: 12px; }
-  .pierre-file-header :is(.file-header-toggle .toggle-btn, .file-header-impact, .file-header-viewed, .file-comment-btn, .file-header-copy-path) {
-    min-width: 24px;
-    min-height: 24px;
-  }
+}
+.pierre-file-header :is(.file-header-impact, .file-header-viewed) { font-size: 12px; min-height: 24px; }
+@media (pointer: coarse) {
+  .pierre-file-header :is(.file-header-impact, .file-header-viewed) { min-height: 44px; }
 }
 @media (max-width: 768px) {
   .review-toolbar { gap: 8px; padding: 8px 12px; }
   .review-toolbar .viewed-count, .since-review-hint { display: none; }
-  body.pierre-review .file-header-badge,
-  body.pierre-review .file-header-stats,
   body.pierre-review .file-header-impact { display: none; }
-  body.pierre-review .file-header { gap: 4px; }
+  body.pierre-review .file-header { column-gap: 4px; }
 }
-#singleFileToggle { min-height: 32px; }
-#singleFileToggle[aria-pressed="true"] { background: var(--hunkyard-brand-subtle); border-color: var(--hunkyard-brand); color: var(--hunkyard-editor-fg); }
+#singleFileToggle { min-height: 34px; border-radius: var(--hunkyard-r-lg); }
+#singleFileToggle[aria-pressed="true"] { background: var(--hunkyard-seg-active); color: var(--hunkyard-seg-active-fg); font-weight: 600; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hunkyard-brand) 22%, transparent); }
 
 /* Commit rows read like GitHub's list: the full subject wraps on top, with
    the hash and time together on one muted line beneath it. */
