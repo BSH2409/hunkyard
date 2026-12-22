@@ -1452,6 +1452,8 @@ func TestSmokeSlowServerWarnsInsteadOfFailing(t *testing.T) {
 	if got.kind != smokeSlow {
 		t.Fatalf("slow server = %+v, want a non-fatal slow warning", got)
 	}
+	// Would end the test process if the server counted as unreachable.
+	checkLiveSmoke(upstream.URL, "")
 
 	closed := httptest.NewServer(http.NotFoundHandler())
 	url := closed.URL
