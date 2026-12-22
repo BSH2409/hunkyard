@@ -283,10 +283,6 @@ body {
 }
 .base-branch-item.active.highlighted { background: var(--hunkyard-brand-bg); }
 
-@media print {
-  .pr-toggle-btn { display: none; }
-}
-
 /* PR overview toggle button (header-right) */
 .pr-toggle-btn {
   display: inline-flex;
@@ -5384,7 +5380,6 @@ body:has(.decision-dock:not([hidden])) .review-chat-dock { bottom: 84px; }
   .reply-input,
   .settings-select,
   .settings-text-input,
-  .file-tree-search input,
   .mobile-file-picker-select {
     font-size: 16px;
   }
@@ -5795,6 +5790,10 @@ body.pierre-review #filesContainer diffs-container .hunkyard-review-file-header.
 .file-tree-search { padding: 4px 12px 12px; }
 .file-tree-search input,
 .review-search-input { width: 100%; min-height: 32px; padding: 4px 8px; border: 1px solid var(--hunkyard-border); border-radius: var(--hunkyard-r-md); background: var(--hunkyard-editor-bg); color: var(--hunkyard-editor-fg); font: inherit; font-size: 12px; }
+@media (pointer: coarse) {
+  .file-tree-search input,
+  .review-search-input { font-size: 16px; }
+}
 .file-tree-search input::placeholder,
 .review-search-input::placeholder { color: var(--hunkyard-editor-fg-muted); }
 .file-tree-search input:focus-visible,

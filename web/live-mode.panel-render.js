@@ -173,6 +173,8 @@
         c.body || '',
         c.author || '',
         c.resolved ? '1' : '0',
+        c.label || '',
+        c.blocking ? '1' : '0',
         c.created_at || '',
         c.updated_at || '',
         c.review_round == null ? '' : c.review_round,
