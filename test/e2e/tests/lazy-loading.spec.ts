@@ -52,9 +52,9 @@ test.describe('Lazy loading', () => {
     const line = fileItem(page, path).locator('[data-line]').filter({ hasText: /\S/ }).first();
     await expect(line).toBeVisible();
 
-    const reloaded = page.waitForResponse(response => response.url().endsWith('/api/files/comments'));
+    const { review_round: round } = await (await request.get('/api/session')).json();
     await roundComplete(request);
-    await reloaded;
+    await expect(page.locator('#headerNotify')).toHaveText('Round #' + (round + 1));
     await expect(line).toBeVisible();
     await expect(fileHeader(page, path)).not.toHaveClass(/\bcollapsed\b/);
   });

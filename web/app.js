@@ -2061,6 +2061,7 @@
           file.viewed = false;
           file.changedSinceViewed = true;
           file.viewedHash = seen;
+          file.collapsed = loaded.collapsed;
           updateViewedCount();
           updateTreeViewedState();
         }
