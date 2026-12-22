@@ -160,6 +160,14 @@ test.describe('live-mode reply edit / delete — parity with code-review', () =>
     await expect(page.locator('.hunkyard-live-reply-textarea')).toHaveCount(0);
   }
 
+  test('a reply is signed with the configured author', async ({ page, request }) => {
+    const { author } = await (await request.get('/api/config')).json() as { author?: string };
+    expect(author).toBeTruthy();
+    await seedPinWithReply(page, 'Signed reply');
+    const pins = await (await request.get('/api/file/comments?path=%2F')).json() as Array<{ replies: Array<{ author?: string }> }>;
+    expect(pins[0].replies.map((reply) => reply.author)).toEqual([author]);
+  });
+
   test('clicking the reply Edit button opens an inline textarea + Save persists', async ({ page }) => {
     await seedPinWithReply(page, 'Original reply');
     const replyRow = page.locator('#commentsPanelBody .hunkyard-live-comment-replies .hunkyard-live-comment-reply').first();

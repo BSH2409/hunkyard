@@ -100,7 +100,10 @@
             if (typeof console !== 'undefined' && console.warn) {
               console.warn('[live-mode] failed to load comments for', p, e);
             }
-            return [];
+            // Keep what is shown, with any open form, until a request succeeds.
+            return (state.comments || []).filter(function (c) {
+              return (c.file_path || c.path) === p;
+            });
           });
       }));
       var loaded = results.reduce(

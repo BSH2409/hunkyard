@@ -398,6 +398,16 @@
     els.panelBody = document.getElementById('commentsPanelBody');
   }
 
+  // Replies and pins are signed with the configured author. When the request
+  // fails the last known config stays, and live mode works without one.
+  async function loadConfig() {
+    try {
+      state.config = await shared.fetchJSON('/api/config') || {};
+    } catch (e) {
+      console.warn('[live-mode] config request failed:', e);
+    }
+  }
+
   async function boot() {
     // Interaction keeps the review from pausing (idle_pause_minutes).
     if (window.hunkyard.activity) activityTracker = window.hunkyard.activity.start();
@@ -410,6 +420,7 @@
       console.warn('[live-mode] unexpected review_type:', state.session.review_type);
     }
     state.isPreview = state.session.review_type === 'preview';
+    loadConfig();
 
     if (state.isPreview) {
       var firstFile = (state.session.files && state.session.files.length)
@@ -1253,8 +1264,23 @@
       },
     });
   }
+  // Finishes only if every comment was resolved, so a failure never ships
+  // comments the reviewer meant to close.
   async function resolveAllAndFinish() {
     if (!canSubmitLiveReview()) return;
+    var failed = await finishInFlight.run(resolveAllComments);
+    if (failed === undefined) return;
+    refreshPanel();
+    if (failed > 0) {
+      showToast('Could not resolve ' + failed + (failed === 1 ? ' comment' : ' comments') + '; the review was not finished.');
+      return;
+    }
+    await doFinishReview();
+  }
+
+  // Resolves every open comment and returns how many could not be resolved.
+  async function resolveAllComments() {
+    var failed = 0;
     var all = state.comments || [];
     for (var i = 0; i < all.length; i++) {
       var c = all[i];
@@ -1269,11 +1295,11 @@
         if (!rr.ok) throw new Error('resolve-all HTTP ' + rr.status);
         c.resolved = true;
       } catch (e) {
-        console.warn('[live-mode] resolve-all skipped a comment:', c && c.id, e);
+        console.warn('[live-mode] could not resolve comment:', c.id, e);
+        failed++;
       }
     }
-    refreshPanel();
-    await doFinishReview();
+    return failed;
   }
 
   registerInstaller(function installFinishReview() {
@@ -2041,9 +2067,7 @@
         var pending = 2;
         function done() { pending--; if (pending === 0) renderAllPanes(); }
         try {
-          fetch('/api/config').then(function (r) { return r.ok ? r.json() : {}; }).then(function (c) {
-            state.config = c || {};
-          }).catch(function () {}).finally(done);
+          loadConfig().finally(done);
           fetch('/api/session').then(function (r) { return r.ok ? r.json() : {}; }).then(function (s) {
             state.session = s || {};
           }).catch(function () {}).finally(done);
