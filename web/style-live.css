@@ -390,7 +390,6 @@
   border: 1px solid currentColor;
   border-radius: var(--hunkyard-r-sm);
   font: 11px/1.4 var(--hunkyard-font-mono);
-  opacity: 0.85;
 }
 [data-live-shortcut] kbd { margin-inline-start: 4px; }
 .hunkyard-live-context-dismiss { margin-left: auto; }
