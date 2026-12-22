@@ -132,8 +132,6 @@
   --hunkyard-comment-ref-color: var(--hunkyard-palette-accent);
   --hunkyard-comment-ref-color-hover: color-mix(in srgb, var(--hunkyard-palette-accent) 84%, var(--hunkyard-palette-fg));
   --hunkyard-comment-ref-underline: color-mix(in srgb, var(--hunkyard-palette-accent) 38%, transparent);
-  --hunkyard-comment-ref-flash-bg: color-mix(in srgb, var(--hunkyard-palette-yellow) 38%, transparent);
-  --hunkyard-comment-ref-flash-ring: color-mix(in srgb, var(--hunkyard-palette-yellow) 84%, transparent);
   --hunkyard-option-hover: color-mix(in srgb, var(--hunkyard-palette-accent) 7%, transparent);
   --hunkyard-option-selected-bg: color-mix(in srgb, var(--hunkyard-palette-accent) 10%, transparent);
 

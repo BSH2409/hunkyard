@@ -753,12 +753,6 @@ button.hunkyard-live-composer-chip {
   background: var(--hunkyard-live-ancestor-menu-hover-bg);
 }
 
-.hunkyard-live-comment-row .comment-actions button { color: var(--hunkyard-editor-fg); }
-.hunkyard-live-comment-row .comment-actions button:hover { background: var(--hunkyard-editor-bg-hover); }
-.hunkyard-live-comment-row .comment-actions .delete-btn:hover { color: var(--hunkyard-red); }
-.hunkyard-live-comment-row .comment-actions .resolve-btn:hover { color: var(--hunkyard-green); }
-.hunkyard-live-comment-row .comment-actions .resolve-btn--active { color: var(--hunkyard-green); opacity: 1; }
-.hunkyard-live-comment-row .comment-actions button svg { opacity: 1; }
 .hunkyard-live-comment-row .comment-actions .hunkyard-live-compare-btn {
   padding-inline: 7px;
   font-size: 11px;
@@ -782,7 +776,6 @@ button.hunkyard-live-composer-chip {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.hunkyard-live-comment-row .comment-actions { flex: none; }
 .hunkyard-live-comment-row.collapsed > :not(.comment-header) { display: none; }
 @container (max-width: 520px) {
   .hunkyard-live-comment-row .outdated-badge {
@@ -1023,6 +1016,7 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
     display: inline-flex;
     align-items: center;
     gap: 4px;
+    width: auto;
   }
   .hunkyard-live-reply-label { display: inline; }
   .hunkyard-live-markers-toggle { min-height: 44px; }

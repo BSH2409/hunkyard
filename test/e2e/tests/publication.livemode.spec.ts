@@ -167,7 +167,8 @@ test('carried feedback actions recheck drafts before publishing or resolving', a
     const draft = page.locator('.hunkyard-live-composer-body');
     await page.locator('#finishBtn').click();
     await expect(page.locator('#noChangesOverlay')).toBeVisible();
-    await draft.fill('Draft typed after opening No changes.');
+    // The open modal makes the composer inert, so the draft cannot be typed.
+    await draft.evaluate((el: HTMLTextAreaElement) => { el.value = 'Draft restored while No changes is open.'; });
     await page.locator(action).click();
     await expect(draft).toBeFocused();
     await expect(page.locator('#publishReviewDialog')).toBeHidden();

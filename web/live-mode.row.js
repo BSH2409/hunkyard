@@ -98,7 +98,7 @@
         actions.className = 'reply-actions';
         var editBtn = document.createElement('button');
         editBtn.type = 'button';
-        editBtn.className = 'hunkyard-live-reply-edit';
+        editBtn.className = 'icon-btn hunkyard-live-reply-edit';
         editBtn.title = 'Edit';
         editBtn.setAttribute('aria-label', 'Edit reply');
         editBtn.dataset.commentId = comment.id || '';
@@ -106,7 +106,7 @@
         editBtn.innerHTML = iconEdit;
         var delBtn = document.createElement('button');
         delBtn.type = 'button';
-        delBtn.className = 'delete-btn hunkyard-live-reply-delete';
+        delBtn.className = 'icon-btn delete-btn hunkyard-live-reply-delete';
         delBtn.title = 'Delete';
         delBtn.setAttribute('aria-label', 'Delete reply');
         delBtn.dataset.commentId = comment.id || '';
@@ -405,7 +405,7 @@
     if (headerLeft && c.dom_anchor) {
       var copyLink = document.createElement('button');
       copyLink.type = 'button';
-      copyLink.className = 'hunkyard-live-copy-thread';
+      copyLink.className = 'icon-btn hunkyard-live-copy-thread';
       copyLink.dataset.pinId = commentId;
       copyLink.title = 'Copy link';
       copyLink.setAttribute('aria-label', 'Copy link');
@@ -415,7 +415,7 @@
 
     var editBtn = document.createElement('button');
     editBtn.type = 'button';
-    editBtn.className = 'hunkyard-live-comment-edit';
+    editBtn.className = 'icon-btn hunkyard-live-comment-edit';
     editBtn.dataset.commentId = commentId;
     editBtn.dataset.pathname = storagePath;
     editBtn.title = 'Edit';
@@ -425,7 +425,7 @@
 
     var replyBtn = document.createElement('button');
     replyBtn.type = 'button';
-    replyBtn.className = 'hunkyard-live-comment-reply';
+    replyBtn.className = 'icon-btn hunkyard-live-comment-reply';
     replyBtn.dataset.commentId = commentId;
     replyBtn.dataset.pathname = storagePath;
     replyBtn.title = 'Reply';
@@ -439,7 +439,7 @@
     // Wired to `DELETE /api/comment/{id}?path=<pathname>` in live-mode.js.
     var deleteBtn = document.createElement('button');
     deleteBtn.type = 'button';
-    deleteBtn.className = 'delete-btn hunkyard-live-comment-delete';
+    deleteBtn.className = 'icon-btn delete-btn hunkyard-live-comment-delete';
     deleteBtn.dataset.commentId = commentId;
     deleteBtn.dataset.pathname = storagePath;
     deleteBtn.title = 'Delete';
@@ -497,7 +497,7 @@
         (c.additional_targets || []).some(function (target) { return !!target.pin_screenshot; })) {
       var compare = document.createElement('button');
       compare.type = 'button';
-      compare.className = anchor.area ? 'btn btn-sm hunkyard-live-compare-btn' : 'hunkyard-live-compare-btn';
+      compare.className = anchor.area ? 'btn btn-sm hunkyard-live-compare-btn' : 'btn-link hunkyard-live-compare-btn';
       compare.dataset.pinId = commentId;
       compare.textContent = anchor.area ? 'View area' : 'Compare';
       if (c.dom_anchor && c.dom_anchor.area && c.pin_screenshot && c.pin_screenshot.file) {

@@ -39,13 +39,13 @@ test('applyProjectPromptTrustUI keeps finish button enabled so trust dialog can 
 });
 
 test('applyProjectPromptTrustUI does not re-enable while waiting', () => {
-  const btn = { disabled: true, textContent: 'Waiting...', title: 'Trust project prompts before finishing' };
+  const btn = { disabled: true, textContent: 'Waiting…', title: 'Trust project prompts before finishing' };
   shared.applyProjectPromptTrustUI({ project_prompts_untrusted: false }, btn);
   assert.equal(btn.disabled, true);
 });
 
 test('applyProjectPromptTrustUI keeps waiting button disabled when prompts become untrusted', () => {
-  const btn = { disabled: true, textContent: 'Waiting...', title: '' };
+  const btn = { disabled: true, textContent: 'Waiting…', title: '' };
   shared.applyProjectPromptTrustUI({ project_prompts_untrusted: true }, btn);
   assert.equal(btn.disabled, true);
   assert.equal(btn.title, 'Review project prompts before finishing');
@@ -738,7 +738,7 @@ test('scheduleAutoClose: after window.close(), shows "you can close this tab" if
   s.scheduleAutoClose(1000, els.messageEl);
   flush(1000); // triggers window.close() (a no-op in this stub — tab "stays open")
   flush(50);   // the post-close fallback message tick
-  assert.equal(els.messageEl.textContent, 'Approved — you can close this tab');
+  assert.equal(els.messageEl.textContent, 'You can close this tab.');
   // The spent countdown must not leave an idle timer or a dead Cancel behind,
   // and role="timer" is aria-live "off" so the new text needs a real announce.
   assert.equal(els.messageEl.getAttribute('role'), null);
@@ -753,7 +753,7 @@ test('scheduleAutoClose: after window.close(), skips fallback message when the t
   flush(1000);
   flush(50);
   assert.equal(win.closeCalls, 1);
-  assert.notEqual(els.messageEl.textContent, 'Approved — you can close this tab');
+  assert.notEqual(els.messageEl.textContent, 'You can close this tab.');
   assert.notEqual(els.copyStatusEl.textContent, 'Approved — you can close this tab.');
 });
 
@@ -1354,3 +1354,48 @@ for (const [status, body, expected] of [
     assert.equal(message, expected);
   });
 }
+
+const vm = require('node:vm');
+
+function modalSandbox() {
+  const listeners = [];
+  const document = {
+    cookie: '',
+    activeElement: null,
+    addEventListener: (type, fn) => listeners.push(fn),
+    removeEventListener: (type, fn) => listeners.splice(listeners.indexOf(fn), 1),
+  };
+  const context = { window: {}, document };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../hunkyard-shared.js'), 'utf8'), context);
+  const pressEscape = () => listeners.forEach((fn) => fn({ key: 'Escape', preventDefault() {}, stopImmediatePropagation() {} }));
+  const dialog = () => ({ classList: { add() {}, remove() {} }, showModal() {}, close() {}, querySelector: () => null });
+  return { shared: context.window.hunkyard.shared, document, listeners, pressEscape, dialog };
+}
+
+test('openModal: Escape runs onCancel of the topmost modal only, and closing returns focus to the opener', () => {
+  const { shared, document, listeners, pressEscape, dialog } = modalSandbox();
+  let focused = 0;
+  const opener = { isConnected: true, disabled: false, focus: () => { focused += 1; } };
+  const cancelled = [];
+  const first = dialog();
+  const second = dialog();
+  document.activeElement = opener;
+  shared.openModal(first, { onCancel: () => cancelled.push('first') });
+  shared.openModal(second, { onCancel: () => cancelled.push('second') });
+  pressEscape();
+  assert.deepEqual(cancelled, ['second']);
+  shared.closeModal(second);
+  shared.closeModal(first);
+  assert.equal(focused, 2);
+  assert.equal(listeners.length, 0);
+});
+
+test('openModal: a modal without onCancel stays open on Escape', () => {
+  const { shared, pressEscape, dialog } = modalSandbox();
+  const paused = dialog();
+  let closed = false;
+  paused.close = () => { closed = true; };
+  shared.openModal(paused);
+  assert.doesNotThrow(pressEscape);
+  assert.equal(closed, false);
+});

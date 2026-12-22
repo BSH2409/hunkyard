@@ -46,7 +46,7 @@ test('pending comment respects reduced motion and keeps its status readable', as
   await expect(badge).toHaveCSS('animation-name', 'none');
   await expect(cursor).toHaveCSS('animation-name', 'none');
   await expect(pending.locator('.comment-round-badge')).toHaveCSS('font-size', '12px');
-  await expect(badge).toHaveCSS('font-size', '12px');
+  await expect(badge).toHaveCSS('font-size', '11px');
   await expect(badge).toBeVisible();
   await expect(pending.locator('.agent-pending-author')).toBeVisible();
 });

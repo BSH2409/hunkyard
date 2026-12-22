@@ -62,6 +62,11 @@
   --hunkyard-editor-fg:           #c0caf5;
   --hunkyard-editor-fg-secondary: #a9b1d6;
   --hunkyard-editor-fg-muted:     #9aa1c8;
+  --hunkyard-comment-meta-fg:  color-mix(in srgb, var(--hunkyard-editor-fg-muted) 30%, var(--hunkyard-editor-fg));
+  --hunkyard-green-text:       color-mix(in srgb, var(--hunkyard-green) 70%, var(--hunkyard-editor-fg));
+  --hunkyard-red-text:       color-mix(in srgb, var(--hunkyard-red) 70%, var(--hunkyard-editor-fg));
+  --hunkyard-yellow-text:       color-mix(in srgb, var(--hunkyard-yellow) 70%, var(--hunkyard-editor-fg));
+  --hunkyard-brand-text:       color-mix(in srgb, var(--hunkyard-brand) 70%, var(--hunkyard-editor-fg));
 
   /* ---- Editor scrollbar ---- */
   --hunkyard-editor-scrollbar-bg:    #1a1b26;
@@ -181,8 +186,6 @@
   --hunkyard-comment-ref-color:       #85aaf8;
   --hunkyard-comment-ref-color-hover: #94bcfb;
   --hunkyard-comment-ref-underline:   rgba(133, 170, 248, 0.35);
-  --hunkyard-comment-ref-flash-bg:    rgba(187, 128, 9, 0.35);
-  --hunkyard-comment-ref-flash-ring:  rgba(187, 128, 9, 0.85);
 
   --author-0-bg: rgba(110,160,230,0.15);
   --author-0-border: rgba(110,160,230,0.35);
@@ -289,6 +292,11 @@
     --hunkyard-editor-fg:           #1f2328;
     --hunkyard-editor-fg-secondary: #59636e;
     --hunkyard-editor-fg-muted:     #59636e;
+    --hunkyard-comment-meta-fg:  color-mix(in srgb, var(--hunkyard-editor-fg-muted) 30%, var(--hunkyard-editor-fg));
+    --hunkyard-green-text:       color-mix(in srgb, var(--hunkyard-green) 70%, var(--hunkyard-editor-fg));
+    --hunkyard-red-text:       color-mix(in srgb, var(--hunkyard-red) 70%, var(--hunkyard-editor-fg));
+    --hunkyard-yellow-text:       color-mix(in srgb, var(--hunkyard-yellow) 70%, var(--hunkyard-editor-fg));
+    --hunkyard-brand-text:       color-mix(in srgb, var(--hunkyard-brand) 70%, var(--hunkyard-editor-fg));
 
     /* ---- Editor scrollbar (light) ---- */
     --hunkyard-editor-scrollbar-bg:    #ffffff;
@@ -374,8 +382,6 @@
     --hunkyard-comment-ref-color:       #0550ae;
     --hunkyard-comment-ref-color-hover: #033d8b;
     --hunkyard-comment-ref-underline:   rgba(5, 80, 174, 0.50);
-    --hunkyard-comment-ref-flash-bg:    rgba(255, 212, 59, 0.55);
-    --hunkyard-comment-ref-flash-ring:  rgba(154, 103, 0, 0.70);
 
     --author-0-bg: rgba(26,95,160,0.10);
     --author-0-border: rgba(26,95,160,0.25);
@@ -485,6 +491,11 @@
   --hunkyard-editor-fg:           #c0caf5;
   --hunkyard-editor-fg-secondary: #a9b1d6;
   --hunkyard-editor-fg-muted:     #9aa1c8;
+  --hunkyard-comment-meta-fg:  color-mix(in srgb, var(--hunkyard-editor-fg-muted) 30%, var(--hunkyard-editor-fg));
+  --hunkyard-green-text:       color-mix(in srgb, var(--hunkyard-green) 70%, var(--hunkyard-editor-fg));
+  --hunkyard-red-text:       color-mix(in srgb, var(--hunkyard-red) 70%, var(--hunkyard-editor-fg));
+  --hunkyard-yellow-text:       color-mix(in srgb, var(--hunkyard-yellow) 70%, var(--hunkyard-editor-fg));
+  --hunkyard-brand-text:       color-mix(in srgb, var(--hunkyard-brand) 70%, var(--hunkyard-editor-fg));
 
   /* ---- Editor scrollbar ---- */
   --hunkyard-editor-scrollbar-bg:    #1a1b26;
@@ -570,8 +581,6 @@
   --hunkyard-comment-ref-color:       #85aaf8;
   --hunkyard-comment-ref-color-hover: #94bcfb;
   --hunkyard-comment-ref-underline:   rgba(133, 170, 248, 0.35);
-  --hunkyard-comment-ref-flash-bg:    rgba(187, 128, 9, 0.35);
-  --hunkyard-comment-ref-flash-ring:  rgba(187, 128, 9, 0.85);
 
   --author-0-bg: rgba(110,160,230,0.15);
   --author-0-border: rgba(110,160,230,0.35);
@@ -680,6 +689,11 @@
   --hunkyard-editor-fg:           #1f2328;
   --hunkyard-editor-fg-secondary: #59636e;
   --hunkyard-editor-fg-muted:     #59636e;
+  --hunkyard-comment-meta-fg:  color-mix(in srgb, var(--hunkyard-editor-fg-muted) 30%, var(--hunkyard-editor-fg));
+  --hunkyard-green-text:       color-mix(in srgb, var(--hunkyard-green) 70%, var(--hunkyard-editor-fg));
+  --hunkyard-red-text:       color-mix(in srgb, var(--hunkyard-red) 70%, var(--hunkyard-editor-fg));
+  --hunkyard-yellow-text:       color-mix(in srgb, var(--hunkyard-yellow) 70%, var(--hunkyard-editor-fg));
+  --hunkyard-brand-text:       color-mix(in srgb, var(--hunkyard-brand) 70%, var(--hunkyard-editor-fg));
 
   /* ---- Editor scrollbar (light) ---- */
   --hunkyard-editor-scrollbar-bg:    #ffffff;
@@ -764,8 +778,6 @@
   --hunkyard-comment-ref-color:       #0550ae;
   --hunkyard-comment-ref-color-hover: #033d8b;
   --hunkyard-comment-ref-underline:   rgba(5, 80, 174, 0.50);
-  --hunkyard-comment-ref-flash-bg:    rgba(255, 212, 59, 0.55);
-  --hunkyard-comment-ref-flash-ring:  rgba(154, 103, 0, 0.70);
 
   --author-0-bg: rgba(26,95,160,0.10);
   --author-0-border: rgba(26,95,160,0.25);
