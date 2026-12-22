@@ -506,3 +506,21 @@ func TestRunReviewClientRaw_SendsPlanHook(t *testing.T) {
 		t.Errorf("plan_hook = %q, want codex", got)
 	}
 }
+
+func TestRunReviewClientRawReportsWhyARoundDidNotStart(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/review-cycle" {
+			http.Error(w, "saving the review before the next round: disk full", http.StatusInternalServerError)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+	}))
+	defer ts.Close()
+	port := ts.Listener.Addr().(*net.TCPAddr).Port
+
+	approved, prompt := RunReviewClientRaw(SessionEntry{Port: port}, "", "plan_mode")
+
+	if approved || !strings.Contains(prompt, "disk full") {
+		t.Fatalf("approved = %v, prompt = %q; want a refusal that names the reason", approved, prompt)
+	}
+}

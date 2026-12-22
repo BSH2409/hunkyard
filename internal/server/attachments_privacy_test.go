@@ -47,8 +47,8 @@ func TestAttachmentGetRefusesOtherSites(t *testing.T) {
 	}
 }
 
-func TestDeletingPinRemovesItsScreenshot(t *testing.T) {
-	s, _ := pinServer(t)
+func TestDeletedPinKeepsItsScreenshotWhileRestorable(t *testing.T) {
+	s, sess := pinServer(t)
 	file := savedShot(t, s)
 	other := savedShot(t, s)
 	rec := postPin(s, pinBody("Pay button", "#pay", shotJSON(file)))
@@ -59,16 +59,36 @@ func TestDeletingPinRemovesItsScreenshot(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &c); err != nil {
 		t.Fatal(err)
 	}
-	del := httptest.NewRecorder()
-	s.ServeHTTP(del, httptest.NewRequest(http.MethodDelete, "/api/comment/"+c.ID+"?path=%2F", nil))
-	if del.Code != http.StatusOK {
-		t.Fatalf("delete = %d %s", del.Code, del.Body)
+	request := func(method, url string) int {
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, httptest.NewRequest(method, url, nil))
+		return w.Code
 	}
-	dir := session.ReviewPathsFor(s.reviewPath).Attachments
-	if _, err := os.Stat(filepath.Join(dir, file)); !os.IsNotExist(err) {
-		t.Errorf("pin screenshot still on disk after delete: %v", err)
+	attachment := filepath.Join(session.ReviewPathsFor(s.reviewPath).Attachments, file)
+	if code := request(http.MethodDelete, "/api/comment/"+c.ID+"?path=%2F"); code != http.StatusOK {
+		t.Fatalf("delete = %d", code)
 	}
-	if _, err := os.Stat(filepath.Join(dir, other)); err != nil {
+	if _, err := os.Stat(attachment); err != nil {
+		t.Fatalf("screenshot of a restorable pin removed: %v", err)
+	}
+	if code := request(http.MethodPost, "/api/comment/"+c.ID+"/restore?path=%2F"); code != http.StatusOK {
+		t.Fatalf("restore = %d", code)
+	}
+	sess.ForgetDeletedComments()
+	if _, err := os.Stat(attachment); err != nil {
+		t.Fatalf("screenshot of a restored pin removed: %v", err)
+	}
+	if code := request(http.MethodDelete, "/api/comment/"+c.ID+"?path=%2F"); code != http.StatusOK {
+		t.Fatalf("delete again = %d", code)
+	}
+	sess.ForgetDeletedComments()
+	if _, err := os.Stat(attachment); !os.IsNotExist(err) {
+		t.Errorf("screenshot kept after the pin was forgotten: %v", err)
+	}
+	if code := request(http.MethodPost, "/api/comment/"+c.ID+"/restore?path=%2F"); code != http.StatusNotFound {
+		t.Errorf("restore after forgetting = %d, want 404", code)
+	}
+	if _, err := os.Stat(filepath.Join(session.ReviewPathsFor(s.reviewPath).Attachments, other)); err != nil {
 		t.Errorf("unrelated attachment removed: %v", err)
 	}
 }

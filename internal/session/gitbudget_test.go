@@ -150,8 +150,9 @@ func TestChangeBaseBranchUsesBatchedDiff(t *testing.T) {
 	if err := sess.ChangeBaseBranch("main"); err != nil {
 		t.Fatal(err)
 	}
-	if log := gitCallLog(t); calls(true) > 8 {
-		t.Errorf("base change ran more than 8 git commands:\n%s", log)
+	// A fixed cost: 3 commands read the watcher's baseline, 8 load the diff.
+	if log := gitCallLog(t); calls(true) > 11 {
+		t.Errorf("base change ran more than 11 git commands:\n%s", log)
 	}
 	sess.mu.RLock()
 	defer sess.mu.RUnlock()

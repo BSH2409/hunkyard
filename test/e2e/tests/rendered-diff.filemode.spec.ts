@@ -39,27 +39,27 @@ test.afterAll(async ({ request }) => {
 });
 
 // ============================================================
-// Rendered Diff — File Mode — Toggle Diff button
+// Rendered Diff — File Mode — Round diff button
 // ============================================================
 test.describe('Rendered Diff — File Mode — Toggle Button', () => {
-  test('Toggle Diff button appears once a round has diffs and toggles its active class', async ({ page, request }) => {
+  test('Round diff button appears once a round has diffs and toggles its pressed state', async ({ page, request }) => {
     // clearAllComments resets the session to round 1 with no previous
     // content, so there are no diffs yet and the button is hidden.
     await clearAllComments(request);
     await loadPage(page);
-    const btn = page.locator('#diffToggle');
+    const btn = page.getByRole('button', { name: 'Round diff' });
     await expect(btn).toBeHidden();
 
     // After a round-complete with changes the button appears, inactive.
     await triggerRoundWithModifiedPlan(request);
     await loadPage(page);
     await expect(btn).toBeVisible();
-    await expect(btn).not.toHaveClass(/active/);
+    await expect(btn).toHaveAttribute('aria-pressed', 'false');
 
     await btn.click();
-    await expect(btn).toHaveClass(/active/);
+    await expect(btn).toHaveAttribute('aria-pressed', 'true');
     await btn.click();
-    await expect(btn).not.toHaveClass(/active/);
+    await expect(btn).toHaveAttribute('aria-pressed', 'false');
   });
 });
 
@@ -72,11 +72,11 @@ test.describe('Rendered Diff — File Mode — Split View', () => {
     await triggerRoundWithModifiedPlan(request);
   });
 
-  test('Toggle Diff shows a split diff of the round and toggles back to the document', async ({ page }) => {
+  test('Round diff shows a split diff of the round and toggles back to the document', async ({ page }) => {
     await loadPage(page);
     const section = await mdSection(page);
 
-    // The per-file toggle has no Rendered button (the header Toggle Diff covers it).
+    // The per-file toggle has no Rendered button (the header Round diff covers it).
     const toggle = fileHeader(page, 'plan.md').locator('.file-header-toggle');
     await expect(toggle).toBeVisible();
     await expect(toggle.locator('.toggle-btn[data-mode="document"]')).toBeVisible();
@@ -121,7 +121,7 @@ test.describe('Rendered Diff — File Mode — Split View', () => {
     await expect(section.locator('.diff-view .diff-no-comment')).not.toHaveCount(0);
     await expect(section.locator('.diff-view .line-comment-gutter:not(.diff-no-comment)')).not.toHaveCount(0);
 
-    // Clicking Toggle Diff again returns to document view.
+    // Clicking Round diff again returns to document view.
     await btn.click();
     await expect(diff).toHaveCount(0);
     await expect(section.locator('.document-wrapper')).toBeVisible();
@@ -137,12 +137,12 @@ test.describe('Rendered Diff — File Mode — Unified View', () => {
     await triggerRoundWithModifiedPlan(request);
   });
 
-  test('Split/Unified toggle follows Toggle Diff and switches between the two views', async ({ page }) => {
+  test('Split/Unified toggle follows Round diff and switches between the two views', async ({ page }) => {
     await loadPage(page);
     const diffModeToggle = page.locator('#diffModeToggle');
     await expect(diffModeToggle).toBeHidden();
 
-    // Appears when Toggle Diff is active.
+    // Appears when Round diff is active.
     await page.locator('#diffToggle').click();
     await expect(diffModeToggle).toBeVisible();
 
@@ -166,7 +166,7 @@ test.describe('Rendered Diff — File Mode — Unified View', () => {
     await expect(section.locator('.diff-view')).toBeVisible();
     await expect(unified).toHaveCount(0);
 
-    // Hides again when Toggle Diff is deactivated.
+    // Hides again when Round diff is deactivated.
     await page.locator('#diffToggle').click();
     await expect(diffModeToggle).toBeHidden();
   });
@@ -337,7 +337,7 @@ test.describe('Rendered Diff — File Mode — Non-markdown', () => {
     await triggerRoundWithModifiedPlan(request);
   });
 
-  test('code files stay in normal view when Toggle Diff is active', async ({ page }) => {
+  test('code files stay in normal view when Round diff is active', async ({ page }) => {
     await loadPage(page);
     await page.locator('#diffToggle').click();
 
@@ -362,13 +362,13 @@ test.describe('Rendered Diff — File Mode — Round-Complete', () => {
     await clearAllComments(request);
   });
 
-  test('Toggle Diff resets to off after round-complete SSE', async ({ page, request }) => {
+  test('Round diff resets to off after round-complete SSE', async ({ page, request }) => {
     await triggerRoundWithModifiedPlan(request);
     await loadPage(page);
 
     // Activate diff
     await page.locator('#diffToggle').click();
-    await expect(page.locator('#diffToggle')).toHaveClass(/active/);
+    await expect(page.locator('#diffToggle')).toHaveAttribute('aria-pressed', 'true');
     await expect((await mdSection(page)).locator('.diff-view')).toBeVisible();
 
     await submitReview(page);
@@ -381,12 +381,12 @@ test.describe('Rendered Diff — File Mode — Round-Complete', () => {
     await expect(page.locator('#waitingOverlay')).not.toHaveClass(/active/, { timeout: 5_000 });
 
     // diffActive should be reset to false
-    await expect(page.locator('#diffToggle')).not.toHaveClass(/active/);
+    await expect(page.locator('#diffToggle')).toHaveAttribute('aria-pressed', 'false');
     // Should show document view, not diff view
     await expect((await mdSection(page)).locator('.document-wrapper')).toBeVisible();
   });
 
-  test('Toggle Diff button is visible after SSE round-complete with changes', async ({ page, request }) => {
+  test('Round diff button is visible after SSE round-complete with changes', async ({ page, request }) => {
     await loadPage(page);
     const publication = page.waitForResponse(response => response.url().includes('/api/finish') && response.request().method() === 'POST');
     await submitReview(page);
@@ -398,7 +398,7 @@ test.describe('Rendered Diff — File Mode — Round-Complete', () => {
     await signalRoundComplete(request);
     await expect(page.locator('#waitingOverlay')).not.toHaveClass(/active/, { timeout: 5_000 });
 
-    // Toggle Diff should be visible after round-complete with file changes
+    // Round diff should be visible after round-complete with file changes
     await expect(page.locator('#diffToggle')).toBeVisible();
   });
 });

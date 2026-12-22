@@ -7,6 +7,23 @@
 (function () {
   'use strict';
 
+  // Bind Ctrl/Cmd+Enter (submit) and Escape (cancel) to a text input/textarea.
+  // opts.stopPropagation defaults to true (matches comment-form keydown behavior).
+  function bindSubmitCancelKeys(el, onSubmit, onCancel, opts) {
+    const stop = !opts || opts.stopPropagation !== false;
+    el.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        if (stop) e.stopPropagation();
+        onSubmit(e);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        if (stop) e.stopPropagation();
+        onCancel(e);
+      }
+    });
+  }
+
   // escapeHTML — canonical HTML escaper for the entire frontend. Escapes
   // &, <, >, ", and ' (single quote). Safe in both content and attribute
   // contexts.
@@ -197,6 +214,58 @@
     }
   }
 
+  // ===== Modals =====
+  // Every modal except settings is a <dialog class="modal">. Escape runs the
+  // dialog's onCancel; a dialog without one (a paused review) cannot be
+  // dismissed. The capture listener keeps Escape from reaching the page, and
+  // preventing the keydown also stops the browser's own close request, which
+  // ignores a prevented `cancel` event the second time.
+  var openModals = [];
+
+  function onModalKeydown(event) {
+    var dialog = openModals[openModals.length - 1];
+    if (!dialog || event.key !== 'Escape' || event.isComposing) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (dialog.modalOnCancel) dialog.modalOnCancel();
+  }
+
+  // The system can also close a dialog on its own, as Android's Back does.
+  function onModalClosed(event) {
+    var dialog = event.currentTarget;
+    if (dialog.open || openModals.indexOf(dialog) < 0) return;
+    if (dialog.modalOnCancel) dialog.modalOnCancel();
+    if (openModals.indexOf(dialog) >= 0) dialog.showModal();
+  }
+
+  function openModal(dialog, opts) {
+    var o = opts || {};
+    dialog.modalOnCancel = o.onCancel || null;
+    if (openModals.indexOf(dialog) < 0) {
+      dialog.modalOpener = o.opener || document.activeElement;
+      if (!openModals.length) document.addEventListener('keydown', onModalKeydown, true);
+      openModals.push(dialog);
+      dialog.addEventListener('close', onModalClosed);
+      dialog.showModal();
+      dialog.classList.add('active');
+    }
+    if (o.focus) o.focus.focus();
+  }
+
+  function closeModal(dialog) {
+    var index = openModals.indexOf(dialog);
+    if (index < 0) return;
+    openModals.splice(index, 1);
+    if (!openModals.length) document.removeEventListener('keydown', onModalKeydown, true);
+    var toasts = dialog.querySelector('.mini-toast-host');
+    if (toasts) document.body.appendChild(toasts);
+    dialog.close();
+    dialog.classList.remove('active');
+    var opener = dialog.modalOpener;
+    dialog.modalOpener = null;
+    if (opener && opener.isConnected && !opener.disabled) opener.focus();
+  }
+
   // ===== Toast =====
   // Unified mini-toast helper used by both code-review (app.js) and
   // live-mode (live-mode.js). Replaces the prior `showMiniToast`
@@ -205,8 +274,13 @@
   // "Never call .remove() on elements with CSS exit animations").
   //
   // API: showToast(message, opts?) -> dismiss()
-  //   opts.timeout: ms before auto-dismiss (default 3000; pass 0 to keep open)
+  //   opts.timeout: ms before auto-dismiss (default 3000, 8000 with an
+  //                 action; pass 0 to keep open)
   //   opts.kind:    'info' (default) | 'error' | 'success' (sets modifier class)
+  //   opts.action:  { label, onClick(fromKeyboard) } adds a button. Such a
+  //                 toast does not time out while hovered or focused.
+  //   opts.focusAction: move focus to that button
+  //   opts.returnFocus: where Escape on the toast sends focus
   //
   // The returned function dismisses the toast early (idempotent).
   // Cleanup is driven by `transitionend` on the visibility class toggle —
@@ -214,10 +288,14 @@
   function ensureToastHost() {
     if (typeof document === 'undefined' || !document.body) return null;
     var host = document.querySelector('.mini-toast-host');
-    if (host) return host;
-    host = document.createElement('div');
-    host.className = 'mini-toast-host';
-    document.body.appendChild(host);
+    if (!host) {
+      host = document.createElement('div');
+      host.className = 'mini-toast-host';
+      document.body.appendChild(host);
+    }
+    // A modal is in the top layer, so a toast outside it would sit behind it.
+    var modal = openModals[openModals.length - 1];
+    if (modal && host.parentNode !== modal) modal.appendChild(host);
     return host;
   }
 
@@ -225,7 +303,8 @@
     var host = ensureToastHost();
     if (!host) return function () {};
     var o = opts || {};
-    var timeout = (typeof o.timeout === 'number') ? o.timeout : 3000;
+    var action = o.action;
+    var timeout = (typeof o.timeout === 'number') ? o.timeout : action ? 8000 : 3000;
     var kind = (o.kind === 'error' || o.kind === 'success') ? o.kind : 'info';
 
     var t = document.createElement('div');
@@ -262,10 +341,93 @@
       setTimeout(finish, 400);
     }
 
-    if (timeout > 0) {
-      timer = setTimeout(dismiss, timeout);
+    var hovered = false;
+    var focused = false;
+    function arm() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (timeout > 0 && !dismissed && !hovered && !focused) timer = setTimeout(dismiss, timeout);
     }
+
+    if (action) addToastAction();
+    arm();
     return dismiss;
+
+    function addToastAction() {
+      t.classList.add('mini-toast--action');
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-sm';
+      button.textContent = action.label;
+      button.addEventListener('click', function (event) {
+        dismiss();
+        action.onClick(event.detail === 0);
+      });
+      t.appendChild(button);
+      t.addEventListener('mouseenter', function () { hovered = true; arm(); });
+      t.addEventListener('mouseleave', function () { hovered = false; arm(); });
+      t.addEventListener('focusin', function () { focused = true; arm(); });
+      t.addEventListener('focusout', function () { focused = false; arm(); });
+      t.addEventListener('keydown', function (event) {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        dismiss();
+        if (o.returnFocus) o.returnFocus();
+      });
+      if (o.focusAction) button.focus();
+    }
+  }
+
+  // Deletes at once and offers the server's restore of the same record. A
+  // delete button pressed from the keyboard hands its focus to Undo.
+  //   opts.url:         the record's DELETE endpoint
+  //   opts.noun:        'Comment', 'Reply' or 'Message'
+  //   opts.onDeleted(), opts.onRestored(fromKeyboard): refresh the page
+  //   opts.returnFocus(): where Escape on the toast sends focus
+  async function deleteWithUndo(opts) {
+    var noun = opts.noun.toLowerCase();
+    var pressed = document.activeElement;
+    var fromKeyboard = !!pressed && pressed.matches('button:focus-visible');
+    async function send(url, method, failure) {
+      try {
+        var res = await fetch(url, { method: method });
+        if (!res.ok) throw new Error('Server returned ' + res.status);
+        return true;
+      } catch (err) {
+        console.error(failure + ':', err);
+        showToast(failure, { kind: 'error' });
+        return false;
+      }
+    }
+    if (!await send(opts.url, 'DELETE', 'Could not delete the ' + noun)) return false;
+    await opts.onDeleted();
+    showToast(opts.noun + ' deleted', {
+      focusAction: fromKeyboard,
+      returnFocus: opts.returnFocus,
+      action: {
+        label: 'Undo',
+        onClick: async function (undoFromKeyboard) {
+          var restoreUrl = opts.url.replace(/(?=\?|$)/, '/restore');
+          if (await send(restoreUrl, 'POST', 'Could not restore the ' + noun)) await opts.onRestored(undoFromKeyboard);
+        },
+      },
+    });
+    return true;
+  }
+
+  // Keeps submit buttons disabled while the field has nothing to send. A
+  // button marked aria-busy stays disabled until its send ends. Returns the
+  // sync to run after setting the value without an input event.
+  function disableWhileEmpty(field, buttons) {
+    function sync() {
+      var empty = field.disabled || !field.value.trim();
+      buttons.forEach(function (button) {
+        button.disabled = empty || button.getAttribute('aria-busy') === 'true';
+      });
+    }
+    field.addEventListener('input', sync);
+    sync();
+    return sync;
   }
 
   // ===== formatStatsDuration =====
@@ -443,7 +605,7 @@
           clearAutoCloseTimers();
           if (messageEl) {
             messageEl.style.display = '';
-            messageEl.textContent = 'Approved — you can close this tab';
+            messageEl.textContent = 'You can close this tab.';
           }
           // role="timer" is aria-live "off", so the new text is silent on its
           // own; announce the terminal state on the polite region instead.
@@ -705,8 +867,12 @@
   //     selection page-wide so the cursor doesn't flicker when the pointer
   //     leaves the strip mid-drag (style.css owns the rules).
   //   - Persistence on pointerup via setSetting(settingKey, width).
-  //   - Min clamp (no upper bound — overflow is a horizontal scrollbar).
+  //   - Min clamp, and a max that leaves the neighbouring column usable.
   //   - Keyboard a11y: ArrowLeft / ArrowRight nudges by 16px.
+  //   - Double-click or Enter returns to the stylesheet's default width.
+  //
+  // The width is written to --panel-width on the panel. The stylesheet uses it
+  // for both the width and the distance a hidden panel slides.
   //
   // Args:
   //   handle — the resize handle element (gets pointer events).
@@ -717,16 +883,23 @@
   //     edge       — 'left' | 'right'. Which edge of the panel the handle sits on.
   //                  'right' (default): handle on panel's right edge, drag-right grows.
   //                  'left':  handle on panel's left edge,  drag-left  grows.
+  //     column     — element sharing the row with the panel. The panel may not
+  //                  widen past what leaves it columnMin px, though its default
+  //                  width and a quarter of the window are always allowed. A
+  //                  saved width that no longer fits is shown narrower and kept
+  //                  for a larger window.
+  //     columnMin  — number. Required with column.
   //
   // Returns a teardown function that removes the listeners and clears state.
   //
   // Pure helper exposed alongside (resizedWidth) so tests can exercise
   // the math without a DOM.
-  function resizedWidth(startWidth, startX, currentX, edge, min) {
+  function resizedWidth(startWidth, startX, currentX, edge, min, max) {
     if (typeof min !== 'number' || min < 0) min = 200;
     var dir = edge === 'left' ? -1 : 1;
     var delta = (currentX - startX) * dir;
     var w = startWidth + delta;
+    if (w > max) w = max;
     if (w < min) w = min;
     return w;
   }
@@ -738,24 +911,64 @@
     var min = (typeof o.min === 'number') ? o.min : 200;
     var edge = (o.edge === 'left') ? 'left' : 'right';
 
-    // Apply persisted width on install.
-    if (settingKey) {
-      var saved = getSetting(settingKey, null);
-      if (typeof saved === 'number' && saved >= min) {
-        panel.style.width = saved + 'px';
-      }
-    }
+    var column = o.column || null;
+    // The width the user asked for; null follows the stylesheet.
+    var preferred = settingKey ? getSetting(settingKey, null) : null;
+    if (typeof preferred !== 'number' || preferred < min) preferred = null;
 
     var activePointerId = null;
     var startX = 0;
     var startW = 0;
-    var lastWidth = 0;
+    var dragMax = Infinity;
+    var dragged = false;
+
+    function maxWidth() {
+      if (!column) return Infinity;
+      var spare = panel.getBoundingClientRect().width + column.getBoundingClientRect().width - o.columnMin;
+      var set = panel.style.getPropertyValue('--panel-width');
+      panel.style.removeProperty('--panel-width');
+      var byDefault = panel.getBoundingClientRect().width;
+      if (set) panel.style.setProperty('--panel-width', set);
+      return Math.floor(Math.max(byDefault, spare, (window.innerWidth || 0) / 4));
+    }
+
+    function save() {
+      if (!settingKey) return;
+      try { setSetting(settingKey, preferred); } catch (_) {}
+    }
+
+    // The separator's value is the panel width in pixels; a hidden panel
+    // measures 0 and keeps the last value.
+    function reportWidth() {
+      var width = Math.round(panel.getBoundingClientRect().width);
+      if (!width) return;
+      handle.setAttribute('aria-valuemin', String(min));
+      var max = column ? maxWidth() : window.innerWidth || 0;
+      handle.setAttribute('aria-valuemax', String(Math.max(width, max)));
+      handle.setAttribute('aria-valuenow', String(width));
+    }
+
+    function fit() {
+      if (preferred !== null && activePointerId === null) {
+        panel.style.setProperty('--panel-width', Math.min(preferred, maxWidth()) + 'px');
+      }
+      reportWidth();
+    }
+    fit();
+    var observer = null;
+    if (column && typeof ResizeObserver !== 'undefined') {
+      // Deferred a frame: resizing the panel resizes the observed column.
+      observer = new ResizeObserver(function () { requestAnimationFrame(fit); });
+      observer.observe(column);
+    }
+    handle.addEventListener('focus', reportWidth);
 
     function onMove(ev) {
       if (ev.pointerId !== activePointerId) return;
-      var w = resizedWidth(startW, startX, ev.clientX, edge, min);
-      panel.style.width = w + 'px';
-      lastWidth = w;
+      preferred = Math.round(resizedWidth(startW, startX, ev.clientX, edge, min, dragMax));
+      dragged = true;
+      panel.style.setProperty('--panel-width', preferred + 'px');
+      reportWidth();
     }
     function onEnd(ev) {
       if (ev.pointerId !== activePointerId) return;
@@ -766,9 +979,8 @@
       activePointerId = null;
       handle.classList.remove('dragging');
       document.body.classList.remove('sidebar-resizing');
-      if (settingKey) {
-        try { setSetting(settingKey, Math.round(lastWidth)); } catch (_) {}
-      }
+      // A plain click must not replace a saved width with a narrowed one.
+      if (dragged) save();
     }
     function onDown(e) {
       if (e.button !== 0) return;
@@ -776,7 +988,8 @@
       activePointerId = e.pointerId;
       startX = e.clientX;
       startW = panel.getBoundingClientRect().width;
-      lastWidth = startW;
+      dragMax = maxWidth();
+      dragged = false;
       try { handle.setPointerCapture(e.pointerId); } catch (_) {}
       handle.classList.add('dragging');
       document.body.classList.add('sidebar-resizing');
@@ -784,25 +997,39 @@
       handle.addEventListener('pointerup', onEnd);
       handle.addEventListener('pointercancel', onEnd);
     }
+    function reset() {
+      preferred = null;
+      panel.style.removeProperty('--panel-width');
+      reportWidth();
+      save();
+    }
     function onKey(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        reset();
+        return;
+      }
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       e.preventDefault();
       var dir = edge === 'left' ? -1 : 1;
       var sign = e.key === 'ArrowRight' ? 1 : -1;
       var current = panel.getBoundingClientRect().width;
-      var w = Math.max(min, current + sign * dir * 16);
-      panel.style.width = w + 'px';
-      if (settingKey) {
-        try { setSetting(settingKey, Math.round(w)); } catch (_) {}
-      }
+      preferred = Math.round(Math.max(min, Math.min(maxWidth(), current + sign * dir * 16)));
+      panel.style.setProperty('--panel-width', preferred + 'px');
+      reportWidth();
+      save();
     }
 
     handle.addEventListener('pointerdown', onDown);
     handle.addEventListener('keydown', onKey);
+    handle.addEventListener('dblclick', reset);
 
     return function teardown() {
+      if (observer) observer.disconnect();
+      handle.removeEventListener('dblclick', reset);
       handle.removeEventListener('pointerdown', onDown);
       handle.removeEventListener('keydown', onKey);
+      handle.removeEventListener('focus', reportWidth);
       handle.removeEventListener('pointermove', onMove);
       handle.removeEventListener('pointerup', onEnd);
       handle.removeEventListener('pointercancel', onEnd);
@@ -955,9 +1182,9 @@
   function pausedOverlayHTML(info) {
     var id = escapeHTML((info && info.review_id) || '');
     var command = escapeHTML((info && info.command) || ('hunkyard --session ' + ((info && info.review_id) || '')));
-    return '<div class="confirm-dialog paused-dialog">' +
-      '<h3 id="pausedHeading">Review paused</h3>' +
-      '<p>Ask your agent to resume this review.</p>' +
+    return '<div class="modal-body paused-dialog">' +
+      '<h3 class="modal-title" id="pausedHeading">Review paused</h3>' +
+      '<p class="modal-text">Ask your agent to resume this review.</p>' +
       '<p class="paused-id">Review <code>' + id + '</code></p>' +
       '<div class="paused-command"><code>' + command + '</code>' +
       '<button type="button" class="btn btn-sm paused-copy" data-copy="' + command + '" aria-label="Copy resume command">Copy</button></div>' +
@@ -969,20 +1196,22 @@
     if (typeof document === 'undefined' || !document.body || !document.createElement) return;
     var overlay = document.getElementById('pausedOverlay');
     if (!overlay) {
-      overlay = document.createElement('div');
+      overlay = document.createElement('dialog');
       overlay.id = 'pausedOverlay';
-      overlay.className = 'confirm-overlay active';
-      overlay.setAttribute('role', 'dialog');
-      overlay.setAttribute('aria-modal', 'true');
+      overlay.className = 'modal';
       overlay.setAttribute('aria-labelledby', 'pausedHeading');
       document.body.appendChild(overlay);
     }
     overlay.innerHTML = pausedOverlayHTML(info);
     watchForResume(info && info.review_id);
     var copy = overlay.querySelector('.paused-copy');
+    openModal(overlay, { focus: copy });
     if (copy && navigator.clipboard) {
       copy.addEventListener('click', function () {
-        navigator.clipboard.writeText(copy.getAttribute('data-copy')).then(function () { copy.textContent = 'Copied'; }).catch(function () {});
+        navigator.clipboard.writeText(copy.getAttribute('data-copy')).then(function () {
+          copy.textContent = 'Copied';
+          setTimeout(function () { copy.textContent = 'Copy'; }, 2000);
+        }).catch(function () {});
       });
     }
   }
@@ -1019,6 +1248,8 @@
 
   function isPaused() { return paused; }
 
+  function isServerStopped() { return serverStopped; }
+
   function showDisconnected() {
     // A pause stops the server too; the Paused screen already explains it.
     if (paused) return;
@@ -1033,10 +1264,10 @@
     banner.setAttribute('aria-live', 'polite');
     var pill = document.createElement('div');
     pill.className = 'disconnected-pill';
-    pill.innerHTML = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="currentColor" opacity="0.18"/><circle cx="7" cy="7" r="6" stroke="currentColor" stroke-width="1.25"/><path d="M4.5 7.1 L6.3 8.9 L9.5 5.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Session complete';
+    pill.innerHTML = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="currentColor" opacity="0.18"/><circle cx="7" cy="7" r="6" stroke="currentColor" stroke-width="1.25"/><path d="M4.5 7.1 L6.3 8.9 L9.5 5.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Server stopped';
     var text = document.createElement('span');
     text.className = 'disconnected-text';
-    text.textContent = 'Server stopped — your review is now read only. Safe to close this tab.';
+    text.textContent = 'Your review is now read only. Safe to close this tab.';
     banner.appendChild(pill);
     banner.appendChild(text);
     header.insertAdjacentElement('afterend', banner);
@@ -1076,6 +1307,7 @@
           activeProjectPromptTrustResolve(false);
           activeProjectPromptTrustResolve = null;
         }
+        closeModal(existing);
         existing.remove();
       }
       activeProjectPromptTrustResolve = resolve;
@@ -1088,24 +1320,22 @@
           }).join('') + '</ul>'
         : '';
 
-      var overlay = document.createElement('div');
+      var overlay = document.createElement('dialog');
       overlay.id = 'projectPromptTrustOverlay';
-      overlay.className = 'ppt-overlay';
-      overlay.setAttribute('role', 'dialog');
-      overlay.setAttribute('aria-modal', 'true');
+      overlay.className = 'modal modal--md';
       overlay.setAttribute('aria-labelledby', 'projectPromptTrustTitle');
       overlay.innerHTML =
-        '<div class="ppt-dialog">' +
-          '<h3 id="projectPromptTrustTitle" class="ppt-headline">Trust project prompts?</h3>' +
-          '<p class="ppt-sub">This repository defines custom agent instructions. ' +
+        '<div class="modal-body">' +
+          '<h3 id="projectPromptTrustTitle" class="modal-title">Trust project prompts?</h3>' +
+          '<p class="modal-text ppt-sub">This repository defines custom agent instructions. ' +
             'Review the rendered previews below before finishing. ' +
             '<a href="' + escapeHTML(AGENT_PROMPTS_GUIDE_URL) + '" target="_blank" rel="noopener">Agent prompts guide</a>.</p>' +
           sourcesHtml +
           '<pre class="ppt-preview" id="projectPromptPreview" aria-label="Rendered prompt previews"></pre>' +
-          '<div class="ppt-actions">' +
-            '<button type="button" class="ppt-link-btn" id="pptUseDefaultsBtn">Use Hunkyard defaults</button>' +
-            '<button type="button" class="ppt-link-btn" id="pptTrustAlwaysBtn">Always trust this project</button>' +
-            '<button type="button" class="ppt-primary-btn" id="pptTrustUntilChangeBtn">Trust until prompts change</button>' +
+          '<div class="modal-footer">' +
+            '<button type="button" class="btn-link" id="pptUseDefaultsBtn">Use Hunkyard defaults</button>' +
+            '<button type="button" class="btn" id="pptTrustAlwaysBtn">Always trust this project</button>' +
+            '<button type="button" class="btn btn-primary" id="pptTrustUntilChangeBtn">Trust until prompts change</button>' +
           '</div>' +
         '</div>';
 
@@ -1114,6 +1344,7 @@
       if (previewEl) previewEl.textContent = preview;
 
       function close(result) {
+        closeModal(overlay);
         overlay.remove();
         if (activeProjectPromptTrustResolve === resolve) {
           activeProjectPromptTrustResolve = null;
@@ -1158,6 +1389,11 @@
         else setTrustButtonsDisabled(false);
       }
 
+      openModal(overlay, {
+        focus: overlay.querySelector('#pptUseDefaultsBtn'),
+        onCancel: function () { close(false); },
+      });
+
       overlay.querySelector('#pptUseDefaultsBtn').addEventListener('click', function () {
         onTrustClick('defaults');
       });
@@ -1175,6 +1411,10 @@
     return showProjectPromptTrustDialog(cfg);
   }
 
+  function isFinishSubmitted(finishBtn) {
+    return finishBtn.textContent === 'Waiting…' || finishBtn.textContent === 'Approved';
+  }
+
   function applyProjectPromptTrustUI(cfg, finishBtn) {
     if (!finishBtn || !cfg) return;
     if (lockFinishBtnIfStopped(finishBtn)) return;
@@ -1183,20 +1423,21 @@
       // Keep the button actionable so the user can make that trust choice;
       // /api/finish remains guarded server-side until they do.
       finishBtn.title = 'Review project prompts before finishing';
-      if (finishBtn.textContent !== 'Waiting...') {
+      if (!isFinishSubmitted(finishBtn)) {
         finishBtn.disabled = false;
       }
       return;
     }
     finishBtn.title = '';
     // Re-enable after trust; skip if finish flow already moved to waiting state.
-    if (finishBtn.textContent !== 'Waiting...') {
+    if (!isFinishSubmitted(finishBtn)) {
       finishBtn.disabled = false;
     }
   }
 
   window.hunkyard = window.hunkyard || {};
   window.hunkyard.shared = {
+    bindSubmitCancelKeys,
     pathCompare,
     escapeHTML,
     fetchJSON,
@@ -1215,6 +1456,8 @@
     setCodeFont,
     updateCommentCountIndicator,
     showToast,
+    deleteWithUndo,
+    disableWhileEmpty,
     runFinishReview,
     scheduleAutoClose,
     clearAutoCloseTimers,
@@ -1225,6 +1468,9 @@
     hasPendingUpload,
     showDisconnected,
     showPaused,
+    openModal,
+    closeModal,
+    isServerStopped,
     pausedOverlayHTML,
     isPaused,
     isOwnReviewServing,

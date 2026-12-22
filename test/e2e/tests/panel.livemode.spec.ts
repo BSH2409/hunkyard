@@ -195,13 +195,17 @@ test.describe('live-mode comments panel — M13 resize', () => {
     ).toBeGreaterThan(before);
   });
 
-  test('NO upper clamp: panel can grow past viewport-preset width', async ({ page }) => {
+  test('panel can grow past the viewport preset width, leaving the page a minimum', async ({ page }) => {
     await waitForAgentReady(page);
     const panel = page.locator('#commentsPanel');
     await dragResizer(page, -800);
     await expect.poll(
       () => panel.evaluate(el => (el as HTMLElement).offsetWidth),
     ).toBeGreaterThan(600);
+    await dragResizer(page, -5000);
+    await expect.poll(
+      () => page.locator('#hunkyardLivePane').evaluate(el => (el as HTMLElement).offsetWidth),
+    ).toBe(360);
   });
 });
 

@@ -108,8 +108,7 @@ func appendQuotedCommentScoped(cj *session.HunkyardJSON, filePath string, startL
 		}
 	}
 
-	// Populate anchor from the file on disk.
-	anchor := readAnchorFromDisk(filePath, startLine, endLine)
+	anchor := readAnchorFromDisk(reviewedFile(cj, filePath), startLine, endLine)
 
 	c := session.StampWithFocus(session.Comment{
 		AuthorKind:  "agent",
@@ -123,9 +122,43 @@ func appendQuotedCommentScoped(cj *session.HunkyardJSON, filePath string, startL
 		Author:      author,
 		CreatedAt:   now,
 		UpdatedAt:   now,
+		ReviewRound: currentRound(cj),
 	}, scope.AsFocus())
 	cf.Comments = append(cf.Comments, c)
 	cj.Files[filePath] = cf
+}
+
+// currentRound is the round a new comment belongs to. A review file without a
+// round has not finished its first one.
+func currentRound(cj *session.HunkyardJSON) int {
+	return max(cj.ReviewRound, 1)
+}
+
+// reviewedFile locates a file of the review on disk, since the command may run
+// in another folder. A review file that does not record its root yet is read
+// from the current folder.
+func reviewedFile(cj *session.HunkyardJSON, path string) string {
+	if cj.Root == "" || filepath.IsAbs(path) {
+		return path
+	}
+	// A plan review shows its latest version, current.md, under the plan's name.
+	if plan, isMarkdown := strings.CutSuffix(path, ".md"); isMarkdown {
+		if dir, err := session.PlanStorageDir(plan); err == nil && dir == cj.Root {
+			return filepath.Join(dir, "current.md")
+		}
+	}
+	return filepath.Join(cj.Root, path)
+}
+
+// checkLineRange refuses the ranges the review page refuses too.
+func checkLineRange(start, end int) error {
+	if start < 1 {
+		return fmt.Errorf("line must be > 0")
+	}
+	if end < start {
+		return fmt.Errorf("line range %d-%d ends before it starts", start, end)
+	}
+	return nil
 }
 
 // readAnchorFromDisk reads the file from disk and extracts lines startLine..endLine
@@ -241,6 +274,9 @@ func addCommentToHunkyardJSONAtPath(filePath string, startLine, endLine int, bod
 	if isAbsoluteOrTraversal(filePath) {
 		return fmt.Errorf("path %q must be relative and within the repository", filePath)
 	}
+	if err := checkLineRange(startLine, endLine); err != nil {
+		return err
+	}
 	cleaned := filepath.Clean(filePath)
 	// Review JSON is a cross-platform artefact (synced via GitHub),
 	// so paths are stored with forward slashes regardless of host OS.
@@ -252,11 +288,33 @@ func addCommentToHunkyardJSONAtPath(filePath string, startLine, endLine int, bod
 	})
 }
 
+// openReview loads the stored review. A review without comments is not stored,
+// so its round and folders come from the daemon that serves it, if one runs:
+// the command may run in another folder, and the daemon ignores a file from an
+// earlier round. When it does not answer, the round stays unset, which the
+// daemon accepts in every round.
+func openReview(hunkyardPath string) (session.HunkyardJSON, error) {
+	cj, err := review.LoadHunkyardJSON(hunkyardPath)
+	if err != nil {
+		return cj, err
+	}
+	if _, err := os.Stat(session.ReviewPathsFor(hunkyardPath).Review); !os.IsNotExist(err) {
+		return cj, nil
+	}
+	if running := session.FindRunningReview(hunkyardPath); running != nil {
+		cj.CWD, cj.CliArgs, cj.ReviewRound = running.CWD, running.Args, running.Round
+		if running.Round > 0 {
+			cj.Branch, cj.BaseRef, cj.Root = running.Branch, running.BaseRef, running.Root
+		}
+	}
+	return cj, nil
+}
+
 // updateReviewFile loads review.json, applies change and saves it under the
 // review lock, so a running daemon's write cannot interleave with it.
 func updateReviewFile(hunkyardPath string, change func(*session.HunkyardJSON) error) error {
 	return session.WithReviewLock(hunkyardPath, func() error {
-		cj, err := review.LoadHunkyardJSON(hunkyardPath)
+		cj, err := openReview(hunkyardPath)
 		if err != nil {
 			return err
 		}
@@ -376,6 +434,9 @@ func processBulkEntry(cj *session.HunkyardJSON, i int, e BulkCommentEntry, globa
 	if e.Body == "" {
 		return fmt.Errorf("entry %d: body is required", i)
 	}
+	if e.Line < 0 {
+		return fmt.Errorf("entry %d: line must be > 0", i)
+	}
 
 	author := e.Author
 	if author == "" {
@@ -474,6 +535,9 @@ func processBulkFileOrLineEntry(cj *session.HunkyardJSON, i int, e BulkCommentEn
 func processBulkLineComment(cj *session.HunkyardJSON, i int, e BulkCommentEntry, cleaned, author string, scope session.InheritedScope) error {
 	startLine := e.Line
 	endLine := e.EndLine
+	if endLine == 0 {
+		endLine = startLine
+	}
 
 	if e.LineSpec != "" && startLine == 0 {
 		var err error
@@ -483,11 +547,8 @@ func processBulkLineComment(cj *session.HunkyardJSON, i int, e BulkCommentEntry,
 		}
 	}
 
-	if startLine <= 0 {
-		return fmt.Errorf("entry %d: line must be > 0", i)
-	}
-	if endLine == 0 {
-		endLine = startLine
+	if err := checkLineRange(startLine, endLine); err != nil {
+		return fmt.Errorf("entry %d: %w", i, err)
 	}
 
 	if e.QuoteOffset != nil && (*e.QuoteOffset < 0 || e.Quote == "") {
@@ -558,7 +619,7 @@ func bulkAddCommentsToHunkyardJSONAtPathWithRedirect(entries []BulkCommentEntry,
 	var targetPath string
 	var redirected bool
 	err := session.WithReviewLock(primaryPath, func() error {
-		primary, err := review.LoadHunkyardJSON(primaryPath)
+		primary, err := openReview(primaryPath)
 		if err != nil {
 			return err
 		}
@@ -699,13 +760,14 @@ func appendReviewCommentScoped(cj *session.HunkyardJSON, body, author string, sc
 	cj.UpdatedAt = now
 
 	c := session.StampWithFocus(session.Comment{
-		AuthorKind: "agent",
-		ID:         session.RandomReviewCommentID(),
-		Body:       body,
-		Author:     author,
-		Scope:      "review",
-		CreatedAt:  now,
-		UpdatedAt:  now,
+		AuthorKind:  "agent",
+		ID:          session.RandomReviewCommentID(),
+		Body:        body,
+		Author:      author,
+		Scope:       "review",
+		CreatedAt:   now,
+		UpdatedAt:   now,
+		ReviewRound: currentRound(cj),
 	}, scope.AsFocus())
 	cj.ReviewComments = append(cj.ReviewComments, c)
 }
@@ -725,13 +787,14 @@ func appendFileCommentScoped(cj *session.HunkyardJSON, filePath, body, author st
 	}
 
 	c := session.StampWithFocus(session.Comment{
-		AuthorKind: "agent",
-		ID:         session.RandomCommentID(),
-		Body:       body,
-		Author:     author,
-		Scope:      "file",
-		CreatedAt:  now,
-		UpdatedAt:  now,
+		AuthorKind:  "agent",
+		ID:          session.RandomCommentID(),
+		Body:        body,
+		Author:      author,
+		Scope:       "file",
+		CreatedAt:   now,
+		UpdatedAt:   now,
+		ReviewRound: currentRound(cj),
 	}, scope.AsFocus())
 	cf.Comments = append(cf.Comments, c)
 	cj.Files[filePath] = cf
