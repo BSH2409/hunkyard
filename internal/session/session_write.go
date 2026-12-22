@@ -87,7 +87,7 @@ type writeFileSnapshot struct {
 }
 
 // handleExternalDeletion checks if the review file was deleted externally and clears
-// in-memory comments if so. Returns true if the file was deleted.
+// the in-memory review if so. Returns true if the file was deleted.
 func (s *Session) handleExternalDeletion(hunkyardPath string) bool {
 	s.mu.RLock()
 	lastMtime := s.lastHunkyardJSONMtime
@@ -100,39 +100,45 @@ func (s *Session) handleExternalDeletion(hunkyardPath string) bool {
 		return false
 	}
 
-	s.clearAllCommentData()
+	s.clearReviewData()
 	return true
 }
 
-// clearAllCommentData resets all in-memory comment state (file comments,
-// review comments, and ID counters) and notifies if any comments existed.
-// Caller must NOT hold s.mu.
-//
-// ReviewRound is also reset to 1: this function runs when the review file
-// is deleted out from under the daemon (`hunkyard cleanup`, manual `rm`). Without the reset, a long-lived daemon (idle
-// timeout 1h) keeps an in-memory ReviewRound from a prior life, and the
-// next pin authored after the disk wipe ships against that stale round —
-// surfaced in the UI as "Round #2 (or higher) on a brand-new review".
-func (s *Session) clearAllCommentData() {
+// clearReviewData resets everything a review file holds after that file was
+// deleted from outside (`hunkyard comment --clear`, `hunkyard cleanup`, manual
+// `rm`), so the next write does not bring any of it back. The review starts
+// again at round 1. Caller must NOT hold s.mu.
+func (s *Session) clearReviewData() {
 	s.mu.Lock()
 	s.lastHunkyardJSONMtime = time.Time{}
-	anyComments := false
+	var cleared []string
+	anyComments := len(s.reviewComments) > 0
 	for _, f := range s.Files {
 		if len(f.Comments) > 0 {
 			f.Comments = []Comment{}
 			anyComments = true
 		}
 	}
-	if len(s.reviewComments) > 0 {
-		anyComments = true
+	if anyComments {
+		cleared = append(cleared, "comments-changed")
+	}
+	if len(s.toolMarks) > 0 {
+		cleared = append(cleared, "annotations-changed")
+	}
+	if len(s.decisions) > 0 {
+		cleared = append(cleared, "decisions-changed")
 	}
 	s.reviewComments = nil
+	s.toolMarks = nil
+	s.decisions = nil
 	s.deletedCommentIDs = nil
+	s.pendingRemoteDeletes = nil
+	s.lastLoadedPendingDeletes = nil
 	s.ReviewRound = 1
 	s.RoundSnapshots = nil
 	s.mu.Unlock()
-	if anyComments {
-		s.notify(SSEEvent{Type: "comments-changed"})
+	for _, event := range cleared {
+		s.notify(SSEEvent{Type: event})
 	}
 }
 
@@ -459,10 +465,10 @@ func (s *Session) snapshotForWrite(hunkyardPath string) writeFilesSnapshot {
 	return snap
 }
 
-// handleHunkyardJSONDeleted clears all in-memory comment state when the review file
+// handleHunkyardJSONDeleted clears the in-memory review when the review file
 // has been deleted. Returns true unconditionally to signal the deletion.
 func (s *Session) handleHunkyardJSONDeleted() bool {
-	s.clearAllCommentData()
+	s.clearReviewData()
 	return true
 }
 
