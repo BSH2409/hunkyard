@@ -2415,13 +2415,7 @@ func (s *Session) ClearAllComments() {
 // ChangeBaseBranch changes the diff base to the given branch, recomputes merge-base,
 // rebuilds the file list with new diffs, and notifies connected browsers via SSE.
 // Comments are preserved even when their files no longer appear in the new diff.
-func (s *Session) ChangeBaseBranch(branch string) error {
-	return s.changeBaseBranch(branch, nil)
-}
-
-// changeBaseBranch does the work of ChangeBaseBranch. loaded is the tree a
-// refresh read beforehand, or nil.
-func (s *Session) changeBaseBranch(branch string, loaded *treeReading) error { //nolint:gocyclo // inherent complexity: rollback, recompute diffs, preserve comments
+func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // inherent complexity: rollback, recompute diffs, preserve comments
 	s.mu.RLock()
 	mode := s.Mode
 	v := s.VCS
@@ -2432,6 +2426,7 @@ func (s *Session) changeBaseBranch(branch string, loaded *treeReading) error { /
 	if v == nil {
 		return fmt.Errorf("no VCS available")
 	}
+	loaded := s.beginTreeLoad(v)
 
 	// Compute merge-base with the new branch (try both local and remote ref)
 	mb, err := v.MergeBase(branch)
@@ -2583,7 +2578,6 @@ func (s *Session) changeBaseBranch(branch string, loaded *treeReading) error { /
 	s.restoreOrphanedComments()
 
 	s.mu.Lock()
-	s.stale = false
 	s.setLoadedTreeLocked(loaded)
 	s.mu.Unlock()
 	s.notify(SSEEvent{Type: "base-changed"})
@@ -2596,26 +2590,28 @@ type treeReading struct {
 	head        string
 }
 
-// readTree reads the tree for a load, or returns nil outside git mode, where
-// no watcher compares trees. Take it before reading any file, so a change made
-// during the load still differs from it.
-func (s *Session) readTree(vc vcs.VCS) *treeReading {
+// beginTreeLoad has the cached changes read again and returns the state of the
+// tree, or nil outside git mode, where no watcher compares trees. Call it
+// before reading any file, so a change made during the load still differs from
+// the returned state.
+func (s *Session) beginTreeLoad(vc vcs.VCS) *treeReading {
 	s.mu.RLock()
 	mode, root := s.Mode, s.RepoRoot
 	s.mu.RUnlock()
 	if vc == nil || mode != "git" {
 		return nil
 	}
+	s.invalidateWorkingTreeSnapshot()
 	return &treeReading{fingerprint: vc.WorkingTreeFingerprint(), head: snapshotKey(vc, root, "").head}
 }
 
-// readTreeForFocus is readTree for a focus switch. A commit range does not show
-// the working tree, so it has no reading.
-func (s *Session) readTreeForFocus(f Focus, vc vcs.VCS) *treeReading {
+// beginFocusLoad is beginTreeLoad for a focus switch. A commit range does not
+// show the working tree, so it has no reading.
+func (s *Session) beginFocusLoad(f Focus, vc vcs.VCS) *treeReading {
 	if f.Kind != FocusWorkingTree {
 		return nil
 	}
-	return s.readTree(vc)
+	return s.beginTreeLoad(vc)
 }
 
 // setLoadedTreeLocked records that the review now shows the tree as read. A

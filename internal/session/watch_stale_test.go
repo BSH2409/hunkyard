@@ -1,8 +1,10 @@
 package session
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -147,14 +149,19 @@ func TestIndexRewriteAloneDoesNotMarkReviewStale(t *testing.T) {
 // treeLoads are the ways a review reloads the working tree.
 var treeLoads = map[string]func(*Session) error{
 	"refresh":      (*Session).RefreshWorkingTree,
+	"base change":  func(s *Session) error { return s.ChangeBaseBranch(s.BaseBranchName) },
 	"focus switch": func(s *Session) error { return s.SetFocus(Focus{Kind: FocusWorkingTree}) },
 }
 
 func TestLoadingTheWorkingTreeIsNotReportedAsAnUpdate(t *testing.T) {
 	for name, load := range treeLoads {
 		t.Run(name, func(t *testing.T) {
-			sess, dir, events := watchedReview(t, 100*time.Millisecond)
+			// The edit and the load fit between two ticks, so the watcher first
+			// looks after the load. The pause lets the walk of tick 2 end.
+			sess, dir, events := watchedReviewWithPoll(t, 700*time.Millisecond, 100*time.Millisecond)
 			waitWatchTicks(t, sess, 2)
+			time.Sleep(200 * time.Millisecond)
+			loadedAfter := sess.gitWatchTicks.Load()
 			writeFile(t, filepath.Join(dir, "newpkg", "loaded.go"), "package p\n")
 			gitT(t, dir, "commit", "--allow-empty", "-qm", "reviewer commit")
 			if err := load(sess); err != nil {
@@ -163,7 +170,8 @@ func TestLoadingTheWorkingTreeIsNotReportedAsAnUpdate(t *testing.T) {
 			for len(events) > 0 {
 				<-events
 			}
-			if waitForEvent(events, "review-stale", 500*time.Millisecond) || sess.GetSessionInfo().Stale {
+			waitWatchTicks(t, sess, loadedAfter+3)
+			if waitForEvent(events, "review-stale", 100*time.Millisecond) || sess.GetSessionInfo().Stale {
 				t.Fatal("the change the review just loaded was reported as an update")
 			}
 			writeFile(t, filepath.Join(dir, "newpkg", "later.go"), "package p\n")
@@ -238,11 +246,45 @@ func TestARoundReplacesAnEarlierLoad(t *testing.T) {
 }
 
 func TestFileReviewsRecordNoLoadedTree(t *testing.T) {
-	sess, _, _ := watchedReview(t, time.Hour)
-	sess.mu.Lock()
+	newBudgetRepo(t, 25, 2)
+	sess, err := NewGitSession(&vcs.GitVCS{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	sess.Mode = "files"
-	sess.mu.Unlock()
-	if sess.readTree(sess.VCS) != nil {
+	if sess.beginTreeLoad(sess.VCS) != nil {
 		t.Fatal("a file review recorded a tree that no watcher takes")
+	}
+}
+
+func TestSwitchingToTheWorkingTreeReadsItsChangesAgain(t *testing.T) {
+	dir := newBudgetRepo(t, 25, 2)
+	sess, err := NewGitSession(&vcs.GitVCS{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess.ReviewDir = t.TempDir()
+	changes := func() []string {
+		snap, err := sess.snapshotFor(context.Background(), sess.VCS, sess.RepoRoot, sess.BaseRef, false, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var paths []string
+		for _, c := range snap.changes {
+			paths = append(paths, c.Path)
+		}
+		return paths
+	}
+	const added = "newpkg/added.go"
+	before := changes()
+	writeFile(t, filepath.Join(dir, filepath.FromSlash(added)), "package p\n")
+	if slices.Contains(changes(), added) || len(before) == 0 {
+		t.Fatal("precondition: the changes were not cached")
+	}
+	if err := sess.SetFocus(Focus{Kind: FocusWorkingTree}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(changes(), added) {
+		t.Fatal("the cached changes outlived the switch")
 	}
 }

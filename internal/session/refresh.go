@@ -4,7 +4,7 @@ import "fmt"
 
 func (s *Session) RefreshWorkingTree() error {
 	s.mu.Lock()
-	mode, kind, base, vc := s.Mode, s.Focus.Kind, s.BaseBranchName, s.VCS
+	mode, kind, base := s.Mode, s.Focus.Kind, s.BaseBranchName
 	if kind == FocusRange {
 		s.mu.Unlock()
 		return fmt.Errorf("this review is pinned to commits; switch to the working tree to include staged and unstaged changes")
@@ -21,6 +21,5 @@ func (s *Session) RefreshWorkingTree() error {
 	if base == "" {
 		return fmt.Errorf("no base branch to refresh against")
 	}
-	s.invalidateWorkingTreeSnapshot()
-	return s.changeBaseBranch(base, s.readTree(vc))
+	return s.ChangeBaseBranch(base)
 }

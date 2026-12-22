@@ -447,9 +447,11 @@ func (s *Session) watchGit(stop <-chan struct{}) { //nolint:gocyclo // one loop 
 				Content: strconv.Itoa(s.GetPendingEdits()),
 			})
 		case <-s.roundComplete:
+			// The round reads a newer tree than any load before it. A load that
+			// ends while the round runs stays the next baseline.
+			s.takeLoadedTree()
 			s.handleRoundCompleteGit()
 			s.invalidateWorkingTreeSnapshot()
-			s.takeLoadedTree() // the round read a newer tree
 			lastKey, wasWaiting, haveBaseline = "", false, false
 		}
 	}
