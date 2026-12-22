@@ -10,6 +10,7 @@
 - "This review has updates" appears only for changes made after the review was loaded.
 - Escape clears the keyboard focus in a document until you select a block again.
 - `class="file-ref"` written by hand in a comment's HTML is removed.
+- Long `class` names in a comment's HTML are checked without slowing the page down.
 
 ### Live review
 
