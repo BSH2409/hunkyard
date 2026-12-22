@@ -13,9 +13,9 @@ paths:
 - When storing error values in shared state (atomic.Value, channels), copy the value first: `e := err; store(&e)`.
 
 ## Code Organization
-- This is `package main`. Do NOT export functions/types unless required by tests in `_test.go` files.
+- Code lives in `internal/` packages. Export a function or type only when another package needs it; tests are no reason to export.
 - Never create wrapper functions that just call another function with the same signature.
-- Route all review file writes through `saveHunkyardJSON()`. Never write directly.
+- Only `internal/session` writes review files (`SaveHunkyardJSON`, or `WriteFiles` in the daemon). Never write one directly.
 - Before implementing logic inline, search for existing helper functions that do the same thing.
 - After replacing a function with a new implementation, delete the old function AND its tests in the same PR.
 

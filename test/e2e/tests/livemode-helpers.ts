@@ -99,14 +99,6 @@ export async function clickInIframe(
 }
 
 /**
- * Returns the count of rendered marker dots inside the iframe. Use only
- * inside `expect.poll(...)` — never as a bare snapshot.
- */
-export async function getMarkerCount(page: Page): Promise<number> {
-  return getIframe(page).locator('.hunkyard-live-marker').count();
-}
-
-/**
  * Issue a fetch from the iframe origin (proxy port) targeting the API
  * port. Used by the security spec to verify CORS blocks unauthed writes.
  */

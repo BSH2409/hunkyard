@@ -87,11 +87,8 @@ e2e-failed:
 e2e-report:
 	cd test/e2e && npx playwright show-report
 
-e2e-live-utils:
-	node --test web/__tests__/*.test.js
-
 test-preview: build
 	@echo "Starting preview mode with sample page..."
 	./hunkyard preview test/preview-sample/index.html
 
-.PHONY: build build-all codex-plugin-zip generate verify-generate update-deps test test-frontend verify-assets setup-hooks clean test-diff test-live-cdp e2e-roundtrip test-daemon test-plan-daemon e2e e2e-failed e2e-report e2e-live-utils test-preview
+.PHONY: build build-all codex-plugin-zip generate verify-generate update-deps test test-frontend verify-assets setup-hooks clean test-diff test-live-cdp e2e-roundtrip test-daemon test-plan-daemon e2e e2e-failed e2e-report test-preview
