@@ -166,6 +166,7 @@ test('a reload keeps open reply and edit composers with their drafts', async () 
     comments: [
       { id: 'c1', body: 'pin one', _replyOpen: true, _replyDraft: 'typing a reply' },
       { id: 'c2', body: 'pin two', _editOpen: true, _editDraft: 'revised text' },
+      { id: 'c3', body: 'pin three', _replyEdits: { r3: 'reworded reply' } },
     ],
   };
   const shared = makeShared({
@@ -173,6 +174,7 @@ test('a reload keeps open reply and edit composers with their drafts', async () 
     '/api/file/comments?path=%2F': [
       { id: 'c1', body: 'pin one', replies: [{ id: 'r1', body: 'agent reply' }], dom_anchor: { pathname: '/' } },
       { id: 'c2', body: 'pin two', dom_anchor: { pathname: '/' } },
+      { id: 'c3', body: 'pin three', dom_anchor: { pathname: '/' } },
     ],
   });
   await create({ state, shared }).loadAllComments();
@@ -182,4 +184,5 @@ test('a reload keeps open reply and edit composers with their drafts', async () 
   assert.equal(byId.c1.replies.length, 1);
   assert.equal(byId.c2._editOpen, true);
   assert.equal(byId.c2._editDraft, 'revised text');
+  assert.deepEqual(byId.c3._replyEdits, { r3: 'reworded reply' });
 });

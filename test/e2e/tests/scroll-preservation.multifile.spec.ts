@@ -120,7 +120,7 @@ test.describe('Scroll position across comment updates', () => {
     expect(Math.abs(after.top - before.top)).toBeLessThan(50);
   });
 
-  test('round-complete preserves the review room and file scroll positions', async ({ page, request }) => {
+  test('round-complete preserves the review conversation and file scroll positions', async ({ page, request }) => {
     await page.setViewportSize({ width: 1200, height: 400 });
     await expect(await request.post('/api/comments', {
       data: { body: 'Conversation\n\n' + 'A paragraph\n\n'.repeat(30) },
@@ -135,7 +135,7 @@ test.describe('Scroll position across comment updates', () => {
 
     await page.getByRole('button', { name: 'Open review conversation' }).click();
     const messages = page.getByRole('log', { name: 'Review messages' });
-    const composer = page.getByRole('textbox', { name: 'Message the review room' });
+    const composer = page.getByRole('textbox', { name: 'Message the review conversation' });
     await expect(composer).toBeFocused();
     await expect(messages.getByText('Conversation', { exact: true })).toBeVisible();
     await messages.evaluate(el => el.scrollTo({ top: 120, behavior: 'instant' }));

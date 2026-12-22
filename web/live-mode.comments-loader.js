@@ -26,6 +26,22 @@
   }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
 
+  var OPEN_FORM_FIELDS = ['_replyOpen', '_replyDraft', '_editOpen', '_editDraft', '_replyEdits'];
+
+  // Open reply and edit forms live on the comment objects, so every reload
+  // carries them over or it would close them and lose their text.
+  function carryOpenForms(previous, loaded) {
+    var byId = {};
+    (previous || []).forEach(function (c) { if (c && c.id) byId[c.id] = c; });
+    loaded.forEach(function (c) {
+      var old = byId[c.id];
+      if (!old) return;
+      OPEN_FORM_FIELDS.forEach(function (key) {
+        if (old[key] !== undefined) c[key] = old[key];
+      });
+    });
+  }
+
   // create — returns { loadAllComments }.
   //
   // deps:
@@ -87,25 +103,16 @@
             return [];
           });
       }));
-      // Open reply and edit composers live on the comment objects; carry
-      // them over so an agent reply or SSE refresh never closes one.
-      var previous = {};
-      (state.comments || []).forEach(function (c) { if (c && c.id) previous[c.id] = c; });
-      state.comments = results.reduce(
+      var loaded = results.reduce(
         function (acc, arr) { return acc.concat(arr); },
         []
       );
-      state.comments.forEach(function (c) {
-        var old = previous[c.id];
-        if (!old) return;
-        ['_replyOpen', '_replyDraft', '_editOpen', '_editDraft'].forEach(function (key) {
-          if (old[key] !== undefined) c[key] = old[key];
-        });
-      });
+      carryOpenForms(state.comments, loaded);
+      state.comments = loaded;
     }
 
     return { loadAllComments: loadAllComments };
   }
 
-  return { create: create };
+  return { create: create, carryOpenForms: carryOpenForms };
 });

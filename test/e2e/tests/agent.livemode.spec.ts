@@ -220,7 +220,7 @@ test.describe('live-mode agent — pin-mode interaction suppression', () => {
       await btn.focus();
       await btn.press(key);
       await expect(draft).toBeFocused();
-      await expect(page.locator('.hunkyard-live-composer-chip')).toHaveText('Activate');
+      await expect(page.locator('.hunkyard-live-composer-target')).toHaveText('Activate');
       if (key === 'Space') {
         const parentTarget = page.getByRole('button', { name: 'Select parent' });
         await parentTarget.press('Enter');
@@ -285,7 +285,7 @@ test.describe('live-mode agent — selection round-trip', () => {
     await openPinComposer(page);
     await expect(page.locator('.hunkyard-live-composer')).toBeVisible();
     // Composer's chip carries the accessible name or a derived label, not raw outerHTML.
-    const chip = page.locator('.hunkyard-live-composer-chip');
+    const chip = page.locator('.hunkyard-live-composer-target');
     await expect(chip).toBeVisible();
     await expect(chip).toContainText(/Primary/);
   });
@@ -441,7 +441,7 @@ test.describe('live-mode agent — shadow DOM host fallback', () => {
         clientY: rect.top + rect.height / 2,
       }));
     });
-    await expect(page.locator('.hunkyard-live-composer-chip')).toHaveText('Shadow host · in shadow');
+    await expect(page.locator('.hunkyard-live-composer-target')).toHaveText('Shadow host · in shadow');
     await expect(getIframe(page).locator('#shadow-host')).toHaveClass(/hunkyard-live-pending-highlight/);
     const draft = page.getByRole('textbox', { name: 'Live comment' });
     await draft.fill('The shadow control needs space.');

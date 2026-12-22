@@ -18,6 +18,9 @@
     const palette = palettes.find(function(p) { return p.id === themes[mode]; });
     if (!palette) return;
     root.dataset.hunkyardPalette = palette.id;
+    // Tokens a palette does not set (logo, alerts) follow data-theme.
+    if (settings.theme === mode) root.dataset.theme = mode;
+    else delete root.dataset.theme;
     root.style.colorScheme = mode;
     Object.keys(palette.colors).forEach(function(role) {
       root.style.setProperty('--hunkyard-palette-' + role, palette.colors[role]);

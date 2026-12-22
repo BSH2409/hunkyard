@@ -35,18 +35,19 @@ test('pending comment respects reduced motion and keeps its status readable', as
   const pending = page.locator('#motion-fixture');
   const card = pending.locator('.comment-card');
   const badge = pending.locator('.live-thread-badge');
+  const badgeIcon = badge.locator('svg');
   const cursor = pending.locator('.agent-pending-cursor');
   await expect(pending).toHaveClass(/agent-pending/);
   await expect(card).toHaveCSS('animation-name', 'agent-glow');
-  await expect(badge).toHaveCSS('animation-name', 'badge-pulse');
+  await expect(badgeIcon).toHaveCSS('animation-name', 'badge-pulse');
   await expect(cursor).toHaveCSS('animation-name', 'agent-cursor-blink');
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(card).toHaveCSS('animation-name', 'none');
-  await expect(badge).toHaveCSS('animation-name', 'none');
+  await expect(badgeIcon).toHaveCSS('animation-name', 'none');
   await expect(cursor).toHaveCSS('animation-name', 'none');
   await expect(pending.locator('.comment-round-badge')).toHaveCSS('font-size', '12px');
-  await expect(badge).toHaveCSS('font-size', '12px');
+  await expect(badge).toHaveCSS('font-size', '11px');
   await expect(badge).toBeVisible();
   await expect(pending.locator('.agent-pending-author')).toBeVisible();
 });

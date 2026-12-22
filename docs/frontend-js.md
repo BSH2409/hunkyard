@@ -138,7 +138,7 @@ continue from it after the form closes.
 ## Styling contracts
 
 - **Themes.** Settings chooses a light and dark palette from all bundled Shiki
-  themes, filtered by their declared mode. Defaults are Tokyo Night / GitHub
+  themes, filtered by their declared mode. Defaults are GitHub Dark Default / GitHub
   Light Default. The System/Light/Dark pill picks which half is active. Code,
   rendered markdown, diagrams, comments and chrome share the selected palette.
   Shiki syntax tokens are unchanged by default. The opt-in Syntax contrast
@@ -148,16 +148,26 @@ continue from it after the form closes.
   foundations from public Shiki theme data at vendor-build time. Ordinary card
   surfaces are derived from the editor background/foreground, not unrelated
   VS Code sidebar/input colours (which may invert the palette). Short and alpha
-  hex colours are expanded/composited. Only Hunkyard UI foreground
-  roles are adjusted for contrast against card and hover surfaces (accent roles
-  also check their tinted backgrounds). Syntax contrast adjustments are separate
-  and opt-in.
+  hex colours are expanded/composited. Only Hunkyard UI foreground roles are
+  adjusted, in lightness so each keeps the theme's hue: every role reads at
+  4.5:1 on the surfaces components really paint, including the accent tints
+  stacked for comment headers, quotes, active rows and a badge's own fill. The
+  generator reads those tint shares, and the foundations a palette pins, from
+  `web/hunkyard-palette.css`, so components use the role tokens as they are and
+  never mix a foreground toward the text colour for contrast. A tint that leaves
+  no readable colour gets lighter at its token. Syntax contrast adjustments are
+  separate and opt-in.
   `web/hunkyard-theme-palette.js` resolves the two halves and applies foundation values to html.
   `web/hunkyard-palette.css` maps these onto existing `--hunkyard-*` semantic tokens.
   Components keep their existing layout classes; there are no per-theme CSS
   copies. Live mode uses the same palette foundations and light/dark selection. Future bundled
   Shiki themes appear automatically; custom adaptations belong in the foundation
   mapping, not component selectors or Pierre's internal DOM.
+- **Interface font.** Inter's variable weight axis ships in `web/inter/` (Latin,
+  Latin Extended and Vietnamese subsets; other scripts use the system font),
+  copied from `@fontsource-variable/inter` by `copy-deps.js` and declared in
+  `web/theme.css`. Every page preloads the Latin file. The stylesheet injected
+  into a reviewed page names the same font stack but loads nothing.
 - **Display options.** `overflow` selects scrolling or wrapping; `lineDiffType`
   controls inline highlighting; `diffIndicators` selects markers/bars/none;
   `expandUnchanged` selects collapsed or full context. Separators always use
