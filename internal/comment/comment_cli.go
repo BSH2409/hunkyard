@@ -108,8 +108,7 @@ func appendQuotedCommentScoped(cj *session.HunkyardJSON, filePath string, startL
 		}
 	}
 
-	// Populate anchor from the file on disk.
-	anchor := readAnchorFromDisk(filePath, startLine, endLine)
+	anchor := readAnchorFromDisk(reviewedFile(cj, filePath), startLine, endLine)
 
 	c := session.StampWithFocus(session.Comment{
 		AuthorKind:  "agent",
@@ -123,9 +122,44 @@ func appendQuotedCommentScoped(cj *session.HunkyardJSON, filePath string, startL
 		Author:      author,
 		CreatedAt:   now,
 		UpdatedAt:   now,
+		ReviewRound: currentRound(cj),
 	}, scope.AsFocus())
 	cf.Comments = append(cf.Comments, c)
 	cj.Files[filePath] = cf
+}
+
+// currentRound is the round a new comment belongs to. A review file without a
+// round has not finished its first one.
+func currentRound(cj *session.HunkyardJSON) int {
+	return max(cj.ReviewRound, 1)
+}
+
+// reviewedFile locates a file of the review on disk. The command may run in
+// another folder than the review, whose paths start at its repository's root.
+// An older review file does not record its folder; the current one stands in.
+func reviewedFile(cj *session.HunkyardJSON, path string) string {
+	if cj.CWD == "" || filepath.IsAbs(path) {
+		return path
+	}
+	for dir := cj.CWD; ; dir = filepath.Dir(dir) {
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+			return filepath.Join(dir, path)
+		}
+		if dir == filepath.Dir(dir) {
+			return filepath.Join(cj.CWD, path)
+		}
+	}
+}
+
+// checkLineRange refuses the ranges the review page refuses too.
+func checkLineRange(start, end int) error {
+	if start < 1 {
+		return fmt.Errorf("line must be > 0")
+	}
+	if end < start {
+		return fmt.Errorf("line range %d-%d ends before it starts", start, end)
+	}
+	return nil
 }
 
 // readAnchorFromDisk reads the file from disk and extracts lines startLine..endLine
@@ -240,6 +274,9 @@ func addCommentToHunkyardJSONScoped(filePath string, startLine, endLine int, bod
 func addCommentToHunkyardJSONAtPath(filePath string, startLine, endLine int, body, author, hunkyardPath string, scope session.InheritedScope) error {
 	if isAbsoluteOrTraversal(filePath) {
 		return fmt.Errorf("path %q must be relative and within the repository", filePath)
+	}
+	if err := checkLineRange(startLine, endLine); err != nil {
+		return err
 	}
 	cleaned := filepath.Clean(filePath)
 	// Review JSON is a cross-platform artefact (synced via GitHub),
@@ -483,11 +520,11 @@ func processBulkLineComment(cj *session.HunkyardJSON, i int, e BulkCommentEntry,
 		}
 	}
 
-	if startLine <= 0 {
-		return fmt.Errorf("entry %d: line must be > 0", i)
-	}
 	if endLine == 0 {
 		endLine = startLine
+	}
+	if err := checkLineRange(startLine, endLine); err != nil {
+		return fmt.Errorf("entry %d: %w", i, err)
 	}
 
 	if e.QuoteOffset != nil && (*e.QuoteOffset < 0 || e.Quote == "") {
@@ -699,13 +736,14 @@ func appendReviewCommentScoped(cj *session.HunkyardJSON, body, author string, sc
 	cj.UpdatedAt = now
 
 	c := session.StampWithFocus(session.Comment{
-		AuthorKind: "agent",
-		ID:         session.RandomReviewCommentID(),
-		Body:       body,
-		Author:     author,
-		Scope:      "review",
-		CreatedAt:  now,
-		UpdatedAt:  now,
+		AuthorKind:  "agent",
+		ID:          session.RandomReviewCommentID(),
+		Body:        body,
+		Author:      author,
+		Scope:       "review",
+		CreatedAt:   now,
+		UpdatedAt:   now,
+		ReviewRound: currentRound(cj),
 	}, scope.AsFocus())
 	cj.ReviewComments = append(cj.ReviewComments, c)
 }
@@ -725,13 +763,14 @@ func appendFileCommentScoped(cj *session.HunkyardJSON, filePath, body, author st
 	}
 
 	c := session.StampWithFocus(session.Comment{
-		AuthorKind: "agent",
-		ID:         session.RandomCommentID(),
-		Body:       body,
-		Author:     author,
-		Scope:      "file",
-		CreatedAt:  now,
-		UpdatedAt:  now,
+		AuthorKind:  "agent",
+		ID:          session.RandomCommentID(),
+		Body:        body,
+		Author:      author,
+		Scope:       "file",
+		CreatedAt:   now,
+		UpdatedAt:   now,
+		ReviewRound: currentRound(cj),
 	}, scope.AsFocus())
 	cf.Comments = append(cf.Comments, c)
 	cj.Files[filePath] = cf

@@ -47,6 +47,11 @@ func TestProcessBulkLineComment(t *testing.T) {
 			wantErr: "invalid line spec",
 		},
 		{
+			name:    "EndLine before Line rejected",
+			entry:   BulkCommentEntry{Body: "x", Line: 10, EndLine: 5},
+			wantErr: "ends before it starts",
+		},
+		{
 			name:    "Line zero rejected",
 			entry:   BulkCommentEntry{Body: "x"},
 			wantErr: "line must be > 0",
