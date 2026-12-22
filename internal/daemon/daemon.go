@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -214,11 +213,18 @@ func LiveSessionKey(cwd, origin string) string {
 	return OwnerScopedKey(hex.EncodeToString(h.Sum(nil))[:12])
 }
 
-var sessionKeyPattern = regexp.MustCompile(`^[0-9a-f]{12}$`)
-
 // ValidSessionKey reports whether key looks like a hunkyard session ID (12 lowercase hex chars).
 func ValidSessionKey(key string) bool {
-	return sessionKeyPattern.MatchString(key)
+	if len(key) != 12 {
+		return false
+	}
+	for _, c := range key {
+		if (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 // InvalidSessionIDError returns the shared error for a malformed --session value.
