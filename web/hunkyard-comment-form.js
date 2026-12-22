@@ -110,6 +110,11 @@
 
     form.appendChild(actions);
 
+    var syncSubmit = function () {};
+    if (window.hunkyard && window.hunkyard.shared && window.hunkyard.shared.disableWhileEmpty) {
+      syncSubmit = window.hunkyard.shared.disableWhileEmpty(textarea, [submitBtn]);
+    }
+
     // Template bar integration
     if (opts.showTemplates !== false && window.hunkyard && window.hunkyard.commentTemplates &&
         typeof window.hunkyard.commentTemplates.buildTemplateBar === 'function') {
@@ -155,7 +160,7 @@
       el: wrapper,
       focus: function () { textarea.focus(); },
       getBody: function () { return textarea.value; },
-      setBody: function (v) { textarea.value = v; },
+      setBody: function (v) { textarea.value = v; syncSubmit(); },
       getTextarea: function () { return textarea; },
       destroy: function () { wrapper.remove(); },
     };

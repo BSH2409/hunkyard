@@ -1535,11 +1535,6 @@
     var form = btn.closest('.hunkyard-live-reply-composer');
     var errEl = form.querySelector('.hunkyard-live-text-form-error');
     var body = form.querySelector('textarea').value.trim();
-    if (!body) {
-      errEl.hidden = false;
-      errEl.textContent = 'Reply body required';
-      return;
-    }
     if (window.hunkyard.shared.hasPendingUpload(body)) {
       errEl.hidden = false;
       errEl.textContent = 'Wait for the image to finish uploading.';
@@ -1618,11 +1613,7 @@
     var form = btn.closest('.hunkyard-live-reply-edit-form');
     var errEl = form.querySelector('.hunkyard-live-text-form-error');
     var body = form.querySelector('textarea').value.trim();
-    if (!body) {
-      errEl.hidden = false;
-      errEl.textContent = 'Reply body required';
-      return;
-    }
+    if (!body) return;
     if (window.hunkyard.shared.hasPendingUpload(body)) {
       errEl.hidden = false;
       errEl.textContent = 'Wait for the image to finish uploading.';
@@ -1676,7 +1667,7 @@
     }
   });
 
-  // Typing answers the form's "body required" complaint.
+  // Typing answers the form's complaint.
   document.addEventListener('input', function (e) {
     var form = e.target.closest && e.target.closest('.hunkyard-live-text-form, .hunkyard-live-composer');
     var error = form && form.querySelector('.hunkyard-live-text-form-error, .hunkyard-live-composer-error');
@@ -1692,21 +1683,32 @@
     if (!commentId || !replyId) return;
     var c = findCommentById(commentId);
     if (!c) return;
-    var pathname = commentStoragePath(c);
-    try {
-      var res = await fetch(replyMutationUrl(commentId, replyId, pathname), { method: 'DELETE' });
-      if (!res.ok) throw new Error('Server returned ' + res.status);
-    } catch (err) {
-      showToast('Delete failed: ' + (err && err.message || err));
-      return;
-    }
-    if (Array.isArray(c.replies)) {
-      c.replies = c.replies.filter(function (r) { return r && r.id !== replyId; });
-    }
-    if (c._replyEdits) delete c._replyEdits[replyId];
-    state.userActedThisRound = true;
-    refreshPanel();
+    await shared.deleteWithUndo({
+      url: replyMutationUrl(commentId, replyId, commentStoragePath(c)),
+      noun: 'Reply',
+      returnFocus: function () { focusThreadEditor(commentId, '.comment-collapse-btn'); },
+      onDeleted: function () {
+        var latest = findCommentById(commentId) || c;
+        if (Array.isArray(latest.replies)) {
+          latest.replies = latest.replies.filter(function (r) { return r && r.id !== replyId; });
+        }
+        if (latest._replyEdits) delete latest._replyEdits[replyId];
+        state.userActedThisRound = true;
+        refreshPanel();
+      },
+      onRestored: async function (undoFromKeyboard) {
+        await reloadRestoredPins();
+        if (undoFromKeyboard) focusThreadEditor(commentId, '.hunkyard-live-reply-delete[data-reply-id="' + CSS.escape(replyId) + '"]');
+      },
+    });
   });
+
+  async function reloadRestoredPins() {
+    state.userActedThisRound = true;
+    await loadAllComments();
+    refreshPanel();
+    pushPinsToAgent();
+  }
 
   // Delete top-level live pin — DELETE /api/comment/{id}?path=<pathname>.
   // Mirrors code-review's deleteComment in app.js (no confirm prompt) but
@@ -1721,19 +1723,26 @@
     var c = findCommentById(commentId);
     if (!c) return;
     var pathname = btn.dataset.pathname || commentStoragePath(c) || '/';
-    try {
-      var res = await fetch('/api/comment/' + encodeURIComponent(commentId) + '?path=' + encodeURIComponent(pathname), { method: 'DELETE' });
-      if (!res.ok) throw new Error('Server returned ' + res.status);
-    } catch (err) {
-      showToast('Delete failed: ' + (err && err.message || err));
-      return;
-    }
-    if (Array.isArray(state.comments)) {
-      state.comments = state.comments.filter(function (cc) { return cc && cc.id !== commentId; });
-    }
-    state.userActedThisRound = true;
-    refreshPanel();
-    pushPinsToAgent();
+    await shared.deleteWithUndo({
+      url: '/api/comment/' + encodeURIComponent(commentId) + '?path=' + encodeURIComponent(pathname),
+      noun: 'Comment',
+      returnFocus: function () {
+        var remaining = document.querySelector('.hunkyard-live-comment-row .comment-collapse-btn');
+        if (remaining) remaining.focus();
+      },
+      onDeleted: function () {
+        if (Array.isArray(state.comments)) {
+          state.comments = state.comments.filter(function (cc) { return cc && cc.id !== commentId; });
+        }
+        state.userActedThisRound = true;
+        refreshPanel();
+        pushPinsToAgent();
+      },
+      onRestored: async function (undoFromKeyboard) {
+        await reloadRestoredPins();
+        if (undoFromKeyboard) focusThreadEditor(commentId, '.hunkyard-live-comment-delete');
+      },
+    });
   });
 
   // Keep the in-memory draft in sync so refreshPanel doesn't drop typed text.
@@ -1868,11 +1877,7 @@
     var form = btn.closest('.hunkyard-live-edit-composer');
     var errEl = form.querySelector('.hunkyard-live-text-form-error');
     var body = form.querySelector('textarea').value.trim();
-    if (!body) {
-      errEl.hidden = false;
-      errEl.textContent = 'Body required';
-      return;
-    }
+    if (!body) return;
     if (window.hunkyard.shared.hasPendingUpload(body)) {
       errEl.hidden = false;
       errEl.textContent = 'Wait for the image to finish uploading.';

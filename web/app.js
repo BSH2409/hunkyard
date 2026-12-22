@@ -5143,6 +5143,7 @@
 
     actions.appendChild(cancelBtn);
     actions.appendChild(submitBtn);
+    const submitButtons = [submitBtn];
 
     // Callers put editingId on formObj, not opts.
     if (agentEnabled && !opts.editingId && !formObj.editingId) {
@@ -5179,7 +5180,9 @@
         }
       });
       actions.insertBefore(sendBtn, cancelBtn);
+      submitButtons.push(sendBtn);
     }
+    window.hunkyard.shared.disableWhileEmpty(textarea, submitButtons);
 
     form.appendChild(header);
     form.appendChild(textarea);
@@ -5262,6 +5265,7 @@
     textarea.selectionStart = cursorPos;
     textarea.selectionEnd = cursorPos + lines.join('\n').length;
     textarea.focus();
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
   // submitComment saves a comment form once: a second Ctrl+Enter or click
@@ -5595,7 +5599,6 @@
 
     const parts = buildCommentCard(comment, filePath, {
       wrapperClass: 'comment-block',
-      cardClassExtra: comment.carried_forward ? 'carried-forward' : '',
       collapseDefault: false,
       showLineRef: true,
       showReplyInput: true,
@@ -5936,23 +5939,44 @@
     openForm(form);
   }
 
+  // Focuses the delete button of a restored comment or reply.
+  function focusRestored(recordSelector) {
+    requestAnimationFrame(function() {
+      const button = document.querySelector(recordSelector + ' .delete-btn');
+      if (button) button.focus();
+    });
+  }
+
+  // Sends focus to a comment near one that is gone.
+  function focusRemainingComment(commentId) {
+    const target = document.querySelector('#filesContainer .comment-card[data-comment-id="' + CSS.escape(commentId) + '"] .comment-collapse-btn')
+      || document.querySelector('#filesContainer .comment-collapse-btn')
+      || document.getElementById('finishBtn');
+    target.focus({ preventScroll: true });
+  }
+
   async function deleteComment(id, filePath) {
-    const file = getFileByPath(filePath);
-    if (!file) return;
-    try {
-      const res = await fetch('/api/comment/' + id + '?path=' + enc(filePath), { method: 'DELETE' });
-      if (!res.ok) throw new Error('Server returned ' + res.status);
-      file.comments = file.comments.filter(c => c.id !== id);
-      pendingAgentRequests.delete(id);
-      userActedThisRound = true;
-    } catch (err) {
-      console.error('Error deleting comment:', err);
-      showMiniToast('Could not delete the comment', 'error');
-    }
-    if (navCommentId === id) navCommentId = null;
-    renderFileByPath(filePath);
-    updateTreeCommentBadges();
-    updateCommentCount();
+    if (!getFileByPath(filePath)) return;
+    await window.hunkyard.shared.deleteWithUndo({
+      url: '/api/comment/' + id + '?path=' + enc(filePath),
+      noun: 'Comment',
+      returnFocus: function() { focusRemainingComment(id); },
+      onDeleted: function() {
+        const file = getFileByPath(filePath);
+        if (file) file.comments = file.comments.filter(c => c.id !== id);
+        pendingAgentRequests.delete(id);
+        userActedThisRound = true;
+        if (navCommentId === id) navCommentId = null;
+        renderFileByPath(filePath);
+        updateTreeCommentBadges();
+        updateCommentCount();
+      },
+      onRestored: async function(undoFromKeyboard) {
+        userActedThisRound = true;
+        await refreshFileComments(filePath);
+        if (undoFromKeyboard) focusRestored('#filesContainer .comment-card[data-comment-id="' + CSS.escape(id) + '"]');
+      },
+    });
   }
 
   // Shared resolve/unresolve handler for both file-level and review-level comments.
@@ -6066,22 +6090,31 @@
     renderCommentsPanel();
   }
 
+  function focusReviewChatComposer() {
+    const textarea = document.querySelector('#reviewConversation .review-chat-composer textarea');
+    if (textarea) textarea.focus({ preventScroll: true });
+  }
+
   async function deleteReviewComment(id) {
-    try {
-      const res = await fetch('/api/review-comment/' + id, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Server returned ' + res.status);
-      reviewComments = reviewComments.filter(function(c) { return c.id !== id; });
-      userActedThisRound = true;
-    } catch (err) {
-      console.error('Error deleting review comment:', err);
-      showMiniToast('Could not delete the comment', 'error');
-      return;
-    }
-    if (navCommentId === id) navCommentId = null;
-    updateCommentCount();
-    renderReviewConversation();
-    renderCommentsPanel();
-    renderFileTree();
+    await window.hunkyard.shared.deleteWithUndo({
+      url: '/api/review-comment/' + id,
+      noun: 'Message',
+      returnFocus: focusReviewChatComposer,
+      onDeleted: function() {
+        reviewComments = reviewComments.filter(function(c) { return c.id !== id; });
+        userActedThisRound = true;
+        if (navCommentId === id) navCommentId = null;
+        updateCommentCount();
+        renderReviewConversation();
+        renderCommentsPanel();
+        renderFileTree();
+      },
+      onRestored: async function(undoFromKeyboard) {
+        userActedThisRound = true;
+        await refreshCommentsIn('');
+        if (undoFromKeyboard) focusRestored('#reviewConversation [data-comment-id="' + CSS.escape(id) + '"]');
+      },
+    });
   }
 
   function openReviewCommentForm() {
@@ -6133,10 +6166,10 @@
       context.appendChild(cancel); form.appendChild(context);
     }
     const textarea = document.createElement('textarea'); textarea.rows = 3; textarea.value = reviewChatDraft;
-    textarea.placeholder = 'Write a message…'; textarea.setAttribute('aria-label', 'Message the review conversation'); textarea.dataset.formKey = 'review:new';
+    textarea.placeholder = 'Write a message… (Enter to send, Shift+Enter for a new line)'; textarea.setAttribute('aria-label', 'Message the review conversation'); textarea.dataset.formKey = 'review:new';
     const stopped = window.hunkyard.shared.isServerStopped();
     textarea.disabled = reviewChatSubmitting || stopped;
-    if (stopped) textarea.placeholder = 'Session complete';
+    if (stopped) textarea.placeholder = 'Server stopped';
     textarea.addEventListener('input', function() {
       reviewChatDraft = textarea.value; updateDestination();
       textarea.style.height = 'auto'; textarea.style.height = Math.min(160, Math.max(68, textarea.scrollHeight)) + 'px';
@@ -6262,18 +6295,28 @@
     actions.className = 'review-chat-message-actions';
     const reply = document.createElement('button');
     reply.type = 'button'; reply.className = 'btn-link'; reply.textContent = 'Reply'; reply.title = 'Reply to message';
+    reply.dataset.action = 'reply';
     reply.addEventListener('click', function() {
       reviewChatReplyTo = entry.thread.id;
       renderReviewConversation();
       document.querySelector('#reviewConversation .review-chat-composer textarea').focus();
     });
     actions.appendChild(reply);
+    if (!entry.reply) {
+      const action = entry.thread.resolved ? 'unresolve' : 'resolve';
+      const resolve = document.createElement('button');
+      resolve.type = 'button'; resolve.className = 'btn-link'; resolve.dataset.action = 'resolve';
+      resolve.textContent = entry.thread.resolved ? 'Unresolve' : 'Resolve';
+      resolve.title = resolve.textContent + ' thread';
+      resolve.addEventListener('click', function() { toggleResolveStatus(message.id, 'review', action); });
+      actions.appendChild(resolve);
+    }
     if (!agent) {
       const edit = document.createElement('button');
-      edit.type = 'button'; edit.className = 'btn-link'; edit.textContent = 'Edit'; edit.title = 'Edit';
+      edit.type = 'button'; edit.className = 'btn-link'; edit.textContent = 'Edit'; edit.title = 'Edit'; edit.dataset.action = 'edit';
       edit.addEventListener('click', function() { entry.reply ? editReply(card, entry.thread.id, message.id, '') : openReviewCommentEditForm(entry.thread); });
       const remove = document.createElement('button');
-      remove.type = 'button'; remove.textContent = 'Delete'; remove.title = 'Delete'; remove.className = 'btn-link delete-btn';
+      remove.type = 'button'; remove.textContent = 'Delete'; remove.title = 'Delete'; remove.className = 'btn-link delete-btn'; remove.dataset.action = 'delete';
       remove.addEventListener('click', function() { entry.reply ? deleteReply(entry.thread.id, message.id, '') : deleteReviewComment(message.id); });
       actions.append(edit, remove);
     }
@@ -6295,6 +6338,8 @@
     const editing = document.querySelector(REVIEW_EDITOR);
     const editDraft = editing && editing.parentElement.dataset.commentId === reviewCommentEditingId ? editing.value : null;
     const keepEditFocus = editing && document.activeElement === editing;
+    const focusedAction = section.contains(document.activeElement) ? document.activeElement.closest('.review-chat-message-actions > [data-action]') : null;
+    const focusedMessage = focusedAction && focusedAction.closest('.review-chat-message');
     section.hidden = false;
     section.replaceChildren();
     const header = document.createElement('div');
@@ -6394,6 +6439,7 @@
         const name = response.agent === 'claude' ? 'Claude' : 'Codex';
         status.textContent = response.status === 'thinking' ? name + ' is thinking…' : name + ': ' + response.detail;
         if (response.status !== 'thinking') {
+          status.insertAdjacentHTML('afterbegin', window.hunkyard.icons.ICON_ALERT);
           const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'btn-link'; retry.textContent = 'Retry';
           retry.addEventListener('click', function() { askDiscussion(request.comment_id, [response.agent], null, request.message_id).catch(function(error) { showMiniToast(error.message, 'error'); }); });
           status.appendChild(retry);
@@ -6403,6 +6449,7 @@
     reviewChatDelivery.forEach(function(delivery, commentID) {
       if (!delivery.error) return;
       const error = document.createElement('div'); error.className = 'review-chat-participant-status'; error.dataset.status = 'undelivered'; error.textContent = delivery.error;
+      error.insertAdjacentHTML('afterbegin', window.hunkyard.icons.ICON_ALERT);
       const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'btn-link'; retry.textContent = 'Retry delivery';
       retry.addEventListener('click', function() {
         retry.disabled = true; retry.textContent = 'Sending…';
@@ -6421,6 +6468,13 @@
       textarea.focus({ preventScroll: true }); textarea.setSelectionRange(selection[0], selection[1]);
     }
     body.scrollTop = followLatest ? body.scrollHeight : scrollTop;
+    if (focusedMessage) {
+      const messageSelector = focusedMessage.dataset.replyId
+        ? '[data-reply-id="' + CSS.escape(focusedMessage.dataset.replyId) + '"]'
+        : '[data-comment-id="' + CSS.escape(focusedMessage.dataset.commentId) + '"]';
+      const again = body.querySelector(messageSelector + ' [data-action="' + focusedAction.dataset.action + '"]');
+      if (again) again.focus({ preventScroll: true });
+    }
     const rebuilt = document.querySelector(REVIEW_EDITOR);
     if (rebuilt && (editDraft === null || keepEditFocus)) {
       rebuilt.focus({ preventScroll: true });
@@ -6573,9 +6627,10 @@
       : '/api/review-comment/' + commentId + '/replies/' + replyId;
   }
 
-  async function refreshAfterReplyChange(filePath) {
+  // Re-fetches and redraws one file's comments, or the review-level threads.
+  async function refreshCommentsIn(filePath) {
     if (filePath) {
-      refreshFileComments(filePath);
+      await refreshFileComments(filePath);
     } else {
       await refreshReviewComments();
       renderReviewConversation();
@@ -6616,6 +6671,7 @@
     if (chatActions) chatActions.remove();
     messageEl.appendChild(btnRow);
 
+    window.hunkyard.shared.disableWhileEmpty(textarea, [saveBtn]);
     cancelBtn.addEventListener('click', opts.onCancel);
     saveBtn.addEventListener('click', function() {
       const newBody = textarea.value.trim();
@@ -6640,7 +6696,7 @@
     const textarea = mountMessageEditor(replyEl, {
       // Use raw markdown if available, fall back to textContent
       value: bodyEl.dataset.rawBody || bodyEl.textContent,
-      onCancel: function() { refreshAfterReplyChange(filePath); },
+      onCancel: function() { refreshCommentsIn(filePath); },
       onSave: async function(newBody) {
         try {
           const res = await fetch(replyMutationUrl(commentId, replyId, filePath), {
@@ -6655,7 +6711,7 @@
           return;
         }
         userActedThisRound = true;
-        refreshAfterReplyChange(filePath);
+        refreshCommentsIn(filePath);
       },
     });
     textarea.focus();
@@ -6663,17 +6719,21 @@
   }
 
   async function deleteReply(commentId, replyId, filePath) {
-    try {
-      const res = await fetch(replyMutationUrl(commentId, replyId, filePath), {
-        method: 'DELETE'
-      });
-      if (!res.ok) throw new Error('Server returned ' + res.status);
-      userActedThisRound = true;
-    } catch (err) {
-      console.error('Error deleting reply:', err);
-      showMiniToast('Could not delete the reply', 'error');
-    }
-    refreshAfterReplyChange(filePath);
+    const scope = filePath ? '#filesContainer ' : '#reviewConversation ';
+    await window.hunkyard.shared.deleteWithUndo({
+      url: replyMutationUrl(commentId, replyId, filePath),
+      noun: filePath ? 'Reply' : 'Message',
+      returnFocus: filePath ? function() { focusRemainingComment(commentId); } : focusReviewChatComposer,
+      onDeleted: function() {
+        userActedThisRound = true;
+        return refreshCommentsIn(filePath);
+      },
+      onRestored: async function(undoFromKeyboard) {
+        userActedThisRound = true;
+        await refreshCommentsIn(filePath);
+        if (undoFromKeyboard) focusRestored(scope + '[data-reply-id="' + CSS.escape(replyId) + '"]');
+      },
+    });
   }
 
   // The selector skips the panel copy of the comment, which has no reply form.
@@ -6728,6 +6788,7 @@
 
     attachFilePicker(textarea);
     attachImageUploads(textarea);
+    const syncSubmit = window.hunkyard.shared.disableWhileEmpty(textarea, [submitBtn]);
 
     function activeField() {
       return form.classList.contains('expanded') ? textarea : input;
@@ -6747,6 +6808,7 @@
       }
       form.classList.add('expanded');
       textarea.value = input.value;
+      syncSubmit();
       input.replaceWith(textarea);
       form.appendChild(buttons);
       textarea.focus();
@@ -6759,6 +6821,7 @@
     function collapse() {
       textarea.value = '';
       input.value = '';
+      syncSubmit();
       activeReplyForms.delete(commentId);
       if (!form.classList.contains('expanded')) return;
       form.classList.remove('expanded');
@@ -6793,6 +6856,7 @@
         window.hunkyard.shared.showToast('Wait for the image to finish uploading.');
         return;
       }
+      submitBtn.setAttribute('aria-busy', 'true');
       submitBtn.disabled = true;
       try {
         const payload = { body: body };
@@ -6832,12 +6896,14 @@
         }
 
         activeReplyForms.delete(commentId);
+        submitBtn.removeAttribute('aria-busy');
         collapse();
-        refreshAfterReplyChange(filePath);
+        refreshCommentsIn(filePath);
       } catch (err) {
         console.error('Failed to add reply:', err);
         showMiniToast('Could not save the reply', 'error');
-        submitBtn.disabled = false;
+        submitBtn.removeAttribute('aria-busy');
+        syncSubmit();
       }
     });
 
@@ -6862,6 +6928,7 @@
       if (saved.expanded) {
         form.classList.add('expanded');
         textarea.value = saved.text || '';
+        syncSubmit();
         input.replaceWith(textarea);
         form.appendChild(buttons);
       } else {
@@ -6963,10 +7030,7 @@
     const isGeneral = !filePath;
     const isResolved = comment.resolved;
 
-    const cardClassExtra = [
-      isResolved ? 'resolved-card' : '',
-      comment.carried_forward ? 'carried-forward' : '',
-    ].filter(Boolean).join(' ');
+    const cardClassExtra = isResolved ? 'resolved-card' : '';
 
     const parts = buildCommentCard(comment, filePath || '', {
       wrapperClass: 'comment-block panel-comment-block',
@@ -7683,6 +7747,7 @@
         // Save form drafts and focused element before re-render
         let focusedFormKey = null;
         let focusedReplyCommentId = null;
+        let focusedCardButton = null;
         let focusedSelStart = 0;
         let focusedSelEnd = 0;
         const activeEl = document.activeElement;
@@ -7697,6 +7762,12 @@
           }
           focusedSelStart = activeEl.selectionStart;
           focusedSelEnd = activeEl.selectionEnd;
+        } else if (activeEl && activeEl.matches('#filesContainer .comment-card button[title]')) {
+          const reply = activeEl.closest('.comment-reply');
+          const record = reply
+            ? '[data-reply-id="' + CSS.escape(reply.dataset.replyId) + '"]'
+            : '.comment-card[data-comment-id="' + CSS.escape(activeEl.closest('.comment-card').dataset.commentId) + '"]';
+          focusedCardButton = '#filesContainer ' + record + ' button[title="' + CSS.escape(activeEl.title) + '"]';
         }
         for (let i = 0; i < files.length; i++) {
           checkAgentReplies(files[i].comments);
@@ -7728,6 +7799,9 @@
           focusTarget.focus();
           focusTarget.selectionStart = focusedSelStart;
           focusTarget.selectionEnd = focusedSelEnd;
+        } else if (focusedCardButton && !document.activeElement.matches('button')) {
+          const button = document.querySelector(focusedCardButton);
+          if (button) button.focus();
         }
       } catch (err) {
         console.error('Error handling comments-changed:', err);

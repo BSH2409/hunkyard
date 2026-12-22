@@ -390,6 +390,56 @@ test('showToast: timeout=0 keeps the toast open until dismiss()', () => {
 // Sandbox: stub document.getElementById for the five waitingDialog ids,
 // stub window.hunkyard.shared (loaded via the same Function shim used above),
 // provide a fake fetch + clipboard, and exercise the approved/non-approved
+test('showToast with an action stays 8s and does not time out while hovered or focused', () => {
+  const { shared: s, body, flush } = makeToastSandbox();
+  s.showToast('Comment deleted', { action: { label: 'Undo', onClick() {} } });
+  const host = body._children[0];
+  const toast = host._children[0];
+  flush(7000);
+  toast.dispatchEvent({ type: 'mouseenter' });
+  toast.dispatchEvent({ type: 'focusin' });
+  flush(60000);
+  toast.dispatchEvent({ type: 'mouseleave' });
+  flush(60000);
+  assert.equal(host._children.length, 1, 'still focused');
+  toast.dispatchEvent({ type: 'focusout' });
+  flush(8000);
+  flush(400);
+  assert.equal(host._children.length, 0);
+});
+
+test('the toast action button dismisses the toast and reports a keyboard press', () => {
+  const { shared: s, body, flush } = makeToastSandbox();
+  const presses = [];
+  s.showToast('Reply deleted', { action: { label: 'Undo', onClick: (fromKeyboard) => presses.push(fromKeyboard) } });
+  const button = body._children[0]._children[0]._children.at(-1);
+  assert.equal(button.textContent, 'Undo');
+  button.dispatchEvent({ type: 'click', detail: 0 });
+  flush(400);
+  assert.deepEqual(presses, [true]);
+  assert.equal(body._children[0]._children.length, 0);
+});
+
+test('disableWhileEmpty follows the field and keeps an in-flight button disabled', () => {
+  const { shared: s } = makeToastSandbox();
+  const listeners = [];
+  const field = { value: '  ', disabled: false, addEventListener: (type, fn) => listeners.push(fn) };
+  const attrs = {};
+  const button = { disabled: false, getAttribute: (name) => attrs[name] ?? null };
+  const sync = s.disableWhileEmpty(field, [button]);
+  assert.equal(button.disabled, true);
+  field.value = 'text';
+  listeners.forEach((fn) => fn());
+  assert.equal(button.disabled, false);
+  attrs['aria-busy'] = 'true';
+  sync();
+  assert.equal(button.disabled, true);
+  delete attrs['aria-busy'];
+  field.disabled = true;
+  sync();
+  assert.equal(button.disabled, true);
+});
+
 // branches plus the dedup contract.
 function makeFinishSandbox(fetchImpl, clipboardImpl) {
   function makeEl() {

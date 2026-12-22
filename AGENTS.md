@@ -254,6 +254,7 @@ Session-scoped:
 - `GET  /api/files/comments` — every file's visible comments keyed by path (`?round=N` in files mode); one request instead of one per file
 - `GET|POST /api/comments` — list/add review-level comments
 - `PUT|DELETE /api/review-comment/{id}` (and `/replies[/{rid}]`, `/resolve`) — review-comment CRUD
+- `POST /api/review-comment/{id}/restore` (and `/replies/{rid}/restore`) — undo a delete; 404 once it is not restorable
 
 File-scoped (require `?path=X`):
 
@@ -264,6 +265,7 @@ File-scoped (require `?path=X`):
 - `GET|POST /api/file/comments?path=X` — list/add comments (10MB body limit on POST)
 - `PUT|DELETE /api/comment/{id}?path=X` — update or delete (10MB body limit on PUT)
 - `POST|PUT|DELETE /api/comment/{id}/replies[/{rid}]?path=X` — reply CRUD
+- `POST /api/comment/{id}/restore?path=X` (and `/replies/{rid}/restore`) — undo a delete. Deletions are restorable, in memory, until the next round, a comment reset or daemon exit; a deleted pin's screenshots stay on disk until then
 - `PUT /api/comment/{id}/resolve?path=X` — set resolved state
 - `PUT /api/comment/{id}/verdict?path=X` — `{"verdict":"confirmed"|"dismissed"}` on a rule-check comment (409 for other comments); records rule evidence
 

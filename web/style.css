@@ -1340,7 +1340,8 @@ body.dragging { user-select: none; cursor: grabbing; }
 .forge-badge,
 .live-thread-badge,
 .review-chat-agent-badge,
-.review-chat-resolved-badge {
+.review-chat-resolved-badge,
+.comment-round-badge--earlier {
   display: inline-block;
   height: 20px;
   padding: 0 7px;
@@ -1351,6 +1352,7 @@ body.dragging { user-select: none; cursor: grabbing; }
   line-height: 18px;
   white-space: nowrap;
 }
+.comment-round-badge--earlier { border-color: color-mix(in srgb, var(--hunkyard-editor-fg-muted) 45%, transparent); border-style: dashed; }
 .comment-label[hidden] { display: none; }
 .comment-author-badge {
   max-width: 240px;
@@ -1687,6 +1689,7 @@ body.dragging { user-select: none; cursor: grabbing; }
 
 .reply-input {
   width: 100%;
+  min-height: 32px;
   padding: 6px 10px;
   border: 1px solid var(--hunkyard-border);
   border-radius: var(--hunkyard-r-md);
@@ -2195,21 +2198,11 @@ textarea.drag-active {
 }
 
 /* -- Prompt copy row -- */
-.prompt-copy-row {
-  margin: 16px 24px 0;
-  display: flex;
-  align-items: center;
-  gap: 0;
-  background: var(--hunkyard-editor-bg-elevated);
-  border: none;
-  border-radius: var(--hunkyard-r-lg);
-  overflow: hidden;
-}
+.prompt-copy-row { margin: 16px 24px 0; }
 
 .prompt-preview {
   flex: 1;
   min-width: 0;
-  padding: 10px 14px;
   font-family: var(--hunkyard-font-mono);
   font-size: 12px;
   line-height: 1.5;
@@ -2223,23 +2216,9 @@ textarea.drag-active {
 
 .prompt-copy-btn {
   flex-shrink: 0;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 10px 14px;
-  border: none;
-  background: transparent;
-  color: var(--hunkyard-brand);
-  font-family: var(--hunkyard-font-body);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background var(--hunkyard-dur-fast) var(--hunkyard-ease),
-              color var(--hunkyard-dur-fast) var(--hunkyard-ease);
-  white-space: nowrap;
-}
-.prompt-copy-btn:hover {
-  background: var(--hunkyard-brand-subtle);
 }
 .prompt-copy-btn.copied {
   color: var(--hunkyard-green);
@@ -4195,6 +4174,8 @@ html[data-theme="light"] .toggle-btn.active {
   position: fixed;
   bottom: 24px;
   left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 32px);
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
@@ -4216,6 +4197,7 @@ html[data-theme="light"] .toggle-btn.active {
   transition: opacity 0.3s, transform 0.3s;
   pointer-events: auto;
 }
+.mini-toast--action { display: flex; align-items: center; gap: 12px; }
 .mini-toast--error { border-left: 3px solid var(--hunkyard-red); }
 .mini-toast--success { border-left: 3px solid var(--hunkyard-green); }
 .mini-toast-visible {
@@ -5166,6 +5148,7 @@ html[data-theme="light"] .toggle-btn.active {
 .review-chat-message-actions { display: flex; gap: 8px; margin-top: 4px; margin-left: -4px; }
 .review-chat-message-actions > .delete-btn:hover { color: var(--hunkyard-red); }
 .review-chat-participant-status { color: var(--hunkyard-comment-meta-fg); font-size: 13px; line-height: 1.6; }
+.review-chat-participant-status > svg { width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; }
 .review-chat-participant-status > button { margin-left: 8px; color: var(--hunkyard-brand); }
 .review-chat-participant-status:not([data-status="thinking"]) { color: var(--hunkyard-red); }
 .review-chat-participant-status[data-status="undelivered"] { align-self: flex-end; margin-top: -12px; text-align: right; }
@@ -5929,7 +5912,8 @@ body.pierre-review .file-header-icon { display: none; }
 
 /* "Review paused": the daemon freed its port after idle_pause_minutes. */
 .paused-dialog .paused-id { color: var(--hunkyard-editor-fg-muted); font-size: 13px; }
-.paused-command {
+.paused-command,
+.prompt-copy-row {
   display: flex;
   align-items: center;
   gap: 8px;

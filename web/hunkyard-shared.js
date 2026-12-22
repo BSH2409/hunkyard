@@ -248,8 +248,13 @@
   // "Never call .remove() on elements with CSS exit animations").
   //
   // API: showToast(message, opts?) -> dismiss()
-  //   opts.timeout: ms before auto-dismiss (default 3000; pass 0 to keep open)
+  //   opts.timeout: ms before auto-dismiss (default 3000, 8000 with an
+  //                 action; pass 0 to keep open)
   //   opts.kind:    'info' (default) | 'error' | 'success' (sets modifier class)
+  //   opts.action:  { label, onClick(fromKeyboard) } adds a button. Such a
+  //                 toast does not time out while hovered or focused.
+  //   opts.focusAction: move focus to that button
+  //   opts.returnFocus: where Escape on the toast sends focus
   //
   // The returned function dismisses the toast early (idempotent).
   // Cleanup is driven by `transitionend` on the visibility class toggle —
@@ -272,7 +277,8 @@
     var host = ensureToastHost();
     if (!host) return function () {};
     var o = opts || {};
-    var timeout = (typeof o.timeout === 'number') ? o.timeout : 3000;
+    var action = o.action;
+    var timeout = (typeof o.timeout === 'number') ? o.timeout : action ? 8000 : 3000;
     var kind = (o.kind === 'error' || o.kind === 'success') ? o.kind : 'info';
 
     var t = document.createElement('div');
@@ -309,10 +315,93 @@
       setTimeout(finish, 400);
     }
 
-    if (timeout > 0) {
-      timer = setTimeout(dismiss, timeout);
+    var hovered = false;
+    var focused = false;
+    function arm() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (timeout > 0 && !dismissed && !hovered && !focused) timer = setTimeout(dismiss, timeout);
     }
+
+    if (action) addToastAction();
+    arm();
     return dismiss;
+
+    function addToastAction() {
+      t.classList.add('mini-toast--action');
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-sm';
+      button.textContent = action.label;
+      button.addEventListener('click', function (event) {
+        dismiss();
+        action.onClick(event.detail === 0);
+      });
+      t.appendChild(button);
+      t.addEventListener('mouseenter', function () { hovered = true; arm(); });
+      t.addEventListener('mouseleave', function () { hovered = false; arm(); });
+      t.addEventListener('focusin', function () { focused = true; arm(); });
+      t.addEventListener('focusout', function () { focused = false; arm(); });
+      t.addEventListener('keydown', function (event) {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        dismiss();
+        if (o.returnFocus) o.returnFocus();
+      });
+      if (o.focusAction) button.focus();
+    }
+  }
+
+  // Deletes at once and offers the server's restore of the same record. A
+  // delete button pressed from the keyboard hands its focus to Undo.
+  //   opts.url:         the record's DELETE endpoint
+  //   opts.noun:        'Comment', 'Reply' or 'Message'
+  //   opts.onDeleted(), opts.onRestored(fromKeyboard): refresh the page
+  //   opts.returnFocus(): where Escape on the toast sends focus
+  async function deleteWithUndo(opts) {
+    var noun = opts.noun.toLowerCase();
+    var pressed = document.activeElement;
+    var fromKeyboard = !!pressed && pressed.matches('button:focus-visible');
+    async function send(url, method, failure) {
+      try {
+        var res = await fetch(url, { method: method });
+        if (!res.ok) throw new Error('Server returned ' + res.status);
+        return true;
+      } catch (err) {
+        console.error(failure + ':', err);
+        showToast(failure, { kind: 'error' });
+        return false;
+      }
+    }
+    if (!await send(opts.url, 'DELETE', 'Could not delete the ' + noun)) return false;
+    await opts.onDeleted();
+    showToast(opts.noun + ' deleted', {
+      focusAction: fromKeyboard,
+      returnFocus: opts.returnFocus,
+      action: {
+        label: 'Undo',
+        onClick: async function (undoFromKeyboard) {
+          var restoreUrl = opts.url.replace(/(?=\?|$)/, '/restore');
+          if (await send(restoreUrl, 'POST', 'Could not restore the ' + noun)) await opts.onRestored(undoFromKeyboard);
+        },
+      },
+    });
+    return true;
+  }
+
+  // Keeps submit buttons disabled while the field has nothing to send. A
+  // button marked aria-busy stays disabled until its send ends. Returns the
+  // sync to run after setting the value without an input event.
+  function disableWhileEmpty(field, buttons) {
+    function sync() {
+      var empty = field.disabled || !field.value.trim();
+      buttons.forEach(function (button) {
+        button.disabled = empty || button.getAttribute('aria-busy') === 'true';
+      });
+    }
+    field.addEventListener('input', sync);
+    sync();
+    return sync;
   }
 
   // ===== formatStatsDuration =====
@@ -1099,10 +1188,10 @@
     banner.setAttribute('aria-live', 'polite');
     var pill = document.createElement('div');
     pill.className = 'disconnected-pill';
-    pill.innerHTML = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="currentColor" opacity="0.18"/><circle cx="7" cy="7" r="6" stroke="currentColor" stroke-width="1.25"/><path d="M4.5 7.1 L6.3 8.9 L9.5 5.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Session complete';
+    pill.innerHTML = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="currentColor" opacity="0.18"/><circle cx="7" cy="7" r="6" stroke="currentColor" stroke-width="1.25"/><path d="M4.5 7.1 L6.3 8.9 L9.5 5.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Server stopped';
     var text = document.createElement('span');
     text.className = 'disconnected-text';
-    text.textContent = 'Server stopped — your review is now read only. Safe to close this tab.';
+    text.textContent = 'Your review is now read only. Safe to close this tab.';
     banner.appendChild(pill);
     banner.appendChild(text);
     header.insertAdjacentElement('afterend', banner);
@@ -1290,6 +1379,8 @@
     setCodeFont,
     updateCommentCountIndicator,
     showToast,
+    deleteWithUndo,
+    disableWhileEmpty,
     runFinishReview,
     scheduleAutoClose,
     clearAutoCloseTimers,
