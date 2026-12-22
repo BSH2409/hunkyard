@@ -17,6 +17,7 @@
   --hunkyard-brand-bg: color-mix(in srgb, var(--hunkyard-palette-accent) 18%, transparent);
   --hunkyard-line-focus-bg: color-mix(in srgb, var(--hunkyard-palette-accent) 12%, transparent);
   --hunkyard-brand-cta: var(--hunkyard-palette-accent);
+  --hunkyard-fg-on-cta: var(--hunkyard-palette-on-accent);
   --hunkyard-brand-cta-hover: color-mix(in srgb, var(--hunkyard-palette-accent) 88%, var(--hunkyard-palette-fg));
 
   /* Header pills and segmented controls */
@@ -89,7 +90,6 @@
   --hunkyard-border-strong: color-mix(in srgb, var(--hunkyard-palette-border) 72%, var(--hunkyard-palette-fg));
   --hunkyard-border-comment: color-mix(in srgb, var(--hunkyard-palette-accent) 35%, var(--hunkyard-palette-bg));
   --hunkyard-shadow: 0 2px 8px var(--hunkyard-palette-shadow);
-  --hunkyard-focus: 0 0 0 2px var(--hunkyard-palette-bg), 0 0 0 4px var(--hunkyard-palette-accent);
 
   /* Diff and Markdown-specific emphasis */
   --hunkyard-diff-add-bg: color-mix(in srgb, var(--hunkyard-palette-green) 9%, transparent);
@@ -137,7 +137,6 @@
   --hunkyard-comment-ref-flash-ring: color-mix(in srgb, var(--hunkyard-palette-yellow) 84%, transparent);
   --hunkyard-option-hover: color-mix(in srgb, var(--hunkyard-palette-accent) 7%, transparent);
   --hunkyard-option-selected-bg: color-mix(in srgb, var(--hunkyard-palette-accent) 10%, transparent);
-  --hunkyard-focus-ring: color-mix(in srgb, var(--hunkyard-palette-accent) 54%, transparent);
 
   /* Story and low-contrast surface layers */
 }
@@ -154,6 +153,7 @@
   --hunkyard-border: #d1d9e0;
   --hunkyard-border-strong: #d1d9e0;
   --hunkyard-brand-cta: #1f883d;
+  --hunkyard-fg-on-cta: #ffffff;
   --hunkyard-brand-cta-hover: #1a7f37;
   --hunkyard-diff-tint-mix: 0%;
   --diffs-bg-deletion-override: #ffebe9;
@@ -176,6 +176,7 @@
   --hunkyard-border: #3d444d;
   --hunkyard-border-strong: #3d444d;
   --hunkyard-brand-cta: #238636;
+  --hunkyard-fg-on-cta: #ffffff;
   --hunkyard-brand-cta-hover: #29903b;
   --hunkyard-diff-tint-mix: 0%;
   --diffs-bg-deletion-override: rgba(248, 81, 73, 0.1);

@@ -189,11 +189,6 @@
 .hunkyard-live-unread-controls { display: flex; gap: 4px; }
 .hunkyard-live-unread-controls .btn { min-width: 28px; min-height: 28px; }
 
-.hunkyard-live-unread-controls .btn:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
 .hunkyard-live-unread {
   color: var(--hunkyard-brand);
   border-color: var(--hunkyard-brand);
@@ -265,7 +260,7 @@
   min-width: 16px;
   padding: 2px;
   margin: 0;
-  border-radius: 999px;
+  border-radius: var(--hunkyard-r-pill);
   background: var(--hunkyard-brand-subtle);
 }
 @media (pointer: coarse) {
@@ -403,7 +398,7 @@ html[data-theme="light"] .hunkyard-mode-live {
   align-items: center;
   padding: 0 4px;
   border: 1px solid currentColor;
-  border-radius: 3px;
+  border-radius: var(--hunkyard-r-sm);
   font: inherit;
   font-weight: 700;
   line-height: 1.4;
@@ -416,7 +411,7 @@ html[data-theme="light"] .hunkyard-mode-live {
   margin-left: auto;
   padding: 2px 8px;
   border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
-  border-radius: var(--hunkyard-r-sm, 4px);
+  border-radius: var(--hunkyard-r-sm);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -435,7 +430,7 @@ html[data-theme="light"] .hunkyard-mode-live {
   gap: 6px;
   height: 28px;
   padding: 0 10px 0 8px;
-  border-radius: 7px;
+  border-radius: var(--hunkyard-r-md);
   border: 1px solid transparent;
   background: transparent;
   color: var(--hunkyard-editor-fg-secondary);
@@ -476,11 +471,6 @@ html[data-theme="light"] .hunkyard-mode-live {
   align-items: center;
   gap: 6px;
 }
-.hunkyard-mode-live #liveModeToggle .toggle-btn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
 .hunkyard-live-iframe-pane-inner {
   display: flex;
   justify-content: center;
@@ -529,7 +519,7 @@ html[data-theme="light"] .hunkyard-mode-live {
 }
 .hunkyard-live-iframe-resizer:hover::after,
 .hunkyard-live-iframe-resizer:active::after {
-  background: var(--hunkyard-focus, var(--hunkyard-brand));
+  background: var(--hunkyard-brand);
 }
 
 /* Breadcrumb chip (header-chip) — colour comes from existing pill tokens. */
@@ -770,7 +760,7 @@ html[data-theme="light"] .hunkyard-mode-live {
   color: var(--hunkyard-live-ancestor-menu-fg);
   border: 1px solid var(--hunkyard-pill-border);
   border-radius: var(--hunkyard-r-md);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--hunkyard-popover-shadow);
   min-width: 160px;
   padding: 4px 0;
   opacity: 0;
@@ -801,7 +791,7 @@ html[data-theme="light"] .hunkyard-mode-live {
 .hunkyard-live-comment-row .comment-actions .hunkyard-live-compare-btn {
   padding-inline: 8px;
   border: 1px solid var(--hunkyard-yellow);
-  border-radius: 999px;
+  border-radius: var(--hunkyard-r-pill);
   color: color-mix(in srgb, var(--hunkyard-yellow) 84%, black);
   font-size: 11px;
   white-space: nowrap;
@@ -892,11 +882,6 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
 }
 .hunkyard-live-inline-target-editor .hunkyard-live-composer-actions { border-top: 0; }
 .hunkyard-live-comment-row:has(.hunkyard-live-inline-target-editor) .comment-body { display: block; }
-.hunkyard-live-reanchor-btn:disabled,
-.hunkyard-live-composer-save:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
 .hunkyard-live-thread-highlight {
   outline: 2px solid var(--hunkyard-live-marker-focus-ring);
   outline-offset: 2px;
@@ -1028,15 +1013,12 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   position: absolute; left: -9999px; top: 8px;
   background: var(--hunkyard-live-tooltip-bg);
   color: var(--hunkyard-live-tooltip-fg);
-  padding: 8px 12px; border-radius: 6px;
+  padding: 8px 12px; border-radius: var(--hunkyard-r-md);
   z-index: 2147483600;
   text-decoration: none;
 }
-.hunkyard-live-skip-link:focus,
-.hunkyard-live-skip-link:focus-visible {
+.hunkyard-live-skip-link:focus {
   left: 8px;
-  outline: 2px solid var(--hunkyard-live-focus-ring);
-  outline-offset: 2px;
 }
 
 /* ---- Phase E: marker flash animation ---- */
@@ -1057,7 +1039,7 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   background: var(--hunkyard-live-tooltip-bg);
   color: var(--hunkyard-live-tooltip-fg);
   border: 1px solid var(--hunkyard-live-tooltip-border);
-  border-radius: 6px;
+  border-radius: var(--hunkyard-r-md);
   font-size: 12px;
   opacity: 0;
   pointer-events: none;
@@ -1074,19 +1056,6 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
 .hunkyard-live-ancestor-menu-item--active {
   background: var(--hunkyard-live-menu-highlight-bg);
   color: var(--hunkyard-live-menu-highlight-fg);
-}
-
-/* ---- Phase E: :focus-visible across all interactive live-mode elements ---- */
-.hunkyard-live-thread button:focus-visible,
-.hunkyard-live-thread [tabindex="0"]:focus-visible,
-.hunkyard-live-ancestor-menu-item:focus-visible,
-.hunkyard-live-skip-link:focus-visible,
-.hunkyard-live-reanchor-btn:focus-visible,
-#liveRoundCounter:focus-visible,
-.hunkyard-live-iframe-resizer:focus-visible {
-  outline: 2px solid var(--hunkyard-live-focus-ring);
-  outline-offset: 2px;
-  border-radius: 4px;
 }
 
 @media (max-width: 900px) {
