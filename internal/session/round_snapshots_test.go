@@ -223,25 +223,6 @@ func TestSaveAndLoadHunkyardJSON_FolderLayout(t *testing.T) {
 	}
 }
 
-func TestClearReviewFolder_RemovesFolder(t *testing.T) {
-	dir := t.TempDir()
-	identity := filepath.Join(dir, ".hunkyard")
-	if err := saveHunkyardJSON(identity, HunkyardJSON{Branch: "main", Files: map[string]HunkyardJSONFile{}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := saveSnapshotsFile(ReviewPathsFor(identity).Snapshots, SnapshotsFile{RoundSnapshots: map[string]map[int]RoundSnapshot{}}); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := clearReviewFolder(identity); err != nil {
-		t.Fatal(err)
-	}
-
-	if _, err := os.Stat(identity); !os.IsNotExist(err) {
-		t.Fatalf("folder not removed: err=%v", err)
-	}
-}
-
 // --- Tasks 4-7: in-memory snapshots, capture, R1 baseline, sidecar restore ---
 
 func TestSession_CaptureRoundSnapshot_FilesMode(t *testing.T) {

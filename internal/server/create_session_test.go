@@ -36,12 +36,12 @@ func TestCreateSession_LoadsReviewFromReviewPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	reviewPath := filepath.Join(reviewDir, "review.json")
-	cj := HunkyardJSON{
+	cj := session.HunkyardJSON{
 		Branch:      "feat-review",
 		BaseRef:     "abc",
 		UpdatedAt:   time.Now().Format(time.RFC3339),
 		ReviewRound: 2,
-		Files:       map[string]HunkyardJSONFile{},
+		Files:       map[string]session.HunkyardJSONFile{},
 	}
 	data, err := json.Marshal(cj)
 	if err != nil {
@@ -137,9 +137,9 @@ func TestCreateSession_FilesMode_LoadsReviewFromReviewPath(t *testing.T) {
 	if err := os.MkdirAll(reviewDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cj := HunkyardJSON{
+	cj := session.HunkyardJSON{
 		ReviewRound: 3,
-		Files:       map[string]HunkyardJSONFile{},
+		Files:       map[string]session.HunkyardJSONFile{},
 	}
 	data, err := json.Marshal(cj)
 	if err != nil {

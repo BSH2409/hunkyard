@@ -2655,7 +2655,7 @@ func TestMergeGHComments_UsesDisplayNameFromCache(t *testing.T) {
 // TestMergeGHCommentsScoped_StampsHeadAndLayer verifies the C-1 fix: when
 // mergeGHCommentsScoped is invoked with a non-empty scope (i.e., `hunkyard pull`
 // running inside an active range-mode focus), imported root comments are
-// stamped with HeadSHA + DiffScope=layer so visibleInFocus shows them.
+// stamped with HeadSHA + DiffScope=layer so visibleInFocusKey shows them.
 func TestMergeGHCommentsScoped_StampsHeadAndLayer(t *testing.T) {
 	cj := HunkyardJSON{Files: map[string]HunkyardJSONFile{}}
 	ghComments := []ghComment{

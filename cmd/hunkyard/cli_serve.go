@@ -184,7 +184,7 @@ func runServe(args []string) {
 	}
 	sessionStartedAt := time.Now().UTC()
 	sessionGeneration := sessionStartedAt.Format(time.RFC3339Nano)
-	srv.ConfigureDaemon(sc.Cfg, cwd, homeDir, sc.ReviewPath, cliArgs, sessionStartedAt)
+	srv.ConfigureDaemon(sc.Cfg, cwd, homeDir, sc.ReviewPath, sessionStartedAt)
 	srv.DisableRemoteFeatures()
 	owner, err := feedback.OpenOwner(filepath.Join(homeDir, ".hunkyard"), key, feedback.CurrentIdentity())
 	if err != nil {

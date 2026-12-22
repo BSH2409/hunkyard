@@ -63,14 +63,14 @@ func newTestSession(t *testing.T) *Session {
 
 func TestSession_FileByPath(t *testing.T) {
 	s := newTestSession(t)
-	f := s.FileByPath("plan.md")
+	f := s.fileByPathLocked("plan.md")
 	if f == nil {
 		t.Fatal("expected to find plan.md")
 	}
 	if f.FileType != "markdown" {
 		t.Errorf("FileType = %q, want markdown", f.FileType)
 	}
-	if s.FileByPath("nonexistent.txt") != nil {
+	if s.fileByPathLocked("nonexistent.txt") != nil {
 		t.Error("expected nil for nonexistent file")
 	}
 }
@@ -112,7 +112,7 @@ func TestSession_AddComment_NonexistentFile(t *testing.T) {
 func TestSession_UpdateComment(t *testing.T) {
 	s := newTestSession(t)
 	c, _ := s.AddComment("plan.md", 1, 1, "", "original", "", "")
-	updated, ok := s.UpdateComment("plan.md", c.ID, "updated body")
+	updated, ok, _ := s.UpdateCommentWithAnchor("plan.md", c.ID, "updated body", nil)
 	if !ok {
 		t.Fatal("UpdateComment failed")
 	}
@@ -123,7 +123,7 @@ func TestSession_UpdateComment(t *testing.T) {
 
 func TestSession_UpdateComment_NotFound(t *testing.T) {
 	s := newTestSession(t)
-	_, ok := s.UpdateComment("plan.md", "c999", "body")
+	_, ok, _ := s.UpdateCommentWithAnchor("plan.md", "c999", "body", nil)
 	if ok {
 		t.Error("expected update to fail for nonexistent comment")
 	}
@@ -658,9 +658,6 @@ func TestSession_SignalRoundComplete(t *testing.T) {
 	if s.GetPendingEdits() != 0 {
 		t.Errorf("pending edits = %d after round-complete", s.GetPendingEdits())
 	}
-	if s.GetLastRoundEdits() != 2 {
-		t.Errorf("last round edits = %d, want 2", s.GetLastRoundEdits())
-	}
 	// ReviewRound is NOT incremented by SignalRoundComplete — it is deferred
 	// to the watcher's handleRoundComplete* handler to prevent a race where
 	// GetSessionInfo could observe the new round before carry-forward completes.
@@ -683,7 +680,7 @@ func TestSession_ConcurrentAccess(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			c, _ := s.AddComment("plan.md", 1, 1, "", "concurrent", "", "")
-			s.UpdateComment("plan.md", c.ID, "updated")
+			s.UpdateCommentWithAnchor("plan.md", c.ID, "updated", nil)
 			s.GetComments("plan.md")
 			s.DeleteComment("plan.md", c.ID)
 		}()
@@ -1170,7 +1167,7 @@ func TestNewSessionFromGit_SubdirectoryCwd(t *testing.T) {
 	os.Chdir(filepath.Join(dir, "src"))
 	defer os.Chdir(origDir)
 
-	session, err := NewSessionFromGit(nil)
+	session, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1199,14 +1196,14 @@ func TestNewSessionFromGit_SubdirectoryCwd_UntrackedFiles(t *testing.T) {
 	// Create a subdirectory with an untracked file
 	writeFile(t, filepath.Join(dir, "src", "new.go"), "package main\n\nfunc New() {}\n")
 
-	// Also make a tracked change so NewSessionFromGit doesn't fail with "no changed files"
+	// Also make a tracked change so NewGitSession doesn't fail with "no changed files"
 	writeFile(t, filepath.Join(dir, "README.md"), "# Modified\n")
 
 	origDir, _ := os.Getwd()
 	os.Chdir(filepath.Join(dir, "src"))
 	defer os.Chdir(origDir)
 
-	session, err := NewSessionFromGit(nil)
+	session, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1230,7 +1227,7 @@ func TestNewSessionFromGit_SubdirectoryCwd_UntrackedFiles(t *testing.T) {
 }
 
 // TestNewSessionFromGit_BaseBranchParam verifies that setting defaultBranchOverride
-// causes NewSessionFromGit to diff against that branch instead of auto-detecting.
+// causes NewGitSession to diff against that branch instead of auto-detecting.
 func TestNewSessionFromGit_BaseBranchParam(t *testing.T) {
 	dir := initTestRepo(t)
 
@@ -1261,7 +1258,7 @@ func TestNewSessionFromGit_BaseBranchParam(t *testing.T) {
 	// Set the override — this is how resolveServerConfig() wires --base-branch
 	vcs.SetDefaultBranchOverride("base")
 
-	session, err := NewSessionFromGit(nil)
+	session, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1321,7 +1318,7 @@ func TestChangeBaseBranch(t *testing.T) {
 	gitT(t, dir, "commit", "-m", "feature commit")
 
 	// Create session with default base (main)
-	session, err := NewSessionFromGit(nil)
+	session, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1427,9 +1424,9 @@ func TestChangeBaseBranch_CommentsPreserved(t *testing.T) {
 	gitT(t, dir, "commit", "-m", "feature commit")
 
 	// Create session (base=main, so both prod.go and feature.go appear)
-	session, err := NewSessionFromGit(nil)
+	session, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
-		t.Fatalf("NewSessionFromGit: %v", err)
+		t.Fatalf("NewGitSession: %v", err)
 	}
 	// AddComment arms a 200ms debounced disk write. Drain it before t.TempDir's
 	// RemoveAll runs — on Windows the lingering write races cleanup and fails
@@ -1488,7 +1485,7 @@ func TestChangeBaseBranch_CommentsPreserved(t *testing.T) {
 	}
 
 	// prod.go should remain as an orphaned phantom with its comment.
-	prod := session.FileByPath("prod.go")
+	prod := session.fileByPathLocked("prod.go")
 	if prod == nil {
 		t.Fatal("prod.go should remain as an orphaned file when base is production")
 	}
@@ -1502,7 +1499,7 @@ func TestChangeBaseBranch_CommentsPreserved(t *testing.T) {
 	if len(prodComments) != 1 || prodComments[0].Body != "keep while orphaned" {
 		t.Fatalf("prod.go orphaned comments = %+v, want preserved comment", prodComments)
 	}
-	if gone := session.FileByPath("gone.go"); gone != nil {
+	if gone := session.fileByPathLocked("gone.go"); gone != nil {
 		t.Fatalf("gone.go should not have a phantom after its sole comment was deleted: %+v", gone)
 	}
 	if err := session.SyncWriteFiles(); err != nil {
@@ -1520,7 +1517,7 @@ func TestChangeBaseBranch_CommentsPreserved(t *testing.T) {
 		t.Error("gone.go deleted comment remained in review JSON")
 	}
 	session.restoreOrphanedComments()
-	if gone := session.FileByPath("gone.go"); gone != nil {
+	if gone := session.fileByPathLocked("gone.go"); gone != nil {
 		t.Fatalf("gone.go was restored after its deletion was persisted: %+v", gone)
 	}
 
@@ -1528,7 +1525,7 @@ func TestChangeBaseBranch_CommentsPreserved(t *testing.T) {
 	if err := session.ChangeBaseBranch("main"); err != nil {
 		t.Fatalf("ChangeBaseBranch(main): %v", err)
 	}
-	prod = session.FileByPath("prod.go")
+	prod = session.fileByPathLocked("prod.go")
 	if prod == nil {
 		t.Fatal("prod.go should reappear when base is main")
 	}
@@ -1607,7 +1604,7 @@ func TestChangeBaseBranch_RenameReattachesOldPathComments(t *testing.T) {
 	if err := s.ChangeBaseBranch("main"); err != nil {
 		t.Fatalf("ChangeBaseBranch(main): %v", err)
 	}
-	renamed := s.FileByPath("new.go")
+	renamed := s.fileByPathLocked("new.go")
 	if renamed == nil {
 		t.Fatal("new.go missing after base change")
 	}
@@ -1620,7 +1617,7 @@ func TestChangeBaseBranch_RenameReattachesOldPathComments(t *testing.T) {
 	if len(renamed.Comments) != 1 || renamed.Comments[0].ID != "c1" {
 		t.Fatalf("new.go comments = %+v, want old-path comment", renamed.Comments)
 	}
-	if old := s.FileByPath("old.go"); old != nil {
+	if old := s.fileByPathLocked("old.go"); old != nil {
 		t.Fatalf("old.go should not remain as a phantom: %+v", old)
 	}
 	data, err = os.ReadFile(ReviewPathsFor(s.hunkyardJSONPath()).Review)
@@ -2743,7 +2740,7 @@ func TestSession_EnsureFileEntry_NewFile(t *testing.T) {
 	}
 
 	// File not in session, should not be findable
-	if s.FileByPath("newfile.py") != nil {
+	if s.fileByPathLocked("newfile.py") != nil {
 		t.Fatal("file should not exist in session yet")
 	}
 
@@ -2754,7 +2751,7 @@ func TestSession_EnsureFileEntry_NewFile(t *testing.T) {
 	}
 
 	// Now it should be findable
-	f := s.FileByPath("newfile.py")
+	f := s.fileByPathLocked("newfile.py")
 	if f == nil {
 		t.Fatal("file not found after EnsureFileEntry")
 	}
@@ -3368,9 +3365,9 @@ func TestNewSessionFromGitLazyThreshold(t *testing.T) {
 	t.Setenv("HOME", dir)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 
-	s, err := NewSessionFromGit(nil)
+	s, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
-		t.Fatalf("NewSessionFromGit failed: %v", err)
+		t.Fatalf("NewGitSession failed: %v", err)
 	}
 
 	if len(s.Files) != 120 {
@@ -3426,9 +3423,9 @@ func TestNewSessionFromGitUnderThreshold(t *testing.T) {
 	os.Chdir(dir)
 	defer os.Chdir(origDir)
 
-	s, err := NewSessionFromGit(nil)
+	s, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
-		t.Fatalf("NewSessionFromGit failed: %v", err)
+		t.Fatalf("NewGitSession failed: %v", err)
 	}
 
 	for _, f := range s.Files {
@@ -3460,9 +3457,9 @@ func TestDeletedFileHasRemovedLineHunks(t *testing.T) {
 	os.Chdir(dir)
 	defer os.Chdir(origDir)
 
-	s, err := NewSessionFromGit(nil)
+	s, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
-		t.Fatalf("NewSessionFromGit failed: %v", err)
+		t.Fatalf("NewGitSession failed: %v", err)
 	}
 	removed := func(hunks []vcs.DiffHunk) []string {
 		var out []string
@@ -5059,44 +5056,6 @@ func TestGetSessionInfoScoped_GitScopeNoVCS(t *testing.T) {
 	}
 	if info.Mode != "git" {
 		t.Errorf("mode = %q, want git", info.Mode)
-	}
-}
-
-// --- emitRoundStatus tests ---
-
-func TestEmitRoundStatus_NilStatus(t *testing.T) {
-	s := &Session{
-		status:      nil,
-		subscribers: make(map[chan SSEEvent]struct{}),
-		Files:       []*FileEntry{},
-	}
-	// Should be a no-op, not panic.
-	s.emitRoundStatus(5)
-}
-
-func TestEmitRoundStatus_WithStatus(t *testing.T) {
-	var buf strings.Builder
-	s := &Session{
-		status:      &Status{w: &buf, color: false},
-		ReviewRound: 2,
-		subscribers: make(map[chan SSEEvent]struct{}),
-		Files: []*FileEntry{
-			{
-				Path: "plan.md",
-				PreviousComments: []Comment{
-					{ID: "c1", Resolved: true},
-					{ID: "c2", Resolved: false},
-					{ID: "c3", Resolved: false},
-				},
-			},
-		},
-	}
-
-	s.emitRoundStatus(3)
-
-	output := buf.String()
-	if output == "" {
-		t.Error("expected status output, got empty")
 	}
 }
 

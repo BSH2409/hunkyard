@@ -686,9 +686,8 @@ func (s *Session) rereadFileContents(snapshotMarkdown bool) {
 	}
 }
 
-// finishRoundComplete emits terminal status and notifies SSE subscribers.
-func (s *Session) finishRoundComplete(edits int) {
-	s.emitRoundStatus(edits)
+// finishRoundComplete notifies SSE subscribers.
+func (s *Session) finishRoundComplete() {
 	s.notify(SSEEvent{
 		Type:    "file-changed",
 		Content: "session",
@@ -712,9 +711,6 @@ func (s *Session) handleRoundCompleteGit() {
 	s.mu.Lock()
 	s.stale = false
 	s.mu.Unlock()
-	s.mu.RLock()
-	edits := s.lastRoundEdits
-	s.mu.RUnlock()
 
 	s.loadResolvedComments()
 
@@ -766,7 +762,7 @@ func (s *Session) handleRoundCompleteGit() {
 	// Refresh diffs for all files
 	s.RefreshDiffs()
 
-	s.finishRoundComplete(edits)
+	s.finishRoundComplete()
 }
 
 // relPathFromRoot returns a slash-separated path relative to repoRoot, falling
@@ -890,9 +886,6 @@ func (s *Session) handleRoundCompleteFiles() {
 	s.mu.Lock()
 	s.stale = false
 	s.mu.Unlock()
-	s.mu.RLock()
-	edits := s.lastRoundEdits
-	s.mu.RUnlock()
 
 	// Pick up files the agent created inside watched CLI dir args before
 	// re-reading existing contents, so the new files participate in the
@@ -957,7 +950,7 @@ func (s *Session) handleRoundCompleteFiles() {
 	// or mergeExternalHunkyardJSON can see a stale on-disk round.
 	s.persistAfterRoundComplete()
 
-	s.finishRoundComplete(edits)
+	s.finishRoundComplete()
 }
 
 // persistAfterRoundComplete flushes review.json after a round bump. Failures
@@ -968,28 +961,6 @@ func (s *Session) persistAfterRoundComplete() {
 	if err := s.SyncWriteFiles(); err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: persist review after round-complete: %v\n", err)
 	}
-}
-
-// emitRoundStatus prints terminal status for a completed round.
-func (s *Session) emitRoundStatus(edits int) {
-	if s.status == nil {
-		return
-	}
-	s.mu.RLock()
-	round := s.ReviewRound
-	resolved, open := 0, 0
-	for _, f := range s.Files {
-		for _, c := range f.PreviousComments {
-			if c.Resolved {
-				resolved++
-			} else {
-				open++
-			}
-		}
-	}
-	s.mu.RUnlock()
-	s.status.FileUpdated(edits)
-	s.status.RoundReady(round, resolved, open)
 }
 
 // loadResolvedComments reads the review file to pick up resolved fields the agent wrote.

@@ -5,6 +5,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/BSH2409/hunkyard/internal/session"
 )
 
 // newRoundsTestServer returns a server with a files-mode session preloaded
@@ -18,7 +20,7 @@ func newRoundsTestServer(t *testing.T) (*Server, *Session) {
 	r1 := "line1\nline2\nline3\n"
 	r2 := "line1\nlineTWO\nline3\nline4\n"
 	sess.Files[0].Content = r2
-	sess.RoundSnapshots = map[string]map[int]RoundSnapshot{
+	sess.RoundSnapshots = map[string]map[int]session.RoundSnapshot{
 		"test.md": {
 			1: {Content: r1, Status: "modified"},
 			2: {Content: r2, Status: "modified"},
@@ -102,7 +104,7 @@ func TestHandleSession_Round_FilesMode(t *testing.T) {
 		Content:  "n",
 		Comments: []Comment{},
 	})
-	sess.RoundSnapshots["new.md"] = map[int]RoundSnapshot{
+	sess.RoundSnapshots["new.md"] = map[int]session.RoundSnapshot{
 		2: {Content: "n", Status: "added"},
 	}
 
@@ -335,5 +337,42 @@ func TestHandleRounds_GitMode(t *testing.T) {
 	}
 	if len(resp.Rounds) != 0 {
 		t.Errorf("git mode must return empty rounds, got %d", len(resp.Rounds))
+	}
+}
+
+// --- lineStatsForRound edge cases ---
+
+// TestLineStatsForRound_FileAddedAtRoundN: a file with no R(N-1) snapshot
+// but a snapshot at R(N) counts every line as an addition.
+func TestLineStatsForRound_FileAddedAtRoundN(t *testing.T) {
+	sess := &Session{
+		Mode: "files",
+		RoundSnapshots: map[string]map[int]session.RoundSnapshot{
+			"new.md": {
+				2: {Content: "a\nb\nc\n"},
+			},
+		},
+	}
+	adds, dels := lineStatsForRound(sess, 2)
+	if adds == 0 {
+		t.Errorf("file added at R2 should have non-zero adds, got %d/%d", adds, dels)
+	}
+	if dels != 0 {
+		t.Errorf("file added at R2 should have 0 dels, got %d", dels)
+	}
+}
+
+// TestLineStatsForRound_R1IsBaseline: R1 always returns 0/0 even when
+// snapshots exist.
+func TestLineStatsForRound_R1IsBaseline(t *testing.T) {
+	sess := &Session{
+		Mode: "files",
+		RoundSnapshots: map[string]map[int]session.RoundSnapshot{
+			"a.md": {1: {Content: "anything\n"}},
+		},
+	}
+	adds, dels := lineStatsForRound(sess, 1)
+	if adds != 0 || dels != 0 {
+		t.Errorf("R1 stats must be 0/0, got %d/%d", adds, dels)
 	}
 }

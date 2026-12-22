@@ -60,7 +60,6 @@ func (s *Session) hunkyardJSONPath() string {
 // captured under lock so that disk I/O can happen without holding the lock.
 type writeFilesSnapshot struct {
 	hunkyardPath            string
-	lastMtime               time.Time
 	branch                  string
 	baseRef                 string
 	reviewRound             int
@@ -431,7 +430,6 @@ func (s *Session) snapshotForWrite(hunkyardPath string) writeFilesSnapshot {
 	}
 	snap := writeFilesSnapshot{
 		hunkyardPath:            hunkyardPath,
-		lastMtime:               s.lastHunkyardJSONMtime,
 		branch:                  s.Branch,
 		baseRef:                 s.BaseRef,
 		reviewRound:             s.ReviewRound,

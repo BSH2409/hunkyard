@@ -36,10 +36,6 @@ func newReviewIdentity(t *testing.T) string {
 	return filepath.Join(t.TempDir(), "abcd1234")
 }
 
-// uuidV4Pattern is reused across tests to validate the bare UUID portion
-// of a saved attachment filename without committing to a specific UUID.
-const uuidV4Pattern = `^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`
-
 func TestRandomUUID_Format(t *testing.T) {
 	got, err := randomUUID()
 	if err != nil {

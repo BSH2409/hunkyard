@@ -64,8 +64,6 @@ func randomReviewCommentID() string { return randomID("r_") }
 // RandomReplyID returns a random reply ID (e.g. "rp_d7e2a0").
 func RandomReplyID() string { return randomID("rp_") }
 
-func stampWithFocus(c Comment, f Focus) Comment { return StampWithFocus(c, f) }
-
 // Reply represents a single reply in a comment thread.
 type Reply struct {
 	AuthorKind string `json:"author_kind,omitempty"`
@@ -565,11 +563,9 @@ type Session struct {
 	// snapshot-taken-before-clear from resurrecting the file.
 	writeMu               sync.Mutex
 	pendingWrite          bool
-	status                *Status
 	roundComplete         chan struct{}
 	pollInterval          time.Duration // watcher tick; 0 means 1s (tests shorten it)
 	pendingEdits          int
-	lastRoundEdits        int
 	lastHunkyardJSONMtime time.Time     // mtime after our last WriteFiles(); used to detect external changes
 	lastWritten           *writtenState // IDs and resolved flags of the review.json last written or loaded
 	awaitingFirstReview   bool          // true until first review-cycle completes
@@ -751,13 +747,6 @@ func populateEagerFileDiff(fe *FileEntry, fc vcs.FileChange, baseRef, root strin
 	}
 }
 
-// NewSessionFromGit creates a session by auto-detecting changed files via git.
-// It delegates to NewGitSession with a vcs.GitVCS backend.
-// Retained for test compatibility; production code uses NewGitSession directly.
-func NewSessionFromGit(ignorePatterns []string) (*Session, error) {
-	return NewGitSession(&vcs.GitVCS{}, ignorePatterns)
-}
-
 // DetectVCSChanges resolves the base ref and returns the list of changed files using the vcs.VCS interface.
 func DetectVCSChanges(vc vcs.VCS, root string, ignorePatterns []string) (branch, baseRef, resolvedBase string, changes []vcs.FileChange, err error) {
 	branch, baseRef, resolvedBase, changes, _, err = detectVCSChangesAndScopes(vc, root, ignorePatterns)
@@ -846,7 +835,6 @@ func (s *Session) baseRefForWorkingTreeDiscovery(v vcs.VCS) (string, error) {
 }
 
 // NewGitSession creates a session by auto-detecting changed files using the given VCS backend.
-// This is the VCS-agnostic equivalent of NewSessionFromGit.
 func NewGitSession(v vcs.VCS, ignorePatterns []string) (*Session, error) {
 	return newGitSession(v, ignorePatterns, true)
 }
@@ -1035,7 +1023,7 @@ func resolveGitContext() (root, branch, baseRef, baseBranchName string, vc vcs.V
 // NewSessionFromFiles creates a session from explicitly provided file or directory paths.
 // When a directory is passed, all files within it are included recursively.
 // The base branch is read from DefaultBranch(), which respects defaultBranchOverride
-// set by resolveServerConfig(). See NewSessionFromGit for rationale.
+// set from the daemon's base branch.
 func NewSessionFromFiles(paths []string, ignorePatterns []string) (*Session, error) {
 	if len(paths) == 0 {
 		return nil, fmt.Errorf("no files provided")
@@ -1134,12 +1122,12 @@ func NewSessionFromFiles(paths []string, ignorePatterns []string) (*Session, err
 // sessions are unaffected) and best-effort writes the sidecar to disk.
 //
 // Skips the sidecar write when the identity would fall back to RepoRoot —
-// this path runs before applySessionOverrides has a chance to assign
+// this path runs before ApplySessionOverrides has a chance to assign
 // ReviewDir / OutputDir. The first WriteFiles or round-complete will
 // re-emit the sidecar at the canonical centralized path.
 //
 // Pre-SetSession only — caller is the constructor and no concurrent readers
-// exist. See plan v4 §Lock discipline.
+// exist.
 func (s *Session) captureBaselineAndPersist() {
 	s.captureRoundSnapshot(s.ReviewRound)
 	if s.ReviewDir == "" && s.OutputDir == "" {
@@ -1279,18 +1267,6 @@ func detectFileType(path string) string {
 		return "markdown"
 	}
 	return "code"
-}
-
-// FileByPath returns the FileEntry for a given relative path, or nil.
-func (s *Session) FileByPath(path string) *FileEntry {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	for _, f := range s.Files {
-		if f.Path == path {
-			return f
-		}
-	}
-	return nil
 }
 
 // extractAnchor returns the joined text of lines[startLine..endLine] (1-indexed)
@@ -1639,12 +1615,6 @@ func (s *Session) DeleteReviewCommentReply(commentID, replyID string) bool {
 		}
 	}
 	return false
-}
-
-// UpdateComment updates a comment in a specific file.
-func (s *Session) UpdateComment(filePath, id, body string) (Comment, bool) {
-	c, ok, _ := s.UpdateCommentWithAnchor(filePath, id, body, nil)
-	return c, ok
 }
 
 // UpdateCommentWithAnchor updates a comment's body and optionally its DOMAnchor.
@@ -2184,13 +2154,6 @@ func (s *Session) GetPendingEdits() int {
 	return s.pendingEdits
 }
 
-// GetLastRoundEdits returns the edit count from the last round.
-func (s *Session) GetLastRoundEdits() int {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.lastRoundEdits
-}
-
 // IsAwaitingFirstReview returns true if no review cycle has completed yet.
 func (s *Session) IsAwaitingFirstReview() bool {
 	s.mu.RLock()
@@ -2342,7 +2305,6 @@ func (s *Session) SignalRoundComplete() {
 	}
 	s.writeGen++
 	s.pendingWrite = false
-	s.lastRoundEdits = s.pendingEdits
 	s.pendingEdits = 0
 	s.waitingForAgent = false
 	// Clear comments on all files.
@@ -2400,7 +2362,6 @@ func (s *Session) ClearAllComments() {
 	// Cleanup also resets the watcher's round state. A detected fixture edit
 	// must not suppress the next markdown PreviousContent snapshot.
 	s.pendingEdits = 0
-	s.lastRoundEdits = 0
 	hunkyardPath := s.hunkyardJSONPath()
 	s.mu.Unlock()
 	// Full-folder cleanup; idempotent on missing folder.
@@ -2591,8 +2552,7 @@ func (s *Session) markStale() {
 
 // reportLoadHunkyardJSONLockViolation surfaces a post-SetSession loadHunkyardJSON
 // call. In production it logs to stderr and returns so the daemon stays up;
-// in dev/CI (HUNKYARD_DEBUG set) it panics so the regression fails loudly. See
-// plan v4 §Lock discipline.
+// in dev/CI (HUNKYARD_DEBUG set) it panics so the regression fails loudly.
 func reportLoadHunkyardJSONLockViolation() {
 	const msg = "BUG: Session.loadHunkyardJSON called post-SetSession; ignoring (see plan v4 §Lock discipline)"
 	if os.Getenv("HUNKYARD_DEBUG") != "" {
@@ -2604,9 +2564,9 @@ func reportLoadHunkyardJSONLockViolation() {
 // loadHunkyardJSON loads comments and review state from an existing review file.
 //
 // Lock contract: PRE-SETSESSION ONLY. Safe to call only from the constructor
-// path (NewSessionFromFiles, applySessionOverrides, etc.) before any goroutine
+// path (NewSessionFromFiles, ApplySessionOverrides, etc.) before any goroutine
 // reads s.RoundSnapshots / s.reviewComments / etc. Runtime callers that hold
-// s.mu.Lock() must use loadHunkyardJSONLocked instead. See plan v4 §Lock discipline.
+// s.mu.Lock() must use loadHunkyardJSONLocked instead.
 //
 // Acquires s.mu.Lock() defensively: even pre-SetSession, a prior mutation
 // (e.g. AddReviewComment in a test) may have armed scheduleWrite's debounced
