@@ -617,12 +617,13 @@ func (s *Session) filterDeletedReviewComments(diskComments []Comment) bool {
 func (s *Session) mergeExternalHunkyardJSON() bool {
 	hunkyardPath := s.hunkyardJSONPath()
 
-	info, err := os.Stat(ReviewPathsFor(hunkyardPath).Review)
-
+	// Read before looking at the file, so a deletion someone else handles
+	// meanwhile is recognized as handled.
 	s.mu.RLock()
 	lastMtime := s.lastHunkyardJSONMtime
 	s.mu.RUnlock()
 
+	info, err := os.Stat(ReviewPathsFor(hunkyardPath).Review)
 	if err != nil {
 		// A file that cannot be reached is not a deleted one.
 		if os.IsNotExist(err) && !lastMtime.IsZero() {
