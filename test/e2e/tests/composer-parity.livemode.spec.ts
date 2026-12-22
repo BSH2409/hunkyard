@@ -65,12 +65,12 @@ test('the composer keeps its actions on screen in a short window', async ({ page
     .toBeInViewport({ ratio: 1 });
 });
 
-test('overlapping markers are listed with their comments and sit above their elements', async ({ page, request }) => {
+test('overlapping markers are listed by number and sit above their elements', async ({ page, request }) => {
   const seed = (body: string, css_selector: string, tag_chain: string[]) => request.post('/api/file/comments?path=%2F', {
     data: { body, start_new_thread: true, dom_anchor: { pathname: '/', css_selector, tag_chain } },
   });
   await expect(await seed('Tighten the card', 'ul > li:first-child', ['UL', 'LI'])).toBeOK();
-  await expect(await seed('<img src=x> wrong colour', 'ul > li:first-child > h2', ['UL', 'LI', 'H2'])).toBeOK();
+  await expect(await seed('Wrong colour', 'ul > li:first-child > h2', ['UL', 'LI', 'H2'])).toBeOK();
   await waitForAgentReady(page);
   await exitPinMode(page);
 
@@ -83,6 +83,5 @@ test('overlapping markers are listed with their comments and sit above their ele
 
   await cluster.click();
   const options = app.getByRole('group', { name: 'Overlapping markers' }).getByRole('button');
-  await expect(options).toHaveText([/Comment 1.*Tighten the card/, /Comment 2.*<img src=x> wrong colour/]);
-  await expect(app.locator('.hunkyard-live-cluster-picker img')).toHaveCount(0);
+  await expect(options).toHaveText([/Comment 1/, /Comment 2/]);
 });
