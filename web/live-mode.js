@@ -398,16 +398,6 @@
     els.panelBody = document.getElementById('commentsPanelBody');
   }
 
-  // Replies and pins are signed with the configured author. When the request
-  // fails the last known config stays, and live mode works without one.
-  async function loadConfig() {
-    try {
-      state.config = await shared.fetchJSON('/api/config') || {};
-    } catch (e) {
-      console.warn('[live-mode] config request failed:', e);
-    }
-  }
-
   async function boot() {
     // Interaction keeps the review from pausing (idle_pause_minutes).
     if (window.hunkyard.activity) activityTracker = window.hunkyard.activity.start();
@@ -420,7 +410,6 @@
       console.warn('[live-mode] unexpected review_type:', state.session.review_type);
     }
     state.isPreview = state.session.review_type === 'preview';
-    loadConfig();
 
     if (state.isPreview) {
       var firstFile = (state.session.files && state.session.files.length)
@@ -2067,7 +2056,9 @@
         var pending = 2;
         function done() { pending--; if (pending === 0) renderAllPanes(); }
         try {
-          loadConfig().finally(done);
+          fetch('/api/config').then(function (r) { return r.ok ? r.json() : {}; }).then(function (c) {
+            state.config = c || {};
+          }).catch(function () {}).finally(done);
           fetch('/api/session').then(function (r) { return r.ok ? r.json() : {}; }).then(function (s) {
             state.session = s || {};
           }).catch(function () {}).finally(done);

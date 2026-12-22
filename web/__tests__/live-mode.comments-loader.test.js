@@ -150,6 +150,19 @@ test('a failed comment request keeps that page\'s comments and open forms', asyn
   assert.equal(state.comments[0]._replyDraft, 'not sent yet');
 });
 
+test('a comment deleted while another request fails stays deleted', async () => {
+  const session = { review_round: 1, files: [{ path: '/' }, { path: '/slow' }] };
+  const state = { session, comments: [{ id: 'deleted', path: '/', file_path: '/' }] };
+  await create({ state, shared: makeShared({
+    '/api/session': session,
+    '/api/file/comments?path=%2F': () => { throw new Error('503'); },
+    '/api/file/comments?path=%2Fslow': () => new Promise((resolve) => {
+      setImmediate(() => { state.comments = []; resolve([]); });
+    }),
+  }) }).loadAllComments();
+  assert.deepEqual(state.comments, []);
+});
+
 test('loadAllComments early-returns if even the refreshed session has no files', async () => {
   // A brand-new live daemon with zero pins: refresh succeeds, files is
   // still []. Don't fan out a phantom fetch and don't clobber any

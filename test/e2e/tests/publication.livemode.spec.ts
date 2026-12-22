@@ -187,6 +187,7 @@ test('carried feedback actions recheck drafts before publishing or resolving', a
 test('Resolve all submits nothing while it runs or after a failure', async ({ page, request }) => {
   await seedCarriedPin(request);
   await waitForAgentReady(page);
+  await expect(page.locator('#commentsPanelBody').getByText('Carried pin')).toBeVisible();
   let answerResolve = () => {};
   const held = new Promise<void>((resolve) => { answerResolve = resolve; });
   await page.route('**/api/comment/*/resolve?*', async (route) => {

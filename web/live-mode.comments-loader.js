@@ -100,16 +100,16 @@
             if (typeof console !== 'undefined' && console.warn) {
               console.warn('[live-mode] failed to load comments for', p, e);
             }
-            // Keep what is shown, with any open form, until a request succeeds.
-            return (state.comments || []).filter(function (c) {
-              return (c.file_path || c.path) === p;
-            });
+            return null;
           });
       }));
-      var loaded = results.reduce(
-        function (acc, arr) { return acc.concat(arr); },
-        []
-      );
+      // A page whose request failed keeps the comments shown now, with any
+      // open form, until a request succeeds.
+      var loaded = results.reduce(function (acc, list, i) {
+        return acc.concat(list || (state.comments || []).filter(function (c) {
+          return (c.file_path || c.path) === files[i];
+        }));
+      }, []);
       carryOpenForms(state.comments, loaded);
       state.comments = loaded;
     }
