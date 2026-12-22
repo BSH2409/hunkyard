@@ -492,7 +492,7 @@ func adoptComments(mem *[]Comment, disk []Comment) bool {
 			delete(onDisk, c.ID)
 		}
 	}
-	changed := !reflect.DeepEqual(deepCopyComments(*mem), deepCopyComments(adopted))
+	changed := len(*mem)+len(adopted) > 0 && !reflect.DeepEqual(deepCopyComments(*mem), deepCopyComments(adopted))
 	*mem = adopted
 	return changed
 }

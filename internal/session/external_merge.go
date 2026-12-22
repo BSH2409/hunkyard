@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"slices"
 )
 
 // writtenState holds the comments and replies the daemon last wrote to (or
@@ -68,6 +69,18 @@ func (w *writtenState) mergeChanges(into *[]Comment, from []Comment, deleted map
 		}
 	}
 	return changed
+}
+
+// dropDeleted removes the comments that were written before and are gone from
+// the review stored now, under any path.
+func (w *writtenState) dropDeleted(from *[]Comment, stored *writtenState) bool {
+	before := len(*from)
+	*from = slices.DeleteFunc(*from, func(c Comment) bool {
+		_, wasWritten := w.comments[c.ID]
+		_, isStored := stored.comments[c.ID]
+		return wasWritten && !isStored
+	})
+	return len(*from) != before
 }
 
 // mergeComment brings the changes from made into the other side's copy of the
@@ -164,16 +177,14 @@ func (s *Session) absorbExternalReviewChanges(identity string) {
 	if json.Unmarshal(data, &disk) != nil {
 		return
 	}
+	stored := newWrittenState(disk)
 	s.mu.Lock()
-	changed := false
+	changed := written.dropDeleted(&s.reviewComments, stored)
 	for _, f := range s.Files {
-		if df, ok := disk.Files[f.Path]; ok && written.mergeChanges(&f.Comments, df.Comments, s.deletedCommentIDs[f.Path]) {
-			changed = true
-		}
+		changed = written.dropDeleted(&f.Comments, stored) || changed
+		changed = written.mergeChanges(&f.Comments, disk.Files[f.Path].Comments, s.deletedCommentIDs[f.Path]) || changed
 	}
-	if written.mergeChanges(&s.reviewComments, disk.ReviewComments, nil) {
-		changed = true
-	}
+	changed = written.mergeChanges(&s.reviewComments, disk.ReviewComments, nil) || changed
 	s.mu.Unlock()
 	if changed {
 		s.notify(SSEEvent{Type: "comments-changed"})
