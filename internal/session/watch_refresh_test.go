@@ -29,6 +29,9 @@ type fakeWatchVCS struct {
 	changedFlsCalls int32
 }
 
+func (*fakeWatchVCS) Name() string                   { return "fake" }
+func (*fakeWatchVCS) WorkingTreeFingerprint() string { return "" }
+
 func (f *fakeWatchVCS) CurrentBranch() string { return f.currentBranch }
 func (f *fakeWatchVCS) DefaultBranch() string { return f.defaultBranch }
 

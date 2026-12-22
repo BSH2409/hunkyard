@@ -271,10 +271,6 @@ type FileEntry struct {
 	// Orphaned: file has comments in the review file but is no longer in the session's
 	// file list (e.g., added on branch then deleted). No content or diff available.
 	Orphaned bool `json:"-"`
-
-	// Generated: file is marked linguist-generated in the repo's top-level
-	// .gitattributes. The frontend renders these collapsed by default.
-	Generated bool `json:"-"`
 }
 
 // ensureFileLoaded loads a lazy file using the session's current focus.
@@ -509,6 +505,9 @@ type Session struct {
 	// stale records that the working tree changed outside an agent round;
 	// the page offers Refresh instead of redrawing. Guarded by mu.
 	stale bool
+	// loadedTree is the tree the review last loaded, until the watcher takes
+	// it as its baseline. Guarded by mu.
+	loadedTree *treeReading
 
 	// Working-tree snapshot shared by scope, commit and file requests
 	// (wt_snapshot.go); guarded by snapMu, not mu.
@@ -925,12 +924,11 @@ func newGitSession(v vcs.VCS, ignorePatterns []string, requireChanges bool) (*Se
 	for i, fc := range changes {
 		absPath := filepath.Join(root, fc.Path)
 		fe := &FileEntry{
-			Path:      fc.Path,
-			OldPath:   fc.OldPath,
-			AbsPath:   absPath,
-			Status:    fc.Status,
-			FileType:  detectFileType(fc.Path),
-			Generated: vcs.IsGenerated(fc.Path, s.generatedRules),
+			Path:     fc.Path,
+			OldPath:  fc.OldPath,
+			AbsPath:  absPath,
+			Status:   fc.Status,
+			FileType: detectFileType(fc.Path),
 		}
 
 		if len(changes) > lazyFileThreshold && i >= lazyFileThreshold {
@@ -1100,14 +1098,13 @@ func NewSessionFromFiles(paths []string, ignorePatterns []string) (*Session, err
 		}
 
 		fe := &FileEntry{
-			Path:      relPath,
-			AbsPath:   absPath,
-			Status:    "modified",
-			FileType:  detectFileType(absPath),
-			Content:   string(data),
-			FileHash:  fileHash(data),
-			Comments:  []Comment{},
-			Generated: vcs.IsGenerated(relPath, s.generatedRules),
+			Path:     relPath,
+			AbsPath:  absPath,
+			Status:   "modified",
+			FileType: detectFileType(absPath),
+			Content:  string(data),
+			FileHash: fileHash(data),
+			Comments: []Comment{},
 		}
 
 		if vc != nil {
@@ -2136,14 +2133,13 @@ func (s *Session) EnsureFileEntry(path string) bool {
 	}
 
 	fe := &FileEntry{
-		Path:      path,
-		AbsPath:   absPath,
-		Status:    status,
-		FileType:  detectFileType(path),
-		Content:   string(data),
-		FileHash:  fileHash(data),
-		Comments:  []Comment{},
-		Generated: vcs.IsGenerated(path, s.generatedRules),
+		Path:     path,
+		AbsPath:  absPath,
+		Status:   status,
+		FileType: detectFileType(path),
+		Content:  string(data),
+		FileHash: fileHash(data),
+		Comments: []Comment{},
 	}
 
 	// Generate diff hunks
@@ -2453,6 +2449,7 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 	if v == nil {
 		return fmt.Errorf("no VCS available")
 	}
+	loaded := s.beginTreeLoad(v)
 
 	// Compute merge-base with the new branch (try both local and remote ref)
 	mb, err := v.MergeBase(branch)
@@ -2477,7 +2474,6 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 	repoRoot := s.RepoRoot
 	currentBranch := s.Branch
 	ignorePatterns := s.IgnorePatterns
-	generatedRules := s.generatedRules
 
 	s.mu.Unlock()
 
@@ -2529,13 +2525,12 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 	for i, fc := range changes {
 		absPath := filepath.Join(repoRoot, fc.Path)
 		fe := &FileEntry{
-			Path:      fc.Path,
-			OldPath:   fc.OldPath,
-			AbsPath:   absPath,
-			Status:    fc.Status,
-			FileType:  detectFileType(fc.Path),
-			Comments:  []Comment{},
-			Generated: vcs.IsGenerated(fc.Path, generatedRules),
+			Path:     fc.Path,
+			OldPath:  fc.OldPath,
+			AbsPath:  absPath,
+			Status:   fc.Status,
+			FileType: detectFileType(fc.Path),
+			Comments: []Comment{},
 		}
 		if i >= eagerCount {
 			populateLazyFile(fe, fc, numstats, true)
@@ -2585,6 +2580,7 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 		}
 	}
 	s.Files = newFiles
+	s.setLoadedTreeLocked(loaded)
 	commentFiles := make(map[string]HunkyardJSONFile, len(commentsByPath))
 	for path, comments := range commentsByPath {
 		commentFiles[path] = HunkyardJSONFile{Comments: comments}
@@ -2603,17 +2599,67 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 	// missing paths become orphaned phantom entries.
 	s.restoreOrphanedComments()
 
-	s.mu.Lock()
-	s.stale = false
-	s.mu.Unlock()
 	s.notify(SSEEvent{Type: "base-changed"})
 	return nil
 }
 
+// treeReading identifies the state of the working tree at one moment.
+type treeReading struct {
+	fingerprint string
+	head        string
+}
+
+// beginTreeLoad has the cached changes read again and returns the state of the
+// tree, or nil outside git mode, where no watcher compares trees. Call it
+// before reading any file, so a change made during the load still differs from
+// the returned state.
+func (s *Session) beginTreeLoad(vc vcs.VCS) *treeReading {
+	s.mu.RLock()
+	mode, root := s.Mode, s.RepoRoot
+	s.mu.RUnlock()
+	if vc == nil || mode != "git" {
+		return nil
+	}
+	s.invalidateWorkingTreeSnapshot()
+	return &treeReading{fingerprint: vc.WorkingTreeFingerprint(), head: snapshotKey(vc, root, "").head}
+}
+
+// beginFocusLoad is beginTreeLoad for a focus switch. A commit range does not
+// show the working tree, so it has no reading.
+func (s *Session) beginFocusLoad(f Focus, vc vcs.VCS) *treeReading {
+	if f.Kind != FocusWorkingTree {
+		return nil
+	}
+	return s.beginTreeLoad(vc)
+}
+
+// setLoadedTreeLocked records that the review now shows the tree as read. A
+// nil reading changes nothing.
+func (s *Session) setLoadedTreeLocked(loaded *treeReading) {
+	if loaded == nil {
+		return
+	}
+	s.stale = false
+	s.loadedTree = loaded
+}
+
+func (s *Session) takeLoadedTree() *treeReading {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	loaded := s.loadedTree
+	s.loadedTree = nil
+	return loaded
+}
+
 // markStale records a working-tree change outside an agent round and tells
-// the page, which offers Refresh rather than redrawing.
+// the page, which offers Refresh rather than redrawing. A load that finished
+// since the watcher last looked wins: the next tick compares against it.
 func (s *Session) markStale() {
 	s.mu.Lock()
+	if s.loadedTree != nil {
+		s.mu.Unlock()
+		return
+	}
 	s.stale = true
 	s.mu.Unlock()
 	s.notify(SSEEvent{Type: "review-stale"})
@@ -3267,7 +3313,7 @@ func (s *Session) GetSessionInfo() SessionInfo {
 			CommentCount: visibleCount,
 			Lazy:         f.Lazy,
 			Orphaned:     f.Orphaned,
-			Generated:    f.Generated,
+			Generated:    vcs.IsGenerated(f.Path, s.generatedRules),
 		}
 		if f.Lazy {
 			// Use pre-computed stats from git diff --numstat

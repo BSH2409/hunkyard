@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { getReviewFilePath, publishFixtureReview } from './helpers';
+import { publishFixtureReview } from './helpers';
 import { appendAgentReply, clearAllLivePins, exitPinMode, getIframe, navigateInIframe, PIN_TARGET, waitForAgentReady } from './livemode-helpers';
 
 test.beforeEach(async ({ request }) => {
@@ -32,7 +32,7 @@ test('edits a saved target list across pages and republishes the existing thread
   await editor.getByRole('button', { name: /Remove target.*Dashboard/ }).click();
   const add = editor.getByRole('button', { name: 'Add target', exact: true });
   await expect(add).toBeFocused();
-  await appendAgentReply(await getReviewFilePath(request), '/', original.id, 'Review update while editing targets.');
+  await appendAgentReply(request, '/', original.id, 'Review update while editing targets.');
   await expect(page.getByText('Review update while editing targets.', { exact: true })).toBeVisible();
   await expect(add).toBeFocused();
   await expect(editor.getByRole('button', { name: /Remove target.*Dashboard/ })).toHaveCount(0);

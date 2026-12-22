@@ -1,5 +1,5 @@
 // Sibling helpers for the live-mode Playwright project.
-// Does NOT import from helpers.ts — file-mode helper assumptions don't carry.
+// Takes only getReviewFilePath from helpers.ts — file-mode helper assumptions don't carry.
 //
 // Selector contract used here is the *actual* DOM shipped by Phase B/C/D/E
 // (frontend/live-mode.js), not the speculative selectors in the original
@@ -8,23 +8,40 @@
 import { expect, type Page, type APIRequestContext, type FrameLocator } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, writeFile } from 'node:fs/promises';
+import { getReviewFilePath } from './helpers';
 
 type StoredComment = {
   id: string;
   replies?: { id: string; author_kind: string; author: string; body: string; created_at: string; review_round: number }[];
 };
 
-export async function appendAgentReply(reviewFile: string, route: string, commentId: string, body: string) {
-  const review = JSON.parse(await readFile(reviewFile, 'utf8'));
-  const comment = (review.files[route].comments as StoredComment[]).find(entry => entry.id === commentId);
-  if (!comment) throw new Error('Missing persisted comment ' + commentId);
-  (comment.replies ??= []).push({
-    id: 'rp_' + randomUUID(), author_kind: 'agent', author: 'Codex', body,
-    created_at: new Date().toISOString(), review_round: review.review_round,
-  });
-  const stagingPath = reviewFile + '.agent-reply';
-  await writeFile(stagingPath, JSON.stringify(review));
-  await rename(stagingPath, reviewFile);
+/**
+ * Add an agent's reply to the review file and wait until the server has it.
+ * The helper cannot take the review lock, so a save by the server at the same
+ * moment can hide the write from it; the file is then written again.
+ */
+export async function appendAgentReply(request: APIRequestContext, route: string, commentId: string, body: string) {
+  const reviewFile = await getReviewFilePath(request);
+  const id = 'rp_' + randomUUID();
+  await expect(async () => {
+    const review = JSON.parse(await readFile(reviewFile, 'utf8'));
+    const comment = (review.files[route].comments as StoredComment[]).find(entry => entry.id === commentId);
+    if (!comment) throw new Error('Missing persisted comment ' + commentId);
+    const replies = (comment.replies ??= []);
+    if (!replies.some(reply => reply.id === id)) {
+      replies.push({
+        id, author_kind: 'agent', author: 'Codex', body,
+        created_at: new Date().toISOString(), review_round: review.review_round,
+      });
+    }
+    const stagingPath = reviewFile + '.agent-reply';
+    await writeFile(stagingPath, JSON.stringify(review));
+    await rename(stagingPath, reviewFile);
+    await expect.poll(async () => {
+      const served = await (await request.get('/api/file/comments?path=' + encodeURIComponent(route))).json() as StoredComment[];
+      return served.flatMap(entry => entry.replies ?? []).map(reply => reply.id);
+    }, { timeout: 3_000 }).toContain(id);
+  }).toPass();
 }
 
 /**
