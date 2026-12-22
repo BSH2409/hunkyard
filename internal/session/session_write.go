@@ -17,6 +17,7 @@ var writeDebounce = 200 * time.Millisecond
 // scheduleWrite must be called with s.mu held.
 func (s *Session) scheduleWrite() {
 	s.pendingWrite = true
+	s.changeSeq++
 	if s.writeTimer != nil {
 		s.writeTimer.Stop()
 	}
@@ -59,6 +60,7 @@ func (s *Session) hunkyardJSONPath() string {
 // writeFilesSnapshot holds all session state needed to write the review file,
 // captured under lock so that disk I/O can happen without holding the lock.
 type writeFilesSnapshot struct {
+	changeSeq               int
 	hunkyardPath            string
 	lastMtime               time.Time
 	branch                  string
@@ -344,7 +346,7 @@ func (s *Session) writeReviewFile(hunkyardPath string) error {
 		}
 		s.mu.Lock()
 		s.lastHunkyardJSONMtime = time.Time{}
-		s.pendingWrite = false
+		s.pendingWrite = s.changeSeq != snap.changeSeq
 		s.clearWrittenDeletedCommentIDs(snap.deletedCommentIDs)
 		s.pendingRemoteDeletes = nil
 		s.lastLoadedPendingDeletes = nil
@@ -365,7 +367,7 @@ func (s *Session) writeReviewFile(hunkyardPath string) error {
 		s.mu.Lock()
 		s.lastHunkyardJSONMtime = info.ModTime()
 		s.lastWritten = newWrittenState(cj)
-		s.pendingWrite = false
+		s.pendingWrite = s.changeSeq != snap.changeSeq
 		s.clearWrittenDeletedCommentIDs(snap.deletedCommentIDs)
 		// Sync in-memory pending-delete state to what we just wrote, so the
 		// next snapshot does not re-include IDs that a concurrent
@@ -430,6 +432,7 @@ func (s *Session) snapshotForWrite(hunkyardPath string) writeFilesSnapshot {
 		}
 	}
 	snap := writeFilesSnapshot{
+		changeSeq:               s.changeSeq,
 		hunkyardPath:            hunkyardPath,
 		lastMtime:               s.lastHunkyardJSONMtime,
 		branch:                  s.Branch,
@@ -618,7 +621,8 @@ func (s *Session) mergeExternalHunkyardJSON() bool {
 	s.mu.RUnlock()
 
 	if err != nil {
-		if !lastMtime.IsZero() {
+		// A file that cannot be reached is not a deleted one.
+		if os.IsNotExist(err) && !lastMtime.IsZero() {
 			return s.handleHunkyardJSONDeleted()
 		}
 		return false

@@ -6,23 +6,22 @@ import (
 )
 
 // writtenState is what the daemon last wrote to (or loaded from) review.json:
-// every comment and reply ID, and each comment's resolved flag. Comparing
-// disk against it tells an external change (`hunkyard comment`) from a
-// change the reviewer made in memory: an ID on disk that was never written
-// is an addition from outside, and a written ID missing from memory was
-// deleted in the browser and must stay deleted.
+// the body of every comment and reply by ID, and each comment's resolved flag.
+// It is the common ancestor of memory and disk, so a merge can tell which side
+// made a change: an ID it lacks is an addition, and an ID only one side still
+// has was deleted on the other.
 type writtenState struct {
-	ids      map[string]struct{}
+	bodies   map[string]string
 	resolved map[string]bool
 }
 
 func newWrittenState(cj HunkyardJSON) *writtenState {
-	w := &writtenState{ids: map[string]struct{}{}, resolved: map[string]bool{}}
+	w := &writtenState{bodies: map[string]string{}, resolved: map[string]bool{}}
 	add := func(c Comment) {
-		w.ids[c.ID] = struct{}{}
+		w.bodies[c.ID] = c.Body
 		w.resolved[c.ID] = c.Resolved
 		for _, r := range c.Replies {
-			w.ids[r.ID] = struct{}{}
+			w.bodies[r.ID] = r.Body
 		}
 	}
 	for _, f := range cj.Files {
@@ -37,44 +36,81 @@ func newWrittenState(cj HunkyardJSON) *writtenState {
 }
 
 func (w *writtenState) has(id string) bool {
-	_, ok := w.ids[id]
+	_, ok := w.bodies[id]
 	return ok
 }
 
-// mergeExternalInto brings the external additions in disk into mem: new
-// replies, a changed resolved flag the reviewer did not also change, and new
-// comments. It reports whether mem changed.
-func (w *writtenState) mergeExternalInto(mem *[]Comment, disk []Comment, deleted map[string]struct{}) bool {
+// editedOnlyInFrom reports a body that changed in from and not in into.
+func (w *writtenState) editedOnlyInFrom(id, into, from string) bool {
+	was, ok := w.bodies[id]
+	return ok && from != was && into == was
+}
+
+// mergeChanges brings the changes from made since the written state into the
+// comments of the other side: new comments, except the deleted ones, and for
+// comments both have, the body, the resolved flag and the replies. What into
+// changed itself stays. It reports whether into changed.
+func (w *writtenState) mergeChanges(into *[]Comment, from []Comment, deleted map[string]struct{}) bool {
 	changed := false
-	index := make(map[string]int, len(*mem))
-	for i, c := range *mem {
+	index := make(map[string]int, len(*into))
+	for i, c := range *into {
 		index[c.ID] = i
 	}
-	for _, dc := range disk {
-		i, inMem := index[dc.ID]
-		if !inMem {
-			_, tombstoned := deleted[dc.ID]
-			if !w.has(dc.ID) && !tombstoned {
-				*mem = append(*mem, dc)
+	for _, fc := range from {
+		i, inBoth := index[fc.ID]
+		if !inBoth {
+			_, tombstoned := deleted[fc.ID]
+			if !w.has(fc.ID) && !tombstoned {
+				*into = append(*into, fc)
 				changed = true
 			}
 			continue
 		}
-		mc := &(*mem)[i]
-		known := make(map[string]struct{}, len(mc.Replies))
-		for _, r := range mc.Replies {
-			known[r.ID] = struct{}{}
-		}
-		for _, r := range dc.Replies {
-			if _, ok := known[r.ID]; !ok && !w.has(r.ID) {
-				mc.Replies = append(mc.Replies, r)
-				changed = true
-			}
-		}
-		if was, ok := w.resolved[dc.ID]; ok && dc.Resolved != was && mc.Resolved == was {
-			mc.Resolved = dc.Resolved
+		ic := &(*into)[i]
+		if w.editedOnlyInFrom(fc.ID, ic.Body, fc.Body) {
+			ic.Body, ic.AuthorKind, ic.UpdatedAt = fc.Body, fc.AuthorKind, fc.UpdatedAt
 			changed = true
 		}
+		if was, ok := w.resolved[fc.ID]; ok && fc.Resolved != was && ic.Resolved == was {
+			ic.Resolved, ic.ResolvedRound = fc.Resolved, fc.ResolvedRound
+			changed = true
+		}
+		if w.mergeReplies(ic, fc.Replies) {
+			changed = true
+		}
+	}
+	return changed
+}
+
+func (w *writtenState) mergeReplies(into *Comment, from []Reply) bool {
+	inFrom := make(map[string]Reply, len(from))
+	for _, r := range from {
+		inFrom[r.ID] = r
+	}
+	changed := false
+	kept := make([]Reply, 0, len(into.Replies)+len(from))
+	inInto := make(map[string]struct{}, len(into.Replies))
+	for _, r := range into.Replies {
+		inInto[r.ID] = struct{}{}
+		other, ok := inFrom[r.ID]
+		if !ok && w.has(r.ID) {
+			changed = true
+			continue
+		}
+		if ok && w.editedOnlyInFrom(r.ID, r.Body, other.Body) {
+			r.Body, r.AuthorKind = other.Body, other.AuthorKind
+			changed = true
+		}
+		kept = append(kept, r)
+	}
+	for _, r := range from {
+		if _, ok := inInto[r.ID]; !ok && !w.has(r.ID) {
+			kept = append(kept, r)
+			changed = true
+		}
+	}
+	if changed {
+		into.Replies = kept
 	}
 	return changed
 }
@@ -102,11 +138,11 @@ func (s *Session) absorbExternalReviewChanges(identity string) {
 	s.mu.Lock()
 	changed := false
 	for _, f := range s.Files {
-		if df, ok := disk.Files[f.Path]; ok && written.mergeExternalInto(&f.Comments, df.Comments, s.deletedCommentIDs[f.Path]) {
+		if df, ok := disk.Files[f.Path]; ok && written.mergeChanges(&f.Comments, df.Comments, s.deletedCommentIDs[f.Path]) {
 			changed = true
 		}
 	}
-	if written.mergeExternalInto(&s.reviewComments, disk.ReviewComments, nil) {
+	if written.mergeChanges(&s.reviewComments, disk.ReviewComments, nil) {
 		changed = true
 	}
 	s.mu.Unlock()

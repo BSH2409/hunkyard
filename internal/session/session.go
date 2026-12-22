@@ -11,6 +11,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/feedback"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -565,13 +566,14 @@ type Session struct {
 	// snapshot-taken-before-clear from resurrecting the file.
 	writeMu               sync.Mutex
 	pendingWrite          bool
+	changeSeq             int // counts changes that need a write, so a save can tell whether it is complete
 	status                *Status
 	roundComplete         chan struct{}
 	pollInterval          time.Duration // watcher tick; 0 means 1s (tests shorten it)
 	pendingEdits          int
 	lastRoundEdits        int
 	lastHunkyardJSONMtime time.Time     // mtime after our last WriteFiles(); used to detect external changes
-	lastWritten           *writtenState // IDs and resolved flags of the review.json last written or loaded
+	lastWritten           *writtenState // bodies and resolved flags of the review.json last written or loaded
 	awaitingFirstReview   bool          // true until first review-cycle completes
 	waitingForAgent       bool          // true between finish (with unresolved comments) and round-complete
 	planHook              string        // plan_mode | codex while a plan hook waits on review-cycle
@@ -2252,28 +2254,14 @@ func (s *Session) pendingWriteState() (pending, fileUnchanged bool) {
 	return true, info.ModTime().Equal(lastMtime)
 }
 
-// addPendingCommentsToChangedFile saves comments still waiting for their
-// debounced write into a review.json another writer changed, leaving every
-// other edit in that file alone: only comments the file does not have yet
-// are added.
-func (s *Session) addPendingCommentsToChangedFile() error {
+// mergePendingIntoChangedFile saves changes still waiting for their debounced
+// write into a review.json another writer changed. It adds them to that file
+// instead of rewriting it from memory, which would drop the other edits.
+func (s *Session) mergePendingIntoChangedFile() error {
 	hunkyardPath := s.hunkyardJSONPath()
 	if hunkyardPath == "" {
 		return nil
 	}
-	type pendingFile struct {
-		status   string
-		comments []Comment
-	}
-	s.mu.RLock()
-	files := map[string]pendingFile{}
-	for _, f := range s.Files {
-		if len(f.Comments) > 0 {
-			files[f.Path] = pendingFile{status: f.Status, comments: cloneCommentsWithReplies(f.Comments)}
-		}
-	}
-	reviewLevel := cloneCommentsWithReplies(s.reviewComments)
-	s.mu.RUnlock()
 	return WithReviewLock(hunkyardPath, func() error {
 		cj, err := readHunkyardJSONFromDisk(hunkyardPath)
 		if err != nil {
@@ -2282,39 +2270,53 @@ func (s *Session) addPendingCommentsToChangedFile() error {
 		if cj.Files == nil {
 			cj.Files = map[string]HunkyardJSONFile{}
 		}
-		changed := false
-		for path, pf := range files {
-			file := cj.Files[path]
-			have := map[string]bool{}
-			for _, c := range file.Comments {
-				have[c.ID] = true
+		snap := s.snapshotForWrite(hunkyardPath)
+		s.mu.RLock()
+		written := s.lastWritten
+		s.mu.RUnlock()
+		if written == nil {
+			written = newWrittenState(HunkyardJSON{})
+		}
+		for _, f := range snap.files {
+			if len(f.comments) == 0 {
+				continue
 			}
-			for _, c := range pf.comments {
-				if !have[c.ID] {
-					file.Comments = append(file.Comments, c)
-					changed = true
-				}
+			file := cj.Files[f.path]
+			written.mergeChanges(&file.Comments, f.comments, nil)
+			if len(file.Comments) == 0 {
+				continue
 			}
 			if file.Status == "" {
-				file.Status = pf.status
+				file.Status = f.status
 			}
-			cj.Files[path] = file
+			cj.Files[f.path] = file
 		}
-		haveReview := map[string]bool{}
-		for _, c := range cj.ReviewComments {
-			haveReview[c.ID] = true
+		written.mergeChanges(&cj.ReviewComments, snap.reviewComments, nil)
+		// Deleted review-level comments leave no tombstone, unlike a file's.
+		inMemory := map[string]struct{}{}
+		for _, c := range snap.reviewComments {
+			inMemory[c.ID] = struct{}{}
 		}
-		for _, c := range reviewLevel {
-			if !haveReview[c.ID] {
-				cj.ReviewComments = append(cj.ReviewComments, c)
-				changed = true
-			}
-		}
-		if !changed {
-			return nil
-		}
+		cj.ReviewComments = slices.DeleteFunc(cj.ReviewComments, func(c Comment) bool {
+			_, kept := inMemory[c.ID]
+			return !kept && written.has(c.ID)
+		})
+		applyDeletedCommentIDs(&cj, snap.deletedCommentIDs)
 		return saveHunkyardJSONToDisk(hunkyardPath, cj)
 	})
+}
+
+// savePendingChanges writes changes still waiting for their debounced write.
+func (s *Session) savePendingChanges() error {
+	pending, unchanged := s.pendingWriteState()
+	switch {
+	case !pending:
+		return nil
+	case unchanged:
+		return s.SyncWriteFiles()
+	default:
+		return s.mergePendingIntoChangedFile()
+	}
 }
 
 // SignalRoundComplete prepares the session for a new round by clearing current
@@ -2327,21 +2329,21 @@ func (s *Session) addPendingCommentsToChangedFile() error {
 // When the last change cannot be saved it returns the error and starts no
 // round: the comments stay in memory for another attempt.
 func (s *Session) SignalRoundComplete() error {
-	// Save what the reviewer did in the last debounce window first: the
-	// pending write is cancelled below and the comments cleared. A review
-	// file another writer changed since this daemon last touched it is not
-	// rewritten from memory, which would overwrite that writer's edits; only
-	// the comments it lacks are added.
-	if pending, unchanged := s.pendingWriteState(); pending {
-		save := s.addPendingCommentsToChangedFile
-		if unchanged {
-			save = s.SyncWriteFiles
-		}
-		if err := save(); err != nil {
+	// The debounced write is cancelled and the comments cleared below, so save
+	// first, and again when the reviewer changed something meanwhile.
+	for {
+		s.mu.RLock()
+		saved := s.changeSeq
+		s.mu.RUnlock()
+		if err := s.savePendingChanges(); err != nil {
 			return fmt.Errorf("saving the review before the next round: %w", err)
 		}
+		s.mu.Lock()
+		if s.changeSeq == saved {
+			break
+		}
+		s.mu.Unlock()
 	}
-	s.mu.Lock()
 	if s.writeTimer != nil {
 		s.writeTimer.Stop()
 	}

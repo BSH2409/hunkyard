@@ -3,6 +3,7 @@ package session
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -178,6 +179,149 @@ func TestSignalRoundCompleteKeepsCommentsItCannotSave(t *testing.T) {
 				t.Fatalf("the retry did not save the comment: %+v", cj.Files)
 			}
 		})
+	}
+}
+
+func TestSignalRoundCompleteLosesNoCommentAddedWhileItSaves(t *testing.T) {
+	for range 20 {
+		s := newTestSession(t)
+		s.ReviewDir = filepath.Join(t.TempDir(), "review-key")
+		path := s.Files[0].Path
+		if _, ok := s.AddComment(path, 1, 1, "", "first", "", "reviewer"); !ok {
+			t.Fatal("comment not added")
+		}
+		added := make(chan []string)
+		stop := make(chan struct{})
+		go func() {
+			var ids []string
+			defer func() { added <- ids }()
+			for len(ids) < 500 {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				if c, ok := s.AddComment(path, 1, 1, "", "meanwhile", "", "reviewer"); ok {
+					ids = append(ids, c.ID)
+				}
+			}
+		}()
+		err := s.SignalRoundComplete()
+		close(stop)
+		ids := <-added
+		if err != nil {
+			t.Fatal(err)
+		}
+		cj, err := readHunkyardJSONFromDisk(s.ReviewDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stored := map[string]bool{}
+		for _, c := range append(s.GetComments(path), cj.Files[path].Comments...) {
+			stored[c.ID] = true
+		}
+		for _, id := range ids {
+			if !stored[id] {
+				t.Fatalf("comment %s was cleared without being saved", id)
+			}
+		}
+	}
+}
+
+func TestSignalRoundCompleteMergesEditsToExistingComments(t *testing.T) {
+	previous := writeDebounce
+	writeDebounce = time.Hour
+	t.Cleanup(func() { writeDebounce = previous })
+	s := newTestSession(t)
+	s.ReviewDir = filepath.Join(t.TempDir(), "review-key")
+	path := s.Files[0].Path
+	add := func(body string) string {
+		c, ok := s.AddComment(path, 1, 1, "", body, "", "reviewer")
+		if !ok {
+			t.Fatal("comment not added")
+		}
+		return c.ID
+	}
+	edited, resolved, deleted := add("edited"), add("resolved"), add("deleted")
+	dropped, _ := s.AddReply(path, edited, "dropped reply", "reviewer")
+	general := s.AddReviewComment("deleted review comment", "reviewer")
+	if err := s.SyncWriteFiles(); err != nil {
+		t.Fatal(err)
+	}
+
+	cj, err := readHunkyardJSONFromDisk(s.ReviewDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range cj.Files[path].Comments {
+		c := &cj.Files[path].Comments[i]
+		c.GitHubID = 7
+		c.Replies = append(c.Replies, Reply{ID: "agent-" + c.ID, Body: "agent reply"})
+	}
+	if err := saveHunkyardJSONToDisk(s.ReviewDir, cj); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(2 * time.Second)
+	if err := os.Chtimes(ReviewPathsFor(s.ReviewDir).Review, later, later); err != nil {
+		t.Fatal(err)
+	}
+
+	s.UpdateComment(path, edited, "new body")
+	s.AddReply(path, edited, "reviewer reply", "reviewer")
+	s.DeleteReply(path, edited, dropped.ID)
+	s.SetCommentResolved(path, resolved, true)
+	s.DeleteComment(path, deleted)
+	s.DeleteReviewComment(general.ID)
+	if err := s.SignalRoundComplete(); err != nil {
+		t.Fatal(err)
+	}
+
+	cj, err = readHunkyardJSONFromDisk(s.ReviewDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]Comment{}
+	for _, c := range cj.Files[path].Comments {
+		got[c.ID] = c
+	}
+	var replies []string
+	for _, r := range got[edited].Replies {
+		replies = append(replies, r.Body)
+	}
+	slices.Sort(replies)
+	if got[edited].Body != "new body" || !slices.Equal(replies, []string{"agent reply", "reviewer reply"}) {
+		t.Errorf("edited comment = %q with replies %q", got[edited].Body, replies)
+	}
+	if !got[resolved].Resolved || got[resolved].GitHubID != 7 || len(got[resolved].Replies) != 1 {
+		t.Errorf("resolved comment = %+v", got[resolved])
+	}
+	if _, ok := got[deleted]; ok || len(cj.ReviewComments) != 0 {
+		t.Errorf("deleted comments came back: %+v %+v", got[deleted], cj.ReviewComments)
+	}
+}
+
+func TestAnUnreachableReviewFileIsNotADeletedOne(t *testing.T) {
+	s := newTestSession(t)
+	parent := filepath.Join(t.TempDir(), "reviews")
+	s.ReviewDir = filepath.Join(parent, "review-key")
+	path := s.Files[0].Path
+	if _, ok := s.AddComment(path, 1, 1, "", "kept", "", "reviewer"); !ok {
+		t.Fatal("comment not added")
+	}
+	if err := s.SyncWriteFiles(); err != nil {
+		t.Fatal(err)
+	}
+	// A path with a NUL byte fails for a reason other than a missing file.
+	s.ReviewDir = parent + "\x00"
+	if s.mergeExternalHunkyardJSON() || len(s.GetComments(path)) != 1 {
+		t.Fatal("comments were cleared although the review file was not deleted")
+	}
+	s.ReviewDir = filepath.Join(parent, "review-key")
+	if err := os.RemoveAll(parent); err != nil {
+		t.Fatal(err)
+	}
+	if !s.mergeExternalHunkyardJSON() || len(s.GetComments(path)) != 0 {
+		t.Fatal("deleting the review file did not clear the comments")
 	}
 }
 
