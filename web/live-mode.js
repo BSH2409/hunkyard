@@ -306,7 +306,7 @@
         '<span class="hunkyard-live-context-primary">' +
         '<span id="liveModeHintBody"></span>' +
         '</span>' +
-        '<button type="button" class="hunkyard-live-context-dismiss" id="liveModeHintDismiss" aria-label="Dismiss hint">Dismiss</button>' +
+        '<button type="button" class="btn btn-sm hunkyard-live-context-dismiss" id="liveModeHintDismiss" aria-label="Dismiss hint">Dismiss</button>' +
         '<button type="button" class="btn btn-sm" id="liveDraftPickCancel" hidden>Cancel picking</button>' +
         '</div>' +
         '<div class="hunkyard-live-context" id="liveUnavailableFlash" data-kind="flash" hidden role="status">' +
@@ -496,6 +496,7 @@
     var width = els.viewportToggle.querySelector('input');
     width.parentElement.hidden = !custom;
     if (custom && width.valueAsNumber !== w) width.value = String(w);
+    if (!custom || width.valueAsNumber === w) width.removeAttribute('aria-invalid');
     // Silent reflow (strip show/hide) skips the screen-reader announce.
     if (!(opts && opts.silent)) announce('Viewport: ' + vp.label);
     // Tell agent the viewport changed; gate request-resolution on
@@ -519,6 +520,7 @@
     var width = els.viewportToggle.querySelector('input');
     width.min = MIN_VIEWPORT_WIDTH;
     width.max = MAX_VIEWPORT_WIDTH;
+    width.title = MIN_VIEWPORT_WIDTH + '\u2013' + MAX_VIEWPORT_WIDTH + ' px';
     els.viewportToggle.addEventListener('click', function (event) {
       var button = event.target.closest('[data-viewport]');
       if (!button) return;
@@ -534,7 +536,9 @@
       if (preset) applyViewport(preset);
     });
     width.addEventListener('input', function () {
-      if (width.validity.valid && Number.isInteger(width.valueAsNumber)) applyCustomViewportWidth(width.valueAsNumber);
+      var valid = width.validity.valid && Number.isInteger(width.valueAsNumber);
+      width.setAttribute('aria-invalid', String(!valid));
+      if (valid) applyCustomViewportWidth(width.valueAsNumber);
     });
 
     // Hydrate persisted viewport (desktop default).
@@ -609,7 +613,7 @@
     // agent is still connecting / unavailable (Flash covers that case).
     if (hint) {
       hint.dataset.mode = state.mode;
-      hint.hidden = !ready || !!state.reanchorPending || (!isArea && !pickingOnCanvas && modeHintDismissed());
+      hint.hidden = !ready || !!state.readOnly || !!state.reanchorPending || (!isArea && !pickingOnCanvas && modeHintDismissed());
     }
     if (body && pickingOnCanvas) {
       body.textContent = targetToReplace ? 'Select a replacement element on this page.' :
@@ -651,7 +655,7 @@
     if (!els.modeToggle) return;
     var pinBtn = els.modeToggle.querySelector('.toggle-btn[data-mode="pin"]');
     if (!pinBtn) return;
-    var ready = state.agentConnectionState === 'ready';
+    var ready = state.agentConnectionState === 'ready' && !state.readOnly;
     els.modeToggle.querySelector('[data-mode="area"]').disabled = !ready;
     if (ready) {
       pinBtn.removeAttribute('disabled');
@@ -717,7 +721,7 @@
     if (state.mode === next) return;
     // Pin mode requires a connected agent. Navigate is always allowed so the
     // user can browse even when commenting is unavailable.
-    if (next !== 'navigate' && state.agentConnectionState !== 'ready') return;
+    if (next !== 'navigate' && (state.readOnly || state.agentConnectionState !== 'ready')) return;
     if (next === 'area') {
       if (composerAnchor || state.reanchorPending) {
         showToast('Save or cancel the active selection before drawing an area.');
@@ -906,6 +910,7 @@
     } else {
       els.routeName.textContent = state.currentRoute;
     }
+    els.routeName.title = els.routeName.textContent;
   }
 
   function recordRoute(pathname) {
@@ -1016,7 +1021,8 @@
     var label = stepRecording ? 'Stop recording' : 'Record steps';
     recordStepsButton.title = label;
     recordStepsButton.setAttribute('aria-label', label);
-    recordStepsButton.innerHTML = stepRecording ? window.hunkyard.icons.ICON_STOP + 'Stop' : window.hunkyard.icons.ICON_RECORD + 'Record';
+    recordStepsButton.innerHTML = (stepRecording ? window.hunkyard.icons.ICON_STOP : window.hunkyard.icons.ICON_RECORD) +
+      '<span class="hunkyard-live-step-label">' + (stepRecording ? 'Stop' : 'Record') + '</span>';
     updateLiveShortcutHints();
     recordStepsButton.toggleAttribute('data-recording', !!stepRecording);
   }
@@ -1098,7 +1104,7 @@
     recordStepsButton.type = 'button';
     recordStepsButton.className = 'btn btn-sm hunkyard-live-step-control';
     recordStepsButton.dataset.liveShortcut = 'toggle_step_recording';
-    els.modeToggle.after(recordStepsButton);
+    els.viewportToggle.before(recordStepsButton);
     recordStepsButton.addEventListener('click', function () {
       if (stepRecording) finishStepRecording(true);
       else startStepRecording();
@@ -1110,7 +1116,6 @@
 
   // Finish Review (parity with code-review's finish flow)
   //
-  // - finishBtn text reflects unresolved count (Approve when 0, else Finish Review)
   // - "no changes this round" warns when all unresolved comments were carried
   //   forward and the user hasn't acted this round
   // - waitingOverlay + clipboard + back-to-editing reuse the existing modal
@@ -1119,12 +1124,7 @@
     var btn = document.getElementById('finishBtn');
     if (!btn) return;
     if (state.uiState === 'waiting') return;
-    var all = state.comments || [];
-    var unresolved = 0;
-    for (var i = 0; i < all.length; i++) {
-      if (all[i] && !all[i].resolved) unresolved++;
-    }
-    btn.textContent = unresolved === 0 ? 'Approve' : 'Finish Review';
+    btn.textContent = 'Review changes';
     btn.disabled = false;
     btn.classList.add('btn-primary');
     shared.lockFinishBtnIfStopped(btn);
@@ -1193,27 +1193,27 @@
     }
     var pinDraft = document.querySelector('.hunkyard-live-composer-body');
     if (pinDraft && !pinDraft.value.trim() && !draftStepRecordings.length) pinDraft = null;
-    var replyEdit = Array.from(document.querySelectorAll('.hunkyard-live-reply-edit-textarea')).find(function (textarea) {
-      return textarea.value.trim() !== textarea.defaultValue.trim();
-    });
     var thread = (state.comments || []).find(function (c) {
       return c && ((c._replyOpen && (c._replyDraft || '').trim()) ||
-        (c._editOpen && c._editDraft != null && c._editDraft.trim() !== (c.body || '').trim()));
+        (c._editOpen && c._editDraft != null && c._editDraft.trim() !== (c.body || '').trim()) ||
+        changedReplyEditID(c));
     });
-    if (!pinDraft && !thread && !replyEdit) return true;
+    if (!pinDraft && !thread) return true;
 
     showToast('Save or cancel your draft before submitting the review.');
     if (draftPickerHidPanel) cancelDraftTargetPicking();
     if (!state.commentsPanelOpen && panelCtl) panelCtl.applyCommentsPanelOpen(true);
-    if (pinDraft || replyEdit) {
-      (pinDraft || replyEdit).focus();
+    if (pinDraft) {
+      pinDraft.focus();
     } else {
       if ((state.liveFilter === 'open' && thread.resolved) ||
           (state.liveFilter === 'resolved' && !thread.resolved)) {
         document.querySelector('#commentsFilterPill [data-filter="all"]').click();
       }
-      var editor = thread._replyOpen && (thread._replyDraft || '').trim()
-        ? '.hunkyard-live-reply-composer textarea' : '.hunkyard-live-edit-textarea';
+      var replyID = changedReplyEditID(thread);
+      var editor = replyID ? replyEditSelector(replyID)
+        : thread._replyOpen && (thread._replyDraft || '').trim()
+          ? '.hunkyard-live-reply-textarea' : '.hunkyard-live-edit-textarea';
       focusThreadEditor(thread.id, editor);
     }
     return false;
@@ -1426,10 +1426,6 @@
       if (!ta) return;
       var expand = card.querySelector('.comment-collapse-btn[aria-label="Expand comment"]');
       if (expand) expand.click();
-      if (window.hunkyard && window.hunkyard.shared && window.hunkyard.shared.attachImageUploads && !ta._imageUploadsAttached) {
-        window.hunkyard.shared.attachImageUploads(ta);
-        ta._imageUploadsAttached = true;
-      }
       ta.focus();
       try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (_) {}
     });
@@ -1453,7 +1449,7 @@
       e.target.closest('.hunkyard-live-reply-delete') ||
       e.target.closest('.hunkyard-live-comment-delete')
     )) return;
-    var btn = e.target.closest && e.target.closest('.hunkyard-live-comment-reply');
+    var btn = e.target.closest && e.target.closest('button.hunkyard-live-comment-reply');
     if (!btn) return;
     e.stopPropagation();
     var id = btn.dataset.commentId;
@@ -1464,7 +1460,7 @@
     var saved = draftMod.loadDraft('live-reply-' + id);
     if (saved && saved.body && !c._replyDraft) { c._replyDraft = saved.body; }
     refreshPanel();
-    focusThreadEditor(id, '.hunkyard-live-reply-composer textarea');
+    focusThreadEditor(id, '.hunkyard-live-reply-textarea');
   });
 
   document.addEventListener('click', function (e) {
@@ -1474,9 +1470,8 @@
     var id = btn.dataset.commentId;
     var c = findCommentById(id);
     if (!c) return;
-    var card = btn.closest('.hunkyard-live-comment-row');
-    var ta = card && card.querySelector('.hunkyard-live-reply-textarea');
-    var dirty = ta && ta.value.trim().length > 0;
+    var ta = btn.closest('.hunkyard-live-reply-composer').querySelector('textarea');
+    var dirty = ta.value.trim().length > 0;
     if (dirty) {
       var ok = window.confirm('Discard reply?');
       if (!ok) return;
@@ -1529,16 +1524,17 @@
     var c = findCommentById(id);
     if (!c) return;
     var path = btn.dataset.pathname || commentStoragePath(c) || '/';
-    var card = btn.closest('.hunkyard-live-comment-row');
-    var ta = card && card.querySelector('.hunkyard-live-reply-textarea');
-    var errEl = card && card.querySelector('.hunkyard-live-reply-error');
-    var body = ta ? ta.value.trim() : '';
+    var form = btn.closest('.hunkyard-live-reply-composer');
+    var errEl = form.querySelector('.hunkyard-live-text-form-error');
+    var body = form.querySelector('textarea').value.trim();
     if (!body) {
-      if (errEl) { errEl.hidden = false; errEl.textContent = 'Reply body required'; }
+      errEl.hidden = false;
+      errEl.textContent = 'Reply body required';
       return;
     }
     if (window.hunkyard.shared.hasPendingUpload(body)) {
-      if (errEl) { errEl.hidden = false; errEl.textContent = 'Wait for the image to finish uploading.'; }
+      errEl.hidden = false;
+      errEl.textContent = 'Wait for the image to finish uploading.';
       return;
     }
     submitReply(c, path, body, btn, errEl);
@@ -1562,104 +1558,121 @@
       '?path=' + encodeURIComponent(pathname || '/');
   }
 
+  function findReply(comment, replyId) {
+    return ((comment && comment.replies) || []).find(function (r) { return r && r.id === replyId; });
+  }
+
+  function changedReplyEditID(comment) {
+    return Object.keys(comment._replyEdits || {}).find(function (replyId) {
+      var reply = findReply(comment, replyId);
+      return reply && comment._replyEdits[replyId].trim() !== (reply.body || '').trim();
+    });
+  }
+
+  function replyEditSelector(replyId) {
+    return '.hunkyard-live-reply-edit-textarea[data-reply-id="' + CSS.escape(replyId) + '"]';
+  }
+
+  function closeReplyEdit(comment, replyId) {
+    delete (comment._replyEdits || {})[replyId];
+    refreshPanel();
+  }
+
   document.addEventListener('click', function (e) {
     var btn = e.target.closest && e.target.closest('.hunkyard-live-reply-edit');
     if (!btn) return;
     e.stopPropagation();
+    var c = findCommentById(btn.dataset.commentId);
+    var reply = findReply(c, btn.dataset.replyId);
+    if (!reply) return;
+    c._replyEdits = c._replyEdits || {};
+    if (c._replyEdits[reply.id] === undefined) c._replyEdits[reply.id] = reply.body || '';
+    refreshPanel();
+    focusThreadEditor(c.id, replyEditSelector(reply.id));
+  });
+
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('.hunkyard-live-reply-edit-cancel');
+    if (!btn) return;
+    e.stopPropagation();
+    var c = findCommentById(btn.dataset.commentId);
+    if (c) closeReplyEdit(c, btn.dataset.replyId);
+  });
+
+  document.addEventListener('click', async function (e) {
+    var btn = e.target.closest && e.target.closest('.hunkyard-live-reply-edit-save');
+    if (!btn) return;
+    e.stopPropagation();
     var commentId = btn.dataset.commentId;
     var replyId = btn.dataset.replyId;
-    if (!commentId || !replyId) return;
     var c = findCommentById(commentId);
     if (!c) return;
-    var pathname = commentStoragePath(c);
-    var replyEl = document.querySelector('[data-reply-id="' + (window.CSS && CSS.escape ? CSS.escape(replyId) : replyId) + '"]');
-    if (!replyEl) return;
-    if (replyEl.querySelector('.hunkyard-live-reply-edit-textarea')) return; // already editing
-    var bodyEl = replyEl.querySelector('.reply-body');
-    if (!bodyEl) return;
-    var currentText = bodyEl.dataset.rawBody || bodyEl.textContent || '';
-
-    var ta = document.createElement('textarea');
-    ta.className = 'hunkyard-live-reply-edit-textarea hunkyard-live-reply-textarea';
-    ta.rows = 3;
-    ta.defaultValue = currentText;
-    bodyEl.replaceWith(ta);
-    if (window.hunkyard && window.hunkyard.shared && window.hunkyard.shared.attachImageUploads) {
-      window.hunkyard.shared.attachImageUploads(ta);
+    var form = btn.closest('.hunkyard-live-reply-edit-form');
+    var errEl = form.querySelector('.hunkyard-live-text-form-error');
+    var body = form.querySelector('textarea').value.trim();
+    if (!body) {
+      errEl.hidden = false;
+      errEl.textContent = 'Reply body required';
+      return;
     }
-    ta.focus();
-    try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch (_) {}
-
-    var actions = document.createElement('div');
-    actions.className = 'hunkyard-live-reply-actions';
-    var saveBtn = document.createElement('button');
-    saveBtn.type = 'button';
-    saveBtn.className = 'btn btn-sm btn-primary';
-    saveBtn.textContent = 'Save';
-    var cancelBtn = document.createElement('button');
-    cancelBtn.type = 'button';
-    cancelBtn.className = 'btn btn-sm';
-    cancelBtn.textContent = 'Cancel';
-    actions.appendChild(saveBtn);
-    actions.appendChild(cancelBtn);
-    replyEl.appendChild(actions);
-
-    function close() {
-      ta.replaceWith(bodyEl);
-      actions.remove();
-      refreshPanel();
+    if (window.hunkyard.shared.hasPendingUpload(body)) {
+      errEl.hidden = false;
+      errEl.textContent = 'Wait for the image to finish uploading.';
+      return;
     }
-    cancelBtn.addEventListener('click', function (ev) { ev.stopPropagation(); close(); });
-    saveBtn.addEventListener('click', async function (ev) {
-      ev.stopPropagation();
-      var newBody = ta.value.trim();
-      if (!newBody) return;
-      if (window.hunkyard.shared.hasPendingUpload(newBody)) {
-        showToast('Wait for the image to finish uploading.');
-        return;
-      }
-      var editKey = 'reply:' + replyId;
-      if (editInFlight && editInFlight.has(editKey)) return;
-      if (editInFlight) editInFlight.add(editKey);
-      saveBtn.disabled = true;
-      try {
-        var res = await fetch(replyMutationUrl(commentId, replyId, pathname), {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ body: newBody }),
-        });
-        if (!res.ok) throw new Error('Server returned ' + res.status);
-      } catch (err) {
-        saveBtn.disabled = false;
-        showToast('Edit failed: ' + (err && err.message || err));
-        return;
-      } finally {
-        if (editInFlight) editInFlight.delete(editKey);
-      }
-      // Optimistic local update — comment-changed SSE refreshes canonical state.
-      if (Array.isArray(c.replies)) {
-        for (var i = 0; i < c.replies.length; i++) {
-          if (c.replies[i] && c.replies[i].id === replyId) {
-            c.replies[i].body = newBody;
-            break;
-          }
-        }
-      }
-      state.userActedThisRound = true;
-      close();
-    });
-    ta.addEventListener('keydown', function (ev) {
-      if (ev.isComposing) return;
-      if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        saveBtn.click();
-      } else if (ev.key === 'Escape') {
-        ev.preventDefault();
-        ev.stopPropagation();
-        close();
-      }
-    });
+    var editKey = 'reply:' + replyId;
+    if (editInFlight && editInFlight.has(editKey)) return;
+    if (editInFlight) editInFlight.add(editKey);
+    btn.disabled = true;
+    try {
+      var res = await fetch(replyMutationUrl(commentId, replyId, commentStoragePath(c)), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ body: body }),
+      });
+      if (!res.ok) throw new Error('Server returned ' + res.status);
+    } catch (err) {
+      btn.disabled = false;
+      showToast('Edit failed: ' + (err && err.message || err));
+      return;
+    } finally {
+      if (editInFlight) editInFlight.delete(editKey);
+    }
+    // Optimistic local update — comment-changed SSE refreshes canonical state.
+    var latest = findCommentById(commentId) || c;
+    var reply = findReply(latest, replyId);
+    if (reply) reply.body = body;
+    state.userActedThisRound = true;
+    closeReplyEdit(latest, replyId);
+  });
+
+  document.addEventListener('input', function (e) {
+    var ta = e.target;
+    if (!ta || !ta.classList || !ta.classList.contains('hunkyard-live-reply-edit-textarea')) return;
+    var c = findCommentById(ta.dataset.commentId);
+    if (c && c._replyEdits) c._replyEdits[ta.dataset.replyId] = ta.value;
+  });
+
+  document.addEventListener('keydown', function (e) {
+    var ta = e.target;
+    if (!ta || !ta.classList || !ta.classList.contains('hunkyard-live-reply-edit-textarea') || e.isComposing) return;
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      e.stopPropagation();
+      ta.closest('.hunkyard-live-reply-edit-form').querySelector('.hunkyard-live-reply-edit-save').click();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      var c = findCommentById(ta.dataset.commentId);
+      if (c) closeReplyEdit(c, ta.dataset.replyId);
+    }
+  });
+
+  // Typing answers the form's "body required" complaint.
+  document.addEventListener('input', function (e) {
+    var form = e.target.closest && e.target.closest('.hunkyard-live-text-form, .hunkyard-live-composer');
+    var error = form && form.querySelector('.hunkyard-live-text-form-error, .hunkyard-live-composer-error');
+    if (error) error.hidden = true;
   });
 
   document.addEventListener('click', async function (e) {
@@ -1682,6 +1695,7 @@
     if (Array.isArray(c.replies)) {
       c.replies = c.replies.filter(function (r) { return r && r.id !== replyId; });
     }
+    if (c._replyEdits) delete c._replyEdits[replyId];
     state.userActedThisRound = true;
     refreshPanel();
   });
@@ -1718,7 +1732,7 @@
   // Also persist to localStorage via hunkyard-draft module.
   document.addEventListener('input', function (e) {
     var ta = e.target;
-    if (!ta.matches || !ta.matches('.hunkyard-live-reply-textarea:not(.hunkyard-live-reply-edit-textarea)')) return;
+    if (!ta.matches || !ta.matches('.hunkyard-live-reply-textarea')) return;
     var card = ta.closest('.hunkyard-live-comment-row');
     var id = card && card.dataset.commentId;
     if (!id) return;
@@ -1735,9 +1749,7 @@
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       e.stopPropagation();
-      var card = ta.closest('.hunkyard-live-comment-row');
-      var saveBtn = card && card.querySelector('.hunkyard-live-reply-save');
-      if (saveBtn) saveBtn.click();
+      ta.closest('.hunkyard-live-reply-composer').querySelector('.hunkyard-live-reply-save').click();
       return;
     }
     if (e.key === 'Escape') {
@@ -1792,9 +1804,8 @@
     var id = btn.dataset.commentId;
     var c = findCommentById(id);
     if (!c) return;
-    var card = btn.closest('.hunkyard-live-comment-row');
-    var ta = card && card.querySelector('.hunkyard-live-edit-textarea');
-    var dirty = ta && ta.value.trim() !== (c.body || '').trim();
+    var ta = btn.closest('.hunkyard-live-edit-composer').querySelector('textarea');
+    var dirty = ta.value.trim() !== (c.body || '').trim();
     if (dirty) {
       var ok = window.confirm('Discard edit?');
       if (!ok) return;
@@ -1846,16 +1857,17 @@
     var c = findCommentById(id);
     if (!c) return;
     var path = btn.dataset.pathname || commentStoragePath(c) || '/';
-    var card = btn.closest('.hunkyard-live-comment-row');
-    var ta = card && card.querySelector('.hunkyard-live-edit-textarea');
-    var errEl = card && card.querySelector('.hunkyard-live-edit-error');
-    var body = ta ? ta.value.trim() : '';
+    var form = btn.closest('.hunkyard-live-edit-composer');
+    var errEl = form.querySelector('.hunkyard-live-text-form-error');
+    var body = form.querySelector('textarea').value.trim();
     if (!body) {
-      if (errEl) { errEl.hidden = false; errEl.textContent = 'Body required'; }
+      errEl.hidden = false;
+      errEl.textContent = 'Body required';
       return;
     }
     if (window.hunkyard.shared.hasPendingUpload(body)) {
-      if (errEl) { errEl.hidden = false; errEl.textContent = 'Wait for the image to finish uploading.'; }
+      errEl.hidden = false;
+      errEl.textContent = 'Wait for the image to finish uploading.';
       return;
     }
     submitEdit(c, path, body, btn, errEl);
@@ -1882,9 +1894,7 @@
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       e.stopPropagation();
-      var card = ta.closest('.hunkyard-live-comment-row');
-      var saveBtn = card && card.querySelector('.hunkyard-live-edit-save');
-      if (saveBtn) saveBtn.click();
+      ta.closest('.hunkyard-live-edit-composer').querySelector('.hunkyard-live-edit-save').click();
       return;
     }
     if (e.key === 'Escape') {
@@ -2053,7 +2063,7 @@
     box.className = 'hunkyard-live-iframe-error';
     box.innerHTML =
       '<p>Upstream unreachable.</p>' +
-      '<button type="button">Retry</button>';
+      '<button type="button" class="btn btn-sm btn-primary">Retry</button>';
     box.querySelector('button').addEventListener('click', function () {
       box.remove();
       loadIframe(proxyURL(state.currentRoute, state.currentRouteVariant));
@@ -2217,6 +2227,17 @@
     updateStepRecordingControl();
   }
 
+  function removableChip(label) {
+    var chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'hunkyard-live-composer-chip hunkyard-live-target-chip';
+    var text = document.createElement('span');
+    text.textContent = label;
+    chip.appendChild(text);
+    chip.insertAdjacentHTML('beforeend', window.hunkyard.icons.ICON_CLOSE);
+    return chip;
+  }
+
   function refreshDraftThreadLinks() {
     var host = ensureComposerHost();
     var links = host.querySelector('.hunkyard-live-draft-links');
@@ -2240,10 +2261,7 @@
     draftRelatedThreadIDs.forEach(function (id) {
       var thread = lookupPin(id);
       var label = thread ? 'Thread #' + thread.pin_number : 'Unavailable thread';
-      var remove = document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'btn btn-sm hunkyard-live-target-chip';
-      remove.textContent = label + ' ×';
+      var remove = removableChip(label);
       remove.setAttribute('aria-label', 'Remove link to ' + label.toLowerCase());
       remove.disabled = saving;
       remove.addEventListener('click', function () {
@@ -2282,11 +2300,8 @@
     draftTargets.forEach(function (target) {
       var label = window.hunkyard.live.composer.chipLabel(target.dom_anchor);
       if (target.dom_anchor.pathname !== composerAnchor.pathname) label += ' · ' + target.dom_anchor.pathname;
-      var chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'btn btn-sm hunkyard-live-target-chip';
+      var chip = removableChip(label);
       chip.setAttribute('aria-label', 'Remove target ' + label);
-      chip.textContent = label + ' ×';
       chip.title = label;
       chip.disabled = saving;
       chip.addEventListener('click', function () {
@@ -2308,13 +2323,14 @@
       entry.className = 'hunkyard-live-target-entry';
       var replace = document.createElement('button');
       replace.type = 'button';
-      replace.className = 'btn btn-sm hunkyard-live-target-chip';
+      replace.className = 'hunkyard-live-composer-chip hunkyard-live-target-chip';
       replace.textContent = label;
       replace.title = 'Re-anchor ' + label;
       replace.setAttribute('aria-label', 'Re-anchor target ' + label);
       replace.disabled = saving || !state.agentReady;
       replace.addEventListener('click', function () { startDraftTargetPicking(target); });
-      chip.textContent = '×';
+      chip.className = 'icon-btn';
+      chip.innerHTML = window.hunkyard.icons.ICON_CLOSE;
       chip.title = 'Remove ' + label;
       entry.append(replace, chip);
       list.appendChild(entry);
@@ -2373,7 +2389,7 @@
     else if (targetEdit) focusTargetEditorAction();
     else {
       var draft = els.commentsPanel.querySelector('.hunkyard-live-composer-body') ||
-        els.panelBody.querySelector('.hunkyard-live-edit-textarea, .hunkyard-live-reply-textarea');
+        els.panelBody.querySelector('.hunkyard-live-text-form textarea');
       if (draft) draft.focus();
     }
   }
@@ -3345,7 +3361,8 @@
     dialog.className = 'hunkyard-live-tool-dialog hunkyard-live-source-dialog';
     dialog.setAttribute('aria-labelledby', 'liveSourceHeading');
     dialog.innerHTML = '<header><h2 id="liveSourceHeading">Component source</h2>' +
-      '<form method="dialog"><button class="btn" autofocus>Close</button></form></header>' +
+      '<form method="dialog"><button class="icon-btn icon-btn--md" aria-label="Close" autofocus>' +
+      window.hunkyard.icons.ICON_CLOSE + '</button></form></header>' +
       '<p role="status"></p><ol aria-label="Source lines" tabindex="0" hidden></ol>';
     document.body.appendChild(dialog);
     var status = dialog.querySelector('[role="status"]');
@@ -3679,6 +3696,11 @@
     announceLive: announceLive,
     setUIState: setUIState,
     onReviewUnavailable: clearPageRecordings,
+    onServerStopped: function () {
+      setMode('navigate');
+      state.readOnly = true;
+      updatePinButton();
+    },
     // comments-changed handler: re-fetch the canonical comment list so
     // CLI-driven mutations (`hunkyard comment --reply-to`, etc.) and other
     // client edits surface live without a manual refresh. refreshPanel

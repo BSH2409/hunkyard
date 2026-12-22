@@ -51,7 +51,7 @@
             (unanchored ? ' hidden' : '') + '>Link thread</button>'),
         '</div>',
         '<div id="liveTargetHint" class="hunkyard-live-target-hint"></div>',
-        (editTargets ? '' : '<textarea class="hunkyard-live-composer-body" aria-label="Live comment" placeholder="Leave a live comment… (Ctrl+Enter to submit, Escape to cancel)" rows="4"></textarea>'),
+        (editTargets ? '' : '<textarea class="hunkyard-live-composer-body" aria-label="Live comment" placeholder="Leave a review comment... (Ctrl+Enter to submit, Escape to cancel)" rows="4"></textarea>'),
         '<label class="hunkyard-live-composer-route"' + (a.route_variant ? '' : ' hidden') + '><input type="checkbox"> Save URL query and fragment ' + (editTargets ? 'for new targets' : 'with feedback') + '</label>',
         '<div class="hunkyard-live-composer-shot" role="status" hidden>Screenshot unavailable</div>',
         '<div class="hunkyard-live-composer-thread" hidden>',

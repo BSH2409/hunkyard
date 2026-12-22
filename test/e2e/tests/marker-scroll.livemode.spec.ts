@@ -143,7 +143,7 @@ test.describe('live-mode markers — Comment mode', () => {
     await clearAllLivePins(request);
   });
 
-  test('in Comment mode a marker is dimmed and a click on it picks the element underneath', async ({ page }) => {
+  test('in Comment mode a marker is hollow and a click on it picks the element underneath', async ({ page }) => {
     await openPinComposer(page, '#primary-btn');
     await page.locator('.hunkyard-live-composer-body').fill('under the marker');
     await page.locator('.hunkyard-live-composer-save').click();
@@ -153,7 +153,7 @@ test.describe('live-mode markers — Comment mode', () => {
     await expect(marker).toBeVisible();
     await enterPinMode(page);
     await expect(marker).toHaveCSS('pointer-events', 'none');
-    await expect(marker).toHaveCSS('opacity', '0.45');
+    await expect(marker).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     const box = (await marker.boundingBox())!;
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await expect(page.locator('.hunkyard-live-composer')).toBeVisible();

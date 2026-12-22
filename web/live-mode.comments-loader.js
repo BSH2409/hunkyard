@@ -98,7 +98,7 @@
       state.comments.forEach(function (c) {
         var old = previous[c.id];
         if (!old) return;
-        ['_replyOpen', '_replyDraft', '_editOpen', '_editDraft'].forEach(function (key) {
+        ['_replyOpen', '_replyDraft', '_editOpen', '_editDraft', '_replyEdits'].forEach(function (key) {
           if (old[key] !== undefined) c[key] = old[key];
         });
       });

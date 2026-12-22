@@ -221,14 +221,12 @@
   --hunkyard-live-marker-fg:             #ffffff;
   --hunkyard-live-marker-border:         rgba(255,255,255,0.18);
   --hunkyard-live-marker-shadow:         0 1px 3px rgba(0,0,0,0.5);
-  --hunkyard-live-marker-focus-ring:     #fbbf24;
   --hunkyard-live-reanchor-active-outline: #f59e0b;
 
   /* ---- Phase E: drift-this-round, focus, tooltip, marker flash, menu hl ---- */
   --hunkyard-live-tooltip-bg:             #1c1f29;
   --hunkyard-live-tooltip-fg:             #e6e8ef;
   --hunkyard-live-tooltip-border:         #2f3342;
-  --hunkyard-live-marker-flash-bg:        rgba(245, 158, 11, 0.7);
   --hunkyard-live-menu-highlight-bg:      rgba(59, 130, 246, 0.18);
   --hunkyard-live-menu-highlight-fg:      #e6e8ef;
 
@@ -418,14 +416,12 @@
     --hunkyard-live-marker-fg:             #ffffff;
     --hunkyard-live-marker-border:         rgba(0,0,0,0.15);
     --hunkyard-live-marker-shadow:         0 1px 2px rgba(0,0,0,0.25);
-    --hunkyard-live-marker-focus-ring:     #b45309;
     --hunkyard-live-reanchor-active-outline: #d97706;
 
     /* ---- Phase E ---- */
     --hunkyard-live-tooltip-bg:             #1a1d23;
     --hunkyard-live-tooltip-fg:             #ffffff;
     --hunkyard-live-tooltip-border:         rgba(0,0,0,0.15);
-    --hunkyard-live-marker-flash-bg:        rgba(217, 119, 6, 0.6);
     --hunkyard-live-menu-highlight-bg:      #e0e7ff;
     --hunkyard-live-menu-highlight-fg:      #1a1d23;
 
@@ -618,14 +614,12 @@
   --hunkyard-live-marker-fg:             #ffffff;
   --hunkyard-live-marker-border:         rgba(255,255,255,0.18);
   --hunkyard-live-marker-shadow:         0 1px 3px rgba(0,0,0,0.5);
-  --hunkyard-live-marker-focus-ring:     #fbbf24;
   --hunkyard-live-reanchor-active-outline: #f59e0b;
 
   /* ---- Phase E ---- */
   --hunkyard-live-tooltip-bg:             #1c1f29;
   --hunkyard-live-tooltip-fg:             #e6e8ef;
   --hunkyard-live-tooltip-border:         #2f3342;
-  --hunkyard-live-marker-flash-bg:        rgba(245, 158, 11, 0.7);
   --hunkyard-live-menu-highlight-bg:      rgba(59, 130, 246, 0.18);
   --hunkyard-live-menu-highlight-fg:      #e6e8ef;
 
@@ -816,14 +810,12 @@
   --hunkyard-live-marker-fg:             #ffffff;
   --hunkyard-live-marker-border:         rgba(0,0,0,0.15);
   --hunkyard-live-marker-shadow:         0 1px 2px rgba(0,0,0,0.25);
-  --hunkyard-live-marker-focus-ring:     #b45309;
   --hunkyard-live-reanchor-active-outline: #d97706;
 
   /* ---- Phase E ---- */
   --hunkyard-live-tooltip-bg:             #1a1d23;
   --hunkyard-live-tooltip-fg:             #ffffff;
   --hunkyard-live-tooltip-border:         rgba(0,0,0,0.15);
-  --hunkyard-live-marker-flash-bg:        rgba(217, 119, 6, 0.6);
   --hunkyard-live-menu-highlight-bg:      #e0e7ff;
   --hunkyard-live-menu-highlight-fg:      #1a1d23;
 

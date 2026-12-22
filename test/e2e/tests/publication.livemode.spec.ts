@@ -59,7 +59,7 @@ test('Finish Review returns to a reply edit and allows publication after cancel'
   });
   await expect(reply).toBeOK();
   await waitForAgentReady(page);
-  const replyRow = page.locator('#commentsPanelBody [data-reply-id]').filter({ hasText: 'Saved reply' }).first();
+  const replyRow = page.locator('#commentsPanelBody [data-reply-id]').first();
   await replyRow.locator('.hunkyard-live-reply-edit').dispatchEvent('click');
   const draft = page.locator('.hunkyard-live-reply-edit-textarea');
   await draft.fill('Unsaved reply edit.');

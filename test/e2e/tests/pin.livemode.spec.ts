@@ -169,9 +169,37 @@ test.describe('live-mode reply edit / delete — parity with code-review', () =>
     const editTa = page.locator('textarea.hunkyard-live-reply-edit-textarea');
     await expect(editTa).toBeVisible();
     await editTa.fill('Edited reply body');
-    await page.locator('#commentsPanelBody .hunkyard-live-comment-replies .hunkyard-live-comment-reply button', { hasText: 'Save' }).click();
+    await page.locator('#commentsPanelBody .hunkyard-live-comment-replies .hunkyard-live-comment-reply button', { hasText: 'Update Reply' }).click();
     // After refresh, the new body is rendered.
     await expect(page.locator('#commentsPanelBody .reply-body').filter({ hasText: 'Edited reply body' })).toBeVisible();
+  });
+
+  test('Reply posts the composer text while an older reply is being edited', async ({ page }) => {
+    await seedPinWithReply(page, 'Older reply');
+    const row = page.locator('#commentsPanelBody .hunkyard-live-comment-row').first();
+    await row.getByRole('button', { name: 'Reply to comment' }).click();
+    const composer = row.locator('.hunkyard-live-reply-composer');
+    await composer.locator('textarea').fill('Newer reply');
+    await row.locator('.hunkyard-live-reply-edit').dispatchEvent('click');
+    const editor = row.locator('textarea.hunkyard-live-reply-edit-textarea');
+    await editor.fill('Older reply, still being edited');
+    await composer.getByRole('button', { name: 'Reply', exact: true }).click();
+
+    await expect(composer).toHaveCount(0);
+    await expect(row.locator('.reply-body')).toHaveText(['Newer reply']);
+    await expect(editor).toHaveValue('Older reply, still being edited');
+  });
+
+  test('opening the reply composer keeps an unsaved reply edit', async ({ page }) => {
+    await seedPinWithReply(page, 'Older reply');
+    const row = page.locator('#commentsPanelBody .hunkyard-live-comment-row').first();
+    await row.locator('.hunkyard-live-reply-edit').dispatchEvent('click');
+    const editor = row.locator('textarea.hunkyard-live-reply-edit-textarea');
+    await editor.fill('Older reply, still being edited');
+    await row.getByRole('button', { name: 'Reply to comment' }).click();
+
+    await expect(row.locator('.hunkyard-live-reply-composer textarea')).toBeFocused();
+    await expect(editor).toHaveValue('Older reply, still being edited');
   });
 
   test('clicking the reply Delete button removes the reply', async ({ page }) => {

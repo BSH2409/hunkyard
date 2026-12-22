@@ -208,16 +208,15 @@ test('applyRects hides a marker whose element is scrolled out of view inside its
   assert.equal(shown.el.style.transform, 'translate(10px, 100px)');
 });
 
-test('in Comment (pin) mode markers are dimmed and let the pointer through to the page', () => {
+test('in Comment (pin) mode markers let the pointer through to the page', () => {
   const a = { el: { style: {} } };
   const b = { el: { style: {} } };
   const markers = new Map([['a', a], ['b', b]]);
   overlay.setMarkersPassThrough(markers, true);
   assert.equal(a.el.style.pointerEvents, 'none');
-  assert.equal(b.el.style.opacity, '0.45');
+  assert.equal(b.el.style.pointerEvents, 'none');
   overlay.setMarkersPassThrough(markers, false);
   assert.equal(a.el.style.pointerEvents, 'auto', 'back to clickable for deep-links');
-  assert.equal(b.el.style.opacity, '');
 });
 
 test('applyRects hides a marker whose element is covered by something on top of it', () => {

@@ -49,34 +49,45 @@
 #liveViewportToggle > [hidden] { display: none; }
 #liveViewportToggle .toggle-btn { font-weight: 500; }
 
-.hunkyard-live-tool-dialog {
-  box-sizing: border-box;
-  width: min(340px, calc(100vw - 32px));
+/* Cards fill the panel width, so an outset ring would be clipped. */
+.hunkyard-mode-live .comment-card:focus-visible { outline-offset: -2px; }
+
+.hunkyard-live-source-dialog,
+.hunkyard-live-comparison {
   max-height: calc(100dvh - 32px);
   margin: auto;
-  padding: 18px;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--hunkyard-border);
-  border-radius: var(--hunkyard-r-md);
+  border-radius: var(--hunkyard-r-xl);
   background: var(--hunkyard-editor-bg);
   color: var(--hunkyard-editor-fg);
 }
-
-.hunkyard-live-tool-dialog::backdrop { background: var(--hunkyard-overlay-bg); }
-.hunkyard-live-tool-dialog h2 { margin: 0 0 16px; font-size: 16px; }
-
 .hunkyard-live-source-dialog { width: min(760px, calc(100vw - 32px)); }
-.hunkyard-live-source-dialog header {
+.hunkyard-live-comparison { width: min(1050px, calc(100vw - 32px)); }
+.hunkyard-live-source-dialog::backdrop,
+.hunkyard-live-comparison::backdrop { background: var(--hunkyard-overlay-bg); }
+.hunkyard-live-source-dialog header,
+.hunkyard-live-comparison header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--hunkyard-border);
+  background: var(--hunkyard-editor-bg);
 }
-.hunkyard-live-source-dialog h2 { margin: 0; }
-.hunkyard-live-source-dialog p { overflow-wrap: anywhere; }
+.hunkyard-live-source-dialog h2,
+.hunkyard-live-comparison h2 { margin: 0; font-size: 16px; }
+.hunkyard-live-source-dialog p { margin: 12px 16px; font-size: 13px; overflow-wrap: anywhere; }
 .hunkyard-live-source-dialog ol {
   position: relative;
   max-height: min(55dvh, 420px);
-  margin: 0;
+  margin: 0 16px 16px;
   padding: 8px 12px 8px 5ch;
   overflow: auto;
   background: var(--hunkyard-editor-code-bg);
@@ -119,14 +130,7 @@
   font: inherit;
 }
 .hunkyard-live-viewport-width input::-webkit-inner-spin-button { appearance: none; }
-.hunkyard-live-viewport-width input:focus-visible { outline: 2px solid var(--hunkyard-brand); }
-
-.hunkyard-live-tool-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 16px;
-}
+.hunkyard-live-viewport-width input[aria-invalid="true"] { outline: 2px solid var(--hunkyard-red); }
 
 .comments-panel-header-row1:has(.hunkyard-live-step-control:not([hidden])) {
   flex-wrap: wrap;
@@ -270,19 +274,7 @@
 .hunkyard-mode-live .main-layout:has(.comments-panel-hidden) #commentsPanelResizer {
   display: none !important;
 }
-.hunkyard-mode-live .comments-panel-count-badge {
-  background: var(--hunkyard-brand-subtle);
-  color: var(--hunkyard-brand);
-  border: 1px solid var(--hunkyard-border);
-  font-weight: 600;
-}
-.hunkyard-mode-live .comments-panel-expand-all {
-  padding: 4px 8px;
-  border: 1px solid var(--hunkyard-border);
-  border-radius: var(--hunkyard-r-sm);
-  background: var(--hunkyard-editor-bg-elevated);
-  text-decoration: none;
-}
+.hunkyard-mode-live .comments-panel-file-name { cursor: default; }
 /* Hide the prev/next nav arrows in live mode — live pins don't have
    the same in-document navigation flow. Keep only the count toggle. */
 .hunkyard-mode-live #commentNavGroup #commentNavPrev,
@@ -337,6 +329,9 @@ html[data-theme="light"] .hunkyard-mode-live {
 }
 
 .hunkyard-live-context {
+  position: sticky;
+  left: 0;
+  z-index: 3;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -399,29 +394,11 @@ html[data-theme="light"] .hunkyard-mode-live {
   padding: 0 4px;
   border: 1px solid currentColor;
   border-radius: var(--hunkyard-r-sm);
-  font: inherit;
-  font-weight: 700;
-  line-height: 1.4;
+  font: 11px/1.4 var(--hunkyard-font-mono);
   opacity: 0.85;
 }
 [data-live-shortcut] kbd { margin-inline-start: 4px; }
-.hunkyard-live-context-dismiss {
-  appearance: none;
-  flex: 0 0 auto;
-  margin-left: auto;
-  padding: 2px 8px;
-  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
-  border-radius: var(--hunkyard-r-sm);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.hunkyard-live-context-dismiss:hover {
-  background: color-mix(in srgb, currentColor 8%, transparent);
-}
+.hunkyard-live-context-dismiss { margin-left: auto; }
 
 /* Navbar connection chip — connecting / unavailable only (ready is silent). */
 .hunkyard-live-conn-status {
@@ -522,12 +499,6 @@ html[data-theme="light"] .hunkyard-mode-live {
   background: var(--hunkyard-brand);
 }
 
-/* Breadcrumb chip (header-chip) — colour comes from existing pill tokens. */
-.hunkyard-mode-live #liveRouteName {
-  font-family: var(--hunkyard-font-mono);
-  font-size: 12px;
-}
-
 /* Drift tray heading colour reserved for Phase D — use --hunkyard-yellow. */
 
 /* a11y: visually hidden live region. */
@@ -549,6 +520,7 @@ html[data-theme="light"] .hunkyard-mode-live {
   border: 1px dashed var(--hunkyard-red);
   color: var(--hunkyard-fg-primary);
   padding: 16px;
+  font-size: 13px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -556,47 +528,35 @@ html[data-theme="light"] .hunkyard-mode-live {
   gap: 12px;
   border-radius: var(--hunkyard-r-md);
 }
-.hunkyard-live-iframe-error button {
-  appearance: none;
-  background: var(--hunkyard-brand-cta);
-  color: var(--hunkyard-fg-on-brand);
-  border: 0;
-  padding: 6px 14px;
-  border-radius: var(--hunkyard-r-sm);
-  cursor: pointer;
-}
-
 /* Cross-origin redirect notice. */
 .hunkyard-live-redirect-notice {
   position: absolute;
+  inset-inline: 12px;
   bottom: 12px;
-  left: 50%;
-  transform: translateX(-50%);
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin-inline: auto;
   background: var(--hunkyard-bg-card);
   color: var(--hunkyard-fg-primary);
-  border: 1px solid var(--hunkyard-border, var(--hunkyard-pill-border));
+  border: 1px solid var(--hunkyard-border);
   padding: 8px 12px;
-  border-radius: var(--hunkyard-r-md);
+  border-radius: var(--hunkyard-r-lg);
   box-shadow: var(--hunkyard-shadow);
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  font-size: 12px;
+  font-size: 13px;
 }
 .hunkyard-live-redirect-notice code {
+  max-width: 100%;
+  max-height: 3lh;
+  overflow: auto;
+  overflow-wrap: anywhere;
   font-family: var(--hunkyard-font-mono);
   background: var(--hunkyard-editor-code-bg);
   padding: 0 4px;
   border-radius: var(--hunkyard-r-sm);
-}
-.hunkyard-live-redirect-notice button {
-  appearance: none;
-  background: transparent;
-  color: var(--hunkyard-brand);
-  border: 1px solid var(--hunkyard-pill-border);
-  padding: 2px 8px;
-  border-radius: var(--hunkyard-r-sm);
-  cursor: pointer;
 }
 
 /* Comment-card live-route hint (R5): re-uses .comment-card chrome. */
@@ -650,6 +610,20 @@ html[data-theme="light"] .hunkyard-mode-live {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+button.hunkyard-live-composer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  border: 0;
+  cursor: pointer;
+}
+.hunkyard-live-composer-chip span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hunkyard-live-composer-chip svg { flex: none; width: 12px; height: 12px; }
 .hunkyard-live-draft-targets,
 .hunkyard-live-thread-targets {
   display: flex;
@@ -763,6 +737,8 @@ html[data-theme="light"] .hunkyard-mode-live {
   box-shadow: var(--hunkyard-popover-shadow);
   min-width: 160px;
   padding: 4px 0;
+  font-size: 13px;
+  line-height: 1.4;
   opacity: 0;
   transform: translateY(-2px);
   transition: opacity 0.2s ease, transform 0.2s ease;
@@ -774,7 +750,7 @@ html[data-theme="light"] .hunkyard-mode-live {
   color: inherit;
   font: inherit;
   text-align: left;
-  padding: 4px 10px;
+  padding: 6px 12px;
   cursor: pointer;
 }
 .hunkyard-live-ancestor-menu-item:hover,
@@ -789,26 +765,38 @@ html[data-theme="light"] .hunkyard-mode-live {
 .hunkyard-live-comment-row .comment-actions .resolve-btn--active { color: var(--hunkyard-green); opacity: 1; }
 .hunkyard-live-comment-row .comment-actions button svg { opacity: 1; }
 .hunkyard-live-comment-row .comment-actions .hunkyard-live-compare-btn {
-  padding-inline: 8px;
-  border: 1px solid var(--hunkyard-yellow);
-  border-radius: var(--hunkyard-r-pill);
-  color: color-mix(in srgb, var(--hunkyard-yellow) 84%, black);
+  padding-inline: 7px;
   font-size: 11px;
   white-space: nowrap;
 }
-.hunkyard-live-comment-row .comment-actions .hunkyard-live-compare-btn:hover {
-  background: var(--hunkyard-yellow-bg);
+.hunkyard-live-comment-row .comment-header {
+  gap: 8px;
+  container-type: inline-size;
 }
-.hunkyard-live-card-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 26px;
-  min-height: 26px;
-  padding: 3px;
-  color: var(--hunkyard-editor-fg);
+.hunkyard-live-comment-row .comment-header-left {
+  flex: 1;
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow: hidden;
 }
-.hunkyard-live-card-icon svg { width: 14px; height: 14px; }
+.hunkyard-live-comment-row .comment-header-left > * { flex-shrink: 0; }
+.hunkyard-live-comment-row .comment-header-left > .comment-author-badge {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hunkyard-live-comment-row .comment-actions { flex: none; }
+.hunkyard-live-comment-row.collapsed > :not(.comment-header) { display: none; }
+@container (max-width: 520px) {
+  .hunkyard-live-comment-row .outdated-badge {
+    gap: 0;
+    padding-inline: 4px;
+    font-size: 0;
+  }
+  .hunkyard-live-comment-row .outdated-badge::before { min-height: 12px; }
+}
 
 /* Hide-resolved parity: the base rule in style.css excludes
    .panel-comment-block (because code-review's panel reflects the inline
@@ -823,21 +811,13 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
    class hooks `.hunkyard-live-reply-edit` / `.hunkyard-live-reply-delete` are
    here purely so future event delegation in live-mode.js can target
    them without colliding with code-review's reply edit/delete. */
-/* Reply + edit composers — mirror code-review's expanded `.reply-form`
-   chrome: flush textarea on the comment-card surface, borderless, with a
-   top border separating the actions row. The composer sits inside an
-   existing card, so it should not introduce its own outer border or
-   rounded corners. */
-.hunkyard-live-reply-composer,
-.hunkyard-live-edit-composer {
-  display: block;
-  margin: 8px -8px 0; /* extend to card edges (.hunkyard-live-comment-row has 8px padding) */
-  padding: 0;
+/* Reply, reply edit and comment edit sit flush inside their card. */
+.hunkyard-live-text-form {
   background: var(--hunkyard-editor-comment-bg);
   border-top: 1px solid var(--hunkyard-live-composer-border);
 }
-.hunkyard-live-reply-textarea,
-.hunkyard-live-edit-textarea {
+.comment-reply .hunkyard-live-text-form { margin: 0 -14px -6px; }
+.hunkyard-live-text-form textarea {
   display: block;
   width: 100%;
   min-height: 60px;
@@ -848,21 +828,19 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   font-family: var(--hunkyard-font-body);
   font-size: 14px;
   line-height: 1.6;
-  resize: vertical;
+  resize: none;
+  field-sizing: content;
   outline: none;
 }
-.hunkyard-live-reply-textarea::placeholder,
-.hunkyard-live-edit-textarea::placeholder {
+.hunkyard-live-text-form textarea::placeholder {
   color: var(--hunkyard-editor-fg-muted);
 }
-.hunkyard-live-reply-error,
-.hunkyard-live-edit-error {
+.hunkyard-live-text-form-error {
   padding: 0 14px 6px;
   font-size: 12px;
   color: var(--hunkyard-live-composer-error-fg);
 }
-.hunkyard-live-reply-actions,
-.hunkyard-live-edit-actions {
+.hunkyard-live-text-form-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
@@ -882,10 +860,10 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
 }
 .hunkyard-live-inline-target-editor .hunkyard-live-composer-actions { border-top: 0; }
 .hunkyard-live-comment-row:has(.hunkyard-live-inline-target-editor) .comment-body { display: block; }
-.hunkyard-live-thread-highlight {
-  outline: 2px solid var(--hunkyard-live-marker-focus-ring);
-  outline-offset: 2px;
-  transition: outline-color 200ms;
+.hunkyard-live-thread-highlight > .comment-card,
+.comment-card.hunkyard-live-thread-highlight {
+  border-color: var(--hunkyard-brand);
+  box-shadow: 0 0 0 1px var(--hunkyard-brand);
 }
 
 .hunkyard-live-comparison-frame {
@@ -895,32 +873,6 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   border: 0;
   pointer-events: none;
 }
-.hunkyard-live-comparison {
-  width: min(1050px, calc(100vw - 32px));
-  max-height: calc(100dvh - 32px);
-  margin: auto;
-  padding: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  border: 1px solid var(--hunkyard-border);
-  border-radius: var(--hunkyard-r-md);
-  background: var(--hunkyard-editor-bg);
-  color: var(--hunkyard-editor-fg);
-}
-.hunkyard-live-comparison::backdrop { background: var(--hunkyard-overlay-bg); }
-.hunkyard-live-comparison header {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--hunkyard-border);
-  background: var(--hunkyard-editor-bg);
-}
-.hunkyard-live-comparison h2 { margin: 0; font-size: 16px; }
 .hunkyard-live-comparison-target,
 .hunkyard-live-comparison-toggle { margin: 12px 16px 0; }
 .hunkyard-live-comparison-retain { display: none; }
@@ -947,12 +899,6 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   border-radius: var(--hunkyard-r-sm);
 }
 .hunkyard-live-comparison-toggle { display: none; }
-.hunkyard-live-comparison-toggle button { transition: none; }
-.hunkyard-live-comparison-toggle [aria-pressed="true"] {
-  border-color: var(--hunkyard-brand);
-  background: var(--hunkyard-editor-code-bg);
-  font-weight: 600;
-}
 .hunkyard-live-comparison-images { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 16px; }
 .hunkyard-live-comparison figure { min-width: 0; margin: 0; }
 .hunkyard-live-area-evidence { padding: 16px; }
@@ -1000,7 +946,7 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
 .hunkyard-live-comparison p { margin: 0; padding: 12px; background: var(--hunkyard-editor-code-bg); font-size: 13px; }
 
 @media (max-width: 650px) {
-  .hunkyard-live-comparison-toggle { display: flex; gap: 6px; }
+  .hunkyard-live-comparison-toggle { display: inline-flex; }
   .hunkyard-live-comparison button,
   .hunkyard-live-comparison select { min-height: 44px; }
   .hunkyard-live-comparison-images { grid-template-columns: minmax(0, 1fr); }
@@ -1019,16 +965,6 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
 }
 .hunkyard-live-skip-link:focus {
   left: 8px;
-}
-
-/* ---- Phase E: marker flash animation ---- */
-.hunkyard-live-marker--flash {
-  animation: hunkyard-live-marker-flash 1.5s ease-out;
-}
-@keyframes hunkyard-live-marker-flash {
-  0%   { box-shadow: 0 0 0 0 var(--hunkyard-live-marker-flash-bg); }
-  70%  { box-shadow: 0 0 0 14px transparent; }
-  100% { box-shadow: 0 0 0 0 transparent; }
 }
 
 /* ---- Phase E: round-counter tooltip ---- */
@@ -1064,11 +1000,25 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   .comments-panel:has(.hunkyard-live-composer-host[data-active]) .hunkyard-live-list-actions,
   .comments-panel:has(.hunkyard-live-composer-thread:not(.hunkyard-live-draft-links):not([hidden])) .comments-panel-header-row2 { display: none; }
   .hunkyard-mode-live .comments-panel-header-row1 { padding-block: 4px; }
+  .hunkyard-mode-live .comments-panel-header-row2 { padding-block: 0 4px; }
+  .hunkyard-live-thread-tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 8px 4px 16px;
+  }
+  .hunkyard-live-thread-tools .hunkyard-live-thread-search { flex: 1; min-width: 0; padding: 0; }
+  .hunkyard-live-thread-tools .hunkyard-live-list-actions { gap: 4px; padding: 0; }
   .hunkyard-mode-live .comments-panel-close { min-width: 44px; min-height: 44px; }
   .hunkyard-live-comment-row .comment-header { flex-wrap: wrap; gap: 4px 8px; }
-  .hunkyard-live-comment-row .comment-actions {
+  .hunkyard-live-comment-row .comment-header-left {
+    flex-basis: 100%;
     flex-wrap: wrap;
-    margin-inline-start: auto;
+  }
+  .hunkyard-live-comment-row .comment-actions {
+    flex: 1;
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
   .hunkyard-live-comment-row .comment-actions button {
     min-width: 44px;
@@ -1109,7 +1059,6 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   .hunkyard-live-add-target,
   .hunkyard-live-target-chip { min-height: 44px; }
   .hunkyard-live-reanchor-btn,
-  .hunkyard-live-card-icon,
   .hunkyard-live-compare-btn,
   #liveDraftPickCancel,
   #liveReanchorCancel { min-height: 44px; }
@@ -1126,6 +1075,7 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
     flex-shrink: 0;
     overflow-y: auto;
   }
+  .hunkyard-mode-live .comments-panel:has(.hunkyard-live-composer-host[data-active]) { height: 60%; }
   .hunkyard-mode-live .main-layout { --hunkyard-live-panel-resizer-width: 0px; }
   .hunkyard-live-comments-edge:has(#commentCount[aria-expanded="false"]) { flex-basis: 44px; }
   .hunkyard-live-comments-edge #commentCount {
@@ -1137,7 +1087,8 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
     min-height: 44px;
     margin-inline: auto;
     padding-inline: 8px;
-    border-radius: var(--hunkyard-r-md) var(--hunkyard-r-md) 0 0;
+    border: 0;
+    background: none;
   }
   .hunkyard-live-comments-edge #commentCount svg { transform: rotate(180deg); }
   .hunkyard-live-comments-edge #commentCount[aria-expanded="true"] svg { transform: none; }
@@ -1165,28 +1116,34 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   .hunkyard-mode-live #commentsPanelResizer { display: none !important; }
 }
 
+/* A long route or preview file name gives way before the toolbar does. */
+.hunkyard-mode-live .header { gap: 12px; }
+.hunkyard-mode-live .header-left { flex: 1; min-width: 0; }
+.hunkyard-mode-live .header-right { flex: none; }
+.hunkyard-mode-live .header-title { flex: none; }
+.hunkyard-mode-live #liveRouteChip { max-width: 40ch; }
+.hunkyard-mode-live #liveRouteName {
+  overflow: hidden;
+  font-family: var(--hunkyard-font-mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
 @media (max-width: 900px) {
+  /* Row one is the title, inbox, settings and the primary action; the ::after
+     break sends the frame controls below it. */
   .hunkyard-mode-live .header {
     flex-wrap: wrap;
     gap: 6px;
   }
-  .hunkyard-mode-live .header-left {
-    flex: 1 1 100%;
-    min-width: 0;
+  .hunkyard-mode-live .header-right { display: contents; }
+  .hunkyard-mode-live .header::after {
+    content: '';
+    order: 1;
+    flex-basis: 100%;
+    margin-block-end: -6px;
   }
-  .hunkyard-mode-live #liveRouteChip {
-    max-width: 65%;
-    overflow: hidden;
-  }
-  .hunkyard-mode-live #liveRouteName {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .hunkyard-mode-live .header-right {
-    flex: 1 1 100%;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
+  .hunkyard-mode-live :is(#liveViewportToggle, #liveModeToggle, #liveConnStatus, .hunkyard-live-step-control) { order: 2; }
   .hunkyard-mode-live #liveViewportToggle,
   .hunkyard-mode-live #liveModeToggle { display: inline-flex !important; }
   #liveViewportToggle .toggle-btn {
@@ -1194,24 +1151,37 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
     padding-inline: 8px;
   }
   .hunkyard-live-viewport-width input { min-height: 30px; font-size: 16px; }
-  .hunkyard-live-tool-actions .btn,
-  .hunkyard-live-source-dialog .btn { min-height: 44px; }
+  .hunkyard-live-step-label,
+  .hunkyard-mode-live .hunkyard-live-step-control kbd { display: none; }
   .hunkyard-live-source-dialog code { white-space: pre-wrap; overflow-wrap: anywhere; }
   .hunkyard-live-draft-steps .btn { min-height: 44px; }
 }
 
 @media (max-width: 420px) {
-  .hunkyard-mode-live .header { padding-block: 5px; }
-  .hunkyard-mode-live .header-left {
-    flex: 0 1 auto;
-    max-width: 38%;
+  .hunkyard-mode-live .header {
+    row-gap: 4px;
+    padding: 5px 12px;
   }
-  .hunkyard-mode-live .header-right { display: contents; }
-  .hunkyard-mode-live #finishBtn { margin-inline-start: auto; }
+  .hunkyard-mode-live .header::after { margin-block-end: -4px; }
+  .hunkyard-live-context { padding-inline: 10px; }
+  .hunkyard-mode-live #finishBtn {
+    order: 2;
+    margin-inline-start: auto;
+  }
   .hunkyard-mode-live #liveModeToggle .toggle-btn {
     min-width: 44px;
     padding-inline: 7px;
   }
-  .hunkyard-mode-live #liveModeToggle kbd,
-  .hunkyard-mode-live .hunkyard-live-step-control kbd { display: none; }
+  .hunkyard-mode-live #liveModeToggle kbd { display: none; }
+}
+
+@media (pointer: coarse) {
+  .hunkyard-live-comment-row .comment-collapse-btn {
+    justify-content: center;
+    min-width: 24px;
+    min-height: 24px;
+  }
+  .hunkyard-live-context .btn,
+  .hunkyard-live-thread-filters label { min-height: 44px; }
+  .hunkyard-live-unread-controls kbd { display: none; }
 }
