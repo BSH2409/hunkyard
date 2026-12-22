@@ -406,10 +406,10 @@ hunkyard preferences maintain --due --proposal /path/to/proposal.json --json
 Without a proposal, maintenance returns a digest-bound batch for the host to review. Automatic maintenance hands that batch to a model CLI you choose in `~/.hunkyard.config.json` (global config only):
 
 ```json
-{"preferences_maintenance": {"host": "claude", "model": "claude-opus-5-5", "effort": "high"}}
+{"preferences_maintenance": {"host": "claude", "model": "claude-opus-5-6", "effort": "high"}}
 ```
 
-`host` is `claude` or `codex`; `model` and `effort` default to `claude-opus-5-5`/`high` for Claude and `gpt-6.1-sol`/`high` for Codex. When it is set, the hourly cron job and session start run `hunkyard preferences maintain --auto` whenever observations are pending and today's maintenance has not succeeded, or auto polish is on and due. A rejected proposal is retried once with the validation error; every outcome is recorded and shown at session start, in `doctor`, and in the status line.
+`host` is `claude` or `codex`; `model` and `effort` default to `claude-opus-5-6`/`high` for Claude and `gpt-6.1-sol`/`high` for Codex. When it is set, the hourly cron job and session start run `hunkyard preferences maintain --auto` whenever observations are pending and today's maintenance has not succeeded, or auto polish is on and due. A rejected proposal is retried once with the validation error; every outcome is recorded and shown at session start, in `doctor`, and in the status line.
 
 Every unattended job runs through one ordered table (`internal/preferences/auto_jobs.go`): maintenance, then auto polish and grading, which run only when maintenance finished cleanly or skipped its run for want of a network, then the intent-model job of a development build, which needs no maintenance host. The session-start hook and the cron line start a run when any job is due, each job checks for itself whether it has work, and `maintain --auto --job maintenance|polish|intent-model` runs one job alone now, its report as the top level.
 
@@ -522,15 +522,15 @@ The mouse is on by default. A click does what the key it stands for does: click 
 The Yard runs the CLI, model and effort set by `preferences_adviser` in `~/.hunkyard.config.json` (global config only, so a repository cannot choose which model runs or at what cost). Automatic maintenance keeps its own `preferences_maintenance` setting.
 
 ```json
-{"preferences_adviser": {"host": "claude", "model": "claude-sonnet-5-5", "effort": "medium", "polish": {"model": "claude-opus-5-5", "effort": "high"}}}
+{"preferences_adviser": {"host": "claude", "model": "claude-sonnet-5-6", "effort": "medium", "polish": {"model": "claude-opus-5-6", "effort": "high"}}}
 ```
 
 Every part is optional. Without `host` the Yard uses the first of `claude` and `codex` installed; a host that is set but not installed is an error rather than a switch to the other CLI. A model or effort left out takes its job's default for that host:
 
 | Job | Claude | Codex |
 | --- | --- | --- |
-| Auto resolve: one small decision per item, while you watch | `claude-sonnet-5-5`, `medium` | `gpt-6.2-sol`, `medium` |
-| Polish: reviews a whole scope's rules | `claude-opus-5-5`, `high` | `gpt-6.2-sol`, `high` |
+| Auto resolve: one small decision per item, while you watch | `claude-sonnet-5-6`, `medium` | `gpt-6.2-sol`, `medium` |
+| Polish: reviews a whole scope's rules | `claude-opus-5-6`, `high` | `gpt-6.2-sol`, `high` |
 
 `M` (or **AI and model** in the actions menu) chooses from inside the Yard. The first step, **Use for**, says which jobs the choice is for: **Auto resolve and Polish** (selected first), **Auto resolve only** or **Polish only**. Then come the AI (one not installed is dimmed and cannot be chosen), the model (the known models, **Other…** for any model id of letters, digits, `.`, `-`, `_` and `:`) and the effort (`low`, `medium` or `high`). Each step opens on what the chosen job runs now; for both jobs, on what auto resolve runs. A model or effort that is the job's default is marked `default`; for both jobs, where the two defaults differ, each is marked `default for auto resolve` or `default for polish`. Both jobs share one AI, so **Polish only** skips the AI step and its title names the AI Polish runs on.
 
@@ -733,7 +733,7 @@ links and email addresses are replaced. Telemetry never carries the text.
 
 Once a day an unattended job runs beside maintenance and polish. It labels
 each new prompt with its own host's model family, the model auto resolve
-uses by default: Claude prompts with `claude -p` (Sonnet 5.5, no tools,
+uses by default: Claude prompts with `claude -p` (Sonnet 5.6, no tools,
 signed in through your user settings as maintenance is) and Codex prompts
 with `codex exec` (`gpt-6.2-sol`, read-only sandbox). Each call runs from
 an empty folder, Hunkyard's own hooks stand aside, and a run makes at

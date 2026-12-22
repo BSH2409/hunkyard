@@ -49,7 +49,7 @@ func TestAutomaticMaintenanceAppliesValidProposal(t *testing.T) {
 		t.Fatal("pending work not consumed")
 	}
 	run := s.lastMaintenanceRun()
-	if run.Outcome != "success" || run.Model != "claude-opus-5-5" || run.Effort != "high" {
+	if run.Outcome != "success" || run.Model != "claude-opus-5-6" || run.Effort != "high" {
 		t.Fatalf("run not recorded: %+v", run)
 	}
 }
@@ -127,7 +127,7 @@ func TestAutomaticMaintenanceNoWork(t *testing.T) {
 
 func TestMaintenanceArgv(t *testing.T) {
 	claude := maintenanceArgv(config.PreferencesMaintenance{Host: "claude"}.Resolved())
-	if strings.Join(claude, " ") != "claude -p --model claude-opus-5-5 --effort high --output-format text" {
+	if strings.Join(claude, " ") != "claude -p --model claude-opus-5-6 --effort high --output-format text" {
 		t.Fatalf("claude argv %v", claude)
 	}
 	codex := maintenanceArgv(config.PreferencesMaintenance{Host: "codex"}.Resolved())

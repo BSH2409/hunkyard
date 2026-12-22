@@ -32,7 +32,7 @@ func TestResolveAdviser(t *testing.T) {
 		want       Adviser
 		wantErr    string
 	}{
-		{name: "unset with claude", onPath: []string{"claude", "codex"}, want: Adviser{"claude", "claude-sonnet-5-5", "medium"}},
+		{name: "unset with claude", onPath: []string{"claude", "codex"}, want: Adviser{"claude", "claude-sonnet-5-6", "medium"}},
 		{name: "unset with only codex", onPath: []string{"codex"}, want: Adviser{"codex", "gpt-6.2-sol", "medium"}},
 		{name: "unset with neither", wantErr: noAdviserSentence},
 		{name: "configured claude", configured: config.PreferencesAdviser{Host: "claude", Model: "claude-haiku-5-5", Effort: "low"}, onPath: []string{"claude"}, want: Adviser{"claude", "claude-haiku-5-5", "low"}},
@@ -42,7 +42,7 @@ func TestResolveAdviser(t *testing.T) {
 		{name: "only an effort", configured: config.PreferencesAdviser{Effort: "high"}, onPath: []string{"codex"}, want: Adviser{"codex", "gpt-6.2-sol", "high"}},
 		{name: "only a model", configured: config.PreferencesAdviser{Host: "claude", Model: "claude-next"}, onPath: []string{"claude"}, want: Adviser{"claude", "claude-next", "medium"}},
 		{name: "unsupported host falls back to PATH", configured: config.PreferencesAdviser{Host: "gemini"}, onPath: []string{"codex"}, want: Adviser{"codex", "gpt-6.2-sol", "medium"}},
-		{name: "polish defaults", job: config.AdviserPolish, onPath: []string{"claude"}, want: Adviser{"claude", "claude-opus-5-5", "high"}},
+		{name: "polish defaults", job: config.AdviserPolish, onPath: []string{"claude"}, want: Adviser{"claude", "claude-opus-5-6", "high"}},
 		{
 			name: "polish follows the host, not the resolve model", job: config.AdviserPolish,
 			configured: config.PreferencesAdviser{Host: "codex", Model: "gpt-6.1-sol", Effort: "low"}, onPath: []string{"claude", "codex"}, want: Adviser{"codex", "gpt-6.2-sol", "high"},
@@ -74,7 +74,7 @@ func TestResolveAdviser(t *testing.T) {
 			}
 		})
 	}
-	if label := (Adviser{"claude", "claude-sonnet-5-5", "medium"}).Label(); label != "claude · claude-sonnet-5-5 · medium" {
+	if label := (Adviser{"claude", "claude-sonnet-5-6", "medium"}).Label(); label != "claude · claude-sonnet-5-6 · medium" {
 		t.Errorf("label = %q", label)
 	}
 }

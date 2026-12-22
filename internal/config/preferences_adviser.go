@@ -44,15 +44,15 @@ var (
 	// AdviserModels are the models the Yard's picker offers for each host;
 	// the setting may name any other model id.
 	AdviserModels = map[string][]string{
-		"claude": {"claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"},
+		"claude": {"claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6", "claude-fable-5-2"},
 		"codex":  {"gpt-6.2-sol", "gpt-6.1-sol"},
 	}
 	// AdviserEfforts are the efforts the setting accepts.
 	AdviserEfforts = []string{"low", "medium", "high"}
 
 	adviserDefaults = map[AdviserJob]map[string]AdviserModel{
-		AdviserResolve: {"claude": {"claude-sonnet-5-5", "medium"}, "codex": {"gpt-6.2-sol", "medium"}},
-		AdviserPolish:  {"claude": {"claude-opus-5-5", "high"}, "codex": {"gpt-6.2-sol", "high"}},
+		AdviserResolve: {"claude": {"claude-sonnet-5-6", "medium"}, "codex": {"gpt-6.2-sol", "medium"}},
+		AdviserPolish:  {"claude": {"claude-opus-5-6", "high"}, "codex": {"gpt-6.2-sol", "high"}},
 	}
 )
 

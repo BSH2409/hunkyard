@@ -58,7 +58,7 @@ type AdviceEvent struct {
 // Adviser names the CLI that will run.
 type Adviser struct{ Host, Model, Effort string }
 
-// Label is e.g. "claude · claude-sonnet-5-5 · medium".
+// Label is e.g. "claude · claude-sonnet-5-6 · medium".
 func (a Adviser) Label() string { return a.Host + " · " + a.Model + " · " + a.Effort }
 
 // LoginCommand logs the adviser's CLI in again, in the environment Advise

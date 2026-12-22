@@ -1086,7 +1086,7 @@ func TestPreferencesMaintenanceIsGlobalOnly(t *testing.T) {
 
 func TestPreferencesMaintenanceDefaults(t *testing.T) {
 	tests := []struct{ in, want PreferencesMaintenance }{
-		{PreferencesMaintenance{Host: "claude"}, PreferencesMaintenance{Host: "claude", Model: "claude-opus-5-5", Effort: "high"}},
+		{PreferencesMaintenance{Host: "claude"}, PreferencesMaintenance{Host: "claude", Model: "claude-opus-5-6", Effort: "high"}},
 		{PreferencesMaintenance{Host: "codex"}, PreferencesMaintenance{Host: "codex", Model: "gpt-6.1-sol", Effort: "high"}},
 		{PreferencesMaintenance{Host: "codex", Model: "gpt-6.1-sol", Effort: "medium"}, PreferencesMaintenance{Host: "codex", Model: "gpt-6.1-sol", Effort: "medium"}},
 		{PreferencesMaintenance{}, PreferencesMaintenance{}},

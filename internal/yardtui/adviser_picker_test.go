@@ -13,9 +13,9 @@ import (
 )
 
 var (
-	sonnetMedium = preferences.Adviser{Host: "claude", Model: "claude-sonnet-5-5", Effort: "medium"}
+	sonnetMedium = preferences.Adviser{Host: "claude", Model: "claude-sonnet-5-6", Effort: "medium"}
 	codexDefault = preferences.Adviser{Host: "codex", Model: "gpt-6.2-sol", Effort: "medium"}
-	opusHigh     = preferences.Adviser{Host: "claude", Model: "claude-opus-5-5", Effort: "high"}
+	opusHigh     = preferences.Adviser{Host: "claude", Model: "claude-opus-5-6", Effort: "high"}
 	fableMedium  = preferences.Adviser{Host: "claude", Model: "claude-fable-5-2", Effort: "medium"}
 )
 
@@ -57,9 +57,9 @@ func TestAdviserPickerPreselects(t *testing.T) {
 	}{
 		{name: "both jobs first", model: pickerModel(sonnetMedium, "claude", "codex"), keys: keys("M"), wantStep: stepUse, wantOption: "Auto resolve and Polish"},
 		{name: "both: the current AI", model: pickerModel(sonnetMedium, "claude", "codex"), keys: keys("M enter"), wantStep: stepHost, wantOption: "claude"},
-		{name: "both: auto resolve's model", model: fablePolish, keys: keys("M enter enter"), wantStep: stepModel, wantOption: "claude-sonnet-5-5"},
+		{name: "both: auto resolve's model", model: fablePolish, keys: keys("M enter enter"), wantStep: stepModel, wantOption: "claude-sonnet-5-6"},
 		{name: "both: auto resolve's effort", model: withPolish(pickerModel(opusHigh, "claude"), fableMedium), keys: keys("M enter enter enter"), wantStep: stepEffort, wantOption: "high"},
-		{name: "auto resolve only: its model", model: fablePolish, keys: keys("M down enter enter"), wantStep: stepModel, wantOption: "claude-sonnet-5-5"},
+		{name: "auto resolve only: its model", model: fablePolish, keys: keys("M down enter enter"), wantStep: stepModel, wantOption: "claude-sonnet-5-6"},
 		{name: "auto resolve only: its effort", model: pickerModel(custom, "codex"), keys: keys("M down enter enter enter enter"), wantStep: stepEffort, wantOption: "low", wantInput: "gpt-lab:7"},
 		{name: "polish only skips the AI: its model", model: fablePolish, keys: keys("M end enter"), wantStep: stepModel, wantOption: "claude-fable-5-2"},
 		{name: "polish only: its effort", model: fablePolish, keys: keys("M end enter enter"), wantStep: stepEffort, wantOption: "medium"},
@@ -255,8 +255,8 @@ func TestViewAdviserPicker(t *testing.T) {
 		{
 			name: "both: each job's default in words", model: pickerModel(sonnetMedium, "claude"), keys: keys("M enter enter"),
 			want: []string{
-				"AI and model for auto resolve and Polish · which model?", "  claude-haiku-5-5", "▸ claude-sonnet-5-5  default for auto resolve",
-				"  claude-opus-5-5  default for polish", "  claude-fable-5-2", "  " + otherModel,
+				"AI and model for auto resolve and Polish · which model?", "  claude-haiku-5-5", "▸ claude-sonnet-5-6  default for auto resolve",
+				"  claude-opus-5-6  default for polish", "  claude-fable-5-2", "  " + otherModel,
 			},
 		},
 		{name: "both on codex: one default", model: codex, keys: keys("M enter enter"), want: []string{"▸ gpt-6.2-sol  default", "  gpt-6.1-sol"}, wantNot: []string{"default for"}},
@@ -266,11 +266,11 @@ func TestViewAdviserPicker(t *testing.T) {
 		},
 		{
 			name: "auto resolve only", model: pickerModel(sonnetMedium, "claude"), keys: keys("M down enter enter"),
-			want: []string{"AI and model for auto resolve · which model?", "▸ claude-sonnet-5-5  default"}, wantNot: []string{"default for"},
+			want: []string{"AI and model for auto resolve · which model?", "▸ claude-sonnet-5-6  default"}, wantNot: []string{"default for"},
 		},
 		{
 			name: "polish only names its AI", model: pickerModel(sonnetMedium, "claude"), keys: keys("M end enter"),
-			want: []string{"Model for Polish on claude · which model?", "  claude-sonnet-5-5", "▸ claude-opus-5-5  default"}, wantNot: []string{"default for"},
+			want: []string{"Model for Polish on claude · which model?", "  claude-sonnet-5-6", "▸ claude-opus-5-6  default"}, wantNot: []string{"default for"},
 		},
 		{
 			name: "polish only effort", model: pickerModel(sonnetMedium, "claude"), keys: keys("M end enter enter"),
@@ -290,12 +290,12 @@ func TestViewAdviserPicker(t *testing.T) {
 		{
 			name: "help names both advisers", model: withPolish(pickerModel(sonnetMedium, "claude"), fableMedium), keys: keys("?"),
 			// 60×18 is too short for help's last lines.
-			want: []string{"M model", "auto resolve: claude · claude-sonnet-5-5 · medium", "polish: claude · claude-fable-5-2 · medium"}, sizes: [][2]int{{120, 34}, {80, 24}},
+			want: []string{"M model", "auto resolve: claude · claude-sonnet-5-6 · medium", "polish: claude · claude-fable-5-2 · medium"}, sizes: [][2]int{{120, 34}, {80, 24}},
 		},
 		{name: "help without an adviser", model: pickerModel(preferences.Adviser{}), keys: keys("?"), want: []string{"auto resolve: none", "polish: none", "auto polish: off"}, sizes: [][2]int{{120, 36}, {80, 27}}},
 		{
 			name: "help says when auto polish runs", model: withAutoPolish(pickerModel(sonnetMedium, "claude"), "next in 5h"), keys: keys("?"),
-			want: []string{"polish: claude · claude-opus-5-5 · high", "auto polish: next in 5h"}, sizes: [][2]int{{120, 36}, {80, 27}},
+			want: []string{"polish: claude · claude-opus-5-6 · high", "auto polish: next in 5h"}, sizes: [][2]int{{120, 36}, {80, 27}},
 		},
 		{
 			name: "help suggests auto polish while it is off", model: func() Model {
@@ -446,7 +446,7 @@ func TestLoopPolishesWithThePickersChoice(t *testing.T) {
 			store := &advisingStore{
 				installed: []string{"claude", "codex"},
 				adviser:   sonnetMedium,
-				setting:   config.PreferencesAdviser{Host: "claude", Model: "claude-sonnet-5-5", Effort: "medium"},
+				setting:   config.PreferencesAdviser{Host: "claude", Model: "claude-sonnet-5-6", Effort: "medium"},
 				save:      func(config.AdviserUse, string, string, string) error { return nil },
 				polish: func(_ context.Context, adviser preferences.Adviser, _ preferences.PolishScope, _ func(preferences.AdviceEvent)) (preferences.PolishResult, error) {
 					ran <- adviser

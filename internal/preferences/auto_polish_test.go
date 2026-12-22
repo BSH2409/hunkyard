@@ -161,7 +161,7 @@ func TestAutoPolishAppliesWhatItMayAndLeavesTheRest(t *testing.T) {
 		t.Errorf("polished events %+v", polished)
 	}
 	run := s.lastAutoPolish()
-	if run.Outcome != "success" || run.LastPolishAt != "2026-08-20T09:00:00Z" || run.NextPolishAt != "2026-08-21T09:00:00Z" || run.ChangedSince != run.LastPolishAt || len(run.CarriedScopes) != 0 || run.Adviser != "claude · claude-opus-5-5 · high" {
+	if run.Outcome != "success" || run.LastPolishAt != "2026-08-20T09:00:00Z" || run.NextPolishAt != "2026-08-21T09:00:00Z" || run.ChangedSince != run.LastPolishAt || len(run.CarriedScopes) != 0 || run.Adviser != "claude · claude-opus-5-6 · high" {
 		t.Errorf("run %+v", run)
 	}
 	if !slices.Equal(slices.Sorted(maps.Keys(run.OwnChanges)), slices.Sorted(slices.Values([]string{ids["g1"], ids["m5"], ids["m1"], ids["o3"]}))) {

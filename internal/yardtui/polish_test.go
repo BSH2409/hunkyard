@@ -61,7 +61,7 @@ func withDirective(inventory preferences.Inventory, id, directive string) prefer
 
 // testPolishAdviser is the adviser the fakes polish with, another than the
 // one they auto resolve with.
-const testPolishAdviser = "claude · claude-opus-5-5 · high"
+const testPolishAdviser = "claude · claude-opus-5-6 · high"
 
 // polishModel is a model whose auto resolve and polish advisers are set.
 func polishModel(inventory preferences.Inventory) Model {
@@ -623,7 +623,7 @@ func TestViewPolish(t *testing.T) {
 		want    []string // each visible at every size
 		wantNot []string // none visible at any size
 	}{
-		{"asking", []step{pressing("2 P")}, []string{"Polish rules", "Polish every scope?", "6 rules in 3 scopes", "claude-opus-5-5", "Yes", "No", "y yes"}, []string{"Polishing with"}},
+		{"asking", []step{pressing("2 P")}, []string{"Polish rules", "Polish every scope?", "6 rules in 3 scopes", "claude-opus-5-6", "Yes", "No", "y yes"}, []string{"Polishing with"}},
 		{"thinking", []step{pressing("2 o P"), batchStarted, noting(thinking(239))}, []string{"Polishing with " + testPolishAdviser, "global · 4 rules", "thinking… 239 tokens", "esc stop"}, []string{"call 1 of"}},
 		{"long notes", []step{pressing("2 o P"), batchStarted, noting(notes...)}, []string{"Polishing with", "note line 80 says"}, nil},
 		{"merge proposal", []step{pressing("2 o P"), noting(notes[:3]...), proposing(nil, merge, reword)}, []string{"Polished with " + testPolishAdviser, "· 1 of 2", "PROPOSAL  merge", "keep", "wording", "scope     global", "why       Both rules", "y apply", "e edit first", "n discard", "esc stop"}, []string{"note line", "Polishing with"}},
@@ -746,7 +746,7 @@ func TestLoopStopsThePolish(t *testing.T) {
 }
 
 func TestAdvisingStorePolishAdviser(t *testing.T) {
-	opusHigh := preferences.Adviser{Host: "claude", Model: "claude-opus-5-5", Effort: "high"}
+	opusHigh := preferences.Adviser{Host: "claude", Model: "claude-opus-5-6", Effort: "high"}
 	tests := []struct {
 		name      string
 		installed []string
@@ -825,7 +825,7 @@ func TestLoopPolishesWithThePolishAdviserAfterASwitch(t *testing.T) {
 	store := &advisingStore{
 		installed: []string{"claude", "codex"},
 		adviser:   sonnetMedium,
-		setting:   config.PreferencesAdviser{Host: "claude", Model: "claude-sonnet-5-5", Effort: "medium"},
+		setting:   config.PreferencesAdviser{Host: "claude", Model: "claude-sonnet-5-6", Effort: "medium"},
 		save:      func(config.AdviserUse, string, string, string) error { return nil },
 		polish: func(_ context.Context, adviser preferences.Adviser, _ preferences.PolishScope, _ func(preferences.AdviceEvent)) (preferences.PolishResult, error) {
 			ran <- adviser
@@ -839,7 +839,7 @@ func TestLoopPolishesWithThePolishAdviserAfterASwitch(t *testing.T) {
 	for _, key := range keys("2 o P") {
 		keyInput <- key
 	}
-	out.waitFor(t, "Polishing with claude · claude-opus-5-5 · high")
+	out.waitFor(t, "Polishing with claude · claude-opus-5-6 · high")
 	out.waitFor(t, "LEFT AS IS")
 	for _, key := range keys("j M down enter down enter enter enter") {
 		keyInput <- key
@@ -850,7 +850,7 @@ func TestLoopPolishesWithThePolishAdviserAfterASwitch(t *testing.T) {
 	out.waitFor(t, "LEFT AS IS")
 	close(keyInput)
 	finishedLoop(t, result)
-	if first, second := <-ran, <-ran; first.Label() != "claude · claude-opus-5-5 · high" || second.Label() != "codex · gpt-6.2-sol · high" {
+	if first, second := <-ran, <-ran; first.Label() != "claude · claude-opus-5-6 · high" || second.Label() != "codex · gpt-6.2-sol · high" {
 		t.Fatalf("polished with %+v, then %+v", first, second)
 	}
 }

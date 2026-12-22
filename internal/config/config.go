@@ -112,7 +112,7 @@ type PreferencesMaintenance struct {
 }
 
 var preferencesMaintenanceDefaults = map[string]PreferencesMaintenance{
-	"claude": {Model: "claude-opus-5-5", Effort: "high"},
+	"claude": {Model: "claude-opus-5-6", Effort: "high"},
 	"codex":  {Model: "gpt-6.1-sol", Effort: "high"},
 }
 

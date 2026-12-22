@@ -120,19 +120,19 @@ func TestPreferencesAdviserFor(t *testing.T) {
 		host    string
 		want    AdviserModel
 	}{
-		{name: "resolve on claude", job: AdviserResolve, host: "claude", want: AdviserModel{"claude-sonnet-5-5", "medium"}},
+		{name: "resolve on claude", job: AdviserResolve, host: "claude", want: AdviserModel{"claude-sonnet-5-6", "medium"}},
 		{name: "resolve on codex", job: AdviserResolve, host: "codex", want: AdviserModel{"gpt-6.2-sol", "medium"}},
-		{name: "polish on claude", job: AdviserPolish, host: "claude", want: AdviserModel{"claude-opus-5-5", "high"}},
+		{name: "polish on claude", job: AdviserPolish, host: "claude", want: AdviserModel{"claude-opus-5-6", "high"}},
 		{name: "polish on codex", job: AdviserPolish, host: "codex", want: AdviserModel{"gpt-6.2-sol", "high"}},
 		{name: "resolve with its own model", setting: PreferencesAdviser{Model: "claude-haiku-5-5"}, job: AdviserResolve, host: "claude", want: AdviserModel{"claude-haiku-5-5", "medium"}},
 		{name: "resolve with its own effort", setting: PreferencesAdviser{Effort: "low"}, job: AdviserResolve, host: "codex", want: AdviserModel{"gpt-6.2-sol", "low"}},
 		{
 			name: "polish ignores the resolve choice", setting: PreferencesAdviser{Model: "claude-haiku-5-5", Effort: "low"},
-			job: AdviserPolish, host: "claude", want: AdviserModel{"claude-opus-5-5", "high"},
+			job: AdviserPolish, host: "claude", want: AdviserModel{"claude-opus-5-6", "high"},
 		},
 		{
 			name: "polish with its own effort", setting: PreferencesAdviser{Model: "claude-haiku-5-5", Polish: AdviserModel{Effort: "medium"}},
-			job: AdviserPolish, host: "claude", want: AdviserModel{"claude-opus-5-5", "medium"},
+			job: AdviserPolish, host: "claude", want: AdviserModel{"claude-opus-5-6", "medium"},
 		},
 		{
 			name: "polish with its own model", setting: PreferencesAdviser{Polish: AdviserModel{Model: "claude-fable-5-2"}},
@@ -162,7 +162,7 @@ func TestAdviserDefaultsAreKnown(t *testing.T) {
 
 func TestValidAdviserModel(t *testing.T) {
 	for model, want := range map[string]bool{
-		"claude-sonnet-5-5": true, "gpt-6.2-sol": true, "org:model_v2.1": true, "M2": true,
+		"claude-sonnet-5-6": true, "gpt-6.2-sol": true, "org:model_v2.1": true, "M2": true,
 		"": false, "two words": false, "a/b": false, "-x": false, ".hidden": false, "x;y": false, "é": false,
 	} {
 		if got := ValidAdviserModel(model); got != want {
@@ -173,7 +173,7 @@ func TestValidAdviserModel(t *testing.T) {
 
 func TestPreferencesAdviserSwitched(t *testing.T) {
 	fable := AdviserModel{Model: "claude-fable-5-2", Effort: "medium"}
-	resolveOnClaude := PreferencesAdviser{Host: "claude", Model: "claude-sonnet-5-5", Effort: "medium", Polish: fable}
+	resolveOnClaude := PreferencesAdviser{Host: "claude", Model: "claude-sonnet-5-6", Effort: "medium", Polish: fable}
 	tests := []struct {
 		name                string
 		before              PreferencesAdviser
@@ -198,8 +198,8 @@ func TestPreferencesAdviserSwitched(t *testing.T) {
 			want: PreferencesAdviser{Host: "codex", Model: "gpt-6.2-sol", Effort: "medium", Polish: AdviserModel{Effort: "medium"}},
 		},
 		{
-			name: "polish only keeps the rest", before: resolveOnClaude, use: AdviserForPolish, host: "claude", model: "claude-opus-5-5", effort: "high",
-			want: PreferencesAdviser{Host: "claude", Model: "claude-sonnet-5-5", Effort: "medium", Polish: AdviserModel{"claude-opus-5-5", "high"}},
+			name: "polish only keeps the rest", before: resolveOnClaude, use: AdviserForPolish, host: "claude", model: "claude-opus-5-6", effort: "high",
+			want: PreferencesAdviser{Host: "claude", Model: "claude-sonnet-5-6", Effort: "medium", Polish: AdviserModel{"claude-opus-5-6", "high"}},
 		},
 		{
 			name: "polish only leaves an unset host unset", use: AdviserForPolish, host: "codex", model: "gpt-6.1-sol", effort: "medium",
@@ -226,14 +226,14 @@ func TestSavePreferencesAdviser(t *testing.T) {
 	}{
 		{name: "creates the file", use: AdviserForResolve, host: "claude", model: "claude-haiku-5-5", effort: "low", want: PreferencesAdviser{Host: "claude", Model: "claude-haiku-5-5", Effort: "low"}},
 		{
-			name: "both jobs", use: AdviserForBoth, existing: `{"port": 3456, "preferences_adviser": {"host": "claude", "polish": {"model": "claude-opus-5-5"}}}`,
+			name: "both jobs", use: AdviserForBoth, existing: `{"port": 3456, "preferences_adviser": {"host": "claude", "polish": {"model": "claude-opus-5-6"}}}`,
 			host: "claude", model: "claude-fable-5-2", effort: "high",
 			want: PreferencesAdviser{Host: "claude", Model: "claude-fable-5-2", Effort: "high", Polish: AdviserModel{Model: "claude-fable-5-2", Effort: "high"}},
 		},
 		{
 			name: "keeps other keys and the polish choice", use: AdviserForResolve, existing: `{"port": 3456, "preferences_maintenance": {"host": "codex"}, "preferences_adviser": {"host": "claude", "model": "x", "polish": {"model": "claude-fable-5-2", "effort": "medium"}}}`,
-			host: "claude", model: "claude-opus-5-5", effort: "high",
-			want: PreferencesAdviser{Host: "claude", Model: "claude-opus-5-5", Effort: "high", Polish: AdviserModel{Model: "claude-fable-5-2", Effort: "medium"}},
+			host: "claude", model: "claude-opus-5-6", effort: "high",
+			want: PreferencesAdviser{Host: "claude", Model: "claude-opus-5-6", Effort: "high", Polish: AdviserModel{Model: "claude-fable-5-2", Effort: "medium"}},
 		},
 		{
 			name: "a new AI drops the polish model of the old one", use: AdviserForResolve, existing: `{"preferences_adviser": {"host": "claude", "polish": {"model": "claude-fable-5-2", "effort": "medium"}}}`,
@@ -249,11 +249,11 @@ func TestSavePreferencesAdviser(t *testing.T) {
 			name: "polish only cannot change the AI", use: AdviserForPolish, existing: `{"preferences_adviser": {"host": "claude"}}`,
 			host: "codex", model: "gpt-6.2-sol", effort: "low", wantErr: "polish runs on claude, the AI auto resolve uses",
 		},
-		{name: "unknown use", use: "review", host: "claude", model: "claude-opus-5-5", effort: "low", wantErr: `unknown use "review"`},
+		{name: "unknown use", use: "review", host: "claude", model: "claude-opus-5-6", effort: "low", wantErr: `unknown use "review"`},
 		{name: "unknown host", use: AdviserForBoth, host: "gemini", model: "g", effort: "low", wantErr: `unknown AI "gemini"`},
 		{name: "bad model", use: AdviserForBoth, host: "claude", model: "a b", effort: "low", wantErr: `invalid model id "a b"`},
-		{name: "bad effort", use: AdviserForBoth, host: "claude", model: "claude-opus-5-5", effort: "max", wantErr: `invalid effort "max"`},
-		{name: "unreadable file", use: AdviserForBoth, existing: `{not json`, host: "claude", model: "claude-opus-5-5", effort: "low", wantErr: "parsing "},
+		{name: "bad effort", use: AdviserForBoth, host: "claude", model: "claude-opus-5-6", effort: "max", wantErr: `invalid effort "max"`},
+		{name: "unreadable file", use: AdviserForBoth, existing: `{not json`, host: "claude", model: "claude-opus-5-6", effort: "low", wantErr: "parsing "},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
