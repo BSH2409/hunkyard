@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { loadPage, clearAllComments, revealFile, fileHeader } from './helpers';
+import { loadPage, clearAllComments, revealFile, fileHeader, fileItem, roundComplete } from './helpers';
 
 // Under-threshold sessions mark no file lazy: internal/session
 // TestNewSessionFromGitUnderThreshold (and TestNewSessionFromGitLazyThreshold
@@ -33,5 +33,29 @@ test.describe('Lazy loading', () => {
       }
       await expect(item.locator('[data-line]').filter({ hasText: /\S/ }).first()).toBeVisible();
     }
+  });
+
+  test('generated files that load later start collapsed and keep being open after a round', async ({ page, request }) => {
+    await page.route(/\/api\/session(\?|$)/, async route => {
+      const response = await route.fetch();
+      const session = await response.json();
+      for (const file of session.files) Object.assign(file, { lazy: true, generated: true });
+      await route.fulfill({ response, json: session });
+    });
+    await loadPage(page);
+
+    const headers = page.locator('.pierre-file-header');
+    await expect(headers.nth(1)).toHaveClass(/\bcollapsed\b/);
+    await expect(headers.first()).toHaveClass(/\bcollapsed\b/);
+    const path = (await headers.first().getAttribute('data-file-path'))!;
+    await headers.first().locator('.file-header-chevron').click();
+    const line = fileItem(page, path).locator('[data-line]').filter({ hasText: /\S/ }).first();
+    await expect(line).toBeVisible();
+
+    const reloaded = page.waitForResponse(response => response.url().endsWith('/api/files/comments'));
+    await roundComplete(request);
+    await reloaded;
+    await expect(line).toBeVisible();
+    await expect(fileHeader(page, path)).not.toHaveClass(/\bcollapsed\b/);
   });
 });

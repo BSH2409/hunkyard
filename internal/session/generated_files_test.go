@@ -22,6 +22,7 @@ func TestGeneratedFilesStayMarkedInEveryView(t *testing.T) {
 		t.Fatal(err)
 	}
 	sess.ReviewDir = t.TempDir()
+	t.Cleanup(sess.QuiesceForTest)
 	check := func(view, path string, info SessionInfo) {
 		t.Helper()
 		for _, f := range info.Files {

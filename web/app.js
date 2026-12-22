@@ -600,6 +600,11 @@
     return loaded;
   }
 
+  function startsCollapsed(fi) {
+    return fi.status === 'deleted' || fi.generated === true ||
+      (fi.status === 'renamed' && !fi.additions && !fi.deletions);
+  }
+
   function unloadedReviewFile(fi, loadFailed = false) {
     return {
       path: fi.path,
@@ -612,7 +617,7 @@
       lineBlocks: null,
       previousLineBlocks: null,
       tocItems: [],
-      collapsed: false,
+      collapsed: startsCollapsed(fi),
       viewMode: initialViewMode(fi.file_type, fi.path),
       additions: fi.additions || 0,
       deletions: fi.deletions || 0,
@@ -724,8 +729,7 @@
       lineBlocks: null,
       previousLineBlocks: null,
       tocItems: [],
-      collapsed: fi.status === 'deleted' || fi.generated === true ||
-        (fi.status === 'renamed' && !fi.additions && !fi.deletions),
+      collapsed: startsCollapsed(fi),
       viewMode: initialViewMode(fi.file_type, fi.path),
       additions: fi.additions || 0,
       deletions: fi.deletions || 0,
@@ -7581,8 +7585,7 @@
             } else {
               files[fi].viewMode = prev.viewMode;
             }
-            // Lazy files must stay collapsed — they have no content to render
-            if (!files[fi].lazy && !contentChanged) files[fi].collapsed = prev.collapsed;
+            if (!contentChanged) files[fi].collapsed = prev.collapsed;
             if (prev.viewed && !contentChanged) files[fi].viewed = true;
             if (prev.viewed && contentChanged) {
               files[fi].changedSinceViewed = true;
