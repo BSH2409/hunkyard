@@ -17,6 +17,7 @@ hunkyard/
 │   ├── style.css / style-live.css / theme.css
 │   ├── __tests__/       # Node.js unit tests (node --test)
 │   ├── pierre/          # Vendored @pierre/diffs + Shiki (split ESM, gzip; scripts/build-pierre.mjs)
+│   ├── inter/           # Vendored Inter interface font (variable Latin woff2 subsets and licence)
 │   ├── katex/           # Vendored KaTeX (JS, CSS, woff2 fonts) for Markdown math, loaded on first use
 │   └── *.min.js         # Vendored markdown-it, DOMPurify, mermaid, diff-match-patch, gemoji (emoji shortcodes)
 ├── integrations/        # Drop-in config files for AI coding tools (claude-code, codex), plus the claude-code-tui and claude-code-yard mods

@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const zlib = require('node:zlib');
 const path = require('node:path');
 const palette = require('../hunkyard-theme-palette.js');
+const { parseColor } = require('../hunkyard-theme-boost.js');
 
 test('fresh reviews use GitHub palettes in both themes and the diff renderer', () => {
   const expected = { dark: 'github-dark-default', light: 'github-light-default' };
@@ -256,4 +257,123 @@ test('the shipped palettes are what the generator produces', async () => {
     return themePalette({ ...theme, name: info.id, displayName: info.displayName });
   }));
   assert.deepEqual(shippedPalettes(), generated);
+});
+
+// Text contrast on the surfaces components actually paint: tints stacked on
+// cards, headers and bubbles, resolved from the stylesheets' own tokens.
+const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
+
+function declarations(css, selector) {
+  const start = css.indexOf('\n' + selector + ' {');
+  if (start < 0) return null;
+  const body = css.slice(css.indexOf('{', start) + 1, css.indexOf('}', start)).replace(/\/\*[\s\S]*?\*\//g, '');
+  return Object.fromEntries([...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(m => [m[1], m[2].trim()]));
+}
+
+// [colour, alpha] of a token value: hex, rgb()/rgba(), var() and two-colour
+// color-mix() in sRGB.
+function resolve(tokens, value) {
+  value = value.trim();
+  const reference = /^var\((--[\w-]+)\)$/.exec(value);
+  if (reference) {
+    assert.ok(tokens[reference[1]], `${reference[1]} is not defined`);
+    return resolve(tokens, tokens[reference[1]]);
+  }
+  const mixed = /^color-mix\(in srgb,\s*(.+?)\s+(\d+)%,\s*(.+)\)$/.exec(value);
+  if (mixed) {
+    const [a, alphaA] = resolve(tokens, mixed[1]);
+    const share = +mixed[2] / 100;
+    if (mixed[3] === 'transparent') return [a, alphaA * share];
+    const [b, alphaB] = resolve(tokens, mixed[3]);
+    const alpha = alphaA * share + alphaB * (1 - share);
+    return [mixHex(a, b, alphaA * share / alpha), alpha];
+  }
+  if (value === 'transparent') return ['#000000', 0];
+  const rgba = /^rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\s*\)$/.exec(value);
+  if (rgba) return [parseColor(`rgb(${rgba[1]},${rgba[2]},${rgba[3]})`, '#000000'), +rgba[4]];
+  const colour = parseColor(value, '#ffffff');
+  assert.ok(colour, `cannot resolve ${value}`);
+  return [colour, 1];
+}
+
+const paint = (tokens, layers) => layers.reduce((under, token) => {
+  const [colour, alpha] = resolve(tokens, `var(--hunkyard-${token})`);
+  return mixHex(colour, under, alpha);
+}, '#ffffff');
+
+const header = ['editor-comment-bg', 'brand-subtle'];
+const resolvedHeader = ['editor-bg-card'];
+const card = ['editor-comment-bg'];
+const chatSent = ['editor-bg', 'brand-subtle'];
+const chatReceived = ['editor-bg-hover'];
+const commentSurfaces = [header, resolvedHeader, card, chatSent, chatReceived];
+const quotes = [card, chatSent, chatReceived].map(under => [...under, 'blockquote-bg']);
+const plain = ['editor-bg', 'editor-bg-card', 'editor-bg-elevated', 'editor-bg-hover'].map(token => [token]);
+const activeRow = ['editor-bg-card', 'brand-subtle'];
+
+// [text token, the layers under it from the opaque one up]
+const TEXT = [
+  ...[...plain, ...commentSurfaces, ...quotes, activeRow].map(under => ['editor-fg', under]),
+  ...[...plain, ...commentSurfaces, activeRow].map(under => ['editor-fg-muted', under]),
+  ...quotes.map(under => ['editor-fg-secondary', under]),
+  ...[0, 1, 2, 3, 4, 5].flatMap(i => [header, resolvedHeader, card].map(under => [`author:${i}`, under])),
+  ...['red', 'yellow', 'green', 'brand'].flatMap(role => [header, resolvedHeader].map(under => [role, under])),
+  ['drift-badge-fg', [...header, 'drift-badge-bg']],
+  ['drift-badge-fg', [...resolvedHeader, 'drift-badge-bg']],
+  ['green', [...header, 'live-badge-bg']],
+  ['green', [...header, 'resolve-hover-bg']],
+  ['brand', chatReceived],
+  ['brand', ['editor-bg-elevated', 'brand-subtle']],
+  ['brand', ['editor-bg', 'brand-subtle']],
+  ['brand', activeRow],
+  ['editor-fg', ['editor-bg-card', 'brand-bg']],
+  ['editor-fg', [...activeRow, 'brand-bg']],
+  // Highlighted lines of a rendered document.
+  ...['line-focus-bg', 'comment-range-bg'].flatMap(mark =>
+    ['editor-fg', 'editor-fg-muted', 'brand'].map(role => [role, ['editor-bg', mark]])),
+  // The focused line's number sits on the tint of both the block and its gutter.
+  ['editor-fg', ['editor-bg', 'line-focus-bg', 'line-focus-bg']],
+  ['seg-active-fg', ['editor-bg', 'seg-track', 'seg-active']],
+];
+
+function failures(tokens) {
+  return TEXT.flatMap(([role, under]) => {
+    const author = role.startsWith('author:') ? role.slice(7) : null;
+    const layers = author ? [...under] : under;
+    let background = paint(tokens, layers);
+    if (author) {
+      const [tint, alpha] = resolve(tokens, `var(--author-${author}-bg)`);
+      background = mixHex(tint, background, alpha);
+    }
+    const [colour] = resolve(tokens, author ? `var(--author-${author}-fg)` : `var(--hunkyard-${role})`);
+    const ratio = contrast(colour, background);
+    return ratio >= 4.5 ? [] : [`${role} on ${layers.join(' + ')}${author ? ' + its tint' : ''}: ${ratio.toFixed(2)}`];
+  });
+}
+
+test('comment, badge and tree text reads at 4.5:1 in every shipped palette', () => {
+  const css = read('hunkyard-palette.css');
+  const shared = declarations(css, ':root[data-hunkyard-palette]');
+  const theme = declarations(read('theme.css'), ':root');
+  const failed = shippedPalettes().flatMap(({ id, colors }) => {
+    const foundations = Object.fromEntries(Object.entries(colors).map(([role, value]) => [`--hunkyard-palette-${role}`, value]));
+    const tokens = { ...theme, ...shared, ...declarations(css, `:root[data-hunkyard-palette="${id}"]`), ...foundations };
+    return failures(tokens).map(failure => `${id}: ${failure}`);
+  });
+  assert.deepEqual(failed, []);
+});
+
+test('comment, badge and tree text reads at 4.5:1 without a palette, in all four theme blocks', () => {
+  const css = read('theme.css');
+  const root = declarations(css, ':root');
+  const systemLight = declarations(css.replace(/\n {2}html:not\(\[data-theme\]\) \{/, '\nsystem-light {'), 'system-light');
+  const blocks = {
+    dark: root,
+    'system light': { ...root, ...systemLight },
+    '[data-theme="dark"]': { ...root, ...declarations(css, '[data-theme="dark"]') },
+    '[data-theme="light"]': { ...root, ...declarations(css, '[data-theme="light"]') },
+  };
+  assert.ok(systemLight, 'the system light block was found');
+  const failed = Object.entries(blocks).flatMap(([name, tokens]) => failures(tokens).map(failure => `${name}: ${failure}`));
+  assert.deepEqual(failed, []);
 });
