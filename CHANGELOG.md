@@ -1,5 +1,34 @@
 # Changelog
 
+## v2.2.6 — 2026-12-22
+
+### Review page
+
+- Buttons, dialogs, focus rings and text sizes follow one set of rules on every page, and the layout fits from 320 px up. Text and controls reach 4.5:1 contrast in all 65 themes, and the Inter font ships with the binary.
+- Deleting a comment, reply or pin offers Undo. Chat threads can be resolved in the chat, and edits open where you clicked.
+- Files marked `linguist-generated` start folded in every view. In a large review, a file you folded or opened stays that way after a round.
+- "This review has updates" appears only for changes made after the review was loaded.
+- Escape clears the keyboard focus in a document until you select a block again.
+- `class="file-ref"` written by hand in a comment's HTML is removed.
+
+### Live review
+
+- Replies, comment edits and reply edits have separate forms, so one no longer overwrites another. The pin composer has the templates and labels of the review form.
+- Open replies and edits stay when a page's comments cannot be loaded. "Resolve all" submits only when every comment was resolved.
+
+### Comments and rounds
+
+- A round starts only after the review has been saved. If saving fails, the comments stay on the page and the reason is shown.
+- Changes made on the page and by another program at the same time are merged field by field, and comments deleted by either stay deleted.
+- Comments from `hunkyard comment` belong to the current round, refuse a line range that starts below 1 or ends before it starts, and record the commented line of the reviewed file from any folder.
+- Several first comments at the same moment are all stored, and a review in the old single-file format is moved by one process at a time.
+- Deleting a stored review while its page is open also clears its questions and tool marks.
+
+### Command line
+
+- A review server that is slow to answer stays registered, and `hunkyard stop` reports that it is not answering.
+- A default branch with a slash in its name, such as `release/v2`, is recognized.
+
 ## v2.2.5 — 2026-12-18
 
 - Automatic maintenance, auto polish and grading wait for a network connection instead of failing while the machine wakes up or the network is down, and run at the next session start or hourly job once it is back.
