@@ -140,3 +140,24 @@ func TestRestoreCommentWhoseFileLeftTheReview(t *testing.T) {
 		t.Errorf("files = %+v", s.Files)
 	}
 }
+
+func TestARestorablePinKeepsItsNumber(t *testing.T) {
+	s, _ := restoreSession(t)
+	addPin := func(body string) Comment {
+		c, ok := s.AddLivePin("/", body, "Ann", &DOMAnchor{Pathname: "/", CSSSelector: "#" + body})
+		if !ok {
+			t.Fatal("add pin")
+		}
+		return c
+	}
+	addPin("one")
+	deleted := addPin("two")
+	if !s.DeleteComment("/", deleted.ID) {
+		t.Fatal("delete pin")
+	}
+	added := addPin("three")
+	restored, ok := s.RestoreComment(deleted.ID)
+	if !ok || restored.PinNumber != deleted.PinNumber || added.PinNumber == restored.PinNumber {
+		t.Fatalf("restored pin #%d (was #%d) beside new pin #%d", restored.PinNumber, deleted.PinNumber, added.PinNumber)
+	}
+}

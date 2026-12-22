@@ -1421,36 +1421,31 @@ func (s *Session) addLivePin(filePath, author string, c Comment) (Comment, bool)
 		s.Files = append(s.Files, fe)
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
-	// Compute next PinNumber as max(existing PinNumbers across the session) + 1.
-	// Pin numbers are GLOBAL within a review (REVISION). Gap semantics: deleting
-	// a non-top pin leaves the gap empty — the next add gets max+1, NOT the
-	// gap. Example: pins 1,2,3 → delete 2 → next add is 4. This preserves
-	// stable identifiers for users referring to "pin #N" after a delete.
-	//
-	// Caveat: deleting the top pin and immediately adding another DOES reuse
-	// that number (4 → delete 4 → add gets 4 again). That's acceptable for the
-	// live-mode workflow today; tightening it would require a persisted
-	// session-scoped counter (HunkyardJSON.NextPinNumber).
-	//
-	// O(N×M) scan is fine at this scale: live sessions are bounded to a
-	// handful of routes with <50 pins total. Profile before caching.
-	nextNum := 1
-	for _, file := range s.Files {
-		for _, existing := range file.Comments {
-			if existing.PinNumber >= nextNum {
-				nextNum = existing.PinNumber + 1
-			}
-		}
-	}
 	c.ID = RandomCommentID()
 	c.Author = author
-	c.PinNumber = nextNum
+	c.PinNumber = s.nextPinNumberLocked()
 	c.CreatedAt = now
 	c.UpdatedAt = now
 	c.ReviewRound = s.ReviewRound
 	fe.Comments = append(fe.Comments, c)
 	s.scheduleWrite()
 	return c, true
+}
+
+// nextPinNumberLocked returns one more than the highest pin number in the
+// review. A gap left by a deleted pin is never filled, so "pin #N" keeps its
+// meaning, and a pin that can still be restored holds its number.
+func (s *Session) nextPinNumberLocked() int {
+	highest := 0
+	for _, file := range s.Files {
+		for _, c := range file.Comments {
+			highest = max(highest, c.PinNumber)
+		}
+	}
+	for _, rec := range s.deletedRecords {
+		highest = max(highest, rec.comment.PinNumber)
+	}
+	return highest + 1
 }
 
 // AddReviewComment adds a review-level comment (not tied to any file).
