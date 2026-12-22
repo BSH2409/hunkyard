@@ -394,19 +394,24 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 					if state.Turn == 1 {
 						s.recordVectorPull(session, repo, cwd, authored, rules)
 					}
-				case packShadowVectorEdit, packShadowRerank, packShadowPersonalRate:
+				case packShadowVectorEdit, packShadowRerank, packShadowPersonalRate, packShadowIntentPersonal:
 				default:
 					picks[shadowMode] = s.recordPackShadow(authored, repo, cwd, turnID, state, options, rules, query, selection, hints, shadowMode)
 				}
 			}
-			if slices.Contains(shadowModes, packShadowRerank) || slices.Contains(shadowModes, packShadowPersonalRate) {
+			scoredByModel := []string{packShadowRerank, packShadowPersonalRate, packShadowIntentPersonal}
+			if slices.ContainsFunc(shadowModes, func(mode string) bool { return slices.Contains(scoredByModel, mode) }) {
 				loadStarted := time.Now()
 				if model := s.loadRerankModel(); model != nil {
 					if slices.Contains(shadowModes, packShadowRerank) {
 						picks[packShadowRerank] = s.recordRerankShadow(model, loadStarted, turnID, modelKind, state, options, shadowRules, selection, picks)
 					}
+					personal := model.personalRatePicks(selection.RuleIDs, shadowRules)
 					if slices.Contains(shadowModes, packShadowPersonalRate) {
-						picks[packShadowPersonalRate] = model.personalRatePicks(selection.RuleIDs, shadowRules)
+						picks[packShadowPersonalRate] = personal
+					}
+					if intent, ran := picks[packShadowIntentModel]; ran && slices.Contains(shadowModes, packShadowIntentPersonal) {
+						picks[packShadowIntentPersonal] = slices.Concat(intent, personal)
 					}
 				}
 			}

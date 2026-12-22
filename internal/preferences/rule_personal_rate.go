@@ -6,6 +6,11 @@ package preferences
 // of every personal rule.
 const packShadowPersonalRate = "personal-rate"
 
+// packShadowIntentPersonal is what a release of both arms would send:
+// intent-model's pack rules, then personal-rate's personal rules. It adds
+// no candidates of its own, so the re-ranker leaves it out of its votes.
+const packShadowIntentPersonal = "intent-personal"
+
 // personalRateThreshold gave the best F1 for personal rules over the first
 // four days of judged prompts, scoring each day on the days before it. A
 // rule's rate within the request type did no better.

@@ -105,7 +105,8 @@ func TestPackShadowArmsThatScoreLoggedPromptsWarnWithoutIntentModel(t *testing.T
 	}{
 		{[]string{"rerank"}, true},
 		{[]string{"push", "personal-rate"}, true},
-		{[]string{"intent-model", "rerank", "personal-rate"}, false},
+		{[]string{"push", "intent-personal"}, true},
+		{[]string{"intent-model", "rerank", "personal-rate", "intent-personal"}, false},
 		{[]string{"push", "intent"}, false},
 	} {
 		old := os.Stderr

@@ -163,7 +163,7 @@ var PreferencesDeliveryModes = []string{"classic", "ranked"}
 // PreferencesPackDeliveryModes are the values preferences_pack_delivery accepts.
 var PreferencesPackDeliveryModes = []string{"pull", "push", "intent", "intent-model"}
 
-var PreferencesPackShadowModes = []string{"pull", "push", "intent", "intent-model", "edit", "vector-push", "vector-knn", "vector-edit", "vector-pull", "rerank", "personal-rate"}
+var PreferencesPackShadowModes = []string{"pull", "push", "intent", "intent-model", "edit", "vector-push", "vector-knn", "vector-edit", "vector-pull", "rerank", "personal-rate", "intent-personal"}
 
 // DefaultIdlePauseMinutes is the idle time before a review pauses when
 // idle_pause_minutes is unset.
@@ -378,8 +378,10 @@ func checkedPackShadowModes(modes []string) []string {
 			valid = append(valid, mode)
 		}
 	}
-	if !slices.Contains(valid, "intent-model") && slices.ContainsFunc(valid, func(mode string) bool { return mode == "rerank" || mode == "personal-rate" }) {
-		fmt.Fprintln(os.Stderr, "Warning: preferences_pack_shadow modes rerank and personal-rate record nothing without intent-model, which logs the prompts they score")
+	if !slices.Contains(valid, "intent-model") && slices.ContainsFunc(valid, func(mode string) bool {
+		return slices.Contains([]string{"rerank", "personal-rate", "intent-personal"}, mode)
+	}) {
+		fmt.Fprintln(os.Stderr, "Warning: preferences_pack_shadow modes rerank, personal-rate and intent-personal record nothing without intent-model, which logs the prompts they score")
 	}
 	return valid
 }
