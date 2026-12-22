@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -187,14 +188,6 @@ func probeInboxState(ctx context.Context, client *http.Client, base string) (Inb
 	return state, err
 }
 
-func reviewFolder(key string) string {
-	dir, err := daemon.ReviewsDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(dir, key)
-}
-
 func repositoryName(cwd string) string {
 	if cwd == "" {
 		return ""
@@ -211,10 +204,15 @@ func ResumePausedReview(key string) (string, error) {
 	if entry, alive := daemon.FindAliveSession(key); alive {
 		return entry.BaseURL(), nil
 	}
-	if _, paused := ReadPausedMarker(reviewFolder(key)); !paused {
+	paused, err := pausedInboxEntries(nil)
+	if err != nil {
+		return "", err
+	}
+	i := slices.IndexFunc(paused, func(e InboxEntry) bool { return e.Key == key })
+	if i < 0 {
 		return "", fmt.Errorf("review %s is not paused", key)
 	}
-	entry, err := reconnectDeadSession(key, daemon.SessionEntry{}, true)
+	entry, err := reconnectDeadSession(paused[i].Key, daemon.SessionEntry{}, true)
 	if err != nil {
 		return "", err
 	}

@@ -33,7 +33,7 @@ func TestCheckReportsWithoutSideEffects(t *testing.T) {
 	if _, err := s.allowOnce(ruleID); err != nil {
 		t.Fatal(err)
 	}
-	before, _ := s.Activity(100)
+	before, _ := s.readActivity()
 	var out bytes.Buffer
 	if exit := Run([]string{"check", "--root", s.config.Root, "--cwd", repo, "--", "git", "commit", "-m", "x"}, strings.NewReader(""), &out, &bytes.Buffer{}); exit != 0 {
 		t.Fatalf("exit %d: %s", exit, out.String())
@@ -43,7 +43,7 @@ func TestCheckReportsWithoutSideEffects(t *testing.T) {
 	if result["blocked"] != true || result["rule_id"] != ruleID {
 		t.Fatalf("check result: %v", result)
 	}
-	after, _ := s.Activity(100)
+	after, _ := s.readActivity()
 	if len(after) != len(before) || len(s.loadOverrides()) != 1 {
 		t.Fatal("check recorded activity or consumed the override")
 	}

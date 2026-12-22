@@ -32,13 +32,8 @@ const mockDMP = {
   cleanupSemantic: function(diffs) { return diffs; },
 };
 
-function escapeHtml(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
 const sandbox = {
   window: {
-    hunkyard: { commentCardHelpers: { escapeHtml: escapeHtml } },
     DiffMatchPatch: mockDMP,
   },
   document: {},

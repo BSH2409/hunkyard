@@ -48,9 +48,15 @@ func TestHandleRoundCompleteFiles_DiscoversNewFiles(t *testing.T) {
 	srv.SetSession(sess)
 	t.Cleanup(sess.QuiesceForTest)
 
-	stop := make(chan struct{})
-	defer close(stop)
-	sess.StartWatchFileMtimesForTest(stop)
+	stop, watcherDone := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(watcherDone)
+		sess.Watch(stop)
+	}()
+	defer func() {
+		close(stop)
+		<-watcherDone
+	}()
 
 	if names := sessionFilePaths(t, srv); !containsString(names, "existing.md") {
 		t.Fatalf("pre-condition: existing.md missing from /api/session, got %v", names)

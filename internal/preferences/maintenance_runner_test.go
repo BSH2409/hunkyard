@@ -105,8 +105,8 @@ func TestAutomaticMaintenanceAuthFailureRecorded(t *testing.T) {
 	if result["status"] != "failed" || s.lastMaintenanceRun().ErrorClass != "auth_failed" {
 		t.Fatalf("auth failure not classified: %v %+v", result, s.lastMaintenanceRun())
 	}
-	events, _ := s.Activity(1)
-	if len(events) != 1 || events[0].Kind != activityMaintenanceFailed {
+	events, _ := s.readActivity()
+	if len(events) == 0 || events[len(events)-1].Kind != activityMaintenanceFailed {
 		t.Fatalf("failure not in activity: %+v", events)
 	}
 	if line := s.healthLine(mustCurrent(t, s), claudeMaintenance); !strings.Contains(line, "auth_failed") {

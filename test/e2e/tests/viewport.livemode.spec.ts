@@ -70,10 +70,37 @@ for (const size of [{ width: 375, height: 812 }, { width: 390, height: 844 }]) {
   });
 }
 
+for (const font of ['the default font', 'a wide font']) {
+  test(`phone headers keep the mode toggle beside the main button with ${font}`, async ({ page, request }) => {
+    await clearAllLivePins(request);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await waitForAgentReady(page);
+    if (font === 'a wide font') {
+      await page.addStyleTag({ content: ':root, [data-theme] { --hunkyard-font-body: "DejaVu Sans" !important; }' });
+    }
+    const toggle = page.locator('#liveModeToggle');
+    const finish = page.locator('#finishBtn');
+    for (const width of [320, 360, 375, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect(toggle).toBeInViewport({ ratio: 1 });
+      await expect(finish).toBeInViewport({ ratio: 1 });
+      await expect.poll(async () => {
+        const [a, b] = [await toggle.boundingBox(), await finish.boundingBox()];
+        return a && b ? Math.abs(a.y + a.height / 2 - (b.y + b.height / 2)) : Infinity;
+      }, `one row at ${width}px`).toBeLessThan(4);
+      for (const control of [finish, ...await toggle.getByRole('button').all()]) {
+        expect(await control.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+  });
+}
+
 test('desktop width entry preserves the side-by-side view and reports keyboard resize', async ({ page, request }) => {
   await clearAllLivePins(request);
   await page.setViewportSize({ width: 1440, height: 900 });
   await waitForAgentReady(page);
+  await setViewportPreset(page, 'desktop');
   const frame = page.locator('.hunkyard-live-iframe-frame');
   await expect(frame).toHaveCSS('width', '1280px');
   const viewport = page.getByRole('group', { name: 'Viewport size' });
@@ -94,4 +121,31 @@ test('desktop width entry preserves the side-by-side view and reports keyboard r
   await setViewportPreset(page, 'fit');
   await expect(width).toBeHidden();
   await expect(custom).toBeVisible();
+});
+
+test.describe('starting viewport without a saved size', () => {
+  const pressed = (page: import('@playwright/test').Page, name: string) =>
+    page.getByRole('group', { name: 'Viewport size' }).getByRole('button', { name, exact: true });
+
+  test('a pane narrower than Desktop starts in Fit and saves no choice', async ({ page, context }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await waitForAgentReady(page);
+    await expect(pressed(page, 'Fit')).toHaveAttribute('aria-pressed', 'true');
+    const settings = (await context.cookies()).find((c) => c.name === 'hunkyard-settings');
+    expect(decodeURIComponent(settings?.value ?? '')).not.toContain('live_viewport');
+    await page.setViewportSize({ width: 2000, height: 900 });
+    await page.reload();
+    await expect(pressed(page, 'Desktop')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('a saved size wins over the pane width, and an automatic one stays put on resize', async ({ page }) => {
+    await page.setViewportSize({ width: 2000, height: 900 });
+    await waitForAgentReady(page);
+    await expect(pressed(page, 'Desktop')).toHaveAttribute('aria-pressed', 'true');
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await expect(page.locator('.hunkyard-live-iframe-frame')).toHaveCSS('width', '1280px');
+    await setViewportPreset(page, 'desktop');
+    await page.reload();
+    await expect(pressed(page, 'Desktop')).toHaveAttribute('aria-pressed', 'true');
+  });
 });

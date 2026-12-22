@@ -104,10 +104,11 @@ func ruleNamed(t *testing.T, s *Store, id string) InventoryRule {
 
 func activityKinds(t *testing.T, s *Store, kind string) []ActivityEvent {
 	t.Helper()
-	events, err := s.Activity(100)
+	events, err := s.readActivity()
 	if err != nil {
 		t.Fatal(err)
 	}
+	slices.Reverse(events)
 	return slices.DeleteFunc(events, func(e ActivityEvent) bool { return e.Kind != kind })
 }
 

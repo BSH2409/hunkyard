@@ -195,7 +195,7 @@
     TOKEN_CONTRAST: TOKEN_CONTRAST,
     parse: parse, parseColor: parseColor, mix: mix, luminance: luminance, contrast: contrast,
     oklch: oklch, fromOklch: fromOklch, distance: distance,
-    codeBackgrounds: codeBackgrounds, paletteOverrides: paletteOverrides, boostTheme: boostTheme, themes: themes,
+    codeBackgrounds: codeBackgrounds, boostTheme: boostTheme, themes: themes,
   };
   if (typeof window !== 'undefined') {
     window.hunkyard = window.hunkyard || {};

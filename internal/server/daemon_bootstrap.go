@@ -6,13 +6,11 @@ import (
 )
 
 // ConfigureDaemon sets fields assigned by cmd/hunkyard during daemon startup.
-func (s *Server) ConfigureDaemon(cfg Config, projectDir, homeDir, reviewPath string, cliArgs []string, startedAt time.Time) {
+func (s *Server) ConfigureDaemon(cfg Config, projectDir, homeDir, reviewPath string, startedAt time.Time) {
 	s.cfg = cfg
-	s.configConfigured = true
 	s.projectDir = projectDir
 	s.homeDir = homeDir
 	s.reviewPath = reviewPath
-	s.cliArgs = cliArgs
 	s.sessionStartedAt = startedAt
 }
 

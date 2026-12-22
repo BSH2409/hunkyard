@@ -122,6 +122,7 @@ test('vendored Pierre worker startup errors do not leave an unhandled rejection'
       (async () => {
         await import(pathToFileURL(process.argv[2]));
         let failures = 0;
+        let created = 0;
         let terminations = 0;
         let finish;
         const failed = new Promise(resolve => { finish = resolve; });
@@ -129,7 +130,7 @@ test('vendored Pierre worker startup errors do not leave an unhandled rejection'
           create: () => window.PierreDiffs.getOrCreateWorkerPoolSingleton({
             poolOptions: {
               poolSize: 1,
-              workerFactory: () => ({
+              workerFactory: () => (created++, {
                 addEventListener(type, listener) { if (type === 'error') this.error = listener; },
                 postMessage() { setImmediate(() => this.error(new Event('error'))); },
                 terminate() { terminations++; },
@@ -146,7 +147,8 @@ test('vendored Pierre worker startup errors do not leave an unhandled rejection'
         await new Promise(setImmediate);
         assert.deepEqual(unhandled, []);
         assert.equal(failures, 1);
-        assert.equal(terminations, 1);
+        assert.ok(created >= 1);
+        assert.equal(terminations, created);
         assert.equal(controller.get(), undefined);
       })().catch(error => { process.stderr.write(error.stack); process.exitCode = 1; });
     `, path.join(__dirname, '..', 'hunkyard-pierre-runtime.js'), path.join(directory, 'pierre-diffs.js')], { timeout: 10000 });

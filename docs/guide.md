@@ -109,6 +109,7 @@ Keep the same owner on every command. `feedback await` waits until publication o
 ### Review tools
 
 - **Labels.** A line or file comment can carry a conventional-comment label (nit, issue, suggestion, praise, question) and a **blocking** flag. While a blocking comment is unresolved, Approve is disabled in the submit dialog.
+- **Undo a delete.** Deleting a comment, reply, chat message or live pin happens at once and offers **Undo** in a toast, which restores the same record with its replies, author and round. A deletion can be undone until the next round starts or the server stops.
 - **Since last review.** In Git mode, the **All changes | Since last review** toggle shows only what changed after your last published review. Before the first publication it shows all changes and says so.
 - **Changed since you viewed.** A file you marked Viewed comes back un-viewed with a badge when its content changes.
 - **Claimed fixed, code unchanged.** When the agent replies to a comment but leaves the commented lines identical, the next round reopens the comment and badges it, and the published batch sets `claim_unchanged`.
@@ -604,7 +605,7 @@ hunkyard preview docs/page.html         # a local HTML file (also: hunkyard docs
 
 Hunkyard serves the page through a proxy on the review port + 1 and injects its pin scripts into the responses; nothing in your app or repository changes. Only loopback origins are accepted. In Docker, publish both ports, for example `-p 127.0.0.1:5000:5000 -p 127.0.0.1:5001:5001`.
 
-Each pin takes a screenshot of the whole page inside the frame, with the element boxed in red (`#FF0000`, a 4 px line with a 2 px white halo, 6 px outside the element). The agent receives the screenshot URL, the box's exact position and the pin's status: `current`, `outdated` when the element's text, surroundings, size or HTML changed, or `unchecked` when its page has not been opened since the last round. Screenshots stay in the review folder, are served only to the review page and the agent (never to another site, including the reviewed app), and are deleted with their pin or when the review is approved. Commenting again on exactly the same element adds a reply to its open pin.
+Each pin takes a screenshot of the whole page inside the frame, with the element boxed in red (`#FF0000`, a 4 px line with a 2 px white halo, 6 px outside the element). The agent receives the screenshot URL, the box's exact position and the pin's status: `current`, `outdated` when the element's text, surroundings, size or HTML changed, or `unchecked` when its page has not been opened since the last round. Screenshots stay in the review folder, are served only to the review page and the agent (never to another site, including the reviewed app), and are deleted when the review is approved or once their deleted pin can no longer be restored. Commenting again on exactly the same element adds a reply to its open pin.
 
 ## Telemetry
 

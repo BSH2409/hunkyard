@@ -144,7 +144,7 @@ func TestSincePublishedUnsupportedSelectionKeepsGitComparison(t *testing.T) {
 	testutil.WriteFile(t, file, "# Test\ncommitted\nstaged\n")
 	testutil.Git(t, dir, "add", "README.md")
 	testutil.WriteFile(t, file, "# Test\ncommitted\nstaged\nunstaged\n")
-	sess, err := session.NewSessionFromGit(nil)
+	sess, err := session.NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

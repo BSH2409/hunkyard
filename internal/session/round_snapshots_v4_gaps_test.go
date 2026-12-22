@@ -412,43 +412,6 @@ func TestCommentsAtOrBeforeRound_DoesNotMutateInput(t *testing.T) {
 	}
 }
 
-// --- lineStatsForRound edge cases ---
-
-// TestLineStatsForRound_FileAddedAtRoundN: a file with no R(N-1) snapshot
-// but a snapshot at R(N) counts every line as an addition.
-func TestLineStatsForRound_FileAddedAtRoundN(t *testing.T) {
-	sess := &Session{
-		Mode: "files",
-		RoundSnapshots: map[string]map[int]RoundSnapshot{
-			"new.md": {
-				2: {Content: "a\nb\nc\n"},
-			},
-		},
-	}
-	adds, dels := lineStatsForRound(sess, 2)
-	if adds == 0 {
-		t.Errorf("file added at R2 should have non-zero adds, got %d/%d", adds, dels)
-	}
-	if dels != 0 {
-		t.Errorf("file added at R2 should have 0 dels, got %d", dels)
-	}
-}
-
-// TestLineStatsForRound_R1IsBaseline: R1 always returns 0/0 even when
-// snapshots exist.
-func TestLineStatsForRound_R1IsBaseline(t *testing.T) {
-	sess := &Session{
-		Mode: "files",
-		RoundSnapshots: map[string]map[int]RoundSnapshot{
-			"a.md": {1: {Content: "anything\n"}},
-		},
-	}
-	adds, dels := lineStatsForRound(sess, 1)
-	if adds != 0 || dels != 0 {
-		t.Errorf("R1 stats must be 0/0, got %d/%d", adds, dels)
-	}
-}
-
 // --- sessionStarted guard ---
 
 // TestSession_LoadHunkyardJSON_PostSetSessionIsNoOp verifies the lock-discipline

@@ -301,7 +301,6 @@ type ConfigPresence struct {
 	NoOpen             bool
 	Quiet              bool
 	NoIntegrationCheck bool
-	NoUpdateCheck      bool
 	Telemetry          bool
 	DisableStats       bool
 	CleanupOnApprove   bool
@@ -331,7 +330,6 @@ func LoadConfigFile(path string) (Config, ConfigPresence, error) {
 	_, presence.NoOpen = raw["no_open"]
 	_, presence.Quiet = raw["quiet"]
 	_, presence.NoIntegrationCheck = raw["no_integration_check"]
-	_, presence.NoUpdateCheck = raw["no_update_check"]
 	_, presence.Telemetry = raw["telemetry"]
 	_, presence.DisableStats = raw["disable_stats"]
 	_, presence.CleanupOnApprove = raw["cleanup_on_approve"]

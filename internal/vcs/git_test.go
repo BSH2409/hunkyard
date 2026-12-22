@@ -53,35 +53,6 @@ func TestDedup(t *testing.T) {
 	}
 }
 
-func TestParseNormalUntrackedStatus(t *testing.T) {
-	t.Run("returns explicit untracked files", func(t *testing.T) {
-		out := []byte("1 .M N... 100644 100644 100644 abc abc tracked.go\x00? root file.txt\x00? line\nbreak.txt\x00")
-		changes, needsFullScan := parseNormalUntrackedStatus(out)
-
-		if needsFullScan {
-			t.Fatal("needsFullScan = true, want false")
-		}
-		want := []FileChange{
-			{Path: "root file.txt", Status: "untracked"},
-			{Path: "line\nbreak.txt", Status: "untracked"},
-		}
-		if !reflect.DeepEqual(changes, want) {
-			t.Fatalf("changes = %#v, want %#v", changes, want)
-		}
-	})
-
-	t.Run("requests full scan for collapsed directory", func(t *testing.T) {
-		changes, needsFullScan := parseNormalUntrackedStatus([]byte("? root.txt\x00? nested/\x00"))
-
-		if !needsFullScan {
-			t.Fatal("needsFullScan = false, want true")
-		}
-		if changes != nil {
-			t.Fatalf("changes = %#v, want nil because the full scan supersedes them", changes)
-		}
-	})
-}
-
 func TestParseGitStatusSnapshot(t *testing.T) {
 	out := []byte("1 M. N... 100644 100644 100644 head index staged file.go\x00" +
 		"1 .D N... 100644 100644 000000 head index deleted.go\x00" +
@@ -213,7 +184,7 @@ func TestUntrackedFilesInDir(t *testing.T) {
 		writeFile(t, filepath.Join(dir, "root file.txt"), "review me")
 		writeFile(t, filepath.Join(dir, "ignored.log"), "ignore me")
 
-		changes, err := untrackedFilesInDir(dir)
+		changes, err := untrackedFilesFullScanInDir(dir)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -232,7 +203,7 @@ func TestUntrackedFilesInDir(t *testing.T) {
 		writeFile(t, filepath.Join(dir, "new-dir", "sub", "b.txt"), "b")
 		writeFile(t, filepath.Join(dir, "new-dir", "sub", "ignored.log"), "ignored")
 
-		changes, err := untrackedFilesInDir(dir)
+		changes, err := untrackedFilesFullScanInDir(dir)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -559,6 +530,22 @@ func TestDefaultBranchOverride(t *testing.T) {
 	// Just verify it doesn't panic and returns something non-empty.
 	if got := DefaultBranch(); got == "" {
 		t.Error("DefaultBranch() returned empty string without override")
+	}
+}
+
+func TestDefaultBranchKeepsSlashesInTheName(t *testing.T) {
+	dir := testutil.InitTestRepo(t)
+	GitRun(t, dir, "update-ref", "refs/remotes/origin/release/v2", "HEAD")
+	GitRun(t, dir, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/release/v2")
+	t.Chdir(dir)
+	ResetDefaultBranchOnceForTest()
+	t.Cleanup(ResetDefaultBranchOnceForTest)
+
+	if got := DefaultBranch(); got != "release/v2" {
+		t.Errorf("DefaultBranch() = %q, want %q", got, "release/v2")
+	}
+	if got := DefaultBaseRef(); got != "origin/release/v2" {
+		t.Errorf("DefaultBaseRef() = %q, want %q", got, "origin/release/v2")
 	}
 }
 

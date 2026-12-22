@@ -52,21 +52,18 @@ func (f *fakeFetchVCS) FileDiffScoped(string, string, string, string, bool) ([]D
 func (f *fakeFetchVCS) FileDiffForCommit(string, string, string, bool) ([]DiffHunk, error) {
 	return nil, nil
 }
-func (f *fakeFetchVCS) FileDiffUnifiedNewFile(string) ([]DiffHunk, error) { return nil, nil }
 func (f *fakeFetchVCS) CommitLog(string, string, string) ([]CommitInfo, error) {
 	return nil, nil
 }
-func (f *fakeFetchVCS) WorkingTreeFingerprint() string              { return "" }
-func (f *fakeFetchVCS) UntrackedFiles(string) ([]FileChange, error) { return nil, nil }
-func (f *fakeFetchVCS) ListRepoFiles(string) ([]string, error)      { return nil, nil }
-func (f *fakeFetchVCS) RemoteBranches(string) ([]string, error)     { return nil, nil }
+func (f *fakeFetchVCS) WorkingTreeFingerprint() string          { return "" }
+func (f *fakeFetchVCS) ListRepoFiles(string) ([]string, error)  { return nil, nil }
+func (f *fakeFetchVCS) RemoteBranches(string) ([]string, error) { return nil, nil }
 func (f *fakeFetchVCS) DiffNumstat(string, string) (map[string]NumstatEntry, error) {
 	return nil, nil
 }
 func (f *fakeFetchVCS) DiffNumstatBetweenSHAs(string, string, string) (map[string]NumstatEntry, error) {
 	return nil, nil
 }
-func (f *fakeFetchVCS) UserName() string { return "" }
 func (f *fakeFetchVCS) FileContentAtRef(string, string, string) (string, error) {
 	return "", nil
 }
@@ -79,7 +76,6 @@ func (f *fakeFetchVCS) FileDiffBetweenSHAs(string, string, string, string, strin
 func (f *fakeFetchVCS) ReadFileAtSHA(string, string, string) ([]byte, error) { return nil, nil }
 func (f *fakeFetchVCS) FileStatusInRepo(string, string, string) string       { return "" }
 func (f *fakeFetchVCS) HasStagingArea() bool                                 { return true }
-func (f *fakeFetchVCS) SkipDirNames() []string                               { return nil }
 
 func TestEnsureSHAFetched_AlreadyPresent(t *testing.T) {
 	v := &fakeFetchVCS{name: "git", hasSeq: []bool{true}}

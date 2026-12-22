@@ -44,14 +44,26 @@
     // isFileLevelOnly) have no code lines; do not reserve a gutter.
     ':host([data-hunkyard-document]) [data-gutter] { display: none; }' +
     // The content grid inherits both columns once it spans them, so keep the
-    // document on its own row and drop the empty line under it. Otherwise the
+    // document on its own row and shrink the empty line under it. Otherwise the
     // line sits beside the document at the same height and Pierre adds both
-    // to the item height, which throws off every later file's position.
+    // to the item height, which throws off every later file's position. The
+    // line keeps 1px: Pierre treats a 0px row as not yet laid out and then
+    // skips measuring the document above it.
     ':host([data-hunkyard-document]) [data-content] { grid-column: 1 / -1; }' +
     ':host([data-hunkyard-document]) [data-content] > * { grid-column: 1 / -1; }' +
-    ':host([data-hunkyard-document]) [data-content] > [data-line] { display: none; }' +
+    ':host([data-hunkyard-document]) [data-content] > [data-line] { height: 1px; min-height: 0; padding: 0; overflow: hidden; visibility: hidden; }' +
     // Match Hunkyard's quoted-text cue without wrapping renderer-owned tokens.
     // Highlight pseudos support text-decoration rather than border-bottom.
+    // Word-diff tints sit behind syntax colours, so pull those toward the text
+    // colour to stay readable.
+    '[data-diff-span] span { color: color-mix(in srgb, light-dark(var(--diffs-token-light), var(--diffs-token-dark)) 50%, var(--diffs-fg)); }' +
+    '[data-no-newline] span { opacity: 1; color: var(--hunkyard-editor-fg-muted); }' +
+    '[data-expand-button]:focus-visible { outline: 2px solid var(--hunkyard-brand); outline-offset: -2px; }' +
+    '[data-separator-multiple-buttons] [data-expand-button] { min-height: 24px; }' +
+    // A stub's rows are hidden, so one column can carry the loading or error
+    // notice across the whole card in a split diff.
+    ':host([data-hunkyard-stub]) pre[data-diff-type="split"] code[data-deletions] { display: none; }' +
+    ':host([data-hunkyard-stub]) pre[data-diff-type="split"] code[data-additions] { grid-column: 1 / -1; }' +
     '::highlight(' + PIERRE_QUOTE_HIGHLIGHT + ') { background-color: var(--hunkyard-quote-highlight-bg);' +
     ' text-decoration: underline; text-decoration-color: var(--hunkyard-quote-highlight-border); text-decoration-thickness: 1.5px; }' +
     '@media (pointer: coarse) {' +
@@ -218,11 +230,34 @@
     return range;
   }
 
+  // Expanding redraws the rows, which drops focus to the body.
+  function expandKeepingFocus(button) {
+    const root = button.getRootNode ? button.getRootNode() : null;
+    const position = root ? Array.from(root.querySelectorAll('[data-expand-button]')).indexOf(button) : -1;
+    button.click();
+    if (position < 0 || typeof requestAnimationFrame !== 'function') return;
+    let frames = 0;
+    (function refocus() {
+      const buttons = root.querySelectorAll('[data-expand-button]');
+      const lost = !document.activeElement || document.activeElement === document.body;
+      if (lost && buttons.length) buttons[Math.min(position, buttons.length - 1)].focus();
+      if (++frames < 20) requestAnimationFrame(refocus);
+    })();
+  }
+
   function labelPierreControls(root) {
     if (!root) return;
     root.querySelectorAll('[data-expand-button]:not([aria-label])').forEach(function(b) {
       b.setAttribute('aria-label', b.hasAttribute('data-expand-up') ? 'Expand up'
         : b.hasAttribute('data-expand-down') ? 'Expand down' : 'Expand all hidden lines');
+      // Pierre renders these as unfocusable divs.
+      b.setAttribute('tabindex', '0');
+      b.addEventListener('keydown', function(e) {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        e.stopPropagation();
+        expandKeepingFocus(b);
+      });
     });
     root.querySelectorAll('[data-utility-button]:not([aria-label])').forEach(function(b) {
       b.setAttribute('aria-label', 'Add comment');
@@ -234,7 +269,7 @@
   // rendered document or a placeholder (deleted, binary, renamed, orphaned).
   // Loading stubs are real diffs and keep their rows.
   function isFileLevelOnly(host) {
-    return !!host.querySelector('.pierre-document, .diff-deleted-placeholder:not(.pierre-loading)');
+    return !!host.querySelector('.pierre-document, .image-diff, .diff-deleted-placeholder:not(.pierre-loading)');
   }
 
   // Pierre only publishes --diffs-column-number-width in scroll mode (it
@@ -347,7 +382,7 @@
     };
   }
 
-  const api = { hostFor, isFileLevelOnly, createDecorations, unsafeCSS: PIERRE_UNSAFE_CSS, pierreSelectionForComment, pierreLineSelectors, rangeForQuote, labelPierreControls };
+  const api = { hostFor, isFileLevelOnly, createDecorations, unsafeCSS: PIERRE_UNSAFE_CSS, pierreSelectionForComment, pierreLineSelectors, labelPierreControls };
   if (typeof window !== 'undefined') {
     window.hunkyard = window.hunkyard || {};
     window.hunkyard.pierreDOM = api;

@@ -57,16 +57,6 @@ test('formatTime returns hh:mm style string for an ISO date', () => {
   assert.match(out, /\d{1,2}:\d{2}/);
 });
 
-test('formKeyFor produces convention-based key from id + kind', () => {
-  assert.equal(helpers.formKeyFor('abc123', 'edit'), 'comment:edit:abc123');
-  assert.equal(helpers.formKeyFor('abc123', 'reply'), 'comment:reply:abc123');
-});
-
-test('formKeyFor produces distinct keys for different kinds', () => {
-  const id = 'X';
-  assert.notEqual(helpers.formKeyFor(id, 'edit'), helpers.formKeyFor(id, 'reply'));
-});
-
 test('authorColorIndex is deterministic and bounded by AUTHOR_COLOR_COUNT', () => {
   assert.ok(helpers.AUTHOR_COLOR_COUNT >= 1);
   const a = helpers.authorColorIndex('alice');
@@ -84,12 +74,4 @@ test('authorColorIndex tolerates empty / null', () => {
   assert.equal(helpers.authorColorIndex(''), 0);
   assert.equal(helpers.authorColorIndex(null), 0);
   assert.equal(helpers.authorColorIndex(undefined), 0);
-});
-
-test('class constants are stable strings', () => {
-  assert.equal(helpers.BTN_CLASS, 'btn');
-  assert.equal(helpers.BTN_SM_CLASS, 'btn btn-sm');
-  assert.equal(helpers.COMMENT_CARD_CLASS, 'comment-card');
-  assert.equal(helpers.COMMENT_BODY_CLASS, 'comment-body');
-  assert.equal(helpers.COMMENT_ACTIONS_CLASS, 'comment-actions');
 });

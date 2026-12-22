@@ -17,10 +17,6 @@ var (
 
 	afterHookNotes = []string{"Hunkyard salvaged {n} preferences.", "Hunkyard brought {n} yard rules aboard.", "Hunkyard pulled {n} lessons out of mothballs.", "Hunkyard picked {n} nits, fresh."}
 
-	maintenanceRunningMessages = []string{"Tidying the Preference Yard…", "Taking out the junk…", "Weeding the patch…"}
-
-	maintenanceOverdueMessages = []string{"Yard overdue for a rake.", "Scrap sorter jammed.", "{n} scraps waiting to be sorted."}
-
 	reviewWaitingMessages = []string{"Your hunk of the work.", "Got a nit to pick?", "Fresh hunks. Your call.", "The diff is yours."}
 
 	spinnerTips = []string{"Your nits become yard rules.", "Teach the yard your style.", "Corrections stick here. Try one."}

@@ -56,7 +56,6 @@ const (
 
 type staleFile struct {
 	agent    string // e.g. "claude-code"
-	file     string // source file name
 	dest     string // absolute path where the stale file was found
 	location string // one of the location* constants
 	hash     string // expected (bundled) content hash for this integration source
@@ -145,7 +144,7 @@ func detectInstalledIntegrations(projectDir, homeDir string) []integrationStatus
 				hint := ""
 				if computeFileHash(installed) != expectedHash {
 					status = "stale"
-					sf := staleFile{agent: agent, file: filepath.Base(f.dest), dest: c.path, location: c.location, hash: expectedHash}
+					sf := staleFile{agent: agent, dest: c.path, location: c.location, hash: expectedHash}
 					hint = sf.updateHint()
 				}
 				results = append(results, integrationStatus{
@@ -309,7 +308,6 @@ func checkInstalledIntegrations(projectDir, homeDir string) []staleFile {
 				if computeFileHash(installed) != expectedHash {
 					results = append(results, staleFile{
 						agent:    agent,
-						file:     filepath.Base(f.dest),
 						dest:     c.path,
 						location: c.location,
 						hash:     expectedHash,
@@ -354,7 +352,6 @@ func checkCodexPluginInstallCompleteness(projectDir, homeDir string) []staleFile
 		if !ok {
 			results = append(results, staleFile{
 				agent:    "codex-plugin",
-				file:     "marketplace.json",
 				dest:     root.marketplacePath,
 				location: root.location,
 			})
@@ -366,7 +363,6 @@ func checkCodexPluginInstallCompleteness(projectDir, homeDir string) []staleFile
 		if !codexPluginConfigReady(configPath, pluginKey) {
 			results = append(results, staleFile{
 				agent:    "codex-plugin",
-				file:     "config.toml",
 				dest:     configPath,
 				location: root.location,
 			})
@@ -380,7 +376,6 @@ func checkCodexPluginInstallCompleteness(projectDir, homeDir string) []staleFile
 		if _, err := os.Stat(cacheManifest); err != nil {
 			results = append(results, staleFile{
 				agent:    "codex-plugin",
-				file:     "plugin.json",
 				dest:     cacheManifest,
 				location: locationCache,
 			})
@@ -425,27 +420,6 @@ func tomlBoolEnabledRaw(raw, table, key string) bool {
 		return false
 	}
 	return false
-}
-
-// printStaleWarnings prints location-specific warnings for stale integrations
-// to stderr. Returns the number of unique warnings printed.
-func printStaleWarnings(stale []staleFile) int {
-	if len(stale) == 0 {
-		return 0
-	}
-
-	// Deduplicate by agent+location — one warning per unique combo
-	type key struct{ agent, location string }
-	seen := make(map[key]bool)
-	for _, s := range stale {
-		k := key{s.agent, s.location}
-		if seen[k] {
-			continue
-		}
-		seen[k] = true
-		fmt.Fprintf(os.Stderr, "Note: %s integration outdated (%s). %s\n", s.agent, s.dest, strings.ReplaceAll(s.updateHint(), "|", ": "))
-	}
-	return len(seen)
 }
 
 // agentProbe describes how to detect whether an AI coding tool is present on

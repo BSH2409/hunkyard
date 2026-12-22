@@ -66,19 +66,6 @@ func (s *Store) recordActivity(e ActivityEvent) error {
 	})
 }
 
-// Activity returns up to limit events, newest first.
-func (s *Store) Activity(limit int) ([]ActivityEvent, error) {
-	events, err := s.readActivity()
-	if err != nil {
-		return nil, err
-	}
-	newest := make([]ActivityEvent, 0, min(limit, len(events)))
-	for i := len(events) - 1; i >= 0 && len(newest) < limit; i-- {
-		newest = append(newest, events[i])
-	}
-	return newest, nil
-}
-
 func (s *Store) readActivity() ([]ActivityEvent, error) {
 	data, err := regularFile(s.dataPath("activity.jsonl"))
 	if os.IsNotExist(err) {
