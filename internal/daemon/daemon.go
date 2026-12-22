@@ -572,32 +572,35 @@ func probeDaemon(s SessionEntry) daemonState {
 		return daemonGone
 	}
 	resp, err := aliveClient.Get(s.ConnURL() + "/api/health")
-	if err != nil {
-		if os.IsTimeout(err) {
-			return daemonBusy
-		}
-		return daemonGone
+	status := ""
+	if err == nil {
+		defer resp.Body.Close()
+		status, err = responseStatus(resp)
 	}
-	defer resp.Body.Close()
-	if responseStatus(resp) != "ok" {
+	switch {
+	case os.IsTimeout(err):
+		return daemonBusy
+	case err != nil || status != "ok":
 		return daemonGone
+	default:
+		return daemonAnswering
 	}
-	return daemonAnswering
 }
 
 // responseStatus returns the "status" field of a 200 JSON response and "" for
-// anything else, so callers can tell a hunkyard daemon from another service.
-func responseStatus(resp *http.Response) string {
+// another status code, so callers can tell a hunkyard daemon from another
+// service.
+func responseStatus(resp *http.Response) (string, error) {
 	if resp.StatusCode != http.StatusOK {
-		return ""
+		return "", nil
 	}
 	var body struct {
 		Status string `json:"status"`
 	}
-	if json.NewDecoder(resp.Body).Decode(&body) != nil {
-		return ""
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		return "", err
 	}
-	return body.Status
+	return body.Status, nil
 }
 
 // DaemonHasBrowser checks if the daemon has any connected browser clients.
@@ -1070,7 +1073,7 @@ func RequestShutdown(s SessionEntry) ShutdownResult {
 	if resp.StatusCode == http.StatusConflict {
 		return ShutdownWrongDaemon
 	}
-	if responseStatus(resp) == "stopping" {
+	if status, _ := responseStatus(resp); status == "stopping" {
 		return ShutdownAccepted
 	}
 	return ShutdownUnavailable

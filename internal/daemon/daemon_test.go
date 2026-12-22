@@ -651,12 +651,27 @@ func TestIsDaemonAlive_AcceptsHunkyardResponse(t *testing.T) {
 }
 
 func TestABusyDaemonKeepsItsSession(t *testing.T) {
+	t.Run("no answer", func(t *testing.T) {
+		testBusyDaemonKeepsItsSession(t, func(http.ResponseWriter) {})
+	})
+	t.Run("answer cut short", func(t *testing.T) {
+		testBusyDaemonKeepsItsSession(t, func(w http.ResponseWriter) {
+			_ = http.NewResponseController(w).Flush()
+		})
+	})
+}
+
+func testBusyDaemonKeepsItsSession(t *testing.T, beforeStall func(http.ResponseWriter)) {
+	t.Helper()
 	testutil.SetHome(t, t.TempDir())
 	previous := aliveClient
 	aliveClient = &http.Client{Timeout: 50 * time.Millisecond}
 	t.Cleanup(func() { aliveClient = previous })
 	release := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		beforeStall(w)
+		<-release
+	}))
 	defer srv.Close()
 	defer close(release)
 	terminated := false
