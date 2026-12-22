@@ -48,7 +48,6 @@
   --hunkyard-seg-track:      color-mix(in srgb, var(--hunkyard-brand) 8%, rgba(255, 255, 255, 0.03));
   --hunkyard-seg-active:     var(--hunkyard-brand-subtle);
   --hunkyard-seg-active-fg:  var(--hunkyard-editor-fg);
-  --hunkyard-rail-fg:        #7d8590;
   --hunkyard-rail-arrow:     #6e7681;
 
   /* ---- Editor surfaces (Tokyo Night) ---- */
@@ -123,8 +122,7 @@
 
   /* ---- Editor-specific: comment range ---- */
   --hunkyard-comment-range-bg: rgba(210, 153, 34, 0.13);
-  --hunkyard-uncovered-range-bg: rgba(248, 81, 73, 0.07);
-  --hunkyard-uncovered-range-edge: rgba(248, 81, 73, 0.55);
+  --hunkyard-uncovered-range-edge: var(--hunkyard-yellow);
   --hunkyard-image-checker: rgba(128, 128, 128, 0.18);
 
   /* ---- Editor-specific: table ---- */
@@ -279,7 +277,6 @@
     --hunkyard-seg-track:      color-mix(in srgb, var(--hunkyard-brand) 6%, rgba(0, 0, 0, 0.03));
     --hunkyard-seg-active:     color-mix(in srgb, var(--hunkyard-brand) 12%, #ffffff);
     --hunkyard-seg-active-fg:  var(--hunkyard-brand);
-    --hunkyard-rail-fg:        #59636e;
     --hunkyard-rail-arrow:     #8b949e;
 
     /* ---- Editor surfaces (light) ---- */
@@ -327,8 +324,7 @@
     --hunkyard-diff-word-del-bg:  #ffcecb;
 
     --hunkyard-comment-range-bg: rgba(210, 153, 34, 0.15);
-    --hunkyard-uncovered-range-bg: rgba(248, 81, 73, 0.07);
-    --hunkyard-uncovered-range-edge: rgba(248, 81, 73, 0.55);
+    --hunkyard-uncovered-range-edge: var(--hunkyard-yellow);
     --hunkyard-image-checker: rgba(128, 128, 128, 0.18);
     --hunkyard-table-stripe: rgba(0, 0, 0, 0.02);
     --hunkyard-blockquote-border: #0969da;
@@ -479,7 +475,6 @@
   --hunkyard-seg-track:      color-mix(in srgb, var(--hunkyard-brand) 8%, rgba(255, 255, 255, 0.03));
   --hunkyard-seg-active:     var(--hunkyard-brand-subtle);
   --hunkyard-seg-active-fg:  var(--hunkyard-editor-fg);
-  --hunkyard-rail-fg:        #7d8590;
   --hunkyard-rail-arrow:     #6e7681;
 
   /* ---- Editor surfaces (Tokyo Night) ---- */
@@ -527,8 +522,7 @@
   --hunkyard-diff-word-del-bg:  rgba(248, 81, 73, 0.18);
 
   --hunkyard-comment-range-bg: rgba(210, 153, 34, 0.13);
-  --hunkyard-uncovered-range-bg: rgba(248, 81, 73, 0.07);
-  --hunkyard-uncovered-range-edge: rgba(248, 81, 73, 0.55);
+  --hunkyard-uncovered-range-edge: var(--hunkyard-yellow);
   --hunkyard-image-checker: rgba(128, 128, 128, 0.18);
   --hunkyard-table-stripe: rgba(133, 170, 248, 0.04);
   --hunkyard-blockquote-border: #3d59a1;
@@ -678,7 +672,6 @@
   --hunkyard-seg-track:      color-mix(in srgb, var(--hunkyard-brand) 6%, rgba(0, 0, 0, 0.03));
   --hunkyard-seg-active:     color-mix(in srgb, var(--hunkyard-brand) 12%, #ffffff);
   --hunkyard-seg-active-fg:  var(--hunkyard-brand);
-  --hunkyard-rail-fg:        #59636e;
   --hunkyard-rail-arrow:     #8b949e;
 
   /* ---- Editor surfaces (light) ---- */
@@ -726,8 +719,7 @@
   --hunkyard-diff-word-del-bg:  #ffcecb;
 
   --hunkyard-comment-range-bg: rgba(210, 153, 34, 0.15);
-  --hunkyard-uncovered-range-bg: rgba(248, 81, 73, 0.07);
-  --hunkyard-uncovered-range-edge: rgba(248, 81, 73, 0.55);
+  --hunkyard-uncovered-range-edge: var(--hunkyard-yellow);
   --hunkyard-image-checker: rgba(128, 128, 128, 0.18);
   --hunkyard-table-stripe: rgba(0, 0, 0, 0.02);
   --hunkyard-blockquote-border: #0969da;

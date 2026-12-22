@@ -751,10 +751,23 @@
     var startW = 0;
     var lastWidth = 0;
 
+    // The separator's value is the panel width in pixels; a hidden panel
+    // measures 0 and keeps the last value.
+    function reportWidth() {
+      var width = Math.round(panel.getBoundingClientRect().width);
+      if (!width) return;
+      handle.setAttribute('aria-valuemin', String(min));
+      handle.setAttribute('aria-valuemax', String(Math.max(width, window.innerWidth || 0)));
+      handle.setAttribute('aria-valuenow', String(width));
+    }
+    reportWidth();
+    handle.addEventListener('focus', reportWidth);
+
     function onMove(ev) {
       if (ev.pointerId !== activePointerId) return;
       var w = resizedWidth(startW, startX, ev.clientX, edge, min);
       panel.style.width = w + 'px';
+      reportWidth();
       lastWidth = w;
     }
     function onEnd(ev) {
@@ -792,6 +805,7 @@
       var current = panel.getBoundingClientRect().width;
       var w = Math.max(min, current + sign * dir * 16);
       panel.style.width = w + 'px';
+      reportWidth();
       if (settingKey) {
         try { setSetting(settingKey, Math.round(w)); } catch (_) {}
       }
@@ -803,6 +817,7 @@
     return function teardown() {
       handle.removeEventListener('pointerdown', onDown);
       handle.removeEventListener('keydown', onKey);
+      handle.removeEventListener('focus', reportWidth);
       handle.removeEventListener('pointermove', onMove);
       handle.removeEventListener('pointerup', onEnd);
       handle.removeEventListener('pointercancel', onEnd);

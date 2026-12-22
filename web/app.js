@@ -950,7 +950,8 @@
         let body = {};
         try { body = await err.response.json(); } catch {}
         const msg = body.message || 'Server initialization failed';
-        renderLoading(msg);
+        const container = document.getElementById('filesContainer');
+        if (container) showLoadError(container, msg);
         throw new Error(msg);
       }
       if (err && err.name === 'TypeError') {
@@ -1005,6 +1006,7 @@
       if (file) scrollToFile(file.path);
     });
 
+    document.getElementById('finishBtn').disabled = true;
     showFilesMessage('Loading...');
 
     const initialResponses = await Promise.all([
@@ -1076,8 +1078,9 @@
     if (session.mode === 'git' && session.branch) {
       document.getElementById('branchContext').style.display = '';
       document.getElementById('branchName').textContent = session.branch;
+      document.getElementById('branchName').title = session.branch;
       const branchCopyBtn = document.createElement('button');
-      branchCopyBtn.className = 'header-copy-path';
+      branchCopyBtn.className = 'icon-btn header-copy-path';
       branchCopyBtn.setAttribute('aria-label', 'Copy branch name');
       branchCopyBtn.type = 'button';
       branchCopyBtn.innerHTML = ICON_COPY_PATH;
@@ -1093,15 +1096,17 @@
       // Base branch picker: show in git mode when on a feature branch
       if (session.base_ref) {
         currentCompareTarget = session.base_branch_name || '';
-        document.getElementById('baseBranchLabel').textContent = compareTargetChipLabel(currentCompareTarget) || 'base';
+        setBaseBranchLabel(currentCompareTarget);
         document.getElementById('baseBranchArrow').style.display = '';
       }
     } else if (session.mode !== 'git' && session.files && session.files.length === 1) {
       document.getElementById('branchContext').style.display = '';
       document.querySelector('.branch-icon').innerHTML = '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" d="M3.75 1.5a.25.25 0 0 0-.25.25v11.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25V6H9.75A1.75 1.75 0 0 1 8 4.25V1.5H3.75zm5.75.56v2.19c0 .138.112.25.25.25h2.19L9.5 2.06zM2 1.75C2 .784 2.784 0 3.75 0h5.086c.464 0 .909.184 1.237.513l3.414 3.414c.329.328.513.773.513 1.237v8.086A1.75 1.75 0 0 1 12.25 15h-8.5A1.75 1.75 0 0 1 2 13.25V1.75z"/></svg>';
+      document.getElementById('branchContext').classList.add('is-file-name');
       document.getElementById('branchName').textContent = session.files[0].path.split('/').pop();
+      document.getElementById('branchName').title = session.files[0].path;
       const headerCopyBtn = document.createElement('button');
-      headerCopyBtn.className = 'header-copy-path';
+      headerCopyBtn.className = 'icon-btn header-copy-path';
       headerCopyBtn.setAttribute('aria-label', 'Copy file path');
       headerCopyBtn.type = 'button';
       headerCopyBtn.innerHTML = ICON_COPY_PATH;
@@ -1399,10 +1404,12 @@
     if (existingBtn) existingBtn.remove();
     if (files.length > 1) {
       const collapseBtn = document.createElement('button');
-      collapseBtn.className = 'file-tree-collapse-btn';
+      collapseBtn.type = 'button';
+      collapseBtn.className = 'icon-btn file-tree-collapse-btn';
       const initiallyExpanded = files.some(function(f) { return !f.collapsed; });
       collapseBtn.title = initiallyExpanded ? 'Collapse all files' : 'Expand all files';
       collapseBtn.classList.toggle('all-collapsed', !initiallyExpanded);
+      collapseBtn.setAttribute('aria-label', collapseBtn.title);
       // Stacked chevron SVG
       collapseBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M4.22 3.22a.75.75 0 0 1 1.06 0L8 5.94l2.72-2.72a.75.75 0 1 1 1.06 1.06l-3.25 3.25a.75.75 0 0 1-1.06 0L4.22 4.28a.75.75 0 0 1 0-1.06zm0 5a.75.75 0 0 1 1.06 0L8 10.94l2.72-2.72a.75.75 0 1 1 1.06 1.06l-3.25 3.25a.75.75 0 0 1-1.06 0L4.22 9.28a.75.75 0 0 1 0-1.06z"/></svg>';
       collapseBtn.addEventListener('click', function() {
@@ -1416,6 +1423,7 @@
           }
         }
         collapseBtn.title = anyExpanded ? 'Expand all files' : 'Collapse all files';
+        collapseBtn.setAttribute('aria-label', collapseBtn.title);
         collapseBtn.classList.toggle('all-collapsed', anyExpanded);
       });
       const headerEl = document.querySelector('.file-tree-header');
@@ -1440,10 +1448,10 @@
     conversationSection.appendChild(buildReviewConversationTreeRow());
 
     renderTreeNode(body, tree, 0, '');
-    if (query && !matchingFiles.length) {
+    if (!matchingFiles.length) {
       const empty = document.createElement('div');
       empty.className = 'file-tree-empty';
-      empty.textContent = 'No matching files.';
+      empty.textContent = query ? 'No matching files.' : 'No files.';
       body.appendChild(empty);
     }
 
@@ -1487,9 +1495,12 @@
   }
 
   function buildReviewConversationTreeRow() {
-    const row = document.createElement('div');
+    const row = document.createElement('button');
+    row.type = 'button';
     row.className = 'tree-conversation-row' + (activeTreePath === REVIEW_CONVERSATION_PATH ? ' active' : '');
     row.dataset.treePath = REVIEW_CONVERSATION_PATH;
+    row.title = 'Review conversation';
+    row.setAttribute('aria-expanded', String(!document.getElementById('reviewChatPanel').hidden));
     let inner =
       '<span class="tree-conversation-icon">' + ICON_REVIEW_CONVERSATION + '</span>' +
       '<span class="tree-conversation-name">Review conversation</span>';
@@ -1548,12 +1559,15 @@
       folder.className = 'tree-folder' + (isCollapsed ? ' collapsed' : '');
       folder.dataset.folderPath = fullPath;
 
-      const row = document.createElement('div');
+      const row = document.createElement('button');
+      row.type = 'button';
       row.className = 'tree-folder-row';
+      row.title = fullPath;
+      row.setAttribute('aria-expanded', String(!isCollapsed));
       row.style.paddingLeft = (8 + depth * 16) + 'px';
 
       row.innerHTML =
-        '<span class="tree-folder-chevron">&#9662;</span>' +
+        '<span class="tree-folder-chevron" aria-hidden="true">' + ICON_CHEVRON + '</span>' +
         '<span class="tree-folder-icon">' + folderSVG + '</span>' +
         '<span class="tree-folder-name">' + escapeHtml(dirName) + '</span>';
 
@@ -1561,6 +1575,7 @@
         row.addEventListener('click', function() {
           treeFolderState[fp] = !treeFolderState[fp];
           folderEl.classList.toggle('collapsed');
+          this.setAttribute('aria-expanded', String(!treeFolderState[fp]));
         });
       })(fullPath, folder);
 
@@ -1581,20 +1596,23 @@
     for (let fi = 0; fi < sortedFiles.length; fi++) {
       const f = sortedFiles[fi];
       const fileName = f.path.split('/').pop();
-      const fileEl = document.createElement('div');
+      const fileEl = document.createElement('button');
+      fileEl.type = 'button';
       fileEl.className = 'tree-file' + (activeTreePath === f.path ? ' active' : '') + (f.viewed ? ' viewed' : '');
       fileEl.dataset.treePath = f.path;
-      fileEl.style.paddingLeft = (24 + depth * 16) + 'px';
+      fileEl.title = f.path;
+      if (activeTreePath === f.path) fileEl.setAttribute('aria-current', 'true');
+      fileEl.style.paddingLeft = (28 + depth * 16) + 'px';
 
       // In file mode, show plain file icon (no git status badge)
       const iconHtml = session.mode === 'git' ? fileStatusIcon(f.status) : fileStatusIcon('');
       let innerHtml =
         '<span class="tree-file-icon">' + iconHtml + '</span>' +
         '<span class="tree-file-name">' + escapeHtml(node.ordered ? f.path : fileName) + '</span>';
-      if (node.ordered && f.riskReasons) fileEl.title = 'Risk ' + f.riskScore + (f.riskReasons.length ? ': ' + f.riskReasons.join(', ') : '');
+      if (node.ordered && f.riskReasons) fileEl.title = f.path + '\nRisk ' + f.riskScore + (f.riskReasons.length ? ': ' + f.riskReasons.join(', ') : '');
 
       if (f.viewed) {
-        innerHtml += '<span class="tree-viewed-check" title="Viewed">&#10003;</span>';
+        innerHtml += '<span class="tree-viewed-check" title="Viewed" role="img" aria-label="Viewed">' + ICON_RESOLVE + '</span>';
       }
       const unresolvedCount = f.comments.filter(function(c) { return !c.resolved; }).length;
       if (unresolvedCount > 0) {
@@ -1620,7 +1638,12 @@
     activeTreePath = filePath;
     const allRows = document.querySelectorAll('.tree-file, .tree-conversation-row');
     for (let i = 0; i < allRows.length; i++) {
-      allRows[i].classList.toggle('active', allRows[i].dataset.treePath === filePath);
+      const isActive = allRows[i].dataset.treePath === filePath;
+      allRows[i].classList.toggle('active', isActive);
+      if (allRows[i].classList.contains('tree-file')) {
+        if (isActive) allRows[i].setAttribute('aria-current', 'true');
+        else allRows[i].removeAttribute('aria-current');
+      }
     }
     // Scroll active item into view within the tree panel (manual scroll
     // to avoid scrollIntoView affecting ancestor scroll containers)
@@ -1680,7 +1703,9 @@
           check = document.createElement('span');
           check.className = 'tree-viewed-check';
           check.title = 'Viewed';
-          check.textContent = '\u2713';
+          check.setAttribute('role', 'img');
+          check.setAttribute('aria-label', 'Viewed');
+          check.innerHTML = ICON_RESOLVE;
           // Insert before comment badge if present, else append
           const badge = el.querySelector('.tree-comment-badge');
           if (badge) el.insertBefore(check, badge);
@@ -1753,6 +1778,8 @@
     if (file.viewMode === 'document' || file.viewMode === 'rendered-diff' || file.viewMode === 'rendered' || !noHunks) return null;
     if (file.status === 'deleted') return 'This file was deleted.';
     if (file.status === 'renamed') return 'File renamed without changes.';
+    if (file.status === 'added' || file.status === 'untracked') return file.content ? null : 'Empty file.';
+    if (file.status === 'modified') return 'No content changes.';
     return null;
   }
 
@@ -2742,7 +2769,7 @@
       uncovered.push.apply(uncovered, hit.uncovered);
     }
     let css = '';
-    if (uncovered.length) css += Array.from(new Set(uncovered)).join(',\n') + ' { box-shadow: inset 3px 0 0 var(--hunkyard-uncovered-range-edge); background-color: var(--hunkyard-uncovered-range-bg); }';
+    if (uncovered.length) css += Array.from(new Set(uncovered)).join(',\n') + ' { box-shadow: inset 3px 0 0 var(--hunkyard-uncovered-range-edge); }';
     if (commented.length) css += Array.from(new Set(commented)).join(',\n') + ' { background-color: var(--hunkyard-comment-range-bg); }';
     if (forming.length) css += Array.from(new Set(forming)).join(',\n') + ' { background-color: var(--hunkyard-brand-subtle); }';
     return css;
@@ -2890,10 +2917,24 @@
     document.getElementById('filesContainer').replaceChildren(message);
   }
 
+  function showLoadError(container, text) {
+    const error = document.createElement('div');
+    error.className = 'diff-deleted-placeholder pierre-load-error';
+    error.setAttribute('role', 'alert');
+    error.textContent = text + ' ';
+    const reload = document.createElement('button');
+    reload.type = 'button';
+    reload.className = 'btn btn-sm';
+    reload.textContent = 'Reload';
+    reload.addEventListener('click', function() { window.location.reload(); });
+    error.appendChild(reload);
+    container.replaceChildren(error);
+  }
+
   function renderPierreFiles() {
     if (!window.PierreDiffs) {
       const container = document.getElementById('filesContainer');
-      container.innerHTML = '<div class="pierre-load-error" role="alert">The diff renderer failed to load. Reload the page; if this persists, rebuild hunkyard (make build).</div>';
+      showLoadError(container, 'The diff renderer failed to load. Reload the page; if this persists, rebuild hunkyard (make build).');
       return;
     }
     document.body.classList.add('pierre-review');
@@ -3312,10 +3353,10 @@
       : '<span class="dir">' + escapeHtml(dirPath) + '</span><span class="filename">' + escapeHtml(fileName) + '</span>';
 
     header.innerHTML =
-      '<button type="button" class="file-header-chevron" aria-label="Toggle ' + escapeHtml(file.path) + '"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M12.78 5.22a.749.749 0 0 1 0 1.06l-4.25 4.25a.749.749 0 0 1-1.06 0L3.22 6.28a.749.749 0 1 1 1.06-1.06L8 8.939l3.72-3.719a.749.749 0 0 1 1.06 0Z"/></svg></button>' +
+      '<button type="button" class="icon-btn file-header-chevron" aria-label="Toggle ' + escapeHtml(file.path) + '"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M12.78 5.22a.749.749 0 0 1 0 1.06l-4.25 4.25a.749.749 0 0 1-1.06 0L3.22 6.28a.749.749 0 1 1 1.06-1.06L8 8.939l3.72-3.719a.749.749 0 0 1 1.06 0Z"/></svg></button>' +
       ICON_FILE +
-      '<span class="file-header-name">' + renameHeader +
-        '<button type="button" class="file-header-copy-path" aria-label="Copy file path">' + ICON_COPY_PATH + '</button>' +
+      '<span class="file-header-name" title="' + escapeHtml((file.status === 'renamed' && file.oldPath ? file.oldPath + ' → ' : '') + file.path) + '">' + renameHeader +
+        '<button type="button" class="icon-btn file-header-copy-path" title="Copy file path" aria-label="Copy file path">' + ICON_COPY_PATH + '</button>' +
       '</span>' +
       (showBadge ? '<span class="file-header-badge ' + escapeHtml(file.status) + '">' + escapeHtml(badgeLabel) + '</span>' : '') +
       (file.changedSinceViewed ? '<span class="file-header-changed" title="This file changed after you marked it viewed">Changed since you viewed</span>' : '') +
@@ -3353,10 +3394,13 @@
       toggle.className = 'file-header-toggle';
       toggle.setAttribute('role', 'group');
       toggle.setAttribute('aria-label', 'View for ' + file.path);
-      toggle.innerHTML =
-        '<button type="button" class="toggle-btn' + (file.viewMode === 'document' ? ' active' : '') + '" data-mode="document" aria-pressed="' + (file.viewMode === 'document' ? 'true' : 'false') + '">Document</button>' +
-        (hasRendered ? '<button type="button" class="toggle-btn' + (file.viewMode === 'rendered-diff' ? ' active' : '') + '" data-mode="rendered-diff" aria-pressed="' + (file.viewMode === 'rendered-diff' ? 'true' : 'false') + '">Rendered</button>' : '') +
-        '<button type="button" class="toggle-btn' + (file.viewMode === 'diff' ? ' active' : '') + '" data-mode="diff" aria-pressed="' + (file.viewMode === 'diff' ? 'true' : 'false') + '">Diff</button>';
+      const viewButton = function(mode, label) {
+        const on = file.viewMode === mode;
+        return '<button type="button" class="toggle-btn' + (on ? ' active' : '') + '" data-mode="' + mode +
+          '" aria-pressed="' + on + '">' + label + '</button>';
+      };
+      toggle.innerHTML = viewButton('diff', 'Diff') + viewButton('document', 'Document') +
+        (hasRendered ? viewButton('rendered-diff', 'Rendered') : '');
       toggle.addEventListener('click', function(e) {
         const btn = e.target.closest('.toggle-btn');
         if (!btn) return;
@@ -3387,9 +3431,9 @@
         const prevChangeKeys = (sc && sc.getBinding('previous_change')) || 'Shift+N';
         const nextChangeKeys = (sc && sc.getBinding('next_change')) || 'n';
         changeNav.innerHTML =
-          '<button class="change-nav-btn" data-dir="-1" title="Previous change (' + escapeHtml(prevChangeKeys) + ')">&#9650;</button>' +
+          '<button type="button" class="icon-btn change-nav-btn" data-dir="-1" aria-label="Previous change" title="Previous change (' + escapeHtml(prevChangeKeys) + ')">' + ICON_CHEVRON + '</button>' +
           '<span class="change-nav-label" data-file-path="' + escapeHtml(file.path) + '"></span>' +
-          '<button class="change-nav-btn" data-dir="1" title="Next change (' + escapeHtml(nextChangeKeys) + ')">&#9660;</button>';
+          '<button type="button" class="icon-btn change-nav-btn" data-dir="1" aria-label="Next change" title="Next change (' + escapeHtml(nextChangeKeys) + ')">' + ICON_CHEVRON + '</button>';
         changeNav.addEventListener('click', function(e) {
           const btn = e.target.closest('.change-nav-btn');
           if (!btn) return;
@@ -3416,7 +3460,7 @@
           '" aria-pressed="' + on + '">' + escapeHtml(label) + '</button>';
       };
       toggle.innerHTML = fileRenderer
-        ? toggleBtn('rendered', fileRenderer.label) + toggleBtn(sourceMode, 'Source')
+        ? toggleBtn(sourceMode, session.mode === 'git' ? 'Diff' : 'Source') + toggleBtn('rendered', fileRenderer.label)
         : toggleBtn('diff', 'Diff') + toggleBtn('document', 'File');
       toggle.addEventListener('click', function(e) {
         const btn = e.target.closest('.toggle-btn');
@@ -3437,7 +3481,8 @@
     // File comment button — not for orphaned files (no point adding comments to removed files)
     if (!file.orphaned) {
       const fileCommentBtn = document.createElement('button');
-      fileCommentBtn.className = 'file-comment-btn';
+      fileCommentBtn.type = 'button';
+      fileCommentBtn.className = 'icon-btn file-comment-btn';
       fileCommentBtn.title = 'Add file-level comment';
       fileCommentBtn.setAttribute('aria-label', 'Add file-level comment');
       fileCommentBtn.innerHTML = ICON_COMMENT;
@@ -6361,7 +6406,12 @@
       updateReviewChatUnread(true);
       const textarea = document.querySelector('#reviewConversation .review-chat-composer textarea');
       if (textarea) textarea.focus({ preventScroll: true });
-    } else document.getElementById('reviewChatToggle').focus();
+    } else {
+      document.getElementById('reviewChatToggle').focus();
+      if (activeTreePath === REVIEW_CONVERSATION_PATH) updateTreeActive(pathBeforeConversation);
+    }
+    const row = document.querySelector('.tree-conversation-row');
+    if (row) row.setAttribute('aria-expanded', String(open));
   }
 
   document.getElementById('reviewChatDock').hidden = false;
@@ -6404,7 +6454,10 @@
     reviewChatPanel.style.height = height + 'px'; setSetting('reviewChatHeight', height);
   });
 
+  let pathBeforeConversation = null;
+
   function scrollToReviewConversation() {
+    if (activeTreePath !== REVIEW_CONVERSATION_PATH) pathBeforeConversation = activeTreePath;
     setReviewChatOpen(true); updateTreeActive(REVIEW_CONVERSATION_PATH);
   }
 
@@ -7229,6 +7282,9 @@
       if (files[i].viewed) viewed++;
     }
     document.getElementById('filesChangedTitle').textContent = session.mode === 'git' ? 'Files changed' : 'Files';
+    const fileFilter = document.getElementById('fileTreeFilter');
+    fileFilter.placeholder = session.mode === 'git' ? 'Filter changed files…' : 'Filter files…';
+    fileFilter.setAttribute('aria-label', session.mode === 'git' ? 'Filter changed files' : 'Filter files');
     document.getElementById('filesChangedCount').textContent = files.length;
     document.getElementById('reviewToolbar').hidden = session.mode !== 'git' && files.length === 1 && document.getElementById('diffModeToggle').style.display === 'none';
     const el = document.getElementById('viewedCount');
@@ -8278,31 +8334,46 @@
       const time = commitTimeHTML(c.date);
       const fromPin = isFrom ? '<span class="commit-pin-from">from</span>' : '';
       const throughPin = isThrough ? '<span class="commit-pin-through">through</span>' : '';
-      const virtualPill = c.virtual ? '<span class="commit-picker-item-time">virtual</span>' : '';
       return '<div class="' + cls + '" data-commit="' + c.sha + '" role="button" tabindex="0" aria-pressed="' + !!(isFrom || isThrough || isVirtualActive) + '">'
         + '<span class="commit-picker-item-msg">' + escapeHtml(c.message) + '</span>'
         + '<span class="commit-picker-item-meta">' + fromPin + throughPin
         + '<span class="commit-picker-item-sha">' + escapeHtml(c.short_sha) + '</span>'
-        + virtualPill + time + '</span>'
+        + time + '</span>'
         + '</div>';
     }).join('');
   }
 
-  document.getElementById('commitDropdownBtn').addEventListener('click', function() {
-    commitDropdownEl.classList.toggle('open');
+  const commitDropdownBtnEl = document.getElementById('commitDropdownBtn');
+
+  function setCommitPickerOpen(open) {
+    if (!commitDropdownEl) return;
+    commitDropdownEl.classList.toggle('open', open);
+    commitDropdownBtnEl.setAttribute('aria-expanded', String(open));
+  }
+
+  commitDropdownBtnEl.addEventListener('click', function() {
+    setCommitPickerOpen(!commitDropdownEl.classList.contains('open'));
   });
 
   document.addEventListener('click', function(e) {
-    if (commitDropdownEl && !commitDropdownEl.contains(e.target)) {
-      commitDropdownEl.classList.remove('open');
-    }
+    if (commitDropdownEl && !commitDropdownEl.contains(e.target)) setCommitPickerOpen(false);
   });
 
   document.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape' && commitDropdownEl && commitDropdownEl.classList.contains('open')) {
-      commitDropdownEl.classList.remove('open');
+    if (!commitDropdownEl || !commitDropdownEl.classList.contains('open')) return;
+    if (e.key === 'Escape') {
+      if (commitDropdownEl.contains(document.activeElement)) commitDropdownBtnEl.focus();
+      setCommitPickerOpen(false);
       e.stopImmediatePropagation();
+      return;
     }
+    if ((e.key !== 'ArrowDown' && e.key !== 'ArrowUp') || !commitDropdownEl.contains(e.target)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const rows = Array.from(commitDropdownEl.querySelectorAll('.commit-picker-item'));
+    const at = rows.indexOf(document.activeElement);
+    const next = e.key === 'ArrowDown' ? Math.min(at + 1, rows.length - 1) : Math.max(at - 1, 0);
+    rows[next].focus();
   });
 
   document.getElementById('commitDropdownMenu').addEventListener('click', function(e) {
@@ -8487,7 +8558,7 @@
       const kind = pair[0];
       const refs = pair[1];
       if (refs.length === 0) return;
-      parts.push('<div class="compare-target-group-label">' + escapeHtml(compareTargetGroupLabel(kind)) + '</div>');
+      parts.push('<div class="compare-target-group-label section-label">' + escapeHtml(compareTargetGroupLabel(kind)) + '</div>');
       refs.forEach(function(ref) {
         const active = ref === currentCompareTarget ? ' active' : '';
         const detected = ref === compareTargets.detected ? '<span class="compare-target-detected">detected</span>' : '';
@@ -8526,6 +8597,11 @@
       '<button type="button" data-rev="' + escapeHtml(trimmed) + '">Use <span style="font-family:var(--hunkyard-mono,monospace)">' + escapeHtml(trimmed) + '</span> as base</button>';
   }
 
+  function setBaseBranchLabel(ref) {
+    document.getElementById('baseBranchLabel').textContent = compareTargetChipLabel(ref) || 'base';
+    document.getElementById('baseBranchBtn').title = ref ? 'Compare against ' + ref : 'Compare against';
+  }
+
   async function selectCompareTarget(ref) {
     if (ref === currentCompareTarget) {
       baseBranchPickerEl.classList.remove('open');
@@ -8535,9 +8611,8 @@
     baseBranchPickerEl.classList.remove('open');
     baseBranchBtnEl.setAttribute('aria-expanded', 'false');
     const previous = currentCompareTarget;
-    const previousLabel = document.getElementById('baseBranchLabel').textContent;
     currentCompareTarget = ref;
-    document.getElementById('baseBranchLabel').textContent = compareTargetChipLabel(ref);
+    setBaseBranchLabel(ref);
     // Before the POST: the server's base-changed event reloads with the same
     // inputs, so both requests share one reload.
     clearCommitPins();
@@ -8551,7 +8626,7 @@
         const errText = await res.text();
         console.error('Failed to change compare target:', errText);
         currentCompareTarget = previous;
-        document.getElementById('baseBranchLabel').textContent = previousLabel;
+        setBaseBranchLabel(previous);
         return;
       }
       // Join the reload and commit fetch the base-changed event may have
@@ -8561,8 +8636,16 @@
     } catch (err) {
       console.error('Error changing compare target:', err);
       currentCompareTarget = previous;
-      document.getElementById('baseBranchLabel').textContent = previousLabel;
+      setBaseBranchLabel(previous);
     }
+  }
+
+  function showCompareTargetTab(name) {
+    if (!compareTargetTabsEl) return;
+    compareTargetTabsEl.querySelectorAll('.compare-target-tab').forEach(function(btn) {
+      btn.classList.toggle('active', btn.dataset.tab === name);
+      btn.setAttribute('aria-pressed', String(btn.dataset.tab === name));
+    });
   }
 
   if (compareTargetTabsEl) {
@@ -8570,9 +8653,7 @@
       const tab = e.target.closest('.compare-target-tab');
       if (!tab) return;
       compareTargetTab = tab.dataset.tab || 'refs';
-      compareTargetTabsEl.querySelectorAll('.compare-target-tab').forEach(function(btn) {
-        btn.classList.toggle('active', btn === tab);
-      });
+      showCompareTargetTab(compareTargetTab);
       if (compareTargetTab === 'commits') fetchCompareCommits();
       renderCompareTargetList(document.getElementById('baseBranchSearch').value);
     });
@@ -8594,11 +8675,7 @@
       const search = document.getElementById('baseBranchSearch');
       search.value = '';
       compareTargetTab = 'refs';
-      if (compareTargetTabsEl) {
-        compareTargetTabsEl.querySelectorAll('.compare-target-tab').forEach(function(btn) {
-          btn.classList.toggle('active', btn.dataset.tab === 'refs');
-        });
-      }
+      showCompareTargetTab(compareTargetTab);
       compareTargetPicker.highlightedIdx = -1;
       fetchCompareCommits();
       renderCompareTargetList();
@@ -8609,11 +8686,7 @@
   document.getElementById('baseBranchSearch').addEventListener('input', function(e) {
     if (isRevishQuery(e.target.value) && compareTargetTab !== 'commits') {
       compareTargetTab = 'commits';
-      if (compareTargetTabsEl) {
-        compareTargetTabsEl.querySelectorAll('.compare-target-tab').forEach(function(btn) {
-          btn.classList.toggle('active', btn.dataset.tab === 'commits');
-        });
-      }
+      showCompareTargetTab(compareTargetTab);
     }
     renderCompareTargetList(e.target.value);
   });
@@ -8645,6 +8718,7 @@
     } else if (e.key === 'Escape') {
       baseBranchPickerEl.classList.remove('open');
       baseBranchBtnEl.setAttribute('aria-expanded', 'false');
+      baseBranchBtnEl.focus();
     }
   });
 
@@ -9044,6 +9118,18 @@
 
   document.getElementById('prToggle').addEventListener('click', function() {
     togglePRPanel();
+  });
+
+  [
+    ['prPanel', 'prToggle', 'pr-panel-hidden'],
+    ['commentsPanel', 'commentCount', 'comments-panel-hidden'],
+    ['toc', 'tocToggle', 'toc-hidden'],
+  ].forEach(function(entry) {
+    const panel = document.getElementById(entry[0]);
+    const toggle = document.getElementById(entry[1]);
+    const sync = function() { toggle.setAttribute('aria-expanded', String(!panel.classList.contains(entry[2]))); };
+    new MutationObserver(sync).observe(panel, { attributes: true, attributeFilter: ['class'] });
+    sync();
   });
 
   // Segmented pill filter (radiogroup with roving tabindex)
