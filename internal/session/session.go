@@ -573,7 +573,7 @@ type Session struct {
 	pendingEdits          int
 	lastRoundEdits        int
 	lastHunkyardJSONMtime time.Time     // mtime after our last WriteFiles(); used to detect external changes
-	lastWritten           *writtenState // bodies and resolved flags of the review.json last written or loaded
+	lastWritten           *writtenState // comments of the review.json last written or loaded
 	awaitingFirstReview   bool          // true until first review-cycle completes
 	waitingForAgent       bool          // true between finish (with unresolved comments) and round-complete
 	planHook              string        // plan_mode | codex while a plan hook waits on review-cycle
@@ -2299,19 +2299,39 @@ func (s *Session) mergePendingIntoChangedFile() error {
 		}
 		cj.ReviewComments = slices.DeleteFunc(cj.ReviewComments, func(c Comment) bool {
 			_, kept := inMemory[c.ID]
-			return !kept && written.has(c.ID)
+			_, wasWritten := written.comments[c.ID]
+			return !kept && wasWritten
 		})
 		applyDeletedCommentIDs(&cj, snap.deletedCommentIDs)
-		return saveHunkyardJSONToDisk(hunkyardPath, cj)
+		if err := saveHunkyardJSONToDisk(hunkyardPath, cj); err != nil {
+			return err
+		}
+		// A later change in memory is measured from what this save took from
+		// it, not from the merged file, whose other edits memory lacks.
+		saved := HunkyardJSON{Files: map[string]HunkyardJSONFile{}, ReviewComments: snap.reviewComments}
+		for _, f := range snap.files {
+			saved.Files[f.path] = HunkyardJSONFile{Comments: f.comments}
+		}
+		s.mu.Lock()
+		s.lastWritten = newWrittenState(saved)
+		s.mu.Unlock()
+		return nil
 	})
 }
 
-// savePendingChanges writes changes still waiting for their debounced write.
+// savePendingChanges writes changes still waiting for their debounced write,
+// or checks that the stored review is readable when there are none.
 func (s *Session) savePendingChanges() error {
 	pending, unchanged := s.pendingWriteState()
 	switch {
 	case !pending:
-		return nil
+		// The next round reads the comments back from this file.
+		path := s.hunkyardJSONPath()
+		if path == "" {
+			return nil
+		}
+		_, err := readHunkyardJSONFromDisk(path)
+		return err
 	case unchanged:
 		return s.SyncWriteFiles()
 	default:

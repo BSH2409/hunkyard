@@ -6,6 +6,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/feedback"
 	"os"
 	"path/filepath"
+	"reflect"
 	"time"
 )
 
@@ -469,146 +470,30 @@ func (s *Session) handleHunkyardJSONDeleted() bool {
 	return true
 }
 
-func (s *Session) mergeFileCommentsFromDisk(f *FileEntry, diskFile HunkyardJSONFile) bool {
-	changed := false
-
-	memIDs := make(map[string]struct{}, len(f.Comments))
-	for _, c := range f.Comments {
-		memIDs[c.ID] = struct{}{}
+// adoptComments replaces mem with the comments on disk, keeping mem's order,
+// and reports whether anything changed. Only for a time without pending
+// changes, when whatever differs was changed on disk.
+func adoptComments(mem *[]Comment, disk []Comment) bool {
+	onDisk := make(map[string]Comment, len(disk))
+	for _, c := range disk {
+		onDisk[c.ID] = c
 	}
-
-	for _, dc := range diskFile.Comments {
-		if _, exists := memIDs[dc.ID]; !exists {
-			f.Comments = append(f.Comments, dc)
-			changed = true
-		} else {
-			changed = s.mergeCommentRepliesAndState(f.Comments, dc) || changed
+	adopted := make([]Comment, 0, len(disk))
+	for _, c := range *mem {
+		if stored, ok := onDisk[c.ID]; ok {
+			adopted = append(adopted, stored)
+			delete(onDisk, c.ID)
 		}
 	}
-
-	// Remove comments deleted on disk.
-	if len(diskFile.Comments) != len(f.Comments) {
-		changed = filterDeletedComments(f, diskFile.Comments) || changed
+	for _, c := range disk {
+		if _, isNew := onDisk[c.ID]; isNew {
+			adopted = append(adopted, c)
+			delete(onDisk, c.ID)
+		}
 	}
-
+	changed := !reflect.DeepEqual(deepCopyComments(*mem), deepCopyComments(adopted))
+	*mem = adopted
 	return changed
-}
-
-func (s *Session) mergeCommentRepliesAndState(comments []Comment, dc Comment) bool {
-	changed := false
-	for i, mc := range comments {
-		if mc.ID != dc.ID {
-			continue
-		}
-		memReplyIDs := make(map[string]struct{}, len(mc.Replies))
-		for _, r := range mc.Replies {
-			memReplyIDs[r.ID] = struct{}{}
-		}
-		for _, dr := range dc.Replies {
-			if _, exists := memReplyIDs[dr.ID]; !exists {
-				comments[i].Replies = append(comments[i].Replies, dr)
-				changed = true
-			}
-		}
-		if dc.Resolved != mc.Resolved {
-			comments[i].Resolved = dc.Resolved
-			changed = true
-		}
-		if dc.ResolvedRound != mc.ResolvedRound {
-			comments[i].ResolvedRound = dc.ResolvedRound
-			changed = true
-		}
-		break
-	}
-	return changed
-}
-
-func filterDeletedComments(f *FileEntry, diskComments []Comment) bool {
-	diskIDs := make(map[string]struct{}, len(diskComments))
-	for _, dc := range diskComments {
-		diskIDs[dc.ID] = struct{}{}
-	}
-	filtered := f.Comments[:0]
-	for _, c := range f.Comments {
-		if _, exists := diskIDs[c.ID]; exists {
-			filtered = append(filtered, c)
-		}
-	}
-	if len(filtered) != len(f.Comments) {
-		f.Comments = filtered
-		return true
-	}
-	return false
-}
-
-func (s *Session) mergeReviewCommentsFromDisk(diskComments []Comment) bool {
-	changed := false
-
-	memReviewIDs := make(map[string]struct{}, len(s.reviewComments))
-	for _, c := range s.reviewComments {
-		memReviewIDs[c.ID] = struct{}{}
-	}
-	for _, dc := range diskComments {
-		if _, exists := memReviewIDs[dc.ID]; !exists {
-			s.reviewComments = append(s.reviewComments, dc)
-			memReviewIDs[dc.ID] = struct{}{}
-			changed = true
-		} else {
-			changed = s.mergeReviewCommentRepliesAndState(dc) || changed
-		}
-	}
-
-	// Remove review comments deleted on disk.
-	changed = s.filterDeletedReviewComments(diskComments) || changed
-
-	return changed
-}
-
-func (s *Session) mergeReviewCommentRepliesAndState(dc Comment) bool {
-	changed := false
-	for i, mc := range s.reviewComments {
-		if mc.ID != dc.ID {
-			continue
-		}
-		if dc.Resolved != mc.Resolved {
-			s.reviewComments[i].Resolved = dc.Resolved
-			changed = true
-		}
-		if dc.ResolvedRound != mc.ResolvedRound {
-			s.reviewComments[i].ResolvedRound = dc.ResolvedRound
-			changed = true
-		}
-		memRIDs := make(map[string]struct{}, len(mc.Replies))
-		for _, r := range mc.Replies {
-			memRIDs[r.ID] = struct{}{}
-		}
-		for _, dr := range dc.Replies {
-			if _, exists := memRIDs[dr.ID]; !exists {
-				s.reviewComments[i].Replies = append(s.reviewComments[i].Replies, dr)
-				changed = true
-			}
-		}
-		break
-	}
-	return changed
-}
-
-func (s *Session) filterDeletedReviewComments(diskComments []Comment) bool {
-	diskRIDs := make(map[string]struct{}, len(diskComments))
-	for _, dc := range diskComments {
-		diskRIDs[dc.ID] = struct{}{}
-	}
-	filtered := s.reviewComments[:0]
-	for _, c := range s.reviewComments {
-		if _, exists := diskRIDs[c.ID]; exists {
-			filtered = append(filtered, c)
-		}
-	}
-	if len(filtered) != len(s.reviewComments) {
-		s.reviewComments = filtered
-		return true
-	}
-	return false
 }
 
 func (s *Session) mergeExternalHunkyardJSON() bool {
@@ -685,11 +570,11 @@ func (s *Session) mergeExternalHunkyardJSON() bool {
 			}
 			continue
 		}
-		changed = s.mergeFileCommentsFromDisk(f, diskFile) || changed
+		changed = adoptComments(&f.Comments, diskFile.Comments) || changed
 	}
 	changed = s.adoptExternalPinRoutes(&cj) || changed
 
-	changed = s.mergeReviewCommentsFromDisk(cj.ReviewComments) || changed
+	changed = adoptComments(&s.reviewComments, cj.ReviewComments) || changed
 	s.mu.Unlock()
 
 	if changed {

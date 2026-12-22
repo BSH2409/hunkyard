@@ -187,25 +187,27 @@ func TestSignalRoundCompleteLosesNoCommentAddedWhileItSaves(t *testing.T) {
 		s := newTestSession(t)
 		s.ReviewDir = filepath.Join(t.TempDir(), "review-key")
 		path := s.Files[0].Path
-		if _, ok := s.AddComment(path, 1, 1, "", "first", "", "reviewer"); !ok {
-			t.Fatal("comment not added")
-		}
-		added := make(chan []string)
+		underway := make(chan struct{})
 		stop := make(chan struct{})
+		added := make(chan []string)
 		go func() {
 			var ids []string
 			defer func() { added <- ids }()
 			for len(ids) < 500 {
+				if c, ok := s.AddComment(path, 1, 1, "", "body", "", "reviewer"); ok {
+					ids = append(ids, c.ID)
+				}
+				if len(ids) == 1 {
+					close(underway)
+				}
 				select {
 				case <-stop:
 					return
 				default:
 				}
-				if c, ok := s.AddComment(path, 1, 1, "", "meanwhile", "", "reviewer"); ok {
-					ids = append(ids, c.ID)
-				}
 			}
 		}()
+		<-underway
 		err := s.SignalRoundComplete()
 		close(stop)
 		ids := <-added
@@ -222,9 +224,81 @@ func TestSignalRoundCompleteLosesNoCommentAddedWhileItSaves(t *testing.T) {
 		}
 		for _, id := range ids {
 			if !stored[id] {
-				t.Fatalf("comment %s was cleared without being saved", id)
+				t.Fatalf("comment %s of %d was cleared without being saved", id, len(ids))
 			}
 		}
+	}
+}
+
+func TestRepeatedMergesKeepLaterEditsOnBothSides(t *testing.T) {
+	previous := writeDebounce
+	writeDebounce = time.Hour
+	t.Cleanup(func() { writeDebounce = previous })
+	s := newTestSession(t)
+	s.ReviewDir = filepath.Join(t.TempDir(), "review-key")
+	path := s.Files[0].Path
+	c, _ := s.AddComment(path, 1, 1, "", "first", "", "reviewer")
+	if err := s.SyncWriteFiles(); err != nil {
+		t.Fatal(err)
+	}
+	cj, err := readHunkyardJSONFromDisk(s.ReviewDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cj.Files[path].Comments[0].Replies = []Reply{{ID: "agent", Body: "agent reply"}}
+	if err := saveHunkyardJSONToDisk(s.ReviewDir, cj); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{"second", "third"} {
+		s.UpdateComment(path, c.ID, body)
+		if err := s.mergePendingIntoChangedFile(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cj, err = readHunkyardJSONFromDisk(s.ReviewDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cj.Files[path].Comments[0]; got.Body != "third" || len(got.Replies) != 1 {
+		t.Fatalf("comment = %+v, want the last edit and the agent's reply", got)
+	}
+}
+
+func TestMergeTakesEveryFieldChangedOnOneSide(t *testing.T) {
+	was := Comment{ID: "c1", Label: "nit", DOMAnchor: &DOMAnchor{CSSSelector: "#old"}, PinCaptures: []PinCapture{}}
+	base := newWrittenState(HunkyardJSON{ReviewComments: []Comment{was}})
+	was.DOMAnchor.CSSSelector = "#changed-in-place"
+	mem := []Comment{was}
+	mem[0].Verdict = "confirmed"
+	mem[0].Label = "question"
+	disk := []Comment{{ID: "c1", Label: "blocker", GitHubID: 7, DOMAnchor: &DOMAnchor{CSSSelector: "#old"}}}
+	if !base.mergeChanges(&disk, mem, nil) {
+		t.Fatal("no change reported")
+	}
+	got := disk[0]
+	if got.Verdict != "confirmed" || got.DOMAnchor.CSSSelector != "#changed-in-place" {
+		t.Errorf("changes from memory were not taken: %+v", got)
+	}
+	if got.GitHubID != 7 || got.Label != "blocker" {
+		t.Errorf("the file's own changes were replaced: %+v", got)
+	}
+}
+
+func TestSignalRoundCompleteStopsAtAnUnreadableReview(t *testing.T) {
+	s := newTestSession(t)
+	s.ReviewDir = t.TempDir()
+	path := s.Files[0].Path
+	if _, ok := s.AddComment(path, 1, 1, "", "kept", "", "reviewer"); !ok {
+		t.Fatal("comment not added")
+	}
+	if err := s.SyncWriteFiles(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ReviewPathsFor(s.ReviewDir).Review, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SignalRoundComplete(); err == nil || len(s.GetComments(path)) != 1 {
+		t.Fatalf("err = %v with %d comments in memory, want an error and the comment", err, len(s.GetComments(path)))
 	}
 }
 

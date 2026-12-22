@@ -3,116 +3,145 @@ package session
 import (
 	"encoding/json"
 	"os"
+	"reflect"
 )
 
-// writtenState is what the daemon last wrote to (or loaded from) review.json:
-// the body of every comment and reply by ID, and each comment's resolved flag.
-// It is the common ancestor of memory and disk, so a merge can tell which side
-// made a change: an ID it lacks is an addition, and an ID only one side still
-// has was deleted on the other.
+// writtenState holds the comments and replies the daemon last wrote to (or
+// loaded from) review.json, by ID. It is the common ancestor of memory and
+// disk, so a merge can tell which side made a change: an ID it lacks is an
+// addition, and an ID only one side still has was deleted on the other.
 type writtenState struct {
-	bodies   map[string]string
-	resolved map[string]bool
+	comments map[string]Comment
+	replies  map[string]Reply
 }
 
 func newWrittenState(cj HunkyardJSON) *writtenState {
-	w := &writtenState{bodies: map[string]string{}, resolved: map[string]bool{}}
-	add := func(c Comment) {
-		w.bodies[c.ID] = c.Body
-		w.resolved[c.ID] = c.Resolved
-		for _, r := range c.Replies {
-			w.bodies[r.ID] = r.Body
+	w := &writtenState{comments: map[string]Comment{}, replies: map[string]Reply{}}
+	add := func(comments []Comment) {
+		for _, c := range deepCopyComments(comments) {
+			w.comments[c.ID] = c
+			for _, r := range c.Replies {
+				w.replies[r.ID] = r
+			}
 		}
 	}
 	for _, f := range cj.Files {
-		for _, c := range f.Comments {
-			add(c)
-		}
+		add(f.Comments)
 	}
-	for _, c := range cj.ReviewComments {
-		add(c)
-	}
+	add(cj.ReviewComments)
 	return w
 }
 
-func (w *writtenState) has(id string) bool {
-	_, ok := w.bodies[id]
-	return ok
-}
-
-// editedOnlyInFrom reports a body that changed in from and not in into.
-func (w *writtenState) editedOnlyInFrom(id, into, from string) bool {
-	was, ok := w.bodies[id]
-	return ok && from != was && into == was
+// deepCopyComments copies comments as review.json stores them, so later
+// changes in memory do not reach the copy through a shared pointer.
+func deepCopyComments(comments []Comment) []Comment {
+	data, err := json.Marshal(comments)
+	if err != nil {
+		return nil
+	}
+	var out []Comment
+	if json.Unmarshal(data, &out) != nil {
+		return nil
+	}
+	return out
 }
 
 // mergeChanges brings the changes from made since the written state into the
-// comments of the other side: new comments, except the deleted ones, and for
-// comments both have, the body, the resolved flag and the replies. What into
-// changed itself stays. It reports whether into changed.
+// comments of the other side: new comments, except the deleted ones, and
+// changes to the comments both have. It reports whether into changed.
 func (w *writtenState) mergeChanges(into *[]Comment, from []Comment, deleted map[string]struct{}) bool {
 	changed := false
 	index := make(map[string]int, len(*into))
 	for i, c := range *into {
 		index[c.ID] = i
 	}
-	for _, fc := range from {
-		i, inBoth := index[fc.ID]
-		if !inBoth {
-			_, tombstoned := deleted[fc.ID]
-			if !w.has(fc.ID) && !tombstoned {
-				*into = append(*into, fc)
-				changed = true
-			}
+	for _, c := range from {
+		if i, inBoth := index[c.ID]; inBoth {
+			changed = w.mergeComment(&(*into)[i], c) || changed
 			continue
 		}
-		ic := &(*into)[i]
-		if w.editedOnlyInFrom(fc.ID, ic.Body, fc.Body) {
-			ic.Body, ic.AuthorKind, ic.UpdatedAt = fc.Body, fc.AuthorKind, fc.UpdatedAt
-			changed = true
-		}
-		if was, ok := w.resolved[fc.ID]; ok && fc.Resolved != was && ic.Resolved == was {
-			ic.Resolved, ic.ResolvedRound = fc.Resolved, fc.ResolvedRound
-			changed = true
-		}
-		if w.mergeReplies(ic, fc.Replies) {
+		_, written := w.comments[c.ID]
+		_, tombstoned := deleted[c.ID]
+		if !written && !tombstoned {
+			*into = append(*into, c)
 			changed = true
 		}
 	}
 	return changed
 }
 
-func (w *writtenState) mergeReplies(into *Comment, from []Reply) bool {
+// mergeComment brings the changes from made into the other side's copy of the
+// same comment. A field that side changed too keeps its own value.
+func (w *writtenState) mergeComment(into *Comment, from Comment) bool {
+	replies, changed := w.mergeReplies(into.Replies, from.Replies)
+	if was, ok := w.comments[from.ID]; ok {
+		changed = takeChangedFields(was, into, from) || changed
+	}
+	into.Replies = replies
+	return changed
+}
+
+func (w *writtenState) mergeReplies(into, from []Reply) ([]Reply, bool) {
 	inFrom := make(map[string]Reply, len(from))
 	for _, r := range from {
 		inFrom[r.ID] = r
 	}
 	changed := false
-	kept := make([]Reply, 0, len(into.Replies)+len(from))
-	inInto := make(map[string]struct{}, len(into.Replies))
-	for _, r := range into.Replies {
+	merged := make([]Reply, 0, len(into)+len(from))
+	inInto := make(map[string]struct{}, len(into))
+	for _, r := range into {
 		inInto[r.ID] = struct{}{}
-		other, ok := inFrom[r.ID]
-		if !ok && w.has(r.ID) {
+		was, written := w.replies[r.ID]
+		other, inBoth := inFrom[r.ID]
+		if written && !inBoth {
 			changed = true
 			continue
 		}
-		if ok && w.editedOnlyInFrom(r.ID, r.Body, other.Body) {
-			r.Body, r.AuthorKind = other.Body, other.AuthorKind
-			changed = true
+		if written {
+			changed = takeChangedFields(was, &r, other) || changed
 		}
-		kept = append(kept, r)
+		merged = append(merged, r)
 	}
 	for _, r := range from {
-		if _, ok := inInto[r.ID]; !ok && !w.has(r.ID) {
-			kept = append(kept, r)
+		_, inBoth := inInto[r.ID]
+		_, written := w.replies[r.ID]
+		if !inBoth && !written {
+			merged = append(merged, r)
 			changed = true
 		}
 	}
-	if changed {
-		into.Replies = kept
+	if !changed {
+		return into, false
+	}
+	return merged, true
+}
+
+// takeChangedFields copies every field that differs from was in from, but not
+// in into. Replies are merged one by one instead.
+func takeChangedFields[T Comment | Reply](was T, into *T, from T) bool {
+	wasFields, intoFields, fromFields := reflect.ValueOf(was), reflect.ValueOf(into).Elem(), reflect.ValueOf(from)
+	changed := false
+	for i := range wasFields.NumField() {
+		if wasFields.Type().Field(i).Name == "Replies" {
+			continue
+		}
+		before := wasFields.Field(i)
+		if sameValue(fromFields.Field(i), before) || !sameValue(intoFields.Field(i), before) {
+			continue
+		}
+		intoFields.Field(i).Set(fromFields.Field(i))
+		changed = true
 	}
 	return changed
+}
+
+// sameValue compares two fields; review.json does not tell an empty list from
+// a missing one.
+func sameValue(a, b reflect.Value) bool {
+	if a.Kind() == reflect.Slice && a.Len() == 0 && b.Len() == 0 {
+		return true
+	}
+	return reflect.DeepEqual(a.Interface(), b.Interface())
 }
 
 // absorbExternalReviewChanges merges changes another process wrote to

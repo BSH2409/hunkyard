@@ -182,6 +182,9 @@ func readReviewCycleResponse(resp *http.Response) ([]byte, error) {
 	if resp.StatusCode == http.StatusGatewayTimeout {
 		return nil, fmt.Errorf("timeout waiting for review")
 	}
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusServiceUnavailable {
+		return nil, fmt.Errorf("review not started (%s)", failureReason(resp))
+	}
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, fmt.Errorf("reading response: %w", err)

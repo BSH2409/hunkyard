@@ -4479,151 +4479,46 @@ func TestExtractAnchor(t *testing.T) {
 	}
 }
 
-func TestFilterDeletedComments(t *testing.T) {
+func TestAdoptComments(t *testing.T) {
+	reply := func(id string) Reply { return Reply{ID: id, Body: id} }
+	mem := func() []Comment {
+		return []Comment{{ID: "c1", Body: "one", Replies: []Reply{reply("r1")}}, {ID: "c2", Body: "two"}}
+	}
 	tests := []struct {
-		name         string
-		memComments  []Comment
-		diskComments []Comment
-		wantChanged  bool
-		wantCount    int
+		name    string
+		disk    []Comment
+		changed bool
 	}{
-		{
-			name: "disk subset removes extras",
-			memComments: []Comment{
-				{ID: "c1", Body: "keep"},
-				{ID: "c2", Body: "remove"},
-				{ID: "c3", Body: "also remove"},
-			},
-			diskComments: []Comment{
-				{ID: "c1", Body: "keep"},
-			},
-			wantChanged: true,
-			wantCount:   1,
-		},
-		{
-			name: "matching comments no-op",
-			memComments: []Comment{
-				{ID: "c1", Body: "a"},
-				{ID: "c2", Body: "b"},
-			},
-			diskComments: []Comment{
-				{ID: "c1", Body: "a"},
-				{ID: "c2", Body: "b"},
-			},
-			wantChanged: false,
-			wantCount:   2,
-		},
-		{
-			name: "all deleted",
-			memComments: []Comment{
-				{ID: "c1", Body: "gone"},
-				{ID: "c2", Body: "also gone"},
-			},
-			diskComments: []Comment{},
-			wantChanged:  true,
-			wantCount:    0,
-		},
+		{"same comments", mem(), false},
+		{"reply added", []Comment{{ID: "c1", Body: "one", Replies: []Reply{reply("r1"), reply("r2")}}, {ID: "c2", Body: "two"}}, true},
+		{"reply deleted", []Comment{{ID: "c1", Body: "one"}, {ID: "c2", Body: "two"}}, true},
+		{"resolved", []Comment{{ID: "c1", Body: "one", Replies: []Reply{reply("r1")}, Resolved: true, ResolvedRound: 2}, {ID: "c2", Body: "two"}}, true},
+		{"body edited", []Comment{{ID: "c1", Body: "changed", Replies: []Reply{reply("r1")}}, {ID: "c2", Body: "two"}}, true},
+		{"comment deleted", []Comment{{ID: "c2", Body: "two"}}, true},
+		{"comment added", append(mem(), Comment{ID: "c3", Body: "three"}), true},
+		{"all deleted", nil, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := &FileEntry{
-				Comments: make([]Comment, len(tt.memComments)),
+			comments := mem()
+			if changed := adoptComments(&comments, tt.disk); changed != tt.changed {
+				t.Errorf("changed = %v, want %v", changed, tt.changed)
 			}
-			copy(f.Comments, tt.memComments)
-			changed := filterDeletedComments(f, tt.diskComments)
-			if changed != tt.wantChanged {
-				t.Errorf("changed = %v, want %v", changed, tt.wantChanged)
-			}
-			if len(f.Comments) != tt.wantCount {
-				t.Errorf("len(Comments) = %d, want %d", len(f.Comments), tt.wantCount)
+			if !reflect.DeepEqual(deepCopyComments(comments), deepCopyComments(tt.disk)) && len(comments)+len(tt.disk) > 0 {
+				t.Errorf("comments = %+v, want %+v", comments, tt.disk)
 			}
 		})
 	}
-}
-
-func TestMergeReviewCommentRepliesAndState(t *testing.T) {
-	t.Run("new reply added", func(t *testing.T) {
-		s := &Session{
-			reviewComments: []Comment{
-				{ID: "r1", Body: "original", Replies: []Reply{
-					{ID: "rep1", Body: "existing reply"},
-				}},
-			},
-			subscribers: make(map[chan SSEEvent]struct{}),
-		}
-		dc := Comment{
-			ID:   "r1",
-			Body: "original",
-			Replies: []Reply{
-				{ID: "rep1", Body: "existing reply"},
-				{ID: "rep2", Body: "new reply"},
-			},
-		}
-		changed := s.mergeReviewCommentRepliesAndState(dc)
-		if !changed {
-			t.Error("expected changed=true when new reply added")
-		}
-		if len(s.reviewComments[0].Replies) != 2 {
-			t.Fatalf("expected 2 replies, got %d", len(s.reviewComments[0].Replies))
-		}
-		if s.reviewComments[0].Replies[1].ID != "rep2" {
-			t.Errorf("expected new reply ID rep2, got %q", s.reviewComments[0].Replies[1].ID)
+	t.Run("a duplicate on disk is taken once", func(t *testing.T) {
+		var comments []Comment
+		if !adoptComments(&comments, []Comment{{ID: "c1"}, {ID: "c1"}}) || len(comments) != 1 {
+			t.Errorf("comments = %+v, want c1 once", comments)
 		}
 	})
-
-	t.Run("duplicate reply skipped", func(t *testing.T) {
-		s := &Session{
-			reviewComments: []Comment{
-				{ID: "r1", Body: "original", Replies: []Reply{
-					{ID: "rep1", Body: "reply"},
-				}},
-			},
-			subscribers: make(map[chan SSEEvent]struct{}),
-		}
-		dc := Comment{
-			ID:   "r1",
-			Body: "original",
-			Replies: []Reply{
-				{ID: "rep1", Body: "reply"},
-			},
-		}
-		changed := s.mergeReviewCommentRepliesAndState(dc)
-		if changed {
-			t.Error("expected changed=false for duplicate reply")
-		}
-		if len(s.reviewComments[0].Replies) != 1 {
-			t.Fatalf("expected 1 reply, got %d", len(s.reviewComments[0].Replies))
-		}
-	})
-
-	t.Run("resolved state propagated", func(t *testing.T) {
-		s := &Session{
-			reviewComments: []Comment{
-				{ID: "r1", Body: "original", Resolved: false},
-			},
-			subscribers: make(map[chan SSEEvent]struct{}),
-		}
-		dc := Comment{ID: "r1", Body: "original", Resolved: true}
-		changed := s.mergeReviewCommentRepliesAndState(dc)
-		if !changed {
-			t.Error("expected changed=true when resolved state differs")
-		}
-		if !s.reviewComments[0].Resolved {
-			t.Error("expected Resolved=true after merge")
-		}
-	})
-
-	t.Run("no matching comment returns false", func(t *testing.T) {
-		s := &Session{
-			reviewComments: []Comment{
-				{ID: "r1", Body: "original"},
-			},
-			subscribers: make(map[chan SSEEvent]struct{}),
-		}
-		dc := Comment{ID: "r999", Body: "nonexistent"}
-		changed := s.mergeReviewCommentRepliesAndState(dc)
-		if changed {
-			t.Error("expected changed=false for non-matching comment ID")
+	t.Run("order in memory stays", func(t *testing.T) {
+		comments := mem()
+		if adoptComments(&comments, []Comment{mem()[1], mem()[0]}) || comments[0].ID != "c1" {
+			t.Errorf("comments were reordered: %+v", comments)
 		}
 	})
 }
@@ -5148,179 +5043,6 @@ func TestBrowserConnectDisconnect(t *testing.T) {
 		t.Error("double disconnect should still show no clients")
 	}
 }
-
-// --- mergeReviewCommentsFromDisk tests ---
-
-func TestMergeReviewCommentsFromDisk_AddNew(t *testing.T) {
-	s := &Session{
-		reviewComments: []Comment{
-			{ID: "r1", Body: "existing"},
-		},
-		subscribers: make(map[chan SSEEvent]struct{}),
-	}
-
-	diskComments := []Comment{
-		{ID: "r1", Body: "existing"},
-		{ID: "r2", Body: "new from disk"},
-	}
-
-	changed := s.mergeReviewCommentsFromDisk(diskComments)
-	if !changed {
-		t.Error("expected changed=true when adding new comment")
-	}
-	if len(s.reviewComments) != 2 {
-		t.Errorf("expected 2 comments, got %d", len(s.reviewComments))
-	}
-}
-
-func TestMergeReviewCommentsFromDisk_RemoveDeleted(t *testing.T) {
-	s := &Session{
-		reviewComments: []Comment{
-			{ID: "r1", Body: "keep"},
-			{ID: "r2", Body: "will be deleted"},
-		},
-		subscribers: make(map[chan SSEEvent]struct{}),
-	}
-
-	// Disk only has r1 — r2 was deleted externally.
-	diskComments := []Comment{
-		{ID: "r1", Body: "keep"},
-	}
-
-	changed := s.mergeReviewCommentsFromDisk(diskComments)
-	if !changed {
-		t.Error("expected changed=true when removing deleted comment")
-	}
-	if len(s.reviewComments) != 1 {
-		t.Errorf("expected 1 comment, got %d", len(s.reviewComments))
-	}
-	if s.reviewComments[0].ID != "r1" {
-		t.Errorf("expected r1, got %s", s.reviewComments[0].ID)
-	}
-}
-
-func TestMergeReviewCommentsFromDisk_NoChange(t *testing.T) {
-	s := &Session{
-		reviewComments: []Comment{
-			{ID: "r1", Body: "same"},
-		},
-		subscribers: make(map[chan SSEEvent]struct{}),
-	}
-
-	diskComments := []Comment{
-		{ID: "r1", Body: "same"},
-	}
-
-	changed := s.mergeReviewCommentsFromDisk(diskComments)
-	if changed {
-		t.Error("expected changed=false when nothing changed")
-	}
-}
-
-func TestMergeReviewCommentsFromDisk_ResolvedStateSync(t *testing.T) {
-	s := &Session{
-		reviewComments: []Comment{
-			{ID: "r1", Body: "note", Resolved: false},
-		},
-		subscribers: make(map[chan SSEEvent]struct{}),
-	}
-
-	diskComments := []Comment{
-		{ID: "r1", Body: "note", Resolved: true},
-	}
-
-	changed := s.mergeReviewCommentsFromDisk(diskComments)
-	if !changed {
-		t.Error("expected changed=true when resolved state changes")
-	}
-	if !s.reviewComments[0].Resolved {
-		t.Error("expected resolved=true after merge")
-	}
-}
-
-func TestMergeReviewCommentsFromDisk_NewReplies(t *testing.T) {
-	s := &Session{
-		reviewComments: []Comment{
-			{ID: "r1", Body: "note", Replies: []Reply{{ID: "rp1", Body: "existing reply"}}},
-		},
-		subscribers: make(map[chan SSEEvent]struct{}),
-	}
-
-	diskComments := []Comment{
-		{ID: "r1", Body: "note", Replies: []Reply{
-			{ID: "rp1", Body: "existing reply"},
-			{ID: "rp2", Body: "new reply from disk"},
-		}},
-	}
-
-	changed := s.mergeReviewCommentsFromDisk(diskComments)
-	if !changed {
-		t.Error("expected changed=true when new replies added")
-	}
-	if len(s.reviewComments[0].Replies) != 2 {
-		t.Errorf("expected 2 replies, got %d", len(s.reviewComments[0].Replies))
-	}
-}
-
-func TestMergeReviewCommentsFromDisk_DedupesDuplicateDiskIDs(t *testing.T) {
-	s := &Session{
-		reviewComments: []Comment{},
-		subscribers:    make(map[chan SSEEvent]struct{}),
-	}
-
-	diskComments := []Comment{
-		{ID: "r1", Body: "from disk"},
-		{ID: "r1", Body: "from disk duplicate"},
-	}
-
-	changed := s.mergeReviewCommentsFromDisk(diskComments)
-	if !changed {
-		t.Error("expected changed=true when adding new comment")
-	}
-	if len(s.reviewComments) != 1 {
-		t.Fatalf("expected 1 comment after dedupe, got %d", len(s.reviewComments))
-	}
-	if s.reviewComments[0].ID != "r1" {
-		t.Errorf("expected r1, got %s", s.reviewComments[0].ID)
-	}
-}
-
-// --- filterDeletedReviewComments tests ---
-
-func TestFilterDeletedReviewComments_NoneDeleted(t *testing.T) {
-	s := &Session{
-		reviewComments: []Comment{
-			{ID: "r1"}, {ID: "r2"},
-		},
-	}
-	diskComments := []Comment{
-		{ID: "r1"}, {ID: "r2"},
-	}
-	changed := s.filterDeletedReviewComments(diskComments)
-	if changed {
-		t.Error("expected no change when all comments exist on disk")
-	}
-}
-
-func TestFilterDeletedReviewComments_SomeDeleted(t *testing.T) {
-	s := &Session{
-		reviewComments: []Comment{
-			{ID: "r1"}, {ID: "r2"}, {ID: "r3"},
-		},
-	}
-	diskComments := []Comment{
-		{ID: "r1"}, {ID: "r3"},
-	}
-	changed := s.filterDeletedReviewComments(diskComments)
-	if !changed {
-		t.Error("expected change when comment deleted from disk")
-	}
-	if len(s.reviewComments) != 2 {
-		t.Errorf("expected 2 comments, got %d", len(s.reviewComments))
-	}
-}
-
-// --- computeScopedDiffHunks tests ---
 
 func TestComputeScopedDiffHunks_UntrackedFile(t *testing.T) {
 	hunks := computeScopedDiffHunks("test.go", "unstaged", "", "untracked", "", "package main\n", "", "", nil, false)
