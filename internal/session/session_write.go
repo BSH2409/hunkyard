@@ -117,6 +117,7 @@ func (s *Session) handleExternalDeletion(hunkyardPath string) bool {
 // next pin authored after the disk wipe ships against that stale round —
 // surfaced in the UI as "Round #2 (or higher) on a brand-new review".
 func (s *Session) clearAllCommentData() {
+	s.ForgetDeletedComments()
 	s.mu.Lock()
 	s.lastHunkyardJSONMtime = time.Time{}
 	anyComments := false

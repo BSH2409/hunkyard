@@ -78,7 +78,7 @@ The bottom-right **Review conversation** panel shares the review's existing thre
 
 Use repository-relative references such as `internal/server/server.go:42` or `web/app.js#L120` in comments and replies. References to reviewed files are clickable and keyboard accessible; they navigate through the virtualized file list. Unreviewed paths remain plain text.
 
-## Group review room
+## Review conversation
 
 The bottom-right chat launcher opens a separate discussion surface over the existing review conversation. Your messages appear on the right; agent replies appear on the left with their names and an Agent badge. The launcher counts unread agent messages. The upper-left grip resizes the panel while its right edge stays anchored; arrow keys also resize it. The composer stays below the scrolling transcript and names the destination before sending. Enter sends a message and Shift+Enter adds a line.
 

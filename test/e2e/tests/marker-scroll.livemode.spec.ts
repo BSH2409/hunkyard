@@ -50,9 +50,9 @@ test.describe('live-mode markers — scroll anchoring', () => {
         const t = await target.boundingBox();
         const m = await marker.boundingBox();
         if (!t || !m) return null;
-        // Marker anchors at the element's top-left corner; settle when both
+        // The marker sits on the element's top edge; settle when the two
         // are within a few px of each other vertically.
-        return Math.abs(t.y - m.y) < 5;
+        return Math.abs(t.y - (m.y + m.height)) < 5;
       },
       { timeout: 5_000 },
     ).toBe(true);
@@ -110,7 +110,7 @@ test.describe('live-mode markers — apps that scroll in a panel and re-render',
     const nearTarget = async () => {
       const t = await ifr.locator('#deep').boundingBox();
       const m = await marker.boundingBox();
-      return !!t && !!m && Math.abs(t.y - m.y) < 5 && Math.abs(t.x - m.x) < 5;
+      return !!t && !!m && Math.abs(t.y - (m.y + m.height)) < 5 && Math.abs(t.x - m.x) < 5;
     };
     await expect.poll(nearTarget, { timeout: 5_000 }).toBe(true);
 
@@ -143,7 +143,7 @@ test.describe('live-mode markers — Comment mode', () => {
     await clearAllLivePins(request);
   });
 
-  test('in Comment mode a marker is dimmed and a click on it picks the element underneath', async ({ page }) => {
+  test('in Comment mode a marker is hollow and a click on it picks the element underneath', async ({ page }) => {
     await openPinComposer(page, '#primary-btn');
     await page.locator('.hunkyard-live-composer-body').fill('under the marker');
     await page.locator('.hunkyard-live-composer-save').click();
@@ -153,7 +153,7 @@ test.describe('live-mode markers — Comment mode', () => {
     await expect(marker).toBeVisible();
     await enterPinMode(page);
     await expect(marker).toHaveCSS('pointer-events', 'none');
-    await expect(marker).toHaveCSS('opacity', '0.45');
+    await expect(marker).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     const box = (await marker.boundingBox())!;
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await expect(page.locator('.hunkyard-live-composer')).toBeVisible();
@@ -190,7 +190,7 @@ test.describe('live-mode markers — pages that build their content after load',
     await expect.poll(async () => {
       const t = await ifr.locator('#late-btn').boundingBox();
       const m = await marker.boundingBox();
-      return !!t && !!m && Math.abs(t.y - m.y) < 5 && Math.abs(t.x - m.x) < 5;
+      return !!t && !!m && Math.abs(t.y - (m.y + m.height)) < 5 && Math.abs(t.x - m.x) < 5;
     }, { timeout: 5_000 }).toBe(true);
   });
 });
@@ -215,7 +215,7 @@ test.describe('live-mode markers — pages whose body scrolls', () => {
     const onTarget = async () => {
       const t = await ifr.locator('#body-target').boundingBox();
       const m = await marker.boundingBox();
-      return !!t && !!m && Math.abs(t.y - m.y) < 5 && Math.abs(t.x - m.x) < 5;
+      return !!t && !!m && Math.abs(t.y - (m.y + m.height)) < 5 && Math.abs(t.x - m.x) < 5;
     };
     await expect.poll(onTarget, { timeout: 5_000 }).toBe(true);
     await ifr.locator('body').evaluate((b) => { b.scrollTop -= 150; });

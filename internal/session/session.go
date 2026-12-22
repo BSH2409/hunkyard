@@ -553,6 +553,9 @@ type Session struct {
 	pendingRemoteDeletes     []RemoteRef
 	lastLoadedPendingDeletes map[RemoteRef]struct{}
 
+	deletedRecords            []deletedRecord
+	onDeletedCommentForgotten func(Comment)
+
 	mu          sync.RWMutex
 	subscribers map[chan SSEEvent]struct{}
 	subMu       sync.Mutex
@@ -686,7 +689,7 @@ func populateLazyFile(fe *FileEntry, fc vcs.FileChange, numstats map[string]vcs.
 	if ns, ok := numstats[fc.Path]; ok {
 		fe.LazyAdditions = ns.Additions
 		fe.LazyDeletions = ns.Deletions
-	} else if diskFallback && (fc.Status == "untracked" || fc.Status == "added") {
+	} else if diskFallback && fe.FileType != "binary" && (fc.Status == "untracked" || fc.Status == "added") {
 		if data, err := os.ReadFile(fe.AbsPath); err == nil {
 			fe.LazyAdditions = strings.Count(string(data), "\n")
 			if len(data) > 0 && data[len(data)-1] != '\n' {
@@ -1416,36 +1419,31 @@ func (s *Session) addLivePin(filePath, author string, c Comment) (Comment, bool)
 		s.Files = append(s.Files, fe)
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
-	// Compute next PinNumber as max(existing PinNumbers across the session) + 1.
-	// Pin numbers are GLOBAL within a review (REVISION). Gap semantics: deleting
-	// a non-top pin leaves the gap empty — the next add gets max+1, NOT the
-	// gap. Example: pins 1,2,3 → delete 2 → next add is 4. This preserves
-	// stable identifiers for users referring to "pin #N" after a delete.
-	//
-	// Caveat: deleting the top pin and immediately adding another DOES reuse
-	// that number (4 → delete 4 → add gets 4 again). That's acceptable for the
-	// live-mode workflow today; tightening it would require a persisted
-	// session-scoped counter (HunkyardJSON.NextPinNumber).
-	//
-	// O(N×M) scan is fine at this scale: live sessions are bounded to a
-	// handful of routes with <50 pins total. Profile before caching.
-	nextNum := 1
-	for _, file := range s.Files {
-		for _, existing := range file.Comments {
-			if existing.PinNumber >= nextNum {
-				nextNum = existing.PinNumber + 1
-			}
-		}
-	}
 	c.ID = RandomCommentID()
 	c.Author = author
-	c.PinNumber = nextNum
+	c.PinNumber = s.nextPinNumberLocked()
 	c.CreatedAt = now
 	c.UpdatedAt = now
 	c.ReviewRound = s.ReviewRound
 	fe.Comments = append(fe.Comments, c)
 	s.scheduleWrite()
 	return c, true
+}
+
+// nextPinNumberLocked returns one more than the highest pin number in the
+// review. A gap left by a deleted pin is never filled, so "pin #N" keeps its
+// meaning, and a pin that can still be restored holds its number.
+func (s *Session) nextPinNumberLocked() int {
+	highest := 0
+	for _, file := range s.Files {
+		for _, c := range file.Comments {
+			highest = max(highest, c.PinNumber)
+		}
+	}
+	for _, rec := range s.deletedRecords {
+		highest = max(highest, rec.comment.PinNumber)
+	}
+	return highest + 1
 }
 
 // AddReviewComment adds a review-level comment (not tied to any file).
@@ -1514,6 +1512,7 @@ func (s *Session) DeleteReviewComment(id string) bool {
 	defer s.mu.Unlock()
 	for i, c := range s.reviewComments {
 		if c.ID == id {
+			s.deletedRecords = append(s.deletedRecords, deletedRecord{commentID: id, comment: c, index: i})
 			s.reviewComments = append(s.reviewComments[:i], s.reviewComments[i+1:]...)
 			s.scheduleWrite()
 			return true
@@ -1628,6 +1627,7 @@ func (s *Session) DeleteReviewCommentReply(commentID, replyID string) bool {
 		if c.ID == commentID {
 			for j, r := range c.Replies {
 				if r.ID == replyID {
+					s.deletedRecords = append(s.deletedRecords, deletedRecord{commentID: commentID, replyID: replyID, reply: r, index: j})
 					s.reviewComments[i].Replies = append(s.reviewComments[i].Replies[:j], s.reviewComments[i].Replies[j+1:]...)
 					s.reviewComments[i].UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 					s.scheduleWrite()
@@ -1772,27 +1772,24 @@ func (s *Session) DeleteComment(filePath, id string) bool {
 		return false
 	}
 	c := f.Comments[i]
-	if c.GitHubID != 0 {
-		s.appendPendingRemoteDelete(RemoteRef{Forge: remoteForgeGitHub, ChangeNumber: s.Focus.ChangeNumber, CommentID: c.GitHubID})
-	}
+	s.deletedRecords = append(s.deletedRecords, deletedRecord{
+		filePath: f.Path, commentID: id, comment: c, index: i,
+		queuedRemoteDelete: s.appendPendingRemoteDelete(RemoteRef{Forge: remoteForgeGitHub, ChangeNumber: s.Focus.ChangeNumber, CommentID: c.GitHubID}),
+	})
 	f.Comments = append(f.Comments[:i], f.Comments[i+1:]...)
 	s.trackDeletedComment(f.Path, id)
 	s.scheduleWrite()
 	return true
 }
 
-// appendPendingRemoteDelete queues a provider comment without duplicates.
-// Caller must hold s.mu.
-func (s *Session) appendPendingRemoteDelete(ref RemoteRef) {
-	if ref.CommentID == 0 || ref.Forge == "" {
-		return
-	}
-	for _, existing := range s.pendingRemoteDeletes {
-		if existing == ref {
-			return
-		}
+// appendPendingRemoteDelete queues a provider comment without duplicates and
+// returns what it queued, or a zero ref. Caller must hold s.mu.
+func (s *Session) appendPendingRemoteDelete(ref RemoteRef) RemoteRef {
+	if ref.CommentID == 0 || ref.Forge == "" || slices.Contains(s.pendingRemoteDeletes, ref) {
+		return RemoteRef{}
 	}
 	s.pendingRemoteDeletes = append(s.pendingRemoteDeletes, ref)
+	return ref
 }
 
 // trackDeletedComment records a file comment ID as deleted so the merge logic
@@ -1901,9 +1898,10 @@ func (s *Session) DeleteReply(filePath, commentID, replyID string) bool {
 	}
 	for j, r := range f.Comments[i].Replies {
 		if r.ID == replyID {
-			if r.GitHubID != 0 {
-				s.appendPendingRemoteDelete(RemoteRef{Forge: remoteForgeGitHub, ChangeNumber: s.Focus.ChangeNumber, CommentID: r.GitHubID})
-			}
+			s.deletedRecords = append(s.deletedRecords, deletedRecord{
+				filePath: f.Path, commentID: commentID, replyID: replyID, reply: r, index: j,
+				queuedRemoteDelete: s.appendPendingRemoteDelete(RemoteRef{Forge: remoteForgeGitHub, ChangeNumber: s.Focus.ChangeNumber, CommentID: r.GitHubID}),
+			})
 			f.Comments[i].Replies = append(f.Comments[i].Replies[:j], f.Comments[i].Replies[j+1:]...)
 			f.Comments[i].UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 			s.scheduleWrite()
@@ -2376,6 +2374,7 @@ func (s *Session) SignalRoundComplete() error {
 		f.Comments = []Comment{}
 	}
 	s.mu.Unlock()
+	s.ForgetDeletedComments()
 	select {
 	case s.roundComplete <- struct{}{}:
 	default:
@@ -2388,6 +2387,7 @@ func (s *Session) SignalRoundComplete() error {
 // It also removes the review file entry from s.Files and deletes the review file from disk
 // (centralized storage under ~/.hunkyard/reviews/).
 func (s *Session) ClearAllComments() {
+	s.ForgetDeletedComments()
 	// Hold writeMu for the duration so any in-flight debounced write must
 	// finish (and observe the new writeGen) before we proceed. Without this,
 	// a WriteFiles() call that passed the gen check a moment ago could

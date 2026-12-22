@@ -230,6 +230,15 @@
     return target._hunkyardSource;
   }
 
+  // Parsers such as Mermaid's put the location on the first line and the
+  // reason on a later "Expecting ..." line.
+  function errorSummary(message) {
+    var lines = message.split('\n');
+    var reason = lines.find(function (line, i) { return i > 0 && /^Expecting /.test(line); });
+    var head = lines[0].replace(/:\s*$/, '');
+    return reason ? head + ': ' + reason : head;
+  }
+
   function showError(target, err) {
     target.setAttribute('data-hunkyard-state', 'error');
     var out = target.querySelector(':scope > .hunkyard-render-output');
@@ -247,7 +256,7 @@
     }
     var name = target.getAttribute('data-hunkyard-renderer');
     var msg = err && err.message ? err.message : String(err || 'unknown error');
-    box.textContent = 'Could not render ' + name + ': ' + msg.split('\n')[0];
+    box.textContent = 'Could not render ' + name + ': ' + errorSummary(msg);
   }
 
   function addExpandButton(target, renderer, output) {
@@ -256,10 +265,10 @@
     if (!output.querySelector('svg')) return;
     var btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'hunkyard-render-expand';
+    btn.className = 'btn btn-sm hunkyard-render-expand';
     btn.setAttribute('aria-label', 'Expand diagram fullscreen');
     btn.setAttribute('title', 'Open fullscreen');
-    btn.textContent = '⛶ Expand';
+    btn.innerHTML = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>Expand';
     btn.addEventListener('click', function (e) {
       e.stopPropagation();
       var svg = target.querySelector(':scope > .hunkyard-render-output svg');
@@ -460,6 +469,7 @@
     forFile: forFile,
     matchFile: matchFile,
     lineCount: lineCount,
+    errorSummary: errorSummary,
     targetHTML: targetHTML,
     renderAll: renderAll,
     rerenderAll: rerenderAll,
