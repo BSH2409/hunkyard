@@ -57,10 +57,6 @@ func (s *Session) Notify(event SSEEvent) { s.notify(event) }
 // LoadHunkyardJSON reloads review state from disk into the session.
 func (s *Session) LoadHunkyardJSON() { s.loadHunkyardJSON() }
 
-// MergeStoredReview takes over changes another process made to the stored
-// review, without waiting for the watcher's next look at it.
-func (s *Session) MergeStoredReview() { s.mergeExternalHunkyardJSON() }
-
 // ClearReviewComments removes all review-level comments from the session.
 func (s *Session) ClearReviewComments() {
 	s.mu.Lock()

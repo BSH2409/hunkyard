@@ -4695,7 +4695,7 @@ func TestCountHunkStats(t *testing.T) {
 	}
 }
 
-func TestHandleHunkyardJSONDeleted(t *testing.T) {
+func TestClearReviewData(t *testing.T) {
 	s := &Session{
 		Files: []*FileEntry{
 			{
@@ -4716,9 +4716,9 @@ func TestHandleHunkyardJSONDeleted(t *testing.T) {
 		roundComplete:     make(chan struct{}, 1),
 	}
 
-	result := s.handleHunkyardJSONDeleted()
+	result := s.clearReviewData(s.lastHunkyardJSONMtime)
 	if !result {
-		t.Error("handleHunkyardJSONDeleted should always return true")
+		t.Error("clearReviewData should report that it cleared the review")
 	}
 
 	for _, f := range s.Files {
@@ -4734,19 +4734,19 @@ func TestHandleHunkyardJSONDeleted(t *testing.T) {
 	}
 }
 
-// TestHandleHunkyardJSONDeleted_ResetsReviewRound: when the review file is wiped
+// TestClearReviewData_ResetsReviewRound: when the review file is wiped
 // out from under a long-lived daemon (`hunkyard cleanup`, manual `rm`), the next
 // pin authored against a fresh review must land on round
 // 1 — not on whatever round the daemon's in-memory state still remembered.
-func TestHandleHunkyardJSONDeleted_ResetsReviewRound(t *testing.T) {
+func TestClearReviewData_ResetsReviewRound(t *testing.T) {
 	s := &Session{
 		Files:         []*FileEntry{{Path: "/", Comments: []Comment{{ID: "c1"}}}},
 		ReviewRound:   3,
 		subscribers:   make(map[chan SSEEvent]struct{}),
 		roundComplete: make(chan struct{}, 1),
 	}
-	if !s.handleHunkyardJSONDeleted() {
-		t.Fatal("handleHunkyardJSONDeleted should return true")
+	if !s.clearReviewData(s.lastHunkyardJSONMtime) {
+		t.Fatal("clearReviewData should report that it cleared the review")
 	}
 	if s.ReviewRound != 1 {
 		t.Errorf("ReviewRound = %d after disk wipe, want 1", s.ReviewRound)

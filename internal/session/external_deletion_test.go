@@ -107,6 +107,21 @@ func TestAQuestionAskedRightAfterClearingIsKept(t *testing.T) {
 	}
 }
 
+func TestADeletionIsHandledOnce(t *testing.T) {
+	s, path := reviewWithMarksAndQuestion(t)
+	noticed := s.lastHunkyardJSONMtime
+	if err := os.Remove(ReviewPathsFor(s.ReviewDir).Review); err != nil {
+		t.Fatal(err)
+	}
+	s.ReplaceMachineComments("rule", "", []MachineComment{{Path: path, Line: 1, EndLine: 1, Body: "finding", Author: "hunkyard"}})
+	if s.clearReviewData(noticed) {
+		t.Error("the same deletion cleared the review again")
+	}
+	if comments := s.GetComments(path); len(comments) != 1 || comments[0].Body != "finding" {
+		t.Errorf("comments = %+v, want only the finding added after the deletion", comments)
+	}
+}
+
 func TestAReviewStartedAgainDropsTheOldMarksAndQuestions(t *testing.T) {
 	s, path := reviewWithMarksAndQuestion(t)
 	again := HunkyardJSON{Files: map[string]HunkyardJSONFile{path: {Comments: []Comment{{ID: "c_new", StartLine: 1, EndLine: 1, Body: "new comment"}}}}}

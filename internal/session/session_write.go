@@ -100,16 +100,22 @@ func (s *Session) handleExternalDeletion(hunkyardPath string) bool {
 		return false
 	}
 
-	s.clearReviewData()
-	return true
+	return s.clearReviewData(lastMtime)
 }
 
 // clearReviewData resets everything a review file holds after that file was
 // deleted from outside (`hunkyard comment --clear`, `hunkyard cleanup`, manual
 // `rm`), so the next write does not bring any of it back. The review starts
-// again at round 1. Caller must NOT hold s.mu.
-func (s *Session) clearReviewData() {
+// again at round 1. lastMtime is the modification time the caller compared
+// with; when it is no longer the current one, someone else handled the
+// deletion and the review may hold new data, so nothing is cleared. Reports
+// whether it cleared the review. Caller must NOT hold s.mu.
+func (s *Session) clearReviewData(lastMtime time.Time) bool {
 	s.mu.Lock()
+	if !s.lastHunkyardJSONMtime.Equal(lastMtime) {
+		s.mu.Unlock()
+		return false
+	}
 	s.lastHunkyardJSONMtime = time.Time{}
 	var cleared []string
 	anyComments := len(s.reviewComments) > 0
@@ -140,6 +146,7 @@ func (s *Session) clearReviewData() {
 	for _, event := range cleared {
 		s.notify(SSEEvent{Type: event})
 	}
+	return true
 }
 
 // buildHunkyardJSON loads the existing review file from disk, applies the snapshot metadata,
@@ -465,13 +472,6 @@ func (s *Session) snapshotForWrite(hunkyardPath string) writeFilesSnapshot {
 	return snap
 }
 
-// handleHunkyardJSONDeleted clears the in-memory review when the review file
-// has been deleted. Returns true unconditionally to signal the deletion.
-func (s *Session) handleHunkyardJSONDeleted() bool {
-	s.clearReviewData()
-	return true
-}
-
 func (s *Session) mergeFileCommentsFromDisk(f *FileEntry, diskFile HunkyardJSONFile) bool {
 	changed := false
 
@@ -626,7 +626,7 @@ func (s *Session) mergeExternalHunkyardJSON() bool {
 	if err != nil {
 		// A file that cannot be reached is not a deleted one.
 		if os.IsNotExist(err) && !lastMtime.IsZero() {
-			return s.handleHunkyardJSONDeleted()
+			return s.clearReviewData(lastMtime)
 		}
 		return false
 	}
