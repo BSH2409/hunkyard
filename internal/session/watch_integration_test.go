@@ -50,7 +50,7 @@ func TestHandleRoundCompleteFiles_DiscoversNewFiles(t *testing.T) {
 
 	stop := make(chan struct{})
 	defer close(stop)
-	sess.StartWatchFileMtimesForTest(stop)
+	go sess.Watch(stop)
 
 	if names := sessionFilePaths(t, srv); !containsString(names, "existing.md") {
 		t.Fatalf("pre-condition: existing.md missing from /api/session, got %v", names)

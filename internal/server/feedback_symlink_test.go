@@ -13,6 +13,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/feedback"
 	sesspkg "github.com/BSH2409/hunkyard/internal/session"
 	"github.com/BSH2409/hunkyard/internal/testutil"
+	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
 func TestPublishWithUntrackedDirectorySymlink(t *testing.T) {
@@ -30,7 +31,7 @@ func TestPublishWithUntrackedDirectorySymlink(t *testing.T) {
 			if err := os.Symlink(t.TempDir(), filepath.Join(root, "node_modules")); err != nil {
 				t.Skipf("symlinks unavailable: %v", err)
 			}
-			sess, err := sesspkg.NewSessionFromGit(nil)
+			sess, err := sesspkg.NewGitSession(&vcs.GitVCS{}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

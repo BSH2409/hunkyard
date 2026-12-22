@@ -71,11 +71,6 @@ type Focus struct {
 	IsStacked         bool      `json:"is_stacked,omitempty"`
 }
 
-// ReadOnly reports whether comments may be added/edited in this focus.
-// v1: always false. Range mode is fully writable so users can annotate;
-// pushes to GitHub are gated separately (see runPush).
-func (f Focus) ReadOnly() bool { return false }
-
 // DiffBaseSHA returns the SHA to use as the diff base for the current scope.
 // In full-stack scope without a resolved DefaultSHA, falls back to BaseSHA;
 // callers that explicitly require full-stack must validate DefaultSHA upstream.
@@ -87,19 +82,6 @@ func (f Focus) DiffBaseSHA() string {
 		return f.DefaultSHA
 	}
 	return f.BaseSHA
-}
-
-// FullStackAvailable reports whether the full-stack scope can be selected.
-// False when DefaultSHA could not be resolved (detached HEAD, no remote, etc.).
-func (f Focus) FullStackAvailable() bool {
-	return f.Kind == FocusRange && f.DefaultSHA != ""
-}
-
-// PickerVisible reports whether the layer/full-stack picker should render.
-// Hide when the PR is not stacked (base IS the default branch), because layer
-// and full-stack would produce identical diffs.
-func (f Focus) PickerVisible() bool {
-	return f.Kind == FocusRange && f.IsStacked
 }
 
 // focusKeyFor returns the per-view key used to scope comment visibility.
@@ -137,18 +119,11 @@ func PRFocusKey(number int, project, host string) string {
 	return fmt.Sprintf("pr:%s#%d", project, number)
 }
 
-// visibleInFocus reports whether c should be shown in the given focus.
-// Comments belong to the *view* they were authored in, identified by
-// FocusKey. Within a range focus, the layer/full-stack DiffScope filter
-// also applies. Pure function — no I/O, no locks.
-func visibleInFocus(c Comment, f Focus) bool {
-	return visibleInFocusKey(c, focusKeyFor(f), f)
-}
-
-// visibleInFocusKey is visibleInFocus with a precomputed focus key. Use it in
-// per-comment loops: focusKeyFor allocates (Sprintf) on every call, so
-// calling visibleInFocus per comment pays one allocation per comment.
-// Hoisting the key out of the loop makes the scan allocation-free.
+// visibleInFocusKey reports whether c should be shown in the given focus,
+// whose key is focusKeyFor(f). Comments belong to the *view* they were authored
+// in; within a range focus, the layer/full-stack DiffScope filter also applies.
+// Pure function. The key is a parameter because focusKeyFor allocates, so
+// per-comment loops compute it once.
 func visibleInFocusKey(c Comment, key string, f Focus) bool {
 	if c.FocusKey != key {
 		return false
@@ -174,7 +149,7 @@ func (s InheritedScope) AsFocus() Focus {
 	}
 }
 
-// stampWithFocus copies focus-derived metadata onto a freshly authored Comment.
+// StampWithFocus copies focus-derived metadata onto a freshly authored Comment.
 // No-op when Focus.Kind != FocusRange, preserving working-tree behavior.
 func StampWithFocus(c Comment, f Focus) Comment {
 	c.FocusKey = focusKeyFor(f)
@@ -262,6 +237,7 @@ func (s *Session) SetFocus(f Focus) error {
 	oldBaseRef := s.BaseRef
 	s.mu.Unlock()
 
+	loaded := s.beginFocusLoad(f, vc)
 	newFiles, newBaseRef, err := s.buildFilesForFocus(f, vc, repoRoot)
 	if err != nil {
 		return fmt.Errorf("rebuilding file list for focus: %w", err)
@@ -329,6 +305,7 @@ func (s *Session) SetFocus(f Focus) error {
 	}
 
 	s.mu.Lock()
+	s.setLoadedTreeLocked(loaded)
 	s.scheduleWrite()
 	s.mu.Unlock()
 
@@ -492,15 +469,11 @@ func (s *Session) persistActiveDiffScope(scope string) error {
 	})
 }
 
-// readFileAtSHA returns file content at the given SHA. When RemoteFiles is
-// set and we're in a range focus with a parseable PR URL, it goes through
-// the GitHub API (gh api repos/.../contents/?ref=<sha>); otherwise it falls
-// through to local git. Result is memoized in s.remoteFileCache for the
-// remote path; the local path is fast enough already.
-func (s *Session) readFileAtSHA(sha, path string) ([]byte, error) { //nolint:unparam // production callers use readFileAtSHAForFocus; retained as the current-focus convenience and test seam
-	return s.readFileAtSHAForFocus(s.Focus, sha, path)
-}
-
+// readFileAtSHAForFocus returns file content at the given SHA. When RemoteFiles
+// is set and focus is a range with a parseable PR URL, it goes through the
+// GitHub API (gh api repos/.../contents/?ref=<sha>); otherwise it falls through
+// to local git. Result is memoized in s.remoteFileCache for the remote path; the
+// local path is fast enough already.
 func (s *Session) readFileAtSHAForFocus(focus Focus, sha, path string) ([]byte, error) {
 	if s.RemoteFiles && focus.Kind == FocusRange && focus.PRURL != "" {
 		return s.readFileAtSHARemote(focus, sha, path)
@@ -752,6 +725,7 @@ type scopedSessionSnapshot struct {
 	branch           string
 	reviewRound      int
 	ignorePatterns   []string
+	generatedRules   []vcs.GeneratedRule
 	commentCounts    map[string]int
 	unresolvedCounts map[string]int
 	totalUnresolved  int
@@ -802,6 +776,7 @@ func (s *Session) snapshotForScoped() scopedSessionSnapshot {
 		branch:           s.Branch,
 		reviewRound:      s.ReviewRound,
 		ignorePatterns:   s.IgnorePatterns,
+		generatedRules:   s.generatedRules,
 		commentCounts:    commentCounts,
 		unresolvedCounts: unresolvedCounts,
 		totalUnresolved:  totalUnresolved,
@@ -978,6 +953,7 @@ func (s *Session) GetSessionInfoScoped(ctx context.Context, scope, commit string
 			Status:       fc.Status,
 			FileType:     detectFileType(fc.Path),
 			CommentCount: snap.commentCounts[fc.Path],
+			Generated:    vcs.IsGenerated(fc.Path, snap.generatedRules),
 		}
 
 		_, lazy := snap.lazyFiles[fc.Path]

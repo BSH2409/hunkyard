@@ -9,8 +9,20 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 )
+
+// failureReason describes a refused request: its status and, when the server
+// gave one, the message.
+func failureReason(response *http.Response) string {
+	message, _ := io.ReadAll(io.LimitReader(response.Body, 4<<10))
+	reason := fmt.Sprintf("HTTP %d", response.StatusCode)
+	if text := strings.TrimSpace(string(message)); text != "" {
+		reason += ": " + text
+	}
+	return reason
+}
 
 func runFeedbackClient(entry SessionEntry, key string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
@@ -19,10 +31,10 @@ func runFeedbackClient(entry SessionEntry, key string) error {
 	if err != nil {
 		return err
 	}
-	response.Body.Close()
+	defer response.Body.Close()
 	// A reconnect with unpublished handling work returns the queue without advancing a round.
 	if response.StatusCode != 200 && response.StatusCode != 409 {
-		return fmt.Errorf("cannot begin review round (HTTP %d)", response.StatusCode)
+		return fmt.Errorf("cannot begin review round (%s)", failureReason(response))
 	}
 	response, err = OwnerRequest(ctx, entry, key, http.MethodGet, "/api/feedback/await?timeout=45s", nil)
 	if err != nil {
@@ -30,7 +42,7 @@ func runFeedbackClient(entry SessionEntry, key string) error {
 	}
 	defer response.Body.Close()
 	if response.StatusCode != 200 {
-		return fmt.Errorf("cannot await published feedback (HTTP %d)", response.StatusCode)
+		return fmt.Errorf("cannot await published feedback (%s)", failureReason(response))
 	}
 	content, err := io.ReadAll(io.LimitReader(response.Body, 32<<20))
 	if err != nil {

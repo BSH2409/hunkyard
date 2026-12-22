@@ -533,6 +533,22 @@ func TestDefaultBranchOverride(t *testing.T) {
 	}
 }
 
+func TestDefaultBranchKeepsSlashesInTheName(t *testing.T) {
+	dir := testutil.InitTestRepo(t)
+	GitRun(t, dir, "update-ref", "refs/remotes/origin/release/v2", "HEAD")
+	GitRun(t, dir, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/release/v2")
+	t.Chdir(dir)
+	ResetDefaultBranchOnceForTest()
+	t.Cleanup(ResetDefaultBranchOnceForTest)
+
+	if got := DefaultBranch(); got != "release/v2" {
+		t.Errorf("DefaultBranch() = %q, want %q", got, "release/v2")
+	}
+	if got := DefaultBaseRef(); got != "origin/release/v2" {
+		t.Errorf("DefaultBaseRef() = %q, want %q", got, "origin/release/v2")
+	}
+}
+
 func TestRemoteBranches(t *testing.T) {
 	dir := testutil.InitTestRepo(t)
 	origDir, _ := os.Getwd()

@@ -49,44 +49,6 @@ func TestFocus_DiffBaseSHA(t *testing.T) {
 	}
 }
 
-func TestFocus_PickerVisible(t *testing.T) {
-	cases := []struct {
-		f    Focus
-		want bool
-	}{
-		{Focus{Kind: FocusWorkingTree}, false},
-		{Focus{Kind: FocusRange, IsStacked: false}, false},
-		{Focus{Kind: FocusRange, IsStacked: true}, true},
-	}
-	for _, c := range cases {
-		if got := c.f.PickerVisible(); got != c.want {
-			t.Errorf("focus %+v: got %v want %v", c.f, got, c.want)
-		}
-	}
-}
-
-func TestFocus_FullStackAvailable(t *testing.T) {
-	if !(Focus{Kind: FocusRange, DefaultSHA: "abc"}).FullStackAvailable() {
-		t.Error("range with DefaultSHA should be available")
-	}
-	if (Focus{Kind: FocusRange, DefaultSHA: ""}).FullStackAvailable() {
-		t.Error("range without DefaultSHA should be unavailable")
-	}
-	if (Focus{Kind: FocusWorkingTree, DefaultSHA: "abc"}).FullStackAvailable() {
-		t.Error("working tree never has full-stack available")
-	}
-}
-
-func TestFocus_ReadOnly(t *testing.T) {
-	// v1 is always writable per spec §B "Read-only correction".
-	if (Focus{Kind: FocusRange}).ReadOnly() {
-		t.Error("v1 Range focus must be writable")
-	}
-	if (Focus{Kind: FocusWorkingTree}).ReadOnly() {
-		t.Error("working tree must be writable")
-	}
-}
-
 func TestVisibleInFocus(t *testing.T) {
 	prFocus := Focus{Kind: FocusRange, Forge: "github", ChangeNumber: 9, DiffScope: DiffScopeLayer}
 	prFocusFS := Focus{Kind: FocusRange, Forge: "github", ChangeNumber: 9, DiffScope: DiffScopeFullStack}
@@ -114,7 +76,7 @@ func TestVisibleInFocus(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := visibleInFocus(c.c, c.f); got != c.want {
+			if got := visibleInFocusKey(c.c, focusKeyFor(c.f), c.f); got != c.want {
 				t.Errorf("got %v want %v", got, c.want)
 			}
 		})
@@ -125,12 +87,12 @@ func TestStampWithFocus(t *testing.T) {
 	wt := Focus{Kind: FocusWorkingTree, BaseRef: "abc"}
 	rng := Focus{Kind: FocusRange, Forge: "github", ChangeNumber: 7, HeadSHA: "deadbeef", DiffScope: DiffScopeLayer}
 
-	got := stampWithFocus(Comment{Body: "x"}, wt)
+	got := StampWithFocus(Comment{Body: "x"}, wt)
 	if got.HeadSHA != "" || got.DiffScope != "" || got.FocusKey != "" {
 		t.Errorf("working tree should not stamp: %+v", got)
 	}
 
-	got = stampWithFocus(Comment{Body: "x"}, rng)
+	got = StampWithFocus(Comment{Body: "x"}, rng)
 	if got.HeadSHA != "deadbeef" || got.DiffScope != "layer" {
 		t.Errorf("range should stamp: %+v", got)
 	}
@@ -270,7 +232,7 @@ func TestCarryForwardComment_PreservesScope(t *testing.T) {
 
 // BenchmarkVisibleInFocus measures the cost of the linear filter scan that
 // every GetComments call runs, via countVisibleComments (the real path,
-// with the focus key hoisted out of the loop). visibleInFocus itself is a
+// with the focus key hoisted out of the loop). visibleInFocusKey itself is a
 // pure pointer comparison + two string compares once the key is hoisted, so
 // we expect single-digit ns per comment and zero allocs. Locking in this
 // assumption makes "should we add an index?" decisions evidence-based.

@@ -35,6 +35,13 @@ test.describe('Theme preview page', () => {
     await expect(page.locator('#theme-github-light-default')).toHaveCount(0);
   });
 
+  test('the mode switch stays available on a phone', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/themes#dark/dracula');
+    await page.locator('[data-preview-mode="light"]').click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  });
+
   test('system colour changes preserve the palette being previewed', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto('/themes#light/min-light');

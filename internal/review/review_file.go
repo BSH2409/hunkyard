@@ -287,11 +287,13 @@ func LoadHunkyardJSON(hunkyardPath string) (HunkyardJSON, error) {
 		// before any daemon runs, and this is the same cwd the review's
 		// identity was derived from.
 		cwd, _ := daemon.ResolvedCWD()
+		root, _ := vcs.RepoRoot()
 		cj = HunkyardJSON{
 			Branch:      branch,
 			BaseRef:     baseRef,
 			ReviewRound: 1,
 			CWD:         cwd,
+			Root:        root,
 			Files:       make(map[string]session.HunkyardJSONFile),
 		}
 	} else {

@@ -24,10 +24,9 @@ DEAD_VAR_ALLOWLIST="
 --hunkyard-diff-form-gutter --hunkyard-diff-form-max-width
 --hunkyard-border-strong --hunkyard-dur-base --hunkyard-dur-slow --hunkyard-ease-in --hunkyard-ease-out
 --hunkyard-fg-muted --hunkyard-fg-secondary --hunkyard-header-height
---hunkyard-r-sm --hunkyard-r-xl
 --hunkyard-live-marker-bg --hunkyard-live-marker-border --hunkyard-live-marker-fg --hunkyard-live-marker-shadow
 --hunkyard-live-reanchor-active-outline
---diffs-font-family --diffs-font-size --diffs-line-height --diffs-tab-size --diffs-token-light --diffs-token-dark --diffs-modified-color-override
+--diffs-font-family --diffs-header-font-family --diffs-font-size --diffs-line-height --diffs-tab-size --diffs-token-light --diffs-token-dark --diffs-modified-color-override
 --hunkyard-diff-tint-mix
 --diffs-bg-deletion-override --diffs-bg-addition-override
 --diffs-bg-deletion-number-override --diffs-bg-addition-number-override
@@ -42,7 +41,7 @@ DEAD_VAR_ALLOWLIST="
 
 # Variables that legitimately exist in only some theme blocks (not in all 4
 # custom-property blocks)
-BLOCK_ALLOWLIST="--hunkyard-dur-base --hunkyard-dur-fast --hunkyard-dur-slow --hunkyard-ease --hunkyard-ease-in --hunkyard-ease-out --hunkyard-focus --hunkyard-font-body --hunkyard-font-mono --hunkyard-r-lg --hunkyard-r-md --hunkyard-r-sm --hunkyard-r-xl"
+BLOCK_ALLOWLIST="--hunkyard-dur-base --hunkyard-dur-fast --hunkyard-dur-slow --hunkyard-ease --hunkyard-ease-in --hunkyard-ease-out --hunkyard-font-body --hunkyard-font-mono --hunkyard-r-lg --hunkyard-r-md --hunkyard-r-pill --hunkyard-r-sm --hunkyard-r-xl"
 
 # ── Extract refs and defs ───────────────────────────────────────────────────
 

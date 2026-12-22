@@ -12,8 +12,6 @@
 **/.codex/
 **/.claude/
 **/.hunkyard/
-**/.hunkyard/
 **/.env
 **/.env.*
-**/.hunkyard.config.json
 **/.hunkyard.config.json

@@ -29,6 +29,9 @@ type fakeWatchVCS struct {
 	changedFlsCalls int32
 }
 
+func (*fakeWatchVCS) Name() string                   { return "fake" }
+func (*fakeWatchVCS) WorkingTreeFingerprint() string { return "" }
+
 func (f *fakeWatchVCS) CurrentBranch() string { return f.currentBranch }
 func (f *fakeWatchVCS) DefaultBranch() string { return f.defaultBranch }
 
@@ -347,7 +350,6 @@ func TestHandleRoundCompleteGit_AdvancesRoundAndRefreshes(t *testing.T) {
 	}
 	s := newWatchSession(t, v)
 	s.ReviewRound = 3
-	s.lastRoundEdits = 4
 	if err := os.WriteFile(filepath.Join(s.RepoRoot, "x.go"), []byte("xxx"), 0o644); err != nil {
 		t.Fatal(err)
 	}

@@ -79,3 +79,13 @@ test('settings tabs and close control remain accessible on mobile', async ({ pag
   await page.locator('#settingsClose').click();
   await expect(page.locator('#settingsOverlay')).toBeHidden();
 });
+
+test('the review overview opens full width and closes on a phone', async ({ page }) => {
+  await loadPage(page);
+  await page.locator('#prToggle').click();
+  const panel = page.locator('#prPanel');
+  await expect(panel).toBeVisible();
+  await expect.poll(async () => (await panel.boundingBox())?.width).toBe(page.viewportSize()!.width);
+  await panel.locator('.pr-panel-close').click();
+  await expect(panel).toBeHidden();
+});

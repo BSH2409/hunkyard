@@ -184,7 +184,7 @@ func runServe(args []string) {
 	}
 	sessionStartedAt := time.Now().UTC()
 	sessionGeneration := sessionStartedAt.Format(time.RFC3339Nano)
-	srv.ConfigureDaemon(sc.Cfg, cwd, homeDir, sc.ReviewPath, cliArgs, sessionStartedAt)
+	srv.ConfigureDaemon(sc.Cfg, cwd, homeDir, sc.ReviewPath, sessionStartedAt)
 	srv.DisableRemoteFeatures()
 	owner, err := feedback.OpenOwner(filepath.Join(homeDir, ".hunkyard"), key, feedback.CurrentIdentity())
 	if err != nil {
@@ -408,6 +408,8 @@ func runServe(args []string) {
 	if !srv.WaitBackground(30 * time.Second) {
 		log.Printf("Warning: background goroutines did not drain within 30s; proceeding with shutdown")
 	}
+
+	sess.ForgetDeletedComments()
 
 	// Synchronous: a debounce timer armed just before shutdown may be
 	// writing the same file, and two atomic replaces race on Windows.

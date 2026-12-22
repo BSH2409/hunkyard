@@ -61,8 +61,6 @@ func init() {
 		// matching hunkyard pull — so a focus switch cannot leave a stale twin.
 		github.InvalidatePRCache(number)
 	}
-	session.PrintVersionFn = printVersion
-	session.PrintHelpFn = printHelp
 	server.PrintVersionFn = printVersion
 	server.PrintHelpFn = printHelp
 
@@ -95,7 +93,6 @@ func init() {
 			HostExplicit:       sc.HostExplicit,
 			Files:              sc.Files,
 			Focus:              sc.Focus,
-			OutputDir:          sc.OutputDir,
 			PlanDir:            sc.PlanDir,
 			NoOpen:             sc.NoOpen,
 			OpenCmd:            sc.OpenCmd,

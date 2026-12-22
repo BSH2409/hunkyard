@@ -13,10 +13,8 @@ import (
 // directories are created with mode 0700 if missing. The final file is
 // chmod'd to perm regardless of umask.
 //
-// Used as the canonical write path for review files (saveHunkyardJSONToDisk), session
-// state (writeSessionFile), config (saveConfigFile), plan-session mappings
-// (savePlanSlug), and installed integration files (installOneFile). Keep this
-// function's signature stable — multiple call sites depend on it.
+// Everything this package stores goes through it: reviews, snapshots, markers,
+// attachments, stats and plan-session mappings.
 func AtomicWriteFile(target string, data []byte, perm os.FileMode) error {
 	dir := filepath.Dir(target)
 	if err := os.MkdirAll(dir, 0700); err != nil {

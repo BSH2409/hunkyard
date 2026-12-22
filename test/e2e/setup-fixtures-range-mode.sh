@@ -49,7 +49,6 @@ git checkout -qb feat-c
 echo "gamma" > c.txt
 git add c.txt
 git commit -qm "feat C"
-C_SHA=$(git rev-parse HEAD)
 
 # feat-d is a SIBLING branch off B that rewrites b.txt. We don't switch
 # HEAD to it — it stays out of the picker's stack walk so the stack tests

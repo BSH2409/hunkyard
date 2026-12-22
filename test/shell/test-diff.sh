@@ -394,7 +394,6 @@ RANGE_DIR=$(mktemp -d)
 
 git -C "$RANGE_DIR" init -q -b main
 git -C "$RANGE_DIR" -c user.email=t@t -c user.name=t commit --allow-empty -q -m "main seed"
-RANGE_MAIN_SHA=$(git -C "$RANGE_DIR" rev-parse HEAD)
 
 git -C "$RANGE_DIR" checkout -q -b feat-a
 echo "alpha" > "$RANGE_DIR/a.txt"
