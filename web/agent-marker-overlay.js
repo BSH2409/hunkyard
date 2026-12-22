@@ -48,7 +48,7 @@
     root.style.pointerEvents = 'none';
     root.style.zIndex = '2147483600';
     doc.documentElement.appendChild(root);
-    // markersById: pin_id -> { el, anchor, excerpt, status, element, rect }
+    // markersById: pin_id -> { el, anchor, status, element, rect }
     const markersById = new Map();
     return { root, markersById, clusters: new Map() };
   }
@@ -183,11 +183,10 @@
         if (markerLabels.indexOf(label) === markerLabels.lastIndexOf(label)) return label;
         return label + ' · ' + overlay.markersById.get(ids[index]).anchor.css_selector;
       });
-      const excerpts = ids.map(id => overlay.markersById.get(id).excerpt || '');
-      const key = JSON.stringify([ids, labels, excerpts]);
+      const key = JSON.stringify([ids, labels]);
       let cluster = overlay.clusters.get(key);
       if (!cluster) {
-        cluster = createCluster(overlay, ids, labels, excerpts);
+        cluster = createCluster(overlay, ids, labels);
         overlay.clusters.set(key, cluster);
       }
       active.add(key);
@@ -210,7 +209,7 @@
     }
   }
 
-  function createCluster(overlay, ids, labels, excerpts) {
+  function createCluster(overlay, ids, labels) {
     const doc = overlay.root.ownerDocument;
     const trigger = doc.createElement('button');
     trigger.type = 'button';
@@ -227,11 +226,6 @@
       const option = doc.createElement('button');
       option.type = 'button';
       option.textContent = labels[index];
-      if (excerpts[index]) {
-        const excerpt = doc.createElement('span');
-        excerpt.textContent = excerpts[index];
-        option.appendChild(excerpt);
-      }
       option.setAttribute('data-cluster-pin-id', id);
       if (index === 0) option.autofocus = true;
       option.addEventListener('click', () => {

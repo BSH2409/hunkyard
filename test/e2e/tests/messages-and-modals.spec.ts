@@ -39,6 +39,11 @@ test('the submit and waiting modals focus the safe action and give focus back', 
   await expect(page.locator('#publishReviewDialog')).toBeHidden();
   await expect(finish).toBeFocused();
 
+  // The system closes the dialog itself, as Android's Back does.
+  await finish.click();
+  await page.locator('#publishReviewDialog').evaluate((dialog: HTMLDialogElement) => dialog.close());
+  await expect(page.locator('#publishReviewDialog')).toBeHidden();
+
   await finish.click();
   await submitReviewDialog(page, 'comment');
   await expect(page.locator('#backToEditing')).toBeFocused();

@@ -3193,8 +3193,7 @@
     if (!state.agentReady || !pinFilterAPI) return;
     var chipLabel = window.hunkyard.live.composer.chipLabel;
     var all = (state.comments || []).filter(function (c) { return c && c.dom_anchor; }).flatMap(function (c) {
-      var primary = { id: c.id, pin_number: c.pin_number || 0, dom_anchor: c.dom_anchor, resolved: !!c.resolved,
-        excerpt: commentExcerpt(c.body) };
+      var primary = { id: c.id, pin_number: c.pin_number || 0, dom_anchor: c.dom_anchor, resolved: !!c.resolved };
       if (!c.additional_targets || !c.additional_targets.length) return [primary];
       primary.target_label = chipLabel(c.dom_anchor);
       return [primary].concat(c.additional_targets.map(function (target) {

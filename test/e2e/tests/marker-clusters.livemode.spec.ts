@@ -111,3 +111,27 @@ test.describe('touch marker clusters', () => {
     await expect(frame.locator('#secondary-btn')).toHaveClass(/hunkyard-live-pending-highlight/);
   });
 });
+
+test('comment text stays out of the reviewed app', async ({ page, request }) => {
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    (window as unknown as { __seenMessages: string[] }).__seenMessages = seen;
+    window.addEventListener('message', (event) => seen.push(JSON.stringify(event.data)));
+  });
+  for (let index = 0; index < 3; index++) {
+    await expect(await request.post('/api/file/comments?path=%2F', { data: {
+      body: 'Private wording',
+      start_new_thread: true,
+      dom_anchor: { pathname: '/', css_selector: PIN_TARGET, tag_chain: ['BUTTON'] },
+    } })).toBeOK();
+  }
+  await waitForAgentReady(page);
+  await exitPinMode(page);
+  const frame = getIframe(page);
+  await expect(frame.locator('.hunkyard-live-marker').first()).toBeAttached();
+  const messages = await frame.locator('body').evaluate(
+    () => (window as unknown as { __seenMessages: string[] }).__seenMessages.join('\n'));
+  expect(messages).toContain('set-pins');
+  expect(messages).not.toContain('Private wording');
+  await expect(frame.locator('#hunkyard-marker-root')).not.toContainText('Private wording');
+});

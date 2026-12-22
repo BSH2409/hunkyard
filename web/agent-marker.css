@@ -77,14 +77,6 @@
   cursor: pointer;
 }
 
-#hunkyard-marker-root .hunkyard-live-cluster-picker button span {
-  display: block;
-  overflow: hidden;
-  font-weight: 400;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 #hunkyard-marker-root .hunkyard-live-cluster-picker button:hover {
   background: color-mix(in srgb, CanvasText 9%, Canvas);
 }
