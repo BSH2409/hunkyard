@@ -165,3 +165,22 @@ func TestDaemonWriteWaitsForTheReviewLock(t *testing.T) {
 		t.Fatal("the daemon write never finished after the lock was released")
 	}
 }
+
+func TestACommentLoadedForARoundStaysDeletedOutside(t *testing.T) {
+	s, _ := writtenReview(t)
+	cliEdit(t, s, func(cj *HunkyardJSON) {
+		cj.ReviewComments = append(cj.ReviewComments, Comment{ID: "r_agent", Body: "from the agent"})
+	})
+	s.loadResolvedComments()
+	cliEdit(t, s, func(cj *HunkyardJSON) { cj.ReviewComments = nil })
+	later := time.Now().Add(4 * time.Second)
+	if err := os.Chtimes(ReviewPathsFor(s.hunkyardJSONPath()).Review, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SyncWriteFiles(); err != nil {
+		t.Fatal(err)
+	}
+	if got := readDisk(t, s).ReviewComments; len(got) != 0 {
+		t.Errorf("review comments = %+v, want none", got)
+	}
+}

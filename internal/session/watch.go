@@ -1035,6 +1035,7 @@ func (s *Session) loadResolvedComments() {
 	// round completed.
 	if statErr == nil {
 		s.lastHunkyardJSONMtime = info.ModTime()
+		s.lastWritten = newWrittenState(cj)
 	}
 }
 
