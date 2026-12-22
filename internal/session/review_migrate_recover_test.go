@@ -3,6 +3,7 @@ package session
 import (
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -60,5 +61,29 @@ func TestResumingAReviewRecoversAnInterruptedMigration(t *testing.T) {
 	cj, err := readReconnectReview("abcdefabcdef", revDir)
 	if err != nil || cj.Branch != "feature" {
 		t.Fatalf("resume did not recover the review: %+v %v", cj, err)
+	}
+}
+
+func TestSimultaneousMigrationsKeepTheReview(t *testing.T) {
+	for range 200 {
+		identity := filepath.Join(t.TempDir(), "review")
+		if err := os.WriteFile(identity+".json", []byte(`{"files":{}}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		start := make(chan struct{})
+		var done sync.WaitGroup
+		for range 4 {
+			done.Go(func() {
+				<-start
+				if err := ensureReviewFolder(identity); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		close(start)
+		done.Wait()
+		if _, err := os.Stat(filepath.Join(identity, "review.json")); err != nil {
+			t.Fatalf("the review was lost: %v", err)
+		}
 	}
 }
