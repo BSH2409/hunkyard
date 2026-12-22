@@ -446,6 +446,7 @@
   const ICON_RESOLVE = window.hunkyard.icons.ICON_RESOLVE;
   const ICON_UNRESOLVE = window.hunkyard.icons.ICON_UNRESOLVE;
   const ICON_COMMENT = window.hunkyard.icons.ICON_COMMENT;
+  const ICON_CLOSE = window.hunkyard.icons.ICON_CLOSE;
   const ICON_FILE = window.hunkyard.icons.ICON_FILE;
   const ICON_COPY_PATH = window.hunkyard.icons.ICON_COPY_PATH;
   const ICON_COPY_PATH_CHECK = window.hunkyard.icons.ICON_COPY_PATH_CHECK;
@@ -1225,7 +1226,7 @@
     const diffToggleBtn = document.getElementById('diffToggle');
     if (diffToggleBtn) {
       diffToggleBtn.style.display = hasDiffs ? '' : 'none';
-      diffToggleBtn.classList.toggle('active', diffActive);
+      diffToggleBtn.setAttribute('aria-pressed', String(diffActive));
     }
     // Show Split/Unified toggle only when diff view is active
     document.getElementById('diffModeToggle').style.display = (hasDiffs && diffActive) ? '' : 'none';
@@ -2199,6 +2200,8 @@
     if (pierreIsDocumentView(file)) {
       return (file.lineBlocks || []).map(function(b, i) {
         return { line: b.startLine, endLine: b.endLine, side: '', block: i };
+      }).filter(function(row) {
+        return !isInClosedDetails(file.lineBlocks[row.block], file.closedDetails);
       });
     }
     if (pierreIsFileView(file)) {
@@ -3540,11 +3543,11 @@
 
     // Labels row (mode-aware: rounds in files mode, Before/After in git mode)
     const leftLabel = document.createElement('div');
-    leftLabel.className = 'diff-view-side-label';
+    leftLabel.className = 'diff-view-side-label section-label';
     leftLabel.textContent = session.mode === 'git' ? 'Before' : 'Previous round';
     container.appendChild(leftLabel);
     const rightLabel = document.createElement('div');
-    rightLabel.className = 'diff-view-side-label';
+    rightLabel.className = 'diff-view-side-label section-label';
     rightLabel.textContent = session.mode === 'git' ? 'After' : 'Current round';
     container.appendChild(rightLabel);
 
@@ -3830,6 +3833,70 @@
     return { added: added, modified: modified, deletionPoints: deletionPoints };
   }
 
+  // ===== Collapsed <details> in documents =====
+  function revealInDetails(el) {
+    const row = el.closest('.line-block[hidden]');
+    if (!row) return;
+    const file = getFileByPath(row.dataset.filePath);
+    const root = row.closest('.document-wrapper');
+    file.lineBlocks[row.dataset.blockIndex].detailsIn.forEach(function(id) {
+      file.closedDetails.delete(id);
+      const block = file.lineBlocks.find(function(b) { return b.detailsOpened && b.detailsOpened.indexOf(id) !== -1; });
+      const summary = root.querySelector('.line-block[data-block-index="' + file.lineBlocks.indexOf(block) + '"]');
+      const elements = Array.from(summary.querySelectorAll('details')).slice(-block.detailsOpened.length);
+      elements[block.detailsOpened.indexOf(id)].open = true;
+    });
+    applyDetailsState(root, file);
+  }
+
+  function isInClosedDetails(block, closed) {
+    return !!closed && !!block.detailsIn && block.detailsIn.some(function(id) { return closed.has(id); });
+  }
+
+  // Rows, comment cards and deletion markers follow the block above them.
+  function applyDetailsState(root, file) {
+    let hidden = false;
+    function apply(el) {
+      if (el.classList.contains('native-table-wrapper')) {
+        const rows = Array.from(el.querySelectorAll('.native-table > * > tr'));
+        rows.forEach(apply);
+        el.hidden = rows.every(function(row) { return row.hidden; });
+        return;
+      }
+      if (el.classList.contains('line-block')) {
+        hidden = isInClosedDetails(file.lineBlocks[el.dataset.blockIndex], file.closedDetails);
+      }
+      el.hidden = hidden;
+    }
+    Array.from(root.children).forEach(apply);
+  }
+
+  // A disclosure holding a comment or an open comment form starts open, so
+  // neither is hidden by an earlier collapse.
+  function openDetailsWithComments(file, commentsMap, fileForms) {
+    if (!file.closedDetails) return;
+    file.lineBlocks.forEach(function(block, index) {
+      if (!block.detailsIn) return;
+      const inUse = getCommentsForBlock(block, commentsMap).length > 0 ||
+        fileForms.some(function(f) { return !f.editingId && f.afterBlockIndex === index; });
+      if (inUse) block.detailsIn.forEach(function(id) { file.closedDetails.delete(id); });
+    });
+  }
+
+  function bindSplitDetails(content, block, root, file) {
+    const elements = Array.from(content.querySelectorAll('details')).slice(-block.detailsOpened.length);
+    elements.forEach(function(element, index) {
+      const id = block.detailsOpened[index];
+      if (file.closedDetails && file.closedDetails.has(id)) element.open = false;
+      element.addEventListener('toggle', function() {
+        if (!file.closedDetails) file.closedDetails = new Set();
+        if (element.open) file.closedDetails.delete(id);
+        else file.closedDetails.add(id);
+        applyDetailsState(root, file);
+      });
+    });
+  }
+
   // ===== Document View (Markdown) =====
   function renderDocumentView(file) {
     const container = document.createElement('div');
@@ -3874,6 +3941,7 @@
     // Hoisted: one filtered array per render instead of one per block
     // (activeForms is stable within a synchronous render pass).
     const docFileForms = getFormsForFile(file.path);
+    openDetailsWithComments(file, commentsMap, docFileForms);
 
     for (let bi = 0; bi < file.lineBlocks.length; bi++) {
       const block = file.lineBlocks[bi];
@@ -3988,6 +4056,7 @@
         content.className = buildContentClasses(block);
         const html = rewriteImageSrcs(block.html, file.path);
         content.innerHTML = html;
+        if (block.detailsOpened) bindSplitDetails(content, block, container, file);
         lineBlockEl.appendChild(gutter);
         lineBlockEl.appendChild(content);
       }
@@ -4038,6 +4107,7 @@
       }
     }
 
+    applyDetailsState(container, file);
     attachDocGutterMouseHandler(container);
     return container;
   }
@@ -7042,33 +7112,43 @@
   // ===== PR Overview Panel =====
   // Git-mode review overview: what is compared, the commits, the totals, and
   // the order of the file list.
+  // Reads "base ← head", like the header's compare rail.
+  function branchComparisonHTML(base, head) {
+    function chip(name) {
+      return '<span class="header-chip" title="' + escapeHtml(name) + '"><span>' + escapeHtml(name) + '</span></span>';
+    }
+    return '<div class="pr-panel-branches">' + chip(base) +
+      '<svg class="compare-rail-arrow" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-label="from" role="img"><path d="M10 4L6 8l4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+      chip(head) + '</div>';
+  }
+
   let overviewCommitsGen = 0;
   function renderReviewOverview(body) {
     const focus = session.focus || {};
     const ranged = focus.kind === 'range';
     const base = ranged ? (focus.base_ref_name || String(focus.base_sha || '').slice(0, 7)) : (session.base_branch_name || session.base_ref || 'HEAD');
-    let head = ranged ? (focus.head_ref_name || focus.label || String(focus.head_sha || '').slice(0, 7)) : (session.branch || '');
+    let head = ranged ? (focus.head_ref_name || String(focus.head_sha || '').slice(0, 7)) : (session.branch || '');
     if (!ranged && (!head || head === base)) head = 'Working changes';
     let add = 0, del = 0;
     files.forEach(function(f) { add += f.additions || 0; del += f.deletions || 0; });
+    const unlisted = files.length - 10;
     body.innerHTML =
       '<div class="pr-panel-link-section"><span class="pr-panel-pr-title-text">Review overview</span>' +
-        '<button type="button" class="pr-panel-close" aria-label="Close overview" title="Close">&#x2715;</button></div>' +
-      '<div class="pr-panel-branches"><span class="pr-panel-branch">' + escapeHtml(head) + '</span>' +
-        '<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" class="pr-panel-arrow" aria-hidden="true"><path d="M6.22 3.22a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 0 1 0-1.06Z"/></svg>' +
-        '<span class="pr-panel-branch">' + escapeHtml(base) + '</span></div>' +
+        '<button type="button" class="icon-btn pr-panel-close" aria-label="Close overview" title="Close">' + ICON_CLOSE + '</button></div>' +
+      branchComparisonHTML(base, head) +
       '<div class="pr-panel-stats"><span class="pr-panel-stat">' + files.length + (files.length === 1 ? ' file' : ' files') + '</span>' +
         '<span class="pr-panel-stat"><span class="pr-panel-additions">+' + add + '</span> <span class="pr-panel-deletions">-' + del + '</span></span></div>' +
-      '<div class="overview-order"><span class="overview-label">Order files</span>' +
-        '<div class="file-header-toggle" role="group" aria-label="Order files" id="fileOrderToggle">' +
+      '<div class="overview-order"><span class="section-label">Order files</span>' +
+        '<div role="group" aria-label="Order files" id="fileOrderToggle">' +
           '<button type="button" class="toggle-btn' + (fileOrder === 'path' ? ' active' : '') + '" data-order="path" aria-pressed="' + (fileOrder === 'path') + '">By path</button>' +
           '<button type="button" class="toggle-btn' + (fileOrder === 'risk' ? ' active' : '') + '" data-order="risk" aria-pressed="' + (fileOrder === 'risk') + '">By risk</button>' +
         '</div></div>' +
       (fileOrder === 'risk' ? '<ol class="overview-risk-list">' + files.slice(0, 10).map(function(f) {
         return '<li><span class="overview-risk-score">' + (f.riskScore || 0) + '</span> <span class="overview-risk-path">' + escapeHtml(f.path) + '</span>' +
           (f.riskReasons && f.riskReasons.length ? '<span class="overview-risk-why">' + escapeHtml(f.riskReasons.join(', ')) + '</span>' : '') + '</li>';
-      }).join('') + '</ol>' : '') +
-      '<div class="overview-commits"><h3 class="overview-label">Commits</h3><ul class="overview-commit-list"><li class="overview-muted">Loading…</li></ul></div>';
+      }).join('') + (unlisted > 0 ? '<li class="overview-muted"><span></span><span>' + unlisted + ' more ' + (unlisted === 1 ? 'file' : 'files') + ' not listed</span></li>' : '') +
+      '</ol>' : '') +
+      '<div class="overview-commits"><h3 class="section-label">Commits</h3><ul class="overview-commit-list"><li class="overview-muted">Loading…</li></ul></div>';
     body.querySelector('.pr-panel-close').addEventListener('click', function() {
       document.getElementById('prPanel').classList.add('pr-panel-hidden');
       updateTocPosition();
@@ -7132,10 +7212,10 @@
     linkSection.appendChild(prLink);
 
     const closeBtn = document.createElement('button');
-    closeBtn.className = 'pr-panel-close';
+    closeBtn.className = 'icon-btn pr-panel-close';
     closeBtn.title = 'Close';
     closeBtn.setAttribute('aria-label', 'Close PR panel');
-    closeBtn.innerHTML = '&#x2715;';
+    closeBtn.innerHTML = ICON_CLOSE;
     closeBtn.addEventListener('click', function() {
       document.getElementById('prPanel').classList.add('pr-panel-hidden');
       updateTocPosition();
@@ -7171,13 +7251,7 @@
 
     // Branch info
     if (pr.pr_head_ref && pr.pr_base_ref) {
-      const branchInfo = document.createElement('div');
-      branchInfo.className = 'pr-panel-branches';
-      branchInfo.innerHTML =
-        '<span class="pr-panel-branch">' + escapeHtml(pr.pr_head_ref) + '</span>' +
-        '<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" class="pr-panel-arrow"><path d="M6.22 3.22a.75.75 0 0 1 1.06 0l4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06-1.06L9.94 8 6.22 4.28a.75.75 0 0 1 0-1.06Z"/></svg>' +
-        '<span class="pr-panel-branch">' + escapeHtml(pr.pr_base_ref) + '</span>';
-      body.appendChild(branchInfo);
+      body.insertAdjacentHTML('beforeend', branchComparisonHTML(pr.pr_base_ref, pr.pr_head_ref));
     }
 
     // Stats
@@ -7209,7 +7283,7 @@
       descSection.className = 'pr-panel-description';
 
       const descTitle = document.createElement('div');
-      descTitle.className = 'pr-panel-section-title';
+      descTitle.className = 'pr-panel-section-title section-label';
       descTitle.textContent = 'Description';
       descSection.appendChild(descTitle);
 
@@ -7778,6 +7852,7 @@
       const a = document.createElement('a');
       a.href = '#';
       a.textContent = item.text;
+      a.title = item.text;
       a.dataset.startLine = item.startLine;
       a.dataset.filePath = item.filePath;
       a.style.paddingLeft = (12 + (item.level - minLevel) * 10) + 'px';
@@ -7820,6 +7895,7 @@
 
   // Scroll the review list so `el` sits `offset` px below its top edge.
   function scrollReviewToElement(el, offset, behavior) {
+    revealInDetails(el);
     const scroller = reviewScroller();
     const delta = el.getBoundingClientRect().top - reviewScrollerTop() - offset;
     if (scroller === window) window.scrollTo({ top: window.scrollY + delta, behavior: behavior });
@@ -7842,7 +7918,7 @@
       for (const item of items) {
         const sectionEl = document.getElementById('file-section-' + item.filePath);
         const block = sectionEl && sectionEl.querySelector('.line-block[data-start-line="' + item.startLine + '"]');
-        if (!block) continue;
+        if (!block || block.hidden) continue;
         const rect = block.getBoundingClientRect();
         if (rect.top <= headerHeight) {
           activeItem = item;
@@ -9760,7 +9836,7 @@
     stackChipEl.style.display = '';
     if (stackChipLabelEl) stackChipLabelEl.textContent = chipLabelForFocus(focus);
     if (!Array.isArray(stack)) {
-      stackPopoverEl.innerHTML = '<div class="stack-popover-title">Stack</div>' +
+      stackPopoverEl.innerHTML = '<div class="stack-popover-title section-label">Stack</div>' +
         '<div class="stack-popover-loading" role="status" aria-live="polite">Loading stack…</div>';
       return;
     }
@@ -9769,7 +9845,7 @@
       // user understands the chip's role (and Escape/click-outside still
       // close it) without misleading them into thinking there's
       // somewhere to navigate.
-      stackPopoverEl.innerHTML = '<div class="stack-popover-title">Stack</div>' +
+      stackPopoverEl.innerHTML = '<div class="stack-popover-title section-label">Stack</div>' +
         '<div class="stack-popover-loading" role="status">No surrounding stack — this is a standalone range.</div>';
       return;
     }
@@ -9806,7 +9882,7 @@
     }
 
     const parts = [];
-    parts.push('<div class="stack-popover-title">Stack</div>');
+    parts.push('<div class="stack-popover-title section-label">Stack</div>');
 
     // Stack entries — head→base (newest at top), with ├─ / └─ prefixes.
     ordered.forEach(function(entry, i) {
@@ -9872,7 +9948,7 @@
       // default branch tip.
       const fullStackBaseName = defaultBranchName || 'default';
       parts.push('<div class="stack-popover-divider" role="separator"></div>');
-      parts.push('<div class="stack-popover-title">Compare against</div>');
+      parts.push('<div class="stack-popover-title section-label">Compare against</div>');
       parts.push(
         '<button type="button" class="stack-popover-scope' + (activeScope === 'layer' ? ' is-active' : '') + '"' +
         ' role="menuitemradio" aria-checked="' + (activeScope === 'layer') + '"' +

@@ -42,7 +42,7 @@ test.afterAll(async ({ request }) => {
 // Rendered Diff — File Mode — Toggle Diff button
 // ============================================================
 test.describe('Rendered Diff — File Mode — Toggle Button', () => {
-  test('Toggle Diff button appears once a round has diffs and toggles its active class', async ({ page, request }) => {
+  test('Toggle Diff button appears once a round has diffs and toggles its pressed state', async ({ page, request }) => {
     // clearAllComments resets the session to round 1 with no previous
     // content, so there are no diffs yet and the button is hidden.
     await clearAllComments(request);
@@ -54,12 +54,12 @@ test.describe('Rendered Diff — File Mode — Toggle Button', () => {
     await triggerRoundWithModifiedPlan(request);
     await loadPage(page);
     await expect(btn).toBeVisible();
-    await expect(btn).not.toHaveClass(/active/);
+    await expect(btn).toHaveAttribute('aria-pressed', 'false');
 
     await btn.click();
-    await expect(btn).toHaveClass(/active/);
+    await expect(btn).toHaveAttribute('aria-pressed', 'true');
     await btn.click();
-    await expect(btn).not.toHaveClass(/active/);
+    await expect(btn).toHaveAttribute('aria-pressed', 'false');
   });
 });
 
@@ -368,7 +368,7 @@ test.describe('Rendered Diff — File Mode — Round-Complete', () => {
 
     // Activate diff
     await page.locator('#diffToggle').click();
-    await expect(page.locator('#diffToggle')).toHaveClass(/active/);
+    await expect(page.locator('#diffToggle')).toHaveAttribute('aria-pressed', 'true');
     await expect((await mdSection(page)).locator('.diff-view')).toBeVisible();
 
     await submitReview(page);
@@ -381,7 +381,7 @@ test.describe('Rendered Diff — File Mode — Round-Complete', () => {
     await expect(page.locator('#waitingOverlay')).not.toHaveClass(/active/, { timeout: 5_000 });
 
     // diffActive should be reset to false
-    await expect(page.locator('#diffToggle')).not.toHaveClass(/active/);
+    await expect(page.locator('#diffToggle')).toHaveAttribute('aria-pressed', 'false');
     // Should show document view, not diff view
     await expect((await mdSection(page)).locator('.document-wrapper')).toBeVisible();
   });

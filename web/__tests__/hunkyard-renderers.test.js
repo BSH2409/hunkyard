@@ -581,3 +581,9 @@ test('renderAll: a cached output whose ids are already in the page renders afres
     assert.equal(calls.length, 2, 'cache hit when replacing the only copy');
   });
 });
+
+test('errorSummary keeps the reason a parser puts below the location', () => {
+  const { errorSummary } = freshRegistry();
+  assert.equal(errorSummary("Parse error on line 2:\n  A --> -->\n------^\nExpecting 'NODE', got 'LINK'"), "Parse error on line 2: Expecting 'NODE', got 'LINK'");
+  assert.equal(errorSummary('Lexical error:\nsomething'), 'Lexical error');
+});
