@@ -192,6 +192,7 @@ body {
 }
 .compare-target-prefix,
 .commit-picker-prefix { flex-shrink: 0; }
+.compare-target-prefix { color: inherit; }
 .compare-target-tabs .toggle-btn { flex: 1; }
 .compare-target-use-custom {
   border-bottom: 1px solid var(--hunkyard-border);
