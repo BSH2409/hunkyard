@@ -4,7 +4,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { getReviewFilePath, publishFixtureReview } from './helpers';
+import { publishFixtureReview } from './helpers';
 import { appendAgentReply, clearAllLivePins, enterPinMode, exitPinMode, getIframe, openPinComposerNoNav, seedLivePin } from './livemode-helpers';
 
 // `hunkyard preview page.html` serves a local HTML file through the same pin
@@ -106,7 +106,7 @@ test('a pin on an HTML preview saves a boxed screenshot', async ({ page }) => {
     return Array.from(ctx.getImageData(x, y, 1, 1).data.slice(0, 3));
   }, { file: shot.file, x: r.x - 8, y: Math.round(r.y + r.height / 2) });
   expect(line[0] > 220 && line[1] < 40 && line[2] < 40, `outline pixel ${line}`).toBe(true);
-  await page.getByRole('button', { name: 'Review changes' }).click();
+  await page.getByRole('button', { name: 'Compare' }).click();
   const comparison = page.getByRole('dialog', { name: 'Visual comparison' });
   await expect(comparison.getByRole('img', { name: 'Original capture' })).toBeVisible();
   await expect(comparison.getByRole('img', { name: 'Current capture' })).toBeVisible();
@@ -151,7 +151,7 @@ test('an HTML preview saves separately boxed evidence for both targets', async (
   expect(secondary.file).not.toEqual(pin.pin_screenshot.file);
   expect(secondary.marker_rect).not.toEqual(pin.pin_screenshot.marker_rect);
   await expect(await page.request.get(url + '/api/attachments/' + secondary.file)).toBeOK();
-  await page.locator('.comment-card[data-id="' + pin.id + '"]').getByRole('button', { name: 'Review changes' }).click();
+  await page.locator('.comment-card[data-id="' + pin.id + '"]').getByRole('button', { name: 'Compare' }).click();
   const comparison = page.getByRole('dialog', { name: 'Visual comparison' });
   await comparison.getByRole('combobox', { name: 'Target' }).selectOption({ index: 1 });
   await expect(comparison.getByRole('img', { name: 'Original capture' }))
@@ -197,9 +197,7 @@ test('reopens an area and reads its replies in HTML preview', async ({ page, pla
 
   const api = await playwright.request.newContext({ baseURL: url });
   try {
-    const reviewFile = await getReviewFilePath(api);
-    await expect(() => { expect(readFileSync(reviewFile, 'utf8')).toContain(pin.id); }).toPass();
-    await appendAgentReply(reviewFile, pin.dom_anchor.pathname, pin.id, 'The preview area has been adjusted.');
+    await appendAgentReply(api, pin.dom_anchor.pathname, pin.id, 'The preview area has been adjusted.');
     await page.getByRole('checkbox', { name: 'Unread replies' }).check();
     await page.getByRole('button', { name: 'Next unread' }).click();
     await expect(evidence).toBeHidden();
@@ -272,9 +270,7 @@ test('records and attaches explicit Browse steps in HTML Preview', async ({ page
 
   const api = await playwright.request.newContext({ baseURL: url });
   try {
-    const reviewFile = await getReviewFilePath(api);
-    await expect(() => { expect(readFileSync(reviewFile, 'utf8')).toContain(pin.id); }).toPass();
-    await appendAgentReply(reviewFile, pin.dom_anchor.pathname, pin.id, 'I reproduced the trial button click.');
+    await appendAgentReply(api, pin.dom_anchor.pathname, pin.id, 'I reproduced the trial button click.');
     await expect(card.getByText('I reproduced the trial button click.')).toBeVisible();
     await expect(recordedStep).toBeVisible();
   } finally {

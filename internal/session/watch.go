@@ -391,6 +391,9 @@ func (s *Session) watchGit(stop <-chan struct{}) { //nolint:gocyclo // one loop 
 			s.mu.RLock()
 			root := s.RepoRoot
 			s.mu.RUnlock()
+			// Taken before the probe, so a commit seen by a load that ends in
+			// between is not older than the probe it is compared with.
+			loaded := s.takeLoadedTree()
 			// HEAD and the index only: a base change is not a working-tree change.
 			probe := snapshotKey(vc, root, "")
 			key := probe.String()
@@ -401,6 +404,11 @@ func (s *Session) watchGit(stop <-chan struct{}) { //nolint:gocyclo // one loop 
 			// the fingerprint.
 			headMoved := lastHead != "" && probe.head != lastHead
 			lastKey, lastHead = key, probe.head
+			if loaded != nil {
+				lastFP, haveBaseline = loaded.fingerprint, true
+				headMoved = loaded.head != probe.head
+				lastWalk = time.Time{}
+			}
 			waiting := s.isWaitingForAgent()
 			interval := reviewingInterval
 			if waiting {
@@ -709,8 +717,15 @@ func (s *Session) finishRoundComplete(edits int) {
 func (s *Session) handleRoundCompleteGit() {
 	s.roundBusy.Store(true)
 	defer s.roundBusy.Store(false)
+	s.mu.RLock()
+	vc := s.VCS
+	s.mu.RUnlock()
+	loaded := s.beginTreeLoad(vc)
 	s.mu.Lock()
 	s.stale = false
+	// Recorded before the round reads the files, so a refresh that ends while
+	// the round runs replaces it.
+	s.setLoadedTreeLocked(loaded)
 	s.mu.Unlock()
 	s.mu.RLock()
 	edits := s.lastRoundEdits
@@ -797,14 +812,13 @@ func (s *Session) buildFileEntry(absPath, repoRoot, baseRef string, vc vcs.VCS) 
 	}
 
 	fe := &FileEntry{
-		Path:      relPath,
-		AbsPath:   absPath,
-		Status:    "modified",
-		FileType:  detectFileType(absPath),
-		Content:   string(data),
-		FileHash:  fileHash(data),
-		Comments:  []Comment{},
-		Generated: vcs.IsGenerated(relPath, s.generatedRules),
+		Path:     relPath,
+		AbsPath:  absPath,
+		Status:   "modified",
+		FileType: detectFileType(absPath),
+		Content:  string(data),
+		FileHash: fileHash(data),
+		Comments: []Comment{},
 	}
 
 	if vc != nil {
@@ -1035,6 +1049,7 @@ func (s *Session) loadResolvedComments() {
 	// round completed.
 	if statErr == nil {
 		s.lastHunkyardJSONMtime = info.ModTime()
+		s.lastWritten = newWrittenState(cj)
 	}
 }
 

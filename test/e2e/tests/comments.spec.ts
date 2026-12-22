@@ -29,7 +29,7 @@ test.describe('Markdown Comments — Git Mode', () => {
       ? route.fulfill({ status: 500, body: 'boom' })
       : route.continue());
     await card.locator('.comment-actions .delete-btn').click();
-    await expect(page.locator('.mini-toast', { hasText: 'Failed to delete' })).toBeVisible();
+    await expect(page.locator('.mini-toast', { hasText: 'Could not delete the comment' })).toBeVisible();
     await expect(card).toBeVisible();
     await expect(page.locator('#commentCountNumber')).toHaveText('1');
   });

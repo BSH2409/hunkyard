@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { clearAllComments, countRequests, loadPage, sessionCwd } from './helpers';
+import { clearAllComments, countRequests, loadPage, roundComplete, sessionCwd, submitReviewDialog } from './helpers';
 
 const PROBE = 'banner-probe.txt';
 
@@ -46,6 +46,33 @@ test('changes outside a round show a Refresh banner instead of redrawing', async
     // Let the watcher see the cleanup before refreshing, so the next test
     // does not inherit a stale review.
     await expect.poll(async () => (await (await request.get('/api/session')).json()).stale === true, { timeout: 10_000 }).toBe(true);
+    await request.post('/api/refresh');
+  }
+});
+
+test('files changed while a new round loads show the banner once it is ready', async ({ page, request }) => {
+  const dir = await sessionCwd(request);
+  const name = 'round-load-probe.txt';
+  await loadPage(page);
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/files/comments**', async route => { await held; await route.continue(); });
+  try {
+    const loadingRound = page.waitForRequest('**/api/files/comments**');
+    await page.locator('#finishBtn').click();
+    await submitReviewDialog(page);
+    await expect(page.locator('#waitingOverlay')).toHaveClass(/active/);
+    await roundComplete(request);
+    await loadingRound;
+    fs.writeFileSync(path.join(dir, name), 'after the round\n');
+    execFileSync('git', ['add', name], { cwd: dir });
+    await expect.poll(async () => (await (await request.get('/api/session')).json()).stale, { timeout: 10_000 }).toBe(true);
+    release();
+    await expect(page.locator('#reviewUpdatesBanner')).toBeVisible();
+  } finally {
+    release();
+    execFileSync('git', ['rm', '--cached', '-q', '-f', name], { cwd: dir });
+    fs.rmSync(path.join(dir, name), { force: true });
     await request.post('/api/refresh');
   }
 });

@@ -17,6 +17,7 @@ hunkyard/
 │   ├── style.css / style-live.css / theme.css
 │   ├── __tests__/       # Node.js unit tests (node --test)
 │   ├── pierre/          # Vendored @pierre/diffs + Shiki (split ESM, gzip; scripts/build-pierre.mjs)
+│   ├── inter/           # Vendored Inter interface font (variable Latin woff2 subsets and licence)
 │   ├── katex/           # Vendored KaTeX (JS, CSS, woff2 fonts) for Markdown math, loaded on first use
 │   └── *.min.js         # Vendored markdown-it, DOMPurify, mermaid, diff-match-patch, gemoji (emoji shortcodes)
 ├── integrations/        # Drop-in config files for AI coding tools (claude-code, codex), plus the claude-code-tui and claude-code-yard mods
@@ -43,7 +44,7 @@ hunkyard/
 13. **Comment threading** — comments support nested replies and a `resolved` boolean. Review file schema nests replies inside each comment's `replies` array.
 14. **Centralized review storage** — `~/.hunkyard/reviews/<key>.json` keyed by cwd + branch (git mode) or cwd + args (file mode)
 15. **VCS abstraction** — `vcs.go` defines a backend interface; `git_vcs.go` is the only implementation (Sapling and Jujutsu were removed in v1.0.3). `--vcs` and the `vcs` config key accept only `git`. Subcommands not yet threaded through (see TODO at `main.go:1826`).
-16. **Pluggable renderers** — `web/hunkyard-renderers.js` registry; two registration kinds: `kind: 'fence'` (by info string, `langs`) and `kind: 'file'` (by glob, `paths`, `<label> / Source` toggle, `viewMode: 'rendered'`). Built-in mermaid (`hunkyard-renderer-mermaid.js`) covers ```` ```mermaid ````, `*.mermaid`, `*.mmd`, and injects `mermaid.min.js` only on the first diagram (not in `index.html`). New renderers ship in `web/` (no external script loading). See `docs/renderers.md`.
+16. **Pluggable renderers** — `web/hunkyard-renderers.js` registry; two registration kinds: `kind: 'fence'` (by info string, `langs`) and `kind: 'file'` (by glob, `paths`, `Source / <label>` toggle (`Diff / <label>` in git mode), `viewMode: 'rendered'`). Built-in mermaid (`hunkyard-renderer-mermaid.js`) covers ```` ```mermaid ````, `*.mermaid`, `*.mmd`, and injects `mermaid.min.js` only on the first diagram (not in `index.html`). New renderers ship in `web/` (no external script loading). See `docs/renderers.md`.
 17. **Focus mode** — sub-views over the file list: file focus, range focus (`--range A..B`), stacked focus (range layer in a stacked PR). Lives in `focus_*.go` and `/api/focus`.
 18. **Self-update and store format** — `internal/buildinfo` holds the ldflags-stamped `Version`/`Commit`/`Date`/`Distribution` and `InstallSource()`. `internal/selfupdate` runs `hunkyard update` (download beside the binary, SHA-256 against `checksums.txt`, `--version` check, swap keeping `hunkyard.old` — a hard link plus one rename on Unix, kept until the next update; rename-aside on Windows, removed on the next run; a kept binary still in use is renamed `.hunkyard-retired-*` and removed later — then the new binary's `_post-update`; rollback on failure) and the daily notice cache `~/.hunkyard/update-check.json`. The preference store carries `hunkyard-preferences/store.json` (`{"format","written_by"}`; absent = format 1). `preferences.CurrentStoreFormat` is the format this binary writes; a newer store is refused (`StoreTooNewError`), an older one is upgraded with a backup by `_post-update`, user-run `preferences` commands, the Yard and `_serve` — never by hooks — and `commitLocked` refuses to write into an older store. Add a store change as a new `storeUpgradeSteps` entry and bump `CurrentStoreFormat`.
 
@@ -254,6 +255,7 @@ Session-scoped:
 - `GET  /api/files/comments` — every file's visible comments keyed by path (`?round=N` in files mode); one request instead of one per file
 - `GET|POST /api/comments` — list/add review-level comments
 - `PUT|DELETE /api/review-comment/{id}` (and `/replies[/{rid}]`, `/resolve`) — review-comment CRUD
+- `POST /api/review-comment/{id}/restore` (and `/replies/{rid}/restore`) — undo a delete; 404 once it is not restorable
 
 File-scoped (require `?path=X`):
 
@@ -264,6 +266,7 @@ File-scoped (require `?path=X`):
 - `GET|POST /api/file/comments?path=X` — list/add comments (10MB body limit on POST)
 - `PUT|DELETE /api/comment/{id}?path=X` — update or delete (10MB body limit on PUT)
 - `POST|PUT|DELETE /api/comment/{id}/replies[/{rid}]?path=X` — reply CRUD
+- `POST /api/comment/{id}/restore?path=X` (and `/replies/{rid}/restore`) — undo a delete. Deletions are restorable, in memory, until the next round, a comment reset or daemon exit; a deleted pin's screenshots stay on disk until then
 - `PUT /api/comment/{id}/resolve?path=X` — set resolved state
 - `PUT /api/comment/{id}/verdict?path=X` — `{"verdict":"confirmed"|"dismissed"}` on a rule-check comment (409 for other comments); records rule evidence
 
@@ -337,7 +340,7 @@ When the agent runs `hunkyard` again (or calls `POST /api/round-complete`):
 - **Code files**: re-run git diff against base ref to get updated hunks
 - **File list**: re-run `ChangedFiles()` to detect new/removed files
 - Waiting modal shows live count of file edits while the agent works
-- Diff toggle for markdown shows inter-round changes
+- The header Round diff toggle (and the Diff toggle for markdown in git mode) shows inter-round changes
 </important>
 
 <important if="you are modifying daemon spawning, session lookup, or ~/.hunkyard/sessions/">

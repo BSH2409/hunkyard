@@ -65,7 +65,7 @@
     return '<div class="comment-card' + (resolved ? ' resolved-card' : '') + '"><div class="comment-header"><div class="comment-header-left">' +
       '<button class="comment-collapse-btn" aria-label="Collapse comment">' + ICON_CHEVRON + '</button>' +
       '<span class="comment-author-badge author-color-' + color + '">@' + author + '</span>' +
-      '<span class="comment-round-badge round-current">R1</span><span class="comment-time">1:47 PM</span></div>' +
+      '<span class="comment-round-badge">R1</span><span class="comment-time">1:47 PM</span></div>' +
       '<div class="comment-actions"><button class="resolve-btn" aria-label="Resolve thread">' + ICON_CHECK + '<span>Resolve</span></button>' +
       '<button aria-label="Edit">' + ICON_EDIT + '</button><button class="delete-btn" aria-label="Delete">' + ICON_DELETE + '</button></div></div>' +
       '<div class="comment-body">' + body + '</div>' +
@@ -203,6 +203,7 @@
     document.getElementById('themeName').textContent = palette.displayName;
     document.getElementById('themeStatus').textContent = saved ? 'Your current ' + mode + ' theme' : '';
     var use = document.getElementById('useTheme');
+    use.hidden = false;
     use.textContent = saved ? 'In use' : 'Use as ' + mode + ' theme';
     use.disabled = saved;
     history.replaceState(null, '', '#' + mode + '/' + id);
@@ -276,6 +277,10 @@
     P = pierre;
     if (!P || !window.hunkyard.palettes) {
       document.getElementById('themeName').textContent = 'Themes could not be loaded.';
+      var retry = document.getElementById('useTheme');
+      retry.textContent = 'Retry';
+      retry.hidden = false;
+      retry.addEventListener('click', function() { location.reload(); });
       return;
     }
     var hash = location.hash.slice(1).split('/');

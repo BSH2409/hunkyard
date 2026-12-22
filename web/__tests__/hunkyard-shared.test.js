@@ -39,13 +39,13 @@ test('applyProjectPromptTrustUI keeps finish button enabled so trust dialog can 
 });
 
 test('applyProjectPromptTrustUI does not re-enable while waiting', () => {
-  const btn = { disabled: true, textContent: 'Waiting...', title: 'Trust project prompts before finishing' };
+  const btn = { disabled: true, textContent: 'Waiting…', title: 'Trust project prompts before finishing' };
   shared.applyProjectPromptTrustUI({ project_prompts_untrusted: false }, btn);
   assert.equal(btn.disabled, true);
 });
 
 test('applyProjectPromptTrustUI keeps waiting button disabled when prompts become untrusted', () => {
-  const btn = { disabled: true, textContent: 'Waiting...', title: '' };
+  const btn = { disabled: true, textContent: 'Waiting…', title: '' };
   shared.applyProjectPromptTrustUI({ project_prompts_untrusted: true }, btn);
   assert.equal(btn.disabled, true);
   assert.equal(btn.title, 'Review project prompts before finishing');
@@ -390,6 +390,56 @@ test('showToast: timeout=0 keeps the toast open until dismiss()', () => {
 // Sandbox: stub document.getElementById for the five waitingDialog ids,
 // stub window.hunkyard.shared (loaded via the same Function shim used above),
 // provide a fake fetch + clipboard, and exercise the approved/non-approved
+test('showToast with an action stays 8s and does not time out while hovered or focused', () => {
+  const { shared: s, body, flush } = makeToastSandbox();
+  s.showToast('Comment deleted', { action: { label: 'Undo', onClick() {} } });
+  const host = body._children[0];
+  const toast = host._children[0];
+  flush(7000);
+  toast.dispatchEvent({ type: 'mouseenter' });
+  toast.dispatchEvent({ type: 'focusin' });
+  flush(60000);
+  toast.dispatchEvent({ type: 'mouseleave' });
+  flush(60000);
+  assert.equal(host._children.length, 1, 'still focused');
+  toast.dispatchEvent({ type: 'focusout' });
+  flush(8000);
+  flush(400);
+  assert.equal(host._children.length, 0);
+});
+
+test('the toast action button dismisses the toast and reports a keyboard press', () => {
+  const { shared: s, body, flush } = makeToastSandbox();
+  const presses = [];
+  s.showToast('Reply deleted', { action: { label: 'Undo', onClick: (fromKeyboard) => presses.push(fromKeyboard) } });
+  const button = body._children[0]._children[0]._children.at(-1);
+  assert.equal(button.textContent, 'Undo');
+  button.dispatchEvent({ type: 'click', detail: 0 });
+  flush(400);
+  assert.deepEqual(presses, [true]);
+  assert.equal(body._children[0]._children.length, 0);
+});
+
+test('disableWhileEmpty follows the field and keeps an in-flight button disabled', () => {
+  const { shared: s } = makeToastSandbox();
+  const listeners = [];
+  const field = { value: '  ', disabled: false, addEventListener: (type, fn) => listeners.push(fn) };
+  const attrs = {};
+  const button = { disabled: false, getAttribute: (name) => attrs[name] ?? null };
+  const sync = s.disableWhileEmpty(field, [button]);
+  assert.equal(button.disabled, true);
+  field.value = 'text';
+  listeners.forEach((fn) => fn());
+  assert.equal(button.disabled, false);
+  attrs['aria-busy'] = 'true';
+  sync();
+  assert.equal(button.disabled, true);
+  delete attrs['aria-busy'];
+  field.disabled = true;
+  sync();
+  assert.equal(button.disabled, true);
+});
+
 // branches plus the dedup contract.
 function makeFinishSandbox(fetchImpl, clipboardImpl) {
   function makeEl() {
@@ -738,7 +788,7 @@ test('scheduleAutoClose: after window.close(), shows "you can close this tab" if
   s.scheduleAutoClose(1000, els.messageEl);
   flush(1000); // triggers window.close() (a no-op in this stub — tab "stays open")
   flush(50);   // the post-close fallback message tick
-  assert.equal(els.messageEl.textContent, 'Approved — you can close this tab');
+  assert.equal(els.messageEl.textContent, 'You can close this tab.');
   // The spent countdown must not leave an idle timer or a dead Cancel behind,
   // and role="timer" is aria-live "off" so the new text needs a real announce.
   assert.equal(els.messageEl.getAttribute('role'), null);
@@ -753,7 +803,7 @@ test('scheduleAutoClose: after window.close(), skips fallback message when the t
   flush(1000);
   flush(50);
   assert.equal(win.closeCalls, 1);
-  assert.notEqual(els.messageEl.textContent, 'Approved — you can close this tab');
+  assert.notEqual(els.messageEl.textContent, 'You can close this tab.');
   assert.notEqual(els.copyStatusEl.textContent, 'Approved — you can close this tab.');
 });
 
@@ -1037,8 +1087,14 @@ function makeResizeSandbox(panelWidth) {
   function makeEl() {
     return {
       _listeners: {},
+      _attrs: {},
+      setAttribute(name, value) { this._attrs[name] = value; },
       classList: classList(),
-      style: {},
+      style: {
+        setProperty(name, value) { this[name] = value; },
+        getPropertyValue(name) { return this[name] || ''; },
+        removeProperty(name) { delete this[name]; },
+      },
       addEventListener(evt, cb) {
         (this._listeners[evt] = this._listeners[evt] || []).push(cb);
       },
@@ -1055,7 +1111,7 @@ function makeResizeSandbox(panelWidth) {
       releasePointerCapture() {},
       getBoundingClientRect() {
         // Panel bounding rect: width comes from style if set; default to seed.
-        const w = parseFloat(this.style.width);
+        const w = parseFloat(this.style['--panel-width']);
         return { width: Number.isFinite(w) ? w : panelWidth };
       },
     };
@@ -1068,6 +1124,15 @@ function makeResizeSandbox(panelWidth) {
   new Function('window', 'document', src)(win, doc);
   return { shared: win.hunkyard.shared, handle, panel, body, doc };
 }
+
+test('installSidebarResize: the separator reports the panel width', () => {
+  const { shared: s, handle, panel } = makeResizeSandbox(400);
+  s.installSidebarResize(handle, panel, { min: 200, edge: 'right' });
+  assert.equal(handle._attrs['aria-valuenow'], '400');
+  assert.equal(handle._attrs['aria-valuemin'], '200');
+  handle.dispatch('keydown', { key: 'ArrowRight' });
+  assert.equal(handle._attrs['aria-valuenow'], '416');
+});
 
 test('installSidebarResize: pointerdown adds body.sidebar-resizing + handle.dragging', () => {
   const { shared: s, handle, panel, body } = makeResizeSandbox(400);
@@ -1086,12 +1151,12 @@ test('installSidebarResize: pointerup removes body.sidebar-resizing', () => {
   assert.equal(handle.classList.contains('dragging'), false);
 });
 
-test('installSidebarResize: pointermove updates panel.style.width (left edge grows on drag-left)', () => {
+test('installSidebarResize: pointermove updates the panel width (left edge grows on drag-left)', () => {
   const { shared: s, handle, panel } = makeResizeSandbox(400);
   s.installSidebarResize(handle, panel, { settingKey: 'k', min: 200, edge: 'left' });
   handle.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 1000 });
   handle.dispatch('pointermove', { pointerId: 1, clientX: 900 });
-  assert.equal(panel.style.width, '500px');
+  assert.equal(panel.style['--panel-width'], '500px');
 });
 
 test('installSidebarResize: min is respected during drag', () => {
@@ -1099,7 +1164,7 @@ test('installSidebarResize: min is respected during drag', () => {
   s.installSidebarResize(handle, panel, { settingKey: 'k', min: 200, edge: 'left' });
   handle.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 1000 });
   handle.dispatch('pointermove', { pointerId: 1, clientX: 5000 }); // would be -3600
-  assert.equal(panel.style.width, '200px');
+  assert.equal(panel.style['--panel-width'], '200px');
 });
 
 test('installSidebarResize: width persisted via setSetting on pointerup', () => {
@@ -1119,7 +1184,46 @@ test('installSidebarResize: applies persisted width on install', () => {
   const { shared: s, handle, panel, doc } = makeResizeSandbox(400);
   doc.cookie = 'hunkyard-settings=' + encodeURIComponent(JSON.stringify({ k: 612 }));
   s.installSidebarResize(handle, panel, { settingKey: 'k', min: 200, edge: 'left' });
-  assert.equal(panel.style.width, '612px');
+  assert.equal(panel.style['--panel-width'], '612px');
+});
+
+// A 1400px row: the panel (400px by default) and the column share it.
+function makeSharedRow(saved) {
+  const box = makeResizeSandbox(400);
+  const column = { getBoundingClientRect: () => ({ width: 1400 - box.panel.getBoundingClientRect().width }) };
+  if (saved) box.doc.cookie = 'hunkyard-settings=' + encodeURIComponent(JSON.stringify({ k: saved }));
+  box.shared.installSidebarResize(box.handle, box.panel, { settingKey: 'k', min: 200, edge: 'right', column, columnMin: 720 });
+  return box;
+}
+const savedWidth = (doc) => JSON.parse(decodeURIComponent(doc.cookie.match(/^hunkyard-settings=([^;]*)/)[1])).k;
+
+test('installSidebarResize: the neighbouring column keeps its minimum', () => {
+  const { handle, panel } = makeSharedRow();
+  handle.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 400 });
+  handle.dispatch('pointermove', { pointerId: 1, clientX: 1300 });
+  assert.equal(panel.style['--panel-width'], '680px');
+  assert.equal(handle._attrs['aria-valuemax'], '680');
+  handle.dispatch('pointerup', { pointerId: 1 });
+  handle.dispatch('keydown', { key: 'ArrowRight' });
+  assert.equal(panel.style['--panel-width'], '680px');
+});
+
+test('installSidebarResize: a saved width too wide for the window is narrowed, and kept', () => {
+  const { handle, panel, doc } = makeSharedRow(900);
+  assert.equal(panel.style['--panel-width'], '680px');
+  handle.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 680 });
+  handle.dispatch('pointerup', { pointerId: 1 });
+  assert.equal(savedWidth(doc), 900);
+});
+
+test('installSidebarResize: double-click and Enter return to the default width', () => {
+  for (const [type, props] of [['dblclick'], ['keydown', { key: 'Enter' }]]) {
+    const { handle, panel, doc } = makeSharedRow(500);
+    handle.dispatch(type, props);
+    assert.equal(panel.style['--panel-width'], undefined);
+    assert.equal(savedWidth(doc), null);
+    assert.equal(handle._attrs['aria-valuenow'], '400');
+  }
 });
 
 test('installSidebarResize: ignores non-primary mouse buttons', () => {
@@ -1127,7 +1231,7 @@ test('installSidebarResize: ignores non-primary mouse buttons', () => {
   s.installSidebarResize(handle, panel, { settingKey: 'k', min: 200, edge: 'left' });
   handle.dispatch('pointerdown', { button: 2, pointerId: 1, clientX: 1000 });
   assert.equal(body.classList.contains('sidebar-resizing'), false);
-  assert.equal(panel.style.width, undefined);
+  assert.equal(panel.style['--panel-width'], undefined);
 });
 
 test('installSidebarResize: teardown clears listeners and class state', () => {
@@ -1343,3 +1447,71 @@ for (const [status, body, expected] of [
     assert.equal(message, expected);
   });
 }
+
+const vm = require('node:vm');
+
+function modalSandbox() {
+  const listeners = [];
+  const document = {
+    cookie: '',
+    activeElement: null,
+    addEventListener: (type, fn) => listeners.push(fn),
+    removeEventListener: (type, fn) => listeners.splice(listeners.indexOf(fn), 1),
+  };
+  const context = { window: {}, document };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../hunkyard-shared.js'), 'utf8'), context);
+  const pressEscape = () => listeners.forEach((fn) => fn({ key: 'Escape', preventDefault() {}, stopImmediatePropagation() {} }));
+  const dialog = () => Object.assign(new EventTarget(), {
+    open: false,
+    classList: { add() {}, remove() {} },
+    showModal() { this.open = true; },
+    close() { this.open = false; },
+    closeBySystem() { this.open = false; this.dispatchEvent(new Event('close')); },
+    querySelector: () => null,
+  });
+  return { shared: context.window.hunkyard.shared, document, listeners, pressEscape, dialog };
+}
+
+test('openModal: Escape runs onCancel of the topmost modal only, and closing returns focus to the opener', () => {
+  const { shared, document, listeners, pressEscape, dialog } = modalSandbox();
+  let focused = 0;
+  const opener = { isConnected: true, disabled: false, focus: () => { focused += 1; } };
+  const cancelled = [];
+  const first = dialog();
+  const second = dialog();
+  document.activeElement = opener;
+  shared.openModal(first, { onCancel: () => cancelled.push('first') });
+  shared.openModal(second, { onCancel: () => cancelled.push('second') });
+  pressEscape();
+  assert.deepEqual(cancelled, ['second']);
+  shared.closeModal(second);
+  shared.closeModal(first);
+  assert.equal(focused, 2);
+  assert.equal(listeners.length, 0);
+});
+
+test('openModal: a dialog the system closes is cancelled, or opens again when it cannot be', () => {
+  const { shared, listeners, dialog } = modalSandbox();
+  const review = dialog();
+  let cancelled = 0;
+  shared.openModal(review, { onCancel: () => { cancelled += 1; shared.closeModal(review); } });
+  review.closeBySystem();
+  assert.equal(cancelled, 1);
+  assert.equal(review.open, false);
+  assert.equal(listeners.length, 0);
+
+  const paused = dialog();
+  shared.openModal(paused);
+  paused.closeBySystem();
+  assert.equal(paused.open, true);
+});
+
+test('openModal: a modal without onCancel stays open on Escape', () => {
+  const { shared, pressEscape, dialog } = modalSandbox();
+  const paused = dialog();
+  let closed = false;
+  paused.close = () => { closed = true; };
+  shared.openModal(paused);
+  assert.doesNotThrow(pressEscape);
+  assert.equal(closed, false);
+});

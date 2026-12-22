@@ -270,3 +270,14 @@ test('machine-authored comments show their source', () => {
   const human = card.buildCommentCard({ id: 'h1', body: 'x', created_at: '2024-01-01T00:00:00Z' }, 'a.js', { deps: baseDeps() });
   assert.equal(findByClass(human.card, 'comment-source').length, 0);
 });
+
+test('the round badge says when a comment was carried from an earlier round', () => {
+  const badge = (round) => {
+    const out = card.buildCommentCard({ id: 'r' + round, body: 'x', created_at: '2024-01-01T00:00:00Z', review_round: round }, '', { deps: baseDeps() });
+    return findByClass(out.card, 'comment-round-badge')[0];
+  };
+  assert.equal(badge(2).textContent, 'R2');
+  assert.equal(badge(2).title, 'Written in this round');
+  assert.equal(badge(1).textContent, 'From round 1');
+  assert.equal(findByClass(badge(1), 'comment-round-badge--earlier').length, 1);
+});

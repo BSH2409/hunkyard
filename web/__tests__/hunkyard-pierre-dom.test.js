@@ -28,12 +28,14 @@ test('documents and placeholders shrink the empty code row; loading stubs keep t
       const wantsDoc = selector.includes('.pierre-document') && classes.includes('pierre-document');
       const wantsPlaceholder = selector.includes('.diff-deleted-placeholder:not(.pierre-loading)') &&
         classes.includes('diff-deleted-placeholder') && !classes.includes('pierre-loading');
-      return wantsDoc || wantsPlaceholder ? {} : null;
+      const wantsImageDiff = selector.includes('.image-diff') && classes.includes('image-diff');
+      return wantsDoc || wantsPlaceholder || wantsImageDiff ? {} : null;
     },
   });
   assert.equal(dom.isFileLevelOnly(host(['pierre-document'])), true);
   assert.equal(dom.isFileLevelOnly(host(['diff-deleted-placeholder'])), true);
   assert.equal(dom.isFileLevelOnly(host(['diff-deleted-placeholder', 'pierre-loading'])), false);
+  assert.equal(dom.isFileLevelOnly(host(['image-diff'])), true);
   assert.equal(dom.isFileLevelOnly(host([])), false);
   // The rule that keeps Pierre from counting a full empty row under the
   // content while leaving the row measurable, so Pierre measures the content.
@@ -102,4 +104,24 @@ test('cached rendering retains quotes when the returned host attaches in the sam
   decorations.mount(replacement, 'unquoted.js', []);
   await Promise.resolve();
   assert.equal(CSS.highlights.has('hunkyard-quote'), false);
+});
+
+test('hidden-context expanders take focus and expand on Enter or Space', () => {
+  let clicks = 0;
+  const attrs = {};
+  const listeners = {};
+  const button = {
+    hasAttribute: name => name === 'data-expand-up',
+    setAttribute: (name, value) => { attrs[name] = value; },
+    addEventListener: (name, fn) => { listeners[name] = fn; },
+    click: () => { clicks++; },
+  };
+  dom.labelPierreControls({ querySelectorAll: selector => selector.startsWith('[data-expand-button]') ? [button] : [] });
+  assert.equal(attrs.tabindex, '0');
+  assert.equal(attrs['aria-label'], 'Expand up');
+  const press = key => listeners.keydown({ key, preventDefault() {}, stopPropagation() {} });
+  press('Enter');
+  press(' ');
+  press('a');
+  assert.equal(clicks, 2);
 });

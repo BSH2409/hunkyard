@@ -19,7 +19,6 @@ const REQUIRED_VARS = [
   '--hunkyard-live-marker-fg',
   '--hunkyard-live-marker-border',
   '--hunkyard-live-marker-shadow',
-  '--hunkyard-live-marker-focus-ring',
   '--hunkyard-live-reanchor-active-outline',
 ];
 
