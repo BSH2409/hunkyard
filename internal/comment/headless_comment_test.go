@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/daemon"
@@ -87,27 +88,31 @@ func TestCommentsReadFilesFromTheReviewsRoot(t *testing.T) {
 	}
 }
 
-func TestTheFirstCommentTakesTheRoundAndFolderOfTheRunningReview(t *testing.T) {
+// serveReview registers a daemon that stores its review at reviewPath and
+// answers /api/session with info, or with an error when info is nil.
+func serveReview(t *testing.T, launch, reviewPath string, info *session.SessionInfo) {
+	t.Helper()
 	testutil.SetHome(t, t.TempDir())
-	launch, reviewPath := t.TempDir(), filepath.Join(t.TempDir(), "review-key")
-	if err := os.WriteFile(filepath.Join(launch, "notes.md"), []byte("from the review\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	running := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/health" {
+		switch {
+		case r.URL.Path == "/api/health":
 			fmt.Fprint(w, `{"status":"ok"}`)
-			return
+		case info == nil:
+			w.WriteHeader(http.StatusServiceUnavailable)
+		default:
+			_ = json.NewEncoder(w).Encode(info)
 		}
-		_ = json.NewEncoder(w).Encode(session.SessionInfo{Branch: "feature", BaseRef: "abc", ReviewRound: 2, Cwd: launch})
 	}))
-	defer running.Close()
+	t.Cleanup(running.Close)
 	if err := daemon.WriteSessionFile("0123456789ab", daemon.SessionEntry{
-		PID: os.Getpid(), Port: running.Listener.Addr().(*net.TCPAddr).Port, CWD: launch, ReviewPath: reviewPath,
+		PID: os.Getpid(), Port: running.Listener.Addr().(*net.TCPAddr).Port, CWD: launch, Args: []string{"notes.md"}, ReviewPath: reviewPath,
 	}); err != nil {
 		t.Fatal(err)
 	}
+}
 
-	t.Chdir(t.TempDir())
+func firstComment(t *testing.T, reviewPath string) (session.HunkyardJSON, session.Comment) {
+	t.Helper()
 	if err := addCommentToHunkyardJSONAtPath("notes.md", 1, 1, "body", "bot", reviewPath, session.InheritedScope{}); err != nil {
 		t.Fatal(err)
 	}
@@ -115,33 +120,65 @@ func TestTheFirstCommentTakesTheRoundAndFolderOfTheRunningReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cj.ReviewRound != 2 || cj.CWD != launch || cj.Root != launch || cj.Branch != "feature" || cj.BaseRef != "abc" {
+	if comments := cj.Files["notes.md"].Comments; len(comments) != 1 {
+		t.Fatalf("comments = %+v, want one", comments)
+	}
+	return cj, cj.Files["notes.md"].Comments[0]
+}
+
+func TestTheFirstCommentStartsFromTheRunningReview(t *testing.T) {
+	launch, reviewPath := t.TempDir(), filepath.Join(t.TempDir(), "review-key")
+	if err := os.WriteFile(filepath.Join(launch, "notes.md"), []byte("from the review\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	serveReview(t, launch, reviewPath, &session.SessionInfo{Branch: "feature", BaseRef: "abc", ReviewRound: 2, Cwd: launch})
+	t.Chdir(t.TempDir())
+	cj, c := firstComment(t, reviewPath)
+	if cj.ReviewRound != 2 || cj.CWD != launch || cj.Root != launch || cj.Branch != "feature" || cj.BaseRef != "abc" || !slices.Equal(cj.CliArgs, []string{"notes.md"}) {
 		t.Errorf("stored review = %+v, want what the daemon reports", cj)
 	}
-	if comments := cj.Files["notes.md"].Comments; len(comments) != 1 || comments[0].Anchor != "from the review" || comments[0].ReviewRound != 2 {
-		t.Errorf("comments = %+v, want one of round 2 anchored to the reviewed file", comments)
+	if c.Anchor != "from the review" || c.ReviewRound != 2 {
+		t.Errorf("comment = %+v, want one of round 2 anchored to the reviewed file", c)
+	}
+}
+
+func TestTheFirstCommentClaimsNoRoundWithoutAnAnswer(t *testing.T) {
+	launch, reviewPath := t.TempDir(), filepath.Join(t.TempDir(), "review-key")
+	serveReview(t, launch, reviewPath, nil)
+	t.Chdir(t.TempDir())
+	if cj, _ := firstComment(t, reviewPath); cj.ReviewRound != 0 || cj.CWD != launch {
+		t.Errorf("round %d in %s, want no round in %s", cj.ReviewRound, cj.CWD, launch)
 	}
 }
 
 func TestPlanCommentsReadTheLatestVersion(t *testing.T) {
-	root := filepath.Join(t.TempDir(), "release-plan")
-	if err := os.Mkdir(root, 0o700); err != nil {
+	testutil.SetHome(t, t.TempDir())
+	plan, err := session.PlanStorageDir("release")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "current.md"), []byte("# Release\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cj := &session.HunkyardJSON{Root: root, Files: map[string]session.HunkyardJSONFile{}}
-	appendCommentScoped(cj, "release-plan.md", 1, 1, "body", "bot", session.InheritedScope{})
-	if got := cj.Files["release-plan.md"].Comments[0].Anchor; got != "# Release" {
-		t.Errorf("anchor = %q, want the plan's line", got)
+	repository := filepath.Join(t.TempDir(), "release")
+	for root, want := range map[string]string{plan: "# Release", repository: ""} {
+		if err := os.MkdirAll(root, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "current.md"), []byte("# Release\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cj := &session.HunkyardJSON{Root: root, Files: map[string]session.HunkyardJSONFile{}}
+		appendCommentScoped(cj, "release.md", 1, 1, "body", "bot", session.InheritedScope{})
+		if got := cj.Files["release.md"].Comments[0].Anchor; got != want {
+			t.Errorf("%s: anchor = %q, want %q", root, got, want)
+		}
 	}
 }
 
 func TestBulkCommentsRefuseANegativeLine(t *testing.T) {
-	cj := &session.HunkyardJSON{Files: map[string]session.HunkyardJSONFile{}}
-	err := processBulkFileOrLineEntry(cj, 0, BulkCommentEntry{Path: "a.go", Line: -1, Body: "body"}, "bot", session.InheritedScope{})
-	if err == nil || len(cj.Files) != 0 {
-		t.Errorf("err = %v, files = %+v; want an error and nothing stored", err, cj.Files)
+	for _, entry := range []BulkCommentEntry{{Path: "a.go", Line: -1, Body: "body"}, {Line: -1, Body: "body"}} {
+		cj := &session.HunkyardJSON{Files: map[string]session.HunkyardJSONFile{}}
+		err := processBulkEntry(cj, 0, entry, "bot", session.InheritedScope{}, livePageCache{})
+		if err == nil || len(cj.Files)+len(cj.ReviewComments) != 0 {
+			t.Errorf("%+v: err = %v, stored %+v; want an error and nothing stored", entry, err, cj)
+		}
 	}
 }

@@ -141,12 +141,13 @@ func reviewedFile(cj *session.HunkyardJSON, path string) string {
 	if cj.Root == "" || filepath.IsAbs(path) {
 		return path
 	}
-	file := filepath.Join(cj.Root, path)
 	// A plan review shows its latest version, current.md, under the plan's name.
-	if _, err := os.Stat(file); os.IsNotExist(err) && path == filepath.Base(cj.Root)+".md" {
-		return filepath.Join(cj.Root, "current.md")
+	if plan, isMarkdown := strings.CutSuffix(path, ".md"); isMarkdown {
+		if dir, err := session.PlanStorageDir(plan); err == nil && dir == cj.Root {
+			return filepath.Join(dir, "current.md")
+		}
 	}
-	return file
+	return filepath.Join(cj.Root, path)
 }
 
 // checkLineRange refuses the ranges the review page refuses too.
@@ -290,7 +291,8 @@ func addCommentToHunkyardJSONAtPath(filePath string, startLine, endLine int, bod
 // openReview loads the stored review. A review without comments is not stored,
 // so its round and folders come from the daemon that serves it, if one runs:
 // the command may run in another folder, and the daemon ignores a file from an
-// earlier round.
+// earlier round. When it does not answer, the round stays unset, which the
+// daemon accepts in every round.
 func openReview(hunkyardPath string) (session.HunkyardJSON, error) {
 	cj, err := review.LoadHunkyardJSON(hunkyardPath)
 	if err != nil {
@@ -302,7 +304,7 @@ func openReview(hunkyardPath string) (session.HunkyardJSON, error) {
 	if running := session.FindRunningReview(hunkyardPath); running != nil {
 		cj.Branch, cj.BaseRef = running.Branch, running.BaseRef
 		cj.ReviewRound = running.Round
-		cj.CWD, cj.Root = running.CWD, running.Root
+		cj.CWD, cj.CliArgs, cj.Root = running.CWD, running.Args, running.Root
 	}
 	return cj, nil
 }
@@ -431,6 +433,9 @@ func processBulkEntry(cj *session.HunkyardJSON, i int, e BulkCommentEntry, globa
 	if e.Body == "" {
 		return fmt.Errorf("entry %d: body is required", i)
 	}
+	if e.Line < 0 {
+		return fmt.Errorf("entry %d: line must be > 0", i)
+	}
 
 	author := e.Author
 	if author == "" {
@@ -511,9 +516,6 @@ func processBulkFileOrLineEntry(cj *session.HunkyardJSON, i int, e BulkCommentEn
 	// Normalize for cross-platform storage — see addCommentToHunkyardJSONScoped.
 	cleaned := filepath.ToSlash(filepath.Clean(normalizedPath))
 
-	if e.Line < 0 {
-		return fmt.Errorf("entry %d: line must be > 0", i)
-	}
 	if e.Scope == "file" || (e.Line <= 0 && e.LineSpec == "" && e.Path != "" && e.File == "") {
 		if hasQuote(e) {
 			return fmt.Errorf("entry %d: quote needs a line comment", i)

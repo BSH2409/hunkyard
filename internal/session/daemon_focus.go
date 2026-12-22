@@ -83,12 +83,13 @@ type RunningReview struct {
 	BaseRef string `json:"base_ref"`
 	Round   int    `json:"review_round"`
 	Root    string `json:"cwd"`
-	// CWD is the folder the daemon was started in.
-	CWD string `json:"-"`
+	// CWD and Args are the folder and paths the daemon was started with.
+	CWD  string   `json:"-"`
+	Args []string `json:"-"`
 }
 
 // FindRunningReview asks the daemon that stores its review at identity, or
-// returns nil when none answers.
+// returns nil when none runs. Without an answer only CWD and Args are set.
 func FindRunningReview(identity string) *RunningReview {
 	sessions, _ := daemon.ListAllSessions()
 	for _, entry := range sessions {
@@ -96,9 +97,10 @@ func FindRunningReview(identity string) *RunningReview {
 			continue
 		}
 		running := fetchRunningReview(&http.Client{Timeout: 2 * time.Second}, entry.Host, entry.Port)
-		if running != nil {
-			running.CWD = entry.CWD
+		if running == nil {
+			running = &RunningReview{}
 		}
+		running.CWD, running.Args = entry.CWD, entry.Args
 		return running
 	}
 	return nil
