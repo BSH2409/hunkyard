@@ -790,6 +790,8 @@ html[data-theme="light"] .hunkyard-mode-live {
 .hunkyard-live-comment-row .comment-actions button svg { opacity: 1; }
 .hunkyard-live-comment-row .comment-actions .hunkyard-live-compare-btn {
   padding-inline: 8px;
+  background: none;
+  cursor: pointer;
   border: 1px solid var(--hunkyard-yellow);
   border-radius: var(--hunkyard-r-pill);
   color: color-mix(in srgb, var(--hunkyard-yellow) 84%, black);
@@ -1078,6 +1080,7 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
     display: inline-flex;
     align-items: center;
     gap: 4px;
+    width: auto;
   }
   .hunkyard-live-reply-label { display: inline; }
   .hunkyard-live-markers-toggle { min-height: 44px; }

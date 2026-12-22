@@ -1144,13 +1144,13 @@
         btn.disabled = false;
         btn.classList.add('btn-primary');
       }
-      if (overlay) overlay.classList.remove('active');
+      if (overlay) shared.closeModal(overlay);
       var edits = document.getElementById('waitingEdits');
       if (edits) edits.textContent = '';
       updateFinishBtn();
     } else if (s === 'waiting') {
       if (btn) {
-        btn.textContent = 'Waiting...';
+        btn.textContent = 'Waiting…';
         btn.disabled = true;
         btn.classList.remove('btn-primary');
         shared.lockFinishBtnIfStopped(btn);
@@ -1163,7 +1163,13 @@
       if (clip) clip.style.display = '';
       var copyRow = document.getElementById('promptCopyRow');
       if (copyRow) copyRow.style.display = '';
-      if (overlay) overlay.classList.add('active');
+      if (overlay) {
+        shared.openModal(overlay, {
+          focus: document.getElementById('backToEditing'),
+          opener: btn,
+          onCancel: function () { setUIState('reviewing'); },
+        });
+      }
     }
   }
 
@@ -1274,7 +1280,9 @@
       }
       if (!state.userActedThisRound && !hasNew && unresolved > 0) {
         var overlay = document.getElementById('noChangesOverlay');
-        if (overlay) overlay.classList.add('active');
+        if (overlay) {
+          shared.openModal(overlay, { focus: document.getElementById('noChangesGoBack'), onCancel: hideNoChanges });
+        }
         return;
       }
       doFinishReview();
@@ -1312,7 +1320,7 @@
 
     function hideNoChanges() {
       var ov = document.getElementById('noChangesOverlay');
-      if (ov) ov.classList.remove('active');
+      if (ov) shared.closeModal(ov);
     }
     var resolveAll = document.getElementById('noChangesResolveAll');
     if (resolveAll) resolveAll.addEventListener('click', async function () {

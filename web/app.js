@@ -4416,7 +4416,7 @@
 
   function closeEmptyReviewForm() {
     if (!reviewCommentFormActive || reviewCommentEditingId) return;
-    const ta = document.querySelector('#reviewConversation .comment-form textarea');
+    const ta = document.querySelector(REVIEW_EDITOR);
     if (ta && ta.value.trim()) return;
     cancelReviewCommentForm();
   }
@@ -4560,17 +4560,21 @@
       textarea.focus();
       return;
     }
-    const overlay = document.createElement('div');
-    overlay.className = 'save-template-overlay active';
+    const overlay = document.createElement('dialog');
+    overlay.className = 'modal save-template-overlay';
+    overlay.setAttribute('aria-labelledby', 'saveTemplateHeading');
 
     const dialog = document.createElement('div');
-    dialog.className = 'save-template-dialog';
+    dialog.className = 'modal-body';
 
     const title = document.createElement('h3');
+    title.className = 'modal-title';
+    title.id = 'saveTemplateHeading';
     title.textContent = 'Save as template';
     dialog.appendChild(title);
 
     const desc = document.createElement('p');
+    desc.className = 'modal-text';
     desc.textContent = 'Give the template a short title, edit its text, then save.';
     dialog.appendChild(desc);
 
@@ -4589,37 +4593,44 @@
     dialog.appendChild(input);
 
     const btns = document.createElement('div');
-    btns.className = 'save-template-actions';
+    btns.className = 'modal-footer';
+
+    function close() {
+      window.hunkyard.shared.closeModal(overlay);
+      overlay.remove();
+      textarea.focus();
+    }
 
     const cancelBtn = document.createElement('button');
-    cancelBtn.className = 'btn btn-sm';
+    cancelBtn.type = 'button';
+    cancelBtn.className = 'btn';
     cancelBtn.textContent = 'Cancel';
-    cancelBtn.addEventListener('click', function() { overlay.remove(); textarea.focus(); });
+    cancelBtn.addEventListener('click', close);
 
     const saveBtn = document.createElement('button');
-    saveBtn.className = 'btn btn-sm btn-primary';
+    saveBtn.type = 'button';
+    saveBtn.className = 'btn btn-primary';
     saveBtn.textContent = 'Save';
     saveBtn.addEventListener('click', function() {
       const val = input.value.trim();
       if (!val) return;
       templateBar._saveNew(titleInput.value.trim(), val);
-      overlay.remove();
-      textarea.focus();
+      close();
     });
 
     btns.appendChild(cancelBtn);
     btns.appendChild(saveBtn);
     dialog.appendChild(btns);
 
-    bindSubmitCancelKeys(input, function() { saveBtn.click(); }, function() { cancelBtn.click(); }, { stopPropagation: false });
-    bindSubmitCancelKeys(titleInput, function() { saveBtn.click(); }, function() { cancelBtn.click(); }, { stopPropagation: false });
+    bindSubmitCancelKeys(input, function() { saveBtn.click(); }, close, { stopPropagation: false });
+    bindSubmitCancelKeys(titleInput, function() { saveBtn.click(); }, close, { stopPropagation: false });
 
     overlay.appendChild(dialog);
     overlay.addEventListener('click', function(e) {
-      if (e.target === overlay) { overlay.remove(); textarea.focus(); }
+      if (e.target === overlay) close();
     });
     document.body.appendChild(overlay);
-    requestAnimationFrame(function() { titleInput.focus(); });
+    window.hunkyard.shared.openModal(overlay, { focus: titleInput, onCancel: close });
   }
 
   // ===== File Picker Autocomplete =====
@@ -4991,24 +5002,16 @@
     attachFilePicker(textarea);
     attachImageUploads(textarea);
 
-    const doSubmit = opts.onSubmit
-      ? function() { opts.onSubmit(textarea.value); }
-      : function() { submitComment(textarea.value, formObj); };
-    const doCancel = opts.onCancel
-      ? function() { opts.onCancel(); }
-      : function() { cancelComment(formObj); };
+    const doSubmit = function() { submitComment(textarea.value, formObj); };
+    const doCancel = function() { cancelComment(formObj); };
     // Esc is ambiguous (could be a fat-finger), so gate it on a confirm if
     // there's unsaved content. The Cancel button is an explicit, labeled
     // discard action — no prompt there (matches GitHub).
-    const doCancelFromEsc = opts.onCancel
-      ? function() { if (confirmDiscardReviewCommentForm()) opts.onCancel(); }
-      : function() { if (confirmDiscardCommentForm(formObj)) cancelComment(formObj); };
+    const doCancelFromEsc = function() { if (confirmDiscardCommentForm(formObj)) cancelComment(formObj); };
 
     bindSubmitCancelKeys(textarea, doSubmit, doCancelFromEsc);
 
-    if (!opts.onSubmit) {
-      textarea.addEventListener('input', function() { debouncedSaveDraft(textarea.value, formObj); });
-    }
+    textarea.addEventListener('input', function() { debouncedSaveDraft(textarea.value, formObj); });
 
     const actions = document.createElement('div');
     actions.className = 'comment-form-actions';
@@ -5035,14 +5038,9 @@
       sendBtn.addEventListener('click', async function() {
         sendBtn.disabled = true;
         submitBtn.disabled = true;
-        const isReview = formObj.scope === 'review';
-        const fp = isReview ? '' : formObj.filePath;
-        const rerender = isReview
-          ? renderReviewConversation
-          : function() { renderFileByPath(fp); };
-        const comment = isReview
-          ? await addReviewComment(textarea.value)
-          : await submitComment(textarea.value, formObj);
+        const fp = formObj.filePath;
+        const rerender = function() { renderFileByPath(fp); };
+        const comment = await submitComment(textarea.value, formObj);
         if (!comment) {
           sendBtn.disabled = false;
           submitBtn.disabled = false;
@@ -5060,18 +5058,18 @@
           showMiniToast('Sent to agent');
         } catch (err) {
           console.error('Error sending to agent:', err);
-          showMiniToast('Failed to send to agent');
+          showMiniToast('Could not send the comment to the agent', 'error');
           pendingAgentRequests.delete(comment.id);
           rerender();
         }
       });
-      actions.appendChild(sendBtn);
+      actions.insertBefore(sendBtn, cancelBtn);
     }
 
     form.appendChild(header);
     form.appendChild(textarea);
     const commentFormModule = window.hunkyard && window.hunkyard.commentForm;
-    const labelsApply = !opts.onSubmit && !formObj.editingId && formObj.scope !== 'review';
+    const labelsApply = !formObj.editingId;
     if (labelsApply && commentFormModule && commentFormModule.buildLabelPicker) {
       formObj.labelPicker = commentFormModule.buildLabelPicker();
       form.appendChild(formObj.labelPicker.el);
@@ -5258,7 +5256,7 @@
   }
 
   function confirmDiscardReviewCommentForm() {
-    const ta = document.querySelector('#reviewConversation .comment-form textarea');
+    const ta = document.querySelector(REVIEW_EDITOR);
     const text = ta ? ta.value : '';
     if (!text.trim()) return true;
     return window.confirm('Discard comment?');
@@ -5405,9 +5403,9 @@
   // Thin wrapper kept for existing call sites; delegates to the unified
   // hunkyard.shared.showToast helper (defined in hunkyard-shared.js, also used by
   // live-mode.js).
-  function showMiniToast(message) {
+  function showMiniToast(message, kind) {
     if (window.hunkyard && window.hunkyard.shared && window.hunkyard.shared.showToast) {
-      window.hunkyard.shared.showToast(message);
+      window.hunkyard.shared.showToast(message, { kind: kind });
     }
   }
 
@@ -5489,12 +5487,13 @@
     });
 
     const editBtn = document.createElement('button');
+    editBtn.className = 'icon-btn';
     editBtn.title = 'Edit';
     editBtn.innerHTML = ICON_EDIT;
     editBtn.addEventListener('click', () => editComment(comment, filePath));
 
     const deleteBtn = document.createElement('button');
-    deleteBtn.className = 'delete-btn';
+    deleteBtn.className = 'icon-btn delete-btn';
     deleteBtn.title = 'Delete';
     deleteBtn.innerHTML = ICON_DELETE;
     deleteBtn.addEventListener('click', () => deleteComment(comment.id, filePath));
@@ -5527,7 +5526,7 @@
   function ruleVerdictButton(comment, filePath, verdict, label, title) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'rule-verdict-btn rule-verdict-btn--' + verdict;
+    btn.className = 'btn btn-sm rule-verdict-btn rule-verdict-btn--' + verdict;
     btn.textContent = label;
     btn.title = title;
     btn.addEventListener('click', async function() {
@@ -5544,7 +5543,7 @@
         refreshFileComments(filePath);
       } catch (err) {
         console.error('Error recording verdict:', err);
-        showMiniToast('Failed to record the verdict');
+        showMiniToast('Could not record the verdict', 'error');
         btn.disabled = false;
       }
     });
@@ -5568,6 +5567,7 @@
       if (reply.author) {
         const replyAuthorBadge = document.createElement('span');
         replyAuthorBadge.className = 'comment-author-badge author-color-' + authorColorIndex(reply.author);
+        replyAuthorBadge.title = reply.author;
         replyAuthorBadge.textContent = '@' + reply.author;
         replyMeta.appendChild(replyAuthorBadge);
       }
@@ -5588,11 +5588,12 @@
       const replyActions = document.createElement('div');
       replyActions.className = 'reply-actions';
       const replyEditBtn = document.createElement('button');
+      replyEditBtn.className = 'icon-btn';
       replyEditBtn.title = 'Edit';
       replyEditBtn.innerHTML = ICON_EDIT;
-      replyEditBtn.addEventListener('click', function(e) { e.stopPropagation(); editReply(comment.id, reply.id, filePath); });
+      replyEditBtn.addEventListener('click', function(e) { e.stopPropagation(); editReply(replyEl, comment.id, reply.id, filePath); });
       const replyDeleteBtn = document.createElement('button');
-      replyDeleteBtn.className = 'delete-btn';
+      replyDeleteBtn.className = 'icon-btn delete-btn';
       replyDeleteBtn.title = 'Delete';
       replyDeleteBtn.innerHTML = ICON_DELETE;
       replyDeleteBtn.addEventListener('click', function(e) { e.stopPropagation(); deleteReply(comment.id, reply.id, filePath); });
@@ -5831,7 +5832,7 @@
       userActedThisRound = true;
     } catch (err) {
       console.error('Error deleting comment:', err);
-      showMiniToast('Failed to delete comment');
+      showMiniToast('Could not delete the comment', 'error');
     }
     if (navCommentId === id) navCommentId = null;
     renderFileByPath(filePath);
@@ -5855,7 +5856,7 @@
       if (!res.ok) throw new Error('Server returned ' + res.status);
     } catch (err) {
       console.error('Error ' + action + ':', err);
-      showMiniToast('Failed to ' + action + ' comment');
+      showMiniToast('Could not ' + action + ' the comment', 'error');
       return;
     }
     userActedThisRound = true;
@@ -5906,7 +5907,7 @@
       userActedThisRound = true;
     } catch (err) {
       console.error('Error adding review comment:', err);
-      showMiniToast('Failed to add comment');
+      showMiniToast('Could not add the comment', 'error');
       reviewCommentSubmitting = false;
       return null;
     }
@@ -5940,7 +5941,7 @@
       userActedThisRound = true;
     } catch (err) {
       console.error('Error updating review comment:', err);
-      showMiniToast('Failed to update comment');
+      showMiniToast('Could not save the comment', 'error');
       return;
     }
     reviewCommentFormActive = false;
@@ -5958,7 +5959,7 @@
       userActedThisRound = true;
     } catch (err) {
       console.error('Error deleting review comment:', err);
-      showMiniToast('Failed to delete comment');
+      showMiniToast('Could not delete the comment', 'error');
       return;
     }
     if (navCommentId === id) navCommentId = null;
@@ -5988,8 +5989,11 @@
     renderCommentsPanel();
     scrollToReviewConversation();
     requestAnimationFrame(function() {
-      const ta = document.querySelector('#reviewConversation textarea');
-      if (ta) ta.focus();
+      const ta = document.querySelector(REVIEW_EDITOR);
+      if (ta) {
+        ta.focus({ preventScroll: true });
+        revealMessageEditor(ta);
+      }
     });
   }
 
@@ -6006,14 +6010,18 @@
     if (reviewChatReplyTo) {
       const target = reviewComments.find(function(comment) { return comment.id === reviewChatReplyTo; });
       const context = document.createElement('div'); context.className = 'review-chat-reply-context';
-      context.textContent = 'Replying to ' + (target ? target.body.slice(0, 70) : 'message');
-      const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancel reply';
+      const quoted = document.createElement('span');
+      quoted.textContent = 'Replying to ' + (target ? target.body.replace(/[`*_]/g, '').replace(/\s+/g, ' ') : 'message');
+      context.appendChild(quoted);
+      const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'btn-link'; cancel.textContent = 'Cancel reply';
       cancel.addEventListener('click', function() { reviewChatReplyTo = null; renderReviewConversation(); });
       context.appendChild(cancel); form.appendChild(context);
     }
     const textarea = document.createElement('textarea'); textarea.rows = 3; textarea.value = reviewChatDraft;
     textarea.placeholder = 'Message the room…'; textarea.setAttribute('aria-label', 'Message the review room'); textarea.dataset.formKey = 'review:new';
-    textarea.disabled = reviewChatSubmitting;
+    const stopped = window.hunkyard.shared.isServerStopped();
+    textarea.disabled = reviewChatSubmitting || stopped;
+    if (stopped) textarea.placeholder = 'Session complete';
     textarea.addEventListener('input', function() {
       reviewChatDraft = textarea.value; updateDestination();
       textarea.style.height = 'auto'; textarea.style.height = Math.min(160, Math.max(68, textarea.scrollHeight)) + 'px';
@@ -6027,8 +6035,8 @@
       const recipients = window.hunkyard.reviewChat.recipients(textarea.value, discussionState.participants);
       const missing = recipients.filter(function(agent) { return !discussionState.participants.includes(agent); });
       const names = recipients.map(function(agent) { return agent === 'claude' ? 'Claude' : 'Codex'; }).join(' + ');
-      destination.textContent = missing.length ? 'Select ' + names + ' above before sending' : recipients.length ? 'Send to ' + names : 'Send to the terminal session that opened this review';
-      send.disabled = reviewChatSubmitting || !textarea.value.trim() || missing.length > 0;
+      destination.textContent = reviewChatSubmitting ? 'Sending…' : missing.length ? 'Select ' + names + ' above before sending' : recipients.length ? 'Send to ' + names : 'Send to the terminal session that opened this review';
+      send.disabled = reviewChatSubmitting || stopped || !textarea.value.trim() || missing.length > 0;
       send.title = destination.textContent;
     }
     updateDestination();
@@ -6039,23 +6047,6 @@
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); submitReviewChatMessage(textarea.value); }
     });
     return form;
-  }
-
-  function createReviewCommentEditor(comment) {
-    const formObj = { scope: 'review', filePath: '', startLine: 0, endLine: 0, editingId: comment.id, formKey: 'review:' + comment.id };
-    // The editor is rebuilt on every render; keep the revision on screen.
-    const onScreen = formTextarea(formObj.formKey);
-    const el = createCommentFormUI({
-      formObj: formObj,
-      headerText: 'Editing comment',
-      submitText: 'Save',
-      initialBody: onScreen ? onScreen.value : comment.body,
-      autoFocus: true,
-      onSubmit: function(body) { updateReviewComment(comment.id, body); },
-      onCancel: function() { cancelReviewCommentForm(); },
-    });
-    el.classList.add('panel-comment-block');
-    return el;
   }
 
   async function refreshReviewComments() {
@@ -6071,6 +6062,7 @@
   }
 
   const REVIEW_CONVERSATION_PATH = '__review_conversation__';
+  const REVIEW_EDITOR = '#reviewConversation [data-comment-id] > textarea';
   const ICON_REVIEW_CONVERSATION =
     '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
     '<path d="M2 3.5A1.5 1.5 0 0 1 3.5 2h9A1.5 1.5 0 0 1 14 3.5v6A1.5 1.5 0 0 1 12.5 11H8.5l-3 2.75V11H3.5A1.5 1.5 0 0 1 2 9.5Z"/>' +
@@ -6122,16 +6114,23 @@
     if (entry.reply) card.dataset.replyId = message.id;
     else card.dataset.commentId = message.id;
     card.dataset.authorKind = agent ? 'agent' : 'human';
+    if (entry.thread.resolved) card.classList.add('resolved-card');
     const meta = document.createElement('div');
     meta.className = 'review-chat-message-meta';
     const author = document.createElement('strong');
-    author.textContent = agent ? (message.author || 'Agent') : (message.author || 'You');
+    author.textContent = agent ? (message.author || 'Agent') : (!message.author || message.author === configAuthor ? 'You' : message.author);
     meta.appendChild(author);
     if (agent) {
       const badge = document.createElement('span');
       badge.className = 'review-chat-agent-badge';
       badge.textContent = 'Agent';
       meta.appendChild(badge);
+    }
+    if (entry.thread.resolved && !entry.reply) {
+      const resolved = document.createElement('span');
+      resolved.className = 'review-chat-resolved-badge';
+      resolved.textContent = 'Resolved';
+      meta.appendChild(resolved);
     }
     const time = document.createElement('time');
     time.dateTime = message.created_at || '';
@@ -6147,7 +6146,7 @@
     const actions = document.createElement('div');
     actions.className = 'review-chat-message-actions';
     const reply = document.createElement('button');
-    reply.type = 'button'; reply.textContent = 'Reply'; reply.title = 'Reply to message';
+    reply.type = 'button'; reply.className = 'btn-link'; reply.textContent = 'Reply'; reply.title = 'Reply to message';
     reply.addEventListener('click', function() {
       reviewChatReplyTo = entry.thread.id;
       renderReviewConversation();
@@ -6156,10 +6155,10 @@
     actions.appendChild(reply);
     if (!agent) {
       const edit = document.createElement('button');
-      edit.type = 'button'; edit.textContent = 'Edit'; edit.title = 'Edit';
-      edit.addEventListener('click', function() { entry.reply ? editReply(entry.thread.id, message.id, '') : openReviewCommentEditForm(entry.thread); });
+      edit.type = 'button'; edit.className = 'btn-link'; edit.textContent = 'Edit'; edit.title = 'Edit';
+      edit.addEventListener('click', function() { entry.reply ? editReply(card, entry.thread.id, message.id, '') : openReviewCommentEditForm(entry.thread); });
       const remove = document.createElement('button');
-      remove.type = 'button'; remove.textContent = 'Delete'; remove.title = 'Delete'; remove.className = 'delete-btn';
+      remove.type = 'button'; remove.textContent = 'Delete'; remove.title = 'Delete'; remove.className = 'btn-link delete-btn';
       remove.addEventListener('click', function() { entry.reply ? deleteReply(entry.thread.id, message.id, '') : deleteReviewComment(message.id); });
       actions.append(edit, remove);
     }
@@ -6178,6 +6177,9 @@
     const keepFocus = draft && document.activeElement === draft;
     const selection = keepFocus ? [draft.selectionStart, draft.selectionEnd] : null;
     if (draft) reviewChatDraft = draft.value;
+    const editing = document.querySelector(REVIEW_EDITOR);
+    const editDraft = editing && editing.parentElement.dataset.commentId === reviewCommentEditingId ? editing.value : null;
+    const keepEditFocus = editing && document.activeElement === editing;
     section.hidden = false;
     section.replaceChildren();
     const header = document.createElement('div');
@@ -6187,7 +6189,7 @@
     reviewChatTranscript = window.hunkyard.reviewChat.transcript(reviewComments);
     const names = new Set(discussionState.participants.map(function(agent) { return agent === 'claude' ? 'Claude' : 'Codex'; }));
     reviewChatTranscript.forEach(function(entry) { if (window.hunkyard.reviewChat.isAgent(entry.message)) names.add(entry.message.author || 'Agent'); });
-    const heading = document.createElement('strong'); heading.textContent = 'Review room';
+    const heading = document.createElement('strong'); heading.textContent = 'Review conversation';
     const members = document.createElement('span'); members.textContent = ['You'].concat(Array.from(names)).join(' · ');
     title.append(heading, members);
     header.appendChild(title);
@@ -6201,8 +6203,8 @@
     });
     header.appendChild(options);
     const close = document.createElement('button');
-    close.type = 'button'; close.className = 'review-chat-close'; close.title = 'Close'; close.setAttribute('aria-label', 'Close');
-    close.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg>';
+    close.type = 'button'; close.className = 'icon-btn icon-btn--md review-chat-close'; close.title = 'Close'; close.setAttribute('aria-label', 'Close');
+    close.innerHTML = window.hunkyard.icons.ICON_CLOSE;
     close.addEventListener('click', function() { setReviewChatOpen(false); });
     header.appendChild(close); section.appendChild(header);
     const participants = document.createElement('div');
@@ -6214,9 +6216,9 @@
       const name = agent === 'claude' ? 'Claude' : 'Codex';
       const selected = discussionState.participants.includes(agent);
       const button = document.createElement('button'); button.type = 'button';
-      button.className = 'review-chat-participant';
+      button.className = 'btn review-chat-participant';
       button.setAttribute('aria-label', 'Ask ' + name); button.setAttribute('aria-pressed', String(selected));
-      button.disabled = discussionParticipantsSaving;
+      button.disabled = discussionParticipantsSaving || window.hunkyard.shared.isServerStopped();
       button.title = selected ? 'Remove ' + name + ' from this chat' : 'Add ' + name + ' to this chat';
       const asset = agent === 'claude' ? 'claude-code' : 'codex';
       button.innerHTML = '<span class="updates-agent-icon" aria-hidden="true"><img class="updates-agent-icon-dark" src="images/integrations/' + asset + '-dark.svg" alt=""><img class="updates-agent-icon-light" src="images/integrations/' + asset + '-light.svg" alt=""></span>';
@@ -6233,7 +6235,7 @@
           const response = await fetch('/api/discussion', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ participants: chosen }) });
           if (!response.ok) throw new Error(await response.text());
           discussionState = await response.json();
-        } catch (error) { showMiniToast('Could not update chat participants: ' + error.message); }
+        } catch (error) { showMiniToast('Could not update chat participants: ' + error.message, 'error'); }
         finally { discussionParticipantsSaving = false; renderReviewConversation(); }
       });
       participants.appendChild(button);
@@ -6252,12 +6254,21 @@
     if (!reviewChatTranscript.length) {
       const empty = document.createElement('div');
       empty.className = 'review-chat-empty';
-      empty.innerHTML = ICON_REVIEW_CONVERSATION + '<strong>Talk through the review</strong><p>Select Claude or Codex above to ask them about this review. Link code with path:line.</p>';
+      const ask = discussionState.participants.length ? '' : 'Select Claude or Codex above to ask them about this review. ';
+      empty.innerHTML = ICON_REVIEW_CONVERSATION + '<strong>Talk through the review</strong><p>' + ask + 'Link code with path:line.</p>';
       body.appendChild(empty);
     }
     reviewChatTranscript.forEach(function(entry) {
-      if (!entry.reply && reviewCommentEditingId === entry.message.id) body.appendChild(createReviewCommentEditor(entry.thread));
-      else body.appendChild(createReviewChatMessage(entry));
+      const row = createReviewChatMessage(entry);
+      body.appendChild(row);
+      if (!entry.reply && reviewCommentEditingId === entry.message.id) {
+        mountMessageEditor(row.firstChild, {
+          value: editDraft === null ? entry.message.body : editDraft,
+          onSave: function(text) { updateReviewComment(entry.message.id, text); },
+          onCancel: cancelReviewCommentForm,
+          confirmDiscard: confirmDiscardReviewCommentForm,
+        });
+      }
     });
     window.hunkyard.reviewChat.latestResponses(discussionState.requests).forEach(function(entry) {
         const request = entry.request;
@@ -6268,18 +6279,26 @@
         const name = response.agent === 'claude' ? 'Claude' : 'Codex';
         status.textContent = response.status === 'thinking' ? name + ' is thinking…' : name + ': ' + response.detail;
         if (response.status !== 'thinking') {
-          const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'Retry';
-          retry.addEventListener('click', function() { askDiscussion(request.comment_id, [response.agent], null, request.message_id).catch(function(error) { showMiniToast(error.message); }); });
+          const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'btn-link'; retry.textContent = 'Retry';
+          retry.addEventListener('click', function() { askDiscussion(request.comment_id, [response.agent], null, request.message_id).catch(function(error) { showMiniToast(error.message, 'error'); }); });
           status.appendChild(retry);
         }
         body.appendChild(status);
     });
     reviewChatDelivery.forEach(function(delivery, commentID) {
       if (!delivery.error) return;
-      const error = document.createElement('div'); error.className = 'review-chat-participant-status'; error.textContent = delivery.error;
-      const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'Retry delivery';
-      retry.addEventListener('click', function() { deliverReviewChatMessage(commentID, delivery.recipients, delivery.requestID, delivery.messageID); });
-      error.appendChild(retry); body.appendChild(error);
+      const error = document.createElement('div'); error.className = 'review-chat-participant-status'; error.dataset.status = 'undelivered'; error.textContent = delivery.error;
+      const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'btn-link'; retry.textContent = 'Retry delivery';
+      retry.addEventListener('click', function() {
+        retry.disabled = true; retry.textContent = 'Sending…';
+        deliverReviewChatMessage(commentID, delivery.recipients, delivery.requestID, delivery.messageID);
+      });
+      error.appendChild(retry);
+      const sent = body.querySelector(delivery.messageID
+        ? '[data-reply-id="' + CSS.escape(delivery.messageID) + '"]'
+        : '[data-comment-id="' + CSS.escape(commentID) + '"]');
+      if (sent) sent.parentElement.after(error);
+      else body.appendChild(error);
     });
     section.appendChild(createReviewCommentFormUI());
     if (keepFocus && !reviewChatSubmitting) {
@@ -6287,6 +6306,11 @@
       textarea.focus({ preventScroll: true }); textarea.setSelectionRange(selection[0], selection[1]);
     }
     body.scrollTop = followLatest ? body.scrollHeight : scrollTop;
+    const rebuilt = document.querySelector(REVIEW_EDITOR);
+    if (rebuilt && (editDraft === null || keepEditFocus)) {
+      rebuilt.focus({ preventScroll: true });
+      revealMessageEditor(rebuilt);
+    }
     const open = !document.getElementById('reviewChatPanel').hidden;
     updateReviewChatUnread(open && followLatest);
     body.addEventListener('scroll', function() {
@@ -6325,6 +6349,7 @@
     const recipients = window.hunkyard.reviewChat.recipients(text, discussionState.participants);
     if (recipients.some(function(agent) { return !discussionState.participants.includes(agent); })) { showMiniToast('Select the mentioned agent above before sending.'); return; }
     reviewChatSubmitting = true;
+    renderReviewConversation();
     let messageID;
     let commentID = reviewChatReplyTo;
     try {
@@ -6344,7 +6369,7 @@
       }
       reviewChatDraft = '';
       await deliverReviewChatMessage(commentID, recipients, window.hunkyardReview.newRequestID(), messageID);
-    } catch (error) { showMiniToast('Could not send message: ' + error.message); }
+    } catch (error) { showMiniToast('Could not send the message: ' + error.message, 'error'); }
     finally {
       reviewChatSubmitting = false; renderReviewConversation();
       if (!document.getElementById('reviewChatPanel').hidden) document.querySelector('#reviewConversation .review-chat-composer textarea').focus({ preventScroll: true });
@@ -6409,6 +6434,7 @@
   }
 
   function scrollToReviewComment(commentId) {
+    closeCoveringCommentsPanel();
     setReviewChatOpen(true);
     const card = document.querySelector('#reviewConversation .comment-card[data-comment-id="' + CSS.escape(commentId) + '"]');
     if (!card) return;
@@ -6435,60 +6461,82 @@
     }
   }
 
-  async function editReply(commentId, replyId, filePath) {
-    const replyEl = (!filePath && document.querySelector('#reviewConversation [data-reply-id="' + CSS.escape(replyId) + '"]')) || document.querySelector('[data-reply-id="' + CSS.escape(replyId) + '"]');
-    if (!replyEl) return;
-    const bodyEl = replyEl.querySelector('.reply-body');
-    if (!bodyEl) return;
-    // Use raw markdown if available, fall back to textContent
-    const currentText = bodyEl.dataset.rawBody || bodyEl.textContent;
+  function revealMessageEditor(textarea) {
+    textarea.parentElement.querySelector('.reply-edit-actions').scrollIntoView({ block: 'nearest' });
+  }
 
+  // Swaps a message's body for a textarea, in a reply on a card or in a chat bubble.
+  function mountMessageEditor(messageEl, opts) {
+    const bodyEl = messageEl.querySelector('.reply-body, .comment-body');
+    if (!bodyEl) return;
     const textarea = document.createElement('textarea');
     textarea.className = 'comment-textarea';
-    textarea.value = currentText;
+    textarea.setAttribute('aria-label', 'Edit message');
+    textarea.value = opts.value;
     textarea.rows = 3;
     bodyEl.replaceWith(textarea);
     attachImageUploads(textarea);
-    textarea.focus();
 
-    const saveBtn = document.createElement('button');
-    saveBtn.className = 'btn btn-sm btn-primary';
-    saveBtn.textContent = 'Save';
     const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
     cancelBtn.className = 'btn btn-sm';
     cancelBtn.textContent = 'Cancel';
+    const saveBtn = document.createElement('button');
+    saveBtn.type = 'button';
+    saveBtn.className = 'btn btn-sm btn-primary';
+    saveBtn.textContent = 'Save';
 
     const btnRow = document.createElement('div');
     btnRow.className = 'reply-edit-actions';
-    btnRow.appendChild(saveBtn);
-    btnRow.appendChild(cancelBtn);
-    replyEl.appendChild(btnRow);
+    btnRow.append(cancelBtn, saveBtn);
+    const chatActions = messageEl.querySelector('.review-chat-message-actions');
+    if (chatActions) chatActions.remove();
+    messageEl.appendChild(btnRow);
 
-    cancelBtn.addEventListener('click', () => refreshAfterReplyChange(filePath));
-    saveBtn.addEventListener('click', async () => {
+    cancelBtn.addEventListener('click', opts.onCancel);
+    saveBtn.addEventListener('click', function() {
       const newBody = textarea.value.trim();
       if (!newBody) return;
       if (window.hunkyard.shared.hasPendingUpload(newBody)) {
         window.hunkyard.shared.showToast('Wait for the image to finish uploading.');
         return;
       }
-      try {
-        const res = await fetch(replyMutationUrl(commentId, replyId, filePath), {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ body: newBody })
-        });
-        if (!res.ok) throw new Error('Server returned ' + res.status);
-      } catch (err) {
-        console.error('Error editing reply:', err);
-        showMiniToast('Failed to edit reply');
-        return;
-      }
-      userActedThisRound = true;
-      refreshAfterReplyChange(filePath);
+      opts.onSave(newBody);
     });
 
-    bindSubmitCancelKeys(textarea, function() { saveBtn.click(); }, function() { cancelBtn.click(); });
+    bindSubmitCancelKeys(textarea, function() { saveBtn.click(); }, function() {
+      if (opts.confirmDiscard && !opts.confirmDiscard()) return;
+      cancelBtn.click();
+    });
+    return textarea;
+  }
+
+  function editReply(replyEl, commentId, replyId, filePath) {
+    const bodyEl = replyEl.querySelector('.reply-body');
+    if (!bodyEl) return;
+    const textarea = mountMessageEditor(replyEl, {
+      // Use raw markdown if available, fall back to textContent
+      value: bodyEl.dataset.rawBody || bodyEl.textContent,
+      onCancel: function() { refreshAfterReplyChange(filePath); },
+      onSave: async function(newBody) {
+        try {
+          const res = await fetch(replyMutationUrl(commentId, replyId, filePath), {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ body: newBody })
+          });
+          if (!res.ok) throw new Error('Server returned ' + res.status);
+        } catch (err) {
+          console.error('Error editing reply:', err);
+          showMiniToast('Could not save the reply', 'error');
+          return;
+        }
+        userActedThisRound = true;
+        refreshAfterReplyChange(filePath);
+      },
+    });
+    textarea.focus();
+    revealMessageEditor(textarea);
   }
 
   async function deleteReply(commentId, replyId, filePath) {
@@ -6500,6 +6548,7 @@
       userActedThisRound = true;
     } catch (err) {
       console.error('Error deleting reply:', err);
+      showMiniToast('Could not delete the reply', 'error');
     }
     refreshAfterReplyChange(filePath);
   }
@@ -6655,7 +6704,7 @@
           }).catch(function(err) {
             console.error('Error sending reply to agent:', err);
             pendingAgentRequests.delete(commentId);
-            showMiniToast('Failed to send to agent');
+            showMiniToast('Could not send the comment to the agent', 'error');
           });
         }
 
@@ -6664,7 +6713,7 @@
         refreshAfterReplyChange(filePath);
       } catch (err) {
         console.error('Failed to add reply:', err);
-        showMiniToast('Failed to save reply');
+        showMiniToast('Could not save the reply', 'error');
         submitBtn.disabled = false;
       }
     });
@@ -6722,7 +6771,7 @@
     });
 
     const deleteBtn = document.createElement('button');
-    deleteBtn.className = 'delete-btn';
+    deleteBtn.className = 'icon-btn delete-btn';
     deleteBtn.title = 'Delete';
     deleteBtn.innerHTML = ICON_DELETE;
     deleteBtn.addEventListener('click', function() { deleteComment(comment.id, filePath); });
@@ -6901,7 +6950,9 @@
       const group = document.createElement('div');
       group.className = 'comments-panel-file-group';
 
-      group.appendChild(createFileGroupHeader('Review conversation', visibleReviewComments.length, group));
+      const header = createFileGroupHeader('Review conversation', visibleReviewComments.length, group);
+      header.querySelector('.comments-panel-file-name-text').classList.add('comments-panel-conversation-name');
+      group.appendChild(header);
 
       const cards = document.createElement('div');
       cards.className = 'comments-panel-file-cards';
@@ -6942,11 +6993,12 @@
     if (!hasComments && !reviewCommentFormActive) {
       const empty = document.createElement('div');
       empty.className = 'comments-panel-empty';
-      const emptyMsg = commentsActiveFilter === 'open' ? 'No open comments' : commentsActiveFilter === 'resolved' ? 'No resolved comments' : 'No comments yet';
-      empty.textContent = emptyMsg;
+      const emptyMessages = { open: 'No open comments', resolved: 'No resolved comments', machine: 'No tool findings' };
+      empty.textContent = emptyMessages[commentsActiveFilter] || 'No comments yet';
       body.appendChild(empty);
     }
     body.scrollTop = savedScroll;
+    document.getElementById('commentsPanelExpandAll').hidden = !hasComments;
     updateExpandAllLabel();
   }
 
@@ -6965,7 +7017,17 @@
 
     const nameText = document.createElement('span');
     nameText.className = 'comments-panel-file-name-text';
-    nameText.textContent = label;
+    const slash = label.lastIndexOf('/') + 1;
+    if (slash) {
+      const dir = document.createElement('span');
+      dir.className = 'comments-panel-file-dir';
+      dir.textContent = label.slice(0, slash);
+      nameText.appendChild(dir);
+    }
+    const base = document.createElement('span');
+    base.className = 'comments-panel-file-base';
+    base.textContent = label.slice(slash);
+    nameText.appendChild(base);
     nameText.title = label;
     groupName.appendChild(nameText);
 
@@ -7035,7 +7097,13 @@
     }, { once: true });
   }
 
+  // On a narrow screen the panel covers the files, so it makes way for the comment.
+  function closeCoveringCommentsPanel() {
+    if (window.matchMedia('(max-width: 768px)').matches) setCommentsPanelCollapsed(true, true);
+  }
+
   function scrollToComment(commentId, filePath) {
+    closeCoveringCommentsPanel();
     if (pierreView) pierreJumpToComment(commentId, filePath, flashCommentCard);
   }
 
@@ -7271,17 +7339,22 @@
         }
         finishBtn.classList.add('btn-primary');
         document.getElementById('waitingEdits').textContent = '';
-        waitingOverlay.classList.remove('active');
+        window.hunkyard.shared.closeModal(waitingOverlay);
         window.hunkyard.shared.lockFinishBtnIfStopped(finishBtn);
         break;
       case 'waiting':
-        finishBtn.textContent = 'Waiting...';
+        finishBtn.textContent = waitingNotApproved ? 'Waiting…' : 'Approved';
         finishBtn.disabled = true;
         finishBtn.classList.remove('btn-primary');
         window.hunkyard.shared.lockFinishBtnIfStopped(finishBtn);
         document.getElementById('waitingEdits').textContent = '';
         document.getElementById('promptCopyRow').style.display = '';
-        waitingOverlay.classList.add('active');
+        window.hunkyard.shared.openModal(waitingOverlay, {
+          focus: document.getElementById('backToEditing'),
+          // Disabling the finish button already took focus off it.
+          opener: finishBtn,
+          onCancel: function() { setUIState('reviewing'); },
+        });
         break;
     }
   }
@@ -7294,7 +7367,7 @@
   // and uiState transition (live-mode wires its own state machine).
   function canSubmitReview() {
     const draft = activeForms.find(function (form) { const textarea = formTextarea(form.formKey); return (textarea ? textarea.value : form.draftBody || '').trim(); });
-    const reviewDraft = document.querySelector('#reviewConversation .comment-form textarea, #reviewConversation .review-chat-composer textarea');
+    const reviewDraft = document.querySelector(REVIEW_EDITOR + ', #reviewConversation .review-chat-composer textarea');
     const replyDraft = Array.from(activeReplyForms.values()).some(function (form) { return (form.text || '').trim(); });
     if (!draft && !replyDraft && !(reviewDraft && reviewDraft.value.trim())) return true;
     if (reviewDraft && reviewDraft.closest('.review-chat-composer') && reviewDraft.value.trim()) {
@@ -7335,7 +7408,7 @@
       onWaiting: function () { markPublished(); waitingNotApproved = true; setUIState('waiting'); },
       onError: function (err) {
         console.error('Error finishing review:', err);
-        showMiniToast(err.message || 'Failed to finish review');
+        showMiniToast(err.message || 'Could not finish the review', 'error');
       },
     });
   }
@@ -7366,18 +7439,21 @@
       }
     }
     if (failed > 0) {
-      showMiniToast('Could not resolve ' + failed + (failed === 1 ? ' comment' : ' comments') + '; the review was not finished.');
+      showMiniToast('Could not resolve ' + failed + (failed === 1 ? ' comment' : ' comments') + '; the review was not finished.', 'error');
       return;
     }
     await doFinishReview();
   }
 
   function showNoChangesConfirm() {
-    document.getElementById('noChangesOverlay').classList.add('active');
+    window.hunkyard.shared.openModal(document.getElementById('noChangesOverlay'), {
+      focus: document.getElementById('noChangesGoBack'),
+      onCancel: hideNoChangesConfirm,
+    });
   }
 
   function hideNoChangesConfirm() {
-    document.getElementById('noChangesOverlay').classList.remove('active');
+    window.hunkyard.shared.closeModal(document.getElementById('noChangesOverlay'));
   }
 
   document.getElementById('noChangesResolveAll').addEventListener('click', async function() {
@@ -7723,6 +7799,7 @@
 
   function showDisconnected() {
     window.hunkyard.shared.showDisconnected();
+    renderReviewConversation();
   }
 
   // Announce copy action to screen readers via live region. Used by the
@@ -9283,13 +9360,7 @@
       return;
     }
 
-    if (document.getElementById('noChangesOverlay').classList.contains('active')) {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        hideNoChangesConfirm();
-      }
-      return;
-    }
+    if (document.querySelector('dialog.modal[open]')) return;
 
     // Esc/? while settings overlay is open are owned by hunkyard-settings-overlay.js;
     // short-circuit the rest of the keymap so we don't double-handle.

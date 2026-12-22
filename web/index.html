@@ -184,7 +184,7 @@
           <span class="comments-panel-count-badge" id="commentsPanelCountBadge">0</span>
         </div>
         <div class="comments-panel-header-actions">
-          <button class="comments-panel-close" title="Close comments panel" aria-label="Close comments panel">&#x2715;</button>
+          <button type="button" class="icon-btn comments-panel-close" title="Close comments panel" aria-label="Close comments panel"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
         </div>
       </div>
       <div class="comments-panel-header-row2">
@@ -194,7 +194,7 @@
           <button type="button" class="toggle-btn" data-filter="resolved" role="radio" aria-checked="false" tabindex="-1">Resolved <span class="filter-count">0</span></button>
           <button type="button" class="toggle-btn" data-filter="machine" role="radio" aria-checked="false" tabindex="-1" title="Comments from tools and preference checks">Tools <span class="filter-count">0</span></button>
         </div>
-        <button type="button" class="comments-panel-expand-all" id="commentsPanelExpandAll" aria-pressed="false">Expand all</button>
+        <button type="button" class="btn-link comments-panel-expand-all" id="commentsPanelExpandAll" aria-pressed="false">Expand all</button>
       </div>
     </div>
     <div class="comments-panel-body" id="commentsPanelBody" aria-live="polite" aria-label="Comments list"></div>
@@ -211,21 +211,21 @@
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 10V3h7M3 3l8 8"/></svg>
     </button>
   </section>
-  <button type="button" class="review-chat-launcher" id="reviewChatToggle" aria-label="Open review conversation" title="Review room" aria-expanded="false" aria-controls="reviewChatPanel">
+  <button type="button" class="review-chat-launcher" id="reviewChatToggle" aria-label="Open review conversation" title="Review conversation" aria-expanded="false" aria-controls="reviewChatPanel">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H6l-4 2v-6.5A8.5 8.5 0 0 1 10.5 7h2a8.5 8.5 0 0 1 8.5 4.5Z"/><path d="M8 3h6a8 8 0 0 1 8 8"/></svg>
     <span class="review-chat-unread" id="reviewChatUnread" hidden></span>
   </button>
 </div>
 
-<div class="waiting-overlay" id="waitingOverlay" role="dialog" aria-modal="true" aria-labelledby="waitingHeading">
-  <div class="waiting-dialog" id="waitingDialog">
+<dialog class="modal" id="waitingOverlay" aria-labelledby="waitingHeading">
+  <div class="modal-body waiting-dialog" id="waitingDialog">
     <!-- Header -->
     <div class="waiting-header">
       <svg class="success-mark" viewBox="0 0 64 64" aria-hidden="true">
         <circle class="success-mark-ring" cx="32" cy="32" r="28"/>
         <path class="success-mark-check" d="M19 33 L28 42 L45 23"/>
       </svg>
-      <h3 id="waitingHeading">Review submitted</h3>
+      <h3 class="modal-title" id="waitingHeading">Review submitted</h3>
       <p id="waitingMessage"></p>
       <p id="preferenceStatus" role="status"></p>
       <div class="summary-receipt" id="summaryReceipt" style="display:none">
@@ -249,15 +249,15 @@
     <div class="prompt-full-text" id="waitingPrompt"></div>
 
     <!-- Footer -->
-    <div class="waiting-footer">
-      <button class="btn btn-sm" id="backToEditing">Back to editing</button>
+    <div class="modal-footer waiting-footer">
+      <button class="btn" id="backToEditing">Back to editing</button>
     </div>
   </div>
-</div>
+</dialog>
 
-<dialog id="publishReviewDialog" class="publish-review-dialog" aria-labelledby="publishReviewHeading">
-  <form>
-    <header class="publish-review-header"><h3 id="publishReviewHeading">Submit review</h3></header>
+<dialog id="publishReviewDialog" class="modal modal--md publish-review-dialog" aria-labelledby="publishReviewHeading">
+  <form class="modal-body">
+    <h3 class="modal-title" id="publishReviewHeading">Submit review</h3>
     <div class="publish-review-body">
       <div class="publish-summary">
         <label for="publishSummary">Review summary</label>
@@ -275,7 +275,7 @@
     </div>
     <footer class="publish-review-footer">
       <p>Sent to the CLI session that opened this review.</p>
-      <div class="confirm-actions-row">
+      <div class="modal-footer">
         <button type="button" class="btn" id="publishReviewCancel">Cancel</button>
         <button type="submit" class="btn btn-primary" id="publishReviewSubmit">Submit review</button>
       </div>
@@ -285,19 +285,17 @@
 <script src="hunkyard-skills.js"></script>
 <script src="hunkyard-review.js"></script>
 
-<div class="confirm-overlay" id="noChangesOverlay" role="dialog" aria-modal="true" aria-labelledby="noChangesHeading">
-  <div class="confirm-dialog">
-    <h3 id="noChangesHeading">No changes this round</h3>
-    <p>You haven't added any new comments or replies. The remaining unresolved threads are from a previous round — the agent has no new feedback to act on.</p>
-    <div class="confirm-actions">
-      <div class="confirm-actions-row">
-        <button class="btn btn-primary" id="noChangesResolveAll">Resolve all &amp; approve</button>
-        <button class="btn" id="noChangesGoBack">Go back</button>
-      </div>
-      <button class="confirm-send-anyway" id="noChangesSendAnyway">Send anyway</button>
+<dialog class="modal" id="noChangesOverlay" aria-labelledby="noChangesHeading">
+  <div class="modal-body">
+    <h3 class="modal-title" id="noChangesHeading">No changes this round</h3>
+    <p class="modal-text">You haven't added any new comments or replies. The remaining unresolved threads are from a previous round — the agent has no new feedback to act on.</p>
+    <div class="modal-footer">
+      <button type="button" class="btn-link modal-footer-start" id="noChangesSendAnyway">Send anyway</button>
+      <button type="button" class="btn" id="noChangesGoBack">Go back</button>
+      <button type="button" class="btn btn-primary" id="noChangesResolveAll">Resolve all &amp; approve</button>
     </div>
   </div>
-</div>
+</dialog>
 
 <div class="settings-overlay" id="settingsOverlay" role="dialog" aria-modal="true" aria-label="Settings">
   <div class="settings-dialog">

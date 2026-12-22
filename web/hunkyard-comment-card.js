@@ -81,7 +81,7 @@
     header.className = 'comment-header';
 
     var collapseBtn = document.createElement('button');
-    collapseBtn.className = 'comment-collapse-btn';
+    collapseBtn.className = 'icon-btn comment-collapse-btn';
     collapseBtn.title = isCollapsed ? 'Expand comment' : 'Collapse comment';
     collapseBtn.setAttribute('aria-label', isCollapsed ? 'Expand comment' : 'Collapse comment');
     collapseBtn.innerHTML = iconChevron;
@@ -101,6 +101,7 @@
       var authorBadge = document.createElement('span');
       authorBadge.className = 'comment-author-badge author-color-' + authorColorIndex(comment.author);
       authorBadge.textContent = '@' + comment.author;
+      authorBadge.title = comment.author;
       headerLeft.appendChild(authorBadge);
     }
     if (comment.source) {

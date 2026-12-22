@@ -197,6 +197,49 @@
     }
   }
 
+  // ===== Modals =====
+  // Every modal except settings is a <dialog class="modal">. Escape runs the
+  // dialog's onCancel; a dialog without one (a paused review) cannot be
+  // dismissed. The capture listener keeps Escape from reaching the page, and
+  // preventing the keydown also stops the browser's own close request, which
+  // ignores a prevented `cancel` event the second time.
+  var openModals = [];
+
+  function onModalKeydown(event) {
+    var dialog = openModals[openModals.length - 1];
+    if (!dialog || event.key !== 'Escape' || event.isComposing) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (dialog.modalOnCancel) dialog.modalOnCancel();
+  }
+
+  function openModal(dialog, opts) {
+    var o = opts || {};
+    dialog.modalOnCancel = o.onCancel || null;
+    if (openModals.indexOf(dialog) < 0) {
+      dialog.modalOpener = o.opener || document.activeElement;
+      if (!openModals.length) document.addEventListener('keydown', onModalKeydown, true);
+      openModals.push(dialog);
+      dialog.showModal();
+      dialog.classList.add('active');
+    }
+    if (o.focus) o.focus.focus();
+  }
+
+  function closeModal(dialog) {
+    var index = openModals.indexOf(dialog);
+    if (index < 0) return;
+    openModals.splice(index, 1);
+    if (!openModals.length) document.removeEventListener('keydown', onModalKeydown, true);
+    var toasts = dialog.querySelector('.mini-toast-host');
+    if (toasts) document.body.appendChild(toasts);
+    dialog.close();
+    dialog.classList.remove('active');
+    var opener = dialog.modalOpener;
+    dialog.modalOpener = null;
+    if (opener && opener.isConnected && !opener.disabled) opener.focus();
+  }
+
   // ===== Toast =====
   // Unified mini-toast helper used by both code-review (app.js) and
   // live-mode (live-mode.js). Replaces the prior `showMiniToast`
@@ -214,10 +257,14 @@
   function ensureToastHost() {
     if (typeof document === 'undefined' || !document.body) return null;
     var host = document.querySelector('.mini-toast-host');
-    if (host) return host;
-    host = document.createElement('div');
-    host.className = 'mini-toast-host';
-    document.body.appendChild(host);
+    if (!host) {
+      host = document.createElement('div');
+      host.className = 'mini-toast-host';
+      document.body.appendChild(host);
+    }
+    // A modal is in the top layer, so a toast outside it would sit behind it.
+    var modal = openModals[openModals.length - 1];
+    if (modal && host.parentNode !== modal) modal.appendChild(host);
     return host;
   }
 
@@ -443,7 +490,7 @@
           clearAutoCloseTimers();
           if (messageEl) {
             messageEl.style.display = '';
-            messageEl.textContent = 'Approved — you can close this tab';
+            messageEl.textContent = 'You can close this tab.';
           }
           // role="timer" is aria-live "off", so the new text is silent on its
           // own; announce the terminal state on the polite region instead.
@@ -955,9 +1002,9 @@
   function pausedOverlayHTML(info) {
     var id = escapeHTML((info && info.review_id) || '');
     var command = escapeHTML((info && info.command) || ('hunkyard --session ' + ((info && info.review_id) || '')));
-    return '<div class="confirm-dialog paused-dialog">' +
-      '<h3 id="pausedHeading">Review paused</h3>' +
-      '<p>Ask your agent to resume this review.</p>' +
+    return '<div class="modal-body paused-dialog">' +
+      '<h3 class="modal-title" id="pausedHeading">Review paused</h3>' +
+      '<p class="modal-text">Ask your agent to resume this review.</p>' +
       '<p class="paused-id">Review <code>' + id + '</code></p>' +
       '<div class="paused-command"><code>' + command + '</code>' +
       '<button type="button" class="btn btn-sm paused-copy" data-copy="' + command + '" aria-label="Copy resume command">Copy</button></div>' +
@@ -969,20 +1016,22 @@
     if (typeof document === 'undefined' || !document.body || !document.createElement) return;
     var overlay = document.getElementById('pausedOverlay');
     if (!overlay) {
-      overlay = document.createElement('div');
+      overlay = document.createElement('dialog');
       overlay.id = 'pausedOverlay';
-      overlay.className = 'confirm-overlay active';
-      overlay.setAttribute('role', 'dialog');
-      overlay.setAttribute('aria-modal', 'true');
+      overlay.className = 'modal';
       overlay.setAttribute('aria-labelledby', 'pausedHeading');
       document.body.appendChild(overlay);
     }
     overlay.innerHTML = pausedOverlayHTML(info);
     watchForResume(info && info.review_id);
     var copy = overlay.querySelector('.paused-copy');
+    openModal(overlay, { focus: copy });
     if (copy && navigator.clipboard) {
       copy.addEventListener('click', function () {
-        navigator.clipboard.writeText(copy.getAttribute('data-copy')).then(function () { copy.textContent = 'Copied'; }).catch(function () {});
+        navigator.clipboard.writeText(copy.getAttribute('data-copy')).then(function () {
+          copy.textContent = 'Copied';
+          setTimeout(function () { copy.textContent = 'Copy'; }, 2000);
+        }).catch(function () {});
       });
     }
   }
@@ -1018,6 +1067,8 @@
   }
 
   function isPaused() { return paused; }
+
+  function isServerStopped() { return serverStopped; }
 
   function showDisconnected() {
     // A pause stops the server too; the Paused screen already explains it.
@@ -1076,6 +1127,7 @@
           activeProjectPromptTrustResolve(false);
           activeProjectPromptTrustResolve = null;
         }
+        closeModal(existing);
         existing.remove();
       }
       activeProjectPromptTrustResolve = resolve;
@@ -1088,24 +1140,22 @@
           }).join('') + '</ul>'
         : '';
 
-      var overlay = document.createElement('div');
+      var overlay = document.createElement('dialog');
       overlay.id = 'projectPromptTrustOverlay';
-      overlay.className = 'ppt-overlay';
-      overlay.setAttribute('role', 'dialog');
-      overlay.setAttribute('aria-modal', 'true');
+      overlay.className = 'modal modal--md';
       overlay.setAttribute('aria-labelledby', 'projectPromptTrustTitle');
       overlay.innerHTML =
-        '<div class="ppt-dialog">' +
-          '<h3 id="projectPromptTrustTitle" class="ppt-headline">Trust project prompts?</h3>' +
-          '<p class="ppt-sub">This repository defines custom agent instructions. ' +
+        '<div class="modal-body">' +
+          '<h3 id="projectPromptTrustTitle" class="modal-title">Trust project prompts?</h3>' +
+          '<p class="modal-text ppt-sub">This repository defines custom agent instructions. ' +
             'Review the rendered previews below before finishing. ' +
             '<a href="' + escapeHTML(AGENT_PROMPTS_GUIDE_URL) + '" target="_blank" rel="noopener">Agent prompts guide</a>.</p>' +
           sourcesHtml +
           '<pre class="ppt-preview" id="projectPromptPreview" aria-label="Rendered prompt previews"></pre>' +
-          '<div class="ppt-actions">' +
-            '<button type="button" class="ppt-link-btn" id="pptUseDefaultsBtn">Use Hunkyard defaults</button>' +
-            '<button type="button" class="ppt-link-btn" id="pptTrustAlwaysBtn">Always trust this project</button>' +
-            '<button type="button" class="ppt-primary-btn" id="pptTrustUntilChangeBtn">Trust until prompts change</button>' +
+          '<div class="modal-footer">' +
+            '<button type="button" class="btn-link" id="pptUseDefaultsBtn">Use Hunkyard defaults</button>' +
+            '<button type="button" class="btn" id="pptTrustAlwaysBtn">Always trust this project</button>' +
+            '<button type="button" class="btn btn-primary" id="pptTrustUntilChangeBtn">Trust until prompts change</button>' +
           '</div>' +
         '</div>';
 
@@ -1114,6 +1164,7 @@
       if (previewEl) previewEl.textContent = preview;
 
       function close(result) {
+        closeModal(overlay);
         overlay.remove();
         if (activeProjectPromptTrustResolve === resolve) {
           activeProjectPromptTrustResolve = null;
@@ -1158,6 +1209,11 @@
         else setTrustButtonsDisabled(false);
       }
 
+      openModal(overlay, {
+        focus: overlay.querySelector('#pptUseDefaultsBtn'),
+        onCancel: function () { close(false); },
+      });
+
       overlay.querySelector('#pptUseDefaultsBtn').addEventListener('click', function () {
         onTrustClick('defaults');
       });
@@ -1175,6 +1231,10 @@
     return showProjectPromptTrustDialog(cfg);
   }
 
+  function isFinishSubmitted(finishBtn) {
+    return finishBtn.textContent === 'Waiting…' || finishBtn.textContent === 'Approved';
+  }
+
   function applyProjectPromptTrustUI(cfg, finishBtn) {
     if (!finishBtn || !cfg) return;
     if (lockFinishBtnIfStopped(finishBtn)) return;
@@ -1183,14 +1243,14 @@
       // Keep the button actionable so the user can make that trust choice;
       // /api/finish remains guarded server-side until they do.
       finishBtn.title = 'Review project prompts before finishing';
-      if (finishBtn.textContent !== 'Waiting...') {
+      if (!isFinishSubmitted(finishBtn)) {
         finishBtn.disabled = false;
       }
       return;
     }
     finishBtn.title = '';
     // Re-enable after trust; skip if finish flow already moved to waiting state.
-    if (finishBtn.textContent !== 'Waiting...') {
+    if (!isFinishSubmitted(finishBtn)) {
       finishBtn.disabled = false;
     }
   }
@@ -1225,6 +1285,9 @@
     hasPendingUpload,
     showDisconnected,
     showPaused,
+    openModal,
+    closeModal,
+    isServerStopped,
     pausedOverlayHTML,
     isPaused,
     isOwnReviewServing,
