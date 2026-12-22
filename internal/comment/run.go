@@ -346,31 +346,16 @@ func looksLikeLineSpec(s string) bool {
 	return err == nil
 }
 
-func fileExistsOnDiskOrSession(path string, outputDir string) bool {
-	if _, err := os.Stat(path); err == nil {
-		return true
-	}
-	hunkyardPath, err := review.ResolveReviewPath(outputDir)
-	if err != nil {
-		return false
-	}
-	return fileExistsInReview(path, hunkyardPath)
-}
-
 func fileExistsOnDiskOrReview(path, hunkyardPath string) bool {
-	if _, err := os.Stat(path); err == nil {
+	cj, err := openReview(hunkyardPath)
+	if err != nil {
+		cj = session.HunkyardJSON{}
+	}
+	if _, ok := cj.Files[path]; ok {
 		return true
 	}
-	return fileExistsInReview(path, hunkyardPath)
-}
-
-func fileExistsInReview(path, hunkyardPath string) bool {
-	cj, err := review.LoadHunkyardJSON(hunkyardPath)
-	if err != nil {
-		return false
-	}
-	_, ok := cj.Files[path]
-	return ok
+	_, err = os.Stat(reviewedFile(&cj, path))
+	return err == nil
 }
 
 func plural(n int) string {

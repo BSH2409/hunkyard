@@ -67,6 +67,7 @@ type writeFilesSnapshot struct {
 	reviewComments          []Comment
 	cliArgs                 []string
 	cwd                     string
+	root                    string
 	reviewType              string
 	origin                  string
 	toolMarks               map[string]ToolMarks
@@ -159,6 +160,9 @@ func buildHunkyardJSON(snap writeFilesSnapshot) HunkyardJSON {
 	// pointer back to its working tree.
 	if snap.cwd != "" {
 		cj.CWD = snap.cwd
+	}
+	if snap.root != "" {
+		cj.Root = snap.root
 	}
 	// A live or preview review records what it shows, so `hunkyard comment
 	// --selector` and resume know the review's kind from the file alone.
@@ -438,6 +442,7 @@ func (s *Session) snapshotForWrite(hunkyardPath string) writeFilesSnapshot {
 		reviewComments:          rc,
 		cliArgs:                 s.CLIArgs,
 		cwd:                     s.CWD,
+		root:                    s.RepoRoot,
 		reviewType:              s.ReviewType,
 		origin:                  s.Origin,
 		toolMarks:               cloneToolMarks(s.toolMarks),
