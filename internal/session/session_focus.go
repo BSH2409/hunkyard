@@ -262,6 +262,7 @@ func (s *Session) SetFocus(f Focus) error {
 	oldBaseRef := s.BaseRef
 	s.mu.Unlock()
 
+	loaded := s.beginFocusLoad(f, vc)
 	newFiles, newBaseRef, err := s.buildFilesForFocus(f, vc, repoRoot)
 	if err != nil {
 		return fmt.Errorf("rebuilding file list for focus: %w", err)
@@ -329,6 +330,7 @@ func (s *Session) SetFocus(f Focus) error {
 	}
 
 	s.mu.Lock()
+	s.setLoadedTreeLocked(loaded)
 	s.scheduleWrite()
 	s.mu.Unlock()
 

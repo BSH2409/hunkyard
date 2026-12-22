@@ -322,6 +322,8 @@
   let promptTrustConfig = { project_prompts_untrusted: false };
 
   let uiState = 'reviewing';
+  // Files changed again while the page was still loading the new round.
+  let changedSinceRound = false;
   let waitingNotApproved = false;
   let hiddenUnresolved = 0;
   let pendingUpdates = [];
@@ -7535,6 +7537,7 @@
       'file-changed': async function() {
       try {
         setUpdatesBanner(false);
+        changedSinceRound = false;
         // Reset action tracking for new round
         userActedThisRound = false;
         publishedThisRound = false;
@@ -7624,6 +7627,7 @@
         updateViewedCount();
         updateTreeViewedState();
         setUIState('reviewing');
+        if (changedSinceRound) setUpdatesBanner(true);
         // Signal "ready" in the tab bar if the user has tabbed away.
         // Cleared on visibilitychange → visible.
         if (document.visibilityState !== 'visible') notifyRoundReady();
@@ -7704,6 +7708,7 @@
       // Files changed outside an agent round: offer Refresh, never redraw.
       'review-stale': function() {
       if (uiState !== 'waiting') setUpdatesBanner(true);
+      else changedSinceRound = true;
       },
     }, {
       onError: function() {

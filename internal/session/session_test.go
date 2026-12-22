@@ -1565,6 +1565,8 @@ type changeBaseVCS struct {
 }
 
 func (f *changeBaseVCS) MergeBase(string) (string, error) { return "base-sha", nil }
+func (f *changeBaseVCS) Name() string                     { return "fake" }
+func (f *changeBaseVCS) WorkingTreeFingerprint() string   { return "" }
 func (f *changeBaseVCS) GetDefaultBranchOverride() string { return f.override }
 func (f *changeBaseVCS) SetDefaultBranchOverride(branch string) {
 	f.override = branch
