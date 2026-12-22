@@ -105,6 +105,7 @@ body {
 .header-title {
   display: flex;
   align-items: center;
+  text-decoration: none;
   color: var(--hunkyard-logo-fg);
   font-size: 20px;
   font-weight: 700;
@@ -2527,23 +2528,8 @@ textarea.drag-active {
 }
 .settings-tab-close {
   margin-left: auto;
-  padding: 8px;
-  font-size: 16px;
-  color: var(--hunkyard-editor-fg-muted);
-  cursor: pointer;
-  background: none;
-  border: none;
-  border-radius: var(--hunkyard-r-md);
-  line-height: 1;
-  min-width: 32px;
-  min-height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: color 0.15s, background 0.15s;
   align-self: center;
 }
-.settings-tab-close:hover { color: var(--hunkyard-editor-fg); background: var(--hunkyard-editor-bg-hover); }
 
 /* Tab content */
 .settings-content {
@@ -2555,31 +2541,21 @@ textarea.drag-active {
 .settings-pane { display: none; }
 .settings-pane.active { display: block; }
 
-/* Section headers */
-.settings-section-label {
-  font-size: 11px;
-  text-transform: uppercase;
-  color: var(--hunkyard-editor-fg-muted);
-  letter-spacing: 0.6px;
-  font-weight: 600;
-  margin-bottom: 10px;
-}
-.settings-section-label:not(:first-child) {
-  margin-top: 28px;
-}
+/* Section headers: .section-label plus the spacing between groups. */
+.settings-section-label { margin-bottom: 4px; }
+.settings-section-label:not(:first-child) { margin-top: 24px; }
 
-/* Display preference rows */
+/* One row for every settings pane: label left, control right. */
 .settings-display-group {
   display: flex;
   flex-direction: column;
-  gap: 0;
 }
 .settings-display-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 10px 0;
-  margin-bottom: 0;
+  gap: 16px;
+  min-height: 44px;
+  padding: 5px 0;
 }
 .settings-display-row:not(:last-child) {
   border-bottom: 1px solid var(--hunkyard-border);
@@ -2588,34 +2564,60 @@ textarea.drag-active {
   display: none;
 }
 .settings-display-label {
-  font-size: 14px;
+  margin-right: auto;
+  min-width: 0;
+  font-size: 13px;
   font-weight: 500;
   color: var(--hunkyard-editor-fg);
 }
 /* Secondary label for a row that qualifies the row above it (custom code font). */
 .settings-display-label--sub {
-  font-size: 13px;
   font-weight: 400;
   color: var(--hunkyard-editor-fg-muted);
 }
+.settings-progress,
+.settings-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--hunkyard-editor-fg-muted);
+}
 
-/* Dropdown + free-text controls in the Display section. */
+/* Processing indicator beside the text that names the work. */
+.spinner {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--hunkyard-r-pill);
+  animation: spinner-turn 0.8s linear infinite;
+}
+@keyframes spinner-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: none; }
+}
+
+/* Dropdown + free-text controls. */
 .settings-select,
 .settings-text-input {
-  font-family: inherit;
+  width: 220px;
+  max-width: 60%;
+  height: 32px;
   font-size: 13px;
-  padding: 5px 8px;
+  padding: 0 8px;
   border: 1px solid var(--hunkyard-border);
   border-radius: var(--hunkyard-r-md);
   background: var(--hunkyard-editor-bg-card);
   color: var(--hunkyard-editor-fg);
 }
 .settings-select {
-  max-width: 60%;
   cursor: pointer;
   /* Own chevron: the native arrow sits against the border and can't be moved. */
   appearance: none;
   padding-right: 30px;
+  text-overflow: ellipsis;
   background-image:
     linear-gradient(45deg, transparent 50%, var(--hunkyard-editor-fg-muted) 50%),
     linear-gradient(135deg, var(--hunkyard-editor-fg-muted) 50%, transparent 50%);
@@ -2624,17 +2626,23 @@ textarea.drag-active {
   background-repeat: no-repeat;
 }
 .settings-text-input {
-  width: 260px;
-  max-width: 60%;
   font-family: var(--hunkyard-font-mono);
 }
 .settings-text-input::placeholder {
   color: var(--hunkyard-editor-fg-muted);
 }
-.settings-select:focus-visible,
 .settings-text-input.is-invalid {
   border-color: var(--hunkyard-red);
 }
+/* Same height as the selects beside them. */
+.scope-toggle.settings-segmented .toggle-btn {
+  min-width: 32px;
+  height: 24px;
+}
+.settings-segmented .toggle-btn svg { width: 16px; height: 16px; }
+
+.text-link { color: var(--hunkyard-brand); text-decoration: none; }
+.text-link:hover { text-decoration: underline; }
 
 /* Toggle switch (used in settings panel for hide-resolved). */
 .comments-panel-switch {
@@ -2691,224 +2699,45 @@ body.hide-resolved .comment-block:not(.panel-comment-block):has(.resolved-card) 
   display: none;
 }
 
-/* Reuse theme-pill styling for both theme and width pills inside the panel */
-.settings-pill {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--hunkyard-border);
-  background: var(--hunkyard-bg-card);
-  border-radius: var(--hunkyard-r-pill);
-}
-.settings-pill-indicator {
-  position: absolute;
-  height: 100%;
-  border-radius: var(--hunkyard-r-pill);
-  background: var(--hunkyard-editor-bg-hover);
-  border: 1px solid var(--hunkyard-border);
-  transition: left 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  pointer-events: none;
-}
-.settings-pill-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 6px 12px;
-  cursor: pointer;
-  background: none;
-  border: none;
-  color: var(--hunkyard-editor-fg-muted);
-  position: relative;
-  z-index: 1;
-  transition: color 0.15s;
-  font-size: 13px;
-  font-weight: 500;
-}
-.settings-pill-btn:hover { color: var(--hunkyard-editor-fg); }
-.settings-pill-btn.active { color: var(--hunkyard-brand); }
-
-/* Theme pill: 3 icon buttons (reuse SVGs from old header pill) */
-.settings-pill--theme .settings-pill-indicator { width: 33.333%; }
-.settings-pill--theme .settings-pill-btn { width: 32px; padding: 8px 0; }
-.settings-pill--theme .settings-pill-btn svg { width: 16px; height: 16px; display: block; }
-
-/* Width pill: 3 equal-width text buttons */
-.settings-pill--width .settings-pill-indicator { width: 33.333%; }
-.settings-pill--width .settings-pill-btn { padding: 6px 0; width: 72px; text-align: center; }
-
-/* Config cards */
-.config-cards {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.config-card {
-  padding: 12px 16px;
-  border-radius: var(--hunkyard-r-lg);
-  border: 1px solid var(--hunkyard-border);
-  transition: border-color 0.15s, background 0.15s;
-}
-.config-card:hover {
-  border-color: var(--hunkyard-editor-fg-muted);
-}
-/* Unconfigured / action-needed cards get a dashed border */
-.config-card--unconfigured {
-  border-style: dashed;
-}
-.config-card--unconfigured:hover {
-  border-style: dashed;
-  border-color: var(--hunkyard-editor-fg-muted);
-}
-
-.config-card-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.config-card-icon {
-  font-size: 14px;
-  flex-shrink: 0;
-}
-.config-card-title {
-  font-weight: 500;
-  font-size: 14px;
-  color: var(--hunkyard-editor-fg);
+/* Configuration */
+.config-card-title { font-weight: 500; }
+.config-card-cmd-value code,
+.config-card-body code {
+  font-family: var(--hunkyard-font-mono);
+  font-size: 12px;
 }
 .config-card-cmd-value {
-  margin-top: 8px;
-  background: var(--hunkyard-editor-bg);
-  border-radius: var(--hunkyard-r-md);
-  padding: 6px 10px;
-  font-family: var(--hunkyard-font-mono);
-  font-size: 13px;
+  min-width: 0;
   color: var(--hunkyard-editor-fg-secondary);
-  word-break: break-all;
-}
-.config-card-cmd-value code {
-  font-family: inherit;
-}
-.config-card-badge {
-  font-size: 12px;
-  color: var(--hunkyard-brand);
-  background: var(--hunkyard-brand-subtle);
-  padding: 2px 8px;
-  border-radius: var(--hunkyard-r-pill);
-  margin-left: 8px;
+  overflow-wrap: anywhere;
 }
 .config-card-body {
-  margin-top: 8px;
+  padding-top: 8px;
   font-size: 13px;
   color: var(--hunkyard-editor-fg-secondary);
   line-height: 1.5;
 }
-.config-card-cmd {
-  margin-top: 10px;
-  background: var(--hunkyard-editor-bg);
-  border-radius: var(--hunkyard-r-md);
-  padding: 8px 12px;
-  font-family: var(--hunkyard-font-mono);
-  font-size: 13px;
-  color: var(--hunkyard-editor-fg);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.config-card-cmd-label {
-  color: var(--hunkyard-editor-fg-muted);
-  font-family: var(--hunkyard-font-body);
-  font-size: 11px;
-  margin-right: 8px;
-  flex-shrink: 0;
-}
-.config-card-copy {
-  font-size: 12px;
-  color: var(--hunkyard-editor-fg-muted);
-  cursor: pointer;
-  background: none;
-  border: none;
-  padding: 2px 8px;
-  border-radius: var(--hunkyard-r-sm);
-  flex-shrink: 0;
-  transition: color 0.15s, background 0.15s;
-}
-.config-card-copy:hover { color: var(--hunkyard-editor-fg); background: var(--hunkyard-editor-bg-hover); }
-.config-card-copy.copied {
-  color: var(--hunkyard-green);
-}
-.config-card-actions {
-  margin-top: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.config-card-actions--end {
-  justify-content: flex-end;
-}
-.config-card-dismiss {
-  font-size: 12px;
-  color: var(--hunkyard-editor-fg-muted);
-  cursor: pointer;
-  background: none;
-  border: none;
-  padding: 2px 8px;
-  border-radius: var(--hunkyard-r-sm);
-  flex-shrink: 0;
-  transition: color 0.15s, background 0.15s;
-}
-.config-card-dismiss:hover { color: var(--hunkyard-editor-fg); background: var(--hunkyard-editor-bg-hover); }
-.config-card-dismiss:focus-visible {
-  outline: 2px solid var(--hunkyard-brand);
-}
-.config-card-dismissed {
-  font-size: 12px;
-  color: var(--hunkyard-editor-fg-muted);
-  font-style: italic;
-}
-.config-card-snippet {
-  margin-top: 10px;
-  background: var(--hunkyard-editor-bg);
-  border-radius: var(--hunkyard-r-md);
-  padding: 10px 12px;
-  font-family: var(--hunkyard-font-mono);
-  font-size: 13px;
-  line-height: 1.8;
-  color: var(--hunkyard-editor-fg-secondary);
-  white-space: pre;
-  overflow-x: auto;
-}
-.config-card-agents {
-  margin-top: 6px;
-  font-size: 12px;
-  color: var(--hunkyard-editor-fg-muted);
-}
 
-/* Updates tab — compact integration rows expand into the shared command
-   surface. The Hunkyard card shows the running version and how to update. */
-.updates-list {
-  border: 1px solid var(--hunkyard-border);
-  border-radius: var(--hunkyard-r-lg);
-  overflow: hidden;
-}
+/* Updates tab: the running version and how to update it, then compact
+   integration rows that expand into their commands. */
 .updates-section-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 18px;
-  margin-bottom: 7px;
+  margin-bottom: 4px;
 }
-.updates-section-head:first-child { margin-top: 0; }
+.updates-section-head:not(:first-child) { margin-top: 24px; }
 .updates-section-head .settings-section-label { margin: 0; }
-.updates-hunkyard-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--hunkyard-border);
-  border-radius: var(--hunkyard-r-lg) var(--hunkyard-r-lg) 0 0;
+.updates-copy-all { margin-left: auto; }
+.updates-hunkyard-row { border-bottom: 1px solid var(--hunkyard-border); }
+.updates-versions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
-.updates-version {
+.updates-version,
+.about-version {
   color: var(--hunkyard-editor-fg-muted);
   font-family: var(--hunkyard-font-mono);
   font-size: 13px;
@@ -2918,54 +2747,28 @@ body.hide-resolved .comment-block:not(.panel-comment-block):has(.resolved-card) 
   font-size: 13px;
   font-weight: 600;
 }
-.updates-release-notes {
-  color: var(--hunkyard-brand);
-  font-size: 13px;
-  text-decoration: none;
-}
-.updates-release-notes:hover {
-  color: var(--hunkyard-editor-fg);
-  text-decoration: none;
-}
 .updates-hunkyard-detail {
-  padding: 9px 12px;
-  border: 1px solid var(--hunkyard-border);
-  border-top: 0;
-  border-radius: 0 0 var(--hunkyard-r-lg) var(--hunkyard-r-lg);
+  padding-top: 8px;
   color: var(--hunkyard-editor-fg-secondary);
   font-size: 13px;
 }
-.updates-hunkyard-detail .updates-release-notes { display: inline-block; margin-top: 6px; }
+.updates-hunkyard-detail .updates-release-notes { display: inline-block; margin-top: 8px; }
 .updates-status {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
-  border-radius: var(--hunkyard-r-sm);
-  padding: 3px 7px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--hunkyard-r-pill);
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
 }
 .updates-status--stale { background: var(--hunkyard-yellow-bg); color: var(--hunkyard-yellow); }
 .updates-status--missing { background: var(--hunkyard-brand-bg); color: var(--hunkyard-brand); }
 .updates-status--muted { background: var(--hunkyard-bg-elevated); color: var(--hunkyard-editor-fg-muted); }
-.updates-copy-all {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-left: auto;
-  padding: 3px 7px;
-  border: 0;
-  border-radius: var(--hunkyard-r-sm);
-  background: transparent;
-  color: var(--hunkyard-brand);
-  cursor: pointer;
-  font-size: 12px;
-}
-.updates-copy-all:hover { background: var(--hunkyard-brand-subtle); }
-.updates-copy-all svg { width: 13px; height: 13px; }
 .updates-empty {
-  padding: 12px;
+  padding: 12px 0;
   color: var(--hunkyard-editor-fg-muted);
   font-size: 13px;
 }
@@ -2973,12 +2776,16 @@ body.hide-resolved .comment-block:not(.panel-comment-block):has(.resolved-card) 
   border-top: 1px solid var(--hunkyard-border);
 }
 .updates-row {
-  width: 100%;
+  /* The hover fill bleeds past the column so row content stays aligned. */
+  width: calc(100% + 16px);
+  min-height: 44px;
+  margin: 0 -8px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 10px;
+  gap: 8px;
+  padding: 0 8px;
   border: 0;
+  border-radius: var(--hunkyard-r-md);
   background: transparent;
   color: var(--hunkyard-editor-fg);
   cursor: pointer;
@@ -2989,12 +2796,11 @@ body.hide-resolved .comment-block:not(.panel-comment-block):has(.resolved-card) 
   background: var(--hunkyard-editor-bg-hover);
 }
 .updates-row:focus-visible {
-  outline: 2px solid var(--hunkyard-brand);
   outline-offset: -2px;
 }
 .updates-row-icon {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   display: grid;
   place-items: center;
   flex: 0 0 auto;
@@ -3019,9 +2825,8 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
 }
 .updates-row-name {
   flex: 0 0 auto;
-  color: var(--hunkyard-editor-fg);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
 }
 .updates-row-preview {
   min-width: 0;
@@ -3033,90 +2838,69 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.updates-row .updates-status { margin-left: auto; }
 .updates-row-detail {
-  padding: 9px 10px 10px;
+  padding: 8px 0;
 }
 .updates-row-note {
-  margin: 2px 0 8px;
+  margin-bottom: 8px;
   color: var(--hunkyard-editor-fg-secondary);
   font-size: 13px;
   line-height: 1.45;
 }
 .updates-command {
-  margin-top: 6px;
-}
-.updates-command-copy {
-  display: inline-grid;
-  width: 26px;
-  height: 26px;
-  padding: 5px;
-  place-items: center;
-  border: 1px solid var(--hunkyard-border);
-  color: var(--hunkyard-editor-fg-muted);
-}
-.updates-command-copy:hover {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 12px;
+  border-radius: var(--hunkyard-r-md);
+  background: var(--hunkyard-editor-bg);
   color: var(--hunkyard-editor-fg);
-  border-color: var(--hunkyard-border-strong);
-  background: var(--hunkyard-editor-bg-hover);
+  font-family: var(--hunkyard-font-mono);
+  font-size: 13px;
 }
-.updates-command-copy svg {
-  width: 14px;
-  height: 14px;
+.updates-command + .updates-command { margin-top: 8px; }
+.config-card-cmd-label {
+  flex: 0 0 56px;
+  color: var(--hunkyard-editor-fg-muted);
+  font-family: var(--hunkyard-font-body);
+  font-size: 11px;
+}
+.updates-command-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.updates-command-copy.copied { color: var(--hunkyard-green); }
+.config-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
 }
 
-/* Shortcuts table (inside settings panel) */
+/* Shortcuts tab */
 .shortcuts-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
   color: var(--hunkyard-editor-fg-muted);
   font-size: 12px;
-  margin-bottom: 4px;
+  margin-bottom: 16px;
 }
-.shortcut-reset-all { white-space: nowrap; }
-.shortcuts-group-label {
-  font-size: 12px;
-  text-transform: uppercase;
-  color: var(--hunkyard-editor-fg-muted);
-  letter-spacing: 0.5px;
-  margin-bottom: 8px;
-  margin-top: 16px;
-}
-.shortcuts-group-label:first-child { margin-top: 0; }
-.shortcuts-section-label {
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  color: var(--hunkyard-editor-fg-muted);
-  letter-spacing: 0.6px;
-  margin: 28px 0 10px;
-}
-.shortcuts-toolbar + .shortcuts-section-label { margin-top: 12px; }
-.shortcuts-section-label + .shortcuts-group-label { margin-top: 0; }
-.shortcuts-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin-bottom: 4px;
-}
-.shortcuts-table td {
-  padding: 5px 0;
-  font-size: 13px;
-  color: var(--hunkyard-editor-fg-secondary);
-  border-bottom: 1px solid var(--hunkyard-border);
-}
-.shortcuts-table td:first-child {
-  width: 180px;
+.shortcuts-group-label { margin-bottom: 4px; }
+.shortcuts-toolbar + .shortcuts-group-label { margin-top: 0; }
+.settings-display-group + .shortcuts-group-label { margin-top: 24px; }
+.shortcuts-keys {
+  flex-shrink: 0;
   white-space: nowrap;
+  color: var(--hunkyard-editor-fg-muted);
+  font-size: 12px;
 }
-.shortcuts-table tr:last-child td { border-bottom: none; }
-.shortcuts-table kbd {
+.shortcuts-row kbd {
   display: inline-block;
   background: var(--hunkyard-editor-bg-elevated);
   border: 1px solid var(--hunkyard-border);
   border-radius: var(--hunkyard-r-sm);
-  box-sizing: border-box;
   height: 22px;
   line-height: 18px;
   padding: 1px 6px;
@@ -3131,121 +2915,59 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
   appearance: none;
   align-items: center;
   border: 0;
-  box-sizing: border-box;
   background: none;
   border-radius: var(--hunkyard-r-sm);
   color: inherit;
   cursor: pointer;
   display: inline-flex;
   font: inherit;
-  height: 26px;
+  height: 24px;
   line-height: 1;
-  padding: 2px;
+  padding: 0;
   vertical-align: middle;
 }
 .shortcut-binding:hover { background: var(--hunkyard-editor-bg-hover); }
-.shortcut-binding:focus-visible,
 .shortcut-binding.is-capturing { outline: 2px solid var(--hunkyard-brand); }
 .shortcut-binding.is-customized kbd { border-color: var(--hunkyard-brand); }
 .shortcut-unassigned {
-  color: var(--hunkyard-editor-fg-muted);
-  font-size: 12px;
   font-style: italic;
 }
 .shortcut-mode-badge {
   display: inline-block;
+  height: 20px;
+  line-height: 18px;
   font-size: 11px;
+  font-weight: 600;
   color: var(--hunkyard-editor-fg-muted);
-  background: var(--hunkyard-editor-bg-elevated);
   border: 1px solid var(--hunkyard-border);
-  border-radius: var(--hunkyard-r-sm);
-  padding: 1px 6px;
-  margin-left: 6px;
-  font-weight: 500;
+  border-radius: var(--hunkyard-r-pill);
+  padding: 0 7px;
+  margin-left: 8px;
+  vertical-align: middle;
 }
 
 /* About tab */
-.about-header {
-  text-align: center;
-  margin-bottom: 20px;
-}
-.about-header h2 {
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--hunkyard-editor-fg);
-  margin-bottom: 4px;
-}
-.about-version {
+.about-session-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
   font-size: 13px;
   color: var(--hunkyard-editor-fg-secondary);
-}
-.about-badge {
-  display: inline-block;
-  margin-top: 8px;
-  padding: 4px 12px;
-  border-radius: var(--hunkyard-r-xl);
-  font-size: 12px;
-  font-weight: 600;
-}
-.about-badge--current {
-  background: var(--hunkyard-diff-add-bg);
-  color: var(--hunkyard-green);
-}
-.about-badge--update {
-  background: var(--hunkyard-yellow-bg);
-  color: var(--hunkyard-yellow);
-}
-.about-session {
-  border: 1px solid var(--hunkyard-border);
-  border-radius: var(--hunkyard-r-lg);
-  padding: 14px 16px;
-  font-size: 13px;
-  margin-bottom: 0;
-}
-.about-session-grid {
-  display: grid;
-  grid-template-columns: 90px 1fr;
-  gap: 5px 16px;
-  align-items: baseline;
-}
-.about-session-label {
-  color: var(--hunkyard-editor-fg-muted);
-  font-size: 12px;
-}
-.about-session-value {
-  color: var(--hunkyard-editor-fg);
 }
 .about-session-value code {
   font-family: var(--hunkyard-font-mono);
   font-size: 12px;
-  color: var(--hunkyard-brand);
-  word-break: break-all;
 }
 .about-links {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+  margin-top: 8px;
 }
 .about-link {
-  color: var(--hunkyard-editor-fg-muted);
-  text-decoration: none;
-  font-size: 13px;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 14px;
-  border-radius: var(--hunkyard-r-md);
-  border: 1px solid var(--hunkyard-border);
-  transition: background 0.15s, color 0.15s, border-color 0.15s, transform 0.15s;
-}
-.about-link:hover {
-  background: var(--hunkyard-editor-bg-hover);
-  color: var(--hunkyard-editor-fg);
-  border-color: var(--hunkyard-editor-fg-muted);
-  text-decoration: none;
-}
-.about-link:active {
-  transform: translateY(0);
 }
 .about-link svg {
   width: 14px;
@@ -3364,7 +3086,7 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
   .file-header { padding: 8px 12px; }
   .file-header-toggle { display: none; }
   .change-nav { display: none; }
-  .scope-toggle { display: none !important; }
+  #scopeToggle, #sinceToggle, #liveViewportToggle { display: none !important; }
   .diff-mode-toggle { display: none !important; }
 
   /* Wrap long code lines on mobile instead of per-line scrolling */
@@ -5383,21 +5105,22 @@ html[data-theme="light"] .toggle-btn.active {
    the sidebar. */
 .inbox-page { background: var(--hunkyard-editor-bg); color: var(--hunkyard-editor-fg); min-height: 100vh; }
 .inbox { max-width: 860px; margin: 0 auto; padding: 24px 16px; }
-.inbox-title { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
 .inbox-summary { margin: 0 0 16px; color: var(--hunkyard-editor-fg-secondary); font-size: 13px; min-height: 1.2em; }
+.inbox-error { margin: 0 0 16px; color: var(--hunkyard-red); font-size: 13px; }
+.inbox-error[hidden] { display: none; }
 .inbox-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.inbox-row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--hunkyard-border); border-radius: var(--hunkyard-r-lg); background: var(--hunkyard-editor-bg-card); }
+.inbox-row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid var(--hunkyard-border); border-radius: var(--hunkyard-r-lg); background: var(--hunkyard-editor-bg-card); }
 .inbox-state { flex: 0 0 120px; font-size: 12px; font-weight: 600; color: var(--hunkyard-editor-fg-muted); }
 .inbox-row--waiting_for_reviewer .inbox-state { color: var(--hunkyard-green); }
 .inbox-row--agent_working .inbox-state { color: var(--hunkyard-yellow); }
 .inbox-row--unreachable .inbox-state { color: var(--hunkyard-red); }
 .inbox-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .inbox-label { font-family: var(--hunkyard-font-mono); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.inbox-meta { font-size: 12px; color: var(--hunkyard-editor-fg-muted); }
-.inbox-empty, .inbox-note { color: var(--hunkyard-editor-fg-muted); font-size: 13px; }
-.inbox-note { margin-top: 20px; }
+.inbox-meta { font-size: 12px; color: var(--hunkyard-editor-fg-muted); overflow-wrap: anywhere; }
+.inbox-empty { color: var(--hunkyard-editor-fg-muted); font-size: 13px; }
+.inbox-row [data-inbox-resume] { display: inline-flex; align-items: center; gap: 6px; }
 @media (max-width: 600px) {
-  .inbox-row { flex-wrap: wrap; }
+  .inbox-row { flex-wrap: wrap; row-gap: 4px; }
   .inbox-state { flex-basis: 100%; }
 }
 .overview-order { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 16px; border-bottom: 1px solid var(--hunkyard-border); }
@@ -6009,7 +5732,7 @@ body:has(.decision-dock:not([hidden])) .review-chat-dock { bottom: 84px; }
   #fileTreeToggle { display: none !important; }
   .sidebar-resize-handle { display: none !important; }
   .comments-panel { display: none !important; }
-  .scope-toggle { display: none !important; }
+  #scopeToggle, #sinceToggle, #liveViewportToggle { display: none !important; }
   .diff-mode-toggle { display: none !important; }
   .header-context { display: none !important; }
   .base-branch-picker { display: none !important; }
@@ -6326,18 +6049,20 @@ button.file-header-chevron {
 /* ===== Theme preview page (/themes) ===== */
 .settings-theme-preview-link {
   font-size: 13px;
-  color: var(--hunkyard-brand);
+  white-space: nowrap;
 }
 .theme-preview-page {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
   background: var(--hunkyard-bg-page);
   color: var(--hunkyard-fg-primary);
 }
 .theme-preview-title {
+  font-size: 16px;
   font-weight: 600;
   color: var(--hunkyard-fg-secondary);
-}
-.theme-preview-page .header-right .btn {
-  text-decoration: none;
 }
 .theme-preview-page .header-right {
   display: flex;
@@ -6347,7 +6072,8 @@ button.file-header-chevron {
 .theme-preview-layout {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
-  height: calc(100vh - var(--header-height, 49px));
+  flex: 1;
+  min-height: 0;
 }
 .theme-preview-list {
   overflow-y: auto;
@@ -6356,6 +6082,10 @@ button.file-header-chevron {
   padding: 8px;
 }
 .theme-preview-list-hint {
+  position: sticky;
+  top: -8px;
+  z-index: 1;
+  background: var(--hunkyard-bg-card);
   padding: 4px 8px 8px;
   font-size: 12px;
   color: var(--hunkyard-fg-muted);
@@ -6450,6 +6180,11 @@ button.file-header-chevron {
   .theme-preview-layout { grid-template-columns: 1fr; grid-template-rows: 200px minmax(0, 1fr); }
   .theme-preview-list { border-right: 0; border-bottom: 1px solid var(--hunkyard-border); }
   .theme-preview-main { padding: 16px; }
+}
+@media (max-width: 480px) {
+  /* The mode toggle and both buttons need the width. */
+  .theme-preview-page .theme-preview-title { display: none; }
+  .theme-preview-page .header-right { gap: 6px; }
 }
 
 /* ===== Find in diff (hunkyard-find.js) ===== */
@@ -6729,12 +6464,16 @@ body.pierre-review .file-header-icon { display: none; }
   .settings-tab.active { border-bottom-color: var(--hunkyard-brand); }
   .settings-tab-underline { display: none; }
   .settings-tab-close { margin-left: 0; }
-  .settings-display-row:has(.settings-select) {
+  .settings-display-row:has(.settings-select, .settings-text-input) {
     align-items: stretch;
     flex-direction: column;
-    gap: 8px;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 0;
   }
-  .settings-display-row .settings-select { max-width: 100%; }
+  .settings-select,
+  .settings-text-input { width: 100%; max-width: 100%; }
+  .settings-display-row .settings-theme-preview-link { align-self: flex-start; }
 }
 
 @media (max-width: 480px) {
@@ -6745,5 +6484,38 @@ body.pierre-review .file-header-icon { display: none; }
 }
 
 @media (max-width: 480px) {
-  .shortcuts-table td:first-child { width: 76px; }
+  .updates-command { flex-wrap: wrap; }
+  .config-card-cmd-label { flex-basis: 100%; }
+  .updates-row-preview { visibility: hidden; }
+}
+
+@media (pointer: coarse) {
+  .settings-tab,
+  .settings-overlay .settings-select,
+  .settings-overlay .settings-text-input,
+  .settings-overlay .btn,
+  .theme-preview-page .btn,
+  .inbox-page .btn { min-height: 44px; }
+  .scope-toggle.settings-segmented .toggle-btn { min-width: 44px; height: 38px; }
+  .settings-overlay .text-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .settings-display-row { min-height: 54px; }
+  .about-link,
+  .theme-preview-page a.btn,
+  .inbox-page a.btn { display: inline-flex; align-items: center; }
+  .comments-panel-switch::after {
+    content: '';
+    position: absolute;
+    inset: -12px -4px;
+  }
+  .shortcut-binding { min-width: 44px; height: 44px; justify-content: flex-end; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-overlay.active,
+  .settings-dialog { animation: none; }
+  .settings-tab-underline.is-positioned { transition: none; }
 }

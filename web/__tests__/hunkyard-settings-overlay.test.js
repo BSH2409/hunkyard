@@ -422,3 +422,36 @@ test('destroy() unbinds toggle, overlay click, and document keydown handlers', (
   assert.equal((toggle._listeners.click || []).length, 0);
   assert.equal((dom.overlay._listeners.click || []).length, 0);
 });
+
+test('focus trap wraps at the last visible control, ignoring hidden panes', () => {
+  doc = makeDoc();
+  var api = loadOverlay();
+  var dom = makeOverlay();
+  var visible = makeNode('button');
+  dom.overlay._children[1].appendChild(visible);
+  var hidden = makeNode('button');
+  hidden.checkVisibility = function () { return false; };
+  dom.overlay._children[2].appendChild(hidden);
+  var ctl = api.install({ overlay: dom.overlay, document: doc });
+  ctl.open();
+
+  doc.activeElement = visible;
+  var prevented = false;
+  dom.overlay._listeners.keydown[0]({ key: 'Tab', shiftKey: false, preventDefault: function () { prevented = true; } });
+  assert.equal(prevented, true);
+});
+
+test('close() returns focus to the element that opened the overlay', () => {
+  doc = makeDoc();
+  var api = loadOverlay();
+  var dom = makeOverlay();
+  var opener = makeNode('button');
+  var ctl = api.install({ overlay: dom.overlay, document: doc });
+  doc.activeElement = opener;
+
+  ctl.open();
+  ctl.switchTab('about');
+  ctl.close();
+
+  assert.equal(opener.focusCount, 1);
+});

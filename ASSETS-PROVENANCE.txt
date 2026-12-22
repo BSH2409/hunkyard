@@ -16,4 +16,4 @@ a13be6d8a4a810f42894a3112b219d642e403146100afee22d923a0ae9476d64 web/dompurify.m
 1b0df3528a64775df2406f05899573d874a302886949d1c945940df92b325ece web/katex katex@0.19.1 - generated
 1377eba51803cd2455c3a048ea9ce8d8a3d38d42a8ac2d3074f752fa5ee510d8 web/gemoji.min.js gemoji@8.1.0 - generated
 85535fef664d09befcafe5d45eb2fcaa83d84eb91058c68aa8f5e2a58aefc662 web/diff-match-patch.min.js @sanity/diff-match-patch@3.2.1,esbuild@0.28.2 - generated
-248b9a3386df49bb6bddac0cd32b6e21b7355b04b4eea763899b38847725d3af web/pierre @pierre/diffs@1.7.3,shiki@4.6.1,@shikijs/themes@4.6.1,esbuild@0.28.2 - generated
+e4a4fea1a22ca6687844203518aae14b7ec018d64be46d20b566d72d26bc68c0 web/pierre @pierre/diffs@1.7.3,shiki@4.6.1,@shikijs/themes@4.6.1,esbuild@0.28.2 - generated

@@ -203,6 +203,7 @@
     document.getElementById('themeName').textContent = palette.displayName;
     document.getElementById('themeStatus').textContent = saved ? 'Your current ' + mode + ' theme' : '';
     var use = document.getElementById('useTheme');
+    use.hidden = false;
     use.textContent = saved ? 'In use' : 'Use as ' + mode + ' theme';
     use.disabled = saved;
     history.replaceState(null, '', '#' + mode + '/' + id);
@@ -276,6 +277,10 @@
     P = pierre;
     if (!P || !window.hunkyard.palettes) {
       document.getElementById('themeName').textContent = 'Themes could not be loaded.';
+      var retry = document.getElementById('useTheme');
+      retry.textContent = 'Retry';
+      retry.hidden = false;
+      retry.addEventListener('click', function() { location.reload(); });
       return;
     }
     var hash = location.hash.slice(1).split('/');
