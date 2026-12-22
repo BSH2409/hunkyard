@@ -302,9 +302,10 @@ func openReview(hunkyardPath string) (session.HunkyardJSON, error) {
 		return cj, nil
 	}
 	if running := session.FindRunningReview(hunkyardPath); running != nil {
-		cj.Branch, cj.BaseRef = running.Branch, running.BaseRef
-		cj.ReviewRound = running.Round
-		cj.CWD, cj.CliArgs, cj.Root = running.CWD, running.Args, running.Root
+		cj.CWD, cj.CliArgs, cj.ReviewRound = running.CWD, running.Args, running.Round
+		if running.Round > 0 {
+			cj.Branch, cj.BaseRef, cj.Root = running.Branch, running.BaseRef, running.Root
+		}
 	}
 	return cj, nil
 }
