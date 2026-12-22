@@ -118,15 +118,22 @@
 
         row.appendChild(hdr);
 
-        var body = document.createElement('div');
-        body.className = 'reply-body';
-        body.dataset.rawBody = r.body || '';
-        if (commentMd && typeof commentMd.render === 'function') {
-          body.innerHTML = commentMd.render(r.body || '');
+        var editDraft = comment._replyEdits && comment._replyEdits[r.id];
+        if (editDraft !== undefined) {
+          row.appendChild(buildTextForm('reply-edit', {
+            commentId: comment.id, replyId: r.id, value: editDraft,
+            label: 'Edit reply', submit: 'Update Reply',
+          }));
         } else {
-          body.textContent = r.body || '';
+          var body = document.createElement('div');
+          body.className = 'reply-body';
+          if (commentMd && typeof commentMd.render === 'function') {
+            body.innerHTML = commentMd.render(r.body || '');
+          } else {
+            body.textContent = r.body || '';
+          }
+          row.appendChild(body);
         }
-        row.appendChild(body);
         container.appendChild(row);
       }
       return container;
@@ -138,41 +145,56 @@
   // makeReplyListBuilder via renderLivePinRow.
   var buildLiveReplyList = makeReplyListBuilder({});
 
-  function buildLiveReplyComposer(commentId, pathname, draft) {
+  var TEXT_FORM_WRAPPERS = {
+    reply: 'hunkyard-live-reply-composer',
+    edit: 'hunkyard-live-edit-composer',
+    'reply-edit': 'hunkyard-live-reply-edit-form',
+  };
+
+  // Every part carries its form's own prefix: a card can hold all three forms
+  // at once, and each handler must only reach the one it was fired from.
+  function buildTextForm(kind, options) {
+    var prefix = 'hunkyard-live-' + kind;
     var wrap = document.createElement('div');
-    wrap.className = 'hunkyard-live-reply-composer';
-    wrap.dataset.commentId = commentId || '';
-    wrap.dataset.pathname = pathname || '';
+    wrap.className = 'hunkyard-live-text-form ' + TEXT_FORM_WRAPPERS[kind];
 
     var ta = document.createElement('textarea');
-    ta.className = 'hunkyard-live-reply-textarea';
+    ta.className = prefix + '-textarea';
     ta.rows = 3;
-    ta.placeholder = 'Write a reply… (Ctrl+Enter to submit, Escape to cancel)';
-    ta.value = draft || '';
+    ta.placeholder = options.label + '\u2026 (Ctrl+Enter to submit, Escape to cancel)';
+    ta.setAttribute('aria-label', options.label);
+    ta.value = options.value || '';
+    var shared = typeof window !== 'undefined' && window.hunkyard && window.hunkyard.shared;
+    if (shared && shared.attachImageUploads) {
+      shared.attachImageUploads(ta);
+      ta._imageUploadsAttached = true;
+    }
 
     var err = document.createElement('div');
-    err.className = 'hunkyard-live-reply-error';
+    err.className = 'hunkyard-live-text-form-error';
     err.hidden = true;
 
     var actions = document.createElement('div');
-    actions.className = 'hunkyard-live-reply-actions';
+    actions.className = 'hunkyard-live-text-form-actions';
 
     var cancel = document.createElement('button');
     cancel.type = 'button';
-    cancel.className = 'btn btn-sm hunkyard-live-reply-cancel';
-    cancel.dataset.commentId = commentId || '';
+    cancel.className = 'btn btn-sm ' + prefix + '-cancel';
     cancel.textContent = 'Cancel';
 
     var save = document.createElement('button');
     save.type = 'button';
-    save.className = 'btn btn-sm btn-primary hunkyard-live-reply-save';
-    save.dataset.commentId = commentId || '';
-    save.dataset.pathname = pathname || '';
-    save.textContent = 'Reply';
+    save.className = 'btn btn-sm btn-primary ' + prefix + '-save';
+    save.textContent = options.submit;
+
+    [ta, cancel, save].forEach(function (element) {
+      element.dataset.commentId = options.commentId || '';
+      if (options.replyId) element.dataset.replyId = options.replyId;
+    });
+    save.dataset.pathname = options.pathname || '';
 
     actions.appendChild(cancel);
     actions.appendChild(save);
-
     wrap.appendChild(ta);
     wrap.appendChild(err);
     wrap.appendChild(actions);
@@ -319,7 +341,7 @@
       var pinNumber = document.createElement('span');
       pinNumber.className = 'comment-line-ref';
       pinNumber.textContent = '#' + c.pin_number;
-      headerLeft.appendChild(pinNumber);
+      headerLeft.prepend(pinNumber);
     }
     if (headerLeft) {
       var unreadBadge = document.createElement('span');
@@ -348,7 +370,7 @@
       });
       var editTargets = document.createElement('button');
       editTargets.type = 'button';
-      editTargets.className = 'btn btn-sm hunkyard-live-card-icon hunkyard-live-edit-targets-btn';
+      editTargets.className = 'icon-btn hunkyard-live-edit-targets-btn';
       editTargets.dataset.pinId = commentId;
       editTargets.title = 'Edit targets';
       editTargets.setAttribute('aria-label', 'Edit targets');
@@ -379,6 +401,17 @@
       : (deps.iconResolve || '');
     resolveBtn.innerHTML = resolveIcon + '<span>' + resolveLabel + '</span>';
     parts.actions.appendChild(resolveBtn);
+
+    if (headerLeft && c.dom_anchor) {
+      var copyLink = document.createElement('button');
+      copyLink.type = 'button';
+      copyLink.className = 'hunkyard-live-copy-thread';
+      copyLink.dataset.pinId = commentId;
+      copyLink.title = 'Copy link';
+      copyLink.setAttribute('aria-label', 'Copy link');
+      copyLink.innerHTML = window.hunkyard.icons.ICON_CLIPBOARD;
+      parts.actions.appendChild(copyLink);
+    }
 
     var editBtn = document.createElement('button');
     editBtn.type = 'button';
@@ -443,16 +476,6 @@
       details.className = 'hunkyard-live-saved-steps';
       parts.card.appendChild(details);
     });
-    if (headerLeft && c.dom_anchor) {
-      var copyLink = document.createElement('button');
-      copyLink.type = 'button';
-      copyLink.className = 'btn btn-sm hunkyard-live-card-icon hunkyard-live-copy-thread';
-      copyLink.dataset.pinId = commentId;
-      copyLink.title = 'Copy link';
-      copyLink.setAttribute('aria-label', 'Copy link');
-      copyLink.innerHTML = window.hunkyard.icons.ICON_CLIPBOARD;
-      headerLeft.appendChild(copyLink);
-    }
     if (c.source_targets && c.source_targets.length) {
       var sourceActions = document.createElement('div');
       sourceActions.className = 'hunkyard-live-thread-targets';
@@ -474,9 +497,9 @@
         (c.additional_targets || []).some(function (target) { return !!target.pin_screenshot; })) {
       var compare = document.createElement('button');
       compare.type = 'button';
-      compare.className = 'btn btn-sm hunkyard-live-compare-btn';
+      compare.className = anchor.area ? 'btn btn-sm hunkyard-live-compare-btn' : 'hunkyard-live-compare-btn';
       compare.dataset.pinId = commentId;
-      compare.textContent = c.dom_anchor && c.dom_anchor.area ? 'View area' : 'Review changes';
+      compare.textContent = anchor.area ? 'View area' : 'Compare';
       if (c.dom_anchor && c.dom_anchor.area && c.pin_screenshot && c.pin_screenshot.file) {
         compare.classList.add('hunkyard-live-evidence-preview');
         compare.setAttribute('aria-label', 'View area');
@@ -500,7 +523,10 @@
 
     // Inline reply composer when open.
     if (c._replyOpen) {
-      parts.card.appendChild(buildLiveReplyComposer(commentId, storagePath, c._replyDraft || ''));
+      parts.card.appendChild(buildTextForm('reply', {
+        commentId: commentId, pathname: storagePath, value: c._replyDraft,
+        label: 'Write a reply', submit: 'Reply',
+      }));
     }
 
     // Inline edit composer — replaces the body when open. Locating the body
@@ -510,7 +536,10 @@
     if (c._editOpen) {
       var bodyEl = parts.card.querySelector('.comment-body');
       var draft = c._editDraft != null ? c._editDraft : (c.body || '');
-      var ec = buildLiveEditComposer(commentId, storagePath, draft);
+      var ec = buildTextForm('edit', {
+        commentId: commentId, pathname: storagePath, value: draft,
+        label: 'Edit comment', submit: 'Update Comment',
+      });
       if (bodyEl && bodyEl.parentNode) {
         bodyEl.parentNode.insertBefore(ec, bodyEl);
         bodyEl.style.display = 'none';
@@ -520,47 +549,6 @@
     }
 
     return parts.wrapper;
-  }
-
-  function buildLiveEditComposer(commentId, pathname, draft) {
-    var wrap = document.createElement('div');
-    wrap.className = 'hunkyard-live-edit-composer';
-    wrap.dataset.commentId = commentId || '';
-    wrap.dataset.pathname = pathname || '';
-
-    var ta = document.createElement('textarea');
-    ta.className = 'hunkyard-live-edit-textarea';
-    ta.rows = 3;
-    ta.placeholder = 'Edit comment… (Ctrl+Enter to submit, Escape to cancel)';
-    ta.value = draft || '';
-
-    var err = document.createElement('div');
-    err.className = 'hunkyard-live-edit-error';
-    err.hidden = true;
-
-    var actions = document.createElement('div');
-    actions.className = 'hunkyard-live-edit-actions';
-
-    var cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.className = 'btn btn-sm hunkyard-live-edit-cancel';
-    cancel.dataset.commentId = commentId || '';
-    cancel.textContent = 'Cancel';
-
-    var save = document.createElement('button');
-    save.type = 'button';
-    save.className = 'btn btn-sm btn-primary hunkyard-live-edit-save';
-    save.dataset.commentId = commentId || '';
-    save.dataset.pathname = pathname || '';
-    save.textContent = 'Update';
-
-    actions.appendChild(cancel);
-    actions.appendChild(save);
-
-    wrap.appendChild(ta);
-    wrap.appendChild(err);
-    wrap.appendChild(actions);
-    return wrap;
   }
 
   return {

@@ -236,15 +236,14 @@
     });
   }
 
-  // While the reviewer is picking an element, markers are dimmed and let the
-  // pointer through so the element underneath can be picked. Set inline so it
+  // While the reviewer is picking an element, markers let the pointer
+  // through so the element underneath can be picked. Set inline so it
   // holds before the marker stylesheet has loaded.
   function setMarkersPassThrough(markersById, on) {
     if (!markersById || !markersById.forEach) return;
     markersById.forEach(m => {
       if (!m || !m.el || !m.el.style) return;
       m.el.style.pointerEvents = on ? 'none' : 'auto';
-      m.el.style.opacity = on ? '0.45' : '';
     });
   }
 

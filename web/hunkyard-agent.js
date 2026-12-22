@@ -626,8 +626,6 @@
     el.style.cssText = [
       'position: fixed',
       'pointer-events: none',
-      'border: 2px solid #2d7ff9',
-      'background: rgba(45,127,249,0.08)',
       'z-index: 2147483600',
       'box-sizing: border-box',
       'transition: none',

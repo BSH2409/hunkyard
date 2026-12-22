@@ -182,6 +182,7 @@
         // the caret away; the open flags decide whether a composer shows.
         c._replyOpen ? '1' : '0',
         c._editOpen ? '1' : '0',
+        Object.keys(c._replyEdits || {}).join(','),
         anchorKey,
         (c.pin_screenshot && c.pin_screenshot.file) || '',
         (c.pin_captures || []).length,
@@ -590,7 +591,10 @@
         threadSearch = searchRow.firstElementChild;
         threadSearch.dataset.liveShortcut = 'search_live_threads';
         threadSearch.addEventListener('input', refreshPanel);
-        header.appendChild(searchRow);
+        var threadTools = document.createElement('div');
+        threadTools.className = 'hunkyard-live-thread-tools';
+        threadTools.appendChild(searchRow);
+        header.appendChild(threadTools);
 
         var filters = document.createElement('div');
         filters.className = 'hunkyard-live-thread-filters';
@@ -629,7 +633,7 @@
         nextUnreadButton.addEventListener('click', function () { openUnreadThread(nextUnreadThread); });
         var expandAll = document.getElementById('commentsPanelExpandAll');
         if (expandAll) listActions.appendChild(expandAll);
-        header.appendChild(listActions);
+        threadTools.appendChild(listActions);
 
         var sessionKey = state.session && state.session.session_key;
         if (sessionKey) {
