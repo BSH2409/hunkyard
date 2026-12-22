@@ -349,16 +349,12 @@ func TestLineStatsForRound_FileAddedAtRoundN(t *testing.T) {
 		Mode: "files",
 		RoundSnapshots: map[string]map[int]session.RoundSnapshot{
 			"new.md": {
-				2: {Content: "a\nb\nc\n"},
+				2: {Content: "a\nb\nc"},
 			},
 		},
 	}
-	adds, dels := lineStatsForRound(sess, 2)
-	if adds == 0 {
-		t.Errorf("file added at R2 should have non-zero adds, got %d/%d", adds, dels)
-	}
-	if dels != 0 {
-		t.Errorf("file added at R2 should have 0 dels, got %d", dels)
+	if adds, dels := lineStatsForRound(sess, 2); adds != 3 || dels != 0 {
+		t.Errorf("file added at R2 = +%d -%d, want +3 -0", adds, dels)
 	}
 }
 
