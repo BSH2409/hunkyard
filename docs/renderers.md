@@ -14,8 +14,8 @@ Hunkyard does not load renderer scripts from outside its embedded assets.
   no Mermaid fence or file never downloads it.
 - `.mermaid` and `.mmd` files (the
   [extensions recommended by Mermaid](https://mermaid.js.org/ecosystem/integrations-create.html#file-extension))
-  open with a **Diagram / Source** toggle. In files mode they open on
-  Diagram. In git mode they open on Source, which is the diff.
+  open with a **Source / Diagram** toggle. In files mode they open on
+  Diagram. In git mode the first button is **Diff** and they open on it.
 - In a Mermaid file, click a node, edge label or actor to comment on the line
   that defines it. A comment on a ` ```mermaid ` fence covers the whole fence:
   use the gutter. The gutter also comments on the whole file.
@@ -37,7 +37,7 @@ while the document is built (see `docs/markdown.md`).
 | Kind | Selected by | Where it shows |
 | --- | --- | --- |
 | `fence` | `langs`: info strings of a code fence (` ```mermaid `) | markdown documents (Document and Rendered views), comments shown in Document view (not comments on diff lines) |
-| `file` | `paths`: globs on the file path (`*.mmd`, `**/*.arazzo.yaml`) | a `<label> / Source` toggle in the file header |
+| `file` | `paths`: globs on the file path (`*.mmd`, `**/*.arazzo.yaml`) | a `Source / <label>` toggle in the file header (`Diff / <label>` in git mode) |
 
 File renderers apply only to files Hunkyard treats as code. A glob that matches
 markdown (`*.md`) is ignored: markdown keeps its Document / Diff toggle. A

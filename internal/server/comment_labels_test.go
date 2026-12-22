@@ -53,6 +53,25 @@ func TestCommentLabelsRoundTripToPublishedBatch(t *testing.T) {
 	}
 }
 
+func TestCommentLabelsOnLivePins(t *testing.T) {
+	s, sess := newTestServer(t)
+	pin := func(body string) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		s.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/file/comments?path=/cart", strings.NewReader(
+			`{"dom_anchor":{"pathname":"/cart","css_selector":"#pay","tag_chain":["BUTTON"]},`+body+`}`)))
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("pin: %d %s", rec.Code, rec.Body)
+		}
+	}
+	pin(`"body":"first","start_new_thread":true,"label":"nit"`)
+	pin(`"body":"second","label":"issue","blocking":true`)
+	comments := sess.GetComments("/cart")
+	if len(comments) != 2 || comments[0].Label != "nit" || comments[0].Blocking || comments[1].Label != "issue" || !comments[1].Blocking {
+		t.Fatalf("labelled pins not kept as their own threads: %+v", comments)
+	}
+}
+
 func TestClaimUnchangedReachesPublishedBatch(t *testing.T) {
 	s, sess := newTestServer(t)
 	c, ok := sess.AddComment("test.md", 1, 1, "", "Fix this", "", "")
