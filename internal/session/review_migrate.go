@@ -27,26 +27,14 @@ func EnsureReviewFolder(identity string) error {
 //     sidecar into <identity>/snapshots.json.
 //
 // No-op when there's nothing to migrate.
-// recoverInterruptedMigration finishes a folder migration that stopped after
-// moving review.json into its temp folder, which left the review only there.
-// It runs where an existing review is opened and found missing, not on the
-// save path of every new review. It reports whether it restored the folder.
-func recoverInterruptedMigration(identity string) bool {
-	tmp := identity + migrateTmpSuffix
-	if _, err := os.Stat(filepath.Join(tmp, "review.json")); err != nil {
-		return false
-	}
-	if err := os.Rename(tmp, identity); err != nil {
-		fmt.Fprintf(os.Stderr, "hunkyard: could not recover interrupted review migration at %s: %v\n", tmp, err)
-		return false
-	}
-	fmt.Fprintf(os.Stderr, "hunkyard: recovered interrupted review migration: %s\n", identity)
-	return true
-}
-
 func ensureReviewFolder(identity string) error {
 	info, err := os.Stat(identity)
-	if (err == nil && info.IsDir()) || (os.IsNotExist(err) && isMissing(identity+".json")) {
+	if err == nil && info.IsDir() {
+		return nil
+	}
+	// The old file goes through the temp folder on its way into place, so the
+	// temp folder is looked at last.
+	if os.IsNotExist(err) && isMissing(identity+".json") && isMissing(identity+migrateTmpSuffix) {
 		return nil
 	}
 	// A lock of its own: a caller may hold the review's lock already.
@@ -56,6 +44,20 @@ func ensureReviewFolder(identity string) error {
 	}
 	defer releaseReviewLock(lock)
 	return migrateToFolder(identity)
+}
+
+// recoverInterruptedMigration finishes a folder migration that stopped after
+// moving review.json into its temp folder, which left the review only there.
+// It runs where an existing review is opened and found missing, and reports
+// whether the review folder is in place now, which another process may have
+// finished meanwhile.
+func recoverInterruptedMigration(identity string) bool {
+	if !isMissing(filepath.Join(identity+migrateTmpSuffix, "review.json")) {
+		if err := ensureReviewFolder(identity); err != nil {
+			fmt.Fprintf(os.Stderr, "hunkyard: could not recover interrupted review migration of %s: %v\n", identity, err)
+		}
+	}
+	return isDir(identity)
 }
 
 func isMissing(path string) bool {
@@ -86,7 +88,7 @@ func migrateToFolder(identity string) error {
 	case err == nil && !info.IsDir():
 		return migrateFlatToFolder(legacy, identity)
 	case os.IsNotExist(err):
-		return nil
+		return finishMigration(identity)
 	default:
 		return fmt.Errorf("stat legacy review identity: %w", err)
 	}
@@ -151,10 +153,18 @@ func migrateFlatToFolder(flatPath, identity string) error {
 		}
 	}
 
+	return finishMigration(identity)
+}
+
+// finishMigration moves the temp folder into place if it holds the review.
+func finishMigration(identity string) error {
+	tmp := identity + migrateTmpSuffix
+	if isMissing(filepath.Join(tmp, "review.json")) {
+		return nil
+	}
 	if err := os.Rename(tmp, identity); err != nil {
 		return fmt.Errorf("finalizing folder migration: %w", err)
 	}
-
 	fmt.Fprintf(os.Stderr, "hunkyard: migrated review storage to folder format: %s\n", identity)
 	return nil
 }

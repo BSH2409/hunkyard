@@ -1,8 +1,6 @@
 package session
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -50,9 +48,13 @@ func lockReviewFolder(identity string) (*os.File, error) {
 	return f, nil
 }
 
+// acquireReviewLock locks a file beside the review folder, because a first
+// writer must hold the lock before that folder exists: creating it early would
+// make an empty review look stored and keep a legacy review from being
+// migrated into place.
 func acquireReviewLock(identity string) (*os.File, error) {
-	path, err := reviewLockPath(identity)
-	if err != nil {
+	path := identity + ".lock"
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
 	for {
@@ -71,32 +73,6 @@ func acquireReviewLock(identity string) (*os.File, error) {
 		// it, and a lock on a deleted file excludes nobody.
 		f.Close()
 	}
-}
-
-// reviewLockPath returns the lock file for identity. It lies outside the
-// review folder, because a first writer must hold the lock before that folder
-// exists: creating it early would make an empty review look stored and keep a
-// legacy review from being migrated into place.
-func reviewLockPath(identity string) (string, error) {
-	reviews, err := daemon.ReviewsDir()
-	if err != nil {
-		return "", err
-	}
-	locks := filepath.Join(filepath.Dir(reviews), "locks")
-	parent := filepath.Dir(identity)
-	for _, dir := range []string{locks, parent} {
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return "", err
-		}
-	}
-	if parent, err = filepath.EvalSymlinks(parent); err != nil {
-		return "", err
-	}
-	if parent, err = filepath.Abs(parent); err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256([]byte(filepath.Join(parent, filepath.Base(identity))))
-	return filepath.Join(locks, hex.EncodeToString(sum[:])[:12]+".lock"), nil
 }
 
 func isDir(path string) bool {

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 )
 
 // A crash between moving review.json into the temp folder and renaming that
@@ -85,5 +86,48 @@ func TestSimultaneousMigrationsKeepTheReview(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(identity, "review.json")); err != nil {
 			t.Fatalf("the review was lost: %v", err)
 		}
+	}
+}
+
+func TestAReviewBeingMigratedIsNotTakenForMissing(t *testing.T) {
+	for name, open := range map[string]func(string) error{
+		"write": ensureReviewFolder,
+		"read":  func(identity string) error { _, err := readHunkyardJSONFromDisk(identity); return err },
+	} {
+		t.Run(name, func(t *testing.T) {
+			identity := filepath.Join(t.TempDir(), "abcdefabcdef")
+			tmp := identity + migrateTmpSuffix
+			if err := os.Mkdir(tmp, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(tmp, "review.json"), []byte(`{"files":{}}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			migration, err := acquireReviewLock(tmp)
+			if err != nil {
+				t.Fatal(err)
+			}
+			finished := make(chan error, 1)
+			go func() { finished <- open(identity) }()
+			select {
+			case <-finished:
+				t.Error("the review was opened before its migration ended")
+				finished <- nil
+			case <-time.After(200 * time.Millisecond):
+			}
+			if err := os.WriteFile(filepath.Join(tmp, "snapshots.json"), []byte(`{}`), 0o600); err != nil {
+				t.Error("the folder moved before the snapshots were in it")
+			}
+			if err := finishMigration(identity); err != nil {
+				t.Error(err)
+			}
+			releaseReviewLock(migration)
+			if err := <-finished; err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(filepath.Join(identity, "snapshots.json")); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
 func TestReviewLockAdmitsOneWriterAtATime(t *testing.T) {
@@ -45,22 +47,45 @@ func TestReviewLockAdmitsOneWriterAtATime(t *testing.T) {
 	}
 }
 
+// lockWaits reports an error unless locking other waits for a holder of held.
+func lockWaits(t *testing.T, held, other string) {
+	t.Helper()
+	finished := make(chan error, 1)
+	if err := WithReviewLock(held, func() error {
+		go func() { finished <- WithReviewLock(other, func() error { return nil }) }()
+		select {
+		case <-finished:
+			t.Error("the second writer did not wait")
+			finished <- nil
+		case <-time.After(200 * time.Millisecond):
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-finished; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestReviewLockIsTheSameThroughASymlink(t *testing.T) {
 	real := t.TempDir()
 	link := filepath.Join(t.TempDir(), "link")
 	if err := os.Symlink(real, link); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
-	direct, err := reviewLockPath(filepath.Join(real, "review-key"))
-	if err != nil {
+	lockWaits(t, filepath.Join(real, "review-key"), filepath.Join(link, "review-key"))
+}
+
+func TestReviewLockNeedsNoHomeFolder(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "home")
+	if err := os.WriteFile(home, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	linked, err := reviewLockPath(filepath.Join(link, "review-key"))
-	if err != nil {
+	testutil.SetHome(t, home)
+	identity := filepath.Join(t.TempDir(), "out", "reviews", "review-key")
+	if err := WithReviewLock(identity, func() error { return nil }); err != nil {
 		t.Fatal(err)
-	}
-	if direct != linked {
-		t.Fatalf("lock paths differ: %s and %s", direct, linked)
 	}
 }
 
