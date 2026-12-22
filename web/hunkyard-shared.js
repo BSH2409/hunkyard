@@ -230,6 +230,14 @@
     if (dialog.modalOnCancel) dialog.modalOnCancel();
   }
 
+  // The system can also close a dialog on its own, as Android's Back does.
+  function onModalClosed(event) {
+    var dialog = event.currentTarget;
+    if (dialog.open || openModals.indexOf(dialog) < 0) return;
+    if (dialog.modalOnCancel) dialog.modalOnCancel();
+    if (openModals.indexOf(dialog) >= 0) dialog.showModal();
+  }
+
   function openModal(dialog, opts) {
     var o = opts || {};
     dialog.modalOnCancel = o.onCancel || null;
@@ -237,6 +245,7 @@
       dialog.modalOpener = o.opener || document.activeElement;
       if (!openModals.length) document.addEventListener('keydown', onModalKeydown, true);
       openModals.push(dialog);
+      dialog.addEventListener('close', onModalClosed);
       dialog.showModal();
       dialog.classList.add('active');
     }

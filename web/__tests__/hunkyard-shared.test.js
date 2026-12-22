@@ -1461,7 +1461,14 @@ function modalSandbox() {
   const context = { window: {}, document };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../hunkyard-shared.js'), 'utf8'), context);
   const pressEscape = () => listeners.forEach((fn) => fn({ key: 'Escape', preventDefault() {}, stopImmediatePropagation() {} }));
-  const dialog = () => ({ classList: { add() {}, remove() {} }, showModal() {}, close() {}, querySelector: () => null });
+  const dialog = () => Object.assign(new EventTarget(), {
+    open: false,
+    classList: { add() {}, remove() {} },
+    showModal() { this.open = true; },
+    close() { this.open = false; },
+    closeBySystem() { this.open = false; this.dispatchEvent(new Event('close')); },
+    querySelector: () => null,
+  });
   return { shared: context.window.hunkyard.shared, document, listeners, pressEscape, dialog };
 }
 
@@ -1481,6 +1488,22 @@ test('openModal: Escape runs onCancel of the topmost modal only, and closing ret
   shared.closeModal(first);
   assert.equal(focused, 2);
   assert.equal(listeners.length, 0);
+});
+
+test('openModal: a dialog the system closes is cancelled, or opens again when it cannot be', () => {
+  const { shared, listeners, dialog } = modalSandbox();
+  const review = dialog();
+  let cancelled = 0;
+  shared.openModal(review, { onCancel: () => { cancelled += 1; shared.closeModal(review); } });
+  review.closeBySystem();
+  assert.equal(cancelled, 1);
+  assert.equal(review.open, false);
+  assert.equal(listeners.length, 0);
+
+  const paused = dialog();
+  shared.openModal(paused);
+  paused.closeBySystem();
+  assert.equal(paused.open, true);
 });
 
 test('openModal: a modal without onCancel stays open on Escape', () => {
