@@ -3,7 +3,9 @@ package session
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -20,7 +22,33 @@ func WithReviewLock(identity string, fn func() error) error {
 		return fmt.Errorf("locking review: %w", err)
 	}
 	defer releaseReviewLock(lock)
+	inside, err := lockReviewFolder(identity)
+	if err != nil {
+		return fmt.Errorf("locking review folder: %w", err)
+	}
+	if inside != nil {
+		defer inside.Close()
+	}
 	return fn()
+}
+
+// lockReviewFolder locks review.lock inside an existing review folder, or
+// returns nil when there is no folder yet. A daemon started by an earlier
+// release takes only this lock, and keeps running through an update.
+func lockReviewFolder(identity string) (*os.File, error) {
+	folder := filepath.Dir(ReviewPathsFor(identity).Review)
+	f, err := os.OpenFile(filepath.Join(folder, "review.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := flockExclusive(f); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
 }
 
 func acquireReviewLock(identity string) (*os.File, error) {

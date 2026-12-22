@@ -15,25 +15,25 @@ import (
 // starts while the lock is held; it must wait and keep the marker.
 func writeWhileLocked(t *testing.T, hunkyardPath string, write func() error) {
 	t.Helper()
-	locked := make(chan struct{})
-	held := make(chan error, 1)
-	go func() {
-		held <- session.WithReviewLock(hunkyardPath, func() error {
-			close(locked)
-			cj, err := review.LoadHunkyardJSON(hunkyardPath)
-			if err != nil {
-				return err
-			}
-			time.Sleep(200 * time.Millisecond)
-			cj.Files["daemon-write.md"] = HunkyardJSONFile{Status: "added", Comments: []session.Comment{}}
-			return review.SaveHunkyardJSON(hunkyardPath, cj)
-		})
-	}()
-	<-locked
-	if err := write(); err != nil {
+	finished := make(chan error, 1)
+	err := session.WithReviewLock(hunkyardPath, func() error {
+		cj, err := review.LoadHunkyardJSON(hunkyardPath)
+		if err != nil {
+			return err
+		}
+		go func() { finished <- write() }()
+		select {
+		case <-finished:
+			t.Fatal("the write did not wait for the review lock")
+		case <-time.After(200 * time.Millisecond):
+		}
+		cj.Files["daemon-write.md"] = HunkyardJSONFile{Status: "added", Comments: []session.Comment{}}
+		return review.SaveHunkyardJSON(hunkyardPath, cj)
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := <-held; err != nil {
+	if err := <-finished; err != nil {
 		t.Fatal(err)
 	}
 	cj, err := review.LoadHunkyardJSON(hunkyardPath)

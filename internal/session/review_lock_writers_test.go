@@ -11,25 +11,27 @@ import (
 // holdReviewLockWhileWriting holds the review lock, as `hunkyard comment`
 // does, and adds a marker file before releasing it; write starts while the
 // lock is held and must keep the marker.
-func holdReviewLockWhileWriting(t *testing.T, hunkyardPath string, write func()) {
+func holdReviewLockWhileWriting(t *testing.T, hunkyardPath string, write func() error) {
 	t.Helper()
-	locked := make(chan struct{})
-	held := make(chan error, 1)
-	go func() {
-		held <- WithReviewLock(hunkyardPath, func() error {
-			close(locked)
-			cj, err := readHunkyardJSONFromDisk(hunkyardPath)
-			if err != nil {
-				return err
-			}
-			time.Sleep(200 * time.Millisecond)
-			cj.Files["cli-write.md"] = HunkyardJSONFile{Status: "added", Comments: []Comment{}}
-			return saveHunkyardJSONToDisk(hunkyardPath, cj)
-		})
-	}()
-	<-locked
-	write()
-	if err := <-held; err != nil {
+	finished := make(chan error, 1)
+	err := WithReviewLock(hunkyardPath, func() error {
+		cj, err := readHunkyardJSONFromDisk(hunkyardPath)
+		if err != nil {
+			return err
+		}
+		go func() { finished <- write() }()
+		select {
+		case <-finished:
+			t.Fatal("the write did not wait for the review lock")
+		case <-time.After(200 * time.Millisecond):
+		}
+		cj.Files["cli-write.md"] = HunkyardJSONFile{Status: "added", Comments: []Comment{}}
+		return saveHunkyardJSONToDisk(hunkyardPath, cj)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-finished; err != nil {
 		t.Fatal(err)
 	}
 	cj, err := readHunkyardJSONFromDisk(hunkyardPath)
@@ -54,8 +56,9 @@ func seedLockedReview(t *testing.T) string {
 
 func TestRenameRewriteWaitsForTheReviewLock(t *testing.T) {
 	hunkyardPath := seedLockedReview(t)
-	holdReviewLockWhileWriting(t, hunkyardPath, func() {
+	holdReviewLockWhileWriting(t, hunkyardPath, func() error {
 		rewriteReviewJSONRenames(hunkyardPath, []pathRename{{from: "old.go", to: "new.go"}})
+		return nil
 	})
 	cj, _ := readHunkyardJSONFromDisk(hunkyardPath)
 	if _, ok := cj.Files["new.go"]; !ok {
@@ -66,11 +69,7 @@ func TestRenameRewriteWaitsForTheReviewLock(t *testing.T) {
 func TestPersistActiveDiffScopeWaitsForTheReviewLock(t *testing.T) {
 	hunkyardPath := seedLockedReview(t)
 	s := &Session{ReviewDir: hunkyardPath}
-	holdReviewLockWhileWriting(t, hunkyardPath, func() {
-		if err := s.persistActiveDiffScope("layer"); err != nil {
-			t.Error(err)
-		}
-	})
+	holdReviewLockWhileWriting(t, hunkyardPath, func() error { return s.persistActiveDiffScope("layer") })
 	if cj, _ := readHunkyardJSONFromDisk(hunkyardPath); cj.ActiveDiffScope != "layer" {
 		t.Fatalf("active diff scope lost: %q", cj.ActiveDiffScope)
 	}

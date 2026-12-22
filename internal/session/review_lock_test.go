@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestReviewLockAdmitsOneWriterAtATime(t *testing.T) {
@@ -60,5 +61,30 @@ func TestReviewLockIsTheSameThroughASymlink(t *testing.T) {
 	}
 	if direct != linked {
 		t.Fatalf("lock paths differ: %s and %s", direct, linked)
+	}
+}
+
+func TestReviewLockWaitsForADaemonOfAnEarlierRelease(t *testing.T) {
+	identity := filepath.Join(t.TempDir(), "review-key")
+	if err := os.Mkdir(identity, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	daemonLock, err := os.OpenFile(filepath.Join(identity, "review.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := flockExclusive(daemonLock); err != nil {
+		t.Fatal(err)
+	}
+	finished := make(chan error, 1)
+	go func() { finished <- WithReviewLock(identity, func() error { return nil }) }()
+	select {
+	case <-finished:
+		t.Fatal("the write did not wait for the lock inside the review folder")
+	case <-time.After(200 * time.Millisecond):
+	}
+	daemonLock.Close()
+	if err := <-finished; err != nil {
+		t.Fatal(err)
 	}
 }
