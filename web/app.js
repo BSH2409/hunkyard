@@ -3009,8 +3009,14 @@
     return target;
   }
 
-  function clearKeyboardFocusTarget() {
+  // Clears every record of the focus: rebuildNavList restores it from any one
+  // that is left.
+  function clearKeyboardFocus() {
+    clearPierreFocus();
     keyboardFocusTarget = null;
+    focusedBlockIndex = null;
+    focusedFilePath = null;
+    focusedElement = null;
   }
 
   function getKeyboardFocusTarget() {
@@ -9488,16 +9494,9 @@
           pierreVisualAnchor = null;
           document.body.classList.remove('visual-mode');
           showPierreFocus();
-        } else if (pierreFocus) {
-          clearPierreFocus();
+        } else if (pierreFocus || focusedElement) {
+          clearKeyboardFocus();
           document.body.classList.remove('visual-mode');
-          clearKeyboardFocusTarget();
-        } else if (focusedElement) {
-          document.querySelectorAll('.kb-nav.focused').forEach(function(el) { el.classList.remove('focused'); });
-          focusedBlockIndex = null;
-          focusedFilePath = null;
-          focusedElement = null;
-          clearKeyboardFocusTarget();
         }
         break;
       }
