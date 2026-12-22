@@ -2665,7 +2665,7 @@ func (s *Session) loadHunkyardJSONLocked() {
 	identityOnEntry := s.ReviewDir != "" || s.OutputDir != ""
 
 	// MIGRATION-REMOVAL: trigger v3->v4 folder migration on read.
-	if err := ensureReviewFolder(identity); err != nil {
+	if err := openReviewFolder(identity); err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: review folder migration: %v\n", err)
 	}
 

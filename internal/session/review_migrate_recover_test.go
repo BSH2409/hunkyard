@@ -1,6 +1,7 @@
 package session
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -91,8 +92,14 @@ func TestSimultaneousMigrationsKeepTheReview(t *testing.T) {
 
 func TestAReviewBeingMigratedIsNotTakenForMissing(t *testing.T) {
 	for name, open := range map[string]func(string) error{
-		"write": ensureReviewFolder,
-		"read":  func(identity string) error { _, err := readHunkyardJSONFromDisk(identity); return err },
+		"write": openReviewFolder,
+		"read": func(identity string) error {
+			cj, err := readHunkyardJSONFromDisk(identity)
+			if err == nil && cj.Branch != "feature" {
+				err = fmt.Errorf("read %+v, want the migrated review", cj)
+			}
+			return err
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			identity := filepath.Join(t.TempDir(), "abcdefabcdef")
@@ -100,7 +107,7 @@ func TestAReviewBeingMigratedIsNotTakenForMissing(t *testing.T) {
 			if err := os.Mkdir(tmp, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(filepath.Join(tmp, "review.json"), []byte(`{"files":{}}`), 0o600); err != nil {
+			if err := os.WriteFile(filepath.Join(tmp, "review.json"), []byte(`{"branch":"feature","files":{}}`), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			migration, err := acquireReviewLock(tmp)

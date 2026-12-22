@@ -8,7 +8,7 @@ import (
 
 // EnsureReviewFolder migrates legacy flat review files into the v4 folder layout.
 func EnsureReviewFolder(identity string) error {
-	return ensureReviewFolder(identity)
+	return openReviewFolder(identity)
 }
 
 // MIGRATION-REMOVAL: TODO remove this function and its call from LoadHunkyardJSON
@@ -27,16 +27,29 @@ func EnsureReviewFolder(identity string) error {
 //     sidecar into <identity>/snapshots.json.
 //
 // No-op when there's nothing to migrate.
+//
+// It does not look for a migration underway: whoever saves a review has opened
+// it first, with openReviewFolder.
 func ensureReviewFolder(identity string) error {
 	info, err := os.Stat(identity)
-	if err == nil && info.IsDir() {
+	if (err == nil && info.IsDir()) || (os.IsNotExist(err) && isMissing(identity+".json")) {
 		return nil
 	}
+	return migrateUnderLock(identity)
+}
+
+// openReviewFolder is ensureReviewFolder for opening a review. It also waits
+// for a migration underway in another process and finishes an interrupted one.
+func openReviewFolder(identity string) error {
 	// The old file goes through the temp folder on its way into place, so the
 	// temp folder is looked at last.
-	if os.IsNotExist(err) && isMissing(identity+".json") && isMissing(identity+migrateTmpSuffix) {
+	if isDir(identity) || isMissing(identity) && isMissing(identity+".json") && isMissing(identity+migrateTmpSuffix) {
 		return nil
 	}
+	return migrateUnderLock(identity)
+}
+
+func migrateUnderLock(identity string) error {
 	// A lock of its own: a caller may hold the review's lock already.
 	lock, err := acquireReviewLock(identity + migrateTmpSuffix)
 	if err != nil {
@@ -53,7 +66,7 @@ func ensureReviewFolder(identity string) error {
 // finished meanwhile.
 func recoverInterruptedMigration(identity string) bool {
 	if !isMissing(filepath.Join(identity+migrateTmpSuffix, "review.json")) {
-		if err := ensureReviewFolder(identity); err != nil {
+		if err := openReviewFolder(identity); err != nil {
 			fmt.Fprintf(os.Stderr, "hunkyard: could not recover interrupted review migration of %s: %v\n", identity, err)
 		}
 	}

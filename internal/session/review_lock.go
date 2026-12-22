@@ -34,11 +34,11 @@ func WithReviewLock(identity string, fn func() error) error {
 // and keeps running through an update.
 func lockReviewFolder(identity string) (*os.File, error) {
 	folder := filepath.Dir(ReviewPathsFor(identity).Review)
-	if !isDir(folder) {
-		return nil, nil
-	}
 	f, err := os.OpenFile(filepath.Join(folder, "review.lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
+		if !isDir(folder) {
+			return nil, nil
+		}
 		return nil, err
 	}
 	if err := flockExclusive(f); err != nil {
@@ -54,11 +54,14 @@ func lockReviewFolder(identity string) (*os.File, error) {
 // migrated into place.
 func acquireReviewLock(identity string) (*os.File, error) {
 	path := identity + ".lock"
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, err
-	}
 	for {
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+		if os.IsNotExist(err) {
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				return nil, err
+			}
+			f, err = os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+		}
 		if err != nil {
 			return nil, err
 		}
