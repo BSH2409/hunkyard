@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/json"
 	"net/http"
+	"path/filepath"
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/daemon"
@@ -68,6 +69,42 @@ func probeDaemonFocusReal() *Focus {
 }
 
 func fetchSessionFocus(client *http.Client, host string, port int) *Focus {
+	running := fetchRunningReview(client, host, port)
+	if running == nil {
+		return nil
+	}
+	return running.Focus
+}
+
+// RunningReview is what a daemon reports about the review it serves.
+type RunningReview struct {
+	Focus   *Focus `json:"focus"`
+	Branch  string `json:"branch"`
+	BaseRef string `json:"base_ref"`
+	Round   int    `json:"review_round"`
+	Root    string `json:"cwd"`
+	// CWD is the folder the daemon was started in.
+	CWD string `json:"-"`
+}
+
+// FindRunningReview asks the daemon that stores its review at identity, or
+// returns nil when none answers.
+func FindRunningReview(identity string) *RunningReview {
+	sessions, _ := daemon.ListAllSessions()
+	for _, entry := range sessions {
+		if filepath.Clean(entry.ReviewPath) != filepath.Clean(identity) {
+			continue
+		}
+		running := fetchRunningReview(&http.Client{Timeout: 2 * time.Second}, entry.Host, entry.Port)
+		if running != nil {
+			running.CWD = entry.CWD
+		}
+		return running
+	}
+	return nil
+}
+
+func fetchRunningReview(client *http.Client, host string, port int) *RunningReview {
 	base := (daemon.SessionEntry{Host: host, Port: port}).ConnURL()
 	resp, err := client.Get(base + "/api/session")
 	if err != nil {
@@ -77,13 +114,11 @@ func fetchSessionFocus(client *http.Client, host string, port int) *Focus {
 	if resp.StatusCode != http.StatusOK {
 		return nil
 	}
-	var info struct {
-		Focus *Focus `json:"focus"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
+	var running RunningReview
+	if err := json.NewDecoder(resp.Body).Decode(&running); err != nil {
 		return nil
 	}
-	return info.Focus
+	return &running
 }
 
 // ResolvePullScope reconstructs the active change-request layer for imported

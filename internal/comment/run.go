@@ -347,7 +347,7 @@ func looksLikeLineSpec(s string) bool {
 }
 
 func fileExistsOnDiskOrReview(path, hunkyardPath string) bool {
-	cj, err := review.LoadHunkyardJSON(hunkyardPath)
+	cj, err := openReview(hunkyardPath)
 	if err != nil {
 		cj = session.HunkyardJSON{}
 	}
