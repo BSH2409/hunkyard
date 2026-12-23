@@ -110,14 +110,15 @@ func (s *Store) recoverCompaction(payload map[string]any, session, repo string) 
 	if err != nil || current == nil {
 		return nil
 	}
-	core := selectCore(s.reachableRules(current.Rules.rules, textField(payload["cwd"])), repo)
+	rules := s.reachableRules(current.Rules.rules, textField(payload["cwd"]))
+	core := selectCore(rules, repo)
 	var restored []rule
 	_ = s.updateSession(session, func(state *sessionState) {
 		if !compactionStartsEpoch(compactedAt, state.EpochStartedAt) {
 			return
 		}
 		state.startEpoch(compactedAt)
-		kept := workingSet(current.Rules.rules, *state, repo)
+		kept := workingSet(rules, *state, repo)
 		state.noteExposures(core.rules, "core")
 		state.noteExposures(kept, "working_set")
 		restored = append(slices.Clone(core.rules), kept...)
@@ -126,10 +127,10 @@ func (s *Store) recoverCompaction(payload map[string]any, session, repo string) 
 }
 
 // restoredSelection puts the rules restored after a compaction in front of
-// what the prompt selected. Restored rules are not announced again.
+// what the prompt selected.
 func restoredSelection(restored []rule, selected Selection) Selection {
 	combined := prependedSelection(restored, "restored after a compaction", selected)
-	combined.rules = selected.rules
+	combined.rules, combined.restored = selected.rules, restored
 	return combined
 }
 

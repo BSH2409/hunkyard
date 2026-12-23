@@ -33,6 +33,7 @@ type deliveryUsage struct {
 	Events          int `json:"events"`
 	WithRules       int `json:"with_rules"`
 	Rules           int `json:"rules"`
+	RestoredRules   int `json:"restored_rules"`
 	EstimatedTokens int `json:"estimated_tokens"`
 	WithOmissions   int `json:"with_omissions"`
 	OmittedRules    int `json:"omitted_rules"`
@@ -127,6 +128,7 @@ func (s *UsageSummary) addEvent(line []byte) {
 		Rules      int              `json:"rules"`
 		Tokens     int              `json:"tokens"`
 		Omitted    int              `json:"omitted"`
+		Restored   int              `json:"restored"`
 		Session    string           `json:"session"`
 		Scope      string           `json:"pack_read_scope"`
 		Topic      string           `json:"pack_topic"`
@@ -171,6 +173,7 @@ func (s *UsageSummary) addEvent(line []byte) {
 	}
 	delivery.Events++
 	delivery.Rules += event.Rules
+	delivery.RestoredRules += event.Restored
 	delivery.EstimatedTokens += event.Tokens
 	delivery.OmittedRules += event.Omitted
 	if event.Rules > 0 {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -85,6 +86,35 @@ func TestWordingTrialRewordsPackRulesForTheRewordedArmOnly(t *testing.T) {
 	}
 	if command := (&Store{config: s.config}).packShowCommand("NAME"); strings.Contains(command, "--session") {
 		t.Fatalf("show command without a session = %q", command)
+	}
+}
+
+func TestWordingTrialRestoresARuleOnceInItsArmsWording(t *testing.T) {
+	s := trialStore(t)
+	t.Setenv("HUNKYARD_PREFERENCES_DELIVERY", deliveryRanked)
+	for arm, session := range trialSessions(t, s) {
+		transcript := filepath.Join(s.config.Root, "transcripts", session+".jsonl")
+		if err := os.MkdirAll(filepath.Dir(transcript), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		want, other := trialOriginal, trialReworded
+		if arm == wordingArmReworded {
+			want, other = other, want
+		}
+		cwd := t.TempDir()
+		for _, lines := range []string{"", fmt.Sprintf(strings.ReplaceAll(compactSummaryLine, `"s1"`, `"`+session+`"`), "2026-08-19T13:00:00Z")} {
+			if err := os.WriteFile(transcript, []byte(lines), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			response := hookResponse(t, s, "PreToolUse", map[string]any{"session_id": session, "cwd": cwd, "transcript_path": transcript, "tool_name": "Edit", "tool_input": map[string]any{"file_path": "/repo/a.go", "new_string": "func main() {}"}})
+			sent := textField(record(response["hookSpecificOutput"])["additionalContext"])
+			if strings.Count(sent, want) != 1 || strings.Contains(sent, other) {
+				t.Errorf("%s arm, compacted %v: sent %q", arm, lines != "", sent)
+			}
+		}
+		if state := s.loadSession(session); state.Epoch != 1 {
+			t.Errorf("%s arm: the compaction was not noticed", arm)
+		}
 	}
 }
 

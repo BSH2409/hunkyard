@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -321,6 +323,72 @@ func TestRankedPromptAfterTranscriptCompactionKeepsWorkingSet(t *testing.T) {
 	for _, want := range []string{"naming-analyzer", "database columns", "log levels"} {
 		if strings.Count(recovered, want) != 1 {
 			t.Fatalf("want core, working set and the new rule once each, missing or repeated %q: %q", want, recovered)
+		}
+	}
+}
+
+func TestDeliveryTelemetryCountsRulesRestoredAfterACompaction(t *testing.T) {
+	migration := map[string]any{"prompt": "now design the database migration for this table"}
+	for _, tc := range []struct {
+		name            string
+		event           string
+		fields          map[string]any
+		rules, restored float64
+	}{
+		{"a prompt that restores rules only", "UserPromptSubmit", map[string]any{"prompt": "continue"}, 2, 2},
+		{"a prompt that also selects a rule", "UserPromptSubmit", map[string]any{"prompt": rubyPrompt}, 3, 2},
+		{"an edit that restores rules only", "PreToolUse", map[string]any{"tool_name": "Edit", "tool_input": map[string]any{"file_path": "/repo/notes.txt"}}, 2, 2},
+		{"an edit that also selects a rule", "PreToolUse", map[string]any{"tool_name": "Edit", "tool_input": map[string]any{"file_path": "/repo/app/models/user.rb"}}, 3, 2},
+		{"an edit that names no file", "PreToolUse", map[string]any{"tool_name": "Edit", "tool_input": map[string]any{}}, 2, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			read := telemetryOn(t)
+			_, write, run := transcriptSession(t)
+			run("SessionStart", map[string]any{"source": "startup"})
+			run("UserPromptSubmit", maps.Clone(migration))
+			write(fmt.Sprintf(compactSummaryLine, "2026-08-19T13:00:00Z"))
+			before := len(read())
+			sent := run(tc.event, tc.fields)
+			d := onlyEvent(t, read()[before:], "delivery")
+			layers := 0.0
+			for _, n := range d["by_layer"].(map[string]any) {
+				layers += n.(float64)
+			}
+			if d["rules"] != tc.rules || d["restored"] != tc.restored || layers != tc.rules {
+				t.Fatalf("delivery counts %v rules, %v restored, %v by layer; want %v and %v for %q", d["rules"], d["restored"], layers, tc.rules, tc.restored, sent)
+			}
+			if tokens, whole := d["tokens"].(float64), float64(estimatedTokens(sent)); math.Abs(tokens-whole) > 2 {
+				t.Fatalf("delivery counts %v tokens of about %v sent", tokens, whole)
+			}
+		})
+	}
+}
+
+func TestRestoredWorkingSetFollowsPackReach(t *testing.T) {
+	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", "push")
+	s, write, run := transcriptSession(t)
+	dir := t.TempDir()
+	writeHeaderedPack(t, s, dir, "database", map[string]string{
+		"queries": "---\nsurface: database\ntier: prompt\n---\n- [bound-values] Pass input-derived SQL values as bound parameters in a database query.\n",
+	})
+	if _, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		compactedAt string
+		reach       []packReach
+		restored    bool
+	}{
+		{"2026-08-19T13:00:00Z", nil, true},
+		{"2026-08-19T14:00:00Z", []packReach{{PathPrefix: t.TempDir()}}, false},
+	} {
+		if _, err := s.setPackReach("shared-database", tc.reach); err != nil {
+			t.Fatal(err)
+		}
+		run("UserPromptSubmit", map[string]any{"prompt": "now write the database query for this table"})
+		write(fmt.Sprintf(compactSummaryLine, tc.compactedAt))
+		if sent := run("UserPromptSubmit", map[string]any{"prompt": "continue"}); strings.Contains(sent, "bound parameters") != tc.restored {
+			t.Fatalf("reach %v: restored the pack's rule %v, want %v: %q", tc.reach, !tc.restored, tc.restored, sent)
 		}
 	}
 }

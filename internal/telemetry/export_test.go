@@ -190,7 +190,7 @@ func TestUsageSummarySeparatesReadsFromDelivery(t *testing.T) {
 	fixedClock(t, "2026-12-05")
 	writeGzDay(t, "events-2026-11-20.jsonl.gz", "{\"kind\":\"hook\"}\n")
 	writeDay(t, "events-2026-12-05.jsonl", `{"kind":"delivery","trigger":"prompt","rules":0,"tokens":0}
-{"kind":"delivery","trigger":"edit","rules":3,"tokens":50,"omitted":8,"by_pack":{"shared-testing":{"rules":3,"tokens":40}}}
+{"kind":"delivery","trigger":"edit","rules":3,"restored":2,"tokens":50,"omitted":8,"by_pack":{"shared-testing":{"rules":3,"tokens":40}}}
 {"kind":"delivery","trigger":"pack_show","rules":2,"tokens":35,"by_pack":{"shared-testing":{"rules":2,"tokens":30}}}
 {"kind":"delivery","trigger":"pack_show","rules":2,"tokens":35,"session":"012345abcdef","pack_read_scope":"topic","pack_topic":"test-strategy","by_pack":{"shared-testing":{"rules":2,"tokens":30}}}
 {"kind":"pack_hint","packs":{"shared-testing":1}}
@@ -217,7 +217,7 @@ bad json
 	if got := summary.Delivery["prompt"]; got.Events != 1 || got.WithRules != 0 {
 		t.Fatalf("empty prompt: %+v", got)
 	}
-	if got := summary.Delivery["edit"]; got.WithOmissions != 1 || got.OmittedRules != 8 || got.EstimatedTokens != 50 {
+	if got := summary.Delivery["edit"]; got.WithOmissions != 1 || got.OmittedRules != 8 || got.Rules != 3 || got.RestoredRules != 2 || got.EstimatedTokens != 50 {
 		t.Fatalf("edit delivery: %+v", got)
 	}
 	if got := summary.Packs["shared-testing"]; got.Suggested != 1 || got.Deliveries != 3 || got.Rules != 7 || got.EstimatedTokens != 100 ||

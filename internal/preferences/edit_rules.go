@@ -106,10 +106,11 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 	s.joinWordingTrial(textField(payload["session_id"]))
 	ranked := s.deliveryMode() == deliveryRanked
 	restored := ""
-	var recovered []rule
+	var delivery Selection
 	if ranked && textField(payload["agent_id"]) == "" {
-		if recovered = s.recoverCompaction(payload, session, repo); len(recovered) > 0 {
-			restored = selectionText(recovered)
+		if delivery.restored = s.recoverCompaction(payload, session, repo); len(delivery.restored) > 0 {
+			restored = selectionText(delivery.restored)
+			delivery.EstimatedTokens = estimatedTokens(restored)
 			if index := s.packIndex(repo, cwd); index != "" {
 				restored += "\n" + index
 			}
@@ -117,6 +118,9 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 	}
 	paths := editedPaths(textField(payload["tool_name"]), record(payload["tool_input"]))
 	if len(paths) == 0 {
+		if len(delivery.restored) > 0 {
+			s.recordDelivery("edit", delivery, s.deliveryMode())
+		}
 		return editContextOutput(restored, ""), ""
 	}
 	surfaces := pathSurfacesFor(paths, cwd)
@@ -198,8 +202,8 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 		editArms := slices.Contains(shadowModes, packShadowEdit) || slices.Contains(shadowModes, packShadowVectorEdit)
 		if editArms && slices.Contains(shadowModes, packShadowIntentModel) {
 			picks[ruleJudgeLiveArm] = idsOf(selected)
-			if len(recovered) > 0 {
-				picks[ruleJudgeRestored] = idsOf(recovered)
+			if len(delivery.restored) > 0 {
+				picks[ruleJudgeRestored] = idsOf(delivery.restored)
 			}
 			if slices.ContainsFunc(slices.Collect(maps.Values(picks)), func(ids []string) bool { return len(ids) > 0 }) {
 				s.logShadowEdit(repo, session, files, sample.Text, picks)
@@ -231,7 +235,7 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 		})
 	}
 	if len(selected) == 0 {
-		s.recordDelivery("edit", Selection{}, s.deliveryMode())
+		s.recordDelivery("edit", delivery, s.deliveryMode())
 		return editContextOutput(restored, ""), ""
 	}
 	var text strings.Builder
@@ -242,7 +246,9 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 	if waiting := len(candidates) - len(selected); waiting > 0 {
 		fmt.Fprintf(&text, "%d more preferences for these files load with the next edits.\n", waiting)
 	}
-	s.recordDelivery("edit", Selection{rules: selected, OmittedCount: len(candidates) - len(selected), EstimatedTokens: estimatedTokens(text.String())}, s.deliveryMode())
+	delivery.rules, delivery.OmittedCount = selected, len(candidates)-len(selected)
+	delivery.EstimatedTokens += estimatedTokens(text.String())
+	s.recordDelivery("edit", delivery, s.deliveryMode())
 	return editContextOutput(restored, text.String()), s.announcePacks(selected, session+strings.Join(paths, ","))
 }
 

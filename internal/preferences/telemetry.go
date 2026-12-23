@@ -111,7 +111,7 @@ func (s *Store) recordDelivery(trigger string, sel Selection, mode string) {
 		return
 	}
 	var sources map[string]string
-	for _, r := range sel.rules {
+	for _, r := range sel.delivered() {
 		if r["origin"] == "team_pack" {
 			sources = map[string]string{}
 			for name, entry := range s.loadPackRegistry().Packs {
@@ -155,7 +155,8 @@ func deliveryFields(trigger string, sel Selection, mode string, sources map[stri
 	byLayer := map[string]int{}
 	packs := map[string]*packTotal{}
 	sum := 0
-	for _, r := range sel.rules {
+	delivered := sel.delivered()
+	for _, r := range delivered {
 		tokens := estimatedTokens(personaBullet(r))
 		sum += tokens
 		byLayer[selectionLayers[selectionGroup(r)]]++
@@ -189,7 +190,7 @@ func deliveryFields(trigger string, sel Selection, mode string, sources map[stri
 	if tokens == 0 {
 		tokens = sum
 	}
-	return map[string]any{"trigger": trigger, "rules": len(sel.rules), "tokens": tokens, "by_layer": byLayer, "by_pack": byPack, "omitted": sel.OmittedCount, "mode": mode}
+	return map[string]any{"trigger": trigger, "rules": len(delivered), "restored": len(sel.restored), "tokens": tokens, "by_layer": byLayer, "by_pack": byPack, "omitted": sel.OmittedCount, "mode": mode}
 }
 
 // recordCapture reports what a capture did. Only the result's action enum and
