@@ -207,14 +207,15 @@ func displacedPackRules(rules []rule, directives map[string]bool) map[string]boo
 	return displaced
 }
 
-// overruledPackRules are the pack rules in scope that a personal rule
-// conflicts with or supersedes. A pack rule that only repeats a personal
-// one is not among them: that personal rule may not match the prompt.
-func overruledPackRules(rules []rule, repo string) map[string]bool {
+// withoutOverruled leaves out the pack rules in scope that a personal rule
+// conflicts with or supersedes. It keeps a pack rule that only repeats a
+// personal one: that personal rule may not match the prompt.
+func withoutOverruled(rules []rule, repo string) []rule {
 	inPlay := slices.DeleteFunc(slices.Clone(rules), func(r rule) bool {
 		return !inScope(r, repo) || r["status"] != "active" && r["status"] != "core"
 	})
-	return displacedPackRules(inPlay, nil)
+	overruled := displacedPackRules(inPlay, nil)
+	return slices.DeleteFunc(slices.Clone(rules), func(r rule) bool { return overruled[textField(r["id"])] })
 }
 
 //nolint:gocyclo // Selection preserves the exact six-group precedence and omission order.
@@ -366,7 +367,7 @@ func (s *Store) SelectPersona(prompt, cwd, repoKey string) (Selection, error) {
 	}
 	rules := []rule{}
 	if current != nil {
-		rules = s.reachableRules(current.Rules.rules, cwd)
+		rules = s.deliverableRules(current.Rules.rules, cwd, repoKey)
 	}
 	placed := s.loadPackRegistry().placements()
 	return selectPersona(promptRules(rules, placed, packPromptDelivery()), prompt, repoKey, selectionOptions{placed: placed, repoLanguages: repositoryLanguages(cwd)}), nil

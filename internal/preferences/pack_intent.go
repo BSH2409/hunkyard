@@ -93,7 +93,6 @@ var requestTypeRules = map[string][]packRuleKey{
 
 func requestTypeSelection(rules []rule, kind, repo string) []rule {
 	var picked []rule
-	overruled := overruledPackRules(rules, repo)
 	for _, want := range requestTypeRules[kind] {
 		index := slices.IndexFunc(rules, func(r rule) bool {
 			return r["origin"] == "team_pack" && textField(r["pack"]) == want.pack && textField(r["pack_key"]) == want.key
@@ -102,7 +101,7 @@ func requestTypeSelection(rules []rule, kind, repo string) []rule {
 			continue
 		}
 		r := rules[index]
-		if !inScope(r, repo) || r["status"] != "active" && r["status"] != "core" || isCoreRule(r) || overruled[textField(r["id"])] {
+		if !inScope(r, repo) || r["status"] != "active" && r["status"] != "core" || isCoreRule(r) {
 			continue
 		}
 		picked = append(picked, r)
@@ -125,7 +124,7 @@ func (s *Store) pickByRequestType(arm, repo, cwd, prompt, reply string, rules []
 		if err != nil || current == nil {
 			return requestTypePick{}
 		}
-		rules = s.reachableRules(current.Rules.rules, cwd)
+		rules = s.deliverableRules(current.Rules.rules, cwd, repo)
 	}
 	pick := requestTypePick{}
 	pick.kind, pick.source = classifyRequest(prompt, reply)

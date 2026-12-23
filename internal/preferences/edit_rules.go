@@ -144,7 +144,7 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 	}
 	var candidates []rule
 	var heldPackRules []string
-	for _, r := range s.reachableRules(current.Rules.rules, cwd) {
+	for _, r := range s.deliverableRules(current.Rules.rules, cwd, repo) {
 		scope := record(r["scope"])
 		inScope := scope["kind"] == "global" || scope["kind"] == "repository" && scope["repo_key"] == repo
 		active := r["status"] == "active" || r["status"] == "core"
@@ -192,7 +192,7 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 			}
 		}
 		if slices.Contains(shadowModes, packShadowVectorEdit) {
-			picks[packShadowVectorEdit] = s.recordVectorEditShadow(s.reachableRules(current.Rules.rules, cwd), selected, placed, files, surfaces, cwd, repo, language, files[0].name+"\n"+code, func(r rule) bool {
+			picks[packShadowVectorEdit] = s.recordVectorEditShadow(s.deliverableRules(current.Rules.rules, cwd, repo), selected, placed, files, surfaces, cwd, repo, language, files[0].name+"\n"+code, func(r rule) bool {
 				if ranked {
 					return state.isPresent(r)
 				}

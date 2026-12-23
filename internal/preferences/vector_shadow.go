@@ -94,9 +94,8 @@ func rankByVector(rules []rule, ruleVecs map[string][]float32, query []float32) 
 // Core rules are left out: they already load at session start.
 func vectorPool(rules []rule, placed map[string]packPlacement, repo string, languages []string) []rule {
 	var pool []rule
-	overruled := overruledPackRules(rules, repo)
 	for _, r := range rules {
-		if !inScope(r, repo) || r["status"] != "active" && r["status"] != "core" || isCoreRule(r) || !matchesLanguage(r, languages) || overruled[textField(r["id"])] {
+		if !inScope(r, repo) || r["status"] != "active" && r["status"] != "core" || isCoreRule(r) || !matchesLanguage(r, languages) {
 			continue
 		}
 		if placed[textField(r["id"])].file.Tier == packTierEdit {

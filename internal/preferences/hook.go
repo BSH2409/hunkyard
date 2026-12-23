@@ -133,7 +133,7 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 	}
 	var rules []rule
 	if current != nil {
-		rules = s.reachableRules(current.Rules.rules, cwd)
+		rules = s.deliverableRules(current.Rules.rules, cwd, repo)
 	}
 	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
 	s.startAutoJobsIfDue(current, global)
@@ -393,7 +393,7 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		shadowRules := rules
 		if shadowRules == nil {
 			if current, err := s.loadCurrent(); err == nil && current != nil {
-				shadowRules = s.reachableRules(current.Rules.rules, cwd)
+				shadowRules = s.deliverableRules(current.Rules.rules, cwd, repo)
 			}
 			options.placed = s.loadPackRegistry().placements()
 		}
@@ -806,7 +806,7 @@ func (s *Store) promptPick(query, repo, cwd string, options selectionOptions) ([
 	if options.packMode == "" {
 		options.packMode = packPromptDelivery()
 	}
-	rules := s.reachableRules(current.Rules.rules, cwd)
+	rules := s.deliverableRules(current.Rules.rules, cwd, repo)
 	return rules, selectPersona(promptRules(rules, options.placed, options.packMode), query, repo, options), nil
 }
 

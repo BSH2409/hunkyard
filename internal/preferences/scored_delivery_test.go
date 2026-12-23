@@ -302,17 +302,7 @@ func TestPromptDeliveriesLeaveOutOverruledPackRules(t *testing.T) {
 				s, model := scoredStore(t)
 				pack, mine := textField(storedRule(t, s, tc.overruled)["id"]), textField(storedRule(t, s, scoredProven)["id"])
 				if settled {
-					if _, err := s.curate("resolved", func(c *catalog, _ *generation) (string, []string, error) {
-						a, _ := c.knownRule(mine)
-						b, _ := c.knownRule(pack)
-						a["conflicts_with"], b["conflicts_with"] = []string{pack}, []string{mine}
-						return mine, nil, nil
-					}); err != nil {
-						t.Fatal(err)
-					}
-					if _, err := s.ResolveConflict(mine); err != nil {
-						t.Fatal(err)
-					}
+					settleAgainstPack(t, s, mine, pack)
 				}
 				writeRerankModel(t, s, model)
 				if sent := promptContextIn(t, s, "s1", t.TempDir(), tc.prompt); strings.Contains(sent, tc.overruled) == settled {

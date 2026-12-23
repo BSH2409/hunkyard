@@ -110,7 +110,7 @@ func (s *Store) recoverCompaction(payload map[string]any, session, repo string) 
 	if err != nil || current == nil {
 		return nil
 	}
-	rules := s.reachableRules(current.Rules.rules, textField(payload["cwd"]))
+	rules := s.deliverableRules(current.Rules.rules, textField(payload["cwd"]), repo)
 	core := selectCore(rules, repo)
 	var restored []rule
 	_ = s.updateSession(session, func(state *sessionState) {
