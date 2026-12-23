@@ -57,8 +57,11 @@ func TestPreferencesPackDelivery(t *testing.T) {
 	for _, tc := range []struct{ name, raw, want, wantWarning string }{
 		{name: "pull", raw: `{"preferences_pack_delivery": "pull"}`, want: "pull"},
 		{name: "push", raw: `{"preferences_pack_delivery": "push"}`, want: "push"},
+		{name: "intent-personal", raw: `{"preferences_pack_delivery": "intent-personal"}`, want: "intent-personal"},
+		{name: "rerank", raw: `{"preferences_pack_delivery": "rerank"}`, want: "rerank"},
 		{name: "unset", raw: `{}`},
-		{name: "unknown", raw: `{"preferences_pack_delivery": "bm25"}`, wantWarning: `invalid preferences_pack_delivery "bm25"`},
+		{name: "unknown", raw: `{"preferences_pack_delivery": "bm25"}`, wantWarning: `"bm25"`},
+		{name: "unknown lists every mode", raw: `{"preferences_pack_delivery": "bm25"}`, wantWarning: "want one of " + strings.Join(PreferencesPackDeliveryModes, ", ")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg, warned := loadCapturingStderr(t, tc.raw)

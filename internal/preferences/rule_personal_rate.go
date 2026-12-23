@@ -16,6 +16,7 @@ const packShadowIntentPersonal = "intent-personal"
 // rule's rate within the request type did no better.
 const personalRateThreshold = 0.10
 
+// personalRatePicks is nil when no personal rule has been judged yet.
 func (m *rerankModel) personalRatePicks(live []string, rules []rule) []string {
 	personal := map[string]bool{}
 	for _, r := range rules {
@@ -29,10 +30,10 @@ func (m *rerankModel) personalRatePicks(live []string, rules []rule) []string {
 			all = [2]int{all[0] + counts[0], all[1] + counts[1]}
 		}
 	}
-	kept := []string{}
 	if all[1] == 0 {
-		return kept
+		return nil
 	}
+	kept := []string{}
 	prior := float64(all[0]) / float64(all[1])
 	for _, id := range live {
 		counts := m.Rules[id]

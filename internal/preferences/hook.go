@@ -360,64 +360,82 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 	hintStarted := time.Now()
 	hints := s.evaluatePackHints(authored, repo, cwd, packMode, measureHints)
 	turnID := textField(payload["turn_id"])
+	arms := slices.Clone(scoredDeliveryArms[packMode])
 	if measureHints {
 		hints.record(packMode, turnID, state, hintStarted)
-		// A prompt with nothing the user typed, such as a background task's
-		// notification, is not a request for any arm to answer.
-		if selectionErr == nil && authored != "" {
-			picks := map[string][]string{ruleJudgeLiveArm: selection.RuleIDs}
-			if len(recovered) > 0 {
-				picks[ruleJudgeRestored] = idsOf(recovered)
+		for _, mode := range shadowModes {
+			if !slices.Contains(arms, mode) {
+				arms = append(arms, mode)
 			}
-			shadowRules := rules
-			if shadowRules == nil {
-				if current, err := s.loadCurrent(); err == nil && current != nil {
-					shadowRules = s.reachableRules(current.Rules.rules, cwd)
-				}
-				options.placed = s.loadPackRegistry().placements()
+		}
+	}
+	// A prompt with nothing the user typed, such as a background task's
+	// notification, is not a request for any arm to answer.
+	if len(arms) > 0 && selectionErr == nil && authored != "" {
+		picks := map[string][]string{ruleJudgeLiveArm: selection.RuleIDs}
+		if len(recovered) > 0 {
+			picks[ruleJudgeRestored] = idsOf(recovered)
+		}
+		shadowRules := rules
+		if shadowRules == nil {
+			if current, err := s.loadCurrent(); err == nil && current != nil {
+				shadowRules = s.reachableRules(current.Rules.rules, cwd)
 			}
-			var signals *promptSignals
-			modelKind := ""
-			for _, shadowMode := range shadowModes {
-				switch shadowMode {
-				case packShadowEdit:
-				case packShadowIntent:
-					picks[shadowMode], _ = s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, shadowRules, selection)
-				case packShadowIntentModel:
+			options.placed = s.loadPackRegistry().placements()
+		}
+		var signals *promptSignals
+		modelKind := ""
+		for _, shadowMode := range arms {
+			switch shadowMode {
+			case packShadowEdit:
+			case packShadowIntent:
+				picks[shadowMode], _ = s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, shadowRules, selection)
+			case packShadowIntentModel:
+				if measureHints && slices.Contains(shadowModes, packShadowIntentModel) {
 					turn := turnSignals(s.transcriptTail(payload), session, authored, cwd, s.config.Clock())
 					turn.Turn = state.Turn
 					signals = &turn
-					picks[shadowMode], modelKind = s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, shadowRules, selection)
-				case packShadowVectorPush, packShadowVectorKNN:
-					picks[shadowMode] = s.recordVectorShadow(shadowMode, repo, turnID, authored, state, options, shadowRules, selection)
-				case packShadowVectorPull:
-					if state.Turn == 1 {
-						s.recordVectorPull(session, repo, cwd, authored, rules)
-					}
-				case packShadowVectorEdit, packShadowRerank, packShadowPersonalRate, packShadowIntentPersonal:
-				default:
-					picks[shadowMode] = s.recordPackShadow(authored, repo, cwd, turnID, state, options, rules, query, selection, hints, shadowMode)
+				}
+				picks[shadowMode], modelKind = s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, shadowRules, selection)
+			case packShadowVectorPush, packShadowVectorKNN:
+				picks[shadowMode] = s.recordVectorShadow(shadowMode, repo, turnID, authored, state, options, shadowRules, selection)
+			case packShadowVectorPull:
+				if state.Turn == 1 {
+					s.recordVectorPull(session, repo, cwd, authored, rules)
+				}
+			case packShadowVectorEdit, packShadowRerank, packShadowPersonalRate, packShadowIntentPersonal:
+			default:
+				picks[shadowMode] = s.recordPackShadow(authored, repo, cwd, turnID, state, options, rules, query, selection, hints, shadowMode)
+			}
+		}
+		scoredByModel := []string{packShadowRerank, packShadowPersonalRate, packShadowIntentPersonal}
+		if slices.ContainsFunc(arms, func(mode string) bool { return slices.Contains(scoredByModel, mode) }) {
+			loadStarted := time.Now()
+			if model := s.loadRerankModel(); model != nil {
+				if slices.Contains(arms, packShadowRerank) {
+					picks[packShadowRerank] = s.recordRerankShadow(model, loadStarted, turnID, modelKind, state, options, shadowRules, selection, picks)
+				}
+				personal := model.personalRatePicks(selection.RuleIDs, shadowRules)
+				if personal != nil && slices.Contains(arms, packShadowPersonalRate) {
+					picks[packShadowPersonalRate] = personal
+				}
+				if intent, ran := picks[packShadowIntentModel]; ran && personal != nil && slices.Contains(arms, packShadowIntentPersonal) {
+					picks[packShadowIntentPersonal] = slices.Concat(intent, personal)
 				}
 			}
-			scoredByModel := []string{packShadowRerank, packShadowPersonalRate, packShadowIntentPersonal}
-			if slices.ContainsFunc(shadowModes, func(mode string) bool { return slices.Contains(scoredByModel, mode) }) {
-				loadStarted := time.Now()
-				if model := s.loadRerankModel(); model != nil {
-					if slices.Contains(shadowModes, packShadowRerank) {
-						picks[packShadowRerank] = s.recordRerankShadow(model, loadStarted, turnID, modelKind, state, options, shadowRules, selection, picks)
-					}
-					personal := model.personalRatePicks(selection.RuleIDs, shadowRules)
-					if slices.Contains(shadowModes, packShadowPersonalRate) {
-						picks[packShadowPersonalRate] = personal
-					}
-					if intent, ran := picks[packShadowIntentModel]; ran && slices.Contains(shadowModes, packShadowIntentPersonal) {
-						picks[packShadowIntentPersonal] = slices.Concat(intent, personal)
-					}
-				}
+		}
+		if signals != nil {
+			s.logIntentPrompt(repo, cwd, session, authored, previousReply(), modelKind, signals, picks)
+		}
+		// The log keeps the rules that matched before scoring as live's
+		// picks: the model learns from them and the arms compare with them.
+		if _, scoredDelivery := scoredDeliveryArms[packMode]; scoredDelivery {
+			var scored bool
+			if selection, scored = scoredSelection(packMode, picks, modelKind, selection, shadowRules); scored {
+				overflow = ""
 			}
-			if signals != nil {
-				s.logIntentPrompt(repo, cwd, session, authored, previousReply(), modelKind, signals, picks)
-			}
+			shown = selection.rules
+			health["emitted_tokens"] = selection.EstimatedTokens
 		}
 	}
 	if len(recovered) > 0 {

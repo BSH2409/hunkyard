@@ -20,8 +20,9 @@ import (
 // topics, and reads a pack's rules with `pack show` when its work turns to
 // that topic. Pushed, they are matched to each prompt and sent with it.
 // The intent and intent-model deliveries keep the pull index and push the
-// rules of the request type that arm gives each prompt. Edit-time and core
-// rules are pushed either way. The global setting preferences_pack_delivery
+// rules of the request type that arm gives each prompt. The intent-personal
+// and rerank deliveries keep it too and send what that arm scores relevant
+// (scoredDeliveryArms). Edit-time and core rules are pushed either way. The global setting preferences_pack_delivery
 // chooses; HUNKYARD_PACK_PROMPT_DELIVERY overrides it.
 
 const (

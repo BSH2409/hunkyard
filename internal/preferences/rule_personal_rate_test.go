@@ -34,14 +34,14 @@ func TestPersonalRateKeepsLivePersonalRulesOftenJudgedRelevant(t *testing.T) {
 		{
 			name:   "no personal verdicts",
 			counts: map[string][2]int{"pack-rule": {3, 3}},
-			want:   []string{},
+			want:   nil,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.live == nil {
 				tc.live = live
 			}
-			if got := (&rerankModel{Rules: tc.counts}).personalRatePicks(tc.live, rules); got == nil || !slices.Equal(got, tc.want) {
+			if got := (&rerankModel{Rules: tc.counts}).personalRatePicks(tc.live, rules); (got == nil) != (tc.want == nil) || !slices.Equal(got, tc.want) {
 				t.Fatalf("picked %v, want %v", got, tc.want)
 			}
 		})
