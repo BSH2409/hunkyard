@@ -38,6 +38,9 @@ func TestLocalProxyRejectsExternalTargets(t *testing.T) {
 	if response.Code != 200 {
 		t.Fatalf("local proxy = %d", response.Code)
 	}
+	if got := response.Header().Get("Referrer-Policy"); got != "same-origin" {
+		t.Errorf("Referrer-Policy = %q, want same-origin so the app's forms send their Origin", got)
+	}
 }
 
 // An app that redirects off-site gets the notice stub, not an error: the

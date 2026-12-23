@@ -81,7 +81,7 @@ Changed code selected by file or directory opens the Git diff view by default, w
 
 Publish with `-p 127.0.0.1:5000:5000`, run `$hunkyard` in Codex, and open `http://localhost:5000` on the host. The default listener already accepts Docker forwarding; no network flags or environment variables are needed.
 
-Hunkyard's browser API has no network authentication, so keep the published host port on loopback. Outside Docker, use `hunkyard --host 127.0.0.1` for local-only listening. See the [Docker build and run instructions](../integrations/docker/README.md).
+Hunkyard's browser API has no network authentication, so keep the published host port on loopback. Outside Docker, use `hunkyard --host 127.0.0.1` for local-only listening. Only the review's own page can change a review from a browser. A plain HTTP reverse proxy in front of Hunkyard must therefore pass on the browser's `Host` header (Nginx: `proxy_set_header Host $http_host;`). See the [Docker build and run instructions](../integrations/docker/README.md).
 
 ## Connect the launching CLI session
 

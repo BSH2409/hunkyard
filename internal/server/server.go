@@ -307,13 +307,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, s.hostForbiddenMessage(r), http.StatusForbidden)
 		return
 	}
-	// CSRF defense for browser clients: modern browsers always send
-	// Sec-Fetch-Site on requests they initiate. Cross-site values mean the
-	// request came from another origin (e.g. evil.com → 127.0.0.1). Missing
-	// header = non-browser client (CLI, curl, agent) — allow. same-origin =
-	// Hunkyard UI on this port — allow. DNS-rebinding is handled by hostAllowed.
-	if !secFetchSiteAllowed(r) {
-		http.Error(w, secFetchSiteForbiddenMessage(r), http.StatusForbidden)
+	// CSRF defense: a page from another origin may not change the review.
+	// DNS rebinding is handled by hostAllowed.
+	if crossOriginWrite(r) {
+		http.Error(w, crossOriginForbiddenMessage(r), http.StatusForbidden)
 		return
 	}
 	if (strings.HasPrefix(r.URL.Path, "/api/feedback/") || (s.owner != nil && (r.URL.Path == "/api/review-cycle" || r.URL.Path == "/api/round-complete"))) && (s.owner == nil || s.owner.Verify(r.Header.Get(feedback.OwnerHeader)) != nil) {
@@ -371,30 +368,6 @@ func (s *Server) hostForbiddenMessage(r *http.Request) string {
 		"Forbidden: request Host %q does not match loopback or --public-url %q",
 		host, s.publicURLHost,
 	)
-}
-
-// secFetchSiteForbiddenMessage explains a secFetchSiteAllowed rejection.
-func secFetchSiteForbiddenMessage(r *http.Request) string {
-	return fmt.Sprintf(
-		"Forbidden: cross-origin browser request rejected (Sec-Fetch-Site: %q)",
-		r.Header.Get("Sec-Fetch-Site"),
-	)
-}
-
-// secFetchSiteAllowed reports whether a request is allowed under the CSRF policy.
-// Safe methods (GET/HEAD/OPTIONS) always pass. For state-changing methods:
-// absent Sec-Fetch-Site is allowed (CLI/curl); "same-origin" is allowed (UI);
-// any other value (notably "cross-site") is rejected.
-func secFetchSiteAllowed(r *http.Request) bool {
-	switch r.Method {
-	case http.MethodGet, http.MethodHead, http.MethodOptions:
-		return true
-	}
-	site := r.Header.Get("Sec-Fetch-Site")
-	if site == "" {
-		return true
-	}
-	return site == "same-origin"
 }
 
 // requireReady returns false and writes a 503 or 500 response if the server
