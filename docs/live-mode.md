@@ -22,7 +22,10 @@ failure modes, and framework-specific setup for local apps.
    It answers only the review's own host names (loopback, or IP addresses and
    the listen host on a network bind). A request another site sends through it
    reaches your app as the browser sent it, without the configured session
-   cookies, so the app's own CSRF checks decide.
+   cookies, so the app's own CSRF checks decide. Over plain HTTP on a network
+   address, a form on a page that sets its own `no-referrer` policy looks like
+   another site's; open the review on `localhost` to submit it with the
+   configured cookies.
 3. For `text/html` responses, the proxy:
    - strips `Content-Security-Policy` and `X-Frame-Options` **response headers**
    - rewrites `Set-Cookie` so cookies work on the proxy host

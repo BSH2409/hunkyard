@@ -6,7 +6,7 @@
 
 - Over plain HTTP, only the review's own page can change a review from a browser. Requests from other sites are refused, as they already are on `localhost`. The CLI and agents work as before.
 - Resuming a review from the inbox, the discussion, answers to an agent's questions and rule verdicts work there too.
-- The live review proxy adds your configured session cookies only to requests from the reviewed app.
+- The live review proxy adds your configured session cookies only to requests from the reviewed app. If a page of the app sets its own `no-referrer` policy, open the review on `localhost` to submit its forms with those cookies.
 - A plain HTTP reverse proxy in front of Hunkyard must pass on the browser's `Host` header, for example `proxy_set_header Host $http_host;` in Nginx.
 
 ## v2.2.6 — 2026-12-22
