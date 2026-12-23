@@ -19,8 +19,10 @@ import (
 // often it was relevant to prompts of intent-model's request type.
 const packShadowRerank = "rerank"
 
-// The order of rerankArms fixes the vote key.
-var rerankArms = []string{ruleJudgeLiveArm, packShadowIntent, packShadowIntentModel, packPromptPush, packShadowVectorPush, packShadowVectorKNN, packPromptPull}
+// rerankArms are the arms whose picks the re-ranker scores: live first, then
+// the ones rerank delivery runs itself. Their order fixes the vote key. pull
+// only picks rules that also matched for live, so it has no vote.
+var rerankArms = []string{ruleJudgeLiveArm, packShadowIntent, packShadowIntentModel, packPromptPush, packShadowVectorPush, packShadowVectorKNN}
 
 // packShadowIntentRerank is intent-model's pack rules, then the personal
 // rules the re-ranker keeps. Like intent-personal it adds no candidates of

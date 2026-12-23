@@ -316,17 +316,20 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		options.held, options.budget = state.isPresent, rankedPromptBudgetTokens
 	}
 	overflow := ""
-	deliver := func(picked Selection) {
+	asDelivered := func(picked Selection) Selection {
 		if ranked {
-			selection = deltaSelection(picked, state, query)
+			return deltaSelection(picked, state, query)
+		}
+		return stickySelection(rules, picked, state.InjectedRuleIDs, query)
+	}
+	deliver := func(picked Selection) {
+		selection = asDelivered(picked)
+		if ranked {
 			overflow = overflowNotice(picked.OmittedCount, picked.omittedSurfaces)
-		} else {
-			selection = stickySelection(rules, picked, state.InjectedRuleIDs, query)
-			if selectionErr == nil {
-				shadow := deltaSelection(picked, state, query)
-				health["shadow_rule_count"] = len(shadow.RuleIDs)
-				health["shadow_tokens"] = shadow.EstimatedTokens
-			}
+		} else if selectionErr == nil {
+			shadow := deltaSelection(picked, state, query)
+			health["shadow_rule_count"] = len(shadow.RuleIDs)
+			health["shadow_tokens"] = shadow.EstimatedTokens
 		}
 		shown = selection.rules
 		health["emitted_tokens"] = selection.EstimatedTokens
@@ -376,7 +379,14 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 	// A prompt with nothing the user typed, such as a background task's
 	// notification, is not a request for any arm to answer.
 	if len(arms) > 0 && selectionErr == nil && authored != "" {
-		picks := map[string][]string{ruleJudgeLiveArm: selection.RuleIDs}
+		// A scored delivery chooses among every matching rule, so all of them
+		// are live's picks: the model learns from them and the arms compare
+		// with them.
+		live := selection
+		if scoredMode && turned {
+			live = asDelivered(everyMatch(rules, query, repo, options))
+		}
+		picks := map[string][]string{ruleJudgeLiveArm: live.RuleIDs}
 		if len(recovered) > 0 {
 			picks[ruleJudgeRestored] = idsOf(recovered)
 		}
@@ -394,23 +404,23 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 			switch shadowMode {
 			case packShadowEdit:
 			case packShadowIntent:
-				picks[shadowMode], _ = s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, shadowRules, selection)
+				picks[shadowMode], _ = s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, shadowRules, live)
 			case packShadowIntentModel:
 				if measureHints && slices.Contains(shadowModes, packShadowIntentModel) {
 					turn := turnSignals(s.transcriptTail(payload), session, authored, cwd, s.config.Clock())
 					turn.Turn = state.Turn
 					signals = &turn
 				}
-				picks[shadowMode], modelKind = s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, shadowRules, selection)
+				picks[shadowMode], modelKind = s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, shadowRules, live)
 			case packShadowVectorPush, packShadowVectorKNN:
-				picks[shadowMode] = s.recordVectorShadow(shadowMode, repo, turnID, authored, state, options, shadowRules, selection)
+				picks[shadowMode] = s.recordVectorShadow(shadowMode, repo, turnID, authored, state, options, shadowRules, live)
 			case packShadowVectorPull:
 				if state.Turn == 1 {
 					s.recordVectorPull(session, repo, cwd, authored, rules)
 				}
 			case packShadowVectorEdit, packShadowRerank, packShadowPersonalRate, packShadowIntentPersonal, packShadowIntentRerank:
 			default:
-				picks[shadowMode] = s.recordPackShadow(authored, repo, cwd, turnID, state, options, rules, query, selection, hints, shadowMode)
+				picks[shadowMode] = s.recordPackShadow(authored, repo, cwd, turnID, state, options, rules, query, live, hints, shadowMode)
 			}
 		}
 		scoredByModel := []string{packShadowRerank, packShadowPersonalRate, packShadowIntentPersonal, packShadowIntentRerank}
@@ -419,9 +429,9 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 			loadStarted := time.Now()
 			if model = s.loadRerankModel(); model != nil {
 				if slices.Contains(arms, packShadowRerank) {
-					picks[packShadowRerank] = s.recordRerankShadow(model, loadStarted, turnID, modelKind, state, options, shadowRules, selection, picks)
+					picks[packShadowRerank] = s.recordRerankShadow(model, loadStarted, turnID, modelKind, state, options, shadowRules, live, picks)
 				}
-				personal := model.personalRatePicks(selection.RuleIDs, shadowRules)
+				personal := model.personalRatePicks(live.RuleIDs, shadowRules)
 				if personal != nil && slices.Contains(arms, packShadowPersonalRate) {
 					picks[packShadowPersonalRate] = personal
 				}
@@ -437,14 +447,8 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		if signals != nil {
 			s.logIntentPrompt(repo, cwd, session, authored, previousReply(), modelKind, signals, picks)
 		}
-		// The log keeps the rules that matched before scoring as live's
-		// picks: the model learns from them and the arms compare with them.
 		if scoredMode {
-			matched := selection.RuleIDs
-			if turned {
-				matched = sortedUnique(slices.Concat(matched, everyMatch(rules, query, repo, options)))
-			}
-			scored := model.scoreDelivery(packMode, picks, modelKind, matched, shadowRules)
+			scored := model.scoreDelivery(packMode, picks, modelKind, shadowRules)
 			if turned && scored.wanted != nil {
 				options.wanted = scored.wanted
 				deliver(selectPersona(promptRules(rules, options.placed, packMode), query, repo, options))

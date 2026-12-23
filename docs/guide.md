@@ -730,16 +730,21 @@ keeps, so they need that arm, and nothing until the first verdicts are in:
 
 - `"rerank"` scores each rule any prompt arm picked and keeps at most six
   that are likely relevant.
-- `"personal-rate"` keeps the personal rules live sent that are judged
-  relevant at least one time in ten.
+- `"personal-rate"` keeps the personal rules live sent whose estimated
+  chance of being judged relevant is at least one in ten. The estimate
+  starts at the rate of all your personal rules and moves to the rule's own
+  as verdicts come in, so a rule not judged yet is kept when that rate is
+  at least one in ten.
 - `"intent-personal"` is `intent-model`'s rules with `personal-rate`'s.
 - `"intent-rerank"` is `intent-model`'s rules with the personal rules
   `rerank` keeps.
 
 Under an `intent-personal` or `rerank` delivery, `live` in the logged picks
-and in `pack_shadow` events is the rules that matched the prompt before the
-delivery chose among them, so the arms compare with the same thing under
-every delivery. `delivery` events count what was sent.
+and in `pack_shadow` events is every rule that matched the prompt, before
+the delivery chose among them and applied the token limit, so a rule only
+its score brought in is measured and judged too. Under the other
+deliveries it is what was sent. `delivery` events always count what was
+sent.
 
 ```json
 {

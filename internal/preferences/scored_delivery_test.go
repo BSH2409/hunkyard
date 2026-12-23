@@ -187,6 +187,66 @@ func TestScoredDeliveryBudgetsOnlyTheRulesItSends(t *testing.T) {
 	}
 }
 
+func TestScoredDeliveryLogsAndMeasuresTheRulesOnlyScoringBroughtIn(t *testing.T) {
+	for _, mode := range []string{packShadowIntentPersonal, packShadowRerank} {
+		t.Run(mode, func(t *testing.T) {
+			t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", mode)
+			s, model := scoredStore(t)
+			telemetryOn(t)
+			steps := captureSteps(t, s)
+			for _, id := range steps {
+				model.Rules[id] = [2]int{0, 40}
+			}
+			model.Rules[steps[0]] = [2]int{40, 40}
+			writeRerankModel(t, s, model)
+			if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":["intent-model","rerank","intent-personal"]}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cwd := t.TempDir()
+			if sent := promptContextIn(t, s, "s1", cwd, "why is the database migration for this table failing since this morning"); !strings.Contains(sent, "step 0,") {
+				t.Fatalf("the relevant step was not sent: %q", sent)
+			}
+			repo, _ := RepositoryKey(cwd)
+			logged := readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(repo), "prompts.jsonl"))
+			if len(logged) != 1 {
+				t.Fatalf("logged %d prompts, want 1", len(logged))
+			}
+			for i, id := range steps {
+				if !slices.Contains(logged[0].Picks[ruleJudgeLiveArm], id) {
+					t.Errorf("live's picks leave out step %d, which matched", i)
+				}
+			}
+			if !slices.Contains(logged[0].Picks[mode], steps[0]) {
+				t.Errorf("the %s arm leaves out the step its delivery sent", mode)
+			}
+		})
+	}
+}
+
+func TestScoredDeliverySendsTheSameWhateverShadowsAreConfigured(t *testing.T) {
+	const prompt = "why is the database migration for this table failing since this morning"
+	for _, mode := range []string{packShadowIntentPersonal, packShadowRerank} {
+		t.Run(mode, func(t *testing.T) {
+			t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", mode)
+			s, _ := scoredStore(t)
+			telemetryOn(t)
+			writeRerankModel(t, s, &rerankModel{Pairs: 1, Votes: map[string][2]int{
+				"live+push": {0, 100}, "live+push+vector-push": {0, 100},
+				"live+push+pull": {100, 100}, "live+push+vector-push+pull": {100, 100},
+			}})
+			cwd := t.TempDir()
+			unmeasured := promptContextIn(t, s, "s1", cwd, prompt)
+			encoded, _ := json.Marshal(map[string]any{"preferences_pack_shadow": config.PreferencesPackShadowModes})
+			if err := os.WriteFile(config.GlobalConfigPath(), encoded, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if measured := promptContextIn(t, s, "s2", cwd, prompt); measured != unmeasured {
+				t.Fatalf("with every shadow on: %q\nwith none: %q", measured, unmeasured)
+			}
+		})
+	}
+}
+
 func TestScoredDeliverySaysWhenRelevantRulesDidNotFit(t *testing.T) {
 	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", packShadowIntentPersonal)
 	s, model := scoredStore(t)
