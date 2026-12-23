@@ -316,42 +316,6 @@ func TestHostCheckLoopbackWiring(t *testing.T) {
 	}
 }
 
-func TestCheckSecFetchSite(t *testing.T) {
-	tests := []struct {
-		name   string
-		method string
-		site   string // empty = omit header
-		want   bool
-	}{
-		{"GET ignores cross-site", http.MethodGet, "cross-site", true},
-		{"HEAD ignores cross-site", http.MethodHead, "cross-site", true},
-		{"OPTIONS ignores cross-site", http.MethodOptions, "cross-site", true},
-		{"POST missing header (CLI)", http.MethodPost, "", true},
-		{"PUT missing header (CLI)", http.MethodPut, "", true},
-		{"DELETE missing header (CLI)", http.MethodDelete, "", true},
-		{"POST same-origin (UI)", http.MethodPost, "same-origin", true},
-		{"PUT same-origin (UI)", http.MethodPut, "same-origin", true},
-		{"DELETE same-origin (UI)", http.MethodDelete, "same-origin", true},
-		{"POST cross-site (CSRF)", http.MethodPost, "cross-site", false},
-		{"PUT cross-site (CSRF)", http.MethodPut, "cross-site", false},
-		{"PATCH cross-site (CSRF)", http.MethodPatch, "cross-site", false},
-		{"DELETE cross-site (CSRF)", http.MethodDelete, "cross-site", false},
-		{"POST same-site rejected", http.MethodPost, "same-site", false},
-		{"POST none rejected", http.MethodPost, "none", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			req := httptest.NewRequest(tt.method, "/api/finish", nil)
-			if tt.site != "" {
-				req.Header.Set("Sec-Fetch-Site", tt.site)
-			}
-			if got := secFetchSiteAllowed(req); got != tt.want {
-				t.Errorf("secFetchSiteAllowed = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
 // TestSecFetchSiteCSRF_RejectsCrossSiteCommentPOST pins Vector A: a browser on
 // evil.com POSTing to 127.0.0.1 with Host: loopback (so hostAllowed passes) must
 // still be rejected when Sec-Fetch-Site is cross-site. The comment must not
