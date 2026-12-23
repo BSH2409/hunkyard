@@ -216,7 +216,9 @@ func makeModifyResponse(apiPort int, upstream *url.URL) func(*http.Response) err
 	return func(resp *http.Response) error {
 		if localonly.Enabled() {
 			setPagePolicy(resp.Header)
-			resp.Header.Set("Referrer-Policy", "no-referrer")
+			// Other sites learn nothing, and the app's own forms keep the
+			// Origin that fromAnotherSite reads: no-referrer makes it "null".
+			resp.Header.Set("Referrer-Policy", "same-origin")
 			// An off-site Location never reaches the frame: rewriteRedirect
 			// replaces it with the notice stub, so the proxy follows nothing.
 		}
