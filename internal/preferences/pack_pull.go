@@ -224,7 +224,8 @@ func (entry packEntry) promptTopicBlock(topic, repo string, place func() working
 }
 
 // showPack is the text of a pack's prompt-time rules, optionally one
-// topic, as the agent reads them. Muted rules are left out.
+// topic, as the agent reads them. Muted rules and those overruled in the
+// current repository are left out.
 func (s *Store) showPack(name, topic string) (string, error) {
 	entry, known := s.loadPackRegistry().Packs[name]
 	if !known && !strings.HasPrefix(name, "shared-") {
@@ -238,8 +239,9 @@ func (s *Store) showPack(name, topic string) (string, error) {
 	if err != nil || current == nil {
 		return "", err
 	}
+	repo, _ := RepositoryKey(".")
 	byID := map[string]rule{}
-	for _, r := range current.Rules.rules {
+	for _, r := range withoutOverruled(current.Rules.rules, repo) {
 		byID[textField(r["id"])] = r
 	}
 	var text strings.Builder

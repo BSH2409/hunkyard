@@ -129,7 +129,7 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 	}
 	var rules []rule
 	if current != nil {
-		rules = s.reachableRules(current.Rules.rules, cwd)
+		rules = s.deliverableRules(current.Rules.rules, cwd, repo)
 	}
 	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
 	s.startMaintenanceIfDue(current, global.PreferencesMaintenance)
@@ -677,7 +677,7 @@ func (s *Store) promptPick(query, repo, cwd string, options selectionOptions) ([
 		return nil, Selection{}, err
 	}
 	options.placed = s.loadPackRegistry().placements()
-	rules := s.reachableRules(current.Rules.rules, cwd)
+	rules := s.deliverableRules(current.Rules.rules, cwd, repo)
 	return rules, selectPersona(promptRules(rules, options.placed), query, repo, options), nil
 }
 
