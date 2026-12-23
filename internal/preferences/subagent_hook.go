@@ -38,7 +38,7 @@ func (s *Store) subagentStartHook(input io.Reader, output io.Writer) {
 		}
 		return
 	}
-	selection := selectCore(s.reachableRules(current.Rules.rules, cwd), repo)
+	selection := selectCore(s.deliverableRules(current.Rules.rules, cwd, repo), repo)
 	hint := s.subagentPackTopics(textField(payload["agent_type"]), repo, cwd)
 	context := strings.TrimSpace(selection.Text + "\n\n" + hint)
 	if context == "" {

@@ -140,7 +140,7 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 	}
 	var candidates []rule
 	var heldPackRules []string
-	for _, r := range s.reachableRules(current.Rules.rules, cwd) {
+	for _, r := range s.deliverableRules(current.Rules.rules, cwd, repo) {
 		scope := record(r["scope"])
 		inScope := scope["kind"] == "global" || scope["kind"] == "repository" && scope["repo_key"] == repo
 		active := r["status"] == "active" || r["status"] == "core"
