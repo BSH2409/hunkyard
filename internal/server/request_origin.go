@@ -50,7 +50,7 @@ func crossOriginWrite(r *http.Request) bool {
 
 func crossOriginForbiddenMessage(r *http.Request) string {
 	return fmt.Sprintf(
-		"Forbidden: cross-origin browser request rejected (Sec-Fetch-Site: %q, Origin: %q, Host: %q)",
+		"Forbidden: cross-origin browser request rejected (Sec-Fetch-Site: %q, Origin: %q, Host: %q). A reverse proxy must pass on the browser's Host header.",
 		r.Header.Get("Sec-Fetch-Site"), r.Header.Get("Origin"), r.Host,
 	)
 }

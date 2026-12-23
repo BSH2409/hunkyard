@@ -90,7 +90,7 @@ func newLiveProxy(upstreamOrigin string, apiPort int, upstreamCookies string) (h
 			// session cookies and with its own Origin, so the app's CSRF
 			// check sees the real sender. Legitimate cross-site callbacks
 			// such as OAuth form_post still reach the app.
-			if pr.In.Header.Get("Sec-Fetch-Site") == "cross-site" {
+			if fromAnotherSite(pr.In) {
 				return
 			}
 			if upstreamCookies != "" {
@@ -116,6 +116,23 @@ func newLiveProxy(upstreamOrigin string, apiPort int, upstreamCookies string) (h
 		},
 	}
 	return rp, nil
+}
+
+// fromAnotherSite reports a request sent by another site's page. Browsers send
+// Sec-Fetch-Site only to HTTPS and loopback addresses. Elsewhere Origin
+// decides, by host name alone: like same-site, another port still counts as
+// this site.
+func fromAnotherSite(r *http.Request) bool {
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" {
+		return site == "cross-site"
+	}
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return false
+	}
+	u, err := url.Parse(origin)
+	proxy := url.URL{Host: r.Host}
+	return err != nil || !strings.EqualFold(u.Hostname(), proxy.Hostname())
 }
 
 var bodyTagRE = regexp.MustCompile(`(?i)</body>`)
