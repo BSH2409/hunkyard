@@ -22,6 +22,11 @@ const packShadowRerank = "rerank"
 // The order of rerankArms fixes the vote key.
 var rerankArms = []string{ruleJudgeLiveArm, packShadowIntent, packShadowIntentModel, packPromptPush, packShadowVectorPush, packShadowVectorKNN, packPromptPull}
 
+// packShadowIntentRerank is intent-model's pack rules, then the personal
+// rules the re-ranker keeps. Like intent-personal it adds no candidates of
+// its own, so rerankArms leaves it out.
+const packShadowIntentRerank = "intent-rerank"
+
 // rerankThreshold and rerankLimit were chosen by cross-validating over
 // sessions on the judged prompts: the threshold gave the best F1.
 const (
@@ -180,6 +185,17 @@ func (g *intentModelGrowth) trainRerank() {
 	if err != nil {
 		g.fail("store_error")
 	}
+}
+
+func (m *rerankModel) pickPersonal(picks map[string][]string, kind string, rules []rule) []string {
+	picked := m.pick(picks, kind)
+	var personal []string
+	for _, r := range rules {
+		if id := textField(r["id"]); textField(r["pack"]) == "" && slices.Contains(picked, id) {
+			personal = append(personal, id)
+		}
+	}
+	return personal
 }
 
 // recordRerankShadow times the arm from when its model began loading.

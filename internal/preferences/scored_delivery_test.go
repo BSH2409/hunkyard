@@ -171,3 +171,50 @@ func TestScoredDeliveryDoesNotOfferTheRulesItLeftOut(t *testing.T) {
 		})
 	}
 }
+
+func TestIntentRerankArmLogsIntentModelsPackRulesWithTheRerankedPersonalRules(t *testing.T) {
+	for _, tc := range []struct {
+		name, modes     string
+		trained, logged bool
+	}{
+		{"beside rerank", `"push","intent-model","rerank","intent-rerank"`, true, true},
+		{"without rerank", `"push","intent-model","intent-rerank"`, true, true},
+		{"switched off", `"push","intent-model","rerank"`, true, false},
+		{"no model trained yet", `"push","intent-model","intent-rerank"`, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", packPromptPull)
+			s, model := scoredStore(t)
+			read := telemetryOn(t)
+			if tc.trained {
+				writeRerankModel(t, s, model)
+			}
+			if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":[`+tc.modes+`]}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cwd := t.TempDir()
+			sent := promptContextIn(t, s, "s1", cwd, "why is the database migration for this table failing since this morning")
+			if !strings.Contains(sent, scoredRare) || strings.Contains(sent, scoredTyped) {
+				t.Errorf("the arm changed what live sent: %q", sent)
+			}
+			repo, _ := RepositoryKey(cwd)
+			logged := readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(repo), "prompts.jsonl"))
+			if len(logged) != 1 {
+				t.Fatalf("logged %d prompts, want 1", len(logged))
+			}
+			typed, pushed := packRuleID("shared-investigation", "inspect-run-evidence"), packRuleID("shared-investigation", "batch-backfill")
+			if !slices.Contains(logged[0].Picks[packPromptPush], pushed) {
+				t.Fatalf("push did not pick the pack rule intent-model leaves out: %v", logged[0].Picks)
+			}
+			picked, recorded := logged[0].Picks[packShadowIntentRerank]
+			want := []string{typed, textField(storedRule(t, s, scoredProven)["id"])}
+			if recorded != tc.logged || tc.logged && !slices.Equal(picked, want) {
+				t.Errorf("intent-rerank %v (recorded %v), want %v", picked, recorded, want)
+			}
+			ranRerank := slices.ContainsFunc(eventsOf(read(), "pack_shadow"), func(e map[string]any) bool { return e["shadow_mode"] == packShadowRerank })
+			if _, recorded := logged[0].Picks[packShadowRerank]; tc.name == "without rerank" && (recorded || ranRerank) {
+				t.Error("rerank was recorded while switched off")
+			}
+		})
+	}
+}
