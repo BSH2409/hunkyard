@@ -18,6 +18,8 @@ func TestMain(m *testing.M) {
 	// Automatic jobs check the machine's network and sleep; tests choose both.
 	networkUp = func() bool { return true }
 	sleptSince = func(time.Time) bool { return false }
+	// A background job started from a test would run this test binary again.
+	startDetached = func([]string, string) error { return nil }
 	home, err := os.MkdirTemp("", "preferences-test-home-")
 	if err != nil {
 		panic(err)
