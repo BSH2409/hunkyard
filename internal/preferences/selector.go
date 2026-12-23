@@ -65,12 +65,17 @@ type selectionOptions struct {
 	// held reports rules the context already has: they are left out before
 	// the budget applies, and still hide pack rules they duplicate.
 	held func(rule) bool
+	// wanted leaves out other matching rules before the budget applies.
+	wanted func(rule) bool
 	// budget is the token bound; zero means promptBudgetTokens.
 	budget int
 	// placed orders pack rules by their file and author's order.
 	placed        map[string]packPlacement
 	packMode      string
 	repoLanguages []string
+	// unmeasured is set for an arm that only feeds the delivery: it writes
+	// no pack_shadow event.
+	unmeasured bool
 }
 
 var personaSurfacePatterns = map[string]*regexp.Regexp{
@@ -202,6 +207,16 @@ func displacedPackRules(rules []rule, directives map[string]bool) map[string]boo
 	return displaced
 }
 
+// overruledPackRules are the pack rules in scope that a personal rule
+// conflicts with or supersedes. A pack rule that only repeats a personal
+// one is not among them: that personal rule may not match the prompt.
+func overruledPackRules(rules []rule, repo string) map[string]bool {
+	inPlay := slices.DeleteFunc(slices.Clone(rules), func(r rule) bool {
+		return !inScope(r, repo) || r["status"] != "active" && r["status"] != "core"
+	})
+	return displacedPackRules(inPlay, nil)
+}
+
 //nolint:gocyclo // Selection preserves the exact six-group precedence and omission order.
 func selectPersona(rules []rule, prompt, repoKey string, options selectionOptions) Selection {
 	surfaces := routedSurfaces(prompt)
@@ -230,7 +245,7 @@ func selectPersona(rules []rule, prompt, repoKey string, options selectionOption
 	displaced := displacedPackRules(active, personalDirectives)
 	selected := []rule{}
 	for _, r := range relevant {
-		if !displaced[textField(r["id"])] {
+		if !displaced[textField(r["id"])] && (options.wanted == nil || options.wanted(r)) {
 			selected = append(selected, r)
 		}
 	}

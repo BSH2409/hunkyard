@@ -35,7 +35,8 @@ const (
 )
 
 // Each rate is pulled towards the one before it by this many
-// pseudo-observations: a vote pattern towards one half, a rule towards
+// pseudo-observations: a vote pattern towards one half (one the model has
+// not seen starts at the rate of every judged pick), a rule towards
 // its vote pattern, a rule within a request type towards the rule.
 const (
 	rerankVotePrior = 2
@@ -73,11 +74,29 @@ func rerankCandidates(picks map[string][]string) []string {
 	return slices.Compact(ids)
 }
 
+// overallRate is the share of all judged picks that were relevant, or
+// unjudged when there are none.
+func (m *rerankModel) overallRate(unjudged float64) float64 {
+	relevant, judged := 0, 0
+	for _, counts := range m.Votes {
+		relevant, judged = relevant+counts[0], judged+counts[1]
+	}
+	if judged == 0 {
+		return unjudged
+	}
+	return float64(relevant) / float64(judged)
+}
+
 func (m *rerankModel) score(picks map[string][]string, id, kind string) float64 {
 	shrunk := func(counts [2]int, prior, weight float64) float64 {
 		return (float64(counts[0]) + prior*weight) / (float64(counts[1]) + weight)
 	}
-	rate := shrunk(m.Votes[rerankVotes(picks, id)], 0.5, rerankVotePrior)
+	votes, seen := m.Votes[rerankVotes(picks, id)]
+	prior := 0.5
+	if !seen {
+		prior = m.overallRate(prior)
+	}
+	rate := shrunk(votes, prior, rerankVotePrior)
 	rate = shrunk(m.Rules[id], rate, rerankRulePrior)
 	if kind != "" {
 		rate = shrunk(m.Kinds[rerankKindKey(id, kind)], rate, rerankKindPrior)

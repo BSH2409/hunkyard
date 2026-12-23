@@ -64,6 +64,8 @@ func (s *Store) recordPackShadow(authored, repo, cwd, turnID string, state sessi
 	if turnID != "" {
 		fields["turn_id"] = telemetry.HashSession(turnID)
 	}
-	telemetry.Record("pack_shadow", fields)
+	if !options.unmeasured {
+		telemetry.Record("pack_shadow", fields)
+	}
 	return shadow.RuleIDs
 }

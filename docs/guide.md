@@ -344,9 +344,9 @@ hunkyard preferences pack show shared-database --topic transactions
 
 In pull mode, explicit workflow phrases such as “triage this issue” or “incident response” also suggest up to three topic commands from the installed packs that apply to the repository. The commands let the agent load those topics on demand.
 
-In agent runs comparing the two, agents that pulled rules broke about half as many of them as agents that were sent rules matched to each prompt. To send them with matching prompts instead, set `"preferences_pack_delivery": "push"` in `~/.hunkyard.config.json`. With `"intent"` or `"intent-model"`, the agent keeps the pack list and also gets, with each prompt, a few rules for the kind of request it is (a question, an investigation, a change, a review, an operation, a plan): `intent` tells the kind from the prompt's wording, and `intent-model` also from a model trained on your labelled prompts. `"intent-personal"` and `"rerank"` also choose among your own rules, by how often each was judged relevant to earlier prompts: `intent-personal` sends `intent-model`'s rules and leaves out personal rules that rarely apply, and `rerank` sends at most six rules, pack or personal, that likely apply. `rerank` holds back a new personal rule until it has been judged relevant. Both need the verdicts a development build collects while its `intent-model` [shadow arm](#how-the-intent-model-grows) runs, and send what `intent-model` does until there are some. Edit-time and core rules are sent either way.
+In agent runs comparing the two, agents that pulled rules broke about half as many of them as agents that were sent rules matched to each prompt. To send them with matching prompts instead, set `"preferences_pack_delivery": "push"` in `~/.hunkyard.config.json`. With `"intent"` or `"intent-model"`, the agent keeps the pack list and also gets, with each prompt, a few rules for the kind of request it is (a question, an investigation, a change, a review, an operation, a plan): `intent` tells the kind from the prompt's wording, and `intent-model` also from a model trained on your labelled prompts. `"intent-personal"` and `"rerank"` also choose among your own rules, by how often each was judged relevant to earlier prompts: `intent-personal` sends `intent-model`'s rules and leaves out personal rules that rarely apply, and `rerank` sends at most six rules, pack or personal, that likely apply. A new personal rule therefore usually waits, under `rerank`, until it has been judged relevant. Both need the verdicts a development build collects while its `intent-model` [shadow arm](#how-the-intent-model-grows) runs, and send what `intent-model` does until there are some. Edit-time and core rules are sent either way.
 
-An edit brings in at most 8 rules. Yours come first, and 3 places are kept for pack rules, taken one from each matching pack file in turn. Rules already in the context are not sent again, so the next edit of the same kind of file brings the next rules. A prompt brings in at most 800 tokens of rules the context lacks, with about 250 kept for pack rules. When matching rules are left out, one line says how many and how to list them.
+An edit brings in at most 8 rules. Yours come first, and 3 places are kept for pack rules, taken one from each matching pack file in turn. Rules already in the context are not sent again, so the next edit of the same kind of file brings the next rules. A prompt brings in at most 800 tokens of rules the context lacks, with about 250 kept for pack rules. When matching rules are left out, one line says how many and how to list them. The `intent-personal` and `rerank` deliveries choose first and apply this limit to the matching rules they chose, so a rule they hold back takes no room and is not counted in that line. The rules `intent`, `intent-model` and these two add for the kind of request, or because they scored relevant without matching the prompt's words, come on top of the limit.
 
 #### Signals: rules that bear on the code
 
@@ -716,6 +716,30 @@ today's edit ranking on labelled real sessions:
   this machine trains from its own prompts. Its `pack_shadow` events carry
   `request_type_source` (`keyword`, `model` or `project`) and
   `project_layer`.
+
+Two arms compare rules by meaning, with word vectors built into the binary:
+
+- `"vector-push"` measures sending the rules closest to the prompt, and
+  `"vector-knn"` the rules of the request type most common among the
+  labelled prompts closest to it. `"vector-edit"` and `"vector-pull"`
+  measure the same idea for edits and for the pack index.
+
+Four arms choose among the picks of the others with the counts the judge's
+verdicts give each rule. They log picks for the prompts `"intent-model"`
+keeps, so they need that arm, and nothing until the first verdicts are in:
+
+- `"rerank"` scores each rule any prompt arm picked and keeps at most six
+  that are likely relevant.
+- `"personal-rate"` keeps the personal rules live sent that are judged
+  relevant at least one time in ten.
+- `"intent-personal"` is `intent-model`'s rules with `personal-rate`'s.
+- `"intent-rerank"` is `intent-model`'s rules with the personal rules
+  `rerank` keeps.
+
+Under an `intent-personal` or `rerank` delivery, `live` in the logged picks
+and in `pack_shadow` events is the rules that matched the prompt before the
+delivery chose among them, so the arms compare with the same thing under
+every delivery. `delivery` events count what was sent.
 
 ```json
 {

@@ -14,7 +14,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
-// Prompt-time pack rules reach the agent one of two ways. Pulled (the
+// Prompt-time pack rules are pulled, pushed or both. Pulled (the
 // default), they are not sent with prompts: at session start, and again
 // after a compaction, the agent gets a short index of the packs and their
 // topics, and reads a pack's rules with `pack show` when its work turns to
@@ -22,8 +22,9 @@ import (
 // The intent and intent-model deliveries keep the pull index and push the
 // rules of the request type that arm gives each prompt. The intent-personal
 // and rerank deliveries keep it too and send what that arm scores relevant
-// (scoredDeliveryArms). Edit-time and core rules are pushed either way. The global setting preferences_pack_delivery
-// chooses; HUNKYARD_PACK_PROMPT_DELIVERY overrides it.
+// (scoredDeliveryArms). Edit-time and core rules are pushed either way. The
+// global setting preferences_pack_delivery chooses;
+// HUNKYARD_PACK_PROMPT_DELIVERY overrides it.
 
 const (
 	packPromptPull = "pull"

@@ -94,8 +94,9 @@ func rankByVector(rules []rule, ruleVecs map[string][]float32, query []float32) 
 // Core rules are left out: they already load at session start.
 func vectorPool(rules []rule, placed map[string]packPlacement, repo string, languages []string) []rule {
 	var pool []rule
+	overruled := overruledPackRules(rules, repo)
 	for _, r := range rules {
-		if !inScope(r, repo) || r["status"] != "active" && r["status"] != "core" || isCoreRule(r) || !matchesLanguage(r, languages) {
+		if !inScope(r, repo) || r["status"] != "active" && r["status"] != "core" || isCoreRule(r) || !matchesLanguage(r, languages) || overruled[textField(r["id"])] {
 			continue
 		}
 		if placed[textField(r["id"])].file.Tier == packTierEdit {
@@ -213,7 +214,9 @@ func (s *Store) recordVectorShadow(arm, repo, turnID, prompt string, state sessi
 	if turnID != "" {
 		fields["turn_id"] = telemetry.HashSession(turnID)
 	}
-	telemetry.Record("pack_shadow", fields)
+	if !options.unmeasured {
+		telemetry.Record("pack_shadow", fields)
+	}
 	return shadow.RuleIDs
 }
 

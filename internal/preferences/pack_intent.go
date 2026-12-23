@@ -93,6 +93,7 @@ var requestTypeRules = map[string][]packRuleKey{
 
 func requestTypeSelection(rules []rule, kind, repo string) []rule {
 	var picked []rule
+	overruled := overruledPackRules(rules, repo)
 	for _, want := range requestTypeRules[kind] {
 		index := slices.IndexFunc(rules, func(r rule) bool {
 			return r["origin"] == "team_pack" && textField(r["pack"]) == want.pack && textField(r["pack_key"]) == want.key
@@ -101,7 +102,7 @@ func requestTypeSelection(rules []rule, kind, repo string) []rule {
 			continue
 		}
 		r := rules[index]
-		if !inScope(r, repo) || r["status"] != "active" && r["status"] != "core" || isCoreRule(r) {
+		if !inScope(r, repo) || r["status"] != "active" && r["status"] != "core" || isCoreRule(r) || overruled[textField(r["id"])] {
 			continue
 		}
 		picked = append(picked, r)
@@ -185,6 +186,8 @@ func (s *Store) recordRequestTypeShadow(arm, repo, cwd, turnID, prompt, reply st
 	if turnID != "" {
 		fields["turn_id"] = telemetry.HashSession(turnID)
 	}
-	telemetry.Record("pack_shadow", fields)
+	if !options.unmeasured {
+		telemetry.Record("pack_shadow", fields)
+	}
 	return shadow.RuleIDs, kind
 }

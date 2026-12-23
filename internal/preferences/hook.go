@@ -316,13 +316,7 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		options.held, options.budget = state.isPresent, rankedPromptBudgetTokens
 	}
 	overflow := ""
-	if !isTrivialPrompt(authored) {
-		turned = true
-		state.Turn++
-		query = authored + " " + context.PreviousUserRequest
-		var picked Selection
-		options.placed = s.loadPackRegistry().placements()
-		rules, picked, selectionErr = s.promptPick(query, repo, cwd, options)
+	deliver := func(picked Selection) {
 		if ranked {
 			selection = deltaSelection(picked, state, query)
 			overflow = overflowNotice(picked.OmittedCount, picked.omittedSurfaces)
@@ -336,6 +330,15 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		}
 		shown = selection.rules
 		health["emitted_tokens"] = selection.EstimatedTokens
+	}
+	if !isTrivialPrompt(authored) {
+		turned = true
+		state.Turn++
+		query = authored + " " + context.PreviousUserRequest
+		var picked Selection
+		options.placed = s.loadPackRegistry().placements()
+		rules, picked, selectionErr = s.promptPick(query, repo, cwd, options)
+		deliver(picked)
 	}
 	reply := context.AgentResponse
 	replyRead := reply != "" || capture || interrupted
@@ -360,7 +363,8 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 	hintStarted := time.Now()
 	hints := s.evaluatePackHints(authored, repo, cwd, packMode, measureHints)
 	turnID := textField(payload["turn_id"])
-	arms := slices.Clone(scoredDeliveryArms[packMode])
+	deliveryArms, scoredMode := scoredDeliveryArms[packMode]
+	arms := slices.Clone(deliveryArms)
 	if measureHints {
 		hints.record(packMode, turnID, state, hintStarted)
 		for _, mode := range shadowModes {
@@ -386,6 +390,7 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		var signals *promptSignals
 		modelKind := ""
 		for _, shadowMode := range arms {
+			options.unmeasured = !slices.Contains(shadowModes, shadowMode)
 			switch shadowMode {
 			case packShadowEdit:
 			case packShadowIntent:
@@ -409,9 +414,10 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 			}
 		}
 		scoredByModel := []string{packShadowRerank, packShadowPersonalRate, packShadowIntentPersonal, packShadowIntentRerank}
-		if slices.ContainsFunc(arms, func(mode string) bool { return slices.Contains(scoredByModel, mode) }) {
+		var model *rerankModel
+		if scoredMode || slices.ContainsFunc(arms, func(mode string) bool { return slices.Contains(scoredByModel, mode) }) {
 			loadStarted := time.Now()
-			if model := s.loadRerankModel(); model != nil {
+			if model = s.loadRerankModel(); model != nil {
 				if slices.Contains(arms, packShadowRerank) {
 					picks[packShadowRerank] = s.recordRerankShadow(model, loadStarted, turnID, modelKind, state, options, shadowRules, selection, picks)
 				}
@@ -433,13 +439,21 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		}
 		// The log keeps the rules that matched before scoring as live's
 		// picks: the model learns from them and the arms compare with them.
-		if _, scoredDelivery := scoredDeliveryArms[packMode]; scoredDelivery {
-			var scored bool
-			if selection, scored = scoredSelection(packMode, picks, modelKind, selection, shadowRules); scored {
-				overflow = ""
+		if scoredMode {
+			matched := selection.RuleIDs
+			if turned {
+				matched = sortedUnique(slices.Concat(matched, everyMatch(rules, query, repo, options)))
 			}
-			shown = selection.rules
-			health["emitted_tokens"] = selection.EstimatedTokens
+			scored := model.scoreDelivery(packMode, picks, modelKind, matched, shadowRules)
+			if turned && scored.wanted != nil {
+				options.wanted = scored.wanted
+				deliver(selectPersona(promptRules(rules, options.placed, packMode), query, repo, options))
+			}
+			if len(scored.added) > 0 {
+				selection = prependedSelection(scored.added, scored.reason, selection)
+				shown = selection.rules
+				health["emitted_tokens"] = selection.EstimatedTokens
+			}
 		}
 	}
 	if len(recovered) > 0 {
