@@ -40,7 +40,7 @@ test('a stationary newly mounted lazy viewport shows loading annotations and the
     await expect(loading.first()).toHaveText('Loading diff…');
     const geometry = await loading.first().evaluate(el => {
       const host = el.closest('diffs-container');
-      const row = host?.shadowRoot?.querySelector('[data-line]');
+      const row = host?.shadowRoot?.querySelector('code:not([data-deletions]) [data-line]');
       return { rowHeight: row?.getBoundingClientRect().height, rowVisibility: row && getComputedStyle(row).visibility };
     });
     expect(geometry.rowHeight).toBeGreaterThan(0);

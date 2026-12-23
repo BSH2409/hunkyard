@@ -51,6 +51,7 @@
     var open_ = false;
     var currentTab = initialTab;
     var trapHandler = null;
+    var opener = null;
 
     // --- sliding underline -------------------------------------------------
     function ensureUnderline() {
@@ -118,8 +119,10 @@
       releaseTrap();
       trapHandler = function (e) {
         if (e.key !== 'Tab') return;
-        var nodes = overlay.querySelectorAll(FOCUSABLE);
-        if (!nodes || nodes.length === 0) return;
+        var nodes = Array.prototype.filter.call(overlay.querySelectorAll(FOCUSABLE), function (node) {
+          return !node.checkVisibility || node.checkVisibility();
+        });
+        if (nodes.length === 0) return;
         var first = nodes[0];
         var last = nodes[nodes.length - 1];
         var active = doc.activeElement;
@@ -147,6 +150,7 @@
 
     // --- open / close ------------------------------------------------------
     function open(tab) {
+      if (!open_) opener = doc.activeElement;
       open_ = true;
       if (overlay.classList) overlay.classList.add('active');
       ensureUnderline();
@@ -158,6 +162,8 @@
       open_ = false;
       releaseTrap();
       if (overlay.classList) overlay.classList.remove('active');
+      if (opener && opener.focus && opener.isConnected !== false) opener.focus();
+      opener = null;
       if (typeof opts.onClose === 'function') opts.onClose();
     }
 

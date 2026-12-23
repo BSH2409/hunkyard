@@ -299,25 +299,19 @@ func TestGenerationRollbackAndMirrorRepair(t *testing.T) {
 	if _, err := s.commitGeneration(second); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.rollback("g-first"); err != nil {
-		t.Fatal(err)
-	}
 	current, err := s.loadCurrent()
-	if err != nil || current == nil || current.ID != "g-first" {
-		t.Fatalf("rollback: %v", err)
+	if err != nil {
+		t.Fatal(err)
 	}
 	if err := os.Remove(filepath.Join(s.config.Root, "persona", "core.md")); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.repairMirrors(); err != nil {
+	if err := s.refreshPersonaMirror(current.PersonaFiles, current); err != nil {
 		t.Fatal(err)
 	}
 	content, err := os.ReadFile(filepath.Join(s.config.Root, "persona", "core.md"))
-	if err != nil || string(content) != first.PersonaFiles["core.md"] {
+	if err != nil || string(content) != second.PersonaFiles["core.md"] {
 		t.Fatalf("mirror repair: %v", err)
-	}
-	if err := s.rollback("../../outside"); err == nil {
-		t.Fatal("escaping rollback accepted")
 	}
 }
 

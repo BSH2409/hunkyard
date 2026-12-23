@@ -11,8 +11,10 @@ import (
 
 	"github.com/andybalholm/cascadia"
 
-	"github.com/BSH2409/hunkyard/internal/review"
 	"golang.org/x/net/html"
+
+	"github.com/BSH2409/hunkyard/internal/review"
+	"github.com/BSH2409/hunkyard/internal/session"
 )
 
 func seedPinReview(t *testing.T, dir string, cj HunkyardJSON) {
@@ -21,7 +23,7 @@ func seedPinReview(t *testing.T, dir string, cj HunkyardJSON) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := saveHunkyardJSON(hunkyardPath, cj); err != nil {
+	if err := review.SaveHunkyardJSON(hunkyardPath, cj); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -37,7 +39,7 @@ func TestRunCommentSelectorAddsPreviewPin(t *testing.T) {
 		ReviewType:  "preview",
 		Origin:      htmlPath,
 		ReviewRound: 1,
-		Files:       map[string]HunkyardJSONFile{},
+		Files:       map[string]session.HunkyardJSONFile{},
 	})
 
 	err := RunComment([]string{"--output", dir, "--author", "bot", "--selector", "h1", "Heading is vague"})
@@ -84,7 +86,7 @@ func TestRunCommentSelectorPreviewSubpage(t *testing.T) {
 		ReviewType:  "preview",
 		Origin:      entry,
 		ReviewRound: 1,
-		Files:       map[string]HunkyardJSONFile{},
+		Files:       map[string]session.HunkyardJSONFile{},
 	})
 
 	err := RunComment([]string{"--output", dir, "--selector", "#lead", "--route", "/chapters/01.html", "Open stronger"})
@@ -107,7 +109,7 @@ func TestRunCommentSelectorPreviewMissingElement(t *testing.T) {
 	if err := os.WriteFile(htmlPath, []byte(`<html><body><h1>Hi</h1></body></html>`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	seedPinReview(t, dir, HunkyardJSON{ReviewType: "preview", Origin: htmlPath, ReviewRound: 1, Files: map[string]HunkyardJSONFile{}})
+	seedPinReview(t, dir, HunkyardJSON{ReviewType: "preview", Origin: htmlPath, ReviewRound: 1, Files: map[string]session.HunkyardJSONFile{}})
 
 	err := RunComment([]string{"--output", dir, "--selector", "#missing", "nope"})
 	if err == nil || !strings.Contains(err.Error(), "not found") {
@@ -121,7 +123,7 @@ func TestRunCommentSelectorPreviewMissingElement(t *testing.T) {
 
 func TestRunCommentSelectorRejectsCodeReview(t *testing.T) {
 	dir := t.TempDir()
-	seedPinReview(t, dir, HunkyardJSON{ReviewRound: 1, Files: map[string]HunkyardJSONFile{}})
+	seedPinReview(t, dir, HunkyardJSON{ReviewRound: 1, Files: map[string]session.HunkyardJSONFile{}})
 	err := RunComment([]string{"--output", dir, "--selector", "h1", "nope"})
 	if err == nil || !strings.Contains(err.Error(), "live and preview") {
 		t.Fatalf("error = %v", err)
@@ -130,7 +132,7 @@ func TestRunCommentSelectorRejectsCodeReview(t *testing.T) {
 
 func TestRunCommentLineLevelRejectsPreviewReview(t *testing.T) {
 	dir := t.TempDir()
-	seedPinReview(t, dir, HunkyardJSON{ReviewType: "preview", ReviewRound: 1, Files: map[string]HunkyardJSONFile{}})
+	seedPinReview(t, dir, HunkyardJSON{ReviewType: "preview", ReviewRound: 1, Files: map[string]session.HunkyardJSONFile{}})
 	err := RunComment([]string{"--output", dir, "index.html:1", "a line comment"})
 	if err == nil || !strings.Contains(err.Error(), "not supported for preview reviews") {
 		t.Fatalf("error = %v", err)
@@ -139,7 +141,7 @@ func TestRunCommentLineLevelRejectsPreviewReview(t *testing.T) {
 
 func TestRunCommentSelectorLiveWithoutFetch(t *testing.T) {
 	dir := t.TempDir()
-	seedPinReview(t, dir, HunkyardJSON{ReviewType: "live", ReviewRound: 1, Files: map[string]HunkyardJSONFile{}})
+	seedPinReview(t, dir, HunkyardJSON{ReviewType: "live", ReviewRound: 1, Files: map[string]session.HunkyardJSONFile{}})
 	err := RunComment([]string{"--output", dir, "--selector", "button.primary", "--route", "/dashboard", "Label is missing"})
 	if err != nil {
 		t.Fatal(err)
@@ -174,7 +176,7 @@ func TestRunCommentSelectorLiveFetchesPage(t *testing.T) {
 		ReviewType:  "live",
 		Origin:      srv.URL,
 		ReviewRound: 1,
-		Files:       map[string]HunkyardJSONFile{},
+		Files:       map[string]session.HunkyardJSONFile{},
 	})
 	err := RunComment([]string{"--output", dir, "--selector", "#go", "--route", "/dashboard", "Needs a label"})
 	if err != nil {
@@ -200,7 +202,7 @@ func TestRunCommentSelectorIncrementsPinNumber(t *testing.T) {
 		ReviewType:  "preview",
 		Origin:      htmlPath,
 		ReviewRound: 1,
-		Files: map[string]HunkyardJSONFile{
+		Files: map[string]session.HunkyardJSONFile{
 			"/preview-content": {Status: "added", Comments: []Comment{{
 				ID: "c_existing", PinNumber: 4, Body: "old",
 				DOMAnchor: &DOMAnchor{Pathname: "/preview-content", CSSSelector: "h1"},
@@ -231,7 +233,7 @@ func TestRunCommentJSONSelectorOnPreview(t *testing.T) {
 	if err := os.WriteFile(htmlPath, []byte(`<html><body><h1>Hi</h1></body></html>`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	seedPinReview(t, dir, HunkyardJSON{ReviewType: "preview", Origin: htmlPath, ReviewRound: 1, Files: map[string]HunkyardJSONFile{}})
+	seedPinReview(t, dir, HunkyardJSON{ReviewType: "preview", Origin: htmlPath, ReviewRound: 1, Files: map[string]session.HunkyardJSONFile{}})
 	jsonPath := filepath.Join(dir, "bulk.json")
 	payload := `[{"selector":"h1","body":"from json"}]`
 	if err := os.WriteFile(jsonPath, []byte(payload), 0o644); err != nil {
@@ -253,7 +255,7 @@ func TestPreviewRouteEscapeRejected(t *testing.T) {
 	if err := os.WriteFile(htmlPath, []byte(`<html><body><h1>Hi</h1></body></html>`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	seedPinReview(t, dir, HunkyardJSON{ReviewType: "preview", Origin: htmlPath, ReviewRound: 1, Files: map[string]HunkyardJSONFile{}})
+	seedPinReview(t, dir, HunkyardJSON{ReviewType: "preview", Origin: htmlPath, ReviewRound: 1, Files: map[string]session.HunkyardJSONFile{}})
 
 	err := RunComment([]string{"--output", dir, "--selector", "h1", "--route", "/../secret.html", "nope"})
 	if err == nil || !strings.Contains(err.Error(), "escapes") {
@@ -267,7 +269,7 @@ func TestRunCommentJSONLineRejectedOnPreview(t *testing.T) {
 	if err := os.WriteFile(htmlPath, []byte(`<html><body><h1>Hi</h1></body></html>`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	seedPinReview(t, dir, HunkyardJSON{ReviewType: "preview", Origin: htmlPath, ReviewRound: 1, Files: map[string]HunkyardJSONFile{}})
+	seedPinReview(t, dir, HunkyardJSON{ReviewType: "preview", Origin: htmlPath, ReviewRound: 1, Files: map[string]session.HunkyardJSONFile{}})
 	jsonPath := filepath.Join(dir, "bulk.json")
 	if err := os.WriteFile(jsonPath, []byte(`[{"file":"index.html","line":1,"body":"line"}]`), 0o644); err != nil {
 		t.Fatal(err)
@@ -364,7 +366,7 @@ func TestPreviewPinMissingFile(t *testing.T) {
 		ReviewType:  "preview",
 		Origin:      filepath.Join(dir, "missing.html"),
 		ReviewRound: 1,
-		Files:       map[string]HunkyardJSONFile{},
+		Files:       map[string]session.HunkyardJSONFile{},
 	})
 	err := RunComment([]string{"--output", dir, "--selector", "h1", "nope"})
 	if err == nil || !strings.Contains(err.Error(), "reading preview file") {
@@ -393,7 +395,7 @@ func TestPinFlagConflicts(t *testing.T) {
 
 func TestSelectorCommentRequiresBody(t *testing.T) {
 	dir := t.TempDir()
-	seedPinReview(t, dir, HunkyardJSON{ReviewType: "live", ReviewRound: 1, Files: map[string]HunkyardJSONFile{}})
+	seedPinReview(t, dir, HunkyardJSON{ReviewType: "live", ReviewRound: 1, Files: map[string]session.HunkyardJSONFile{}})
 	err := RunComment([]string{"--output", dir, "--selector", "h1"})
 	if err == nil || !strings.Contains(err.Error(), "body is required") {
 		t.Fatalf("error = %v", err)
@@ -406,7 +408,7 @@ func TestAddPinCommentRejectsInvalidReview(t *testing.T) {
 	if err := os.WriteFile(htmlPath, []byte(`<html><body><h1>Hi</h1></body></html>`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	seedPinReview(t, dir, HunkyardJSON{ReviewType: "preview", Origin: htmlPath, ReviewRound: 1, Files: map[string]HunkyardJSONFile{}})
+	seedPinReview(t, dir, HunkyardJSON{ReviewType: "preview", Origin: htmlPath, ReviewRound: 1, Files: map[string]session.HunkyardJSONFile{}})
 	hunkyardPath, err := review.ResolveReviewPath(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -421,7 +423,7 @@ func TestAddPinCommentRejectsInvalidReview(t *testing.T) {
 }
 
 func TestPinBulkEntryRejections(t *testing.T) {
-	cj := &HunkyardJSON{ReviewType: "preview", ReviewRound: 1, Files: map[string]HunkyardJSONFile{}}
+	cj := &HunkyardJSON{ReviewType: "preview", ReviewRound: 1, Files: map[string]session.HunkyardJSONFile{}}
 	cases := []struct {
 		e    BulkCommentEntry
 		want string
@@ -433,7 +435,7 @@ func TestPinBulkEntryRejections(t *testing.T) {
 		{BulkCommentEntry{CSSSelector: "h1", Pathname: "/", Body: "  "}, "body is required"},
 	}
 	for _, tt := range cases {
-		err := processBulkEntry(cj, 0, tt.e, "bot", inheritedScope{}, nil)
+		err := processBulkEntry(cj, 0, tt.e, "bot", session.InheritedScope{}, nil)
 		if err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("entry %+v error = %v, want %q", tt.e, err, tt.want)
 		}
@@ -446,7 +448,7 @@ func TestJSONPinUsesSelectorAliases(t *testing.T) {
 	if err := os.WriteFile(htmlPath, []byte(`<html><body><h1>Hi</h1></body></html>`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	seedPinReview(t, dir, HunkyardJSON{ReviewType: "preview", Origin: htmlPath, ReviewRound: 1, Files: map[string]HunkyardJSONFile{}})
+	seedPinReview(t, dir, HunkyardJSON{ReviewType: "preview", Origin: htmlPath, ReviewRound: 1, Files: map[string]session.HunkyardJSONFile{}})
 	jsonPath := filepath.Join(dir, "bulk.json")
 	payload := `[{"css_selector":"h1","pathname":"/","body":"aliased"}]`
 	if err := os.WriteFile(jsonPath, []byte(payload), 0o644); err != nil {
@@ -516,8 +518,8 @@ func TestEnrichPinAnchorRejectsNonPinReview(t *testing.T) {
 }
 
 func TestProcessBulkEntryLivePinWithoutPage(t *testing.T) {
-	live := &HunkyardJSON{ReviewType: "live", Files: map[string]HunkyardJSONFile{}}
-	if err := processBulkEntry(live, 0, BulkCommentEntry{Selector: "button", Route: "/dash", Body: "ok"}, "bot", inheritedScope{}, livePageCache{}); err != nil {
+	live := &HunkyardJSON{ReviewType: "live", Files: map[string]session.HunkyardJSONFile{}}
+	if err := processBulkEntry(live, 0, BulkCommentEntry{Selector: "button", Route: "/dash", Body: "ok"}, "bot", session.InheritedScope{}, livePageCache{}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -537,7 +539,7 @@ func TestLivePageCacheFetchesRouteOnce(t *testing.T) {
 	}
 	t.Cleanup(func() { readLivePageHTML = old })
 
-	cj := &HunkyardJSON{ReviewType: "live", Origin: "http://localhost:3000", Files: map[string]HunkyardJSONFile{}}
+	cj := &HunkyardJSON{ReviewType: "live", Origin: "http://localhost:3000", Files: map[string]session.HunkyardJSONFile{}}
 	pages := livePageCache{}
 	entries := []BulkCommentEntry{
 		{Selector: "button", Route: "/dash", Body: "one"},
@@ -545,7 +547,7 @@ func TestLivePageCacheFetchesRouteOnce(t *testing.T) {
 		{Selector: "h1", Route: "/other", Body: "three"},
 	}
 	for i, e := range entries {
-		if err := processBulkEntry(cj, i, e, "bot", inheritedScope{}, pages); err != nil {
+		if err := processBulkEntry(cj, i, e, "bot", session.InheritedScope{}, pages); err != nil {
 			t.Fatal(err)
 		}
 	}

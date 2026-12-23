@@ -81,7 +81,7 @@ func TestExportWrappers_PersistComments(t *testing.T) {
 	if err := AddReplyToHunkyardJSON(commentID, "reply", "bot", false, dir, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := CheckCommentCLIAllowed(hunkyardPath, formLineComment); err != nil {
+	if err := checkCommentCLIAllowed(hunkyardPath, formLineComment); err != nil {
 		t.Fatal(err)
 	}
 }

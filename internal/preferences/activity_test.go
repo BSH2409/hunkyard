@@ -14,12 +14,12 @@ func TestRecordActivityAppendsAndReadsNewestFirst(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	events, err := s.Activity(2)
+	events, err := s.readActivity()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(events) != 2 || events[0].Kind != activityViolated || events[1].Kind != activityConfirmed {
-		t.Fatalf("newest-first window wrong: %+v", events)
+	if len(events) != 3 || events[0].Kind != activityLearned || events[1].Kind != activityConfirmed || events[2].Kind != activityViolated {
+		t.Fatalf("appended order wrong: %+v", events)
 	}
 }
 
@@ -28,7 +28,7 @@ func TestRecordActivityDefaultsTimestamp(t *testing.T) {
 	if err := s.recordActivity(ActivityEvent{Kind: activityCaptured}); err != nil {
 		t.Fatal(err)
 	}
-	events, _ := s.Activity(1)
+	events, _ := s.readActivity()
 	if len(events) != 1 || events[0].At != "2026-08-19T12:00:00Z" {
 		t.Fatalf("timestamp not defaulted from store clock: %+v", events)
 	}
@@ -42,12 +42,12 @@ func TestActivityDetailIsSanitized(t *testing.T) {
 	if err := s.recordActivity(ActivityEvent{Kind: activityBlocked, Detail: strings.Repeat("x", 500)}); err != nil {
 		t.Fatal(err)
 	}
-	events, _ := s.Activity(2)
-	if strings.Contains(events[1].Detail, "hunter2") {
+	events, _ := s.readActivity()
+	if strings.Contains(events[0].Detail, "hunter2") {
 		t.Fatal("secret stored in activity detail")
 	}
-	if len(events[0].Detail) > 240 {
-		t.Fatalf("detail not capped: %d", len(events[0].Detail))
+	if len(events[1].Detail) > 240 {
+		t.Fatalf("detail not capped: %d", len(events[1].Detail))
 	}
 }
 
@@ -63,7 +63,7 @@ func TestPruneRetentionDropsOldActivity(t *testing.T) {
 	if err := s.pruneRetention(""); err != nil {
 		t.Fatal(err)
 	}
-	events, _ := s.Activity(10)
+	events, _ := s.readActivity()
 	if len(events) != 1 || events[0].At != now.Add(-29*24*time.Hour).Format(time.RFC3339) {
 		t.Fatalf("retention wrong: %+v", events)
 	}
@@ -81,8 +81,8 @@ func TestExplicitCaptureRecordsLearnedThenViolated(t *testing.T) {
 	if err != nil || second.RuleID != first.RuleID {
 		t.Fatalf("second capture: %+v %v", second, err)
 	}
-	events, _ := s.Activity(10)
-	if len(events) != 2 || events[1].Kind != activityLearned || events[0].Kind != activityViolated || events[0].RuleID != first.RuleID {
+	events, _ := s.readActivity()
+	if len(events) != 2 || events[0].Kind != activityLearned || events[1].Kind != activityViolated || events[1].RuleID != first.RuleID {
 		t.Fatalf("want learned then violated for %s: %+v", first.RuleID, events)
 	}
 }

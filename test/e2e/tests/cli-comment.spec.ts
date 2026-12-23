@@ -3,7 +3,7 @@ import { execSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
-  clearAllComments, addComment, loadPage, switchToDocumentView, getReviewFilePath, readFixtureState, publishFixtureReview } from './helpers';
+  clearAllComments, pressUntil, roundComplete, addComment, loadPage, switchToDocumentView, getReviewFilePath, readFixtureState, publishFixtureReview } from './helpers';
 
 // Run `hunkyard comment <args>` in the fixture dir, against the fixture's daemon.
 function hunkyardComment(args: string) {
@@ -44,6 +44,38 @@ test.describe('CLI comment sync — live browser update', () => {
     await expect(doc.locator('.comment-body')).toContainText('Hello from CLI');
     await expect(page.locator('#commentCount')).toBeVisible();
     await expect(badgeEl).toHaveText('1');
+  });
+
+  test('keyboard focus cleared with Escape stays cleared when a comment arrives', async ({ page }) => {
+    await loadPage(page);
+    const doc = await switchToDocumentView(page);
+    const focused = page.locator('.kb-nav.focused');
+    await pressUntil(page, 'j', async () => await focused.count() > 0);
+    await expect(focused).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(focused).toHaveCount(0);
+
+    hunkyardComment('plan.md:1 "Arrives later"');
+
+    await expect(doc.locator('.comment-body')).toContainText('Arrives later');
+    await expect(focused).toHaveCount(0);
+  });
+
+  test('a new round leaves no comment under the keyboard', async ({ page, request }) => {
+    await addComment(request, 'plan.md', 1, 'Survives the round');
+    await loadPage(page);
+    const doc = await switchToDocumentView(page);
+    const focused = page.locator('.kb-nav.focused');
+    await pressUntil(page, 'j', async () => await focused.count() > 0);
+
+    const reloaded = page.waitForResponse(response => response.url().endsWith('/api/files/comments'));
+    await roundComplete(request);
+    await reloaded;
+    await expect(focused).toHaveCount(0);
+    await expect(doc.locator('.comment-body')).toContainText('Survives the round');
+
+    await page.keyboard.press('e');
+    await expect(page.locator('.comment-form textarea')).toHaveCount(0);
   });
 
   test('hunkyard comment --clear removes all comments in the browser via SSE', async ({ page, request }) => {

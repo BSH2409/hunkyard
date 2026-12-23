@@ -32,7 +32,7 @@ func TestHandleFileDiff_IgnoreWhitespace(t *testing.T) {
 		Mode:     "git",
 		RepoRoot: dir,
 		BaseRef:  "HEAD",
-		VCS:      &GitVCS{},
+		VCS:      &vcs.GitVCS{},
 		Files: []*FileEntry{
 			{
 				Path:      "code.go",
@@ -62,7 +62,7 @@ func TestHandleFileDiff_IgnoreWhitespace(t *testing.T) {
 	}
 }
 
-func fileDiffHunks(t *testing.T, s *Server, url string) []DiffHunk {
+func fileDiffHunks(t *testing.T, s *Server, url string) []vcs.DiffHunk {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, url, nil)
 	rec := httptest.NewRecorder()
@@ -71,7 +71,7 @@ func fileDiffHunks(t *testing.T, s *Server, url string) []DiffHunk {
 		t.Fatalf("GET %s: status %d, body %s", url, rec.Code, rec.Body.String())
 	}
 	var resp struct {
-		Hunks []DiffHunk `json:"hunks"`
+		Hunks []vcs.DiffHunk `json:"hunks"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode response: %v", err)

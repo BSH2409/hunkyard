@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -127,8 +128,7 @@ func TestSessionEntry_DisplayHost(t *testing.T) {
 		{"192.168.1.10", "192.168.1.10"},
 	}
 	for _, tt := range tests {
-		e := SessionEntry{Host: tt.host, Port: 3000}
-		if got := e.DisplayHost(); got != tt.want {
+		if got := HostForDisplay(tt.host); got != tt.want {
 			t.Errorf("displayHost(%q) = %q, want %q", tt.host, got, tt.want)
 		}
 	}
@@ -389,7 +389,7 @@ func TestAcquireSessionLock_ReopensAFileDeletedWhileWaiting(t *testing.T) {
 			return
 		}
 		defer releaseSessionLock(f)
-		if !isFileAt(f, f.Name()) {
+		if !IsFileAt(f, f.Name()) {
 			t.Error("the waiter holds the deleted lock file instead of the one at the path")
 		}
 	case <-time.After(10 * time.Second):
@@ -411,7 +411,7 @@ func TestCleanOrphanedSessions_KeepsAHeldSessionLock(t *testing.T) {
 
 	cleanOrphanedSessions()
 
-	if !isFileAt(lock, lock.Name()) {
+	if !IsFileAt(lock, lock.Name()) {
 		t.Error("the dead session's cleanup deleted a session lock that a starting client holds")
 	}
 }
@@ -427,7 +427,7 @@ func TestRemoveSessionFile_KeepsAHeldSessionLock(t *testing.T) {
 
 	// StartDaemonInDir calls RemoveSessionFile while holding this lock.
 	RemoveSessionFile(key)
-	if !isFileAt(lock, lock.Name()) {
+	if !IsFileAt(lock, lock.Name()) {
 		t.Fatal("startup removed its own held session lock")
 	}
 }
@@ -456,7 +456,7 @@ func TestRemoveOpenedLockIfFree_KeepsReplacement(t *testing.T) {
 	t.Cleanup(func() { releaseSessionLock(replacement) })
 
 	removeOpenedLockIfFree(oldFile, replacement.Name())
-	if !isFileAt(replacement, replacement.Name()) {
+	if !IsFileAt(replacement, replacement.Name()) {
 		t.Fatal("orphan cleanup removed a replacement session lock")
 	}
 }
@@ -468,7 +468,7 @@ func TestIsFileAt_ClosedLock(t *testing.T) {
 		t.Fatalf("acquireSessionLock: %v", err)
 	}
 	releaseSessionLock(lock)
-	if isFileAt(lock, lock.Name()) {
+	if IsFileAt(lock, lock.Name()) {
 		t.Fatal("closed lock file cannot still protect its path")
 	}
 }
@@ -646,6 +646,76 @@ func TestIsDaemonAlive_AcceptsHunkyardResponse(t *testing.T) {
 	entry := SessionEntry{PID: os.Getpid(), Port: port}
 	if !isDaemonAlive(entry) {
 		t.Error("isDaemonAlive should return true for valid hunkyard health response")
+	}
+}
+
+func TestABusyDaemonKeepsItsSession(t *testing.T) {
+	t.Run("no answer", func(t *testing.T) {
+		testBusyDaemonKeepsItsSession(t, func(http.ResponseWriter) {})
+	})
+	t.Run("answer cut short", func(t *testing.T) {
+		testBusyDaemonKeepsItsSession(t, func(w http.ResponseWriter) {
+			_ = http.NewResponseController(w).Flush()
+		})
+	})
+}
+
+func testBusyDaemonKeepsItsSession(t *testing.T, beforeStall func(http.ResponseWriter)) {
+	t.Helper()
+	testutil.SetHome(t, t.TempDir())
+	previous := aliveClient
+	aliveClient = &http.Client{Timeout: 50 * time.Millisecond}
+	t.Cleanup(func() { aliveClient = previous })
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		beforeStall(w)
+		<-release
+	}))
+	defer srv.Close()
+	defer close(release)
+	terminated := false
+	previousTerminate := terminateProc
+	terminateProc = func(*os.Process) error { terminated = true; return nil }
+	t.Cleanup(func() { terminateProc = previousTerminate })
+
+	const key = "0123456789ab"
+	port := srv.Listener.Addr().(*net.TCPAddr).Port
+	entry := SessionEntry{PID: os.Getpid(), Port: port, CWD: "/tmp/busy"}
+	if err := WriteSessionFile(key, entry); err != nil {
+		t.Fatal(err)
+	}
+	if _, alive := FindAliveSession(key); !alive {
+		t.Error("a busy daemon was taken for gone")
+	}
+	if sessions, _ := ListAllSessions(); len(sessions) != 1 {
+		t.Errorf("%d sessions listed, want the busy one", len(sessions))
+	}
+	cleanOrphanedSessions()
+	if err := StopDaemon(key); err == nil || !strings.Contains(err.Error(), "not answering") {
+		t.Errorf("StopDaemon = %v, want an error that the daemon does not answer", err)
+	}
+	if terminated {
+		t.Error("a process that never answered as a daemon was signalled")
+	}
+	if !sessionOwnedBy(key, entry.PID) {
+		t.Error("the busy daemon lost its session file")
+	}
+}
+
+func TestAGoneDaemonDoesNotTakeItsSuccessorAlong(t *testing.T) {
+	testutil.SetHome(t, t.TempDir())
+	const key = "0123456789ab"
+	successor := SessionEntry{PID: os.Getpid(), Port: 2}
+	if err := WriteSessionFile(key, successor); err != nil {
+		t.Fatal(err)
+	}
+	removeGoneSession(key, SessionEntry{PID: 999999999, Port: 1})
+	if !sessionOwnedBy(key, successor.PID) {
+		t.Fatal("the successor's session file was removed")
+	}
+	removeGoneSession(key, successor)
+	if _, err := ReadSessionFile(key); !os.IsNotExist(err) {
+		t.Fatalf("the gone daemon's session file is still there: %v", err)
 	}
 }
 

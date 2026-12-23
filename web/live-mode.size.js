@@ -17,5 +17,5 @@
     }
     return n > MAX_BYTES;
   }
-  return { selectionTooLarge: selectionTooLarge, MAX_BYTES: MAX_BYTES };
+  return { selectionTooLarge: selectionTooLarge };
 });

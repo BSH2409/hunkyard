@@ -10,7 +10,6 @@ type CLIReviewConfig struct {
 	HostExplicit       bool // --host flag or HUNKYARD_HOST, not a config default
 	Files              []string
 	Focus              *Focus
-	OutputDir          string
 	PlanDir            string
 	NoOpen             bool
 	OpenCmd            string

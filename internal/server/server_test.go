@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/BSH2409/hunkyard/internal/config"
 	sesspkg "github.com/BSH2409/hunkyard/internal/session"
 	"github.com/BSH2409/hunkyard/internal/testutil"
 	"github.com/BSH2409/hunkyard/internal/vcs"
@@ -282,8 +283,8 @@ func TestIsLoopbackHost(t *testing.T) {
 		{"", false},
 	}
 	for _, tt := range tests {
-		if got := isLoopbackHost(tt.host); got != tt.want {
-			t.Errorf("isLoopbackHost(%q) = %v, want %v", tt.host, got, tt.want)
+		if got := config.IsLoopbackHost(tt.host); got != tt.want {
+			t.Errorf("IsLoopbackHost(%q) = %v, want %v", tt.host, got, tt.want)
 		}
 	}
 }
@@ -291,7 +292,7 @@ func TestIsLoopbackHost(t *testing.T) {
 // TestHostCheckLoopbackWiring verifies that a loopback override arms the DNS-rebinding guard.
 func TestHostCheckLoopbackWiring(t *testing.T) {
 	effectiveHost := resolveHost("", "127.0.0.1")
-	if !isLoopbackHost(effectiveHost) {
+	if !config.IsLoopbackHost(effectiveHost) {
 		t.Fatalf("default host %q is not loopback — guard would not be armed", effectiveHost)
 	}
 
@@ -753,9 +754,8 @@ func TestFinish_IncludesStructuredComments(t *testing.T) {
 	if !strings.Contains(prompt, "1 unresolved comment") {
 		t.Errorf("prompt should summarize comment count, got: %s", prompt)
 	}
-	wantCommentsCmd := buildCommentsListCommand(session)
-	if strings.Contains(prompt, wantCommentsCmd) {
-		t.Errorf("prompt should embed comments inline, not %q, got: %s", wantCommentsCmd, prompt)
+	if strings.Contains(prompt, "hunkyard comments") {
+		t.Errorf("prompt should embed comments inline, got: %s", prompt)
 	}
 	if strings.Contains(prompt, "Next review round") {
 		t.Errorf("prompt should not use legacy next review round heading, got: %s", prompt)
@@ -777,7 +777,6 @@ func TestFinish_IncludesStructuredComments(t *testing.T) {
 
 func TestFinish_PromptApproved(t *testing.T) {
 	s, _ := newTestServer(t)
-	s.cliArgs = []string{"preview", "/tmp/page.html"}
 
 	req := httptest.NewRequest("POST", "/api/finish", nil)
 	w := httptest.NewRecorder()
@@ -1268,6 +1267,34 @@ func TestRoundComplete(t *testing.T) {
 	}
 }
 
+func TestNextRoundReportsAReviewItCannotSave(t *testing.T) {
+	for _, endpoint := range []string{"/api/round-complete", "/api/review-cycle"} {
+		t.Run(endpoint, func(t *testing.T) {
+			s, sess := newTestServer(t)
+			sess.SetAwaitingFirstReview(false)
+			blocker := filepath.Join(t.TempDir(), "file")
+			if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			sess.ReviewDir = filepath.Join(blocker, "review-key")
+			path := sess.Files[0].Path
+			if _, ok := sess.AddComment(path, 1, 1, "", "unsaved comment", "", "reviewer"); !ok {
+				t.Fatal("comment not added")
+			}
+
+			w := httptest.NewRecorder()
+			s.ServeHTTP(w, httptest.NewRequest(http.MethodPost, endpoint, nil))
+
+			if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "saving the review") {
+				t.Fatalf("response = %d %s, want 500 naming the failed save", w.Code, w.Body)
+			}
+			if len(sess.GetComments(path)) != 1 {
+				t.Fatal("the unsaved comment was cleared")
+			}
+		})
+	}
+}
+
 func TestRoundComplete_MethodNotAllowed(t *testing.T) {
 	s, _ := newTestServer(t)
 	req := httptest.NewRequest("GET", "/api/round-complete", nil)
@@ -1289,7 +1316,7 @@ func TestGetFileDiff_CodeFile(t *testing.T) {
 		FileType: "code",
 		Content:  "package main",
 		Comments: []Comment{},
-		DiffHunks: []DiffHunk{
+		DiffHunks: []vcs.DiffHunk{
 			{OldStart: 1, OldCount: 3, NewStart: 1, NewCount: 4, Header: "@@ -1,3 +1,4 @@"},
 		},
 	})
@@ -1303,7 +1330,7 @@ func TestGetFileDiff_CodeFile(t *testing.T) {
 		t.Fatalf("status = %d", w.Code)
 	}
 	var resp struct {
-		Hunks []DiffHunk `json:"hunks"`
+		Hunks []vcs.DiffHunk `json:"hunks"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
@@ -1329,7 +1356,7 @@ func TestGetFileDiff_MarkdownFilesMode(t *testing.T) {
 		t.Fatalf("status = %d", w.Code)
 	}
 	var resp struct {
-		Hunks []DiffHunk `json:"hunks"`
+		Hunks []vcs.DiffHunk `json:"hunks"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
@@ -1445,7 +1472,7 @@ func TestGetFileDiff_ScopeAll_SameAsNoScope(t *testing.T) {
 		FileType: "code",
 		Content:  "package main",
 		Comments: []Comment{},
-		DiffHunks: []DiffHunk{
+		DiffHunks: []vcs.DiffHunk{
 			{OldStart: 1, OldCount: 3, NewStart: 1, NewCount: 4, Header: "@@ -1,3 +1,4 @@"},
 		},
 	})
@@ -1480,7 +1507,7 @@ func TestGetFileDiff_ScopeStaged_ValidResponse(t *testing.T) {
 		FileType: "code",
 		Content:  "package main",
 		Comments: []Comment{},
-		DiffHunks: []DiffHunk{
+		DiffHunks: []vcs.DiffHunk{
 			{OldStart: 1, OldCount: 3, NewStart: 1, NewCount: 4, Header: "@@ -1,3 +1,4 @@"},
 		},
 	})
@@ -1496,7 +1523,7 @@ func TestGetFileDiff_ScopeStaged_ValidResponse(t *testing.T) {
 		t.Fatalf("status = %d, body = %s", w.Code, w.Body.String())
 	}
 	var resp struct {
-		Hunks []DiffHunk `json:"hunks"`
+		Hunks []vcs.DiffHunk `json:"hunks"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
@@ -2922,7 +2949,7 @@ func TestHandleCommits_GitMode(t *testing.T) {
 		RepoRoot:    dir,
 		Branch:      "feature",
 		BaseRef:     "main",
-		VCS:         &GitVCS{},
+		VCS:         &vcs.GitVCS{},
 		ReviewRound: 1,
 		Files:       []*FileEntry{},
 	}
@@ -2940,7 +2967,7 @@ func TestHandleCommits_GitMode(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("status = %d, body = %s", w.Code, w.Body.String())
 	}
-	var commits []CommitInfo
+	var commits []vcs.CommitInfo
 	if err := json.Unmarshal(w.Body.Bytes(), &commits); err != nil {
 		t.Fatalf("JSON decode: %v", err)
 	}
@@ -2990,7 +3017,7 @@ func TestHandleBranches_WithGitVCS(t *testing.T) {
 	session := &Session{
 		Mode:        "git",
 		RepoRoot:    dir,
-		VCS:         &GitVCS{},
+		VCS:         &vcs.GitVCS{},
 		ReviewRound: 1,
 		Files:       []*FileEntry{},
 	}
@@ -3780,44 +3807,6 @@ func TestHandleFinish_PlanMode(t *testing.T) {
 	}
 }
 
-func TestHandleFinish_WithStatus(t *testing.T) {
-	var buf strings.Builder
-	session := &Session{
-		Mode:        "files",
-		RepoRoot:    t.TempDir(),
-		ReviewRound: 1,
-		Files: []*FileEntry{
-			{
-				Path:     "test.md",
-				AbsPath:  "/tmp/test.md",
-				Status:   "added",
-				FileType: "markdown",
-				Content:  "hello",
-				Comments: []Comment{{ID: "c1", Body: "fix", StartLine: 1, EndLine: 1}},
-			},
-		},
-	}
-	session.InitTestChannels()
-	srv, err := NewServer(session, frontendFS, "", "test", 0, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Set status on the Server, not the Session.
-	srv.status = sesspkg.NewTestStatus(&buf, false)
-
-	req := httptest.NewRequest("POST", "/api/finish", nil)
-	w := httptest.NewRecorder()
-	srv.ServeHTTP(w, req)
-
-	if w.Code != 200 {
-		t.Fatalf("status = %d", w.Code)
-	}
-	output := buf.String()
-	if output == "" {
-		t.Error("expected status output")
-	}
-}
-
 func TestHandleFinish_MethodNotAllowed(t *testing.T) {
 	srv, _ := newTestServer(t)
 	req := httptest.NewRequest("GET", "/api/finish", nil)
@@ -4000,7 +3989,7 @@ func TestHandleSession_WithScope(t *testing.T) {
 		RepoRoot:    dir,
 		Branch:      "feature",
 		BaseRef:     "main",
-		VCS:         &GitVCS{},
+		VCS:         &vcs.GitVCS{},
 		ReviewRound: 1,
 		Files:       []*FileEntry{},
 	}
@@ -4111,7 +4100,7 @@ func TestHandleSession_WithCommit(t *testing.T) {
 		RepoRoot:    dir,
 		Branch:      "feature",
 		BaseRef:     "main",
-		VCS:         &GitVCS{},
+		VCS:         &vcs.GitVCS{},
 		ReviewRound: 1,
 		Files:       []*FileEntry{},
 	}
@@ -4770,12 +4759,6 @@ func TestAPIDeleteComment_CascadesReplies(t *testing.T) {
 	}
 }
 
-// --- handleSharePayload tests ---
-
-// --- handleUpsertPayload tests ---
-
-// --- handleMergeComments tests ---
-
 // TestHandleFileCommentsGitHubID verifies that the GET path serializes
 // Comment.GitHubID into the JSON response when the field is non-zero.
 // This locks the wire contract so consumers (the frontend) can
@@ -4952,5 +4935,32 @@ func TestConfigLatestVersion(t *testing.T) {
 				t.Errorf("latest_version = %v, want %q", resp["latest_version"], tc.want)
 			}
 		})
+	}
+}
+
+func TestAReplyWithoutAnAuthorGetsTheConfiguredOne(t *testing.T) {
+	s, sess := newTestServer(t)
+	s.author = "reviewer"
+	fileComment, ok := sess.AddComment("test.md", 1, 1, "", "file comment", "", "")
+	if !ok {
+		t.Fatal("comment not added")
+	}
+	reviewComment := sess.AddReviewComment("review comment", "")
+	for _, path := range []string{
+		"/api/comment/" + fileComment.ID + "/replies?path=test.md",
+		"/api/review-comment/" + reviewComment.ID + "/replies",
+	} {
+		for sent, want := range map[string]string{"": "reviewer", "someone": "someone"} {
+			body := strings.NewReader(`{"body":"reply","author":"` + sent + `"}`)
+			w := httptest.NewRecorder()
+			s.ServeHTTP(w, httptest.NewRequest(http.MethodPost, path, body))
+			var reply Reply
+			if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil {
+				t.Fatalf("%s = %d %s", path, w.Code, w.Body)
+			}
+			if reply.Author != want {
+				t.Errorf("%s with author %q stored %q, want %q", path, sent, reply.Author, want)
+			}
+		}
 	}
 }

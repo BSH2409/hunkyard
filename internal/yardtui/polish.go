@@ -20,7 +20,6 @@ type polishRun struct {
 	call      int                       // the call running, from 1
 	proposals []preferences.Advice      // made and not yet shown
 	dropped   int                       // made, but not ones the Yard can apply to the rules as they are
-	reviewed  int                       // rules the finished calls reviewed
 }
 
 // polishScope is the scope the Rules tab's scope filter shows: every scope
@@ -145,7 +144,7 @@ func (m Model) PolishFinished(result preferences.PolishResult, err error) (Model
 	if !r.polish.active || r.phase != resolveRunning {
 		return m, nil
 	}
-	r.polish.proposals, r.polish.dropped, r.polish.reviewed = result.Proposals, result.Dropped, result.Rules
+	r.polish.proposals, r.polish.dropped = result.Proposals, result.Dropped
 	r.total = len(result.Proposals)
 	switch {
 	case err != nil:

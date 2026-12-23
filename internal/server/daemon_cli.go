@@ -38,7 +38,6 @@ type DaemonCLIConfig struct {
 	IgnorePatterns              []string
 	Files                       []string
 	NoIntegrationCheck          bool
-	NoUpdateCheck               bool
 	AgentCmd                    string
 	PlanDir                     string
 	PlanName                    string
@@ -290,7 +289,6 @@ func ResolveDaemonCLIConfig(args []string) (*DaemonCLIConfig, error) { //nolint:
 		BaseBranch:                  sf.baseBranch,
 		IgnorePatterns:              ignorePatterns,
 		NoIntegrationCheck:          cfg.NoIntegrationCheck,
-		NoUpdateCheck:               cfg.NoUpdateCheck,
 		AgentCmd:                    cfg.AgentCmd,
 		Files:                       sf.fileArgs,
 		PlanDir:                     sf.planDir,

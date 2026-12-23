@@ -4,10 +4,12 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/BSH2409/hunkyard/internal/config"
 )
 
 func TestResolveLiveCookies_FlagsOnly(t *testing.T) {
-	got, err := resolveLiveCookies([]string{"session=abc", "other=def"}, "", Config{}, "")
+	got, err := resolveLiveCookies([]string{"session=abc", "other=def"}, "", config.Config{}, "")
 	if err != nil {
 		t.Fatalf("resolveLiveCookies: %v", err)
 	}
@@ -23,7 +25,7 @@ func TestResolveLiveCookies_ConfigAndFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte("from_file=1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cfg := Config{LiveCookie: "from_cfg=1", LiveCookieFile: path}
+	cfg := config.Config{LiveCookie: "from_cfg=1", LiveCookieFile: path}
 	got, err := resolveLiveCookies([]string{"from_flag=1"}, "", cfg, dir)
 	if err != nil {
 		t.Fatalf("resolveLiveCookies: %v", err)
@@ -44,7 +46,7 @@ func TestResolveLiveCookies_FlagFileOverridesConfigFile(t *testing.T) {
 	if err := os.WriteFile(cfgPath, []byte("cfg_file=1"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, err := resolveLiveCookies(nil, flagPath, Config{LiveCookieFile: cfgPath}, dir)
+	got, err := resolveLiveCookies(nil, flagPath, config.Config{LiveCookieFile: cfgPath}, dir)
 	if err != nil {
 		t.Fatalf("resolveLiveCookies: %v", err)
 	}
@@ -80,7 +82,7 @@ func TestResolveLiveCookies_ProjectRelativeCookieFile(t *testing.T) {
 	if err := os.WriteFile(cookiePath, []byte("session=from_project\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cfg := Config{LiveCookieFile: ".hunkyard/live-cookies.txt"}
+	cfg := config.Config{LiveCookieFile: ".hunkyard/live-cookies.txt"}
 	got, err := resolveLiveCookies(nil, "", cfg, dir)
 	if err != nil {
 		t.Fatalf("resolveLiveCookies: %v", err)
@@ -164,7 +166,7 @@ func TestStringSliceFlag_SetAndString(t *testing.T) {
 }
 
 func TestResolveLiveCookies_MissingFile(t *testing.T) {
-	_, err := resolveLiveCookies(nil, filepath.Join(t.TempDir(), "missing.txt"), Config{}, t.TempDir())
+	_, err := resolveLiveCookies(nil, filepath.Join(t.TempDir(), "missing.txt"), config.Config{}, t.TempDir())
 	if err == nil {
 		t.Fatal("expected error")
 	}

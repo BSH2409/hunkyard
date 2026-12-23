@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"github.com/BSH2409/hunkyard/internal/session"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -47,12 +48,12 @@ func TestAnnotationsReplaceAndRead(t *testing.T) {
 	}
 	var result struct {
 		Added, Kept, Removed, Dropped int
-		Coverage                      map[string]Coverage
+		Coverage                      map[string]session.Coverage
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	if result.Added != 1 || result.Dropped != 1 || result.Coverage["server.go"] != (Coverage{Changed: 2, Uncovered: 2}) {
+	if result.Added != 1 || result.Dropped != 1 || result.Coverage["server.go"] != (session.Coverage{Changed: 2, Uncovered: 2}) {
 		t.Fatalf("result = %+v", result)
 	}
 	comments := sess.GetVisibleComments()["server.go"]

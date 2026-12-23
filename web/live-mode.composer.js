@@ -36,14 +36,16 @@
   function renderComposerHTML(a, editTargets) {
     var unanchored = !a;
     a = a || {};
-    var label = unanchored ? 'Choose a pin location' : chipLabel(a);
+    var label = escapeHTML(unanchored ? 'Choose a pin location' : chipLabel(a));
+    var title = unanchored ? label : 'Comment on <span class="hunkyard-live-composer-target">' + label + '</span>';
     var addTarget = '<button type="button" class="btn btn-sm hunkyard-live-add-target" aria-describedby="liveTargetHint"' +
       (a.area || unanchored ? ' hidden' : '') + '>Add target</button>';
     return [
-      '<div class="hunkyard-live-composer" role="dialog" aria-label="' + (editTargets ? 'Edit thread targets' : 'New live pin') + '">',
+      '<div class="hunkyard-live-composer' + (editTargets ? '' : ' comment-form') + '" role="dialog" aria-label="' + (editTargets ? 'Edit thread targets' : 'New live pin') + '">',
         '<div class="hunkyard-live-composer-content">',
+        (editTargets ? '' : '<div class="comment-form-header">' + title + '</div>'),
         '<div class="hunkyard-live-composer-meta">',
-          '<span class="hunkyard-live-composer-chip">' + escapeHTML(label) + '</span>',
+          (editTargets ? '<span class="hunkyard-live-composer-chip">' + label + '</span>' : ''),
           '<div class="hunkyard-live-draft-targets" role="group" aria-label="Additional targets" hidden></div>',
           addTarget,
           '<button type="button" class="btn btn-sm hunkyard-live-composer-parent" hidden>Select parent</button>',
@@ -51,7 +53,8 @@
             (unanchored ? ' hidden' : '') + '>Link thread</button>'),
         '</div>',
         '<div id="liveTargetHint" class="hunkyard-live-target-hint"></div>',
-        (editTargets ? '' : '<textarea class="hunkyard-live-composer-body" aria-label="Live comment" placeholder="Leave a live comment… (Ctrl+Enter to submit, Escape to cancel)" rows="4"></textarea>'),
+        (editTargets ? '' : '<textarea class="hunkyard-live-composer-body" aria-label="Live comment" placeholder="Leave a review comment... (Ctrl+Enter to submit, Escape to cancel)" rows="4"></textarea>'),
+        (editTargets ? '' : '<div class="hunkyard-live-composer-label-note" role="status" hidden>Labels apply to new threads. Clear yours to reply.</div>'),
         '<label class="hunkyard-live-composer-route"' + (a.route_variant ? '' : ' hidden') + '><input type="checkbox"> Save URL query and fragment ' + (editTargets ? 'for new targets' : 'with feedback') + '</label>',
         '<div class="hunkyard-live-composer-shot" role="status" hidden>Screenshot unavailable</div>',
         '<div class="hunkyard-live-composer-thread" hidden>',
@@ -65,7 +68,7 @@
           '<button type="button" class="btn btn-sm" data-record-more>Record steps</button></div>'),
         '<div class="hunkyard-live-composer-error" role="alert" hidden></div>',
         '</div>',
-        '<div class="hunkyard-live-composer-actions">',
+        '<div class="comment-form-actions hunkyard-live-composer-actions">',
           '<button type="button" class="btn btn-sm hunkyard-live-composer-cancel">Cancel</button>',
           '<button type="button" class="btn btn-sm hunkyard-live-composer-reply" hidden>Reply to thread</button>',
           (unanchored ? '<button type="button" class="btn btn-sm" data-recording-target="pin">Choose element</button>' +

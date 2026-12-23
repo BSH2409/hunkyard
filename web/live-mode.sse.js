@@ -131,6 +131,7 @@
         'server-shutdown': function () {
           conn.close();
           if (deps.onReviewUnavailable) deps.onReviewUnavailable();
+          if (deps.onServerStopped) deps.onServerStopped();
           showLiveDisconnected();
         },
         // The review paused after idle_pause_minutes; the server stops next.
@@ -142,7 +143,6 @@
           if (shared && typeof shared.showPaused === 'function') shared.showPaused(info);
         },
       });
-      state.liveSSE = conn;
       return conn;
     }
 
