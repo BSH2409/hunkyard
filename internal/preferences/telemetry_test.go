@@ -205,7 +205,7 @@ func TestEditDelivery(t *testing.T) {
 	editContext(t, s, "Edit", map[string]any{"file_path": "/repo/app/models/user.rb"})
 	events := read()
 	d := onlyEvent(t, events, "delivery")
-	if d["trigger"] != "edit" || d["rules"] != float64(1) {
+	if d["trigger"] != "edit" || d["rules"] != float64(1) || d["restored"] != float64(0) {
 		t.Fatalf("edit delivery: %v", d)
 	}
 	if h := onlyEvent(t, events, "hook"); h["event"] != "PreToolUse" {

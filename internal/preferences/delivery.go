@@ -110,14 +110,15 @@ func (s *Store) recoverCompaction(payload map[string]any, session, repo string) 
 	if err != nil || current == nil {
 		return nil
 	}
-	core := selectCore(s.reachableRules(current.Rules.rules, textField(payload["cwd"])), repo)
+	rules := s.reachableRules(current.Rules.rules, textField(payload["cwd"]))
+	core := selectCore(rules, repo)
 	var restored []rule
 	_ = s.updateSession(session, func(state *sessionState) {
 		if !compactionStartsEpoch(compactedAt, state.EpochStartedAt) {
 			return
 		}
 		state.startEpoch(compactedAt)
-		kept := workingSet(current.Rules.rules, *state, repo)
+		kept := workingSet(rules, *state, repo)
 		state.noteExposures(core.rules, "core")
 		state.noteExposures(kept, "working_set")
 		restored = append(slices.Clone(core.rules), kept...)
@@ -140,5 +141,5 @@ func restoredSelection(restored []rule, selected Selection) Selection {
 		reasons[id] = reason
 	}
 	text := selectionText(rules)
-	return Selection{Text: text, RuleIDs: append(ids, selected.RuleIDs...), OmittedCount: selected.OmittedCount, EstimatedTokens: estimatedTokens(text), Reasons: reasons, rules: selected.rules}
+	return Selection{Text: text, RuleIDs: append(ids, selected.RuleIDs...), OmittedCount: selected.OmittedCount, EstimatedTokens: estimatedTokens(text), Reasons: reasons, rules: selected.rules, restored: restored}
 }

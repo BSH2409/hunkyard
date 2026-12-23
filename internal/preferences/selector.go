@@ -19,6 +19,13 @@ type Selection struct {
 	// Reasons maps each selected rule to why it was loaded (hook paths only).
 	Reasons map[string]string `json:"-"`
 	rules   []rule
+	// restored are the rules sent again after a compaction the host did not
+	// announce. They count as delivered but are not announced again.
+	restored []rule
+}
+
+func (sel Selection) delivered() []rule {
+	return slices.Concat(sel.restored, sel.rules)
 }
 
 const precedenceSentence = "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override pack defaults."
