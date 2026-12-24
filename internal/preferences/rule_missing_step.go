@@ -102,20 +102,21 @@ type stepAction struct {
 // stepObserver reads one shell command in the order it runs.
 type stepObserver struct {
 	cwd     string
-	script  shellScript
+	script  *shellScript
 	steps   map[string]actionStepState
-	written map[string]string // documents the command writes, by path
 	actions []stepAction
 }
 
 // observeSteps adds the steps a command takes to steps, and returns the
 // actions in it that a step should come before.
 func observeSteps(command, cwd string, steps map[string]actionStepState) []stepAction {
-	o := &stepObserver{cwd: cwd, script: readShellScript(command), steps: steps, written: map[string]string{}}
-	if namedAccount.MatchString(o.script.text) {
+	o := &stepObserver{cwd: cwd, script: readShellScript(command), steps: steps}
+	if namedAccount.MatchString(command) {
 		o.take(stepCheckTarget, anyTree)
 	}
-	o.script.commands(o.observe)
+	for _, run := range o.script.commands {
+		o.observe(run)
+	}
 	return o.actions
 }
 
@@ -131,41 +132,22 @@ func (o *stepObserver) need(step actionStep, dir, tree string) {
 	o.actions = append(o.actions, stepAction{step, o.steps[step.name].takenFor(tree), dir})
 }
 
-// locate resolves a path of the command line. known is false when it holds
-// something only the shell can tell.
-func (o *stepObserver) locate(dir, name string) (located string, known bool) {
-	for _, part := range []string{name, dir, o.cwd} {
-		if located = filepath.Join(part, located); filepath.IsAbs(part) {
-			break
-		}
-	}
-	return located, !strings.ContainsAny(located, "$`")
-}
-
 // place resolves the folder a command runs in and its working tree. The
 // shell's folder stands in for one that does not exist yet.
 func (o *stepObserver) place(dir string) (folder, tree string) {
-	folder, known := o.locate(dir, "")
-	if _, err := os.Stat(folder); !known || err != nil {
+	folder = resolveDir(o.cwd, dir)
+	if _, err := os.Stat(folder); err != nil {
 		return o.cwd, anyTree
 	}
 	return folder, cmp.Or(workingTreeKey(folder), anyTree)
 }
 
-func (o *stepObserver) observe(words []string, dir string) {
-	words[0] = path.Base(words[0])
-	gitDir, git, isGit := gitSubcommand(words, dir)
-	if isGit {
-		dir = gitDir
-	}
-	dir, tree := o.place(dir)
-	switch {
-	case isGit:
+func (o *stepObserver) observe(run shellCommand) {
+	if gitDir, git, isGit := gitSubcommand(run.words, run.dir); isGit {
+		dir, tree := o.place(gitDir)
 		o.observeGit(git[0], dir, tree)
-	case words[0] == "gh" && len(words) > 2:
-		o.observeForge(words, dir, tree)
-	case words[0] == "cat" || words[0] == "tee":
-		o.noteWrittenDocument(words, dir)
+	} else if path.Base(run.words[0]) == "gh" && len(run.words) > 2 {
+		o.observeForge(run)
 	}
 }
 
@@ -182,70 +164,52 @@ func (o *stepObserver) observeGit(subcommand, dir, tree string) {
 	}
 }
 
-func (o *stepObserver) observeForge(words []string, dir, tree string) {
-	subject, verb := words[1], words[2]
+func (o *stepObserver) observeForge(run shellCommand) {
+	subject, verb := run.words[1], run.words[2]
 	if slices.Contains(forgeAccountChecks, subject+" "+verb) {
 		o.take(stepCheckTarget, anyTree)
 	}
 	if !slices.Contains(forgeSubjects, subject) || !slices.Contains(forgeWriteVerbs, verb) {
 		return
 	}
+	dir, tree := o.place(run.dir)
 	o.need(stepCheckTarget, dir, tree)
 	if subject != "pr" || verb != "create" {
 		return
 	}
-	if body, found := o.pullRequestBody(words[3:], dir); found {
+	if body, found := o.pullRequestBody(run); found {
 		stated := statedChecks.MatchString(disownedChecks.ReplaceAllString(body, ""))
 		o.actions = append(o.actions, stepAction{stepStateChecks, stated, dir})
 	}
 }
 
-func (o *stepObserver) noteWrittenDocument(words []string, dir string) {
-	body, found := o.script.input(words)
-	target := ""
-	for i, word := range words {
-		if name, redirected := strings.CutPrefix(word, ">"); redirected {
-			if name = strings.TrimPrefix(name, ">"); name == "" && i+1 < len(words) {
-				name = words[i+1]
-			}
-			target = name
-		} else if words[0] == "tee" && i > 0 && target == "" && !strings.HasPrefix(word, "-") {
-			target = word
-		}
-	}
-	if name, known := o.locate(dir, target); found && target != "" && known {
-		o.written[name] = body
-	}
-}
-
 // pullRequestBody finds the text given to gh pr create: on the command
-// line, in a here-document, or in a file the command writes or that exists.
-func (o *stepObserver) pullRequestBody(words []string, dir string) (string, bool) {
-	for i, word := range words {
+// line, on its input, or in a file the command writes or that exists.
+func (o *stepObserver) pullRequestBody(run shellCommand) (string, bool) {
+	for i, word := range run.words {
 		flag, value, joined := strings.Cut(word, "=")
-		if !joined && i+1 < len(words) {
-			value = words[i+1]
+		if !joined && i+1 < len(run.words) {
+			value = run.words[i+1]
 		}
 		switch flag {
 		case "--body", "-b":
-			body, resolved := o.script.document(value)
-			return body, resolved || value != "" && !strings.HasPrefix(value, "$")
+			return value, value != "" && !strings.HasPrefix(value, unresolvedText)
 		case "--body-file", "-F":
 			if value == "-" {
-				return o.script.input(words)
+				return run.input, run.input != ""
 			}
-			return o.bodyFile(dir, value)
+			return o.bodyFile(resolveDir(run.dir, value))
 		}
 	}
 	return "", false
 }
 
-func (o *stepObserver) bodyFile(dir, name string) (string, bool) {
-	file, known := o.locate(dir, name)
-	if body, written := o.written[file]; written {
+func (o *stepObserver) bodyFile(name string) (string, bool) {
+	if body, written := o.script.files[name]; written {
 		return body, true
 	}
-	if info, err := os.Stat(file); !known || err != nil || !info.Mode().IsRegular() || info.Size() > pullRequestBodyLimit {
+	file := resolveDir(o.cwd, name)
+	if info, err := os.Stat(file); err != nil || !info.Mode().IsRegular() || info.Size() > pullRequestBodyLimit {
 		return "", false
 	}
 	body, err := os.ReadFile(file)

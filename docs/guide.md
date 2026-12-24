@@ -211,6 +211,8 @@ hunkyard preferences allow RULE_ID --once    # run it yourself, e.g. with ! in t
 hunkyard preferences doctor --json          # hooks, trust, store, maintenance and cron
 ```
 
+A guard looks for commits and pushes inside parentheses, conditions, loops and substitutions, in a script the command writes and then runs, and in the folder a `cd` or variable leads to. Text in a here-document or quotes is not a command unless a shell is given it. A folder or message only the shell can work out, such as `$(date)`, counts as unknown: the guard uses the last folder it knows and skips the message format check. Guards catch an agent's ordinary commands; they are not a sandbox.
+
 ### Team packs
 
 Share conventions with your team as a **team pack**: a folder of markdown with one rule per bullet, grouped by surface, and a `pack.json` that pins its digest. Export yours, hand the folder to a teammate (or commit it), and import theirs:
