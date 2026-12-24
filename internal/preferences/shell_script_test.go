@@ -14,7 +14,7 @@ func hereDocumentOf(command, text string) string {
 	return command + " <<'EOF'\n" + text + "\nEOF"
 }
 
-func TestParseGitInvocationReadsWhatTheShellRuns(t *testing.T) {
+func TestGitActionsReadWhatTheShellRuns(t *testing.T) {
 	home := t.TempDir()
 	testutil.SetHome(t, home)
 	for _, tc := range []struct {
@@ -66,7 +66,7 @@ func TestParseGitInvocationReadsWhatTheShellRuns(t *testing.T) {
 		{name: "script written, then sourced", command: hereDocumentOf("cat > run.sh", "git push") + "\n. run.sh", verb: "push"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := parseGitInvocation(tc.command)
+			got, ok := firstGitAction(tc.command)
 			if ok != (tc.verb != "") || got.Verb != tc.verb || got.Dir != tc.dir || strings.TrimSpace(got.Message) != tc.msg {
 				t.Fatalf("%q\ngot  %q in %q, message %q\nwant %q in %q, message %q", tc.command, got.Verb, got.Dir, got.Message, tc.verb, tc.dir, tc.msg)
 			}
