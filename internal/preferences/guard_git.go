@@ -15,135 +15,21 @@ type gitAction struct {
 	Args    []string
 }
 
-// shellSegments splits a shell command into simple commands, honouring
-// quotes and backslash escapes, at &&, ||, ;, | and newlines.
-//
-//nolint:gocyclo // A single-pass tokenizer keeps quoting and operator rules in one place.
-func shellSegments(command string) [][]string {
-	var segments [][]string
-	var words []string
-	var word strings.Builder
-	inWord := false
-	flushWord := func() {
-		if inWord {
-			words = append(words, word.String())
-			word.Reset()
-			inWord = false
-		}
-	}
-	flushSegment := func() {
-		flushWord()
-		if len(words) > 0 {
-			segments = append(segments, words)
-			words = nil
-		}
-	}
-	runes := []rune(command)
-	for i := 0; i < len(runes); i++ {
-		c := runes[i]
-		switch {
-		case c == '\'':
-			inWord = true
-			for i++; i < len(runes) && runes[i] != '\''; i++ {
-				word.WriteRune(runes[i])
-			}
-		case c == '"':
-			inWord = true
-			for i++; i < len(runes) && runes[i] != '"'; i++ {
-				if runes[i] == '\\' && i+1 < len(runes) && strings.ContainsRune(`"\$`+"`", runes[i+1]) {
-					i++
-				}
-				word.WriteRune(runes[i])
-			}
-		case c == '\\' && i+1 < len(runes):
-			inWord = true
-			i++
-			word.WriteRune(runes[i])
-		case c == ';' || c == '\n' || c == '|' || c == '&':
-			flushSegment()
-		case c == ' ' || c == '\t':
-			flushWord()
-		default:
-			inWord = true
-			word.WriteRune(c)
-		}
-	}
-	flushSegment()
-	return segments
-}
-
-var envAssignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
-
-var shellInterpreters = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true}
-
-// simpleCommands calls fn with each simple command in a shell command, after
-// stripping env and VAR=value prefixes and unwrapping `sh -c SCRIPT`. dir is
-// the directory a preceding `cd` moved to.
-func simpleCommands(command string, fn func(words []string, dir string) bool) bool {
-	dir := ""
-	for _, words := range shellSegments(command) {
-		for len(words) > 0 && (envAssignment.MatchString(words[0]) || path.Base(words[0]) == "env") {
-			words = words[1:]
-		}
-		if len(words) == 0 {
-			continue
-		}
-		if words[0] == "cd" && len(words) > 1 {
-			dir = words[1]
-			continue
-		}
-		if shellInterpreters[path.Base(words[0])] {
-			for i := 1; i+1 < len(words); i++ {
-				if strings.HasPrefix(words[i], "-") && strings.HasSuffix(words[i], "c") {
-					if simpleCommands(words[i+1], fn) {
-						return true
-					}
-					break
-				}
-			}
-			continue
-		}
-		if fn(words, dir) {
-			return true
-		}
-	}
-	return false
-}
-
 // parseGitInvocation finds the first git commit or push in a shell command,
 // following a preceding `cd DIR` and `git -C DIR`.
 func parseGitInvocation(command string) (gitAction, bool) {
-	var found gitAction
-	ok := simpleCommands(command, func(words []string, dir string) bool {
-		if path.Base(words[0]) != "git" {
-			return false
+	for _, run := range readShellCommands(command) {
+		dir, rest, ok := gitSubcommand(run.words, run.dir)
+		if !ok || rest[0] != "commit" && rest[0] != "push" {
+			continue
 		}
-		action := gitAction{Dir: dir}
-		i := 1
-		for i < len(words) && strings.HasPrefix(words[i], "-") {
-			switch words[i] {
-			case "-C":
-				if i+1 < len(words) {
-					action.Dir = words[i+1]
-					i++
-				}
-			case "-c":
-				i++
-			}
-			i++
-		}
-		if i >= len(words) || words[i] != "commit" && words[i] != "push" {
-			return false
-		}
-		action.Verb = words[i]
-		action.Args = words[i+1:]
+		action := gitAction{Verb: rest[0], Dir: dir, Args: rest[1:]}
 		if action.Verb == "commit" {
 			parseCommitArgs(&action)
 		}
-		found = action
-		return true
-	})
-	return found, ok
+		return action, true
+	}
+	return gitAction{}, false
 }
 
 // runsPreferenceOverride reports whether a shell command would grant an
@@ -151,20 +37,22 @@ func parseGitInvocation(command string) (gitAction, bool) {
 // `retire`, or a curation command that can stop a rule applying (`merge`,
 // `resolve`, `edit`, `rescope`, `unpin`). Only the user may do those.
 func runsPreferenceOverride(command string) bool {
-	return simpleCommands(command, func(words []string, _ string) bool {
-		for i := 0; i+1 < len(words); i++ {
-			if words[i] != "preferences" {
+	for _, run := range readShellCommands(command) {
+		for i := 0; i+1 < len(run.words); i++ {
+			if run.words[i] != "preferences" {
 				continue
 			}
-			switch words[i+1] {
+			switch run.words[i+1] {
 			case "allow", "retire", "merge", "resolve", "edit", "rescope", "unpin":
 				return true
 			case "guard":
-				return i+2 < len(words) && words[i+2] == "remove"
+				if i+2 < len(run.words) && run.words[i+2] == "remove" {
+					return true
+				}
 			}
 		}
-		return false
-	})
+	}
+	return false
 }
 
 func parseCommitArgs(action *gitAction) {
@@ -195,35 +83,10 @@ func parseCommitArgs(action *gitAction) {
 			}
 		}
 	}
-	for i, message := range messages {
-		messages[i] = substitutedMessage(message)
+	// Format checks are skipped for a message only the shell can tell.
+	if message := strings.Join(messages, "\n\n"); !strings.Contains(message, unresolvedText) {
+		action.Message = message
 	}
-	action.Message = strings.Join(messages, "\n\n")
-}
-
-// substitutedMessage resolves `$(cat <<'TAG' … TAG)`, the form agents use for
-// multi-line commit messages. Any other command substitution yields "", so
-// format checks are skipped rather than run on shell syntax.
-func substitutedMessage(message string) string {
-	trimmed := strings.TrimSpace(message)
-	if !strings.HasPrefix(trimmed, "$(") && !strings.Contains(trimmed, "`") {
-		return message
-	}
-	marker := strings.Index(trimmed, "<<")
-	newline := strings.IndexByte(trimmed, '\n')
-	if !strings.HasPrefix(trimmed, "$(cat") || marker < 0 || newline < marker {
-		return ""
-	}
-	tag := strings.Trim(strings.TrimSpace(strings.TrimPrefix(trimmed[marker+2:newline], "-")), `'"`)
-	body := trimmed[newline+1:]
-	end := strings.Index(body, "\n"+tag)
-	if strings.HasPrefix(body, tag) {
-		end = 0
-	}
-	if tag == "" || end < 0 {
-		return ""
-	}
-	return strings.TrimRight(body[:end], "\n")
 }
 
 // matchGuardPattern matches a repository-relative path against a
