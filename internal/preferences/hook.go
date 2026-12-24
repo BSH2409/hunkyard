@@ -370,8 +370,9 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 	arms := slices.Clone(deliveryArms)
 	if measureHints {
 		hints.record(packMode, turnID, state, hintStarted)
+		scorable := slices.Contains(shadowModes, packShadowIntentModel)
 		for _, mode := range shadowModes {
-			if !slices.Contains(arms, mode) {
+			if !slices.Contains(arms, mode) && (scorable || !slices.Contains(scoredByModel, mode)) {
 				arms = append(arms, mode)
 			}
 		}
@@ -418,7 +419,6 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 				picks[shadowMode] = s.recordPackShadow(authored, repo, cwd, turnID, state, options, rules, query, live, hints, shadowMode)
 			}
 		}
-		scoredByModel := []string{packShadowRerank, packShadowPastPrompts, packShadowIntentPersonal, packShadowIntentRerank}
 		var model *rerankModel
 		if scoredMode || slices.ContainsFunc(arms, func(mode string) bool { return slices.Contains(scoredByModel, mode) }) {
 			loadStarted := time.Now()

@@ -113,8 +113,38 @@ func halfDaySlot(t time.Time) string {
 }
 
 func (s *Store) intentModelJobDue(global config.Config) bool {
+	if !intentModelOn(global) {
+		return s.promptDataExpired()
+	}
 	run, now := s.lastIntentModelRun(), s.config.Clock()
-	return intentModelOn(global) && run.Slot != halfDaySlot(now) && !run.retryPending(now)
+	return run.Slot != halfDaySlot(now) && !run.retryPending(now)
+}
+
+// promptDataExpired reports whether a log holds an entry past retention.
+// Entries are in the order they were logged, so the first is the oldest.
+func (s *Store) promptDataExpired() bool {
+	cutoff := s.config.Clock().Add(-intentPromptRetention)
+	for _, key := range s.intentProjectKeys() {
+		for _, name := range []string{"prompts.jsonl", "edits.jsonl"} {
+			if at, ok := firstEntryAt(s.intentProjectPath(key, name)); ok && at.Before(cutoff) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func firstEntryAt(name string) (time.Time, bool) {
+	file, err := os.Open(name)
+	if err != nil {
+		return time.Time{}, false
+	}
+	defer file.Close()
+	var entry struct {
+		At time.Time `json:"at"`
+	}
+	err = json.NewDecoder(file).Decode(&entry)
+	return entry.At, err == nil
 }
 
 func (s *Store) intentModelTiming() jobTiming {
@@ -143,20 +173,24 @@ func (s *Store) intentModelTiming() jobTiming {
 	return timing
 }
 
-// A failed labelling call ends labelling for the run, not retraining.
+// A failed labelling call ends labelling for the run, not retraining. With
+// the arm off or no network, a run only drops what is past retention and
+// retrains on the rest, without asking a model.
 func (s *Store) runIntentModelJob(ctx context.Context, global config.Config, force bool, runner maintenanceRunner) map[string]any {
-	if !intentModelOn(global) && !force {
-		return nil
-	}
+	on := intentModelOn(global) || force
 	if !force && !s.intentModelJobDue(global) {
+		if !on {
+			return nil
+		}
 		return map[string]any{"status": "already_complete"}
 	}
-	if !networkUp() {
+	offline := on && !networkUp()
+	if offline && !s.promptDataExpired() {
 		return map[string]any{"status": "skipped", "reason": errorOffline}
 	}
 	var report map[string]any
 	err := s.withAutoLock(JobIntentModel, func() error {
-		report = s.intentModelJobLocked(ctx, runner)
+		report = s.intentModelJobLocked(ctx, runner, on && !offline)
 		return nil
 	})
 	switch {
@@ -164,6 +198,8 @@ func (s *Store) runIntentModelJob(ctx context.Context, global config.Config, for
 		return map[string]any{"status": "skipped", "reason": "already_running"}
 	case err != nil:
 		return map[string]any{"status": "failed", "error_class": "store_error"}
+	case offline:
+		return map[string]any{"status": "skipped", "reason": errorOffline, "counts": report["counts"]}
 	}
 	return report
 }
@@ -214,16 +250,21 @@ func intentLabellerArgv(host string) []string {
 	return []string{"claude", "-p", "--model", model.Model, "--effort", model.Effort, "--output-format", "text", "--tools", ""}
 }
 
-func (s *Store) intentModelJobLocked(ctx context.Context, runner maintenanceRunner) map[string]any {
+func (g *intentModelGrowth) askInstalledHosts() {
+	for _, host := range intentLabelHosts {
+		if _, err := maintenanceAdviserLookPath(host); err == nil {
+			g.labellers[host], g.judges[host] = true, true
+		}
+	}
+}
+
+func (s *Store) intentModelJobLocked(ctx context.Context, runner maintenanceRunner, asksModels bool) map[string]any {
 	start := time.Now()
 	now := s.config.Clock()
 	growth := &intentModelGrowth{store: s, runner: runner, global: loadGlobalIntentLayer(), now: now, labellers: map[string]bool{}, callsLeft: intentLabelMaxBatches, judges: map[string]bool{}, judgeLeft: ruleJudgeRunLimit,
 		run: intentModelRun{At: now.UTC().Format(time.RFC3339), LocalDate: now.Local().Format("2006-01-02"), Slot: halfDaySlot(now), Outcome: "success"}}
-	installed := false
-	for _, host := range intentLabelHosts {
-		if _, err := maintenanceAdviserLookPath(host); err == nil {
-			growth.labellers[host], growth.judges[host], installed = true, true, true
-		}
+	if asksModels {
+		growth.askInstalledHosts()
 	}
 	empty, err := os.MkdirTemp("", "hunkyard-intent-label-")
 	if err != nil {
@@ -248,7 +289,10 @@ func (s *Store) intentModelJobLocked(ctx context.Context, runner maintenanceRunn
 	}
 	growth.sampleTopicDemand(ctx)
 	growth.trainScorers()
-	if growth.unlabellable && growth.run.Outcome == "success" && !installed {
+	if !asksModels {
+		return map[string]any{"status": growth.run.Outcome, "counts": growth.run.Counts, "projects": projects}
+	}
+	if growth.unlabellable && growth.run.Outcome == "success" && len(growth.labellers) == 0 {
 		growth.run.Outcome, growth.run.ErrorClass = "skipped", "no_labeller"
 	}
 	run := growth.run
@@ -449,7 +493,7 @@ func (s *Store) retrainIntentProject(key string, global *intentLayer, prompts []
 		}
 	}
 	if len(examples) < intentMinExamples {
-		return nil, nil
+		return nil, s.dropIntentProjectLayer(key)
 	}
 	held := max(10, len(examples)/5)
 	train, test := examples[:len(examples)-held], examples[len(examples)-held:]
@@ -463,9 +507,13 @@ func (s *Store) retrainIntentProject(key string, global *intentLayer, prompts []
 	}
 	check := &intentLayerCheck{At: now.UTC().Format(time.RFC3339), Held: held, GlobalF1: requestTypeRuleF1(global, nil, test), ProjectF1: requestTypeRuleF1(global, candidateLayer, test)}
 	check.Adopted = check.ProjectF1 >= check.GlobalF1
+	if !check.Adopted {
+		if err := s.dropIntentProjectLayer(key); err != nil {
+			return nil, err
+		}
+	}
 	record := s.loadIntentProject(key)
-	switch {
-	case check.Adopted:
+	if check.Adopted {
 		final, err := s.trainIntentProjectLayer(global, examples, now)
 		if err != nil {
 			return nil, err
@@ -474,19 +522,29 @@ func (s *Store) retrainIntentProject(key string, global *intentLayer, prompts []
 			return nil, err
 		}
 		record.Layer = &intentLayerRecord{TrainedAt: check.At, Examples: len(examples)}
-
-	case record.Layer != nil:
-		if err := os.Remove(s.intentProjectPath(key, "layer.bin")); err != nil && !os.IsNotExist(err) {
-			return nil, err
-		}
-		record.Layer = nil
 	}
 	record.Check = check
+	return check, s.saveIntentProject(key, record)
+}
+
+func (s *Store) dropIntentProjectLayer(key string) error {
+	record := s.loadIntentProject(key)
+	if record.Layer == nil {
+		return nil
+	}
+	if err := os.Remove(s.intentProjectPath(key, "layer.bin")); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	record.Layer = nil
+	return s.saveIntentProject(key, record)
+}
+
+func (s *Store) saveIntentProject(key string, record intentProject) error {
 	encoded, err := json.Marshal(record)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return check, atomicReplace(s.intentProjectPath(key, "project.json"), append(encoded, '\n'))
+	return atomicReplace(s.intentProjectPath(key, "project.json"), append(encoded, '\n'))
 }
 
 func (s *Store) trainIntentProjectLayer(global *intentLayer, examples []intentExample, now time.Time) ([]byte, error) {

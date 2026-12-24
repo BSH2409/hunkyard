@@ -58,14 +58,23 @@ func (s *Store) withIntentProjectLock(key string, fn func() error) error {
 	return withFileLock(s.intentProjectPath(key, ".lock"), false, fn)
 }
 
+// loggedExcerpt is a prompt as the log keeps it: filtered and cut short, or
+// empty when it is not kept.
+func loggedExcerpt(prompt string) string {
+	if filtered := sanitize(prompt); filtered.Accepted {
+		return filtered.Excerpt
+	}
+	return ""
+}
+
 func (s *Store) logIntentPrompt(repo, cwd, session, prompt, reply, kind string, signals *promptSignals, picks map[string][]string) {
-	filtered := sanitize(prompt)
-	if !filtered.Accepted || filtered.Excerpt == "" {
+	excerpt := loggedExcerpt(prompt)
+	if excerpt == "" {
 		return
 	}
 	registry := s.loadPackRegistry()
 	place := sync.OnceValue(func() workingPlace { return s.workingPlace(cwd) })
-	entry := loggedPrompt{ID: randomID(), At: s.config.Clock().UTC().Format(time.RFC3339), Session: telemetry.HashSession(session), Host: s.hostKind, Prompt: filtered.Excerpt, Kind: kind, Signals: signals, Picks: picks, PackState: registry.state()}
+	entry := loggedPrompt{ID: randomID(), At: s.config.Clock().UTC().Format(time.RFC3339), Session: telemetry.HashSession(session), Host: s.hostKind, Prompt: excerpt, Kind: kind, Signals: signals, Picks: picks, PackState: registry.state()}
 	for _, name := range slices.Sorted(maps.Keys(registry.Packs)) {
 		if registry.Packs[name].packScopeBlock(repo, place) == "outside_reach" {
 			entry.OutOfReach = append(entry.OutOfReach, name)

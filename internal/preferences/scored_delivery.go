@@ -13,6 +13,10 @@ var scoredDeliveryArms = map[string][]string{
 	packShadowRerank:         rerankArms[1:],
 }
 
+// scoredByModel lists the shadow arms that choose from what the judge said of
+// earlier prompts, which intent-model logs.
+var scoredByModel = []string{packShadowRerank, packShadowPastPrompts, packShadowIntentPersonal, packShadowIntentRerank}
+
 // scoredDelivery is what a scored delivery makes of one prompt.
 type scoredDelivery struct {
 	// wanted reports the matching rules to send; nil sends them all, as

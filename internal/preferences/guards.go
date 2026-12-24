@@ -283,7 +283,6 @@ func shellCommandText(value any) string {
 	return ""
 }
 
-//nolint:gocyclo // Override denial, git detection, scope, and overrides form one advisory decision.
 func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 	response := map[string]any{"continue": true}
 	defer func() { _ = json.NewEncoder(output).Encode(response) }()
@@ -304,7 +303,7 @@ func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 		if announcement != "" {
 			response["systemMessage"] = announcement
 		}
-		s.forgetDiffRead(hookContextID(payload))
+		s.forgetDiffRead(payload)
 		return
 	}
 	command := shellCommandText(record(payload["tool_input"])["command"])
@@ -316,25 +315,31 @@ func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 		deny("Only the user can grant preference overrides. Ask them to run: ! hunkyard preferences allow <rule-id> --once")
 		return
 	}
+	if verdict := s.guardCommand(payload, command); verdict.blocked {
+		deny(verdict.message())
+		return
+	}
 	s.recordMissingSteps(payload, command)
+}
+
+// guardCommand checks the first git commit or push in a command.
+func (s *Store) guardCommand(payload map[string]any, command string) guardVerdict {
 	action, ok := parseGitInvocation(command)
 	if !ok {
 		s.trace.skip()
-		return
+		return guardVerdict{}
 	}
 	if info, err := os.Lstat(s.dataPath()); err != nil || !info.IsDir() {
 		s.trace.skip()
-		return
+		return guardVerdict{}
 	}
 	guards := s.loadGuards()
 	if len(guards) == 0 {
 		s.trace.skip()
-		return
+		return guardVerdict{}
 	}
 	session := textField(payload["session_id"])
-	if verdict := s.evaluateCommand(guards, action, command, textField(payload["cwd"]), s.loadSession(session), session, true); verdict.blocked {
-		deny(verdict.message())
-	}
+	return s.evaluateCommand(guards, action, command, textField(payload["cwd"]), s.loadSession(session), session, true)
 }
 
 type guardVerdict struct {

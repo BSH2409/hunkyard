@@ -40,6 +40,8 @@ type pastPromptsModel struct {
 	Pairs     int       `json:"pairs"`
 	Weights   []float64 `json:"weights"`
 	Intercept float64   `json:"intercept"`
+	// VectorsChecksum ties the model to the vectors file written with it.
+	VectorsChecksum uint32 `json:"vectors_checksum"`
 	pastPromptsEvidence
 }
 
@@ -123,8 +125,9 @@ func indicator(set bool) float64 {
 func chanceOf(logOdds float64) float64 { return 1 / (1 + math.Exp(-logOdds)) }
 
 func (m *pastPromptsModel) pick(picks map[string][]string, kind, prompt string, rules []rule) []string {
-	query := vectors.Encode(prompt)
-	if query == nil {
+	excerpt := loggedExcerpt(prompt)
+	query := vectors.Encode(excerpt)
+	if excerpt == "" || query == nil {
 		return nil
 	}
 	personal := map[string]bool{}
@@ -283,7 +286,9 @@ func (g *intentModelGrowth) savePastPrompts(model *pastPromptsModel) {
 		for _, id := range slices.Sorted(maps.Keys(model.vectors)) {
 			entries = append(entries, vectorEntry{key: id, vector: model.vectors[id]})
 		}
-		if err := atomicReplace(path, encodeVectorFile(entries, vectors.Dimensions())); err != nil {
+		encoded := encodeVectorFile(entries, vectors.Dimensions())
+		model.VectorsChecksum = crc32.ChecksumIEEE(encoded)
+		if err := atomicReplace(path, encoded); err != nil {
 			g.fail("store_error")
 			return
 		}
@@ -303,7 +308,7 @@ func (s *Store) loadPastPrompts() *pastPromptsModel {
 		return nil
 	}
 	data, err = regularFile(s.dataPath("intent-model", "past_prompts.bin"))
-	if err != nil {
+	if err != nil || crc32.ChecksumIEEE(data) != model.VectorsChecksum {
 		return nil
 	}
 	entries, err := decodeVectorFile(data)

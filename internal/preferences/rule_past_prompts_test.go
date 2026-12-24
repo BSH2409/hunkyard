@@ -12,6 +12,7 @@ import (
 
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/testutil"
+	"github.com/BSH2409/hunkyard/internal/vectors"
 )
 
 // pastPromptsExample has two rules every arm offers alike, each relevant to
@@ -87,6 +88,7 @@ func TestPastPromptsArmLogsItsPicksOnceTheJobHasTrainedIt(t *testing.T) {
 		{"like the prompts that did not", `"push","intent-model","past-prompts"`, "the nightly database backup on the server did not finish", true, true, false},
 		{"not trained yet", `"push","intent-model","past-prompts"`, renaming, false, false, false},
 		{"switched off", `"push","intent-model","rerank"`, renaming, true, false, false},
+		{"without intent-model", `"push","past-prompts","rerank"`, renaming, true, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			testutil.SetHome(t, t.TempDir())
@@ -99,23 +101,22 @@ func TestPastPromptsArmLogsItsPicksOnceTheJobHasTrainedIt(t *testing.T) {
 				s.runIntentModelJob(context.Background(), config.Config{PreferencesPackShadow: []string{packShadowIntentModel}}, true, nil)
 			}
 			if tc.trained {
-				prompts, verdicts := pastPromptsExample(ids[backupRule], ids[predicateRule], halfDayStart)
-				key := intentProjectKey("/work/shop")
-				if err := os.MkdirAll(s.intentProjectPath(key), 0o700); err != nil {
-					t.Fatal(err)
-				}
-				if err := writeJSONLines(s.intentProjectPath(key, "prompts.jsonl"), prompts); err != nil {
-					t.Fatal(err)
-				}
-				if err := writeJSONLines(s.intentProjectPath(key, "rule_labels.jsonl"), verdicts); err != nil {
-					t.Fatal(err)
-				}
+				logPastPrompts(t, s, ids, halfDayStart)
 				job()
 			}
 			cwd := t.TempDir()
 			sent := promptContextIn(t, s, "s1", cwd, tc.prompt)
 			repo, _ := RepositoryKey(cwd)
 			logged := readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(repo), "prompts.jsonl"))
+			measured := slices.ContainsFunc(eventsOf(read(), "pack_shadow"), func(e map[string]any) bool {
+				return e["shadow_mode"] == packShadowPastPrompts || e["shadow_mode"] == packShadowRerank && !strings.Contains(tc.arms, "intent-model")
+			})
+			if measured != tc.recorded {
+				t.Fatalf("measured %v, want %v", measured, tc.recorded)
+			}
+			if !strings.Contains(tc.arms, "intent-model") {
+				return
+			}
 			if len(logged) != 1 {
 				t.Fatalf("logged %d prompts, want 1", len(logged))
 			}
@@ -126,10 +127,6 @@ func TestPastPromptsArmLogsItsPicksOnceTheJobHasTrainedIt(t *testing.T) {
 			if recorded != tc.recorded || slices.Contains(picked, ids[predicateRule]) != tc.kept {
 				t.Fatalf("past-prompts %v (recorded %v) from %v", picked, recorded, logged[0].Picks)
 			}
-			measured := slices.ContainsFunc(eventsOf(read(), "pack_shadow"), func(e map[string]any) bool { return e["shadow_mode"] == packShadowPastPrompts })
-			if measured != tc.recorded {
-				t.Fatalf("measured %v, want %v", measured, tc.recorded)
-			}
 			*now = now.Add(intentPromptRetention + time.Hour)
 			job()
 			if s.loadPastPrompts() != nil {
@@ -137,6 +134,150 @@ func TestPastPromptsArmLogsItsPicksOnceTheJobHasTrainedIt(t *testing.T) {
 			}
 			if _, err := os.Stat(s.dataPath("intent-model", "past_prompts.bin")); !os.IsNotExist(err) {
 				t.Fatalf("vectors of expired prompts are still stored (%v)", err)
+			}
+		})
+	}
+}
+
+// logPastPrompts writes the example as a project's log and verdicts.
+func logPastPrompts(t *testing.T, s *Store, ids map[string]string, at time.Time) (key string) {
+	t.Helper()
+	prompts, verdicts := pastPromptsExample(ids[backupRule], ids[predicateRule], at)
+	key = intentProjectKey("/work/shop")
+	if err := os.MkdirAll(s.intentProjectPath(key), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var labels []promptLabel
+	for _, prompt := range prompts {
+		labels = append(labels, promptLabel{ID: prompt.ID, Intent: requestQuestion})
+	}
+	for _, err := range []error{
+		writeJSONLines(s.intentProjectPath(key, "prompts.jsonl"), prompts),
+		writeJSONLines(s.intentProjectPath(key, "rule_labels.jsonl"), verdicts),
+		writeJSONLines(s.intentProjectPath(key, "labels.jsonl"), labels),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return key
+}
+
+func trainedPastPrompts(t *testing.T) (*Store, map[string]string, *time.Time) {
+	t.Helper()
+	testutil.SetHome(t, t.TempDir())
+	fakeLookPath(t)
+	s, _ := vectorArmStore(t, `"push","intent-model","past-prompts"`)
+	now := movableClock(s, halfDayStart)
+	ids := storeRuleIDs(t, s)
+	logPastPrompts(t, s, ids, halfDayStart)
+	s.runIntentModelJob(context.Background(), config.Config{PreferencesPackShadow: []string{packShadowIntentModel}}, true, nil)
+	if s.loadPastPrompts() == nil {
+		t.Fatal("no model was trained")
+	}
+	return s, ids, now
+}
+
+func TestPastPromptsScoresAPromptAsTheLogKeepsIt(t *testing.T) {
+	s, ids, _ := trainedPastPrompts(t)
+	model := s.loadPastPrompts()
+	picks := map[string][]string{packPromptPush: {ids[backupRule], ids[predicateRule]}}
+	const renaming = "give this boolean method a name that reads better "
+	for name, prompt := range map[string]string{
+		"a link":              renaming + "https://example.com/nightly/database/backup/server/finish",
+		"text past the limit": strings.Repeat(renaming, 30) + strings.Repeat("the nightly database backup on the server did not finish ", 60),
+	} {
+		kept := loggedExcerpt(prompt)
+		if kept == strings.TrimSpace(prompt) {
+			t.Fatalf("%s: the log keeps the prompt whole", name)
+		}
+		if got, want := model.pick(picks, "question", prompt, nil), model.pick(picks, "question", kept, nil); !slices.Equal(got, want) || !slices.Equal(got, []string{ids[predicateRule]}) {
+			t.Errorf("%s: picked %v, and %v for the logged text", name, got, want)
+		}
+	}
+	if got := model.pick(picks, "question", "", nil); got != nil {
+		t.Errorf("picked %v for a prompt the log leaves out", got)
+	}
+}
+
+func TestPastPromptsReadsOnlyFilesWrittenTogether(t *testing.T) {
+	s, _, _ := trainedPastPrompts(t)
+	path := s.dataPath("intent-model", "past_prompts.bin")
+	written, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := decodeVectorFile(written)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, vectorsFile := range map[string][]byte{
+		"vectors of a later run": encodeVectorFile(entries[1:], vectors.Dimensions()),
+		"a file cut short":       written[:len(written)-1],
+	} {
+		if err := os.WriteFile(path, vectorsFile, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if s.loadPastPrompts() != nil {
+			t.Errorf("%s was read with the model", name)
+		}
+	}
+	if err := os.WriteFile(path, written, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if s.loadPastPrompts() == nil {
+		t.Error("the matching pair was not read")
+	}
+}
+
+func TestPromptDataExpiresWithTheArmOffOrNoNetwork(t *testing.T) {
+	on := config.Config{PreferencesPackShadow: []string{packShadowIntentModel}}
+	for _, tc := range []struct {
+		name      string
+		global    config.Config
+		connected bool
+	}{
+		{"arm off", config.Config{}, true},
+		{"no network", on, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, now := trainedPastPrompts(t)
+			fakeLookPath(t, "claude")
+			setNetwork(t, tc.connected)
+			asked := func(context.Context, []string, []string, string, []byte) ([]byte, error) {
+				t.Error("a model was asked")
+				return nil, nil
+			}
+			key := intentProjectKey("/work/shop")
+			if s.loadIntentProject(key).Layer == nil {
+				t.Fatal("the project has no layer to expire")
+			}
+			lastRun := s.lastIntentModelRun()
+			s.runIntentModelJob(context.Background(), tc.global, false, asked)
+			if s.promptDataExpired() || s.loadPastPrompts() == nil {
+				t.Fatal("prompts within retention were dropped")
+			}
+
+			*now = now.Add(intentPromptRetention + time.Hour)
+			if !s.intentModelJobDue(tc.global) {
+				t.Fatal("expired prompts do not make the job due")
+			}
+			s.runIntentModelJob(context.Background(), tc.global, false, asked)
+			for _, name := range []string{"prompts.jsonl", "labels.jsonl", "rule_labels.jsonl"} {
+				if left := readJSONLines[map[string]any](s.intentProjectPath(key, name)); len(left) != 0 {
+					t.Errorf("%s keeps %d entries", name, len(left))
+				}
+			}
+			for _, name := range []string{"past_prompts.json", "past_prompts.bin", "rerank.json", "projects/" + key + "/layer.bin"} {
+				if _, err := os.Stat(s.dataPath("intent-model", name)); !os.IsNotExist(err) {
+					t.Errorf("%s is still stored (%v)", name, err)
+				}
+			}
+			if s.lastIntentModelRun() != lastRun {
+				t.Error("dropping old prompts counted as the day's run")
+			}
+			if s.promptDataExpired() {
+				t.Error("the job is still due")
 			}
 		})
 	}

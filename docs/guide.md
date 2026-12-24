@@ -742,13 +742,17 @@ Two arms work after the prompt:
   live's rules alone until the first verdicts are in.
 - `"missing-step"` watches for a command that goes ahead without the step a
   pack rule asks for first, and records that it would have paused it. It
-  covers a commit before the diff is read (reading it counts until the next
-  edit), a push or a `gh` write before the account or remote is checked, and
-  a pull request whose `--body` does not say how it was verified. Each
-  `step_shadow` event carries `step`, `would_pause`, and how many of the
-  rules asking for it are installed and already in context. A context records
-  each step at most twice: the first action that had it and the first that
-  did not. No command is held up, and no command text is recorded.
+  covers a commit before the diff of its working tree is read (reading it
+  counts until an edit tool next changes a file there), a push or a `gh`
+  write before the account or remote is checked, and a pull request whose
+  text does not say how it was verified. The text is read from `--body`, or
+  from `--body-file` when the command writes that file or it exists; a pull
+  request whose text cannot be read is not counted. Each `step_shadow` event
+  carries `step`, `would_pause`, and how many of the rules asking for it are
+  installed and already in context. A context records each step at most
+  twice: the first action that had it and the first that did not. A command
+  one of your guards blocks is not counted. No command is held up, and no
+  command text is recorded.
 
 Under an `intent-personal` or `rerank` delivery, `live` in the logged picks
 and in `pack_shadow` events is every rule that matched the prompt, before
@@ -768,9 +772,11 @@ sent.
 While the `intent-model` arm is on and telemetry is enabled, the prompt
 hook keeps each prompt you type, and the end of the agent's previous
 reply, in `intent-model/projects/<project>/prompts.jsonl` under the
-preference store's data folder. Files are owner-only, entries are deleted
-after 30 days, and a prompt that looks like it holds a secret is not kept;
-links and email addresses are replaced. Telemetry never carries the text.
+preference store's data folder. Files are owner-only, and a prompt that
+looks like it holds a secret is not kept; links and email addresses are
+replaced. Entries are deleted after 30 days, and what was trained on them is
+trained again without them. That also happens, without calling a model, when
+the arm is off or there is no network. Telemetry never carries the text.
 
 Once a day an unattended job runs beside maintenance and polish. It labels
 each new prompt with its own host's model family, the model auto resolve
