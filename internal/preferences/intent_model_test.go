@@ -299,18 +299,26 @@ func TestTrainIntentLayerIsDeterministic(t *testing.T) {
 			examples = append(examples, intentExample{prompt: fmt.Sprintf("%s please %d", prompt, j), keyword: requestImplement, class: i % len(intentClasses)})
 		}
 	}
-	train := func() []byte {
-		data, err := trainIntentLayer(intentLayerHeader{Version: "test"}, examples, func(e intentExample) map[string]float64 { return intentFeatures(e, nil, true) }, nil, 0.03, 30)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return data
-	}
-	first := train()
-	for range 3 {
-		if !slices.Equal(train(), first) {
-			t.Fatal("training twice on the same prompts gave different layers")
-		}
+	global := loadGlobalIntentLayer()
+	for name, base := range map[string]func(intentExample) []float64{
+		"alone":                   nil,
+		"on top of another layer": func(e intentExample) []float64 { return intentLogits(global, nil, e) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			train := func() []byte {
+				data, err := trainIntentLayer(intentLayerHeader{Version: "test"}, examples, func(e intentExample) map[string]float64 { return intentFeatures(e, nil, true) }, base, 0.03, 30)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return data
+			}
+			first := train()
+			for range 3 {
+				if !slices.Equal(train(), first) {
+					t.Fatal("training twice on the same prompts gave different layers")
+				}
+			}
+		})
 	}
 }
 

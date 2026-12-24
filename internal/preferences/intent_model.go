@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -252,18 +253,21 @@ func lengthFeature(words int) string {
 	return "len:4"
 }
 
+// logits sums the features in name order: training divides each gradient by
+// its size, so a layer trained on top of this one would turn a difference in
+// rounding into a different layer.
 func (l *intentLayer) logits(features map[string]float64, into []float64) {
 	k := len(intentClasses)
 	for c := range into {
 		into[c] += l.Bias[c]
 	}
-	for name, value := range features {
+	for _, name := range slices.Sorted(maps.Keys(features)) {
 		index, found := slices.BinarySearch(l.names, name)
 		if !found {
 			continue
 		}
 		for c := range into {
-			into[c] += float64(l.weights[index*k+c]) * l.Scale * value
+			into[c] += float64(l.weights[index*k+c]) * l.Scale * features[name]
 		}
 	}
 }
