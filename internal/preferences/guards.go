@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -171,8 +172,8 @@ func gitLines(dir string, args ...string) []string {
 // runs, so `git add . && git commit` would otherwise pass unchecked.
 func pathsStagedByCommand(command, dir string) []string {
 	var paths []string
-	for _, words := range shellSegments(command) {
-		segmentDir, rest, ok := gitSubcommand(words, dir)
+	for _, run := range readShellCommands(command) {
+		segmentDir, rest, ok := gitSubcommand(run.words, resolveDir(dir, run.dir))
 		if !ok || rest[0] != "add" {
 			continue
 		}
@@ -181,7 +182,7 @@ func pathsStagedByCommand(command, dir string) []string {
 			switch {
 			case arg == "-A" || arg == "--all" || arg == "-u" || arg == "--update":
 				specs = append(specs, ".")
-			case arg == "--" || strings.HasPrefix(arg, "-"):
+			case strings.HasPrefix(arg, "-") || strings.Contains(arg, unresolvedText):
 			default:
 				specs = append(specs, arg)
 			}
@@ -195,20 +196,18 @@ func pathsStagedByCommand(command, dir string) []string {
 }
 
 // gitSubcommand splits a `git [-C dir] [-c k=v] <subcommand> ...` command into
-// the directory it runs in and the words from the subcommand on.
+// the directory it runs in and the words from the subcommand on. A directory
+// only the shell can tell is left out.
 func gitSubcommand(words []string, dir string) (segmentDir string, rest []string, ok bool) {
-	if len(words) < 2 || words[0] != "git" {
+	if len(words) < 2 || path.Base(words[0]) != "git" {
 		return "", nil, false
 	}
 	segmentDir = dir
 	i := 1
 	for i < len(words) && strings.HasPrefix(words[i], "-") {
 		if (words[i] == "-C" || words[i] == "-c") && i+1 < len(words) {
-			if words[i] == "-C" {
-				segmentDir = words[i+1]
-				if !filepath.IsAbs(segmentDir) {
-					segmentDir = filepath.Join(dir, segmentDir)
-				}
+			if words[i] == "-C" && !strings.Contains(words[i+1], unresolvedText) {
+				segmentDir = resolveDir(segmentDir, words[i+1])
 			}
 			i++
 		}
@@ -363,10 +362,7 @@ func (s *Store) evaluateCommand(guards []guard, action gitAction, command, cwd s
 	}()
 	dir := cwd
 	if action.Dir != "" {
-		dir = action.Dir
-		if !filepath.IsAbs(dir) {
-			dir = filepath.Join(cwd, dir)
-		}
+		dir = resolveDir(cwd, action.Dir)
 	}
 	// Rules apply by the repository the action runs in (`git -C other`),
 	// not the one the agent's shell sits in.
