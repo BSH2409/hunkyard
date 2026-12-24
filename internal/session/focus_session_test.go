@@ -143,7 +143,7 @@ func TestSetFocus_PostSetSession_PreservesComments(t *testing.T) {
 	// Drain any debounced WriteFiles scheduled by SetFocus before
 	// reading on-disk state — otherwise the debounce goroutine and the
 	// test reader race on s.Files / RoundSnapshots.
-	flushWrites(s)
+	quiesceSession(t, s)
 
 	// And on-disk state survived (no silent overwrite).
 	cj2, err := readHunkyardJSONFromDisk(identity)
@@ -1093,7 +1093,7 @@ func TestSetFocus_KeepsACommentAddedDuringTheRebuild(t *testing.T) {
 	if err := s.SetFocus(Focus{Kind: FocusRange, BaseSHA: base, HeadSHA: head, DiffScope: DiffScopeFullStack, DefaultSHA: base}); err != nil {
 		t.Fatal(err)
 	}
-	flushWrites(s)
+	quiesceSession(t, s)
 	for _, f := range s.Files {
 		if f.Path == "added.txt" {
 			for _, c := range f.Comments {
@@ -1128,7 +1128,7 @@ func TestSetFocus_KeepsACommentAddedJustBeforeTheSwap(t *testing.T) {
 	if err := s.SetFocus(Focus{Kind: FocusRange, BaseSHA: base, HeadSHA: head, DiffScope: DiffScopeFullStack, DefaultSHA: base}); err != nil {
 		t.Fatal(err)
 	}
-	flushWrites(s)
+	quiesceSession(t, s)
 	for _, f := range s.Files {
 		if f.Path == "added.txt" {
 			for _, c := range f.Comments {

@@ -268,7 +268,7 @@ func TestSession_PendingGHDeletes_NotResurrectedAfterPushDrain(t *testing.T) {
 
 	// 2. First daemon write — flushes the queued delete to disk and updates
 	//    lastLoadedPendingGHDeletes accordingly.
-	flushWrites(s)
+	quiesceSession(t, s)
 	s.WriteFiles()
 
 	reviewPath := ReviewPathsFor(s.hunkyardJSONPath()).Review
@@ -299,7 +299,7 @@ func TestSession_PendingGHDeletes_NotResurrectedAfterPushDrain(t *testing.T) {
 	//    reconcile, snap.pendingGHDeletes still has 12345 and would be
 	//    blindly written back, resurrecting the drained ID.
 	s.AddComment("plan.md", 2, 2, "", "another edit", "", "")
-	flushWrites(s)
+	quiesceSession(t, s)
 	s.WriteFiles()
 
 	data, err = os.ReadFile(reviewPath)
@@ -349,7 +349,7 @@ func TestSession_PendingGHDeletes_FreshlyAddedSurvivesConcurrentDrain(t *testing
 	// Add a benign comment to keep the file non-empty.
 	s.AddComment("plan.md", 2, 2, "", "keep", "", "")
 
-	flushWrites(s)
+	quiesceSession(t, s)
 	s.WriteFiles()
 
 	data, err := os.ReadFile(ReviewPathsFor(s.hunkyardJSONPath()).Review)
@@ -470,7 +470,7 @@ func TestSession_WriteFiles(t *testing.T) {
 	s := newTestSession(t)
 	s.AddComment("plan.md", 1, 1, "", "fix", "", "")
 
-	flushWrites(s)
+	quiesceSession(t, s)
 	s.WriteFiles()
 
 	data, err := os.ReadFile(ReviewPathsFor(s.hunkyardJSONPath()).Review)
@@ -506,7 +506,7 @@ func TestSession_LoadHunkyardJSON(t *testing.T) {
 	s := newTestSession(t)
 	s.AddComment("plan.md", 1, 1, "", "persisted comment", "", "")
 
-	flushWrites(s)
+	quiesceSession(t, s)
 	s.WriteFiles()
 
 	// Create a new session pointing to same dir
@@ -780,7 +780,7 @@ func TestSession_WriteFiles_OutputDir(t *testing.T) {
 	s.OutputDir = outDir
 
 	s.AddComment("plan.md", 1, 1, "", "output dir comment", "", "")
-	flushWrites(s)
+	quiesceSession(t, s)
 	s.WriteFiles()
 
 	// Should be written to OutputDir, not RepoRoot
@@ -810,7 +810,7 @@ func TestSession_LoadHunkyardJSON_OutputDir(t *testing.T) {
 	s.OutputDir = outDir
 
 	s.AddComment("plan.md", 1, 1, "", "persisted in output dir", "", "")
-	flushWrites(s)
+	quiesceSession(t, s)
 	s.WriteFiles()
 
 	// Create a new session pointing to same output dir
@@ -3592,7 +3592,7 @@ func TestDeleteComment_NotReAddedFromDisk(t *testing.T) {
 	}
 
 	// Flush and write again — the merge should NOT re-add c1 from disk
-	flushWrites(s)
+	quiesceSession(t, s)
 	s.WriteFiles()
 
 	// Read .hunkyard.json and verify the deleted comment is gone
@@ -3645,7 +3645,7 @@ func TestDeleteReviewComment_NotReAddedFromDisk(t *testing.T) {
 	}
 
 	// Write again
-	flushWrites(s)
+	quiesceSession(t, s)
 	s.WriteFiles()
 
 	// Read .hunkyard.json — should have no review comments
@@ -3972,7 +3972,7 @@ func TestSession_ClearAllComments_RemovesHunkyardJSONFromFileList(t *testing.T) 
 func TestSession_ClearAllComments_DeletesHunkyardJSONFromDisk(t *testing.T) {
 	s := newTestSession(t)
 	s.AddComment("plan.md", 1, 1, "", "test", "", "")
-	flushWrites(s)
+	quiesceSession(t, s)
 	s.WriteFiles()
 
 	// Verify .hunkyard.json exists
@@ -3991,7 +3991,7 @@ func TestSession_ClearAllComments_DeletesHunkyardJSONFromDisk(t *testing.T) {
 func TestSession_HandleExternalDeletion(t *testing.T) {
 	s := newTestSession(t)
 	s.AddComment("plan.md", 1, 1, "", "test", "", "")
-	flushWrites(s)
+	quiesceSession(t, s)
 	s.WriteFiles()
 
 	// Verify comments exist
@@ -4028,7 +4028,7 @@ func TestSession_WriteFiles_RoundTrip(t *testing.T) {
 	s.AddComment("main.go", 2, 2, "RIGHT", "handle error", "func main() {}", "agent")
 	s.AddReviewComment("overall looks good", "reviewer")
 
-	flushWrites(s)
+	quiesceSession(t, s)
 	s.WriteFiles()
 
 	// Read back the .hunkyard.json
@@ -4038,7 +4038,7 @@ func TestSession_WriteFiles_RoundTrip(t *testing.T) {
 	}
 
 	// Write again (no changes) and compare
-	flushWrites(s)
+	quiesceSession(t, s)
 	s.WriteFiles()
 	data2, err := os.ReadFile(ReviewPathsFor(s.hunkyardJSONPath()).Review)
 	if err != nil {
@@ -4088,7 +4088,7 @@ func TestSession_AddComment_PreservesSideAndQuote(t *testing.T) {
 	}
 
 	// Verify roundtrip through WriteFiles
-	flushWrites(s)
+	quiesceSession(t, s)
 	s.WriteFiles()
 
 	data, _ := os.ReadFile(ReviewPathsFor(s.hunkyardJSONPath()).Review)
@@ -4111,7 +4111,7 @@ func TestSession_WriteFiles_ReviewCommentsPersisted(t *testing.T) {
 	s := newTestSession(t)
 	s.AddReviewComment("general note", "reviewer")
 
-	flushWrites(s)
+	quiesceSession(t, s)
 	s.WriteFiles()
 
 	data, err := os.ReadFile(ReviewPathsFor(s.hunkyardJSONPath()).Review)
@@ -4163,7 +4163,7 @@ func TestSession_WriteFiles_IncludesResolvedComments(t *testing.T) {
 	c, _ := s.AddComment("plan.md", 1, 1, "", "fix", "", "")
 	s.SetCommentResolved("plan.md", c.ID, true)
 
-	flushWrites(s)
+	quiesceSession(t, s)
 	s.WriteFiles()
 
 	data, err := os.ReadFile(ReviewPathsFor(s.hunkyardJSONPath()).Review)

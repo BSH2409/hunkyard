@@ -23,7 +23,7 @@ func TestReviewFile_DoesNotContainRoundSnapshots(t *testing.T) {
 	}
 	s.AddComment("plan.md", 1, 1, "", "fix", "", "")
 
-	flushWrites(s)
+	quiesceSession(t, s)
 	s.WriteFiles()
 
 	data, err := os.ReadFile(ReviewPathsFor(s.hunkyardJSONPath()).Review)
@@ -97,7 +97,7 @@ func TestWriteFiles_EmptyDoesNotDeleteSidecar(t *testing.T) {
 
 	// WriteFiles with no comments -> empty HunkyardJSON ->
 	// removes review.json.
-	flushWrites(s)
+	quiesceSession(t, s)
 	s.WriteFiles()
 
 	if _, err := os.Stat(paths.Review); !os.IsNotExist(err) {
