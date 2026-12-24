@@ -190,7 +190,7 @@ func pathsStagedByCommand(command, dir string) []string {
 		if len(specs) == 0 {
 			continue
 		}
-		paths = append(paths, gitLines(segmentDir, append([]string{"ls-files", "--others", "--modified", "--exclude-standard", "--"}, specs...)...)...)
+		paths = append(paths, gitLines(segmentDir, append([]string{"ls-files", "--full-name", "--others", "--modified", "--exclude-standard", "--"}, specs...)...)...)
 	}
 	return paths
 }

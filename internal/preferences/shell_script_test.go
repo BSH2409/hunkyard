@@ -54,7 +54,7 @@ func TestParseGitInvocationReadsWhatTheShellRuns(t *testing.T) {
 		{name: "document that only names one", command: "cat > notes.md <<EOF\n\\$(git push)\nEOF"},
 		{name: "comment", command: "true # (git push)\n# git push"},
 		{name: "quoted text", command: `echo "(git push)" '$(git push)' "if x; then git push; fi"`},
-		{name: "script that runs itself", command: hereDocumentOf("cat > run.sh", "sh run.sh; sh run.sh") + "\nsh run.sh"},
+		{name: "script that runs itself first", command: hereDocumentOf("cat > run.sh", "sh run.sh; git push") + "\nsh run.sh", verb: "push"},
 		{name: "arithmetic", command: "echo $((1 << 2)) $((3 * (4 + 5)))"},
 
 		{name: "document for a shell", command: hereDocumentOf("bash", "git commit -m a"), verb: "commit", msg: "a"},
@@ -129,7 +129,8 @@ func TestGuardSeesPathsStagedInShellSyntax(t *testing.T) {
 		"left the folder":     {"(cd /) && git add app", 1},
 		"folder with nothing": {"cd / && git add .", 0},
 	} {
-		if got := pathsStagedByCommand(tc.command, repo); len(got) != tc.want {
+		got := pathsStagedByCommand(tc.command, repo)
+		if len(got) != tc.want || tc.want == 1 && got[0] != "app/draft-plan.md" {
 			t.Errorf("%s: staged %v, want %d", name, got, tc.want)
 		}
 	}
