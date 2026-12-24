@@ -53,11 +53,19 @@ func scoredStore(t *testing.T) (*Store, *rerankModel) {
 
 func writeRerankModel(t *testing.T, s *Store, model *rerankModel) {
 	t.Helper()
-	encoded, _ := json.Marshal(model)
+	writeTrainedModel(t, s, "rerank.json", model)
+}
+
+func writeTrainedModel(t *testing.T, s *Store, name string, model any) {
+	t.Helper()
+	encoded, err := json.Marshal(model)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(s.dataPath("intent-model"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(s.dataPath("intent-model", "rerank.json"), encoded, 0o600); err != nil {
+	if err := os.WriteFile(s.dataPath("intent-model", name), encoded, 0o600); err != nil {
 		t.Fatal(err)
 	}
 }

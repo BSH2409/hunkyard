@@ -247,7 +247,7 @@ func (s *Store) intentModelJobLocked(ctx context.Context, runner maintenanceRunn
 		s.recordIntentProject(project)
 	}
 	growth.sampleTopicDemand(ctx)
-	growth.trainRerank()
+	growth.trainScorers()
 	if growth.unlabellable && growth.run.Outcome == "success" && !installed {
 		growth.run.Outcome, growth.run.ErrorClass = "skipped", "no_labeller"
 	}

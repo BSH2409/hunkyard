@@ -438,9 +438,10 @@ func TestRulesRestoredAfterAnUnannouncedCompactionAreLoggedApartFromLive(t *test
 			telemetryOn(t)
 			s, write, run := transcriptSession(t)
 			s.hostKind = "claude"
-			if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":["intent-model","edit"]}`), 0o600); err != nil {
+			if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":["intent-model","edit-rate"]}`), 0o600); err != nil {
 				t.Fatal(err)
 			}
+			writeTrainedModel(t, s, "edit_rates.json", editRates{"judged": {1, 1}})
 			run("SessionStart", map[string]any{"source": "startup"})
 			run("UserPromptSubmit", map[string]any{"prompt": "now design the database migration for this table"})
 			if tc.before != nil {
@@ -468,8 +469,8 @@ func TestRulesRestoredAfterAnUnannouncedCompactionAreLoggedApartFromLive(t *test
 					t.Fatalf("rule %s is both restored and live's own pick: %v", id, picks)
 				}
 			}
-			if _, recorded := picks["edit"]; tc.event == "PreToolUse" && !recorded {
-				t.Fatalf("the edit arm ran without recording its picks: %v", picks)
+			if _, recorded := picks[packShadowEditRate]; tc.event == "PreToolUse" && !recorded {
+				t.Fatalf("edit-rate ran without recording its picks: %v", picks)
 			}
 			judged := (&intentModelGrowth{store: s}).candidateRules(picks)
 			for _, id := range restored {

@@ -154,40 +154,6 @@ func TestRequestTypeSelectionSkipsCoreAndOutOfScopeRules(t *testing.T) {
 	}
 }
 
-func TestShadowEditRulesGatesPackFilesAndKeepsLiveSlots(t *testing.T) {
-	fastapi := packPlacement{file: packFile{Name: "reference/fastapi.md", Tier: packTierEdit, Languages: []string{"python"}}}
-	idioms := packPlacement{file: packFile{Name: "reference/idioms.md", Tier: packTierEdit, Languages: []string{"python"}}}
-	placed := map[string]packPlacement{"depends": fastapi, "with": {file: idioms.file, position: 0}, "none": {file: idioms.file, position: 1}}
-	candidates := []rule{
-		{"id": "depends", "origin": "team_pack", "pack": "shared-python", "directive": "Obtain sessions through `Depends` in route handlers."},
-		{"id": "with", "origin": "team_pack", "pack": "shared-python", "directive": "Acquire files with a `with` statement."},
-		{"id": "none", "origin": "team_pack", "pack": "shared-python", "directive": "Use None as the default for a mutable parameter."},
-	}
-	rank := func(r rule) float64 {
-		return map[string]float64{"depends": 0.9, "with": 0.5, "none": 0.4}[textField(r["id"])]
-	}
-	for _, tc := range []struct {
-		name, file, code string
-		wantFirst        string
-		wantGated        int
-	}{
-		{"plain script", "app/users.py", "with open(path) as report:\n    rows = report.read()", "with", 1},
-		{"fastapi route", "app/users.py", "from fastapi import Depends\n@router.get('/users')\ndef users(db = Depends(get_db)):", "depends", 0},
-		{"document", "docs/Design.MD", "Obtain sessions with Depends and open files with a with statement.", "", 3},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got, gated := shadowEditRules(candidates, placed, tc.file, tc.code, rank)
-			first := ""
-			if len(got) > 0 {
-				first = textField(got[0]["id"])
-			}
-			if gated != tc.wantGated || first != tc.wantFirst {
-				t.Fatalf("got %v (gated %d), want %s first and %d gated", got, gated, tc.wantFirst, tc.wantGated)
-			}
-		})
-	}
-}
-
 func TestIntentDeliveryKeepsThePullIndexAndPushesTheRequestTypeRules(t *testing.T) {
 	testutil.SetHome(t, t.TempDir())
 	s := testStore(t)

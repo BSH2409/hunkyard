@@ -469,7 +469,7 @@ func TestWorkingPlaceIsLookedUpOncePerHookCall(t *testing.T) {
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	installTopicPacks(t, s, repo)
-	if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":["push","intent-model","vector-knn","vector-pull","rerank"]}`), 0o600); err != nil {
+	if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":["push","intent-model","vector-knn","rerank"]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	hookResponse(t, s, "UserPromptSubmit", map[string]any{"session_id": "s2", "cwd": repo, "prompt": "why did the nightly import fail this morning"})

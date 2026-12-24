@@ -139,11 +139,6 @@ func (s *Store) recordPackRead(name, topic, source string, sel Selection) {
 	} else if session := cmp.Or(os.Getenv("CODEX_THREAD_ID"), os.Getenv("CODEX_SESSION_ID")); session != "" {
 		context.Host, context.Session = "codex", telemetry.HashSession(session)
 	}
-	if context.Session != "" {
-		if rank, ranked := s.vectorPullRank(context.Session, name, topic); ranked > 0 {
-			fields["vector_rank"], fields["vector_ranked_topics"] = rank, ranked
-		}
-	}
 	telemetry.RecordFor(context, "delivery", fields)
 }
 

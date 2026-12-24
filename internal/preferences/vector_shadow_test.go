@@ -3,7 +3,6 @@ package preferences
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 
@@ -140,49 +139,6 @@ func TestVectorKNNShadowReadsTheTypeOfTheNearestLabelledPrompts(t *testing.T) {
 	if _, err := os.Stat(s.intentProjectPath(key, "neighbours.bin")); err != nil {
 		t.Fatalf("neighbour vectors not stored: %v", err)
 	}
-}
-
-func TestVectorEditShadowRanksRulesForTheEditedCode(t *testing.T) {
-	s, read := vectorArmStore(t, `"vector-edit"`)
-	cwd := t.TempDir()
-	name := filepath.Join(cwd, "invoice.go")
-	hookResponse(t, s, "PreToolUse", map[string]any{"session_id": "s1", "cwd": cwd, "tool_name": "Write",
-		"tool_input": map[string]any{"file_path": name, "content": "func (i Invoice) Paid() bool { return i.paidAt != nil } // predicate named without has or can"}})
-	event := shadowEvent(t, read(), "edit_shadow", packShadowVectorEdit)
-	candidates := event["vector_candidates"].([]any)
-	if len(candidates) == 0 || record(candidates[0])["ref"] != ruleRef(t, s, predicateRule) || event["limit"] != float64(editRuleLimit) {
-		t.Fatalf("vector edit event %v", event)
-	}
-}
-
-func TestVectorPullRanksTopicsAndTagsTheReadsThatFollow(t *testing.T) {
-	s, read := vectorArmStore(t, `"vector-pull"`)
-	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", packPromptPull)
-	dir := t.TempDir()
-	writeHeaderedPack(t, s, dir, "ops", map[string]string{
-		"backups": "---\nsurface: devops\ntier: prompt\n---\n- [keep-backups] Keep fourteen days of database backups and test a restore every month.\n",
-		"naming":  "---\nsurface: naming\ntier: prompt\n---\n- [predicates] Name boolean predicates with has or can.\n",
-	})
-	if _, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil {
-		t.Fatal(err)
-	}
-	hookResponse(t, s, "UserPromptSubmit", map[string]any{"session_id": "pull-session", "cwd": t.TempDir(), "prompt": "the nightly database backup did not run, check the restore"})
-	if event := shadowEvent(t, read(), "pack_shadow", packShadowVectorPull); event["ranked_topics"] != float64(2) {
-		t.Fatalf("pull event %v", event)
-	}
-	t.Setenv("CLAUDE_CODE_SESSION_ID", "pull-session")
-	if _, err := s.showPack("shared-ops", "backups"); err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range eventsOf(read(), "delivery") {
-		if e["trigger"] == "pack_show" {
-			if e["vector_rank"] != float64(1) || e["vector_ranked_topics"] != float64(2) {
-				t.Fatalf("pack read %v", e)
-			}
-			return
-		}
-	}
-	t.Fatal("no pack read event")
 }
 
 func TestRuleVectorsShareOneCacheAcrossSubsets(t *testing.T) {

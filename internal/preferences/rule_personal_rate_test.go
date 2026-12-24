@@ -48,42 +48,6 @@ func TestPersonalRateKeepsLivePersonalRulesOftenJudgedRelevant(t *testing.T) {
 	}
 }
 
-func TestPersonalRateArmLogsWhichOfLivesPersonalRulesItKeeps(t *testing.T) {
-	for _, trained := range []bool{true, false} {
-		testutil.SetHome(t, t.TempDir())
-		telemetryOn(t)
-		s := testStore(t)
-		s.hostKind = "claude"
-		captureRule(t, s, "Prefer domain names for database columns.", "database")
-		captureRule(t, s, "Add an index for each foreign key column in a database migration.", "database")
-		ids := storeRuleIDs(t, s)
-		kept, dropped := ids["Prefer domain names for database columns."], ids["Add an index for each foreign key column in a database migration."]
-		if err := os.MkdirAll(s.dataPath("intent-model"), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if trained {
-			encoded, _ := json.Marshal(rerankModel{Pairs: 50, Rules: map[string][2]int{kept: {5, 10}, dropped: {0, 40}}})
-			if err := os.WriteFile(s.dataPath("intent-model", "rerank.json"), encoded, 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":["intent-model","personal-rate"]}`), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		cwd := t.TempDir()
-		hookResponse(t, s, "UserPromptSubmit", map[string]any{"session_id": "observed", "cwd": cwd, "prompt": "now design the database migration for this table"})
-		repo, _ := RepositoryKey(cwd)
-		logged := readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(repo), "prompts.jsonl"))
-		if len(logged) != 1 || !slices.Contains(logged[0].Picks[ruleJudgeLiveArm], kept) || !slices.Contains(logged[0].Picks[ruleJudgeLiveArm], dropped) {
-			t.Fatalf("live did not send both rules: %+v", logged)
-		}
-		picked, recorded := logged[0].Picks[packShadowPersonalRate]
-		if recorded != trained || trained && !slices.Equal(picked, []string{kept}) {
-			t.Fatalf("trained %v: personal-rate %v (recorded %v)", trained, picked, recorded)
-		}
-	}
-}
-
 func TestIntentPersonalArmLogsIntentModelsPackRulesWithThePersonalRulesKept(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -91,9 +55,8 @@ func TestIntentPersonalArmLogsIntentModelsPackRulesWithThePersonalRulesKept(t *t
 		trained bool
 		logged  bool
 	}{
-		{name: "beside personal-rate", modes: `"intent-model","personal-rate","intent-personal"`, trained: true, logged: true},
-		{name: "without personal-rate", modes: `"intent-model","intent-personal"`, trained: true, logged: true},
-		{name: "switched off", modes: `"intent-model","personal-rate"`, trained: true},
+		{name: "trained", modes: `"intent-model","intent-personal"`, trained: true, logged: true},
+		{name: "switched off", modes: `"intent-model","rerank"`, trained: true},
 		{name: "no model trained yet", modes: `"intent-model","intent-personal"`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -140,9 +103,6 @@ func TestIntentPersonalArmLogsIntentModelsPackRulesWithThePersonalRulesKept(t *t
 			picked, recorded := logged[0].Picks[packShadowIntentPersonal]
 			if recorded != tc.logged || tc.logged && !slices.Equal(picked, []string{packID, kept}) {
 				t.Fatalf("intent-personal %v (recorded %v), want %v", picked, recorded, []string{packID, kept})
-			}
-			if _, recorded := logged[0].Picks[packShadowPersonalRate]; recorded && tc.name == "without personal-rate" {
-				t.Fatal("personal-rate was recorded while switched off")
 			}
 		})
 	}

@@ -304,6 +304,7 @@ func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 		if announcement != "" {
 			response["systemMessage"] = announcement
 		}
+		s.forgetDiffRead(hookContextID(payload))
 		return
 	}
 	command := shellCommandText(record(payload["tool_input"])["command"])
@@ -315,6 +316,7 @@ func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 		deny("Only the user can grant preference overrides. Ask them to run: ! hunkyard preferences allow <rule-id> --once")
 		return
 	}
+	s.recordMissingSteps(payload, command)
 	action, ok := parseGitInvocation(command)
 	if !ok {
 		s.trace.skip()

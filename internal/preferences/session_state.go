@@ -25,7 +25,9 @@ type sessionState struct {
 	EpochStartedAt string                   `json:"epoch_started_at,omitempty"`
 	Exposures      map[string]ruleExposure  `json:"exposures,omitempty"`
 	PendingEdits   map[string]gradingSample `json:"pending_edits,omitempty"`
-	UpdatedAt      string                   `json:"updated_at"`
+	// ActionSteps is what the missing-step arm has seen in this context.
+	ActionSteps map[string]actionStepState `json:"action_steps,omitempty"`
+	UpdatedAt   string                     `json:"updated_at"`
 }
 
 func (s *Store) sessionPath(sessionID string) string {
@@ -90,6 +92,7 @@ func (state *sessionState) noteExposures(rules []rule, via string) {
 func (state *sessionState) startEpoch(at string) {
 	state.Epoch++
 	state.EpochStartedAt = at
+	state.ActionSteps = nil
 }
 
 func absentRules(rules []rule, state sessionState) []rule {

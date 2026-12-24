@@ -402,7 +402,6 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		for _, shadowMode := range arms {
 			options.unmeasured = !slices.Contains(shadowModes, shadowMode)
 			switch shadowMode {
-			case packShadowEdit:
 			case packShadowIntent:
 				picks[shadowMode], _ = s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, shadowRules, live)
 			case packShadowIntentModel:
@@ -414,27 +413,27 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 				picks[shadowMode], modelKind = s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, shadowRules, live)
 			case packShadowVectorPush, packShadowVectorKNN:
 				picks[shadowMode] = s.recordVectorShadow(shadowMode, repo, turnID, authored, state, options, shadowRules, live)
-			case packShadowVectorPull:
-				if state.Turn == 1 {
-					s.recordVectorPull(session, repo, cwd, authored, rules)
-				}
-			case packShadowVectorEdit, packShadowRerank, packShadowPersonalRate, packShadowIntentPersonal, packShadowIntentRerank:
+			case packShadowEditRate, packShadowMissingStep, packShadowRerank, packShadowPastPrompts, packShadowIntentPersonal, packShadowIntentRerank:
 			default:
 				picks[shadowMode] = s.recordPackShadow(authored, repo, cwd, turnID, state, options, rules, query, live, hints, shadowMode)
 			}
 		}
-		scoredByModel := []string{packShadowRerank, packShadowPersonalRate, packShadowIntentPersonal, packShadowIntentRerank}
+		scoredByModel := []string{packShadowRerank, packShadowPastPrompts, packShadowIntentPersonal, packShadowIntentRerank}
 		var model *rerankModel
 		if scoredMode || slices.ContainsFunc(arms, func(mode string) bool { return slices.Contains(scoredByModel, mode) }) {
 			loadStarted := time.Now()
 			if model = s.loadRerankModel(); model != nil {
 				if slices.Contains(arms, packShadowRerank) {
-					picks[packShadowRerank] = s.recordRerankShadow(model, loadStarted, turnID, modelKind, state, options, shadowRules, live, picks)
+					picks[packShadowRerank] = s.recordScoredShadow(packShadowRerank, model.pick(picks, modelKind), model.Pairs, loadStarted, turnID, modelKind, state, options, shadowRules, live, picks)
+				}
+				if slices.Contains(arms, packShadowPastPrompts) {
+					loadStarted = time.Now()
+					if past := s.loadPastPrompts(); past != nil {
+						chosen := past.pick(picks, modelKind, authored, shadowRules)
+						picks[packShadowPastPrompts] = s.recordScoredShadow(packShadowPastPrompts, chosen, past.Pairs, loadStarted, turnID, modelKind, state, options, shadowRules, live, picks)
+					}
 				}
 				personal := model.personalRatePicks(live.RuleIDs, shadowRules)
-				if personal != nil && slices.Contains(arms, packShadowPersonalRate) {
-					picks[packShadowPersonalRate] = personal
-				}
 				intent, ran := picks[packShadowIntentModel]
 				if ran && personal != nil && slices.Contains(arms, packShadowIntentPersonal) {
 					picks[packShadowIntentPersonal] = slices.Concat(intent, personal)

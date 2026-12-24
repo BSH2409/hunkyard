@@ -88,7 +88,7 @@ func TestPreferencesPackShadowIsGlobalOnly(t *testing.T) {
 		{`{"preferences_pack_shadow":["pull"]}`, []string{"pull"}},
 		{`{"preferences_pack_shadow":["push"]}`, []string{"push"}},
 		{`{"preferences_pack_shadow":["pull","push","pull"]}`, []string{"pull", "push"}},
-		{`{"preferences_pack_shadow":["intent","edit","bogus"]}`, []string{"intent", "edit"}},
+		{`{"preferences_pack_shadow":["intent","edit-rate","bogus"]}`, []string{"intent", "edit-rate"}},
 		{`{"preferences_pack_shadow":["intent-model"]}`, []string{"intent-model"}},
 	} {
 		homeDir, projectDir := t.TempDir(), t.TempDir()
@@ -107,10 +107,12 @@ func TestPackShadowArmsThatScoreLoggedPromptsWarnWithoutIntentModel(t *testing.T
 		warns bool
 	}{
 		{[]string{"rerank"}, true},
-		{[]string{"push", "personal-rate"}, true},
+		{[]string{"push", "past-prompts"}, true},
+		{[]string{"push", "edit-rate"}, true},
 		{[]string{"push", "intent-personal"}, true},
 		{[]string{"push", "intent-rerank"}, true},
-		{[]string{"intent-model", "rerank", "personal-rate", "intent-personal", "intent-rerank"}, false},
+		{[]string{"intent-model", "rerank", "past-prompts", "intent-personal", "intent-rerank", "edit-rate"}, false},
+		{[]string{"push", "missing-step"}, false},
 		{[]string{"push", "intent"}, false},
 	} {
 		old := os.Stderr

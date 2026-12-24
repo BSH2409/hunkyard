@@ -3,7 +3,6 @@ package preferences
 import (
 	"cmp"
 	"fmt"
-	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -183,29 +182,12 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 	}
 	selected := selectEditRules(candidates, placed, surfaces, rank)
 	if telemetry.Enabled() {
-		_, shadowModes := packPromptDeliveryConfig()
-		picks := map[string][]string{}
-		if slices.Contains(shadowModes, packShadowEdit) {
-			picks[packShadowEdit] = []string{}
-			if len(candidates) > 0 {
-				picks[packShadowEdit] = recordEditShadow(candidates, selected, placed, files[0].name, language, code, rank)
-			}
-		}
-		if slices.Contains(shadowModes, packShadowVectorEdit) {
-			picks[packShadowVectorEdit] = s.recordVectorEditShadow(s.deliverableRules(current.Rules.rules, cwd, repo), selected, placed, files, surfaces, cwd, repo, language, files[0].name+"\n"+code, func(r rule) bool {
-				if ranked {
-					return state.isPresent(r)
-				}
-				return seen[textField(r["id"])]
-			})
-		}
-		editArms := slices.Contains(shadowModes, packShadowEdit) || slices.Contains(shadowModes, packShadowVectorEdit)
-		if editArms && slices.Contains(shadowModes, packShadowIntentModel) {
-			picks[ruleJudgeLiveArm] = idsOf(selected)
+		if _, shadowModes := packPromptDeliveryConfig(); slices.Contains(shadowModes, packShadowEditRate) && slices.Contains(shadowModes, packShadowIntentModel) {
+			picks := s.editRateShadow(selected)
 			if len(delivery.restored) > 0 {
 				picks[ruleJudgeRestored] = idsOf(delivery.restored)
 			}
-			if slices.ContainsFunc(slices.Collect(maps.Values(picks)), func(ids []string) bool { return len(ids) > 0 }) {
+			if len(selected)+len(delivery.restored) > 0 {
 				s.logShadowEdit(repo, session, files, sample.Text, picks)
 			}
 		}

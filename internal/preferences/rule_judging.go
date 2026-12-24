@@ -10,6 +10,7 @@ import (
 	"maps"
 	"math/rand/v2"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -183,6 +184,34 @@ func (g *intentModelGrowth) samplePool(repo string) samplePool {
 		}
 	}
 	return pool
+}
+
+var (
+	lexicalWord = regexp.MustCompile(`[a-z0-9]+`)
+	lexicalStop = map[string]bool{}
+)
+
+func init() {
+	for _, word := range strings.Fields("a an the of to in on for and or with by is are be it this that its as at from when before after each every one any not no do does into than then their they them you your use using while during") {
+		lexicalStop[word] = true
+	}
+}
+
+func lexicalTerms(text string) []string {
+	var terms []string
+	for _, word := range lexicalWord.FindAllString(strings.ToLower(text), -1) {
+		if len(word) < 2 || lexicalStop[word] {
+			continue
+		}
+		for _, suffix := range []string{"ations", "ation", "ings", "ing", "ies", "ied", "es", "ed", "s"} {
+			if strings.HasSuffix(word, suffix) && len(word)-len(suffix) >= 4 {
+				word = word[:len(word)-len(suffix)]
+				break
+			}
+		}
+		terms = append(terms, word)
+	}
+	return terms
 }
 
 func termSet(text string) map[string]bool {

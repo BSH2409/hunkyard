@@ -152,7 +152,7 @@ func TestRerankArmScoresTheOtherArmsPicksForAPrompt(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":["intent-model","rerank","personal-rate"]}`), 0o600); err != nil {
+			if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"preferences_pack_shadow":["intent-model","rerank"]}`), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			cwd := t.TempDir()
@@ -162,7 +162,7 @@ func TestRerankArmScoresTheOtherArmsPicksForAPrompt(t *testing.T) {
 			repo, _ := RepositoryKey(cwd)
 			logged := readJSONLines[loggedPrompt](s.intentProjectPath(intentProjectKey(repo), "prompts.jsonl"))
 			if tc.untrained {
-				if _, recorded := logged[0].Picks[packShadowRerank]; recorded || rerank >= 0 || logged[0].Picks[packShadowPersonalRate] != nil {
+				if _, recorded := logged[0].Picks[packShadowRerank]; recorded || rerank >= 0 {
 					t.Fatalf("an arm with no model recorded picks: %+v, events %v", logged, events)
 				}
 				return
@@ -174,7 +174,7 @@ func TestRerankArmScoresTheOtherArmsPicksForAPrompt(t *testing.T) {
 			if rerank < 0 || events[rerank]["candidates"] != float64(1) || events[rerank]["shadow_pack_rules"] != packRules || events[rerank]["request_type"] == "" {
 				t.Fatalf("pack_shadow events = %v", events)
 			}
-			if picked, recorded := logged[0].Picks[packShadowRerank]; len(logged) != 1 || !recorded || logged[0].Picks[packShadowPersonalRate] != nil || logged[0].Kind != events[rerank]["request_type"] || !slices.Equal(picked, want) {
+			if picked, recorded := logged[0].Picks[packShadowRerank]; len(logged) != 1 || !recorded || logged[0].Kind != events[rerank]["request_type"] || !slices.Equal(picked, want) {
 				t.Fatalf("logged = %+v", logged)
 			}
 		})

@@ -646,7 +646,7 @@ To collect Codex model-attempt counts, enable telemetry and set `"telemetry_mode
 ### Compare pull and push in a development build
 
 In a development build from the `dev/pack-delivery-shadow` branch (or
-`dev/pack-shadow-intent` for the `intent` and `edit` arms below), add
+`dev/pack-shadow-intent` for the arms below), add
 these keys to your global `~/.hunkyard.config.json`, alongside your
 existing settings.
 
@@ -689,8 +689,7 @@ delivery and compaction
 recovery are outside the comparison. A shadow has no independent history,
 and only live deliveries can affect the agent's subsequent decisions.
 
-Two more arms measure alternatives that did better than keyword push and
-today's edit ranking on labelled real sessions:
+Two arms choose rules by the kind of work a prompt asks for:
 
 - `"intent"` classifies each prompt as one kind of work (steering,
   question, investigate, implement, review, operate, plan or write) and
@@ -700,14 +699,6 @@ today's edit ranking on labelled real sessions:
   or `reply`) and `reply_available`. It also runs on prompts too short for
   the other arms. Neither arm measures a prompt that holds nothing the
   user typed, such as a background task's notification.
-- `"edit"` measures edit-time rules with some pack files gated on what the
-  edit shows (pytest rules on test files, FastAPI rules on FastAPI code,
-  WordPress and web-performance rules on matching code, and on documents
-  such as Markdown only files whose `paths:` name them) and the order
-  reranked by how the code's names match each rule. Each edit hook writes
-  an `edit_shadow` event with up to 20 hashed rule IDs for the live and
-  shadow selections, the candidate count and how many the gates removed.
-
 - `"intent-model"` reads the request type as `"intent"` does when a
   keyword pattern matches, and with a learned model when none does (about
   four prompts in ten). The model is a global layer built into the binary,
@@ -721,8 +712,7 @@ Two arms compare rules by meaning, with word vectors built into the binary:
 
 - `"vector-push"` measures sending the rules closest to the prompt, and
   `"vector-knn"` the rules of the request type most common among the
-  labelled prompts closest to it. `"vector-edit"` and `"vector-pull"`
-  measure the same idea for edits and for the pack index.
+  labelled prompts closest to it.
 
 Four arms choose among the picks of the others with the counts the judge's
 verdicts give each rule. They log picks for the prompts `"intent-model"`
@@ -730,14 +720,35 @@ keeps, so they need that arm, and nothing until the first verdicts are in:
 
 - `"rerank"` scores each rule any prompt arm picked and keeps at most six
   that are likely relevant.
-- `"personal-rate"` keeps the personal rules live sent whose estimated
-  chance of being judged relevant is at least one in ten. The estimate
-  starts at the rate of all your personal rules and moves to the rule's own
-  as verdicts come in, so a rule not judged yet is kept when that rate is
-  at least one in ten.
-- `"intent-personal"` is `intent-model`'s rules with `personal-rate`'s.
+- `"past-prompts"` scores the same rules, and also compares the prompt with
+  the earlier prompts each rule was judged on: a rule scores higher when the
+  prompt reads like those it was relevant to and lower when it reads like
+  those it was not. It keeps at most eight and records nothing until 60
+  prompts have been judged. The daily job trains it and stores word vectors
+  of the judged prompts, for as long as the prompts themselves.
+- `"intent-personal"` is `intent-model`'s rules with the personal rules live
+  sent whose estimated chance of being judged relevant is at least one in
+  ten. The estimate starts at the rate of all your personal rules and moves
+  to the rule's own as verdicts come in, so a rule not judged yet is kept
+  when that rate is at least one in ten.
 - `"intent-rerank"` is `intent-model`'s rules with the personal rules
   `rerank` keeps.
+
+Two arms work after the prompt:
+
+- `"edit-rate"` drops the rules live sends with an edit that the judge keeps
+  finding irrelevant: those relevant to fewer than about one edit in twenty.
+  It needs `"intent-model"`, whose daily job judges the edits, and logs
+  live's rules alone until the first verdicts are in.
+- `"missing-step"` watches for a command that goes ahead without the step a
+  pack rule asks for first, and records that it would have paused it. It
+  covers a commit before the diff is read (reading it counts until the next
+  edit), a push or a `gh` write before the account or remote is checked, and
+  a pull request whose `--body` does not say how it was verified. Each
+  `step_shadow` event carries `step`, `would_pause`, and how many of the
+  rules asking for it are installed and already in context. A context records
+  each step at most twice: the first action that had it and the first that
+  did not. No command is held up, and no command text is recorded.
 
 Under an `intent-personal` or `rerank` delivery, `live` in the logged picks
 and in `pack_shadow` events is every rule that matched the prompt, before
@@ -748,7 +759,7 @@ sent.
 
 ```json
 {
-  "preferences_pack_shadow": ["push", "intent", "intent-model", "edit"]
+  "preferences_pack_shadow": ["push", "intent-model", "rerank", "past-prompts", "edit-rate", "missing-step"]
 }
 ```
 
