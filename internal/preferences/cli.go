@@ -536,8 +536,8 @@ func runGuardCheck(args []string, stdout io.Writer) int {
 	result := map[string]any{"status": "success", "blocked": false}
 	if runsPreferenceOverride(text) {
 		result["blocked"], result["reason"] = true, "only the user can grant preference overrides"
-	} else if action, ok := parseGitInvocation(text); ok {
-		if verdict := s.evaluateCommand(s.loadGuards(), action, text, *cwd, sessionState{}, "", false); verdict.blocked {
+	} else if actions := gitActions(text); len(actions) > 0 {
+		if verdict := s.evaluateCommand(s.loadGuards(), actions, text, *cwd, sessionState{}, "", false); verdict.blocked {
 			result["blocked"], result["rule_id"], result["guard_id"], result["reason"] = true, verdict.ruleID, verdict.guardID, verdict.message()
 		}
 	}

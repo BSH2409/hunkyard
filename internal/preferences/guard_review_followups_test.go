@@ -26,7 +26,7 @@ func TestOneAllowOnceAuthorizesOneCommand(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			verdict := s.evaluateCommand(s.loadGuards(), gitAction{Verb: "commit"}, `git commit -m x`, repo, sessionState{}, "s1", true)
+			verdict := s.evaluateCommand(s.loadGuards(), []gitAction{{Verb: "commit"}}, `git commit -m x`, repo, sessionState{}, "s1", true)
 			if !verdict.blocked {
 				mu.Lock()
 				passed++
