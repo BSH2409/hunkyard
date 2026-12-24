@@ -2,7 +2,14 @@ package preferences
 
 import "testing"
 
-func TestParseGitInvocation(t *testing.T) {
+func firstGitAction(command string) (gitAction, bool) {
+	if actions := gitActions(command); len(actions) > 0 {
+		return actions[0], true
+	}
+	return gitAction{}, false
+}
+
+func TestGitActions(t *testing.T) {
 	tests := []struct {
 		command string
 		ok      bool
@@ -19,9 +26,9 @@ func TestParseGitInvocation(t *testing.T) {
 		{`git status`, false, gitAction{}},
 	}
 	for _, tt := range tests {
-		got, ok := parseGitInvocation(tt.command)
+		got, ok := firstGitAction(tt.command)
 		if ok != tt.ok || ok && (got.Verb != tt.want.Verb || got.Dir != tt.want.Dir || got.Message != tt.want.Message || got.All != tt.want.All) {
-			t.Errorf("parseGitInvocation(%q) = %+v, %v; want %+v, %v", tt.command, got, ok, tt.want, tt.ok)
+			t.Errorf("firstGitAction(%q) = %+v, %v; want %+v, %v", tt.command, got, ok, tt.want, tt.ok)
 		}
 	}
 }

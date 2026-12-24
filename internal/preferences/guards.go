@@ -314,8 +314,8 @@ func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 		deny("Only the user can grant preference overrides. Ask them to run: ! hunkyard preferences allow <rule-id> --once")
 		return
 	}
-	action, ok := parseGitInvocation(command)
-	if !ok {
+	actions := gitActions(command)
+	if len(actions) == 0 {
 		s.trace.skip()
 		return
 	}
@@ -329,7 +329,7 @@ func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 		return
 	}
 	session := textField(payload["session_id"])
-	if verdict := s.evaluateCommand(guards, action, command, textField(payload["cwd"]), s.loadSession(session), session, true); verdict.blocked {
+	if verdict := s.evaluateCommand(guards, actions, command, textField(payload["cwd"]), s.loadSession(session), session, true); verdict.blocked {
 		deny(verdict.message())
 	}
 }
@@ -337,17 +337,17 @@ func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 type guardVerdict struct {
 	blocked                  bool
 	ruleID, guardID, finding string
-	directive                string
+	directive, repo          string
 }
 
 func (v guardVerdict) message() string {
 	return fmt.Sprintf("Blocked by your preference %q (%s): %s. If the user wants this anyway, ask them to run: ! hunkyard preferences allow %s --once", v.directive, v.ruleID, v.finding, v.ruleID)
 }
 
-// evaluateCommand applies in-scope guards to a git action. With apply set
+// evaluateCommand applies in-scope guards to every git action of a command. With apply set
 // it consumes overrides and writes activity; without it (preferences check)
 // it only reports.
-func (s *Store) evaluateCommand(guards []guard, action gitAction, command, cwd string, state sessionState, session string, apply bool) (verdict guardVerdict) {
+func (s *Store) evaluateCommand(guards []guard, actions []gitAction, command, cwd string, state sessionState, session string, apply bool) (verdict guardVerdict) {
 	if len(guards) == 0 {
 		return guardVerdict{}
 	}
@@ -360,6 +360,25 @@ func (s *Store) evaluateCommand(guards []guard, action gitAction, command, cwd s
 			telemetry.Record("guard", map[string]any{"rule_count": len(guards), "blocked": verdict.blocked, "dry_run": !apply})
 		}
 	}()
+	var blockers []guardVerdict
+	for _, action := range actions {
+		for _, found := range guardBlockers(current, guards, action, command, cwd, state) {
+			if !slices.ContainsFunc(blockers, func(v guardVerdict) bool { return v.guardID == found.guardID }) {
+				blockers = append(blockers, found)
+			}
+		}
+	}
+	if len(blockers) == 0 {
+		return guardVerdict{}
+	}
+	if !apply {
+		return blockers[0]
+	}
+	return s.applyGuardVerdicts(blockers, session)
+}
+
+// guardBlockers lists the guards that block one git action.
+func guardBlockers(current *generation, guards []guard, action gitAction, command, cwd string, state sessionState) []guardVerdict {
 	dir := cwd
 	if action.Dir != "" {
 		dir = resolveDir(cwd, action.Dir)
@@ -376,23 +395,14 @@ func (s *Store) evaluateCommand(guards []guard, action gitAction, command, cwd s
 		if scope := record(r["scope"]); scope["kind"] == "repository" && scope["repo_key"] != repo {
 			continue
 		}
-		finding := guardFinding(g, action, command, cwd, dir, state)
-		if finding == "" {
-			continue
+		if finding := guardFinding(g, action, command, cwd, dir, state); finding != "" {
+			blockers = append(blockers, guardVerdict{blocked: true, ruleID: g.RuleID, guardID: g.ID, finding: finding, directive: textField(r["directive"]), repo: repo})
 		}
-		found := guardVerdict{blocked: true, ruleID: g.RuleID, guardID: g.ID, finding: finding, directive: textField(r["directive"])}
-		if !apply {
-			return found
-		}
-		blockers = append(blockers, found)
 	}
-	if len(blockers) == 0 {
-		return guardVerdict{}
-	}
-	return s.applyGuardVerdicts(blockers, repo, session)
+	return blockers
 }
 
-func (s *Store) applyGuardVerdicts(blockers []guardVerdict, repo, session string) guardVerdict {
+func (s *Store) applyGuardVerdicts(blockers []guardVerdict, session string) guardVerdict {
 	// The command passes only when every blocking rule has an allow-once, and
 	// the overrides are spent together under one lock: two commands racing on
 	// one allow-once cannot both pass, and a command that stays blocked spends
@@ -409,11 +419,11 @@ func (s *Store) applyGuardVerdicts(blockers []guardVerdict, repo, session string
 				break
 			}
 		}
-		_ = s.recordActivity(ActivityEvent{Kind: activityBlocked, RuleID: blocker.ruleID, RepoKey: repo, SessionKey: digest(session), Detail: blocker.finding})
+		_ = s.recordActivity(ActivityEvent{Kind: activityBlocked, RuleID: blocker.ruleID, RepoKey: blocker.repo, SessionKey: digest(session), Detail: blocker.finding})
 		return blocker
 	}
 	for _, v := range blockers {
-		_ = s.recordActivity(ActivityEvent{Kind: activityOverridden, RuleID: v.ruleID, RepoKey: repo, SessionKey: digest(session), Detail: v.finding})
+		_ = s.recordActivity(ActivityEvent{Kind: activityOverridden, RuleID: v.ruleID, RepoKey: v.repo, SessionKey: digest(session), Detail: v.finding})
 	}
 	return guardVerdict{}
 }
@@ -480,8 +490,9 @@ func exampleTriggers(g guard, example string) bool {
 		check := diffChecks[g.Patterns[0]]
 		return check != nil && len(check(path, []string{line})) > 0
 	}
-	action, ok := parseGitInvocation(example)
-	return ok && guardFinding(g, action, example, "", "", sessionState{}) != ""
+	return slices.ContainsFunc(gitActions(example), func(action gitAction) bool {
+		return guardFinding(g, action, example, "", "", sessionState{}) != ""
+	})
 }
 
 func exampleFailure(g guard) string {

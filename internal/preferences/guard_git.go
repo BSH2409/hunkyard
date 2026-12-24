@@ -15,9 +15,10 @@ type gitAction struct {
 	Args    []string
 }
 
-// parseGitInvocation finds the first git commit or push in a shell command,
-// following a preceding `cd DIR` and `git -C DIR`.
-func parseGitInvocation(command string) (gitAction, bool) {
+// gitActions lists the git commits and pushes in a shell command, following
+// a preceding `cd DIR` and `git -C DIR`.
+func gitActions(command string) []gitAction {
+	var actions []gitAction
 	for _, run := range readShellCommands(command) {
 		dir, rest, ok := gitSubcommand(run.words, run.dir)
 		if !ok || rest[0] != "commit" && rest[0] != "push" {
@@ -27,9 +28,9 @@ func parseGitInvocation(command string) (gitAction, bool) {
 		if action.Verb == "commit" {
 			parseCommitArgs(&action)
 		}
-		return action, true
+		actions = append(actions, action)
 	}
-	return gitAction{}, false
+	return actions
 }
 
 // runsPreferenceOverride reports whether a shell command would grant an
