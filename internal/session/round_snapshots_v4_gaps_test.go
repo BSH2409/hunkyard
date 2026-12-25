@@ -223,7 +223,7 @@ func TestWriteFiles_EmptyPreservesAttachments(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	flushWrites(s)
+	quiesceSession(t, s)
 	s.WriteFiles()
 
 	if _, err := os.Stat(paths.Review); !os.IsNotExist(err) {
