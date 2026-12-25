@@ -2629,6 +2629,7 @@
   function renderDecisions() {
     const dock = document.getElementById('decisionDock');
     if (!dock) return;
+    const wasHidden = dock.hidden;
     window.hunkyard.decisions.render(dock, decisionRequests, {
       onSubmit: submitDecisionAnswers,
       onOpenContext: function(path, line) {
@@ -2639,6 +2640,7 @@
         else pierreView.scrollToFile(path);
       },
     });
+    if (dock.hidden !== wasHidden && pierreView) renderPierreFiles(); // the list ends above the dock
   }
 
   // Sends the reviewer's answers one by one; a failure stops at that answer

@@ -7,6 +7,7 @@
 - Suggest after typed text puts the block on lines of its own, so it renders as a suggestion.
 - Pin screenshots of a page without a background show the browser's page colour instead of transparency.
 - On phones and touch screens, the review list scrolls to the end of its last file.
+- The chat button hides while you write a comment instead of covering its buttons, and the chat stays below the header when the agent has a question.
 
 ## v2.2.7 — 2026-12-23
 

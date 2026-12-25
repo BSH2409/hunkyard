@@ -2888,6 +2888,7 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
 .main-content {
   --hunkyard-review-pad-inline: 16px;
   --hunkyard-review-pad-top: 16px;
+  /* The list ends above the chat launcher. */
   --hunkyard-review-pad-bottom: 80px;
   flex: 1;
   min-width: 0;
@@ -4941,8 +4942,9 @@ html[data-theme="light"] .toggle-btn.active {
 }
 .review-chat-dock {
   position: fixed;
+  --chat-bottom: 24px;
   right: 24px;
-  bottom: 24px;
+  bottom: var(--chat-bottom);
   z-index: 240;
   display: flex;
   flex-direction: column;
@@ -4957,10 +4959,12 @@ html[data-theme="light"] .toggle-btn.active {
   flex-direction: column;
   --panel-width: min(640px, calc(100vw - 32px));
   width: var(--panel-width);
-  height: min(720px, calc(100dvh - 150px));
-  min-height: 280px;
+  /* Between the header and the launcher, 14px clear of the launcher and 8px of the header. */
+  --panel-room: calc(100dvh - var(--header-height, 49px) - var(--chat-bottom) - 78px);
+  height: min(720px, var(--panel-room));
+  min-height: min(280px, var(--panel-room));
   max-width: calc(100vw - 32px);
-  max-height: calc(100dvh - 150px);
+  max-height: var(--panel-room);
   background: var(--hunkyard-bg-card);
   box-shadow: var(--hunkyard-dock-shadow);
   border-radius: 16px;
@@ -5136,13 +5140,17 @@ html[data-theme="light"] .toggle-btn.active {
 .review-chat-submit > svg { width: 20px; height: 20px; }
 .review-chat-reply-context { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 8px; color: var(--hunkyard-editor-fg-muted); font-size: 12px; }
 .review-chat-reply-context > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-body:has(.decision-dock:not([hidden])) .review-chat-dock { bottom: 84px; }
+/* Above the agent's questions, which keep the corner. */
+body:has(.decision-dock:not([hidden])) .review-chat-dock { --chat-bottom: 84px; }
+body:has(.decision-dock:not([hidden])) .main-content { --hunkyard-review-pad-bottom: 148px; }
+/* The launcher would sit on the buttons of the comment being written. */
+body:has(:is(.comment-form, .reply-form):focus-within) .review-chat-panel[hidden] ~ .review-chat-launcher { visibility: hidden; }
 .code-reference { color: var(--hunkyard-brand); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .code-reference:hover { color: var(--hunkyard-editor-fg); }
 #reviewUpdatesRefresh:disabled { cursor: progress; }
 @media (max-width: 600px) {
-  .review-chat-dock { right: 12px; bottom: 12px; }
-  /* The launcher would sit on the composer's buttons. */
+  .review-chat-dock { --chat-bottom: 12px; right: 12px; }
+  /* The open chat covers the page here, composer included. */
   body:has(:is(.comment-form, .reply-form):focus-within) .review-chat-dock { visibility: hidden; }
   .review-chat-panel { width: calc(100vw - 24px); max-width: calc(100vw - 24px); }
   .review-chat-resize { display: none; }

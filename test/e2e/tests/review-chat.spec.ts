@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { clearAllComments, loadPage, submitReviewDialog, getReviewFilePath, readFixtureState } from './helpers';
+import { askFixtureDecision, clearAllComments, fileItem, goSection, loadPage, openLineComment, reviewScroller, submitReviewDialog, getReviewFilePath, readFixtureState } from './helpers';
 
 test.beforeEach(async ({ request }) => { await clearAllComments(request); });
 
@@ -36,6 +36,43 @@ test('conversation fits a narrow viewport and closes with Escape', async ({ page
   await expect(panel).toBeHidden();
   await expect(page.locator('#reviewChatToggle')).toBeFocused();
 });
+
+test('the launcher leaves the page while a comment is written, and the open chat stays', async ({ page }) => {
+  await loadPage(page);
+  const launcher = page.locator('#reviewChatToggle');
+  const form = await openLineComment(page, await goSection(page), 5);
+  await form.locator('textarea').focus();
+  await expect(launcher).toBeHidden();
+  await form.getByRole('button', { name: 'Cancel' }).click();
+  await expect(launcher).toBeVisible();
+  const textarea = (await openLineComment(page, await goSection(page), 5)).locator('textarea');
+  await page.locator('#fileTreeToggle').focus();
+  await launcher.click();
+  await textarea.focus();
+  await expect(page.locator('#reviewChatPanel')).toBeVisible();
+});
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+  test(`beside a question from the agent, the chat fits at ${viewport.width}px and the last file is not covered`, async ({ page, request }) => {
+    await page.setViewportSize(viewport);
+    await askFixtureDecision(request, { question: 'Rename the package?', options: ['yes', 'no'] });
+    await loadPage(page);
+    await page.locator('#decisionDock').getByRole('button', { name: 'Minimise questions' }).click();
+    const launcher = (await page.locator('#reviewChatToggle').boundingBox())!;
+    const files = await page.locator('.tree-file').evaluateAll(rows => rows.map(row => (row as HTMLElement).dataset.treePath!));
+    const scroller = reviewScroller(page);
+    await expect(async () => {
+      await scroller.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      const last = (await fileItem(page, files[files.length - 1]).boundingBox({ timeout: 500 }))!;
+      expect(last.y + last.height).toBeLessThanOrEqual(launcher.y);
+    }).toPass({ timeout: 10_000 });
+
+    await page.locator('#reviewChatToggle').click();
+    const header = (await page.locator('.header').first().boundingBox())!;
+    const panel = (await page.locator('#reviewChatPanel').boundingBox())!;
+    expect(panel.y).toBeGreaterThanOrEqual(header.y + header.height);
+  });
+}
 
 test('reviewing changes reveals and focuses a draft in the closed chat', async ({ page }) => {
   await loadPage(page);
