@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func captureInput() CaptureInput {
@@ -332,6 +333,30 @@ func TestCaptureLockFailure(t *testing.T) {
 	}
 	if len(pendingObservations(t, s)) != 0 {
 		t.Fatal("lock failure appended evidence")
+	}
+}
+
+func TestHookCaptureWaitsForBusyInbox(t *testing.T) {
+	s := testStore(t)
+	held, release := make(chan struct{}), make(chan struct{})
+	holder := make(chan error, 1)
+	go func() {
+		holder <- withFileLock(s.dataPath("observations", ".pending.lock"), false, func() error {
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	<-held
+	time.AfterFunc(hookInboxWait/4, func() { close(release) })
+	if _, err := s.capture(captureInput(), true); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-holder; err != nil {
+		t.Fatal(err)
+	}
+	if len(pendingObservations(t, s)) != 1 {
+		t.Fatal("observation lost while another hook held the inbox")
 	}
 }
 
