@@ -237,7 +237,8 @@
   inset-block-start: 50%;
   inset-inline-end: 0;
   translate: 0 -50%;
-  flex-direction: column;
+  grid-auto-flow: row;
+  align-content: center;
   gap: 3px;
   width: 32px;
   min-height: 58px;

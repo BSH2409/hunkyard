@@ -385,6 +385,9 @@ test.describe('live-mode comments panel — M15 panel close button', () => {
     await expect(panel).toHaveCSS('display', 'none');
     await expect(page.getByRole('button', { name: 'Expand comments panel' })).toBeFocused();
     await expect(toggle).toBeInViewport({ ratio: 1 });
+    await toggle.locator('.comment-count-number').evaluate(el => { el.textContent = '12'; });
+    const count = (await toggle.locator('.comment-count-number').boundingBox())!;
+    expect(count.x + count.width).toBeLessThanOrEqual(page.viewportSize()!.width);
     await expect.poll(async () => (await pane.boundingBox())!.width).toBeGreaterThan(beforeWidth);
   });
 });
