@@ -132,7 +132,7 @@ Project-level prompts are treated like untrusted `AGENTS.md` until you confirm t
 
 1. Everything else works normally - browse, comment, reply, Send now.
 2. **Finish / Approve is blocked** until you choose:
-   - **Trust until prompts change** (recommended) - re-prompt if `.hunkyard.config.json` or referenced files change
+   - **Trust until they change** (recommended) - re-prompt if `.hunkyard.config.json` or referenced files change
    - **Always trust this project** - use project prompts on future changes without re-prompting
    - **Use Hunkyard defaults** - ignore project prompts for this repo
 3. The trust dialog shows **rendered previews** for each configured hook and lists source files.
