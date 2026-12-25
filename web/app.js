@@ -1620,6 +1620,7 @@
     if (treePin && treePin.path !== filePath) treePin = null;
     if (filePath === activeTreePath) return;
     activeTreePath = filePath;
+    if (getFileByPath(filePath)) document.getElementById('mobileFilePicker').value = filePath;
     const allRows = document.querySelectorAll('.tree-file, .tree-conversation-row');
     for (let i = 0; i < allRows.length; i++) {
       const isActive = allRows[i].dataset.treePath === filePath;
@@ -2917,10 +2918,12 @@
       return;
     }
     treePin = null;
+    // Every file, not only the drawn ones: after a long jump the drawn files
+    // are still those of the previous position.
     let best = paths[0];
-    for (let i = 0; i < paths.length; i++) {
-      if (viewer.getTopForItem(paths[i]) <= top + 60) best = paths[i];
-    }
+    files.forEach(function(file) {
+      if (viewer.getTopForItem(file.path) <= top + 60) best = file.path;
+    });
     updateTreeActive(best);
   }
 

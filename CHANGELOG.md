@@ -11,6 +11,7 @@
 - Since last review counts only the lines it shows, and a file without changes says so.
 - Images and other binary files no longer get line counts after a round or a change of base.
 - Choosing a base that cannot be compared against shows an error.
+- The phone's file picker names the file you scrolled to, and the file tree follows a long jump.
 
 ## v2.2.7 — 2026-12-23
 
