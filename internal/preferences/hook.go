@@ -163,22 +163,21 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 	response["hookSpecificOutput"] = map[string]any{"hookEventName": "SessionStart", "additionalContext": text}
 }
 
-// recordSessionStart notes the core rules as shown. In ranked delivery a
-// compacted or cleared context also starts a new epoch, and the working set
-// to send back with the core rules is returned.
+// recordSessionStart notes the core rules as shown and returns the rules to
+// send with them. In ranked delivery a compacted or cleared context also
+// starts a new epoch.
 func (s *Store) recordSessionStart(session, source string, core Selection, rules []rule, repo string) []rule {
 	startsEpoch := s.deliveryMode() == deliveryRanked && (source == "compact" || source == "clear")
-	if session == "" || len(core.rules) == 0 && !startsEpoch {
+	standing := s.standingRules(rules, repo)
+	if session == "" || len(core.rules) == 0 && len(standing) == 0 && !startsEpoch {
 		return nil
 	}
 	var kept []rule
 	_ = s.updateSession(session, func(state *sessionState) {
 		if startsEpoch {
 			state.startEpoch(s.config.Clock().UTC().Format(time.RFC3339))
-			kept = workingSet(rules, *state, repo)
 		}
-		state.noteExposures(core.rules, "core")
-		state.noteExposures(kept, "working_set")
+		kept = state.noteContextStart(rules, core.rules, standing, repo, startsEpoch)
 		state.noteLoads(reasonsFor(core.RuleIDs, "core (session start)"))
 	})
 	return kept
@@ -398,25 +397,29 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 			}
 			options.placed = s.loadPackRegistry().placements()
 		}
+		armState, armOptions := state.withoutStanding(), options
+		if ranked {
+			armOptions.held = armState.isPresent
+		}
 		var signals *promptSignals
 		modelKind := ""
 		for _, shadowMode := range arms {
-			options.unmeasured = !slices.Contains(shadowModes, shadowMode)
+			armOptions.unmeasured = !slices.Contains(shadowModes, shadowMode)
 			switch shadowMode {
 			case packShadowIntent:
-				picks[shadowMode], _ = s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, shadowRules, live)
+				picks[shadowMode], _ = s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), armState, armOptions, shadowRules, live)
 			case packShadowIntentModel:
 				if measureHints && slices.Contains(shadowModes, packShadowIntentModel) {
 					turn := turnSignals(s.transcriptTail(payload), session, authored, cwd, s.config.Clock())
 					turn.Turn = state.Turn
 					signals = &turn
 				}
-				picks[shadowMode], modelKind = s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), state, options, shadowRules, live)
+				picks[shadowMode], modelKind = s.recordRequestTypeShadow(shadowMode, repo, cwd, turnID, authored, previousReply(), armState, armOptions, shadowRules, live)
 			case packShadowVectorPush, packShadowVectorKNN:
-				picks[shadowMode] = s.recordVectorShadow(shadowMode, repo, turnID, authored, state, options, shadowRules, live)
+				picks[shadowMode] = s.recordVectorShadow(shadowMode, repo, turnID, authored, armState, armOptions, shadowRules, live)
 			case packShadowEditRate, packShadowMissingStep, packShadowRerank, packShadowPastPrompts, packShadowIntentPersonal, packShadowIntentRerank:
 			default:
-				picks[shadowMode] = s.recordPackShadow(authored, repo, cwd, turnID, state, options, rules, query, live, hints, shadowMode)
+				picks[shadowMode] = s.recordPackShadow(authored, repo, cwd, turnID, armState, armOptions, rules, query, live, hints, shadowMode)
 			}
 		}
 		var model *rerankModel
@@ -424,13 +427,13 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 			loadStarted := time.Now()
 			if model = s.loadRerankModel(); model != nil {
 				if slices.Contains(arms, packShadowRerank) {
-					picks[packShadowRerank] = s.recordScoredShadow(packShadowRerank, model.pick(picks, modelKind), model.Pairs, loadStarted, turnID, modelKind, state, options, shadowRules, live, picks)
+					picks[packShadowRerank] = s.recordScoredShadow(packShadowRerank, model.pick(picks, modelKind), model.Pairs, loadStarted, turnID, modelKind, armState, armOptions, shadowRules, live, picks)
 				}
 				if slices.Contains(arms, packShadowPastPrompts) {
 					loadStarted = time.Now()
 					if past := s.loadPastPrompts(); past != nil {
 						chosen := past.pick(picks, modelKind, authored, shadowRules)
-						picks[packShadowPastPrompts] = s.recordScoredShadow(packShadowPastPrompts, chosen, past.Pairs, loadStarted, turnID, modelKind, state, options, shadowRules, live, picks)
+						picks[packShadowPastPrompts] = s.recordScoredShadow(packShadowPastPrompts, chosen, past.Pairs, loadStarted, turnID, modelKind, armState, armOptions, shadowRules, live, picks)
 					}
 				}
 				personal := model.personalRatePicks(live.RuleIDs, shadowRules)
@@ -448,6 +451,9 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		}
 		if scoredMode {
 			scored := model.scoreDelivery(packMode, picks, modelKind, shadowRules)
+			if ranked {
+				scored.added = absentRules(scored.added, state)
+			}
 			if turned && scored.wanted != nil {
 				options.wanted = scored.wanted
 				deliver(selectPersona(promptRules(rules, options.placed, packMode), query, repo, options))

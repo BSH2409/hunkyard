@@ -65,6 +65,10 @@ type Config struct {
 	// Global-only.
 	PreferencesPackDelivery string   `json:"preferences_pack_delivery,omitempty"`
 	PreferencesPackShadow   []string `json:"preferences_pack_shadow,omitempty"`
+	// PreferencesStandingRules is how many of the rules judged relevant most
+	// often go to the agent at the start of every context. Global-only; 0,
+	// the default, sends none.
+	PreferencesStandingRules int `json:"preferences_standing_rules,omitempty"`
 	// PlanApproveMode selects the Claude Code permission mode after a plan-hook
 	// approval. Global-only so a repository cannot weaken a user's permission
 	// policy. Empty leaves Claude Code's current behavior unchanged.
@@ -434,8 +438,9 @@ func mergeConfigs(global, project Config, projectPresence ConfigPresence) Config
 	// stale_review_days so a project repo cannot shorten the retention of
 	// every other project's reviews; preferences_maintenance and
 	// preferences_adviser so a repo cannot choose which model runs, or at
-	// what cost; preferences_delivery and preferences_pack_delivery, which
-	// shape what every session's agent is given; no_update_check, so a
+	// what cost; preferences_delivery, preferences_pack_delivery and
+	// preferences_standing_rules, which shape what every session's agent is
+	// given; no_update_check, so a
 	// repository cannot turn the user's update checks on or off; telemetry, so a
 	// repository cannot switch on recording of the user's activity.
 	// live_cookie/live_cookie_file/live_cdp_url DO merge from project config — common for local

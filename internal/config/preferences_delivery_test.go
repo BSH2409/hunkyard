@@ -79,6 +79,16 @@ func TestPreferencesPackDelivery(t *testing.T) {
 	}
 }
 
+func TestPreferencesStandingRulesIsGlobalOnly(t *testing.T) {
+	homeDir, projectDir := t.TempDir(), t.TempDir()
+	testutil.SetHome(t, homeDir)
+	writeAuditConfig(t, filepath.Join(homeDir, ".hunkyard.config.json"), `{"preferences_standing_rules": 20}`)
+	writeAuditConfig(t, filepath.Join(projectDir, ".hunkyard.config.json"), `{"preferences_standing_rules": 1}`)
+	if got := LoadConfig(projectDir).PreferencesStandingRules; got != 20 {
+		t.Fatalf("preferences_standing_rules = %d, want the global 20", got)
+	}
+}
+
 func TestPreferencesPackShadowIsGlobalOnly(t *testing.T) {
 	for _, tc := range []struct {
 		raw  string

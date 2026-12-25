@@ -97,7 +97,7 @@ func compactionStartsEpoch(compactedAt, epochStartedAt string) bool {
 // recoverCompaction handles a compaction the host did not announce through
 // SessionStart: when the transcript shows one the current epoch has not
 // accounted for, it starts an epoch and returns what a new context needs
-// back, the core rules and the working set.
+// back, the core rules, the standing rules and the working set.
 func (s *Store) recoverCompaction(payload map[string]any, session, repo string) []rule {
 	if session == "" {
 		return nil
@@ -112,16 +112,14 @@ func (s *Store) recoverCompaction(payload map[string]any, session, repo string) 
 	}
 	rules := s.deliverableRules(current.Rules.rules, textField(payload["cwd"]), repo)
 	core := selectCore(rules, repo)
+	standing := s.standingRules(rules, repo)
 	var restored []rule
 	_ = s.updateSession(session, func(state *sessionState) {
 		if !compactionStartsEpoch(compactedAt, state.EpochStartedAt) {
 			return
 		}
 		state.startEpoch(compactedAt)
-		kept := workingSet(rules, *state, repo)
-		state.noteExposures(core.rules, "core")
-		state.noteExposures(kept, "working_set")
-		restored = append(slices.Clone(core.rules), kept...)
+		restored = slices.Concat(core.rules, state.noteContextStart(rules, core.rules, standing, repo, true))
 	})
 	return restored
 }
