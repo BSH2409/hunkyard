@@ -109,4 +109,13 @@ test.describe('Theme preview page', () => {
     await expect(page.locator('.file-header-badge', { hasText: 'Modified' })).toHaveCount(0);
   });
 
+  test('the loading spinner is round', async ({ page }) => {
+    let release: () => void = () => {};
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route('**/hunkyard-theme-preview.js*', async route => { await held; await route.continue(); });
+    await page.goto('/themes', { waitUntil: 'commit' });
+    const box = await page.locator('#themeName .spinner').evaluate(el => [(el as HTMLElement).offsetWidth, (el as HTMLElement).offsetHeight]);
+    release();
+    expect(box).toEqual([12, 12]);
+  });
 });

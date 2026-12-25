@@ -2372,6 +2372,7 @@ textarea.drag-active {
 
 /* Processing indicator beside the text that names the work. */
 .spinner {
+  display: inline-block;
   width: 12px;
   height: 12px;
   flex-shrink: 0;
