@@ -96,4 +96,26 @@ test.describe('Theme preview page', () => {
     await expect(page.locator('#previewDiff [data-line] span', { hasText: 'authMiddleware checks the session' }).first())
       .toHaveCSS('color', 'rgb(194, 195, 197)');
   });
+
+  test('the samples use the review page controls', async ({ page }) => {
+    await page.goto('/themes#light/github-light-default');
+    const buttons = page.locator('#previewDiff .comment-card button, .pierre-file-header button').filter({ has: page.locator('svg') });
+    await expect(page.locator('#previewDiff .comment-card')).toBeVisible();
+    for (const button of await buttons.all()) {
+      if (await button.evaluate(el => el.classList.contains('resolve-btn'))) continue;
+      await expect(button).toHaveCSS('border-top-width', '0px');
+      await expect(button).toHaveCSS('width', await button.evaluate(el => el.classList.contains('file-header-chevron')) ? '16px' : '24px');
+    }
+    await expect(page.locator('.file-header-badge', { hasText: 'Modified' })).toHaveCount(0);
+  });
+
+  test('the loading spinner is round', async ({ page }) => {
+    let release: () => void = () => {};
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route('**/hunkyard-theme-preview.js*', async route => { await held; await route.continue(); });
+    await page.goto('/themes', { waitUntil: 'commit' });
+    const box = await page.locator('#themeName .spinner').evaluate(el => [(el as HTMLElement).offsetWidth, (el as HTMLElement).offsetHeight]);
+    release();
+    expect(box).toEqual([12, 12]);
+  });
 });

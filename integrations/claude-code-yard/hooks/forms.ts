@@ -3,6 +3,7 @@
 
 import type { Form, FormKind, Inventory, InventoryRule, Mode, Op, Scope, ViewState } from '../types'
 import { rescopeBatch, retireBatch } from './batch'
+import { marksOf } from './marks'
 import {
   DIRECTIVE_LIMIT,
   EXAMPLE_LIMIT,
@@ -222,6 +223,10 @@ export function startExample(view: ViewState, rule: InventoryRule): ViewState {
 
 /** m on marked rules: the merge form over the marked rules it can merge; the merge clears the marks. */
 export function startMarkedMerge(view: ViewState, inventory: Inventory, members: string[]): ViewState {
+  const marked = marksOf(view).length
+  if (members.length === 1 && marked > 1) {
+    return { ...view, message: `Only 1 of the ${marked} marked can be merged; pack rules and retired rules cannot.` }
+  }
   const started = startMerge(view, inventory, members, '', null)
   return started.form ? { ...started, form: { ...started.form, fromMarks: true } } : started
 }

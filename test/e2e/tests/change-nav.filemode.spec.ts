@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { randomUUID } from 'crypto';
-import { clearAllComments, loadPage, mdSection, fileItem, reviewScroller, sessionCwd, signalRoundComplete, submitReview } from './helpers';
+import { clearAllComments, loadPage, mdSection, fileHeader, fileItem, reviewScroller, sessionCwd, signalRoundComplete, submitReview } from './helpers';
 
 // The rounds below arrive over SSE; rendering can finish before the event
 // stream connects on a busy runner, so also wait for /api/events.
@@ -207,6 +207,23 @@ test.describe('Change Navigation — File Mode', () => {
     await clearFlash(page);
     await page.keyboard.press('Shift+N');
     await expect(firstChange).toHaveClass(/change-flash/);
+  });
+
+  test('the change counter stays when the window narrows to a phone', async ({ page, request }) => {
+    await loadPageWithEvents(page);
+    const current = fs.readFileSync(path.join(fixtureDir, 'plan.md'), 'utf-8');
+    await doRoundWithEdit(page, request, fixtureDir, 'plan.md', current + `\n\nAdded ${Date.now()}\n`);
+    const header = fileHeader(page, 'plan.md');
+    const label = header.locator('.change-nav-label');
+    await expect(label).toHaveText(/\/ \d+ changes?/);
+    const counter = (await label.textContent())!;
+    const oneRow = (await header.boundingBox())!.height;
+    await header.evaluate(el => el.setAttribute('data-before-resize', ''));
+    await page.setViewportSize({ width: 390, height: 844 });
+    // The list is laid out again for the taller header, which rebuilds it.
+    await expect(header).not.toHaveAttribute('data-before-resize');
+    await expect.poll(async () => (await header.boundingBox())?.height).toBeGreaterThan(oneRow);
+    await expect(label).toHaveText(counter);
   });
 
   test('a changed table stays one navigation group and keeps aligned round-diff columns', async ({ page, request }) => {

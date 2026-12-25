@@ -657,6 +657,10 @@
     return query;
   }
 
+  function countLines(hunks, type) {
+    return (hunks || []).flatMap(function(hunk) { return hunk.Lines || []; }).filter(function(line) { return line.Type === type; }).length;
+  }
+
   // Load a single file's content and diff from the API. Comments are not
   // loaded here: they come from the bulk /api/files/comments request
   // (loadAllFileData), and a lazy file keeps the list it already has, so a
@@ -707,11 +711,13 @@
       ? diffRes.content
       : (fileRes.content || '');
 
+    const isSincePublished = diffRes.since === 'published';
     const f = {
       path: fi.path,
       oldPath: fi.old_path || '',
       status: fi.status,
       fileType: fi.file_type,
+      isSincePublished: isSincePublished,
       content: content,
       previousContent: diffRes.previous_content || '',
       diffHunks: diffRes.hunks || [],
@@ -720,8 +726,8 @@
       tocItems: [],
       collapsed: startsCollapsed(fi),
       viewMode: initialViewMode(fi.file_type, fi.path),
-      additions: fi.additions || 0,
-      deletions: fi.deletions || 0,
+      additions: isSincePublished ? countLines(diffRes.hunks, 'add') : fi.additions || 0,
+      deletions: isSincePublished ? countLines(diffRes.hunks, 'del') : fi.deletions || 0,
       lazy: false,
       orphaned: false,
       generated: !!fi.generated,
@@ -1614,6 +1620,7 @@
     if (treePin && treePin.path !== filePath) treePin = null;
     if (filePath === activeTreePath) return;
     activeTreePath = filePath;
+    if (getFileByPath(filePath)) document.getElementById('mobileFilePicker').value = filePath;
     const allRows = document.querySelectorAll('.tree-file, .tree-conversation-row');
     for (let i = 0; i < allRows.length; i++) {
       const isActive = allRows[i].dataset.treePath === filePath;
@@ -1754,6 +1761,7 @@
     if (file.fileType === 'binary') return 'Binary file changed. Its bytes and Git metadata are preserved in the review snapshot.';
     const noHunks = !file.diffHunks || file.diffHunks.length === 0;
     if (file.viewMode === 'document' || file.viewMode === 'rendered-diff' || file.viewMode === 'rendered' || !noHunks) return null;
+    if (file.isSincePublished) return 'No changes since your last review.';
     if (file.status === 'deleted') return 'This file was deleted.';
     if (file.status === 'renamed') return 'File renamed without changes.';
     if (file.status === 'added' || file.status === 'untracked') return file.content ? null : 'Empty file.';
@@ -2003,6 +2011,33 @@
     return el;
   }
 
+  // Pierre places files by an assumed header height. Narrow and touch layouts
+  // have taller headers, and an estimate that is short puts the end of the
+  // last file out of reach. The tallest open header at the current width counts.
+  const PIERRE_ONE_ROW_HEADER = 41;
+  let pierreHeaderHeight = PIERRE_ONE_ROW_HEADER;
+  let pierreHeaderWidth = 0;
+  let pierreTallestHeader = PIERRE_ONE_ROW_HEADER;
+  const pierreHeaderObserver = new ResizeObserver(function(entries) {
+    entries.forEach(function(entry) {
+      const header = entry.target;
+      if (!header.offsetHeight || header.classList.contains('collapsed')) return;
+      if (header.offsetWidth !== pierreHeaderWidth) pierreTallestHeader = PIERRE_ONE_ROW_HEADER;
+      pierreHeaderWidth = header.offsetWidth;
+      pierreTallestHeader = Math.max(pierreTallestHeader, header.offsetHeight);
+    });
+    if (pierreTallestHeader === pierreHeaderHeight) return;
+    pierreHeaderHeight = pierreTallestHeader;
+    requestAnimationFrame(function() { if (pierreView) pierreView.setRenderOptions({ itemMetrics: pierreItemMetrics() }); });
+  });
+
+  function pierreItemMetrics() {
+    // paddingBottom: the file border (style.css) adds 1px below an open
+    // file's body; Pierre's estimate must include it or scroll positions
+    // drift 1px per open file. The top border replaces the header's own.
+    return { lineHeight: 20, diffHeaderHeight: pierreHeaderHeight, paddingTop: 0, paddingBottom: 1 };
+  }
+
   function buildPierreFileHeader(filePath) {
     const file = getFileByPath(filePath);
     if (!file) return null;
@@ -2010,6 +2045,7 @@
     header.className = 'file-header hunkyard-review-file-header pierre-file-header' + (file.collapsed ? ' collapsed' : '');
     header.dataset.filePath = filePath;
     populateFileHeader(file, header);
+    pierreHeaderObserver.observe(header);
     // Pierre rebuilds the header on collapse; retain keyboard focus.
     const chevron = header.querySelector('.file-header-chevron');
     chevron.setAttribute('aria-expanded', String(!file.collapsed));
@@ -2147,10 +2183,7 @@
       themeType: window.hunkyard.pierreAdapter.themeTypeFor(getSetting('theme', 'system')),
       ...display,
       layout: pierreListLayout(),
-      // paddingBottom: the file border (style.css) adds 1px below an open
-      // file's body; Pierre's estimate must include it or scroll positions
-      // drift 1px per open file. The top border replaces the header's own.
-      itemMetrics: { lineHeight: 20, diffHeaderHeight: 41, paddingTop: 0, paddingBottom: 1 },
+      itemMetrics: pierreItemMetrics(),
       annotations: pierreAnnotationsFor,
       prepareHunks: prepareDiffHunksForDisplay,
       isDocumentView: function(file) { return pierreIsDocumentView(file) || !!pierrePlaceholderText(file); },
@@ -2604,6 +2637,7 @@
   function renderDecisions() {
     const dock = document.getElementById('decisionDock');
     if (!dock) return;
+    const wasHidden = dock.hidden;
     window.hunkyard.decisions.render(dock, decisionRequests, {
       onSubmit: submitDecisionAnswers,
       onOpenContext: function(path, line) {
@@ -2614,6 +2648,7 @@
         else pierreView.scrollToFile(path);
       },
     });
+    if (dock.hidden !== wasHidden && pierreView) renderPierreFiles(); // the list ends above the dock
   }
 
   // Sends the reviewer's answers one by one; a failure stops at that answer
@@ -2883,10 +2918,12 @@
       return;
     }
     treePin = null;
+    // Every file, not only the drawn ones: after a long jump the drawn files
+    // are still those of the previous position.
     let best = paths[0];
-    for (let i = 0; i < paths.length; i++) {
-      if (viewer.getTopForItem(paths[i]) <= top + 60) best = paths[i];
-    }
+    files.forEach(function(file) {
+      if (viewer.getTopForItem(file.path) <= top + 60) best = file.path;
+    });
     updateTreeActive(best);
   }
 
@@ -2930,6 +2967,11 @@
     }
     document.body.classList.add('pierre-review');
     renderReviewConversation();
+    if (!files.length) {
+      const isFiltered = session.mode === 'git' && effectiveDiffScope() !== 'all';
+      showFilesMessage(isFiltered ? 'No ' + effectiveDiffScope() + ' changes.' : 'No changes to review.');
+      return;
+    }
     const view = ensurePierreView();
     view.setRenderOptions(Object.assign(pierreDisplayOptions(), { layout: pierreListLayout() }));
     view.setDiffStyle(diffMode);
@@ -3270,22 +3312,17 @@
     } else focusGroup();
   }
 
+  // The position among a file's changes, e.g. "2 / 5 changes".
+  function changeCounter(filePath) {
+    const fileGroups = changeGroups.filter(function(g) { return g.filePath === filePath; });
+    const total = fileGroups.length;
+    const current = fileGroups.indexOf(changeGroups[currentChangeIdx]) + 1;
+    return (current || '-') + ' / ' + total + ' change' + (total !== 1 ? 's' : '');
+  }
+
   function updateChangeCounters() {
-    const labels = document.querySelectorAll('.change-nav-label');
-    labels.forEach(function(label) {
-      const fp = label.dataset.filePath;
-      // Count groups for this file
-      const fileGroups = changeGroups.filter(function(g) { return g.filePath === fp; });
-      const total = fileGroups.length;
-      // Find current index within this file's groups
-      let current = 0;
-      if (currentChangeIdx >= 0) {
-        const globalGroup = changeGroups[currentChangeIdx];
-        if (globalGroup.filePath === fp) {
-          current = fileGroups.indexOf(globalGroup) + 1;
-        }
-      }
-      label.textContent = (current || '-') + ' / ' + total + ' change' + (total !== 1 ? 's' : '');
+    document.querySelectorAll('.change-nav-label').forEach(function(label) {
+      label.textContent = changeCounter(label.dataset.filePath);
     });
   }
 
@@ -3428,7 +3465,7 @@
         const nextChangeKeys = (sc && sc.getBinding('next_change')) || 'n';
         changeNav.innerHTML =
           '<button type="button" class="icon-btn change-nav-btn" data-dir="-1" aria-label="Previous change" title="Previous change (' + escapeHtml(prevChangeKeys) + ')">' + ICON_CHEVRON + '</button>' +
-          '<span class="change-nav-label" data-file-path="' + escapeHtml(file.path) + '"></span>' +
+          '<span class="change-nav-label" data-file-path="' + escapeHtml(file.path) + '">' + changeCounter(file.path) + '</span>' +
           '<button type="button" class="icon-btn change-nav-btn" data-dir="1" aria-label="Next change" title="Next change (' + escapeHtml(nextChangeKeys) + ')">' + ICON_CHEVRON + '</button>';
         changeNav.addEventListener('click', function(e) {
           const btn = e.target.closest('.change-nav-btn');
@@ -5137,11 +5174,14 @@
       lines = file.content.split('\n').slice(formObj.startLine - 1, formObj.endLine);
     }
     if (lines.length === 0) return;
-    const suggestion = '```suggestion\n' + lines.join('\n') + '\n```';
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    textarea.value = textarea.value.substring(0, start) + suggestion + textarea.value.substring(end);
-    const cursorPos = start + '```suggestion\n'.length;
+    let before = textarea.value.substring(0, textarea.selectionStart);
+    let after = textarea.value.substring(textarea.selectionEnd);
+    // A fence only opens and closes on lines of its own.
+    if (before && !before.endsWith('\n')) before += '\n';
+    if (after && !after.startsWith('\n')) after = '\n' + after;
+    const opening = before + '```suggestion\n';
+    textarea.value = opening + lines.join('\n') + '\n```' + after;
+    const cursorPos = opening.length;
     textarea.selectionStart = cursorPos;
     textarea.selectionEnd = cursorPos + lines.join('\n').length;
     textarea.focus();
@@ -8735,10 +8775,7 @@
       });
       if (!res.ok) {
         const errText = await res.text();
-        console.error('Failed to change compare target:', errText);
-        currentCompareTarget = previous;
-        setBaseBranchLabel(previous);
-        return;
+        throw new Error(errText);
       }
       // Join the reload and commit fetch the base-changed event may have
       // started already; both deduplicate while in flight.
@@ -8748,6 +8785,7 @@
       console.error('Error changing compare target:', err);
       currentCompareTarget = previous;
       setBaseBranchLabel(previous);
+      showMiniToast('Could not compare against ' + compareTargetChipLabel(ref) + '. The diff is unchanged.', 'error');
     }
   }
 
@@ -8893,9 +8931,9 @@
     setReviewToggleSelection('sinceToggle', 'since', btn.dataset.since);
     await reloadForScope();
     if (!sinceReview || !sinceFallbackReason) return;
+    sinceReview = false;
+    setReviewToggleSelection('sinceToggle', 'since', 'all');
     if (sinceFallbackReason === 'unsupported_comparison') {
-      sinceReview = false;
-      setReviewToggleSelection('sinceToggle', 'since', 'all');
       window.hunkyard.shared.showToast('Showing the full diff. For Since last review, switch to the working tree, choose All, and clear any commit selection.');
     } else {
       window.hunkyard.shared.showToast('No review published yet. Showing the full diff.');
@@ -9002,16 +9040,7 @@
         document.getElementById('baseBranchLabel').textContent = compareTargetChipLabel(currentCompareTarget);
       }
 
-      if (!session.files || session.files.length === 0) {
-        showFilesMessage('No ' + diffScope + ' changes');
-        files = [];
-        renderFileTree();
-        updateCommentCount();
-        updateViewedCount();
-        return;
-      }
-
-      const loaded = await loadAllFileData(session.files, effectiveDiffScope(), signal);
+      const loaded = await loadAllFileData(session.files || [], effectiveDiffScope(), signal);
       if (signal.aborted) return;
       files = loaded;
       hiddenUnresolved = session.hidden_unresolved || 0;

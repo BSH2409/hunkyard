@@ -317,7 +317,7 @@ test.describe('live-mode agent — selection round-trip', () => {
     ));
     await page.locator('.hunkyard-live-composer-body').fill('Pin that fails to save');
     await page.locator('.hunkyard-live-composer-save').click();
-    await expect(page.locator('.hunkyard-live-composer-error')).toBeVisible();
+    await expect(page.locator('.hunkyard-live-composer-error')).toHaveText('Could not save the comment. Your draft is kept.');
     await expect(page.locator('.hunkyard-live-composer')).toBeVisible();
     await expect(page.locator('.hunkyard-live-composer-body')).toHaveValue('Pin that fails to save');
   });

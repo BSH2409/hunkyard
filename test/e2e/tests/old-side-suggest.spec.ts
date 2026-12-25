@@ -46,4 +46,18 @@ test.describe('Old-side suggest button', () => {
     const newTextarea = await suggestOn(page, section, added.line, 'new');
     await expect.poll(() => newTextarea.inputValue()).toBe('```suggestion\n' + added.text + '\n```');
   });
+
+  test('Suggest puts the block on lines of its own', async ({ page }) => {
+    await loadPage(page);
+    const section = await goSection(page);
+    const { line, text } = await firstChangedLine(page, section, 'new');
+    const form = await openLineComment(page, section, line);
+    const textarea = form.locator('textarea');
+    await textarea.fill('Use this:thanks');
+    await textarea.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(9, 9));
+    await form.locator('.btn', { hasText: '± Suggest' }).click();
+    await expect(textarea).toHaveValue('Use this:\n```suggestion\n' + text + '\n```\nthanks');
+    // The suggested code is selected, ready to be typed over.
+    expect(await textarea.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe(text);
+  });
 });

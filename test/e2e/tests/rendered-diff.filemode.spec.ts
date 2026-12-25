@@ -402,3 +402,26 @@ test.describe('Rendered Diff — File Mode — Round-Complete', () => {
     await expect(page.locator('#diffToggle')).toBeVisible();
   });
 });
+
+test('a table in a round diff scrolls by itself on a phone', async ({ page, request }) => {
+  await clearAllComments(request);
+  const wide = '| ' + Array.from({ length: 8 }, (_, i) => `Column number ${i}`).join(' | ') + ' |';
+  fs.writeFileSync(planPath, originalPlan + `\n\n## Wide ${Date.now()}\n\n${wide}\n|${' --- |'.repeat(8)}\n${wide}\n`);
+  await roundComplete(request);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await loadPage(page);
+  await page.getByRole('button', { name: 'Round diff' }).click();
+  const section = await mdSection(page);
+  await expect(section.locator('td', { hasText: 'Column number 7' }).first()).toBeAttached();
+  // The rows scroll sideways together while the text stays where it was.
+  const diff = section.locator('.diff-view-unified');
+  const heading = section.locator('.line-content h2').first();
+  const before = (await heading.boundingBox())!;
+  await expect(async () => {
+    await diff.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+    expect(await diff.evaluate(el => el.scrollLeft)).toBeGreaterThan(50);
+  }).toPass();
+  expect((await heading.boundingBox())!.x).toBeCloseTo(before.x, 0);
+  const rows = await diff.locator('.split-table').evaluateAll(tables => tables.map(table => Math.round(table.getBoundingClientRect().x)));
+  expect(new Set(rows).size).toBe(1);
+});

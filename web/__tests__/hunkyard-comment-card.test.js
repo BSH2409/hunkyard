@@ -29,6 +29,7 @@ function makeEl() {
     listeners: {},
     appendChild(c) { this.children.push(c); return c; },
     prepend(c) { this.children.unshift(c); return c; },
+    querySelector(selector) { return findByClass(this, selector.slice(1))[0] || null; },
     addEventListener(name, fn) { this.listeners[name] = fn; },
     setAttribute(k, v) { this.attrs = this.attrs || {}; this.attrs[k] = v; },
     set className(v) { this._cn = v; v.split(/\s+/).forEach((c) => this.classList._set.add(c)); },
@@ -129,8 +130,9 @@ test('getCollapseOverride / setCollapseOverride callbacks are wired', () => {
   }
   const btn = findClick(out.card);
   btn.listeners.click({ stopPropagation() {} });
-  assert.equal(stored[0], 'c1');
-  assert.equal(typeof stored[1], 'boolean');
+  assert.deepEqual(stored, ['c1', false]);
+  assert.equal(out.card.classList.contains('collapsed'), false);
+  assert.equal(btn.title, 'Collapse comment');
 });
 
 test('isLiveThread callback adds live-thread class on unresolved comment', () => {

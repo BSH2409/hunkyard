@@ -103,6 +103,7 @@ function makeNode(tag) {
 function makeDocument() {
   return {
     createElement(tag) { return makeNode(tag); },
+    getElementById() { return null; },
     createDocumentFragment() {
       const frag = makeNode('#document-fragment');
       frag.nodeType = 11;
@@ -149,7 +150,6 @@ function makeCtl(panelBody) {
   const state = {
     comments: [],
     liveFilter: 'all',
-    liveExpandAll: false,
     liveCollapseOverrides: new Map(),
     session: { review_round: 0 },
   };

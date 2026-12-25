@@ -310,7 +310,10 @@ var actions = []action{
 	{key: "q", on: anywhere, hint: "quit", menu: "Quit", run: func(m Model) (Model, *Effect) { return m, &Effect{Kind: effectQuit} }},
 }
 
-const mergeNeedsTwo = "A merge needs at least two rules; mark them with space."
+const (
+	mergeNeedsTwo      = "A merge needs at least two rules; mark them with space."
+	mergeFitsOneMarked = "Only 1 of the %d marked can be merged; pack rules and retired rules cannot."
+)
 
 // withRule runs f on the rule the selection is about; the action's refusal
 // has made sure there is one.

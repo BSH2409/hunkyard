@@ -161,7 +161,8 @@ describe('batches', () => {
   })
 
   test('a merge needs two rules it can merge', () => {
-    expect(press(fixture(), keys('2 space j j j j j j space m')).view.message).toBe('A merge needs at least two rules; mark them with space.')
+    expect(press(fixture(), keys('2 space m')).view.message).toBe('A merge needs at least two rules; mark them with space.')
+    expect(press(fixture(), keys('2 space j j j j j j space m')).view.message).toBe('Only 1 of the 2 marked can be merged; pack rules and retired rules cannot.')
   })
 })
 

@@ -128,6 +128,16 @@ func TestBatches(t *testing.T) {
 			wantMarks: []string{"r-cand", "r-dormant"},
 		},
 		{
+			name: "a merge of one rule and one it cannot change says which is missing", keys: "2 space j j j j j j space m",
+			wantMessage: "Only 1 of the 2 marked can be merged; pack rules and retired rules cannot.",
+			wantMarks:   []string{"r-cand", "r-imported"},
+		},
+		{
+			name: "a merge of one mark asks for another", keys: "2 space m",
+			wantMessage: "A merge needs at least two rules; mark them with space.",
+			wantMarks:   []string{"r-cand"},
+		},
+		{
 			name: "an action that fits no mark says so", keys: "2 j j j j j j space a",
 			wantMessage: "Accept fits none of the 1 marked.",
 			wantMarks:   []string{"r-imported"},
