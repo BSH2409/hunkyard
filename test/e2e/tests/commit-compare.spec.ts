@@ -92,3 +92,13 @@ test('both commit pickers put the message above a single hash and time line', as
   await openCompareCommits(page);
   await expectMessageThenOneMetaLine(page.locator(`.compare-commit-item[data-branch="${commit.sha}"]`));
 });
+
+test('a base that does not exist is refused in the page', async ({ page }) => {
+  await loadPage(page);
+  const label = await page.locator('#baseBranchLabel').textContent();
+  await page.locator('#baseBranchBtn').click();
+  await page.locator('#baseBranchSearch').fill('HEAD~400');
+  await page.getByRole('button', { name: /HEAD~400/ }).click();
+  await expect(page.getByRole('alert')).toHaveText('Could not compare against HEAD~400. The diff is unchanged.');
+  await expect(page.locator('#baseBranchLabel')).toHaveText(label!);
+});

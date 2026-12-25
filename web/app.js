@@ -8762,10 +8762,7 @@
       });
       if (!res.ok) {
         const errText = await res.text();
-        console.error('Failed to change compare target:', errText);
-        currentCompareTarget = previous;
-        setBaseBranchLabel(previous);
-        return;
+        throw new Error(errText);
       }
       // Join the reload and commit fetch the base-changed event may have
       // started already; both deduplicate while in flight.
@@ -8775,6 +8772,7 @@
       console.error('Error changing compare target:', err);
       currentCompareTarget = previous;
       setBaseBranchLabel(previous);
+      showMiniToast('Could not compare against ' + compareTargetChipLabel(ref) + '. The diff is unchanged.', 'error');
     }
   }
 
