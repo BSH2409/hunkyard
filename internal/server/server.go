@@ -69,6 +69,7 @@ type Server struct {
 	ownerReviewID       string
 	ownerGeneration     string
 	reviewMu            sync.Mutex
+	finishHookRunning   atomic.Bool // holds published feedback back from the agent
 	publishedBaselineMu sync.Mutex
 	publishedBaseline   publishedBaseline
 	session             atomic.Pointer[Session]
@@ -785,7 +786,8 @@ func filterFilesAtRound(session *Session, files []SessionFileInfo, round int) []
 
 // handleProjectPromptTrust records the user's trust choice for project prompt hooks.
 // POST /api/project-prompts/trust
-// Body: {"mode":"until_change"|"always"|"defaults"}
+// Body: {"mode":"until_change"|"always"|"defaults", "content_hash": the
+// project_prompt_content_hash the user was shown; 409 when it has changed}
 func (s *Server) handleProjectPromptTrust(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -793,7 +795,8 @@ func (s *Server) handleProjectPromptTrust(w http.ResponseWriter, r *http.Request
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 	var req struct {
-		Mode string `json:"mode"`
+		Mode        string `json:"mode"`
+		ContentHash string `json:"content_hash"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Bad request", http.StatusBadRequest)
@@ -808,6 +811,10 @@ func (s *Server) handleProjectPromptTrust(w http.ResponseWriter, r *http.Request
 	_, projectPrompts := config.LoadPromptMaps(s.projectDir)
 	_, projectHooks := config.LoadHookMaps(s.projectDir)
 	hash := prompt.ContentHash(projectPrompts, projectHooks, s.projectDir)
+	if req.Mode != prompt.TrustDefaults && req.ContentHash != hash {
+		http.Error(w, "the project's instructions or commands have changed", http.StatusConflict)
+		return
+	}
 	if err := prompt.SaveTrustChoice(s.projectDir, req.Mode, hash); err != nil {
 		http.Error(w, "failed to persist trust choice", http.StatusInternalServerError)
 		return
@@ -1951,14 +1958,6 @@ func (s *Server) handleFinish(w http.ResponseWriter, r *http.Request) {
 	nextCommand := session.NextRoundCommand(sess)
 	if !approved {
 		sess.SetWaitingForAgent(true)
-	}
-
-	// Run the configured command hook (if any) for this finish state. Hooks run
-	// synchronously after the review file is persisted so scripts can read
-	// $HUNKYARD_REVIEW_PATH; failures/timeouts are logged and never block finish.
-
-	if !s.localOnly {
-		s.runFinishHooks(sess, approved, stats)
 	}
 
 	// Auto-close-after-approve delay travels with the finish payload so the
