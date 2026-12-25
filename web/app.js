@@ -657,6 +657,10 @@
     return query;
   }
 
+  function countLines(hunks, type) {
+    return (hunks || []).flatMap(function(hunk) { return hunk.Lines || []; }).filter(function(line) { return line.Type === type; }).length;
+  }
+
   // Load a single file's content and diff from the API. Comments are not
   // loaded here: they come from the bulk /api/files/comments request
   // (loadAllFileData), and a lazy file keeps the list it already has, so a
@@ -707,11 +711,13 @@
       ? diffRes.content
       : (fileRes.content || '');
 
+    const isSincePublished = diffRes.since === 'published';
     const f = {
       path: fi.path,
       oldPath: fi.old_path || '',
       status: fi.status,
       fileType: fi.file_type,
+      isSincePublished: isSincePublished,
       content: content,
       previousContent: diffRes.previous_content || '',
       diffHunks: diffRes.hunks || [],
@@ -720,8 +726,8 @@
       tocItems: [],
       collapsed: startsCollapsed(fi),
       viewMode: initialViewMode(fi.file_type, fi.path),
-      additions: fi.additions || 0,
-      deletions: fi.deletions || 0,
+      additions: isSincePublished ? countLines(diffRes.hunks, 'add') : fi.additions || 0,
+      deletions: isSincePublished ? countLines(diffRes.hunks, 'del') : fi.deletions || 0,
       lazy: false,
       orphaned: false,
       generated: !!fi.generated,
@@ -1754,6 +1760,7 @@
     if (file.fileType === 'binary') return 'Binary file changed. Its bytes and Git metadata are preserved in the review snapshot.';
     const noHunks = !file.diffHunks || file.diffHunks.length === 0;
     if (file.viewMode === 'document' || file.viewMode === 'rendered-diff' || file.viewMode === 'rendered' || !noHunks) return null;
+    if (file.isSincePublished) return 'No changes since your last review.';
     if (file.status === 'deleted') return 'This file was deleted.';
     if (file.status === 'renamed') return 'File renamed without changes.';
     if (file.status === 'added' || file.status === 'untracked') return file.content ? null : 'Empty file.';
