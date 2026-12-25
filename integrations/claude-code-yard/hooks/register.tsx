@@ -28,12 +28,12 @@ type $ = EngineInterface
 const PANE = 'hunkyard-yard'
 
 const CLI_NOT_FOUND = "hunkyard CLI not found (set hunkyardBin in the plugin's options)"
-const ASK_GONE = 'This inbox item is gone; press r to reload.'
-const ASKED = 'Asked Claude about this inbox item.'
-const ASK_FAILED = 'Could not ask Claude about this inbox item.'
-const ASK_ALL_GONE = 'These inbox items are gone; press r to reload.'
-const askedAbout = (count: number) => `Asked Claude about these ${count} inbox items.`
-const ASK_SEVERAL_FAILED = 'Could not ask Claude about these inbox items.'
+const ASK_GONE = 'This suggestion is gone; press r to reload.'
+const ASKED = 'Asked Claude about this suggestion.'
+const ASK_FAILED = 'Could not ask Claude about this suggestion.'
+const ASK_ALL_GONE = 'These suggestions are gone; press r to reload.'
+const askedAbout = (count: number) => `Asked Claude about these ${count} suggestions.`
+const ASK_SEVERAL_FAILED = 'Could not ask Claude about these suggestions.'
 const NOTHING_TO_POLISH = 'No rules of your own to polish here.'
 const ASKED_TO_POLISH = 'Asked Claude to polish these rules.'
 const POLISH_FAILED = 'Could not ask Claude to polish these rules.'

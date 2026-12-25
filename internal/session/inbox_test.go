@@ -113,3 +113,59 @@ func TestListInboxPausedReviewWithoutComments(t *testing.T) {
 		t.Fatalf("entry = %+v", e)
 	}
 }
+
+func TestPausedReviewOutsideTheReviewsFolderIsListed(t *testing.T) {
+	home := t.TempDir()
+	testutil.SetHome(t, home)
+	const key = "dddddddddddd"
+	planDir := filepath.Join(home, ".hunkyard", "plans", "checkout", ".hunkyard")
+	if err := WritePausedMarker(planDir, PausedMarker{PausedAt: time.Now(), CWD: "/work/shop"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordPausedReview(key, planDir); err != nil {
+		t.Fatal(err)
+	}
+
+	entries, err := ListInbox(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Key != key || entries[0].State != "paused" || entries[0].Repository != "shop" {
+		t.Fatalf("entries = %+v, want the paused plan review", entries)
+	}
+}
+
+func TestInboxWaitsForAReviewThatIsStarting(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if requests++; requests < 3 {
+			http.Error(w, "session is loading", http.StatusServiceUnavailable)
+			return
+		}
+		fmt.Fprint(w, `{"round":2}`)
+	}))
+	defer server.Close()
+	state, err := probeInboxState(context.Background(), server.URL)
+	if err != nil || state.Round != 2 {
+		t.Fatalf("state = %+v, %v; want the state once the review has loaded", state, err)
+	}
+}
+
+func TestInboxLinksToThePageOfTheReview(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"changes", nil, "http://localhost:5050"},
+		{"files", []string{"notes.md"}, "http://localhost:5050"},
+		{"live", []string{"live", "http://localhost:3000"}, "http://localhost:5050/live"},
+		{"preview", []string{"preview", "page.html"}, "http://localhost:5050/preview"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := reviewPageURL(daemon.SessionEntry{Host: "127.0.0.1", Port: 5050, Args: tc.args}); got != tc.want {
+				t.Fatalf("url = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

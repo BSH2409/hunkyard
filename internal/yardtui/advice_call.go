@@ -151,7 +151,7 @@ func (s *advisingStore) loginCommand() *exec.Cmd {
 	return adviser.LoginCommand()
 }
 
-// adviceResult is how a call ended: with the decision on an inbox item or,
+// adviceResult is how a call ended: with the decision on a suggestion or,
 // when polish is set, with a polish run's proposals.
 type adviceResult struct {
 	advice preferences.Advice

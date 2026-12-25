@@ -7,17 +7,17 @@ import (
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
 
-// Where an action applies: an inbox kind ("conflict", "duplicate",
+// Where an action applies: a suggestion kind ("conflict", "duplicate",
 // "observation", "stale_candidate") or one of these.
 const (
-	onSuggestion = "suggestion" // any inbox item
-	onRule       = "rule"       // the rule selected on the Rules tab
-	onPack       = "pack"       // the pack selected on the Packs tab
-	onFilter     = "filter"     // the Rules tab's filters
-	onRules      = "rules"      // the Rules tab as a whole
-	onInbox      = "inbox"      // the Inbox tab as a whole
-	onAnywhere   = "anywhere"
-	onMarks      = "marks" // the current tab while it has marks
+	onSuggestion     = "suggestion"      // any suggestion
+	onRule           = "rule"            // the rule selected on the Rules tab
+	onPack           = "pack"            // the pack selected on the Packs tab
+	onFilter         = "filter"          // the Rules tab's filters
+	onRules          = "rules"           // the Rules tab as a whole
+	onSuggestionsTab = "suggestions tab" // the Suggestions tab as a whole
+	onAnywhere       = "anywhere"
+	onMarks          = "marks" // the current tab while it has marks
 )
 
 // action is one thing browse mode does. Its key runs it; the footer and
@@ -37,19 +37,19 @@ type action struct {
 }
 
 var (
-	conflictOnly  = []string{"conflict"}
-	duplicateOnly = []string{"duplicate"}
-	pendingOnly   = []string{"observation"}
-	staleOrRule   = []string{"stale_candidate", onRule}
-	ruleOnly      = []string{onRule}
-	packOnly      = []string{onPack}
-	filterOnly    = []string{onFilter}
-	rulesOnly     = []string{onRules}
-	anyItem       = []string{onSuggestion}
-	inboxOnly     = []string{onInbox}
-	anywhere      = []string{onAnywhere}
-	itemOrRule    = []string{onSuggestion, onRule}
-	marksOnly     = []string{onMarks}
+	conflictOnly       = []string{"conflict"}
+	duplicateOnly      = []string{"duplicate"}
+	pendingOnly        = []string{"observation"}
+	staleOrRule        = []string{"stale_candidate", onRule}
+	ruleOnly           = []string{onRule}
+	packOnly           = []string{onPack}
+	filterOnly         = []string{onFilter}
+	rulesOnly          = []string{onRules}
+	anyItem            = []string{onSuggestion}
+	suggestionsTabOnly = []string{onSuggestionsTab}
+	anywhere           = []string{onAnywhere}
+	itemOrRule         = []string{onSuggestion, onRule}
+	marksOnly          = []string{onMarks}
 )
 
 // actions is every action in the order the footer, the menu and help list
@@ -209,7 +209,7 @@ var actions = []action{
 		batch: &batchSpec{fits: fitsRule("m"), minimum: 2, begin: mergeMarked},
 	},
 	{key: "A", on: anyItem, hint: "auto resolve", menu: "Auto resolve", batch: &batchSpec{fits: fitsKind(onSuggestion), begin: resolveMarked}, run: Model.startResolve},
-	{key: "*", on: inboxOnly, hint: "resolve all", menu: "Resolve all", run: Model.startResolveAll},
+	{key: "*", on: suggestionsTabOnly, hint: "resolve all", menu: "Resolve all", run: Model.startResolveAll},
 	{key: "n", on: rulesOnly, hint: "new rule", menu: "New rule", run: func(m Model) (Model, *Effect) { return m.startCreate(""), nil }},
 	{
 		key: "P", on: rulesOnly, hint: "polish", menu: "Polish",
@@ -284,8 +284,12 @@ var actions = []action{
 		},
 		run: func(m Model) (Model, *Effect) { return m.startAdviserPicker(), nil },
 	},
-	{key: "1", on: anywhere, hint: "inbox", run: func(m Model) (Model, *Effect) {
-		m.tab = tabInbox
+	{key: "0", on: anywhere, hint: "today", run: func(m Model) (Model, *Effect) {
+		m.tab = tabToday
+		return m, nil
+	}},
+	{key: "1", on: anywhere, hint: "suggestions", run: func(m Model) (Model, *Effect) {
+		m.tab = tabSuggestions
 		return m, nil
 	}},
 	{key: "2", on: anywhere, hint: "rules", run: func(m Model) (Model, *Effect) {
@@ -328,7 +332,7 @@ func ruleRefusal(key string) func(Model) string {
 }
 
 // actionRule is the rule a rule action changes: the selected rule on the
-// Rules tab, a stale candidate's rule in the inbox. Without one it says why.
+// Rules tab, a stale candidate's rule on Suggestions. Without one it says why.
 func (m Model) actionRule() (preferences.InventoryRule, string) {
 	if m.tab == tabRules {
 		if rule, ok := m.selectedRule(); ok {
@@ -358,7 +362,7 @@ func (a action) labelsFor(m Model) (hint, menu string) {
 // where the tab's own do.
 func (m Model) itemContexts() []string {
 	contexts := []string{}
-	if suggestion, ok := m.selectedSuggestion(); ok && m.tab == tabInbox {
+	if suggestion, ok := m.selectedSuggestion(); ok && m.tab == tabSuggestions {
 		contexts = append(contexts, suggestion.Kind, onSuggestion)
 	}
 	if m.tab == tabRules {
@@ -377,10 +381,10 @@ func (m Model) viewContexts() []string {
 	switch m.tab {
 	case tabRules:
 		return []string{onRules, onFilter, onAnywhere}
-	case tabPacks:
+	case tabToday, tabPacks:
 		return []string{onAnywhere}
 	}
-	return []string{onInbox, onAnywhere}
+	return []string{onSuggestionsTab, onAnywhere}
 }
 
 // actionsIn is the actions that apply in any of contexts, in table order.
@@ -413,8 +417,8 @@ func (m Model) actionFor(key string) (action, bool) {
 func (m Model) dispatch(key string) (Model, *Effect) {
 	a, ok := m.actionFor(key)
 	switch {
-	case !ok && m.tab == tabInbox && len(m.inventory.Suggestions) == 0:
-		m.message = "The inbox is empty."
+	case !ok && m.tab == tabSuggestions && len(m.inventory.Suggestions) == 0:
+		m.message = "There are no suggestions."
 	case !ok && m.tab == tabPacks && len(m.inventory.Packs) == 0:
 		m.message = "No packs are installed."
 	case !ok:

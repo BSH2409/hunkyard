@@ -124,7 +124,7 @@ export type Inventory = {
   packs: InventoryPack[]
 }
 
-export type Tab = 'inbox' | 'rules' | 'packs'
+export type Tab = 'suggestions' | 'rules' | 'packs'
 
 export type StatusFilter = 'live' | 'candidate' | 'active' | 'core' | 'retired' | 'all'
 
@@ -216,12 +216,12 @@ export type BatchRun = {
 export type ViewState = {
   tab: Tab
   /** Index into inventory.suggestions. */
-  inboxCursor: number
+  suggestionCursor: number
   /** Index into the rules the filters show, grouped by scope; group headers are not counted. */
   ruleCursor: number
   /** Index into inventory.packs. */
   packCursor: number
-  /** The selected member of the conflict under inboxCursor. */
+  /** The selected member of the conflict under suggestionCursor. */
   member: number
   statusFilter: StatusFilter
   /** '' for every scope, 'global', or a repository key. */
@@ -233,7 +233,7 @@ export type ViewState = {
   /** '' for every layer, or one selection layer. */
   layerFilter: string
   search: string
-  /** Each tab's marks, sorted: suggestion keys on the Inbox, rule IDs on Rules; the Packs tab marks nothing. */
+  /** Each tab's marks, sorted: suggestion keys on Suggestions, rule IDs on Rules; the Packs tab marks nothing. */
   marks: Record<Tab, string[]>
   /**
    * A run marked with shift held: the current tab's row where it started and
@@ -268,7 +268,7 @@ export type Op =
   | { type: 'mute' | 'unmute'; pack: string; id: string }
   /** Turn an installed pack on or off. */
   | { type: 'enable' | 'disable'; pack: string }
-  /** Ask Claude about the inbox items with these keys. */
+  /** Ask Claude about the suggestions with these keys. */
   | { type: 'ask'; keys: string[] }
   /** Ask Claude to polish the rules of a scope: '' is every scope, 'global', or a repository key. */
   | { type: 'polish'; scope: string }

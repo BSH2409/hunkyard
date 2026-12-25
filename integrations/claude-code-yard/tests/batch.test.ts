@@ -5,11 +5,11 @@ import type { CommandOp, Inventory, ViewState } from '../types'
 import { REPO_A, fixture, keys, press } from './fixture'
 
 /**
- * The fixture inbox with three more stale candidates: on a dormant rule, an
+ * The fixture suggestions with three more stale candidates: on a dormant rule, an
  * active one and an imported one. Marked from the top, "1 space shift+end"
  * marks all seven items.
  */
-function staleInbox(): Inventory {
+function staleInventory(): Inventory {
   const inventory = fixture()
   ;['r-dormant', 'r-active', 'r-imported'].forEach((id, at) => {
     inventory.suggestions.push({ kind: 'stale_candidate', key: `stale_candidate:${2 + at}`, rule_ids: [id], reason: '', age_days: 40 })
@@ -42,31 +42,31 @@ const ACCEPT_REFUSAL = 'Only candidate or dormant rules can be accepted; this ru
 describe('batches', () => {
   const cases: { name: string; inventory?: Inventory; keys: string[]; refusals?: Record<string, string>; ops: CommandOp[]; message: string; marks: string[] }[] = [
     {
-      name: 'inbox accept takes the stale candidates it can accept',
-      inventory: staleInbox(),
+      name: 'suggestions accept takes the stale candidates it can accept',
+      inventory: staleInventory(),
       keys: keys('1 space shift+end a'),
       ops: [accept('r-cand'), accept('r-dormant')],
       message: 'Accepted 2, skipped 5.',
       marks: ['conflict:1', 'duplicate:1', 'observation:1', 'stale_candidate:3', 'stale_candidate:4'],
     },
     {
-      name: 'inbox ignore takes the pending observations',
-      inventory: staleInbox(),
+      name: 'suggestions ignore takes the pending observations',
+      inventory: staleInventory(),
       keys: keys('1 space shift+end i'),
       ops: [{ type: 'ignore', id: 'obs-1' }],
       message: 'Ignored 1, skipped 6.',
       marks: ['conflict:1', 'duplicate:1', 'stale_candidate:1', 'stale_candidate:2', 'stale_candidate:3', 'stale_candidate:4'],
     },
     {
-      name: 'inbox keep separate takes the duplicates',
+      name: 'suggestions keep separate takes the duplicates',
       keys: keys('1 space J d'),
       ops: [{ type: 'separate', ids: ['r-dup1', 'r-dup2'] }],
       message: 'Kept 1 separate, skipped 1.',
       marks: ['conflict:1'],
     },
     {
-      name: 'inbox retire asks once for the stale candidates it can retire',
-      inventory: staleInbox(),
+      name: 'suggestions retire asks once for the stale candidates it can retire',
+      inventory: staleInventory(),
       keys: keys('1 space shift+end x y'),
       ops: [
         { type: 'retire', id: 'r-cand' },
@@ -247,7 +247,7 @@ describe('the actions menu with marks', () => {
     ])
   })
 
-  test('the inbox', () => {
+  test('the suggestions', () => {
     expect(labelsOf(keys('1 j j space j space'))).toEqual(['Ignore 1 marked', 'Accept 1 marked', 'Retire 1 marked', 'Ask Claude 2 marked', 'Clear marks', 'Reload', 'Help'])
   })
 
@@ -265,13 +265,13 @@ describe('asking Claude about marked items', () => {
   test('the prompt names every marked item and its rules, and asks for no change', () => {
     const prompt = askPromptOf(fixture(), 'duplicate:1', 'observation:1', 'stale_candidate:1')
     for (const want of ['duplicate:1', 'observation:1', 'stale_candidate:1', 'r-dup1', 'r-dup2', 'r-cand', '"tabs"']) expect(prompt).toContain(want)
-    expect(prompt).toContain('3 inbox items')
+    expect(prompt).toContain('3 suggestions')
     expect(prompt.endsWith('Do not run hunkyard preferences commands that change rules; I will apply your recommendation in the Yard pane.')).toBe(true)
   })
 
   test('one key gives the single-item prompt, and gone keys are left out', () => {
     const one = askPromptOf(fixture(), 'duplicate:1')
-    expect(one.startsWith('Preference Yard inbox item duplicate:1 (DUPLICATE).')).toBe(true)
+    expect(one.startsWith('Preference Yard suggestion duplicate:1 (DUPLICATE).')).toBe(true)
     expect(askPromptOf(fixture(), 'duplicate:1', 'conflict:gone')).toBe(one)
     expect(askPromptOf(fixture(), 'conflict:gone')).toBe('')
   })

@@ -53,7 +53,7 @@ func TestMenuRowsRunLikeTheirShortcuts(t *testing.T) {
 		{"pinned rule", keys("2 j j j"), false},
 		{"retired rule", keys("2 t t t t"), false},
 		{"two marked rules", keys("2 space j space"), false},
-		{"marked inbox items", keys("1 space J J J"), false},
+		{"marked suggestions", keys("1 space J J J"), false},
 		{"marked retired rule", keys("2 t t t t space"), false},
 		{"marked pinned rule", keys("2 j j j space"), false},
 		{"pack rule", keys("2 j j j j j j"), true},
@@ -151,7 +151,7 @@ func TestMenuRows(t *testing.T) {
 			want: []string{"Mark [space]", readOnlyMessage, "──", "New rule [n]", "Polish: all scopes [P]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
 		{
-			name: "every inbox item marked",
+			name: "every suggestion marked",
 			keys: keys("1 space J J J enter"),
 			want: []string{
 				"Keep separate 1 marked [d]", "Ignore 1 marked [i]", "Accept 1 marked [a]", "Retire 1 marked [x]", "Auto resolve 4 marked [A]", "Clear marks [esc]", "──",
@@ -252,8 +252,8 @@ func TestMenu(t *testing.T) {
 
 // summary is the part of a model a key changes, for failure messages.
 func summary(m Model) string {
-	return fmt.Sprintf("tab %d inbox %d rule %d member %d filters %d %q %q %q marks %v form %+v message %q help %v menu %v at %d",
-		m.tab, m.inboxCursor, m.ruleCursor, m.member, m.statusFilter, m.scopeFilter, m.surfaceFilter, m.search, m.selections,
+	return fmt.Sprintf("tab %d suggestion %d rule %d member %d filters %d %q %q %q marks %v form %+v message %q help %v menu %v at %d",
+		m.tab, m.suggestionCursor, m.ruleCursor, m.member, m.statusFilter, m.scopeFilter, m.surfaceFilter, m.search, m.selections,
 		m.form, m.message, m.showHelp, m.showMenu, m.menuCursor)
 }
 

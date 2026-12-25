@@ -24,7 +24,7 @@ const menuHeadlineRows = 2
 
 // headline is what the selected item is, wrapped: a rule's directive, a
 // pack's name, an observation's excerpt, a stale candidate's directive, or the reason a
-// conflict or duplicate is in the inbox.
+// conflict or duplicate is suggested.
 func (m Model) headline(width int) []line {
 	switch m.tab {
 	case tabRules:
@@ -59,7 +59,7 @@ func (m Model) menuItems() (items []menuItem, viewStart int, readOnly bool) {
 		items = m.markedMenuItems()
 		return append(items, m.viewMenuItems()...), len(items), false
 	}
-	if suggestion, ok := m.selectedSuggestion(); ok && m.tab == tabInbox && suggestion.Kind == "conflict" {
+	if suggestion, ok := m.selectedSuggestion(); ok && m.tab == tabSuggestions && suggestion.Kind == "conflict" {
 		directives := m.directivesOf(suggestion)
 		for i := range directives {
 			items = append(items, menuItem{label: "Keep: " + distinguishing(directives, i), key: "c", member: i})
