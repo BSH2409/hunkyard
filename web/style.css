@@ -1068,6 +1068,18 @@ body.dragging { user-select: none; cursor: grabbing; }
 .line-content .split-table :is(th, td) { padding-inline: 8px; }
 @media (max-width: 600px) {
   .line-content .split-table { min-width: 34rem; }
+  /* Its rows scroll sideways together; the text around them stays put. */
+  .diff-view-unified:has(.split-table) {
+    display: grid;
+    grid-template-columns: max(100%, 38rem);
+    container-type: inline-size;
+    overflow-x: auto;
+  }
+  .diff-view-unified:has(.split-table) > :not(:has(.split-table)) {
+    position: sticky;
+    left: 0;
+    width: 100cqi;
+  }
 }
 .line-content.table-even td { background: var(--hunkyard-table-stripe); }
 .line-content.table-last td { border-bottom: none; }
