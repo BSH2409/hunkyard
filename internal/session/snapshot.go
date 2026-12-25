@@ -110,7 +110,7 @@ func (s *Session) CaptureReviewSnapshot() (ReviewSnapshot, error) {
 			if file.OldPath != "" {
 				sourcePath = file.OldPath
 			}
-			if vc != nil {
+			if vc != nil && isRepositoryPath(sourcePath) {
 				var content string
 				var err error
 				if snapshot.Focus.Kind == FocusRange {
@@ -157,15 +157,31 @@ func (s *Session) CaptureReviewSnapshot() (ReviewSnapshot, error) {
 	return ReviewSnapshot{}, fmt.Errorf("review changed during three snapshot attempts; reload before publishing (%s)", strings.Join(changed, ", "))
 }
 
+// isRepositoryPath reports whether a file's review path is inside the
+// repository: sessions keep the absolute path of a file outside it, and Git
+// fails on such a path.
+func isRepositoryPath(path string) bool { return !filepath.IsAbs(path) }
+
 func snapshotGitMetadata(vc vcs.VCS, root string, snapshot ReviewSnapshot) ([]byte, []byte, error) {
-	if root == "" || vc == nil || vc.Name() != "git" || len(snapshot.Files) == 0 {
+	if root == "" || vc == nil || vc.Name() != "git" {
+		return nil, nil, nil
+	}
+	var paths, diffPaths []string
+	for _, file := range snapshot.Files {
+		if !isRepositoryPath(file.Path) {
+			continue
+		}
+		paths = append(paths, file.Path)
+		diffPaths = append(diffPaths, file.Path)
+		if file.OldPath != "" {
+			diffPaths = append(diffPaths, file.OldPath)
+		}
+	}
+	// Git reads an empty path list as the whole repository.
+	if len(paths) == 0 {
 		return nil, nil, nil
 	}
 	if snapshot.Focus.Kind != FocusRange {
-		paths := []string{}
-		for _, file := range snapshot.Files {
-			paths = append(paths, file.Path)
-		}
 		if err := vcs.CheckWorkingTreeFilters(root, paths...); err != nil {
 			return nil, nil, err
 		}
@@ -177,12 +193,7 @@ func snapshotGitMetadata(vc vcs.VCS, root string, snapshot ReviewSnapshot) ([]by
 		args = append(args, snapshot.BaseRef)
 	}
 	args = append(args, "--")
-	for _, file := range snapshot.Files {
-		args = append(args, file.Path)
-		if file.OldPath != "" {
-			args = append(args, file.OldPath)
-		}
-	}
+	args = append(args, diffPaths...)
 	raw, err := vcs.RunGitInDir(root, args...)
 	if err != nil {
 		return nil, nil, err

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BSH2409/hunkyard/internal/testutil"
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
@@ -169,6 +170,56 @@ func TestSnapshotNoRepositoryWrites(t *testing.T) {
 	}
 	if err := SaveReviewSnapshot(dir, snapshot); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSnapshotOfFilesOutsideTheRepository(t *testing.T) {
+	repository := testutil.InitTestRepo(t)
+	testutil.Git(t, repository, "checkout", "-b", "feature")
+	testutil.WriteFile(t, filepath.Join(repository, "tracked.md"), "# Tracked\n")
+	testutil.Git(t, repository, "add", ".")
+	testutil.Git(t, repository, "commit", "-m", "Add tracked document")
+	testutil.WriteFile(t, filepath.Join(repository, "tracked.md"), "# Edited\n")
+	t.Chdir(repository)
+
+	outside := t.TempDir()
+	notes := filepath.Join(outside, "current.md")
+	testutil.WriteFile(t, notes, "# Notes\n")
+
+	for name, open := range map[string]func() (*Session, error){
+		"document": func() (*Session, error) { return NewSessionFromFiles([]string{notes}, nil) },
+		"document beside a tracked file": func() (*Session, error) {
+			return NewSessionFromFiles([]string{filepath.Join(repository, "tracked.md"), notes}, nil)
+		},
+		"plan": func() (*Session, error) {
+			s, err := NewSessionFromFiles([]string{notes}, nil)
+			if err == nil {
+				ApplyPlanOverrides(s, outside, "notes")
+			}
+			return s, err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, err := open()
+			if err != nil {
+				t.Fatal(err)
+			}
+			snapshot, err := s.CaptureReviewSnapshot()
+			if err != nil {
+				t.Fatal(err)
+			}
+			contents := map[string]bool{}
+			for _, file := range snapshot.Files {
+				contents[string(file.Content)] = true
+			}
+			if !contents["# Notes\n"] {
+				t.Fatalf("snapshot files = %+v, want the notes", snapshot.Files)
+			}
+			tracked := len(s.Files) > 1
+			if hasGitChanges := bytes.Contains(snapshot.RawChanges, []byte("tracked.md")); hasGitChanges != tracked {
+				t.Fatalf("raw changes = %q, tracked file reviewed: %v", snapshot.RawChanges, tracked)
+			}
+		})
 	}
 }
 
