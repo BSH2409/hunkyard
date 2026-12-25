@@ -6,6 +6,7 @@
 - A restored draft survives further reloads, and the notice names its file and can take you to it. A draft written before a round can be sent after it.
 - Suggest after typed text puts the block on lines of its own, so it renders as a suggestion.
 - Pin screenshots of a page without a background show the browser's page colour instead of transparency.
+- On phones and touch screens, the review list scrolls to the end of its last file.
 
 ## v2.2.7 — 2026-12-23
 

@@ -2003,6 +2003,33 @@
     return el;
   }
 
+  // Pierre places files by an assumed header height. Narrow and touch layouts
+  // have taller headers, and an estimate that is short puts the end of the
+  // last file out of reach. The tallest open header at the current width counts.
+  const PIERRE_ONE_ROW_HEADER = 41;
+  let pierreHeaderHeight = PIERRE_ONE_ROW_HEADER;
+  let pierreHeaderWidth = 0;
+  let pierreTallestHeader = PIERRE_ONE_ROW_HEADER;
+  const pierreHeaderObserver = new ResizeObserver(function(entries) {
+    entries.forEach(function(entry) {
+      const header = entry.target;
+      if (!header.offsetHeight || header.classList.contains('collapsed')) return;
+      if (header.offsetWidth !== pierreHeaderWidth) pierreTallestHeader = PIERRE_ONE_ROW_HEADER;
+      pierreHeaderWidth = header.offsetWidth;
+      pierreTallestHeader = Math.max(pierreTallestHeader, header.offsetHeight);
+    });
+    if (pierreTallestHeader === pierreHeaderHeight) return;
+    pierreHeaderHeight = pierreTallestHeader;
+    requestAnimationFrame(function() { if (pierreView) pierreView.setRenderOptions({ itemMetrics: pierreItemMetrics() }); });
+  });
+
+  function pierreItemMetrics() {
+    // paddingBottom: the file border (style.css) adds 1px below an open
+    // file's body; Pierre's estimate must include it or scroll positions
+    // drift 1px per open file. The top border replaces the header's own.
+    return { lineHeight: 20, diffHeaderHeight: pierreHeaderHeight, paddingTop: 0, paddingBottom: 1 };
+  }
+
   function buildPierreFileHeader(filePath) {
     const file = getFileByPath(filePath);
     if (!file) return null;
@@ -2010,6 +2037,7 @@
     header.className = 'file-header hunkyard-review-file-header pierre-file-header' + (file.collapsed ? ' collapsed' : '');
     header.dataset.filePath = filePath;
     populateFileHeader(file, header);
+    pierreHeaderObserver.observe(header);
     // Pierre rebuilds the header on collapse; retain keyboard focus.
     const chevron = header.querySelector('.file-header-chevron');
     chevron.setAttribute('aria-expanded', String(!file.collapsed));
@@ -2147,10 +2175,7 @@
       themeType: window.hunkyard.pierreAdapter.themeTypeFor(getSetting('theme', 'system')),
       ...display,
       layout: pierreListLayout(),
-      // paddingBottom: the file border (style.css) adds 1px below an open
-      // file's body; Pierre's estimate must include it or scroll positions
-      // drift 1px per open file. The top border replaces the header's own.
-      itemMetrics: { lineHeight: 20, diffHeaderHeight: 41, paddingTop: 0, paddingBottom: 1 },
+      itemMetrics: pierreItemMetrics(),
       annotations: pierreAnnotationsFor,
       prepareHunks: prepareDiffHunksForDisplay,
       isDocumentView: function(file) { return pierreIsDocumentView(file) || !!pierrePlaceholderText(file); },
@@ -3270,22 +3295,17 @@
     } else focusGroup();
   }
 
+  // The position among a file's changes, e.g. "2 / 5 changes".
+  function changeCounter(filePath) {
+    const fileGroups = changeGroups.filter(function(g) { return g.filePath === filePath; });
+    const total = fileGroups.length;
+    const current = fileGroups.indexOf(changeGroups[currentChangeIdx]) + 1;
+    return (current || '-') + ' / ' + total + ' change' + (total !== 1 ? 's' : '');
+  }
+
   function updateChangeCounters() {
-    const labels = document.querySelectorAll('.change-nav-label');
-    labels.forEach(function(label) {
-      const fp = label.dataset.filePath;
-      // Count groups for this file
-      const fileGroups = changeGroups.filter(function(g) { return g.filePath === fp; });
-      const total = fileGroups.length;
-      // Find current index within this file's groups
-      let current = 0;
-      if (currentChangeIdx >= 0) {
-        const globalGroup = changeGroups[currentChangeIdx];
-        if (globalGroup.filePath === fp) {
-          current = fileGroups.indexOf(globalGroup) + 1;
-        }
-      }
-      label.textContent = (current || '-') + ' / ' + total + ' change' + (total !== 1 ? 's' : '');
+    document.querySelectorAll('.change-nav-label').forEach(function(label) {
+      label.textContent = changeCounter(label.dataset.filePath);
     });
   }
 
@@ -3428,7 +3448,7 @@
         const nextChangeKeys = (sc && sc.getBinding('next_change')) || 'n';
         changeNav.innerHTML =
           '<button type="button" class="icon-btn change-nav-btn" data-dir="-1" aria-label="Previous change" title="Previous change (' + escapeHtml(prevChangeKeys) + ')">' + ICON_CHEVRON + '</button>' +
-          '<span class="change-nav-label" data-file-path="' + escapeHtml(file.path) + '"></span>' +
+          '<span class="change-nav-label" data-file-path="' + escapeHtml(file.path) + '">' + changeCounter(file.path) + '</span>' +
           '<button type="button" class="icon-btn change-nav-btn" data-dir="1" aria-label="Next change" title="Next change (' + escapeHtml(nextChangeKeys) + ')">' + ICON_CHEVRON + '</button>';
         changeNav.addEventListener('click', function(e) {
           const btn = e.target.closest('.change-nav-btn');

@@ -5388,7 +5388,7 @@ body:has(.decision-dock:not([hidden])) .review-chat-dock { bottom: 84px; }
 }
 
 @media (max-width: 768px) {
-  .main-content { --hunkyard-review-pad-top: 18px; --hunkyard-review-pad-inline: 16px; --hunkyard-review-pad-bottom: 60px; }
+  .main-content { --hunkyard-review-pad-top: 18px; --hunkyard-review-pad-inline: 16px; }
 }
 
 .hunkyard-review-file-header {
