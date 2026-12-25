@@ -134,3 +134,22 @@ func TestPausedReviewOutsideTheReviewsFolderIsListed(t *testing.T) {
 		t.Fatalf("entries = %+v, want the paused plan review", entries)
 	}
 }
+
+func TestInboxLinksToThePageOfTheReview(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"changes", nil, "http://localhost:5050"},
+		{"files", []string{"notes.md"}, "http://localhost:5050"},
+		{"live", []string{"live", "http://localhost:3000"}, "http://localhost:5050/live"},
+		{"preview", []string{"preview", "page.html"}, "http://localhost:5050/preview"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := reviewPageURL(daemon.SessionEntry{Host: "127.0.0.1", Port: 5050, Args: tc.args}); got != tc.want {
+				t.Fatalf("url = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

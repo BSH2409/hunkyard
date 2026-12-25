@@ -86,7 +86,7 @@ func ListInbox(ctx context.Context) ([]InboxEntry, error) {
 		if label == "" {
 			label = keys[i]
 		}
-		entries[i] = InboxEntry{Key: keys[i], Label: label, Repository: repositoryName(entry.CWD), Cwd: entry.CWD, Branch: entry.Branch, Args: entry.Args, URL: entry.BaseURL(), PID: entry.PID, Port: entry.Port}
+		entries[i] = InboxEntry{Key: keys[i], Label: label, Repository: repositoryName(entry.CWD), Cwd: entry.CWD, Branch: entry.Branch, Args: entry.Args, URL: reviewPageURL(entry), PID: entry.PID, Port: entry.Port}
 		wg.Add(1)
 		go func(e *InboxEntry, conn string) {
 			defer wg.Done()
@@ -176,6 +176,16 @@ func probeInboxState(ctx context.Context, client *http.Client, base string) (Inb
 	return state, err
 }
 
+// reviewPageURL is the page entry's review opens on: live and preview
+// reviews have their own.
+func reviewPageURL(entry daemon.SessionEntry) string {
+	page := ""
+	if len(entry.Args) == 2 && (entry.Args[0] == "live" || entry.Args[0] == "preview") {
+		page = "/" + entry.Args[0]
+	}
+	return daemon.AdvertisedURL(entry.PublicURL, entry.Host, entry.Port, page)
+}
+
 func repositoryName(cwd string) string {
 	if cwd == "" {
 		return ""
@@ -190,7 +200,7 @@ func ResumePausedReview(key string) (string, error) {
 		return "", fmt.Errorf("invalid review id")
 	}
 	if entry, alive := daemon.FindAliveSession(key); alive {
-		return entry.BaseURL(), nil
+		return reviewPageURL(entry), nil
 	}
 	paused, err := pausedInboxEntries(nil)
 	if err != nil {
@@ -204,5 +214,5 @@ func ResumePausedReview(key string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return entry.BaseURL(), nil
+	return reviewPageURL(entry), nil
 }
