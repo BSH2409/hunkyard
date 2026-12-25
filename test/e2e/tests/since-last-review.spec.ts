@@ -69,3 +69,15 @@ test('a viewed file that changes afterwards is un-viewed and badged', async ({ p
     await restore();
   }
 });
+
+test('without a published review the toggle goes back to the full diff it shows', async ({ page, request }) => {
+  await clearAllComments(request);
+  await page.route(url => url.pathname === '/api/file/diff' && url.searchParams.has('since'), async route => {
+    const response = await route.fetch({ url: route.request().url().replace('&since=published', '') });
+    await route.fulfill({ response, json: { ...await response.json(), since_unavailable: true } });
+  });
+  await loadPage(page);
+  await page.locator('#sinceToggle .toggle-btn[data-since="published"]').click();
+  await expect(page.getByText('No review published yet. Showing the full diff.')).toBeVisible();
+  await expect(page.locator('#sinceToggle .toggle-btn[data-since="all"]')).toHaveAttribute('aria-pressed', 'true');
+});

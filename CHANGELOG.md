@@ -18,6 +18,7 @@
 - The theme preview shows the buttons and badges the review page uses.
 - The loading spinner is round again on the inbox and theme pages.
 - A pin that cannot be saved says that the draft is kept instead of showing a raw error.
+- The Since last review toggle goes back to All when the full diff is shown instead.
 
 ## v2.2.7 — 2026-12-23
 

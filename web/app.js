@@ -8926,9 +8926,9 @@
     setReviewToggleSelection('sinceToggle', 'since', btn.dataset.since);
     await reloadForScope();
     if (!sinceReview || !sinceFallbackReason) return;
+    sinceReview = false;
+    setReviewToggleSelection('sinceToggle', 'since', 'all');
     if (sinceFallbackReason === 'unsupported_comparison') {
-      sinceReview = false;
-      setReviewToggleSelection('sinceToggle', 'since', 'all');
       window.hunkyard.shared.showToast('Showing the full diff. For Since last review, switch to the working tree, choose All, and clear any commit selection.');
     } else {
       window.hunkyard.shared.showToast('No review published yet. Showing the full diff.');
