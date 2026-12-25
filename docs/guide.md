@@ -176,7 +176,7 @@ hunkyard preferences install-cron --json
 `install-hook` registers one command per host event:
 
 - `SessionStart` loads your core preferences once, with a health line when maintenance is due or failed, and says when a Hunkyard review this session launched has published feedback waiting.
-- `UserPromptSubmit` adds rules relevant to what you typed and keeps them for the rest of the session. The first prompt after you interrupt the agent (Codex `Interrupt`, or Claude's "interrupted by user" and rejected tool calls) is recorded as a correction.
+- `UserPromptSubmit` adds rules relevant to what you typed and keeps them for the rest of the session. The first prompt after you interrupt the agent (Codex `Interrupt`, or Claude's "interrupted by user" and rejected tool calls) is recorded as a correction. Corrections and preferences are saved only from prompts you type: `claude -p`, the Agent SDK, `codex exec` and Codex subagents receive rules, and their prompts are left out of the inbox.
 - `SubagentStart` loads applicable core rules in the child’s context. In pull mode, known planner, reviewer, and investigation roles receive a relevant topic when installed. Other roles receive the applicable topic index.
 - `PreToolUse` checks `git commit` and `git push` against your guards and adds rules for the files an agent is about to edit. Rule delivery is tracked separately for the parent and its subagents.
 - `PostToolUse` pairs sampled edits with the tool result before they enter the grading queue. Claude Code also uses `PostToolUseFailure`. With telemetry enabled, these hooks count edit and recognized verification-command outcomes. A tool response without a recognizable status is counted as unknown.

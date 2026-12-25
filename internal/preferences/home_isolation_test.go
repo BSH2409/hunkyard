@@ -30,6 +30,8 @@ func TestMain(m *testing.M) {
 	// Hook installers read these before HOME; never let a test reach the real ones.
 	os.Unsetenv("CLAUDE_CONFIG_DIR")
 	os.Unsetenv("CODEX_HOME")
+	// Set when an agent runs the tests; a scripted one would stop hooks from capturing.
+	os.Unsetenv("CLAUDE_CODE_ENTRYPOINT")
 	code := m.Run()
 	os.RemoveAll(home)
 	os.Exit(code)
