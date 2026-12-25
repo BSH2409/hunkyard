@@ -38,7 +38,7 @@ const (
 
 const ruleJudgeInstructions = `You judge which coding rules apply to a developer's request to a coding agent. For each item you get the end of the agent's previous reply, the developer's prompt, and numbered candidate rules.
 
-A rule applies when following it would shape or check the agent's work on this request: the request touches what the rule is about. A rule that is good advice in general, or only shares the request's language or tool, does not apply. When the prompt is only a go-ahead to something the previous reply offered, judge the offered work. Output one JSON object per line and nothing else, listing the rules that apply, an empty list when none does:
+A rule applies when following it would shape or check the agent's work on this request: the request touches what the rule is about, or leads to a step the rule governs, such as running tests, committing, pushing, deploying, changing a remote system or finding a cause, whether or not the prompt names that step. A rule that is good advice in general, or only shares the request's language or tool, does not apply. When the prompt is only a go-ahead to something the previous reply offered, judge the offered work. Output one JSON object per line and nothing else, listing the rules that apply, an empty list when none does:
 {"id":"P001","relevant":["R1","R4"]}
 
 # Items
