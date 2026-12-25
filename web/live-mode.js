@@ -2080,7 +2080,6 @@
   state.openPin = state.openPin || null;
   state.pendingByPath = state.pendingByPath || {};
   state.liveFilter = state.liveFilter || 'all';
-  state.liveExpandAll = !!state.liveExpandAll;
   state.userActedThisRound = !!state.userActedThisRound;
 
   // ============================================================

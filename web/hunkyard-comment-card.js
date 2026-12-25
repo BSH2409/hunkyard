@@ -40,6 +40,13 @@
   function alwaysFalse() { return false; }
   function alwaysUndef() { return undefined; }
 
+  function setCollapsed(card, collapsed) {
+    var button = card.querySelector('.comment-collapse-btn');
+    card.classList.toggle('collapsed', collapsed);
+    button.title = collapsed ? 'Expand comment' : 'Collapse comment';
+    button.setAttribute('aria-label', button.title);
+  }
+
   function buildCommentCard(comment, filePath, opts) {
     opts = opts || {};
     var deps = opts.deps || {};
@@ -87,11 +94,9 @@
     collapseBtn.innerHTML = iconChevron;
     collapseBtn.addEventListener('click', function (e) {
       e.stopPropagation();
-      card.classList.toggle('collapsed');
-      var collapsed = card.classList.contains('collapsed');
+      var collapsed = !card.classList.contains('collapsed');
+      setCollapsed(card, collapsed);
       setCollapseOverride(comment.id, collapsed);
-      collapseBtn.title = collapsed ? 'Expand comment' : 'Collapse comment';
-      collapseBtn.setAttribute('aria-label', collapsed ? 'Expand comment' : 'Collapse comment');
     });
 
     var headerLeft = document.createElement('div');
@@ -314,5 +319,6 @@
 
   return {
     buildCommentCard: buildCommentCard,
+    setCollapsed: setCollapsed,
   };
 });

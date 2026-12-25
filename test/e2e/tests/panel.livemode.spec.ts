@@ -227,6 +227,22 @@ test.describe('live-mode comments panel — M5 row controls', () => {
     await expect(row.locator('.hunkyard-live-comment-resolve')).toHaveCount(1);
   });
 
+  test('the button that folds every card says what it does', async ({ page, request }) => {
+    const button = page.locator('#commentsPanelExpandAll');
+    await waitForAgentReady(page);
+    await expect(button).toBeHidden();
+    await seedLivePin(request, 'First', { pathname: '/', css_selector: PIN_TARGET, tag_chain: ['BUTTON'] });
+    const cards = page.locator('#commentsPanelBody .comment-card');
+    await expect(cards).toHaveCount(1);
+    await expect(cards).not.toHaveClass(/collapsed/);
+    await expect(button).toHaveText('Collapse all');
+    await button.click();
+    await expect(cards).toHaveClass(/collapsed/);
+    await expect(button).toHaveText('Expand all');
+    await cards.locator('.comment-collapse-btn').click();
+    await expect(button).toHaveText('Collapse all');
+  });
+
   test('Edit opens inline editor, Save updates body via PUT', async ({ page }) => {
     await openPinComposer(page);
     await page.locator('.hunkyard-live-composer-body').fill('original body');

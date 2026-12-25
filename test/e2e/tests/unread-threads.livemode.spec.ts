@@ -9,6 +9,25 @@ test.beforeEach(async ({ request }) => {
   await clearAllLivePins(request);
 });
 
+test('Expand all leaves replies unread and every matching thread in the list', async ({ page, request }) => {
+  const cards = page.locator('#commentsPanelBody .comment-card');
+  await waitForAgentReady(page);
+  for (const [body, selector] of [['First', PIN_TARGET], ['Second', '#secondary-btn']]) {
+    const pin = await seedLivePin(request, body, { pathname: '/', css_selector: selector, tag_chain: ['BUTTON'] });
+    await appendAgentReply(request, '/', pin.id, 'Done: ' + body);
+  }
+  await expect(cards.getByText('Unread replies', { exact: true })).toHaveCount(2);
+  await page.getByRole('button', { name: 'Collapse all' }).click();
+  await page.getByRole('checkbox', { name: 'Unread replies' }).check();
+  await expect(cards).toHaveCount(2);
+
+  await page.getByRole('button', { name: 'Expand all' }).click();
+  await expect(page.getByRole('button', { name: 'Collapse all' })).toBeVisible();
+  await expect(cards).toHaveCount(2);
+  for (const text of ['Done: First', 'Done: Second']) await expect(cards.getByText(text, { exact: true })).toBeVisible();
+  await expect(cards.getByRole('button', { name: 'Collapse comment' })).toHaveCount(2);
+});
+
 test('tracks agent replies across pages and reloads while leaving reviewer replies read', async ({ page, request }) => {
   const home = await seedLivePin(request, 'Home thread', {
     pathname: '/', css_selector: PIN_TARGET, tag_chain: ['BUTTON'],
