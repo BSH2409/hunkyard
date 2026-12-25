@@ -10,10 +10,10 @@ import (
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
 
-// staleInbox is the fixture inbox with three more stale candidates: on a
+// staleInventory is the fixture with three more stale candidates: on a
 // dormant rule, an active one and an imported one. Marked from the top,
 // "1 space shift+end" marks all seven items.
-func staleInbox() preferences.Inventory {
+func staleInventory() preferences.Inventory {
 	inventory := fixtureInventory()
 	for i, id := range []string{"r-dormant", "r-active", "r-imported"} {
 		inventory.Suggestions = append(inventory.Suggestions, preferences.Suggestion{Kind: "stale_candidate", Key: "stale_candidate:" + string(rune('2'+i)), RuleIDs: []string{id}, AgeDays: 40})
@@ -41,7 +41,7 @@ func batched(m Model, effect *Effect, refusals map[string]error) (Model, []Effec
 func accept(id string) Effect { return Effect{Kind: effectAccept, RuleID: id} }
 
 func TestBatches(t *testing.T) {
-	stale := staleInbox()
+	stale := staleInventory()
 	refusal := &preferences.CurationError{Code: "not_candidate", Message: "Only candidate or dormant rules can be accepted; this rule is active."}
 	tests := []struct {
 		name        string
@@ -53,25 +53,25 @@ func TestBatches(t *testing.T) {
 		wantMarks   []string // the tab's marks after the batch
 	}{
 		{
-			name: "inbox accept takes the stale candidates it can accept", inventory: &stale, keys: "1 space shift+end a",
+			name: "suggestions accept takes the stale candidates it can accept", inventory: &stale, keys: "1 space shift+end a",
 			wantEffects: []Effect{accept("r-cand"), accept("r-dormant")},
 			wantMessage: "Accepted 2, skipped 5.",
 			wantMarks:   []string{"conflict:1", "duplicate:1", "observation:1", "stale_candidate:3", "stale_candidate:4"},
 		},
 		{
-			name: "inbox ignore takes the pending observations", inventory: &stale, keys: "1 space shift+end i",
+			name: "suggestions ignore takes the pending observations", inventory: &stale, keys: "1 space shift+end i",
 			wantEffects: []Effect{{Kind: effectIgnore, ObservationID: "obs-1"}},
 			wantMessage: "Ignored 1, skipped 6.",
 			wantMarks:   []string{"conflict:1", "duplicate:1", "stale_candidate:1", "stale_candidate:2", "stale_candidate:3", "stale_candidate:4"},
 		},
 		{
-			name: "inbox keep separate takes the duplicates", keys: "1 space J d",
+			name: "suggestions keep separate takes the duplicates", keys: "1 space J d",
 			wantEffects: []Effect{{Kind: effectSeparate, RuleIDs: []string{"r-dup1", "r-dup2"}}},
 			wantMessage: "Kept 1 separate, skipped 1.",
 			wantMarks:   []string{"conflict:1"},
 		},
 		{
-			name: "inbox retire asks once for the stale candidates it can retire", inventory: &stale, keys: "1 space shift+end x y",
+			name: "suggestions retire asks once for the stale candidates it can retire", inventory: &stale, keys: "1 space shift+end x y",
 			wantEffects: []Effect{{Kind: effectRetire, RuleID: "r-cand"}, {Kind: effectRetire, RuleID: "r-dormant"}, {Kind: effectRetire, RuleID: "r-active"}},
 			wantMessage: "Retired 3, skipped 4.",
 			wantMarks:   []string{"conflict:1", "duplicate:1", "observation:1", "stale_candidate:4"},
@@ -269,7 +269,7 @@ func TestLoopRunsABatchItemByItem(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}, acceptErr: tc.acceptErr}
 			var out bytes.Buffer
-			if err := loop(curator, bufferedKeys(keys(tc.keys)), nil, nil, fixedSize(120, 34), &out, false, false, nil); err != nil {
+			if err := loop(curator, nil, tabSuggestions, bufferedKeys(keys(tc.keys)), nil, nil, fixedSize(120, 34), &out, false, false, nil); err != nil {
 				t.Fatal(err)
 			}
 			drawn := frames(out.String())

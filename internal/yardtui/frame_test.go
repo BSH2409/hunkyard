@@ -38,7 +38,7 @@ func selectedIndex(m Model) int {
 	if m.tab == tabRules {
 		return m.ruleCursor
 	}
-	return m.inboxCursor
+	return m.suggestionCursor
 }
 
 // claim says what text a region's click stands for, so a test can find it
@@ -49,7 +49,7 @@ func claim(t *testing.T, m Model, r region, footerRow, listWidth int) string {
 	case c.kind == clickKey && r.row == footerRow:
 		return keyDisplay(c.key) + " "
 	case c.kind == clickKey:
-		return map[string]string{"1": " Inbox ", "2": " Rules ", "y": "Yes", "n": "No", "t": "status ", "o": "scope ", "f": "surface ", "/": `"`}[c.key]
+		return map[string]string{"0": " Today ", "1": " Suggestions ", "2": " Rules ", "y": "Yes", "n": "No", "t": "status ", "o": "scope ", "f": "surface ", "/": `"`}[c.key]
 	case c.kind == clickRow && r.to <= 2:
 		return "" // the cursor column
 	case c.kind == clickRow:
@@ -97,7 +97,7 @@ func wantClick(m Model, c click) (Model, *Effect) {
 		if m.tab == tabRules {
 			m.ruleCursor = c.index
 		} else {
-			m.inboxCursor, m.member = c.index, 0
+			m.suggestionCursor, m.member = c.index, 0
 		}
 	case clickMember:
 		m.member = c.index
@@ -126,8 +126,8 @@ func TestClickRegions(t *testing.T) {
 		keys  []Key
 		kinds []clickKind // each must have a region
 	}{
-		{"inbox", nil, []clickKind{clickKey, clickRow, clickMember, clickMark}},
-		{"marked inbox items", keys("space J"), []clickKind{clickKey, clickRow, clickMark}},
+		{"suggestions", nil, []clickKind{clickKey, clickRow, clickMember, clickMark}},
+		{"marked suggestions", keys("space J"), []clickKind{clickKey, clickRow, clickMark}},
 		{"marked rules", keys("2 space J"), []clickKind{clickKey, clickRow, clickHeader, clickMark}},
 		{"menu over marks", keys("2 space J enter"), []clickKind{clickKey, clickRow, clickMark, clickMenu}},
 		{"second conflict member", keys("tab"), []clickKind{clickKey, clickRow, clickMember}},
@@ -198,8 +198,8 @@ func TestClickRowThenMenu(t *testing.T) {
 	f := m.frame(120, 34)
 	second, _ := regionWith(f, click{kind: clickRow, index: 1})
 	m, _ = m.Clicked(second.middle(), second.row, 120, 34)
-	if m.inboxCursor != 1 || m.showMenu {
-		t.Fatalf("first click: cursor %d, menu %v; want 1 and closed", m.inboxCursor, m.showMenu)
+	if m.suggestionCursor != 1 || m.showMenu {
+		t.Fatalf("first click: cursor %d, menu %v; want 1 and closed", m.suggestionCursor, m.showMenu)
 	}
 	m, _ = m.Clicked(second.middle(), second.row, 120, 34)
 	if !m.showMenu {
@@ -252,7 +252,7 @@ func headerRegion(f frame) region {
 
 func TestClickHeaderFilters(t *testing.T) {
 	searched := slices.Concat(keys("2 /"), typed("dup"), keys("enter"))
-	for _, size := range [][2]int{{120, 34}, {100, 30}} {
+	for _, size := range [][2]int{{120, 34}, {104, 30}} {
 		for _, key := range []string{"t", "o", "f", "/"} {
 			t.Run(fmt.Sprintf("%s %v", key, size), func(t *testing.T) {
 				m, _ := press(NewModel(fixtureInventory()), searched)
@@ -348,8 +348,8 @@ func TestScrolled(t *testing.T) {
 	}
 	m, _ := press(NewModel(fixtureInventory()), keys("1 tab"))
 	row, _ := regionWith(m.frame(120, 34), click{kind: clickRow, index: 0})
-	if m, _ = m.Scrolled(row.middle(), row.row, 1, 120, 34); m.inboxCursor != 3 || m.member != 0 {
-		t.Fatalf("inbox wheel: cursor %d, member %d; want 3 and 0", m.inboxCursor, m.member)
+	if m, _ = m.Scrolled(row.middle(), row.row, 1, 120, 34); m.suggestionCursor != 3 || m.member != 0 {
+		t.Fatalf("suggestions wheel: cursor %d, member %d; want 3 and 0", m.suggestionCursor, m.member)
 	}
 }
 
@@ -360,8 +360,8 @@ func TestFooterHintsAreClickable(t *testing.T) {
 		want []string // keys with a region on the footer
 		not  []string
 	}{
-		{name: "rules", keys: keys("2"), want: []string{"enter", "a", "g", "e", "s", "p", "x", " ", "n", "P", "t", "o", "f", "/", "M", "1", "2", "?", "q"}},
-		{name: "conflict", want: []string{"enter", "c", "tab", "1", "q"}},
+		{name: "rules", keys: keys("2"), want: []string{"enter", "a", "g", "e", "s", "p", "x", " ", "n", "P", "t", "o", "f", "/", "M", "?", "q"}},
+		{name: "conflict", want: []string{"enter", "c", "tab", "*", "q"}},
 		{name: "checklist", keys: keys("2 s"), want: []string{" ", "enter", "esc"}},
 		{name: "yes and no", keys: keys("2 j j x"), want: []string{"enter", "y", "n", "esc"}, not: []string{"↑↓"}},
 		{name: "menu", keys: keys("2 enter"), want: []string{"enter", "esc"}, not: []string{"↑↓"}},
