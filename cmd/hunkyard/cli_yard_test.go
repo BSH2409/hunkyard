@@ -2,11 +2,14 @@ package main
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/session"
+	"github.com/BSH2409/hunkyard/internal/testutil"
 	"github.com/BSH2409/hunkyard/internal/yardtui"
 )
 
@@ -26,7 +29,7 @@ func TestYardReview(t *testing.T) {
 }
 
 func TestYardReviewTitle(t *testing.T) {
-	t.Setenv("HOME", "/home/me")
+	testutil.SetHome(t, "/home/me")
 	for _, tc := range []struct{ name, label, want string }{
 		{"branch", "feat/login", "feat/login"},
 		{"range", "range:36bd61f8e4f633abe4180cacc5185b77f1a89b95..79046ebf2606c626def8a34282a57c11cc8bc530", "36bd61f8..79046ebf"},
@@ -41,6 +44,18 @@ func TestYardReviewTitle(t *testing.T) {
 				t.Fatalf("title = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestOpenReportsAReviewThatEndedAfterItWasListed(t *testing.T) {
+	home := t.TempDir()
+	testutil.SetHome(t, home)
+	if err := os.WriteFile(filepath.Join(home, ".hunkyard.config.json"), []byte(`{"open_cmd":"true"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	listed := yardtui.Review{Key: "aaaaaaaaaaaa", State: yardtui.ReviewWaiting, URL: "http://localhost:3001"}
+	if url, err := (machineReviews{}).Open(listed); err == nil {
+		t.Fatalf("opened %s, where nothing answers", url)
 	}
 }
 

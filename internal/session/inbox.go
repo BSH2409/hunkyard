@@ -225,7 +225,7 @@ func ResumePausedReview(key string, overrides ...string) (string, error) {
 	}
 	i := slices.IndexFunc(paused, func(e InboxEntry) bool { return e.Key == key })
 	if i < 0 {
-		return "", fmt.Errorf("review %s is not paused", key)
+		return "", fmt.Errorf("review %s has ended or is not answering", key)
 	}
 	entry, err := reconnectDeadSession(paused[i].Key, daemon.SessionEntry{}, true, overrides...)
 	if err != nil {

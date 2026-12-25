@@ -42,14 +42,11 @@ func (machineReviews) List(ctx context.Context) ([]yardtui.Review, error) {
 }
 
 func (machineReviews) Open(review yardtui.Review) (string, error) {
-	url := review.URL
-	if review.State == yardtui.ReviewPaused {
-		// The browser is opened below, where the Yard can tell if it fails.
-		resumed, err := session.ResumePausedReview(review.Key, "--no-open")
-		if err != nil {
-			return "", err
-		}
-		url = resumed
+	// The review may have paused or ended since it was listed. The browser is
+	// opened below, where the Yard can tell if it fails.
+	url, err := session.ResumePausedReview(review.Key, "--no-open")
+	if err != nil {
+		return "", err
 	}
 	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
 	return url, openedWithin(browserStartTime, func() error { return browser.Open(url, global.OpenCmd) })
