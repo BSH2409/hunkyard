@@ -2967,6 +2967,11 @@
     }
     document.body.classList.add('pierre-review');
     renderReviewConversation();
+    if (!files.length) {
+      const isFiltered = session.mode === 'git' && effectiveDiffScope() !== 'all';
+      showFilesMessage(isFiltered ? 'No ' + effectiveDiffScope() + ' changes.' : 'No changes to review.');
+      return;
+    }
     const view = ensurePierreView();
     view.setRenderOptions(Object.assign(pierreDisplayOptions(), { layout: pierreListLayout() }));
     view.setDiffStyle(diffMode);
@@ -9030,16 +9035,7 @@
         document.getElementById('baseBranchLabel').textContent = compareTargetChipLabel(currentCompareTarget);
       }
 
-      if (!session.files || session.files.length === 0) {
-        showFilesMessage('No ' + diffScope + ' changes');
-        files = [];
-        renderFileTree();
-        updateCommentCount();
-        updateViewedCount();
-        return;
-      }
-
-      const loaded = await loadAllFileData(session.files, effectiveDiffScope(), signal);
+      const loaded = await loadAllFileData(session.files || [], effectiveDiffScope(), signal);
       if (signal.aborted) return;
       files = loaded;
       hiddenUnresolved = session.hidden_unresolved || 0;
