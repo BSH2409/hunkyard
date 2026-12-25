@@ -1235,6 +1235,7 @@
     return await shared.runFinishReview({
       dedup: finishInFlight,
       canSubmit: canSubmitLiveReview,
+      checkConsent: function () { return shared.ensureProjectPromptTrust({}); },
       onApproved: function () { setUIState('waiting'); },
       onWaiting: function () { setUIState('waiting'); },
       onError: function (err) {

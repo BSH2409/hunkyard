@@ -14,8 +14,8 @@ var foregroundColor = regexp.MustCompile("\x1b\\[3[0-7]m")
 
 const commitDirective = "Format repository commit subjects as Refs #<issue_number>: <message> when an issue number exists."
 
-// inboxFixture has three suggestions (a duplicate first) and five rules.
-func inboxFixture() preferences.Inventory {
+// suggestionsFixture has three suggestions (a duplicate first) and five rules.
+func suggestionsFixture() preferences.Inventory {
 	commit := fixtureRule("r-commit", "active", "repository", repoB, "architecture", "communication")
 	commit.Directive = commitDirective
 	prefix := fixtureRule("r-prefix", "candidate", "repository", repoA, "communication")
@@ -56,13 +56,13 @@ func linesContaining(lines []string, text string) int {
 	return count
 }
 
-func TestViewInbox(t *testing.T) {
-	lines := plainScreen(NewModel(inboxFixture()).View(120, 30))
+func TestViewSuggestions(t *testing.T) {
+	lines := plainScreen(NewModel(suggestionsFixture()).View(120, 30))
 	if len(lines) != 30 {
 		t.Fatalf("got %d lines, want 30", len(lines))
 	}
 	screen := strings.Join(lines, "\n")
-	if !strings.Contains(lines[0], "Inbox 3") || !strings.Contains(lines[0], "Rules 5") {
+	if !strings.Contains(lines[0], "Suggestions 3") || !strings.Contains(lines[0], "Rules 5") {
 		t.Fatalf("header = %q", lines[0])
 	}
 	if n := linesContaining(lines, "❯"); n != 1 {
@@ -83,7 +83,7 @@ func TestViewInbox(t *testing.T) {
 }
 
 func TestViewNarrowStacksDetail(t *testing.T) {
-	lines := plainScreen(NewModel(inboxFixture()).View(80, 30))
+	lines := plainScreen(NewModel(suggestionsFixture()).View(80, 30))
 	screen := strings.Join(lines, "\n")
 	if strings.Contains(screen, "│") {
 		t.Fatalf("an 80-column screen has a detail column:\n%s", screen)
@@ -108,7 +108,7 @@ func TestViewFitsAnyTerminal(t *testing.T) {
 		name string
 		keys []Key
 	}{
-		{"browse inbox", nil},
+		{"browse suggestions", nil},
 		{"browse rules", keys("2")},
 		{"browse packs", keys("3")},
 		{"menu on a pack", keys("3 enter")},
@@ -128,7 +128,7 @@ func TestViewFitsAnyTerminal(t *testing.T) {
 		{"duplicate detail", keys("1 j")},
 		{"stale detail", keys("1 end")},
 		{"status message", keys("2 j j a")},
-		{"inbox message", keys("1 z")},
+		{"suggestions message", keys("1 z")},
 		{"create directive", slices.Concat(keys("1 j j n"), typed(strings.Repeat(" over the limit", 20)))},
 		{"rules filtered to nothing", slices.Concat(keys("2 /"), typed("no such rule"), keys("enter"))},
 		{"example form", slices.Concat(keys("2 E"), typed(strings.Repeat(" over the limit", 20)))},
@@ -157,7 +157,7 @@ func TestViewFitsAnyTerminal(t *testing.T) {
 			}
 		}
 	}
-	for _, inventory := range []preferences.Inventory{{}, inboxFixture()} {
+	for _, inventory := range []preferences.Inventory{{}, suggestionsFixture()} {
 		for _, size := range sizes {
 			if lines := NewModel(inventory).View(size[0], size[1]); len(lines) != max(0, size[1]) {
 				t.Errorf("%v: got %d lines", size, len(lines))
@@ -220,8 +220,8 @@ func TestViewEmptyState(t *testing.T) {
 		keys      []Key
 		want      string
 	}{
-		{"empty inbox", preferences.Inventory{}, nil, "Inbox clear."},
-		{"empty inbox teaches the next step", preferences.Inventory{}, nil, "2 browses the rules."},
+		{"no suggestions", preferences.Inventory{}, nil, "No suggestions."},
+		{"no suggestions teaches the next step", preferences.Inventory{}, nil, "2 browses the rules."},
 		{"empty store", preferences.Inventory{}, keys("2"), "No rules yet"},
 		{"search hides every rule", fixtureInventory(), slices.Concat(keys("2 /"), typed("no such rule"), keys("enter")), `No rules match search "no such rule"; t, o, f, b, L or / change the filters.`},
 		{"filters hide every rule", fixtureInventory(), keys("2 t t t o o"), "No rules match status core, scope milo; t, o, f, b, L or / change the filters."},
@@ -253,10 +253,10 @@ func retiredOnly() preferences.Inventory {
 }
 
 func TestViewHeaderMarksActiveTab(t *testing.T) {
-	m := NewModel(inboxFixture())
+	m := NewModel(suggestionsFixture())
 	header := m.View(120, 30)[0]
-	if !strings.Contains(header, ansiBold+ansiReverse+" Inbox 3 ") || strings.Contains(header, ansiReverse+" Rules 5 ") {
-		t.Fatalf("inbox header = %q", header)
+	if !strings.Contains(header, ansiBold+ansiReverse+" Suggestions 3 ") || strings.Contains(header, ansiReverse+" Rules 5 ") {
+		t.Fatalf("suggestions header = %q", header)
 	}
 	m, _ = press(m, keys("2"))
 	if header := m.View(120, 30)[0]; !strings.Contains(header, ansiBold+ansiReverse+" Rules 5 ") {
@@ -281,7 +281,7 @@ func TestViewHeaderSummary(t *testing.T) {
 		{"every kind", fixtureInventory(), nil, 120, "1 conflict · 1 duplicate · 1 pending · 1 stale"},
 		{"plurals and zero groups", twoConflicts, nil, 120, "2 conflicts · 1 stale"},
 		{"too narrow drops it whole", fixtureInventory(), nil, 70, ""},
-		{"empty inbox", preferences.Inventory{GenerationID: "g-1"}, nil, 120, ""},
+		{"no suggestions", preferences.Inventory{GenerationID: "g-1"}, nil, 120, ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -322,12 +322,12 @@ func TestViewRulesHeader(t *testing.T) {
 		{"a search", slices.Concat(keys("2 /"), typed("dup"), keys("enter")), 120, `2 of 9 · ` + dflt + ` · "dup"`, []string{`"dup"`}},
 		{"retired rules count in the total", keys("2 t t t t"), 120, "2 of 11 · status retired · scope all · surface all", []string{"status retired"}},
 		{"a search that hides nothing has no count", slices.Concat(keys("2 /"), typed("directive"), keys("enter")), 120, dflt + ` · "directive"`, []string{`"directive"`}},
-		{"everything fits", narrowed, 108, full, []string{"status candidate", `"d"`}},
-		{"the count goes first", narrowed, 107, `status candidate · scope all · surface all · "d"`, []string{"status candidate", `"d"`}},
-		{"then the surface", narrowed, 98, `status candidate · scope all · "d"`, []string{"status candidate", `"d"`}},
-		{"then the status", narrowed, 84, `scope all · "d"`, []string{`"d"`}},
-		{"then the scope", narrowed, 65, `"d"`, []string{`"d"`}},
-		{"then the search", narrowed, 53, "", nil},
+		{"everything fits", narrowed, 115, full, []string{"status candidate", `"d"`}},
+		{"the count goes first", narrowed, 114, `status candidate · scope all · surface all · "d"`, []string{"status candidate", `"d"`}},
+		{"then the surface", narrowed, 105, `status candidate · scope all · "d"`, []string{"status candidate", `"d"`}},
+		{"then the scope, which is at its default", narrowed, 91, `status candidate · "d"`, []string{"status candidate", `"d"`}},
+		{"then the status", narrowed, 79, `"d"`, []string{`"d"`}},
+		{"then the search", narrowed, 60, "", nil},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -378,7 +378,7 @@ func TestViewTabsShareTheirLayout(t *testing.T) {
 }
 
 func TestViewHelpEndsWithGeneration(t *testing.T) {
-	m, _ := press(NewModel(inboxFixture()), keys("?"))
+	m, _ := press(NewModel(suggestionsFixture()), keys("?"))
 	lines := m.View(120, 40)
 	at := slices.IndexFunc(lines, func(line string) bool { return strings.Contains(line, ansiDim+" generation g-20261128-abcdef") })
 	end := slices.IndexFunc(lines, func(line string) bool { return strings.Contains(line, "┴") })
@@ -422,7 +422,7 @@ func TestViewColor(t *testing.T) {
 		colored []string // present only with colour on
 		always  []string // present with colour on and off
 	}{
-		{"inbox kinds", keys("1 end"), []string{ansiRed + "CONFLICT", ansiYellow + "DUPLICATE", ansiCyan + "PENDING"}, []string{ansiDim + ansiReverse + "STALE 31d", ansiBold + "a" + ansiReset}},
+		{"suggestion kinds", keys("1 end"), []string{ansiRed + "CONFLICT", ansiYellow + "DUPLICATE", ansiCyan + "PENDING"}, []string{ansiDim + ansiReverse + "STALE 31d", ansiBold + "a" + ansiReset}},
 		{"rule statuses", keys("2 j"), []string{ansiYellow + "candidate", ansiYellow + ansiReverse + "dormant", ansiRed + "conflicted"}, []string{ansiBold + "core"}},
 		{"retired rules", keys("2 t t t t"), nil, []string{ansiDim + ansiReverse + "retired", ansiDim + "merged"}},
 		{"counter within the limit", keys("2 e"), nil, []string{ansiDim + "19/240"}},
@@ -546,7 +546,7 @@ func TestViewShows(t *testing.T) {
 		{name: "retire confirm", keys: keys("2 j j x"), want: []string{"Retire this rule?", "Directive of r-active", "  Yes", "▸ No"}, wantFooter: []string{"↑↓ move", "enter choose", "y yes", "n no", "esc cancel"}},
 		{name: "create confirm", keys: keys("1 j j n enter enter enter"), want: []string{"Create this rule:", "tabs", "  Yes", "▸ No"}},
 		{name: "yes selected", keys: keys("2 j j x up"), want: []string{"▸ Yes", "  No"}},
-		{name: "help", keys: keys("?"), want: []string{"keep separate", "enter actions", "←→ h l tabs", "leave a form", "Rules tab n new rule", "generation g-1"}, wantFooter: []string{"any key"}},
+		{name: "help", keys: keys("?"), want: []string{"keep separate", "enter actions", "←→ h l 0-3 tabs", "leave a form", "Rules tab n new rule", "generation g-1"}, wantFooter: []string{"any key"}},
 		{
 			name:       "rule keys",
 			keys:       keys("2"),
@@ -598,7 +598,7 @@ func TestViewShows(t *testing.T) {
 	}
 }
 
-func TestViewInboxRows(t *testing.T) {
+func TestViewSuggestionRows(t *testing.T) {
 	const longRepo = "averyveryverylongname-0123456789ab"
 	tests := []struct {
 		name   string
@@ -726,7 +726,7 @@ func TestSuggestionDetail(t *testing.T) {
 }
 
 func TestViewEmphasisesDifferingWords(t *testing.T) {
-	three := inboxFixture()
+	three := suggestionsFixture()
 	three.Suggestions[0].RuleIDs = append(three.Suggestions[0].RuleIDs, "r-cand")
 	tests := []struct {
 		name      string
@@ -734,7 +734,7 @@ func TestViewEmphasisesDifferingWords(t *testing.T) {
 		bold      []string
 		notBold   []string
 	}{
-		{"two members", inboxFixture(), []string{ansiBold + "Format", ansiBold + "#<issue_number>:", ansiBold + "Prefix", ansiBold + "reference."}, []string{ansiBold + "commit", ansiBold + "subjects"}},
+		{"two members", suggestionsFixture(), []string{ansiBold + "Format", ansiBold + "#<issue_number>:", ansiBold + "Prefix", ansiBold + "reference."}, []string{ansiBold + "commit", ansiBold + "subjects"}},
 		{"three members", three, nil, []string{ansiBold + "Format", ansiBold + "Prefix"}},
 	}
 	for _, tc := range tests {
@@ -767,7 +767,7 @@ func TestViewDegradesInOrder(t *testing.T) {
 	}{
 		{name: "room for everything", keys: keys("2"), height: 12, wantDetail: true, wantRuleLines: 3},
 		{name: "detail dropped first", keys: keys("2"), height: 8, wantRuleLines: 2},
-		{name: "then the rule lines", keys: keys("2"), height: 4, wantText: "status live"},
+		{name: "then the rule lines", keys: keys("2"), height: 4, wantText: "scope all"},
 		{name: "a form keeps its editor", keys: keys("2 e"), height: 5, wantRuleLines: 1, wantText: "█"},
 	}
 	for _, tc := range tests {

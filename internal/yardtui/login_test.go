@@ -11,7 +11,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
 
-// failedResolve is the model after A on the first inbox item ended with err.
+// failedResolve is the model after A on the first suggestion ended with err.
 func failedResolve(t *testing.T, err error) Model {
 	t.Helper()
 	m, effect := NewModel(fixtureInventory()).Update(Key{Rune: 'A'})
@@ -95,7 +95,7 @@ func TestLoopRunsTheLogin(t *testing.T) {
 				keyInput <- Key{Rune: 'l'}
 				close(keyInput)
 			}()
-			if err := loop(curator, keyInput, nil, nil, fixedSize(120, 34), out, false, false, tc.logIn(&calls)); err != nil {
+			if err := loop(curator, nil, tabSuggestions, keyInput, nil, nil, fixedSize(120, 34), out, false, false, tc.logIn(&calls)); err != nil {
 				t.Fatal(err)
 			}
 			drawn := frames(out.written.String())

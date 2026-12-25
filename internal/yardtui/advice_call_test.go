@@ -51,7 +51,19 @@ func (s *screenLog) waitFor(t *testing.T, text string) {
 func running(c Curator, stop chan struct{}, out *screenLog) (chan<- Key, <-chan error) {
 	keyInput := make(chan Key)
 	result := make(chan error, 1)
-	go func() { result <- loop(c, keyInput, nil, stop, fixedSize(120, 34), out, false, true, nil) }()
+	go func() {
+		result <- loop(c, nil, tabSuggestions, keyInput, nil, stop, fixedSize(120, 34), out, false, true, nil)
+	}()
+	return keyInput, result
+}
+
+// runningOnToday is running opened on Today with reviews.
+func runningOnToday(c Curator, reviews Reviews, stop chan struct{}, out *screenLog) (chan<- Key, <-chan error) {
+	keyInput := make(chan Key)
+	result := make(chan error, 1)
+	go func() {
+		result <- loop(c, reviews, tabToday, keyInput, nil, stop, fixedSize(120, 34), out, false, true, nil)
+	}()
 	return keyInput, result
 }
 

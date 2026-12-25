@@ -6,7 +6,7 @@ import { LIVE, fixture, keys, packFixture, press, typed } from './fixture'
 
 const down = (count: number) => Array<string>(count).fill('j')
 
-// Every place the menu opens on: each inbox kind, each live rule, a retired
+// Every place the menu opens on: each suggestions kind, each live rule, a retired
 // rule, a rule with two marks.
 const STARTS: [string, string[]][] = [
   ['the conflict', keys('1')],
@@ -16,7 +16,7 @@ const STARTS: [string, string[]][] = [
   ...LIVE.map((id, at): [string, string[]] => [`rule ${id}`, [...keys('2'), ...down(at)]]),
   ['a retired rule', keys('2 t t t t')],
   ['a rule with two marks', keys('2 space j space')],
-  ['every inbox item marked', keys('1 space shift+end k')],
+  ['every suggestion marked', keys('1 space shift+end k')],
   ['every live rule marked', keys('2 space shift+end k')],
   ['a retired rule marked', keys('2 t t t t space')],
 ]
@@ -74,7 +74,7 @@ describe('the actions menu', () => {
     ['duplicate', keys('1 j'), ['Merge', 'Keep separate', 'Mark', 'Ask Claude', 'Reload', 'Help']],
     ['pending', keys('1 j j'), ['New rule', 'Ignore', 'Mark', 'Ask Claude', 'Reload', 'Help']],
     ['stale', keys('1 j j j'), ['Accept', 'Retire', 'Mark', 'Ask Claude', 'Reload', 'Help']],
-    ['a marked inbox item', keys('1 j space'), ['Keep separate 1 marked', 'Ask Claude 1 marked', 'Clear marks', 'Reload', 'Help']],
+    ['a marked suggestion', keys('1 j space'), ['Keep separate 1 marked', 'Ask Claude 1 marked', 'Clear marks', 'Reload', 'Help']],
     [
       'a candidate rule',
       keys('2'),
@@ -122,7 +122,7 @@ describe('the actions menu', () => {
     }
   })
 
-  test('an empty inbox offers reload and help', () => {
+  test('an empty list offers reload and help', () => {
     const view = reduceKey(initialView(), EMPTY_INVENTORY, 'enter').view
     expect(view.mode).toBe('menu')
     expect(menuItems(view, EMPTY_INVENTORY).items.map(item => item.label)).toEqual(['Reload', 'Help'])
@@ -135,8 +135,8 @@ describe('the actions menu', () => {
     { name: 'the second Keep row keeps the second rule', keys: keys('1 enter j enter'), mode: 'browse', op: { type: 'resolve', id: 'r-conf2' } },
     { name: 'Merge opens the merge form', keys: keys('1 j enter enter'), mode: 'mergeRetain' },
     { name: 'Ask Claude asks', keys: keys('1 j enter j j j enter'), mode: 'browse', op: { type: 'ask', keys: ['duplicate:1'] } },
-    { name: 'Mark marks', keys: keys('1 j enter j j enter'), mode: 'browse', check: view => expect(view.marks.inbox).toEqual(['duplicate:1']) },
-    { name: 'Clear marks clears them', keys: keys('1 j space enter j j enter'), mode: 'browse', check: view => expect(view.marks.inbox).toEqual([]) },
+    { name: 'Mark marks', keys: keys('1 j enter j j enter'), mode: 'browse', check: view => expect(view.marks.suggestions).toEqual(['duplicate:1']) },
+    { name: 'Clear marks clears them', keys: keys('1 j space enter j j enter'), mode: 'browse', check: view => expect(view.marks.suggestions).toEqual([]) },
     { name: 'the cursor stops at the last row', keys: [...keys('1 j enter'), ...down(20)], mode: 'menu', check: view => expect(view.menuCursor).toBe(5) },
     { name: 'end then up', keys: keys('1 j enter end up'), mode: 'menu', check: view => expect(view.menuCursor).toBe(4) },
     {
@@ -151,7 +151,7 @@ describe('the actions menu', () => {
     { name: 'a shortcut runs with the menu open and closes it', keys: keys('2 enter a'), mode: 'browse', op: { type: 'accept', id: 'r-cand' } },
     { name: 'a shortcut that opens a form', keys: keys('2 enter e'), mode: 'editDirective' },
     { name: 'a key that is no shortcut does nothing', keys: keys('2 enter w'), mode: 'menu' },
-    { name: 'left closes it and goes to the Inbox', keys: keys('2 enter left'), mode: 'browse', check: view => expect(view.tab).toBe('inbox') },
+    { name: 'left closes it and goes to Suggestions', keys: keys('2 enter left'), mode: 'browse', check: view => expect(view.tab).toBe('suggestions') },
     { name: 'l closes it and goes to the Rules tab', keys: keys('1 enter l'), mode: 'browse', check: view => expect(view.tab).toBe('rules') },
     { name: 'Help opens help', keys: [...keys('1 enter'), ...down(6), 'enter'], mode: 'help' },
     { name: 'Reload reloads', keys: keys('1 j enter end k enter'), mode: 'browse', op: { type: 'reload' } },
@@ -210,9 +210,9 @@ describe('arrows and h, l', () => {
     ['l goes to the Rules tab', keys('l'), 'rules'],
     ['right goes to the Packs tab', keys('2 right'), 'packs'],
     ['right on the Packs tab stays', keys('3 right'), 'packs'],
-    ['left goes to the Inbox', keys('2 left'), 'inbox'],
-    ['h goes to the Inbox', keys('2 h'), 'inbox'],
-    ['left on the Inbox stays', keys('left'), 'inbox'],
+    ['left goes to Suggestions', keys('2 left'), 'suggestions'],
+    ['h goes to Suggestions', keys('2 h'), 'suggestions'],
+    ['left on Suggestions stays', keys('left'), 'suggestions'],
   ]
   for (const [name, sequence, tab] of cases) {
     test(name, () => {

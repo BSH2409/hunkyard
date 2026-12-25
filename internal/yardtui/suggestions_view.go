@@ -9,7 +9,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
 
-// An inbox row is "KIND  scope  subject": the kind column fits DUPLICATE
+// A suggestion row is "KIND  scope  subject": the kind column fits DUPLICATE
 // and STALE 999d, the scope column a repository name and its "+N".
 const (
 	kindWidth  = 10
@@ -20,7 +20,7 @@ var kindLabels = map[string]string{"conflict": "CONFLICT", "duplicate": "DUPLICA
 
 var kindAttrs = map[string]string{"conflict": ansiRed, "duplicate": ansiYellow, "observation": ansiCyan, "stale_candidate": ansiDim}
 
-// summaryGroups orders the header's inbox breakdown; a counted noun takes
+// summaryGroups orders the breakdown of the suggestions; a counted noun takes
 // an "s" when there are several.
 var summaryGroups = []struct {
 	kind, noun string
@@ -32,17 +32,12 @@ var summaryGroups = []struct {
 	{"stale_candidate", "stale", false},
 }
 
-// inboxSummary is "2 conflicts · 1 pending · 71 stale", without the kinds
-// the inbox has none of.
-func (m Model) inboxSummary() string {
+// suggestionSummary is "2 conflicts · 1 pending · 71 stale", without the
+// kinds there are none of.
+func (m Model) suggestionSummary() string {
 	parts := []string{}
 	for _, group := range summaryGroups {
-		count := 0
-		for _, suggestion := range m.inventory.Suggestions {
-			if suggestion.Kind == group.kind {
-				count++
-			}
-		}
+		count := m.suggestionCount(group.kind)
 		switch {
 		case count == 0:
 		case group.counted:
@@ -54,21 +49,31 @@ func (m Model) inboxSummary() string {
 	return strings.Join(parts, " · ")
 }
 
-func (m Model) inboxRow(suggestion preferences.Suggestion) line {
+func (m Model) suggestionCount(kind string) int {
+	count := 0
+	for _, suggestion := range m.inventory.Suggestions {
+		if suggestion.Kind == kind {
+			count++
+		}
+	}
+	return count
+}
+
+func (m Model) suggestionRow(suggestion preferences.Suggestion) line {
 	kind := cmp.Or(kindLabels[suggestion.Kind], strings.ToUpper(suggestion.Kind))
 	if suggestion.Kind == "stale_candidate" {
 		kind += " " + strconv.Itoa(suggestion.AgeDays) + "d"
 	}
-	scopes, subject := m.inboxScopesAndSubject(suggestion)
+	scopes, subject := m.suggestionScopesAndSubject(suggestion)
 	return line{
 		{text: kind, attr: kindAttrs[suggestion.Kind]},
 		{text: strings.Repeat(" ", max(1, kindWidth+1-textWidth(kind))) + padRight(scopeCell(scopes), scopeWidth) + " " + subject},
 	}
 }
 
-// inboxScopesAndSubject is the scopes an item touches, in member order, and
+// suggestionScopesAndSubject is the scopes an item touches, in member order, and
 // what it is about: the first rule's directive or the observation's excerpt.
-func (m Model) inboxScopesAndSubject(suggestion preferences.Suggestion) ([]string, string) {
+func (m Model) suggestionScopesAndSubject(suggestion preferences.Suggestion) ([]string, string) {
 	if suggestion.Kind == "observation" {
 		observation := m.observation(suggestion.ObservationID)
 		scope := "global"

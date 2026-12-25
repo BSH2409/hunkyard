@@ -169,8 +169,8 @@ describe('reduceKey', () => {
     { name: 'A does nothing on the Rules tab', keys: keys('2 A'), op: null, message: 'does nothing' },
     { name: 'P asks Claude to polish every scope', keys: keys('2 P'), op: { type: 'polish', scope: '' } },
     { name: 'P polishes the scope the filter shows', keys: keys('2 o o P'), op: { type: 'polish', scope: REPO_A } },
-    { name: 'P does nothing in the inbox', keys: keys('1 P'), op: null, message: 'does nothing' },
-    { name: 'A on an empty inbox', inventory: EMPTY_INVENTORY, keys: keys('A'), op: null, message: 'empty' },
+    { name: 'P does nothing in the suggestions', keys: keys('1 P'), op: null, message: 'does nothing' },
+    { name: 'A on an empty list', inventory: EMPTY_INVENTORY, keys: keys('A'), op: null, message: 'no suggestions' },
     { name: 'a key that does not fit the item', keys: keys('1 a'), message: 'does nothing' },
     { name: 'reload', keys: keys('r'), op: { type: 'reload' } },
     { name: 'r types inside the editor', keys: keys('2 e r'), op: null, mode: 'editDirective', draft: 'Directive of r-candr' },
@@ -288,15 +288,15 @@ describe('reconcile', () => {
   test('an empty inventory puts every cursor at zero', () => {
     const { view } = press(fixture(), keys('1 end 2 end'))
     const after = reconcile(view, EMPTY_INVENTORY)
-    expect(after.inboxCursor).toBe(0)
+    expect(after.suggestionCursor).toBe(0)
     expect(after.ruleCursor).toBe(0)
     expect(after.member).toBe(0)
   })
 
-  test('the inbox cursor is clamped to the suggestions left', () => {
+  test('the suggestions cursor is clamped to the suggestions left', () => {
     const inventory = fixture()
     const { view } = press(inventory, keys('1 end'))
-    expect(reconcile(view, { ...inventory, suggestions: inventory.suggestions.slice(0, 1) }).inboxCursor).toBe(0)
+    expect(reconcile(view, { ...inventory, suggestions: inventory.suggestions.slice(0, 1) }).suggestionCursor).toBe(0)
   })
 })
 
@@ -306,7 +306,7 @@ describe('linesOf', () => {
     [60, 30],
   ]
   const views: [string, string[]][] = [
-    ['inbox', []],
+    ['suggestions', []],
     ['rules', keys('2')],
     ['a rule form', keys('2 s')],
     ['a merge confirmation', keys('2 space j space m enter enter enter')],
@@ -322,7 +322,7 @@ describe('linesOf', () => {
         for (const line of lines) {
           expect([...line.text].length).toBeLessThanOrEqual(columns)
         }
-        expect(lines[0]?.text).toContain('Inbox')
+        expect(lines[0]?.text).toContain('Suggestions')
         expect(lines[0]?.text).toContain('Rules')
       })
     }
@@ -337,13 +337,13 @@ describe('linesOf', () => {
 
     test(`an empty inventory at ${columns}x${rows}`, () => {
       const text = linesOf(initialView(), EMPTY_INVENTORY, columns, rows).map(line => line.text).join('\n')
-      expect(text).toContain('Inbox clear.')
+      expect(text).toContain('No suggestions.')
     })
   }
 
   test('the header counts live rules and the suggestions', () => {
     const header = linesOf(initialView(), fixture(), 60, 30)[0]?.text ?? ''
-    expect(header).toContain('Inbox 4')
+    expect(header).toContain('Suggestions 4')
     expect(header).toContain('Rules 9')
   })
 
@@ -360,7 +360,7 @@ describe('linesOf', () => {
     expect(text).toContain('[x] communication')
   })
 
-  test('inbox keys include asking Claude', () => {
+  test('suggestions keys include asking Claude', () => {
     const text = linesOf(press(fixture(), keys('1 j')).view, fixture(), 60, 30).map(line => line.text).join('\n')
     expect(text).toContain('m merge')
     expect(text).toContain('d keep separate')

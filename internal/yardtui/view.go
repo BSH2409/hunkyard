@@ -104,19 +104,42 @@ func (m Model) body(l layout, width int, list []line) []line {
 	return body
 }
 
-// header is the tabs and, right-aligned, the inbox breakdown or the Rules
-// filters; an inbox summary that does not fit is left out whole.
-func (m Model) header(width int) line {
-	inbox, rules, packs := tabLabel("Inbox", len(m.inventory.Suggestions), m.tab == tabInbox), tabLabel("Rules", m.liveRuleCount(), m.tab == tabRules), tabLabel("Packs", len(m.inventory.Packs), m.tab == tabPacks)
-	if m.form.kind == "" {
-		inbox.click, rules.click, packs.click = click{kind: clickKey, key: "1"}, click{kind: clickKey, key: "2"}, click{kind: clickKey, key: "3"}
+type headerTab struct{ key, name string }
+
+// headerTabs is each tab's name and the key that opens it, by tab.
+var headerTabs = [tabCount]headerTab{tabToday: {"0", "Today"}, tabSuggestions: {"1", "Suggestions"}, tabRules: {"2", "Rules"}, tabPacks: {"3", "Packs"}}
+
+// tabsLine is the title and the tabs; the title gives way when the tabs
+// need its room.
+func (m Model) tabsLine(width int) line {
+	counts := map[tab]string{tabSuggestions: strconv.Itoa(len(m.inventory.Suggestions)), tabRules: strconv.Itoa(m.liveRuleCount()), tabPacks: strconv.Itoa(len(m.inventory.Packs))}
+	tabs := line{}
+	for i, t := range headerTabs {
+		label := span{text: " " + strings.TrimSpace(t.name+" "+counts[tab(i)]) + " "}
+		if tab(i) == m.tab {
+			label.attr = ansiBold + ansiReverse
+		}
+		if m.form.kind == "" {
+			label.click = click{kind: clickKey, key: t.key}
+		}
+		tabs = append(tabs, span{text: " "}, label)
 	}
-	header := line{{text: " Preference Yard  "}, inbox, {text: " "}, rules, {text: " "}, packs}
-	summary := line{{text: m.inboxSummary(), attr: ansiDim}}
+	title := span{text: " Hunkyard "}
+	if textWidth(title.text)+lineWidth(tabs) > width {
+		return tabs
+	}
+	return append(line{title}, tabs...)
+}
+
+// header is the tabs and, right-aligned, the suggestions' breakdown or the
+// Rules filters; a breakdown that does not fit is left out whole.
+func (m Model) header(width int) line {
+	header := m.tabsLine(width)
+	summary := line{{text: m.suggestionSummary(), attr: ansiDim}}
 	switch m.tab {
 	case tabRules:
 		summary = m.filterSummary(width - lineWidth(header) - 4)
-	case tabPacks:
+	case tabToday, tabPacks:
 		summary = nil
 	}
 	gap := width - lineWidth(header) - lineWidth(summary) - 1
@@ -131,7 +154,8 @@ func (m Model) header(width int) line {
 // the list, the pack and layer only when set, the search only when there is
 // one. A filter off its default is bold, the rest dim, and a click on a
 // filter presses its key. Short of room it drops whole parts: the count,
-// then surface, layer, pack, status, scope and the search.
+// then the filters at their default, then surface, layer, pack, status,
+// scope and the search.
 func (m Model) filterSummary(room int) line {
 	visible, total := len(m.visibleRules()), m.filterableRuleCount()
 	parts := []span{
@@ -168,7 +192,13 @@ func (m Model) filterSummary(room int) line {
 		}
 		return summary
 	}
-	for _, drop := range []int{0, 3, 6, 5, 1, 2, 4} {
+	dropOrder := []int{0, 3, 6, 5, 1, 2, 4}
+	atDefault := func(i int) bool { return parts[i].attr == ansiDim }
+	dropOrder = slices.Concat(
+		slices.DeleteFunc(slices.Clone(dropOrder), func(i int) bool { return !atDefault(i) }),
+		slices.DeleteFunc(slices.Clone(dropOrder), atDefault),
+	)
+	for _, drop := range dropOrder {
 		if lineWidth(joined()) <= room {
 			break
 		}
@@ -203,19 +233,11 @@ func (m Model) liveRuleCount() int {
 func (m Model) filterableRuleCount() int {
 	count := 0
 	for _, rule := range m.inventory.Rules {
-		if isLive(rule) || statusFilters[m.statusFilter].matches(rule) {
+		if isLive(rule) || statusFilters[m.statusFilter].matches(m, rule) {
 			count++
 		}
 	}
 	return count
-}
-
-func tabLabel(name string, count int, active bool) span {
-	label := span{text: " " + name + " " + strconv.Itoa(count) + " "}
-	if active {
-		label.attr = ansiBold + ansiReverse
-	}
-	return label
 }
 
 // activeFilters names each filter not at its default, as "scope milo".
@@ -269,11 +291,13 @@ type listEntry struct {
 // counting them, also when the scope filter shows one scope.
 func (m Model) listEntries(width int) (entries []listEntry, cursor int, empty []line) {
 	switch m.tab {
-	case tabInbox:
+	case tabToday:
+		return m.todayEntries(width)
+	case tabSuggestions:
 		for i, suggestion := range m.inventory.Suggestions {
-			entries = append(entries, listEntry{m.inboxRow(suggestion), i})
+			entries = append(entries, listEntry{m.suggestionRow(suggestion), i})
 		}
-		return entries, m.inboxCursor, []line{plain(" Inbox clear."), dim(" 2 browses the rules.")}
+		return entries, m.suggestionCursor, []line{plain(" No suggestions."), dim(" 2 browses the rules.")}
 	case tabPacks:
 		for i, pack := range m.inventory.Packs {
 			entries = append(entries, listEntry{packRow(pack), i})
@@ -311,8 +335,7 @@ func groupHeader(rules []preferences.InventoryRule, width int) line {
 	for count < len(rules) && scopeOf(rules[count]) == scopeOf(rules[0]) {
 		count++
 	}
-	label := "── " + scopeName(scopeOf(rules[0])) + " · " + strconv.Itoa(count) + " "
-	return dim(label + strings.Repeat("─", max(0, width-textWidth(label))))
+	return headingLine(scopeName(scopeOf(rules[0]))+" · "+strconv.Itoa(count), width)
 }
 
 // filteredOut says which filters hide every rule and how to change them, on
@@ -402,7 +425,7 @@ func (m Model) listArea(entries []listEntry, cursor int, empty []line, width, ro
 		switch {
 		case m.form.kind != "":
 			target, markTarget = click{}, click{}
-		case m.tab == tabPacks:
+		case m.tab == tabPacks || m.tab == tabToday:
 			markTarget = target
 		}
 		row := pad(slices.Concat(clickable(line{cursorCell}, target), clickable(line{marker}, markTarget), clickable(entry.ln, target)), width)
@@ -436,9 +459,11 @@ func (m Model) areaLines(width, rows int) []line {
 	return m.detailLines(width)
 }
 
-// detailLines is the selected rule's or inbox item's detail.
+// detailLines is the selected row's detail.
 func (m Model) detailLines(width int) []line {
 	switch m.tab {
+	case tabToday:
+		return m.todayDetail(width)
 	case tabRules:
 		if rule, ok := m.selectedRule(); ok {
 			return ruleDetail(rule, width)

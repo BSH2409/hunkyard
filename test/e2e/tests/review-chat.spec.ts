@@ -104,6 +104,28 @@ test('conversation sends through the existing review publication flow', async ({
   await page.locator('#publishReviewCancel').click();
 });
 
+test('pressing Enter twice sends a message once', async ({ page, request }) => {
+  await loadPage(page);
+  await page.getByRole('button', { name: /Open review conversation/ }).click();
+  const composer = page.locator('.review-chat-composer textarea');
+  await composer.fill('Only once.');
+  const sent = page.waitForResponse((r) => r.url().endsWith('/api/finish') && r.request().method() === 'POST');
+  // A second send would pass its trust check only after the first was sent.
+  let checks = 0;
+  await page.route('**/api/config', async (route) => {
+    if (++checks > 1) await sent;
+    await route.continue();
+  });
+  await composer.evaluate((textarea) => {
+    for (let i = 0; i < 2; i++) textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  });
+  await sent;
+  await expect(composer).toHaveValue('');
+  await expect(page.locator('#reviewConversation').getByText('Only once.', { exact: true })).toHaveCount(1);
+  expect(checks).toBe(1);
+  expect((await request.get('/api/comments').then((r) => r.json())).map((c: { body: string }) => c.body)).toEqual(['Only once.']);
+});
+
 test('resizing from the upper-left keeps the room anchored on the right', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await loadPage(page);

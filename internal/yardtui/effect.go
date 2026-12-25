@@ -1,5 +1,6 @@
 // Package yardtui is the full-screen terminal UI behind
-// `hunkyard preferences yard`.
+// `hunkyard yard`
+// and `hunkyard preferences yard`.
 package yardtui
 
 import (
@@ -15,7 +16,7 @@ import (
 // Curator is the part of *preferences.Store the Yard changes rules through.
 type Curator interface {
 	Inventory(cwd string) (preferences.Inventory, error)
-	// Advise asks the model CLI for a decision on one inbox suggestion and
+	// Advise asks the model CLI for a decision on one suggestion and
 	// reports its notes to progress as they arrive; it changes no rule.
 	Advise(ctx context.Context, suggestionKey string, progress func(preferences.AdviceEvent)) (preferences.Advice, error)
 	// Polish asks the model CLI to review the live personal rules of scope
@@ -102,6 +103,8 @@ const (
 	// Start automatic maintenance, or auto polish, in the background now.
 	effectMaintainNow EffectKind = "maintain now"
 	effectPolishNow   EffectKind = "polish now"
+	// The loop opens Review in the browser, resuming it when it is paused.
+	effectOpenReview EffectKind = "open review"
 )
 
 // Effect is a decision the model made; the fields its Kind needs are set.
@@ -119,6 +122,7 @@ type Effect struct {
 	SuggestionKey string
 	Adviser       preferences.Adviser
 	AdviserFor    config.AdviserUse
+	Review        Review
 }
 
 type curation struct {
@@ -179,6 +183,7 @@ var curations = map[EffectKind]curation{
 		return ignoringReport(c.SetPackEnabled(e.Pack, false))
 	}},
 	effectChooseAdviser: {},
+	effectOpenReview:    {},
 	effectMaintainNow: {"Maintenance started in the background.", func(c Curator, _ Effect) error {
 		return c.RunNow(preferences.JobMaintenance)
 	}},
