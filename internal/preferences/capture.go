@@ -12,6 +12,12 @@ import (
 	"time"
 )
 
+// Each hook reads the rules while it holds the inbox (about 30 ms), so hooks of sessions started together queue for it. The wait is bounded because maintenance takes the same lock and a prompt must not hang on it.
+const (
+	hookInboxWait  = 200 * time.Millisecond
+	hookInboxRetry = 10 * time.Millisecond
+)
+
 type CaptureInput struct {
 	Feedback, Directive, Scope              string
 	Surfaces                                []string
@@ -200,7 +206,12 @@ func (s *Store) capture(input CaptureInput, nonblocking bool) (result CaptureRes
 		return result, err
 	}
 	if !input.Explicit {
+		deadline := time.Now().Add(hookInboxWait)
 		_, result, err = s.appendObservation(entry, nonblocking)
+		for nonblocking && lockBusy(err) && time.Now().Before(deadline) {
+			time.Sleep(hookInboxRetry)
+			_, result, err = s.appendObservation(entry, nonblocking)
+		}
 		return result, err
 	}
 	err = s.withGenerationLock(func() error {
