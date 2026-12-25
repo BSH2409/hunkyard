@@ -15,6 +15,7 @@
 - A review with no changes left says so, on load as well as after a refresh.
 - In live reviews, Expand all and Collapse all match what the button does, and the button hides when there are no pins.
 - The comment count on the collapsed live panel is no longer cut off.
+- The theme preview shows the buttons and badges the review page uses.
 
 ## v2.2.7 — 2026-12-23
 
