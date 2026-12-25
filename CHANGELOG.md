@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A plan, or any other file outside the repository, can be submitted when its review was opened from inside a Git repository. Submit failed with "cannot capture review".
+
 ## v2.2.7 — 2026-12-23
 
 ### Reviews opened over a network address
