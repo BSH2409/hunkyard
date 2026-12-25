@@ -2114,10 +2114,12 @@ func (s *Session) EnsureFileEntry(path string) bool {
 		Comments: []Comment{},
 	}
 
-	// Generate diff hunks
-	if status == "added" || status == "untracked" {
+	switch {
+	case fe.FileType == "binary":
+		// Its bytes have no lines to count.
+	case status == "added" || status == "untracked":
 		fe.DiffHunks = vcs.FileDiffUnifiedNewFile(fe.Content)
-	} else if status != "deleted" && v != nil {
+	case status != "deleted" && v != nil:
 		if hunks, err := v.FileDiffUnified(path, baseRef, repoRoot, false); err == nil {
 			fe.DiffHunks = hunks
 		}
@@ -2509,6 +2511,8 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 			}
 		}
 		switch {
+		case fe.FileType == "binary":
+			// Its bytes have no lines to count.
 		case batched != nil:
 			fe.DiffHunks = batched[fc.Path]
 		case fc.Status != "added" && fc.Status != "untracked":

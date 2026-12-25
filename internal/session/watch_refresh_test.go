@@ -154,6 +154,57 @@ func TestRefreshDiffs_RefreshesDeletedAndSkipsLazyFiles(t *testing.T) {
 	}
 }
 
+// The review page shows an image diff; line counts of its bytes mean nothing.
+func TestAddedImageHasNoHunks(t *testing.T) {
+	const image = "\x89PNG\n\x00\n"
+	tests := []struct {
+		name string
+		load func(t *testing.T, dir string) *Session
+	}{
+		{"after a round", func(t *testing.T, _ string) *Session {
+			s := newWatchSession(t, &fakeWatchVCS{currentBranch: "feature", defaultBranch: "main"})
+			s.Files = []*FileEntry{{Path: "logo.png", Status: "added", FileType: "binary", Content: image}}
+			s.RefreshDiffs()
+			return s
+		}},
+		{"after changing the base", func(t *testing.T, dir string) *Session {
+			s := &Session{Mode: "git", RepoRoot: dir, VCS: &vcs.GitVCS{}, subscribers: map[chan SSEEvent]struct{}{}}
+			if err := s.ChangeBaseBranch("production"); err != nil {
+				t.Fatal(err)
+			}
+			return s
+		}},
+		{"when a comment adds the file", func(t *testing.T, dir string) *Session {
+			s := &Session{Mode: "git", RepoRoot: dir, BaseRef: "production", VCS: &vcs.GitVCS{}, subscribers: map[chan SSEEvent]struct{}{}}
+			if !s.EnsureFileEntry("logo.png") {
+				t.Fatal("logo.png was not added")
+			}
+			return s
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := initTestRepo(t)
+			t.Chdir(dir)
+			gitT(t, dir, "branch", "production")
+			gitT(t, dir, "checkout", "-b", "feature")
+			writeFile(t, filepath.Join(dir, "logo.png"), image)
+			gitT(t, dir, "add", "logo.png")
+			gitT(t, dir, "commit", "-m", "Add a logo")
+
+			s := tc.load(t, dir)
+
+			f := s.FileByPathForTest("logo.png")
+			if f == nil {
+				t.Fatal("logo.png is not in the review")
+			}
+			if f.DiffHunks != nil {
+				t.Fatalf("logo.png has hunks %v, want none", f.DiffHunks)
+			}
+		})
+	}
+}
+
 // TestRefreshFileList_RenameCarriesComments verifies that when the VCS reports
 // a rename (new path with OldPath pointing at the previous file), comments
 // stored on the old path are migrated to the new FileEntry instead of being

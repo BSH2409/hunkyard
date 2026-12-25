@@ -9,6 +9,7 @@
 - On phones and touch screens, the review list scrolls to the end of its last file.
 - The chat button hides while you write a comment instead of covering its buttons, and the chat stays below the header when the agent has a question.
 - Since last review counts only the lines it shows, and a file without changes says so.
+- Images and other binary files no longer get line counts after a round or a change of base.
 
 ## v2.2.7 — 2026-12-23
 
