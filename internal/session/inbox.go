@@ -76,7 +76,6 @@ func ListInbox(ctx context.Context) ([]InboxEntry, error) {
 	running := map[string]bool{}
 	var wg sync.WaitGroup
 	limit := make(chan struct{}, 8)
-	client := &http.Client{Timeout: inboxProbeTimeout}
 	for i, entry := range sessions {
 		running[keys[i]] = true
 		label := entry.Branch
@@ -92,7 +91,7 @@ func ListInbox(ctx context.Context) ([]InboxEntry, error) {
 			defer wg.Done()
 			limit <- struct{}{}
 			defer func() { <-limit }()
-			state, err := probeInboxState(ctx, client, conn)
+			state, err := probeInboxState(ctx, conn)
 			if err != nil {
 				e.State = "unreachable"
 				return
@@ -158,22 +157,39 @@ func pausedInboxEntries(running map[string]bool) ([]InboxEntry, error) {
 	return out, nil
 }
 
-func probeInboxState(ctx context.Context, client *http.Client, base string) (InboxState, error) {
-	var state InboxState
+// probeInboxState asks the review at base for its state. One still loading
+// has until inboxProbeTimeout to finish.
+func probeInboxState(ctx context.Context, base string) (InboxState, error) {
+	ctx, cancel := context.WithTimeout(ctx, inboxProbeTimeout)
+	defer cancel()
+	for {
+		state, status, err := requestInboxState(ctx, base)
+		if status != http.StatusServiceUnavailable {
+			return state, err
+		}
+		select {
+		case <-ctx.Done():
+			return state, err
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
+func requestInboxState(ctx context.Context, base string) (state InboxState, status int, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/inbox/state", nil)
 	if err != nil {
-		return state, err
+		return state, 0, err
 	}
-	resp, err := client.Do(req)
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return state, err
+		return state, 0, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return state, fmt.Errorf("inbox state: %s", resp.Status)
+		return state, resp.StatusCode, fmt.Errorf("inbox state: %s", resp.Status)
 	}
 	err = json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&state)
-	return state, err
+	return state, resp.StatusCode, err
 }
 
 // reviewPageURL is the page entry's review opens on: live and preview
@@ -194,8 +210,9 @@ func repositoryName(cwd string) string {
 }
 
 // ResumePausedReview restarts a paused review's daemon (on its recorded
-// port when free) and returns the review's URL.
-func ResumePausedReview(key string) (string, error) {
+// port when free, with overrides added to its flags) and returns the
+// review's URL.
+func ResumePausedReview(key string, overrides ...string) (string, error) {
 	if !daemon.ValidSessionKey(key) {
 		return "", fmt.Errorf("invalid review id")
 	}
@@ -210,7 +227,7 @@ func ResumePausedReview(key string) (string, error) {
 	if i < 0 {
 		return "", fmt.Errorf("review %s is not paused", key)
 	}
-	entry, err := reconnectDeadSession(paused[i].Key, daemon.SessionEntry{}, true)
+	entry, err := reconnectDeadSession(paused[i].Key, daemon.SessionEntry{}, true, overrides...)
 	if err != nil {
 		return "", err
 	}

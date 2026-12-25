@@ -135,6 +135,22 @@ func TestPausedReviewOutsideTheReviewsFolderIsListed(t *testing.T) {
 	}
 }
 
+func TestInboxWaitsForAReviewThatIsStarting(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if requests++; requests < 3 {
+			http.Error(w, "session is loading", http.StatusServiceUnavailable)
+			return
+		}
+		fmt.Fprint(w, `{"round":2}`)
+	}))
+	defer server.Close()
+	state, err := probeInboxState(context.Background(), server.URL)
+	if err != nil || state.Round != 2 {
+		t.Fatalf("state = %+v, %v; want the state once the review has loaded", state, err)
+	}
+}
+
 func TestInboxLinksToThePageOfTheReview(t *testing.T) {
 	for _, tc := range []struct {
 		name string
