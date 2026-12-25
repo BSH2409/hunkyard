@@ -296,5 +296,9 @@ func resolveMarked(m Model, keys []string) (Model, *Effect) {
 // mergeMarked is m on marked rules: the merge form over the marked rules it
 // can merge.
 func mergeMarked(m Model, ids []string) (Model, *Effect) {
+	if marked := len(m.marks()); len(ids) == 1 && marked > 1 {
+		m.message = fmt.Sprintf(mergeFitsOneMarked, marked)
+		return m, nil
+	}
 	return m.startMarkedMerge(ids), nil
 }

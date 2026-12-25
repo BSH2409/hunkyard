@@ -20,6 +20,7 @@
 - A pin that cannot be saved says that the draft is kept instead of showing a raw error.
 - The Since last review toggle goes back to All when the full diff is shown instead.
 - On a phone, a wide table in a round diff scrolls without moving the text around it.
+- Merging marked rules in the Yard says when pack or retired rules are the ones left out.
 
 ## v2.2.7 — 2026-12-23
 
