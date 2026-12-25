@@ -400,7 +400,7 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 			}
 		})
 	}
-	if authored == "" {
+	if authored == "" || (capture || interrupted) && s.isScriptedPrompt(payload) {
 		health["capture_action"] = "ignored"
 		return
 	}
@@ -438,19 +438,39 @@ func userAuthoredText(prompt string) string {
 	return strings.TrimSpace(prompt)
 }
 
+// isScriptedPrompt reports whether a program or another agent wrote the
+// prompt: claude -p and the Agent SDK, codex exec, or a Codex subagent's
+// parent. Codex keeps no transcript only for codex exec --ephemeral. A prompt
+// whose origin the host does not show counts as typed.
+func (s *Store) isScriptedPrompt(payload map[string]any) bool {
+	if s.hostKind == "claude" {
+		return strings.HasPrefix(os.Getenv("CLAUDE_CODE_ENTRYPOINT"), "sdk-")
+	}
+	if transcript, sent := payload["transcript_path"]; sent && transcript == nil {
+		return s.hostKind == "codex"
+	}
+	file, header := s.openTranscript(payload)
+	if file == nil {
+		return false
+	}
+	file.Close()
+	source := record(header["payload"])["source"]
+	return source == "exec" || record(source)["subagent"] != nil
+}
+
 var harnessMessage = regexp.MustCompile(`^(?:<environment_context>|<user_instructions>|<local-command-|<command-name>|<system-reminder>|# AGENTS\.md instructions)`)
 
-// transcriptTail reads the last 256 KiB of the host transcript named in the
-// payload, only when it is a regular file the user owns, inside a known host
-// directory, and recorded for the same session.
+// openTranscript opens the host transcript named in the payload and decodes
+// its first entry, only when it is a regular file the user owns, inside a
+// known host directory, and recorded for the same session.
 //
 //nolint:gocyclo // Transcript confinement and advisory failure handling share one bounded input boundary.
-func (s *Store) transcriptTail(payload map[string]any) []byte {
+func (s *Store) openTranscript(payload map[string]any) (*os.File, map[string]any) {
 	name := textField(payload["transcript_path"])
 	cwd := textField(payload["cwd"])
 	session := textField(payload["session_id"])
 	if !filepath.IsAbs(name) || filepath.Ext(name) != ".jsonl" || filepath.Clean(name) != name {
-		return nil
+		return nil, nil
 	}
 	roots := []string{s.config.Root, filepath.Join(cwd, ".codex"), filepath.Join(cwd, ".claude")}
 	if codex, err := hostHome("CODEX_HOME", ".codex"); err == nil {
@@ -468,24 +488,24 @@ func (s *Store) transcriptTail(payload map[string]any) []byte {
 		}
 	}
 	if !allowed {
-		return nil
+		return nil, nil
 	}
 	resolved, err := filepath.EvalSymlinks(name)
 	if err != nil || resolved != name {
-		return nil
+		return nil, nil
 	}
 	info, err := os.Lstat(name)
 	if err != nil || !info.Mode().IsRegular() || !ownedFile(info) {
-		return nil
+		return nil, nil
 	}
 	file, err := os.Open(name)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	defer file.Close()
 	opened, err := file.Stat()
 	if err != nil || !os.SameFile(info, opened) {
-		return nil
+		file.Close()
+		return nil, nil
 	}
 	first, _ := bufio.NewReaderSize(file, 256*1024).ReadSlice('\n')
 	var header map[string]any
@@ -495,10 +515,25 @@ func (s *Store) transcriptTail(payload map[string]any) []byte {
 			recorded = textField(record(header["payload"])["id"])
 		}
 		if recorded != "" && recorded != session {
-			return nil
+			file.Close()
+			return nil, nil
 		}
 	}
-	offset := max(opened.Size()-256*1024, 0)
+	return file, header
+}
+
+// transcriptTail reads the last 256 KiB of the transcript.
+func (s *Store) transcriptTail(payload map[string]any) []byte {
+	file, _ := s.openTranscript(payload)
+	if file == nil {
+		return nil
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return nil
+	}
+	offset := max(info.Size()-256*1024, 0)
 	if _, err := file.Seek(offset, io.SeekStart); err != nil {
 		return nil
 	}
