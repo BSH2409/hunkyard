@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -122,32 +121,21 @@ func ListInbox(ctx context.Context) ([]InboxEntry, error) {
 	return entries, nil
 }
 
-// pausedInboxEntries lists review folders with a paused marker that no
-// daemon serves. The marker records the directory and arguments, so a review
-// with no comments (and no review.json) is listed too.
+// pausedInboxEntries lists the paused reviews no daemon serves. The marker
+// records the directory and arguments, so a review with no comments (and no
+// review.json) is listed too.
 func pausedInboxEntries(running map[string]bool) ([]InboxEntry, error) {
-	dir, err := daemon.ReviewsDir()
+	keys, err := pausedReviewKeys()
 	if err != nil {
-		return nil, err
-	}
-	folders, err := readReviewsDir(dir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
 		return nil, err
 	}
 	var out []InboxEntry
-	for _, f := range folders {
-		key := f.Name()
-		if !f.IsDir() || !daemon.ValidSessionKey(key) || running[key] {
+	for _, key := range keys {
+		folder, paused := PausedReviewDir(key)
+		if !paused || running[key] {
 			continue
 		}
-		folder := filepath.Join(dir, key)
-		marker, paused := ReadPausedMarker(folder)
-		if !paused {
-			continue
-		}
+		marker, _ := ReadPausedMarker(folder)
 		e := InboxEntry{Key: key, State: "paused", Cwd: marker.CWD, Args: marker.CliArgs, LastActivity: marker.PausedAt.UTC().Format(time.RFC3339)}
 		if review, ok := readResumableReview(folder, key); ok {
 			e.Branch, e.Unresolved, e.Label = review.branch, review.unresolved, review.label()

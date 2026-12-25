@@ -113,3 +113,24 @@ func TestListInboxPausedReviewWithoutComments(t *testing.T) {
 		t.Fatalf("entry = %+v", e)
 	}
 }
+
+func TestPausedReviewOutsideTheReviewsFolderIsListed(t *testing.T) {
+	home := t.TempDir()
+	testutil.SetHome(t, home)
+	const key = "dddddddddddd"
+	planDir := filepath.Join(home, ".hunkyard", "plans", "checkout", ".hunkyard")
+	if err := WritePausedMarker(planDir, PausedMarker{PausedAt: time.Now(), CWD: "/work/shop"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordPausedReview(key, planDir); err != nil {
+		t.Fatal(err)
+	}
+
+	entries, err := ListInbox(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Key != key || entries[0].State != "paused" || entries[0].Repository != "shop" {
+		t.Fatalf("entries = %+v, want the paused plan review", entries)
+	}
+}

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Paused reviews of plans, and reviews stored with `--output`, are listed in the inbox and can be resumed from it.
+
 ## v2.2.7 — 2026-12-23
 
 ### Reviews opened over a network address
