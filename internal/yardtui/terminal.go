@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -238,12 +239,17 @@ func loop(c Curator, reviews Reviews, start tab, keys <-chan Key, resized <-chan
 	s.model.autoPolishTip = c.AutoPolishTip()
 	s.readSchedule()
 	s.listOnToday()
+	var shown []string
 	for {
 		// A click hits the frame it was made on: the one drawn at this size.
 		width, height := size()
-		if err := writeFrame(out, s.model.View(width, height)); err != nil {
-			return err
+		lines := s.model.View(width, height)
+		if !s.refreshed || !slices.Equal(lines, shown) {
+			if err := writeFrame(out, lines); err != nil {
+				return err
+			}
 		}
+		shown, s.refreshed = lines, false
 		var effect *Effect
 		var done bool
 		if keys, effect, done = s.next(keys, resized, stop, width, height); done {
@@ -277,8 +283,10 @@ func (s *session) next(keys <-chan Key, resized, stop <-chan struct{}, width, he
 	case result := <-s.call.done():
 		effect = s.finished(result)
 	case apply := <-s.reviews.finished:
+		s.refreshed = true
 		apply(s)
 	case <-s.reviews.due.C:
+		s.refreshed = true
 		s.listOnToday()
 	case key, ok := <-keys:
 		if !ok {
@@ -338,6 +346,9 @@ type session struct {
 	inventory preferences.Inventory
 	call      *adviceCall
 	reviews   *reviewCalls
+	// refreshed is true when only the reviews woke the loop. A frame that
+	// did not change is then not drawn, as drawing clears selected text.
+	refreshed bool
 	logIn     func() error // runs the adviser CLI's login in this terminal; nil when it cannot
 }
 

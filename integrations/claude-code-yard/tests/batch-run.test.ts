@@ -151,7 +151,7 @@ describe('a batch a reload of the module cut short', () => {
     const view = {
       ...initialView(),
       tab: 'rules' as const,
-      marks: { inbox: [], rules: ['rule_cand', 'rule_dup2'], packs: [] },
+      marks: { suggestions: [], rules: ['rule_cand', 'rule_dup2'], packs: [] },
       message: 'Accepting 1 of 2…',
       batch: {
         doing: 'Accepting %d of %d…',
@@ -230,7 +230,7 @@ describe('marks in the pane', () => {
     expect(submitted).toHaveLength(1)
     for (const want of ['duplicate:1', 'stale_candidate:1', 'rule_dup1', 'rule_dup2', 'rule_cand']) expect(submitted[0]).toContain(want)
     expect(submitted[0]).toContain('Do not run hunkyard preferences commands that change rules; I will apply your recommendation in the Yard pane.')
-    expect(toasts).toEqual(['Asked Claude about these 2 inbox items.'])
+    expect(toasts).toEqual(['Asked Claude about these 2 suggestions.'])
     expect(runs).toHaveLength(1)
   })
 })

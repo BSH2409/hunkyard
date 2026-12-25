@@ -231,6 +231,7 @@ func TestEveryTabIsNamedInANarrowTerminal(t *testing.T) {
 type listedReviews struct {
 	mu      sync.Mutex
 	reviews []Review
+	lists   int
 	opened  []string
 	url     string
 	openErr error
@@ -245,7 +246,16 @@ func (r *listedReviews) List(ctx context.Context) ([]Review, error) {
 			return nil, ctx.Err()
 		}
 	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.lists++
 	return r.reviews, nil
+}
+
+func (r *listedReviews) listed() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.lists
 }
 
 func (r *listedReviews) Open(review Review) (string, error) {
@@ -287,5 +297,24 @@ func TestLoopTakesKeysWhileReviewsAreListed(t *testing.T) {
 	keyboard, result := runningOnToday(&loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}, reviews, stop, out)
 	out.waitFor(t, "Looking for reviews…")
 	keyboard <- Key{Rune: 'q'}
+	finishedLoop(t, result)
+}
+
+// A redraw clears the text selected in the terminal, an address say.
+func TestARefreshThatChangesNothingDrawsNothing(t *testing.T) {
+	reviews := &listedReviews{reviews: fixtureReviews()}
+	out, stop := &screenLog{}, make(chan struct{})
+	keyboard, result := runningOnToday(&loopCurator{inventories: []preferences.Inventory{{}}}, reviews, stop, out)
+	out.waitFor(t, "feat/login")
+	keyboard <- Key{Rune: 'r'}
+	for reviews.listed() < 2 {
+		time.Sleep(time.Millisecond)
+	}
+	time.Sleep(20 * time.Millisecond)
+	// Looking for reviews, the list, and the frame r asked for.
+	if drawn := len(frames(out.String())); drawn != 3 {
+		t.Fatalf("%d frames drawn, want 3", drawn)
+	}
+	close(stop)
 	finishedLoop(t, result)
 }

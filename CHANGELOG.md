@@ -2,7 +2,18 @@
 
 ## Unreleased
 
+### Hunkyard in the terminal
+
+- `hunkyard yard` opens Hunkyard in the terminal on Today: reviews waiting for you, reviews the agent is working on, paused reviews, suggestions to decide and the rules learned in the last 7 days. Enter opens a review in the browser, resumes a paused one, or shows the suggestions or rules. A file named `yard` is now reviewed as `./yard`.
+- The Yard's Inbox tab is now called Suggestions, in the terminal and in the Claude Code pane. `hunkyard preferences yard` still opens on it.
+- The Rules tab can show only the rules learned in the last 7 days: press `t` until the status is `new`.
+- When the header is short of room, the filters you changed stay and the ones at their default go first.
+
+### Reviews
+
 - Paused reviews of plans, and reviews stored with `--output`, are listed in the inbox and can be resumed from it.
+- The inbox opens live and preview reviews on their own page.
+- A review that is still starting is no longer listed as not answering.
 
 ## v2.2.7 — 2026-12-23
 

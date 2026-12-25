@@ -430,7 +430,7 @@ func TestAdviseFailures(t *testing.T) {
 		want    string
 		code    string
 	}{
-		{name: "unknown suggestion", key: "duplicate:000000000000", start: streamRunner("", nil), want: "This inbox item is gone; reload.", code: "unknown_suggestion"},
+		{name: "unknown suggestion", key: "duplicate:000000000000", start: streamRunner("", nil), want: "This suggestion is gone; reload.", code: "unknown_suggestion"},
 		{name: "process cannot start", start: func(context.Context, []string, []string, string, []byte) (io.Reader, func() error, error) {
 			return nil, nil, exec.ErrNotFound
 		}, want: noAdviserSentence, code: "no_adviser"},

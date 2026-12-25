@@ -58,7 +58,7 @@ export function batchFinished(view: ViewState): ViewState {
   if (batch.refused > 0) sentence += `; ${batch.refused} refused: ${batch.refusal.replace(/\.+$/, '')}`
   sentence += '.'
   if (batch.stopping && batch.items.length > 0) sentence = `Stopped. ${sentence}`
-  return { ...view, batch: null, message: sentence, marks: { inbox: kept(view.marks.inbox), rules: kept(view.marks.rules) } }
+  return { ...view, batch: null, message: sentence, marks: { suggestions: kept(view.marks.suggestions), rules: kept(view.marks.rules) } }
 }
 
 /** What an action that needs a choice per item says while the tab has marks. */
@@ -76,7 +76,7 @@ export const fitsRule =
     return rule !== undefined && ruleKeyRefusal(rule, key) === ''
   }
 
-/** A marked inbox item of kind, or of any kind. */
+/** A marked suggestion of kind, or of any kind. */
 export const fitsKind =
   (kind: string): Fits =>
   (view, inventory, key) => {

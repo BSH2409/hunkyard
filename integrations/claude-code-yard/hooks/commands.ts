@@ -1,7 +1,7 @@
 // What an operation runs and what `A` and `P` ask: the arguments after
 // `hunkyard preferences` (internal/preferences/curation_cli.go, and
 // pack_cli.go for mute, unmute, enable and disable) and the
-// prompts that ask the session's model to judge an inbox item or to polish
+// prompts that ask the session's model to judge a suggestion or to polish
 // the rules of a scope.
 
 import type { CommandOp, ExampleChange, Inventory, InventoryRule, Suggestion } from '../types'
@@ -69,9 +69,9 @@ const QUESTIONS: Record<Suggestion['kind'], string> = {
     'Recommend accepting this candidate (it then loads as an active rule) or retiring it, and say if its wording or scope (global or one repository) should change first. Explain why in a sentence or two.',
 }
 
-/** What the prompt says of one inbox item: what it is, its rules or observation, and the question for its kind. */
+/** What the prompt says of one suggestion: what it is, its rules or observation, and the question for its kind. */
 function itemLines(inventory: Inventory, suggestion: Suggestion): string[] {
-  const lines = [`Preference Yard inbox item ${suggestion.key} (${KIND_LABELS[suggestion.kind] ?? suggestion.kind}). ${suggestion.reason}`.trim(), '']
+  const lines = [`Preference Yard suggestion ${suggestion.key} (${KIND_LABELS[suggestion.kind] ?? suggestion.kind}). ${suggestion.reason}`.trim(), '']
   for (const id of suggestion.rule_ids) {
     const rule = ruleById(inventory, id)
     lines.push(rule ? ruleSummary(rule) : `- ${id} (no longer in the inventory)`)
@@ -94,9 +94,9 @@ function itemLines(inventory: Inventory, suggestion: Suggestion): string[] {
 }
 
 /**
- * The prompt `A` submits for the inbox items with these keys: one item's
+ * The prompt `A` submits for the suggestions with these keys: one item's
  * question, or with several (the marked items) each item's in turn; the
- * keys no longer in the inbox are left out, and with none it is ''.
+ * keys no longer suggested are left out, and with none it is ''.
  */
 export function askPromptOf(inventory: Inventory, ...suggestionKeys: string[]): string {
   const suggestions = suggestionKeys.flatMap(key => inventory.suggestions.filter(one => one.key === key))
@@ -107,7 +107,7 @@ export function askPromptOf(inventory: Inventory, ...suggestionKeys: string[]): 
     return [...itemLines(inventory, suggestions[0]!), '', ASK_RULE].join('\n')
   }
   const items = suggestions.flatMap((suggestion, at) => [...(at > 0 ? ['', '---', ''] : []), ...itemLines(inventory, suggestion)])
-  const intro = `I marked ${suggestions.length} inbox items in the Preference Yard. Answer each one in turn, under its key.`
+  const intro = `I marked ${suggestions.length} suggestions in the Preference Yard. Answer each one in turn, under its key.`
   return [intro, '', ...items, '', ASK_RULE].join('\n')
 }
 
