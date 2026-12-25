@@ -5137,11 +5137,14 @@
       lines = file.content.split('\n').slice(formObj.startLine - 1, formObj.endLine);
     }
     if (lines.length === 0) return;
-    const suggestion = '```suggestion\n' + lines.join('\n') + '\n```';
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    textarea.value = textarea.value.substring(0, start) + suggestion + textarea.value.substring(end);
-    const cursorPos = start + '```suggestion\n'.length;
+    let before = textarea.value.substring(0, textarea.selectionStart);
+    let after = textarea.value.substring(textarea.selectionEnd);
+    // A fence only opens and closes on lines of its own.
+    if (before && !before.endsWith('\n')) before += '\n';
+    if (after && !after.startsWith('\n')) after = '\n' + after;
+    const opening = before + '```suggestion\n';
+    textarea.value = opening + lines.join('\n') + '\n```' + after;
+    const cursorPos = opening.length;
     textarea.selectionStart = cursorPos;
     textarea.selectionEnd = cursorPos + lines.join('\n').length;
     textarea.focus();

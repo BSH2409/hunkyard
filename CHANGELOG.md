@@ -4,6 +4,7 @@
 
 - Comments, replies and edits you are still writing stay open when the agent finishes a round, on the lines they are about even when those lines moved. Two comments whose lines become one share a form with both texts.
 - A restored draft survives further reloads, and the notice names its file and can take you to it. A draft written before a round can be sent after it.
+- Suggest after typed text puts the block on lines of its own, so it renders as a suggestion.
 
 ## v2.2.7 — 2026-12-23
 
