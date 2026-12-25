@@ -170,6 +170,13 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	batch.Decisions = sess.DecisionsToPublish()
+	retried, err := store.WasPublished(request.RequestID)
+	if err != nil {
+		http.Error(w, "cannot read publication history", 500)
+		return
+	}
+	s.finishHookRunning.Store(!retried)
+	defer s.finishHookRunning.Store(false)
 	published, err := store.Publish(request.RequestID, batch)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusConflict)
@@ -188,8 +195,15 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	sess.SetAwaitingFirstReview(false)
 	sess.SetWaitingForAgent(true)
 	prompt := fmt.Sprintf("Review published locally as %s. Return to the launching CLI to process it.", published.ID)
-	response := map[string]any{"status": "published", "approved": request.Disposition == "approve", "prompt": prompt, "batch": published, "session_id": s.ownerReviewID, "stats": s.buildSessionStats(sess)}
+	stats := s.buildSessionStats(sess)
+	response := map[string]any{"status": "published", "approved": request.Disposition == "approve", "prompt": prompt, "batch": published, "session_id": s.ownerReviewID, "stats": stats}
 	writeJSONComplete(w, response)
+	// The page has its answer, so a slow hook does not hold it up; the agent is
+	// told afterwards, so the hook sees the files as they were reviewed.
+	if !retried {
+		s.runFinishHooks(sess, request.Disposition == "approve", stats)
+		s.finishHookRunning.Store(false)
+	}
 	encoded, _ := json.Marshal(response)
 	sess.Notify(SSEEvent{Type: "finish", Content: string(encoded)})
 	s.recordFinish(sess, request.Disposition == "approve")
@@ -228,9 +242,10 @@ func (s *Server) handleFeedbackAwait(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "cannot read feedback queue", 500)
 			return
 		}
+		hookRunning := s.finishHookRunning.Load()
 		visible := batches[:0]
 		for _, batch := range batches {
-			if !slices.Contains(excluded, batch.ID) {
+			if !hookRunning && !slices.Contains(excluded, batch.ID) {
 				visible = append(visible, batch)
 			}
 		}

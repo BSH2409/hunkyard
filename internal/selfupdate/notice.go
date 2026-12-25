@@ -27,7 +27,7 @@ type UpdateCheck struct {
 
 // Commands a person runs at a terminal. Agent-facing commands, hooks and the
 // daemon never show the notice.
-var noticeCommands = []string{"review", "status", "inbox", "stats", "resume", "cleanup", "config", "check", "stop", "preferences yard", "--version"}
+var noticeCommands = []string{"review", "status", "inbox", "stats", "resume", "cleanup", "config", "check", "stop", "yard", "preferences yard", "--version"}
 
 func updateCheckCachePath() string {
 	return filepath.Join(hunkyardHome(), "update-check.json")

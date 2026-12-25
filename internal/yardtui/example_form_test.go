@@ -18,7 +18,7 @@ var (
 
 // exampleInventory has, on the Rules tab, r-plain, r-shown (with an
 // example and what the developer said) and r-twin, then an imported rule;
-// the inbox has r-shown and r-twin as duplicates, then an observation.
+// the suggestions are r-shown and r-twin as duplicates, then an observation.
 func exampleInventory() preferences.Inventory {
 	shown := fixtureRule("r-shown", "active", "global", "", "naming")
 	shown.Example = &shownExample

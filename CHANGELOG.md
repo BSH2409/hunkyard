@@ -2,8 +2,30 @@
 
 ## Unreleased
 
+### Review page
+
+- A plan, or any other file outside the repository, can be submitted when its review was opened from inside a Git repository. Submit failed with "cannot capture review".
 - Comments, replies and edits you are still writing stay open when the agent finishes a round, on the lines they are about even when those lines moved. Two comments whose lines become one share a form with both texts.
 - A restored draft survives further reloads, and the notice names its file and can take you to it. A draft written before a round can be sent after it.
+
+### Command hooks
+
+- `on_finish_approved` and `on_finish_unresolved` hooks run when you submit a review. The choice in the submit dialog decides which one: **Approve**, or **Comment** and **Request changes**. If you already trusted a project that has hooks, they run from now on.
+- The review page does not wait for a hook. The agent is told after it ends.
+- Live and HTML preview reviews ask whether to trust a project's instructions and commands, so they can be submitted in a project that has them. The dialog shows the commands that would run.
+
+### Hunkyard in the terminal
+
+- `hunkyard yard` opens Hunkyard in the terminal on Today: reviews waiting for you, reviews the agent is working on, paused reviews, suggestions to decide and the rules learned in the last 7 days. Enter opens a review in the browser, resumes a paused one, or shows the suggestions or rules. A file named `yard` is now reviewed as `./yard`.
+- The Yard's Inbox tab is now called Suggestions, in the terminal and in the Claude Code pane. `hunkyard preferences yard` still opens on it.
+- The Rules tab can show only the rules learned in the last 7 days: press `t` until the status is `new`.
+- When the header is short of room, the filters you changed stay and the ones at their default go first.
+
+### Reviews
+
+- Paused reviews of plans, and reviews stored with `--output`, are listed in the inbox and can be resumed from it.
+- The inbox opens live and preview reviews on their own page.
+- A review that is still starting is no longer listed as not answering.
 
 ## v2.2.7 — 2026-12-23
 

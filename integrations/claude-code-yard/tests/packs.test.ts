@@ -12,7 +12,7 @@ const draw = (sequence: string[], columns: number, rows: number) => {
 describe('the Packs tab', () => {
   test('one row per pack: on or off, its name, version, rules, muted, reach and last week', () => {
     const text = shown(draw(keys('3'), 100, 30))
-    expect(text).toContain(' Yard   Inbox 4   Rules 9  [Packs 3]')
+    expect(text).toContain(' Yard   Suggestions 4   Rules 9  [Packs 3]')
     expect(text).toContain('❯   on         🧱 Backend  v1.2.0 · 1 rule · 1 muted · everywhere · 3 sent · 45 tokens')
     expect(text).toContain('    off        shared-tidy  v0.3.0 · 0 rules · /work · 0 sent · 0 tokens')
     expect(text).toContain('    on         repo-milo-0123456789ab  2 rules · everywhere · 0 sent · 0 tokens')

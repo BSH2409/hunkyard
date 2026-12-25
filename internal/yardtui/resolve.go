@@ -43,17 +43,17 @@ var (
 
 const (
 	stoppedMessage = "Auto resolve stopped."
-	goneMessage    = "This inbox item is gone; press r to reload."
+	goneMessage    = "This suggestion is gone; press r to reload."
 )
 
 // resolveMember is one rule of the item being resolved (id empty for an
 // observation's excerpt), kept so the pane can show it after it changes.
 type resolveMember struct{ id, text string }
 
-// resolveRun is an auto resolve of one item, or of the inbox from *.
+// resolveRun is an auto resolve of one item, or of every one from *.
 type resolveRun struct {
 	phase    resolvePhase
-	all      bool     // a run over the inbox
+	all      bool     // a run over every suggestion
 	queue    []string // suggestion keys not yet started
 	total    int      // the queue's length when the run began
 	position int      // the item's place in the run, from 1
@@ -103,7 +103,7 @@ func (m Model) startResolve() (Model, *Effect) {
 }
 
 // startResolveAll is *: auto resolve every conflict, duplicate and pending
-// observation, in inbox order.
+// observation, in list order.
 func (m Model) startResolveAll() (Model, *Effect) {
 	queue := []string{}
 	for _, suggestion := range m.inventory.Suggestions {
@@ -123,7 +123,7 @@ func (m Model) startResolveAll() (Model, *Effect) {
 	return m.nextItem()
 }
 
-// nextItem starts the next queued item that is still in the inbox, or ends
+// nextItem starts the next queued item that is still suggested, or ends
 // the run with its tally. A polish goes on with its next proposal.
 func (m Model) nextItem() (Model, *Effect) {
 	if m.resolve.polish.active {
@@ -151,7 +151,7 @@ func (m Model) startItem(suggestion preferences.Suggestion) (Model, *Effect) {
 	r := &m.resolve
 	r.phase, r.key, r.retainID, r.members = resolveRunning, suggestion.Key, suggestion.RetainID, m.resolveMembers(suggestion)
 	r.elapsed, r.notes, r.tokens, r.advice, r.auto, r.failure = 0, "", 0, preferences.Advice{}, false, ""
-	m.inboxCursor, m.member = max(0, m.suggestionIndex(suggestion.Key)), 0
+	m.suggestionCursor, m.member = max(0, m.suggestionIndex(suggestion.Key)), 0
 	m.showMenu, m.menuCursor, m.message = false, 0, ""
 	return m, &Effect{Kind: effectAdvise, SuggestionKey: suggestion.Key}
 }

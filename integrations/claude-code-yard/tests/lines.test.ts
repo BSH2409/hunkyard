@@ -22,7 +22,7 @@ function wordy(): Inventory {
 
 const draw = (inventory: Inventory, sequence: string[], columns: number, rows: number) => linesOf(press(inventory, sequence).view, inventory, columns, rows)
 
-describe('inbox rows', () => {
+describe('suggestion rows', () => {
   const rows: [string, string, string, string][] = [
     ['conflict', 'CONFLICT', 'global', 'r-conf1 Keep'],
     ['duplicate', 'DUPLICATE', 'milo +1', 'r-dup1 Keep'],
@@ -106,9 +106,9 @@ describe('member blocks', () => {
 })
 
 describe('empty states', () => {
-  test('an empty inbox says it is clear and how to browse the rules', () => {
+  test('an empty list says it is clear and how to browse the rules', () => {
     const lines = linesOf(initialView(), EMPTY_INVENTORY, 48, 30)
-    expect(lines[1]).toEqual({ text: ' Inbox clear.' })
+    expect(lines[1]).toEqual({ text: ' No suggestions.' })
     expect(lines[2]).toEqual({ text: ' 2 browses the rules.', tone: 'dim' })
   })
 
@@ -192,7 +192,7 @@ describe('the menu and the chooser drawn', () => {
 
 describe('every mode fits', () => {
   const views: [string, string[]][] = [
-    ['the inbox', []],
+    ['the suggestions', []],
     ['a duplicate', keys('j')],
     ['the rules', keys('2')],
     ['the conflict menu', keys('enter')],

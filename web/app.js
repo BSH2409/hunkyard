@@ -6383,7 +6383,12 @@
   async function submitReviewChatMessage(text) {
     if (reviewChatSubmitting || !text.trim()) return;
     if (window.hunkyard.shared.hasPendingUpload(text)) { showMiniToast('Wait for the image to finish uploading.'); return; }
-    if (!discussionState.participants.length && !await window.hunkyard.shared.ensureProjectPromptTrust(promptTrustConfig)) return;
+    if (!discussionState.participants.length) {
+      reviewChatSubmitting = true;
+      const trusted = await window.hunkyard.shared.ensureProjectPromptTrust(promptTrustConfig);
+      reviewChatSubmitting = false;
+      if (!trusted) return;
+    }
     const recipients = window.hunkyard.reviewChat.recipients(text, discussionState.participants);
     if (recipients.some(function(agent) { return !discussionState.participants.includes(agent); })) { showMiniToast('Select the mentioned agent above before sending.'); return; }
     reviewChatSubmitting = true;

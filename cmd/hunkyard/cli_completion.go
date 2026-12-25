@@ -52,6 +52,7 @@ var completionFlags = map[string]string{
 	"":                         reviewCompletionFlags + " --version",
 	"review":                   reviewCompletionFlags,
 	"install":                  "--force --global --help",
+	"yard":                     "--no-mouse --root",
 	"preferences yard":         "--no-mouse --root",
 	"preferences list":         "--json --root",
 	"preferences pack":         "--cwd --json --root --scope",

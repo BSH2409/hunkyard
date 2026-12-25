@@ -197,7 +197,7 @@ func TestLoopRestoresTerminal(t *testing.T) {
 				}
 				curator := tc.curator
 				var out bytes.Buffer
-				err := loop(&curator, keyInput, nil, tc.stop, fixedSize(80, 24), &out, false, mouse, nil)
+				err := loop(&curator, nil, tabSuggestions, keyInput, nil, tc.stop, fixedSize(80, 24), &out, false, mouse, nil)
 				switch {
 				case tc.wantErr == "" && err != nil:
 					t.Fatalf("err = %v, want nil", err)
@@ -234,7 +234,7 @@ func TestLoopWritesWholeFrames(t *testing.T) {
 	for _, mouse := range []bool{false, true} {
 		var out writeLog
 		curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
-		if err := loop(curator, bufferedKeys(nil), nil, nil, fixedSize(60, 8), &out, false, mouse, nil); err != nil {
+		if err := loop(curator, nil, tabSuggestions, bufferedKeys(nil), nil, nil, fixedSize(60, 8), &out, false, mouse, nil); err != nil {
 			t.Fatal(err)
 		}
 		frame := "\033[H\033[K" + strings.Join(NewModel(fixtureInventory()).View(60, 8), "\r\n\033[K")
@@ -246,8 +246,8 @@ func TestLoopWritesWholeFrames(t *testing.T) {
 }
 
 func TestLoopTakesClicksAndWheel(t *testing.T) {
-	inbox := NewModel(fixtureInventory()).frame(120, 30)
-	tab, _ := regionWith(inbox, click{kind: clickKey, key: "2"})
+	suggestions := NewModel(fixtureInventory()).frame(120, 30)
+	tab, _ := regionWith(suggestions, click{kind: clickKey, key: "2"})
 	rules, _ := NewModel(fixtureInventory()).Update(Key{Rune: '2'})
 	accept, _ := regionWith(rules.frame(120, 30), click{kind: clickKey, key: "a"})
 	row, _ := regionWith(rules.frame(120, 30), click{kind: clickRow, index: 0})
@@ -259,7 +259,7 @@ func TestLoopTakesClicksAndWheel(t *testing.T) {
 	}
 	var out bytes.Buffer
 	curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
-	if err := loop(curator, bufferedKeys(sequence), nil, nil, fixedSize(120, 30), &out, false, true, nil); err != nil {
+	if err := loop(curator, nil, tabSuggestions, bufferedKeys(sequence), nil, nil, fixedSize(120, 30), &out, false, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	drawn := frames(strings.TrimSuffix(out.String(), mouseOff+leaveSequence))
@@ -298,7 +298,7 @@ func TestLoopShowsRefusalAndReloads(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
-			if err := loop(tc.curator, bufferedKeys(keys("2 a")), nil, nil, fixedSize(120, 30), &out, false, true, nil); err != nil {
+			if err := loop(tc.curator, nil, tabSuggestions, bufferedKeys(keys("2 a")), nil, nil, fixedSize(120, 30), &out, false, true, nil); err != nil {
 				t.Fatal(err)
 			}
 			drawn := frames(out.String())
@@ -332,7 +332,7 @@ func TestLoopRedrawsOnResize(t *testing.T) {
 	}()
 	var out bytes.Buffer
 	curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
-	if err := loop(curator, keyInput, resized, nil, size, &out, false, true, nil); err != nil {
+	if err := loop(curator, nil, tabSuggestions, keyInput, resized, nil, size, &out, false, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	drawn := frames(strings.TrimSuffix(out.String(), mouseOff+leaveSequence))
@@ -348,7 +348,7 @@ func TestLoopRedrawsOnResize(t *testing.T) {
 func TestLoopDrawsInColorWhenAsked(t *testing.T) {
 	var out bytes.Buffer
 	curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
-	if err := loop(curator, bufferedKeys(nil), nil, nil, fixedSize(120, 30), &out, true, false, nil); err != nil {
+	if err := loop(curator, nil, tabSuggestions, bufferedKeys(nil), nil, nil, fixedSize(120, 30), &out, true, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	colored := NewModel(fixtureInventory())
@@ -388,16 +388,19 @@ func TestColorEnabled(t *testing.T) {
 
 func TestRunNeedsTerminal(t *testing.T) {
 	tests := []struct {
-		name string
-		args []string
-		want string
+		name    string
+		command Command
+		args    []string
+		want    string
 	}{
-		{name: "pipes", args: nil, want: "hunkyard preferences yard needs an interactive terminal; use: hunkyard preferences list --json\n"},
-		{name: "json accepted", args: []string{"--json", "--root", t.TempDir()}, want: "hunkyard preferences yard needs an interactive terminal; use: hunkyard preferences list --json\n"},
-		{name: "no-mouse accepted", args: []string{"--no-mouse", "--root", t.TempDir()}, want: "hunkyard preferences yard needs an interactive terminal; use: hunkyard preferences list --json\n"},
-		{name: "positional argument", args: []string{"extra"}, want: "Usage: hunkyard preferences yard [--root PATH] [--no-mouse]\n"},
-		{name: "unknown flag", args: []string{"--bogus"}, want: "Usage: hunkyard preferences yard [--root PATH] [--no-mouse]\n"},
-		{name: "no-mouse takes no value", args: []string{"--no-mouse=maybe"}, want: "Usage: hunkyard preferences yard [--root PATH] [--no-mouse]\n"},
+		{name: "home", command: HomeCommand, want: "hunkyard yard needs an interactive terminal; use: hunkyard inbox --json\n"},
+		{name: "home usage", command: HomeCommand, args: []string{"extra"}, want: "Usage: hunkyard yard [--root PATH] [--no-mouse]\n"},
+		{name: "pipes", command: PreferencesCommand, args: nil, want: "hunkyard preferences yard needs an interactive terminal; use: hunkyard preferences list --json\n"},
+		{name: "json accepted", command: PreferencesCommand, args: []string{"--json", "--root", t.TempDir()}, want: "hunkyard preferences yard needs an interactive terminal; use: hunkyard preferences list --json\n"},
+		{name: "no-mouse accepted", command: PreferencesCommand, args: []string{"--no-mouse", "--root", t.TempDir()}, want: "hunkyard preferences yard needs an interactive terminal; use: hunkyard preferences list --json\n"},
+		{name: "positional argument", command: PreferencesCommand, args: []string{"extra"}, want: "Usage: hunkyard preferences yard [--root PATH] [--no-mouse]\n"},
+		{name: "unknown flag", command: PreferencesCommand, args: []string{"--bogus"}, want: "Usage: hunkyard preferences yard [--root PATH] [--no-mouse]\n"},
+		{name: "no-mouse takes no value", command: PreferencesCommand, args: []string{"--no-mouse=maybe"}, want: "Usage: hunkyard preferences yard [--root PATH] [--no-mouse]\n"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -408,7 +411,7 @@ func TestRunNeedsTerminal(t *testing.T) {
 			defer in.Close()
 			defer out.Close()
 			var errOut bytes.Buffer
-			if code := Run(tc.args, in, out, &errOut); code != 2 {
+			if code := Run(tc.command, tc.args, nil, in, out, &errOut); code != 2 {
 				t.Fatalf("exit = %d, want 2", code)
 			}
 			if errOut.String() != tc.want {
@@ -423,7 +426,7 @@ func TestRunNeedsTerminal(t *testing.T) {
 func TestLoopShowsAutoPolishInHelp(t *testing.T) {
 	var out bytes.Buffer
 	curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
-	if err := loop(curator, bufferedKeys([]Key{{Rune: '?'}}), nil, nil, fixedSize(120, 36), &out, false, false, nil); err != nil {
+	if err := loop(curator, nil, tabSuggestions, bufferedKeys([]Key{{Rune: '?'}}), nil, nil, fixedSize(120, 36), &out, false, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "maintenance: next in 9h") || !strings.Contains(out.String(), "auto polish: next in 5h") {

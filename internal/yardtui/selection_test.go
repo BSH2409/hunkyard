@@ -81,7 +81,7 @@ func TestMarkingRows(t *testing.T) {
 func TestEscClearsOnlyTheCurrentTab(t *testing.T) {
 	m, _ := press(NewModel(fixtureInventory()), keys("1 space 2 space esc 1"))
 	if !slices.Equal(m.marks(), []string{"conflict:1"}) || len(m.selections[tabRules].marked) != 0 {
-		t.Fatalf("inbox marks %v, rules marks %v; want conflict:1 and none", m.marks(), m.selections[tabRules].marked)
+		t.Fatalf("suggestion marks %v, rules marks %v; want conflict:1 and none", m.marks(), m.selections[tabRules].marked)
 	}
 	if m, _ = press(m, keys("esc esc")); !strings.Contains(m.message, "esc does nothing here") {
 		t.Fatalf("esc without marks: message %q, want it to do nothing as before", m.message)
@@ -93,8 +93,8 @@ func TestMarksSurviveReload(t *testing.T) {
 	reloaded := without(fixtureInventory(), "conflict:1")
 	reloaded.Rules = slices.DeleteFunc(slices.Clone(reloaded.Rules), func(rule preferences.InventoryRule) bool { return rule.ID == "r-dup1" })
 	m, _ = m.Loaded(reloaded, "", nil)
-	if inbox, rules := m.selections[tabInbox], m.selections[tabRules]; !slices.Equal(inbox.marked, []string{"stale_candidate:1"}) || !slices.Equal(rules.marked, []string{"r-cand", "r-dup2"}) || rules.ranging {
-		t.Fatalf("inbox %+v rules %+v; want the vanished items unmarked and the run ended", inbox, rules)
+	if suggestions, rules := m.selections[tabSuggestions], m.selections[tabRules]; !slices.Equal(suggestions.marked, []string{"stale_candidate:1"}) || !slices.Equal(rules.marked, []string{"r-cand", "r-dup2"}) || rules.ranging {
+		t.Fatalf("suggestions %+v rules %+v; want the vanished items unmarked and the run ended", suggestions, rules)
 	}
 }
 
@@ -135,7 +135,7 @@ func TestViewWithMarks(t *testing.T) {
 		rows   []string // rows of the list, each on some line
 		footer string   // the footer starts with it at 120 columns
 	}{
-		{name: "inbox", keys: "1 space J", rows: []string{"  * CONFLICT", "❯ * DUPLICATE", "    PENDING"}, footer: " d keep separate   A auto resolve   enter actions   space unmark   esc clear marks"},
+		{name: "suggestions", keys: "1 space J", rows: []string{"  * CONFLICT", "❯ * DUPLICATE", "    PENDING"}, footer: " d keep separate   A auto resolve   enter actions   space unmark   esc clear marks"},
 		{name: "rules", keys: "2 space J J", rows: []string{"  * candidate", "❯ * active", "    core"}, footer: " a accept   g rescope   p pin   x retire   m merge   enter actions"},
 	}
 	for _, tc := range tests {

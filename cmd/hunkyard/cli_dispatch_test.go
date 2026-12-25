@@ -9,6 +9,7 @@ import (
 )
 
 var publicCommandNames = []string{
+	"yard",
 	"preferences",
 	"feedback",
 	"completion",
@@ -74,7 +75,7 @@ func TestCommandHelpFlagsDoNotInvokeHandlers(t *testing.T) {
 
 func TestHelpCommand(t *testing.T) {
 	mentions := map[string][]string{
-		"preferences": {"yard [--no-mouse]", "A auto resolves an inbox item with the claude or codex CLI"},
+		"preferences": {"yard [--no-mouse]", "A auto resolves a suggestion with the claude or codex CLI"},
 	}
 	for _, name := range publicCommandNames {
 		t.Run(name, func(t *testing.T) {

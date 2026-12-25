@@ -22,7 +22,7 @@ var (
 // polishInventory has the developer's own live rules p-kept, p-twin,
 // p-loud and p-core in the global scope, p-milo in milo and p-orion in
 // orion, and three rules a polish leaves out: p-imported, p-retired and
-// p-merged. Its inbox is empty.
+// p-merged. It has no suggestions.
 func polishInventory() preferences.Inventory {
 	core := fixtureRule("p-core", "core", "global", "", "communication")
 	core.IsPinned = true
@@ -192,7 +192,7 @@ func TestPolishStart(t *testing.T) {
 		{name: "no adviser", noAdviser: true, steps: []step{pressing("2 o P")}, check: saying("no claude or codex CLI found")},
 		{name: "the menu row starts it as P does", steps: []step{pressing("2 o"), polishRow}, wantEffect: new(polishOf(globalScope)), check: running(4)},
 		{name: "the menu row asks as P does", steps: []step{pressing("2"), polishRow}, check: asking},
-		{name: "the inbox has no polish", inventory: fixtureInventory(), steps: []step{pressing("1 P")}, check: saying("P does nothing here; press ? for help.")},
+		{name: "suggestions have no polish", inventory: fixtureInventory(), steps: []step{pressing("1 P")}, check: saying("P does nothing here; press ? for help.")},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -916,7 +916,7 @@ func TestRulesTabActionsStayReachableWhenTheFooterDropsThem(t *testing.T) {
 		want    []string
 		dropped bool // the tab's actions do not fit
 	}{
-		{240, []string{"n new rule   P polish   M model   1 inbox   2 rules", "? help   q quit"}, false},
+		{240, []string{"n new rule   P polish   M model   ←→ tabs   N maintain now", "? help   q quit"}, false},
 		{120, []string{"enter actions", "? help   q quit"}, true},
 		{80, []string{"enter actions", "? help   q quit"}, true},
 		{60, []string{"enter actions", "? help   q quit"}, true},

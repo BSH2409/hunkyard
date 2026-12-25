@@ -6,7 +6,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
 
-// selection is one tab's marks, sorted: suggestion keys on the Inbox, rule
+// selection is one tab's marks, sorted: suggestion keys on Suggestions, rule
 // IDs on Rules. While shift is held (ranging) the marks are base, the marks
 // when shift was first held, plus every row between anchor and the cursor,
 // so moving back over a run unmarks it again.
@@ -34,11 +34,16 @@ func (m Model) isMarked(id string) bool {
 	return slices.Contains(m.marks(), id)
 }
 
-// rowIDs is what each row of the current tab's list marks: a suggestion's
-// key, a rule's ID or a pack's name, in list order.
+// rowIDs is what names each row of the current tab's list, and what marking it
+// marks: a suggestion's key, a rule's ID or a pack's name, in list order.
 func (m Model) rowIDs() []string {
 	ids := []string{}
 	switch m.tab {
+	case tabToday:
+		for _, row := range m.todayRows() {
+			ids = append(ids, row.id)
+		}
+		return ids
 	case tabRules:
 		for _, rule := range m.visibleRules() {
 			ids = append(ids, rule.ID)
@@ -58,22 +63,26 @@ func (m Model) rowIDs() []string {
 
 func (m Model) cursor() int {
 	switch m.tab {
+	case tabToday:
+		return m.todayCursor
 	case tabRules:
 		return m.ruleCursor
 	case tabPacks:
 		return m.packCursor
 	}
-	return m.inboxCursor
+	return m.suggestionCursor
 }
 
 func (m Model) withCursor(cursor int) Model {
 	switch m.tab {
+	case tabToday:
+		m.todayCursor = cursor
 	case tabRules:
 		m.ruleCursor = cursor
 	case tabPacks:
 		m.packCursor = cursor
 	default:
-		m.inboxCursor, m.member = cursor, 0
+		m.suggestionCursor, m.member = cursor, 0
 	}
 	return m
 }
@@ -116,7 +125,7 @@ func (m Model) extended(move string) Model {
 	return m.withCursor(cursor)
 }
 
-// droppedAnchors ends a shift range on both tabs and keeps the marks.
+// droppedAnchors ends a shift range on every tab and keeps the marks.
 func (m Model) droppedAnchors() Model {
 	for i := range m.selections {
 		m.selections[i] = selection{marked: m.selections[i].marked}
@@ -135,8 +144,8 @@ func (m Model) clearedMarks() Model {
 func (m Model) prunedMarks() Model {
 	m = m.droppedAnchors()
 	keep := map[tab]func(string) bool{
-		tabInbox: func(key string) bool { return m.suggestionIndex(key) >= 0 },
-		tabRules: func(id string) bool { _, ok := m.rule(id); return ok },
+		tabSuggestions: func(key string) bool { return m.suggestionIndex(key) >= 0 },
+		tabRules:       func(id string) bool { _, ok := m.rule(id); return ok },
 	}
 	for t, exists := range keep {
 		m.selections[t].marked = slices.DeleteFunc(slices.Clone(m.selections[t].marked), func(id string) bool { return !exists(id) })
@@ -169,7 +178,7 @@ func (m Model) markedInOrder() []string {
 }
 
 // markedRule is the rule a marked item is about: the rule itself on Rules,
-// a stale candidate's rule on the Inbox.
+// a stale candidate's rule on Suggestions.
 func (m Model) markedRule(id string) (preferences.InventoryRule, bool) {
 	if m.tab == tabRules {
 		return m.rule(id)
@@ -183,7 +192,7 @@ func (m Model) markedRule(id string) (preferences.InventoryRule, bool) {
 
 func (m Model) markedSuggestion(key string) (preferences.Suggestion, bool) {
 	index := m.suggestionIndex(key)
-	if m.tab != tabInbox || index < 0 {
+	if m.tab != tabSuggestions || index < 0 {
 		return preferences.Suggestion{}, false
 	}
 	return m.inventory.Suggestions[index], true

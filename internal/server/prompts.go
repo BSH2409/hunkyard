@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,7 +35,6 @@ func (s *Server) buildPromptContext(sess *Session, approved bool, stats map[stri
 		Mode:                mode,
 		UnresolvedCount:     sess.UnresolvedCommentCount(),
 		TotalCount:          sess.TotalCommentCount(),
-		FilesWithComments:   filesWithUnresolvedComments(sess),
 		Approved:            approved,
 		InternalSessionMode: sess.Mode,
 		PlanHook:            sess.PlanHook(),
@@ -43,6 +43,11 @@ func (s *Server) buildPromptContext(sess *Session, approved bool, stats map[stri
 		ctx.PlanSlug = filepath.Base(sess.PlanDir)
 	}
 	unresolved := listUnresolvedComments(sess)
+	for _, c := range unresolved {
+		if c.Path != nil && !slices.Contains(ctx.FilesWithComments, *c.Path) {
+			ctx.FilesWithComments = append(ctx.FilesWithComments, *c.Path)
+		}
+	}
 	if len(unresolved) > 0 {
 		if b, err := json.Marshal(unresolved); err == nil {
 			ctx.CommentsUnresolvedJSON = string(b)
@@ -77,23 +82,6 @@ func promptIntStat(stats map[string]any, key string) int {
 	default:
 		return 0
 	}
-}
-
-func filesWithUnresolvedComments(sess *Session) []string {
-	seen := make(map[string]struct{})
-	var out []string
-	for _, f := range sess.Files {
-		for _, c := range f.Comments {
-			if !c.Resolved {
-				if _, ok := seen[f.Path]; !ok {
-					seen[f.Path] = struct{}{}
-					out = append(out, f.Path)
-				}
-				break
-			}
-		}
-	}
-	return out
 }
 
 func (s *Server) renderFinishPrompts(sess *Session, approved bool, stats map[string]any) (promptStr string, meta *prompt.Meta) {
@@ -133,7 +121,7 @@ func (s *Server) projectPromptTrustPayload() map[string]any {
 
 func (s *Server) renderProjectPromptPreview(sess *Session) string {
 	_, projectPrompts := config.LoadPromptMaps(s.projectDir)
-	_, projectHooks := config.LoadHookMaps(s.projectDir)
+	globalHooks, projectHooks := config.LoadHookMaps(s.projectDir)
 	trust, err := prompt.EvaluateTrust(s.projectDir, projectPrompts, projectHooks)
 	if err != nil || !trust.HasProjectPrompts {
 		return ""
@@ -163,14 +151,37 @@ func (s *Server) renderProjectPromptPreview(sess *Session) string {
 		}
 		sections = append(sections, "=== "+label+" ===\n"+result.Prompt)
 	}
+	sections = append(sections, s.projectHookPreviews(sess, globalHooks, projectHooks)...)
 	return strings.Join(sections, "\n\n")
 }
 
-// runFinishHooks resolves and executes the configured command hook for the
-// current finish state (on_finish_unresolved / on_finish_approved, mode-suffix
-// resolved like prompt templates). Hooks run synchronously with the finish
-// flow so the review file is already on disk when they read it; a hook timeout
-// or non-zero exit is logged as a warning and never blocks finish.
+// projectHookPreviews shows the commands that trusting the project lets run.
+func (s *Server) projectHookPreviews(sess *Session, globalHooks, projectHooks map[string]string) []string {
+	var previews []string
+	mode := prompt.PromptMode(sess.ReviewType, sess.Mode)
+	for _, approved := range []bool{false, true} {
+		hook := prompt.HookForFinish(approved)
+		command, err := hooks.ResolveFinishCommand(globalHooks, projectHooks, s.projectDir, s.homeDir, hook, mode, true)
+		if err != nil || command == nil || command.Layer != hooks.LayerProject {
+			continue
+		}
+		text := command.Arg
+		if command.Kind == "file" {
+			script, err := os.ReadFile(command.Arg)
+			if err != nil {
+				continue
+			}
+			text = trimLog(script)
+		}
+		previews = append(previews, "=== "+command.Hook+" runs "+command.Source+" ===\n"+text)
+	}
+	return previews
+}
+
+// runFinishHooks resolves and runs the command hook for a published review
+// (on_finish_unresolved / on_finish_approved, mode-suffix resolved like prompt
+// templates). The review file is already on disk; a hook that fails or times
+// out is logged and the review proceeds.
 func (s *Server) runFinishHooks(sess *Session, approved bool, stats map[string]any) {
 	hook := prompt.HookForFinish(approved)
 	mode := prompt.PromptMode(sess.ReviewType, sess.Mode)
