@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Review page
+
+- A plan, or any other file outside the repository, can be submitted when its review was opened from inside a Git repository. Submit failed with "cannot capture review".
+
+### Command hooks
+
+- `on_finish_approved` and `on_finish_unresolved` hooks run when you submit a review. The choice in the submit dialog decides which one: **Approve**, or **Comment** and **Request changes**. If you already trusted a project that has hooks, they run from now on.
+- The review page does not wait for a hook. The agent is told after it ends.
+- Live and HTML preview reviews ask whether to trust a project's instructions and commands, so they can be submitted in a project that has them. The dialog shows the commands that would run.
+
 ### Hunkyard in the terminal
 
 - `hunkyard yard` opens Hunkyard in the terminal on Today: reviews waiting for you, reviews the agent is working on, paused reviews, suggestions to decide and the rules learned in the last 7 days. Enter opens a review in the browser, resumes a paused one, or shows the suggestions or rules. A file named `yard` is now reviewed as `./yard`.

@@ -1102,17 +1102,9 @@ func NewSessionFromFiles(paths []string, ignorePatterns []string) (*Session, err
 			Comments: []Comment{},
 		}
 
-		if vc != nil {
-			if _, git := vc.(*vcs.GitVCS); git {
-				if err := vcs.CheckWorkingTreeFilters(root, relPath); err != nil {
-					return nil, err
-				}
-			}
-			hunks, diffErr := vc.FileDiffUnified(relPath, baseRef, root, false)
-			if diffErr != nil {
-				fmt.Fprintf(os.Stderr, "Warning: diff failed for %s: %v\n", relPath, diffErr)
-			} else {
-				fe.DiffHunks = hunks
+		if vc != nil && isRepositoryPath(relPath) {
+			if fe.DiffHunks, err = documentDiffHunks(vc, root, baseRef, relPath); err != nil {
+				return nil, err
 			}
 		}
 
@@ -1122,6 +1114,22 @@ func NewSessionFromFiles(paths []string, ignorePatterns []string) (*Session, err
 	s.captureBaselineAndPersist()
 
 	return s, nil
+}
+
+// documentDiffHunks is the Git diff of a file opened by name. A failed diff
+// leaves the file reviewable without one; a content filter refuses it.
+func documentDiffHunks(vc vcs.VCS, root, baseRef, path string) ([]vcs.DiffHunk, error) {
+	if _, git := vc.(*vcs.GitVCS); git {
+		if err := vcs.CheckWorkingTreeFilters(root, path); err != nil {
+			return nil, err
+		}
+	}
+	hunks, err := vc.FileDiffUnified(path, baseRef, root, false)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Warning: diff failed for %s: %v\n", path, err)
+		return nil, nil
+	}
+	return hunks, nil
 }
 
 // captureBaselineAndPersist captures the R1 baseline (idempotent so resumed
