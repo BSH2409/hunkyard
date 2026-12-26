@@ -31,7 +31,7 @@ export const vendoredAssets = [
   },
   {
     path: "web/snapdom.min.js",
-    sources: ["@zumer/snapdom@3.10.1"],
+    sources: ["@zumer/snapdom@3.11.0"],
     packagePath: "dist/snapdom.js",
     kind: "copy",
   },
