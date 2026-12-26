@@ -1137,7 +1137,7 @@ func waitForExit(proc *os.Process, timeout time.Duration) bool {
 		if !time.Now().Before(deadline) {
 			return false
 		}
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(10 * time.Millisecond)
 	}
 	return true
 }
