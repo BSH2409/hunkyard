@@ -19,6 +19,10 @@ import (
 
 func init() {
 	preferences.SetReviewIntegration(ownedReviewNotices, session.AgentIsWorking, waitForReviewPublication)
+	preferences.SetReviewIsOpen(func(root string) bool {
+		open, _ := daemon.ListSessionsForRepoRoot(root)
+		return len(open) > 0
+	})
 	preferences.SetReviewActivity(func(hostKind, hostSessionID, state string) {
 		if root := hunkyardStateRoot(); root != "" {
 			session.TouchOwnedReviewActivity(root, hostKind, hostSessionID, state)
