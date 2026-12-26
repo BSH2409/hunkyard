@@ -10,6 +10,7 @@ import (
 
 var publicCommandNames = []string{
 	"yard",
+	"doctor",
 	"preferences",
 	"feedback",
 	"completion",

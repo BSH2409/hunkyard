@@ -53,7 +53,7 @@ func running(c Curator, stop chan struct{}, out *screenLog) (chan<- termui.Key, 
 	keyInput := make(chan termui.Key)
 	result := make(chan error, 1)
 	go func() {
-		result <- loop(c, nil, tabSuggestions, &termui.Screen{Keys: keyInput, Stop: stop, Size: fixedSize(120, 34), Out: out, Mouse: true}, false, nil)
+		result <- loop(c, nil, tabSuggestions, &termui.Screen{Keys: keyInput, Stop: stop, Size: fixedSize(120, 34), Out: out, Mouse: true}, false, nil, nil)
 	}()
 	return keyInput, result
 }
@@ -63,7 +63,7 @@ func runningOnToday(c Curator, reviews Reviews, stop chan struct{}, out *screenL
 	keyInput := make(chan termui.Key)
 	result := make(chan error, 1)
 	go func() {
-		result <- loop(c, reviews, tabToday, &termui.Screen{Keys: keyInput, Stop: stop, Size: fixedSize(120, 34), Out: out, Mouse: true}, false, nil)
+		result <- loop(c, reviews, tabToday, &termui.Screen{Keys: keyInput, Stop: stop, Size: fixedSize(120, 34), Out: out, Mouse: true}, false, nil, nil)
 	}()
 	return keyInput, result
 }

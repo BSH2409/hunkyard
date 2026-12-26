@@ -280,7 +280,7 @@ func TestLoopRunsABatchItemByItem(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}, acceptErr: tc.acceptErr}
 			var out bytes.Buffer
-			if err := loop(curator, nil, tabSuggestions, &termui.Screen{Keys: bufferedKeys(keys(tc.keys)), Size: fixedSize(120, 34), Out: &out}, false, nil); err != nil {
+			if err := loop(curator, nil, tabSuggestions, &termui.Screen{Keys: bufferedKeys(keys(tc.keys)), Size: fixedSize(120, 34), Out: &out}, false, nil, nil); err != nil {
 				t.Fatal(err)
 			}
 			drawn := frames(out.String())

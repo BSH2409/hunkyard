@@ -7,11 +7,10 @@ import (
 	"testing"
 )
 
-func doctorCheck(result map[string]any, name string) map[string]any {
-	checks, _ := result["checks"].([]map[string]any)
+func doctorCheck(checks []DoctorCheck, name string) *DoctorCheck {
 	for _, check := range checks {
-		if check["name"] == name {
-			return check
+		if check.Name == name {
+			return &check
 		}
 	}
 	return nil
@@ -31,16 +30,16 @@ func TestDoctorReportsMissingEvents(t *testing.T) {
 	}
 	result := s.doctor()
 	check := doctorCheck(result, "claude_hooks")
-	if check == nil || check["status"] != "warn" || !strings.Contains(textField(check["detail"]), "SessionStart") || !strings.Contains(textField(check["detail"]), "PreToolUse") {
+	if check == nil || check.Status != "warn" || !strings.Contains(check.Detail, "SessionStart") || !strings.Contains(check.Detail, "PreToolUse") {
 		t.Fatalf("missing events not reported: %v", check)
 	}
-	if result["status"] != "attention" {
-		t.Fatalf("overall status: %v", result["status"])
+	if overall := doctorOverall(result); overall != "attention" {
+		t.Fatalf("overall status: %v", overall)
 	}
 	if _, err := s.installHook("claude"); err != nil {
 		t.Fatal(err)
 	}
-	if check := doctorCheck(s.doctor(), "claude_hooks"); check["status"] != "ok" {
+	if check := doctorCheck(s.doctor(), "claude_hooks"); check.Status != "ok" {
 		t.Fatalf("installed hooks not recognised: %v", check)
 	}
 	for _, name := range []string{"store", "codex_hooks", "codex_trust", "maintenance", "cron"} {

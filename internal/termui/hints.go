@@ -7,7 +7,7 @@ import (
 
 const (
 	helpIndent  = 11
-	HintGap     = "   "
+	hintGap     = "   "
 	pinnedHints = 2 // "? help" and "q quit" stay in the footer
 )
 
@@ -33,11 +33,11 @@ func packHints(hints []KeyHint, width int) []string {
 	current := ""
 	for _, hint := range hints {
 		text := hintText(hint)
-		if current != "" && TextWidth(current)+len(HintGap)+TextWidth(text) > width {
+		if current != "" && TextWidth(current)+len(hintGap)+TextWidth(text) > width {
 			lines, current = append(lines, current), ""
 		}
 		if current != "" {
-			current += HintGap
+			current += hintGap
 		}
 		current += text
 	}
@@ -73,23 +73,41 @@ func hintClick(hint KeyHint) Click {
 	return Click{Kind: ClickKey, Key: hint.Key}
 }
 
-// FooterLine is left, then right right-aligned, inside one-cell margins.
-func FooterLine(left Line, right []KeyHint, width int) Line {
+// Footer puts leading hints on the left, keys bold, and trailing ones dim on
+// the right; a message takes the left side.
+func Footer(message string, leading, trailing []KeyHint, width int) Line {
+	room := width - 2
+	if message == "" {
+		left, right := fitHints(leading, trailing, room)
+		return footerLine(keySpans(left, AttrBold, ""), right, width)
+	}
+	_, right := fitHints(nil, trailing, room-TextWidth(message)-len(hintGap))
+	if len(right) > 0 {
+		room -= TextWidth(joinHints(right)) + len(hintGap)
+	}
+	return footerLine(Plain(Truncate(message, room)), right, width)
+}
+
+// footerLine is left, then right right-aligned, inside one-cell margins.
+func footerLine(left Line, right []KeyHint, width int) Line {
 	footer := append(Line{{Text: " "}}, left...)
 	if len(right) == 0 {
 		return footer
 	}
-	gap := max(len(HintGap), width-2-LineWidth(left)-TextWidth(JoinHints(right)))
-	return slices.Concat(footer, Line{{Text: strings.Repeat(" ", gap)}}, KeySpans(right, AttrDim, AttrDim), Line{{Text: " "}})
+	gap := max(0, width-2-LineWidth(left)-TextWidth(joinHints(right)))
+	if len(left) > 0 {
+		gap = max(len(hintGap), gap)
+	}
+	return slices.Concat(footer, Line{{Text: strings.Repeat(" ", gap)}}, keySpans(right, AttrDim, AttrDim), Line{{Text: " "}})
 }
 
-// KeySpans draws hints, each key in keyAttr and its label in labelAttr; a
+// keySpans draws hints, each key in keyAttr and its label in labelAttr; a
 // click on a hint presses its key.
-func KeySpans(hints []KeyHint, keyAttr, labelAttr string) Line {
+func keySpans(hints []KeyHint, keyAttr, labelAttr string) Line {
 	spans := Line{}
 	for i, hint := range hints {
 		if i > 0 {
-			spans = append(spans, Span{Text: HintGap, Attr: labelAttr})
+			spans = append(spans, Span{Text: hintGap, Attr: labelAttr})
 		}
 		if hint == droppedHints {
 			spans = append(spans, Span{Text: hint.Key, Attr: AttrDim})
@@ -100,12 +118,12 @@ func KeySpans(hints []KeyHint, keyAttr, labelAttr string) Line {
 	return spans
 }
 
-// FitHints splits leading and trailing hints into the two sides of a
+// fitHints splits leading and trailing hints into the two sides of a
 // footer width cells wide. Short of room it drops trailing hints from the
 // end except the last pinnedHints, then leading ones from the end, and
 // leaves droppedHints for each run of leading ones it dropped; help lists
 // the trailing ones.
-func FitHints(leading, trailing []KeyHint, width int) (left, right []KeyHint) {
+func fitHints(leading, trailing []KeyHint, width int) (left, right []KeyHint) {
 	hints := slices.Concat(leading, trailing)
 	dropOrder := []int{}
 	for i := len(hints) - pinnedHints - 1; i >= len(leading); i-- {
@@ -130,9 +148,9 @@ func FitHints(leading, trailing []KeyHint, width int) (left, right []KeyHint) {
 }
 
 func footerWidth(left, right []KeyHint) int {
-	width := TextWidth(JoinHints(left)) + TextWidth(JoinHints(right))
+	width := TextWidth(joinHints(left)) + TextWidth(joinHints(right))
 	if len(left) > 0 && len(right) > 0 {
-		width += len(HintGap)
+		width += len(hintGap)
 	}
 	return width
 }
@@ -150,10 +168,10 @@ func keptHints(hints []KeyHint, dropped []bool, marked bool) []KeyHint {
 	return kept
 }
 
-func JoinHints(hints []KeyHint) string {
+func joinHints(hints []KeyHint) string {
 	parts := []string{}
 	for _, hint := range hints {
 		parts = append(parts, hintText(hint))
 	}
-	return strings.Join(parts, HintGap)
+	return strings.Join(parts, hintGap)
 }

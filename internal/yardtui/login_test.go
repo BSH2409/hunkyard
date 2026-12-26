@@ -96,7 +96,7 @@ func TestLoopRunsTheLogin(t *testing.T) {
 				keyInput <- termui.Key{Rune: 'l'}
 				close(keyInput)
 			}()
-			if err := loop(curator, nil, tabSuggestions, &termui.Screen{Keys: keyInput, Size: fixedSize(120, 34), Out: out}, false, tc.logIn(&calls)); err != nil {
+			if err := loop(curator, nil, tabSuggestions, &termui.Screen{Keys: keyInput, Size: fixedSize(120, 34), Out: out}, false, tc.logIn(&calls), nil); err != nil {
 				t.Fatal(err)
 			}
 			drawn := frames(out.written.String())

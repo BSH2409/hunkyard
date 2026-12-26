@@ -83,6 +83,7 @@ Install the workflow for your CLI:
 ```sh
 hunkyard install --global codex    # Codex CLI
 hunkyard install --global claude   # Claude CLI
+hunkyard doctor                    # or set everything up from one menu
 ```
 
 Then use **`$hunkyard` in Codex** or **`/hunkyard` in Claude** to start the review loop. You may need a new CLI session after installation. Existing integration files are preserved unless you supply `--force`.

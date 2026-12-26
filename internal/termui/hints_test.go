@@ -2,6 +2,15 @@ package termui
 
 import "testing"
 
+func TestFooterFillsItsWidthWithoutLeadingHints(t *testing.T) {
+	trailing := []KeyHint{{"?", "help"}, {"q", "quit"}}
+	for _, width := range []int{17, 18, 40} {
+		if got := LineWidth(Footer("", nil, trailing, width)); got != width {
+			t.Errorf("footer is %d cells wide, want %d", got, width)
+		}
+	}
+}
+
 func TestFitHints(t *testing.T) {
 	leading := []KeyHint{{"a", "accept"}, {"e", "edit"}, {"x", "retire"}}
 	trailing := []KeyHint{{"1", "rules"}, {"r", "reload"}, {"?", "help"}, {"q", "quit"}}
@@ -19,15 +28,15 @@ func TestFitHints(t *testing.T) {
 		{5, "…", "? help   q quit"},
 	}
 	for _, tc := range tests {
-		left, right := FitHints(leading, trailing, tc.width)
-		if got := JoinHints(left); got != tc.left {
+		left, right := fitHints(leading, trailing, tc.width)
+		if got := joinHints(left); got != tc.left {
 			t.Errorf("fitHints(width %d) left = %q, want %q", tc.width, got, tc.left)
 		}
-		if got := JoinHints(right); got != tc.right {
+		if got := joinHints(right); got != tc.right {
 			t.Errorf("fitHints(width %d) right = %q, want %q", tc.width, got, tc.right)
 		}
 	}
-	if left, right := FitHints([]KeyHint{{"enter", "confirm"}, {"esc", "cancel"}}, nil, 10); JoinHints(left) != "…" || len(right) != 0 {
-		t.Errorf("fitHints without pinned hints = %q, %q; want …", JoinHints(left), JoinHints(right))
+	if left, right := fitHints([]KeyHint{{"enter", "confirm"}, {"esc", "cancel"}}, nil, 10); joinHints(left) != "…" || len(right) != 0 {
+		t.Errorf("fitHints without pinned hints = %q, %q; want …", joinHints(left), joinHints(right))
 	}
 }

@@ -21,6 +21,7 @@ import (
 
 const (
 	usageLine       = "Usage: hunkyard %s [--root PATH] [--no-mouse]\n"
+	storeErrorLines = "%v\nRun hunkyard doctor to see what is wrong with the setup.\n"
 	notTerminalLine = "hunkyard %s needs an interactive terminal; use: hunkyard %s\n"
 )
 
@@ -49,7 +50,7 @@ func (c Command) jsonCommand() string {
 
 // Run is `hunkyard COMMAND [--root PATH] [--no-mouse]`. Exit codes: 0 quit,
 // 2 not a terminal or unsupported, 3 store error.
-func Run(command Command, args []string, reviews Reviews, in, out *os.File, errOut io.Writer) int {
+func Run(command Command, args []string, reviews Reviews, doctor Doctor, in, out *os.File, errOut io.Writer) int {
 	parser := flag.NewFlagSet("yard", flag.ContinueOnError)
 	parser.SetOutput(io.Discard)
 	root := parser.String("root", "", "Canonical preference root")
@@ -64,28 +65,22 @@ func Run(command Command, args []string, reviews Reviews, in, out *os.File, errO
 		return 2
 	}
 	if err := preferences.UpgradeStoreWithNotice(*root, errOut); err != nil {
-		fmt.Fprintln(errOut, err)
+		fmt.Fprintf(errOut, storeErrorLines, err)
 		return 3
 	}
 	store, err := preferences.Open(preferences.Config{Root: *root})
 	if err != nil {
-		fmt.Fprintln(errOut, err)
+		fmt.Fprintf(errOut, storeErrorLines, err)
 		return 3
 	}
-	// Auto resolve runs the CLI preferences_adviser names, or the first
-	// installed; without one the Yard still opens, and A says what to
-	// install.
-	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
-	adviser, problem := preferences.ResolveAdviser(global.PreferencesAdviser, config.AdviserResolve, exec.LookPath)
-	installed := []string{}
-	for _, host := range config.AdviserHosts {
-		if _, err := exec.LookPath(host); err == nil {
-			installed = append(installed, host)
-		}
-	}
-	curator := &advisingStore{Store: store, installed: installed, save: config.SavePreferencesAdviser, advise: store.Advise, polish: store.Polish, adviser: adviser, problem: problem, setting: global.PreferencesAdviser, maintenance: global.PreferencesMaintenance}
+	curator := &advisingStore{Store: store, save: config.SavePreferencesAdviser, advise: store.Advise, polish: store.Polish}
+	curator.readConfig()
 	err = termui.RunScreen(in, out, !*noMouse, func(s *termui.Screen) error {
-		return loop(curator, reviews, command.opensOn(), s, termui.ColorEnabled(os.LookupEnv), func() error { return logInWith(s, curator.loginCommand) })
+		return loop(curator, reviews, command.opensOn(), s, termui.ColorEnabled(os.LookupEnv), func() error { return logInWith(s, curator.loginCommand) }, func() (bool, error) {
+			hasLeft, err := doctor(s)
+			curator.readConfig()
+			return hasLeft, err
+		})
 	})
 	if err != nil {
 		fmt.Fprintln(errOut, err)
@@ -93,6 +88,10 @@ func Run(command Command, args []string, reviews Reviews, in, out *os.File, errO
 	}
 	return 0
 }
+
+// Doctor shows hunkyard doctor on a screen the Yard holds, and reports whether
+// the user left Hunkyard from it rather than coming back.
+type Doctor func(*termui.Screen) (hasLeft bool, err error)
 
 // logInWith runs the current adviser CLI's login on s; login gives its
 // command, or nil without a CLI.
@@ -115,12 +114,12 @@ func logInWith(s *termui.Screen, login func() *exec.Cmd) error {
 // one-second ticker; leaving cancels a call still running. Between two
 // items of a batch it takes a key already waiting (esc stops the batch) and
 // otherwise runs the next item, drawing each frame in between.
-func loop(c Curator, reviews Reviews, start tab, on *termui.Screen, color bool, logIn func() error) error {
-	return on.Hold("the Yard", func() error { return browse(c, reviews, start, on, color, logIn) })
+func loop(c Curator, reviews Reviews, start tab, on *termui.Screen, color bool, logIn func() error, doctor func() (bool, error)) error {
+	return on.Hold("the Yard", func() error { return browse(c, reviews, start, on, color, logIn, doctor) })
 }
 
-func browse(c Curator, reviews Reviews, start tab, on *termui.Screen, color bool, logIn func() error) (err error) {
-	s := &session{c: c, logIn: logIn, reviews: newReviewCalls(reviews)}
+func browse(c Curator, reviews Reviews, start tab, on *termui.Screen, color bool, logIn func() error, doctor func() (bool, error)) (err error) {
+	s := &session{c: c, logIn: logIn, doctor: doctor, reviews: newReviewCalls(reviews)}
 	defer func() { s.call.abandon() }()
 	defer s.reviews.close()
 
@@ -129,14 +128,7 @@ func browse(c Curator, reviews Reviews, start tab, on *termui.Screen, color bool
 	}
 	s.model = NewModel(s.inventory)
 	s.model.color, s.model.tab, s.model.now = color, start, time.Now()
-	if label, err := c.AdviserLabel(); err != nil {
-		s.model.adviserProblem = err.Error()
-	} else {
-		s.model.adviserLabel = label
-	}
-	s.model.adviser, s.model.polishAdviser, s.model.installedHosts = c.AdviserSetup()
-	s.model.polishAdviserLabel, _ = c.PolishAdviserLabel()
-	s.model.autoPolishTip = c.AutoPolishTip(s.inventory.Rules)
+	s.readAdvisers()
 	s.readSchedule()
 	s.listOnToday()
 	keys := on.Keys
@@ -250,7 +242,8 @@ type session struct {
 	// refreshed is true when only the reviews woke the loop. A frame that
 	// did not change is then not drawn, as drawing clears selected text.
 	refreshed bool
-	logIn     func() error // runs the adviser CLI's login in this terminal; nil when it cannot
+	logIn     func() error                     // runs the adviser CLI's login in this terminal; nil when it cannot
+	doctor    func() (hasLeft bool, err error) // shows hunkyard doctor on this screen
 }
 
 // apply carries out effect and each effect the model asks for after it,
@@ -281,6 +274,17 @@ func (s *session) apply(effect *Effect, draw func()) (quit bool) {
 		case effectOpenReview:
 			s.reviews.open(effect.Review)
 			effect = nil
+		case effectDoctor:
+			hasLeft, err := s.doctor()
+			if hasLeft {
+				return true
+			}
+			// It may have changed the settings and the store.
+			s.readAdvisers()
+			effect = s.executed(Effect{Kind: effectReload})
+			if err != nil {
+				s.model.message = err.Error()
+			}
 		case effectChooseAdviser:
 			err := s.c.SwitchAdviser(effect.AdviserFor, effect.Adviser)
 			resolve, polish, _ := s.c.AdviserSetup()
@@ -331,6 +335,19 @@ func (s *session) executed(effect Effect) *Effect {
 	var next *Effect
 	s.model, next = s.model.Loaded(s.inventory, status, err)
 	return next
+}
+
+// readAdvisers reads which AI and models the Yard runs.
+func (s *session) readAdvisers() {
+	s.model.adviserLabel, s.model.adviserProblem = "", ""
+	if label, err := s.c.AdviserLabel(); err != nil {
+		s.model.adviserProblem = err.Error()
+	} else {
+		s.model.adviserLabel = label
+	}
+	s.model.adviser, s.model.polishAdviser, s.model.installedHosts = s.c.AdviserSetup()
+	s.model.polishAdviserLabel, _ = s.c.PolishAdviserLabel()
+	s.model.autoPolishTip = s.c.AutoPolishTip(s.inventory.Rules)
 }
 
 // readSchedule reads when automatic maintenance and auto polish run next.

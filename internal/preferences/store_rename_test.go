@@ -93,7 +93,7 @@ func TestDoctorWarnsAboutLegacyStoreBesideTheNewOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	check := doctorCheck(s.doctor(), "legacy_store")
-	if check == nil || check["status"] != "warn" || !strings.Contains(textField(check["detail"]), "learn-preferences") {
+	if check == nil || check.Status != "warn" || !strings.Contains(check.Detail, "learn-preferences") {
 		t.Fatalf("old folder beside the store not reported: %v", check)
 	}
 }

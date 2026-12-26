@@ -38,9 +38,27 @@ type advisingStore struct {
 	adviser preferences.Adviser
 	problem error                     // why there is no adviser
 	setting config.PreferencesAdviser // preferences_adviser as last read or saved
-	// maintenance is preferences_maintenance as read at start, which says
+	// maintenance is preferences_maintenance as last read, which says
 	// whether auto polish runs and how often.
 	maintenance config.PreferencesMaintenance
+}
+
+// readConfig resolves the adviser from the global config: the CLI
+// preferences_adviser names, or the first installed. Without one the Yard
+// still works, and A says what to install.
+func (s *advisingStore) readConfig() {
+	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
+	adviser, problem := preferences.ResolveAdviser(global.PreferencesAdviser, config.AdviserResolve, exec.LookPath)
+	installed := []string{}
+	for _, host := range config.AdviserHosts {
+		if _, err := exec.LookPath(host); err == nil {
+			installed = append(installed, host)
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.adviser, s.problem, s.installed = adviser, problem, installed
+	s.setting, s.maintenance = global.PreferencesAdviser, global.PreferencesMaintenance
 }
 
 func (s *advisingStore) current() (preferences.Adviser, error) {

@@ -104,17 +104,7 @@ func (m Model) footer(width int) termui.Line {
 	default:
 		leading, trailing = m.browseHints()
 	}
-	room := width - 2
-	message := m.footerMessage()
-	if message == "" {
-		left, right := termui.FitHints(leading, trailing, room)
-		return termui.FooterLine(termui.KeySpans(left, termui.AttrBold, ""), right, width)
-	}
-	_, right := termui.FitHints(nil, trailing, room-termui.TextWidth(message)-len(termui.HintGap))
-	if len(right) > 0 {
-		room -= termui.TextWidth(termui.JoinHints(right)) + len(termui.HintGap)
-	}
-	return termui.FooterLine(termui.Plain(termui.Truncate(message, room)), right, width)
+	return termui.Footer(m.footerMessage(), leading, trailing, width)
 }
 
 // isTabWide is whether actions on apply to the whole tab rather than the

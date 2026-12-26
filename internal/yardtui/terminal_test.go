@@ -101,7 +101,7 @@ func TestLoopRestoresTerminal(t *testing.T) {
 				}
 				curator := tc.curator
 				var out bytes.Buffer
-				err := loop(&curator, nil, tabSuggestions, &termui.Screen{Keys: keyInput, Stop: tc.stop, Size: fixedSize(80, 24), Out: &out, Mouse: mouse}, false, nil)
+				err := loop(&curator, nil, tabSuggestions, &termui.Screen{Keys: keyInput, Stop: tc.stop, Size: fixedSize(80, 24), Out: &out, Mouse: mouse}, false, nil, nil)
 				switch {
 				case tc.wantErr == "" && err != nil:
 					t.Fatalf("err = %v, want nil", err)
@@ -138,7 +138,7 @@ func TestLoopWritesWholeFrames(t *testing.T) {
 	for _, mouse := range []bool{false, true} {
 		var out writeLog
 		curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
-		if err := loop(curator, nil, tabSuggestions, &termui.Screen{Keys: bufferedKeys(nil), Size: fixedSize(60, 8), Out: &out, Mouse: mouse}, false, nil); err != nil {
+		if err := loop(curator, nil, tabSuggestions, &termui.Screen{Keys: bufferedKeys(nil), Size: fixedSize(60, 8), Out: &out, Mouse: mouse}, false, nil, nil); err != nil {
 			t.Fatal(err)
 		}
 		frame := "\033[H\033[K" + strings.Join(NewModel(fixtureInventory()).View(60, 8), "\r\n\033[K")
@@ -163,7 +163,7 @@ func TestLoopTakesClicksAndWheel(t *testing.T) {
 	}
 	var out bytes.Buffer
 	curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
-	if err := loop(curator, nil, tabSuggestions, &termui.Screen{Keys: bufferedKeys(sequence), Size: fixedSize(120, 30), Out: &out, Mouse: true}, false, nil); err != nil {
+	if err := loop(curator, nil, tabSuggestions, &termui.Screen{Keys: bufferedKeys(sequence), Size: fixedSize(120, 30), Out: &out, Mouse: true}, false, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	drawn := frames(strings.TrimSuffix(out.String(), mouseOff+leaveSequence))
@@ -202,7 +202,7 @@ func TestLoopShowsRefusalAndReloads(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
-			if err := loop(tc.curator, nil, tabSuggestions, &termui.Screen{Keys: bufferedKeys(keys("2 a")), Size: fixedSize(120, 30), Out: &out, Mouse: true}, false, nil); err != nil {
+			if err := loop(tc.curator, nil, tabSuggestions, &termui.Screen{Keys: bufferedKeys(keys("2 a")), Size: fixedSize(120, 30), Out: &out, Mouse: true}, false, nil, nil); err != nil {
 				t.Fatal(err)
 			}
 			drawn := frames(out.String())
@@ -236,7 +236,7 @@ func TestLoopRedrawsOnResize(t *testing.T) {
 	}()
 	var out bytes.Buffer
 	curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
-	if err := loop(curator, nil, tabSuggestions, &termui.Screen{Keys: keyInput, Resized: resized, Size: size, Out: &out, Mouse: true}, false, nil); err != nil {
+	if err := loop(curator, nil, tabSuggestions, &termui.Screen{Keys: keyInput, Resized: resized, Size: size, Out: &out, Mouse: true}, false, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	drawn := frames(strings.TrimSuffix(out.String(), mouseOff+leaveSequence))
@@ -252,7 +252,7 @@ func TestLoopRedrawsOnResize(t *testing.T) {
 func TestLoopDrawsInColorWhenAsked(t *testing.T) {
 	var out bytes.Buffer
 	curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
-	if err := loop(curator, nil, tabSuggestions, &termui.Screen{Keys: bufferedKeys(nil), Size: fixedSize(120, 30), Out: &out}, true, nil); err != nil {
+	if err := loop(curator, nil, tabSuggestions, &termui.Screen{Keys: bufferedKeys(nil), Size: fixedSize(120, 30), Out: &out}, true, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	colored := NewModel(fixtureInventory())
@@ -290,7 +290,7 @@ func TestRunNeedsTerminal(t *testing.T) {
 			defer in.Close()
 			defer out.Close()
 			var errOut bytes.Buffer
-			if code := Run(tc.command, tc.args, nil, in, out, &errOut); code != 2 {
+			if code := Run(tc.command, tc.args, nil, nil, in, out, &errOut); code != 2 {
 				t.Fatalf("exit = %d, want 2", code)
 			}
 			if errOut.String() != tc.want {
@@ -305,7 +305,7 @@ func TestRunNeedsTerminal(t *testing.T) {
 func TestLoopShowsAutoPolishInHelp(t *testing.T) {
 	var out bytes.Buffer
 	curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
-	if err := loop(curator, nil, tabSuggestions, &termui.Screen{Keys: bufferedKeys([]termui.Key{{Rune: '?'}}), Size: fixedSize(120, 36), Out: &out}, false, nil); err != nil {
+	if err := loop(curator, nil, tabSuggestions, &termui.Screen{Keys: bufferedKeys([]termui.Key{{Rune: '?'}}), Size: fixedSize(120, 36), Out: &out}, false, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "maintenance: next in 9h") || !strings.Contains(out.String(), "auto polish: next in 5h") {
