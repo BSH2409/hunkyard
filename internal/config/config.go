@@ -73,6 +73,10 @@ type Config struct {
 	// how much of the branch they have not opened in Hunkyard, or "record"
 	// to only count when it would. Global-only; empty does neither.
 	ReviewSuggestions string `json:"review_suggestions,omitempty"`
+	// RestatePromptWords is the prompt length in words from which the agent
+	// is asked to open with the requests it understood, in engineering
+	// terms. Global-only; 0, the default, never asks.
+	RestatePromptWords int `json:"restate_prompt_words,omitempty"`
 	// PlanApproveMode selects the Claude Code permission mode after a plan-hook
 	// approval. Global-only so a repository cannot weaken a user's permission
 	// policy. Empty leaves Claude Code's current behavior unchanged.
@@ -451,7 +455,8 @@ func mergeConfigs(global, project Config, projectPresence ConfigPresence) Config
 	// preferences_adviser so a repo cannot choose which model runs, or at
 	// what cost; preferences_delivery, preferences_pack_delivery and
 	// preferences_standing_rules, which shape what every session's agent is
-	// given; review_suggestions, which speaks to the user; no_update_check, so a
+	// given; review_suggestions and restate_prompt_words,
+	// which change what the user reads; no_update_check, so a
 	// repository cannot turn the user's update checks on or off; telemetry, so a
 	// repository cannot switch on recording of the user's activity.
 	// live_cookie/live_cookie_file/live_cdp_url DO merge from project config — common for local
