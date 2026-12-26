@@ -36,6 +36,7 @@
 - Claude Code's status line shows what Hunkyard just did: for one second, the line turns cyan when rules load or a review arrives, the pending number turns amber when a correction is recorded, and the line turns red when a command is blocked. `hunkyard install claude-statusline` adds a mod that animates these instead; `hunkyard preferences install-hook --host claude` sets up the status line and asks whether to add the mod. `hunkyard update` turns the events on where Hunkyard set up the status line, and asks once about the mod. Codex prints one short line for each. None of them name packs.
 - The feedback commands print the next command and what to do before running it.
 - A guard on staged files allows a command that unstages the file before committing, `git add -u` when the file is untracked, and `git commit -- <path>` for other files.
+- When a guard blocks a command, you can allow the rule for the rest of that agent session, for at most 24 hours, with `hunkyard preferences allow RULE_ID --session SESSION_ID`. The message that blocks the command shows it.
 - Claude Code sessions are recognized without setting `HUNKYARD_OWNER_ID`.
 - Reviews start on a free port from `~/.hunkyard/available-ports` when that file lists the ports your browser can reach.
 - Text with a word such as `skills-and-rules` or `skip_validation_checks` is no longer mistaken for an API key and left out.
