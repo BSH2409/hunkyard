@@ -167,32 +167,121 @@ func gitLines(dir string, args ...string) []string {
 	return strings.Fields(string(out))
 }
 
-// pathsStagedByCommand lists the new and modified files a `git add` earlier in
-// the same shell command will stage: the index is read before the command
-// runs, so `git add . && git commit` would otherwise pass unchecked.
-func pathsStagedByCommand(command, dir string) []string {
-	var paths []string
-	for _, run := range readShellCommands(command) {
-		segmentDir, rest, ok := gitSubcommand(run.words, resolveDir(dir, run.dir))
-		if !ok || rest[0] != "add" {
+// pathsToCommit lists what a commit will contain. The index is read before the
+// shell command runs, so the staging and unstaging that comes before the
+// commit in the same command is applied to it here.
+func pathsToCommit(action gitAction, command, shellDir, dir string) []string {
+	paths := gitLines(dir, "diff", "--cached", "--name-only")
+	for _, run := range readShellCommands(command)[:action.Position] {
+		segmentDir, rest, ok := gitSubcommand(run.words, resolveDir(shellDir, run.dir))
+		if !ok {
 			continue
 		}
-		var specs []string
-		for _, arg := range rest[1:] {
-			switch {
-			case arg == "-A" || arg == "--all" || arg == "-u" || arg == "--update":
-				specs = append(specs, ".")
-			case strings.HasPrefix(arg, "-") || strings.Contains(arg, unresolvedText):
-			default:
-				specs = append(specs, arg)
-			}
-		}
-		if len(specs) == 0 {
-			continue
-		}
-		paths = append(paths, gitLines(segmentDir, append([]string{"ls-files", "--full-name", "--others", "--modified", "--exclude-standard", "--"}, specs...)...)...)
+		paths = append(paths, pathsAdded(rest, segmentDir)...)
+		unstaged := pathsUnstaged(rest, segmentDir)
+		paths = slices.DeleteFunc(paths, func(name string) bool { return slices.Contains(unstaged, name) })
 	}
-	return paths
+	if action.All {
+		paths = append(paths, gitLines(dir, "diff", "--name-only")...)
+	}
+	if len(action.Paths) == 0 {
+		return paths
+	}
+	// A file still untracked now is committed only if the command adds it.
+	specs := append([]string{"--"}, action.Paths...)
+	untracked := gitLines(dir, append([]string{"ls-files", "--full-name", "--others"}, specs...)...)
+	paths = slices.DeleteFunc(paths, func(name string) bool { return !slices.Contains(untracked, name) })
+	return append(paths, gitLines(dir, append([]string{"diff", "HEAD", "--name-only"}, specs...)...)...)
+}
+
+// wholeRepository is the pathspec for every file, from any directory in it.
+const wholeRepository = ":/"
+
+// pathsAdded lists what a `git add` stages, including a file still in the
+// index that an earlier part of the command unstages.
+func pathsAdded(words []string, dir string) []string {
+	specs, trackedOnly := addedSpecs(words)
+	if len(specs) == 0 {
+		return nil
+	}
+	changed, stagedNow := []string{"ls-files", "--full-name", "--modified"}, []string{"diff", "--cached", "--name-only"}
+	if trackedOnly {
+		stagedNow = append(stagedNow, "--diff-filter=a")
+	} else {
+		changed = append(changed, "--others", "--exclude-standard")
+	}
+	specs = append([]string{"--"}, specs...)
+	return append(gitLines(dir, append(changed, specs...)...), gitLines(dir, append(stagedNow, specs...)...)...)
+}
+
+// pathsUnstaged lists the changed files a command takes out of the commit.
+func pathsUnstaged(words []string, dir string) []string {
+	specs := unstagedSpecs(words)
+	if len(specs) == 0 {
+		return nil
+	}
+	specs = append([]string{"--"}, specs...)
+	return append(gitLines(dir, append([]string{"diff", "--cached", "--name-only"}, specs...)...),
+		gitLines(dir, append([]string{"ls-files", "--full-name", "--others", "--modified", "--exclude-standard"}, specs...)...)...)
+}
+
+// addedSpecs gives the pathspecs a `git add` stages, and whether it skips
+// untracked files; none when the words are not a `git add` or only the shell
+// can tell its paths.
+func addedSpecs(words []string) (specs []string, trackedOnly bool) {
+	if words[0] != "add" {
+		return nil, false
+	}
+	everything := false
+	for _, arg := range words[1:] {
+		switch {
+		case arg == "-u" || arg == "--update":
+			trackedOnly = true
+		case arg == "-A" || arg == "--all":
+			everything = true
+		case strings.HasPrefix(arg, "-") || strings.Contains(arg, unresolvedText):
+		default:
+			specs = append(specs, arg)
+		}
+	}
+	if len(specs) == 0 && (trackedOnly || everything) {
+		specs = []string{wholeRepository}
+	}
+	return specs, trackedOnly
+}
+
+// unstagingCommands only take paths out of the commit when they have one of
+// the required flags, if any, and no flag beyond the allowed ones.
+var unstagingCommands = map[string]struct{ required, allowed []string }{
+	"restore": {[]string{"--staged", "-S"}, []string{"--staged", "-S", "--worktree", "-W", "--quiet", "-q", "--"}},
+	"reset":   {nil, []string{"--mixed", "--quiet", "-q", "--"}},
+	"rm":      {[]string{"--cached"}, []string{"--cached", "-r", "--force", "-f", "--quiet", "-q", "--"}},
+}
+
+// unstagedSpecs gives the pathspecs a `git restore --staged`, `git reset` or
+// `git rm --cached` takes out of the commit; none for any other command, and
+// for one whose effect is not certain.
+func unstagedSpecs(words []string) []string {
+	flags, known := unstagingCommands[words[0]]
+	if !known || flags.required != nil && !slices.ContainsFunc(words, func(word string) bool { return slices.Contains(flags.required, word) }) {
+		return nil
+	}
+	var specs []string
+	for i, arg := range words[1:] {
+		switch {
+		case strings.Contains(arg, unresolvedText):
+			return nil
+		case words[0] == "reset" && arg == "HEAD" && !slices.Contains(words[1:i+1], "--"):
+		case !strings.HasPrefix(arg, "-"):
+			specs = append(specs, arg)
+		case !slices.Contains(flags.allowed, arg):
+			return nil
+		}
+	}
+	if len(specs) == 0 && words[0] == "reset" {
+		return []string{wholeRepository}
+	}
+	return specs
 }
 
 // gitSubcommand splits a `git [-C dir] [-c k=v] <subcommand> ...` command into
@@ -228,18 +317,13 @@ func guardFinding(g guard, action gitAction, command, cwd, dir string, state ses
 		if action.Verb != "commit" {
 			return ""
 		}
-		paths := gitLines(dir, "diff", "--cached", "--name-only")
-		if action.All {
-			paths = append(paths, gitLines(dir, "diff", "--name-only")...)
-		}
 		// Relative git -C paths in the command resolve against the shell's
 		// directory, not the one the commit itself was already resolved to.
 		shellDir := cwd
 		if shellDir == "" {
 			shellDir = dir
 		}
-		paths = append(paths, pathsStagedByCommand(command, shellDir)...)
-		for _, name := range paths {
+		for _, name := range pathsToCommit(action, command, shellDir, dir) {
 			for _, pattern := range g.Patterns {
 				if matchGuardPattern(pattern, name) {
 					return fmt.Sprintf("the commit includes %s. Unstage it (git restore --staged %s) and commit only the code", name, name)

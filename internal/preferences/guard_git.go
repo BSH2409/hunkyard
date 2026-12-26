@@ -3,6 +3,7 @@ package preferences
 import (
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -13,18 +14,22 @@ type gitAction struct {
 	Message string
 	All     bool
 	Args    []string
+	// Paths are the paths after `--`, when the commit takes only those.
+	Paths []string
+	// Position is the action's index in readShellCommands.
+	Position int
 }
 
 // gitActions lists the git commits and pushes in a shell command, following
 // a preceding `cd DIR` and `git -C DIR`.
 func gitActions(command string) []gitAction {
 	var actions []gitAction
-	for _, run := range readShellCommands(command) {
+	for position, run := range readShellCommands(command) {
 		dir, rest, ok := gitSubcommand(run.words, run.dir)
 		if !ok || rest[0] != "commit" && rest[0] != "push" {
 			continue
 		}
-		action := gitAction{Verb: rest[0], Dir: dir, Args: rest[1:]}
+		action := gitAction{Verb: rest[0], Dir: dir, Args: rest[1:], Position: position}
 		if action.Verb == "commit" {
 			parseCommitArgs(&action)
 		}
@@ -58,7 +63,8 @@ func runsPreferenceOverride(command string) bool {
 
 func parseCommitArgs(action *gitAction) {
 	var messages []string
-	args := action.Args
+	args, paths := splitCommitPaths(action.Args)
+	action.Paths = paths
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		switch {
@@ -88,6 +94,22 @@ func parseCommitArgs(action *gitAction) {
 	if message := strings.Join(messages, "\n\n"); !strings.Contains(message, unresolvedText) {
 		action.Message = message
 	}
+}
+
+// splitCommitPaths separates a commit's flags from the paths after `--` that
+// it is limited to. There are none when it also takes the index, or when only
+// the shell can tell a path.
+func splitCommitPaths(args []string) (flags, paths []string) {
+	end := slices.Index(args, "--")
+	if end < 0 {
+		return args, nil
+	}
+	flags, paths = args[:end], args[end+1:]
+	if slices.Contains(flags, "-i") || slices.Contains(flags, "--include") ||
+		slices.ContainsFunc(paths, func(name string) bool { return strings.Contains(name, unresolvedText) }) {
+		return flags, nil
+	}
+	return flags, paths
 }
 
 // matchGuardPattern matches a repository-relative path against a
