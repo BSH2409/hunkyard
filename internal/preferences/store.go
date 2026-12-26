@@ -324,20 +324,19 @@ func generationDigests(root string) (map[string]string, error) {
 	return digests, err
 }
 
-//nolint:gocyclo // Generation publication and mirror recovery keep their filesystem guards in one transaction.
-func (s *Store) loadGeneration(dir, id string) (*generation, error) {
-	actual, err := generationDigests(dir)
-	if err != nil {
-		return nil, err
+// readGeneration reads the manifest of the generation in dir and the digests
+// of its other files.
+func readGeneration(dir string) (manifest []byte, digests map[string]string, err error) {
+	if digests, err = generationDigests(dir); err != nil {
+		return nil, nil, err
 	}
-	manifestBytes, err := regularFile(filepath.Join(dir, "manifest.json"))
-	if err != nil {
-		return nil, err
-	}
-	fingerprint := generationFingerprint(manifestBytes, actual)
-	if cached, ok := s.cachedGeneration(id, fingerprint); ok {
-		return cached, nil
-	}
+	manifest, err = regularFile(filepath.Join(dir, "manifest.json"))
+	return manifest, digests, err
+}
+
+// checkedManifest decodes the manifest of generation id, which must list
+// exactly the files in digests.
+func checkedManifest(manifestBytes []byte, id string, actual map[string]string) (map[string]any, error) {
 	manifest := map[string]any{}
 	if err := strictjson.Decode(manifestBytes, &manifest); err != nil {
 		return nil, err
@@ -355,6 +354,37 @@ func (s *Store) loadGeneration(dir, id string) (*generation, error) {
 		if !ok || !safeRelative(name) || !sha256Pattern.MatchString(text) || actual[name] != text {
 			return nil, fmt.Errorf("generation digest mismatch")
 		}
+	}
+	return manifest, nil
+}
+
+// removeGeneration deletes the folder of an old generation when its files are
+// exactly those its manifest lists.
+func (s *Store) removeGeneration(id string) error {
+	dir := s.dataPath("generations", id)
+	manifest, digests, err := readGeneration(dir)
+	if err != nil {
+		return err
+	}
+	if _, err := checkedManifest(manifest, id, digests); err != nil {
+		return err
+	}
+	return os.RemoveAll(dir)
+}
+
+//nolint:gocyclo // Generation publication and mirror recovery keep their filesystem guards in one transaction.
+func (s *Store) loadGeneration(dir, id string) (*generation, error) {
+	manifestBytes, actual, err := readGeneration(dir)
+	if err != nil {
+		return nil, err
+	}
+	fingerprint := generationFingerprint(manifestBytes, actual)
+	if cached, ok := s.cachedGeneration(id, fingerprint); ok {
+		return cached, nil
+	}
+	manifest, err := checkedManifest(manifestBytes, id, actual)
+	if err != nil {
+		return nil, err
 	}
 	readDocument := func(name, key string, out any) error {
 		data, err := regularFile(filepath.Join(dir, name))

@@ -31,11 +31,12 @@ type Curator interface {
 	// 5h", or "off".
 	AutoPolishLabel() string
 	// AutoPolishTip suggests turning auto polish on while it is off and
-	// has rules to polish, or is "".
-	AutoPolishTip() string
+	// rules has some to polish, or is "".
+	AutoPolishTip(rules []preferences.InventoryRule) string
 	// MaintenanceLabel says when automatic maintenance runs next, such as
-	// "next in 9h", "running", "idle" or "off".
-	MaintenanceLabel() string
+	// "next in 9h", "running", "idle" or "off", with pending observations
+	// waiting.
+	MaintenanceLabel(pending int) string
 	// RunNow starts automatic maintenance or auto polish
 	// (preferences.JobMaintenance, JobPolish) in the background; it refuses
 	// without a maintenance host and while a run is going.
