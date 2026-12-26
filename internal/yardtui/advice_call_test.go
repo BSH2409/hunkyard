@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // screenLog is loop output the test reads while the loop writes it.
@@ -48,21 +49,21 @@ func (s *screenLog) waitFor(t *testing.T, text string) {
 
 // running starts loop on its own goroutine and returns the keys it reads
 // and where its result arrives.
-func running(c Curator, stop chan struct{}, out *screenLog) (chan<- Key, <-chan error) {
-	keyInput := make(chan Key)
+func running(c Curator, stop chan struct{}, out *screenLog) (chan<- termui.Key, <-chan error) {
+	keyInput := make(chan termui.Key)
 	result := make(chan error, 1)
 	go func() {
-		result <- loop(c, nil, tabSuggestions, keyInput, nil, stop, fixedSize(120, 34), out, false, true, nil)
+		result <- loop(c, nil, tabSuggestions, &termui.Screen{Keys: keyInput, Stop: stop, Size: fixedSize(120, 34), Out: out, Mouse: true}, false, nil)
 	}()
 	return keyInput, result
 }
 
 // runningOnToday is running opened on Today with reviews.
-func runningOnToday(c Curator, reviews Reviews, stop chan struct{}, out *screenLog) (chan<- Key, <-chan error) {
-	keyInput := make(chan Key)
+func runningOnToday(c Curator, reviews Reviews, stop chan struct{}, out *screenLog) (chan<- termui.Key, <-chan error) {
+	keyInput := make(chan termui.Key)
 	result := make(chan error, 1)
 	go func() {
-		result <- loop(c, reviews, tabToday, keyInput, nil, stop, fixedSize(120, 34), out, false, true, nil)
+		result <- loop(c, reviews, tabToday, &termui.Screen{Keys: keyInput, Stop: stop, Size: fixedSize(120, 34), Out: out, Mouse: true}, false, nil)
 	}()
 	return keyInput, result
 }
@@ -103,7 +104,7 @@ func TestLoopStreamsAdviceWhileTheCallRuns(t *testing.T) {
 	}
 	var out screenLog
 	keyInput, result := running(curator, nil, &out)
-	keyInput <- Key{Rune: 'A'}
+	keyInput <- termui.Key{Rune: 'A'}
 	out.waitFor(t, "Rule one says alpha, rule two says beta.")
 	close(release)
 	out.waitFor(t, "LEFT AS IS")
@@ -118,9 +119,9 @@ func TestLoopStopsTheCall(t *testing.T) {
 	curator.adviserLabel, curator.advise = testAdviser, blockingAdvise(cancelled)
 	var out screenLog
 	keyInput, result := running(curator, nil, &out)
-	keyInput <- Key{Rune: 'A'}
+	keyInput <- termui.Key{Rune: 'A'}
 	out.waitFor(t, "thinking… 7 tokens")
-	keyInput <- Key{Name: "esc"}
+	keyInput <- termui.Key{Name: "esc"}
 	select {
 	case err := <-cancelled:
 		if !errors.Is(err, context.Canceled) {
@@ -143,11 +144,11 @@ func TestLoopQuitCancelsTheCall(t *testing.T) {
 			stop := make(chan struct{})
 			var out screenLog
 			keyInput, result := running(curator, stop, &out)
-			keyInput <- Key{Rune: 'A'}
+			keyInput <- termui.Key{Rune: 'A'}
 			out.waitFor(t, "thinking…")
 			switch quit {
 			case "ctrl+c":
-				keyInput <- Key{Name: "ctrl+c"}
+				keyInput <- termui.Key{Name: "ctrl+c"}
 			case "stop":
 				close(stop)
 			default:
@@ -206,7 +207,7 @@ func TestLoopReloadsBeforeTheNextCall(t *testing.T) {
 	}
 	var out screenLog
 	keyInput, result := running(curator, nil, &out)
-	keyInput <- Key{Rune: '*'}
+	keyInput <- termui.Key{Rune: '*'}
 	out.waitFor(t, "Auto resolve: 2 applied, 1 left as is.")
 	close(keyInput)
 	finishedLoop(t, result)
@@ -240,8 +241,8 @@ func TestLoopShowsTheDecisionWhileItApplies(t *testing.T) {
 	}
 	var out screenLog
 	keyInput, result := running(curator, nil, &out)
-	keyInput <- Key{Rune: 'j'}
-	keyInput <- Key{Rune: 'A'}
+	keyInput <- termui.Key{Rune: 'j'}
+	keyInput <- termui.Key{Rune: 'A'}
 	out.waitFor(t, "APPLIED  keep separate")
 	close(curator.release)
 	out.waitFor(t, "any key continues")
@@ -254,7 +255,7 @@ func TestLoopShowsAMissingAdviser(t *testing.T) {
 	curator.adviserErr = errors.New("no claude or codex CLI found; install one or set preferences_adviser in ~/.hunkyard.config.json")
 	var out screenLog
 	keyInput, result := running(curator, nil, &out)
-	keyInput <- Key{Rune: 'A'}
+	keyInput <- termui.Key{Rune: 'A'}
 	out.waitFor(t, "no claude or codex CLI found")
 	close(keyInput)
 	finishedLoop(t, result)

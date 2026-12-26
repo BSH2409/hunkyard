@@ -12,6 +12,7 @@ import (
 
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 const (
@@ -81,38 +82,38 @@ var fixtureSurfaces = []string{"api", "architecture", "communication", "naming",
 
 // keys reads whitespace-separated tokens: a single rune is a printable key,
 // "space" is ' ', anything longer is a key name.
-func keys(tokens string) []Key {
-	result := []Key{}
+func keys(tokens string) []termui.Key {
+	result := []termui.Key{}
 	for _, token := range strings.Fields(tokens) {
 		switch runes := []rune(token); {
 		case token == "space":
-			result = append(result, Key{Rune: ' '})
+			result = append(result, termui.Key{Rune: ' '})
 		case len(runes) == 1:
-			result = append(result, Key{Rune: runes[0]})
+			result = append(result, termui.Key{Rune: runes[0]})
 		default:
-			result = append(result, Key{Name: token})
+			result = append(result, termui.Key{Name: token})
 		}
 	}
 	return result
 }
 
-func typed(text string) []Key {
-	result := []Key{}
+func typed(text string) []termui.Key {
+	result := []termui.Key{}
 	for _, r := range text {
-		result = append(result, Key{Rune: r})
+		result = append(result, termui.Key{Rune: r})
 	}
 	return result
 }
 
-func pasted(text string) []Key {
-	result := []Key{}
+func pasted(text string) []termui.Key {
+	result := []termui.Key{}
 	for _, r := range text {
-		result = append(result, Key{Rune: r, Pasted: true})
+		result = append(result, termui.Key{Rune: r, Pasted: true})
 	}
 	return result
 }
 
-func press(m Model, sequence []Key) (Model, *Effect) {
+func press(m Model, sequence []termui.Key) (Model, *Effect) {
 	var effect *Effect
 	for _, key := range sequence {
 		m, effect = m.Update(key)
@@ -131,12 +132,12 @@ func TestModelUpdate(t *testing.T) {
 	type testCase struct {
 		name               string
 		inventory          *preferences.Inventory
-		keys               []Key
+		keys               []termui.Key
 		wantEffect         *Effect
 		wantStatusContains string
 		wantForm           formKind // checked with wantInput when set
 		wantInput          string
-		unchangedAfter     []Key // when set, the model must equal the one these keys give
+		unchangedAfter     []termui.Key // when set, the model must equal the one these keys give
 	}
 	tests := []testCase{
 		{name: "accept a candidate", keys: keys("2 a"), wantEffect: &Effect{Kind: effectAccept, RuleID: "r-cand"}},
@@ -330,7 +331,7 @@ func TestModelSurfacesRefuseEmptySelection(t *testing.T) {
 func TestModelFilters(t *testing.T) {
 	tests := []struct {
 		name        string
-		keys        []Key
+		keys        []termui.Key
 		wantVisible []string
 	}{
 		{name: "live", keys: keys("2"), wantVisible: []string{"r-cand", "r-dormant", "r-active", "r-core", "r-conf1", "r-conf2", "r-imported", "r-dup1", "r-dup2"}},

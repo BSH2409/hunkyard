@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // pagedRules has 25 global rules, r-00 to r-24.
@@ -108,19 +109,19 @@ func TestClickingTheMarkerColumn(t *testing.T) {
 			t.Run(fmt.Sprintf("tab %s %v", tc.tab, size), func(t *testing.T) {
 				m, _ := press(NewModel(fixtureInventory()), keys(tc.tab))
 				f := m.frame(size[0], size[1])
-				marker, ok := regionWith(f, click{kind: clickMark, index: tc.index})
-				if !ok || marker.from != 2 || marker.to != 4 {
+				marker, ok := regionWith(f, termui.Click{Kind: clickMark, Index: tc.index})
+				if !ok || marker.From != 2 || marker.To != 4 {
 					t.Fatalf("marker region %+v (found %v), want cells 2 to 4", marker, ok)
 				}
-				clicked, effect := m.Clicked(marker.from, marker.row, size[0], size[1])
+				clicked, effect := m.Clicked(marker.From, marker.Row, size[0], size[1])
 				if effect != nil || !slices.Equal(clicked.marks(), []string{tc.id}) || clicked.cursor() != m.cursor() {
 					t.Fatalf("click marked %v, cursor %d, effect %+v; want %s marked and the cursor kept", clicked.marks(), clicked.cursor(), effect, tc.id)
 				}
 				f = clicked.frame(size[0], size[1])
-				if row := plainLine(f.lines[marker.row]); cells(row, 2, 4) != markGlyph+" " {
+				if row := plainLine(f.Lines[marker.Row]); cells(row, 2, 4) != markGlyph+" " {
 					t.Fatalf("marked row %q lacks the glyph in its marker column", row)
 				}
-				if again, _ := clicked.Clicked(marker.from+1, marker.row, size[0], size[1]); len(again.marks()) != 0 {
+				if again, _ := clicked.Clicked(marker.From+1, marker.Row, size[0], size[1]); len(again.marks()) != 0 {
 					t.Fatalf("a second click left marks %v", again.marks())
 				}
 			})
@@ -148,7 +149,7 @@ func TestViewWithMarks(t *testing.T) {
 					t.Fatalf("%d lines, want %d", len(lines), size[1])
 				}
 				for _, line := range lines {
-					if textWidth(line) > size[0] {
+					if termui.TextWidth(line) > size[0] {
 						t.Fatalf("line %q is wider than %d:\n%s", line, size[0], screen)
 					}
 				}

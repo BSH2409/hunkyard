@@ -8,106 +8,10 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
-
-func TestDecodeKeys(t *testing.T) {
-	tests := []struct {
-		name   string
-		chunks []string
-		gap    time.Duration
-		want   []Key
-	}{
-		{name: "rune", chunks: []string{"j"}, want: []Key{{Rune: 'j'}}},
-		{name: "space", chunks: []string{" "}, want: []Key{{Rune: ' '}}},
-		{name: "arrows", chunks: []string{"\x1b[A\x1b[B"}, want: []Key{{Name: "up"}, {Name: "down"}}},
-		{name: "pages", chunks: []string{"\x1b[5~\x1b[6~"}, want: []Key{{Name: "pgup"}, {Name: "pgdn"}}},
-		{name: "home and end", chunks: []string{"\x1b[H\x1b[F"}, want: []Key{{Name: "home"}, {Name: "end"}}},
-		{name: "numbered home and end", chunks: []string{"\x1b[1~\x1b[4~"}, want: []Key{{Name: "home"}, {Name: "end"}}},
-		{name: "enter", chunks: []string{"\r\n"}, want: []Key{{Name: "enter"}, {Name: "enter"}}},
-		{name: "backspace", chunks: []string{"\x7f\x08"}, want: []Key{{Name: "backspace"}, {Name: "backspace"}}},
-		{name: "tab", chunks: []string{"\t"}, want: []Key{{Name: "tab"}}},
-		{name: "ctrl+c", chunks: []string{"\x03"}, want: []Key{{Name: "ctrl+c"}}},
-		{name: "two-byte rune", chunks: []string{"é"}, want: []Key{{Rune: 'é'}}},
-		{name: "invalid utf-8 dropped", chunks: []string{"\xff\x80\xc3j"}, want: []Key{{Rune: 'j'}}},
-		{name: "left and right", chunks: []string{"\x1b[D\x1b[C\x1bOD\x1bOC"}, want: []Key{{Name: "left"}, {Name: "right"}, {Name: "left"}, {Name: "right"}}},
-		{name: "unknown sequence swallowed", chunks: []string{"\x1b[15~j"}, want: []Key{{Rune: 'j'}}},
-		{name: "shift+up", chunks: []string{"\x1b[1;2A"}, want: []Key{{Name: "shift+up"}}},
-		{name: "shift+down", chunks: []string{"\x1b[1;2B"}, want: []Key{{Name: "shift+down"}}},
-		{name: "shift+pgup", chunks: []string{"\x1b[5;2~"}, want: []Key{{Name: "shift+pgup"}}},
-		{name: "shift+pgdn", chunks: []string{"\x1b[6;2~"}, want: []Key{{Name: "shift+pgdn"}}},
-		{name: "shift+home", chunks: []string{"\x1b[1;2H"}, want: []Key{{Name: "shift+home"}}},
-		{name: "shift+end", chunks: []string{"\x1b[1;2F"}, want: []Key{{Name: "shift+end"}}},
-		{name: "shift+left and right swallowed", chunks: []string{"\x1b[1;2D\x1b[1;2Cj"}, want: []Key{{Rune: 'j'}}},
-		{name: "ctrl, alt and other modifiers swallowed", chunks: []string{"\x1b[1;5A\x1b[1;3B\x1b[1;6A\x1b[5;5~\x1b[6;3~\x1b[1;5H\x1b[1;4Fj"}, want: []Key{{Rune: 'j'}}},
-		{name: "shift on an unknown key swallowed", chunks: []string{"\x1b[15;2~j"}, want: []Key{{Rune: 'j'}}},
-		{name: "left press", chunks: []string{"\x1b[<0;12;5M"}, want: []Key{{Mouse: &Mouse{X: 11, Y: 4}}}},
-		{name: "wheel up and down", chunks: []string{"\x1b[<64;3;7M\x1b[<65;3;7M"}, want: []Key{{Mouse: &Mouse{X: 2, Y: 6, Wheel: -1}}, {Mouse: &Mouse{X: 2, Y: 6, Wheel: 1}}}},
-		{name: "release swallowed", chunks: []string{"\x1b[<0;12;5mj"}, want: []Key{{Rune: 'j'}}},
-		{name: "other buttons swallowed", chunks: []string{"\x1b[<1;1;1M\x1b[<2;1;1M\x1b[<66;1;1Mj"}, want: []Key{{Rune: 'j'}}},
-		{name: "motion swallowed", chunks: []string{"\x1b[<32;4;4M\x1b[<35;4;4Mj"}, want: []Key{{Rune: 'j'}}},
-		{name: "modifier variants swallowed", chunks: []string{"\x1b[<4;1;1M\x1b[<8;1;1M\x1b[<16;1;1M\x1b[<68;1;1M\x1b[<81;1;1Mj"}, want: []Key{{Rune: 'j'}}},
-		{name: "malformed mouse swallowed", chunks: []string{"\x1b[<0;1M\x1b[<0;0;1M\x1b[<0;1;1;1M\x1b[<;1;1Mj"}, want: []Key{{Rune: 'j'}}},
-		{name: "mouse split across chunks", chunks: []string{"\x1b[<", "0;12", ";5", "M"}, gap: 10 * time.Millisecond, want: []Key{{Mouse: &Mouse{X: 11, Y: 4}}}},
-		{name: "legacy mouse bytes swallowed", chunks: []string{"\x1b[M !!j"}, want: []Key{{Rune: 'j'}}},
-		{name: "keypad enter keeps what follows", chunks: []string{"\x1bOMjk"}, want: []Key{{Rune: 'j'}, {Rune: 'k'}}},
-		{name: "lone escape", chunks: []string{"\x1b", "j"}, gap: 60 * time.Millisecond, want: []Key{{Name: "esc"}, {Rune: 'j'}}},
-		{name: "slow sequence", chunks: []string{"\x1b", "[", "A"}, gap: 10 * time.Millisecond, want: []Key{{Name: "up"}}},
-		{
-			name:   "paste",
-			chunks: []string{"\x1b[200~a\r\nb\tc\x1b[201~j"},
-			want: []Key{
-				{Rune: 'a', Pasted: true}, {Rune: ' ', Pasted: true}, {Rune: ' ', Pasted: true},
-				{Rune: 'b', Pasted: true}, {Rune: ' ', Pasted: true}, {Rune: 'c', Pasted: true}, {Rune: 'j'},
-			},
-		},
-		{name: "paste multi-byte rune", chunks: []string{"\x1b[200~é\x1b[201~"}, want: []Key{{Rune: 'é', Pasted: true}}},
-		{name: "ctrl+c inside a paste", chunks: []string{"\x1b[200~x\x03"}, want: []Key{{Rune: 'x', Pasted: true}, {Name: "ctrl+c"}}},
-		{name: "paste drops sequences", chunks: []string{"\x1b[200~\x1b[Ay\x1b[201~"}, want: []Key{{Rune: 'y', Pasted: true}}},
-		{name: "paste drops mouse", chunks: []string{"\x1b[200~a\x1b[<0;12;5Mb\x1b[<0;12;5m\x1b[<65;1;1M\x1b[201~"}, want: []Key{{Rune: 'a', Pasted: true}, {Rune: 'b', Pasted: true}}},
-		{name: "paste drops legacy mouse", chunks: []string{"\x1b[200~a\x1b[M !!b\x1b[201~"}, want: []Key{{Rune: 'a', Pasted: true}, {Rune: 'b', Pasted: true}}},
-		{name: "paste drops controls", chunks: []string{"\x1b[200~\x7f\x01\x1by\x1b[201~"}, want: []Key{}},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			input := make(chan byte)
-			go func() {
-				defer close(input)
-				for i, chunk := range tc.chunks {
-					if i > 0 {
-						time.Sleep(tc.gap)
-					}
-					for _, b := range []byte(chunk) {
-						input <- b
-					}
-				}
-			}()
-			keys := make(chan Key, 16)
-			decodeKeys(input, keys)
-			got := []Key{}
-			for key := range keys {
-				got = append(got, key)
-			}
-			if !reflect.DeepEqual(got, tc.want) {
-				t.Fatalf("keys = %+v, want %+v", got, tc.want)
-			}
-		})
-	}
-}
-
-func TestReadInputClosesAtEOF(t *testing.T) {
-	input := make(chan byte, 4)
-	readInput(strings.NewReader("ab"), input)
-	got := []byte{}
-	for b := range input {
-		got = append(got, b)
-	}
-	if string(got) != "ab" {
-		t.Fatalf("bytes = %q, want %q", got, "ab")
-	}
-}
 
 type loopCurator struct {
 	fakeCurator
@@ -155,8 +59,8 @@ func fixedSize(width, height int) func() (int, int) {
 	return func() (int, int) { return width, height }
 }
 
-func bufferedKeys(sequence []Key) chan Key {
-	keys := make(chan Key, len(sequence))
+func bufferedKeys(sequence []termui.Key) chan termui.Key {
+	keys := make(chan termui.Key, len(sequence))
 	for _, key := range sequence {
 		keys <- key
 	}
@@ -177,12 +81,12 @@ func TestLoopRestoresTerminal(t *testing.T) {
 	tests := []struct {
 		name    string
 		curator loopCurator
-		keys    []Key // nil: a key channel that stays open and empty
+		keys    []termui.Key // nil: a key channel that stays open and empty
 		stop    chan struct{}
 		wantErr string
 	}{
 		{name: "quit", curator: loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}, keys: keys("q j")},
-		{name: "inventory error", curator: loopCurator{inventoryErr: []error{storeDown}}, keys: []Key{}, wantErr: "store unreadable"},
+		{name: "inventory error", curator: loopCurator{inventoryErr: []error{storeDown}}, keys: []termui.Key{}, wantErr: "store unreadable"},
 		{name: "panic", curator: loopCurator{inventories: []preferences.Inventory{fixtureInventory()}, acceptPanics: true}, keys: keys("2 a"), wantErr: "accept exploded"},
 		{name: "stop", curator: loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}, stop: closedStop},
 		{name: "keys closed", curator: loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}, keys: keys("j")},
@@ -191,13 +95,13 @@ func TestLoopRestoresTerminal(t *testing.T) {
 	for _, tc := range tests {
 		for _, mouse := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s mouse %v", tc.name, mouse), func(t *testing.T) {
-				keyInput := make(chan Key)
+				keyInput := make(chan termui.Key)
 				if tc.keys != nil {
 					keyInput = bufferedKeys(tc.keys)
 				}
 				curator := tc.curator
 				var out bytes.Buffer
-				err := loop(&curator, nil, tabSuggestions, keyInput, nil, tc.stop, fixedSize(80, 24), &out, false, mouse, nil)
+				err := loop(&curator, nil, tabSuggestions, &termui.Screen{Keys: keyInput, Stop: tc.stop, Size: fixedSize(80, 24), Out: &out, Mouse: mouse}, false, nil)
 				switch {
 				case tc.wantErr == "" && err != nil:
 					t.Fatalf("err = %v, want nil", err)
@@ -234,7 +138,7 @@ func TestLoopWritesWholeFrames(t *testing.T) {
 	for _, mouse := range []bool{false, true} {
 		var out writeLog
 		curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
-		if err := loop(curator, nil, tabSuggestions, bufferedKeys(nil), nil, nil, fixedSize(60, 8), &out, false, mouse, nil); err != nil {
+		if err := loop(curator, nil, tabSuggestions, &termui.Screen{Keys: bufferedKeys(nil), Size: fixedSize(60, 8), Out: &out, Mouse: mouse}, false, nil); err != nil {
 			t.Fatal(err)
 		}
 		frame := "\033[H\033[K" + strings.Join(NewModel(fixtureInventory()).View(60, 8), "\r\n\033[K")
@@ -247,23 +151,23 @@ func TestLoopWritesWholeFrames(t *testing.T) {
 
 func TestLoopTakesClicksAndWheel(t *testing.T) {
 	suggestions := NewModel(fixtureInventory()).frame(120, 30)
-	tab, _ := regionWith(suggestions, click{kind: clickKey, key: "2"})
-	rules, _ := NewModel(fixtureInventory()).Update(Key{Rune: '2'})
-	accept, _ := regionWith(rules.frame(120, 30), click{kind: clickKey, key: "a"})
-	row, _ := regionWith(rules.frame(120, 30), click{kind: clickRow, index: 0})
-	sequence := []Key{
-		{Mouse: &Mouse{X: tab.middle(), Y: tab.row}},
-		{Mouse: &Mouse{X: row.middle(), Y: row.row, Wheel: 1}},
-		{Mouse: &Mouse{X: row.middle(), Y: row.row, Wheel: -1}},
-		{Mouse: &Mouse{X: accept.middle(), Y: accept.row}},
+	tab, _ := regionWith(suggestions, termui.Click{Kind: termui.ClickKey, Key: "2"})
+	rules, _ := NewModel(fixtureInventory()).Update(termui.Key{Rune: '2'})
+	accept, _ := regionWith(rules.frame(120, 30), termui.Click{Kind: termui.ClickKey, Key: "a"})
+	row, _ := regionWith(rules.frame(120, 30), termui.Click{Kind: termui.ClickRow, Index: 0})
+	sequence := []termui.Key{
+		{Mouse: &termui.Mouse{X: middle(tab), Y: tab.Row}},
+		{Mouse: &termui.Mouse{X: middle(row), Y: row.Row, Wheel: 1}},
+		{Mouse: &termui.Mouse{X: middle(row), Y: row.Row, Wheel: -1}},
+		{Mouse: &termui.Mouse{X: middle(accept), Y: accept.Row}},
 	}
 	var out bytes.Buffer
 	curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
-	if err := loop(curator, nil, tabSuggestions, bufferedKeys(sequence), nil, nil, fixedSize(120, 30), &out, false, true, nil); err != nil {
+	if err := loop(curator, nil, tabSuggestions, &termui.Screen{Keys: bufferedKeys(sequence), Size: fixedSize(120, 30), Out: &out, Mouse: true}, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	drawn := frames(strings.TrimSuffix(out.String(), mouseOff+leaveSequence))
-	scrolled, _ := rules.Scrolled(row.middle(), row.row, 1, 120, 30)
+	scrolled, _ := rules.Scrolled(middle(row), row.Row, 1, 120, 30)
 	if len(drawn) != 5 || drawn[2] != "\033[K"+strings.Join(scrolled.View(120, 30), "\r\n\033[K") {
 		t.Fatalf("frames = %d, want 5 with the wheel moving the selection", len(drawn))
 	}
@@ -298,7 +202,7 @@ func TestLoopShowsRefusalAndReloads(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
-			if err := loop(tc.curator, nil, tabSuggestions, bufferedKeys(keys("2 a")), nil, nil, fixedSize(120, 30), &out, false, true, nil); err != nil {
+			if err := loop(tc.curator, nil, tabSuggestions, &termui.Screen{Keys: bufferedKeys(keys("2 a")), Size: fixedSize(120, 30), Out: &out, Mouse: true}, false, nil); err != nil {
 				t.Fatal(err)
 			}
 			drawn := frames(out.String())
@@ -324,7 +228,7 @@ func TestLoopRedrawsOnResize(t *testing.T) {
 		calls++
 		return current[0], current[1]
 	}
-	keyInput := make(chan Key)
+	keyInput := make(chan termui.Key)
 	resized := make(chan struct{})
 	go func() {
 		resized <- struct{}{}
@@ -332,7 +236,7 @@ func TestLoopRedrawsOnResize(t *testing.T) {
 	}()
 	var out bytes.Buffer
 	curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
-	if err := loop(curator, nil, tabSuggestions, keyInput, resized, nil, size, &out, false, true, nil); err != nil {
+	if err := loop(curator, nil, tabSuggestions, &termui.Screen{Keys: keyInput, Resized: resized, Size: size, Out: &out, Mouse: true}, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	drawn := frames(strings.TrimSuffix(out.String(), mouseOff+leaveSequence))
@@ -348,7 +252,7 @@ func TestLoopRedrawsOnResize(t *testing.T) {
 func TestLoopDrawsInColorWhenAsked(t *testing.T) {
 	var out bytes.Buffer
 	curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
-	if err := loop(curator, nil, tabSuggestions, bufferedKeys(nil), nil, nil, fixedSize(120, 30), &out, true, false, nil); err != nil {
+	if err := loop(curator, nil, tabSuggestions, &termui.Screen{Keys: bufferedKeys(nil), Size: fixedSize(120, 30), Out: &out}, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	colored := NewModel(fixtureInventory())
@@ -356,33 +260,8 @@ func TestLoopDrawsInColorWhenAsked(t *testing.T) {
 	if frame := "\033[H\033[K" + strings.Join(colored.View(120, 30), "\r\n\033[K"); !strings.Contains(out.String(), frame) {
 		t.Fatalf("output does not hold the coloured frame:\n%q", out.String())
 	}
-	if !strings.Contains(out.String(), ansiRed+ansiReverse+"CONFLICT") {
+	if !strings.Contains(out.String(), termui.AttrRed+termui.AttrReverse+"CONFLICT") {
 		t.Fatalf("the coloured frame has no red CONFLICT")
-	}
-}
-
-func TestColorEnabled(t *testing.T) {
-	tests := []struct {
-		name string
-		env  map[string]string
-		want bool
-	}{
-		{"plain terminal", map[string]string{"TERM": "xterm-256color"}, true},
-		{"no TERM", map[string]string{}, true},
-		{"NO_COLOR set", map[string]string{"TERM": "xterm", "NO_COLOR": "1"}, false},
-		{"NO_COLOR empty", map[string]string{"TERM": "xterm", "NO_COLOR": ""}, false},
-		{"dumb terminal", map[string]string{"TERM": "dumb"}, false},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			lookup := func(name string) (string, bool) {
-				value, ok := tc.env[name]
-				return value, ok
-			}
-			if got := colorEnabled(lookup); got != tc.want {
-				t.Fatalf("colorEnabled = %v, want %v", got, tc.want)
-			}
-		})
 	}
 }
 
@@ -426,7 +305,7 @@ func TestRunNeedsTerminal(t *testing.T) {
 func TestLoopShowsAutoPolishInHelp(t *testing.T) {
 	var out bytes.Buffer
 	curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}
-	if err := loop(curator, nil, tabSuggestions, bufferedKeys([]Key{{Rune: '?'}}), nil, nil, fixedSize(120, 36), &out, false, false, nil); err != nil {
+	if err := loop(curator, nil, tabSuggestions, &termui.Screen{Keys: bufferedKeys([]termui.Key{{Rune: '?'}}), Size: fixedSize(120, 36), Out: &out}, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "maintenance: next in 9h") || !strings.Contains(out.String(), "auto polish: next in 5h") {

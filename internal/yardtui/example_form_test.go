@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 var (
@@ -36,8 +37,8 @@ func exampleInventory() preferences.Inventory {
 	}
 }
 
-func backspaces(count int) []Key {
-	return slices.Repeat([]Key{{Name: "backspace"}}, count)
+func backspaces(count int) []termui.Key {
+	return slices.Repeat([]termui.Key{{Name: "backspace"}}, count)
 }
 
 func exampleEdit(id string, example preferences.RuleExample) *Effect {
@@ -47,7 +48,7 @@ func exampleEdit(id string, example preferences.RuleExample) *Effect {
 func TestExampleForm(t *testing.T) {
 	tests := []struct {
 		name               string
-		keys               []Key
+		keys               []termui.Key
 		wantStep           formStep
 		wantInput, message string
 		want               *Effect
@@ -85,7 +86,7 @@ func TestExampleForm(t *testing.T) {
 func TestExampleFormView(t *testing.T) {
 	tests := []struct {
 		name string
-		keys []Key
+		keys []termui.Key
 		want []string
 	}{
 		{"choice", keys("2 j E"), []string{"Example · change or remove?", "▸ Change the example", "Remove the example"}},
@@ -108,8 +109,8 @@ func assertScreen(t *testing.T, m Model, size [2]int, want, wantNot []string) {
 	t.Helper()
 	screen := plainScreen(m.View(size[0], size[1]))
 	for i, ln := range screen {
-		if textWidth(ln) > size[0] {
-			t.Errorf("line %d is %d cells wide", i, textWidth(ln))
+		if termui.TextWidth(ln) > size[0] {
+			t.Errorf("line %d is %d cells wide", i, termui.TextWidth(ln))
 		}
 	}
 	joined := strings.Join(screen, "\n")

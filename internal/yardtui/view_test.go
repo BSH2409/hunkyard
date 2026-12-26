@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 var foregroundColor = regexp.MustCompile("\x1b\\[3[0-7]m")
@@ -95,8 +96,8 @@ func TestViewNarrowStacksDetail(t *testing.T) {
 
 func TestDetailFieldStacksBelowLabelInNarrowPane(t *testing.T) {
 	var rows []string
-	for _, ln := range labelled("source", "pack", 10) {
-		rows = append(rows, stripANSI(render(clip(ln, 10), false)))
+	for _, ln := range termui.Labelled("source", "pack", 10) {
+		rows = append(rows, stripANSI(termui.Render(termui.Clip(ln, 10), false)))
 	}
 	if !slices.Equal(rows, []string{"source", "pack"}) {
 		t.Fatalf("field rows = %q", rows)
@@ -106,7 +107,7 @@ func TestDetailFieldStacksBelowLabelInNarrowPane(t *testing.T) {
 func TestViewFitsAnyTerminal(t *testing.T) {
 	modes := []struct {
 		name string
-		keys []Key
+		keys []termui.Key
 	}{
 		{"browse suggestions", nil},
 		{"browse rules", keys("2")},
@@ -148,10 +149,10 @@ func TestViewFitsAnyTerminal(t *testing.T) {
 						t.Fatalf("got %d lines, want %d", len(lines), max(0, height))
 					}
 					for i, line := range lines {
-						if w := textWidth(stripANSI(line)); w > max(0, width) {
+						if w := termui.TextWidth(stripANSI(line)); w > max(0, width) {
 							t.Errorf("line %d is %d cells wide: %q", i, w, stripANSI(line))
 						}
-						if strings.Contains(line, "\x1b[") && !strings.HasSuffix(line, ansiReset) {
+						if strings.Contains(line, "\x1b[") && !strings.HasSuffix(line, termui.AttrReset) {
 							t.Errorf("line %d leaves an attribute on: %q", i, line)
 						}
 					}
@@ -188,8 +189,8 @@ func TestViewTruncatesWideText(t *testing.T) {
 	for _, width := range []int{80, 120} {
 		lines := plainScreen(m.View(width, 24))
 		for i, line := range lines {
-			if textWidth(line) > width {
-				t.Errorf("width %d: line %d is %d cells: %q", width, i, textWidth(line), line)
+			if termui.TextWidth(line) > width {
+				t.Errorf("width %d: line %d is %d cells: %q", width, i, termui.TextWidth(line), line)
 			}
 		}
 		row := lines[slices.IndexFunc(lines, func(line string) bool { return strings.Contains(line, "❯") })]
@@ -219,7 +220,7 @@ func TestViewEmptyState(t *testing.T) {
 	tests := []struct {
 		name      string
 		inventory preferences.Inventory
-		keys      []Key
+		keys      []termui.Key
 		want      string
 	}{
 		{"no suggestions", preferences.Inventory{}, nil, "No suggestions."},
@@ -234,7 +235,7 @@ func TestViewEmptyState(t *testing.T) {
 			m, _ := press(NewModel(tc.inventory), tc.keys)
 			for _, size := range [][2]int{{80, 24}, {120, 30}} {
 				lines := plainScreen(m.View(size[0], size[1]))
-				if size[0] < sideBySideWidth && linesContaining(lines, tc.want) != 1 || linesContaining(lines, "❯") != 0 {
+				if size[0] < termui.SideBySideWidth && linesContaining(lines, tc.want) != 1 || linesContaining(lines, "❯") != 0 {
 					t.Fatalf("%v: want %q on one line and no cursor row:\n%s", size, tc.want, strings.Join(lines, "\n"))
 				}
 				list := []string{}
@@ -257,11 +258,11 @@ func retiredOnly() preferences.Inventory {
 func TestViewHeaderMarksActiveTab(t *testing.T) {
 	m := NewModel(suggestionsFixture())
 	header := m.View(120, 30)[0]
-	if !strings.Contains(header, ansiBold+ansiReverse+" Suggestions 3 ") || strings.Contains(header, ansiReverse+" Rules 5 ") {
+	if !strings.Contains(header, termui.AttrBold+termui.AttrReverse+" Suggestions 3 ") || strings.Contains(header, termui.AttrReverse+" Rules 5 ") {
 		t.Fatalf("suggestions header = %q", header)
 	}
 	m, _ = press(m, keys("2"))
-	if header := m.View(120, 30)[0]; !strings.Contains(header, ansiBold+ansiReverse+" Rules 5 ") {
+	if header := m.View(120, 30)[0]; !strings.Contains(header, termui.AttrBold+termui.AttrReverse+" Rules 5 ") {
 		t.Fatalf("rules header = %q", header)
 	}
 	if header := stripANSI(NewModel(fixtureInventory()).View(120, 30)[0]); !strings.Contains(header, "Rules 9 ") {
@@ -285,7 +286,7 @@ func TestViewHeaderSummary(t *testing.T) {
 	tests := []struct {
 		name      string
 		inventory preferences.Inventory
-		keys      []Key
+		keys      []termui.Key
 		width     int
 		want      string // right side of the header; "" when it shows nothing
 	}{
@@ -306,7 +307,7 @@ func TestViewHeaderSummary(t *testing.T) {
 			if got := strings.TrimSpace(right); got != tc.want {
 				t.Fatalf("header right side = %q, want %q (header %q)", got, tc.want, header)
 			}
-			if tc.want != "" && (!strings.HasSuffix(header, tc.want+" ") || !strings.Contains(raw, ansiDim+tc.want)) {
+			if tc.want != "" && (!strings.HasSuffix(header, tc.want+" ") || !strings.Contains(raw, termui.AttrDim+tc.want)) {
 				t.Fatalf("summary is not dim and right-aligned: %q", raw)
 			}
 		})
@@ -321,7 +322,7 @@ func TestViewRulesHeader(t *testing.T) {
 	narrowed := slices.Concat(keys("2 t /"), typed("d"), keys("enter"))
 	tests := []struct {
 		name  string
-		keys  []Key
+		keys  []termui.Key
 		width int
 		want  string   // the header's right side
 		bold  []string // parts drawn bold; every other part is dim
@@ -357,12 +358,12 @@ func TestViewRulesHeader(t *testing.T) {
 			}
 			attrs := map[string]string{}
 			for _, s := range m.header(tc.width) {
-				attrs[s.text] = s.attr
+				attrs[s.Text] = s.Attr
 			}
 			for _, part := range strings.Split(tc.want, " · ") {
-				attr := ansiDim
+				attr := termui.AttrDim
 				if slices.Contains(tc.bold, part) {
-					attr = ansiBold
+					attr = termui.AttrBold
 				}
 				if tc.want != "" && attrs[part] != attr {
 					t.Errorf("%q is drawn with %q, want %q: %q", part, attrs[part], attr, raw)
@@ -394,7 +395,7 @@ func TestViewTabsShareTheirLayout(t *testing.T) {
 func TestViewHelpEndsWithGeneration(t *testing.T) {
 	m, _ := press(NewModel(suggestionsFixture()), keys("?"))
 	lines := m.View(120, 40)
-	at := slices.IndexFunc(lines, func(line string) bool { return strings.Contains(line, ansiDim+" generation g-20261128-abcdef") })
+	at := slices.IndexFunc(lines, func(line string) bool { return strings.Contains(line, termui.AttrDim+" generation g-20261128-abcdef") })
 	end := slices.IndexFunc(lines, func(line string) bool { return strings.Contains(line, "┴") })
 	if at < 0 || strings.Contains(stripANSI(lines[0]), "generation") {
 		t.Fatalf("help lacks the dim generation line:\n%s", strings.Join(plainScreen(lines), "\n"))
@@ -414,17 +415,17 @@ func TestViewSelectedRowReversesListColumnOnly(t *testing.T) {
 	if !found {
 		t.Fatalf("no divider in %q", row)
 	}
-	listWidth := newLayout(120).listWidth
-	if !strings.HasPrefix(left, ansiReverse+"❯ ") {
+	listWidth := termui.NewLayout(120).ListWidth
+	if !strings.HasPrefix(left, termui.AttrReverse+"❯ ") {
 		t.Fatalf("row does not start reversed: %q", left)
 	}
 	reversed := 0
-	for _, part := range strings.Split(left, ansiReset) {
-		if strings.Contains(part, ansiReverse) {
-			reversed += textWidth(stripANSI(part))
+	for _, part := range strings.Split(left, termui.AttrReset) {
+		if strings.Contains(part, termui.AttrReverse) {
+			reversed += termui.TextWidth(stripANSI(part))
 		}
 	}
-	if reversed != listWidth || strings.Contains(right, ansiReverse) {
+	if reversed != listWidth || strings.Contains(right, termui.AttrReverse) {
 		t.Fatalf("reverse covers %d cells, want %d, and nothing right of the divider: %q", reversed, listWidth, row)
 	}
 }
@@ -432,16 +433,16 @@ func TestViewSelectedRowReversesListColumnOnly(t *testing.T) {
 func TestViewColor(t *testing.T) {
 	tests := []struct {
 		name    string
-		keys    []Key
+		keys    []termui.Key
 		colored []string // present only with colour on
 		always  []string // present with colour on and off
 	}{
-		{"suggestion kinds", keys("1 end"), []string{ansiRed + "CONFLICT", ansiYellow + "DUPLICATE", ansiCyan + "PENDING"}, []string{ansiDim + ansiReverse + "STALE 31d", ansiBold + "a" + ansiReset}},
-		{"rule statuses", keys("2 j"), []string{ansiYellow + "candidate", ansiYellow + ansiReverse + "dormant", ansiRed + "conflicted"}, []string{ansiBold + "core"}},
-		{"retired rules", keys("2 t t t t"), nil, []string{ansiDim + ansiReverse + "retired", ansiDim + "merged"}},
-		{"counter within the limit", keys("2 e"), nil, []string{ansiDim + "19/240"}},
-		{"counter past the limit", slices.Concat(keys("2 e"), typed(strings.Repeat(" word", 50))), []string{ansiRed + "269/240"}, []string{"269/240"}},
-		{"form title", keys("2 e"), nil, []string{ansiBold + "Edit directive"}},
+		{"suggestion kinds", keys("1 end"), []string{termui.AttrRed + "CONFLICT", termui.AttrYellow + "DUPLICATE", termui.AttrCyan + "PENDING"}, []string{termui.AttrDim + termui.AttrReverse + "STALE 31d", termui.AttrBold + "a" + termui.AttrReset}},
+		{"rule statuses", keys("2 j"), []string{termui.AttrYellow + "candidate", termui.AttrYellow + termui.AttrReverse + "dormant", termui.AttrRed + "conflicted"}, []string{termui.AttrBold + "core"}},
+		{"retired rules", keys("2 t t t t"), nil, []string{termui.AttrDim + termui.AttrReverse + "retired", termui.AttrDim + "merged"}},
+		{"counter within the limit", keys("2 e"), nil, []string{termui.AttrDim + "19/240"}},
+		{"counter past the limit", slices.Concat(keys("2 e"), typed(strings.Repeat(" word", 50))), []string{termui.AttrRed + "269/240"}, []string{"269/240"}},
+		{"form title", keys("2 e"), nil, []string{termui.AttrBold + "Edit directive"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -477,7 +478,7 @@ func TestViewScrollsToCursor(t *testing.T) {
 		inventory.Rules = append(inventory.Rules, fixtureRule(fmt.Sprintf("r-%03d", i), "active", "global", "", "naming"))
 	}
 	for _, tc := range []struct {
-		keys     []Key
+		keys     []termui.Key
 		position string
 		selected string
 	}{
@@ -516,7 +517,7 @@ func TestViewShows(t *testing.T) {
 	tests := []struct {
 		name       string
 		inventory  *preferences.Inventory
-		keys       []Key
+		keys       []termui.Key
 		want       []string
 		wantNot    []string
 		wantFooter []string
@@ -700,7 +701,7 @@ func TestSuggestionDetail(t *testing.T) {
 	counted.Suggestions[0].Reason = "These 2 rules conflict: keep one of them."
 	tests := []struct {
 		name string
-		keys []Key
+		keys []termui.Key
 		want []string
 	}{
 		{
@@ -730,7 +731,7 @@ func TestSuggestionDetail(t *testing.T) {
 			suggestion, _ := m.selectedSuggestion()
 			got := []string{}
 			for _, ln := range m.suggestionDetail(suggestion, 60) {
-				got = append(got, strings.TrimRight(stripANSI(render(ln, true)), " "))
+				got = append(got, strings.TrimRight(stripANSI(termui.Render(ln, true)), " "))
 			}
 			if !slices.Equal(got, tc.want) {
 				t.Fatalf("detail:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(tc.want, "\n"))
@@ -748,8 +749,8 @@ func TestViewEmphasisesDifferingWords(t *testing.T) {
 		bold      []string
 		notBold   []string
 	}{
-		{"two members", suggestionsFixture(), []string{ansiBold + "Format", ansiBold + "#<issue_number>:", ansiBold + "Prefix", ansiBold + "reference."}, []string{ansiBold + "commit", ansiBold + "subjects"}},
-		{"three members", three, nil, []string{ansiBold + "Format", ansiBold + "Prefix"}},
+		{"two members", suggestionsFixture(), []string{termui.AttrBold + "Format", termui.AttrBold + "#<issue_number>:", termui.AttrBold + "Prefix", termui.AttrBold + "reference."}, []string{termui.AttrBold + "commit", termui.AttrBold + "subjects"}},
+		{"three members", three, nil, []string{termui.AttrBold + "Format", termui.AttrBold + "Prefix"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -757,12 +758,12 @@ func TestViewEmphasisesDifferingWords(t *testing.T) {
 				screen := strings.Join(NewModel(tc.inventory).View(width, 34), "\n")
 				for _, want := range tc.bold {
 					if !strings.Contains(screen, want) {
-						t.Errorf("width %d: %q is not bold", width, strings.TrimPrefix(want, ansiBold))
+						t.Errorf("width %d: %q is not bold", width, strings.TrimPrefix(want, termui.AttrBold))
 					}
 				}
 				for _, unwanted := range tc.notBold {
 					if strings.Contains(screen, unwanted) {
-						t.Errorf("width %d: %q is bold", width, strings.TrimPrefix(unwanted, ansiBold))
+						t.Errorf("width %d: %q is bold", width, strings.TrimPrefix(unwanted, termui.AttrBold))
 					}
 				}
 			}
@@ -773,7 +774,7 @@ func TestViewEmphasisesDifferingWords(t *testing.T) {
 func TestViewDegradesInOrder(t *testing.T) {
 	tests := []struct {
 		name          string
-		keys          []Key
+		keys          []termui.Key
 		height        int
 		wantDetail    bool
 		wantRuleLines int
@@ -831,7 +832,7 @@ func groupedInventory() preferences.Inventory {
 func TestViewGroupsRulesByScope(t *testing.T) {
 	tests := []struct {
 		name string
-		keys []Key
+		keys []termui.Key
 		want []string // the list's rows from the top; a "──" row is a group header filling the column
 	}{
 		{
@@ -854,7 +855,7 @@ func TestViewGroupsRulesByScope(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m, _ := press(NewModel(groupedInventory()), tc.keys)
 			for _, size := range [][2]int{{120, 34}, {80, 24}} {
-				listWidth := newLayout(size[0]).listWidth
+				listWidth := termui.NewLayout(size[0]).ListWidth
 				lines := plainScreen(m.View(size[0], size[1]))
 				got := []string{}
 				for _, line := range lines[2 : 3+len(tc.want)] {
@@ -864,7 +865,7 @@ func TestViewGroupsRulesByScope(t *testing.T) {
 				want := []string{}
 				for _, row := range tc.want {
 					if strings.HasPrefix(row, "──") {
-						row += strings.Repeat("─", listWidth-textWidth(row))
+						row += strings.Repeat("─", listWidth-termui.TextWidth(row))
 					}
 					want = append(want, row)
 				}
@@ -882,7 +883,7 @@ func TestViewGroupsRulesByScope(t *testing.T) {
 func TestRuleCursorSkipsGroupHeaders(t *testing.T) {
 	tests := []struct {
 		name string
-		keys []Key
+		keys []termui.Key
 		want string
 	}{
 		{"down into the next group", keys("2 j j j"), "m1"},
@@ -936,6 +937,6 @@ func TestViewListWindowWithGroups(t *testing.T) {
 				t.Fatalf("%v at rule %d: the window starts on milo's first rule without its header:\n%s", size, i, screen)
 			}
 		}
-		m, _ = m.Update(Key{Rune: 'j'})
+		m, _ = m.Update(termui.Key{Rune: 'j'})
 	}
 }

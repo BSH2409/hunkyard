@@ -1,6 +1,6 @@
 //go:build unix
 
-package yardtui
+package termui
 
 import (
 	"errors"

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // resolvePhase is where an auto resolve stands; resolveOff means none runs.
@@ -304,8 +305,8 @@ func (m Model) logLine() string {
 // updateResolve takes a key while a run is on screen: esc stops it, y, e
 // and n answer a proposal, and a shown result goes on any key. Every other
 // key does nothing, so a stray key cannot change rules mid-run.
-func (m Model) updateResolve(key Key) (Model, *Effect) {
-	name := keyName(key)
+func (m Model) updateResolve(key termui.Key) (Model, *Effect) {
+	name := termui.KeyName(key)
 	switch m.resolve.phase {
 	case resolveShown:
 		if name == "l" && m.resolve.canLogIn {
@@ -398,7 +399,7 @@ func (m Model) editProposal() (Model, *Effect) {
 
 // updateEditing runs the form e opened. Finishing it applies the result as
 // the decision; cancelling or declining it returns to the proposal.
-func (m Model) updateEditing(key Key) (Model, *Effect) {
+func (m Model) updateEditing(key termui.Key) (Model, *Effect) {
 	m.message = ""
 	m, effect := m.updateForm(key)
 	switch {
@@ -413,10 +414,10 @@ func (m Model) updateEditing(key Key) (Model, *Effect) {
 
 // resolveClicked is a click while the run is on screen: a shown result goes,
 // a footer hint presses its key, and other clicks do nothing.
-func (m Model) resolveClicked(target click, hit bool) (Model, *Effect) {
+func (m Model) resolveClicked(target termui.Click, hit bool) (Model, *Effect) {
 	switch {
-	case hit && target.kind == clickKey:
-		return m.Update(keyFor(target.key))
+	case hit && target.Kind == termui.ClickKey:
+		return m.Update(termui.KeyNamed(target.Key))
 	case m.resolve.phase == resolveShown:
 		return m.dismissed(), nil
 	}

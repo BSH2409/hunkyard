@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // A suggestion row is "KIND  scope  subject": the kind column fits DUPLICATE
@@ -18,7 +19,7 @@ const (
 
 var kindLabels = map[string]string{"conflict": "CONFLICT", "duplicate": "DUPLICATE", "observation": "PENDING", "stale_candidate": "STALE"}
 
-var kindAttrs = map[string]string{"conflict": ansiRed, "duplicate": ansiYellow, "observation": ansiCyan, "stale_candidate": ansiDim}
+var kindAttrs = map[string]string{"conflict": termui.AttrRed, "duplicate": termui.AttrYellow, "observation": termui.AttrCyan, "stale_candidate": termui.AttrDim}
 
 // summaryGroups orders the breakdown of the suggestions; a counted noun takes
 // an "s" when there are several.
@@ -41,7 +42,7 @@ func (m Model) suggestionSummary() string {
 		switch {
 		case count == 0:
 		case group.counted:
-			parts = append(parts, plural(count, group.noun))
+			parts = append(parts, termui.Plural(count, group.noun))
 		default:
 			parts = append(parts, strconv.Itoa(count)+" "+group.noun)
 		}
@@ -59,15 +60,15 @@ func (m Model) suggestionCount(kind string) int {
 	return count
 }
 
-func (m Model) suggestionRow(suggestion preferences.Suggestion) line {
+func (m Model) suggestionRow(suggestion preferences.Suggestion) termui.Line {
 	kind := cmp.Or(kindLabels[suggestion.Kind], strings.ToUpper(suggestion.Kind))
 	if suggestion.Kind == "stale_candidate" {
 		kind += " " + strconv.Itoa(suggestion.AgeDays) + "d"
 	}
 	scopes, subject := m.suggestionScopesAndSubject(suggestion)
-	return line{
-		{text: kind, attr: kindAttrs[suggestion.Kind]},
-		{text: strings.Repeat(" ", max(1, kindWidth+1-textWidth(kind))) + padRight(scopeCell(scopes), scopeWidth) + " " + subject},
+	return termui.Line{
+		{Text: kind, Attr: kindAttrs[suggestion.Kind]},
+		{Text: strings.Repeat(" ", max(1, kindWidth+1-termui.TextWidth(kind))) + termui.PadRight(scopeCell(scopes), scopeWidth) + " " + subject},
 	}
 }
 
@@ -80,7 +81,7 @@ func (m Model) suggestionScopesAndSubject(suggestion preferences.Suggestion) ([]
 		if observation.RepoKey != "" {
 			scope = repoShortName(observation.RepoKey)
 		}
-		return []string{scope}, `"` + collapsed(observation.Excerpt) + `"`
+		return []string{scope}, `"` + termui.Collapsed(observation.Excerpt) + `"`
 	}
 	scopes, subject := []string{}, ""
 	for _, id := range suggestion.RuleIDs {
@@ -89,7 +90,7 @@ func (m Model) suggestionScopesAndSubject(suggestion preferences.Suggestion) ([]
 			subject = cmp.Or(subject, id)
 			continue
 		}
-		subject = cmp.Or(subject, collapsed(rule.Directive))
+		subject = cmp.Or(subject, termui.Collapsed(rule.Directive))
 		if name := scopeName(scopeOf(rule)); !slices.Contains(scopes, name) {
 			scopes = append(scopes, name)
 		}
@@ -101,10 +102,10 @@ func (m Model) suggestionScopesAndSubject(suggestion preferences.Suggestion) ([]
 // column, cutting the name rather than the count.
 func scopeCell(scopes []string) string {
 	if len(scopes) <= 1 {
-		return truncate(strings.Join(scopes, ""), scopeWidth)
+		return termui.Truncate(strings.Join(scopes, ""), scopeWidth)
 	}
 	more := " +" + strconv.Itoa(len(scopes)-1)
-	return truncate(scopes[0], scopeWidth-textWidth(more)) + more
+	return termui.Truncate(scopes[0], scopeWidth-termui.TextWidth(more)) + more
 }
 
 // observation is the pending observation id names, or the zero one.
@@ -120,19 +121,19 @@ func (m Model) observation(id string) preferences.InventoryObservation {
 // wrapped directive and a dim meta line. With exactly two members the words
 // one directive has and the other lacks are bold. A click on a conflict's
 // member selects it.
-func (m Model) suggestionDetail(suggestion preferences.Suggestion, width int) []line {
-	lines := plainLines(wrap(suggestion.Reason, width))
+func (m Model) suggestionDetail(suggestion preferences.Suggestion, width int) []termui.Line {
+	lines := termui.PlainLines(termui.Wrap(suggestion.Reason, width))
 	if len(lines) > 0 {
 		lines = append(lines, nil)
 	}
 	if suggestion.Kind == "observation" {
 		observation := m.observation(suggestion.ObservationID)
-		return append(lines, plainLines(wrap(`"`+observation.Excerpt+`"`, width))...)
+		return append(lines, termui.PlainLines(termui.Wrap(`"`+observation.Excerpt+`"`, width))...)
 	}
 	lines = append(lines, m.memberBlocks(suggestion, width)...)
 	if suggestion.Kind == "duplicate" {
 		if proposal := duplicateProposal(suggestion); proposal != "" {
-			lines = append(lines, nil, dim("suggested: "+proposal))
+			lines = append(lines, nil, termui.Dim("suggested: "+proposal))
 		}
 	}
 	return lines
@@ -145,7 +146,7 @@ func (m Model) directivesOf(suggestion preferences.Suggestion) []string {
 	for _, id := range suggestion.RuleIDs {
 		directive := id
 		if rule, ok := m.rule(id); ok {
-			directive = collapsed(rule.Directive)
+			directive = termui.Collapsed(rule.Directive)
 		}
 		directives = append(directives, directive)
 	}
@@ -153,9 +154,9 @@ func (m Model) directivesOf(suggestion preferences.Suggestion) []string {
 }
 
 // memberBlocks is one block per member rule, a blank line between blocks.
-func (m Model) memberBlocks(suggestion preferences.Suggestion, width int) []line {
+func (m Model) memberBlocks(suggestion preferences.Suggestion, width int) []termui.Line {
 	directives := m.directivesOf(suggestion)
-	lines := []line{}
+	lines := []termui.Line{}
 	for i, id := range suggestion.RuleIDs {
 		var bold map[string]bool
 		if len(directives) == 2 {
@@ -171,7 +172,7 @@ func (m Model) memberBlocks(suggestion preferences.Suggestion, width int) []line
 		block := m.memberBlock(id, directives[i], marker, bold, width)
 		for _, ln := range block {
 			if suggestion.Kind == "conflict" {
-				ln = clickable(pad(ln, width), click{kind: clickMember, index: i})
+				ln = termui.Clickable(termui.Pad(ln, width), termui.Click{Kind: clickMember, Index: i})
 			}
 			lines = append(lines, ln)
 		}
@@ -181,17 +182,17 @@ func (m Model) memberBlocks(suggestion preferences.Suggestion, width int) []line
 
 // memberBlock is the marker beside the wrapped directive, then the rule's
 // meta line under it.
-func (m Model) memberBlock(id, directive, marker string, bold map[string]bool, width int) []line {
-	lines := []line{}
+func (m Model) memberBlock(id, directive, marker string, bold map[string]bool, width int) []termui.Line {
+	lines := []termui.Line{}
 	for i, wrapped := range boldWords(directive, max(1, width-2), bold) {
-		head := span{text: "  "}
+		head := termui.Span{Text: "  "}
 		if i == 0 {
-			head.text = marker
+			head.Text = marker
 		}
-		lines = append(lines, append(line{head}, wrapped...))
+		lines = append(lines, append(termui.Line{head}, wrapped...))
 	}
 	if rule, ok := m.rule(id); ok {
-		lines = append(lines, dim("  "+memberMeta(rule)))
+		lines = append(lines, termui.Dim("  "+memberMeta(rule)))
 	}
 	return lines
 }
@@ -200,7 +201,7 @@ func (m Model) memberBlock(id, directive, marker string, bold map[string]bool, w
 func memberMeta(rule preferences.InventoryRule) string {
 	parts := []string{scopeName(scopeOf(rule)), statusTag(rule)}
 	if rule.Observations > 0 {
-		parts = append(parts, "seen "+strconv.Itoa(rule.Observations)+"× in "+plural(rule.Sessions, "session"))
+		parts = append(parts, "seen "+strconv.Itoa(rule.Observations)+"× in "+termui.Plural(rule.Sessions, "session"))
 	}
 	if rule.Explicit > 0 {
 		parts = append(parts, strconv.Itoa(rule.Explicit)+" explicit")

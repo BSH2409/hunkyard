@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // menuIndex is the index of the first menu row whose label starts with
@@ -29,7 +31,7 @@ func menuRows(m Model) []string {
 				rows = append(rows, "──")
 			}
 		}
-		rows = append(rows, item.label+" ["+keyDisplay(item.shortcut)+"]")
+		rows = append(rows, item.label+" ["+termui.KeyDisplay(item.shortcut)+"]")
 	}
 	return rows
 }
@@ -42,7 +44,7 @@ func actionID(a action) string { return fmt.Sprint(a.key, a.on) }
 func TestMenuRowsRunLikeTheirShortcuts(t *testing.T) {
 	situations := []struct {
 		name  string
-		keys  []Key
+		keys  []termui.Key
 		packs bool // packInventory instead of fixtureInventory
 	}{
 		{"conflict", keys("1"), false},
@@ -68,7 +70,7 @@ func TestMenuRowsRunLikeTheirShortcuts(t *testing.T) {
 			inventory = packInventory()
 		}
 		base, _ := press(NewModel(inventory), situation.keys)
-		opened, _ := base.Update(Key{Name: "enter"})
+		opened, _ := base.Update(termui.Key{Name: "enter"})
 		if !opened.showMenu {
 			t.Fatalf("%s: enter did not open the menu", situation.name)
 		}
@@ -87,9 +89,9 @@ func TestMenuRowsRunLikeTheirShortcuts(t *testing.T) {
 					if !viaMenu.showMenu || after[viaMenu.menuCursor].key != item.key {
 						t.Fatalf("filter row closed the menu or left its row: open %v, cursor %d", viaMenu.showMenu, viaMenu.menuCursor)
 					}
-					viaMenu, _ = viaMenu.Update(Key{Name: "esc"})
+					viaMenu, _ = viaMenu.Update(termui.Key{Name: "esc"})
 				}
-				viaKey, keyEffect := base.Update(keyFor(item.key))
+				viaKey, keyEffect := base.Update(termui.KeyNamed(item.key))
 				if !reflect.DeepEqual(menuEffect, keyEffect) {
 					t.Fatalf("menu effect = %+v, shortcut effect = %+v", menuEffect, keyEffect)
 				}
@@ -109,7 +111,7 @@ func TestMenuRowsRunLikeTheirShortcuts(t *testing.T) {
 func TestMenuRows(t *testing.T) {
 	tests := []struct {
 		name string
-		keys []Key
+		keys []termui.Key
 		want []string
 	}{
 		{
@@ -187,7 +189,7 @@ func TestMenuRows(t *testing.T) {
 func TestMenu(t *testing.T) {
 	tests := []struct {
 		name       string
-		keys       []Key
+		keys       []termui.Key
 		wantEffect *Effect
 		wantOpen   bool
 		check      func(Model) string // a complaint, or ""
@@ -257,7 +259,7 @@ func summary(m Model) string {
 		m.form, m.message, m.showHelp, m.showMenu, m.menuCursor)
 }
 
-func unchangedFrom(sequence []Key) func(Model) string {
+func unchangedFrom(sequence []termui.Key) func(Model) string {
 	return func(m Model) string {
 		if want, _ := press(NewModel(fixtureInventory()), sequence); !reflect.DeepEqual(m, want) {
 			return fmt.Sprintf("model = %s\nwant    %s", summary(m), summary(want))
@@ -283,7 +285,7 @@ func TestLoadedClosesTheMenu(t *testing.T) {
 func TestViewMenu(t *testing.T) {
 	tests := []struct {
 		name          string
-		keys          []Key
+		keys          []termui.Key
 		width, height int
 		want          []string // each on some line, in this order
 		wantNot       []string

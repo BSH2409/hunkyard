@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // Where an action applies: a suggestion kind ("conflict", "duplicate",
@@ -131,7 +132,7 @@ var actions = []action{
 		}),
 	},
 	{key: "x", on: staleOrRule, hint: "retire", menu: "Retire", refusal: ruleRefusal("x"), batch: &batchSpec{fits: fitsRule("x"), begin: confirmRetireBatch}, run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
-		m.form = form{kind: formRetire, step: stepConfirm, ruleID: rule.ID, choice: confirmNo}
+		m.form = form{kind: formRetire, step: stepConfirm, ruleID: rule.ID, choice: termui.AnswerNo}
 		return m, nil
 	})},
 	{key: "u", on: ruleOnly, hint: "restore", menu: "Restore", refusal: ruleRefusal("u"), batch: &batchSpec{fits: fitsRule("u"), begin: ruleBatch(effectRestore, "Restoring %d of %d…", "Restored %d")}, run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {

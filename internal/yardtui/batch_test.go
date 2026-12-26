@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // staleInventory is the fixture with three more stale candidates: on a
@@ -218,10 +219,10 @@ func TestBatchProgressAndStop(t *testing.T) {
 			t.Fatalf("%+v changed a running batch", ignored)
 		}
 	}
-	if _, effect := m.Update(Key{Name: "ctrl+c"}); effect == nil || effect.Kind != effectQuit {
+	if _, effect := m.Update(termui.Key{Name: "ctrl+c"}); effect == nil || effect.Kind != effectQuit {
 		t.Fatalf("ctrl+c during a batch: %+v", effect)
 	}
-	m, _ = m.Update(Key{Name: "esc"})
+	m, _ = m.Update(termui.Key{Name: "esc"})
 	if m.message != stoppingMessage {
 		t.Fatalf("esc: message %q", m.message)
 	}
@@ -279,7 +280,7 @@ func TestLoopRunsABatchItemByItem(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}, acceptErr: tc.acceptErr}
 			var out bytes.Buffer
-			if err := loop(curator, nil, tabSuggestions, bufferedKeys(keys(tc.keys)), nil, nil, fixedSize(120, 34), &out, false, false, nil); err != nil {
+			if err := loop(curator, nil, tabSuggestions, &termui.Screen{Keys: bufferedKeys(keys(tc.keys)), Size: fixedSize(120, 34), Out: &out}, false, nil); err != nil {
 				t.Fatal(err)
 			}
 			drawn := frames(out.String())
