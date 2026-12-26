@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // compliance sorts a rule by how often graded edits holding it followed it.
@@ -68,13 +69,13 @@ func usefulCount(graded *preferences.RuleGrades) float64 {
 
 // usefulBar fills one cell for every two times the rule was useful, so a
 // rule useful nine times or more fills all five.
-func usefulBar(useful float64) span {
+func usefulBar(useful float64) termui.Span {
 	filled := min(usefulCells, int(math.Ceil(useful/usefulPerCell)))
 	bar := strings.Repeat("▮", filled) + strings.Repeat("▯", usefulCells-filled)
 	if filled == 0 {
-		return span{text: bar, attr: ansiDim}
+		return termui.Span{Text: bar, Attr: termui.AttrDim}
 	}
-	return span{text: bar, attr: ansiBlue}
+	return termui.Span{Text: bar, Attr: termui.AttrBlue}
 }
 
 // rowTints are the background escapes of a row that needs a look. The
@@ -127,18 +128,18 @@ func gradingFields(graded *preferences.RuleGrades) []field {
 	share, edits, ok := graded.Compliance()
 	switch {
 	case ok:
-		attr := map[compliance]string{complianceWarn: ansiYellow, complianceAttention: ansiRed}[gradedCompliance(graded)]
+		attr := map[compliance]string{complianceWarn: termui.AttrYellow, complianceAttention: termui.AttrRed}[gradedCompliance(graded)]
 		fields = append(fields, field{"followed", fmt.Sprintf("%.0f%% · %d of %d graded edits", share*100, int(graded.Followed), edits), attr})
 	case edits > 0:
-		fields = append(fields, field{"followed", plural(edits, "edit") + " graded so far, too few to judge", ansiDim})
+		fields = append(fields, field{"followed", termui.Plural(edits, "edit") + " graded so far, too few to judge", termui.AttrDim})
 	}
 	if graded.Ignored > 0 {
-		fields = append(fields, field{"ignored", plural(int(graded.Ignored), "edit") + " broke it while it was in context", ""})
+		fields = append(fields, field{"ignored", termui.Plural(int(graded.Ignored), "edit") + " broke it while it was in context", ""})
 	}
 	bar := usefulBar(graded.Useful)
-	fields = append(fields, field{"useful", bar.text + " " + plural(int(math.Round(graded.Useful)), "time"), bar.attr})
+	fields = append(fields, field{"useful", bar.Text + " " + termui.Plural(int(math.Round(graded.Useful)), "time"), bar.Attr})
 	if notUseful := int(math.Round(graded.NotUseful)); notUseful > 0 {
-		fields = append(fields, field{"unhelpful", plural(notUseful, "time"), ""})
+		fields = append(fields, field{"unhelpful", termui.Plural(notUseful, "time"), ""})
 	}
 	if ok && share < complianceGoodShare {
 		fields = append(fields, field{"next", "Reword it, or deliver it at the edit where it applies", ""})

@@ -7,39 +7,8 @@ import (
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
-
-// Key is one keypress: a printable Rune, or a Name ("up", "down", "left",
-// "right", "pgup", "pgdn", "home", "end", each of up, down, pgup, pgdn, home
-// and end with "shift+" before it, "enter", "esc", "backspace", "tab",
-// "ctrl+c"), or a Mouse event with the other fields empty. Pasted marks a
-// Rune that arrived inside a bracketed paste; only a text field takes it,
-// so pasted text never runs as commands.
-type Key struct {
-	Rune   rune
-	Name   string
-	Pasted bool
-	Mouse  *Mouse
-}
-
-// Mouse is a press of the left button (Wheel 0) or one notch of the wheel
-// (Wheel -1 up, 1 down) on cell X, Y, counted from 0 at the top left.
-type Mouse struct{ X, Y, Wheel int }
-
-func keyName(k Key) string {
-	if k.Name != "" {
-		return k.Name
-	}
-	return string(k.Rune)
-}
-
-// keyFor is the Key a key name stands for, as keyName would name it.
-func keyFor(name string) Key {
-	if runes := []rune(name); len(runes) == 1 {
-		return Key{Rune: runes[0]}
-	}
-	return Key{Name: name}
-}
 
 type tab int
 
@@ -51,8 +20,6 @@ const (
 	tabPerformance
 	tabCount = 5
 )
-
-const pageStep = 10
 
 const readOnlyMessage = "imported rules are read-only"
 
@@ -162,10 +129,10 @@ func (m Model) Loaded(inventory preferences.Inventory, status string, err error)
 	m.message = status
 	m.member = 0
 	m.showMenu, m.menuCursor = false, 0
-	m.suggestionCursor = clamped(m.suggestionCursor, len(inventory.Suggestions))
-	m.ruleCursor = clamped(m.ruleCursor, len(m.visibleRules()))
-	m.packCursor = clamped(m.packCursor, len(inventory.Packs))
-	m.performanceCursor = clamped(m.performanceCursor, len(inventory.Performance))
+	m.suggestionCursor = termui.Clamped(m.suggestionCursor, len(inventory.Suggestions))
+	m.ruleCursor = termui.Clamped(m.ruleCursor, len(m.visibleRules()))
+	m.packCursor = termui.Clamped(m.packCursor, len(inventory.Packs))
+	m.performanceCursor = termui.Clamped(m.performanceCursor, len(inventory.Performance))
 	m = m.prunedMarks()
 	if m.batch.phase == batchFinishing {
 		m = m.batchFinished()
@@ -184,7 +151,7 @@ func (m Model) Loaded(inventory preferences.Inventory, status string, err error)
 	return m, nil
 }
 
-func (m Model) Update(key Key) (Model, *Effect) {
+func (m Model) Update(key termui.Key) (Model, *Effect) {
 	if key.Name == "ctrl+c" {
 		return m, &Effect{Kind: effectQuit}
 	}
@@ -205,9 +172,9 @@ func (m Model) Update(key Key) (Model, *Effect) {
 		m.showHelp = false
 		return m, nil
 	case m.showMenu:
-		return m.updateMenu(keyName(key))
+		return m.updateMenu(termui.KeyName(key))
 	}
-	return m.updateBrowse(keyName(key))
+	return m.updateBrowse(termui.KeyName(key))
 }
 
 // updateBrowse moves the selection, marks a run of rows, opens the menu and
@@ -232,7 +199,7 @@ func (m Model) updateBrowse(name string) (Model, *Effect) {
 	case "right", "l":
 		m.tab = tab(min(tabCount-1, int(m.tab)+1))
 	case "j", "down", "k", "up", "pgdn", "pgup", "home", "end":
-		m = m.withCursor(movedCursor(m.cursor(), len(m.rowIDs()), name))
+		m = m.withCursor(termui.MovedCursor(m.cursor(), len(m.rowIDs()), name))
 	default:
 		return m.dispatch(name)
 	}
@@ -383,28 +350,6 @@ func (m Model) layersInUse() []string {
 		}
 	}
 	return sortedUnique(used)
-}
-
-func movedCursor(cursor, count int, name string) int {
-	switch name {
-	case "j", "down":
-		cursor++
-	case "k", "up":
-		cursor--
-	case "pgdn":
-		cursor += pageStep
-	case "pgup":
-		cursor -= pageStep
-	case "home":
-		cursor = 0
-	case "end":
-		cursor = count - 1
-	}
-	return clamped(cursor, count)
-}
-
-func clamped(cursor, count int) int {
-	return max(0, min(cursor, count-1))
 }
 
 func nextOption(options []string, current string) string {

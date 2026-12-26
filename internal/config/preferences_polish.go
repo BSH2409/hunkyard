@@ -1,8 +1,6 @@
 package config
 
 import (
-	"fmt"
-	"os"
 	"strconv"
 	"time"
 )
@@ -55,7 +53,7 @@ func ParseAutoPolishInterval(text string) (time.Duration, bool) {
 // stderr, so the default applies.
 func checkedAutoPolish(p AutoPolish, path string) AutoPolish {
 	if _, ok := ParseAutoPolishInterval(p.Interval); p.Interval != "" && !ok {
-		fmt.Fprintf(os.Stderr, "Warning: invalid preferences_maintenance.polish.interval %q in %s (want whole hours or days such as \"12h\" or \"1d\", at least 1h); using 1d\n", p.Interval, path)
+		warnf("invalid preferences_maintenance.polish.interval %q in %s (want whole hours or days such as \"12h\" or \"1d\", at least 1h); using 1d", p.Interval, path)
 		p.Interval = ""
 	}
 	return p

@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // selection is one tab's marks, sorted: suggestion keys on Suggestions, rule
@@ -127,7 +128,7 @@ func (m Model) extended(move string) Model {
 	if !s.ranging {
 		s = selection{marked: s.marked, ranging: true, anchor: m.cursor(), base: s.marked}
 	}
-	cursor := movedCursor(m.cursor(), len(ids), move)
+	cursor := termui.MovedCursor(m.cursor(), len(ids), move)
 	low, high := min(s.anchor, cursor), max(s.anchor, cursor)
 	s.marked = sortedUnique(slices.Concat(s.base, ids[low:high+1]))
 	m.selections[m.tab] = s

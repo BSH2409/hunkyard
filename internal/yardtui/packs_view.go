@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // notDeliveredText says why a pack rule does not reach sessions here.
@@ -110,22 +111,22 @@ const (
 // packTable is the pack list as a table: a dim heading row, then one row
 // per pack with its state and its cells padded to each column's widest.
 // A disabled pack's state and name are dim; the other cells always are.
-func packTable(packs []preferences.InventoryPack) (heading line, rows []line) {
+func packTable(packs []preferences.InventoryPack) (heading termui.Line, rows []termui.Line) {
 	columns := packColumns(packs)
 	cells := make([][]string, len(packs))
 	widths := make([]int, len(columns))
 	for c, column := range columns {
-		widths[c] = textWidth(column.heading)
+		widths[c] = termui.TextWidth(column.heading)
 		for p, pack := range packs {
 			if c == 0 {
 				cells[p] = make([]string, len(columns))
 			}
 			cells[p][c] = column.cell(pack)
-			widths[c] = max(widths[c], textWidth(cells[p][c]))
+			widths[c] = max(widths[c], termui.TextWidth(cells[p][c]))
 		}
 	}
 	aligned := func(c int, text string) string {
-		gap := strings.Repeat(" ", widths[c]-textWidth(text))
+		gap := strings.Repeat(" ", widths[c]-termui.TextWidth(text))
 		if columns[c].right {
 			return gap + text
 		}
@@ -137,24 +138,24 @@ func packTable(packs []preferences.InventoryPack) (heading line, rows []line) {
 	for c, column := range columns {
 		headings[c] = aligned(c, column.heading)
 	}
-	heading = line{{text: strings.TrimRight(strings.Repeat(" ", 4+packStateWidth)+strings.Join(headings, packColumnGap), " "), attr: ansiDim}}
+	heading = termui.Line{{Text: strings.TrimRight(strings.Repeat(" ", 4+packStateWidth)+strings.Join(headings, packColumnGap), " "), Attr: termui.AttrDim}}
 	for p, pack := range packs {
 		nameAttr := ""
 		if pack.Disabled {
-			nameAttr = ansiDim
+			nameAttr = termui.AttrDim
 		}
-		row := line{{text: padRight(packState(pack), packStateWidth), attr: nameAttr}, {text: aligned(0, cells[p][0]) + packColumnGap, attr: nameAttr}}
+		row := termui.Line{{Text: termui.PadRight(packState(pack), packStateWidth), Attr: nameAttr}, {Text: aligned(0, cells[p][0]) + packColumnGap, Attr: nameAttr}}
 		rest := make([]string, 0, len(columns)-1)
 		for c := 1; c < len(columns); c++ {
 			rest = append(rest, aligned(c, cells[p][c]))
 		}
-		rows = append(rows, append(row, span{text: strings.TrimRight(strings.Join(rest, packColumnGap), " "), attr: ansiDim}))
+		rows = append(rows, append(row, termui.Span{Text: strings.TrimRight(strings.Join(rest, packColumnGap), " "), Attr: termui.AttrDim}))
 	}
 	return heading, rows
 }
 
-func packDetail(pack preferences.InventoryPack, width int) []line {
-	rules := plural(pack.Rules, "rule")
+func packDetail(pack preferences.InventoryPack, width int) []termui.Line {
+	rules := termui.Plural(pack.Rules, "rule")
 	if pack.Muted > 0 {
 		rules += " · " + strconv.Itoa(pack.Muted) + " muted"
 	}
@@ -167,12 +168,12 @@ func packDetail(pack preferences.InventoryPack, width int) []line {
 	}
 	fields = append(fields, field{"state", packState(pack), ""}, field{"rules", rules, ""}, field{"reach", packReach(pack), ""})
 	if pack.Displaced > 0 {
-		fields = append(fields, field{"hidden", plural(pack.Displaced, "rule") + " by personal rules", ""})
+		fields = append(fields, field{"hidden", termui.Plural(pack.Displaced, "rule") + " by personal rules", ""})
 	}
-	fields = append(fields, field{"sent", plural(pack.Delivered, "rule") + " to sessions in 7 days · " + thousands(pack.Tokens) + " tokens", ""})
-	lines := append(plainLines(wrap(packTitle(pack), width)), nil)
+	fields = append(fields, field{"sent", termui.Plural(pack.Delivered, "rule") + " to sessions in 7 days · " + thousands(pack.Tokens) + " tokens", ""})
+	lines := append(termui.PlainLines(termui.Wrap(packTitle(pack), width)), nil)
 	for _, f := range fields {
-		lines = append(lines, labelled(f.label, f.value, width)...)
+		lines = append(lines, termui.Labelled(f.label, f.value, width)...)
 	}
 	return lines
 }

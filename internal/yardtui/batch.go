@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // batchSpec says how an action works on the marked items of a tab: which it
@@ -160,8 +162,8 @@ func (m Model) batchFinished() Model {
 
 // updateBatch takes a key while a batch runs: esc stops it after the item
 // running, and every other key does nothing.
-func (m Model) updateBatch(key Key) (Model, *Effect) {
-	if keyName(key) == "esc" && m.batch.phase == batchRunning {
+func (m Model) updateBatch(key termui.Key) (Model, *Effect) {
+	if termui.KeyName(key) == "esc" && m.batch.phase == batchRunning {
 		m.batch.stopping, m.message = true, stoppingMessage
 	}
 	return m, nil
@@ -235,7 +237,7 @@ func pinBatch(m Model, ids []string) (Model, *Effect) {
 
 // confirmRetireBatch asks once whether to retire the rules of ids.
 func confirmRetireBatch(m Model, ids []string) (Model, *Effect) {
-	m.form = form{kind: formRetire, step: stepConfirm, choice: confirmNo, batch: ids}
+	m.form = form{kind: formRetire, step: stepConfirm, choice: termui.AnswerNo, batch: ids}
 	return m, nil
 }
 

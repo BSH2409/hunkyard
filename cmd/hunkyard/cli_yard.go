@@ -8,7 +8,9 @@ import (
 	"github.com/BSH2409/hunkyard/internal/browser"
 	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"github.com/BSH2409/hunkyard/internal/config"
+	"github.com/BSH2409/hunkyard/internal/doctortui"
 	"github.com/BSH2409/hunkyard/internal/session"
+	"github.com/BSH2409/hunkyard/internal/termui"
 	"github.com/BSH2409/hunkyard/internal/yardtui"
 )
 
@@ -19,7 +21,15 @@ decide, your rules and the installed packs. Needs an interactive terminal on
 Linux or macOS. To review a file named yard, use hunkyard ./yard.`
 
 func runYard(command yardtui.Command, args []string) {
-	clicmd.ExitCode(yardtui.Run(command, args, machineReviews{}, os.Stdin, os.Stdout, os.Stderr))
+	clicmd.ExitCode(yardtui.Run(command, args, machineReviews{}, doctorOnScreen, os.Stdin, os.Stdout, os.Stderr))
+}
+
+func doctorOnScreen(screen *termui.Screen) (hasLeft bool, err error) {
+	setup, err := newMachineSetup()
+	if err != nil {
+		return false, err
+	}
+	return doctortui.Show(screen, setup, termui.ColorEnabled(os.LookupEnv))
 }
 
 // machineReviews is the reviews on this machine, as the terminal Yard lists

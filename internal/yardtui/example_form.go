@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // The example form (E), and the prefer and avoid steps that "Edit first"
@@ -97,12 +98,12 @@ func (m Model) advanceExample() (Model, *Effect) {
 
 // exampleLines is the prefer and avoid rows of an example, or a removal's
 // one row, for a rule's detail, a proposal and a confirmation.
-func exampleLines(example *preferences.RuleExample, width int) []line {
+func exampleLines(example *preferences.RuleExample, width int) []termui.Line {
 	switch {
 	case example == nil:
 		return nil
 	case example.IsRemoval():
-		return labelled("example", "removed", width)
+		return termui.Labelled("example", "removed", width)
 	}
-	return append(labelled("prefer", example.Prefer, width), labelled("avoid", example.Avoid, width)...)
+	return append(termui.Labelled("prefer", example.Prefer, width), termui.Labelled("avoid", example.Avoid, width)...)
 }

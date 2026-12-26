@@ -10,6 +10,7 @@ import (
 
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 var (
@@ -50,7 +51,7 @@ func TestAdviserPickerPreselects(t *testing.T) {
 	tests := []struct {
 		name       string
 		model      Model
-		keys       []Key
+		keys       []termui.Key
 		wantStep   formStep
 		wantOption string
 		wantInput  string
@@ -98,7 +99,7 @@ func TestAdviserPickerChooses(t *testing.T) {
 	tests := []struct {
 		name        string
 		model       Model
-		keys        []Key
+		keys        []termui.Key
 		wantEffect  *Effect
 		wantStep    formStep // where a refusal leaves the picker
 		wantMessage string
@@ -164,7 +165,7 @@ func TestAdviserPickerIsRefusedDuringARun(t *testing.T) {
 	if running.resolve.phase != resolveRunning {
 		t.Fatalf("phase %d, want a run", running.resolve.phase)
 	}
-	if m, effect := running.Update(keyFor("M")); m.form.kind != "" || effect != nil || m.resolve.phase != resolveRunning {
+	if m, effect := running.Update(termui.KeyNamed("M")); m.form.kind != "" || effect != nil || m.resolve.phase != resolveRunning {
 		t.Fatalf("M during a run: form %q, effect %+v, phase %d", m.form.kind, effect, m.resolve.phase)
 	}
 	if m, effect := running.dispatch("M"); m.form.kind != "" || effect != nil || m.message != resolveRunningRefusal {
@@ -237,7 +238,7 @@ func TestViewAdviserPicker(t *testing.T) {
 	tests := []struct {
 		name    string
 		model   Model
-		keys    []Key
+		keys    []termui.Key
 		want    []string // each on some line, in this order
 		wantNot []string
 		sizes   [][2]int // nil: 120×34, 80×24 and 60×18
@@ -344,7 +345,7 @@ func TestViewAdviserPicker(t *testing.T) {
 func TestFooterOffersTheModelKey(t *testing.T) {
 	for _, tab := range []string{"1", "2"} {
 		m, _ := press(pickerModel(sonnetMedium, "claude"), keys(tab))
-		if _, trailing := m.browseHints(); !slices.Contains(trailing, keyHint{"M", "model"}) {
+		if _, trailing := m.browseHints(); !slices.Contains(trailing, termui.KeyHint{Key: "M", Label: "model"}) {
 			t.Errorf("tab %s: global hints %v lack M model", tab, trailing)
 		}
 	}
@@ -409,7 +410,7 @@ func TestLoopSwitchesTheAdviser(t *testing.T) {
 				keyInput <- key
 			}
 			out.waitFor(t, tc.wantMessage)
-			keyInput <- Key{Rune: 'A'}
+			keyInput <- termui.Key{Rune: 'A'}
 			out.waitFor(t, "Resolving with "+tc.wantAdvised.Label())
 			out.waitFor(t, "LEFT AS IS")
 			close(keyInput)

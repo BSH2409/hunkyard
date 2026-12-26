@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // menuItem is one row of the actions menu. Running it dispatches key, as
@@ -16,7 +18,7 @@ type menuItem struct {
 	stays    bool   // a filter that cycles: running it leaves the menu open
 }
 
-var menuHints = []keyHint{{"↑↓", "move"}, {"enter", "run"}, {"esc", "close"}}
+var menuHints = []termui.KeyHint{{Key: "↑↓", Label: "move"}, {Key: "enter", Label: "run"}, {Key: "esc", Label: "close"}}
 
 // menuHeadlineRows is how many lines of the item's headline stay above a
 // menu that leaves no room for its whole detail.
@@ -25,12 +27,12 @@ const menuHeadlineRows = 2
 // headline is what the selected item is, wrapped: a rule's directive, a
 // pack's name, an observation's excerpt, a stale candidate's directive, or the reason a
 // conflict or duplicate is suggested.
-func (m Model) headline(width int) []line {
+func (m Model) headline(width int) []termui.Line {
 	if rule, ok := m.selectedRule(); ok {
-		return plainLines(wrap(rule.Directive, width))
+		return termui.PlainLines(termui.Wrap(rule.Directive, width))
 	}
 	if pack, ok := m.selectedPack(); ok {
-		return plainLines(wrap(packTitle(pack), width))
+		return termui.PlainLines(termui.Wrap(packTitle(pack), width))
 	}
 	if m.tab != tabSuggestions {
 		return nil
@@ -40,11 +42,11 @@ func (m Model) headline(width int) []line {
 	case !ok:
 		return nil
 	case suggestion.Kind == "observation":
-		return plainLines(wrap(`"`+m.observation(suggestion.ObservationID).Excerpt+`"`, width))
+		return termui.PlainLines(termui.Wrap(`"`+m.observation(suggestion.ObservationID).Excerpt+`"`, width))
 	case len(suggestion.RuleIDs) > 1 && suggestion.Reason != "":
-		return plainLines(wrap(suggestion.Reason, width))
+		return termui.PlainLines(termui.Wrap(suggestion.Reason, width))
 	}
-	return plainLines(wrap(strings.Join(m.directivesOf(suggestion), " "), width))
+	return termui.PlainLines(termui.Wrap(strings.Join(m.directivesOf(suggestion), " "), width))
 }
 
 // menuItems is the menu's rows: the item's actions, then from viewStart the
@@ -121,7 +123,7 @@ func (m Model) updateMenu(name string) (Model, *Effect) {
 		}
 		return m.runMenuItem(items[m.menuCursor])
 	case "j", "down", "k", "up", "pgdn", "pgup", "home", "end":
-		m.menuCursor = movedCursor(m.menuCursor, len(items), name)
+		m.menuCursor = termui.MovedCursor(m.menuCursor, len(items), name)
 	default:
 		if _, ok := m.actionFor(name); ok || slices.Contains([]string{"left", "right", "h", "l"}, name) {
 			m.showMenu, m.menuCursor = false, 0
@@ -149,37 +151,37 @@ func (m Model) runMenuItem(item menuItem) (Model, *Effect) {
 
 // menuLines draws the menu in width cells: the item's rows or the
 // read-only note, a rule, then the tab's rows. at is the cursor's line.
-func (m Model) menuLines(width int) (lines []line, at int) {
+func (m Model) menuLines(width int) (lines []termui.Line, at int) {
 	items, viewStart, readOnly := m.menuItems()
 	for i, item := range items {
 		if i == viewStart {
 			if readOnly {
-				lines = append(lines, dim(readOnlyMessage))
+				lines = append(lines, termui.Dim(readOnlyMessage))
 			}
 			if i > 0 || readOnly {
-				lines = append(lines, dim(strings.Repeat("─", width)))
+				lines = append(lines, termui.Dim(strings.Repeat("─", width)))
 			}
 		}
 		if i == m.menuCursor {
 			at = len(lines)
 		}
-		lines = append(lines, clickable(menuRow(item, i == m.menuCursor, width), click{kind: clickMenu, index: i}))
+		lines = append(lines, termui.Clickable(menuRow(item, i == m.menuCursor, width), termui.Click{Kind: clickMenu, Index: i}))
 	}
 	return lines, at
 }
 
 // menuRow is the label on the left and the shortcut dim on the right; the
 // selected row is marked and reversed across the width.
-func menuRow(item menuItem, selected bool, width int) line {
-	shortcut := keyDisplay(item.shortcut)
-	room := max(1, width-2-textWidth(shortcut)-1)
+func menuRow(item menuItem, selected bool, width int) termui.Line {
+	shortcut := termui.KeyDisplay(item.shortcut)
+	room := max(1, width-2-termui.TextWidth(shortcut)-1)
 	marker := "  "
 	if selected {
 		marker = "▸ "
 	}
-	ln := line{{text: marker + padRight(truncate(item.label, room), room) + " "}, {text: shortcut, attr: ansiDim}}
+	ln := termui.Line{{Text: marker + termui.PadRight(termui.Truncate(item.label, room), room) + " "}, {Text: shortcut, Attr: termui.AttrDim}}
 	if selected {
-		ln = styled(ln, ansiReverse)
+		ln = termui.Styled(ln, termui.AttrReverse)
 	}
 	return ln
 }
@@ -187,19 +189,19 @@ func menuRow(item menuItem, selected bool, width int) line {
 // menuArea is the item over the menu: its whole detail when both fit, and
 // otherwise its headline, of which it keeps at least two lines before the
 // menu takes rows. Menu rows that do not fit scroll with the cursor.
-func (m Model) menuArea(width, rows int) []line {
+func (m Model) menuArea(width, rows int) []termui.Line {
 	menu, at := m.menuLines(width)
 	detail := m.detailLines(width)
 	room := rows - len(menu) - 1
 	if len(detail) > room {
 		detail = m.headline(width)
 	}
-	area := []line{}
+	area := []termui.Line{}
 	if len(detail) > 0 && rows >= 3 {
 		keep := min(len(detail), max(menuHeadlineRows, room), rows-2)
 		area = append(slices.Clone(detail[:keep]), nil)
 	}
 	shown := max(0, rows-len(area))
-	start := windowStart(at, len(menu), shown)
+	start := termui.WindowStart(at, len(menu), shown)
 	return append(area, menu[start:min(len(menu), start+shown)]...)
 }

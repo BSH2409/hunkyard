@@ -83,6 +83,7 @@ Integration commands
 // ordering, and public visibility.
 var commandRegistry = []commandDescriptor{
 	{name: "yard", handler: func(args []string) { runYard(yardtui.HomeCommand, args) }, help: yardUsage},
+	{name: "doctor", handler: runDoctor, help: doctorUsage},
 	{name: "preferences", handler: func(args []string) {
 		if len(args) > 0 && args[0] == "yard" {
 			runYard(yardtui.PreferencesCommand, args[1:])
@@ -338,6 +339,7 @@ func printHelp() {
 	fmt.Fprintf(os.Stderr, `hunkyard — local browser diff review for Codex and Claude CLI
 
   hunkyard yard                       See what is waiting for you, in the terminal
+  hunkyard doctor                     Check the setup, fix it and change settings
 
 Review:
   hunkyard                            Review working changes in the current repository

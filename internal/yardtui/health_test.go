@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 const (
@@ -70,7 +71,7 @@ func TestRowsShowUsefulnessAndTintOnlyRulesThatNeedALook(t *testing.T) {
 		if !strings.Contains(text, "active     "+tc.bar+" Directive of "+tc.id) {
 			t.Errorf("%s row = %q, want bar %s between status and directive", tc.id, text, tc.bar)
 		}
-		at := textWidth(text[:max(0, strings.Index(text, "Directive of"))])
+		at := termui.TextWidth(text[:max(0, strings.Index(text, "Directive of"))])
 		if column >= 0 && at != column {
 			t.Errorf("%s directive starts at cell %d, the row above at %d", tc.id, at, column)
 		}
@@ -84,13 +85,13 @@ func TestRowsShowUsefulnessAndTintOnlyRulesThatNeedALook(t *testing.T) {
 			t.Errorf("%s row shows a percentage: %q", tc.id, text)
 		}
 	}
-	if row := rowOf(lines, plain, "r-none"); !strings.Contains(row, ansiReverse) {
+	if row := rowOf(lines, plain, "r-none"); !strings.Contains(row, termui.AttrReverse) {
 		t.Fatalf("the cursor row is not reversed: %q", row)
 	}
 
 	cursorOnAttention, _ := press(gradedModel(), keys("j j"))
 	attentionLines := cursorOnAttention.View(120, 30)
-	if row := rowOf(attentionLines, plainScreen(attentionLines), "r-attention"); strings.Contains(row, testAttentionTint) || !strings.Contains(row, ansiReverse) {
+	if row := rowOf(attentionLines, plainScreen(attentionLines), "r-attention"); strings.Contains(row, testAttentionTint) || !strings.Contains(row, termui.AttrReverse) {
 		t.Fatalf("the cursor row kept its tint instead of the reverse: %q", row)
 	}
 	colorless := gradedModel()
@@ -108,8 +109,8 @@ func TestRuleDetailShowsCompliance(t *testing.T) {
 		colouredBy string
 	}{
 		{"", []string{"followed  90% · 9 of 10 graded edits", "ignored   1 edit broke it while it was in context", "useful    ▮▮▮▮▮ 9 times"}, []string{"next"}, ""},
-		{"j", []string{"followed  75% · 3 of 4 graded edits", "next      Reword it"}, nil, ansiYellow},
-		{"j j", []string{"followed  25% · 1 of 4 graded edits", "ignored   3 edits broke it", "useful    ▮▯▯▯▯ 2 times", "unhelpful 2 times", "next      Reword it"}, nil, ansiRed},
+		{"j", []string{"followed  75% · 3 of 4 graded edits", "next      Reword it"}, nil, termui.AttrYellow},
+		{"j j", []string{"followed  25% · 1 of 4 graded edits", "ignored   3 edits broke it", "useful    ▮▯▯▯▯ 2 times", "unhelpful 2 times", "next      Reword it"}, nil, termui.AttrRed},
 		{"j j j", []string{"followed  1 edit graded so far, too few to judge", "useful    ▮▯▯▯▯ 1 time"}, []string{"ignored", "next"}, ""},
 		{"j j j j", nil, []string{"followed", "useful"}, ""},
 	}

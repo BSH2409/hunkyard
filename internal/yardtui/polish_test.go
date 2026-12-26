@@ -12,6 +12,7 @@ import (
 
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 var (
@@ -158,7 +159,7 @@ func TestPolishStart(t *testing.T) {
 		}
 	}
 	asking := func(m Model) string {
-		return complaint(m.form.kind == formPolish && m.form.step == stepConfirm && m.form.choice == confirmNo && m.resolve.phase == resolveOff, "form %q step %q phase %d", m.form.kind, m.form.step, m.resolve.phase)
+		return complaint(m.form.kind == formPolish && m.form.step == stepConfirm && m.form.choice == termui.AnswerNo && m.resolve.phase == resolveOff, "form %q step %q phase %d", m.form.kind, m.form.step, m.resolve.phase)
 	}
 	saying := func(message string) func(Model) string {
 		return func(m Model) string {
@@ -166,9 +167,9 @@ func TestPolishStart(t *testing.T) {
 		}
 	}
 	polishRow := func(m Model) (Model, *Effect) {
-		m, _ = m.Update(Key{Name: "enter"})
+		m, _ = m.Update(termui.Key{Name: "enter"})
 		m.menuCursor = menuIndex(m, "Polish")
-		return m.Update(Key{Name: "enter"})
+		return m.Update(termui.Key{Name: "enter"})
 	}
 	tests := []struct {
 		name       string
@@ -226,7 +227,7 @@ func TestPolishMenuAndFooterNameTheScope(t *testing.T) {
 	}
 	m, _ := press(polishModel(polishInventory()), keys("2"))
 	f := m.frame(200, 40)
-	if r, ok := regionWith(f, click{kind: clickKey, key: "P"}); !ok || r.row != 39 {
+	if r, ok := regionWith(f, termui.Click{Kind: termui.ClickKey, Key: "P"}); !ok || r.Row != 39 {
 		t.Fatal("the footer has no P to click")
 	}
 	m, _ = press(m, keys("?"))
@@ -520,7 +521,7 @@ func TestPolishTally(t *testing.T) {
 			}
 			m, _ := played(polishModel(inventory), steps...)
 			if len(tc.answers) < len(proposals) {
-				m, _ = m.Update(Key{Name: "esc"})
+				m, _ = m.Update(termui.Key{Name: "esc"})
 			}
 			if m.resolve.phase != resolveOff || m.message != tc.want {
 				t.Fatalf("phase %d message %q, want %q", m.resolve.phase, m.message, tc.want)
@@ -566,7 +567,7 @@ func TestViewRewordShowsTheWholeRuleAndWhatItDrops(t *testing.T) {
 		}
 	}
 	for word, wantBold := range map[string]bool{"always": true, "spring,": true, "boolean": false, "prefix": false} {
-		if isBold := strings.Contains(raw, ansiBold+word+ansiReset); isBold != wantBold {
+		if isBold := strings.Contains(raw, termui.AttrBold+word+termui.AttrReset); isBold != wantBold {
 			t.Errorf("%q bold = %v, want %v", word, isBold, wantBold)
 		}
 	}
@@ -583,19 +584,19 @@ func TestPolishIgnoresStrayInput(t *testing.T) {
 	} {
 		base, _ := played(polishModel(polishInventory()), state.steps...)
 		for _, key := range append(stray, pasted("y")...) {
-			t.Run(fmt.Sprintf("%s %q", state.name, keyName(key)), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s %q", state.name, termui.KeyName(key)), func(t *testing.T) {
 				if m, effect := base.Update(key); effect != nil || !reflect.DeepEqual(m, base) {
 					t.Fatalf("key changed the run: effect %+v, model %s", effect, summary(m))
 				}
 			})
 		}
 		t.Run(state.name+" clicks", func(t *testing.T) {
-			for _, r := range base.frame(120, 34).regions {
-				m, effect := base.Clicked(r.middle(), r.row, 120, 34)
-				if r.row == 33 {
-					want, wantEffect := base.Update(keyFor(r.click.key))
+			for _, r := range base.frame(120, 34).Regions {
+				m, effect := base.Clicked(middle(r), r.Row, 120, 34)
+				if r.Row == 33 {
+					want, wantEffect := base.Update(termui.KeyNamed(r.Click.Key))
 					if !reflect.DeepEqual(m, want) || !reflect.DeepEqual(effect, wantEffect) {
-						t.Fatalf("footer click on %q did not press its key", r.click.key)
+						t.Fatalf("footer click on %q did not press its key", r.Click.Key)
 					}
 					continue
 				}
@@ -645,7 +646,7 @@ func TestViewPolish(t *testing.T) {
 						t.Fatalf("got %d lines, want %d", len(lines), height)
 					}
 					for i, line := range lines {
-						if w := textWidth(line); w > width {
+						if w := termui.TextWidth(line); w > width {
 							t.Errorf("line %d is %d cells wide: %q", i, w, line)
 						}
 					}
@@ -702,7 +703,7 @@ func TestLoopPolishStreamsThenWalks(t *testing.T) {
 	}
 	close(release)
 	out.waitFor(t, "PROPOSAL  reword")
-	keyInput <- Key{Rune: 'y'}
+	keyInput <- termui.Key{Rune: 'y'}
 	out.waitFor(t, "Polish: 1 applied.")
 	close(keyInput)
 	finishedLoop(t, result)
@@ -728,7 +729,7 @@ func TestLoopStopsThePolish(t *testing.T) {
 		keyInput <- key
 	}
 	out.waitFor(t, "thinking… 7 tokens")
-	keyInput <- Key{Name: "esc"}
+	keyInput <- termui.Key{Name: "esc"}
 	select {
 	case err := <-cancelled:
 		if !errors.Is(err, context.Canceled) {
@@ -845,7 +846,7 @@ func TestLoopPolishesWithThePolishAdviserAfterASwitch(t *testing.T) {
 		keyInput <- key
 	}
 	out.waitFor(t, "Auto resolve now uses codex · gpt-6.2-sol · medium; Polish uses codex · gpt-6.2-sol · high.")
-	keyInput <- Key{Rune: 'P'}
+	keyInput <- termui.Key{Rune: 'P'}
 	out.waitFor(t, "Polishing with codex · gpt-6.2-sol · high")
 	out.waitFor(t, "LEFT AS IS")
 	close(keyInput)
@@ -881,7 +882,7 @@ func TestPolishOffersLoginAsAutoResolveDoes(t *testing.T) {
 			if hasHint := strings.Contains(footer, "l log in here"); hasHint != tc.wantLogin || m.resolve.canLogIn != tc.wantLogin {
 				t.Fatalf("footer %q offers login = %v, want %v", footer, hasHint, tc.wantLogin)
 			}
-			next, effect := m.Update(Key{Rune: 'l'})
+			next, effect := m.Update(termui.Key{Rune: 'l'})
 			if gotLogin := effect != nil && effect.Kind == effectLogin; gotLogin != tc.wantLogin {
 				t.Fatalf("l gave %+v, want login %v", effect, tc.wantLogin)
 			}

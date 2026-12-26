@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // performanceInventory is packInventory with one row in each performance
@@ -48,7 +49,7 @@ func TestPerformanceListsRowsUnderTheirReason(t *testing.T) {
 func detailText(m Model) string {
 	lines := []string{}
 	for _, ln := range m.detailLines(200) {
-		lines = append(lines, stripANSI(render(ln, false)))
+		lines = append(lines, stripANSI(termui.Render(ln, false)))
 	}
 	return strings.Join(lines, "\n")
 }
