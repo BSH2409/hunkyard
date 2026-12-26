@@ -54,6 +54,11 @@ func (m Model) rowIDs() []string {
 			ids = append(ids, pack.Name)
 		}
 		return ids
+	case tabPerformance:
+		for _, item := range m.inventory.Performance {
+			ids = append(ids, performanceItemID(item))
+		}
+		return ids
 	}
 	for _, suggestion := range m.inventory.Suggestions {
 		ids = append(ids, suggestion.Key)
@@ -69,6 +74,8 @@ func (m Model) cursor() int {
 		return m.ruleCursor
 	case tabPacks:
 		return m.packCursor
+	case tabPerformance:
+		return m.performanceCursor
 	}
 	return m.suggestionCursor
 }
@@ -81,6 +88,8 @@ func (m Model) withCursor(cursor int) Model {
 		m.ruleCursor = cursor
 	case tabPacks:
 		m.packCursor = cursor
+	case tabPerformance:
+		m.performanceCursor = cursor
 	default:
 		m.suggestionCursor, m.member = cursor, 0
 	}
@@ -146,6 +155,9 @@ func (m Model) prunedMarks() Model {
 	keep := map[tab]func(string) bool{
 		tabSuggestions: func(key string) bool { return m.suggestionIndex(key) >= 0 },
 		tabRules:       func(id string) bool { _, ok := m.rule(id); return ok },
+		tabPerformance: func(id string) bool {
+			return slices.ContainsFunc(m.inventory.Performance, func(item preferences.PerformanceItem) bool { return performanceItemID(item) == id })
+		},
 	}
 	for t, exists := range keep {
 		m.selections[t].marked = slices.DeleteFunc(slices.Clone(m.selections[t].marked), func(id string) bool { return !exists(id) })
@@ -177,10 +189,10 @@ func (m Model) markedInOrder() []string {
 	return ordered
 }
 
-// markedRule is the rule a marked item is about: the rule itself on Rules,
-// a stale candidate's rule on Suggestions.
+// markedRule is the rule a marked item is about: the rule itself on Rules
+// and Performance, a stale candidate's rule on Suggestions.
 func (m Model) markedRule(id string) (preferences.InventoryRule, bool) {
-	if m.tab == tabRules {
+	if m.tab == tabRules || m.tab == tabPerformance {
 		return m.rule(id)
 	}
 	suggestion, ok := m.markedSuggestion(id)

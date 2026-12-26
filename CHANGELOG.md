@@ -36,7 +36,8 @@
 - `hunkyard yard` opens Hunkyard in the terminal on Today: reviews waiting for you, reviews the agent is working on, paused reviews, suggestions to decide and the rules learned in the last 7 days. Enter opens a review in the browser, resumes a paused one, or shows the suggestions or rules. A file named `yard` is now reviewed as `./yard`.
 - The Yard's Inbox tab is now called Suggestions, in the terminal and in the Claude Code pane. `hunkyard preferences yard` still opens on it.
 - The Rules tab can show only the rules learned in the last 7 days: press `t` until the status is `new`.
-- When the header is short of room, the filters you changed stay and the ones at their default go first.
+- The new Performance tab (`4`) lists the rules worth a look: those you had to say again, those agents ignored, those that cost a lot and rarely help, and rules and packs that were not sent, all with the keys to act on them. A rule's detail shows how many sessions it was sent to in the last 7 days.
+- When the header is short of room, the filters you changed stay and the ones at their default go first, then the title and the tab counts.
 
 ### Reviews
 

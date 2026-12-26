@@ -107,13 +107,17 @@ func (m Model) body(l layout, width int, list []line) []line {
 type headerTab struct{ key, name string }
 
 // headerTabs is each tab's name and the key that opens it, by tab.
-var headerTabs = [tabCount]headerTab{tabToday: {"0", "Today"}, tabSuggestions: {"1", "Suggestions"}, tabRules: {"2", "Rules"}, tabPacks: {"3", "Packs"}}
+var headerTabs = [tabCount]headerTab{tabToday: {"0", "Today"}, tabSuggestions: {"1", "Suggestions"}, tabRules: {"2", "Rules"}, tabPacks: {"3", "Packs"}, tabPerformance: {"4", "Performance"}}
 
-// tabsLine is the title and the tabs; the title gives way when the tabs
-// need its room.
-func (m Model) tabsLine(width int) line {
-	counts := map[tab]string{tabSuggestions: strconv.Itoa(len(m.inventory.Suggestions)), tabRules: strconv.Itoa(m.liveRuleCount()), tabPacks: strconv.Itoa(len(m.inventory.Packs))}
+func (m Model) tabsLine(hasTitle, hasCounts bool) line {
+	counts := map[tab]string{}
+	if hasCounts {
+		counts = map[tab]string{tabSuggestions: strconv.Itoa(len(m.inventory.Suggestions)), tabRules: strconv.Itoa(m.liveRuleCount()), tabPacks: strconv.Itoa(len(m.inventory.Packs)), tabPerformance: strconv.Itoa(len(m.inventory.Performance))}
+	}
 	tabs := line{}
+	if hasTitle {
+		tabs = line{{text: " Hunkyard "}}
+	}
 	for i, t := range headerTabs {
 		label := span{text: " " + strings.TrimSpace(t.name+" "+counts[tab(i)]) + " "}
 		if tab(i) == m.tab {
@@ -124,29 +128,50 @@ func (m Model) tabsLine(width int) line {
 		}
 		tabs = append(tabs, span{text: " "}, label)
 	}
-	title := span{text: " Hunkyard "}
-	if textWidth(title.text)+lineWidth(tabs) > width {
-		return tabs
-	}
-	return append(line{title}, tabs...)
+	return tabs
 }
 
 // header is the tabs and, right-aligned, the suggestions' breakdown or the
-// Rules filters; a breakdown that does not fit is left out whole.
+// Rules filters; a breakdown that does not fit is left out whole. Short of
+// room for the tabs and the filters that are set, the title goes first, then
+// the counts.
 func (m Model) header(width int) line {
-	header := m.tabsLine(width)
-	summary := line{{text: m.suggestionSummary(), attr: ansiDim}}
-	switch m.tab {
-	case tabRules:
-		summary = m.filterSummary(width - lineWidth(header) - 4)
-	case tabToday, tabPacks:
-		summary = nil
+	tabs, summary := line{}, line{}
+	for _, form := range []struct{ hasTitle, hasCounts bool }{{true, true}, {false, true}, {false, false}} {
+		tabs = m.tabsLine(form.hasTitle, form.hasCounts)
+		summary = m.headerSummary(width - lineWidth(tabs) - 4)
+		if lineWidth(tabs) <= width && setFilters(summary) == setFilters(m.headerSummary(width)) {
+			break
+		}
 	}
-	gap := width - lineWidth(header) - lineWidth(summary) - 1
+	gap := width - lineWidth(tabs) - lineWidth(summary) - 1
 	if lineWidth(summary) == 0 || gap < 3 {
-		return header
+		return tabs
 	}
-	return slices.Concat(header, line{{text: strings.Repeat(" ", gap)}}, summary, line{{text: " "}})
+	return slices.Concat(tabs, line{{text: strings.Repeat(" ", gap)}}, summary, line{{text: " "}})
+}
+
+func (m Model) headerSummary(room int) line {
+	switch m.tab {
+	case tabSuggestions:
+		return line{{text: m.suggestionSummary(), attr: ansiDim}}
+	case tabRules:
+		return m.filterSummary(room)
+	case tabPerformance:
+		return dim("last 7 days")
+	}
+	return nil
+}
+
+// setFilters counts the filters of a summary that are off their default.
+func setFilters(summary line) int {
+	set := 0
+	for _, part := range summary {
+		if part.attr == ansiBold {
+			set++
+		}
+	}
+	return set
 }
 
 // filterSummary is the Rules filters in room cells, as `3 of 9 · status
@@ -293,6 +318,8 @@ func (m Model) listEntries(width int) (entries []listEntry, cursor int, empty []
 	switch m.tab {
 	case tabToday:
 		return m.todayEntries(width)
+	case tabPerformance:
+		return m.performanceEntries(width)
 	case tabSuggestions:
 		for i, suggestion := range m.inventory.Suggestions {
 			entries = append(entries, listEntry{m.suggestionRow(suggestion), i})
@@ -464,6 +491,8 @@ func (m Model) detailLines(width int) []line {
 	switch m.tab {
 	case tabToday:
 		return m.todayDetail(width)
+	case tabPerformance:
+		return m.performanceDetail(width)
 	case tabRules:
 		if rule, ok := m.selectedRule(); ok {
 			return ruleDetail(rule, width)
@@ -504,7 +533,7 @@ func ruleDetail(rule preferences.InventoryRule, width int) []line {
 	if rule.IsMuted {
 		status = append(status, "muted")
 	}
-	fields := []field{{"scope", scope, ""}, {"load", cmp.Or(strings.Join(load, ", "), "none"), ""}, {"seen", seen, ""}, {"status", strings.Join(status, ", "), statusAttrs[statusTag(rule)]}}
+	fields := []field{{"scope", scope, ""}, {"load", cmp.Or(strings.Join(load, ", "), "none"), ""}, {"seen", seen, ""}, {"sent", sentSummary(rule), ""}, {"status", strings.Join(status, ", "), statusAttrs[statusTag(rule)]}}
 	if len(rule.GuardIDs) > 0 {
 		fields = append(fields, field{"guards", strconv.Itoa(len(rule.GuardIDs)), ""})
 	}
@@ -531,6 +560,15 @@ func ruleDetail(rule preferences.InventoryRule, width int) []line {
 		}
 	}
 	return lines
+}
+
+// sentSummary is how many sessions received the rule lately and about what
+// that cost, or "" when none did.
+func sentSummary(rule preferences.InventoryRule) string {
+	if rule.SentSessions == 0 {
+		return ""
+	}
+	return plural(rule.SentSessions, "session") + " in 7 days · about " + plural(rule.SentTokens, "token")
 }
 
 func gradingFields(graded *preferences.RuleGrades) []field {

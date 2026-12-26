@@ -26,16 +26,13 @@ const menuHeadlineRows = 2
 // pack's name, an observation's excerpt, a stale candidate's directive, or the reason a
 // conflict or duplicate is suggested.
 func (m Model) headline(width int) []line {
-	switch m.tab {
-	case tabRules:
-		if rule, ok := m.selectedRule(); ok {
-			return plainLines(wrap(rule.Directive, width))
-		}
-		return nil
-	case tabPacks:
-		if pack, ok := m.selectedPack(); ok {
-			return plainLines(wrap(packTitle(pack), width))
-		}
+	if rule, ok := m.selectedRule(); ok {
+		return plainLines(wrap(rule.Directive, width))
+	}
+	if pack, ok := m.selectedPack(); ok {
+		return plainLines(wrap(packTitle(pack), width))
+	}
+	if m.tab != tabSuggestions {
 		return nil
 	}
 	suggestion, ok := m.selectedSuggestion()
@@ -65,7 +62,7 @@ func (m Model) menuItems() (items []menuItem, viewStart int, readOnly bool) {
 			items = append(items, menuItem{label: "Keep: " + distinguishing(directives, i), key: "c", member: i})
 		}
 	}
-	if rule, ok := m.selectedRule(); ok && m.tab == tabRules && !rule.IsEditable {
+	if rule, ok := m.selectedRule(); ok && !rule.IsEditable {
 		readOnly = true
 	}
 	for _, a := range actionsIn(m.itemContexts()) {

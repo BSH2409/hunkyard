@@ -11,8 +11,8 @@ import (
 // "observation", "stale_candidate") or one of these.
 const (
 	onSuggestion     = "suggestion"      // any suggestion
-	onRule           = "rule"            // the rule selected on the Rules tab
-	onPack           = "pack"            // the pack selected on the Packs tab
+	onRule           = "rule"            // the rule selected on Rules or Performance
+	onPack           = "pack"            // the pack selected on Packs or Performance
 	onFilter         = "filter"          // the Rules tab's filters
 	onRules          = "rules"           // the Rules tab as a whole
 	onSuggestionsTab = "suggestions tab" // the Suggestions tab as a whole
@@ -300,6 +300,10 @@ var actions = []action{
 		m.tab = tabPacks
 		return m, nil
 	}},
+	{key: "4", on: anywhere, hint: "performance", run: func(m Model) (Model, *Effect) {
+		m.tab = tabPerformance
+		return m, nil
+	}},
 	{key: "N", on: anywhere, hint: "maintain now", menu: "Maintain now", run: func(m Model) (Model, *Effect) { return m, &Effect{Kind: effectMaintainNow} }},
 	{key: "O", on: anywhere, hint: "polish now", menu: "Auto polish now", run: func(m Model) (Model, *Effect) { return m, &Effect{Kind: effectPolishNow} }},
 	{key: "r", on: anywhere, hint: "reload", menu: "Reload", run: func(m Model) (Model, *Effect) { return m, &Effect{Kind: effectReload} }},
@@ -334,10 +338,10 @@ func ruleRefusal(key string) func(Model) string {
 	}
 }
 
-// actionRule is the rule a rule action changes: the selected rule on the
-// Rules tab, a stale candidate's rule on Suggestions. Without one it says why.
+// actionRule is the rule a rule action changes: the selected rule on Rules
+// and Performance, a stale candidate's rule on Suggestions. Without one it says why.
 func (m Model) actionRule() (preferences.InventoryRule, string) {
-	if m.tab == tabRules {
+	if m.tab == tabRules || m.tab == tabPerformance {
 		if rule, ok := m.selectedRule(); ok {
 			return rule, ""
 		}
@@ -368,10 +372,10 @@ func (m Model) itemContexts() []string {
 	if suggestion, ok := m.selectedSuggestion(); ok && m.tab == tabSuggestions {
 		contexts = append(contexts, suggestion.Kind, onSuggestion)
 	}
-	if m.tab == tabRules {
+	if _, ok := m.selectedRule(); ok || m.tab == tabRules {
 		contexts = append(contexts, onRule)
 	}
-	if _, ok := m.selectedPack(); ok && m.tab == tabPacks {
+	if _, ok := m.selectedPack(); ok {
 		contexts = append(contexts, onPack)
 	}
 	if len(m.marks()) > 0 {
@@ -384,7 +388,7 @@ func (m Model) viewContexts() []string {
 	switch m.tab {
 	case tabRules:
 		return []string{onRules, onFilter, onAnywhere}
-	case tabToday, tabPacks:
+	case tabToday, tabPacks, tabPerformance:
 		return []string{onAnywhere}
 	}
 	return []string{onSuggestionsTab, onAnywhere}

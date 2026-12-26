@@ -458,7 +458,29 @@ To try it, `hunkyard preferences maintain --auto --polish-now` runs it whatever 
 | Paused | reviews that paused after a while without activity | resumes the review, then opens it |
 | Learned in 7 days | your own rules created in the last week | shows them on the Rules tab, with the status filter on `new` |
 
-A group with nothing in it is left out. The selected review's address is always shown, so you can open it yourself when no browser is available. The list refreshes every few seconds while Today is open, and on `r`. The other tabs are the Preference Yard, described below. To review a file named `yard`, use `hunkyard ./yard`.
+A group with nothing in it is left out. The selected review's address is always shown, so you can open it yourself when no browser is available. The list refreshes every few seconds while Today is open, and on `r`. `4` opens **Performance** (see below); the other tabs are the Preference Yard. To review a file named `yard`, use `hunkyard ./yard`.
+
+### Performance
+
+`4` opens **Performance** in the terminal: the rules in use that are worth a look, by reason. A rule is listed once, under the first reason that applies.
+
+| List | What it holds | Order |
+| --- | --- | --- |
+| Said again | rules you repeated to an agent in the last 7 days, since the rule was made or last changed | most often first |
+| Ignored | rules that at least 2 graded edits broke although the agent had them | most edits first |
+| Rarely useful | rules that cost at least 1,000 tokens in the last 7 days, with at least 3 points of graded evidence of which at most a fifth is that the rule mattered | most tokens first |
+| Not sent | your own rules and packs that reached no session in the last 7 days | rules, then packs |
+
+The selected row's detail says why it is listed and which keys answer it, then shows the rule or pack as its own tab does. Those keys work here too: `e` `E` `p` `x` and the rest on a rule, `z` on a pack rule, `d` on a pack, and space to mark several rules. Changing a rule takes it off **Said again** and **Ignored** until it happens again.
+
+What the numbers mean:
+
+- Sends come from the sessions used in the last 7 days, each rule counted once a session. The tokens are an estimate.
+- **Said again** counts what was recorded as an observation of the rule. The detail says how many came from a session the rule was sent to; it does not tell which came first.
+- Grades cover all graded edits, not only the last 7 days. A rule that no graded edit was checked against says `not graded`. An edit that followed the rule before or after it was delivered counts half. **Ignored** needs an ignored edit from the last 30 days.
+- **Not sent** leaves out what the sessions cannot show or what had no chance: rules and packs added in the last 7 days, rules of a repository where no rule was sent, packs limited to some repositories, and packs with rules the agent reads on demand. With no recorded sends at all, the list is empty.
+
+`hunkyard preferences list --json` has the same lists in `performance` (`list` is `said_again`, `ignored`, `rarely_useful` or `not_sent`, with a `rule_id` or a `pack`), and on each rule `sent_sessions`, `sent_tokens`, `said_again` and `said_again_sent`, left out when zero.
 
 ### The Preference Yard
 
@@ -467,7 +489,7 @@ You can curate the learned rules by hand in two places:
 - `hunkyard preferences yard` opens the Preference Yard full screen in a terminal, on the same screen as `hunkyard yard`. It needs an interactive terminal on Linux or macOS; otherwise it exits 2 and points at `hunkyard preferences list --json`.
 - In Claude Code, the `hunkyard-yard` mod opens the same Yard in a sidebar pane with `/yard`. See its [README](../integrations/claude-code-yard/README.md) to install it.
 
-Both open on **Suggestions**: conflicting rules, likely duplicates, pending observations, and candidates untouched for 30 days. The **Rules** tab lists every rule, grouped by scope: global first, then each repository by name, each group under a header with its rule count, also when the scope filter shows one scope. On the Rules tab the header's right side shows the filters, as `status live · scope all · surface all`, with the search and, when they narrow the list, `N of M`; a filter you changed is bold and stays longest when the header is short of room, and a click on one steps it as its key does. Neither UI writes the store itself. Each decision runs the matching `hunkyard preferences` command, the list reloads afterwards, and a refusal (a rule changed underneath, an imported rule, a full core budget) is shown as a sentence. Imported rules are read-only.
+Both open on **Suggestions**: conflicting rules, likely duplicates, pending observations, and candidates untouched for 30 days. The **Rules** tab lists every rule, grouped by scope: global first, then each repository by name, each group under a header with its rule count, also when the scope filter shows one scope. On the Rules tab the header's right side shows the filters, as `status live · scope all · surface all`, with the search and, when they narrow the list, `N of M`; a filter you changed is bold and stays longest when the header is short of room (the title and the tab counts give way to it), and a click on one steps it as its key does. Neither UI writes the store itself. Each decision runs the matching `hunkyard preferences` command, the list reloads afterwards, and a refusal (a rule changed underneath, an imported rule, a full core budget) is shown as a sentence. Imported rules are read-only.
 
 Every action is reachable three ways: its key, the actions menu, or the mouse. `enter` on a row opens the actions menu under the item's detail: one row per action the item takes now, with its key at the right, then the tab's own rows (New rule, Polish and the filters on the Rules tab, AI and model, Reload, Help, Quit). `↑` `↓` move, `enter` runs a row as its key would, and `esc` closes the menu. A conflict has one `Keep:` row per rule. A filter row steps through its values and leaves the menu open. The keys work with the menu open too.
 
@@ -495,7 +517,7 @@ Every action is reachable three ways: its key, the actions menu, or the mouse. `
 | Rules | `P` | polish the rules of the scope shown with a model (see below) |
 | Anywhere | enter | open the actions menu |
 | Packs | `d` | disable the selected pack, or enable it |
-| Anywhere | `0` (terminal), `1` `2` `3`, `←` `→` or `h` `l` | Today, Suggestions, Rules, Packs |
+| Anywhere | `0` (terminal), `1` `2` `3`, `4` (terminal), `←` `→` or `h` `l` | Today, Suggestions, Rules, Packs, Performance |
 | Anywhere | `j` `k` or `↑` `↓`, pageup pagedown, home end | move |
 | Anywhere | space; shift+`↑` `↓` or `J` `K`, shift+pageup pagedown, shift+home end; esc | mark the selected row; mark a run of rows; clear the marks (see below) |
 | Anywhere | `M` | choose the AI, model and effort auto resolve and Polish run (see below) |
