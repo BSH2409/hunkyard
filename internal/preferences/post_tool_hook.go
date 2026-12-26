@@ -93,7 +93,9 @@ func (s *Store) postToolUseHook(event string, payload map[string]any, output io.
 	s.announceCommand(response, event, payload)
 	tool := textField(payload["tool_name"])
 	if shellTools[tool] {
-		s.recordUnreadPushes(event, payload, shellCommandText(record(payload["tool_input"])["command"]))
+		command := shellCommandText(record(payload["tool_input"])["command"])
+		s.recordUnreadPushes(event, payload, command)
+		s.notePushedBranch(event, payload, command)
 	}
 	category := ""
 	switch {

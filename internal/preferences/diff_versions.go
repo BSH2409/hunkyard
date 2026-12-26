@@ -73,21 +73,7 @@ func pushedCommit(args []string, dir string) (branch, commit string) {
 // from where commit left the default branch and, when output says what the
 // remote branch was at, from there too.
 func codeSentBy(commit, dir, output string) []changedFile {
-	base, previous := "", ""
-	for _, branch := range []string{"origin/HEAD", "origin/main", "origin/master"} {
-		if base = strings.TrimSpace(gitOutput(dir, "merge-base", commit, branch)); base != "" {
-			break
-		}
-	}
-	for _, match := range pushedRange.FindAllStringSubmatch(output, -1) {
-		if strings.HasPrefix(commit, match[2]) {
-			previous = match[1]
-		}
-	}
-	// A push to the default branch has moved it to commit already.
-	if base == commit {
-		base = previous
-	}
+	_, base, previous := pushBase(commit, dir, output)
 	if base == "" {
 		return nil
 	}
@@ -97,6 +83,27 @@ func codeSentBy(commit, dir, output string) []changedFile {
 	}
 	sinceLastPush := codeChanged(previous, commit, dir)
 	return slices.DeleteFunc(sent, func(file changedFile) bool { return !slices.Contains(sinceLastPush, file) })
+}
+
+// pushBase is where commit left the default branch, and what output says the
+// remote branch was at before the push. A push to the default branch has moved
+// it to commit already: its base is previous, and defaultBranch is empty.
+func pushBase(commit, dir, output string) (defaultBranch, base, previous string) {
+	for _, branch := range []string{"origin/HEAD", "origin/main", "origin/master"} {
+		if base = strings.TrimSpace(gitOutput(dir, "merge-base", commit, branch)); base != "" {
+			defaultBranch = strings.TrimSpace(gitOutput(dir, "rev-parse", "--abbrev-ref", branch))
+			break
+		}
+	}
+	for _, match := range pushedRange.FindAllStringSubmatch(output, -1) {
+		if strings.HasPrefix(commit, match[2]) {
+			previous = match[1]
+		}
+	}
+	if base == commit {
+		return "", previous, previous
+	}
+	return defaultBranch, base, previous
 }
 
 func codeChanged(base, commit, dir string) []changedFile {

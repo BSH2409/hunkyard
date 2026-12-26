@@ -130,6 +130,21 @@ Tool and rule comments carry `source` and `source_ref` in the published batch an
 - **Overview and risk order.** The overview button in the header shows what is compared, the commits and the totals. **By risk** orders the file list and tree by a score you can read in the overview: sensitive paths (auth, secrets, migrations, payments and your `risk_patterns`), size of the change, no test changed next to it, uncovered lines and open rule findings.
 - **Decisions from the agent.** When the agent needs you to choose, it runs `hunkyard ask --session ID --option A --option B 'Question?'`. Its questions open in a panel in the bottom-right corner, one at a time: pick an option (or press its number), or write your own answer, then move to the next. A last page lists every question with your answer, with **Change** links, and **Submit answers** sends them together. They reach the agent with the next published review as `decisions`. A `--blocking` question keeps Approve disabled until you answer it.
 
+### Suggestions after a push
+
+With the preference hooks installed, Hunkyard can tell you when the agent pushes code you have not opened. Set `"review_suggestions": "show"` in `~/.hunkyard.config.json`. The response that ends the turn then carries a line such as:
+
+```
+You haven't opened 620 changed lines in 14 files of this push in Hunkyard. To read them yourself, type /hunkyard origin/main...totals
+The push changes 3 UI files. To comment on the running app instead, type /hunkyard live and its address
+```
+
+The line is for you: the agent does not see it, and no review opens by itself. It appears after a `git push` or `gh pr create` that leaves 100 or more changed code lines unopened. A file you opened in a review of the branch counts only by the lines it has grown since, so a small fix after a review stays quiet. The second line appears when the push changes styles, markup, templates, components or browser scripts.
+
+A branch gets a second line only a day later and with 1,000 more unopened lines, and no third until you open it; a session gets at most two. Nothing is said while a review of the working tree is open or, on Claude Code, while background tasks run.
+
+`"record"` says nothing and counts each line it would have shown in a `review_suggestion` [telemetry](#telemetry) event. Unset, the default, turns both off. The setting is global only.
+
 ### Idle pause and updates
 
 - **Idle pause.** A review with no activity for 30 minutes pauses: the daemon exits and frees its port, and the open tab shows **Review paused**. Clicking, typing or scrolling in the page counts as activity, and so does an agent turn while the preference hooks are installed. Ask your agent to resume (it runs `hunkyard --session REVIEW_ID`); the review comes back on the same port and the tab reconnects by itself. Comments survive the pause. Set the global config `idle_pause_minutes` (or `HUNKYARD_IDLE_PAUSE_MINUTES`) to change the time; `0` turns pausing off.

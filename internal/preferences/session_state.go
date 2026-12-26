@@ -38,7 +38,11 @@ type sessionState struct {
 	DiffsShownToAgents []string `json:"diffs_shown_to_agents,omitempty"`
 	DiffsPushed        []string `json:"diffs_pushed,omitempty"`
 	StoppedBranches    []string `json:"stopped_branches,omitempty"`
-	UpdatedAt          string   `json:"updated_at"`
+	// PushedBranch waits for the stop that decides on a review suggestion;
+	// ReviewSuggestions counts those the session has had.
+	PushedBranch      *pushedBranch `json:"pushed_branch,omitempty"`
+	ReviewSuggestions int           `json:"review_suggestions,omitempty"`
+	UpdatedAt         string        `json:"updated_at"`
 }
 
 func (s *Store) sessionPath(sessionID string) string {

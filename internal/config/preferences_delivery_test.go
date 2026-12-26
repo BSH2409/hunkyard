@@ -89,6 +89,18 @@ func TestPreferencesStandingRulesIsGlobalOnly(t *testing.T) {
 	}
 }
 
+func TestReviewSuggestionsIsGlobalOnly(t *testing.T) {
+	for raw, want := range map[string]string{"show": "show", "record": "record", "always": ""} {
+		homeDir, projectDir := t.TempDir(), t.TempDir()
+		testutil.SetHome(t, homeDir)
+		writeAuditConfig(t, filepath.Join(homeDir, ".hunkyard.config.json"), `{"review_suggestions": "`+raw+`"}`)
+		writeAuditConfig(t, filepath.Join(projectDir, ".hunkyard.config.json"), `{"review_suggestions": "show"}`)
+		if got := LoadConfig(projectDir).ReviewSuggestions; got != want {
+			t.Errorf("review_suggestions %q = %q, want %q", raw, got, want)
+		}
+	}
+}
+
 func TestPreferencesPackShadowIsGlobalOnly(t *testing.T) {
 	for _, tc := range []struct {
 		raw  string

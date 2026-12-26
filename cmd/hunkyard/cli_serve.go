@@ -350,8 +350,12 @@ func runServe(args []string) {
 	if sc.NotifyOnRoundReady {
 		notifyURL = advertisedURL(sc.PublicURL, sc.Host, addr.Port, "")
 	}
-	if ruleChecks || notifyURL != "" {
+	noteOpened := openedReviewRecorder(sess)
+	if ruleChecks || notifyURL != "" || noteOpened != nil {
 		sess.SetOnRoundReady(func(round int) {
+			if noteOpened != nil {
+				noteOpened()
+			}
 			if ruleChecks {
 				sess.RunRuleChecks()
 			}
@@ -361,6 +365,9 @@ func runServe(args []string) {
 		})
 	}
 	srv.SetSession(sess)
+	if noteOpened != nil {
+		go noteOpened()
+	}
 	if ruleChecks {
 		go sess.RunRuleChecks()
 	}
@@ -501,6 +508,32 @@ func installRuleChecks(sess *session.Session) bool {
 		return store.RecordRuleVerdict(ruleID, repoKey, verdict)
 	})
 	return true
+}
+
+// openedReviewRecorder returns what notes the changes this review shows, so
+// that a later push of them is not suggested for review. It is nil unless
+// review_suggestions is on.
+func openedReviewRecorder(sess *session.Session) func() {
+	if !preferences.SupportedPlatform || sess.Mode != "git" || !preferences.ReviewSuggestionsOn() {
+		return nil
+	}
+	store, err := preferences.Open(preferences.Config{})
+	if err != nil {
+		log.Printf("Warning: review suggestions are off: %v", err)
+		return nil
+	}
+	repoKey, _ := preferences.RepositoryKey(sess.RepoRoot)
+	return func() {
+		info := sess.GetSessionInfo()
+		opened := map[string]int{}
+		for _, file := range info.Files {
+			opened[file.Path] = file.Additions + file.Deletions
+		}
+		branch := preferences.ReviewedBranch(sess.RepoRoot, info.Focus.RangeSpec, info.Branch)
+		if err := store.NoteOpenedReview(repoKey, branch, opened); err != nil {
+			log.Printf("Warning: could not note the opened review: %v", err)
+		}
+	}
 }
 
 // reviewCLIArgs is what the review records to restart itself: the live

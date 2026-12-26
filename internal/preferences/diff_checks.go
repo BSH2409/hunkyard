@@ -194,6 +194,7 @@ func (s *Store) stopHook(input io.Reader, output io.Writer) {
 		s.trace.skip()
 		return
 	}
+	defer s.suggestReview(response, payload)
 	if reason := s.claimUnseenPublication(textField(payload["session_id"])); reason != "" {
 		response["decision"] = "block"
 		response["reason"] = reason
