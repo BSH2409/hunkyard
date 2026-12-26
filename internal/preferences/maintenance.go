@@ -418,11 +418,11 @@ func (s *Store) pruneRetention(currentID string) error {
 			}
 			if info.ModTime().Before(s.config.Clock().Add(-time.Duration(days) * 24 * time.Hour)) {
 				if dir == "generations" {
-					if _, err := s.loadGeneration(filepath.Join(root, entry.Name()), entry.Name()); err != nil {
-						return err
-					}
+					err = s.removeGeneration(entry.Name())
+				} else {
+					err = os.RemoveAll(filepath.Join(root, entry.Name()))
 				}
-				if err := os.RemoveAll(filepath.Join(root, entry.Name())); err != nil {
+				if err != nil {
 					return err
 				}
 			}

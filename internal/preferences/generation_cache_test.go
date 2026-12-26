@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestGenerationCache(t *testing.T) {
@@ -68,5 +69,56 @@ func TestGenerationCache(t *testing.T) {
 	}
 	if _, err := os.Stat(s.generationCachePath(next.ID)); err != nil {
 		t.Fatalf("no cache for the new generation: %v", err)
+	}
+}
+
+func TestPruningKeepsTheCurrentGenerationCached(t *testing.T) {
+	s := testStore(t)
+	tick := s.config.Clock()
+	s.config.Clock = func() time.Time { tick = tick.Add(time.Second); return tick }
+	captureRule(t, s, "Prefer early returns.", "ruby")
+	id := ruleIDFor(t, s, "early returns")
+	var last CurationResult
+	for range curationGenerationsKept {
+		if _, err := s.PinRule(id); err != nil {
+			t.Fatal(err)
+		}
+		var err error
+		if last, err = s.UnpinRule(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(s.generationCachePath(last.GenerationID)); err != nil {
+		t.Fatalf("the generation just saved is not cached: %v", err)
+	}
+}
+
+func TestPruningKeepsADamagedGeneration(t *testing.T) {
+	s := testStore(t)
+	tick := s.config.Clock()
+	s.config.Clock = func() time.Time { tick = tick.Add(time.Second); return tick }
+	captureRule(t, s, "Prefer early returns.", "ruby")
+	id := ruleIDFor(t, s, "early returns")
+	first, err := s.PinRule(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UnpinRule(id); err != nil {
+		t.Fatal(err)
+	}
+	damaged := s.dataPath("generations", first.GenerationID)
+	if err := os.WriteFile(filepath.Join(damaged, "notes.txt"), []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for range curationGenerationsKept {
+		if _, err := s.PinRule(id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.UnpinRule(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(damaged, "notes.txt")); err != nil {
+		t.Fatalf("a generation with an unlisted file was deleted: %v", err)
 	}
 }
