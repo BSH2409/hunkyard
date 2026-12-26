@@ -19,19 +19,19 @@ export function hashAsset(path) {
 export const vendoredAssets = [
   {
     path: "web/dompurify.min.js",
-    sources: ["dompurify@3.5.1"],
+    sources: ["dompurify@3.5.2"],
     packagePath: "dist/purify.min.js",
     kind: "copy",
   },
   {
     path: "web/markdown-it.min.js",
-    sources: ["markdown-it@15.0.3"],
+    sources: ["markdown-it@15.2.0"],
     packagePath: "dist/browser/markdown-it.umd.min.js",
     kind: "copy",
   },
   {
     path: "web/snapdom.min.js",
-    sources: ["@zumer/snapdom@3.10.1"],
+    sources: ["@zumer/snapdom@3.11.0"],
     packagePath: "dist/snapdom.js",
     kind: "copy",
   },
@@ -67,7 +67,7 @@ export const vendoredAssets = [
   },
   {
     path: "web/pierre",
-    sources: ["@pierre/diffs@1.7.3", "shiki@4.6.1", "@shikijs/themes@4.6.1", "esbuild@0.28.2"],
+    sources: ["@pierre/diffs@1.7.3", "shiki@4.7.0", "@shikijs/themes@4.7.0", "esbuild@0.28.2"],
     packagePath: "-",
     kind: "generated",
   },
