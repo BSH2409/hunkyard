@@ -18,4 +18,4 @@
 7d8cd4f9f0a16b9a9162dfa12059be97f94d2e1aab15f54274830e8858247a9e web/inter @fontsource-variable/inter@5.3.2 - generated
 1377eba51803cd2455c3a048ea9ce8d8a3d38d42a8ac2d3074f752fa5ee510d8 web/gemoji.min.js gemoji@8.1.0 - generated
 85535fef664d09befcafe5d45eb2fcaa83d84eb91058c68aa8f5e2a58aefc662 web/diff-match-patch.min.js @sanity/diff-match-patch@3.2.1,esbuild@0.28.2 - generated
-fcc18760945afa862ae93865cbd387bd924ea2187e90d1820812241125bab22c web/pierre @pierre/diffs@1.7.3,shiki@4.6.1,@shikijs/themes@4.6.1,esbuild@0.28.2 - generated
+c96486f9fa8a0c99e5092dd619afa1d8b44fd010a5bfcb32317a6408846aa734 web/pierre @pierre/diffs@1.7.3,shiki@4.7.0,@shikijs/themes@4.7.0,esbuild@0.28.2 - generated
