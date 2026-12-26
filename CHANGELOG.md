@@ -18,6 +18,7 @@
 - The phone's file picker names the file you scrolled to, and the file tree follows a long jump.
 - A review with no changes left says so, on load as well as after a refresh.
 - In live reviews, Expand all and Collapse all match what the button does, and the button hides when there are no pins.
+- Commenting in a rendered document of thousands of lines is more than twice as fast.
 - The comment count on the collapsed live panel is no longer cut off.
 - The theme preview shows the buttons and badges the review page uses.
 - The loading spinner is round again on the inbox and theme pages.

@@ -3546,9 +3546,59 @@
   function populateDocumentBody(body, file) {
     const roundDiff = diffActive && file.previousLineBlocks && file.previousLineBlocks.length > 0;
     const renderedDiff = file.viewMode === 'rendered-diff' && file.previousLineBlocks && file.previousLineBlocks.length > 0;
-    body.replaceChildren((roundDiff || renderedDiff)
-      ? (diffMode === 'split' ? renderRenderedDiffSplit(file) : renderRenderedDiffUnified(file))
-      : renderDocumentView(file));
+    if (roundDiff || renderedDiff) {
+      body.replaceChildren(diffMode === 'split' ? renderRenderedDiffSplit(file) : renderRenderedDiffUnified(file));
+      return;
+    }
+    const next = renderDocumentView(file);
+    const shown = body.firstElementChild;
+    if (shown && renderedDocuments.get(shown) === file.lineBlocks) {
+      updateDocument(shown, next);
+    } else {
+      renderedDocuments.set(next, file.lineBlocks);
+      body.replaceChildren(next);
+    }
+  }
+
+  // The line blocks each document on the page was rendered from.
+  const renderedDocuments = new WeakMap();
+
+  // The index of the block or table el, or -1 for anything between them.
+  function documentBlockIndex(el) {
+    const block = el.classList.contains('native-table-wrapper') ? el.querySelector('.line-block') : el;
+    return block.classList.contains('line-block') ? Number(block.dataset.blockIndex) : -1;
+  }
+
+  // Make shown the same as next, keeping the blocks that did not change:
+  // laying out a document of thousands of lines again takes a second.
+  // Comments and forms are always the new ones, also inside a table, because
+  // their handlers and typed text do not show in a comparison.
+  function updateDocument(shown, next) {
+    let old = shown.firstElementChild;
+    Array.from(next.children).forEach(function(el) {
+      const index = documentBlockIndex(el);
+      if (index >= 0) {
+        while (old && documentBlockIndex(old) < index) {
+          const passed = old;
+          old = old.nextElementSibling;
+          passed.remove();
+        }
+        if (old && documentBlockIndex(old) === index) {
+          const same = old;
+          old = old.nextElementSibling;
+          if (!el.querySelector('.native-table-annotation') && same.isEqualNode(el)) return;
+          // Out before its replacement goes in: two open disclosures of one
+          // name would close each other.
+          same.remove();
+        }
+      }
+      shown.insertBefore(el, old);
+    });
+    while (old) {
+      const passed = old;
+      old = old.nextElementSibling;
+      passed.remove();
+    }
   }
 
   // ===== Rendered Diff View (Markdown, file mode) =====
@@ -3958,7 +4008,7 @@
     });
   }
 
-  function bindSplitDetails(content, block, root, file) {
+  function bindSplitDetails(content, block, file) {
     const elements = Array.from(content.querySelectorAll('details')).slice(-block.detailsOpened.length);
     elements.forEach(function(element, index) {
       const id = block.detailsOpened[index];
@@ -3967,7 +4017,8 @@
         if (!file.closedDetails) file.closedDetails = new Set();
         if (element.open) file.closedDetails.delete(id);
         else file.closedDetails.add(id);
-        applyDetailsState(root, file);
+        const root = element.closest('.document-wrapper');
+        if (root) applyDetailsState(root, file);
       });
     });
   }
@@ -4131,7 +4182,7 @@
         content.className = buildContentClasses(block);
         const html = rewriteImageSrcs(block.html, file.path);
         content.innerHTML = html;
-        if (block.detailsOpened) bindSplitDetails(content, block, container, file);
+        if (block.detailsOpened) bindSplitDetails(content, block, file);
         lineBlockEl.appendChild(gutter);
         lineBlockEl.appendChild(content);
       }

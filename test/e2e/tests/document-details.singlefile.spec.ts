@@ -35,4 +35,19 @@ test.describe('Split <details> — Single File Mode', () => {
     await summary.click();
     await expect(body).toBeVisible();
   });
+
+  test('commenting on a named disclosure leaves it open', async ({ page, request }) => {
+    await clearAllComments(request);
+    fs.writeFileSync(planPath, '# Details\n\n<details name="notes" open><summary>More</summary>Body line.</details>\n\nAfter.\n');
+    await roundComplete(request);
+    await loadPage(page);
+    const line = page.locator('.line-block[data-start-line="3"]');
+    await expect(line.locator('details')).toHaveAttribute('open', '');
+    await line.hover();
+    await line.locator('.line-comment-gutter').click();
+    await page.locator('.comment-form textarea').fill('about these notes');
+    await page.locator('.comment-form textarea').press('Control+Enter');
+    await expect(page.locator('.document-wrapper .comment-card')).toBeVisible();
+    await expect(line.locator('details')).toHaveAttribute('open', '');
+  });
 });
