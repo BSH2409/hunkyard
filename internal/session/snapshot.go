@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -90,10 +91,8 @@ func (s *Session) CaptureReviewSnapshot() (ReviewSnapshot, error) {
 		s.mu.RLock()
 		files := append([]*FileEntry{}, s.Files...)
 		s.mu.RUnlock()
-		for _, file := range files {
-			if err := s.ensureFileLoaded(file); err != nil {
-				return ReviewSnapshot{}, err
-			}
+		if err := s.ensureFilesLoaded(files); err != nil {
+			return ReviewSnapshot{}, err
 		}
 		s.mu.RLock()
 		snapshot := s.snapshotViewLocked()
@@ -105,26 +104,8 @@ func (s *Session) CaptureReviewSnapshot() (ReviewSnapshot, error) {
 		if err != nil {
 			return ReviewSnapshot{}, err
 		}
-		for i, file := range snapshot.Files {
-			sourcePath := file.Path
-			if file.OldPath != "" {
-				sourcePath = file.OldPath
-			}
-			if vc != nil && isRepositoryPath(sourcePath) {
-				var content string
-				var err error
-				if snapshot.Focus.Kind == FocusRange {
-					var bytes []byte
-					bytes, err = vc.ReadFileAtSHA(snapshot.Focus.DiffBaseSHA(), sourcePath, root)
-					content = string(bytes)
-				} else if snapshot.BaseRef != "" {
-					content, err = vc.FileContentAtRef(sourcePath, snapshot.BaseRef, root)
-				}
-				if err != nil {
-					return ReviewSnapshot{}, fmt.Errorf("snapshot base content for %s: %w", sourcePath, err)
-				}
-				snapshot.Files[i].BaseContent = []byte(content)
-			}
+		if err := snapshot.readBaseContents(vc, root); err != nil {
+			return ReviewSnapshot{}, err
 		}
 		s.mu.RLock()
 		current := s.snapshotViewLocked()
@@ -155,6 +136,55 @@ func (s *Session) CaptureReviewSnapshot() (ReviewSnapshot, error) {
 		return snapshot, nil
 	}
 	return ReviewSnapshot{}, fmt.Errorf("review changed during three snapshot attempts; reload before publishing (%s)", strings.Join(changed, ", "))
+}
+
+// basePath is where the file was before the change.
+func (file ReviewSnapshotFile) basePath() string { return cmp.Or(file.OldPath, file.Path) }
+
+// readBaseContents fills in what each repository file held at the base, empty
+// for a file the base lacks. The files are read together when vc can.
+func (snapshot *ReviewSnapshot) readBaseContents(vc vcs.VCS, root string) error {
+	if vc == nil {
+		return nil
+	}
+	base := snapshot.BaseRef
+	if snapshot.Focus.Kind == FocusRange {
+		base = snapshot.Focus.DiffBaseSHA()
+	}
+	var paths []string
+	for _, file := range snapshot.Files {
+		if path := file.basePath(); isRepositoryPath(path) {
+			paths = append(paths, path)
+		}
+	}
+	read := func(path string) ([]byte, error) {
+		if snapshot.Focus.Kind == FocusRange {
+			return vc.ReadFileAtSHA(base, path, root)
+		}
+		if base == "" {
+			return nil, nil
+		}
+		content, err := vc.FileContentAtRef(path, base, root)
+		return []byte(content), err
+	}
+	if reader, ok := vc.(vcs.BatchReader); ok && base != "" && len(paths) > 1 {
+		if contents, err := reader.ContentsAtRef(base, paths, root); err == nil {
+			read = func(path string) ([]byte, error) { return contents[path], nil }
+		}
+	}
+	for i, file := range snapshot.Files {
+		path := file.basePath()
+		if !isRepositoryPath(path) {
+			continue
+		}
+		content, err := read(path)
+		if err != nil {
+			return fmt.Errorf("snapshot base content for %s: %w", path, err)
+		}
+		// Never nil: the snapshot's identity tells an empty base from none.
+		snapshot.Files[i].BaseContent = append([]byte{}, content...)
+	}
+	return nil
 }
 
 // isRepositoryPath reports whether a file's review path is inside the
