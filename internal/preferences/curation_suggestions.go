@@ -92,8 +92,8 @@ func duplicateSuggestions(rules []rule, items []InventoryRule, separated map[[2]
 	result := []Suggestion{}
 	for _, group := range connectedGroups(len(members), func(i, j int) bool {
 		a, b := members[i], members[j]
-		pair := [2]string{min(a.item.ID, b.item.ID), max(a.item.ID, b.item.ID)}
-		return !separated[pair] && (a.key == b.key || jaccard(a.tokens, b.tokens) >= duplicateSimilarity)
+		similar := a.key == b.key || hasSimilarTokens(a.tokens, b.tokens)
+		return similar && !separated[[2]string{min(a.item.ID, b.item.ID), max(a.item.ID, b.item.ID)}]
 	}) {
 		if len(group) < 2 {
 			continue
@@ -166,6 +166,13 @@ func jaccard(a, b []string) float64 {
 		return 0
 	}
 	return float64(shared) / float64(union)
+}
+
+// hasSimilarTokens is whether a and b are similar enough for a duplicate.
+// Lists whose lengths alone rule that out are not compared.
+func hasSimilarTokens(a, b []string) bool {
+	most := float64(min(len(a), len(b))) / float64(max(len(a), len(b), 1))
+	return most >= duplicateSimilarity && jaccard(a, b) >= duplicateSimilarity
 }
 
 // connectedGroups splits 0..n-1 into the connected components of linked,

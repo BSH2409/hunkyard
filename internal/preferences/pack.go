@@ -699,13 +699,20 @@ func (s *Store) forgetPack(name string) {
 
 // listPacks returns imported team packs with their current rule counts.
 func (s *Store) listPacks() []packEntry {
-	registry := s.loadPackRegistry()
-	counts := map[string]int{}
+	rules := []rule{}
 	if current, err := s.loadCurrent(); err == nil && current != nil {
-		for _, r := range current.Rules.rules {
-			if name := textField(r["pack"]); name != "" && r["status"] == "active" {
-				counts[name]++
-			}
+		rules = current.Rules.rules
+	}
+	return s.loadPackRegistry().entries(rules)
+}
+
+// entries lists the registry's packs by name, with how many of rules each
+// has active.
+func (registry packRegistry) entries(rules []rule) []packEntry {
+	counts := map[string]int{}
+	for _, r := range rules {
+		if name := textField(r["pack"]); name != "" && r["status"] == "active" {
+			counts[name]++
 		}
 	}
 	out := []packEntry{}

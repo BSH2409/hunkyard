@@ -209,8 +209,9 @@ func (s *Store) Inventory(cwd string) (Inventory, error) {
 			repositories = append(repositories, item.RepoKey)
 		}
 	}
-	inventory.Packs = s.inventoryPacks(undelivered, packDeliveries(inventory.Rules))
-	inventory.Performance = s.performance(inventory.Rules, scores, use)
+	packs := registry.entries(rules)
+	inventory.Packs = inventoryPacks(packs, undelivered, packDeliveries(inventory.Rules))
+	inventory.Performance = s.performance(inventory.Rules, packs, scores, use)
 	for _, o := range pending {
 		if slices.Contains(processed, o.ID) {
 			continue
@@ -234,11 +235,11 @@ func (s *Store) Inventory(cwd string) (Inventory, error) {
 	return inventory, nil
 }
 
-// inventoryPacks lists the installed packs with what they delivered and how
+// inventoryPacks lists entries, the installed packs, with what they delivered and how
 // many of their rules personal rules displace.
-func (s *Store) inventoryPacks(undelivered map[string]undelivered, deliveries map[string]packDelivery) []InventoryPack {
+func inventoryPacks(entries []packEntry, undelivered map[string]undelivered, deliveries map[string]packDelivery) []InventoryPack {
 	packs := []InventoryPack{}
-	for _, entry := range s.listPacks() {
+	for _, entry := range entries {
 		delivered := deliveries[entry.Name]
 		pack := InventoryPack{
 			Name:      entry.Name,
