@@ -3,6 +3,7 @@ package preferences
 import (
 	"regexp"
 	"strings"
+	"sync"
 	"unicode"
 )
 
@@ -36,7 +37,23 @@ func validUTF8(text string) string {
 
 func normalize(text string) string { return strings.Join(strings.Fields(validUTF8(text)), " ") }
 
+// cleanTexts holds the results of texts sanitize left as they were. Saving a
+// rule checks every stored rule several times, and a stored text is always
+// clean; a text that was redacted or refused is never kept.
+var cleanTexts sync.Map
+
 func sanitize(text string) privacyResult {
+	if clean, ok := cleanTexts.Load(text); ok {
+		return clean.(privacyResult)
+	}
+	result := redact(text)
+	if result.Accepted && result.Excerpt == text {
+		cleanTexts.Store(text, result)
+	}
+	return result
+}
+
+func redact(text string) privacyResult {
 	text = validUTF8(text)
 	normalized := normalize(text)
 	result := privacyResult{Fingerprint: digest(normalized)}
