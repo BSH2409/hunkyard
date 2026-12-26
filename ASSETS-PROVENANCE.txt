@@ -10,7 +10,7 @@
 # web/inter holds the variable Latin woff2 subsets of the Inter interface font and its licence (SIL OFL 1.1).
 #
 # sha256 path npm-sources path-in-package kind
-a13be6d8a4a810f42894a3112b219d642e403146100afee22d923a0ae9476d64 web/dompurify.min.js dompurify@3.5.1 dist/purify.min.js copy
+4393b00a2550753ce7ea2b54034f88d9a0759242af9d28c4315823ee52aaf4f9 web/dompurify.min.js dompurify@3.5.2 dist/purify.min.js copy
 391f2aa638e75e6c7859d0a5c5650ef0956722a45998f17e05b83bc655778e1e web/markdown-it.min.js markdown-it@15.0.3 dist/browser/markdown-it.umd.min.js copy
 8b804dbe10d1b8926d8688f4eb2377c81a83fa7283cb3f8cdcfcebd1ce5b84fc web/snapdom.min.js @zumer/snapdom@3.10.1 dist/snapdom.js copy
 9b5293fd4b93ee841010d1089147c585d2a29a7f9605070d2a0d8d3c32f90820 web/mermaid.min.js mermaid@12.4.1 dist/mermaid.min.js copy

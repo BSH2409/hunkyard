@@ -6,7 +6,7 @@
     "@pierre/diffs": "1.7.3",
     "@sanity/diff-match-patch": "3.2.1",
     "@zumer/snapdom": "3.10.1",
-    "dompurify": "3.5.1",
+    "dompurify": "3.5.2",
     "gemoji": "8.1.0",
     "katex": "0.19.1",
     "markdown-it": "15.0.3",
