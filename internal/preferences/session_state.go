@@ -27,7 +27,11 @@ type sessionState struct {
 	PendingEdits   map[string]gradingSample `json:"pending_edits,omitempty"`
 	// ActionSteps is what the missing-step arm has seen in this context.
 	ActionSteps map[string]actionStepState `json:"action_steps,omitempty"`
-	UpdatedAt   string                     `json:"updated_at"`
+	// FileTypes and TouchTokens are what the file-touch arm has seen, and
+	// would have sent, in this context.
+	FileTypes   map[string]fileTypeState `json:"file_types,omitempty"`
+	TouchTokens int                      `json:"touch_tokens,omitempty"`
+	UpdatedAt   string                   `json:"updated_at"`
 }
 
 func (s *Store) sessionPath(sessionID string) string {
@@ -93,6 +97,7 @@ func (state *sessionState) startEpoch(at string) {
 	state.Epoch++
 	state.EpochStartedAt = at
 	state.ActionSteps = nil
+	state.FileTypes, state.TouchTokens = nil, 0
 }
 
 func absentRules(rules []rule, state sessionState) []rule {

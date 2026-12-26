@@ -803,7 +803,7 @@ keeps, so they need that arm, and nothing until the first verdicts are in:
 - `"intent-rerank"` is `intent-model`'s rules with the personal rules
   `rerank` keeps.
 
-Two arms work after the prompt:
+Three arms work after the prompt:
 
 - `"edit-rate"` drops the rules live sends with an edit that the judge keeps
   finding irrelevant: those relevant to fewer than about one edit in twenty.
@@ -822,6 +822,19 @@ Two arms work after the prompt:
   twice: the first action that had it and the first that did not. A command
   one of your guards blocks is not counted. No command is held up, and no
   command text is recorded.
+- `"file-touch"` measures sending the rules for a file type when the agent
+  first reads or writes a file of that type in a context, with an edit tool,
+  Claude's `Read` or a shell command. It would send at most eight rules for
+  a type and 2,000 tokens in a context, and only for files in a repository.
+  A `touch_shadow` event marks the first touch of each type (`rule_count`,
+  `rule_tokens`) and its first write, where `in_time` says whether an
+  earlier call had touched the type. With `"intent-model"` on, the judge
+  also gets each first write with four picks: the rules this arm would have
+  put in the context, those of them that fit in 1,000 tokens, the standing
+  rules in it, and the rules of a file type that was not written, for
+  comparison. Claude's reads reach the hook only
+  while this arm is on, so run `hunkyard preferences install-hook --host
+  claude --json` after switching it on or off.
 
 Under an `intent-personal` or `rerank` delivery, `live` in the logged picks
 and in `pack_shadow` events is every rule that matched the prompt, before
@@ -832,7 +845,7 @@ sent.
 
 ```json
 {
-  "preferences_pack_shadow": ["push", "intent-model", "rerank", "past-prompts", "edit-rate", "missing-step"]
+  "preferences_pack_shadow": ["push", "intent-model", "rerank", "past-prompts", "edit-rate", "missing-step", "file-touch"]
 }
 ```
 

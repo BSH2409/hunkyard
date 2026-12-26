@@ -24,11 +24,15 @@ type editRates map[string][2]int
 func (g *intentModelGrowth) trainEditRates() editRates {
 	rates := editRates{}
 	for _, key := range g.store.intentProjectKeys() {
-		restored := map[string][]string{}
+		restored, ofFileTouch := map[string][]string{}, map[string]bool{}
 		for _, edit := range readJSONLines[loggedEdit](g.store.intentProjectPath(key, "edits.jsonl")) {
 			restored[edit.ID] = edit.Picks[ruleJudgeRestored]
+			_, ofFileTouch[edit.ID] = edit.Picks[packShadowFileTouch]
 		}
 		for _, judgement := range readJSONLines[ruleJudgement](g.store.intentProjectPath(key, "edit_rule_labels.jsonl")) {
+			if ofFileTouch[judgement.ID] {
+				continue
+			}
 			for _, id := range judgement.Judged {
 				if slices.Contains(restored[judgement.ID], id) {
 					continue

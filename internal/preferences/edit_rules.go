@@ -95,7 +95,7 @@ func pathSurfacesFor(paths []string, cwd string) []string {
 // injectEditRules adds rules for the edited files that this session has
 // not seen yet, and announces them in response. It never denies an edit.
 //
-//nolint:gocyclo // Scope, status, session and limit filters apply together to each rule.
+//nolint:gocyclo // Restored, held and fresh rules share one pass over the edit.
 func (s *Store) injectEditRules(response, payload map[string]any) map[string]any {
 	session := hookContextID(payload)
 	cwd := textField(payload["cwd"])
@@ -143,17 +143,11 @@ func (s *Store) injectEditRules(response, payload map[string]any) map[string]any
 	}
 	var candidates []rule
 	var heldPackRules []string
-	for _, r := range s.deliverableRules(current.Rules.rules, cwd, repo) {
-		scope := record(r["scope"])
-		inScope := scope["kind"] == "global" || scope["kind"] == "repository" && scope["repo_key"] == repo
-		active := r["status"] == "active" || r["status"] == "core"
+	for _, r := range editRules(s.deliverableRules(current.Rules.rules, cwd, repo), repo, placed, files, surfaces) {
 		id := textField(r["id"])
 		held := seen[id]
 		if ranked {
 			held = state.isPresent(r)
-		}
-		if !inScope || !active || !editCandidate(r, placed, files, surfaces) {
-			continue
 		}
 		if held {
 			if r["origin"] == "team_pack" && len(heldPackRules) < editRuleLimit {
@@ -163,7 +157,7 @@ func (s *Store) injectEditRules(response, payload map[string]any) map[string]any
 		}
 		candidates = append(candidates, r)
 	}
-	language, now := languageOf(files[0].name), s.config.Clock()
+	language := languageOf(files[0].name)
 	sample := gradingSample{Language: language, Path: files[0].name, Text: editedText(record(payload["tool_input"])), Held: heldPackRules}
 	sample.Arm, sample.Session = s.wordingArm(), s.wordingSessionRef()
 	if len(candidates)+len(heldPackRules) > 0 {
@@ -173,14 +167,7 @@ func (s *Store) injectEditRules(response, payload map[string]any) map[string]any
 		}
 		sample.Nearby = nearbyCode(absolute)
 	}
-	code := editCode(sample.Text, sample.Nearby)
-	scores := s.loadRuleScores()
-	rank := func(r rule) float64 {
-		id := textField(r["id"])
-		fit := signalFit(placed[id].file.Signals[id], code)
-		return scores.rank(id, cmp.Or(language, anyBucket), placed[id], now) + signalBoost*float64(fit)
-	}
-	selected := selectEditRules(candidates, placed, surfaces, rank)
+	selected := selectEditRules(candidates, placed, surfaces, s.editRank(placed, language, editCode(sample.Text, sample.Nearby)))
 	if telemetry.Enabled() {
 		if _, shadowModes := packPromptDeliveryConfig(); slices.Contains(shadowModes, packShadowEditRate) && slices.Contains(shadowModes, packShadowIntentModel) {
 			picks := s.editRateShadow(selected)
@@ -235,6 +222,27 @@ func (s *Store) injectEditRules(response, payload map[string]any) map[string]any
 		s.announce(response, rulesLoaded, len(selected), textField(payload["session_id"]), strings.Join(paths, ","))
 	}
 	return editContextOutput(restored, text.String())
+}
+
+// editRules are the rules in effect in repo that load for an edit of files.
+func editRules(rules []rule, repo string, placed map[string]packPlacement, files []editedFile, surfaces []string) []rule {
+	var matching []rule
+	for _, r := range rules {
+		if inScope(r, repo) && (r["status"] == "active" || r["status"] == "core") && editCandidate(r, placed, files, surfaces) {
+			matching = append(matching, r)
+		}
+	}
+	return matching
+}
+
+// editRank scores pack rules for an edit in language around code.
+func (s *Store) editRank(placed map[string]packPlacement, language, code string) func(rule) float64 {
+	scores, now := s.loadRuleScores(), s.config.Clock()
+	return func(r rule) float64 {
+		id := textField(r["id"])
+		fit := signalFit(placed[id].file.Signals[id], code)
+		return scores.rank(id, cmp.Or(language, anyBucket), placed[id], now) + signalBoost*float64(fit)
+	}
 }
 
 // editContextOutput is the PreToolUse context: rules restored after a

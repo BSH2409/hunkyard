@@ -379,7 +379,10 @@ func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 		return
 	}
 	s.traceIdentity(textField(payload["session_id"]), "")
-	if editTools[textField(payload["tool_name"])] {
+	toolName := textField(payload["tool_name"])
+	if editTools[toolName] {
+		// Before the live rules, which the arm would otherwise find held.
+		s.recordFileTouches(payload, toolName)
 		if output := s.injectEditRules(response, payload); output != nil {
 			response["hookSpecificOutput"] = output
 		}
@@ -388,6 +391,10 @@ func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 	}
 	command := shellCommandText(record(payload["tool_input"])["command"])
 	if command == "" {
+		if toolName == readTool {
+			s.recordFileTouches(payload, toolName)
+			return
+		}
 		s.trace.skip()
 		return
 	}
@@ -400,6 +407,7 @@ func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 		return
 	}
 	s.recordMissingSteps(payload, command)
+	s.recordFileTouches(payload, toolName)
 }
 
 // guardCommand checks the git commits and pushes in a command.

@@ -58,7 +58,12 @@ type hookEvent struct {
 	timeout                                     int
 }
 
-const editAndShellTools = "Bash|shell|exec_command|Edit|Write|MultiEdit|apply_patch"
+const (
+	editAndShellTools = "Bash|shell|exec_command|Edit|Write|MultiEdit|apply_patch"
+	// readTool is Claude's file reader; its calls reach the hook only while
+	// the file-touch arm is on.
+	readTool = "Read"
+)
 
 var hookEvents = []hookEvent{
 	{name: "SessionStart", statusMessage: loadingMessages[0], emitsContext: true},
@@ -83,6 +88,9 @@ func hookEventsFor(host string) []hookEvent {
 	var events []hookEvent
 	for _, event := range hookEvents {
 		if event.host == "" || event.host == host {
+			if event.name == "PreToolUse" && host == "claude" && fileTouchObserved() {
+				event.matcher += "|" + readTool
+			}
 			events = append(events, event)
 		}
 	}
