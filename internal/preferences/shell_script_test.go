@@ -123,13 +123,14 @@ func TestGuardSeesPathsStagedInShellSyntax(t *testing.T) {
 		command string
 		want    int
 	}{
-		"parentheses":         {"(git add . && git commit -m a)", 1},
-		"after a cd":          {"cd app && git add . && git commit -m a", 1},
-		"text":                {hereDocumentOf("cat > notes", "git add .") + "\ngit commit -m a", 0},
+		"parentheses":         {"(git add .)", 1},
+		"after a cd":          {"cd app && git add .", 1},
+		"text":                {hereDocumentOf("cat > notes", "git add ."), 0},
 		"left the folder":     {"(cd /) && git add app", 1},
 		"folder with nothing": {"cd / && git add .", 0},
 	} {
-		got := pathsStagedByCommand(tc.command, repo)
+		command := "(" + tc.command + "\n)\ngit commit -m a"
+		got := pathsToCommit(gitActions(command)[0], command, repo, repo)
 		if len(got) != tc.want || tc.want == 1 && got[0] != "app/draft-plan.md" {
 			t.Errorf("%s: staged %v, want %d", name, got, tc.want)
 		}
