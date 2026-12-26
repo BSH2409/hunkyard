@@ -27,6 +27,15 @@
 - On a phone, a wide table in a round diff scrolls without moving the text around it.
 - Merging marked rules in the Yard says when pack or retired rules are the ones left out.
 
+### Agents
+
+- One `hunkyard` skill covers reviews and preferences for Claude Code and Codex. `hunkyard update` installs it in every Claude Code profile and for Codex wherever Hunkyard skills were installed, and removes the skill files it replaces; files you edited are kept. `hunkyard install` takes `codex`, `claude` or `codex-plugin`.
+- Sessions with the preference hooks start with a short note on what Hunkyard is for, and show it again after a compaction, with where each open review stands and the command that continues it.
+- When you correct the agent or state a convention, it is reminded how to save it.
+- The feedback commands print the next command and what to do before running it.
+- Claude Code sessions are recognized without setting `HUNKYARD_OWNER_ID`.
+- Reviews start on a free port from `~/.hunkyard/available-ports` when that file lists the ports your browser can reach.
+
 ### Command hooks
 
 - `on_finish_approved` and `on_finish_unresolved` hooks run when you submit a review. The choice in the submit dialog decides which one: **Approve**, or **Comment** and **Request changes**. If you already trusted a project that has hooks, they run from now on.

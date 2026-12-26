@@ -92,12 +92,12 @@ func TestLocalLiveAndPreviewAllowed(t *testing.T) {
 }
 
 func TestLocalArgumentsPreventAgentSubprocesses(t *testing.T) {
-	for _, args := range [][]string{{"install", "story-prompts"}, {"install", "other-agent"}, {"install", "--global", "other-agent"}} {
+	for _, args := range [][]string{{"install", "story-prompts"}, {"install", "--global", "preferences"}, {"install", "other-agent"}, {"install", "--global", "other-agent"}} {
 		if err := ValidateArgs(args); err == nil {
 			t.Errorf("accepted potentially outbound subprocess: %v", args)
 		}
 	}
-	for _, args := range [][]string{{"install", "codex"}, {"install", "claude-code"}, {"install", "--global", "preferences"}, {"install", "--global", "all"}, {"preferences", "install-hook", "--host", "codex"}} {
+	for _, args := range [][]string{{"install", "codex"}, {"install", "claude-code"}, {"install", "--global", "all"}, {"preferences", "install-hook", "--host", "codex"}} {
 		if err := ValidateArgs(args); err != nil {
 			t.Errorf("rejected local operation: %v: %v", args, err)
 		}

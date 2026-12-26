@@ -314,7 +314,12 @@ func (s *Server) handleFeedbackAck(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 400)
 		return
 	}
-	writeJSON(w, map[string]string{"status": "acknowledged"})
+	disposition, waiting, err := store.LatestDisposition()
+	if err != nil {
+		http.Error(w, "cannot read feedback queue", 500)
+		return
+	}
+	writeJSON(w, map[string]any{"status": "acknowledged", "disposition": disposition, "pending": waiting})
 	s.recordFeedback("ack", items, time.Time{})
 }
 

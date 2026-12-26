@@ -45,12 +45,12 @@ func TestDestFor_GlobalMode(t *testing.T) {
 	}{
 		// No globalDest → raw relative dest, written cwd-relative (cwd == $HOME).
 		{"claude-code", 0, ".claude/skills/hunkyard/SKILL.md"},
-		{"claude-code", 1, ".claude/skills/hunkyard-cli/SKILL.md"},
+		{"claude-code", 1, ".claude/skills/hunkyard/references/review-workflow.md"},
 		{"codex", 0, ".agents/skills/hunkyard/SKILL.md"},
-		{"codex", 1, ".agents/skills/hunkyard-cli/SKILL.md"},
+		{"codex", 1, ".agents/skills/hunkyard/references/review-workflow.md"},
 		// Codex plugin redirects to ~/.codex/plugins/hunkyard/.
 		{"codex-plugin", 0, filepath.Join(home, ".codex/plugins/hunkyard/.codex-plugin/plugin.json")},
-		{"codex-plugin", 1, filepath.Join(home, ".codex/plugins/hunkyard/skills/hunkyard/SKILL.md")},
+		{"codex-plugin", 2, filepath.Join(home, ".codex/plugins/hunkyard/skills/hunkyard/SKILL.md")},
 	}
 	for _, tc := range cases {
 		f := integrationMap[tc.tool][tc.fileIdx]
@@ -76,40 +76,26 @@ func TestDestFor_GlobalModeHonorsClaudeConfigDir(t *testing.T) {
 	}
 }
 
-func TestIntegrationMap_SnapshotGlobalRouting(t *testing.T) {
-	// Snapshot test: verifies each tool's globalDest configuration matches
-	// what the integration validation findings established. Update this test
-	// when intentionally changing routing.
-	type want struct {
-		globalDest string
-		kind       globalDestKind
+func TestEveryHostGetsTheWholeSkill(t *testing.T) {
+	shipped, err := os.ReadDir(filepath.Join("..", "..", "integrations", "shared", "references"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	expected := map[string][]want{
-		"claude-code": {{"", globalDestNone}, {"", globalDestNone}, {"", globalDestNone}},
-		"codex":       {{"", globalDestNone}, {"", globalDestNone}, {"", globalDestNone}},
-		"codex-plugin": {
-			{".codex/plugins/hunkyard/.codex-plugin/plugin.json", globalDestRelHome},
-			{".codex/plugins/hunkyard/skills/hunkyard/SKILL.md", globalDestRelHome},
-			{".codex/plugins/hunkyard/skills/hunkyard-cli/SKILL.md", globalDestRelHome},
-			{".codex/plugins/hunkyard/hooks/hooks.json", globalDestRelHome},
-			{".codex/plugins/hunkyard/skills/hunkyard/references/review-workflow.md", globalDestRelHome},
-			{".codex/plugins/hunkyard/skills/hunkyard-preferences/SKILL.md", globalDestRelHome},
-			{".codex/plugins/hunkyard/skills/hunkyard-preferences/references/local-maintenance.md", globalDestRelHome},
-			{".codex/plugins/hunkyard/skills/hunkyard-preferences/schemas/maintenance-proposal.json", globalDestRelHome},
-			{".codex/plugins/hunkyard/skills/hunkyard-preferences-polish/SKILL.md", globalDestRelHome},
-			{".codex/plugins/hunkyard/skills/hunkyard-preferences-polish/references/rule-writing.md", globalDestRelHome},
-		},
+	names := []string{"SKILL.md"}
+	for _, reference := range shipped {
+		names = append(names, "references/"+reference.Name())
 	}
-	for tool, files := range expected {
-		got := integrationMap[tool]
-		if len(got) != len(files) {
-			t.Errorf("%s: got %d files, want %d", tool, len(got), len(files))
-			continue
+	for tool, base := range map[string]string{"claude-code": ".claude/skills/hunkyard/", "codex": ".agents/skills/hunkyard/", "codex-plugin": filepath.FromSlash("/home/me/.codex/plugins/hunkyard/skills/hunkyard/")} {
+		installed := map[string]bool{}
+		for _, f := range integrationMap[tool] {
+			if _, err := integrationsFS.ReadFile(f.source); err != nil {
+				t.Errorf("%s: %v", tool, err)
+			}
+			installed[filepath.ToSlash(destFor(f, true, "/home/me", tool))] = true
 		}
-		for i, w := range files {
-			if got[i].globalDest != w.globalDest || got[i].globalDestKind != w.kind {
-				t.Errorf("%s[%d]: got (%q, kind=%d), want (%q, kind=%d)",
-					tool, i, got[i].globalDest, got[i].globalDestKind, w.globalDest, w.kind)
+		for _, name := range names {
+			if !installed[filepath.ToSlash(base)+name] {
+				t.Errorf("%s does not install %s", tool, name)
 			}
 		}
 	}
@@ -151,126 +137,69 @@ func TestInstallOneFile_WritesAndSkips(t *testing.T) {
 	}
 }
 
-func TestCleanupLegacyIntegrationFiles_RemovesOnlyKnownContent(t *testing.T) {
-	dir := t.TempDir()
-	t.Chdir(dir)
-
-	known := []byte("known Hunkyard-managed content")
-	modified := []byte("user-modified content")
-	old := legacyIntegrationFiles
-	t.Cleanup(func() { legacyIntegrationFiles = old })
-	legacyIntegrationFiles = map[string][]legacyIntegrationFile{
-		"test-known": {
-			{dest: "old/hunkyard.md", hashes: []string{computeFileHash(known)}},
-		},
-		"test-modified": {
-			{dest: "modified/hunkyard.md", hashes: []string{computeFileHash(known)}},
-		},
-		"test-missing": {
-			{dest: "missing/hunkyard.md", hashes: []string{computeFileHash(known)}},
-		},
-		"test-global": {
-			{
-				dest:           "project/hunkyard.md",
-				globalDest:     ".agents/legacy/hunkyard.md",
-				globalDestKind: globalDestRelHome,
-				hashes:         []string{computeFileHash(known)},
-			},
-		},
-		"test-global-empty": {
-			{
-				dest:   "project-only/hunkyard.md",
-				hashes: []string{computeFileHash(known)},
-			},
-		},
-	}
-
-	if err := os.MkdirAll("old", 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile("old/hunkyard.md", known, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	cleanupLegacyIntegrationFiles("test-known", false, dir)
-	if _, err := os.Stat("old/hunkyard.md"); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("known legacy file should be removed, stat error = %v", err)
-	}
-
-	if err := os.MkdirAll("modified", 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile("modified/hunkyard.md", modified, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	cleanupLegacyIntegrationFiles("test-modified", false, dir)
-	got, err := os.ReadFile("modified/hunkyard.md")
-	if err != nil {
-		t.Fatalf("modified legacy file should be preserved: %v", err)
-	}
-	if string(got) != string(modified) {
-		t.Fatalf("modified legacy file changed: got %q", got)
-	}
-
-	cleanupLegacyIntegrationFiles("test-missing", false, dir) // missing dest is a no-op
-
-	home := t.TempDir()
-	globalPath := filepath.Join(home, ".agents", "legacy", "hunkyard.md")
-	if err := os.MkdirAll(filepath.Dir(globalPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(globalPath, known, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	cleanupLegacyIntegrationFiles("test-global", true, home)
-	if _, err := os.Stat(globalPath); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("known global legacy file should be removed, stat error = %v", err)
-	}
-
-	// Entries without a globalDest are project-only; global cleanup must skip them.
-	if err := os.MkdirAll("project-only", 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile("project-only/hunkyard.md", known, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	cleanupLegacyIntegrationFiles("test-global-empty", true, home)
-	if _, err := os.Stat("project-only/hunkyard.md"); err != nil {
-		t.Fatalf("project-only legacy file must remain during global cleanup: %v", err)
-	}
-}
-
-func TestCleanupLegacyIntegrationFiles_RetiresStockStorySkills(t *testing.T) {
+func TestInstallRemovesRetiredSkills(t *testing.T) {
 	stock, err := os.ReadFile(filepath.Join("testdata", "legacy", "hunkyard-story.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	home := t.TempDir()
-	claudeDir := filepath.Join(home, ".claude-office")
-	t.Setenv("CLAUDE_CONFIG_DIR", claudeDir)
-
-	for _, tc := range []struct {
-		integration string
-		path        string
-	}{
-		{"claude-code", filepath.Join(claudeDir, "skills", "hunkyard-story", "SKILL.md")},
-		{"codex", filepath.Join(home, ".agents", "skills", "hunkyard-story", "SKILL.md")},
-		{"codex-plugin", filepath.Join(home, ".codex", "plugins", "hunkyard", "skills", "hunkyard-story", "SKILL.md")},
+	root := t.TempDir()
+	home := filepath.Join(root, "home")
+	profile := filepath.Join(home, ".claude-office")
+	project := filepath.Join(root, "project")
+	testutil.SetHome(t, home)
+	t.Setenv("CLAUDE_CONFIG_DIR", profile)
+	for _, dir := range []string{home, project} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct{ name, integration, from, skills string }{
+		{"claude profile", "claude-code", home, filepath.Join(profile, "skills")},
+		{"codex", "codex", home, filepath.Join(home, ".agents", "skills")},
+		{"codex plugin", "codex-plugin", home, filepath.Join(home, ".codex", "plugins", "hunkyard", "skills")},
+		{"loose skills beside the plugin", "codex-plugin", home, filepath.Join(home, ".agents", "skills")},
+		{"project", "claude-code", project, filepath.Join(project, ".claude", "skills")},
 	} {
-		t.Run(tc.integration, func(t *testing.T) {
-			testutil.WriteFile(t, tc.path, string(stock))
-			cleanupLegacyIntegrationFiles(tc.integration, true, home)
-			if _, err := os.Stat(tc.path); !errors.Is(err, os.ErrNotExist) {
-				t.Fatalf("stock skill still present after cleanup, stat error = %v", err)
+		t.Run(tc.name, func(t *testing.T) {
+			t.Chdir(tc.from)
+			retired := filepath.Join(tc.skills, "hunkyard-story", "SKILL.md")
+			testutil.WriteFile(t, retired, string(stock))
+			if err := installIntegration(tc.integration, true); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(filepath.Dir(retired)); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("retired skill folder still present, stat error = %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(tc.skills, "hunkyard", "references", "rules.md")); err != nil {
+				t.Fatalf("the hunkyard skill is incomplete: %v", err)
 			}
 
 			edited := string(stock) + "\nLocal customizations\n"
-			testutil.WriteFile(t, tc.path, edited)
-			cleanupLegacyIntegrationFiles(tc.integration, true, home)
-			got, err := os.ReadFile(tc.path)
-			if err != nil || string(got) != edited {
+			testutil.WriteFile(t, retired, edited)
+			if err := installIntegration(tc.integration, true); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := os.ReadFile(retired); err != nil || string(got) != edited {
 				t.Fatalf("edited skill changed, read error = %v", err)
 			}
 		})
+	}
+}
+
+func TestEveryRetiredSkillVersionIsListedOnce(t *testing.T) {
+	for _, file := range retiredSkillFiles {
+		seen := map[string]bool{}
+		for _, hash := range file.hashes {
+			if len(hash) != 64 || seen[hash] {
+				t.Errorf("%s: bad or repeated hash %q", file.name, hash)
+			}
+			seen[hash] = true
+		}
+		for source := range integrationHashes {
+			if strings.HasSuffix(source, "/skills/"+file.name) {
+				t.Errorf("%s is retired but still ships", source)
+			}
+		}
 	}
 }
 
@@ -374,10 +303,8 @@ func TestInstallIntegration_CodexPluginEndToEnd(t *testing.T) {
 
 	for _, path := range []string{
 		".agents/skills/hunkyard/SKILL.md",
-		".agents/skills/hunkyard-cli/SKILL.md",
 		"plugins/hunkyard/.codex-plugin/plugin.json",
 		"plugins/hunkyard/skills/hunkyard/SKILL.md",
-		"plugins/hunkyard/skills/hunkyard-cli/SKILL.md",
 		"plugins/hunkyard/hooks/hooks.json",
 	} {
 		if _, err := os.Stat(filepath.Join(dir, path)); err != nil {
@@ -429,10 +356,8 @@ func TestInstallIntegration_CodexPluginGlobalEndToEnd(t *testing.T) {
 
 	for _, path := range []string{
 		".agents/skills/hunkyard/SKILL.md",
-		".agents/skills/hunkyard-cli/SKILL.md",
 		".codex/plugins/hunkyard/.codex-plugin/plugin.json",
 		".codex/plugins/hunkyard/skills/hunkyard/SKILL.md",
-		".codex/plugins/hunkyard/skills/hunkyard-cli/SKILL.md",
 		".codex/plugins/hunkyard/hooks/hooks.json",
 	} {
 		if _, err := os.Stat(filepath.Join(home, path)); err != nil {
@@ -939,16 +864,16 @@ func TestInstallOneFile_NeverWritesThroughSymlinkedSkillFolder(t *testing.T) {
 		t.Skip("symlinks need extra privileges on Windows")
 	}
 	dir := t.TempDir()
-	shared := filepath.Join(dir, "agents", "skills", "hunkyard-preferences")
+	shared := filepath.Join(dir, "agents", "skills", "hunkyard")
 	testutil.WriteFile(t, filepath.Join(shared, "SKILL.md"), "other tool's skill")
-	link := filepath.Join(dir, "claude", "skills", "hunkyard-preferences")
+	link := filepath.Join(dir, "claude", "skills", "hunkyard")
 	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(shared, link); err != nil {
 		t.Fatal(err)
 	}
-	f := integrationMap["preferences"][0]
+	f := integrationMap["claude-code"][0]
 	dest := filepath.Join(link, "SKILL.md")
 
 	if err := installOneFile(f, dest, false); err != nil {
@@ -969,59 +894,5 @@ func TestInstallOneFile_NeverWritesThroughSymlinkedSkillFolder(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(dest); !strings.Contains(string(data), "hunkyard preferences") {
 		t.Fatal("installed copy missing")
-	}
-}
-
-func TestInstallPreferences_ReplacesLearnPreferencesSkill(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("symlinks need extra privileges on Windows")
-	}
-	fixtures, err := filepath.Abs(filepath.Join("testdata", "legacy-learn-preferences"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	home := t.TempDir()
-	testutil.SetHome(t, home)
-	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude-office"))
-	t.Chdir(home)
-	copyLegacy := func(version, skillDir string) {
-		for _, name := range []string{"SKILL.md", "references/local-maintenance.md", "schemas/maintenance-proposal.json"} {
-			data, err := os.ReadFile(filepath.Join(fixtures, version, filepath.FromSlash(name)))
-			if err != nil {
-				t.Fatal(err)
-			}
-			testutil.WriteFile(t, filepath.Join(skillDir, filepath.FromSlash(name)), string(data))
-		}
-	}
-	agents := filepath.Join(home, ".agents", "skills", "learn-preferences")
-	office := filepath.Join(home, ".claude-office", "skills", "learn-preferences")
-	linked := filepath.Join(home, ".claude", "skills", "learn-preferences")
-	copyLegacy("v1.0.2", agents)
-	copyLegacy("v1.0.1", office)
-	if err := os.MkdirAll(filepath.Dir(linked), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(agents, linked); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := installIntegration("preferences", false); err != nil {
-		t.Fatal(err)
-	}
-	for _, old := range []string{agents, office, linked} {
-		if _, err := os.Lstat(old); !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("old skill %s still present (err %v)", old, err)
-		}
-	}
-	for _, dir := range []string{filepath.Join(home, ".agents", "skills"), filepath.Join(home, ".claude-office", "skills")} {
-		for _, skill := range []string{"hunkyard-preferences", "hunkyard-preferences-polish"} {
-			data, err := os.ReadFile(filepath.Join(dir, skill, "SKILL.md"))
-			if err != nil || !strings.Contains(string(data), "name: "+skill+"\n") {
-				t.Errorf("%s not installed in %s: %v", skill, dir, err)
-			}
-		}
-		if _, err := os.Stat(filepath.Join(dir, "hunkyard-preferences-polish", "references", "rule-writing.md")); err != nil {
-			t.Errorf("the polish skill's rule-writing convention is not installed in %s: %v", dir, err)
-		}
 	}
 }

@@ -147,7 +147,7 @@ func runFeedback(args []string) {
 // keep waiting without paying a model call per bounded wait.
 func reportPending(out io.Writer, key string, content []byte, jsonOutput bool) error {
 	if jsonOutput {
-		_, err := fmt.Fprintln(out, string(feedback.PendingResult(content, key)))
+		_, err := fmt.Fprintln(out, string(feedback.WithNextStep(content, key)))
 		return err
 	}
 	_, err := fmt.Fprintf(out, "Review pending: feedback is not published yet. Run this once in the background and wait for it to finish (do not poll or loop; every repeated wait costs a model call):\n%s\n", feedback.AwaitCommand(key))
@@ -342,7 +342,7 @@ func feedbackCommand(ctx context.Context, args []string, out io.Writer) error {
 		if action == "await" && result.Status == "pending" {
 			return reportPending(out, *key, content, *jsonOutput)
 		}
-		_, err = fmt.Fprintln(out, string(content))
+		_, err = fmt.Fprintln(out, string(feedback.WithNextStep(content, *key)))
 		return err
 	}
 }

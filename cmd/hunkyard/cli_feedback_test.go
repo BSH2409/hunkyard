@@ -39,7 +39,7 @@ func TestFeedbackCLIUsesLaunchingOwner(t *testing.T) {
 const publishedFeedback = `{"status":"published","session_id":"012345abcdef","batches":[{"id":"batch-1","disposition":"request_changes"}],"selected_skills":{},"blocked_skills":{}}`
 
 // An await follows by default: pending responses renew silently and only the
-// publication is printed, byte for byte, for a caller that passes no flag and
+// publication is printed, with its next step, for a caller that passes no flag and
 // for an old caller that still passes --follow.
 func TestFeedbackCLIAwaitFollowsUntilPublication(t *testing.T) {
 	for _, tc := range []struct {
@@ -69,7 +69,7 @@ func TestFeedbackCLIAwaitFollowsUntilPublication(t *testing.T) {
 			if err := feedbackCommand(context.Background(), args, &output); err != nil {
 				t.Fatal(err)
 			}
-			if output.String() != publishedFeedback+"\n" {
+			if output.String() != string(feedback.WithNextStep([]byte(publishedFeedback), key))+"\n" {
 				t.Fatalf("output = %q, want only the publication", output.String())
 			}
 			if requests != tc.pendings+1 {

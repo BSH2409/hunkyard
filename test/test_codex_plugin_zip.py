@@ -43,17 +43,14 @@ class CodexPluginZipTest(unittest.TestCase):
                     self.assertEqual(width, height)
                     self.assertGreaterEqual(width, 48)
 
-                skills = {
-                    "hunkyard", "hunkyard-cli", "hunkyard-preferences", "hunkyard-preferences-polish",
-                }
                 self.assertEqual(names, {manifest_path, "LICENSE"} | icons | {
-                    f"skills/{skill}/SKILL.md" for skill in skills
-                } | {
+                    "skills/hunkyard/SKILL.md",
+                    "skills/hunkyard/references/maintenance-proposal.json",
+                    "skills/hunkyard/references/maintenance.md",
+                    "skills/hunkyard/references/polish.md",
                     "skills/hunkyard/references/review-workflow.md",
-                    "skills/hunkyard-preferences/references/local-maintenance.md",
-                    "skills/hunkyard-preferences/schemas/maintenance-proposal.json",
-                    "skills/hunkyard-preferences-polish/references/rule-writing.md",
+                    "skills/hunkyard/references/rule-writing.md",
+                    "skills/hunkyard/references/rules.md",
                 })
-                for skill in skills:
-                    body = archive.read(f"skills/{skill}/SKILL.md").decode()
-                    self.assertIn("command -v hunkyard", body.split("\n\n", 2)[2].split("\n\n", 1)[0])
+                body = archive.read("skills/hunkyard/SKILL.md").decode()
+                self.assertIn("command -v hunkyard", body.split("\n\n", 2)[2].split("\n\n", 1)[0])

@@ -1,6 +1,7 @@
 package feedback
 
 import (
+	"cmp"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -46,7 +47,7 @@ func CurrentIdentity() Identity {
 			seed = "codex:" + id
 		} else if id := os.Getenv("CODEX_SESSION_ID"); id != "" {
 			seed = "codex:" + id
-		} else if id := os.Getenv("CLAUDE_SESSION_ID"); id != "" {
+		} else if id := cmp.Or(os.Getenv("CLAUDE_CODE_SESSION_ID"), os.Getenv("CLAUDE_SESSION_ID")); id != "" {
 			seed = "claude:" + id
 		}
 	}

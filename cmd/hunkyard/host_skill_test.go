@@ -36,7 +36,7 @@ func TestHostSkillInstallIncludesLocalProtocol(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s adapter cannot find shared protocol: %v", host.name, err)
 		}
-		canonical, err := integrationsFS.ReadFile("integrations/shared/review-workflow.md")
+		canonical, err := integrationsFS.ReadFile("integrations/shared/references/review-workflow.md")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -46,7 +46,7 @@ func TestHostSkillInstallIncludesLocalProtocol(t *testing.T) {
 		if !strings.Contains(string(content), "references/review-workflow.md") {
 			t.Fatal("host entrypoint does not route to its protocol")
 		}
-		if host.name == "claude-code" && !strings.Contains(string(content), "claude:${CLAUDE_SESSION_ID}") {
+		if host.name == "claude-code" && !strings.Contains(string(content), `claude:${CLAUDE_SESSION_ID}`) {
 			t.Fatal("Claude adapter has no stable launching session identity")
 		}
 	}

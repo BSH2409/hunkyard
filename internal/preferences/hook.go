@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/strictjson"
@@ -106,6 +107,15 @@ func readHookPayload(input io.Reader) map[string]any {
 	return payload
 }
 
+// sessionStartLimit keeps the session-start text whole: Claude Code replaces
+// hook output over 10,000 characters with a short preview.
+const sessionStartLimit = 9500
+
+// standingNote opens every session and every context after a compaction. It
+// is the one text both hosts keep in view, so it says what Hunkyard is for;
+// the skill and each command's output carry the steps.
+const standingNote = "Hunkyard is installed on this machine as the `hunkyard` command. It has two uses. Review: the user reads a diff, plan, web page or HTML file in the browser and comments inline; it opens only when the user asks for it. Preferences: when the user corrects the work or states a convention that applies beyond this task, their words are saved as a rule. The `hunkyard` skill covers both, and each command prints its next step."
+
 func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 	response := map[string]any{"continue": true}
 	defer func() { _ = json.NewEncoder(output).Encode(response) }()
@@ -134,35 +144,38 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
 	s.startMaintenanceIfDue(current, global.PreferencesMaintenance)
 	selection := selectCore(rules, repo)
-	kept := s.recordSessionStart(session, textField(payload["source"]), selection, rules, repo)
-	text := selection.Text
-	if len(kept) > 0 {
-		text = selectionText(append(slices.Clone(selection.rules), kept...))
-		selection.rules = append(slices.Clone(selection.rules), kept...)
-		selection.EstimatedTokens = estimatedTokens(text)
+	opening := []string{standingNote}
+	for _, notice := range s.ownedReviewNotices(session) {
+		opening = append(opening, notice.sessionStartLine())
 	}
-	s.recordDelivery("session_start", selection, s.deliveryMode())
+	before := strings.Join(opening, "\n")
+	after := ""
 	if index := s.packIndex(repo, cwd); index != "" {
-		text = strings.TrimSpace(text + "\n\n" + index)
+		after = "\n\n" + index
 	}
 	if health := s.healthLine(current, global.PreferencesMaintenance); health != "" {
-		text = strings.TrimSpace(text + "\n" + health)
+		after += "\n" + health
 	}
-	for _, notice := range s.ownedReviewNotices(session) {
-		if notice.Pending > 0 {
-			text = strings.TrimSpace(text + "\n" + fmt.Sprintf("Hunkyard review %s has %d published review batch(es) waiting. Run: hunkyard feedback await --session %s --json", notice.ReviewID, notice.Pending, notice.ReviewID))
-		}
+	room := sessionStartLimit - utf8.RuneCountInString(before+after) - len("\n\n")
+	kept := s.recordSessionStart(session, textField(payload["source"]), selection, rules, repo, room)
+	if len(kept) > 0 {
+		selection.rules = append(slices.Clone(selection.rules), kept...)
+		selection.Text = selectionText(selection.rules)
+		selection.EstimatedTokens = estimatedTokens(selection.Text)
 	}
-	if text == "" {
-		return
+	s.recordDelivery("session_start", selection, s.deliveryMode())
+	text := before
+	if selection.Text != "" {
+		text += "\n\n" + selection.Text
 	}
-	response["hookSpecificOutput"] = map[string]any{"hookEventName": "SessionStart", "additionalContext": text}
+	response["hookSpecificOutput"] = map[string]any{"hookEventName": "SessionStart", "additionalContext": text + after}
 }
 
 // recordSessionStart notes the core rules as shown. In ranked delivery a
 // compacted or cleared context also starts a new epoch, and the working set
-// to send back with the core rules is returned.
-func (s *Store) recordSessionStart(session, source string, core Selection, rules []rule, repo string) []rule {
+// to send back with the core rules is returned, without the last rules that
+// would take the rules' text over room characters.
+func (s *Store) recordSessionStart(session, source string, core Selection, rules []rule, repo string, room int) []rule {
 	startsEpoch := s.deliveryMode() == deliveryRanked && (source == "compact" || source == "clear")
 	if session == "" || len(core.rules) == 0 && !startsEpoch {
 		return nil
@@ -172,6 +185,9 @@ func (s *Store) recordSessionStart(session, source string, core Selection, rules
 		if startsEpoch {
 			state.startEpoch(s.config.Clock().UTC().Format(time.RFC3339))
 			kept = workingSet(rules, *state, repo)
+			for len(kept) > 0 && utf8.RuneCountInString(selectionText(slices.Concat(core.rules, kept))) > room {
+				kept = kept[:len(kept)-1]
+			}
 		}
 		state.noteExposures(core.rules, "core")
 		state.noteExposures(kept, "working_set")
@@ -367,6 +383,11 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 			context += "\n"
 		}
 		response["hookSpecificOutput"] = map[string]any{"hookEventName": "UserPromptSubmit", "additionalContext": context + hints.text}
+		health["context_emitted"] = true
+	}
+	if cue := s.correctionCue(authored, payload); cue != "" {
+		context := textField(record(response["hookSpecificOutput"])["additionalContext"])
+		response["hookSpecificOutput"] = map[string]any{"hookEventName": "UserPromptSubmit", "additionalContext": strings.TrimSpace(context + "\n\n" + cue)}
 		health["context_emitted"] = true
 	}
 	if session != "" {

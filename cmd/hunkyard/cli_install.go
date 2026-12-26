@@ -59,7 +59,7 @@ func parseInstallArgs(args []string) (target string, force, global bool) {
 }
 
 func printInstallUsage() {
-	fmt.Fprintln(os.Stderr, "Usage: hunkyard install [--global|-g] [--force|-f] <agent|all|preferences|prompts>")
+	fmt.Fprintln(os.Stderr, "Usage: hunkyard install [--global|-g] [--force|-f] <agent|all|prompts>")
 	fmt.Fprintln(os.Stderr, "")
 	fmt.Fprintln(os.Stderr, "Options:")
 	fmt.Fprintln(os.Stderr, "  -g, --global Install for the user, independent of the current repository")
@@ -141,135 +141,43 @@ type integration struct {
 	globalDestKind globalDestKind
 }
 
+// skillReferences are the files beside SKILL.md, the same for every host.
+var skillReferences = []string{"review-workflow.md", "rules.md", "rule-writing.md", "polish.md", "maintenance.md", "maintenance-proposal.json"}
+
 var integrationMap = map[string][]integration{
-	"preferences": {
-		{source: "integrations/preferences/SKILL.md", dest: ".agents/skills/hunkyard-preferences/SKILL.md", hint: "The hunkyard-preferences skill is available in Codex and Claude"},
-		{source: "integrations/preferences/references/local-maintenance.md", dest: ".agents/skills/hunkyard-preferences/references/local-maintenance.md"},
-		{source: "integrations/preferences/schemas/maintenance-proposal.json", dest: ".agents/skills/hunkyard-preferences/schemas/maintenance-proposal.json"},
-		{source: "integrations/preferences/SKILL.md", dest: ".claude/skills/hunkyard-preferences/SKILL.md"},
-		{source: "integrations/preferences/references/local-maintenance.md", dest: ".claude/skills/hunkyard-preferences/references/local-maintenance.md"},
-		{source: "integrations/preferences/schemas/maintenance-proposal.json", dest: ".claude/skills/hunkyard-preferences/schemas/maintenance-proposal.json"},
-		{source: "integrations/preferences-polish/SKILL.md", dest: ".agents/skills/hunkyard-preferences-polish/SKILL.md", hint: "The hunkyard-preferences-polish skill is available in Codex and Claude"},
-		{source: "integrations/preferences-polish/references/rule-writing.md", dest: ".agents/skills/hunkyard-preferences-polish/references/rule-writing.md"},
-		{source: "integrations/preferences-polish/SKILL.md", dest: ".claude/skills/hunkyard-preferences-polish/SKILL.md"},
-		{source: "integrations/preferences-polish/references/rule-writing.md", dest: ".claude/skills/hunkyard-preferences-polish/references/rule-writing.md"},
-	},
-	"claude-code": {
-		{source: "integrations/claude-code/skills/hunkyard/SKILL.md", dest: ".claude/skills/hunkyard/SKILL.md", hint: "Run /hunkyard in Claude Code to start a review loop"},
-		{source: "integrations/claude-code/skills/hunkyard-cli/SKILL.md", dest: ".claude/skills/hunkyard-cli/SKILL.md", hint: "The hunkyard-cli skill is available to Claude Code agents when needed"},
-		{source: "integrations/claude-code/skills/hunkyard/references/review-workflow.md", dest: ".claude/skills/hunkyard/references/review-workflow.md"},
-	},
-	"codex": {
-		{source: "integrations/codex/skills/hunkyard/SKILL.md", dest: ".agents/skills/hunkyard/SKILL.md", hint: "Use $hunkyard in Codex to start a review loop"},
-		{source: "integrations/codex/skills/hunkyard-cli/SKILL.md", dest: ".agents/skills/hunkyard-cli/SKILL.md", hint: "The hunkyard-cli skill is available to Codex agents when needed"},
-		{source: "integrations/codex/skills/hunkyard/references/review-workflow.md", dest: ".agents/skills/hunkyard/references/review-workflow.md"},
-	},
-	"codex-plugin": {
+	"claude-code": hunkyardSkill("integrations/claude-code/skills", ".claude/skills", "", "Run /hunkyard in Claude Code to start a review loop"),
+	"codex":       hunkyardSkill("integrations/codex/skills", ".agents/skills", "", "Use $hunkyard in Codex to start a review loop"),
+	"codex-plugin": append([]integration{
 		{source: "integrations/codex/plugin/hunkyard/.codex-plugin/plugin.json", dest: "plugins/hunkyard/.codex-plugin/plugin.json", globalDest: ".codex/plugins/hunkyard/.codex-plugin/plugin.json", globalDestKind: globalDestRelHome, hint: "The Hunkyard plugin is registered in the local Codex plugin marketplace"},
-		{source: "integrations/codex/plugin/hunkyard/skills/hunkyard/SKILL.md", dest: "plugins/hunkyard/skills/hunkyard/SKILL.md", globalDest: ".codex/plugins/hunkyard/skills/hunkyard/SKILL.md", globalDestKind: globalDestRelHome, hint: "The plugin-packaged hunkyard skill is available to Codex as $hunkyard"},
-		{source: "integrations/codex/plugin/hunkyard/skills/hunkyard-cli/SKILL.md", dest: "plugins/hunkyard/skills/hunkyard-cli/SKILL.md", globalDest: ".codex/plugins/hunkyard/skills/hunkyard-cli/SKILL.md", globalDestKind: globalDestRelHome, hint: "The plugin-packaged hunkyard-cli skill is available to Codex agents when needed"},
 		{source: "integrations/codex/plugin/hunkyard/hooks/hooks.json", dest: "plugins/hunkyard/hooks/hooks.json", globalDest: ".codex/plugins/hunkyard/hooks/hooks.json", globalDestKind: globalDestRelHome, hint: "The Hunkyard plugin uses explicit review commands; automatic plan hooks are disabled"},
-		{source: "integrations/codex/plugin/hunkyard/skills/hunkyard/references/review-workflow.md", dest: "plugins/hunkyard/skills/hunkyard/references/review-workflow.md", globalDest: ".codex/plugins/hunkyard/skills/hunkyard/references/review-workflow.md", globalDestKind: globalDestRelHome},
-		{source: "integrations/codex/plugin/hunkyard/skills/hunkyard-preferences/SKILL.md", dest: "plugins/hunkyard/skills/hunkyard-preferences/SKILL.md", globalDest: ".codex/plugins/hunkyard/skills/hunkyard-preferences/SKILL.md", globalDestKind: globalDestRelHome},
-		{source: "integrations/codex/plugin/hunkyard/skills/hunkyard-preferences/references/local-maintenance.md", dest: "plugins/hunkyard/skills/hunkyard-preferences/references/local-maintenance.md", globalDest: ".codex/plugins/hunkyard/skills/hunkyard-preferences/references/local-maintenance.md", globalDestKind: globalDestRelHome},
-		{source: "integrations/codex/plugin/hunkyard/skills/hunkyard-preferences/schemas/maintenance-proposal.json", dest: "plugins/hunkyard/skills/hunkyard-preferences/schemas/maintenance-proposal.json", globalDest: ".codex/plugins/hunkyard/skills/hunkyard-preferences/schemas/maintenance-proposal.json", globalDestKind: globalDestRelHome},
-		{source: "integrations/codex/plugin/hunkyard/skills/hunkyard-preferences-polish/SKILL.md", dest: "plugins/hunkyard/skills/hunkyard-preferences-polish/SKILL.md", globalDest: ".codex/plugins/hunkyard/skills/hunkyard-preferences-polish/SKILL.md", globalDestKind: globalDestRelHome},
-		{source: "integrations/codex/plugin/hunkyard/skills/hunkyard-preferences-polish/references/rule-writing.md", dest: "plugins/hunkyard/skills/hunkyard-preferences-polish/references/rule-writing.md", globalDest: ".codex/plugins/hunkyard/skills/hunkyard-preferences-polish/references/rule-writing.md", globalDestKind: globalDestRelHome},
-	},
+	}, hunkyardSkill("integrations/codex/plugin/hunkyard/skills", "plugins/hunkyard/skills", ".codex/plugins/hunkyard/skills", "The plugin-packaged hunkyard skill is available to Codex as $hunkyard")...),
 }
 
-// legacyIntegrationFile describes an obsolete destination that could keep
-// auto-invoking Hunkyard after an upgrade. Cleanup only removes byte-for-byte known
-// Hunkyard-managed content; user-edited files are preserved with a warning.
-type legacyIntegrationFile struct {
-	dest           string
-	globalDest     string
-	globalDestKind globalDestKind
-	hashes         []string // every released version of the file
-}
-
-// learnPreferencesSkill lists the files of the skill v1.0.1 and v1.0.2
-// installed as learn-preferences, now hunkyard-preferences.
-func learnPreferencesSkill(base string, kind globalDestKind) []legacyIntegrationFile {
-	files := []struct {
-		name   string
-		hashes []string
-	}{
-		{"SKILL.md", []string{"681cd868623a068cdf776ea6327d4e87222ed790d8c7819789e802334adba6bf", "a2189c112d8d4d66aff3ae9bbac615e389b647d94b3ddea1f5ecc4ac3b71f717"}},
-		{"references/local-maintenance.md", []string{"0967e0f7cb0e95092958994b1964094b25ed43c9ba1f4a48dde7824bac1ed5ec", "a4c55dc94c1b1e0132fb96c638c05282980c28ea6b176133fa9917c27dfb24bf"}},
-		{"schemas/maintenance-proposal.json", []string{"0132f0cbf020a4cf0fc7919b594a9d0b04d4e23ed89dd7bdc63774bbf559b8a1"}},
+// hunkyardSkill lists the hunkyard skill's files, from one skills folder in
+// the binary to one on disk.
+func hunkyardSkill(source, dest, globalDest, hint string) []integration {
+	names := []string{"SKILL.md"}
+	for _, reference := range skillReferences {
+		names = append(names, "references/"+reference)
 	}
-	legacy := make([]legacyIntegrationFile, 0, len(files))
-	for _, f := range files {
-		dest := base + "/learn-preferences/" + f.name
-		legacy = append(legacy, legacyIntegrationFile{dest: dest, globalDest: dest, globalDestKind: kind, hashes: f.hashes})
+	files := make([]integration, 0, len(names))
+	for _, name := range names {
+		file := integration{source: source + "/hunkyard/" + name, dest: dest + "/hunkyard/" + name}
+		if globalDest != "" {
+			file.globalDest, file.globalDestKind = globalDest+"/hunkyard/"+name, globalDestRelHome
+		}
+		files = append(files, file)
 	}
-	return legacy
+	files[0].hint = hint
+	return files
 }
 
-const retiredStorySkillHash = "d8e4024f501446bd318373fa6317492dec4a9d99f27334482b97bce97f43cdd5"
-
-var legacyIntegrationFiles = map[string][]legacyIntegrationFile{
-	// .agents first: a .claude skill folder may be a symlink to it.
-	"preferences": append(learnPreferencesSkill(".agents/skills", globalDestRelHome), learnPreferencesSkill(".claude/skills", globalDestRelHome)...),
-	"claude-code": {
-		{
-			dest:           ".claude/skills/hunkyard-story/SKILL.md",
-			globalDest:     ".claude/skills/hunkyard-story/SKILL.md",
-			globalDestKind: globalDestRelHome,
-			hashes:         []string{retiredStorySkillHash},
-		},
-	},
-	"codex": {
-		{
-			dest:           ".agents/skills/hunkyard-story/SKILL.md",
-			globalDest:     ".agents/skills/hunkyard-story/SKILL.md",
-			globalDestKind: globalDestRelHome,
-			hashes:         []string{retiredStorySkillHash},
-		},
-		{
-			// Hard allow_implicit_invocation:false gate — replaced by skill wording.
-			dest:           ".agents/skills/hunkyard/agents/openai.yaml",
-			globalDest:     ".agents/skills/hunkyard/agents/openai.yaml",
-			globalDestKind: globalDestRelHome,
-			hashes:         []string{"a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"},
-		},
-	},
-	"codex-plugin": {
-		{
-			dest:           "plugins/hunkyard/skills/hunkyard-story/SKILL.md",
-			globalDest:     ".codex/plugins/hunkyard/skills/hunkyard-story/SKILL.md",
-			globalDestKind: globalDestRelHome,
-			hashes:         []string{retiredStorySkillHash},
-		},
-		{
-			dest:           ".agents/skills/hunkyard-story/SKILL.md",
-			globalDest:     ".agents/skills/hunkyard-story/SKILL.md",
-			globalDestKind: globalDestRelHome,
-			hashes:         []string{retiredStorySkillHash},
-		},
-		{
-			dest:           "plugins/hunkyard/skills/hunkyard/agents/openai.yaml",
-			globalDest:     ".codex/plugins/hunkyard/skills/hunkyard/agents/openai.yaml",
-			globalDestKind: globalDestRelHome,
-			hashes:         []string{"a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"},
-		},
-		{
-			// Loose skills installed alongside the plugin (project and ~/.agents).
-			dest:           ".agents/skills/hunkyard/agents/openai.yaml",
-			globalDest:     ".agents/skills/hunkyard/agents/openai.yaml",
-			globalDestKind: globalDestRelHome,
-			hashes:         []string{"a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94"},
-		},
-	},
-}
-
-func init() {
-	plugin := learnPreferencesSkill("plugins/hunkyard/skills", globalDestRelHome)
-	for i := range plugin {
-		plugin[i].globalDest = ".codex/" + plugin[i].dest
-	}
-	legacyIntegrationFiles["codex-plugin"] = append(legacyIntegrationFiles["codex-plugin"], plugin...)
+// retiredSkillFolders lists, per integration, the "skills" folder in a project
+// and in the home directory where an earlier version may have left skills.
+var retiredSkillFolders = map[string]struct{ project, global string }{
+	"claude-code":  {".claude/skills", ".claude/skills"},
+	"codex":        {".agents/skills", ".agents/skills"},
+	"codex-plugin": {"plugins/hunkyard/skills", ".codex/plugins/hunkyard/skills"},
 }
 
 // availableIntegrations returns the sorted list of integration names that
@@ -348,6 +256,7 @@ func installIntegration(name string, force bool) error {
 				hints = append(hints, f.hint)
 			}
 		}
+		removeRetiredSkills("codex", global, home)
 	}
 	for _, f := range files {
 		dest := destFor(f, global, home, name)
@@ -358,7 +267,7 @@ func installIntegration(name string, force bool) error {
 			hints = append(hints, f.hint)
 		}
 	}
-	cleanupLegacyIntegrationFiles(name, global, home)
+	removeRetiredSkills(name, global, home)
 	if name == "codex-plugin" {
 		if err := installCodexPluginActivation(home, codexMarketplaceName); err != nil {
 			return err
@@ -370,48 +279,46 @@ func installIntegration(name string, force bool) error {
 	return nil
 }
 
-func cleanupLegacyIntegrationFiles(name string, global bool, home string) {
+// removeRetiredSkills deletes the skills an earlier version installed for the
+// named integration. Only content Hunkyard shipped is deleted: an edited
+// file is kept with a warning.
+func removeRetiredSkills(name string, global bool, home string) {
 	var touched []string
-	for _, legacy := range legacyIntegrationFiles[name] {
-		for _, dest := range legacyDests(legacy, global, home, name) {
-			if removeLegacyFile(dest, legacy.hashes) {
-				touched = append(touched, dest)
-			}
+	for _, dest := range retiredSkillPaths(name, global, home) {
+		if removeRetiredFile(dest.path, dest.hashes) {
+			touched = append(touched, dest.path)
 		}
 	}
 	for _, dest := range touched {
-		pruneLegacySkillDir(dest)
+		pruneRetiredSkillDir(dest)
 	}
 }
 
-// legacyDests resolves where an obsolete file may live. A global .claude
-// path is checked in both CLAUDE_CONFIG_DIR and ~/.claude.
-func legacyDests(legacy legacyIntegrationFile, global bool, home, name string) []string {
-	if !global {
-		return []string{legacy.dest}
-	}
-	if legacy.globalDest == "" {
-		return nil
-	}
-	var dests []string
-	if dest, ok := claudeConfigDirPath(legacy.globalDest); ok {
-		dests = append(dests, dest)
-	}
-	dest, err := resolveGlobalDest(legacy.globalDestKind, legacy.globalDest, home)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: could not resolve obsolete %s integration path: %v\n", name, err)
-		return dests
-	}
-	if !slices.Contains(dests, dest) {
-		dests = append(dests, dest)
-	}
-	return dests
+type retiredPath struct {
+	path   string
+	hashes []string
 }
 
-// removeLegacyFile removes dest when it holds a known Hunkyard version and
+func retiredSkillPaths(name string, global bool, home string) []retiredPath {
+	folder := retiredSkillFolders[name]
+	skills := folder.project
+	if global {
+		skills = filepath.Join(home, folder.global)
+		if inProfile, ok := claudeConfigDirPath(folder.global); ok {
+			skills = inProfile
+		}
+	}
+	paths := make([]retiredPath, 0, len(retiredSkillFiles))
+	for _, file := range retiredSkillFiles {
+		paths = append(paths, retiredPath{filepath.Join(skills, filepath.FromSlash(file.name)), file.hashes})
+	}
+	return paths
+}
+
+// removeRetiredFile removes dest when it holds a version Hunkyard shipped and
 // reports whether its skill folder may now need pruning. It never deletes
 // through a symlinked skill folder: that copy belongs to its target.
-func removeLegacyFile(dest string, hashes []string) bool {
+func removeRetiredFile(dest string, hashes []string) bool {
 	if symlinkedSkillDir(dest) != "" {
 		return true
 	}
@@ -420,24 +327,24 @@ func removeLegacyFile(dest string, hashes []string) bool {
 		return false
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: could not inspect obsolete Hunkyard integration %s: %v\n", dest, err)
+		fmt.Fprintf(os.Stderr, "Warning: could not inspect obsolete Hunkyard skill file %s: %v\n", dest, err)
 		return false
 	}
 	if !slices.Contains(hashes, computeFileHash(data)) {
-		fmt.Fprintf(os.Stderr, "Warning: preserving modified obsolete Hunkyard integration %s; remove it manually to prevent automatic invocation\n", dest)
+		fmt.Fprintf(os.Stderr, "Warning: kept %s because it was edited; Hunkyard does not use it, so remove it yourself\n", dest)
 		return false
 	}
 	if err := os.Remove(dest); err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: could not remove obsolete Hunkyard integration %s: %v\n", dest, err)
+		fmt.Fprintf(os.Stderr, "Warning: could not remove obsolete Hunkyard skill file %s: %v\n", dest, err)
 		return false
 	}
-	fmt.Printf("  Removed:   %s (obsolete integration)\n", dest)
+	fmt.Printf("  Removed:   %s\n", dest)
 	return true
 }
 
-// pruneLegacySkillDir removes the folders a legacy removal emptied, up to the
+// pruneRetiredSkillDir removes the folders a removal emptied, up to the
 // skill folder under "skills", and a skill symlink whose target is gone.
-func pruneLegacySkillDir(dest string) {
+func pruneRetiredSkillDir(dest string) {
 	if link := symlinkedSkillDir(dest); link != "" {
 		if _, err := os.Stat(link); errors.Is(err, os.ErrNotExist) {
 			_ = os.Remove(link)

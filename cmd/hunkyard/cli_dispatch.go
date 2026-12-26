@@ -341,9 +341,8 @@ CLI feedback:
   hunkyard ask --session ID --option A --option B 'Question?'  Ask the reviewer to decide
 
 Setup and management:
-  hunkyard install --global codex      Install the Codex review skills
-  hunkyard install --global claude     Install the Claude review skills
-  hunkyard install --global preferences  Install the hunkyard-preferences and hunkyard-preferences-polish skills
+  hunkyard install --global codex      Install the hunkyard skill for Codex
+  hunkyard install --global claude     Install the hunkyard skill for Claude Code
   hunkyard preferences COMMAND        Capture, select, audit, maintain, or migrate preferences
   hunkyard status --json              List local review sessions
   hunkyard stop --session ID          Stop an owned review daemon

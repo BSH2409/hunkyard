@@ -8,7 +8,7 @@ This plugin teaches Claude Code how to drive that loop. The review itself is don
 
 ## Requirements
 
-The plugin contains instructions only. Every feature runs the `hunkyard` binary, which must be on your `PATH`. Without it, the `hunkyard` and `hunkyard-cli` skills tell you how to install it and stop.
+The plugin contains instructions only. Every feature runs the `hunkyard` binary, which must be on your `PATH`. Without it, the `hunkyard` skill tells you how to install it and stops.
 
 Install it on Linux or macOS:
 
@@ -33,10 +33,7 @@ Update later with `claude plugin marketplace update hunkyard` and `claude plugin
 
 | Skill | Started by | What it does |
 | --- | --- | --- |
-| `hunkyard` | `/hunkyard`, or asking for a Hunkyard review | Opens the browser review and processes each round of feedback until you approve |
-| `hunkyard-cli` | Claude, when it needs to read feedback or reply | Reads published feedback, replies to comments and acknowledges each round |
-| `hunkyard-preferences` | Asking to save or inspect a coding preference | Records reusable review feedback as preference rules and manages them |
-| `hunkyard-preferences-polish` | Asking to tidy your preference rules | Proposes merging overlapping rules and rewording unclear ones; you apply each change |
+| `hunkyard` | `/hunkyard`, asking for a Hunkyard review, or stating or asking about a coding preference | Opens the browser review and processes each round of feedback until you approve; saves reusable corrections as preference rules, and finds, changes and tidies them |
 
 The plugin has no hooks and changes no settings when installed. Hunkyard starts only when you ask for it.
 
@@ -58,7 +55,7 @@ Everything happens locally. This section lists everything the plugin and the `hu
 **Files written.**
 
 - `~/.hunkyard/`: review comments, session records, local usage stats (turn off with `"disable_stats": true`), an opt-in usage log (off unless `"telemetry": true`, and never sent anywhere) and the update-check cache. Untouched reviews are deleted after 14 days.
-- The preference store in `~/.agents/hunkyard-preferences/` (or `$HUNKYARD_PREFERENCES_HOME`), when you use the preference skills.
+- The preference store in `~/.agents/hunkyard-preferences/` (or `$HUNKYARD_PREFERENCES_HOME`), when you save preferences.
 
 **Changes to Claude Code and system settings.** Only when you ask:
 
@@ -78,7 +75,7 @@ See the [privacy policy](https://github.com/BSH2409/hunkyard/blob/main/PRIVACY.m
 ## Troubleshooting
 
 - **"hunkyard: command not found"**: install the binary (see Requirements) and open a new terminal so `~/.local/bin` is on your `PATH`.
-- **Port 5000 in use**: run the review with `--port 0` to pick a free port.
+- **Port 5000 in use**: the review starts on a free port and prints its address. If your browser can reach only some ports, list them in `~/.hunkyard/available-ports`, one per line.
 - **Review page doesn't open**: the background command prints the URL; open it yourself. In Docker, publish the port with `-p 127.0.0.1:5000:5000`.
 - **Check the setup**: `hunkyard check` reports Git, the environment and installed integrations.
 

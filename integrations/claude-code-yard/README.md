@@ -197,8 +197,8 @@ item in turn. Claude answers in the conversation and does not
 change the rules; you apply its answer with the pane's keys.
 
 `P` submits a prompt that asks Claude to polish your own live rules of one
-scope with the `hunkyard-preferences-polish` skill (install it with
-`hunkyard install --global preferences`, or with the hunkyard plugin). The
+scope with the `hunkyard` skill (install it with
+`hunkyard install --global claude`, or with the hunkyard plugin). The
 skill has Claude read the rules, judge each against one rule-writing
 convention, and list the merges, rewordings and example changes it proposes
 with the command for each. It changes nothing: you apply what you agree with

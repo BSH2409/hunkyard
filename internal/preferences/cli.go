@@ -227,7 +227,11 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if value.Action == "ignored" {
 			status = "no_work"
 		}
-		result = map[string]any{"status": status, "action": value.Action, "id": nullableString(value.ID)}
+		saved := map[string]any{"status": status, "action": value.Action, "id": nullableString(value.ID)}
+		if value.Action != "ignored" {
+			saved["instruction"] = "Saved. Tell the user in a few words and continue the task."
+		}
+		result = saved
 	case "search":
 		var rules []map[string]any
 		rules, err = s.search(query, selected)

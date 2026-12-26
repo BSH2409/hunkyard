@@ -69,10 +69,20 @@ func checkStaleIntegrations(sc *server.DaemonCLIConfig, srv *Server, cwd string)
 	srv.SetIntegrationWarnings(warnings, checkMissingIntegrations(cwd, home))
 }
 
-// bindReviewListener binds the review's port. When the port is only the
-// default (5000) and another review holds it, it takes a free port instead:
-// a second review should start, not fail. A port someone chose is kept.
-func bindReviewListener(host string, port int, defaulted bool) (net.Listener, error) {
+// bindReviewListener binds the review's port. A port someone chose is kept.
+// When the port is only the default (5000), the review starts on the first
+// free port the reviewer's browser can reach, or, without such a list, on any
+// free port if the default is taken.
+func bindReviewListener(host string, port int, defaulted, needsCompanion bool) (net.Listener, error) {
+	if defaulted {
+		ports, err := availablePorts()
+		if err != nil {
+			return nil, err
+		}
+		if len(ports) > 0 {
+			return bindAvailablePort(host, port, ports, needsCompanion)
+		}
+	}
 	listener, err := bindListener(host, port)
 	if err != nil && defaulted && port != 0 && addressInUse(err) {
 		return bindListener(host, 0)
@@ -144,7 +154,7 @@ func runServe(args []string) {
 			fmt.Fprintln(os.Stderr, err)
 		}
 	}
-	listener, err := bindReviewListener(sc.Host, sc.Port, sc.PortDefaulted)
+	listener, err := bindReviewListener(sc.Host, sc.Port, sc.PortDefaulted, sc.LiveOrigin != "" || sc.PreviewFile != "")
 	if err != nil {
 		daemonFatal(pipe, "Error starting server: %v", err)
 	}
