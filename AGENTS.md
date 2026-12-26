@@ -7,7 +7,7 @@ Single-binary Go CLI that opens a browser-based UI for reviewing code changes an
 ```
 hunkyard/
 ├── cmd/hunkyard/            # package main — thin CLI (main.go, cli_*.go, wire.go)
-├── internal/            # Core logic packages (daemon, server, session, github, vcs, preferences, yardtui = terminal Yard, telemetry = opt-in local usage log, …)
+├── internal/            # Core logic packages (daemon, server, session, github, vcs, preferences, yardtui = terminal Yard, doctortui = `hunkyard doctor`'s screen, termui = the terminal layer the full-screen menus share, telemetry = opt-in local usage log, …)
 ├── web/                 # Embedded frontend assets (Go package webassets; embed.go)
 │   ├── index.html       # HTML shell — code-review OR live-mode script fork
 │   ├── app.js           # Code-review mode JS
@@ -104,6 +104,7 @@ hunkyard install <agent>          # Install integration config for an AI tool (c
 hunkyard install claude-statusline  # Add the mod that animates Hunkyard's status line to the Claude Code profile in use
 hunkyard plan [...]               # Plan-file workflow
 hunkyard plan-hook [--mode claude|codex]  # Internal hook used by agent plan flows
+hunkyard doctor [--json] [--no-mouse]  # Setup menu: checks with fixes, agents, and every global setting (D in the Yard opens it); text without a terminal, exit 1 when something needs attention
 hunkyard check                    # Self-check (env, git, gh availability)
 hunkyard preferences list --json  # Rule inventory: rules, pending observations, suggestions, core load
 hunkyard preferences accept|pin|restore RULE_ID  # Curation an agent may run when the user asks
@@ -120,6 +121,8 @@ hunkyard help | --help | -h       # Show help
 </important>
 
 <important if="you are working with config files (~/.hunkyard.config.json or .hunkyard.config.json) or adding a config key">
+
+A new `Config` key needs an entry in the settings table (`internal/config/settings.go`), which `hunkyard doctor` shows and edits, or in `FileOnlySettings`; a test fails otherwise.
 
 Two-level JSON config files, merged (project overrides global):
 
