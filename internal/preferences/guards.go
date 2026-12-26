@@ -34,12 +34,18 @@ type guardFile struct {
 	Guards        []guard `json:"guards"`
 }
 
+// override lets actions blocked by a rule through: the next one, or every
+// one in Session (hashed) when that is set.
 type override struct {
 	RuleID    string `json:"rule_id"`
 	ExpiresAt string `json:"expires_at"`
+	Session   string `json:"session,omitempty"`
 }
 
-const overrideLifetime = 30 * time.Minute
+const (
+	overrideLifetime        = 30 * time.Minute
+	sessionOverrideLifetime = 24 * time.Hour
+)
 
 var coauthorTrailer = regexp.MustCompile(`(?i)co-authored-by:`)
 
@@ -129,15 +135,24 @@ func (current *generation) findActiveRule(id string) rule {
 // allowOnce lets the next action blocked by ruleID through. Only the user
 // runs it: the PreToolUse guard refuses agent tool calls that invoke it.
 func (s *Store) allowOnce(ruleID string) (map[string]any, error) {
-	if s.loadActiveRule(ruleID) == nil {
+	return s.grantOverride(override{RuleID: ruleID}, overrideLifetime)
+}
+
+// allowForSession lets every action blocked by ruleID through in one session,
+// its subagents included. Like allowOnce, only the user runs it.
+func (s *Store) allowForSession(ruleID, session string) (map[string]any, error) {
+	return s.grantOverride(override{RuleID: ruleID, Session: digest(session)}, sessionOverrideLifetime)
+}
+
+func (s *Store) grantOverride(granted override, lifetime time.Duration) (map[string]any, error) {
+	if s.loadActiveRule(granted.RuleID) == nil {
 		return nil, fmt.Errorf("unknown or inactive rule")
 	}
-	expires := s.config.Clock().Add(overrideLifetime).UTC().Format(time.RFC3339)
+	granted.ExpiresAt = s.config.Clock().Add(lifetime).UTC().Format(time.RFC3339)
 	err := withFileLock(s.dataPath("overrides.json")+".lock", false, func() error {
-		overrides := append(s.loadOverrides(), override{RuleID: ruleID, ExpiresAt: expires})
-		return s.writeOverrides(overrides)
+		return s.writeOverrides(append(s.loadOverrides(), granted))
 	})
-	return map[string]any{"status": "success", "rule_id": ruleID, "expires_at": expires}, err
+	return map[string]any{"status": "success", "rule_id": granted.RuleID, "expires_at": granted.ExpiresAt}, err
 }
 
 func (s *Store) loadOverrides() []override {
@@ -411,7 +426,7 @@ func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 	}
 	session := textField(payload["session_id"])
 	if verdict := s.evaluateCommand(guards, actions, command, textField(payload["cwd"]), s.loadSession(session), session, true); verdict.blocked {
-		deny(verdict.message())
+		deny(verdict.message(textField(payload["session_id"])))
 	}
 }
 
@@ -421,8 +436,15 @@ type guardVerdict struct {
 	directive, repo          string
 }
 
-func (v guardVerdict) message() string {
-	return fmt.Sprintf("Blocked by your preference %q (%s): %s. If the user wants this anyway, ask them to run: ! hunkyard preferences allow %s --once", v.directive, v.ruleID, v.finding, v.ruleID)
+// message tells the agent what to change and what the user can run instead.
+// The command that allows a whole session needs its id, so it is left out
+// when there is none.
+func (v guardVerdict) message(session string) string {
+	text := fmt.Sprintf("Blocked by your preference %q (%s): %s. If the user wants this anyway, ask them to run: ! hunkyard preferences allow %s --once", v.directive, v.ruleID, v.finding, v.ruleID)
+	if session != "" {
+		text += fmt.Sprintf(" (or, to allow it for the rest of this session: ! hunkyard preferences allow %s --session %s)", v.ruleID, session)
+	}
+	return text
 }
 
 // evaluateCommand applies in-scope guards to every git action of a command. With apply set
@@ -492,10 +514,10 @@ func (s *Store) applyGuardVerdicts(blockers []guardVerdict, session string) guar
 	for _, v := range blockers {
 		ruleIDs = append(ruleIDs, v.ruleID)
 	}
-	if !s.consumeOverrides(ruleIDs) {
+	if !s.consumeOverrides(ruleIDs, session) {
 		blocker := blockers[0]
 		for _, v := range blockers {
-			if !s.hasOverride(v.ruleID) {
+			if !s.hasOverride(v.ruleID, session) {
 				blocker = v
 				break
 			}
@@ -509,32 +531,37 @@ func (s *Store) applyGuardVerdicts(blockers []guardVerdict, session string) guar
 	return guardVerdict{}
 }
 
-// consumeOverrides spends one unexpired allow-once for each distinct rule in
-// ruleIDs, all under one file lock, and reports whether every rule had one.
-// With any rule uncovered nothing is spent.
-func (s *Store) consumeOverrides(ruleIDs []string) bool {
+func (o override) expired(now time.Time) bool {
+	expires, err := time.Parse(time.RFC3339, o.ExpiresAt)
+	return err != nil || !now.Before(expires)
+}
+
+// covers reports whether o lets an action blocked by ruleID through in session.
+func (o override) covers(ruleID, session string, now time.Time) bool {
+	return !o.expired(now) && o.RuleID == ruleID && (o.Session == "" || o.Session == digest(session))
+}
+
+// consumeOverrides reports whether every rule in ruleIDs has an unexpired
+// override, under one file lock. A rule allowed for the session spends
+// nothing; any other spends one allow-once. With any rule uncovered nothing
+// is spent.
+func (s *Store) consumeOverrides(ruleIDs []string, session string) bool {
 	consumed := false
 	err := withFileLock(s.dataPath("overrides.json")+".lock", false, func() error {
 		now := s.config.Clock()
-		live := []override{}
-		for _, o := range s.loadOverrides() {
-			if expires, err := time.Parse(time.RFC3339, o.ExpiresAt); err == nil && now.Before(expires) {
-				live = append(live, o)
+		kept := slices.DeleteFunc(s.loadOverrides(), func(o override) bool { return o.expired(now) })
+		for _, ruleID := range sortedUnique(ruleIDs) {
+			covering := func(forSession bool) int {
+				return slices.IndexFunc(kept, func(o override) bool { return o.covers(ruleID, session, now) && (o.Session != "") == forSession })
 			}
-		}
-		spent := map[string]bool{}
-		kept := []override{}
-		for _, o := range live {
-			if !spent[o.RuleID] && slices.Contains(ruleIDs, o.RuleID) {
-				spent[o.RuleID] = true
+			if covering(true) >= 0 {
 				continue
 			}
-			kept = append(kept, o)
-		}
-		for _, id := range ruleIDs {
-			if !spent[id] {
+			once := covering(false)
+			if once < 0 {
 				return nil
 			}
+			kept = slices.Delete(kept, once, once+1)
 		}
 		consumed = true
 		return s.writeOverrides(kept)
@@ -542,16 +569,11 @@ func (s *Store) consumeOverrides(ruleIDs []string) bool {
 	return consumed && err == nil
 }
 
-// hasOverride reports whether an unexpired allow-once exists for ruleID,
-// without spending it.
-func (s *Store) hasOverride(ruleID string) bool {
+// hasOverride reports whether an unexpired override lets ruleID through in
+// session, without spending it.
+func (s *Store) hasOverride(ruleID, session string) bool {
 	now := s.config.Clock()
-	for _, o := range s.loadOverrides() {
-		if expires, err := time.Parse(time.RFC3339, o.ExpiresAt); err == nil && now.Before(expires) && o.RuleID == ruleID {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(s.loadOverrides(), func(o override) bool { return o.covers(ruleID, session, now) })
 }
 
 // exampleTriggers evaluates one guard example without git or side effects:

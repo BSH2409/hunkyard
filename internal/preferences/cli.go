@@ -384,7 +384,7 @@ func readProposal(name string) ([]byte, error) {
 	return regularFile(name)
 }
 
-// runGuardCLI handles `guard add|list|remove` and `allow RULE_ID --once`.
+// runGuardCLI handles `guard add|list|remove` and `allow RULE_ID --once|--session ID`.
 //
 //nolint:gocyclo // One case per guard subcommand keeps each beside its flags.
 func runGuardCLI(args []string, stdout io.Writer) int {
@@ -408,6 +408,7 @@ func runGuardCLI(args []string, stdout io.Writer) int {
 	kind := parser.String("kind", "", "Guard kind")
 	ruleID := parser.String("rule", "", "Rule identity")
 	once := parser.Bool("once", false, "Allow the next blocked action only")
+	session := parser.String("session", "", "Allow blocked actions in this agent session")
 	var patterns, match, notMatch []string
 	parser.Func("pattern", "Guard pattern", func(value string) error { patterns = append(patterns, value); return nil })
 	parser.Func("match", "Example the guard must trigger on", func(value string) error { match = append(match, value); return nil })
@@ -440,8 +441,10 @@ func runGuardCLI(args []string, stdout io.Writer) int {
 	case command == "guard remove" && parser.NArg() == 1:
 		err = s.removeGuard(parser.Arg(0))
 		result = map[string]any{"status": "success"}
-	case command == "allow" && parser.NArg() == 1 && *once:
+	case command == "allow" && parser.NArg() == 1 && *once && *session == "":
 		result, err = s.allowOnce(parser.Arg(0))
+	case command == "allow" && parser.NArg() == 1 && !*once && *session != "":
+		result, err = s.allowForSession(parser.Arg(0), *session)
 	default:
 		return usage()
 	}
@@ -539,7 +542,7 @@ func runGuardCheck(args []string, stdout io.Writer) int {
 		result["blocked"], result["reason"] = true, "only the user can grant preference overrides"
 	} else if actions := gitActions(text); len(actions) > 0 {
 		if verdict := s.evaluateCommand(s.loadGuards(), actions, text, *cwd, sessionState{}, "", false); verdict.blocked {
-			result["blocked"], result["rule_id"], result["guard_id"], result["reason"] = true, verdict.ruleID, verdict.guardID, verdict.message()
+			result["blocked"], result["rule_id"], result["guard_id"], result["reason"] = true, verdict.ruleID, verdict.guardID, verdict.message("")
 		}
 	}
 	emit(result)
