@@ -1,0 +1,17 @@
+{
+  "name": "hunkyard-statusline",
+  "version": "0.1.0",
+  "description": "Animates Hunkyard's part of the status line for under a second when Hunkyard loads rules, records a correction or blocks a command.",
+  "author": {
+    "name": "BSH2409"
+  },
+  "homepage": "https://github.com/BSH2409/hunkyard",
+  "userConfig": {
+    "signalDir": {
+      "type": "string",
+      "title": "Signal folder",
+      "description": "Where Hunkyard's hooks say what they just did. hunkyard install claude-statusline sets it.",
+      "default": ""
+    }
+  }
+}

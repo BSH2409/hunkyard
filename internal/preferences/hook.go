@@ -25,8 +25,7 @@ import (
 func (s *Store) hook(event string, input io.Reader, output, errorOutput io.Writer) int {
 	switch event {
 	case "PostToolUse", "PostToolUseFailure":
-		s.postToolUseHook(event, readHookPayload(input))
-		_, _ = io.WriteString(output, "{}\n")
+		s.postToolUseHook(event, readHookPayload(input), output)
 		return 0
 	case "PostModelRequest":
 		if s.hostKind == "codex" && telemetry.Enabled() && modelRequestTelemetryEnabled() {
@@ -169,6 +168,9 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 		text += "\n\n" + selection.Text
 	}
 	response["hookSpecificOutput"] = map[string]any{"hookEventName": "SessionStart", "additionalContext": text + after}
+	if payload["source"] == "compact" && len(selection.rules) > 0 {
+		s.announce(response, rulesRestored, len(selection.rules), session, "")
+	}
 }
 
 // recordSessionStart notes the core rules as shown. In ranked delivery a
@@ -360,9 +362,10 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		s.trace.fail(errorClass(selectionErr))
 	} else if len(selection.RuleIDs) > 0 && selection.Text != "" {
 		response["hookSpecificOutput"] = map[string]any{"hookEventName": "UserPromptSubmit", "additionalContext": selection.Text + overflow}
-		response["systemMessage"] = fillCount(pickMessage(afterHookNotes, session+prompt), len(selection.RuleIDs))
-		if announcement := s.announcePacks(selection.rules, session+prompt); announcement != "" {
-			response["systemMessage"] = announcement
+		if len(recovered) > 0 {
+			s.announce(response, rulesRestored, len(recovered), session, prompt)
+		} else {
+			s.announce(response, rulesLoaded, len(selection.RuleIDs), session, prompt)
 		}
 		health["context_emitted"] = true
 		health["selected_rule_count"] = len(selection.RuleIDs)
@@ -432,7 +435,7 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 	} else {
 		health["capture_action"] = result.Action
 		if result.Action == "created" {
-			response["systemMessage"] = pickMessage(capturingMessages, session+prompt)
+			s.announce(response, correctionNoted, 0, session, prompt)
 		}
 	}
 }

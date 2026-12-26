@@ -197,6 +197,7 @@ func (s *Store) stopHook(input io.Reader, output io.Writer) {
 	if reason := s.claimUnseenPublication(textField(payload["session_id"])); reason != "" {
 		response["decision"] = "block"
 		response["reason"] = reason
+		s.announce(response, reviewDelivered, 0, textField(payload["session_id"]), reason)
 		return
 	}
 	cwd, session := textField(payload["cwd"]), textField(payload["session_id"])
@@ -233,6 +234,7 @@ func (s *Store) stopHook(input io.Reader, output io.Writer) {
 	_ = s.recordActivity(ActivityEvent{Kind: activityBlocked, RepoKey: repo, SessionKey: digest(session), Detail: strings.Join(findings, "; ")})
 	response["decision"] = "block"
 	response["reason"] = "Before finishing, fix these preference violations:\n- " + strings.Join(findings, "\n- ")
+	s.announce(response, checksFailed, 0, session, current)
 }
 
 // claimUnseenPublication returns a stop reason when a review this session owns

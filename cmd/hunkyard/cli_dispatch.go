@@ -30,7 +30,11 @@ var commandRegistry = []commandDescriptor{
 		if len(args) > 0 && args[0] == "yard" {
 			runYard(yardtui.PreferencesCommand, args[1:])
 		}
-		clicmd.ExitCode(preferences.Run(args, os.Stdin, os.Stdout, os.Stderr))
+		code := preferences.Run(args, os.Stdin, os.Stdout, os.Stderr)
+		if code == 0 {
+			offerClaudeStatusline(args, os.Stdin, os.Stderr)
+		}
+		clicmd.ExitCode(code)
 	}, bareHelp: true, help: `Usage: hunkyard preferences <command> [options]
 
 Browse and inspect

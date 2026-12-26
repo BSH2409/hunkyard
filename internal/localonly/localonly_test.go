@@ -97,7 +97,7 @@ func TestLocalArgumentsPreventAgentSubprocesses(t *testing.T) {
 			t.Errorf("accepted potentially outbound subprocess: %v", args)
 		}
 	}
-	for _, args := range [][]string{{"install", "codex"}, {"install", "claude-code"}, {"install", "--global", "all"}, {"preferences", "install-hook", "--host", "codex"}} {
+	for _, args := range [][]string{{"install", "codex"}, {"install", "claude-statusline"}, {"install", "claude-code"}, {"install", "--global", "all"}, {"preferences", "install-hook", "--host", "codex"}} {
 		if err := ValidateArgs(args); err != nil {
 			t.Errorf("rejected local operation: %v: %v", args, err)
 		}

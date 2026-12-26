@@ -3,6 +3,12 @@
 package main
 
 var integrationHashes = map[string]string{
+	"integrations/claude-code-statusline/.claude-plugin/plugin.json":                          "fd4d6ab836fc1b39ce9554095f6a949afdf87e05c40c2b40b87762a2121cf2a5",
+	"integrations/claude-code-statusline/.gitignore":                                          "16d097e7a991afc3970e69ce7be64c49345554499c7e4353cdc2e6021674cc79",
+	"integrations/claude-code-statusline/hooks/animation.ts":                                  "c606b0f18a962ccfcf86b3be2218da5e9ec61187063f3c07cc61a5f742929962",
+	"integrations/claude-code-statusline/hooks/hooks.json":                                    "d842d789476d67282d0f04b7e5fdc68a3d981ccec65dd79cfa2d11eed13fb828",
+	"integrations/claude-code-statusline/hooks/register.tsx":                                  "317d1496e5e1caf57a81212ab2fd312fd2ff8a8524f11d68c647d04ee390d6d5",
+	"integrations/claude-code-statusline/tests/statusline.test.ts":                            "96b91cc13d1296fe78b8657b0bc94e9c93947bed856005739fbb6aa6e1b25726",
 	"integrations/claude-code-tui/.claude-plugin/plugin.json":                                 "339322d6aad4aa7d6183d8745193cd816112d4207c1233c61c62c841e11fd724",
 	"integrations/claude-code-tui/.gitignore":                                                 "30bfabd9f8a0d2918d6f2d7df60d3548e84ebe1979f271ed6edebbe82e0348e2",
 	"integrations/claude-code-tui/hooks/client.tsx":                                           "3a0ec8df8beec977448f21b6ab0764726fa5f82008dc828852bc43e48947fae8",
@@ -27,7 +33,7 @@ var integrationHashes = map[string]string{
 	"integrations/claude-code-yard/hooks/marks.ts":                                            "38667eebacaaa95feb65de079a6e2fd53bea0c779cefe46962c38102a6b88fb0",
 	"integrations/claude-code-yard/hooks/model.ts":                                            "213776d74497eac909355b753884a3af8ee9a7e5baa5dde94ab4d481dfd4f180",
 	"integrations/claude-code-yard/hooks/pointer.ts":                                          "dffcf2121cdd964c4db4ecb495fa020cdeac8f2c4bdfd36e338fc25580e90809",
-	"integrations/claude-code-yard/hooks/register.tsx":                                        "fee3145de7ca325340593c429b9da10dd4fd19d909b497b206fc486879863f1e",
+	"integrations/claude-code-yard/hooks/register.tsx":                                        "5ba5eeca33bd100267b0c5dca19b6ec8c0a994e5285f335737d3cc095a341d11",
 	"integrations/claude-code-yard/hooks/schedule.ts":                                         "ae65bd849737fe8e6993978209048157ce24dcf6ef363c3aae04bcc8430cf6fb",
 	"integrations/claude-code-yard/hooks/selection.ts":                                        "6ed02b73e02df8a24e9598ecf1b0c1508b472f00a79644f37cd127355081413d",
 	"integrations/claude-code-yard/hooks/text.ts":                                             "524bec6e9889b29fc9545366d6f434b892b06dbb1fd2b0f76fcad232455bf87f",
@@ -43,7 +49,7 @@ var integrationHashes = map[string]string{
 	"integrations/claude-code-yard/tests/pointer.test.ts":                                     "a7418c84432e3bfa17c5e049f600ab28366c451ca95703e0828c9fc3fbf2bff8",
 	"integrations/claude-code-yard/tests/register.test.ts":                                    "01903fb44d481ebe9a3d0392311fae9833db22aecaf7890b7528a563d970fa84",
 	"integrations/claude-code-yard/tests/rules-tab.test.ts":                                   "1f3a9ee067b2f5bd0498c4a5771a23f3d99f89e243d48fc92f15ee1b12285bf4",
-	"integrations/claude-code-yard/tests/schedule.test.ts":                                    "89ec50a3f5b40866dfc2961edbfc806d26a31d0f086dad68702abb9951ed7ed8",
+	"integrations/claude-code-yard/tests/schedule.test.ts":                                    "a28e860f5e7054d7740e4e24b0281a7a324f6cdd12683b891d7ab10ae22286fb",
 	"integrations/claude-code-yard/types/index.d.ts":                                          "8669fadb2a090597f4f6d64ce0a9ee960885741263a5abb17e23be21e4065d2b",
 	"integrations/claude-code/.claude-plugin/plugin.json":                                     "bc12ada16b9fd00e149953a0e9f1a4a6e56d1a6dc9a73596a304a99e96ee1b82",
 	"integrations/claude-code/LICENSE":                                                        "0558fb34ecda89ed9f39106ace742cca944afe027c3df10df269c84ca3226722",

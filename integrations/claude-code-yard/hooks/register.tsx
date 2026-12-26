@@ -51,7 +51,8 @@ const SCHEDULE_REFRESH_MS = 5 * 60_000
 const RUN_WATCH_MS = 10_000
 
 /** The same engine status line hunkyard installs already names maintenance and polish. */
-const HUNKYARD_STATUS_LINE = '◆ Hunkyard:'
+const HUNKYARD_STATUS_LINE = /[◆◈] Hunkyard:/
+const COLOURS = /\x1b\[[0-9;]*m/g
 
 let hunkyardBin = 'hunkyard'
 
@@ -438,7 +439,7 @@ export const register: Register = (on, options) => {
     const schedule = await read($, scheduleA)
     const tail = schedule ? tailOf(withStarted(schedule, await read($, runNowA))) : ''
     const text = e.props.text?.trimEnd() ?? ''
-    if (!tail || text.includes(HUNKYARD_STATUS_LINE)) {
+    if (!tail || HUNKYARD_STATUS_LINE.test(text.replace(COLOURS, ''))) {
       return next(e)
     }
     const dim = `\x1b[2m${tail}\x1b[22m`

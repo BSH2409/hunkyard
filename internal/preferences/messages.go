@@ -1,21 +1,10 @@
 package preferences
 
-import (
-	"strconv"
-	"strings"
-)
-
 // Message pools for terminal feedback while Hunkyard works.
 var (
 	spinnerVerbs = []string{"Yarding preferences…", "Rummaging through hunks…", "Hunkering down…", "Picking a few nits…", "Giving junk another diff…", "Making every hunk count…", "Rebasing on your taste…", "Raking the yard…", "Junk in, rules out…"}
 
 	loadingMessages = []string{"Rummaging for your preferences…", "Checking your stash…", "Loading your nit list…", "Pulling from the yard…"}
-
-	// Hosts print these under their own hook label ("UserPromptSubmit says:
-	// …"), so each one names Hunkyard as the one doing the work.
-	capturingMessages = []string{"Hunkyard is stashing that correction…", "Hunkyard is giving that nit a home…", "Hunkyard took the hunk hint…", "Hunkyard is turning scrap into wisdom…"}
-
-	afterHookNotes = []string{"Hunkyard salvaged {n} preferences.", "Hunkyard brought {n} yard rules aboard.", "Hunkyard pulled {n} lessons out of mothballs.", "Hunkyard picked {n} nits, fresh."}
 
 	reviewWaitingMessages = []string{"Your hunk of the work.", "Got a nit to pick?", "Fresh hunks. Your call.", "The diff is yours."}
 
@@ -30,8 +19,4 @@ func pickMessage(pool []string, seed string) string {
 		sum = sum*16 + int(c%16)
 	}
 	return pool[sum%len(pool)]
-}
-
-func fillCount(message string, n int) string {
-	return strings.ReplaceAll(message, "{n}", strconv.Itoa(n))
 }

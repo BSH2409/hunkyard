@@ -1,6 +1,8 @@
 package preferences
 
 import (
+	"encoding/json"
+	"io"
 	"os"
 	"regexp"
 	"strconv"
@@ -78,18 +80,23 @@ func (s *Store) finishGradingSample(session, outcome string, payload map[string]
 	}
 }
 
+var shellTools = map[string]bool{"Bash": true, "shell": true, "exec_command": true}
+
 var verificationCommand = regexp.MustCompile(`^(?:go\s+(?:test|vet)|(?:npm|pnpm|yarn|bun)\s+(?:test|run\s+(?:test[\w:-]*|lint[\w:-]*|typecheck))|(?:python3?\s+-m\s+)?pytest|cargo\s+(?:test|check|clippy)|(?:bundle\s+exec\s+)?rspec|make\s+(?:test[\w-]*|lint[\w-]*)|golangci-lint\s+run)(?:\s|$)`)
 
-func (s *Store) postToolUseHook(event string, payload map[string]any) {
+func (s *Store) postToolUseHook(event string, payload map[string]any, output io.Writer) {
+	response := map[string]any{}
+	defer func() { _ = json.NewEncoder(output).Encode(response) }()
 	if len(payload) == 0 || os.Getenv("LEARN_PREFERENCES_MAINTENANCE") == "1" {
 		return
 	}
+	s.announceCommand(response, event, payload)
 	tool := textField(payload["tool_name"])
 	category := ""
 	switch {
 	case editTools[tool]:
 		category = "edit"
-	case telemetry.Enabled() && (tool == "Bash" || tool == "shell" || tool == "exec_command"):
+	case telemetry.Enabled() && shellTools[tool]:
 		command := strings.TrimSpace(shellCommandText(record(payload["tool_input"])["command"]))
 		if !strings.ContainsAny(command, "|;&\n\r") && verificationCommand.MatchString(command) {
 			category = "verification"

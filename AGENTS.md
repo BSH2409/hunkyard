@@ -20,7 +20,7 @@ hunkyard/
 │   ├── inter/           # Vendored Inter interface font (variable Latin woff2 subsets and licence)
 │   ├── katex/           # Vendored KaTeX (JS, CSS, woff2 fonts) for Markdown math, loaded on first use
 │   └── *.min.js         # Vendored markdown-it, DOMPurify, mermaid, diff-match-patch, gemoji (emoji shortcodes)
-├── integrations/        # Drop-in config files for AI coding tools (claude-code, codex), plus the claude-code-tui and claude-code-yard mods
+├── integrations/        # Drop-in config files for AI coding tools (claude-code, codex), plus the claude-code-tui, claude-code-yard and claude-code-statusline mods
 ├── test/                # Test harnesses, E2E, roundtrip docs, shared fixtures
 ├── Makefile
 ├── package.json
@@ -101,6 +101,7 @@ hunkyard comment --reply-to <id> [--resolve] <body> # Reply to a comment
 hunkyard comment --json [--file <path>] [--author <name>]  # Bulk add comments from JSON (stdin or --file; - = stdin)
 hunkyard config [--generate]      # Print resolved config (or starter template)
 hunkyard install <agent>          # Install integration config for an AI tool (codex, claude or codex-plugin)
+hunkyard install claude-statusline  # Add the mod that animates Hunkyard's status line to the Claude Code profile in use
 hunkyard plan [...]               # Plan-file workflow
 hunkyard plan-hook [--mode claude|codex]  # Internal hook used by agent plan flows
 hunkyard check                    # Self-check (env, git, gh availability)
