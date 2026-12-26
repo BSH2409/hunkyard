@@ -18,7 +18,7 @@ func (s *Server) telemetryContext() telemetry.Context {
 	if s.owner != nil && (s.owner.Kind == "claude" || s.owner.Kind == "codex") {
 		c.Host = s.owner.Kind
 	}
-	for _, name := range []string{"CODEX_THREAD_ID", "CODEX_SESSION_ID", "CLAUDE_SESSION_ID"} {
+	for _, name := range []string{"CODEX_THREAD_ID", "CODEX_SESSION_ID", "CLAUDE_CODE_SESSION_ID", "CLAUDE_SESSION_ID"} {
 		if id := os.Getenv(name); id != "" {
 			c.Session = telemetry.HashSession(id)
 			break

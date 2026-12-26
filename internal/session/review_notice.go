@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,6 +22,17 @@ type OwnedReview struct {
 var reviewIsLive = func(reviewID string) bool {
 	_, alive := daemon.FindAliveSession(reviewID)
 	return alive
+}
+
+// AgentIsWorking reports whether the reviewer published on a running review
+// and the agent has not started the next round.
+func AgentIsWorking(reviewID string) bool {
+	entry, err := daemon.ReadSessionFile(reviewID)
+	if err != nil {
+		return false
+	}
+	state, err := probeInboxState(context.Background(), entry.ConnURL())
+	return err == nil && state.WaitingForAgent
 }
 
 // OwnedOpenReviews lists the live reviews a host session owns. Owner records

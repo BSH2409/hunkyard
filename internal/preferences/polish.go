@@ -10,18 +10,18 @@ import (
 	"strings"
 )
 
-// polishSkill is the hunkyard-preferences-polish skill as it ships;
-// `go generate ./...` copies it here from integrations/preferences-polish.
+// polishReference is the hunkyard skill's polish.md; `go generate ./...`
+// copies it here from integrations/shared/references.
 //
-//go:embed assets/polish-skill.md
-var polishSkill string
+//go:embed assets/polish-method.md
+var polishReference string
 
 //go:embed assets/polish-answer.md
 var polishAnswer string
 
 const (
 	polishMarker = "PROPOSALS:"
-	// polishAgentHeading starts the part of the skill that tells an agent
+	// polishAgentHeading starts the part of the reference that tells an agent
 	// in a session where to read the rules and how to report. The Yard
 	// sends the rules itself and asks for polishAnswer's format instead.
 	polishAgentHeading = "\n## In an agent session\n"
@@ -166,18 +166,13 @@ func (s *Store) polishBatch(ctx context.Context, adviser Adviser, batch PolishBa
 	return nil
 }
 
-// polishMethod is the skill's method: its text without the front matter
-// and the part for an agent session.
+// polishMethod is polish.md without the part for an agent session.
 func polishMethod() string {
-	method := polishSkill
-	if _, afterOpening, ok := strings.Cut(method, "---\n"); ok {
-		_, method, _ = strings.Cut(afterOpening, "\n---\n")
-	}
-	method, _, _ = strings.Cut(method, polishAgentHeading)
+	method, _, _ := strings.Cut(polishReference, polishAgentHeading)
 	return strings.TrimSpace(method) + "\n"
 }
 
-// polishPrompt is the skill's method, the rule-writing convention it judges
+// polishPrompt is the polish method, the rule-writing convention it judges
 // by, how to answer the Yard, and the batch's rules under their scopes.
 func polishPrompt(batch PolishBatch) string {
 	var prompt strings.Builder

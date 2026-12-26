@@ -48,9 +48,7 @@ func runFeedbackClient(entry SessionEntry, key string) error {
 	if err != nil {
 		return err
 	}
-	// A review still open after the first wait tells the agent the one
-	// command that keeps waiting, so it does not relaunch or poll.
-	result := feedback.PendingResult(content, key)
+	result := feedback.WithNextStep(content, key)
 	if !bytes.Equal(result, content) && bytes.HasSuffix(content, []byte("\n")) {
 		result = append(result, '\n')
 	}

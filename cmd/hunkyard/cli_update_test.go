@@ -180,27 +180,100 @@ func TestFinishUpdateLeavesSymlinkedSkillsAlone(t *testing.T) {
 	testutil.SetHome(t, home)
 	t.Setenv("HUNKYARD_PREFERENCES_HOME", filepath.Join(home, ".agents"))
 	skills := filepath.Join(home, ".claude", "skills")
-	if err := os.MkdirAll(filepath.Join(skills, "hunkyard"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(skills, "hunkyard", "SKILL.md"), []byte("old content"), 0o644); err != nil {
+	if err := os.MkdirAll(skills, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	linked := t.TempDir()
 	if err := os.WriteFile(filepath.Join(linked, "SKILL.md"), []byte("my checkout"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(linked, filepath.Join(skills, "hunkyard-cli")); err != nil {
+	if err := os.Symlink(linked, filepath.Join(skills, "hunkyard")); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
 	if err := finishUpdate("v2.0.0", &out); err != nil {
 		t.Fatal(err)
 	}
-	if info, err := os.Lstat(filepath.Join(skills, "hunkyard-cli")); err != nil || info.Mode()&os.ModeSymlink == 0 {
+	if info, err := os.Lstat(filepath.Join(skills, "hunkyard")); err != nil || info.Mode()&os.ModeSymlink == 0 {
 		t.Fatalf("symlinked skill replaced: %v", err)
 	}
 	if !strings.Contains(out.String(), "hunkyard install claude-code --force") {
 		t.Fatalf("summary lacks the manual refresh hint:\n%s", out.String())
+	}
+}
+
+// A machine where only the retired skills are installed, in several Claude
+// profiles, gets the hunkyard skill in their place and nothing else.
+func TestFinishUpdateReplacesRetiredSkillsInEveryProfile(t *testing.T) {
+	isolateAgentPATH(t)
+	home := t.TempDir()
+	testutil.SetHome(t, home)
+	t.Setenv("HUNKYARD_PREFERENCES_HOME", filepath.Join(home, ".agents"))
+	inUse := filepath.Join(home, ".claude-office")
+	t.Setenv("CLAUDE_CONFIG_DIR", inUse)
+	testdata, err := filepath.Abs("testdata")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	install := func(skills string) {
+		for _, name := range []string{"SKILL.md", "references/local-maintenance.md", "schemas/maintenance-proposal.json"} {
+			data, err := os.ReadFile(filepath.Join(testdata, "legacy-learn-preferences", "v1.0.2", filepath.FromSlash(name)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			testutil.WriteFile(t, filepath.Join(skills, "learn-preferences", filepath.FromSlash(name)), string(data))
+		}
+	}
+	agents := filepath.Join(home, ".agents", "skills")
+	personal := filepath.Join(home, ".claude-personal", "skills")
+	install(agents)
+	install(personal)
+	install(filepath.Join(inUse, "skills"))
+	linked := filepath.Join(home, ".claude", "skills")
+	if err := os.MkdirAll(linked, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(agents, "learn-preferences"), filepath.Join(linked, "learn-preferences")); err != nil {
+		t.Fatal(err)
+	}
+	untouched := filepath.Join(home, ".claude-other")
+	if err := os.MkdirAll(untouched, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stored := filepath.Join(home, ".agents", "hunkyard-preferences", "note.txt")
+	testutil.WriteFile(t, stored, "the user's rules")
+
+	var out bytes.Buffer
+	if err := finishUpdate("v2.0.0", &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, skills := range []string{agents, personal, filepath.Join(inUse, "skills"), linked} {
+		entries, err := os.ReadDir(skills)
+		if err != nil || len(entries) != 1 || entries[0].Name() != "hunkyard" {
+			t.Errorf("%s holds %v, want only hunkyard (err %v)", skills, entries, err)
+		}
+		if _, err := os.Stat(filepath.Join(skills, "hunkyard", "SKILL.md")); err != nil {
+			t.Error(err)
+		}
+	}
+	for _, path := range []string{filepath.Join(untouched, "skills"), filepath.Join(home, ".codex")} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("update wrote %s, which had no Hunkyard skill", path)
+		}
+	}
+	if _, err := os.Stat(stored); err != nil {
+		t.Errorf("the preference store was touched: %v", err)
+	}
+	if got := os.Getenv("CLAUDE_CONFIG_DIR"); got != inUse {
+		t.Errorf("CLAUDE_CONFIG_DIR left as %q", got)
+	}
+	if !strings.Contains(out.String(), "Refreshed integrations: codex, claude-code") {
+		t.Errorf("summary:\n%s", out.String())
+	}
+
+	out.Reset()
+	if err := finishUpdate("v2.0.0", &out); err != nil || !strings.Contains(out.String(), "Integrations already current") {
+		t.Errorf("a second update found more to do (err %v):\n%s", err, out.String())
 	}
 }

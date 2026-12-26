@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,6 +19,9 @@ import (
 const schemaVersion = 1
 
 var surfaces = strings.Fields("api architecture communication conduct database devops errors formatting frontend jobs naming performance rails reviews ruby security services testing wordpress")
+
+// Surfaces lists the kinds of work a rule can apply to.
+func Surfaces() []string { return slices.Clone(surfaces) }
 
 type NeighboringContext struct {
 	Source              string `json:"source,omitempty"`

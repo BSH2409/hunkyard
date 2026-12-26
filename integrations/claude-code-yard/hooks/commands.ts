@@ -131,7 +131,7 @@ export function polishPromptOf(inventory: Inventory, scope: string): string {
         ? `the global rules only, ${plural(own.length, 'rule')}`
         : `the rules of repository ${repoShortName(scope)} only (repo_key ${scope}), ${plural(own.length, 'rule')}`
   return [
-    `Polish my Hunkyard preference rules with the hunkyard-preferences-polish skill: ${what}.`,
+    `Polish my Hunkyard preference rules with the hunkyard skill: ${what}.`,
     '',
     'Read them with `hunkyard preferences list --json`. For each merge or rewording the skill and its rule-writing convention call for, give the rules as they are, the new wording, the reason and the exact command.',
     '',

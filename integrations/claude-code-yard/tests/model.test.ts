@@ -485,7 +485,7 @@ describe('polishPromptOf', () => {
   for (const [name, scope, what] of cases) {
     test(`${name} names the skill, what to polish and that nothing is changed`, () => {
       const prompt = polishPromptOf(fixture(), scope)
-      expect(prompt).toContain('with the hunkyard-preferences-polish skill')
+      expect(prompt).toContain('with the hunkyard skill')
       expect(prompt).toContain(what)
       expect(prompt).toContain('`hunkyard preferences list --json`')
       expect(prompt).toContain('Do not run hunkyard preferences commands that change rules; I will apply your recommendation in the Yard pane.')

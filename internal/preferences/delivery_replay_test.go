@@ -36,7 +36,7 @@ func loadDeliveryReplay(t *testing.T) deliveryReplay {
 }
 
 // replayDelivery runs the recorded hook sequence in one mode and returns
-// the context each step emitted.
+// the rules each step emitted.
 func replayDelivery(t *testing.T, replay deliveryReplay, mode string) (*Store, []string) {
 	t.Helper()
 	t.Setenv("HUNKYARD_PREFERENCES_DELIVERY", mode)
@@ -58,7 +58,7 @@ func replayDelivery(t *testing.T, replay deliveryReplay, mode string) (*Store, [
 			payload["tool_name"], payload["tool_input"] = "Edit", map[string]any{"file_path": step.FilePath}
 		}
 		response := hookResponse(t, s, step.Event, payload)
-		emitted = append(emitted, textField(record(response["hookSpecificOutput"])["additionalContext"]))
+		emitted = append(emitted, ruleContext(response))
 	}
 	return s, emitted
 }
