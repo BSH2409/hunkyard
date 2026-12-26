@@ -91,22 +91,21 @@ func pathSurfacesFor(paths []string, cwd string) []string {
 }
 
 // injectEditRules adds rules for the edited files that this session has
-// not seen yet, and returns the line announcing them. It never denies
-// an edit.
+// not seen yet, and announces them in response. It never denies an edit.
 //
 //nolint:gocyclo // Scope, status, session and limit filters apply together to each rule.
-func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string) {
+func (s *Store) injectEditRules(response, payload map[string]any) map[string]any {
 	session := hookContextID(payload)
 	cwd := textField(payload["cwd"])
 	repo, _ := RepositoryKey(cwd)
 	s.traceIdentity(session, repo)
 	ranked := s.deliveryMode() == deliveryRanked
-	restored, line := "", ""
+	restored := ""
 	var delivery Selection
 	if ranked && textField(payload["agent_id"]) == "" {
 		if delivery.restored = s.recoverCompaction(payload, session, repo); len(delivery.restored) > 0 {
 			restored = selectionText(delivery.restored)
-			line = s.announce(rulesRestored, len(delivery.restored), session)
+			s.announce(response, rulesRestored, len(delivery.restored), textField(payload["session_id"]), "")
 			delivery.EstimatedTokens = estimatedTokens(restored)
 			if index := s.packIndex(repo, cwd); index != "" {
 				restored += "\n" + index
@@ -118,7 +117,7 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 		if len(delivery.restored) > 0 {
 			s.recordDelivery("edit", delivery, s.deliveryMode())
 		}
-		return editContextOutput(restored, ""), line
+		return editContextOutput(restored, "")
 	}
 	surfaces := pathSurfacesFor(paths, cwd)
 	files := make([]editedFile, 0, len(paths))
@@ -131,7 +130,7 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 	}
 	current, err := s.loadCurrent()
 	if err != nil || current == nil {
-		return editContextOutput(restored, ""), line
+		return editContextOutput(restored, "")
 	}
 	placed := s.loadPackRegistry().placements()
 	state := s.loadSession(session)
@@ -203,7 +202,7 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 	}
 	if len(selected) == 0 {
 		s.recordDelivery("edit", delivery, s.deliveryMode())
-		return editContextOutput(restored, ""), line
+		return editContextOutput(restored, "")
 	}
 	var text strings.Builder
 	fmt.Fprintf(&text, "Preferences for %s:\n", strings.Join(slices.Compact(paths), ", "))
@@ -217,9 +216,9 @@ func (s *Store) injectEditRules(payload map[string]any) (map[string]any, string)
 	delivery.EstimatedTokens += estimatedTokens(text.String())
 	s.recordDelivery("edit", delivery, s.deliveryMode())
 	if restored == "" {
-		line = s.announce(rulesLoaded, len(selected), session+strings.Join(paths, ","))
+		s.announce(response, rulesLoaded, len(selected), textField(payload["session_id"]), strings.Join(paths, ","))
 	}
-	return editContextOutput(restored, text.String()), line
+	return editContextOutput(restored, text.String())
 }
 
 // editContextOutput is the PreToolUse context: rules restored after a

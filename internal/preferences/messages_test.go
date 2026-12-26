@@ -2,6 +2,7 @@ package preferences
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -61,9 +62,20 @@ func TestInstallKeepsExistingStatusLine(t *testing.T) {
 	if record(settings["statusLine"])["command"] != "mine" {
 		t.Fatalf("status line replaced: %v", settings["statusLine"])
 	}
-	fresh := claudeSettings(t, testStore(t), "")
-	if !strings.Contains(textField(record(fresh["statusLine"])["command"]), "preferences statusline") {
-		t.Fatalf("status line not offered: %v", fresh["statusLine"])
+	for name, before := range map[string]string{
+		"none":    "",
+		"earlier": `{"statusLine":{"type":"command","command":"'/usr/bin/hunkyard' preferences statusline --root '/home/x/.agents'"}}`,
+	} {
+		line := record(claudeSettings(t, testStore(t), before)["statusLine"])
+		if !strings.Contains(textField(line["command"]), "preferences statusline --events --root") || fmt.Sprint(line["refreshInterval"]) != "1" {
+			t.Fatalf("%s: status line = %v", name, line)
+		}
+	}
+	wrapped := `echo mine; '/usr/bin/hunkyard' preferences statusline --root '/home/x/.agents'`
+	document := map[string]any{"statusLine": map[string]any{"command": wrapped}}
+	mergeClaudeSpinnerSettings(document, "ours")
+	if record(document["statusLine"])["command"] != wrapped {
+		t.Fatalf("the user's own line was replaced: %v", document["statusLine"])
 	}
 }
 

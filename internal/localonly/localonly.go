@@ -136,7 +136,7 @@ func ValidateArgs(args []string) error {
 				continue
 			}
 			switch arg {
-			case "codex", "codex-plugin", "claude", "claude-code", "all", "preferences", "prompts":
+			case "codex", "codex-plugin", "claude", "claude-code", "claude-statusline", "all", "prompts":
 			default:
 				return fmt.Errorf("local-only build: install supports Codex and Claude file-based integrations")
 			}

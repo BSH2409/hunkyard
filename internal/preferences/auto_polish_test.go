@@ -661,7 +661,7 @@ func TestAutoPolishInStatusDoctorAndStatusline(t *testing.T) {
 	statusline := func(t *testing.T) string {
 		t.Helper()
 		var out bytes.Buffer
-		runStatusline([]string{"--root", s.config.Root}, &out)
+		runStatusline([]string{"--root", s.config.Root}, strings.NewReader(""), &out)
 		return out.String()
 	}
 	saved := func(t *testing.T, run autoPolishRun) {

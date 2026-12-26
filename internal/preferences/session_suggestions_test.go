@@ -186,7 +186,7 @@ func TestAutoPolishIsOffByDefault(t *testing.T) {
 		t.Error("session start would start a run for auto polish while it is off")
 	}
 	var line bytes.Buffer
-	runStatusline([]string{"--root", s.config.Root}, &line)
+	runStatusline([]string{"--root", s.config.Root}, strings.NewReader(""), &line)
 	if strings.Contains(line.String(), "polish") {
 		t.Errorf("statusline %q", line.String())
 	}

@@ -286,23 +286,19 @@ func shellCommandText(value any) string {
 func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 	response := map[string]any{"continue": true}
 	defer func() { _ = json.NewEncoder(output).Encode(response) }()
+	payload := readHookPayload(input)
 	deny := func(reason string) {
 		response["hookSpecificOutput"] = map[string]any{"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}
-		response["systemMessage"] = s.announce(commandBlocked, 0, reason)
+		s.announce(response, commandBlocked, 0, textField(payload["session_id"]), reason)
 	}
-	payload := readHookPayload(input)
 	if payload == nil || os.Getenv("LEARN_PREFERENCES_MAINTENANCE") == "1" {
 		s.trace.skip()
 		return
 	}
 	s.traceIdentity(textField(payload["session_id"]), "")
 	if editTools[textField(payload["tool_name"])] {
-		output, announcement := s.injectEditRules(payload)
-		if output != nil {
+		if output := s.injectEditRules(response, payload); output != nil {
 			response["hookSpecificOutput"] = output
-		}
-		if announcement != "" {
-			response["systemMessage"] = announcement
 		}
 		return
 	}

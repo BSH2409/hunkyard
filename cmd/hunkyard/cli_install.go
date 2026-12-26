@@ -72,6 +72,9 @@ func printInstallUsage() {
 	fmt.Fprintln(os.Stderr, "  all")
 	fmt.Fprintln(os.Stderr, "  prompts")
 	fmt.Fprintln(os.Stderr, "")
+	fmt.Fprintln(os.Stderr, "Animate Hunkyard's status line in Claude Code (adds a mod to the profile in use):")
+	fmt.Fprintln(os.Stderr, "  hunkyard install "+claudeStatuslineTarget)
+	fmt.Fprintln(os.Stderr, "")
 	fmt.Fprintln(os.Stderr, "Install stock finish templates:")
 	fmt.Fprintln(os.Stderr, "  cd ~ && hunkyard install prompts     # ~/.hunkyard/prompts/")
 	fmt.Fprintln(os.Stderr, "  hunkyard install prompts             # .hunkyard/prompts/ in cwd (from repo root)")
@@ -83,6 +86,9 @@ func runInstallTarget(target string, force bool) error {
 	}
 	if target == "prompts" {
 		return installPrompts(force)
+	}
+	if target == claudeStatuslineTarget {
+		return installClaudeStatusline("", os.Stdout)
 	}
 	if target == "all" {
 		return installAllIntegrations(force)

@@ -90,9 +90,7 @@ func (s *Store) postToolUseHook(event string, payload map[string]any, output io.
 	if len(payload) == 0 || os.Getenv("LEARN_PREFERENCES_MAINTENANCE") == "1" {
 		return
 	}
-	if line := s.announceCommand(event, payload); line != "" {
-		response["systemMessage"] = line
-	}
+	s.announceCommand(response, event, payload)
 	tool := textField(payload["tool_name"])
 	category := ""
 	switch {

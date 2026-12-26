@@ -156,6 +156,10 @@ describe('the status line', () => {
     world(on, undefined, () => statusOf(WAITING))
     const text = statusLineText(on)
     await $.session.start(SESSION)
+    const lit = '\x1b[36m◈\x1b[39m \x1b[36mH\x1b[39munkyard: 3 rules · 4 pending · maint in 9h'
+    const event = await $.ui.mount(statusLine(lit))
+    expect(text()).toBe(lit)
+    await event.unmount()
     await $.ui.mount(statusLine('◆ Hunkyard: 3 rules · 4 pending · maint in 9h'))
     expect(text()).toBe('◆ Hunkyard: 3 rules · 4 pending · maint in 9h')
   })
