@@ -107,6 +107,7 @@ func init() {
 	}
 	session.PreflightCheckFn = func(sc *session.CLIReviewConfig) string {
 		return server.PreflightCheck(&server.DaemonCLIConfig{
+			Files:          sc.Files,
 			VCSOverride:    sc.VCSOverride,
 			BaseBranch:     sc.BaseBranch,
 			IgnorePatterns: sc.IgnorePatterns,

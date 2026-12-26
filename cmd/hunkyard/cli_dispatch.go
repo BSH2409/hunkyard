@@ -11,6 +11,8 @@ import (
 	"github.com/BSH2409/hunkyard/internal/localonly"
 	"github.com/BSH2409/hunkyard/internal/preferences"
 	"github.com/BSH2409/hunkyard/internal/yardtui"
+
+	"golang.org/x/term"
 )
 
 type commandDescriptor struct {
@@ -22,20 +24,7 @@ type commandDescriptor struct {
 	bareHelp bool
 }
 
-// commandRegistry is the single source of truth for command dispatch, help,
-// ordering, and public visibility.
-var commandRegistry = []commandDescriptor{
-	{name: "yard", handler: func(args []string) { runYard(yardtui.HomeCommand, args) }, help: yardUsage},
-	{name: "preferences", handler: func(args []string) {
-		if len(args) > 0 && args[0] == "yard" {
-			runYard(yardtui.PreferencesCommand, args[1:])
-		}
-		code := preferences.Run(args, os.Stdin, os.Stdout, os.Stderr)
-		if code == 0 {
-			offerClaudeStatusline(args, os.Stdin, os.Stderr)
-		}
-		clicmd.ExitCode(code)
-	}, bareHelp: true, help: `Usage: hunkyard preferences <command> [options]
+const preferencesUsage = `Usage: hunkyard preferences <command> [options]
 
 Browse and inspect
   yard [--no-mouse] [--root DIR]
@@ -88,7 +77,30 @@ Maintain the store
 
 Integration commands
   capture | migrate | install-hook | install-cron | hook | guard | allow
-  check | statusline`},
+  check | statusline`
+
+// commandRegistry is the single source of truth for command dispatch, help,
+// ordering, and public visibility.
+var commandRegistry = []commandDescriptor{
+	{name: "yard", handler: func(args []string) { runYard(yardtui.HomeCommand, args) }, help: yardUsage},
+	{name: "preferences", handler: func(args []string) {
+		if len(args) > 0 && args[0] == "yard" {
+			runYard(yardtui.PreferencesCommand, args[1:])
+		}
+		terminal := term.IsTerminal(int(os.Stdout.Fd()))
+		if terminal && len(args) == 0 {
+			fmt.Fprintln(os.Stderr, preferencesUsage)
+			clicmd.ExitCode(2)
+		}
+		code := preferences.Run(args, os.Stdin, os.Stdout, os.Stderr)
+		if code == 0 {
+			offerClaudeStatusline(args, os.Stdin, os.Stderr)
+		}
+		if terminal && code == 2 {
+			fmt.Fprintln(os.Stderr, "Run hunkyard preferences --help to see the commands and their options.")
+		}
+		clicmd.ExitCode(code)
+	}, bareHelp: true, help: preferencesUsage},
 	{name: "feedback", handler: runFeedback, help: "Usage: hunkyard feedback <await|learn|ack> --session ID [--once] [--timeout 45s] [--max-wait 9m] [--batch ID] [--decisions FILE] [--json]\n\nReceive or acknowledge locally published feedback in the launching CLI session.\nawait keeps waiting, renewing its requests silently, until feedback is published. Run it once as a background task and wait for that task; do not poll or loop.\nAfter --max-wait (default 9m, under Claude Code's 10-minute background limit; 0 for no limit), or when stopped, it prints pending with next_command, the command to run again.\n--once waits a single request and prints pending when it times out. --timeout (at most 45s) bounds each request.\n--follow is still accepted; it is the default."},
 	{name: "completion", handler: runCompletion, help: completionUsage},
 	{name: "install", handler: runInstall, helpFn: printInstallUsage},

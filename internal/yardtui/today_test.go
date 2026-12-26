@@ -318,3 +318,10 @@ func TestARefreshThatChangesNothingDrawsNothing(t *testing.T) {
 	close(stop)
 	finishedLoop(t, result)
 }
+
+func TestTodayShowsWholeRepositoryNamesWhenThereIsRoom(t *testing.T) {
+	reviews := []Review{{Key: "aaaaaaaaaaaa", Title: "main", Repository: "storefront-checkout", State: ReviewPaused}}
+	m := todayModel(todayInventory(), reviews)
+	assertInOrder(t, screenOf(m, 200, 40), "storefront-checkout", "main")
+	assertInOrder(t, screenOf(m, 60, 40), "storefront", "…", "main")
+}

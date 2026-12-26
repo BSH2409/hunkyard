@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"github.com/BSH2409/hunkyard/internal/daemon"
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
@@ -204,5 +206,34 @@ func TestRunReview_DefaultKey_StartsNewDaemon(t *testing.T) {
 	}
 	if !strings.Contains(stderr, "changed code uses Git diffs") {
 		t.Fatalf("stderr = %q, want selected-path review note", stderr)
+	}
+}
+
+func TestRunReview_MissingFileStartsNoDaemon(t *testing.T) {
+	testutil.SetHome(t, t.TempDir())
+	t.Chdir(t.TempDir())
+
+	origConfig, origPreflight, origStart := ResolveServerConfigFn, PreflightCheckFn, startDaemonForReview
+	t.Cleanup(func() {
+		ResolveServerConfigFn, PreflightCheckFn, startDaemonForReview = origConfig, origPreflight, origStart
+	})
+	ResolveServerConfigFn = func(args []string) (*CLIReviewConfig, error) {
+		return &CLIReviewConfig{Files: args, NoOpen: true, NoIntegrationCheck: true}, nil
+	}
+	PreflightCheckFn = func(sc *CLIReviewConfig) string {
+		return "file not found: " + strings.Join(sc.Files, " ")
+	}
+	startDaemonForReview = func(string, []string) (daemon.SessionEntry, error) {
+		t.Error("daemon started for a missing file")
+		return daemon.SessionEntry{}, errors.New("started")
+	}
+
+	var err error
+	stderr := captureStderr(t, func() { err = RunReview([]string{"statsu"}) })
+	if !errors.Is(err, clicmd.ErrReported) {
+		t.Errorf("RunReview error = %v, want ErrReported", err)
+	}
+	if stderr != "file not found: statsu" {
+		t.Errorf("stderr = %q, want the preflight message", stderr)
 	}
 }

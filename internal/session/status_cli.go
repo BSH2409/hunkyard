@@ -180,7 +180,11 @@ func printStatusHuman(vcsName, branch, revPath string, revExists bool, selected 
 		fmt.Println("Review file: (ambiguous — multiple active sessions; use --session <id>)")
 		fmt.Println("Daemon:      ambiguous (see Active reviews)")
 	} else {
-		fmt.Printf("Review file: %s\n", ReviewPathsFor(revPath).Review)
+		reviewFile := ReviewPathsFor(revPath).Review
+		if !revExists && selected == nil {
+			reviewFile = "none yet (run hunkyard to start one)"
+		}
+		fmt.Printf("Review file: %s\n", reviewFile)
 		fmt.Printf("Daemon:      %s\n", daemonStatusLine(selected, revPath))
 	}
 	printActiveStatusSessions(sessions, sessionKeys)

@@ -31,7 +31,7 @@ For manual setup, add the line for your shell to its startup file, or run it to 
 | Zsh | `~/.zshrc` | `source <(hunkyard completion zsh)` |
 | Fish | `~/.config/fish/config.fish` | `hunkyard completion fish \| source` |
 
-Type `hunkyard ` or `hunkyard preferences pack ` and press Tab to see suggestions. A unique match fills in the rest of the word.
+Tab suggests only the commands with an interactive terminal screen: `hunkyard yard`, `hunkyard preferences yard` and `hunkyard resume`, and their options. Elsewhere Tab completes file names, for `hunkyard FILE`. `hunkyard help` lists every command.
 
 ### Update
 

@@ -124,7 +124,7 @@ func captureStats(t *testing.T, args ...string) string {
 func TestRunStatsPrintsInsights(t *testing.T) {
 	insightsHome(t, time.Now())
 	text := captureStats(t, "--days", "30")
-	for _, want := range []string{"Last 30 days: 2 reviews, 2 approved", "Rounds per review: median 2.5, max 3", "Comments by label: issue 1, nit 1, unlabelled 1", "orion: 1 review"} {
+	for _, want := range []string{"Last 30 days: 2 reviews, 2 approved", "Rounds per review: median 2.5, max 3", "Comments by label: issue 1, nit 1, unlabelled 1", "1 review      6 comments  orion"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("stats output lacks %q:\n%s", want, text)
 		}
