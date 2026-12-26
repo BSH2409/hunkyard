@@ -11,6 +11,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 
 	"golang.org/x/term"
@@ -32,6 +34,10 @@ func claudeModMarketplaceDir(home string) string {
 	return filepath.Join(home, ".hunkyard", "claude-code-mods")
 }
 
+const claudeStatuslineQuestion = "Hunkyard's status line shows each event for one second.\nAdd the animated status line to Claude Code? It installs a small mod. [Y/n] "
+
+const claudeStatuslineAdded = "Added the animated status line to Claude Code. New sessions show it.\nRemove it with: claude plugin uninstall " + claudeStatuslineMod + "@" + claudeModMarketplace + "\n"
+
 // installClaudeStatusline adds the mod that animates Hunkyard's status line to
 // the Claude Code profile in use. root is the preference root, empty for the
 // default one.
@@ -40,7 +46,15 @@ func installClaudeStatusline(root string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	store, err := preferences.Open(preferences.Config{Root: root})
+	if err := addClaudeStatusline(home, claudeHooks{claudeProfileInUse(), root}); err != nil {
+		return err
+	}
+	fmt.Fprint(out, claudeStatuslineAdded)
+	return nil
+}
+
+func addClaudeStatusline(home string, hooks claudeHooks) error {
+	store, err := preferences.Open(preferences.Config{Root: hooks.root})
 	if err != nil {
 		return err
 	}
@@ -51,10 +65,14 @@ func installClaudeStatusline(root string, out io.Writer) error {
 		return err
 	}
 	install := exec.Command("claude", "plugin", "install", claudeStatuslineMod, "--marketplace", claudeModMarketplaceDir(home), "--config", "signalDir="+store.StatuslineDir())
+	if hooks.profile != filepath.Join(home, ".claude") {
+		install.Env = append(os.Environ(), "CLAUDE_CONFIG_DIR="+hooks.profile)
+	} else {
+		install.Env = slices.DeleteFunc(os.Environ(), func(variable string) bool { return strings.HasPrefix(variable, "CLAUDE_CONFIG_DIR=") })
+	}
 	if output, err := install.CombinedOutput(); err != nil {
 		return fmt.Errorf("claude plugin install failed (the animated status line needs Claude Code 2.1.287 or later): %w\n%s", err, strings.TrimSpace(string(output)))
 	}
-	fmt.Fprintf(out, "Added the animated status line to Claude Code. New sessions show it.\nRemove it with: claude plugin uninstall %s@%s\n", claudeStatuslineMod, claudeModMarketplace)
 	return nil
 }
 
@@ -112,14 +130,36 @@ func offerClaudeStatusline(args []string, stdin *os.File, stderr *os.File) {
 		!term.IsTerminal(int(stdin.Fd())) || !term.IsTerminal(int(stderr.Fd())) || hasClaudeStatusline(claudeProfileInUse()) {
 		return
 	}
-	fmt.Fprint(stderr, "Hunkyard's status line shows each event for one second.\nAdd the animated status line to Claude Code? It installs a small mod. [Y/n] ")
+	fmt.Fprint(stderr, claudeStatuslineQuestion)
 	answer, err := bufio.NewReader(stdin).ReadString('\n')
-	if answer = strings.ToLower(strings.TrimSpace(answer)); err != nil || answer != "" && answer != "y" && answer != "yes" {
+	if home, homeErr := os.UserHomeDir(); homeErr == nil {
+		_ = rememberClaudeStatuslineAnswer(home)
+	}
+	if err != nil || !isYes(answer) {
 		return
 	}
 	if err := installClaudeStatusline(*root, stderr); err != nil {
 		fmt.Fprintf(stderr, "Could not add it: %v\nThe plain status line works without it.\n", err)
 	}
+}
+
+// claudeStatuslineAnswered exists once the user has answered whether to add
+// the mod, so that an update does not ask again.
+func claudeStatuslineAnswered(home string) string {
+	return filepath.Join(home, ".hunkyard", "claude-statusline-asked")
+}
+
+func rememberClaudeStatuslineAnswer(home string) error {
+	answered := claudeStatuslineAnswered(home)
+	if err := os.MkdirAll(filepath.Dir(answered), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(answered, nil, 0o644)
+}
+
+// isYes reads the answer to a [Y/n] question.
+func isYes(answer string) bool {
+	return slices.Contains([]string{"", "y", "yes"}, strings.ToLower(strings.TrimSpace(answer)))
 }
 
 func claudeProfileInUse() string {
@@ -144,23 +184,64 @@ func hasClaudeStatusline(profile string) bool {
 	return exists
 }
 
-// claudeStatuslineHint tells someone who updates with Hunkyard's hooks in
-// Claude Code how to turn on status line events, once. An update runs outside
-// the terminal's foreground, so it cannot ask.
-func claudeStatuslineHint(home string) string {
-	shown := filepath.Join(home, ".hunkyard", "claude-statusline-hint-shown")
-	if _, err := os.Stat(shown); err == nil {
-		return ""
-	}
+// claudeHooks is a Claude Code profile with Hunkyard's hooks and the
+// preference root they use.
+type claudeHooks struct{ profile, root string }
+
+var claudeHookRoot = regexp.MustCompile(` preferences hook --event \w+ --host claude --root '([^']*)'`)
+
+func claudeHookProfiles(home string) []claudeHooks {
+	var found []claudeHooks
 	for _, profile := range claudeProfiles(home) {
 		settings, err := os.ReadFile(filepath.Join(profile, "settings.json"))
-		if err != nil || !strings.Contains(string(settings), " preferences hook ") || strings.Contains(string(settings), "preferences statusline --events") || hasClaudeStatusline(profile) {
+		if err != nil {
 			continue
 		}
-		if os.MkdirAll(filepath.Dir(shown), 0o755) != nil || os.WriteFile(shown, nil, 0o644) != nil {
-			return ""
+		if root := claudeHookRoot.FindSubmatch(settings); root != nil {
+			found = append(found, claudeHooks{profile, string(root[1])})
 		}
-		return "Claude Code's status line can show what Hunkyard just did. Turn it on with: hunkyard preferences install-hook --host claude"
 	}
-	return ""
+	return found
+}
+
+// updateClaudeStatusline is the status line's part of an update: it refreshes
+// an installed mod, turns on events in the line Hunkyard set up, and asks once
+// whether to add the mod to the profiles that have Hunkyard's hooks. ask
+// reports the answer, and whether there was one.
+func updateClaudeStatusline(home string, out io.Writer, ask func(question string) (yes, answered bool)) error {
+	if err := refreshClaudeStatusline(home); err != nil {
+		return err
+	}
+	var without []claudeHooks
+	for _, hooks := range claudeHookProfiles(home) {
+		store, err := preferences.Open(preferences.Config{Root: hooks.root})
+		if err != nil {
+			return err
+		}
+		if err := store.EnableStatuslineEvents(filepath.Join(hooks.profile, "settings.json")); err != nil {
+			return fmt.Errorf("%s: %w", hooks.profile, err)
+		}
+		if !hasClaudeStatusline(hooks.profile) {
+			without = append(without, hooks)
+		}
+	}
+	_, claudeErr := exec.LookPath("claude")
+	if _, err := os.Stat(claudeStatuslineAnswered(home)); err == nil || claudeErr != nil || len(without) == 0 {
+		return nil
+	}
+	yes, answered := ask(claudeStatuslineQuestion)
+	if !answered {
+		fmt.Fprintf(out, "To animate Hunkyard's status line in Claude Code, run: hunkyard install %s\n", claudeStatuslineTarget)
+		return nil
+	}
+	if err := rememberClaudeStatuslineAnswer(home); err != nil || !yes {
+		return err
+	}
+	for _, hooks := range without {
+		if err := addClaudeStatusline(home, hooks); err != nil {
+			return fmt.Errorf("%s: %w", hooks.profile, err)
+		}
+	}
+	fmt.Fprint(out, claudeStatuslineAdded)
+	return nil
 }

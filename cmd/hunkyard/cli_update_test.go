@@ -68,7 +68,7 @@ func TestFinishUpdateRefreshesStaleGlobalIntegrations(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := finishUpdate("v2.0.0", &out); err != nil {
+	if err := finishUpdate("v2.0.0", &out, noAnswer); err != nil {
 		t.Fatal(err)
 	}
 	if data, _ := os.ReadFile(skill); string(data) == "old content" {
@@ -91,7 +91,7 @@ func TestFinishUpdateWithNothingInstalled(t *testing.T) {
 	testutil.SetHome(t, home)
 	t.Setenv("HUNKYARD_PREFERENCES_HOME", filepath.Join(home, ".agents"))
 	var out bytes.Buffer
-	if err := finishUpdate("v2.0.0", &out); err != nil {
+	if err := finishUpdate("v2.0.0", &out, noAnswer); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "Integrations already current") {
@@ -166,7 +166,7 @@ func TestFinishUpdateSurvivesIntegrationWriteError(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(filepath.Dir(skill), 0o755) })
 	var out bytes.Buffer
-	if err := finishUpdate("v2.0.0", &out); err != nil {
+	if err := finishUpdate("v2.0.0", &out, noAnswer); err != nil {
 		t.Fatalf("finishUpdate failed on an integration error: %v", err)
 	}
 	if !strings.Contains(out.String(), "Could not refresh integrations") {
@@ -191,7 +191,7 @@ func TestFinishUpdateLeavesSymlinkedSkillsAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := finishUpdate("v2.0.0", &out); err != nil {
+	if err := finishUpdate("v2.0.0", &out, noAnswer); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Lstat(filepath.Join(skills, "hunkyard")); err != nil || info.Mode()&os.ModeSymlink == 0 {
@@ -245,7 +245,7 @@ func TestFinishUpdateReplacesRetiredSkillsInEveryProfile(t *testing.T) {
 	testutil.WriteFile(t, stored, "the user's rules")
 
 	var out bytes.Buffer
-	if err := finishUpdate("v2.0.0", &out); err != nil {
+	if err := finishUpdate("v2.0.0", &out, noAnswer); err != nil {
 		t.Fatal(err)
 	}
 	for _, skills := range []string{agents, personal, filepath.Join(inUse, "skills"), linked} {
@@ -273,7 +273,10 @@ func TestFinishUpdateReplacesRetiredSkillsInEveryProfile(t *testing.T) {
 	}
 
 	out.Reset()
-	if err := finishUpdate("v2.0.0", &out); err != nil || !strings.Contains(out.String(), "Integrations already current") {
+	if err := finishUpdate("v2.0.0", &out, noAnswer); err != nil || !strings.Contains(out.String(), "Integrations already current") {
 		t.Errorf("a second update found more to do (err %v):\n%s", err, out.String())
 	}
 }
+
+// noAnswer stands for an update nobody watches.
+func noAnswer(string) (yes, answered bool) { return false, false }

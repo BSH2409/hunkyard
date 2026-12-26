@@ -81,13 +81,13 @@ func runPostUpdate(args []string) {
 		fmt.Fprintln(os.Stderr, "Usage: hunkyard _post-update --from VERSION")
 		clicmd.ExitCode(1)
 	}
-	if err := finishUpdate(args[1], os.Stdout); err != nil {
+	if err := finishUpdate(args[1], os.Stdout, askInForeground); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		clicmd.ExitCode(1)
 	}
 }
 
-func finishUpdate(from string, out io.Writer) error {
+func finishUpdate(from string, out io.Writer, ask func(question string) (yes, answered bool)) error {
 	fmt.Fprintf(out, "Updated Hunkyard %s → %s\n", from, buildinfo.Version)
 	if preferences.SupportedPlatform {
 		upgrade, err := preferences.UpgradeStore("")
@@ -111,11 +111,8 @@ func finishUpdate(from string, out io.Writer) error {
 		fmt.Fprintln(out, hint)
 	}
 	if home, err := os.UserHomeDir(); err == nil {
-		if err := refreshClaudeStatusline(home); err != nil {
-			fmt.Fprintf(out, "Could not refresh the Claude Code status line: %v\n", err)
-		}
-		if hint := claudeStatuslineHint(home); hint != "" {
-			fmt.Fprintln(out, hint)
+		if err := updateClaudeStatusline(home, out, ask); err != nil {
+			fmt.Fprintf(out, "Could not set up the Claude Code status line: %v\n", err)
 		}
 	}
 	fmt.Fprintf(out, "Release notes: %s\n", selfupdate.BuildReleaseManifest().NotesURL)
