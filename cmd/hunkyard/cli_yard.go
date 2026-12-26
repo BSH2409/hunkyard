@@ -3,9 +3,6 @@ package main
 import (
 	"context"
 	"os"
-	"path/filepath"
-	"regexp"
-	"strings"
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/browser"
@@ -78,40 +75,14 @@ func yardReview(entry session.InboxEntry) yardtui.Review {
 	lastActivity, _ := time.Parse(time.RFC3339, entry.LastActivity)
 	return yardtui.Review{
 		Key:          entry.Key,
-		Title:        reviewTitle(entry.Label, entry.Cwd),
+		Title:        session.ReviewTitle(entry.Label, entry.Cwd),
 		Repository:   entry.Repository,
 		Branch:       entry.Branch,
-		Folder:       underHome(entry.Cwd),
+		Folder:       session.UnderHome(entry.Cwd),
 		State:        yardReviewStates[entry.State],
 		Round:        entry.Round,
 		OpenComments: entry.Unresolved,
 		URL:          entry.URL,
 		LastActivity: lastActivity,
 	}
-}
-
-var commitID = regexp.MustCompile(`\b([0-9a-f]{8})[0-9a-f]{32}\b`)
-
-// reviewTitle is an inbox label short enough for a list row: a plan by its
-// name, commits by their first characters, and paths from folder or home.
-func reviewTitle(label, folder string) string {
-	if strings.HasPrefix(underHome(label), "~/.hunkyard/plans/") && filepath.Base(label) == "current.md" {
-		return "plan " + filepath.Base(filepath.Dir(label))
-	}
-	if folder != "" {
-		label = strings.ReplaceAll(label, folder+"/", "")
-	}
-	return commitID.ReplaceAllString(strings.TrimPrefix(underHome(label), "range:"), "$1")
-}
-
-// underHome writes the home folder as ~ in the paths of text.
-func underHome(text string) string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return text
-	}
-	if text == home {
-		return "~"
-	}
-	return strings.ReplaceAll(text, home+"/", "~/")
 }

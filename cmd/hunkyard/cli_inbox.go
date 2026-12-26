@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
+	"time"
 
 	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"github.com/BSH2409/hunkyard/internal/session"
@@ -57,7 +59,14 @@ func inboxCommand(ctx context.Context, args []string, out io.Writer) error {
 		if e.State == "paused" {
 			where = "hunkyard --session " + e.Key
 		}
-		fmt.Fprintf(out, "%-16s %s  %s · round %d · %d open\n                 %s\n", inboxStateText[e.State], e.Label, e.Repository, e.Round, e.Unresolved, where)
+		details := []string{e.Repository}
+		if e.State != "unreachable" {
+			details = append(details, fmt.Sprintf("round %d", e.Round), fmt.Sprintf("%d open", e.Unresolved))
+		}
+		if last, err := time.Parse(time.RFC3339, e.LastActivity); err == nil {
+			details = append(details, session.HumanizeAge(time.Since(last)))
+		}
+		fmt.Fprintf(out, "%-16s %s  %s\n                 %s\n", inboxStateText[e.State], session.ReviewTitle(e.Label, e.Cwd), strings.Join(details, " · "), where)
 	}
 	return nil
 }

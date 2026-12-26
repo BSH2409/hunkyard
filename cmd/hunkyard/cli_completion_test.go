@@ -10,16 +10,17 @@ func TestCompletionCandidates(t *testing.T) {
 		args []string
 		want []string
 	}{
+		{[]string{""}, []string{"preferences", "resume", "yard"}},
 		{[]string{"pref"}, []string{"preferences"}},
-		{[]string{"preferences", "pa"}, []string{"pack"}},
-		{[]string{"preferences", "pack", "sh"}, []string{"show"}},
-		{[]string{"preferences", "pack", "show", "shared-testing", "--t"}, []string{"--topic"}},
+		{[]string{"stat"}, nil},
+		{[]string{"--"}, nil},
+		{[]string{"help", ""}, nil},
+		{[]string{"preferences", ""}, []string{"yard"}},
+		{[]string{"preferences", "pack", ""}, nil},
 		{[]string{"preferences", "yard", "--"}, []string{"--no-mouse", "--root"}},
-		{[]string{"help", "comp"}, []string{"completion"}},
-		{[]string{"completion", "z"}, []string{"zsh"}},
-		{[]string{"install", "--global", "prom"}, []string{"prompts"}},
-		{[]string{"--", "--ho"}, nil},
-		{[]string{"_serv"}, nil},
+		{[]string{"yard", "--root", "/tmp", "--n"}, []string{"--no-mouse"}},
+		{[]string{"resume", "--"}, []string{"--list", "--no-open"}},
+		{[]string{"yard", "--", "--n"}, nil},
 	} {
 		if got := completionCandidates(test.args); !slices.Equal(got, test.want) {
 			t.Errorf("completionCandidates(%q) = %q, want %q", test.args, got, test.want)

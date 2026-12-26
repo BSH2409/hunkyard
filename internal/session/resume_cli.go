@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"github.com/BSH2409/hunkyard/internal/daemon"
@@ -42,7 +43,8 @@ type resumableReview struct {
 	unresolved int
 	updatedAt  time.Time
 	running    bool
-	paused     bool // the daemon paused after idle_pause_minutes (paused.json)
+	paused     bool   // the daemon paused after idle_pause_minutes (paused.json)
+	note       string // why it cannot be resumed; empty when it can
 }
 
 // RunResume lists stored reviews and hands the chosen one to RunReview, which
@@ -108,8 +110,9 @@ func parseResumeArgs(args []string) (listOnly bool, id string, passthrough []str
 }
 
 // listResumableReviews reads every review folder under ~/.hunkyard/reviews, newest
-// first. Reviews stored elsewhere (hunkyard plan, or --output) are not listed:
-// their identity path cannot be discovered from the reviews directory.
+// first, with the ones that cannot be resumed at the end. Reviews stored
+// elsewhere (hunkyard plan, or --output) are not listed: their identity path
+// cannot be discovered from the reviews directory.
 func listResumableReviews() ([]resumableReview, error) {
 	dir, err := daemon.ReviewsDir()
 	if err != nil {
@@ -141,7 +144,13 @@ func listResumableReviews() ([]resumableReview, error) {
 		_, review.paused = ReadPausedMarker(filepath.Join(dir, entry.Name()))
 		reviews = append(reviews, review)
 	}
+	for i := range reviews {
+		reviews[i].note = reviews[i].unavailable()
+	}
 	sort.Slice(reviews, func(i, j int) bool {
+		if gone := reviews[j].note != ""; gone != (reviews[i].note != "") {
+			return gone
+		}
 		return reviews[i].updatedAt.After(reviews[j].updatedAt)
 	})
 	return reviews, nil
@@ -205,12 +214,22 @@ func (r resumableReview) label() string {
 	return r.key
 }
 
-// detail is the dimmed context after the label: where the review lives, how
-// stale it is, and what is waiting in it.
+// title is the label as a person reads it, with commits and paths shortened.
+func (r resumableReview) title() string {
+	return ReviewTitle(r.label(), r.cwd)
+}
+
+// detail is the context after the title in the picker: the project, and what
+// is waiting in the review.
 func (r resumableReview) detail() string {
-	parts := []string{displayPath(r.cwd)}
+	return strings.Join(append([]string{filepath.Base(displayPath(r.cwd))}, r.activity()...), " · ")
+}
+
+// activity is how stale the review is, its open comments and its state.
+func (r resumableReview) activity() []string {
+	var parts []string
 	if !r.updatedAt.IsZero() {
-		parts = append(parts, humanizeAge(time.Since(r.updatedAt)))
+		parts = append(parts, HumanizeAge(time.Since(r.updatedAt)))
 	}
 	if r.unresolved > 0 {
 		parts = append(parts, fmt.Sprintf("%d open comment%s", r.unresolved, clicmd.Plural(r.unresolved)))
@@ -220,7 +239,7 @@ func (r resumableReview) detail() string {
 	} else if r.paused {
 		parts = append(parts, "paused")
 	}
-	return strings.Join(parts, " · ")
+	return parts
 }
 
 // unavailable reports why a review cannot be resumed, or "" when it can.
@@ -232,7 +251,7 @@ func (r resumableReview) unavailable() string {
 		return ""
 	}
 	if info, err := os.Stat(r.cwd); err != nil || !info.IsDir() {
-		return "directory is gone — " + r.cwd
+		return "directory is gone · " + displayPath(r.cwd)
 	}
 	return ""
 }
@@ -241,23 +260,36 @@ func resumeItems(reviews []resumableReview) []picker.Item {
 	items := make([]picker.Item, len(reviews))
 	for i, review := range reviews {
 		items[i] = picker.Item{
-			Label:  review.label(),
+			Label:  review.title(),
 			Detail: review.detail(),
-			Note:   review.unavailable(),
+			Note:   review.note,
 		}
 	}
 	return items
 }
 
+// titleColumn is the widest a title may push the next column of a printed list.
+const titleColumn = 40
+
 func printResumableReviews(w io.Writer, reviews []resumableReview) {
-	fmt.Fprintf(w, "Reviews you can resume: %d\n", len(reviews))
+	available, width := 0, 0
 	for _, review := range reviews {
-		fmt.Fprintf(w, "  %s  %s\n", review.key, review.label())
-		detail := review.detail()
-		if note := review.unavailable(); note != "" {
-			detail = note
+		if review.note == "" {
+			available++
 		}
-		fmt.Fprintf(w, "    %s\n", detail)
+		width = max(width, utf8.RuneCountInString(review.title()))
+	}
+	width = min(width, titleColumn)
+	fmt.Fprintf(w, "Reviews you can resume: %d\n", available)
+	for i, review := range reviews {
+		detail := strings.Join(append(review.activity(), displayPath(review.cwd)), " · ")
+		if review.note != "" {
+			detail = review.note
+			if i == available {
+				fmt.Fprintf(w, "\nReviews you cannot resume: %d\n", len(reviews)-available)
+			}
+		}
+		fmt.Fprintf(w, "  %s  %-*s  %s\n", review.key, width, review.title(), detail)
 	}
 	fmt.Fprintln(w, "\nResume one with: hunkyard resume <id>")
 }
@@ -278,7 +310,8 @@ func displayPath(path string) string {
 	return path
 }
 
-func humanizeAge(d time.Duration) string {
+// HumanizeAge is "3h ago", or "just now" under a minute.
+func HumanizeAge(d time.Duration) string {
 	switch {
 	case d < time.Minute:
 		return "just now"

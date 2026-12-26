@@ -37,32 +37,17 @@ complete -c hunkyard -a '(__hunkyard_complete)'
 `,
 }
 
+// completionSubcommands names only the commands with an interactive terminal
+// screen, and the words that lead to one. hunkyard help lists every command.
 var completionSubcommands = map[string]string{
-	"completion":       "bash fish zsh",
-	"feedback":         "await learn ack",
-	"preferences":      "accept allow audit build capture check create doctor edit export guard ignore install-cron install-hook kit list maintain merge migrate pack pin rescope resolve restore retire search select separate status statusline unpin yard",
-	"preferences kit":  "install list remove",
-	"preferences pack": "disable enable export grade import install list mute reach remove scores seal show unmute update",
-	"telemetry":        "on off status summary export",
+	"":            "preferences resume yard",
+	"preferences": "yard",
 }
 
-const reviewCompletionFlags = "--base-branch --help --host --no-open --output --port --quiet --range --session --skills-file"
-
 var completionFlags = map[string]string{
-	"":                         reviewCompletionFlags + " --version",
-	"review":                   reviewCompletionFlags,
-	"install":                  "--force --global --help",
-	"yard":                     "--no-mouse --root",
-	"preferences yard":         "--no-mouse --root",
-	"preferences list":         "--json --root",
-	"preferences pack":         "--cwd --json --root --scope",
-	"preferences pack show":    "--topic",
-	"preferences pack install": "--yes",
-	"preferences pack update":  "--yes",
-	"preferences kit":          "--json --root",
-	"preferences kit install":  "--kit --with --yes",
-	"status":                   "--json",
-	"update":                   "--check --json --to --yes",
+	"yard":             "--no-mouse --root",
+	"preferences yard": "--no-mouse --root",
+	"resume":           "--list --no-open",
 }
 
 func runCompletion(args []string) {
@@ -82,30 +67,15 @@ func completionCandidates(args []string) []string {
 	if slices.Contains(words, "--") {
 		return nil
 	}
-	path := strings.Join(words, " ")
-	var candidates []string
-	switch {
-	case strings.HasPrefix(prefix, "-"):
-		for _, depth := range []int{1, 2, 3} {
-			if depth <= len(words) {
-				candidates = append(candidates, strings.Fields(completionFlags[strings.Join(words[:depth], " ")])...)
-			}
+	candidates := strings.Fields(completionSubcommands[strings.Join(words, " ")])
+	if strings.HasPrefix(prefix, "-") {
+		candidates = nil
+		for depth := range words {
+			candidates = append(candidates, strings.Fields(completionFlags[strings.Join(words[:depth+1], " ")])...)
 		}
-		if len(words) == 0 || strings.HasPrefix(words[0], "-") {
-			candidates = strings.Fields(completionFlags[""])
-		}
-	case path == "" || path == "help":
-		candidates = append(visibleCommandNames(), "help")
-	case len(words) > 0 && words[0] == "install" && !slices.ContainsFunc(words[1:], func(word string) bool {
-		return !strings.HasPrefix(word, "-")
-	}):
-		candidates = append(availableIntegrations(), "all", "claude", claudeStatuslineTarget, "prompts")
-	default:
-		candidates = strings.Fields(completionSubcommands[path])
 	}
 	matches := slices.DeleteFunc(candidates, func(candidate string) bool {
 		return !strings.HasPrefix(candidate, prefix)
 	})
-	slices.Sort(matches)
-	return slices.Compact(matches)
+	return matches
 }
