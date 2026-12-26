@@ -5,7 +5,7 @@ package main
 var integrationHashes = map[string]string{
 	"integrations/claude-code-statusline/.claude-plugin/plugin.json":                          "fd4d6ab836fc1b39ce9554095f6a949afdf87e05c40c2b40b87762a2121cf2a5",
 	"integrations/claude-code-statusline/.gitignore":                                          "16d097e7a991afc3970e69ce7be64c49345554499c7e4353cdc2e6021674cc79",
-	"integrations/claude-code-statusline/hooks/animation.ts":                                  "ae547858bff0a32b3ec2b2f920e232e951273e816bfe70d619b22cd4f1e1cce8",
+	"integrations/claude-code-statusline/hooks/animation.ts":                                  "c606b0f18a962ccfcf86b3be2218da5e9ec61187063f3c07cc61a5f742929962",
 	"integrations/claude-code-statusline/hooks/hooks.json":                                    "d842d789476d67282d0f04b7e5fdc68a3d981ccec65dd79cfa2d11eed13fb828",
 	"integrations/claude-code-statusline/hooks/register.tsx":                                  "317d1496e5e1caf57a81212ab2fd312fd2ff8a8524f11d68c647d04ee390d6d5",
 	"integrations/claude-code-statusline/tests/statusline.test.ts":                            "96b91cc13d1296fe78b8657b0bc94e9c93947bed856005739fbb6aa6e1b25726",

@@ -9,7 +9,7 @@ export const FRAMES = 9
 
 type Colour = readonly [number, number, number]
 
-const GREY: Colour = [120, 120, 120]
+const GREY: Colour = [168, 168, 168]
 const CYAN: Colour = [90, 235, 255]
 const AMBER: Colour = [255, 200, 60]
 const RED: Colour = [255, 90, 90]
@@ -20,8 +20,8 @@ const PENDING = /\d+(?= pending)/
 
 const mix = (to: Colour, share: number) => GREY.map((from, i) => Math.round(from + (to[i]! - from) * share)).join(';')
 
-/** Text lit up by share, 0 to 1. The engine draws the line dim, so lit text turns that off and on again. */
-const lit = (text: string, colour: Colour, share: number) => (share <= 0 || text === '' ? text : `\x1b[22;38;2;${mix(colour, share)}m${text}\x1b[39;2m`)
+/** Text lit up by share, 0 to 1, out of the grey the engine draws the line in. */
+const lit = (text: string, colour: Colour, share: number) => (share <= 0 || text === '' ? text : `\x1b[38;2;${mix(colour, share)}m${text}\x1b[39m`)
 
 /** A band of light crosses the text from left to right. */
 function sweep(text: string, frame: number): string {

@@ -99,7 +99,7 @@ func completionCandidates(args []string) []string {
 	case len(words) > 0 && words[0] == "install" && !slices.ContainsFunc(words[1:], func(word string) bool {
 		return !strings.HasPrefix(word, "-")
 	}):
-		candidates = append(availableIntegrations(), "all", "claude", "prompts")
+		candidates = append(availableIntegrations(), "all", "claude", claudeStatuslineTarget, "prompts")
 	default:
 		candidates = strings.Fields(completionSubcommands[path])
 	}

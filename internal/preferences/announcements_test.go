@@ -94,17 +94,25 @@ func TestCompactionAnnouncesRestoredRules(t *testing.T) {
 	}
 }
 
-func TestStopAnnouncesAPublishedReview(t *testing.T) {
+func TestStopShowsAPublishedReviewOnce(t *testing.T) {
 	s := testStore(t)
-	s.hostKind = "codex"
+	s.hostKind = "claude"
 	withReviews(t, []ReviewNotice{{ReviewID: "aaaaaaaaaaaa", Pending: 1, BatchID: "batch_1", Disposition: "request_changes"}})
-	stop := func() map[string]any {
-		return hookResponse(t, s, "Stop", map[string]any{"session_id": "s1", "cwd": t.TempDir()})
+	signal := filepath.Join(s.StatuslineDir(), "s1.json")
+	stop := func() {
+		requireQuiet(t, hookResponse(t, s, "Stop", map[string]any{"session_id": "s1", "cwd": t.TempDir()}))
 	}
-	if line := requireAnnouncement(t, stop(), reviewDelivered); strings.Contains(line, "aaaa") {
-		t.Fatalf("line shows the review: %q", line)
+	stop()
+	if got := s.currentMotion("s1"); got != reviewDelivered.motion {
+		t.Fatalf("status line shows %q", got)
 	}
-	requireQuiet(t, stop())
+	if err := os.Remove(signal); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	if _, err := os.Stat(signal); !os.IsNotExist(err) {
+		t.Fatalf("shown again: %v", err)
+	}
 }
 
 func TestBlockedCommandIsAnnounced(t *testing.T) {

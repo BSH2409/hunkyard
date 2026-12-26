@@ -182,22 +182,30 @@ hunkyard preferences install-cron --json
 - `PostToolUse` pairs sampled edits with the tool result before they enter the grading queue. Claude Code also uses `PostToolUseFailure`. With telemetry enabled, these hooks count edit and recognized verification-command outcomes. A tool response without a recognizable status is counted as unknown.
 - `Stop` delivers any review batch published while the agent worked, then runs mechanical checks on lines added this turn, including new untracked files. On Claude, a background `asyncRewake` handler also waits up to an hour for your next publication and wakes Claude when you publish. Inspect and trust the commands through the host's normal `/hooks` UI. Installers replace earlier Hunkyard hooks, preserve unrelated settings, back up changed configuration, and roll back failed writes. Infrastructure failures in a hook are advisory and never block the host. On Claude, install also adds Hunkyard spinner verbs and tips to your own and offers `hunkyard preferences statusline` as the status line when none is set.
 
-**What the terminal shows.** When Hunkyard does something, its hook prints one line that says so. Each kind of action has its own emoji, and the line never names the pack, rule or file involved:
+**What the terminal shows.** Hunkyard shows when it does something, without naming the pack, rule or file involved.
 
-| Emoji | When |
-| --- | --- |
-| 🧲 | Rules were sent with your prompt or an edit, with their number |
-| ♻️ | Rules were sent again after a compaction |
-| 📌 | A correction was recorded |
-| 💾 | The agent saved a rule |
-| 📖 | The agent read a pack's rules |
-| 🛑 | A guard blocked a command |
-| 🔍 | The checks at the end of a turn found something to fix |
-| 💬 | Your published review was handed to the agent |
-| 🧺 | The agent classified your review comments |
-| ✅ | The agent acknowledged a review batch |
+In Claude Code, the status line that `install-hook` sets up shows it in the session where it happened, then returns to normal:
 
-A hook that does several things shows one line: a recorded correction comes before loaded rules, and restored rules before newly loaded ones. Claude Code's status line repeats the last line for about ten seconds.
+| What happened | For one second | With the animated status line |
+| --- | --- | --- |
+| Rules were loaded, restored, read or saved, or a review was delivered, classified or acknowledged | The line turns cyan | Light crosses the line |
+| A correction was recorded | The new pending number turns amber, with `▲` | The pending number rolls up by one |
+| A guard blocked a command, or the end-of-turn checks found something to fix | The line turns red | The line flashes red and fades |
+
+The animated status line is a small Claude Code mod, and each animation takes less than a second. In a terminal, `install-hook --host claude` asks whether to add it. To add it later, or remove it:
+
+```sh
+hunkyard install claude-statusline
+claude plugin uninstall hunkyard-statusline@hunkyard-local
+```
+
+It needs Claude Code 2.1.287 or later and applies to the Claude Code profile in use (`CLAUDE_CONFIG_DIR`). The mod's files are in `~/.hunkyard/claude-code-mods/`, and `hunkyard update` refreshes them.
+
+`install-hook` leaves a status line of your own as it is. To show Hunkyard in it, have your script pass its standard input on to `hunkyard preferences statusline --events` and print the result, and set `"refreshInterval": 1` in `statusLine`. The animated status line needs only the `◆ Hunkyard:` text in the line.
+
+Codex has no status line that Hunkyard can change. There the hook prints one short line, such as `📌 Hunkyard stashed that correction.`, with an emoji for each kind of action.
+
+When a hook does several things, only one is shown: a recorded correction comes before loaded rules, and restored rules before newly loaded ones.
 
 How often a rule is sent is the global setting `preferences_delivery`:
 

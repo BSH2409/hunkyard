@@ -8,6 +8,7 @@ This page is for you if you already use an AI coding agent and want it to hand i
 
 - Claude Code, installed user-wide and kept up to date: use the plugin from the Claude Code plugin marketplace. It adds the same skill as `hunkyard install claude-code`.
 - To register Hunkyard as a local Codex plugin, run `hunkyard install codex-plugin`.
+- Animated status line for Claude Code: `hunkyard install claude-statusline` ([details](../docs/guide.md)).
 - Skill only: `hunkyard install claude-code` or `hunkyard install codex` adds the skill, and you ask for a review with `/hunkyard` (or `$hunkyard` in Codex).
 
 ## Quick install
