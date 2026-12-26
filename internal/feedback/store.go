@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/BSH2409/hunkyard/internal/strictjson"
@@ -280,6 +281,17 @@ func (p PinContext) referencesAttachment(suffix string) bool {
 		}
 	}
 	return false
+}
+
+// WasPublished reports whether requestID already has a publication, so the
+// next Publish with it is a retry.
+func (s *Store) WasPublished(requestID string) (bool, error) {
+	published := false
+	err := s.withJournal(func(state *journal) error {
+		published = slices.ContainsFunc(state.Publications, func(p publication) bool { return p.RequestID == requestID })
+		return nil
+	})
+	return published, err
 }
 
 func (s *Store) HasPublications() (bool, error) {

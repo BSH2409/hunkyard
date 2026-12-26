@@ -1,7 +1,7 @@
 # hunkyard-yard
 
 hunkyard's Preference Yard in a Claude Code pane, as a mod. The pane lists
-the inbox of preference suggestions (conflicts, duplicates, pending
+the suggestions to decide (conflicts, duplicates, pending
 observations, stale candidates), every learned rule and the installed
 packs. You accept, pin, merge, rescope, edit or retire rules, mute pack
 rules and turn packs on or off with single keys.
@@ -40,7 +40,7 @@ the tab has marks, `stop` while a batch runs). The
 pane reloads the rules after each change and at the end of each of Claude's
 turns while it is open.
 
-The pane opens on the Inbox. Each row says what the item is: its kind
+The pane opens on Suggestions. Each row says what the item is: its kind
 (`STALE` with its age), the scope it touches (the first, and `+1` for each
 other), and the first rule's directive or the observation's words. The
 detail shows each rule of a conflict or duplicate as a block with a dim line
@@ -88,7 +88,7 @@ its key would, ctrl+g closes the menu. A conflict has one `Keep:` row per
 rule. A filter row steps through its values and leaves the menu open. The
 keys below work with the menu open too.
 
-Keys on the selected inbox item:
+Keys on the selected suggestion:
 
 | item | key | does |
 | --- | --- | --- |
@@ -139,7 +139,7 @@ Anywhere:
 | key | does |
 | --- | --- |
 | `enter` | open the actions menu |
-| `1` `2` `3`, ← → or `h` `l` | Inbox, Rules, Packs |
+| `1` `2` `3`, ← → or `h` `l` | Suggestions, Rules, Packs |
 | `j` `k` or ↑ ↓, pageup pagedown, home end | move |
 | shift+↑ ↓ or `J` `K`, shift+pageup pagedown, shift+home end | mark a run of rows |
 | `r` | reload |
@@ -148,7 +148,7 @@ Anywhere:
 
 ### Marking several items
 
-The Inbox and Rules tabs mark rows, as the terminal Yard does. space marks or unmarks the
+The Suggestions and Rules tabs mark rows, as the terminal Yard does. space marks or unmarks the
 selected row, and a marked row shows `*` in the column left of its kind or
 status; the separator under the list counts them (`3 marked`). Holding shift
 while you move marks every row you pass: shift+↑ ↓ (or `J` `K`), shift+pageup
@@ -166,11 +166,11 @@ marked`), then Clear marks.
 
 | tab | key | acts on the marked |
 | --- | --- | --- |
-| Inbox | `a` | stale candidates: accept them |
-| Inbox | `x` | stale candidates: retire them, after one Yes / No for all |
-| Inbox | `i` | pending observations: ignore them |
-| Inbox | `d` | duplicates: keep them separate |
-| Inbox | `A` | every item: ask Claude about all of them in one prompt |
+| Suggestions | `a` | stale candidates: accept them |
+| Suggestions | `x` | stale candidates: retire them, after one Yes / No for all |
+| Suggestions | `i` | pending observations: ignore them |
+| Suggestions | `d` | duplicates: keep them separate |
+| Suggestions | `A` | every item: ask Claude about all of them in one prompt |
 | Rules | `a` | candidate and dormant rules: accept them |
 | Rules | `p` | live rules: pin the unpinned ones; when all are pinned, unpin them |
 | Rules | `x` | live rules: retire them, after one Yes / No for all |
@@ -185,7 +185,7 @@ the rest. The footer then says what happened, as `Accepted 4, skipped 2.` or
 `Pinned 2; 1 refused:` and the first refusal, with no toast per item. The
 list reloads once, at the end. Handled items lose their marks; skipped and
 refused ones stay marked. Keys that need a choice per item (`c`, `m` and `n`
-on the Inbox, `e`, `s` and `E` on the Rules tab) say they work on one item
+on Suggestions, `e`, `s` and `E` on the Rules tab) say they work on one item
 at a time.
 
 In a form, enter confirms. A confirmation is a Yes / No chooser that opens
@@ -267,10 +267,11 @@ refusal shows as a toast.
 ## The terminal twin
 
 `hunkyard preferences yard` opens the same Yard full screen in a terminal,
-with the same keys, menu and pointer. It quits with `q` and leaves a form
+with the same keys, menu and pointer, and `hunkyard yard` opens it on a
+Today tab with your reviews. It quits with `q` and leaves a form
 with esc. Its `A` runs the installed claude or codex CLI on the item and can
 apply the decision (it shows merges, retires and new rules as proposals
-first), and its `*` does that for the whole inbox. This pane's `A` asks this
+first), and its `*` does that for every suggestion. This pane's `A` asks this
 session instead and changes nothing. Its `P` runs that CLI on the rules of a
 scope and walks you through each proposed merge or rewording, applying the
 ones you confirm with `y`; this pane's `P` asks this session and changes

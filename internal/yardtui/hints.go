@@ -16,8 +16,9 @@ type keyHint struct{ key, label string }
 
 var (
 	menuHint = keyHint{"enter", "actions"}
+	tabsHint = keyHint{"←→", "tabs"}
 	// moveHints are the keys that move rather than act; help lists them first.
-	moveHints    = []keyHint{{"↑↓ j k", "move"}, {"pgup pgdn", "page"}, {"home end", "first and last"}, {"←→ h l", "tabs"}, menuHint}
+	moveHints    = []keyHint{{"↑↓ j k", "move"}, {"pgup pgdn", "page"}, {"home end", "first and last"}, {"←→ h l 0-4", "tabs"}, {"enter", "actions, or open on Today"}}
 	stopHint     = keyHint{"esc", "stop"}
 	chooserHints = []keyHint{{"↑↓", "move"}, {"enter", "choose"}, {"esc", "cancel"}}
 	formHints    = map[formStep][]keyHint{
@@ -34,10 +35,10 @@ var (
 var selectHints = []keyHint{{" ", "mark"}, {"shift+↑↓ J K", "mark a run"}, {"shift+pgup pgdn", "mark a page"}, {"shift+home end", "mark to the first or last"}, {"esc", "clear marks"}}
 
 // helpSections orders the help screen: one section per place actions
-// apply, an inbox kind under its label, the others under these headings.
+// apply, a suggestion kind under its label, the others under these headings.
 var (
-	helpSections    = []string{"conflict", "duplicate", "observation", "stale_candidate", onSuggestion, onRule, onRules, onFilter, onPack, onInbox, onAnywhere}
-	contextHeadings = map[string]string{onSuggestion: "Any item", onRule: "Rules", onRules: "Rules tab", onFilter: "Filters", onPack: "Packs", onInbox: "Inbox", onAnywhere: "Anywhere"}
+	helpSections    = []string{"conflict", "duplicate", "observation", "stale_candidate", onSuggestion, onRule, onRules, onFilter, onPack, onSuggestionsTab, onAnywhere}
+	contextHeadings = map[string]string{onSuggestion: "Any item", onRule: "Rules", onRules: "Rules tab", onFilter: "Filters", onPack: "Packs", onSuggestionsTab: "All items", onAnywhere: "Anywhere"}
 )
 
 // helpLines is the key table, one section per place actions apply, each
@@ -52,6 +53,9 @@ func helpLines(width int, generation, adviser, polishAdviser, maintenance, autoP
 	for _, on := range helpSections {
 		hints := []keyHint{}
 		for _, a := range actionsIn([]string{on}) {
+			if isTabKey(a.key) {
+				continue // among the keys that move
+			}
 			hints = append(hints, keyHint{a.key, a.hint})
 		}
 		if on == onAnywhere {
@@ -69,6 +73,11 @@ func helpLines(width int, generation, adviser, polishAdviser, maintenance, autoP
 		lines = append(lines, dim(" generation "+generation))
 	}
 	return lines
+}
+
+// isTabKey is whether key opens a tab.
+func isTabKey(key string) bool {
+	return slices.ContainsFunc(headerTabs[:], func(t headerTab) bool { return t.key == key })
 }
 
 // batchHints is the keys that act on every marked item they fit, each once.
@@ -163,15 +172,16 @@ func (m Model) footer(width int) line {
 		leading, trailing = m.browseHints()
 	}
 	room := width - 2
-	if m.message == "" {
+	message := m.footerMessage()
+	if message == "" {
 		left, right := fitHints(leading, trailing, room)
 		return footerLine(keySpans(left, ansiBold, ""), right, width)
 	}
-	_, right := fitHints(nil, trailing, room-textWidth(m.message)-len(hintGap))
+	_, right := fitHints(nil, trailing, room-textWidth(message)-len(hintGap))
 	if len(right) > 0 {
 		room -= textWidth(joinHints(right)) + len(hintGap)
 	}
-	return footerLine(plain(truncate(m.message, room)), right, width)
+	return footerLine(plain(truncate(message, room)), right, width)
 }
 
 // footerLine is left, then right right-aligned, inside one-cell margins.
@@ -261,7 +271,7 @@ func joinHints(hints []keyHint) string {
 
 // isTabWide is whether actions on apply to the whole tab rather than the
 // selected item: the footer puts them on the global side.
-func isTabWide(on string) bool { return on == onInbox || on == onRules || on == onAnywhere }
+func isTabWide(on string) bool { return on == onSuggestionsTab || on == onRules || on == onAnywhere }
 
 // browseHints is the menu key and the keys of the actions that apply to
 // the selected item and the filters, then those that apply to the whole
@@ -277,8 +287,18 @@ func (m Model) browseHints() (leading, trailing []keyHint) {
 			}
 		}
 	}
-	leading = append(leading, menuHint)
+	if m.tab != tabToday {
+		leading = append(leading, menuHint)
+	} else if hint, ok := m.todayEnterHint(); ok {
+		leading = append(leading, hint)
+	}
 	for _, a := range actionsIn(slices.Concat(m.itemContexts(), m.viewContexts())) {
+		if isTabKey(a.key) {
+			if a.key == headerTabs[0].key {
+				trailing = append(trailing, tabsHint) // one hint for them all
+			}
+			continue
+		}
 		if !a.applies(m) || marked && (a.batch != nil || a.single) {
 			continue
 		}

@@ -4,7 +4,7 @@ import { describe, expect, test } from 'claude-code/testing'
 import { DONE, LISTED, MOUNT, PANE_PROPS, type Posting, type Reply, SESSION, TURN, ackSeqOf, press, textOf, verbs, world, yard } from './harness'
 
 describe('/yard', () => {
-  test('opens the pane on the inbox after listing the inventory', async ($, on) => {
+  test('opens the pane on the suggestions after listing the inventory', async ($, on) => {
     const { runs } = world(on)
     await $.session.start(SESSION)
     expect(runs).toHaveLength(0)
@@ -13,7 +13,7 @@ describe('/yard', () => {
 
     const ui = await $.ui.mount(MOUNT)
     const drawn = textOf(await ui.drawn({ in: 'yard' }))
-    expect(drawn).toContain('Inbox')
+    expect(drawn).toContain('Suggestions')
     expect(drawn).toContain('DUPLICATE')
   })
 
@@ -31,7 +31,7 @@ describe('/yard', () => {
     const ui = await $.ui.mount(MOUNT)
     const drawn = textOf(await ui.drawn({ in: 'yard' }))
     expect(drawn).toContain('hunkyard CLI not found')
-    expect(drawn).not.toContain('Inbox')
+    expect(drawn).not.toContain('Suggestions')
   })
 
   test('a list the pane cannot read shows why, and r reloads', async ($, on) => {
@@ -118,7 +118,7 @@ describe('keys in the pane', () => {
     expect(submitted[0]).toContain('rule_dup1')
     expect(submitted[0]).toContain('rule_dup2')
     expect(submitted[0]).toContain('I will apply your recommendation in the Yard pane')
-    expect(toasts).toEqual(['Asked Claude about this inbox item.'])
+    expect(toasts).toEqual(['Asked Claude about this suggestion.'])
     expect(runs).toHaveLength(1)
   })
 
@@ -473,6 +473,6 @@ describe('the pointer', () => {
     await ui.key({ key: 'right', in: 'yard' })
     expect(textOf(await ui.drawn({ in: 'yard' }))).toContain('[Rules 3]')
     await ui.key({ key: 'left', in: 'yard' })
-    expect(textOf(await ui.drawn({ in: 'yard' }))).toContain('[Inbox 2]')
+    expect(textOf(await ui.drawn({ in: 'yard' }))).toContain('[Suggestions 2]')
   })
 })

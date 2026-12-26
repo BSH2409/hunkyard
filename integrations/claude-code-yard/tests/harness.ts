@@ -48,7 +48,7 @@ export const RULE = {
   updated_at: '2026-10-01T00:00:00Z',
 }
 
-// The Rules tab lists rule_cand first; the inbox opens on the duplicate.
+// The Rules tab lists rule_cand first; the suggestions opens on the duplicate.
 export const INVENTORY = {
   generation_id: 'g-1',
   rules: [

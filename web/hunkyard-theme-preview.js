@@ -15,7 +15,6 @@
 
   var icons = window.hunkyard.icons;
   var ICON_CHEVRON = icons.ICON_CHEVRON;
-  var ICON_FILE = icons.ICON_FILE;
   var ICON_COMMENT = icons.ICON_COMMENT;
   var ICON_CHECK = icons.ICON_RESOLVE;
   var ICON_EDIT = icons.ICON_EDIT;
@@ -50,24 +49,24 @@
     '',
   ].join('\n');
 
-  // badge: [label, class] as the review page uses them (e.g. ['New', 'added']).
+  // badge: [label, class], or null for a modified file, which has none.
   function fileHeader(dir, name, badge, stats) {
     return '<div class="file-header hunkyard-review-file-header pierre-file-header">' +
-      '<div class="file-header-chevron">' + ICON_CHEVRON + '</div>' + ICON_FILE +
+      '<button class="icon-btn file-header-chevron" aria-label="Toggle file">' + ICON_CHEVRON + '</button>' +
       '<span class="file-header-name"><span class="dir">' + dir + '</span><span class="filename">' + name + '</span></span>' +
-      '<span class="file-header-badge ' + badge[1] + '">' + badge[0] + '</span>' +
+      (badge ? '<span class="file-header-badge ' + badge[1] + '">' + badge[0] + '</span>' : '') +
       '<span class="file-header-stats">' + stats + '</span>' +
-      '<button class="file-comment-btn" aria-label="Add file-level comment">' + ICON_COMMENT + '</button>' +
+      '<button class="icon-btn file-comment-btn" aria-label="Add file-level comment">' + ICON_COMMENT + '</button>' +
       '<label class="file-header-viewed"><input type="checkbox"><span>Viewed</span></label></div>';
   }
 
   function commentCard(author, color, body, reply, resolved) {
     return '<div class="comment-card' + (resolved ? ' resolved-card' : '') + '"><div class="comment-header"><div class="comment-header-left">' +
-      '<button class="comment-collapse-btn" aria-label="Collapse comment">' + ICON_CHEVRON + '</button>' +
+      '<button class="icon-btn comment-collapse-btn" aria-label="Collapse comment">' + ICON_CHEVRON + '</button>' +
       '<span class="comment-author-badge author-color-' + color + '">@' + author + '</span>' +
       '<span class="comment-round-badge">R1</span><span class="comment-time">1:47 PM</span></div>' +
       '<div class="comment-actions"><button class="resolve-btn" aria-label="Resolve thread">' + ICON_CHECK + '<span>Resolve</span></button>' +
-      '<button aria-label="Edit">' + ICON_EDIT + '</button><button class="delete-btn" aria-label="Delete">' + ICON_DELETE + '</button></div></div>' +
+      '<button class="icon-btn" aria-label="Edit">' + ICON_EDIT + '</button><button class="icon-btn delete-btn" aria-label="Delete">' + ICON_DELETE + '</button></div></div>' +
       '<div class="comment-body">' + body + '</div>' +
       (reply ? '<div class="comment-replies"><div class="comment-reply"><div class="reply-header"><div class="reply-meta">' +
         '<span class="comment-author-badge author-color-2">@Claude</span><span class="reply-time">1:52 PM</span></div></div>' +
@@ -140,9 +139,9 @@
   function renderSamples() {
     var root = document.getElementById('themeSamples');
     root.innerHTML =
-      '<section class="theme-preview-file">' + fileHeader('internal/', 'server.go', ['Modified', 'modified'], '<span class="add">+6</span><span class="del">-3</span>') +
+      '<section class="theme-preview-file">' + fileHeader('internal/', 'server.go', null, '<span class="add">+6</span><span class="del">-3</span>') +
         '<div class="theme-preview-diff" id="previewDiff"></div></section>' +
-      '<section class="theme-preview-file">' + fileHeader('docs/', 'auth.md', ['New file', 'added'], '<span class="add">+13</span>') +
+      '<section class="theme-preview-file">' + fileHeader('docs/', 'auth.md', ['New', 'added'], '<span class="add">+13</span>') +
         '<div class="comment-block pierre-file-level">' + commentCard('Ada', 4, '<p>Should the rollout mention <strong>key rotation</strong> for old clients?</p>', '<p>Added step 2.</p>') + '</div>' +
         '<div class="comment-form-wrapper pierre-file-level">' + COMMENT_FORM + '</div>' +
         '<div class="file-section pierre-document"><div class="file-body"><div class="document-wrapper">' + DOCUMENT + '</div></div></div></section>' +
@@ -153,7 +152,7 @@
       '</section><section class="theme-preview-controls">' +
         '<div class="scope-toggle"><button class="toggle-btn active">Split</button><button class="toggle-btn">Unified</button></div>' +
         '<button class="btn btn-sm">Default</button><button class="btn btn-sm btn-primary">Primary</button>' +
-        '<span class="file-header-badge modified">Modified</span><span class="file-header-badge added">New file</span><span class="file-header-badge deleted">Deleted</span>' +
+        '<span class="file-header-badge added">New</span><span class="file-header-badge deleted">Deleted</span>' +
       '</section>';
   }
 

@@ -14,7 +14,7 @@ describe('the Packs tab', () => {
   test('the packs are a table under a heading: state, name, rules, muted, last week, version and reach', () => {
     const lines = draw(keys('3'), 100, 30)
     const text = shown(lines)
-    expect(text).toContain(' Yard   Inbox 4   Rules 9  [Packs 3]')
+    expect(text).toContain(' Yard   Suggestions 4   Rules 9  [Packs 3]')
     const table = lines.map(line => line.text.trimEnd())
     const at = table.findIndex(line => line.includes('pack') && line.includes('tokens'))
     expect(table.slice(at, at + 4)).toEqual([

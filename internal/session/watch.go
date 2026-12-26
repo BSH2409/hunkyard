@@ -26,7 +26,7 @@ func (s *Session) RefreshDiffs() {
 	changes := make([]vcs.FileChange, 0, len(s.Files))
 	newFileContents := make(map[string]string)
 	for _, file := range s.Files {
-		if file.Lazy || file.Orphaned {
+		if file.Lazy || file.Orphaned || file.FileType == "binary" {
 			continue
 		}
 		switch file.Status {

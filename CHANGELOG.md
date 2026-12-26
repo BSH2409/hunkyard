@@ -1,5 +1,50 @@
 # Changelog
 
+## Unreleased
+
+### Review page
+
+- A plan, or any other file outside the repository, can be submitted when its review was opened from inside a Git repository. Submit failed with "cannot capture review".
+- Comments, replies and edits you are still writing stay open when the agent finishes a round, on the lines they are about even when those lines moved. Two comments whose lines become one share a form with both texts.
+- A restored draft survives further reloads, and the notice names its file and can take you to it. A draft written before a round can be sent after it.
+- Suggest after typed text puts the block on lines of its own, so it renders as a suggestion.
+- Pin screenshots of a page without a background show the browser's page colour instead of transparency.
+- On phones and touch screens, the review list scrolls to the end of its last file.
+- The chat button hides while you write a comment instead of covering its buttons, and the chat stays below the header when the agent has a question.
+- Since last review counts only the lines it shows, and a file without changes says so.
+- Images and other binary files no longer get line counts after a round or a change of base.
+- Choosing a base that cannot be compared against shows an error.
+- The phone's file picker names the file you scrolled to, and the file tree follows a long jump.
+- A review with no changes left says so, on load as well as after a refresh.
+- In live reviews, Expand all and Collapse all match what the button does, and the button hides when there are no pins.
+- The comment count on the collapsed live panel is no longer cut off.
+- The theme preview shows the buttons and badges the review page uses.
+- The loading spinner is round again on the inbox and theme pages.
+- A pin that cannot be saved says that the draft is kept instead of showing a raw error.
+- The Since last review toggle goes back to All when the full diff is shown instead.
+- On a phone, a wide table in a round diff scrolls without moving the text around it.
+- Merging marked rules in the Yard says when pack or retired rules are the ones left out.
+
+### Command hooks
+
+- `on_finish_approved` and `on_finish_unresolved` hooks run when you submit a review. The choice in the submit dialog decides which one: **Approve**, or **Comment** and **Request changes**. If you already trusted a project that has hooks, they run from now on.
+- The review page does not wait for a hook. The agent is told after it ends.
+- Live and HTML preview reviews ask whether to trust a project's instructions and commands, so they can be submitted in a project that has them. The dialog shows the commands that would run.
+
+### Hunkyard in the terminal
+
+- `hunkyard yard` opens Hunkyard in the terminal on Today: reviews waiting for you, reviews the agent is working on, paused reviews, suggestions to decide and the rules learned in the last 7 days. Enter opens a review in the browser, resumes a paused one, or shows the suggestions or rules. A file named `yard` is now reviewed as `./yard`.
+- The Yard's Inbox tab is now called Suggestions, in the terminal and in the Claude Code pane. `hunkyard preferences yard` still opens on it.
+- The Rules tab can show only the rules learned in the last 7 days: press `t` until the status is `new`.
+- The new Performance tab (`4`) lists the rules worth a look: those you had to say again, those agents ignored, those that cost a lot and rarely help, and rules and packs that were not sent, all with the keys to act on them. A rule's detail shows how many sessions it was sent to in the last 7 days.
+- When the header is short of room, the filters you changed stay and the ones at their default go first, then the title and the tab counts.
+
+### Reviews
+
+- Paused reviews of plans, and reviews stored with `--output`, are listed in the inbox and can be resumed from it.
+- The inbox opens live and preview reviews on their own page.
+- A review that is still starting is no longer listed as not answering.
+
 ## v2.2.7 — 2026-12-23
 
 ### Reviews opened over a network address

@@ -8,7 +8,7 @@ Hunkyard can run **your** shell scripts when a review finishes or is approved - 
 - **Why:** deterministic side effects the agent prompt can't reliably do itself - snapshot commented-on files to a dataset, write an audit log, notify Slack, etc.
 - **How:** `inline:<cmd>` (run via `sh -c`) or `file:<path>` (exec'd directly, shebang respected). Hunkyard pipes a JSON payload to the hook's stdin and sets `HUNKYARD_*` env vars (review path, session key, mode, counts, files-with-comments, …).
 - **Opt-in:** Hunkyard runs zero command hooks by default. You configure them in the `hooks` map of `~/.hunkyard.config.json` / `.hunkyard.config.json` or drop scripts at `.hunkyard/hooks/*.sh`.
-- **Trust:** project-level hooks run arbitrary code and go through the same trust gate as project prompts - Finish is blocked until you trust the project's hook config/files. Global hooks (user-installed) run without the gate.
+- **Trust:** project-level hooks run arbitrary code and go through the same trust gate as project prompts - submitting a review is blocked, in code, live and preview reviews alike, until you trust the project's hook config/files. Global hooks (user-installed) run without the gate.
 - **Timeout:** each hook is capped at 60 seconds (killed and warned on timeout). Network-bound or long-running work should fork-and-detach from the hook.
 - **Failure never blocks finish:** a hook that errors, times out, or exits non-zero is logged as a warning; the review flow proceeds regardless.
 
@@ -18,13 +18,15 @@ Command hooks are **opt-in and not used by default** - Hunkyard runs zero comman
 
 | Hook | Fires when |
 | --- | --- |
-| `on_finish_unresolved` | Finish review with open comments (fallback for all modes) |
+| `on_finish_unresolved` | Submit with **Comment** or **Request changes** (fallback for all modes) |
 | `on_finish_unresolved:files` | Unresolved finish - single-file or plan review |
 | `on_finish_unresolved:diff` | Unresolved finish - branch / PR / range review |
 | `on_finish_unresolved:live` | Unresolved finish - live URL review |
 | `on_finish_unresolved:preview` | Unresolved finish - static HTML preview |
-| `on_finish_approved` | Approve with zero unresolved comments (fallback) |
+| `on_finish_approved` | Submit with **Approve** (fallback) |
 | `on_finish_approved:files` / `:diff` / `:live` / `:preview` | Mode-specific approve hooks |
+
+The choice in the submit dialog decides which hook runs, not the number of open comments: `HUNKYARD_UNRESOLVED_COUNT` can be above zero on an approval and zero on a comment. A chat message that goes to the launching agent submits the review as **Comment**, so it runs `on_finish_unresolved` too. Sending the same submission again after a lost connection does not run the hook twice.
 
 Resolution order for e.g. `on_finish_unresolved` in a PR review:
 
@@ -97,7 +99,9 @@ Config keys use `:` for mode suffixes; filenames use `.` instead.
 
 ## What the hook receives
 
-Hooks run **synchronously** during `POST /api/finish`, **after** the review file has been persisted to disk (so `$HUNKYARD_REVIEW_PATH` is readable). The working directory is the repo root. A hook that times out or exits non-zero is logged as a warning and **never blocks finish** - the agent still gets its prompt.
+Hooks run once the review is saved. The review page does not wait for them. An agent waiting for feedback is told after the hook ends, so the hook sees the files as you reviewed them. The working directory is the repo root. A hook that times out or exits non-zero is logged as a warning and **never blocks the review** - the agent still gets its feedback.
+
+After an approval the daemon stops once the hook has ended and the agent is done, and `cleanup_on_approve` then deletes the review file. A hook that leaves work running in the background should copy what it needs first.
 
 ### Environment variables (snake_case, `HUNKYARD_`-prefixed)
 
@@ -105,7 +109,7 @@ All `HUNKYARD_*` env vars are strings (shell env vars can only carry strings). N
 
 | Variable | Description |
 | --- | --- |
-| `HUNKYARD_REVIEW_PATH` | Path to the review JSON file (`~/.hunkyard/reviews/<key>.json`) |
+| `HUNKYARD_REVIEW_PATH` | Path to the review JSON file (`~/.hunkyard/reviews/<key>/review.json`). A review with no comments may not have one |
 | `HUNKYARD_SESSION_KEY` | Daemon session key |
 | `HUNKYARD_MODE` | `files`, `diff`, `live`, or `preview` |
 | `HUNKYARD_APPROVED` | `true` or `false` |
@@ -148,10 +152,10 @@ Project-level **command hooks run arbitrary code**, so they are gated by the *sa
 
 1. Everything else works normally - browse, comment, reply, Send now.
 2. **Finish / Approve is blocked** until you choose:
-   - **Trust until prompts change** (recommended) - re-prompt if `.hunkyard.config.json`, any `file:` hook path in the config map, or any discovered `.hunkyard/hooks/*.sh` changes. Hunkyard hashes the **full file contents** of every referenced/discovered hook script (same as prompt templates), so editing a `.sh` body invalidates trust even when the filename stays the same.
+   - **Trust until they change** (recommended) - re-prompt if `.hunkyard.config.json`, any `file:` hook path in the config map, or any discovered `.hunkyard/hooks/*.sh` changes. Hunkyard hashes the **full file contents** of every referenced/discovered hook script (same as prompt templates), so editing a `.sh` body invalidates trust even when the filename stays the same.
    - **Always trust this project** - use project prompts + hooks on future changes without re-prompting
    - **Use Hunkyard defaults** - ignore project prompts *and* project hooks for this repo
-3. The trust dialog lists every source file (including `.hunkyard/hooks/*.sh`).
+3. The trust dialog lists every source file (including `.hunkyard/hooks/*.sh`) and shows the commands this review would run. If one changes while the dialog is open, it shows the new version and asks again.
 
 The trust decision is stored in global config under `trusted_project_prompts` (keyed by repo root hash) - the same store already used for prompt trust, extended to cover hooks. **Global** hooks (`~/.hunkyard.config.json` / `~/.hunkyard/hooks/`) are user-installed and run without the trust dialog.
 

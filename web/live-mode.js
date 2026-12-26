@@ -1235,6 +1235,7 @@
     return await shared.runFinishReview({
       dedup: finishInFlight,
       canSubmit: canSubmitLiveReview,
+      checkConsent: function () { return shared.ensureProjectPromptTrust({}); },
       onApproved: function () { setUIState('waiting'); },
       onWaiting: function () { setUIState('waiting'); },
       onError: function (err) {
@@ -2080,7 +2081,6 @@
   state.openPin = state.openPin || null;
   state.pendingByPath = state.pendingByPath || {};
   state.liveFilter = state.liveFilter || 'all';
-  state.liveExpandAll = !!state.liveExpandAll;
   state.userActedThisRound = !!state.userActedThisRound;
 
   // ============================================================
@@ -2692,8 +2692,9 @@
         errEl.hidden = false;
         errEl.textContent = replyThread && err.status === 404
           ? 'That thread is no longer open. Your draft is still here.'
-          : String(err && err.message || err);
+          : 'Could not save the comment. Your draft is kept.';
       }
+      console.error('Error saving comment:', err);
       if (replyThread && err.status === 404) refreshCommentsForRoute(commentStoragePath(replyThread));
     } finally {
       if (parentBtn) parentBtn.disabled = false;

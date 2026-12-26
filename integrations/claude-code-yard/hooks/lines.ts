@@ -3,7 +3,7 @@
 // menu or the open form, and a footer. The same pass records where a click
 // lands (frameOf), so hit-testing reads the geometry the lines were drawn
 // with: a list row is the cursor column, the marker column, then the item.
-// Mirrors internal/yardtui/view.go, inbox_view.go, menu.go and frame.go;
+// Mirrors internal/yardtui/view.go, suggestions_view.go, menu.go and frame.go;
 // the header, footer, keys and help are in chrome.ts.
 
 import type { Click, Frame, Inventory, InventoryPack, InventoryRule, Line, RuleGrades, Span, Suggestion, ViewState } from '../types'
@@ -57,7 +57,7 @@ import {
   wrap,
 } from './text'
 
-// An inbox row is "KIND  scope  subject": the kind column fits DUPLICATE and
+// A suggestion row is "KIND  scope  subject": the kind column fits DUPLICATE and
 // STALE 999d; the scope column a repository name and its "+N" while leaving
 // the subject a third of a 40-column row. A rules row is "status  directive":
 // its scope is the header of the group it is in.
@@ -133,7 +133,7 @@ function scopeCell(scopes: string[], width: number): string {
 }
 
 /** "KIND  scope  subject": the subject is the first rule's directive or the observation's excerpt. */
-function inboxRow(inventory: Inventory, suggestion: Suggestion, width: number): string {
+function suggestionRow(inventory: Inventory, suggestion: Suggestion, width: number): string {
   let kind = KIND_LABELS[suggestion.kind] ?? suggestion.kind.toUpperCase()
   if (suggestion.kind === 'stale_candidate') kind += ` ${suggestion.age_days ?? 0}d`
   let scopes: string[] = []
@@ -238,7 +238,7 @@ function packTable(packs: InventoryPack[]): { heading: string; entries: Entry[] 
   return { heading, entries }
 }
 
-/** The inbox items, the rules the filters show, or the installed packs; each scope's rules start with a header naming it. */
+/** The suggestions, the rules the filters show, or the installed packs; each scope's rules start with a header naming it. */
 function listOf(view: ViewState, inventory: Inventory, columns: number): List {
   if (view.tab === 'packs') {
     const table = packTable(inventory.packs)
@@ -249,13 +249,13 @@ function listOf(view: ViewState, inventory: Inventory, columns: number): List {
       empty: [{ text: ' No packs installed.' }, ...plain(wrap('Install one with: hunkyard preferences pack install SOURCE', columns - 1).map(text => ' ' + text), 'dim')],
     }
   }
-  if (view.tab === 'inbox') {
+  if (view.tab === 'suggestions') {
     const width = scopeWidth(columns)
     return {
-      entries: inventory.suggestions.map((suggestion, index) => ({ text: inboxRow(inventory, suggestion, width), index })),
-      cursor: view.inboxCursor,
+      entries: inventory.suggestions.map((suggestion, index) => ({ text: suggestionRow(inventory, suggestion, width), index })),
+      cursor: view.suggestionCursor,
       ids: rowIds(view, inventory),
-      empty: [{ text: ' Inbox clear.' }, { text: ' 2 browses the rules.', tone: 'dim' }],
+      empty: [{ text: ' No suggestions.' }, { text: ' 2 browses the rules.', tone: 'dim' }],
     }
   }
   const visible = visibleRules(inventory, view)
@@ -427,7 +427,7 @@ function packDetail(pack: InventoryPack, width: number): Drawn[] {
   return [...plain(wrap(packTitle(pack), width)), { text: '' }, ...fields.flatMap(([label, value]) => labelled(label, value, width))]
 }
 
-/** The selected rule's, pack's or inbox item's detail. */
+/** The selected rule's, pack's or suggestion's detail. */
 function detailLines(view: ViewState, inventory: Inventory, width: number): Drawn[] {
   if (view.tab === 'rules') {
     const rule = selectedRule(inventory, view)

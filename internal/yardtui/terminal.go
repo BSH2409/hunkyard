@@ -9,9 +9,11 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"golang.org/x/term"
 
@@ -26,8 +28,8 @@ const (
 	enableMouse  = "\033[?1000h\033[?1006h"
 	disableMouse = "\033[?1006l\033[?1000l"
 
-	usageLine       = "Usage: hunkyard preferences yard [--root PATH] [--no-mouse]"
-	notTerminalLine = "hunkyard preferences yard needs an interactive terminal; use: hunkyard preferences list --json"
+	usageLine       = "Usage: hunkyard %s [--root PATH] [--no-mouse]\n"
+	notTerminalLine = "hunkyard %s needs an interactive terminal; use: hunkyard %s\n"
 )
 
 // fallbackWidth and fallbackHeight are used when the terminal size is unavailable.
@@ -36,20 +38,43 @@ const (
 	fallbackHeight = 24
 )
 
-// Run is `hunkyard preferences yard [--root PATH] [--no-mouse]`. Exit codes:
-// 0 quit, 2 not a terminal or unsupported, 3 store error.
-func Run(args []string, in, out *os.File, errOut io.Writer) int {
+// Command is the command that opened the Yard, as typed after hunkyard.
+type Command string
+
+const (
+	HomeCommand        Command = "yard"             // opens on Today
+	PreferencesCommand Command = "preferences yard" // opens on Suggestions
+)
+
+func (c Command) opensOn() tab {
+	if c == HomeCommand {
+		return tabToday
+	}
+	return tabSuggestions
+}
+
+// jsonCommand prints without a terminal what the command opens on.
+func (c Command) jsonCommand() string {
+	if c == HomeCommand {
+		return "inbox --json"
+	}
+	return "preferences list --json"
+}
+
+// Run is `hunkyard COMMAND [--root PATH] [--no-mouse]`. Exit codes: 0 quit,
+// 2 not a terminal or unsupported, 3 store error.
+func Run(command Command, args []string, reviews Reviews, in, out *os.File, errOut io.Writer) int {
 	parser := flag.NewFlagSet("yard", flag.ContinueOnError)
 	parser.SetOutput(io.Discard)
 	root := parser.String("root", "", "Canonical preference root")
 	parser.Bool("json", false, "Ignored; the Yard has no JSON output")
 	noMouse := parser.Bool("no-mouse", false, "Leave mouse reporting off, so the terminal selects text")
 	if parser.Parse(args) != nil || parser.NArg() != 0 {
-		fmt.Fprintln(errOut, usageLine)
+		fmt.Fprintf(errOut, usageLine, command)
 		return 2
 	}
 	if !preferences.SupportedPlatform || !term.IsTerminal(int(in.Fd())) || !term.IsTerminal(int(out.Fd())) {
-		fmt.Fprintln(errOut, notTerminalLine)
+		fmt.Fprintf(errOut, notTerminalLine, command, command.jsonCommand())
 		return 2
 	}
 	if err := preferences.UpgradeStoreWithNotice(*root, errOut); err != nil {
@@ -73,7 +98,7 @@ func Run(args []string, in, out *os.File, errOut io.Writer) int {
 		}
 	}
 	curator := &advisingStore{Store: store, installed: installed, save: config.SavePreferencesAdviser, advise: store.Advise, polish: store.Polish, adviser: adviser, problem: problem, setting: global.PreferencesAdviser, maintenance: global.PreferencesMaintenance}
-	if err := runInTerminal(curator, in, out, colorEnabled(os.LookupEnv), !*noMouse, curator.loginCommand); err != nil {
+	if err := runInTerminal(curator, reviews, command.opensOn(), in, out, colorEnabled(os.LookupEnv), !*noMouse, curator.loginCommand); err != nil {
 		fmt.Fprintln(errOut, err)
 		return 3
 	}
@@ -99,7 +124,7 @@ func screenModes(mouse bool) (enter, leave string) {
 // runInTerminal holds raw mode and the signal handlers for the life of
 // loop. login, when not nil, gives the current adviser CLI's login, or nil
 // without one, which the Yard runs in this terminal on request.
-func runInTerminal(c Curator, in, out *os.File, color, mouse bool, login func() *exec.Cmd) error {
+func runInTerminal(c Curator, reviews Reviews, start tab, in, out *os.File, color, mouse bool, login func() *exec.Cmd) error {
 	state, err := term.MakeRaw(int(in.Fd()))
 	if err != nil {
 		return fmt.Errorf("entering raw mode: %w", err)
@@ -174,10 +199,10 @@ func runInTerminal(c Curator, in, out *os.File, color, mouse bool, login func() 
 		}
 		return width, height
 	}
-	return loop(c, keys, resized, stop, size, out, color, mouse, logIn)
+	return loop(c, reviews, start, keys, resized, stop, size, out, color, mouse, logIn)
 }
 
-// loop draws the model, in colour when color is on, and applies keys and
+// loop draws the model, opened on start and in colour when color is on, and applies keys and
 // mouse events until quit, a closed keys channel or stop. It owns the
 // alternate screen and, when mouse is on, mouse reporting: every return, a
 // recovered panic included, turns reporting off and leaves the screen. It
@@ -185,24 +210,25 @@ func runInTerminal(c Curator, in, out *os.File, color, mouse bool, login func() 
 // one-second ticker; leaving cancels a call still running. Between two
 // items of a batch it takes a key already waiting (esc stops the batch) and
 // otherwise runs the next item, drawing each frame in between.
-func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struct{}, size func() (width, height int), out io.Writer, color, mouse bool, logIn func() error) (err error) {
+func loop(c Curator, reviews Reviews, start tab, keys <-chan Key, resized <-chan struct{}, stop <-chan struct{}, size func() (width, height int), out io.Writer, color, mouse bool, logIn func() error) (err error) {
 	enter, leave := screenModes(mouse)
 	_, _ = io.WriteString(out, enter)
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			err = fmt.Errorf("preference yard failed: %v", recovered)
+			err = fmt.Errorf("the Yard failed: %v", recovered)
 		}
 		_, _ = io.WriteString(out, leave)
 	}()
 
-	s := &session{c: c, logIn: logIn}
+	s := &session{c: c, logIn: logIn, reviews: newReviewCalls(reviews)}
 	defer func() { s.call.abandon() }()
+	defer s.reviews.close()
 
 	if s.inventory, err = c.Inventory(""); err != nil {
 		return err
 	}
 	s.model = NewModel(s.inventory)
-	s.model.color = color
+	s.model.color, s.model.tab, s.model.now = color, start, time.Now()
 	if color {
 		s.model.tints = tintsFor(os.LookupEnv)
 	}
@@ -215,12 +241,18 @@ func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struc
 	s.model.polishAdviserLabel, _ = c.PolishAdviserLabel()
 	s.model.autoPolishTip = c.AutoPolishTip()
 	s.readSchedule()
+	s.listOnToday()
+	var shown []string
 	for {
 		// A click hits the frame it was made on: the one drawn at this size.
 		width, height := size()
-		if err := writeFrame(out, s.model.View(width, height)); err != nil {
-			return err
+		lines := s.model.View(width, height)
+		if !s.refreshed || !slices.Equal(lines, shown) {
+			if err := writeFrame(out, lines); err != nil {
+				return err
+			}
 		}
+		shown, s.refreshed = lines, false
 		var effect *Effect
 		var done bool
 		if keys, effect, done = s.next(keys, resized, stop, width, height); done {
@@ -234,7 +266,7 @@ func loop(c Curator, keys <-chan Key, resized <-chan struct{}, stop <-chan struc
 }
 
 // next waits for what the loop does next: a key, a click or the wheel, a
-// resize, or the model call's progress or result; between two items of a
+// resize, the reviews, or the model call's progress or result; between two items of a
 // batch it does not wait. done is true on stop and once the keys close.
 func (s *session) next(keys <-chan Key, resized, stop <-chan struct{}, width, height int) (_ <-chan Key, effect *Effect, done bool) {
 	switch {
@@ -245,7 +277,7 @@ func (s *session) next(keys <-chan Key, resized, stop <-chan struct{}, width, he
 	case s.held != nil:
 		key := *s.held
 		s.held = nil
-		s.model, effect = keyed(s.model, key, width, height)
+		effect = s.pressed(key, width, height)
 		return keys, effect, false
 	}
 	select {
@@ -258,11 +290,17 @@ func (s *session) next(keys <-chan Key, resized, stop <-chan struct{}, width, he
 		s.model, effect = s.model.Elapsed(s.call.seconds())
 	case result := <-s.call.done():
 		effect = s.finished(result)
+	case apply := <-s.reviews.finished:
+		s.refreshed = true
+		apply(s)
+	case <-s.reviews.due.C:
+		s.refreshed = true
+		s.listOnToday()
 	case key, ok := <-keys:
 		if !ok {
 			return keys, nil, true
 		}
-		s.model, effect = keyed(s.model, s.mergedWheel(key, keys), width, height)
+		effect = s.pressed(s.mergedWheel(key, keys), width, height)
 	}
 	return keys, effect, false
 }
@@ -312,6 +350,16 @@ func (s *session) betweenItems(keys <-chan Key, stop <-chan struct{}, width, hei
 	return keys, effect, false
 }
 
+// pressed applies key and lists the reviews when it opens Today.
+func (s *session) pressed(key Key, width, height int) (effect *Effect) {
+	before := s.model.tab
+	s.model, effect = keyed(s.model, key, width, height)
+	if before != tabToday {
+		s.listOnToday()
+	}
+	return effect
+}
+
 // keyed applies a key, a click or the wheel, at the size of the frame it
 // was made on.
 func keyed(model Model, key Key, width, height int) (Model, *Effect) {
@@ -331,6 +379,10 @@ type session struct {
 	model     Model
 	inventory preferences.Inventory
 	call      *adviceCall
+	reviews   *reviewCalls
+	// refreshed is true when only the reviews woke the loop. A frame that
+	// did not change is then not drawn, as drawing clears selected text.
+	refreshed bool
 	logIn     func() error // runs the adviser CLI's login in this terminal; nil when it cannot
 	held      *Key         // read while merging wheel notches; handled before the next read
 }
@@ -360,6 +412,9 @@ func (s *session) apply(effect *Effect, draw func()) (quit bool) {
 				err = s.logIn()
 			}
 			s.model, effect = s.model.LoggedIn(err)
+		case effectOpenReview:
+			s.reviews.open(effect.Review)
+			effect = nil
 		case effectChooseAdviser:
 			err := s.c.SwitchAdviser(effect.AdviserFor, effect.Adviser)
 			resolve, polish, _ := s.c.AdviserSetup()
@@ -407,6 +462,10 @@ func (s *session) executed(effect Effect) *Effect {
 		s.inventory = reloaded
 	}
 	s.readSchedule()
+	if effect.Kind == effectReload {
+		s.reviews.list()
+	}
+	s.model.now = time.Now()
 	var next *Effect
 	s.model, next = s.model.Loaded(s.inventory, status, err)
 	return next

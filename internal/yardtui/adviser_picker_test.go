@@ -339,7 +339,7 @@ func TestViewAdviserPicker(t *testing.T) {
 }
 
 // The browse footer offers M on its global side on both tabs, and shows
-// it on the inbox's at 120 columns on a duplicate, where a conflict's longer
+// it on Suggestions at 120 columns on a duplicate, where a conflict's longer
 // keys leave it no room.
 func TestFooterOffersTheModelKey(t *testing.T) {
 	for _, tab := range []string{"1", "2"} {

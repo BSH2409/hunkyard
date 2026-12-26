@@ -25,17 +25,18 @@ type commandDescriptor struct {
 // commandRegistry is the single source of truth for command dispatch, help,
 // ordering, and public visibility.
 var commandRegistry = []commandDescriptor{
+	{name: "yard", handler: func(args []string) { runYard(yardtui.HomeCommand, args) }, help: yardUsage},
 	{name: "preferences", handler: func(args []string) {
 		if len(args) > 0 && args[0] == "yard" {
-			clicmd.ExitCode(yardtui.Run(args[1:], os.Stdin, os.Stdout, os.Stderr))
+			runYard(yardtui.PreferencesCommand, args[1:])
 		}
 		clicmd.ExitCode(preferences.Run(args, os.Stdin, os.Stdout, os.Stderr))
 	}, bareHelp: true, help: `Usage: hunkyard preferences <command> [options]
 
 Browse and inspect
   yard [--no-mouse] [--root DIR]
-                        Open the terminal Yard.
-                        A auto resolves an inbox item with the claude or codex CLI.
+                        Open the terminal Yard on the suggestions.
+                        A auto resolves a suggestion with the claude or codex CLI.
                         P polishes the rules of a scope.
   list                  List rules and pending observations.
   search | select       Find rules or select a persona.
@@ -319,6 +320,8 @@ func printCommandHelp(command commandDescriptor) {
 
 func printHelp() {
 	fmt.Fprintf(os.Stderr, `hunkyard — local browser diff review for Codex and Claude CLI
+
+  hunkyard yard                       See what is waiting for you, in the terminal
 
 Review:
   hunkyard                            Review working changes in the current repository

@@ -33,8 +33,8 @@ export const EMPTY_INVENTORY: Inventory = {
 
 export function initialView(): ViewState {
   return {
-    tab: 'inbox',
-    inboxCursor: 0,
+    tab: 'suggestions',
+    suggestionCursor: 0,
     ruleCursor: 0,
     packCursor: 0,
     member: 0,
@@ -46,7 +46,7 @@ export function initialView(): ViewState {
     search: '',
     complianceFilter: 'all',
     byUseful: false,
-    marks: { inbox: [], rules: [], packs: [] },
+    marks: { suggestions: [], rules: [], packs: [] },
     range: null,
     batch: null,
     mode: 'browse',
@@ -101,11 +101,11 @@ export function parseInventory(stdout: string): Inventory | null {
  * batch under way, stay.
  */
 export function reconcile(view: ViewState, inventory: Inventory): ViewState {
-  const inboxCursor = clamped(view.inboxCursor, inventory.suggestions.length)
-  const members = inventory.suggestions[inboxCursor]?.rule_ids.length ?? 0
+  const suggestionCursor = clamped(view.suggestionCursor, inventory.suggestions.length)
+  const members = inventory.suggestions[suggestionCursor]?.rule_ids.length ?? 0
   const fitted = {
     ...prunedMarks(view, inventory),
-    inboxCursor,
+    suggestionCursor,
     ruleCursor: clamped(view.ruleCursor, visibleRules(inventory, view).length),
     packCursor: clamped(view.packCursor, inventory.packs.length),
     member: clamped(view.member, members),

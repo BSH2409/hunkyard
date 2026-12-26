@@ -64,7 +64,7 @@ func (m Model) batchRunning() bool { return m.batch.phase == batchRunning }
 // batchActions is the actions that work on the current tab's marks.
 func (m Model) batchActions() []action {
 	contexts := []string{onRule}
-	if m.tab == tabInbox {
+	if m.tab == tabSuggestions {
 		contexts = append(slices.Collect(maps.Keys(kindLabels)), onSuggestion)
 	}
 	return slices.DeleteFunc(actionsIn(contexts), func(a action) bool { return a.batch == nil })
@@ -283,7 +283,7 @@ func separateBatch(m Model, keys []string) (Model, *Effect) {
 }
 
 // resolveMarked is A on marks: the run-all auto resolve, over the marked
-// items in inbox order, stale candidates included.
+// items in list order, stale candidates included.
 func resolveMarked(m Model, keys []string) (Model, *Effect) {
 	if m.adviserProblem != "" {
 		m.message = m.adviserProblem
@@ -296,5 +296,9 @@ func resolveMarked(m Model, keys []string) (Model, *Effect) {
 // mergeMarked is m on marked rules: the merge form over the marked rules it
 // can merge.
 func mergeMarked(m Model, ids []string) (Model, *Effect) {
+	if marked := len(m.marks()); len(ids) == 1 && marked > 1 {
+		m.message = fmt.Sprintf(mergeFitsOneMarked, marked)
+		return m, nil
+	}
 	return m.startMarkedMerge(ids), nil
 }

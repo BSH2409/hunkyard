@@ -30,23 +30,23 @@ const middle = (region: Region) => Math.floor((region.from + region.to - 1) / 2)
 
 const cut = (text: string, region: Region) => [...text].slice(region.from, region.to).join('')
 
-const cursorOf = (view: ViewState) => (view.tab === 'inbox' ? view.inboxCursor : view.ruleCursor)
+const cursorOf = (view: ViewState) => (view.tab === 'suggestions' ? view.suggestionCursor : view.ruleCursor)
 
 const visibleIds = (view: ViewState, inventory: Inventory) =>
-  view.tab === 'inbox' ? inventory.suggestions.map(suggestion => suggestion.key) : visibleRules(inventory, view).map(rule => rule.id)
+  view.tab === 'suggestions' ? inventory.suggestions.map(suggestion => suggestion.key) : visibleRules(inventory, view).map(rule => rule.id)
 
 /** What the text a region covers must show for the click it claims. */
 function claims(view: ViewState, inventory: Inventory, region: Region): string {
   const { click } = region
   switch (click.kind) {
     case 'key':
-      return { '1': 'Inbox', '2': 'Rules', '3': 'Packs', y: 'Yes', n: 'No', t: 'status ', o: 'scope ', f: 'surface ', b: 'pack ', L: 'layer ', '/': '"' }[click.key] ?? `key ${click.key}`
+      return { '1': 'Suggestions', '2': 'Rules', '3': 'Packs', y: 'Yes', n: 'No', t: 'status ', o: 'scope ', f: 'surface ', b: 'pack ', L: 'layer ', '/': '"' }[click.key] ?? `key ${click.key}`
     case 'header':
       return '── '
     case 'row':
       // A row is a click on the cursor column and on the item, which names it.
       if (region.from === 0) return ''
-      return view.tab === 'inbox' ? ['CONFLICT', 'DUPLICATE', 'PENDING', 'STALE'][click.index]! : visibleRules(inventory, view)[click.index]!.status
+      return view.tab === 'suggestions' ? ['CONFLICT', 'DUPLICATE', 'PENDING', 'STALE'][click.index]! : visibleRules(inventory, view)[click.index]!.status
     case 'mark':
       return ''
     case 'member':
@@ -161,7 +161,7 @@ describe('regions', () => {
   test('the tabs, a conflict member and the answers by their clicks', () => {
     const inventory = fixture()
     const frame = frameOf(initialConflict(inventory), inventory, 48, 30)
-    expect(frame.regions.filter(region => region.click.kind === 'key').map(region => cut(frame.lines[region.row]!.text, region))).toEqual(['[Inbox 4]', ' Rules 9 ', ' Packs 0'])
+    expect(frame.regions.filter(region => region.click.kind === 'key').map(region => cut(frame.lines[region.row]!.text, region))).toEqual(['[Suggestions 4]', ' Rules 9 ', ' Packs 0'])
     const second = frame.regions.filter(region => region.click.kind === 'member' && region.click.index === 1)
     expect(second.map(region => frame.lines[region.row]!.text.trim())).toEqual(['Directive of r-conf2', 'global · conflicted · seen 1× in 1 session'])
     const chooser = frameOf(press(inventory, keys('2 x')).view, inventory, 48, 30)
@@ -183,7 +183,7 @@ describe('clicks', () => {
     let view = press(inventory, []).view
     const row = rowAt(view, inventory, 2)
     view = clicked(view, inventory, 10, row.row, 48, 30).view
-    expect(view.inboxCursor).toBe(2)
+    expect(view.suggestionCursor).toBe(2)
     expect(view.mode).toBe('browse')
     view = clicked(view, inventory, 10, row.row, 48, 30).view
     expect(view.mode).toBe('menu')
@@ -195,7 +195,7 @@ describe('clicks', () => {
     const view = press(inventory, keys('enter')).view
     const after = clicked(view, inventory, 10, rowAt(view, inventory, 1).row, 48, 30).view
     expect(after.mode).toBe('browse')
-    expect(after.inboxCursor).toBe(1)
+    expect(after.suggestionCursor).toBe(1)
   })
 
   test('a click on a menu row runs it', () => {
@@ -267,11 +267,11 @@ describe('the wheel', () => {
     })
   }
 
-  test('the wheel moves the inbox selection and resets the member', () => {
+  test('the wheel moves the suggestions selection and resets the member', () => {
     const inventory = fixture()
     const view = press(inventory, keys('tab')).view
     const after = scrolled(view, inventory, 5, listRow(view, inventory).row, 1, 48, 30).view
-    expect(after.inboxCursor).toBe(3)
+    expect(after.suggestionCursor).toBe(3)
     expect(after.member).toBe(0)
   })
 

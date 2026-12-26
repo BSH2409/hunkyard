@@ -32,7 +32,7 @@ test('applyProjectPromptTrustUI keeps finish button enabled so trust dialog can 
   const btn = { disabled: false, textContent: 'Approve', title: '' };
   shared.applyProjectPromptTrustUI({ project_prompts_untrusted: true }, btn);
   assert.equal(btn.disabled, false);
-  assert.equal(btn.title, 'Review project prompts before finishing');
+  assert.equal(btn.title, 'Review the project\'s instructions and commands before finishing');
   shared.applyProjectPromptTrustUI({ project_prompts_untrusted: false }, btn);
   assert.equal(btn.disabled, false);
   assert.equal(btn.title, '');
@@ -48,7 +48,7 @@ test('applyProjectPromptTrustUI keeps waiting button disabled when prompts becom
   const btn = { disabled: true, textContent: 'Waiting…', title: '' };
   shared.applyProjectPromptTrustUI({ project_prompts_untrusted: true }, btn);
   assert.equal(btn.disabled, true);
-  assert.equal(btn.title, 'Review project prompts before finishing');
+  assert.equal(btn.title, 'Review the project\'s instructions and commands before finishing');
 });
 
 test('getCookie reads document.cookie and URL-decodes the value', () => {

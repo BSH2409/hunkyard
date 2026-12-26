@@ -95,6 +95,7 @@
         },
         setCollapseOverride: function (id, val) {
           state.liveCollapseOverrides.set(id, val);
+          updateExpandAllButton();
           if (!val) markRepliesRead(findThread(id));
         },
         iconChevron: '<svg viewBox="0 0 16 16" fill="currentColor" width="16" height="16"><path d="M12.78 5.22a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L3.22 6.28a.75.75 0 0 1 1.06-1.06L8 8.94l3.72-3.72a.75.75 0 0 1 1.06 0Z"/></svg>',
@@ -142,6 +143,7 @@
       empty.textContent = msg;
       els.panelBody.appendChild(empty);
       _emptyEl = empty;
+      updateExpandAllButton();
     }
 
     // Stable signature of every comment field that affects rendering. Two
@@ -523,22 +525,31 @@
       if (els.panelBody.scrollTop !== savedScroll) {
         els.panelBody.scrollTop = savedScroll;
       }
-      if (state.liveExpandAll) applyExpandAllToRenderedCards(true);
+      updateExpandAllButton();
     }
 
-    function applyExpandAllToRenderedCards(expand) {
-      if (!els.panelBody) return;
-      var cards = els.panelBody.querySelectorAll('.comment-card');
-      cards.forEach(function (card) {
-        // Mirror buildCommentCard's collapse model: it persists per-id via
-        // liveCollapseOverrides. Toggle the override AND any rendered
-        // collapsed class so the visible state matches immediately.
-        var id = card.dataset && card.dataset.id;
-        if (id) state.liveCollapseOverrides.set(id, !expand);
-        card.classList.toggle('collapsed', !expand);
-        var body = card.querySelector('.comment-card-body, .hunkyard-comment-card-body');
-        if (body) body.style.display = expand ? '' : 'none';
+    function isAnyCardExpanded() {
+      return !!els.panelBody && !!els.panelBody.querySelector('.comment-card:not(.collapsed)');
+    }
+
+    function updateExpandAllButton() {
+      var button = document.getElementById('commentsPanelExpandAll');
+      if (!button || !els.panelBody) return;
+      var label = isAnyCardExpanded() ? 'Collapse all' : 'Expand all';
+      button.hidden = !els.panelBody.querySelector('.comment-card');
+      button.textContent = label;
+      button.title = label;
+      button.setAttribute('aria-pressed', String(isAnyCardExpanded()));
+    }
+
+    // Unlike opening one thread, this does not mark its replies read.
+    function toggleAllCards() {
+      var collapse = isAnyCardExpanded();
+      els.panelBody.querySelectorAll('.comment-card').forEach(function (card) {
+        state.liveCollapseOverrides.set(card.dataset.commentId, collapse);
+        window.hunkyard.commentCard.setCollapsed(card, collapse);
       });
+      updateExpandAllButton();
     }
 
     function applyCommentsPanelOpen(open) {
@@ -682,17 +693,7 @@
 
       var expandBtn = document.getElementById('commentsPanelExpandAll');
       if (expandBtn) {
-        expandBtn.addEventListener('click', function () {
-          state.liveExpandAll = !state.liveExpandAll;
-          applyExpandAllToRenderedCards(state.liveExpandAll);
-          // Mirror app.js#updateExpandAllLabel — the visible label flips to
-          // "Collapse all" when any card is expanded, in addition to the
-          // aria-pressed state. Without this the button reads "Expand all"
-          // even after the user has expanded everything.
-          expandBtn.textContent = state.liveExpandAll ? 'Collapse all' : 'Expand all';
-          expandBtn.setAttribute('aria-pressed', state.liveExpandAll ? 'true' : 'false');
-          expandBtn.title = state.liveExpandAll ? 'Collapse all' : 'Expand all';
-        });
+        expandBtn.addEventListener('click', toggleAllCards);
       }
     }
 

@@ -115,18 +115,20 @@ export function escapeButtonOf(view: ViewState): YardProps['escapeButton'] {
  * its key.
  */
 export function header(view: ViewState, inventory: Inventory, columns: number): Drawn {
-  const title = ' Yard  '
   const tab = (name: string, count: number, isActive: boolean) => (isActive ? `[${name} ${count}]` : ` ${name} ${count} `)
-  const inbox = tab('Inbox', inventory.suggestions.length, view.tab === 'inbox')
+  const suggestions = tab('Suggestions', inventory.suggestions.length, view.tab === 'suggestions')
   const rules = tab('Rules', inventory.rules.filter(isLive).length, view.tab === 'rules')
   const packs = tab('Packs', inventory.packs.length, view.tab === 'packs')
-  const tabs = `${title}${inbox} ${rules} ${packs}`
-  const inboxAt = widthOf(title)
-  const rulesAt = inboxAt + widthOf(inbox) + 1
+  const labels = `${suggestions} ${rules} ${packs}`
+  // The title gives way when the tabs need its room.
+  const title = widthOf(' Yard  ') + widthOf(labels.trimEnd()) > columns ? '' : ' Yard  '
+  const tabs = title + labels
+  const suggestionsAt = widthOf(title)
+  const rulesAt = suggestionsAt + widthOf(suggestions) + 1
   const packsAt = rulesAt + widthOf(rules) + 1
   const isClickable = view.form === null && view.mode !== 'help'
   const clicks = [
-    { from: inboxAt, to: inboxAt + widthOf(inbox), click: { kind: 'key', key: '1' } as Click },
+    { from: suggestionsAt, to: suggestionsAt + widthOf(suggestions), click: { kind: 'key', key: '1' } as Click },
     { from: rulesAt, to: rulesAt + widthOf(rules), click: { kind: 'key', key: '2' } as Click },
     { from: packsAt, to: packsAt + widthOf(packs), click: { kind: 'key', key: '3' } as Click },
   ]
@@ -144,8 +146,8 @@ export function header(view: ViewState, inventory: Inventory, columns: number): 
  * The Rules filters in room characters, as `3 of 9 · status live · scope all
  * · surface all · "text"`: the count only when they narrow the list, the
  * pack, layer and search only when set, each filter a click on its key.
- * Short of room it drops whole parts: the count, then surface, layer, pack,
- * status, scope and the search. Mirrors filterSummary in internal/yardtui/view.go; a pane line has
+ * Short of room it drops whole parts: the count, then the filters at their
+ * default, then surface, layer, pack, status, scope and the search. Mirrors filterSummary in internal/yardtui/view.go; a pane line has
  * one tone, so a filter off its default is not set apart.
  */
 function filterSummary(view: ViewState, inventory: Inventory, room: number): Drawn & { clicks: Omit<Region, 'row'>[] } {
@@ -163,9 +165,12 @@ function filterSummary(view: ViewState, inventory: Inventory, room: number): Dra
     { text: view.complianceFilter === 'all' ? '' : `compliance ${view.complianceFilter}`, key: 'C' },
     { text: view.byUseful ? 'sort useful' : '', key: 'U' },
   ]
+  const isSet = [false, view.statusFilter !== 'live', view.scopeFilter !== '', view.surfaceFilter !== '', view.search !== '', view.packFilter !== '', view.layerFilter !== '', view.complianceFilter !== 'all', view.byUseful]
+  const isAtDefault = (part: number) => !isSet[part]
+  const dropOrder = [0, 3, 8, 6, 5, 7, 1, 2, 4]
   const joined = () => parts.filter(part => part.text !== '')
   const widthOfJoined = () => widthOf(joined().map(part => part.text).join(FILTER_GAP))
-  for (const drop of [0, 3, 8, 6, 5, 7, 1, 2, 4]) {
+  for (const drop of [...dropOrder.filter(isAtDefault), ...dropOrder.filter(part => !isAtDefault(part))]) {
     if (widthOfJoined() <= room) break
     parts[drop]!.text = ''
   }

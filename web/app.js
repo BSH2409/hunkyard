@@ -448,6 +448,9 @@
   if (sourceFile && form.contentID === undefined) {
     form.contentID = sourceFile.fileHash;
     form.viewID = sourceFile.viewID;
+    if (form.startLine && form.side !== 'old') {
+      form.linesAround = draftMod.linesAround(sourceFile.content, form.startLine, form.endLine);
+    }
   }
     form.formKey = formKey(form);
     const idx = activeForms.findIndex(function(f) { return f.formKey === form.formKey; });
@@ -562,10 +565,14 @@
   }
 
   async function loadAllFileData(fileInfos, scope, signal) {
+    draftMod.setScope(session.session_key);
+    // A draft needs its file's text to find the lines it is about.
+    const drafted = new Set(activeForms.map(function(form) { return form.filePath; })
+      .concat(draftMod.storedDrafts().map(function(draft) { return draft.data.filePath; })));
     const eagerLoads = [];
     const lazyFiles = [];
     fileInfos.forEach(function(fi, i) {
-      if (loadsEagerly(fi, i)) {
+      if (loadsEagerly(fi, i) || drafted.has(fi.path)) {
         eagerLoads.push(loadSingleFile(fi, scope, signal).catch(function() {
           return signal?.aborted ? null : unloadedReviewFile(fi, true);
         }));
@@ -650,6 +657,10 @@
     return query;
   }
 
+  function countLines(hunks, type) {
+    return (hunks || []).flatMap(function(hunk) { return hunk.Lines || []; }).filter(function(line) { return line.Type === type; }).length;
+  }
+
   // Load a single file's content and diff from the API. Comments are not
   // loaded here: they come from the bulk /api/files/comments request
   // (loadAllFileData), and a lazy file keeps the list it already has, so a
@@ -700,11 +711,13 @@
       ? diffRes.content
       : (fileRes.content || '');
 
+    const isSincePublished = diffRes.since === 'published';
     const f = {
       path: fi.path,
       oldPath: fi.old_path || '',
       status: fi.status,
       fileType: fi.file_type,
+      isSincePublished: isSincePublished,
       content: content,
       previousContent: diffRes.previous_content || '',
       diffHunks: diffRes.hunks || [],
@@ -713,8 +726,8 @@
       tocItems: [],
       collapsed: startsCollapsed(fi),
       viewMode: initialViewMode(fi.file_type, fi.path),
-      additions: fi.additions || 0,
-      deletions: fi.deletions || 0,
+      additions: isSincePublished ? countLines(diffRes.hunks, 'add') : fi.additions || 0,
+      deletions: isSincePublished ? countLines(diffRes.hunks, 'del') : fi.deletions || 0,
       lazy: false,
       orphaned: false,
       generated: !!fi.generated,
@@ -1179,7 +1192,7 @@
     buildToc();
     updateCommentCount();
     updateViewedCount();
-    restoreDrafts();
+    announceRestoredDrafts(restoreDrafts());
     applyHideResolved();
     scrollToHashHeading();
   }
@@ -1607,6 +1620,7 @@
     if (treePin && treePin.path !== filePath) treePin = null;
     if (filePath === activeTreePath) return;
     activeTreePath = filePath;
+    if (getFileByPath(filePath)) document.getElementById('mobileFilePicker').value = filePath;
     const allRows = document.querySelectorAll('.tree-file, .tree-conversation-row');
     for (let i = 0; i < allRows.length; i++) {
       const isActive = allRows[i].dataset.treePath === filePath;
@@ -1747,6 +1761,7 @@
     if (file.fileType === 'binary') return 'Binary file changed. Its bytes and Git metadata are preserved in the review snapshot.';
     const noHunks = !file.diffHunks || file.diffHunks.length === 0;
     if (file.viewMode === 'document' || file.viewMode === 'rendered-diff' || file.viewMode === 'rendered' || !noHunks) return null;
+    if (file.isSincePublished) return 'No changes since your last review.';
     if (file.status === 'deleted') return 'This file was deleted.';
     if (file.status === 'renamed') return 'File renamed without changes.';
     if (file.status === 'added' || file.status === 'untracked') return file.content ? null : 'Empty file.';
@@ -1996,6 +2011,33 @@
     return el;
   }
 
+  // Pierre places files by an assumed header height. Narrow and touch layouts
+  // have taller headers, and an estimate that is short puts the end of the
+  // last file out of reach. The tallest open header at the current width counts.
+  const PIERRE_ONE_ROW_HEADER = 41;
+  let pierreHeaderHeight = PIERRE_ONE_ROW_HEADER;
+  let pierreHeaderWidth = 0;
+  let pierreTallestHeader = PIERRE_ONE_ROW_HEADER;
+  const pierreHeaderObserver = new ResizeObserver(function(entries) {
+    entries.forEach(function(entry) {
+      const header = entry.target;
+      if (!header.offsetHeight || header.classList.contains('collapsed')) return;
+      if (header.offsetWidth !== pierreHeaderWidth) pierreTallestHeader = PIERRE_ONE_ROW_HEADER;
+      pierreHeaderWidth = header.offsetWidth;
+      pierreTallestHeader = Math.max(pierreTallestHeader, header.offsetHeight);
+    });
+    if (pierreTallestHeader === pierreHeaderHeight) return;
+    pierreHeaderHeight = pierreTallestHeader;
+    requestAnimationFrame(function() { if (pierreView) pierreView.setRenderOptions({ itemMetrics: pierreItemMetrics() }); });
+  });
+
+  function pierreItemMetrics() {
+    // paddingBottom: the file border (style.css) adds 1px below an open
+    // file's body; Pierre's estimate must include it or scroll positions
+    // drift 1px per open file. The top border replaces the header's own.
+    return { lineHeight: 20, diffHeaderHeight: pierreHeaderHeight, paddingTop: 0, paddingBottom: 1 };
+  }
+
   function buildPierreFileHeader(filePath) {
     const file = getFileByPath(filePath);
     if (!file) return null;
@@ -2003,6 +2045,7 @@
     header.className = 'file-header hunkyard-review-file-header pierre-file-header' + (file.collapsed ? ' collapsed' : '');
     header.dataset.filePath = filePath;
     populateFileHeader(file, header);
+    pierreHeaderObserver.observe(header);
     // Pierre rebuilds the header on collapse; retain keyboard focus.
     const chevron = header.querySelector('.file-header-chevron');
     chevron.setAttribute('aria-expanded', String(!file.collapsed));
@@ -2140,10 +2183,7 @@
       themeType: window.hunkyard.pierreAdapter.themeTypeFor(getSetting('theme', 'system')),
       ...display,
       layout: pierreListLayout(),
-      // paddingBottom: the file border (style.css) adds 1px below an open
-      // file's body; Pierre's estimate must include it or scroll positions
-      // drift 1px per open file. The top border replaces the header's own.
-      itemMetrics: { lineHeight: 20, diffHeaderHeight: 41, paddingTop: 0, paddingBottom: 1 },
+      itemMetrics: pierreItemMetrics(),
       annotations: pierreAnnotationsFor,
       prepareHunks: prepareDiffHunksForDisplay,
       isDocumentView: function(file) { return pierreIsDocumentView(file) || !!pierrePlaceholderText(file); },
@@ -2597,6 +2637,7 @@
   function renderDecisions() {
     const dock = document.getElementById('decisionDock');
     if (!dock) return;
+    const wasHidden = dock.hidden;
     window.hunkyard.decisions.render(dock, decisionRequests, {
       onSubmit: submitDecisionAnswers,
       onOpenContext: function(path, line) {
@@ -2607,6 +2648,7 @@
         else pierreView.scrollToFile(path);
       },
     });
+    if (dock.hidden !== wasHidden && pierreView) renderPierreFiles(); // the list ends above the dock
   }
 
   // Sends the reviewer's answers one by one; a failure stops at that answer
@@ -2796,22 +2838,26 @@
   // at the top of a long file. Bring it into view, then focus it once Pierre
   // has mounted the annotation. Line forms use 'nearest', so a gutter click
   // on a visible line does not move the page.
-  function pierreRevealForm(form) {
+  function pierreRevealForm(form, selection) {
     if (!pierreView || !form) return;
     const textarea = function() {
       return document.querySelector('#filesContainer .comment-form[data-form-key="' + CSS.escape(form.formKey) + '"] textarea');
+    };
+    const focus = function(ta) {
+      ta.focus({ preventScroll: true });
+      if (selection) ta.setSelectionRange(selection[0], selection[1]);
     };
     const root = document.getElementById('filesContainer').getBoundingClientRect();
     const current = textarea();
     const r = current && current.getBoundingClientRect();
     if (r && r.height > 0 && r.top >= root.top && r.bottom <= root.bottom) {
-      current.focus({ preventScroll: true });
+      focus(current);
       return; // already visible — don't move the page
     }
     if (r && r.height > 0) {
       // Mounted but partly off screen: move just enough to show it.
       current.scrollIntoView({ block: 'nearest' });
-      current.focus({ preventScroll: true });
+      focus(current);
       return;
     }
     // Not mounted yet: have Pierre bring its line (or file) into the list.
@@ -2827,7 +2873,7 @@
         return ta && ta.getBoundingClientRect().height > 0 ? ta : null;
       }, function(ta) {
         if (byFile) ta.scrollIntoView({ block: 'nearest' });
-        ta.focus({ preventScroll: true });
+        focus(ta);
       });
     });
   }
@@ -2872,10 +2918,12 @@
       return;
     }
     treePin = null;
+    // Every file, not only the drawn ones: after a long jump the drawn files
+    // are still those of the previous position.
     let best = paths[0];
-    for (let i = 0; i < paths.length; i++) {
-      if (viewer.getTopForItem(paths[i]) <= top + 60) best = paths[i];
-    }
+    files.forEach(function(file) {
+      if (viewer.getTopForItem(file.path) <= top + 60) best = file.path;
+    });
     updateTreeActive(best);
   }
 
@@ -2919,6 +2967,11 @@
     }
     document.body.classList.add('pierre-review');
     renderReviewConversation();
+    if (!files.length) {
+      const isFiltered = session.mode === 'git' && effectiveDiffScope() !== 'all';
+      showFilesMessage(isFiltered ? 'No ' + effectiveDiffScope() + ' changes.' : 'No changes to review.');
+      return;
+    }
     const view = ensurePierreView();
     view.setRenderOptions(Object.assign(pierreDisplayOptions(), { layout: pierreListLayout() }));
     view.setDiffStyle(diffMode);
@@ -3259,22 +3312,17 @@
     } else focusGroup();
   }
 
+  // The position among a file's changes, e.g. "2 / 5 changes".
+  function changeCounter(filePath) {
+    const fileGroups = changeGroups.filter(function(g) { return g.filePath === filePath; });
+    const total = fileGroups.length;
+    const current = fileGroups.indexOf(changeGroups[currentChangeIdx]) + 1;
+    return (current || '-') + ' / ' + total + ' change' + (total !== 1 ? 's' : '');
+  }
+
   function updateChangeCounters() {
-    const labels = document.querySelectorAll('.change-nav-label');
-    labels.forEach(function(label) {
-      const fp = label.dataset.filePath;
-      // Count groups for this file
-      const fileGroups = changeGroups.filter(function(g) { return g.filePath === fp; });
-      const total = fileGroups.length;
-      // Find current index within this file's groups
-      let current = 0;
-      if (currentChangeIdx >= 0) {
-        const globalGroup = changeGroups[currentChangeIdx];
-        if (globalGroup.filePath === fp) {
-          current = fileGroups.indexOf(globalGroup) + 1;
-        }
-      }
-      label.textContent = (current || '-') + ' / ' + total + ' change' + (total !== 1 ? 's' : '');
+    document.querySelectorAll('.change-nav-label').forEach(function(label) {
+      label.textContent = changeCounter(label.dataset.filePath);
     });
   }
 
@@ -3417,7 +3465,7 @@
         const nextChangeKeys = (sc && sc.getBinding('next_change')) || 'n';
         changeNav.innerHTML =
           '<button type="button" class="icon-btn change-nav-btn" data-dir="-1" aria-label="Previous change" title="Previous change (' + escapeHtml(prevChangeKeys) + ')">' + ICON_CHEVRON + '</button>' +
-          '<span class="change-nav-label" data-file-path="' + escapeHtml(file.path) + '"></span>' +
+          '<span class="change-nav-label" data-file-path="' + escapeHtml(file.path) + '">' + changeCounter(file.path) + '</span>' +
           '<button type="button" class="icon-btn change-nav-btn" data-dir="1" aria-label="Next change" title="Next change (' + escapeHtml(nextChangeKeys) + ')">' + ICON_CHEVRON + '</button>';
         changeNav.addEventListener('click', function(e) {
           const btn = e.target.closest('.change-nav-btn');
@@ -4971,6 +5019,8 @@
     textarea.placeholder = 'Leave a review comment... (Ctrl+Enter to submit, Escape to cancel)';
     textarea.dataset.formKey = formObj.formKey;
     if (opts.initialBody) textarea.value = opts.initialBody;
+    // The model has the text too: the list drops a form that scrolls away.
+    formObj.draftBody = textarea.value;
 
     attachFilePicker(textarea);
     attachImageUploads(textarea);
@@ -4984,7 +5034,10 @@
 
     bindSubmitCancelKeys(textarea, doSubmit, doCancelFromEsc);
 
-    textarea.addEventListener('input', function() { debouncedSaveDraft(textarea.value, formObj); });
+    textarea.addEventListener('input', function() {
+      formObj.draftBody = textarea.value;
+      draftMod.saveDraft(formObj.formKey, draftOf(formObj, textarea.value));
+    });
 
     const actions = document.createElement('div');
     actions.className = 'comment-form-actions';
@@ -5047,7 +5100,7 @@
     const commentFormModule = window.hunkyard && window.hunkyard.commentForm;
     const labelsApply = !formObj.editingId;
     if (labelsApply && commentFormModule && commentFormModule.buildLabelPicker) {
-      formObj.labelPicker = commentFormModule.buildLabelPicker();
+      formObj.labelPicker = commentFormModule.buildLabelPicker(labelOf(formObj));
       form.appendChild(formObj.labelPicker.el);
     }
     form.appendChild(actions);
@@ -5121,11 +5174,14 @@
       lines = file.content.split('\n').slice(formObj.startLine - 1, formObj.endLine);
     }
     if (lines.length === 0) return;
-    const suggestion = '```suggestion\n' + lines.join('\n') + '\n```';
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    textarea.value = textarea.value.substring(0, start) + suggestion + textarea.value.substring(end);
-    const cursorPos = start + '```suggestion\n'.length;
+    let before = textarea.value.substring(0, textarea.selectionStart);
+    let after = textarea.value.substring(textarea.selectionEnd);
+    // A fence only opens and closes on lines of its own.
+    if (before && !before.endsWith('\n')) before += '\n';
+    if (after && !after.startsWith('\n')) after = '\n' + after;
+    const opening = before + '```suggestion\n';
+    textarea.value = opening + lines.join('\n') + '\n```' + after;
+    const cursorPos = opening.length;
     textarea.selectionStart = cursorPos;
     textarea.selectionEnd = cursorPos + lines.join('\n').length;
     textarea.focus();
@@ -5263,26 +5319,12 @@
   // ===== Draft Autosave (delegates to window.hunkyard.draft) =====
   const draftMod = window.hunkyard.draft;
 
-  function saveDraft(body, formObj) {
-    if (!formObj) return;
-    draftMod.saveDraftImmediate(formObj.formKey, {
-      filePath: formObj.filePath,
-      startLine: formObj.startLine,
-      endLine: formObj.endLine,
-      afterBlockIndex: formObj.afterBlockIndex,
-      editingId: formObj.editingId,
-      side: formObj.side || '',
-      scope: formObj.scope || '',
-      contentID: formObj.contentID,
-      viewID: formObj.viewID,
-      body: body,
-      savedAt: Date.now()
-    });
+  function labelOf(formObj) {
+    return formObj.labelPicker ? formObj.labelPicker.getValue() : formObj.label;
   }
 
-  function debouncedSaveDraft(body, formObj) {
-    if (!formObj) return;
-    draftMod.saveDraft(formObj.formKey, {
+  function draftOf(formObj, body) {
+    return {
       filePath: formObj.filePath,
       startLine: formObj.startLine,
       endLine: formObj.endLine,
@@ -5290,11 +5332,15 @@
       editingId: formObj.editingId,
       side: formObj.side || '',
       scope: formObj.scope || '',
+      quote: formObj.quote,
+      quoteOffset: formObj.quoteOffset,
       contentID: formObj.contentID,
       viewID: formObj.viewID,
+      linesAround: formObj.linesAround,
+      label: labelOf(formObj),
       body: body,
       savedAt: Date.now()
-    });
+    };
   }
 
   function clearDraft(formObj) {
@@ -5302,85 +5348,88 @@
     draftMod.clearDraft(formObj.formKey);
   }
 
-  window.addEventListener('beforeunload', function() {
+  function storeOpenForms() {
     activeForms.forEach(function(formObj) {
-      const el = formTextarea(formObj.formKey);
-      if (el) saveDraft(el.value, formObj);
+      const textarea = formTextarea(formObj.formKey);
+      const body = textarea ? textarea.value : (formObj.draftBody || '');
+      draftMod.saveDraftImmediate(formObj.formKey, draftOf(formObj, body));
     });
+  }
+
+  window.addEventListener('beforeunload', function() {
+    storeOpenForms();
     draftMod.flushAll();
   });
 
+  // restoreDrafts opens a form for every stored draft, on the lines it was
+  // written about, and returns the forms by the key they were stored under.
+  // The stored copy stays until the comment is sent or cancelled; a draft
+  // whose file is not in the review waits for it. Drafts that end up on the
+  // same lines share one form.
   function restoreDrafts() {
-    let restored = false;
-    const keysToProcess = [];
-    draftMod.setScope(session && session.session_key);
-    const prefix = draftMod.keyPrefix();
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k && k.startsWith(prefix)) keysToProcess.push(k);
-    }
-    for (let ki = 0; ki < keysToProcess.length; ki++) {
-      const key = keysToProcess[ki];
-      try {
-        const raw = localStorage.getItem(key);
-        if (!raw) continue;
-        const draft = JSON.parse(raw);
+    const restored = new Map();
+    const inFileOrder = draftMod.storedDrafts().sort(function(a, b) { return (a.data.startLine || 0) - (b.data.startLine || 0); });
+    inFileOrder.forEach(function(stored) {
+      const draft = stored.data;
+      const file = getFileByPath(draft.filePath);
+      if (!file) return;
+      if (draft.editingId && !file.comments.some(function(c) { return c.id === draft.editingId; })) {
+        draftMod.clearDraft(stored.formKey);
+        return;
+      }
+      const formObj = Object.assign({}, draft, { draftBody: draft.body || '' });
+      if (!file.lazy) bringUpToDate(formObj, file);
+      const key = formKey(formObj);
+      const sharing = Array.from(restored.values()).find(function(form) { return form.formKey === key; });
+      if (sharing) {
+        sharing.draftBody = [sharing.draftBody, formObj.draftBody].filter(Boolean).join('\n\n');
+        restored.set(stored.formKey, sharing);
+        return;
+      }
+      addForm(formObj);
+      restored.set(stored.formKey, formObj);
+    });
+    // One draft can move to the lines, and so the key, another one left.
+    const moved = Array.from(restored).filter(function(entry) { return entry[0] !== entry[1].formKey; });
+    moved.forEach(function(entry) { draftMod.clearDraft(entry[0]); });
+    moved.forEach(function(entry) { draftMod.saveDraftImmediate(entry[1].formKey, draftOf(entry[1], entry[1].draftBody)); });
+    new Set(Array.from(restored.values(), function(form) { return form.filePath; })).forEach(renderFileByPath);
+    return restored;
+  }
 
-        if (Date.now() - draft.savedAt > 24 * 60 * 60 * 1000) {
-          localStorage.removeItem(key);
-          continue;
-        }
-
-        const file = getFileByPath(draft.filePath);
-        if (!file) { localStorage.removeItem(key); continue; }
-
-        if (draft.scope !== 'file' && file.fileType === 'markdown' && file.content) {
-          const totalLines = file.content.split('\n').length;
-          if (draft.startLine < 1 || draft.endLine > totalLines) {
-            localStorage.removeItem(key);
-            continue;
-          }
-        }
-
-        if (draft.editingId) {
-          if (!file.comments.find(function(c) { return c.id === draft.editingId; })) {
-            localStorage.removeItem(key);
-            continue;
-          }
-        }
-
-        const formObj = {
-          filePath: file.path,
-          afterBlockIndex: draft.afterBlockIndex,
-          startLine: draft.startLine,
-          endLine: draft.endLine,
-          editingId: draft.editingId,
-          side: draft.side || '',
-          scope: draft.scope || '',
-          contentID: draft.contentID,
-          viewID: draft.viewID,
-          draftBody: draft.body || ''
-        };
-        formObj.formKey = formKey(formObj);
-        addForm(formObj);
-
-        restored = true;
-        localStorage.removeItem(key);
-      } catch {
-        localStorage.removeItem(key);
+  // bringUpToDate ties a draft to the version of its file on screen; the
+  // server refuses a comment made on another one.
+  function bringUpToDate(formObj, file) {
+    const followsLines = formObj.startLine && formObj.side !== 'old' && !formObj.editingId;
+    if (followsLines && formObj.contentID !== file.fileHash) {
+      Object.assign(formObj, draftMod.followLines(formObj.linesAround, formObj.startLine, formObj.endLine, file.content));
+      if (typeof formObj.afterBlockIndex === 'number' && file.lineBlocks) {
+        formObj.afterBlockIndex = file.lineBlocks.findLastIndex(function(block) { return block.startLine <= formObj.endLine; });
       }
     }
-    if (restored) {
-      // Render all files that have restored forms (deduplicated)
-      const renderedFiles = {};
-      activeForms.forEach(function(f) {
-        if (!renderedFiles[f.filePath]) {
-          renderedFiles[f.filePath] = true;
-          renderFileByPath(f.filePath);
-        }
-      });
-      showMiniToast('Draft restored');
-    }
+    formObj.contentID = undefined; // addForm takes the file's
+  }
+
+  function announceRestoredDrafts(restored) {
+    if (!restored.size) return;
+    const first = restored.values().next().value;
+    const message = restored.size === 1 ? 'Draft restored in ' + first.filePath : restored.size + ' drafts restored';
+    window.hunkyard.shared.showToast(message, { action: { label: 'Show', onClick: function() { pierreRevealForm(first); } } });
+  }
+
+  // reopenForms moves the open forms onto newly loaded files.
+  function reopenForms() {
+    storeOpenForms();
+    const open = activeForms;
+    open.forEach(function(form) {
+      const textarea = formTextarea(form.formKey);
+      if (textarea) delete textarea.closest('.comment-form').dataset.formKey; // the key may now name another draft
+      removeForm(form.formKey);
+    });
+    const restored = restoreDrafts();
+    const gone = open.find(function(form) { return !restored.has(form.formKey); });
+    if (gone) showMiniToast(gone.filePath + ' is no longer in this review. Its draft returns if the file does.');
+    return restored;
   }
 
   // Thin wrapper kept for existing call sites; delegates to the unified
@@ -6374,7 +6423,12 @@
   async function submitReviewChatMessage(text) {
     if (reviewChatSubmitting || !text.trim()) return;
     if (window.hunkyard.shared.hasPendingUpload(text)) { showMiniToast('Wait for the image to finish uploading.'); return; }
-    if (!discussionState.participants.length && !await window.hunkyard.shared.ensureProjectPromptTrust(promptTrustConfig)) return;
+    if (!discussionState.participants.length) {
+      reviewChatSubmitting = true;
+      const trusted = await window.hunkyard.shared.ensureProjectPromptTrust(promptTrustConfig);
+      reviewChatSubmitting = false;
+      if (!trusted) return;
+    }
     const recipients = window.hunkyard.reviewChat.recipients(text, discussionState.participants);
     if (recipients.some(function(agent) { return !discussionState.participants.includes(agent); })) { showMiniToast('Select the mentioned agent above before sending.'); return; }
     reviewChatSubmitting = true;
@@ -7587,6 +7641,34 @@
   function connectSSE() {
     let sseErrorCount = 0;
 
+    // typingFocus is the form being typed in and its selection. A re-render
+    // that loses it sends the next keys to the page, where they are shortcuts
+    // (d deletes a comment, Shift+F finishes the review).
+    function typingFocus() {
+      const textarea = document.activeElement;
+      if (!textarea || textarea.tagName !== 'TEXTAREA') return null;
+      const form = textarea.closest('.comment-form, .review-chat-composer');
+      // A reply is in .reply-form, outside any .comment-form.
+      const card = textarea.classList.contains('reply-textarea') ? textarea.closest('.comment-card') : null;
+      if (!form && !card) return null;
+      return {
+        formKey: form ? form.dataset.formKey : '',
+        commentId: card ? card.dataset.commentId : '',
+        selection: [textarea.selectionStart, textarea.selectionEnd],
+      };
+    }
+
+    function restoreTypingFocus(typing) {
+      if (!typing) return false;
+      const textarea = typing.formKey
+        ? document.querySelector('.comment-form[data-form-key="' + CSS.escape(typing.formKey) + '"] textarea, .review-chat-composer[data-form-key="' + CSS.escape(typing.formKey) + '"] textarea')
+        : document.querySelector('.comment-card' + recordSelector(typing.commentId) + ' .reply-textarea');
+      if (!textarea) return false;
+      textarea.focus();
+      textarea.setSelectionRange(typing.selection[0], typing.selection[1]);
+      return true;
+    }
+
     // Comment refreshes never overlap: events during one share a follow-up,
     // so a slow response cannot overwrite a newer one.
     const refreshCommentsOnce = window.hunkyard.sse.coalesced(async function() {
@@ -7604,25 +7686,10 @@
           const rcRes = await fetch('/api/comments');
           if (rcRes.ok) reviewComments = await rcRes.json();
         } catch {}
-        // Save form drafts and focused element before re-render
-        let focusedFormKey = null;
-        let focusedReplyCommentId = null;
+        const typing = typingFocus();
         let focusedCardButton = null;
-        let focusedSelStart = 0;
-        let focusedSelEnd = 0;
         const activeEl = document.activeElement;
-        if (activeEl && activeEl.tagName === 'TEXTAREA') {
-          const formEl = activeEl.closest('.comment-form, .review-chat-composer');
-          // A reply draft lives in .reply-form, outside any .comment-form, so it is keyed by its comment card.
-          const replyCard = activeEl.classList.contains('reply-textarea') ? activeEl.closest('.comment-card') : null;
-          if (formEl) {
-            focusedFormKey = formEl.dataset.formKey;
-          } else if (replyCard && replyCard.dataset.commentId) {
-            focusedReplyCommentId = replyCard.dataset.commentId;
-          }
-          focusedSelStart = activeEl.selectionStart;
-          focusedSelEnd = activeEl.selectionEnd;
-        } else if (activeEl && activeEl.matches('#filesContainer .comment-card button[title]')) {
+        if (!typing && activeEl && activeEl.matches('#filesContainer .comment-card button[title]')) {
           const reply = activeEl.closest('.comment-reply');
           const record = reply
             ? recordSelector(null, reply.dataset.replyId)
@@ -7647,19 +7714,7 @@
         updateCommentCount();
         updateTreeCommentBadges();
         renderCommentsPanel();
-        // Restore focus. Without it, keys typed after the re-render land on the page and fire
-        // single-key shortcuts (d deletes a comment, Shift+F finishes the review).
-        let focusTarget = null;
-        if (focusedFormKey) {
-          focusTarget = document.querySelector('.comment-form[data-form-key="' + focusedFormKey + '"] textarea, .review-chat-composer[data-form-key="' + focusedFormKey + '"] textarea');
-        } else if (focusedReplyCommentId) {
-          focusTarget = document.querySelector('.comment-card' + recordSelector(focusedReplyCommentId) + ' .reply-textarea');
-        }
-        if (focusTarget) {
-          focusTarget.focus();
-          focusTarget.selectionStart = focusedSelStart;
-          focusTarget.selectionEnd = focusedSelEnd;
-        } else if (focusedCardButton && !document.activeElement.matches('button')) {
+        if (!restoreTypingFocus(typing) && focusedCardButton && !document.activeElement.matches('button')) {
           const button = document.querySelector(focusedCardButton);
           if (button) button.focus();
         }
@@ -7740,15 +7795,20 @@
 
         orderFiles();
 
-        activeForms = [];
-        activeReplyForms.clear();
+        const typing = typingFocus();
+        rememberExpandedReplyForms(document);
+        const reopened = reopenForms();
+        const commentIds = new Set(files.flatMap(function(f) { return f.comments; }).concat(reviewComments).map(function(c) { return c.id; }));
+        Array.from(activeReplyForms.keys()).forEach(function(id) { if (!commentIds.has(id)) activeReplyForms.delete(id); });
         activeFilePath = null;
         selectionStart = null;
         selectionEnd = null;
         clearKeyboardFocus();
         diffActive = false;
-        reviewCommentFormActive = false;
-        reviewCommentEditingId = null;
+        if (!commentIds.has(reviewCommentEditingId)) {
+          reviewCommentFormActive = false;
+          reviewCommentEditingId = null;
+        }
         navCommentId = null;
 
         saveViewedState();
@@ -7761,6 +7821,9 @@
         updateViewedCount();
         updateTreeViewedState();
         setUIState('reviewing');
+        const typedIn = typing && reopened.get(typing.formKey);
+        if (typedIn) pierreRevealForm(typedIn, typing.selection);
+        else restoreTypingFocus(typing);
         if (changedSinceRound) setUpdatesBanner(true);
         // Signal "ready" in the tab bar if the user has tabbed away.
         // Cleared on visibilitychange → visible.
@@ -8712,10 +8775,7 @@
       });
       if (!res.ok) {
         const errText = await res.text();
-        console.error('Failed to change compare target:', errText);
-        currentCompareTarget = previous;
-        setBaseBranchLabel(previous);
-        return;
+        throw new Error(errText);
       }
       // Join the reload and commit fetch the base-changed event may have
       // started already; both deduplicate while in flight.
@@ -8725,6 +8785,7 @@
       console.error('Error changing compare target:', err);
       currentCompareTarget = previous;
       setBaseBranchLabel(previous);
+      showMiniToast('Could not compare against ' + compareTargetChipLabel(ref) + '. The diff is unchanged.', 'error');
     }
   }
 
@@ -8870,9 +8931,9 @@
     setReviewToggleSelection('sinceToggle', 'since', btn.dataset.since);
     await reloadForScope();
     if (!sinceReview || !sinceFallbackReason) return;
+    sinceReview = false;
+    setReviewToggleSelection('sinceToggle', 'since', 'all');
     if (sinceFallbackReason === 'unsupported_comparison') {
-      sinceReview = false;
-      setReviewToggleSelection('sinceToggle', 'since', 'all');
       window.hunkyard.shared.showToast('Showing the full diff. For Since last review, switch to the working tree, choose All, and clear any commit selection.');
     } else {
       window.hunkyard.shared.showToast('No review published yet. Showing the full diff.');
@@ -8939,6 +9000,7 @@
       setReviewToggleSelection('sinceToggle', 'since', 'all');
       updateCompareAndCommitChrome();
       await reloadForScope();
+      reopenForms();
       refreshed = true;
     } catch (err) {
       window.hunkyard.shared.showToast('Could not refresh the review: ' + (err.message || err));
@@ -8978,16 +9040,7 @@
         document.getElementById('baseBranchLabel').textContent = compareTargetChipLabel(currentCompareTarget);
       }
 
-      if (!session.files || session.files.length === 0) {
-        showFilesMessage('No ' + diffScope + ' changes');
-        files = [];
-        renderFileTree();
-        updateCommentCount();
-        updateViewedCount();
-        return;
-      }
-
-      const loaded = await loadAllFileData(session.files, effectiveDiffScope(), signal);
+      const loaded = await loadAllFileData(session.files || [], effectiveDiffScope(), signal);
       if (signal.aborted) return;
       files = loaded;
       hiddenUnresolved = session.hidden_unresolved || 0;

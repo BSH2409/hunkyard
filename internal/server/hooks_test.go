@@ -9,277 +9,279 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/BSH2409/hunkyard/internal/feedback"
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// writeFileGlobal writes ~/.hunkyard.config.json into home with the given JSON body.
-func writeFileGlobal(t *testing.T, home, body string) {
+// hookServer is an owned review, as every daemon runs one, with its own home.
+func hookServer(t *testing.T) (*Server, *Session, string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(home, ".hunkyard.config.json"), []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	s, sess, _, home := ownedHookServer(t)
+	return s, sess, home
 }
 
-func markerCmd(t *testing.T) (cmd, marker string) {
+func ownedHookServer(t *testing.T) (*Server, *Session, *feedback.Owner, string) {
 	t.Helper()
-	marker = filepath.Join(t.TempDir(), "marker.txt")
-	// Quote the path defensively for sh -c.
-	cmd = "printf %s \"$HUNKYARD_SESSION_KEY\" > '" + marker + "'"
-	return
-}
-
-// TestHandleFinish_RunsGlobalApprovedHook verifies that a globally-configured
-// command hook runs synchronously during /api/finish and can read HUNKYARD_* env
-// vars. Global hooks do not require the project trust flow.
-func TestHandleFinish_RunsGlobalApprovedHook(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("sh -c inline hook tested on unix")
+		t.Skip("shell hooks are tested on unix")
 	}
 	home := t.TempDir()
 	testutil.SetHome(t, home)
-	s, session := newTestServer(t)
+	s, sess, owner, _ := approvalServer(t)
+	s.DisableRemoteFeatures()
 	s.homeDir = home
-	s.projectDir = session.RepoRoot
+	s.projectDir = sess.RepoRoot
+	return s, sess, owner, home
+}
 
-	cmd, marker := markerCmd(t)
-	writeFileGlobal(t, home, `{"hooks":{"on_finish_approved":"inline:`+strings.ReplaceAll(cmd, `"`, `\"`)+`"}}`)
-
-	req := httptest.NewRequest("POST", "/api/finish", nil)
-	w := httptest.NewRecorder()
-	s.ServeHTTP(w, req)
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d body=%s", w.Code, w.Body.String())
-	}
-	got, err := os.ReadFile(marker)
+func writeHooks(t *testing.T, dir string, hooks map[string]string) {
+	t.Helper()
+	body, err := json.Marshal(map[string]any{"hooks": hooks})
 	if err != nil {
-		t.Fatalf("hook did not run (marker missing): %v\nstderr output above", err)
-	}
-	if string(got) != session.SessionKey {
-		t.Fatalf("marker = %q want session key %q", string(got), session.SessionKey)
-	}
-}
-
-// TestHandleFinish_GlobalUnresolvedHookFiresWhenCommentsOpen ensures the
-// on_finish_unresolved hook fires (not on_finish_approved) when comments remain.
-func TestHandleFinish_GlobalUnresolvedHookFiresWhenCommentsOpen(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("sh -c inline hook tested on unix")
-	}
-	home := t.TempDir()
-	testutil.SetHome(t, home)
-
-	s, session := newTestServer(t)
-	s.homeDir = home
-	dir := session.RepoRoot
-	s.projectDir = dir
-
-	// Add one unresolved comment so approved=false → on_finish_unresolved fires.
-	addUnresolvedComment(t, s, session, dir)
-
-	cmd, marker := markerCmd(t)
-	writeFileGlobal(t, home, `{"hooks":{"on_finish_unresolved":"inline:`+strings.ReplaceAll(cmd, `"`, `\"`)+`"}}`)
-
-	req := httptest.NewRequest("POST", "/api/finish", nil)
-	w := httptest.NewRecorder()
-	s.ServeHTTP(w, req)
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d body=%s", w.Code, w.Body.String())
-	}
-	if _, err := os.ReadFile(marker); err != nil {
-		t.Fatalf("unresolved hook did not run: %v", err)
-	}
-
-	// The approved hook should NOT have fired — reject a second marker.
-	cmd2, marker2 := markerCmd(t)
-	writeFileGlobal(t, home, `{"hooks":{"on_finish_unresolved":"inline:true","on_finish_approved":"inline:`+strings.ReplaceAll(cmd2, `"`, `\"`)+`"}}`)
-	req = httptest.NewRequest("POST", "/api/finish", nil)
-	// resolving the comment first would approve; here we just re-finish with the
-	// same unresolved state — on_finish_unresolved fires again, approved never.
-	w = httptest.NewRecorder()
-	s.ServeHTTP(w, req)
-	if _, err := os.Stat(marker2); err == nil {
-		t.Fatalf("approved hook should not have fired during unresolved finish")
-	}
-}
-
-// TestHandleFinish_ProjectHookBlockedWithoutTrust verifies a checked-in project
-// hook is gated by the finish trust flow until the user explicitly trusts it.
-func TestHandleFinish_ProjectHookBlockedWithoutTrust(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("sh -c inline hook tested on unix")
-	}
-	home := t.TempDir()
-	testutil.SetHome(t, home)
-	s, session := newTestServer(t)
-	s.homeDir = home
-	dir := session.RepoRoot
-	s.projectDir = dir
-
-	_, marker := markerCmd(t)
-	os.WriteFile(filepath.Join(dir, ".hunkyard.config.json"), []byte(`{"hooks":{"on_finish_approved":"inline:printf p > '`+marker+`'"}}`), 0o644)
-
-	req := httptest.NewRequest("POST", "/api/finish", nil)
-	w := httptest.NewRecorder()
-	s.ServeHTTP(w, req)
-	if w.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want 403 (project hook untrusted)", w.Code)
-	}
-}
-
-// TestHandleFinish_ProjectHookRunsAfterTrust confirms that once the project is
-// trusted, the project hook executes during finish.
-func TestHandleFinish_ProjectHookRunsAfterTrust(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("sh -c inline hook tested on unix")
-	}
-	home := t.TempDir()
-	testutil.SetHome(t, home)
-	s, session := newTestServer(t)
-	s.homeDir = home
-	dir := session.RepoRoot
-	s.projectDir = dir
-
-	_, marker := markerCmd(t)
-	os.WriteFile(filepath.Join(dir, ".hunkyard.config.json"), []byte(`{"hooks":{"on_finish_approved":"inline:printf p > '`+marker+`'"}}`), 0o644)
-
-	// Trust the project.
-	trustReq := httptest.NewRequest("POST", "/api/project-prompts/trust", strings.NewReader(`{"mode":"always"}`))
-	trustReq.Header.Set("Content-Type", "application/json")
-	tw := httptest.NewRecorder()
-	s.ServeHTTP(tw, trustReq)
-	if tw.Code != http.StatusOK {
-		t.Fatalf("trust status = %d body=%s", tw.Code, tw.Body.String())
-	}
-
-	req := httptest.NewRequest("POST", "/api/finish", nil)
-	w := httptest.NewRecorder()
-	s.ServeHTTP(w, req)
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d body=%s", w.Code, w.Body.String())
-	}
-	if _, err := os.ReadFile(marker); err != nil {
-		t.Fatalf("project hook did not run after trust: %v", err)
-	}
-}
-
-func TestHandleFinish_ProjectHookRunsWithPromptUntilChangeTrust(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("sh -c inline hook tested on unix")
-	}
-	home := t.TempDir()
-	testutil.SetHome(t, home)
-	s, session := newTestServer(t)
-	s.homeDir = home
-	dir := session.RepoRoot
-	s.projectDir = dir
-	_, marker := markerCmd(t)
-	configBody := `{"prompts":{"on_finish_approved":"inline:Approved."},"hooks":{"on_finish_approved":"inline:printf p > '` + marker + `'"}}`
-	if err := os.WriteFile(filepath.Join(dir, ".hunkyard.config.json"), []byte(configBody), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	trustReq := httptest.NewRequest("POST", "/api/project-prompts/trust", strings.NewReader(`{"mode":"until_change"}`))
-	trustReq.Header.Set("Content-Type", "application/json")
-	tw := httptest.NewRecorder()
-	s.ServeHTTP(tw, trustReq)
-	if tw.Code != http.StatusOK {
-		t.Fatalf("trust status = %d body=%s", tw.Code, tw.Body.String())
-	}
-	w := httptest.NewRecorder()
-	s.ServeHTTP(w, httptest.NewRequest("POST", "/api/finish", nil))
-	if w.Code != http.StatusOK {
-		t.Fatalf("finish status = %d body=%s", w.Code, w.Body.String())
-	}
-	if _, err := os.ReadFile(marker); err != nil {
-		t.Fatalf("project hook did not run with prompt+hook until_change trust: %v", err)
+	if err := os.WriteFile(filepath.Join(dir, ".hunkyard.config.json"), body, 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
 
-// TestHandleFinish_DiscoveredFileHook runs a discovered .hunkyard/hooks/*.sh script.
-func TestHandleFinish_DiscoveredFileHook(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("file shebang hook tested on unix")
+func trustProject(t *testing.T, s *Server, mode string) {
+	t.Helper()
+	if code := answerTrust(t, s, mode, projectTrust(t, s).ContentHash); code != http.StatusOK {
+		t.Fatalf("trust: %d", code)
 	}
-	home := t.TempDir()
-	testutil.SetHome(t, home)
-	s, session := newTestServer(t)
-	s.homeDir = home
-	dir := session.RepoRoot
-	s.projectDir = dir
+}
 
-	marker := filepath.Join(dir, "discovered-marker.txt")
-	hooksDir := filepath.Join(dir, ".hunkyard", "hooks")
-	if err := os.MkdirAll(hooksDir, 0o755); err != nil {
+type trustConfig struct {
+	Untrusted   bool   `json:"project_prompts_untrusted"`
+	Preview     string `json:"project_prompt_preview"`
+	ContentHash string `json:"project_prompt_content_hash"`
+}
+
+func projectTrust(t *testing.T, s *Server) (cfg trustConfig) {
+	t.Helper()
+	if err := json.Unmarshal(serve(s, http.MethodGet, "/api/config", "", nil).Body.Bytes(), &cfg); err != nil {
 		t.Fatal(err)
 	}
-	body := "#!/bin/sh\nprintf %s \"$HUNKYARD_MODE\" > \"" + marker + "\"\n"
-	if err := os.WriteFile(filepath.Join(hooksDir, "on_finish_approved.sh"), []byte(body), 0o755); err != nil {
+	return cfg
+}
+
+func answerTrust(t *testing.T, s *Server, mode, contentHash string) int {
+	t.Helper()
+	body, _ := json.Marshal(map[string]string{"mode": mode, "content_hash": contentHash})
+	return serve(s, http.MethodPost, "/api/project-prompts/trust", string(body), nil).Code
+}
+
+func TestTrustCoversOnlyTheCommandsThatWereShown(t *testing.T) {
+	for _, mode := range []string{"until_change", "always"} {
+		t.Run(mode, func(t *testing.T) {
+			s, sess, _ := hookServer(t)
+			writeHooks(t, sess.RepoRoot, map[string]string{"on_finish_approved": "inline:./shown"})
+			shown := projectTrust(t, s)
+			writeHooks(t, sess.RepoRoot, map[string]string{"on_finish_approved": "inline:./changed-since"})
+			if code := answerTrust(t, s, mode, shown.ContentHash); code != http.StatusConflict {
+				t.Fatalf("trust for commands that changed: %d, want 409", code)
+			}
+			if !projectTrust(t, s).Untrusted {
+				t.Fatal("the project is trusted")
+			}
+		})
+	}
+}
+
+func hookOutput(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
+	return string(data)
+}
 
-	// Discovered .hunkyard/hooks/*.sh triggers the project trust gate.
+func TestPublishRunsTheHookForItsDisposition(t *testing.T) {
+	tests := []struct {
+		name        string
+		disposition string
+		openComment bool
+		want        string
+	}{
+		{"approve", "approve", false, "approved true 0"},
+		{"approve with an open comment", "approve", true, "approved true 1"},
+		{"request changes", "request_changes", true, "unresolved false 1"},
+		{"comment", "comment", true, "unresolved false 1"},
+		{"comment with nothing open", "comment", false, "unresolved false 0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, sess, home := hookServer(t)
+			if tt.openComment {
+				addUnresolvedComment(t, sess)
+			}
+			out := filepath.Join(home, "out")
+			writeHooks(t, home, map[string]string{
+				"on_finish_approved":   `inline:printf "approved $HUNKYARD_APPROVED $HUNKYARD_UNRESOLVED_COUNT" >> '` + out + `'`,
+				"on_finish_unresolved": `inline:printf "unresolved $HUNKYARD_APPROVED $HUNKYARD_UNRESOLVED_COUNT" >> '` + out + `'`,
+			})
+			publishAs(t, s, "r1", tt.disposition)
+			if got := hookOutput(t, out); got != tt.want {
+				t.Fatalf("hook wrote %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPublishRunsTheHookOncePerPublication(t *testing.T) {
+	s, _, home := hookServer(t)
+	out := filepath.Join(home, "out")
+	writeHooks(t, home, map[string]string{"on_finish_approved": `inline:printf x >> '` + out + `'`})
+	publishAs(t, s, "r1", "approve")
+	publishAs(t, s, "r1", "approve")
+	if got := hookOutput(t, out); got != "x" {
+		t.Fatalf("a retried submit ran the hook %d times, want 1", len(got))
+	}
+	publishAs(t, s, "r2", "approve")
+	if got := hookOutput(t, out); got != "xx" {
+		t.Fatalf("a second publication left %d runs, want 2", len(got))
+	}
+	publishAs(t, s, "r1", "approve")
+	if got := hookOutput(t, out); got != "xx" {
+		t.Fatalf("a retry after another publication left %d runs, want 2", len(got))
+	}
+}
+
+func TestPublishAnswersThePageBeforeTheHookAndTheAgentAfterIt(t *testing.T) {
+	s, _, owner, home := ownedHookServer(t)
+	release := filepath.Join(home, "release")
+	started := filepath.Join(home, "started")
+	writeHooks(t, home, map[string]string{
+		"on_finish_approved": `inline:touch '` + started + `'; while [ ! -e '` + release + `' ]; do sleep 0.01; done`,
+	})
+	web := httptest.NewServer(s)
+	defer web.Close()
+	defer func() { _ = os.WriteFile(release, nil, 0o600) }()
+
+	resp, err := http.Post(web.URL+"/api/finish", "application/json", strings.NewReader(`{"request_id":"r1","disposition":"approve"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var answer struct{ Status string }
+	if err := json.NewDecoder(resp.Body).Decode(&answer); err != nil || answer.Status != "published" {
+		t.Fatalf("answer while the hook runs = %+v, %v", answer, err)
+	}
+	waitFor(t, func() bool { _, err := os.Stat(started); return err == nil })
+	if status := awaitFeedback(t, s, owner, "50ms"); status != "pending" {
+		t.Fatalf("the agent was told %q while the hook runs", status)
+	}
+	told := make(chan string, 1)
+	go func() { told <- awaitFeedback(t, s, owner, "5s") }()
+	if err := os.WriteFile(release, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if status := <-told; status != "published" {
+		t.Fatalf("the agent was told %q after the hook", status)
+	}
+}
+
+func awaitFeedback(t *testing.T, s *Server, owner *feedback.Owner, timeout string) string {
+	t.Helper()
+	rec := serve(s, http.MethodGet, "/api/feedback/await?timeout="+timeout, "", map[string]string{feedback.OwnerHeader: owner.Credential()})
+	var answer struct{ Status string }
+	if err := json.Unmarshal(rec.Body.Bytes(), &answer); err != nil {
+		t.Errorf("await: %d %s", rec.Code, rec.Body)
+	}
+	return answer.Status
+}
+
+func waitFor(t *testing.T, done func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if done() {
+			return
+		}
+	}
+	t.Fatal("timed out")
+}
+
+func TestPublishSucceedsWhenTheHookFails(t *testing.T) {
+	s, _, home := hookServer(t)
+	writeHooks(t, home, map[string]string{"on_finish_approved": "inline:exit 7"})
+	publishAs(t, s, "r1", "approve")
+}
+
+func TestPublishGatesProjectHooksOnTrust(t *testing.T) {
+	for _, mode := range []string{"", "always", "until_change", "defaults"} {
+		t.Run("trust "+mode, func(t *testing.T) {
+			s, sess, home := hookServer(t)
+			out := filepath.Join(home, "out")
+			writeHooks(t, sess.RepoRoot, map[string]string{"on_finish_approved": `inline:printf x > '` + out + `'`})
+			if mode == "" {
+				if rec := serve(s, http.MethodPost, "/api/finish", `{"request_id":"r1","disposition":"approve"}`, nil); rec.Code != http.StatusForbidden {
+					t.Fatalf("an untrusted project published: %d", rec.Code)
+				}
+			} else {
+				trustProject(t, s, mode)
+				publishAs(t, s, "r1", "approve")
+			}
+			want := ""
+			if mode == "always" || mode == "until_change" {
+				want = "x"
+			}
+			if got := hookOutput(t, out); got != want {
+				t.Fatalf("hook wrote %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestPublishRunsADiscoveredHookScript(t *testing.T) {
+	s, sess, home := hookServer(t)
+	out := filepath.Join(home, "out")
+	dir := filepath.Join(sess.RepoRoot, ".hunkyard", "hooks")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	trustReq := httptest.NewRequest("POST", "/api/project-prompts/trust", strings.NewReader(`{"mode":"always"}`))
-	trustReq.Header.Set("Content-Type", "application/json")
-	tw := httptest.NewRecorder()
-	s.ServeHTTP(tw, trustReq)
-	if tw.Code != http.StatusOK {
-		t.Fatalf("trust status = %d body=%s", tw.Code, tw.Body.String())
+	if err := os.WriteFile(filepath.Join(dir, "on_finish_approved.sh"), []byte("#!/bin/sh\nprintf %s \"$HUNKYARD_MODE\" > '"+out+"'\n"), 0o755); err != nil {
+		t.Fatal(err)
 	}
-
-	req := httptest.NewRequest("POST", "/api/finish", nil)
-	w := httptest.NewRecorder()
-	s.ServeHTTP(w, req)
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d body=%s", w.Code, w.Body.String())
-	}
-	got, err := os.ReadFile(marker)
-	if err != nil {
-		t.Fatalf("discovered hook did not run: %v", err)
-	}
-	if string(got) != "files" {
-		t.Fatalf("marker = %q want mode files", string(got))
+	trustProject(t, s, "always")
+	publishAs(t, s, "r1", "approve")
+	if got := hookOutput(t, out); got != "files" {
+		t.Fatalf("hook wrote %q, want the review mode", got)
 	}
 }
 
-// addUnresolvedComment adds a single unresolved comment to the first file so
-// handleFinish reports approved=false.
-func addUnresolvedComment(t *testing.T, s *Server, sess *Session, dir string) {
+// addUnresolvedComment adds an open comment to the first file.
+func addUnresolvedComment(t *testing.T, sess *Session) {
 	t.Helper()
-	for _, f := range sess.Files {
-		f.Comments = append(f.Comments, Comment{
-			ID:       "c_test1",
-			Author:   "Tester",
-			Body:     "please fix",
-			Resolved: false,
-		})
-		break
-	}
+	sess.Files[0].Comments = append(sess.Files[0].Comments, Comment{ID: "c_test1", Author: "Tester", Body: "please fix"})
 	if err := sess.SyncWriteFiles(); err != nil {
-		t.Fatalf("SyncWriteFiles: %v", err)
+		t.Fatal(err)
 	}
 }
 
-// TestHandleFinish_HookFailureStillReturns200 verifies a failing hook is logged
-// but never blocks the finish response.
-func TestHandleFinish_HookFailureStillReturns200(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("sh -c inline hook tested on unix")
+func TestConfigPreviewsProjectHookCommands(t *testing.T) {
+	s, sess, home := hookServer(t)
+	writeHooks(t, sess.RepoRoot, map[string]string{"on_finish_approved": "inline:./deploy --now"})
+	dir := filepath.Join(sess.RepoRoot, ".hunkyard", "hooks")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
 	}
-	home := t.TempDir()
-	testutil.SetHome(t, home)
-	s, _ := newTestServer(t)
-	s.homeDir = home
-
-	writeFileGlobal(t, home, `{"hooks":{"on_finish_approved":"inline:exit 7"}}`)
-
-	req := httptest.NewRequest("POST", "/api/finish", nil)
-	w := httptest.NewRecorder()
-	s.ServeHTTP(w, req)
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d body=%s", w.Code, w.Body.String())
+	if err := os.WriteFile(filepath.Join(dir, "on_finish_unresolved.sh"), []byte("#!/bin/sh\necho from-script\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	preview := projectTrust(t, s).Preview
+	for _, want := range []string{"./deploy --now", "echo from-script"} {
+		if !strings.Contains(preview, want) {
+			t.Errorf("preview %q lacks %q", preview, want)
+		}
+	}
+	// The user's own config wins over a script found in the project.
+	writeHooks(t, home, map[string]string{"on_finish_unresolved": "inline:./mine"})
+	if preview := projectTrust(t, s).Preview; strings.Contains(preview, "from-script") || strings.Contains(preview, "./mine") {
+		t.Errorf("preview %q shows a command the project does not run", preview)
 	}
 }
 

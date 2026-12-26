@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { clearAllComments, loadPage, fileHeader } from './helpers';
+import { clearAllComments, loadPage, fileHeader, fileItem, reviewScroller } from './helpers';
 
 // F1: mobile chrome layout — at ≤768px viewport, the file-tree and comments
 // sidebars are hidden and a sticky <select> file picker takes the file-tree's
@@ -67,6 +67,30 @@ test.describe('Mobile chrome layout (F1)', () => {
 
     // The file's header should be on screen after the jump.
     await expect(fileHeader(page, targetPath)).toBeInViewport();
+  });
+
+  test('the file picker names the file scrolled to', async ({ page }) => {
+    const picker = page.locator('#mobileFilePicker');
+    await expect.poll(() => picker.locator('option').count()).toBeGreaterThanOrEqual(2);
+    const first = await picker.inputValue();
+    const scroller = reviewScroller(page);
+    await expect(async () => {
+      await scroller.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      const current = await picker.inputValue();
+      expect(current).not.toBe(first);
+      await expect(fileHeader(page, current)).toBeInViewport({ timeout: 500 });
+    }).toPass({ timeout: 10_000 });
+  });
+
+  test('the end of the last file can be scrolled into view', async ({ page }) => {
+    const last = fileItem(page, (await page.locator('#mobileFilePicker option').last().getAttribute('value'))!);
+    const scroller = reviewScroller(page);
+    await expect(async () => {
+      await scroller.evaluate(el => { el.scrollTop = el.scrollHeight; });
+      const file = (await last.boundingBox({ timeout: 500 }))!;
+      const launcher = (await page.locator('#reviewChatToggle').boundingBox())!;
+      expect(file.y + file.height).toBeLessThanOrEqual(launcher.y);
+    }).toPass({ timeout: 10_000 });
   });
 });
 

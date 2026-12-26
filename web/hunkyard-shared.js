@@ -1296,6 +1296,7 @@
   // ===== project prompt trust =====
 
   var AGENT_PROMPTS_GUIDE_URL = 'https://github.com/BSH2409/hunkyard/blob/main/docs/agent-prompts.md';
+  var COMMAND_HOOKS_GUIDE_URL = 'https://github.com/BSH2409/hunkyard/blob/main/docs/agent-hooks.md';
 
   var activeProjectPromptTrustResolve = null;
 
@@ -1312,36 +1313,35 @@
       }
       activeProjectPromptTrustResolve = resolve;
 
-      var sources = (cfg && cfg.project_prompt_sources) || [];
-      var preview = (cfg && cfg.project_prompt_preview) || '';
-      var sourcesHtml = sources.length
-        ? '<ul class="ppt-sources">' + sources.map(function (s) {
-            return '<li><code>' + escapeHTML(s) + '</code></li>';
-          }).join('') + '</ul>'
-        : '';
-
       var overlay = document.createElement('dialog');
       overlay.id = 'projectPromptTrustOverlay';
       overlay.className = 'modal modal--md';
       overlay.setAttribute('aria-labelledby', 'projectPromptTrustTitle');
       overlay.innerHTML =
         '<div class="modal-body">' +
-          '<h3 id="projectPromptTrustTitle" class="modal-title">Trust project prompts?</h3>' +
-          '<p class="modal-text ppt-sub">This repository defines custom agent instructions. ' +
-            'Review the rendered previews below before finishing. ' +
-            '<a href="' + escapeHTML(AGENT_PROMPTS_GUIDE_URL) + '" target="_blank" rel="noopener">Agent prompts guide</a>.</p>' +
-          sourcesHtml +
-          '<pre class="ppt-preview" id="projectPromptPreview" aria-label="Rendered prompt previews"></pre>' +
+          '<h3 id="projectPromptTrustTitle" class="modal-title">Trust this project\'s instructions and commands?</h3>' +
+          '<p class="modal-text ppt-sub">This repository defines agent instructions, or commands that run on your machine when you submit a review. ' +
+            'Read them before you trust the project. ' +
+            '<a href="' + escapeHTML(AGENT_PROMPTS_GUIDE_URL) + '" target="_blank" rel="noopener">Agent prompts guide</a>, ' +
+            '<a href="' + escapeHTML(COMMAND_HOOKS_GUIDE_URL) + '" target="_blank" rel="noopener">command hooks guide</a>.</p>' +
+          '<ul class="ppt-sources"></ul>' +
+          '<pre class="ppt-preview" id="projectPromptPreview" aria-label="Instructions and commands"></pre>' +
           '<div class="modal-footer">' +
             '<button type="button" class="btn-link" id="pptUseDefaultsBtn">Use Hunkyard defaults</button>' +
             '<button type="button" class="btn" id="pptTrustAlwaysBtn">Always trust this project</button>' +
-            '<button type="button" class="btn btn-primary" id="pptTrustUntilChangeBtn">Trust until prompts change</button>' +
+            '<button type="button" class="btn btn-primary" id="pptTrustUntilChangeBtn">Trust until they change</button>' +
           '</div>' +
         '</div>';
 
       document.body.appendChild(overlay);
-      var previewEl = overlay.querySelector('#projectPromptPreview');
-      if (previewEl) previewEl.textContent = preview;
+
+      function showWhatWouldBeTrusted() {
+        overlay.querySelector('.ppt-sources').innerHTML = (cfg.project_prompt_sources || []).map(function (s) {
+          return '<li><code>' + escapeHTML(s) + '</code></li>';
+        }).join('');
+        overlay.querySelector('#projectPromptPreview').textContent = cfg.project_prompt_preview || '';
+      }
+      showWhatWouldBeTrusted();
 
       function close(result) {
         closeModal(overlay);
@@ -1369,10 +1369,17 @@
           var r = await fetch('/api/project-prompts/trust', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ mode: mode }),
+            body: JSON.stringify({ mode: mode, content_hash: cfg.project_prompt_content_hash }),
           });
+          if (r.status === 409) {
+            await refreshProjectTrust(cfg);
+            if (!cfg.project_prompts_untrusted) return true;
+            showWhatWouldBeTrusted();
+            window.hunkyard.shared.showToast('The project\'s instructions or commands changed. Read them again.');
+            return false;
+          }
           if (!r.ok) throw new Error('HTTP ' + r.status);
-          if (cfg) cfg.project_prompts_untrusted = false;
+          cfg.project_prompts_untrusted = false;
           return true;
         } catch (e) {
           console.error('Failed to record prompt trust:', e);
@@ -1406,8 +1413,26 @@
     });
   }
 
+  async function refreshProjectTrust(cfg) {
+    var response = await fetch('/api/config');
+    if (!response.ok) throw new Error('GET /api/config: HTTP ' + response.status);
+    var fresh = await response.json();
+    ['project_prompts_untrusted', 'project_prompt_sources', 'project_prompt_preview', 'project_prompt_content_hash'].forEach(function (key) {
+      cfg[key] = fresh[key];
+    });
+  }
+
+  // ensureProjectPromptTrust asks about the project's instructions and commands
+  // as they are now, which the agent may have edited since the page loaded.
   async function ensureProjectPromptTrust(cfg) {
-    if (!cfg || !cfg.project_prompts_untrusted) return true;
+    try {
+      await refreshProjectTrust(cfg);
+    } catch (e) {
+      console.error('Failed to read the project trust state:', e);
+      window.hunkyard.shared.showToast('Could not check the project\'s instructions and commands. Try again.', { kind: 'error' });
+      return false;
+    }
+    if (!cfg.project_prompts_untrusted) return true;
     return showProjectPromptTrustDialog(cfg);
   }
 
@@ -1422,7 +1447,7 @@
       // The trust dialog is opened by the finish button's click handler.
       // Keep the button actionable so the user can make that trust choice;
       // /api/finish remains guarded server-side until they do.
-      finishBtn.title = 'Review project prompts before finishing';
+      finishBtn.title = 'Review the project\'s instructions and commands before finishing';
       if (!isFinishSubmitted(finishBtn)) {
         finishBtn.disabled = false;
       }

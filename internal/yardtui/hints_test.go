@@ -7,13 +7,13 @@ import (
 
 func TestFitHints(t *testing.T) {
 	leading := []keyHint{{"a", "accept"}, {"e", "edit"}, {"x", "retire"}}
-	trailing := []keyHint{{"1", "inbox"}, {"r", "reload"}, {"?", "help"}, {"q", "quit"}}
+	trailing := []keyHint{{"1", "rules"}, {"r", "reload"}, {"?", "help"}, {"q", "quit"}}
 	tests := []struct {
 		width       int
 		left, right string
 	}{
-		{100, "a accept   e edit   x retire", "1 inbox   r reload   ? help   q quit"},
-		{60, "a accept   e edit   x retire", "1 inbox   ? help   q quit"},
+		{100, "a accept   e edit   x retire", "1 rules   r reload   ? help   q quit"},
+		{60, "a accept   e edit   x retire", "1 rules   ? help   q quit"},
 		{50, "a accept   e edit   x retire", "? help   q quit"},
 		{46, "a accept   e edit   x retire", "? help   q quit"},
 		{45, "a accept   e edit   …", "? help   q quit"},
@@ -47,8 +47,8 @@ func TestViewFooter(t *testing.T) {
 	}{
 		{
 			name: "item keys left, global keys right", keys: keys("2"), width: 212,
-			prefix: " enter actions   a accept   g rescope", suffix: "n new rule   P polish   M model   1 inbox   ? help   q quit ",
-			bold: []string{"enter", "a", "space", "/"}, dim: []string{"n new rule   P polish   M model   1 inbox"},
+			prefix: " enter actions   a accept   g rescope", suffix: "n new rule   P polish   M model   ←→ tabs   ? help   q quit ",
+			bold: []string{"enter", "a", "space", "/"}, dim: []string{"n new rule   P polish   M model   ←→ tabs"},
 		},
 		{
 			name: "a message replaces the item keys", keys: keys("2 j j a"), width: 120,

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -77,7 +76,6 @@ func ListInbox(ctx context.Context) ([]InboxEntry, error) {
 	running := map[string]bool{}
 	var wg sync.WaitGroup
 	limit := make(chan struct{}, 8)
-	client := &http.Client{Timeout: inboxProbeTimeout}
 	for i, entry := range sessions {
 		running[keys[i]] = true
 		label := entry.Branch
@@ -87,13 +85,13 @@ func ListInbox(ctx context.Context) ([]InboxEntry, error) {
 		if label == "" {
 			label = keys[i]
 		}
-		entries[i] = InboxEntry{Key: keys[i], Label: label, Repository: repositoryName(entry.CWD), Cwd: entry.CWD, Branch: entry.Branch, Args: entry.Args, URL: entry.BaseURL(), PID: entry.PID, Port: entry.Port}
+		entries[i] = InboxEntry{Key: keys[i], Label: label, Repository: repositoryName(entry.CWD), Cwd: entry.CWD, Branch: entry.Branch, Args: entry.Args, URL: reviewPageURL(entry), PID: entry.PID, Port: entry.Port}
 		wg.Add(1)
 		go func(e *InboxEntry, conn string) {
 			defer wg.Done()
 			limit <- struct{}{}
 			defer func() { <-limit }()
-			state, err := probeInboxState(ctx, client, conn)
+			state, err := probeInboxState(ctx, conn)
 			if err != nil {
 				e.State = "unreachable"
 				return
@@ -122,32 +120,21 @@ func ListInbox(ctx context.Context) ([]InboxEntry, error) {
 	return entries, nil
 }
 
-// pausedInboxEntries lists review folders with a paused marker that no
-// daemon serves. The marker records the directory and arguments, so a review
-// with no comments (and no review.json) is listed too.
+// pausedInboxEntries lists the paused reviews no daemon serves. The marker
+// records the directory and arguments, so a review with no comments (and no
+// review.json) is listed too.
 func pausedInboxEntries(running map[string]bool) ([]InboxEntry, error) {
-	dir, err := daemon.ReviewsDir()
+	keys, err := pausedReviewKeys()
 	if err != nil {
-		return nil, err
-	}
-	folders, err := readReviewsDir(dir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
 		return nil, err
 	}
 	var out []InboxEntry
-	for _, f := range folders {
-		key := f.Name()
-		if !f.IsDir() || !daemon.ValidSessionKey(key) || running[key] {
+	for _, key := range keys {
+		folder, paused := PausedReviewDir(key)
+		if !paused || running[key] {
 			continue
 		}
-		folder := filepath.Join(dir, key)
-		marker, paused := ReadPausedMarker(folder)
-		if !paused {
-			continue
-		}
+		marker, _ := ReadPausedMarker(folder)
 		e := InboxEntry{Key: key, State: "paused", Cwd: marker.CWD, Args: marker.CliArgs, LastActivity: marker.PausedAt.UTC().Format(time.RFC3339)}
 		if review, ok := readResumableReview(folder, key); ok {
 			e.Branch, e.Unresolved, e.Label = review.branch, review.unresolved, review.label()
@@ -170,22 +157,49 @@ func pausedInboxEntries(running map[string]bool) ([]InboxEntry, error) {
 	return out, nil
 }
 
-func probeInboxState(ctx context.Context, client *http.Client, base string) (InboxState, error) {
-	var state InboxState
+// probeInboxState asks the review at base for its state. One still loading
+// has until inboxProbeTimeout to finish.
+func probeInboxState(ctx context.Context, base string) (InboxState, error) {
+	ctx, cancel := context.WithTimeout(ctx, inboxProbeTimeout)
+	defer cancel()
+	for {
+		state, status, err := requestInboxState(ctx, base)
+		if status != http.StatusServiceUnavailable {
+			return state, err
+		}
+		select {
+		case <-ctx.Done():
+			return state, err
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
+func requestInboxState(ctx context.Context, base string) (state InboxState, status int, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/inbox/state", nil)
 	if err != nil {
-		return state, err
+		return state, 0, err
 	}
-	resp, err := client.Do(req)
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return state, err
+		return state, 0, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return state, fmt.Errorf("inbox state: %s", resp.Status)
+		return state, resp.StatusCode, fmt.Errorf("inbox state: %s", resp.Status)
 	}
 	err = json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&state)
-	return state, err
+	return state, resp.StatusCode, err
+}
+
+// reviewPageURL is the page entry's review opens on: live and preview
+// reviews have their own.
+func reviewPageURL(entry daemon.SessionEntry) string {
+	page := ""
+	if len(entry.Args) == 2 && (entry.Args[0] == "live" || entry.Args[0] == "preview") {
+		page = "/" + entry.Args[0]
+	}
+	return daemon.AdvertisedURL(entry.PublicURL, entry.Host, entry.Port, page)
 }
 
 func repositoryName(cwd string) string {
@@ -196,13 +210,14 @@ func repositoryName(cwd string) string {
 }
 
 // ResumePausedReview restarts a paused review's daemon (on its recorded
-// port when free) and returns the review's URL.
-func ResumePausedReview(key string) (string, error) {
+// port when free, with overrides added to its flags) and returns the
+// review's URL.
+func ResumePausedReview(key string, overrides ...string) (string, error) {
 	if !daemon.ValidSessionKey(key) {
 		return "", fmt.Errorf("invalid review id")
 	}
 	if entry, alive := daemon.FindAliveSession(key); alive {
-		return entry.BaseURL(), nil
+		return reviewPageURL(entry), nil
 	}
 	paused, err := pausedInboxEntries(nil)
 	if err != nil {
@@ -210,11 +225,11 @@ func ResumePausedReview(key string) (string, error) {
 	}
 	i := slices.IndexFunc(paused, func(e InboxEntry) bool { return e.Key == key })
 	if i < 0 {
-		return "", fmt.Errorf("review %s is not paused", key)
+		return "", fmt.Errorf("review %s has ended or is not answering", key)
 	}
-	entry, err := reconnectDeadSession(paused[i].Key, daemon.SessionEntry{}, true)
+	entry, err := reconnectDeadSession(paused[i].Key, daemon.SessionEntry{}, true, overrides...)
 	if err != nil {
 		return "", err
 	}
-	return entry.BaseURL(), nil
+	return reviewPageURL(entry), nil
 }

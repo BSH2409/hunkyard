@@ -205,3 +205,17 @@ test.describe('Scope Toggle', () => {
     await press('1', 'all');
   });
 });
+
+test('a review with nothing left to show says so on load and after a refresh', async ({ page }) => {
+  await loadPage(page);
+  await page.route(url => url.pathname === '/api/session', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json(), files: [] } });
+  });
+  const message = page.locator('#filesContainer').getByText('No changes to review.');
+  await page.locator('#sinceToggle').evaluate(() => { document.getElementById('reviewUpdatesBanner')!.hidden = false; });
+  await page.locator('#reviewUpdatesRefresh').click();
+  await expect(message).toBeVisible();
+  await page.reload();
+  await expect(message).toBeVisible();
+});

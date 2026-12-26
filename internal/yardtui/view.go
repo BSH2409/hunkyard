@@ -112,26 +112,74 @@ func (m Model) body(l layout, width int, list []line) []line {
 	return body
 }
 
-// header is the tabs and, right-aligned, the inbox breakdown or the Rules
-// filters; an inbox summary that does not fit is left out whole.
+type headerTab struct{ key, name string }
+
+// headerTabs is each tab's name and the key that opens it, by tab.
+var headerTabs = [tabCount]headerTab{tabToday: {"0", "Today"}, tabSuggestions: {"1", "Suggestions"}, tabRules: {"2", "Rules"}, tabPacks: {"3", "Packs"}, tabPerformance: {"4", "Performance"}}
+
+func (m Model) tabsLine(hasTitle, hasCounts bool) line {
+	counts := map[tab]string{}
+	if hasCounts {
+		counts = map[tab]string{tabSuggestions: strconv.Itoa(len(m.inventory.Suggestions)), tabRules: strconv.Itoa(m.liveRuleCount()), tabPacks: strconv.Itoa(len(m.inventory.Packs)), tabPerformance: strconv.Itoa(len(m.inventory.Performance))}
+	}
+	tabs := line{}
+	if hasTitle {
+		tabs = line{{text: " Hunkyard "}}
+	}
+	for i, t := range headerTabs {
+		label := span{text: " " + strings.TrimSpace(t.name+" "+counts[tab(i)]) + " "}
+		if tab(i) == m.tab {
+			label.attr = ansiBold + ansiReverse
+		}
+		if m.form.kind == "" {
+			label.click = click{kind: clickKey, key: t.key}
+		}
+		tabs = append(tabs, span{text: " "}, label)
+	}
+	return tabs
+}
+
+// header is the tabs and, right-aligned, the suggestions' breakdown or the
+// Rules filters; a breakdown that does not fit is left out whole. Short of
+// room for the tabs and the filters that are set, the title goes first, then
+// the counts.
 func (m Model) header(width int) line {
-	inbox, rules, packs := tabLabel("Inbox", len(m.inventory.Suggestions), m.tab == tabInbox), tabLabel("Rules", m.liveRuleCount(), m.tab == tabRules), tabLabel("Packs", len(m.inventory.Packs), m.tab == tabPacks)
-	if m.form.kind == "" {
-		inbox.click, rules.click, packs.click = click{kind: clickKey, key: "1"}, click{kind: clickKey, key: "2"}, click{kind: clickKey, key: "3"}
+	tabs, summary := line{}, line{}
+	for _, form := range []struct{ hasTitle, hasCounts bool }{{true, true}, {false, true}, {false, false}} {
+		tabs = m.tabsLine(form.hasTitle, form.hasCounts)
+		summary = m.headerSummary(width - lineWidth(tabs) - 4)
+		if lineWidth(tabs) <= width && setFilters(summary) == setFilters(m.headerSummary(width)) {
+			break
+		}
 	}
-	header := line{{text: " Preference Yard  "}, inbox, {text: " "}, rules, {text: " "}, packs}
-	summary := line{{text: m.inboxSummary(), attr: ansiDim}}
-	switch m.tab {
-	case tabRules:
-		summary = m.filterSummary(width - lineWidth(header) - 4)
-	case tabPacks:
-		summary = nil
-	}
-	gap := width - lineWidth(header) - lineWidth(summary) - 1
+	gap := width - lineWidth(tabs) - lineWidth(summary) - 1
 	if lineWidth(summary) == 0 || gap < 3 {
-		return header
+		return tabs
 	}
-	return slices.Concat(header, line{{text: strings.Repeat(" ", gap)}}, summary, line{{text: " "}})
+	return slices.Concat(tabs, line{{text: strings.Repeat(" ", gap)}}, summary, line{{text: " "}})
+}
+
+func (m Model) headerSummary(room int) line {
+	switch m.tab {
+	case tabSuggestions:
+		return line{{text: m.suggestionSummary(), attr: ansiDim}}
+	case tabRules:
+		return m.filterSummary(room)
+	case tabPerformance:
+		return dim("last 7 days")
+	}
+	return nil
+}
+
+// setFilters counts the filters of a summary that are off their default.
+func setFilters(summary line) int {
+	set := 0
+	for _, part := range summary {
+		if part.attr == ansiBold {
+			set++
+		}
+	}
+	return set
 }
 
 // filterSummary is the Rules filters in room cells, as `3 of 9 · status
@@ -139,7 +187,8 @@ func (m Model) header(width int) line {
 // the list, the pack and layer only when set, the search only when there is
 // one. A filter off its default is bold, the rest dim, and a click on a
 // filter presses its key. Short of room it drops whole parts: the count,
-// then surface, layer, pack, status, scope and the search.
+// then the filters at their default, then surface, layer, pack, status,
+// scope and the search.
 func (m Model) filterSummary(room int) line {
 	visible, total := len(m.visibleRules()), m.filterableRuleCount()
 	parts := []span{
@@ -184,7 +233,13 @@ func (m Model) filterSummary(room int) line {
 		}
 		return summary
 	}
-	for _, drop := range []int{0, 3, 8, 6, 5, 7, 1, 2, 4} {
+	dropOrder := []int{0, 3, 8, 6, 5, 7, 1, 2, 4}
+	atDefault := func(i int) bool { return parts[i].attr == ansiDim }
+	dropOrder = slices.Concat(
+		slices.DeleteFunc(slices.Clone(dropOrder), func(i int) bool { return !atDefault(i) }),
+		slices.DeleteFunc(slices.Clone(dropOrder), atDefault),
+	)
+	for _, drop := range dropOrder {
 		if lineWidth(joined()) <= room {
 			break
 		}
@@ -219,19 +274,11 @@ func (m Model) liveRuleCount() int {
 func (m Model) filterableRuleCount() int {
 	count := 0
 	for _, rule := range m.inventory.Rules {
-		if isLive(rule) || statusFilters[m.statusFilter].matches(rule) {
+		if isLive(rule) || statusFilters[m.statusFilter].matches(m, rule) {
 			count++
 		}
 	}
 	return count
-}
-
-func tabLabel(name string, count int, active bool) span {
-	label := span{text: " " + name + " " + strconv.Itoa(count) + " "}
-	if active {
-		label.attr = ansiBold + ansiReverse
-	}
-	return label
 }
 
 // activeFilters names each filter not at its default, as "scope milo".
@@ -289,11 +336,15 @@ type listEntry struct {
 // counting them, also when the scope filter shows one scope.
 func (m Model) listEntries(width int) (entries []listEntry, cursor int, empty []line) {
 	switch m.tab {
-	case tabInbox:
+	case tabToday:
+		return m.todayEntries(width)
+	case tabPerformance:
+		return m.performanceEntries(width)
+	case tabSuggestions:
 		for i, suggestion := range m.inventory.Suggestions {
-			entries = append(entries, listEntry{ln: m.inboxRow(suggestion), index: i})
+			entries = append(entries, listEntry{ln: m.suggestionRow(suggestion), index: i})
 		}
-		return entries, m.inboxCursor, []line{plain(" Inbox clear."), dim(" 2 browses the rules.")}
+		return entries, m.suggestionCursor, []line{plain(" No suggestions."), dim(" 2 browses the rules.")}
 	case tabPacks:
 		if len(m.inventory.Packs) > 0 {
 			heading, rows := packTable(m.inventory.Packs)
@@ -342,8 +393,7 @@ func groupHeader(rules []preferences.InventoryRule, width int) line {
 	for count < len(rules) && scopeOf(rules[count]) == scopeOf(rules[0]) {
 		count++
 	}
-	label := "── " + scopeName(scopeOf(rules[0])) + " · " + strconv.Itoa(count) + " "
-	return dim(label + strings.Repeat("─", max(0, width-textWidth(label))))
+	return headingLine(scopeName(scopeOf(rules[0]))+" · "+strconv.Itoa(count), width)
 }
 
 // filteredOut says which filters hide every rule and how to change them, on
@@ -422,31 +472,36 @@ func (m Model) listArea(entries []listEntry, cursor int, empty []line, width, ro
 			lines = append(lines, row)
 			continue
 		}
-		cursorCell, marker := span{text: "  "}, span{text: "  "}
-		if i == cursor {
-			cursorCell.text = "❯ "
-		}
-		if m.isMarked(ids[entry.index]) {
-			marker.text = markGlyph + " "
-		}
-		target, markTarget := click{kind: clickRow, index: entry.index}, click{kind: clickMark, index: entry.index}
-		switch {
-		case m.form.kind != "":
-			target, markTarget = click{}, click{}
-		case m.tab == tabPacks:
-			markTarget = target
-		}
-		row := pad(slices.Concat(clickable(line{cursorCell}, target), clickable(line{marker}, markTarget), clickable(entry.ln, target)), width)
-		row[len(row)-1].click = target
-		switch tint := m.tints.of(entry.compliance); {
-		case i == cursor:
-			row = styled(row, ansiReverse)
-		case tint != "":
-			row = styled(row, tint)
-		}
-		lines = append(lines, row)
+		lines = append(lines, m.listRow(entry, i == cursor, m.isMarked(ids[entry.index]), width))
 	}
 	return lines
+}
+
+// listRow is an item's row, tinted when its rule needs a look.
+func (m Model) listRow(entry listEntry, isSelected, isMarked bool, width int) line {
+	cursorCell, marker := span{text: "  "}, span{text: "  "}
+	if isSelected {
+		cursorCell.text = "❯ "
+	}
+	if isMarked {
+		marker.text = markGlyph + " "
+	}
+	target, markTarget := click{kind: clickRow, index: entry.index}, click{kind: clickMark, index: entry.index}
+	switch {
+	case m.form.kind != "":
+		target, markTarget = click{}, click{}
+	case m.tab == tabPacks || m.tab == tabToday:
+		markTarget = target
+	}
+	row := pad(slices.Concat(clickable(line{cursorCell}, target), clickable(line{marker}, markTarget), clickable(entry.ln, target)), width)
+	row[len(row)-1].click = target
+	switch tint := m.tints.of(entry.compliance); {
+	case isSelected:
+		return styled(row, ansiReverse)
+	case tint != "":
+		return styled(row, tint)
+	}
+	return row
 }
 
 // markGlyph stands in the marker column of a marked row.
@@ -470,9 +525,13 @@ func (m Model) areaLines(width, rows int) []line {
 	return m.detailLines(width)
 }
 
-// detailLines is the selected rule's or inbox item's detail.
+// detailLines is the selected row's detail.
 func (m Model) detailLines(width int) []line {
 	switch m.tab {
+	case tabToday:
+		return m.todayDetail(width)
+	case tabPerformance:
+		return m.performanceDetail(width)
 	case tabRules:
 		if rule, ok := m.selectedRule(); ok {
 			return ruleDetail(rule, width)
@@ -513,7 +572,7 @@ func ruleDetail(rule preferences.InventoryRule, width int) []line {
 	if rule.IsMuted {
 		status = append(status, "muted")
 	}
-	fields := []field{{"scope", scope, ""}, {"load", cmp.Or(strings.Join(load, ", "), "none"), ""}, {"seen", seen, ""}, {"status", strings.Join(status, ", "), statusAttrs[statusTag(rule)]}}
+	fields := []field{{"scope", scope, ""}, {"load", cmp.Or(strings.Join(load, ", "), "none"), ""}, {"seen", seen, ""}, {"sent", sentSummary(rule), ""}, {"status", strings.Join(status, ", "), statusAttrs[statusTag(rule)]}}
 	if len(rule.GuardIDs) > 0 {
 		fields = append(fields, field{"guards", strconv.Itoa(len(rule.GuardIDs)), ""})
 	}
@@ -540,6 +599,15 @@ func ruleDetail(rule preferences.InventoryRule, width int) []line {
 		}
 	}
 	return lines
+}
+
+// sentSummary is how many sessions received the rule lately and about what
+// that cost, or "" when none did.
+func sentSummary(rule preferences.InventoryRule) string {
+	if rule.SentSessions == 0 {
+		return ""
+	}
+	return plural(rule.SentSessions, "session") + " in 7 days · about " + plural(rule.SentTokens, "token")
 }
 
 func plural(count int, noun string) string {

@@ -118,17 +118,6 @@ test('hunkyard-agent setMode toggles pin-mode class on overlay root', () => {
   );
 });
 
-test('live-mode expand-all button updates textContent label', () => {
-  // Mirrors app.js#updateExpandAllLabel — the live-mode handler must flip
-  // the visible button text in addition to aria-pressed and title. The
-  // handler now lives in live-mode.panel-render.js.
-  const js = fs.readFileSync(path.join(__dirname, '..', 'live-mode.panel-render.js'), 'utf8');
-  assert.match(
-    js,
-    /expandBtn\.textContent\s*=\s*state\.liveExpandAll\s*\?\s*['"]Collapse all['"]\s*:\s*['"]Expand all['"]/
-  );
-});
-
 test('live-mode comment-count button gets dynamic title (parity with app.js)', () => {
   // The navbar pill (count text + dynamic title + resolved-state class) is
   // now driven by the shared helper hunkyard.shared.updateCommentCountIndicator,

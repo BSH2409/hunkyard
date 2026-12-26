@@ -267,7 +267,7 @@ test('round transition surfaces a reply that landed between rounds (DOM-asserted
 
   const prevDoc = global.document;
   const prevWin = global.window;
-  const doc = { createElement: (t) => makeNode(t) };
+  const doc = { createElement: (t) => makeNode(t), getElementById: () => null };
   const panelBody = makeNode('div');
   panelBody.className = 'comments-panel-body';
   const utils = require('../live-route-utils.js');
@@ -311,7 +311,6 @@ test('round transition surfaces a reply that landed between rounds (DOM-asserted
     const state = {
       comments: [],
       liveFilter: 'all',
-      liveExpandAll: false,
       liveCollapseOverrides: new Map(),
       session: { review_round: 1 },
       currentRoute: '/',

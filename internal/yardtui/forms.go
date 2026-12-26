@@ -289,7 +289,7 @@ func (m Model) advanceMerge() (Model, *Effect) {
 			merge.ScopeKind, merge.RepoKey = f.scope.kind, f.scope.repoKey
 		}
 		if f.fromMarks {
-			m.selections[tabRules] = selection{}
+			m = m.clearedMarks()
 		}
 		return m.finished(Effect{Kind: effectMerge, Merge: merge})
 	}

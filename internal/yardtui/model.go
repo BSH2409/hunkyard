@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
@@ -43,26 +44,34 @@ func keyFor(name string) Key {
 type tab int
 
 const (
-	tabInbox tab = iota
+	tabToday tab = iota
+	tabSuggestions
 	tabRules
 	tabPacks
-	tabCount = 3
+	tabPerformance
+	tabCount = 5
 )
 
 const pageStep = 10
 
 const readOnlyMessage = "imported rules are read-only"
 
-var statusFilters = []struct {
+// newStatus names the filter for the rules learned lately.
+const newStatus = "new"
+
+type statusFilter struct {
 	name    string
-	matches func(preferences.InventoryRule) bool
-}{
-	{"live", isLive},
+	matches func(Model, preferences.InventoryRule) bool
+}
+
+var statusFilters = []statusFilter{
+	{"live", func(_ Model, rule preferences.InventoryRule) bool { return isLive(rule) }},
 	{"candidate", hasStatus("candidate", "dormant")},
 	{"active", hasStatus("active")},
 	{"core", hasStatus("core")},
-	{"retired", func(rule preferences.InventoryRule) bool { return !isLive(rule) }},
-	{"all", func(preferences.InventoryRule) bool { return true }},
+	{"retired", func(_ Model, rule preferences.InventoryRule) bool { return !isLive(rule) }},
+	{"all", func(Model, preferences.InventoryRule) bool { return true }},
+	{newStatus, Model.isLearned},
 }
 
 // isLive is false for a rule retired or merged into another.
@@ -70,37 +79,39 @@ func isLive(rule preferences.InventoryRule) bool {
 	return rule.Status != "superseded"
 }
 
-func hasStatus(statuses ...string) func(preferences.InventoryRule) bool {
-	return func(rule preferences.InventoryRule) bool { return slices.Contains(statuses, rule.Status) }
+func hasStatus(statuses ...string) func(Model, preferences.InventoryRule) bool {
+	return func(_ Model, rule preferences.InventoryRule) bool { return slices.Contains(statuses, rule.Status) }
 }
 
 // Model is the Yard's whole screen state. Update never changes its receiver.
 type Model struct {
-	inventory     preferences.Inventory
-	frameRules    []preferences.InventoryRule
-	tab           tab
-	inboxCursor   int // index into inventory.Suggestions
-	ruleCursor    int // index into visibleRules()
-	packCursor    int // index into inventory.Packs
-	member        int // the selected rule of the conflict under inboxCursor
-	statusFilter  int // index into statusFilters
-	scopeFilter   string
-	surfaceFilter string
-	packFilter    string // a pack's name, or "" for every rule
-	layerFilter   string // a selection layer, or "" for every one
-	compliance    int    // index into complianceFilters
-	byUseful      bool   // sort each scope's rules by how often they were useful
-	search        string
-	selections    [tabCount]selection // each tab's marks
-	batch         batchRun
-	form          form
-	message       string
-	showHelp      bool
-	showMenu      bool // the actions menu is open in the detail pane
-	menuCursor    int  // index into menuItems()
-	color         bool // draw colours; set once from the environment by Run
-	tints         rowTints
-	resolve       resolveRun
+	inventory         preferences.Inventory
+	frameRules        []preferences.InventoryRule
+	tab               tab
+	todayCursor       int // index into todayRows()
+	suggestionCursor  int // index into inventory.Suggestions
+	ruleCursor        int // index into visibleRules()
+	packCursor        int // index into inventory.Packs
+	performanceCursor int // index into inventory.Performance
+	member            int // the selected rule of the conflict under suggestionCursor
+	statusFilter      int // index into statusFilters
+	scopeFilter       string
+	surfaceFilter     string
+	packFilter        string // a pack's name, or "" for every rule
+	layerFilter       string // a selection layer, or "" for every one
+	compliance        int    // index into complianceFilters
+	byUseful          bool   // sort each scope's rules by how often they were useful
+	search            string
+	selections        [tabCount]selection // each tab's marks
+	batch             batchRun
+	form              form
+	message           string
+	showHelp          bool
+	showMenu          bool // the actions menu is open in the detail pane
+	menuCursor        int  // index into menuItems()
+	color             bool // draw colours; set once from the environment by Run
+	tints             rowTints
+	resolve           resolveRun
 	// adviserLabel names the model CLI auto resolve runs; adviserProblem,
 	// when set, says why there is none. adviser is the one auto resolve
 	// runs (zero when there is none) and installedHosts the adviser CLIs on
@@ -127,24 +138,34 @@ type Model struct {
 	// afterLogin is what to press once the login a failed run asked for is
 	// done.
 	afterLogin string
+	// reviews is what the last list that worked found. reviewsProblem says
+	// why the latest list failed, and reviewsListed is false until one ends.
+	reviews        []Review
+	reviewsListed  bool
+	reviewsProblem string
+	opening        string    // says which review is being opened; "" when none is
+	now            time.Time // when the loop last read the reviews or the inventory
 }
 
 func NewModel(inventory preferences.Inventory) Model {
-	return Model{inventory: inventory, tab: tabInbox}
+	return Model{inventory: inventory, tab: tabSuggestions}
 }
 
 // Loaded swaps in the inventory read after an effect and shows status, or
 // err when the effect or the read failed. During an auto resolve it records
 // the item the effect settled and may start the next.
 func (m Model) Loaded(inventory preferences.Inventory, status string, err error) (Model, *Effect) {
+	today, _ := m.selectedTodayRow()
 	m.inventory = inventory
+	m = m.withTodayRow(today.id)
 	m.form = form{}
 	m.message = status
 	m.member = 0
 	m.showMenu, m.menuCursor = false, 0
-	m.inboxCursor = clamped(m.inboxCursor, len(inventory.Suggestions))
+	m.suggestionCursor = clamped(m.suggestionCursor, len(inventory.Suggestions))
 	m.ruleCursor = clamped(m.ruleCursor, len(m.visibleRules()))
 	m.packCursor = clamped(m.packCursor, len(inventory.Packs))
+	m.performanceCursor = clamped(m.performanceCursor, len(inventory.Performance))
 	m = m.prunedMarks()
 	if m.batch.phase == batchFinishing {
 		m = m.batchFinished()
@@ -194,11 +215,17 @@ func (m Model) Update(key Key) (Model, *Effect) {
 // Every key but those that mark a run ends the run.
 func (m Model) updateBrowse(name string) (Model, *Effect) {
 	if move, ok := rangeMoves[name]; ok {
+		if m.tab == tabToday {
+			return m.updateBrowse(move)
+		}
 		return m.extended(move), nil
 	}
 	m = m.droppedAnchors()
 	switch name {
 	case "enter":
+		if m.tab == tabToday {
+			return m.openTodayRow()
+		}
 		m.showMenu, m.menuCursor = true, 0
 	case "left", "h":
 		m.tab = tab(max(0, int(m.tab)-1))
@@ -265,7 +292,7 @@ func groupKey(s scope) string {
 
 func (m Model) isVisible(rule preferences.InventoryRule) bool {
 	query := strings.ToLower(m.search)
-	return statusFilters[m.statusFilter].matches(rule) &&
+	return statusFilters[m.statusFilter].matches(m, rule) &&
 		complianceFilters[m.compliance].matches(gradedCompliance(rule.Graded)) &&
 		(m.scopeFilter == "" || m.scopeFilter == "global" && rule.ScopeKind == "global" || rule.ScopeKind == "repository" && rule.RepoKey == m.scopeFilter) &&
 		(m.surfaceFilter == "" || slices.Contains(rule.Surfaces, m.surfaceFilter)) &&
@@ -274,26 +301,41 @@ func (m Model) isVisible(rule preferences.InventoryRule) bool {
 		(strings.Contains(strings.ToLower(rule.Directive), query) || strings.Contains(strings.ToLower(rule.ID), query))
 }
 
+// selectedRule is the rule selected on Rules or Performance.
 func (m Model) selectedRule() (preferences.InventoryRule, bool) {
-	visible := m.visibleRules()
-	if m.ruleCursor >= len(visible) {
-		return preferences.InventoryRule{}, false
+	if m.tab == tabPerformance {
+		item, _ := m.selectedPerformanceItem()
+		return m.rule(item.RuleID)
 	}
-	return visible[m.ruleCursor], true
+	if visible := m.visibleRules(); m.tab == tabRules && m.ruleCursor < len(visible) {
+		return visible[m.ruleCursor], true
+	}
+	return preferences.InventoryRule{}, false
 }
 
+// selectedPack is the pack selected on Packs or Performance.
 func (m Model) selectedPack() (preferences.InventoryPack, bool) {
-	if m.packCursor >= len(m.inventory.Packs) {
-		return preferences.InventoryPack{}, false
+	switch m.tab {
+	case tabPacks:
+		if m.packCursor < len(m.inventory.Packs) {
+			return m.inventory.Packs[m.packCursor], true
+		}
+	case tabPerformance:
+		item, _ := m.selectedPerformanceItem()
+		for _, pack := range m.inventory.Packs {
+			if pack.Name == item.Pack {
+				return pack, true
+			}
+		}
 	}
-	return m.inventory.Packs[m.packCursor], true
+	return preferences.InventoryPack{}, false
 }
 
 func (m Model) selectedSuggestion() (preferences.Suggestion, bool) {
-	if m.inboxCursor >= len(m.inventory.Suggestions) {
+	if m.suggestionCursor >= len(m.inventory.Suggestions) {
 		return preferences.Suggestion{}, false
 	}
-	return m.inventory.Suggestions[m.inboxCursor], true
+	return m.inventory.Suggestions[m.suggestionCursor], true
 }
 
 func (m Model) rule(id string) (preferences.InventoryRule, bool) {

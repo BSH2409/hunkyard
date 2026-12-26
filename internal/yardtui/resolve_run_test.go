@@ -12,8 +12,8 @@ import (
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
 
-// observationInbox has n pending observations, "excerpt 1" to "excerpt n".
-func observationInbox(n int) preferences.Inventory {
+// pendingInventory has n pending observations, "excerpt 1" to "excerpt n".
+func pendingInventory(n int) preferences.Inventory {
 	inventory := fixtureInventory()
 	inventory.Suggestions, inventory.Observations = nil, nil
 	for i := 1; i <= n; i++ {
@@ -35,19 +35,19 @@ func TestResolveAll(t *testing.T) {
 		check       func(Model) string
 	}{
 		{
-			name: "the queue is the conflicts, duplicates and observations in inbox order", steps: []step{pressing("1 end *")},
+			name: "the queue is the conflicts, duplicates and observations in list order", steps: []step{pressing("1 end *")},
 			wantEffects: []Effect{advise("conflict:1")},
 			check: func(m Model) string {
 				r := m.resolve
-				return complaint(r.all && slices.Equal(r.queue, []string{"duplicate:1", "observation:1"}) && r.total == 3 && r.position == 1 && m.inboxCursor == 0,
-					"queue %v total %d position %d cursor %d", r.queue, r.total, r.position, m.inboxCursor)
+				return complaint(r.all && slices.Equal(r.queue, []string{"duplicate:1", "observation:1"}) && r.total == 3 && r.position == 1 && m.suggestionCursor == 0,
+					"queue %v total %d position %d cursor %d", r.queue, r.total, r.position, m.suggestionCursor)
 			},
 		},
 		{
 			name: "a vanished item is skipped", steps: []step{pressing("1 *"), deciding(advice("conflict:1", "leave"), nil), reloading(without(without(inventory, "conflict:1"), "duplicate:1"), "", nil)},
 			wantEffects: []Effect{advise("conflict:1"), {Kind: effectReload}, advise("observation:1")},
 			check: func(m Model) string {
-				return complaint(m.resolve.position == 3 && m.inboxCursor == 0, "position %d cursor %d", m.resolve.position, m.inboxCursor)
+				return complaint(m.resolve.position == 3 && m.suggestionCursor == 0, "position %d cursor %d", m.resolve.position, m.suggestionCursor)
 			},
 		},
 		{
@@ -59,14 +59,14 @@ func TestResolveAll(t *testing.T) {
 			name: "y applies and the run goes on", steps: []step{pressing("1 *"), resolveConflict, pressing("y"), reloading(without(inventory, "conflict:1"), "Conflict resolved.", nil)},
 			wantEffects: []Effect{advise("conflict:1"), {Kind: effectResolve, RuleID: "r-conf1"}, advise("duplicate:1")},
 			check: func(m Model) string {
-				return complaint(m.inboxCursor == 0 && m.resolve.position == 2 && slices.Equal(m.resolve.log, []string{"✓ kept one · …of r-conf1"}), "cursor %d position %d log %q", m.inboxCursor, m.resolve.position, m.resolve.log)
+				return complaint(m.suggestionCursor == 0 && m.resolve.position == 2 && slices.Equal(m.resolve.log, []string{"✓ kept one · …of r-conf1"}), "cursor %d position %d log %q", m.suggestionCursor, m.resolve.position, m.resolve.log)
 			},
 		},
 		{
 			name: "n discards and the run goes on", steps: []step{pressing("1 *"), resolveConflict, pressing("n"), settle},
 			wantEffects: []Effect{advise("conflict:1"), {Kind: effectReload}, advise("duplicate:1")},
 			check: func(m Model) string {
-				return complaint(m.inboxCursor == 1 && slices.Equal(m.resolve.log, []string{"✗ discarded · …of r-conf1"}), "cursor %d log %q", m.inboxCursor, m.resolve.log)
+				return complaint(m.suggestionCursor == 1 && slices.Equal(m.resolve.log, []string{"✗ discarded · …of r-conf1"}), "cursor %d log %q", m.suggestionCursor, m.resolve.log)
 			},
 		},
 		{
@@ -142,14 +142,14 @@ func TestResolveAllTally(t *testing.T) {
 }
 
 func TestResolveAllLogsTheLastFour(t *testing.T) {
-	inventory := observationInbox(6)
+	inventory := pendingInventory(6)
 	steps := []step{pressing("1 *")}
 	for i := 1; i <= 5; i++ {
 		steps = append(steps, deciding(advice("observation:"+strconv.Itoa(i), "ignore"), nil), reloading(inventory, "", nil))
 	}
 	m, effects := played(advisedModel(inventory), steps...)
-	if last := effects[len(effects)-1]; !reflect.DeepEqual(last, advise("observation:6")) || m.inboxCursor != 5 {
-		t.Fatalf("last effect %+v cursor %d, want the sixth item started under the cursor", last, m.inboxCursor)
+	if last := effects[len(effects)-1]; !reflect.DeepEqual(last, advise("observation:6")) || m.suggestionCursor != 5 {
+		t.Fatalf("last effect %+v cursor %d, want the sixth item started under the cursor", last, m.suggestionCursor)
 	}
 	screen := strings.Join(plainScreen(m.View(120, 34)), "\n")
 	for i := 2; i <= 5; i++ {
@@ -180,7 +180,7 @@ func TestViewResolve(t *testing.T) {
 	for i := 1; i <= 80; i++ {
 		notes = append(notes, preferences.AdviceEvent{Kind: "note", Text: fmt.Sprintf("note line %d says something about the two rules.\n", i)})
 	}
-	runAll := observationInbox(6)
+	runAll := pendingInventory(6)
 	runAllSteps := []step{pressing("1 *")}
 	for i := 1; i <= 5; i++ {
 		runAllSteps = append(runAllSteps, deciding(advice("observation:"+strconv.Itoa(i), []string{"ignore", "leave"}[i%2]), nil), reloading(runAll, "", nil))
@@ -300,7 +300,7 @@ func TestDistinguishing(t *testing.T) {
 // commitConflict has the two commit-subject rules that differ only in the
 // space before a colon, as a conflict.
 func commitConflict() preferences.Inventory {
-	inventory := inboxFixture()
+	inventory := suggestionsFixture()
 	colon := fixtureRule("r-colon", "conflicted", "repository", repoB, "communication")
 	colon.Directive = commitDirective
 	spaced := fixtureRule("r-spaced", "conflicted", "repository", repoB, "communication")
@@ -336,7 +336,7 @@ func TestAlikeRulesAreToldApart(t *testing.T) {
 }
 
 func TestHelpListsTheMovementKeys(t *testing.T) {
-	want := []string{"Move", "↑↓ j k move", "pgup pgdn page", "home end first and last", "←→ h l tabs", "enter actions", "A auto resolve", "* resolve all", "ctrl+c quit"}
+	want := []string{"Move", "↑↓ j k move", "pgup pgdn page", "home end first and last", "←→ h l 0-4 tabs", "enter actions, or open on Today", "A auto resolve", "* resolve all", "ctrl+c quit"}
 	for _, size := range [][2]int{{120, 34}, {80, 24}, {60, 22}} {
 		m, _ := press(NewModel(fixtureInventory()), keys("?"))
 		lines := plainScreen(m.View(size[0], size[1]))
@@ -352,8 +352,8 @@ func TestHelpListsTheMovementKeys(t *testing.T) {
 	}
 }
 
-// inboxRow matches a row of the inbox list.
-var inboxRow = regexp.MustCompile(`^(❯ |  )(\* |  )(CONFLICT|DUPLICATE|PENDING|STALE)`)
+// suggestionRow matches a row of the suggestions list.
+var suggestionRow = regexp.MustCompile(`^(❯ |  )(\* |  )(CONFLICT|DUPLICATE|PENDING|STALE)`)
 
 func TestViewMenuKeepsTheItem(t *testing.T) {
 	inventory := fixtureInventory()
@@ -369,9 +369,9 @@ func TestViewMenuKeepsTheItem(t *testing.T) {
 		headline string
 		listRow  *regexp.Regexp
 	}{
-		{"conflict", "1 enter", inventory.Suggestions[0].Reason, inboxRow},
-		{"observation", "1 j j enter", `"` + inventory.Observations[0].Excerpt + `"`, inboxRow},
-		{"stale candidate", "1 j j j enter", inventory.Rules[0].Directive, inboxRow},
+		{"conflict", "1 enter", inventory.Suggestions[0].Reason, suggestionRow},
+		{"observation", "1 j j enter", `"` + inventory.Observations[0].Excerpt + `"`, suggestionRow},
+		{"stale candidate", "1 j j j enter", inventory.Rules[0].Directive, suggestionRow},
 		{"rule", "2 enter", inventory.Rules[0].Directive, listRow},
 	}
 	for _, tc := range tests {

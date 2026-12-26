@@ -182,7 +182,7 @@ func (s *Store) Advise(ctx context.Context, adviser Adviser, suggestionKey strin
 	}
 	index := slices.IndexFunc(inventory.Suggestions, func(suggestion Suggestion) bool { return suggestion.Key == suggestionKey })
 	if index < 0 {
-		return Advice{}, &CurationError{Code: "unknown_suggestion", Message: "This inbox item is gone; reload."}
+		return Advice{}, &CurationError{Code: "unknown_suggestion", Message: "This suggestion is gone; reload."}
 	}
 	suggestion, host := inventory.Suggestions[index], adviser.Host
 	text, err := s.consult(ctx, adviser, advicePrompt(inventory, suggestion), decisionMarker, progress)

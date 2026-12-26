@@ -97,6 +97,13 @@ test.describe('pin screenshots', () => {
     expect(isRed(element), `element pixel ${element}`).toBe(false);
   });
 
+  test('a page without a background is captured on white', async ({ page, request }) => {
+    await pinOn(page, '/step-recording', '#save-billing', 'No page background');
+    const pin = await savedPin(request, '/step-recording', 'No page background');
+    const [corner] = await pixels(page, pin.pin_screenshot!.file, [[1, 1]]);
+    expect(corner).toEqual([255, 255, 255]);
+  });
+
   test('a pin inside an app that scrolls in a container is boxed inside the image', async ({ page, request }) => {
     await pinOn(page, '/scroll-app', '#deep', 'Deep action label');
     const pin = await savedPin(request, '/scroll-app', 'Deep action label');

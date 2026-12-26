@@ -136,7 +136,7 @@ func TestResolve(t *testing.T) {
 			name: "A starts a call on the selected item", steps: []step{onDuplicate},
 			wantEffects: []Effect{advise("duplicate:1")},
 			check: func(m Model) string {
-				return complaint(m.resolve.phase == resolveRunning && m.inboxCursor == 1 && !m.resolve.all, "phase %d cursor %d", m.resolve.phase, m.inboxCursor)
+				return complaint(m.resolve.phase == resolveRunning && m.suggestionCursor == 1 && !m.resolve.all, "phase %d cursor %d", m.resolve.phase, m.suggestionCursor)
 			},
 		},
 		{
@@ -175,7 +175,7 @@ func TestResolve(t *testing.T) {
 			name: "the next key only dismisses an applied result", steps: []step{onDuplicate, deciding(advice("duplicate:1", "separate"), nil), reloading(inventory, "", nil), pressing("j")},
 			wantEffects: []Effect{advise("duplicate:1"), {Kind: effectSeparate, RuleIDs: []string{"r-dup1", "r-dup2"}}},
 			check: func(m Model) string {
-				return complaint(m.resolve.phase == resolveOff && m.inboxCursor == 1 && m.message == "", "phase %d cursor %d message %q", m.resolve.phase, m.inboxCursor, m.message)
+				return complaint(m.resolve.phase == resolveOff && m.suggestionCursor == 1 && m.message == "", "phase %d cursor %d message %q", m.resolve.phase, m.suggestionCursor, m.message)
 			},
 		},
 		{
@@ -384,7 +384,7 @@ func TestResolveFooterHintsAreClickable(t *testing.T) {
 		t.Fatalf("phase %d after n", shown.resolve.phase)
 	}
 	applied, _ := played(advisedModel(fixtureInventory()), pressing("1 j A"), deciding(advice("duplicate:1", "separate"), nil), reloading(fixtureInventory(), "", nil))
-	if m, effect := applied.Clicked(0, 0, 120, 34); effect != nil || m.resolve.phase != resolveOff || m.tab != tabInbox {
+	if m, effect := applied.Clicked(0, 0, 120, 34); effect != nil || m.resolve.phase != resolveOff || m.tab != tabSuggestions {
 		t.Fatalf("a click on a shown result did more than dismiss it: phase %d tab %d", m.resolve.phase, m.tab)
 	}
 }
