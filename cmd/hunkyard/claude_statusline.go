@@ -225,8 +225,8 @@ func updateClaudeStatusline(home string, out io.Writer, ask func(question string
 			without = append(without, hooks)
 		}
 	}
-	_, claudeErr := exec.LookPath("claude")
-	if _, err := os.Stat(claudeStatuslineAnswered(home)); err == nil || claudeErr != nil || len(without) == 0 {
+	claude, _ := exec.LookPath("claude")
+	if _, err := os.Stat(claudeStatuslineAnswered(home)); err == nil || claude == "" || len(without) == 0 {
 		return nil
 	}
 	yes, answered := ask(claudeStatuslineQuestion)
