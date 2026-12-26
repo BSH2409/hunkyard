@@ -44,3 +44,25 @@ func value(s *string) string {
 	}
 	return *s
 }
+
+func TestSanitizeRemembersOnlyCleanText(t *testing.T) {
+	tests := []struct {
+		name, text string
+		remembered bool
+	}{
+		{"clean", "Prefer early returns in handlers.", true},
+		{"redacted", "Mail reviewer@example.com about handlers.", false},
+		{"sensitive", "password = hunter2 in handlers", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			first := sanitize(tt.text)
+			if second := sanitize(tt.text); second != first {
+				t.Fatalf("second result = %+v, want %+v", second, first)
+			}
+			if allocations := testing.AllocsPerRun(10, func() { sanitize(tt.text) }); (allocations <= 1) != tt.remembered {
+				t.Fatalf("a repeated check made %v allocations, remembered should be %v", allocations, tt.remembered)
+			}
+		})
+	}
+}
