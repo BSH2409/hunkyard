@@ -60,6 +60,10 @@ type Config struct {
 	// agent reads a pack with pack show) or "push" (matched to each prompt
 	// and sent with it). Global-only.
 	PreferencesPackDelivery string `json:"preferences_pack_delivery,omitempty"`
+	// RestatePromptWords is the prompt length in words from which the agent
+	// is asked to open with the requests it understood, in engineering
+	// terms. Global-only; 0, the default, never asks.
+	RestatePromptWords int `json:"restate_prompt_words,omitempty"`
 	// ReviewSuggestions is "show" to tell the user, after the agent pushes,
 	// how much of the branch they have not opened in Hunkyard, or "record"
 	// to only count when it would. Global-only; empty does neither.
@@ -419,8 +423,8 @@ func mergeConfigs(global, project Config, projectPresence ConfigPresence) Config
 	// every other project's reviews; preferences_maintenance and
 	// preferences_adviser so a repo cannot choose which model runs, or at
 	// what cost; preferences_delivery and preferences_pack_delivery, which
-	// shape what every session's agent is given; review_suggestions, which
-	// speaks to the user; no_update_check, so a
+	// shape what every session's agent is given; restate_prompt_words and
+	// review_suggestions, which change what the user reads; no_update_check, so a
 	// repository cannot turn the user's update checks on or off; telemetry, so a
 	// repository cannot switch on recording of the user's activity.
 	// live_cookie/live_cookie_file/live_cdp_url DO merge from project config — common for local

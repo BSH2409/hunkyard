@@ -439,6 +439,12 @@ Configured automatic maintenance also grades up to 10 queued edits per run, incl
 
 Write both by hand and seal again; `pack seal` keeps them. A `lines` field is accepted and ignored.
 
+### Restating long prompts
+
+A long message typed quickly can hold several requests in everyday words. Set `"restate_prompt_words": 40` in `~/.hunkyard.config.json` to have the agent open its answer to any prompt of 40 words or more with a numbered list of the requests it understood, using the established engineering terms, and a line naming the practice it will work by, such as test-driven development. It then carries on, and asks first only when a wrong reading would be hard to undo.
+
+Your message reaches the agent as you typed it, and wins where the list differs. Text pasted as an attachment does not count towards the length, and a prompt over 600 words, or one sent by a script, is left alone. The setting is global only and off by default.
+
 ### Maintenance
 
 Maintenance uses a **local proposal file** prepared by the launching host:
