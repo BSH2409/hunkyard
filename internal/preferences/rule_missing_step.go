@@ -272,15 +272,16 @@ func (s *Store) recordMissingSteps(payload map[string]any, command string) {
 	}
 }
 
-func (s *Store) recordStepAction(action stepAction, state sessionState) {
+// rulesAsking counts the rules in effect in dir that ask for step, and those
+// of them the context holds.
+func (s *Store) rulesAsking(step actionStep, dir string, state sessionState) (rules, held int) {
 	current, err := s.loadCurrent()
 	if err != nil || current == nil {
-		return
+		return 0, 0
 	}
-	repo, _ := RepositoryKey(action.dir)
-	rules, held := 0, 0
-	for _, r := range s.deliverableRules(current.Rules.rules, action.dir, repo) {
-		if !inScope(r, repo) || r["status"] != "active" && r["status"] != "core" || !slices.Contains(action.step.rules, [2]string{textField(r["pack"]), textField(r["pack_key"])}) {
+	repo, _ := RepositoryKey(dir)
+	for _, r := range s.deliverableRules(current.Rules.rules, dir, repo) {
+		if !inScope(r, repo) || r["status"] != "active" && r["status"] != "core" || !slices.Contains(step.rules, [2]string{textField(r["pack"]), textField(r["pack_key"])}) {
 			continue
 		}
 		rules++
@@ -288,6 +289,11 @@ func (s *Store) recordStepAction(action stepAction, state sessionState) {
 			held++
 		}
 	}
+	return rules, held
+}
+
+func (s *Store) recordStepAction(action stepAction, state sessionState) {
+	rules, held := s.rulesAsking(action.step, action.dir, state)
 	if rules == 0 {
 		return
 	}

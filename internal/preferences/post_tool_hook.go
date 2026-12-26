@@ -92,6 +92,9 @@ func (s *Store) postToolUseHook(event string, payload map[string]any, output io.
 	}
 	s.announceCommand(response, event, payload)
 	tool := textField(payload["tool_name"])
+	if shellTools[tool] {
+		s.recordUnreadPushes(event, payload, shellCommandText(record(payload["tool_input"])["command"]))
+	}
 	category := ""
 	switch {
 	case editTools[tool]:
@@ -118,6 +121,12 @@ func (s *Store) postToolUseHook(event string, payload map[string]any, output io.
 		}
 		telemetry.Record("tool_result", fields)
 	}
+}
+
+// toolOutput is what a shell call printed: Codex sends it as text, Claude
+// Code as a record.
+func toolOutput(payload map[string]any) string {
+	return textField(payload["tool_response"]) + textField(record(payload["tool_response"])["stdout"])
 }
 
 func toolOutcome(host, event, tool string, payload map[string]any) string {

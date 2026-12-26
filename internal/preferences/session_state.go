@@ -31,7 +31,14 @@ type sessionState struct {
 	// would have sent, in this context.
 	FileTypes   map[string]fileTypeState `json:"file_types,omitempty"`
 	TouchTokens int                      `json:"touch_tokens,omitempty"`
-	UpdatedAt   string                   `json:"updated_at"`
+	// The unread-diff arm keeps the file contents whose diff this context
+	// or one of its subagents was shown, those the session has pushed, and
+	// the branches it would have stopped.
+	DiffsShown         []string `json:"diffs_shown,omitempty"`
+	DiffsShownToAgents []string `json:"diffs_shown_to_agents,omitempty"`
+	DiffsPushed        []string `json:"diffs_pushed,omitempty"`
+	StoppedBranches    []string `json:"stopped_branches,omitempty"`
+	UpdatedAt          string   `json:"updated_at"`
 }
 
 func (s *Store) sessionPath(sessionID string) string {
@@ -98,6 +105,7 @@ func (state *sessionState) startEpoch(at string) {
 	state.EpochStartedAt = at
 	state.ActionSteps = nil
 	state.FileTypes, state.TouchTokens = nil, 0
+	state.DiffsShown = nil
 }
 
 func absentRules(rules []rule, state sessionState) []rule {

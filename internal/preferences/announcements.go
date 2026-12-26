@@ -150,8 +150,7 @@ func (s *Store) announceCommand(response map[string]any, event string, payload m
 	if !shellTools[tool] || !strings.Contains(command, "hunkyard") || toolOutcome(s.hostKind, event, tool, payload) != "succeeded" {
 		return
 	}
-	// Codex sends the output as text, Claude Code as a record.
-	output := textField(payload["tool_response"]) + textField(record(payload["tool_response"])["stdout"])
+	output := toolOutput(payload)
 	ran := readShellCommands(command)
 	for _, announced := range announcedCommands {
 		if announced.output.MatchString(output) && slices.ContainsFunc(ran, func(run shellCommand) bool {

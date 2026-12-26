@@ -803,7 +803,7 @@ keeps, so they need that arm, and nothing until the first verdicts are in:
 - `"intent-rerank"` is `intent-model`'s rules with the personal rules
   `rerank` keeps.
 
-Three arms work after the prompt:
+Four arms work after the prompt:
 
 - `"edit-rate"` drops the rules live sends with an edit that the judge keeps
   finding irrelevant: those relevant to fewer than about one edit in twenty.
@@ -835,6 +835,19 @@ Three arms work after the prompt:
   comparison. Claude's reads reach the hook only
   while this arm is on, so run `hunkyard preferences install-hook --host
   claude --json` after switching it on or off.
+- `"unread-diff"` measures stopping a push, or a new pull request, when the
+  agent was shown the diff of none of the code it carries, until it reads
+  the diff or signs a reason. A branch is stopped at most once in a session.
+  A file counts as read when a command printed the diff of the exact content
+  that is pushed; `--stat`, a diff sent to a file and one printed by the
+  pushing command itself do not count. Each push of new code gives a
+  `deviation_shadow` event with `would_pause`, `changed_files`,
+  `unread_files`, `same_call` (the pushing command printed the diff) and
+  `by_agent` (a subagent had read it). It counts where the review pack's
+  rule about reading the final diff applies. The folder, commit and files of
+  each would-be stop are kept for 30 days in `unread-diff/pushes.jsonl` in
+  the preference store, so that it can be checked by hand. Nothing is
+  stopped, and a quiet push straight to the default branch is not seen.
 
 Under an `intent-personal` or `rerank` delivery, `live` in the logged picks
 and in `pack_shadow` events is every rule that matched the prompt, before
@@ -845,7 +858,7 @@ sent.
 
 ```json
 {
-  "preferences_pack_shadow": ["push", "intent-model", "rerank", "past-prompts", "edit-rate", "missing-step", "file-touch"]
+  "preferences_pack_shadow": ["push", "intent-model", "rerank", "past-prompts", "edit-rate", "missing-step", "file-touch", "unread-diff"]
 }
 ```
 
