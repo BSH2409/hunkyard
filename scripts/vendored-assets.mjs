@@ -67,7 +67,7 @@ export const vendoredAssets = [
   },
   {
     path: "web/pierre",
-    sources: ["@pierre/diffs@1.7.3", "shiki@4.6.1", "@shikijs/themes@4.6.1", "esbuild@0.28.2"],
+    sources: ["@pierre/diffs@1.7.3", "shiki@4.7.0", "@shikijs/themes@4.7.0", "esbuild@0.28.2"],
     packagePath: "-",
     kind: "generated",
   },
