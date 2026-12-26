@@ -190,6 +190,7 @@ func TestFailedAgentCommandIsNotAnnounced(t *testing.T) {
 }
 
 func TestStatusLineMarksEachEventForOneRefresh(t *testing.T) {
+	t.Setenv(statuslineAnimatedEnv, "")
 	s := testStore(t)
 	captureRule(t, s, "Prefer clear names.", "naming")
 	s.hostKind = "claude"
