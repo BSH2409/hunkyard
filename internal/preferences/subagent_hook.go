@@ -4,8 +4,14 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"slices"
 	"strings"
+	"unicode/utf8"
 )
+
+// readOnlyAgents are the built-in agents that only look things up. They never
+// take the actions the standing rules govern.
+var readOnlyAgents = map[string]bool{"explore": true, "plan": true, "web-fetch": true, "claude-code-guide": true}
 
 func hookContextID(payload map[string]any) string {
 	session := textField(payload["session_id"])
@@ -39,18 +45,29 @@ func (s *Store) subagentStartHook(input io.Reader, output io.Writer) {
 		}
 		return
 	}
-	selection := selectCore(s.deliverableRules(current.Rules.rules, cwd, repo), repo)
-	hint := s.subagentPackTopics(textField(payload["agent_type"]), repo, cwd)
+	rules := s.deliverableRules(current.Rules.rules, cwd, repo)
+	selection := selectCore(rules, repo)
+	agentType := textField(payload["agent_type"])
+	hint := s.subagentPackTopics(agentType, repo, cwd)
+	var standing []rule
+	if !readOnlyAgents[strings.ToLower(agentType)] {
+		standing = s.standingRules(rules, repo)
+	}
+	if len(selection.rules)+len(standing) > 0 {
+		room := sessionStartLimit - utf8.RuneCountInString(hint) - len("\n\n")
+		var sent []rule
+		_ = s.updateSession(session, func(state *sessionState) {
+			sent = state.noteContextStart(rules, selection.rules, standing, repo, false, room)
+			state.noteLoads(reasonsFor(selection.RuleIDs, "subagent start"))
+		})
+		selection.rules = slices.Concat(selection.rules, sent)
+		selection.Text = selectionText(selection.rules)
+		selection.EstimatedTokens = estimatedTokens(selection.Text)
+	}
 	context := strings.TrimSpace(selection.Text + "\n\n" + hint)
 	if context == "" {
 		s.trace.skip()
 		return
-	}
-	if len(selection.rules) > 0 {
-		_ = s.updateSession(session, func(state *sessionState) {
-			state.noteExposures(selection.rules, "core")
-			state.noteLoads(reasonsFor(selection.RuleIDs, "subagent start"))
-		})
 	}
 	s.recordDelivery("subagent_start", selection, s.deliveryMode())
 	response["hookSpecificOutput"] = map[string]any{"hookEventName": "SubagentStart", "additionalContext": context}

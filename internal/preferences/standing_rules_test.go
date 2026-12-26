@@ -178,3 +178,38 @@ func standingRuleStaysInPicks(t *testing.T, delivery string) {
 		t.Fatalf("the judge would never see the standing rule again: %+v", logged)
 	}
 }
+
+func TestStandingRulesReachSubagents(t *testing.T) {
+	const often, second = "Check the account first.", "Run the changed tests."
+	for _, test := range []struct {
+		name, setting, agent string
+		want                 int
+	}{
+		{"working agent", `{"preferences_standing_rules": 2}`, "general-purpose", 1},
+		{"read-only agent", `{"preferences_standing_rules": 2}`, "Explore", 0},
+		{"unset", `{}`, "general-purpose", 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s := standingStore(t, test.setting)
+			cwd := t.TempDir()
+			response := hookResponse(t, s, "SubagentStart", map[string]any{"session_id": "s1", "agent_id": "a1", "agent_type": test.agent, "cwd": cwd})
+			context := textField(record(response["hookSpecificOutput"])["additionalContext"])
+			if strings.Count(context, "naming-analyzer") != 1 {
+				t.Errorf("core rule not sent once: %q", context)
+			}
+			for _, directive := range []string{often, second} {
+				if got := strings.Count(context, directive); got != test.want {
+					t.Errorf("%q sent %d times, want %d", directive, got, test.want)
+				}
+			}
+			if strings.Contains(context, "Name the reviewer model.") {
+				t.Error("sent more rules than the setting allows")
+			}
+			state := s.loadSession(hookContextID(map[string]any{"session_id": "s1", "agent_id": "a1"}))
+			exposure, sent := state.Exposures[textField(storedRule(t, s, often)["id"])]
+			if sent != (test.want == 1) || sent && exposure.Via != exposedStanding {
+				t.Errorf("exposure = %+v, %v", exposure, sent)
+			}
+		})
+	}
+}
