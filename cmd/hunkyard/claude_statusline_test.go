@@ -118,16 +118,62 @@ func TestStatuslineModTurnedOffCountsAsAnswered(t *testing.T) {
 	}
 }
 
-func TestUpdateHintsAtStatuslineEventsOnce(t *testing.T) {
-	home := statuslineHome(t, "")
-	if hint := claudeStatuslineHint(home); hint != "" {
-		t.Fatalf("hinted without Claude Code hooks: %q", hint)
+func TestUpdateAsksOnceAndAddsTheStatuslineToEveryProfileWithHooks(t *testing.T) {
+	home := statuslineHome(t, `printf '%s %s\n' "${CLAUDE_CONFIG_DIR-default}" "$7" >> "$HOME/installs"`)
+	asked := 0
+	update := func(yes, answered bool) string {
+		var out bytes.Buffer
+		if err := updateClaudeStatusline(home, &out, func(string) (bool, bool) { asked++; return yes, answered }); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
 	}
-	writeClaudeSettings(t, home, `{"hooks":{"Stop":[{"hooks":[{"command":"'/x/hunkyard' preferences hook --event Stop"}]}]}}`)
-	if hint := claudeStatuslineHint(home); !strings.Contains(hint, "install-hook --host claude") {
-		t.Fatalf("hint = %q", hint)
+	if said := update(true, true); said != "" || asked != 0 {
+		t.Fatalf("asked %d times without Claude Code hooks, said %q", asked, said)
 	}
-	if hint := claudeStatuslineHint(home); hint != "" {
-		t.Fatalf("hinted twice: %q", hint)
+	root := filepath.Join(home, "rules")
+	settings := `{"hooks":{"Stop":[{"hooks":[{"command":"'/x/hunkyard' preferences hook --event Stop --host claude --root '` + root + `'"}]}]},"statusLine":{"type":"command","command":"'/x/hunkyard' preferences statusline --root '` + root + `'"}}`
+	writeClaudeSettings(t, home, settings)
+	work := filepath.Join(home, ".claude-work")
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work, "settings.json"), []byte(settings), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if said := update(false, false); !strings.Contains(said, "hunkyard install claude-statusline") {
+		t.Fatalf("said %q when nobody could answer", said)
+	}
+	for _, profile := range []string{filepath.Join(home, ".claude"), work} {
+		if data, _ := os.ReadFile(filepath.Join(profile, "settings.json")); !strings.Contains(string(data), "preferences statusline --events --root") || !strings.Contains(string(data), `"refreshInterval": 1`) {
+			t.Errorf("events are off in %s: %s", profile, data)
+		}
+	}
+	if said := update(true, true); asked != 2 || !strings.Contains(said, "Added the animated status line") {
+		t.Fatalf("asked %d times, said %q", asked, said)
+	}
+	signals := "signalDir=" + filepath.Join(root, "hunkyard-preferences", "statusline")
+	if installs, _ := os.ReadFile(filepath.Join(home, "installs")); string(installs) != "default "+signals+"\n"+work+" "+signals+"\n" {
+		t.Fatalf("installs:\n%s", installs)
+	}
+	if said := update(true, true); asked != 2 || said != "" {
+		t.Fatalf("asked again after an answer (%d), said %q", asked, said)
+	}
+}
+
+func TestUpdateAddsNothingAfterANo(t *testing.T) {
+	home := statuslineHome(t, `touch "$HOME/ran"`)
+	writeClaudeSettings(t, home, `{"hooks":{"Stop":[{"hooks":[{"command":"'/x/hunkyard' preferences hook --event Stop --host claude --root '`+home+`/rules'"}]}]},"statusLine":{"type":"command","command":"mine"}}`)
+	asked := 0
+	for range 2 {
+		if err := updateClaudeStatusline(home, &bytes.Buffer{}, func(string) (bool, bool) { asked++; return false, true }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(home, "ran")); err == nil || asked != 1 {
+		t.Fatalf("claude ran, or asked %d times", asked)
+	}
+	if data, _ := os.ReadFile(filepath.Join(home, ".claude", "settings.json")); !strings.Contains(string(data), `"command":"mine"`) {
+		t.Fatalf("the user's own status line changed: %s", data)
 	}
 }

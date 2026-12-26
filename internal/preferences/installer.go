@@ -470,6 +470,41 @@ func (s *Store) hookInstalled() bool {
 // one of the user's own that calls Hunkyard among other things.
 var installedStatusline = regexp.MustCompile(`^'[^']*hunkyard[^'/]*' preferences statusline (?:--events )?--root '[^']*'$`)
 
+// EnableStatuslineEvents makes the status line an earlier install wrote to a
+// Claude Code settings file show events, and leaves any other line alone.
+func (s *Store) EnableStatuslineEvents(settings string) error {
+	return withFileLock(settings+".hunkyard.lock", false, func() error {
+		original, err := regularFile(settings)
+		if err != nil {
+			return err
+		}
+		document := map[string]any{}
+		if err := strictjson.Decode(original, &document); err != nil {
+			return err
+		}
+		line := record(document["statusLine"])
+		command := textField(line["command"])
+		if !installedStatusline.MatchString(command) || strings.Contains(command, " preferences statusline --events ") {
+			return nil
+		}
+		line["command"] = strings.Replace(command, " preferences statusline ", " preferences statusline --events ", 1)
+		line["refreshInterval"] = statuslineRefresh
+		document["statusLine"] = line
+		rendered, err := json.MarshalIndent(document, "", "  ")
+		if err != nil {
+			return err
+		}
+		if err := ensureDirectory(s.dataPath("backups")); err != nil {
+			return err
+		}
+		backup := s.dataPath("backups", filepath.Base(settings)+"."+s.config.Clock().UTC().Format("20060102T150405Z")+"-"+randomID()+".bak")
+		if err := writeNewFile(backup, original); err != nil {
+			return err
+		}
+		return atomicReplace(settings, append(rendered, '\n'))
+	})
+}
+
 // mergeClaudeSpinnerSettings adds Hunkyard's spinner verbs and tips to the
 // user's own, and offers a status line only when none is configured.
 func mergeClaudeSpinnerSettings(document map[string]any, statusCommand string) {

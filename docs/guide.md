@@ -192,14 +192,14 @@ In Claude Code, the status line that `install-hook` sets up shows it in the sess
 | A correction was recorded | The new pending number turns amber, with `▲` | The pending number rolls up by one |
 | A guard blocked a command, or the end-of-turn checks found something to fix | The line turns red | The line flashes red and fades |
 
-The animated status line is a small Claude Code mod, and each animation takes less than a second. In a terminal, `install-hook --host claude` asks whether to add it. To add it later, or remove it:
+The animated status line is a small Claude Code mod, and each animation takes less than a second. In a terminal, `install-hook --host claude` asks whether to add it. So does `hunkyard update`, once, for every Claude Code profile that has Hunkyard's hooks. To add it later, or remove it:
 
 ```sh
 hunkyard install claude-statusline
 claude plugin uninstall hunkyard-statusline@hunkyard-local
 ```
 
-It needs Claude Code 2.1.287 or later and applies to the Claude Code profile in use (`CLAUDE_CONFIG_DIR`). The mod's files are in `~/.hunkyard/claude-code-mods/`, and `hunkyard update` refreshes them.
+It needs Claude Code 2.1.287 or later and applies to the Claude Code profile in use (`CLAUDE_CONFIG_DIR`). The mod's files are in `~/.hunkyard/claude-code-mods/`, and `hunkyard update` refreshes them. An update also turns on events in a status line that `install-hook` set up earlier.
 
 `install-hook` leaves a status line of your own as it is. To show Hunkyard in it, have your script pass its standard input on to `hunkyard preferences statusline --events` and print the result, and set `"refreshInterval": 1` in `statusLine`. The animated status line needs only the `◆ Hunkyard:` text in the line.
 
