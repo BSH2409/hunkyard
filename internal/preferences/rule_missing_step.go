@@ -56,21 +56,6 @@ func sameSteps(a, b map[string]actionStepState) bool {
 	})
 }
 
-// workingTreeRoot is the root of the working tree that holds dir. It is empty
-// outside every repository.
-func workingTreeRoot(dir string) string {
-	for {
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return ""
-		}
-		dir = parent
-	}
-}
-
 // workingTreeKey stands for the working tree that holds dir, or is empty.
 func workingTreeKey(dir string) string {
 	root := workingTreeRoot(dir)

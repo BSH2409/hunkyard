@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v2.3.0 — 2026-12-26
 
 ### Review page
 
@@ -32,9 +32,11 @@
 - One `hunkyard` skill covers reviews and preferences for Claude Code and Codex. `hunkyard update` installs it in every Claude Code profile and for Codex wherever Hunkyard skills were installed, and removes the skill files it replaces; files you edited are kept. `hunkyard install` takes `codex`, `claude` or `codex-plugin`.
 - Sessions with the preference hooks start with a short note on what Hunkyard is for, and show it again after a compaction, with where each open review stands and the command that continues it.
 - When you correct the agent or state a convention, it is reminded how to save it.
+- `restate_prompt_words` in `~/.hunkyard.config.json` has the agent open its answer to a long prompt with a numbered list of the requests it understood. Off by default.
 - Claude Code's status line shows what Hunkyard just did: for one second, the line turns cyan when rules load or a review arrives, the pending number turns amber when a correction is recorded, and the line turns red when a command is blocked. `hunkyard install claude-statusline` adds a mod that animates these instead; `hunkyard preferences install-hook --host claude` sets up the status line and asks whether to add the mod. `hunkyard update` turns the events on where Hunkyard set up the status line, and asks once about the mod. Codex prints one short line for each. None of them name packs.
 - The feedback commands print the next command and what to do before running it.
 - A guard on staged files allows a command that unstages the file before committing, `git add -u` when the file is untracked, and `git commit -- <path>` for other files.
+- When a guard blocks a command, you can allow the rule for the rest of that agent session, for at most 24 hours, with `hunkyard preferences allow RULE_ID --session SESSION_ID`. The message that blocks the command shows it.
 - Claude Code sessions are recognized without setting `HUNKYARD_OWNER_ID`.
 - Reviews start on a free port from `~/.hunkyard/available-ports` when that file lists the ports your browser can reach.
 - Text with a word such as `skills-and-rules` or `skip_validation_checks` is no longer mistaken for an API key and left out.
@@ -60,6 +62,7 @@
 - Paused reviews of plans, and reviews stored with `--output`, are listed in the inbox and can be resumed from it.
 - The inbox opens live and preview reviews on their own page.
 - A review that is still starting is no longer listed as not answering.
+- `review_suggestions` in `~/.hunkyard.config.json` tells you, after the agent pushes, how many changed code lines you have not opened in Hunkyard and what to type to read them. Off by default.
 
 ## v2.2.7 — 2026-12-23
 

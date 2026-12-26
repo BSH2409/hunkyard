@@ -52,7 +52,7 @@ var integrationHashes = map[string]string{
 	"integrations/claude-code-yard/tests/rules-tab.test.ts":                                   "d4f4ee7bfdd6ca6d8fefcc4d5037f4d5b36b82a1d3406cb3e9aa0adbef7a6e86",
 	"integrations/claude-code-yard/tests/schedule.test.ts":                                    "a28e860f5e7054d7740e4e24b0281a7a324f6cdd12683b891d7ab10ae22286fb",
 	"integrations/claude-code-yard/types/index.d.ts":                                          "0776fec8a6853ab18bdf75f97230578ce2fd1d2ac6c421bee940551d6b6fd8bf",
-	"integrations/claude-code/.claude-plugin/plugin.json":                                     "bc12ada16b9fd00e149953a0e9f1a4a6e56d1a6dc9a73596a304a99e96ee1b82",
+	"integrations/claude-code/.claude-plugin/plugin.json":                                     "03453393b9bf165ca22267f5a647f7ce7596f7682f2d7636babe676c399aa678",
 	"integrations/claude-code/LICENSE":                                                        "0558fb34ecda89ed9f39106ace742cca944afe027c3df10df269c84ca3226722",
 	"integrations/claude-code/assets/icon.png":                                                "3753025e685bd8ab4563f27bc8a869d9106edae069157901544189b3102f5d6d",
 	"integrations/claude-code/hooks/hooks.json":                                               "78922a784ee78e9e50587e93628cd3b9d4dfbe49087adc4514e6781cea38cbb9",

@@ -35,15 +35,6 @@ var (
 	testOrBundledFile = regexp.MustCompile(`(?:^|/)(?:tests?|specs?|__tests__|fixtures|vendor|node_modules)/|[._](?:test|spec|min)\.[^/]+$`)
 )
 
-// pushedBranch is what a session last pushed, until a stop has judged it.
-type pushedBranch struct {
-	Folder string `json:"folder"`
-	Branch string `json:"branch"`
-	Base   string `json:"base"`
-	Commit string `json:"commit"`
-	Range  string `json:"range"`
-}
-
 // branchReading is what the user has opened of a branch, and the suggestions
 // made since.
 type branchReading struct {
@@ -81,24 +72,15 @@ func (s *Store) notePushedBranch(event string, payload map[string]any, command s
 		toolOutcome(s.hostKind, event, textField(payload["tool_name"]), payload) == "failed" {
 		return
 	}
-	output := toolOutput(payload) + textField(record(payload["tool_response"])["stderr"])
-	_, pushes := readsAndPushes(command, textField(payload["cwd"]), output)
-	if len(pushes) == 0 {
+	// Codex sends a shell call's output as text, Claude Code as a record.
+	response := record(payload["tool_response"])
+	output := textField(payload["tool_response"]) + textField(response["stdout"]) + textField(response["stderr"])
+	pushed, found := lastPush(command, textField(payload["cwd"]), output)
+	if !found {
 		return
-	}
-	last := pushes[len(pushes)-1]
-	defaultBranch, base, _ := pushBase(last.commit, last.folder, output)
-	if base == "" {
-		return
-	}
-	pushed := pushedBranch{Folder: last.folder, Branch: last.branch, Base: base, Commit: last.commit, Range: defaultBranch + "..." + last.branch}
-	if defaultBranch == "" || last.branch == "HEAD" {
-		pushed.Range = shortCommit(base) + ".." + shortCommit(last.commit)
 	}
 	_ = s.updateSession(session, func(state *sessionState) { state.PushedBranch = &pushed })
 }
-
-func shortCommit(commit string) string { return commit[:min(len(commit), 10)] }
 
 // suggestReview adds the line to the response that ends a turn. In "record"
 // mode it only counts what it would have said.

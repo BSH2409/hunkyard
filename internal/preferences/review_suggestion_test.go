@@ -1,23 +1,63 @@
 package preferences
 
 import (
-	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/BSH2409/hunkyard/internal/config"
 )
 
-const writeCart = "{ echo 'package shop'; for i in $(seq 149); do echo \"// line $i\"; done; } > cart.go"
+const (
+	writeTotals = "echo 'func Total() int { return 1 }' >> shop.go"
+	commitAll   = "git add -A && git commit -qm totals"
+	push        = "git push origin totals"
+	writeCart   = "{ echo 'package shop'; for i in $(seq 149); do echo \"// line $i\"; done; } > cart.go"
+)
 
+type pushTrial struct {
+	t    *testing.T
+	s    *Store
+	cwd  string
+	read func() []map[string]any
+}
+
+// newSuggestionTrial checks out a branch named totals in a repository whose
+// main is on its remote.
 func newSuggestionTrial(t *testing.T, mode string) pushTrial {
 	t.Helper()
-	trial := newPushTrial(t, "")
-	if err := os.WriteFile(config.GlobalConfigPath(), []byte(`{"review_suggestions":"`+mode+`"}`), 0o600); err != nil {
-		t.Fatal(err)
+	read := telemetryOn(t)
+	writeGlobalConfig(t, `{"review_suggestions":"`+mode+`"}`)
+	s := testStore(t)
+	s.hostKind = "claude"
+	for _, name := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"} {
+		t.Setenv(name, "t")
 	}
-	return trial
+	for _, name := range []string{"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
+		t.Setenv(name, "t@example.com")
+	}
+	root := t.TempDir()
+	setup := exec.Command("sh", "-c", `git init -q --bare -b main remote.git && git init -q -b main shop && cd shop && echo 'package shop' > shop.go &&
+		git add . && git commit -qm init && git remote add origin ../remote.git && git push -q origin main && git fetch -q && git switch -qc totals`)
+	setup.Dir = root
+	if out, err := setup.CombinedOutput(); err != nil {
+		t.Fatalf("setup: %v\n%s", err, out)
+	}
+	return pushTrial{t: t, s: s, cwd: filepath.Join(root, "shop"), read: read}
+}
+
+func (trial pushTrial) run(command string) {
+	trial.t.Helper()
+	shell := exec.Command("sh", "-c", command)
+	shell.Dir = trial.cwd
+	out, err := shell.CombinedOutput()
+	if err != nil {
+		trial.t.Fatalf("%s: %v\n%s", command, err, out)
+	}
+	payload := map[string]any{"session_id": "s1", "cwd": trial.cwd, "tool_name": "Bash", "tool_input": map[string]any{"command": command}, "tool_response": map[string]any{"stdout": string(out)}}
+	if got := hookResponse(trial.t, trial.s, "PostToolUse", payload); len(got) != 0 {
+		trial.t.Fatalf("the push itself said something: %v", got)
+	}
 }
 
 func (trial pushTrial) stop(extra map[string]any) string {
@@ -159,7 +199,7 @@ func TestReviewSuggestionRecordsWithoutSpeaking(t *testing.T) {
 }
 
 func TestReviewedBranch(t *testing.T) {
-	trial := newPushTrial(t, "")
+	trial := newSuggestionTrial(t, "show")
 	for commitRange, want := range map[string]string{
 		"": "main", "origin/main...HEAD": "main", "origin/main...totals": "totals", "main..totals": "totals", "main..0123456789": "main",
 	} {

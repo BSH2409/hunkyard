@@ -10,15 +10,15 @@ import (
 	"time"
 )
 
-// pushTrial runs commands for real in a clone and hands each to the hook.
-type pushTrial struct {
+// unreadTrial runs commands for real in a clone and hands each to the hook.
+type unreadTrial struct {
 	t    *testing.T
 	s    *Store
 	cwd  string
 	read func() []map[string]any
 }
 
-func newPushTrial(t *testing.T, arms string) pushTrial {
+func newUnreadTrial(t *testing.T, arms string) unreadTrial {
 	t.Helper()
 	s, read := vectorArmStore(t, arms)
 	pack := t.TempDir()
@@ -35,7 +35,7 @@ func newPushTrial(t *testing.T, arms string) pushTrial {
 		t.Setenv(name, "t@example.com")
 	}
 	root := t.TempDir()
-	trial := pushTrial{t: t, s: s, cwd: filepath.Join(root, "shop"), read: read}
+	trial := unreadTrial{t: t, s: s, cwd: filepath.Join(root, "shop"), read: read}
 	setup := exec.Command("sh", "-c", `git init -q --bare -b main remote.git && git init -q -b main shop && cd shop && echo 'package shop' > shop.go &&
 		git add . && git commit -qm init && git remote add origin ../remote.git && git push -q origin main && git fetch -q && git switch -qc totals`)
 	setup.Dir = root
@@ -45,7 +45,7 @@ func newPushTrial(t *testing.T, arms string) pushTrial {
 	return trial
 }
 
-func (trial pushTrial) run(command string, extra ...map[string]any) {
+func (trial unreadTrial) run(command string, extra ...map[string]any) {
 	trial.t.Helper()
 	shell := exec.Command("sh", "-c", command)
 	shell.Dir = trial.cwd
@@ -65,19 +65,13 @@ func (trial pushTrial) run(command string, extra ...map[string]any) {
 	}
 }
 
-func (trial pushTrial) pauses() []bool {
+func (trial unreadTrial) pauses() []bool {
 	var got []bool
 	for _, e := range eventsOf(trial.read(), "deviation_shadow") {
 		got = append(got, e["would_pause"] == true)
 	}
 	return got
 }
-
-const (
-	writeTotals = "echo 'func Total() int { return 1 }' >> shop.go"
-	commitAll   = "git add -A && git commit -qm totals"
-	push        = "git push origin totals"
-)
 
 func TestUnreadDiffJudgesPushesByWhatWasShown(t *testing.T) {
 	for _, tc := range []struct {
@@ -108,7 +102,7 @@ func TestUnreadDiffJudgesPushesByWhatWasShown(t *testing.T) {
 		{"tag", []string{writeTotals, commitAll, "git tag v1", "git push origin v1"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			trial := newPushTrial(t, `"unread-diff"`)
+			trial := newUnreadTrial(t, `"unread-diff"`)
 			for _, command := range tc.commands {
 				trial.run(command)
 			}
@@ -120,7 +114,7 @@ func TestUnreadDiffJudgesPushesByWhatWasShown(t *testing.T) {
 }
 
 func TestUnreadDiffCountsOnlyWhatTheAgentSaw(t *testing.T) {
-	trial := newPushTrial(t, `"unread-diff"`)
+	trial := newUnreadTrial(t, `"unread-diff"`)
 	trial.run("for i in $(seq 200); do echo \"// line $i of the first file\" >> cart.go; done; echo 'package shop' > zone.go; git add -A")
 	trial.run("git diff --cached", map[string]any{"persistedOutputPath": "/tmp/output.txt"})
 	trial.run("git commit -qm totals")
@@ -131,7 +125,7 @@ func TestUnreadDiffCountsOnlyWhatTheAgentSaw(t *testing.T) {
 }
 
 func TestUnreadDiffNotesWhatASubagentRead(t *testing.T) {
-	trial := newPushTrial(t, `"unread-diff"`)
+	trial := newUnreadTrial(t, `"unread-diff"`)
 	trial.run(writeTotals)
 	out, err := exec.Command("git", "-C", trial.cwd, "diff").Output()
 	if err != nil {
@@ -148,7 +142,7 @@ func TestUnreadDiffNotesWhatASubagentRead(t *testing.T) {
 }
 
 func TestUnreadDiffStartsAgainInANewContext(t *testing.T) {
-	trial := newPushTrial(t, `"unread-diff"`)
+	trial := newUnreadTrial(t, `"unread-diff"`)
 	trial.run(writeTotals)
 	trial.run("git diff")
 	hookResponse(t, trial.s, "SessionStart", map[string]any{"session_id": "s1", "cwd": trial.cwd, "source": "compact"})
@@ -160,7 +154,7 @@ func TestUnreadDiffStartsAgainInANewContext(t *testing.T) {
 }
 
 func TestUnreadDiffTelemetryNamesNothing(t *testing.T) {
-	trial := newPushTrial(t, `"unread-diff"`)
+	trial := newUnreadTrial(t, `"unread-diff"`)
 	trial.run(writeTotals)
 	trial.run(commitAll)
 	trial.run(push)
@@ -177,7 +171,7 @@ func TestUnreadDiffTelemetryNamesNothing(t *testing.T) {
 }
 
 func TestUnreadDiffRecordsNothingWhileOff(t *testing.T) {
-	trial := newPushTrial(t, `"push"`)
+	trial := newUnreadTrial(t, `"push"`)
 	trial.run(writeTotals)
 	trial.run(commitAll)
 	trial.run(push)
