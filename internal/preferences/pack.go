@@ -49,12 +49,11 @@ type packManifest struct {
 	Author        string `json:"author,omitempty"`
 	CreatedAt     string `json:"created_at"`
 	Digest        string `json:"digest"`
-	// Title, Emoji and Lines are how the pack presents itself when its
-	// rules load: a display name, one emoji, and short status lines in
-	// which "{n}" stands for the number of rules.
-	Title string   `json:"title,omitempty"`
-	Emoji string   `json:"emoji,omitempty"`
-	Lines []string `json:"lines,omitempty"`
+	// Title and Emoji are how lists of packs show this one.
+	Title string `json:"title,omitempty"`
+	Emoji string `json:"emoji,omitempty"`
+	// Lines is accepted and ignored, so published packs that carry it import.
+	Lines json.RawMessage `json:"lines,omitempty"`
 }
 
 type packDirective struct {
@@ -142,7 +141,6 @@ type packEntry struct {
 	Rules      int        `json:"rules"`
 	Title      string     `json:"title,omitempty"`
 	Emoji      string     `json:"emoji,omitempty"`
-	Lines      []string   `json:"lines,omitempty"`
 	Files      []packFile `json:"files,omitempty"`
 	// Source is where an installed pack came from; the store keeps a copy.
 	Source *packSource `json:"source,omitempty"`
@@ -323,19 +321,14 @@ func readPackManifest(dir string) (packManifest, bool, error) {
 	return m, true, nil
 }
 
-// validatePackPresentation keeps a pack's title, emoji and status lines
-// short single-line text, since they are printed in the status line.
+// validatePackPresentation keeps a pack's title and emoji short single-line
+// text, since they are printed in lists.
 func validatePackPresentation(m packManifest) error {
 	plain := func(text string, most int) bool {
 		return utf8.RuneCountInString(text) <= most && !strings.ContainsFunc(text, unicode.IsControl)
 	}
-	if !plain(m.Title, 40) || !plain(m.Emoji, 8) || len(m.Lines) > 8 {
-		return fmt.Errorf("pack.json title, emoji or lines are too long")
-	}
-	for _, line := range m.Lines {
-		if strings.TrimSpace(line) == "" || !plain(line, 60) {
-			return fmt.Errorf("pack.json lines must be 1 to 60 characters each")
-		}
+	if !plain(m.Title, 40) || !plain(m.Emoji, 8) {
+		return fmt.Errorf("pack.json title or emoji is too long")
 	}
 	return nil
 }
@@ -396,7 +389,7 @@ func (s *Store) importPack(dir string, target packTarget, dryRun bool) (packResu
 			return result, fmt.Errorf("pack content does not match the digest in pack.json")
 		}
 		entry.Version, entry.Author = manifest.Version, manifest.Author
-		entry.Title, entry.Emoji, entry.Lines = manifest.Title, manifest.Emoji, manifest.Lines
+		entry.Title, entry.Emoji = manifest.Title, manifest.Emoji
 	}
 	if entry.Scope != "global" && entry.Scope != "repository" || entry.Scope == "repository" && !repositoryKeyPattern.MatchString(target.repoKey) {
 		return result, fmt.Errorf("pack scope must be global, or repository with a repository key")

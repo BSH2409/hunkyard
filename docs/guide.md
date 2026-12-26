@@ -182,6 +182,23 @@ hunkyard preferences install-cron --json
 - `PostToolUse` pairs sampled edits with the tool result before they enter the grading queue. Claude Code also uses `PostToolUseFailure`. With telemetry enabled, these hooks count edit and recognized verification-command outcomes. A tool response without a recognizable status is counted as unknown.
 - `Stop` delivers any review batch published while the agent worked, then runs mechanical checks on lines added this turn, including new untracked files. On Claude, a background `asyncRewake` handler also waits up to an hour for your next publication and wakes Claude when you publish. Inspect and trust the commands through the host's normal `/hooks` UI. Installers replace earlier Hunkyard hooks, preserve unrelated settings, back up changed configuration, and roll back failed writes. Infrastructure failures in a hook are advisory and never block the host. On Claude, install also adds Hunkyard spinner verbs and tips to your own and offers `hunkyard preferences statusline` as the status line when none is set.
 
+**What the terminal shows.** When Hunkyard does something, its hook prints one line that says so. Each kind of action has its own emoji, and the line never names the pack, rule or file involved:
+
+| Emoji | When |
+| --- | --- |
+| 🧲 | Rules were sent with your prompt or an edit, with their number |
+| ♻️ | Rules were sent again after a compaction |
+| 📌 | A correction was recorded |
+| 💾 | The agent saved a rule |
+| 📖 | The agent read a pack's rules |
+| 🛑 | A guard blocked a command |
+| 🔍 | The checks at the end of a turn found something to fix |
+| 💬 | Your published review was handed to the agent |
+| 🧺 | The agent classified your review comments |
+| ✅ | The agent acknowledged a review batch |
+
+A hook that does several things shows one line: a recorded correction comes before loaded rules, and restored rules before newly loaded ones. Claude Code's status line repeats the last line for about ten seconds.
+
 How often a rule is sent is the global setting `preferences_delivery`:
 
 | Mode | Behaviour |
@@ -388,13 +405,13 @@ Configured automatic maintenance also grades up to 10 queued edits per run, incl
 
 #### How a pack presents itself
 
-`pack.json` may carry `title`, `emoji` and `lines`: short status lines in which `{n}` is the number of the pack's rules that loaded. When a pack's rules load, one of its lines is shown, and the status line shows it for about ten seconds.
+`pack.json` may carry a `title` (at most 40 characters) and an `emoji`, which name the pack in the topic index, in `pack show` and in the Yard:
 
 ```json
-{ "title": "OCD", "emoji": "📐", "lines": ["OCD alert! {n} spaces failed inspection"] }
+{ "title": "OCD", "emoji": "📐" }
 ```
 
-Write these three by hand and seal again; `pack seal` keeps them.
+Write both by hand and seal again; `pack seal` keeps them. A `lines` field is accepted and ignored.
 
 ### Maintenance
 

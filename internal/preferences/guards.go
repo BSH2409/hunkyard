@@ -288,6 +288,7 @@ func (s *Store) preToolUseHook(input io.Reader, output io.Writer) {
 	defer func() { _ = json.NewEncoder(output).Encode(response) }()
 	deny := func(reason string) {
 		response["hookSpecificOutput"] = map[string]any{"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}
+		response["systemMessage"] = s.announce(commandBlocked, 0, reason)
 	}
 	payload := readHookPayload(input)
 	if payload == nil || os.Getenv("LEARN_PREFERENCES_MAINTENANCE") == "1" {

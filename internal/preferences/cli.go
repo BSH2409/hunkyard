@@ -487,8 +487,8 @@ func runStatusline(args []string, stdout io.Writer) int {
 	schedule := s.runSchedule(current, global.PreferencesMaintenance)
 	maintenance, polish := schedule.statuslineParts()
 	flash := ""
-	if announcement := s.recentPackAnnouncement(); announcement != "" {
-		flash = " · " + announcement
+	if line := s.currentAnnouncement(); line != "" {
+		flash = " · " + line
 	}
 	fmt.Fprintf(stdout, "◆ Hunkyard: %d rules · %d pending · maint %s%s%s\n", rules, schedule.Pending, maintenance, polish, flash)
 	return 0

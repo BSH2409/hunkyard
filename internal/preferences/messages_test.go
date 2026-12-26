@@ -2,7 +2,6 @@ package preferences
 
 import (
 	"bytes"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,13 +15,10 @@ func TestPickMessageDeterministic(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for _, seed := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
-		seen[pickMessage(afterHookNotes, seed)] = true
+		seen[pickMessage(rulesLoaded.lines, seed)] = true
 	}
 	if len(seen) < 2 {
 		t.Fatal("pool never varies")
-	}
-	if len(spinnerVerbs) != 9 || len(afterHookNotes) != 4 || !strings.Contains(afterHookNotes[0], "{n}") {
-		t.Fatal("pools must match the approved copy")
 	}
 }
 
@@ -93,36 +89,5 @@ func TestStatuslineOutput(t *testing.T) {
 	line := strings.TrimSpace(out.String())
 	if !strings.HasPrefix(line, "◆ Hunkyard: ") || !strings.Contains(line, "1 pending") || len([]rune(line)) > 80 {
 		t.Fatalf("status line %q", line)
-	}
-}
-
-func TestPromptHookAddsAfterHookNote(t *testing.T) {
-	s := testStore(t)
-	captureRule(t, s, "Prefer clear names for services.", "naming")
-	payload, _ := json.Marshal(map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": "s1", "cwd": t.TempDir(), "prompt": "rename this service with better names"})
-	var out bytes.Buffer
-	s.hook("UserPromptSubmit", bytes.NewReader(payload), &out, &bytes.Buffer{})
-	var response map[string]any
-	_ = json.Unmarshal(out.Bytes(), &response)
-	note := textField(response["systemMessage"])
-	if !strings.HasPrefix(note, "Hunkyard ") || strings.Contains(note, "{n}") {
-		t.Fatalf("after-hook note missing or unfilled: %q", note)
-	}
-}
-
-func TestPromptHookAnnouncesCapture(t *testing.T) {
-	s := testStore(t)
-	payload, _ := json.Marshal(map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": "s1", "cwd": t.TempDir(), "prompt": "no, never add single line helpers again"})
-	var out bytes.Buffer
-	s.hook("UserPromptSubmit", bytes.NewReader(payload), &out, &bytes.Buffer{})
-	var response map[string]any
-	_ = json.Unmarshal(out.Bytes(), &response)
-	note := textField(response["systemMessage"])
-	found := false
-	for _, message := range capturingMessages {
-		found = found || note == message && strings.HasPrefix(message, "Hunkyard ")
-	}
-	if !found {
-		t.Fatalf("capture not announced: %q", note)
 	}
 }

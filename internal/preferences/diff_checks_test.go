@@ -79,6 +79,7 @@ func TestStopBlocksOnceThenAllows(t *testing.T) {
 	if first["decision"] != "block" || !strings.Contains(textField(first["reason"]), "app.rb:2") {
 		t.Fatalf("violation not blocked: %v", first)
 	}
+	requireAnnouncement(t, first, checksFailed)
 	if second := stopResponse(t, s, repo, false); second["decision"] == "block" {
 		t.Fatal("blocked twice for the same changes")
 	}

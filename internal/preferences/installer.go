@@ -68,7 +68,7 @@ var hookEvents = []hookEvent{
 	{name: "PostToolUse", matcher: editAndShellTools, statusMessage: "Recording the tool outcome"},
 	{name: "PostToolUseFailure", host: "claude", matcher: editAndShellTools, statusMessage: "Recording the tool outcome"},
 	{name: "Stop", statusMessage: "Reviewing against your preferences"},
-	{name: "Interrupt", host: "codex", statusMessage: capturingMessages[2]},
+	{name: "Interrupt", host: "codex", statusMessage: "Hunkyard took the hunk hint…"},
 	{name: "Stop", handler: "ReviewWake", host: "claude", statusMessage: reviewWaitingMessages[1], asyncRewake: true, timeout: reviewWakeTimeout},
 }
 
