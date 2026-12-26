@@ -388,7 +388,10 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		response["hookSpecificOutput"] = map[string]any{"hookEventName": "UserPromptSubmit", "additionalContext": context + hints.text}
 		health["context_emitted"] = true
 	}
-	if cue := s.correctionCue(authored, payload); cue != "" {
+	for _, cue := range []string{s.restateCue(authored, payload), s.correctionCue(authored, payload)} {
+		if cue == "" {
+			continue
+		}
 		context := textField(record(response["hookSpecificOutput"])["additionalContext"])
 		response["hookSpecificOutput"] = map[string]any{"hookEventName": "UserPromptSubmit", "additionalContext": strings.TrimSpace(context + "\n\n" + cue)}
 		health["context_emitted"] = true

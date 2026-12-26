@@ -72,3 +72,13 @@ func TestPreferencesPackDelivery(t *testing.T) {
 		t.Fatalf("project config changed preferences_pack_delivery to %q", got)
 	}
 }
+
+func TestRestatePromptWordsIsGlobalOnly(t *testing.T) {
+	homeDir, projectDir := t.TempDir(), t.TempDir()
+	testutil.SetHome(t, homeDir)
+	writeAuditConfig(t, filepath.Join(homeDir, ".hunkyard.config.json"), `{"restate_prompt_words": 40}`)
+	writeAuditConfig(t, filepath.Join(projectDir, ".hunkyard.config.json"), `{"restate_prompt_words": 1}`)
+	if got := LoadConfig(projectDir).RestatePromptWords; got != 40 {
+		t.Fatalf("restate_prompt_words = %d, want the global 40", got)
+	}
+}
