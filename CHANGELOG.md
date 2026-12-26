@@ -61,6 +61,7 @@
 - Paused reviews of plans, and reviews stored with `--output`, are listed in the inbox and can be resumed from it.
 - The inbox opens live and preview reviews on their own page.
 - A review that is still starting is no longer listed as not answering.
+- `review_suggestions` in `~/.hunkyard.config.json` tells you, after the agent pushes, how many changed code lines you have not opened in Hunkyard and what to type to read them. Off by default.
 
 ## v2.2.7 — 2026-12-23
 

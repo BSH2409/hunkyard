@@ -25,7 +25,11 @@ type sessionState struct {
 	EpochStartedAt string                   `json:"epoch_started_at,omitempty"`
 	Exposures      map[string]ruleExposure  `json:"exposures,omitempty"`
 	PendingEdits   map[string]gradingSample `json:"pending_edits,omitempty"`
-	UpdatedAt      string                   `json:"updated_at"`
+	// PushedBranch waits for the stop that decides on a review suggestion;
+	// ReviewSuggestions counts those the session has had.
+	PushedBranch      *pushedBranch `json:"pushed_branch,omitempty"`
+	ReviewSuggestions int           `json:"review_suggestions,omitempty"`
+	UpdatedAt         string        `json:"updated_at"`
 }
 
 func (s *Store) sessionPath(sessionID string) string {
