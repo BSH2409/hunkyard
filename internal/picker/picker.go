@@ -182,11 +182,11 @@ func (l *list) render(out io.Writer, prompt string, drawn int) int {
 		fmt.Fprintf(&b, "\033[%dA", drawn)
 	}
 
-	writeLine(&b, truncate(prompt, l.screen.columns))
+	writeLine(&b, Truncate(prompt, l.screen.columns))
 	lines := 1
 
 	start, end := l.window()
-	width := labelWidth(l.items[start:end])
+	width := min(labelWidth(l.items[start:end]), l.screen.columns/2)
 	for i := start; i < end; i++ {
 		writeLine(&b, l.row(i, width))
 		lines++
@@ -196,7 +196,7 @@ func (l *list) render(out io.Writer, prompt string, drawn int) int {
 	if end-start < len(l.items) {
 		footer = fmt.Sprintf("%s · showing %d-%d of %d", footer, start+1, end, len(l.items))
 	}
-	writeLine(&b, ansiDim+truncate(footer, l.screen.columns)+ansiReset)
+	writeLine(&b, ansiDim+Truncate(footer, l.screen.columns)+ansiReset)
 	lines++
 
 	fmt.Fprint(out, b.String())
@@ -205,7 +205,8 @@ func (l *list) render(out io.Writer, prompt string, drawn int) int {
 
 func (l *list) row(i, width int) string {
 	item := l.items[i]
-	label := item.Label + strings.Repeat(" ", width-utf8.RuneCountInString(item.Label))
+	label := Truncate(item.Label, width)
+	label += strings.Repeat(" ", width-utf8.RuneCountInString(label))
 	trailing := item.Detail
 	if item.disabled() {
 		trailing = item.Note
@@ -213,7 +214,7 @@ func (l *list) row(i, width int) string {
 
 	// Truncate the plain text before adding escapes, so the visible width is
 	// what gets measured and the ANSI codes stay intact.
-	text := truncate(fmt.Sprintf("%s  %s", label, trailing), l.screen.columns-rowOverhead)
+	text := Truncate(fmt.Sprintf("%s  %s", label, trailing), l.screen.columns-rowOverhead)
 	switch {
 	case item.disabled():
 		return "    " + ansiDim + text + ansiReset
@@ -224,9 +225,9 @@ func (l *list) row(i, width int) string {
 	}
 }
 
-// truncate shortens text to at most max visible columns, marking the cut with
+// Truncate shortens text to at most max visible columns, marking the cut with
 // an ellipsis.
-func truncate(text string, max int) string {
+func Truncate(text string, max int) string {
 	if max <= 0 {
 		return ""
 	}

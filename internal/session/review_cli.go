@@ -89,7 +89,7 @@ func RunReview(args []string) error {
 				go browser.OpenBrowserWithCommand(entry.BaseURL(), sc.OpenCmd)
 			}
 		} else {
-			if len(sc.Files) == 0 && sc.Focus == nil && sc.PlanDir == "" && PreflightCheckFn != nil {
+			if sc.Focus == nil && sc.PlanDir == "" && PreflightCheckFn != nil {
 				if msg := PreflightCheckFn(sc); msg != "" {
 					fmt.Fprint(os.Stderr, msg)
 					return clicmd.ExitError{Code: 1, Err: clicmd.ErrReported}

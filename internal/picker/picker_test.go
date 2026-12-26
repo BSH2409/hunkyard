@@ -273,8 +273,8 @@ func TestTruncate(t *testing.T) {
 		{"héllo wörld", 7, "héllo…"},
 	}
 	for _, tc := range tests {
-		if got := truncate(tc.text, tc.max); got != tc.want {
-			t.Errorf("truncate(%q, %d) = %q, want %q", tc.text, tc.max, got, tc.want)
+		if got := Truncate(tc.text, tc.max); got != tc.want {
+			t.Errorf("Truncate(%q, %d) = %q, want %q", tc.text, tc.max, got, tc.want)
 		}
 	}
 }

@@ -11,7 +11,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BSH2409/hunkyard/internal/picker"
 	"github.com/BSH2409/hunkyard/internal/preferences"
+
+	"golang.org/x/term"
 )
 
 type statsFile struct {
@@ -223,7 +226,11 @@ func RunStats(args []string) {
 		}
 	}
 	fmt.Println()
+	columns, _, sizeErr := term.GetSize(int(os.Stdout.Fd()))
 	for _, line := range formatReviewInsights(insights) {
+		if sizeErr == nil {
+			line = picker.Truncate(line, columns)
+		}
 		fmt.Println(line)
 	}
 }
@@ -271,17 +278,24 @@ func formatReviewInsights(ri ReviewInsights) []string {
 		r := ri.ByResolution
 		lines = append(lines, fmt.Sprintf("Resolved %d, open %d, claimed fixed but unchanged %d", r.Resolved, r.Unresolved, r.ClaimUnchanged))
 	}
+	if len(ri.ByRepository) > 0 {
+		lines = append(lines, "", "By repository:")
+	}
 	for _, repo := range ri.ByRepository {
-		lines = append(lines, fmt.Sprintf("  %s: %d %s, %d comments", repo.Repository, repo.Reviews, pluralize(repo.Reviews, "review", "reviews"), repo.Comments))
+		lines = append(lines, fmt.Sprintf("  %4d %-8s %4d %-9s %s", repo.Reviews, pluralize(repo.Reviews, "review", "reviews"), repo.Comments, pluralize(repo.Comments, "comment", "comments"), repo.Repository))
 	}
 	if len(ri.Rules) > 0 {
-		lines = append(lines, "Rules behind comments:")
+		lines = append(lines, "", "Rules behind comments:")
 		for _, rule := range ri.Rules {
 			name := rule.Directive
 			if name == "" {
 				name = rule.RuleID
 			}
-			lines = append(lines, fmt.Sprintf("  %s — %d comments, %d confirmed, %d dismissed", name, rule.Comments, rule.Confirmed, rule.Dismissed))
+			verdicts := ""
+			if rule.Confirmed+rule.Dismissed > 0 {
+				verdicts = fmt.Sprintf("(%d confirmed, %d dismissed) ", rule.Confirmed, rule.Dismissed)
+			}
+			lines = append(lines, fmt.Sprintf("  %4d %-9s %s%s", rule.Comments, pluralize(rule.Comments, "comment", "comments"), verdicts, name))
 		}
 	}
 	return lines
