@@ -25,7 +25,7 @@ export const vendoredAssets = [
   },
   {
     path: "web/markdown-it.min.js",
-    sources: ["markdown-it@15.0.3"],
+    sources: ["markdown-it@15.2.0"],
     packagePath: "dist/browser/markdown-it.umd.min.js",
     kind: "copy",
   },
