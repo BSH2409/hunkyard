@@ -11,7 +11,7 @@
 #
 # sha256 path npm-sources path-in-package kind
 4393b00a2550753ce7ea2b54034f88d9a0759242af9d28c4315823ee52aaf4f9 web/dompurify.min.js dompurify@3.5.2 dist/purify.min.js copy
-391f2aa638e75e6c7859d0a5c5650ef0956722a45998f17e05b83bc655778e1e web/markdown-it.min.js markdown-it@15.0.3 dist/browser/markdown-it.umd.min.js copy
+4e22618f13a4e5ed03233c744cc7f4fbf39fb37904af7afed1828cf4329e3cbc web/markdown-it.min.js markdown-it@15.2.0 dist/browser/markdown-it.umd.min.js copy
 8ebb4d4e1501c66e3bb6f59d2c48b2a2470c6b2dc60a7b0b7a225199c9b0d3be web/snapdom.min.js @zumer/snapdom@3.11.0 dist/snapdom.js copy
 9b5293fd4b93ee841010d1089147c585d2a29a7f9605070d2a0d8d3c32f90820 web/mermaid.min.js mermaid@12.4.1 dist/mermaid.min.js copy
 1b0df3528a64775df2406f05899573d874a302886949d1c945940df92b325ece web/katex katex@0.19.1 - generated
