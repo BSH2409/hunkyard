@@ -14,6 +14,7 @@
 - Since last review counts only the lines it shows, and a file without changes says so.
 - Images and other binary files no longer get line counts after a round or a change of base.
 - Choosing a base that cannot be compared against shows an error.
+- Submitting a review with many changed files is several times faster.
 - The phone's file picker names the file you scrolled to, and the file tree follows a long jump.
 - A review with no changes left says so, on load as well as after a refresh.
 - In live reviews, Expand all and Collapse all match what the button does, and the button hides when there are no pins.
