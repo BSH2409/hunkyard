@@ -157,7 +157,7 @@ func TestModelUpdate(t *testing.T) {
 		{name: "l switches to the rules", keys: keys("l"), unchangedAfter: keys("2")},
 		{name: "left switches to the suggestions", keys: keys("2 left"), unchangedAfter: keys("2 1")},
 		{name: "h switches to the suggestions", keys: keys("2 h"), unchangedAfter: keys("2 1")},
-		{name: "right stays on the last tab", keys: keys("3 right"), unchangedAfter: keys("3")},
+		{name: "right stays on the last tab", keys: keys("4 right"), unchangedAfter: keys("4")},
 		{name: "h and l type in a text field", keys: keys("2 e h l"), wantForm: formEdit, wantInput: "Directive of r-candhl"},
 		{name: "left and right do nothing in a text field", keys: keys("2 e left right"), wantForm: formEdit, wantInput: "Directive of r-cand"},
 		{name: "pin an unpinned rule", keys: keys("2 j j p"), wantEffect: &Effect{Kind: effectPin, RuleID: "r-active"}},
@@ -386,7 +386,7 @@ func TestModelSurvivesEmptyInventory(t *testing.T) {
 	allowed := func(effect *Effect) bool {
 		return effect == nil || effect.Kind == effectQuit || effect.Kind == effectReload
 	}
-	for _, tab := range keys("1 2") {
+	for _, tab := range keys("1 2 4") {
 		for _, key := range append(slices.Clone(all), keys("q ctrl+c")...) {
 			m, _ := NewModel(preferences.Inventory{}).Update(tab)
 			if _, effect := m.Update(key); !allowed(effect) {

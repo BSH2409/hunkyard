@@ -18,7 +18,7 @@ var (
 	menuHint = keyHint{"enter", "actions"}
 	tabsHint = keyHint{"←→", "tabs"}
 	// moveHints are the keys that move rather than act; help lists them first.
-	moveHints    = []keyHint{{"↑↓ j k", "move"}, {"pgup pgdn", "page"}, {"home end", "first and last"}, {"←→ h l 0-3", "tabs"}, {"enter", "actions, or open on Today"}}
+	moveHints    = []keyHint{{"↑↓ j k", "move"}, {"pgup pgdn", "page"}, {"home end", "first and last"}, {"←→ h l 0-4", "tabs"}, {"enter", "actions, or open on Today"}}
 	stopHint     = keyHint{"esc", "stop"}
 	chooserHints = []keyHint{{"↑↓", "move"}, {"enter", "choose"}, {"esc", "cancel"}}
 	formHints    = map[formStep][]keyHint{

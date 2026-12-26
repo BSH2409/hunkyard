@@ -220,7 +220,7 @@ func TestClickDoesNothing(t *testing.T) {
 		keys []Key
 		x, y func(f frame, l layout) int
 	}{
-		{name: "header gap", x: func(frame, layout) int { return 60 }, y: func(frame, layout) int { return 0 }},
+		{name: "header gap", x: func(frame, layout) int { return 73 }, y: func(frame, layout) int { return 0 }},
 		{name: "divider", x: func(_ frame, l layout) int { return l.listWidth }, y: func(frame, layout) int { return 5 }},
 		{name: "rule line", x: func(frame, layout) int { return 3 }, y: func(frame, layout) int { return 1 }},
 		{name: "detail text", keys: keys("2"), x: func(_ frame, l layout) int { return l.listWidth + 3 }, y: func(frame, layout) int { return 2 }},
@@ -252,7 +252,7 @@ func headerRegion(f frame) region {
 
 func TestClickHeaderFilters(t *testing.T) {
 	searched := slices.Concat(keys("2 /"), typed("dup"), keys("enter"))
-	for _, size := range [][2]int{{120, 34}, {104, 30}} {
+	for _, size := range [][2]int{{160, 34}, {120, 30}} {
 		for _, key := range []string{"t", "o", "f", "/"} {
 			t.Run(fmt.Sprintf("%s %v", key, size), func(t *testing.T) {
 				m, _ := press(NewModel(fixtureInventory()), searched)

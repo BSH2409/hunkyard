@@ -47,7 +47,8 @@ const (
 	tabSuggestions
 	tabRules
 	tabPacks
-	tabCount = 4
+	tabPerformance
+	tabCount = 5
 )
 
 const pageStep = 10
@@ -83,29 +84,30 @@ func hasStatus(statuses ...string) func(Model, preferences.InventoryRule) bool {
 
 // Model is the Yard's whole screen state. Update never changes its receiver.
 type Model struct {
-	inventory        preferences.Inventory
-	frameRules       []preferences.InventoryRule
-	tab              tab
-	todayCursor      int // index into todayRows()
-	suggestionCursor int // index into inventory.Suggestions
-	ruleCursor       int // index into visibleRules()
-	packCursor       int // index into inventory.Packs
-	member           int // the selected rule of the conflict under suggestionCursor
-	statusFilter     int // index into statusFilters
-	scopeFilter      string
-	surfaceFilter    string
-	packFilter       string // a pack's name, or "" for every rule
-	layerFilter      string // a selection layer, or "" for every one
-	search           string
-	selections       [tabCount]selection // each tab's marks
-	batch            batchRun
-	form             form
-	message          string
-	showHelp         bool
-	showMenu         bool // the actions menu is open in the detail pane
-	menuCursor       int  // index into menuItems()
-	color            bool // draw colours; set once from the environment by Run
-	resolve          resolveRun
+	inventory         preferences.Inventory
+	frameRules        []preferences.InventoryRule
+	tab               tab
+	todayCursor       int // index into todayRows()
+	suggestionCursor  int // index into inventory.Suggestions
+	ruleCursor        int // index into visibleRules()
+	packCursor        int // index into inventory.Packs
+	performanceCursor int // index into inventory.Performance
+	member            int // the selected rule of the conflict under suggestionCursor
+	statusFilter      int // index into statusFilters
+	scopeFilter       string
+	surfaceFilter     string
+	packFilter        string // a pack's name, or "" for every rule
+	layerFilter       string // a selection layer, or "" for every one
+	search            string
+	selections        [tabCount]selection // each tab's marks
+	batch             batchRun
+	form              form
+	message           string
+	showHelp          bool
+	showMenu          bool // the actions menu is open in the detail pane
+	menuCursor        int  // index into menuItems()
+	color             bool // draw colours; set once from the environment by Run
+	resolve           resolveRun
 	// adviserLabel names the model CLI auto resolve runs; adviserProblem,
 	// when set, says why there is none. adviser is the one auto resolve
 	// runs (zero when there is none) and installedHosts the adviser CLIs on
@@ -159,6 +161,7 @@ func (m Model) Loaded(inventory preferences.Inventory, status string, err error)
 	m.suggestionCursor = clamped(m.suggestionCursor, len(inventory.Suggestions))
 	m.ruleCursor = clamped(m.ruleCursor, len(m.visibleRules()))
 	m.packCursor = clamped(m.packCursor, len(inventory.Packs))
+	m.performanceCursor = clamped(m.performanceCursor, len(inventory.Performance))
 	m = m.prunedMarks()
 	if m.batch.phase == batchFinishing {
 		m = m.batchFinished()
@@ -290,19 +293,34 @@ func (m Model) isVisible(rule preferences.InventoryRule) bool {
 		(strings.Contains(strings.ToLower(rule.Directive), query) || strings.Contains(strings.ToLower(rule.ID), query))
 }
 
+// selectedRule is the rule selected on Rules or Performance.
 func (m Model) selectedRule() (preferences.InventoryRule, bool) {
-	visible := m.visibleRules()
-	if m.ruleCursor >= len(visible) {
-		return preferences.InventoryRule{}, false
+	if m.tab == tabPerformance {
+		item, _ := m.selectedPerformanceItem()
+		return m.rule(item.RuleID)
 	}
-	return visible[m.ruleCursor], true
+	if visible := m.visibleRules(); m.tab == tabRules && m.ruleCursor < len(visible) {
+		return visible[m.ruleCursor], true
+	}
+	return preferences.InventoryRule{}, false
 }
 
+// selectedPack is the pack selected on Packs or Performance.
 func (m Model) selectedPack() (preferences.InventoryPack, bool) {
-	if m.packCursor >= len(m.inventory.Packs) {
-		return preferences.InventoryPack{}, false
+	switch m.tab {
+	case tabPacks:
+		if m.packCursor < len(m.inventory.Packs) {
+			return m.inventory.Packs[m.packCursor], true
+		}
+	case tabPerformance:
+		item, _ := m.selectedPerformanceItem()
+		for _, pack := range m.inventory.Packs {
+			if pack.Name == item.Pack {
+				return pack, true
+			}
+		}
 	}
-	return m.inventory.Packs[m.packCursor], true
+	return preferences.InventoryPack{}, false
 }
 
 func (m Model) selectedSuggestion() (preferences.Suggestion, bool) {

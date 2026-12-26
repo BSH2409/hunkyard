@@ -226,7 +226,7 @@ func (m Model) todayEntries(width int) (entries []listEntry, cursor int, empty [
 	}
 	index := 0
 	for _, group := range groups {
-		entries = append(entries, listEntry{todayHeading(group.heading, width), -1})
+		entries = append(entries, listEntry{sectionHeading(group.heading, width), -1})
 		for _, row := range group.rows {
 			if index == m.todayCursor {
 				cursor = len(entries)
@@ -361,8 +361,8 @@ func aged(now, then time.Time, recent string, told func(count int, short, noun s
 	return recent
 }
 
-// todayHeading is headingLine with its text bold.
-func todayHeading(text string, width int) line {
+// sectionHeading is headingLine with its text bold.
+func sectionHeading(text string, width int) line {
 	rule := strings.Repeat("─", max(0, width-textWidth(text)-4))
 	return line{{text: "── ", attr: ansiDim}, {text: text, attr: ansiBold}, {text: " " + rule, attr: ansiDim}}
 }

@@ -112,7 +112,7 @@ func TestInventoryRules(t *testing.T) {
 	if keys := jsonKeys(t, inventory.Rules[1]); !slices.Equal(keys, []string{"conflicts_with", "created_at", "directive", "examples", "explicit", "guard_ids", "id", "is_accepted", "is_editable", "is_muted", "is_pinned", "layer", "observations", "origin", "repo_key", "repositories", "scope_kind", "sessions", "status", "surfaces", "updated_at"}) {
 		t.Fatalf("rule keys = %v", keys)
 	}
-	if keys := jsonKeys(t, inventory); !slices.Equal(keys, []string{"core_load", "generation_id", "observations", "packs", "repositories", "rules", "suggestions", "surfaces"}) {
+	if keys := jsonKeys(t, inventory); !slices.Equal(keys, []string{"core_load", "generation_id", "observations", "packs", "performance", "repositories", "rules", "suggestions", "surfaces"}) {
 		t.Fatalf("inventory keys = %v", keys)
 	}
 	if !slices.Equal(inventory.Repositories, []string{orion}) {
