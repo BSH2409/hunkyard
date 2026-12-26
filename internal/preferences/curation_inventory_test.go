@@ -430,3 +430,17 @@ func TestInventoryPackDeliveries(t *testing.T) {
 		t.Fatalf("deliveries = %v, want %v", got, want)
 	}
 }
+
+func TestSimilarTokensMatchTheirJaccardScore(t *testing.T) {
+	words := strings.Fields("a b c d e f g h i j k l")
+	for first := range len(words) + 1 {
+		for start := range len(words) + 1 {
+			for end := start; end <= len(words); end++ {
+				a, b := words[:first], words[start:end]
+				if got, want := hasSimilarTokens(a, b), jaccard(a, b) >= duplicateSimilarity; got != want {
+					t.Fatalf("hasSimilarTokens(%v, %v) = %v, want %v", a, b, got, want)
+				}
+			}
+		}
+	}
+}

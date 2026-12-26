@@ -346,7 +346,7 @@ func TestRunNowRefusesWithoutAMaintenanceHost(t *testing.T) {
 			t.Errorf("%s: err = %v", job, err)
 		}
 	}
-	if label := advising.MaintenanceLabel(); label != "off" {
+	if label := advising.MaintenanceLabel(0); label != "off" {
 		t.Errorf("maintenance label %q", label)
 	}
 }

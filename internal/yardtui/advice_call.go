@@ -122,12 +122,12 @@ func (s *advisingStore) AutoPolishLabel() string {
 	return s.AutoPolishSummary(s.maintenance)
 }
 
-func (s *advisingStore) AutoPolishTip() string {
-	return s.Store.AutoPolishTip(s.maintenance)
+func (s *advisingStore) AutoPolishTip(rules []preferences.InventoryRule) string {
+	return s.Store.AutoPolishTip(s.maintenance, rules)
 }
 
-func (s *advisingStore) MaintenanceLabel() string {
-	return s.MaintenanceSummary(s.maintenance)
+func (s *advisingStore) MaintenanceLabel(pending int) string {
+	return s.MaintenanceSummary(s.maintenance, pending)
 }
 
 func (s *advisingStore) RunNow(job string) error {

@@ -39,6 +39,7 @@
 - The new Performance tab (`4`) lists the rules worth a look: those you had to say again, those agents ignored, those that cost a lot and rarely help, and rules and packs that were not sent, all with the keys to act on them. A rule's detail shows how many sessions it was sent to in the last 7 days.
 - When the header is short of room, the filters you changed stay and the ones at their default go first, then the title and the tab counts.
 - Changing a rule takes less than half the time when you have many rules, and the next command no longer checks them all again.
+- The Yard opens and reloads faster when you have many rules and sessions.
 
 ### Reviews
 

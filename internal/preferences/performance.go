@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -37,6 +38,10 @@ const (
 	minimumEvidence   = 3
 )
 
+// sessionReaders is how many session files are read at once; a week of work
+// leaves over a thousand small ones.
+const sessionReaders = 8
+
 // PerformanceItem is one rule or pack of a performance list.
 type PerformanceItem struct {
 	List   string `json:"list"`
@@ -56,18 +61,19 @@ type ruleUse struct {
 func (s *Store) recentUse() ruleUse {
 	use := ruleUse{since: s.config.Clock().Add(-performanceWindow), sends: map[string][]string{}, changed: map[string]time.Time{}}
 	entries, _ := os.ReadDir(s.dataPath("sessions"))
-	for _, entry := range entries {
-		key, isState := strings.CutSuffix(entry.Name(), ".json")
-		if !isState || !entry.Type().IsRegular() {
-			continue
-		}
-		var state sessionState
-		data, err := regularFile(s.dataPath("sessions", entry.Name()))
-		if err != nil || json.Unmarshal(data, &state) != nil || recordedAt(state.UpdatedAt).Before(use.since) {
-			continue
-		}
-		for _, id := range sortedUnique(state.InjectedRuleIDs) {
-			use.sends[id] = append(use.sends[id], key)
+	sent := make([][]string, len(entries))
+	var readers sync.WaitGroup
+	for worker := range sessionReaders {
+		readers.Go(func() {
+			for i := worker; i < len(entries); i += sessionReaders {
+				sent[i] = s.rulesSentSince(entries[i], use.since)
+			}
+		})
+	}
+	readers.Wait()
+	for i, entry := range entries {
+		for _, id := range sent[i] {
+			use.sends[id] = append(use.sends[id], strings.TrimSuffix(entry.Name(), ".json"))
 		}
 	}
 	events, _ := s.readActivity()
@@ -77,6 +83,23 @@ func (s *Store) recentUse() ruleUse {
 		}
 	}
 	return use
+}
+
+// rulesSentSince is the rules the session stored in entry received, or none
+// when it was last updated before since.
+func (s *Store) rulesSentSince(entry os.DirEntry, since time.Time) []string {
+	if !strings.HasSuffix(entry.Name(), ".json") || !entry.Type().IsRegular() {
+		return nil
+	}
+	var state struct {
+		InjectedRuleIDs []string `json:"injected_rule_ids"`
+		UpdatedAt       string   `json:"updated_at"`
+	}
+	data, err := regularFile(s.dataPath("sessions", entry.Name()))
+	if err != nil || json.Unmarshal(data, &state) != nil || recordedAt(state.UpdatedAt).Before(since) {
+		return nil
+	}
+	return sortedUnique(state.InjectedRuleIDs)
 }
 
 // recordedAt is the zero time for a stamp that cannot be read.
@@ -106,7 +129,7 @@ func (use ruleUse) saidAgain(r rule) (times, sent int) {
 
 // performance is the live rules and packs worth a look, each in the first
 // list it belongs to, those that matter most first.
-func (s *Store) performance(rules []InventoryRule, scores ruleScores, use ruleUse) []PerformanceItem {
+func (s *Store) performance(rules []InventoryRule, packs []packEntry, scores ruleScores, use ruleUse) []PerformanceItem {
 	byList := map[string][]InventoryRule{}
 	activeRepositories := map[string]bool{}
 	for _, r := range rules {
@@ -137,7 +160,7 @@ func (s *Store) performance(rules []InventoryRule, scores ruleScores, use ruleUs
 		}
 	}
 	if len(use.sends) > 0 {
-		for _, name := range s.unsentPacks(rules, use) {
+		for _, name := range unsentPacks(rules, packs, use) {
 			items = append(items, PerformanceItem{List: PerformanceNotSent, Pack: name})
 		}
 	}
@@ -185,10 +208,10 @@ func (g *RuleGrades) rarelyUseful() bool {
 // rules reached no session. It leaves out packs whose reading or use the
 // sessions do not show: those with rules the agent reads on demand, and
 // those limited to some repositories.
-func (s *Store) unsentPacks(rules []InventoryRule, use ruleUse) []string {
+func unsentPacks(rules []InventoryRule, packs []packEntry, use ruleUse) []string {
 	deliveries := packDeliveries(rules)
 	names := []string{}
-	for _, entry := range s.listPacks() {
+	for _, entry := range packs {
 		readOnDemand := packPromptDelivery() == packPromptPull && slices.ContainsFunc(entry.Files, func(file packFile) bool { return file.Tier == packTierPrompt })
 		limited := entry.Scope == "repository" || len(entry.Reach) > 0
 		if entry.Disabled || deliveries[entry.Name].rules > 0 || readOnDemand || limited || entry.Rules == 0 || !recordedAt(entry.ImportedAt).Before(use.since) {

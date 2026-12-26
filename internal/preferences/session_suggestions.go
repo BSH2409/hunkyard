@@ -29,13 +29,10 @@ func autoPolishTip(p config.PreferencesMaintenance, rules []InventoryRule, run a
 	return autoPolishTipText
 }
 
-// AutoPolishTip is the auto polish tip for the store as it is now, or "".
-func (s *Store) AutoPolishTip(p config.PreferencesMaintenance) string {
-	current, err := s.loadCurrent()
-	if err != nil {
-		return ""
-	}
-	return autoPolishTip(p, generationRules(current), s.lastAutoPolish())
+// AutoPolishTip is the auto polish tip for rules, the store's current ones,
+// or "".
+func (s *Store) AutoPolishTip(p config.PreferencesMaintenance, rules []InventoryRule) string {
+	return autoPolishTip(p, rules, s.lastAutoPolish())
 }
 
 // generationRules is current's rules as the inventory lists them, in the

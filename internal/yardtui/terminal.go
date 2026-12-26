@@ -236,7 +236,7 @@ func loop(c Curator, reviews Reviews, start tab, keys <-chan Key, resized <-chan
 	}
 	s.model.adviser, s.model.polishAdviser, s.model.installedHosts = c.AdviserSetup()
 	s.model.polishAdviserLabel, _ = c.PolishAdviserLabel()
-	s.model.autoPolishTip = c.AutoPolishTip()
+	s.model.autoPolishTip = c.AutoPolishTip(s.inventory.Rules)
 	s.readSchedule()
 	s.listOnToday()
 	var shown []string
@@ -434,7 +434,7 @@ func (s *session) executed(effect Effect) *Effect {
 
 // readSchedule reads when automatic maintenance and auto polish run next.
 func (s *session) readSchedule() {
-	s.model.maintenanceLabel, s.model.autoPolishLabel = s.c.MaintenanceLabel(), s.c.AutoPolishLabel()
+	s.model.maintenanceLabel, s.model.autoPolishLabel = s.c.MaintenanceLabel(len(s.inventory.Observations)), s.c.AutoPolishLabel()
 }
 
 // writeFrame sends a whole frame in one write, so a slow terminal never shows

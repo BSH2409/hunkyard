@@ -199,7 +199,7 @@ func TestAutoPolishIsOffByDefault(t *testing.T) {
 	if polish := run("maintain", "--auto", "--json", "--polish-now"); polish["status"] != "ran" || len(prompts) != 1 {
 		t.Fatalf("--polish-now while off: %v", polish)
 	}
-	if tip := s.AutoPolishTip(config.PreferencesMaintenance{Host: "claude"}); tip != "" {
+	if tip := s.AutoPolishTip(config.PreferencesMaintenance{Host: "claude"}, inventoryOf(t, s).Rules); tip != "" {
 		t.Errorf("the tip stays after a polish with nothing changed since: %q", tip)
 	}
 }
