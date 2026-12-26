@@ -649,14 +649,9 @@ func TestAutoPolishInStatusDoctorAndStatusline(t *testing.T) {
 	movableClock(s, now)
 	last, next := now.Add(-time.Hour).Format(time.RFC3339), now.Add(23*time.Hour).Format(time.RFC3339)
 	maintenance := config.PreferencesMaintenance{Host: "claude", Polish: polishOn}
-	check := func(t *testing.T) map[string]any {
+	check := func(t *testing.T) *DoctorCheck {
 		t.Helper()
-		for _, c := range s.doctor()["checks"].([]map[string]any) {
-			if c["name"] == "auto_polish" {
-				return c
-			}
-		}
-		return nil
+		return doctorCheck(s.doctor(), "auto_polish")
 	}
 	statusline := func(t *testing.T) string {
 		t.Helper()
@@ -677,7 +672,7 @@ func TestAutoPolishInStatusDoctorAndStatusline(t *testing.T) {
 	}
 
 	writeGlobalConfig(t, `{"preferences_maintenance":{"host":"claude","polish":{"auto":true}}}`)
-	if c := check(t); c["status"] != "ok" || c["detail"] != "every 1d, not run yet, next due now" {
+	if c := check(t); c.Status != "ok" || c.Detail != "every 1d, not run yet, next due now" {
 		t.Errorf("not run yet: %v", c)
 	}
 	if line := statusline(t); !strings.HasSuffix(line, "· maint ok · polish due now\n") {
@@ -685,7 +680,7 @@ func TestAutoPolishInStatusDoctorAndStatusline(t *testing.T) {
 	}
 
 	saved(t, autoPolishRun{LastPolishAt: last, NextPolishAt: next, Outcome: "success", Counts: autoPolishCounts{Scopes: 2, Reworded: 3, Merged: 1, Left: 2}})
-	if c := check(t); c["status"] != "ok" || c["detail"] != "every 1d, next in 23h; last run "+last+": 3 reworded, 1 merged, 2 left for review" {
+	if c := check(t); c.Status != "ok" || c.Detail != "every 1d, next in 23h; last run "+last+": 3 reworded, 1 merged, 2 left for review" {
 		t.Errorf("after a run: %v", c)
 	}
 	if line := statusline(t); !strings.HasSuffix(line, "· polish in 23h\n") {
@@ -703,7 +698,7 @@ func TestAutoPolishInStatusDoctorAndStatusline(t *testing.T) {
 	}
 
 	saved(t, autoPolishRun{LastPolishAt: last, NextPolishAt: next, Outcome: "failed", ErrorClass: "auth_failed"})
-	if c := check(t); c["status"] != "warn" || c["detail"] != "last auto polish failed: auth_failed at "+last+"; next in 23h" {
+	if c := check(t); c.Status != "warn" || c.Detail != "last auto polish failed: auth_failed at "+last+"; next in 23h" {
 		t.Errorf("after a failure: %v", c)
 	}
 	if line := statusline(t); !strings.HasSuffix(line, "· polish failed\n") {
@@ -720,7 +715,7 @@ func TestAutoPolishInStatusDoctorAndStatusline(t *testing.T) {
 	// is work the tip, as information rather than a warning.
 	for _, body := range []string{`{"preferences_maintenance":{"host":"claude"}}`, `{"preferences_maintenance":{"host":"claude","polish":{"auto":false,"interval":"7d"}}}`} {
 		writeGlobalConfig(t, body)
-		if c := check(t); c["status"] != "info" || c["detail"] != autoPolishTipText {
+		if c := check(t); c.Status != "info" || c.Detail != autoPolishTipText {
 			t.Errorf("off (%s): %v", body, c)
 		}
 		if line := statusline(t); strings.Contains(line, "polish") || strings.Contains(line, "Tip") {
@@ -731,7 +726,7 @@ func TestAutoPolishInStatusDoctorAndStatusline(t *testing.T) {
 		}
 	}
 	saved(t, autoPolishRun{LastPolishAt: last, NextPolishAt: next, ChangedSince: now.Add(time.Hour).Format(time.RFC3339), Outcome: "success"})
-	if c := check(t); c["status"] != "ok" || c["detail"] != "auto polish is off" {
+	if c := check(t); c.Status != "ok" || c.Detail != "auto polish is off" {
 		t.Errorf("off with nothing to polish: %v", c)
 	}
 	if summary := s.AutoPolishSummary(config.PreferencesMaintenance{Host: "claude", Polish: config.AutoPolish{Auto: &[]bool{false}[0]}}); summary != "off" {

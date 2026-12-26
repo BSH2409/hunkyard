@@ -59,12 +59,12 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if parser.Parse(args[1:]) != nil {
 			return usage("LearnPreferences::CLIUsageError")
 		}
-		s, err := Open(Config{Root: *root})
+		checks, err := Diagnose(*root)
 		if err != nil {
 			emit(map[string]any{"status": "rejected", "error_class": "LearnPreferences::ValidationError"})
 			return 3
 		}
-		emit(s.doctor())
+		emit(map[string]any{"status": doctorOverall(checks), "checks": checks})
 		return 0
 	}
 	if len(args) == 0 || !slices.Contains(strings.Fields("capture search build audit retire maintain migrate install-hook install-cron status hook select"), args[0]) {

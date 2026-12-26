@@ -106,6 +106,8 @@ const (
 	effectPolishNow   EffectKind = "polish now"
 	// The loop opens Review in the browser, resuming it when it is paused.
 	effectOpenReview EffectKind = "open review"
+	// effectDoctor opens hunkyard doctor on the same screen.
+	effectDoctor EffectKind = "doctor"
 )
 
 // Effect is a decision the model made; the fields its Kind needs are set.
@@ -185,6 +187,7 @@ var curations = map[EffectKind]curation{
 	}},
 	effectChooseAdviser: {},
 	effectOpenReview:    {},
+	effectDoctor:        {},
 	effectMaintainNow: {"Maintenance started in the background.", func(c Curator, _ Effect) error {
 		return c.RunNow(preferences.JobMaintenance)
 	}},

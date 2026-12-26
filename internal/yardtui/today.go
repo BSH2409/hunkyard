@@ -4,10 +4,10 @@ import (
 	"cmp"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // ReviewState is what a review is doing.
@@ -154,7 +154,7 @@ func (m Model) withTodayRow(id string) Model {
 	if index := slices.IndexFunc(rows, func(row todayRow) bool { return row.id == id }); index >= 0 {
 		m.todayCursor = index
 	}
-	m.todayCursor = clamped(m.todayCursor, len(rows))
+	m.todayCursor = termui.Clamped(m.todayCursor, len(rows))
 	return m
 }
 
@@ -200,7 +200,7 @@ func (m Model) ReviewOpened(url string, err error) Model {
 
 // todayEnterHint is what enter does on the selected row, or false when
 // there is none.
-func (m Model) todayEnterHint() (keyHint, bool) {
+func (m Model) todayEnterHint() (termui.KeyHint, bool) {
 	row, ok := m.selectedTodayRow()
 	label := "open"
 	switch {
@@ -211,42 +211,42 @@ func (m Model) todayEnterHint() (keyHint, bool) {
 	case row.review.State == ReviewPaused:
 		label = "resume"
 	}
-	return keyHint{"enter", label}, ok
+	return termui.KeyHint{Key: "enter", Label: label}, ok
 }
 
 // todayEntries is Today's list. A note about reviews still being looked
 // for, or that nothing waits, stands where the waiting rows would.
-func (m Model) todayEntries(width int) (entries []listEntry, cursor int, empty []line) {
+func (m Model) todayEntries(width int) (entries []termui.ListEntry, cursor int, empty []termui.Line) {
 	groups := m.todayGroups()
 	if note := m.todayNote(groups); note != nil {
 		if len(groups) == 0 {
-			return nil, 0, []line{note}
+			return nil, 0, []termui.Line{note}
 		}
-		entries = append(entries, listEntry{note, -1})
+		entries = append(entries, termui.ListEntry{Ln: note, Index: -1})
 	}
 	nameWidth := m.todayNameWidth(width)
 	index := 0
 	for _, group := range groups {
-		entries = append(entries, listEntry{sectionHeading(group.heading, width), -1})
+		entries = append(entries, termui.ListEntry{Ln: termui.SectionHeading(group.heading, width), Index: -1})
 		for _, row := range group.rows {
 			if index == m.todayCursor {
 				cursor = len(entries)
 			}
-			entries = append(entries, listEntry{m.todayRowLine(row, nameWidth), index})
+			entries = append(entries, termui.ListEntry{Ln: m.todayRowLine(row, nameWidth), Index: index})
 			index++
 		}
 	}
 	return entries, cursor, nil
 }
 
-func (m Model) todayNote(groups []todayGroup) line {
+func (m Model) todayNote(groups []todayGroup) termui.Line {
 	switch {
 	case m.reviewsProblem != "":
-		return line{{text: " Reviews could not be read: " + collapsed(m.reviewsProblem), attr: ansiRed}}
+		return termui.Line{{Text: " Reviews could not be read: " + termui.Collapsed(m.reviewsProblem), Attr: termui.AttrRed}}
 	case !m.reviewsListed:
-		return dim(" Looking for reviews…")
+		return termui.Dim(" Looking for reviews…")
 	case len(groups) == 0 || groups[0].heading != "Waiting for you":
-		return plain(" Nothing is waiting for you.")
+		return termui.Plain(" Nothing is waiting for you.")
 	}
 	return nil
 }
@@ -256,23 +256,23 @@ func (m Model) todayNote(groups []todayGroup) line {
 func (m Model) todayNameWidth(listWidth int) int {
 	longest := scopeWidth
 	for _, review := range m.reviews {
-		longest = max(longest, textWidth(review.Repository))
+		longest = max(longest, termui.TextWidth(review.Repository))
 	}
 	return max(scopeWidth, min(longest, listWidth/4))
 }
 
-func (m Model) todayRowLine(row todayRow, nameWidth int) line {
+func (m Model) todayRowLine(row todayRow, nameWidth int) termui.Line {
 	switch row.id {
 	case todaySuggestions:
-		return line{
-			{text: padRight("Suggestions", nameWidth) + " " + strconv.Itoa(len(m.inventory.Suggestions)) + " to decide"},
-			{text: "  " + m.suggestionSummary(), attr: ansiDim},
+		return termui.Line{
+			{Text: termui.PadRight("Suggestions", nameWidth) + " " + strconv.Itoa(len(m.inventory.Suggestions)) + " to decide"},
+			{Text: "  " + m.suggestionSummary(), Attr: termui.AttrDim},
 		}
 	case todayLearned:
 		learned := m.learnedRules()
-		return line{
-			{text: padRight(plural(len(learned), "rule"), nameWidth) + " "},
-			{text: collapsed(learned[0].Directive), attr: ansiDim},
+		return termui.Line{
+			{Text: termui.PadRight(termui.Plural(len(learned), "rule"), nameWidth) + " "},
+			{Text: termui.Collapsed(learned[0].Directive), Attr: termui.AttrDim},
 		}
 	}
 	review := row.review
@@ -280,15 +280,15 @@ func (m Model) todayRowLine(row todayRow, nameWidth int) line {
 	if review.OpenComments > 0 {
 		open = strconv.Itoa(review.OpenComments) + " open"
 	}
-	return line{
-		{text: padRight(truncate(review.Repository, nameWidth), nameWidth) + " "},
-		{text: padRight(shortAge(m.now, review.LastActivity), ageWidth) + padRight(open, openWidth), attr: ansiDim},
-		{text: collapsed(review.Title)},
+	return termui.Line{
+		{Text: termui.PadRight(termui.Truncate(review.Repository, nameWidth), nameWidth) + " "},
+		{Text: termui.PadRight(shortAge(m.now, review.LastActivity), ageWidth) + termui.PadRight(open, openWidth), Attr: termui.AttrDim},
+		{Text: termui.Collapsed(review.Title)},
 	}
 }
 
 // todayDetail is the selected row in full.
-func (m Model) todayDetail(width int) []line {
+func (m Model) todayDetail(width int) []termui.Line {
 	row, ok := m.selectedTodayRow()
 	switch {
 	case !ok:
@@ -296,13 +296,13 @@ func (m Model) todayDetail(width int) []line {
 	case row.id == todaySuggestions:
 		return m.suggestionKindLines()
 	case row.id == todayLearned:
-		lines := []line{}
+		lines := []termui.Line{}
 		for i, rule := range m.learnedRules() {
 			if i > 0 {
 				lines = append(lines, nil)
 			}
-			lines = append(lines, plainLines(wrap(collapsed(rule.Directive), width))...)
-			lines = append(lines, dim(scopeName(scopeOf(rule))+" · "+statusTag(rule)))
+			lines = append(lines, termui.PlainLines(termui.Wrap(termui.Collapsed(rule.Directive), width))...)
+			lines = append(lines, termui.Dim(scopeName(scopeOf(rule))+" · "+statusTag(rule)))
 		}
 		return lines
 	}
@@ -310,23 +310,23 @@ func (m Model) todayDetail(width int) []line {
 }
 
 // suggestionKindLines counts the suggestions of each kind, one to a line.
-func (m Model) suggestionKindLines() []line {
-	lines := []line{}
+func (m Model) suggestionKindLines() []termui.Line {
+	lines := []termui.Line{}
 	for _, group := range summaryGroups {
 		if count := m.suggestionCount(group.kind); count > 0 {
 			label := kindLabels[group.kind]
-			lines = append(lines, line{{text: padRight(label, kindWidth), attr: kindAttrs[group.kind]}, {text: " " + strconv.Itoa(count)}})
+			lines = append(lines, termui.Line{{Text: termui.PadRight(label, kindWidth), Attr: kindAttrs[group.kind]}, {Text: " " + strconv.Itoa(count)}})
 		}
 	}
 	return lines
 }
 
-func (m Model) reviewDetail(review Review, width int) []line {
+func (m Model) reviewDetail(review Review, width int) []termui.Line {
 	comments := ""
 	if review.Round > 0 {
 		comments = "round " + strconv.Itoa(review.Round) + " · " + strconv.Itoa(review.OpenComments) + " open"
 	}
-	lines := append(plainLines(wrap(collapsed(review.Title), width)), nil)
+	lines := append(termui.PlainLines(termui.Wrap(termui.Collapsed(review.Title), width)), nil)
 	for _, f := range []field{
 		{label: "state", value: string(review.State)},
 		{label: "comments", value: comments},
@@ -335,7 +335,7 @@ func (m Model) reviewDetail(review Review, width int) []line {
 		{label: "branch", value: review.Branch},
 		{label: "folder", value: review.Folder},
 	} {
-		lines = append(lines, labelled(f.label, f.value, width)...)
+		lines = append(lines, termui.Labelled(f.label, f.value, width)...)
 	}
 	return lines
 }
@@ -357,7 +357,7 @@ func shortAge(now, then time.Time) string {
 
 // longAge is "3 days ago" or "just now", or "" for an unknown time.
 func longAge(now, then time.Time) string {
-	return aged(now, then, "just now", func(count int, _, noun string) string { return plural(count, noun) + " ago" })
+	return aged(now, then, "just now", func(count int, _, noun string) string { return termui.Plural(count, noun) + " ago" })
 }
 
 func aged(now, then time.Time, recent string, told func(count int, short, noun string) string) string {
@@ -370,18 +370,6 @@ func aged(now, then time.Time, recent string, told func(count int, short, noun s
 		}
 	}
 	return recent
-}
-
-// sectionHeading is headingLine with its text bold.
-func sectionHeading(text string, width int) line {
-	rule := strings.Repeat("─", max(0, width-textWidth(text)-4))
-	return line{{text: "── ", attr: ansiDim}, {text: text, attr: ansiBold}, {text: " " + rule, attr: ansiDim}}
-}
-
-// headingLine is "── text ───" across width cells.
-func headingLine(text string, width int) line {
-	label := "── " + text + " "
-	return dim(label + strings.Repeat("─", max(0, width-textWidth(label))))
 }
 
 // footerMessage is the message, or while a review opens, that it does.

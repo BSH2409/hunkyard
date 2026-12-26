@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // packInventory is fixtureInventory with r-imported in the Backend pack, a
@@ -54,14 +55,14 @@ func TestViewPacksTab(t *testing.T) {
 			t.Errorf("packs tab lacks %q:\n%s", want, screen)
 		}
 	}
-	if row := stripANSI(render(packRow(packInventory().Packs[0]), false)); row != "on         🧱 Backend  v1.2.0 · 1 rule · 1 muted · everywhere · 3 sent · 45 tokens" {
+	if row := stripANSI(termui.Render(packRow(packInventory().Packs[0]), false)); row != "on         🧱 Backend  v1.2.0 · 1 rule · 1 muted · everywhere · 3 sent · 45 tokens" {
 		t.Errorf("pack row = %q", row)
 	}
 	empty, _ := press(NewModel(fixtureInventory()), keys("3"))
 	if screen := strings.Join(plainScreen(empty.View(100, 20)), "\n"); !strings.Contains(screen, "No packs installed.") {
 		t.Errorf("an empty packs tab:\n%s", screen)
 	}
-	if empty, _ = empty.Update(Key{Rune: 'd'}); empty.message != "No packs are installed." {
+	if empty, _ = empty.Update(termui.Key{Rune: 'd'}); empty.message != "No packs are installed." {
 		t.Errorf("d with no packs says %q", empty.message)
 	}
 }
@@ -69,7 +70,7 @@ func TestViewPacksTab(t *testing.T) {
 func TestPackActions(t *testing.T) {
 	tests := []struct {
 		name        string
-		keys        []Key
+		keys        []termui.Key
 		wantEffect  *Effect
 		wantMessage string
 	}{
@@ -116,7 +117,7 @@ func TestPackMenuStaysVisibleAfterEnter(t *testing.T) {
 			t.Errorf("no selected action at height %d:\n%s", height, screen)
 		}
 	}
-	_, effect := m.Update(Key{Name: "enter"})
+	_, effect := m.Update(termui.Key{Name: "enter"})
 	if effect == nil || effect.Kind != effectDisablePack || effect.Pack != "shared-backend" {
 		t.Fatalf("selected action = %+v", effect)
 	}
@@ -130,7 +131,7 @@ func TestPackRuleDetailAndMenu(t *testing.T) {
 			t.Errorf("pack rule detail lacks %q:\n%s", want, screen)
 		}
 	}
-	m, _ = m.Update(Key{Name: "enter"})
+	m, _ = m.Update(termui.Key{Name: "enter"})
 	if rows := menuRows(m); !slices.Contains(rows, "Mute [z]") || !slices.Contains(rows, readOnlyMessage) {
 		t.Fatalf("pack rule menu = %q", rows)
 	}
@@ -150,7 +151,7 @@ func TestPackAndLayerFilters(t *testing.T) {
 	}
 	tests := []struct {
 		name    string
-		keys    []Key
+		keys    []termui.Key
 		want    []string
 		summary string
 	}{

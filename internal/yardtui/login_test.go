@@ -9,12 +9,13 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // failedResolve is the model after A on the first suggestion ended with err.
 func failedResolve(t *testing.T, err error) Model {
 	t.Helper()
-	m, effect := NewModel(fixtureInventory()).Update(Key{Rune: 'A'})
+	m, effect := NewModel(fixtureInventory()).Update(termui.Key{Rune: 'A'})
 	if effect == nil || effect.Kind != effectAdvise {
 		t.Fatalf("A gave %+v, want an advise effect", effect)
 	}
@@ -41,7 +42,7 @@ func TestResolveOffersLoginOnlyForALoginFailure(t *testing.T) {
 			if hasHint := strings.Contains(screen, " log in here"); hasHint != tc.wantLogin {
 				t.Fatalf("footer offers login = %v, want %v:\n%s", hasHint, tc.wantLogin, screen)
 			}
-			next, effect := m.Update(Key{Rune: 'l'})
+			next, effect := m.Update(termui.Key{Rune: 'l'})
 			if gotLogin := effect != nil && effect.Kind == effectLogin; gotLogin != tc.wantLogin {
 				t.Fatalf("l gave %+v, want login %v", effect, tc.wantLogin)
 			}
@@ -54,9 +55,9 @@ func TestResolveOffersLoginOnlyForALoginFailure(t *testing.T) {
 
 func TestResolveLoginHintIsClickable(t *testing.T) {
 	m := failedResolve(t, &preferences.CurationError{Code: "not_logged_in", Message: "claude is not logged in"})
-	for _, r := range m.frame(120, 34).regions {
-		if r.click.kind == clickKey && r.click.key == "l" {
-			if _, effect := m.Clicked(r.from, r.row, 120, 34); effect == nil || effect.Kind != effectLogin {
+	for _, r := range m.frame(120, 34).Regions {
+		if r.Click.Kind == termui.ClickKey && r.Click.Key == "l" {
+			if _, effect := m.Clicked(r.From, r.Row, 120, 34); effect == nil || effect.Kind != effectLogin {
 				t.Fatalf("clicking the hint gave %+v, want a login effect", effect)
 			}
 			return
@@ -87,15 +88,15 @@ func TestLoopRunsTheLogin(t *testing.T) {
 				return preferences.Advice{}, loginFailure
 			}
 			// l is pressed once the failure, and its hint, are on screen.
-			keyInput := make(chan Key)
+			keyInput := make(chan termui.Key)
 			out := &hintWatcher{hint: " log in here", seen: make(chan struct{})}
 			go func() {
-				keyInput <- Key{Rune: 'A'}
+				keyInput <- termui.Key{Rune: 'A'}
 				<-out.seen
-				keyInput <- Key{Rune: 'l'}
+				keyInput <- termui.Key{Rune: 'l'}
 				close(keyInput)
 			}()
-			if err := loop(curator, nil, tabSuggestions, keyInput, nil, nil, fixedSize(120, 34), out, false, false, tc.logIn(&calls)); err != nil {
+			if err := loop(curator, nil, tabSuggestions, &termui.Screen{Keys: keyInput, Size: fixedSize(120, 34), Out: out}, false, tc.logIn(&calls), nil); err != nil {
 				t.Fatal(err)
 			}
 			drawn := frames(out.written.String())

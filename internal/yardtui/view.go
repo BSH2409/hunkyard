@@ -8,14 +8,12 @@ import (
 	"strings"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 const (
-	sideBySideWidth = 100
-	areaMinRows     = 3
-	labelWidth      = 10
-	statusWidth     = 10
-	maxExamples     = 2
+	statusWidth = 10
+	maxExamples = 2
 	// Stacked under the list, the actions menu leaves the list this many
 	// rows and scrolls; the resolve view leaves the cursor row and one row
 	// on each side, so its title and decision fit a short screen.
@@ -25,149 +23,58 @@ const (
 
 type field struct{ label, value, attr string }
 
-var statusAttrs = map[string]string{"core": ansiBold, "candidate": ansiYellow, "dormant": ansiYellow, "conflicted": ansiRed, "retired": ansiDim, "merged": ansiDim}
-
-// layout places the regions: the list on the left (or on top) and the
-// detail area, which holds a rule's detail or the open form.
-type layout struct {
-	side                 bool
-	listWidth, areaWidth int
-	rules                bool
-	listRows, areaRows   int // areaRows is 0 beside the list and when the stacked detail is dropped
-}
-
-func newLayout(width int) layout {
-	if width < sideBySideWidth {
-		return layout{listWidth: width, areaWidth: max(1, width-1)}
-	}
-	listWidth := (width - 1) / 2
-	return layout{side: true, listWidth: listWidth, areaWidth: width - listWidth - 2}
-}
-
-// allocate shares rest rows between the list, the rule lines and the
-// stacked detail. Short of rows it drops the detail first, then the rule
-// lines; an area that needs rows (an open form, the menu, the resolve view)
-// keeps them before both, leaving the list at least keep rows when it can.
-func (l layout) allocate(rest, listLength, areaLength, need, keep int) layout {
-	l.listRows = min(1, rest)
-	rest -= l.listRows
-	claimArea := func(rows int) {
-		if !l.side && l.areaRows == 0 && rows > 0 && rest > rows {
-			l.areaRows, rest = rows, rest-rows-1
-		}
-	}
-	if need > 0 {
-		if !l.side && rest < 2 {
-			l.areaRows, l.listRows = rest+l.listRows, 0
-			return l
-		}
-		claimArea(min(need, areaMinRows, rest-1))
-	}
-	if rest >= 2 {
-		l.rules, rest = true, rest-2
-	}
-	claimArea(min(areaLength, areaMinRows))
-	if l.areaRows == 0 {
-		l.listRows += rest
-		return l
-	}
-	total := l.listRows + l.areaRows + rest
-	want := max(min(areaLength, total/2), need)
-	l.areaRows = max(1, min(total-keep, max(l.areaRows, total-listLength, want)))
-	l.listRows = total - l.areaRows
-	return l
-}
-
-func (m Model) body(l layout, width int, list []line) []line {
-	body := []line{}
-	if l.side {
-		area := m.areaLines(l.areaWidth, l.listRows)
-		for i := range l.listRows {
-			body = append(body, slices.Concat(pad(lineAt(list, i), l.listWidth), dim("│"), margined(lineAt(area, i))))
-		}
-		return body
-	}
-	body = append(body, list[:min(len(list), l.listRows)]...)
-	for len(body) < l.listRows {
-		body = append(body, nil)
-	}
-	if l.areaRows == 0 {
-		return body
-	}
-	if l.listRows > 0 {
-		body = append(body, dim(labelledRule(width, "")))
-	}
-	area := m.areaLines(l.areaWidth, l.areaRows)
-	for i := range l.areaRows {
-		body = append(body, margined(lineAt(area, i)))
-	}
-	return body
-}
-
-type headerTab struct{ key, name string }
+var statusAttrs = map[string]string{"core": termui.AttrBold, "candidate": termui.AttrYellow, "dormant": termui.AttrYellow, "conflicted": termui.AttrRed, "retired": termui.AttrDim, "merged": termui.AttrDim}
 
 // headerTabs is each tab's name and the key that opens it, by tab.
-var headerTabs = [tabCount]headerTab{tabToday: {"0", "Today"}, tabSuggestions: {"1", "Suggestions"}, tabRules: {"2", "Rules"}, tabPacks: {"3", "Packs"}, tabPerformance: {"4", "Performance"}}
+var headerTabs = [tabCount]termui.Tab{tabToday: {Key: "0", Name: "Today"}, tabSuggestions: {Key: "1", Name: "Suggestions"}, tabRules: {Key: "2", Name: "Rules"}, tabPacks: {Key: "3", Name: "Packs"}, tabPerformance: {Key: "4", Name: "Performance"}}
 
-func (m Model) tabsLine(hasTitle, hasCounts bool) line {
-	counts := map[tab]string{}
-	if hasCounts {
-		counts = map[tab]string{tabSuggestions: strconv.Itoa(len(m.inventory.Suggestions)), tabRules: strconv.Itoa(m.liveRuleCount()), tabPacks: strconv.Itoa(len(m.inventory.Packs)), tabPerformance: strconv.Itoa(len(m.inventory.Performance))}
-	}
-	tabs := line{}
+func (m Model) tabsLine(hasTitle, hasCounts bool) termui.Line {
+	title, tabs := "", slices.Clone(headerTabs[:])
 	if hasTitle {
-		tabs = line{{text: " Hunkyard "}}
+		title = "Hunkyard"
 	}
-	for i, t := range headerTabs {
-		label := span{text: " " + strings.TrimSpace(t.name+" "+counts[tab(i)]) + " "}
-		if tab(i) == m.tab {
-			label.attr = ansiBold + ansiReverse
-		}
-		if m.form.kind == "" {
-			label.click = click{kind: clickKey, key: t.key}
-		}
-		tabs = append(tabs, span{text: " "}, label)
+	if hasCounts {
+		tabs[tabSuggestions].Count = strconv.Itoa(len(m.inventory.Suggestions))
+		tabs[tabRules].Count = strconv.Itoa(m.liveRuleCount())
+		tabs[tabPacks].Count = strconv.Itoa(len(m.inventory.Packs))
+		tabs[tabPerformance].Count = strconv.Itoa(len(m.inventory.Performance))
 	}
-	return tabs
+	return termui.TabsLine(title, tabs, int(m.tab), m.form.kind != "")
 }
 
 // header is the tabs and, right-aligned, the suggestions' breakdown or the
 // Rules filters; a breakdown that does not fit is left out whole. Short of
 // room for the tabs and the filters that are set, the title goes first, then
 // the counts.
-func (m Model) header(width int) line {
-	tabs, summary := line{}, line{}
+func (m Model) header(width int) termui.Line {
+	tabs, summary := termui.Line{}, termui.Line{}
 	for _, form := range []struct{ hasTitle, hasCounts bool }{{true, true}, {false, true}, {false, false}} {
 		tabs = m.tabsLine(form.hasTitle, form.hasCounts)
-		summary = m.headerSummary(width - lineWidth(tabs) - 4)
-		if lineWidth(tabs) <= width && setFilters(summary) == setFilters(m.headerSummary(width)) {
+		summary = m.headerSummary(width - termui.LineWidth(tabs) - 4)
+		if termui.LineWidth(tabs) <= width && setFilters(summary) == setFilters(m.headerSummary(width)) {
 			break
 		}
 	}
-	gap := width - lineWidth(tabs) - lineWidth(summary) - 1
-	if lineWidth(summary) == 0 || gap < 3 {
-		return tabs
-	}
-	return slices.Concat(tabs, line{{text: strings.Repeat(" ", gap)}}, summary, line{{text: " "}})
+	return termui.HeaderLine(tabs, summary, width)
 }
 
-func (m Model) headerSummary(room int) line {
+func (m Model) headerSummary(room int) termui.Line {
 	switch m.tab {
 	case tabSuggestions:
-		return line{{text: m.suggestionSummary(), attr: ansiDim}}
+		return termui.Line{{Text: m.suggestionSummary(), Attr: termui.AttrDim}}
 	case tabRules:
 		return m.filterSummary(room)
 	case tabPerformance:
-		return dim("last 7 days")
+		return termui.Dim("last 7 days")
 	}
 	return nil
 }
 
 // setFilters counts the filters of a summary that are off their default.
-func setFilters(summary line) int {
+func setFilters(summary termui.Line) int {
 	set := 0
 	for _, part := range summary {
-		if part.attr == ansiBold {
+		if part.Attr == termui.AttrBold {
 			set++
 		}
 	}
@@ -181,10 +88,10 @@ func setFilters(summary line) int {
 // filter presses its key. Short of room it drops whole parts: the count,
 // then the filters at their default, then surface, layer, pack, status,
 // scope and the search.
-func (m Model) filterSummary(room int) line {
+func (m Model) filterSummary(room int) termui.Line {
 	visible, total := len(m.visibleRules()), m.filterableRuleCount()
-	parts := []span{
-		{text: fmt.Sprintf("%d of %d", visible, total), attr: ansiDim},
+	parts := []termui.Span{
+		{Text: fmt.Sprintf("%d of %d", visible, total), Attr: termui.AttrDim},
 		m.filterSpan("status "+statusFilters[m.statusFilter].name, m.statusFilter != 0, "t"),
 		m.filterSpan("scope "+cmp.Or(repoShortName(m.scopeFilter), "all"), m.scopeFilter != "", "o"),
 		m.filterSpan("surface "+cmp.Or(m.surfaceFilter, "all"), m.surfaceFilter != "", "f"),
@@ -193,52 +100,52 @@ func (m Model) filterSummary(room int) line {
 		m.filterSpan("layer "+layerName(m.layerFilter), true, "L"),
 	}
 	if visible == total {
-		parts[0].text = ""
+		parts[0].Text = ""
 	}
 	if m.search == "" {
-		parts[4].text = ""
+		parts[4].Text = ""
 	}
 	if m.packFilter == "" {
-		parts[5].text = ""
+		parts[5].Text = ""
 	}
 	if m.layerFilter == "" {
-		parts[6].text = ""
+		parts[6].Text = ""
 	}
-	joined := func() line {
-		summary := line{}
+	joined := func() termui.Line {
+		summary := termui.Line{}
 		for _, part := range parts {
-			if part.text == "" {
+			if part.Text == "" {
 				continue
 			}
 			if len(summary) > 0 {
-				summary = append(summary, span{text: " · ", attr: ansiDim})
+				summary = append(summary, termui.Span{Text: " · ", Attr: termui.AttrDim})
 			}
 			summary = append(summary, part)
 		}
 		return summary
 	}
 	dropOrder := []int{0, 3, 6, 5, 1, 2, 4}
-	atDefault := func(i int) bool { return parts[i].attr == ansiDim }
+	atDefault := func(i int) bool { return parts[i].Attr == termui.AttrDim }
 	dropOrder = slices.Concat(
 		slices.DeleteFunc(slices.Clone(dropOrder), func(i int) bool { return !atDefault(i) }),
 		slices.DeleteFunc(slices.Clone(dropOrder), atDefault),
 	)
 	for _, drop := range dropOrder {
-		if lineWidth(joined()) <= room {
+		if termui.LineWidth(joined()) <= room {
 			break
 		}
-		parts[drop].text = ""
+		parts[drop].Text = ""
 	}
 	return joined()
 }
 
-func (m Model) filterSpan(text string, set bool, key string) span {
-	s := span{text: text, attr: ansiDim}
+func (m Model) filterSpan(text string, set bool, key string) termui.Span {
+	s := termui.Span{Text: text, Attr: termui.AttrDim}
 	if set {
-		s.attr = ansiBold
+		s.Attr = termui.AttrBold
 	}
 	if m.form.kind == "" {
-		s.click = click{kind: clickKey, key: key}
+		s.Click = termui.Click{Kind: termui.ClickKey, Key: key}
 	}
 	return s
 }
@@ -289,32 +196,10 @@ func (m Model) activeFilters() []string {
 	return active
 }
 
-func (l layout) ruleLine(width int, joint, label string) line {
-	if !l.side {
-		return dim(labelledRule(width, label))
-	}
-	return dim(labelledRule(l.listWidth, label) + joint + strings.Repeat("─", width-l.listWidth-1))
-}
-
-func labelledRule(width int, label string) string {
-	if label == "" || textWidth(label)+3 > width {
-		return strings.Repeat("─", width)
-	}
-	return strings.Repeat("─", width-textWidth(label)-3) + " " + label + " ─"
-}
-
-// listEntry is one row of the list without the cursor column: an item, or a
-// group header, which the cursor, the page keys, the wheel and clicks pass
-// over.
-type listEntry struct {
-	ln    line
-	index int // the item's index into the suggestions or visibleRules(); -1 on a group header
-}
-
 // listEntries is every list row, the cursor's row, and what an empty list
 // says in width cells. Each scope's rules start with a header naming it and
 // counting them, also when the scope filter shows one scope.
-func (m Model) listEntries(width int) (entries []listEntry, cursor int, empty []line) {
+func (m Model) listEntries(width int) (entries []termui.ListEntry, cursor int, empty []termui.Line) {
 	switch m.tab {
 	case tabToday:
 		return m.todayEntries(width)
@@ -322,31 +207,31 @@ func (m Model) listEntries(width int) (entries []listEntry, cursor int, empty []
 		return m.performanceEntries(width)
 	case tabSuggestions:
 		for i, suggestion := range m.inventory.Suggestions {
-			entries = append(entries, listEntry{m.suggestionRow(suggestion), i})
+			entries = append(entries, termui.ListEntry{Ln: m.suggestionRow(suggestion), Index: i})
 		}
-		return entries, m.suggestionCursor, []line{plain(" No suggestions."), dim(" 2 browses the rules.")}
+		return entries, m.suggestionCursor, []termui.Line{termui.Plain(" No suggestions."), termui.Dim(" 2 browses the rules.")}
 	case tabPacks:
 		for i, pack := range m.inventory.Packs {
-			entries = append(entries, listEntry{packRow(pack), i})
+			entries = append(entries, termui.ListEntry{Ln: packRow(pack), Index: i})
 		}
-		return entries, m.packCursor, []line{plain(" No packs installed."), dim(" Install one with: hunkyard preferences pack install SOURCE")}
+		return entries, m.packCursor, []termui.Line{termui.Plain(" No packs installed."), termui.Dim(" Install one with: hunkyard preferences pack install SOURCE")}
 	}
 	visible := m.visibleRules()
 	for i, rule := range visible {
 		if i == 0 || scopeOf(rule) != scopeOf(visible[i-1]) {
-			entries = append(entries, listEntry{groupHeader(visible[i:], width), -1})
+			entries = append(entries, termui.ListEntry{Ln: groupHeader(visible[i:], width), Index: -1})
 		}
 		if i == m.ruleCursor {
 			cursor = len(entries)
 		}
 		status := statusTag(rule)
-		entries = append(entries, listEntry{line{
-			{text: status, attr: statusAttrs[status]},
-			{text: strings.Repeat(" ", max(1, statusWidth+1-textWidth(status))) + collapsed(rule.Directive)},
-		}, i})
+		entries = append(entries, termui.ListEntry{Ln: termui.Line{
+			{Text: status, Attr: statusAttrs[status]},
+			{Text: strings.Repeat(" ", max(1, statusWidth+1-termui.TextWidth(status))) + termui.Collapsed(rule.Directive)},
+		}, Index: i})
 	}
 	if len(m.inventory.Rules) == 0 {
-		return entries, cursor, []line{dim(" No rules yet")}
+		return entries, cursor, []termui.Line{termui.Dim(" No rules yet")}
 	}
 	filters := m.activeFilters()
 	if len(filters) == 0 {
@@ -357,28 +242,28 @@ func (m Model) listEntries(width int) (entries []listEntry, cursor int, empty []
 
 // groupHeader is "── milo · 87 ───" across width cells, for the run of
 // rules of one scope that rules starts with.
-func groupHeader(rules []preferences.InventoryRule, width int) line {
+func groupHeader(rules []preferences.InventoryRule, width int) termui.Line {
 	count := 0
 	for count < len(rules) && scopeOf(rules[count]) == scopeOf(rules[0]) {
 		count++
 	}
-	return headingLine(scopeName(scopeOf(rules[0]))+" · "+strconv.Itoa(count), width)
+	return termui.HeadingLine(scopeName(scopeOf(rules[0]))+" · "+strconv.Itoa(count), width)
 }
 
 // filteredOut says which filters hide every rule and how to change them, on
 // one line when it fits and else broken after the filters.
-func filteredOut(filters []string, width int) []line {
+func filteredOut(filters []string, width int) []termui.Line {
 	what := " No rules match " + strings.Join(filters, ", ") + ";"
 	how := " t, o, f, b, L or / change the filters."
-	if textWidth(what+how) <= width {
-		return []line{{{text: what}, {text: how, attr: ansiDim}}}
+	if termui.TextWidth(what+how) <= width {
+		return []termui.Line{{{Text: what}, {Text: how, Attr: termui.AttrDim}}}
 	}
-	lines := []line{}
-	for _, text := range wrap(what, max(1, width-1)) {
-		lines = append(lines, plain(" "+text))
+	lines := []termui.Line{}
+	for _, text := range termui.Wrap(what, max(1, width-1)) {
+		lines = append(lines, termui.Plain(" "+text))
 	}
-	for _, text := range wrap(how, max(1, width-1)) {
-		lines = append(lines, dim(" "+text))
+	for _, text := range termui.Wrap(how, max(1, width-1)) {
+		lines = append(lines, termui.Dim(" "+text))
 	}
 	return lines
 }
@@ -414,67 +299,44 @@ func repoShortName(repoKey string) string {
 
 // listArea draws rows rows of the list in width cells: an item's row is the
 // cursor column, the marker column, then the item, and the selected row is
-// reversed across the whole column. When the window would start on a
-// group's first rule it starts on the group's header instead, if the cursor
-// stays in view. Without a form open a click on a row selects it, and one on
-// its marker column marks or unmarks it.
-func (m Model) listArea(entries []listEntry, cursor int, empty []line, width, rows int) []line {
+// reversed across the whole column. Without a form open a click on a row
+// selects it, and one on its marker column marks or unmarks it.
+func (m Model) listArea(entries []termui.ListEntry, cursor int, empty []termui.Line, width, rows int) []termui.Line {
 	switch {
 	case m.showHelp:
 		return helpLines(width, m.inventory.GenerationID, m.adviserLabel, m.polishAdviserLabel, m.maintenanceLabel, m.autoPolishLabel, m.autoPolishTip)
 	case len(entries) == 0:
 		return empty
 	}
-	lines := []line{}
-	start := windowStart(cursor, len(entries), rows)
-	if start > 0 && entries[start-1].index < 0 && cursor < start-1+rows {
-		start--
-	}
 	ids := m.rowIDs()
-	for i := start; i < min(len(entries), start+rows); i++ {
-		entry := entries[i]
-		if entry.index < 0 {
-			row := pad(entry.ln, width)
-			if m.form.kind == "" {
-				row = clickable(row, click{kind: clickHeader})
-			}
-			lines = append(lines, row)
-			continue
+	return termui.ListWindow(entries, cursor, width, rows, m.form.kind != "", func(entry termui.ListEntry, selected bool) termui.Line {
+		cursorCell, marker := termui.Span{Text: "  "}, termui.Span{Text: "  "}
+		if selected {
+			cursorCell.Text = "❯ "
 		}
-		cursorCell, marker := span{text: "  "}, span{text: "  "}
-		if i == cursor {
-			cursorCell.text = "❯ "
+		if m.isMarked(ids[entry.Index]) {
+			marker.Text = markGlyph + " "
 		}
-		if m.isMarked(ids[entry.index]) {
-			marker.text = markGlyph + " "
-		}
-		target, markTarget := click{kind: clickRow, index: entry.index}, click{kind: clickMark, index: entry.index}
+		target, markTarget := termui.Click{Kind: termui.ClickRow, Index: entry.Index}, termui.Click{Kind: clickMark, Index: entry.Index}
 		switch {
 		case m.form.kind != "":
-			target, markTarget = click{}, click{}
+			target, markTarget = termui.Click{}, termui.Click{}
 		case m.tab == tabPacks || m.tab == tabToday:
 			markTarget = target
 		}
-		row := pad(slices.Concat(clickable(line{cursorCell}, target), clickable(line{marker}, markTarget), clickable(entry.ln, target)), width)
-		row[len(row)-1].click = target
-		if i == cursor {
-			row = styled(row, ansiReverse)
+		row := termui.Pad(slices.Concat(termui.Clickable(termui.Line{cursorCell}, target), termui.Clickable(termui.Line{marker}, markTarget), termui.Clickable(entry.Ln, target)), width)
+		row[len(row)-1].Click = target
+		if selected {
+			row = termui.Styled(row, termui.AttrReverse)
 		}
-		lines = append(lines, row)
-	}
-	return lines
+		return row
+	})
 }
 
 // markGlyph stands in the marker column of a marked row.
 const markGlyph = "*"
 
-// windowStart is the first row shown of count rows when rows fit on screen:
-// the cursor sits in the middle unless an end of the list is in view.
-func windowStart(cursor, count, rows int) int {
-	return max(0, min(cursor-rows/2, count-rows))
-}
-
-func (m Model) areaLines(width, rows int) []line {
+func (m Model) areaLines(width, rows int) []termui.Line {
 	switch {
 	case m.form.kind != "":
 		return m.formLines(width, rows)
@@ -487,7 +349,7 @@ func (m Model) areaLines(width, rows int) []line {
 }
 
 // detailLines is the selected row's detail.
-func (m Model) detailLines(width int) []line {
+func (m Model) detailLines(width int) []termui.Line {
 	switch m.tab {
 	case tabToday:
 		return m.todayDetail(width)
@@ -510,7 +372,7 @@ func (m Model) detailLines(width int) []line {
 	return nil
 }
 
-func ruleDetail(rule preferences.InventoryRule, width int) []line {
+func ruleDetail(rule preferences.InventoryRule, width int) []termui.Line {
 	scope := "global"
 	if rule.ScopeKind == "repository" {
 		scope = "repository · " + repoShortName(rule.RepoKey)
@@ -519,7 +381,7 @@ func ruleDetail(rule preferences.InventoryRule, width int) []line {
 	if rule.IsPinned {
 		load = append(load, "always")
 	}
-	seen := plural(rule.Observations, "time") + " · " + plural(rule.Sessions, "session")
+	seen := termui.Plural(rule.Observations, "time") + " · " + termui.Plural(rule.Sessions, "session")
 	if rule.Explicit > 0 {
 		seen += " · " + strconv.Itoa(rule.Explicit) + " explicit"
 	}
@@ -545,17 +407,17 @@ func ruleDetail(rule preferences.InventoryRule, width int) []line {
 		fields = append(fields, field{"layer", layerName(rule.Layer), ""})
 	}
 	if reason := rule.NotDelivered; reason != "" {
-		fields = append(fields, field{"not sent", cmp.Or(notDeliveredText[reason], reason), ansiYellow})
+		fields = append(fields, field{"not sent", cmp.Or(notDeliveredText[reason], reason), termui.AttrYellow})
 	}
-	lines := append(plainLines(wrap(rule.Directive, width)), exampleLines(rule.Example, width)...)
+	lines := append(termui.PlainLines(termui.Wrap(rule.Directive, width)), exampleLines(rule.Example, width)...)
 	lines = append(lines, nil)
 	// What the developer said is evidence for the rule, not its example.
 	for _, example := range rule.Examples[:min(len(rule.Examples), maxExamples)] {
 		fields = append(fields, field{"said", example, ""})
 	}
 	for _, f := range fields {
-		for _, ln := range labelled(f.label, f.value, width) {
-			ln[1].attr = f.attr
+		for _, ln := range termui.Labelled(f.label, f.value, width) {
+			ln[1].Attr = f.attr
 			lines = append(lines, ln)
 		}
 	}
@@ -568,7 +430,7 @@ func sentSummary(rule preferences.InventoryRule) string {
 	if rule.SentSessions == 0 {
 		return ""
 	}
-	return plural(rule.SentSessions, "session") + " in 7 days · about " + plural(rule.SentTokens, "token")
+	return termui.Plural(rule.SentSessions, "session") + " in 7 days · about " + termui.Plural(rule.SentTokens, "token")
 }
 
 func gradingFields(graded *preferences.RuleGrades) []field {
@@ -580,30 +442,4 @@ func gradingFields(graded *preferences.RuleGrades) []field {
 		fields = append(fields, field{"base rank", fmt.Sprintf("%s %.3f", rank.Language, rank.Score), ""})
 	}
 	return fields
-}
-
-func plural(count int, noun string) string {
-	if count == 1 {
-		return "1 " + noun
-	}
-	return strconv.Itoa(count) + " " + noun + "s"
-}
-
-func labelled(label, value string, width int) []line {
-	if strings.TrimSpace(value) == "" {
-		return nil
-	}
-	lines := []line{}
-	indent := labelWidth
-	head := span{text: padRight(label, indent), attr: ansiDim}
-	if width <= indent+2 {
-		lines = append(lines, line{{text: label, attr: ansiDim}, {}})
-		head, indent = span{}, 0
-	}
-	continuation := span{text: strings.Repeat(" ", indent)}
-	for _, part := range wrap(value, width-indent) {
-		lines = append(lines, line{head, {text: part}})
-		head = continuation
-	}
-	return lines
 }

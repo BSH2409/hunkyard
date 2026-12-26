@@ -31,7 +31,7 @@ For manual setup, add the line for your shell to its startup file, or run it to 
 | Zsh | `~/.zshrc` | `source <(hunkyard completion zsh)` |
 | Fish | `~/.config/fish/config.fish` | `hunkyard completion fish \| source` |
 
-Tab suggests only the commands with an interactive terminal screen: `hunkyard yard`, `hunkyard preferences yard` and `hunkyard resume`, and their options. Elsewhere Tab completes file names, for `hunkyard FILE`. `hunkyard help` lists every command.
+Tab suggests only the commands with an interactive terminal screen: `hunkyard doctor`, `hunkyard yard`, `hunkyard preferences yard` and `hunkyard resume`, and their options. Elsewhere Tab completes file names, for `hunkyard FILE`. `hunkyard help` lists every command.
 
 ### Update
 
@@ -53,6 +53,31 @@ Interactive commands such as `hunkyard`, `hunkyard status` and `hunkyard inbox`,
 To uninstall, remove the installed `hunkyard` binary; review state and agent integrations remain in place.
 
 Native Windows users can download the matching `.exe` from [GitHub Releases](https://github.com/BSH2409/hunkyard/releases/latest).
+
+## Set up and check
+
+`hunkyard doctor` opens one screen that shows what is wrong with the setup, fixes it and changes your settings:
+
+| Tab | What it holds |
+| --- | --- |
+| Health | every check, what needs attention first |
+| Agents | the skill, the preference hooks and the optional status line of Claude Code and Codex |
+| Reviews, Preferences, Privacy | the settings in `~/.hunkyard.config.json`; the ones few people change are folded under **Advanced** |
+
+| Key | What it does |
+| --- | --- |
+| `enter` | fixes the selected check, or changes the selected setting |
+| `F` | fixes everything that can be fixed |
+| `u` | returns a setting to its default by removing it from your config |
+| `r` | checks again |
+| `←` `→` `1`-`5` | switch tabs |
+| `?` `q` | help, quit |
+
+A fix first shows what it does and which files it changes, and runs after you confirm. For Claude Code it works on the profile `CLAUDE_CONFIG_DIR` names. A skill that came with a plugin, or whose folder is a link to another copy, is explained but not changed.
+
+The detail of a setting shows its value, its default and where the value comes from. When a project's `.hunkyard.config.json` or an environment variable decides, it says that your config has no effect there; doctor changes only your own config. `prompts`, `hooks`, `live_cookie` and `vcs` are edited in the file. A config that is not valid JSON is named with its error and left alone.
+
+Doctor works without the network. It needs an interactive terminal on Linux or macOS; elsewhere, or with `--json`, it prints the checks and exits 1 when something needs attention. In the Yard, `D` opens it and `q` returns. To review a file named `doctor`, use `hunkyard ./doctor`.
 
 ## Build and run
 
@@ -570,6 +595,7 @@ Every action is reachable three ways: its key, the actions menu, or the mouse. `
 | Anywhere | `j` `k` or `↑` `↓`, pageup pagedown, home end | move |
 | Anywhere | space; shift+`↑` `↓` or `J` `K`, shift+pageup pagedown, shift+home end; esc | mark the selected row; mark a run of rows; clear the marks (see below) |
 | Anywhere | `M` | choose the AI, model and effort auto resolve and Polish run (see below) |
+| Anywhere | `D` | open `hunkyard doctor`, the setup and settings; `q` returns to the Yard |
 | Anywhere | `N` `O` | start automatic maintenance, or auto polish, in the background now (needs `preferences_maintenance.host`) |
 | Anywhere | `r` `?` `q` | reload, help, quit |
 | In a form | enter, esc | confirm, leave the form |

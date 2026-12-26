@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // Where an action applies: a suggestion kind ("conflict", "duplicate",
@@ -131,7 +132,7 @@ var actions = []action{
 		}),
 	},
 	{key: "x", on: staleOrRule, hint: "retire", menu: "Retire", refusal: ruleRefusal("x"), batch: &batchSpec{fits: fitsRule("x"), begin: confirmRetireBatch}, run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
-		m.form = form{kind: formRetire, step: stepConfirm, ruleID: rule.ID, choice: confirmNo}
+		m.form = form{kind: formRetire, step: stepConfirm, ruleID: rule.ID, choice: termui.AnswerNo}
 		return m, nil
 	})},
 	{key: "u", on: ruleOnly, hint: "restore", menu: "Restore", refusal: ruleRefusal("u"), batch: &batchSpec{fits: fitsRule("u"), begin: ruleBatch(effectRestore, "Restoring %d of %d…", "Restored %d")}, run: withRule(func(m Model, rule preferences.InventoryRule) (Model, *Effect) {
@@ -306,6 +307,7 @@ var actions = []action{
 	}},
 	{key: "N", on: anywhere, hint: "maintain now", menu: "Maintain now", run: func(m Model) (Model, *Effect) { return m, &Effect{Kind: effectMaintainNow} }},
 	{key: "O", on: anywhere, hint: "polish now", menu: "Auto polish now", run: func(m Model) (Model, *Effect) { return m, &Effect{Kind: effectPolishNow} }},
+	{key: "D", on: anywhere, hint: "setup", menu: "Setup and settings", run: func(m Model) (Model, *Effect) { return m, &Effect{Kind: effectDoctor} }},
 	{key: "r", on: anywhere, hint: "reload", menu: "Reload", run: func(m Model) (Model, *Effect) { return m, &Effect{Kind: effectReload} }},
 	{key: "?", on: anywhere, hint: "help", menu: "Help", run: func(m Model) (Model, *Effect) {
 		m.showHelp = true

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/vcs"
@@ -313,6 +314,18 @@ type ConfigPresence struct {
 	NotifyOnRoundReady bool
 }
 
+var warningsSilenced atomic.Bool
+
+// SilenceWarnings keeps what is wrong with a config file off stderr, for a
+// full-screen menu that shows it itself.
+func SilenceWarnings() { warningsSilenced.Store(true) }
+
+func warnf(format string, args ...any) {
+	if !warningsSilenced.Load() {
+		fmt.Fprintf(os.Stderr, "Warning: "+format+"\n", args...)
+	}
+}
+
 // LoadConfigFile reads and parses a single JSON config file.
 // Returns a zero Config and empty presence if the file doesn't exist.
 func LoadConfigFile(path string) (Config, ConfigPresence, error) {
@@ -345,28 +358,28 @@ func LoadConfigFile(path string) (Config, ConfigPresence, error) {
 		return cfg, presence, fmt.Errorf("parsing %s: %w", path, err)
 	}
 	if !validDefaultMarkdownView(cfg.DefaultMarkdownView) {
-		fmt.Fprintf(os.Stderr, "Warning: invalid default_markdown_view %q in %s (want \"diff\" or \"document\"); ignoring\n", cfg.DefaultMarkdownView, path)
+		warnf("invalid default_markdown_view %q in %s (want \"diff\" or \"document\"); ignoring", cfg.DefaultMarkdownView, path)
 		cfg.DefaultMarkdownView = ""
 	}
 	if cfg.VCS != "" && cfg.VCS != "git" {
 		switch cfg.VCS {
 		case "sl", "sapling", "jj", "jujutsu":
-			fmt.Fprintf(os.Stderr, "Warning: vcs %q is no longer supported (Sapling and Jujutsu support was removed in v1.0.3); using git (%s)\n", cfg.VCS, path)
+			warnf("vcs %q is no longer supported (Sapling and Jujutsu support was removed in v1.0.3); using git (%s)", cfg.VCS, path)
 		default:
-			fmt.Fprintf(os.Stderr, "Warning: unknown vcs %q in %s (only \"git\" is supported); using git\n", cfg.VCS, path)
+			warnf("unknown vcs %q in %s (only \"git\" is supported); using git", cfg.VCS, path)
 		}
 		cfg.VCS = ""
 	}
 	if cfg.PreferencesDelivery != "" && !slices.Contains(PreferencesDeliveryModes, cfg.PreferencesDelivery) {
-		fmt.Fprintf(os.Stderr, "Warning: invalid preferences_delivery %q in %s (want \"classic\" or \"ranked\"); ignoring\n", cfg.PreferencesDelivery, path)
+		warnf("invalid preferences_delivery %q in %s (want \"classic\" or \"ranked\"); ignoring", cfg.PreferencesDelivery, path)
 		cfg.PreferencesDelivery = ""
 	}
 	if cfg.PreferencesPackDelivery != "" && !slices.Contains(PreferencesPackDeliveryModes, cfg.PreferencesPackDelivery) {
-		fmt.Fprintf(os.Stderr, "Warning: invalid preferences_pack_delivery %q in %s (want \"pull\" or \"push\"); ignoring\n", cfg.PreferencesPackDelivery, path)
+		warnf("invalid preferences_pack_delivery %q in %s (want \"pull\" or \"push\"); ignoring", cfg.PreferencesPackDelivery, path)
 		cfg.PreferencesPackDelivery = ""
 	}
 	if cfg.ReviewSuggestions != "" && !slices.Contains(ReviewSuggestionModes, cfg.ReviewSuggestions) {
-		fmt.Fprintf(os.Stderr, "Warning: invalid review_suggestions %q in %s (want \"record\" or \"show\"); ignoring\n", cfg.ReviewSuggestions, path)
+		warnf("invalid review_suggestions %q in %s (want \"record\" or \"show\"); ignoring", cfg.ReviewSuggestions, path)
 		cfg.ReviewSuggestions = ""
 	}
 	cfg.PreferencesAdviser = checkedAdviser(cfg.PreferencesAdviser, path)
@@ -515,7 +528,7 @@ func LoadConfig(projectDir string) Config { //nolint:gocyclo // Config precedenc
 	// 1. Global config
 	global, globalPresence, err := LoadConfigFile(GlobalConfigPath())
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: reading global config: %v\n", err)
+		warnf("reading global config: %v", err)
 	}
 
 	// 2. Project config (skip if same file as global config, e.g. when CWD is home dir)
@@ -527,10 +540,10 @@ func LoadConfig(projectDir string) Config { //nolint:gocyclo // Config precedenc
 	if globalAbs != projectAbs {
 		project, projectPresence, err = LoadConfigFile(projectConfigPath)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: reading project config: %v\n", err)
+			warnf("reading project config: %v", err)
 		}
 		if projectPresence.Telemetry {
-			fmt.Fprintf(os.Stderr, "Warning: telemetry in %s is ignored; set it in %s\n", projectConfigPath, GlobalConfigPath())
+			warnf("telemetry in %s is ignored; set it in %s", projectConfigPath, GlobalConfigPath())
 		}
 	}
 
@@ -557,7 +570,7 @@ func LoadConfig(projectDir string) Config { //nolint:gocyclo // Config precedenc
 func LoadPromptMaps(projectDir string) (global, project map[string]string) {
 	globalCfg, _, err := LoadConfigFile(GlobalConfigPath())
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: reading global config: %v\n", err)
+		warnf("reading global config: %v", err)
 	}
 	global = globalCfg.Prompts
 
@@ -567,7 +580,7 @@ func LoadPromptMaps(projectDir string) (global, project map[string]string) {
 	if globalAbs != projectAbs {
 		projectCfg, _, err := LoadConfigFile(projectConfigPath)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: reading project config: %v\n", err)
+			warnf("reading project config: %v", err)
 		} else {
 			project = projectCfg.Prompts
 		}
@@ -586,7 +599,7 @@ func LoadPromptMaps(projectDir string) (global, project map[string]string) {
 func LoadHookMaps(projectDir string) (global, project map[string]string) {
 	globalCfg, _, err := LoadConfigFile(GlobalConfigPath())
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: reading global config: %v\n", err)
+		warnf("reading global config: %v", err)
 	}
 	global = globalCfg.Hooks
 
@@ -596,7 +609,7 @@ func LoadHookMaps(projectDir string) (global, project map[string]string) {
 	if globalAbs != projectAbs {
 		projectCfg, _, err := LoadConfigFile(projectConfigPath)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: reading project config: %v\n", err)
+			warnf("reading project config: %v", err)
 		} else {
 			project = projectCfg.Hooks
 		}

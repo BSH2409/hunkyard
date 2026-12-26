@@ -9,12 +9,60 @@ import (
 	"github.com/BSH2409/hunkyard/internal/config"
 )
 
+// DoctorCheck is one finding of `hunkyard preferences doctor`. Status is ok,
+// info, warn or fail.
+type DoctorCheck struct {
+	Detail string `json:"detail"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
+}
+
+// Diagnose checks the preference setup under root ("" for the default one).
+func Diagnose(root string) ([]DoctorCheck, error) {
+	s, err := Open(Config{Root: root})
+	if err != nil {
+		return nil, err
+	}
+	return s.doctor(), nil
+}
+
+// InstallHook installs or updates the hooks of a host, claude or codex, as
+// `hunkyard preferences install-hook` does.
+func InstallHook(host string) error {
+	s, err := Open(Config{})
+	if err != nil {
+		return err
+	}
+	_, err = s.installHook(host)
+	return err
+}
+
+// InstallCron adds the hourly maintenance job to the user's crontab, as
+// `hunkyard preferences install-cron` does.
+func InstallCron() error {
+	s, err := Open(Config{})
+	if err != nil {
+		return err
+	}
+	_, err = s.installCron(readCrontab, writeCrontab)
+	return err
+}
+
+// HookFile is the file a host's hooks are installed in.
+func HookFile(host string) (string, error) {
+	s, err := Open(Config{})
+	if err != nil {
+		return "", err
+	}
+	return s.hookPath(host)
+}
+
 // doctor checks the whole preference setup: store integrity, hooks on each
 // host, maintenance configuration and its last run, and the cron job.
-func (s *Store) doctor() map[string]any {
-	checks := []map[string]any{}
+func (s *Store) doctor() []DoctorCheck {
+	checks := []DoctorCheck{}
 	add := func(name, status, detail string) {
-		checks = append(checks, map[string]any{"name": name, "status": status, "detail": detail})
+		checks = append(checks, DoctorCheck{Name: name, Status: status, Detail: detail})
 	}
 	if audit := s.audit(false); audit.Status == "success" {
 		add("store", "ok", "audit passed")
@@ -65,15 +113,15 @@ func (s *Store) doctor() map[string]any {
 	} else {
 		add("cron", "warn", "run: hunkyard preferences install-cron")
 	}
-	return map[string]any{"status": doctorOverall(checks), "checks": checks}
+	return checks
 }
 
 // doctorOverall is "attention" when a check warns or fails, other than the
 // standing Codex trust reminder; an info check is a suggestion and needs
 // none.
-func doctorOverall(checks []map[string]any) string {
+func doctorOverall(checks []DoctorCheck) string {
 	for _, check := range checks {
-		if check["status"] != "ok" && check["status"] != "info" && check["name"] != "codex_trust" {
+		if check.Status != "ok" && check.Status != "info" && check.Name != "codex_trust" {
 			return "attention"
 		}
 	}

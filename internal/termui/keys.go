@@ -1,4 +1,4 @@
-package yardtui
+package termui
 
 import (
 	"io"
@@ -283,4 +283,36 @@ func (s *byteSource) multiByteRune(lead byte) (Key, bool) {
 	}
 	r, _ := utf8.DecodeRune(encoded)
 	return Key{Rune: r}, r != utf8.RuneError
+}
+
+// Key is one keypress: a printable Rune, or a Name ("up", "down", "left",
+// "right", "pgup", "pgdn", "home", "end", each of up, down, pgup, pgdn, home
+// and end with "shift+" before it, "enter", "esc", "backspace", "tab",
+// "ctrl+c"), or a Mouse event with the other fields empty. Pasted marks a
+// Rune that arrived inside a bracketed paste; only a text field takes it,
+// so pasted text never runs as commands.
+type Key struct {
+	Rune   rune
+	Name   string
+	Pasted bool
+	Mouse  *Mouse
+}
+
+// Mouse is a press of the left button (Wheel 0) or one notch of the wheel
+// (Wheel -1 up, 1 down) on cell X, Y, counted from 0 at the top left.
+type Mouse struct{ X, Y, Wheel int }
+
+func KeyName(k Key) string {
+	if k.Name != "" {
+		return k.Name
+	}
+	return string(k.Rune)
+}
+
+// KeyNamed is the Key a key name stands for, as KeyName would name it.
+func KeyNamed(name string) Key {
+	if runes := []rune(name); len(runes) == 1 {
+		return Key{Rune: runes[0]}
+	}
+	return Key{Name: name}
 }

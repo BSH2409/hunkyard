@@ -3,7 +3,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
-	"os"
+	"os/exec"
 	"slices"
 	"strings"
 )
@@ -130,18 +130,18 @@ func checkedAdviser(p PreferencesAdviser, path string) PreferencesAdviser {
 		return p
 	}
 	if !slices.Contains(AdviserHosts, p.Host) && p.Host != "" {
-		fmt.Fprintf(os.Stderr, "Warning: unknown preferences_adviser.host %q in %s (want \"claude\" or \"codex\"); ignoring preferences_adviser\n", p.Host, path)
+		warnf("unknown preferences_adviser.host %q in %s (want \"claude\" or \"codex\"); ignoring preferences_adviser", p.Host, path)
 		return PreferencesAdviser{}
 	}
 	checkModel := func(key string, model *string) {
 		if *model != "" && !ValidAdviserModel(*model) {
-			fmt.Fprintf(os.Stderr, "Warning: invalid preferences_adviser.%s %q in %s (letters, digits, '.', '-', '_' and ':' only); using the default\n", key, *model, path)
+			warnf("invalid preferences_adviser.%s %q in %s (letters, digits, '.', '-', '_' and ':' only); using the default", key, *model, path)
 			*model = ""
 		}
 	}
 	checkEffort := func(key string, effort *string) {
 		if *effort != "" && !slices.Contains(AdviserEfforts, *effort) {
-			fmt.Fprintf(os.Stderr, "Warning: invalid preferences_adviser.%s %q in %s (want \"low\", \"medium\" or \"high\"); using the default\n", key, *effort, path)
+			warnf("invalid preferences_adviser.%s %q in %s (want \"low\", \"medium\" or \"high\"); using the default", key, *effort, path)
 			*effort = ""
 		}
 	}
@@ -183,4 +183,15 @@ func SavePreferencesAdviser(use AdviserUse, host, model, effort string) error {
 		m["preferences_adviser"] = data
 		return nil
 	})
+}
+
+// installedAdviser is the CLI an unset host means: the first installed, or
+// "" without one.
+func installedAdviser() string {
+	for _, host := range AdviserHosts {
+		if _, err := exec.LookPath(host); err == nil {
+			return host
+		}
+	}
+	return ""
 }

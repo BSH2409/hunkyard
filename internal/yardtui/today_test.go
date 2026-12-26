@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 var fixtureNow = time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
@@ -209,7 +210,7 @@ func TestTodayFitsAnyTerminal(t *testing.T) {
 					t.Fatalf("%dx%d drew %d lines", width, height, len(lines))
 				}
 				for _, ln := range lines {
-					if got := textWidth(stripANSI(ln)); got > width {
+					if got := termui.TextWidth(stripANSI(ln)); got > width {
 						t.Fatalf("%dx%d drew a line of %d cells: %q", width, height, got, stripANSI(ln))
 					}
 				}
@@ -280,7 +281,7 @@ func TestLoopOpensAReview(t *testing.T) {
 			out, stop := &screenLog{}, make(chan struct{})
 			keyboard, result := runningOnToday(&loopCurator{inventories: []preferences.Inventory{{}}}, reviews, stop, out)
 			out.waitFor(t, "feat/login")
-			keyboard <- Key{Name: "enter"}
+			keyboard <- termui.Key{Name: "enter"}
 			out.waitFor(t, tc.want)
 			close(stop)
 			finishedLoop(t, result)
@@ -296,7 +297,7 @@ func TestLoopTakesKeysWhileReviewsAreListed(t *testing.T) {
 	out, stop := &screenLog{}, make(chan struct{})
 	keyboard, result := runningOnToday(&loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}, reviews, stop, out)
 	out.waitFor(t, "Looking for reviews…")
-	keyboard <- Key{Rune: 'q'}
+	keyboard <- termui.Key{Rune: 'q'}
 	finishedLoop(t, result)
 }
 
@@ -306,7 +307,7 @@ func TestARefreshThatChangesNothingDrawsNothing(t *testing.T) {
 	out, stop := &screenLog{}, make(chan struct{})
 	keyboard, result := runningOnToday(&loopCurator{inventories: []preferences.Inventory{{}}}, reviews, stop, out)
 	out.waitFor(t, "feat/login")
-	keyboard <- Key{Rune: 'r'}
+	keyboard <- termui.Key{Rune: 'r'}
 	for reviews.listed() < 2 {
 		time.Sleep(time.Millisecond)
 	}

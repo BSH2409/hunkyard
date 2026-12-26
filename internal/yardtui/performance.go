@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // performanceMetricWidth fits "18500 tokens" and its gap.
@@ -34,7 +35,7 @@ func performanceItemID(item preferences.PerformanceItem) string {
 
 // performanceEntries is the tab's rows, each list under a heading that
 // counts it.
-func (m Model) performanceEntries(width int) (entries []listEntry, cursor int, empty []line) {
+func (m Model) performanceEntries(width int) (entries []termui.ListEntry, cursor int, empty []termui.Line) {
 	counts := map[string]int{}
 	for _, item := range m.inventory.Performance {
 		counts[item.List]++
@@ -43,32 +44,32 @@ func (m Model) performanceEntries(width int) (entries []listEntry, cursor int, e
 	for i, item := range m.inventory.Performance {
 		if item.List != list {
 			list = item.List
-			entries = append(entries, listEntry{sectionHeading(performanceHeadings[list]+" · "+strconv.Itoa(counts[list]), width), -1})
+			entries = append(entries, termui.ListEntry{Ln: termui.SectionHeading(performanceHeadings[list]+" · "+strconv.Itoa(counts[list]), width), Index: -1})
 		}
 		if i == m.performanceCursor {
 			cursor = len(entries)
 		}
-		entries = append(entries, listEntry{m.performanceRow(item), i})
+		entries = append(entries, termui.ListEntry{Ln: m.performanceRow(item), Index: i})
 	}
-	return entries, cursor, []line{plain(" Nothing needs a look."), dim(" Rules you had to say again, ignored ones and costly ones show here.")}
+	return entries, cursor, []termui.Line{termui.Plain(" Nothing needs a look."), termui.Dim(" Rules you had to say again, ignored ones and costly ones show here.")}
 }
 
 // performanceRow is what put the item in its list, then the rule or pack.
-func (m Model) performanceRow(item preferences.PerformanceItem) line {
+func (m Model) performanceRow(item preferences.PerformanceItem) termui.Line {
 	if item.Pack != "" {
-		return line{{text: padRight("pack", performanceMetricWidth), attr: ansiDim}, {text: m.packName(item.Pack)}}
+		return termui.Line{{Text: termui.PadRight("pack", performanceMetricWidth), Attr: termui.AttrDim}, {Text: m.packName(item.Pack)}}
 	}
 	rule, _ := m.rule(item.RuleID)
 	metric := "rule"
 	switch item.List {
 	case preferences.PerformanceSaidAgain:
-		metric = plural(rule.SaidAgain, "time")
+		metric = termui.Plural(rule.SaidAgain, "time")
 	case preferences.PerformanceIgnored:
-		metric = plural(ignoredEdits(rule), "edit")
+		metric = termui.Plural(ignoredEdits(rule), "edit")
 	case preferences.PerformanceRarelyUseful:
-		metric = plural(rule.SentTokens, "token")
+		metric = termui.Plural(rule.SentTokens, "token")
 	}
-	return line{{text: padRight(metric, performanceMetricWidth), attr: ansiDim}, {text: collapsed(rule.Directive)}}
+	return termui.Line{{Text: termui.PadRight(metric, performanceMetricWidth), Attr: termui.AttrDim}, {Text: termui.Collapsed(rule.Directive)}}
 }
 
 func ignoredEdits(rule preferences.InventoryRule) int {
@@ -80,13 +81,13 @@ func ignoredEdits(rule preferences.InventoryRule) int {
 
 // performanceDetail says why the selected row is listed and what the user
 // can do, then shows the rule or pack as its own tab does.
-func (m Model) performanceDetail(width int) []line {
+func (m Model) performanceDetail(width int) []termui.Line {
 	item, ok := m.selectedPerformanceItem()
 	if !ok {
 		return nil
 	}
 	rule, isRule := m.selectedRule()
-	lines := append(labelled("why", performanceReason(item, rule), width), labelled("next", m.performanceAdvice(item, rule), width)...)
+	lines := append(termui.Labelled("why", performanceReason(item, rule), width), termui.Labelled("next", m.performanceAdvice(item, rule), width)...)
 	lines = append(lines, nil)
 	if pack, isPack := m.selectedPack(); isPack {
 		return append(lines, packDetail(pack, width)...)
@@ -96,7 +97,7 @@ func (m Model) performanceDetail(width int) []line {
 	}
 	lines = append(lines, ruleDetail(rule, width)...)
 	if rule.Graded == nil {
-		lines = append(lines, labelled("graded", "not graded", width)...)
+		lines = append(lines, termui.Labelled("graded", "not graded", width)...)
 	}
 	return lines
 }
@@ -104,15 +105,15 @@ func (m Model) performanceDetail(width int) []line {
 func performanceReason(item preferences.PerformanceItem, rule preferences.InventoryRule) string {
 	switch item.List {
 	case preferences.PerformanceSaidAgain:
-		reason := "You said this again " + plural(rule.SaidAgain, "time") + " in 7 days"
+		reason := "You said this again " + termui.Plural(rule.SaidAgain, "time") + " in 7 days"
 		if rule.SaidAgainSent > 0 {
 			reason += ", " + strconv.Itoa(rule.SaidAgainSent) + " of them in a session it was sent to"
 		}
 		return reason + "."
 	case preferences.PerformanceIgnored:
-		return plural(ignoredEdits(rule), "graded edit") + " broke it although the agent had it."
+		return termui.Plural(ignoredEdits(rule), "graded edit") + " broke it although the agent had it."
 	case preferences.PerformanceRarelyUseful:
-		return "It cost about " + plural(rule.SentTokens, "token") + " in 7 days, and few graded edits needed it."
+		return "It cost about " + termui.Plural(rule.SentTokens, "token") + " in 7 days, and few graded edits needed it."
 	}
 	if item.Pack != "" {
 		return "No session received its rules in 7 days."

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // pendingInventory has n pending observations, "excerpt 1" to "excerpt n".
@@ -222,7 +223,7 @@ func TestViewResolve(t *testing.T) {
 						t.Fatalf("got %d lines, want %d", len(lines), height)
 					}
 					for i, line := range lines {
-						if w := textWidth(line); w > width {
+						if w := termui.TextWidth(line); w > width {
 							t.Errorf("line %d is %d cells wide: %q", i, w, line)
 						}
 					}
@@ -326,7 +327,7 @@ func TestAlikeRulesAreToldApart(t *testing.T) {
 		}
 		_, row, _ := strings.Cut(lines[index], "keep      ")
 		keepRows = append(keepRows, row)
-		if raw := strings.Join(m.View(120, 34), "\n"); !strings.Contains(raw, ansiBold+"#<issue_number>"+ansiReset) || !strings.Contains(raw, ansiBold+"#<issue_number>:"+ansiReset) {
+		if raw := strings.Join(m.View(120, 34), "\n"); !strings.Contains(raw, termui.AttrBold+"#<issue_number>"+termui.AttrReset) || !strings.Contains(raw, termui.AttrBold+"#<issue_number>:"+termui.AttrReset) {
 			t.Errorf("the words that differ are not bold in the item lines")
 		}
 	}
@@ -380,7 +381,7 @@ func TestViewMenuKeepsTheItem(t *testing.T) {
 				m, _ := press(NewModel(inventory), keys(tc.keys))
 				lines := plainScreen(m.View(size[0], size[1]))
 				screen := strings.Join(lines, "\n")
-				wrapped := wrap(tc.headline, size[0]-1)
+				wrapped := termui.Wrap(tc.headline, size[0]-1)
 				for _, text := range wrapped[:min(2, len(wrapped))] {
 					if !slices.Contains(lines, " "+text) {
 						t.Errorf("missing the item line %q:\n%s", text, screen)

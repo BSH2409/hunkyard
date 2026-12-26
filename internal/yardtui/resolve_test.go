@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 const testAdviser = "claude · claude-haiku-5-5"
@@ -342,7 +343,7 @@ func TestResolveIgnoresStrayInput(t *testing.T) {
 	} {
 		base, _ := played(advisedModel(fixtureInventory()), state.steps...)
 		for _, key := range append(stray, pasted("y")...) {
-			t.Run(fmt.Sprintf("%s %q", state.name, keyName(key)), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s %q", state.name, termui.KeyName(key)), func(t *testing.T) {
 				if m, effect := base.Update(key); effect != nil || !reflect.DeepEqual(m, base) {
 					t.Fatalf("key changed the run: effect %+v, model %s", effect, summary(m))
 				}
@@ -350,12 +351,12 @@ func TestResolveIgnoresStrayInput(t *testing.T) {
 		}
 		t.Run(state.name+" clicks", func(t *testing.T) {
 			f := base.frame(120, 34)
-			for _, r := range f.regions {
-				m, effect := base.Clicked(r.middle(), r.row, 120, 34)
-				if r.row == 33 {
-					want, wantEffect := base.Update(keyFor(r.click.key))
+			for _, r := range f.Regions {
+				m, effect := base.Clicked(middle(r), r.Row, 120, 34)
+				if r.Row == 33 {
+					want, wantEffect := base.Update(termui.KeyNamed(r.Click.Key))
 					if !reflect.DeepEqual(m, want) || !reflect.DeepEqual(effect, wantEffect) {
-						t.Fatalf("footer click on %q did not press its key", r.click.key)
+						t.Fatalf("footer click on %q did not press its key", r.Click.Key)
 					}
 					continue
 				}
@@ -374,8 +375,8 @@ func TestResolveFooterHintsAreClickable(t *testing.T) {
 	m, _ := played(advisedModel(fixtureInventory()), pressing("1 j A"), deciding(advice("duplicate:1", "merge", "rule=r-dup2"), nil))
 	f := m.frame(120, 34)
 	for _, key := range []string{"y", "e", "n", "esc"} {
-		r, ok := regionWith(f, click{kind: clickKey, key: key})
-		if !ok || r.row != 33 {
+		r, ok := regionWith(f, termui.Click{Kind: termui.ClickKey, Key: key})
+		if !ok || r.Row != 33 {
 			t.Fatalf("no footer region for %q", key)
 		}
 	}

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
 // menuIndex is the index of the first menu row whose label starts with
@@ -29,7 +31,7 @@ func menuRows(m Model) []string {
 				rows = append(rows, "──")
 			}
 		}
-		rows = append(rows, item.label+" ["+keyDisplay(item.shortcut)+"]")
+		rows = append(rows, item.label+" ["+termui.KeyDisplay(item.shortcut)+"]")
 	}
 	return rows
 }
@@ -42,7 +44,7 @@ func actionID(a action) string { return fmt.Sprint(a.key, a.on) }
 func TestMenuRowsRunLikeTheirShortcuts(t *testing.T) {
 	situations := []struct {
 		name  string
-		keys  []Key
+		keys  []termui.Key
 		packs bool // packInventory instead of fixtureInventory
 	}{
 		{"conflict", keys("1"), false},
@@ -68,7 +70,7 @@ func TestMenuRowsRunLikeTheirShortcuts(t *testing.T) {
 			inventory = packInventory()
 		}
 		base, _ := press(NewModel(inventory), situation.keys)
-		opened, _ := base.Update(Key{Name: "enter"})
+		opened, _ := base.Update(termui.Key{Name: "enter"})
 		if !opened.showMenu {
 			t.Fatalf("%s: enter did not open the menu", situation.name)
 		}
@@ -87,9 +89,9 @@ func TestMenuRowsRunLikeTheirShortcuts(t *testing.T) {
 					if !viaMenu.showMenu || after[viaMenu.menuCursor].key != item.key {
 						t.Fatalf("filter row closed the menu or left its row: open %v, cursor %d", viaMenu.showMenu, viaMenu.menuCursor)
 					}
-					viaMenu, _ = viaMenu.Update(Key{Name: "esc"})
+					viaMenu, _ = viaMenu.Update(termui.Key{Name: "esc"})
 				}
-				viaKey, keyEffect := base.Update(keyFor(item.key))
+				viaKey, keyEffect := base.Update(termui.KeyNamed(item.key))
 				if !reflect.DeepEqual(menuEffect, keyEffect) {
 					t.Fatalf("menu effect = %+v, shortcut effect = %+v", menuEffect, keyEffect)
 				}
@@ -109,27 +111,27 @@ func TestMenuRowsRunLikeTheirShortcuts(t *testing.T) {
 func TestMenuRows(t *testing.T) {
 	tests := []struct {
 		name string
-		keys []Key
+		keys []termui.Key
 		want []string
 	}{
 		{
 			name: "conflict",
 			keys: keys("1 enter"),
-			want: []string{"Keep: …of r-conf1 []", "Keep: …of r-conf2 []", "Mark [space]", "Auto resolve [A]", "──", "Resolve all [*]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{"Keep: …of r-conf1 []", "Keep: …of r-conf2 []", "Mark [space]", "Auto resolve [A]", "──", "Resolve all [*]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Setup and settings [D]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
 		{
 			name: "duplicate",
 			keys: keys("1 j enter"),
-			want: []string{"Merge [m]", "Keep separate [d]", "Mark [space]", "Auto resolve [A]", "──", "Resolve all [*]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{"Merge [m]", "Keep separate [d]", "Mark [space]", "Auto resolve [A]", "──", "Resolve all [*]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Setup and settings [D]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
-		{name: "observation", keys: keys("1 j j enter"), want: []string{"New rule [n]", "Ignore [i]", "Mark [space]", "Auto resolve [A]", "──", "Resolve all [*]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Reload [r]", "Help [?]", "Quit [q]"}},
-		{name: "stale candidate", keys: keys("1 end enter"), want: []string{"Accept [a]", "Retire [x]", "Mark [space]", "Auto resolve [A]", "──", "Resolve all [*]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Reload [r]", "Help [?]", "Quit [q]"}},
+		{name: "observation", keys: keys("1 j j enter"), want: []string{"New rule [n]", "Ignore [i]", "Mark [space]", "Auto resolve [A]", "──", "Resolve all [*]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Setup and settings [D]", "Reload [r]", "Help [?]", "Quit [q]"}},
+		{name: "stale candidate", keys: keys("1 end enter"), want: []string{"Accept [a]", "Retire [x]", "Mark [space]", "Auto resolve [A]", "──", "Resolve all [*]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Setup and settings [D]", "Reload [r]", "Help [?]", "Quit [q]"}},
 		{
 			name: "candidate rule",
 			keys: keys("2 enter"),
 			want: []string{
 				"Accept [a]", "Rescope [g]", "Edit directive [e]", "Example [E]", "Surfaces [s]", "Pin [p]", "Retire [x]", "Mark [space]", "──",
-				"New rule [n]", "Polish: all scopes [P]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Reload [r]", "Help [?]", "Quit [q]",
+				"New rule [n]", "Polish: all scopes [P]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Setup and settings [D]", "Reload [r]", "Help [?]", "Quit [q]",
 			},
 		},
 		{
@@ -137,41 +139,41 @@ func TestMenuRows(t *testing.T) {
 			keys: keys("2 space j j j space enter"),
 			want: []string{
 				"Accept 1 marked [a]", "Rescope 2 marked [g]", "Pin 1 marked [p]", "Retire 2 marked [x]", "Merge 2 marked [m]", "Clear marks [esc]", "──",
-				"New rule [n]", "Polish: all scopes [P]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Reload [r]", "Help [?]", "Quit [q]",
+				"New rule [n]", "Polish: all scopes [P]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Setup and settings [D]", "Reload [r]", "Help [?]", "Quit [q]",
 			},
 		},
 		{
 			name: "retired rule",
 			keys: keys("2 t t t t enter"),
-			want: []string{"Restore [u]", "Mark [space]", "──", "New rule [n]", "Polish: all scopes [P]", "Status: retired [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{"Restore [u]", "Mark [space]", "──", "New rule [n]", "Polish: all scopes [P]", "Status: retired [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Setup and settings [D]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
 		{
 			name: "imported rule",
 			keys: keys("2 j j j j j j enter"),
-			want: []string{"Mark [space]", readOnlyMessage, "──", "New rule [n]", "Polish: all scopes [P]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{"Mark [space]", readOnlyMessage, "──", "New rule [n]", "Polish: all scopes [P]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Setup and settings [D]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
 		{
 			name: "every suggestion marked",
 			keys: keys("1 space J J J enter"),
 			want: []string{
 				"Keep separate 1 marked [d]", "Ignore 1 marked [i]", "Accept 1 marked [a]", "Retire 1 marked [x]", "Auto resolve 4 marked [A]", "Clear marks [esc]", "──",
-				"Resolve all [*]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Reload [r]", "Help [?]", "Quit [q]",
+				"Resolve all [*]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Setup and settings [D]", "Reload [r]", "Help [?]", "Quit [q]",
 			},
 		},
 		{
 			name: "only imported and retired rules marked",
 			keys: keys("2 j j j j j j space t t t t space enter"),
-			want: []string{"Restore 1 marked [u]", "Clear marks [esc]", "──", "New rule [n]", "Polish: all scopes [P]", "Status: retired [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{"Restore 1 marked [u]", "Clear marks [esc]", "──", "New rule [n]", "Polish: all scopes [P]", "Status: retired [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Setup and settings [D]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
 		{
 			name: "every marked rule pinned",
 			keys: keys("2 j j j space enter"),
-			want: []string{"Rescope 1 marked [g]", "Unpin 1 marked [p]", "Retire 1 marked [x]", "Clear marks [esc]", "──", "New rule [n]", "Polish: all scopes [P]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{"Rescope 1 marked [g]", "Unpin 1 marked [p]", "Retire 1 marked [x]", "Clear marks [esc]", "──", "New rule [n]", "Polish: all scopes [P]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Setup and settings [D]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
 		{
 			name: "no rule shown",
 			keys: keys("2 t t t o o enter"),
-			want: []string{"New rule [n]", "Polish: milo [P]", "Status: core [t]", "Scope: milo [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{"New rule [n]", "Polish: milo [P]", "Status: core [t]", "Scope: milo [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Setup and settings [D]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
 	}
 	for _, tc := range tests {
@@ -187,7 +189,7 @@ func TestMenuRows(t *testing.T) {
 func TestMenu(t *testing.T) {
 	tests := []struct {
 		name       string
-		keys       []Key
+		keys       []termui.Key
 		wantEffect *Effect
 		wantOpen   bool
 		check      func(Model) string // a complaint, or ""
@@ -196,7 +198,7 @@ func TestMenu(t *testing.T) {
 		{name: "keep the second member", keys: keys("1 enter down enter"), wantEffect: &Effect{Kind: effectResolve, RuleID: "r-conf2"}},
 		{name: "keep the second member after tab", keys: keys("1 tab enter enter"), wantEffect: &Effect{Kind: effectResolve, RuleID: "r-conf1"}},
 		{
-			name: "a filter row cycles and stays open", keys: keys("2 enter end up up up up up up up up up enter enter"), wantOpen: true,
+			name: "a filter row cycles and stays open", keys: keys("2 enter end up up up up up up up up up up enter enter"), wantOpen: true,
 			check: func(m Model) string {
 				if m.statusFilter != 2 || menuIndex(m, "Status: active") != m.menuCursor {
 					return fmt.Sprintf("status filter %d, cursor %d", m.statusFilter, m.menuCursor)
@@ -221,6 +223,7 @@ func TestMenu(t *testing.T) {
 		{name: "space marks from the menu", keys: keys("2 enter space"), check: unchangedFrom(keys("2 space"))},
 		{name: "help from the menu", keys: keys("2 enter end up enter"), check: unchangedFrom(keys("2 ?"))},
 		{name: "quit from the menu", keys: keys("1 enter end enter"), wantEffect: &Effect{Kind: effectQuit}},
+		{name: "setup", keys: keys("D"), wantEffect: &Effect{Kind: effectDoctor}},
 		{name: "maintain now", keys: keys("N"), wantEffect: &Effect{Kind: effectMaintainNow}},
 		{name: "auto polish now from the rules tab", keys: keys("2 O"), wantEffect: &Effect{Kind: effectPolishNow}},
 		{name: "a new rule form from the menu", keys: keys("1 j j enter enter"), check: func(m Model) string {
@@ -257,7 +260,7 @@ func summary(m Model) string {
 		m.form, m.message, m.showHelp, m.showMenu, m.menuCursor)
 }
 
-func unchangedFrom(sequence []Key) func(Model) string {
+func unchangedFrom(sequence []termui.Key) func(Model) string {
 	return func(m Model) string {
 		if want, _ := press(NewModel(fixtureInventory()), sequence); !reflect.DeepEqual(m, want) {
 			return fmt.Sprintf("model = %s\nwant    %s", summary(m), summary(want))
@@ -283,7 +286,7 @@ func TestLoadedClosesTheMenu(t *testing.T) {
 func TestViewMenu(t *testing.T) {
 	tests := []struct {
 		name          string
-		keys          []Key
+		keys          []termui.Key
 		width, height int
 		want          []string // each on some line, in this order
 		wantNot       []string

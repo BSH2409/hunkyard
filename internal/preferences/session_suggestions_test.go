@@ -205,15 +205,15 @@ func TestAutoPolishIsOffByDefault(t *testing.T) {
 }
 
 func TestDoctorOverallIgnoresSuggestions(t *testing.T) {
-	check := func(name, status string) map[string]any { return map[string]any{"name": name, "status": status} }
+	check := func(name, status string) DoctorCheck { return DoctorCheck{Name: name, Status: status} }
 	for _, tc := range []struct {
-		checks []map[string]any
+		checks []DoctorCheck
 		want   string
 	}{
-		{[]map[string]any{check("store", "ok"), check("auto_polish", "info")}, "ok"},
-		{[]map[string]any{check("store", "ok"), check("codex_trust", "warn")}, "ok"},
-		{[]map[string]any{check("auto_polish", "info"), check("cron", "warn")}, "attention"},
-		{[]map[string]any{check("store", "fail")}, "attention"},
+		{[]DoctorCheck{check("store", "ok"), check("auto_polish", "info")}, "ok"},
+		{[]DoctorCheck{check("store", "ok"), check("codex_trust", "warn")}, "ok"},
+		{[]DoctorCheck{check("auto_polish", "info"), check("cron", "warn")}, "attention"},
+		{[]DoctorCheck{check("store", "fail")}, "attention"},
 	} {
 		if got := doctorOverall(tc.checks); got != tc.want {
 			t.Errorf("%v: %q, want %q", tc.checks, got, tc.want)
