@@ -151,6 +151,25 @@ func TestDiffAllFallsBackWhenRenameDetectionDisagrees(t *testing.T) {
 	}
 }
 
+func TestDiffAllFallsBackWhenARenameHasAnotherSource(t *testing.T) {
+	dir := initTestRepo(t)
+	original := strings.Repeat("a line that stays\n", 20)
+	writeFile(t, filepath.Join(dir, "a.txt"), original)
+	gitT(t, dir, "add", "a.txt")
+	gitT(t, dir, "commit", "-qm", "base")
+	gitT(t, dir, "mv", "a.txt", "b.txt")
+	writeFile(t, filepath.Join(dir, "b.txt"), original+"edited\n")
+	// The review knows b.txt as the renamed a.txt; the exact copy, added
+	// since, is the better match and takes that place in the batch.
+	writeFile(t, filepath.Join(dir, "c.txt"), original)
+	gitT(t, dir, "add", "-A")
+	changes := []FileChange{{Path: "b.txt", OldPath: "a.txt", Status: "renamed"}, {Path: "c.txt", Status: "added"}}
+	hunks, err := (&GitVCS{}).DiffAll(context.Background(), dir, DiffSpec{Base: "HEAD", WholeAdded: true}, changes)
+	if !errors.Is(err, errBatchSplit) {
+		t.Fatalf("hunks = %+v, err = %v, want errBatchSplit so callers diff file by file", hunks["b.txt"], err)
+	}
+}
+
 func TestBatchDiffsOnlyTheRequestedFiles(t *testing.T) {
 	dir := initTestRepo(t)
 	writeFile(t, filepath.Join(dir, "one.go"), "package p\n")

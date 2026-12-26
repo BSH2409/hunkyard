@@ -112,24 +112,39 @@ func (g *GitVCS) DiffAll(ctx context.Context, dir string, spec DiffSpec, changes
 			result[fc.Path] = FileDiffUnifiedNewFile(string(data))
 			continue
 		}
-		hunks, ok := sections[fc.Path]
-		if !ok {
+		section, ok := sections[fc.Path]
+		if !ok || section.renamedFrom != fc.renamedFrom() {
 			// The batch saw this change differently (for example a rename
-			// that diff.renames=false lists as a deletion and an addition).
+			// that diff.renames=false lists as a deletion and an addition,
+			// or one that git now pairs with another file).
 			return nil, errBatchSplit
 		}
-		result[fc.Path] = hunks
+		result[fc.Path] = section.hunks
 	}
 	return result, nil
+}
+
+// renamedFrom is the path the change was renamed from, or "".
+func (fc FileChange) renamedFrom() string {
+	if fc.OldPath == fc.Path {
+		return ""
+	}
+	return fc.OldPath
+}
+
+// patchSection is one file's part of a batched patch.
+type patchSection struct {
+	path, renamedFrom string
+	hunks             []DiffHunk
 }
 
 // splitBatchedPatch pairs the NUL-separated --raw entries with the patch
 // sections that follow them. Paths come from the raw list, never from the
 // C-quoted "diff --git" headers; sections are split at lines that start with
 // "diff --git ", which content lines (prefixed " ", "+", "-", "\") never do.
-func splitBatchedPatch(out []byte) (map[string][]DiffHunk, error) {
+func splitBatchedPatch(out []byte) (map[string]patchSection, error) {
 	fields := bytes.Split(out, []byte{0})
-	var paths []string
+	var files []patchSection
 	i := 0
 	for i < len(fields) && len(fields[i]) > 0 && fields[i][0] == ':' {
 		meta := strings.Fields(string(fields[i]))
@@ -137,16 +152,16 @@ func splitBatchedPatch(out []byte) (map[string][]DiffHunk, error) {
 			return nil, errBatchSplit
 		}
 		status := meta[len(meta)-1]
-		path := string(fields[i+1])
+		file := patchSection{path: string(fields[i+1])}
 		i += 2
 		if status[0] == 'R' || status[0] == 'C' {
 			if i >= len(fields) {
 				return nil, errBatchSplit
 			}
-			path = string(fields[i])
+			file = patchSection{path: string(fields[i]), renamedFrom: file.path}
 			i++
 		}
-		paths = append(paths, path)
+		files = append(files, file)
 	}
 	patch := string(bytes.Join(fields[i:], []byte{0}))
 	patch = strings.TrimLeft(patch, "\x00")
@@ -160,12 +175,13 @@ func splitBatchedPatch(out []byte) (map[string][]DiffHunk, error) {
 		sections = append(sections, patch[:next+2])
 		patch = patch[next+2:]
 	}
-	if len(sections) != len(paths) {
+	if len(sections) != len(files) {
 		return nil, errBatchSplit
 	}
-	result := make(map[string][]DiffHunk, len(paths))
-	for k, path := range paths {
-		result[path] = ParseUnifiedDiff(sections[k])
+	result := make(map[string]patchSection, len(files))
+	for k, file := range files {
+		file.hunks = ParseUnifiedDiff(sections[k])
+		result[file.path] = file
 	}
 	return result, nil
 }

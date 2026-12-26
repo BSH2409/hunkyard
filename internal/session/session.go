@@ -297,6 +297,38 @@ func (s *Session) ensureFileLoaded(f *FileEntry) error {
 	return f.ensureLoaded(s, repoRoot, baseRef, vc)
 }
 
+// ensureFilesLoaded loads every lazy file of files, diffing working-tree
+// files together when the VCS can.
+func (s *Session) ensureFilesLoaded(files []*FileEntry) error {
+	s.mu.RLock()
+	focus, repoRoot, baseRef, vc := s.Focus, s.RepoRoot, s.BaseRef, s.VCS
+	lazy, changes := []*FileEntry{}, []vcs.FileChange{}
+	for _, f := range files {
+		if f != nil && f.Lazy {
+			lazy = append(lazy, f)
+			changes = append(changes, vcs.FileChange{Path: f.Path, OldPath: f.OldPath, Status: f.Status})
+		}
+	}
+	s.mu.RUnlock()
+
+	if focus.Kind != FocusRange {
+		if hunks := batchedWorkingTreeHunks(vc, repoRoot, baseRef, changes); hunks != nil {
+			for _, f := range lazy {
+				if err := f.loadWorkingTree(s, func() []vcs.DiffHunk { return hunks[f.Path] }); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}
+	for _, f := range lazy {
+		if err := s.ensureFileLoaded(f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // isLazy reads fe.Lazy under s.mu so the check is ordered against the publish
 // in finishLoad.
 func (s *Session) isLazy(fe *FileEntry) bool {
@@ -327,6 +359,16 @@ func (s *Session) finishLoad(fe *FileEntry, content, hash string, hunks []vcs.Di
 // The vcs parameter is used for computing diffs; pass nil to fall back to
 // the git package-level functions (backward compat for tests).
 func (fe *FileEntry) ensureLoaded(s *Session, repoRoot, baseRef string, v vcs.VCS) error {
+	return fe.loadWorkingTree(s, func() []vcs.DiffHunk {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		return fe.diffHunks(ctx, repoRoot, baseRef, v)
+	})
+}
+
+// loadWorkingTree loads a lazy file, taking the hunks of a file that is not
+// new from diff.
+func (fe *FileEntry) loadWorkingTree(s *Session, diff func() []vcs.DiffHunk) error {
 	if !s.isLazy(fe) {
 		return nil
 	}
@@ -348,9 +390,7 @@ func (fe *FileEntry) ensureLoaded(s *Session, repoRoot, baseRef string, v vcs.VC
 		if fe.Status == "added" || fe.Status == "untracked" {
 			hunks = vcs.FileDiffUnifiedNewFile(content)
 		} else {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			defer cancel()
-			hunks = fe.diffHunks(ctx, repoRoot, baseRef, v)
+			hunks = diff()
 		}
 
 		s.finishLoad(fe, content, hash, hunks)
