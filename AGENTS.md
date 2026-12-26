@@ -109,6 +109,7 @@ hunkyard preferences list --json  # Rule inventory: rules, pending observations,
 hunkyard preferences accept|pin|restore RULE_ID  # Curation an agent may run when the user asks
 hunkyard preferences separate RULE_ID RULE_ID... | ignore OBSERVATION_ID | create --from OBSERVATION_ID --directive T --scope S --surface S... [--prefer T --avoid T]
 hunkyard preferences create --directive T --scope S [--repo-key K | --cwd DIR] --surface S...  # A rule by hand, without an observation, as the Yard's n adds it
+hunkyard preferences allow RULE_ID --once|--session ID  # User only: let a guarded action through once, or for one agent session (24h at most)
 hunkyard preferences merge|resolve|edit|rescope|unpin ...  # User only, like retire: the hook refuses them from an agent
 hunkyard yard [--no-mouse]        # Hunkyard in the terminal, opened on Today: reviews to open or resume, suggestions, rules learned lately; 4 opens Performance
 hunkyard preferences yard [--no-mouse]  # The same screen opened on Suggestions. Full-screen terminal Yard (Linux/macOS, interactive terminal); /yard is the Claude Code sidebar twin
