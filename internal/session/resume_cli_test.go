@@ -69,6 +69,20 @@ func TestListResumableReviews_NewestFirst(t *testing.T) {
 	}
 }
 
+func TestListResumableReviews_PutsUnavailableLast(t *testing.T) {
+	testutil.SetHome(t, t.TempDir())
+	seedReview(t, "aaaaaaaaaaaa", HunkyardJSON{CWD: filepath.Join(t.TempDir(), "deleted"), UpdatedAt: "2026-12-26T10:00:00Z"})
+	seedReview(t, "bbbbbbbbbbbb", HunkyardJSON{CWD: t.TempDir(), UpdatedAt: "2026-12-01T10:00:00Z"})
+
+	reviews, err := listResumableReviews()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reviews) != 2 || reviews[0].key != "bbbbbbbbbbbb" || reviews[1].note == "" {
+		t.Fatalf("reviews = %+v, want the newer one last, since its directory is gone", reviews)
+	}
+}
+
 func TestListResumableReviews_SkipsUnreadableFolders(t *testing.T) {
 	home := t.TempDir()
 	testutil.SetHome(t, home)
@@ -314,11 +328,11 @@ func TestPrintResumableReviews(t *testing.T) {
 	var out bytes.Buffer
 	printResumableReviews(&out, []resumableReview{
 		{key: "aaaaaaaaaaaa", branch: "feature", cwd: t.TempDir(), unresolved: 2, updatedAt: time.Now()},
-		{key: "bbbbbbbbbbbb", branch: "gone", cwd: filepath.Join(t.TempDir(), "deleted")},
+		{key: "bbbbbbbbbbbb", branch: "gone", note: "directory is gone · /work/deleted"},
 	})
 
 	text := out.String()
-	for _, want := range []string{"aaaaaaaaaaaa", "feature", "2 open comments", "directory is gone", "hunkyard resume <id>"} {
+	for _, want := range []string{"you can resume: 1\n", "aaaaaaaaaaaa", "feature", "2 open comments", "cannot resume: 1\n", "directory is gone", "hunkyard resume <id>"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("output missing %q:\n%s", want, text)
 		}
@@ -350,8 +364,8 @@ func TestHumanizeAge(t *testing.T) {
 		400 * 24 * time.Hour: "400d ago",
 	}
 	for d, want := range tests {
-		if got := humanizeAge(d); got != want {
-			t.Errorf("humanizeAge(%s) = %q, want %q", d, got, want)
+		if got := HumanizeAge(d); got != want {
+			t.Errorf("HumanizeAge(%s) = %q, want %q", d, got, want)
 		}
 	}
 }

@@ -94,7 +94,7 @@ func telemetryStatus(args []string, out io.Writer) error {
 		fmt.Fprintln(out, "No files stored.")
 		return nil
 	}
-	fmt.Fprintf(out, "%d files, %d bytes, %s to %s\n", r.Files, r.Bytes, r.Oldest, r.Newest)
+	fmt.Fprintf(out, "%d files, %s, %s to %s\n", r.Files, fileSize(r.Bytes), r.Oldest, r.Newest)
 	return nil
 }
 
@@ -161,4 +161,14 @@ func telemetryOutputOptions(command string, args []string) (string, int, error) 
 		}
 	}
 	return path, days, nil
+}
+
+func fileSize(bytes int64) string {
+	switch {
+	case bytes >= 1e6:
+		return fmt.Sprintf("%.1f MB", float64(bytes)/1e6)
+	case bytes >= 1e3:
+		return fmt.Sprintf("%.1f KB", float64(bytes)/1e3)
+	}
+	return fmt.Sprintf("%d bytes", bytes)
 }

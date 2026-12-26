@@ -224,6 +224,7 @@ func (m Model) todayEntries(width int) (entries []listEntry, cursor int, empty [
 		}
 		entries = append(entries, listEntry{note, -1})
 	}
+	nameWidth := m.todayNameWidth(width)
 	index := 0
 	for _, group := range groups {
 		entries = append(entries, listEntry{sectionHeading(group.heading, width), -1})
@@ -231,7 +232,7 @@ func (m Model) todayEntries(width int) (entries []listEntry, cursor int, empty [
 			if index == m.todayCursor {
 				cursor = len(entries)
 			}
-			entries = append(entries, listEntry{m.todayRowLine(row), index})
+			entries = append(entries, listEntry{m.todayRowLine(row, nameWidth), index})
 			index++
 		}
 	}
@@ -250,17 +251,27 @@ func (m Model) todayNote(groups []todayGroup) line {
 	return nil
 }
 
-func (m Model) todayRowLine(row todayRow) line {
+// todayNameWidth is the first column's width: the longest repository name, up
+// to a quarter of the list.
+func (m Model) todayNameWidth(listWidth int) int {
+	longest := scopeWidth
+	for _, review := range m.reviews {
+		longest = max(longest, textWidth(review.Repository))
+	}
+	return max(scopeWidth, min(longest, listWidth/4))
+}
+
+func (m Model) todayRowLine(row todayRow, nameWidth int) line {
 	switch row.id {
 	case todaySuggestions:
 		return line{
-			{text: padRight("Suggestions", scopeWidth) + " " + strconv.Itoa(len(m.inventory.Suggestions)) + " to decide"},
+			{text: padRight("Suggestions", nameWidth) + " " + strconv.Itoa(len(m.inventory.Suggestions)) + " to decide"},
 			{text: "  " + m.suggestionSummary(), attr: ansiDim},
 		}
 	case todayLearned:
 		learned := m.learnedRules()
 		return line{
-			{text: padRight(plural(len(learned), "rule"), scopeWidth) + " "},
+			{text: padRight(plural(len(learned), "rule"), nameWidth) + " "},
 			{text: collapsed(learned[0].Directive), attr: ansiDim},
 		}
 	}
@@ -270,7 +281,7 @@ func (m Model) todayRowLine(row todayRow) line {
 		open = strconv.Itoa(review.OpenComments) + " open"
 	}
 	return line{
-		{text: padRight(truncate(review.Repository, scopeWidth), scopeWidth) + " "},
+		{text: padRight(truncate(review.Repository, nameWidth), nameWidth) + " "},
 		{text: padRight(shortAge(m.now, review.LastActivity), ageWidth) + padRight(open, openWidth), attr: ansiDim},
 		{text: collapsed(review.Title)},
 	}
