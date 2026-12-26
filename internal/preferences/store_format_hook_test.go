@@ -51,7 +51,7 @@ func TestPromptSubmitOnNewerStore(t *testing.T) {
 func TestStatuslineOnNewerStore(t *testing.T) {
 	s := newerFormatStore(t)
 	var out bytes.Buffer
-	if code := runStatusline([]string{"--root", s.config.Root}, &out); code != 0 {
+	if code := runStatusline([]string{"--root", s.config.Root}, strings.NewReader(""), &out); code != 0 {
 		t.Fatalf("statusline exit %d", code)
 	}
 	if strings.TrimSpace(out.String()) != newerStoreText {

@@ -173,7 +173,7 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 	}
 	response["hookSpecificOutput"] = map[string]any{"hookEventName": "SessionStart", "additionalContext": text + after}
 	if payload["source"] == "compact" && len(selection.rules) > 0 {
-		response["systemMessage"] = s.announce(rulesRestored, len(selection.rules), session)
+		s.announce(response, rulesRestored, len(selection.rules), session, "")
 	}
 }
 
@@ -495,9 +495,9 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 	} else if len(selection.RuleIDs) > 0 && selection.Text != "" {
 		response["hookSpecificOutput"] = map[string]any{"hookEventName": "UserPromptSubmit", "additionalContext": selection.Text + overflow}
 		if len(recovered) > 0 {
-			response["systemMessage"] = s.announce(rulesRestored, len(recovered), session+prompt)
+			s.announce(response, rulesRestored, len(recovered), session, prompt)
 		} else {
-			response["systemMessage"] = s.announce(rulesLoaded, len(selection.RuleIDs), session+prompt)
+			s.announce(response, rulesLoaded, len(selection.RuleIDs), session, prompt)
 		}
 		health["context_emitted"] = true
 		health["selected_rule_count"] = len(selection.RuleIDs)
@@ -560,7 +560,7 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 	} else {
 		health["capture_action"] = result.Action
 		if result.Action == "created" {
-			response["systemMessage"] = s.announce(correctionNoted, 0, session+prompt)
+			s.announce(response, correctionNoted, 0, session, prompt)
 		}
 	}
 }

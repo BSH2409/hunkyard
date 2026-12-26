@@ -110,6 +110,14 @@ func finishUpdate(from string, out io.Writer) error {
 	for _, hint := range hints {
 		fmt.Fprintln(out, hint)
 	}
+	if home, err := os.UserHomeDir(); err == nil {
+		if err := refreshClaudeStatusline(home); err != nil {
+			fmt.Fprintf(out, "Could not refresh the Claude Code status line: %v\n", err)
+		}
+		if hint := claudeStatuslineHint(home); hint != "" {
+			fmt.Fprintln(out, hint)
+		}
+	}
 	fmt.Fprintf(out, "Release notes: %s\n", selfupdate.BuildReleaseManifest().NotesURL)
 	return nil
 }

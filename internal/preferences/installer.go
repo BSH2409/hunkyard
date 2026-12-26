@@ -233,7 +233,7 @@ func (s *Store) installHook(host string) (map[string]any, error) {
 			if err != nil {
 				return err
 			}
-			mergeClaudeSpinnerSettings(document, statusCommand+" preferences statusline --root "+shellQuote(s.config.Root))
+			mergeClaudeSpinnerSettings(document, statusCommand+" preferences statusline --events --root "+shellQuote(s.config.Root))
 		}
 		rendered, err := json.MarshalIndent(document, "", "  ")
 		if err != nil {
@@ -279,6 +279,9 @@ func (s *Store) installHook(host string) (map[string]any, error) {
 			return errors.Join(installErr, rollback)
 		}
 		result = map[string]any{"installed": true, "path": target, "backup_path": backup, "command": commands["UserPromptSubmit"], "commands": commands, "trust_required": true, "trust_instruction": "Inspect each Hunkyard preferences command in the host's /hooks view and trust it only if its absolute paths match this report."}
+		if host == "claude" {
+			result["animated_status_line_command"] = "hunkyard install claude-statusline"
+		}
 		return nil
 	})
 	return result, err
@@ -463,6 +466,10 @@ func (s *Store) hookInstalled() bool {
 	return false
 }
 
+// installedStatusline matches the status command an earlier install wrote, not
+// one of the user's own that calls Hunkyard among other things.
+var installedStatusline = regexp.MustCompile(`^'[^']*hunkyard[^'/]*' preferences statusline (?:--events )?--root '[^']*'$`)
+
 // mergeClaudeSpinnerSettings adds Hunkyard's spinner verbs and tips to the
 // user's own, and offers a status line only when none is configured.
 func mergeClaudeSpinnerSettings(document map[string]any, statusCommand string) {
@@ -499,7 +506,8 @@ func mergeClaudeSpinnerSettings(document map[string]any, statusCommand string) {
 	}
 	tips["tips"] = append(objects, appendMissing(plain, spinnerTips)...)
 	document["spinnerTipsOverride"] = tips
-	if _, exists := document["statusLine"]; !exists {
-		document["statusLine"] = map[string]any{"type": "command", "command": statusCommand}
+	current, exists := document["statusLine"]
+	if !exists || installedStatusline.MatchString(textField(record(current)["command"])) {
+		document["statusLine"] = map[string]any{"type": "command", "command": statusCommand, "refreshInterval": statuslineRefresh}
 	}
 }

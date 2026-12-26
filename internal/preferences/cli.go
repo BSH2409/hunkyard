@@ -50,7 +50,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return runGuardCheck(args[1:], stdout)
 	}
 	if len(args) > 0 && args[0] == "statusline" {
-		return runStatusline(args[1:], stdout)
+		return runStatusline(args[1:], stdin, stdout)
 	}
 	if len(args) > 0 && args[0] == "intent-model" {
 		return runIntentModelCLI(args[1:], stdout)
@@ -461,18 +461,27 @@ func runGuardCLI(args []string, stdout io.Writer) int {
 	return 0
 }
 
+// statuslineAnimatedEnv is set by the hunkyard-statusline mod, which draws the
+// events itself.
+const statuslineAnimatedEnv = "HUNKYARD_STATUSLINE_ANIMATED"
+
 // runStatusline prints one short line for Claude's status bar. It never
 // fails loudly: on any error it prints nothing.
-func runStatusline(args []string, stdout io.Writer) int {
+func runStatusline(args []string, stdin io.Reader, stdout io.Writer) int {
 	parser := flag.NewFlagSet("statusline", flag.ContinueOnError)
 	parser.SetOutput(io.Discard)
 	root := parser.String("root", "", "Canonical preference root")
+	events := parser.Bool("events", false, "Mark what Hunkyard just did in the session described on stdin")
 	if parser.Parse(args) != nil {
 		return 0
 	}
 	s, err := Open(Config{Root: *root})
 	if err != nil {
 		return 0
+	}
+	motion := ""
+	if *events && os.Getenv(statuslineAnimatedEnv) == "" {
+		motion = s.currentMotion(textField(readHookPayload(stdin)["session_id"]))
 	}
 	current, err := s.loadCurrent()
 	var tooNew *StoreTooNewError
@@ -494,11 +503,7 @@ func runStatusline(args []string, stdout io.Writer) int {
 	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
 	schedule := s.runSchedule(current, global.PreferencesMaintenance)
 	maintenance, polish := schedule.statuslineParts()
-	flash := ""
-	if line := s.currentAnnouncement(); line != "" {
-		flash = " · " + line
-	}
-	fmt.Fprintf(stdout, "◆ Hunkyard: %d rules · %d pending · maint %s%s%s\n", rules, schedule.Pending, maintenance, polish, flash)
+	fmt.Fprintln(stdout, statuslineFrame(motion, fmt.Sprintf("%d rules", rules), fmt.Sprintf("%d pending", schedule.Pending), "maint "+maintenance+polish))
 	return 0
 }
 

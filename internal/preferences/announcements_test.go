@@ -94,17 +94,25 @@ func TestCompactionAnnouncesRestoredRules(t *testing.T) {
 	}
 }
 
-func TestStopAnnouncesAPublishedReview(t *testing.T) {
+func TestStopShowsAPublishedReviewOnce(t *testing.T) {
 	s := testStore(t)
 	s.hostKind = "claude"
 	withReviews(t, []ReviewNotice{{ReviewID: "aaaaaaaaaaaa", Pending: 1, BatchID: "batch_1", Disposition: "request_changes"}})
-	stop := func() map[string]any {
-		return hookResponse(t, s, "Stop", map[string]any{"session_id": "s1", "cwd": t.TempDir()})
+	signal := filepath.Join(s.StatuslineDir(), "s1.json")
+	stop := func() {
+		requireQuiet(t, hookResponse(t, s, "Stop", map[string]any{"session_id": "s1", "cwd": t.TempDir()}))
 	}
-	if line := requireAnnouncement(t, stop(), reviewDelivered); strings.Contains(line, "aaaa") {
-		t.Fatalf("line shows the review: %q", line)
+	stop()
+	if got := s.currentMotion("s1"); got != reviewDelivered.motion {
+		t.Fatalf("status line shows %q", got)
 	}
-	requireQuiet(t, stop())
+	if err := os.Remove(signal); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	if _, err := os.Stat(signal); !os.IsNotExist(err) {
+		t.Fatalf("shown again: %v", err)
+	}
 }
 
 func TestBlockedCommandIsAnnounced(t *testing.T) {
@@ -149,9 +157,19 @@ func TestAgentCommandsAreAnnouncedByWhatTheyDid(t *testing.T) {
 			} {
 				s.hostKind = host
 				response := hookResponse(t, s, "PostToolUse", map[string]any{"session_id": "s1", "tool_name": "Bash", "tool_use_id": "t1", "tool_input": map[string]any{"command": tc.command}, "tool_response": result})
-				if tc.want == nil {
+				switch {
+				case host == "claude":
 					requireQuiet(t, response)
-				} else {
+					want := ""
+					if tc.want != nil {
+						want = tc.want.motion
+					}
+					if got := s.currentMotion("s1"); got != want {
+						t.Fatalf("status line shows %q, want %q", got, want)
+					}
+				case tc.want == nil:
+					requireQuiet(t, response)
+				default:
 					requireAnnouncement(t, response, *tc.want)
 				}
 			}
@@ -171,24 +189,73 @@ func TestFailedAgentCommandIsNotAnnounced(t *testing.T) {
 	requireQuiet(t, hookResponse(t, s, "PostToolUse", payload))
 }
 
-func TestStatusLineShowsTheLastAnnouncementBriefly(t *testing.T) {
+func TestStatusLineMarksEachEventForOneRefresh(t *testing.T) {
 	s := testStore(t)
 	captureRule(t, s, "Prefer clear names.", "naming")
-	now := time.Now()
-	s.config.Clock = func() time.Time { return now }
-	line := s.announce(ruleSaved, 0, "seed")
-	var out bytes.Buffer
-	if exit := Run([]string{"statusline", "--root", s.config.Root}, strings.NewReader(""), &out, &bytes.Buffer{}); exit != 0 || !strings.HasSuffix(strings.TrimSpace(out.String()), " · "+line) {
-		t.Fatalf("exit %d, status line %q, want it to end with %q", exit, out.String(), line)
+	s.hostKind = "claude"
+	statusline := func(session string, args ...string) string {
+		var out bytes.Buffer
+		if exit := Run(append([]string{"statusline", "--root", s.config.Root}, args...), strings.NewReader(`{"session_id":"`+session+`","model":{"id":"x"}}`), &out, &bytes.Buffer{}); exit != 0 {
+			t.Fatalf("exit %d", exit)
+		}
+		return strings.TrimSuffix(out.String(), "\n")
 	}
-	s.config.Clock = func() time.Time { return now.Add(announcementLasts + time.Second) }
-	if got := s.currentAnnouncement(); got != "" {
-		t.Fatalf("still shown after it expired: %q", got)
+	plain := statusline("s1", "--events")
+	if !strings.HasPrefix(plain, "◆ Hunkyard: 1 rules · 0 pending · ") || strings.Contains(plain, "\x1b") {
+		t.Fatalf("plain line = %q", plain)
 	}
-	if err := os.WriteFile(filepath.Join(s.dataPath(), "announcement.json"), []byte("{"), 0o600); err != nil {
+	for _, tc := range []struct {
+		event announcement
+		want  string
+	}{
+		{rulesLoaded, "\x1b[1;38;5;51m◈ Hunkyard: 1 rules"},
+		{correctionNoted, "\x1b[1;38;5;220m0 pending ▲\x1b[22;39m · maint"},
+		{commandBlocked, "\x1b[1;38;5;203m◈ Hunkyard: 1 rules"},
+	} {
+		s.config.Clock = time.Now
+		response := map[string]any{}
+		s.announce(response, tc.event, 1, "s1", "seed")
+		requireQuiet(t, response)
+		if got := statusline("s1", "--events"); !strings.Contains(got, tc.want) {
+			t.Errorf("%s line = %q, want %q", tc.event.motion, got, tc.want)
+		}
+		if other, unasked := statusline("s2", "--events"), statusline("s1"); other != plain || unasked != plain {
+			t.Errorf("shown outside its session (%q) or without --events (%q)", other, unasked)
+		}
+		s.config.Clock = func() time.Time { return time.Now().Add(statuslineFrameLasts) }
+		if got := s.currentMotion("s1"); got != "" {
+			t.Errorf("%s still shown after its refresh", got)
+		}
+	}
+	s.config.Clock = time.Now
+	s.announce(map[string]any{}, rulesLoaded, 1, "s1", "seed")
+	t.Setenv(statuslineAnimatedEnv, "1")
+	if got := statusline("s1", "--events"); got != plain {
+		t.Fatalf("event shown although the mod draws it: %q", got)
+	}
+}
+
+func TestStatuslineSignalsStayInTheirFolderAndExpire(t *testing.T) {
+	s := testStore(t)
+	s.hostKind = "claude"
+	s.config.Clock = time.Now
+	s.announce(map[string]any{}, rulesLoaded, 1, "../escape", "")
+	if _, err := os.Stat(s.StatuslineDir()); !os.IsNotExist(err) {
+		t.Fatalf("a signal was written for an unsafe session: %v", err)
+	}
+	s.announce(map[string]any{}, rulesLoaded, 1, "old", "")
+	old := filepath.Join(s.StatuslineDir(), "old.json")
+	if err := os.Chtimes(old, time.Time{}, time.Now().Add(-signalKept-time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.currentAnnouncement(); got != "" {
-		t.Fatalf("damaged file shown: %q", got)
+	s.announce(map[string]any{}, rulesLoaded, 1, "new", "")
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatalf("an expired signal was kept: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(s.StatuslineDir(), "new.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.currentMotion("new"); got != "" {
+		t.Fatalf("damaged signal shown: %q", got)
 	}
 }
