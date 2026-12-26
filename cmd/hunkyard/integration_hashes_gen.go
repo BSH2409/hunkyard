@@ -51,7 +51,7 @@ var integrationHashes = map[string]string{
 	"integrations/claude-code-yard/tests/rules-tab.test.ts":                                   "1f3a9ee067b2f5bd0498c4a5771a23f3d99f89e243d48fc92f15ee1b12285bf4",
 	"integrations/claude-code-yard/tests/schedule.test.ts":                                    "a28e860f5e7054d7740e4e24b0281a7a324f6cdd12683b891d7ab10ae22286fb",
 	"integrations/claude-code-yard/types/index.d.ts":                                          "8669fadb2a090597f4f6d64ce0a9ee960885741263a5abb17e23be21e4065d2b",
-	"integrations/claude-code/.claude-plugin/plugin.json":                                     "bc12ada16b9fd00e149953a0e9f1a4a6e56d1a6dc9a73596a304a99e96ee1b82",
+	"integrations/claude-code/.claude-plugin/plugin.json":                                     "03453393b9bf165ca22267f5a647f7ce7596f7682f2d7636babe676c399aa678",
 	"integrations/claude-code/LICENSE":                                                        "0558fb34ecda89ed9f39106ace742cca944afe027c3df10df269c84ca3226722",
 	"integrations/claude-code/assets/icon.png":                                                "3753025e685bd8ab4563f27bc8a869d9106edae069157901544189b3102f5d6d",
 	"integrations/claude-code/hooks/hooks.json":                                               "78922a784ee78e9e50587e93628cd3b9d4dfbe49087adc4514e6781cea38cbb9",
