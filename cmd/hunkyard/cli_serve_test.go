@@ -214,3 +214,32 @@ func TestServeSessionKey_Override(t *testing.T) {
 		t.Errorf("serveSessionKey() = %q", got)
 	}
 }
+
+func TestPreflightCheck_FileArguments(t *testing.T) {
+	dir := testutil.InitTestRepo(t)
+	resetDefaultBranchOnce()
+	testutil.WriteFile(t, filepath.Join(dir, "removed.go"), "package removed\n")
+	testutil.Git(t, dir, "add", "removed.go")
+	testutil.Git(t, dir, "commit", "-m", "add removed.go")
+	if err := os.Remove(filepath.Join(dir, "removed.go")); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+
+	for _, test := range []struct {
+		name  string
+		files []string
+		want  string
+	}{
+		{"existing file", []string{"README.md"}, ""},
+		{"deleted in Git", []string{"removed.go"}, ""},
+		{"mistyped command", []string{"statsu"}, "file not found: statsu"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got := server.PreflightCheck(&server.DaemonCLIConfig{Files: test.files})
+			if (test.want == "" && got != "") || !strings.Contains(got, test.want) {
+				t.Errorf("PreflightCheck(%q) = %q, want %q", test.files, got, test.want)
+			}
+		})
+	}
+}

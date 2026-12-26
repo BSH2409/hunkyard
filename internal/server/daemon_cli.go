@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"github.com/BSH2409/hunkyard/internal/config"
@@ -306,12 +307,15 @@ func ResolveDaemonCLIConfig(args []string) (*DaemonCLIConfig, error) { //nolint:
 	}, nil
 }
 
-// PreflightCheck runs pre-spawn checks for default git mode (no files, no
-// focus, no plan). Returns a user-facing message to print on stderr if the
+// PreflightCheck runs pre-spawn checks for git mode and for file arguments
+// (no focus, no plan). Returns a user-facing message to print on stderr if the
 // daemon should not be spawned, or "" if everything looks fine.
 func PreflightCheck(sc *DaemonCLIConfig) string {
 	if sc == nil {
 		return ""
+	}
+	if len(sc.Files) > 0 {
+		return missingFileMessage(sc)
 	}
 	v := vcs.DetectVCS(sc.VCSOverride)
 	if v == nil {
@@ -333,4 +337,22 @@ func PreflightCheck(sc *DaemonCLIConfig) string {
 	return "No changed files found.\n\n" +
 		"  hunkyard              review changed files (needs changes against the base branch)\n" +
 		"  hunkyard <file...>    review specific file(s)\n"
+}
+
+// missingFileMessage explains why a review of sc.Files cannot start when one
+// of them is not on disk, or is "" when it can: Git may know it as deleted.
+func missingFileMessage(sc *DaemonCLIConfig) string {
+	missing := slices.ContainsFunc(sc.Files, func(path string) bool {
+		_, err := os.Stat(path)
+		return errors.Is(err, os.ErrNotExist)
+	})
+	if !missing {
+		return ""
+	}
+	if _, err := CreateSession(sc); err != nil {
+		return "Error: " + err.Error() + "\n\n" +
+			"  hunkyard help         list the commands\n" +
+			"  hunkyard <file...>    review specific file(s)\n"
+	}
+	return ""
 }
