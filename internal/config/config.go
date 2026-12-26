@@ -64,6 +64,10 @@ type Config struct {
 	// is asked to open with the requests it understood, in engineering
 	// terms. Global-only; 0, the default, never asks.
 	RestatePromptWords int `json:"restate_prompt_words,omitempty"`
+	// ReviewSuggestions is "show" to tell the user, after the agent pushes,
+	// how much of the branch they have not opened in Hunkyard, or "record"
+	// to only count when it would. Global-only; empty does neither.
+	ReviewSuggestions string `json:"review_suggestions,omitempty"`
 	// PlanApproveMode selects the Claude Code permission mode after a plan-hook
 	// approval. Global-only so a repository cannot weaken a user's permission
 	// policy. Empty leaves Claude Code's current behavior unchanged.
@@ -163,6 +167,9 @@ var PreferencesDeliveryModes = []string{"classic", "ranked"}
 
 // PreferencesPackDeliveryModes are the values preferences_pack_delivery accepts.
 var PreferencesPackDeliveryModes = []string{"pull", "push"}
+
+// ReviewSuggestionModes are the values review_suggestions accepts.
+var ReviewSuggestionModes = []string{"record", "show"}
 
 // DefaultIdlePauseMinutes is the idle time before a review pauses when
 // idle_pause_minutes is unset.
@@ -358,6 +365,10 @@ func LoadConfigFile(path string) (Config, ConfigPresence, error) {
 		fmt.Fprintf(os.Stderr, "Warning: invalid preferences_pack_delivery %q in %s (want \"pull\" or \"push\"); ignoring\n", cfg.PreferencesPackDelivery, path)
 		cfg.PreferencesPackDelivery = ""
 	}
+	if cfg.ReviewSuggestions != "" && !slices.Contains(ReviewSuggestionModes, cfg.ReviewSuggestions) {
+		fmt.Fprintf(os.Stderr, "Warning: invalid review_suggestions %q in %s (want \"record\" or \"show\"); ignoring\n", cfg.ReviewSuggestions, path)
+		cfg.ReviewSuggestions = ""
+	}
 	cfg.PreferencesAdviser = checkedAdviser(cfg.PreferencesAdviser, path)
 	cfg.PreferencesMaintenance.Polish = checkedAutoPolish(cfg.PreferencesMaintenance.Polish, path)
 	return cfg, presence, nil
@@ -412,8 +423,8 @@ func mergeConfigs(global, project Config, projectPresence ConfigPresence) Config
 	// every other project's reviews; preferences_maintenance and
 	// preferences_adviser so a repo cannot choose which model runs, or at
 	// what cost; preferences_delivery and preferences_pack_delivery, which
-	// shape what every session's agent is given; restate_prompt_words, which
-	// changes what the user reads; no_update_check, so a
+	// shape what every session's agent is given; restate_prompt_words and
+	// review_suggestions, which change what the user reads; no_update_check, so a
 	// repository cannot turn the user's update checks on or off; telemetry, so a
 	// repository cannot switch on recording of the user's activity.
 	// live_cookie/live_cookie_file/live_cdp_url DO merge from project config — common for local
