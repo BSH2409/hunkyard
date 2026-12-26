@@ -37,6 +37,7 @@
 - A guard on staged files allows a command that unstages the file before committing, `git add -u` when the file is untracked, and `git commit -- <path>` for other files.
 - Claude Code sessions are recognized without setting `HUNKYARD_OWNER_ID`.
 - Reviews start on a free port from `~/.hunkyard/available-ports` when that file lists the ports your browser can reach.
+- Text with a word such as `skills-and-rules` or `skip_validation_checks` is no longer mistaken for an API key and left out.
 
 ### Command hooks
 

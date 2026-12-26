@@ -66,3 +66,27 @@ func TestSanitizeRemembersOnlyCleanText(t *testing.T) {
 		})
 	}
 }
+
+func TestSanitizeTellsKeysFromWordsWithTheSamePrefix(t *testing.T) {
+	const body = "4eC39HqLyjWDarjtT1zdp7dc"
+	for _, tc := range []struct {
+		text     string
+		accepted bool
+	}{
+		{"set it to sk-" + body, false},
+		{"set it to sk-proj-" + body, false},
+		{"set it to sk_live_" + body, false},
+		{"set it to pk_test_" + body, false},
+		{"set it to rk_live_" + body, false},
+		{"set it to ghp_" + body, false},
+		{"set it to github_pat_" + body, false},
+		{"set it to xoxb-" + body, false},
+		{"see docs/skills-and-rules-overview.md", true},
+		{"rename skip_validation_checks to skip_checks", true},
+		{"open pkg/pkgconfig-generator/main.go", true},
+	} {
+		if got := sanitize(tc.text).Accepted; got != tc.accepted {
+			t.Errorf("%q: accepted = %v, want %v", tc.text, got, tc.accepted)
+		}
+	}
+}

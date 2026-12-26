@@ -17,7 +17,7 @@ var sensitivePatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)\bpassword\s*=`),
 	regexp.MustCompile(`(?i)\bauthorization\s*:`),
 	regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^\s/@:]+:[^\s@/]+@`),
-	regexp.MustCompile(`(?i)\b(?:sk|pk|rk|ghp|github_pat|xox[abprs])-?[a-z0-9_-]{12,}\b`),
+	regexp.MustCompile(`(?i)\b(?:[spr]k[-_]|(?:ghp|github_pat|xox[abprs])-?)[a-z0-9_-]{12,}\b`),
 	regexp.MustCompile(`(?i)\b(?:api[_-]?key|access[_-]?token|auth[_-]?token|secret|token|credential)\s*[:=]\s*["']?[A-Za-z0-9+/_=-]{20,}`),
 }
 var environmentAssignment = regexp.MustCompile(`(?:^|\s)(?:export\s+)?[A-Z][A-Z0-9_]{2,}\s*=`)
