@@ -22,19 +22,19 @@ const (
 	polishOrion = "orion-a1b2c3d4e5f6"
 )
 
-func TestPolishSkillIsTheOneThatShips(t *testing.T) {
-	shipped, err := os.ReadFile(filepath.Join("..", "..", "integrations", "preferences-polish", "SKILL.md"))
+func TestPolishReferenceIsTheOneThatShips(t *testing.T) {
+	shipped, err := os.ReadFile(filepath.Join("..", "..", "integrations", "shared", "references", "polish.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(shipped) != polishSkill {
-		t.Fatal("assets/polish-skill.md differs from integrations/preferences-polish/SKILL.md; run go generate ./...")
+	if string(shipped) != polishReference {
+		t.Fatal("assets/polish-method.md differs from integrations/shared/references/polish.md; run go generate ./...")
 	}
 }
 
 func TestPolishMethod(t *testing.T) {
-	if count := strings.Count(polishSkill, polishAgentHeading); count != 1 {
-		t.Fatalf("the skill has %d %q headings, want 1: the method ends there", count, strings.TrimSpace(polishAgentHeading))
+	if count := strings.Count(polishReference, polishAgentHeading); count != 1 {
+		t.Fatalf("the reference has %d %q headings, want 1: the method ends there", count, strings.TrimSpace(polishAgentHeading))
 	}
 	method := polishMethod()
 	if !strings.HasPrefix(method, "# Polish preference rules\n") {
@@ -45,7 +45,7 @@ func TestPolishMethod(t *testing.T) {
 			t.Errorf("method lacks %q", part)
 		}
 	}
-	for _, part := range []string{"name: hunkyard-preferences-polish", "In an agent session", "list --json", "! hunkyard preferences"} {
+	for _, part := range []string{"In an agent session", "list --json", "! hunkyard preferences"} {
 		if strings.Contains(method, part) {
 			t.Errorf("method has %q, which is for an agent session", part)
 		}

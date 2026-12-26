@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"maps"
 	"slices"
+	"unicode/utf8"
 
 	"github.com/BSH2409/hunkyard/internal/config"
 )
@@ -39,8 +40,9 @@ func (s *Store) standingRules(rules []rule, repo string) []rule {
 
 // noteContextStart records what a context starts with besides the core
 // rules and returns it: the standing rules it lacks and, in a new epoch, the
-// working set of the one before.
-func (state *sessionState) noteContextStart(rules, core, standing []rule, repo string, newEpoch bool) []rule {
+// working set of the one before. The last of them are left out, and not
+// recorded, when the rules' text would take more than room characters.
+func (state *sessionState) noteContextStart(rules, core, standing []rule, repo string, newEpoch bool, room int) []rule {
 	var kept []rule
 	if newEpoch {
 		kept = workingSet(slices.DeleteFunc(slices.Clone(rules), func(r rule) bool {
@@ -48,11 +50,17 @@ func (state *sessionState) noteContextStart(rules, core, standing []rule, repo s
 		}), *state, repo)
 	}
 	standing = absentRules(standing, *state)
+	sent := slices.Concat(standing, kept)
+	for len(sent) > 0 && utf8.RuneCountInString(selectionText(slices.Concat(core, sent))) > room {
+		sent = sent[:len(sent)-1]
+	}
+	standing = sent[:min(len(standing), len(sent))]
+	kept = sent[len(standing):]
 	state.noteExposures(core, "core")
 	state.noteExposures(standing, exposedStanding)
 	state.noteExposures(kept, "working_set")
 	state.noteLoads(reasonsFor(idsOf(standing), "often relevant to your prompts (session start)"))
-	return slices.Concat(standing, kept)
+	return sent
 }
 
 // withoutStanding is the state as it would be had the context started with

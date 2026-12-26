@@ -6,9 +6,9 @@ This page is for you if you already use an AI coding agent and want it to hand i
 
 **Which do I need?**
 
-- Claude Code, installed user-wide and kept up to date: use the plugin from the Claude Code plugin marketplace. It adds the same skills as `hunkyard install claude-code`.
+- Claude Code, installed user-wide and kept up to date: use the plugin from the Claude Code plugin marketplace. It adds the same skill as `hunkyard install claude-code`.
 - To register Hunkyard as a local Codex plugin, run `hunkyard install codex-plugin`.
-- Skills only: `hunkyard install claude-code` or `hunkyard install codex` adds the skills, and you ask for a review with `/hunkyard` (or `$hunkyard` in Codex).
+- Skill only: `hunkyard install claude-code` or `hunkyard install codex` adds the skill, and you ask for a review with `/hunkyard` (or `$hunkyard` in Codex).
 
 ## Quick install
 
@@ -23,8 +23,8 @@ Safe to re-run. Existing files are skipped (use `--force` to overwrite).
 
 | Tool | Install command | Project destination | Global destination |
 |------|----------------|---------------------|--------------------|
-| Claude Code | `hunkyard install claude-code` | `.claude/skills/hunkyard/SKILL.md` + `hunkyard-cli` | `~/.claude/skills/hunkyard{,-cli}/SKILL.md` |
-| Codex | `hunkyard install codex` | `.agents/skills/hunkyard{,-cli}/SKILL.md` | `~/.agents/skills/hunkyard{,-cli}/SKILL.md` |
+| Claude Code | `hunkyard install claude-code` | `.claude/skills/hunkyard/` | `~/.claude/skills/hunkyard/` |
+| Codex | `hunkyard install codex` | `.agents/skills/hunkyard/` | `~/.agents/skills/hunkyard/` |
 | Codex plugin | `hunkyard install codex-plugin` | loose skills + marketplace + `plugins/hunkyard/` | `~/.agents/` + `~/.codex/plugins/hunkyard/` |
 
 ## Recommended skills
@@ -36,7 +36,6 @@ that has it available to select it.
 
 - **[Superpowers](https://github.com/obra/superpowers)** provides workflows for planning, implementation, debugging, and code review.
 - **[Naming Analyzer](https://github.com/softaworks/agent-toolkit/tree/main/skills/naming-analyzer)** reviews identifiers for clear, consistent names. The version used in Hunkyard development has local customizations.
-- **[Hunkyard Preferences](./preferences/SKILL.md)** captures reusable guidance from review feedback and applies it in later sessions. Install it with `hunkyard install --global preferences`, which also installs [Hunkyard Preferences Polish](./preferences-polish/SKILL.md) for merging rules that overlap and rewording unclear ones. See the [preferences guide](../docs/guide.md#go-backed-coding-preferences) for setup and supported platforms.
 - **[Impeccable](https://github.com/pbakaus/impeccable)** helps audit and refine frontend design, accessibility, and responsive behavior.
 
 Follow each external project's installation instructions for your agent.
@@ -45,8 +44,7 @@ Follow each external project's installation instructions for your agent.
 
 Install the plugin from the marketplace to get the skills user-wide, with updates through `claude plugin update`. This gives you:
 - A `/hunkyard` slash command for the review loop
-- A model-discoverable `hunkyard-cli` skill for reading feedback, replying to comments and acknowledging rounds
-- The `hunkyard-preferences` and `hunkyard-preferences-polish` skills
+- The same skill for saving, finding and tidying [coding preferences](../docs/guide.md#go-backed-coding-preferences)
 
 The plugin has no hooks and needs the `hunkyard` binary on your `PATH`. See [`claude-code/README.md`](./claude-code/README.md) for what it runs and writes.
 
@@ -62,12 +60,12 @@ The marketplace manifest lives at the repo root (`.claude-plugin/marketplace.jso
 | | `hunkyard install claude-code` | Plugin marketplace |
 |---|---|---|
 | **Scope** | Per-project (committed to repo), or user-wide with `cd ~ && hunkyard install claude-code` | User-wide |
-| **What's installed** | `/hunkyard` and `hunkyard-cli` skills | `/hunkyard`, `hunkyard-cli` and the two preference skills |
+| **What's installed** | The `hunkyard` skill | The `hunkyard` skill |
 | **Updates** | Re-run with `--force` after `hunkyard update` | `claude plugin update hunkyard@hunkyard` |
 | **Good for** | Teams - everyone gets the integration when they clone | Individual users - works across all projects |
 | **Setup** | Run once per project | Install once, works everywhere |
 
-Both give you the `/hunkyard` review loop and the `hunkyard-cli` skill, which teaches the agent to read published feedback, reply to comments and acknowledge each round. Neither adds a plan-mode hook; to review plans automatically, add the hook yourself as described below.
+Both give you the `hunkyard` skill: the `/hunkyard` review loop and coding preferences. Neither adds a plan-mode hook; to review plans automatically, add the hook yourself as described below.
 
 ## Claude Code plan approval mode
 
@@ -134,11 +132,10 @@ otherwise Claude Code treats the update as a no-op.
 
 ## Codex plugin
 
-The local Codex plugin bundles the review and preference skills.
+The local Codex plugin bundles the `hunkyard` skill.
 
 - A `$hunkyard` skill for the review loop (plus loose copies under `.agents/skills/` so bare `$hunkyard` works even outside the plugin)
-- A `hunkyard-cli` skill for local comments and published review feedback.
-- The `hunkyard-preferences` and `hunkyard-preferences-polish` skills for local coding preferences.
+- The same skill for local coding preferences
 
 ```bash
 cd ~ && hunkyard install codex-plugin    # global (recommended)
@@ -157,11 +154,10 @@ user invokes the platform command (`/hunkyard` in Claude Code, `$hunkyard` in Co
 or directly asks to use Hunkyard. A normal
 request to review code, a plan, a diff, a PR, or a page does not count.
 
-`hunkyard-cli` is intentionally model-discoverable. It teaches agents how to leave
-and reply to Hunkyard comments and interpret review JSON, but it does not start
-the interactive review cycle.
+The skill also loads when the user corrects the work or states a convention, to save
+it as a preference. That never opens a review.
 
-The bundled skills start reviews on request. To review an in-chat plan in Codex, save it to a file first. In Claude Code, a plan hook you add to your own settings can open a review when Claude leaves plan mode.
+The skill starts reviews on request. To review an in-chat plan in Codex, save it to a file first. In Claude Code, a plan hook you add to your own settings can open a review when Claude leaves plan mode.
 
 ## What these do
 

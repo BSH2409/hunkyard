@@ -26,7 +26,7 @@
     "defaultPrompt": [
       "Use $hunkyard to review my current local changes.",
       "Use $hunkyard to review HEAD~3..HEAD.",
-      "Use $hunkyard-preferences to show my coding preference rules."
+      "Use $hunkyard to show my coding preference rules."
     ]
   }
 }

@@ -6,15 +6,10 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[1]
 CODEX = ROOT / "integrations/codex"
 PLUGIN = CODEX / "plugin/hunkyard"
-SKILL_FILES = (
-    "skills/hunkyard/SKILL.md",
-    "skills/hunkyard/references/review-workflow.md",
-    "skills/hunkyard-cli/SKILL.md",
-    "skills/hunkyard-preferences/SKILL.md",
-    "skills/hunkyard-preferences/references/local-maintenance.md",
-    "skills/hunkyard-preferences/schemas/maintenance-proposal.json",
-    "skills/hunkyard-preferences-polish/SKILL.md",
-    "skills/hunkyard-preferences-polish/references/rule-writing.md",
+SKILL_FILES = tuple(
+    path.relative_to(PLUGIN).as_posix()
+    for path in sorted((PLUGIN / "skills").rglob("*"))
+    if path.is_file()
 )
 
 if __name__ == "__main__":

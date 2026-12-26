@@ -63,6 +63,25 @@ func TestStandingRulesOpenEveryContext(t *testing.T) {
 	}
 }
 
+func TestStandingRulesThatDoNotFitAreNotRecorded(t *testing.T) {
+	s := standingStore(t, `{"preferences_standing_rules": 2}`)
+	current, err := s.loadCurrent()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := current.Rules.rules
+	standing := s.standingRules(rules, "")
+	state := &sessionState{}
+	room := len(selectionText(standing[:1]))
+	sent := state.noteContextStart(rules, nil, standing, "", false, room)
+	if len(standing) != 2 || len(sent) != 1 || sent[0]["id"] != standing[0]["id"] {
+		t.Fatalf("sent %v of %v", idsOf(sent), idsOf(standing))
+	}
+	if absent := absentRules(standing, *state); len(absent) != 1 || absent[0]["id"] != standing[1]["id"] {
+		t.Fatalf("the rule left out was recorded as sent: %v", idsOf(absent))
+	}
+}
+
 func TestStandingRulesAreNotSentTwiceInAContext(t *testing.T) {
 	s := standingStore(t, `{"preferences_standing_rules": 1}`)
 	startContext(t, s, "startup")

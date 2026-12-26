@@ -111,7 +111,7 @@ func TestPreferencesCLIStateAndSafeFailureCodes(t *testing.T) {
 		}
 		return result
 	}
-	if run(0, "Always prefer focused tests", "capture")["action"] != "created" {
+	if saved := run(0, "Always prefer focused tests", "capture"); saved["action"] != "created" || saved["instruction"] == nil {
 		t.Fatal("stdin feedback lost")
 	}
 	run(2, "", "capture", "--explicit")

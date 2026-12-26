@@ -155,7 +155,7 @@ Your coding agent still uses its model provider as usual. Optional automatic pre
 | Review rounds, idle pause, inbox, and insights | [Full guide](docs/guide.md) |
 | Codex and Claude setup | [Integrations](integrations/README.md) |
 | Live app review and HTML preview | [Live mode](docs/live-mode.md) |
-| How the host receives and processes feedback | [Local review protocol](integrations/shared/review-workflow.md) |
+| How the host receives and processes feedback | [Local review protocol](integrations/shared/references/review-workflow.md) |
 | Building, testing, and contributing | [Development](docs/guide.md#development) · [Contributing](CONTRIBUTING.md) |
 
 [MIT license](LICENSE)

@@ -73,7 +73,7 @@ hunkyard src/main.go src/auth.go       # selected code changes
 hunkyard README.md                    # document review
 ```
 
-The browser opens automatically. `--no-open` prints the URL. `--port 0` selects a free port; a busy default port is reported without stopping another process. Commit ranges resolve to full local object IDs. No push, fetch, remote URL, or GitHub account is required.
+The browser opens automatically. `--no-open` prints the URL. The default port is 5000; when it is busy the review starts on a free one. `--port` sets it, and `--port 0` always takes a free one. If your browser can reach only some ports, such as those a container publishes, list them in `~/.hunkyard/available-ports`, one per line with `#` for comments: reviews then start on the first free port of the list. Live and HTML preview reviews also need the port after it, listed and free. Commit ranges resolve to full local object IDs. No push, fetch, remote URL, or GitHub account is required.
 
 Changed code selected by file or directory opens the Git diff view by default, with added/modified status in the sidebar. Explicit Markdown reviews, unchanged files, and files outside Git open in document/source view.
 
@@ -146,7 +146,7 @@ Opening a review and switching the base or a commit share one cached reading of 
 git config core.untrackedCache true
 ```
 
-See the [complete local protocol](../integrations/shared/review-workflow.md) for trusted skill catalogs, human comment revisions, preference classification, replies, acknowledgments, and repeated review rounds. It is CLI/JSON and does not depend on a host SDK.
+See the [complete local protocol](../integrations/shared/references/review-workflow.md) for trusted skill catalogs, human comment revisions, preference classification, replies, acknowledgments, and repeated review rounds. It is CLI/JSON and does not depend on a host SDK.
 
 ## Go-backed coding preferences
 
@@ -156,10 +156,10 @@ Learned preferences and the Preference Yard run on macOS and Linux (including WS
 
 The canonical store is `${HUNKYARD_PREFERENCES_HOME:-$HOME/.agents}`, shared by both hosts. Clear durable instructions can become active preferences; uncertain reusable feedback stays pending. Task-specific edits are ignored. Generated personas preserve repository/global/source precedence and token budgets.
 
-Install the `hunkyard-preferences` skill separately (it replaces an older `learn-preferences` skill that Hunkyard installed). The `hunkyard-preferences-polish` skill, which tidies the learned rules, comes with it:
+The `hunkyard` skill covers reviews and preferences. Install it for your agent:
 
 ```sh
-hunkyard install --global preferences
+hunkyard install --global codex     # or claude
 hunkyard preferences select --query 'Implement a Go API with tests' --cwd "$PWD" --json
 hunkyard preferences search --query 'naming' --json
 hunkyard preferences audit --duplicates --json
@@ -175,12 +175,29 @@ hunkyard preferences install-cron --json
 
 `install-hook` registers one command per host event:
 
-- `SessionStart` loads your core preferences once, with a health line when maintenance is due or failed, and says when a Hunkyard review this session launched has published feedback waiting.
-- `UserPromptSubmit` adds rules relevant to what you typed and keeps them for the rest of the session. A global rule whose surfaces name a language (`ruby`, `rails`, `wordpress`) loads only when the prompt mentions it or the repository is written in it: a `Gemfile` at its root means Ruby, with `config/application.rb` Rails, and `wp-config.php` or `wp-content/` WordPress. The first prompt after you interrupt the agent (Codex `Interrupt`, or Claude's "interrupted by user" and rejected tool calls) is recorded as a correction. Corrections and preferences are saved only from prompts you type: `claude -p`, the Agent SDK, `codex exec` and Codex subagents receive rules, and their prompts are left out of the suggestions.
+- `SessionStart` opens with a short note on what Hunkyard is for, then loads your core preferences once, with a health line when maintenance is due or failed. For each open Hunkyard review this session launched it says whether feedback is waiting, the next round is due or you are still reading, with the command that continues it. It runs again after a compaction. The whole text stays under 9,500 characters, because Claude Code replaces longer hook output with a preview; the least recently used rules are left out first.
+- `UserPromptSubmit` adds rules relevant to what you typed and keeps them for the rest of the session. When your message reads like a correction or a convention, it also reminds the agent how to save it, and to save nothing if it is only about the task at hand. A global rule whose surfaces name a language (`ruby`, `rails`, `wordpress`) loads only when the prompt mentions it or the repository is written in it: a `Gemfile` at its root means Ruby, with `config/application.rb` Rails, and `wp-config.php` or `wp-content/` WordPress. The first prompt after you interrupt the agent (Codex `Interrupt`, or Claude's "interrupted by user" and rejected tool calls) is recorded as a correction. Corrections and preferences are saved only from prompts you type: `claude -p`, the Agent SDK, `codex exec` and Codex subagents receive rules, and their prompts are left out of the suggestions.
 - `SubagentStart` loads applicable core rules in the child’s context. In pull mode, known planner, reviewer, and investigation roles receive a relevant topic when installed. Other roles receive the applicable topic index.
 - `PreToolUse` checks `git commit` and `git push` against your guards and adds rules for the files an agent is about to edit. Rule delivery is tracked separately for the parent and its subagents.
 - `PostToolUse` pairs sampled edits with the tool result before they enter the grading queue. Claude Code also uses `PostToolUseFailure`. With telemetry enabled, these hooks count edit and recognized verification-command outcomes. A tool response without a recognizable status is counted as unknown.
 - `Stop` delivers any review batch published while the agent worked, then runs mechanical checks on lines added this turn, including new untracked files. On Claude, a background `asyncRewake` handler also waits up to an hour for your next publication and wakes Claude when you publish. Inspect and trust the commands through the host's normal `/hooks` UI. Installers replace earlier Hunkyard hooks, preserve unrelated settings, back up changed configuration, and roll back failed writes. Infrastructure failures in a hook are advisory and never block the host. On Claude, install also adds Hunkyard spinner verbs and tips to your own and offers `hunkyard preferences statusline` as the status line when none is set.
+
+**What the terminal shows.** When Hunkyard does something, its hook prints one line that says so. Each kind of action has its own emoji, and the line never names the pack, rule or file involved:
+
+| Emoji | When |
+| --- | --- |
+| 🧲 | Rules were sent with your prompt or an edit, with their number |
+| ♻️ | Rules were sent again after a compaction |
+| 📌 | A correction was recorded |
+| 💾 | The agent saved a rule |
+| 📖 | The agent read a pack's rules |
+| 🛑 | A guard blocked a command |
+| 🔍 | The checks at the end of a turn found something to fix |
+| 💬 | Your published review was handed to the agent |
+| 🧺 | The agent classified your review comments |
+| ✅ | The agent acknowledged a review batch |
+
+A hook that does several things shows one line: a recorded correction comes before loaded rules, and restored rules before newly loaded ones. Claude Code's status line repeats the last line for about ten seconds.
 
 How often a rule is sent is the global setting `preferences_delivery`:
 
@@ -390,13 +407,13 @@ Configured automatic maintenance also grades up to 10 queued edits per run, incl
 
 #### How a pack presents itself
 
-`pack.json` may carry `title`, `emoji` and `lines`: short status lines in which `{n}` is the number of the pack's rules that loaded. When a pack's rules load, one of its lines is shown, and the status line shows it for about ten seconds.
+`pack.json` may carry a `title` (at most 40 characters) and an `emoji`, which name the pack in the topic index, in `pack show` and in the Yard:
 
 ```json
-{ "title": "OCD", "emoji": "📐", "lines": ["OCD alert! {n} spaces failed inspection"] }
+{ "title": "OCD", "emoji": "📐" }
 ```
 
-Write these three by hand and seal again; `pack seal` keeps them.
+Write both by hand and seal again; `pack seal` keeps them. A `lines` field is accepted and ignored.
 
 ### Maintenance
 
@@ -428,7 +445,7 @@ Every unattended job runs through one ordered table (`internal/preferences/auto_
 }
 ```
 
-`state` is `off`, `idle`, `due`, `scheduled` or `running`; `at` is set while scheduled, and `failed` holds the last run's error class after a failure. To run either now, `hunkyard preferences maintain --auto --background --json` starts maintenance whatever today's run did, and `--polish-now` added starts auto polish (after any maintenance that is due); both return at once with `{"status":"started","job":"maintenance","log":"…/logs/auto-maintenance.log"}`, `disabled` without a host, or `already_running`. The run logs to `logs/auto-maintenance.log` as the automatic one does. In the Yard, `N` and `O` do the same; in Claude Code, the `hunkyard-yard` mod's band above the prompt has **maintain now** (`m`) and **polish now** (`p`); in Codex, ask the agent to run maintenance or polish now and the `hunkyard-preferences` skill runs the command. Without the setting, the cron job only saves local requests and an agent session prepares the proposal. The Go engine validates evidence, scope, citations, action counters, and rule relationships before atomic publication. See [maintenance, migration, and recovery](../integrations/preferences/references/local-maintenance.md).
+`state` is `off`, `idle`, `due`, `scheduled` or `running`; `at` is set while scheduled, and `failed` holds the last run's error class after a failure. To run either now, `hunkyard preferences maintain --auto --background --json` starts maintenance whatever today's run did, and `--polish-now` added starts auto polish (after any maintenance that is due); both return at once with `{"status":"started","job":"maintenance","log":"…/logs/auto-maintenance.log"}`, `disabled` without a host, or `already_running`. The run logs to `logs/auto-maintenance.log` as the automatic one does. In the Yard, `N` and `O` do the same; in Claude Code, the `hunkyard-yard` mod's band above the prompt has **maintain now** (`m`) and **polish now** (`p`); in Codex, ask the agent to run maintenance or polish now and the `hunkyard` skill runs the command. Without the setting, the cron job only saves local requests and an agent session prepares the proposal. The Go engine validates evidence, scope, citations, action counters, and rule relationships before atomic publication. See [maintenance, migration, and recovery](../integrations/shared/references/maintenance.md).
 
 **Auto polish.** Auto polish is off by default. Turned on, with automatic maintenance set, `maintain --auto` also polishes your rules once the polish interval has passed: after maintenance has added its rules, and also when maintenance had nothing to do. To turn it on, once a day:
 
@@ -556,7 +573,7 @@ The items run one after another, each through the same command its single key ru
 
 Keys that need a choice for each item work on one item at a time, and with marks they say so instead of acting: on Suggestions `c` (keep one of a conflict), `m` (merge a duplicate) and `n` (new rule from an observation); on the Rules tab `e`, `s` and `E`.
 
-A rule may carry one example, as the [rule-writing convention](../integrations/preferences-polish/references/rule-writing.md) describes it: a `prefer` line that follows the rule and an `avoid` line that does what the rule replaces, each one line of at most 160 characters with generic names and no private names, paths or data. Give a rule one only when its pattern is easier to show than to say. Agents see it: the persona files, and the rules loaded during a session, show it under the directive as `  prefer: …` and `  avoid: …`, and it counts toward the core budget. A rule's detail shows it as `prefer` and `avoid` rows under the directive; what you originally said is listed under `said`, as evidence for the rule that is never rewritten. `E` sets the example: a prefer step, then an avoid step, each prefilled from the current example and counting its characters; on a rule that has one, it first asks whether to change or remove it. A rule you add by hand with `n` starts without one; add it with `E`. From the CLI, `edit RULE_ID --prefer T --avoid T` (both or neither) sets it and `edit RULE_ID --no-example` removes it; `merge` takes the same flags, and `create` takes `--prefer` and `--avoid`. A merge keeps the kept rule's example unless it gives one. Daily maintenance neither sets nor removes an example; auto polish can, as Polish does.
+A rule may carry one example, as the [rule-writing convention](../integrations/shared/references/rule-writing.md) describes it: a `prefer` line that follows the rule and an `avoid` line that does what the rule replaces, each one line of at most 160 characters with generic names and no private names, paths or data. Give a rule one only when its pattern is easier to show than to say. Agents see it: the persona files, and the rules loaded during a session, show it under the directive as `  prefer: …` and `  avoid: …`, and it counts toward the core budget. A rule's detail shows it as `prefer` and `avoid` rows under the directive; what you originally said is listed under `said`, as evidence for the rule that is never rewritten. `E` sets the example: a prefer step, then an avoid step, each prefilled from the current example and counting its characters; on a rule that has one, it first asks whether to change or remove it. A rule you add by hand with `n` starts without one; add it with `E`. From the CLI, `edit RULE_ID --prefer T --avoid T` (both or neither) sets it and `edit RULE_ID --no-example` removes it; `merge` takes the same flags, and `create` takes `--prefer` and `--avoid`. A merge keeps the kept rule's example unless it gives one. Daily maintenance neither sets nor removes an example; auto polish can, as Polish does.
 
 The mouse is on by default. A click does what the key it stands for does: click a tab to show it, a row to select it and the selected row again to open the actions menu, a rule of a conflict to select it, a footer hint to press its key, a menu row to run it, a chooser row to select it (click it again to choose it), a checklist row to toggle it, and Yes or No to answer. A click on a row's marker column, the two cells left of its kind or status, marks or unmarks it. Shift+click is not the Yard's: terminals keep it for selecting text. A click anywhere closes help; a click on nothing does nothing. The wheel over the list moves the selection three rows a notch. While the mouse is on, hold Shift (Option in macOS Terminal and iTerm) to select text; `hunkyard preferences yard --no-mouse` leaves the mouse to the terminal.
 
@@ -592,7 +609,7 @@ The prompt sends the item's rule texts, their examples, what you said and the ob
 
 `P` on the Rules tab polishes the rules: the same AI, with the Polish model and effort of the table above, reviews a whole scope's rules and proposes merging the ones that say the same thing, rewording the ones that break the rule-writing convention, and adding, replacing or removing a rule's example. The pane's title names the model it runs. It covers your own live rules of the scope the scope filter shows, whatever the other filters hide; imported and retired rules are left out. With the filter on all scopes it first says how many rules, scopes and model calls that is and asks, opening on No; `o` shows one scope to polish only that.
 
-The method is the `hunkyard-preferences-polish` skill, which `hunkyard install --global preferences` installs next to `hunkyard-preferences`, so an agent you ask to polish your preferences works the same way and recommends the commands for you to run. Every wording it proposes follows one convention, [How a preference rule is written](../integrations/preferences-polish/references/rule-writing.md), and auto resolve follows it too when it writes a merged or new directive: one imperative sentence for one behaviour, the action first with any condition after it, the replacement named rather than a bare prohibition, specific enough to check in a diff, no emphasis words, nothing incidental. It also says when a rule gets a prefer and avoid example, and both proposers follow that too.
+The method is the `hunkyard` skill's `polish.md`, so an agent you ask to polish your preferences works the same way and recommends the commands for you to run. Every wording it proposes follows one convention, [How a preference rule is written](../integrations/shared/references/rule-writing.md), and auto resolve follows it too when it writes a merged or new directive: one imperative sentence for one behaviour, the action first with any condition after it, the replacement named rather than a bare prohibition, specific enough to check in a diff, no emphasis words, nothing incidental. It also says when a rule gets a prefer and avoid example, and both proposers follow that too.
 
 Rules go to the model a scope at a time, at most 80 to a call, a larger scope in even parts. The pane shows which scopes the call covers and the model's notes as they arrive, and counts the calls when there are several. Then the Yard walks the proposals one at a time, each with its place (`2 of 7`): the rules it touches, the new wording, the example as `prefer` and `avoid` rows when it gives or removes one, the scope when a merge changes it, and why. An example comes with a merge or a rewording, or by itself (`PROPOSAL  example`) for a rule whose wording is fine; an invalid one is dropped from its merge or rewording with an `example dropped:` note. `y` applies it with the same merge or edit a key would run, `e` opens the merge form, the directive editor or the example form on what it proposes first (the example steps follow the wording), `n` discards it, and `esc` stops the walk. Nothing is applied without `y`. A proposal for a rule that has gone since, or one that names rules or wording the Yard cannot use, is dropped. The footer ends with the tally, such as `Polish: 3 applied, 2 discarded, 1 dropped.` When the CLI is not logged in, `l` logs it in here, as for auto resolve, and `P` starts the polish again.
 
@@ -603,7 +620,7 @@ The two UIs differ in these ways:
 - The terminal quits with `q` or ctrl+c. The sidebar has no quit key; `/yard close` closes it.
 - The terminal leaves a form, the actions menu or help, clears the marks and stops a batch with esc. The sidebar uses ctrl+g or the button under them (`cancel`, `close`, `clear marks`, `stop`), because Escape never reaches a Claude Code pane.
 - The terminal's `A` runs the claude or codex CLI and can apply its decision, and the terminal has `*`. The sidebar's `A` asks this session's Claude about the selected item instead, or with marks about every marked item in one prompt. Claude answers in the conversation and changes nothing; you apply its answer with the pane's keys.
-- The terminal's `P` runs that CLI and applies the proposals you confirm. The sidebar's `P` asks this session's Claude to polish the scope shown with the `hunkyard-preferences-polish` skill. Claude lists what it proposes and changes nothing.
+- The terminal's `P` runs that CLI and applies the proposals you confirm. The sidebar's `P` asks this session's Claude to polish the scope shown with the `hunkyard` skill. Claude lists what it proposes and changes nothing.
 - The terminal sets a filter you changed in bold. The sidebar draws each line in one tone, so its header shows the same filters without setting one apart.
 
 Both take the pointer and the wheel the same way.

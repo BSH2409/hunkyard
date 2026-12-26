@@ -48,24 +48,6 @@ func TestCodexNoLongerShipsImplicitInvocationPolicyFile(t *testing.T) {
 	}
 }
 
-func TestHunkyardCLIStaysModelDiscoverableWithoutStartingInteractiveHunkyard(t *testing.T) {
-	paths := []string{
-		"integrations/claude-code/skills/hunkyard-cli/SKILL.md",
-		"integrations/codex/skills/hunkyard-cli/SKILL.md",
-	}
-	for _, path := range paths {
-		t.Run(path, func(t *testing.T) {
-			content := readIntegrationForPolicyTest(t, path)
-			if !strings.Contains(content, "name: hunkyard-cli") {
-				t.Fatalf("%s is not a hunkyard-cli skill", path)
-			}
-			if strings.Contains(content, "disable-model-invocation: true") {
-				t.Fatalf("%s must remain model-discoverable", path)
-			}
-		})
-	}
-}
-
 func TestLocalHostsDoNotInterceptPlanExit(t *testing.T) {
 	for _, path := range []string{"integrations/claude-code/hooks/hooks.json", "integrations/codex/plugin/hunkyard/hooks/hooks.json"} {
 		content := readIntegrationForPolicyTest(t, path)

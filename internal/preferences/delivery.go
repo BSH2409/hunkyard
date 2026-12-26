@@ -119,7 +119,7 @@ func (s *Store) recoverCompaction(payload map[string]any, session, repo string) 
 			return
 		}
 		state.startEpoch(compactedAt)
-		restored = slices.Concat(core.rules, state.noteContextStart(rules, core.rules, standing, repo, true))
+		restored = slices.Concat(core.rules, state.noteContextStart(rules, core.rules, standing, repo, true, sessionStartLimit))
 	})
 	return restored
 }

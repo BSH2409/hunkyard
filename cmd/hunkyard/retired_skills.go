@@ -1,0 +1,90 @@
+package main
+
+// retiredSkillFile is a file an earlier version installed in a "skills" folder
+// and this one does not ship.
+type retiredSkillFile struct {
+	name   string
+	hashes []string // every version of the file
+}
+
+var retiredSkillFiles = []retiredSkillFile{
+	{"hunkyard-story/SKILL.md", []string{
+		"d8e4024f501446bd318373fa6317492dec4a9d99f27334482b97bce97f43cdd5",
+	}},
+	{"hunkyard/agents/openai.yaml", []string{
+		"a1499d95abd8447558c535fe5554adcc3c9b988a0a39264a6283d430effe1e94",
+	}},
+	{"learn-preferences/SKILL.md", []string{
+		"681cd868623a068cdf776ea6327d4e87222ed790d8c7819789e802334adba6bf",
+		"a2189c112d8d4d66aff3ae9bbac615e389b647d94b3ddea1f5ecc4ac3b71f717",
+	}},
+	{"learn-preferences/references/local-maintenance.md", []string{
+		"0967e0f7cb0e95092958994b1964094b25ed43c9ba1f4a48dde7824bac1ed5ec",
+		"a4c55dc94c1b1e0132fb96c638c05282980c28ea6b176133fa9917c27dfb24bf",
+	}},
+	{"learn-preferences/schemas/maintenance-proposal.json", []string{
+		"0132f0cbf020a4cf0fc7919b594a9d0b04d4e23ed89dd7bdc63774bbf559b8a1",
+	}},
+	{"hunkyard-cli/SKILL.md", []string{
+		"3adf3c57ff10a3fdfc065fd4eeefa0b0ebf97c916edd5aab2fc0f63f7a946e54",
+		"497bd3f91d9eff8fa779dba339c795b9b2efaa6042b22d02d251e0d2ce77f03c",
+		"618559870264741aaeb202ec7db5ab262add6072e5d004d83c8d0df41058c91b",
+		"731bdcbf628befaf46a8540170d72f2e3c1de52642e950bab75a6d21d1c768b6",
+		"8303bde91f47d05106e5dac99e61c1beb5885b591c2097d0e39290156db5d97e",
+		"8af6a2e809c8f48c90b50dcf993037132c1e0e689e4930b30204c3f09251bae1",
+		"8b338e2cc8250d5ef81d4393de321b35813647473ddf57d5cd3d7db1be503ff2",
+	}},
+	{"hunkyard-preferences/SKILL.md", []string{
+		"07ec987137fbd3c59d615c3d612bbe2e99b030f6f5ab5bd8ee97415e9066f793",
+		"23a56c5fe2f1cd925370a13a0afe7dc9df7537d6679bd2c0759b346ba0eb1775",
+		"289c273ddacceb67e6b0ce2c62e819e691fa36cbada39175b46aac50b51aff21",
+		"35f721f43321ab34ebc9e89f7eb0d8dac5dcd3d878417315c97eb732cfc404d0",
+		"3ab47acd2edbeebadbec067b572fd92207b28a980b3d811f986580f34886efff",
+		"3c29b3f58919614a4118818d1b682d564f4fefbae7a9c451001eca8ccd72140a",
+		"681cd868623a068cdf776ea6327d4e87222ed790d8c7819789e802334adba6bf",
+		"72175395de54dd4af9d87562ffd3525deb77caf3991685b7587955e6e7dff391",
+		"8019623412c7738e17b6c2fe9836860f3a9e6933a03d9531c9bb6fdb681b0925",
+		"a2189c112d8d4d66aff3ae9bbac615e389b647d94b3ddea1f5ecc4ac3b71f717",
+		"a2fce4942102a37d9920e779fefaf479c004fdc98f75c489bd6b62359d8848ab",
+		"a72dc13fabf67dd100daa9a42ebbfb41b36f44a59fc554be1a5b9c6d03a7fea4",
+		"aedfde65a56214addd1e3be70bc62c69ea199ffa23aa2597317b753b4f500719",
+		"f92fc7957416a6bf08cb3f7f7483ec82c3e3ec9ca25e652298692580b3136d02",
+	}},
+	{"hunkyard-preferences/references/local-maintenance.md", []string{
+		"0967e0f7cb0e95092958994b1964094b25ed43c9ba1f4a48dde7824bac1ed5ec",
+		"0a26daff81cb0becd94d1f18fc83a520b4880ac1e5028c961afb74a960dc2f61",
+		"0ce0f40aecd0f962272eda0dbbc0ab829fb79f9573536d6cbc0079a9f3a72e2c",
+		"34e329b7c53788bdc20583b97abd1267ff6e597c161e5f28c9731b14e57eddc9",
+		"6a70b48b81c73907ff655a89da528bd746f940b8d74a436079ca61390ad36790",
+		"a1f9e10a02d92374bbd0414914d72468479f4b87c6c5cf211e3a14cdaf58f19c",
+		"a4c55dc94c1b1e0132fb96c638c05282980c28ea6b176133fa9917c27dfb24bf",
+		"b85e9111bfd60c9daa1188d22810645651fdf6e200fac7b607b77b8537b3714a",
+		"d5cc8bc17fbef92ead1b5f8ab0ab796761a84c7aa1b0623ddbbd95a2139ca5d5",
+		"d892754916ac4d21dbc5505e81b4cbcf6444d625ecd4e33478c47e10b37cff2f",
+		"e04a9d6fc7632fd49e260f85738d54193c51e935facb35e12527ea0636d07fed",
+		"f42b28e9bda831608e849b42392e55470a1949826eea2f764ed4a239477a986b",
+		"ffb3f04b43e10ad4717ed7c31c451c680cd34165822af5220a55802d39d3db59",
+	}},
+	{"hunkyard-preferences/schemas/maintenance-proposal.json", []string{
+		"0132f0cbf020a4cf0fc7919b594a9d0b04d4e23ed89dd7bdc63774bbf559b8a1",
+		"0b6e02f07d73ef9bec3a6a61ae5c8e8c71f82ab139c6fe9857b229d9b73985bf",
+		"5c0b67116f1a9a07b41792c6816c07269cfb799c49599f18d76e7a5673cd95dd",
+		"aeb8fd72cf863e140f8df6862cdc5d63fd54c8818f7ef79e9b03c38a1f0f1acc",
+	}},
+	{"hunkyard-preferences-polish/SKILL.md", []string{
+		"12bcd458330c25810cc95686b37ab23d8df22bd81dda2bb5239aa9023ddf417f",
+		"38bcf10fefeedddfc3c7638aa8131247a6a43c394fe8d8f9fdeb8e68ba984fa1",
+		"3ac13a1f272818cd8c960d910dba7350291d8d0049a4b98808dce282a1f81b42",
+		"4add362f2eb73b69f361368ee3c95a4d3d8f2d8fc3c80cda09842179c8ca14d8",
+		"a8da24aded14ba5e5d17c861d68d466024f2be4c4e80e9e5737d0c9e80a24f02",
+		"d7ddbb5f12fa5a39a65fb5476d660b1dce20e1bb07939e096cf80545153bcaa6",
+		"e37840f99c9788349f984963f422c8f4ac59bdefef9f68abcf44748119fe8432",
+	}},
+	{"hunkyard-preferences-polish/references/rule-writing.md", []string{
+		"25a26f685c57dda1949f2d998f53092d6c01fdc921c57923e8642c5ec7e7e6f7",
+		"733a9c502b6a776396f3c4ee0305904a7ff080628683d134fcc67a740a382461",
+		"7bd9003ef4d88779d193199846b0a2c4c48294b7b026a98bd6678364866b9a84",
+		"9993cd6e13fa5c1da331eb01face376854a87d48c18e51cd03365749664115f0",
+		"a6dbbafd0952999e981d5925b07ecd743d3d8129a5cc6223e9142c6e741aab72",
+	}},
+}

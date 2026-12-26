@@ -32,7 +32,7 @@ Start it once as a background task and wait on that task until it ends. Never po
 
 The waiter ends without feedback only after 9 minutes (`--max-wait`, set just under Claude Code's 10-minute limit for a background command; `0` waits without a limit) or when it is stopped. It then prints `status: pending` with `next_command`, the command to run once more, and an `instruction` saying how. `--follow` is still accepted and means the same. `--once` waits a single request (`--timeout`, at most 45s) and returns `pending`.
 
-Claude commands must retain `HUNKYARD_OWNER_ID="claude:${CLAUDE_SESSION_ID}"`. Codex normally uses `CODEX_THREAD_ID`; when unavailable, provide the same explicit owner ID on every command. Credentials remain in private files and authenticated headers. The CLI verifies the daemon's challenge response before sending them.
+Hunkyard recognizes the launching session by `CLAUDE_CODE_SESSION_ID` in Claude Code and `CODEX_THREAD_ID` in Codex. When neither is available, set the same `HUNKYARD_OWNER_ID` (`claude:SESSION` or `codex:THREAD`) on every command. Credentials remain in private files and authenticated headers. The CLI verifies the daemon's challenge response before sending them.
 
 After an approval the review's daemon ends by itself and frees its port: once the agent has acknowledged the approval, or two minutes after it when no agent handles it. An approval with no comments, summary or decisions is acknowledged when `feedback await` delivers it, and a later `feedback await` reports the approval instead of waiting. An approval nobody acknowledged stays queued; `hunkyard --session ID` reopens the review to deliver it. `feedback await` on a closed review prints `{"status":"closed","approved":true,"pending":N}`, with `command` when feedback is still queued; there is nothing more to wait for.
 
@@ -64,13 +64,15 @@ See the official [Codex hooks](https://learn.chatgpt.com/docs/hooks#run-hooks-in
 
 ## Process each publication
 
+`feedback await`, `feedback learn` and `feedback ack` print `next_command`, the command for the next step, and `instruction`, what to do before running it. The instruction covers only what the batch contains, such as pinned comments or edits the reviewer made. An agent can follow a review from one result to the next, also after its context was compacted.
+
 1. Read the explicit disposition, snapshot identity, comments, decisions, and selected skills. A timeout or empty comment list is not approval.
 2. Classify each human revision with `hunkyard feedback learn`. Keep blocked or failed classifications pending.
 3. Apply the requested changes, verify them, and reply to the relevant threads. Leave resolution to the reviewer unless requested.
 4. Acknowledge the handled batch with `hunkyard feedback ack --session ID --batch BATCH --json`.
 5. For `comment` or `request_changes`, run `hunkyard --session ID` once to start the next round, then wait again. Only explicit approval ends the loop.
 
-The shared [review protocol](../integrations/shared/review-workflow.md) defines the full JSON and command contract.
+The shared [review protocol](../integrations/shared/references/review-workflow.md) describes the batch fields and commands in detail.
 
 ## Review conversation
 

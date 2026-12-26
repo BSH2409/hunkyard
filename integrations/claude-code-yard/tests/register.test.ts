@@ -131,7 +131,7 @@ describe('keys in the pane', () => {
     await press(ui, 'o')
     await press(ui, 'P')
     expect(submitted).toHaveLength(1)
-    expect(submitted[0]).toContain('hunkyard-preferences-polish skill')
+    expect(submitted[0]).toContain('hunkyard skill')
     expect(submitted[0]).toContain('the global rules only')
     expect(submitted[0]).toContain('I will apply your recommendation in the Yard pane')
     expect(toasts).toEqual(['Asked Claude to polish these rules.'])

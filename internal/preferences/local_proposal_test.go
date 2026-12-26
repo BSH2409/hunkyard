@@ -40,7 +40,7 @@ func TestMaintenanceNeverExecutesModelProviders(t *testing.T) {
 }
 
 func TestMaintenanceSkillContainsSafetyAndActionContract(t *testing.T) {
-	data, err := os.ReadFile("../../integrations/preferences/references/local-maintenance.md")
+	data, err := os.ReadFile("../../integrations/shared/references/maintenance.md")
 	if err != nil {
 		t.Fatal(err)
 	}

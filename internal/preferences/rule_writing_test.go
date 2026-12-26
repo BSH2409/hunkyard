@@ -7,16 +7,16 @@ import (
 	"testing"
 )
 
-func TestRuleWritingIsTheCopyThePolishSkillCarries(t *testing.T) {
-	carried, err := os.ReadFile(filepath.Join("..", "..", "integrations", "preferences-polish", "references", "rule-writing.md"))
+func TestRuleWritingIsTheCopyTheSkillCarries(t *testing.T) {
+	carried, err := os.ReadFile(filepath.Join("..", "..", "integrations", "shared", "references", "rule-writing.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if string(carried) != ruleWriting {
-		t.Fatal("integrations/preferences-polish/references/rule-writing.md differs from assets/rule-writing.md; run go generate ./...")
+		t.Fatal("integrations/shared/references/rule-writing.md differs from assets/rule-writing.md; run go generate ./...")
 	}
-	if link := "(references/rule-writing.md)"; !strings.Contains(polishSkill, link) {
-		t.Errorf("the polish skill does not link %s", link)
+	if link := "(rule-writing.md)"; !strings.Contains(polishReference, link) {
+		t.Errorf("polish.md does not link %s", link)
 	}
 }
 
