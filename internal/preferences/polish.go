@@ -56,15 +56,20 @@ func isPolishable(r InventoryRule) bool {
 	return r.IsEditable && r.Status != "superseded"
 }
 
-// A scope with more rules is split evenly, its rules ordered by surface so
-// that rules on one subject share a call.
-func PolishBatches(inventory Inventory, scope PolishScope) []PolishBatch {
+func polishableRules(inventory Inventory, scope PolishScope) []InventoryRule {
 	rules := []InventoryRule{}
 	for _, r := range inventory.Rules {
 		if isPolishable(r) && (scope == PolishScope{} || scope == PolishScope{r.ScopeKind, r.RepoKey}) {
 			rules = append(rules, r)
 		}
 	}
+	return rules
+}
+
+// A scope with more rules is split evenly, its rules ordered by surface so
+// that rules on one subject share a call.
+func PolishBatches(inventory Inventory, scope PolishScope) []PolishBatch {
+	rules := polishableRules(inventory, scope)
 	slices.SortStableFunc(rules, func(a, b InventoryRule) int {
 		return cmp.Or(
 			cmp.Compare(a.RepoKey, b.RepoKey),

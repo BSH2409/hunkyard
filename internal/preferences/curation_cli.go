@@ -48,7 +48,7 @@ func runCurationCLI(args []string, stdout io.Writer) int {
 	if takes("merge", "edit") {
 		parser.BoolVar(&noExample, "no-example", false, "Remove the rule's example")
 	}
-	if takes("rescope", "merge", "create") {
+	if takes("rescope", "merge", "create", "list") {
 		parser.StringVar(&scope, "scope", "", "global or repository")
 		parser.StringVar(&repoKey, "repo-key", "", "Repository identity")
 	}
@@ -65,10 +65,10 @@ func runCurationCLI(args []string, stdout io.Writer) int {
 		return usage()
 	}
 	byHand := command == "create" && len(from) == 0
-	if (command == "rescope" || byHand) && scope == "repository" && repoKey == "" && cwd == "" {
+	if (command == "rescope" || command == "list" || byHand) && scope == "repository" && repoKey == "" && cwd == "" {
 		cwd, _ = os.Getwd()
 	}
-	if cwd != "" && command != "list" {
+	if cwd != "" && (command != "list" || scope == "repository") {
 		var err error
 		if repoKey, err = RepositoryKey(cwd); err != nil || repoKey == "" {
 			return usage()
@@ -84,8 +84,12 @@ func runCurationCLI(args []string, stdout io.Writer) int {
 	}
 	if err == nil {
 		switch {
-		case command == "list" && len(ids) == 0:
+		case command == "list" && len(ids) == 0 && scope == "" && repoKey == "":
 			result, err = s.Inventory(cwd)
+		case command == "list" && len(ids) == 0 && (scope == "global" && repoKey == "" || scope == "repository"):
+			var inventory Inventory
+			inventory, err = s.Inventory("")
+			result = map[string]any{"rules": polishableRules(inventory, PolishScope{scope, repoKey}), "repositories": inventory.Repositories}
 		case command == "accept" && len(ids) == 1:
 			curated, err = s.AcceptRule(ids[0])
 		case command == "pin" && len(ids) == 1:
