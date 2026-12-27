@@ -227,14 +227,6 @@ func appendReply(cj *session.HunkyardJSON, commentID, body, author string, resol
 	return nil
 }
 
-func addCommentToHunkyardJSONScoped(filePath string, startLine, endLine int, body, author, outputDir string, scope session.InheritedScope) error {
-	hunkyardPath, err := review.ResolveReviewPath(outputDir)
-	if err != nil {
-		return err
-	}
-	return addCommentToHunkyardJSONAtPath(filePath, startLine, endLine, body, author, hunkyardPath, scope)
-}
-
 func addCommentToHunkyardJSONAtPath(filePath string, startLine, endLine int, body, author, hunkyardPath string, scope session.InheritedScope) error {
 	if isAbsoluteOrTraversal(filePath) {
 		return fmt.Errorf("path %q must be relative and within the repository", filePath)
@@ -287,18 +279,6 @@ func updateReviewFile(hunkyardPath string, change func(*session.HunkyardJSON) er
 		}
 		return review.SaveHunkyardJSON(hunkyardPath, cj)
 	})
-}
-
-func addReplyToHunkyardJSON(commentID, body, author string, resolve bool, outputDir string, filterPath string) error {
-	hunkyardPath, err := review.ResolveReviewPath(outputDir)
-	if err != nil {
-		return err
-	}
-	return addReplyToHunkyardJSONAtPath(commentID, body, author, resolve, hunkyardPath, filterPath)
-}
-
-func addReplyToHunkyardJSONAtPath(commentID, body, author string, resolve bool, hunkyardPath string, filterPath string) error {
-	return addReplyToHunkyardJSONAtPathWithRedirect(commentID, body, author, resolve, hunkyardPath, filterPath, true)
 }
 
 func addReplyToHunkyardJSONAtPathWithRedirect(commentID, body, author string, resolve bool, hunkyardPath string, filterPath string, allowRedirect bool) error {
@@ -525,18 +505,6 @@ func parseLineSpec(spec string) (start, end int, err error) {
 	return n, n, nil
 }
 
-func bulkAddCommentsToHunkyardJSONScoped(entries []BulkCommentEntry, globalAuthor string, outputDir string, scope session.InheritedScope) error {
-	primaryPath, err := review.ResolveReviewPath(outputDir)
-	if err != nil {
-		return err
-	}
-	return bulkAddCommentsToHunkyardJSONAtPath(entries, globalAuthor, primaryPath, scope)
-}
-
-func bulkAddCommentsToHunkyardJSONAtPath(entries []BulkCommentEntry, globalAuthor, primaryPath string, scope session.InheritedScope) error {
-	return bulkAddCommentsToHunkyardJSONAtPathWithRedirect(entries, globalAuthor, primaryPath, scope, true)
-}
-
 func bulkAddCommentsToHunkyardJSONAtPathWithRedirect(entries []BulkCommentEntry, globalAuthor, primaryPath string, scope session.InheritedScope, allowRedirect bool) error {
 	if len(entries) == 0 {
 		return fmt.Errorf("no comment entries provided")
@@ -644,27 +612,11 @@ func resolveBulkTargetWithRedirect(entries []BulkCommentEntry, primaryPath strin
 	return altPath, altCJ, true, nil
 }
 
-func addReviewCommentToHunkyardJSONScoped(body, author, outputDir string, scope session.InheritedScope) error {
-	hunkyardPath, err := review.ResolveReviewPath(outputDir)
-	if err != nil {
-		return err
-	}
-	return addReviewCommentToHunkyardJSONAtPath(body, author, hunkyardPath, scope)
-}
-
 func addReviewCommentToHunkyardJSONAtPath(body, author, hunkyardPath string, scope session.InheritedScope) error {
 	return updateReviewFile(hunkyardPath, func(cj *session.HunkyardJSON) error {
 		appendReviewCommentScoped(cj, body, author, scope)
 		return nil
 	})
-}
-
-func addFileCommentToHunkyardJSONScoped(filePath, body, author, outputDir string, scope session.InheritedScope) error {
-	hunkyardPath, err := review.ResolveReviewPath(outputDir)
-	if err != nil {
-		return err
-	}
-	return addFileCommentToHunkyardJSONAtPath(filePath, body, author, hunkyardPath, scope)
 }
 
 func addFileCommentToHunkyardJSONAtPath(filePath, body, author, hunkyardPath string, scope session.InheritedScope) error {

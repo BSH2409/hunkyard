@@ -18,7 +18,7 @@ func TestReplyResolveStampsResolvedRound_CLI(t *testing.T) {
 			},
 		},
 	}
-	if err := AppendReply(&cj, "c1", "done", "alice", true, ""); err != nil {
+	if err := appendReply(&cj, "c1", "done", "alice", true, ""); err != nil {
 		t.Fatal(err)
 	}
 	got := cj.Files["a.md"].Comments[0]
@@ -41,7 +41,7 @@ func TestReplyResolveReviewLevel_CLI(t *testing.T) {
 		},
 		Files: map[string]session.HunkyardJSONFile{},
 	}
-	if err := AppendReply(&cj, "r1", "addressed", "alice", true, ""); err != nil {
+	if err := appendReply(&cj, "r1", "addressed", "alice", true, ""); err != nil {
 		t.Fatal(err)
 	}
 	got := cj.ReviewComments[0]
@@ -66,7 +66,7 @@ func TestAppendReply_NonResolvingClearsResolved(t *testing.T) {
 				},
 			},
 		}
-		if err := AppendReply(&cj, "c1", "actually not done", "alice", false, ""); err != nil {
+		if err := appendReply(&cj, "c1", "actually not done", "alice", false, ""); err != nil {
 			t.Fatal(err)
 		}
 		got := cj.Files["a.md"].Comments[0]
@@ -90,7 +90,7 @@ func TestAppendReply_NonResolvingClearsResolved(t *testing.T) {
 			},
 			Files: map[string]session.HunkyardJSONFile{},
 		}
-		if err := AppendReply(&cj, "r1", "actually not done", "alice", false, ""); err != nil {
+		if err := appendReply(&cj, "r1", "actually not done", "alice", false, ""); err != nil {
 			t.Fatal(err)
 		}
 		got := cj.ReviewComments[0]

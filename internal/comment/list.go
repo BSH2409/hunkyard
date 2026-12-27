@@ -30,7 +30,7 @@ func commentScope(c Comment) string {
 	return "line"
 }
 
-func listCommentsFromHunkyardJSON(cj HunkyardJSON, unresolvedOnly bool) []ListedComment {
+func ListCommentsFromHunkyardJSON(cj HunkyardJSON, unresolvedOnly bool) []ListedComment {
 	var out []ListedComment
 
 	for _, c := range cj.ReviewComments {

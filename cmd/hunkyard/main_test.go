@@ -296,7 +296,7 @@ func TestHelperProcess_CommentJSON(t *testing.T) {
 
 func TestRunComment_JSONFlagMixed(t *testing.T) {
 	tmp := t.TempDir()
-	err := comment.AddCommentToHunkyardJSONScoped("main.go", 1, 1, "comment", "TestBot", tmp, session.InheritedScope{})
+	err := comment.RunComment([]string{"--output", tmp, "--author", "TestBot", "main.go:1", "comment"})
 	if err != nil {
 		t.Fatalf("setup comment: %v", err)
 	}

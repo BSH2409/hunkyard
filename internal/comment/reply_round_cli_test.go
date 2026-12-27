@@ -18,7 +18,7 @@ func TestAppendReply_StampsHunkyardJSONReviewRound(t *testing.T) {
 			},
 		},
 	}
-	if err := AppendReply(cj, "c1", "reply", "agent", false, ""); err != nil {
+	if err := appendReply(cj, "c1", "reply", "agent", false, ""); err != nil {
 		t.Fatalf("AppendReply: %v", err)
 	}
 	got := cj.Files["a.go"].Comments[0].Replies[0].ReviewRound
@@ -31,7 +31,7 @@ func TestAppendReply_StampsHunkyardJSONReviewRound(t *testing.T) {
 		ReviewComments: []session.Comment{{ID: "r0", Scope: "review"}},
 		Files:          map[string]session.HunkyardJSONFile{},
 	}
-	if err := AppendReply(cj2, "r0", "ack", "agent", false, ""); err != nil {
+	if err := appendReply(cj2, "r0", "ack", "agent", false, ""); err != nil {
 		t.Fatalf("AppendReply review: %v", err)
 	}
 	if cj2.ReviewComments[0].Replies[0].ReviewRound != 7 {
