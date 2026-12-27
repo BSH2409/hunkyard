@@ -10,8 +10,6 @@ import (
 	"time"
 )
 
-// newTestCache builds an isolated cache wired to a counting fetchFn so the
-// production singleton is untouched between tests.
 func newTestCache(fn func(ChangeID) (*PRInfo, error)) *prMetadataCache {
 	return &prMetadataCache{
 		entries: make(map[string]*prCacheEntry),
@@ -123,7 +121,7 @@ func TestPRMetadataCache_InvalidateRemovesEntry(t *testing.T) {
 
 func TestPRMetadataCache_InvalidateMissingNumberIsNoOp(t *testing.T) {
 	c := newTestCache(func(ChangeID) (*PRInfo, error) { return &PRInfo{}, nil })
-	c.invalidate(numID(99)) // must not panic
+	c.invalidate(numID(99))
 }
 
 func TestPRMetadataCache_FetchErrorNotCached(t *testing.T) {
@@ -312,7 +310,6 @@ func TestPRMetadataCache_EvictsOldestWhenFull(t *testing.T) {
 	}
 	c.mu.Unlock()
 
-	// A cache hit must refresh recency: PR 1 becomes the newest entry.
 	if _, err := c.get(numID(1)); err != nil {
 		t.Fatal(err)
 	}

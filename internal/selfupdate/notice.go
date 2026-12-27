@@ -18,8 +18,6 @@ import (
 
 const updateCheckInterval = 24 * time.Hour
 
-// UpdateCheck is the cached result of the daily check,
-// ~/.hunkyard/update-check.json.
 type UpdateCheck struct {
 	CheckedAt time.Time `json:"checked_at"`
 	Latest    string    `json:"latest"`
@@ -33,7 +31,6 @@ func updateCheckCachePath() string {
 	return filepath.Join(hunkyardHome(), "update-check.json")
 }
 
-// ReadUpdateCheck returns the cached check, if there is one.
 func ReadUpdateCheck() (UpdateCheck, bool) {
 	data, err := os.ReadFile(updateCheckCachePath())
 	if err != nil {
@@ -70,12 +67,8 @@ func saveUpdateCheck(check UpdateCheck) error {
 	return os.Rename(temp.Name(), path)
 }
 
-// IsNoticeCommand reports whether command is one a person runs at a
-// terminal, where the update notice may show.
 func IsNoticeCommand(command string) bool { return slices.Contains(noticeCommands, command) }
 
-// updateChecksOff reports whether the user turned update checks off, with
-// no_update_check in the global config or HUNKYARD_NO_UPDATE_CHECK=1.
 func updateChecksOff(getenv func(string) string, configOff bool) bool {
 	return configOff || getenv("HUNKYARD_NO_UPDATE_CHECK") == "1"
 }
@@ -85,8 +78,6 @@ func configChecksOff() bool {
 	return global.NoUpdateCheck
 }
 
-// AvailableRelease is the newer release the daily check found, or "" when
-// there is none or update checks are off.
 func AvailableRelease(current string) string {
 	if updateChecksOff(os.Getenv, configChecksOff()) {
 		return ""
@@ -106,9 +97,6 @@ func canShowNotice(command string, args []string, getenv func(string) string, is
 		!slices.Contains(args, "--json")
 }
 
-// ShowUpdateNotice prints the cached "newer release" line for command and,
-// at most once a day, starts a detached `hunkyard _update-check` to refresh
-// the cache for the next run. It never waits on the network.
 func ShowUpdateNotice(command string, args []string, stderr io.Writer) {
 	terminal := term.IsTerminal(int(os.Stdout.Fd())) && term.IsTerminal(int(os.Stderr.Fd()))
 	if !IsNoticeCommand(command) || !terminal {
@@ -122,9 +110,8 @@ func ShowUpdateNotice(command string, args []string, stderr io.Writer) {
 	}
 }
 
-// noticeFromCache prints the notice when the cache names a newer release, and
-// reports whether a refresh is due. A due refresh is recorded first, so a
-// check that fails is not retried on every run.
+// A due refresh is recorded first, so a check that fails is not retried on
+// every run.
 func noticeFromCache(now time.Time, stderr io.Writer) bool {
 	cached, ok := ReadUpdateCheck()
 	if ok && IsNewerVersion(cached.Latest, buildinfo.Version) {
@@ -148,8 +135,6 @@ func startBackgroundCheck() {
 	}
 }
 
-// RefreshUpdateCheck is `hunkyard _update-check`: one bounded lookup of the
-// latest release, saved for the next notice.
 func RefreshUpdateCheck() int {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

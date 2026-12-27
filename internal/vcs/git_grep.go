@@ -8,18 +8,14 @@ import (
 	"strconv"
 )
 
-// GrepHit is one line of a tracked file that mentions a searched word.
 type GrepHit struct {
 	Path string
 	Line int
 	Text string
 }
 
-// maxGrepHits bounds one search; callers report the overflow as truncated.
 const maxGrepHits = 500
 
-// GrepTracked finds whole-word, literal mentions of words in tracked text
-// files under dir, skipping excludePath. No match is not an error.
 func GrepTracked(ctx context.Context, dir string, words []string, excludePath string) ([]GrepHit, error) {
 	if len(words) == 0 {
 		return nil, nil

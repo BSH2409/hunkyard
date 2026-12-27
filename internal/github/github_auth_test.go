@@ -2,11 +2,6 @@ package github
 
 import "testing"
 
-// TestIsGHAuthFailure exercises the line-anchored 401 detector. We accept
-// only gh's canonical framings (stderr "gh: HTTP 401:" and the
-// --include status line "HTTP/x 401") and explicitly reject bare
-// "HTTP 401" / "Bad credentials" substrings to avoid false positives
-// from echoed request bodies.
 func TestIsGHAuthFailure(t *testing.T) {
 	tests := []struct {
 		name string

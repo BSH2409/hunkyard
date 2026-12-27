@@ -18,24 +18,18 @@ import (
 	"github.com/BSH2409/hunkyard/internal/diff"
 )
 
-// FileChange represents a single file change detected by git.
 type FileChange struct {
-	Path    string // relative to repo root (new path for renames)
-	OldPath string // previous path when Status is "renamed"
-	Status  string // "added", "modified", "deleted", "renamed", "untracked"
+	Path    string
+	OldPath string
+	Status  string
 }
 
-// DiffHunk represents a single hunk in a unified diff.
 type DiffHunk = diff.DiffHunk
 
-// DiffLine represents a single line within a diff hunk.
 type DiffLine = diff.DiffLine
 
-// stripExternalDiffEnv returns a copy of the current process environment with
-// any external-diff variables removed. Used together with `-c diff.external=`
-// to guarantee diff output is the standard unified format regardless of how
-// the user has configured external diff tools (e.g. difftastic).
-// surfaced cases where `--no-ext-diff` alone wasn't enough.
+// Used together with `-c diff.external=` to guarantee the standard unified
+// format: `--no-ext-diff` alone wasn't enough.
 func stripExternalDiffEnv() []string {
 	env := os.Environ()
 	out := make([]string, 0, len(env))
@@ -48,14 +42,6 @@ func stripExternalDiffEnv() []string {
 	return out
 }
 
-// runGit runs `git args...` in dir with hardened env (GIT_TERMINAL_PROMPT=0
-// so a misconfigured credential helper can't hang the daemon waiting for tty
-// input) and an optional context for cancellation. Returns stdout bytes; on
-// error, the returned error includes captured stderr.
-//
-// This is a partial migration target: most call sites in this file still use
-// exec.Command directly. New code, and any site that benefits from
-// cancellation, should use runGit. Convert opportunistically.
 func runGit(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -81,7 +67,6 @@ func runGit(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	return stdout.Bytes(), nil
 }
 
-// IsGitRepo returns true if the current directory is inside a git repository.
 func IsGitRepo() bool {
 	out, err := runGit(context.Background(), "", "rev-parse", "--is-inside-work-tree")
 	if err != nil {
@@ -90,7 +75,6 @@ func IsGitRepo() bool {
 	return strings.TrimSpace(string(out)) == "true"
 }
 
-// RepoRoot returns the absolute path to the git repository root.
 func RepoRoot() (string, error) {
 	out, err := runGit(context.Background(), "", "rev-parse", "--show-toplevel")
 	if err != nil {
@@ -103,12 +87,9 @@ var (
 	defaultBranchOnce     sync.Once
 	defaultBranchResult   string
 	defaultBranchOverride string
-	defaultBranchMu       sync.RWMutex // protects defaultBranchOverride
+	defaultBranchMu       sync.RWMutex
 )
 
-// DefaultBranch returns the name of the default branch (main or master).
-// The result is cached after the first call since it doesn't change during a session.
-// If defaultBranchOverride is set, it is returned immediately without caching.
 func DefaultBranch() string {
 	defaultBranchMu.RLock()
 	override := defaultBranchOverride
@@ -122,36 +103,29 @@ func DefaultBranch() string {
 	return defaultBranchResult
 }
 
-// setDefaultBranchOverride safely updates the default branch override.
-// SetDefaultBranchOverride sets the default branch for subsequent git operations.
 func SetDefaultBranchOverride(branch string) {
 	defaultBranchMu.Lock()
 	defaultBranchOverride = branch
 	defaultBranchMu.Unlock()
 }
 
-// ResetDefaultBranchOnceForTest clears cached default-branch detection (tests only).
 func ResetDefaultBranchOnceForTest() {
 	defaultBranchOnce = sync.Once{}
 	defaultBranchResult = ""
 }
 
-// getDefaultBranchOverride safely reads the default branch override.
 func getDefaultBranchOverride() string {
 	defaultBranchMu.RLock()
 	defer defaultBranchMu.RUnlock()
 	return defaultBranchOverride
 }
 
-// defaultBaseRef returns the best ref to use as the diff base for the
-// auto-detected default branch. Prefers `origin/<defaultBranch>` when that
-// remote-tracking ref exists locally, otherwise falls back to the bare local
-// branch name. The remote ref is preferred because the local default branch
-// is often stale relative to upstream — leading to misleading diffs that
-// include commits already merged on the remote.
+// The remote ref is preferred because the local default branch is often stale
+// relative to upstream — leading to misleading diffs that include commits
+// already merged on the remote.
 //
-// If the user has set a base-branch override (via config or CLI), this
-// function honors it as-is, since the user has explicitly chosen a ref.
+// A base-branch override is honored as-is, since the user has explicitly
+// chosen a ref.
 func DefaultBaseRef() string {
 	branch := DefaultBranch()
 	if getDefaultBranchOverride() != "" {
@@ -165,7 +139,6 @@ func DefaultBaseRef() string {
 }
 
 func detectDefaultBranch() string {
-	// Try remote HEAD first
 	cmd := exec.Command("git", "symbolic-ref", "refs/remotes/origin/HEAD")
 	out, err := cmd.Output()
 	if err == nil {
@@ -174,19 +147,15 @@ func detectDefaultBranch() string {
 		}
 	}
 
-	// Fallback: check if main exists
 	if err := exec.Command("git", "rev-parse", "--verify", "main").Run(); err == nil {
 		return "main"
 	}
-	// Fallback: check if master exists
 	if err := exec.Command("git", "rev-parse", "--verify", "master").Run(); err == nil {
 		return "master"
 	}
 	return "main"
 }
 
-// RemoteBranches returns the names of all remote branches (without the "origin/" prefix).
-// The result excludes HEAD. If dir is non-empty, git runs in that directory.
 func RemoteBranches(dir string) ([]string, error) {
 	// lstrip, not short: short does an ambiguity check per ref and turns
 	// origin/HEAD into "origin".
@@ -209,7 +178,6 @@ func RemoteBranches(dir string) ([]string, error) {
 	return branches, nil
 }
 
-// CurrentBranch returns the name of the current branch.
 func CurrentBranch() string {
 	cmd := exec.Command("git", "rev-parse", "--abbrev-ref", "HEAD")
 	out, err := cmd.Output()
@@ -219,12 +187,10 @@ func CurrentBranch() string {
 	return strings.TrimSpace(string(out))
 }
 
-// isOnDefaultBranch returns true if HEAD is on the default branch.
 func isOnDefaultBranch() bool {
 	return CurrentBranch() == DefaultBranch()
 }
 
-// MergeBase returns the merge base commit between HEAD and the given base ref.
 // Falls back to origin/<base> when the local ref is missing — common in
 // worktrees off a bare repo where only the remote-tracking ref exists.
 func MergeBase(base string) (string, error) {
@@ -241,9 +207,6 @@ func MergeBase(base string) (string, error) {
 	return "", fmt.Errorf("merge-base failed: %w", err)
 }
 
-// MergeBaseOf returns the merge base of two arbitrary commits, run in dir.
-// Neither side is pinned to HEAD (unlike MergeBase), so it can compute a PR's
-// base as merge-base(base, head).
 func MergeBaseOf(a, b, dir string) (string, error) {
 	out, err := runGit(context.Background(), dir, "merge-base", a, b)
 	if err != nil {
@@ -252,8 +215,6 @@ func MergeBaseOf(a, b, dir string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// fileContentAtRef returns the content of a file at the given git ref.
-// Returns empty string on any error (file doesn't exist at ref, not a git repo, etc.).
 func FileContentAtRef(path, ref, dir string) string {
 	if ref == "" {
 		return ""
@@ -267,9 +228,6 @@ func FileContentAtRef(path, ref, dir string) string {
 	return string(out)
 }
 
-// ChangedFiles returns the list of files changed in the current working state.
-// On the default branch: staged + unstaged + untracked files.
-// On a feature branch: all changes since the merge base with the default branch + untracked.
 func ChangedFiles() ([]FileChange, error) {
 	if isOnDefaultBranch() {
 		return changedFilesOnDefault()
@@ -277,8 +235,6 @@ func ChangedFiles() ([]FileChange, error) {
 	return changedFilesOnFeature()
 }
 
-// ChangedFilesScoped returns changed files for a specific scope.
-// Supported scopes: "branch", "staged", "unstaged". Any other value falls back to ChangedFiles.
 func ChangedFilesScoped(scope, baseRef string) ([]FileChange, error) {
 	switch scope {
 	case "branch":
@@ -292,7 +248,6 @@ func ChangedFilesScoped(scope, baseRef string) ([]FileChange, error) {
 	}
 }
 
-// changedFilesStaged returns only staged (cached) changes.
 func changedFilesStaged() ([]FileChange, error) {
 	out, err := runGit(context.Background(), "", "diff", "--cached", "--name-status", "-z")
 	if err != nil {
@@ -301,7 +256,6 @@ func changedFilesStaged() ([]FileChange, error) {
 	return parseNameStatusZ(out), nil
 }
 
-// changedFilesUnstaged returns unstaged modifications plus untracked files.
 func changedFilesUnstaged() ([]FileChange, error) {
 	untracked, err := workingTreeListing("", nil)
 	if err != nil {
@@ -318,8 +272,6 @@ func changedFilesUnstaged() ([]FileChange, error) {
 	return dedup(changes), nil
 }
 
-// changedFilesBranch returns files changed between baseRef and HEAD.
-// Returns nil if baseRef is empty.
 func changedFilesBranch(baseRef string) ([]FileChange, error) {
 	if baseRef == "" {
 		return nil, nil
@@ -331,10 +283,6 @@ func changedFilesBranch(baseRef string) ([]FileChange, error) {
 	return parseNameStatusZ(out), nil
 }
 
-// FileDiffScoped returns parsed diff hunks for a file using a scope-appropriate git diff command.
-// Supported scopes: "branch", "staged", "unstaged". Any other value delegates to fileDiffUnified.
-// The dir parameter sets the working directory for git commands (use repo root for correct path resolution).
-// When ignoreWhitespace is true, whitespace-only changes collapse to context ("-w").
 func FileDiffScoped(path, scope, baseRef, dir string, ignoreWhitespace bool) ([]DiffHunk, error) {
 	base := diffBaseArgs(ignoreWhitespace)
 	var cmd *exec.Cmd
@@ -361,7 +309,6 @@ func FileDiffScoped(path, scope, baseRef, dir string, ignoreWhitespace bool) ([]
 
 	out, err := cmd.Output()
 	if err != nil {
-		// Exit code 1 means diff found changes (normal), check for actual errors
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) && exitErr.ExitCode() == 1 {
 			// git diff exits 1 when there are differences
@@ -372,7 +319,6 @@ func FileDiffScoped(path, scope, baseRef, dir string, ignoreWhitespace bool) ([]
 	return ParseUnifiedDiff(string(out)), nil
 }
 
-// CommitInfo represents a single commit in a log.
 type CommitInfo struct {
 	SHA      string `json:"sha"`
 	ShortSHA string `json:"short_sha"`
@@ -382,11 +328,6 @@ type CommitInfo struct {
 	Virtual  bool   `json:"virtual,omitempty"`
 }
 
-// CommitLog returns the commits between baseRef and headRef, newest first.
-// Returns nil if baseRef is empty. When headRef is empty, git's HEAD ref is used
-// (working-tree behavior). Pass an explicit SHA to scope the upper bound — e.g.
-// in range mode where HEAD may point past the focus.
-// The dir parameter sets the working directory for the git command.
 func CommitLog(baseRef, headRef, dir string) ([]CommitInfo, error) {
 	if baseRef == "" {
 		return nil, nil
@@ -423,19 +364,14 @@ func CommitLog(baseRef, headRef, dir string) ([]CommitInfo, error) {
 	return commits, nil
 }
 
-// hexSHARe matches a safe git ref token: a hex string 4–40 chars long.
 // Restricting to hex rejects option-injection (a token starting with "-")
 // since base+".."+head is passed to git as a single argument.
 var hexSHARe = regexp.MustCompile(`^[0-9a-fA-F]{4,40}$`)
 
-// isHexSHA reports whether s is a safe ref token (hex SHA, 4–40 chars).
 func isHexSHA(s string) bool {
 	return hexSHARe.MatchString(s)
 }
 
-// ValidCommitParam reports whether a commit selection from a request is a hex
-// SHA or a "<sha>..<sha>" range: never a ref name, and never anything git
-// could parse as an option.
 func ValidCommitParam(commit string) bool {
 	if _, _, ok := SplitCommitRange(commit); ok {
 		return true
@@ -443,9 +379,6 @@ func ValidCommitParam(commit string) bool {
 	return isHexSHA(commit)
 }
 
-// splitCommitRange parses a commit query param of the form "<baseSHA>..<headSHA>".
-// Returns ok=false for a single-SHA (no "..") param, which keeps single-commit
-// behavior. Both parts must be valid commit-ish tokens; otherwise ok=false.
 func SplitCommitRange(commit string) (base, head string, ok bool) {
 	i := strings.Index(commit, "..")
 	if i < 0 {
@@ -458,15 +391,12 @@ func SplitCommitRange(commit string) (base, head string, ok bool) {
 	return base, head, true
 }
 
-// commitFileListArgs lists a commit's files the way FileDiffForCommit diffs
-// them: a root commit against the empty tree, a merge against its first
-// parent.
+// Lists a commit's files the way FileDiffForCommit diffs them: a root
+// commit against the empty tree, a merge against its first parent.
 func commitFileListArgs(sha string) []string {
 	return []string{"--no-commit-id", "-r", "--root", "--diff-merges=first-parent", "--name-status", "-z", sha}
 }
 
-// ChangedFilesForCommit returns the files changed in a single commit.
-// The dir parameter sets the working directory for the git command.
 func ChangedFilesForCommit(sha, dir string) ([]FileChange, error) {
 	cmd := exec.Command("git", append([]string{"diff-tree"}, commitFileListArgs(sha)...)...)
 	if dir != "" {
@@ -479,10 +409,6 @@ func ChangedFilesForCommit(sha, dir string) ([]FileChange, error) {
 	return parseNameStatusZ(out), nil
 }
 
-// FileDiffForCommit returns parsed diff hunks for a file in a single commit.
-// The dir parameter sets the working directory for the git command.
-// For the initial (root) commit, sha^ is undefined so we diff against the empty tree.
-// When ignoreWhitespace is true, whitespace-only changes collapse to context ("-w").
 func FileDiffForCommit(path, sha, dir string, ignoreWhitespace bool) ([]DiffHunk, error) {
 	cmd := exec.Command("git", append(diffBaseArgs(ignoreWhitespace), sha+"^.."+sha, "--", path)...)
 	cmd.Env = stripExternalDiffEnv()
@@ -528,7 +454,6 @@ func workingTreeChangesAgainstHEAD(dir string) ([]FileChange, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Staged + unstaged changes vs HEAD
 	cmd := exec.Command("git", "diff", "HEAD", "--name-status", "-z")
 	if dir != "" {
 		cmd.Dir = dir
@@ -553,25 +478,21 @@ func workingTreeChangesAgainstHEAD(dir string) ([]FileChange, error) {
 func changedFilesOnFeature() ([]FileChange, error) {
 	mergeBase, err := MergeBase(DefaultBaseRef())
 	if err != nil {
-		// Fallback to HEAD diff if merge-base fails
 		return changedFilesOnDefault()
 	}
 
 	return changedFilesFromBase(mergeBase)
 }
 
-// changedFilesFromBase returns files changed between a base ref and the working tree, plus untracked files.
 func changedFilesFromBase(baseRef string) ([]FileChange, error) {
 	return changedFilesFromBaseInDir(baseRef, "")
 }
 
-// changedFilesFromBaseInDir is like changedFilesFromBase but runs git from the specified directory.
 func changedFilesFromBaseInDir(baseRef, dir string) ([]FileChange, error) {
 	untracked, err := workingTreeListing(dir, nil)
 	if err != nil {
 		return nil, err
 	}
-	// All changes from base ref to working tree
 	cmd := exec.Command("git", "diff", baseRef, "--name-status", "-z")
 	if dir != "" {
 		cmd.Dir = dir
@@ -592,10 +513,6 @@ type gitStatusSnapshot struct {
 	needsUntrackedScan bool
 }
 
-// initialGitChangesAndScopes uses one status snapshot for staged, unstaged,
-// and untracked state. A tree-only diff supplies committed branch changes.
-// When status cannot produce a snapshot, ok=false tells the caller to fall
-// back to collecting each change scope separately.
 func initialGitChangesAndScopes(baseRef, dir string) ([]FileChange, []string, bool, error) {
 	if err := CheckWorkingTreeFilters(dir); err != nil {
 		return nil, nil, true, err
@@ -751,7 +668,6 @@ func mergeGitChangeLayers(baseRef, dir string, layers ...[]FileChange) ([]FileCh
 	return merged, nil
 }
 
-// HeadSHAInDir returns the full SHA of HEAD in dir.
 func HeadSHAInDir(dir string) (string, error) {
 	out, err := RunGitInDir(dir, "rev-parse", "HEAD")
 	if err != nil {
@@ -760,8 +676,6 @@ func HeadSHAInDir(dir string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
-// RunGitInDir runs `git <args...>` in dir and returns the stdout. Mirrors the
-// existing inline exec.Command pattern used elsewhere in git.go.
 func RunGitInDir(dir string, args ...string) (string, error) {
 	cmd := exec.Command("git", args...)
 	if dir != "" {
@@ -771,10 +685,6 @@ func RunGitInDir(dir string, args ...string) (string, error) {
 	return string(out), err
 }
 
-// ResolveDefaultBranchSHA returns the tip SHA of the repo's default branch,
-// preferring the remote (origin) and falling back to local. Returns
-// ("", err) on failure — callers treat that as "full-stack unavailable"
-// rather than fatal.
 func ResolveDefaultBranchSHA(vcs VCS, repoRoot, defaultBranch string) (string, error) {
 	if vcs == nil || defaultBranch == "" {
 		return "", fmt.Errorf("default branch unknown")
@@ -788,10 +698,8 @@ func ResolveDefaultBranchSHA(vcs VCS, repoRoot, defaultBranch string) (string, e
 	return "", fmt.Errorf("could not resolve %s tip", defaultBranch)
 }
 
-// ResolveCommitOID resolves ref (branch name, tag, abbreviated SHA, or full
-// OID) to a full commit object id. Used to canonicalize Focus.BaseSHA/HeadSHA
-// so comment focus_keys stay stable when stack navigation switches between
-// symbolic refs and resolved OIDs.
+// Used to canonicalize Focus.BaseSHA/HeadSHA so comment focus_keys stay stable
+// when stack navigation switches between symbolic refs and resolved OIDs.
 func ResolveCommitOID(v VCS, ref, dir string) (string, error) {
 	if v == nil {
 		return "", fmt.Errorf("nil VCS")
@@ -810,8 +718,6 @@ func ResolveCommitOID(v VCS, ref, dir string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
-// walkAncestors enumerates HEAD-first the recent ancestor SHAs that are
-// candidates for stack stops. Capped at maxDepth.
 func WalkAncestors(vcs VCS, repoRoot string, maxDepth int) ([]string, error) {
 	if vcs == nil {
 		return nil, nil
@@ -823,8 +729,6 @@ func WalkAncestors(vcs VCS, repoRoot string, maxDepth int) ([]string, error) {
 	return splitNonEmpty(out), nil
 }
 
-// localBranchTips returns SHAs that have a useful local label, mapped to that
-// label: the refs/heads/ entries.
 func LocalBranchTips(vcs VCS, repoRoot string) (map[string]string, error) {
 	if vcs == nil {
 		return nil, nil
@@ -838,8 +742,6 @@ func LocalBranchTips(vcs VCS, repoRoot string) (map[string]string, error) {
 	return result, nil
 }
 
-// addLabelLines records each "<sha> <label>" line of output in result,
-// replacing any earlier label for the same SHA.
 func addLabelLines(result map[string]string, output string) {
 	for _, line := range splitNonEmpty(output) {
 		parts := strings.SplitN(line, " ", 2)
@@ -850,15 +752,11 @@ func addLabelLines(result map[string]string, output string) {
 	}
 }
 
-// BranchEntry is one row in the picker's "Remote branches" section.
 type BranchEntry struct {
 	Name    string `json:"name"`
 	HeadSHA string `json:"head_sha"`
 }
 
-// RemoteBranchTips returns up to 20 remote branches sorted by recency,
-// excluding the default branch and any HEAD pointers. Caller subtracts SHAs
-// already covered by other picker sections.
 func RemoteBranchTips(vcs VCS, repoRoot, defaultBranch string) ([]BranchEntry, error) {
 	if vcs == nil {
 		return nil, nil
@@ -891,10 +789,6 @@ func RemoteBranchTips(vcs VCS, repoRoot, defaultBranch string) ([]BranchEntry, e
 	return entries, nil
 }
 
-// ChangedFilesBetweenSHAs returns the files changed in the range baseSHA..headSHA.
-// Renames are reported with status "renamed", OldPath set to the previous path,
-// and Path set to the new path.
-// Untracked working-tree files are NOT included — this is a pure git-history range.
 func ChangedFilesBetweenSHAs(baseSHA, headSHA, dir string) ([]FileChange, error) {
 	cmd := exec.Command("git", "diff", "--name-status", "-z", "-M", baseSHA+".."+headSHA)
 	if dir != "" {
@@ -907,11 +801,6 @@ func ChangedFilesBetweenSHAs(baseSHA, headSHA, dir string) ([]FileChange, error)
 	return parseNameStatusZ(out), nil
 }
 
-// FileDiffBetweenSHAs returns parsed diff hunks for path in the range
-// baseSHA..headSHA. Pass oldPath when status is "renamed" so git pairs the
-// rename instead of treating the new path as a full-file add.
-// Returns nil hunks when there is no diff.
-// When ignoreWhitespace is true, whitespace-only changes collapse to context ("-w").
 func FileDiffBetweenSHAs(path, oldPath, baseSHA, headSHA, dir string, ignoreWhitespace bool) ([]DiffHunk, error) {
 	pathArgs := diffPathArgs(oldPath, path)
 	cmd := exec.Command("git", append(renameDiffArgs(oldPath, ignoreWhitespace), append([]string{baseSHA + ".." + headSHA, "--"}, pathArgs...)...)...)
@@ -921,7 +810,6 @@ func FileDiffBetweenSHAs(path, oldPath, baseSHA, headSHA, dir string, ignoreWhit
 	}
 	out, err := cmd.Output()
 	if err != nil {
-		// git diff exits 1 when there are differences — that's normal.
 		var exitErr *exec.ExitError
 		if !errors.As(err, &exitErr) || exitErr.ExitCode() != 1 {
 			return nil, fmt.Errorf("git diff: %w", err)
@@ -930,9 +818,6 @@ func FileDiffBetweenSHAs(path, oldPath, baseSHA, headSHA, dir string, ignoreWhit
 	return ParseUnifiedDiff(string(out)), nil
 }
 
-// ReadFileAtSHA returns the bytes of path at the given SHA.
-// Returns (nil, nil) when the file does not exist at that SHA (deleted/added cases).
-// Errors are reserved for "git command failed" (e.g. SHA not present locally).
 func ReadFileAtSHA(sha, path, dir string) ([]byte, error) {
 	cmd := exec.Command("git", "show", sha+":"+path)
 	if dir != "" {
@@ -971,8 +856,6 @@ func ReadFileAtSHA(sha, path, dir string) ([]byte, error) {
 	return out, nil
 }
 
-// HasObject reports whether sha is reachable as a commit object in the local store.
-// Cheap (no walk).
 func HasObject(sha, dir string) bool {
 	cmd := exec.Command("git", "cat-file", "-e", sha+"^{commit}")
 	if dir != "" {
@@ -1006,8 +889,6 @@ func excludeUntrackedDirectories(dir string, changes []FileChange) []FileChange 
 	})
 }
 
-// ListRepoFiles returns all tracked files plus untracked non-ignored files.
-// Paths are relative to the repo root. dir should be the repo root.
 func ListRepoFiles(dir string, paths ...string) ([]string, error) {
 	args := []string{"ls-files", "-z", "--cached", "--others", "--exclude-standard"}
 	if len(paths) > 0 {
@@ -1029,8 +910,6 @@ func ListRepoFiles(dir string, paths ...string) ([]string, error) {
 	return files, nil
 }
 
-// SkipDirs is the shared set of directory names to skip during recursive walks.
-// Used by both WalkFiles (git.go) and walkDirectory (session.go) to stay in sync.
 var SkipDirs = map[string]bool{
 	"node_modules": true,
 	"vendor":       true,
@@ -1042,9 +921,6 @@ var SkipDirs = map[string]bool{
 	"deps":         true,
 }
 
-// WalkFiles returns all files under root, skipping hidden directories,
-// node_modules, and other common non-project directories.
-// Paths are relative to root.
 func WalkFiles(root string) ([]string, error) {
 	var files []string
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
@@ -1083,7 +959,6 @@ func parseNameStatus(output string) []FileChange {
 		}
 		status := parts[0]
 		path := parts[1]
-		// For renames (R100\told\tnew), keep both paths
 		if strings.HasPrefix(status, "R") && len(parts) >= 3 {
 			changes = append(changes, FileChange{
 				Path:    parts[2],
@@ -1092,7 +967,6 @@ func parseNameStatus(output string) []FileChange {
 			})
 			continue
 		}
-		// A copy (C097\tsource\tcopy) is a new file at the second path.
 		if strings.HasPrefix(status, "C") && len(parts) >= 3 {
 			changes = append(changes, FileChange{Path: parts[2], Status: "added"})
 			continue
@@ -1111,14 +985,8 @@ func parseNameStatus(output string) []FileChange {
 	return changes
 }
 
-// fileStatusInRepo returns the git status of a single file relative to baseRef
-// by running `git diff --name-status <baseRef> -- <path>` from the repo root.
-// This mirrors the same diff approach that ChangedFiles uses (merge-base diff),
-// so files committed on a branch are correctly reported as added/modified.
-// Falls back to checking whether the file is tracked when baseRef is empty.
 func fileStatusInRepo(path, repoRoot, baseRef string) string {
 	if baseRef == "" {
-		// No base ref — check if the file is tracked at all.
 		cmd := exec.Command("git", "ls-files", "--error-unmatch", "--", path)
 		cmd.Dir = repoRoot
 		if err := cmd.Run(); err != nil {
@@ -1134,8 +1002,6 @@ func fileStatusInRepo(path, repoRoot, baseRef string) string {
 	}
 	line := strings.TrimSpace(string(out))
 	if line == "" {
-		// File exists but is unchanged relative to baseRef.
-		// Check if it's tracked; if not, it's untracked.
 		chk := exec.Command("git", "ls-files", "--error-unmatch", "--", path)
 		chk.Dir = repoRoot
 		if err := chk.Run(); err != nil {
@@ -1150,7 +1016,6 @@ func fileStatusInRepo(path, repoRoot, baseRef string) string {
 	return "modified"
 }
 
-// dedup removes duplicate paths, keeping the first occurrence.
 func dedup(changes []FileChange) []FileChange {
 	seen := map[string]bool{}
 	var result []FileChange
@@ -1163,8 +1028,6 @@ func dedup(changes []FileChange) []FileChange {
 	return result
 }
 
-// diffBaseArgs returns the leading git diff arguments. When ignoreWhitespace
-// is true, "-w" is inserted right after "--no-ext-diff" (GitHub's ?w=1 parity).
 func diffBaseArgs(ignoreWhitespace bool) []string {
 	args := []string{"--literal-pathspecs", "-c", "diff.external=", "diff", "--no-color", "--no-ext-diff", "--no-textconv"}
 	if ignoreWhitespace {
@@ -1173,8 +1036,8 @@ func diffBaseArgs(ignoreWhitespace bool) []string {
 	return args
 }
 
-// renameDiffArgs is diffBaseArgs plus -M for a renamed file, so a user's
-// diff.renames=false cannot turn the pair into a whole-file add and delete.
+// -M for a renamed file, so a user's diff.renames=false cannot turn the pair
+// into a whole-file add and delete.
 func renameDiffArgs(oldPath string, ignoreWhitespace bool) []string {
 	args := diffBaseArgs(ignoreWhitespace)
 	if oldPath != "" {
@@ -1183,8 +1046,6 @@ func renameDiffArgs(oldPath string, ignoreWhitespace bool) []string {
 	return args
 }
 
-// diffPathArgs returns git diff path arguments for a file, pairing old+new
-// paths for renames so git reports rename-only diffs instead of full adds.
 func diffPathArgs(oldPath, path string) []string {
 	if oldPath != "" {
 		return []string{oldPath, path}
@@ -1192,17 +1053,10 @@ func diffPathArgs(oldPath, path string) []string {
 	return []string{path}
 }
 
-// fileDiffUnified returns the parsed diff hunks for a file against a base ref.
-// If baseRef is empty, diffs against HEAD. The dir parameter sets the working directory.
-// When ignoreWhitespace is true, whitespace-only changes collapse to context ("-w").
-// For renames, use diffHunksForFile which passes old+new paths via fileDiffUnifiedCtx.
 func fileDiffUnified(path, baseRef, dir string, ignoreWhitespace bool) ([]DiffHunk, error) {
 	return FileDiffUnifiedCtx(context.Background(), path, "", baseRef, dir, ignoreWhitespace)
 }
 
-// fileDiffUnifiedCtx is like fileDiffUnified but accepts a context for timeout control.
-// When ignoreWhitespace is true, whitespace-only changes collapse to context ("-w").
-// FileDiffUnifiedCtx runs git diff with context cancellation support.
 func FileDiffUnifiedCtx(ctx context.Context, path, oldPath, baseRef, dir string, ignoreWhitespace bool) ([]DiffHunk, error) {
 	if err := CheckWorkingTreeFilters(dir, diffPathArgs(oldPath, path)...); err != nil {
 		return nil, err
@@ -1230,11 +1084,8 @@ func FileDiffUnifiedCtx(ctx context.Context, path, oldPath, baseRef, dir string,
 	return ParseUnifiedDiff(string(out)), nil
 }
 
-// FileDiffUnifiedNewFile returns parsed diff hunks showing the entire file as added.
-// Used for untracked files that don't have a git diff.
 func FileDiffUnifiedNewFile(content string) []DiffHunk {
 	lines := strings.Split(content, "\n")
-	// Remove trailing empty line from split
 	if len(lines) > 0 && lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]
 	}
@@ -1259,15 +1110,12 @@ func FileDiffUnifiedNewFile(content string) []DiffHunk {
 	return []DiffHunk{hunk}
 }
 
-// NumstatEntry holds per-file addition/deletion counts from git diff --numstat.
 type NumstatEntry struct {
 	Additions int
 	Deletions int
-	Binary    bool // numstat reports "-" for both counts
+	Binary    bool
 }
 
-// DiffNumstatDir runs git diff --numstat against the given base ref and returns per-file stats.
-// If dir is non-empty, git runs in that directory.
 func DiffNumstatDir(baseRef, dir string) (map[string]NumstatEntry, error) {
 	if err := CheckWorkingTreeFilters(dir); err != nil {
 		return nil, err
@@ -1275,8 +1123,6 @@ func DiffNumstatDir(baseRef, dir string) (map[string]NumstatEntry, error) {
 	return runDiffNumstat(dir, baseRef)
 }
 
-// DiffNumstatBetweenSHAs runs git diff --numstat baseSHA headSHA and returns
-// per-file stats for that fixed range (not vs the working tree).
 func DiffNumstatBetweenSHAs(baseSHA, headSHA, dir string) (map[string]NumstatEntry, error) {
 	if baseSHA == "" || headSHA == "" {
 		return nil, fmt.Errorf("diff numstat between SHAs requires both base and head")
@@ -1307,9 +1153,6 @@ func runDiffNumstat(dir string, refs ...string) (map[string]NumstatEntry, error)
 
 var hunkHeaderRe = regexp.MustCompile(`^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$`)
 
-// ParseUnifiedDiff parses a unified diff string into hunks.
-// hunkFromHeader parses an "@@ -a,b +c,d @@" line into an empty hunk, or
-// returns nil for any other line. A missing count means one line.
 func hunkFromHeader(line string) *DiffHunk {
 	m := hunkHeaderRe.FindStringSubmatch(line)
 	if m == nil {
@@ -1385,9 +1228,8 @@ func ParseUnifiedDiff(diff string) []DiffHunk {
 			oldLine++
 			newLine++
 		case line == "" && oldLine < current.OldStart+current.OldCount:
-			// Bare empty line within expected hunk bounds — treat as blank context line.
-			// Git outputs these when diff.suppressBlankEmpty is set, stripping the
-			// leading space from blank context lines. We check bounds to avoid treating
+			// Git outputs bare empty lines when diff.suppressBlankEmpty is set, stripping
+			// the leading space from blank context lines. We check bounds to avoid treating
 			// the trailing empty string from strings.Split as a spurious context line.
 			current.Lines = append(current.Lines, DiffLine{
 				Type:    "context",
@@ -1411,8 +1253,6 @@ func ParseUnifiedDiff(diff string) []DiffHunk {
 	return hunks
 }
 
-// WorkingTreeFingerprint returns a string representing the current working tree state.
-// Compare consecutive calls to detect changes.
 func WorkingTreeFingerprint() string {
 	root, err := RepoRoot()
 	if err != nil {
@@ -1425,9 +1265,8 @@ func WorkingTreeFingerprint() string {
 	return fingerprintWithStats(root, out)
 }
 
-// fingerprintWithStats adds each listed file's size and modification time
-// to `git status --porcelain -z` output. Status alone stays "M file" while an
-// already-modified file keeps changing; the stats make those edits visible.
+// Status alone stays "M file" while an already-modified file keeps changing;
+// the stats make those edits visible.
 func fingerprintWithStats(root string, status []byte) string {
 	var b strings.Builder
 	b.Write(status)
@@ -1448,8 +1287,6 @@ func fingerprintWithStats(root string, status []byte) string {
 	return b.String()
 }
 
-// splitNonEmpty splits output by newline and returns the non-empty lines,
-// trimming a trailing carriage return from each.
 func splitNonEmpty(output string) []string {
 	trimmed := strings.TrimSpace(output)
 	if trimmed == "" {

@@ -2,7 +2,6 @@ package vcs
 
 import "strings"
 
-// TopicChainSHAs returns commit SHAs on the current topic branch, excluding the default branch tip.
 func TopicChainSHAs(v VCS, repoRoot string) map[string]bool {
 	out := make(map[string]bool)
 	if v == nil || v.Name() != "git" {
@@ -26,7 +25,6 @@ func TopicChainSHAs(v VCS, repoRoot string) map[string]bool {
 	return out
 }
 
-// CommitSubjectFor returns a short commit subject for sha using the given VCS backend.
 func CommitSubjectFor(v VCS, repoRoot, sha string) string {
 	if v == nil || v.Name() != "git" {
 		return ""

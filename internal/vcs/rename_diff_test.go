@@ -2,8 +2,6 @@ package vcs
 
 import "testing"
 
-// With diff.renames=false in the user's config, a rename between two SHAs
-// still diffs as a rename, not as a whole-file add plus delete.
 func TestFileDiffBetweenSHAsPairsARenameDespiteUserConfig(t *testing.T) {
 	dir := InitTestRepo(t)
 	GitRun(t, dir, "config", "diff.renames", "false")

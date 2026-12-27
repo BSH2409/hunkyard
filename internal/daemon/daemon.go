@@ -55,41 +55,28 @@ func AppendCommonDaemonFlags(args []string, f CommonDaemonFlags) []string {
 	return args
 }
 
-// aliveClient is used by isDaemonAlive which is called in a loop by
-// listSessionsForCWD — a short timeout keeps listing responsive.
+// isDaemonAlive is called in a loop by listSessionsForCWD — a short timeout
+// keeps listing responsive.
 var aliveClient = &http.Client{Timeout: time.Second}
 
-// browserClient is used by DaemonHasBrowser which is called once per
-// daemon lifecycle and can tolerate a longer timeout.
 var browserClient = &http.Client{Timeout: 2 * time.Second}
 
-// shutdownClient is used by RequestShutdown; the endpoint answers before it
-// does any work, so a short timeout is enough.
 var shutdownClient = &http.Client{Timeout: time.Second}
 
-// stopWait bounds how long a stopping daemon may take to exit before it is
-// killed. It is longer than the daemon's own 2 s HTTP drain, so a daemon with
-// no agent run in flight still reaches its final write. Tests may shorten it.
+// Longer than the daemon's own 2 s HTTP drain, so a daemon with no agent run in
+// flight still reaches its final write.
 var stopWait = 3 * time.Second
 
-// terminateProc is the function StopDaemon uses to request graceful
-// termination. Tests may override it to simulate signal failures.
 var terminateProc = terminateProcess
 
-// killProcess force-kills a process that outlived the graceful-termination poll.
 func killProcess(proc *os.Process) error { return proc.Kill() }
 
-// killProc is the function StopDaemon and WaitOrKill use to force-kill a
-// process that outlives the graceful-termination poll. Tests may override it.
 var killProc = killProcess
 
-// procExists is the function StopDaemon and WaitOrKill use to poll for
-// process exit. Tests may override it to avoid killing real processes.
 var procExists = processExists
 
 const daemonFailureRetention = 10 * time.Minute
 
-// SessionEntry tracks a running daemon process in ~/.hunkyard/sessions/.
 type SessionEntry struct {
 	PID        int      `json:"pid"`
 	Port       int      `json:"port"`
@@ -102,14 +89,10 @@ type SessionEntry struct {
 	StartedAt  string   `json:"started_at"`
 }
 
-// BaseURL returns the user-facing HTTP base URL (browser, stderr).
 func (e SessionEntry) BaseURL() string {
 	return AdvertisedURL(e.PublicURL, e.Host, e.Port, "")
 }
 
-// AdvertisedURL builds the URL shown to users and opened in the browser.
-// When publicURL is set it is used as-is (optional path prefix included);
-// otherwise the listen host and port are used.
 func AdvertisedURL(publicURL, listenHost string, port int, path string) string {
 	if publicURL != "" {
 		base := strings.TrimSuffix(publicURL, "/")
@@ -121,7 +104,6 @@ func AdvertisedURL(publicURL, listenHost string, port int, path string) string {
 		}
 		return base + path
 	}
-	// JoinHostPort brackets an IPv6 host, which a URL requires.
 	base := "http://" + net.JoinHostPort(HostForDisplay(listenHost), strconv.Itoa(port))
 	if path == "" {
 		return base
@@ -132,7 +114,7 @@ func AdvertisedURL(publicURL, listenHost string, port int, path string) string {
 	return base + path
 }
 
-// ConnURL uses loopback for wildcard listeners so owner requests remain local.
+// Uses loopback for wildcard listeners so owner requests remain local.
 func (e SessionEntry) ConnURL() string {
 	host := e.Host
 	switch host {
@@ -144,7 +126,6 @@ func (e SessionEntry) ConnURL() string {
 	return "http://" + net.JoinHostPort(host, strconv.Itoa(e.Port))
 }
 
-// HostForDisplay maps a listen host to a user-facing hostname.
 func HostForDisplay(host string) string {
 	if host == "" || host == "127.0.0.1" || host == "0.0.0.0" || host == "::" {
 		return "localhost"
@@ -152,8 +133,7 @@ func HostForDisplay(host string) string {
 	return host
 }
 
-// ResolvedCWD returns the current working directory with symlinks resolved.
-// This prevents macOS /var → /private/var mismatches in session keys.
+// Resolving symlinks prevents macOS /var → /private/var mismatches in session keys.
 func ResolvedCWD() (string, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -166,10 +146,8 @@ func ResolvedCWD() (string, error) {
 	return resolved, nil
 }
 
-// sessionKey returns a deterministic hash used as the session filename.
-// Git mode (no args): sha256(cwd + "\0" + branch)[:12] — branch-scoped because diffs depend on it.
-// File mode (args present): sha256(cwd + "\0" + arg1 + "\0" + arg2 + ...)[:12] — branch-independent
-// because file reviews are not tied to a specific branch.
+// Git mode is branch-scoped because diffs depend on it; file mode is
+// branch-independent because file reviews are not tied to a specific branch.
 func SessionKey(cwd string, branch string, args []string) string {
 	sorted := make([]string, len(args))
 	copy(sorted, args)
@@ -178,7 +156,6 @@ func SessionKey(cwd string, branch string, args []string) string {
 	h.Write([]byte(cwd))
 	h.Write([]byte{0})
 	if len(sorted) == 0 {
-		// Git mode: include branch so different branches get separate sessions.
 		h.Write([]byte(branch))
 	}
 	for _, a := range sorted {
@@ -188,7 +165,6 @@ func SessionKey(cwd string, branch string, args []string) string {
 	return OwnerScopedKey(hex.EncodeToString(h.Sum(nil))[:12])
 }
 
-// OwnerScopedKey keeps separate host sessions from sharing a review consumer.
 func OwnerScopedKey(key string) string {
 	if !localonly.Enabled() {
 		return key
@@ -201,8 +177,6 @@ func OwnerScopedKey(key string) string {
 	return hex.EncodeToString(hash[:])[:12]
 }
 
-// LiveSessionKey returns the session/review key for a live-mode session.
-// Formula: sha256(cwd + "\0live\0" + origin)[:12].
 // The "\0live\0" separator ensures live reviews never collide with code
 // reviews in the same cwd (code reviews use "\0" + branch or "\0" + args).
 func LiveSessionKey(cwd, origin string) string {
@@ -213,7 +187,6 @@ func LiveSessionKey(cwd, origin string) string {
 	return OwnerScopedKey(hex.EncodeToString(h.Sum(nil))[:12])
 }
 
-// ValidSessionKey reports whether key looks like a hunkyard session ID (12 lowercase hex chars).
 func ValidSessionKey(key string) bool {
 	if len(key) != 12 {
 		return false
@@ -227,12 +200,10 @@ func ValidSessionKey(key string) bool {
 	return true
 }
 
-// InvalidSessionIDError returns the shared error for a malformed --session value.
 func InvalidSessionIDError(id string) error {
 	return fmt.Errorf("invalid session ID %q (expected 12-character hex)", id)
 }
 
-// sessionsDir returns the path to ~/.hunkyard/sessions/.
 func sessionsDir() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -241,7 +212,6 @@ func sessionsDir() (string, error) {
 	return filepath.Join(home, ".hunkyard", "sessions"), nil
 }
 
-// sessionFilePath returns the full path for a session file.
 func sessionFilePath(key string) (string, error) {
 	dir, err := sessionsDir()
 	if err != nil {
@@ -250,7 +220,6 @@ func sessionFilePath(key string) (string, error) {
 	return filepath.Join(dir, key+".json"), nil
 }
 
-// reviewsDir returns the path to ~/.hunkyard/reviews/.
 func ReviewsDir() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -259,9 +228,6 @@ func ReviewsDir() (string, error) {
 	return filepath.Join(home, ".hunkyard", "reviews"), nil
 }
 
-// ReviewDir returns the v4 review identity path: a folder named <key>
-// (no extension) under ~/.hunkyard/reviews/. The actual JSON files live inside as
-// <key>/review.json and <key>/snapshots.json — see reviewPathsFor.
 func ReviewDir(key string) (string, error) {
 	dir, err := ReviewsDir()
 	if err != nil {
@@ -270,7 +236,6 @@ func ReviewDir(key string) (string, error) {
 	return filepath.Join(dir, key), nil
 }
 
-// WriteSessionFile writes a session entry to ~/.hunkyard/sessions/<key>.json.
 func WriteSessionFile(key string, entry SessionEntry) error {
 	path, err := sessionFilePath(key)
 	if err != nil {
@@ -283,7 +248,6 @@ func WriteSessionFile(key string, entry SessionEntry) error {
 	return config.AtomicWriteFile(path, data, 0600)
 }
 
-// ReadSessionFile reads a session entry from ~/.hunkyard/sessions/<key>.json.
 func ReadSessionFile(key string) (SessionEntry, error) {
 	path, err := sessionFilePath(key)
 	if err != nil {
@@ -300,8 +264,6 @@ func ReadSessionFile(key string) (SessionEntry, error) {
 	return entry, nil
 }
 
-// RemoveSessionFile deletes a session file and its log, and deletes the lock
-// file only when no client holds it.
 func RemoveSessionFile(key string) {
 	path, err := sessionFilePath(key)
 	if err != nil {
@@ -314,16 +276,12 @@ func RemoveSessionFile(key string) {
 	removeLockIfFree(filepath.Join(dir, key+".lock"))
 }
 
-// removeGoneSession removes the session file of a daemon found gone, unless
-// another daemon has registered under key since it was read.
 func removeGoneSession(key string, gone SessionEntry) {
 	if sessionOwnedBy(key, gone.PID) {
 		RemoveSessionFile(key)
 	}
 }
 
-// FindAliveSession looks up a session by key and returns it if alive.
-// Cleans up stale session files for dead processes.
 func FindAliveSession(key string) (SessionEntry, bool) {
 	entry, err := ReadSessionFile(key)
 	if err != nil {
@@ -336,24 +294,15 @@ func FindAliveSession(key string) (SessionEntry, bool) {
 	return entry, true
 }
 
-// ListSessionsForCWD returns all alive sessions whose CWD matches.
-// Cleans up stale session files as a side effect. A missing sessions
-// directory is not an error (no sessions yet); a failure to resolve or read
-// the directory is surfaced so callers can distinguish "no sessions" from "we
-// could not look".
 func ListSessionsForCWD(cwd string) ([]SessionEntry, error) {
 	sessions, _, err := scanSessionsForCWD(cwd)
 	return sessions, err
 }
 
-// ListSessionsForCWDWithKeys is like ListSessionsForCWD, but also returns the
-// stable session IDs in the same order as the entries. Commands that present
-// or accept an explicit session selector should use this variant.
 func ListSessionsForCWDWithKeys(cwd string) ([]SessionEntry, []string, error) {
 	return scanSessionsForCWD(cwd)
 }
 
-// SessionsForBranch narrows session candidates to the requested branch.
 func SessionsForBranch(sessions []SessionEntry, keys []string, branch string) ([]SessionEntry, []string) {
 	var matchedSessions []SessionEntry
 	var matchedKeys []string
@@ -366,8 +315,6 @@ func SessionsForBranch(sessions []SessionEntry, keys []string, branch string) ([
 	return matchedSessions, matchedKeys
 }
 
-// listSessionsForCWD returns all alive sessions whose CWD matches, along with
-// their registry keys. Cleans up stale session files as a side effect.
 // Errors are discarded here: the callers that need keys (branch/cwd lookups)
 // treat any scan failure as "no match", which is the safe default.
 func listSessionsForCWD(cwd string) ([]SessionEntry, []string) {
@@ -375,9 +322,6 @@ func listSessionsForCWD(cwd string) ([]SessionEntry, []string) {
 	return sessions, keys
 }
 
-// ListAllSessions returns all alive registered sessions and their registry
-// keys, regardless of working directory. It cleans up stale session files as a
-// side effect.
 func ListAllSessions() ([]SessionEntry, []string) {
 	dir, err := sessionsDir()
 	if err != nil {
@@ -412,11 +356,6 @@ func ListAllSessions() ([]SessionEntry, []string) {
 	return alive, keys
 }
 
-// scanSessionsForCWD walks the session registry and returns the alive sessions
-// matching cwd plus their keys. Cleans up stale session files as a side
-// effect. A missing registry directory yields an empty result and nil error;
-// a directory-resolution or read failure is returned so the exported
-// ListSessionsForCWD can surface it.
 func scanSessionsForCWD(cwd string) ([]SessionEntry, []string, error) {
 	dir, err := sessionsDir()
 	if err != nil {
@@ -466,9 +405,6 @@ func scanSessionsForCWD(cwd string) ([]SessionEntry, []string, error) {
 	return alive, keys, nil
 }
 
-// findSessionForCWDBranch scans all alive sessions for the given cwd and branch.
-// Returns the session, its key, and the number of branch matches found.
-// The session and key are only valid when matchCount == 1.
 func findSessionForCWDBranch(cwd, branch string) (entry SessionEntry, key string, matchCount int) {
 	sessions, keys := listSessionsForCWD(cwd)
 	var matched []int
@@ -483,10 +419,6 @@ func findSessionForCWDBranch(cwd, branch string) (entry SessionEntry, key string
 	return SessionEntry{}, "", len(matched)
 }
 
-// listSessionsForRepoRoot returns alive sessions whose CWD is within the given
-// git repository root. This handles the case where `hunkyard` was started from a
-// subdirectory (e.g. repo/api) but `hunkyard comment` is run from a different
-// subdirectory or the repo root itself.
 func ListSessionsForRepoRoot(repoRoot string) ([]SessionEntry, []string) {
 	dir, err := sessionsDir()
 	if err != nil {
@@ -536,26 +468,22 @@ func ListSessionsForRepoRoot(repoRoot string) ([]SessionEntry, []string) {
 	return alive, keys
 }
 
-// daemonState is what a probe tells about a registered daemon.
 type daemonState int
 
 const (
 	daemonGone daemonState = iota
-	// daemonBusy: the process runs and its port is held, but nothing answered
-	// in time. The computer may be overloaded, or was just woken up.
 	daemonBusy
 	daemonAnswering
 )
 
-// isDaemonAlive reports whether the daemon still runs. A busy one counts:
-// taking it for gone would start a second daemon on the same review.
+// A busy daemon counts as alive: taking it for gone would start a second daemon
+// on the same review.
 func isDaemonAlive(s SessionEntry) bool {
 	return probeDaemon(s) != daemonGone
 }
 
-// probeDaemon checks the daemon's process and asks for its health. Only an
-// answer of {"status":"ok"} proves it is ours: after PID recycling, another
-// process could have the PID or listen on the port.
+// Only an answer of {"status":"ok"} proves it is ours: after PID recycling,
+// another process could have the PID or listen on the port.
 func probeDaemon(s SessionEntry) daemonState {
 	if s.PID <= 0 || s.Port <= 0 {
 		return daemonGone
@@ -580,9 +508,6 @@ func probeDaemon(s SessionEntry) daemonState {
 	}
 }
 
-// responseStatus returns the "status" field of a 200 JSON response and "" for
-// another status code, so callers can tell a hunkyard daemon from another
-// service.
 func responseStatus(resp *http.Response) (string, error) {
 	if resp.StatusCode != http.StatusOK {
 		return "", nil
@@ -596,13 +521,12 @@ func responseStatus(resp *http.Response) (string, error) {
 	return body.Status, nil
 }
 
-// DaemonHasBrowser checks if the daemon has any connected browser clients.
 // Uses a pointer to distinguish "field missing" (older daemon) from "false".
 // When the field is missing, assumes a browser is connected (safe default).
 func DaemonHasBrowser(s SessionEntry) bool {
 	resp, err := browserClient.Get(s.ConnURL() + "/api/health")
 	if err != nil {
-		return true // can't reach daemon, assume browser exists
+		return true
 	}
 	defer resp.Body.Close()
 	var result struct {
@@ -619,15 +543,12 @@ func DaemonHasBrowser(s SessionEntry) bool {
 		return true
 	}
 	if result.BrowserClients == nil {
-		return true // older daemon without this field — assume browser exists
+		return true
 	}
 	return *result.BrowserClients
 }
 
-// acquireSessionLock tries to acquire a file-based lock for a session key using flock().
-// Returns the lock file handle on success. The caller must call releaseSessionLock.
 // flock is automatically released when the process dies, preventing stale locks.
-// Uses exponential backoff starting at 100ms, doubling up to 500ms.
 func acquireSessionLock(key string) (*os.File, error) {
 	dir, err := sessionsDir()
 	if err != nil {
@@ -668,7 +589,6 @@ func acquireSessionLock(key string) (*os.File, error) {
 	return nil, fmt.Errorf("could not acquire session lock for %s", key)
 }
 
-// IsFileAt reports whether f is still the file at path.
 func IsFileAt(f *os.File, path string) bool {
 	held, err := f.Stat()
 	if err != nil {
@@ -678,9 +598,6 @@ func IsFileAt(f *os.File, path string) bool {
 	return err == nil && os.SameFile(held, current)
 }
 
-// releaseSessionLock unlocks, closes, and removes the lock file.
-// WithSessionLock runs fn while holding key's session lock, the lock a
-// daemon start takes for the same key.
 func WithSessionLock(key string, fn func()) error {
 	lock, err := acquireSessionLock(key)
 	if err != nil {
@@ -695,8 +612,6 @@ func releaseSessionLock(f *os.File) {
 	unlockAndRemove(f)
 }
 
-// removeLockIfFree deletes the lock file at path unless another process
-// holds it.
 func removeLockIfFree(path string) {
 	f, err := os.OpenFile(path, os.O_WRONLY, 0)
 	if err != nil {
@@ -705,8 +620,6 @@ func removeLockIfFree(path string) {
 	removeOpenedLockIfFree(f, path)
 }
 
-// removeOpenedLockIfFree also checks whether the file was replaced after it
-// was opened, before deleting the path.
 func removeOpenedLockIfFree(f *os.File, path string) {
 	if flockExclusiveNB(f) != nil {
 		f.Close()
@@ -722,18 +635,13 @@ func removeOpenedLockIfFree(f *os.File, path string) {
 	unlockAndRemove(f)
 }
 
-// setupDaemonCmd creates and configures the daemon child process.
-// Returns the command, readiness pipe read-end, write-end, log file, and any error.
-// The caller must close writeEnd and logFile after Start().
-//
 // Readiness is signaled via the child's stdout (an OS pipe). We deliberately
 // avoid cmd.ExtraFiles + FD 3: ExtraFiles is documented as unsupported on
 // Windows (see os/exec/exec.go), so the inherited handle is silently dropped
 // and the child's os.NewFile(3, ...) returns a stale handle whose writes go
-// nowhere. Stdout inheritance works on every supported OS, so the child reads
-// readiness via os.Stdout and the parent reads it via the pipe's read end.
-// _HUNKYARD_READY_STDOUT=1 tells the child to treat stdout as the readiness pipe
-// (otherwise stdout is the user's terminal and we must not emit the port).
+// nowhere. _HUNKYARD_READY_STDOUT=1 tells the child to treat stdout as the
+// readiness pipe (otherwise stdout is the user's terminal and we must not emit
+// the port).
 func setupDaemonCmd(key string, args []string, dir string) (*exec.Cmd, *os.File, *os.File, *os.File, error) {
 	selfPath, err := os.Executable()
 	if err != nil {
@@ -774,9 +682,9 @@ func setupDaemonCmd(key string, args []string, dir string) (*exec.Cmd, *os.File,
 	return cmd, readEnd, writeEnd, logFile, nil
 }
 
-// prepareDaemonCmd removes stale session state before creating the log that
-// the new daemon inherits. This keeps fatal initialization errors readable by
-// the client after the daemon exits.
+// Removes stale session state before creating the log that the new daemon
+// inherits. This keeps fatal initialization errors readable by the client after
+// the daemon exits.
 func prepareDaemonCmd(key string, args []string, dir string) (*exec.Cmd, *os.File, *os.File, *os.File, error) {
 	RemoveSessionFile(key)
 	return setupDaemonCmd(key, args, dir)
@@ -828,9 +736,8 @@ func handleDaemonReady(key string, port, pid int, readEnd *os.File, cmd *exec.Cm
 //nolint:unparam // SessionEntry return is kept for consistent StartDaemon select-case handling
 func handleDaemonPipeError(key string, readErr error, readEnd *os.File, cmd *exec.Cmd, exited chan error) (SessionEntry, error) {
 	readEnd.Close()
-	// Wait briefly for daemon exit — pipe EOF usually means it already crashed.
-	// cmd.Wait() completes near-instantly for a dead process; the timeout
-	// handles the rare case where the daemon closed FD 3 but is still running.
+	// Pipe EOF usually means the daemon already crashed; the timeout handles the
+	// rare case where it is still running.
 	select {
 	case <-exited:
 	case <-time.After(500 * time.Millisecond):
@@ -844,18 +751,11 @@ func handleDaemonPipeError(key string, readErr error, readEnd *os.File, cmd *exe
 	return SessionEntry{}, fmt.Errorf("daemon startup failed: %w", readErr)
 }
 
-// StartDaemon spawns a hunkyard _serve process in the background and waits for it to be ready.
 // The key must match what the daemon computes in runServe (sessionKey(cwd, branch, fileArgs)).
-// Raw args (including flags) are passed through to _serve which parses them itself.
-// Uses an OS pipe (FD 3) for the daemon to signal readiness by writing its port number.
 func StartDaemon(key string, args []string) (SessionEntry, error) {
 	return StartDaemonInDir(key, args, "")
 }
 
-// StartDaemonInDir is StartDaemon with an explicit working directory for the
-// daemon process. An empty dir means "inherit ours", which is what a review
-// started from the current directory wants. `hunkyard resume` passes the directory
-// recorded in the review file so a session can be restarted from anywhere.
 func StartDaemonInDir(key string, args []string, dir string) (SessionEntry, error) {
 	lock, err := acquireSessionLock(key)
 	if err != nil {
@@ -910,7 +810,6 @@ func StartDaemonInDir(key string, args []string, dir string) (SessionEntry, erro
 	}
 }
 
-// sessionLogPath returns the path for a daemon's log file.
 func sessionLogPath(key string) (string, error) {
 	dir, err := sessionsDir()
 	if err != nil {
@@ -928,9 +827,8 @@ func daemonFailurePath(key, generation string) (string, error) {
 	return filepath.Join(dir, fmt.Sprintf("%s-%x.error", key, digest)), nil
 }
 
-// WriteDaemonFailure preserves a fatal post-readiness initialization error for
-// the client that started this daemon. Failure records are generation-scoped
-// so a reused PID cannot be mistaken for an earlier daemon with the same key.
+// Failure records are generation-scoped so a reused PID cannot be mistaken for
+// an earlier daemon with the same key.
 func WriteDaemonFailure(key, generation string, err error) error {
 	path, pathErr := daemonFailurePath(key, generation)
 	if pathErr != nil {
@@ -939,7 +837,6 @@ func WriteDaemonFailure(key, generation string, err error) error {
 	return config.AtomicWriteFile(path, []byte(err.Error()), 0600)
 }
 
-// ReadDaemonFailure returns the fatal initialization error for one daemon generation.
 func ReadDaemonFailure(key, generation string) string {
 	path, err := daemonFailurePath(key, generation)
 	if err != nil {
@@ -952,7 +849,6 @@ func ReadDaemonFailure(key, generation string) string {
 	return strings.TrimSpace(string(data))
 }
 
-// ReadDaemonLog reads and returns the trimmed contents of a daemon log file.
 func ReadDaemonLog(key string) string {
 	logPath, err := sessionLogPath(key)
 	if err != nil {
@@ -992,11 +888,6 @@ func cleanExpiredDaemonFailures(dir string) {
 	}
 }
 
-// OpenReadyPipe returns the readiness pipe (the inherited stdout) if this
-// process was spawned as a daemon with _HUNKYARD_READY_STDOUT=1. Returns nil
-// otherwise. The caller owns the returned file and must close it. After the
-// pipe is returned, os.Stdout is repointed at the log file (stderr) so any
-// stray writes to stdout don't corrupt the readiness handshake.
 func OpenReadyPipe() *os.File {
 	if os.Getenv("_HUNKYARD_READY_STDOUT") != "1" {
 		return nil
@@ -1010,8 +901,6 @@ func OpenReadyPipe() *os.File {
 	return pipe
 }
 
-// SignalReadiness writes the port number to the readiness pipe.
-// pipe may be nil (not running as daemon), in which case this is a no-op.
 func SignalReadiness(pipe *os.File, port int) {
 	if pipe == nil {
 		return
@@ -1020,9 +909,6 @@ func SignalReadiness(pipe *os.File, port int) {
 	pipe.Close()
 }
 
-// DaemonFatal reports a startup error through the readiness pipe so the
-// parent process receives a structured message, then exits.
-// pipe may be nil (not running as daemon); the error is always logged to stderr.
 func DaemonFatal(pipe *os.File, format string, args ...interface{}) {
 	msg := fmt.Sprintf(format, args...)
 	log.Print(msg)
@@ -1033,29 +919,24 @@ func DaemonFatal(pipe *os.File, format string, args ...interface{}) {
 	os.Exit(1)
 }
 
-// terminationProvesGone reports whether a failed termination attempt is
-// evidence that the process no longer exists. EPERM and other failures are
-// evidence about our privileges, not about the process.
+// EPERM and other failures are evidence about our privileges, not about the
+// process.
 func terminationProvesGone(err error) bool {
 	return errors.Is(err, os.ErrProcessDone) || errors.Is(err, syscall.ESRCH)
 }
 
-// ShutdownResult is how a daemon answered RequestShutdown.
 type ShutdownResult int
 
 const (
-	// ShutdownUnavailable means no answer, or an older daemon without
-	// /api/shutdown.
 	ShutdownUnavailable ShutdownResult = iota
-	// ShutdownAccepted means the daemon is shutting down gracefully.
 	ShutdownAccepted
-	// ShutdownWrongDaemon means another daemon now serves the entry's port, so
-	// the entry is stale and its PID may belong to an unrelated process.
+	// Another daemon now serves the entry's port, so the entry is stale and its PID
+	// may belong to an unrelated process.
 	ShutdownWrongDaemon
 )
 
-// RequestShutdown asks the daemon over HTTP to shut down gracefully, which,
-// unlike a signal, reaches a Windows daemon in another console.
+// Over HTTP because, unlike a signal, it reaches a Windows daemon in another
+// console.
 func RequestShutdown(s SessionEntry) ShutdownResult {
 	url := s.ConnURL() + "/api/shutdown?pid=" + strconv.Itoa(s.PID)
 	resp, err := shutdownClient.Post(url, "application/json", nil)
@@ -1072,9 +953,8 @@ func RequestShutdown(s SessionEntry) ShutdownResult {
 	return ShutdownUnavailable
 }
 
-// WaitOrKill waits for the process to exit and kills it if it is still alive
-// after stopWait. It reports whether the process is gone, so callers do not
-// remove files that a surviving daemon may write again.
+// Reports whether the process is gone, so callers do not remove files that a
+// surviving daemon may write again.
 func WaitOrKill(pid int) bool {
 	proc, err := os.FindProcess(pid)
 	if err != nil {
@@ -1087,9 +967,6 @@ func WaitOrKill(pid int) bool {
 	return gone
 }
 
-// waitOrKill waits stopWait for proc to exit, kills it if it is still alive,
-// and waits again. It reports whether the process is gone. err is the kill
-// error when the kill failed and does not prove the process is gone.
 func waitOrKill(proc *os.Process) (gone bool, err error) {
 	if waitForExit(proc, stopWait) {
 		return true, nil
@@ -1105,17 +982,13 @@ func waitOrKill(proc *os.Process) (gone bool, err error) {
 	return waitForExit(proc, stopWait), nil
 }
 
-// sessionOwnedBy reports whether key's session file still names the daemon
-// with the given PID.
 func sessionOwnedBy(key string, pid int) bool {
 	entry, err := ReadSessionFile(key)
 	return err == nil && entry.PID == pid
 }
 
-// UnlessSessionTakenOver runs fn under key's session lock unless another
-// daemon has registered under key. A starting daemon's client holds that lock
-// until the daemon has registered, so none can take the key over while fn
-// runs.
+// A starting daemon's client holds the session lock until the daemon has
+// registered, so none can take the key over while fn runs.
 func UnlessSessionTakenOver(key string, pid int, fn func()) {
 	lock, err := acquireSessionLock(key)
 	if err != nil {
@@ -1129,8 +1002,6 @@ func UnlessSessionTakenOver(key string, pid int, fn func()) {
 	fn()
 }
 
-// waitForExit polls until proc has exited or timeout elapses, and reports
-// whether it exited.
 func waitForExit(proc *os.Process, timeout time.Duration) bool {
 	deadline := time.Now().Add(timeout)
 	for procExists(proc) {
@@ -1142,7 +1013,6 @@ func waitForExit(proc *os.Process, timeout time.Duration) bool {
 	return true
 }
 
-// StopDaemon stops the daemon for the given session key.
 func StopDaemon(key string) error {
 	entry, err := ReadSessionFile(key)
 	if err != nil {
@@ -1198,7 +1068,6 @@ func StopDaemon(key string) error {
 	return nil
 }
 
-// stopAllDaemonsForCWD stops all daemons running in the given directory.
 func stopAllDaemonsForCWD(cwd string) {
 	_, keys := listSessionsForCWD(cwd)
 	for _, key := range keys {
@@ -1206,8 +1075,6 @@ func stopAllDaemonsForCWD(cwd string) {
 	}
 }
 
-// cleanOrphanedSessions removes session files whose daemon PID is dead.
-// It silently ignores all errors — intended for best-effort background use.
 func cleanOrphanedSessions() {
 	sessDir, err := sessionsDir()
 	if err != nil {

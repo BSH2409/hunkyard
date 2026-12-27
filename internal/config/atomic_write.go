@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 )
 
-// AtomicWriteFile writes data to target atomically via a temp file + rename.
 func AtomicWriteFile(target string, data []byte, perm os.FileMode) error {
 	dir := filepath.Dir(target)
 	if err := os.MkdirAll(dir, 0700); err != nil {

@@ -19,7 +19,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 )
 
-// OwnerRequest verifies the daemon before delivering a private owner credential.
 func OwnerRequest(ctx context.Context, entry SessionEntry, key, method, path string, body io.Reader) (*http.Response, error) {
 	return OwnerRequestForIdentity(ctx, entry, key, method, path, body, feedback.CurrentIdentity())
 }

@@ -22,10 +22,8 @@ func (e *daemonInitializationError) Error() string {
 	return e.message
 }
 
-// RunReviewClient connects to a running daemon, blocks until the user finishes
-// reviewing, prints feedback to stdout, and returns whether the review was approved.
-// When quiet is true, the optional session summary on stderr is omitted; the
-// approved line and finish prompt are always printed (agent contract).
+// When quiet is true only the session summary is omitted; the approved line and
+// finish prompt are always printed (agent contract).
 func RunReviewClient(entry SessionEntry, sessionKey string, quiet bool) (approved bool) {
 	client := &http.Client{Timeout: 24 * time.Hour}
 
@@ -84,8 +82,6 @@ func RunReviewClient(entry SessionEntry, sessionKey string, quiet bool) (approve
 	return result.Approved
 }
 
-// openReviewNote is what an agent learns when its review opens. A person at a
-// terminal gets nothing.
 func openReviewNote(sessionInfo []byte, sessionKey string, quiet bool) string {
 	if quiet || feedback.CurrentIdentity().Kind == "terminal" {
 		return ""
@@ -97,10 +93,6 @@ func openReviewNote(sessionInfo []byte, sessionKey string, quiet bool) string {
 	return feedback.OpenReviewNote(sessionKey, info.ReviewType == "live")
 }
 
-// RunReviewClientRaw is like RunReviewClient but returns (approved, prompt)
-// without writing to stdout — used by plan hooks. planHook (plan_mode or codex)
-// tells the daemon how the agent starts the next round, so the prompt says that
-// instead of `hunkyard plan --name`.
 func RunReviewClientRaw(entry SessionEntry, sessionKey, planHook string) (approved bool, prompt string) {
 	client := &http.Client{Timeout: 24 * time.Hour}
 
@@ -149,8 +141,6 @@ func RunReviewClientRaw(entry SessionEntry, sessionKey, planHook string) (approv
 	return result.Approved, result.Prompt
 }
 
-// readinessPollInterval is the delay between /api/session polls while the
-// daemon is still initializing (503); tests shorten it.
 var readinessPollInterval = 500 * time.Millisecond
 
 func waitForDaemonReady(client *http.Client, host string, port int, sessionKey, daemonGeneration string) (statusCode int, body []byte, err error) {

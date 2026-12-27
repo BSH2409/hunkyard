@@ -20,8 +20,6 @@ func TestExportsDir(t *testing.T) {
 	}
 }
 
-// sampleBuckets returns a pushBuckets covering every non-empty section so the
-// rendering/summary functions exercise all their branches.
 func sampleBuckets() PushBuckets {
 	return PushBuckets{
 		Postable: []scopedComment{
@@ -39,10 +37,6 @@ func sampleBuckets() PushBuckets {
 	}
 }
 
-// The exported export.go wrappers are thin shims over the lowercase functions
-// (which push_buckets_test.go covers directly). These tests exercise the
-// exported surface used by callers outside the package — closing the 0%
-// coverage on export.go without re-testing the underlying behavior in depth.
 func TestExportedPushWrappers(t *testing.T) {
 	b := sampleBuckets()
 
@@ -91,7 +85,6 @@ func TestWriteOrphanExport_Exported(t *testing.T) {
 	if !strings.Contains(string(data), "# Comments not pushed to PR #42") {
 		t.Errorf("export file missing header:\n%s", data)
 	}
-	// Postable comments are not part of the orphan export.
 	if strings.Contains(string(data), "postable body") {
 		t.Errorf("orphan export should not include postable comments:\n%s", data)
 	}

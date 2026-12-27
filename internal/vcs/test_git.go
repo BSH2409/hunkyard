@@ -9,13 +9,11 @@ import (
 	"testing"
 )
 
-// InitTestRepo creates a temp git repo with an initial commit on main.
 func InitTestRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-	// `init -b` and writing the identity straight into .git/config replace
-	// three extra git spawns per fixture (config x2, branch -M); process
-	// startup dominates test time on Windows.
+	// `init -b` and writing the identity straight into .git/config save three
+	// extra git spawns per fixture; process startup dominates test time on Windows.
 	runGitForTest(t, dir, "init", "-b", "main")
 	cfg, err := os.OpenFile(filepath.Join(dir, ".git", "config"), os.O_APPEND|os.O_WRONLY, 0)
 	if err != nil {
@@ -34,12 +32,10 @@ func InitTestRepo(t *testing.T) string {
 	return dir
 }
 
-// GitRun runs git in dir and returns trimmed stdout.
 func GitRun(t *testing.T, dir string, args ...string) string {
 	return runGitForTest(t, dir, args...)
 }
 
-// CommitAtForTest writes a file and creates a single commit at dir, returning HEAD SHA.
 func CommitAtForTest(t *testing.T, dir, path, content, msg string) string {
 	t.Helper()
 	writeFileForTest(t, filepath.Join(dir, path), content)
@@ -48,12 +44,9 @@ func CommitAtForTest(t *testing.T, dir, path, content, msg string) string {
 	return runGitForTest(t, dir, "rev-parse", "HEAD")
 }
 
-// ClearGitEnvForTest unsets git's repo-location environment variables for the
-// duration of the test, restoring them on cleanup. Git hooks (e.g. pre-commit)
-// export GIT_DIR / GIT_WORK_TREE, which take precedence over a command's working
-// directory — so a production git-in-dir call would resolve the hook's repo
-// instead of the temp repo under test. Tests that exercise such calls against a
-// temp repo must call this to stay deterministic when run from inside a hook.
+// Git hooks (e.g. pre-commit) export GIT_DIR / GIT_WORK_TREE, which take
+// precedence over a command's working directory — so a production git-in-dir
+// call would resolve the hook's repo instead of the temp repo under test.
 func ClearGitEnvForTest(t *testing.T) {
 	t.Helper()
 	for _, k := range []string{

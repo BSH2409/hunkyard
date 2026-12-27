@@ -5,8 +5,6 @@ import (
 	"os/exec"
 )
 
-// CompareTargets lists revision names the user may pick as the diff comparison
-// point: local and remote-tracking git branches.
 type CompareTargets struct {
 	VCS      string   `json:"vcs"`
 	Detected string   `json:"detected"`
@@ -14,8 +12,6 @@ type CompareTargets struct {
 	Remote   []string `json:"remote"`
 }
 
-// CompareTargetsFor returns grouped compare targets for v. When v is nil, returns
-// zero values.
 func CompareTargetsFor(v VCS, dir string) (CompareTargets, error) {
 	if v == nil {
 		return CompareTargets{}, nil
@@ -36,7 +32,6 @@ func CompareTargetsFor(v VCS, dir string) (CompareTargets, error) {
 	}, nil
 }
 
-// LocalBranches returns local branch short names (git refs/heads).
 func LocalBranches(dir string) ([]string, error) {
 	cmd := exec.Command("git", "for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads/")
 	if dir != "" {
