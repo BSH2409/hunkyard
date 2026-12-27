@@ -84,6 +84,7 @@ func TestWorkingTreeFilesAgreeAcrossLoads(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			s.ReviewDir = filepath.Join(t.TempDir(), "review")
 			t.Cleanup(s.QuiesceForTest)
 			started := workingTreeSummary(s)
 			if !strings.Contains(started, "renamed new.go +1 -0\n") {
@@ -119,6 +120,7 @@ func TestRoundCountsLinesOfNewLazyFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.ReviewDir = filepath.Join(t.TempDir(), "review")
 	t.Cleanup(s.QuiesceForTest)
 	writeFile(t, filepath.Join(dir, "z.go"), "a\nb\nc\n")
 	s.RefreshFileList()
