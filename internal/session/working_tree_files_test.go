@@ -130,3 +130,91 @@ func TestRoundCountsLinesOfNewLazyFile(t *testing.T) {
 		t.Fatalf("z.go = %+v, want a lazy file with 3 added lines", added)
 	}
 }
+
+// A late file loads on demand, after the change list was read.
+func TestUnreadableLateFileIsCapturedLikeAnEarlyOne(t *testing.T) {
+	cases := []struct {
+		name     string
+		symlinks bool
+		add      func(t *testing.T, dir, path string)
+		opened   func(t *testing.T, path string)
+	}{
+		{name: "submodule", add: func(t *testing.T, dir, path string) {
+			if err := os.MkdirAll(path, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			head := strings.TrimSpace(gitT(t, dir, "rev-parse", "HEAD"))
+			gitT(t, dir, "update-index", "--add", "--cacheinfo", "160000,"+head+",zz")
+			gitT(t, dir, "commit", "-m", "submodule")
+		}},
+		{name: "dangling symlink", symlinks: true, add: func(t *testing.T, _, path string) {
+			if err := os.Symlink("nowhere", path); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "deleted after opening", add: func(t *testing.T, _, path string) {
+			writeFile(t, path, "gone soon\n")
+		}, opened: func(t *testing.T, path string) {
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.symlinks && runtime.GOOS == "windows" {
+				t.Skip("needs symlinks")
+			}
+			dir := initTestRepo(t)
+			t.Chdir(dir)
+			setHome(t, t.TempDir())
+			gitT(t, dir, "checkout", "-b", "feature")
+			for i := range lazyFileThreshold {
+				writeFile(t, filepath.Join(dir, fmt.Sprintf("f%02d.go", i)), "a\n")
+			}
+			late := filepath.Join(dir, "zz")
+			tc.add(t, dir, late)
+			// The change list puts committed files first.
+			gitT(t, dir, "add", "f*.go")
+			gitT(t, dir, "commit", "-m", "files")
+
+			s, err := NewGitSession(&vcs.GitVCS{}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.ReviewDir = filepath.Join(t.TempDir(), "review")
+			t.Cleanup(s.QuiesceForTest)
+			if f := s.FileByPathForTest("zz"); f == nil || !f.Lazy {
+				t.Fatalf("zz = %+v, want a lazy file", f)
+			}
+			if tc.opened != nil {
+				tc.opened(t, late)
+			}
+
+			snapshot, err := s.CaptureReviewSnapshot()
+			if err != nil {
+				t.Fatalf("one unreadable file blocks publishing: %v", err)
+			}
+			if got := len(snapshot.Files); got != lazyFileThreshold+1 {
+				t.Errorf("captured %d files, want %d", got, lazyFileThreshold+1)
+			}
+			if _, ok := s.GetFileSnapshot("zz"); !ok {
+				t.Error("zz cannot be opened, unlike an unreadable early file")
+			}
+		})
+	}
+}
+
+func TestLateFileThatComesBackIsRead(t *testing.T) {
+	dir := initTestRepo(t)
+	path := filepath.Join(dir, "late.go")
+	s := &Session{Mode: "git", RepoRoot: dir, Files: []*FileEntry{{Path: "late.go", AbsPath: path, Status: "untracked", FileType: "code", Lazy: true}}}
+	if _, ok := s.GetFileSnapshot("late.go"); !ok {
+		t.Fatal("a missing late file cannot be opened")
+	}
+	writeFile(t, path, "back\n")
+	s.RefreshFileContent()
+	if got := s.FileByPathForTest("late.go").Content; got != "back\n" {
+		t.Fatalf("content = %q after the file came back", got)
+	}
+}
