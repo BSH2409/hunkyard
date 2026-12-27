@@ -2289,7 +2289,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 // handleAttachments dispatches both attachment upload (POST /api/attachments)
 // and fetch (GET /api/attachments/{filename}). Storage lives at
-// review.ReviewPathsFor(s.reviewPath).Attachments so the v4 clearReviewFolder pass
+// review.ReviewPathsFor(s.reviewPath).Attachments so session.RemoveReview
 // removes attachments alongside review.json on cleanup.
 func (s *Server) handleAttachments(w http.ResponseWriter, r *http.Request) {
 	if s.reviewPath == "" {

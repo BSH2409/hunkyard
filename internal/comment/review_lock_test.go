@@ -59,6 +59,32 @@ func TestTheFirstCommentWaitsForAnotherFirstWriter(t *testing.T) {
 	}
 }
 
+func TestClearWaitsForTheReviewLock(t *testing.T) {
+	reviewPath := filepath.Join(t.TempDir(), "review-key")
+	if err := review.SaveHunkyardJSON(reviewPath, HunkyardJSON{}); err != nil {
+		t.Fatal(err)
+	}
+	finished := make(chan error, 1)
+	err := session.WithReviewLock(reviewPath, func() error {
+		go func() { finished <- runCommentClear(reviewPath) }()
+		select {
+		case <-finished:
+			t.Fatal("the clear did not wait for the review lock")
+		case <-time.After(200 * time.Millisecond):
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-finished; err != nil {
+		t.Fatal(err)
+	}
+	if left, err := filepath.Glob(reviewPath + "*"); err != nil || len(left) != 0 {
+		t.Fatalf("after the clear %v remains, %v", left, err)
+	}
+}
+
 func TestAddPinCommentWaitsForTheReviewLock(t *testing.T) {
 	dir := t.TempDir()
 	htmlPath := writePreviewPage(t, dir)

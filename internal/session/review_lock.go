@@ -28,6 +28,18 @@ func WithReviewLock(identity string, fn func() error) error {
 	return fn()
 }
 
+// RemoveReview deletes the review folder once the daemon's save in progress is
+// done. It leaves review.lock inside the folder alone, because Windows does not
+// delete a folder that holds an open file.
+func RemoveReview(identity string) error {
+	lock, err := acquireReviewLock(identity)
+	if err != nil {
+		return fmt.Errorf("locking review: %w", err)
+	}
+	defer releaseReviewLock(lock)
+	return os.RemoveAll(identity)
+}
+
 // lockReviewFolder locks review.lock inside an existing review folder, or
 // returns nil when there is no folder yet or the review is still one file in
 // the old format. A daemon started by an earlier release takes only this lock,

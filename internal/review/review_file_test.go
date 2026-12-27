@@ -513,22 +513,6 @@ func TestResolveCommandReviewPathPrecedence(t *testing.T) {
 	})
 }
 
-func TestClearReviewPath(t *testing.T) {
-	reviewPath := filepath.Join(t.TempDir(), ".hunkyard")
-	if err := os.MkdirAll(reviewPath, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(reviewPath, "review.json"), []byte("{}"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := ClearReviewPath(reviewPath); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(reviewPath); !os.IsNotExist(err) {
-		t.Fatalf("review path still exists or stat failed unexpectedly: %v", err)
-	}
-}
-
 func withFetchPRHeadInfo(t *testing.T, fn func(int) (*PRHeadInfo, error)) {
 	t.Helper()
 	prev := FetchPRHeadInfoFn
