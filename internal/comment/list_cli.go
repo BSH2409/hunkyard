@@ -152,7 +152,7 @@ func RunComments(args []string) error {
 	}
 
 	unresolvedOnly := !f.all
-	entries := listCommentsFromHunkyardJSON(cj, unresolvedOnly)
+	entries := ListCommentsFromHunkyardJSON(cj, unresolvedOnly)
 	if f.jsonOutput {
 		data, err := encodeCommentsJSON(entries)
 		if err != nil {

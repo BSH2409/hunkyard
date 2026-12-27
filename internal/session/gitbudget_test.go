@@ -15,6 +15,27 @@ import (
 
 func countGitCalls(t *testing.T) func(reset bool) int {
 	t.Helper()
+	logPath := logGitCalls(t)
+	return func(reset bool) int {
+		data, _ := os.ReadFile(logPath)
+		if reset {
+			_ = os.Remove(logPath)
+		}
+		return strings.Count(string(data), "\n")
+	}
+}
+
+func gitCalls(t *testing.T) func() []string {
+	t.Helper()
+	logPath := logGitCalls(t)
+	return func() []string {
+		data, _ := os.ReadFile(logPath)
+		return strings.Split(strings.TrimSpace(string(data)), "\n")
+	}
+}
+
+func logGitCalls(t *testing.T) (logPath string) {
+	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("git-call budget uses a POSIX shell wrapper")
 	}
@@ -23,19 +44,13 @@ func countGitCalls(t *testing.T) func(reset bool) int {
 		t.Skip("git not on PATH")
 	}
 	dir := t.TempDir()
-	logPath := filepath.Join(dir, "calls.log")
+	logPath = filepath.Join(dir, "calls.log")
 	script := "#!/bin/sh\necho \"$$ $*\" >> '" + logPath + "'\nexec '" + real + "' \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	return func(reset bool) int {
-		data, _ := os.ReadFile(logPath)
-		if reset {
-			_ = os.Remove(logPath)
-		}
-		return strings.Count(string(data), "\n")
-	}
+	return logPath
 }
 
 // Files are generated with one awk per class rather than a process per file.

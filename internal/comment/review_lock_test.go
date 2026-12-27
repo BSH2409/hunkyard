@@ -115,7 +115,7 @@ func TestRedirectedBulkReplyWaitsForTheTargetReviewLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeWhileLocked(t, target, func() error {
-		return bulkAddCommentsToHunkyardJSONAtPath([]BulkCommentEntry{{ReplyTo: "c_target", Body: "done"}}, "bot", primary, session.InheritedScope{})
+		return bulkAddCommentsToHunkyardJSONAtPathWithRedirect([]BulkCommentEntry{{ReplyTo: "c_target", Body: "done"}}, "bot", primary, session.InheritedScope{}, true)
 	})
 	cj, err := review.LoadHunkyardJSON(target)
 	if err != nil {

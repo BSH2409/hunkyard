@@ -486,6 +486,8 @@ Name the rule by its key in the pack or by its rule ID. A muted rule is never de
 hunkyard preferences list --cwd ~/work/api --json
 ```
 
+`--scope global` or `--scope repository` lists only your own rules of that scope that can still be edited, with the keys of all repositories. An agent uses it to polish one scope without reading every pack rule. `--repo-key KEY` or `--cwd DIR` names the repository; the default is the current one.
+
 Each rule has a `layer`, the precedence layer it ranks in: `repository`, `repository_pack`, `global` or `team_pack`. A pack rule that does not reach the agent there says why in `not_delivered`:
 
 | `not_delivered` | Why |

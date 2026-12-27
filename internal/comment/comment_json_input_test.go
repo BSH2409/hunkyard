@@ -14,7 +14,7 @@ import (
 )
 
 func TestBulkAddCommentsAtPathEmptyInput(t *testing.T) {
-	err := bulkAddCommentsToHunkyardJSONAtPath(nil, "", filepath.Join(t.TempDir(), ".hunkyard"), session.InheritedScope{})
+	err := bulkAddCommentsToHunkyardJSONAtPathWithRedirect(nil, "", filepath.Join(t.TempDir(), ".hunkyard"), session.InheritedScope{}, true)
 	if err == nil || !strings.Contains(err.Error(), "no comment entries") {
 		t.Fatalf("error = %v, want no comment entries", err)
 	}

@@ -95,9 +95,11 @@ func TestCreateSession_RangeFocus_CleanWorkingTree(t *testing.T) {
 			if err != nil {
 				t.Fatalf("createSession with range focus on clean working tree: %v", err)
 			}
-			ApplySessionOverrides(sess, &DaemonCLIConfig{
+			if err := ApplySessionOverrides(sess, &DaemonCLIConfig{
 				Focus: &Focus{Kind: FocusRange, BaseSHA: baseSHA, HeadSHA: headSHA},
-			})
+			}); err != nil {
+				t.Fatal(err)
+			}
 			if sess.Mode != "git" {
 				t.Errorf("Mode = %q, want git", sess.Mode)
 			}
@@ -169,11 +171,13 @@ func TestApplySessionOverrides_OutputDirSkipsPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	beforeMode := sess.Mode
-	ApplySessionOverrides(sess, &DaemonCLIConfig{
+	if err := ApplySessionOverrides(sess, &DaemonCLIConfig{
 		PlanDir:   filepath.Join(t.TempDir(), "plans", "auth"),
 		PlanName:  "auth",
 		OutputDir: t.TempDir(),
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if sess.Mode != beforeMode {
 		t.Fatalf("OutputDir should skip plan overrides; Mode changed %q → %q", beforeMode, sess.Mode)
 	}

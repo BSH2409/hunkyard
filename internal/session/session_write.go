@@ -335,11 +335,21 @@ func (s *Session) writeReviewFile(hunkyardPath string) error {
 		// Remove ONLY review.json. Snapshots are server-only state and may still
 		// be valid for the timeline; full-folder cleanup belongs to explicit
 		// cleanup paths.
+		//
+		// Forget the file before removing it, or the watcher takes the removal
+		// for someone else's and clears the review with its restorable deletions.
+		s.mu.Lock()
+		lastMtime := s.lastHunkyardJSONMtime
+		s.lastHunkyardJSONMtime = time.Time{}
+		s.mu.Unlock()
 		if err := os.Remove(paths.Review); err != nil && !os.IsNotExist(err) {
+			s.mu.Lock()
+			s.lastHunkyardJSONMtime = lastMtime
+			s.mu.Unlock()
 			return fmt.Errorf("removing empty review file: %w", err)
 		}
 		s.mu.Lock()
-		s.lastHunkyardJSONMtime = time.Time{}
+		s.lastWritten = newWrittenState(cj)
 		s.pendingWrite = s.changeSeq != snap.changeSeq
 		s.clearWrittenDeletedCommentIDs(snap.deletedCommentIDs)
 		s.pendingRemoteDeletes = nil
