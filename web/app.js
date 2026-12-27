@@ -2324,7 +2324,7 @@
 
   // j/k: next/previous diff row across files (collapsed files are skipped,
   // lazy files load first). Visual mode stays within the anchor's file.
-  function navigatePierre(direction) {
+  function moveReviewFocus(direction) {
     const order = files.filter(function(f) { return !f.collapsed && !f.orphaned; });
     if (order.length === 0) return;
     const fileIdx = pierreFocus ? order.findIndex(function(f) { return f.path === pierreFocus.path; }) : -1;
@@ -3004,11 +3004,6 @@
     navElements = Array.from(document.querySelectorAll('.kb-nav'));
     buildChangeGroups();
     restoreKeyboardFocus();
-  }
-
-  // j/k navigate the review list.
-  function navigateBlock(direction) {
-    if (pierreView) navigatePierre(direction);
   }
 
   function rememberKeyboardFocusTarget(target) {
@@ -9554,7 +9549,7 @@
     switch (shortcutAction || e.key) {
       case 'next_block': case 'previous_block': {
         e.preventDefault();
-        navigateBlock(shortcutAction === 'next_block' ? 1 : -1);
+        if (pierreView) moveReviewFocus(shortcutAction === 'next_block' ? 1 : -1);
         break;
       }
       case 'visual_mode': {
