@@ -21,14 +21,14 @@ Hunkyard runs on your computer. The maintainers run no servers that receive your
 
 You can delete any of these at any time.
 
-Your settings are in `~/.hunkyard.config.json`. Setup commands you run also edit Claude Code's `settings.json`, Codex's `hooks.json` and `config.toml` and, for scheduled maintenance, your crontab. The review page keeps unsent drafts in your browser's local storage.
+Your settings are in `~/.hunkyard.config.json`. Setup commands you run also edit Claude Code's `settings.json`, Codex's `hooks.json` and `config.toml` and, for scheduled maintenance, your crontab. Installing the plugin from the Claude Code or Codex plugin directory changes none of these. The review page keeps unsent drafts in your browser's local storage.
 
 ## What leaves your computer
 
 Hunkyard blocks its own outbound connections except in the cases below.
 
 1. **Update check.** On release installs, at most once a day, interactive commands run in a terminal ask GitHub whether a newer release exists. `hunkyard update` downloads it. Both contact only `github.com`, `objects.githubusercontent.com` and `release-assets.githubusercontent.com`, and send what any HTTPS request sends: your IP address and a generic user agent. GitHub's own privacy statement covers those requests. Turn the check off with `"no_update_check": true` in `~/.hunkyard.config.json` or `HUNKYARD_NO_UPDATE_CHECK=1`.
-2. **Preference tools.** These run the `claude` or `codex` program installed on your computer: the Yard's auto resolve, Polish and check writing, `hunkyard preferences pack grade`, and automatic preference maintenance if you configure it. They send it rules and the feedback behind them, which can come from your prompts as well as your reviews and can include short code excerpts. Maintenance and `pack grade` also send the samples of edited code: the file path, up to 4,000 characters of the edit and up to 1,200 characters of code near it.
+2. **Preference tools.** These run the `claude` or `codex` program installed on your computer: the Yard's auto resolve, Polish and check writing, `hunkyard preferences pack grade`, and automatic preference maintenance if you configure it. `hunkyard preferences maintain --proposal FILE` applies a proposal without calling a model. They send it rules and the feedback behind them, which can come from your prompts as well as your reviews and can include short code excerpts. Maintenance and `pack grade` also send the samples of edited code: the file path, up to 4,000 characters of the edit and up to 1,200 characters of code near it.
 3. **Agents you invite to a review's chat.** Each message you send them runs that installed program with your message, up to 30 recent review comments, and up to 64 KB of file contents and diffs from the review. Files named like `.env`, credentials or `.pem` are left out, and recognized credential values are redacted. No agent is invited by default.
 4. **Packs and kits from a Git URL.** Installing or updating one runs `git clone` on that address with your own Git access.
 5. **Pages you review.** In live and preview modes, the page you review loads its own scripts, fonts and images, as it would in your browser. Set `HUNKYARD_BLOCK_EXTERNAL=1` to keep it to local resources.
