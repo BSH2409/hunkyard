@@ -111,7 +111,7 @@ func runCurationCLI(args []string, stdout io.Writer) int {
 		case command == "create" && len(ids) == 0 && len(from) == 1 && directive != "" && scope != "" && len(selected) > 0:
 			curated, err = s.CreateRuleFromObservation(ObservationRule{ObservationID: from[0], Directive: directive, ScopeKind: scope, RepoKey: repoKey, Surfaces: selected, Example: example})
 		case byHand && len(ids) == 0 && directive != "" && (scope == "global" && repoKey == "" || scope == "repository") && len(selected) > 0 && example == nil:
-			curated, err = s.createByHand(directive, scope, repoKey, selected)
+			curated, err = s.CreateRuleByHand(directive, scope, repoKey, selected)
 		default:
 			return usage()
 		}
@@ -130,20 +130,6 @@ func runCurationCLI(args []string, stdout io.Writer) int {
 	}
 	emit(result)
 	return 0
-}
-
-// createByHand adds a rule no observation stands behind, as the Yard's n
-// does: the engine needs the words the rule came from, and they are the
-// directive. A capture it ignores (private details, say) is a refusal.
-func (s *Store) createByHand(directive, scope, repoKey string, surfaces []string) (CurationResult, error) {
-	captured, err := s.YardCreateRule(directive, scope, repoKey, "", surfaces, directive)
-	switch {
-	case err != nil:
-		return CurationResult{}, err
-	case captured.Action == "ignored":
-		return CurationResult{}, &CurationError{Code: captured.Reason, Message: "The rule was not created: " + strings.ReplaceAll(captured.Reason, "_", " ") + "."}
-	}
-	return CurationResult{Status: "success", Action: "created", RuleID: captured.RuleID}, nil
 }
 
 // exampleFlags is the example change --prefer and --avoid (given together)
