@@ -731,6 +731,7 @@
     if (next !== 'navigate') finishStepRecording();
     updateStepRecordingControl();
     postToAgent({ type: 'set-mode', value: next });
+    if (next === 'area') els.iframe.focus({ preventScroll: true });
     // Also flip marker tabindex so Tab does not jump into the iframe
     // while Pin mode is active.
     postToAgent({ type: 'set-marker-tabindex', value: next === 'navigate' ? 0 : -1 });

@@ -93,6 +93,36 @@ test('supports keyboard corners, restores Browse on Escape, and keeps bounds if 
   await expect(evidence.getByText(/Screenshot unavailable/)).toBeVisible();
 });
 
+test('keeps the focus in thread search when the page handles the mode change late', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (window === window.top) return;
+    const modes: string[] = [];
+    Object.assign(window, { handledModes: modes });
+    const listen = window.addEventListener.bind(window) as (type: string, listener: EventListener, options?: unknown) => void;
+    window.addEventListener = ((type: string, listener: EventListener, options?: unknown) => {
+      if (type !== 'message') return listen(type, listener, options);
+      listen(type, event => setTimeout(() => {
+        listener(event);
+        const message = (event as MessageEvent).data;
+        if (message?.type === 'set-mode') modes.push(message.value);
+      }, 150), options);
+    }) as typeof window.addEventListener;
+  });
+  await waitForAgentReady(page);
+  const area = page.getByRole('button', { name: 'Area', exact: true });
+  await expect(area).toBeEnabled();
+  await page.keyboard.press('a');
+  await expect(area).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(area).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('/');
+  const search = page.getByRole('searchbox', { name: 'Search threads' });
+  await expect(search).toBeFocused();
+  await expect.poll(() => getIframe(page).locator('body').evaluate(() =>
+    (window as unknown as { handledModes: string[] }).handledModes.slice(-2).join())).toMatch(/^area,/);
+  await expect(search).toBeFocused();
+});
+
 test('captures the visible pixels of a fixed header on a scrolled page', async ({ page, request }) => {
   await waitForAgentReady(page);
   const app = getIframe(page);
