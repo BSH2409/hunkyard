@@ -1,6 +1,7 @@
 package comment
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -77,8 +78,8 @@ func TestClearWaitsForTheReviewLock(t *testing.T) {
 	if err := <-finished; err != nil {
 		t.Fatal(err)
 	}
-	if left, err := filepath.Glob(reviewPath + "*"); err != nil || len(left) != 0 {
-		t.Fatalf("after the clear %v remains, %v", left, err)
+	if _, err := os.Stat(reviewPath); !os.IsNotExist(err) {
+		t.Fatalf("the review folder is still there: %v", err)
 	}
 }
 
