@@ -23,4 +23,3 @@ func lockFile(file *os.File, nonblocking bool) error {
 func unlockFile(file *os.File) error {
 	return windows.UnlockFileEx(windows.Handle(file.Fd()), 0, 1, 0, new(windows.Overlapped))
 }
-func syncDirectoryFile(file *os.File) error { return nil }

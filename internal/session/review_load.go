@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 )
 
 // readHunkyardJSONFromDisk reads review.json for a review identity folder.
@@ -11,9 +13,9 @@ import (
 func readHunkyardJSONFromDisk(hunkyardPath string) (HunkyardJSON, error) {
 	var cj HunkyardJSON
 	reviewPath := reviewJSONPath(hunkyardPath)
-	data, err := ReadFileShared(reviewPath)
+	data, err := atomicfile.ReadFile(reviewPath)
 	if err != nil && os.IsNotExist(err) && recoverInterruptedMigration(hunkyardPath) {
-		data, err = ReadFileShared(reviewPath)
+		data, err = atomicfile.ReadFile(reviewPath)
 	}
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -61,7 +63,7 @@ type SnapshotsFile struct {
 // loadSnapshotsFromDisk reads snapshots.json. Missing file is not an error.
 func loadSnapshotsFromDisk(snapshotsPath string) (SnapshotsFile, error) {
 	sf := SnapshotsFile{RoundSnapshots: map[string]map[int]RoundSnapshot{}}
-	data, err := ReadFileShared(snapshotsPath)
+	data, err := atomicfile.ReadFile(snapshotsPath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return sf, nil

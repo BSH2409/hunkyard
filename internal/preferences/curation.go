@@ -7,6 +7,8 @@ import (
 	"sort"
 	"time"
 	"unicode/utf8"
+
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 )
 
 // CurationResult reports a committed curation decision.
@@ -119,7 +121,7 @@ func (s *Store) pruneCurationGenerations(currentID string) error {
 			return err
 		}
 	}
-	return syncDirectory(root)
+	return atomicfile.SyncDir(root)
 }
 
 // knownRule finds any rule, imported ones included.

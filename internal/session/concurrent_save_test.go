@@ -7,6 +7,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 )
 
 // TestConcurrentSaveHunkyardJSON_NoCorruption stress-tests the saveHunkyardJSONToDisk
@@ -49,8 +51,8 @@ func TestConcurrentSaveHunkyardJSON_NoCorruption(t *testing.T) {
 		go func(id int) {
 			defer wg.Done()
 			for i := 0; i < iters; i++ {
-				data, err := ReadFileShared(ReviewPathsFor(path).Review)
-				if err != nil && transientIOErr(err) {
+				data, err := atomicfile.ReadFile(ReviewPathsFor(path).Review)
+				if err != nil && isContention(err) {
 					// Windows: four writers renaming over the file in a
 					// tight loop (plus Defender scans) can outlast the read
 					// retry budget. That is contention, not corruption.
@@ -69,7 +71,7 @@ func TestConcurrentSaveHunkyardJSON_NoCorruption(t *testing.T) {
 					return
 				}
 				if err := saveHunkyardJSONToDisk(path, local); err != nil {
-					if transientIOErr(err) {
+					if isContention(err) {
 						transient.Add(1)
 						continue
 					}

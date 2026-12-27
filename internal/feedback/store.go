@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 )
 
@@ -69,7 +70,7 @@ func (s *Store) transaction(update func(*journal) error) error {
 		if len(after) > 64<<20 {
 			return fmt.Errorf("feedback journal exceeds limit")
 		}
-		return atomicFile(filepath.Join(s.root, "state.json"), after)
+		return atomicfile.ReplaceDurably(filepath.Join(s.root, "state.json"), after, 0600)
 	})
 }
 

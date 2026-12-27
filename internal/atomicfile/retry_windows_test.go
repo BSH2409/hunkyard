@@ -1,18 +1,20 @@
 //go:build windows
 
-package session
+package atomicfile
 
 import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"syscall"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
 
-func TestIsWindowsTransientIOErr(t *testing.T) {
+func TestIsTransient(t *testing.T) {
 	cases := []struct {
 		name string
 		err  error
@@ -37,13 +39,30 @@ func TestIsWindowsTransientIOErr(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := isWindowsTransientIOErr(tc.err); got != tc.want {
-				t.Fatalf("isWindowsTransientIOErr(%v) = %v, want %v", tc.err, got, tc.want)
+			if got := isTransient(tc.err); got != tc.want {
+				t.Fatalf("isTransient(%v) = %v, want %v", tc.err, got, tc.want)
 			}
 		})
 	}
 }
 
-// transientIOErr reports errors a stress test may see when ReadFileShared or
-// renameAtomic exhaust their retry budget under artificial contention.
-func transientIOErr(err error) bool { return isWindowsTransientIOErr(err) }
+func TestReplaceWaitsForAReader(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "target")
+	if err := os.WriteFile(target, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := os.Open(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(target, target+"-moved"); err == nil {
+		t.Fatal("Windows let an open file be renamed; the retry is no longer needed")
+	}
+	time.AfterFunc(20*time.Millisecond, func() { reader.Close() })
+	if err := Replace(target, []byte("new"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ReadFile(target); err != nil || string(got) != "new" {
+		t.Fatalf("content = %q, %v", got, err)
+	}
+}

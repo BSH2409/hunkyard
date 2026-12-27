@@ -11,6 +11,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 )
 
 // storeUpgradeStep moves a store from fromFormat to fromFormat+1. upgrade
@@ -273,7 +275,7 @@ func (s *Store) backupForUpgrade(from int) (string, error) {
 	if err := os.Rename(stage, target); err != nil {
 		return "", err
 	}
-	return target, syncDirectory(s.dataPath("backups"))
+	return target, atomicfile.SyncDir(s.dataPath("backups"))
 }
 
 func copyStoreTree(source, dest, currentGeneration string) error {

@@ -47,27 +47,11 @@ func ReadUpdateCheck() (UpdateCheck, bool) {
 }
 
 func saveUpdateCheck(check UpdateCheck) error {
-	path := updateCheckCachePath()
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return err
-	}
 	data, err := json.Marshal(check)
 	if err != nil {
 		return err
 	}
-	temp, err := os.CreateTemp(filepath.Dir(path), ".update-check-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(temp.Name())
-	if _, err := temp.Write(append(data, '\n')); err != nil {
-		temp.Close()
-		return err
-	}
-	if err := temp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(temp.Name(), path)
+	return config.AtomicWriteFile(updateCheckCachePath(), append(data, '\n'), 0600)
 }
 
 // IsNoticeCommand reports whether command is one a person runs at a

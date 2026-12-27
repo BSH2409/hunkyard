@@ -9,6 +9,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 )
 
@@ -424,7 +425,7 @@ func (s *Store) pruneRetention(currentID string) error {
 				}
 			}
 		}
-		if err := syncDirectory(root); err != nil {
+		if err := atomicfile.SyncDir(root); err != nil {
 			return err
 		}
 	}

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/diff"
 	"github.com/BSH2409/hunkyard/internal/vcs"
@@ -972,7 +973,7 @@ func (s *Session) persistAfterRoundComplete() {
 func (s *Session) loadResolvedComments() {
 	hunkyardPath := s.hunkyardJSONPath()
 	info, statErr := os.Stat(ReviewPathsFor(hunkyardPath).Review)
-	data, err := ReadFileShared(ReviewPathsFor(hunkyardPath).Review)
+	data, err := atomicfile.ReadFile(ReviewPathsFor(hunkyardPath).Review)
 	if err != nil {
 		// No review file — clear all PreviousComments
 		s.mu.Lock()

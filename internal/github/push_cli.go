@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/review"
@@ -193,7 +194,7 @@ func loadPushReview(f pushFlags, id ChangeID) (string, session.HunkyardJSON, err
 	// checkout can still find the right file by branch via the redirect.
 	var cj session.HunkyardJSON
 	cwdFileExists := true
-	data, readErr := session.ReadFileShared(session.ReviewPathsFor(hunkyardPath).Review)
+	data, readErr := atomicfile.ReadFile(session.ReviewPathsFor(hunkyardPath).Review)
 	if readErr != nil {
 		if !os.IsNotExist(readErr) {
 			return "", session.HunkyardJSON{}, readErr
