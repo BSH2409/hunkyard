@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"github.com/BSH2409/hunkyard/internal/daemon"
 	"github.com/BSH2409/hunkyard/internal/picker"
@@ -169,7 +170,7 @@ func runningSessionKeys() map[string]bool {
 // review.json (orphaned snapshots, partial writes) are skipped.
 func readResumableReview(folder, key string) (resumableReview, bool) {
 	reviewPath := ReviewPathsFor(folder).Review
-	data, err := ReadFileShared(reviewPath)
+	data, err := atomicfile.ReadFile(reviewPath)
 	if err != nil {
 		return resumableReview{}, false
 	}

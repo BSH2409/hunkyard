@@ -17,6 +17,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 )
 
@@ -107,7 +108,7 @@ func OpenOwner(stateRoot, reviewID string, identity Identity) (*Owner, error) {
 		if err != nil {
 			return err
 		}
-		if err := atomicFile(filepath.Join(root, reviewID+".json"), encoded); err != nil {
+		if err := atomicfile.ReplaceDurably(filepath.Join(root, reviewID+".json"), encoded, 0600); err != nil {
 			return err
 		}
 		owner = &Owner{Key: identity.Key, Kind: identity.Kind, credential: token}

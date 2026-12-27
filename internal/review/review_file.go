@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/daemon"
 	"github.com/BSH2409/hunkyard/internal/localonly"
@@ -270,7 +271,7 @@ func LoadHunkyardJSON(hunkyardPath string) (HunkyardJSON, error) {
 	}
 
 	reviewPath := ReviewPathsFor(hunkyardPath).Review
-	if data, err := session.ReadFileShared(reviewPath); err == nil {
+	if data, err := atomicfile.ReadFile(reviewPath); err == nil {
 		if err := json.Unmarshal(data, &cj); err != nil {
 			return cj, fmt.Errorf("invalid existing review file: %w", err)
 		}
@@ -345,7 +346,7 @@ func walkReviewIdentities(visit func(identity string, data []byte) error) error 
 		name := de.Name()
 		if de.IsDir() {
 			folder := filepath.Join(dir, name)
-			data, readErr := session.ReadFileShared(filepath.Join(folder, "review.json"))
+			data, readErr := atomicfile.ReadFile(filepath.Join(folder, "review.json"))
 			if readErr != nil {
 				if !os.IsNotExist(readErr) {
 					fmt.Fprintf(os.Stderr, "hunkyard: warning: could not read %s/review.json: %v\n", folder, readErr)
@@ -362,7 +363,7 @@ func walkReviewIdentities(visit func(identity string, data []byte) error) error 
 			continue
 		}
 		path := filepath.Join(dir, name)
-		data, readErr := session.ReadFileShared(path)
+		data, readErr := atomicfile.ReadFile(path)
 		if readErr != nil {
 			continue
 		}

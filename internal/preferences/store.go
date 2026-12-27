@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 	"io/fs"
 	"os"
@@ -122,16 +123,6 @@ func writeNewFile(name string, data []byte) error {
 		writeErr = file.Sync()
 	}
 	return errors.Join(writeErr, file.Close())
-}
-
-// Package tests instrument this boundary to verify parent-directory durability.
-var syncDirectory = func(name string) error {
-	dir, err := os.Open(name)
-	if err != nil {
-		return err
-	}
-	defer dir.Close()
-	return syncDirectoryFile(dir)
 }
 
 func (s *Store) withGenerationLock(fn func() error) error {
@@ -540,7 +531,7 @@ func (s *Store) publishLocked(next generation) (string, error) {
 	if err := os.Rename(staging, final); err != nil {
 		return "", err
 	}
-	if err := syncDirectory(s.dataPath("generations")); err != nil {
+	if err := atomicfile.SyncDir(s.dataPath("generations")); err != nil {
 		return "", err
 	}
 	if err := s.swapCurrent(id); err != nil {
@@ -565,7 +556,7 @@ func syncGeneration(root string) error {
 		return err
 	}
 	for i := len(dirs) - 1; i >= 0; i-- {
-		if err := syncDirectory(dirs[i]); err != nil {
+		if err := atomicfile.SyncDir(dirs[i]); err != nil {
 			return err
 		}
 	}
@@ -592,7 +583,7 @@ func (s *Store) swapCurrent(id string) error {
 	if err := os.Rename(name, s.dataPath("current")); err != nil {
 		return err
 	}
-	return syncDirectory(s.dataPath())
+	return atomicfile.SyncDir(s.dataPath())
 }
 
 func checkDirectoryChain(root, dir string) error {
@@ -625,28 +616,7 @@ func checkDirectoryChain(root, dir string) error {
 }
 
 func atomicReplace(target string, content []byte) error {
-	temp, err := os.CreateTemp(filepath.Dir(target), ".pending-")
-	if err != nil {
-		return err
-	}
-	name := temp.Name()
-	defer os.Remove(name)
-	if err := temp.Chmod(0600); err != nil {
-		temp.Close()
-		return err
-	}
-	_, err = temp.Write(content)
-	if err == nil {
-		err = temp.Sync()
-	}
-	err = errors.Join(err, temp.Close())
-	if err != nil {
-		return err
-	}
-	if err := os.Rename(name, target); err != nil {
-		return err
-	}
-	return syncDirectory(filepath.Dir(target))
+	return atomicfile.ReplaceDurably(target, content, 0600)
 }
 
 func sortedUnique(values []string) []string {

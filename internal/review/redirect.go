@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/session"
 )
 
@@ -45,7 +46,7 @@ func redirectReviewPathForPR(prNumber int, cwdBranch, cwdHunkyardPath string) (s
 		}
 		return "", session.HunkyardJSON{}, false
 	}
-	data, readErr := session.ReadFileShared(altPath)
+	data, readErr := atomicfile.ReadFile(altPath)
 	if readErr != nil {
 		return "", session.HunkyardJSON{}, false
 	}

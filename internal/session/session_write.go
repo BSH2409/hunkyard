@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/feedback"
 )
 
@@ -164,7 +165,7 @@ func (s *Session) clearReviewData(lastMtime time.Time) bool {
 // and merges per-file comments.
 func buildHunkyardJSON(snap writeFilesSnapshot) HunkyardJSON {
 	cj := HunkyardJSON{Files: make(map[string]HunkyardJSONFile)}
-	if data, err := ReadFileShared(ReviewPathsFor(snap.hunkyardPath).Review); err == nil {
+	if data, err := atomicfile.ReadFile(ReviewPathsFor(snap.hunkyardPath).Review); err == nil {
 		if unmarshalErr := json.Unmarshal(data, &cj); unmarshalErr != nil {
 			fmt.Fprintf(os.Stderr, "Warning: corrupt review file, starting fresh: %v\n", unmarshalErr)
 		}
@@ -551,7 +552,7 @@ func (s *Session) mergeExternalHunkyardJSON() bool {
 		return false
 	}
 
-	data, err := ReadFileShared(ReviewPathsFor(hunkyardPath).Review)
+	data, err := atomicfile.ReadFile(ReviewPathsFor(hunkyardPath).Review)
 	if err != nil {
 		return false
 	}

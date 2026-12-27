@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 )
 
 // storeDirName is the store's folder under the preference root, and
@@ -114,7 +116,7 @@ func moveDirectory(from, to string) error {
 	if errors.Is(err, syscall.EXDEV) {
 		return fmt.Errorf("they are on different file systems; move it yourself with: mv %s %s", shellQuote(from), shellQuote(to))
 	}
-	return errors.Join(err, syncDirectory(filepath.Dir(to)))
+	return errors.Join(err, atomicfile.SyncDir(filepath.Dir(to)))
 }
 
 const movedNoticeStart = "Hunkyard's preferences moved to "
@@ -145,7 +147,7 @@ func (s *Store) leaveMovedNotice() error {
 	var err error
 	for range 10 {
 		if err = os.Rename(staged, name); err == nil {
-			return syncDirectory(filepath.Dir(name))
+			return atomicfile.SyncDir(filepath.Dir(name))
 		}
 		for _, kept := range []string{"current", "observations"} {
 			if _, statErr := os.Lstat(filepath.Join(name, kept)); statErr == nil {

@@ -299,7 +299,7 @@ func savePlanSlug(sessionID, slug string) error {
 		return err
 	}
 
-	// Route through AtomicWriteFile (atomic_write.go) so we get fsync
+	// Route through AtomicWriteFile so we get fsync
 	// before rename. Without fsync, a power loss between rename and the
 	// kernel flushing the data block leaves a zero-byte file on disk
 	// (the inode is renamed but the data was never written).

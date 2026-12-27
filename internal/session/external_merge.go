@@ -6,6 +6,8 @@ import (
 	"os"
 	"reflect"
 	"slices"
+
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 )
 
 // writtenState holds the comments and replies the daemon last wrote to (or
@@ -183,7 +185,7 @@ func (s *Session) absorbExternalReviewChanges(identity string) {
 	if err != nil || written == nil || info.ModTime().Equal(lastMtime) {
 		return
 	}
-	data, err := ReadFileShared(reviewPath)
+	data, err := atomicfile.ReadFile(reviewPath)
 	if err != nil {
 		return
 	}

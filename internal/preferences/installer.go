@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 )
@@ -288,7 +289,7 @@ func (s *Store) installHook(host string) (map[string]any, error) {
 			} else {
 				rollback = os.Remove(target)
 				if rollback == nil {
-					rollback = syncDirectory(filepath.Dir(target))
+					rollback = atomicfile.SyncDir(filepath.Dir(target))
 				}
 			}
 			return errors.Join(installErr, rollback)
