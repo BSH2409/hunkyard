@@ -534,6 +534,51 @@ func TestSaveGlobalConfig_RoundTrip(t *testing.T) {
 	}
 }
 
+func TestSaveGlobalConfig_WritesThroughSymlink(t *testing.T) {
+	for _, existing := range []bool{true, false} {
+		t.Run(fmt.Sprintf("linked file exists=%v", existing), func(t *testing.T) {
+			home := t.TempDir()
+			testutil.SetHome(t, home)
+			linked := filepath.Join(home, "dotfiles", "hunkyard.json")
+			if err := os.MkdirAll(filepath.Dir(linked), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if existing {
+				if err := os.WriteFile(linked, []byte(`{"author":"me"}`), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			link := filepath.Join(home, ".hunkyard.config.json")
+			if err := os.Symlink(filepath.Join("dotfiles", "hunkyard.json"), link); err != nil {
+				t.Skipf("needs symlinks: %v", err)
+			}
+
+			err := SaveGlobalConfig(func(m map[string]json.RawMessage) error {
+				m["telemetry"] = json.RawMessage("true")
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
+				t.Errorf("the config is no longer a link: %v, %v", info, err)
+			}
+			data, err := os.ReadFile(linked)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var saved map[string]any
+			if err := json.Unmarshal(data, &saved); err != nil {
+				t.Fatal(err)
+			}
+			if saved["telemetry"] != true || existing && saved["author"] != "me" {
+				t.Errorf("linked file = %v", saved)
+			}
+		})
+	}
+}
+
 func TestSaveGlobalConfig_PreservesExistingKeys(t *testing.T) {
 	homeDir := t.TempDir()
 	testutil.SetHome(t, homeDir)
