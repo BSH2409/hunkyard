@@ -12,6 +12,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
+const vm = require('node:vm');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 
@@ -83,4 +84,66 @@ test('review and theme preview apply saved palettes synchronously before first p
     assert.ok(palettes >= 0 && paletteRuntime > palettes && applySaved > paletteRuntime,
       filename + ' must load palettes and runtime before applying the saved theme in head');
   }
+});
+
+// Runs the inline boot script against a fake document whose tags load, or fail, on the next turn.
+async function bootLive(pathname, failing = []) {
+  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/gi)].map(m => m[1]).find(source => source.includes('isPreview'));
+  const inserted = [];
+  const boxes = [];
+  const createElement = tag => {
+    const listeners = {};
+    return {
+      tag, style: {}, listeners,
+      addEventListener(type, listener) { (listeners[type] = listeners[type] || []).push(listener); },
+    };
+  };
+  const parent = {
+    appendChild(element) {
+      if (element.tag === 'div') { boxes.push(element.textContent); return; }
+      const name = element.src || element.href;
+      inserted.push({ name, async: element.async, handled: Boolean(element.listeners.load && element.listeners.error) });
+      setImmediate(() => (element.listeners[failing.includes(name) ? 'error' : 'load'] || []).forEach(listener => listener()));
+    },
+  };
+  vm.runInNewContext(script, {
+    window: { location: { pathname }, hunkyard: { shared: { applyThemeFromCookie() {} } } },
+    document: { createElement, head: parent, body: parent, documentElement: { classList: { add() {} } } },
+    console: { error() {} },
+  });
+  const beforeLoad = inserted.length;
+  await new Promise(resolve => setTimeout(resolve, 20));
+  return { names: inserted.map(element => element.name), dependencies: inserted.slice(0, beforeLoad), boxes };
+}
+
+for (const pathname of ['/live', '/preview']) {
+  test(`${pathname} starts live-mode.js once every dependency has loaded, in order`, async () => {
+    const { names, dependencies, boxes } = await bootLive(pathname);
+    for (const dependency of dependencies) {
+      assert.ok(dependency.handled, dependency.name + ' needs its load handlers before it is inserted');
+      if (dependency.name.endsWith('.js')) assert.equal(dependency.async, false, dependency.name + ' must keep its place');
+    }
+    assert.equal(dependencies.length, names.length - 1);
+    assert.equal(names.at(-1), 'live-mode.js');
+    const scripts = names.filter(name => name.endsWith('.js'));
+    assert.equal(scripts[0], 'hunkyard-shared.js');
+    assert.ok(names.indexOf('agent-protocol.js') < names.indexOf('live-mode.dispatch.js'));
+    assert.ok(names.indexOf('hunkyard-comment-card-helpers.js') < names.indexOf('hunkyard-comment-card.js'));
+    assert.deepEqual(boxes, []);
+  });
+}
+
+test('live mode loads every live-mode module, and only files that exist', async () => {
+  const { names } = await bootLive('/live');
+  const files = fs.readdirSync(path.join(__dirname, '..'));
+  assert.deepEqual(files.filter(file => /^live-mode.*\.js$/.test(file) && !names.includes(file)), []);
+  assert.deepEqual(names.filter(name => !files.includes(name)), []);
+});
+
+test('live mode starts without markdown-it but not without a required module', async () => {
+  const withoutMarkdown = await bootLive('/live', ['markdown-it.min.js']);
+  assert.equal(withoutMarkdown.names.at(-1), 'live-mode.js');
+  const withoutSSE = await bootLive('/live', ['hunkyard-sse.js']);
+  assert.ok(!withoutSSE.names.includes('live-mode.js'));
+  assert.match(withoutSSE.boxes[0], /hunkyard-sse\.js/);
 });
