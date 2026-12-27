@@ -10,7 +10,7 @@
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   function scrollThreadToPin(doc, pinId, opts) {
     if (!doc || !pinId) return false;
-    const sel = `[data-comment-id="${String(pinId).replace(/"/g, '\\"')}"]`;
+    const sel = `[data-comment-id="${CSS.escape(pinId)}"]`;
     const el = doc.querySelector(sel);
     if (!el) return false;
     if (opts && opts.scroller) opts.scroller(el);

@@ -1,6 +1,9 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
+// Node has no CSS.escape; quotes and backslashes are what end or change a quoted value.
+global.CSS = { escape: value => String(value).replace(/["\\]/g, '\\$&') };
+
 const { scrollThreadToPin } = require('../live-mode-thread-scroll.js');
 
 test('locating thread row by data-comment-id calls scroller', () => {
@@ -17,9 +20,9 @@ test('returns false when no element found', () => {
   assert.equal(scrollThreadToPin(fake, 'missing'), false);
 });
 
-test('escapes quotes in selector', () => {
+test('escapes quotes and backslashes in selector', () => {
   const queries = [];
   const fake = { querySelector: (sel) => { queries.push(sel); return null; } };
-  scrollThreadToPin(fake, 'a"b');
-  assert.equal(queries[0], '[data-comment-id="a\\"b"]');
+  scrollThreadToPin(fake, 'a"b\\c');
+  assert.equal(queries[0], '[data-comment-id="a\\"b\\\\c"]');
 });
