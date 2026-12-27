@@ -183,7 +183,7 @@
         c.created_at || '',
         c.updated_at || '',
         c.review_round == null ? '' : c.review_round,
-        c.pin_status || '',
+        c.pin_status === 'outdated' ? '1' : '0',
         reviewRound,
         // Draft text is left out: typing must not rebuild the card and take
         // the caret away; the open flags decide whether a composer shows.
