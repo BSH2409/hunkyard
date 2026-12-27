@@ -125,29 +125,21 @@ func installPrompts(force bool) error {
 	return prompt.InstallPrompts(dest, force)
 }
 
-// globalDestKind selects how an integration's globalDest is interpreted.
 type globalDestKind int
 
 const (
-	// globalDestNone means the integration has no separate global path —
-	// use dest joined to home (the default for global installs).
 	globalDestNone globalDestKind = iota
-	// globalDestRelHome: globalDest is relative to $HOME.
 	globalDestRelHome
 )
 
 type integration struct {
-	source string // path inside integrations/ embed
-	dest   string // destination relative to cwd
-	hint   string // usage hint printed after install
-	// globalDest, when set together with a non-zero globalDestKind, overrides
-	// dest in global mode (cwd == $HOME). The kind determines how it's
-	// resolved (see globalDestKind).
+	source         string
+	dest           string
+	hint           string
 	globalDest     string
 	globalDestKind globalDestKind
 }
 
-// skillReferences are the files beside SKILL.md, the same for every host.
 var skillReferences = []string{"review-workflow.md", "rules.md", "rule-writing.md", "polish.md", "maintenance.md", "maintenance-proposal.json"}
 
 var integrationMap = map[string][]integration{
@@ -159,8 +151,6 @@ var integrationMap = map[string][]integration{
 	}, hunkyardSkill("integrations/codex/plugin/hunkyard/skills", "plugins/hunkyard/skills", ".codex/plugins/hunkyard/skills", "The plugin-packaged hunkyard skill is available to Codex as $hunkyard")...),
 }
 
-// hunkyardSkill lists the hunkyard skill's files, from one skills folder in
-// the binary to one on disk.
 func hunkyardSkill(source, dest, globalDest, hint string) []integration {
 	names := []string{"SKILL.md"}
 	for _, reference := range skillReferences {
@@ -178,16 +168,12 @@ func hunkyardSkill(source, dest, globalDest, hint string) []integration {
 	return files
 }
 
-// retiredSkillFolders lists, per integration, the "skills" folder in a project
-// and in the home directory where an earlier version may have left skills.
 var retiredSkillFolders = map[string]struct{ project, global string }{
 	"claude-code":  {".claude/skills", ".claude/skills"},
 	"codex":        {".agents/skills", ".agents/skills"},
 	"codex-plugin": {"plugins/hunkyard/skills", ".codex/plugins/hunkyard/skills"},
 }
 
-// availableIntegrations returns the sorted list of integration names that
-// `hunkyard install <name>` accepts, derived from integrationMap keys.
 func availableIntegrations() []string {
 	if localonly.Enabled() {
 		return []string{"claude-code", "codex"}
@@ -200,8 +186,6 @@ func availableIntegrations() []string {
 	return names
 }
 
-// isGlobalInstall reports whether the install should be treated as global
-// (user-wide) rather than project-scoped. True when cwd == $HOME.
 func isGlobalInstall(cwd, home string) bool {
 	if cwd == "" || home == "" {
 		return false
@@ -214,8 +198,6 @@ func isGlobalInstall(cwd, home string) bool {
 	return a == b
 }
 
-// resolveGlobalDest expands an integration's globalDest into an absolute
-// path according to its globalDestKind.
 func resolveGlobalDest(kind globalDestKind, globalDest, home string) (string, error) {
 	switch kind {
 	case globalDestRelHome, globalDestNone:
@@ -228,9 +210,6 @@ func resolveGlobalDest(kind globalDestKind, globalDest, home string) (string, er
 	}
 }
 
-// installIntegration installs the named agent integration. It returns an
-// error suitable for printing to stderr; callers decide whether to exit or
-// continue (the `install all` loop continues past per-agent failures).
 func installIntegration(name string, force bool) error {
 	files, ok := integrationMap[name]
 	if !ok {
@@ -285,9 +264,6 @@ func installIntegration(name string, force bool) error {
 	return nil
 }
 
-// removeRetiredSkills deletes the skills an earlier version installed for the
-// named integration. Only content Hunkyard shipped is deleted: an edited
-// file is kept with a warning.
 func removeRetiredSkills(name string, global bool, home string) {
 	var touched []string
 	for _, dest := range retiredSkillPaths(name, global, home) {
@@ -321,9 +297,8 @@ func retiredSkillPaths(name string, global bool, home string) []retiredPath {
 	return paths
 }
 
-// removeRetiredFile removes dest when it holds a version Hunkyard shipped and
-// reports whether its skill folder may now need pruning. It never deletes
-// through a symlinked skill folder: that copy belongs to its target.
+// It never deletes through a symlinked skill folder: that copy belongs to its
+// target.
 func removeRetiredFile(dest string, hashes []string) bool {
 	if symlinkedSkillDir(dest) != "" {
 		return true
@@ -348,8 +323,6 @@ func removeRetiredFile(dest string, hashes []string) bool {
 	return true
 }
 
-// pruneRetiredSkillDir removes the folders a removal emptied, up to the
-// skill folder under "skills", and a skill symlink whose target is gone.
 func pruneRetiredSkillDir(dest string) {
 	if link := symlinkedSkillDir(dest); link != "" {
 		if _, err := os.Stat(link); errors.Is(err, os.ErrNotExist) {
@@ -367,8 +340,6 @@ func pruneRetiredSkillDir(dest string) {
 	}
 }
 
-// destFor returns the destination path for an integration file, accounting
-// for global vs project install mode.
 func destFor(f integration, global bool, home, name string) string {
 	if global && f.globalDest != "" {
 		resolved, err := resolveGlobalDest(f.globalDestKind, f.globalDest, home)
@@ -386,8 +357,8 @@ func destFor(f integration, global bool, home, name string) string {
 	return f.dest
 }
 
-// claudeConfigDirPath maps a ".claude/" dest into $CLAUDE_CONFIG_DIR, which
-// Claude Code reads user-level skills from instead of ~/.claude when set.
+// Claude Code reads user-level skills from $CLAUDE_CONFIG_DIR instead of
+// ~/.claude when set.
 func claudeConfigDirPath(dest string) (string, bool) {
 	rest, ok := strings.CutPrefix(filepath.ToSlash(dest), ".claude/")
 	dir := os.Getenv("CLAUDE_CONFIG_DIR")
@@ -397,9 +368,8 @@ func claudeConfigDirPath(dest string) (string, bool) {
 	return filepath.Join(dir, filepath.FromSlash(rest)), true
 }
 
-// symlinkedSkillDir returns the skill folder containing dest (the folder
-// directly under a "skills" directory) when that folder is a symlink, so an
-// install never writes through it into another tool's copy of the skill.
+// An install never writes through a symlink into another tool's copy of the
+// skill.
 func symlinkedSkillDir(dest string) string {
 	parts := strings.Split(filepath.ToSlash(dest), "/")
 	for i := len(parts) - 2; i > 0; i-- {
@@ -415,8 +385,6 @@ func symlinkedSkillDir(dest string) string {
 	return ""
 }
 
-// installOneFile copies a single embedded integration file to dest, skipping
-// if it already exists (unless force is set).
 func installOneFile(f integration, dest string, force bool) error {
 	if link := symlinkedSkillDir(dest); link != "" {
 		if !force {
@@ -1183,7 +1151,6 @@ func ensureTrailingNewline(s string) string {
 	return s + "\n"
 }
 
-// printUniqueHints prints each hint once, in the order it first appeared.
 func printUniqueHints(hints []string) {
 	seen := make(map[string]bool)
 	for _, hint := range hints {

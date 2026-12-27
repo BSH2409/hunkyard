@@ -14,14 +14,11 @@ import (
 	"golang.org/x/term"
 )
 
-// answerWait bounds how long an update waits for someone who has left.
 const answerWait = 2 * time.Minute
 
-// askInForeground asks a [Y/n] question from `_post-update`. The updater runs
-// that in a process group of its own, so that Ctrl+C cannot stop it half-way,
-// and such a group may not read the terminal: it takes the foreground for the
-// question and gives it back. Ctrl+C and Ctrl+D answer no. Without a terminal,
-// or when the update runs in the background, nobody is asked.
+// The updater runs `_post-update` in a process group of its own, so that
+// Ctrl+C cannot stop it half-way, and such a group may not read the terminal:
+// it takes the foreground for the question and gives it back.
 func askInForeground(question string) (yes, answered bool) {
 	if os.Getenv("CI") != "" || !term.IsTerminal(int(os.Stdout.Fd())) {
 		return false, false

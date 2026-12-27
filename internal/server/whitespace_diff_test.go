@@ -10,9 +10,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// TestHandleFileDiff_IgnoreWhitespace verifies that GET /api/file/diff?w=1
-// returns the whitespace-ignored hunks for a code file while the default
-// (no ?w) path returns the raw cached diff.
 func TestHandleFileDiff_IgnoreWhitespace(t *testing.T) {
 	dir := initTestGitRepo(t)
 	writeGitFile(t, filepath.Join(dir, "code.go"), "func main() {\nreturn\n}\n")

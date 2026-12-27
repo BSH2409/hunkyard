@@ -399,7 +399,6 @@ func (s *Server) handleFeedbackRound(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if published {
-		// A new round after an approval keeps the review open.
 		s.disarmApprovalClose()
 		sess.SetAwaitingFirstReview(false)
 		comments := commentsForTelemetry(sess) // the round just reviewed; signalling clears it
@@ -520,8 +519,6 @@ func (s *Server) handleFeedbackLearn(w http.ResponseWriter, r *http.Request) {
 
 const reviewerEditLineCap = 40
 
-// appendReviewerEdits adds the reviewer's own on-disk edits as "edit" comments
-// so the host classifies them like any other review feedback.
 func appendReviewerEdits(batch *feedback.Batch, sess *Session, files map[string]session.ReviewSnapshotFile) {
 	seen := map[string]bool{}
 	for _, edit := range sess.ReviewerEdits() {
@@ -542,8 +539,6 @@ func reviewerEditBody(after []string) string {
 	return "Reviewer edited these lines:\n" + cappedLines(after)
 }
 
-// cappedLines joins lines without control characters, keeping the first
-// reviewerEditLineCap and counting the rest.
 func cappedLines(lines []string) string {
 	kept := lines
 	if len(kept) > reviewerEditLineCap {
@@ -565,8 +560,6 @@ func cappedLines(lines []string) string {
 	return text
 }
 
-// openBlockingComments counts unresolved blocking comments in every file, not
-// only those in the page's current scope.
 func openBlockingComments(sess *Session) int {
 	open := 0
 	for _, comments := range sess.GetVisibleComments() {

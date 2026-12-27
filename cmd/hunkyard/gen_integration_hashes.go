@@ -24,9 +24,6 @@ func main() {
 	integrationsDir := filepath.Join(repoRoot, "integrations")
 	outFile := filepath.Join(cmdHunkyardDir, "integration_hashes_gen.go")
 
-	// Every packaged copy of the skill carries the same references. The
-	// engine embeds three of them for the Yard and automatic maintenance; it
-	// owns the schema and the rule-writing convention, the skill the rest.
 	references := filepath.Join(integrationsDir, "shared", "references")
 	engineAssets := filepath.Join(repoRoot, "internal", "preferences", "assets")
 	copyAsset(filepath.Join(engineAssets, "maintenance-proposal.json"), filepath.Join(references, "maintenance-proposal.json"))
@@ -53,7 +50,6 @@ func main() {
 		if info.IsDir() {
 			return nil
 		}
-		// Skip README files — they're documentation, not installable integrations
 		if strings.EqualFold(filepath.Base(path), "README.md") {
 			return nil
 		}

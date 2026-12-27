@@ -1,10 +1,8 @@
 package main
 
-// retiredSkillFile is a file an earlier version installed in a "skills" folder
-// and this one does not ship.
 type retiredSkillFile struct {
 	name   string
-	hashes []string // every version of the file
+	hashes []string
 }
 
 var retiredSkillFiles = []retiredSkillFile{

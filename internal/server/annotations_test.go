@@ -12,8 +12,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// annotationServer serves a git-mode review of server.go whose diff adds
-// lines 2-3.
 func annotationServer(t *testing.T) (*Server, *Session) {
 	t.Helper()
 	sess := &Session{Mode: "git", RepoRoot: t.TempDir(), ReviewRound: 1, Files: []*FileEntry{{

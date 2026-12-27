@@ -7,7 +7,6 @@ import (
 	"strings"
 )
 
-// ExitError signals a CLI handler failure with a specific exit code.
 type ExitError struct {
 	Code int
 	Err  error
@@ -22,14 +21,10 @@ func (e ExitError) Error() string {
 
 func (e ExitError) Unwrap() error { return e.Err }
 
-// ErrReported marks a failure whose message the command already printed.
 var ErrReported = errors.New("error already reported")
 
-// BeforeExit, when set, is called with the exit code just before Exit or
-// ExitCode ends the process.
 var BeforeExit func(code int)
 
-// ExitCode ends the process with code after calling BeforeExit.
 func ExitCode(code int) {
 	if BeforeExit != nil {
 		BeforeExit(code)
@@ -37,8 +32,6 @@ func ExitCode(code int) {
 	os.Exit(code)
 }
 
-// Exit prints err to stderr and exits. ExitError carries an explicit code;
-// an error the command already reported is not printed again.
 func Exit(err error) {
 	if err == nil {
 		return
@@ -54,7 +47,6 @@ func Exit(err error) {
 	ExitCode(code)
 }
 
-// Plural returns "" for n==1, otherwise "s".
 func Plural(n int) string {
 	if n == 1 {
 		return ""
@@ -62,12 +54,10 @@ func Plural(n int) string {
 	return "s"
 }
 
-// Usage returns an ExitError for invalid CLI usage.
 func Usage(msg string) error {
 	return ExitError{Code: 1, Err: errors.New(msg)}
 }
 
-// RequireFlagValue extracts the value following a flag at position i.
 func RequireFlagValue(args []string, i int, flag string) (string, error) {
 	if i+1 >= len(args) {
 		return "", ExitError{Code: 1, Err: fmt.Errorf("%s requires a value", flag)}
@@ -75,21 +65,12 @@ func RequireFlagValue(args []string, i int, flag string) (string, error) {
 	return args[i+1], nil
 }
 
-// ReorderFlagsFirst rewrites args so all flags (and their values) precede
-// positional arguments, without changing the relative order within either
-// group. flag.Parse stops parsing at the first non-flag argument, so
+// flag.Parse stops parsing at the first non-flag argument, so
 // `hunkyard <file> --no-open` silently treats "--no-open" as a second file
-// argument instead of a flag. Passing the reordered slice through
-// flag.Parse lets users place flags anywhere on the command line.
+// argument instead of a flag.
 //
 // boolFlags must name every flag (without leading dashes) that takes no
 // value, so the argument that follows it isn't mistaken for its value.
-// "-h"/"--help"/"-help" are always treated as valueless, matching the
-// stdlib flag package's built-in handling. A "--" argument ends
-// reordering: everything after it is treated as positional, and "--" is
-// re-emitted before the positional group so flag.Parse still treats
-// dash-looking positionals as non-flags (same terminator semantics).
-// Combined short flags like -pq are not expanded (same as stdlib flag).
 func ReorderFlagsFirst(args []string, boolFlags map[string]bool) []string {
 	flags := make([]string, 0, len(args))
 	positional := make([]string, 0, len(args))

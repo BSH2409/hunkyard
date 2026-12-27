@@ -23,8 +23,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/session"
 )
 
-// liveSessionArgsTag is the leading element of sessionEntry.Args for a
-// live daemon: ["live", "<origin>"].
 const liveSessionArgsTag = "live"
 
 func serveSessionKey(sc *server.DaemonCLIConfig) string {
@@ -69,10 +67,6 @@ func checkStaleIntegrations(sc *server.DaemonCLIConfig, srv *Server, cwd string)
 	srv.SetIntegrationWarnings(warnings, checkMissingIntegrations(cwd, home))
 }
 
-// bindReviewListener binds the review's port. A port someone chose is kept.
-// When the port is only the default (5000), the review starts on the first
-// free port the reviewer's browser can reach, or, without such a list, on any
-// free port if the default is taken.
 func bindReviewListener(host string, port int, defaulted, needsCompanion bool) (net.Listener, error) {
 	if defaulted {
 		ports, err := availablePorts()
@@ -107,15 +101,11 @@ func bindListener(host string, port int) (net.Listener, error) {
 	return nil, err
 }
 
-// resolveServeReviewPath computes the daemon's review folder so that
-// srv.reviewPath, the session-registry entry, session.ReviewDir, and
-// session.hunkyardJSONPath() all agree on one folder.
 var serveAbsPath = filepath.Abs
 
 func resolveServeReviewPath(outputDir, planDir, sessionKey string) (string, error) {
 	switch {
 	case outputDir != "":
-		// --output / config output is a hunkyard data root (like ~/.hunkyard).
 		return reviewpath.Identity(outputDir, sessionKey)
 	case planDir != "":
 		abs, err := serveAbsPath(planDir)
@@ -372,9 +362,6 @@ func runServe(args []string) {
 		go sess.RunRuleChecks()
 	}
 
-	// Idle reviews pause (free the port and exit) and resume later through
-	// `hunkyard --session`. Starting counts as activity; a stale marker from
-	// an earlier pause no longer applies.
 	sess.SetActivityFile(filepath.Join(sc.ReviewPath, "activity"))
 	sess.MarkActivity("start")
 	if err := session.ForgetPausedReview(key, sc.ReviewPath); err != nil {
@@ -385,9 +372,6 @@ func runServe(args []string) {
 	}
 	idle, every := idlePauseTiming(sc.Cfg.IdlePauseMinutesOrDefault())
 	go srv.RunIdleMonitor(ctx, idle, every)
-	// An approved review closes once the agent has handled the approval
-	// (or nobody has for a while); a review reopened to deliver a queued
-	// approval does the same.
 	srv.ArmApprovalCloseFromStore(time.Now())
 	settle, grace := approvalCloseTiming()
 	go srv.RunApprovalMonitor(ctx, settle, grace, time.Second)
@@ -447,11 +431,8 @@ func runServe(args []string) {
 	}
 }
 
-// cleanupAfterApprovedClose applies cleanup_on_approve for a daemon that
-// closed itself after an approval. The review is written and nothing serves
-// it any more; the cleanup runs under the session lock, only if no other
-// daemon took the key over meanwhile, and only for an approval that left no
-// unresolved comments.
+// The cleanup runs under the session lock, only if no other daemon took the
+// key over meanwhile.
 func cleanupAfterApprovedClose(key, reviewPath string, clean, enabled bool) {
 	if !clean {
 		return
@@ -461,10 +442,6 @@ func cleanupAfterApprovedClose(key, reviewPath string, clean, enabled bool) {
 	})
 }
 
-// approvalCloseTiming is how long an approved daemon waits after the owner's
-// last request: the settle time once the approval is acknowledged, the grace
-// time while nobody handles it. HUNKYARD_APPROVAL_GRACE_SECONDS, honoured
-// only with HUNKYARD_TEST_MODE=1, shortens the grace for tests.
 func approvalCloseTiming() (settle, grace time.Duration) {
 	settle, grace = server.ApprovalSettle, server.ApprovalGrace
 	if os.Getenv("HUNKYARD_TEST_MODE") == "1" {
@@ -475,9 +452,6 @@ func approvalCloseTiming() (settle, grace time.Duration) {
 	return settle, grace
 }
 
-// idlePauseTiming turns idle_pause_minutes into the monitor's idle time and
-// check interval. HUNKYARD_IDLE_PAUSE_SECONDS, honoured only with
-// HUNKYARD_TEST_MODE=1, lets E2E tests pause within seconds.
 func idlePauseTiming(minutes int) (idle, every time.Duration) {
 	idle, every = time.Duration(minutes)*time.Minute, 30*time.Second
 	if os.Getenv("HUNKYARD_TEST_MODE") == "1" {
@@ -488,9 +462,6 @@ func idlePauseTiming(minutes int) (idle, every time.Duration) {
 	return idle, every
 }
 
-// installRuleChecks connects the review to the learned-preference diff
-// checks: findings on added lines become rule comments, and the reviewer's
-// verdicts become rule evidence. It reports whether checks are active.
 func installRuleChecks(sess *session.Session) bool {
 	if !preferences.SupportedPlatform || sess.Mode != "git" {
 		return false
@@ -510,9 +481,6 @@ func installRuleChecks(sess *session.Session) bool {
 	return true
 }
 
-// openedReviewRecorder returns what notes the changes this review shows, so
-// that a later push of them is not suggested for review. It is nil unless
-// review_suggestions is on.
 func openedReviewRecorder(sess *session.Session) func() {
 	if !preferences.SupportedPlatform || sess.Mode != "git" || !preferences.ReviewSuggestionsOn() {
 		return nil
@@ -536,9 +504,6 @@ func openedReviewRecorder(sess *session.Session) func() {
 	}
 }
 
-// reviewCLIArgs is what the review records to restart itself: the live
-// origin, the preview file, or the selected paths, led by the pinned range
-// for a range review so a resume shows the same commits.
 func reviewCLIArgs(sc *server.DaemonCLIConfig) []string {
 	switch {
 	case sc.LiveOrigin != "":

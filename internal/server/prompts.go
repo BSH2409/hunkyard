@@ -155,7 +155,6 @@ func (s *Server) renderProjectPromptPreview(sess *Session) string {
 	return strings.Join(sections, "\n\n")
 }
 
-// projectHookPreviews shows the commands that trusting the project lets run.
 func (s *Server) projectHookPreviews(sess *Session, globalHooks, projectHooks map[string]string) []string {
 	var previews []string
 	mode := prompt.PromptMode(sess.ReviewType, sess.Mode)
@@ -178,10 +177,6 @@ func (s *Server) projectHookPreviews(sess *Session, globalHooks, projectHooks ma
 	return previews
 }
 
-// runFinishHooks resolves and runs the command hook for a published review
-// (on_finish_unresolved / on_finish_approved, mode-suffix resolved like prompt
-// templates). The review file is already on disk; a hook that fails or times
-// out is logged and the review proceeds.
 func (s *Server) runFinishHooks(sess *Session, approved bool, stats map[string]any) {
 	hook := prompt.HookForFinish(approved)
 	mode := prompt.PromptMode(sess.ReviewType, sess.Mode)
@@ -225,15 +220,12 @@ func (s *Server) runFinishHooks(sess *Session, approved bool, stats map[string]a
 }
 
 func (s *Server) hookTimeout() time.Duration {
-	// A hard cap so a hung hook cannot pin the daemon's finish flow. Generous
-	// enough for snapshot/dataset-collection scripts, short enough that the
-	// user isn't left staring at the finish UI.
 	return 60 * time.Second
 }
 
 func trimLog(b []byte) string {
 	s := strings.TrimRight(string(b), "\n")
-	const max = 4 << 10 // 4 KiB
+	const max = 4 << 10
 	if len(s) > max {
 		return s[:max] + "\n...[truncated]"
 	}

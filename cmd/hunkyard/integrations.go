@@ -20,15 +20,11 @@ import (
 	"github.com/BSH2409/hunkyard/internal/localonly"
 )
 
-// computeFileHash returns the hex-encoded SHA256 hash of data.
 func computeFileHash(data []byte) string {
 	h := sha256.Sum256(data)
 	return hex.EncodeToString(h[:])
 }
 
-// latestCacheDir returns the lexicographically last subdirectory name
-// inside dir, or "" if dir doesn't exist or has no subdirectories.
-// Version directories sort correctly by string comparison (e.g. "1.0.1" > "1.0.0").
 func latestCacheDir(dir string) string {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -46,33 +42,28 @@ func latestCacheDir(dir string) string {
 	return latest
 }
 
-// location describes where a stale file was found, determining the update advice.
 const (
-	locationProject     = "project"     // ./  (hunkyard install)
-	locationHome        = "home"        // ~/  (hunkyard install from home)
-	locationMarketplace = "marketplace" // ~/.claude/plugins/marketplaces/hunkyard/
-	locationCache       = "cache"       // ~/.claude/plugins/cache/hunkyard/
+	locationProject     = "project"
+	locationHome        = "home"
+	locationMarketplace = "marketplace"
+	locationCache       = "cache"
 )
 
 type staleFile struct {
-	agent    string // e.g. "claude-code"
-	dest     string // absolute path where the stale file was found
-	location string // one of the location* constants
-	hash     string // expected (bundled) content hash for this integration source
+	agent    string
+	dest     string
+	location string
+	hash     string
 }
 
-// toolDirFromDest extracts the tool config directory from a dest path
-// (e.g. ".claude/skills/hunkyard/SKILL.md" → ".claude").
 func toolDirFromDest(dest string) string {
 	return strings.SplitN(dest, "/", 2)[0]
 }
 
-// marketplaceUpdateHint returns tool-specific advice for updating a marketplace plugin.
 var marketplaceUpdateHints = map[string]string{
 	".claude": "claude plugin marketplace update hunkyard\nclaude plugin update hunkyard@hunkyard",
 }
 
-// updateHint returns location-specific advice for how to fix this stale file.
 func (s staleFile) updateHint() string {
 	switch s.location {
 	case locationProject:
@@ -83,7 +74,6 @@ func (s staleFile) updateHint() string {
 		if s.agent == "codex-plugin" {
 			return "Run: hunkyard install codex-plugin --force"
 		}
-		// Find the tool dir from the integration's dest path
 		if files, ok := integrationMap[s.agent]; ok && len(files) > 0 {
 			toolDir := toolDirFromDest(files[0].dest)
 			if hint, ok := marketplaceUpdateHints[toolDir]; ok {
@@ -96,19 +86,14 @@ func (s staleFile) updateHint() string {
 	}
 }
 
-// integrationStatus describes a detected integration and whether it is current.
 type integrationStatus struct {
 	Agent    string `json:"agent"`
-	Status   string `json:"status"`   // "current" or "stale"
-	Location string `json:"location"` // "project", "home", "marketplace", "cache"
-	Hint     string `json:"hint"`     // update hint (stale only)
+	Status   string `json:"status"`
+	Location string `json:"location"`
+	Hint     string `json:"hint"`
 	Hash     string `json:"hash,omitempty"`
 }
 
-// detectInstalledIntegrations scans all candidate paths for each agent
-// and returns the status of every agent that has at least one file installed.
-// Unlike checkInstalledIntegrations (which only returns stale files),
-// this reports both current and stale agents.
 func detectInstalledIntegrations(projectDir, homeDir string) []integrationStatus {
 	var results []integrationStatus
 	seen := make(map[string]bool)
@@ -155,23 +140,21 @@ func detectInstalledIntegrations(projectDir, homeDir string) []integrationStatus
 					Hash:     expectedHash,
 				})
 				seen[agent] = true
-				break // first found file per agent is enough
+				break
 			}
 			if seen[agent] {
-				break // found this agent, move to next
+				break
 			}
 		}
 	}
 	return results
 }
 
-// candidate is a path + location pair for integration file lookup.
 type candidate struct {
 	path     string
 	location string
 }
 
-// buildCandidates returns the list of candidate paths to check for an integration file.
 func buildCandidates(f integration, agent, projectDir, homeDir string) []candidate {
 	homePath := filepath.Join(homeDir, f.dest)
 	if configPath, ok := claudeConfigDirPath(f.dest); ok {
@@ -275,15 +258,9 @@ func readCodexPluginMarketplaceName(path, sourcePath string) (string, bool) {
 	return "", false
 }
 
-// checkInstalledIntegrations scans known integration destinations for files
-// that exist but differ from the precomputed hash in integrationHashes.
-// Checks project-local, home dir, marketplace source, and marketplace cache
-// files. For Codex plugins it also validates the marketplace/config/cache
-// records Codex needs before a copied plugin can load.
 func checkInstalledIntegrations(projectDir, homeDir string) []staleFile {
 	var results []staleFile
 
-	// Sort agents for deterministic output order
 	agents := make([]string, 0, len(integrationMap))
 	for agent := range integrationMap {
 		agents = append(agents, agent)
@@ -422,13 +399,10 @@ func tomlBoolEnabledRaw(raw, table, key string) bool {
 	return false
 }
 
-// agentProbe describes how to detect whether an AI coding tool is present on
-// the system. Checked in order: CLI binary on PATH, then config directory in
-// $HOME.
 type agentProbe struct {
-	agent    string   // integration name (key in integrationMap)
-	bins     []string // CLI binary names to look for on PATH
-	homeDirs []string // directories relative to $HOME whose existence signals the agent
+	agent    string
+	bins     []string
+	homeDirs []string
 }
 
 var agentProbes = []agentProbe{
@@ -436,8 +410,6 @@ var agentProbes = []agentProbe{
 	{"codex", []string{"codex"}, nil},
 }
 
-// detectPresentAgents returns the names of AI coding tools that appear to be
-// installed on the system (binary on PATH or config dir in $HOME).
 func detectPresentAgents(homeDir string) []string {
 	var present []string
 	for _, p := range agentProbes {
@@ -462,8 +434,6 @@ func agentProbePresent(p agentProbe, homeDir string) bool {
 	return false
 }
 
-// installedAgents returns the set of agents that have at least one hunkyard
-// integration file installed (project-local, home, marketplace, or cache).
 func installedAgents(projectDir, homeDir string) map[string]bool {
 	installed := make(map[string]bool)
 	for _, s := range detectInstalledIntegrations(projectDir, homeDir) {
@@ -472,8 +442,6 @@ func installedAgents(projectDir, homeDir string) map[string]bool {
 	return installed
 }
 
-// checkMissingIntegrations returns agents that are present on the system but
-// have no hunkyard integration installed (project-local or home).
 func checkMissingIntegrations(projectDir, homeDir string) []string {
 	present := detectPresentAgents(homeDir)
 	if len(present) == 0 {
@@ -491,8 +459,6 @@ func checkMissingIntegrations(projectDir, homeDir string) []string {
 	return missing
 }
 
-// printMissingHints prints a suggestion for each detected-but-not-installed
-// agent. Returns the number of hints printed.
 func printMissingHints(missing []string) int {
 	if len(missing) == 0 {
 		return 0
@@ -508,7 +474,6 @@ func printMissingHints(missing []string) int {
 	return len(missing)
 }
 
-// runCheck implements the "hunkyard check" subcommand.
 func runCheck() {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -530,7 +495,6 @@ func runCheck() {
 	if len(stale) == 0 && len(missing) == 0 {
 		fmt.Fprintln(os.Stderr, "All installed integrations are up to date.")
 	} else if len(stale) > 0 {
-		// Deduplicate by hint — show each unique update action only once
 		seenHints := make(map[string]bool)
 		for _, s := range stale {
 			hint := s.updateHint()
@@ -575,8 +539,6 @@ var forgeCLIProbes = []struct {
 	{name: "GitHub", binary: "gh", authArgs: []string{"auth", "status"}, loginHint: "gh auth login"},
 }
 
-// checkForgeCLIs returns installed forge CLIs and their authentication state.
-// Rendering stays separate so detection can be reused without terminal output.
 func checkForgeCLIs() []forgeCLIStatus {
 	if localonly.Enabled() {
 		return nil

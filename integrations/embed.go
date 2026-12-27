@@ -30,6 +30,6 @@ func (p prefixFS) ReadFile(name string) ([]byte, error) {
 	return fs.ReadFile(p.inner, rest)
 }
 
-// FS serves embedded integration files at paths prefixed with "integrations/",
-// matching integrationMap source paths and integrationHashes keys.
+// Paths are prefixed with "integrations/", matching integrationMap source paths
+// and integrationHashes keys.
 var FS = prefixFS{prefix: "integrations/", inner: embedded}

@@ -27,12 +27,12 @@ import (
 type smokeKind int
 
 const (
-	smokeOK          smokeKind = iota
-	smokeConnRefused           // connection refused / DNS failure
-	smokeSlow                  // no answer in time: running but busy (warn, continue)
-	smokeNon2xx                // non-2xx HTTP status (warn, continue)
-	smokeNonHTML               // non-text/html content type (fatal)
-	smokeMissingBody           // HTML without </body> (warn, continue)
+	smokeOK smokeKind = iota
+	smokeConnRefused
+	smokeSlow
+	smokeNon2xx
+	smokeNonHTML
+	smokeMissingBody
 )
 
 type smokeResult struct {
@@ -42,13 +42,10 @@ type smokeResult struct {
 	frameworkNotes       []string
 }
 
-// phoenixRE matches one of three discriminating Phoenix LiveView markers.
 // A bare "phx-" substring is too loose — third-party CSS libraries use
 // `phx-` prefixes in unrelated contexts.
 var phoenixRE = regexp.MustCompile(`phx-track-static|phx-hook=|phx-main`)
 
-// detectFrameworks returns informational notes (one per detected framework)
-// produced by probing the upstream HTML body. None block startup.
 func detectFrameworks(body []byte) []string {
 	var notes []string
 	if phoenixRE.Match(body) {
@@ -139,7 +136,6 @@ func runSmokeTest(origin, cookies string) smokeResult {
 	return smokeResult{kind: smokeOK, hasCSPFrameAncestors: hasCSP, frameworkNotes: notes}
 }
 
-// LooksLikeLiveArgs returns true when args is a single http/https URL.
 // GitHub PR URLs are excluded — those route to range mode via --pr.
 func LooksLikeLiveArgs(args []string) bool {
 	if len(args) != 1 {
@@ -267,7 +263,6 @@ func buildLiveDaemonArgs(origin, liveCookies string, f liveCLIFlags, cfg config.
 	})
 }
 
-// RunLive starts a live-mode review of a running web app.
 func RunLive(args []string) {
 	f := parseLiveCLIFlags(args)
 

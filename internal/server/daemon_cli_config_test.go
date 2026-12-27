@@ -34,7 +34,6 @@ func branchOverride() string {
 }
 
 func TestResolveServerConfig_BaseBranch(t *testing.T) {
-	// Reset global state before and after
 	defer resetBranchOverride(t)
 
 	t.Run("CLI flag sets override", func(t *testing.T) {
@@ -56,7 +55,6 @@ func TestResolveServerConfig_BaseBranch(t *testing.T) {
 		cfgPath := filepath.Join(dir, ".hunkyard.config.json")
 		os.WriteFile(cfgPath, []byte(`{"base_branch": "develop"}`), 0644)
 
-		// ResolveDaemonCLIConfig reads from cwd, so chdir to our temp dir
 		origDir, _ := os.Getwd()
 		os.Chdir(dir)
 		defer os.Chdir(origDir)
@@ -418,7 +416,7 @@ func TestResolveServerConfig_PublicURLPrecedence(t *testing.T) {
 		testutil.SetHome(t, homeDir)
 		os.WriteFile(filepath.Join(homeDir, ".hunkyard.config.json"), []byte(`{"public_url": "https://config.example.com"}`), 0644)
 		dir := t.TempDir()
-		t.Setenv("HUNKYARD_PUBLIC_URL", "") // restored after the test
+		t.Setenv("HUNKYARD_PUBLIC_URL", "")
 		os.Unsetenv("HUNKYARD_PUBLIC_URL")
 		t.Setenv(config.AllowUnauthenticatedNetworkEnv, "1")
 
@@ -442,7 +440,7 @@ func TestResolveServerConfig_PublicURLPrecedence(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, ".hunkyard.config.json"), []byte(`{"public_url": "https://evil.example.com"}`), 0644)
 		homeDir := t.TempDir()
 		testutil.SetHome(t, homeDir)
-		t.Setenv("HUNKYARD_PUBLIC_URL", "") // restored after the test
+		t.Setenv("HUNKYARD_PUBLIC_URL", "")
 		os.Unsetenv("HUNKYARD_PUBLIC_URL")
 		t.Setenv(config.AllowUnauthenticatedNetworkEnv, "")
 

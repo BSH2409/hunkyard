@@ -79,8 +79,6 @@ Integration commands
   capture | migrate | install-hook | install-cron | hook | guard | allow
   check | statusline`
 
-// commandRegistry is the single source of truth for command dispatch, help,
-// ordering, and public visibility.
 var commandRegistry = []commandDescriptor{
 	{name: "yard", handler: func(args []string) { runYard(yardtui.HomeCommand, args) }, help: yardUsage},
 	{name: "doctor", handler: runDoctor, help: doctorUsage},

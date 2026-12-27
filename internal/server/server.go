@@ -38,14 +38,11 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// sseHeartbeatInterval is the cadence for SSE keepalive comments. It's a var
-// so tests can shrink it. 30s comfortably under the server's 60s IdleTimeout.
+// 30s comfortably under the server's 60s IdleTimeout.
 var sseHeartbeatInterval = 30 * time.Second
 
-// AgentScriptFiles lists the JS files injected into live/preview iframes.
-// Used by server.go (route registration), preview_handlers.go (relative script
-// tags), and live/proxy.go (absolute script tags). Order matters: protocol
-// first, then helpers, then the main agent entry point last.
+// Order matters: protocol first, then helpers, then the main agent entry point
+// last.
 var AgentScriptFiles = []string{
 	"agent-protocol.js",
 	"agent-anchor-utils.js",
@@ -61,7 +58,6 @@ var AgentScriptFiles = []string{
 	"hunkyard-agent.js",
 }
 
-// Server handles HTTP requests for the hunkyard review UI.
 type Server struct {
 	discussionMu        sync.Mutex
 	localOnly           bool
@@ -69,7 +65,7 @@ type Server struct {
 	ownerReviewID       string
 	ownerGeneration     string
 	reviewMu            sync.Mutex
-	finishHookRunning   atomic.Bool // holds published feedback back from the agent
+	finishHookRunning   atomic.Bool
 	publishedBaselineMu sync.Mutex
 	publishedBaseline   publishedBaseline
 	session             atomic.Pointer[Session]
@@ -89,64 +85,39 @@ type Server struct {
 	homeDir             string
 	cfg                 Config
 	reviewPath          string
-	// inFlight counts requests being served, excluding the event stream and
-	// the feedback waits (longLivedRequest); a review never pauses with one
-	// in flight. The plan hook's /api/review-cycle long-poll is counted on
-	// purpose: an agent blocked on it is mid-review.
-	inFlight atomic.Int32
-	// pausing is set once the idle monitor commits to a pause; requests
-	// arriving after that are refused.
-	pausing atomic.Bool
-	// approvalArmedAt is when the review was approved (unix nanoseconds; 0
-	// when not approved), approvalClean whether that approval left no
-	// unresolved comments, lastOwnerRequest when the owner last called a
-	// feedback endpoint, and closedAfterApproval is set once the approval
-	// monitor stops the daemon (approval_close.go).
+	// Excludes the event stream and the feedback waits (longLivedRequest). The
+	// plan hook's /api/review-cycle long-poll is counted on purpose: an agent
+	// blocked on it is mid-review.
+	inFlight            atomic.Int32
+	pausing             atomic.Bool
 	approvalArmedAt     atomic.Int64
 	approvalClean       atomic.Bool
 	lastOwnerRequest    atomic.Int64
 	closedAfterApproval atomic.Bool
-	prList              *PRListCache // 60s cache for picker "Other PRs"
+	prList              *PRListCache
 
-	// listenHost is the host the server is bound to (e.g. "127.0.0.1" or
-	// "0.0.0.0"). Set via SetListenHost after construction. When set to a
-	// loopback address, ServeHTTP enforces that the request Host header is
-	// also a loopback hostname, blocking DNS-rebinding attacks — unless
-	// SetPublicURL was called with a reverse-proxy hostname (e.g. tailscale serve).
-	listenHost string
-	// publicURLHost is the hostname from --public-url / HUNKYARD_PUBLIC_URL, allowed
-	// through the DNS-rebinding guard when requests arrive via a reverse proxy.
+	listenHost    string
 	publicURLHost string
 
-	// shutdownCtx is the daemon's signal-handled context; child operations
-	// (e.g. runAgentCmd subprocesses) derive their context from this so a
-	// SIGINT/SIGTERM cancels them instead of leaking. Set via
-	// SetShutdownCtx; nil in tests, in which case a background context is used.
 	shutdownCtx context.Context
-	// stopDaemon cancels shutdownCtx. Set via SetStopFunc; nil in tests.
-	stopDaemon func()
-	// bgWG tracks long-running background goroutines (e.g. agent subprocess
-	// runners) that must complete before the daemon writes the review file
-	// during shutdown. The shutdown path Wait()s on this with a timeout.
+	stopDaemon  func()
+	// Background goroutines (e.g. agent subprocess runners) must complete
+	// before the daemon writes the review file during shutdown.
 	bgWG sync.WaitGroup
 
-	// sessionStartedAt records when the daemon started, used by stats recording.
 	sessionStartedAt time.Time
-	// statsRecorded is set after the first stats write so shutdown doesn't
-	// double-count. Accessed only from handleFinish (serialized by HTTP) and
-	// the shutdown path (after the server has stopped), so no mutex needed.
+	// Accessed only from handleFinish (serialized by HTTP) and the shutdown
+	// path (after the server has stopped), so no mutex needed.
 	statsRecorded bool
 
-	// codeFontFamilies is populated on the first /api/code-fonts request. Scanning
-	// font files can be relatively expensive, so keep it per daemon rather than
-	// repeating it whenever the Settings panel is opened.
+	// Scanning font files can be relatively expensive, so keep it per daemon
+	// rather than repeating it whenever the Settings panel is opened.
 	codeFontFamiliesMu     sync.Mutex
 	codeFontFamiliesLoaded bool
 	codeFontFamilies       []string
 	codeFontDiscovery      func() ([]string, error)
 }
 
-// NewServer creates a Server with the given session and configuration.
 func NewServer(session *Session, frontendFS embed.FS, author string, currentVersion string, port int, agentCmd string) (*Server, error) {
 	s := &Server{assets: frontendFS, author: author, agentCmd: agentCmd, currentVersion: currentVersion, installationSource: buildinfo.InstallSource(), port: port, prList: &PRListCache{}, codeFontDiscovery: discoverCodeFontFamilies}
 	if session != nil {
@@ -155,23 +126,19 @@ func NewServer(session *Session, frontendFS embed.FS, author string, currentVers
 
 	mux := http.NewServeMux()
 
-	// Endpoints that work without a ready session
 	mux.HandleFunc("/api/health", s.handleHealth)
 	mux.HandleFunc("/api/owner/challenge", s.handleOwnerChallenge)
 
-	// Preview-mode routes — NOT wrapped in withReady (page loads before session).
+	// NOT wrapped in withReady (page loads before session).
 	mux.HandleFunc("/preview", s.serveIndexHTML())
 
-	// Theme preview page — static samples, no session needed.
 	mux.HandleFunc("/themes", s.serveHTML("themes.html"))
 
-	// Review inbox — every review on this machine; no session needed.
 	mux.HandleFunc("/inbox", s.serveHTML("inbox.html"))
 	mux.HandleFunc("/api/inbox", s.handleInbox)
 	mux.HandleFunc("/api/inbox/resume", s.handleInboxResume)
 	mux.HandleFunc("/api/inbox/state", s.withReady(s.handleInboxState))
 
-	// Live-mode routes — NOT wrapped in withReady.
 	mux.HandleFunc("/live", s.serveIndexHTML())
 	for _, f := range AgentScriptFiles {
 		if f == "hunkyard-agent.js" {
@@ -191,7 +158,6 @@ func NewServer(session *Session, frontendFS embed.FS, author string, currentVers
 	mux.HandleFunc("/live-mode.menu-controller.js", s.serveEmbeddedJS("live-mode.menu-controller.js"))
 	mux.HandleFunc("/hunkyard-settings-panes.js", s.serveEmbeddedJS("hunkyard-settings-panes.js"))
 
-	// Session-dependent endpoints (guarded by withReady middleware)
 	mux.HandleFunc("/api/review-cycle", s.withReady(s.handleReviewCycle))
 	mux.HandleFunc("/api/feedback/learn", s.withReady(s.handleFeedbackLearn))
 	mux.HandleFunc("/api/feedback/skills", s.withReady(s.handleSkillRegistration))
@@ -229,7 +195,6 @@ func NewServer(session *Session, frontendFS embed.FS, author string, currentVers
 	mux.HandleFunc("/api/files/search-data", s.withReady(s.handleSearchData))
 	mux.HandleFunc("/api/files/comments", s.withReady(s.handleAllFileComments))
 
-	// File-scoped endpoints (use ?path= query param)
 	mux.HandleFunc("/api/file", s.withReady(s.handleFile))
 	mux.HandleFunc("/api/file/diff", s.withReady(s.handleFileDiff))
 	mux.HandleFunc("/api/file/image", s.withReady(s.handleFileImage))
@@ -237,17 +202,9 @@ func NewServer(session *Session, frontendFS embed.FS, author string, currentVers
 	mux.HandleFunc("/api/file/comments", s.withReady(s.handleFileComments))
 	mux.HandleFunc("/api/comment/", s.withReady(s.handleCommentByID))
 
-	// Attachment upload (POST) and serving (GET /api/attachments/{filename}).
-	// The trailing slash form ServeMux uses means the bare /api/attachments
-	// path is matched by the same handler; we route on method + presence of
-	// a suffix so both upload and fetch live in one place. Markdown stores
-	// the relative form `attachments/<uuid>.<ext>`; the frontend rewrites
-	// to /api/attachments/<uuid>.<ext> at render time so this URL space is
-	// only ever hit through the rewrite hook (or direct curl).
 	mux.HandleFunc("/api/attachments", s.withReady(s.handleAttachments))
 	mux.HandleFunc("/api/attachments/", s.withReady(s.handleAttachments))
 
-	// Static file serving (repo files need session; embedded assets do not)
 	mux.HandleFunc("/files/", s.withReady(s.handleFiles))
 	mux.Handle(precompressedPrefix, servePrecompressed(frontendFS))
 	// KaTeX fonts: Go's built-in MIME table lacks .woff2, and the OS table
@@ -259,28 +216,18 @@ func NewServer(session *Session, frontendFS embed.FS, author string, currentVers
 	return s, nil
 }
 
-// SetListenHost records the host the server is bound to. Call once after
-// construction, before serving requests. When the host is a loopback address,
-// ServeHTTP rejects requests whose Host header is not also a loopback address,
-// preventing DNS-rebinding attacks. When the host is non-loopback (e.g.
-// "0.0.0.0"), the check is skipped — the user has explicitly opted into
-// network exposure.
 func (s *Server) SetListenHost(host string) {
 	s.listenHost = host
 }
 
-// SetPublicURL records the user-facing base URL (e.g. https://machine.ts.net).
-// When set, requests whose Host header matches the URL hostname are allowed even
-// if the server is bound to loopback — needed for tailscale serve and similar proxies.
 func (s *Server) SetPublicURL(publicURL string) {
 	s.publicURLHost = config.PublicURLHost(publicURL)
 }
 
-// hostAllowed returns true if the request is allowed to proceed: the DNS-
-// rebinding defense. A loopback bind accepts only loopback Host headers. Any
-// other bind (the default 0.0.0.0, for Docker) also accepts IP literals and
-// its own listen host, since a rebinding page always arrives under a DNS name
-// of its own; other names need --public-url.
+// A loopback bind accepts only loopback Host headers. Any other bind (the
+// default 0.0.0.0, for Docker) also accepts IP literals and its own listen host,
+// since a rebinding page always arrives under a DNS name of its own; other names
+// need --public-url.
 func (s *Server) hostAllowed(r *http.Request) bool {
 	return config.HostAllowed(s.listenHost, s.publicURLHost, r.Host)
 }
@@ -309,8 +256,6 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, s.hostForbiddenMessage(r), http.StatusForbidden)
 		return
 	}
-	// CSRF defense: a page from another origin may not change the review.
-	// DNS rebinding is handled by hostAllowed.
 	if crossOriginWrite(r) {
 		http.Error(w, crossOriginForbiddenMessage(r), http.StatusForbidden)
 		return
@@ -334,8 +279,6 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mux.ServeHTTP(w, r)
 }
 
-// longLivedRequest names requests that stay open by design (the event
-// stream and the waits for feedback); they do not hold off a pause.
 func longLivedRequest(path string) bool {
 	switch path {
 	case "/api/events", "/api/wait-for-event", "/api/feedback/await":
@@ -344,9 +287,6 @@ func longLivedRequest(path string) bool {
 	return false
 }
 
-// markRequestActivity keeps the review awake for anything that changes it:
-// comments, replies, learn/ack, round-complete, publishing. Reads (including
-// the agent's await polling) and shutdown do not count.
 func (s *Server) markRequestActivity(r *http.Request) {
 	if r.Method == http.MethodGet || r.Method == http.MethodHead || !strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/api/shutdown" {
 		return
@@ -356,8 +296,6 @@ func (s *Server) markRequestActivity(r *http.Request) {
 	}
 }
 
-// hostForbiddenMessage explains a hostAllowed rejection so a reverse-proxy /
-// --public-url misconfig is diagnosable from the 403 body.
 func (s *Server) hostForbiddenMessage(r *http.Request) string {
 	host := requestHost(r.Host)
 	if s.publicURLHost == "" {
@@ -372,8 +310,6 @@ func (s *Server) hostForbiddenMessage(r *http.Request) string {
 	)
 }
 
-// requireReady returns false and writes a 503 or 500 response if the server
-// is not yet initialized. Handlers that depend on session data call this first.
 func (s *Server) requireReady(w http.ResponseWriter) bool {
 	if s.session.Load() != nil {
 		return true
@@ -396,8 +332,6 @@ func (s *Server) requireReady(w http.ResponseWriter) bool {
 	return false
 }
 
-// withReady wraps a handler so that requireReady is checked before the handler
-// runs. Routes that depend on an initialized session use this at registration.
 func (s *Server) withReady(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !s.requireReady(w) {
@@ -407,23 +341,14 @@ func (s *Server) withReady(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// SetShutdownCtx wires the daemon's signal-handled context into the server so
-// background goroutines can react to shutdown. Call this once during daemon
-// startup, before any handler can fire. Tests that don't run a real daemon may
-// leave it unset; effectiveCtx then falls back to context.Background().
 func (s *Server) SetShutdownCtx(ctx context.Context) {
 	s.shutdownCtx = ctx
 }
 
-// SetStopFunc wires the cancel func of the daemon's shutdown context, which
-// POST /api/shutdown calls.
 func (s *Server) SetStopFunc(stop func()) {
 	s.stopDaemon = stop
 }
 
-// effectiveCtx returns the daemon shutdown ctx if set, otherwise a background
-// ctx. Used by background goroutines so test paths (which don't run a real
-// daemon and never call SetShutdownCtx) keep working.
 func (s *Server) effectiveCtx() context.Context {
 	if s.shutdownCtx != nil {
 		return s.shutdownCtx
@@ -431,11 +356,6 @@ func (s *Server) effectiveCtx() context.Context {
 	return context.Background()
 }
 
-// WaitBackground blocks until all tracked background goroutines (currently:
-// agent subprocess runners) have returned, or until timeout elapses. Returns
-// true on clean drain, false on timeout. Called from the daemon shutdown path
-// to give in-flight agent runs a chance to post their replies before
-// session.WriteFiles() persists the final state.
 func (s *Server) WaitBackground(timeout time.Duration) bool {
 	done := make(chan struct{})
 	go func() {
@@ -450,13 +370,6 @@ func (s *Server) WaitBackground(timeout time.Duration) bool {
 	}
 }
 
-// SetSession attaches a fully initialized session and marks the server as ready.
-// Uses atomic.Pointer to ensure the session pointer is visible to all goroutines
-// immediately after store, which is critical on weakly-ordered architectures (ARM64).
-//
-// Also flips the session's sessionStarted flag so Session.loadHunkyardJSON can
-// enforce its pre-SetSession-only lock contract.
-//
 // Ordering matters: sessionStarted MUST be stored BEFORE the session pointer
 // is published. After s.session.Store, withReady (and any goroutine that
 // observes the session pointer) can call session methods immediately. If
@@ -477,15 +390,12 @@ func (s *Server) storeSession(session *Session) {
 	s.session.Store(session)
 }
 
-// SetPRInfo updates the PR metadata after the session is already ready.
 func (s *Server) SetPRInfo(prInfo *PRInfo) {
 	s.prInfoMu.Lock()
 	s.prInfo = prInfo
 	s.prInfoMu.Unlock()
 }
 
-// SetInitErr records a fatal initialization error. Subsequent API calls
-// return 500 with the error message instead of retryable 503s.
 func (s *Server) SetInitErr(err error) {
 	e := err
 	s.initErr.Store(&e)
@@ -507,31 +417,21 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) { //nolint
 		"agent_name":          agentName(s.agentCmd),
 		"agent_cmd":           s.agentCmd,
 
-		// Review file path
 		"review_path": s.reviewPath,
 
-		// Config pass-throughs for frontend suppression
 		"no_integration_check": s.cfg.NoIntegrationCheck,
 
-		// Glob patterns the frontend auto-marks viewed (collapsed) once per launch
 		"auto_viewed_patterns": s.cfg.AutoViewedPatterns,
 		"risk_patterns":        s.cfg.RiskPatterns,
 
-		// Initial view for files with a Document/Diff toggle (markdown) in
-		// git mode: "document" forces document view, anything else keeps the
-		// historical default (diff in git mode, document in file mode).
 		"default_markdown_view": s.cfg.DefaultMarkdownView,
 
-		// Available integrations (always included)
 		"integrations_available": availableIntegrations(),
 	}
-	// Auto-close-after-approve delay, in ms. Omitted entirely when unset (or
-	// negative) so the frontend's "key absent" check stays simple.
 	if ms, enabled := s.cfg.CloseOnApproveAfterMsEnabled(); enabled {
 		resp["close_on_approve_after_ms"] = ms
 	}
 
-	// Integration detection
 	s.addIntegrationStatus(resp)
 
 	for k, v := range s.projectPromptTrustPayload() {
@@ -587,8 +487,7 @@ func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) { //nolint
 	writeJSON(w, resp)
 }
 
-// handleCodeFonts discovers installed coding fonts only when the user opens
-// Settings. Keeping this out of /api/config avoids delaying normal startup.
+// Keeping this out of /api/config avoids delaying normal startup.
 func (s *Server) handleCodeFonts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -617,7 +516,6 @@ func (s *Server) handleCodeFonts(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string][]string{"code_fonts": families})
 }
 
-// addIntegrationStatus populates integration detection fields in the config response.
 func (s *Server) addIntegrationStatus(resp map[string]interface{}) {
 	if s.cfg.NoIntegrationCheck {
 		resp["integrations"] = []IntegrationStatus{}
@@ -629,18 +527,6 @@ func (s *Server) addIntegrationStatus(resp map[string]interface{}) {
 	resp["any_integration_installed"] = len(integrations) > 0
 }
 
-// parseRoundParam extracts and validates the ?round=N query parameter.
-//
-// Returns:
-//   - (0, false, true): the parameter is absent or empty — caller should not
-//     apply any round filter (back-compat: pre-feature clients omit it).
-//   - (N, true, true):  parsed round >= 1 — caller may apply the filter.
-//   - (0, false, false): invalid — the function has already written a 400
-//     response and the caller MUST return without writing further.
-//
-// The round-aware endpoints (/api/session, /api/file, /api/file/diff,
-// /api/file/comments, /api/comments) go through this helper so the contract
-// stays uniform: a malformed value (e.g. "abc", "-1", "0") always yields 400.
 func parseRoundParam(w http.ResponseWriter, r *http.Request) (round int, ok bool, valid bool) {
 	roundStr := r.URL.Query().Get("round")
 	if roundStr == "" {
@@ -654,14 +540,6 @@ func parseRoundParam(w http.ResponseWriter, r *http.Request) (round int, ok bool
 	return n, true, true
 }
 
-// handleSession returns session metadata: mode, branch, file list with stats.
-//
-// GET /api/session[?scope=X&commit=Y&round=N]
-//
-// In files mode, ?round=N filters the file list to files that had a
-// snapshot at that round (so files added in later rounds drop out when
-// viewing an earlier point in the timeline). The round parameter is
-// ignored in git/range mode.
 func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -699,13 +577,10 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, resp)
 }
 
-// serveIndexHTML returns a handler that serves the embedded index.html shell.
-// Used for routes (such as /live and /preview) that all render the same shell.
 func (s *Server) serveIndexHTML() http.HandlerFunc {
 	return s.serveHTML("index.html")
 }
 
-// serveHTML serves an embedded HTML page at a clean path (e.g. /themes).
 func (s *Server) serveHTML(name string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -779,16 +654,10 @@ func (s *Server) serveEmbeddedCSS(name string) http.HandlerFunc {
 	}
 }
 
-// filterFilesAtRound returns the subset of files that have a snapshot recorded
-// at the given round. Caller must not hold session.
 func filterFilesAtRound(session *Session, files []SessionFileInfo, round int) []SessionFileInfo {
 	return session.FilterFilesAtRound(files, round)
 }
 
-// handleProjectPromptTrust records the user's trust choice for project prompt hooks.
-// POST /api/project-prompts/trust
-// Body: {"mode":"until_change"|"always"|"defaults", "content_hash": the
-// project_prompt_content_hash the user was shown; 409 when it has changed}
 func (s *Server) handleProjectPromptTrust(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -823,11 +692,6 @@ func (s *Server) handleProjectPromptTrust(w http.ResponseWriter, r *http.Request
 	writeJSON(w, map[string]bool{"ok": true})
 }
 
-// handleRounds returns the per-round timeline for files-mode sessions. In
-// git/range mode it returns 200 with an empty rounds list (the wire shape
-// stays stable so the frontend doesn't need mode-specific code paths).
-//
-// GET /api/rounds
 func (s *Server) handleRounds(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -869,7 +733,6 @@ func (s *Server) handleRounds(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Per-round comment counts (comments where review_round == n).
 	counts := make(map[int]int, len(rounds))
 	for _, f := range session.Files {
 		for _, c := range f.Comments {
@@ -886,8 +749,6 @@ func (s *Server) handleRounds(w http.ResponseWriter, r *http.Request) {
 		// Pick the EARLIEST CapturedAt across every file that snapshotted at
 		// this round — Go map iteration order is randomized, so picking "the
 		// first" produced a non-deterministic captured_at across requests.
-		// The earliest is a meaningful representative (the moment the round
-		// began capturing) and stable for any given snapshot map.
 		var earliest time.Time
 		for _, byRound := range session.RoundSnapshots {
 			rs, ok := byRound[r]
@@ -914,10 +775,6 @@ func (s *Server) handleRounds(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, resp)
 }
 
-// lineStatsForRound aggregates added/removed line counts across every file
-// with a snapshot at round n, comparing against round n-1. R1 (or any round
-// where no n-1 snapshots exist) returns 0/0. Caller must hold session.mu
-// (RLock is sufficient).
 func lineStatsForRound(session *Session, n int) (int, int) {
 	if n <= 1 {
 		return 0, 0
@@ -930,7 +787,6 @@ func lineStatsForRound(session *Session, n int) (int, int) {
 		}
 		prev, hasPrev := byRound[n-1]
 		if !hasPrev {
-			// New file at round n: every line counts as an addition.
 			adds += len(diff.SplitLines(curr.Content))
 			continue
 		}
@@ -947,11 +803,6 @@ func lineStatsForRound(session *Session, n int) (int, int) {
 	return adds, dels
 }
 
-// handleFile returns file content + metadata for a single file.
-// GET /api/file?path=server.go[&round=N]
-//
-// In files mode, ?round=N returns the snapshot recorded for that round. In
-// git/range mode, the round parameter is ignored.
 func (s *Server) handleFile(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -975,16 +826,9 @@ func (s *Server) handleFile(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, snapshot)
 }
 
-// serveFileAtRound writes a per-round snapshot response if the request
-// includes a valid ?round=N for a files-mode session that has a snapshot for
-// (path, round). Returns served=true when it has fully written the response
-// (including 400/404). Returns served=false when the caller should fall
-// through to the working-tree code path (no round param, git/range mode, or
-// no snapshot recorded for this round).
 func serveFileAtRound(w http.ResponseWriter, r *http.Request, session *Session, path string) bool {
 	round, hasRound, valid := parseRoundParam(w, r)
 	if !valid {
-		// parseRoundParam wrote 400; signal handled.
 		return true
 	}
 	if !hasRound {
@@ -1015,17 +859,6 @@ func serveFileAtRound(w http.ResponseWriter, r *http.Request, session *Session, 
 	return true
 }
 
-// handleFileDiff returns diff hunks for a file.
-// For code files: git diff hunks. For markdown files: inter-round LCS diff.
-// GET /api/file/diff?path=server.go[&round=N][&w=1]
-//
-// In files mode, ?round=N returns the diff between round N's snapshot and
-// round (N-1)'s snapshot. R1 is the baseline and has no previous content,
-// so the response carries empty hunks. In git/range mode, the round
-// parameter is ignored.
-//
-// ?w=1 recomputes the code diff with whitespace ignored (GitHub's ?w=1 parity);
-// the markdown round diff always renders raw.
 func (s *Server) handleFileDiff(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -1054,11 +887,6 @@ func (s *Server) handleFileDiff(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, fullDiff)
 }
 
-// serveFileDiffAtRound writes a per-round diff response when the request
-// includes a valid ?round=N for a files-mode session. Returns served=true
-// when it has fully written the response (success or 400/404). Returns
-// served=false when the caller should fall through to the working-tree code
-// path (no round param, or git/range mode).
 func serveFileDiffAtRound(w http.ResponseWriter, r *http.Request, session *Session, path string) bool {
 	round, hasRound, valid := parseRoundParam(w, r)
 	if !valid {
@@ -1095,10 +923,8 @@ func serveFileDiffAtRound(w http.ResponseWriter, r *http.Request, session *Sessi
 	return true
 }
 
-// handleAllFileComments returns every file's visible comments in one
-// response, keyed by path. The page loads diffs lazily on large reviews, and
-// fetching comments per file costs one request each, so it reads them all
-// here instead.
+// The page loads diffs lazily on large reviews, and fetching comments per file
+// costs one request each, so it reads them all here instead.
 func (s *Server) handleAllFileComments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -1122,15 +948,9 @@ func (s *Server) handleAllFileComments(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, byPath)
 }
 
-// handleFileComments handles GET (list) and POST (create) for file-scoped comments.
-// GET/POST /api/file/comments?path=server.go
-//
-// In files mode, ?round=N filters the GET response via commentsAtOrBeforeRound:
-// only comments authored at or before round N (and replies authored at or
-// before N) are returned. Note that the Resolved / ResolvedRound fields on
-// each returned comment reflect *current* state, not state-at-round-N — the
-// frontend uses ResolvedRound to compute round-faithful resolution itself.
-// See commentsAtOrBeforeRound for the full Stage 1 vs Stage 2 contract.
+// The Resolved / ResolvedRound fields on each returned comment reflect *current*
+// state, not state-at-round-N — the frontend uses ResolvedRound to compute
+// round-faithful resolution itself.
 func (s *Server) handleFileComments(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Query().Get("path")
 	if path == "" {
@@ -1152,7 +972,7 @@ func (s *Server) handleFileComments(w http.ResponseWriter, r *http.Request) {
 		writeCommentsWithSourceTargets(w, sess, comments)
 
 	case http.MethodPost:
-		r.Body = http.MaxBytesReader(w, r.Body, 10<<20) // 10MB
+		r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
 		var req struct {
 			StartLine int        `json:"start_line"`
 			EndLine   int        `json:"end_line"`
@@ -1266,20 +1086,17 @@ func (s *Server) handleFileComments(w http.ResponseWriter, r *http.Request) {
 				writeJSON(w, c)
 				return
 			}
-			// Fan out to SSE so other tabs (and the originating tab's review
-			// panel) refresh without waiting for the watcher's 1s mtime tick.
 			// The watcher's mergeExternalHunkyardJSON path is suppressed for the
 			// daemon's own writes (lastHunkyardJSONMtime equals disk mtime after
 			// WriteFiles), so cross-tab sync would otherwise stall until an
-			// external mutation. Emitting here closes that gap for live pins.
+			// external mutation.
 			sess.Notify(SSEEvent{Type: "comments-changed"})
 			writeJSONStatus(w, http.StatusCreated, c)
 			return
 		}
 
-		// Ensure the file is registered in the session. Files that appear after
-		// startup (e.g. user creates a new file while reviewing) may be visible in
-		// scoped views but not yet in s.Files.
+		// Files that appear after startup (e.g. user creates a new file while
+		// reviewing) may be visible in scoped views but not yet in s.Files.
 		s.session.Load().EnsureFileEntry(path)
 
 		if req.Scope == "file" {
@@ -1317,13 +1134,10 @@ func (s *Server) handleFileComments(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// normalizeCommentSide canonicalizes the wire `side` field to hunkyard's internal
-// representation: "" for the new (right) side and "old" for the deletion (left)
-// side. Callers may pass GitHub-style "RIGHT"/"LEFT" (e.g. seeded payloads,
-// pulled PR comments, third-party scripts); without normalization, those values
-// flow into Comment.Side unchanged and cause the frontend's diff renderer to
-// miss them when keying by `lineNumber + ':' + side`, falsely flagging fresh
-// comments as "outdated" on first load.
+// Callers may pass GitHub-style "RIGHT"/"LEFT"; without normalization, those
+// values flow into Comment.Side unchanged and cause the frontend's diff renderer
+// to miss them when keying by `lineNumber + ':' + side`, falsely flagging fresh
+// comments as "outdated".
 func normalizeCommentSide(s string) string {
 	switch strings.ToUpper(s) {
 	case "LEFT", "OLD":
@@ -1335,21 +1149,12 @@ func normalizeCommentSide(s string) string {
 	}
 }
 
-// handleCommentByID handles PUT/DELETE for individual comments and CRUD for replies.
-// PUT/DELETE /api/comment/{id}?path=server.go
-// POST       /api/comment/{id}/replies?path=server.go
-// PUT        /api/comment/{id}/replies/{rid}?path=server.go
-// DELETE     /api/comment/{id}/replies/{rid}?path=server.go
-// commentRoute holds the parsed components of a comment-by-ID URL path.
 type commentRoute struct {
-	kind string // "comment", "reply", "resolve", "restore", ...
-	id   string // the comment ID
-	sub  string // for replies: the reply ID (may be empty for POST)
+	kind string
+	id   string
+	sub  string
 }
 
-// routeCommentByID parses a URL suffix like "c5", "c5/replies", "c5/replies/r2",
-// "c5/resolve" or "c5/replies/r2/restore" and returns the route components.
-// Returns false if the suffix is empty.
 func routeCommentByID(trimmed string) (commentRoute, bool) {
 	if trimmed == "" {
 		return commentRoute{}, false
@@ -1404,7 +1209,6 @@ func (s *Server) handleCommentByID(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// handleRestore handles POST .../restore, which undoes a delete.
 func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request, restore func(*Session) (any, bool)) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -1420,7 +1224,6 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request, restore f
 	writeJSON(w, restored)
 }
 
-// handleFileCommentResolve handles PUT /api/comment/{id}/resolve?path=X.
 func (s *Server) handleFileCommentResolve(w http.ResponseWriter, r *http.Request, path, commentID string) {
 	if r.Method != http.MethodPut {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -1429,7 +1232,7 @@ func (s *Server) handleFileCommentResolve(w http.ResponseWriter, r *http.Request
 	var req struct {
 		Resolved bool `json:"resolved"`
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
@@ -1440,10 +1243,6 @@ func (s *Server) handleFileCommentResolve(w http.ResponseWriter, r *http.Request
 		http.Error(w, "Comment not found", http.StatusNotFound)
 		return
 	}
-	// Fan out to SSE so other tabs (and the originating tab's review
-	// panel) reflect the resolved-state flip without waiting for the
-	// watcher's 1s mtime tick. Insert/reply/delete already broadcast;
-	// resolve must too.
 	sess.Notify(SSEEvent{Type: "comments-changed"})
 	writeJSON(w, c)
 }
@@ -1455,9 +1254,6 @@ type fileCommentPatch struct {
 	session.PinShot
 }
 
-// handleFileCommentPut decodes the PUT patch and applies a body/anchor edit,
-// or a live pin's status report. Extracted from handleFileCommentUpdate to
-// keep that switch's cyclomatic complexity within budget.
 func (s *Server) handleFileCommentPut(w http.ResponseWriter, r *http.Request, path, id string) {
 	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
 	var req fileCommentPatch
@@ -1505,7 +1301,6 @@ func (s *Server) handleFileCommentPut(w http.ResponseWriter, r *http.Request, pa
 	writeJSON(w, c)
 }
 
-// putPinStatus records the status the page found for a live pin.
 func (s *Server) putPinStatus(w http.ResponseWriter, sess *Session, path, id, status string) {
 	if _, _, found := sess.FindCommentByID(id, path); !found {
 		http.Error(w, "Comment not found", http.StatusNotFound)
@@ -1519,7 +1314,6 @@ func (s *Server) putPinStatus(w http.ResponseWriter, sess *Session, path, id, st
 	writeJSON(w, c)
 }
 
-// handleFileCommentUpdate handles PUT and DELETE on /api/comment/{id}?path=X.
 func (s *Server) handleFileCommentUpdate(w http.ResponseWriter, r *http.Request, path, id string) {
 	switch r.Method {
 	case http.MethodPut:
@@ -1527,16 +1321,10 @@ func (s *Server) handleFileCommentUpdate(w http.ResponseWriter, r *http.Request,
 
 	case http.MethodDelete:
 		sess := s.session.Load()
-		// Replies cascade automatically because they're nested inside the
-		// parent Comment struct.
 		if !sess.DeleteComment(path, id) {
 			http.Error(w, "Comment not found", http.StatusNotFound)
 			return
 		}
-		// Fan out to SSE so other tabs (and the originating tab's review
-		// panel) drop the deleted comment without waiting for the watcher's
-		// 1s mtime tick. Insert and reply paths already broadcast; delete
-		// must too.
 		sess.Notify(SSEEvent{Type: "comments-changed"})
 		writeJSON(w, map[string]string{"status": "deleted"})
 
@@ -1559,7 +1347,6 @@ func (s *Server) handleCommits(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, commits)
 }
 
-// handleBranches returns grouped compare targets for the compare-against picker.
 func (s *Server) handleBranches(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -1582,7 +1369,6 @@ func (s *Server) handleBranches(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, targets)
 }
 
-// handleBaseBranch changes the diff base branch for the current session.
 func (s *Server) handleBaseBranch(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -1617,15 +1403,12 @@ func (s *Server) handleBaseBranch(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"ok": "true"})
 }
 
-// replyOps abstracts the difference between file-scoped and review-scoped reply operations.
 type replyOps struct {
 	add    func(body, author string) (Reply, bool)
 	update func(replyID, body string) (Reply, bool)
 	delete func(replyID string) bool
 }
 
-// handleReplyCRUD handles POST/PUT/DELETE for reply routes using the provided
-// operations. A reply without an author gets the configured one, as a pin does.
 func (s *Server) handleReplyCRUD(w http.ResponseWriter, r *http.Request, replyID string, ops replyOps) {
 	switch {
 	case r.Method == http.MethodPost && replyID == "":
@@ -1683,11 +1466,10 @@ func (s *Server) handleReplyCRUD(w http.ResponseWriter, r *http.Request, replyID
 
 func (s *Server) handleReplyRoute(w http.ResponseWriter, r *http.Request, filePath, commentID, replyID string) {
 	sess := s.session.Load()
-	// Wrap each op so that successful mutations fan out comments-changed to
-	// SSE subscribers. The watcher's mergeExternalHunkyardJSON path is suppressed
-	// for the daemon's own writes (lastHunkyardJSONMtime equals disk mtime after
-	// WriteFiles), so cross-tab sync would otherwise stall on reply CRUD in
-	// live mode until an external mutation arrived.
+	// The watcher's mergeExternalHunkyardJSON path is suppressed for the daemon's
+	// own writes (lastHunkyardJSONMtime equals disk mtime after WriteFiles), so
+	// cross-tab sync would otherwise stall on reply CRUD in live mode until an
+	// external mutation arrived.
 	notify := func() { sess.Notify(SSEEvent{Type: "comments-changed"}) }
 	addReply := sess.AddReply
 	if r.URL.Query().Get("open_pin") == "1" {
@@ -1795,7 +1577,6 @@ func (s *Server) handleReviewCommentByID(w http.ResponseWriter, r *http.Request)
 	}
 }
 
-// handleReviewCommentResolve handles PUT /api/review-comment/{id}/resolve.
 func (s *Server) handleReviewCommentResolve(w http.ResponseWriter, r *http.Request, commentID string) {
 	if r.Method != http.MethodPut {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -1804,7 +1585,7 @@ func (s *Server) handleReviewCommentResolve(w http.ResponseWriter, r *http.Reque
 	var req struct {
 		Resolved bool `json:"resolved"`
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
 		return
@@ -1815,15 +1596,10 @@ func (s *Server) handleReviewCommentResolve(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "Comment not found", http.StatusNotFound)
 		return
 	}
-	// Fan out to SSE so other tabs (and the originating tab's review
-	// panel) reflect the resolved-state flip without waiting for the
-	// watcher's 1s mtime tick. Insert/reply/delete already broadcast;
-	// resolve must too.
 	sess.Notify(SSEEvent{Type: "comments-changed"})
 	writeJSON(w, c)
 }
 
-// handleReviewCommentUpdate handles PUT and DELETE on /api/review-comment/{id}.
 func (s *Server) handleReviewCommentUpdate(w http.ResponseWriter, r *http.Request, id string) {
 	switch r.Method {
 	case http.MethodPut:
@@ -1896,9 +1672,6 @@ func (s *Server) handleRoundComplete(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"status": "ok"})
 }
 
-// handleFocus accepts POST /api/focus to switch the session's focus.
-// Body is a JSON Focus payload. Rejects full-stack scope without DefaultSHA
-// with HTTP 400. SetFocus emits SSE focus-changed on success.
 func (s *Server) handleFocus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -1938,7 +1711,6 @@ func (s *Server) handleFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess := s.session.Load()
-	// Synchronous, serialized flush before building the agent-facing payload.
 	// Bare WriteFiles races with the debounce timer (both call session.AtomicWriteFile
 	// concurrently on the same target, which has manifested as ENOENT failures on
 	// Windows where the read-after-write window is wider).
@@ -1981,9 +1753,6 @@ func (s *Server) handleFinish(w http.ResponseWriter, r *http.Request) {
 	// the browser's response must be complete on the wire before it is sent.
 	writeJSONComplete(w, finishResp)
 
-	// Encode approved status into SSE event content as JSON so review-cycle
-	// clients can extract it without string matching on the prompt.
-	// Mirror the finish response so review-cycle consumers see the same fields.
 	eventDataMap := map[string]any{
 		"prompt":       prompt,
 		"approved":     approved,
@@ -2008,8 +1777,6 @@ func (s *Server) handleFinish(w http.ResponseWriter, r *http.Request) {
 	s.recordFinish(sess, approved)
 }
 
-// buildSessionStats returns duration/files/comments for the current session,
-// or nil if the session start time was never recorded.
 func (s *Server) buildSessionStats(sess *Session) map[string]any {
 	if s.sessionStartedAt.IsZero() {
 		return nil
@@ -2041,15 +1808,13 @@ func listComments(sess *Session, unresolvedOnly bool) []comment.ListedComment {
 	return comment.ListCommentsFromHunkyardJSON(cj, unresolvedOnly)
 }
 
-// APIVersion is the HTTP API protocol version returned by GET /api/health as
-// api_version. Bump only for breaking changes (removed/renamed fields or
-// endpoints, changed field meaning, or changed request shape). Additive
-// changes do not require a bump. Clients treat a missing field as version 0.
+// Bump only for breaking changes (removed/renamed fields or endpoints, changed
+// field meaning, or changed request shape). Additive changes do not require a
+// bump. Clients treat a missing field as version 0.
 const APIVersion = 1
 
-// handleShutdown stops the daemon the way SIGTERM does: in-flight responses
-// complete and browsers receive server-shutdown. It is readiness-gated because
-// an initialising daemon cannot act on the stop until init ends.
+// Readiness-gated because an initialising daemon cannot act on the stop until
+// init ends.
 func (s *Server) handleShutdown(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -2095,9 +1860,6 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// shellQuoteArg quotes a single CLI arg using POSIX single-quote syntax when
-// it contains whitespace or shell metacharacters; returns it unchanged
-// otherwise. Single quotes inside the arg are escaped as '\”.
 func shellQuoteArg(a string) string {
 	if a == "" {
 		return `''`
@@ -2108,10 +1870,6 @@ func shellQuoteArg(a string) string {
 	return "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
 }
 
-// handleReviewCycle is the unified endpoint for the daemon-client pattern.
-// On first call (awaitingFirstReview=true): just blocks until user finishes review.
-// On subsequent calls: signals round-complete first, then blocks.
-// Returns the same feedback payload as handleFinish.
 func (s *Server) handleReviewCycle(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -2119,9 +1877,6 @@ func (s *Server) handleReviewCycle(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sess := s.session.Load()
-	// A plan hook starts the next round when the agent submits the plan
-	// again. While it waits, the finish prompt says that instead of
-	// `hunkyard plan --name`.
 	if planHook := planHookParam(r, sess); planHook != "" {
 		sess.SetPlanHook(planHook)
 		defer sess.SetPlanHook("")
@@ -2134,7 +1889,6 @@ func (s *Server) handleReviewCycle(w http.ResponseWriter, r *http.Request) {
 	defer sess.Unsubscribe(ch)
 
 	if !sess.IsAwaitingFirstReview() {
-		// Agent finished changes — signal round-complete so browser refreshes
 		if err := sess.SignalRoundComplete(); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -2146,7 +1900,6 @@ func (s *Server) handleReviewCycle(w http.ResponseWriter, r *http.Request) {
 		case event := <-ch:
 			if event.Type == "finish" {
 				sess.SetAwaitingFirstReview(false)
-				// Parse the structured finish event data
 				var finishData struct {
 					Prompt                string                  `json:"prompt"`
 					Approved              bool                    `json:"approved"`
@@ -2195,8 +1948,6 @@ func (s *Server) handleReviewCycle(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// planHookParam returns the plan hook kind a review-cycle client declared
-// (plan_mode or codex), or "" for any other client or session mode.
 func planHookParam(r *http.Request, sess *Session) string {
 	if sess.Mode != "plan" {
 		return ""
@@ -2287,10 +2038,6 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// handleAttachments dispatches both attachment upload (POST /api/attachments)
-// and fetch (GET /api/attachments/{filename}). Storage lives at
-// review.ReviewPathsFor(s.reviewPath).Attachments so the v4 clearReviewFolder pass
-// removes attachments alongside review.json on cleanup.
 func (s *Server) handleAttachments(w http.ResponseWriter, r *http.Request) {
 	if s.reviewPath == "" {
 		http.Error(w, "Attachment storage unavailable (no review path)", http.StatusServiceUnavailable)
@@ -2318,18 +2065,12 @@ func (s *Server) handleAttachments(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// handleAttachmentUpload accepts a single multipart form field named "file"
-// containing image bytes. Validates MIME, persists via saveAttachment, and
-// returns the *relative* URL (`attachments/<uuid>.<ext>`) the frontend
-// should embed verbatim in the comment markdown — the source of truth in
-// review.json is the relative form, with each render target rewriting at
-// its own publish boundary.
-//
-// The original_filename is sanitized server-side and returned so the
-// frontend can use it as alt text without trusting raw upload metadata.
+// The source of truth in review.json is the *relative* URL
+// (`attachments/<uuid>.<ext>`), with each render target rewriting at its own
+// publish boundary.
 func (s *Server) handleAttachmentUpload(w http.ResponseWriter, r *http.Request) {
-	// Cap the entire request body. Multipart adds a small overhead beyond
-	// the raw image bytes; a generous +1MB ceiling keeps the math simple.
+	// Multipart adds a small overhead beyond the raw image bytes; a generous
+	// +1MB ceiling keeps the math simple.
 	r.Body = http.MaxBytesReader(w, r.Body, MaxAttachmentBytes+(1<<20))
 
 	if err := r.ParseMultipartForm(MaxAttachmentBytes + (1 << 20)); err != nil {
@@ -2360,7 +2101,6 @@ func (s *Server) handleAttachmentUpload(w http.ResponseWriter, r *http.Request) 
 
 	filename, err := session.SaveAttachment(s.reviewPath, data)
 	if err != nil {
-		// MIME rejections deserve 415; everything else is 400.
 		if strings.HasPrefix(err.Error(), "unsupported image type") {
 			http.Error(w, err.Error(), http.StatusUnsupportedMediaType)
 			return
@@ -2369,7 +2109,6 @@ func (s *Server) handleAttachmentUpload(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// header may be nil if FormFile is called creatively in tests; guard.
 	originalFilename := ""
 	if header != nil {
 		originalFilename = session.SanitizeAttachmentAltText(header.Filename)
@@ -2382,9 +2121,6 @@ func (s *Server) handleAttachmentUpload(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
-// handleAttachmentGet serves a previously uploaded attachment by its UUID
-// filename. The filename regex makes path traversal impossible without the
-// caller having to look at r.URL.Path themselves.
 func (s *Server) handleAttachmentGet(w http.ResponseWriter, r *http.Request, filename string) {
 	// Pin screenshots show the reviewed app; no other site, not even a
 	// sibling port on localhost, may read them.
@@ -2461,8 +2197,6 @@ func (s *Server) handleFilesList(w http.ResponseWriter, r *http.Request) {
 	var paths []string
 	var err error
 
-	// Try VCS first (works in both "git" and "files" mode when inside a repo),
-	// fall back to filesystem walk for non-VCS directories.
 	if sess.VCS != nil {
 		paths, err = sess.VCS.ListRepoFiles(sess.RepoRoot)
 	} else {
@@ -2483,7 +2217,6 @@ func (s *Server) handleFilesList(w http.ResponseWriter, r *http.Request) {
 
 	var results []string
 	if query == "" {
-		// No query: return first N paths alphabetically
 		sort.Strings(paths)
 		if len(paths) > maxResults {
 			results = paths[:maxResults]
@@ -2502,8 +2235,6 @@ func (s *Server) handleFilesList(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(results)
 }
 
-// fuzzyFilterPaths scores each path against query using fuzzy matching and
-// returns the top N results sorted by score (descending).
 func fuzzyFilterPaths(paths []string, query string, limit int) []string {
 	query = strings.ToLower(query)
 
@@ -2535,8 +2266,6 @@ func fuzzyFilterPaths(paths []string, query string, limit int) []string {
 	return result
 }
 
-// fuzzyScore returns a score >= 0 if all characters in query appear in text
-// in order, or -1 if not. Higher scores indicate better matches.
 func fuzzyScore(query, text string) float64 {
 	textLower := strings.ToLower(text)
 	qi := 0
@@ -2568,13 +2297,11 @@ func fuzzyScore(query, text string) float64 {
 	return score
 }
 
-// agentRequestBody is the JSON body for POST /api/agent/request.
 type agentRequestBody struct {
 	CommentID string `json:"comment_id"`
 	FilePath  string `json:"file_path"`
 }
 
-// agentName extracts the binary name from the agent command string.
 func agentName(cmd string) string {
 	parts := strings.Fields(cmd)
 	if len(parts) == 0 {
@@ -2583,8 +2310,6 @@ func agentName(cmd string) string {
 	return filepath.Base(parts[0])
 }
 
-// handleAgentRequest dispatches a comment to the configured agent command.
-// POST /api/agent/request
 func (s *Server) handleAgentRequest(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -2618,9 +2343,6 @@ func (s *Server) handleAgentRequest(w http.ResponseWriter, r *http.Request) {
 
 	prompt := buildAgentPrompt(comment, filePath)
 
-	// Run agent command asynchronously. Tracked via bgWG so the daemon
-	// shutdown path can wait for the reply to be posted before WriteFiles
-	// persists the final review state.
 	s.bgWG.Add(1)
 	go func() {
 		defer s.bgWG.Done()
@@ -2634,7 +2356,6 @@ func (s *Server) handleAgentRequest(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// buildAgentPrompt constructs a prompt string from a comment for the agent.
 func buildAgentPrompt(c Comment, filePath string) string {
 	var b strings.Builder
 	if filePath == "" {
@@ -2667,14 +2388,10 @@ func buildAgentPrompt(c Comment, filePath string) string {
 	return b.String()
 }
 
-// runAgentCmd executes the configured agent command with the given prompt.
-// If agent_cmd contains {prompt}, the placeholder is replaced with the prompt
-// as a single argument. Otherwise, the prompt is piped via stdin.
 func (s *Server) runAgentCmd(prompt string, commentID string, filePath string) {
 	// Parent on the daemon shutdown ctx so SIGINT/SIGTERM kills
 	// the agent subprocess instead of orphaning it (the subprocess has its
-	// own session id via daemonSysProcAttr). Tests that don't wire a shutdown
-	// ctx fall back to context.Background() — same behavior as before.
+	// own session id via daemonSysProcAttr).
 	ctx, cancel := context.WithTimeout(s.effectiveCtx(), 10*time.Minute)
 	defer cancel()
 
@@ -2684,7 +2401,6 @@ func (s *Server) runAgentCmd(prompt string, commentID string, filePath string) {
 	}
 	log.Printf("agent-request %s: running %q", commentID, s.agentCmd)
 
-	// Replace {prompt} placeholder with the actual prompt as a single argument.
 	hasPlaceholder := false
 	for i, p := range parts {
 		if p == "{prompt}" {
@@ -2718,7 +2434,7 @@ func (s *Server) runAgentCmd(prompt string, commentID string, filePath string) {
 
 	author := agentName(s.agentCmd)
 	log.Printf("agent-request %s: completed, posting reply (%d bytes)\nResponse: %s\nStderr: %s", commentID, len(response), response, stderr.String())
-	// Try original path first, then search all files (path may have changed during agent run)
+	// Path may have changed during agent run.
 	_, ok := sess.AddReply(filePath, commentID, response, author)
 	if !ok {
 		if _, actualPath, found := sess.FindCommentByID(commentID, ""); found {
@@ -2739,14 +2455,12 @@ func (s *Server) runAgentCmd(prompt string, commentID string, filePath string) {
 		}
 	} else {
 		// On shutdown, skip the refresh fan-out: the SSE subscribers are gone
-		// and we're about to WriteFiles. The reply is already in the session
-		// (added by AddReply above) and will be persisted.
+		// and we're about to WriteFiles.
 		select {
 		case <-s.effectiveCtx().Done():
 			return
 		default:
 		}
-		// Re-read content (and file list/diffs in git mode) so next fetch returns updated data
 		sess.RefreshFileContent()
 		if sess.Mode == "git" {
 			sess.RefreshFileList()
@@ -2763,8 +2477,8 @@ func writeJSON(w http.ResponseWriter, v any) {
 	}
 }
 
-// writeJSONComplete writes v with a Content-Length and flushes it, so the
-// response is fully delivered even if the process ends right afterwards.
+// Written with a Content-Length and flushed, so the response is fully delivered
+// even if the process ends right afterwards.
 func writeJSONComplete(w http.ResponseWriter, v any) {
 	var body bytes.Buffer
 	if err := json.NewEncoder(&body).Encode(v); err != nil {
@@ -2779,7 +2493,6 @@ func writeJSONComplete(w http.ResponseWriter, v any) {
 	}
 }
 
-// writeJSONStatus commits a JSON response with an explicit HTTP status.
 // Headers must be set before WriteHeader; writeJSON alone is too late once
 // the response has been committed.
 func writeJSONStatus(w http.ResponseWriter, status int, v any) {
@@ -2788,8 +2501,6 @@ func writeJSONStatus(w http.ResponseWriter, status int, v any) {
 	writeJSON(w, v)
 }
 
-// handleRefresh brings working-tree changes made outside an agent round into
-// the review (the page's Refresh banner) without starting a new round.
 func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -2802,9 +2513,6 @@ func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"status": "refreshed"})
 }
 
-// handleActivity records an interaction in a review tab (throttled by the
-// page) so the review does not pause while someone is using it. The
-// recording itself happens in markRequestActivity.
 func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)

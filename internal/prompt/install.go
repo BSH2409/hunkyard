@@ -13,7 +13,6 @@ var stockPromptFiles = []string{
 	"on_finish_unresolved.md",
 }
 
-// InstallPrompts copies stock finish templates into destDir (typically ~/.hunkyard/prompts or .hunkyard/prompts).
 func InstallPrompts(destDir string, force bool) error {
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		return fmt.Errorf("creating %s: %w", destDir, err)

@@ -211,7 +211,6 @@ func TestHandlePreviewContent_InjectsAgent(t *testing.T) {
 	if strings.Contains(body, "agent-marker.css") {
 		t.Error("agent-marker.css should not be injected (loaded dynamically by hunkyard-agent.js)")
 	}
-	// Verify injection is before </body>
 	agentIdx := strings.Index(body, "hunkyard-agent.js")
 	bodyIdx := strings.Index(body, "</body>")
 	if agentIdx > bodyIdx {
@@ -219,8 +218,6 @@ func TestHandlePreviewContent_InjectsAgent(t *testing.T) {
 	}
 }
 
-// Fragment HTML (no </body>) must still get the agent bundle appended, otherwise
-// Pin stays stuck on "Loading…" forever.
 func TestHandlePreviewContent_AppendsAgentWhenNoBodyTag(t *testing.T) {
 	dir := t.TempDir()
 	writeTestFile(t, filepath.Join(dir, "index.html"), "<div>fragment with no body tag</div>")
@@ -297,7 +294,6 @@ func TestHandlePreviewContent_ServesSiblingAssets(t *testing.T) {
 func TestHandlePreviewContent_PathTraversal(t *testing.T) {
 	dir := t.TempDir()
 	writeTestFile(t, filepath.Join(dir, "index.html"), "<html></html>")
-	// Create a file outside the preview dir
 	secretDir := t.TempDir()
 	writeTestFile(t, filepath.Join(secretDir, "secret.txt"), "secret")
 
@@ -371,14 +367,12 @@ func TestHandlePreviewContent_NotFound(t *testing.T) {
 	}
 }
 
-// Verify newTestServer from embed.FS compiles with preview routes registered.
 func TestPreviewRouteRegistered(t *testing.T) {
 	s, err := server.NewServer(nil, server.FrontendFS, "", "test", 0, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	// /preview should be handled (returns index.html from embedded FS)
 	req := httptest.NewRequest("GET", "/preview", nil)
 	w := httptest.NewRecorder()
 	s.ServeHTTP(w, req)

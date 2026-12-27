@@ -89,8 +89,6 @@ func TestIdleMonitorWaitsForAgentTurn(t *testing.T) {
 	if err := os.Chtimes(path, old, old); err != nil {
 		t.Fatal(err)
 	}
-	// 40 minutes past the last activity, but the agent's turn (started 80
-	// minutes before this clock, inside the 3×idle window) is still open.
 	if s.pauseIfIdle(30*time.Minute, time.Now().Add(40*time.Minute)) {
 		t.Fatal("paused while the owning agent was mid-turn")
 	}
@@ -145,8 +143,6 @@ func TestRunIdleMonitorReturnsWhenTheDaemonStops(t *testing.T) {
 	}
 }
 
-// Once the pause is decided, a request that slips in is refused instead of
-// being served by a daemon that is about to stop.
 func TestPauseRefusesRequestDuringDecision(t *testing.T) {
 	s, _, stops, _ := pausableServer(t)
 	var late int

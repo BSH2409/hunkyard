@@ -58,8 +58,6 @@ func (m machineSetup) Save(key, text string) (offer string, err error) {
 
 func (m machineSetup) Reset(key string) error { return config.ResetSetting(key) }
 
-// installApart runs `hunkyard install` in a process of its own and gives the
-// last line it printed as the reason when it fails.
 func installApart(args ...string) error {
 	executable, err := os.Executable()
 	if err != nil {

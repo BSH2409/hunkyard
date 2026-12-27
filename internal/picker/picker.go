@@ -1,4 +1,3 @@
-// Package picker renders a single-choice list on an interactive terminal.
 package picker
 
 import (
@@ -20,27 +19,21 @@ const (
 	hideCursor  = "\033[?25l"
 	showCursor  = "\033[?25h"
 
-	// maxVisible caps how many rows are drawn at once. Longer lists scroll.
 	maxVisible = 12
 
-	// rowOverhead is the width the decoration around a row costs: a two-space
-	// indent, the two-column "❯ " marker, and a trailing space on the
-	// highlighted row.
 	rowOverhead = 5
 )
 
-// screen is the terminal the picker has to fit inside. Rows wider than the
-// terminal wrap onto a second physical line, which would desync the
-// cursor arithmetic in render and erase, so every line is truncated to fit.
+// Rows wider than the terminal wrap onto a second physical line, which would
+// desync the cursor arithmetic in render and erase, so every line is truncated
+// to fit.
 type screen struct {
 	columns int
 	rows    int
 }
 
-// fallbackScreen is used when the terminal size is unavailable.
 var fallbackScreen = screen{columns: 80, rows: 24}
 
-// visibleRows is how many items fit, leaving room for the prompt and footer.
 func (s screen) visibleRows() int {
 	available := s.rows - 2
 	if available < 1 {
@@ -52,11 +45,8 @@ func (s screen) visibleRows() int {
 	return available
 }
 
-// ErrCancelled is returned when the user dismisses the picker without choosing.
 var ErrCancelled = errors.New("selection cancelled")
 
-// Item is one row. A non-empty Note explains why the row cannot be chosen and
-// marks it unselectable.
 type Item struct {
 	Label  string
 	Detail string
@@ -65,8 +55,6 @@ type Item struct {
 
 func (i Item) disabled() bool { return i.Note != "" }
 
-// Select puts in into raw mode, draws the list on out, and returns the index of
-// the chosen item. It returns ErrCancelled if the user backs out.
 func Select(in *os.File, out io.Writer, prompt string, items []Item) (int, error) {
 	if len(items) == 0 {
 		return 0, errors.New("no items to choose from")
@@ -91,8 +79,6 @@ func terminalScreen(in *os.File) screen {
 	return screen{columns: columns, rows: rows}
 }
 
-// run is Select without the terminal setup, so tests can drive it with a
-// scripted key sequence.
 func run(in io.Reader, out io.Writer, prompt string, items []Item, s screen) (int, error) {
 	l := &list{items: items, screen: s}
 	l.cursor = l.firstSelectable()
@@ -123,8 +109,6 @@ func run(in io.Reader, out io.Writer, prompt string, items []Item, s screen) (in
 	}
 }
 
-// erase rewinds over the drawn frame and clears it, so the list does not stay
-// on screen behind whatever the caller prints next.
 func erase(out io.Writer, drawn int) {
 	if drawn == 0 {
 		return
@@ -148,8 +132,6 @@ func (l *list) firstSelectable() int {
 	return 0
 }
 
-// move advances the cursor by delta, skipping unselectable rows and stopping at
-// the ends rather than wrapping.
 func (l *list) move(delta int) {
 	for i := l.cursor + delta; i >= 0 && i < len(l.items); i += delta {
 		if !l.items[i].disabled() {
@@ -159,7 +141,6 @@ func (l *list) move(delta int) {
 	}
 }
 
-// window returns the slice bounds to draw, scrolling to keep the cursor in view.
 func (l *list) window() (start, end int) {
 	visible := l.screen.visibleRows()
 	if len(l.items) <= visible {
@@ -174,8 +155,6 @@ func (l *list) window() (start, end int) {
 	return l.offset, l.offset + visible
 }
 
-// render draws the list, first erasing the previous drawn lines. It returns the
-// number of lines it wrote.
 func (l *list) render(out io.Writer, prompt string, drawn int) int {
 	var b strings.Builder
 	if drawn > 0 {
@@ -225,8 +204,6 @@ func (l *list) row(i, width int) string {
 	}
 }
 
-// Truncate shortens text to at most max visible columns, marking the cut with
-// an ellipsis.
 func Truncate(text string, max int) string {
 	if max <= 0 {
 		return ""
@@ -241,8 +218,8 @@ func Truncate(text string, max int) string {
 	return strings.TrimRight(string(runes[:max-1]), " ") + "…"
 }
 
-// writeLine erases the current line before writing, so a shorter row cannot
-// leave characters behind from the previous frame.
+// Erases the current line before writing, so a shorter row cannot leave
+// characters behind from the previous frame.
 func writeLine(b *strings.Builder, text string) {
 	b.WriteString("\r\033[K")
 	b.WriteString(text)
@@ -269,7 +246,6 @@ const (
 	keyCancel
 )
 
-// readKey maps one keypress to a picker action.
 func readKey(r *bufio.Reader) (key, error) {
 	c, err := r.ReadByte()
 	if err != nil {
@@ -289,7 +265,7 @@ func classifyKey(c byte, r *bufio.Reader) (key, error) {
 		return keyUp, nil
 	case 'j':
 		return keyDown, nil
-	case 'q', 3, 4: // q, Ctrl-C, Ctrl-D
+	case 'q', 3, 4:
 		return keyCancel, nil
 	case 27:
 		return readEscape(r)
@@ -297,8 +273,7 @@ func classifyKey(c byte, r *bufio.Reader) (key, error) {
 	return keyNone, nil
 }
 
-// readEscape resolves an arrow key from the bytes following ESC, blocking for
-// them. A tty read returns as soon as one byte is available, so the three bytes
+// A tty read returns as soon as one byte is available, so the three bytes
 // of an arrow key can arrive in separate reads over SSH or a loaded pty —
 // deciding what ESC meant by what is already buffered would turn an arrow into
 // a stray keypress. A bare ESC is not a cancel (q and Ctrl-C are), so whatever
