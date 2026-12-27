@@ -125,8 +125,6 @@ func TestDeletedCommentStaysDeletedAcrossRoundBump(t *testing.T) {
 	if !s.DeleteComment("plan.md", "c_stable") {
 		t.Fatal("DeleteComment returned false")
 	}
-	// The on-disk copy still exists here. The genuine-delete tombstone must
-	// keep the merge in SyncWriteFiles from resurrecting it.
 	if err := s.SyncWriteFiles(); err != nil {
 		t.Fatalf("SyncWriteFiles after delete: %v", err)
 	}

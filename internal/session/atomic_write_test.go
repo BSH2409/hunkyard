@@ -7,10 +7,6 @@ import (
 	"testing"
 )
 
-// Success / perms / overwrite / dir-creation are already covered in
-// daemon_test.go (TestAtomicWriteFile_*). This file adds the missing failure
-// path: a write into a read-only parent must surface an error AND leave no
-// .tmp files behind.
 func TestAtomicWriteFile_FailureLeavesNoTmpFiles(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Getuid() == 0 {
 		t.Skip("read-only-dir failure path needs non-root POSIX")

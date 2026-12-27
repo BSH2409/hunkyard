@@ -7,8 +7,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// machineFixture is a session with one git-mode file whose diff adds lines
-// 2-3 next to context lines 1 and 4.
 func machineFixture(t *testing.T) *Session {
 	t.Helper()
 	s := NewTestSession(t)

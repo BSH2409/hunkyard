@@ -169,11 +169,6 @@ func TestProcessBulkEntryRejectsQuoteWithoutLine(t *testing.T) {
 	}
 }
 
-// TestProcessBulkFileOrLineEntryNormalizesBackslashes ensures Windows-style
-// backslash separators in bulk JSON are normalized to forward slashes on all
-// platforms. On Unix, filepath.Clean treats backslash as a literal filename
-// character, so without the explicit replacement a key like "subdir\file.go"
-// would survive into the review file as a single path component.
 func TestProcessBulkFileOrLineEntryNormalizesBackslashes(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -199,10 +194,6 @@ func TestProcessBulkFileOrLineEntryNormalizesBackslashes(t *testing.T) {
 	}
 }
 
-// TestProcessBulkFileOrLineEntryRejectsBackslashTraversal ensures that
-// Windows-style traversal paths ("subdir\..\..\etc\passwd") are rejected
-// even when the check runs on Unix, where filepath.Clean treats backslash
-// as a literal and would pass the raw input through isAbsoluteOrTraversal.
 func TestProcessBulkFileOrLineEntryRejectsBackslashTraversal(t *testing.T) {
 	cases := []string{
 		`subdir\..\..\etc\passwd`,

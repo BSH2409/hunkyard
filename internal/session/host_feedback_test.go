@@ -20,7 +20,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
 
-// This exercises the real binary/protocol; it does not claim a live model applied a skill.
 func TestHostRoundLoopProtocol(t *testing.T) {
 	if testing.Short() {
 		t.Skip("compiled CLI round loop")
@@ -143,7 +142,6 @@ func TestHostRoundLoopProtocol(t *testing.T) {
 			} else {
 				t.Logf("other-owner reply rejected: %s", output)
 			}
-			// Restart after publishing, with no waiter; queued feedback and the original skills must survive.
 			// The shutdown endpoint stops the daemon gracefully on every OS; Windows cannot send os.Interrupt.
 			if resp, err := http.Post(entry.ConnURL()+"/api/shutdown?pid="+strconv.Itoa(start.Process.Pid), "application/json", nil); err == nil {
 				resp.Body.Close()
@@ -242,9 +240,6 @@ func TestHostRoundLoopProtocol(t *testing.T) {
 			if approval.Batches[0].Round <= batch.Round {
 				t.Fatalf("second round did not advance: first=%+v next=%+v", batch, approval.Batches[0])
 			}
-			// The agent replied without changing the commented line, so the
-			// comment comes back reopened: same revision, claim_unchanged set,
-			// and no agent reply treated as human evidence.
 			for _, c := range approval.Batches[0].Comments {
 				if c.ID != batch.Comments[0].ID || c.Revision != batch.Comments[0].Revision || !c.ClaimUnchanged {
 					t.Fatalf("second round repeated human revisions or learned from agent replies: first=%+v next=%+v", batch, approval.Batches[0])

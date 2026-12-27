@@ -12,10 +12,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// TestFindReviewFileByCommentID_AmbiguousAcrossFolderAndFlat: if the same
-// comment ID lives in both a folder and a leftover flat file (test-pollution
-// scenario or an aborted migration in production), the function must return
-// an error rather than silently picking one.
 func TestFindReviewFileByCommentID_AmbiguousAcrossFolderAndFlat(t *testing.T) {
 	testutil.SetHome(t, t.TempDir())
 	dir, err := daemon.ReviewsDir()
@@ -57,8 +53,6 @@ func TestFindReviewFileByCommentID_AmbiguousAcrossFolderAndFlat(t *testing.T) {
 	}
 }
 
-// TestWalkReviewIdentities_SkipsOrphanFolderSilently: a folder with only
-// snapshots.json (no review.json) is benignly skipped.
 func TestWalkReviewIdentities_SkipsOrphanFolderSilently(t *testing.T) {
 	testutil.SetHome(t, t.TempDir())
 	dir, _ := daemon.ReviewsDir()
@@ -100,8 +94,6 @@ func TestWalkReviewIdentities_SkipsOrphanFolderSilently(t *testing.T) {
 	}
 }
 
-// TestFindReviewFileByBranch_MalformedJSONSkipped: corrupt review.json must
-// not abort the scan.
 func TestFindReviewFileByBranch_MalformedJSONSkipped(t *testing.T) {
 	testutil.SetHome(t, t.TempDir())
 	dir, _ := daemon.ReviewsDir()

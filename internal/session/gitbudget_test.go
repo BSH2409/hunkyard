@@ -13,9 +13,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// countGitCalls puts a git wrapper first on PATH that logs one line (its pid)
-// per invocation and execs the real git. The returned func reads the count;
-// pass reset=true to zero it.
 func countGitCalls(t *testing.T) func(reset bool) int {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -41,11 +38,7 @@ func countGitCalls(t *testing.T) func(reset bool) int {
 	}
 }
 
-// newBudgetRepo builds a repository shaped like a large review: committed
-// files on main, a feature branch with two commits, untracked files under
-// newpkg/ and an ignored build/ directory. Files are generated with one awk
-// per class rather than a process per file. The working directory moves into
-// the repo for the test.
+// Files are generated with one awk per class rather than a process per file.
 func newBudgetRepo(t *testing.T, files, untracked int) string {
 	t.Helper()
 	dir := initTestRepo(t)
@@ -114,8 +107,6 @@ func TestGitBudgetHarnessCountsCalls(t *testing.T) {
 	}
 }
 
-// TestGitBudgetBaseline logs today's git-call counts for the flows v1.0.3
-// speeds up; later tests assert budgets against the same repo shape.
 func TestGitBudgetBaseline(t *testing.T) {
 	if testing.Short() {
 		t.Skip("git-call budget")
@@ -183,7 +174,6 @@ func TestScopedWorkingChangesCountsFromOneNumstat(t *testing.T) {
 	}
 	calls := countGitCalls(t)
 	info := sess.GetSessionInfoScoped(context.Background(), "all", virtualWorkingTreeCommitSHA)
-	// The scope probe still costs 5 calls here; the snapshot (Task 4) removes it.
 	if log := gitCallLog(t); calls(true) > 10 {
 		t.Errorf("scoped Working changes ran more than 10 git commands:\n%s", log)
 	}
@@ -199,8 +189,6 @@ func TestScopedWorkingChangesCountsFromOneNumstat(t *testing.T) {
 	}
 }
 
-// gitCallLog returns the logged git invocations (pid and arguments), for
-// diagnosing a budget failure.
 func gitCallLog(t *testing.T) string {
 	t.Helper()
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
@@ -221,7 +209,6 @@ func TestNewSessionUsesBatchedDiff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A fixed cost: per-file diffs (25 eager files, 2 commands each) are gone.
 	if log := gitCallLog(t); calls(true) > 18 {
 		t.Errorf("opening a review ran more than 18 git commands:\n%s", log)
 	}
@@ -246,8 +233,6 @@ func TestNewSessionBatchedHunksMatchPerFileDiff(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "a.go"), "package a\n\nvar A = 1\n")
 	gitT(t, dir, "add", "a.go")
 	gitT(t, dir, "commit", "-qm", "a")
-	// A staged edit plus an unstaged one, and an untracked file: the batched
-	// eager hunks must equal what the per-file diff shows.
 	writeFile(t, filepath.Join(dir, "a.go"), "package a\n\nvar A = 2\n")
 	gitT(t, dir, "add", "a.go")
 	writeFile(t, filepath.Join(dir, "a.go"), "package a\n\nvar A = 2\nvar B = 3\n")

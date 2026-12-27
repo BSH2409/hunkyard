@@ -70,8 +70,6 @@ func TestADeletedReviewDoesNotComeBack(t *testing.T) {
 	}
 }
 
-// reviewWithMarksAndQuestion returns a saved review with a comment, a tool
-// mark and an open question.
 func reviewWithMarksAndQuestion(t *testing.T) (*Session, string) {
 	t.Helper()
 	s := newTestSession(t)

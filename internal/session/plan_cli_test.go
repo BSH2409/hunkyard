@@ -85,7 +85,6 @@ func TestRunPlan_NoWaitSavesWithoutReview(t *testing.T) {
 }
 
 func TestSavePlanWithoutReview_SaveError(t *testing.T) {
-	// The storage dir path is a file, so the save cannot create it.
 	blocker := filepath.Join(t.TempDir(), "taken")
 	if err := os.WriteFile(blocker, []byte("x"), 0644); err != nil {
 		t.Fatal(err)
@@ -522,10 +521,6 @@ func captureHookDecision(t *testing.T, emit func()) []byte {
 	return output
 }
 
-// TestPlanReviewHooks_SendPlanHookName checks the plan_hook value each agent's
-// hook sends to the daemon, which picks the hook-specific finish prompt from
-// it. A fake daemon is registered under the plan's session key so the hook
-// connects to it instead of starting one.
 func TestPlanReviewHooks_SendPlanHookName(t *testing.T) {
 	tests := []struct {
 		name string

@@ -10,7 +10,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/session"
 )
 
-// CommentFocusOverride captures the user's --scope flag for `hunkyard comment`.
 type CommentFocusOverride string
 
 const (
@@ -20,7 +19,6 @@ const (
 	ScopeOverrideWorkingTree CommentFocusOverride = "working-tree"
 )
 
-// CommentScopeOverrideFromFlag normalizes the raw --scope string for hunkyard comment.
 func CommentScopeOverrideFromFlag(s string) (CommentFocusOverride, error) {
 	if s == "" {
 		return ScopeOverrideUnset, nil

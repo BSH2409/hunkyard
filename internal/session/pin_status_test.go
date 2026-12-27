@@ -35,7 +35,6 @@ func TestReanchorResetsPinStatus(t *testing.T) {
 	}
 }
 
-// Legacy line comments get scope "line" on load; live pins have no line.
 func TestLoadingLeavesLivePinsWithoutLineScope(t *testing.T) {
 	comments := []Comment{{ID: "c1"}, {ID: "p1", DOMAnchor: &DOMAnchor{Pathname: "/", CSSSelector: "#pay"}}}
 	normalizeLoadedComments(comments)

@@ -65,7 +65,6 @@ func TestAppendSession(t *testing.T) {
 		t.Errorf("expected branch feat/auth, got %s", sf.Sessions[0].Branch)
 	}
 
-	// Second append accumulates.
 	rec2 := sessionRecord{
 		StartedAt: "2026-05-28T14:00:00Z",
 		EndedAt:   "2026-05-28T14:30:00Z",
@@ -172,10 +171,10 @@ func TestFormatDuration(t *testing.T) {
 
 func TestBusiestDay(t *testing.T) {
 	sessions := []sessionRecord{
-		{StartedAt: "2026-05-25T10:00:00Z"}, // Monday
-		{StartedAt: "2026-05-25T14:00:00Z"}, // Monday
-		{StartedAt: "2026-05-26T10:00:00Z"}, // Tuesday
-		{StartedAt: "2026-05-27T10:00:00Z"}, // Wednesday
+		{StartedAt: "2026-05-25T10:00:00Z"},
+		{StartedAt: "2026-05-25T14:00:00Z"},
+		{StartedAt: "2026-05-26T10:00:00Z"},
+		{StartedAt: "2026-05-27T10:00:00Z"},
 	}
 	got := busiestDay(sessions)
 	if got != "Monday" {
@@ -292,7 +291,6 @@ func TestRecordSessionStats_SkipsEmptySessions(t *testing.T) {
 	sess := &Session{Mode: "git"}
 	recordSessionStats(sess, "alice", time.Now().Add(-5*time.Minute), false)
 
-	// File should not exist — session had no files and no comments.
 	path := filepath.Join(home, ".hunkyard", "stats.json")
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("expected no stats file for empty session, but file exists")

@@ -17,18 +17,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// TestClientExitsOnFinish verifies the agent-integration contract: an agent
-// runs `hunkyard`, the process blocks until the user clicks Finish in the
-// browser (here we simulate via POST /api/finish), then `hunkyard` exits with
-// code 0 and its stdout contains the review summary the agent reads.
-//
-// This is the core workflow every agent integration relies on. It must run
-// on darwin, linux, and windows — if any platform breaks the
-// finish-and-exit handshake, agent integrations break.
-//
-// Unlike TestDaemonLifecycle this test never invokes proc.Kill on the
-// spawned process: we POST /api/finish and let hunkyard exit naturally. cmd.Wait
-// is bounded by a select with a 15s timeout so a hang fails fast.
 func TestClientExitsOnFinish(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping client-exit E2E in short mode")
@@ -51,7 +39,6 @@ func TestClientExitsOnFinish(t *testing.T) {
 		t.Fatalf("chmod hunkyard: %v", err)
 	}
 
-	// Repo with a tracked file change so git mode has something to review.
 	repoDir := t.TempDir()
 	gitT(t, repoDir, "init")
 	gitT(t, repoDir, "config", "user.email", "test@test.com")
@@ -99,16 +86,10 @@ func TestClientExitsOnFinish(t *testing.T) {
 		t.Fatalf("start hunkyard: %v", err)
 	}
 
-	// `hunkyard` spawns a daemon, registers a session file, then connects to it.
-	// Pick the port out of the session file rather than parsing stdout/stderr.
 	entry := waitForDaemonSession(t, resolvedHome, resolvedRepo)
 	port := entry.Port
 
-	// Whatever happens, don't leave the client (or its daemon, or any of the
-	// daemon's git/gh children) running. On Windows the Job Object set up
-	// above lets us terminate the entire tree atomically; on Unix we fall
-	// back to terminateProcess on the known daemon PID plus killing the
-	// parent client. This Cleanup runs before the t.TempDir RemoveAll
+	// This Cleanup runs before the t.TempDir RemoveAll
 	// (LIFO ordering: registered after t.TempDir).
 	t.Cleanup(func() {
 		group.KillAll()
@@ -134,8 +115,6 @@ func TestClientExitsOnFinish(t *testing.T) {
 
 	waitForSessionReady(t, port)
 
-	// Wait for the client to exit. A goroutine + select bounds the wait so a
-	// hang fails quickly instead of hitting the 10-minute test timeout.
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 
@@ -167,8 +146,6 @@ waitLoop:
 		}
 	}
 
-	// Verify the agent-readable summary is on stdout. runReviewClient writes
-	// the rendered prompt text; approved status is on stderr.
 	out := stdout.String()
 	if !strings.Contains(out, `"status":"published"`) || !strings.Contains(out, `"disposition":"approve"`) {
 		t.Errorf("stdout should contain approval prompt, got:\n%s\nstderr:\n%s", out, stderr.String())
@@ -178,10 +155,6 @@ waitLoop:
 	}
 }
 
-// clientFinishEnv builds an env that pins HOME (and the Windows equivalents)
-// to homeDir so the spawned daemon writes its session file under the test
-// tempdir instead of the runner's real profile, and puts a failing gh
-// stub first on PATH.
 func clientFinishEnv(t *testing.T, homeDir string) []string {
 	t.Helper()
 	src := os.Environ()
@@ -208,9 +181,6 @@ func clientFinishEnv(t *testing.T, homeDir string) []string {
 	return out
 }
 
-// waitForDaemonSession polls ~/.hunkyard/sessions for the session file the
-// client's daemon should have written and returns the parsed entry (Port and
-// PID — the test cleanup needs both). Fails the test on timeout.
 func waitForDaemonSession(t *testing.T, homeDir, cwd string) daemon.SessionEntry {
 	t.Helper()
 	key := daemon.SessionKey(cwd, "main", nil)
@@ -230,8 +200,6 @@ func waitForDaemonSession(t *testing.T, homeDir, cwd string) daemon.SessionEntry
 	return daemon.SessionEntry{}
 }
 
-// waitForSessionReady blocks until /api/session returns 200 (the daemon
-// gates almost every endpoint behind a 503 until session init completes).
 func waitForSessionReady(t *testing.T, port int) {
 	t.Helper()
 	deadline := time.Now().Add(15 * time.Second)

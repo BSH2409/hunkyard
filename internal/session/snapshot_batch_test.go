@@ -10,7 +10,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// oneByOneVCS hides the batched calls of the VCS it wraps.
 type oneByOneVCS struct{ vcs.VCS }
 
 func TestSnapshotOfManyFilesReadsThemTogether(t *testing.T) {

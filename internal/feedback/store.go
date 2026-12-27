@@ -17,14 +17,11 @@ type Store struct {
 	beforePreferenceCheckpoint func() error
 }
 type publication struct {
-	RequestID string `json:"request_id"`
-	InputHash string `json:"input_hash"`
-	Batch     Batch  `json:"batch"`
-	Acked     bool   `json:"acked"`
-	// Seen maps every comment the reviewer had open at publication, delivered
-	// or not, to its delivery state, so the next publication can tell a
-	// changed or reopened comment from one the agent already has.
-	Seen map[string]string `json:"seen"`
+	RequestID string            `json:"request_id"`
+	InputHash string            `json:"input_hash"`
+	Batch     Batch             `json:"batch"`
+	Acked     bool              `json:"acked"`
+	Seen      map[string]string `json:"seen"`
 }
 type journal struct {
 	Version      int                             `json:"version"`
@@ -234,8 +231,7 @@ func (s *Store) Ack(batchID string) error {
 	})
 }
 
-// revisionClassified reports whether c's revision was classified in any
-// batch: a comment delivered again for a state change keeps its revision, and
+// A comment delivered again for a state change keeps its revision, and
 // its earlier classification stands.
 func revisionClassified(state *journal, c Comment) bool {
 	for _, p := range state.Publications {
@@ -246,8 +242,7 @@ func revisionClassified(state *journal, c Comment) bool {
 	return false
 }
 
-// ReferencesAttachment reports whether a published batch points the agent
-// at the attachment file: published batches are immutable, so the file
+// Published batches are immutable, so the file
 // must outlive edits to the pin until the review is cleaned up.
 func (s *Store) ReferencesAttachment(file string) (bool, error) {
 	suffix := "/api/attachments/" + file
@@ -283,8 +278,6 @@ func (p PinContext) referencesAttachment(suffix string) bool {
 	return false
 }
 
-// WasPublished reports whether requestID already has a publication, so the
-// next Publish with it is a retry.
 func (s *Store) WasPublished(requestID string) (bool, error) {
 	published := false
 	err := s.withJournal(func(state *journal) error {
@@ -300,9 +293,6 @@ func (s *Store) HasPublications() (bool, error) {
 	return published, err
 }
 
-// LatestDisposition returns the disposition of the most recent publication
-// ("approve", "comment" or "request_changes"), or "" before the first one,
-// and how many publications are still unacknowledged.
 func (s *Store) LatestDisposition() (disposition string, pending int, err error) {
 	err = s.withJournal(func(state *journal) error {
 		if n := len(state.Publications); n > 0 {
@@ -318,8 +308,6 @@ func (s *Store) LatestDisposition() (disposition string, pending int, err error)
 	return disposition, pending, err
 }
 
-// LatestSnapshotID returns the snapshot of the most recent publication, or ""
-// before the first one.
 func (s *Store) LatestSnapshotID() (string, error) {
 	id := ""
 	err := s.withJournal(func(state *journal) error {

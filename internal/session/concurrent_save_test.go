@@ -9,25 +9,11 @@ import (
 	"testing"
 )
 
-// TestConcurrentSaveHunkyardJSON_NoCorruption stress-tests the saveHunkyardJSONToDisk
-// write path under concurrent writers. Probes concurrent
-// pull/push corruption: if saveHunkyardJSONToDisk's atomicity is ever broken,
-// the file will fail to parse mid-run.
-//
-// Production calls saveHunkyardJSONToDisk from at least: the daemon's debounced
-// writer, comment_cli direct writes, and hunkyard pull/push.
-// These can interleave when a daemon and a CLI run at the same time.
-//
 // The test does not assert ordering — last-writer-wins is acceptable.
-// It only asserts that the file is always valid JSON at every observable
-// moment (read-modify-write loop) and at the end.
 func TestConcurrentSaveHunkyardJSON_NoCorruption(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "review.json")
 
-	// Seed with a non-empty HunkyardJSON so workers have something real to
-	// round-trip. An empty Files map is fine — the marshal/unmarshal pair
-	// is what we want to stress.
 	seed := HunkyardJSON{
 		Branch:  "test",
 		BaseRef: "main",
@@ -92,8 +78,6 @@ func TestConcurrentSaveHunkyardJSON_NoCorruption(t *testing.T) {
 		t.Fatalf("only %d of %d round-trips succeeded (%d transient I/O errors)", got, writers*iters, transient.Load())
 	}
 
-	// Final parse must succeed — if atomicity broke, the file will be
-	// truncated, partially written, or contain interleaved bytes.
 	data, err := os.ReadFile(ReviewPathsFor(path).Review)
 	if err != nil {
 		t.Fatal(err)

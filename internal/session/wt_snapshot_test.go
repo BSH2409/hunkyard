@@ -46,7 +46,6 @@ func TestSnapshotSingleflight(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	// 20 key probes plus at most one shared reading.
 	if got := calls(true); got > 20+once {
 		t.Fatalf("20 concurrent readers ran %d git commands; one reading costs %d", got, once)
 	}
@@ -69,7 +68,6 @@ func TestSnapshotInvalidatesOnHeadAndIndex(t *testing.T) {
 	if len(before) == 0 {
 		t.Fatal("precondition: the branch should start with changes against main")
 	}
-	// Staging a new file moves the index.
 	writeFile(t, filepath.Join(dir, "staged.go"), "package p\n")
 	gitT(t, dir, "add", "staged.go")
 	staged, err := s.snapshotChanges(context.Background(), vc, dir, "main", false)
@@ -79,7 +77,6 @@ func TestSnapshotInvalidatesOnHeadAndIndex(t *testing.T) {
 	if !slices.Contains(snapshotPaths(staged), "staged.go") {
 		t.Fatalf("staged file missing after index moved: %v", snapshotPaths(staged))
 	}
-	// Committing everything moves HEAD and clears the changes.
 	gitT(t, dir, "add", "-A")
 	gitT(t, dir, "commit", "-qm", "all in")
 	after, err := s.snapshotChanges(context.Background(), vc, dir, "main", false)
@@ -155,7 +152,6 @@ func TestFreshSnapshotSeesReviewerEdit(t *testing.T) {
 	if _, err := s.snapshotChanges(context.Background(), vc, dir, "main", false); err != nil {
 		t.Fatal(err)
 	}
-	// An untracked file moves neither HEAD nor the index.
 	writeFile(t, filepath.Join(dir, "later.go"), "package p\n")
 	cached, err := s.snapshotChanges(context.Background(), vc, dir, "main", false)
 	if err != nil {
@@ -170,7 +166,6 @@ func TestFreshSnapshotSeesReviewerEdit(t *testing.T) {
 	if !slices.Contains(snapshotPaths(fresh), "later.go") {
 		t.Fatalf("a reviewer-initiated reading missed the new file: %v", snapshotPaths(fresh))
 	}
-	// The watcher's invalidation also forces a new reading.
 	writeFile(t, filepath.Join(dir, "later2.go"), "package p\n")
 	s.invalidateWorkingTreeSnapshot()
 	if got, _ := s.snapshotChanges(context.Background(), vc, dir, "main", false); !slices.Contains(snapshotPaths(got), "later2.go") {
@@ -212,7 +207,6 @@ func TestGitBudgetScopedAndCommits(t *testing.T) {
 	if log := gitCallLog(t); calls(true) > 2 {
 		t.Errorf("warm Working changes file diff ran more than 2 git commands:\n%s", log)
 	}
-	// Within one reviewer action, a second fresh request reuses the reading.
 	start := time.Now()
 	sess.GetSessionInfoScoped(context.Background(), "all", virtualWorkingTreeCommitSHA)
 	if log := gitCallLog(t); time.Since(start) < freshSnapshotWindow && calls(true) > 3 {

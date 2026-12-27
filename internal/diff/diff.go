@@ -5,36 +5,30 @@ import (
 	"strings"
 )
 
-// DiffEntry represents a single line in the diff output.
 type DiffEntry struct {
-	Type    string `json:"type"`               // "unchanged", "added", or "removed"
-	OldLine int    `json:"old_line,omitempty"` // 1-based line number in old content (0 if added)
-	NewLine int    `json:"new_line,omitempty"` // 1-based line number in new content (0 if removed)
+	Type    string `json:"type"`
+	OldLine int    `json:"old_line,omitempty"`
+	NewLine int    `json:"new_line,omitempty"`
 	Text    string `json:"text"`
 }
 
-// DiffHunk represents a single hunk in a unified diff.
 type DiffHunk struct {
 	OldStart int
 	OldCount int
 	NewStart int
 	NewCount int
-	Header   string // the @@ line text
+	Header   string
 	Lines    []DiffLine
 }
 
-// DiffLine represents a single line within a diff hunk.
 type DiffLine struct {
-	Type           string // "context", "add", "del"
+	Type           string
 	Content        string
-	OldNum         int  // 0 if add
-	NewNum         int  // 0 if del
+	OldNum         int
+	NewNum         int
 	NoFinalNewline bool `json:",omitempty"`
 }
 
-// ComputeLineDiff computes a line-level diff between oldContent and newContent
-// using Hirschberg's algorithm (divide-and-conquer LCS in O(n) space).
-// Each line is classified as "unchanged", "added", or "removed".
 // Lines the two versions share at the start and end are emitted as unchanged
 // without entering the O(n·m) search, so a small edit to a long plan costs
 // about the size of the edit.
@@ -62,9 +56,6 @@ func ComputeLineDiff(oldContent, newContent string) []DiffEntry {
 	return entries
 }
 
-// hirschbergDiff computes the diff between old[0:len(old)] and new[0:len(new)]
-// using Hirschberg's divide-and-conquer algorithm. oldOff and newOff are the
-// 0-based offsets into the original arrays, used to compute 1-based line numbers.
 func hirschbergDiff(old, new []string, oldOff, newOff int) []DiffEntry {
 	m, n := len(old), len(new)
 
@@ -80,12 +71,9 @@ func hirschbergDiff(old, new []string, oldOff, newOff int) []DiffEntry {
 
 	mid := m / 2
 
-	// Forward: LCS row scores for old[0:mid] vs new
 	topRow := lcsForwardRow(old[:mid], new)
-	// Backward: LCS row scores for old[mid:] vs new (reversed)
 	botRow := lcsBackwardRow(old[mid:], new)
 
-	// Find the split point in new that maximizes topRow[k] + botRow[n-k]
 	bestK := 0
 	bestScore := topRow[0] + botRow[n]
 	for k := 1; k <= n; k++ {
@@ -96,15 +84,11 @@ func hirschbergDiff(old, new []string, oldOff, newOff int) []DiffEntry {
 		}
 	}
 
-	// Recurse on two halves
 	left := hirschbergDiff(old[:mid], new[:bestK], oldOff, newOff)
 	right := hirschbergDiff(old[mid:], new[bestK:], oldOff+mid, newOff+bestK)
 	return append(left, right...)
 }
 
-// diffSingleOld handles the base case where old has exactly one line.
-// It finds the first occurrence in new that matches, emitting adds before,
-// the unchanged match, and adds after. If no match, emits a removal then all adds.
 func diffSingleOld(oldLine string, new []string, oldOff, newOff int) []DiffEntry {
 	matchIdx := -1
 	for i, line := range new {
@@ -136,7 +120,6 @@ func diffSingleOld(oldLine string, new []string, oldOff, newOff int) []DiffEntry
 	return entries
 }
 
-// allAdded returns DiffEntry slices for all-added lines.
 func allAdded(lines []string, offset int) []DiffEntry {
 	entries := make([]DiffEntry, len(lines))
 	for i, line := range lines {
@@ -145,7 +128,6 @@ func allAdded(lines []string, offset int) []DiffEntry {
 	return entries
 }
 
-// allRemoved returns DiffEntry slices for all-removed lines.
 func allRemoved(lines []string, offset int) []DiffEntry {
 	entries := make([]DiffEntry, len(lines))
 	for i, line := range lines {
@@ -154,8 +136,6 @@ func allRemoved(lines []string, offset int) []DiffEntry {
 	return entries
 }
 
-// lcsForwardRow computes the last row of the LCS table for old vs new
-// scanning forward. Returns a slice of length len(new)+1.
 func lcsForwardRow(old, new []string) []int {
 	n := len(new)
 	prev := make([]int, n+1)
@@ -172,7 +152,6 @@ func lcsForwardRow(old, new []string) []int {
 			}
 		}
 		prev, curr = curr, prev
-		// Zero out curr for reuse
 		for j := range curr {
 			curr[j] = 0
 		}
@@ -180,10 +159,6 @@ func lcsForwardRow(old, new []string) []int {
 	return prev
 }
 
-// lcsBackwardRow computes the last row of the LCS table for old vs new
-// scanning backward (i.e., LCS of reversed sequences). Returns a slice of
-// length len(new)+1 where result[k] is the LCS length of old reversed vs
-// the last k elements of new.
 func lcsBackwardRow(old, new []string) []int {
 	n := len(new)
 	prev := make([]int, n+1)
@@ -207,20 +182,13 @@ func lcsBackwardRow(old, new []string) []int {
 	return prev
 }
 
-// MapOldLineToNew builds a mapping from old line numbers to new line numbers
-// using the diff entries. For unchanged lines it maps directly. For removed
-// lines it maps to the nearest subsequent new line in the new document.
-// Returns a map[int]int where key=old line, value=new line.
 func MapOldLineToNew(entries []DiffEntry) map[int]int {
 	m := make(map[int]int)
-	// First pass: map all unchanged lines directly
 	for _, e := range entries {
 		if e.Type == "unchanged" {
 			m[e.OldLine] = e.NewLine
 		}
 	}
-	// Second pass (reverse): for removed lines, find the next new line after them.
-	// Walking backwards, we track the next new line we'll encounter going forward.
 	nextNewLine := 0
 	for i := len(entries) - 1; i >= 0; i-- {
 		e := entries[i]
@@ -233,8 +201,6 @@ func MapOldLineToNew(entries []DiffEntry) map[int]int {
 			}
 		}
 	}
-	// If nextNewLine is still 0 for some removed lines (all content was removed
-	// with no new lines at all), find the last new line as fallback.
 	if nextNewLine == 0 {
 		lastNewLine := 0
 		for _, e := range entries {
@@ -253,8 +219,6 @@ func MapOldLineToNew(entries []DiffEntry) map[int]int {
 	return m
 }
 
-// groupChangedIndices groups changed entry indices into ranges separated by gaps
-// larger than 2*contextLines of unchanged lines.
 func groupChangedIndices(changedIndices []int, contextLines int) [][2]int {
 	var groups [][2]int
 	groupStart := changedIndices[0]
@@ -322,8 +286,7 @@ func buildHunkFromGroup(entries []DiffEntry, gStart, gEnd, contextLines int) Dif
 	}
 }
 
-// DiffEntriesToHunks converts LCS diff entries into DiffHunk format (same as git diff),
-// so the frontend can use one unified renderer. Groups changes with 3 lines of context.
+// Same format as git diff, so the frontend can use one unified renderer.
 func DiffEntriesToHunks(entries []DiffEntry) []DiffHunk {
 	if len(entries) == 0 {
 		return nil
@@ -350,7 +313,6 @@ func DiffEntriesToHunks(entries []DiffEntry) []DiffHunk {
 	return hunks
 }
 
-// SplitLines splits content into lines, returning an empty slice for empty input.
 func SplitLines(content string) []string {
 	if content == "" {
 		return []string{}

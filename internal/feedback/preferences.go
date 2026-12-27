@@ -41,8 +41,7 @@ func completedPreference(status string) bool {
 	return status == "ignored" || status == "captured" || status == "rejected" || status == "unsupported"
 }
 
-// humanComments drops machine-authored comments, which are never
-// preference evidence and need no classification.
+// Machine-authored comments are never preference evidence.
 func humanComments(comments []Comment) []Comment {
 	human := make([]Comment, 0, len(comments))
 	for _, c := range comments {
@@ -53,8 +52,7 @@ func humanComments(comments []Comment) []Comment {
 	return human
 }
 
-// withoutMachineDecisions drops decisions about machine-authored comments,
-// so an agent that classifies every comment of a batch is not rejected.
+// Dropped so an agent that classifies every comment of a batch is not rejected.
 func withoutMachineDecisions(comments []Comment, decisions []PreferenceClassification) []PreferenceClassification {
 	machine := map[string]bool{}
 	for _, c := range comments {

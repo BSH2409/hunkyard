@@ -13,12 +13,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// --- Migration gaps ---
-
-// TestMigrate_LeftoverTmpDir simulates a crash mid-migration that left a
-// previous attempt's <id>.hunkyard-migrate.tmp/ behind. The next migration must
-// wipe it and complete successfully rather than failing because MkdirAll
-// preserves the stale tmp contents.
 func TestMigrate_LeftoverTmpDir(t *testing.T) {
 	dir := t.TempDir()
 	identity := filepath.Join(dir, "abc")
@@ -27,7 +21,6 @@ func TestMigrate_LeftoverTmpDir(t *testing.T) {
 	if err := os.MkdirAll(tmp, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// Stale junk inside the tmp dir from a prior crashed run.
 	if err := os.WriteFile(filepath.Join(tmp, "stale.txt"), []byte("garbage"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -50,10 +43,6 @@ func TestMigrate_LeftoverTmpDir(t *testing.T) {
 	}
 }
 
-// TestMigrate_MalformedFlatFile_StillMigrates verifies that the migration
-// shim is structural (rename), not parsing — a flat file with garbage JSON
-// is still moved into the folder layout. Subsequent loadHunkyardJSON will surface
-// the parse error to the user.
 func TestMigrate_MalformedFlatFile_StillMigrates(t *testing.T) {
 	dir := t.TempDir()
 	identity := filepath.Join(dir, "abc")
@@ -77,10 +66,6 @@ func TestMigrate_MalformedFlatFile_StillMigrates(t *testing.T) {
 	}
 }
 
-// TestMigrate_LegacyDotJSONFlatFile covers the v3-on-disk shape where the
-// review file lives at <key>.json (with extension) under ~/.hunkyard/reviews/.
-// The v4 identity drops the extension; ensureReviewFolder must detect the
-// sibling flat file and migrate it into <key>/review.json.
 func TestMigrate_LegacyDotJSONFlatFile(t *testing.T) {
 	dir := t.TempDir()
 	identity := filepath.Join(dir, "abc")
@@ -88,7 +73,6 @@ func TestMigrate_LegacyDotJSONFlatFile(t *testing.T) {
 	if err := os.WriteFile(legacy, []byte(`{"branch":"v3","files":{}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// v3 sidecar (unlikely shipped, but the migration handles it).
 	if err := os.WriteFile(legacy+".snapshots.json", []byte(`{"round_snapshots":{}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -115,9 +99,6 @@ func TestMigrate_LegacyDotJSONFlatFile(t *testing.T) {
 	}
 }
 
-// TestMigrate_LegacyDotJSONFolder covers the early-v4 mid-state where the
-// review folder was created with a stray .json extension on its name. The
-// next ensureReviewFolder call must rename <key>.json/ to <key>/.
 func TestMigrate_LegacyDotJSONFolder(t *testing.T) {
 	dir := t.TempDir()
 	identity := filepath.Join(dir, "abc")
@@ -144,9 +125,6 @@ func TestMigrate_LegacyDotJSONFolder(t *testing.T) {
 	}
 }
 
-// TestMigrate_InRepoHunkyardJSON migrates an in-repo /tmp/.../path/.hunkyard.json
-// (the OutputDir-based identity) to the v4 folder layout. Mirrors the
-// real-world path where a user has --output set to a project subdirectory.
 func TestMigrate_InRepoHunkyardJSON(t *testing.T) {
 	dir := t.TempDir()
 	identity := filepath.Join(dir, ".hunkyard")
@@ -170,12 +148,6 @@ func TestMigrate_InRepoHunkyardJSON(t *testing.T) {
 	}
 }
 
-// --- Folder layout: future attachments ---
-
-// TestSaveHunkyardJSON_PreservesUnknownAttachments writes review.json into a
-// folder that already contains a non-hunkyard attachment file. The save must
-// not delete or overwrite siblings — the folder is the per-review namespace
-// for future features (recordings, large diffs, etc).
 func TestSaveHunkyardJSON_PreservesUnknownAttachments(t *testing.T) {
 	dir := t.TempDir()
 	identity := filepath.Join(dir, "abc")
@@ -195,9 +167,6 @@ func TestSaveHunkyardJSON_PreservesUnknownAttachments(t *testing.T) {
 	}
 }
 
-// TestWriteFiles_EmptyPreservesAttachments is a defense-in-depth follow-up to
-// the existing sidecar regression test: when WriteFiles takes the empty branch
-// and removes review.json, future-attachment siblings must also survive.
 func TestWriteFiles_EmptyPreservesAttachments(t *testing.T) {
 	dir := t.TempDir()
 	planPath := filepath.Join(dir, "plan.md")
@@ -234,12 +203,6 @@ func TestWriteFiles_EmptyPreservesAttachments(t *testing.T) {
 	}
 }
 
-// --- Cleanup gaps ---
-
-// TestFindStaleReviews_OrphanFolder_BoundaryNotStale verifies that an orphan
-// snapshots-only folder whose mtime is JUST inside the cutoff (newer than
-// cutoff) is NOT collected. Boundary: orphan with mtime exactly equal to
-// cutoff is also not stale (the code uses Before, not !After).
 func TestFindStaleReviews_OrphanFolder_BoundaryNotStale(t *testing.T) {
 	dir := t.TempDir()
 	orphan := filepath.Join(dir, "orphan")
@@ -249,7 +212,6 @@ func TestFindStaleReviews_OrphanFolder_BoundaryNotStale(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(orphan, "snapshots.json"), []byte("{}"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// Folder mtime is 1 day old; cutoff is 7 days. Should NOT be stale.
 	recent := time.Now().Add(-24 * time.Hour)
 	if err := os.Chtimes(orphan, recent, recent); err != nil {
 		t.Fatal(err)
@@ -263,9 +225,6 @@ func TestFindStaleReviews_OrphanFolder_BoundaryNotStale(t *testing.T) {
 	}
 }
 
-// TestFindStaleReviews_EmptyFolder_Skipped: a folder inside reviews/ with
-// neither review.json NOR snapshots.json (e.g. a partial mkdir from a crashed
-// constructor) must be ignored. checkStaleReviewFolder returns false.
 func TestFindStaleReviews_EmptyFolder_Skipped(t *testing.T) {
 	dir := t.TempDir()
 	empty := filepath.Join(dir, "emptyfolder")
@@ -284,14 +243,10 @@ func TestFindStaleReviews_EmptyFolder_Skipped(t *testing.T) {
 	}
 }
 
-// TestFindStaleReviews_MixedFolderAndFlat verifies the migration-removal
-// branch: a v3 flat .json next to a v4 folder, both stale, are both
-// collected. After the shim is deleted the flat half goes away.
 func TestFindStaleReviews_MixedFolderAndFlat(t *testing.T) {
 	dir := t.TempDir()
 	oldTime := time.Now().Add(-30 * 24 * time.Hour).UTC().Format(time.RFC3339)
 
-	// v4 folder.
 	folder := filepath.Join(dir, "k1")
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		t.Fatal(err)
@@ -302,7 +257,6 @@ func TestFindStaleReviews_MixedFolderAndFlat(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// v3 flat.
 	flat := filepath.Join(dir, "k2.json")
 	cj2 := HunkyardJSON{Branch: "old2", UpdatedAt: oldTime, Files: map[string]HunkyardJSONFile{}}
 	data2, _ := json.MarshalIndent(cj2, "", "  ")
@@ -323,7 +277,6 @@ func TestFindStaleReviews_MixedFolderAndFlat(t *testing.T) {
 	}
 }
 
-// The sweep rechecks the candidates it found before taking session locks.
 func TestBackgroundCleanupRechecksCandidates(t *testing.T) {
 	testutil.SetHome(t, t.TempDir())
 	dir := t.TempDir()
@@ -365,9 +318,6 @@ func TestBackgroundCleanupRechecksCandidates(t *testing.T) {
 	}
 }
 
-// TestCleanupOnApproval_FlatFileFallback exercises the MIGRATION-REMOVAL
-// branch in removeStaleReviewPath: an unmigrated flat .json review with a
-// sibling .snapshots.json file. Both must be cleaned.
 func TestCleanupOnApproval_FlatFileFallback(t *testing.T) {
 	dir := t.TempDir()
 	identity := filepath.Join(dir, "legacy.json")
@@ -400,8 +350,6 @@ func TestCommentsAtOrBeforeRound_NegativeAndZero(t *testing.T) {
 }
 
 func TestCommentsAtOrBeforeRound_DoesNotMutateInput(t *testing.T) {
-	// commentsAtOrBeforeRound uses comments[:0:0] which forces append to
-	// allocate a new backing array. Verify the input slice is not clobbered.
 	cs := []Comment{
 		{ID: "a", ReviewRound: 1},
 		{ID: "b", ReviewRound: 5},
@@ -412,12 +360,6 @@ func TestCommentsAtOrBeforeRound_DoesNotMutateInput(t *testing.T) {
 	}
 }
 
-// --- sessionStarted guard ---
-
-// TestSession_LoadHunkyardJSON_PostSetSessionIsNoOp verifies the lock-discipline
-// guard: once Server.SetSession flips sessionStarted, calling loadHunkyardJSON
-// again is a no-op (logs to stderr, does not mutate session state). This
-// protects against runtime data races on RoundSnapshots / reviewComments.
 func TestSession_LoadHunkyardJSON_PostSetSessionIsNoOp(t *testing.T) {
 	dir := t.TempDir()
 	planPath := filepath.Join(dir, "plan.md")
@@ -431,8 +373,6 @@ func TestSession_LoadHunkyardJSON_PostSetSessionIsNoOp(t *testing.T) {
 	identity := filepath.Join(dir, ".hunkyard")
 	s.ReviewDir = identity
 
-	// Pre-flag: snapshot some state, then set the flag (simulating
-	// Server.SetSession), and seed disk with DIFFERENT state.
 	s.sessionStarted.Store(0)
 	s.reviewComments = []Comment{{ID: "in-mem", Body: "memory wins"}}
 
@@ -446,7 +386,7 @@ func TestSession_LoadHunkyardJSON_PostSetSessionIsNoOp(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s.sessionStarted.Store(1) // post-SetSession
+	s.sessionStarted.Store(1)
 
 	stderr := captureStderr(t, func() {
 		s.LoadHunkyardJSON()
@@ -460,12 +400,7 @@ func TestSession_LoadHunkyardJSON_PostSetSessionIsNoOp(t *testing.T) {
 	}
 }
 
-// --- Concurrency: race detector exercise ---
-
-// TestRoundSnapshots_ConcurrentReadWrite hammers captureRoundSnapshot,
-// availableRounds, and roundSnapshotForFile from multiple goroutines. The
-// race detector is the assertion. Capture takes the role of the writer
-// (under s.mu.Lock); availableRounds/roundSnapshotForFile take RLock.
+// The race detector is the assertion.
 func TestRoundSnapshots_ConcurrentReadWrite(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping race exercise in short mode")
@@ -506,13 +441,6 @@ func TestRoundSnapshots_ConcurrentReadWrite(t *testing.T) {
 	wg.Wait()
 }
 
-// --- Backward compat: snapshot referencing files no longer in session ---
-
-// TestLoadSnapshotsFromSidecar_OrphanedPathsKept: the sidecar may reference
-// files that have since been removed from the session (file deleted from
-// disk between rounds). The restore must keep the historical entries —
-// they're the only record of past content — even though no live FileEntry
-// references them. lineStatsForRound and /api/rounds gracefully ignore them.
 func TestLoadSnapshotsFromSidecar_OrphanedPathsKept(t *testing.T) {
 	dir := t.TempDir()
 	identity := filepath.Join(dir, "abc")
@@ -534,9 +462,6 @@ func TestLoadSnapshotsFromSidecar_OrphanedPathsKept(t *testing.T) {
 	}
 }
 
-// TestLoadSnapshotsFromSidecar_UnknownFieldsTolerated: forward-compat —
-// future versions may add fields to RoundSnapshot. Unknown fields must be
-// ignored (encoding/json default), never error the load.
 func TestLoadSnapshotsFromSidecar_UnknownFieldsTolerated(t *testing.T) {
 	dir := t.TempDir()
 	identity := filepath.Join(dir, "abc")

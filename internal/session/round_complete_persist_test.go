@@ -10,9 +10,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// TestHandleRoundCompleteGit_PersistsCarriedComments guards the interrupt
-// failure mode: Round N+1 showed in the UI while review.json stayed on Round N
-// with uncarried comments, so remaps never stuck and drift never appeared.
 func TestHandleRoundCompleteGit_PersistsCarriedComments(t *testing.T) {
 	dir := t.TempDir()
 	identity := filepath.Join(dir, ".hunkyard")
@@ -127,9 +124,6 @@ func TestHandleRoundCompleteGit_PersistsCarriedComments(t *testing.T) {
 	}
 }
 
-// TestMergeExternalHunkyardJSON_SkipsWhenMemoryRoundAhead ensures a stale
-// review.json cannot replace carried-forward comments after the in-memory
-// round has already advanced.
 func TestMergeExternalHunkyardJSON_SkipsWhenMemoryRoundAhead(t *testing.T) {
 	dir := t.TempDir()
 	identity := filepath.Join(dir, ".hunkyard")
@@ -190,7 +184,6 @@ func TestMergeExternalHunkyardJSON_SkipsWhenMemoryRoundAhead(t *testing.T) {
 	if err := os.WriteFile(reviewPath, data, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// Force mtime newer than lastHunkyardJSONMtime zero value.
 	future := time.Now().Add(2 * time.Second)
 	if err := os.Chtimes(reviewPath, future, future); err != nil {
 		t.Fatal(err)
@@ -267,9 +260,6 @@ func TestMergeExternalHunkyardJSON_AppliesWhenDiskRoundMatches(t *testing.T) {
 	}
 }
 
-// TestMergeExternalHunkyardJSON_AppliesWhenDiskRoundUnset guards external-merge /
-// legacy review.json files that omit review_round (JSON zero). Memory is
-// normally at least 1; treating disk 0 as "stale" would drop externally merged comments.
 func TestMergeExternalHunkyardJSON_AppliesWhenDiskRoundUnset(t *testing.T) {
 	dir := t.TempDir()
 	identity := filepath.Join(dir, ".hunkyard")
