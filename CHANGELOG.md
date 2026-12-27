@@ -1,5 +1,45 @@
 # Changelog
 
+## v2.4.0 — 2026-12-27
+
+### Before you update
+
+- Your saved rules move from `~/.agents/hunkyard-preferences` to `~/.hunkyard/preferences`. `hunkyard update` moves the folder, keeps a backup in it, and updates Claude Code's hooks and the maintenance cron job. An older Hunkyard does not find the moved rules and shows none.
+- If both places are on different file systems, the update stops and prints the `mv` command to run.
+- A `CLAUDE.md` or `AGENTS.md` that names the old folder or skill is reported, not edited.
+
+### Setup
+
+- `hunkyard doctor` opens a menu in the terminal that checks the skill, hooks, rule store and settings, fixes what is wrong after you confirm, and holds the global settings. With `--json`, or without a terminal, it prints the checks and exits 1 when something needs attention. A file named `doctor` is now reviewed with `hunkyard ./doctor`.
+- Saving a setting keeps `~/.hunkyard.config.json` a link when it is one, and changes the file it points to.
+
+### Rules
+
+- A rule can have a check that reads the lines an agent adds. It runs before a commit, at the end of a turn and in reviews. Add one with `hunkyard preferences guard add`, as a pattern or a script of your own; `guard preview` tries it on recent history first.
+- `W` in the Yard drafts a pattern check for the selected rule.
+- `hunkyard preferences list --scope global|repository` prints only the rules of that scope that can be polished.
+- In the `/yard` sidebar, the Packs tab opens again after an action on marked rows.
+
+### Live reviews
+
+- An agent can add a checklist of screens to look at with `hunkyard checklist`. You mark each one reviewed, and the submit dialog lists those left.
+- Questions from `hunkyard ask` appear in live and HTML preview reviews too.
+- Leaving Area mode no longer takes the keyboard focus from the review page, and a comment card keeps the focus when its pin is found on the page.
+
+### Reviews
+
+- `hunkyard --range A..B` starts without scanning the working tree. A range that cannot be read stops with the reason instead of showing the working tree changes.
+- A renamed file keeps its diff after Refresh or a change of base when the changes include a symlink or a submodule. Entries that cannot be read, such as a submodule, are listed from the start.
+- Undo works after the last comment of a review is deleted.
+- `hunkyard comment --clear` waits for a save in progress.
+- Labels, tooltips and messages that repeated what is next to them are gone or shorter.
+
+### Hunkyard in the terminal
+
+- Tab suggests only the commands with a screen of their own: `doctor`, `yard`, `preferences yard` and `resume`. Elsewhere it completes file names.
+- A mistyped command says that no such file exists and starts nothing.
+- `resume` and `inbox` show short titles instead of full commit hashes, `stats` fits the terminal width, and `status` says when there is no review yet.
+
 ## v2.3.0 — 2026-12-26
 
 ### Review page
