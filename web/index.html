@@ -348,46 +348,17 @@
       // pr-panel, etc.) while keeping the header + settings overlay alive, so the
       // shared bootstrap (theme pill, settings dialog, shared helpers) keeps working.
       document.documentElement.classList.add('hunkyard-mode-live');
-      // Pull in shared helpers + live-mode CSS, then the controller.
-      // async = false keeps execution in insertion order: later modules read
-      // window.hunkyard.shared as they load.
-      var sh = document.createElement('script'); sh.src = 'hunkyard-shared.js'; sh.async = false;
-      document.head.appendChild(sh);
-
-      var dr = document.createElement('script'); dr.src = 'hunkyard-draft.js'; dr.async = false;
-      document.head.appendChild(dr);
-
-      var ctpl = document.createElement('script'); ctpl.src = 'hunkyard-comment-templates.js'; ctpl.async = false;
-      document.head.appendChild(ctpl);
-
-      var sse = document.createElement('script'); sse.src = 'hunkyard-sse.js'; sse.async = false;
-      document.head.appendChild(sse);
-
-      var cf = document.createElement('script'); cf.src = 'hunkyard-comment-form.js'; cf.async = false;
-      document.head.appendChild(cf);
-
-      var ru = document.createElement('script'); ru.src = 'live-route-utils.js'; ru.async = false;
-      document.head.appendChild(ru);
-
-      // markdown-it powers comment-body rendering inside the shared
-      // buildCommentCard. Loaded for /live too so live rows reach parity
-      // with code-review's renderer. DOMPurify + comment-html sanitize the
-      // html:true output before innerHTML assignment.
-      var mi = document.createElement('script'); mi.src = 'markdown-it.min.js'; mi.async = false;
-      document.head.appendChild(mi);
-      var dp = document.createElement('script'); dp.src = 'dompurify.min.js'; dp.async = false;
-      document.head.appendChild(dp);
-      var chm = document.createElement('script'); chm.src = 'comment-html.js'; chm.async = false;
-      document.head.appendChild(chm);
-
-      var l = document.createElement('link');
-      l.rel = 'stylesheet';
-      l.href = 'style-live.css';
-      document.head.appendChild(l);
-
-      // Sub-modules loaded in parallel; live-mode.js (loaded last) requires
-      // their window.hunkyard.* / window.hunkyard.live.* namespaces to be present.
+      // In execution order: later modules read window.hunkyard.* as they load.
       var liveDeps = [
+        'hunkyard-shared.js',
+        'hunkyard-draft.js',
+        'hunkyard-comment-templates.js',
+        'hunkyard-sse.js',
+        'hunkyard-comment-form.js',
+        'live-route-utils.js',
+        'markdown-it.min.js',
+        'dompurify.min.js',
+        'comment-html.js',
         'hunkyard-icons.js',
         'hunkyard-comment-card-helpers.js',
         'hunkyard-comment-card.js',
@@ -423,42 +394,36 @@
         'live-mode-round-tooltip.js',
         'live-mode.menu-controller.js',
       ];
-      // async=false on dynamically-inserted scripts preserves DOM order for
-      // execution while still loading in parallel. Without this, a module
-      // like live-mode.dispatch.js may execute before agent-protocol.js
-      // has parsed, leaving window.hunkyard.agentProtocol undefined and crashing
-      // boot with "Cannot read properties of undefined (reading 'A2C')".
-      var depTags = liveDeps.map(function (p) {
-        var t = document.createElement('script');
-        t.src = p;
-        t.async = false;
-        document.head.appendChild(t);
-        return t;
-      });
+      // Boot continues without these: comment bodies fall back to plain text
+      // without markdown-it, and the page still works unstyled.
+      var optionalDeps = ['markdown-it.min.js', 'style-live.css'];
 
-      // Defer live-mode.js until all deps have parsed. Promise.all over a
-      // settled-on-either-load-or-error promise per tag means adding a new
-      // module to liveDeps automatically participates in the gate — no
-      // hand-counted totalNeeded to keep in sync. Errors don't hang boot;
-      // they surface a banner and log a console error with the failed src
-      // so the user can see which module failed.
-      function trackTag(tag, optional) {
+      function loadDependency(tag, name) {
         return new Promise(function (resolve) {
+          var optional = optionalDeps.indexOf(name) !== -1;
           tag.addEventListener('load', function () { resolve({ ok: true, src: tag.src }); });
           tag.addEventListener('error', function () {
-            // markdown-it is optional — booting without it degrades comment
-            // rendering but doesn't crash the app. Treat as resolved for the
-            // boot gate; render path falls back to plain text.
             if (!optional) {
               try { console.error('[hunkyard] live-mode dep failed to load:', tag.src); } catch (_) {}
             }
-            resolve({ ok: false, src: tag.src, optional: !!optional });
+            resolve({ ok: false, src: tag.src, optional: optional });
           });
+          document.head.appendChild(tag);
         });
       }
-      // The starting viewport is chosen from the styled pane's width, once.
-      var bootGate = [trackTag(l, true), trackTag(sh), trackTag(dr), trackTag(ctpl), trackTag(sse), trackTag(cf), trackTag(ru), trackTag(mi, true), trackTag(dp), trackTag(chm)]
-        .concat(depTags.map(function (t) { return trackTag(t); }));
+
+      // The gate includes the stylesheet because the starting viewport is
+      // chosen from the styled pane's width, once.
+      var styles = document.createElement('link');
+      styles.rel = 'stylesheet';
+      styles.href = 'style-live.css';
+      var bootGate = [loadDependency(styles, 'style-live.css')].concat(liveDeps.map(function (src) {
+        var script = document.createElement('script');
+        script.src = src;
+        // Dynamically inserted scripts run in insertion order only with async=false.
+        script.async = false;
+        return loadDependency(script, src);
+      }));
       Promise.all(bootGate).then(function (results) {
         var failed = results.filter(function (r) { return !r.ok && !r.optional; });
         if (failed.length) {
