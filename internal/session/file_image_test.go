@@ -85,7 +85,7 @@ func TestImageBytes(t *testing.T) {
 	gitT(t, root, "add", "-A")
 	gitT(t, root, "commit", "-m", "change images")
 	write("logo.png", green)
-	ranged, err := NewGitSessionLenient(&vcs.GitVCS{}, nil)
+	ranged, err := NewRangeSession(&vcs.GitVCS{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
