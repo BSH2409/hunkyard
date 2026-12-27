@@ -1,7 +1,7 @@
 import { test, expect, type Locator } from '@playwright/test';
-import { readFileSync, writeFileSync } from 'node:fs';
+import * as path from 'node:path';
 import {
-  clearAllComments, loadPage, addComment, getReviewFilePath, revealFile,
+  clearAllComments, loadPage, addComment, getReviewFilePath, hunkyardComment, revealFile,
   waitForScrollStable, waitUntilHittable, reviewScroller, signalRoundComplete,
   submitReview, submitReviewDialog } from './helpers';
 
@@ -122,10 +122,12 @@ test.describe('Scroll position across comment updates', () => {
 
   test('round-complete preserves the review conversation and file scroll positions', async ({ page, request }) => {
     await page.setViewportSize({ width: 1200, height: 400 });
-    await expect(await request.post('/api/comments', {
+    const posted = await request.post('/api/comments', {
       data: { body: 'Conversation\n\n' + 'A paragraph\n\n'.repeat(30) },
-    })).toBeOK();
-    const reviewPath = await getReviewFilePath(request);
+    });
+    await expect(posted).toBeOK();
+    const conversation = await posted.json();
+    const sessionID = path.basename(path.dirname(await getReviewFilePath(request)));
     await loadPage(page);
     const pane = reviewScroller(page);
     await pane.evaluate(el => el.scrollTo({ top: 2000, behavior: 'instant' }));
@@ -150,15 +152,8 @@ test.describe('Scroll position across comment updates', () => {
     // An agent can reply to the conversation on disk immediately before
     // re-arming. Round-complete imports it even before the file watcher polls.
     const reply = 'New reply during round completion';
-    const review = JSON.parse(readFileSync(reviewPath, 'utf8'));
-    review.review_comments[0].replies = [{
-      id: 'rp_round_complete',
-      author: 'Codex',
-      author_kind: 'agent',
-      body: reply,
-      created_at: new Date().toISOString(),
-    }];
-    writeFileSync(reviewPath, JSON.stringify(review));
+    hunkyardComment(`--session ${sessionID} --author Codex --reply-to ${conversation.id} "${reply}"`,
+      process.env.HUNKYARD_TEST_MULTI_PORT || '3127');
     await expect(await signalRoundComplete(request)).toBeOK();
     await expect(overlay).not.toHaveClass(/active/);
     await expect(messages.locator('.comment-reply')).toContainText(reply);

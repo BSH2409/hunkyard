@@ -34,7 +34,8 @@ test.describe('navigation — link, pushState, redirects (Scenarios 10–13)', (
     const frame = getIframe(page);
     const markers = frame.locator('.hunkyard-live-marker');
     const routeConsent = page.getByRole('checkbox', { name: 'Save URL query and fragment with feedback' });
-    const activeVariant = () => frame.locator('body').evaluate(() => location.search + location.hash);
+    // Reading the location throws while the page navigates, and expect.poll does not retry a throw.
+    const activeVariant = () => frame.locator('body').evaluate(() => location.search + location.hash).catch(() => null);
     for (const [index, variant] of ['?tab=billing#details', '?tab=billing#summary', '?tab=shipping'].entries()) {
       await frame.locator('body').evaluate((_body, suffix) => history.pushState({}, '', '/' + suffix), variant);
       await expect.poll(activeVariant).toBe(variant);

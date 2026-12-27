@@ -229,7 +229,7 @@ for f in "$PWLOGS"/*.log; do
     cat "$f"
   elif grep -q "flaky" "$f"; then
     echo "=== $name (passed, flaky on first attempt) ==="
-    tail -5 "$f"
+    cat "$f"
   else
     echo "=== $name ==="
     tail -5 "$f"
