@@ -39,8 +39,9 @@
 
     function stop() {
       if (!surface.isConnected) return;
+      var ownsFocus = doc.hasFocus();
       surface.remove();
-      if (previousFocus && previousFocus.isConnected) previousFocus.focus({ preventScroll: true });
+      if (ownsFocus && previousFocus && previousFocus.isConnected) previousFocus.focus({ preventScroll: true });
     }
 
     function select(from, to) {
@@ -89,7 +90,8 @@
       paint();
     });
     paint();
-    surface.focus({ preventScroll: true });
+    // The review page hands over the focus when it enters Area mode. By now the reviewer may have moved it back.
+    if (doc.hasFocus()) surface.focus({ preventScroll: true });
     return stop;
   }
 
