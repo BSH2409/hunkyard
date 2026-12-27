@@ -8,7 +8,7 @@ This plugin teaches Claude Code how to drive that loop, and how to save your las
 
 ## Requirements
 
-The plugin contains instructions only. Every feature runs the `hunkyard` binary, which must be on your `PATH`. Without it, the `hunkyard` skill tells you how to install it and stops.
+The plugin contains instructions only. Every feature runs the `hunkyard` binary, which must be on the `PATH` of the computer Claude Code runs on. Without it, the `hunkyard` skill tells you how to install it and stops.
 
 Install it on Linux or macOS:
 
@@ -48,7 +48,7 @@ The plugin has no hooks and changes no settings when installed. Hunkyard starts 
 
 Everything happens locally. This section lists everything the plugin and the `hunkyard` binary run, write and send.
 
-**Commands.** The skills run `hunkyard` subcommands in Claude's Bash tool, with the same permissions as any other command Claude runs. A review runs in the background while you comment.
+**Commands.** The skills run `hunkyard` subcommands in Claude's Bash tool, with the same permissions as any other command Claude runs. Their output can name the next command to run; that text comes from the program on your computer. A review runs in the background while you comment.
 
 **A local web server.** A review starts a background `hunkyard` daemon that serves the review page. By default it listens on port 5000 on every network interface (`0.0.0.0`), and the page's API has no authentication. Pass `--host 127.0.0.1`, or set `HUNKYARD_HOST=127.0.0.1` or `"host": "127.0.0.1"` in `~/.hunkyard.config.json`, to keep it to this machine. Live and preview reviews also listen on the next port. After 30 minutes without activity the daemon pauses and frees the port, and it exits after you approve. `hunkyard stop` stops it.
 
@@ -59,7 +59,7 @@ Everything happens locally. This section lists everything the plugin and the `hu
 
 **Changes to Claude Code and system settings.** Only when you ask:
 
-- `hunkyard preferences install-hook --host claude` adds `SessionStart`, `UserPromptSubmit`, `SubagentStart`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure` and `Stop` hooks to `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`), and Hunkyard's spinner verbs and tips. The hooks deliver your rules, check commits and pushes against your guards, run rule checks at the end of a turn, and wake an idle session when review feedback is published.
+- `hunkyard preferences install-hook --host claude` adds `SessionStart`, `UserPromptSubmit`, `SubagentStart`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure` and `Stop` hooks to `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`), and Hunkyard's spinner verbs and tips. The hooks deliver your rules, block a command that breaks a guard you have set, such as a commit or a push, run rule checks at the end of a turn, and wake an idle session when review feedback is published.
 - The same command sets `statusLine` when you have none, and in a terminal asks whether to add the animated status line. `hunkyard install claude-statusline` adds it too: it writes a small Claude Code mod to `~/.hunkyard/claude-code-mods/` and installs it with `claude plugin install`.
 - `hunkyard preferences install-cron` adds an hourly crontab entry for preference maintenance.
 - `plan_approve_mode` in `~/.hunkyard.config.json` lets an approved plan review switch Claude Code's permission mode for the session. It is off unless you set it, and only takes effect if you wire Hunkyard's plan hook into your own settings ([details](https://github.com/BSH2409/hunkyard/blob/main/integrations/README.md#claude-code-plan-approval-mode)).

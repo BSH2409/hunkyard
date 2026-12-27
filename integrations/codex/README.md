@@ -52,11 +52,12 @@ See [agent feedback delivery](../../docs/agent-feedback.md) for persistent waits
 
 ## OpenAI plugin directory
 
-The Desktop-only directory package includes the `hunkyard` skill. Install the CLI for your platform from [Hunkyard releases](https://github.com/BSH2409/hunkyard/releases) and put it on PATH before using it. See the [privacy policy](../../docs/codex-plugin-privacy.md) and [terms](../../docs/codex-plugin-terms.md).
+The Desktop-only directory package includes the `hunkyard` skill. Install the CLI for your platform from [Hunkyard releases](https://github.com/BSH2409/hunkyard/releases) and put it on PATH before using it. See the [privacy policy](../../PRIVACY.md) and [terms](../../docs/codex-plugin-terms.md).
 
-Build the skills-only archive from the repository root:
+Build the skills-only archive from the tag of the latest release, because the skill has to match the CLI people download:
 
 ```bash
+git checkout vX.Y.Z
 make codex-plugin-zip
 ```
 

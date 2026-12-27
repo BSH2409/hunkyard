@@ -58,6 +58,8 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Verify embedded frontend assets
         run: make verify-assets
+      - name: Test the Codex plugin archive
+        run: python3 -m unittest discover -s test -p test_codex_plugin_zip.py
       - name: ESLint
         run: npx eslint web/app.js
       - name: Stylelint
