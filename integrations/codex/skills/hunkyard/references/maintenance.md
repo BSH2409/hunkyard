@@ -1,6 +1,6 @@
 # Local preference maintenance
 
-All commands use `hunkyard preferences`. Add `--root PATH` only when the user deliberately chooses another canonical preference root. Supported hosts share the `${HUNKYARD_PREFERENCES_HOME:-$HOME/.agents}` store, with data under its `hunkyard-preferences/` folder.
+All commands use `hunkyard preferences`. Add `--root PATH` only when the user deliberately chooses another canonical preference root. Supported hosts share the store in `${HUNKYARD_PREFERENCES_HOME:-$HOME/.hunkyard}/preferences/`.
 
 ## Hooks and the hourly job
 

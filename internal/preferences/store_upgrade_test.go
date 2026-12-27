@@ -370,10 +370,10 @@ func formatTwoStoreWithSourcePack(t *testing.T) *Store {
 func TestUpgradeFormat2DropsTheSourcePack(t *testing.T) {
 	s := formatTwoStoreWithSourcePack(t)
 	result, err := UpgradeStore(s.config.Root)
-	if err != nil || result.FromFormat != 2 || result.ToFormat != 3 {
+	if err != nil || result.FromFormat != 2 || result.ToFormat != CurrentStoreFormat {
 		t.Fatalf("upgrade = %+v, %v", result, err)
 	}
-	if marker := readStoreMarker(t, s); marker["format"] != float64(3) {
+	if marker := readStoreMarker(t, s); marker["format"] != float64(CurrentStoreFormat) {
 		t.Fatalf("marker = %v", marker)
 	}
 	current, err := s.loadCurrent()
@@ -436,7 +436,7 @@ func TestUpgradeFormat2FinishesAnInterruptedCleanup(t *testing.T) {
 	}
 	s.fault = nil
 	result, err := s.upgradeFormat()
-	if err != nil || result.ToFormat != 3 {
+	if err != nil || result.ToFormat != CurrentStoreFormat {
 		t.Fatalf("rerun = %+v, %v", result, err)
 	}
 	if _, err := os.Lstat(s.dataPath("source-packs.yml")); !os.IsNotExist(err) {

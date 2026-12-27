@@ -18,7 +18,7 @@ func (s *Store) backupLegacy(plan migrationPlan) (string, error) {
 	name := s.config.Clock().UTC().Format("20060102T150405Z") + "-legacy-v1"
 	target := s.dataPath("backups", name)
 	if _, err := os.Lstat(target); err == nil {
-		if _, err := verifyLegacyBackup(target, plan); err != nil {
+		if err := verifyLegacyBackup(target, plan); err != nil {
 			return "", err
 		}
 		return target, nil
@@ -100,7 +100,7 @@ func (s *Store) backupLegacy(plan migrationPlan) (string, error) {
 	if err := writeNewFile(filepath.Join(stage, "manifest.json"), append(encoded, '\n')); err != nil {
 		return "", err
 	}
-	if _, err := verifyLegacyBackup(stage, plan); err != nil {
+	if err := verifyLegacyBackup(stage, plan); err != nil {
 		return "", err
 	}
 	dirs := []string{}
@@ -131,64 +131,55 @@ func (s *Store) backupLegacy(plan migrationPlan) (string, error) {
 }
 
 //nolint:gocyclo // The backup validates its complete file manifest before authorizing replacement.
-func verifyLegacyBackup(root string, plan migrationPlan) (map[string]string, error) {
+func verifyLegacyBackup(root string, plan migrationPlan) error {
 	if err := checkDirectoryChain(root, root); err != nil {
-		return nil, err
+		return err
 	}
 	data, err := regularFile(filepath.Join(root, "manifest.json"))
 	if err != nil {
-		return nil, err
+		return err
 	}
 	var document map[string]any
 	if err := strictjson.Decode(data, &document); err != nil {
-		return nil, err
+		return err
 	}
 	if err := exactFields(document, []string{"schema_version", "files"}, nil); err != nil {
-		return nil, err
+		return err
 	}
 	version, ok := integer(document["schema_version"])
 	files := record(document["files"])
 	if !ok || version != schemaVersion || files == nil {
-		return nil, fmt.Errorf("invalid legacy backup manifest")
+		return fmt.Errorf("invalid legacy backup manifest")
 	}
-	approved := map[string]string{}
 	for label, value := range files {
 		if !safeRelative(label) || (!strings.HasPrefix(label, "global/") && !strings.HasPrefix(label, "project/")) {
-			return nil, fmt.Errorf("invalid legacy backup path")
+			return fmt.Errorf("invalid legacy backup path")
 		}
 		metadata := record(value)
 		if err := exactFields(metadata, []string{"digest", "mode", "size"}, nil); err != nil {
-			return nil, err
+			return err
 		}
 		size, sizeOK := integer(metadata["size"])
 		mode, modeOK := integer(metadata["mode"])
 		if !sizeOK || size < 0 || !modeOK || mode < 0 || mode > 0777 || !sha256Pattern.MatchString(textField(metadata["digest"])) {
-			return nil, fmt.Errorf("invalid backup metadata")
+			return fmt.Errorf("invalid backup metadata")
 		}
 		name := filepath.Join(root, filepath.FromSlash(label))
 		if err := checkDirectoryChain(root, filepath.Dir(name)); err != nil {
-			return nil, err
+			return err
 		}
 		data, err := regularFile(name)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if int64(len(data)) != int64(size) || digest(string(data)) != metadata["digest"] {
-			return nil, fmt.Errorf("legacy backup verification failed")
-		}
-		if strings.HasPrefix(label, "global/persona/") {
-			relative := strings.TrimPrefix(label, "global/persona/")
-			for _, path := range plan.personaPaths {
-				if relative == path {
-					approved[relative] = string(data)
-				}
-			}
+			return fmt.Errorf("legacy backup verification failed")
 		}
 	}
 	for _, entry := range []struct{ label, digest string }{{"global/lessons/lessons.md", plan.global.digest}, {"project/lessons/lessons.md", plan.project.digest}} {
 		if record(files[entry.label])["digest"] != entry.digest {
-			return nil, fmt.Errorf("legacy lessons changed before backup")
+			return fmt.Errorf("legacy lessons changed before backup")
 		}
 	}
-	return approved, nil
+	return nil
 }

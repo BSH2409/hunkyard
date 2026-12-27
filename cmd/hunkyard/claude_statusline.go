@@ -192,7 +192,7 @@ var claudeHookRoot = regexp.MustCompile(` preferences hook --event \w+ --host cl
 
 func claudeHookProfiles(home string) []claudeHooks {
 	var found []claudeHooks
-	for _, profile := range claudeProfiles(home) {
+	for _, profile := range preferences.ClaudeProfiles(home) {
 		settings, err := os.ReadFile(filepath.Join(profile, "settings.json"))
 		if err != nil {
 			continue

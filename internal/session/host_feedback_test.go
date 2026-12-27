@@ -184,7 +184,7 @@ func TestHostRoundLoopProtocol(t *testing.T) {
 			data, _ = json.Marshal([]feedback.PreferenceClassification{{CommentID: comment.ID, Revision: 1, Kind: "directive", Directive: "Prefer names describing domain behavior.", Scope: "repository", Surfaces: []string{"naming"}}})
 			writeFile(t, decisions, string(data))
 			command("feedback", "learn", "--session", key, "--batch", batch.ID, "--decisions", decisions, "--json")
-			if _, err := os.Stat(filepath.Join(home, "agents", "hunkyard-preferences", "current", "rules.yml")); err != nil {
+			if _, err := os.Stat(filepath.Join(home, "agents", "preferences", "current", "rules.yml")); err != nil {
 				t.Fatal(err)
 			}
 			command("comment", "--session", key, "--reply-to", comment.ID, "--author", kind, "Applied the naming guidance.")

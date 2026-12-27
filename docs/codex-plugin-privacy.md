@@ -4,7 +4,7 @@ BSH2409 publishes the Hunkyard Codex plugin. It uses a separately installed Hunk
 
 ## Local data and retention
 
-Hunkyard stores review comments, snapshots, and session state under `~/.hunkyard/` by default. Preferences, observations, and related artifacts are stored under `${HUNKYARD_PREFERENCES_HOME:-~/.agents}/hunkyard-preferences/`. Review comments can include author names and any information you type. Hunkyard uses that content to display the review and return feedback you publish. Preference observations can include file paths, line references, review feedback, and code excerpts used to learn and maintain rules.
+Hunkyard stores review comments, snapshots, and session state under `~/.hunkyard/` by default. Preferences, observations, and related artifacts are stored under `${HUNKYARD_PREFERENCES_HOME:-~/.hunkyard}/preferences/`. Review comments can include author names and any information you type. Hunkyard uses that content to display the review and return feedback you publish. Preference observations can include file paths, line references, review feedback, and code excerpts used to learn and maintain rules.
 
 The review sweep removes untouched reviews after 14 days by default. Change `stale_review_days` in the global Hunkyard configuration to adjust that window. Use `hunkyard cleanup` to remove older reviews on demand. Preference maintenance logs and run artifacts are kept for 30 days. Saved rules remain until you change or remove them. Optional local usage logging is off by default. Hunkyard does not automatically upload those logs.
 

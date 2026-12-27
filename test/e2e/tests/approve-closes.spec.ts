@@ -28,7 +28,7 @@ test.beforeAll(() => {
   repo = path.join(root, 'repo');
   mkdirSync(home);
   mkdirSync(repo);
-  env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude'), CODEX_HOME: path.join(home, '.codex'), HUNKYARD_PREFERENCES_HOME: path.join(home, '.agents'), HUNKYARD_NO_INTEGRATION_CHECK: '1', HUNKYARD_NO_UPDATE_CHECK: '1', HUNKYARD_TEST_MODE: '1', HUNKYARD_APPROVAL_GRACE_SECONDS: '2', HUNKYARD_OWNER_ID: `codex:approve-fixture:${root}` };
+  env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude'), CODEX_HOME: path.join(home, '.codex'), HUNKYARD_PREFERENCES_HOME: path.join(home, '.hunkyard'), HUNKYARD_NO_INTEGRATION_CHECK: '1', HUNKYARD_NO_UPDATE_CHECK: '1', HUNKYARD_TEST_MODE: '1', HUNKYARD_APPROVAL_GRACE_SECONDS: '2', HUNKYARD_OWNER_ID: `codex:approve-fixture:${root}` };
   const git = (...args: string[]) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd: repo, env, encoding: 'utf8' });
   git('init', '-q', '-b', 'main');
   git('config', 'user.name', 'Fixture');

@@ -1,6 +1,6 @@
 # Hunkyard preference rules
 
-All commands start with `hunkyard preferences`. Rules live in `${HUNKYARD_PREFERENCES_HOME:-$HOME/.agents}/hunkyard-preferences/`, shared by every supported host. Never edit those files by hand, and never read raw observations or transcripts to learn the rules.
+All commands start with `hunkyard preferences`. Rules live in `${HUNKYARD_PREFERENCES_HOME:-$HOME/.hunkyard}/preferences/`, shared by every supported host. Never edit those files by hand, and never read raw observations or transcripts to learn the rules.
 
 - [Loading rules](#loading-rules)
 - [Saving a rule](#saving-a-rule)
@@ -35,7 +35,14 @@ When the user asks to merge, move, accept, pin or restore rules, read the invent
 
 ## Guards
 
-Guards enforce some rules when a command runs or a turn ends. When a `git commit` or `git push` is blocked, read the reason, change the action as it says, and if the user still wants it, ask them to run `! hunkyard preferences allow RULE_ID --once` themselves, or the `--session` command the message shows when they want it for the rest of the session. Never run `preferences allow` yourself. When the user asks to enforce a rule, add a guard with `guard add --kind KIND --rule RULE_ID [--pattern P]... --json` (kinds: staged_paths, no_coauthor_trailer, commit_message_format, no_unrequested_commit, diff_check). A `diff_check` guard names one check as its pattern (ruby_single_line_def, ruby_semicolon_statement, js_console_log, todo_without_owner, skipped_test_added); besides blocking at Stop, it posts rule-check comments in Hunkyard reviews, and the reviewer's Confirm or Dismiss is recorded as rule evidence. Add `--match` and `--not-match` examples so a guard proves what it blocks and allows; `guard test --json` re-runs them, and `check --cwd DIR -- COMMAND` reports whether a command would be blocked without side effects. Use `doctor --json` to check hooks and maintenance.
+Guards enforce some rules when a command runs or a turn ends. When a `git commit` or `git push` is blocked, read the reason, change the action as it says, and if the user still wants it, ask them to run `! hunkyard preferences allow RULE_ID --once` themselves, or the `--session` command the message shows when they want it for the rest of the session. Never run `preferences allow` yourself. When the user asks to enforce a rule, add a guard with `guard add --kind KIND --rule RULE_ID [--pattern P]... --json` (kinds: staged_paths, no_coauthor_trailer, commit_message_format, no_unrequested_commit, diff_check). A `diff_check` guard names one check as its pattern (ruby_single_line_def, ruby_semicolon_statement, js_console_log, todo_without_owner, skipped_test_added); or a check of your own (below); besides blocking at Stop, it posts rule-check comments in Hunkyard reviews, and the reviewer's Confirm or Dismiss is recorded as rule evidence. Add `--match` and `--not-match` examples so a guard proves what it blocks and allows; `guard test --json` re-runs them, and `check --cwd DIR -- COMMAND` reports whether a command would be blocked without side effects. Use `doctor --json` to check hooks and maintenance.
+
+When no built-in check covers the rule, write one:
+
+1. If a single added line shows the breach, use a pattern: `--pattern NAME --file GLOB... --regex RE2 --message TEXT`. If it takes the whole file, write a script and pass `--script FILE` instead of `--regex`. The script starts with `#!`, reads `{"files": [{"path", "content", "added": [line numbers]}]}` on stdin and prints `path:line: message` per breach. If it takes judgement, say so and add no check.
+2. Give `--match` and `--not-match` examples as `path:content`, with the good code most likely to be flagged by mistake.
+3. Run `guard preview` with these flags and `--cwd REPO --json`, and read the samples. Narrow a check that flags good code.
+4. Show the user the definition and the preview. If they agree, save a pattern with `guard add --kind diff_check --rule RULE_ID` and the same flags. The hook refuses a script from an agent: ask the user to run that command with `!`.
 
 ## Team packs
 

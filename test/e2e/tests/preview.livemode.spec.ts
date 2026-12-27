@@ -30,7 +30,7 @@ test.beforeAll(async () => {
   writeFileSync(path.join(site, '.hunkyard/component-sources.json'), JSON.stringify({
     TrialButton: { path: 'index.html', line: 5 },
   }));
-  env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude'), CODEX_HOME: path.join(home, '.codex'), HUNKYARD_PREFERENCES_HOME: path.join(home, '.agents'), HUNKYARD_NO_INTEGRATION_CHECK: '1', HUNKYARD_NO_UPDATE_CHECK: '1', HUNKYARD_OWNER_ID: `codex:preview-fixture:${root}` };
+  env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude'), CODEX_HOME: path.join(home, '.codex'), HUNKYARD_PREFERENCES_HOME: path.join(home, '.hunkyard'), HUNKYARD_NO_INTEGRATION_CHECK: '1', HUNKYARD_NO_UPDATE_CHECK: '1', HUNKYARD_OWNER_ID: `codex:preview-fixture:${root}` };
   daemon = spawn(binary, ['_serve', '--no-open', '--host', '127.0.0.1', '--port', '0', '--preview-file', path.join(site, 'index.html')], { cwd: site, env, stdio: 'ignore' });
   let port = 0;
   await expect.poll(() => {

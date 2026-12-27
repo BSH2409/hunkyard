@@ -42,7 +42,7 @@ hunkyard update --to v2.3.1     # install a specific release
 hunkyard update --yes           # do not ask before an update that changes the preference store
 ```
 
-`hunkyard update` follows the same steps as the installer: it downloads the release binary for your platform beside the current one, verifies it against the release's `checksums.txt`, checks that it reports the expected version, and only then swaps it in. The previous binary stays next to the new one as `hunkyard.old` until the next `hunkyard update` (on Windows, `hunkyard.old.exe` until the next run, since Windows locks it while the update runs; if a review daemon still runs it at the next update, it moves aside as `.hunkyard-retired-*` and a later run removes it); to go back by hand, move it over `hunkyard`. Run `hunkyard update` as yourself, not with sudo: it upgrades your own store and integrations. If the binary sits in a folder you cannot write, it asks you to reinstall into one you own. The new binary then upgrades the preference store, keeping a copy of the old store under `~/.agents/hunkyard-preferences/backups/<time>-format-<N>/`, and refreshes the agent integrations already installed in your home directory. If that step fails, the previous binary is put back, and when the store was already upgraded the message names the backup to restore. Ctrl+C during the download leaves the installed binary untouched.
+`hunkyard update` follows the same steps as the installer: it downloads the release binary for your platform beside the current one, verifies it against the release's `checksums.txt`, checks that it reports the expected version, and only then swaps it in. The previous binary stays next to the new one as `hunkyard.old` until the next `hunkyard update` (on Windows, `hunkyard.old.exe` until the next run, since Windows locks it while the update runs; if a review daemon still runs it at the next update, it moves aside as `.hunkyard-retired-*` and a later run removes it); to go back by hand, move it over `hunkyard`. Run `hunkyard update` as yourself, not with sudo: it upgrades your own store and integrations. If the binary sits in a folder you cannot write, it asks you to reinstall into one you own. The new binary then upgrades the preference store, keeping a copy of the old store under `~/.hunkyard/preferences/backups/<time>-format-<N>/`, and refreshes the agent integrations already installed in your home directory. If that step fails, the previous binary is put back, and when the store was already upgraded the message names the backup to restore. A store that an earlier version kept in `~/.agents` moves to `~/.hunkyard/preferences/` in the same step, or back again if the step fails. The Claude Code hooks, the status line and the maintenance job in your crontab are pointed at the new folder; Codex hooks stay as they are, because Codex asks you to trust a hook again when its text changes, and `--root ~/.agents` keeps meaning the default store. When your own `CLAUDE.md` or `AGENTS.md` still names the old skill or folder, the update tells you the file and line and leaves the text to you. A text file named `~/.agents/hunkyard-preferences` stops a review server of the old version from starting a second store there, and the next `hunkyard update` removes it. Ctrl+C during the download leaves the installed binary untouched.
 
 When a release changes the preference store so that the version you are replacing cannot read it afterwards, `hunkyard update` says so and asks first (`--yes` skips the question; without a terminal it stops and asks you to rerun with `--yes`). `--to` refuses a release that cannot read your current store and names the backup to restore before installing it with `HUNKYARD_VERSION`. Releases from before `hunkyard update` (1.x) cannot be installed with it; `--to` gives the installer command for them instead. Exit codes: 0 updated or already current, 1 failed with nothing changed, 2 not a release install.
 
@@ -147,7 +147,7 @@ Keep the same owner on every command. `feedback await` waits until publication o
   go test -json ./... | hunkyard annotate --format go-test-json -
   ```
 
-- **Rule checks.** A learned preference bound to a `diff_check` guard is checked against the lines the review adds when it opens and at every new round. A match is posted as a **rule check** comment. **Confirm** keeps it open for the agent and counts as a violation of the rule; **Dismiss** resolves it and counts against the check. Checks: `ruby_single_line_def`, `ruby_semicolon_statement`, `js_console_log`, `todo_without_owner`, `skipped_test_added`.
+- **Rule checks.** A learned preference bound to a `diff_check` guard is checked against the lines the review adds when it opens and at every new round. A match is posted as a **rule check** comment. **Confirm** keeps it open for the agent and counts as a violation of the rule; **Dismiss** resolves it and counts against the check. Checks: `ruby_single_line_def`, `ruby_semicolon_statement`, `js_console_log`, `todo_without_owner`, `skipped_test_added`, or [one of your own](#checks-of-your-own).
 
 Tool and rule comments carry `source` and `source_ref` in the published batch and are never preference evidence.
 
@@ -194,7 +194,7 @@ The review bridge classifies every human comment revision through the Go prefere
 
 Learned preferences and the Preference Yard run on macOS and Linux (including WSL). On native Windows, reviews work but `hunkyard preferences` reports that learning is unsupported, installed hooks stay silent, and review feedback is acknowledged without learning.
 
-The canonical store is `${HUNKYARD_PREFERENCES_HOME:-$HOME/.agents}`, shared by both hosts. Clear durable instructions can become active preferences; uncertain reusable feedback stays pending. Task-specific edits are ignored. Generated personas preserve repository/global/source precedence and token budgets.
+The store is `${HUNKYARD_PREFERENCES_HOME:-$HOME/.hunkyard}/preferences/`, shared by both hosts. Clear durable instructions can become active preferences; uncertain reusable feedback stays pending. Task-specific edits are ignored. Generated personas preserve repository/global/source precedence and token budgets.
 
 The `hunkyard` skill covers reviews and preferences. Install it for your agent:
 
@@ -280,6 +280,29 @@ hunkyard preferences doctor --json          # hooks, trust, store, maintenance a
 A `staged_paths` guard judges what the commit will contain, including what `git add`, `git restore --staged`, `git reset` and `git rm --cached` change earlier in the same command.
 
 A guard checks every commit and push in a command, and one breach blocks the whole command; an `allow --once` covers all of them. `allow --session` lets every later breach of that rule through in one session and its subagents, for at most 24 hours; the message that blocks a command shows it with the session's ID. It looks for them inside parentheses, conditions, loops and substitutions, in a script the command writes and then runs, and in the folder a `cd` or variable leads to. Text in a here-document or quotes is not a command unless a shell is given it. A folder or message only the shell can work out, such as `$(date)`, counts as unknown: the guard uses the last folder it knows and skips the message format check. Guards catch an agent's ordinary commands; they are not a sandbox.
+
+#### Checks of your own
+
+A `diff_check` guard can also run a check you define, at the end of a turn and in reviews like the built-in ones. It is data in the preference store: adding or changing one needs no build and no other tool.
+
+- A **pattern** is a regular expression ([RE2 syntax](https://github.com/google/re2/wiki/Syntax)) tested on each added line of the files its globs name.
+- A **script** is for rules one line cannot show, such as aligned assignments. It is any executable text file that starts with `#!`, usually Python.
+
+`W` on a rule in the [Yard](#the-preference-yard) has the model write a pattern for it. By hand, preview a check first; a preview saves nothing:
+
+```sh
+hunkyard preferences guard preview --pattern no_self_class --file '*.rb' --regex '\bself\.class\b' \
+  --message 'self.class used' --match 'a.rb:self.class.name' --not-match 'a.rb:Invoice.name' --json
+hunkyard preferences guard add --kind diff_check --rule RULE_ID ...   # the same flags save it
+hunkyard preferences guard add --kind diff_check --rule RULE_ID --pattern aligned_assignments --file '*.rb' --script align.py ...
+hunkyard preferences guard preview GUARD_ID --cwd REPO --json         # try a saved check on a repository
+```
+
+- `--match` and `--not-match` are examples, each `path:content`, and a check needs at least one of each. They run before it is saved and again with `guard test`.
+- The preview says how many lines the check would have flagged among those the last 200 commits touching its files added (40 for a script), with samples.
+- A name keeps one definition. To change a check, remove its guard and add the new one. Only you can remove a guard or save a script check; the hook refuses both from an agent, which can still write the script and preview it.
+- A script reads `{"files": [{"path", "content", "added": [line numbers]}]}` on stdin and prints `path:line: message` for each breach. Only added lines count. It has 10 seconds, and of your environment it gets only `PATH`, `HOME`, `LANG`, `LC_ALL` and `TMPDIR`. Hunkyard keeps its own copy and refuses to run one that was changed. The script is not sandboxed: read it before you add it.
+- A check that cannot run is skipped and never blocks a turn or a review. At the end of a turn, the session shows you which check failed and why.
 
 ### Team packs
 
@@ -593,6 +616,7 @@ Every action is reachable three ways: its key, the actions menu, or the mouse. `
 | Rules | `z` | mute a pack rule, or unmute it |
 | Rules | `t` `o` `f` `b` `L` `/` | filter by status, scope, surface, pack, layer; search |
 | Rules | `C` `U` | filter by compliance (needs attention, followed, ungraded); sort each scope by usefulness |
+| Rules, Performance | `W` | have the model write a [check](#checks-of-your-own) for the selected rule; it shows the pattern, examples and what it would have flagged in this repository, and `y` adds it |
 | Rules | `P` | polish the rules of the scope shown with a model (see below) |
 | Anywhere | enter | open the actions menu |
 | Packs | `d` | disable the selected pack, or enable it |

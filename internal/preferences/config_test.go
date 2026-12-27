@@ -33,7 +33,7 @@ func TestConfigRoot(t *testing.T) {
 	setHome(t, home)
 	t.Setenv("HUNKYARD_PREFERENCES_HOME", "")
 	config, err := resolveConfig(Config{})
-	if err != nil || config.Root != filepath.Join(home, ".agents") || config.Clock == nil {
+	if err != nil || config.Root != filepath.Join(home, ".hunkyard") || config.Clock == nil {
 		t.Fatalf("default configuration: %#v, %v", config, err)
 	}
 	if _, err := os.Stat(config.Root); !os.IsNotExist(err) {
@@ -47,7 +47,7 @@ func TestConfigRoot(t *testing.T) {
 	t.Setenv("HUNKYARD_PREFERENCES_HOME", "")
 	t.Setenv("CODEX_HOME", filepath.Join(home, "codex"))
 	config, err = resolveConfig(Config{})
-	if err != nil || config.Root != filepath.Join(home, ".agents") {
+	if err != nil || config.Root != filepath.Join(home, ".hunkyard") {
 		t.Fatalf("CODEX_HOME moved the preference store: %#v, %v", config, err)
 	}
 	for _, root := range []string{string(filepath.Separator), "  "} {
@@ -62,7 +62,7 @@ func TestDefaultPreferenceRootAndPrivateModes(t *testing.T) {
 	setHome(t, home)
 	t.Setenv("HUNKYARD_PREFERENCES_HOME", "")
 	s, err := Open(Config{})
-	if err != nil || s.config.Root != filepath.Join(home, ".agents") {
+	if err != nil || s.config.Root != filepath.Join(home, ".hunkyard") {
 		t.Fatal("default root differs", err)
 	}
 	if _, err := s.Capture(captureInput()); err != nil {
@@ -92,7 +92,7 @@ func TestBlankHomeUsesAccountHomeWithoutWriting(t *testing.T) {
 		t.Skip("account home lookup unavailable")
 	}
 	config, err := resolveConfig(Config{})
-	if err != nil || config.Root != filepath.Join(account.HomeDir, ".agents") {
+	if err != nil || config.Root != filepath.Join(account.HomeDir, ".hunkyard") {
 		t.Fatal("blank HOME resolved incorrectly", err)
 	}
 }

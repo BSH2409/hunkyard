@@ -48,7 +48,7 @@ func TestInstallClaudeStatuslineWritesTheModAndInstallsIt(t *testing.T) {
 	}
 	args, _ := os.ReadFile(filepath.Join(home, "args"))
 	marketplace := claudeModMarketplaceDir(home)
-	want := strings.Join([]string{"plugin", "install", claudeStatuslineMod, "--marketplace", marketplace, "--config", "signalDir=" + filepath.Join(home, ".agents", "hunkyard-preferences", "statusline")}, "\n") + "\n"
+	want := strings.Join([]string{"plugin", "install", claudeStatuslineMod, "--marketplace", marketplace, "--config", "signalDir=" + filepath.Join(home, ".hunkyard", "preferences", "statusline")}, "\n") + "\n"
 	if string(args) != want {
 		t.Fatalf("claude ran with\n%swant\n%s", args, want)
 	}
@@ -152,7 +152,7 @@ func TestUpdateAsksOnceAndAddsTheStatuslineToEveryProfileWithHooks(t *testing.T)
 	if said := update(true, true); asked != 2 || !strings.Contains(said, "Added the animated status line") {
 		t.Fatalf("asked %d times, said %q", asked, said)
 	}
-	signals := "signalDir=" + filepath.Join(root, "hunkyard-preferences", "statusline")
+	signals := "signalDir=" + filepath.Join(root, "preferences", "statusline")
 	if installs, _ := os.ReadFile(filepath.Join(home, "installs")); string(installs) != "default "+signals+"\n"+work+" "+signals+"\n" {
 		t.Fatalf("installs:\n%s", installs)
 	}

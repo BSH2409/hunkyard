@@ -65,7 +65,7 @@ func TestWordingTrialRewordsPackRulesForTheRewordedArmOnly(t *testing.T) {
 		if last := queue[len(queue)-1]; last.Arm != arm || last.Session != digest(session)[:16] {
 			t.Errorf("%s arm sample = %+v", arm, last)
 		}
-		fresh := &Store{config: s.config}
+		fresh := &Store{config: s.config, dir: s.dir}
 		fresh.joinWordingTrial(session)
 		shown, err := fresh.showPack("tidy", "naming")
 		if err != nil || strings.Contains(shown, "in plain words") != (arm == wordingArmReworded) {
@@ -84,7 +84,7 @@ func TestWordingTrialRewordsPackRulesForTheRewordedArmOnly(t *testing.T) {
 			t.Fatalf("stored directive = %q", r["directive"])
 		}
 	}
-	if command := (&Store{config: s.config}).packShowCommand("NAME"); strings.Contains(command, "--session") {
+	if command := (&Store{config: s.config, dir: s.dir}).packShowCommand("NAME"); strings.Contains(command, "--session") {
 		t.Fatalf("show command without a session = %q", command)
 	}
 }

@@ -30,9 +30,10 @@ type advisingStore struct {
 	*preferences.Store
 	installed []string                                                      // the adviser CLIs on PATH
 	save      func(use config.AdviserUse, host, model, effort string) error // writes the setting
-	// advise and polish are Store.Advise and Store.Polish, except in tests.
-	advise func(context.Context, preferences.Adviser, string, func(preferences.AdviceEvent)) (preferences.Advice, error)
-	polish func(context.Context, preferences.Adviser, preferences.PolishScope, func(preferences.AdviceEvent)) (preferences.PolishResult, error)
+	// advise, proposeCheck and polish are the Store's methods, except in tests.
+	advise       func(context.Context, preferences.Adviser, string, func(preferences.AdviceEvent)) (preferences.Advice, error)
+	proposeCheck func(ctx context.Context, adviser preferences.Adviser, ruleID, dir string, progress func(preferences.AdviceEvent)) (preferences.Advice, error)
+	polish       func(context.Context, preferences.Adviser, preferences.PolishScope, func(preferences.AdviceEvent)) (preferences.PolishResult, error)
 
 	mu      sync.Mutex
 	adviser preferences.Adviser
@@ -73,6 +74,15 @@ func (s *advisingStore) Advise(ctx context.Context, suggestionKey string, progre
 		return preferences.Advice{}, problem
 	}
 	return s.advise(ctx, adviser, suggestionKey, progress)
+}
+
+// ProposeCheck runs the adviser auto resolve does: both weigh one item.
+func (s *advisingStore) ProposeCheck(ctx context.Context, ruleID string, progress func(preferences.AdviceEvent)) (preferences.Advice, error) {
+	adviser, problem := s.current()
+	if problem != nil {
+		return preferences.Advice{}, problem
+	}
+	return s.proposeCheck(ctx, adviser, ruleID, ".", progress)
 }
 
 func (s *advisingStore) AdviserLabel() (string, error) {
@@ -185,7 +195,7 @@ func (r adviceResult) deliver(m Model) (Model, *Effect) {
 	return m.AdviceFinished(r.advice, r.err)
 }
 
-// adviceCall is one Advise or Polish running on its own goroutine. Its events wait
+// adviceCall is one Advise, ProposeCheck or Polish running on its own goroutine. Its events wait
 // in a queue the loop drains, so a slow terminal never stalls the CLI's
 // stream. A nil call has no channels to wait on.
 type adviceCall struct {
@@ -202,6 +212,24 @@ type adviceCall struct {
 func startAdviceCall(c Curator, suggestionKey string) *adviceCall {
 	return startCall(func(ctx context.Context, progress func(preferences.AdviceEvent)) adviceResult {
 		advice, err := c.Advise(ctx, suggestionKey, progress)
+		return adviceResult{advice: advice, err: err}
+	})
+}
+
+// startCallFor starts the model CLI on what effect asks for.
+func startCallFor(c Curator, effect Effect) *adviceCall {
+	switch effect.Kind {
+	case effectProposeCheck:
+		return startCheckCall(c, effect.RuleID)
+	case effectPolish:
+		return startPolishCall(c, preferences.PolishScope{ScopeKind: effect.ScopeKind, RepoKey: effect.RepoKey})
+	}
+	return startAdviceCall(c, effect.SuggestionKey)
+}
+
+func startCheckCall(c Curator, ruleID string) *adviceCall {
+	return startCall(func(ctx context.Context, progress func(preferences.AdviceEvent)) adviceResult {
+		advice, err := c.ProposeCheck(ctx, ruleID, progress)
 		return adviceResult{advice: advice, err: err}
 	})
 }

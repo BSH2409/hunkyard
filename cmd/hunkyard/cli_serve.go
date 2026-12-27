@@ -501,8 +501,8 @@ func installRuleChecks(sess *session.Session) bool {
 		return false
 	}
 	repoKey, _ := preferences.RepositoryKey(sess.RepoRoot)
-	sess.SetRuleChecker(func(lines []preferences.AddedLine) []preferences.DiffFinding {
-		return store.DiffFindings(repoKey, lines)
+	sess.SetRuleChecker(func(files []preferences.ChangedFile) []preferences.DiffFinding {
+		return store.DiffFindings(repoKey, files)
 	})
 	sess.SetRuleVerdictRecorder(func(ruleID, verdict string) error {
 		return store.RecordRuleVerdict(ruleID, repoKey, verdict)

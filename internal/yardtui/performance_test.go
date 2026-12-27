@@ -59,8 +59,8 @@ func TestPerformanceDetailSaysWhyAndWhatToDo(t *testing.T) {
 		name, keys string
 		want       []string
 	}{
-		{"said again", "4", []string{"You said this again 2 times in 7 days, 1 of them in a session it was sent to.", "Reword it (e), add an example (E) or pin it (p).", "41 sessions in 7 days · about 1240 tokens", "not graded"}},
-		{"ignored and pinned", "4 j", []string{"3 graded edits broke it although the agent had it.", "Reword it (e) or add an example (E)."}},
+		{"said again", "4", []string{"You said this again 2 times in 7 days, 1 of them in a session it was sent to.", "Write a check for it (C), reword it (e), add an example (E) or pin it (p).", "41 sessions in 7 days · about 1240 tokens", "not graded"}},
+		{"ignored and pinned", "4 j", []string{"3 graded edits broke it although the agent had it.", "Write a check for it (C), reword it (e) or add an example (E)."}},
 		{"rarely useful pack rule", "4 j j", []string{"It cost about 18500 tokens in 7 days, and few graded edits needed it.", "Mute it (z) if you do not need it."}},
 		{"unsent rule", "4 j j j", []string{"No session received it in 7 days, though others of its scope were sent.", "Retire it (x) if you do not need it."}},
 		{"unsent pack", "4 end", []string{"No session received its rules in 7 days.", "Turn it off (d) if you do not need it.", "https://example.test/packs.git"}},

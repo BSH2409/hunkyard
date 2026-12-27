@@ -28,7 +28,6 @@ type migrationPlan struct {
 	observations    []map[string]any
 	report          map[string]any
 	digests         []string
-	personaPaths    []string
 }
 
 var legacyFence = regexp.MustCompile("(?mi)^```yaml[ \\t]*\\r?\\n([\\s\\S]*?)^```[ \\t]*$")
@@ -179,7 +178,7 @@ func readLegacy(root string, scope map[string]any) (legacyDocument, error) {
 
 //nolint:gocyclo // Legacy normalization checks every accepted field before planning the import.
 func (s *Store) planMigration(projectRoot, repo string) (migrationPlan, error) {
-	plan := migrationPlan{seeds: []rule{}, observations: []map[string]any{}, personaPaths: []string{}}
+	plan := migrationPlan{seeds: []rule{}, observations: []map[string]any{}}
 	if !repositoryKeyPattern.MatchString(repo) {
 		return plan, fmt.Errorf("migration needs a canonical repository key")
 	}
@@ -188,7 +187,7 @@ func (s *Store) planMigration(projectRoot, repo string) (migrationPlan, error) {
 	if err != nil {
 		return plan, err
 	}
-	plan.global, err = readLegacy(s.config.Root, map[string]any{"kind": "global", "repo_key": nil})
+	plan.global, err = readLegacy(s.config.agentsRoot, map[string]any{"kind": "global", "repo_key": nil})
 	if err != nil {
 		return plan, err
 	}
@@ -207,9 +206,6 @@ func (s *Store) planMigration(projectRoot, repo string) (migrationPlan, error) {
 			for _, example := range stringValues(r["safe_examples"]) {
 				globalExamples[sanitize(example).Fingerprint] = true
 			}
-		}
-		if path := textFieldPointer(r["persona_file"]); path != "" {
-			plan.personaPaths = append(plan.personaPaths, path)
 		}
 	}
 	seedSeen, observationSeen := map[string]bool{}, map[string]bool{}
@@ -302,15 +298,7 @@ func (s *Store) planMigration(projectRoot, repo string) (migrationPlan, error) {
 		return result
 	}
 	plan.report = map[string]any{"schema_version": schemaVersion, "migration": "legacy_v1", "input_digests": plan.digests, "legacy_rules": map[string]any{"global": len(plan.global.rules), "project": len(plan.project.rules)}, "seeds": map[string]any{"candidate": len(plan.seeds)}, "observations": map[string]any{"accepted": len(plan.observations), "rejected_sensitive": plan.global.rejected + plan.project.rejected}, "legacy_confidence": ranges("legacy_confidence"), "legacy_usage_count": ranges("legacy_usage_count")}
-	plan.personaPaths = sortedUnique(plan.personaPaths)
 	return plan, nil
-}
-
-func textFieldPointer(value any) string {
-	if p, ok := value.(*string); ok && p != nil {
-		return *p
-	}
-	return textField(value)
 }
 func jsonScope(scope map[string]any) (string, error) { // Scope field order is part of legacy identity.
 	data, err := json.Marshal(struct {
