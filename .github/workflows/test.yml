@@ -32,12 +32,13 @@ jobs:
       - name: Run go vet
         run: go vet ./...
 
-      - name: Check integration hashes are up to date
+      - name: Check generated skill references are up to date
         run: |
-          go run ./cmd/hunkyard/gen_integration_hashes.go
-          if ! git diff --exit-code -- cmd/hunkyard/integration_hashes_gen.go; then
-            echo "::error::integration_hashes_gen.go is out of sync with integrations/."
-            echo "::error::Run 'go run ./cmd/hunkyard/gen_integration_hashes.go' and commit the result."
+          go run ./cmd/hunkyard/gen_skill_references.go
+          if [ -n "$(git status --porcelain integrations internal/preferences/assets)" ]; then
+            git --no-pager diff -- integrations internal/preferences/assets
+            echo "::error::Generated skill references are stale."
+            echo "::error::Run 'go run ./cmd/hunkyard/gen_skill_references.go' and commit the result."
             exit 1
           fi
 

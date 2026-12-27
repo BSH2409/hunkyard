@@ -13,7 +13,7 @@ generate:
 
 verify-generate:
 	go generate ./...
-	git diff --exit-code cmd/hunkyard/integration_hashes_gen.go || (echo "ERROR: integration_hashes_gen.go is stale. Run 'go generate ./...' and commit." && exit 1)
+	@test -z "$$(git status --porcelain integrations internal/preferences/assets)" || (git status --short integrations internal/preferences/assets; echo "ERROR: generated skill references are stale. Run 'go generate ./...' and commit." && exit 1)
 
 build-all:
 	mkdir -p dist
@@ -29,7 +29,7 @@ update-deps:
 	npm run update-deps
 
 codex-plugin-zip:
-	go run ./cmd/hunkyard/gen_integration_hashes.go
+	go run ./cmd/hunkyard/gen_skill_references.go
 	python3 scripts/build-codex-plugin-zip.py dist/hunkyard-codex-plugin.zip
 
 test:

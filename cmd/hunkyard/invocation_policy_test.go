@@ -1,13 +1,15 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func readIntegrationForPolicyTest(t *testing.T, path string) string {
 	t.Helper()
-	data, err := integrationsFS.ReadFile(path)
+	data, err := os.ReadFile(filepath.Join("..", "..", path))
 	if err != nil {
 		t.Fatalf("read %s: %v", path, err)
 	}

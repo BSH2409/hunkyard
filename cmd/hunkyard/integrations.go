@@ -1,6 +1,6 @@
 package main
 
-//go:generate go run gen_integration_hashes.go
+//go:generate go run gen_skill_references.go
 
 import (
 	"context"
@@ -19,6 +19,15 @@ import (
 
 	"github.com/BSH2409/hunkyard/internal/localonly"
 )
+
+// embeddedFileHash is the hash of the version of source this binary installs.
+func embeddedFileHash(source string) (string, error) {
+	data, err := integrationsFS.ReadFile(source)
+	if err != nil {
+		return "", err
+	}
+	return computeFileHash(data), nil
+}
 
 // computeFileHash returns the hex-encoded SHA256 hash of data.
 func computeFileHash(data []byte) string {
@@ -128,8 +137,8 @@ func detectInstalledIntegrations(projectDir, homeDir string) []integrationStatus
 		}
 		files := integrationMap[agent]
 		for _, f := range files {
-			expectedHash, ok := integrationHashes[f.source]
-			if !ok {
+			expectedHash, err := embeddedFileHash(f.source)
+			if err != nil {
 				continue
 			}
 
@@ -276,7 +285,7 @@ func readCodexPluginMarketplaceName(path, sourcePath string) (string, bool) {
 }
 
 // checkInstalledIntegrations scans known integration destinations for files
-// that exist but differ from the precomputed hash in integrationHashes.
+// that exist but differ from the embedded version.
 // Checks project-local, home dir, marketplace source, and marketplace cache
 // files. For Codex plugins it also validates the marketplace/config/cache
 // records Codex needs before a copied plugin can load.
@@ -293,8 +302,8 @@ func checkInstalledIntegrations(projectDir, homeDir string) []staleFile {
 	for _, agent := range agents {
 		files := integrationMap[agent]
 		for _, f := range files {
-			expectedHash, ok := integrationHashes[f.source]
-			if !ok {
+			expectedHash, err := embeddedFileHash(f.source)
+			if err != nil {
 				continue
 			}
 
