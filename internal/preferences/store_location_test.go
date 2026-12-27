@@ -198,6 +198,63 @@ func TestUpgradeFinishesAMoveThatWasKilled(t *testing.T) {
 	}
 }
 
+func TestHookThatOpenedTheStoreBeforeTheMoveDoesNotStartTheOldFolderAgain(t *testing.T) {
+	home, _ := movableHome(t, "hunkyard-preferences")
+	early, err := Open(Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.fault = func(stage string) error {
+		if stage == "before_marker" {
+			hookResponse(t, early, "UserPromptSubmit", map[string]any{"session_id": "open", "cwd": home, "prompt": "rename this method"})
+		}
+		return nil
+	}
+	result, err := s.upgrade()
+	if err != nil || result.Problem != "" {
+		t.Fatalf("upgrade = %+v, %v", result, err)
+	}
+	if !isMovedNotice(filepath.Join(home, ".agents", "hunkyard-preferences")) {
+		t.Fatal("the hook started the old folder again")
+	}
+}
+
+func TestMovedNoticeReplacesOnlySessionStateLeftByALateHook(t *testing.T) {
+	for _, tc := range []struct {
+		left       string
+		wantNotice bool
+	}{{"sessions", true}, {"observations", false}} {
+		t.Run(tc.left, func(t *testing.T) {
+			home, _ := movableHome(t, "hunkyard-preferences")
+			s, err := Open(Config{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			old := filepath.Join(home, ".agents", "hunkyard-preferences")
+			if _, err := s.relocate(); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(old); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Join(old, tc.left), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.leaveMovedNotice(); (err == nil) != tc.wantNotice || isMovedNotice(old) != tc.wantNotice {
+				t.Fatalf("notice placed = %v, %v; want %v", isMovedNotice(old), err, tc.wantNotice)
+			}
+			aside, _ := filepath.Glob(s.dataPath("backups", "after-move-*", tc.left))
+			if (len(aside) == 1) != tc.wantNotice {
+				t.Fatalf("set aside = %v", aside)
+			}
+		})
+	}
+}
+
 func TestStoreInAnEarlierFolderIsReadButNotWritten(t *testing.T) {
 	home, _ := movableHome(t, "hunkyard-preferences")
 	s, err := Open(Config{})

@@ -89,13 +89,16 @@ func (s *Store) relocate() (moved bool, err error) {
 		return false, fmt.Errorf("moving the preference store from %s to %s: %w", from, to, err)
 	}
 	s.dir = to
+	// A hook that opened the store before the move would otherwise start the
+	// old folder again. settleMovedStore reports a notice that is missing.
+	_ = s.leaveMovedNotice()
 	return true, nil
 }
 
 // undoRelocation puts a store whose upgrade failed back at from, where the
 // Hunkyard that `hunkyard update` restores looks for it.
 func (s *Store) undoRelocation(from string) error {
-	if err := removeMovedNotice(from); err != nil {
+	if err := removeMovedNotice(s.config.movedNotice()); err != nil {
 		return err
 	}
 	if err := moveDirectory(s.dir, from); err != nil {
@@ -123,25 +126,50 @@ func (c Config) movedNotice() string {
 
 // leaveMovedNotice leaves a text file where the store was. A Hunkyard from
 // before the move, such as a review server still running, cannot open a store
-// there and refuses, instead of starting a second one.
+// there and refuses, instead of starting a second one. Hooks that opened the
+// store before the move may have started the folder again with the state of
+// their session; that goes to the backups, more than once if need be.
 func (s *Store) leaveMovedNotice() error {
 	name := s.config.movedNotice()
-	if err := removeMovedNotice(name); err != nil {
+	if isMovedNotice(name) {
+		return nil
+	}
+	if err := errors.Join(ensureDirectory(filepath.Dir(name)), ensureDirectory(s.dataPath("backups"))); err != nil {
 		return err
 	}
-	if err := ensureDirectory(filepath.Dir(name)); err != nil {
+	staged := s.dataPath(".moved-notice-" + randomID())
+	if err := writeNewFile(staged, []byte(movedNoticeStart+s.config.storeDir()+".\nThis file stops older versions from starting a second store here. The next hunkyard update removes it.\n")); err != nil {
 		return err
 	}
-	return writeNewFile(name, []byte(movedNoticeStart+s.config.storeDir()+".\nThis file stops older versions from starting a second store here. The next hunkyard update removes it.\n"))
+	defer os.Remove(staged)
+	var err error
+	for range 10 {
+		if err = os.Rename(staged, name); err == nil {
+			return syncDirectory(filepath.Dir(name))
+		}
+		for _, kept := range []string{"current", "observations"} {
+			if _, statErr := os.Lstat(filepath.Join(name, kept)); statErr == nil {
+				return fmt.Errorf("%s holds preferences an older Hunkyard wrote", name)
+			}
+		}
+		if asideErr := os.Rename(name, s.dataPath("backups", "after-move-"+randomID())); asideErr != nil && !os.IsNotExist(asideErr) {
+			return asideErr
+		}
+	}
+	return err
 }
 
 // removeMovedNotice removes the file leaveMovedNotice left, and nothing else.
 func removeMovedNotice(name string) error {
-	content, err := regularFile(name)
-	if err != nil || !strings.HasPrefix(string(content), movedNoticeStart) {
-		return nil //nolint:nilerr // there is no notice
+	if !isMovedNotice(name) {
+		return nil
 	}
 	return os.Remove(name)
+}
+
+func isMovedNotice(name string) bool {
+	content, err := regularFile(name)
+	return err == nil && strings.HasPrefix(string(content), movedNoticeStart)
 }
 
 // RemoveMovedStoreNotice removes the file an earlier update left where the

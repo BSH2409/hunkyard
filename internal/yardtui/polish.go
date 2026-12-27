@@ -254,7 +254,7 @@ func (r resolveRun) againHint() string {
 	case r.polish.active:
 		return "Press P to polish again."
 	case r.isCheck:
-		return "Press C to write the check again."
+		return "Press W to write the check again."
 	}
 	return "Press A to resolve the item again."
 }

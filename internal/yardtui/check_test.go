@@ -44,7 +44,7 @@ func onRuleCheck(t *testing.T) (Model, string) {
 
 func TestWritingACheckWaitsForYes(t *testing.T) {
 	m, id := onRuleCheck(t)
-	m, effects := played(m, pressing("C"), deciding(proposedCheck(id), nil))
+	m, effects := played(m, pressing("W"), deciding(proposedCheck(id), nil))
 	if len(effects) != 1 || effects[0].Kind != effectProposeCheck || effects[0].RuleID != id {
 		t.Fatalf("effects = %+v", effects)
 	}
@@ -76,10 +76,10 @@ func TestWritingACheckCanEndWithoutOne(t *testing.T) {
 		steps []step
 		want  string
 	}{
-		{"discarded", []step{pressing("C"), deciding(proposedCheck(id), nil), pressing("n")}, "Proposal discarded."},
-		{"stopped", []step{pressing("C"), pressing("esc")}, checkStoppedMessage},
-		{"no check fits", []step{pressing("C"), deciding(leave, nil), pressing("space")}, ""},
-		{"failed", []step{pressing("C"), deciding(preferences.Advice{}, errors.New("codex failed")), pressing("space")}, ""},
+		{"discarded", []step{pressing("W"), deciding(proposedCheck(id), nil), pressing("n")}, "Proposal discarded."},
+		{"stopped", []step{pressing("W"), pressing("esc")}, checkStoppedMessage},
+		{"no check fits", []step{pressing("W"), deciding(leave, nil), pressing("space")}, ""},
+		{"failed", []step{pressing("W"), deciding(preferences.Advice{}, errors.New("codex failed")), pressing("space")}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -107,7 +107,7 @@ func TestCheckRefusals(t *testing.T) {
 		}
 		changed := m
 		changed.inventory = inventory
-		changed, effect := press(changed, keys("C"))
+		changed, effect := press(changed, keys("W"))
 		if effect != nil {
 			t.Fatalf("C asked for %+v", effect)
 		}

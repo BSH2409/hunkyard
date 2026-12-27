@@ -288,7 +288,7 @@ A `diff_check` guard can also run a check you define, at the end of a turn and i
 - A **pattern** is a regular expression ([RE2 syntax](https://github.com/google/re2/wiki/Syntax)) tested on each added line of the files its globs name.
 - A **script** is for rules one line cannot show, such as aligned assignments. It is any executable text file that starts with `#!`, usually Python.
 
-`C` on a rule in the [Yard](#the-preference-yard) has the model write a pattern for it. By hand, preview a check first; a preview saves nothing:
+`W` on a rule in the [Yard](#the-preference-yard) has the model write a pattern for it. By hand, preview a check first; a preview saves nothing:
 
 ```sh
 hunkyard preferences guard preview --pattern no_self_class --file '*.rb' --regex '\bself\.class\b' \
@@ -611,7 +611,7 @@ Every action is reachable three ways: its key, the actions menu, or the mouse. `
 | Rules | `n` | new rule by hand: directive, scope (global or a repository, the scope filter's preselected), surfaces |
 | Rules | `z` | mute a pack rule, or unmute it |
 | Rules | `t` `o` `f` `b` `L` `/` | filter by status, scope, surface, pack, layer; search |
-| Rules, Performance | `C` | have the model write a [check](#checks-of-your-own) for the selected rule; it shows the pattern, examples and what it would have flagged in this repository, and `y` adds it |
+| Rules, Performance | `W` | have the model write a [check](#checks-of-your-own) for the selected rule; it shows the pattern, examples and what it would have flagged in this repository, and `y` adds it |
 | Rules | `P` | polish the rules of the scope shown with a model (see below) |
 | Anywhere | enter | open the actions menu |
 | Packs | `d` | disable the selected pack, or enable it |

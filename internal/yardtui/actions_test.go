@@ -150,7 +150,7 @@ func TestMenuRows(t *testing.T) {
 		{
 			name: "imported rule",
 			keys: keys("2 j j j j j j enter"),
-			want: []string{"Write a check [C]", "Mark [space]", readOnlyMessage, "──", "New rule [n]", "Polish: all scopes [P]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Setup and settings [D]", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{"Write a check [W]", "Mark [space]", readOnlyMessage, "──", "New rule [n]", "Polish: all scopes [P]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Setup and settings [D]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
 		{
 			name: "every suggestion marked",

@@ -28,7 +28,7 @@ func checkRefusal(m Model) string {
 	return m.adviserProblem
 }
 
-// startCheck is C: have the model CLI write a check for rule, which waits
+// startCheck is W: have the model CLI write a check for rule, which waits
 // for y like any proposal.
 func (m Model) startCheck(rule preferences.InventoryRule) (Model, *Effect) {
 	m.resolve = resolveRun{phase: resolveRunning, isCheck: true, members: []resolveMember{{id: rule.ID, text: rule.Directive}}}

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/buildinfo"
+	"github.com/BSH2409/hunkyard/internal/preferences"
 	"github.com/BSH2409/hunkyard/internal/selfupdate"
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
@@ -241,8 +242,11 @@ func TestFinishUpdateReplacesRetiredSkillsInEveryProfile(t *testing.T) {
 	if err := os.MkdirAll(untouched, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	testutil.WriteFile(t, filepath.Join(home, ".agents", "hunkyard-preferences", "note.txt"), "the user's rules")
-	stored := filepath.Join(home, ".hunkyard", "preferences", "note.txt")
+	stored := filepath.Join(home, ".agents", "hunkyard-preferences", "note.txt")
+	testutil.WriteFile(t, stored, "the user's rules")
+	if preferences.SupportedPlatform {
+		stored = filepath.Join(home, ".hunkyard", "preferences", "note.txt")
+	}
 
 	var out bytes.Buffer
 	if err := finishUpdate("v2.0.0", &out, noAnswer); err != nil {
@@ -263,7 +267,7 @@ func TestFinishUpdateReplacesRetiredSkillsInEveryProfile(t *testing.T) {
 		}
 	}
 	if _, err := os.Stat(stored); err != nil {
-		t.Errorf("the preference store was not moved whole: %v", err)
+		t.Errorf("the preference store lost a file: %v", err)
 	}
 	if got := os.Getenv("CLAUDE_CONFIG_DIR"); got != inUse {
 		t.Errorf("CLAUDE_CONFIG_DIR left as %q", got)
