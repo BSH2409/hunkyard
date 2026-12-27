@@ -47,7 +47,7 @@ func parseRangeSpec(spec string) (base, head string, err error) {
 	return parts[0], parts[1], nil
 }
 
-// normalizeScopeSpec is the shared parser for the --scope CLI flag. It maps
+// NormalizeScopeSpec is the shared parser for the --scope CLI flag. It maps
 // the raw string to a DiffScope and reports whether the value referred to
 // the working-tree pseudo-scope (only valid for `hunkyard comment`, not for
 // starting a session). Callers gate on the bool depending on which surface
@@ -57,7 +57,7 @@ func parseRangeSpec(spec string) (base, head string, err error) {
 // "working-tree" / "working_tree" map to (DiffScopeLayer, true) — the
 // DiffScope value is irrelevant because callers that accept working-tree
 // inspect the bool first.
-func normalizeScopeSpec(s string) (DiffScope, bool, error) {
+func NormalizeScopeSpec(s string) (DiffScope, bool, error) {
 	switch s {
 	case "", "layer":
 		return DiffScopeLayer, false, nil
@@ -75,7 +75,7 @@ func normalizeScopeSpec(s string) (DiffScope, bool, error) {
 // not a valid scope for a focus — sessions either run in working-tree mode
 // (no --pr/--range) or in range mode with layer/full-stack.
 func parseScopeSpec(s string) (DiffScope, error) {
-	scope, isWorkingTree, err := normalizeScopeSpec(s)
+	scope, isWorkingTree, err := NormalizeScopeSpec(s)
 	if err != nil {
 		return "", fmt.Errorf("%w (expected layer or full-stack)", err)
 	}

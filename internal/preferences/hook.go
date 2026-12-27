@@ -663,29 +663,6 @@ func (s *Store) transcriptContext(payload map[string]any) NeighboringContext {
 	return empty
 }
 
-func (s *Store) unprocessedCount(current *generation) int {
-	data, err := regularFile(s.dataPath("observations", "pending.jsonl"))
-	if err != nil {
-		return 0
-	}
-	processed := map[string]bool{}
-	if current != nil {
-		for _, id := range current.ProcessedIDs {
-			processed[id] = true
-		}
-	}
-	count := 0
-	for _, line := range bytes.Split(data, []byte("\n")) {
-		var entry struct {
-			ID string `json:"id"`
-		}
-		if json.Unmarshal(line, &entry) == nil && entry.ID != "" && !processed[entry.ID] {
-			count++
-		}
-	}
-	return count
-}
-
 // A pull request or a merge needs a commit and a push, so asking for one
 // asks for them too.
 var commitIntent = regexp.MustCompile(`(?i)\b(?:commit|push)\b|\b(?:open|create|raise|make|submit|send)\s+(?:a\s+|the\s+|an\s+)?(?:pr|pull\s+request|merge\s+request)\b|\bmerge\s+(?:it|this|that|them|the\s+(?:pr|branch|pull\s+request)|into|back)\b|\band\s+merge\b`)

@@ -169,15 +169,15 @@ func (s *Store) Inventory(cwd string) (Inventory, error) {
 	if err != nil {
 		return Inventory{}, err
 	}
-	pending, err := s.pendingEntries()
+	pending, err := s.unprocessedObservations(current)
 	if err != nil {
 		return Inventory{}, err
 	}
 	inventory := Inventory{Rules: []InventoryRule{}, Observations: []InventoryObservation{}, Surfaces: slices.Clone(surfaces)}
-	rules, processed := []rule{}, []string{}
+	rules := []rule{}
 	if current != nil {
 		inventory.GenerationID = current.ID
-		rules, processed = slices.Clone(current.Rules.rules), current.ProcessedIDs
+		rules = slices.Clone(current.Rules.rules)
 	}
 	slices.SortFunc(rules, func(a, b rule) int {
 		return cmp.Or(strings.Compare(textField(b["updated_at"]), textField(a["updated_at"])), strings.Compare(textField(a["id"]), textField(b["id"])))
@@ -213,9 +213,6 @@ func (s *Store) Inventory(cwd string) (Inventory, error) {
 	inventory.Packs = inventoryPacks(packs, undelivered, packDeliveries(inventory.Rules))
 	inventory.Performance = s.performance(inventory.Rules, packs, scores, use)
 	for _, o := range pending {
-		if slices.Contains(processed, o.ID) {
-			continue
-		}
 		item := InventoryObservation{ID: o.ID, Source: o.Source, SuggestedSurfaces: append([]string{}, o.SuggestedSurfaces...), CapturedAt: o.CapturedAt}
 		if o.RepoKey != nil {
 			item.RepoKey = *o.RepoKey

@@ -3,6 +3,7 @@ package preferences
 import (
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // ObservationRule makes a rule from a pending observation.
@@ -60,6 +61,20 @@ func (s *Store) CreateRuleFromObservation(input ObservationRule) (CurationResult
 		}
 		return textField(created["id"]), []string{input.ObservationID}, nil
 	})
+}
+
+// CreateRuleByHand adds a rule no observation stands behind. The engine needs
+// the words the rule came from, and they are the directive. A capture it
+// ignores (private details, say) is a refusal.
+func (s *Store) CreateRuleByHand(directive, scopeKind, repoKey string, surfaces []string) (CurationResult, error) {
+	captured, err := s.Capture(CaptureInput{Feedback: directive, Directive: directive, Scope: scopeKind, RepoKey: repoKey, Surfaces: surfaces, Explicit: true, Source: "cli", SessionID: "yard", TurnID: randomID()})
+	switch {
+	case err != nil:
+		return CurationResult{}, err
+	case captured.Action == "ignored":
+		return CurationResult{}, &CurationError{Code: captured.Reason, Message: "The rule was not created: " + strings.ReplaceAll(captured.Reason, "_", " ") + "."}
+	}
+	return CurationResult{Status: "success", Action: "created", RuleID: captured.RuleID}, nil
 }
 
 // unprocessedObservation returns the fields of the pending observation id,
