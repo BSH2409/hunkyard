@@ -42,7 +42,8 @@ func TestBindReviewListenerUsesTheAvailablePorts(t *testing.T) {
 	}
 	defer busy.Close()
 	taken := busy.Addr().(*net.TCPAddr).Port
-	first, second := neighbouringFreePorts(t)
+	first := testutil.FreePortPair(t)
+	second := first + 1
 
 	for _, tc := range []struct {
 		name      string
@@ -77,21 +78,4 @@ func TestBindReviewListenerUsesTheAvailablePorts(t *testing.T) {
 			}
 		})
 	}
-}
-
-func neighbouringFreePorts(t *testing.T) (first, second int) {
-	t.Helper()
-	for range 50 {
-		listener, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		port := listener.Addr().(*net.TCPAddr).Port
-		listener.Close()
-		if port < 65535 && portIsFree("127.0.0.1", port) && portIsFree("127.0.0.1", port+1) {
-			return port, port + 1
-		}
-	}
-	t.Skip("no two neighbouring ports are free")
-	return 0, 0
 }
