@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { removeDaemonFixture } from './daemon-fixture';
 import { publishFixtureReview } from './helpers';
 import { appendAgentReply, clearAllLivePins, enterPinMode, exitPinMode, getIframe, openPinComposerNoNav, seedLivePin } from './livemode-helpers';
 
@@ -54,14 +54,7 @@ test.beforeAll(async () => {
   }, { timeout: 15_000 }).toBe(200);
 });
 
-test.afterAll(async () => {
-  if (daemon?.exitCode === null && daemon?.signalCode === null) {
-    const exited = once(daemon, 'exit');
-    daemon.kill('SIGTERM');
-    await exited;
-  }
-  if (root) rmSync(root, { recursive: true, force: true });
-});
+test.afterAll(() => removeDaemonFixture(root, daemon));
 
 test('a pin on an HTML preview saves a boxed screenshot', async ({ page }) => {
   await page.goto(url + '/live');

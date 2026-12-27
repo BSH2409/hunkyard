@@ -679,14 +679,25 @@ export async function waitForRound(request: APIRequestContext, previousRound: nu
 
 /**
  * The server drops a second signal while one is still pending, so never post
- * round-complete twice without waiting — and never load the page straight after
- * posting, or it can render stale files.
+ * round-complete twice without waiting. The round number rises before the
+ * files are ready; file-changed ends the round and reloads an open page.
  */
 export async function roundComplete(request: APIRequestContext) {
   const before = await currentRound(request);
-  const resp = await signalRoundComplete(request);
-  await expect(resp).toBeOK();
-  await waitForRound(request, before);
+  const listening = new AbortController();
+  const events = await fetch(new URL('/api/events', (await request.get('/api/session')).url()), { signal: listening.signal });
+  try {
+    await expect(await signalRoundComplete(request)).toBeOK();
+    let received = '';
+    for await (const chunk of events.body!.pipeThrough(new TextDecoderStream())) {
+      received += chunk;
+      if (received.includes('event: file-changed\n')) break;
+    }
+    expect(received).toContain('event: file-changed\n');
+    await waitForRound(request, before);
+  } finally {
+    listening.abort();
+  }
 }
 
 export async function resolveComment(

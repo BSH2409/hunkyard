@@ -37,9 +37,10 @@ test.describe('Settings Panel', () => {
     for (const tab of ['settings', 'shortcuts', 'updates', 'about']) {
       await page.click(`.settings-tab[data-tab="${tab}"]`);
       await expect(page.locator(`.settings-pane[data-pane="${tab}"]`)).toHaveClass(/active/);
-      await expect.poll(async () => (await dialog.boundingBox())?.height ?? 0).toBeGreaterThan(0);
-      heights.push(Math.round((await dialog.boundingBox())!.height));
+      // boundingBox would include the scale of the opening animation.
+      heights.push(await dialog.evaluate((element: HTMLElement) => element.offsetHeight));
     }
+    expect(heights[0]).toBeGreaterThan(0);
     expect(new Set(heights).size, `heights per tab: ${heights}`).toBe(1);
     const slack = await page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>('.settings-tab')).map((el) => {
       const style = getComputedStyle(el);

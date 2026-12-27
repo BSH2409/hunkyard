@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { removeDaemonFixture } from './daemon-fixture';
 import { revealFile, treePaths } from './helpers';
 
 let root: string, home: string, daemon: ChildProcess, url: string;
@@ -43,10 +43,7 @@ test.beforeAll(async ({ request }) => {
   await expect.poll(async () => (await request.get(url + '/api/session')).status()).toBe(200);
 });
 
-test.afterAll(async () => {
-  if (daemon?.exitCode === null && daemon?.signalCode === null) { const exited = once(daemon, 'exit'); daemon.kill('SIGTERM'); await exited; }
-  if (root) rmSync(root, { recursive: true, force: true });
-});
+test.afterAll(() => removeDaemonFixture(root, daemon));
 
 test('the impact pill lists callers and tests of what a file changes', async ({ page }) => {
   await page.goto(url);

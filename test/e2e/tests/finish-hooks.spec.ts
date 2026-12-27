@@ -1,9 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
 import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { removeDaemonFixture } from './daemon-fixture';
 
 // Trusting a project is saved in the user's global config, which the shared
 // fixtures must not change.
@@ -59,13 +59,8 @@ test.beforeEach(() => {
 });
 
 test.afterEach(async () => {
-  if (daemon && daemon.exitCode === null && daemon.signalCode === null) {
-    const exited = once(daemon, 'exit');
-    daemon.kill('SIGTERM');
-    await exited;
-  }
+  await removeDaemonFixture(root, daemon);
   daemon = null;
-  rmSync(root, { recursive: true, force: true });
 });
 
 test('submitting goes on when the hook is removed while the dialog asks about it', async ({ page }) => {
