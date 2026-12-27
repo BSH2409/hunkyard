@@ -39,7 +39,7 @@ Your coding agent (Claude Code or Codex) reads the feedback you publish in a rev
 
 ## Network exposure
 
-By default, a review's web server listens on every network interface (`0.0.0.0`) on port 5000, and its API has no authentication. Anyone who can reach that port can read and change the review. Use `--host 127.0.0.1`, `HUNKYARD_HOST=127.0.0.1` or `"host": "127.0.0.1"` in `~/.hunkyard.config.json` to listen only on your own machine.
+By default, a review's web server listens on every network interface (`0.0.0.0`) on port 5000, and its API has no authentication. Anyone who can reach that port can read and change the review. Use `--host 127.0.0.1`, `HUNKYARD_HOST=127.0.0.1` or `"host": "127.0.0.1"` in `~/.hunkyard.config.json` to listen only on your own machine. When that file exists but cannot be read, for example after a syntax error, a review listens only on your own machine unless `--host` or `HUNKYARD_HOST` says otherwise.
 
 ## Children
 
