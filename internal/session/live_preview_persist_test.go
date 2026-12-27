@@ -45,3 +45,24 @@ func TestLiveSessionRestartKeepsDecisionsAndReviewComments(t *testing.T) {
 		t.Errorf("review comments after restart = %+v", got)
 	}
 }
+
+func TestLiveSessionRestartKeepsChecklistAndChecklistOnlyRound(t *testing.T) {
+	identity := filepath.Join(t.TempDir(), "review-key")
+	checklist := []ReviewChecklistItem{{ID: "renewal", Title: "Check renewal", Route: "/renewal?flow=payment"}}
+	if err := saveHunkyardJSONToDisk(identity, HunkyardJSON{
+		ReviewType: "live", Origin: "http://localhost:3000", ReviewRound: 3,
+		ReviewChecklist: checklist, Files: map[string]HunkyardJSONFile{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := NewLiveSession("http://localhost:3000", identity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.ReviewRound != 3 {
+		t.Fatalf("round after checklist-only restart = %d, want 3", s.ReviewRound)
+	}
+	if got := s.GetSessionInfo().ReviewChecklist; len(got) != 1 || got[0].ID != "renewal" {
+		t.Fatalf("checklist after restart = %+v", got)
+	}
+}

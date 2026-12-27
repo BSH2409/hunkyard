@@ -232,7 +232,16 @@ type Batch struct {
 	// Decisions are the reviewer's answers to `hunkyard ask` requests, plus
 	// requests still open. Omitted when empty so earlier batch identities
 	// (a digest of the whole batch) stay valid.
-	Decisions []DecisionRequest `json:"decisions,omitempty"`
+	Decisions       []DecisionRequest       `json:"decisions,omitempty"`
+	ReviewChecklist []ReviewChecklistResult `json:"review_checklist,omitempty"`
+}
+
+type ReviewChecklistResult struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Note     string `json:"note,omitempty"`
+	Route    string `json:"route"`
+	Reviewed bool   `json:"reviewed"`
 }
 
 func digest(value any) string {
@@ -269,8 +278,15 @@ func validateBatch(batch Batch) error {
 	default:
 		return fmt.Errorf("invalid review disposition")
 	}
-	if len(batch.Comments) > 5000 || len(batch.SkillIDs) > 100 || len(batch.Summary) > 64*1024 || len(batch.Decisions) > 200 {
+	if len(batch.Comments) > 5000 || len(batch.SkillIDs) > 100 || len(batch.Summary) > 64*1024 || len(batch.Decisions) > 200 || len(batch.ReviewChecklist) > 100 {
 		return fmt.Errorf("review batch exceeds limits")
+	}
+	checklistIDs := map[string]bool{}
+	for _, item := range batch.ReviewChecklist {
+		if item.ID == "" || len(item.ID) > 256 || item.Title == "" || len(item.Title) > 800 || item.Note != "" && len(item.Note) > 4000 || item.Route == "" || len(item.Route) > 8192 || checklistIDs[item.ID] {
+			return fmt.Errorf("invalid review checklist")
+		}
+		checklistIDs[item.ID] = true
 	}
 	seen := map[string]bool{}
 	for _, c := range batch.Comments {

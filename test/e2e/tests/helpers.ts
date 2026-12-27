@@ -19,10 +19,7 @@ async function fixtureHostHeaders(request: APIRequestContext) {
 
 async function acknowledgeFixtureFeedback(request: APIRequestContext) {
   const headers = await fixtureHostHeaders(request);
-  const response = await request.get('/api/feedback/await?timeout=1ms', { headers });
-  await expect(response).toBeOK();
-  const { batches } = await response.json();
-  for (const batch of batches) {
+  for (const batch of await awaitFixtureFeedback(request)) {
     const decisions = batch.comments.map((comment: { id: string; revision: number }) => ({ comment_id: comment.id, revision: comment.revision, kind: 'ignore' }));
     await expect(await request.post('/api/feedback/learn', { headers, data: { batch_id: batch.id, decisions } })).toBeOK();
     await expect(await request.post('/api/feedback/ack', { headers, data: { batch_id: batch.id } })).toBeOK();
@@ -34,6 +31,18 @@ export async function askFixtureDecision(request: APIRequestContext, data: Recor
   const response = await request.post('/api/feedback/ask', { headers: await fixtureHostHeaders(request), data });
   await expect(response).toBeOK();
   return response.json();
+}
+
+// Replace the live review's checklist as the launching agent would (`hunkyard checklist`).
+export async function setFixtureChecklist(request: APIRequestContext, items: { id: string; title: string; note?: string; route: string }[]) {
+  await expect(await request.put('/api/feedback/checklist', { headers: await fixtureHostHeaders(request), data: items })).toBeOK();
+}
+
+// The batches the launching agent would receive next.
+export async function awaitFixtureFeedback(request: APIRequestContext) {
+  const response = await request.get('/api/feedback/await?timeout=1ms', { headers: await fixtureHostHeaders(request) });
+  await expect(response).toBeOK();
+  return (await response.json()).batches;
 }
 
 export async function publishFixtureReview(request: APIRequestContext) {

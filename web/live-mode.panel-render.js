@@ -43,6 +43,11 @@
     var readingThreadId = null;
     var seenReplyIds = new Set();
     var seenRepliesKey;
+    var checklistEl;
+    var checklistSignature;
+    var checklistProgressEl;
+    var checklistReviewedIds = new Set();
+    var checklistPages = new Map(); // item id → page URL, for items that open a page
 
     // Build the deps bundle once per render — buildCommentCard wants a
     // markdown-it instance + a few helpers. Code-review's app.js wires these
@@ -333,6 +338,7 @@
 
     function renderCommentsPanel() {
       if (!els.panelBody) return;
+      renderReviewChecklist();
       var groups = utils.groupCommentsByRoute(state.comments);
       var query = threadSearch ? threadSearch.value.trim().toLowerCase() : '';
       var terms = query ? query.split(/\s+/) : [];
@@ -526,6 +532,181 @@
         els.panelBody.scrollTop = savedScroll;
       }
       updateExpandAllButton();
+    }
+
+    function renderReviewChecklist() {
+      var items = state.session && state.session.review_checklist;
+      items = Array.isArray(items) ? items.filter(function (item) {
+        return item && typeof item.id === 'string' && item.id && typeof item.title === 'string' && item.title;
+      }) : [];
+      if (!items.length) {
+        if (checklistEl && checklistEl.parentNode) checklistEl.parentNode.removeChild(checklistEl);
+        checklistEl = null;
+        checklistSignature = null;
+        checklistProgressEl = null;
+        checklistReviewedIds = new Set();
+        return;
+      }
+      var session = state.session || {};
+      var round = state.currentRound || session.review_round || 1;
+      var key = 'hunkyard-live-checklist:' + (session.session_key || '') + ':' + round;
+      var signature = key + ':' + JSON.stringify(items);
+      if (signature === checklistSignature && checklistEl) {
+        updateChecklistCurrentRoute();
+        return;
+      }
+      var reviewedIds = new Set();
+      try {
+        var stored = JSON.parse(localStorage.getItem(key) || '[]');
+        if (Array.isArray(stored)) reviewedIds = new Set(stored);
+      } catch (_) {}
+      var itemIds = new Set(items.map(function (item) { return item.id; }));
+      reviewedIds = new Set(Array.from(reviewedIds).filter(function (id) { return itemIds.has(id); }));
+      checklistReviewedIds = reviewedIds;
+      if (!checklistEl) {
+        checklistEl = document.createElement('details');
+        checklistEl.id = 'liveReviewChecklist';
+        checklistEl.className = 'hunkyard-live-checklist';
+        checklistEl.open = true;
+        var summary = document.createElement('summary');
+        summary.className = 'hunkyard-live-checklist-summary';
+        var heading = document.createElement('span');
+        heading.textContent = 'Review checklist';
+        summary.appendChild(heading);
+        checklistProgressEl = document.createElement('span');
+        checklistProgressEl.className = 'hunkyard-live-checklist-progress';
+        summary.appendChild(checklistProgressEl);
+        var chevron = document.createElement('span');
+        chevron.className = 'hunkyard-live-checklist-chevron';
+        chevron.setAttribute('aria-hidden', 'true');
+        chevron.innerHTML = getCardDeps().iconChevron;
+        summary.appendChild(chevron);
+        checklistEl.appendChild(summary);
+        checklistEl.appendChild(document.createElement('ol'));
+        els.panelBody.parentNode.insertBefore(checklistEl, els.panelBody);
+      }
+      checklistPages.clear();
+      var list = checklistEl.childNodes[1];
+      while (list.firstChild) list.removeChild(list.firstChild);
+      function updateChecklistProgress() {
+        checklistProgressEl.textContent = reviewedIds.size + ' of ' + items.length + ' reviewed';
+      }
+      updateChecklistProgress();
+      items.forEach(function (item, index) {
+        var row = document.createElement('li');
+        row.className = 'hunkyard-live-checklist-item';
+        row.dataset.checklistItem = item.id;
+        var action = document.createElement('button');
+        action.type = 'button';
+        action.className = 'hunkyard-live-checklist-action';
+        var number = document.createElement('span');
+        number.className = 'hunkyard-live-checklist-number';
+        number.setAttribute('aria-hidden', 'true');
+        number.textContent = String(index + 1);
+        var content = document.createElement('div');
+        content.className = 'hunkyard-live-checklist-content';
+        var heading = document.createElement('div');
+        heading.className = 'hunkyard-live-checklist-heading';
+        function updateChecklistAction() {
+          var complete = reviewedIds.has(item.id);
+          row.classList.toggle('hunkyard-live-checklist-item--complete', complete);
+          action.classList.toggle('hunkyard-live-checklist-action--complete', complete);
+          action.setAttribute('aria-label', complete ? 'Reopen ' + item.title : 'Mark ' + item.title + ' reviewed');
+          action.title = complete ? 'Reopen ' + item.title : 'Mark ' + item.title + ' reviewed';
+          action.innerHTML = complete ? 'Reopen' : getCardDeps().iconResolve;
+        }
+        action.addEventListener('click', function () {
+          if (reviewedIds.has(item.id)) reviewedIds.delete(item.id);
+          else reviewedIds.add(item.id);
+          try { localStorage.setItem(key, JSON.stringify(Array.from(reviewedIds))); } catch (_) {}
+          updateChecklistAction();
+          updateChecklistProgress();
+        });
+        updateChecklistAction();
+        heading.appendChild(number);
+        var title;
+        if (typeof item.route === 'string' && /^\/(?![\\/])[^\s\\]*$/.test(item.route) && !/%(?![\da-f]{2})/i.test(item.route) && state.proxyOrigin && deps.navigateChecklistRoute) {
+          try {
+            var route = new URL(item.route, state.proxyOrigin);
+            if (route.origin === state.proxyOrigin) {
+              var link = document.createElement('a');
+              link.href = route.href;
+              link.dataset.checklistLink = '';
+              checklistPages.set(item.id, route.href);
+              link.textContent = item.title;
+              link.setAttribute('aria-current', 'false');
+              link.addEventListener('click', function (event) {
+                event.preventDefault();
+                deps.navigateChecklistRoute(route.href);
+              });
+              title = link;
+            }
+          } catch (_) {}
+        }
+        if (!title) {
+          title = document.createElement('span');
+          title.textContent = item.title;
+        }
+        heading.appendChild(title);
+        content.appendChild(heading);
+        if (item.note) {
+          var note = document.createElement('div');
+          note.className = 'hunkyard-live-checklist-note';
+          note.textContent = item.note;
+          content.appendChild(note);
+        }
+        row.appendChild(content);
+        row.appendChild(action);
+        list.appendChild(row);
+      });
+      checklistSignature = signature;
+      updateChecklistCurrentRoute();
+    }
+
+    function updateChecklistCurrentRoute() {
+      if (!checklistEl) return;
+      var activePath = state.currentRoutePathname || state.currentRoute || '/';
+      var activeVariant = state.currentRouteVariant || '';
+      checklistEl.childNodes[1].childNodes.forEach(function (row) {
+        row.classList.remove('hunkyard-live-checklist-item--current');
+        row.childNodes[0].childNodes[0].childNodes.forEach(function (child) {
+          if (!child.dataset || !Object.prototype.hasOwnProperty.call(child.dataset, 'checklistLink')) return;
+          var route = new URL(child.href);
+          var active = route.pathname === activePath && route.search + route.hash === activeVariant;
+          row.classList.toggle('hunkyard-live-checklist-item--current', active);
+          child.setAttribute('aria-current', active ? 'location' : 'false');
+        });
+      });
+    }
+
+    function getReviewChecklistPublication() {
+      // Reconcile first so an SSE round bump is reflected even if its
+      // comment reload has not rendered the panel yet.
+      renderReviewChecklist();
+      var session = state.session || {};
+      var items = Array.isArray(session.review_checklist) ? session.review_checklist : [];
+      var revision = session.review_checklist_revision || '';
+      var reviewed = [];
+      var open = [];
+      items.forEach(function (item, index) {
+        if (checklistReviewedIds.has(item.id)) {
+          reviewed.push(item.id);
+          return;
+        }
+        var openItem = { id: item.id, title: item.title, number: index + 1 };
+        var href = checklistPages.get(item.id);
+        if (href) {
+          openItem.href = href;
+          openItem.open = function () { deps.navigateChecklistRoute(href); };
+        }
+        open.push(openItem);
+      });
+      return {
+        round: state.currentRound || session.review_round || 1,
+        revision: revision,
+        reviewed_ids: reviewed,
+        open_items: open,
+      };
     }
 
     function isAnyCardExpanded() {
@@ -821,6 +1002,7 @@
       readThread: readThread,
       applyCommentsPanelOpen: applyCommentsPanelOpen,
       updateUnresolvedBadge: updateUnresolvedBadge,
+      getReviewChecklistPublication: getReviewChecklistPublication,
       // Installers
       installFilterPillAndExpandAll: installFilterPillAndExpandAll,
       installCommentsPanelToggle: installCommentsPanelToggle,

@@ -274,6 +274,107 @@
   display: none !important;
 }
 .hunkyard-mode-live .comments-panel-file-name { cursor: default; }
+.hunkyard-mode-live .hunkyard-live-checklist {
+  flex: 0 0 auto;
+  max-height: 45vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-top: 44px;
+  padding: 0 16px 8px;
+  border-bottom: 1px solid var(--hunkyard-border);
+  /* The page colour scrolls with the list and covers the shadow at its end, so
+     a shadow shows only while items are hidden below. */
+  background:
+    linear-gradient(var(--hunkyard-bg-card), var(--hunkyard-bg-card)) bottom / 100% 24px no-repeat local,
+    linear-gradient(transparent, var(--hunkyard-border-strong)) bottom / 100% 10px no-repeat scroll;
+  color: var(--hunkyard-editor-fg);
+  font-size: 13px;
+}
+.hunkyard-live-checklist summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: 40px;
+  background: var(--hunkyard-bg-card);
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+.hunkyard-live-checklist summary::marker { content: ''; }
+.hunkyard-live-checklist summary::-webkit-details-marker { display: none; }
+.hunkyard-live-checklist ol { margin: 0; padding: 0; list-style: none; }
+.hunkyard-live-checklist-progress { margin-inline-start: auto; color: var(--hunkyard-editor-fg-muted); font-size: 12px; font-weight: 400; white-space: nowrap; }
+.hunkyard-live-checklist-chevron { display: inline-flex; flex: 0 0 auto; color: var(--hunkyard-editor-fg-muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .hunkyard-live-checklist-chevron { transition: transform 0.15s ease; }
+}
+.hunkyard-live-checklist[open] .hunkyard-live-checklist-chevron { transform: rotate(180deg); }
+.hunkyard-live-checklist-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px;
+  column-gap: 8px;
+  align-items: start;
+  padding: 7px 6px;
+}
+.hunkyard-live-checklist-item + .hunkyard-live-checklist-item { border-top: 1px solid var(--hunkyard-border); }
+.hunkyard-live-checklist-item--current { border-radius: var(--hunkyard-r-sm); background: var(--hunkyard-brand-subtle); }
+.hunkyard-live-checklist-item.hunkyard-live-checklist-item--current,
+.hunkyard-live-checklist-item--current + .hunkyard-live-checklist-item { border-top-color: transparent; }
+.hunkyard-live-checklist-action {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  min-height: 32px;
+  padding: 3px 5px;
+  border: 1px solid var(--hunkyard-green);
+  border-radius: var(--hunkyard-r-sm);
+  background: var(--hunkyard-green-subtle);
+  color: var(--hunkyard-green);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+}
+.hunkyard-live-checklist-action:hover { background: var(--hunkyard-green); color: var(--hunkyard-bg-page); }
+.hunkyard-live-checklist-action--complete {
+  border-color: var(--hunkyard-border-strong);
+  background: var(--hunkyard-editor-bg-elevated);
+  color: var(--hunkyard-editor-fg);
+}
+.hunkyard-live-checklist-action--complete:hover { background: var(--hunkyard-editor-bg-hover); color: var(--hunkyard-editor-fg); }
+.hunkyard-live-checklist-action svg { width: 16px; height: 16px; }
+.hunkyard-live-checklist-content { grid-column: 1; grid-row: 1; min-width: 0; }
+.hunkyard-live-checklist-heading { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.hunkyard-live-checklist-number {
+  flex: 0 0 16px;
+  color: var(--hunkyard-editor-fg-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.hunkyard-live-checklist-heading > a,
+.hunkyard-live-checklist-heading > span:not(.hunkyard-live-checklist-number) {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hunkyard-live-checklist-item--complete .hunkyard-live-checklist-heading > a { color: var(--hunkyard-editor-fg-muted); }
+.hunkyard-live-checklist-item .hunkyard-live-checklist-note {
+  padding-left: 24px;
+  min-width: 0;
+  color: var(--hunkyard-editor-fg-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.hunkyard-live-checklist-item a { color: var(--hunkyard-brand); }
+.hunkyard-live-checklist-item a[aria-current="location"] { font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 /* Hide the prev/next nav arrows in live mode — live pins don't have
    the same in-document navigation flow. Keep only the count toggle. */
 .hunkyard-mode-live #commentNavGroup #commentNavPrev,
@@ -582,6 +683,10 @@
   overflow-y: auto;
 }
 .hunkyard-live-composer-actions { flex-shrink: 0; }
+/* The agent's questions share the panel's bottom corner: they wait while a
+   comment is written, and the list scrolls clear of them. */
+.hunkyard-mode-live body:has(.hunkyard-live-composer-host[data-active], :is(.comment-form, .reply-form):focus-within) .decision-dock { visibility: hidden; }
+.hunkyard-mode-live body:has(.decision-dock:not([hidden])) .comments-panel-body { padding-bottom: 84px; }
 .hunkyard-live-composer .comment-form-header {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1040,6 +1145,18 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
     overflow-y: auto;
   }
   .hunkyard-mode-live .comments-panel:has(.hunkyard-live-composer-host[data-active]) { height: 60%; }
+  .hunkyard-mode-live .comments-panel:has(.hunkyard-live-checklist) > .comments-panel-body {
+    flex: 0 0 auto;
+    min-height: auto;
+    overflow: visible;
+  }
+  .hunkyard-mode-live .hunkyard-live-checklist {
+    max-height: none;
+    overflow: visible;
+  }
+  .hunkyard-live-checklist summary { position: static; min-height: 44px; }
+  .hunkyard-live-checklist-action { min-width: 44px; min-height: 44px; }
+  .hunkyard-live-checklist-action--complete { min-width: 58px; }
   .hunkyard-mode-live .main-layout { --hunkyard-live-panel-resizer-width: 0px; }
   .hunkyard-live-comments-edge:has(#commentCount[aria-expanded="false"]) { flex-basis: 44px; }
   .hunkyard-live-comments-edge #commentCount {

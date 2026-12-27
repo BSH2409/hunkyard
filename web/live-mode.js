@@ -968,6 +968,13 @@
     shared: shared,
     refreshPanel: refreshPanel,
     onPanelToggled: onCommentsPanelToggled,
+    navigateChecklistRoute: function (href) {
+      try {
+        var route = new URL(href);
+        if (route.origin !== state.proxyOrigin || !els.iframe) return;
+        loadIframe(proxyURL(route.pathname, route.search + route.hash));
+      } catch (_) {}
+    },
     isEditingTargets: function (id) { return !!targetEdit && targetEdit.pinId === id; },
     mountTargetEditor: mountTargetEditor,
   });
@@ -1236,9 +1243,17 @@
       dedup: finishInFlight,
       canSubmit: canSubmitLiveReview,
       checkConsent: function () { return shared.ensureProjectPromptTrust({}); },
+      publicationKey: function () {
+        if (state.isPreview || !panelCtl) return null;
+        return { review_checklist: panelCtl.getReviewChecklistPublication() };
+      },
       onApproved: function () { setUIState('waiting'); },
       onWaiting: function () { setUIState('waiting'); },
       onError: function (err) {
+        if (err && typeof err.message === 'string' && err.message.indexOf('review checklist changed;') === 0) {
+          showToast('Checklist changed. Reload the review and submit again.');
+          return;
+        }
         console.error('[live-mode] finish review failed:', err);
         showToast('Failed to finish review');
       },
@@ -3664,6 +3679,10 @@
     state.pendingByPath[path] = ids.length;
   }
 
+  var agentQuestions = window.hunkyard.decisions.connect(document.getElementById('decisionDock'), {
+    onAnswered: function () { state.userActedThisRound = true; },
+  });
+
   // SSE subscription + per-round-start state reset. /api/events emits
   // `live-round-start` { round: N }; file-changed and other event kinds
   // are owned by app.js's code-review handlers and ignored here.
@@ -3691,6 +3710,24 @@
         pushPinsToAgent();
       });
     },
+    // Checklist authoring happens through the owner-only CLI. Refresh only
+    // this field so an asynchronous session fetch cannot roll back round/UI
+    // state updated by a concurrent SSE event.
+    refreshChecklist: window.hunkyard.sse.coalesced(function () {
+      return shared.fetchJSON('/api/session').then(function (fresh) {
+        if (!fresh || typeof fresh !== 'object') return;
+        state.session = state.session || {};
+        state.session.review_checklist = Array.isArray(fresh.review_checklist) ? fresh.review_checklist : [];
+        state.session.review_checklist_revision = fresh.review_checklist_revision || '';
+        if (sseCtl && typeof fresh.review_round === 'number' && fresh.review_round > state.currentRound) {
+          sseCtl.applyRoundStart(fresh.review_round);
+        }
+        if (panelCtl) panelCtl.renderCommentsPanel();
+      }).catch(function (err) {
+        if (window.console && window.console.warn) window.console.warn('[live-mode] checklist refresh failed:', err);
+      });
+    }),
+    loadQuestions: agentQuestions.load,
     // Reload the proxied target page on round transition so reviewers see
     // the agent's freshly-rendered UI. Same-origin between agent and
     // proxied page is guaranteed by proxy.go, so contentWindow.location

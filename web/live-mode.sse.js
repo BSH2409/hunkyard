@@ -4,6 +4,8 @@
 //   - `live-round-start`: resets per-round state (resolution cache,
 //     _roundResolved flags), updates the round counter, schedules lazy
 //     resolution for the current pathname, announces via aria-live.
+//   - `review-checklist-changed`, `decisions-changed`: reload the agent's
+//     checklist and questions, as every (re)connection does.
 //   - `comments-changed`: re-fetches comments and re-renders the panel so
 //     CLI-driven mutations (`hunkyard comment --reply-to`, etc.) appear live
 //     without a manual refresh.
@@ -31,6 +33,8 @@
   //   announceLive                — (msg) => void
   //   setUIState                  — (s) => void  (for state transition on round start)
   //   reloadComments              — () => Promise<void>  (handler for comments-changed)
+  //   refreshChecklist            — () => Promise<void>
+  //   loadQuestions               — () => Promise<void>
   //   reloadIframe                — () => void  (re-set iframe.src on round transition)
   function create(deps) {
     deps = deps || {};
@@ -40,6 +44,8 @@
     var announceLive = deps.announceLive || function () {};
     var setUIState = deps.setUIState || function () {};
     var reloadComments = deps.reloadComments || function () { return Promise.resolve(); };
+    var refreshChecklist = deps.refreshChecklist || function () { return Promise.resolve(); };
+    var loadQuestions = deps.loadQuestions || function () { return Promise.resolve(); };
     var reloadIframe = deps.reloadIframe || function () {};
 
     // Dedup guard — if a burst of comments-changed events arrives while a
@@ -128,6 +134,8 @@
           // list so we don't have to mirror reconciliation rules client-side.
           applyCommentsChanged();
         },
+        'review-checklist-changed': refreshChecklist,
+        'decisions-changed': loadQuestions,
         'server-shutdown': function () {
           conn.close();
           if (deps.onReviewUnavailable) deps.onReviewUnavailable();
@@ -142,6 +150,8 @@
           var shared = window.hunkyard && window.hunkyard.shared;
           if (shared && typeof shared.showPaused === 'function') shared.showPaused(info);
         },
+      }, {
+        onOpen: function () { return Promise.all([refreshChecklist(), loadQuestions()]); },
       });
       return conn;
     }

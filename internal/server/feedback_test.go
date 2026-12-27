@@ -1,15 +1,18 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/BSH2409/hunkyard/internal/feedback"
+	sesspkg "github.com/BSH2409/hunkyard/internal/session"
 )
 
 func TestPublishRejectsAStaleDisplayedFile(t *testing.T) {
@@ -126,6 +129,103 @@ func TestPublishSurvivesAbsentWaiter(t *testing.T) {
 	s.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/feedback/await?timeout=1ms", nil))
 	if rec.Code != 403 {
 		t.Fatal("other consumer read queue")
+	}
+}
+
+func TestPublishIncludesCanonicalChecklistStatuses(t *testing.T) {
+	s, sess, _ := askServer(t)
+	s.reviewPath = t.TempDir()
+	sess.ReviewType = "live"
+	sess.ReviewRound = 3
+	items := []sesspkg.ReviewChecklistItem{
+		{ID: "first", Title: "First screen", Note: "Check the form", Route: "/first"},
+		{ID: "second", Title: "Confirmation", Route: "/done"},
+	}
+	if err := sess.ReplaceReviewChecklist(items); err != nil {
+		t.Fatal(err)
+	}
+	info := sess.GetSessionInfo()
+	publish := func(requestID string, checklist any) (int, feedback.Batch, string) {
+		body := map[string]any{"request_id": requestID, "disposition": "comment"}
+		if checklist != nil {
+			body["review_checklist"] = checklist
+		}
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := httptest.NewRecorder()
+		s.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/finish", bytes.NewReader(encoded)))
+		var response struct {
+			Batch feedback.Batch `json:"batch"`
+		}
+		if rec.Code == http.StatusOK {
+			if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return rec.Code, response.Batch, rec.Body.String()
+	}
+	publication := map[string]any{"round": 3, "revision": info.ReviewChecklistRevision, "reviewed_ids": []string{"first"}}
+	status, batch, body := publish("checklist-partial", publication)
+	if status != http.StatusOK {
+		t.Fatalf("partial checklist publish: %d %s", status, body)
+	}
+	want := []feedback.ReviewChecklistResult{
+		{ID: "first", Title: "First screen", Note: "Check the form", Route: "/first", Reviewed: true},
+		{ID: "second", Title: "Confirmation", Route: "/done", Reviewed: false},
+	}
+	if !reflect.DeepEqual(batch.ReviewChecklist, want) || batch.Round != 3 {
+		t.Fatalf("published checklist = %+v in round %d, want %+v in round 3", batch.ReviewChecklist, batch.Round, want)
+	}
+
+	// With no comments and no checked items, the complete checklist still
+	// appears in the feedback batch.
+	info = sess.GetSessionInfo()
+	publication = map[string]any{"round": 3, "revision": info.ReviewChecklistRevision, "reviewed_ids": []string{}}
+	status, batch, body = publish("checklist-all-open", publication)
+	if status != http.StatusOK {
+		t.Fatalf("all-open checklist publish: %d %s", status, body)
+	}
+	if len(batch.Comments) != 0 || len(batch.ReviewChecklist) != 2 || batch.ReviewChecklist[0].Reviewed || batch.ReviewChecklist[1].Reviewed {
+		t.Fatalf("all-open checklist batch = comments:%d checklist:%+v", len(batch.Comments), batch.ReviewChecklist)
+	}
+
+	want[0].Reviewed = false
+	status, batch, body = publish("legacy-checklist-omitted", nil)
+	if status != http.StatusOK || !reflect.DeepEqual(batch.ReviewChecklist, want) {
+		t.Fatalf("legacy omitted checklist: %d %+v %s", status, batch.ReviewChecklist, body)
+	}
+}
+
+func TestPublishRejectsStaleOrInvalidChecklistProgress(t *testing.T) {
+	s, sess, _ := askServer(t)
+	s.reviewPath = t.TempDir()
+	sess.ReviewType = "live"
+	if err := sess.ReplaceReviewChecklist([]sesspkg.ReviewChecklistItem{
+		{ID: "first", Title: "First", Route: "/first"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	info := sess.GetSessionInfo()
+	for _, tc := range []struct {
+		name string
+		data map[string]any
+		want int
+	}{
+		{"stale round", map[string]any{"round": 0, "revision": info.ReviewChecklistRevision, "reviewed_ids": []string{}}, http.StatusConflict},
+		{"stale revision", map[string]any{"round": 1, "revision": "old", "reviewed_ids": []string{}}, http.StatusConflict},
+		{"unknown id", map[string]any{"round": 1, "revision": info.ReviewChecklistRevision, "reviewed_ids": []string{"unknown"}}, http.StatusBadRequest},
+		{"duplicate id", map[string]any{"round": 1, "revision": info.ReviewChecklistRevision, "reviewed_ids": []string{"first", "first"}}, http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body, _ := json.Marshal(map[string]any{"request_id": tc.name, "disposition": "comment", "review_checklist": tc.data})
+			rec := httptest.NewRecorder()
+			s.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/finish", bytes.NewReader(body)))
+			if rec.Code != tc.want {
+				t.Fatalf("publish = %d %s, want %d", rec.Code, rec.Body, tc.want)
+			}
+		})
 	}
 }
 

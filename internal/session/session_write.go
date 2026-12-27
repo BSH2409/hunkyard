@@ -3,11 +3,13 @@ package session
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/BSH2409/hunkyard/internal/feedback"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"time"
+
+	"github.com/BSH2409/hunkyard/internal/feedback"
 )
 
 // writeDebounce is how long scheduleWrite waits before writing; a variable
@@ -74,6 +76,7 @@ type writeFilesSnapshot struct {
 	origin                  string
 	toolMarks               map[string]ToolMarks
 	decisions               []feedback.DecisionRequest
+	reviewChecklist         []ReviewChecklistItem
 	pendingRemoteDeletes    []RemoteRef
 	lastLoadedRemoteDeletes map[RemoteRef]struct{}
 	deletedCommentIDs       map[string]map[string]struct{}
@@ -137,9 +140,13 @@ func (s *Session) clearReviewData(lastMtime time.Time) bool {
 	if len(s.decisions) > 0 {
 		cleared = append(cleared, "decisions-changed")
 	}
+	if len(s.reviewChecklist) > 0 {
+		cleared = append(cleared, "review-checklist-changed")
+	}
 	s.reviewComments = nil
 	s.toolMarks = nil
 	s.decisions = nil
+	s.reviewChecklist = nil
 	s.deletedCommentIDs = nil
 	s.pendingRemoteDeletes = nil
 	s.lastLoadedPendingDeletes = nil
@@ -224,6 +231,7 @@ func applyDeletedCommentIDs(cj *HunkyardJSON, deletedByPath map[string]map[strin
 func (cj *HunkyardJSON) takeDaemonState(snap writeFilesSnapshot) {
 	cj.ToolMarks = snap.toolMarks
 	cj.Decisions = snap.decisions
+	cj.ReviewChecklist = snap.reviewChecklist
 	cj.PendingRemoteDeletes = reconcilePendingRemoteDeletes(
 		snap.pendingRemoteDeletes, cj.PendingRemoteDeletes, snap.lastLoadedRemoteDeletes,
 	)
@@ -291,7 +299,7 @@ func mergeFileSnapshotIntoHunkyardJSON(cj *HunkyardJSON, fs writeFileSnapshot) {
 }
 
 func hunkyardJSONIsEmpty(cj HunkyardJSON) bool {
-	return cj.ReviewType == "" && len(cj.Files) == 0 && len(cj.ReviewComments) == 0 &&
+	return cj.ReviewType == "" && len(cj.Files) == 0 && len(cj.ReviewComments) == 0 && len(cj.ReviewChecklist) == 0 &&
 		len(cj.PendingRemoteDeletes) == 0 && len(cj.ToolMarks) == 0 && len(cj.Decisions) == 0
 }
 
@@ -470,6 +478,7 @@ func (s *Session) snapshotForWrite(hunkyardPath string) writeFilesSnapshot {
 		origin:                  s.Origin,
 		toolMarks:               cloneToolMarks(s.toolMarks),
 		decisions:               cloneDecisions(s.decisions),
+		reviewChecklist:         slices.Clone(s.reviewChecklist),
 		pendingRemoteDeletes:    pendDeletes,
 		lastLoadedRemoteDeletes: lastLoaded,
 		deletedCommentIDs:       deletedByPath,
@@ -594,7 +603,7 @@ func (s *Session) mergeExternalHunkyardJSON() bool {
 	changed = s.adoptExternalPinRoutes(&cj) || changed
 
 	changed = adoptComments(&s.reviewComments, cj.ReviewComments) || changed
-	replaced := s.adoptMarksAndDecisions(&cj)
+	replaced := s.adoptAgentState(&cj)
 	s.mu.Unlock()
 	for _, event := range replaced {
 		s.notify(SSEEvent{Type: event})
@@ -609,11 +618,11 @@ func (s *Session) mergeExternalHunkyardJSON() bool {
 	return changed
 }
 
-// adoptMarksAndDecisions takes over the stored tool marks and questions and
+// adoptAgentState takes over the stored tool marks, questions and checklist and
 // returns the events for what changed. Only the daemon adds any, so they
 // differ once the review was deleted and started again between two looks at
 // the file. Must be called with s.mu held and no write pending.
-func (s *Session) adoptMarksAndDecisions(cj *HunkyardJSON) []string {
+func (s *Session) adoptAgentState(cj *HunkyardJSON) []string {
 	var changed []string
 	if len(s.toolMarks) > 0 && len(cj.ToolMarks) == 0 {
 		s.toolMarks = nil
@@ -622,6 +631,10 @@ func (s *Session) adoptMarksAndDecisions(cj *HunkyardJSON) []string {
 	if len(s.decisions) > 0 && len(cj.Decisions) == 0 {
 		s.decisions = nil
 		changed = append(changed, "decisions-changed")
+	}
+	if len(s.reviewChecklist) > 0 && len(cj.ReviewChecklist) == 0 {
+		s.reviewChecklist = nil
+		changed = append(changed, "review-checklist-changed")
 	}
 	return changed
 }
