@@ -10,9 +10,7 @@ async function appendMarker(request: Parameters<typeof sessionCwd>[0]) {
   const original = fs.readFileSync(file, 'utf8');
   const hashBefore = (await (await request.get('/api/file?path=server.go')).json()).file_hash;
   fs.writeFileSync(file, original + MARKER + '\n');
-  // The agent's edit lands as a new round, as it would after review feedback.
   await expect(await signalRoundComplete(request)).toBeOK();
-  // Wait for the new content and its hash, which the viewed state compares.
   await expect.poll(async () => {
     const file = await (await request.get('/api/file?path=server.go')).json();
     return file.content.includes(MARKER) && file.file_hash !== hashBefore;

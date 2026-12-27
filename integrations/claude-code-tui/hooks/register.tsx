@@ -43,18 +43,14 @@ const docsA = atom({ plugin: 'hunkyard-tui', key: 'docs' } as const, {
   file: emptyDoc('file', 'File', 'Open a file with /hunkyard-tui file <path>.'),
 })
 
-// Values a reload recomputes; the review itself lives in $.state.
 let hunkyardBin = 'hunkyard'
 let reviewFile: string | null = null
 let hasHunkyard = true
 let diffTimer: Timer | null = null
-// Chat comments live in a hunkyard plan when the hunkyard CLI has `plan --no-wait`.
 let hasChatPlans: boolean | null = null
 let chatSlug: string | null = null
 let chatPlanFile: string | null = null
 let savedChat = ''
-
-// ── Loading documents ─────────────────────────────────────────────────
 
 async function setDoc($: $, source: Source, doc: Doc) {
   await update($, docsA, docs => ({ ...docs, [source]: doc }))
@@ -65,7 +61,6 @@ async function refreshChat($: $) {
   const { doc, index } = chatDoc(messages)
   await setDoc($, 'chat', doc)
   await update($, chatIndexA, () => index)
-  // Once the chat has comments in hunkyard, each turn is a new plan version.
   if (savedChat !== '') {
     await saveChatPlan($)
   }
@@ -129,8 +124,6 @@ async function refreshSource($: $, source: Source) {
   }
 }
 
-// ── hunkyard's review file ────────────────────────────────────────────────
-
 async function hunkyard($: $, argv: string[], stdin?: string) {
   const run = await $.process.run([hunkyardBin, ...argv], { timeoutMs: 15000, ...(stdin ? { stdin } : {}) })
   if (run.exitCode !== 0) {
@@ -156,8 +149,6 @@ async function refreshHunkyard($: $) {
   }
 }
 
-// ── The conversation as a hunkyard plan ─────────────────────────────────────
-
 async function chatPlanReady($: $): Promise<boolean> {
   if (!hasHunkyard) {
     return false
@@ -174,7 +165,6 @@ async function chatPlanReady($: $): Promise<boolean> {
   return hasChatPlans
 }
 
-/** Saves the conversation as the plan's next version (hunkyard adds none when unchanged). */
 async function saveChatPlan($: $) {
   if (!(await chatPlanReady($)) || !chatSlug) {
     return
@@ -195,19 +185,15 @@ async function readChatPlanThreads($: $): Promise<Thread[]> {
   if (json === '') {
     return []
   }
-  // A plan from earlier in this session: keep saving it each turn.
   if (savedChat === '') {
     savedChat = 'saved'
   }
   return chatThreadsFromPlan(hunkyardThreadsOf(json), (await read($, docsA)).chat.rows)
 }
 
-/** `hunkyard comment` arguments that point at the chat plan for a chat thread. */
 function planArgs(thread: Pick<Thread, 'kind'>): string[] {
   return thread.kind === 'chat' && chatSlug ? ['--plan', chatSlug] : []
 }
-
-// ── Review state ──────────────────────────────────────────────────────
 
 async function allThreads($: $) {
   return [...(await read($, threadsA)), ...(await read($, hunkyardThreadsA))]
@@ -260,9 +246,7 @@ async function addReply($: $, thread: Thread, body: string, who: 'you' | 'claude
   )
 }
 
-// ── Pane actions, mostly asked for by the Client ──────────────────────
-
-/** The pane's settings, filled in from the defaults (an older build stored fewer fields). */
+/** Filled in from the defaults (an older build stored fewer fields). */
 async function readUi($: $): Promise<UiState> {
   return { ...EMPTY_UI, ...(await read($, uiA)) }
 }
@@ -308,7 +292,6 @@ async function addComment($: $, start: number, end: number, body: string, cols?:
   const isChat = picked.path.startsWith('chat:')
   const doc = (await read($, docsA))[ui.source]
   if (isChat && (await chatPlanReady($)) && chatSlug) {
-    // Chat comments go to the plan: its line numbers are row indices plus one.
     await saveChatPlan($)
     const lo = Math.min(start, end)
     const hi = Math.max(start, end)
@@ -328,7 +311,6 @@ async function addComment($: $, start: number, end: number, body: string, cols?:
   }
   if (!isChat && hasHunkyard) {
     const line = picked.start === picked.end ? picked.start : `${picked.start}-${picked.end}`
-    // An exact selection carries hunkyard's quote fields, as a web UI selection does.
     const lines = doc.rows
       .filter(row => row.path === picked.path && row.line !== undefined && row.line >= picked.start && row.line <= picked.end && row.sign !== '-')
       .map(row => row.text)
@@ -482,8 +464,6 @@ export const register: Register = (on, options) => {
   reviewFile = null
   hasHunkyard = true
 
-  // ── Session ───────────────────────────────────────────────────────────
-
   on('session.start', async ($, e, next) => {
     const started = await next(e)
 
@@ -573,8 +553,6 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  // ── Tools Claude calls ────────────────────────────────────────────────
-
   on('tool.call', { tool: 'mcp__hunkyard-tui__reply' }, async ($, e) => {
     const input = e as unknown as { id?: string; body?: string }
     const thread = input.id ? await findThread($, input.id) : undefined
@@ -644,8 +622,6 @@ export const register: Register = (on, options) => {
     return { result: text }
   })
 
-  // ── Keeping documents fresh ───────────────────────────────────────────
-
   on('tool.call', { tool: ['Edit', 'Write', 'NotebookEdit'] }, async ($, e, next) => {
     const ran = await next(e)
     if ((await read($, isOpenA)) && (await readUi($)).source === 'diff') {
@@ -668,8 +644,6 @@ export const register: Register = (on, options) => {
     return done
   })
 
-  // ── The Client's messages, and the wheel over the pane ────────────────
-
   on('ui.message', { requestId: PANE }, async ($, e) => {
     await onClientMessage($, e.data)
     return {}
@@ -683,8 +657,6 @@ export const register: Register = (on, options) => {
     await setUi($, now => ({ ...now, wheel: now.wheel + 1, wheelBy: by }))
     return {}
   })
-
-  // ── The pane: one Client that owns keys, mouse and drawing ────────────
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     if (e.surface === 'mobile' || e.surface === 'vscode') {
@@ -724,8 +696,6 @@ export const register: Register = (on, options) => {
     )
   })
 
-  // ── The band above the prompt while the pane is closed ────────────────
-
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey || (await read($, isOpenA))) {
       return next(e)
@@ -749,8 +719,6 @@ export const register: Register = (on, options) => {
       </Box>
     )
   })
-
-  // ── A note under replies that have comments ───────────────────────────
 
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
     const text = e.props.text.trim()

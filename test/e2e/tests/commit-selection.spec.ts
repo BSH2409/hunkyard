@@ -6,7 +6,6 @@ async function openCommitPicker(page: Page) {
   await expect(page.locator('#commitDropdown')).toHaveClass(/open/);
 }
 
-// Click a picker row (optionally with Alt) and wait for the session refetch.
 async function pick(page: Page, row: ReturnType<Page['locator']>, alt = false) {
   const response = page.waitForResponse(r => r.url().includes('/api/session') && r.status() === 200);
   await row.click(alt ? { modifiers: ['Alt'] } : undefined);
@@ -52,7 +51,6 @@ test.describe('Commit Selection', () => {
     const commits = realCommitItems(page);
     await expect(commits).toHaveCount(2);
 
-    // Clicking a commit sets the from pin and filters files; the dropdown stays open.
     await pick(page, commits.first());
     await expect(page.locator('#commitDropdown')).toHaveClass(/open/);
     await expect(label(page)).toContainText('only');
@@ -61,23 +59,17 @@ test.describe('Commit Selection', () => {
     await expect(since).toBeDisabled();
     await expect(since).toHaveAccessibleDescription('Since last review needs All commits.');
     await expect(page.getByRole('button', { name: 'Full diff' })).toHaveAttribute('aria-pressed', 'true');
-    // Auth commit touches six files (skill.md included, branch fixture);
-    // handler.js (other commit) and the uncommitted files drop out.
     await expect(page.locator('.tree-file')).toHaveCount(6);
     await expect(page.locator('.tree-file[data-tree-path="skill.md"]')).toHaveCount(1);
     await expect(page.locator('.tree-file[data-tree-path="handler.js"]')).toHaveCount(0);
-    // The diff pane re-renders with the filtered list
     await expect(fileHeader(page, 'deleted.txt')).toBeVisible();
     await expect(fileHeader(page, 'config.yaml')).toHaveCount(0);
 
-    // "All commits" restores the full view.
     await pick(page, allItem(page));
     await expect(label(page)).toHaveText('All commits');
     await expect(since).toBeEnabled();
     await expect(since).toHaveAttribute('aria-pressed', 'false');
 
-    // List is newest-first: older commit as from, Alt+click the newer as
-    // through — a range request, and the dropdown stays open across both.
     await pick(page, commits.nth(1));
     const rangeRequest = page.waitForRequest(
       r => r.url().includes('/api/session') && /[?&]commit=[^&]*\.\.[^&]*/.test(r.url())
@@ -89,12 +81,10 @@ test.describe('Commit Selection', () => {
     await expect(commits.nth(1)).toHaveClass(/is-from/);
     await expect(commits.nth(0)).toHaveClass(/is-through/);
 
-    // Alt+click the through pin again clears it.
     await pick(page, commits.nth(0), true);
     await expect(label(page)).toContainText('only');
     await expect(page.locator('#commitDropdownList .commit-picker-item.is-through')).toHaveCount(0);
 
-    // "All commits" clears both pins.
     await pick(page, commits.nth(0), true);
     await expect(label(page)).toContainText('→');
     await pick(page, allItem(page));
@@ -146,10 +136,7 @@ test.describe('Commit Selection', () => {
     await expect(page.locator('#commitDropdown')).toBeHidden();
   });
 
-  // Regression: switching commit scope hid out-of-scope unresolved comments
-  // from the finish button label — it showed "Approve" while hidden_unresolved > 0.
   test('finish button says Finish Review while an unresolved comment is outside the selected commit', async ({ page, request }) => {
-    // config.yaml is untracked — visible on "All commits" but not when a single commit is selected.
     await addComment(request, 'config.yaml', 1, 'Fix config');
 
     await loadPage(page);

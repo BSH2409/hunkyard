@@ -13,7 +13,7 @@ import { loadPage, clearAllComments, expectSettledAt, fileHeader, fileItem, revi
 // deep-navigation and bounded-work checks. To exercise the paint assertions
 // for real:  cd test/e2e && bash run.sh --project=huge --headed
 
-const CHROME_BREAK_Y = 4_194_304; // 2^22
+const CHROME_BREAK_Y = 4_194_304;
 
 test.beforeEach(async ({ request }) => {
   await clearAllComments(request);
@@ -28,9 +28,6 @@ async function reviewOrder(page: Page): Promise<string[]> {
     els.map(el => (el as HTMLElement).dataset.treePath as string));
 }
 
-// Screenshot a region and count pixels that differ from the background:
-// the given color, or the region's first pixel. Decoded in the page with a
-// canvas, so no image dependency.
 async function paintedFraction(page: Page, clip: { x: number; y: number; width: number; height: number }, background?: number[]) {
   const png = await page.screenshot({ clip });
   return page.evaluate(async ({ b64, background }) => {
@@ -71,8 +68,6 @@ async function expectPainted(page: Page) {
   expect(sidebarPaint, 'sidebar is painted').toBeGreaterThan(0.01);
 }
 
-// A point inside a Pierre item hit-tests to the item: elementFromPoint
-// retargets shadow content to its host, light-DOM children are inside it.
 async function expectItemHitTests(page: Page, path: string) {
   await expect.poll(() => fileItem(page, path).evaluate(el => {
     const r = el.getBoundingClientRect();
@@ -104,17 +99,12 @@ test('tree jump to the deepest files lands, settles, paints and hit-tests', asyn
     await expectItemHitTests(page, path);
   }
   expect((await scrollState(page)).top).toBeGreaterThan(CHROME_BREAK_Y);
-  // Free scroll afterwards: the jump does not pin the reader.
   const before = (await scrollState(page)).top;
   const box = await reviewScroller(page).boundingBox();
   await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
   await page.mouse.wheel(0, -600);
   await expect.poll(async () => (await scrollState(page)).top).toBeLessThan(before - 300);
 
-  // Jumping back near the top after the deep jumps keeps mounted work
-  // bounded: virtualized, a handful of items around the viewport, not
-  // thousands. The tree lists every file (2,500 rows); the diff surface must
-  // not add per-file DOM on top of that.
   await page.locator(`.tree-file[data-tree-path="${order[10]}"]`).click();
   await expect(fileHeader(page, order[10])).toBeInViewport();
   const mounted = await mountedItems(page);
@@ -126,7 +116,6 @@ test('tree jump to the deepest files lands, settles, paints and hit-tests', asyn
 
 test('scrolling to the bottom renders, paints, hit-tests and adds no horizontal scroll', async ({ page }) => {
   await loadPage(page);
-  // CodeView sizes the list on its first layout; scroll once it has.
   await expect.poll(async () => {
     await reviewScroller(page).evaluate(el => { el.scrollTop = el.scrollHeight; });
     return (await scrollState(page)).top;
@@ -139,7 +128,6 @@ test('scrolling to the bottom renders, paints, hit-tests and adds no horizontal 
   await expect(fileHeader(page, last)).toBeInViewport();
   await expectPainted(page);
   await expectItemHitTests(page, last);
-  // The off-canvas comments panel adds no horizontal page scroll at depth.
   expect(await page.evaluate(() => {
     const se = document.documentElement;
     return se.scrollWidth <= se.clientWidth;

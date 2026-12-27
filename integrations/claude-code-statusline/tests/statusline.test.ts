@@ -44,7 +44,6 @@ const statusLine = (text: string) =>
     props: { text, isManaged: false, isWorking: false, maxRows: 5, columns: 160 },
   }) as const
 
-/** Hunkyard's hook and the engine beneath the mod: signals holds what each session's file says. */
 function world(on: On, signals: Record<string, string>) {
   const clock = mock.clock(on, { now: 10_000 })
   let drawn: string | null = null

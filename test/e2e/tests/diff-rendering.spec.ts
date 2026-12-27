@@ -4,10 +4,6 @@ import {
   hoverLine, selectedLines, clearAllComments, showLine, setDiffStyle, waitForScrollStable,
 } from './helpers';
 
-// Git-mode files render through Pierre (see helpers.ts). server.go has
-// adjacent del/add pairs. Separators and context expansion (routes.go's
-// 37-line gap) are covered by incremental-expand.spec.ts.
-
 test.describe('Diff Rendering — Split Mode (default)', () => {
   test.beforeEach(async ({ request }) => {
     await clearAllComments(request);
@@ -19,7 +15,6 @@ test.describe('Diff Rendering — Split Mode (default)', () => {
     await expect(item.locator('pre[data-diff-type="split"]')).toBeVisible();
     await expect(item.locator('code[data-unified]')).toHaveCount(0);
 
-    // Old code on the left, new code on the right, side by side.
     const left = item.locator('code[data-deletions]');
     const right = item.locator('code[data-additions]');
     await expect(left).toBeVisible();
@@ -28,21 +23,18 @@ test.describe('Diff Rendering — Split Mode (default)', () => {
     const r = await right.boundingBox();
     expect(l!.x + l!.width).toBeLessThanOrEqual(r!.x + 1);
 
-    // server.go new line 5 (`"log"` import) is added, on the new side only.
     const added = diffLine(item, 5);
     await expect(added).toBeVisible();
     await expect(added).toHaveAttribute('data-line-type', 'change-addition');
     await expect(added).toContainText('"log"');
     await expect(item.locator('code[data-deletions] [data-line-type="change-addition"]')).toHaveCount(0);
 
-    // Old line 23 is deleted, on the old side only.
     const deleted = diffLine(item, 23, 'old');
     await showLine(page, deleted);
     await expect(deleted).toHaveAttribute('data-line-type', 'change-deletion');
     await expect(deleted).toContainText('r.URL.Path[1:]');
     await expect(item.locator('code[data-additions] [data-line-type="change-deletion"]')).toHaveCount(0);
 
-    // Old line 42 was replaced by new line 67.
     await showLine(page, diffLine(item, 67));
     await expect(diffLine(item, 42, 'old')).toContainText('fmt.Println("Server starting on :8080")');
     await expect(diffLine(item, 67)).toContainText('log.Printf("Server starting on :%s", port)');
@@ -57,8 +49,6 @@ test.describe('Diff Rendering — Split Mode (default)', () => {
       await header.locator('.file-header-chevron').click();
       await expect(header).not.toHaveClass(/\bcollapsed\b/);
     }
-    // Like GitHub, the expanded body is the removed content, all deletions;
-    // the "This file was deleted." placeholder is only for an empty file.
     const rows = item.locator('[data-content] > [data-line]');
     const removed = item.locator('[data-content] > [data-line-type="change-deletion"]');
     await expect(removed).toHaveCount(3);
@@ -95,14 +85,12 @@ test.describe('Unified Mode — Drag Indicator Across Line Types', () => {
     await clearAllComments(request);
   });
 
-  // server.go unified order around here: 40+ | 21- | 41+ | 42 | 43+
   function unifiedSelected(item: Locator): Locator {
     return item.locator('code[data-unified] [data-content] > [data-selected-line]');
   }
 
-  // Press the "+" of `from` and move (button held) to the row of `to`. Both
-  // rows are mounted first, and `to` is measured only after the list has
-  // stopped scrolling — Pierre re-mounts rows while it settles.
+  // `to` is measured only after the list has stopped scrolling — Pierre
+  // re-mounts rows while it settles.
   async function dragHeld(page: Page, item: Locator, from: Locator, to: Locator, fromLine: number, fromSide: 'new' | 'old') {
     await showLine(page, from);
     await showLine(page, to);
@@ -124,7 +112,6 @@ test.describe('Unified Mode — Drag Indicator Across Line Types', () => {
 
     await dragHeld(page, item, diffLine(item, 41), diffLineNumber(item, 21, 'old'), 41, 'new');
 
-    // The deletion line the pointer is on is part of the drag range.
     await expect(unifiedSelected(item).and(item.locator('[data-line-type="change-deletion"]'))).toHaveCount(1);
     await expect(diffLine(item, 21, 'old')).toHaveAttribute('data-selected-line', /.*/);
     await expect(diffLine(item, 41)).toHaveAttribute('data-selected-line', /.*/);
@@ -139,8 +126,6 @@ test.describe('Unified Mode — Drag Indicator Across Line Types', () => {
     const item = await goSection(page);
     await expect(item.locator('code[data-unified]')).toBeVisible();
 
-    // Drag from the deletion (old 21) down to the addition (new 43):
-    // four visual rows of mixed type.
     await dragHeld(page, item, diffLine(item, 21, 'old'), diffLineNumber(item, 43), 21, 'old');
 
     await expect(unifiedSelected(item)).toHaveCount(4);

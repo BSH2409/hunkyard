@@ -3,16 +3,10 @@ import type { Page } from '@playwright/test';
 import { loadPage, clearAllComments } from './helpers';
 import { ensureStackedFocus, rangeFixture } from './range-helpers';
 
-// Opening the stack chip paints "Loading stack…" synchronously, then swaps in
-// the .stack-popover-item entries (or the no-stack placeholder) once the
-// /api/picker prefetch fired at init resolves — it shells out to git, so under
-// CI load that round-trip can take seconds. Every test that opens the popover
-// goes through here so no assertion races the fetch.
-//
-// The wait is on the DOM leaving the Loading state, not on the picker response:
-// the click itself never fetches, so when the prefetch has already landed there
-// is no response left to wait for. Either way the popover reaches a settled
-// state — a failed picker stamps an empty stack rather than looping.
+// Every test that opens the popover goes through here so no assertion races the
+// fetch. The wait is on the DOM leaving the Loading state, not on the picker
+// response: the click itself never fetches, so when the prefetch has already
+// landed there is no response left to wait for.
 async function openStackPopover(page: Page): Promise<void> {
   await page.locator('#stackChipBtn').click();
   await expect(page.locator('#stackPopover')).toBeVisible();
@@ -21,16 +15,8 @@ async function openStackPopover(page: Page): Promise<void> {
   ).toHaveCount(0);
 }
 
-// The stack chip + popover replace the old multi-section focus-picker
-// popover. The CLI (`hunkyard --pr <N>` / `hunkyard --range A..B`) is still the
-// only entry point into range mode from working tree — the popover only
-// navigates *within* the active stack.
-
 test.beforeEach(async ({ request }) => {
   await clearAllComments(request);
-  // ensureStackedFocus stamps default_sha + is_stacked=true so the chip
-  // and layer/full-stack toggle both show. The stack itself comes from
-  // the fixture's per-commit branches (feat-a/b/c).
   await ensureStackedFocus(request);
 });
 
@@ -39,16 +25,13 @@ test('popover lists feat-c, feat-b, feat-a then the stack root: main (head->base
   await openStackPopover(page);
   const items = page.locator('#stackPopover .stack-popover-item');
   await expect(items.first()).toBeVisible();
-  // The default branch renders as the last entry, a base marker.
   const dbItem = page.locator('#stackPopover .stack-popover-default');
   await expect(dbItem).toBeVisible();
   await expect(dbItem).toContainText(/stack root:.*main/);
-  // 4 entries expected: feat-c/b/a + stack root: main.
   await expect(items).toHaveCount(4);
   const labels = await items.evaluateAll((els) =>
     els.map((el) => (el as HTMLElement).innerText.replace(/\s*\(reviewing\)\s*/i, '').replace(/\s*\(full stack\)\s*/i, '').trim())
   );
-  // Last entry is the stack root marker.
   expect(labels[labels.length - 1]).toMatch(/stack root:.*main/);
   const feats = labels.filter((s) => /feat-[abc]/.test(s));
   expect(feats.map((s) => (s.match(/feat-[abc]/) || [''])[0])).toEqual(['feat-c', 'feat-b', 'feat-a']);
@@ -56,7 +39,6 @@ test('popover lists feat-c, feat-b, feat-a then the stack root: main (head->base
 
 test('clicking a different stack entry switches focus and rebuilds file list', async ({ page, request }) => {
   await loadPage(page);
-  // Sanity: focused on B -> file list = b.txt only.
   await expect(page.locator('.tree-file', { hasText: 'b.txt' })).toBeVisible();
   await expect(page.locator('.tree-file', { hasText: 'c.txt' })).toHaveCount(0);
 
@@ -76,17 +58,10 @@ test('clicking a different stack entry switches focus and rebuilds file list', a
 });
 
 test('chip stays visible in range mode; popover shows no-stack placeholder', async ({ page, request }) => {
-  // The stack chip is always rendered in range mode — the ✕ exit must
-  // stay reachable, and the chip's label paints from focus data without
-  // waiting for /api/picker. When the picker resolves with an empty
-  // stack, the popover content transitions from "Loading…" to a
-  // "No surrounding stack" placeholder rather than hiding the chip.
-  //
   // Fetch the real payload once, before intercepting. `request` is a separate
   // APIRequestContext that page.route never sees, so this is safe — and it
   // keeps the handler from re-running the server's git shell-out (2s+ under
-  // load) on every intercepted call, which is what left the popover stuck in
-  // its Loading state.
+  // load) on every intercepted call.
   const picker = await (await request.get('/api/picker')).json();
   picker.stack = [];
   const emptyStackBody = JSON.stringify(picker);
@@ -110,7 +85,6 @@ test('focus-changed SSE re-renders the chip and popover (current marker moves)',
   await expect(current).toBeVisible();
   await expect(current).toContainText('feat-b');
 
-  // Close popover, switch focus, then re-open and re-check.
   await page.keyboard.press('Escape');
   const pickerData = await (await request.get('/api/picker')).json();
   const f = rangeFixture();

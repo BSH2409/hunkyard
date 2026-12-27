@@ -66,7 +66,6 @@ test.describe('Native rendered tables', () => {
     // Pierre's wrap mode sets word-break: break-word on its host; inherited,
     // it lets auto-layout columns shrink below a word ("Ty|pe").
     await expect(table.locator('td').first()).toHaveCSS('word-break', 'normal');
-    // Every word sits on one line: a word split across lines has two rects.
     const split = await table.evaluate(element => {
       const out: string[] = [];
       const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
@@ -136,7 +135,6 @@ test.describe('Native rendered tables', () => {
     expect(after).toEqual(before);
     await expect(decisionRow(page, 'Auth method')).toHaveClass(/selected|form-selected/);
 
-    // Table-row comment forms cancel with both the button and Escape.
     await expect(page.locator('.comment-form')).toBeVisible();
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(page.locator('.comment-form')).toHaveCount(0);
@@ -153,8 +151,6 @@ test.describe('Native rendered tables', () => {
   test('drag highlights every selected table row with one endpoint utility and no bracket', async ({ page }) => {
     const first = decisionRow(page, 'Auth method').locator('.line-comment-gutter');
     const last = decisionRow(page, 'Header format').locator('.line-comment-gutter');
-    // Center the middle row so all three rows are on screen, then wait for
-    // pointer events to resume before pressing.
     const middle = decisionRow(page, 'Key storage').locator('.line-comment-gutter');
     await middle.evaluate(el => el.scrollIntoView({ block: 'center' }));
     await waitUntilHittable(middle);
@@ -179,7 +175,6 @@ test.describe('Native rendered tables', () => {
   });
 
   test('keyboard commenting and submitted comments stay anchored to a table row', async ({ page }) => {
-    // j/k focus spans every file's rows in order; walk it to the table row.
     await clearFocus(page);
     await pressUntil(page, 'j', () => page.evaluate(text => {
       const focused = document.querySelector('[id="file-section-plan.md"] .line-block.focused');

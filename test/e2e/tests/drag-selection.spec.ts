@@ -5,8 +5,6 @@ import {
   openDocLineComment, showLine, waitForScrollStable,
 } from './helpers';
 
-// Switching to Document view scrolls: wait until the start gutter takes
-// pointer hits, then drag.
 async function dragGutters(page: Page, from: Locator, to: Locator) {
   await expect(from).toBeAttached();
   await expect(to).toBeAttached();
@@ -15,10 +13,6 @@ async function dragGutters(page: Page, from: Locator, to: Locator) {
   await dragBetween(page, from, to);
 }
 
-// ============================================================
-// Markdown Drag Selection (git mode — plan.md in document view)
-// A single gutter click's single-line header: comments.spec.ts.
-// ============================================================
 test.describe('Markdown Drag Selection — Git Mode', () => {
   test.beforeEach(async ({ request }) => {
     await clearAllComments(request);
@@ -31,8 +25,6 @@ test.describe('Markdown Drag Selection — Git Mode', () => {
     const blocks = section.locator('.line-block.kb-nav');
     const form = section.locator('.comment-form');
 
-    // Dragging across gutters opens a multi-line form, and every block from
-    // the first to the third gutter is selected — nothing past it.
     await dragGutters(page, gutters.nth(0), gutters.nth(2));
     await expect(form).toBeVisible();
     await expect(form.locator('.comment-form-header')).toContainText('Lines');
@@ -41,13 +33,11 @@ test.describe('Markdown Drag Selection — Git Mode', () => {
     await expect(blocks.nth(2)).toHaveClass(/selected/);
     await expect(blocks.nth(3)).not.toHaveClass(/selected/);
 
-    // Cancel clears the selection; keyboard focus stays.
     await form.locator('button', { hasText: 'Cancel' }).click();
     await expect(form).toBeHidden();
     await expect(section.locator('.line-block.selected')).toHaveCount(0);
     await expect(section.locator('.line-block.focused')).toHaveCount(1);
 
-    // Single-line click then submit.
     const textarea = await openDocLineComment(page, section, 0);
     await textarea.fill('Single line comment');
     await form.locator('.btn-primary').click();
@@ -55,7 +45,6 @@ test.describe('Markdown Drag Selection — Git Mode', () => {
     await expect(section.locator('.line-block.selected')).toHaveCount(0);
     await expect(section.locator('.line-block.focused')).toHaveCount(1);
 
-    // Drag-select then submit.
     await dragGutters(page, gutters.nth(0), gutters.nth(2));
     await expect(form).toBeVisible();
     await form.locator('textarea').fill('Test comment');
@@ -65,13 +54,6 @@ test.describe('Markdown Drag Selection — Git Mode', () => {
     await expect(section.locator('.line-block.focused')).toHaveCount(1);
   });
 });
-
-// ============================================================
-// Diff Drag Selection (git mode — code files through Pierre)
-//
-// Dragging the gutter "+" opens a Hunkyard form for exactly that range, and the
-// range stays tinted (form-selected, --hunkyard-brand-subtle) while it is open.
-// ============================================================
 
 async function submitForm(page: Page, form: Locator, body: string) {
   await form.locator('textarea').fill(body);
@@ -93,8 +75,6 @@ test.describe('Diff Drag Selection — Split Mode', () => {
     await loadPage(page);
   });
 
-  // server.go new lines 23-34 are one run of additions (authMiddleware).
-  // A single click on the "+" (single-line header): comments.spec.ts.
   test('dragging the gutter + across addition lines selects exactly them and comments on the range', async ({ page }) => {
     const item = await goSection(page);
     const form = await dragLineRange(page, item, 23, 25);
@@ -102,7 +82,6 @@ test.describe('Diff Drag Selection — Split Mode', () => {
     await expect.poll(() => selectedRows(item)).toEqual([
       '23:change-addition', '24:change-addition', '25:change-addition',
     ]);
-    // The old side of those rows is not part of the range.
     expect(await selectedRows(item, 'code[data-deletions]')).toEqual([]);
 
     await submitForm(page, form, 'split drag range');
@@ -128,8 +107,6 @@ test.describe('Diff Drag Selection — Unified Mode', () => {
     await form.locator('button', { hasText: 'Cancel' }).click();
     await expect(page.locator('#filesContainer .comment-form')).toHaveCount(0);
 
-    // No type restriction: server.go new 35 is context (`func main() {`),
-    // 36-40 are additions.
     await showLine(page, diffLine(item, 37));
     await expect(diffLine(item, 35)).toHaveAttribute('data-line-type', 'context');
     const mixed = await dragLineRange(page, item, 35, 37);
@@ -141,11 +118,6 @@ test.describe('Diff Drag Selection — Unified Mode', () => {
   });
 
   test('unified drag from deletion spans across context lines after release', async ({ page }) => {
-    // Regression: a drag from one deletion to a later deletion keeps the whole
-    // span selected after mouseup (context between included), and the form
-    // is an old-side comment over the old-line range.
-    // server.go: old 21 and old 23 are deletions; old 22 / new 42 is context
-    // between them.
     const item = await goSection(page);
     // Pierre virtualizes rows within a file and re-mounts them while the list
     // settles: bring both ends of the span on screen (a raw scrollIntoView on

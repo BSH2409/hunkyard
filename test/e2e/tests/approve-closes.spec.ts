@@ -5,8 +5,7 @@ import { once } from 'node:events';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-// A standalone daemon (the shared fixtures must keep running) with a 2-second
-// approval grace (test mode only): approving with no agent attached ends it.
+// A standalone daemon (the shared fixtures must keep running).
 let root: string, home: string, repo: string, env: NodeJS.ProcessEnv, daemon: ChildProcess;
 const binary = process.env.HUNKYARD_BIN || path.resolve(__dirname, '../../../hunkyard');
 
@@ -65,15 +64,12 @@ test('approving with no agent attached ends the daemon and tells the open tab', 
   await dialog.getByRole('button', { name: 'Submit review', exact: true }).click();
   expect((await (await posted).json()).batch.disposition).toBe('approve');
 
-  // No agent acknowledges the approval: the grace ends the daemon.
   await exited;
   await expect.poll(async () => page.request.get(url + '/api/health').then(() => 'up', () => 'down')).toBe('down');
-  // The tab saw server-shutdown; a closed review is not a paused one.
   await expect(page.locator('#finishBtn')).toHaveText('Session complete');
   await expect(page.locator('#pausedOverlay')).toBeHidden();
   const key = path.basename(entry!.review_path);
   expect(existsSync(path.join(home, '.hunkyard', 'sessions', `${key}.json`))).toBe(false);
   expect(existsSync(path.join(entry!.review_path, 'paused.json'))).toBe(false);
-  // The approval stays queued for the agent.
   expect(existsSync(path.join(entry!.review_path, 'feedback', 'state.json'))).toBe(true);
 });

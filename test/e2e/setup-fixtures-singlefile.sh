@@ -6,7 +6,6 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 HUNKYARD_SRC="$(cd "$SCRIPT_DIR/../.." && pwd)"
 # shellcheck source=lib.sh
 source "$SCRIPT_DIR/lib.sh"
-# Resolve symlinks / convert MSYS-style paths to native Windows paths.
 DIR=$(e2e_native_tempdir)
 BIN_DIR=$(e2e_native_tempdir)
 e2e_cleanup_install
@@ -14,11 +13,10 @@ e2e_cleanup_add "$DIR" "$BIN_DIR"
 
 cd "$DIR"
 
-# === No git init: this fixture is also the no-VCS fixture ===
 # Single-file reviews outside any repository cover both the single-file layout
-# (TOC, filename in the header, no file tree) and hunkyard's VCS-absent files-mode
-# path (no branch, review root = the file's directory). Files mode inside git
-# is covered by setup-fixtures-filemode.sh.
+# (TOC, filename in the header, no file tree) and hunkyard's VCS-absent
+# files-mode path (no branch, review root = the file's directory). Files mode
+# inside git is covered by setup-fixtures-filemode.sh.
 
 cat > plan.md << 'MDFILE'
 # Authentication Plan
@@ -77,14 +75,11 @@ func authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 - **Week 3**: Dashboard UI for key management
 MDFILE
 
-# Build hunkyard binary outside the fixture dir (skip if HUNKYARD_BIN is set)
 if [ -z "${HUNKYARD_BIN:-}" ]; then
   HUNKYARD_BIN="$BIN_DIR/$(e2e_bin_name)"
   (cd "$HUNKYARD_SRC" && go build -o "$HUNKYARD_BIN" ./cmd/hunkyard)
 fi
 
-# Isolate from user's ~/.hunkyard.config.json (and USERPROFILE on Windows).
 e2e_export_fake_home "$DIR"
 
-# Run hunkyard in single-file mode, outside any git repository
 e2e_serve "$HUNKYARD_BIN" _serve --no-open --port "$PORT" plan.md

@@ -4,20 +4,10 @@ import {
   clickWhenHittable, waitHighlighted,
 } from './helpers';
 
-// ============================================================
-// Word-Level Diff Highlighting (Pierre lineDiffType 'word-alt')
-//
-// server.go pairs, among others:
-//   old 42  fmt.Println("Server starting on :8080")
-//   new 67  log.Printf("Server starting on :%s", port)
-// Changed words are wrapped in [data-diff-span] inside the changed line.
-// ============================================================
-
 const WORD = '[data-diff-span]';
 
-// Expand routes.go's first hidden gap (new 15..51) by 20 lines. Pierre
-// re-renders the item, separators included, once the worker has highlighted
-// it, and a click that lands during that swap is lost. Wait for the
+// Pierre re-renders the item, separators included, once the worker has
+// highlighted it, and a click that lands during that swap is lost. Wait for the
 // highlighted render (line 14 sits just above the gap), then click once.
 async function expandRoutesGap(page: Page, item: Locator) {
   await expect(item.locator('[data-separator] [data-unmodified-lines]').filter({ visible: true }).first())
@@ -45,11 +35,9 @@ test.describe('Word Diff — Split Mode', () => {
     await expect(del.locator(WORD).first()).toBeVisible();
     await expect(add.locator(WORD).first()).toBeVisible();
 
-    // The expected changed tokens.
     await expect.poll(() => del.locator(WORD).allTextContents()).toEqual(['fmt.Println', '8080"']);
     await expect.poll(() => add.locator(WORD).allTextContents()).toEqual(['log.Printf', '%s", port']);
 
-    // Only the changed tokens, never the shared middle of the line.
     for (const line of [del, add]) {
       const highlighted = (await line.locator(WORD).allTextContents()).join('');
       const full = (await line.textContent()) || '';
@@ -58,7 +46,6 @@ test.describe('Word Diff — Split Mode', () => {
       expect(highlighted).not.toContain('Server starting on');
     }
 
-    // The highlight has its own visible background.
     const span = add.locator(WORD).first();
     await expect.poll(async () => {
       const spanBg = await span.evaluate(el => getComputedStyle(el).backgroundColor);
@@ -66,7 +53,6 @@ test.describe('Word Diff — Split Mode', () => {
       return spanBg !== 'rgba(0, 0, 0, 0)' && spanBg !== 'transparent' && spanBg !== lineBg;
     }).toBe(true);
 
-    // No highlighted span may start or end in the middle of an identifier.
     const splits = await item.locator(`[data-content] > [data-line-type^="change"]`).evaluateAll((lines, sel) => {
       const bad: string[] = [];
       const word = /[A-Za-z0-9_]/;
@@ -95,7 +81,6 @@ test.describe('Word Diff — Split Mode', () => {
     }, WORD);
     expect(splits).toEqual([]);
 
-    // Rendering word diffs raised no page errors.
     expect(errors).toHaveLength(0);
   });
 
@@ -103,15 +88,12 @@ test.describe('Word Diff — Split Mode', () => {
     await loadPage(page);
     const item = await goSection(page);
 
-    // Context lines carry none, while changed lines in the same render do.
     const context = item.locator('[data-content] > [data-line-type^="context"]');
     await expect(context.first()).toBeVisible();
     await expect(diffLine(item, 4)).toHaveAttribute('data-line-type', /^context/);
     await expect(context.locator(WORD)).toHaveCount(0);
-    // The list is virtualized: scroll until a changed pair with spans mounts.
     await showLine(page, item.locator(`[data-content] > [data-line-type^="change"] ${WORD}`));
 
-    // server.go adds authMiddleware (new 23..34) with no deleted counterpart.
     const first = diffLine(item, 23);
     await showLine(page, diffLine(item, 34));
     await expect(first).toHaveAttribute('data-line-type', 'change-addition');
@@ -120,14 +102,12 @@ test.describe('Word Diff — Split Mode', () => {
       await expect(diffLine(item, n).locator(WORD)).toHaveCount(0);
     }
 
-    // handler.js is a brand new file: every line is an unpaired addition.
     const js = await jsSection(page);
     const added = js.locator('code[data-additions] [data-content] > [data-line-type="change-addition"]');
     await expect(added.first()).toBeVisible();
     await expect(diffLine(js, 1)).toHaveAttribute('data-line-type', 'change-addition');
     await expect(js.locator(WORD)).toHaveCount(0);
 
-    // Lines revealed by expanding a separator are context too.
     const routes = await revealFile(page, 'routes.go');
     await expandRoutesGap(page, routes);
     const expanded = routes.locator('[data-content] > [data-line-type="context-expanded"]');

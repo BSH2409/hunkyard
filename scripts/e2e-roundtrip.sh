@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# End-to-end integration test runner for the hunkyard ↔ GitHub PR roundtrip.
-# Builds hunkyard, then runs Go tests behind build tag e2e_github against a real
-# GitHub PR in the sandbox repo configured via HUNKYARD_ROUNDTRIP_REPO.
-#
-# Usage:
-#   ./scripts/e2e-roundtrip.sh                 # all scenarios
-#   ./scripts/e2e-roundtrip.sh -run TestX      # one scenario
-#   ./scripts/e2e-roundtrip.sh -v -count=1     # extra go test args
 set -euo pipefail
 
 HUNKYARD_DIR="$(cd "$(dirname "$0")/.." && pwd)"

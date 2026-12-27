@@ -15,9 +15,8 @@ e2e_cleanup_add "$DIR" "$BIN_DIR"
 
 cd "$DIR"
 
-# === Init a git repo so the fixture mirrors real usage ===
-# People almost always run `hunkyard file.md` inside a git repo.
-# File mode means explicit file args, not "no git".
+# People almost always run `hunkyard file.md` inside a git repo. File mode
+# means explicit file args, not "no git".
 git init -q
 git config user.email "test@test.com"
 git config user.name "Test"
@@ -167,14 +166,11 @@ JSFILE
 
 git add -A && git commit -q -m "initial commit"
 
-# Build hunkyard binary outside the fixture dir (skip if HUNKYARD_BIN is set)
 if [ -z "${HUNKYARD_BIN:-}" ]; then
   HUNKYARD_BIN="$BIN_DIR/$(e2e_bin_name)"
   (cd "$HUNKYARD_SRC" && go build -o "$HUNKYARD_BIN" ./cmd/hunkyard)
 fi
 
-# Isolate from user's ~/.hunkyard.config.json (and USERPROFILE on Windows).
 e2e_export_fake_home "$DIR"
 
-# Run hunkyard in file mode (explicit file args, inside a git repo)
 e2e_serve "$HUNKYARD_BIN" _serve --no-open --port "$PORT" plan.md server.go handler.js

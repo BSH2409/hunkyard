@@ -23,7 +23,6 @@ test.describe('marker â€” rendering, click handoff, MO reposition (Scenarios 6â€
   });
 
   test('clicking marker scrolls side panel to thread', async ({ page }) => {
-    // Pin two elements.
     await openPinComposer(page, '#primary-btn');
     await page.locator('.hunkyard-live-composer-body').fill('A');
     await page.locator('.hunkyard-live-composer-save').click();
@@ -34,11 +33,8 @@ test.describe('marker â€” rendering, click handoff, MO reposition (Scenarios 6â€
     await expect(page.locator('.hunkyard-live-composer')).toHaveCount(0);
 
     await expect(getIframe(page).locator('.hunkyard-live-marker')).toHaveCount(2);
-    // Markers are click targets in Browse mode; in Comment mode clicks pass through.
     await page.locator('#liveModeToggle button[data-mode="navigate"]').click();
-    // Click the 2nd marker.
     await getIframe(page).locator('.hunkyard-live-marker').nth(1).click();
-    // Its corresponding row should be the focused / scrolled-to one.
     await expect(page.locator('#commentsPanelBody .hunkyard-live-comment-row').nth(1))
       .toBeInViewport();
   });
@@ -88,14 +84,12 @@ test.describe('marker â€” rendering, click handoff, MO reposition (Scenarios 6â€
   test('MutationObserver repositions markers on /mutator within rAF', async ({ page }) => {
     await waitForAgentReady(page);
     await setIframeRoute(page, '/mutator');
-    // Wait for iframe content swap.
     await expect(getIframe(page).locator('#mut-title')).toBeVisible();
     await expect(getIframe(page).locator('li[data-stable="0"]')).toBeVisible();
     await openPinComposerNoNav(page, 'li[data-stable="0"]');
     await page.locator('.hunkyard-live-composer-body').fill('stable pin');
     await page.locator('.hunkyard-live-composer-save').click();
     await expect(page.locator('.hunkyard-live-composer')).toHaveCount(0);
-    // Marker exists and remains visible across DOM mutations driven by /mutator's setInterval.
     const marker = getIframe(page).locator('.hunkyard-live-marker');
     await expect(marker).toHaveCount(1);
     await expect(marker).toBeVisible();

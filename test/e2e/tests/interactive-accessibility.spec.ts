@@ -88,7 +88,6 @@ test.describe('Interactive accessibility', () => {
     await expect(resolvedFilter).toHaveAttribute('aria-checked', 'true');
     await expect(page.locator('.panel-comment-block .comment-body')).toHaveText('Resolved filter comment');
 
-    // End jumps to the last filter: comments from tools and rule checks.
     const tools = page.locator('#commentsFilterPill [data-filter="machine"]');
     await page.keyboard.press('End');
     await expect(tools).toBeFocused();

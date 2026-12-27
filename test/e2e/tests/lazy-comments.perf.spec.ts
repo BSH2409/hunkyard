@@ -1,9 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { loadPage, clearAllComments, addComment } from './helpers';
 
-// Comments on files past the eager load limit (25) must show on open, before
-// the file's diff loads. plan-big.md sorts last in the 301-file perf
-// fixture, so it stays a lazy stub until the reader scrolls to it.
 const TAIL_FILE = 'plan-big.md';
 
 test.beforeEach(async ({ request }) => {
@@ -28,12 +25,9 @@ test('comments on lazy files count and list on open', async ({ page, request }) 
 
   await loadPage(page);
 
-  // Header counts unresolved comments.
   await expect(page.locator('#commentCountNumber')).toHaveText('2');
-  // Tree badge shows the unresolved count on the lazy file.
   await expect(page.locator(`.tree-file[data-tree-path="${TAIL_FILE}"] .tree-comment-badge`)).toHaveText('2');
 
-  // Comments panel lists them, and the filters split open from resolved.
   await page.keyboard.press('Shift+C');
   const cards = page.locator('.panel-comment-block .comment-card');
   await page.locator('#commentsFilterPill .toggle-btn[data-filter="open"]').click();
@@ -43,11 +37,8 @@ test('comments on lazy files count and list on open', async ({ page, request }) 
   await expect(cards).toHaveCount(1);
   await expect(cards.first()).toContainText('Resolved on a lazy file');
 
-  // The diff itself is still deferred.
   expect(diffLoads).toHaveLength(0);
 
-  // Resolving a comment after open reaches the lazy file through the
-  // comments-changed refresh.
   const resolveRes = await request.put(
     `/api/comment/${second.id}/resolve?path=${encodeURIComponent(TAIL_FILE)}`,
     { data: { resolved: true } },
@@ -56,7 +47,6 @@ test('comments on lazy files count and list on open', async ({ page, request }) 
   await expect(page.locator('#commentCountNumber')).toHaveText('1');
   await expect(page.locator(`.tree-file[data-tree-path="${TAIL_FILE}"] .tree-comment-badge`)).toHaveText('1');
 
-  // Clicking the open card loads the diff and shows the inline card.
   await page.locator('#commentsFilterPill .toggle-btn[data-filter="open"]').click();
   await expect(cards).toHaveCount(1);
   await cards.first().click();
@@ -72,8 +62,6 @@ test('a comments refresh during lazy load is not overwritten', async ({ page, re
   const badge = page.locator(`.tree-file[data-tree-path="${TAIL_FILE}"] .tree-comment-badge`);
   await expect(badge).toHaveText('2');
 
-  // Hold the lazy file's diff load. The load fetches no comments, so the
-  // list the file already has must survive it.
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
   let fetchStarted!: () => void;
@@ -89,7 +77,6 @@ test('a comments refresh during lazy load is not overwritten', async ({ page, re
   await page.locator('.panel-comment-block .comment-card').filter({ hasText: 'Open on a lazy file' }).click();
   await started;
 
-  // Resolve the second comment while the load is held.
   const comments = await request.get(`/api/file/comments?path=${encodeURIComponent(TAIL_FILE)}`).then((r) => r.json());
   const second = comments.find((c: { id: string }) => c.id !== first.id);
   const res = await request.put(

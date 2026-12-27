@@ -4,12 +4,6 @@ import {
   openDocLineComment,
 } from './helpers';
 
-// ============================================================
-// Comment Count Badge — header badge shows comment count
-// Shows unresolved count when unresolved comments exist,
-// falls back to total count when all are resolved.
-// (Clicking the badge to toggle the panel: comments-panel.spec.ts.)
-// ============================================================
 test.describe('Comment Count Badge', () => {
   test.beforeEach(async ({ request }) => {
     await clearAllComments(request);
@@ -21,7 +15,6 @@ test.describe('Comment Count Badge', () => {
     const countEl = page.locator('#commentCount');
     const badgeEl = page.locator('#commentCountNumber');
 
-    // No comments: visible but empty.
     await expect(countEl).toBeVisible();
     await expect(badgeEl).toHaveText('');
 
@@ -36,7 +29,6 @@ test.describe('Comment Count Badge', () => {
     await expect(doc.locator('.comment-card')).toHaveCount(2);
     await expect(badgeEl).toHaveText('2');
 
-    // Deleting decrements, and the last delete empties the badge.
     await doc.locator('.comment-actions .delete-btn').first().click();
     await expect(doc.locator('.comment-card')).toHaveCount(1);
     await expect(badgeEl).toHaveText('1');
@@ -56,7 +48,6 @@ test.describe('Comment Count Badge', () => {
 
     await loadPage(page);
 
-    // 1 resolved + 2 unresolved → badge shows 2 (unresolved only).
     const countEl = page.locator('#commentCount');
     await expect(countEl).toBeVisible();
     await expect(page.locator('#commentCountNumber')).toHaveText('2');
@@ -70,7 +61,6 @@ test.describe('Comment Count Badge', () => {
 
     await loadPage(page);
 
-    // 0 unresolved + 1 resolved → badge shows total (1) with muted styling.
     const countEl = page.locator('#commentCount');
     await expect(countEl).toBeVisible();
     await expect(page.locator('#commentCountNumber')).toHaveText('1');

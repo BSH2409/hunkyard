@@ -145,7 +145,6 @@ jobs:
         run: git worktree remove --force /tmp/hunkyard-base || true
 
       - name: Self-test the bench gate
-        # The gate can't detect its own parser regressions — lock the contract.
         run: python3 scripts/bench-compare_test.py
 
       - name: Compare with benchstat
@@ -339,7 +338,6 @@ jobs:
 
   e2e-windows:
     runs-on: windows-2025-vs2026
-    # Slowest shard runs ~15-17 min; see the e2e job's timeout note.
     timeout-minutes: 35
     # Split across two VMs: git-mode shards are the long pole (~19min of the
     # ~24min job on Windows). Each shard runs one git half plus a subset of
@@ -433,11 +431,11 @@ jobs:
           path: test/e2e/test-results/
           retention-days: 7
 
-      # Some tests spawn `hunkyard.exe` daemons that may outlive the test process
-      # by a few seconds. If they're still alive when actions/setup-* post
-      # steps pack their caches, the cache step fails because the binary is
-      # locked. Kill any leftover processes before the implicit post-cache
-      # steps run. Mirrors the unit-windows job pattern.
+      # Some tests spawn `hunkyard.exe` daemons that may outlive the test
+      # process by a few seconds. If they're still alive when actions/setup-*
+      # post steps pack their caches, the cache step fails because the binary
+      # is locked. Kill any leftover processes before the implicit post-cache
+      # steps run.
       - name: Kill leftover hunkyard daemons
         if: always()
         shell: cmd

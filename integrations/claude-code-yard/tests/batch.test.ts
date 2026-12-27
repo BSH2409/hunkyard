@@ -4,11 +4,6 @@ import { askPromptOf, batchFinished, batchItemDone, linesOf, menuItems, nextBatc
 import type { CommandOp, Inventory, ViewState } from '../types'
 import { REPO_A, fixture, keys, press } from './fixture'
 
-/**
- * The fixture suggestions with three more stale candidates: on a dormant rule, an
- * active one and an imported one. Marked from the top, "1 space shift+end"
- * marks all seven items.
- */
 function staleInventory(): Inventory {
   const inventory = fixture()
   ;['r-dormant', 'r-active', 'r-imported'].forEach((id, at) => {
@@ -19,11 +14,6 @@ function staleInventory(): Inventory {
 
 const idOf = (op: CommandOp) => ('id' in op ? op.id : '')
 
-/**
- * Runs the batch the view holds through to its end as the hooks module
- * does: each item's command is refused with refusals[its rule or
- * observation], and the inventory read at the end is the same.
- */
 function batched(view: ViewState, inventory: Inventory, refusals: Record<string, string> = {}): { view: ViewState; ops: CommandOp[] } {
   const ops: CommandOp[] = []
   while (view.batch) {

@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
-// sha256 of a vendored asset. A generated directory (web/pierre) hashes as the
-// sha256 of its sorted "name sha256" listing, so one provenance row covers
-// every chunk and any added, removed or changed file changes the hash.
+// A generated directory (web/pierre) hashes as the sha256 of its sorted "name
+// sha256" listing, so one provenance row covers every chunk and any added,
+// removed or changed file changes the hash.
 export function hashAsset(path) {
   if (!statSync(path).isDirectory()) {
     return createHash("sha256").update(readFileSync(path)).digest("hex");

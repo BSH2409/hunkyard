@@ -1,13 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { loadPage, clearAllComments, selectedLines } from './helpers';
 
-// The overlay shell (open/close, Esc, backdrop click, ?, tab switching and its
-// scroll reset, focus trap) is unit-tested in web/__tests__/hunkyard-settings-overlay.test.js,
-// and pane markup in hunkyard-settings-panes.test.js. These tests cover the wiring
-// in the real page: which tab opens, what each pane shows, and settings that
-// change the page and persist across reloads.
-
-// Keyboard focus: a Pierre-selected diff line, or a focused document block.
 function keyboardFocus(page: Page) {
   return page.locator('.kb-nav.focused').or(selectedLines(page));
 }
@@ -60,9 +53,7 @@ test.describe('Settings Panel', () => {
   });
 
   test('gear opens the Settings tab; each tab shows its pane', async ({ page }) => {
-    // The theme pill lives in the settings dialog, not the header.
     await expect(page.locator('.header .theme-pill')).toHaveCount(0);
-    // The old standalone shortcuts overlay is gone (shortcuts are a tab here).
     await expect(page.locator('#shortcutsOverlay')).toHaveCount(0);
 
     await page.click('#settingsToggle');
@@ -71,13 +62,11 @@ test.describe('Settings Panel', () => {
     const settings = page.locator('.settings-pane[data-pane="settings"]');
     await expect(settings).toHaveClass(/active/);
 
-    // General then Review sections; General holds theme, code font and width.
     await expect(settings.locator('.settings-section-label')).toHaveText(['General', 'Review']);
     await expect(settings.locator('.settings-display-label').first()).toHaveText('Theme');
     await expect(settings.locator('.settings-display-group').nth(1).locator('.settings-display-label', { hasText: 'Hide resolved comments' })).toBeVisible();
     await expect(settings.locator('.settings-display-label').filter({ hasText: 'Code font' })).toBeVisible();
     await expect(settings.locator('.settings-display-label').filter({ hasText: 'Content width' })).toBeVisible();
-    // Subprocess agent controls stay absent.
     await expect(settings.locator('.config-card-title', { hasText: 'Agent command' })).toHaveCount(0);
 
     await page.click('.settings-tab[data-tab="shortcuts"]');
@@ -108,11 +97,9 @@ test.describe('Settings Panel', () => {
     const pane = page.locator('.settings-pane[data-pane="shortcuts"]');
     await expect(pane.locator('.shortcuts-group-label')).toHaveText(['Navigation', 'View', 'Comments', 'Review']);
 
-    // ? again on the Shortcuts tab closes.
     await page.keyboard.press('?');
     await expect(overlay(page)).not.toHaveClass(/active/);
 
-    // ? on another tab switches to Shortcuts instead of closing.
     await page.click('#settingsToggle');
     await page.click('.settings-tab[data-tab="settings"]');
     await expect(page.locator('.settings-tab.active')).toHaveText('Settings');
@@ -125,7 +112,6 @@ test.describe('Settings Panel', () => {
 
     await page.click('#settingsToggle');
     await expect(overlay(page)).toHaveClass(/active/);
-    // Click the overlay background (not the dialog)
     await overlay(page).click({ position: { x: 10, y: 10 } });
     await expect(overlay(page)).not.toHaveClass(/active/);
   });
@@ -143,8 +129,6 @@ test.describe('Settings Panel', () => {
     await page.keyboard.press('ArrowDown');
     await expect(keyboardFocus(page).first()).toBeVisible();
 
-    // A write through app.js must merge with the freshly saved shortcut,
-    // rather than replacing it with an older cached settings object.
     await page.keyboard.press('h');
     await page.reload();
     await expect(page.locator('.loading')).toBeHidden();
@@ -174,7 +158,6 @@ test.describe('Settings Panel', () => {
     );
     await expect(row.locator('.shortcut-inline-feedback')).toHaveCount(0);
 
-    // Modified submit chords stay reserved.
     const finishReview = page.locator('[data-shortcut-id="finish_review"]');
     await finishReview.click();
     await page.keyboard.press('Control+Shift+Enter');
@@ -183,7 +166,6 @@ test.describe('Settings Panel', () => {
   });
 
   test('system code font overrides --hunkyard-font-code and persists across reload', async ({ page }) => {
-    // theme.css's default stack (GitHub's), which the System preset leaves out.
     const DEFAULT_ONLY = 'Liberation Mono';
     const monoFont = () =>
       page.evaluate(() =>
@@ -218,7 +200,6 @@ test.describe('Settings Panel', () => {
     await page.reload();
     await expect.poll(monoFont).toBe('ui-monospace, SFMono-Regular, Menlo, Consolas, monospace');
 
-    // Back to Default drops the override entirely rather than pinning a copy.
     await page.click('#settingsToggle');
     await page.selectOption('#codeFontSelect', 'default');
     await expect.poll(monoFont).toContain(DEFAULT_ONLY);
@@ -238,7 +219,6 @@ test.describe('Settings Panel', () => {
     await input.blur();
     await expect.poll(monoFont).toBe("'Comic Mono', monospace");
 
-    // A value that could escape the declaration falls back to the default.
     await input.fill('monospace; background: red');
     await input.blur();
     await expect(page.locator('.mini-toast--error')).toContainText('valid font-family');
@@ -268,14 +248,11 @@ test.describe('Settings Panel', () => {
     expect(requests).toBe(2);
   });
 
-  // Merged from theme.spec.ts: the theme pill sets data-theme (system removes
-  // it), moves its indicator, and persists in the hunkyard-settings cookie.
   test('theme and width controls update <html>, mark the choice, and the theme persists', async ({ page }) => {
     const html = page.locator('html');
     const pressed = page.locator('#settingsThemePill [aria-pressed="true"]');
 
     await page.click('#settingsToggle');
-    // System theme: no data-theme attribute.
     await expect(html).not.toHaveAttribute('data-theme', /.*/);
     await expect(pressed).toHaveAttribute('data-settings-theme', 'system');
 
@@ -296,7 +273,6 @@ test.describe('Settings Panel', () => {
     await page.click('[data-settings-width="wide"]');
     await expect(html).toHaveAttribute('data-width', 'wide');
 
-    // An explicit theme survives a reload.
     await page.click('[data-settings-theme="dark"]');
     await expect(html).toHaveAttribute('data-theme', 'dark');
     await loadPage(page);

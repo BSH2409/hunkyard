@@ -12,7 +12,6 @@ const SIZES: [number, number][] = [
 
 const LONG = 'Keep test files out of commits and pushes; leave them local unless explicitly requested by the user.'
 
-/** The fixture with long directives, so rows have to cut them. */
 function wordy(): Inventory {
   const inventory = fixture()
   inventory.rules = inventory.rules.map(one => ({ ...one, directive: `${one.id} ${LONG}` }))
@@ -65,7 +64,6 @@ describe('suggestion rows', () => {
 })
 
 describe('member blocks', () => {
-  /** The first detail line holding text: the detail starts after the list's separator. */
   const at = (lines: Line[], text: string) => {
     const detail = lines.findIndex(line => line.text.startsWith('─'))
     return lines.findIndex((line, row) => row > detail && line.text.includes(text))

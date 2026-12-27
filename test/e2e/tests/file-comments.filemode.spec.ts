@@ -4,8 +4,6 @@ import {
   submitFileLevelComment, revealFile,
 } from './helpers';
 
-// File-level threads and the file compose form are annotations on line 0 of
-// the file's Pierre item (above its first line / rendered document).
 function fileLevel(item: Locator): Locator {
   return item.locator('[slot="annotation-0"]');
 }
@@ -51,13 +49,11 @@ test.describe('File-level comments — File Mode', () => {
               expect(Math.abs(source!.width - documentWidth)).toBeLessThan(2);
               expect(Math.abs(source!.x + source!.width / 2 - file!.x - file!.width / 2)).toBeLessThan(2);
               const selectedWidth = { compact: 840, default: 1040, wide: 1280 }[choice]!;
-              // The file's 1px border on each side is outside the source's box.
               expect(Math.abs(source!.width - Math.min(selectedWidth, file!.width - 2 - 32))).toBeLessThan(2);
             }
           }).toPass();
           if (viewport === 390 && choice === 'wide') {
             const card = item.locator('.comment-card').filter({ hasText: `${path} line width` });
-            // The sticky number gutter must not cover the card's left edge.
             await card.locator('.comment-collapse-btn').click();
             await expect(card).toHaveClass(/collapsed/);
             await card.locator('.comment-collapse-btn').click();
@@ -98,8 +94,6 @@ test.describe('File-level comments — File Mode', () => {
     }).toPass();
     const item = await revealFile(page, 'server.go');
     await expect(item.locator('pre[data-overflow="wrap"]').first()).toBeVisible();
-    // Wrap mode clears Pierre's column variables; cards must still span the
-    // line numbers, like the rendered document's cards.
     await expect(async () => {
       const code = await boxesFor('server.go');
       expect(code).toHaveLength(2);
@@ -110,8 +104,6 @@ test.describe('File-level comments — File Mode', () => {
     }).toPass();
   });
 
-  // Rendered markdown: the card must land above the document, not below it
-  // (Pierre appends a new annotation after the document in the same slot).
   test('file-level comments on a rendered document show above it, twice in a row', async ({ page, request }) => {
     const section = await mdSection(page);
     const opts = { header: fileHeader(page, 'plan.md'), scope: fileLevel(section), content: mdDocument(page) };
@@ -140,8 +132,6 @@ test.describe('File-level comments — File Mode', () => {
     await expect(fileLevel(section).locator('.comment-card')).toHaveCount(1);
   });
 
-  // server.go sits below the rendered plan.md: this also catches a wrong
-  // height for the document item, which put later files at wrong offsets.
   for (const [name, open] of [['server.go', goSection], ['handler.js', jsSection]] as const) {
     test(`file-level comments on code file ${name} show above line 1, twice in a row`, async ({ page }) => {
       const section = await open(page);

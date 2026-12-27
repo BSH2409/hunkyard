@@ -8,11 +8,9 @@ const FRAME_MS = 100
 /** An older signal is from before this session was opened or resumed. */
 const FRESH_MS = 5000
 
-/** line is the status line as it read when the animation began. */
 let playing: { motion: Motion; frame: number; line: string } | null = null
 let lastSignal = 0
 
-// The line a finished tick has outdated, until the status command prints a new one.
 let outdated = ''
 
 function play($: EngineInterface, motion: Motion) {
@@ -33,7 +31,6 @@ function play($: EngineInterface, motion: Motion) {
   $.clock.after(FRAME_MS, step)
 }
 
-/** Plays what Hunkyard's own hook, which has just run, says it did. */
 async function playSignal($: EngineInterface, signalDir: string, session: string) {
   let text: string
   try {

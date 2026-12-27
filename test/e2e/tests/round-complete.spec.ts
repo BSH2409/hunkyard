@@ -4,15 +4,6 @@ import {
   clearAllComments, fileHeader, getReviewFilePath, loadPage, revealFile,
   currentRound, roundComplete, resolveComment, treePaths, publishFixtureReview, signalRoundComplete, submitReview, submitReviewDialog } from './helpers';
 
-// Plain API behaviour of finish / round-complete / wait-for-event is covered
-// by Go tests (internal/server/server_test.go TestFinish, TestFinish_NoComments,
-// TestFinish_IncludesStructuredComments, TestWaitForEventReturnsOnFinish,
-// TestWaitForEventIgnoresOtherEvents; internal/session session_test.go
-// TestAddCommentSetsReviewRound, TestCarryForwardPreservesReviewRound;
-// round_complete_persist_test.go TestHandleRoundCompleteGit_PersistsCarriedComments).
-// This spec keeps the end-to-end paths: the agent editing review.json on disk,
-// the browser's waiting overlay and the no-changes confirmation.
-
 const FILE = 'plan.md';
 
 interface ReviewFileComment { resolved?: boolean; resolution_note?: string }
@@ -32,9 +23,6 @@ async function fileComments(request: APIRequestContext) {
   return resp.json() as Promise<Array<{ id: string; body: string; resolved?: boolean; carried_forward?: boolean; review_round: number }>>;
 }
 
-// Finish the round (writes review.json), let the agent edit review.json the
-// way a real agent does, then signal round-complete and wait for carry-forward.
-// `edit` receives each file's comments in creation order.
 async function agentRound(request: APIRequestContext, edit?: (comments: ReviewFileComment[]) => void) {
   await expect(await publishFixtureReview(request)).toBeOK();
   if (edit) {
@@ -55,9 +43,6 @@ async function clickFinish(page: Page, disposition = 'comment') {
   await expect(page.locator('#waitingOverlay')).toHaveClass(/active/);
 }
 
-// ============================================================
-// Multi-Round — agent edits review.json on disk
-// ============================================================
 test.describe('Multi-Round — API', () => {
   test.beforeEach(async ({ request }) => {
     await roundComplete(request);
@@ -69,7 +54,6 @@ test.describe('Multi-Round — API', () => {
     const filesBefore = before.files.map((f: { path: string }) => f.path).sort();
     await addFileComment(request, 1, 'Will be resolved');
 
-    // Simulate the agent marking the comment resolved in the review file.
     await agentRound(request, resolveAll('Fixed'));
 
     const after = await request.get('/api/session').then(r => r.json());
@@ -85,9 +69,6 @@ test.describe('Multi-Round — API', () => {
   });
 });
 
-// ============================================================
-// Multi-Round — Frontend Behavior
-// ============================================================
 test.describe('Multi-Round — Frontend', () => {
   test.beforeEach(async ({ request }) => {
     // Reset server to reviewing state in case a previous test left it in
@@ -107,15 +88,12 @@ test.describe('Multi-Round — Frontend', () => {
     await clickFinish(page);
     await expect(page.locator('#waitingPrompt')).toContainText('Return to the launching CLI');
 
-    // Agent signals round-complete; the UI leaves the waiting state.
     await signalRoundComplete(request);
     await expect(page.locator('#waitingOverlay')).not.toHaveClass(/active/);
 
-    // Finish is available again — the comment persists, so "Finish Review".
     await expect(page.locator('#finishBtn')).toHaveText('Review changes');
     await expect(page.locator('#finishBtn')).toBeEnabled();
 
-    // File sections re-rendered, and the unresolved comment was carried forward.
     await expect(page.locator('.tree-file')).toHaveCount(files);
     await expect(page.locator('#filesContainer .loading')).toHaveCount(0);
     await revealFile(page, FILE);
@@ -128,7 +106,6 @@ test.describe('Multi-Round — Frontend', () => {
     await loadPage(page);
     await clickFinish(page, 'approve');
 
-    // No comments at all: no no-changes confirmation, straight to approval.
     await expect(page.locator('#noChangesOverlay')).not.toHaveClass(/active/);
     await expect(page.locator('#waitingDialog')).toHaveClass(/approved/);
     await expect(page.locator('#waitingHeading')).toHaveText('Approved');
@@ -148,26 +125,22 @@ test.describe('Multi-Round — Frontend', () => {
     await expect(resolved).toHaveClass(/collapsed/);
     await expect(page.locator('.comment-actions button[aria-label="Unresolve thread"]')).toBeVisible();
 
-    // Chevron expands to the body, then collapses again.
     await resolved.locator('.comment-collapse-btn').click();
     await expect(resolved).not.toHaveClass(/collapsed/);
     await expect(resolved.locator('.comment-body')).toContainText('Will be resolved visually');
     await resolved.locator('.comment-collapse-btn').click();
     await expect(resolved).toHaveClass(/collapsed/);
 
-    // All comments resolved — the button says "Approve".
     await expect(page.locator('#finishBtn')).toHaveText('Review changes');
   });
 
   test('resolved comments are excluded from the comment count', async ({ page, request }) => {
     await addFileComment(request, 1, 'Will be resolved');
     await addFileComment(request, 2, 'Stays open');
-    // Resolve only the first comment.
     await agentRound(request, comments => { comments[0].resolved = true; });
     await loadPage(page);
     await revealFile(page, FILE);
 
-    // Only the unresolved comment counts — resolved-only would be dimmed.
     await expect(page.locator('#commentCount')).toBeVisible();
     await expect(page.locator('#commentCount')).not.toHaveClass(/comment-count-resolved/);
     await expect(page.locator('#commentCountNumber')).toHaveText('1');
@@ -187,7 +160,6 @@ test.describe('Multi-Round — Frontend', () => {
     await signalRoundComplete(request);
     await expect(page.locator('#waitingOverlay')).not.toHaveClass(/active/);
 
-    // Viewed checkbox should still be checked after the round transition
     await revealFile(page, firstPath);
     await expect(fileHeader(page, firstPath).locator('.file-header-viewed input')).toBeChecked();
     await expect(page.locator(`.tree-file[data-tree-path="${firstPath}"]`)).toHaveClass(/viewed/);
@@ -214,17 +186,12 @@ test.describe('Multi-Round — Frontend', () => {
   });
 });
 
-// ============================================================
-// No-Changes Confirmation
-// ============================================================
 test.describe('No-Changes Confirmation', () => {
   test.beforeEach(async ({ request }) => {
     await roundComplete(request);
     await clearAllComments(request);
   });
 
-  // Round 1: comment(s) and finish; round 2: agent signals round-complete
-  // without resolving anything, so every comment is carried forward.
   async function carriedForward(request: APIRequestContext, ...bodies: string[]) {
     for (let i = 0; i < bodies.length; i++) await addFileComment(request, i + 1, bodies[i]);
     await agentRound(request);
@@ -285,7 +252,6 @@ test.describe('No-Changes Confirmation', () => {
     await expect(page.locator('#noChangesOverlay')).toHaveClass(/active/);
     await page.locator('#noChangesResolveAll').click();
     await expect(page.locator('.mini-toast', { hasText: 'Could not resolve' })).toBeVisible();
-    // The failure is reported instead of finishing.
     await expect(page.getByRole('dialog', { name: 'Submit review', exact: true })).toHaveCount(0);
     await expect(page.locator('#waitingOverlay')).not.toHaveClass(/active/);
     expect((await fileComments(request)).every(c => !c.resolved)).toBe(true);
@@ -293,7 +259,6 @@ test.describe('No-Changes Confirmation', () => {
 
   test('no confirmation when user added a new comment', async ({ page, request }) => {
     await carriedForward(request, 'Original comment');
-    // A new comment this round (not carried forward).
     await addFileComment(request, 2, 'New comment this round');
     await loadPage(page);
 
@@ -307,7 +272,6 @@ test.describe('No-Changes Confirmation', () => {
     await resolveComment(request, FILE, comment.id);
     await loadPage(page);
 
-    // No unresolved comments: the button says Approve and goes straight to waiting.
     await expect(page.locator('#finishBtn')).toHaveText('Review changes');
     await submitReview(page);
     await expect(page.locator('#waitingOverlay')).toHaveClass(/active/);
@@ -319,7 +283,6 @@ test.describe('No-Changes Confirmation', () => {
     await resolveComment(request, FILE, comments.find(c => c.body === 'Will be resolved')!.id);
     await loadPage(page);
 
-    // One comment still unresolved and no new feedback → confirmation.
     await expect(page.locator('#finishBtn')).toHaveText('Review changes');
     await page.locator('#finishBtn').click();
     await expect(page.locator('#noChangesOverlay')).toHaveClass(/active/);

@@ -1,16 +1,8 @@
-// Build the @pierre/diffs browser bundle embedded in web/pierre/.
-//
-// Pierre ships bare-import ESM (shiki, diff, hast-util-to-html, …), so it needs
-// one bundling pass. The output is split ESM: a small entry that exposes
-// window.PierreDiffs, plus one chunk per Shiki grammar/theme that the browser
-// only fetches when a file in that language is rendered. Everything is served
-// from the embedded Go server (same origin), so it works offline.
-//
 // Go embeds files uncompressed, so the output is stored gzipped (*.js.gz) and
 // the server sends it with Content-Encoding: gzip (internal/server
-// precompressed handler). The build is deterministic — fixed chunk names,
-// gzip header with no mtime and a fixed OS byte — so `make verify-assets`
-// can rebuild and require a clean git diff on every platform.
+// precompressed handler). The build is deterministic — fixed chunk names, gzip
+// header with no mtime and a fixed OS byte — so `make verify-assets` can
+// rebuild and require a clean git diff on every platform.
 import { build } from "esbuild";
 import { gzipSync } from "zlib";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "fs";
@@ -20,13 +12,8 @@ import { themePalette } from './hunkyard-theme-palette.mjs';
 
 export const PIERRE_DIR = "web/pierre";
 
-// Shiki grammars shipped in the binary. Shiki bundles 260 grammars (7.8MB raw)
-// and Go embeds files uncompressed, so shipping all of them would push the
-// binary ~9MB past its budget. This covers mainstream languages plus
-// everything Hunkyard's special cases rely on; other files render as plain text.
-// Grammars that embed others (vue → css/ts, markdown fences) still resolve
-// those as static chunk imports. See docs/frontend-js.md for the table vs the
-// previous highlight.js coverage.
+// Shiki bundles 260 grammars (7.8MB raw) and Go embeds files uncompressed, so
+// shipping all of them would push the binary ~9MB past its budget.
 export const SHIKI_LANGS = [
   "angular-html", "angular-ts", "apache", "applescript", "asm", "astro", "awk", "bat", "bicep", "blade",
   "c", "cairo", "clarity", "clojure", "cmake", "cobol", "coffee", "cpp", "crystal", "csharp", "css", "csv",
@@ -40,7 +27,6 @@ export const SHIKI_LANGS = [
   "shellscript", "shellsession", "solidity", "sql", "ssh-config", "stylus", "svelte", "swift",
   "terraform", "tex", "toml", "tsv", "tsx", "twig", "typescript", "v", "vb", "viml", "vue", "vyper",
   "wasm", "wgsl", "xml", "yaml", "zig",
-  // Languages highlight.js covered that Shiki has (fenced code and files):
   "actionscript-3", "ada", "asciidoc", "bsl", "common-lisp", "coq", "haxe", "hy", "llvm", "nsis",
   "openscad", "pascal", "prolog", "puppet", "qml", "sas", "scheme", "smalltalk", "stata", "tcl",
   "vala", "verilog", "vhdl", "wolfram",
@@ -123,9 +109,8 @@ export async function buildPierre() {
   }));
   rmSync(PIERRE_DIR, { recursive: true, force: true });
   mkdirSync(PIERRE_DIR, { recursive: true });
-  // Hunkyard UI palettes as their own classic script: every page (review, live,
-  // preview, /themes) loads it in <head> to theme the UI before first paint,
-  // without the Pierre bundle.
+  // Every page (review, live, preview, /themes) loads it in <head> to theme the
+  // UI before first paint, without the Pierre bundle.
   writeFileSync(join(PIERRE_DIR, "palettes.js"),
     `window.hunkyard=window.hunkyard||{};window.hunkyard.palettes=${JSON.stringify(palettes)};\n`);
   const result = await build({

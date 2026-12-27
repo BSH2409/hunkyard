@@ -109,11 +109,7 @@ test.describe('live-mode comments panel — M12 toggle (navbar)', () => {
     const btn = page.locator('#commentCount');
     await expect(btn).toBeVisible();
     await expect(panel).not.toHaveClass(/comments-panel-hidden/);
-    // Regression for commit 07bd353: a `.hunkyard-mode-live .comments-panel
-    // { display: flex !important }` rule used to outweigh
-    // `.comments-panel-hidden { display: none }`, so the class would flip
-    // but the panel stayed visible. Assert actual visibility, not just
-    // the class toggle.
+    // Assert actual visibility, not just the class toggle.
     await expect(panel).toBeVisible();
     await btn.click();
     await expect(panel).toHaveClass(/comments-panel-hidden/);
@@ -138,11 +134,6 @@ test.describe('live-mode comments panel — M12 count badge', () => {
   });
 
   test('count badge reflects total pin count and updates live', async ({ page }) => {
-    // Parity with code-review: the panel-header count badge tracks TOTAL
-    // comments (resolved + open). The per-state breakdown is shown by the
-    // filter pill counts (All / Open / Resolved). See app.js#renderCommentsPanel
-    // and live-mode.panel-render.js#updateUnresolvedBadge — both write
-    // `String(totalCount)` into #commentsPanelCountBadge.
     await openPinComposer(page);
     const badge = page.locator('#commentsPanelCountBadge');
     await expect(badge).toHaveText('0');
@@ -150,8 +141,6 @@ test.describe('live-mode comments panel — M12 count badge', () => {
     await page.locator('.hunkyard-live-composer-save').click();
     await expect(badge).toHaveText('1');
     await page.locator('#commentsPanelBody .hunkyard-live-comment-resolve').first().click();
-    // Resolving doesn't drop total count — the filter pill's Open/Resolved
-    // counts shift, but the header badge stays at the total.
     await expect(badge).toHaveText('1');
     await expect(page.locator('#commentsFilterPill .toggle-btn[data-filter="open"] .filter-count'))
       .toHaveText('0');
@@ -220,7 +209,6 @@ test.describe('live-mode comments panel — M5 row controls', () => {
     await page.locator('.hunkyard-live-composer-save').click();
     const row = page.locator('#commentsPanelBody .hunkyard-live-comment-row').first();
     await expect(row).toBeVisible();
-    // Production class names — live pins use hunkyard-live-comment-* / .comment-collapse-btn.
     await expect(row.locator('.comment-collapse-btn')).toHaveCount(1);
     await expect(row.locator('.hunkyard-live-comment-edit')).toHaveCount(1);
     await expect(row.locator('.hunkyard-live-comment-reply')).toHaveCount(1);
@@ -264,7 +252,6 @@ test.describe('live-mode comments panel — M14 filter pill', () => {
   });
 
   test('filter pill (All / Open / Resolved) toggles row visibility and updates counts', async ({ page }) => {
-    // Seed two pins, resolve one, verify filter behavior.
     await openPinComposer(page);
     await page.locator('.hunkyard-live-composer-body').fill('Pin one');
     await page.locator('.hunkyard-live-composer-save').click();
@@ -275,21 +262,17 @@ test.describe('live-mode comments panel — M14 filter pill', () => {
     const rows = page.locator('#commentsPanelBody .hunkyard-live-comment-row');
     await expect(rows).toHaveCount(2);
 
-    // Resolve the first pin.
     await page.locator('#commentsPanelBody .hunkyard-live-comment-resolve').first().click();
 
     const pill = page.locator('#commentsFilterPill');
-    // Open filter — only the unresolved row remains visible.
     await pill.locator('.toggle-btn[data-filter="open"]').click();
     await expect(pill.locator('.toggle-btn[data-filter="open"]')).toHaveClass(/active/);
     await expect(page.locator('#commentsPanelBody .hunkyard-live-comment-row:visible')).toHaveCount(1);
 
-    // Resolved filter — only the resolved row.
     await pill.locator('.toggle-btn[data-filter="resolved"]').click();
     await expect(pill.locator('.toggle-btn[data-filter="resolved"]')).toHaveClass(/active/);
     await expect(page.locator('#commentsPanelBody .hunkyard-live-comment-row:visible')).toHaveCount(1);
 
-    // All — both back.
     await pill.locator('.toggle-btn[data-filter="all"]').click();
     await expect(page.locator('#commentsPanelBody .hunkyard-live-comment-row:visible')).toHaveCount(2);
   });
@@ -300,25 +283,16 @@ test.describe('live-mode comments panel — M14 body expand toggle', () => {
     await clearAllLivePins(request);
   });
 
-  // Regression for commit 2aef74c: live-mode.row.js used to pass
-  // collapseDefault: false unconditionally, so resolving a pin left the
-  // card expanded. Code-review uses collapseDefault: !!c.resolved at every
-  // panel mount → buildCommentCard auto-collapses resolved threads.
   test('resolving a pin auto-collapses the card on next render', async ({ page }) => {
     await openPinComposer(page);
     await page.locator('.hunkyard-live-composer-body').fill('to be resolved');
     await page.locator('.hunkyard-live-composer-save').click();
-    // The card element carries BOTH .comment-card and .hunkyard-live-comment-row.
     const card = page.locator('#commentsPanelBody .hunkyard-live-comment-row').first();
     await expect(card).toBeVisible();
-    // Open thread by default — not collapsed.
     await expect.poll(
       () => card.evaluate((el) => el.classList.contains('collapsed')),
     ).toBe(false);
-    // Resolve.
     await page.locator('#commentsPanelBody .hunkyard-live-comment-resolve').first().click();
-    // After resolution + re-render, the card defaults to collapsed
-    // (collapseDefault: !!c.resolved).
     await expect.poll(
       () => card.evaluate((el) => el.classList.contains('collapsed')),
       { timeout: 5_000 },
@@ -326,16 +300,12 @@ test.describe('live-mode comments panel — M14 body expand toggle', () => {
   });
 
   test('Expand chevron on resolved card toggles .comment-card.collapsed', async ({ page }) => {
-    // buildCommentCard auto-collapses resolved threads; clicking the chevron
-    // (.comment-collapse-btn) toggles `.collapsed` on the card. Drive the
-    // visible behavior using actual production selectors.
     await openPinComposer(page);
     await page.locator('.hunkyard-live-composer-body').fill('a long-ish body that is collapsible after resolve');
     await page.locator('.hunkyard-live-composer-save').click();
 
     const card = page.locator('#commentsPanelBody .hunkyard-live-comment-row').first();
     await expect(card).toBeVisible();
-    // Resolve to trigger the auto-collapse default for resolved cards.
     await page.locator('#commentsPanelBody .hunkyard-live-comment-resolve').first().click();
 
     // Wait for resolve to settle — fetch is async and panel re-renders on
@@ -346,14 +316,12 @@ test.describe('live-mode comments panel — M14 body expand toggle', () => {
       { timeout: 5_000 },
     ).toBe(true);
 
-    // Now the visible chevron toggle should expand the card.
     const collapseBtn = card.locator('.comment-collapse-btn').first();
     await expect(collapseBtn).toBeVisible();
     await collapseBtn.click();
     await expect.poll(
       () => card.evaluate((el) => el.classList.contains('collapsed')),
     ).toBe(false);
-    // And clicking again collapses it back.
     await collapseBtn.click();
     await expect.poll(
       () => card.evaluate((el) => el.classList.contains('collapsed')),
@@ -410,7 +378,6 @@ test.describe('live-mode comments panel — M15 reopen via navbar', () => {
       () => panel.evaluate(el => (el as HTMLElement).offsetWidth),
     ).toBeGreaterThan(500);
 
-    // Collapse and expand from the same edge button — width should be preserved.
     await page.locator('#commentCount').click();
     await expect(panel).toHaveClass(/comments-panel-hidden/);
     await page.locator('#commentCount').click();
@@ -448,9 +415,6 @@ test.describe('live-mode comments panel — M18 reply composer', () => {
     await expect(composer).toBeVisible();
     await composer.locator('.hunkyard-live-reply-textarea').fill('a reply');
     await composer.locator('.hunkyard-live-reply-textarea').press('Meta+Enter');
-    // makeReplyListBuilder writes the body into a shared `.reply-body` node
-    // (matches code-review's reply DOM). Row class is the live-prefixed
-    // `.hunkyard-live-comment-reply` for back-compat with existing CSS.
     const reply = rowWrap.locator('.hunkyard-live-comment-replies .hunkyard-live-comment-reply').first();
     await expect(reply.locator('.reply-body')).toContainText('a reply');
   });

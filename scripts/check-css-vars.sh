@@ -1,10 +1,5 @@
 #!/bin/bash
-# Check that all var(--xxx) references resolve to defined CSS custom properties,
-# that all definitions are actually referenced, and that theme.css vars appear
-# in all 4 theme blocks.
 set -e
-
-# ── Allowlists ──────────────────────────────────────────────────────────────
 
 # Variables set dynamically via JS or intentionally unreferenced.
 # --diffs-* are read by @pierre/diffs inside its shadow root;
@@ -38,26 +33,17 @@ DEAD_VAR_ALLOWLIST="
 --hunkyard-palette-author-3 --hunkyard-palette-author-4 --hunkyard-palette-author-5
 "
 
-# Variables that legitimately exist in only some theme blocks (not in all 4
-# custom-property blocks)
 BLOCK_ALLOWLIST="--hunkyard-dur-base --hunkyard-dur-fast --hunkyard-dur-slow --hunkyard-ease --hunkyard-font-body --hunkyard-font-mono --hunkyard-r-lg --hunkyard-r-md --hunkyard-r-pill --hunkyard-r-sm --hunkyard-r-xl"
 
-# ── Extract refs and defs ───────────────────────────────────────────────────
-
-# All var(--xxx) references (POSIX ERE, works on macOS and Linux)
 REFS=$(grep -oE 'var\(--[a-zA-Z0-9_-]+' web/style.css web/style-live.css web/theme.css web/hunkyard-palette.css 2>/dev/null | sed 's/.*var(//' | sort -u)
 
-# All --xxx: definitions (use perl for lookahead, portable)
 DEFS=$(perl -nle 'print $1 if /^\s*(--[a-zA-Z0-9_-]+)\s*:/' web/theme.css web/style.css web/style-live.css web/hunkyard-palette.css 2>/dev/null | sort -u)
 
-# Add dynamic vars to definitions for the undefined-ref check
 DEFS_PLUS_DYNAMIC="$DEFS"
 for v in $DEAD_VAR_ALLOWLIST; do
     DEFS_PLUS_DYNAMIC=$(printf '%s\n%s' "$DEFS_PLUS_DYNAMIC" "$v")
 done
 DEFS_PLUS_DYNAMIC=$(echo "$DEFS_PLUS_DYNAMIC" | sort -u)
-
-# ── Check A: Undefined references ──────────────────────────────────────────
 
 MISSING=$(comm -23 <(echo "$REFS") <(echo "$DEFS_PLUS_DYNAMIC"))
 
@@ -69,9 +55,6 @@ fi
 
 echo "OK: All CSS variable references resolve to definitions."
 
-# ── Check B: Dead definitions ───────────────────────────────────────────────
-
-# Build allowlist lookup
 DEAD_ALLOW=""
 for v in $DEAD_VAR_ALLOWLIST; do
     DEAD_ALLOW=$(printf '%s\n%s' "$DEAD_ALLOW" "$v")
@@ -79,7 +62,6 @@ done
 DEAD_ALLOW=$(echo "$DEAD_ALLOW" | sort -u)
 
 DEAD=$(comm -23 <(echo "$DEFS") <(echo "$REFS"))
-# Remove allowlisted vars
 if [ -n "$DEAD_ALLOW" ]; then
     DEAD=$(comm -23 <(echo "$DEAD") <(echo "$DEAD_ALLOW"))
 fi
@@ -92,20 +74,7 @@ fi
 
 echo "OK: No dead CSS variable definitions."
 
-# ── Check C: 4-block completeness (theme.css only) ─────────────────────────
-
-# Extract variables defined in theme.css (not style.css) and only from the
-# 4 theme custom-property blocks.
-# Strategy: parse theme.css, track which block we're in, collect var names.
-
 THEME_FILE="web/theme.css"
-
-# We use perl to parse the file and emit "BLOCK_NAME\tVAR_NAME" pairs.
-# The 4 blocks are identified by their opening patterns:
-#   :root {                                -> root
-#   prefers-color-scheme: light ... {      -> system-light (inside @media)
-#   [data-theme="dark"] {                  -> dark
-#   [data-theme="light"] {                 -> light
 
 BLOCK_VARS=$(perl -e '
     use strict;
@@ -167,10 +136,8 @@ BLOCK_VARS=$(perl -e '
     }
 ' "$THEME_FILE")
 
-# Collect the union of all vars across the 4 blocks
 ALL_THEME_VARS=$(echo "$BLOCK_VARS" | cut -f2 | sort -u)
 
-# Build allowlist lookup for block check
 BLOCK_ALLOW=""
 for v in $BLOCK_ALLOWLIST; do
     BLOCK_ALLOW=$(printf '%s\n%s' "$BLOCK_ALLOW" "$v")
@@ -179,7 +146,6 @@ BLOCK_ALLOW=$(echo "$BLOCK_ALLOW" | sort -u)
 
 ERRORS=""
 for var in $ALL_THEME_VARS; do
-    # Skip allowlisted vars
     if [ -n "$BLOCK_ALLOW" ] && echo "$BLOCK_ALLOW" | grep -qxF -- "$var"; then
         continue
     fi

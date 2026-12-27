@@ -2,9 +2,6 @@ import { test, expect, type APIRequestContext, type Page } from '@playwright/tes
 import { clearAllLivePins, enterPinMode, getIframe, setIframeRoute, waitAgentReadyAfterRoute, waitForAgentReady } from './livemode-helpers';
 import { publishFixtureReview, signalRoundComplete } from './helpers';
 
-// Pins capture the page inside the frame (SnapDOM) with a red box around the
-// element, and the agent fetches the PNG from the review port.
-
 const PROXY = `http://localhost:${Number(process.env.HUNKYARD_TEST_LIVE_PORT || '3129') + 1}`;
 
 type Shot = { file: string; width: number; height: number; marker_rect: { x: number; y: number; width: number; height: number } };
@@ -39,8 +36,6 @@ async function savedPin(request: APIRequestContext, route: string, body: string)
   return pin!;
 }
 
-// Reads pixels of an attachment in the review page, which may fetch it
-// (same origin), as [r, g, b] per point.
 async function pixels(page: Page, file: string, points: Array<[number, number]>): Promise<number[][]> {
   return page.evaluate(async ({ file, points }) => {
     const res = await fetch(`/api/attachments/${file}`);
@@ -81,7 +76,6 @@ test.describe('pin screenshots', () => {
     const pin = await savedPin(request, '/modern', 'Pay button too small');
     expect(pin.screenshot_status ?? '').toBe('');
     const shot = pin.pin_screenshot!;
-    // The whole 2,300 px page, not just the viewport.
     expect(shot.height).toBeGreaterThan(2000);
     const r = shot.marker_rect;
     expect(r.y).toBeGreaterThan(1800);
@@ -121,7 +115,6 @@ test.describe('pin screenshots', () => {
   test('a pin whose element changed reads Outdated after the next round', async ({ page, request }) => {
     await pinOn(page, '/modern', '#pay', 'Make it say Pay now');
     const pin = await savedPin(request, '/modern', 'Make it say Pay now');
-    // A new pin is checked on the page it was made on, without a new round.
     await expect.poll(async () => {
       const res = await request.get('/api/file/comments?path=%2Fmodern');
       return (await res.json() as Pin[]).find((c) => c.id === pin.id)?.pin_status;
@@ -141,8 +134,6 @@ test.describe('pin screenshots', () => {
     }, { timeout: 15_000 }).toBe('outdated');
     await expect(row.locator('.outdated-badge')).toHaveText('Outdated');
 
-    // The next batch carries the reviewer's follow-up on the pin, with the
-    // pin's current state.
     await expect(await request.post(`/api/comment/${pin.id}/replies?path=%2Fmodern`, { data: { body: 'Still says Pay later' } })).toBeOK();
     const finish = await publishFixtureReview(request);
     await expect(finish).toBeOK();
@@ -166,9 +157,7 @@ test.describe('pin screenshots', () => {
       img.src = url;
     });
     const url = `${apiOrigin}/api/attachments/${file}`;
-    // Positive control: the review page (same origin) loads it.
     expect(await page.evaluate(`(${loadImage.toString()})(${JSON.stringify(url)})`)).toBe('loaded');
-    // The reviewed app runs on the proxy port: same site, another origin.
     const fromApp = await getIframe(page).locator('body').evaluate(
       (_body, src) => new Function(`return (${src.fn})(${JSON.stringify(src.url)})`)(),
       { fn: loadImage.toString(), url },

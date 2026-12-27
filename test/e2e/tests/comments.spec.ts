@@ -5,12 +5,6 @@ import {
   getMdPath,
 } from './helpers';
 
-// How comment bodies render (markdown, code, links, tables) is covered by
-// comment-markdown.spec.ts; these tests cover the form and card lifecycle.
-
-// ============================================================
-// Markdown Comments (git mode — plan.md in document view)
-// ============================================================
 test.describe('Markdown Comments — Git Mode', () => {
   test.beforeEach(async ({ request }) => {
     await clearAllComments(request);
@@ -39,7 +33,6 @@ test.describe('Markdown Comments — Git Mode', () => {
     const section = await switchToDocumentView(page);
     const form = section.locator('.comment-form');
 
-    // The gutter opens a focused form for the block's exact source lines.
     const lineBlock = section.locator('.line-block').first();
     const startLine = await lineBlock.getAttribute('data-start-line');
     const endLine = await lineBlock.getAttribute('data-end-line');
@@ -51,11 +44,9 @@ test.describe('Markdown Comments — Git Mode', () => {
       ? `Comment on Line ${startLine}`
       : `Comment on Lines ${startLine}-${endLine}`);
 
-    // Escape closes it.
     await textarea.press('Escape');
     await expect(form).toHaveCount(0);
 
-    // Submit button creates a card.
     textarea = await openDocLineComment(page, section, 0);
     await textarea.fill('This is a test comment on markdown');
     await form.locator('.btn-primary').click();
@@ -63,14 +54,12 @@ test.describe('Markdown Comments — Git Mode', () => {
     await expect(card).toBeVisible();
     await expect(form).toHaveCount(0);
 
-    // Ctrl+Enter submits a new comment too.
     textarea = await openDocLineComment(page, section, 1);
     await textarea.fill('Ctrl+Enter test');
     await textarea.press('Control+Enter');
     await expect(section.locator('.comment-card', { hasText: 'Ctrl+Enter test' })).toBeVisible();
     await expect(form).toHaveCount(0);
 
-    // Edit opens the editor with the existing text and saves changes.
     await card.locator('.comment-actions button[title="Edit"]').click();
     await expect(form.locator('textarea')).toHaveValue('This is a test comment on markdown');
     await form.locator('textarea').clear();
@@ -79,7 +68,6 @@ test.describe('Markdown Comments — Git Mode', () => {
     const updated = section.locator('.comment-card', { hasText: 'Updated text' });
     await expect(updated.locator('.comment-body')).toContainText('Updated text');
 
-    // Ctrl+Enter saves edits.
     await updated.locator('.comment-actions button[title="Edit"]').click();
     await expect(form.locator('textarea')).toHaveValue('Updated text');
     await form.locator('textarea').fill('Edited via Ctrl+Enter');
@@ -87,7 +75,6 @@ test.describe('Markdown Comments — Git Mode', () => {
     await expect(section.locator('.comment-card', { hasText: 'Edited via Ctrl+Enter' }).locator('.comment-body')).toContainText('Edited via Ctrl+Enter');
     await expect(form).toHaveCount(0);
 
-    // Deleting removes the cards and updates the count.
     await expect(page.locator('#commentCount')).toBeVisible();
     await expect(page.locator('#commentCountNumber')).toHaveText('2');
     for (let remaining = 1; remaining >= 0; remaining--) {
@@ -98,10 +85,6 @@ test.describe('Markdown Comments — Git Mode', () => {
   });
 });
 
-// ============================================================
-// Diff Comments (git mode — code files in split/unified modes)
-// ============================================================
-// server.go line 5 is the added "log" import; handler.js is all additions.
 test.describe('Diff Comments', () => {
   test.beforeEach(async ({ request }) => {
     await clearAllComments(request);
@@ -112,7 +95,6 @@ test.describe('Diff Comments', () => {
     const section = await goSection(page);
     await expect(diffLine(section, 5)).toHaveAttribute('data-line-type', 'change-addition');
 
-    // Hovering a diff line shows the + button on that row, not elsewhere.
     const commentBtn = await hoverLine(page, section, 5);
     await expect(commentBtn).toBeVisible();
     await expect.poll(async () => {
@@ -144,7 +126,6 @@ test.describe('Diff Comments', () => {
     await expect(done.locator('.comment-body')).toContainText('Diff comment in split mode');
     await expect(page.locator('#filesContainer .comment-form')).toHaveCount(0);
 
-    // An all-addition file (handler.js) persists against the right file and line.
     const handler = await jsSection(page);
     await expect(diffLine(handler, 1)).toHaveAttribute('data-line-type', 'change-addition');
     const handlerForm = await openLineComment(page, handler, 1);
@@ -174,9 +155,6 @@ test.describe('Diff Comments', () => {
   });
 });
 
-// ============================================================
-// Cross-file comment behavior
-// ============================================================
 test.describe('Cross-File Comments', () => {
   test.beforeEach(async ({ request }) => {
     await clearAllComments(request);
@@ -185,31 +163,24 @@ test.describe('Cross-File Comments', () => {
   test('opening a comment form on one file keeps form on another file open', async ({ page }) => {
     await loadPage(page);
 
-    // Open comment form on server.go (diff file)
     const serverSection = await goSection(page);
     const serverForm = await openLineComment(page, serverSection, 5);
     await expect(page.locator('#filesContainer .comment-form')).toHaveCount(1);
     // Fill so it isn't auto-closed when the second form opens
     await serverForm.locator('textarea').fill('first');
 
-    // Now open comment form on handler.js
     const handlerSection = await jsSection(page);
     await openLineComment(page, handlerSection, 1);
     await expect(handlerSection.locator('.comment-form')).toBeVisible();
 
-    // Back on server.go, its draft form is still open with its text.
     const serverAgain = await goSection(page);
     await expect(serverAgain.locator('.comment-form textarea')).toHaveValue('first');
     await expect(serverAgain.locator('.comment-form')).toHaveCount(1);
-    // And handler.js still has its own form.
     const handlerAgain = await jsSection(page);
     await expect(handlerAgain.locator('.comment-form')).toHaveCount(1);
   });
 });
 
-// ============================================================
-// Author Badge Rendering
-// ============================================================
 test.describe('Author Badges', () => {
   test.beforeEach(async ({ request }) => {
     await clearAllComments(request);
@@ -228,7 +199,6 @@ test.describe('Author Badges', () => {
     const empty = await post('plan.md', 5, 'Empty author comment', '');
     const alice = await post('plan.md', 7, 'Comment A', 'alice');
     const bob = await post('plan.md', 9, 'Comment B', 'bob');
-    // Line 5 is the added "log" import — guaranteed to be in the diff hunk.
     const diff = await post('server.go', 5, 'Diff comment', 'reviewer1');
 
     await loadPage(page);
@@ -237,13 +207,11 @@ test.describe('Author Badges', () => {
     await expect(doc.locator('.comment-card')).toHaveCount(5);
 
     await expect(card(reviewer).locator('.comment-author-badge')).toHaveText('@reviewer1');
-    // No author, or an empty one: no badge.
     await expect(card(local).locator('.comment-body')).toContainText('Local comment');
     await expect(card(local).locator('.comment-author-badge')).toHaveCount(0);
     await expect(card(empty).locator('.comment-body')).toContainText('Empty author comment');
     await expect(card(empty).locator('.comment-author-badge')).toHaveCount(0);
 
-    // Different authors get different colour classes.
     const colorOf = async (id: string) =>
       (await card(id).locator('.comment-author-badge').getAttribute('class'))?.match(/author-color-\d/)?.[0];
     const color0 = await colorOf(alice);
@@ -252,7 +220,6 @@ test.describe('Author Badges', () => {
     expect(color1).toBeTruthy();
     expect(color0).not.toEqual(color1);
 
-    // Diff comments show the badge too.
     const section = await goSection(page);
     const badge = section.locator(`.comment-card[data-comment-id="${diff}"] .comment-author-badge`);
     await expect(badge).toBeVisible();

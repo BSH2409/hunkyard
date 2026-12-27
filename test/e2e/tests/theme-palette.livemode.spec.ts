@@ -1,7 +1,5 @@
 import { test, expect } from '@playwright/test';
 
-// Live and preview mode share the review page's theme palettes: the saved
-// light/dark theme colours the chrome, and Settings offers the theme choice.
 test.describe('theme palette — live mode', () => {
   test('applies the saved theme and switches it from Settings', async ({ page, context, baseURL }) => {
     await context.addCookies([{
@@ -20,7 +18,6 @@ test.describe('theme palette — live mode', () => {
     await page.locator('#settingsToggle').click();
     const select = page.locator('#darkPaletteSelect');
     await expect(select).toHaveValue('dracula-soft');
-    // Code-only options are not offered in live mode.
     await expect(page.locator('#lineNumbersSelect')).toHaveCount(0);
     await select.selectOption('nord');
     await expect(html).toHaveAttribute('data-hunkyard-palette', 'nord');

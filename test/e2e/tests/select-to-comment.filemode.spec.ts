@@ -1,9 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { clearAllComments, loadPage, revealFile, diffLine } from './helpers';
 
-// File mode renders code files as whole-file Pierre items (no diff), which is
-// a rendering path not covered by git-mode tests. Markdown document view
-// tests are intentionally omitted — they duplicate git-mode coverage.
+// Markdown document view tests are intentionally omitted — they duplicate
+// git-mode coverage.
 
 test.describe('Select-to-comment (file mode) — code file view', () => {
   test.beforeEach(async ({ request, page }) => {
@@ -30,7 +29,6 @@ test.describe('Select-to-comment (file mode) — code file view', () => {
       expect(await page.evaluate(() => String(window.getSelection() || ''))).toContain('main');
     }).toPass({ timeout: 10_000 });
 
-    // Selection alone should not open the form
     await expect(item.locator('.comment-form')).toHaveCount(0);
 
     await page.keyboard.press('c');
@@ -45,7 +43,6 @@ test.describe('Select-to-comment (file mode) — code file view', () => {
     await expect(comment).toBeVisible();
     await expect(comment).toContainText('Code comment via selection');
 
-    // Anchored on the selected line of server.go
     await expect.poll(async () => {
       const comments = await (await request.get('/api/file/comments?path=server.go')).json();
       return comments.map((c: { start_line: number; end_line: number; body: string }) => `${c.start_line}-${c.end_line}:${c.body}`);

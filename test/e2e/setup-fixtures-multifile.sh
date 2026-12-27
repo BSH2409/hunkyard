@@ -13,12 +13,10 @@ e2e_cleanup_add "$DIR" "$BIN_DIR"
 
 cd "$DIR"
 
-# Init a git repo (file mode inside a git repo, mirrors real usage)
 git init -q
 git config user.email "test@test.com"
 git config user.name "Test"
 
-# === Markdown file ===
 cat > plan.md << 'MDFILE'
 # Migration Plan
 
@@ -42,7 +40,6 @@ SELECT * FROM users WHERE created_at > NOW() - INTERVAL '30 days';
 ```
 MDFILE
 
-# === Go file ===
 cat > main.go << 'GOFILE'
 package main
 
@@ -72,7 +69,6 @@ func main() {
 }
 GOFILE
 
-# === Elixir file ===
 cat > handler.ex << 'EXFILE'
 defmodule MyApp.Handler do
   @moduledoc """
@@ -108,7 +104,6 @@ defmodule MyApp.Handler do
 end
 EXFILE
 
-# === Subdirectory with files ===
 mkdir -p lib
 
 cat > lib/utils.ex << 'EXFILE'
@@ -147,8 +142,6 @@ defmodule MyApp.Config do
 end
 EXFILE
 
-# Mermaid file (.mmd, mermaid.js.org's recommended extension): rendered by the
-# built-in pluggable renderer with a Diagram / Source toggle.
 cat > flow.mmd << 'MMDFILE'
 flowchart TD
   Start[Receive request] --> Auth{Authorized?}
@@ -158,14 +151,11 @@ MMDFILE
 
 git add -A && git commit -q -m "initial commit"
 
-# Build hunkyard binary outside the fixture dir (skip if HUNKYARD_BIN is set)
 if [ -z "${HUNKYARD_BIN:-}" ]; then
   HUNKYARD_BIN="$BIN_DIR/$(e2e_bin_name)"
   (cd "$HUNKYARD_SRC" && go build -o "$HUNKYARD_BIN" ./cmd/hunkyard)
 fi
 
-# Isolate from user's ~/.hunkyard.config.json (and USERPROFILE on Windows).
 e2e_export_fake_home "$DIR"
 
-# Run hunkyard in file mode with explicit files AND a directory
 e2e_serve "$HUNKYARD_BIN" _serve --no-open --port "$PORT" plan.md main.go handler.ex flow.mmd lib/
