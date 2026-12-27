@@ -4,7 +4,7 @@
 The gate cannot detect its own parser regressions, so checked-in benchstat
 samples lock the parsing contract: significant time slowdowns fail, noise
 (~), geomean summaries, and high-variance time rows pass, ANY allocs
-increase above 0.1% on a real bench (including 0 -> N rendered as +Inf%)
+increase above 0.3% on a real bench (including 0 -> N rendered as +Inf%)
 fails, B/op
 only warns, and malformed input exits 2.
 
@@ -105,6 +105,7 @@ class GateTest(unittest.TestCase):
     def test_alloc_noise_within_allowance_passes(self):
         content = (
             "                               │   allocs/op   │  allocs/op   vs base                │\n"
+            "ReviewSaveLoad/10x10-4             676.0 ± 0%    677.0 ± 0%  +0.15% (p=0.045 n=6)\n"
             "ReviewSaveLoad/50x50-4             13.24k ± 0%   13.25k ± 0%  +0.08% (p=0.004 n=6)\n"
         )
         r = run_gate(content)

@@ -9,11 +9,11 @@ Reads benchstat output (from `benchstat old.txt new.txt` where both files are
     are ignored — shared CI runners produce ±70–90% noise on I/O-bound
     benches (e.g. ReviewSaveLoad), and benchstat can still mark those
     "significant".
-  - allocs/op: a significant increase above ALLOC_NOISE_PCT (0.1%) on a
+  - allocs/op: a significant increase above ALLOC_NOISE_PCT (0.3%) on a
     real benchmark row. Allocs are nearly deterministic, so 0 -> N allocs/op
     always means a heap escape worth a look (benchstat prints it as
-    `+Inf%`, which counts). Large benches still drift by a few allocs on
-    shared runners (13.24k -> 13.25k), which the allowance absorbs.
+    `+Inf%`, which counts). Benches that write files still drift by a few
+    allocs with unchanged code (676 -> 677), which the allowance absorbs.
 
 Geomean summary rows are never gated — they amplify one noisy bench into a
 package-wide fail (and float rounding can invent +0.02% allocs deltas).
@@ -32,7 +32,7 @@ import re
 import sys
 
 TIME_THRESHOLD_PCT = 20.0
-ALLOC_NOISE_PCT = 0.1
+ALLOC_NOISE_PCT = 0.3
 VARIANCE_SKIP_PCT = 25.0
 
 _VARIANCE_RE = re.compile(r"±\s*(\d+(?:\.\d+)?)%")
