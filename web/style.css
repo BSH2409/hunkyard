@@ -1680,6 +1680,7 @@ body.dragging { user-select: none; cursor: grabbing; }
 }
 
 .reply-edit-actions {
+  scroll-margin-block: 8px;
   display: flex;
   justify-content: flex-end;
   gap: 8px;
