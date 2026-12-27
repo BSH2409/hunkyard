@@ -44,10 +44,10 @@ func maintenanceArgv(p config.PreferencesMaintenance) []string {
 	return []string{"claude", "-p", "--model", p.Model, "--effort", p.Effort, "--output-format", "text"}
 }
 
-// maintenanceChildEnv strips the launching host session's identity, so a
+// isolatedModelEnv strips the launching host session's identity, so a
 // nested claude or codex run starts as a fresh, independent session, while
 // keeping the configuration directories it needs to authenticate.
-func maintenanceChildEnv(environ []string) []string {
+func isolatedModelEnv(environ []string) []string {
 	env := []string{}
 	for _, entry := range environ {
 		name, _, _ := strings.Cut(entry, "=")
@@ -179,7 +179,7 @@ func (s *Store) runAutomaticMaintenance(ctx context.Context, p config.Preference
 				return err
 			}
 			runCtx, cancel := context.WithTimeout(ctx, maintenanceTimeout)
-			output, err := run(runCtx, maintenanceArgv(p), maintenanceChildEnv(os.Environ()), s.config.Root, prompt)
+			output, err := run(runCtx, maintenanceArgv(p), isolatedModelEnv(os.Environ()), s.config.Root, prompt)
 			timedOut := errors.Is(runCtx.Err(), context.DeadlineExceeded)
 			cancel()
 			switch {
@@ -242,7 +242,7 @@ var startDetached = func(argv []string, logPath string) error {
 	defer log.Close()
 	command := exec.Command(argv[0], argv[1:]...)
 	command.Stdout, command.Stderr = log, log
-	command.Env = maintenanceChildEnv(os.Environ())
+	command.Env = isolatedModelEnv(os.Environ())
 	command.Dir = filepath.Dir(logPath)
 	detachProcess(command)
 	if err := command.Start(); err != nil {

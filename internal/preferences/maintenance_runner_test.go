@@ -269,7 +269,7 @@ func TestAutomaticMaintenanceRejectsUnknownHost(t *testing.T) {
 }
 
 func TestMaintenanceChildEnvironmentAndDirectory(t *testing.T) {
-	env := maintenanceChildEnv([]string{"CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=x", "CODEX_THREAD_ID=y", "CODEX_HOME=/c", "CLAUDE_CONFIG_DIR=/d", "PATH=/bin"})
+	env := isolatedModelEnv([]string{"CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=x", "CODEX_THREAD_ID=y", "CODEX_HOME=/c", "CLAUDE_CONFIG_DIR=/d", "PATH=/bin"})
 	joined := strings.Join(env, " ")
 	if strings.Contains(joined, "CLAUDECODE") || strings.Contains(joined, "CLAUDE_CODE_SESSION_ID") || strings.Contains(joined, "CODEX_THREAD_ID") {
 		t.Fatalf("host session variables leaked: %v", env)
