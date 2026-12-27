@@ -56,16 +56,19 @@ test('Esc closes the bar, clears highlights and stays put', async ({ page }) => 
   await input(page).fill('Goodbye3()');
   await expect(count(page)).toHaveText('1 of 1', { timeout: 30_000 });
 
-  await input(page).fill('Goodbye290(');
-  await page.keyboard.press('Escape');
+  await expect.poll(() => currentMatch(page)).toMatchObject({ path: 'file3.go', visible: true });
+
+  // In one step: a slow runner would otherwise press Escape after the input
+  // debounce, when the search has already started.
+  await input(page).evaluate((el: HTMLInputElement) => {
+    el.value = 'Goodbye290(';
+    el.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  });
   await expect(bar(page)).toBeHidden();
-  // Watch the list for longer than the input debounce (120ms).
-  const scrolled = await page.locator('#filesContainer').evaluate((el) => new Promise<boolean>((resolve) => {
-    let moved = false;
-    el.addEventListener('scroll', () => { moved = true; });
-    setTimeout(() => resolve(moved), 500);
-  }));
-  expect(scrolled).toBe(false);
+  // Longer than the input debounce (120ms) and the jump it would start.
+  await page.locator('#filesContainer').evaluate(() => new Promise(resolve => setTimeout(resolve, 500)));
+  await expect(page.locator('#filesContainer').getByText('Goodbye3()')).toBeInViewport();
   expect(await page.evaluate(() => CSS.highlights.has('hunkyard-find') || CSS.highlights.has('hunkyard-find-current'))).toBe(false);
 });
 
