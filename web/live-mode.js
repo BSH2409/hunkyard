@@ -3206,7 +3206,7 @@
     if (threadScrollAPI && threadScrollAPI.scrollThreadToPin) {
       threadScrollAPI.scrollThreadToPin(document, pinId);
     }
-    var sel = '[data-comment-id="' + String(pinId).replace(/"/g, '\\"') + '"]';
+    var sel = '[data-comment-id="' + CSS.escape(pinId) + '"]';
     var row = document.querySelector(sel);
     if (row && row.classList) {
       row.classList.add('hunkyard-live-thread-highlight');
