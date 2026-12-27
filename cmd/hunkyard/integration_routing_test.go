@@ -195,9 +195,11 @@ func TestEveryRetiredSkillVersionIsListedOnce(t *testing.T) {
 			}
 			seen[hash] = true
 		}
-		for source := range integrationHashes {
-			if strings.HasSuffix(source, "/skills/"+file.name) {
-				t.Errorf("%s is retired but still ships", source)
+		for _, files := range integrationMap {
+			for _, f := range files {
+				if strings.HasSuffix(f.source, "/skills/"+file.name) {
+					t.Errorf("%s is retired but still ships", f.source)
+				}
 			}
 		}
 	}

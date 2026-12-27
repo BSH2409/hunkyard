@@ -18,5 +18,4 @@ ignore:
   - "test/e2e/"
   - "node_modules/"
   - "integrations/"
-  - "cmd/hunkyard/gen_integration_hashes.go"
-  - "cmd/hunkyard/integration_hashes_gen.go"
+  - "cmd/hunkyard/gen_skill_references.go"
