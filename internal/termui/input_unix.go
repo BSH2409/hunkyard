@@ -9,17 +9,12 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// pollInterval is how often the reader looks up from waiting for a key to
-// see whether the terminal is being handed over.
 const pollInterval = 100
 
-// ttyReader reads the terminal for the Yard and can hand it to another
-// program: while it is handed over the reader reads nothing, so every key
-// reaches that program.
+// While the terminal is handed over the reader reads nothing, so every key
+// reaches the other program.
 type ttyReader struct {
-	fd int
-	// handoff carries a handover's request: the reader takes it when it is
-	// not reading, then waits until the handover closes the channel.
+	fd      int
 	handoff chan chan struct{}
 }
 
@@ -27,8 +22,6 @@ func newTTYReader(in *os.File) *ttyReader {
 	return &ttyReader{fd: int(in.Fd()), handoff: make(chan chan struct{})}
 }
 
-// read sends every byte of the terminal on input and closes input when the
-// terminal ends or fails.
 func (t *ttyReader) read(input chan<- byte) {
 	defer close(input)
 	buffer := make([]byte, 256)
@@ -60,8 +53,8 @@ func (t *ttyReader) read(input chan<- byte) {
 	}
 }
 
-// send delivers b, and lets a handover in meanwhile, so a handover never
-// waits on a key the Yard is not taking.
+// A handover is let in while b waits, so it never waits on a key the Yard is
+// not taking.
 func (t *ttyReader) send(input chan<- byte, b byte) {
 	for {
 		select {
@@ -73,8 +66,6 @@ func (t *ttyReader) send(input chan<- byte, b byte) {
 	}
 }
 
-// handOver stops reading, runs run, which has the terminal to itself, and
-// reads again once it returns.
 func (t *ttyReader) handOver(run func() error) error {
 	resumed := make(chan struct{})
 	t.handoff <- resumed

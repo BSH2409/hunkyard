@@ -19,23 +19,12 @@ const (
 	activityPolishFailed = "polish_failed"
 )
 
-// autoPolishMaxCalls caps the model calls of one unattended run; the
-// scopes it does not reach wait for the next run. Three calls review up to
-// 3 × polishBatchRules rules.
 var autoPolishMaxCalls = 3
 
-// maintenanceAdviserLookPath finds the adviser's CLI; tests replace it.
 var maintenanceAdviserLookPath = exec.LookPath
 
-// autoPolishRequest is what maintain --auto asked of auto polish: run now
-// whatever the interval (--polish-now), and review every scope rather than
-// the changed ones (--polish-all, which implies now).
 type autoPolishRequest struct{ now, all bool }
 
-// runMaintenanceAndPolish is maintain --auto with a configured host:
-// automatic maintenance, then auto polish unless maintenance failed or
-// another run holds the lock. The result is maintenance's, with the
-// polish report under "polish".
 func (s *Store) runMaintenanceAndPolish(ctx context.Context, global config.Config, force bool, run maintenanceRunner, request autoPolishRequest) (map[string]any, error) {
 	result, err := s.runAutomaticMaintenance(ctx, global.PreferencesMaintenance, force, run)
 	if err != nil {
@@ -53,10 +42,8 @@ func (s *Store) runMaintenanceAndPolish(ctx context.Context, global config.Confi
 	return result, nil
 }
 
-// runAutoPolish polishes the changed scopes when auto polish is on and due,
-// under the maintenance lock so it never interleaves with a maintenance
-// run. It applies what it may unattended and leaves the rest for P in the
-// Yard. The report is the "polish" object of maintain --auto --json.
+// Auto polish runs under the maintenance lock so it never interleaves with a
+// maintenance run.
 func (s *Store) runAutoPolish(ctx context.Context, setting config.AutoPolish, adviserSetting config.PreferencesAdviser, request autoPolishRequest) map[string]any {
 	request.now = request.now || request.all
 	if !setting.Enabled() && !request.now {
@@ -138,8 +125,6 @@ func (s *Store) autoPolishLocked(ctx context.Context, setting config.AutoPolish,
 	return s.finishAutoPolish(run, start, "success", "")
 }
 
-// applyAutoPolishProposals applies proposals one by one, counting each
-// outcome in counts, and returns the rules it changed.
 func (s *Store) applyAutoPolishProposals(proposals []Advice, counts *autoPolishCounts) []string {
 	touched := []string{}
 	for _, proposal := range proposals {
@@ -162,7 +147,6 @@ func (s *Store) applyAutoPolishProposals(proposals []Advice, counts *autoPolishC
 	return touched
 }
 
-// updateStamps is the updated_at of each of ids as the rules are now.
 func (s *Store) updateStamps(ids []string) map[string]string {
 	stamps := map[string]string{}
 	if inventory, err := s.Inventory(""); err == nil {
@@ -175,8 +159,6 @@ func (s *Store) updateStamps(ids []string) map[string]string {
 	return stamps
 }
 
-// finishAutoPolish saves run with its outcome, records it in the activity
-// log and returns the report.
 func (s *Store) finishAutoPolish(run autoPolishRun, start time.Time, outcome, errorClass string) map[string]any {
 	run.Outcome, run.ErrorClass = outcome, errorClass
 	if run.OwnChanges == nil {
@@ -206,8 +188,6 @@ func (s *Store) recordAutoPolishActivity(kind, detail string) {
 	}
 }
 
-// autoPolishErrorClass names a failed polish call as maintenance names
-// its failures.
 func autoPolishErrorClass(ctx context.Context, err error) string {
 	if ctx.Err() != nil {
 		return "cancelled"
@@ -231,10 +211,6 @@ func autoPolishErrorClass(ctx context.Context, err error) string {
 	return "command_failed"
 }
 
-// changedPolishScopes is the scopes, in the order Polish reviews them,
-// whose live personal rules changed since previous: one created or
-// updated at or after its ChangedSince other than by previous itself, or
-// one previous carried over. Before any run, every scope is changed.
 func changedPolishScopes(inventory Inventory, previous autoPolishRun) []PolishScope {
 	since, err := time.Parse(time.RFC3339, previous.ChangedSince)
 	everything := previous.ChangedSince == "" || err != nil
@@ -257,7 +233,6 @@ func changedPolishScopes(inventory Inventory, previous autoPolishRun) []PolishSc
 	return scopes
 }
 
-// rulesOfScopes is inventory with only the rules of scopes.
 func rulesOfScopes(inventory Inventory, scopes []PolishScope) Inventory {
 	selected := Inventory{Rules: []InventoryRule{}}
 	for _, r := range inventory.Rules {
@@ -268,9 +243,8 @@ func rulesOfScopes(inventory Inventory, scopes []PolishScope) Inventory {
 	return selected
 }
 
-// autoPolishBatches is Polish's calls for the rules of selected, at most
-// autoPolishMaxCalls of them, or as many as finish the first scope when it
-// alone needs more, so that every run finishes at least one scope.
+// At most autoPolishMaxCalls calls, or as many as finish the first scope when
+// it alone needs more, so that every run finishes at least one scope.
 func autoPolishBatches(selected Inventory) []PolishBatch {
 	batches := PolishBatches(selected, PolishScope{})
 	calls := min(autoPolishMaxCalls, len(batches))
@@ -280,8 +254,6 @@ func autoPolishBatches(selected Inventory) []PolishBatch {
 	return batches[:calls]
 }
 
-// polishedScopes is the scopes of selected whose polishable rules the
-// batches all reviewed.
 func polishedScopes(selected Inventory, batches []PolishBatch) []PolishScope {
 	remaining := map[PolishScope]int{}
 	for _, r := range selected.Rules {
@@ -301,10 +273,6 @@ func polishedScopes(selected Inventory, batches []PolishBatch) []PolishScope {
 	return done
 }
 
-// autoPolishHold says why auto polish leaves proposal for the user to apply
-// with P in the Yard, or "" when it may apply it unattended: it touches a
-// pinned rule, merges rules the user kept separate, or changes a rule's
-// scope.
 func autoPolishHold(proposal Advice, pinned func(id string) bool, separated [][2]string) string {
 	members := append([]string{proposal.RuleID}, proposal.MergedIDs...)
 	switch {
@@ -318,11 +286,8 @@ func autoPolishHold(proposal Advice, pinned func(id string) bool, separated [][2
 	return ""
 }
 
-// applyAutoPolish applies proposal with the curation operation the Yard's
-// y runs, checking autoPolishHold against the current rules under the
-// generation lock. It returns the action applied, "left" when the proposal
-// is held for the user, or "skipped" when the engine refused it, for
-// instance because a rule it names has gone.
+// autoPolishHold is checked against the current rules under the generation
+// lock.
 func (s *Store) applyAutoPolish(proposal Advice) string {
 	check := func(c *catalog) error {
 		pinned := func(id string) bool {
@@ -350,8 +315,6 @@ func (s *Store) applyAutoPolish(proposal Advice) string {
 	return proposal.Action
 }
 
-// autoPolishDue is whether a session start should start maintain --auto
-// for auto polish alone.
 func (s *Store) autoPolishDue(p config.PreferencesMaintenance) bool {
 	return autoPolishOn(p) && s.lastAutoPolish().due(s.config.Clock())
 }

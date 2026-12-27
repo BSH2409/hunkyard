@@ -6,24 +6,20 @@ import (
 	"slices"
 )
 
-// RuleMerge folds MergedIDs into RetainedID.
 type RuleMerge struct {
 	RetainedID string
 	MergedIDs  []string
-	Directive  string // empty: the retained rule's
-	ScopeKind  string // empty: the retained rule's
+	Directive  string
+	ScopeKind  string
 	RepoKey    string
-	Surfaces   []string     // nil: union of all members
-	Example    *RuleExample // nil: the retained rule's; empty: none
+	Surfaces   []string
+	Example    *RuleExample
 }
 
 func (s *Store) MergeRules(merge RuleMerge) (CurationResult, error) {
 	return s.mergeRules(merge, nil)
 }
 
-// mergeRules is MergeRules; check, when not nil, runs first under the
-// generation lock against the current rules and refuses the merge by
-// returning an error.
 func (s *Store) mergeRules(merge RuleMerge, check func(*catalog) error) (CurationResult, error) {
 	result, err := s.curate("merged", func(c *catalog, _ *generation) (string, []string, error) {
 		if check != nil {
@@ -66,7 +62,6 @@ func (s *Store) mergeRules(merge RuleMerge, check func(*catalog) error) (Curatio
 	return result, nil
 }
 
-// mergeMembers finds the retained rule and the rules merged into it.
 func (c *catalog) mergeMembers(merge RuleMerge) (rule, []rule, error) {
 	if len(merge.MergedIDs) == 0 || slices.Contains(merge.MergedIDs, merge.RetainedID) {
 		return nil, nil, &CurationError{Code: "needs_two_rules", Message: "A merge needs a retained rule and at least one other rule.", RuleID: merge.RetainedID}
@@ -86,8 +81,6 @@ func (c *catalog) mergeMembers(merge RuleMerge) (rule, []rule, error) {
 	return retained, merged, nil
 }
 
-// reshapeRetained gives the retained rule the merge's directive, scope and
-// surfaces, refusing a result that duplicates a rule outside the merge.
 func (c *catalog) reshapeRetained(retained rule, merged []rule, merge RuleMerge) error {
 	var err error
 	if merge.Directive != "" {
@@ -119,8 +112,6 @@ func (c *catalog) reshapeRetained(retained rule, merged []rule, merge RuleMerge)
 	return c.refuseDuplicateAtTarget(directiveKey(retained), record(retained["scope"]), append([]string{merge.RetainedID}, merge.MergedIDs...))
 }
 
-// absorb moves r's evidence, curation stamps and predecessors to retained
-// and supersedes r.
 func (c *catalog) absorb(retained, r rule, stamp string) error {
 	observations, err := mapArray(r["observations"])
 	if err != nil {
@@ -160,7 +151,6 @@ func (s *Store) repointGuards(fromIDs []string, toID string) error {
 	})
 }
 
-// guardIDsFor returns the IDs of the guards that point at one of ruleIDs.
 func (s *Store) guardIDsFor(ruleIDs []string) []string {
 	var ids []string
 	for _, g := range s.loadGuards() {

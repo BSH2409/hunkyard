@@ -97,8 +97,6 @@ func TestBlankHomeUsesAccountHomeWithoutWriting(t *testing.T) {
 	}
 }
 
-// setHome points the home directory at dir on every platform; Windows reads
-// USERPROFILE rather than HOME.
 func setHome(t *testing.T, dir string) {
 	t.Helper()
 	t.Setenv("HOME", dir)

@@ -9,8 +9,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
 
-// otherModel is the model step's last row, which opens a field for any
-// model id.
 const otherModel = "Other…"
 
 const (
@@ -19,8 +17,6 @@ const (
 	emptyModelMessage     = "Type a model id, or esc to cancel."
 )
 
-// adviserUse is a row of the picker's first step: the jobs a choice is
-// for, the picker's title once chosen and how the footer names them.
 type adviserUse struct {
 	use        config.AdviserUse
 	row, title string
@@ -28,14 +24,12 @@ type adviserUse struct {
 	nowUse     string
 }
 
-// adviserUses are the picker's first step, both jobs first.
 var adviserUses = []adviserUse{
 	{config.AdviserForBoth, "Auto resolve and Polish", "AI and model for auto resolve and Polish", []config.AdviserJob{config.AdviserResolve, config.AdviserPolish}, "Auto resolve and Polish now use "},
 	{config.AdviserForResolve, "Auto resolve only", "AI and model for auto resolve", []config.AdviserJob{config.AdviserResolve}, "Auto resolve now uses "},
 	{config.AdviserForPolish, "Polish only", "Model for Polish on ", []config.AdviserJob{config.AdviserPolish}, "Polish now uses "},
 }
 
-// jobWords names a job in a default mark.
 var jobWords = map[config.AdviserJob]string{config.AdviserResolve: "auto resolve", config.AdviserPolish: "polish"}
 
 const noPolishAdviserMessage = "Polish has no AI to run on yet; choose Auto resolve and Polish."
@@ -44,8 +38,6 @@ func adviserUseIndex(use config.AdviserUse) int {
 	return slices.IndexFunc(adviserUses, func(u adviserUse) bool { return u.use == use })
 }
 
-// adviserTitle is the picker's title: which jobs the choice is for once
-// chosen, and for Polish alone the AI it runs on, which it cannot change.
 func (f form) adviserTitle() string {
 	index := adviserUseIndex(f.adviserFor)
 	switch {
@@ -57,8 +49,6 @@ func (f form) adviserTitle() string {
 	return adviserUses[index].title
 }
 
-// startAdviserPicker opens the AI and model picker on its first step, the
-// jobs the choice is for, with both selected.
 func (m Model) startAdviserPicker() Model {
 	rows := []string{}
 	for _, u := range adviserUses {
@@ -68,8 +58,6 @@ func (m Model) startAdviserPicker() Model {
 	return m
 }
 
-// jobAdviser is the adviser the picker's first job runs now: auto resolve's
-// unless the choice is for Polish alone.
 func (m Model) jobAdviser() (config.AdviserJob, preferences.Adviser) {
 	if m.form.adviserFor == config.AdviserForPolish {
 		return config.AdviserPolish, m.polishAdviser
@@ -77,10 +65,6 @@ func (m Model) jobAdviser() (config.AdviserJob, preferences.Adviser) {
 	return config.AdviserResolve, m.adviser
 }
 
-// advanceAdviser confirms a step of the picker: the jobs, the AI (skipped
-// for Polish alone, which runs on auto resolve's), its model (Other… asks
-// for a model id), then the effort, which ends the picker with the choice
-// for the loop to save.
 func (m Model) advanceAdviser() (Model, *Effect) {
 	f := &m.form
 	switch f.step {
@@ -129,8 +113,6 @@ func (m Model) advanceAdviser() (Model, *Effect) {
 	return m, nil
 }
 
-// chooseModel takes host and moves to the model step, on the model the
-// job runs on host, or its default there.
 func (m Model) chooseModel(host string) Model {
 	job, current := m.jobAdviser()
 	model := config.AdviserDefault(job, host).Model
@@ -146,8 +128,6 @@ func (m Model) chooseModel(host string) Model {
 	return m
 }
 
-// chooseEffort takes model and moves to the effort step, on the effort the
-// job runs with, or its default.
 func (m Model) chooseEffort(model string) Model {
 	job, current := m.jobAdviser()
 	f := &m.form
@@ -157,11 +137,6 @@ func (m Model) chooseEffort(model string) Model {
 	return m
 }
 
-// adviserChoices is the picker step's rows, the dim note after a row and
-// the rows that cannot be chosen: Polish alone without an AI, an AI not
-// installed. A model or effort that is the default of every job the choice
-// is for is marked default; one that is the default of one of the two is
-// marked as that job's.
 func (m Model) adviserChoices() (texts []string, notes map[int]string, unavailable map[int]bool) {
 	f := m.form
 	notes, unavailable = map[int]string{}, map[int]bool{}
@@ -203,10 +178,6 @@ func defaultMark(jobs []config.AdviserJob, step formStep, host, option string) s
 	return "default for " + jobWords[defaultFor[0]]
 }
 
-// AdviserChosen takes the outcome of the picker's choice for use: the
-// advisers auto resolve and Polish run after the switch, or the error that
-// kept the ones before. The footer names what changed, and Polish too when
-// a choice for auto resolve alone moved it to another AI.
 func (m Model) AdviserChosen(use config.AdviserUse, resolve, polish preferences.Adviser, err error) (Model, *Effect) {
 	if err != nil {
 		m.message = "AI and model not saved: " + err.Error()

@@ -16,8 +16,6 @@ import (
 
 const maxTelemetryPacks = 20
 
-// hookTrace carries what one hook call reports in its telemetry event. A nil
-// trace (outside the hook dispatcher) ignores every update.
 type hookTrace struct{ outcome, errorClass string }
 
 func (t *hookTrace) skip() {
@@ -32,8 +30,8 @@ func (t *hookTrace) fail(class string) {
 	}
 }
 
-// errorClass maps an error to a fixed enum by type, never by its text, so no
-// path or message from the machine reaches an event.
+// Errors are mapped by type, never by their text, so no path or message from
+// the machine reaches an event.
 func errorClass(err error) string {
 	var tooNew *StoreTooNewError
 	var syntax *json.SyntaxError
@@ -59,8 +57,6 @@ func errorClass(err error) string {
 	return "unknown"
 }
 
-// traceIdentity tells telemetry which host, session and repository this hook
-// process works for; the repository key was already computed by the hook.
 func (s *Store) traceIdentity(session, repoKey string) {
 	if !telemetry.Enabled() {
 		return
@@ -72,7 +68,6 @@ func (s *Store) traceIdentity(session, repoKey string) {
 	telemetry.SetContext(c)
 }
 
-// telemetryHost keeps the host to the two known agents; anything else is "other".
 func telemetryHost(host string) string {
 	switch host {
 	case "", "claude", "codex":
@@ -81,7 +76,6 @@ func telemetryHost(host string) string {
 	return "other"
 }
 
-// telemetryHookEvent keeps the event to the names the dispatcher handles.
 func telemetryHookEvent(event string) string {
 	switch event {
 	case "SessionStart", "SubagentStart", "UserPromptSubmit", "PreToolUse", "Stop", "Interrupt", "ReviewWake":
@@ -105,7 +99,6 @@ func recordError(where string, err error) {
 	telemetry.Record("error", map[string]any{"where": where, "error_class": errorClass(err)})
 }
 
-// recordDelivery reports the rules one hook or pack read handed to the agent.
 func (s *Store) recordDelivery(trigger string, sel Selection, mode string) {
 	if !telemetry.Enabled() {
 		return
@@ -142,9 +135,7 @@ func (s *Store) recordPackRead(name, topic, source string, sel Selection) {
 	telemetry.RecordFor(context, "delivery", fields)
 }
 
-// deliveryFields counts a selection by layer and pack. Pack names pass through
-// PackLabel with sources (pack name to install source); rule text and IDs
-// never leave.
+// Rule text and IDs never leave.
 func deliveryFields(trigger string, sel Selection, mode string, sources map[string]string) map[string]any {
 	type packTotal struct{ Rules, Tokens int }
 	byLayer := map[string]int{}
@@ -188,8 +179,8 @@ func deliveryFields(trigger string, sel Selection, mode string, sources map[stri
 	return map[string]any{"trigger": trigger, "rules": len(delivered), "restored": len(sel.restored), "tokens": tokens, "by_layer": byLayer, "by_pack": byPack, "omitted": sel.OmittedCount, "mode": mode}
 }
 
-// recordCapture reports what a capture did. Only the result's action enum and
-// a fixed source leave; the feedback text never does.
+// Only the result's action enum and a fixed source leave; the feedback text
+// never does.
 func recordCapture(source string, result CaptureResult, err error) {
 	if !telemetry.Enabled() {
 		return
@@ -204,8 +195,6 @@ func recordCapture(source string, result CaptureResult, err error) {
 	telemetry.Record("capture", map[string]any{"action": action, "source": source})
 }
 
-// triggerOf is the trigger a --trigger flag names. Anything else, and no flag,
-// is a user's own run.
 func triggerOf(flag string) string {
 	if flag == "session_start" || flag == "background" || flag == "cron" {
 		return flag
@@ -213,8 +202,6 @@ func triggerOf(flag string) string {
 	return ""
 }
 
-// recordMaintenance reports one unattended run of job. Its outcome and error
-// class are the fixed words the run itself records, and counts hold numbers only.
 func (s *Store) recordMaintenance(job string, start time.Time, outcome, class string, counts any) {
 	if !telemetry.Enabled() {
 		return
@@ -229,7 +216,6 @@ func (s *Store) recordMaintenance(job string, start time.Time, outcome, class st
 	telemetry.Record("maintenance", fields)
 }
 
-// proposalCounts is the summary counters of a validated proposal.
 func proposalCounts(proposal []byte) map[string]int {
 	var document struct {
 		Summary map[string]int `json:"summary"`
@@ -253,8 +239,6 @@ func gitOf(source *packSource) string {
 	return source.Git
 }
 
-// recordPack reports one applied pack operation. source is the pack's git
-// source, "" for a folder.
 func (s *Store) recordPack(action, name, source string, rules int) {
 	if !telemetry.Enabled() {
 		return

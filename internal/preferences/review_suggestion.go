@@ -14,16 +14,13 @@ import (
 	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
-// After the agent pushes a branch, the response that ends the turn can carry
-// one line for the user: how much of the branch they have not opened in
-// Hunkyard, and what to type to read it. The agent does not see the line, and
-// nothing opens by itself.
+// The agent does not see the line, and nothing opens by itself.
 
 const (
 	suggestionMinLines    = 100
 	suggestionAgainLines  = 1000
 	suggestionAgainAfter  = 24 * time.Hour
-	suggestionLimit       = 2 // on a branch until it is opened, and in a session
+	suggestionLimit       = 2
 	suggestionLogKeptFor  = 30 * 24 * time.Hour
 	reviewSuggestionsShow = "show"
 )
@@ -35,10 +32,7 @@ var (
 	testOrBundledFile = regexp.MustCompile(`(?:^|/)(?:tests?|specs?|__tests__|fixtures|vendor|node_modules)/|[._](?:test|spec|min)\.[^/]+$`)
 )
 
-// branchReading is what the user has opened of a branch, and the suggestions
-// made since.
 type branchReading struct {
-	// OpenedLines holds the most changed lines a review has shown per file.
 	OpenedLines    map[string]int `json:"opened_lines,omitempty"`
 	Suggested      int            `json:"suggested,omitempty"`
 	SuggestedAt    string         `json:"suggested_at,omitempty"`
@@ -46,14 +40,10 @@ type branchReading struct {
 	UpdatedAt      string         `json:"updated_at"`
 }
 
-// reviewIsOpen reports whether a Hunkyard review runs in the working tree at
-// root. cmd/hunkyard wires it.
 var reviewIsOpen = func(root string) bool { return false }
 
-// SetReviewIsOpen wires the lookup of open reviews into the preference hooks.
 func SetReviewIsOpen(isOpen func(root string) bool) { reviewIsOpen = isOpen }
 
-// ReviewSuggestionsOn reports whether what the user opens has to be noted.
 func ReviewSuggestionsOn() bool { return reviewSuggestionMode() != "" }
 
 func reviewSuggestionMode() string {
@@ -65,7 +55,6 @@ func isInterfaceFile(name string) bool {
 	return (interfaceFile.MatchString(name) || interfaceScript.MatchString(name)) && !testOrBundledFile.MatchString(name)
 }
 
-// notePushedBranch keeps what a shell call pushed for the stop that follows.
 func (s *Store) notePushedBranch(event string, payload map[string]any, command string) {
 	session := textField(payload["session_id"])
 	if session == "" || !sendsCommits.MatchString(command) || !ReviewSuggestionsOn() ||
@@ -82,8 +71,6 @@ func (s *Store) notePushedBranch(event string, payload map[string]any, command s
 	_ = s.updateSession(session, func(state *sessionState) { state.PushedBranch = &pushed })
 }
 
-// suggestReview adds the line to the response that ends a turn. In "record"
-// mode it only counts what it would have said.
 func (s *Store) suggestReview(response, payload map[string]any) {
 	session := textField(payload["session_id"])
 	tasks, _ := payload["background_tasks"].([]any)
@@ -134,7 +121,6 @@ func (s *Store) suggestReview(response, payload map[string]any) {
 	}
 }
 
-// unopenedChange is the part of a push that no review has shown the user.
 type unopenedChange struct{ lines, files, interfaceFiles int }
 
 func (reading branchReading) unopened(changed map[string]int) unopenedChange {
@@ -179,7 +165,6 @@ func (rest unopenedChange) suggestion(host, commits string) string {
 	return line
 }
 
-// linesChanged counts the added and removed lines of each code file.
 func linesChanged(base, commit, dir string) map[string]int {
 	changed := map[string]int{}
 	fields := strings.Split(gitOutput(dir, "diff", "--numstat", "-z", "-M", base, commit), "\x00")
@@ -203,8 +188,6 @@ func linesChanged(base, commit, dir string) map[string]int {
 	return changed
 }
 
-// NoteOpenedReview records the changed lines per file that a review of branch
-// shows, and lets later pushes to it be suggested again.
 func (s *Store) NoteOpenedReview(repo, branch string, linesByFile map[string]int) error {
 	return s.updateBranchReading(repo, branch, func(reading *branchReading) {
 		if reading.OpenedLines == nil {
@@ -244,8 +227,6 @@ func (s *Store) updateBranchReading(repo, branch string, update func(*branchRead
 	})
 }
 
-// ReviewedBranch is the branch a review in root shows: the one at the end of
-// its commit range, or the one checked out.
 func ReviewedBranch(root, commitRange, checkedOut string) string {
 	head := commitRange[strings.LastIndex(commitRange, "..")+1:]
 	head = strings.TrimPrefix(head, ".")

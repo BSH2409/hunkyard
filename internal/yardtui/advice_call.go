@@ -13,40 +13,26 @@ import (
 )
 
 const (
-	// progressCapacity is how many events wait for the loop before a new
-	// note joins the last queued one.
 	progressCapacity = 64
-	// quitWait is how long quitting waits for a cancelled call to stop its
-	// CLI process.
-	quitWait = time.Second
+	quitWait         = time.Second
 )
 
-// advisingStore is the store with the adviser auto resolve runs, as the
-// Curator the loop takes. Run resolves the adviser from the global config
-// and PATH; SwitchAdviser saves another and replaces it. Polish runs the
-// same setting's adviser for its own job, resolved at each run. The lock is
-// for Advise and Polish, which read on the call's goroutine.
+// The lock is for Advise and Polish, which read on the call's goroutine.
 type advisingStore struct {
 	*preferences.Store
-	installed []string                                                      // the adviser CLIs on PATH
-	save      func(use config.AdviserUse, host, model, effort string) error // writes the setting
-	// advise, proposeCheck and polish are the Store's methods, except in tests.
+	installed    []string
+	save         func(use config.AdviserUse, host, model, effort string) error
 	advise       func(context.Context, preferences.Adviser, string, func(preferences.AdviceEvent)) (preferences.Advice, error)
 	proposeCheck func(ctx context.Context, adviser preferences.Adviser, ruleID, dir string, progress func(preferences.AdviceEvent)) (preferences.Advice, error)
 	polish       func(context.Context, preferences.Adviser, preferences.PolishScope, func(preferences.AdviceEvent)) (preferences.PolishResult, error)
 
-	mu      sync.Mutex
-	adviser preferences.Adviser
-	problem error                     // why there is no adviser
-	setting config.PreferencesAdviser // preferences_adviser as last read or saved
-	// maintenance is preferences_maintenance as last read, which says
-	// whether auto polish runs and how often.
+	mu          sync.Mutex
+	adviser     preferences.Adviser
+	problem     error
+	setting     config.PreferencesAdviser
 	maintenance config.PreferencesMaintenance
 }
 
-// readConfig resolves the adviser from the global config: the CLI
-// preferences_adviser names, or the first installed. Without one the Yard
-// still works, and A says what to install.
 func (s *advisingStore) readConfig() {
 	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
 	adviser, problem := preferences.ResolveAdviser(global.PreferencesAdviser, config.AdviserResolve, exec.LookPath)
@@ -76,7 +62,6 @@ func (s *advisingStore) Advise(ctx context.Context, suggestionKey string, progre
 	return s.advise(ctx, adviser, suggestionKey, progress)
 }
 
-// ProposeCheck runs the adviser auto resolve does: both weigh one item.
 func (s *advisingStore) ProposeCheck(ctx context.Context, ruleID string, progress func(preferences.AdviceEvent)) (preferences.Advice, error) {
 	adviser, problem := s.current()
 	if problem != nil {
@@ -115,9 +100,6 @@ func (s *advisingStore) SwitchAdviser(use config.AdviserUse, adviser preferences
 	return nil
 }
 
-// polishAdviser is the adviser Polish runs: the setting's CLI, or the
-// first installed, with the setting's polish model and effort or their
-// defaults.
 func (s *advisingStore) polishAdviser() (preferences.Adviser, error) {
 	s.mu.Lock()
 	setting := s.setting
@@ -170,7 +152,6 @@ func (s *advisingStore) RunNow(job string) error {
 	return &preferences.CurationError{Code: "start_failed", Message: "The run could not start."}
 }
 
-// loginCommand is the login of the adviser's CLI, or nil without one.
 func (s *advisingStore) loginCommand() *exec.Cmd {
 	adviser, problem := s.current()
 	if problem != nil {
@@ -179,15 +160,12 @@ func (s *advisingStore) loginCommand() *exec.Cmd {
 	return adviser.LoginCommand()
 }
 
-// adviceResult is how a call ended: with the decision on a suggestion or,
-// when polish is set, with a polish run's proposals.
 type adviceResult struct {
 	advice preferences.Advice
 	polish *preferences.PolishResult
 	err    error
 }
 
-// deliver hands the model the result of the call it asked for.
 func (r adviceResult) deliver(m Model) (Model, *Effect) {
 	if r.polish != nil {
 		return m.PolishFinished(*r.polish, r.err)
@@ -195,9 +173,8 @@ func (r adviceResult) deliver(m Model) (Model, *Effect) {
 	return m.AdviceFinished(r.advice, r.err)
 }
 
-// adviceCall is one Advise, ProposeCheck or Polish running on its own goroutine. Its events wait
-// in a queue the loop drains, so a slow terminal never stalls the CLI's
-// stream. A nil call has no channels to wait on.
+// Events wait in a queue the loop drains, so a slow terminal never stalls the
+// CLI's stream.
 type adviceCall struct {
 	cancel   context.CancelFunc
 	started  time.Time
@@ -216,7 +193,6 @@ func startAdviceCall(c Curator, suggestionKey string) *adviceCall {
 	})
 }
 
-// startCallFor starts the model CLI on what effect asks for.
 func startCallFor(c Curator, effect Effect) *adviceCall {
 	switch effect.Kind {
 	case effectProposeCheck:
@@ -241,8 +217,6 @@ func startPolishCall(c Curator, scope preferences.PolishScope) *adviceCall {
 	})
 }
 
-// startCall runs ask on a new goroutine, with the call's queue as its
-// progress.
 func startCall(ask func(ctx context.Context, progress func(preferences.AdviceEvent)) adviceResult) *adviceCall {
 	ctx, cancel := context.WithCancel(context.Background())
 	call := &adviceCall{
@@ -256,7 +230,6 @@ func startCall(ask func(ctx context.Context, progress func(preferences.AdviceEve
 	return call
 }
 
-// push queues event and wakes the loop without waiting for it.
 func (call *adviceCall) push(event preferences.AdviceEvent) {
 	call.mu.Lock()
 	call.queued = queuedEvent(call.queued, event, progressCapacity)
@@ -267,10 +240,8 @@ func (call *adviceCall) push(event preferences.AdviceEvent) {
 	}
 }
 
-// queuedEvent adds event to queue. A full queue loses no note text: a note
-// joins the last queued note, and a thinking total replaces the last queued
-// one. A note with no note queued takes the newest total's place, and a
-// total with none queued is dropped, since the queued notes hide it.
+// A full queue loses no note text: a note joins the last queued note. A total
+// with no total queued is dropped, since the queued notes hide it.
 func queuedEvent(queue []preferences.AdviceEvent, event preferences.AdviceEvent, capacity int) []preferences.AdviceEvent {
 	if len(queue) < capacity {
 		return append(queue, event)
@@ -288,7 +259,6 @@ func queuedEvent(queue []preferences.AdviceEvent, event preferences.AdviceEvent,
 	return queue
 }
 
-// drain takes every queued event, oldest first.
 func (call *adviceCall) drain() []preferences.AdviceEvent {
 	call.mu.Lock()
 	defer call.mu.Unlock()
@@ -322,8 +292,6 @@ func (call *adviceCall) seconds() int {
 	return int(time.Since(call.started) / time.Second)
 }
 
-// stop cancels the call, which kills its CLI process, and stops its ticker.
-// Its goroutine ends on its own; nothing waits for what it sends.
 func (call *adviceCall) stop() {
 	if call == nil {
 		return

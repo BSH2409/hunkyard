@@ -16,8 +16,6 @@ import (
 	"strings"
 )
 
-// Run exposes the local preference engine without invoking another model process.
-//
 //nolint:gocyclo // The flat command dispatcher keeps each supported flag beside its operation.
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	emit := func(value any) { _ = json.NewEncoder(stdout).Encode(value) }
@@ -293,7 +291,6 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			var value map[string]any
 			value, err = s.maintain(mode, proposal)
 			if value != nil && (polishNow || polishAll) {
-				// Auto polish runs only beside automatic maintenance.
 				value["polish"] = map[string]any{"status": "skipped", "reason": "maintenance_off"}
 			}
 			result = value
@@ -384,8 +381,6 @@ func readProposal(name string) ([]byte, error) {
 	return regularFile(name)
 }
 
-// runGuardCLI handles `guard add|preview|test|list|remove` and `allow RULE_ID --once|--session ID`.
-//
 //nolint:gocyclo // One case per guard subcommand keeps each beside its flags.
 func runGuardCLI(args []string, stdout io.Writer) int {
 	emit := func(value any) { _ = json.NewEncoder(stdout).Encode(value) }
@@ -485,12 +480,9 @@ func runGuardCLI(args []string, stdout io.Writer) int {
 	return 0
 }
 
-// statuslineAnimatedEnv is set by the hunkyard-statusline mod, which draws the
-// events itself.
+// Set by the hunkyard-statusline mod, which draws the events itself.
 const statuslineAnimatedEnv = "HUNKYARD_STATUSLINE_ANIMATED"
 
-// runStatusline prints one short line for Claude's status bar. It never
-// fails loudly: on any error it prints nothing.
 func runStatusline(args []string, stdin io.Reader, stdout io.Writer) int {
 	parser := flag.NewFlagSet("statusline", flag.ContinueOnError)
 	parser.SetOutput(io.Discard)
@@ -531,8 +523,6 @@ func runStatusline(args []string, stdin io.Reader, stdout io.Writer) int {
 	return 0
 }
 
-// runGuardCheck reports whether guards would block a command, without
-// recording activity or consuming an allow-once override.
 func runGuardCheck(args []string, stdout io.Writer) int {
 	emit := func(value any) { _ = json.NewEncoder(stdout).Encode(value) }
 	separator := slices.Index(args, "--")

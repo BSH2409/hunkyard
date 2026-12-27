@@ -97,8 +97,6 @@ func TestSessionStartSaysWhereAnOpenReviewStands(t *testing.T) {
 	}
 }
 
-// ruleContext is what a hook sent without the texts that are the same in
-// every session: the standing note and the correction cue.
 func ruleContext(response map[string]any) string {
 	context := textField(record(response["hookSpecificOutput"])["additionalContext"])
 	context, _, _ = strings.Cut(strings.TrimPrefix(context, standingNote), correctionCueOpening)

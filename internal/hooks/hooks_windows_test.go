@@ -13,11 +13,9 @@ import (
 	"github.com/BSH2409/hunkyard/internal/hooks"
 )
 
-// Windows counterparts of the POSIX inline-hook tests in hooks_test.go, which
-// skip on Windows. They cover inlineShell's `cmd /c` branch (run.go). Commands
-// are kept quote-free because cmd.exe's quote handling differs from sh. The
-// redirect goes first so a digit at the end of a value ("sk123>") is never
-// parsed as a handle number.
+// Commands are kept quote-free because cmd.exe's quote handling differs from
+// sh. The redirect goes first so a digit at the end of a value ("sk123>") is
+// never parsed as a handle number.
 
 func TestRun_InlineCmdWindows_EnvAndStdout(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "marker.txt")

@@ -7,15 +7,12 @@ import (
 	"github.com/BSH2409/hunkyard/internal/config"
 )
 
-// DoctorCheck is one finding of `hunkyard preferences doctor`. Status is ok,
-// info, warn or fail.
 type DoctorCheck struct {
 	Detail string `json:"detail"`
 	Name   string `json:"name"`
 	Status string `json:"status"`
 }
 
-// Diagnose checks the preference setup under root ("" for the default one).
 func Diagnose(root string) ([]DoctorCheck, error) {
 	s, err := Open(Config{Root: root})
 	if err != nil {
@@ -24,8 +21,6 @@ func Diagnose(root string) ([]DoctorCheck, error) {
 	return s.doctor(), nil
 }
 
-// InstallHook installs or updates the hooks of a host, claude or codex, as
-// `hunkyard preferences install-hook` does.
 func InstallHook(host string) error {
 	s, err := Open(Config{})
 	if err != nil {
@@ -35,8 +30,6 @@ func InstallHook(host string) error {
 	return err
 }
 
-// InstallCron adds the hourly maintenance job to the user's crontab, as
-// `hunkyard preferences install-cron` does.
 func InstallCron() error {
 	s, err := Open(Config{})
 	if err != nil {
@@ -46,7 +39,6 @@ func InstallCron() error {
 	return err
 }
 
-// HookFile is the file a host's hooks are installed in.
 func HookFile(host string) (string, error) {
 	s, err := Open(Config{})
 	if err != nil {
@@ -55,8 +47,6 @@ func HookFile(host string) (string, error) {
 	return s.hookPath(host)
 }
 
-// doctor checks the whole preference setup: store integrity, hooks on each
-// host, maintenance configuration and its last run, and the cron job.
 func (s *Store) doctor() []DoctorCheck {
 	checks := []DoctorCheck{}
 	add := func(name, status, detail string) {
@@ -113,9 +103,6 @@ func (s *Store) doctor() []DoctorCheck {
 	return checks
 }
 
-// doctorOverall is "attention" when a check warns or fails, other than the
-// standing Codex trust reminder; an info check is a suggestion and needs
-// none.
 func doctorOverall(checks []DoctorCheck) string {
 	for _, check := range checks {
 		if check.Status != "ok" && check.Status != "info" && check.Name != "codex_trust" {
@@ -125,8 +112,6 @@ func doctorOverall(checks []DoctorCheck) string {
 	return "ok"
 }
 
-// missingHookEvents lists events whose current Hunkyard command is absent
-// from a host's hook configuration.
 func (s *Store) missingHookEvents(host string) []string {
 	target, err := s.hookPath(host)
 	if err != nil {

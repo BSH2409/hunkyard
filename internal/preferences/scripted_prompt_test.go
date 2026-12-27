@@ -11,9 +11,8 @@ import (
 func TestHookCapturesOnlyTypedPrompts(t *testing.T) {
 	for _, test := range []struct {
 		name, host, entrypoint string
-		// source is the origin in the transcript, "null" for no transcript.
-		source   string
-		captured int
+		source                 string
+		captured               int
 	}{
 		{"claude terminal", "claude", "cli", "", 1},
 		{"claude -p", "claude", "sdk-cli", "", 0},

@@ -9,14 +9,11 @@ import (
 	"strings"
 )
 
-// Every hook call loads the current generation. Checking a generation in
-// full (parsing its YAML, decoding it strictly, normalizing and validating
-// every rule) takes tens of milliseconds once packs bring hundreds of rules,
-// and a generation never changes after it is published. So the first full
-// check leaves the checked generation in cache/<id>.json, tied to a
-// fingerprint of the generation's files, and later loads read that instead.
-// The files are hashed on every load, so a changed generation falls back to
-// the full check.
+// Checking a generation in full takes tens of milliseconds once packs bring
+// hundreds of rules, and a generation never changes after it is published. So
+// the first full check leaves the checked generation in cache/<id>.json, and
+// later loads read that instead. The files are hashed on every load, so a
+// changed generation falls back to the full check.
 
 const generationCacheVersion = 2
 
@@ -30,8 +27,6 @@ type generationCache struct {
 	Manifest     map[string]any    `json:"manifest"`
 }
 
-// generationFingerprint identifies a generation's exact files: its manifest
-// and the digest of every other file.
 func generationFingerprint(manifest []byte, digests map[string]string) string {
 	names := make([]string, 0, len(digests))
 	for name := range digests {
@@ -49,8 +44,6 @@ func (s *Store) generationCachePath(id string) string {
 	return s.dataPath("cache", id+".json")
 }
 
-// cachedGeneration is the generation id as its last full check left it,
-// when the cache was left for exactly these files.
 func (s *Store) cachedGeneration(id, fingerprint string) (*generation, bool) {
 	data, err := regularFile(s.generationCachePath(id))
 	if err != nil {
@@ -65,8 +58,7 @@ func (s *Store) cachedGeneration(id, fingerprint string) (*generation, bool) {
 	return &generation{ID: id, Rules: validatedRuleSet{issuer: s, rules: cached.Rules}, ProcessedIDs: cached.ProcessedIDs, PersonaFiles: cached.PersonaFiles, Manifest: cached.Manifest}, true
 }
 
-// cacheGeneration leaves a fully checked generation for later loads and
-// removes the caches of other generations. A failure only costs speed.
+// A failure only costs speed.
 func (s *Store) cacheGeneration(g *generation, fingerprint string) {
 	data, err := json.Marshal(generationCache{Version: generationCacheVersion, ID: g.ID, Fingerprint: fingerprint, Rules: g.Rules.rules, ProcessedIDs: g.ProcessedIDs, PersonaFiles: g.PersonaFiles, Manifest: g.Manifest})
 	if err != nil || ensureDirectory(s.dataPath("cache")) != nil {

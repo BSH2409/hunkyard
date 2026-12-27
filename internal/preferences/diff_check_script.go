@@ -21,10 +21,8 @@ const maxCheckScript = 64 * 1024
 
 var checkScriptTimeout = 10 * time.Second
 
-// scriptFinding is a line a script prints, "path:line: message".
 var scriptFinding = regexp.MustCompile(`^(.+?):(\d+):\s*(.*)$`)
 
-// scriptInput is the JSON a script reads on stdin.
 type scriptInput struct {
 	Files []scriptFile `json:"files"`
 }
@@ -32,15 +30,15 @@ type scriptInput struct {
 type scriptFile struct {
 	Path    string `json:"path"`
 	Content string `json:"content"`
-	Added   []int  `json:"added"` // line numbers
+	Added   []int  `json:"added"`
 }
 
 func (s *Store) checkScriptPath(scriptDigest string) string {
 	return s.dataPath("checks", scriptDigest)
 }
 
-// storeCheckScript copies source into the store and returns its digest, so
-// a later change to the source does not change the check.
+// The source is copied into the store, so a later change to it does not change
+// the check.
 func (s *Store) storeCheckScript(source string) (string, error) {
 	script, err := os.ReadFile(source)
 	if err != nil {
@@ -60,7 +58,6 @@ func (s *Store) storeCheckScript(source string) (string, error) {
 	return scriptDigest, os.Chmod(name, 0700)
 }
 
-// removeUnusedCheckScripts drops the stored scripts no guard names.
 func (s *Store) removeUnusedCheckScripts(guards []guard) {
 	entries, _ := os.ReadDir(s.dataPath("checks"))
 	for _, entry := range entries {
@@ -70,9 +67,8 @@ func (s *Store) removeUnusedCheckScripts(guards []guard) {
 	}
 }
 
-// runScript gives the check's script files on stdin and reads its findings.
-// Only findings on added lines count. A script that fails without printing
-// one is an error, not a clean result.
+// A script that fails without printing a finding is an error, not a clean
+// result.
 func (s *Store) runScript(c DiffCheck, files []ChangedFile) ([]lineFinding, error) {
 	name := s.checkScriptPath(c.Script)
 	script, err := regularFile(name)
@@ -124,7 +120,6 @@ func (s *Store) runScript(c DiffCheck, files []ChangedFile) ([]lineFinding, erro
 	return findings, nil
 }
 
-// lastLine is where an interpreter names the error.
 func lastLine(text string) string {
 	lines := strings.Split(strings.TrimSpace(text), "\n")
 	return strings.TrimSpace(lines[len(lines)-1])

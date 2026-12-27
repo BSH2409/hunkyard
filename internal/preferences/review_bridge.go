@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-// ReviewNotice is published review feedback waiting for the host session
-// that launched the review.
 type ReviewNotice struct {
 	ReviewID    string
 	Pending     int
@@ -17,26 +15,20 @@ type ReviewNotice struct {
 	Disposition string
 }
 
-// reviewNotices and reviewWaiter connect hooks to Hunkyard review sessions.
-// The review packages import this one, so cmd/hunkyard wires them in; nil
-// means no review integration (tests, library use).
+// The review packages import this one, so cmd/hunkyard wires these in; nil
+// means no review integration.
 var (
 	reviewNotices  func(hostKind, hostSessionID string) []ReviewNotice
 	agentIsWorking func(reviewID string) bool
 	reviewWaiter   func(reviewID, ownerID string, timeout time.Duration, accept func(batchID string) bool, active func() bool) (batchID, disposition string, ok bool)
 )
 
-// reviewActivity reports the owning agent's turns to its reviews: "turn"
-// while it works, "idle" when it stops. A review never pauses during a turn.
-// cmd/hunkyard wires it; nil means no review integration.
 var reviewActivity func(hostKind, hostSessionID, state string)
 
-// SetReviewActivity wires turn reporting into the preference hooks.
 func SetReviewActivity(report func(hostKind, hostSessionID, state string)) {
 	reviewActivity = report
 }
 
-// reportTurn tells the session's reviews whether its agent is working.
 func (s *Store) reportTurn(sessionID, state string) {
 	if reviewActivity == nil || s.hostKind == "" || sessionID == "" {
 		return
@@ -44,7 +36,6 @@ func (s *Store) reportTurn(sessionID, state string) {
 	reviewActivity(s.hostKind, sessionID, state)
 }
 
-// SetReviewIntegration wires review lookups into the preference hooks.
 func SetReviewIntegration(notices func(hostKind, hostSessionID string) []ReviewNotice, working func(reviewID string) bool, waiter func(reviewID, ownerID string, timeout time.Duration, accept func(string) bool, active func() bool) (string, string, bool)) {
 	reviewNotices, agentIsWorking, reviewWaiter = notices, working, waiter
 }
@@ -56,8 +47,6 @@ func (s *Store) ownedReviewNotices(sessionID string) []ReviewNotice {
 	return reviewNotices(s.hostKind, sessionID)
 }
 
-// sessionStartLine tells an agent that lost its context where the review
-// stands and which command continues it.
 func (n ReviewNotice) sessionStartLine() string {
 	switch {
 	case n.Pending > 0:
@@ -70,9 +59,8 @@ func (n ReviewNotice) sessionStartLine() string {
 
 const reviewWakeTimeout = 3600
 
-// claimBatch records that the agent was told about batchID and reports
-// whether this caller was first, so the Stop block and any number of wake
-// waiters deliver each publication once.
+// Reports whether this caller was first, so the Stop block and any number of
+// wake waiters deliver each publication once.
 func (s *Store) claimBatch(session, batchID, wakeToken string) bool {
 	claimed := false
 	err := s.updateSession(session, func(state *sessionState) {
@@ -84,9 +72,7 @@ func (s *Store) claimBatch(session, batchID, wakeToken string) bool {
 	return err == nil && claimed
 }
 
-// reviewWakeHook runs in the background after Claude stops. It waits for the
-// reviewer to publish and exits 2 so Claude wakes even when idle. A newer
-// waiter supersedes older ones, and each batch is delivered once.
+// Exits 2 so Claude wakes even when idle.
 func (s *Store) reviewWakeHook(input io.Reader, errorOutput io.Writer) int {
 	payload := readHookPayload(input)
 	if payload == nil || reviewWaiter == nil || payload["stop_hook_active"] == true || os.Getenv("LEARN_PREFERENCES_MAINTENANCE") == "1" {

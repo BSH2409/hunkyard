@@ -13,7 +13,6 @@ import (
 
 func middle(r termui.Region) int { return (r.From + r.To - 1) / 2 }
 
-// regionWith is the first region of f whose click is c.
 func regionWith(f termui.Frame, c termui.Click) (termui.Region, bool) {
 	index := slices.IndexFunc(f.Regions, func(r termui.Region) bool { return r.Click == c })
 	if index < 0 {
@@ -30,7 +29,6 @@ func plainLine(ln termui.Line) string {
 	return b.String()
 }
 
-// cells is the text of s in cells [from, to).
 func cells(s string, from, to int) string {
 	return strings.TrimPrefix(termui.CutCells(s, to), termui.CutCells(s, from))
 }
@@ -42,8 +40,6 @@ func selectedIndex(m Model) int {
 	return m.suggestionCursor
 }
 
-// claim says what text a region's click stands for, so a test can find it
-// on the frame where the region says it is.
 func claim(t *testing.T, m Model, r termui.Region, footerRow, listWidth int) string {
 	t.Helper()
 	switch c := r.Click; {
@@ -52,7 +48,7 @@ func claim(t *testing.T, m Model, r termui.Region, footerRow, listWidth int) str
 	case c.Kind == termui.ClickKey:
 		return map[string]string{"0": " Today ", "1": " Suggestions ", "2": " Rules ", "y": "Yes", "n": "No", "t": "status ", "o": "scope ", "f": "surface ", "/": `"`}[c.Key]
 	case c.Kind == termui.ClickRow && r.To <= 2:
-		return "" // the cursor column
+		return ""
 	case c.Kind == termui.ClickRow:
 		rows, _, _ := m.listEntries(listWidth)
 		row := slices.IndexFunc(rows, func(r termui.ListEntry) bool { return r.Index == c.Index })
@@ -68,7 +64,7 @@ func claim(t *testing.T, m Model, r termui.Region, footerRow, listWidth int) str
 		items, _, _ := m.menuItems()
 		return termui.CutCells(items[c.Index].label, 5)
 	case c.Kind == clickMember:
-		return "" // a member's lines are checked together, as a block
+		return ""
 	case c.Kind == termui.ClickChoice && m.form.step == stepSurfaces:
 		return m.form.options[c.Index]
 	case c.Kind == termui.ClickChoice && m.form.step == stepScope:
@@ -80,8 +76,6 @@ func claim(t *testing.T, m Model, r termui.Region, footerRow, listWidth int) str
 	return ""
 }
 
-// wantClick is what a click on a region must leave: what the key it
-// stands for leaves, or for a row, a member or a choice, the selection.
 func wantClick(m Model, c termui.Click) (Model, *Effect) {
 	m.message = ""
 	switch c.Kind {
@@ -94,7 +88,7 @@ func wantClick(m Model, c termui.Click) (Model, *Effect) {
 			return m.Update(termui.Key{Name: "enter"})
 		}
 		m.showMenu, m.menuCursor = false, 0
-		m = m.droppedAnchors() // selecting a row is a move without shift
+		m = m.droppedAnchors()
 		if m.tab == tabRules {
 			m.ruleCursor = c.Index
 		} else {
@@ -125,7 +119,7 @@ func TestClickRegions(t *testing.T) {
 	situations := []struct {
 		name  string
 		keys  []termui.Key
-		kinds []termui.ClickKind // each must have a region
+		kinds []termui.ClickKind
 	}{
 		{"suggestions", nil, []termui.ClickKind{termui.ClickKey, termui.ClickRow, clickMember, clickMark}},
 		{"marked suggestions", keys("space J"), []termui.ClickKind{termui.ClickKey, termui.ClickRow, clickMark}},
@@ -184,7 +178,6 @@ func TestClickRegions(t *testing.T) {
 				}
 				suggestion, _ := m.selectedSuggestion()
 				for index, text := range memberText {
-					// Over the menu a short pane may cut a block after its directive.
 					if rule, _ := m.rule(suggestion.RuleIDs[index]); !strings.Contains(text, "Directive of "+rule.ID) || !m.showMenu && !strings.Contains(text, "conflicted") {
 						t.Fatalf("member %d's regions cover %q, want its directive and meta line", index, text)
 					}
@@ -358,7 +351,7 @@ func TestFooterHintsAreClickable(t *testing.T) {
 	tests := []struct {
 		name string
 		keys []termui.Key
-		want []string // keys with a region on the footer
+		want []string
 		not  []string
 	}{
 		{name: "rules", keys: keys("2"), want: []string{"enter", "a", "g", "e", "s", "p", "x", " ", "n", "P", "t", "o", "f", "/", "M", "?", "q"}},

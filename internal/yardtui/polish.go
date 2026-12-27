@@ -10,22 +10,17 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// polishRun is what makes a resolveRun a polish: the model's calls over
-// the rules of the scope the Rules tab shows, then a walk over the
-// proposals they made, each a PROPOSAL that waits for y, e or n. The run is
-// a run over a queue (all is set), so settling an item moves on by itself.
 type polishRun struct {
 	active    bool
-	adviser   string                    // the label of the adviser the run began with
-	batches   []preferences.PolishBatch // the calls, as planned when the run began
-	call      int                       // the call running, from 1
-	proposals []preferences.Advice      // made and not yet shown
-	dropped   int                       // made, but not ones the Yard can apply to the rules as they are
+	adviser   string
+	batches   []preferences.PolishBatch
+	call      int
+	proposals []preferences.Advice
+	dropped   int
 }
 
-// polishScope is the scope the Rules tab's scope filter shows: every scope
-// when the filter is off. The other filters do not narrow a polish, which
-// needs a scope's whole set of rules to find the ones that overlap.
+// The other filters do not narrow a polish, which needs a scope's whole set of
+// rules to find the ones that overlap.
 func (m Model) polishScope() preferences.PolishScope {
 	switch m.scopeFilter {
 	case "":
@@ -40,7 +35,6 @@ func (m Model) polishScopeName() string {
 	return cmp.Or(repoShortName(m.scopeFilter), "all scopes")
 }
 
-// polishExtent is how many rules and scopes the calls cover.
 func polishExtent(batches []preferences.PolishBatch) (rules, scopes int) {
 	seen := []preferences.PolishScope{}
 	for _, batch := range batches {
@@ -53,8 +47,6 @@ func polishExtent(batches []preferences.PolishBatch) (rules, scopes int) {
 	return rules, len(slices.Compact(seen))
 }
 
-// startPolish is P: polish the rules of the scope the tab shows. A polish
-// of several scopes says how much it covers and asks first.
 func (m Model) startPolish() (Model, *Effect) {
 	batches := preferences.PolishBatches(m.inventory, m.polishScope())
 	switch _, scopes := polishExtent(batches); {
@@ -71,8 +63,6 @@ func (m Model) startPolish() (Model, *Effect) {
 	return m, nil
 }
 
-// polishQuestion is what the confirmation of a polish of several scopes
-// says it covers.
 func (m Model) polishQuestion(width int) []termui.Line {
 	batches := preferences.PolishBatches(m.inventory, m.polishScope())
 	rules, scopes := polishExtent(batches)
@@ -84,7 +74,6 @@ func (m Model) polishQuestion(width int) []termui.Line {
 	return lines
 }
 
-// beginPolish asks the loop to run the model CLI on the scope's rules.
 func (m Model) beginPolish() (Model, *Effect) {
 	scope := m.polishScope()
 	batches := preferences.PolishBatches(m.inventory, scope)
@@ -97,7 +86,6 @@ func (m Model) beginPolish() (Model, *Effect) {
 	return m, &Effect{Kind: effectPolish, ScopeKind: scope.ScopeKind, RepoKey: scope.RepoKey}
 }
 
-// batchLabel is "global, milo · 75 rules".
 func batchLabel(batch preferences.PolishBatch) string {
 	names := []string{}
 	for _, s := range batch.Scopes() {
@@ -106,8 +94,6 @@ func batchLabel(batch preferences.PolishBatch) string {
 	return strings.Join(names, ", ") + " · " + termui.Plural(len(batch.Rules), "rule")
 }
 
-// polishCallStarted shows the next call's scopes in place of the last
-// call's notes.
 func (m Model) polishCallStarted() Model {
 	r := &m.resolve
 	if !r.polish.active || r.phase != resolveRunning {
@@ -121,9 +107,6 @@ func (m Model) polishCallStarted() Model {
 	return m
 }
 
-// polishTitle is "Polishing with claude · haiku" with the seconds and, when
-// there are several, the call; once the proposals are walked, "Polished
-// with claude · haiku" and the proposal's place among them.
 func (r resolveRun) polishTitle() termui.Line {
 	label := r.polish.adviser
 	if r.position > 0 {
@@ -136,10 +119,6 @@ func (r resolveRun) polishTitle() termui.Line {
 	return termui.Line{{Text: "Polishing with " + label, Attr: termui.AttrBold}, {Text: detail, Attr: termui.AttrDim}}
 }
 
-// PolishFinished takes the proposals of a polish run, or the error that
-// ended it, and starts the walk. Proposals that calls made before a
-// failure are walked after the failure is read. Nothing is applied here:
-// every proposal waits for y.
 func (m Model) PolishFinished(result preferences.PolishResult, err error) (Model, *Effect) {
 	r := &m.resolve
 	if !r.polish.active || r.phase != resolveRunning {
@@ -164,8 +143,6 @@ func (m Model) PolishFinished(result preferences.PolishResult, err error) (Model
 	return m.nextProposal()
 }
 
-// nextProposal shows the next proposal whose rules are all still live, or
-// ends the run with its tally.
 func (m Model) nextProposal() (Model, *Effect) {
 	r := &m.resolve
 	for len(r.polish.proposals) > 0 {
@@ -190,8 +167,6 @@ func (m Model) nextProposal() (Model, *Effect) {
 	return m, nil
 }
 
-// proposalMembers is the rules a proposal touches, the kept one first; it
-// is not ok when one of them is gone, retired, merged away or imported.
 func (m Model) proposalMembers(proposal preferences.Advice) ([]resolveMember, bool) {
 	members := []resolveMember{}
 	for _, id := range append([]string{proposal.RuleID}, proposal.MergedIDs...) {
@@ -204,9 +179,6 @@ func (m Model) proposalMembers(proposal preferences.Advice) ([]resolveMember, bo
 	return members, true
 }
 
-// polishEffect is the Effect that applies a polish proposal: the merge of
-// the rules it names, or the edit that rewords its rule or changes its
-// example. It is nil when the rule kept or edited is gone.
 func polishEffect(proposal preferences.Advice, rules []preferences.InventoryRule) *Effect {
 	if proposal.Action == "merge" {
 		return mergeEffect(proposal, append([]string{proposal.RuleID}, proposal.MergedIDs...), rules)
@@ -217,9 +189,6 @@ func polishEffect(proposal preferences.Advice, rules []preferences.InventoryRule
 	return &Effect{Kind: effectEdit, RuleID: proposal.RuleID, Edit: preferences.RuleEdit{Directive: proposal.Directive, Example: proposal.Example}}
 }
 
-// editPolishProposal opens the merge form, the directive editor or the
-// example form filled from the proposal; the example a merge or reword
-// gives follows its wording.
 func (m Model) editPolishProposal() (Model, *Effect) {
 	proposal := m.resolve.advice
 	switch proposal.Action {
@@ -247,8 +216,6 @@ func (m Model) editPolishProposal() (Model, *Effect) {
 	return m, nil
 }
 
-// againHint is what the footer says to press after a login that the run's
-// failure asked for.
 func (r resolveRun) againHint() string {
 	switch {
 	case r.polish.active:
@@ -259,9 +226,6 @@ func (r resolveRun) againHint() string {
 	return "Press A to resolve the item again."
 }
 
-// polishEnded is how the footer sums a polish up: how and its tally, as
-// "Polish: 2 applied, 1 discarded, 1 dropped.", or nothing when no
-// proposal was settled or dropped.
 func (r resolveRun) polishEnded(how, nothing string) string {
 	parts := []string{}
 	if tally := r.tallied(); tally != "" {
@@ -282,9 +246,6 @@ func (m Model) polishStopped() Model {
 	return m
 }
 
-// polishDismissed closes what a polish showed until a key: a failure or
-// that nothing was proposed. A proposal that could not be applied counts as
-// left as is, and the walk goes on with the next one.
 func (m Model) polishDismissed() Model {
 	if r := &m.resolve; r.failure != "" && r.position > 0 {
 		r.tally[outcomeLeft]++

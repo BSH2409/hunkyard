@@ -41,8 +41,8 @@ func ruleID(directive string, scope map[string]any, surfaces []string) string {
 	return "rule_" + digest(strings.Join(material, "\x00"))
 }
 
-// packRuleID identifies a keyed team pack rule by its pack and key, so the
-// rule keeps its ID when the pack rewords it.
+// The ID comes from the pack and key, so the rule keeps it when the pack
+// rewords it.
 func packRuleID(pack, key string) string {
 	return "rule_" + digest(strings.Join([]string{"team_pack", pack, key}, "\x00"))
 }

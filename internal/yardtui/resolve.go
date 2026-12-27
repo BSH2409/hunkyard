@@ -10,16 +10,15 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// resolvePhase is where an auto resolve stands; resolveOff means none runs.
 type resolvePhase int
 
 const (
-	resolveOff      resolvePhase = iota
-	resolveRunning               // the model CLI is deciding
-	resolvePending               // a proposal waits for y, e or n
-	resolveEditing               // the form e opened is up; the proposal waits behind it
-	resolveSettling              // the loop applies the outcome and reloads
-	resolveShown                 // a single item's result stays until the next key
+	resolveOff resolvePhase = iota
+	resolveRunning
+	resolvePending
+	resolveEditing
+	resolveSettling
+	resolveShown
 )
 
 type resolveOutcome int
@@ -31,12 +30,10 @@ const (
 	outcomeCount
 )
 
-// maxResolveLog is how many finished items a run-all lists above its title.
 const maxResolveLog = 4
 
 var (
 	runAllKinds = []string{"conflict", "duplicate", "observation"}
-	// adviceWords says an action in a proposal, adviceDone in the run's log.
 	adviceWords = map[string]string{"merge": "merge", "separate": "keep separate", "resolve": "keep one", "create": "new rule", "ignore": "ignore", "accept": "accept", "retire": "retire", "reword": "reword", "example": "example", "check": "new check"}
 	adviceDone  = map[string]string{"merge": "merged", "separate": "kept separate", "resolve": "kept one", "create": "created a rule", "ignore": "ignored", "accept": "accepted", "retire": "retired", "reword": "reworded", "example": "changed the example"}
 	tallyWords  = [outcomeCount]string{outcomeApplied: "applied", outcomeDiscarded: "discarded", outcomeLeft: "left as is"}
@@ -47,43 +44,35 @@ const (
 	goneMessage    = "This suggestion is gone; press r to reload."
 )
 
-// resolveMember is one rule of the item being resolved (id empty for an
-// observation's excerpt), kept so the pane can show it after it changes.
 type resolveMember struct{ id, text string }
 
-// resolveRun is an auto resolve of one item, or of every one from *, or a
-// check being written for a rule.
 type resolveRun struct {
 	phase    resolvePhase
-	all      bool     // a run over every suggestion
-	queue    []string // suggestion keys not yet started
-	total    int      // the queue's length when the run began
-	position int      // the item's place in the run, from 1
+	all      bool
+	queue    []string
+	total    int
+	position int
 	key      string
-	retainID string // a duplicate's suggested keep, marked until a proposal names one
+	retainID string
 	members  []resolveMember
 	polish   polishRun
-	isCheck  bool // the model writes a check for one rule
+	isCheck  bool
 	elapsed  int
 	notes    string
 	tokens   int
-	advice   preferences.Advice // Action is empty until the decision arrives
-	auto     bool               // applied without a y
-	outcome  resolveOutcome     // what settling records
-	failure  string             // the sentence an error gave
-	canLogIn bool               // the error was the adviser's login; l logs in here
-	log      []string           // finished items, newest last
+	advice   preferences.Advice
+	auto     bool
+	outcome  resolveOutcome
+	failure  string
+	canLogIn bool
+	log      []string
 	tally    [outcomeCount]int
 }
 
-// showing is whether the pane shows the run; while the form e opened is
-// up, the form shows instead.
 func (r resolveRun) showing() bool {
 	return r.phase != resolveOff && r.phase != resolveEditing
 }
 
-// tallied is "3 applied, 1 left as is", without the outcomes that did not
-// happen.
 func (r resolveRun) tallied() string {
 	parts := []string{}
 	for outcome, count := range r.tally {
@@ -94,7 +83,6 @@ func (r resolveRun) tallied() string {
 	return strings.Join(parts, ", ")
 }
 
-// startResolve is A: auto resolve the selected item.
 func (m Model) startResolve() (Model, *Effect) {
 	if m.adviserProblem != "" {
 		m.message = m.adviserProblem
@@ -105,8 +93,6 @@ func (m Model) startResolve() (Model, *Effect) {
 	return m.startItem(suggestion)
 }
 
-// startResolveAll is *: auto resolve every conflict, duplicate and pending
-// observation, in list order.
 func (m Model) startResolveAll() (Model, *Effect) {
 	queue := []string{}
 	for _, suggestion := range m.inventory.Suggestions {
@@ -126,8 +112,6 @@ func (m Model) startResolveAll() (Model, *Effect) {
 	return m.nextItem()
 }
 
-// nextItem starts the next queued item that is still suggested, or ends
-// the run with its tally. A polish goes on with its next proposal.
 func (m Model) nextItem() (Model, *Effect) {
 	if m.resolve.polish.active {
 		return m.nextProposal()
@@ -148,8 +132,6 @@ func (m Model) nextItem() (Model, *Effect) {
 	return m, nil
 }
 
-// startItem moves the cursor to suggestion and asks the loop to run the
-// model CLI on it.
 func (m Model) startItem(suggestion preferences.Suggestion) (Model, *Effect) {
 	r := &m.resolve
 	r.phase, r.key, r.retainID, r.members = resolveRunning, suggestion.Key, suggestion.RetainID, m.resolveMembers(suggestion)
@@ -178,8 +160,6 @@ func (m Model) suggestionIndex(key string) int {
 	return slices.IndexFunc(m.inventory.Suggestions, func(s preferences.Suggestion) bool { return s.Key == key })
 }
 
-// AdviceProgress takes the model CLI's notes and thinking totals, in the
-// order they arrived.
 func (m Model) AdviceProgress(events ...preferences.AdviceEvent) (Model, *Effect) {
 	if m.resolve.phase != resolveRunning {
 		return m, nil
@@ -197,7 +177,6 @@ func (m Model) AdviceProgress(events ...preferences.AdviceEvent) (Model, *Effect
 	return m, nil
 }
 
-// Elapsed is how many seconds the running call has taken.
 func (m Model) Elapsed(seconds int) (Model, *Effect) {
 	if m.resolve.phase == resolveRunning {
 		m.resolve.elapsed = seconds
@@ -205,8 +184,7 @@ func (m Model) Elapsed(seconds int) (Model, *Effect) {
 	return m, nil
 }
 
-// AdviceFinished takes the decision, or the error that ended the call. A
-// decision that cannot stop a rule applying or add one is applied at once;
+// A decision that cannot stop a rule applying or add one is applied at once;
 // the others wait for y.
 func (m Model) AdviceFinished(advice preferences.Advice, err error) (Model, *Effect) {
 	if m.resolve.phase != resolveRunning {
@@ -227,7 +205,6 @@ func (m Model) AdviceFinished(advice preferences.Advice, err error) (Model, *Eff
 	return m.apply()
 }
 
-// apply asks the loop to apply the decision.
 func (m Model) apply() (Model, *Effect) {
 	effect := adviceEffect(m.resolve.advice, m.inventory)
 	if effect == nil {
@@ -237,9 +214,6 @@ func (m Model) apply() (Model, *Effect) {
 	return m, effect
 }
 
-// settle ends an item that changes no rule. A single item's leave stays on
-// screen and its discard ends the run; in a run-all the inventory is read
-// again before the next item.
 func (m Model) settle(outcome resolveOutcome) (Model, *Effect) {
 	switch {
 	case m.resolve.all:
@@ -253,8 +227,6 @@ func (m Model) settle(outcome resolveOutcome) (Model, *Effect) {
 	return m, nil
 }
 
-// callFailed shows the error that ended a model call; when it is the
-// adviser's login, l logs in here.
 func (m Model) callFailed(err error) Model {
 	m = m.failed(err.Error())
 	var refusal *preferences.CurationError
@@ -262,15 +234,11 @@ func (m Model) callFailed(err error) Model {
 	return m
 }
 
-// failed shows sentence in place of the decision and stops a run-all.
 func (m Model) failed(sentence string) Model {
 	m.resolve.phase, m.resolve.failure, m.resolve.queue = resolveShown, sentence, nil
 	return m
 }
 
-// settled records the item the loop has applied and reloaded, then starts
-// the next one of a run-all. A single item applied by itself stays on
-// screen; one the user confirmed ends with the curation's status.
 func (m Model) settled(status string, err error) (Model, *Effect) {
 	r := &m.resolve
 	if err != nil {
@@ -289,9 +257,6 @@ func (m Model) settled(status string, err error) (Model, *Effect) {
 	return m, nil
 }
 
-// logLine is "✓ kept separate · Prefix commit subjects with the…"; a
-// decision that keeps or acts on one member names that member as told
-// apart from the others.
 func (m Model) logLine() string {
 	r := m.resolve
 	what := map[resolveOutcome]string{outcomeApplied: "✓ " + adviceDone[r.advice.Action], outcomeDiscarded: "✗ discarded", outcomeLeft: "– left as is"}[r.outcome]
@@ -304,9 +269,7 @@ func (m Model) logLine() string {
 	return what + " · " + firstWords(r.members[0].text)
 }
 
-// updateResolve takes a key while a run is on screen: esc stops it, y, e
-// and n answer a proposal, and a shown result goes on any key. Every other
-// key does nothing, so a stray key cannot change rules mid-run.
+// Every other key does nothing, so a stray key cannot change rules mid-run.
 func (m Model) updateResolve(key termui.Key) (Model, *Effect) {
 	name := termui.KeyName(key)
 	switch m.resolve.phase {
@@ -339,7 +302,6 @@ func (m Model) updateResolve(key termui.Key) (Model, *Effect) {
 	return m, nil
 }
 
-// editable is whether e can open the proposal in a form.
 func (r resolveRun) editable() bool {
 	return slices.Contains([]string{"merge", "create", "reword", "example"}, r.advice.Action)
 }
@@ -359,8 +321,6 @@ func (m Model) stopped() Model {
 	return m
 }
 
-// dismissed closes a shown result; a run-all that an error stopped leaves
-// its tally in the footer. A polish goes on with its next proposal.
 func (m Model) dismissed() Model {
 	if m.resolve.polish.active {
 		return m.polishDismissed()
@@ -373,7 +333,6 @@ func (m Model) dismissed() Model {
 	return m
 }
 
-// editProposal opens the merge or create form filled from the proposal.
 func (m Model) editProposal() (Model, *Effect) {
 	advice := m.resolve.advice
 	if m.resolve.polish.active {
@@ -402,8 +361,6 @@ func (m Model) editProposal() (Model, *Effect) {
 	return m, nil
 }
 
-// updateEditing runs the form e opened. Finishing it applies the result as
-// the decision; cancelling or declining it returns to the proposal.
 func (m Model) updateEditing(key termui.Key) (Model, *Effect) {
 	m.message = ""
 	m, effect := m.updateForm(key)
@@ -417,8 +374,6 @@ func (m Model) updateEditing(key termui.Key) (Model, *Effect) {
 	return m, effect
 }
 
-// resolveClicked is a click while the run is on screen: a shown result goes,
-// a footer hint presses its key, and other clicks do nothing.
 func (m Model) resolveClicked(target termui.Click, hit bool) (Model, *Effect) {
 	switch {
 	case hit && target.Kind == termui.ClickKey:
@@ -429,7 +384,6 @@ func (m Model) resolveClicked(target termui.Click, hit bool) (Model, *Effect) {
 	return m, nil
 }
 
-// LoggedIn takes how logging the adviser's CLI in went.
 func (m Model) LoggedIn(err error) (Model, *Effect) {
 	m.message = "Logged in. " + m.afterLogin
 	m.afterLogin = ""

@@ -12,7 +12,6 @@ import (
 
 var pushedRange = regexp.MustCompile(`(?m)^\s*\+?\s*([0-9a-f]{7,40})\.{2,3}([0-9a-f]{7,40})\s+\S+ -> `)
 
-// pushedBranch is what a session last pushed, until a stop has judged it.
 type pushedBranch struct {
 	Folder string `json:"folder"`
 	Branch string `json:"branch"`
@@ -21,8 +20,6 @@ type pushedBranch struct {
 	Range  string `json:"range"`
 }
 
-// lastPush is the last branch that a push or a new pull request in command
-// sent. output is what the command printed.
 func lastPush(command, cwd, output string) (pushedBranch, bool) {
 	var last pushedBranch
 	for _, run := range readShellCommands(command) {
@@ -57,9 +54,6 @@ func lastPush(command, cwd, output string) (pushedBranch, bool) {
 
 func shortCommit(commit string) string { return commit[:min(len(commit), 10)] }
 
-// pushedCommit is the branch and commit a push sends from the working tree at
-// dir: the ones its refspec names, or those checked out. Both are empty for a
-// push that deletes a branch or sends tags.
 func pushedCommit(args []string, dir string) (branch, commit string) {
 	var positional []string
 	for i := 0; i < len(args); i++ {
@@ -87,9 +81,8 @@ func pushedCommit(args []string, dir string) (branch, commit string) {
 	return cmp.Or(branch, source), strings.TrimSpace(commit)
 }
 
-// pushBase is where commit left the default branch. A push to the default
-// branch has moved it to commit already: its base is then the commit that
-// output says the remote was at before, and defaultBranch is empty.
+// A push to the default branch has moved it to commit already: its base is
+// then the commit that output says the remote was at before.
 func pushBase(commit, dir, output string) (defaultBranch, base string) {
 	for _, branch := range []string{"origin/HEAD", "origin/main", "origin/master"} {
 		if base = strings.TrimSpace(gitOutput(dir, "merge-base", commit, branch)); base != "" {
@@ -108,8 +101,6 @@ func pushBase(commit, dir, output string) (defaultBranch, base string) {
 	return "", ""
 }
 
-// workingTreeRoot is the root of the working tree that holds dir. It is empty
-// outside every repository.
 func workingTreeRoot(dir string) string {
 	for {
 		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {

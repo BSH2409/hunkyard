@@ -35,8 +35,6 @@ func loadDeliveryReplay(t *testing.T) deliveryReplay {
 	return replay
 }
 
-// replayDelivery runs the recorded hook sequence in one mode and returns
-// the rules each step emitted.
 func replayDelivery(t *testing.T, replay deliveryReplay, mode string) (*Store, []string) {
 	t.Helper()
 	t.Setenv("HUNKYARD_PREFERENCES_DELIVERY", mode)

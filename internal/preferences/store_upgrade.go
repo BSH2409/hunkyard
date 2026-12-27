@@ -13,23 +13,17 @@ import (
 	"strings"
 )
 
-// storeUpgradeStep moves a store from fromFormat to fromFormat+1. upgrade
-// returns nil when no document changes. cleanup, when set, removes files the
-// new format no longer has; it runs after the upgraded generation is
-// published and before the marker is written, so a run that stops before
-// the marker repeats it.
+// cleanup runs after the upgraded generation is published and before the
+// marker is written, so a run that stops before the marker repeats it.
 type storeUpgradeStep struct {
 	fromFormat int
 	upgrade    func(current *generation) (*generation, error)
 	cleanup    func(s *Store) error
 }
 
-// Format 2 only adds fields 2.0 reads alongside 1.x data, so 1 to 2 changes
-// no document. Format 3 drops the rules of the retired source pack, which
-// the loader already leaves out, so 2 to 3 republishes the generation as
-// loaded and removes the source pack's files. Format 4 is the store in its
-// place under ~/.hunkyard, where upgrade has already moved it; the cleanup
-// brings what points at it in line.
+// Format 2 only adds fields 2.0 reads alongside 1.x data, so 1 to 2 changes no
+// document. Format 3 drops the rules of the retired source pack, which the
+// loader already leaves out, so 2 to 3 republishes the generation as loaded.
 var storeUpgradeSteps = []storeUpgradeStep{
 	{fromFormat: 1, upgrade: func(*generation) (*generation, error) { return nil, nil }},
 	{fromFormat: 2, upgrade: republishWithoutUnsupportedRules, cleanup: removeSourcePackFiles},
@@ -47,8 +41,6 @@ func republishWithoutUnsupportedRules(current *generation) (*generation, error) 
 	return &next, nil
 }
 
-// removeSourcePackFiles removes the retired source pack's folder and the
-// mirror of its metadata.
 func removeSourcePackFiles(s *Store) error {
 	if err := os.RemoveAll(s.dataPath("sources")); err != nil {
 		return err
@@ -59,17 +51,14 @@ func removeSourcePackFiles(s *Store) error {
 	return os.RemoveAll(s.dataPath("source-packs.yml"))
 }
 
-// StoreUpgrade describes a completed upgrade; the zero value means the store
-// was already current.
 type StoreUpgrade struct {
 	FromFormat int
 	ToFormat   int
 	BackupDir  string
-	MovedTo    string // set when the store moved to another folder
-	Problem    string // what the user has to finish by hand
+	MovedTo    string
+	Problem    string
 }
 
-// Report is the upgrade in lines for the user, "" for none.
 func (u StoreUpgrade) Report() string {
 	if u.ToFormat == 0 {
 		return ""
@@ -84,12 +73,8 @@ func (u StoreUpgrade) Report() string {
 	return report
 }
 
-// Not copied into a backup: other backups, per-session and log state, and
-// locks.
 var backupSkipped = map[string]bool{"backups": true, "sessions": true, "logs": true, "runs": true, "reports": true, "activity.jsonl": true, "hook-health.json": true}
 
-// UpgradeStore brings the store under root ("" for the default root) to
-// CurrentStoreFormat.
 func UpgradeStore(root string) (StoreUpgrade, error) {
 	s, err := Open(Config{Root: root})
 	if err != nil {
@@ -98,8 +83,6 @@ func UpgradeStore(root string) (StoreUpgrade, error) {
 	return s.upgrade()
 }
 
-// upgrade moves the store to its place and brings it to CurrentStoreFormat.
-// When the format cannot be upgraded, the store goes back where it was.
 func (s *Store) upgrade() (StoreUpgrade, error) {
 	from := s.dir
 	moved, err := s.relocate()
@@ -114,7 +97,7 @@ func (s *Store) upgrade() (StoreUpgrade, error) {
 		return StoreUpgrade{}, err
 	}
 	if moved {
-		if result.ToFormat == 0 { // it held no rules, so it had no format to upgrade
+		if result.ToFormat == 0 {
 			result = StoreUpgrade{FromFormat: CurrentStoreFormat, ToFormat: CurrentStoreFormat}
 			if err := s.settleMovedStore(); err != nil {
 				return result, err
@@ -182,8 +165,6 @@ func (s *Store) upgradeFormat() (StoreUpgrade, error) {
 	return result, err
 }
 
-// applyUpgradeSteps runs the steps from format from up to
-// CurrentStoreFormat in order, returning nil when no document changed.
 func applyUpgradeSteps(from int, current *generation) (*generation, error) {
 	var upgraded *generation
 	next := current
@@ -202,8 +183,6 @@ func applyUpgradeSteps(from int, current *generation) (*generation, error) {
 	return upgraded, nil
 }
 
-// cleanUpAfterUpgradeSteps runs the cleanup of each step from format from up
-// to CurrentStoreFormat in order.
 func (s *Store) cleanUpAfterUpgradeSteps(from int) error {
 	for _, step := range storeUpgradeSteps {
 		if step.cleanup == nil || step.fromFormat < from || step.fromFormat >= CurrentStoreFormat {
@@ -216,7 +195,6 @@ func (s *Store) cleanUpAfterUpgradeSteps(from int) error {
 	return nil
 }
 
-// latestBackup is the newest backups/*-format-<format> directory.
 func latestBackup(backups string, format int) string {
 	matches, _ := filepath.Glob(filepath.Join(backups, fmt.Sprintf("*-format-%d", format)))
 	if len(matches) == 0 {
@@ -226,12 +204,8 @@ func latestBackup(backups string, format int) string {
 	return matches[len(matches)-1]
 }
 
-// backupStagingPattern names the folders a backup is copied into before it
-// is renamed into place.
 const backupStagingPattern = ".format-*"
 
-// backupForUpgrade copies the store to backups/<time>-format-<from>/, or
-// returns the backup an interrupted upgrade of the same generation left.
 // It runs under the generation lock, so any staging folder it finds was left
 // by an upgrade that was killed, and is removed.
 func (s *Store) backupForUpgrade(from int) (string, error) {
@@ -318,19 +292,15 @@ func copyStoreTree(source, dest, currentGeneration string) error {
 	})
 }
 
-// UpgradeStoreWithNotice upgrades the store under root and tells the user,
-// on notice, when it did.
 func UpgradeStoreWithNotice(root string, notice io.Writer) error {
 	result, err := UpgradeStore(root)
 	fmt.Fprint(notice, result.Report())
 	return err
 }
 
-// upgradeBeforeCommand brings the store a user-run command works on to the
-// current format first. Hooks, the status line and guard checks never
-// upgrade, and neither does a --dry-run, which promises to leave the store as
-// it is. A store from a newer Hunkyard stops the command, except doctor,
-// which reports it.
+// Hooks, the status line and guard checks never upgrade, and neither does a
+// --dry-run, which promises to leave the store as it is. A store from a newer
+// Hunkyard stops the command, except doctor, which reports it.
 func upgradeBeforeCommand(args []string, stderr io.Writer) (code int, stop bool) {
 	if len(args) == 0 || slices.Contains([]string{"hook", "statusline", "guard", "allow", "check"}, args[0]) {
 		return 0, false
@@ -350,8 +320,8 @@ func upgradeBeforeCommand(args []string, stderr io.Writer) (code int, stop bool)
 	return 0, false
 }
 
-// rootFlagValue reads --root as the commands' flag parsers do: one or two
-// dashes, a separate or = value, and the last occurrence wins.
+// --root is read as the commands' flag parsers do: one or two dashes, a
+// separate or = value, and the last occurrence wins.
 func rootFlagValue(args []string) string {
 	root := ""
 	for i, arg := range args {

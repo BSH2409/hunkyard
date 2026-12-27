@@ -21,51 +21,37 @@ import (
 //go:embed assets/advice-instructions.md
 var adviceInstructions string
 
-// Advice is the decision a model proposed for one inbox suggestion, or one
-// proposal of a polish run or a check for a rule, which have no
-// SuggestionKey and name every rule they touch.
 type Advice struct {
-	SuggestionKey string   `json:"suggestion_key"`
-	Action        string   `json:"action"`               // merge|separate|resolve|create|ignore|accept|retire|leave; polish: merge|reword; check: check|leave
-	RuleID        string   `json:"rule_id,omitempty"`    // merge: rule kept; resolve: rule kept; accept, retire, reword: the rule
-	MergedIDs     []string `json:"merged_ids,omitempty"` // polish merge: the rules folded into RuleID
-	Directive     string   `json:"directive,omitempty"`  // merge (optional rewrite), create, reword
-	ScopeKind     string   `json:"scope_kind,omitempty"` // merge (optional), create
-	RepoKey       string   `json:"repo_key,omitempty"`
-	Surfaces      []string `json:"surfaces,omitempty"` // create
-	// Example is the prefer and avoid pair a merge, create or polish reword
-	// gives, or a polish example proposal sets: nil leaves the rule's, an
-	// empty one removes it.
-	Example *RuleExample `json:"example,omitempty"`
-	// ExampleDropped says why the Yard dropped the example the model gave,
-	// as "example dropped: …"; the rest of the decision stands.
-	ExampleDropped string `json:"example_dropped,omitempty"`
-	// Check is the check a "check" action proposes for RuleID.
-	Check  *CheckProposal `json:"check,omitempty"`
-	Reason string         `json:"reason"`
+	SuggestionKey  string         `json:"suggestion_key"`
+	Action         string         `json:"action"`
+	RuleID         string         `json:"rule_id,omitempty"`
+	MergedIDs      []string       `json:"merged_ids,omitempty"`
+	Directive      string         `json:"directive,omitempty"`
+	ScopeKind      string         `json:"scope_kind,omitempty"`
+	RepoKey        string         `json:"repo_key,omitempty"`
+	Surfaces       []string       `json:"surfaces,omitempty"`
+	Example        *RuleExample   `json:"example,omitempty"`
+	ExampleDropped string         `json:"example_dropped,omitempty"`
+	Check          *CheckProposal `json:"check,omitempty"`
+	Reason         string         `json:"reason"`
 }
 
-// NeedsConfirmation reports whether the user must confirm before it is applied.
 func (a Advice) NeedsConfirmation() bool {
 	return slices.Contains([]string{"merge", "resolve", "retire", "create", "reword", "example", "check"}, a.Action)
 }
 
-// AdviceEvent is one step of a running advice call.
 type AdviceEvent struct {
-	Kind   string // "thinking" (Tokens set) | "note" (Text: a chunk of the model's visible notes) | "batch" (a polish run starts its next call)
+	Kind   string
 	Text   string
 	Tokens int
 }
 
-// Adviser names the CLI that will run.
 type Adviser struct{ Host, Model, Effort string }
 
-// Label is e.g. "claude · claude-sonnet-5-5 · medium".
 func (a Adviser) Label() string { return a.Host + " · " + a.Model + " · " + a.Effort }
 
-// LoginCommand logs the adviser's CLI in again, in the environment Advise
-// runs it in, so the login is the one Advise uses. It is interactive: the
-// caller hands it the terminal.
+// The login runs in the environment Advise runs the CLI in, so the login is
+// the one Advise uses.
 func (a Adviser) LoginCommand() *exec.Cmd {
 	argv := loginCommands[a.Host]
 	command := exec.Command(argv[0], argv[1:]...)
@@ -73,21 +59,16 @@ func (a Adviser) LoginCommand() *exec.Cmd {
 	return command
 }
 
-// adviceRunner starts the model CLI with the prompt on stdin. It returns
-// the CLI's stdout while the CLI runs, and wait, which reports how it
-// exited once stdout is read to its end.
 type adviceRunner func(ctx context.Context, argv, env []string, dir string, stdin []byte) (stdout io.Reader, wait func() error, err error)
 
 var (
 	startAdvice   adviceRunner = execAdviceRunner
 	adviceTimeout              = 5 * time.Minute
 	errNoDecision              = errors.New("no decision")
-	// loginCommands is what each CLI is logged in again with.
-	loginCommands = map[string][]string{"claude": {"claude", "auth", "login"}, "codex": {"codex", "login"}}
+	loginCommands              = map[string][]string{"claude": {"claude", "auth", "login"}, "codex": {"codex", "login"}}
 )
 
-// failureDetailRunes bounds the CLI's own failure line in the pane, which
-// wraps it: long enough to keep the CLI's recovery advice whole.
+// Long enough to keep the CLI's recovery advice whole.
 const failureDetailRunes = 600
 
 var adviceActions = map[string][]string{
@@ -112,12 +93,8 @@ func noAdviser() error {
 	return &CurationError{Code: "no_adviser", Message: "no claude or codex CLI found; install one or set preferences_adviser in ~/.hunkyard.config.json"}
 }
 
-// ResolveAdviser picks the CLI the Yard runs for job: the configured
-// preferences_adviser host, or else the first of claude and codex on PATH,
-// with the setting's model and effort for job and job's defaults for what
-// it leaves empty. A configured host that is not installed is an error
-// rather than a switch to the other CLI, which the developer did not
-// choose.
+// A configured host that is not installed is an error rather than a switch to
+// the other CLI, which the developer did not choose.
 func ResolveAdviser(p config.PreferencesAdviser, job config.AdviserJob, lookPath func(string) (string, error)) (Adviser, error) {
 	host := p.Host
 	if slices.Contains(config.AdviserHosts, host) {
@@ -172,11 +149,6 @@ func execAdviceRunner(ctx context.Context, argv, env []string, dir string, stdin
 	return stdout, func() error { return <-exited }, nil
 }
 
-// Advise asks the adviser's CLI for a decision on the inbox suggestion
-// suggestionKey and returns it validated. It changes no rule and records
-// nothing. progress, when not nil, is called with the model's notes and
-// thinking as they arrive, on the goroutine that called Advise; it should
-// return promptly. A cancelled ctx stops the CLI and returns ctx's error.
 func (s *Store) Advise(ctx context.Context, adviser Adviser, suggestionKey string, progress func(AdviceEvent)) (Advice, error) {
 	inventory, err := s.Inventory("")
 	if err != nil {
@@ -201,10 +173,6 @@ func (s *Store) Advise(ctx context.Context, adviser Adviser, suggestionKey strin
 	return advice, nil
 }
 
-// consult runs the adviser's CLI on prompt and returns the model's final
-// text. Its notes, which end at marker, and its thinking go to progress as
-// they arrive. A failure is a CurationError with the recovery in its
-// sentence; a cancelled ctx stops the CLI and returns ctx's error.
 func (s *Store) consult(ctx context.Context, adviser Adviser, prompt, marker string, progress func(AdviceEvent)) (string, error) {
 	if !(config.PreferencesMaintenance{Host: adviser.Host}).Supported() {
 		return "", noAdviser()
@@ -237,9 +205,6 @@ func (s *Store) consult(ctx context.Context, adviser Adviser, prompt, marker str
 	return text, nil
 }
 
-// advicePrompt is the instructions, then the suggestion with its rules or
-// observation, the actions its kind allows, and the known surfaces and
-// repositories.
 func advicePrompt(inventory Inventory, suggestion Suggestion) string {
 	var prompt strings.Builder
 	prompt.WriteString(adviceInstructions)
@@ -272,9 +237,8 @@ func advicePrompt(inventory Inventory, suggestion Suggestion) string {
 	return prompt.String()
 }
 
-// adviceActionTiming tells the model whether an action takes effect by
-// itself or waits for the developer, so it proposes rather than abstains.
-// leave changes nothing and gets no note.
+// Tells the model whether an action takes effect by itself or waits for the
+// developer, so it proposes rather than abstains.
 func adviceActionTiming(action string) string {
 	switch {
 	case action == "leave":
@@ -286,11 +250,8 @@ func adviceActionTiming(action string) string {
 	}
 }
 
-// ordinals name a rule by its place among the item's rules, as the
-// instructions ask the model to in its notes.
 var ordinals = []string{"first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"}
 
-// ordinalRule is "the second rule" for place 1; past the tenth, "rule 11".
 func ordinalRule(place int) string {
 	if place >= 0 && place < len(ordinals) {
 		return "the " + ordinals[place] + " rule"
@@ -298,8 +259,6 @@ func ordinalRule(place int) string {
 	return fmt.Sprintf("rule %d", place+1)
 }
 
-// writeAdviceRule lists the rule at place (from 0) among the item's rules,
-// numbered from 1 and named as the notes should name it.
 func writeAdviceRule(prompt *strings.Builder, place int, r InventoryRule) {
 	scope := r.ScopeKind
 	if r.RepoKey != "" {
@@ -312,10 +271,6 @@ func writeAdviceRule(prompt *strings.Builder, place int, r InventoryRule) {
 	}
 }
 
-// parseAdvice finds the decision in a model's final text, after the last
-// marker or, when the marker is missing, as the text's last JSON object, and
-// validates it against the suggestion. It returns errNoDecision when there
-// is none, and otherwise an error saying what the Yard cannot apply.
 func parseAdvice(text string, inventory Inventory, suggestion Suggestion) (Advice, error) {
 	var advice Advice
 	if !decodeAnswer(text, decisionMarker, &advice) || advice.Action == "" {
@@ -328,9 +283,6 @@ func parseAdvice(text string, inventory Inventory, suggestion Suggestion) (Advic
 	return advice, nil
 }
 
-// decodeAnswer reads into answer the JSON object after the last marker in
-// a model's final text or, when the marker is missing, the text's last JSON
-// object. It reports whether there was one that fits answer.
 func decodeAnswer(text, marker string, answer any) bool {
 	if i := strings.LastIndex(text, marker); i >= 0 {
 		object, err := extractProposalJSON([]byte(text[i+len(marker):]))
@@ -345,8 +297,6 @@ func decodeAnswer(text, marker string, answer any) bool {
 	return false
 }
 
-// validateAdvice checks a decision and normalizes it in place, dropping the
-// fields its action does not use.
 func validateAdvice(advice *Advice, inventory Inventory, suggestion Suggestion) error {
 	allowed := adviceActions[suggestion.Kind]
 	if !slices.Contains(allowed, advice.Action) {
@@ -355,7 +305,6 @@ func validateAdvice(advice *Advice, inventory Inventory, suggestion Suggestion) 
 	// The reason is optional: the notes streamed before the decision
 	// already say why, and a decision without one is still an answer.
 	advice.Reason = truncate(normalize(advice.Reason), 300)
-	// An inbox item's rules are its suggestion's; only a polish names them.
 	advice.MergedIDs, advice.ExampleDropped = nil, ""
 	switch advice.Action {
 	case "merge", "resolve", "accept", "retire":
@@ -383,7 +332,6 @@ func validateAdvice(advice *Advice, inventory Inventory, suggestion Suggestion) 
 	return nil
 }
 
-// inventoryExample is the example of the inventory's rule id, or nil.
 func inventoryExample(inventory Inventory, id string) *RuleExample {
 	if i := slices.IndexFunc(inventory.Rules, func(r InventoryRule) bool { return r.ID == id }); i >= 0 {
 		return inventory.Rules[i].Example
@@ -404,8 +352,6 @@ func checkAdviceRule(advice *Advice, suggestion Suggestion) error {
 	return nil
 }
 
-// checkAdviceShape checks the directive and scope a merge or create gives.
-// observationRepo, when set, is the only repository a scope may name.
 func checkAdviceShape(advice *Advice, inventory Inventory, observationRepo string) error {
 	if advice.Directive != "" {
 		directive, err := checkedDirective(advice.Directive, "")

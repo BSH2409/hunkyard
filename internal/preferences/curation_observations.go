@@ -5,11 +5,10 @@ import (
 	"slices"
 )
 
-// ObservationRule makes a rule from a pending observation.
 type ObservationRule struct {
 	ObservationID, Directive, ScopeKind, RepoKey string
 	Surfaces                                     []string
-	Example                                      *RuleExample // nil or empty: none
+	Example                                      *RuleExample
 }
 
 func (s *Store) IgnoreObservation(id string) (CurationResult, error) {
@@ -62,8 +61,6 @@ func (s *Store) CreateRuleFromObservation(input ObservationRule) (CurationResult
 	})
 }
 
-// unprocessedObservation returns the fields of the pending observation id,
-// refusing one that is not pending or already processed.
 func (s *Store) unprocessedObservation(id string, current *generation) (map[string]any, error) {
 	var fields map[string]any
 	err := withFileLock(s.dataPath("observations", ".pending.lock"), false, func() error {

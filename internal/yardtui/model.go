@@ -22,7 +22,6 @@ const (
 
 const readOnlyMessage = "imported rules are read-only"
 
-// newStatus names the filter for the rules learned lately.
 const newStatus = "new"
 
 type statusFilter struct {
@@ -40,7 +39,6 @@ var statusFilters = []statusFilter{
 	{newStatus, Model.isLearned},
 }
 
-// isLive is false for a rule retired or merged into another.
 func isLive(rule preferences.InventoryRule) bool {
 	return rule.Status != "superseded"
 }
@@ -49,74 +47,52 @@ func hasStatus(statuses ...string) func(Model, preferences.InventoryRule) bool {
 	return func(_ Model, rule preferences.InventoryRule) bool { return slices.Contains(statuses, rule.Status) }
 }
 
-// Model is the Yard's whole screen state. Update never changes its receiver.
 type Model struct {
-	inventory         preferences.Inventory
-	frameRules        []preferences.InventoryRule
-	tab               tab
-	todayCursor       int // index into todayRows()
-	suggestionCursor  int // index into inventory.Suggestions
-	ruleCursor        int // index into visibleRules()
-	packCursor        int // index into inventory.Packs
-	performanceCursor int // index into inventory.Performance
-	member            int // the selected rule of the conflict under suggestionCursor
-	statusFilter      int // index into statusFilters
-	scopeFilter       string
-	surfaceFilter     string
-	packFilter        string // a pack's name, or "" for every rule
-	layerFilter       string // a selection layer, or "" for every one
-	search            string
-	selections        [tabCount]selection // each tab's marks
-	batch             batchRun
-	form              form
-	message           string
-	showHelp          bool
-	showMenu          bool // the actions menu is open in the detail pane
-	menuCursor        int  // index into menuItems()
-	color             bool // draw colours; set once from the environment by Run
-	resolve           resolveRun
-	// adviserLabel names the model CLI auto resolve runs; adviserProblem,
-	// when set, says why there is none. adviser is the one auto resolve
-	// runs (zero when there is none) and installedHosts the adviser CLIs on
-	// PATH, which the AI and model picker starts from. The loop sets them at
-	// start and AdviserChosen when the picker switches the adviser.
-	adviserLabel   string
-	adviserProblem string
-	adviser        preferences.Adviser
-	installedHosts []string
-	// polishAdviser is the adviser Polish runs, and polishAdviserLabel names
-	// it: the same CLI with the polish job's model and effort. The loop
-	// sets them with the others.
+	inventory          preferences.Inventory
+	frameRules         []preferences.InventoryRule
+	tab                tab
+	todayCursor        int
+	suggestionCursor   int
+	ruleCursor         int
+	packCursor         int
+	performanceCursor  int
+	member             int
+	statusFilter       int
+	scopeFilter        string
+	surfaceFilter      string
+	packFilter         string
+	layerFilter        string
+	search             string
+	selections         [tabCount]selection
+	batch              batchRun
+	form               form
+	message            string
+	showHelp           bool
+	showMenu           bool
+	menuCursor         int
+	color              bool
+	resolve            resolveRun
+	adviserLabel       string
+	adviserProblem     string
+	adviser            preferences.Adviser
+	installedHosts     []string
 	polishAdviser      preferences.Adviser
 	polishAdviserLabel string
-	// autoPolishLabel says when auto polish runs next, or "off", and
-	// autoPolishTip suggests turning it on while it is off and has work;
-	// help shows both.
-	autoPolishLabel string
-	autoPolishTip   string
-	// maintenanceLabel says when automatic maintenance runs next; help
-	// shows it above auto polish. The loop sets both labels at start and
-	// after every reload.
-	maintenanceLabel string
-	// afterLogin is what to press once the login a failed run asked for is
-	// done.
-	afterLogin string
-	// reviews is what the last list that worked found. reviewsProblem says
-	// why the latest list failed, and reviewsListed is false until one ends.
-	reviews        []Review
-	reviewsListed  bool
-	reviewsProblem string
-	opening        string    // says which review is being opened; "" when none is
-	now            time.Time // when the loop last read the reviews or the inventory
+	autoPolishLabel    string
+	autoPolishTip      string
+	maintenanceLabel   string
+	afterLogin         string
+	reviews            []Review
+	reviewsListed      bool
+	reviewsProblem     string
+	opening            string
+	now                time.Time
 }
 
 func NewModel(inventory preferences.Inventory) Model {
 	return Model{inventory: inventory, tab: tabSuggestions}
 }
 
-// Loaded swaps in the inventory read after an effect and shows status, or
-// err when the effect or the read failed. During an auto resolve it records
-// the item the effect settled and may start the next.
 func (m Model) Loaded(inventory preferences.Inventory, status string, err error) (Model, *Effect) {
 	today, _ := m.selectedTodayRow()
 	m.inventory = inventory
@@ -173,9 +149,6 @@ func (m Model) Update(key termui.Key) (Model, *Effect) {
 	return m.updateBrowse(termui.KeyName(key))
 }
 
-// updateBrowse moves the selection, marks a run of rows, opens the menu and
-// switches tabs; every other key runs the action it is the shortcut of.
-// Every key but those that mark a run ends the run.
 func (m Model) updateBrowse(name string) (Model, *Effect) {
 	if move, ok := rangeMoves[name]; ok {
 		if m.tab == tabToday {
@@ -223,8 +196,6 @@ func doesNothingMessage(name string) string {
 	return name + " does nothing here; press ? for help."
 }
 
-// visibleRules is the rules the filters show, grouped by scope: global
-// first, then repositories by short name, each in the engine's order.
 func (m Model) visibleRules() []preferences.InventoryRule {
 	if m.frameRules != nil {
 		return m.frameRules
@@ -241,8 +212,6 @@ func (m Model) visibleRules() []preferences.InventoryRule {
 	return visible
 }
 
-// groupKey sorts global first and a repository by its short name; the full
-// key keeps two repositories of one name apart.
 func groupKey(s scope) string {
 	if s.kind == "global" {
 		return ""
@@ -260,7 +229,6 @@ func (m Model) isVisible(rule preferences.InventoryRule) bool {
 		(strings.Contains(strings.ToLower(rule.Directive), query) || strings.Contains(strings.ToLower(rule.ID), query))
 }
 
-// selectedRule is the rule selected on Rules or Performance.
 func (m Model) selectedRule() (preferences.InventoryRule, bool) {
 	if m.tab == tabPerformance {
 		item, _ := m.selectedPerformanceItem()
@@ -272,7 +240,6 @@ func (m Model) selectedRule() (preferences.InventoryRule, bool) {
 	return preferences.InventoryRule{}, false
 }
 
-// selectedPack is the pack selected on Packs or Performance.
 func (m Model) selectedPack() (preferences.InventoryPack, bool) {
 	switch m.tab {
 	case tabPacks:
@@ -313,7 +280,6 @@ func (m Model) onlyRule(suggestion preferences.Suggestion) (preferences.Inventor
 	return m.rule(suggestion.RuleIDs[0])
 }
 
-// surfacesInUse is every surface some rule in the inventory has, sorted.
 func (m Model) surfacesInUse() []string {
 	used := []string{}
 	for _, rule := range m.inventory.Rules {
@@ -322,7 +288,6 @@ func (m Model) surfacesInUse() []string {
 	return sortedUnique(used)
 }
 
-// packsInUse is every pack some rule in the inventory comes from, sorted.
 func (m Model) packsInUse() []string {
 	used := []string{}
 	for _, rule := range m.inventory.Rules {
@@ -333,7 +298,6 @@ func (m Model) packsInUse() []string {
 	return sortedUnique(used)
 }
 
-// layersInUse is every selection layer some rule ranks in, sorted.
 func (m Model) layersInUse() []string {
 	used := []string{}
 	for _, rule := range m.inventory.Rules {
@@ -352,7 +316,6 @@ func sortedUnique(values []string) []string {
 	return slices.Compact(slices.Sorted(slices.Values(values)))
 }
 
-// toggled returns a sorted copy of values with value added or removed.
 func toggled(values []string, value string) []string {
 	if slices.Contains(values, value) {
 		return slices.DeleteFunc(slices.Clone(values), func(v string) bool { return v == value })

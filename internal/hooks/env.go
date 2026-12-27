@@ -8,14 +8,8 @@ import (
 	"github.com/BSH2409/hunkyard/internal/prompt"
 )
 
-// EnvPrefix is the namespace for hook environment variables. Hunkyard sets
-// HUNKYARD_REVIEW_PATH, HUNKYARD_SESSION_KEY, HUNKYARD_MODE, HUNKYARD_APPROVED, etc.
 const EnvPrefix = "HUNKYARD_"
 
-// EnvMap converts a finish prompt.Context to HUNKYARD_-prefixed environment
-// variables available to a hook. Numbers become their decimal strings; lists
-// become newline-joined strings (and also a _count var); JSON payload vars
-// (comments_unresolved_json, comments_json) are exposed verbatim.
 func EnvMap(c prompt.Context) map[string]string {
 	m := map[string]string{
 		EnvPrefix + "REVIEW_PATH":               c.ReviewPath,
@@ -43,9 +37,6 @@ func EnvMap(c prompt.Context) map[string]string {
 	return m
 }
 
-// JSONPayload serializes the finish context as JSON for the hook's stdin.
-// It mirrors the prompt template variables (snake_case) plus an explicit
-// files_with_comments array and session_stats object.
 func JSONPayload(c prompt.Context) []byte {
 	payload := map[string]any{
 		"review_path":              c.ReviewPath,
@@ -75,8 +66,7 @@ func JSONPayload(c prompt.Context) []byte {
 	return b
 }
 
-// nilOrJSON returns a non-null JSON fragment; empty input becomes `[]` so hooks
-// parsing with jq/awk always see an array.
+// Empty input becomes `[]` so hooks parsing with jq/awk always see an array.
 func nilOrJSON(s string) json.RawMessage {
 	if s == "" {
 		return json.RawMessage("[]")

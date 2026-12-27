@@ -11,7 +11,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 )
 
-// separationFile records rule pairs the user said are not duplicates.
 type separationFile struct {
 	SchemaVersion int         `json:"schema_version"`
 	Pairs         [][2]string `json:"pairs"`
@@ -32,8 +31,6 @@ func (s *Store) separatedPairs() [][2]string {
 	return sortedPairs(pairs)
 }
 
-// joinsSeparatedPair is whether ids holds both rules of a pair the user
-// kept separate, which a merge of ids would join.
 func joinsSeparatedPair(ids []string, pairs [][2]string) bool {
 	return slices.ContainsFunc(pairs, func(pair [2]string) bool {
 		return slices.Contains(ids, pair[0]) && slices.Contains(ids, pair[1])

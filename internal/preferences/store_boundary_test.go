@@ -98,7 +98,6 @@ func TestGenerationAuthorityBoundary(t *testing.T) {
 	c := testCatalog(t, s, ruleFixture("repository"))
 	next := emptyGeneration()
 	next.Rules = c.ruleSet()
-	// Even authorized input cannot persist caller-supplied derived counters.
 	next.Rules.rules[0]["status"] = "core"
 	next.Rules.rules[0]["evidence"] = map[string]any{"explicit_count": 999, "observation_count": 999, "repository_count": 999, "session_count": 999}
 	first, err := s.commitGeneration(next)

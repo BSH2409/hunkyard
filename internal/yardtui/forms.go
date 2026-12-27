@@ -15,7 +15,7 @@ import (
 type formKind string
 
 const (
-	formPolish   formKind = "polish" // the question before a polish of several scopes
+	formPolish   formKind = "polish"
 	formSearch   formKind = "search"
 	formEdit     formKind = "edit"
 	formSurfaces formKind = "surfaces"
@@ -26,8 +26,6 @@ const (
 	formAdviser  formKind = "adviser"
 )
 
-// formStep is the widget the form shows now: a text editor, a chooser over
-// members or scopes, a surfaces checklist, or a Yes/No confirmation.
 type formStep string
 
 const (
@@ -36,11 +34,10 @@ const (
 	stepScope    formStep = "scope"
 	stepSurfaces formStep = "surfaces"
 	stepConfirm  formStep = "confirm"
-	// The AI and model picker's choosers; its model id field is stepText.
-	stepUse    formStep = "use"
-	stepHost   formStep = "host"
-	stepModel  formStep = "model"
-	stepEffort formStep = "effort"
+	stepUse      formStep = "use"
+	stepHost     formStep = "host"
+	stepModel    formStep = "model"
+	stepEffort   formStep = "effort"
 )
 
 var declinedMessages = map[formKind]string{
@@ -56,34 +53,28 @@ func scopeOf(rule preferences.InventoryRule) scope {
 	return scope{rule.ScopeKind, rule.RepoKey}
 }
 
-// form is an open dialog; the zero form (empty kind) means none is open.
 type form struct {
-	kind          formKind
-	step          formStep
-	ruleID        string // the rule being changed
-	observationID string
-	input         string                    // stepText
-	members       []string                  // stepRetained: the rules being merged
-	retained      preferences.InventoryRule // merge, once chosen
-	scopes        []scope                   // stepScope options
-	options       []string                  // stepSurfaces options
-	checked       []string                  // stepSurfaces: sorted checked options
-	choice        int                       // cursor of stepRetained, stepScope, stepSurfaces and stepConfirm
-	directive     string                    // merge and create, once confirmed
-	scope         scope                     // merge: prefilled from the suggestion until chosen; create: chosen
-	fromMarks     bool                      // a merge of marked rules clears the marks
-	batch         []string                  // retire and rescope: the marked items the form is for
-	// proposedDirective is the wording an auto-resolve proposal gives a
-	// merge; the text step starts from it instead of the kept rule's.
+	kind              formKind
+	step              formStep
+	ruleID            string
+	observationID     string
+	input             string
+	members           []string
+	retained          preferences.InventoryRule
+	scopes            []scope
+	options           []string
+	checked           []string
+	choice            int
+	directive         string
+	scope             scope
+	fromMarks         bool
+	batch             []string
 	proposedDirective string
-	adviser           preferences.Adviser // the AI and model picker's choice so far
-	adviserFor        config.AdviserUse   // the jobs the picker's choice is for
-	// exampleSteps adds the prefer and avoid steps after the wording;
-	// exampleDraft prefills them and holds what they confirm. example is
-	// the change the form ends with: nil leaves the rule's example.
-	exampleSteps bool
-	exampleDraft preferences.RuleExample
-	example      *preferences.RuleExample
+	adviser           preferences.Adviser
+	adviserFor        config.AdviserUse
+	exampleSteps      bool
+	exampleDraft      preferences.RuleExample
+	example           *preferences.RuleExample
 }
 
 func (f form) choiceCount() int {
@@ -129,8 +120,6 @@ func (m Model) updateEditor(key termui.Key) (Model, *Effect) {
 	return m, nil
 }
 
-// updateConfirm answers with y or n, or with enter on the answer the
-// chooser has selected; up, down, left and right move between the two.
 func (m Model) updateConfirm(name string) (Model, *Effect) {
 	switch {
 	case name == "y", name == "enter" && m.form.choice == termui.AnswerYes:
@@ -151,8 +140,6 @@ func (m Model) updateConfirm(name string) (Model, *Effect) {
 	return m, nil
 }
 
-// stepRefusal is why the form's current step cannot be confirmed as it is,
-// or "".
 func (f form) stepRefusal() string {
 	switch {
 	case f.step == stepText && f.kind != formSearch && strings.TrimSpace(f.input) == "":
@@ -171,8 +158,6 @@ func (f form) stepRefusal() string {
 	return ""
 }
 
-// advance confirms the current step: it ends the form with an effect or
-// moves it to its next step.
 func (m Model) advance() (Model, *Effect) {
 	f := m.form
 	if refusal := f.stepRefusal(); refusal != "" {
@@ -224,8 +209,6 @@ func (m Model) startMarkedMerge(members []string) Model {
 	return m
 }
 
-// startMerge opens the merge form with retainID chosen; an empty prefill
-// scope means the retained rule's.
 func (m Model) startMerge(members []string, retainID string, prefill scope) Model {
 	if len(members) < 2 {
 		m.message = mergeNeedsTwo
@@ -283,11 +266,6 @@ func (m Model) advanceMerge() (Model, *Effect) {
 	return m, nil
 }
 
-// startCreate opens the new rule form. From an observation it prefills the
-// excerpt as directive, the observation's repository (when it has one) as
-// scope, and its suggested surfaces. Without one (observationID "") it
-// starts empty, offers every scope and preselects the one the scope filter
-// shows, or global.
 func (m Model) startCreate(observationID string) Model {
 	f := form{kind: formCreate, step: stepText, observationID: observationID, options: m.inventory.Surfaces}
 	if observationID == "" {
@@ -340,7 +318,6 @@ func (m Model) advanceCreate() (Model, *Effect) {
 	return m, nil
 }
 
-// scopeChoices is global, then each known repository.
 func (m Model) scopeChoices() []scope {
 	scopes := []scope{{kind: "global"}}
 	for _, repoKey := range m.inventory.Repositories {

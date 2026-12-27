@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// curationCLIStore seeds a candidate, a second candidate, a pinned rule, a
-// retired rule, a conflicted pair and one pending observation.
 func curationCLIStore(t *testing.T) (*Store, map[string]string) {
 	t.Helper()
 	s := testStore(t)
@@ -64,8 +62,8 @@ func TestCurationCLI(t *testing.T) {
 		emptyRoot bool
 		args      []string
 		wantExit  int
-		want      map[string]any // every key must match; a nil value means absent or null
-		exact     bool           // the output has no other keys
+		want      map[string]any
+		exact     bool
 	}{
 		{name: "list on an empty root", emptyRoot: true, args: []string{"list", "--json"}, want: map[string]any{"rules": []any{}, "observations": []any{}}},
 		{name: "list", args: []string{"list"}, want: map[string]any{"repositories": []any{"acme-a1b2c3d4e5f6"}}},

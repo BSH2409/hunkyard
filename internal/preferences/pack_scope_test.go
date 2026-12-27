@@ -61,7 +61,6 @@ func TestPackReachCovers(t *testing.T) {
 }
 
 func TestPackWithAReachLoadsOnlyThere(t *testing.T) {
-	// Prompt-time pack rules are pushed here so the prompt shows them.
 	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", "push")
 	s := testStore(t)
 	dir := t.TempDir()

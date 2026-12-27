@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// A diff check bound to another repository's rule must not block finishing
-// work here.
 func TestStopIgnoresDiffChecksOfOtherRepositories(t *testing.T) {
 	s := testStore(t)
 	input := CaptureInput{Feedback: "Write methods over several lines.", Directive: "Write methods over several lines.", Scope: "repository", RepoKey: "orion-0123456789ab", Surfaces: []string{"ruby"}, Explicit: true, Source: "cli", SessionID: "seed", TurnID: "seed"}

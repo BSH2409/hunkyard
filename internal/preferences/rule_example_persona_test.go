@@ -56,8 +56,6 @@ func TestPersonaRendersTheExample(t *testing.T) {
 	}
 }
 
-// coreFiller is pinned personal rules whose bullets take about tokens of
-// the core budget.
 func coreFiller(t *testing.T, tokens int) []rule {
 	t.Helper()
 	rules := []rule{}
@@ -134,8 +132,6 @@ func TestMaintenanceKeepsTheExample(t *testing.T) {
 			return action("merge_rules", "duplicate", kept["id"], []string{textField(kept["id"]), textField(other["id"])}, proposed(kept, "Start boolean method names with has.", example, textField(other["id"])))
 		}},
 	}
-	// A model shown each rule's example may copy it, or another, into the
-	// rule it proposes; maintenance ignores it and keeps the stored one.
 	examples := []struct {
 		name    string
 		example any

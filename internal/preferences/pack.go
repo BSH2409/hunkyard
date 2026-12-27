@@ -18,22 +18,12 @@ import (
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 )
 
-// A team pack is a folder a team shares (committed in a repository, or passed
-// around as files): SKILL.md lists reference/<surface>.md files under
-// "## References", and each "- directive" bullet in them becomes one rule of
-// that surface. A bullet written "- [key] directive" names its rule: the key
-// identifies the rule across pack versions, so rewording it or moving it to
-// another surface changes the rule in place and what refers to it still does.
-// A bullet may carry the rule's example as two indented lines under it,
-// "prefer: …" and "avoid: …", the way a persona file shows one.
-// pack.json names the pack and pins its content digest. Packs
-// are text: importing one only adds rules; it never changes guards, hooks or
-// configuration, and personal rules keep winning over pack rules.
+// Packs are text: importing one only adds rules; it never changes guards,
+// hooks or configuration, and personal rules keep winning over pack rules.
 
 const (
-	packFileLimit  = 1 << 20
-	packFilesLimit = 64
-	// RepositoryPackDir is where a repository keeps its team pack.
+	packFileLimit     = 1 << 20
+	packFilesLimit    = 64
 	RepositoryPackDir = ".hunkyard/preferences-pack"
 )
 
@@ -49,9 +39,8 @@ type packManifest struct {
 	Author        string `json:"author,omitempty"`
 	CreatedAt     string `json:"created_at"`
 	Digest        string `json:"digest"`
-	// Title and Emoji are how lists of packs show this one.
-	Title string `json:"title,omitempty"`
-	Emoji string `json:"emoji,omitempty"`
+	Title         string `json:"title,omitempty"`
+	Emoji         string `json:"emoji,omitempty"`
 	// Lines is accepted and ignored, so published packs that carry it import.
 	Lines json.RawMessage `json:"lines,omitempty"`
 }
@@ -60,11 +49,9 @@ type packDirective struct {
 	surface, key, directive string
 	example                 *RuleExample
 	signals                 []string
-	file                    int // index into packContent.files
+	file                    int
 }
 
-// packBullet is one "- " bullet of a pack file with the example lines
-// indented under it.
 type packBullet struct {
 	text, prefer, avoid string
 	signals             []string
@@ -107,16 +94,14 @@ type packContent struct {
 	invalid    int
 }
 
-// packTarget says where a pack's rules apply.
 type packTarget struct {
-	scope      string // global | repository
+	scope      string
 	repoKey    string
-	repository bool // the repository's own pack (named repo-<key>, pack.json optional)
+	repository bool
 }
 
-// packResult reports one import.
 type packResult struct {
-	Status          string `json:"status"` // imported | updated | unchanged | dry_run
+	Status          string `json:"status"`
 	Pack            string `json:"pack"`
 	Version         string `json:"version,omitempty"`
 	Added           int    `json:"added"`
@@ -128,33 +113,26 @@ type packResult struct {
 	GenerationID    string `json:"generation_id,omitempty"`
 }
 
-// packEntry is one imported pack in packs.json.
 type packEntry struct {
-	Name       string     `json:"name"`
-	Kind       string     `json:"kind"` // shared | repository
-	Scope      string     `json:"scope"`
-	RepoKey    string     `json:"repo_key,omitempty"`
-	Version    string     `json:"version,omitempty"`
-	Author     string     `json:"author,omitempty"`
-	Digest     string     `json:"digest"`
-	ImportedAt string     `json:"imported_at"`
-	Rules      int        `json:"rules"`
-	Title      string     `json:"title,omitempty"`
-	Emoji      string     `json:"emoji,omitempty"`
-	Files      []packFile `json:"files,omitempty"`
-	// Source is where an installed pack came from; the store keeps a copy.
-	Source *packSource `json:"source,omitempty"`
-	// Disabled marks an installed pack that is turned off: its rules are
-	// gone, and its copy, reach and muted rules wait for it to be enabled.
-	Disabled bool `json:"disabled,omitempty"`
-	// Reach limits a globally installed pack to some repositories.
-	Reach []packReach `json:"reach,omitempty"`
-	// Muted lists the pack's rules the user turned off. It outlives pack
-	// updates, so a muted rule that a new version brings back stays off.
-	Muted []string `json:"muted,omitempty"`
-	// Declined marks a repository pack the user removed: session start
-	// leaves it out until the pack's content (its digest) changes.
-	Declined bool `json:"declined,omitempty"`
+	Name       string      `json:"name"`
+	Kind       string      `json:"kind"`
+	Scope      string      `json:"scope"`
+	RepoKey    string      `json:"repo_key,omitempty"`
+	Version    string      `json:"version,omitempty"`
+	Author     string      `json:"author,omitempty"`
+	Digest     string      `json:"digest"`
+	ImportedAt string      `json:"imported_at"`
+	Rules      int         `json:"rules"`
+	Title      string      `json:"title,omitempty"`
+	Emoji      string      `json:"emoji,omitempty"`
+	Files      []packFile  `json:"files,omitempty"`
+	Source     *packSource `json:"source,omitempty"`
+	Disabled   bool        `json:"disabled,omitempty"`
+	Reach      []packReach `json:"reach,omitempty"`
+	// Muted outlives pack updates, so a muted rule that a new version brings back
+	// stays off.
+	Muted    []string `json:"muted,omitempty"`
+	Declined bool     `json:"declined,omitempty"`
 }
 
 type packRegistry struct {
@@ -163,10 +141,6 @@ type packRegistry struct {
 	Kits          map[string]kitEntry  `json:"kits,omitempty"`
 }
 
-// readPackDir reads a pack folder: SKILL.md plus
-// only the reference/*.md files its References section links, each a
-// regular file inside the folder.
-//
 //nolint:gocyclo // Every file is confined, size-checked and allowlisted before it is read.
 func readPackDir(dir string) (packContent, error) {
 	root, err := filepath.EvalSymlinks(dir)
@@ -278,7 +252,6 @@ func readPackDir(dir string) (packContent, error) {
 	return content, nil
 }
 
-// repositoryPackDir returns the team pack folder of the repository at cwd.
 func repositoryPackDir(cwd string) (string, error) {
 	if cwd == "" {
 		cwd = "."
@@ -321,8 +294,6 @@ func readPackManifest(dir string) (packManifest, bool, error) {
 	return m, true, nil
 }
 
-// validatePackPresentation keeps a pack's title and emoji short single-line
-// text, since they are printed in lists.
 func validatePackPresentation(m packManifest) error {
 	plain := func(text string, most int) bool {
 		return utf8.RuneCountInString(text) <= most && !strings.ContainsFunc(text, unicode.IsControl)
@@ -356,10 +327,8 @@ func (s *Store) savePackRegistry(registry packRegistry) error {
 	return atomicReplace(s.dataPath("packs.json"), append(data, '\n'))
 }
 
-// importPack makes the rules of pack dir match its content: new directives
-// become rules, dropped ones are removed, a keyed rule whose text or surface
-// changed is updated in place, and an unkeyed directive a personal or source
-// rule already holds is left to that rule.
+// An unkeyed directive a personal or source rule already holds is left to that
+// rule.
 //
 //nolint:gocyclo // One locked pass computes, applies and records the pack's rule set.
 func (s *Store) importPack(dir string, target packTarget, dryRun bool) (packResult, error) {
@@ -529,7 +498,6 @@ func sameExample(a, b *RuleExample) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
 
-// setPackExample makes r's example the one its pack bullet carries, or none.
 func setPackExample(r rule, example *RuleExample) {
 	if example == nil {
 		example = &RuleExample{}
@@ -537,8 +505,6 @@ func setPackExample(r rule, example *RuleExample) {
 	applyExampleChange(r, example)
 }
 
-// setPackTier marks r as loaded in every session when its pack file is
-// core.
 func setPackTier(r rule, core bool) {
 	if core {
 		r["load_tier"] = "core"
@@ -547,9 +513,7 @@ func setPackTier(r rule, core bool) {
 	}
 }
 
-// syncRepositoryPack keeps the repository's committed team pack applied: a
-// new or changed pack is imported, and a pack whose folder was deleted is
-// removed. Failures are advisory: the session starts with what it has.
+// Failures are advisory: the session starts with what it has.
 func (s *Store) syncRepositoryPack(cwd, repoKey string) {
 	if repoKey == "" {
 		return
@@ -568,12 +532,11 @@ func (s *Store) syncRepositoryPack(cwd, repoKey string) {
 	}
 	content, err := readPackDir(dir)
 	if err != nil || imported && known.Digest == content.digest {
-		return // unchanged, or declined at this digest
+		return
 	}
 	_, _ = s.importPack(dir, packTarget{scope: "repository", repoKey: repoKey, repository: true}, false)
 }
 
-// removePack deletes a team pack's rules and its registry entry.
 func (s *Store) removePack(name string) (packResult, error) {
 	result := packResult{Pack: name, Status: "removed"}
 	if !packNamePattern.MatchString(name) {
@@ -625,8 +588,6 @@ func (s *Store) removePack(name string) (packResult, error) {
 	return result, err
 }
 
-// MutePackRule turns one rule of a pack off or back on. The rule is named
-// by its key in the pack, or by its rule ID.
 func (s *Store) MutePackRule(pack, key string, mute bool) (map[string]any, error) {
 	var result map[string]any
 	err := s.withGenerationLock(func() error {
@@ -680,7 +641,6 @@ func (s *Store) MutePackRule(pack, key string, mute bool) (map[string]any, error
 	return result, err
 }
 
-// forgetPack drops a pack's registry entry and rules (its folder is gone).
 func (s *Store) forgetPack(name string) {
 	_, _ = s.removePack(name)
 	_ = s.withGenerationLock(func() error {
@@ -690,7 +650,6 @@ func (s *Store) forgetPack(name string) {
 	})
 }
 
-// listPacks returns imported team packs with their current rule counts.
 func (s *Store) listPacks() []packEntry {
 	rules := []rule{}
 	if current, err := s.loadCurrent(); err == nil && current != nil {
@@ -699,8 +658,6 @@ func (s *Store) listPacks() []packEntry {
 	return s.loadPackRegistry().entries(rules)
 }
 
-// entries lists the registry's packs by name, with how many of rules each
-// has active.
 func (registry packRegistry) entries(rules []rule) []packEntry {
 	counts := map[string]int{}
 	for _, r := range rules {
@@ -717,8 +674,6 @@ func (registry packRegistry) entries(rules []rule) []packEntry {
 	return out
 }
 
-// withoutRules drops the removed rules and every reference other rules hold
-// to them, so the rule graph stays valid.
 func withoutRules(rules []rule, removed map[string]bool) []rule {
 	kept := make([]rule, 0, len(rules))
 	for _, r := range rules {
@@ -744,8 +699,6 @@ func withoutRules(rules []rule, removed map[string]bool) []rule {
 	return kept
 }
 
-// commitPackRules publishes rules as a new generation with fresh personas.
-// Caller holds the generation lock.
 func (s *Store) commitPackRules(current *generation, rules []rule, note map[string]any) (string, error) {
 	normalized, err := normalizeRules(rules, s.config.Clock())
 	if err != nil {

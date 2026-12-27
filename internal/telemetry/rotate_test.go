@@ -157,7 +157,6 @@ func TestSweepIfStale(t *testing.T) {
 	plain := writeTelemetryFile(t, "events-"+old+".jsonl", "x\n")
 	marker := filepath.Join(Dir(), sweepMarker)
 
-	// Fresh marker: nothing happens.
 	if err := os.WriteFile(marker, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +165,6 @@ func TestSweepIfStale(t *testing.T) {
 		t.Fatal("swept despite a fresh marker")
 	}
 
-	// Marker older than a day: sweep and refresh the marker.
 	stale := time.Now().Add(-25 * time.Hour)
 	if err := os.Chtimes(marker, stale, stale); err != nil {
 		t.Fatal(err)

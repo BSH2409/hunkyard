@@ -8,25 +8,18 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// menuItem is one row of the actions menu. Running it dispatches key, as
-// pressing that key would.
 type menuItem struct {
 	label    string
 	key      string
-	shortcut string // the key shown at the right; blank on a conflict's Keep rows
-	member   int    // the conflict member a Keep row keeps; -1 on every other row
-	stays    bool   // a filter that cycles: running it leaves the menu open
+	shortcut string
+	member   int
+	stays    bool
 }
 
 var menuHints = []termui.KeyHint{{Key: "↑↓", Label: "move"}, {Key: "enter", Label: "run"}, {Key: "esc", Label: "close"}}
 
-// menuHeadlineRows is how many lines of the item's headline stay above a
-// menu that leaves no room for its whole detail.
 const menuHeadlineRows = 2
 
-// headline is what the selected item is, wrapped: a rule's directive, a
-// pack's name, an observation's excerpt, a stale candidate's directive, or the reason a
-// conflict or duplicate is suggested.
 func (m Model) headline(width int) []termui.Line {
 	if rule, ok := m.selectedRule(); ok {
 		return termui.PlainLines(termui.Wrap(rule.Directive, width))
@@ -49,10 +42,6 @@ func (m Model) headline(width int) []termui.Line {
 	return termui.PlainLines(termui.Wrap(strings.Join(m.directivesOf(suggestion), " "), width))
 }
 
-// menuItems is the menu's rows: the item's actions, then from viewStart the
-// tab's. readOnly is set for an imported rule, whose actions are replaced
-// by a note. While the tab has marks the first group is instead the
-// actions that work on them, each with the count it fits, and Clear marks.
 func (m Model) menuItems() (items []menuItem, viewStart int, readOnly bool) {
 	if len(m.marks()) > 0 {
 		items = m.markedMenuItems()
@@ -86,8 +75,6 @@ func (m Model) viewMenuItems() []menuItem {
 	return items
 }
 
-// markedMenuItems is "Accept 4 marked" for each action that works on the
-// marks and fits enough of them, then Clear marks.
 func (m Model) markedMenuItems() []menuItem {
 	items := []menuItem{}
 	for _, a := range m.batchActions() {
@@ -108,9 +95,6 @@ func (m Model) menuItemFor(a action) menuItem {
 	return menuItem{label: label, key: a.key, shortcut: a.key, member: -1, stays: a.cycles}
 }
 
-// updateMenu moves the menu cursor and runs rows. Any other key a browse
-// shortcut stands for closes the menu and runs as in browse mode; the rest
-// do nothing.
 func (m Model) updateMenu(name string) (Model, *Effect) {
 	items, _, _ := m.menuItems()
 	switch name {
@@ -133,8 +117,6 @@ func (m Model) updateMenu(name string) (Model, *Effect) {
 	return m, nil
 }
 
-// runMenuItem closes the menu and dispatches the row's key; a filter row
-// that cycles leaves the menu open with the cursor on it.
 func (m Model) runMenuItem(item menuItem) (Model, *Effect) {
 	m.showMenu, m.menuCursor = false, 0
 	if item.member >= 0 {
@@ -149,8 +131,6 @@ func (m Model) runMenuItem(item menuItem) (Model, *Effect) {
 	return m, effect
 }
 
-// menuLines draws the menu in width cells: the item's rows or the
-// read-only note, a rule, then the tab's rows. at is the cursor's line.
 func (m Model) menuLines(width int) (lines []termui.Line, at int) {
 	items, viewStart, readOnly := m.menuItems()
 	for i, item := range items {
@@ -170,8 +150,6 @@ func (m Model) menuLines(width int) (lines []termui.Line, at int) {
 	return lines, at
 }
 
-// menuRow is the label on the left and the shortcut dim on the right; the
-// selected row is marked and reversed across the width.
 func menuRow(item menuItem, selected bool, width int) termui.Line {
 	shortcut := termui.KeyDisplay(item.shortcut)
 	room := max(1, width-2-termui.TextWidth(shortcut)-1)
@@ -186,9 +164,6 @@ func menuRow(item menuItem, selected bool, width int) termui.Line {
 	return ln
 }
 
-// menuArea is the item over the menu: its whole detail when both fit, and
-// otherwise its headline, of which it keeps at least two lines before the
-// menu takes rows. Menu rows that do not fit scroll with the cursor.
 func (m Model) menuArea(width, rows int) []termui.Line {
 	menu, at := m.menuLines(width)
 	detail := m.detailLines(width)
