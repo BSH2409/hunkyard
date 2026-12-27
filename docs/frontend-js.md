@@ -2,7 +2,7 @@
 
 Hunkyard's review UI is vanilla JS embedded in the Go binary (no bundler at
 runtime). Every diff and every code file is rendered by
-[`@pierre/diffs`](https://diffs.com/docs) 1.5.1; Hunkyard owns the product around
+[`@pierre/diffs`](https://diffs.com/docs) (version in `package.json`); Hunkyard owns the product around
 it. This doc is the map: who renders what, how Hunkyard's model becomes Pierre
 items, and the scroll, focus and styling contracts that hold it together.
 
@@ -186,7 +186,7 @@ continue from it after the form closes.
 - **Quote highlights** use the CSS Custom Highlight API (`::highlight(hunkyard-quote)`).
 - **Select-to-comment** reads `Selection.getComposedRanges({ shadowRoots })`
   (Chromium reports a shadow selection as collapsed on the Selection itself).
-- **Tabs** are 8 columns (`--diffs-tab-size`), as before.
+- **Tabs** are 8 columns (`--diffs-tab-size`).
 
 ## Integration boundaries and upgrade risks
 
@@ -229,17 +229,7 @@ Groovy (Pierre left those as plain text). Fence names written for
 highlight.js resolve through `FENCE_ALIASES` (`dos` → bat, `arduino` → C++,
 `delphi` → Pascal, `mathematica` → Wolfram, `1c` → BSL, …).
 
-Compared with the previous highlight.js bundle (193 languages + HEEx, Vue,
-Astro), 115 keep highlighting. These 81 have no Shiki grammar and render as
-plain text: abnf, accesslog, angelscript, arcade, aspectj, autohotkey,
-autoit, axapta, basic, bnf, brainfuck, cal, capnproto, ceylon, clean, cos,
-crmsh, csp, dns, dsconfig, dts, dust, ebnf, excel, fix, flix, freedesktop,
-gams, gauss, gcode, gml, golo, hsp, inform7, irpf90, isbl, jboss-cli, lasso,
-ldif, leaf, livecodeserver, livescript, lsl, maxima, mel, mercury, mizar,
-mojolicious, monkey, moonscript, n1ql, nestedtext, oxygene, parser3, pf,
-pony, processing, profile, purebasic, q, reasonml, rib, roboconf, routeros,
-rsl, ruleslanguage, scilab, smali, sml, sqf, stan, step21, subunit,
-taggerscript, tap, thrift, tp, wren, xl, xquery, zephir.
+Languages without a bundled grammar render as plain text.
 
 Shiki has grammars Hunkyard could add (about 110 more); each costs binary size
 (`pierreDirBytes`). Add to `SHIKI_LANGS` and re-run `npm run update-deps`.

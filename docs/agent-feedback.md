@@ -46,6 +46,8 @@ Install the host integration explicitly:
 hunkyard preferences install-hook --host claude --json
 ```
 
+The same command installs the hooks that deliver your rules, check commits and pushes against your guards and run rule checks. See [coding preferences](guide.md#hooks-and-delivery).
+
 Inspect the installed command in Claude's `/hooks` UI and follow the host's trust flow. Do not synthesize a trust decision.
 
 The `Stop` wake handler uses `asyncRewake: true`, waits on the authenticated publication endpoint, and exits with code 2 when feedback is available. The host session ID comes from the hook payload. A newer wake token supersedes older handlers; claiming a notification also checks the token under the session lock. Notification claims do not acknowledge feedback.
@@ -76,12 +78,6 @@ The shared [review protocol](../integrations/shared/references/review-workflow.m
 
 ## Review conversation
 
-The bottom-right **Review conversation** panel shares the review's existing threads and agent replies. Closing it keeps an unsent draft. Send delivers the message to the selected room participants; **Review changes** opens the existing publication flow, including disposition and skill selection.
-
-Use repository-relative references such as `internal/server/server.go:42` or `web/app.js#L120` in comments and replies. References to reviewed files are clickable and keyboard accessible; they navigate through the virtualized file list. Unreviewed paths remain plain text.
-
-## Review conversation
-
 The bottom-right chat launcher opens a separate discussion surface over the existing review conversation. Your messages appear on the right; agent replies appear on the left with their names and an Agent badge. The launcher counts unread agent messages. The upper-left grip resizes the panel while its right edge stays anchored; arrow keys also resize it. The composer stays below the scrolling transcript and names the destination before sending. Enter sends a message and Shift+Enter adds a line.
 
 Use the visible **Claude** and **Codex** buttons to enable either or both for this review. Selected participants have a check mark; click again to remove them. Extra participants are disabled by default. Invitations are saved with the review and do not run model probes. Sending with invited participants uses their installed, authenticated CLI accounts and can incur provider usage. `@Claude` or `@Codex` addresses one invited participant; otherwise both invited agents receive the question. Without invited participants, Send publishes a comment batch to the launching coding agent through the existing feedback queue.
@@ -93,3 +89,5 @@ The built-in discussion adapters follow Nerd Townhall's read-only, frozen-eviden
 The UI shows each participant thinking, replying, or failing. Authentication, quota, rate limit, timeout and missing-CLI failures have distinct states. A failed participant does not prevent another from answering. Retry is explicit and creates a new provider request; there is no automatic paid recovery loop. Each call is limited to three minutes, and a room admits at most four active calls.
 
 Discussion requests and participant settings are stored privately in `discussion.json` alongside the review. A request ID prevents duplicate submissions from launching duplicate calls. Agent replies keep their machine provenance in the normal review file. Requests interrupted by a daemon restart remain interrupted until retried. **Review changes** opens the existing disposition/approval flow; an advisory chat reply is not approval.
+
+Use repository-relative references such as `internal/server/server.go:42` or `web/app.js#L120` in comments and replies. References to reviewed files are clickable and keyboard accessible; they navigate through the virtualized file list. Unreviewed paths remain plain text.

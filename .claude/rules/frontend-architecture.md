@@ -3,7 +3,7 @@
 ## Two-Paradigm Page Fork
 
 `index.html` serves both modes from a single HTML shell. A script block at load time checks `window.location.pathname`:
-- `/live` → live mode (iframe-based pin review)
+- `/live` and `/preview` → live mode (iframe-based pin review)
 - Everything else → code-review mode (file tree + diff/document views)
 
 Each mode dynamically loads its own script set. They share: theme pill, settings overlay, and extracted modules.
@@ -71,6 +71,9 @@ All custom JS uses the IIFE + dual-export pattern:
 | `hunkyard-code-highlight.js` | `window.hunkyard.codeHighlight` | Shiki highlighting for fenced code (comments, documents) via Pierre's worker pool |
 | `hunkyard-diff-renderer.js` | `window.hunkyard.diffRenderer` | Word-level diff for the rendered markdown diff (files mode rounds) |
 | `hunkyard-pierre-adapter.js` | `window.hunkyard.pierreAdapter` | Pure mapping: Hunkyard hunks/comments/forms → Pierre diffs, annotations, themes |
+| `hunkyard-pierre-dom.js` | `window.hunkyard.pierreDOM` | Every selector into Pierre's own DOM, and the styles injected into its shadow roots |
+| `hunkyard-pierre-runtime.js` | `window.hunkyard.pierreRuntime` | Async loading of review data and the highlight worker pool |
+| `hunkyard-review-chat.js` | `window.hunkyard.reviewChat` | Transcript and recipients of the review chat |
 | `hunkyard-pierre-view.js` | `window.hunkyard.pierreView` | The review list on Pierre CodeView (items, lazy hydration, annotation cache, jumps) |
 
 ## Injected Frame Scripts (live and preview)
@@ -89,6 +92,7 @@ Served from the API port and injected by the proxy (live) or the preview server,
 | `snapdom.min.js` | `window.snapdom` | Vendored SnapDOM: DOM to canvas capture |
 | `agent-pin-marker.js` | `window.hunkyard.agent.pinMarker` | `MARKER_STYLE` (mirrored by `feedback.PinMarker`) and drawing the box |
 | `agent-capture.js` | `window.hunkyard.agent.capture` | Full-page capture around a pinned element, band crop, size cap |
+| `agent-area.js` | `window.hunkyard.agent.area` | Area selection |
 | `hunkyard-agent.js` | (none) | The entry point: wires the modules above to the parent page |
 
 ## Script Loading

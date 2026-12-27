@@ -91,7 +91,7 @@ one large markdown). Asserts structural invariants, not wall clock:
 | Rendered code rows (`[data-line]`) | ≤ 400 | 33 at load, ≤ 84 while scrolling |
 | DOM nodes, shadow roots included | < 12,000 | ~3.4k at load, ~3.8k scrolling |
 | Files loaded after load / after a full scroll | ≤ 30 / < 100 | 25 / 40 |
-| Longtask TBT, load and full scroll | < 4,000ms | 36ms load (≈700ms at 6× CPU throttle), 0ms scroll |
+| Longtask TBT, load and full scroll | < 6,000ms | 36ms load (≈700ms at 6× CPU throttle), 0ms scroll |
 | Tree jump to the deepest file | header holds within 2px while it settles | — |
 
 The large markdown is never fetched unless scrolled to. A "mount
@@ -136,13 +136,13 @@ the delta, and update the caps in `asset-budget.json`.
   container (`attachDiffMouseHandler`, `attachDocGutterMouseHandler`), never
   per line — and it is covered by the perf E2E spec, not by lint.
 
-## Known hot paths and past fixes
+## Known hot paths
 
 - Focus-key formatting is hoisted out of per-comment loops
   (`visibleInFocusKey`; `BenchmarkVisibleInFocus` locks the assumption).
   Don't call `focusKeyFor` per comment.
 - Document-view comment gutters use one delegated mousedown per container
-  (same bug class as #657 for diff buttons: ~10k listeners on a 10k-line file).
+  (per-line listeners would be ~10k on a 10k-line file).
 - `highlightQuotesInSection` indexes content elements once per mount instead
   of scanning the section per quoted line.
 - `getFormsForFile` results are threaded down from top-level renders, not
@@ -150,9 +150,9 @@ the delta, and update the caps in `asset-budget.json`.
 - `ComputeLineDiff` at 10k lines costs ~250ms: keep large-markdown work off
   the critical render path (lazy bodies already do this).
 
-## Deferred follow-ups (reviewed, not yet done)
+## Known limits
 
-From external review of this branch; each needs its own PR with measurements:
+Each change here needs its own PR with measurements:
 
 1. **Full document re-render on gutter mousedown.** Delegation removed the
    listener cost, but the first click on a 10k-line plan still re-renders the
@@ -174,7 +174,7 @@ From external review of this branch; each needs its own PR with measurements:
 4. **Rendered markdown is not virtualized inside the document.** Pierre
    virtualizes the list and every diff's rows, but a Document-view markdown
    file is one annotation element, fully mounted while any of it is on
-   screen (as before Pierre). A 10k-line plan in Document view is the
+   screen. A 10k-line plan in Document view is the
    largest single DOM in a review.
 5. **`file-changed` full reload.** The handler re-fetches everything; lazy
    stubs soften it, but nothing asserts files past the threshold stay

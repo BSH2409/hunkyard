@@ -1,26 +1,28 @@
 # Hunkyard Integrations
 
-Drop-in configuration files that teach your AI coding tool to use Hunkyard for reviewing plans and code changes.
+Files that connect Claude Code and Codex to Hunkyard: a skill for browser reviews and coding preferences, hooks that deliver your rules and check commits, and optional Claude Code panes.
 
-This page is for you if you already use an AI coding agent and want it to hand its plans and diffs to Hunkyard for review. You need the `hunkyard` binary on your PATH first (see the [main README](../README.md)).
+You need the `hunkyard` binary on your PATH first (see the [main README](../README.md)). `hunkyard doctor` then installs and checks the skill, the hooks and the status line from one menu.
 
 **Which do I need?**
 
 - Claude Code, installed user-wide and kept up to date: use the plugin from the Claude Code plugin marketplace. It adds the same skill as `hunkyard install claude-code`.
 - To register Hunkyard as a local Codex plugin, run `hunkyard install codex-plugin`.
-- Animated status line for Claude Code: `hunkyard install claude-statusline` ([details](../docs/guide.md)).
+- Your rules in every session, guards and rule checks: `hunkyard preferences install-hook --host claude` (or `codex`).
+- Curate rules: `hunkyard yard` in a terminal, or the [`hunkyard-yard` mod](./claude-code-yard/README.md) in a Claude Code pane.
+- Animated status line for Claude Code: `hunkyard install claude-statusline` ([details](../docs/guide.md#hooks-and-delivery)).
 - Skill only: `hunkyard install claude-code` or `hunkyard install codex` adds the skill, and you ask for a review with `/hunkyard` (or `$hunkyard` in Codex).
 
 ## Quick install
 
 ```bash
 hunkyard install <tool>     # Install for a specific tool in the current project
-hunkyard install all        # Install for all supported tools
+hunkyard install all        # Install the skill for Claude Code and Codex
 ```
 
 Safe to re-run. Existing files are skipped (use `--force` to overwrite).
 
-**Global install**: run `cd ~ && hunkyard install <tool>` to install to your home directory. The integration is then available across all projects without per-project setup. Each tool reads from its own global path; `hunkyard install` routes the files to the right place automatically.
+**Global install**: run `hunkyard install --global <tool>` from any folder. The integration is then available across all projects without per-project setup. Each tool reads from its own global path; `hunkyard install` routes the files to the right place automatically.
 
 | Tool | Install command | Project destination | Global destination |
 |------|----------------|---------------------|--------------------|
@@ -60,9 +62,9 @@ The marketplace manifest lives at the repo root (`.claude-plugin/marketplace.jso
 
 | | `hunkyard install claude-code` | Plugin marketplace |
 |---|---|---|
-| **Scope** | Per-project (committed to repo), or user-wide with `cd ~ && hunkyard install claude-code` | User-wide |
+| **Scope** | Per-project (committed to repo), or user-wide with `hunkyard install --global claude-code` | User-wide |
 | **What's installed** | The `hunkyard` skill | The `hunkyard` skill |
-| **Updates** | Re-run with `--force` after `hunkyard update` | `claude plugin update hunkyard@hunkyard` |
+| **Updates** | User-wide: `hunkyard update` refreshes it. Per project: re-run with `--force` | `claude plugin update hunkyard@hunkyard` |
 | **Good for** | Teams - everyone gets the integration when they clone | Individual users - works across all projects |
 | **Setup** | Run once per project | Install once, works everywhere |
 
@@ -139,11 +141,11 @@ The local Codex plugin bundles the `hunkyard` skill.
 - The same skill for local coding preferences
 
 ```bash
-cd ~ && hunkyard install codex-plugin    # global (recommended)
+hunkyard install --global codex-plugin   # global (recommended)
 hunkyard install codex-plugin            # per-project (commit plugins/hunkyard/ for the whole team)
 ```
 
-`hunkyard install codex-plugin` registers the plugin in a local Codex marketplace (`.agents/plugins/marketplace.json` or `~/.agents/plugins/marketplace.json`), copies plugin files to `plugins/hunkyard/` (project) or `~/.codex/plugins/hunkyard/` (global), enables the plugin in `~/.codex/config.toml`, and turns on `features.plugins`, `features.hooks`, and `features.plugin_hooks`.
+`hunkyard install codex-plugin` registers the plugin in a local Codex marketplace (`.agents/plugins/marketplace.json` or `~/.agents/plugins/marketplace.json`), copies plugin files to `plugins/hunkyard/` (project) or `~/.codex/plugins/hunkyard/` (global), enables the plugin in `${CODEX_HOME:-~/.codex}/config.toml`, and turns on `features.plugins`, `features.hooks`, and `features.plugin_hooks`.
 
 Plugin source files live in `integrations/codex/plugin/hunkyard/`. For plans, ask Codex to save the plan to a Markdown file and open that file with `$hunkyard`. See the [Codex integration guide](./codex/README.md) for installation options and the OpenAI directory package.
 

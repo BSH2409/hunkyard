@@ -4,28 +4,36 @@ This policy covers the Hunkyard command-line program (`hunkyard`) and the Hunkya
 
 ## Summary
 
-Hunkyard runs on your computer. The maintainers run no servers that receive your data, and Hunkyard shows no ads. It keeps everything it stores on your machine. Its optional usage log stays local unless you export it and send it yourself.
+Hunkyard runs on your computer. The maintainers run no servers that receive your data, and Hunkyard shows no ads. Everything it stores stays on your machine unless you use one of the features listed under [What leaves your computer](#what-leaves-your-computer). Its optional usage log stays local unless you export it and send it yourself.
 
 ## What Hunkyard stores on your computer
 
 | Location | Contents | Kept |
 | --- | --- | --- |
-| `~/.hunkyard/reviews/` | Your review comments, replies and the review state for each repository or set of files | Deleted 14 days after a review was last touched (`stale_review_days`), when you approve with no open comments (`cleanup_on_approve`), or with `hunkyard cleanup` |
+| `~/.hunkyard/reviews/` | Your review comments, replies and chat, published feedback, pasted images and pin screenshots, and snapshots that hold the contents of the reviewed files | Deleted 14 days after a review was last touched (`stale_review_days`), when you approve with no open comments (`cleanup_on_approve`), or with `hunkyard cleanup` |
 | `~/.hunkyard/sessions/` | The port, process ID and directory of each running review | Removed when the review stops |
-| `~/.hunkyard/stats.json` | Local usage counts (reviews, rounds, comments) shown by `hunkyard stats` | Until you delete it; turn off with `"disable_stats": true` |
-| `~/.hunkyard/telemetry/` | Off unless you turn it on with `"telemetry": true` or `HUNKYARD_TELEMETRY=1`. When on, it records usage events: counts, durations, hashed identifiers and version numbers, never text from you, the agent or the repository. `hunkyard telemetry export` writes them to a file you can choose to share | Compressed after 7 days, deleted after 8 weeks |
+| `~/.hunkyard/stats.json` | One record per review: times, file, comment and round counts, branch name, review arguments (which can be file paths) and whether it was approved. Shown by `hunkyard stats` | Until you delete it; turn off with `"disable_stats": true` |
+| `~/.hunkyard/telemetry/` | Off unless you turn it on with `"telemetry": true` or `HUNKYARD_TELEMETRY=1`. When on, it records usage events: counts, durations, command and flag names, hashed identifiers, version numbers, and the names of packs from Hunkyard's public pack repository. Never prompts, code, comments, rule text, paths or branch names. `hunkyard telemetry export` writes them to a file you can choose to share | Compressed after 7 days, deleted after 8 weeks |
 | `~/.hunkyard/update-check.json` | The date of the last update check and the latest version seen | Overwritten daily |
-| `~/.hunkyard/preferences/` (or `$HUNKYARD_PREFERENCES_HOME/preferences/`) | Preference rules, the feedback they came from with short code excerpts, and maintenance logs | Logs 30 days; rules and evidence until you retire or delete them |
+| `~/.hunkyard/preferences/` (or `$HUNKYARD_PREFERENCES_HOME/preferences/`) | Rules, the feedback they came from with short code excerpts, installed packs, guards, activity and session records, backups, and up to 40 samples of code your agent edited, kept to grade pack rules | Maintenance removes logs and activity after 30 days and session records after 7. Samples stay until graded or replaced by newer ones. The rest stays until you delete it |
+| `~/.hunkyard/plans/` | Stored versions and reviews of plans | Until you delete them |
+| `~/.hunkyard/owners/` | A private credential per review, which ties it to the agent session that opened it | Until you delete it |
 
 You can delete any of these at any time.
+
+Your settings are in `~/.hunkyard.config.json`. Setup commands you run also edit Claude Code's `settings.json`, Codex's `hooks.json` and `config.toml` and, for scheduled maintenance, your crontab. The review page keeps unsent drafts in your browser's local storage.
 
 ## What leaves your computer
 
 Hunkyard blocks its own outbound connections except in the cases below.
 
-1. **Update check.** Once a day, interactive commands run in a terminal ask GitHub whether a newer release exists. `hunkyard update` downloads it. Both contact only `github.com`, `objects.githubusercontent.com` and `release-assets.githubusercontent.com`, and send what any HTTPS request sends: your IP address and a generic user agent. GitHub's own privacy statement covers those requests. Turn the check off with `"no_update_check": true` in `~/.hunkyard.config.json` or `HUNKYARD_NO_UPDATE_CHECK=1`.
-2. **Preference tools you start.** When you run the Preference Yard's auto resolve or Polish actions, or configure automatic preference maintenance, Hunkyard passes a batch of preference observations to the `claude` or `codex` command-line program installed on your computer. The batch can include short code excerpts from the reviews where you gave the feedback. That program sends the batch to its model provider under your own account and that provider's terms. Hunkyard sends nothing to any provider directly.
-3. **Pages you review.** In live and preview modes, the page you review loads its own scripts, fonts and images, as it would in your browser. Set `HUNKYARD_BLOCK_EXTERNAL=1` to keep it to local resources.
+1. **Update check.** On release installs, at most once a day, interactive commands run in a terminal ask GitHub whether a newer release exists. `hunkyard update` downloads it. Both contact only `github.com`, `objects.githubusercontent.com` and `release-assets.githubusercontent.com`, and send what any HTTPS request sends: your IP address and a generic user agent. GitHub's own privacy statement covers those requests. Turn the check off with `"no_update_check": true` in `~/.hunkyard.config.json` or `HUNKYARD_NO_UPDATE_CHECK=1`.
+2. **Preference tools.** These run the `claude` or `codex` program installed on your computer: the Yard's auto resolve, Polish and check writing, `hunkyard preferences pack grade`, and automatic preference maintenance if you configure it. They send it rules and the feedback behind them, which can come from your prompts as well as your reviews and can include short code excerpts. Maintenance and `pack grade` also send the samples of edited code: the file path, up to 4,000 characters of the edit and up to 1,200 characters of code near it.
+3. **Agents you invite to a review's chat.** Each message you send them runs that installed program with your message, up to 30 recent review comments, and up to 64 KB of file contents and diffs from the review. Files named like `.env`, credentials or `.pem` are left out, and recognized credential values are redacted. No agent is invited by default.
+4. **Packs and kits from a Git URL.** Installing or updating one runs `git clone` on that address with your own Git access.
+5. **Pages you review.** In live and preview modes, the page you review loads its own scripts, fonts and images, as it would in your browser. Set `HUNKYARD_BLOCK_EXTERNAL=1` to keep it to local resources.
+
+The `claude` and `codex` programs send what they are given to their model provider, under your own account and that provider's terms. Hunkyard sends nothing to any provider directly.
 
 Your coding agent (Claude Code or Codex) reads the feedback you publish in a review, as it reads any other file or command output. That agent's own privacy terms cover what it sends to its provider.
 

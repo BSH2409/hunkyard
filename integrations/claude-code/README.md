@@ -4,7 +4,7 @@
 
 Hunkyard opens your local changes, a commit range or a Markdown plan in a browser page where you comment inline on lines, the way you would on a pull request. When you publish the review, your comments go back to the Claude Code session that started it. Claude revises the code, replies in the threads and opens the next round. The loop ends only when you approve.
 
-This plugin teaches Claude Code how to drive that loop. The review itself is done by the `hunkyard` command-line program, which you install separately.
+This plugin teaches Claude Code how to drive that loop, and how to save your lasting corrections as rules. With Hunkyard's optional hooks, later sessions receive those rules, and guards can block a commit or push that breaks one. The work is done by the `hunkyard` command-line program, which you install separately.
 
 ## Requirements
 
@@ -59,16 +59,18 @@ Everything happens locally. This section lists everything the plugin and the `hu
 
 **Changes to Claude Code and system settings.** Only when you ask:
 
-- `hunkyard preferences install-hook --host claude` adds `SessionStart`, `UserPromptSubmit`, `PreToolUse` and `Stop` hooks to `~/.claude/settings.json`. These hooks deliver your preference rules to Claude and wake an idle session when review feedback is published.
+- `hunkyard preferences install-hook --host claude` adds `SessionStart`, `UserPromptSubmit`, `SubagentStart`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure` and `Stop` hooks to `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`), and Hunkyard's spinner verbs and tips. The hooks deliver your rules, check commits and pushes against your guards, run rule checks at the end of a turn, and wake an idle session when review feedback is published.
 - The same command sets `statusLine` when you have none, and in a terminal asks whether to add the animated status line. `hunkyard install claude-statusline` adds it too: it writes a small Claude Code mod to `~/.hunkyard/claude-code-mods/` and installs it with `claude plugin install`.
 - `hunkyard preferences install-cron` adds an hourly crontab entry for preference maintenance.
 - `plan_approve_mode` in `~/.hunkyard.config.json` lets an approved plan review switch Claude Code's permission mode for the session. It is off unless you set it, and only takes effect if you wire Hunkyard's plan hook into your own settings ([details](https://github.com/BSH2409/hunkyard/blob/main/integrations/README.md#claude-code-plan-approval-mode)).
 
 **Data sent off this machine.**
 
-- Review content stays local. The `hunkyard` binary refuses outbound connections, with two exceptions.
+- Review content stays local unless you use one of the features below. Hunkyard's own HTTP client refuses all other outbound connections.
 - **Update check.** Once a day, interactive `hunkyard` commands run in a terminal check GitHub for a new release, and `hunkyard update` downloads one. Both contact only `github.com`, `objects.githubusercontent.com` and `release-assets.githubusercontent.com`. Commands that Claude runs never check. Turn the check off with `"no_update_check": true` or `HUNKYARD_NO_UPDATE_CHECK=1`.
-- **Preference tools you start.** The Preference Yard's auto resolve and Polish actions, and the hourly maintenance job once you configure it, send a batch of preference observations to the `claude` or `codex` CLI you have installed and configured. A batch can include short code excerpts from the reviews where you gave the feedback. That CLI talks to its provider under your existing account. Nothing is sent unless you start these tools or configure the job.
+- **Preference tools you start.** The Preference Yard's auto resolve, Polish and check writing, and the maintenance job once you configure it, send rules and the feedback behind them to the `claude` or `codex` CLI you have installed and configured. That can include short code excerpts. Maintenance also sends samples of edited code to grade pack rules. That CLI talks to its provider under your existing account. Nothing is sent unless you start these tools or configure the job.
+- **Agents you invite to a review's chat.** Each message sends the recent conversation and up to 64 KB of the reviewed files to that CLI, and so to its provider. No agent is invited by default.
+- **Packs and kits from a Git URL.** Installing or updating one runs `git clone` on that address.
 - Pages under review in live or preview mode load their own resources, as they would in your browser. Set `HUNKYARD_BLOCK_EXTERNAL=1` to keep them local.
 
 See the [privacy policy](https://github.com/BSH2409/hunkyard/blob/main/PRIVACY.md) for details.
@@ -78,7 +80,7 @@ See the [privacy policy](https://github.com/BSH2409/hunkyard/blob/main/PRIVACY.m
 - **"hunkyard: command not found"**: install the binary (see Requirements) and open a new terminal so `~/.local/bin` is on your `PATH`.
 - **Port 5000 in use**: the review starts on a free port and prints its address. If your browser can reach only some ports, list them in `~/.hunkyard/available-ports`, one per line.
 - **Review page doesn't open**: the background command prints the URL; open it yourself. In Docker, publish the port with `-p 127.0.0.1:5000:5000`.
-- **Check the setup**: `hunkyard check` reports Git, the environment and installed integrations.
+- **Check the setup**: `hunkyard doctor` checks the skill, the hooks, the preference store and your settings, and fixes what it can. `hunkyard doctor --json` prints the checks.
 
 ## Support
 

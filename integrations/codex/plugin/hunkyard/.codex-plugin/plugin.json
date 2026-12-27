@@ -1,23 +1,25 @@
 {
   "name": "hunkyard",
-  "description": "Local browser diff review with feedback returned to the launching Codex session.",
+  "description": "Browser review of diffs, plans and local apps with feedback returned to the launching Codex session, and coding preferences learned from your corrections.",
   "keywords": [
     "code-review",
     "diff",
     "inline-comments",
-    "plan-review"
+    "plan-review",
+    "coding-preferences"
   ],
   "skills": "./skills/",
   "hooks": "./hooks/hooks.json",
   "interface": {
     "displayName": "Hunkyard",
-    "shortDescription": "Inline code and plan review for Codex",
+    "shortDescription": "Review and coding preferences for Codex",
     "longDescription": "Review local changes, exact or merge-base commit ranges, and files. Published feedback and selected skills return to the launching Codex session; preferences are classified locally.",
     "developerName": "Hunkyard",
     "category": "Developer Tools",
     "capabilities": [
       "Code Review",
-      "Local Feedback"
+      "Local Feedback",
+      "Coding Preferences"
     ],
     "defaultPrompt": [
       "Use $hunkyard to review my current local changes."

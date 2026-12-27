@@ -34,15 +34,13 @@ Use case records with a local case ID, build, channel, task category, actor, pac
 
 For a second opinion, prepare evidence cards with synthetic case IDs, task paraphrases, relevant public rule descriptions, and the observed actions. Keep transcripts, verbatim private text, credentials, repository details, and private pack names on the user's machine. Obtain separate consent before sending user-derived evidence to a model provider. Ask the reviewer to score the cases before showing it the first reviewer's verdicts.
 
-The local review can use the configured `claude-office` alias with Opus 5.5 and medium effort. The command below expects a POSIX shell and a locally prepared `reviewer-input.txt`. Run it in an empty working directory using a profile authorized for that evidence.
+The local review can use the `claude` CLI. The command below expects a POSIX shell and a locally prepared `reviewer-input.txt`. Run it in an empty working directory using a profile authorized for that evidence.
 
 ```sh
-HUNKYARD_TELEMETRY=0 bash -ic '
-  claude-office -p --model claude-opus-5-5 --effort medium \
-    --tools "" --strict-mcp-config --mcp-config "{\"mcpServers\":{}}" \
-    --settings "{\"disableAllHooks\":true}" \
-    --no-session-persistence --output-format json
-' < reviewer-input.txt
+HUNKYARD_TELEMETRY=0 claude -p --effort medium \
+  --tools "" --strict-mcp-config --mcp-config '{"mcpServers":{}}' \
+  --settings '{"disableAllHooks":true}' \
+  --no-session-persistence --output-format json < reviewer-input.txt
 ```
 
 Report delivery and read counts, the join rate, the sample size for each accuracy measure, the most actionable cases, and what remains unmeasured. Compare per-install summaries before pooling counts across users so one busy installation cannot dominate the result. With telemetry-only submissions, limit conclusions to observed usage and performance.

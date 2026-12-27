@@ -24,7 +24,7 @@ docker run -it --rm \
     hunkyard-agent
 ```
 
-Start your agent normally. When it launches Hunkyard, open `http://localhost:5000` on your host. Stop the review with `hunkyard stop --session ID` from its owning agent session, or stop the container when finished.
+In the container, run `hunkyard install --global claude` once, then start your agent and type `/hunkyard`. Open `http://localhost:5000` on your host. Stop the review with `hunkyard stop --session ID` from its owning agent session, or stop the container when finished.
 
 ## Use an existing container
 
@@ -50,4 +50,4 @@ Keep the internal port at 5000 and choose a different host port for each contain
 
 To run several reviews at once in one container, publish several ports under the same numbers and list them in `~/.hunkyard/available-ports` inside the container, one per line. Each review starts on the first free port of the list. Live and HTML preview reviews also use the port after it, so publish and list that one too.
 
-Mount a volume at `/root/.hunkyard` to retain review state across container removal. Mount the agent's configuration directory separately if you want its login state to persist. Hunkyard needs no provider credentials, database, or outbound runtime requests.
+Mount a volume at `/root/.hunkyard` to retain reviews and preference rules across container removal. Mount the agent's configuration directory separately if you want its login state to persist. Reviews need no provider credentials, database or outbound requests. Auto resolve, Polish, automatic maintenance and chat participants use the `claude` or `codex` CLI in the container and its login.
