@@ -68,7 +68,19 @@ const (
 	handleInstruction = `Now make the requested changes and verify them. Reply to each comment with: hunkyard comment --session %s --reply-to COMMENT_ID --author %s 'What changed'. Reply to a "reply:" record through its parent_id, answer review-summary with a review-level comment, and leave resolving to the reviewer. Then run next_command.`
 
 	pinInstruction = `Comments with a pin are attached to an element of a page, not to a file: pin.route is the page and pin.selector the element. Read the raw PNG at pin.screenshot.url to see what the reviewer saw; the element is boxed in red and tagged 1. pin.status "outdated" means the element changed or is gone, "unchecked" that its page was not loaded since the last round. The other pin fields are described in the hunkyard skill's references/review-workflow.md.`
+
+	checklistInstruction = `review_checklist says which screens the reviewer marked reviewed. One with reviewed false was not checked: tell the user, and never count it as approved. Every item starts open again next round, so list only what this round changed: %s`
 )
+
+// OpenReviewNote tells the agent that opened a review how to put a choice or,
+// in a live review, a list of screens to the reviewer while it is open.
+func OpenReviewNote(reviewID string, live bool) string {
+	note := fmt.Sprintf("Review %s is open. To let the reviewer choose between options, ask on the page: %s", reviewID, withOwner("hunkyard ask --session "+reviewID+" --option 'A' --option 'B' 'Question?'"))
+	if live {
+		note += fmt.Sprintf("\nTo have several screens, states or design options checked, list them on the page: %s (hunkyard checklist --help shows the format)", withOwner("hunkyard checklist --session "+reviewID+" --file FILE"))
+	}
+	return note
+}
 
 func batchStep(reviewID string, batches []Batch, blockedSkill string) (command, instruction string) {
 	batch := batches[0]
@@ -107,6 +119,9 @@ func batchStep(reviewID string, batches []Batch, blockedSkill string) (command, 
 	}
 	if len(batch.Decisions) > 0 {
 		steps = append(steps, "decisions holds the reviewer's answers to your questions: follow the answered ones, reading text as well as chosen.")
+	}
+	if len(batch.ReviewChecklist) > 0 {
+		steps = append(steps, fmt.Sprintf(checklistInstruction, withOwner("hunkyard checklist --session "+reviewID+" --file FILE")))
 	}
 	return command, strings.Join(steps, " ")
 }

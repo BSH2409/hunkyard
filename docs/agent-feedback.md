@@ -66,7 +66,7 @@ See the official [Codex hooks](https://learn.chatgpt.com/docs/hooks#run-hooks-in
 
 `feedback await`, `feedback learn` and `feedback ack` print `next_command`, the command for the next step, and `instruction`, what to do before running it. The instruction covers only what the batch contains, such as pinned comments or edits the reviewer made. An agent can follow a review from one result to the next, also after its context was compacted.
 
-1. Read the explicit disposition, snapshot identity, comments, decisions, and selected skills. A timeout or empty comment list is not approval.
+1. Read the explicit disposition, snapshot identity, comments, decisions, checklist results, and selected skills. A timeout or empty comment list is not approval.
 2. Classify each human revision with `hunkyard feedback learn`. Keep blocked or failed classifications pending.
 3. Apply the requested changes, verify them, and reply to the relevant threads. Leave resolution to the reviewer unless requested.
 4. Acknowledge the handled batch with `hunkyard feedback ack --session ID --batch BATCH --json`.

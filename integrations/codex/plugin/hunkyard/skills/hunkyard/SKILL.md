@@ -1,6 +1,6 @@
 ---
 name: hunkyard
-description: Opens work for the user to read and comment on in the browser, and saves the user's coding preferences. Use when the user names Hunkyard, wants to look at or comment on changes, a commit range, a plan, a running web app or an HTML file themselves, has published review feedback, corrects the work in a way that applies beyond this task, states a convention, or asks about their rules. A generic review request is not one of these: review the code yourself and never open Hunkyard unasked.
+description: Opens work for the user to read and comment on in the browser, and saves the user's coding preferences. Use when the user names Hunkyard, wants to look at or comment on changes, a commit range, a plan, a running web app or an HTML file themselves, has published review feedback, has a review open while there is a choice or a list of screens to put to them, corrects the work in a way that applies beyond this task, states a convention, or asks about their rules. A generic review request is not one of these: review the code yourself and never open Hunkyard unasked.
 ---
 
 # Hunkyard
@@ -25,6 +25,11 @@ Give the user the printed address, then wait on that same tool session, five min
 - Reply to each comment as Codex and leave resolving to the user.
 - Keep going until the user explicitly approves. Silence, a pause or an error is not approval.
 
+While a review is open, put a choice or a list of things to check on its page instead of in the chat. The review prints both commands with its ID:
+
+- Options to choose from: `hunkyard ask --session ID --option A --option B 'Question?'`. In a live review, give each design option a page or state of its own and list them too.
+- Several screens or states of a running app: `hunkyard checklist --session ID --file FILE`, each with a link and what to look at. Send it right after opening the review, and again each round with what changed.
+
 Hunkyard recognizes this session by `CODEX_THREAD_ID` and gives feedback only to the session that opened the review. If that variable is missing, set `HUNKYARD_OWNER_ID="codex:<this session's stable ID>"` on every Hunkyard command.
 
 ## The user corrected you or stated a convention
@@ -38,7 +43,7 @@ Never save secrets, customer names or pasted code. Comments from a Hunkyard revi
 
 ## Read when needed
 
-- [review-workflow.md](references/review-workflow.md): ranges, offering skills, pinned comments, bulk replies, questions to the reviewer, test results
+- [review-workflow.md](references/review-workflow.md): ranges, offering skills, pinned comments, bulk replies, questions to the reviewer, checklists, test results
 - [rules.md](references/rules.md): surfaces, finding and changing rules, blocked commits, guards, team packs
 - [polish.md](references/polish.md): the user asks to tidy, merge or reword their rules
 - [maintenance.md](references/maintenance.md): installing hooks, consolidating candidates

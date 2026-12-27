@@ -24,7 +24,9 @@ func failureReason(response *http.Response) string {
 	return reason
 }
 
-func runFeedbackClient(entry SessionEntry, key string) error {
+// runFeedbackClient starts a round, tells the agent openNote, and waits for
+// published feedback.
+func runFeedbackClient(entry SessionEntry, key, openNote string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
 	defer cancel()
 	response, err := OwnerRequest(ctx, entry, key, http.MethodPost, "/api/feedback/round", nil)
@@ -35,6 +37,9 @@ func runFeedbackClient(entry SessionEntry, key string) error {
 	// A reconnect with unpublished handling work returns the queue without advancing a round.
 	if response.StatusCode != 200 && response.StatusCode != 409 {
 		return fmt.Errorf("cannot begin review round (%s)", failureReason(response))
+	}
+	if openNote != "" && response.StatusCode == http.StatusOK {
+		fmt.Fprintln(os.Stderr, openNote)
 	}
 	response, err = OwnerRequest(ctx, entry, key, http.MethodGet, "/api/feedback/await?timeout=45s", nil)
 	if err != nil {

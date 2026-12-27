@@ -337,7 +337,6 @@
 
   let reviewComments = []; // review-level (general) comments
   let toolMarks = {}; // /api/annotations: tool name → { round, marks, coverage }
-  let decisionRequests = []; // /api/decisions: questions the agent asked with `hunkyard ask`
   let fileOrder = 'path'; // 'path' | 'risk' — transient view state, not persisted
   let riskPatterns = []; // config risk_patterns, added to the built-in sensitive paths
   let reviewCommentFormActive = false; // is the review comment form open?
@@ -1003,7 +1002,7 @@
     session = sessionRes;
     reviewComments = sessionRes.review_comments || [];
     loadToolMarks();
-    loadDecisions();
+    agentQuestions.load();
 
     // Fire-and-forget: verify file list endpoint is available for @-mention autocomplete
     fetch('/api/files/list')
@@ -2624,51 +2623,24 @@
     } catch {}
   });
 
-  // Decision requests from `hunkyard ask`, shown in the bottom-right dock.
-  const loadDecisions = window.hunkyard.sse.coalesced(async function() {
-    try {
-      const res = await fetch('/api/decisions');
-      if (!res.ok) return;
-      decisionRequests = await res.json();
-      renderDecisions();
-    } catch {}
+  // Questions from `hunkyard ask`, shown in the bottom-right dock.
+  const decisionDock = document.getElementById('decisionDock');
+  let decisionDockWasHidden = true;
+  const agentQuestions = window.hunkyard.decisions.connect(decisionDock, {
+    onOpenContext: function(path, line) {
+      const file = getFileByPath(path);
+      if (!file || !pierreView) return;
+      if (file.collapsed) pierreView.setCollapsed(file, false);
+      if (line > 0) pierreView.scrollToLine(path, line, '', 'center');
+      else pierreView.scrollToFile(path);
+    },
+    onRender: function() {
+      if (decisionDock.hidden === decisionDockWasHidden) return;
+      decisionDockWasHidden = decisionDock.hidden;
+      if (pierreView) renderPierreFiles(); // the list ends above the dock
+    },
+    onAnswered: function() { userActedThisRound = true; },
   });
-
-  function renderDecisions() {
-    const dock = document.getElementById('decisionDock');
-    if (!dock) return;
-    const wasHidden = dock.hidden;
-    window.hunkyard.decisions.render(dock, decisionRequests, {
-      onSubmit: submitDecisionAnswers,
-      onOpenContext: function(path, line) {
-        const file = getFileByPath(path);
-        if (!file || !pierreView) return;
-        if (file.collapsed) pierreView.setCollapsed(file, false);
-        if (line > 0) pierreView.scrollToLine(path, line, '', 'center');
-        else pierreView.scrollToFile(path);
-      },
-    });
-    if (dock.hidden !== wasHidden && pierreView) renderPierreFiles(); // the list ends above the dock
-  }
-
-  // Sends the reviewer's answers one by one; a failure stops at that answer
-  // and the rest stay as drafts to submit again.
-  async function submitDecisionAnswers(answers) {
-    for (let i = 0; i < answers.length; i++) {
-      const res = await fetch('/api/decisions/' + encodeURIComponent(answers[i].id), {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(answers[i].answer),
-      });
-      if (!res.ok && res.status !== 409) throw new Error((await res.text()).trim() || 'server returned ' + res.status);
-      if (res.ok) {
-        const updated = await res.json();
-        decisionRequests = decisionRequests.map(function(d) { return d.id === updated.id ? updated : d; });
-      }
-    }
-    userActedThisRound = true;
-    renderDecisions();
-  }
 
   // Impact of a changed file (callers and tests of what its diff changes),
   // fetched once per file version; requests for the same file share one fetch.
@@ -7901,7 +7873,7 @@
       'comments-changed': refreshCommentsOnce,
       'discussion-changed': loadDiscussion,
       'annotations-changed': loadToolMarks,
-      'decisions-changed': loadDecisions,
+      'decisions-changed': agentQuestions.load,
       'base-changed': function() {
       reloadForScope();
       fetchCommits();
@@ -9530,7 +9502,6 @@
     return open;
   }
   window.hunkyardOpenBlockingComments = countOpenBlockingComments;
-  window.hunkyardOpenBlockingDecisions = function() { return window.hunkyard.decisions.openBlockingCount(decisionRequests); };
 
   function renderShortcutsPane() {
     const shared = window.hunkyard && window.hunkyard.settingsPanes;

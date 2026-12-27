@@ -128,6 +128,7 @@ Read a plan as a document, comment on a table row, and keep the feedback attache
 - Check the impact pill for tracked files that mention changed symbols, grouped into callers and tests. These are text matches, not a call graph.
 - Order files **By risk** using sensitive paths, change size, test coverage, and open rule findings.
 - Let the agent ask you a question with `hunkyard ask`. Your answers return with the next published review.
+- In a live review, follow the agent's checklist of screens and mark each one reviewed.
 
 [Review tools and annotation commands →](docs/guide.md#review-tools)
 

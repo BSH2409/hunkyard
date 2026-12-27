@@ -4,13 +4,17 @@
 // question with your answer before you submit them together; nothing reaches
 // the agent before Submit. Without open questions the dock shows past answers.
 // It opens by itself for a question it has not shown yet; minimised, it is a
-// launcher with the number of open questions. app.js fetches /api/decisions
-// and sends the answers.
+// launcher with the number of open questions. Every review page connects it
+// once and calls load() at start and on `decisions-changed`:
 //
-//   window.hunkyard.decisions.render(dockElement, decisionList, {
-//     onSubmit: function (answers) { ... return promise; },  // [{id, answer: {chosen}|{text}|{dismiss: true}}]
-//     onOpenContext: function (path, line) { ... },
+//   var questions = window.hunkyard.decisions.connect(dockElement, {
+//     onOpenContext: function (path, line) { ... },  // omit on pages without code
+//     onRender: function () { ... },
+//     onAnswered: function () { ... },
 //   });
+//   questions.load();
+//
+// Reads window.hunkyard.sse (coalesced).
 (function () {
   'use strict';
 
@@ -61,7 +65,7 @@
     return d.context && d.context.path ? d.context.path + (d.context.line ? ':' + d.context.line : '') : '';
   }
 
-  function questionPageHTML(d, draft, index, total) {
+  function questionPageHTML(d, draft, index, total, plainContext) {
     draft = draft || {};
     var ref = contextRef(d);
     var options = (d.options || []).map(function (o, i) {
@@ -78,7 +82,8 @@
       '<p class="decision-progress">Question ' + (index + 1) + ' of ' + total +
         (d.blocking ? '<span class="decision-blocking">Blocks approval</span>' : '') + '</p>' +
       '<p class="decision-question">' + esc(d.question) + '</p>' +
-      (ref ? '<button type="button" class="decision-ref" data-decision-context="' + esc(ref) + '" title="Show in the diff">' + esc(ref) + '</button>' : '') +
+      (!ref ? '' : plainContext ? '<span class="decision-ref">' + esc(ref) + '</span>'
+        : '<button type="button" class="decision-ref" data-decision-context="' + esc(ref) + '" title="Show in the diff">' + esc(ref) + '</button>') +
       '<div class="decision-options" role="radiogroup" aria-label="Answer">' + options + other + '</div>' +
       '<footer class="decision-nav">' +
         '<button type="button" class="btn-link decision-dismiss" data-decision-dismiss aria-pressed="' + !!draft.dismiss + '">' + (draft.dismiss ? 'Will be dismissed' : 'Dismiss question') + '</button>' +
@@ -188,7 +193,7 @@
     } else {
       s.view = 'question';
       s.index = Math.max(0, Math.min(s.index, open.length - 1));
-      body.innerHTML = questionPageHTML(open[s.index], s.drafts[open[s.index].id], s.index, open.length);
+      body.innerHTML = questionPageHTML(open[s.index], s.drafts[open[s.index].id], s.index, open.length, !root._decisionHandlers.onOpenContext);
     }
     root.querySelector('[data-decision-count]').textContent = open.length ? open.length + ' open' : 'All answered';
     var badge = root.querySelector('[data-decision-badge]');
@@ -363,13 +368,54 @@
     var opening = next.state === 'open' && root.dataset.state !== 'open';
     s.seen = next.seen;
     setState(root, next.state);
-    if (!editing) draw(root, opening);
+    // A question never takes the keyboard from what the reviewer is doing.
+    var idle = !document.activeElement || document.activeElement === document.body;
+    if (!editing) draw(root, opening && idle);
+  }
+
+  // connect keeps the dock in step with the review's questions and sends the
+  // reviewer's answers.
+  function connect(root, options) {
+    var list = [];
+    function show() {
+      render(root, list, { onSubmit: submitAnswers, onOpenContext: options.onOpenContext });
+      if (options.onRender) options.onRender();
+    }
+    // Sends the answers one by one; a failure stops at that answer and the
+    // rest stay as drafts to submit again.
+    async function submitAnswers(answers) {
+      for (var i = 0; i < answers.length; i++) {
+        var res = await fetch('/api/decisions/' + encodeURIComponent(answers[i].id), {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(answers[i].answer),
+        });
+        if (!res.ok && res.status !== 409) throw new Error((await res.text()).trim() || 'server returned ' + res.status);
+        if (res.ok) {
+          var updated = await res.json();
+          list = list.map(function (d) { return d.id === updated.id ? updated : d; });
+        }
+      }
+      if (options.onAnswered) options.onAnswered();
+      show();
+    }
+    window.hunkyardOpenBlockingDecisions = function () { return openBlockingCount(list); };
+    return {
+      load: window.hunkyard.sse.coalesced(async function () {
+        try {
+          var res = await fetch('/api/decisions');
+          if (!res.ok) return;
+          list = await res.json();
+          show();
+        } catch {}
+      }),
+    };
   }
 
   var api = {
     openBlockingCount: openBlockingCount, summaryLine: summaryLine, pages: pages, answerText: answerText,
     questionPageHTML: questionPageHTML, reviewPageHTML: reviewPageHTML, historyPageHTML: historyPageHTML,
-    answersToSubmit: answersToSubmit, dockState: dockState, render: render,
+    answersToSubmit: answersToSubmit, dockState: dockState, render: render, connect: connect,
   };
   if (typeof window !== 'undefined') {
     window.hunkyard = window.hunkyard || {};

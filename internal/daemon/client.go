@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/BSH2409/hunkyard/internal/feedback"
 	"github.com/BSH2409/hunkyard/internal/localonly"
 	"io"
 	"net/http"
@@ -39,7 +40,7 @@ func RunReviewClient(entry SessionEntry, sessionKey string, quiet bool) (approve
 	}
 
 	if localonly.Enabled() {
-		if err := runFeedbackClient(entry, sessionKey); err != nil {
+		if err := runFeedbackClient(entry, sessionKey, openReviewNote(body, sessionKey, quiet)); err != nil {
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 			os.Exit(1)
 		}
@@ -81,6 +82,19 @@ func RunReviewClient(entry SessionEntry, sessionKey string, quiet bool) (approve
 		printSessionSummary(result.Stats)
 	}
 	return result.Approved
+}
+
+// openReviewNote is what an agent learns when its review opens. A person at a
+// terminal gets nothing.
+func openReviewNote(sessionInfo []byte, sessionKey string, quiet bool) string {
+	if quiet || feedback.CurrentIdentity().Kind == "terminal" {
+		return ""
+	}
+	var info struct {
+		ReviewType string `json:"review_type"`
+	}
+	_ = json.Unmarshal(sessionInfo, &info)
+	return feedback.OpenReviewNote(sessionKey, info.ReviewType == "live")
 }
 
 // RunReviewClientRaw is like RunReviewClient but returns (approved, prompt)

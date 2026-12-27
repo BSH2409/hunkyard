@@ -93,6 +93,7 @@ hunkyard push [--dry-run] [--event <type>] [-m <msg>] [pr]  # Post review commen
 hunkyard pr <num|url>             # Thin shim — forwards to `hunkyard review --pr <n>` (disabled in the local-only build)
 hunkyard annotate --format <coverprofile|lcov|sarif|go-test-json> <file|->  # Import tool findings/coverage into the running review (replaces that tool's earlier findings)
 hunkyard ask --session <id> --option A --option B [--allow-other] [--blocking] [--context path:line] <question>  # Ask the reviewer a decision; the answer comes back in the batch's "decisions"
+hunkyard checklist --session <id> --file <path|->   # Give a live review an ordered list of screens to check; replaces the earlier list ([] clears it), and the batch's "review_checklist" says which were reviewed
 hunkyard feedback await --session <id> --json      # Wait for published feedback (follows by default; run once in the background; ends with pending + next_command after --max-wait 9m or when stopped; --once = one bounded wait)
 hunkyard feedback learn|ack --session <id> --batch <id> [--decisions FILE] --json  # Record preference decisions / acknowledge a batch
 hunkyard comment <path>:<line[-end]> <body>         # Add a comment (no server needed)
@@ -260,6 +261,7 @@ Session-scoped:
 - `GET  /api/commits` — list commits between base ref and HEAD (git mode only)
 - `GET  /api/files/list` — list session files (lighter than `/api/session`)
 - `POST /api/feedback/ask` — owner-only: add a decision request (`hunkyard ask`)
+- `PUT  /api/feedback/checklist` — owner-only: replace the live review's checklist (`hunkyard checklist`); 409 outside live reviews
 - `GET /api/decisions`, `PUT /api/decisions/{id}` — list decision requests; answer one (`{chosen}`, `{text}` or `{dismiss:true}`, same-origin page only)
 - `GET /inbox`, `GET /api/inbox` — review inbox page and its list (no session needed); `POST /api/inbox/resume {key}` restarts a paused review (same-origin page only); `GET /api/inbox/state` — this daemon's round, open comments and agent state
 - `GET|POST /api/annotations` — tool marks per tool (GET); replace one tool's findings and marks (POST `{tool, findings, marks}`, 10MB limit), used by `hunkyard annotate`

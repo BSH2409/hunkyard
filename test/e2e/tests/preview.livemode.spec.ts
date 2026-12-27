@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -112,6 +112,17 @@ test('a pin on an HTML preview saves a boxed screenshot', async ({ page }) => {
   await expect(comparison.getByRole('img', { name: 'Current capture' })).toBeVisible();
   await comparison.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(comparison).toHaveCount(0);
+});
+
+test('a question from the agent can be answered on an HTML preview', async ({ page }) => {
+  const session = readdirSync(path.join(home, '.hunkyard', 'sessions')).find(name => name.endsWith('.json'))!.replace('.json', '');
+  execFileSync(binary, ['ask', '--session', session, '--option', 'Blue', '--option', 'Green', 'Which button colour?'], { cwd: path.join(root, 'site'), env });
+  await page.goto(url + '/live');
+  const dock = page.locator('#decisionDock');
+  await expect(dock.locator('.decision-question')).toHaveText('Which button colour?');
+  await dock.getByRole('radio', { name: /Green/ }).click();
+  await dock.getByRole('button', { name: 'Submit answers' }).click();
+  await expect(dock.locator('.decision-review-answer')).toHaveText('Green');
 });
 
 test('mobile preview keeps review and viewport controls reachable', async ({ page }) => {

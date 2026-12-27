@@ -23,6 +23,21 @@ func TestAwaitCommandCarriesTheOwner(t *testing.T) {
 	}
 }
 
+func TestOpenReviewNoteOffersWhatTheReviewCanShow(t *testing.T) {
+	t.Setenv("HUNKYARD_OWNER_ID", "claude:one")
+	for name, live := range map[string]bool{"code": false, "live": true} {
+		t.Run(name, func(t *testing.T) {
+			note := OpenReviewNote("012345abcdef", live)
+			if !strings.Contains(note, "HUNKYARD_OWNER_ID=claude:one hunkyard ask --session 012345abcdef") {
+				t.Errorf("note lacks the ask command: %s", note)
+			}
+			if got := strings.Contains(note, "hunkyard checklist"); got != live {
+				t.Errorf("mentions the checklist = %v, want %v: %s", got, live, note)
+			}
+		})
+	}
+}
+
 func TestWithNextStep(t *testing.T) {
 	const review = "012345abcdef"
 	t.Setenv("HUNKYARD_OWNER_ID", "claude:one")
@@ -41,6 +56,9 @@ func TestWithNextStep(t *testing.T) {
 		{"answered but unchanged", `{"status":"published","batches":[{"id":"b1","comments":[{"id":"c1","claim_unchanged":true}]}]}`, learn, []string{"claim_unchanged"}, nil},
 		{"nothing to classify", `{"status":"published","batches":[{"id":"b1","comments":[]}]}`, ack, []string{"no reviewer comments"}, []string{"kind"}},
 		{"empty approval", `{"status":"published","batches":[{"id":"b1","disposition":"approve","comments":[]}]}`, "", []string{"approved"}, []string{"classify"}},
+		{"approval with unchecked screens", `{"status":"published","batches":[{"id":"b1","disposition":"approve","comments":[],"review_checklist":[{"id":"pay","title":"Pay","route":"/pay","reviewed":false}]}]}`, ack, []string{"never count it as approved"}, nil},
+		{"approval with every screen checked", `{"status":"published","batches":[{"id":"b1","disposition":"approve","comments":[],"review_checklist":[{"id":"pay","title":"Pay","route":"/pay","reviewed":true}]}]}`, "", []string{"approved"}, []string{"classify"}},
+		{"checklist", `{"status":"published","batches":[{"id":"b1","comments":[],"review_checklist":[{"id":"pay","title":"Pay","route":"/pay","reviewed":false}]}]}`, ack, []string{"never count it as approved", owned + "checklist --session " + review}, nil},
 		{"changed skill", `{"status":"published","batches":[{"id":"b1"}],"blocked_skills":{"b1":"tidy changed"}}`, "", []string{"tidy changed", "--skills-file"}, nil},
 		{"classified", `{"status":"classified","report":{"batch_id":"b1"}}`, ack, []string{"--reply-to COMMENT_ID --author Claude"}, nil},
 		{"more waiting", `{"status":"acknowledged","disposition":"request_changes","pending":2}`, owned + "feedback await --session " + review + " --json", []string{"2 more"}, nil},
