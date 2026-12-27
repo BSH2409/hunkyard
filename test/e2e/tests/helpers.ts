@@ -1,4 +1,5 @@
 import { test, expect, type Page, type APIRequestContext, type Locator } from '@playwright/test';
+import { execSync } from 'child_process';
 import * as path from 'path';
 import * as fs from 'fs';
 import { stateFilePath } from './state-file';
@@ -813,7 +814,7 @@ export async function switchScope(page: Page, scope: string) {
 }
 
 /**
- * KEY=VALUE pairs the git-mode fixture script wrote to its state file
+ * KEY=VALUE pairs the git-mode or multi-file fixture script wrote to its state file
  * (HUNKYARD_FIXTURE_DIR, FAKE_HOME, ...). Port defaults to HUNKYARD_TEST_PORT.
  */
 export function readFixtureState(port: string | number = process.env.HUNKYARD_TEST_PORT || '3123'): Record<string, string> {
@@ -824,6 +825,24 @@ export function readFixtureState(port: string | number = process.env.HUNKYARD_TE
     if (eq >= 0) env[line.slice(0, eq)] = line.slice(eq + 1);
   }
   return env;
+}
+
+/** Run `hunkyard comment <args>` in the fixture dir, against the fixture's daemon. */
+export function hunkyardComment(args: string, port?: string | number) {
+  const env = readFixtureState(port);
+  const hunkyardBin = env['HUNKYARD_BIN'];
+  const fixtureDir = env['HUNKYARD_FIXTURE_DIR'];
+  const fakeHome = env['FAKE_HOME'];
+  if (!hunkyardBin || !fixtureDir || !fakeHome) {
+    throw new Error('HUNKYARD_BIN, HUNKYARD_FIXTURE_DIR, or FAKE_HOME not set in state file');
+  }
+  // On Windows, Go's os.UserHomeDir() reads USERPROFILE, not HOME — so the
+  // spawned `hunkyard comment` would otherwise look for the daemon registry in
+  // the runner's real home and miss the fixture's daemon.
+  execSync(`"${hunkyardBin}" comment ${args}`, {
+    shell: true, timeout: 5000, cwd: fixtureDir,
+    env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome, CODEX_HOME: path.join(fakeHome, '.codex'), CLAUDE_CONFIG_DIR: path.join(fakeHome, '.claude'), HUNKYARD_OWNER_ID: `codex:e2e:${fakeHome}` },
+  } as const);
 }
 
 /** The daemon's working directory (the fixture dir for files-mode fixtures). */

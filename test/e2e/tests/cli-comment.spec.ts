@@ -1,27 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { execSync } from 'child_process';
 import * as fs from 'fs';
-import * as path from 'path';
 import {
-  clearAllComments, pressUntil, roundComplete, addComment, loadPage, switchToDocumentView, getReviewFilePath, readFixtureState, publishFixtureReview } from './helpers';
-
-// Run `hunkyard comment <args>` in the fixture dir, against the fixture's daemon.
-function hunkyardComment(args: string) {
-  const env = readFixtureState();
-  const hunkyardBin = env['HUNKYARD_BIN'];
-  const fixtureDir = env['HUNKYARD_FIXTURE_DIR'];
-  const fakeHome = env['FAKE_HOME'];
-  if (!hunkyardBin || !fixtureDir || !fakeHome) {
-    throw new Error('HUNKYARD_BIN, HUNKYARD_FIXTURE_DIR, or FAKE_HOME not set in state file');
-  }
-  // On Windows, Go's os.UserHomeDir() reads USERPROFILE, not HOME — so the
-  // spawned `hunkyard comment` would otherwise look for the daemon registry in
-  // the runner's real home and miss the fixture's daemon.
-  execSync(`"${hunkyardBin}" comment ${args}`, {
-    shell: true, timeout: 5000, cwd: fixtureDir,
-    env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome, CODEX_HOME: path.join(fakeHome, '.codex'), CLAUDE_CONFIG_DIR: path.join(fakeHome, '.claude'), HUNKYARD_OWNER_ID: `codex:e2e:${fakeHome}` },
-  } as const);
-}
+  clearAllComments, pressUntil, roundComplete, addComment, loadPage, switchToDocumentView, getReviewFilePath, hunkyardComment, publishFixtureReview } from './helpers';
 
 test.describe('CLI comment sync — live browser update', () => {
   test.beforeEach(async ({ request }) => {

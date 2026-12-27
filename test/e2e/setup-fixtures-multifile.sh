@@ -167,5 +167,11 @@ fi
 # Isolate from user's ~/.hunkyard.config.json (and USERPROFILE on Windows).
 e2e_export_fake_home "$DIR"
 
+{
+  echo "HUNKYARD_BIN=$HUNKYARD_BIN"
+  echo "HUNKYARD_FIXTURE_DIR=$DIR"
+  echo "FAKE_HOME=$DIR"
+} > "$(e2e_state_file "$PORT")"
+
 # Run hunkyard in file mode with explicit files AND a directory
 e2e_serve "$HUNKYARD_BIN" _serve --no-open --port "$PORT" plan.md main.go handler.ex flow.mmd lib/

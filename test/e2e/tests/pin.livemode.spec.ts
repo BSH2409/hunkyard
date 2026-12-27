@@ -164,9 +164,8 @@ test.describe('live-mode reply edit / delete — parity with code-review', () =>
     await seedPinWithReply(page, 'Original reply');
     const replyRow = page.locator('#commentsPanelBody .hunkyard-live-comment-replies .hunkyard-live-comment-reply').first();
     await expect(replyRow).toBeVisible();
-    // Hover-only chrome — the button is in DOM but visibility may be hover-gated.
-    // dispatch click directly to bypass hover gating.
-    await replyRow.locator('.hunkyard-live-reply-edit').dispatchEvent('click');
+    await replyRow.hover();
+    await replyRow.locator('.hunkyard-live-reply-edit').click();
     const editTa = page.locator('textarea.hunkyard-live-reply-edit-textarea');
     await expect(editTa).toBeVisible();
     await editTa.fill('Edited reply body');
