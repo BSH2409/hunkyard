@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { removeDaemonFixture } from './daemon-fixture';
 
 // A standalone daemon (the shared fixtures must keep running).
 let root: string, home: string, repo: string, env: NodeJS.ProcessEnv, daemon: ChildProcess;
@@ -38,14 +39,7 @@ test.beforeAll(() => {
   writeFileSync(path.join(repo, 'a.go'), 'package a\n\nvar X = 1\n');
 });
 
-test.afterAll(async () => {
-  if (daemon?.exitCode === null && daemon?.signalCode === null) {
-    const exited = once(daemon, 'exit');
-    daemon.kill('SIGTERM');
-    await exited;
-  }
-  if (root) rmSync(root, { recursive: true, force: true });
-});
+test.afterAll(() => removeDaemonFixture(root, daemon));
 
 test('approving with no agent attached ends the daemon and tells the open tab', async ({ page }) => {
   daemon = spawn(binary, ['_serve', '--no-open', '--host', '127.0.0.1', '--port', '0'], { cwd: repo, env, stdio: 'ignore' });

@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { removeDaemonFixture } from './daemon-fixture';
 import { revealFile } from './helpers';
 
 const reference = JSON.parse(readFileSync(path.join(__dirname, '../fixtures/github-review/reference.json'), 'utf8'));
@@ -30,10 +30,7 @@ test.beforeAll(async () => {
   await expect.poll(async () => { try { return (await fetch(url + '/api/session')).status; } catch { return 0; } }).toBe(200);
 });
 
-test.afterAll(async () => {
-  if (daemon?.exitCode === null && daemon?.signalCode === null) { const exited = once(daemon, 'exit'); daemon.kill('SIGTERM'); await exited; }
-  if (root) rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); // Windows releases the daemon's handles after exit
-});
+test.afterAll(() => removeDaemonFixture(root, daemon));
 
 for (const theme of ['light', 'dark']) {
   for (const diffMode of ['split', 'unified']) {

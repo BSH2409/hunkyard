@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { removeDaemonFixture } from './daemon-fixture';
 
 let root: string, home: string, env: NodeJS.ProcessEnv;
 const daemons: ChildProcess[] = [];
@@ -49,14 +49,7 @@ test.beforeAll(() => {
   env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude'), CODEX_HOME: path.join(home, '.codex'), HUNKYARD_PREFERENCES_HOME: path.join(home, '.hunkyard'), HUNKYARD_NO_INTEGRATION_CHECK: '1', HUNKYARD_NO_UPDATE_CHECK: '1', HUNKYARD_TEST_MODE: '1', HUNKYARD_OWNER_ID: `codex:inbox-fixture:${root}` };
 });
 
-test.afterAll(async () => {
-  for (const child of daemons) {
-    if (child.exitCode === null && child.signalCode === null) { const exited = once(child, 'exit'); child.kill('SIGTERM'); await exited; }
-  }
-  // A resumed daemon is not our child: stop every review the fake home knows.
-  try { execFileSync(binary, ['stop', '--all'], { env, stdio: 'ignore' }); } catch { /* none left */ }
-  if (root) rmSync(root, { recursive: true, force: true });
-});
+test.afterAll(() => removeDaemonFixture(root, ...daemons));
 
 test('the inbox lists running and paused reviews and resumes a paused one', async ({ page, request }) => {
   const pausing = await startDaemon(repo('pausing'), { HUNKYARD_IDLE_PAUSE_SECONDS: '3' });
