@@ -390,8 +390,9 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 		turnDigest := ""
 		var baseline []string
 		if len(s.diffChecksFor(repo)) != 0 {
-			turnDigest = workingDiffDigest(cwd)
-			for _, file := range changedFiles(cwd) {
+			root := repositoryRoot(cwd)
+			turnDigest = workingDiffDigest(root)
+			for _, file := range changedFiles(root) {
 				for _, line := range file.Added {
 					baseline = append(baseline, line.key())
 				}

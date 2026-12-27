@@ -35,10 +35,23 @@ type editedFile struct {
 }
 
 func editedFileFor(name, cwd string) editedFile {
-	if rel, err := filepath.Rel(cwd, name); cwd != "" && filepath.IsAbs(name) && err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return editedFile{name: filepath.ToSlash(rel), inside: true}
+	if cwd == "" {
+		return editedFile{name: name, inside: !filepath.IsAbs(name)}
 	}
-	return editedFile{name: name, inside: !filepath.IsAbs(name)}
+	name = resolveDir(cwd, name)
+	folder, root := realFolder(filepath.Dir(name)), repositoryRoot(cwd)
+	// A linked worktree is the same repository; a submodule is not.
+	if own := workingTreeRoot(folder); own != "" && own != root && workingTreeRoot(root) != "" {
+		if sharedGitDir(own) != sharedGitDir(root) {
+			return editedFile{name: name}
+		}
+		root = own
+	}
+	rel, err := filepath.Rel(root, filepath.Join(folder, filepath.Base(name)))
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return editedFile{name: name}
+	}
+	return editedFile{name: filepath.ToSlash(rel), inside: true}
 }
 
 func (f editedFile) matches(pattern string) bool {

@@ -69,8 +69,8 @@ func matchPathSuffix(pattern, name string) bool {
 	return false
 }
 
-// Paths inside cwd match on their repository-relative form, so parent folders
-// named test/ or app/ do not pick surfaces.
+// Paths inside the repository match on their repository-relative form, so
+// parent folders named test/ or app/ do not pick surfaces.
 func pathSurfacesFor(paths []string, cwd string) []string {
 	var found []string
 	for _, name := range paths {
