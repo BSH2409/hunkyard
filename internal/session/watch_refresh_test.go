@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -58,6 +59,10 @@ func (f *fakeWatchVCS) FileDiffUnified(path, _, _ string, _ bool) ([]vcs.DiffHun
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.diffs[path], nil
+}
+
+func (f *fakeWatchVCS) FileDiffUnifiedCtx(_ context.Context, path, baseRef, dir string, ignoreWhitespace bool) ([]vcs.DiffHunk, error) {
+	return f.FileDiffUnified(path, baseRef, dir, ignoreWhitespace)
 }
 
 func (f *fakeWatchVCS) DiffNumstat(_, _ string) (map[string]vcs.NumstatEntry, error) {
