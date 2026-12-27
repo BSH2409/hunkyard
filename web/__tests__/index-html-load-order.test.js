@@ -99,7 +99,7 @@ async function bootLive(pathname, failing = []) {
     console: { error() {} },
   });
   const beforeLoad = inserted.length;
-  await new Promise(resolve => setTimeout(resolve, 20));
+  await new Promise(resolve => setImmediate(resolve));
   return { names: inserted.map(element => element.name), dependencies: inserted.slice(0, beforeLoad), boxes };
 }
 
