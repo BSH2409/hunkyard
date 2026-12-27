@@ -16,8 +16,15 @@ func Replace(target string, data []byte, perm os.FileMode) error {
 	if err != nil {
 		return fmt.Errorf("create temp file: %w", err)
 	}
-	defer os.Remove(temp.Name())
-	_, err = temp.Write(data)
+	if err := fillAndRename(temp, target, data, perm); err != nil {
+		os.Remove(temp.Name())
+		return err
+	}
+	return nil
+}
+
+func fillAndRename(temp *os.File, target string, data []byte, perm os.FileMode) error {
+	_, err := temp.Write(data)
 	if err == nil {
 		err = temp.Sync()
 	}
