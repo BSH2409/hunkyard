@@ -1,7 +1,7 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import {
   clearAllComments, loadPage, goSection, clearFocus, switchToDocumentView,
-  openLineComment, treePaths, pressUntil, reviewScroller, addComment,
+  openLineComment, treePaths, pressUntil, reviewScroller, addComment, setDiffStyle,
   recordClassAdditions, expectClassAddedTo, classAdditions,
 } from './helpers';
 
@@ -223,6 +223,33 @@ test.describe('Keyboard Comment Shortcuts — Diff', () => {
     await expect(card).toHaveCount(0);
     await expect.poll(async () => (await (await request.get('/api/file/comments?path=server.go')).json()).length).toBe(0);
   });
+});
+
+test('V from a removed line to an added line selects and comments on the added line only', async ({ page, request }) => {
+  await clearAllComments(request);
+  const diff = await (await request.get('/api/file/diff?path=legacy.go')).json();
+  const lines = (diff.hunks as Array<{ Lines: Array<{ Type: string; OldNum: number; NewNum: number }> }>).flatMap(h => h.Lines);
+  const added = lines.findIndex((l, i) => l.Type === 'add' && lines[i - 1]?.Type === 'del');
+  expect(added).toBeGreaterThan(0);
+  const removedCell = `legacy.go:${lines[added - 1].OldNum}:change-deletion`;
+  const addedLine = lines[added].NewNum;
+
+  await loadPage(page);
+  await setDiffStyle(page, 'unified');
+  await clearFocus(page);
+  await jUntil(page, removedCell);
+  await page.keyboard.press('Shift+V');
+  await page.keyboard.press('j');
+  await expect.poll(() => focusedDiff(page)).toEqual([`legacy.go:${addedLine}:change-addition`]);
+
+  await page.keyboard.press('c');
+  const form = page.locator('#filesContainer .comment-form');
+  await expect(form.locator('.comment-form-header')).toHaveText(`Comment on Line ${addedLine}`);
+  await form.locator('textarea').fill('on the added line');
+  await form.locator('.btn-primary').click();
+  await expect(page.locator('.comment-card', { hasText: 'on the added line' })).toBeVisible();
+  const [comment] = await (await request.get('/api/file/comments?path=legacy.go')).json();
+  expect([comment.start_line, comment.end_line, comment.side || '']).toEqual([addedLine, addedLine, '']);
 });
 
 test.describe('Keyboard — Markdown Document View', () => {
