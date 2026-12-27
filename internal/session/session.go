@@ -740,69 +740,61 @@ func (s *Session) baseRefForWorkingTreeDiscovery(v vcs.VCS) (string, error) {
 }
 
 func NewGitSession(v vcs.VCS, ignorePatterns []string) (*Session, error) {
-	return newGitSession(v, ignorePatterns, true)
-}
-
-func NewGitSessionLenient(v vcs.VCS, ignorePatterns []string) (*Session, error) {
-	return newGitSession(v, ignorePatterns, false)
-}
-
-// Callers that apply a --pr/--range focus rebuild the file list via SetFocus,
-// so the working-tree diff is irrelevant.
-//
-//nolint:gocyclo // Both launch modes share construction; range launches explicitly tolerate unavailable dirty comparisons.
-func newGitSession(v vcs.VCS, ignorePatterns []string, requireChanges bool) (*Session, error) {
 	root, err := v.RepoRoot()
 	if err != nil {
 		return nil, fmt.Errorf("not a %s repository: %w", v.Name(), err)
 	}
-
-	branch, baseRef, resolvedBase, changes, initialScopes, err := detectVCSChangesAndScopes(v, root, ignorePatterns)
-	var filterErr *vcs.UnsupportedFilterError
-	if !requireChanges && (errors.Is(err, ErrNoChangedFiles) || errors.As(err, &filterErr)) {
-		// DetectVCSChanges zeroes its return values on the empty path; recover
-		// the metadata so the session reports the correct branch/base.
-		branch = v.CurrentBranch()
-		resolvedBase = v.DefaultBranch()
-		if branch != resolvedBase {
-			baseRef, _ = v.MergeBase(v.DefaultBaseRef())
-		}
-		err = nil
-	}
+	branch, mergeBase, baseBranch, changes, initialScopes, err := detectVCSChangesAndScopes(v, root, ignorePatterns)
 	if err != nil {
 		return nil, err
 	}
-
-	baseRef, err = resolveSessionStartBaseRef(v, branch, resolvedBase, baseRef, root)
+	s, err := newGitModeSession(v, root, branch, mergeBase, baseBranch, ignorePatterns)
 	if err != nil {
 		return nil, err
 	}
+	s.Files = loadWorkingTreeFiles(v, root, s.BaseRef, changes)
+	if len(initialScopes) > 0 {
+		s.seedSnapshotScopes(v, root, s.BaseRef, initialScopes)
+	}
+	return s, nil
+}
 
-	genRules, _ := vcs.ParseGeneratedRules(root)
+// NewRangeSession returns a session without files: SetFocus lists the files of
+// the range, and scanning the working tree can take minutes in a large repository.
+func NewRangeSession(v vcs.VCS, ignorePatterns []string) (*Session, error) {
+	root, err := v.RepoRoot()
+	if err != nil {
+		return nil, fmt.Errorf("not a %s repository: %w", v.Name(), err)
+	}
+	branch, baseBranch, mergeBase := v.CurrentBranch(), v.DefaultBranch(), ""
+	if branch != baseBranch {
+		mergeBase, _ = v.MergeBase(v.DefaultBaseRef())
+	}
+	return newGitModeSession(v, root, branch, mergeBase, baseBranch, ignorePatterns)
+}
 
-	s := &Session{
+func newGitModeSession(v vcs.VCS, root, branch, mergeBase, baseBranch string, ignorePatterns []string) (*Session, error) {
+	baseRef, err := resolveSessionStartBaseRef(v, branch, baseBranch, mergeBase, root)
+	if err != nil {
+		return nil, err
+	}
+	generatedRules, _ := vcs.ParseGeneratedRules(root)
+	return &Session{
 		VCS:                 v,
 		Mode:                "git",
 		Branch:              branch,
 		BaseRef:             baseRef,
 		compareBaseRef:      baseRef,
-		BaseBranchName:      resolvedBase,
+		BaseBranchName:      baseBranch,
 		RepoRoot:            root,
 		ReviewRound:         1,
 		IgnorePatterns:      ignorePatterns,
-		generatedRules:      genRules,
+		generatedRules:      generatedRules,
 		subscribers:         make(map[chan SSEEvent]struct{}),
 		roundComplete:       make(chan struct{}, 1),
 		awaitingFirstReview: true,
-		Focus:               Focus{Kind: FocusWorkingTree, BaseRef: baseRef, BaseBranchName: resolvedBase},
-	}
-
-	s.Files = loadWorkingTreeFiles(v, root, baseRef, changes)
-	if len(initialScopes) > 0 {
-		s.seedSnapshotScopes(v, root, baseRef, initialScopes)
-	}
-
-	return s, nil
+		Focus:               Focus{Kind: FocusWorkingTree, BaseRef: baseRef, BaseBranchName: baseBranch},
+	}, nil
 }
 
 // On macOS, /var/folders/... and /private/var/folders/... refer to the same

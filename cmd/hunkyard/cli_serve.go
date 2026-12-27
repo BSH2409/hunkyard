@@ -13,8 +13,10 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/BSH2409/hunkyard/internal/feedback"
@@ -280,24 +282,7 @@ func runServe(args []string) {
 		go openBrowser(openURL, sc.OpenCmd)
 	}
 
-	type sessionResult struct {
-		session *Session
-		err     error
-	}
-	ch := make(chan sessionResult, 1)
-	go func() {
-		s, err := server.CreateSession(sc)
-		ch <- sessionResult{s, err}
-	}()
-
-	var sess *Session
-	var initErr error
-	select {
-	case res := <-ch:
-		sess, initErr = res.session, res.err
-	case <-time.After(2 * time.Minute):
-		initErr = fmt.Errorf("session initialization timed out after 2 minutes")
-	}
+	sess, initErr := initializeSession(sc, 2*time.Minute)
 	if initErr != nil {
 		log.Printf("Error: %v", initErr)
 		srv.SetInitErr(initErr)
@@ -314,7 +299,6 @@ func runServe(args []string) {
 		_ = httpServer.Shutdown(shutCtx)
 		return
 	}
-	server.ApplySessionOverrides(sess, sc)
 	sess.CLIArgs = cliArgs
 	sess.SessionKey = key
 	sess.CWD = cwd
@@ -427,6 +411,34 @@ func runServe(args []string) {
 
 	if sess.ReviewDir != "" {
 		fmt.Fprintf(os.Stderr, "Review file: %s\n", reviewPathsFor(sess.ReviewDir).Review)
+	}
+}
+
+func initializeSession(sc *server.DaemonCLIConfig, limit time.Duration) (*session.Session, error) {
+	type sessionResult struct {
+		session *session.Session
+		err     error
+	}
+	var step atomic.Value
+	step.Store("reading the changes")
+	ch := make(chan sessionResult, 1)
+	go func() {
+		sess, err := server.CreateSession(sc)
+		if err == nil {
+			if sc.Focus != nil {
+				step.Store("reading the commit range")
+			}
+			err = server.ApplySessionOverrides(sess, sc)
+		}
+		ch <- sessionResult{sess, err}
+	}()
+	select {
+	case result := <-ch:
+		return result.session, result.err
+	case <-time.After(limit):
+		stacks := make([]byte, 1<<20)
+		log.Printf("Session initialization is stuck here:\n%s", stacks[:runtime.Stack(stacks, true)])
+		return nil, fmt.Errorf("session initialization timed out after %s while %s", limit, step.Load())
 	}
 }
 
