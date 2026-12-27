@@ -339,7 +339,7 @@ func TestPolish(t *testing.T) {
 			if !slices.Equal(received, tc.notes) || kinds[0] != "batch" || slices.Index(kinds[1:], "batch") >= 0 {
 				t.Errorf("notes = %q, kinds = %q", received, kinds)
 			}
-			if !slices.Equal(argv, adviceArgv(adviser)) || dir != s.config.Root || !slices.Contains(env, "LEARN_PREFERENCES_MAINTENANCE=1") {
+			if !slices.Equal(argv, adviserArgs(adviser)) || dir != s.config.Root || !slices.Contains(env, "LEARN_PREFERENCES_MAINTENANCE=1") {
 				t.Errorf("argv %q dir %q env has marker %v", argv, dir, slices.Contains(env, "LEARN_PREFERENCES_MAINTENANCE=1"))
 			}
 			for placeholder, id := range ids {

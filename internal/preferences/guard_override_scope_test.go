@@ -1,7 +1,9 @@
 package preferences
 
 import (
+	"os"
 	"testing"
+	"time"
 )
 
 func hasOverrideFor(s *Store, ruleID string) bool {
@@ -48,6 +50,31 @@ func TestAllowOnceIsKeptWhileAnotherRuleStillBlocks(t *testing.T) {
 	}
 	if hasOverrideFor(s, planRule) || hasOverrideFor(s, trailerRule) {
 		t.Fatal("overrides not consumed when the command passed")
+	}
+}
+
+// Rules are looked up in sorted order, so each of the two takes a turn as the
+// one without an allow-once.
+func TestPartlyAllowedCommandSpendsNothingAndNamesTheOtherRule(t *testing.T) {
+	blockers := []guardVerdict{{blocked: true, ruleID: "rule_a"}, {blocked: true, ruleID: "rule_b"}}
+	for allowed, uncovered := range map[string]string{"rule_a": "rule_b", "rule_b": "rule_a"} {
+		t.Run(allowed+" allowed", func(t *testing.T) {
+			s := testStore(t)
+			if err := os.MkdirAll(s.dataPath(), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			expires := s.config.Clock().Add(overrideLifetime).UTC().Format(time.RFC3339)
+			if err := s.writeOverrides([]override{{RuleID: allowed, ExpiresAt: expires}}); err != nil {
+				t.Fatal(err)
+			}
+			verdict := s.applyGuardVerdicts(blockers, "s1")
+			if !verdict.blocked || verdict.ruleID != uncovered {
+				t.Errorf("verdict = %+v, want blocked by %s", verdict, uncovered)
+			}
+			if !hasOverrideFor(s, allowed) {
+				t.Errorf("the allow-once for %s was spent on a blocked command", allowed)
+			}
+		})
 	}
 }
 

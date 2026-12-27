@@ -69,7 +69,7 @@ func (a Adviser) Label() string { return a.Host + " · " + a.Model + " · " + a.
 func (a Adviser) LoginCommand() *exec.Cmd {
 	argv := loginCommands[a.Host]
 	command := exec.Command(argv[0], argv[1:]...)
-	command.Env = maintenanceChildEnv(os.Environ())
+	command.Env = isolatedModelEnv(os.Environ())
 	return command
 }
 
@@ -140,7 +140,7 @@ func ResolveAdviser(p config.PreferencesAdviser, job config.AdviserJob, lookPath
 	return Adviser{Host: host, Model: chosen.Model, Effort: chosen.Effort}, nil
 }
 
-func adviceArgv(a Adviser) []string {
+func adviserArgs(a Adviser) []string {
 	if a.Host == "codex" {
 		return []string{"codex", "exec", "-m", a.Model, "-c", fmt.Sprintf("model_reasoning_effort=%q", a.Effort), "-s", "read-only", "--skip-git-repo-check", "--ephemeral", "--json", "-"}
 	}
@@ -206,13 +206,13 @@ func (s *Store) Advise(ctx context.Context, adviser Adviser, suggestionKey strin
 // they arrive. A failure is a CurationError with the recovery in its
 // sentence; a cancelled ctx stops the CLI and returns ctx's error.
 func (s *Store) consult(ctx context.Context, adviser Adviser, prompt, marker string, progress func(AdviceEvent)) (string, error) {
-	if !(config.PreferencesMaintenance{Host: adviser.Host}).Supported() {
+	if !slices.Contains(config.AdviserHosts, adviser.Host) {
 		return "", noAdviser()
 	}
 	host := adviser.Host
 	runCtx, cancel := context.WithTimeout(ctx, adviceTimeout)
 	defer cancel()
-	stdout, wait, err := startAdvice(runCtx, adviceArgv(adviser), maintenanceChildEnv(os.Environ()), s.config.Root, []byte(prompt))
+	stdout, wait, err := startAdvice(runCtx, adviserArgs(adviser), isolatedModelEnv(os.Environ()), s.config.Root, []byte(prompt))
 	if err != nil {
 		if ctx.Err() != nil {
 			return "", ctx.Err()

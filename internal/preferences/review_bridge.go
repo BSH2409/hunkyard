@@ -84,6 +84,23 @@ func (s *Store) claimBatch(session, batchID, wakeToken string) bool {
 	return err == nil && claimed
 }
 
+// claimUnseenPublication returns a stop reason when a review this session owns
+// has a published batch the agent has not been told about yet, so feedback
+// published mid-turn is never left unread.
+func (s *Store) claimUnseenPublication(session string) string {
+	notices := s.ownedReviewNotices(session)
+	if len(notices) == 0 {
+		return ""
+	}
+	for _, notice := range notices {
+		if notice.Pending == 0 || !s.claimBatch(session, notice.BatchID, "") {
+			continue
+		}
+		return fmt.Sprintf("The reviewer published Hunkyard review %s (%s). Run: hunkyard feedback await --session %s --json and process it before finishing.", notice.ReviewID, notice.Disposition, notice.ReviewID)
+	}
+	return ""
+}
+
 // reviewWakeHook runs in the background after Claude stops. It waits for the
 // reviewer to publish and exits 2 so Claude wakes even when idle. A newer
 // waiter supersedes older ones, and each batch is delivered once.

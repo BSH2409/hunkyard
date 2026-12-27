@@ -96,7 +96,7 @@ func TestAdviceArgv(t *testing.T) {
 		{Adviser{"codex", "gpt-mini", "low"}, []string{"codex", "exec", "-m", "gpt-mini", "-c", `model_reasoning_effort="low"`, "-s", "read-only", "--skip-git-repo-check", "--ephemeral", "--json", "-"}},
 	}
 	for _, tc := range cases {
-		if got := adviceArgv(tc.adviser); !slices.Equal(got, tc.want) {
+		if got := adviserArgs(tc.adviser); !slices.Equal(got, tc.want) {
 			t.Errorf("argv = %q, want %q", got, tc.want)
 		}
 	}
@@ -389,7 +389,7 @@ func TestAdvise(t *testing.T) {
 			if !slices.Equal(received, tc.notes) {
 				t.Errorf("notes = %q", received)
 			}
-			if !slices.Equal(argv, adviceArgv(adviser)) || dir != s.config.Root || !slices.Contains(env, "LEARN_PREFERENCES_MAINTENANCE=1") {
+			if !slices.Equal(argv, adviserArgs(adviser)) || dir != s.config.Root || !slices.Contains(env, "LEARN_PREFERENCES_MAINTENANCE=1") {
 				t.Errorf("argv %q dir %q env has marker %v", argv, dir, slices.Contains(env, "LEARN_PREFERENCES_MAINTENANCE=1"))
 			}
 			for _, id := range before.Suggestions[0].RuleIDs {
