@@ -22,6 +22,11 @@ type Curator interface {
 	// Polish asks the model CLI to review the live personal rules of scope
 	// and reports as Advise does; it changes no rule.
 	Polish(ctx context.Context, scope preferences.PolishScope, progress func(preferences.AdviceEvent)) (preferences.PolishResult, error)
+	// ProposeCheck asks the model CLI for an automatic check of one rule and
+	// reports as Advise does; it saves nothing.
+	ProposeCheck(ctx context.Context, ruleID string, progress func(preferences.AdviceEvent)) (preferences.Advice, error)
+	// AddCheck has the check run on every change from then on.
+	AddCheck(ruleID string, check preferences.CheckProposal) (guardID string, err error)
 	// AdviserLabel names the CLI Advise runs, or says why there is none.
 	AdviserLabel() (string, error)
 	// PolishAdviserLabel names the CLI Polish runs, or says why there is
@@ -97,7 +102,10 @@ const (
 	// The loop starts the model CLI on SuggestionKey, or stops the one running.
 	effectAdvise     EffectKind = "advise"
 	effectStopAdvice EffectKind = "stop advice"
-	effectLogin      EffectKind = "log in"
+	// The loop has the model CLI write a check for RuleID; AddCheck saves Check.
+	effectProposeCheck EffectKind = "propose check"
+	effectAddCheck     EffectKind = "add check"
+	effectLogin        EffectKind = "log in"
 	// The loop saves Adviser as the setting of the jobs AdviserFor names
 	// and switches them to it.
 	effectChooseAdviser EffectKind = "choose adviser"
@@ -123,6 +131,7 @@ type Effect struct {
 	Merge         preferences.RuleMerge
 	NewRule       preferences.ObservationRule
 	SuggestionKey string
+	Check         *preferences.CheckProposal
 	Adviser       preferences.Adviser
 	AdviserFor    config.AdviserUse
 	Review        Review
@@ -138,16 +147,21 @@ func ignoringResult(_ preferences.CurationResult, err error) error { return err 
 func ignoringReport(_ map[string]any, err error) error { return err }
 
 var curations = map[EffectKind]curation{
-	effectQuit:       {},
-	effectReload:     {},
-	effectPolish:     {},
-	effectAdvise:     {},
-	effectStopAdvice: {},
-	effectLogin:      {},
-	effectAccept:     {"Rule accepted.", func(c Curator, e Effect) error { return ignoringResult(c.AcceptRule(e.RuleID)) }},
-	effectPin:        {"Rule pinned.", func(c Curator, e Effect) error { return ignoringResult(c.PinRule(e.RuleID)) }},
-	effectUnpin:      {"Rule unpinned.", func(c Curator, e Effect) error { return ignoringResult(c.UnpinRule(e.RuleID)) }},
-	effectRetire:     {"Rule retired.", func(c Curator, e Effect) error { return c.YardRetire(e.RuleID) }},
+	effectQuit:         {},
+	effectReload:       {},
+	effectPolish:       {},
+	effectAdvise:       {},
+	effectStopAdvice:   {},
+	effectLogin:        {},
+	effectProposeCheck: {},
+	effectAddCheck: {"Check added. To see or remove it: hunkyard preferences guard list, guard remove ID.", func(c Curator, e Effect) error {
+		_, err := c.AddCheck(e.RuleID, *e.Check)
+		return err
+	}},
+	effectAccept: {"Rule accepted.", func(c Curator, e Effect) error { return ignoringResult(c.AcceptRule(e.RuleID)) }},
+	effectPin:    {"Rule pinned.", func(c Curator, e Effect) error { return ignoringResult(c.PinRule(e.RuleID)) }},
+	effectUnpin:  {"Rule unpinned.", func(c Curator, e Effect) error { return ignoringResult(c.UnpinRule(e.RuleID)) }},
+	effectRetire: {"Rule retired.", func(c Curator, e Effect) error { return c.YardRetire(e.RuleID) }},
 	effectRestore: {"Rule restored.", func(c Curator, e Effect) error {
 		return ignoringResult(c.RestoreRule(e.RuleID))
 	}},
@@ -226,8 +240,12 @@ func Execute(c Curator, e Effect) (status string, err error) {
 // adviceEffect is the Effect that applies advice to the inventory's rules,
 // as the form for its action would: a merge names only what differs from
 // the kept rule. It is nil for leave, and when the suggestion or the kept
-// rule is gone. A polish proposal, which has no suggestion, names its rules.
+// rule is gone. A polish proposal or a check, which have no suggestion, name
+// their rules.
 func adviceEffect(advice preferences.Advice, inventory preferences.Inventory) *Effect {
+	if advice.Check != nil {
+		return &Effect{Kind: effectAddCheck, RuleID: advice.RuleID, Check: advice.Check}
+	}
 	if advice.SuggestionKey == "" {
 		return polishEffect(advice, inventory.Rules)
 	}

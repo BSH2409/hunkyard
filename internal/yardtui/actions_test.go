@@ -150,7 +150,7 @@ func TestMenuRows(t *testing.T) {
 		{
 			name: "imported rule",
 			keys: keys("2 j j j j j j enter"),
-			want: []string{"Mark [space]", readOnlyMessage, "──", "New rule [n]", "Polish: all scopes [P]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Setup and settings [D]", "Reload [r]", "Help [?]", "Quit [q]"},
+			want: []string{"Write a check [C]", "Mark [space]", readOnlyMessage, "──", "New rule [n]", "Polish: all scopes [P]", "Status: live [t]", "Scope: all [o]", "Surface: all [f]", "Search [/]", "AI and model [M]", "Maintain now [N]", "Auto polish now [O]", "Setup and settings [D]", "Reload [r]", "Help [?]", "Quit [q]"},
 		},
 		{
 			name: "every suggestion marked",
@@ -297,7 +297,7 @@ func TestViewMenu(t *testing.T) {
 		},
 		{
 			name: "imported rule", keys: keys("2 j j j j j j enter"), width: 120, height: 34,
-			want: []string{"Directive of r-imported", "▸ Mark", readOnlyMessage, "  New rule", "Status: live"}, wantNot: []string{"Accept", "Retire"},
+			want: []string{"Directive of r-imported", "▸ Write a check", "Mark", readOnlyMessage, "  New rule", "Status: live"}, wantNot: []string{"Accept", "Retire"},
 		},
 		{name: "stacked", keys: keys("2 enter"), width: 80, height: 24, want: []string{"Directive of r-cand", "▸ Accept", "Mark"}},
 		{name: "stacked scrolls to the cursor", keys: keys("2 enter end"), width: 80, height: 24, want: []string{"▸ Quit"}, wantNot: []string{"Accept"}},

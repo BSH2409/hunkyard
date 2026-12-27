@@ -37,7 +37,7 @@ const maxResolveLog = 4
 var (
 	runAllKinds = []string{"conflict", "duplicate", "observation"}
 	// adviceWords says an action in a proposal, adviceDone in the run's log.
-	adviceWords = map[string]string{"merge": "merge", "separate": "keep separate", "resolve": "keep one", "create": "new rule", "ignore": "ignore", "accept": "accept", "retire": "retire", "reword": "reword", "example": "example"}
+	adviceWords = map[string]string{"merge": "merge", "separate": "keep separate", "resolve": "keep one", "create": "new rule", "ignore": "ignore", "accept": "accept", "retire": "retire", "reword": "reword", "example": "example", "check": "new check"}
 	adviceDone  = map[string]string{"merge": "merged", "separate": "kept separate", "resolve": "kept one", "create": "created a rule", "ignore": "ignored", "accept": "accepted", "retire": "retired", "reword": "reworded", "example": "changed the example"}
 	tallyWords  = [outcomeCount]string{outcomeApplied: "applied", outcomeDiscarded: "discarded", outcomeLeft: "left as is"}
 )
@@ -51,7 +51,8 @@ const (
 // observation's excerpt), kept so the pane can show it after it changes.
 type resolveMember struct{ id, text string }
 
-// resolveRun is an auto resolve of one item, or of every one from *.
+// resolveRun is an auto resolve of one item, or of every one from *, or a
+// check being written for a rule.
 type resolveRun struct {
 	phase    resolvePhase
 	all      bool     // a run over every suggestion
@@ -62,6 +63,7 @@ type resolveRun struct {
 	retainID string // a duplicate's suggested keep, marked until a proposal names one
 	members  []resolveMember
 	polish   polishRun
+	isCheck  bool // the model writes a check for one rule
 	elapsed  int
 	notes    string
 	tokens   int
@@ -347,6 +349,9 @@ func (m Model) stopped() Model {
 		return m.polishStopped()
 	}
 	m.message = stoppedMessage
+	if m.resolve.isCheck {
+		m.message = checkStoppedMessage
+	}
 	if tally := m.resolve.tallied(); tally != "" {
 		m.message = "Auto resolve stopped: " + tally + "."
 	}

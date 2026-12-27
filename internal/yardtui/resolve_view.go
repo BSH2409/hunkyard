@@ -68,7 +68,11 @@ func (r resolveRun) title(label string) termui.Line {
 	if r.all {
 		detail += " · " + strconv.Itoa(r.position) + " of " + strconv.Itoa(r.total)
 	}
-	return termui.Line{{Text: "Resolving with " + label, Attr: termui.AttrBold}, {Text: detail, Attr: termui.AttrDim}}
+	doing := "Resolving"
+	if r.isCheck {
+		doing = "Writing a check"
+	}
+	return termui.Line{{Text: doing + " with " + label, Attr: termui.AttrBold}, {Text: detail, Attr: termui.AttrDim}}
 }
 
 func (r resolveRun) logLines(width int) []termui.Line {
@@ -176,6 +180,7 @@ func (m Model) resolveBlock(width int) []termui.Line {
 	if len(advice.Surfaces) > 0 {
 		lines = append(lines, termui.Labelled("surfaces", strings.Join(advice.Surfaces, ", "), width)...)
 	}
+	lines = append(lines, checkLines(advice.Check, width)...)
 	if advice.Reason != "" {
 		lines = append(lines, termui.Labelled("why", advice.Reason, width)...)
 	}

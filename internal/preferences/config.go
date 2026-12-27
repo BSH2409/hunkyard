@@ -14,41 +14,54 @@ type Config struct {
 	Clock func() time.Time
 
 	explicitRoot bool
+	// agentsRoot is where versions before store format 4 kept the store and
+	// persona copies: ~/.agents for the default root, else the root itself.
+	agentsRoot string
 }
 
-// resolveConfig defaults the root to $HUNKYARD_PREFERENCES_HOME, then ~/.agents.
+// resolveConfig defaults the root to $HUNKYARD_PREFERENCES_HOME, then
+// ~/.hunkyard. ~/.agents, the default before store format 4, stands for the
+// default too, because installed hooks name it.
 func resolveConfig(config Config) (Config, error) {
-	config.explicitRoot = config.Root != ""
 	if config.Root == "" {
-		config.Root = os.Getenv("HUNKYARD_PREFERENCES_HOME")
-		if strings.TrimSpace(config.Root) == "" {
-			home, err := os.UserHomeDir()
-			if err != nil || strings.TrimSpace(home) == "" {
-				current, lookupErr := user.Current()
-				if lookupErr != nil {
-					return Config{}, lookupErr
-				}
-				home = current.HomeDir
-				if home == "" {
-					return Config{}, fmt.Errorf("home directory is unavailable")
-				}
-			}
-			config.Root = filepath.Join(home, ".agents")
-		}
-	}
-	if strings.TrimSpace(config.Root) == "" {
+		config.Root = strings.TrimSpace(os.Getenv("HUNKYARD_PREFERENCES_HOME"))
+	} else if strings.TrimSpace(config.Root) == "" {
 		return Config{}, fmt.Errorf("preference root cannot be empty")
 	}
-	root, err := filepath.Abs(config.Root)
-	if err != nil {
+	home, err := homeDirectory()
+	if err != nil && config.Root == "" {
 		return Config{}, err
 	}
-	if filepath.Dir(root) == root {
-		return Config{}, fmt.Errorf("preference root cannot be the filesystem root")
+	defaultRoot, agents := filepath.Join(home, ".hunkyard"), filepath.Join(home, ".agents")
+	config.explicitRoot = config.Root != "" && (home == "" || filepath.Clean(config.Root) != defaultRoot && filepath.Clean(config.Root) != agents)
+	if config.explicitRoot {
+		config.Root, err = filepath.Abs(config.Root)
+		if err != nil {
+			return Config{}, err
+		}
+		if filepath.Dir(config.Root) == config.Root {
+			return Config{}, fmt.Errorf("preference root cannot be the filesystem root")
+		}
+		config.agentsRoot = config.Root
+	} else {
+		config.Root, config.agentsRoot = defaultRoot, agents
 	}
-	config.Root = root
 	if config.Clock == nil {
 		config.Clock = func() time.Time { return time.Now().UTC() }
 	}
 	return config, nil
+}
+
+func homeDirectory() (string, error) {
+	if home, err := os.UserHomeDir(); err == nil && strings.TrimSpace(home) != "" {
+		return home, nil
+	}
+	current, err := user.Current()
+	if err != nil {
+		return "", err
+	}
+	if current.HomeDir == "" {
+		return "", fmt.Errorf("home directory is unavailable")
+	}
+	return current.HomeDir, nil
 }

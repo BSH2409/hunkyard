@@ -10,7 +10,7 @@ import (
 
 // RuleChecker runs the learned-preference diff checks over a review's added
 // lines.
-type RuleChecker func(lines []preferences.AddedLine) []preferences.DiffFinding
+type RuleChecker func(files []preferences.ChangedFile) []preferences.DiffFinding
 
 var (
 	ErrInvalidVerdict  = errors.New("verdict must be confirmed or dismissed")
@@ -40,21 +40,23 @@ func (s *Session) SetRuleVerdictRecorder(fn func(ruleID, verdict string) error) 
 func (s *Session) RunRuleChecks() ReplaceResult {
 	s.mu.RLock()
 	checker := s.ruleChecker
-	var lines []preferences.AddedLine
+	var files []preferences.ChangedFile
 	for _, f := range s.Files {
+		changed := preferences.ChangedFile{Path: f.Path, Content: f.Content}
 		for _, h := range f.DiffHunks {
 			for _, l := range h.Lines {
 				if l.Type == "add" && l.NewNum > 0 {
-					lines = append(lines, preferences.AddedLine{Path: f.Path, Number: l.NewNum, Text: l.Content})
+					changed.Added = append(changed.Added, preferences.AddedLine{Path: f.Path, Number: l.NewNum, Text: l.Content})
 				}
 			}
 		}
+		files = append(files, changed)
 	}
 	s.mu.RUnlock()
 	if checker == nil {
 		return ReplaceResult{}
 	}
-	findings := checker(lines)
+	findings := checker(files)
 	incoming := make([]MachineComment, 0, len(findings))
 	for _, f := range findings {
 		incoming = append(incoming, MachineComment{Path: f.Path, Line: f.Line, EndLine: f.Line, Body: "Likely violates: " + f.Directive + "\n" + f.Message, Author: "hunkyard", SourceRef: f.RuleID})

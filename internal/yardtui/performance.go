@@ -133,9 +133,9 @@ func (m Model) performanceAdvice(item preferences.PerformanceItem, rule preferen
 	case rule.Pack != "":
 		return "Mute it (z) if you do not need it."
 	case reworded && rule.IsPinned:
-		return "Reword it (e) or add an example (E)."
+		return "Write a check for it (C), reword it (e) or add an example (E)."
 	case reworded:
-		return "Reword it (e), add an example (E) or pin it (p)."
+		return "Write a check for it (C), reword it (e), add an example (E) or pin it (p)."
 	}
 	return "Retire it (x) if you do not need it."
 }

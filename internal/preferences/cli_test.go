@@ -130,10 +130,6 @@ func TestPreferencesCLIStateAndSafeFailureCodes(t *testing.T) {
 	}
 	run(0, "", "retire", textField(rules[0]["id"]))
 	run(0, "", "audit")
-	if err := os.WriteFile(filepath.Join(root, "persona", "core.md"), []byte("manual guidance"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	run(5, "", "audit")
 	s, err := Open(Config{Root: root})
 	if err != nil {
 		t.Fatal(err)

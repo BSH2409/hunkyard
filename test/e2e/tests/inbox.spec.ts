@@ -48,7 +48,7 @@ test.beforeAll(() => {
   root = mkdtempSync(path.join(os.tmpdir(), 'hunkyard-inbox-'));
   home = path.join(root, 'home');
   mkdirSync(home);
-  env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude'), CODEX_HOME: path.join(home, '.codex'), HUNKYARD_PREFERENCES_HOME: path.join(home, '.agents'), HUNKYARD_NO_INTEGRATION_CHECK: '1', HUNKYARD_NO_UPDATE_CHECK: '1', HUNKYARD_TEST_MODE: '1', HUNKYARD_OWNER_ID: `codex:inbox-fixture:${root}` };
+  env = { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_CONFIG_DIR: path.join(home, '.claude'), CODEX_HOME: path.join(home, '.codex'), HUNKYARD_PREFERENCES_HOME: path.join(home, '.hunkyard'), HUNKYARD_NO_INTEGRATION_CHECK: '1', HUNKYARD_NO_UPDATE_CHECK: '1', HUNKYARD_TEST_MODE: '1', HUNKYARD_OWNER_ID: `codex:inbox-fixture:${root}` };
 });
 
 test.afterAll(async () => {

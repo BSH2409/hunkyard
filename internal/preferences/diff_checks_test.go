@@ -10,6 +10,20 @@ import (
 	"testing"
 )
 
+// flags is whether the built-in check name flags line in path.
+func flags(t *testing.T, name, path, line string) bool {
+	t.Helper()
+	check, ok := builtInChecks[name]
+	if !ok {
+		t.Fatalf("missing check %s", name)
+	}
+	findings, err := testStore(t).runCheck(check, []ChangedFile{newFile(path, line)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(findings) > 0
+}
+
 func TestRubySingleLineDefCheck(t *testing.T) {
 	tests := []struct {
 		line string
@@ -22,11 +36,11 @@ func TestRubySingleLineDefCheck(t *testing.T) {
 		{"  default = 1", false},
 	}
 	for _, tt := range tests {
-		if got := len(diffChecks["ruby_single_line_def"]("a.rb", []string{tt.line})) > 0; got != tt.want {
+		if got := flags(t, "ruby_single_line_def", "a.rb", tt.line); got != tt.want {
 			t.Errorf("ruby_single_line_def(%q) = %v", tt.line, got)
 		}
 	}
-	if len(diffChecks["ruby_single_line_def"]("a.go", []string{"def a; 1; end"})) != 0 {
+	if flags(t, "ruby_single_line_def", "a.go", "def a; 1; end") {
 		t.Fatal("ruby check ran on a Go file")
 	}
 }
@@ -39,9 +53,11 @@ func TestRubySemicolonStatementCheck(t *testing.T) {
 		{"a = 1; b = 2", true},
 		{`puts "a; b"`, false},
 		{"x = 1 # one; two", false},
+		{"x = 'a;' ; y", true},
+		{"x = 1; # done", true},
 	}
 	for _, tt := range tests {
-		if got := len(diffChecks["ruby_semicolon_statement"]("a.rb", []string{tt.line})) > 0; got != tt.want {
+		if got := flags(t, "ruby_semicolon_statement", "a.rb", tt.line); got != tt.want {
 			t.Errorf("ruby_semicolon_statement(%q) = %v", tt.line, got)
 		}
 	}

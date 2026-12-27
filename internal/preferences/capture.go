@@ -289,9 +289,6 @@ func (s *Store) capture(input CaptureInput, nonblocking bool) (result CaptureRes
 		if err := s.recordActivity(ActivityEvent{Kind: kind, RuleID: result.RuleID, RepoKey: textField(repo), Detail: normalize(input.Directive)}); err != nil {
 			fmt.Fprintf(os.Stderr, "preferences: activity not recorded: %v\n", err)
 		}
-		if s.mirrorError != nil {
-			result.Reason = "compatibility_repair_needed"
-		}
 		return nil
 	})
 	return result, err

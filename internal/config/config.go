@@ -669,14 +669,15 @@ func SaveGlobalConfig(apply func(m map[string]json.RawMessage) error) error {
 	return AtomicWriteFile(path, data, 0o600)
 }
 
-// lockGlobalConfig acquires an exclusive flock on `<path>.lock`, mirroring the
+// lockGlobalConfig acquires an exclusive flock on
+// .hunkyard/locks/config.lock beside path, mirroring the
 // pattern in acquireSessionLock. Returns an unlock func the caller must defer.
 // Retries with exponential backoff up to a 5s deadline.
 func lockGlobalConfig(path string) (func(), error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, fmt.Errorf("creating config dir: %w", err)
+	lockPath := filepath.Join(filepath.Dir(path), ".hunkyard", "locks", "config.lock")
+	if err := os.MkdirAll(filepath.Dir(lockPath), 0o700); err != nil {
+		return nil, fmt.Errorf("creating the lock folder: %w", err)
 	}
-	lockPath := path + ".lock"
 	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("opening %s: %w", lockPath, err)
