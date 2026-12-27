@@ -151,3 +151,42 @@ func TestPromptSkipsDiffBaselineForOtherRepositories(t *testing.T) {
 		t.Fatal("an out-of-scope guard captured the repository diff")
 	}
 }
+
+func TestStopIgnoresLinesPresentAtTurnStart(t *testing.T) {
+	s, repo := stopRepo(t)
+	payload, _ := json.Marshal(map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": "s1", "cwd": repo, "prompt": "update the readme wording for the service"})
+	s.hook("UserPromptSubmit", bytes.NewReader(payload), &bytes.Buffer{}, &bytes.Buffer{})
+	if err := os.WriteFile(filepath.Join(repo, "README.md"), []byte("docs\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", repo, "add", "-N", "README.md").CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	if response := stopResponse(t, s, repo, false); response["decision"] == "block" {
+		t.Fatalf("blocked on the user's own earlier line: %v", response["reason"])
+	}
+	if err := os.WriteFile(filepath.Join(repo, "app.rb"), []byte("x\ndef a; 1; end\ndef b; 2; end\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	response := stopResponse(t, s, repo, false)
+	reason := textField(response["reason"])
+	if response["decision"] != "block" || !strings.Contains(reason, "app.rb:3") || strings.Contains(reason, "app.rb:2") {
+		t.Fatalf("new violation not isolated: %q", reason)
+	}
+}
+
+func TestStopChecksNewUntrackedFiles(t *testing.T) {
+	s, repo := stopRepo(t)
+	payload, _ := json.Marshal(map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": "s1", "cwd": repo, "prompt": "add the new service file please"})
+	s.hook("UserPromptSubmit", bytes.NewReader(payload), &bytes.Buffer{}, &bytes.Buffer{})
+	if err := os.MkdirAll(filepath.Join(repo, "lib"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "lib", "service.rb"), []byte("class Service\n  def call; run; end\nend\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	response := stopResponse(t, s, repo, false)
+	if response["decision"] != "block" || !strings.Contains(textField(response["reason"]), "lib/service.rb:2") {
+		t.Fatalf("new untracked file not checked: %v", response["reason"])
+	}
+}

@@ -414,6 +414,24 @@
       '<span class="updates-command-text">$ ' + escapeHTML(command) + '</span><button type="button" class="icon-btn updates-command-copy" data-copy="' + escapeHTML(command) + '" aria-label="Copy command">' + commandCopyIcon() + '</button></div>';
   }
 
+  // The update commands in an integration's hint, one per line, each optionally
+  // written as "label|command".
+  function integrationCommands(hint) {
+    return (hint || '').split('\n').map(function (line) { return line.trim(); }).filter(Boolean).map(function (line) {
+      var parts = line.split('|');
+      var labelled = parts.length === 2;
+      return { label: labelled ? parts[0] : '', command: (labelled ? parts[1] : line).replace(/^Run:\s*/i, '') };
+    });
+  }
+
+  function integrationRowHTML(agent, preview, status, statusLabel, esc) {
+    return '<button type="button" class="updates-row" data-updates-row aria-expanded="false">'
+      + '<span class="updates-row-icon">' + integrationIconHTML(agent) + '</span>'
+      + '<span class="updates-row-name">' + esc(formatAgentName(agent)) + '</span>'
+      + '<span class="updates-row-preview">' + esc(preview) + '</span>'
+      + '<span class="updates-status updates-status--' + status + '">' + statusLabel + '</span></button>';
+  }
+
   function hunkyardUpdateInstructions(source) {
     if (source === 'go') {
       return updateCommandHTML('go install github.com/BSH2409/hunkyard/cmd/hunkyard@latest', '');
@@ -451,45 +469,32 @@
 
     if (!cfg.no_integration_check) {
       var dismissedMap = getSetting('dismissedIntegrations', {}) || {};
-      var stale = (cfg.stale_integrations || []).map(function (si) { return { item: si, muted: !!si.hash && dismissedMap[si.agent] === si.hash }; });
+      var stale = (cfg.stale_integrations || []).map(function (si) { return { item: si, commands: integrationCommands(si.hint), muted: !!si.hash && dismissedMap[si.agent] === si.hash }; });
       var missing = (cfg.missing_integrations || []).map(function (agent) { return { agent: agent, muted: !!dismissedMap['missing:' + agent] }; });
-      var currentStale = stale.filter(function (entry) { return !entry.muted; });
-      var mutedStale = stale.filter(function (entry) { return entry.muted; });
       var mutedMissing = missing.filter(function (entry) { return entry.muted; });
       var uninstalled = missing.filter(function (entry) { return !entry.muted; });
       var copyAll = [];
-      currentStale.concat(mutedStale).forEach(function (entry) {
-        if (entry.muted) return;
-        (entry.item.hint || '').split('\n').map(function (line) { return line.trim(); }).filter(Boolean).forEach(function (line) {
-          var parts = line.split('|');
-          copyAll.push((parts.length === 2 ? parts[1] : line).replace(/^Run:\s*/i, ''));
-        });
+      stale.forEach(function (entry) {
+        if (!entry.muted) entry.commands.forEach(function (item) { copyAll.push(item.command); });
       });
       missing.forEach(function (entry) { if (!entry.muted) copyAll.push('hunkyard install ' + entry.agent); });
       html += '<div class="updates-section-head">' + sectionLabel('AI integrations', 'settings-section-label') + (copyAll.length ? '<button type="button" class="btn btn-sm updates-copy-all" data-copy-all>Copy all commands</button>' : '') + '</div><div class="updates-list">';
       stale.forEach(function (entry) {
         var si = entry.item;
-        var name = formatAgentName(si.agent);
-        var commands = [];
-        (si.hint || '').split('\n').map(function (line) { return line.trim(); }).filter(Boolean).forEach(function (line) {
-          var parts = line.split('|');
-          var label = parts.length === 2 ? parts[0] : '';
-          var command = (parts.length === 2 ? parts[1] : line).replace(/^Run:\s*/i, '');
-          commands.push({ label: label, command: command });
-        });
-        var status = entry.muted ? 'Muted' : 'Stale';
-        html += '<div class="updates-list-item" data-update-status="' + (entry.muted ? 'muted' : 'stale') + '"><button type="button" class="updates-row" data-updates-row aria-expanded="false"><span class="updates-row-icon">' + integrationIconHTML(si.agent) + '</span><span class="updates-row-name">' + esc(name) + '</span><span class="updates-row-preview">' + esc(commands[0] ? commands[0].command : 'Update integration') + '</span><span class="updates-status updates-status--' + (entry.muted ? 'muted' : 'stale') + '">' + status + '</span></button>';
+        var status = entry.muted ? 'muted' : 'stale';
+        html += '<div class="updates-list-item" data-update-status="' + status + '">'
+          + integrationRowHTML(si.agent, entry.commands[0] ? entry.commands[0].command : 'Update integration', status, entry.muted ? 'Muted' : 'Stale', esc);
         html += '<div class="updates-row-detail" hidden>';
-        commands.forEach(function (item) { html += updateCommandHTML(item.command, item.label); });
+        entry.commands.forEach(function (item) { html += updateCommandHTML(item.command, item.label); });
         if (si.hash && !entry.muted) html += '<div class="config-card-actions"><button type="button" class="btn btn-sm config-card-dismiss" data-dismiss-integration="' + esc(si.agent) + '" data-hash="' + esc(si.hash) + '">Don\'t remind me until next version</button></div>';
         html += '</div></div>';
       });
       mutedMissing.concat(uninstalled).forEach(function (entry) {
         var agent = entry.agent;
-        var name = formatAgentName(agent);
         var installCommand = 'hunkyard install ' + agent;
-        var missingStatus = entry.muted ? 'Muted' : 'Not installed';
-        html += '<div class="updates-list-item" data-update-status="' + (entry.muted ? 'muted' : 'missing') + '"><button type="button" class="updates-row" data-updates-row aria-expanded="false"><span class="updates-row-icon">' + integrationIconHTML(agent) + '</span><span class="updates-row-name">' + esc(name) + '</span><span class="updates-row-preview">' + esc(installCommand) + '</span><span class="updates-status updates-status--' + (entry.muted ? 'muted' : 'missing') + '">' + missingStatus + '</span></button>';
+        var status = entry.muted ? 'muted' : 'missing';
+        html += '<div class="updates-list-item" data-update-status="' + status + '">'
+          + integrationRowHTML(agent, installCommand, status, entry.muted ? 'Muted' : 'Not installed', esc);
         html += '<div class="updates-row-detail" hidden><div class="updates-row-note">The Hunkyard integration is not installed.</div>' + updateCommandHTML(installCommand, '')
           + (entry.muted ? '' : '<div class="config-card-actions"><button type="button" class="btn btn-sm config-card-dismiss" data-dismiss-missing="' + esc(agent) + '">Don\'t show again</button></div>') + '</div></div>';
       });

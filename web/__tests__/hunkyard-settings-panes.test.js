@@ -317,6 +317,25 @@ test('renderUpdatesPane: shows muted integrations before uninstalled integration
   assert.ok(html.indexOf('Codex Plugin') < html.indexOf('Preferences'));
 });
 
+test('renderUpdatesPane: lists every command of a hint with its label', () => {
+  const { panes: sp } = loadPanes('hunkyard-settings=' + encodeURIComponent(JSON.stringify({
+    dismissedIntegrations: { codex: 'old' },
+  })));
+  const pane = makePane();
+  sp.renderUpdatesPane(pane, {
+    stale_integrations: [
+      { agent: 'claude-code', hash: 'new', hint: 'Skill|Run: hunkyard install claude-code\n\nHooks & more|hunkyard doctor' },
+      { agent: 'codex', hash: 'old', hint: 'Run: hunkyard install codex' },
+    ],
+  }, {});
+  const html = pane.innerHTML;
+  assert.match(html, /updates-row-preview">hunkyard install claude-code</);
+  assert.match(html, /config-card-cmd-label">Skill<\/span><span class="updates-command-text">\$ hunkyard install claude-code</);
+  assert.match(html, /config-card-cmd-label">Hooks &amp; more<\/span><span class="updates-command-text">\$ hunkyard doctor</);
+  assert.match(html, /data-update-status="muted".*updates-row-preview">hunkyard install codex</);
+  assert.doesNotMatch(html, /Run:/);
+});
+
 test('renderSettingsTab: agent card unconfigured snippet when agent_cmd_enabled false', () => {
   const sp = loadShared();
   const pane = makePane();

@@ -5,13 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/BSH2409/hunkyard/internal/feedback"
-	"github.com/BSH2409/hunkyard/internal/localonly"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"time"
+
+	"github.com/BSH2409/hunkyard/internal/feedback"
+	"github.com/BSH2409/hunkyard/internal/localonly"
 )
 
 type daemonInitializationError struct {

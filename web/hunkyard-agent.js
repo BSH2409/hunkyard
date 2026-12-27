@@ -177,10 +177,7 @@
   })();
 
   // ---------- Phase D: marker overlay + MutationObserver ----------
-  function bootMarkers() {
-    // Marker CSS: try the iframe document host first (relative), then the
-    // API origin. In live mode the iframe document is the user's app, so the
-    // CSS comes from the API port fallback.
+  function installMarkerOverlay() {
     function loadMarkerCss(url) {
       return fetch(url, { credentials: 'omit' })
         .then(function (res) { return res.ok ? res.text() : Promise.reject(); });
@@ -378,11 +375,11 @@
 
   // Boot Phase D pieces, then signal ready.
   if (document.body) {
-    bootMarkers();
+    installMarkerOverlay();
     startMutationLoop();
   } else {
     document.addEventListener('DOMContentLoaded', function () {
-      bootMarkers();
+      installMarkerOverlay();
       startMutationLoop();
     });
   }
