@@ -528,9 +528,9 @@ func (s *Server) handleFeedbackLearn(w http.ResponseWriter, r *http.Request) {
 			failed++
 		}
 	}
-	notification := fmt.Sprintf("Preference classification: %d comments processed, %d need retry.", len(report.Outcomes), failed)
+	notification := fmt.Sprintf("Preferences: %d comments checked, %d to retry.", len(report.Outcomes), failed)
 	if err != nil {
-		notification = "Preference classification needs attention in the launching CLI."
+		notification = "Preferences from this feedback need attention in your agent session."
 	}
 	sess.Notify(SSEEvent{Type: "preferences-updated", Content: notification})
 	if err == nil {

@@ -33,7 +33,7 @@
 
   function panelHTML(result) {
     if (!result || !result.symbols || !result.symbols.length) {
-      return '<div class="impact-panel"><p class="impact-empty">No changed definitions to look up in this file.</p></div>';
+      return '<div class="impact-panel"><p class="impact-empty">No changed definitions in this file.</p></div>';
     }
     var head = '<p class="impact-symbols">Changed: <code>' + esc(result.symbols.join(', ')) + '</code> · text matches in tracked files</p>';
     if (!result.callers.length && !result.tests.length) {

@@ -1,6 +1,13 @@
 # Hunkyard guide
 
-Start with the [README](../README.md) for a visual walkthrough and quick start. This guide covers the review workflow, CLI integrations, preferences, and local storage in more detail.
+Start with the [README](../README.md) for an overview and quick start.
+
+- [Install a release](#install-a-release), [set up and check](#set-up-and-check), [connect your agent](#connect-the-launching-cli-session), [configuration](#configuration)
+- [Reviews](#reviews): scopes, review tools, live mode, inbox and idle pause
+- [Coding preferences](#go-backed-coding-preferences): how rules are learned and delivered, [guards](#guards), [checks](#checks-of-your-own), maintenance
+- [Team packs](#team-packs): install, share, limit and write packs
+- [The Yard](#the-yard): reviews and rules in the terminal
+- [Telemetry](#telemetry), [local-only behavior](#local-only-behavior), [development](#development)
 
 ## Install a release
 
@@ -17,7 +24,7 @@ The default destination is `~/.local/bin`. For Bash, Zsh, and Fish, the installe
 To pin a release or use another absolute install directory:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | HUNKYARD_VERSION=v1.0.5 bash
+curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | HUNKYARD_VERSION=v2.3.0 bash
 curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | HUNKYARD_INSTALL_DIR="$HOME/bin" bash
 ```
 
@@ -79,35 +86,6 @@ The detail of a setting shows its value, its default and where the value comes f
 
 Doctor works without the network. It needs an interactive terminal on Linux or macOS; elsewhere, or with `--json`, it prints the checks and exits 1 when something needs attention. In the Yard, `D` opens it and `q` returns. To review a file named `doctor`, use `hunkyard ./doctor`.
 
-## Build and run
-
-From this checkout, with Go 1.26 or newer:
-
-```sh
-mkdir -p "$HOME/.local/bin"
-go build -o "$HOME/.local/bin/hunkyard" ./cmd/hunkyard
-```
-
-Ensure `~/.local/bin` is on `PATH`, then run it from any repository:
-
-```sh
-hunkyard                              # working changes
-hunkyard --range HEAD~3..HEAD          # exact comparison
-hunkyard --range main...HEAD           # PR-style comparison from the merge base
-hunkyard src/main.go src/auth.go       # selected code changes
-hunkyard README.md                    # document review
-```
-
-The browser opens automatically. `--no-open` prints the URL. The default port is 5000; when it is busy the review starts on a free one. `--port` sets it, and `--port 0` always takes a free one. If your browser can reach only some ports, such as those a container publishes, list them in `~/.hunkyard/available-ports`, one per line with `#` for comments: reviews then start on the first free port of the list. Live and HTML preview reviews also need the port after it, listed and free. Commit ranges resolve to full local object IDs. No push, fetch, remote URL, or GitHub account is required.
-
-Changed code selected by file or directory opens the Git diff view by default, with added/modified status in the sidebar. Explicit Markdown reviews, unchanged files, and files outside Git open in document/source view.
-
-### Docker with a host browser
-
-Publish with `-p 127.0.0.1:5000:5000`, run `$hunkyard` in Codex, and open `http://localhost:5000` on the host. The default listener already accepts Docker forwarding; no network flags or environment variables are needed.
-
-Hunkyard's browser API has no network authentication, so keep the published host port on loopback. Outside Docker, use `hunkyard --host 127.0.0.1` for local-only listening. Only the review's own page can change a review from a browser. A plain HTTP reverse proxy in front of Hunkyard must therefore pass on the browser's `Host` header (Nginx: `proxy_set_header Host $http_host;`). See the [Docker build and run instructions](../integrations/docker/README.md).
-
 ## Connect the launching CLI session
 
 Install the host workflow once:
@@ -131,11 +109,51 @@ hunkyard feedback ack --session REVIEW_ID --batch BATCH_ID --json
 
 Keep the same owner on every command. `feedback await` waits until publication or an error and suppresses `pending` responses; run it once in the background, never in a loop. After 9 minutes (`--max-wait`, `0` for no limit), or when it is stopped (Ctrl+C, or a host's time limit), it prints `pending` with `next_command`, the command to run once more. `--timeout` (default 45s) bounds each HTTP wait, not the whole wait. Ctrl+C stops the waiter without stopping the review daemon or acknowledging feedback. `--follow` is still accepted and means the same. Pass `--once` for a single bounded wait that can return `pending`; this means the browser review is still open. A timeout is never approval. After processing a change request, `hunkyard --session REVIEW_ID` starts the next review round. After an approval the daemon ends by itself and frees its port, once the agent has acknowledged the approval (an approval with no comments, summary or decisions is acknowledged when it is delivered) or two minutes after it when nobody does; `feedback await` then prints `"status":"closed"`. Queued publications survive a stopped daemon and an interrupted waiter.
 
+See the [complete local protocol](../integrations/shared/references/review-workflow.md) for trusted skill catalogs, human comment revisions, preference classification, replies, acknowledgments, and repeated review rounds. It is CLI/JSON and does not depend on a host SDK.
+
+## Configuration
+
+Your settings are in `~/.hunkyard.config.json`. A repository can add a `.hunkyard.config.json`, which overrides the settings a project may set and adds to the pattern lists. Environment variables and command-line flags override both files.
+
+`hunkyard doctor` edits your own file and explains each setting. `hunkyard config` prints the merged result of the two files, and `hunkyard config --generate` prints a starter template.
+
+| Area | A project can set | Your own file only |
+| --- | --- | --- |
+| Reviews | `port`, `no_open`, `quiet`, `output`, `author`, `base_branch`, `ignore_patterns`, `auto_viewed_patterns`, `risk_patterns`, `default_markdown_view`, `notify_on_round_ready`, `cleanup_on_approve` | `host`, `public_url`, `open_cmd`, `idle_pause_minutes`, `stale_review_days`, `close_on_approve_after_ms`, `plan_approve_mode`, `review_suggestions` |
+| Live mode | `live_cookie`, `live_cookie_file`, `live_cdp_url` | |
+| Prompts and commands | `prompts`, `hooks`, once you trust the project | |
+| Preferences | | `preferences_maintenance`, `preferences_adviser`, `preferences_delivery`, `preferences_pack_delivery`, `restate_prompt_words` |
+| Privacy and checks | `disable_stats`, `no_integration_check` | `telemetry`, `telemetry_model_requests`, `no_update_check` |
+
+## Reviews
+
+### Start a review
+
+Run Hunkyard from any repository, or ask your agent to open the same scope:
+
+```sh
+hunkyard                              # working changes
+hunkyard --range HEAD~3..HEAD          # exact comparison
+hunkyard --range main...HEAD           # PR-style comparison from the merge base
+hunkyard src/main.go src/auth.go       # selected code changes
+hunkyard README.md                    # document review
+```
+
+The browser opens automatically. `--no-open` prints the URL. The default port is 5000; when it is busy the review starts on a free one. `--port` sets it, and `--port 0` always takes a free one. If your browser can reach only some ports, such as those a container publishes, list them in `~/.hunkyard/available-ports`, one per line with `#` for comments: reviews then start on the first free port of the list. Live and HTML preview reviews also need the port after it, listed and free. Commit ranges resolve to full local object IDs. No push, fetch, remote URL, or GitHub account is required.
+
+Changed code selected by file or directory opens the Git diff view by default, with added/modified status in the sidebar. Explicit Markdown reviews, unchanged files, and files outside Git open in document/source view.
+
+### Docker with a host browser
+
+Publish with `-p 127.0.0.1:5000:5000`, run `$hunkyard` in Codex, and open `http://localhost:5000` on the host. The default listener already accepts Docker forwarding; no network flags or environment variables are needed.
+
+Hunkyard's browser API has no network authentication, so keep the published host port on loopback. Outside Docker, use `hunkyard --host 127.0.0.1` for local-only listening. Only the review's own page can change a review from a browser. A plain HTTP reverse proxy in front of Hunkyard must therefore pass on the browser's `Host` header (Nginx: `proxy_set_header Host $http_host;`). See the [Docker build and run instructions](../integrations/docker/README.md).
+
 ### Review tools
 
 - **Labels.** A line or file comment can carry a conventional-comment label (nit, issue, suggestion, praise, question) and a **blocking** flag. While a blocking comment is unresolved, Approve is disabled in the submit dialog.
 - **Undo a delete.** Deleting a comment, reply, chat message or live pin happens at once and offers **Undo** in a toast, which restores the same record with its replies, author and round. A deletion can be undone until the next round starts or the server stops.
-- **Since last review.** In Git mode, the **All changes | Since last review** toggle shows only what changed after your last published review. Before the first publication it shows all changes and says so.
+- **Since last review.** In Git mode, the **Full diff | Since last review** toggle shows only what changed after your last published review. Before the first publication it shows all changes and says so.
 - **Changed since you viewed.** A file you marked Viewed comes back un-viewed with a badge when its content changes.
 - **Claimed fixed, code unchanged.** When the agent replies to a comment but leaves the commented lines identical, the next round reopens the comment and badges it, and the published batch sets `claim_unchanged`.
 - **Your own edits.** Lines you edit on disk during a review are published as `edit` comments (your version against the agent's), so the agent keeps them and can learn from them.
@@ -155,6 +173,21 @@ Tool and rule comments carry `source` and `source_ref` in the published batch an
 - **Overview and risk order.** The overview button in the header shows what is compared, the commits and the totals. **By risk** orders the file list and tree by a score you can read in the overview: sensitive paths (auth, secrets, migrations, payments and your `risk_patterns`), size of the change, no test changed next to it, uncovered lines and open rule findings.
 - **Decisions from the agent.** When the agent needs you to choose, in any kind of review, it runs `hunkyard ask --session ID --option A --option B 'Question?'`. Its questions open in a panel in the bottom-right corner, one at a time: pick an option (or press its number), or write your own answer, then move to the next. A last page lists every question with your answer, with **Change** links, and **Submit answers** sends them together. They reach the agent with the next published review as `decisions`. A `--blocking` question keeps Approve disabled until you answer it.
 - **Review checklist in live reviews.** The agent can list the pages and states to check with `hunkyard checklist --session ID --file PATH`. Open each one from the list and mark it reviewed; the submit dialog shows what is still open, and the agent learns which items you reviewed. See [Review checklist](live-mode.md#review-checklist).
+- **Chat.** The chat button opens a conversation about the review with the agents you invite, or with the session that opened it. See [agent feedback](agent-feedback.md#review-conversation).
+- **Commands on submit.** Run your own scripts when you submit a review. See [command hooks](agent-hooks.md).
+
+### Live mode and HTML preview
+
+Review a running app or a local HTML page instead of its source, and pin comments to elements on screen:
+
+```sh
+hunkyard live http://localhost:3000     # an app on this machine (also: hunkyard http://localhost:3000)
+hunkyard preview docs/page.html         # a local HTML file (also: hunkyard docs/page.html)
+```
+
+Hunkyard serves the page through a proxy on the review port + 1 and injects its pin scripts into the responses; nothing in your app or repository changes. Only loopback origins are accepted. In Docker, publish both ports, for example `-p 127.0.0.1:5000:5000 -p 127.0.0.1:5001:5001`.
+
+Each pin takes a screenshot of the whole page inside the frame, with the element boxed in red (`#FF0000`, a 4 px line with a 2 px white halo, 6 px outside the element). The agent receives the screenshot URL, the box's exact position and the pin's status: `current`, `outdated` when the element's text, surroundings, size or HTML changed, or `unchecked` when its page has not been opened since the last round. Screenshots stay in the review folder, are served only to the review page and the agent (never to another site, including the reviewed app), and are deleted when the review is approved or once their deleted pin can no longer be restored. Commenting again on exactly the same element adds a reply to its open pin.
 
 ### Suggestions after a push
 
@@ -177,6 +210,7 @@ A branch gets a second line only a day later and with 1,000 more unopened lines,
 - **Refresh.** The page does not redraw when files change underneath it. When the working tree, index, HEAD or refs move, a **This review has updates** banner offers **Refresh**. Changing the base or picking a commit always loads the latest state. Agent review rounds still update automatically.
 
 - **Inbox.** The inbox button in the header opens `/inbox`, a list of every review on this machine: which ones wait for you, where the agent is working, and which paused. A paused review has a **Resume** button. `hunkyard inbox` prints the same list, and `hunkyard yard` shows it in the terminal.
+- **Manage reviews.** `hunkyard status` lists reviews, `hunkyard resume` picks a stored one to reopen, `hunkyard stop --session ID` (or `--all`) stops one, and `hunkyard cleanup --days N` deletes review files older than N days (7 by default). Reviews untouched for `stale_review_days` (14 by default) are also deleted when a review starts.
 - **Insights.** `hunkyard stats --days 30` shows how your reviews went: rounds per review, comments per round, time to approve, comments by label and resolution, repositories, and the learned rules most often behind your comments. Everything is computed from local files; `disable_stats` turns recording off.
 
 ### Large repositories
@@ -187,9 +221,9 @@ Opening a review and switching the base or a commit share one cached reading of 
 git config core.untrackedCache true
 ```
 
-See the [complete local protocol](../integrations/shared/references/review-workflow.md) for trusted skill catalogs, human comment revisions, preference classification, replies, acknowledgments, and repeated review rounds. It is CLI/JSON and does not depend on a host SDK.
+<a id="go-backed-coding-preferences"></a>
 
-## Go-backed coding preferences
+## Coding preferences
 
 The review bridge classifies every human comment revision through the Go preference engine, including summaries and human replies. It excludes agent messages and keeps classification checkpoints separate from delivery acknowledgments. Replay does not add duplicate evidence.
 
@@ -213,6 +247,8 @@ hunkyard preferences install-hook --host codex --json
 hunkyard preferences install-hook --host claude --json
 hunkyard preferences install-cron --json
 ```
+
+### Hooks and delivery
 
 `install-hook` registers one command per host event:
 
@@ -259,7 +295,9 @@ How often a rule is sent is the global setting `preferences_delivery`:
 hunkyard preferences status --json   # hook_health shows delivery_mode
 ```
 
-`hook_health` reports `emitted_tokens` for the last prompt. In `classic` it also reports `shadow_rule_count` and `shadow_tokens`: what `ranked` would have sent for that prompt. To use the earlier behaviour, add `"preferences_delivery": "classic"` to `~/.hunkyard.config.json`, or set `HUNKYARD_PREFERENCES_DELIVERY=classic` for one shell. Neither mode changes the stored rules, so either Hunkyard version can read the same store.
+`hook_health` reports `emitted_tokens` for the last prompt. In `classic` it also reports `shadow_rule_count` and `shadow_tokens`: what `ranked` would have sent for that prompt. To use `classic`, add `"preferences_delivery": "classic"` to `~/.hunkyard.config.json`, or set `HUNKYARD_PREFERENCES_DELIVERY=classic` for one shell. Neither mode changes the stored rules.
+
+### Guards
 
 Guards turn a preference into a block at action time. The agent is told which rule blocked it and why; only you can let one action through:
 
@@ -280,7 +318,9 @@ hunkyard preferences doctor --json          # hooks, trust, store, maintenance a
 
 A `staged_paths` guard judges what the commit will contain, including what `git add`, `git restore --staged`, `git reset` and `git rm --cached` change earlier in the same command.
 
-A guard checks every commit and push in a command, and one breach blocks the whole command; an `allow --once` covers all of them. `allow --session` lets every later breach of that rule through in one session and its subagents, for at most 24 hours; the message that blocks a command shows it with the session's ID. It looks for them inside parentheses, conditions, loops and substitutions, in a script the command writes and then runs, and in the folder a `cd` or variable leads to. Text in a here-document or quotes is not a command unless a shell is given it. A folder or message only the shell can work out, such as `$(date)`, counts as unknown: the guard uses the last folder it knows and skips the message format check. Guards catch an agent's ordinary commands; they are not a sandbox.
+A guard checks every commit and push in a command, and one breach blocks the whole command; an `allow --once` covers all of them. A guard looks for commits and pushes inside parentheses, conditions, loops and substitutions, in a script the command writes and then runs, and in the folder a `cd` or variable leads to. Text in a here-document or quotes is not a command unless a shell is given it. A folder or message only the shell can work out, such as `$(date)`, counts as unknown: the guard uses the last folder it knows and skips the message format check. Guards catch an agent's ordinary commands; they are not a sandbox.
+
+`allow --session` lets every later breach of that rule through in one session and its subagents, for at most 24 hours; the message that blocks a command shows it with the session's ID.
 
 #### Checks of your own
 
@@ -304,191 +344,6 @@ hunkyard preferences guard preview GUARD_ID --cwd REPO --json         # try a sa
 - A name keeps one definition. To change a check, remove its guard and add the new one. Only you can remove a guard or save a script check; the hook refuses both from an agent, which can still write the script and preview it.
 - A script reads `{"files": [{"path", "content", "added": [line numbers]}]}` on stdin and prints `path:line: message` for each breach. Only added lines count. It has 10 seconds, and of your environment it gets only `PATH`, `HOME`, `LANG`, `LC_ALL` and `TMPDIR`. Hunkyard keeps its own copy and refuses to run one that was changed. The script is not sandboxed: read it before you add it.
 - A check that cannot run is skipped and never blocks a turn or a review. At the end of a turn, the session shows you which check failed and why.
-
-### Team packs
-
-Share conventions with your team as a **team pack**: a folder of markdown with one rule per bullet, grouped by surface, and a `pack.json` that pins its digest. Export yours, hand the folder to a teammate (or commit it), and import theirs:
-
-```sh
-hunkyard preferences pack export --name backend --version 1.0.0 --out ./backend-pack --json
-hunkyard preferences pack import ./backend-pack --dry-run --json
-hunkyard preferences pack import ./backend-pack --json
-hunkyard preferences pack list --json
-hunkyard preferences pack remove shared-backend --json
-```
-
-A repository can commit its own pack under `.hunkyard/preferences-pack/`; every developer's session start imports it for that repository only, and removing the folder removes its rules. To decline a repository's pack, run `hunkyard preferences pack remove repo-…`: it stays out until the pack's content changes. `hunkyard preferences export --scope repository --to conventions.md` writes your repository rules as one markdown file to start from. To write a pack by hand, create `SKILL.md` and the `reference/<surface>.md` files, then run `hunkyard preferences pack seal DIR --name backend --version 1.0.0 --json`: it writes `pack.json` with the digest of the folder's content and reports how many bullets became rules and how many it skipped. Seal again after every edit. Pack rules follow the same rule-writing convention as your own rules (one imperative sentence, action first with any condition after it, plain weight, a prohibition names its replacement); `wording` in the seal output lists the bullets that depart from it. A bullet can carry the rule's example as two indented lines under it, `prefer: …` and `avoid: …`. A bullet written `- [key] directive` gives its rule a key (lowercase letters, digits and hyphens, unique in the pack): a later version of the pack can reword that rule or move it to another surface and it stays the same rule, so whatever you set against it still applies. Bullets without a key are matched by their text. Your own rules win over the packs you install, which win over source defaults; a repository's committed pack is that repository's standard and ranks above your global rules. A pack only adds directives: it cannot change guards, hooks or configuration.
-
-#### Installing packs and kits
-
-`pack import` reads a folder in place. `pack install` copies the pack into your store, so it keeps working when the folder moves, and remembers where it came from:
-
-```bash
-hunkyard preferences pack install ./packs/tidy --json
-hunkyard preferences pack install \
-  'https://github.com/acme/packs.git#v1.2.0//packs/tidy' --json
-hunkyard preferences pack install ./packs/tidy --yes --json
-hunkyard preferences pack update --json
-hunkyard preferences pack update shared-tidy --yes --json
-hunkyard preferences pack disable shared-tidy --json
-hunkyard preferences pack enable shared-tidy --json
-```
-
-A source is a folder or a git repository, written `URL`, `URL#ref` or `URL#ref//folder` (`URL.git//folder` for the default branch). Git sources are fetched with your own `git`, so private repositories work with the access you already have. Without `--yes`, `install` and `update` only show what would change, with every rule of the pack, so you can read a pack before it reaches your agent. A git pack is pinned to the commit installed; only `pack update` moves it. `disable` takes a pack's rules away and keeps its copy, where it applies and what you muted for `enable`.
-
-A **kit** is a file that lists packs, so the packs of one kind of developer install together:
-
-```bash
-hunkyard preferences kit install https://github.com/acme/packs.git \
-  --kit kits/craft.json --json
-hunkyard preferences kit install https://github.com/acme/packs.git \
-  --kit kits/craft.json --with '*' --yes --json
-hunkyard preferences kit list --json
-hunkyard preferences kit remove craft --json
-```
-
-```json
-{
-  "schema_version": 1,
-  "name": "craft",
-  "version": "1.0.0",
-  "title": "The Craftsman",
-  "packs": [
-    {"name": "tidy", "source": "packs/tidy"},
-    {"name": "ruby", "source": "packs/ruby", "optional": true}
-  ]
-}
-```
-
-A pack's `source` is a folder in the kit's repository or a pack source of its own. Optional packs install with `--with NAME` or `--with '*'`. Each pack stays an ordinary pack you can mute, limit, update or remove; `kit remove` removes the packs no other kit lists.
-
-#### Packs for some repositories only
-
-An organisation's pack should apply in that organisation's repositories and nowhere else. Say where at install, or later:
-
-```bash
-hunkyard preferences pack import ./acme-pack --path ~/work --json
-hunkyard preferences pack import ./acme-pack --remote 'github.com/acme/*' --json
-hunkyard preferences pack reach shared-acme --path ~/work --remote 'github.com/acme/*' --json
-hunkyard preferences pack reach shared-acme --everywhere --json
-```
-
-`--path` covers every repository under that directory. `--remote` covers every repository whose `origin` is `host/owner/name` matching the pattern, wherever it is cloned; an ssh host alias is resolved through your ssh config. With several, any one match is enough. Where a pack applies is your setting, kept when the pack is updated.
-
-#### Turning one pack rule off
-
-```bash
-hunkyard preferences pack mute shared-tidy align-rockets --json
-hunkyard preferences pack unmute shared-tidy align-rockets --json
-```
-
-Name the rule by its key in the pack or by its rule ID. A muted rule is never delivered, and it stays muted when the pack is updated, including when the new version rewords it.
-
-#### Seeing what a pack delivers
-
-`hunkyard preferences list --json` judges every rule for one repository: the current directory, or the one `--cwd DIR` names.
-
-```bash
-hunkyard preferences list --cwd ~/work/api --json
-```
-
-Each rule has a `layer`, the precedence layer it ranks in: `repository`, `repository_pack`, `global` or `team_pack`. A pack rule that does not reach the agent there says why in `not_delivered`:
-
-| `not_delivered` | Why |
-| --- | --- |
-| `muted` | you muted it |
-| `pack_not_active_here` | its pack's reach leaves this repository out, or it is another repository's pack |
-| `displaced_by_personal` | one of your live rules here says the same thing, or supersedes or conflicts with it |
-
-Each pack has `delivered`, how many times its rules were sent to sessions in the last 7 days (each rule counted once a session), `tokens`, what those sends cost, and `displaced`, how many of its rules your own rules hide here.
-
-In the Yard, `3` opens the **Packs** tab: a table of the packs with their state, rules, muted rules (when a pack has some), last week's sends and their tokens (in thousands from 100), version and reach, and the selected pack's detail. `d` disables or enables the selected pack. On the Rules tab, a pack rule's detail shows its layer and, under `not sent`, why it is not delivered; `z` mutes or unmutes it, and `b` and `L` filter the list by pack and by layer.
-
-#### When a pack's rules load
-
-A reference file may start with a header that says when its rules load. Without one, the file is named after its surface and loads when a prompt or an edited path matches that surface.
-
-```
----
-surface: formatting
-tier: edit
-languages: ruby
-paths: db/migrate/**
----
-
-- [word-arrays] When an array holds only plain words, write it as a `%w` literal.
-  prefer: %w[small large]
-  avoid: ['small', 'large']
-```
-
-| Header | Values | Meaning |
-| --- | --- | --- |
-| `surface` | one surface (required) | the topic of the file's rules |
-| `tier` | `core`, `edit`, `prompt` (default `prompt`) | `core` loads at session start; `edit` loads when a matching file is edited; `prompt` loads when a prompt is about the surface |
-| `languages` | `all` or a comma list such as `ruby, go` | for `edit`: the edited file must be in one of these languages |
-| `paths` | comma list of globs | for `edit`: the edited file must match one of these |
-
-A pack has at most 3 `core` rules. Keep a file to about 12 bullets with the most important first: the order of the bullets is their priority when not everything fits. `pack seal` lists each file's declaration and rule count.
-
-Rules in `prompt` files are pulled by default: at session start, and again after a compaction, the agent gets a short index of the installed packs and their topics, and reads a pack's rules when its work turns to that area:
-
-```bash
-hunkyard preferences pack show shared-database --topic transactions
-```
-
-In pull mode, explicit workflow phrases such as “triage this issue” or “incident response” also suggest up to three topic commands from the installed packs that apply to the repository. The commands let the agent load those topics on demand.
-
-In agent runs comparing the two, agents that pulled rules broke about half as many of them as agents that were sent rules matched to each prompt. To send them with matching prompts instead, set `"preferences_pack_delivery": "push"` in `~/.hunkyard.config.json`. With `"intent"` or `"intent-model"`, the agent keeps the pack list and also gets, with each prompt, a few rules for the kind of request it is (a question, an investigation, a change, a review, an operation, a plan): `intent` tells the kind from the prompt's wording, and `intent-model` also from a model trained on your labelled prompts. `"intent-personal"` and `"rerank"` also choose among your own rules, by how often each was judged relevant to earlier prompts: `intent-personal` sends `intent-model`'s rules and leaves out personal rules that rarely apply, and `rerank` sends at most six rules, pack or personal, that likely apply. A new personal rule therefore usually waits, under `rerank`, until it has been judged relevant. Both need the verdicts a development build collects while its `intent-model` [shadow arm](#how-the-intent-model-grows) runs, and send what `intent-model` does until there are some. Edit-time and core rules are sent either way.
-
-Rules that govern an action, such as checking the account before a push, have to be in the context before the prompt that leads to it. Set `"preferences_standing_rules": 20` in `~/.hunkyard.config.json` to send the 20 rules most often judged relevant to your earlier prompts, yours or a pack's, at the start of every context: with the core rules when a session or a working subagent starts, and again after a compaction. They are not sent again within the context. The shadow arms still choose among them, so the count behind the list keeps up with your work. The setting is global only, works with `ranked` delivery, and sends nothing (the default is `0`) until a development build has collected verdicts.
-
-An edit brings in at most 8 rules. Yours come first, and 3 places are kept for pack rules, taken one from each matching pack file in turn. Rules already in the context are not sent again, so the next edit of the same kind of file brings the next rules. A prompt brings in at most 800 tokens of rules the context lacks, with about 250 kept for pack rules. When matching rules are left out, one line says how many and how to list them. The `intent-personal` and `rerank` deliveries choose first and apply this limit to the matching rules they chose, so a rule they hold back takes no room and is not counted in that line. The rules `intent`, `intent-model` and these two add for the kind of request, or because they scored relevant without matching the prompt's words, come on top of the limit.
-
-#### Signals: rules that bear on the code
-
-A bullet may list signals under it: regular expressions (Go syntax) that match code holding what the rule is about.
-
-```
-- [ghost-methods] When overriding `method_missing`, pass unrecognized messages to `super`.
-  signal: \bdef\s+method_missing\b
-  signal: \brespond_to_missing\?
-```
-
-When an edit loads pack rules, Hunkyard matches the signals against the code being written and the start of the file: rules whose signals match come first, rules without signals next, and rules whose signals all miss last. Give a rule signals when it is about a construct you can see in code (a keyword, a call, a literal, a declaration); leave them out for rules about habits no pattern can see. A rule has at most 6 signals of at most 200 characters; a bullet with an invalid signal is skipped, and `pack seal` reports how many rules of each file have signals. Matching is linear in the code's length and stays local.
-
-#### Which pack rules come first
-
-More pack rules can match an edit than fit. Each pack rule has a score per language: the chance, learned from graded edits, that the rule matters for that kind of file. A score starts from the rule's place in its file, so a new pack loads in its author's order, and it moves as evidence comes in:
-
-| Evidence | Effect on the rule |
-| --- | --- |
-| the edit broke the rule before it was delivered | ranks higher: the agent needed it |
-| the edit followed the rule before it was delivered | ranks a little lower: the agent does this unprompted |
-| the edit had nothing the rule covers | ranks lower for that language |
-| the edit broke a rule already in the context | ranks higher and counts as ignored, a sign its wording does not work |
-| you corrected the agent on a rule, or confirmed a rule-check finding | as above |
-| you dismissed a rule-check finding | ranks lower |
-
-A rule also borrows from the other rules of its pack file: when a file's rules seldom apply to a kind of code, its untried rules start lower too. Rules with little evidence get a small bonus, so untried rules get their turn. Evidence counts half after 60 days.
-
-Hunkyard keeps every third edit that loaded pack rules as a sample: the text written, a short piece of existing code beside it (so a rule that defers to the repository's style can be judged) and the rules that bear on it, at most 40 samples of 4,000 characters, with nothing the privacy filter rejects. Hunkyard stores the queue and scores locally. Grading sends the sampled excerpts and relevant rules to the model set in `preferences_adviser`:
-
-```bash
-hunkyard preferences pack grade --limit 10 --json
-hunkyard preferences pack scores --json
-```
-
-Configured automatic maintenance also grades up to 10 queued edits per run, including runs with no new observations. Rule details in the terminal and Claude sidebar Yards show the graded evidence and the base rank by language. In both Yards, each rule row has a five-cell bar for how often grading found it useful, and its status in its own colour. A rule that at least 3 graded edits held in context gets a compliance figure in its detail: the share of those edits that followed it. Its row turns amber below 80% and rose below 50%, so the rules that edits keep breaking stand out. An individual edit can change the ordering when a pack rule’s code signals match.
-
-#### How a pack presents itself
-
-`pack.json` may carry a `title` (at most 40 characters) and an `emoji`, which name the pack in the topic index, in `pack show` and in the Yard:
-
-```json
-{ "title": "OCD", "emoji": "📐" }
-```
-
-Write both by hand and seal again; `pack seal` keeps them. A `lines` field is accepted and ignored.
 
 ### Restating long prompts
 
@@ -534,7 +389,7 @@ Every unattended job runs through one ordered table (`internal/preferences/auto_
 {"preferences_maintenance": {"host": "claude", "polish": {"auto": true, "interval": "1d"}}}
 ```
 
-Only `"auto": true` turns it on; unset or `false` leaves it off. `interval` is whole hours or days (`12h`, `1d`, `7d`), at least `1h`; unset means `1d`, and so does an invalid value, with a warning on stderr. Auto polish runs the CLI, model and effort `preferences_adviser` sets for Polish (see [Curating rules in the terminal](#curating-rules-in-the-terminal)); when that CLI is not installed the run is skipped and recorded, and maintenance carries on as before.
+Only `"auto": true` turns it on; unset or `false` leaves it off. `interval` is whole hours or days (`12h`, `1d`, `7d`), at least `1h`; unset means `1d`, and so does an invalid value, with a warning on stderr. Auto polish runs the CLI, model and effort `preferences_adviser` sets for Polish (see [the Preference Yard](#the-preference-yard)); when that CLI is not installed the run is skipped and recorded, and maintenance carries on as before.
 
 A run reviews only the scopes where one of your own live rules was added or changed since its last run, so a day without changes makes no model call. The first run counts every scope. Each model call reviews up to 80 rules, as Polish in the Yard does, and costs what that Polish costs; one run makes at most three calls and leaves the scopes it does not reach for the next run.
 
@@ -546,7 +401,196 @@ To try it, `hunkyard preferences maintain --auto --polish-now` runs it whatever 
 
 **Suggestions.** Hunkyard suggests the Yard and auto polish where it already speaks, one line each and never in the status line. While automatic maintenance is set, auto polish is off and there is something to polish (a scope whose rules were added or changed since the last polish, or any rule when nothing has been polished yet), `doctor` lists `auto_polish` as `info`, the session-start summary and the Yard's help add `Tip: auto polish is off. Turn it on to keep rules merged and clearly worded: set preferences_maintenance.polish.auto to true, or press P in the Yard to polish now.` When there are conflicts, duplicates or pending observations (stale candidates are left out), the session-start summary adds a line such as `2 conflicts and 3 duplicates are waiting: /yard in Claude Code, or hunkyard preferences yard in a terminal.` Both lines can appear together.
 
-### Curating rules in the terminal
+## Team packs
+
+Share conventions with your team as a **team pack**: a folder of markdown with one rule per bullet, grouped by surface, and a `pack.json` that pins its digest. Export yours, hand the folder to a teammate (or commit it), and import theirs:
+
+```sh
+hunkyard preferences pack export --name backend --version 1.0.0 --out ./backend-pack --json
+hunkyard preferences pack import ./backend-pack --dry-run --json
+hunkyard preferences pack import ./backend-pack --json
+hunkyard preferences pack list --json
+hunkyard preferences pack remove shared-backend --json
+```
+
+A repository can commit its own pack under `.hunkyard/preferences-pack/`; every developer's session start imports it for that repository only, and removing the folder removes its rules. To decline a repository's pack, run `hunkyard preferences pack remove repo-…`: it stays out until the pack's content changes. `hunkyard preferences export --scope repository --to conventions.md` writes your repository rules as one markdown file to start from. To write a pack by hand, create `SKILL.md` and the `reference/<surface>.md` files, then run `hunkyard preferences pack seal DIR --name backend --version 1.0.0 --json`: it writes `pack.json` with the digest of the folder's content and reports how many bullets became rules and how many it skipped. Seal again after every edit. Pack rules follow the same rule-writing convention as your own rules (one imperative sentence, action first with any condition after it, plain weight, a prohibition names its replacement); `wording` in the seal output lists the bullets that depart from it. A bullet can carry the rule's example as two indented lines under it, `prefer: …` and `avoid: …`. A bullet written `- [key] directive` gives its rule a key (lowercase letters, digits and hyphens, unique in the pack): a later version of the pack can reword that rule or move it to another surface and it stays the same rule, so whatever you set against it still applies. Bullets without a key are matched by their text. Your own rules win over the packs you install, which win over source defaults; a repository's committed pack is that repository's standard and ranks above your global rules. A pack only adds directives: it cannot change guards, hooks or configuration.
+
+### Installing packs and kits
+
+`pack import` reads a folder in place. `pack install` copies the pack into your store, so it keeps working when the folder moves, and remembers where it came from:
+
+```bash
+hunkyard preferences pack install ./packs/tidy --json
+hunkyard preferences pack install \
+  'https://github.com/acme/packs.git#v1.2.0//packs/tidy' --json
+hunkyard preferences pack install ./packs/tidy --yes --json
+hunkyard preferences pack update --json
+hunkyard preferences pack update shared-tidy --yes --json
+hunkyard preferences pack disable shared-tidy --json
+hunkyard preferences pack enable shared-tidy --json
+```
+
+A source is a folder or a git repository, written `URL`, `URL#ref` or `URL#ref//folder` (`URL.git//folder` for the default branch). Git sources are fetched with your own `git`, so private repositories work with the access you already have. Without `--yes`, `install` and `update` only show what would change, with every rule of the pack, so you can read a pack before it reaches your agent. A git pack is pinned to the commit installed; only `pack update` moves it. `disable` takes a pack's rules away and keeps its copy, where it applies and what you muted for `enable`.
+
+A **kit** is a file that lists packs, so the packs of one kind of developer install together:
+
+```bash
+hunkyard preferences kit install https://github.com/acme/packs.git \
+  --kit kits/craft.json --json
+hunkyard preferences kit install https://github.com/acme/packs.git \
+  --kit kits/craft.json --with '*' --yes --json
+hunkyard preferences kit list --json
+hunkyard preferences kit remove craft --json
+```
+
+```json
+{
+  "schema_version": 1,
+  "name": "craft",
+  "version": "1.0.0",
+  "title": "The Craftsman",
+  "packs": [
+    {"name": "tidy", "source": "packs/tidy"},
+    {"name": "ruby", "source": "packs/ruby", "optional": true}
+  ]
+}
+```
+
+A pack's `source` is a folder in the kit's repository or a pack source of its own. Optional packs install with `--with NAME` or `--with '*'`. Each pack stays an ordinary pack you can mute, limit, update or remove; `kit remove` removes the packs no other kit lists.
+
+### Packs for some repositories only
+
+An organisation's pack should apply in that organisation's repositories and nowhere else. Say where at install, or later:
+
+```bash
+hunkyard preferences pack import ./acme-pack --path ~/work --json
+hunkyard preferences pack import ./acme-pack --remote 'github.com/acme/*' --json
+hunkyard preferences pack reach shared-acme --path ~/work --remote 'github.com/acme/*' --json
+hunkyard preferences pack reach shared-acme --everywhere --json
+```
+
+`--path` covers every repository under that directory. `--remote` covers every repository whose `origin` is `host/owner/name` matching the pattern, wherever it is cloned; an ssh host alias is resolved through your ssh config. With several, any one match is enough. Where a pack applies is your setting, kept when the pack is updated.
+
+### Turning one pack rule off
+
+```bash
+hunkyard preferences pack mute shared-tidy align-rockets --json
+hunkyard preferences pack unmute shared-tidy align-rockets --json
+```
+
+Name the rule by its key in the pack or by its rule ID. A muted rule is never delivered, and it stays muted when the pack is updated, including when the new version rewords it.
+
+### Seeing what a pack delivers
+
+`hunkyard preferences list --json` judges every rule for one repository: the current directory, or the one `--cwd DIR` names.
+
+```bash
+hunkyard preferences list --cwd ~/work/api --json
+```
+
+Each rule has a `layer`, the precedence layer it ranks in: `repository`, `repository_pack`, `global` or `team_pack`. A pack rule that does not reach the agent there says why in `not_delivered`:
+
+| `not_delivered` | Why |
+| --- | --- |
+| `muted` | you muted it |
+| `pack_not_active_here` | its pack's reach leaves this repository out, or it is another repository's pack |
+| `displaced_by_personal` | one of your live rules here says the same thing, or supersedes or conflicts with it |
+
+Each pack has `delivered`, how many times its rules were sent to sessions in the last 7 days (each rule counted once a session), `tokens`, what those sends cost, and `displaced`, how many of its rules your own rules hide here.
+
+In the Yard, `3` opens the **Packs** tab: a table of the packs with their state, rules, muted rules (when a pack has some), last week's sends and their tokens (in thousands from 100), version and reach, and the selected pack's detail. `d` disables or enables the selected pack, if it was installed from a source; remove others with `hunkyard preferences pack remove`. On the Rules tab, a pack rule's detail shows its layer and, under `not sent`, why it is not delivered; `z` mutes or unmutes it, and `b` and `L` filter the list by pack and by layer.
+
+### When a pack's rules load
+
+A reference file may start with a header that says when its rules load. Without one, the file is named after its surface and loads when a prompt or an edited path matches that surface.
+
+```
+---
+surface: formatting
+tier: edit
+languages: ruby
+paths: db/migrate/**
+---
+
+- [word-arrays] When an array holds only plain words, write it as a `%w` literal.
+  prefer: %w[small large]
+  avoid: ['small', 'large']
+```
+
+| Header | Values | Meaning |
+| --- | --- | --- |
+| `surface` | one surface (required) | the topic of the file's rules |
+| `tier` | `core`, `edit`, `prompt` (default `prompt`) | `core` loads at session start; `edit` loads when a matching file is edited; `prompt` loads when a prompt is about the surface |
+| `languages` | `all` or a comma list such as `ruby, go` | for `edit`: the edited file must be in one of these languages |
+| `paths` | comma list of globs | for `edit`: the edited file must match one of these |
+
+A pack has at most 3 `core` rules. Keep a file to about 12 bullets with the most important first: the order of the bullets is their priority when not everything fits. `pack seal` lists each file's declaration and rule count.
+
+Rules in `prompt` files are pulled by default: at session start, and again after a compaction, the agent gets a short index of the installed packs and their topics, and reads a pack's rules when its work turns to that area:
+
+```bash
+hunkyard preferences pack show shared-database --topic transactions
+```
+
+In pull mode, explicit workflow phrases such as “triage this issue” or “incident response” also suggest up to three topic commands from the installed packs that apply to the repository. The commands let the agent load those topics on demand.
+
+In agent runs comparing the two, agents that pulled rules broke about half as many of them as agents that were sent rules matched to each prompt. To send them with matching prompts instead, set `"preferences_pack_delivery": "push"` in `~/.hunkyard.config.json`. With `"intent"` or `"intent-model"`, the agent keeps the pack list and also gets, with each prompt, a few rules for the kind of request it is (a question, an investigation, a change, a review, an operation, a plan): `intent` tells the kind from the prompt's wording, and `intent-model` also from a model trained on your labelled prompts. `"intent-personal"` and `"rerank"` also choose among your own rules, by how often each was judged relevant to earlier prompts: `intent-personal` sends `intent-model`'s rules and leaves out personal rules that rarely apply, and `rerank` sends at most six rules, pack or personal, that likely apply. A new personal rule therefore usually waits, under `rerank`, until it has been judged relevant. Both need the verdicts a development build collects while its `intent-model` [shadow arm](#how-the-intent-model-grows) runs, and send what `intent-model` does until there are some. Edit-time and core rules are sent either way.
+
+Rules that govern an action, such as checking the account before a push, have to be in the context before the prompt that leads to it. Set `"preferences_standing_rules": 20` in `~/.hunkyard.config.json` to send the 20 rules most often judged relevant to your earlier prompts, yours or a pack's, at the start of every context: with the core rules when a session or a working subagent starts, and again after a compaction. They are not sent again within the context. The shadow arms still choose among them, so the count behind the list keeps up with your work. The setting is global only, works with `ranked` delivery, and sends nothing (the default is `0`) until a development build has collected verdicts.
+
+An edit brings in at most 8 rules. Yours come first, and 3 places are kept for pack rules, taken one from each matching pack file in turn. Rules already in the context are not sent again, so the next edit of the same kind of file brings the next rules. A prompt brings in at most 800 tokens of rules the context lacks, with about 250 kept for pack rules. When matching rules are left out, one line says how many and how to list them. The `intent-personal` and `rerank` deliveries choose first and apply this limit to the matching rules they chose, so a rule they hold back takes no room and is not counted in that line. The rules `intent`, `intent-model` and these two add for the kind of request, or because they scored relevant without matching the prompt's words, come on top of the limit.
+
+### Signals: rules that bear on the code
+
+A bullet may list signals under it: regular expressions (Go syntax) that match code holding what the rule is about.
+
+```
+- [ghost-methods] When overriding `method_missing`, pass unrecognized messages to `super`.
+  signal: \bdef\s+method_missing\b
+  signal: \brespond_to_missing\?
+```
+
+When an edit loads pack rules, Hunkyard matches the signals against the code being written and the start of the file: rules whose signals match come first, rules without signals next, and rules whose signals all miss last. Give a rule signals when it is about a construct you can see in code (a keyword, a call, a literal, a declaration); leave them out for rules about habits no pattern can see. A rule has at most 6 signals of at most 200 characters; a bullet with an invalid signal is skipped, and `pack seal` reports how many rules of each file have signals. Matching is linear in the code's length and stays local.
+
+### Which pack rules come first
+
+More pack rules can match an edit than fit. Each pack rule has a score per language: the chance, learned from graded edits, that the rule matters for that kind of file. A score starts from the rule's place in its file, so a new pack loads in its author's order, and it moves as evidence comes in:
+
+| Evidence | Effect on the rule |
+| --- | --- |
+| the edit broke the rule before it was delivered | ranks higher: the agent needed it |
+| the edit followed the rule before it was delivered | ranks a little lower: the agent does this unprompted |
+| the edit had nothing the rule covers | ranks lower for that language |
+| the edit broke a rule already in the context | ranks higher and counts as ignored, a sign its wording does not work |
+| you corrected the agent on a rule, or confirmed a rule-check finding | as above |
+| you dismissed a rule-check finding | ranks lower |
+
+A rule also borrows from the other rules of its pack file: when a file's rules seldom apply to a kind of code, its untried rules start lower too. Rules with little evidence get a small bonus, so untried rules get their turn. Evidence counts half after 60 days.
+
+Hunkyard keeps every third edit that loaded pack rules as a sample: the text written, a short piece of existing code beside it (so a rule that defers to the repository's style can be judged) and the rules that bear on it, at most 40 samples of 4,000 characters, with nothing the privacy filter rejects. Hunkyard stores the queue and scores locally. Grading sends the sampled excerpts and relevant rules to the model set in `preferences_adviser`:
+
+```bash
+hunkyard preferences pack grade --limit 10 --json
+hunkyard preferences pack scores --json
+```
+
+Configured automatic maintenance also grades up to 10 queued edits per run, including runs with no new observations. Rule details in the terminal and Claude sidebar Yards show the graded evidence and the base rank by language. In both Yards, each rule row has a five-cell bar for how often grading found it useful, and its status in its own colour. A rule that at least 3 graded edits held in context gets a compliance figure in its detail: the share of those edits that followed it. Its row turns amber below 80% and rose below 50%, so the rules that edits keep breaking stand out. An individual edit can change the ordering when a pack rule’s code signals match.
+
+### How a pack presents itself
+
+`pack.json` may carry a `title` (at most 40 characters) and an `emoji`, which name the pack in the topic index, in `pack show` and in the Yard:
+
+```json
+{ "title": "OCD", "emoji": "📐" }
+```
+
+Write both by hand and seal again; `pack seal` keeps them. A `lines` field is accepted and ignored.
+
+<a id="curating-rules-in-the-terminal"></a>
+
+## The Yard
+
+`hunkyard yard` is the terminal screen for your reviews and rules. It needs an interactive terminal on Linux or macOS.
 
 ### Today
 
@@ -593,7 +637,7 @@ You can curate the learned rules by hand in two places:
 
 Both open on **Suggestions**: conflicting rules, likely duplicates, pending observations, and candidates untouched for 30 days. The **Rules** tab lists every rule, grouped by scope: global first, then each repository by name, each group under a header with its rule count, also when the scope filter shows one scope. On the Rules tab the header's right side shows the filters, as `status live · scope all · surface all`, with the search and, when they narrow the list, `N of M`; a filter you changed is bold and stays longest when the header is short of room (the title and the tab counts give way to it), and a click on one steps it as its key does. Neither UI writes the store itself. Each decision runs the matching `hunkyard preferences` command, the list reloads afterwards, and a refusal (a rule changed underneath, an imported rule, a full core budget) is shown as a sentence. Imported rules are read-only.
 
-Every action is reachable three ways: its key, the actions menu, or the mouse. `enter` on a row opens the actions menu under the item's detail: one row per action the item takes now, with its key at the right, then the tab's own rows (New rule, Polish and the filters on the Rules tab, AI and model, Reload, Help, Quit). `↑` `↓` move, `enter` runs a row as its key would, and `esc` closes the menu. A conflict has one `Keep:` row per rule. A filter row steps through its values and leaves the menu open. The keys work with the menu open too.
+Every action is reachable three ways: its key, the actions menu, or the mouse. Outside Today, `enter` on a row opens the actions menu under the item's detail: one row per action the item takes now, with its key at the right, then the tab's own rows (New rule, Polish and the filters on the Rules tab, AI and model, Reload, Help, Quit). `↑` `↓` move, `enter` runs a row as its key would, and `esc` closes the menu. A conflict has one `Keep:` row per rule. A filter row steps through its values and leaves the menu open. The keys work with the menu open too.
 
 | Where | Key | Does |
 | --- | --- | --- |
@@ -619,8 +663,8 @@ Every action is reachable three ways: its key, the actions menu, or the mouse. `
 | Rules | `C` `U` | filter by compliance (needs attention, followed, ungraded); sort each scope by usefulness |
 | Rules, Performance | `W` | have the model write a [check](#checks-of-your-own) for the selected rule; it shows the pattern, examples and what it would have flagged in this repository, and `y` adds it |
 | Rules | `P` | polish the rules of the scope shown with a model (see below) |
-| Anywhere | enter | open the actions menu |
-| Packs | `d` | disable the selected pack, or enable it |
+| Anywhere except Today | enter | open the actions menu |
+| Packs | `d` | disable the selected pack, or enable it (only a pack installed from a source) |
 | Anywhere | `0` (terminal), `1` `2` `3`, `4` (terminal), `←` `→` or `h` `l` | Today, Suggestions, Rules, Packs, Performance |
 | Anywhere | `j` `k` or `↑` `↓`, pageup pagedown, home end | move |
 | Anywhere | space; shift+`↑` `↓` or `J` `K`, shift+pageup pagedown, shift+home end; esc | mark the selected row; mark a run of rows; clear the marks (see below) |
@@ -634,7 +678,7 @@ A confirmation, such as the one retire asks for, is a Yes / No chooser that open
 
 #### Marking several items
 
-Both tabs let you mark rows and act on all of them at once. space marks or unmarks the selected row, and a marked row shows `*` in the column left of its kind or status; the rule under the header counts them, as `3 marked`. Holding shift while you move marks every row you pass, the one you leave and the one you reach: shift+`↓` and shift+`↑` (or `J` and `K`, for terminals that send no shifted arrows), shift+pageup and shift+pagedown a page at a time, shift+home and shift+end to the first or last row. The run reaches from the row where you first held shift to the cursor, so moving back over it unmarks it again; a move without shift ends the run and keeps the marks. On the Rules tab the scope headers are passed over and never marked. esc clears the marks of the tab you are on. Each tab keeps its own marks, and a reload keeps the marks of items that still exist.
+Suggestions, Rules and Performance let you mark rows and act on all of them at once. space marks or unmarks the selected row, and a marked row shows `*` in the column left of its kind or status; the rule under the header counts them, as `3 marked`. Holding shift while you move marks every row you pass, the one you leave and the one you reach: shift+`↓` and shift+`↑` (or `J` and `K`, for terminals that send no shifted arrows), shift+pageup and shift+pagedown a page at a time, shift+home and shift+end to the first or last row. The run reaches from the row where you first held shift to the cursor, so moving back over it unmarks it again; a move without shift ends the run and keeps the marks. On the Rules tab the scope headers are passed over and never marked. esc clears the marks of the tab you are on. Each tab keeps its own marks, and a reload keeps the marks of items that still exist.
 
 While a tab has marks, the keys below act on every marked item they fit instead of the selected row, and the items they do not fit (another kind, another status, an imported rule) are skipped. The footer lists them first, and the actions menu shows them with the count each fits, as `Accept 4 marked`, then **Clear marks**.
 
@@ -654,7 +698,7 @@ While a tab has marks, the keys below act on every marked item they fit instead 
 
 The items run one after another, each through the same command its single key runs, and the footer shows how far it got (`Retiring 2 of 5…`). The list reloads once, at the end. Other keys wait meanwhile; esc stops after the item running. A refusal on one item does not stop the rest. The footer then says what happened, as `Accepted 4, skipped 2.` or `Pinned 2; 1 refused:` and the first refusal. Items that were handled lose their marks; skipped and refused ones stay marked, so you can see them and try something else.
 
-Keys that need a choice for each item work on one item at a time, and with marks they say so instead of acting: on Suggestions `c` (keep one of a conflict), `m` (merge a duplicate) and `n` (new rule from an observation); on the Rules tab `e`, `s` and `E`.
+Keys that need a choice for each item work on one item at a time, and with marks they say so instead of acting: on Suggestions `c` (keep one of a conflict), `m` (merge a duplicate) and `n` (new rule from an observation); on the Rules tab `e`, `s`, `E`, `W` and `z`.
 
 A rule may carry one example, as the [rule-writing convention](../integrations/shared/references/rule-writing.md) describes it: a `prefer` line that follows the rule and an `avoid` line that does what the rule replaces, each one line of at most 160 characters with generic names and no private names, paths or data. Give a rule one only when its pattern is easier to show than to say. Agents see it: the persona files, and the rules loaded during a session, show it under the directive as `  prefer: …` and `  avoid: …`, and it counts toward the core budget. A rule's detail shows it as `prefer` and `avoid` rows under the directive; what you originally said is listed under `said`, as evidence for the rule that is never rewritten. `E` sets the example: a prefer step, then an avoid step, each prefilled from the current example and counting its characters; on a rule that has one, it first asks whether to change or remove it. A rule you add by hand with `n` starts without one; add it with `E`. From the CLI, `edit RULE_ID --prefer T --avoid T` (both or neither) sets it and `edit RULE_ID --no-example` removes it; `merge` takes the same flags, and `create` takes `--prefer` and `--avoid`. A merge keeps the kept rule's example unless it gives one. Daily maintenance neither sets nor removes an example; auto polish can, as Polish does.
 
@@ -700,6 +744,7 @@ A polish sends the directives of the scope's rules, and for each rule its exampl
 
 The two UIs differ in these ways:
 
+- The terminal also has the Today and Performance tabs. The sidebar has Suggestions, Rules and Packs.
 - The terminal quits with `q` or ctrl+c. The sidebar has no quit key; `/yard close` closes it.
 - The terminal leaves a form, the actions menu or help, clears the marks and stops a batch with esc. The sidebar uses ctrl+g or the button under them (`cancel`, `close`, `clear marks`, `stop`), because Escape never reaches a Claude Code pane.
 - The terminal's `A` runs the claude or codex CLI and can apply its decision, and the terminal has `*`. The sidebar's `A` asks this session's Claude about the selected item instead, or with marks about every marked item in one prompt. Claude answers in the conversation and changes nothing; you apply its answer with the pane's keys.
@@ -735,19 +780,6 @@ Keep three things in mind:
 - Pins and separations bind daily maintenance. It will not merge away, supersede, quarantine or rescope a pinned rule, or merge rules you kept separate. Accept, rescope and edit do not bind it.
 - A pin is refused when the scope's `core.md` would then exceed its 600-token budget and drop a core rule, and so is an example for a core rule that would. Examples count toward the budget. The refusal says how full the budget is.
 - Upgrading is one-way for the store. Once it holds an accepted or pinned rule, or a rule with an example, an older `hunkyard` binary cannot read it.
-
-### Live mode and HTML preview
-
-Review a running app or a local HTML page instead of its source, and pin comments to elements on screen:
-
-```sh
-hunkyard live http://localhost:3000     # an app on this machine (also: hunkyard http://localhost:3000)
-hunkyard preview docs/page.html         # a local HTML file (also: hunkyard docs/page.html)
-```
-
-Hunkyard serves the page through a proxy on the review port + 1 and injects its pin scripts into the responses; nothing in your app or repository changes. Only loopback origins are accepted. In Docker, publish both ports, for example `-p 127.0.0.1:5000:5000 -p 127.0.0.1:5001:5001`.
-
-Each pin takes a screenshot of the whole page inside the frame, with the element boxed in red (`#FF0000`, a 4 px line with a 2 px white halo, 6 px outside the element). The agent receives the screenshot URL, the box's exact position and the pin's status: `current`, `outdated` when the element's text, surroundings, size or HTML changed, or `unchecked` when its page has not been opened since the last round. Screenshots stay in the review folder, are served only to the review page and the agent (never to another site, including the reviewed app), and are deleted when the review is approved or once their deleted pin can no longer be restored. Commenting again on exactly the same element adds a reply to its open pin.
 
 ## Telemetry
 
@@ -970,13 +1002,22 @@ The job's `maintenance` telemetry event (job `intent-model`) and one
 
 ## Local-only behavior
 
-Hunkyard sends no telemetry, analytics or forge requests and shares nothing remotely. The opt-in [Telemetry](#telemetry) mode only writes local files. On a release install, interactive commands look up the latest release tag on github.com at most once a day (turn it off with `no_update_check` or `HUNKYARD_NO_UPDATE_CHECK=1`), and `hunkyard update` downloads the release you ask for from GitHub Releases; both use their own HTTPS client limited to `github.com` and GitHub's release download hosts, and send nothing about you or your repositories. Nothing else leaves the machine. It makes no provider requests itself; the exceptions you opt into are automatic preference maintenance, which runs your configured `claude` or `codex` CLI, and the `intent-model` shadow arm of a development build, which runs `claude` or `codex` twice a day to label your prompts and judge which rules apply to them. Browser libraries and fonts ship inside the binary. Git is the only supported version control system. The process HTTP transport rejects external destinations before DNS/proxy use, and the review page's CSP restricts it to local assets. A page under review (live mode or HTML preview) loads its own fonts, scripts and images as it does when opened directly; set `HUNKYARD_BLOCK_EXTERNAL=1` to keep it to local resources. Git runs without remote lazy fetching, external diff/textconv/filter helpers, or filesystem monitor hooks. Dirty comparisons involving Git clean/process filters (including LFS) are rejected with an explanation; use committed `--range` comparisons for those paths. Binary changes stay in the file list as metadata, with raw bytes preserved in private review snapshots. Changed PNG, JPEG, GIF and WebP files show the before and after images side by side, with **Slider** and **Onion skin** comparisons; the images are served only to the review page (10 MB per image). SVG is reviewed as source. Live mode and HTML preview run pages only from this machine (loopback origins and local files); remote review commands are disabled.
+Hunkyard sends no telemetry, analytics or forge requests and shares nothing remotely. The opt-in [Telemetry](#telemetry) mode only writes local files. On a release install, interactive commands look up the latest release tag on github.com at most once a day (turn it off with `no_update_check` or `HUNKYARD_NO_UPDATE_CHECK=1`), and `hunkyard update` downloads the release you ask for from GitHub Releases; both use their own HTTPS client limited to `github.com` and GitHub's release download hosts, and send nothing about you or your repositories. Installing or updating a pack or kit from a Git URL runs `git clone` on that address. Hunkyard makes no provider requests itself. It runs your installed `claude` or `codex` CLI, which contacts its own provider, when you use auto resolve, Polish or `W` in the Yard, message an agent you invited to a review's chat, run `pack grade`, or turn on automatic maintenance. In a development build, the `intent-model` shadow arm also runs it twice a day to label your prompts and judge which rules apply to them. [The privacy policy](../PRIVACY.md) lists what each one sends. Browser libraries and fonts ship inside the binary. Git is the only supported version control system. The process HTTP transport rejects external destinations before DNS/proxy use, and the review page's CSP restricts it to local assets. A page under review (live mode or HTML preview) loads its own fonts, scripts and images as it does when opened directly; set `HUNKYARD_BLOCK_EXTERNAL=1` to keep it to local resources. Git runs without remote lazy fetching, external diff/textconv/filter helpers, or filesystem monitor hooks. Dirty comparisons involving Git clean/process filters (including LFS) are rejected with an explanation; use committed `--range` comparisons for those paths. Binary changes stay in the file list as metadata, with raw bytes preserved in private review snapshots. Changed PNG, JPEG, GIF and WebP files show the before and after images side by side, with **Slider** and **Onion skin** comparisons; the images are served only to the review page (10 MB per image). SVG is reviewed as source. Live mode and HTML preview run pages only from this machine (loopback origins and local files); remote review commands are disabled.
 
 The launching Codex/Claude session still communicates with its model provider as usual. Its tools and permissions remain under the host's control. Hunkyard itself only exchanges local HTTP and private files. This is an application-level boundary, not an operating-system network sandbox.
 
 Review state lives under `~/.hunkyard`; credentials use private owner files and HTTP headers, never browser storage, URLs, or command arguments. Preference generations and compatibility mirrors use the existing canonical store. Do not hand-edit generated files.
 
 ## Development
+
+From this checkout, with Go 1.26 or newer:
+
+```sh
+mkdir -p "$HOME/.local/bin"
+go build -o "$HOME/.local/bin/hunkyard" ./cmd/hunkyard
+```
+
+Ensure `~/.local/bin` is on `PATH`. Run the tests with:
 
 ```sh
 go test ./...
@@ -986,6 +1027,6 @@ npm run test:frontend
 npm run verify-assets
 ```
 
-Node/npm are development tools; running the built binary needs neither Node nor Ruby. Vendored assets are already checked in. Browser acceptance tests live under `test/e2e` and use temporary repositories and homes.
+Node/npm are development tools; running the built binary does not need Node. Vendored assets are already checked in. Browser acceptance tests live under `test/e2e` and use temporary repositories and homes.
 
 MIT licensed; see [LICENSE](../LICENSE).

@@ -424,7 +424,7 @@ func rewriteRedirect(resp *http.Response, upstream *url.URL) error {
 	urlHTML := html.EscapeString(loc)
 	stub := fmt.Sprintf(`<!DOCTYPE html><html><body><script>
 (function(){try{window.parent.postMessage({type:"cross-origin-redirect",url:%s},"*");}catch(e){}}());
-</script><p>cross-origin-redirect to <a href="%s">%s</a></p></body></html>`,
+</script><p>This page redirects to <a href="%s">%s</a></p></body></html>`,
 		urlJS, urlHTML, urlHTML)
 	resp.StatusCode = http.StatusOK
 	resp.Status = "200 OK"

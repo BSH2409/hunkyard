@@ -149,9 +149,7 @@
       var earlier = comment.review_round < currentRound;
       roundBadge.className = 'comment-round-badge' + (earlier ? ' comment-round-badge--earlier' : '');
       roundBadge.textContent = earlier ? 'From round ' + comment.review_round : 'R' + comment.review_round;
-      roundBadge.title = earlier
-        ? 'Written in round ' + comment.review_round + ' and carried into this one'
-        : 'Written in this round';
+      if (!earlier) roundBadge.title = 'Written in this round';
       headerLeft.appendChild(roundBadge);
     }
     if (opts.showLineRef && comment.scope !== 'file') {
@@ -232,7 +230,7 @@
 
       var toggleLabel = document.createElement('span');
       toggleLabel.className = 'drifted-toggle-label';
-      toggleLabel.textContent = 'Referenced content at time of review';
+      toggleLabel.textContent = 'Original lines';
 
       var anchorLines = comment.anchor.split('\n');
       var toggleMeta = document.createElement('span');

@@ -109,7 +109,7 @@ test.describe('Comments Panel — Git Mode', () => {
     const card = panelCard(page, lineRef.id);
     await expect(card.locator('.carried-forward-label')).toHaveCount(0);
     await expect(card.locator('.resolve-btn--active')).toHaveCount(0);
-    await expect(card.locator('.comment-actions button[title="Resolve"]')).toBeVisible();
+    await expect(card.locator('.comment-actions button[aria-label="Resolve thread"]')).toBeVisible();
     await expect(page.locator('#commentsPanelFilter')).toBeHidden();
 
     await badgeEl.click();
@@ -168,9 +168,9 @@ test.describe('Comments Panel — Git Mode', () => {
 
     // Resolve: card turns resolved and offers Unresolve.
     const card = panelCard(page, fileComment.id);
-    await card.locator('.comment-actions button[title="Resolve"]').click();
+    await card.locator('.comment-actions button[aria-label="Resolve thread"]').click();
     await expect(card).toHaveClass(/resolved-card/);
-    await expect(card.locator('.comment-actions button[title="Unresolve"]')).toBeVisible();
+    await expect(card.locator('.comment-actions button[aria-label="Unresolve thread"]')).toBeVisible();
 
     // Resolving did not navigate to the inline card: the only highlight is the
     // one a deliberate click on the (now collapsed) card produces afterwards.
@@ -180,20 +180,20 @@ test.describe('Comments Panel — Git Mode', () => {
     // Unresolve from the Resolved filter; it shows under Open again.
     await page.locator('#commentsFilterPill .toggle-btn[data-filter="resolved"]').click();
     await expect(panelCards(page)).toHaveCount(1);
-    await card.locator('.comment-actions button[title="Unresolve"]').click();
+    await card.locator('.comment-actions button[aria-label="Unresolve thread"]').click();
     await page.locator('#commentsFilterPill .toggle-btn[data-filter="open"]').click();
     await expect(card).toBeVisible();
     await expect(card).not.toHaveClass(/resolved-card/);
-    await expect(card.locator('.comment-actions button[title="Resolve"]')).toBeVisible();
+    await expect(card.locator('.comment-actions button[aria-label="Resolve thread"]')).toBeVisible();
 
     // Review-level comments resolve from the panel too (All filter keeps
     // the card listed once it is resolved).
     await page.locator('#commentsFilterPill .toggle-btn[data-filter="all"]').click();
     const reviewCard = panelCard(page, reviewComment.id);
-    await expect(reviewCard.locator('.comment-actions button[title="Resolve"]')).toBeVisible();
-    await reviewCard.locator('.comment-actions button[title="Resolve"]').click();
+    await expect(reviewCard.locator('.comment-actions button[aria-label="Resolve thread"]')).toBeVisible();
+    await reviewCard.locator('.comment-actions button[aria-label="Resolve thread"]').click();
     await expect(reviewCard).toHaveClass(/resolved-card/);
-    await expect(reviewCard.locator('.comment-actions button[title="Unresolve"]')).toBeVisible();
+    await expect(reviewCard.locator('.comment-actions button[aria-label="Unresolve thread"]')).toBeVisible();
   });
 
   // Resolution written by the agent into the review file and carried into the

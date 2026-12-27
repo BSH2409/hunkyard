@@ -12,7 +12,7 @@ The review sweep removes untouched reviews after 14 days by default. Change `sta
 
 The CLI starts an unauthenticated HTTP server for browser reviews. It listens on `0.0.0.0:5000` by default, which can make review content accessible to other devices that can reach the port. Run with `--host 127.0.0.1` to restrict access to this machine.
 
-Optional preference features such as Auto Resolve, Polish, and `maintain --auto` can send a preference batch, including relevant code excerpts when present, through a locally installed Codex or Claude CLI. You can choose the adviser in Hunkyard's global configuration. The model provider's privacy and retention terms apply to that request. These features can be left unused, and automatic maintenance can run in local proposal mode without a configured model host.
+Optional preference features such as Auto Resolve, Polish, and `maintain --auto` can send a preference batch, including relevant code excerpts when present, through a locally installed Codex or Claude CLI. You can choose the adviser in Hunkyard's global configuration. The model provider's privacy and retention terms apply to that request. Automatic maintenance also sends samples of edited code with the pack rules that apply to them. If you invite Claude or Codex to a review's chat, your messages, the recent conversation and up to 64 KB of the reviewed files go to that CLI. Installing a pack or kit from a Git URL runs `git clone` on that address. These features can be left unused, and automatic maintenance can run in local proposal mode without a configured model host.
 
 Release builds check GitHub for a newer release when eligible. Set `"no_update_check": true` in the global Hunkyard configuration to disable the check.
 

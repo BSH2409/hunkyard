@@ -1,6 +1,6 @@
 # Hunkyard — Codex CLI Integration
 
-Drop-in configuration files that teach the OpenAI Codex CLI to use Hunkyard for reviewing plans and code changes.
+Files that connect the OpenAI Codex CLI to Hunkyard for browser reviews and coding preferences. `hunkyard doctor` installs and checks them from one menu.
 
 ## What's included
 
@@ -17,20 +17,20 @@ Drop-in configuration files that teach the OpenAI Codex CLI to use Hunkyard for 
 
 ```bash
 hunkyard install codex              # project: .agents/skills/
-cd ~ && hunkyard install codex      # global: ~/.agents/skills/
+hunkyard install --global codex     # global: ~/.agents/skills/
 ```
 
 **Local marketplace plugin**:
 
 ```bash
 hunkyard install codex-plugin              # project: plugins/hunkyard/ + .agents/skills/
-cd ~ && hunkyard install codex-plugin      # global: ~/.codex/plugins/hunkyard/ + ~/.agents/skills/
+hunkyard install --global codex-plugin     # global: ~/.codex/plugins/hunkyard/ + ~/.agents/skills/
 ```
 
 The plugin install also:
 
 1. Registers Hunkyard in `.agents/plugins/marketplace.json` (project) or `~/.agents/plugins/marketplace.json` (global)
-2. Enables `hunkyard@local` in `~/.codex/config.toml`
+2. Enables `hunkyard@local` in `${CODEX_HOME:-~/.codex}/config.toml`
 3. Sets `features.plugins`, `features.hooks`, and `features.plugin_hooks` to `true` in that config
 
 Safe to re-run. Existing files are skipped unless you pass `--force`.
@@ -39,7 +39,7 @@ Safe to re-run. Existing files are skipped unless you pass `--force`.
 
 Ask Codex to save the proposed plan as a Markdown file and invoke `$hunkyard` with that file. You can also open the file from a terminal with `hunkyard plan path/to/plan.md`.
 
-The separate `hunkyard preferences install-hook --host codex` command installs preference hooks in `${CODEX_HOME:-$HOME/.codex}/hooks.json`. Run it only when you want those hooks.
+The separate `hunkyard preferences install-hook --host codex` command installs hooks in `${CODEX_HOME:-$HOME/.codex}/hooks.json` that deliver your rules, check commits and pushes against your guards and run rule checks at the end of a turn. Codex runs them only after you trust them in `/hooks`.
 
 ## Usage
 

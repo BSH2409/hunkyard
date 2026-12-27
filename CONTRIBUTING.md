@@ -6,7 +6,7 @@ For bug fixes and small improvements, feel free to open a PR directly. For large
 
 ## Build from Source
 
-See [Build and run](docs/guide.md#build-and-run) in the guide for build instructions.
+See [Development](docs/guide.md#development) in the guide for build instructions.
 
 ### Cross-compile
 
@@ -23,6 +23,16 @@ make build-all
 ```bash
 go test ./...
 ```
+
+## Frontend Tests
+
+```bash
+npm ci --ignore-scripts
+make test-frontend
+npm run test:perf
+```
+
+`make setup-hooks` turns on the pre-commit checks.
 
 ## E2E Tests
 
@@ -69,6 +79,8 @@ These exercise hunkyard against its real collaborator - GitHub. They are heavier
 ### hunkyard ↔ GitHub PR roundtrip
 
 `make e2e-roundtrip` runs the live GitHub PR roundtrip in `roundtrip_integration_test.go` (build tag `e2e_github`): each scenario opens a real sandbox PR, drives `hunkyard pull` / `hunkyard push` through one state transition, and asserts on both local review-file and live PR state. It needs `gh` authenticated and `HUNKYARD_ROUNDTRIP_REPO=<owner>/hunkyard-roundtrip-sandbox` exported. Scenarios are slow (~10–25s each) and rate-limited, which is why they stay out of CI.
+
+The local-only build rejects `hunkyard pull` and `hunkyard push`, so the suite passes only with a binary built without `localonly.Install()`.
 
 ```bash
 make e2e-roundtrip                                              # all scenarios

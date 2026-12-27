@@ -106,7 +106,7 @@ func TestRootHelpAliasesAndHiddenOmission(t *testing.T) {
 					t.Fatal(err)
 				}
 			})
-			if !strings.Contains(out, "hunkyard — local browser diff review") {
+			if !strings.Contains(out, "hunkyard — review your coding agent's work") {
 				t.Fatalf("root help missing heading:\n%s", out)
 			}
 			for _, hidden := range []string{"plan-hook", "_serve"} {

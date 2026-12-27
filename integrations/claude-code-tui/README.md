@@ -10,13 +10,7 @@ Claude in one go. Claude answers each comment in its thread through a tool.
 
 Needs Claude Code 2.1.287 or later (mods) and the `hunkyard` CLI on your PATH.
 
-```
-/plugin marketplace add BSH2409/hunkyard
-/plugin install hunkyard-tui@hunkyard
-```
-
-It sits next to the main `hunkyard` plugin from the same marketplace; you can
-have both. To try it from a checkout instead:
+It is not in the plugin marketplace. Run it from a checkout:
 
 ```sh
 claude --plugin-dir integrations/claude-code-tui

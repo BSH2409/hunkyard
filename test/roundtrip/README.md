@@ -21,6 +21,8 @@ Use throwaway repositories named `<owner>/hunkyard-roundtrip-sandbox`. The share
 
 ## Running
 
+The local-only build rejects `hunkyard pull` and `hunkyard push`, so the suite passes only with a binary built without `localonly.Install()`.
+
 ```bash
 make e2e-roundtrip
 

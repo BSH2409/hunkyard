@@ -266,9 +266,11 @@ refusal shows as a toast.
 
 ## The terminal twin
 
-`hunkyard preferences yard` opens the same Yard full screen in a terminal,
-with the same keys, menu and pointer, and `hunkyard yard` opens it on a
-Today tab with your reviews. It quits with `q` and leaves a form
+`hunkyard preferences yard` opens the Yard full screen in a terminal, with
+this pane's keys, menu and pointer. The terminal also has a Today tab with
+your reviews (`0`, where `hunkyard yard` opens), a Performance tab (`4`),
+`W` to write a rule check, `M` to choose the model, `N` and `O` to start
+maintenance or polish, and `D` for `hunkyard doctor`. It quits with `q` and leaves a form
 with esc. Its `A` runs the installed claude or codex CLI on the item and can
 apply the decision (it shows merges, retires and new rules as proposals
 first), and its `*` does that for every suggestion. This pane's `A` asks this

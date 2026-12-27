@@ -103,7 +103,7 @@ test.describe('Scope Toggle', () => {
 
     await page.keyboard.press('Shift+Digit3');
     await expect(since).toBeDisabled();
-    await expect(since).toHaveAccessibleDescription('Choose All.');
+    await expect(since).toHaveAccessibleDescription('Since last review needs All.');
     await expect(full).toHaveAttribute('aria-pressed', 'true');
 
     await page.reload();

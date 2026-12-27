@@ -19,7 +19,7 @@ test('a pinned review explicitly switches to the working tree to show staged cha
     await loadPage(page);
     const since = page.getByRole('button', { name: 'Since last review' });
     await expect(since).toBeDisabled();
-    await expect(since).toHaveAccessibleDescription('Switch to the working tree.');
+    await expect(since).toHaveAccessibleDescription('Since last review needs the working tree.');
     await expect(page.locator('#reviewUpdatesBanner')).toContainText('Pinned to commits');
     await expect(page.locator(`.tree-file[data-tree-path="${name}"]`)).toHaveCount(0);
     await page.getByRole('button', { name: 'Review working tree', exact: true }).click();

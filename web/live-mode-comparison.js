@@ -277,7 +277,7 @@
     dialog.innerHTML = '<header><h2 id="liveAreaEvidenceTitle">Area evidence</h2>' +
       window.hunkyard.icons.CLOSE_BUTTON + '</header>' +
       '<figure class="hunkyard-live-area-evidence"><figcaption></figcaption>' +
-      '<img alt="Captured review area" hidden><p role="status" hidden>Screenshot unavailable. The selected bounds are shown above.</p></figure>';
+      '<img alt="Captured review area" hidden><p role="status" hidden>Screenshot unavailable.</p></figure>';
     dialog.querySelector('figcaption').textContent =
       bounds.width + ' × ' + bounds.height + ' at (' + bounds.x + ', ' + bounds.y + ') CSS px · ' +
       anchor.viewport_width + ' × ' + anchor.viewport_height + ' viewport';

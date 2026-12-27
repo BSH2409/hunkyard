@@ -148,7 +148,7 @@ test('resizing from the upper-left keeps the room anchored on the right', async 
 test('agents must be explicitly invited before a group request', async ({ page, request }) => {
   await loadPage(page);
   await page.locator('#reviewChatToggle').click();
-  await expect(page.locator('.review-chat-composer-actions')).toContainText('Send to the terminal session that opened this review');
+  await expect(page.locator('.review-chat-composer-actions')).toContainText('Send to your terminal session');
   const claude = page.getByRole('button', { name: 'Ask Claude', exact: true });
   const codex = page.getByRole('button', { name: 'Ask Codex', exact: true });
   await expect(claude).toBeVisible();
