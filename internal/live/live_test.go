@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/BSH2409/hunkyard/internal/comment"
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/daemon"
 	"github.com/BSH2409/hunkyard/internal/focus"
@@ -1024,9 +1023,8 @@ func TestLiveSession_ExternalReplyEmitsCommentsChanged(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loadHunkyardJSON: %v", err)
 	}
-	if err := comment.AppendReply(&loaded, "pin1", "looking better", "bob", false, ""); err != nil {
-		t.Fatalf("appendReply: %v", err)
-	}
+	pin := &loaded.Files["/dashboard"].Comments[0]
+	pin.Replies = append(pin.Replies, session.Reply{ID: "rp1", Body: "looking better", Author: "bob"})
 	if err := review.SaveHunkyardJSON(identity, loaded); err != nil {
 		t.Fatalf("saveHunkyardJSON: %v", err)
 	}
