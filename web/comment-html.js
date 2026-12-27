@@ -35,11 +35,8 @@
     'summary', 'tabindex', 'title', 'type', 'usemap', 'valign', 'value',
     'width', 'itemprop', 'class', 'data-ref-id'
   ];
-  // Hunkyard-generated classes only — suggestion diffs + ref spans, plus the
-  // GitHub Markdown classes hunkyard-gfm.js emits (task lists, alerts, math).
-  // language-* survives so fenced code can be highlighted after sanitize
-  // (hunkyard-code-highlight.js upgrades the mounted block); math-inline and
-  // math-display placeholders are rendered by hunkyard-math.js the same way.
+  // Hunkyard-generated classes only. language-* survives so fenced code can be
+  // highlighted after sanitize.
   var SAFE_CLASS = /^(?:language-[\w-]+|comment-ref|comment-ref-code|suggestion-[\w-]+|diff-word-(?:del|add)|task-list-item(?:-checkbox|-label)?|contains-task-list|markdown-alert(?:-(?:note|tip|important|warning|caution|title))?|math-(?:inline|display|block))$/;
   var SAFE_COMMENT_REF = /^(?:c|r|rp)_[a-f0-9]{6,}$/;
   var SAFE_URL = /^(?:(?:https?|mailto):|(?:\/|\.{1,2}\/|#))/i;
@@ -48,8 +45,6 @@
     return value === '' || SAFE_URL.test(String(value).trim());
   }
 
-  // Split srcset candidates (comma-separated), keep only entries whose URL
-  // passes the same SAFE_URL check used for src/href.
   function sanitizeSrcset(value) {
     var kept = [];
     String(value).split(',').forEach(function (entry) {

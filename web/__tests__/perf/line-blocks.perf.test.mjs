@@ -1,10 +1,3 @@
-// Perf: markdown parse + buildLineBlocks on a 10k-line plan fixture.
-// Run: npm run test:perf (also runs under plain node --test discovery).
-//
-// This is the core document-render path for large AI-generated plans.
-// Budgets are ~50x measured (parse ~35ms, blocks ~10ms on M4) so CI only
-// fails on algorithmic regressions, never on runner noise.
-
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -36,8 +29,6 @@ function loadLineBlocks() {
   return sandbox.window.hunkyard.lineBlocks;
 }
 
-// Deterministic 10k-line markdown mixing every block type the splitter drills
-// into: headings, paragraphs, lists (nested), fences, tables, blockquotes.
 function buildFixture() {
   const rand = mulberry32(42);
   const pick = (arr) => arr[Math.floor(rand() * arr.length)];

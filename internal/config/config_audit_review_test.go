@@ -10,41 +10,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// Trace (review/VCS keys):
-//   cleanup_on_approve / notify_on_round_ready: *bool parsed by LoadConfigFile
-//     with presence bits (explicit null parses as a nil pointer but still
-//     counts as present); mergeConfigs copies the project pointer only when
-//     the presence bit is set, so an explicit project false can override a
-//     global true. Consumers: CleanupOnApproveEnabled() (default true) ->
-//     internal/session review_cli.go / plan_cli.go -> stopDaemonOnApproval -> CleanupOnApproval;
-//     NotifyOnRoundReadyEnabled() (default false) -> internal/server
-//     daemon_cli.go DaemonCLIConfig.NotifyOnRoundReady -> notify.RoundReady.
-//   disable_stats: plain bool with presence tracking; project explicit
-//     true/false overrides global (same pattern as no_integration_check).
-//     Consumers: internal/server daemon_bootstrap.go
-//     ShouldRecordStatsOnShutdown and server.go /api/finish stats gate.
-//   ignore_patterns / auto_viewed_patterns: unioned on merge (global first).
-//     ignore_patterns runtime default [".hunkyard/"] applies only when neither
-//     file sets the key. Consumers: FilterIgnored / FilterPathsIgnored and
-//     session ignorePatterns; auto_viewed_patterns -> /api/config (server.go),
-//     matched client-side only. Both are already covered in config_test.go
-//     (TestMergeConfigs_IgnorePatternsUnion, TestLoadConfig*,
-//     TestLoadConfigFile_AutoViewedPatterns*, TestMergeConfigs_AutoViewedPatternsUnion);
-//     base_branch likewise (TestBaseBranchConfig). This file only adds the
-//     LoadConfig-level union/no-default check for auto_viewed_patterns.
-//   author: project non-empty wins; empty -> `git config user.name` in
-//     LoadConfig step 5. Consumer: DaemonCLIConfig.Author.
-//   vcs: only "git" is valid; any other value is cleared with a stderr warning
-//     per file at load (Sapling and Jujutsu were removed in v1.0.3). Project
-//     non-empty wins on merge. Consumer: server daemon_cli.go
-//     resolveVCSOverride(flag, cfg.VCS) -> vcs.DetectVCS.
-//   default_markdown_view: invalid values cleared with a stderr warning per
-//     file at load (validDefaultMarkdownView); preferProjectString on merge.
-//     Consumer: /api/config (server.go) -> frontend initial markdown view.
-//     Basic coverage lives in config_test.go (TestLoadConfigFile_DefaultMarkdownView*,
-//     TestMergeConfigs_DefaultMarkdownViewProjectOverrides, TestLoadConfig_DefaultMarkdownView*);
-//     this file adds the invalid-project-value x merge interaction.
-
 func writeAuditReviewConfig(t *testing.T, dir, raw string) string {
 	t.Helper()
 	p := filepath.Join(dir, ".hunkyard.config.json")
@@ -56,14 +21,13 @@ func writeAuditReviewConfig(t *testing.T, dir, raw string) string {
 
 func auditBoolPtr(v bool) *bool { return &v }
 
-// auditTriBool describes one presence-tracked *bool review key.
 type auditTriBool struct {
 	key          string
 	get          func(Config) *bool
 	set          func(*Config, *bool)
 	presence     func(ConfigPresence) bool
 	enabled      func(Config) bool
-	unsetDefault bool // Enabled() result when the value is nil
+	unsetDefault bool
 }
 
 func auditTriBoolKeys() []auditTriBool {
@@ -87,9 +51,6 @@ func auditTriBoolKeys() []auditTriBool {
 	}
 }
 
-// TestAuditReviewTriStateBoolLoad verifies JSON parsing and presence tracking
-// for cleanup_on_approve and notify_on_round_ready, including the explicit
-// null edge (nil pointer, presence still recorded).
 func TestAuditReviewTriStateBoolLoad(t *testing.T) {
 	for _, tb := range auditTriBoolKeys() {
 		t.Run(tb.key+"/explicit true", func(t *testing.T) {
@@ -125,8 +86,6 @@ func TestAuditReviewTriStateBoolLoad(t *testing.T) {
 			}
 		})
 		t.Run(tb.key+"/explicit null keeps presence", func(t *testing.T) {
-			// null unmarshals to a nil pointer but the key is present, so a
-			// project null overrides a global value back to the unset default.
 			dir := t.TempDir()
 			cfg, presence, err := LoadConfigFile(writeAuditReviewConfig(t, dir, `{"`+tb.key+`": null}`))
 			if err != nil {
@@ -161,8 +120,6 @@ func TestAuditReviewTriStateBoolLoad(t *testing.T) {
 	}
 }
 
-// TestAuditReviewTriStateBoolPresenceMerge verifies mergeConfigs copies the
-// project pointer only when the presence bit is set.
 func TestAuditReviewTriStateBoolPresenceMerge(t *testing.T) {
 	for _, tb := range auditTriBoolKeys() {
 		t.Run(tb.key+"/absent project keeps global true", func(t *testing.T) {
@@ -212,9 +169,6 @@ func TestAuditReviewTriStateBoolPresenceMerge(t *testing.T) {
 			}
 		})
 		t.Run(tb.key+"/project true without presence bit is ignored", func(t *testing.T) {
-			// Guards the presence gate itself: a project value that was never
-			// recorded as present (e.g. zero Config from a missing file) must
-			// not clobber the global pointer.
 			global := Config{}
 			tb.set(&global, auditBoolPtr(false))
 			project := Config{}
@@ -228,8 +182,6 @@ func TestAuditReviewTriStateBoolPresenceMerge(t *testing.T) {
 			}
 		})
 		t.Run(tb.key+"/project null resets to unset default", func(t *testing.T) {
-			// Current behavior: presence(true) + nil pointer replaces the
-			// global pointer with nil, so Enabled() falls back to the default.
 			global := Config{}
 			tb.set(&global, auditBoolPtr(false))
 			presence := ConfigPresence{}
@@ -259,14 +211,12 @@ func TestAuditReviewCleanupOnApproveEndToEnd(t *testing.T) {
 	testutil.SetHome(t, homeDir)
 	writeAuditReviewConfig(t, homeDir, `{"cleanup_on_approve": true}`)
 
-	// Project explicit false wins over global true.
 	projectDir := t.TempDir()
 	writeAuditReviewConfig(t, projectDir, `{"cleanup_on_approve": false}`)
 	if got := LoadConfig(projectDir).CleanupOnApproveEnabled(); got {
 		t.Error("CleanupOnApproveEnabled() = true, want false (project explicit false wins)")
 	}
 
-	// No project config: global true stands.
 	emptyDir := t.TempDir()
 	if got := LoadConfig(emptyDir).CleanupOnApproveEnabled(); !got {
 		t.Error("CleanupOnApproveEnabled() = false, want true (global value)")
@@ -288,13 +238,11 @@ func TestAuditReviewNotifyOnRoundReadyEndToEnd(t *testing.T) {
 	testutil.SetHome(t, homeDir)
 	writeAuditReviewConfig(t, homeDir, `{"notify_on_round_ready": true}`)
 
-	// Global true stands when the project says nothing.
 	projectDir := t.TempDir()
 	if got := LoadConfig(projectDir).NotifyOnRoundReadyEnabled(); !got {
 		t.Error("NotifyOnRoundReadyEnabled() = false, want true (global value)")
 	}
 
-	// Project explicit false wins over global true.
 	writeAuditReviewConfig(t, projectDir, `{"notify_on_round_ready": false}`)
 	if got := LoadConfig(projectDir).NotifyOnRoundReadyEnabled(); got {
 		t.Error("NotifyOnRoundReadyEnabled() = true, want false (project explicit false wins)")
@@ -324,7 +272,6 @@ func TestAuditReviewDisableStatsGlobalEndToEnd(t *testing.T) {
 		t.Error("DisableStats = false, want true (global value reaches server stats gate)")
 	}
 
-	// Unset everywhere -> false (stats recording enabled).
 	homeDir2 := t.TempDir()
 	testutil.SetHome(t, homeDir2)
 	if got := LoadConfig(t.TempDir()).DisableStats; got {
@@ -338,13 +285,11 @@ func TestAuditReviewDisableStatsProjectMerge(t *testing.T) {
 		t.Error("mergeConfigs dropped project disable_stats=true; want true")
 	}
 
-	// Explicit project false overrides global true.
 	merged = mergeConfigs(Config{DisableStats: true}, Config{DisableStats: false}, ConfigPresence{DisableStats: true})
 	if merged.DisableStats {
 		t.Error("mergeConfigs kept global disable_stats; want project explicit false")
 	}
 
-	// Absent project key leaves global alone.
 	merged = mergeConfigs(Config{DisableStats: true}, Config{}, ConfigPresence{})
 	if !merged.DisableStats {
 		t.Error("mergeConfigs cleared global disable_stats when project omitted key")
@@ -380,8 +325,6 @@ func TestAuditReviewAutoViewedPatternsEndToEnd(t *testing.T) {
 }
 
 func TestAuditReviewAutoViewedPatternsNoRuntimeDefault(t *testing.T) {
-	// Unlike ignore_patterns (runtime default [".hunkyard/"]), auto_viewed_patterns
-	// has no runtime default: unset everywhere stays empty.
 	homeDir := t.TempDir()
 	testutil.SetHome(t, homeDir)
 	projectDir := t.TempDir()
@@ -425,16 +368,12 @@ func TestAuditReviewAuthorEndToEnd(t *testing.T) {
 		t.Errorf("Author = %q, want Project Author (project wins end-to-end)", got)
 	}
 
-	// Empty project config keeps the global author and skips the VCS fallback.
 	emptyDir := t.TempDir()
 	if got := LoadConfig(emptyDir).Author; got != "Global Author" {
 		t.Errorf("Author = %q, want Global Author when project unset", got)
 	}
 }
 
-// TestAuditReviewAuthorVCSFallback exercises LoadConfig step 5: an unset author
-// falls back to the git user name, whatever the vcs key says. Shims replace
-// git and jj on PATH so the result is deterministic.
 func TestAuditReviewAuthorVCSFallback(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("fake git/jj shims are POSIX shell scripts")
@@ -442,7 +381,7 @@ func TestAuditReviewAuthorVCSFallback(t *testing.T) {
 	tests := []struct {
 		name        string
 		projectJSON string
-		shims       map[string]string // binary name -> shell body
+		shims       map[string]string
 		want        string
 	}{
 		{
@@ -524,17 +463,12 @@ func TestAuditReviewVCSEndToEnd(t *testing.T) {
 		t.Errorf("VCS = %q, want git (removed project value is cleared at load)", got)
 	}
 
-	// No project config: global value stands.
 	emptyDir := t.TempDir()
 	if got := LoadConfig(emptyDir).VCS; got != "git" {
 		t.Errorf("VCS = %q, want git when project unset", got)
 	}
 }
 
-// TestAuditReviewDefaultMarkdownViewInvalidProjectKeepsGlobal covers the
-// interaction between per-file validation and preferProjectString: an invalid
-// project value is cleared at load, so the valid global value survives instead
-// of being overridden by garbage.
 func TestAuditReviewDefaultMarkdownViewInvalidProjectKeepsGlobal(t *testing.T) {
 	homeDir := t.TempDir()
 	testutil.SetHome(t, homeDir)
@@ -546,7 +480,6 @@ func TestAuditReviewDefaultMarkdownViewInvalidProjectKeepsGlobal(t *testing.T) {
 		t.Errorf("DefaultMarkdownView = %q, want global document (invalid project value cleared at load)", got)
 	}
 
-	// Invalid with no global value stays unset.
 	homeDir2 := t.TempDir()
 	testutil.SetHome(t, homeDir2)
 	projectDir2 := t.TempDir()

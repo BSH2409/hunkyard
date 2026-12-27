@@ -11,15 +11,6 @@ import {
   waitForAgentReady,
 } from './livemode-helpers';
 
-// Tests for the in-iframe hunkyard-agent.js — boot signal, origin guard, mode flip,
-// hover overlay, click capture/suppression, selection emission, screenshot
-// fallback, focus-state, ancestor menu, and the agent-error toast surface.
-//
-// Selectors reflect the actual production DOM (frontend/hunkyard-agent.js +
-// frontend/live-mode.js). The original Phase F skeletons targeted a wrapper
-// (iframe.hunkyard-live-iframe-frame) instead of the iframe itself
-// (#hunkyardLiveIframe); we use the helpers' getIframe() throughout.
-
 test.describe('live-mode agent — boot + handshake', () => {
   test.beforeEach(async ({ request }) => {
     await clearAllLivePins(request);
@@ -27,24 +18,18 @@ test.describe('live-mode agent — boot + handshake', () => {
 
   test('agent posts agent-ready on boot', async ({ page }) => {
     await waitForAgentReady(page);
-    // Agent-ready in the chrome's message log; chrome unlocks the Pin button.
     await expect(page.locator('#liveModeToggle button[data-mode="pin"]')).toBeEnabled();
   });
 
   test('agent rejects inbound messages from a foreign origin', async ({ page }) => {
-    // hunkyard-agent.js validates ev.origin === expectedApiOrigin and ev.source
-    // === window.parent. We can't actually post from a foreign origin in a
-    // single-page test, but we can post from the iframe's own window — that
-    // fails the source check (parent !== self) and must be ignored.
+    // We can't actually post from a foreign origin in a single-page test, but
+    // we can post from the iframe's own window — that fails the source check
+    // (parent !== self) and must be ignored.
     await waitForAgentReady(page);
     const iframe = getIframe(page);
-    // Capture mode before, post a foreign-source set-mode, verify mode unchanged.
-    // Live mode defaults to Comment (pin); a dropped message must not flip it.
     await iframe.locator('body').evaluate(() => {
-      // Posting to self bypasses the parent-source guard and should be dropped.
       window.postMessage({ type: 'set-mode', value: 'navigate' }, '*');
     });
-    // Allow a microtask flush; mode must remain 'pin'.
     await expect.poll(
       () => iframe.locator('body').evaluate(() => {
         return (window as unknown as { __hunkyardAgentState?: { mode?: string } })
@@ -54,10 +39,6 @@ test.describe('live-mode agent — boot + handshake', () => {
   });
 
   test('agent posts to the verified API origin, not "*"', async ({ page }) => {
-    // The chrome lives at one origin (#hunkyardLiveIframe parent); the proxied
-    // upstream lives at a different one. The agent reads the API origin from
-    // its own <script src=...> URL. We assert that __hunkyardAgentState reflects
-    // an expectedApiOrigin equal to the chrome's origin (not "*", not null).
     await waitForAgentReady(page);
     const apiOrigin = await getIframe(page).locator('body').evaluate(() => {
       return (window as unknown as { __hunkyardAgentState?: { expectedApiOrigin?: string } })
@@ -70,8 +51,6 @@ test.describe('live-mode agent — boot + handshake', () => {
   test('agent flips internal mode on set-mode pin', async ({ page }) => {
     await waitForAgentReady(page);
     await enterPinMode(page);
-    // Chrome's toolbar click postMessages set-mode to the iframe; the agent
-    // updates its own state. Verify the *agent* (not just the chrome) saw it.
     await expect.poll(
       () => getIframe(page).locator('body').evaluate(() => {
         return (window as unknown as { __hunkyardAgentState?: { mode?: string } })
@@ -82,7 +61,6 @@ test.describe('live-mode agent — boot + handshake', () => {
 
   test('P toggles Comment mode while the iframe owns focus', async ({ page }) => {
     await waitForAgentReady(page);
-    // Start from Browse so P has something to flip into Comment.
     await page.locator('#liveModeToggle button[data-mode="navigate"]').click();
     await expect(page.locator('#liveModeToggle button[data-mode="navigate"]')).toHaveClass(/active/);
     const target = getIframe(page).locator('#primary-btn');
@@ -102,7 +80,6 @@ test.describe('live-mode agent — pin mode hover + click', () => {
   test('hover paints outline overlay in pin mode', async ({ page }) => {
     await waitForAgentReady(page);
     await enterPinMode(page);
-    // Move pointer onto a stable element; the agent must show #hunkyard-agent-overlay.
     const target = getIframe(page).locator('#primary-btn');
     await target.scrollIntoViewIfNeeded();
     await target.hover();
@@ -115,13 +92,11 @@ test.describe('live-mode agent — pin mode hover + click', () => {
 
   test('click in pin mode posts selection with dom_anchor', async ({ page }) => {
     await waitForAgentReady(page);
-    // Reset chrome message log so we can find the freshly-posted selection.
     await page.evaluate(() => {
       (window as unknown as { __hunkyardLiveMessages?: unknown[] }).__hunkyardLiveMessages = [];
     });
     await enterPinMode(page);
     await getIframe(page).locator('#primary-btn').click();
-    // The chrome logs every inbound postMessage from the agent.
     await expect.poll(
       () => page.evaluate(() => {
         const log = (window as unknown as { __hunkyardLiveMessages?: { type: string; dom_anchor?: { pathname?: string } }[] })
@@ -155,7 +130,6 @@ test.describe('live-mode agent — pin-mode interaction suppression', () => {
     });
     await setIframeRoute(page, '/widgets');
     await expect(getIframe(page).locator('#widgets-title')).toBeVisible();
-    // Re-handshake against the new document's agent.
     await expect.poll(
       () => page.evaluate(() => {
         const log = (window as unknown as { __hunkyardLiveMessages?: { type: string }[] })
@@ -165,8 +139,6 @@ test.describe('live-mode agent — pin-mode interaction suppression', () => {
       { timeout: 15_000 },
     ).toBe(true);
     await enterPinMode(page);
-    // Wait for the agent inside /widgets to actually flip to pin mode (the
-    // chrome's set-mode postMessage is async).
     await expect.poll(
       () => getIframe(page).locator('body').evaluate(() => {
         return (window as unknown as { __hunkyardAgentState?: { mode?: string } })
@@ -186,8 +158,6 @@ test.describe('live-mode agent — pin-mode interaction suppression', () => {
 
   test('Enter and Space select a focused button without activating it', async ({ page }) => {
     await waitForAgentReady(page);
-    // Clear chrome message log so the agent-ready poll below observes the
-    // /widgets agent's handshake, not a stale one from /.
     await page.evaluate(() => {
       (window as unknown as { __hunkyardLiveMessages?: unknown[] }).__hunkyardLiveMessages = [];
     });
@@ -284,7 +254,6 @@ test.describe('live-mode agent — selection round-trip', () => {
   test('selection event opens the composer with anchor chip', async ({ page }) => {
     await openPinComposer(page);
     await expect(page.locator('.hunkyard-live-composer')).toBeVisible();
-    // Composer's chip carries the accessible name or a derived label, not raw outerHTML.
     const chip = page.locator('.hunkyard-live-composer-target');
     await expect(chip).toBeVisible();
     await expect(chip).toContainText(/Primary/);
@@ -299,11 +268,9 @@ test.describe('live-mode agent — selection round-trip', () => {
     await page.locator('.hunkyard-live-composer-save').click();
     const resp = await postPromise;
     expect(resp.ok()).toBeTruthy();
-    // Body must include the dom_anchor that the agent built.
     const sent = resp.request().postDataJSON() as { dom_anchor?: { pathname?: string }; body?: string };
     expect(sent.dom_anchor?.pathname).toBe('/');
     expect(sent.body).toBe('Pin saved via agent test');
-    // Composer closes; row appears in the panel.
     await expect(page.locator('.hunkyard-live-composer')).toHaveCount(0);
     await expect(page.locator('#commentsPanelBody .hunkyard-live-comment-row')).toHaveCount(1);
   });
@@ -326,7 +293,6 @@ test.describe('live-mode agent — selection round-trip', () => {
     await openPinComposer(page);
     await page.locator('.hunkyard-live-composer-cancel').click();
     await expect(page.locator('.hunkyard-live-composer')).toHaveCount(0);
-    // Agent still in pin mode (so the next click pins again without re-toggling).
     await expect.poll(
       () => getIframe(page).locator('body').evaluate(() => {
         return (window as unknown as { __hunkyardAgentState?: { mode?: string } })
@@ -371,7 +337,6 @@ test.describe('live-mode agent — focus-state protocol', () => {
       }),
       { timeout: 15_000 },
     ).toBe(true);
-    // Reset log to make the in/out sequence easy to find.
     await page.evaluate(() => {
       (window as unknown as { __hunkyardLiveMessages?: unknown[] }).__hunkyardLiveMessages = [];
     });
@@ -425,9 +390,6 @@ test.describe('live-mode agent — shadow DOM host fallback', () => {
     await page.evaluate(() => {
       (window as unknown as { __hunkyardLiveMessages?: unknown[] }).__hunkyardLiveMessages = [];
     });
-    // Dispatch a click that originates from the inner shadow button. The
-    // event's composedPath() includes the shadow target, which the agent uses
-    // to detect shadow-DOM membership (elementFromPoint retargets to the host).
     await getIframe(page).locator('body').evaluate(() => {
       const host = document.getElementById('shadow-host') as HTMLElement | null;
       host?.setAttribute('aria-label', 'Widget shell');
@@ -470,7 +432,6 @@ test.describe('live-mode agent — end-to-end pin flow', () => {
     await page.locator('.hunkyard-live-composer-save').click();
     await expect(page.locator('.hunkyard-live-composer')).toHaveCount(0);
     await expect(page.locator('#commentsPanelBody .hunkyard-live-comment-row')).toHaveCount(1);
-    // And the marker was rendered inside the iframe.
     await expect(getIframe(page).locator('.hunkyard-live-marker')).toHaveCount(1);
   });
 });

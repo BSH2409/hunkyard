@@ -11,9 +11,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// staleInventory is the fixture with three more stale candidates: on a
-// dormant rule, an active one and an imported one. Marked from the top,
-// "1 space shift+end" marks all seven items.
 func staleInventory() preferences.Inventory {
 	inventory := fixtureInventory()
 	for i, id := range []string{"r-dormant", "r-active", "r-imported"} {
@@ -22,9 +19,6 @@ func staleInventory() preferences.Inventory {
 	return inventory
 }
 
-// batched runs the batch effect began through to its end as the loop
-// would: each item's curation fails with refusals[its rule or observation]
-// and the inventory read at the end is the same.
 func batched(m Model, effect *Effect, refusals map[string]error) (Model, []Effect) {
 	effects := []Effect{}
 	for effect != nil && m.batching() {
@@ -51,7 +45,7 @@ func TestBatches(t *testing.T) {
 		refusals    map[string]error
 		wantEffects []Effect
 		wantMessage string
-		wantMarks   []string // the tab's marks after the batch
+		wantMarks   []string
 	}{
 		{
 			name: "suggestions accept takes the stale candidates it can accept", inventory: &stale, keys: "1 space shift+end a",
@@ -254,7 +248,7 @@ func TestLoopRunsABatchItemByItem(t *testing.T) {
 		keys        string
 		acceptErr   error
 		wantCalls   []string
-		wantFrames  []string // in this order
+		wantFrames  []string
 		wantMessage string
 	}{
 		{
@@ -295,7 +289,6 @@ func TestLoopRunsABatchItemByItem(t *testing.T) {
 			if last := drawn[len(drawn)-1]; !strings.Contains(last, tc.wantMessage) {
 				t.Fatalf("last frame lacks %q", tc.wantMessage)
 			}
-			// One read to start and one when the batch ends: items read nothing.
 			if !slices.Equal(curator.calls, tc.wantCalls) || curator.reads != 2 {
 				t.Fatalf("calls %q reads %d; want %q and 2", curator.calls, curator.reads, tc.wantCalls)
 			}

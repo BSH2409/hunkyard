@@ -123,8 +123,6 @@ func TestFocusKeyFor(t *testing.T) {
 	}
 }
 
-// TestFocusKeyFor_WireFormat locks down the exact string format produced for
-// each focus kind.
 func TestFocusKeyFor_WireFormat(t *testing.T) {
 	cases := []struct {
 		name string
@@ -188,7 +186,6 @@ func TestSession_GetComments_FiltersByScope(t *testing.T) {
 	if _, ok := s.AddComment("plan.md", 2, 2, "RIGHT", "fs", "", "u"); !ok {
 		t.Fatal("AddComment(full_stack) failed")
 	}
-	// In layer scope, only "layer" is visible.
 	s.Focus = Focus{Kind: FocusRange, DiffScope: DiffScopeLayer, HeadSHA: "h"}
 	got := s.GetComments("plan.md")
 	if len(got) != 1 || got[0].Body != "layer" {
@@ -198,16 +195,13 @@ func TestSession_GetComments_FiltersByScope(t *testing.T) {
 
 func TestSession_GetComments_LegacyHiddenInRange(t *testing.T) {
 	s := newTestSession(t)
-	// Author in working-tree mode (no scope stamp).
 	if _, ok := s.AddComment("plan.md", 1, 1, "RIGHT", "old", "", "u"); !ok {
 		t.Fatal("AddComment(legacy) failed")
 	}
-	// Switch focus.
 	s.Focus = Focus{Kind: FocusRange, DiffScope: DiffScopeLayer, HeadSHA: "h"}
 	if len(s.GetComments("plan.md")) != 0 {
 		t.Error("legacy comment should not appear in range view")
 	}
-	// Switch back — comment reappears.
 	s.Focus = Focus{Kind: FocusWorkingTree}
 	if len(s.GetComments("plan.md")) != 1 {
 		t.Error("legacy comment should be visible in working tree")
@@ -230,14 +224,6 @@ func TestCarryForwardComment_PreservesScope(t *testing.T) {
 	}
 }
 
-// BenchmarkVisibleInFocus measures the cost of the linear filter scan that
-// every GetComments call runs, via countVisibleComments (the real path,
-// with the focus key hoisted out of the loop). visibleInFocusKey itself is a
-// pure pointer comparison + two string compares once the key is hoisted, so
-// we expect single-digit ns per comment and zero allocs. Locking in this
-// assumption makes "should we add an index?" decisions evidence-based.
-//
-// Run: go test -bench=BenchmarkVisibleInFocus -benchmem
 func BenchmarkVisibleInFocus(b *testing.B) {
 	for _, n := range []int{10, 100, 500, 1000} {
 		comments := makeBenchComments(n)
@@ -253,14 +239,12 @@ func BenchmarkVisibleInFocus(b *testing.B) {
 	}
 }
 
-// makeBenchComments builds n comments split roughly half-and-half between two
-// focus keys plus 10% legacy/working-tree, simulating a realistic mix.
 func makeBenchComments(n int) []Comment {
 	out := make([]Comment, n)
 	for i := 0; i < n; i++ {
 		switch i % 10 {
 		case 0:
-			out[i] = Comment{FocusKey: "", DiffScope: ""} // legacy/working-tree
+			out[i] = Comment{FocusKey: "", DiffScope: ""}
 		case 1, 2, 3, 4:
 			out[i] = Comment{FocusKey: "pr:295", DiffScope: "layer"}
 		default:

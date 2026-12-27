@@ -18,15 +18,12 @@ import (
 
 var autoPolishStart = time.Date(2026, 8, 20, 9, 0, 0, 0, time.UTC)
 
-// movableClock gives s a clock the test moves by writing through the
-// returned pointer.
 func movableClock(s *Store, at time.Time) *time.Time {
 	now := at
 	s.config.Clock = func() time.Time { return now }
 	return &now
 }
 
-// fakeLookPath makes installed the adviser CLIs on PATH for auto polish.
 func fakeLookPath(t *testing.T, installed ...string) {
 	t.Helper()
 	previous := maintenanceAdviserLookPath
@@ -46,7 +43,6 @@ func setAutoPolishMaxCalls(t *testing.T, calls int) {
 	t.Cleanup(func() { autoPolishMaxCalls = previous })
 }
 
-// noModelCall fails the test when a polish call starts.
 func noModelCall(t *testing.T) adviceRunner {
 	return func(context.Context, []string, []string, string, []byte) (io.Reader, func() error, error) {
 		t.Error("a model call was made")
@@ -60,8 +56,6 @@ var (
 	claudeSet = config.PreferencesAdviser{Host: "claude"}
 )
 
-// autoPolishFixture seeds global, milo and orion rules: m3 is pinned and
-// o1 and o2 are kept separate. It returns the rules' IDs by short name.
 func autoPolishFixture(t *testing.T) (*Store, map[string]string) {
 	t.Helper()
 	s := testStore(t)
@@ -168,7 +162,6 @@ func TestAutoPolishAppliesWhatItMayAndLeavesTheRest(t *testing.T) {
 	if !slices.Equal(slices.Sorted(maps.Keys(run.OwnChanges)), slices.Sorted(slices.Values([]string{ids["g1"], ids["m5"], ids["m1"], ids["o3"]}))) {
 		t.Errorf("own changes %v", run.OwnChanges)
 	}
-	// What this run changed is not a change for the next one.
 	if scopes := changedPolishScopes(inventoryOf(t, s), run); len(scopes) != 0 {
 		t.Errorf("the run's own changes count as changed: %v", scopes)
 	}
@@ -285,8 +278,6 @@ func TestAutoPolishBatches(t *testing.T) {
 	}
 }
 
-// TestAutoPolishCarriesScopesOverTheCap runs polish day after day with one
-// call a run: each run takes the next scope and carries the rest.
 func TestAutoPolishCarriesScopesOverTheCap(t *testing.T) {
 	s, _, _ := polishStore(t)
 	now := movableClock(s, autoPolishStart)
@@ -413,7 +404,6 @@ func TestAutoPolishWithoutAnAdviserIsSkipped(t *testing.T) {
 	if failed := activityKinds(t, s, activityPolishFailed); len(failed) != 1 || failed[0].Detail != "no_adviser" {
 		t.Errorf("activity %+v", failed)
 	}
-	// A configured host that is not installed is not swapped for another.
 	fakeLookPath(t, "claude")
 	if report := s.runAutoPolish(context.Background(), polishOn, config.PreferencesAdviser{Host: "codex"}, autoPolishRequest{now: true}); report["reason"] != "no_adviser" {
 		t.Fatalf("report %v", report)
@@ -425,9 +415,7 @@ func TestAutoPolishSkipsRefusedAndVanishedProposals(t *testing.T) {
 	movableClock(s, autoPolishStart)
 	fakeLookPath(t, "claude")
 	answer := polishText(t,
-		// The merged wording is m4's, which the engine refuses as a duplicate.
 		map[string]any{"action": "merge", "rule_id": ids["m1"], "merged_ids": []string{ids["m2"]}, "directive": "Indent shell scripts with tabs."},
-		// o3 is retired while the model runs.
 		map[string]any{"action": "reword", "rule_id": ids["o3"], "directive": "Name each test file after its unit."},
 		map[string]any{"action": "reword", "rule_id": ids["m5"], "directive": "Run the linter before committing."},
 	)
@@ -643,7 +631,6 @@ func TestMaintainAutoPolishCLI(t *testing.T) {
 }
 
 func TestAutoPolishInStatusDoctorAndStatusline(t *testing.T) {
-	// The status line opens the store itself, on the real clock.
 	s, _, _ := polishStore(t)
 	now := time.Now().UTC().Truncate(time.Second)
 	movableClock(s, now)
@@ -711,8 +698,6 @@ func TestAutoPolishInStatusDoctorAndStatusline(t *testing.T) {
 		t.Errorf("summary %q", summary)
 	}
 
-	// Off, by default or by choice: no schedule anywhere, and while there
-	// is work the tip, as information rather than a warning.
 	for _, body := range []string{`{"preferences_maintenance":{"host":"claude"}}`, `{"preferences_maintenance":{"host":"claude","polish":{"auto":false,"interval":"7d"}}}`} {
 		writeGlobalConfig(t, body)
 		if c := check(t); c.Status != "info" || c.Detail != autoPolishTipText {

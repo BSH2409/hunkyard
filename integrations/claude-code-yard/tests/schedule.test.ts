@@ -131,7 +131,6 @@ const BAND = {
   },
 } as const
 
-/** The status line text the plugin hands on, as a hook beneath it reads it. */
 function statusLineText(on: On): () => string | null {
   let text: string | null = null
   on('ui.render', { component: 'StatusLine' }, ($, e, next) => {

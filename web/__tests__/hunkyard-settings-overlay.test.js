@@ -1,19 +1,9 @@
-// hunkyard-settings-overlay.test.js — exercise the shared Settings overlay
-// shell extracted from app.js. The shell owns open/close/Esc/?/focus-trap/
-// sliding-underline/tab click + arrow-key nav. Pane rendering is the
-// caller's responsibility (delegated via onOpen / onTabSwitch hooks).
-//
-// Tests run against a hand-rolled DOM stub (no jsdom available in this
-// repo) and so verify behaviour at the API boundary: classList toggles,
-// aria-selected updates, focus calls, listener invocation paths.
 'use strict';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
-
-// ---------- minimal DOM ----------------------------------------------------
 
 function makeClassList() {
   var s = new Set();
@@ -56,7 +46,6 @@ function makeNode(tag, opts) {
     get className() { return (this._classes || []).join(' '); },
     focus: function () { this.focusCount++; doc.activeElement = this; },
     closest: function (sel) {
-      // very small subset: '#id', '.cls[data-tab]', '.cls'
       var n = this;
       while (n) {
         if (sel.charAt(0) === '#' && '#' + n.attrs.id === sel) return n;
@@ -75,7 +64,6 @@ function makeNode(tag, opts) {
       return hits.length ? hits[0] : null;
     },
     querySelectorAll: function (sel) {
-      // recursive walk; supports a small selector subset used by the installer.
       var out = [];
       function matches(n) {
         var classes = n._classes || [];
@@ -93,7 +81,6 @@ function makeNode(tag, opts) {
         if (sel === '.settings-tab-underline') return classes.indexOf('settings-tab-underline') !== -1;
         if (sel === '.settings-pane') return classes.indexOf('settings-pane') !== -1;
         if (sel.indexOf('button:not([disabled])') === 0) {
-          // FOCUSABLE selector — match buttons (and inputs) that are not disabled
           return (n.tagName === 'BUTTON' || n.tagName === 'INPUT') && !n.attrs.disabled;
         }
         return false;
@@ -136,18 +123,6 @@ function makeDoc() {
 }
 
 function makeOverlay() {
-  // Build a structure that mirrors index.html:
-  //  .settings-overlay
-  //    .settings-tabs[role=tablist]
-  //      button.settings-tab[role=tab][data-tab=settings]
-  //      button.settings-tab[role=tab][data-tab=shortcuts]
-  //      button.settings-tab[role=tab][data-tab=updates]
-  //      button.settings-tab[role=tab][data-tab=about]
-  //      button.settings-tab-close#settingsClose
-  //    button.settings-pane[data-pane=settings] (.active)
-  //    button.settings-pane[data-pane=updates]
-  //    button.settings-pane[data-pane=shortcuts]
-  //    button.settings-pane[data-pane=about]
   var overlay = makeNode('div', { id: 'settingsOverlay', classes: ['settings-overlay'] });
   var content = makeNode('div', { classes: ['settings-content'] });
   var tabsBar = makeNode('div', { classes: ['settings-tabs'], role: 'tablist' });
@@ -184,7 +159,6 @@ function makeOverlay() {
   pane('shortcuts', false);
   pane('about', false);
 
-  // Plus a focusable button inside the active pane (so focus-trap has 2+ targets)
   var focusable1 = makeNode('button', { classes: [] });
   p1.appendChild(focusable1);
   overlay.appendChild(content);
@@ -198,8 +172,6 @@ function loadOverlay() {
   new Function('window', 'module', src)(sandbox.window, undefined);
   return sandbox.window.hunkyard.settingsOverlay;
 }
-
-// ---------- tests ----------------------------------------------------------
 
 test('install: open() activates overlay, switches tab, ensures underline, fires onOpen', () => {
   doc = makeDoc();
@@ -217,15 +189,12 @@ test('install: open() activates overlay, switches tab, ensures underline, fires 
 
   assert.equal(dom.overlay.classList.contains('active'), true);
   assert.equal(openTab, 'shortcuts');
-  // sliding underline created and parented under .settings-tabs
   var underline = dom.tabsBar._children.filter(function (c) {
     return c._classes && c._classes.indexOf('settings-tab-underline') !== -1;
   });
   assert.equal(underline.length, 1, 'underline element appended');
-  // sliding underline positioned over the active tab (shortcuts: x=50, w=50)
   assert.equal(underline[0].style.left, '50px');
   assert.equal(underline[0].style.width, '50px');
-  // shortcuts tab is aria-selected=true; settings is false
   assert.equal(dom.t1.attrs['aria-selected'], 'false');
   assert.equal(dom.t2.attrs['aria-selected'], 'true');
 });
@@ -254,17 +223,13 @@ test('focus trap: Tab from last focusable wraps to first', () => {
   var dom = makeOverlay();
   var ctl = api.install({ overlay: dom.overlay, document: doc });
 
-  // Add a second focusable so first/last differ
   var second = makeNode('button');
-  dom.overlay._children[1].appendChild(second); // append into pane
+  dom.overlay._children[1].appendChild(second);
 
   ctl.open();
 
-  // The querySelectorAll(FOCUSABLE) walks all buttons; first is t1 (tab),
-  // last is `second`. Simulate Tab while on the last:
   doc.activeElement = second;
   var prevented = false;
-  // overlay-level keydown handler is what enforces the trap
   var handlers = dom.overlay._listeners.keydown || [];
   assert.ok(handlers.length > 0, 'trap handler attached');
   handlers[0]({
@@ -273,7 +238,6 @@ test('focus trap: Tab from last focusable wraps to first', () => {
     preventDefault: function () { prevented = true; },
   });
   assert.equal(prevented, true, 'wrap prevents default');
-  // first focusable is the first tab button (t1)
   assert.equal(dom.t1.focusCount >= 1, true, 'first focusable received focus');
 });
 
@@ -286,7 +250,7 @@ test('focus trap: Shift+Tab from first focusable wraps to last', () => {
   dom.overlay._children[1].appendChild(second);
 
   ctl.open();
-  doc.activeElement = dom.t1; // first
+  doc.activeElement = dom.t1;
   var handlers = dom.overlay._listeners.keydown || [];
   var prevented = false;
   handlers[0]({
@@ -304,7 +268,6 @@ test('Arrow keys cycle through tabs (ARIA tabs pattern)', () => {
   var ctl = api.install({ overlay: dom.overlay, document: doc });
   ctl.open('settings');
 
-  // Fire keydown on the tablist
   var handlers = dom.tabsBar._listeners.keydown || [];
   assert.ok(handlers.length > 0, 'tablist keydown attached');
   handlers[0].call(dom.tabsBar, {
@@ -313,7 +276,6 @@ test('Arrow keys cycle through tabs (ARIA tabs pattern)', () => {
   assert.equal(ctl.getActiveTab(), 'shortcuts');
   assert.equal(dom.t2.focusCount >= 1, true);
 
-  // ArrowLeft from shortcuts -> settings
   handlers[0].call(dom.tabsBar, {
     key: 'ArrowLeft', preventDefault: function () {},
   });
@@ -334,7 +296,6 @@ test('switchTab updates classList + aria-selected + sliding underline position',
   var underline = dom.tabsBar._children.filter(function (c) {
     return c._classes && c._classes.indexOf('settings-tab-underline') !== -1;
   })[0];
-  // about tab: x=150, w=50
   assert.equal(underline.style.left, '150px');
   assert.equal(underline.style.width, '50px');
 });
@@ -372,7 +333,6 @@ test('toggle button click opens then closes', () => {
   var toggle = makeNode('button', { id: 'settingsToggle' });
   var ctl = api.install({ overlay: dom.overlay, toggle: toggle, document: doc });
 
-  // simulate click
   (toggle._listeners.click || []).forEach(function (fn) { fn({}); });
   assert.equal(ctl.isOpen(), true);
   (toggle._listeners.click || []).forEach(function (fn) { fn({}); });
@@ -386,7 +346,6 @@ test('clicking a tab inside overlay switches to it (delegated handler)', () => {
   var ctl = api.install({ overlay: dom.overlay, document: doc });
   ctl.open('settings');
 
-  // Wire dom.t2's parent chain so closest('.settings-tab[data-tab]') hits t2
   dom.t2.parentElement = dom.tabsBar;
 
   (dom.overlay._listeners.click || []).forEach(function (fn) {
@@ -416,8 +375,6 @@ test('destroy() unbinds toggle, overlay click, and document keydown handlers', (
   var ctl = api.install({ overlay: dom.overlay, toggle: toggle, document: doc });
   ctl.destroy();
 
-  // After destroy, firing Escape should not flip state (open_ is false anyway,
-  // but listeners should also be gone).
   assert.equal((doc._listeners.keydown || []).length, 0);
   assert.equal((toggle._listeners.click || []).length, 0);
   assert.equal((dom.overlay._listeners.click || []).length, 0);

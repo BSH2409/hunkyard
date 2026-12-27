@@ -23,19 +23,9 @@ func TestDaemonLifecycle(t *testing.T) {
 		t.Skip("skipping daemon lifecycle test in short mode")
 	}
 	if runtime.GOOS == "windows" {
-		// TODO(windows): re-evaluate now that terminateProcess uses
-		// GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT) before falling back to
-		// TerminateProcess — the daemon's signal handler should now run on
-		// shutdown and let cmd.Wait return cleanly. The detached child +
-		// readiness-pipe (ExtraFiles FD 3) combo still produces
-		// subprocess-lifecycle behavior that differs from POSIX, so this
-		// suite remains skipped pending hands-on validation on a Windows
-		// runner. The runtime daemon code path is still exercised by
-		// daemon_test.go unit tests on Windows.
 		t.Skip("daemon E2E spawn/wait/kill semantics differ on Windows; covered by daemon_test.go unit tests; TODO: revisit after CTRL_BREAK shutdown lands")
 	}
 
-	// Build hunkyard binary
 	dir := t.TempDir()
 	binaryName := "hunkyard"
 	if runtime.GOOS == "windows" {
@@ -53,7 +43,6 @@ func TestDaemonLifecycle(t *testing.T) {
 		t.Fatalf("chmod binary: %v", err)
 	}
 
-	// Create a test repo with a file
 	repoDir := t.TempDir()
 	testutil.Git(t, repoDir, "init")
 	testutil.Git(t, repoDir, "config", "user.email", "test@test.com")
@@ -63,13 +52,11 @@ func TestDaemonLifecycle(t *testing.T) {
 	testutil.Git(t, repoDir, "add", ".")
 	testutil.Git(t, repoDir, "commit", "-m", "init")
 
-	// Make a change so hunkyard has something to review
 	testutil.WriteFile(t, filepath.Join(repoDir, "test.md"), "# Hello\n\nWorld\n")
 
 	// Resolve symlinks so the session key matches (macOS: /var → /private/var)
 	repoDir, _ = filepath.EvalSymlinks(repoDir)
 
-	// Use temp HOME so session files don't pollute real HOME
 	homeDir := t.TempDir()
 	homeDir, _ = filepath.EvalSymlinks(homeDir)
 	t.Setenv("HOME", homeDir)
@@ -82,12 +69,10 @@ func TestDaemonLifecycle(t *testing.T) {
 	// retries until the dirs go.
 	t.Cleanup(func() { removeAllEventually(t, dir, repoDir, homeDir) })
 
-	// Compute expected session key (cwd=repoDir, branch=main, args=[])
 	key := SessionKey(repoDir, "main", nil)
 	sessDir := filepath.Join(homeDir, ".hunkyard", "sessions")
 	sessionPath := filepath.Join(sessDir, key+".json")
 
-	// Start daemon via _serve
 	cmd := exec.Command(binary, "_serve", "--no-open", "--port", "0")
 	cmd.Dir = repoDir
 	// Filter existing HOME (and Windows equivalents) so our override takes
@@ -124,7 +109,6 @@ func TestDaemonLifecycle(t *testing.T) {
 	}
 	defer cmd.Process.Kill()
 
-	// Wait for session file
 	var entry SessionEntry
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -144,7 +128,6 @@ func TestDaemonLifecycle(t *testing.T) {
 		t.Fatalf("daemon did not write session file at %s\nstderr: %s", sessionPath, stderrBuf.String())
 	}
 
-	// Verify session file contents
 	if entry.PID != cmd.Process.Pid {
 		t.Errorf("session PID %d doesn't match process PID %d", entry.PID, cmd.Process.Pid)
 	}
@@ -155,7 +138,6 @@ func TestDaemonLifecycle(t *testing.T) {
 		t.Errorf("session CWD %q doesn't match repo dir %q", entry.CWD, repoDir)
 	}
 
-	// Verify health endpoint
 	resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/api/health", entry.Port))
 	if err != nil {
 		t.Fatalf("health check failed: %v", err)
@@ -165,7 +147,6 @@ func TestDaemonLifecycle(t *testing.T) {
 		t.Fatalf("health check: got %d, want 200", resp.StatusCode)
 	}
 
-	// Wait for the session to be fully initialized (server returns 503 while loading)
 	readyDeadline := time.Now().Add(10 * time.Second)
 	sessionReady := false
 	for time.Now().Before(readyDeadline) {
@@ -183,7 +164,6 @@ func TestDaemonLifecycle(t *testing.T) {
 		t.Fatalf("session did not become ready within 10s")
 	}
 
-	// Publish with no waiter, then reconnect through the authenticated queue.
 	finishURL := fmt.Sprintf("http://127.0.0.1:%d/api/finish", entry.Port)
 	published, err := http.Post(finishURL, "application/json", strings.NewReader(`{"request_id":"lifecycle-test","disposition":"approve","summary":""}`))
 	if err != nil {
@@ -233,7 +213,6 @@ func TestDaemonLifecycle(t *testing.T) {
 		t.Fatalf("acknowledged approval returned: %s", body)
 	}
 
-	// Kill daemon
 	cmd.Process.Signal(os.Interrupt)
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
@@ -243,14 +222,11 @@ func TestDaemonLifecycle(t *testing.T) {
 		t.Fatalf("daemon did not exit within 10s of SIGINT\nstderr: %s", stderrBuf.String())
 	}
 
-	// Session file should be cleaned up
 	if _, err := os.Stat(sessionPath); !os.IsNotExist(err) {
 		t.Error("session file not cleaned up after daemon shutdown")
 	}
 }
 
-// removeAllEventually removes dirs, retrying for a few seconds while a
-// process that outlived the test finishes writing into them.
 func removeAllEventually(t *testing.T, dirs ...string) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)

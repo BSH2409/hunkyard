@@ -3,9 +3,6 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { create } = require('../live-mode.comments-loader.js');
 
-// Build a tiny shared.fetchJSON-equivalent that pulls from a route table.
-// Each entry can be a function (called with the URL) so a single test can
-// exercise multiple sequential responses for the same URL.
 function makeShared(routes) {
   const log = [];
   return {
@@ -24,19 +21,7 @@ function makeShared(routes) {
 }
 
 test('loadAllComments refetches /api/session so freshly-added files are picked up', async () => {
-  // Reproduces the user-visible bug: live daemon boots with no FileEntry
-  // (files: []), so state.session captured at boot has files: []. The user
-  // creates a pin, the agent posts a reply via hunkyard comment --reply-to, the
-  // user advances to round 2. The reply is in the daemon's data — visible
-  // at GET /api/file/comments?path=/ — but state.comments stayed empty
-  // because the old loadAllComments early-returned on
-  // `if (!files.length) return;` without ever consulting the now-populated
-  // server-side files list.
-  //
-  // The loader must refresh state.session before reading files so it sees
-  // the daemon's current truth.
   const state = {
-    // Simulates "session captured at boot, before any pin existed".
     session: { review_round: 1, files: [] },
     currentRound: 2,
   };
@@ -53,7 +38,6 @@ test('loadAllComments refetches /api/session so freshly-added files are picked u
     dom_anchor: { pathname: '/' },
   };
   const shared = makeShared({
-    // Daemon side: by the time the reload fires the FileEntry exists.
     '/api/session': { review_round: 2, files: [{ path: '/' }] },
     '/api/file/comments?path=%2F': [replyComment],
   });
@@ -67,19 +51,11 @@ test('loadAllComments refetches /api/session so freshly-added files are picked u
   assert.ok(Array.isArray(got.replies) && got.replies.length === 1,
     'reply must round-trip into state.comments');
   assert.equal(got.replies[0].body, 'Acknowledged. No changes.');
-  // state.session should have been refreshed so other code sees the new
-  // round number / files list.
   assert.deepEqual(state.session.files, [{ path: '/' }]);
   assert.equal(state.session.review_round, 2);
 });
 
 test('OLD inline logic (without session refresh) misses the reply — pins down the regression', async () => {
-  // Mirrors the exact code that used to live inline in live-mode.js
-  // (pre-fix). It uses state.session.files captured at boot. With files
-  // empty, the function bails early — exactly the user-visible bug. This
-  // test asserts the OLD shape would have failed; it stays in the file as
-  // a guardrail so future refactors that re-inline path discovery don't
-  // silently regress to the broken behaviour.
   const state = { session: { files: [] }, currentRound: 2 };
   const shared = makeShared({
     '/api/file/comments?path=%2F': [{
@@ -87,7 +63,6 @@ test('OLD inline logic (without session refresh) misses the reply — pins down 
       dom_anchor: { pathname: '/' },
     }],
   });
-  // Inline copy of the broken pre-fix loader (no session refetch).
   async function brokenLoader() {
     const s = state.session || {};
     const files = (s.files || []).map((f) => f.path);
@@ -98,8 +73,6 @@ test('OLD inline logic (without session refresh) misses the reply — pins down 
     state.comments = results.reduce((a, b) => a.concat(b), []);
   }
   await brokenLoader();
-  // Demonstrates the bug: nothing got loaded, even though the reply was on
-  // disk. comments-changed SSE handlers were calling this no-op repeatedly.
   assert.equal(state.comments, undefined,
     'OLD logic short-circuits with no fetch — proves the bug existed');
   assert.equal(shared.log.length, 0,
@@ -107,10 +80,6 @@ test('OLD inline logic (without session refresh) misses the reply — pins down 
 });
 
 test('loadAllComments tolerates a transient /api/session failure (falls back to stale)', async () => {
-  // 503 during a round transition is a real possibility (daemon's withReady
-  // gate). The loader should not wipe state.comments; it should fall back
-  // to whatever stale session is in memory rather than render an empty
-  // panel during the brief outage.
   const state = {
     session: { review_round: 1, files: [{ path: '/' }] },
     comments: [{ id: 'old', body: 'stale' }],
@@ -164,9 +133,6 @@ test('a comment deleted while another request fails stays deleted', async () => 
 });
 
 test('loadAllComments early-returns if even the refreshed session has no files', async () => {
-  // A brand-new live daemon with zero pins: refresh succeeds, files is
-  // still []. Don't fan out a phantom fetch and don't clobber any
-  // optimistic state that other code paths put on state.comments.
   const state = { session: { files: [] }, comments: [{ id: 'optimistic' }] };
   const shared = makeShared({
     '/api/session': { files: [], review_round: 1 },

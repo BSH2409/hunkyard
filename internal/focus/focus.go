@@ -10,19 +10,8 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// InheritedScope is the focus metadata stamped on comments authored via
-// `hunkyard comment`. All fields empty for working-tree mode. Forge,
-// ChangeNumber, and BaseSHA flow through to the comment's FocusKey so
-// view-scoped visibility matches the daemon's view.
-//
-// Defined in session; aliased here for focus helpers.
-
-// prURLRe matches GitHub PR URLs like https://github.com/owner/repo/pull/123.
-// The trailing group accepts /, ?, # so suffixes like /files or ?diff=split work.
 var prURLRe = regexp.MustCompile(`^https?://[^/]+/[^/]+/[^/]+/pull/(\d+)(?:[/?#].*)?$`)
 
-// parsePRSpec resolves --pr <num|url> to a numeric PR number. Returns an error
-// for non-numeric, non-positive, or unparsable inputs.
 func parsePRSpec(spec string) (int, error) {
 	if m := prURLRe.FindStringSubmatch(spec); m != nil {
 		return strconv.Atoi(m[1])
@@ -34,8 +23,7 @@ func parsePRSpec(spec string) (int, error) {
 	return n, nil
 }
 
-// parseRangeSpec splits "base..head" with strict validation. Three dots ("...")
-// are explicitly rejected — symmetric-difference is not what users expect.
+// Three dots ("...") are explicitly rejected — symmetric-difference is not what users expect.
 func parseRangeSpec(spec string) (base, head string, err error) {
 	if strings.Contains(spec, "...") {
 		return "", "", fmt.Errorf("--range expects two-dot syntax (base..head), got %q", spec)
@@ -47,17 +35,9 @@ func parseRangeSpec(spec string) (base, head string, err error) {
 	return parts[0], parts[1], nil
 }
 
-// normalizeScopeSpec is the shared parser for the --scope CLI flag. It maps
-// the raw string to a DiffScope and reports whether the value referred to
-// the working-tree pseudo-scope (only valid for `hunkyard comment`, not for
-// starting a session). Callers gate on the bool depending on which surface
-// they implement.
-//
-// "" defaults to layer. "full-stack" / "full_stack" both map to full_stack.
-// "working-tree" / "working_tree" map to (DiffScopeLayer, true) — the
-// DiffScope value is irrelevant because callers that accept working-tree
-// inspect the bool first.
-func normalizeScopeSpec(s string) (DiffScope, bool, error) {
+// The DiffScope value for working-tree is irrelevant because callers that
+// accept working-tree inspect the bool first.
+func NormalizeScopeSpec(s string) (DiffScope, bool, error) {
 	switch s {
 	case "", "layer":
 		return DiffScopeLayer, false, nil
@@ -70,12 +50,11 @@ func normalizeScopeSpec(s string) (DiffScope, bool, error) {
 	}
 }
 
-// parseScopeSpec maps the --scope flag to a DiffScope for the session-start
-// surface (`hunkyard --pr <n> --scope=...`). Rejects "working-tree" because it's
+// Rejects "working-tree" because it's
 // not a valid scope for a focus — sessions either run in working-tree mode
 // (no --pr/--range) or in range mode with layer/full-stack.
 func parseScopeSpec(s string) (DiffScope, error) {
-	scope, isWorkingTree, err := normalizeScopeSpec(s)
+	scope, isWorkingTree, err := NormalizeScopeSpec(s)
 	if err != nil {
 		return "", fmt.Errorf("%w (expected layer or full-stack)", err)
 	}
@@ -85,7 +64,6 @@ func parseScopeSpec(s string) (DiffScope, error) {
 	return scope, nil
 }
 
-// shortSHA returns a 7-char SHA prefix for display. Defensive against short input.
 func shortSHA(sha string) string {
 	if len(sha) > 7 {
 		return sha[:7]
@@ -93,11 +71,6 @@ func shortSHA(sha string) string {
 	return sha
 }
 
-// ResolveFocus turns CLI inputs into a *Focus, or nil for working-tree default.
-// --pr and --range are mutually exclusive.
-//
-// remoteFiles=true skips local-fetch / object presence checks because file
-// content reads will go through the GitHub API instead of local git.
 func ResolveFocus(prSpec, rangeSpec, scopeSpec string, remoteFiles bool, v vcs.VCS, repoRoot string) (*Focus, error) {
 	if prSpec != "" && rangeSpec != "" {
 		return nil, fmt.Errorf("--pr and --range are mutually exclusive")
@@ -163,7 +136,7 @@ func resolveFocusFromPR(prSpec string, scope DiffScope, remoteFiles bool, v vcs.
 	if v != nil {
 		// Best-effort: in --remote mode the base/head objects may not be local
 		// (EnsureSHAFetched was skipped above), so merge-base can fail. We then
-		// fall back to BaseRefOid — a two-dot diff (the case #659 fixed locally).
+		// fall back to BaseRefOid — a two-dot diff.
 		if mb, err := v.MergeBaseOf(info.BaseRefOid, info.HeadRefOid, repoRoot); err == nil && mb != "" {
 			baseSHA = mb
 		}

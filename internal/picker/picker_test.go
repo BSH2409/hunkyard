@@ -10,8 +10,6 @@ import (
 	"unicode/utf8"
 )
 
-// wideScreen is roomy enough that no test row is truncated or scrolled by the
-// terminal size; size-sensitive behavior gets its own explicit screen.
 var wideScreen = screen{columns: 200, rows: 50}
 
 func items(labels ...string) []Item {
@@ -70,8 +68,6 @@ func TestRun_CancelKeys(t *testing.T) {
 	}
 }
 
-// dribbleReader hands out one byte per Read, like a tty over a slow link where
-// the three bytes of an arrow key arrive in separate reads.
 type dribbleReader struct {
 	data []byte
 	pos  int
@@ -89,8 +85,6 @@ func (r *dribbleReader) Read(p []byte) (int, error) {
 	return 1, nil
 }
 
-// An arrow key split across reads must still move the cursor. Deciding what ESC
-// meant from what happened to be buffered used to cancel the picker here.
 func TestRun_ArrowKeySplitAcrossReads(t *testing.T) {
 	keys := &dribbleReader{data: []byte("\x1b[B\x1b[B\r")}
 	got, err := run(keys, io.Discard, "Pick", items("one", "two", "three"), wideScreen)
@@ -102,7 +96,6 @@ func TestRun_ArrowKeySplitAcrossReads(t *testing.T) {
 	}
 }
 
-// A bare ESC does nothing, and the key typed after it is handled normally.
 func TestRun_BareEscapeIsNotCancel(t *testing.T) {
 	got, err := run(strings.NewReader("\x1bj\r"), io.Discard, "Pick", items("one", "two"), wideScreen)
 	if err != nil {
@@ -128,7 +121,6 @@ func TestRun_SkipsDisabledItems(t *testing.T) {
 		t.Errorf("selected %d, want 1 — the cursor must start on a selectable item", got)
 	}
 
-	// Moving down from the only selectable row must not land on the disabled one.
 	got, err = run(strings.NewReader("\x1b[B\r"), io.Discard, "Pick", list, wideScreen)
 	if err != nil {
 		t.Fatalf("run: %v", err)
@@ -140,7 +132,6 @@ func TestRun_SkipsDisabledItems(t *testing.T) {
 
 func TestRun_AllItemsDisabledCannotSelect(t *testing.T) {
 	list := []Item{{Label: "gone", Note: "directory is gone"}}
-	// Enter is ignored on a disabled row, so only the cancel key ends the loop.
 	_, err := run(strings.NewReader("\r\rq"), io.Discard, "Pick", list, wideScreen)
 	if !errors.Is(err, ErrCancelled) {
 		t.Fatalf("err = %v, want ErrCancelled", err)
@@ -194,7 +185,6 @@ func TestRun_ErasesTheListOnExit(t *testing.T) {
 			if _, err := run(strings.NewReader(keys), &out, "Pick", items("one", "two"), wideScreen); err != nil && !errors.Is(err, ErrCancelled) {
 				t.Fatalf("run: %v", err)
 			}
-			// 1 prompt + 2 rows + 1 footer, rewound and cleared.
 			if want := "\033[4A\r\033[J"; !strings.HasSuffix(out.String(), want) {
 				t.Errorf("output does not end by erasing the list:\n%q", out.String())
 			}
@@ -202,8 +192,6 @@ func TestRun_ErasesTheListOnExit(t *testing.T) {
 	}
 }
 
-// Every line must fit the terminal width: a wrapped row occupies two physical
-// rows but counts as one, which desyncs every later redraw and erase.
 func TestRender_TruncatesToTerminalWidth(t *testing.T) {
 	narrow := screen{columns: 40, rows: 24}
 	list := []Item{{
@@ -235,7 +223,6 @@ func TestRender_ClampsRowsToTerminalHeight(t *testing.T) {
 		t.Fatalf("err = %v, want ErrCancelled", err)
 	}
 
-	// 6 rows leaves 4 for items after the prompt and footer.
 	if !strings.Contains(out.String(), "showing 1-4 of 10") {
 		t.Errorf("short terminal should draw 4 rows:\n%s", out.String())
 	}
@@ -246,9 +233,9 @@ func TestRender_ClampsRowsToTerminalHeight(t *testing.T) {
 
 func TestVisibleRows(t *testing.T) {
 	tests := map[screen]int{
-		{columns: 80, rows: 50}: maxVisible, // capped by maxVisible
-		{columns: 80, rows: 10}: 8,          // capped by terminal height
-		{columns: 80, rows: 2}:  1,          // never less than one row
+		{columns: 80, rows: 50}: maxVisible,
+		{columns: 80, rows: 10}: 8,
+		{columns: 80, rows: 2}:  1,
 		{columns: 80, rows: 0}:  1,
 	}
 	for s, want := range tests {
@@ -279,7 +266,6 @@ func TestTruncate(t *testing.T) {
 	}
 }
 
-// stripANSI removes escape sequences so a line's visible width can be measured.
 func stripANSI(line string) string {
 	var b strings.Builder
 	for i := 0; i < len(line); {
@@ -287,7 +273,7 @@ func stripANSI(line string) string {
 			for i < len(line) && !isANSITerminator(line[i]) {
 				i++
 			}
-			i++ // the terminator itself
+			i++
 			continue
 		}
 		r, size := utf8.DecodeRuneInString(line[i:])

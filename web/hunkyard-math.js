@@ -1,14 +1,3 @@
-// hunkyard-math.js — math in Markdown, rendered with KaTeX like GitHub does.
-// Three entry points share one lazy load of katex/katex.min.js (+ its CSS):
-//   html(tex, display)  synchronous HTML for hunkyard-gfm.js; KaTeX output when
-//                       loaded, else a <code class="math-*"> placeholder
-//   load()              Promise of window.katex; documents await it before
-//                       building their blocks when they contain math
-//   upgrade(root)       replaces mounted placeholders (comments, which are
-//                       sanitized and so always get placeholders)
-// and a fence renderer for ```math and $$ blocks (hunkyard-gfm.js turns $$ blocks
-// into math fences). KaTeX's output carries hidden MathML, so screen readers
-// read the formula rather than the visual glyph soup.
 // Dependencies: window.hunkyard.renderers (optional, for the fence renderer).
 (function () {
   'use strict';
@@ -18,8 +7,7 @@
   }
 
   // Untrusted input: no \href/\url/\htmlClass (trust: false), bounded macro
-  // expansion, and errors render as red source text with the message in a
-  // tooltip instead of throwing.
+  // expansion.
   function options(display, throwOnError) {
     return {
       displayMode: display,
@@ -37,9 +25,6 @@
     return k && typeof k.renderToString === 'function' ? k : null;
   }
 
-  // One shared load, started by the first document or comment with math.
-  // A failed load rejects (placeholders stay as source) and is retried by
-  // the next call.
   var loading = null;
 
   function load() {
@@ -111,8 +96,8 @@
     });
   }
 
-  // Does a parsed document need KaTeX? Math fences render through the fence
-  // renderer on their own; inline math renders while blocks are built.
+  // Math fences render through the fence renderer on their own; inline math renders
+  // while blocks are built.
   function needed(tokens) {
     return tokens.some(function (t) {
       return t.type === 'inline' && t.children && t.children.some(function (c) {
@@ -121,8 +106,6 @@
     });
   }
 
-  // ```math fences and $$ blocks. A parse error rejects, so the registry
-  // shows the source with KaTeX's message.
   function renderFence(source, ctx) {
     return load().then(function (k) {
       ctx.container.innerHTML = '<div class="math-display" data-hunkyard-math="rendered">' +

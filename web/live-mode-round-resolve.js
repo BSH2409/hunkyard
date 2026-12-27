@@ -18,8 +18,6 @@
     }
     return out;
   }
-  // The status the page found for a pin, when the server has not recorded
-  // it for this round yet; null when there is nothing to report.
   function pinStatusToReport(pin, msg, round) {
     if (!pin || !msg || !msg.pin_status) return null;
     if (pin.pin_status === msg.pin_status && pin.pin_checked_round === round) return null;

@@ -11,7 +11,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/config"
 )
 
-// localUTC makes the local zone UTC, so local midnight is a fixed time.
 func localUTC(t *testing.T) {
 	t.Helper()
 	previous := time.Local
@@ -26,7 +25,6 @@ func markMaintainedToday(t *testing.T, s *Store) {
 	}
 }
 
-// whileJobRuns runs check while job holds its running lock.
 func whileJobRuns(t *testing.T, s *Store, job string, check func()) {
 	t.Helper()
 	if err := withFileLock(s.runningLockPath(job), false, func() error { check(); return nil }); err != nil {

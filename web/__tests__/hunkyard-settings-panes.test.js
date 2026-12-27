@@ -1,14 +1,3 @@
-// hunkyard-settings-panes.test.js — exercise the shared Settings overlay
-// renderer used by both code-review (app.js) and live-mode.js.
-//
-// The renderer writes its markup as a single `pane.innerHTML = html`
-// assignment, then runs querySelectorAll to wire events. We stub a
-// minimal DOM where `innerHTML=` records the raw string (assertable via
-// regex) and querySelectorAll returns a small set of stub nodes for the
-// wire-up calls (so renderSettingsTab doesn't throw). We do not exercise
-// click wiring here — that path requires a real DOM and is covered by
-// E2E. We DO verify the option contract: which sections render under
-// which (mode, cfg, show) combinations.
 'use strict';
 
 const test = require('node:test');
@@ -50,8 +39,6 @@ function makePane() {
   return pane;
 }
 
-// Returns both the panes API and the sandbox, so tests that depend on
-// persisted settings (read from document.cookie) can seed them.
 function loadPanes(cookie) {
   const sandbox = { window: {}, document: { cookie: cookie || '', getElementById: () => null } };
   const sharedSrc = fs.readFileSync(path.join(__dirname, '..', 'hunkyard-shared.js'), 'utf8');
@@ -59,8 +46,6 @@ function loadPanes(cookie) {
   const shortcutsSrc = fs.readFileSync(path.join(__dirname, '..', 'hunkyard-shortcuts.js'), 'utf8');
   new Function('window', 'globalThis', 'module', shortcutsSrc)(sandbox.window, sandbox.window, undefined);
   const panesSrc = fs.readFileSync(path.join(__dirname, '..', 'hunkyard-settings-panes.js'), 'utf8');
-  // navigator.clipboard is referenced inside copy-button click handlers but
-  // those handlers don't run during render.
   new Function('window', 'document', 'navigator', panesSrc)(sandbox.window, sandbox.document, {});
   return { panes: sandbox.window.hunkyard.settingsPanes, sandbox };
 }
@@ -142,7 +127,6 @@ test('renderSettingsTab: code font select defaults to the preset row, custom row
   assert.match(html, /id="codeFontSelect"/);
   assert.match(html, /<option value="default" selected>/);
   assert.match(html, /<option value="custom">/);
-  // The free-text row only appears once the user picks Custom.
   assert.match(html, /id="codeFontCustomRow" hidden/);
   assert.match(html, /id="codeFontCustomInput"[^>]*value=""/);
 });
@@ -162,7 +146,6 @@ test('renderSettingsTab: a stored discovered font pre-selects that font', () => 
   assert.equal(sandbox.window.hunkyard.shared.getSetting('codeFont', ''), '"Example Mono", monospace');
   const pane = makePane();
 
-  // code_fonts is injected here, so this test does not need local fonts.
   sp.renderSettingsTab(pane, { mode: 'code-review', cfg: { code_fonts: ['Example Mono'] }, hooks: { applyTheme: () => {}, applyWidth: () => {} } });
 
   assert.match(pane.innerHTML, /<option value="installed-0" selected>Example Mono/);
@@ -292,7 +275,6 @@ test('renderUpdatesPane: uses brand icons for all agents with SVG assets', () =>
 test('renderUpdatesPane: shows the running version without claiming it is current', () => {
   const sp = loadShared();
   const pane = makePane();
-  // Without a newer release from the daily check the pane makes no claim.
   sp.renderUpdatesPane(pane, { version: '0.20.2', latest_version: '' }, {});
   assert.match(pane.innerHTML, /v0\.20\.2/);
   assert.match(pane.innerHTML, /href="https:\/\/github\.com\/BSH2409\/hunkyard\/releases"/);
@@ -315,6 +297,25 @@ test('renderUpdatesPane: shows muted integrations before uninstalled integration
   assert.ok(html.indexOf('Codex') < html.indexOf('Claude Code'));
   assert.ok(html.indexOf('Claude Code') < html.indexOf('Codex Plugin'));
   assert.ok(html.indexOf('Codex Plugin') < html.indexOf('Preferences'));
+});
+
+test('renderUpdatesPane: lists every command of a hint with its label', () => {
+  const { panes: sp } = loadPanes('hunkyard-settings=' + encodeURIComponent(JSON.stringify({
+    dismissedIntegrations: { codex: 'old' },
+  })));
+  const pane = makePane();
+  sp.renderUpdatesPane(pane, {
+    stale_integrations: [
+      { agent: 'claude-code', hash: 'new', hint: 'Skill|Run: hunkyard install claude-code\n\nHooks & more|hunkyard doctor' },
+      { agent: 'codex', hash: 'old', hint: 'Run: hunkyard install codex' },
+    ],
+  }, {});
+  const html = pane.innerHTML;
+  assert.match(html, /updates-row-preview">hunkyard install claude-code</);
+  assert.match(html, /config-card-cmd-label">Skill<\/span><span class="updates-command-text">\$ hunkyard install claude-code</);
+  assert.match(html, /config-card-cmd-label">Hooks &amp; more<\/span><span class="updates-command-text">\$ hunkyard doctor</);
+  assert.match(html, /data-update-status="muted".*updates-row-preview">hunkyard install codex</);
+  assert.doesNotMatch(html, /Run:/);
 });
 
 test('renderSettingsTab: agent card unconfigured snippet when agent_cmd_enabled false', () => {
@@ -399,7 +400,6 @@ test('renderSettingsTab: opts.show overrides defaults', () => {
     show: { width: false, hideResolved: false, update: false, agent: false, integration: false },
     hooks: { applyTheme: () => {}, applyWidth: () => {}, getHideResolved: () => false, setHideResolved: () => {} },
   });
-  // Only theme pill remains.
   assert.match(pane.innerHTML, /data-settings-theme/);
   assert.doesNotMatch(pane.innerHTML, /data-settings-width=/);
   assert.doesNotMatch(pane.innerHTML, /id="hideResolvedToggle"/);
@@ -414,8 +414,6 @@ test('renderSettingsTab: ignore-whitespace toggle omitted by default (no hook / 
     cfg: {},
     hooks: { applyTheme: () => {}, applyWidth: () => {}, getHideResolved: () => false, setHideResolved: () => {} },
   });
-  // Defaults: ignoreWhitespace is off, so the row never renders even though
-  // the hide-resolved row does.
   assert.match(pane.innerHTML, /id="hideResolvedToggle"/);
   assert.doesNotMatch(pane.innerHTML, /id="ignoreWhitespaceToggle"/);
 });
@@ -439,7 +437,6 @@ test('renderSettingsTab: ignore-whitespace toggle renders when show.ignoreWhites
   });
   assert.match(pane.innerHTML, /id="ignoreWhitespaceToggle"/);
   assert.match(pane.innerHTML, /Ignore whitespace/);
-  // Unchecked when getIgnoreWhitespace returns false.
   assert.doesNotMatch(pane.innerHTML, /id="ignoreWhitespaceToggle"[^>]*checked/);
 });
 
@@ -452,7 +449,6 @@ test('renderSettingsTab: ignore-whitespace toggle omitted when show on but hook 
     show: { ignoreWhitespace: true },
     hooks: { applyTheme: () => {}, getHideResolved: () => false, setHideResolved: () => {} },
   });
-  // Same guard as hide-resolved: needs BOTH show flag and the getter hook.
   assert.doesNotMatch(pane.innerHTML, /id="ignoreWhitespaceToggle"/);
 });
 
@@ -486,7 +482,6 @@ test('renderShortcutsPane: code-review mode shows code-review-only shortcuts', (
   const pane = makePane();
   sp.renderShortcutsPane(pane, { mode: 'code-review' });
   const html = pane.innerHTML;
-  // Code-review-only bindings present
   assert.match(html, /<kbd>j<\/kbd>/);
   assert.match(html, /<kbd>k<\/kbd>/);
   assert.match(html, /<kbd>\]<\/kbd>/);
@@ -501,15 +496,12 @@ test('renderShortcutsPane: code-review mode shows code-review-only shortcuts', (
   assert.match(html, /Shift<\/kbd>\+<kbd>C/);
   assert.match(html, /Switch to all changes/);
   assert.match(html, /Toggle file tree/);
-  // Shared bindings present
   assert.match(html, /<kbd>Esc<\/kbd>/);
   assert.match(html, /<kbd>\?<\/kbd>/);
   assert.match(html, /Ctrl<\/kbd>\+<kbd>Enter/);
-  // Capture a11y: idle binding buttons expose change label + aria-pressed
   assert.match(html, /aria-pressed="false"/);
   assert.match(html, /aria-label="Change shortcut for Next block"/);
   assert.match(html, /data-shortcut-action="Next block"/);
-  // Live-only binding absent
   assert.doesNotMatch(html, /Toggle pin mode/);
 });
 
@@ -525,7 +517,6 @@ test('renderShortcutsPane: live mode omits code-review-only shortcuts', () => {
   const pane = makePane();
   sp.renderShortcutsPane(pane, { mode: 'live' });
   const html = pane.innerHTML;
-  // Code-review-only bindings absent
   assert.doesNotMatch(html, /<kbd>j<\/kbd>/);
   assert.doesNotMatch(html, /<kbd>k<\/kbd>/);
   assert.doesNotMatch(html, /<kbd>\]<\/kbd>/);
@@ -537,17 +528,13 @@ test('renderShortcutsPane: live mode omits code-review-only shortcuts', () => {
   assert.doesNotMatch(html, /<kbd>G<\/kbd>/);
   assert.doesNotMatch(html, /<kbd>t<\/kbd>/);
   assert.doesNotMatch(html, /<kbd>h<\/kbd>/);
-  // Shift+F (Finish review) is shared with code-review now — live mode
-  // wires it up via live-mode.shortcut.handleShortcut.
   assert.match(html, /Finish review/);
   assert.match(html, /Shift<\/kbd>\+<kbd>F/);
   assert.match(html, /Toggle comments panel/);
   assert.doesNotMatch(html, /Switch scope/);
-  // Shared bindings present
   assert.match(html, /<kbd>Esc<\/kbd>/);
   assert.match(html, /<kbd>\?<\/kbd>/);
   assert.match(html, /Ctrl<\/kbd>\+<kbd>Enter/);
-  // Live-only binding present
   assert.match(html, /<kbd>p<\/kbd>/);
   assert.match(html, /Toggle pin mode/);
 });
@@ -556,7 +543,6 @@ test('renderShortcutsPane: defaults to code-review when no opts passed', () => {
   const sp = loadShared();
   const pane = makePane();
   sp.renderShortcutsPane(pane);
-  // Sanity: code-review-only entries appear (legacy behaviour preserved)
   assert.match(pane.innerHTML, /<kbd>j<\/kbd>/);
   assert.doesNotMatch(pane.innerHTML, /Toggle pin mode/);
 });

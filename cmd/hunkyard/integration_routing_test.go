@@ -14,13 +14,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// These tests cover the destination-routing rules for integrations.
-// They protect against regressions in integrationMap entries: missing
-// globalDest fields, wrong globalDestKind, or wrong destination paths.
-
 func TestDestFor_ProjectMode(t *testing.T) {
-	// Project install must always use the dest field, regardless of whether a
-	// globalDest is set.
 	for name, files := range integrationMap {
 		for i, f := range files {
 			got := destFor(f, false, "/home/me", name)
@@ -32,23 +26,16 @@ func TestDestFor_ProjectMode(t *testing.T) {
 }
 
 func TestDestFor_GlobalMode(t *testing.T) {
-	// In global mode, integrations with no globalDest fall through to the raw
-	// relative dest (which lands under $HOME because cwd == $HOME during a
-	// global install). Integrations with a globalDest get the redirected
-	// absolute path. The two routes have meaningfully different semantics, so
-	// the test exercises both.
 	home := "/home/me"
 	cases := []struct {
 		tool    string
 		fileIdx int
 		want    string
 	}{
-		// No globalDest → raw relative dest, written cwd-relative (cwd == $HOME).
 		{"claude-code", 0, ".claude/skills/hunkyard/SKILL.md"},
 		{"claude-code", 1, ".claude/skills/hunkyard/references/review-workflow.md"},
 		{"codex", 0, ".agents/skills/hunkyard/SKILL.md"},
 		{"codex", 1, ".agents/skills/hunkyard/references/review-workflow.md"},
-		// Codex plugin redirects to ~/.codex/plugins/hunkyard/.
 		{"codex-plugin", 0, filepath.Join(home, ".codex/plugins/hunkyard/.codex-plugin/plugin.json")},
 		{"codex-plugin", 2, filepath.Join(home, ".codex/plugins/hunkyard/skills/hunkyard/SKILL.md")},
 	}
@@ -106,7 +93,6 @@ func TestInstallOneFile_WritesAndSkips(t *testing.T) {
 	dest := filepath.Join(dir, "subdir", "out.md")
 	f := integration{source: "integrations/claude-code/skills/hunkyard/SKILL.md", dest: dest}
 
-	// First install: file written.
 	if err := installOneFile(f, dest, false); err != nil {
 		t.Fatal(err)
 	}
@@ -114,8 +100,6 @@ func TestInstallOneFile_WritesAndSkips(t *testing.T) {
 		t.Fatalf("expected file at %s: %v", dest, err)
 	}
 
-	// Second install without --force: should skip without erroring.
-	// Modify the file to verify it's not overwritten.
 	if err := os.WriteFile(dest, []byte("hand-edited"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +111,6 @@ func TestInstallOneFile_WritesAndSkips(t *testing.T) {
 		t.Errorf("non-force should skip; file was overwritten: %q", got)
 	}
 
-	// Force install: file overwritten with embedded content.
 	if err := installOneFile(f, dest, true); err != nil {
 		t.Fatal(err)
 	}
@@ -195,9 +178,11 @@ func TestEveryRetiredSkillVersionIsListedOnce(t *testing.T) {
 			}
 			seen[hash] = true
 		}
-		for source := range integrationHashes {
-			if strings.HasSuffix(source, "/skills/"+file.name) {
-				t.Errorf("%s is retired but still ships", source)
+		for _, files := range integrationMap {
+			for _, f := range files {
+				if strings.HasSuffix(f.source, "/skills/"+file.name) {
+					t.Errorf("%s is retired but still ships", f.source)
+				}
 			}
 		}
 	}

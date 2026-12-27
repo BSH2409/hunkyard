@@ -228,7 +228,6 @@ func TestEveryTabIsNamedInANarrowTerminal(t *testing.T) {
 	}
 }
 
-// listedReviews answers List with reviews and records what Open opened.
 type listedReviews struct {
 	mu      sync.Mutex
 	reviews []Review
@@ -236,7 +235,7 @@ type listedReviews struct {
 	opened  []string
 	url     string
 	openErr error
-	release chan struct{} // List waits for it when set
+	release chan struct{}
 }
 
 func (r *listedReviews) List(ctx context.Context) ([]Review, error) {

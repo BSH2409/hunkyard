@@ -12,15 +12,10 @@ import (
 	"sync/atomic"
 )
 
-// payLabel is the "Pay now" button's text; /modern/toggle flips it so a spec
-// can change a pinned element between rounds.
 var payLabel atomic.Value
 
 func init() { payLabel.Store("Pay now") }
 
-// registerPins serves the pages the pin-screenshot specs capture: modern CSS
-// colour functions on a tall page with the target near the bottom, an app
-// that scrolls inside a container, and a cross-origin image.
 func registerPins(mux *http.ServeMux) {
 	mux.HandleFunc("/modern", func(w http.ResponseWriter, r *http.Request) {
 		host := r.Host
@@ -67,7 +62,6 @@ func registerPins(mux *http.ServeMux) {
 	})
 }
 
-// bluePixelPNG is an 8×8 blue PNG.
 var bluePixelPNG = func() []byte {
 	img := image.NewRGBA(image.Rect(0, 0, 8, 8))
 	draw.Draw(img, img.Bounds(), &image.Uniform{C: color.RGBA{B: 255, A: 255}}, image.Point{}, draw.Src)
@@ -112,8 +106,6 @@ const scrollAppHTML = `<!doctype html>
 </body>
 </html>`
 
-// lateHTML builds its content after load, like a single-page app fetching
-// data: the pinned button does not exist when the page first loads.
 const lateHTML = `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>late</title></head>
@@ -128,8 +120,6 @@ setTimeout(function () {
 </body>
 </html>`
 
-// bodyScrollHTML scrolls its body instead of the window, and the body is
-// offset from the top, as some app layouts do.
 const bodyScrollHTML = `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>body scroll</title>
@@ -146,8 +136,6 @@ const bodyScrollHTML = `<!doctype html>
 </body>
 </html>`
 
-// coveredHTML opens a panel over the pinned button by toggling an attribute,
-// as notification drawers do.
 const coveredHTML = `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>covered</title>

@@ -205,8 +205,6 @@ func TestCronLineCarriesItsTriggerAndRefreshesAnOldBlock(t *testing.T) {
 	}
 }
 
-// A capture while the model runs makes its proposal stale; the retry must be
-// built from the new batch, or it is stale again and both paid runs fail.
 func TestAutomaticMaintenanceRetriesAStaleProposalOnTheNewBatch(t *testing.T) {
 	s := storeWithPending(t)
 	calls := 0
@@ -236,5 +234,51 @@ func TestAutomaticMaintenanceRetriesAStaleProposalOnTheNewBatch(t *testing.T) {
 	result, err := s.runAutomaticMaintenance(context.Background(), claudeMaintenance, false, runner)
 	if err != nil || result["status"] != "success" || calls != 2 {
 		t.Fatalf("result %v err %v calls %d", result, err, calls)
+	}
+}
+
+func TestAutomaticMaintenanceSkipsWhenAlreadyCompleteToday(t *testing.T) {
+	s := storeWithPending(t)
+	calls := 0
+	if result, err := s.runAutomaticMaintenance(context.Background(), claudeMaintenance, false, validProposalRunner(t, s, &calls)); err != nil || result["status"] != "success" {
+		t.Fatalf("first run: %v %v", result, err)
+	}
+	input := captureInput()
+	input.Feedback, input.TurnID = "no, stop adding helpers again", "later"
+	if _, err := s.Capture(input); err != nil {
+		t.Fatal(err)
+	}
+	result, err := s.runAutomaticMaintenance(context.Background(), claudeMaintenance, false, validProposalRunner(t, s, &calls))
+	if err != nil || result["status"] != "already_complete" || calls != 1 {
+		t.Fatalf("model ran again after today's success: %v %v calls=%d", result, err, calls)
+	}
+}
+
+func TestAutomaticMaintenanceRejectsUnknownHost(t *testing.T) {
+	s := storeWithPending(t)
+	runner := func(ctx context.Context, argv, env []string, dir string, stdin []byte) ([]byte, error) {
+		t.Fatal("runner called for an unknown host")
+		return nil, nil
+	}
+	result, _ := s.runAutomaticMaintenance(context.Background(), config.PreferencesMaintenance{Host: "claude-code"}, false, runner)
+	if result["status"] != "failed" || result["error_class"] != "invalid_config" {
+		t.Fatalf("unknown host: %v", result)
+	}
+}
+
+func TestMaintenanceChildEnvironmentAndDirectory(t *testing.T) {
+	env := isolatedModelEnv([]string{"CLAUDECODE=1", "CLAUDE_CODE_SESSION_ID=x", "CODEX_THREAD_ID=y", "CODEX_HOME=/c", "CLAUDE_CONFIG_DIR=/d", "PATH=/bin"})
+	joined := strings.Join(env, " ")
+	if strings.Contains(joined, "CLAUDECODE") || strings.Contains(joined, "CLAUDE_CODE_SESSION_ID") || strings.Contains(joined, "CODEX_THREAD_ID") {
+		t.Fatalf("host session variables leaked: %v", env)
+	}
+	if !strings.Contains(joined, "CODEX_HOME=/c") || !strings.Contains(joined, "CLAUDE_CONFIG_DIR=/d") || !strings.Contains(joined, "LEARN_PREFERENCES_MAINTENANCE=1") {
+		t.Fatalf("needed variables dropped: %v", env)
+	}
+	dir := t.TempDir()
+	out, err := execMaintenanceRunner(context.Background(), []string{"sh", "-c", "pwd"}, nil, dir, nil)
+	resolved, _ := filepath.EvalSymlinks(dir)
+	if err != nil || strings.TrimSpace(string(out)) != resolved {
+		t.Fatalf("child not run in store directory: %q %v", out, err)
 	}
 }

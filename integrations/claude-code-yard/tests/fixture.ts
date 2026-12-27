@@ -1,5 +1,3 @@
-// The inventory and key helpers the pure model tests share.
-
 import { initialView, reduceKey } from '../hooks/model'
 import type { Inventory, InventoryRule, Op, ViewState } from '../types'
 
@@ -33,10 +31,7 @@ export const rule = (id: string, status: string, scope: 'global' | 'repository',
   ...over,
 })
 
-// The Go terminal UI's fixture (internal/yardtui/model_test.go). The live
-// filter shows the global rules first, r-cand, r-dormant, r-active, r-core,
-// r-conf1, r-conf2, r-imported, then r-dup1 (milo) and r-dup2 (orion); the
-// retired filter shows r-retired, r-merged.
+// The Go terminal UI's fixture (internal/yardtui/model_test.go).
 export const fixture = (): Inventory => ({
   generation_id: 'g-1',
   rules: [
@@ -74,11 +69,6 @@ export const fixture = (): Inventory => ({
   packs: [],
 })
 
-// The Go terminal UI's pack fixture (internal/yardtui/packs_test.go): the
-// fixture with r-imported in the Backend pack, a muted Backend rule r-muted
-// (shown by the retired filter), every rule's layer, and three packs:
-// Backend, on; tidy, off and limited to one directory; milo's own, with no
-// source.
 /** A global rule in each compliance band, in list order: followed, warn, attention, too few edits, no grades. */
 export function gradedFixture(): Inventory {
   const inventory = fixture()
@@ -96,6 +86,7 @@ export function gradedFixture(): Inventory {
   return inventory
 }
 
+// The Go terminal UI's pack fixture (internal/yardtui/packs_test.go).
 export function packFixture(): Inventory {
   const inventory = fixture()
   const layered = inventory.rules.map(one =>
@@ -125,14 +116,12 @@ export function packFixture(): Inventory {
 
 export const LIVE = ['r-cand', 'r-dormant', 'r-active', 'r-core', 'r-conf1', 'r-conf2', 'r-imported', 'r-dup1', 'r-dup2']
 
-/** Whitespace-separated tokens: `space` is the space key, every other token is one key. */
 export const keys = (tokens: string): string[] =>
   tokens
     .split(/\s+/)
     .filter(Boolean)
     .map(token => (token === 'space' ? ' ' : token))
 
-/** Text typed one key at a time. */
 export const typed = (text: string): string[] => [...text]
 
 export function press(inventory: Inventory, sequence: string[], start: ViewState = initialView()): { view: ViewState; op: Op | null } {
@@ -144,5 +133,4 @@ export function press(inventory: Inventory, sequence: string[], start: ViewState
   return { view, op }
 }
 
-/** The pane's lines as one text. */
 export const shown = (lines: { text: string }[]) => lines.map(line => line.text).join('\n')

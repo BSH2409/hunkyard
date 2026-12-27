@@ -1,5 +1,3 @@
-// Impact panel: other files that mention the symbols a changed file's diff
-// defines or removes (GET /api/file/impact). Text matches, not a call graph.
 (function () {
   'use strict';
 
@@ -24,7 +22,6 @@
     return callers + ' · ' + tests + ' · ' + changed + ' ' + (changed === 1 ? 'test' : 'tests') + ' changed';
   }
 
-  // pillText is the header's short form: callers and tests only.
   function pillText(result) {
     if (!result || !result.symbols || !result.symbols.length) return '';
     var t = result.truncated || {};

@@ -5,7 +5,6 @@ const path = require('node:path');
 
 const css = fs.readFileSync(path.join(__dirname, '..', 'theme.css'), 'utf8');
 
-// R2 + Phase C + Phase D tokens.
 const REQUIRED_VARS = [
   '--hunkyard-live-iframe-frame',
   '--hunkyard-live-iframe-bg',
@@ -14,7 +13,6 @@ const REQUIRED_VARS = [
   '--hunkyard-live-ancestor-menu-bg',
   '--hunkyard-live-ancestor-menu-fg',
   '--hunkyard-live-ancestor-menu-hover-bg',
-  // Phase D re-anchor
   '--hunkyard-live-reanchor-active-outline',
 ];
 

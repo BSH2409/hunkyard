@@ -1,9 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { loadPage, revealFile, mdSection, diffLine } from './helpers';
 
-// The file list is virtualized, so an off-screen file has no DOM. Check that
-// every file-mode file is listed and renders its content when brought into
-// view: markdown as a rendered document, code as whole-file lines.
 async function expectAllFilesRender(page: Page) {
   await expect(page.locator('.tree-file')).toHaveCount(3);
   const md = await mdSection(page);
@@ -19,15 +16,10 @@ test.describe('File Mode — Page Loading', () => {
     await loadPage(page);
     await expectAllFilesRender(page);
 
-    // No branch name in the header (file mode, even inside a git repo).
     await expect(page.locator('#branchContext')).toBeHidden();
-    // Document title lists the file names instead of a branch.
     await expect(page).toHaveTitle(/Hunkyard — .*plan\.md/);
-    // Diff mode toggle stays hidden until a round produces diffs.
     await expect(page.locator('#diffModeToggle')).toBeHidden();
-    // File headers do not show a git status badge.
     await expect(page.locator('.file-header-badge')).toHaveCount(0);
-    // The stack chip ✕ exit is a git-mode range control.
     await expect(page.locator('#stackChipExit')).toBeHidden();
   });
 });

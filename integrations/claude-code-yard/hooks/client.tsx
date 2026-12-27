@@ -2,17 +2,11 @@ import type { ClientKeyEvent, ClientSurface } from 'claude-code'
 
 import type { InputEntry, YardProps } from '../types'
 
-// The Yard pane's region. It draws the lines the hooks module computed and
-// posts each key, named as the model's KeyName names it, and each press of
-// the primary button on a line; the hooks module owns the view and the
-// inventory, and hit-tests a press against the lines it drew.
-//
 // A post reaches the hooks module once per frame at most, and a later post
 // replaces one not yet delivered. So every post carries every entry not yet
-// acknowledged, numbered; the hooks module applies the numbers it has not
-// seen and hands back the highest as `ackSeq`.
+// acknowledged, numbered; the hooks module applies the numbers it has not seen
+// and hands back the highest as `ackSeq`.
 
-/** Host key names the model knows under another name, or the same one. */
 const NAMED: Record<string, string> = {
   up: 'up',
   down: 'down',
@@ -33,7 +27,6 @@ const NAMED: Record<string, string> = {
   space: ' ',
 }
 
-/** Host keys that, with shift held, mark a run of rows: the model names them "shift+" and its name. */
 const SHIFTED = new Set(['up', 'down', 'pageup', 'pagedown', 'home', 'end'])
 
 const CONTROL: Record<string, string> = { '\r': 'enter', '\n': 'enter', '\t': 'tab', '\x7f': 'backspace', '\b': 'backspace' }
@@ -41,7 +34,6 @@ const CONTROL: Record<string, string> = { '\r': 'enter', '\n': 'enter', '\t': 't
 /** Host key names the model has no use for; passed on, they would read as pasted text. */
 const IGNORED = /^(insert|f\d{1,2})$/
 
-/** The model's name for a key, or null for a key the model takes no part in. */
 function keyNameOf(event: ClientKeyEvent): string | null {
   const { key } = event
   // Escape gives the keys back to the prompt and never arrives, so ctrl+g leaves a form.
@@ -62,7 +54,6 @@ type Outbox = { pending: InputEntry[]; nextSeq: number }
 // is ignored, and two keys inside one frame must both see the first's entry.
 const outboxes = new WeakMap<ClientSurface, Outbox>()
 
-/** The instance's outbox with what props acknowledge dropped; a new instance numbers on from ackSeq. */
 function outboxOf(surface: ClientSurface, ackSeq: number): Outbox {
   const outbox = outboxes.get(surface) ?? { pending: [], nextSeq: ackSeq + 1 }
   outbox.pending = outbox.pending.filter(entry => entry.seq > ackSeq)
@@ -83,7 +74,6 @@ export default function Yard(props: YardProps, surface: ClientSurface) {
     const key = keyNameOf(event)
     if (key !== null) send({ key })
   })
-  // The rows under the lines hold the button, whose press is its own.
   surface.onPointer(event => {
     if (event.type === 'down' && event.button === 'left' && event.x >= 0 && event.y >= 0 && event.y < props.lines.length) {
       send({ click: { x: event.x, y: event.y } })

@@ -1,13 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { clearAllLivePins, seedLivePin } from './livemode-helpers';
 
-// Once the daemon sends server-shutdown, live mode's own finish flow must not
-// re-enable the button: clicking it would POST /api/finish to a stopped server.
 test.describe('finish button after server shutdown', () => {
   test.beforeEach(async ({ page, request }) => {
     await clearAllLivePins(request);
-    // Stand in for a daemon that just stopped: the event stream delivers
-    // server-shutdown, while the other endpoints keep answering.
     await page.route('**/api/events', (route) =>
       route.fulfill({
         status: 200,
@@ -33,7 +29,6 @@ test.describe('finish button after server shutdown', () => {
     const finishBtn = page.locator('#finishBtn');
     await expect(finishBtn).toHaveText('Session complete');
 
-    // Resolving refreshes the panel, which relabels the finish button.
     await page.locator('#commentsPanelBody .hunkyard-live-comment-resolve').first().click();
     await expect(page.locator('#commentsPanelBody .hunkyard-live-comment-resolve[aria-label="Unresolve thread"]')).toHaveCount(1);
 

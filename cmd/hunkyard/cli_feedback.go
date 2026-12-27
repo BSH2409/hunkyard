@@ -22,14 +22,11 @@ import (
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 )
 
-// errReviewPaused means the review's daemon paused after idle_pause_minutes;
-// `hunkyard --session ID` resumes it.
 var errReviewPaused = errors.New("review is paused")
 
-// lookupSession and pausedPollInterval are variables so tests can stand in
-// for a daemon that pauses and comes back. The lookup only reads the session
-// file: a crashed daemon's leftover entry fails at the request, and a follow
-// waiter retries only when a different daemon run is registered.
+// The lookup only reads the session file: a crashed daemon's leftover entry
+// fails at the request, and a follow waiter retries only when a different
+// daemon run is registered.
 var (
 	lookupSession = func(key string) (daemon.SessionEntry, bool) {
 		entry, err := daemon.ReadSessionFile(key)
@@ -39,21 +36,13 @@ var (
 	readyPollInterval  = time.Second
 )
 
-// errReviewClosed means the review's daemon has ended after an approval, or
-// stopped with published feedback still queued; reviewClosedState says which.
 var errReviewClosed = errors.New("review is closed")
 
-// closedReview is what the feedback queue on disk says about a review whose
-// daemon is gone.
 type closedReview struct {
 	approved bool
 	pending  int
 }
 
-// reviewClosedState reads the queue of a review that is neither running nor
-// paused. It reports a closed review only when that review was approved or
-// still holds unacknowledged feedback; any other stopped review is simply
-// not running.
 func reviewClosedState(key string) (closedReview, bool) {
 	dir, err := daemon.ReviewDir(key)
 	if err != nil {
@@ -73,9 +62,6 @@ func reviewClosedState(key string) (closedReview, bool) {
 	return closedReview{approved: disposition == "approve", pending: pending}, true
 }
 
-// reportClosed tells an await caller the review's daemon has ended: after an
-// approval nothing is left to do; feedback still queued is delivered by
-// reopening the review.
 func reportClosed(out io.Writer, key string, closed closedReview, jsonOutput bool) error {
 	command := "hunkyard --session " + key
 	result := map[string]any{"status": "closed", "review_id": key, "approved": closed.approved, "pending": closed.pending}
@@ -93,11 +79,6 @@ func reportClosed(out io.Writer, key string, closed closedReview, jsonOutput boo
 	return err
 }
 
-// liveDaemonOrWaitForResume finds the review's live daemon. A paused review (its marker
-// is in the review folder) is not an error: a follow waiter keeps polling
-// until the review resumes; a one-shot caller gets errReviewPaused. A review
-// that is neither live nor paused stopped for good: errReviewClosed when it
-// was approved or still holds published feedback.
 func liveDaemonOrWaitForResume(ctx context.Context, key string, follow bool) (daemon.SessionEntry, error) {
 	for {
 		if entry, alive := lookupSession(key); alive {
@@ -120,12 +101,10 @@ func liveDaemonOrWaitForResume(ctx context.Context, key string, follow bool) (da
 	}
 }
 
-// sameDaemon reports whether two session entries name the same daemon run.
 func sameDaemon(a, b daemon.SessionEntry) bool {
 	return a.PID == b.PID && a.Port == b.Port && a.StartedAt == b.StartedAt
 }
 
-// reportPaused tells a one-shot await caller the review is paused.
 func reportPaused(out io.Writer, key string, jsonOutput bool) error {
 	command := "hunkyard --session " + key
 	if jsonOutput {
@@ -143,8 +122,6 @@ func runFeedback(args []string) {
 	clicmd.Exit(feedbackCommand(ctx, args, os.Stdout))
 }
 
-// reportPending tells an await caller the review is still open, and how to
-// keep waiting without paying a model call per bounded wait.
 func reportPending(out io.Writer, key string, content []byte, jsonOutput bool) error {
 	if jsonOutput {
 		_, err := fmt.Fprintln(out, string(feedback.WithNextStep(content, key)))
@@ -154,7 +131,6 @@ func reportPending(out io.Writer, key string, content []byte, jsonOutput bool) e
 	return err
 }
 
-// feedbackUsage is the one-line usage shared by the error and the help text.
 const feedbackUsage = "usage: hunkyard feedback <await|learn|ack> --session ID [--once] [--timeout 45s] [--max-wait 9m] [--batch ID] [--decisions FILE] [--json]"
 
 // defaultMaxWait ends a following wait with a pending result before Claude
@@ -204,11 +180,7 @@ func feedbackCommand(ctx context.Context, args []string, out io.Writer) error {
 	if *maxWait < 0 {
 		return fmt.Errorf("--max-wait must not be negative")
 	}
-	// An await keeps waiting until feedback is published unless the caller
-	// asked for a single bounded wait (--once, or the old --follow=false).
 	follow := action == "await" && !*once && (*followFlag || !set["follow"])
-	// A following wait ends with a pending result when its budget runs out
-	// or it is stopped (Ctrl+C, or a host's time limit), never silently.
 	waitCtx := ctx
 	if follow && *maxWait > 0 {
 		var cancelWait context.CancelFunc
@@ -273,9 +245,7 @@ func feedbackCommand(ctx context.Context, args []string, out io.Writer) error {
 		resp, err := daemon.OwnerRequest(requestCtx, entry, *key, method, path, strings.NewReader(body))
 		if err != nil {
 			cancel()
-			// A follow waiter rides through a pause: wait for the resume and
-			// reconnect to the new daemon. The same daemon failing again is a
-			// real error, not a pause.
+			// The same daemon failing again is a real error, not a pause.
 			if follow && waitCtx.Err() == nil {
 				next, resumeErr := liveDaemonOrWaitForResume(waitCtx, *key, true)
 				if resumeErr == nil && !sameDaemon(next, entry) {
@@ -289,7 +259,6 @@ func feedbackCommand(ctx context.Context, args []string, out io.Writer) error {
 			if follow && waitCtx.Err() != nil {
 				return reportWaitEnded(out, *key, *jsonOutput)
 			}
-			// A daemon that closed after an approval during a one-shot wait.
 			if _, alive := lookupSession(*key); !alive && action == "await" {
 				if _, closed := reviewClosedState(*key); closed {
 					return closedResult(out, *key, action, *jsonOutput)
@@ -350,8 +319,6 @@ func feedbackCommand(ctx context.Context, args []string, out io.Writer) error {
 	}
 }
 
-// closedResult answers a command on a closed review: await reports it,
-// learn and ack need the daemon and say how to reopen it.
 func closedResult(out io.Writer, key, action string, jsonOutput bool) error {
 	closed, ok := reviewClosedState(key)
 	if !ok {
@@ -363,10 +330,6 @@ func closedResult(out io.Writer, key, action string, jsonOutput bool) error {
 	return fmt.Errorf("review %s has closed; reopen it with: hunkyard --session %s", key, key)
 }
 
-// reportWaitEnded answers a following wait that ran out of --max-wait or was
-// stopped before feedback arrived (Ctrl+C, or a host that ends the command at
-// its time limit) with the pending result, so the caller is told how to keep
-// waiting instead of getting nothing.
 func reportWaitEnded(out io.Writer, key string, jsonOutput bool) error {
 	pending, _ := json.Marshal(map[string]any{"status": "pending", "session_id": key, "batches": []any{}})
 	return reportPending(out, key, pending, jsonOutput)

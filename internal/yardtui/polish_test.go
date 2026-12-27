@@ -20,10 +20,6 @@ var (
 	miloScope   = preferences.PolishScope{ScopeKind: "repository", RepoKey: repoA}
 )
 
-// polishInventory has the developer's own live rules p-kept, p-twin,
-// p-loud and p-core in the global scope, p-milo in milo and p-orion in
-// orion, and three rules a polish leaves out: p-imported, p-retired and
-// p-merged. It has no suggestions.
 func polishInventory() preferences.Inventory {
 	core := fixtureRule("p-core", "core", "global", "", "communication")
 	core.IsPinned = true
@@ -49,7 +45,6 @@ func polishInventory() preferences.Inventory {
 	}
 }
 
-// withDirective is inventory with the rule id saying directive.
 func withDirective(inventory preferences.Inventory, id, directive string) preferences.Inventory {
 	inventory.Rules = slices.Clone(inventory.Rules)
 	for i, rule := range inventory.Rules {
@@ -60,18 +55,14 @@ func withDirective(inventory preferences.Inventory, id, directive string) prefer
 	return inventory
 }
 
-// testPolishAdviser is the adviser the fakes polish with, another than the
-// one they auto resolve with.
 const testPolishAdviser = "claude · claude-opus-5-6 · high"
 
-// polishModel is a model whose auto resolve and polish advisers are set.
 func polishModel(inventory preferences.Inventory) Model {
 	m := advisedModel(inventory)
 	m.polishAdviserLabel = testPolishAdviser
 	return m
 }
 
-// Polish proposes nothing; polishingCurator plays a run.
 func (f *fakeCurator) Polish(context.Context, preferences.PolishScope, func(preferences.AdviceEvent)) (preferences.PolishResult, error) {
 	return preferences.PolishResult{}, nil
 }
@@ -122,8 +113,6 @@ func batchStarted(m Model) (Model, *Effect) {
 	return m.AdviceProgress(preferences.AdviceEvent{Kind: "batch"})
 }
 
-// retiring is inventory with the rules ids retired, as a merge leaves the
-// rules it folded away.
 func retiring(inventory preferences.Inventory, ids ...string) preferences.Inventory {
 	inventory.Rules = slices.Clone(inventory.Rules)
 	for i, rule := range inventory.Rules {
@@ -335,7 +324,7 @@ func TestPolishWalk(t *testing.T) {
 		name        string
 		steps       []step
 		more        []step
-		wantEffects []Effect // after the polish effect
+		wantEffects []Effect
 		check       func(Model) string
 	}{
 		{
@@ -504,7 +493,7 @@ func TestPolishTally(t *testing.T) {
 	proposals := []preferences.Advice{rewordProposal("p-loud", "A."), rewordProposal("p-core", "B."), rewordProposal("p-kept", "C.")}
 	settle := reloading(inventory, "", nil)
 	tests := []struct {
-		answers string // one key per proposal
+		answers string
 		want    string
 	}{
 		{"yyy", "Polish: 3 applied."},
@@ -621,8 +610,8 @@ func TestViewPolish(t *testing.T) {
 	states := []struct {
 		name    string
 		steps   []step
-		want    []string // each visible at every size
-		wantNot []string // none visible at any size
+		want    []string
+		wantNot []string
 	}{
 		{"asking", []step{pressing("2 P")}, []string{"Polish rules", "Polish every scope?", "6 rules in 3 scopes", "claude-opus-5-6", "Yes", "No", "y yes"}, []string{"Polishing with"}},
 		{"thinking", []step{pressing("2 o P"), batchStarted, noting(thinking(239))}, []string{"Polishing with " + testPolishAdviser, "global · 4 rules", "thinking… 239 tokens", "esc stop"}, []string{"call 1 of"}},
@@ -752,7 +741,7 @@ func TestAdvisingStorePolishAdviser(t *testing.T) {
 		name      string
 		installed []string
 		setting   config.PreferencesAdviser
-		switched  *preferences.Adviser // M chooses it before the polish
+		switched  *preferences.Adviser
 		want      preferences.Adviser
 		wantErr   string
 	}{
@@ -812,7 +801,6 @@ func TestAdvisingStorePolishAdviser(t *testing.T) {
 	}
 }
 
-// polishStoreCurator is adviserCurator with the store's own Polish too.
 type polishStoreCurator struct{ adviserCurator }
 
 func (c polishStoreCurator) Polish(ctx context.Context, scope preferences.PolishScope, progress func(preferences.AdviceEvent)) (preferences.PolishResult, error) {
@@ -863,8 +851,8 @@ func TestPolishOffersLoginAsAutoResolveDoes(t *testing.T) {
 		name        string
 		steps       []step
 		wantLogin   bool
-		wantMessage string // after l and a login that worked
-		wantPending bool   // the walk of earlier proposals goes on
+		wantMessage string
+		wantPending bool
 	}{
 		{name: "a polish that is not logged in", steps: []step{pressing("2 o P"), proposing(loginFailure)}, wantLogin: true, wantMessage: "Logged in. Press P to polish again."},
 		{name: "a login lost after some calls finished", steps: []step{pressing("2 o P"), proposing(loginFailure, kept)}, wantLogin: true, wantMessage: "Logged in. Press P to polish again.", wantPending: true},
@@ -897,9 +885,6 @@ func TestPolishOffersLoginAsAutoResolveDoes(t *testing.T) {
 	}
 }
 
-// The tab's own actions sit on the footer's global side, which gives way
-// first: help and quit stay, and what is dropped is still in help and in
-// the actions menu.
 func TestRulesTabActionsStayReachableWhenTheFooterDropsThem(t *testing.T) {
 	m, _ := press(polishModel(polishInventory()), keys("2"))
 	tabWide := []struct{ hint, menu string }{{"n new rule", "New rule [n]"}, {"P polish", "Polish: all scopes [P]"}, {"M model", "AI and model [M]"}}
@@ -915,7 +900,7 @@ func TestRulesTabActionsStayReachableWhenTheFooterDropsThem(t *testing.T) {
 	for _, tc := range []struct {
 		width   int
 		want    []string
-		dropped bool // the tab's actions do not fit
+		dropped bool
 	}{
 		{240, []string{"n new rule   P polish   M model   ←→ tabs   N maintain now", "? help   q quit"}, false},
 		{120, []string{"enter actions", "? help   q quit"}, true},

@@ -8,8 +8,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// NewSessionFromPaths defaults changed code in Git to a path-restricted diff review.
-// Documents, unchanged files, and files outside Git remain file reviews.
 func NewSessionFromPaths(v vcs.VCS, paths, ignorePatterns []string) (*Session, error) {
 	git, ok := v.(*vcs.GitVCS)
 	if !ok {

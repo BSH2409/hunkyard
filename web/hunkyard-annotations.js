@@ -1,6 +1,3 @@
-// Tool annotations shown in the review: coverage marks imported by
-// `hunkyard annotate`.
-// Pure helpers; app.js fetches /api/annotations and applies them.
 (function () {
   'use strict';
 
@@ -16,8 +13,6 @@
       .filter(function (t) { return t && t.round === round; });
   }
 
-  // Uncovered line ranges of one file across every tool of this round,
-  // sorted and merged where they touch.
   function uncoveredRanges(tools, path, round) {
     var ranges = [];
     currentTools(tools, round).forEach(function (t) {
@@ -35,8 +30,6 @@
     return merged;
   }
 
-  // Coverage of one file this round; the tool reporting the most uncovered
-  // lines wins when several report coverage.
   function fileCoverage(tools, path, round) {
     var best = null;
     currentTools(tools, round).forEach(function (t) {

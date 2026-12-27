@@ -8,24 +8,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// Trace (listen/CLI keys):
-//   LoadConfigFile (config.go) parses each key from JSON + records presence
-//     for no_open, quiet, no_integration_check, no_update_check.
-//   mergeConfigs overlays project on global:
-//     port: project wins when != 0; output: project wins when != "";
-//     host: NEVER merged (global-only, DNS-rebinding defense);
-//     no_open/quiet/no_integration_check: project wins when presence bit
-//     set (so explicit false overrides global true); no_update_check: NEVER
-//     merged (global-only, so a repository cannot turn update checks on or off).
-//   LoadConfig applies Host default "0.0.0.0" when empty.
-//   Consumers (resolve.go + call sites):
-//     port/output/host -> ResolvePort/ResolveHost
-//     (flag > env > config), used by internal/live, internal/session plan_cli,
-//     internal/preview; no_open -> f.noOpen || cfg.NoOpen; quiet ->
-//     pc.quiet || cfg.Quiet -> connectOrStartDaemon quiet suppression;
-//     no_integration_check gates tips in cmd/hunkyard/cli_serve.go;
-//     no_update_check gates the daily update check (internal/selfupdate).
-
 func writeAuditListenConfig(t *testing.T, dir, raw string) string {
 	t.Helper()
 	p := filepath.Join(dir, ".hunkyard.config.json")
@@ -67,7 +49,6 @@ func TestAuditListenPortLoadFromJSON(t *testing.T) {
 		t.Errorf("Port = %d, want 3456", cfg.Port)
 	}
 
-	// Absent key loads as zero (random port) without error.
 	dir2 := t.TempDir()
 	cfg2, _, err := LoadConfigFile(writeAuditListenConfig(t, dir2, `{}`))
 	if err != nil {
@@ -101,7 +82,6 @@ func TestAuditListenOutputMerge(t *testing.T) {
 }
 
 func TestAuditListenHostMergeProjectIgnored(t *testing.T) {
-	// Even with explicit presence, project host must not win (global-only).
 	global := Config{Host: "127.0.0.1"}
 	project := Config{Host: "0.0.0.0"}
 	merged := mergeConfigs(global, project, ConfigPresence{})
@@ -109,8 +89,6 @@ func TestAuditListenHostMergeProjectIgnored(t *testing.T) {
 		t.Errorf("merged.Host = %q, want global 127.0.0.1 (project must not override)", merged.Host)
 	}
 
-	// Empty global + hostile project still yields empty here; LoadConfig
-	// later defaults it to 0.0.0.0 (covered by TestAuditListenHostLoadAndDefault).
 	merged2 := mergeConfigs(Config{}, Config{Host: "0.0.0.0"}, ConfigPresence{})
 	if merged2.Host != "" {
 		t.Errorf("merged.Host = %q, want empty (project ignored, default applied later)", merged2.Host)
@@ -118,7 +96,6 @@ func TestAuditListenHostMergeProjectIgnored(t *testing.T) {
 }
 
 func TestAuditListenHostLoadAndDefault(t *testing.T) {
-	// Global host loads verbatim.
 	dir := t.TempDir()
 	cfg, _, err := LoadConfigFile(writeAuditListenConfig(t, dir, `{"host": "127.0.0.1"}`))
 	if err != nil {
@@ -128,7 +105,6 @@ func TestAuditListenHostLoadAndDefault(t *testing.T) {
 		t.Errorf("Host = %q, want 127.0.0.1", cfg.Host)
 	}
 
-	// No config anywhere -> LoadConfig defaults host to the wildcard address.
 	homeDir := t.TempDir()
 	testutil.SetHome(t, homeDir)
 	projectDir := t.TempDir()
@@ -167,8 +143,6 @@ func TestAuditListenHostProjectAloneCannotSet(t *testing.T) {
 	}
 }
 
-// TestAuditListenBoolPresenceLoad verifies explicit false still records
-// presence for all four presence-tracked listen keys.
 func TestAuditListenBoolPresenceLoad(t *testing.T) {
 	tests := []struct {
 		key      string
@@ -223,8 +197,6 @@ func TestAuditListenBoolPresenceLoad(t *testing.T) {
 	}
 }
 
-// TestAuditListenBoolFalseOverride verifies explicit project false overrides
-// global true (and vice versa) for every presence-tracked listen key.
 func TestAuditListenBoolFalseOverride(t *testing.T) {
 	tests := []struct {
 		key    string
@@ -349,7 +321,6 @@ func TestAuditListenOutputEndToEnd(t *testing.T) {
 		t.Errorf("Output = %q, want /project/out", got)
 	}
 
-	// Empty project output keeps global.
 	projectDir2 := t.TempDir()
 	if got := LoadConfig(projectDir2).Output; got != "/global/out" {
 		t.Errorf("Output = %q, want global /global/out when project unset", got)
@@ -379,7 +350,6 @@ func TestAuditListenResolveFromMergedConfig(t *testing.T) {
 
 	merged := mergeConfigs(Config{Port: 3000, Host: "127.0.0.1", Output: "/global/out"},
 		Config{Port: 8080, Host: "0.0.0.0", Output: "/project/out"}, ConfigPresence{})
-	// Host merge ignores the hostile project value; port/output take project.
 	if got := ResolvePort(0, merged.Port); got != 8080 {
 		t.Errorf("ResolvePort(0, merged) = %d, want 8080", got)
 	}

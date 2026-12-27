@@ -11,10 +11,6 @@ import (
 	"testing"
 )
 
-// batchFixture builds a working tree whose changes cover the cases a batched
-// diff must split correctly: a rename with spaces and an edit, a quoted name,
-// a UTF-8 name, a binary file, a mode-only change, a deletion, a file whose
-// name starts with "diff --git", a staged added file and an untracked file.
 func batchFixture(t *testing.T) string {
 	t.Helper()
 	dir := initTestRepo(t)
@@ -59,7 +55,6 @@ func batchFixture(t *testing.T) string {
 	return dir
 }
 
-// perFileHunks is what the existing per-file path returns for a change.
 func perFileHunks(t *testing.T, dir string, fc FileChange) []DiffHunk {
 	t.Helper()
 	if fc.Status == "added" || fc.Status == "untracked" {
@@ -142,8 +137,6 @@ func TestDiffAllFallsBackWhenRenameDetectionDisagrees(t *testing.T) {
 	gitT(t, dir, "add", "a.txt")
 	gitT(t, dir, "commit", "-qm", "base")
 	gitT(t, dir, "mv", "a.txt", "b.txt")
-	// With renames off the review lists a deletion and an addition, while
-	// the batch (-M) pairs them as a rename: a.txt would get no hunks.
 	changes := []FileChange{{Path: "a.txt", Status: "deleted"}, {Path: "b.txt", Status: "added"}}
 	_, err := (&GitVCS{}).DiffAll(context.Background(), dir, DiffSpec{Base: "HEAD"}, changes)
 	if !errors.Is(err, errBatchSplit) {
@@ -159,8 +152,6 @@ func TestDiffAllFallsBackWhenARenameHasAnotherSource(t *testing.T) {
 	gitT(t, dir, "commit", "-qm", "base")
 	gitT(t, dir, "mv", "a.txt", "b.txt")
 	writeFile(t, filepath.Join(dir, "b.txt"), original+"edited\n")
-	// The review knows b.txt as the renamed a.txt; the exact copy, added
-	// since, is the better match and takes that place in the batch.
 	writeFile(t, filepath.Join(dir, "c.txt"), original)
 	gitT(t, dir, "add", "-A")
 	changes := []FileChange{{Path: "b.txt", OldPath: "a.txt", Status: "renamed"}, {Path: "c.txt", Status: "added"}}

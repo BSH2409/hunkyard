@@ -7,8 +7,7 @@ import (
 	"testing"
 )
 
-// makeBenchHunkyardJSON builds a review shaped like a large session: nFiles files
-// with nComments comments each. Bodies are ~200 bytes so the payload is
+// Bodies are ~200 bytes so the payload is
 // dominated by structure, not by a single giant string — matching real
 // reviews where JSON churn comes from comment count, not comment size.
 func makeBenchHunkyardJSON(nFiles, nComments int) HunkyardJSON {
@@ -44,12 +43,6 @@ func makeBenchHunkyardJSON(nFiles, nComments int) HunkyardJSON {
 	return cj
 }
 
-// BenchmarkReviewSaveLoad measures the full review-file roundtrip
-// (marshal + atomic write + read + unmarshal) that runs on every debounced
-// save. This is the highest-risk Go-side regression surface: comment-count
-// growth hits this path on every keystroke-debounced write.
-//
-// Run: go test -run='^$' -bench=BenchmarkReviewSaveLoad -benchmem ./internal/session/
 func BenchmarkReviewSaveLoad(b *testing.B) {
 	for _, tc := range []struct {
 		name      string
@@ -63,9 +56,6 @@ func BenchmarkReviewSaveLoad(b *testing.B) {
 		b.Run(tc.name, func(b *testing.B) {
 			b.ReportAllocs()
 			dir := b.TempDir()
-			// NOTE: b.N is the run's total iteration count, not a loop index —
-			// use an explicit counter so each iteration gets a fresh identity
-			// (fresh atomic-write + rename) instead of overwriting one path.
 			i := 0
 			for b.Loop() {
 				// Each iteration writes to a fresh identity so AtomicWriteFile
@@ -87,8 +77,6 @@ func BenchmarkReviewSaveLoad(b *testing.B) {
 	}
 }
 
-// makeBenchPlanContent builds deterministic prev/curr content pairs shaped like
-// a large AI-generated plan: n lines with every ~15th line changed.
 func makeBenchPlanContent(n int) (prev, curr string) {
 	prevLines := make([]string, 0, n)
 	for i := 0; i < n; i++ {
@@ -117,13 +105,6 @@ func makeBenchPlanContent(n int) (prev, curr string) {
 	return prev, strings.Join(currLines, "\n")
 }
 
-// BenchmarkCarryForward measures the round-complete comment remap for one
-// large markdown file: ComputeLineDiff over prev/curr plus anchor remapping
-// for every comment. This runs on the server before clients get file-changed,
-// so one 10k-line plan costs ~one diff here (~250ms) and N large plans stack.
-// A second accidental LCS pass (or heavier remap) shows up here first.
-//
-// Run: go test -run='^$' -bench=BenchmarkCarryForward -benchmem ./internal/session/
 func BenchmarkCarryForward(b *testing.B) {
 	prev, curr := makeBenchPlanContent(10000)
 	comments := make([]Comment, 50)

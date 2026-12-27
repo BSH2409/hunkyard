@@ -1,31 +1,3 @@
-// hunkyard-comment-card.js — shared comment-card renderer for code-review and
-// live-mode. Mounted on window.hunkyard.commentCard.
-//
-// Extracted from app.js's buildCommentCard. The function is structurally
-// identical to the original — same DOM, same classes, same data attrs —
-// because code-review behaviour MUST stay byte-equivalent. The change is
-// that all module-scoped collaborators are passed in via `opts.deps`
-// instead of being closed over.
-//
-// Required deps (object on opts.deps):
-//   commentMd          — markdown-it instance with .render(body, env)
-//   formatTime(iso)    — short time string for the header timestamp
-//   authorColorIndex(name) — int 0..N for the author colour swatch
-//   getReviewRound()   — current session.review_round (number)
-//   getAgentName()     — current agent name string (for pending @author)
-//   buildCommentEnv(comment, filePath) — env object passed to commentMd.render
-//   renderReplyList(comment, filePath, extraClass) — returns the replies <div>
-//   createReplyInput(commentId, filePath) — returns the reply <form>
-//   iconChevron        — inline SVG string for the collapse chevron
-//
-// Optional callbacks (already inverted in steps 1–3):
-//   isPendingAgentRequest(id)    — defaults to () => false
-//   getCollapseOverride(id)      — defaults to () => undefined
-//   setCollapseOverride(id, val) — defaults to no-op
-//   isLiveThread(comment)        — defaults to () => false
-//
-// Returns { wrapper, card, actions } so callers can append their own action
-// buttons (Edit / Resolve / Reply / route-meta wrappers) onto `actions`.
 'use strict';
 (function (root, factory) {
   var api = factory();
@@ -75,7 +47,6 @@
     card.className = cardClass;
     card.dataset.commentId = comment.id;
 
-    // Collapse state — live threads stay expanded unless resolved
     var liveOrPending = !comment.resolved && (liveThreadFn(comment) || isPending(comment.id));
     var collapseOverride = getCollapseOverride(comment.id);
     var isCollapsed = liveOrPending ? false
@@ -172,7 +143,6 @@
       headerLeft.appendChild(badge);
     }
 
-    // GitHub badge for comments synced with a pull request.
     if (comment.github_id) {
       var forgeBadge = document.createElement('span');
       forgeBadge.className = 'forge-badge github-badge';
@@ -182,8 +152,8 @@
       headerLeft.appendChild(forgeBadge);
     }
 
-    // suppressDrift: live mode passes this so legacy comments carrying
-    // `drifted: true` from before the field was retired don't paint a badge.
+    // Live mode passes suppressDrift so legacy comments carrying `drifted: true`
+    // don't paint a badge.
     if (comment.drifted && !opts.suppressDrift) {
       wrapper.classList.add('outdated-comment');
       var driftedBadge = document.createElement('span');
@@ -215,7 +185,6 @@
 
     card.appendChild(header);
 
-    // Drifted anchor context — show original content that was commented on
     if (comment.drifted && comment.anchor && !opts.suppressDrift) {
       var driftedCtx = document.createElement('div');
       driftedCtx.className = 'drifted-context';

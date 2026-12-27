@@ -1,6 +1,4 @@
-// The pane's chrome: the header with the tabs and the Rules filters, the
-// footer, the keys under the selected item, help, and the button that
-// stands for Escape. Mirrors internal/yardtui/view.go and hints.go.
+// Mirrors internal/yardtui/view.go and hints.go.
 
 import type { Click, Inventory, Region, ViewState, YardProps } from '../types'
 import { type Context, ACTIONS, actionsIn, applies, batchActions, itemContexts, labelsOf, offered } from './actions'
@@ -9,7 +7,7 @@ import { KIND_LABELS, SURFACE_MODES, TEXT_MODES, isLive, layerName, packName, re
 import { CANCEL_KEY, type Drawn, type Hint, fit, fitHints, flat, keyDisplay, packHints, padRight, widthOf, wrap } from './text'
 
 const HELP_INDENT = 11
-const PINNED_HINTS = 2 // "r reload" and "? help" stay in the footer
+const PINNED_HINTS = 2
 
 const MENU_HINTS: Hint[] = [
   { key: '↑↓', label: 'move' },
@@ -32,7 +30,6 @@ const CONFIRM_HINTS: Hint[] = [CHOOSER_HINTS[1]!, { key: 'y', label: 'yes' }, { 
 const MENU_HINT: Hint = { key: 'enter', label: 'actions' }
 const STOP_HINT = `${CANCEL_KEY} stop`
 
-// The keys that mark rows; help lists them after the actions.
 const SELECT_HINTS: Hint[] = [
   { key: ' ', label: 'mark' },
   { key: 'shift+↑↓ J K', label: 'mark a run' },
@@ -44,12 +41,6 @@ const SELECT_HINTS: Hint[] = [
 const HELP_SECTIONS: Context[] = ['conflict', 'duplicate', 'observation', 'stale_candidate', 'suggestion', 'rule', 'rules', 'filter', 'pack', 'anywhere']
 const HELP_HEADINGS: Partial<Record<Context, string>> = { suggestion: 'Any item', rule: 'Rules', rules: 'Rules tab', filter: 'Filters', pack: 'Packs', anywhere: 'Anywhere' }
 
-// ── Hints ───────────────────────────────────────────────────────────────
-
-/**
- * The keys of the actions that apply in contexts now; with marks, those
- * that work on them or on one item only are left out.
- */
 const hintsOf = (contexts: Context[], view: ViewState, inventory: Inventory): Hint[] => {
   const marked = marksOf(view).length > 0
   return actionsIn(contexts)
@@ -57,7 +48,6 @@ const hintsOf = (contexts: Context[], view: ViewState, inventory: Inventory): Hi
     .map(action => ({ key: action.key, label: labelsOf(action, view, inventory).hint }))
 }
 
-/** The keys under the selected item: with marks the actions that work on them first, then enter and the item's own. */
 export function itemHints(view: ViewState, inventory: Inventory): Hint[] {
   const marked = marksOf(view).length > 0 ? batchActions(view).filter(action => offered(view, inventory, action)) : []
   return [
@@ -67,18 +57,12 @@ export function itemHints(view: ViewState, inventory: Inventory): Hint[] {
   ]
 }
 
-/** The keys that act on every marked item they fit, each once. */
 const batchHints = (): Hint[] =>
   ACTIONS.filter((action, at) => action.batch && ACTIONS.findIndex(other => other.batch && other.key === action.key && other.hint === action.hint) === at).map(action => ({
     key: action.key,
     label: action.hint,
   }))
 
-/**
- * The key table: one section per place actions apply, the menu, tab and
- * form keys with the ones that apply anywhere, then the keys that mark rows
- * and the actions that work on marks.
- */
 export function helpLines(width: number): Drawn[] {
   const indent = Math.min(HELP_INDENT, Math.floor(width / 3))
   const section = (heading: string, hints: Hint[]) =>
@@ -94,11 +78,6 @@ export function helpLines(width: number): Drawn[] {
   ]
 }
 
-/**
- * The label of the button that stands for Escape: stop a batch, cancel a
- * form, close the menu or help, or clear the tab's marks; null when Escape
- * would do nothing.
- */
 export function escapeButtonOf(view: ViewState): YardProps['escapeButton'] {
   if (view.batch) return 'stop'
   if (view.form) return 'cancel'
@@ -106,21 +85,12 @@ export function escapeButtonOf(view: ViewState): YardProps['escapeButton'] {
   return marksOf(view).length > 0 ? 'clear marks' : null
 }
 
-// ── Header and footer ───────────────────────────────────────────────────
-
-/**
- * The tabs and, on the Rules tab, the filters right-aligned in columns
- * characters; filters that do not fit leave the tabs alone. While no form
- * or help is open a tab label is a click on its tab and a filter a click on
- * its key.
- */
 export function header(view: ViewState, inventory: Inventory, columns: number): Drawn {
   const tab = (name: string, count: number, isActive: boolean) => (isActive ? `[${name} ${count}]` : ` ${name} ${count} `)
   const suggestions = tab('Suggestions', inventory.suggestions.length, view.tab === 'suggestions')
   const rules = tab('Rules', inventory.rules.filter(isLive).length, view.tab === 'rules')
   const packs = tab('Packs', inventory.packs.length, view.tab === 'packs')
   const labels = `${suggestions} ${rules} ${packs}`
-  // The title gives way when the tabs need its room.
   const title = widthOf(' Yard  ') + widthOf(labels.trimEnd()) > columns ? '' : ' Yard  '
   const tabs = title + labels
   const suggestionsAt = widthOf(title)
@@ -143,16 +113,11 @@ export function header(view: ViewState, inventory: Inventory, columns: number): 
 }
 
 /**
- * The Rules filters in room characters, as `3 of 9 · status live · scope all
- * · surface all · "text"`: the count only when they narrow the list, the
- * pack, layer and search only when set, each filter a click on its key.
- * Short of room it drops whole parts: the count, then the filters at their
- * default, then surface, layer, pack, status, scope and the search. Mirrors filterSummary in internal/yardtui/view.go; a pane line has
- * one tone, so a filter off its default is not set apart.
+ * Mirrors filterSummary in internal/yardtui/view.go; a pane line has one tone,
+ * so a filter off its default is not set apart.
  */
 function filterSummary(view: ViewState, inventory: Inventory, room: number): Drawn & { clicks: Omit<Region, 'row'>[] } {
   const visible = visibleRules(inventory, view).length
-  // The live rules the tab counts, plus the retired ones the status filter admits.
   const total = inventory.rules.filter(rule => isLive(rule) || statusFilterOf(view).matches(rule)).length
   const parts: { text: string; key: string }[] = [
     { text: visible === total ? '' : `${visible} of ${total}`, key: '' },
@@ -187,7 +152,6 @@ const FILTER_GAP = ' · '
 
 export function footer(view: ViewState, inventory: Inventory, columns: number, maxLines: number): Drawn[] {
   if (view.batch) {
-    // The progress, and the key that stops the batch while it fits beside it.
     const text = [view.message, STOP_HINT].filter(part => part !== '').join('  ')
     return [{ text: ' ' + (widthOf(text) <= columns - 1 ? text : fit(view.message, columns - 1)) }]
   }
@@ -213,7 +177,6 @@ export function footer(view: ViewState, inventory: Inventory, columns: number, m
   } else if (view.form) {
     trailing = CHOOSER_HINTS
   } else {
-    // The keys of the whole tab sit with the global ones, as in the terminal.
     leading = view.tab === 'rules' ? hintsOf(['filter'], view, inventory) : []
     trailing = hintsOf(view.tab === 'rules' ? ['rules', 'anywhere'] : ['anywhere'], view, inventory)
   }

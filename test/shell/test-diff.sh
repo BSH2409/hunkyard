@@ -1,25 +1,7 @@
 #!/usr/bin/env bash
-# test-diff.sh — Simulate multi-round reviews with comments, threading, and carry-forward.
-#
-# Usage: ./test/shell/test-diff.sh [port]
-#
-# Starts 4 server instances:
-#   1. Markdown diff (port):     resolved comments + threaded replies + deletion markers
-#   2. Code diff (port+1):       word-level diff + orphaned comments on removed files
-#   3. Carry-forward file-mode (port+2): comment positioning across content changes
-#   4. Carry-forward git-mode (port+3):  same carry-forward test in git context
-#
-# Flow:
-#   1. Starts all servers, seeds comments on instances 1, 3, and 4
-#   2. Waits for Enter (browse the comments first)
-#   3. Swaps content to v2 on instances 1, 3, 4; resolves some comments on instance 1
-#   4. Signals round-complete on all instances
-#   5. Instance 2 gets orphaned-file comments seeded post-round
-#   6. Shows expected carry-forward results, waits for Enter to stop
 
 set -e
 
-# Always run from the repo root regardless of where the script is called from
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
@@ -33,12 +15,10 @@ if [ ! -f "$BINARY" ]; then
   go build -o hunkyard ./cmd/hunkyard
 fi
 
-# Kill any stale processes on test ports
 for port in "$PORT" "$((PORT + 1))" "$((PORT + 2))" "$((PORT + 3))" "$((PORT + 4))" "$((PORT + 5))" "$((PORT + 6))"; do
   lsof -ti tcp:"$port" 2>/dev/null | xargs kill -9 2>/dev/null || true
 done
 
-# Reset the copy to v1 and remove any stale .hunkyard.json
 cp test/shell/notification-plan.md "$FILE"
 rm -f .hunkyard.json
 
@@ -49,7 +29,6 @@ HUNKYARD_PID=$!
 WORD_DIFF_PORT=$((PORT + 1))
 WORD_DIFF_DIR=$(mktemp -d)
 
-# Create a git repo with a Go file, then modify it to produce paired del/add lines
 git -C "$WORD_DIFF_DIR" init -q
 cat > "$WORD_DIFF_DIR/main.go" << 'GOEOF'
 package main
@@ -70,7 +49,6 @@ func main() {
 }
 GOEOF
 
-# Create an Elixir file to test adjacent word-diff merging and whitespace-only filtering
 cat > "$WORD_DIFF_DIR/accounts.ex" << 'EXEOF'
 defmodule MyApp.Accounts do
   def reset_password(token) do
@@ -99,10 +77,6 @@ defmodule MyApp.Accounts do
 end
 EXEOF
 
-# Scheduler file — exercises unified-diff gutter drag starting from a deletion line.
-# v1 → v2 produces three deletion/addition pairs separated by context lines; drag
-# the + gutter from the first deletion to the last to verify the selection spans
-# context lines (not collapsed to deletions only).
 cat > "$WORD_DIFF_DIR/scheduler.ex" << 'EXEOF'
 defmodule Vetspire.DistributedWorker.Scheduler do
   use GenServer
@@ -132,9 +106,6 @@ defmodule Vetspire.DistributedWorker.Scheduler do
 end
 EXEOF
 
-# server.go v1 — large file with helpers in the middle to produce spacer gaps in the diff.
-# Changes happen in imports (top) and main() (bottom); the middle helpers stay unchanged,
-# creating folded spacers between the hunks.
 cat > "$WORD_DIFF_DIR/server.go" << 'GOEOF'
 package main
 
@@ -184,8 +155,6 @@ GOEOF
 
 git -C "$WORD_DIFF_DIR" add -A && git -C "$WORD_DIFF_DIR" commit -q -m "initial"
 
-# Modify server.go — imports + authMiddleware + main changes produce 3 hunks
-# with spacer gaps over the unchanged respondJSON/logRequest and /version/ready handlers
 cat > "$WORD_DIFF_DIR/server.go" << 'GOEOF'
 package main
 
@@ -259,10 +228,7 @@ func main() {
 	}
 }
 GOEOF
-# server.go v2 is left as an uncommitted working-tree change (like the other files)
-# so hunkyard shows it in the diff view with spacer gaps between hunks.
 
-# Modify the file to produce good word-level diff pairs
 cat > "$WORD_DIFF_DIR/main.go" << 'GOEOF'
 package main
 
@@ -289,7 +255,6 @@ func main() {
 }
 GOEOF
 
-# Modify the Elixir file — tests both adjacent word merging and whitespace-only filtering
 cat > "$WORD_DIFF_DIR/accounts.ex" << 'EXEOF'
 defmodule MyApp.Accounts do
   def reset_password(token) do
@@ -315,8 +280,6 @@ defmodule MyApp.Accounts do
 end
 EXEOF
 
-# Modify scheduler.ex — Map.put → track/3, producing three paired del/add blocks
-# separated by context lines. This is the target for the unified-diff gutter drag test.
 cat > "$WORD_DIFF_DIR/scheduler.ex" << 'EXEOF'
 defmodule Vetspire.DistributedWorker.Scheduler do
   use GenServer
@@ -351,7 +314,6 @@ echo "Starting git-mode hunkyard for word-level diff on port $WORD_DIFF_PORT..."
 (cd "$WORD_DIFF_DIR" && "$ROOT/$BINARY" --port "$WORD_DIFF_PORT" --no-open) &
 WORD_DIFF_PID=$!
 
-# --- Carry-forward: file-mode test ---
 CF_FILE_PORT=$((PORT + 2))
 CF_FILE="test/shell/carry-forward-copy.md"
 cp test/shell/carry-forward-v1.md "$CF_FILE"
@@ -360,11 +322,9 @@ echo "Starting file-mode carry-forward test on port $CF_FILE_PORT..."
 "$BINARY" --port "$CF_FILE_PORT" --no-open "$CF_FILE" &
 CF_FILE_PID=$!
 
-# --- Carry-forward: git-mode test ---
 CF_GIT_PORT=$((PORT + 3))
 CF_GIT_DIR=$(mktemp -d)
 
-# Base: minimal stub on main
 git -C "$CF_GIT_DIR" init -q
 cat > "$CF_GIT_DIR/plan.md" << 'MDEOF'
 # Database Migration Plan
@@ -375,7 +335,6 @@ Placeholder for the migration plan.
 MDEOF
 git -C "$CF_GIT_DIR" add -A && git -C "$CF_GIT_DIR" commit -q -m "initial stub"
 
-# Feature branch: full v1 content
 git -C "$CF_GIT_DIR" checkout -q -b feature/migration
 cp test/shell/carry-forward-v1.md "$CF_GIT_DIR/plan.md"
 git -C "$CF_GIT_DIR" add -A && git -C "$CF_GIT_DIR" commit -q -m "add full migration plan"
@@ -384,11 +343,6 @@ echo "Starting git-mode carry-forward test on port $CF_GIT_PORT..."
 (cd "$CF_GIT_DIR" && "$ROOT/$BINARY" --port "$CF_GIT_PORT" --no-open) &
 CF_GIT_PID=$!
 
-# --- Instance 5: Range mode (--range A..B against a stacked git fixture) ---
-# Verifies SHA-pinned diff, on-disk head_sha + diff_scope=layer stamping, and
-# focus-picker round-trip (range -> working tree -> range preserves comments).
-# Fixture: main → feat-a → feat-b → feat-c (three real branches stacked on
-# each other) so the picker has actual layers to surface in the popover.
 RANGE_PORT=$((PORT + 4))
 RANGE_DIR=$(mktemp -d)
 
@@ -416,11 +370,6 @@ echo "Starting range-mode hunkyard on port $RANGE_PORT (--range A..B)..."
 (cd "$RANGE_DIR" && "$ROOT/$BINARY" --port "$RANGE_PORT" --no-open --range "$RANGE_A_SHA..$RANGE_B_SHA") &
 RANGE_PID=$!
 
-# --- Instance 6: Stacked PR layer/full-stack toggle ---
-# Synthesizes stacked metadata via /api/focus so the diff-scope toggle UI
-# becomes visible without a real gh PR. Seeds per-scope comments to verify
-# lossless toggling and exercises the runPush gate-1 refusal. Fixture: same
-# three-branch stack as Instance 5 so the popover shows real layers.
 TOGGLE_PORT=$((PORT + 5))
 TOGGLE_DIR=$(mktemp -d)
 
@@ -466,7 +415,6 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-# Wait for servers to be ready (poll until /api/session returns 200, not 503)
 for port_to_wait in "$PORT" "$WORD_DIFF_PORT" "$CF_FILE_PORT" "$CF_GIT_PORT" "$RANGE_PORT" "$TOGGLE_PORT"; do
   for i in $(seq 1 40); do
     if curl -sf "http://127.0.0.1:$port_to_wait/api/session" > /dev/null 2>&1; then
@@ -480,7 +428,6 @@ done
 # reviews to ~/.hunkyard/reviews/ — re-running without this accumulates dupes)
 curl -sf -X DELETE "http://127.0.0.1:$PORT/api/comments" > /dev/null
 
-# Determine the file path as the server sees it
 FILE_PATH=$(curl -sf "http://127.0.0.1:$PORT/api/session" | python3 -c "
 import json, sys
 s = json.load(sys.stdin)
@@ -491,7 +438,6 @@ for f in s['files']:
 ")
 ENCODED_PATH=$(python3 -c "import urllib.parse; print(urllib.parse.quote('$FILE_PATH'))")
 
-# Seed 5 comments via the API — capture IDs for threading replies
 C1=$(curl -sf -X POST "http://127.0.0.1:$PORT/api/file/comments?path=$ENCODED_PATH" \
   -H 'Content-Type: application/json' \
   -d '{
@@ -520,8 +466,6 @@ C4=$(curl -sf -X POST "http://127.0.0.1:$PORT/api/file/comments?path=$ENCODED_PA
     "body": "This is blocking the migration. metadata JSONB is currently unbounded — someone will try to store a 10MB blob in it. We need a cap in the schema before migrations run. Suggest 64KB and enforce with a CHECK constraint."
   }' | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")
 
-# Comment on the Code Standards heading — replicates the screenshot scenario
-# where comments + deletion markers interrupt formatted markdown sections
 C5=$(curl -sf -X POST "http://127.0.0.1:$PORT/api/file/comments?path=$ENCODED_PATH" \
   -H 'Content-Type: application/json' \
   -d '{
@@ -529,7 +473,6 @@ C5=$(curl -sf -X POST "http://127.0.0.1:$PORT/api/file/comments?path=$ENCODED_PA
     "body": "These standards are good but we should split them into a separate doc once we'\''re past MVP. Having them inline in the plan adds noise for anyone skimming the implementation steps."
   }' | python3 -c "import json,sys; print(json.load(sys.stdin)['id'])")
 
-# Seed a comment that references other comments by ID — exercises comment-ref linking
 curl -sf -X POST "http://127.0.0.1:$PORT/api/file/comments?path=$ENCODED_PATH" \
   -H 'Content-Type: application/json' \
   -d "{
@@ -537,7 +480,6 @@ curl -sf -X POST "http://127.0.0.1:$PORT/api/file/comments?path=$ENCODED_PATH" \
     \"body\": \"Same durability concern as \`$C1\` — if we switch to SQS we resolve both issues. Also ties into the rate-limiting work from $C2.\"
   }" > /dev/null
 
-# Seed replies on comments to exercise threading (use captured IDs)
 curl -sf -X POST "http://127.0.0.1:$PORT/api/comment/$C2/replies?path=$ENCODED_PATH" \
   -H 'Content-Type: application/json' \
   -d '{
@@ -566,8 +508,6 @@ curl -sf -X POST "http://127.0.0.1:$PORT/api/comment/$C4/replies?path=$ENCODED_P
     "author": "reviewer"
   }' > /dev/null
 
-# Seed a couple of review-level (general) comments to exercise the
-# Review Conversation section at the top of the document.
 curl -sf -X POST "http://127.0.0.1:$PORT/api/comments" \
   -H 'Content-Type: application/json' \
   -d '{
@@ -592,14 +532,8 @@ path = json.load(sys.stdin)['review_path']
 print(path if path.endswith('review.json') else os.path.join(path, 'review.json'))
 ")
 
-# --- Seed GitHub-synced comments ---
 # The POST API has no `github_id` field (synced comments normally arrive via
-# `hunkyard pull`), so we inject them directly into the review file. The daemon's
-# file watcher (mergeExternalHunkyardJSON, ~1s tick) appends brand-new comments
-# wholesale — preserving GitHubID — and appends synced replies onto existing
-# comments, so both render with the `.github-badge` pill the PR adds. This
-# demonstrates the badge on (a) a fully-synced comment header, (b) a synced
-# reply inside that thread, and (c) a synced reply mixed into a native thread.
+# `hunkyard pull`), so we inject them directly into the review file.
 python3 - "$REVIEW_FILE" <<'PYEOF'
 import json, sys
 path = sys.argv[1]
@@ -656,7 +590,6 @@ PYEOF
 # running session before the script moves on.
 sleep 1.2
 
-# --- Seed carry-forward comments (file-mode) ---
 curl -sf -X DELETE "http://127.0.0.1:$CF_FILE_PORT/api/comments" > /dev/null
 
 CF_FILE_PATH=$(curl -sf "http://127.0.0.1:$CF_FILE_PORT/api/session" | python3 -c "
@@ -669,7 +602,6 @@ for f in s['files']:
 ")
 CF_FILE_ENCODED=$(python3 -c "import urllib.parse; print(urllib.parse.quote('$CF_FILE_PATH'))")
 
-# C1: Lines 31-32 — sessions table description. Should shift to 39-40 in v2.
 curl -sf -X POST "http://127.0.0.1:$CF_FILE_PORT/api/file/comments?path=$CF_FILE_ENCODED" \
   -H 'Content-Type: application/json' \
   -d '{
@@ -677,7 +609,6 @@ curl -sf -X POST "http://127.0.0.1:$CF_FILE_PORT/api/file/comments?path=$CF_FILE
     "body": "The description says \"complete rewrite\" but the SQL below looks like a straightforward new table. Is there a data migration from the old sessions table? That'\''s the risky part."
   }' > /dev/null
 
-# C2: Line 67 — Backfill step. Should shift to 76 in v2.
 curl -sf -X POST "http://127.0.0.1:$CF_FILE_PORT/api/file/comments?path=$CF_FILE_ENCODED" \
   -H 'Content-Type: application/json' \
   -d '{
@@ -685,7 +616,6 @@ curl -sf -X POST "http://127.0.0.1:$CF_FILE_PORT/api/file/comments?path=$CF_FILE
     "body": "Backfilling from feature_flags is fragile — what if the flag was never set for some users? We need a default value strategy for missing entries."
   }' > /dev/null
 
-# C3: Lines 75-79 — Rollback plan. This section is REMOVED in v2 → should be outdated.
 curl -sf -X POST "http://127.0.0.1:$CF_FILE_PORT/api/file/comments?path=$CF_FILE_ENCODED" \
   -H 'Content-Type: application/json' \
   -d '{
@@ -693,7 +623,6 @@ curl -sf -X POST "http://127.0.0.1:$CF_FILE_PORT/api/file/comments?path=$CF_FILE
     "body": "Step 3 says \"restore from backup if data corruption detected\" but how do we detect corruption? We need a verification query that runs post-swap to confirm data integrity before declaring success."
   }' > /dev/null
 
-# C4: Line 85 — Performance section. Content is REWRITTEN in v2 → should be drifted.
 curl -sf -X POST "http://127.0.0.1:$CF_FILE_PORT/api/file/comments?path=$CF_FILE_ENCODED" \
   -H 'Content-Type: application/json' \
   -d '{
@@ -701,7 +630,6 @@ curl -sf -X POST "http://127.0.0.1:$CF_FILE_PORT/api/file/comments?path=$CF_FILE
     "body": "\"Will grow rapidly\" is too vague. How many rows per month? We need concrete numbers to size the partitions and set retention policies correctly."
   }' > /dev/null
 
-# C5: Line 103 — Risks. Should shift to 112 in v2.
 curl -sf -X POST "http://127.0.0.1:$CF_FILE_PORT/api/file/comments?path=$CF_FILE_ENCODED" \
   -H 'Content-Type: application/json' \
   -d '{
@@ -709,10 +637,8 @@ curl -sf -X POST "http://127.0.0.1:$CF_FILE_PORT/api/file/comments?path=$CF_FILE
     "body": "Have we actually measured the lock duration for a table swap on our dataset size? The difference between \"brief\" and \"30 seconds\" matters a lot for a Saturday maintenance window."
   }' > /dev/null
 
-# Finish to persist
 curl -sf -X POST "http://127.0.0.1:$CF_FILE_PORT/api/finish" > /dev/null
 
-# --- Seed carry-forward comments (git-mode) — same lines, same content ---
 CF_GIT_PATH="plan.md"
 CF_GIT_ENCODED=$(python3 -c "import urllib.parse; print(urllib.parse.quote('$CF_GIT_PATH'))")
 
@@ -751,8 +677,6 @@ curl -sf -X POST "http://127.0.0.1:$CF_GIT_PORT/api/file/comments?path=$CF_GIT_E
     "body": "[git-mode] Risks: should shift to 112."
   }' > /dev/null
 
-# Seed review-level comments on the git-mode carry-forward instance —
-# exercises the Review Conversation section in git mode.
 curl -sf -X POST "http://127.0.0.1:$CF_GIT_PORT/api/comments" \
   -H 'Content-Type: application/json' \
   -d '{
@@ -760,7 +684,6 @@ curl -sf -X POST "http://127.0.0.1:$CF_GIT_PORT/api/comments" \
     "author": "reviewer"
   }' > /dev/null
 
-# Pre-mark one as resolved by toggling via the resolve endpoint.
 RC_RESOLVED=$(curl -sf -X POST "http://127.0.0.1:$CF_GIT_PORT/api/comments" \
   -H 'Content-Type: application/json' \
   -d '{
@@ -774,10 +697,6 @@ curl -sf -X PUT "http://127.0.0.1:$CF_GIT_PORT/api/review-comment/$RC_RESOLVED/r
 
 curl -sf -X POST "http://127.0.0.1:$CF_GIT_PORT/api/finish" > /dev/null
 
-# --- Folded-line comment on the code diff instance ---
-# server.go has spacer gaps between hunks. Line 59 (respondJSON call in /version
-# handler) falls in the gap between the /health hunk and the startup-code hunk.
-# The fix auto-expands that spacer so the comment appears at its correct position.
 curl -sf -X DELETE "http://127.0.0.1:$WORD_DIFF_PORT/api/comments" > /dev/null
 
 FOLDED_C=$(curl -sf -X POST "http://127.0.0.1:$WORD_DIFF_PORT/api/file/comments?path=server.go" \
@@ -794,10 +713,6 @@ curl -sf -X POST "http://127.0.0.1:$WORD_DIFF_PORT/api/comment/$FOLDED_C/replies
     "author": "agent"
   }' > /dev/null
 
-# --- Markdown table in a diff comment and in a reply ---
-# A table is how an agent lists the call sites it checked. Both bodies must
-# render with a border on every cell; without one the columns run together.
-# The rows sit one per line so the table reads as a table in this file too.
 TABLE_C=$(curl -sf -X POST "http://127.0.0.1:$WORD_DIFF_PORT/api/file/comments?path=main.go" \
   -H 'Content-Type: application/json' \
   -d '{
@@ -822,7 +737,6 @@ curl -sf -X POST "http://127.0.0.1:$WORD_DIFF_PORT/api/comment/$TABLE_C/replies?
     "author": "agent"
   }' > /dev/null
 
-# --- Instance 5: seed two layer-scope comments on b.txt + verify stamping ---
 curl -sf -X DELETE "http://127.0.0.1:$RANGE_PORT/api/comments" > /dev/null
 
 curl -sf -X POST "http://127.0.0.1:$RANGE_PORT/api/file/comments?path=b.txt" \
@@ -841,8 +755,8 @@ curl -sf -X POST "http://127.0.0.1:$RANGE_PORT/api/file/comments?path=b.txt" \
     "author": "tester"
   }' > /dev/null
 
-# Verify on-disk stamping. /api/finish flushes the debounced writer so the
-# review file is guaranteed present and includes our seeded comments.
+# /api/finish flushes the debounced writer so the review file is guaranteed
+# present and includes our seeded comments.
 RANGE_REVIEW_PATH=$(curl -sf -X POST "http://127.0.0.1:$RANGE_PORT/api/finish" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("review_file",""))')
 if [ -n "$RANGE_REVIEW_PATH" ] && [ -f "$RANGE_REVIEW_PATH" ]; then
   if python3 - "$RANGE_REVIEW_PATH" "$RANGE_B_SHA" <<'PYEOF'
@@ -872,17 +786,14 @@ else
   echo "[Instance 5] WARN: review file not found at \"$RANGE_REVIEW_PATH\" — stamping check skipped"
 fi
 
-# --- Instance 6: synthesize stacked focus + per-scope comments + push-gate ---
 curl -sf -X DELETE "http://127.0.0.1:$TOGGLE_PORT/api/comments" > /dev/null
 
-# Promote the range to a "stacked PR" by setting is_stacked + default_sha.
-# This is the only way the layer/full-stack toggle UI becomes visible without
-# a real PR.
+# This is the only way the layer/full-stack toggle UI becomes visible without a
+# real PR.
 curl -sf -X POST "http://127.0.0.1:$TOGGLE_PORT/api/focus" \
   -H 'Content-Type: application/json' \
   -d "{\"kind\":\"range\",\"base_sha\":\"$TOGGLE_A_SHA\",\"head_sha\":\"$TOGGLE_B_SHA\",\"default_sha\":\"$TOGGLE_MAIN_SHA\",\"diff_scope\":\"layer\",\"is_stacked\":true}" > /dev/null
 
-# Seed a layer-scope comment.
 curl -sf -X POST "http://127.0.0.1:$TOGGLE_PORT/api/file/comments?path=b.txt" \
   -H 'Content-Type: application/json' \
   -d '{
@@ -891,7 +802,6 @@ curl -sf -X POST "http://127.0.0.1:$TOGGLE_PORT/api/file/comments?path=b.txt" \
     "author": "tester"
   }' > /dev/null
 
-# Flip to full-stack and seed a full-stack-scope comment.
 curl -sf -X POST "http://127.0.0.1:$TOGGLE_PORT/api/focus" \
   -H 'Content-Type: application/json' \
   -d "{\"kind\":\"range\",\"base_sha\":\"$TOGGLE_A_SHA\",\"head_sha\":\"$TOGGLE_B_SHA\",\"default_sha\":\"$TOGGLE_MAIN_SHA\",\"diff_scope\":\"full_stack\",\"is_stacked\":true}" > /dev/null
@@ -904,9 +814,7 @@ curl -sf -X POST "http://127.0.0.1:$TOGGLE_PORT/api/file/comments?path=a.txt" \
     "author": "tester"
   }' > /dev/null
 
-# Push-gate assertion: while ActiveDiffScope=full_stack on disk, `hunkyard push`
-# must refuse with the gate-1 message. Wait for the 200ms scheduleWrite to
-# flush ActiveDiffScope to disk.
+# Wait for the 200ms scheduleWrite to flush ActiveDiffScope to disk.
 sleep 1
 PUSH_OUT=$(cd "$TOGGLE_DIR" && "$ROOT/$BINARY" push --dry-run 999 2>&1 || true)
 if echo "$PUSH_OUT" | grep -q "Switch to Layer diff before posting a platform review"; then
@@ -919,8 +827,6 @@ else
   echo "$PUSH_OUT" | sed 's/^/    /'
 fi
 
-# Flip back to layer for the reviewer to inspect (matches the "layer is the
-# safe default for browsing" UX).
 curl -sf -X POST "http://127.0.0.1:$TOGGLE_PORT/api/focus" \
   -H 'Content-Type: application/json' \
   -d "{\"kind\":\"range\",\"base_sha\":\"$TOGGLE_A_SHA\",\"head_sha\":\"$TOGGLE_B_SHA\",\"default_sha\":\"$TOGGLE_MAIN_SHA\",\"diff_scope\":\"layer\",\"is_stacked\":true}" > /dev/null
@@ -987,7 +893,6 @@ cp test/shell/test-plan-v2.md "$FILE"
 # Give the file watcher one tick to detect the change (polls every 1s).
 sleep 1.5
 
-# Mark 3 of 4 comments as resolved in the review file (comment #4 stays open)
 python3 - "$REVIEW_FILE" <<'PYEOF'
 import json, sys
 path = sys.argv[1]
@@ -1012,7 +917,6 @@ PYEOF
 echo "Signalling round-complete..."
 curl -sf -X POST "http://127.0.0.1:$PORT/api/round-complete" > /dev/null
 
-# --- Carry-forward: swap to v2 and round-complete ---
 echo "Swapping carry-forward content to v2..."
 cp test/shell/carry-forward-v2.md "$CF_FILE"
 cp test/shell/carry-forward-v2.md "$CF_GIT_DIR/plan.md"
@@ -1021,8 +925,6 @@ sleep 1.5
 curl -sf -X POST "http://127.0.0.1:$CF_FILE_PORT/api/round-complete" > /dev/null
 curl -sf -X POST "http://127.0.0.1:$CF_GIT_PORT/api/round-complete" > /dev/null
 
-# --- Orphaned comments on the word-diff (git-mode) instance ---
-# Wait for the word-diff server to be ready
 for i in $(seq 1 20); do
   if curl -sf "http://127.0.0.1:$WORD_DIFF_PORT/api/session" > /dev/null 2>&1; then
     break
@@ -1030,7 +932,6 @@ for i in $(seq 1 20); do
   sleep 0.5
 done
 
-# Create a temporary file, commit it so it shows up in the diff
 cat > "$WORD_DIFF_DIR/helpers.go" << 'GOEOF'
 package main
 
@@ -1050,11 +951,9 @@ func FormatBytes(bytes int64) string {
 GOEOF
 git -C "$WORD_DIFF_DIR" add helpers.go && git -C "$WORD_DIFF_DIR" commit -q -m "add helpers"
 
-# Signal round-complete so hunkyard picks up the new file
 curl -sf -X POST "http://127.0.0.1:$WORD_DIFF_PORT/api/round-complete" > /dev/null
 sleep 1
 
-# Add comments on the helpers file: one file-level, one line-scoped
 curl -sf -X POST "http://127.0.0.1:$WORD_DIFF_PORT/api/file/comments?path=helpers.go" \
   -H 'Content-Type: application/json' \
   -d '{"body": "Do we really need a custom byte formatter? There are stdlib options.", "scope": "file"}' > /dev/null
@@ -1063,13 +962,10 @@ curl -sf -X POST "http://127.0.0.1:$WORD_DIFF_PORT/api/file/comments?path=helper
   -H 'Content-Type: application/json' \
   -d '{"start_line": 5, "end_line": 8, "body": "This will overflow for values above exabyte range. Use math.Log instead of the loop."}' > /dev/null
 
-# Finish to persist comments to the review file
 curl -sf -X POST "http://127.0.0.1:$WORD_DIFF_PORT/api/finish" > /dev/null
 
-# Now delete the file and amend the commit so there is no net diff
 git -C "$WORD_DIFF_DIR" rm -q helpers.go && git -C "$WORD_DIFF_DIR" commit -q -m "remove helpers"
 
-# Signal round-complete — helpers.go disappears from git diff, comments become orphaned
 curl -sf -X POST "http://127.0.0.1:$WORD_DIFF_PORT/api/round-complete" > /dev/null
 
 echo ""

@@ -8,8 +8,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
 
-// RuleChecker runs the learned-preference diff checks over a review's added
-// lines.
 type RuleChecker func(files []preferences.ChangedFile) []preferences.DiffFinding
 
 var (
@@ -18,25 +16,18 @@ var (
 	ErrNotRuleFinding  = errors.New("comment is not a rule finding")
 )
 
-// SetRuleChecker installs the checker RunRuleChecks uses.
 func (s *Session) SetRuleChecker(fn RuleChecker) {
 	s.mu.Lock()
 	s.ruleChecker = fn
 	s.mu.Unlock()
 }
 
-// SetRuleVerdictRecorder installs the callback that records a reviewer's
-// verdict as preference evidence.
 func (s *Session) SetRuleVerdictRecorder(fn func(ruleID, verdict string) error) {
 	s.mu.Lock()
 	s.ruleVerdictRecorder = fn
 	s.mu.Unlock()
 }
 
-// RunRuleChecks posts one comment per rule finding on the lines this review
-// adds and removes findings that no longer apply. A finding the reviewer
-// already answered keeps its thread, resolution and verdict. Files whose
-// diff has not loaded yet are skipped until a later pass.
 func (s *Session) RunRuleChecks() ReplaceResult {
 	s.mu.RLock()
 	checker := s.ruleChecker
@@ -64,8 +55,6 @@ func (s *Session) RunRuleChecks() ReplaceResult {
 	return s.ReplaceMachineComments("rule", "", incoming)
 }
 
-// SetRuleVerdict records the reviewer's verdict on a rule finding. A
-// dismissal also resolves it; a confirmation leaves it open for the agent.
 func (s *Session) SetRuleVerdict(filePath, id, verdict string) (Comment, error) {
 	if verdict != "confirmed" && verdict != "dismissed" {
 		return Comment{}, ErrInvalidVerdict

@@ -7,7 +7,6 @@ import (
 	"strings"
 )
 
-// Layer identifies whether a template value came from global or project config.
 type Layer string
 
 const (
@@ -15,16 +14,13 @@ const (
 	LayerProject Layer = "project"
 )
 
-// ResolvedTemplate is a loaded template ready to render.
 type ResolvedTemplate struct {
 	Text   string
 	Hook   string
-	Source string // e.g. project:.hunkyard/prompts/foo.md
+	Source string
 	Layer  Layer
 }
 
-// ResolveFinishTemplate picks the effective template for a finish hook.
-// Project values override global. Returns nil when no custom template is configured.
 func ResolveFinishTemplate(globalPrompts, projectPrompts map[string]string, projectDir, homeDir, hook, mode string, useProject bool) (*ResolvedTemplate, error) {
 	if v, key := LookupPrompt(projectPrompts, hook, mode); v != "" && useProject {
 		text, err := LoadProjectTemplate(v, projectDir)
@@ -75,13 +71,11 @@ func ResolveFinishTemplate(globalPrompts, projectPrompts map[string]string, proj
 	return nil, nil
 }
 
-// FinishResult holds the rendered finish prompt (stdout, modal, and API).
 type FinishResult struct {
 	Prompt string
 	Meta   *Meta
 }
 
-// RenderFinish produces the finish prompt for stdout, the finish modal, and API JSON.
 func RenderFinish(globalPrompts, projectPrompts map[string]string, projectDir, homeDir string, useProject bool, ctx Context) FinishResult {
 	hook := HookForFinish(ctx.Approved)
 	mode := ctx.Mode
@@ -114,7 +108,6 @@ func resolveTemplateText(globalPrompts, projectPrompts map[string]string, projec
 	return "", "", ""
 }
 
-// ListProjectPromptSources returns human-readable source paths for project prompt config.
 func ListProjectPromptSources(projectPrompts map[string]string, projectDir string) []string {
 	if len(projectPrompts) == 0 {
 		return nil

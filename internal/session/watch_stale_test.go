@@ -12,7 +12,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// waitForEvent returns true if an event of type kind arrives within d.
 func waitForEvent(events chan SSEEvent, kind string, d time.Duration) bool {
 	deadline := time.After(d)
 	for {
@@ -27,8 +26,6 @@ func waitForEvent(events chan SSEEvent, kind string, d time.Duration) bool {
 	}
 }
 
-// waitWatchTicks waits until the git watcher has started n ticks, so tick n-1
-// (the first one takes the baseline) has finished.
 func waitWatchTicks(t *testing.T, s *Session, n int64) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -103,7 +100,6 @@ func TestWatcherDoesNotMarkUnchangedReviewStale(t *testing.T) {
 func TestBaseChangeDoesNotMarkReviewStale(t *testing.T) {
 	sess, dir, events := watchedReview(t, 0)
 	waitWatchTicks(t, sess, 2)
-	// A real base change: compare against the previous commit.
 	t.Cleanup(func() { vcs.SetDefaultBranchOverride("") })
 	if err := sess.ChangeBaseBranch(gitT(t, dir, "rev-parse", "HEAD~1")); err != nil {
 		t.Fatal(err)
@@ -113,7 +109,6 @@ func TestBaseChangeDoesNotMarkReviewStale(t *testing.T) {
 	if waitForEvent(events, "review-stale", 100*time.Millisecond) || sess.GetSessionInfo().Stale {
 		t.Fatal("changing the base marked the working tree stale")
 	}
-	// Positive control: the same watcher does report a real change.
 	gitT(t, dir, "commit", "--allow-empty", "-qm", "reviewer commit")
 	if !waitForEvent(events, "review-stale", 3*time.Second) {
 		t.Fatal("no review-stale after HEAD moved; the negative above proves nothing")
@@ -147,7 +142,6 @@ func TestIndexRewriteAloneDoesNotMarkReviewStale(t *testing.T) {
 	}
 }
 
-// treeLoads are the ways a review reloads the working tree.
 var treeLoads = map[string]func(*Session) error{
 	"refresh":      (*Session).RefreshWorkingTree,
 	"base change":  func(s *Session) error { return s.ChangeBaseBranch(s.BaseBranchName) },
@@ -194,8 +188,6 @@ func TestLoadingTheWorkingTreeIsNotReportedAsAnUpdate(t *testing.T) {
 	}
 }
 
-// editDuringLoad writes a file at the first step of a load that asks for the
-// merge base or the changed files.
 type editDuringLoad struct {
 	vcs.VCS
 	edit func()

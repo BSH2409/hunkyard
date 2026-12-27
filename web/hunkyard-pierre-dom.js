@@ -4,21 +4,17 @@
   // Compatibility boundary for renderer-owned DOM. Keep all internal selectors
   // here and exercise them against the real dependency when upgrading.
   const PIERRE_QUOTE_HIGHLIGHT = 'hunkyard-quote';
-  // Styles injected into Pierre's shadow roots: quote highlights and on touch
-  // (no hover, so no hover "+") the same "+" cue before commentable line
-  // numbers as the classic views, with touch-action:none so the browser's
-  // gesture recognizer can't cancel the tap handled by onLineNumberClick.
+  // On touch (no hover, so no hover "+") line numbers get the same "+" cue, with
+  // touch-action:none so the browser's gesture recognizer can't cancel the tap
+  // handled by onLineNumberClick.
   const PIERRE_UNSAFE_CSS =
     // GitHub palettes provide final reference tints; other palettes keep Pierre's blends.
     '[data-line][data-line-type], [data-no-newline][data-line-type] { --mix-light: var(--hunkyard-diff-tint-mix, 88%); --mix-dark: var(--hunkyard-diff-tint-mix, 80%); }' +
     '[data-column-number][data-line-type], [data-gutter-buffer][data-line-type] { --mix-light: var(--hunkyard-diff-tint-mix, 91%); --mix-dark: var(--hunkyard-diff-tint-mix, 85%); }' +
-    // Files mode uses the same centered reading width for source and prose.
     ':host([data-hunkyard-file-view]) pre[data-file] { max-width: min(var(--content-width), calc(100% - 32px));' +
     ' margin-inline: auto; --hunkyard-comment-inset: 0px; }' +
-    // File comments span the number gutter too, so line and file-level
-    // cards share a reading width even when the viewport constrains it.
-    // Wrap mode clears Pierre's column variables; syncNumberWidth measures
-    // the gutter into --hunkyard-number-width instead.
+    // Wrap mode clears Pierre's column variables; syncNumberWidth measures the gutter
+    // into --hunkyard-number-width instead.
     ':host(:not([data-hunkyard-document])) pre[data-file] [data-line-annotation] { margin-left: calc(-1 * var(--diffs-column-number-width, var(--hunkyard-number-width, 0px)));' +
     ' width: var(--diffs-column-width); position: relative; z-index: 3; }' +
     ':host(:not([data-hunkyard-document])) pre[data-file] [data-line-annotation] [data-annotation-content] { width: 100%; left: 0; }' +
@@ -40,8 +36,6 @@
     ' --diffs-fg-number-addition-override: var(--diffs-fg-number-override, color-mix(in srgb, var(--diffs-addition-base) 85%, var(--diffs-fg)));' +
     ' --diffs-fg-number-deletion-override: var(--diffs-fg-number-override, color-mix(in srgb, var(--diffs-deletion-base) 85%, var(--diffs-fg))); }' +
     ':host([data-hunkyard-stub]) [data-gutter], :host([data-hunkyard-stub]) [data-content] > [data-line] { visibility: hidden; }' +
-    // Rendered documents and placeholders (data-hunkyard-document, see
-    // isFileLevelOnly) have no code lines; do not reserve a gutter.
     ':host([data-hunkyard-document]) [data-gutter] { display: none; }' +
     // The content grid inherits both columns once it spans them, so keep the
     // document on its own row and shrink the empty line under it. Otherwise the
@@ -101,7 +95,6 @@
     const startLine = Math.min(a, b);
     const endLine = Math.max(a, b);
 
-    // Line elements for the range on the chosen side, in order.
     const contentEls = Array.from(root.querySelectorAll('[data-line]')).filter(function(el) {
       const n = parseInt(el.dataset.line, 10);
       return n >= startLine && n <= endLine && isOld(el) === (side === 'old');
@@ -164,8 +157,6 @@
       });
       return out;
     }
-    // Unified: walk the displayed rows in order (per hunk: context, then the
-    // deletions of a change block, then its additions).
     const rows = [];
     for (let h = 0; h < hunks.length; h++) rows.push.apply(rows, hunks[h].Lines || []);
     ranges.forEach(function(r) {
@@ -264,19 +255,14 @@
     });
   }
 
-
-  // Empty file items whose only content is Hunkyard's file-level annotation: a
-  // rendered document or a placeholder (deleted, binary, renamed, orphaned).
   // Loading stubs are real diffs and keep their rows.
   function isFileLevelOnly(host) {
     return !!host.querySelector('.pierre-document, .image-diff, .diff-deleted-placeholder:not(.pierre-loading)');
   }
 
-  // Pierre only publishes --diffs-column-number-width in scroll mode (it
-  // watches the gutter there). In wrap mode, watch each side's gutter
-  // ourselves so comments still span it and match the width of comments on
-  // rendered documents. A ResizeObserver catches the first layout of a host
-  // rendered while detached, font swaps and code-font changes, none of which
+  // Pierre only publishes --diffs-column-number-width in scroll mode. In wrap mode,
+  // watch each side's gutter ourselves. A ResizeObserver catches the first layout of
+  // a host rendered while detached, font swaps and code-font changes, none of which
   // re-render the file, and reports sizes without forcing a layout.
   const numberWidthObservers = new WeakMap();
   function setNumberWidth(gutter, width) {

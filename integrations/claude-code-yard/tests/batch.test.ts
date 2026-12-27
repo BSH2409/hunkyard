@@ -2,13 +2,8 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import { askPromptOf, batchFinished, batchItemDone, linesOf, menuItems, nextBatchItem, reconcile, reduceKey } from '../hooks/model'
 import type { CommandOp, Inventory, ViewState } from '../types'
-import { REPO_A, fixture, keys, press } from './fixture'
+import { REPO_A, fixture, keys, packFixture, press, shown } from './fixture'
 
-/**
- * The fixture suggestions with three more stale candidates: on a dormant rule, an
- * active one and an imported one. Marked from the top, "1 space shift+end"
- * marks all seven items.
- */
 function staleInventory(): Inventory {
   const inventory = fixture()
   ;['r-dormant', 'r-active', 'r-imported'].forEach((id, at) => {
@@ -19,11 +14,6 @@ function staleInventory(): Inventory {
 
 const idOf = (op: CommandOp) => ('id' in op ? op.id : '')
 
-/**
- * Runs the batch the view holds through to its end as the hooks module
- * does: each item's command is refused with refusals[its rule or
- * observation], and the inventory read at the end is the same.
- */
 function batched(view: ViewState, inventory: Inventory, refusals: Record<string, string> = {}): { view: ViewState; ops: CommandOp[] } {
   const ops: CommandOp[] = []
   while (view.batch) {
@@ -153,6 +143,12 @@ describe('batches', () => {
       expect(view.mode).toBe('browse')
     })
   }
+
+  test('the Packs tab opens after a batch', () => {
+    const inventory = packFixture()
+    const { view } = batched(press(inventory, keys('1 space shift+end i')).view, inventory)
+    expect(shown(linesOf(press(inventory, keys('3'), view).view, inventory, 100, 30))).toContain('[Packs 3]')
+  })
 
   test('a marked merge takes the rules it can merge and clears the marks', () => {
     const { view, op } = press(fixture(), keys('2 space J j j j j j space m enter enter enter up enter'))

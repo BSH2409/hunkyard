@@ -14,7 +14,6 @@ function render(src, opts) {
   return makeMd(opts).render(src);
 }
 
-// hunkyard-line-blocks.js in the fake-browser shim used by hunkyard-line-blocks.test.js.
 const lineBlocksSrc = fs.readFileSync(path.join(__dirname, '..', 'hunkyard-line-blocks.js'), 'utf8');
 const sandboxWindow = { hunkyard: {} };
 new Function('window', 'document', lineBlocksSrc)(sandboxWindow, {});
@@ -24,8 +23,6 @@ function blocksFor(src) {
   const md = makeMd();
   return buildLineBlocks(md.parse(src, {}), md, src);
 }
-
-// --- Task lists ---
 
 test('task list items render disabled checkboxes and GitHub classes', () => {
   const html = render('- [ ] todo\n- [x] done\n- [X] shouted');
@@ -54,8 +51,6 @@ test('task list items keep their class in per-item line blocks', () => {
   assert.match(blocks[1].html, /<li class="task-list-item"><label[^>]*><input[^>]+checked> two<\/label>/);
 });
 
-// --- Strikethrough ---
-
 test('one or two tildes strike through; the closer must match', () => {
   assert.equal(render('~~two~~ ~one~'), '<p><del>two</del> <del>one</del></p>\n');
   assert.equal(render('a ~~~three~~~'), '<p>a ~~~three~~~</p>\n');
@@ -65,8 +60,6 @@ test('one or two tildes strike through; the closer must match', () => {
 test('strikethrough nests with emphasis', () => {
   assert.equal(render('~**bold**~'), '<p><del><strong>bold</strong></del></p>\n');
 });
-
-// --- Autolinks ---
 
 test('www. autolinks get an http:// href and trim trailing punctuation', () => {
   assert.equal(
@@ -90,8 +83,6 @@ test('scheme and email autolinks still work', () => {
   assert.match(render('https://example.com'), /<a href="https:\/\/example\.com">/);
   assert.match(render('foo@bar.com'), /<a href="mailto:foo@bar\.com">/);
 });
-
-// --- Alerts ---
 
 test('alerts render GitHub markup for every type', () => {
   for (const type of ['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION']) {
@@ -141,8 +132,6 @@ test('plain blockquotes still split into blockquote line blocks', () => {
   assert.equal(blocks[2].html, '<blockquote>\n<p>two</p>\n</blockquote>\n');
 });
 
-// --- Footnotes ---
-
 test('footnote references number by first use and link both ways', () => {
   const html = render('A[^z] B[^a] C[^z]\n\n[^a]: Alpha.\n[^z]: Zed.\n');
   const ref = (label, id, n) => '<sup class="footnote-ref"><a href="#fn-' + label + '" id="' + id +
@@ -177,11 +166,8 @@ test('footnote definitions are single line blocks at their source lines', () => 
 });
 
 test('footnotes can be turned off (review comments)', () => {
-  // Plain CommonMark then: the definition is a link reference.
   assert.doesNotMatch(render('x[^1]\n\n[^1]: y', { footnotes: false }), /footnote/);
 });
-
-// --- Math ---
 
 const fakeMath = (tex, display) => '<M' + (display ? ' display' : '') + '>' + tex + '</M>';
 
@@ -224,8 +210,6 @@ test('$$ blocks become math fences with source maps for line blocks', () => {
   assert.deepEqual(fence.map, [2, 6]);
 });
 
-// --- Emoji ---
-
 const EMOJI = { tada: '🎉', '+1': '👍', '100': '💯' };
 const emoji = name => EMOJI[name];
 
@@ -240,13 +224,9 @@ test('shortcodes need boundaries and skip code', () => {
   assert.equal(render(':tada:', {}), '<p>:tada:</p>\n');
 });
 
-// --- Accessibility ---
-
 test('table header cells carry scope="col"', () => {
   assert.match(render('| a | b |\n|---|---|\n| 1 | 2 |'), /<th scope="col">a<\/th>\n<th scope="col">b<\/th>/);
 });
-
-// --- Disallowed raw HTML ---
 
 test('GFM tagfilter escapes disallowed tags in block and inline HTML', () => {
   const html = render('<script>alert(1)</script>\n\ntext <style>p{}</style> <iframe src="x"></iframe> <b>ok</b>');
@@ -262,8 +242,6 @@ test('GFM tagfilter escapes disallowed tags in block and inline HTML', () => {
   assert.match(render('<details><summary>S</summary>\n\nbody\n\n</details>'), /<details><summary>S<\/summary>/);
   assert.match(render('<scripts>x'), /<scripts>/);
 });
-
-// --- Core GFM features markdown-it already provides ---
 
 test('tables, fenced code and hard breaks keep working', () => {
   assert.match(render('| a | b |\n|:--|--:|\n| `x\\|y` | z |'), /<td style="text-align:left"><code>x\|y<\/code><\/td>/);

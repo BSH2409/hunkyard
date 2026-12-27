@@ -11,9 +11,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// TestPreflightCheck_CleanRepo verifies that running hunkyard in a clean
-// repo with no changes returns the user-facing message instead of letting
-// the daemon spawn and crash with a misleading "could not reach daemon" error.
 func TestPreflightCheck_CleanRepo(t *testing.T) {
 	dir := testutil.InitTestRepo(t)
 	resetDefaultBranchOnce()
@@ -41,7 +38,6 @@ func TestPreflightCheck_CleanRepo(t *testing.T) {
 	if strings.Contains(msg, "plan") {
 		t.Errorf("message should not mention plan mode (internal subcommand); got:\n%s", msg)
 	}
-	// Must not mention daemons, ports, or networking.
 	for _, banned := range []string{"daemon", "port", "connection", "127.0.0.1"} {
 		if strings.Contains(strings.ToLower(msg), banned) {
 			t.Errorf("message mentions %q; should be free of networking/daemon noise:\n%s", banned, msg)
@@ -49,8 +45,6 @@ func TestPreflightCheck_CleanRepo(t *testing.T) {
 	}
 }
 
-// TestPreflightCheck_WithChanges verifies the preflight is silent
-// (returns "") when the repo has changes, so the daemon proceeds normally.
 func TestPreflightCheck_WithChanges(t *testing.T) {
 	dir := testutil.InitTestRepo(t)
 	resetDefaultBranchOnce()
@@ -70,8 +64,6 @@ func TestPreflightCheck_WithChanges(t *testing.T) {
 	}
 }
 
-// TestPreflightCheck_NotARepo verifies that preflightCheck returns a
-// user-facing error when run outside a VCS repo.
 func TestPreflightCheck_NotARepo(t *testing.T) {
 	dir := t.TempDir()
 	origDir, _ := os.Getwd()
@@ -98,12 +90,6 @@ func TestPreflightCheck_NotARepo(t *testing.T) {
 	}
 }
 
-// TestResolveServeReviewPath_PlanModeColocatesWithReviewFile verifies that
-// plan-mode daemons compute a review path under the plan dir, so attachment
-// upload and attachment serving target the same folder. Pre-fix, plan
-// mode fell through to the centralized ~/.hunkyard/reviews/<key> path while
-// session.hunkyardJSONPath() returned <planDir>/.hunkyard — the split left pasted
-// images unresolvable.
 func TestResolveServeReviewPath(t *testing.T) {
 	t.Run("outputDir wins as data root", func(t *testing.T) {
 		dir := t.TempDir()

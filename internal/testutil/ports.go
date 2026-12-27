@@ -18,9 +18,7 @@ const (
 	pairPortAttempts = 100
 )
 
-// FreePortPair returns a loopback port N such that N and N+1 were both free
-// when it returned, for a live or preview review, which listens on its review
-// port plus one. Both ports are released, so start the daemon right away.
+// A live or preview review listens on its review port plus one.
 func FreePortPair(t testing.TB) int {
 	t.Helper()
 	port, err := freePortPair(func() int {
@@ -32,8 +30,6 @@ func FreePortPair(t testing.TB) int {
 	return port
 }
 
-// freePortPair binds each candidate and its successor together and returns
-// the first candidate for which both binds succeed.
 func freePortPair(candidate func() int, attempts int) (int, error) {
 	var lastErr error
 	for range attempts {

@@ -1,6 +1,4 @@
 'use strict';
-// Regression: #692 — /api/commits JSON null left commitList null; clearCommitPins
-// during file-changed then threw in normalizeCommitPins and stuck the Waiting overlay.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

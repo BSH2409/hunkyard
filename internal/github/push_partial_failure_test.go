@@ -10,19 +10,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/session"
 )
 
-// TestPostPushReplies_PartialFailure simulates a `gh api` POST that
-// succeeds for the first reply, fails (HTTP 500) for the second, and
-// succeeds for the third. Probes partial push failure:
-//
-//   - Successfully posted replies must have their GitHubID captured in the
-//     returned replyIDs map (so the on-disk update step can persist them).
-//   - Failed replies must NOT appear in replyIDs (so the next push can
-//     retry only the failed one — re-posting all three would create
-//     duplicates on GitHub).
-//
-// The test wires a fake `gh` binary onto PATH that scripts its responses
-// from a counter file. This is the cleanest mock seam for a function
-// that calls `exec.Command("gh", ...)` directly.
 func TestPostPushReplies_PartialFailure(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("fake-gh shim is a POSIX shell script; not portable to Windows")
@@ -34,10 +21,6 @@ func TestPostPushReplies_PartialFailure(t *testing.T) {
 		t.Fatalf("write counter: %v", err)
 	}
 
-	// Fake gh: increments a counter on each invocation. Returns a JSON id
-	// for calls 1 and 3; exits 1 with a 500-ish error on call 2. Reads
-	// stdin (the payload) but ignores it — postGHReply only cares about
-	// the response body and exit code.
 	fakeGH := filepath.Join(dir, "gh")
 	script := `#!/bin/sh
 COUNTER_FILE="` + counter + `"
@@ -68,7 +51,6 @@ esac
 
 	got, _, _ := postPushReplies(ChangeID{Number: 42}, replies)
 
-	// First reply: parent 100 → id 1001.
 	k1 := replyKey{ParentGHID: 100, BodyPrefix: truncateStr("first reply", 60)}
 	if id, ok := got[k1]; !ok {
 		t.Errorf("missing id for reply 1; map=%v", got)
@@ -76,16 +58,11 @@ esac
 		t.Errorf("reply 1 id = %d, want 1001", id)
 	}
 
-	// Second reply: parent 200 must NOT be in the map (the call failed).
-	// If it leaks in here, a retry would post a duplicate to GitHub.
 	k2 := replyKey{ParentGHID: 200, BodyPrefix: truncateStr("second reply (will fail)", 60)}
 	if id, ok := got[k2]; ok {
 		t.Errorf("failed reply leaked into replyIDs: parent=200 id=%d", id)
 	}
 
-	// Third reply: parent 300 → id 1003. Critical: a failure mid-batch
-	// must not abort the rest of the batch. If postPushReplies gives up
-	// after the 500, this assertion fails.
 	k3 := replyKey{ParentGHID: 300, BodyPrefix: truncateStr("third reply", 60)}
 	if id, ok := got[k3]; !ok {
 		t.Errorf("missing id for reply 3 — partial failure aborted the batch; map=%v", got)
@@ -93,19 +70,11 @@ esac
 		t.Errorf("reply 3 id = %d, want 1003", id)
 	}
 
-	// Sanity: exactly two successful entries.
 	if len(got) != 2 {
 		t.Errorf("len(replyIDs) = %d, want 2; map=%v", len(got), got)
 	}
 }
 
-// TestPushDeletedComments_PartialFailure covers partial deletion failures:
-// when DELETE succeeds for one queued ID and fails (HTTP 500) for another,
-// the successful ID must be drained from the neutral queue on disk and
-// the failed ID must remain queued for the next push. Combined with the
-// pushShouldExitFailure policy, a partial-success delete must NOT cause
-// `hunkyard push` to exit non-zero when other work (posts, patches, drains)
-// succeeded.
 func TestPushDeletedComments_PartialFailure(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("fake-gh shim is a POSIX shell script; not portable to Windows")
@@ -117,9 +86,6 @@ func TestPushDeletedComments_PartialFailure(t *testing.T) {
 		t.Fatalf("write counter: %v", err)
 	}
 
-	// Fake gh emulating `gh api ... --method DELETE --include`. Call 1
-	// returns HTTP 204 (drained). Call 2 returns HTTP 500 + non-zero exit
-	// (failure). gh's --include writes the status line to stdout.
 	fakeGH := filepath.Join(dir, "gh")
 	script := `#!/bin/sh
 COUNTER_FILE="` + counter + `"
@@ -139,7 +105,6 @@ esac
 
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 
-	// Set up a review file with two queued GitHub deletes.
 	hunkyardRoot := filepath.Join(dir, "review")
 	if err := os.MkdirAll(hunkyardRoot, 0755); err != nil {
 		t.Fatal(err)
@@ -171,7 +136,6 @@ esac
 		t.Error("failed = false, want true (one DELETE returned 500)")
 	}
 
-	// On-disk queue should now contain exactly the failed ID.
 	data, err := os.ReadFile(reviewPathsFor(hunkyardRoot).Review)
 	if err != nil {
 		t.Fatal(err)
@@ -185,16 +149,12 @@ esac
 		t.Errorf("GitHub remote deletes after = %v, want [1002]", refs)
 	}
 
-	// Exit-code policy: a partial delete failure with at least one drain
-	// (or any post / patch / export) must NOT exit 1.
 	if pushShouldExitFailure(0, 0, drained, "", false, failed) {
 		t.Error("pushShouldExitFailure = true; want false when a drain succeeded")
 	}
-	// Successful posts must also rescue an all-failed delete batch.
 	if pushShouldExitFailure(3, 0, 0, "", false, true) {
 		t.Error("pushShouldExitFailure = true; want false when posts succeeded")
 	}
-	// True total failure: nothing succeeded, something failed → exit 1.
 	if !pushShouldExitFailure(0, 0, 0, "", false, true) {
 		t.Error("pushShouldExitFailure = false; want true when nothing succeeded and a delete failed")
 	}

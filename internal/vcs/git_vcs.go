@@ -4,8 +4,6 @@ import (
 	"context"
 )
 
-// GitVCS implements VCS for git repositories. Each method delegates to the
-// existing package-level function in git.go.
 type GitVCS struct {
 	paths []string
 }
@@ -116,13 +114,11 @@ func (g *GitVCS) DiffNumstatBetweenSHAs(baseSHA, headSHA, dir string) (map[strin
 	return DiffNumstatBetweenSHAs(baseSHA, headSHA, dir)
 }
 
-// FileContentAtRef returns the content of a file at the given git ref.
 func (g *GitVCS) FileContentAtRef(path, ref, dir string) (string, error) {
 	content := FileContentAtRef(path, ref, dir)
 	return content, nil
 }
 
-// ChangedFilesBetweenSHAs returns the files changed in the range baseSHA..headSHA.
 func (g *GitVCS) ChangedFilesBetweenSHAs(baseSHA, headSHA, dir string) ([]FileChange, error) {
 	if len(g.paths) > 0 {
 		out, err := g.runSelectedGit(dir, false, "diff", "--no-ext-diff", "--name-status", "-z", "-M", baseSHA, headSHA)
@@ -131,23 +127,19 @@ func (g *GitVCS) ChangedFilesBetweenSHAs(baseSHA, headSHA, dir string) ([]FileCh
 	return ChangedFilesBetweenSHAs(baseSHA, headSHA, dir)
 }
 
-// FileDiffBetweenSHAs returns parsed diff hunks for path in the range baseSHA..headSHA.
 func (g *GitVCS) FileDiffBetweenSHAs(path, oldPath, baseSHA, headSHA, dir string, ignoreWhitespace bool) ([]DiffHunk, error) {
 	return FileDiffBetweenSHAs(path, oldPath, baseSHA, headSHA, dir, ignoreWhitespace)
 }
 
-// ReadFileAtSHA returns the bytes of path at the given SHA.
 func (g *GitVCS) ReadFileAtSHA(sha, path, dir string) ([]byte, error) {
 	return ReadFileAtSHA(sha, path, dir)
 }
 
-// HasObject reports whether sha is reachable as a commit object locally.
 func (g *GitVCS) HasObject(sha, dir string) bool {
 	return HasObject(sha, dir)
 }
 
-// FileStatusInRepo returns the status of a single file relative to baseRef.
-// Note: the VCS interface uses (path, baseRef, dir) order while the underlying
+// The VCS interface uses (path, baseRef, dir) order while the underlying
 // fileStatusInRepo uses (path, repoRoot, baseRef) — arguments are reordered here.
 func (g *GitVCS) FileStatusInRepo(path, baseRef, repoRoot string) string {
 	return fileStatusInRepo(path, repoRoot, baseRef)

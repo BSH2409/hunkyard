@@ -62,7 +62,6 @@ func TestHandleAttachments_UploadAndGet(t *testing.T) {
 	review := newReviewIdentity(t)
 	srv := newAttachmentTestServer(t, review)
 
-	// Build a multipart POST with the original filename header.
 	data := makeTestPNG(t, color.RGBA{200, 100, 50, 255})
 	body, contentType := buildMultipartFile(t, "screen-shot.png", data)
 	req := httptest.NewRequest(http.MethodPost, "/api/attachments", body)
@@ -88,7 +87,6 @@ func TestHandleAttachments_UploadAndGet(t *testing.T) {
 		t.Errorf("filename %q does not match UUID pattern", resp["filename"])
 	}
 
-	// GET it back via the absolute URL form.
 	getReq := httptest.NewRequest(http.MethodGet, "/api/attachments/"+resp["filename"], nil)
 	getRec := httptest.NewRecorder()
 	srv.HandleAttachmentsForTest(getRec, getReq)
@@ -180,7 +178,6 @@ func TestHandleAttachments_RejectsBadInput(t *testing.T) {
 	t.Run("POST with malformed multipart body is 400", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/api/attachments",
 			strings.NewReader("this is not a multipart body"))
-		// Declare a boundary that doesn't appear in the body so ParseMultipartForm fails.
 		req.Header.Set("Content-Type", "multipart/form-data; boundary=xxxnotpresent")
 		rec := httptest.NewRecorder()
 		srv.HandleAttachmentsForTest(rec, req)
@@ -190,8 +187,6 @@ func TestHandleAttachments_RejectsBadInput(t *testing.T) {
 	})
 
 	t.Run("POST with wrong form-file field name is 400", func(t *testing.T) {
-		// Properly formed multipart, but the file is in field "upload" rather
-		// than the expected "file" — surfaces as a FormFile lookup error.
 		var buf bytes.Buffer
 		mw := multipart.NewWriter(&buf)
 		fw, err := mw.CreateFormFile("upload", "screenshot.png")
@@ -217,10 +212,6 @@ func TestHandleAttachments_RejectsBadInput(t *testing.T) {
 	})
 
 	t.Run("POST empty file part is 400 (not 415)", func(t *testing.T) {
-		// An empty multipart file part passes ParseMultipartForm + FormFile,
-		// then ReadFull returns n=0, then session.SaveAttachment rejects with
-		// "empty attachment payload" — covers the non-MIME session.SaveAttachment
-		// error branch (status 400, not 415).
 		body, contentType := buildMultipartFile(t, "empty.png", nil)
 		req := httptest.NewRequest(http.MethodPost, "/api/attachments", body)
 		req.Header.Set("Content-Type", contentType)
@@ -235,31 +226,22 @@ func TestHandleAttachments_RejectsBadInput(t *testing.T) {
 	})
 
 	t.Run("POST oversized payload is 413", func(t *testing.T) {
-		// Generate a body whose "file" part exceeds maxAttachmentBytes. The
-		// handler's MaxBytesReader fires once the request body exceeds the
-		// cap; the response status is 413 only when ParseMultipartForm gets
-		// past parsing and ReadFull observes n > maxAttachmentBytes. To make
-		// that branch reachable we keep the multipart envelope under the
-		// MaxBytesReader cap (maxAttachmentBytes + 1 MiB) while ensuring the
-		// inner file is large enough that the post-read n > max check fires.
+		// The response status is 413 only when ParseMultipartForm gets past parsing
+		// and ReadFull observes n > maxAttachmentBytes. To make that branch reachable
+		// we keep the multipart envelope under the MaxBytesReader cap
+		// (maxAttachmentBytes + 1 MiB).
 		oversized := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{0xff}, MaxAttachmentBytes+1024)...)
 		body, contentType := buildMultipartFile(t, "huge.png", oversized)
 		req := httptest.NewRequest(http.MethodPost, "/api/attachments", body)
 		req.Header.Set("Content-Type", contentType)
 		rec := httptest.NewRecorder()
 		srv.HandleAttachmentsForTest(rec, req)
-		// Two acceptable outcomes depending on whether MaxBytesReader trips
-		// before ReadFull or after: both end up as a client-side error class
-		// (4xx). Assert specifically on the in-handler check so it's the
-		// expected branch covered.
 		if rec.Code != http.StatusRequestEntityTooLarge && rec.Code != http.StatusBadRequest {
 			t.Errorf("status = %d, want 413 or 400; body=%s", rec.Code, rec.Body.String())
 		}
 	})
 }
 
-// buildMultipartFile constructs a multipart/form-data body with one "file"
-// part. Returns the body reader and the Content-Type header to set.
 func buildMultipartFile(t *testing.T, filename string, data []byte) (io.Reader, string) {
 	t.Helper()
 	var buf bytes.Buffer

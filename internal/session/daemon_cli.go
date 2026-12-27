@@ -24,9 +24,6 @@ func mustGetwd() string {
 	return cwd
 }
 
-// connectOrStartDaemon finds an alive session or starts a new daemon.
-// Returns the session entry, whether we started a new daemon, and any error.
-// When quiet is true, connect/start status lines and integration tips are omitted.
 func connectOrStartDaemon(key string, args []string, noOpen bool, openCmd string, quiet bool) (daemon.SessionEntry, bool, error) {
 	entry, alive := daemon.FindAliveSession(key)
 	if alive {
@@ -51,9 +48,6 @@ func connectOrStartDaemon(key string, args []string, noOpen bool, openCmd string
 	return entry, true, nil
 }
 
-// HintMissingIntegrations prints a suggestion when AI tools are detected but
-// no hunkyard integration is installed. Skipped when any integration already exists
-// or when HUNKYARD_NO_INTEGRATION_CHECK is set.
 func HintMissingIntegrations() {
 	if os.Getenv("HUNKYARD_NO_INTEGRATION_CHECK") != "" {
 		return
@@ -89,16 +83,12 @@ func installDaemonSignalHandler(pid int) {
 	}()
 }
 
-// terminateDaemonProcess, waitForDaemonExit and approvalSignalGrace are seams
-// for tests.
 var (
 	terminateDaemonProcess = daemon.TerminateProcess
 	waitForDaemonExit      = daemon.WaitOrKill
 	approvalSignalGrace    = 500 * time.Millisecond
 )
 
-// stopDaemonOnApproval stops the daemon once the review is approved and runs
-// cleanup_on_approve.
 func stopDaemonOnApproval(approved bool, entry daemon.SessionEntry, key string, cleanup bool) {
 	if !approved {
 		return
@@ -140,9 +130,8 @@ func stopDaemonOnApproval(approved bool, entry daemon.SessionEntry, key string, 
 	})
 }
 
-// backgroundCleanup deletes stale reviews other than keep, the review this
-// run resumes. Each deletion holds the review's session lock, which a daemon
-// start also takes, and rechecks staleness under it.
+// Each deletion holds the review's session lock, which a daemon start also
+// takes, and rechecks staleness under it.
 func backgroundCleanup(keep string) {
 	revDir, err := daemon.ReviewsDir()
 	if err == nil {
@@ -164,7 +153,7 @@ func deleteStaleReviewsSilent(revDir string, stale []StaleReview, keep string, d
 		_ = daemon.WithSessionLock(s.Key, func() {
 			if sessDir != "" {
 				if _, err := os.Stat(filepath.Join(sessDir, s.Key+".json")); err == nil {
-					return // a daemon started on it since the scan
+					return
 				}
 			}
 			if !stillStale(revDir, s, cutoff) || !removeStaleReviewPath(s.Path) {
@@ -177,8 +166,6 @@ func deleteStaleReviewsSilent(revDir string, stale []StaleReview, keep string, d
 	}
 }
 
-// stillStale repeats the staleness check for one review after the lock is
-// held, since a resume may have written it after the scan.
 func stillStale(revDir string, s StaleReview, cutoff time.Time) bool {
 	info, err := os.Lstat(s.Path)
 	if err != nil {
@@ -212,13 +199,10 @@ func removeStaleReviewPath(path string) bool {
 	return true
 }
 
-// CleanupOnApproval removes an approved review when cleanup_on_approve is on.
 // The approving client calls it once the daemon has exited; a daemon that
 // closes itself after an approval calls it last, once it has stopped serving
-// and written the review. Both hold the session lock and skip it when
-// another daemon took the key over.
-// Pin screenshots are deleted on approval either way: they are captures of
-// the reviewed app, kept only while the review is open.
+// and written the review. Pin screenshots are deleted on approval either way:
+// they are captures of the reviewed app, kept only while the review is open.
 func CleanupOnApproval(approved bool, reviewPath string, cleanupEnabled bool) {
 	if !approved || reviewPath == "" {
 		return

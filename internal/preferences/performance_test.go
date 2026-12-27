@@ -12,14 +12,12 @@ const (
 	quietRepo  = "orion-0123456789ab"
 )
 
-// performanceStore is a store whose clock is packNow and whose rules and
-// packs were created 20 days before it.
 type performanceStore struct {
 	*Store
 	t     *testing.T
 	rules []rule
 	packs map[string]packEntry
-	sends map[string][]string // session to the IDs it was sent
+	sends map[string][]string
 }
 
 func newPerformanceStore(t *testing.T) *performanceStore {
@@ -110,7 +108,6 @@ func (p *performanceStore) inventory() Inventory {
 	return inventoryOf(p.t, p.Store)
 }
 
-// listed is the performance rows as "list directive" or "list pack".
 func listed(inventory Inventory) []string {
 	rows := []string{}
 	for _, item := range inventory.Performance {

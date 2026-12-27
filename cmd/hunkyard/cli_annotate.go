@@ -105,8 +105,6 @@ func annotateCommand(args []string, stdin io.Reader, out io.Writer) error {
 	return printAnnotateResult(out, parsed, reply)
 }
 
-// printAnnotateResult writes the review's answer as one summary line plus a
-// coverage line per file.
 func printAnnotateResult(out io.Writer, parsed annotate.Annotations, reply []byte) error {
 	var result annotateResult
 	if err := json.Unmarshal(reply, &result); err != nil {
@@ -129,12 +127,8 @@ func printAnnotateResult(out io.Writer, parsed annotate.Annotations, reply []byt
 	return nil
 }
 
-// readinessPoll is how often annotate re-checks a daemon that is still
-// loading (a variable so tests need not wait).
 var readinessPoll = 200 * time.Millisecond
 
-// waitForReviewReady polls /api/session until the daemon has finished
-// loading the review (it answers 503 until then), for up to 30 seconds.
 func waitForReviewReady(client *http.Client, base string) error {
 	deadline := time.Now().Add(30 * time.Second)
 	for {
@@ -153,8 +147,6 @@ func waitForReviewReady(client *http.Client, base string) error {
 	}
 }
 
-// annotateSession finds the review daemon: the named session, or the only
-// review running in this directory.
 func annotateSession(key string) (daemon.SessionEntry, error) {
 	if key != "" {
 		if !daemon.ValidSessionKey(key) {
@@ -170,8 +162,6 @@ func annotateSession(key string) (daemon.SessionEntry, error) {
 	if err != nil {
 		return daemon.SessionEntry{}, err
 	}
-	// Same lookup as `hunkyard comment`: this directory's reviews, then a
-	// review started anywhere in the same repository.
 	backend := vcs.DetectVCS("")
 	branch := ""
 	if backend != nil {
@@ -191,8 +181,6 @@ func annotateSession(key string) (daemon.SessionEntry, error) {
 	}
 }
 
-// repositoryRoot is the git top level of dir (the review's directory, or the
-// current directory when the session does not record one).
 func repositoryRoot(dir string) string {
 	if dir == "" {
 		dir, _ = os.Getwd()
@@ -203,7 +191,6 @@ func repositoryRoot(dir string) string {
 	return dir
 }
 
-// goModulePath reads the module path from root/go.mod, if there is one.
 func goModulePath(root string) string {
 	data, err := os.ReadFile(filepath.Join(root, "go.mod"))
 	if err != nil {

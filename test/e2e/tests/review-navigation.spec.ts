@@ -1,13 +1,11 @@
 import { test, expect } from '@playwright/test';
-import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { removeDaemonFixture } from './daemon-fixture';
 import { revealFile, treePaths } from './helpers';
 
-// A standalone daemon on a small repo whose changed api.go is called from
-// routes.go and tested by api_test.go, next to a sensitive auth file.
 let root: string, home: string, daemon: ChildProcess, url: string;
 const binary = process.env.HUNKYARD_BIN || path.resolve(__dirname, '../../../hunkyard');
 
@@ -45,10 +43,7 @@ test.beforeAll(async ({ request }) => {
   await expect.poll(async () => (await request.get(url + '/api/session')).status()).toBe(200);
 });
 
-test.afterAll(async () => {
-  if (daemon?.exitCode === null && daemon?.signalCode === null) { const exited = once(daemon, 'exit'); daemon.kill('SIGTERM'); await exited; }
-  if (root) rmSync(root, { recursive: true, force: true });
-});
+test.afterAll(() => removeDaemonFixture(root, daemon));
 
 test('the impact pill lists callers and tests of what a file changes', async ({ page }) => {
   await page.goto(url);
@@ -77,6 +72,6 @@ test('the overview orders files by risk and the tree follows', async ({ page }) 
   await overview.getByRole('button', { name: 'By risk' }).click();
   await expect.poll(() => treePaths(page)).toEqual(['auth/session.go', 'api.go', 'NOTES.md']);
   await expect(overview.locator('.overview-risk-list li').first()).toContainText('sensitive path');
-  const listOrder = await page.locator('#filesContainer .pierre-file-header[data-file-path]').evaluateAll(els => els.map(el => (el as HTMLElement).dataset.filePath));
-  expect(listOrder).toEqual(['auth/session.go', 'api.go', 'NOTES.md']);
+  const listOrder = () => page.locator('#filesContainer .pierre-file-header[data-file-path]').evaluateAll(els => els.map(el => (el as HTMLElement).dataset.filePath));
+  await expect.poll(listOrder).toEqual(['auth/session.go', 'api.go', 'NOTES.md']);
 });

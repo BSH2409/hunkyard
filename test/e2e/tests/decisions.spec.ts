@@ -24,13 +24,12 @@ test.describe('Decision requests from the agent', () => {
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(0)).toContainText('JWT');
     await expect(rows.nth(1)).toContainText('auth_rollout');
-    // Nothing reaches the agent before Submit.
     const before = await (await request.get('/api/decisions')).json();
     expect(before.every((d: { status: string }) => d.status === 'open')).toBe(true);
 
     await rows.nth(0).getByRole('button', { name: 'Change' }).click();
     await expect(dock.getByRole('radio', { name: /JWT/ })).toHaveAttribute('aria-checked', 'true');
-    await page.keyboard.press('1'); // Session cookie
+    await page.keyboard.press('1');
     await dock.getByRole('button', { name: 'Review answers' }).click();
     await expect(rows.nth(0)).toContainText('Session cookie');
     await dock.getByRole('button', { name: 'Submit answers' }).click();
@@ -39,7 +38,6 @@ test.describe('Decision requests from the agent', () => {
     await expect(dock.locator('.decision-review-answer')).toHaveText(['auth_rollout', 'Session cookie']);
     await expect(dock.locator('.decision-earlier')).toHaveCount(0);
 
-    // With nothing left to answer, the dock minimises once the pointer leaves it.
     await page.mouse.move(10, 10);
     await expect(dock.getByRole('button', { name: /Agent asks/ })).toBeVisible({ timeout: 10_000 });
 
@@ -81,7 +79,6 @@ test.describe('Decision requests from the agent', () => {
     await dock.getByRole('button', { name: 'Submit answers' }).click();
     await expect(dock.locator('.decision-review-answer')).toHaveText('Dismissed');
 
-    // A later question starts a new page; the dismissal moves to the folded history.
     await askFixtureDecision(request, { question: 'Split the PR?', options: ['yes', 'no'] });
     await expect(dock.locator('.decision-question')).toHaveText('Split the PR?');
     await dock.getByRole('radio', { name: /no/ }).click();

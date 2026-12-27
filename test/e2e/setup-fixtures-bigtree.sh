@@ -1,14 +1,6 @@
 #!/usr/bin/env bash
-# Bigtree fixture: a large working tree reviewed through selected code paths.
-#   - 5,000 tracked files under src/ (main has three commits)
-#   - a feature branch with three commits touching src/
-#   - 300 untracked files under newpkg/
-#   - 30,000 ignored files under build/
-#   - 200 remote-tracking refs
-# Serves git mode restricted to `src newpkg` for *.bigtree.spec.ts.
-#
-# Files come from one awk per class: a process per file is ~20-50x slower
-# under Git Bash on Windows.
+# Files come from one awk per class: a process per file is ~20-50x slower under
+# Git Bash on Windows.
 set -euo pipefail
 
 PORT="${1:-3138}"
@@ -28,7 +20,6 @@ git config user.name "Test"
 git config core.autocrlf false
 git config core.eol lf
 
-# 50 packages x 100 files.
 mkdir -p src
 for ((p = 0; p < 50; p++)); do mkdir -p "src/pkg$p"; done
 awk 'BEGIN {
@@ -55,7 +46,6 @@ for ((c = 1; c <= 3; c++)); do
   git commit -qam "feature: commit $c"
 done
 
-# Untracked and ignored files.
 mkdir -p newpkg
 awk 'BEGIN {
   for (i = 0; i < 300; i++) {

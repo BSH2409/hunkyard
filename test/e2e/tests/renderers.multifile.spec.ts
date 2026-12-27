@@ -3,9 +3,6 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { addComment, clearAllComments, loadPage, revealFile, fileHeader, diffLine, roundComplete, sessionCwd } from './helpers';
 
-// Pluggable renderers: the built-in mermaid renderer claims
-// .mmd / .mermaid files and gives them a Diagram / Source toggle.
-
 const MMD = 'flow.mmd';
 
 async function commentsOn(request: APIRequestContext, filePath: string) {
@@ -96,7 +93,6 @@ test.describe('Pluggable renderers — theme', () => {
       await applyTheme('dark');
       await expect(target).toHaveAttribute('data-hunkyard-theme', /^dark/);
       await expect(target).toHaveAttribute('data-hunkyard-state', 'rendered');
-      // A fresh SVG, not the light one kept in place.
       await expect(target.locator('.hunkyard-render-output svg')).toBeVisible();
       await expect(target.locator('.hunkyard-render-output svg[data-e2e-old]')).toHaveCount(0);
     } finally {
@@ -114,7 +110,6 @@ test.describe('Pluggable renderers — lazy loading', () => {
     const item = await revealFile(page, MMD);
     await expect(item.locator('.hunkyard-render')).toHaveAttribute('data-hunkyard-state', 'rendered');
     expect(requested).toHaveLength(1);
-    // The page shell does not list it; the renderer injects it.
     const html = await (await request.get('/')).text();
     expect(html).not.toContain("'mermaid.min.js'");
   });
@@ -134,7 +129,6 @@ test.describe('Pluggable renderers — render errors', () => {
       await expect(target).toHaveAttribute('data-hunkyard-state', 'error');
       await expect(target.locator('.hunkyard-render-error')).toContainText('Could not render mermaid');
       await expect(target.locator('.hunkyard-render-source')).toContainText('this is not mermaid');
-      // The rest of the review still renders.
       await expect(diffLine(await revealFile(page, 'main.go'), 1)).toBeVisible();
     } finally {
       fs.writeFileSync(file, original);

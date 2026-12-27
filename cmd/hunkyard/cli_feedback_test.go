@@ -39,9 +39,6 @@ func TestFeedbackCLIUsesLaunchingOwner(t *testing.T) {
 
 const publishedFeedback = `{"status":"published","session_id":"012345abcdef","batches":[{"id":"batch-1","disposition":"request_changes"}],"selected_skills":{},"blocked_skills":{}}`
 
-// An await follows by default: pending responses renew silently and only the
-// publication is printed, with its next step, for a caller that passes no flag and
-// for an old caller that still passes --follow.
 func TestFeedbackCLIAwaitFollowsUntilPublication(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -80,8 +77,6 @@ func TestFeedbackCLIAwaitFollowsUntilPublication(t *testing.T) {
 	}
 }
 
-// --once is the bounded single wait: one request, then pending with the
-// command to run next. --timeout bounds each request in both modes.
 func TestFeedbackCLIAwaitOnceAndTimeout(t *testing.T) {
 	const next = "HUNKYARD_OWNER_ID=claude:synthetic hunkyard feedback await --session 012345abcdef --json"
 	for _, tc := range []struct {
@@ -116,9 +111,6 @@ func TestFeedbackCLIAwaitOnceAndTimeout(t *testing.T) {
 	}
 }
 
-// A following wait never ends silently: when its total budget runs out, or
-// it is stopped (Ctrl+C, or a host ending the command at its time limit), it
-// prints pending with the one command to run next.
 func TestFeedbackCLIFollowEndsWithPendingGuidance(t *testing.T) {
 	const next = "HUNKYARD_OWNER_ID=claude:synthetic hunkyard feedback await --session 012345abcdef --json"
 	for _, tc := range []struct {
@@ -204,8 +196,6 @@ func TestFeedbackCLIFlagErrors(t *testing.T) {
 	}
 }
 
-// A review that is neither running nor paused stopped for good: a following
-// await reports it instead of waiting.
 func TestFeedbackCLIAwaitStoppedReview(t *testing.T) {
 	home := t.TempDir()
 	testutil.SetHome(t, home)
@@ -390,8 +380,6 @@ func feedbackCLIServer(t *testing.T, handler http.HandlerFunc) string {
 	return key
 }
 
-// queueApproval publishes an approval into the review's feedback queue on
-// disk, acknowledged or not, as a daemon that closed after it leaves it.
 func queueApproval(t *testing.T, key string, ack bool) {
 	t.Helper()
 	dir, err := daemon.ReviewDir(key)
@@ -413,9 +401,6 @@ func queueApproval(t *testing.T, key string, ack bool) {
 	}
 }
 
-// A review whose daemon closed after an approval is reported as closed, not
-// as a review that is not running: approved with nothing left to do, or with
-// the approval still queued and the command that delivers it.
 func TestFeedbackCLIAwaitOnAClosedReview(t *testing.T) {
 	const key = "012345abcdef"
 	for _, tc := range []struct {
@@ -452,9 +437,6 @@ func TestFeedbackCLIAwaitOnAClosedReview(t *testing.T) {
 	}
 }
 
-// The daemon may close right after the approval is handled while a waiter
-// is attached: every await mode reports the closed, approved review instead
-// of a connection error.
 func TestFeedbackCLIAwaitWhenTheDaemonClosesAfterApproval(t *testing.T) {
 	for _, mode := range [][]string{nil, {"--follow"}, {"--once"}} {
 		t.Run(strings.Join(append([]string{"default"}, mode...), " "), func(t *testing.T) {

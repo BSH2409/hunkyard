@@ -31,7 +31,6 @@ test('summary counts what waits for the reviewer', () => {
   assert.equal(inbox.summary([]), '');
 });
 
-// A page reduced to what start() touches.
 function fakePage(responses) {
   const writes = [];
   const list = {

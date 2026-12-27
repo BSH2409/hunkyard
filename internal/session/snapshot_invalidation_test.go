@@ -8,8 +8,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// A watcher invalidation that lands while a reading is under way leaves the
-// reading stale, so the next request reads the tree again.
 func TestSnapshotInvalidationDuringReadingIsKept(t *testing.T) {
 	s := slowSession(t, 0)
 	listing := &slowListingVCS{VCS: &vcs.GitVCS{}, entered: make(chan struct{}), release: make(chan struct{})}
@@ -33,8 +31,6 @@ func TestSnapshotInvalidationDuringReadingIsKept(t *testing.T) {
 	}
 }
 
-// The waiting screen counts the agent's edits as fast as it did before the
-// cheap HEAD/index probe existed.
 func TestWaitingWalkInterval(t *testing.T) {
 	_, waiting := (&Session{}).fingerprintIntervals()
 	if waiting != time.Second {

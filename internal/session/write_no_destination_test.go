@@ -7,12 +7,6 @@ import (
 	"time"
 )
 
-// A session with no RepoRoot, OutputDir or ReviewDir has no review
-// destination. Before the hunkyardJSONPath guard it fell back to the relative
-// path ".hunkyard", so the 200ms debounced write landed in whatever directory
-// the process happened to be in — which other tests change with os.Chdir.
-// That is how TestNewSessionFromGitLazyThreshold intermittently saw an extra
-// .hunkyard/review.json in its fixture repo.
 func TestScheduleWriteWithoutDestinationDoesNotTouchCWD(t *testing.T) {
 	s := &Session{
 		ReviewRound: 1,
@@ -53,10 +47,6 @@ func TestScheduleWriteWithoutDestinationDoesNotTouchCWD(t *testing.T) {
 	}
 }
 
-// SetFocus persists the active diff scope on every focus change, including on
-// sessions that have no review destination. Without the guard in
-// persistActiveDiffScope that write created a .hunkyard folder in the process
-// working directory, which is the same leak the test above covers.
 func TestPersistActiveDiffScopeWithoutDestinationDoesNotTouchCWD(t *testing.T) {
 	s := &Session{ReviewRound: 1}
 

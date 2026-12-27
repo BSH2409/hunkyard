@@ -2,14 +2,13 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
-// chipLabel now delegates to hunkyard-comment-card-helpers.js at runtime.
-// Set up the globals before requiring live-mode.row.js.
+// Set up the globals before requiring live-mode.row.js: chipLabel delegates to
+// hunkyard-comment-card-helpers.js.
 const helpers = require('../hunkyard-comment-card-helpers.js');
 globalThis.window = globalThis.window || globalThis;
 globalThis.window.hunkyard = globalThis.window.hunkyard || {};
 globalThis.window.hunkyard.commentCardHelpers = helpers;
 
-// Clear require cache so the module picks up the globals.
 delete require.cache[require.resolve('../live-mode.row.js')];
 const { chipLabel, renderLivePinRow } = require('../live-mode.row.js');
 
@@ -40,12 +39,10 @@ test('chipLabel falls back to tag name as a last resort', () => {
 test('chipLabel truncates long values to 60 chars + ellipsis', () => {
   const long = 'x'.repeat(80);
   const out = chipLabel({ accessible_name: long, tag_chain: ['DIV'] });
-  assert.equal(out.length, 61); // 60 + ellipsis
+  assert.equal(out.length, 61);
   assert.ok(out.endsWith('…'));
 });
 
-// Minimal DOM stub for renderLivePinRow tests that need to exercise the
-// real card-mounting path (with a stubbed shared buildCommentCard).
 function makeStubEl(tag) {
   const el = {
     tagName: (tag || 'DIV').toUpperCase(),
@@ -71,17 +68,11 @@ function makeStubEl(tag) {
 }
 
 test('renderLivePinRow configures top-level card controls and keyboard focus', () => {
-  // Regression for Bug C: live-mode comment cards rendered Resolve, Edit,
-  // Reply but no Delete affordance. Reply rows already had one; the parent
-  // card did not. The button must be in parts.actions and carry the
-  // commentId/pathname so the existing dispatch (matching code-review's
-  // .delete-btn click flow) can route the click.
   const origDocument = global.document;
   const origWindow = global.window;
   global.document = {
     createElement: (tag) => makeStubEl(tag),
   };
-  // Stub shared card so renderLivePinRow takes the real (non-fallback) path.
   const fakeActions = makeStubEl('div');
   const fakeCard = makeStubEl('div');
   const fakeWrapper = makeStubEl('div');
@@ -111,7 +102,6 @@ test('renderLivePinRow configures top-level card controls and keyboard focus', (
     assert.equal(del._attrs['aria-label'], 'Delete comment');
     assert.equal(del._cls.has('delete-btn'), true, 'should reuse shared .delete-btn class');
 
-    // Imported preview pins: API path is the session file key, not the route.
     renderLivePinRow(
       {
         id: 'c-del-2',
@@ -132,9 +122,6 @@ test('renderLivePinRow configures top-level card controls and keyboard focus', (
 });
 
 test('renderLivePinRow returns a fallback element when buildCommentCard is unavailable', () => {
-  // Simulate a Node-side environment where window.hunkyard.commentCard is not
-  // wired. The row falls back to a minimal div so live mode still renders
-  // even if the shared module is missing.
   const origDocument = global.document;
   const origWindow = global.window;
   global.document = {

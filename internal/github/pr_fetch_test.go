@@ -114,10 +114,6 @@ func TestParsePRListJSON_Malformed(t *testing.T) {
 	}
 }
 
-// TestIsStackedPR is the truth-table for IsStackedPR(*PRInfo, vcs.VCS), exercised
-// with a fake vcs.VCS so it runs without a real repo. P-3 / playwright reviewer
-// wanted coverage of the production code path that synthetic e2e fixtures
-// bypass by setting is_stacked explicitly.
 func TestIsStackedPR(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -151,7 +147,6 @@ func TestIsStackedPR(t *testing.T) {
 	}
 }
 
-// fakeStackVCS implements vcs.VCS just enough for IsStackedPR/ensureSHAFetched tests.
 type fakeStackVCS struct {
 	vcs.VCS
 	def      string
@@ -187,7 +182,7 @@ func TestEnsureSHAFetched_AlreadyPresent(t *testing.T) {
 }
 
 func TestEnsureSHAFetched_StillMissingAfterFetch(t *testing.T) {
-	v := &fakeStackVCS{name: "git", hasSeq: nil} // always false
+	v := &fakeStackVCS{name: "git", hasSeq: nil}
 	err := ensureSHAFetched(v, "deadbeef", t.TempDir(), "")
 	if err == nil {
 		t.Fatal("expected error")

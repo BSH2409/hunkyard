@@ -12,52 +12,32 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// Config holds all configuration values from config files.
 type Config struct {
-	Port               int      `json:"port,omitempty"`
-	Host               string   `json:"host,omitempty"`       // listen host (default 0.0.0.0)
-	PublicURL          string   `json:"public_url,omitempty"` // advertised base URL (global-only; e.g. tailscale serve)
-	NoOpen             bool     `json:"no_open,omitempty"`
-	OpenCmd            string   `json:"open_cmd,omitempty"`
-	Quiet              bool     `json:"quiet,omitempty"`
-	Output             string   `json:"output,omitempty"`
-	Author             string   `json:"author,omitempty"`
-	BaseBranch         string   `json:"base_branch,omitempty"`
-	IgnorePatterns     []string `json:"ignore_patterns,omitempty"`
-	AutoViewedPatterns []string `json:"auto_viewed_patterns,omitempty"`
-	// RiskPatterns adds path globs that the review's "By risk" file order
-	// treats as sensitive (on top of built-in ones such as **/auth/**).
-	// Unioned across global and project config.
-	RiskPatterns []string `json:"risk_patterns,omitempty"`
-	// DefaultMarkdownView selects the initial view for files that support
-	// document view (markdown with the Document/Diff toggle) in git mode.
-	// Allowed values: "diff" | "document". Empty (unset) keeps today's
-	// behavior: diff in git mode, document in file mode. Project overrides
-	// global (scalar, not unioned). No CLI flag.
-	DefaultMarkdownView string `json:"default_markdown_view,omitempty"`
-	NoIntegrationCheck  bool   `json:"no_integration_check,omitempty"`
-	NoUpdateCheck       bool   `json:"no_update_check,omitempty"`
-	// Telemetry turns on the local usage log under ~/.hunkyard/telemetry.
-	// Global-only: a repository must not switch on recording for the user.
-	Telemetry bool `json:"telemetry,omitempty"`
-	// TelemetryModelRequests opts in to the Codex model-attempt hook.
-	TelemetryModelRequests bool   `json:"telemetry_model_requests,omitempty"`
-	AgentCmd               string `json:"agent_cmd,omitempty"`
-	// PreferencesMaintenance chooses the model CLI that consolidates learned
-	// preferences. Global-only: a repository must not choose which model
-	// runs, or at what cost.
+	Port                   int                    `json:"port,omitempty"`
+	Host                   string                 `json:"host,omitempty"`
+	PublicURL              string                 `json:"public_url,omitempty"`
+	NoOpen                 bool                   `json:"no_open,omitempty"`
+	OpenCmd                string                 `json:"open_cmd,omitempty"`
+	Quiet                  bool                   `json:"quiet,omitempty"`
+	Output                 string                 `json:"output,omitempty"`
+	Author                 string                 `json:"author,omitempty"`
+	BaseBranch             string                 `json:"base_branch,omitempty"`
+	IgnorePatterns         []string               `json:"ignore_patterns,omitempty"`
+	AutoViewedPatterns     []string               `json:"auto_viewed_patterns,omitempty"`
+	RiskPatterns           []string               `json:"risk_patterns,omitempty"`
+	DefaultMarkdownView    string                 `json:"default_markdown_view,omitempty"`
+	NoIntegrationCheck     bool                   `json:"no_integration_check,omitempty"`
+	NoUpdateCheck          bool                   `json:"no_update_check,omitempty"`
+	Telemetry              bool                   `json:"telemetry,omitempty"`
+	TelemetryModelRequests bool                   `json:"telemetry_model_requests,omitempty"`
+	AgentCmd               string                 `json:"agent_cmd,omitempty"`
 	PreferencesMaintenance PreferencesMaintenance `json:"preferences_maintenance,omitempty"`
-	// PreferencesAdviser chooses the model CLI the Preference Yard's auto
-	// resolve and polish run. Global-only, for the same reason.
-	PreferencesAdviser PreferencesAdviser `json:"preferences_adviser,omitzero"`
-	// PreferencesDelivery chooses how preference rules reach the agent:
-	// "ranked" (the default) or "classic". Global-only.
-	PreferencesDelivery string `json:"preferences_delivery,omitempty"`
-	// PreferencesPackDelivery chooses how prompt-time pack rules reach the
-	// agent: "pull" (the default: an index of packs at session start, the
+	PreferencesAdviser     PreferencesAdviser     `json:"preferences_adviser,omitzero"`
+	PreferencesDelivery    string                 `json:"preferences_delivery,omitempty"`
 	// agent reads a pack with pack show), "push" (matched to each prompt
 	// and sent with it), "intent" / "intent-model" (the pull index, plus
 	// the rules of the prompt's request type as that arm gives it, pushed),
@@ -69,56 +49,24 @@ type Config struct {
 	// PreferencesStandingRules is how many of the rules judged relevant most
 	// often go to the agent at the start of every context. Global-only; 0,
 	// the default, sends none.
-	PreferencesStandingRules int `json:"preferences_standing_rules,omitempty"`
-	// ReviewSuggestions is "show" to tell the user, after the agent pushes,
-	// how much of the branch they have not opened in Hunkyard, or "record"
-	// to only count when it would. Global-only; empty does neither.
-	ReviewSuggestions string `json:"review_suggestions,omitempty"`
-	// RestatePromptWords is the prompt length in words from which the agent
-	// is asked to open with the requests it understood, in engineering
-	// terms. Global-only; 0, the default, never asks.
-	RestatePromptWords int `json:"restate_prompt_words,omitempty"`
-	// PlanApproveMode selects the Claude Code permission mode after a plan-hook
-	// approval. Global-only so a repository cannot weaken a user's permission
-	// policy. Empty leaves Claude Code's current behavior unchanged.
-	PlanApproveMode  string `json:"plan_approve_mode,omitempty"`
-	CleanupOnApprove *bool  `json:"cleanup_on_approve,omitempty"`
-	// NotifyOnRoundReady controls desktop notifications when a review round
-	// becomes ready for the human. Defaults to false when unset (opt-in).
-	NotifyOnRoundReady *bool `json:"notify_on_round_ready,omitempty"`
-	DisableStats       bool  `json:"disable_stats,omitempty"`
-	// StaleReviewDays is global-only because the background sweep deletes
-	// reviews from every project, not just the current one.
-	StaleReviewDays *int `json:"stale_review_days,omitempty"`
-	// IdlePauseMinutes is how long a review may sit with no activity before
-	// its daemon pauses (frees its port and exits, resumable). Global-only so
-	// a project repo cannot pause every review early; zero or negative
-	// disables pausing.
-	IdlePauseMinutes *int `json:"idle_pause_minutes,omitempty"`
-	// CloseOnApproveAfterMs, when set, auto-closes the review tab this many
-	// milliseconds after an Approve. Global-only (like open_cmd/agent_cmd) so
-	// a project repo cannot force tabs to close. Nil means disabled; the CLI
-	// treats negative values as disabled too (see CloseOnApproveAfterMsEnabled).
-	CloseOnApproveAfterMs *int              `json:"close_on_approve_after_ms,omitempty"`
-	VCS                   string            `json:"vcs,omitempty"` // VCS backend: "git" (the only backend; other values warn at load)
-	LiveCookie            string            `json:"live_cookie,omitempty"`
-	LiveCookieFile        string            `json:"live_cookie_file,omitempty"`
-	LiveCDPURL            string            `json:"live_cdp_url,omitempty"`
-	Prompts               map[string]string `json:"prompts,omitempty"`
-	// Hooks are shell commands/scripts executed at the same finish lifecycle
-	// points as prompt templates (on_finish_unresolved / on_finish_approved,
-	// optionally mode-suffixed :files/:diff/:live/:preview). Values use the
-	// inline:/file: forms like prompts, but resolve to an executable instead of
-	// template text. Project-level hooks are gated by the same trust flow as
-	// project prompts (they run arbitrary code).
-	Hooks map[string]string `json:"hooks,omitempty"`
+	PreferencesStandingRules int               `json:"preferences_standing_rules,omitempty"`
+	ReviewSuggestions        string            `json:"review_suggestions,omitempty"`
+	RestatePromptWords       int               `json:"restate_prompt_words,omitempty"`
+	PlanApproveMode          string            `json:"plan_approve_mode,omitempty"`
+	CleanupOnApprove         *bool             `json:"cleanup_on_approve,omitempty"`
+	NotifyOnRoundReady       *bool             `json:"notify_on_round_ready,omitempty"`
+	DisableStats             bool              `json:"disable_stats,omitempty"`
+	StaleReviewDays          *int              `json:"stale_review_days,omitempty"`
+	IdlePauseMinutes         *int              `json:"idle_pause_minutes,omitempty"`
+	CloseOnApproveAfterMs    *int              `json:"close_on_approve_after_ms,omitempty"`
+	VCS                      string            `json:"vcs,omitempty"`
+	LiveCookie               string            `json:"live_cookie,omitempty"`
+	LiveCookieFile           string            `json:"live_cookie_file,omitempty"`
+	LiveCDPURL               string            `json:"live_cdp_url,omitempty"`
+	Prompts                  map[string]string `json:"prompts,omitempty"`
+	Hooks                    map[string]string `json:"hooks,omitempty"`
 }
 
-// CleanupOnApproveEnabled returns whether review files should be cleaned up
-// when a review is approved. Defaults to true if not explicitly set.
-// PreferencesMaintenance selects the host, model and effort for automatic
-// preference maintenance. An empty Host disables it, and auto polish with
-// it.
 type PreferencesMaintenance struct {
 	Host   string     `json:"host,omitempty"`
 	Model  string     `json:"model,omitempty"`
@@ -131,13 +79,11 @@ var preferencesMaintenanceDefaults = map[string]PreferencesMaintenance{
 	"codex":  {Model: "gpt-6.1-sol", Effort: "high"},
 }
 
-// Supported reports whether Host names a CLI Hunkyard knows how to run.
 func (p PreferencesMaintenance) Supported() bool {
 	_, ok := preferencesMaintenanceDefaults[p.Host]
 	return ok
 }
 
-// Resolved fills the per-host default model and effort.
 func (p PreferencesMaintenance) Resolved() PreferencesMaintenance {
 	defaults, ok := preferencesMaintenanceDefaults[p.Host]
 	if !ok {
@@ -159,9 +105,6 @@ func (c Config) CleanupOnApproveEnabled() bool {
 	return true
 }
 
-// CloseOnApproveAfterMsEnabled reports whether auto-close-after-approve is
-// enabled and, if so, the configured delay in milliseconds. Disabled when the
-// key is absent (nil) or set to a negative value.
 func (c Config) CloseOnApproveAfterMsEnabled() (ms int, enabled bool) {
 	if c.CloseOnApproveAfterMs == nil {
 		return 0, false
@@ -172,24 +115,16 @@ func (c Config) CloseOnApproveAfterMsEnabled() (ms int, enabled bool) {
 	return *c.CloseOnApproveAfterMs, true
 }
 
-// PreferencesDeliveryModes are the values preferences_delivery accepts.
 var PreferencesDeliveryModes = []string{"classic", "ranked"}
 
-// PreferencesPackDeliveryModes are the values preferences_pack_delivery accepts.
 var PreferencesPackDeliveryModes = []string{"pull", "push", "intent", "intent-model", "intent-personal", "rerank"}
 
 var PreferencesPackShadowModes = []string{"pull", "push", "intent", "intent-model", "vector-push", "vector-knn", "rerank", "past-prompts", "intent-personal", "intent-rerank", "edit-rate", "missing-step", "file-touch", "unread-diff"}
 
-// ReviewSuggestionModes are the values review_suggestions accepts.
 var ReviewSuggestionModes = []string{"record", "show"}
 
-// DefaultIdlePauseMinutes is the idle time before a review pauses when
-// idle_pause_minutes is unset.
 const DefaultIdlePauseMinutes = 30
 
-// IdlePauseMinutesOrDefault resolves the idle time before a review pauses:
-// HUNKYARD_IDLE_PAUSE_MINUTES (tests, one-off runs), then the global config,
-// then DefaultIdlePauseMinutes. Zero means pausing is disabled.
 func (c Config) IdlePauseMinutesOrDefault() int {
 	minutes := DefaultIdlePauseMinutes
 	if c.IdlePauseMinutes != nil {
@@ -203,12 +138,8 @@ func (c Config) IdlePauseMinutesOrDefault() int {
 	return max(minutes, 0)
 }
 
-// DefaultStaleReviewDays is the background sweep age when stale_review_days is unset.
 const DefaultStaleReviewDays = 14
 
-// StaleReviewDaysOrDefault returns the idle age in days after which the
-// background sweep deletes a review. Unset or non-positive values fall back to
-// DefaultStaleReviewDays.
 func (c Config) StaleReviewDaysOrDefault() int {
 	if c.StaleReviewDays == nil || *c.StaleReviewDays < 1 {
 		return DefaultStaleReviewDays
@@ -216,8 +147,6 @@ func (c Config) StaleReviewDaysOrDefault() int {
 	return *c.StaleReviewDays
 }
 
-// NotifyOnRoundReadyEnabled returns whether desktop notifications should fire
-// when a review round becomes ready. Defaults to false if not explicitly set.
 func (c Config) NotifyOnRoundReadyEnabled() bool {
 	if c.NotifyOnRoundReady != nil {
 		return *c.NotifyOnRoundReady
@@ -225,7 +154,6 @@ func (c Config) NotifyOnRoundReadyEnabled() bool {
 	return false
 }
 
-// String returns a human-readable JSON representation of the resolved config.
 func (c Config) String() string {
 	data, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
@@ -234,12 +162,10 @@ func (c Config) String() string {
 	return string(data) + "\n"
 }
 
-// DefaultConfigString returns a JSON template with all config keys present.
 func DefaultConfigString() string {
 	return defaultConfig().String()
 }
 
-// defaultConfig returns a config template with all keys present.
 func defaultConfig() generatedConfig {
 	return generatedConfig{
 		Port:       0,
@@ -269,7 +195,7 @@ func defaultConfig() generatedConfig {
 	}
 }
 
-// generatedConfig is like Config but without omitempty, so all keys appear in output.
+// Like Config but without omitempty, so all keys appear in output.
 type generatedConfig struct {
 	Port                int      `json:"port"`
 	Host                string   `json:"host"`
@@ -308,11 +234,8 @@ func (c generatedConfig) String() string {
 	return string(data) + "\n"
 }
 
-// GeneratedConfig is the printable default config template.
 type GeneratedConfig = generatedConfig
 
-// ConfigPresence tracks which fields were explicitly present in a JSON config file.
-// This allows distinguishing "not set" from "explicitly set to empty/zero".
 type ConfigPresence struct {
 	IgnorePatterns     bool
 	AutoViewedPatterns bool
@@ -327,8 +250,6 @@ type ConfigPresence struct {
 
 var warningsSilenced atomic.Bool
 
-// SilenceWarnings keeps what is wrong with a config file off stderr, for a
-// full-screen menu that shows it itself.
 func SilenceWarnings() { warningsSilenced.Store(true) }
 
 func warnf(format string, args ...any) {
@@ -337,8 +258,6 @@ func warnf(format string, args ...any) {
 	}
 }
 
-// LoadConfigFile reads and parses a single JSON config file.
-// Returns a zero Config and empty presence if the file doesn't exist.
 func LoadConfigFile(path string) (Config, ConfigPresence, error) {
 	var cfg Config
 	var presence ConfigPresence
@@ -350,7 +269,6 @@ func LoadConfigFile(path string) (Config, ConfigPresence, error) {
 		return cfg, presence, err
 	}
 
-	// Detect which keys are explicitly present in the JSON
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return cfg, presence, fmt.Errorf("parsing %s: %w", path, err)
@@ -418,10 +336,6 @@ func checkedPackShadowModes(modes []string) []string {
 	return valid
 }
 
-// mergeConfigs merges project config on top of global config.
-// Non-zero project values override global. Bool fields use presence tracking
-// so that project config `no_open: false` can override global `no_open: true`.
-// Ignore patterns are unioned.
 func mergeConfigs(global, project Config, projectPresence ConfigPresence) Config {
 	merged := global
 	if project.Port != 0 {
@@ -429,7 +343,6 @@ func mergeConfigs(global, project Config, projectPresence ConfigPresence) Config
 	}
 	// Security: host is intentionally NOT merged from project config.
 	// Repositories cannot override a user's loopback-only listener choice.
-	// Use global config, --host, or HUNKYARD_HOST instead.
 	mergePresenceBools(&merged, &project, projectPresence)
 	if project.Output != "" {
 		merged.Output = project.Output
@@ -452,9 +365,8 @@ func mergeConfigs(global, project Config, projectPresence ConfigPresence) Config
 	if project.LiveCDPURL != "" {
 		merged.LiveCDPURL = project.LiveCDPURL
 	}
-	// Security: agent_cmd, public_url, open_cmd,
-	// plan_approve_mode, and close_on_approve_after_ms are intentionally NOT merged from project
-	// config. They must remain global-only: agent_cmd to
+	// Security: these keys are intentionally NOT merged from project config. They
+	// must remain global-only: agent_cmd to
 	// prevent untrusted repos from hijacking the agent command; open_cmd to prevent
 	// untrusted repos from hijacking browser launches; public_url to prevent a
 	// malicious repo's .hunkyard.config.json from redirecting advertised URLs to an
@@ -473,25 +385,16 @@ func mergeConfigs(global, project Config, projectPresence ConfigPresence) Config
 	// repository cannot turn the user's update checks on or off; telemetry, so a
 	// repository cannot switch on recording of the user's activity.
 	// live_cookie/live_cookie_file/live_cdp_url DO merge from project config — common for local
-	// dev auth. Prefer live_cookie_file pointing at a gitignored path (e.g.
-	// .hunkyard/live-cookies.txt) over committing live_cookie inline. live_cdp_url
-	// reuses cookies from a local Chrome with remote debugging enabled.
-	// Union ignore patterns
+	// dev auth.
 	merged.IgnorePatterns = append(merged.IgnorePatterns, project.IgnorePatterns...)
-	// Union auto-viewed patterns (global + project both apply)
 	merged.AutoViewedPatterns = append(merged.AutoViewedPatterns, project.AutoViewedPatterns...)
 	merged.RiskPatterns = append(merged.RiskPatterns, project.RiskPatterns...)
-	// Scalar override (not unioned): a non-empty project value wins via
-	// preferProjectString. Empty keeps today's behavior (diff in git mode).
 	merged.DefaultMarkdownView = preferProjectString(project.DefaultMarkdownView, merged.DefaultMarkdownView)
 	mergeProjectPrompts(&merged, project)
 	mergeProjectHooks(&merged, project)
 	return merged
 }
 
-// mergePresenceBools copies project bool fields that use ConfigPresence so an
-// explicit false can override a global true. Pointer *bool fields are copied
-// by value (including nil) when present.
 func mergePresenceBools(merged, project *Config, presence ConfigPresence) {
 	if presence.NoOpen {
 		merged.NoOpen = project.NoOpen
@@ -513,8 +416,6 @@ func mergePresenceBools(merged, project *Config, presence ConfigPresence) {
 	}
 }
 
-// validDefaultMarkdownView reports whether v is an allowed
-// default_markdown_view value. Empty means unset (today's behavior).
 func validDefaultMarkdownView(v string) bool {
 	return v == "" || v == "diff" || v == "document"
 }
@@ -538,8 +439,6 @@ func mergeProjectPrompts(merged *Config, project Config) {
 	}
 }
 
-// mergeProjectHooks unions project hook config onto merged (project overrides
-// per key), mirroring mergeProjectPrompts.
 func mergeProjectHooks(merged *Config, project Config) {
 	if len(project.Hooks) == 0 {
 		return
@@ -552,18 +451,13 @@ func mergeProjectHooks(merged *Config, project Config) {
 	}
 }
 
-// LoadConfig loads and merges configuration from all sources.
-// projectDir is the repo root (or cwd if not in a git repo).
-// Runtime defaults (ignore_patterns) are applied when no config file
-// explicitly sets those fields.
 func LoadConfig(projectDir string) Config { //nolint:gocyclo // Config precedence is kept explicit for auditability.
-	// 1. Global config
 	global, globalPresence, err := LoadConfigFile(GlobalConfigPath())
 	if err != nil {
 		warnf("reading global config: %v", err)
 	}
 
-	// 2. Project config (skip if same file as global config, e.g. when CWD is home dir)
+	// Skip if same file as global config, e.g. when CWD is home dir.
 	var project Config
 	var projectPresence ConfigPresence
 	projectConfigPath := filepath.Join(projectDir, ".hunkyard.config.json")
@@ -579,10 +473,8 @@ func LoadConfig(projectDir string) Config { //nolint:gocyclo // Config precedenc
 		}
 	}
 
-	// 3. Merge global + project
 	merged := mergeConfigs(global, project, projectPresence)
 
-	// 4. Apply runtime defaults for fields not explicitly set in any config file.
 	if !globalPresence.IgnorePatterns && !projectPresence.IgnorePatterns {
 		merged.IgnorePatterns = []string{".hunkyard/"}
 	}
@@ -590,7 +482,6 @@ func LoadConfig(projectDir string) Config { //nolint:gocyclo // Config precedenc
 		merged.Host = "0.0.0.0"
 	}
 
-	// 5. Fall back to the git user name if no author configured.
 	if merged.Author == "" {
 		merged.Author = gitUserName()
 	}
@@ -598,7 +489,6 @@ func LoadConfig(projectDir string) Config { //nolint:gocyclo // Config precedenc
 	return merged
 }
 
-// LoadPromptMaps reads prompts from global and project config without merging.
 func LoadPromptMaps(projectDir string) (global, project map[string]string) {
 	globalCfg, _, err := LoadConfigFile(GlobalConfigPath())
 	if err != nil {
@@ -626,8 +516,6 @@ func LoadPromptMaps(projectDir string) (global, project map[string]string) {
 	return global, project
 }
 
-// LoadHookMaps reads hooks from global and project config without merging,
-// mirroring LoadPromptMaps for command hooks.
 func LoadHookMaps(projectDir string) (global, project map[string]string) {
 	globalCfg, _, err := LoadConfigFile(GlobalConfigPath())
 	if err != nil {
@@ -649,7 +537,6 @@ func LoadHookMaps(projectDir string) (global, project map[string]string) {
 	return global, project
 }
 
-// GlobalConfigPath returns the path to the global config file.
 func GlobalConfigPath() string {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -658,14 +545,7 @@ func GlobalConfigPath() string {
 	return filepath.Join(home, ".hunkyard.config.json")
 }
 
-// SaveGlobalConfig performs a read-modify-write on ~/.hunkyard.config.json.
-// It uses map[string]json.RawMessage to preserve unknown keys.
-// The apply function receives the raw map and should set or delete keys as needed.
-// The file is written with 0600 permissions since it may contain user-specific settings.
-//
-// A sibling lockfile (`<path>.lock`) is held with flock for the duration of the
-// read-modify-write so concurrent hunkyard invocations cannot
-// lose updates. flock is released automatically when the process exits.
+// Uses map[string]json.RawMessage to preserve unknown keys.
 func SaveGlobalConfig(apply func(m map[string]json.RawMessage) error) error {
 	path := GlobalConfigPath()
 	if path == "" {
@@ -678,8 +558,12 @@ func SaveGlobalConfig(apply func(m map[string]json.RawMessage) error) error {
 	}
 	defer unlock()
 
+	target, err := atomicfile.LinkTarget(path)
+	if err != nil {
+		return fmt.Errorf("resolving %s: %w", path, err)
+	}
 	raw := make(map[string]json.RawMessage)
-	if data, err := os.ReadFile(path); err == nil {
+	if data, err := os.ReadFile(target); err == nil {
 		if err := json.Unmarshal(data, &raw); err != nil {
 			return fmt.Errorf("parsing %s: %w", path, err)
 		}
@@ -696,15 +580,10 @@ func SaveGlobalConfig(apply func(m map[string]json.RawMessage) error) error {
 		return fmt.Errorf("marshaling config: %w", err)
 	}
 	data = append(data, '\n')
-	// atomicWriteFile (defined in daemon.go) writes via temp + fsync + rename.
-	// A crash mid-write would otherwise truncate the global config.
-	return AtomicWriteFile(path, data, 0o600)
+	// A crash in the middle of a plain write would truncate the global config.
+	return AtomicWriteFile(target, data, 0o600)
 }
 
-// lockGlobalConfig acquires an exclusive flock on
-// .hunkyard/locks/config.lock beside path, mirroring the
-// pattern in acquireSessionLock. Returns an unlock func the caller must defer.
-// Retries with exponential backoff up to a 5s deadline.
 func lockGlobalConfig(path string) (func(), error) {
 	lockPath := filepath.Join(filepath.Dir(path), ".hunkyard", "locks", "config.lock")
 	if err := os.MkdirAll(filepath.Dir(lockPath), 0o700); err != nil {
@@ -734,7 +613,6 @@ func lockGlobalConfig(path string) (func(), error) {
 	}
 }
 
-// gitUserName returns the git-configured user name, or empty string on error.
 func gitUserName() string {
 	out, err := exec.Command("git", "config", "user.name").Output()
 	if err != nil {
@@ -743,38 +621,27 @@ func gitUserName() string {
 	return strings.TrimSpace(string(out))
 }
 
-// config.MatchPattern checks if a file path matches an ignore pattern.
-// Pattern types:
-//   - "*.ext"         → matches files ending in .ext anywhere
-//   - "dir/"          → matches all files under dir/
-//   - "exact.file"    → matches filename anywhere in tree
-//   - "path/*.ext"    → filepath.Match against full path
 func MatchPattern(pattern, path string) bool {
 	// Patterns are POSIX-style ("dir/", "path/*.ext"). On Windows incoming
 	// paths may carry backslashes (raw output from filepath.WalkDir / Rel);
 	// normalize so the matcher behaves identically across platforms.
 	path = filepath.ToSlash(path)
 
-	// Directory prefix match
 	if strings.HasSuffix(pattern, "/") {
-		prefix := pattern // includes trailing /
+		prefix := pattern
 		return strings.HasPrefix(path, prefix) || strings.Contains(path, "/"+prefix)
 	}
 
-	// If pattern contains /, match against full path
 	if strings.Contains(pattern, "/") {
 		matched, _ := filepath.Match(pattern, path)
 		return matched
 	}
 
-	// Match against filename only
 	filename := filepath.Base(path)
 	matched, _ := filepath.Match(pattern, filename)
 	return matched
 }
 
-// filterIgnored removes FileChange entries matching any ignore pattern.
-// FilterIgnored removes FileChange entries matching any ignore pattern.
 func FilterIgnored(files []vcs.FileChange, patterns []string) []vcs.FileChange {
 	if len(patterns) == 0 {
 		return files
@@ -795,12 +662,10 @@ func FilterIgnored(files []vcs.FileChange, patterns []string) []vcs.FileChange {
 	return result
 }
 
-// FilterPathsIgnored removes string paths matching any ignore pattern.
 func FilterPathsIgnored(paths []string, patterns []string) []string {
 	return filterPathsIgnored(paths, patterns)
 }
 
-// Used by handleFilesList to filter the file picker results.
 func filterPathsIgnored(paths []string, patterns []string) []string {
 	if len(patterns) == 0 {
 		return paths

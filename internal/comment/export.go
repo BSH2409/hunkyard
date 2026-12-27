@@ -42,12 +42,10 @@ func ProcessBulkReviewEntry(cj *session.HunkyardJSON, i int, e BulkCommentEntry,
 	return processBulkReviewEntry(cj, i, e, author, scope)
 }
 
-// ParseLineSpec parses a line range spec like "10" or "10-20".
 func ParseLineSpec(spec string) (start, end int, err error) {
 	return parseLineSpec(spec)
 }
 
-// ListCommentsFromHunkyardJSON returns comments from HunkyardJSON in agent-friendly order.
 func ListCommentsFromHunkyardJSON(cj HunkyardJSON, unresolvedOnly bool) []ListedComment {
 	return listCommentsFromHunkyardJSON(cj, unresolvedOnly)
 }

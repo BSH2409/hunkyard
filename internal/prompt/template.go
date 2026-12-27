@@ -14,8 +14,6 @@ const (
 	prefixFile   = "file:"
 )
 
-// LoadTemplate resolves a config value (inline: or file:) to template text.
-// baseDir is the directory for relative file: paths (project root or home).
 func LoadTemplate(value, baseDir string) (string, error) {
 	switch {
 	case strings.HasPrefix(value, prefixInline):
@@ -35,9 +33,8 @@ func LoadTemplate(value, baseDir string) (string, error) {
 	}
 }
 
-// LoadProjectTemplate is LoadTemplate for a project config layer: a file:
-// value must name a file inside projectDir, after symlinks are resolved, so
-// an untrusted repository cannot read files elsewhere on the machine.
+// A file: value must name a file inside projectDir, after symlinks are resolved,
+// so an untrusted repository cannot read files elsewhere on the machine.
 func LoadProjectTemplate(value, projectDir string) (string, error) {
 	if !strings.HasPrefix(value, prefixFile) {
 		return LoadTemplate(value, projectDir)
@@ -71,7 +68,6 @@ func projectFilePath(path, projectDir string) (string, error) {
 	return resolved, nil
 }
 
-// Render executes a Go text/template with the given context.
 func Render(tmplText string, ctx Context) (string, error) {
 	tmpl, err := template.New("prompt").Parse(tmplText)
 	if err != nil {
@@ -84,7 +80,6 @@ func Render(tmplText string, ctx Context) (string, error) {
 	return buf.String(), nil
 }
 
-// TemplateSource describes where a template value came from.
 func TemplateSource(layer, value string) string {
 	if strings.HasPrefix(value, prefixFile) {
 		return layer + ":" + strings.TrimPrefix(value, prefixFile)

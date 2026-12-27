@@ -9,7 +9,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/session"
 )
 
-// annotationsRequest is one tool run imported by `hunkyard annotate`.
 type annotationsRequest struct {
 	Tool     string                     `json:"tool"`
 	Findings []annotate.Finding         `json:"findings"`
@@ -21,8 +20,6 @@ type annotationsResponse struct {
 	Coverage map[string]session.Coverage `json:"coverage"`
 }
 
-// handleAnnotations replaces one tool's findings and marks (POST) or lists
-// every tool's marks (GET).
 func (s *Server) handleAnnotations(w http.ResponseWriter, r *http.Request) {
 	sess := s.session.Load()
 	switch r.Method {

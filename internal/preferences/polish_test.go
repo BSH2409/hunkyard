@@ -52,7 +52,6 @@ func TestPolishMethod(t *testing.T) {
 	}
 }
 
-// polishRule is a live personal rule; an empty repoKey makes it global.
 func polishRule(id, repoKey string, surfaces ...string) InventoryRule {
 	r := InventoryRule{ID: id, Directive: "Directive of " + id + ".", Status: "active", ScopeKind: "global", RepoKey: repoKey, Surfaces: surfaces, IsEditable: true}
 	if repoKey != "" {
@@ -61,7 +60,6 @@ func polishRule(id, repoKey string, surfaces ...string) InventoryRule {
 	return r
 }
 
-// numberedRules is count rules named prefix1, prefix2, … in one scope.
 func numberedRules(prefix, repoKey string, count int) []InventoryRule {
 	rules := []InventoryRule{}
 	for i := 1; i <= count; i++ {
@@ -275,9 +273,6 @@ func TestParsePolishFindsTheAnswer(t *testing.T) {
 	}
 }
 
-// polishStore holds two milo rules about test files, a wordy milo rule, an
-// orion rule and a global one, with an imported and a retired rule that a
-// polish leaves out. It returns the fixtures' placeholders for the IDs.
 func polishStore(t *testing.T) (*Store, *strings.Replacer, map[string]string) {
 	t.Helper()
 	s := testStore(t)
@@ -339,7 +334,7 @@ func TestPolish(t *testing.T) {
 			if !slices.Equal(received, tc.notes) || kinds[0] != "batch" || slices.Index(kinds[1:], "batch") >= 0 {
 				t.Errorf("notes = %q, kinds = %q", received, kinds)
 			}
-			if !slices.Equal(argv, adviceArgv(adviser)) || dir != s.config.Root || !slices.Contains(env, "LEARN_PREFERENCES_MAINTENANCE=1") {
+			if !slices.Equal(argv, adviserArgs(adviser)) || dir != s.config.Root || !slices.Contains(env, "LEARN_PREFERENCES_MAINTENANCE=1") {
 				t.Errorf("argv %q dir %q env has marker %v", argv, dir, slices.Contains(env, "LEARN_PREFERENCES_MAINTENANCE=1"))
 			}
 			for placeholder, id := range ids {
@@ -358,8 +353,6 @@ func TestPolish(t *testing.T) {
 	}
 }
 
-// answering is a runner that gives each call the next of answers as a
-// claude stream, and records each call's prompt.
 func answering(t *testing.T, prompts *[]string, answers ...string) adviceRunner {
 	t.Helper()
 	return func(_ context.Context, _, _ []string, _ string, stdin []byte) (io.Reader, func() error, error) {
@@ -382,17 +375,16 @@ func TestPolishCallsBatchByBatch(t *testing.T) {
 		name      string
 		scope     PolishScope
 		answers   []string
-		wantRules []string // the proposals' rules
+		wantRules []string
 		wantCalls [][]string
 		wantKinds []string
 		wantErr   string
 		wantCode  string
-		wantCount int // rules reviewed
+		wantCount int
 	}{
 		{
 			name: "every scope", answers: []string{"Global.\n" + rewordOf("@names@"), "Milo.\n" + rewordOf("@tests@"), "Orion.\n" + rewordOf("@returns@")},
 			wantRules: []string{"@names@", "@tests@", "@returns@"},
-			// Global alone, then milo's three rules, then orion: milo fills a call.
 			wantCalls: [][]string{{"@names@"}, {"@local@", "@subject@", "@tests@"}, {"@returns@"}},
 			wantKinds: []string{"batch", "note", "batch", "note", "batch", "note"}, wantCount: 5,
 		},
@@ -503,8 +495,6 @@ func TestPolishStops(t *testing.T) {
 	}
 }
 
-// TestPolishIsCancelledWhileTheCLIRuns cancels a run whose CLI has started
-// and is streaming nothing: the run ends with the context's error.
 func TestPolishIsCancelledWhileTheCLIRuns(t *testing.T) {
 	s, _, _ := polishStore(t)
 	started := make(chan struct{})

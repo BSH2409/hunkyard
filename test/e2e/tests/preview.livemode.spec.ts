@@ -1,15 +1,13 @@
 import { test, expect } from '@playwright/test';
-import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { removeDaemonFixture } from './daemon-fixture';
 import { publishFixtureReview } from './helpers';
 import { appendAgentReply, clearAllLivePins, enterPinMode, exitPinMode, getIframe, openPinComposerNoNav, seedLivePin } from './livemode-helpers';
 
-// `hunkyard preview page.html` serves a local HTML file through the same pin
-// UI as live mode; pins there capture screenshots too. This spec runs its own
-// daemon so the shared live fixture is untouched.
+// This spec runs its own daemon so the shared live fixture is untouched.
 let root: string, home: string, env: NodeJS.ProcessEnv, daemon: ChildProcess, url: string;
 const binary = process.env.HUNKYARD_BIN || path.resolve(__dirname, '../../../hunkyard');
 
@@ -56,14 +54,7 @@ test.beforeAll(async () => {
   }, { timeout: 15_000 }).toBe(200);
 });
 
-test.afterAll(async () => {
-  if (daemon?.exitCode === null && daemon?.signalCode === null) {
-    const exited = once(daemon, 'exit');
-    daemon.kill('SIGTERM');
-    await exited;
-  }
-  if (root) rmSync(root, { recursive: true, force: true });
-});
+test.afterAll(() => removeDaemonFixture(root, daemon));
 
 test('a pin on an HTML preview saves a boxed screenshot', async ({ page }) => {
   await page.goto(url + '/live');
@@ -313,7 +304,6 @@ test('opens mapped source and preserves the pin when its mapping disappears', as
     await expect(source.getByRole('button', { name: 'Close' })).toBeFocused();
     await expect(source).toBeInViewport({ ratio: 1 });
 
-    // A reply redraws the card, and with it the button that opened the dialog.
     const id = await card.getAttribute('data-id');
     const replies = `/api/comment/${id}/replies`;
     const reply = await api.post(replies + '?path=%2Fpreview-content', { data: { body: 'Looking at it.' } });

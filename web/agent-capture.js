@@ -1,5 +1,3 @@
-// agent-capture.js — captures the page around a pinned element as a PNG with
-// the fixed pin marker, inside the live/preview frame.
 // Reads: window.snapdom (vendored SnapDOM), window.hunkyard.agent.pinMarker.
 (function () {
   'use strict';
@@ -14,7 +12,6 @@
     return overflow === 'auto' || overflow === 'scroll';
   }
 
-  // A scroller is a panel whose content overflows it, up and down or sideways.
   function isScroller(node, win) {
     if (!node) return false;
     var tall = node.scrollHeight > node.clientHeight + 1;
@@ -63,9 +60,8 @@
     return true;
   }
 
-  // backdropOf lists the colours behind target, the lowest first: the
-  // browser's own page colour, then the background of each ancestor. A
-  // capture leaves out all of them.
+  // A capture leaves out the browser's own page colour and the background of
+  // each ancestor.
   function backdropOf(target, doc, win) {
     var scheme = win.getComputedStyle(doc.documentElement).colorScheme || '';
     var dark = /dark/.test(scheme) && (!/light/.test(scheme) || win.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -167,8 +163,6 @@
           return (await deps.snapdom(target, options)).toCanvas();
         });
       });
-      // The element is measured in CSS pixels; the canvas may be painted at
-      // another density (a 2x screen), so map the box into canvas pixels.
       var ratio = cssWidth > 0 ? full.width / cssWidth : 1;
       var rect = { x: cssRect.x * ratio, y: cssRect.y * ratio, width: cssRect.width * ratio, height: cssRect.height * ratio };
       var band = captureBand(full.height, rect.y, rect.height);

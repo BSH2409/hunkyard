@@ -1,5 +1,3 @@
-// Package selfupdate installs Hunkyard releases in place and keeps the daily
-// update check.
 package selfupdate
 
 import (
@@ -24,8 +22,6 @@ var releaseTagPattern = regexp.MustCompile(`^v\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?
 
 var sha256Pattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// releaseServer is where releases are published: baseURL/latest,
-// baseURL/tag/<version> and baseURL/download/<version>/<file>.
 type releaseServer struct {
 	baseURL string
 	client  *http.Client
@@ -35,7 +31,6 @@ func githubReleases() releaseServer {
 	return releaseServer{baseURL: releasesURL, client: newAllowlistedClient(releaseHosts, nil)}
 }
 
-// ReleaseManifest is a release's release.json.
 type ReleaseManifest struct {
 	Version           string `json:"version"`
 	StoreFormat       int    `json:"store_format"`
@@ -43,8 +38,6 @@ type ReleaseManifest struct {
 	NotesURL          string `json:"notes_url"`
 }
 
-// BuildReleaseManifest describes the running binary, for the release
-// workflow's release.json.
 func BuildReleaseManifest() ReleaseManifest {
 	return ReleaseManifest{
 		Version:           buildinfo.Version,
@@ -54,20 +47,17 @@ func BuildReleaseManifest() ReleaseManifest {
 	}
 }
 
-// errReleaseFileMissing reports a file the release server does not have.
 var errReleaseFileMissing = errors.New("not found")
 
-// releaseBeforeSelfUpdateError reports a release published before
-// `hunkyard update` existed: it has no release.json and no _post-update to
-// finish an update, so only install.sh can install it.
+// A release published before `hunkyard update` existed has no release.json and
+// no _post-update to finish an update, so only install.sh can install it.
 type releaseBeforeSelfUpdateError struct{ version string }
 
 func (e *releaseBeforeSelfUpdateError) Error() string {
 	return fmt.Sprintf("Hunkyard %s was released before hunkyard update, which cannot install it.", e.version)
 }
 
-// manifest describes such a release: every one of them reads and writes
-// format 1 stores only.
+// Every one of these releases reads and writes format 1 stores only.
 func (e *releaseBeforeSelfUpdateError) manifest() ReleaseManifest {
 	return ReleaseManifest{Version: e.version, StoreFormat: 1, ReadsStoreFormats: []int{1}, NotesURL: releasesURL + "/tag/" + e.version}
 }
@@ -76,8 +66,7 @@ func installScriptCommand(version string) string {
 	return "curl -fsSL https://raw.githubusercontent.com/BSH2409/hunkyard/main/install.sh | HUNKYARD_VERSION=" + version + " bash"
 }
 
-// resolveLatestVersion follows baseURL/latest to the newest release's tag
-// page, without the rate-limited GitHub API.
+// Follows baseURL/latest to avoid the rate-limited GitHub API.
 func (r releaseServer) resolveLatestVersion(ctx context.Context) (string, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, r.baseURL+"/latest", nil)
 	if err != nil {
@@ -141,7 +130,6 @@ func binaryAssetName(goos, goarch string) string {
 	return name
 }
 
-// parseChecksums reads sha256sum output: "<hex>  <name>" or "<hex> *<name>".
 func parseChecksums(data []byte) (map[string]string, error) {
 	sums := map[string]string{}
 	scanner := bufio.NewScanner(bytes.NewReader(data))

@@ -16,29 +16,22 @@ HUGE_PORT="${HUNKYARD_TEST_HUGE_PORT:-3136}"
 BIGTREE_PORT="${HUNKYARD_TEST_BIGTREE_PORT:-3138}"
 LIVE_PORT="${HUNKYARD_TEST_LIVE_PORT:-3129}"
 
-# E2E_SHARD splits the no-arg full run across CI matrix VMs while keeping
-# every test running somewhere (no coverage is dropped). "1/2" runs the git
-# first half + file/single/multi/huge/bigtree; "2/2" runs the git second half +
-# range/perf. Unset (default) runs everything: local runs and
-# Linux CI are unchanged. Mobile runs in the default path only (it reuses
-# the second git fixture once that git shard is done).
+# E2E_SHARD splits the no-arg full run across CI matrix VMs while keeping every
+# test running somewhere (no coverage is dropped).
 SHARD="${E2E_SHARD:-all}"
 START_GIT=1; START_GIT2=1; START_FILE=1; START_SINGLE=1
 START_MULTI=1; START_RANGE=1; START_PERF=1
 START_HUGE=1; START_BIGTREE=1; START_LIVE=1
 if [ "$SHARD" = "1/2" ]; then
-  # Runs git --shard=1/2 against the GIT_PORT fixture, so GIT2 is unneeded.
   START_GIT2=0
   START_RANGE=0; START_PERF=0
 elif [ "$SHARD" = "2/2" ]; then
-  # Runs git --shard=2/2 against the GIT2_PORT fixture, so GIT is unneeded.
   START_GIT=0
   START_FILE=0; START_SINGLE=0; START_MULTI=0; START_HUGE=0; START_BIGTREE=0; START_LIVE=0
 fi
 
-# PIDs of fixture scripts and Playwright invocations. Per-port / per-project
-# lookups use FIXTURE_PID_<port> / PW_PID_<name> variables via indirection
-# (no associative arrays: macOS ships bash 3.2).
+# Per-port / per-project lookups use FIXTURE_PID_<port> / PW_PID_<name>
+# variables via indirection (no associative arrays: macOS ships bash 3.2).
 FIXTURE_PIDS=()
 PW_PIDS=()
 PW_NAMES=()
@@ -47,11 +40,9 @@ cleanup() {
   local pid
   trap - EXIT INT TERM
   for pid in "${PW_PIDS[@]+"${PW_PIDS[@]}"}"; do kill "$pid" 2>/dev/null || true; done
-  # TERM lets each fixture script's trap stop its hunkyard child and delete its
-  # temp dirs (see e2e_cleanup in lib.sh); then reap them. Bash runs that
-  # trap only after the current foreground command exits, so a fixture stuck
-  # in setup (a hung git or go build, one that never got ready) would block
-  # the wait below. Signal its direct children too.
+  # Bash runs that trap only after the current foreground command exits, so a
+  # fixture stuck in setup (a hung git or go build, one that never got ready)
+  # would block the wait below. Signal its direct children too.
   for pid in "${FIXTURE_PIDS[@]+"${FIXTURE_PIDS[@]}"}"; do
     kill "$pid" 2>/dev/null || true
     if command -v pkill >/dev/null 2>&1; then pkill -TERM -P "$pid" 2>/dev/null || true; fi
@@ -68,7 +59,6 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# Build hunkyard once (skip if HUNKYARD_BIN already points to an existing binary, e.g. CI coverage builds)
 if [ -n "${HUNKYARD_BIN:-}" ] && [ -f "$HUNKYARD_BIN" ]; then
   echo "Using pre-built binary: $HUNKYARD_BIN"
 else
@@ -78,28 +68,22 @@ else
   (cd "$HUNKYARD_SRC" && go build -o "$HUNKYARD_BIN" ./cmd/hunkyard)
 fi
 
-# Ensure the Chromium build matching this project's pinned @playwright/test is
-# installed. The browser cache is global and version-specific, so a machine
-# that only has another project's Playwright version won't
-# have the build hunkyard needs and every test fails with "Executable doesn't
-# exist". CI installs (or restores) the browser in an earlier workflow step
-# keyed on package-lock.json, so skip the npx round trip there when the
-# headless shell is already on disk.
+# The browser cache is global and version-specific, so a machine that only has
+# another project's Playwright version won't have the build hunkyard needs and
+# every test fails with "Executable doesn't exist". CI installs (or restores)
+# the browser in an earlier workflow step keyed on package-lock.json, so skip
+# the npx round trip there when the headless shell is already on disk.
 if [ -n "${CI:-}" ] && e2e_playwright_browser_present; then
   echo "Playwright Chromium already installed; skipping install"
 else
   (cd "$SCRIPT_DIR" && npx playwright install chromium)
 fi
 
-# Kill any stale processes on our test ports before starting fresh (one
-# PowerShell call on Windows, not one per port).
 e2e_kill_ports "$GIT_PORT" "$GIT2_PORT" "$FILE_PORT" "$SINGLE_PORT" "$MULTI_PORT" \
   "$RANGE_PORT" "$PERF_PORT" "$HUGE_PORT" "$BIGTREE_PORT" "$LIVE_PORT"
 
-# Start fixture servers in parallel — only the ones this shard's projects
-# need, so a matrix shard doesn't pay for (or contend with) idle servers.
 cd "$SCRIPT_DIR"
-start_fixture() { # port script [args...]
+start_fixture() {
   local port="$1"; shift
   bash "$@" &
   printf -v "FIXTURE_PID_$port" '%s' "$!"
@@ -118,37 +102,32 @@ if [ "$START_HUGE" = 1 ]; then start_fixture "$HUGE_PORT" setup-fixtures-huge.sh
 if [ "$START_BIGTREE" = 1 ]; then start_fixture "$BIGTREE_PORT" setup-fixtures-bigtree.sh "$BIGTREE_PORT"; fi
 if [ "$START_LIVE" = 1 ]; then start_fixture "$LIVE_PORT" setup-fixtures-livemode.sh "$LIVE_PORT"; fi
 
-# Block until the fixture on $1 answers; fail fast if it died or hung.
 wait_fixture() {
   local var="FIXTURE_PID_$1"
   e2e_wait_port "$1" "${!var}"
 }
 
 if [ $# -gt 0 ]; then
-  # Custom args: wait for every started fixture, then run as-is.
   for port in ${STARTED_PORTS[@]+"${STARTED_PORTS[@]}"}; do wait_fixture "$port"; done
   npx playwright test "$@"
   exit $?
 fi
 
-# No args: run all projects in parallel. Each project starts as soon as its
-# own fixture is ready, so a slow fixture (huge, perf) never delays git-mode.
 PWLOGS=$(mktemp -d)
 FAILED=0
 report_dir=playwright-report
 if [ -n "${CI:-}" ]; then report_dir=test-results/reports; fi
 report_dir="${PLAYWRIGHT_HTML_OUTPUT_DIR:-${PLAYWRIGHT_HTML_REPORT:-$report_dir}}"
 
-# Each invocation gets its own --output dir under test-results/. Playwright
-# empties its output dir when it starts, so with one shared dir a project that
-# starts late (mobile, or one with a slow fixture) wiped the failure
-# screenshots of projects that had already finished. Clear the parent once.
+# Playwright empties its output dir when it starts, so with one shared dir a
+# project that starts late (mobile, or one with a slow fixture) wiped the
+# failure screenshots of projects that had already finished. Clear the parent
+# once.
 rm -rf test-results
 
-# run_project <log-name> <port> [env assignments...] -- <playwright args...>
 # E2E_ONLY_SERVER (see playwright.config.ts) keeps each invocation's managed
-# webServers to the one fixture it needs; without it every parallel
-# invocation would race to boot the entries run.sh skipped.
+# webServers to the one fixture it needs; without it every parallel invocation
+# would race to boot the entries run.sh skipped.
 pw_var() { printf 'PW_PID_%s' "${1//-/_}"; }
 run_project() {
   local name="$1" port="$2"; shift 2
@@ -165,10 +144,10 @@ run_project() {
   PW_NAMES+=("$name")
 }
 
-# Record each project's real exit code. Playwright exits 0 when a test only
-# flaked and passed on retry, so the log text alone can't tell a recovered
-# flake from a hard failure — both print "failed" in the error detail.
-reap() { # name
+# Playwright exits 0 when a test only flaked and passed on retry, so the log
+# text alone can't tell a recovered flake from a hard failure — both print
+# "failed" in the error detail.
+reap() {
   local rc=0 var
   var=$(pw_var "$1")
   wait "${!var}" || rc=$?
@@ -199,7 +178,6 @@ if [ "$SHARD" = "all" ] && [[ "$OSTYPE" != msys && "$OSTYPE" != cygwin ]]; then
   run_project mobile "$GIT2_PORT" HUNKYARD_TEST_PORT="$GIT2_PORT" E2E_ONLY_SERVER=git -- --project=mobile
 fi
 
-# Now wait for everything else.
 for name in ${PW_NAMES[@]+"${PW_NAMES[@]}"}; do
   [ "$name" = git-2 ] || reap "$name"
 done
@@ -218,7 +196,6 @@ write_report_index() {
 }
 write_report_index
 
-# Print results — show summary for passing projects, full output for failures
 for f in "$PWLOGS"/*.log; do
   name=$(basename "$f" .log)
   rc=$(cat "$PWLOGS/$name.rc" 2>/dev/null || echo 0)
@@ -229,7 +206,7 @@ for f in "$PWLOGS"/*.log; do
     cat "$f"
   elif grep -q "flaky" "$f"; then
     echo "=== $name (passed, flaky on first attempt) ==="
-    tail -5 "$f"
+    cat "$f"
   else
     echo "=== $name ==="
     tail -5 "$f"

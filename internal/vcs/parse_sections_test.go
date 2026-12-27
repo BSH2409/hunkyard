@@ -2,9 +2,6 @@ package vcs
 
 import "testing"
 
-// One diff can hold two sections for a path (a file replaced by a symlink,
-// or a rename shown as add plus delete); the second section's header lines
-// are not lines of the first hunk.
 func TestParseUnifiedDiffStopsAtTheNextSection(t *testing.T) {
 	diff := "diff --git a/tc b/tc\n" +
 		"deleted file mode 100644\n" +

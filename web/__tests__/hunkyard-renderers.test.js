@@ -1,7 +1,4 @@
 'use strict';
-// Pluggable renderers: registry, file/fence matching, render
-// target markup, the built-in mermaid registrations and anchorFor, and line-block
-// emission for claimed fences.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -123,9 +120,6 @@ test('lineCount ignores one trailing newline', () => {
   assert.equal(r.lineCount('a\nb\n\n'), 3);
 });
 
-// --- mermaid file anchorFor -------------------------------------------------
-
-// Minimal element stand-in: tag, attributes, text, parent chain.
 function el(tag, attrs, text, parent) {
   return {
     nodeType: 1, tagName: tag, parentNode: parent || null,
@@ -164,7 +158,6 @@ test('mermaid anchorFor prefers the line where the id opens a shape', () => {
     const s = 'flowchart TD\n  A --> B\n  ' + def;
     assert.deepEqual(mermaid.file.anchorFor(node, { source: s, container: null }), { startLine: 3, endLine: 3 }, def);
   }
-  // An edge arrow is not a shape opener.
   const edgeOnly = 'flowchart TD\n  A --> B\n  B-->C';
   assert.deepEqual(mermaid.file.anchorFor(node, { source: edgeOnly, container: null }), { startLine: 2, endLine: 2 });
 });
@@ -199,8 +192,6 @@ test('mermaid anchorFor ignores commented definitions, id references and labels 
   assert.equal(mermaid.file.anchorFor(node, { source: 'flowchart TD\n  %% B[Real]\n', container: null }), null);
 });
 
-// --- line blocks -------------------------------------------------------
-
 function loadLineBlocks(renderers) {
   const src = fs.readFileSync(path.join(__dirname, '..', 'hunkyard-line-blocks.js'), 'utf8');
   const window = { hunkyard: { renderers: renderers } };
@@ -232,8 +223,6 @@ test('an unclaimed fence still renders per line', () => {
   assert.ok(blocks.some(b => /code-line/.test(b.cssClass || '')));
 });
 
-// --- ctx.renderAs ----------------------------------------------------------
-
 test('renderAs renders derived source with a fence renderer by name', async () => {
   const r = freshRegistry();
   const seen = [];
@@ -262,8 +251,6 @@ test('renderAs rejects for an unknown or file-only name and passes render errors
   await assert.rejects(r.renderAs('boom', 'x', {}), /bad input/);
 });
 
-// --- anchorAt ----------------------------------------------------------------
-
 function fakeTarget(source, start, end) {
   const attrs = { 'data-hunkyard-renderer': 'steps', 'data-hunkyard-kind': 'file', 'data-source-start': String(start), 'data-source-end': String(end) };
   return {
@@ -288,8 +275,6 @@ test('anchorAt keeps a quote only when it is text of the chosen lines', () => {
   result = null;
   assert.equal(r.anchorAt(target, {}), null);
 });
-
-// --- stale targets (theme change while off-screen) --------------------------
 
 function fakeRenderTarget(attrs) {
   return {
@@ -346,8 +331,6 @@ test('needsRender: unrendered targets and targets rendered in another theme are 
     assert.equal(r.needsRender(fakeRoot([fakeRenderTarget({})])), true, 'never rendered');
     assert.equal(r.needsRender(fakeRoot([rendered('dark')])), false, 'current theme');
   });
-  // The theme switched while Pierre kept the target detached: on remount it
-  // still carries the old theme, so onPierrePostRender re-renders it.
   withDocument('light', null, () => {
     assert.equal(r.needsRender(fakeRoot([rendered('dark')])), true, 'rendered in the old theme');
     assert.equal(r.needsRender(fakeRoot([rendered('light')])), false);
@@ -358,8 +341,6 @@ test('needsRender: unrendered targets and targets rendered in another theme are 
   });
 });
 
-// A small element stub for renderAll / rerenderAll: class selectors, with
-// an optional `:scope > ` prefix, and the few DOM methods renderTarget uses.
 class FakeEl {
   constructor(className = '') {
     this.className = className;
@@ -428,7 +409,6 @@ class FakeEl {
   }
 }
 
-// A target holding `source` under a root, as targetHTML emits it.
 function stubTarget(source) {
   const root = new FakeEl();
   const target = root.appendChild(new FakeEl('hunkyard-render'));
@@ -448,7 +428,6 @@ async function withFakeDom(fn) {
     documentElement: { getAttribute(n) { return n === 'data-theme' ? 'dark' : null; } },
     createElement() { return new FakeEl(); },
     addEventListener() {},
-    // Ids the test marks as already in the page.
     ids: new Map(),
     getElementById(id) { return this.ids.get(id) || null; },
   };
@@ -459,7 +438,6 @@ async function withFakeDom(fn) {
   }
 }
 
-// A renderer whose renders resolve when the test says so.
 function deferredRenderer(r) {
   const calls = [];
   r.register({
@@ -479,7 +457,7 @@ test('renderAll: of two renders in flight for one target, the newest wins', asyn
   await withFakeDom(async () => {
     const { root, target, pre } = stubTarget('graph');
     const first = r.renderAll(root);
-    const second = r.rerenderAll(root); // e.g. a theme change mid-render
+    const second = r.rerenderAll(root);
     await tick();
     assert.equal(calls.length, 2);
     calls[1].resolve('<svg>new</svg>');
@@ -491,7 +469,6 @@ test('renderAll: of two renders in flight for one target, the newest wins', asyn
     assert.equal(outputs[0].innerHTML, '<svg>new</svg>');
     assert.equal(target.getAttribute('data-hunkyard-state'), 'rendered');
     assert.equal(pre.hidden, true);
-    // The stale result is dropped, not cached for the next rebuild.
     const rebuilt = stubTarget('graph');
     r.renderAll(rebuilt.root);
     assert.equal(rebuilt.target.querySelector(':scope > .hunkyard-render-output').innerHTML, '<svg>new</svg>');
@@ -533,7 +510,6 @@ test('renderAll: a rebuilt target with rendered source shows the cached output a
     calls[0].resolve('<svg>graph</svg>');
     await done;
 
-    // A document rebuild emits a fresh target with the same source.
     const b = stubTarget('graph');
     r.renderAll(b.root);
     assert.equal(calls.length, 1, 'no second render');
@@ -543,7 +519,6 @@ test('renderAll: a rebuilt target with rendered source shows the cached output a
     assert.equal(out.innerHTML, '<svg>graph</svg>');
     assert.notEqual(out, a.target.querySelector(':scope > .hunkyard-render-output'), 'a clone, not the node itself');
 
-    // Other source misses; a theme re-render clears the cache.
     r.renderAll(stubTarget('other').root);
     await tick();
     assert.equal(calls.length, 2);
@@ -567,14 +542,11 @@ test('renderAll: a cached output whose ids are already in the page renders afres
     const a = stubTarget('graph');
     await r.renderAll(a.root);
     assert.equal(calls.length, 1);
-    // The first copy is still in the page: a second target with the same
-    // source must not get a clone with the same ids.
     const shown = a.target.querySelector(':scope > .hunkyard-render-output').querySelector('[id]');
     global.document.ids.set('diagram-1', shown);
     const b = stubTarget('graph');
     await r.renderAll(b.root);
     assert.equal(calls.length, 2, 'rendered again');
-    // Re-rendering the target that holds those ids may reuse the cache.
     global.document.ids.set('diagram-1', b.target.querySelector(':scope > .hunkyard-render-output').querySelector('[id]'));
     b.target.attrs['data-hunkyard-theme'] = 'stale';
     await r.renderAll(b.root);

@@ -46,8 +46,6 @@ const (
 	mouseOff      = "\033[?1006l\033[?1000l"
 )
 
-// screenSequences is what loop writes first and last, with mouse reporting
-// on or off.
 func screenSequences(mouse bool) (enter, leave string) {
 	if mouse {
 		return enterSequence + mouseOn, mouseOff + leaveSequence
@@ -68,7 +66,6 @@ func bufferedKeys(sequence []termui.Key) chan termui.Key {
 	return keys
 }
 
-// frames splits loop output into the frames drawn after the enter sequence.
 func frames(output string) []string {
 	parts := strings.Split(output, "\033[H")
 	return parts[1:]
@@ -81,7 +78,7 @@ func TestLoopRestoresTerminal(t *testing.T) {
 	tests := []struct {
 		name    string
 		curator loopCurator
-		keys    []termui.Key // nil: a key channel that stays open and empty
+		keys    []termui.Key
 		stop    chan struct{}
 		wantErr string
 	}{
@@ -326,8 +323,6 @@ func TestRunNeedsTerminal(t *testing.T) {
 	}
 }
 
-// TestLoopShowsAutoPolishInHelp reads when automatic maintenance and auto
-// polish run from the curator at start, for help's last lines.
 func TestLoopShowsAutoPolishInHelp(t *testing.T) {
 	var out bytes.Buffer
 	curator := &loopCurator{inventories: []preferences.Inventory{fixtureInventory()}}

@@ -227,13 +227,11 @@ func TestSessionFileRoundTrip(t *testing.T) {
 		t.Errorf("args mismatch: got %v, want [plan.md]", got.Args)
 	}
 
-	// Verify file exists in correct location
 	sessDir := filepath.Join(home, ".hunkyard", "sessions")
 	if _, err := os.Stat(filepath.Join(sessDir, key+".json")); err != nil {
 		t.Errorf("session file not found: %v", err)
 	}
 
-	// Remove and verify
 	RemoveSessionFile(key)
 	if _, err := os.Stat(filepath.Join(sessDir, key+".json")); !os.IsNotExist(err) {
 		t.Error("session file not removed")
@@ -286,12 +284,10 @@ func TestWriteSessionFile_Atomic(t *testing.T) {
 		StartedAt: "2026-03-20T12:00:00Z",
 	}
 
-	// Write session file
 	if err := WriteSessionFile(key, entry); err != nil {
 		t.Fatalf("WriteSessionFile: %v", err)
 	}
 
-	// Verify the file contains valid JSON
 	path, _ := sessionFilePath(key)
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -305,7 +301,6 @@ func TestWriteSessionFile_Atomic(t *testing.T) {
 		t.Errorf("got %+v, want %+v", got, entry)
 	}
 
-	// Verify no temp files are left behind
 	sessDir := filepath.Join(home, ".hunkyard", "sessions")
 	entries, _ := os.ReadDir(sessDir)
 	for _, de := range entries {
@@ -314,7 +309,6 @@ func TestWriteSessionFile_Atomic(t *testing.T) {
 		}
 	}
 
-	// Overwrite and verify the new content is correct
 	entry2 := SessionEntry{
 		PID:       99,
 		Port:      9090,
@@ -339,23 +333,19 @@ func TestAcquireSessionLock_FlockBased(t *testing.T) {
 
 	key := "locktest123456"
 
-	// Acquire lock
 	lock, err := acquireSessionLock(key)
 	if err != nil {
 		t.Fatalf("acquireSessionLock: %v", err)
 	}
 
-	// Verify lock file exists
 	sessDir := filepath.Join(home, ".hunkyard", "sessions")
 	lockPath := filepath.Join(sessDir, key+".lock")
 	if _, err := os.Stat(lockPath); err != nil {
 		t.Errorf("lock file not found: %v", err)
 	}
 
-	// Release lock
 	releaseSessionLock(lock)
 
-	// Verify lock file is cleaned up
 	if _, err := os.Stat(lockPath); !os.IsNotExist(err) {
 		t.Error("lock file not removed after release")
 	}
@@ -483,7 +473,6 @@ func TestFindAliveSession_Stale(t *testing.T) {
 	home := t.TempDir()
 	testutil.SetHome(t, home)
 
-	// Write a session file with a PID that doesn't exist
 	key := "staletest1234"
 	WriteSessionFile(key, SessionEntry{PID: 999999999, Port: 12345, CWD: "/tmp"})
 
@@ -492,7 +481,6 @@ func TestFindAliveSession_Stale(t *testing.T) {
 		t.Error("stale session should not be alive")
 	}
 
-	// Verify stale file was cleaned up
 	path, _ := sessionFilePath(key)
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Error("stale session file should have been cleaned up")
@@ -505,12 +493,10 @@ func TestListSessionsForCWD_FiltersAndCleans(t *testing.T) {
 
 	cwd := "/tmp/myrepo"
 
-	// Write sessions: one for our cwd, one for different cwd
 	WriteSessionFile("session1", SessionEntry{PID: 999999999, Port: 1111, CWD: cwd})
 	WriteSessionFile("session2", SessionEntry{PID: 999999998, Port: 2222, CWD: "/other/repo"})
 	WriteSessionFile("session3", SessionEntry{PID: 999999997, Port: 3333, CWD: cwd})
 
-	// All PIDs are dead, so all matching sessions should be cleaned up
 	entries, keys := listSessionsForCWD(cwd)
 	if len(entries) != 0 {
 		t.Errorf("expected 0 alive sessions, got %d", len(entries))
@@ -519,7 +505,6 @@ func TestListSessionsForCWD_FiltersAndCleans(t *testing.T) {
 		t.Errorf("expected 0 keys, got %d", len(keys))
 	}
 
-	// Verify stale sessions for our cwd were cleaned up
 	sessDir := filepath.Join(home, ".hunkyard", "sessions")
 	if _, err := os.Stat(filepath.Join(sessDir, "session1.json")); !os.IsNotExist(err) {
 		t.Error("stale session1 should have been cleaned up")
@@ -527,7 +512,6 @@ func TestListSessionsForCWD_FiltersAndCleans(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(sessDir, "session3.json")); !os.IsNotExist(err) {
 		t.Error("stale session3 should have been cleaned up")
 	}
-	// Different cwd session should not be touched
 	if _, err := os.Stat(filepath.Join(sessDir, "session2.json")); err != nil {
 		t.Error("session2 (different cwd) should not have been cleaned up")
 	}
@@ -556,7 +540,6 @@ func TestDaemonHasBrowser(t *testing.T) {
 		{
 			name: "returns true when browser_clients is null (older daemon)",
 			handler: func(w http.ResponseWriter, r *http.Request) {
-				// Encode a struct where BrowserClients is a nil pointer -> JSON null
 				type resp struct {
 					Status         string `json:"status"`
 					BrowserClients *bool  `json:"browser_clients"`
@@ -600,7 +583,6 @@ func TestDaemonHasBrowser(t *testing.T) {
 			srv := httptest.NewServer(tt.handler)
 			defer srv.Close()
 
-			// Parse port from test server URL
 			port, _ := strconv.Atoi(srv.URL[len("http://127.0.0.1:"):])
 
 			entry := SessionEntry{PID: os.Getpid(), Port: port}
@@ -613,7 +595,6 @@ func TestDaemonHasBrowser(t *testing.T) {
 }
 
 func TestDaemonHasBrowser_Unreachable(t *testing.T) {
-	// Port that nothing listens on
 	entry := SessionEntry{PID: os.Getpid(), Port: 1}
 	got := DaemonHasBrowser(entry)
 	if !got {
@@ -622,9 +603,7 @@ func TestDaemonHasBrowser_Unreachable(t *testing.T) {
 }
 
 func TestIsDaemonAlive_ValidatesResponseBody(t *testing.T) {
-	// Test that isDaemonAlive rejects a non-hunkyard process responding on the port
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// A non-hunkyard server returning 200 but without {"status":"ok"}
 		fmt.Fprint(w, `{"service":"not-hunkyard"}`)
 	}))
 	defer srv.Close()
@@ -790,14 +769,12 @@ func TestFindSessionForCWDBranch_MatchesByBranch(t *testing.T) {
 
 	cwd := "/tmp/myrepo"
 
-	// Create a mock HTTP server that responds to /api/health
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
 	}))
 	defer ts.Close()
 	port, _ := strconv.Atoi(ts.URL[strings.LastIndex(ts.URL, ":")+1:])
 
-	// Write a session with file args (simulates "hunkyard README.md")
 	WriteSessionFile("abc123def456", SessionEntry{
 		PID:        os.Getpid(),
 		Port:       port,
@@ -807,7 +784,6 @@ func TestFindSessionForCWDBranch_MatchesByBranch(t *testing.T) {
 		ReviewPath: "/tmp/reviews/abc123def456.json",
 	})
 
-	// findSessionForCWDBranch should find it by cwd + branch
 	entry, key, matchCount := findSessionForCWDBranch(cwd, "main")
 	if matchCount != 1 {
 		t.Fatalf("expected matchCount 1, got %d", matchCount)
@@ -857,7 +833,6 @@ func TestFindSessionForCWDBranch_MultipleMatches(t *testing.T) {
 	defer ts.Close()
 	port, _ := strconv.Atoi(ts.URL[strings.LastIndex(ts.URL, ":")+1:])
 
-	// Two sessions on same branch (different file args)
 	WriteSessionFile("session1aaaa", SessionEntry{
 		PID:    os.Getpid(),
 		Port:   port,
@@ -872,7 +847,6 @@ func TestFindSessionForCWDBranch_MultipleMatches(t *testing.T) {
 		Branch: "main",
 	})
 
-	// Should return matchCount > 1 when ambiguous
 	_, _, matchCount := findSessionForCWDBranch(cwd, "main")
 	if matchCount != 2 {
 		t.Errorf("expected matchCount 2 for ambiguous case, got %d", matchCount)
@@ -885,7 +859,6 @@ func TestListSessionsForRepoRoot_MatchesSubdirectories(t *testing.T) {
 
 	repoRoot := "/tmp/myrepo"
 
-	// Create mock HTTP servers for alive sessions
 	ts1 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
 	}))
@@ -906,11 +879,8 @@ func TestListSessionsForRepoRoot_MatchesSubdirectories(t *testing.T) {
 
 	pid := os.Getpid()
 
-	// Session started from repo/api subdirectory
 	WriteSessionFile("sub1", SessionEntry{PID: pid, Port: port1, CWD: repoRoot + "/api", Branch: "feat", ReviewPath: "/reviews/sub1.json"})
-	// Session started from repo root
 	WriteSessionFile("sub2", SessionEntry{PID: pid, Port: port2, CWD: repoRoot, Branch: "main", ReviewPath: "/reviews/sub2.json"})
-	// Session from a completely different repo
 	WriteSessionFile("other", SessionEntry{PID: pid, Port: port3, CWD: "/tmp/other-repo", Branch: "main", ReviewPath: "/reviews/other.json"})
 
 	entries, keys := ListSessionsForRepoRoot(repoRoot)
@@ -918,7 +888,6 @@ func TestListSessionsForRepoRoot_MatchesSubdirectories(t *testing.T) {
 		t.Fatalf("expected 2 sessions for repo root, got %d", len(entries))
 	}
 
-	// Verify both repo sessions found, other excluded
 	foundKeys := map[string]bool{}
 	for _, k := range keys {
 		foundKeys[k] = true
@@ -941,7 +910,6 @@ func TestListSessionsForRepoRoot_NoPartialMatch(t *testing.T) {
 	defer ts.Close()
 	port, _ := strconv.Atoi(ts.URL[strings.LastIndex(ts.URL, ":")+1:])
 
-	// /tmp/myrepo-extended should NOT match /tmp/myrepo
 	WriteSessionFile("extended", SessionEntry{PID: os.Getpid(), Port: port, CWD: "/tmp/myrepo-extended", Branch: "main"})
 
 	entries, _ := ListSessionsForRepoRoot("/tmp/myrepo")
@@ -1016,111 +984,6 @@ func TestListAllSessions_NoHomeReturnsEmpty(t *testing.T) {
 	}
 }
 
-func TestAtomicWriteFile_Success(t *testing.T) {
-	dir := t.TempDir()
-	target := filepath.Join(dir, "test.txt")
-	data := []byte("hello world")
-
-	if err := atomicWriteFile(target, data, 0644); err != nil {
-		t.Fatalf("atomicWriteFile: %v", err)
-	}
-
-	got, err := os.ReadFile(target)
-	if err != nil {
-		t.Fatalf("reading target: %v", err)
-	}
-	if string(got) != "hello world" {
-		t.Errorf("content = %q, want %q", string(got), "hello world")
-	}
-
-	info, err := os.Stat(target)
-	if err != nil {
-		t.Fatalf("stat: %v", err)
-	}
-	if runtime.GOOS != "windows" && info.Mode().Perm() != 0644 {
-		t.Errorf("permissions = %o, want 0644", info.Mode().Perm())
-	}
-}
-
-func TestAtomicWriteFile_CreatesDirectories(t *testing.T) {
-	dir := t.TempDir()
-	target := filepath.Join(dir, "sub", "dir", "test.txt")
-
-	if err := atomicWriteFile(target, []byte("nested"), 0600); err != nil {
-		t.Fatalf("atomicWriteFile: %v", err)
-	}
-
-	got, err := os.ReadFile(target)
-	if err != nil {
-		t.Fatalf("reading: %v", err)
-	}
-	if string(got) != "nested" {
-		t.Errorf("content = %q, want %q", string(got), "nested")
-	}
-}
-
-func TestAtomicWriteFile_OverwriteExisting(t *testing.T) {
-	dir := t.TempDir()
-	target := filepath.Join(dir, "overwrite.txt")
-
-	// Write initial content
-	if err := atomicWriteFile(target, []byte("first"), 0644); err != nil {
-		t.Fatalf("first write: %v", err)
-	}
-
-	// Overwrite
-	if err := atomicWriteFile(target, []byte("second"), 0644); err != nil {
-		t.Fatalf("overwrite: %v", err)
-	}
-
-	got, err := os.ReadFile(target)
-	if err != nil {
-		t.Fatalf("reading: %v", err)
-	}
-	if string(got) != "second" {
-		t.Errorf("content = %q, want %q", string(got), "second")
-	}
-}
-
-func TestAtomicWriteFile_NoTempFilesLeftBehind(t *testing.T) {
-	dir := t.TempDir()
-	target := filepath.Join(dir, "clean.txt")
-
-	if err := atomicWriteFile(target, []byte("clean"), 0644); err != nil {
-		t.Fatalf("atomicWriteFile: %v", err)
-	}
-
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatalf("readdir: %v", err)
-	}
-	for _, de := range entries {
-		if strings.HasSuffix(de.Name(), ".tmp") {
-			t.Errorf("temp file left behind: %s", de.Name())
-		}
-	}
-}
-
-func TestAtomicWriteFile_RestrictivePermissions(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("Unix file mode bits aren't meaningful on Windows")
-	}
-	dir := t.TempDir()
-	target := filepath.Join(dir, "secret.txt")
-
-	if err := atomicWriteFile(target, []byte("secret"), 0600); err != nil {
-		t.Fatalf("atomicWriteFile: %v", err)
-	}
-
-	info, err := os.Stat(target)
-	if err != nil {
-		t.Fatalf("stat: %v", err)
-	}
-	if info.Mode().Perm() != 0600 {
-		t.Errorf("permissions = %o, want 0600", info.Mode().Perm())
-	}
-}
-
 func TestReadPortFromPipe_ValidPort(t *testing.T) {
 	r, w, err := os.Pipe()
 	if err != nil {
@@ -1129,7 +992,6 @@ func TestReadPortFromPipe_ValidPort(t *testing.T) {
 
 	portCh, errCh := readPortFromPipe(r)
 
-	// Write a valid port
 	fmt.Fprintln(w, "8080")
 	w.Close()
 
@@ -1195,7 +1057,7 @@ func TestReadPortFromPipe_ClosedWithoutWriting(t *testing.T) {
 	}
 
 	portCh, errCh := readPortFromPipe(r)
-	w.Close() // Close without writing anything
+	w.Close()
 
 	select {
 	case <-portCh:
@@ -1226,7 +1088,6 @@ func TestSignalReadiness(t *testing.T) {
 	})
 
 	t.Run("noop when pipe is nil", func(t *testing.T) {
-		// Should not panic
 		SignalReadiness(nil, 3456)
 	})
 }
@@ -1440,7 +1301,6 @@ func TestRemoveSessionFile_CleansUpAssociatedFiles(t *testing.T) {
 	sessDir := filepath.Join(home, ".hunkyard", "sessions")
 	os.MkdirAll(sessDir, 0700)
 
-	// Create session file and associated files
 	os.WriteFile(filepath.Join(sessDir, key+".json"), []byte("{}"), 0644)
 	os.WriteFile(filepath.Join(sessDir, key+".log"), []byte("log"), 0644)
 	os.WriteFile(filepath.Join(sessDir, key+".lock"), []byte(""), 0644)
@@ -1461,15 +1321,12 @@ func TestCleanOrphanedSessions(t *testing.T) {
 
 	sessDir := filepath.Join(home, ".hunkyard", "sessions")
 
-	// Create a session file with a dead PID (PID that cannot exist).
 	deadEntry := SessionEntry{PID: 999999999, Port: 12345, CWD: "/tmp/repo"}
 	if err := WriteSessionFile("deadpid12345", deadEntry); err != nil {
 		t.Fatalf("WriteSessionFile: %v", err)
 	}
 
-	// Create a session file with a live PID (our own process).
-	// isDaemonAlive also checks HTTP, so this will fail the HTTP probe and
-	// be treated as dead. Use an httptest server to keep it alive.
+	// isDaemonAlive also checks HTTP, so a live PID alone would be treated as dead.
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
 	}))
@@ -1483,12 +1340,10 @@ func TestCleanOrphanedSessions(t *testing.T) {
 
 	cleanOrphanedSessions()
 
-	// Dead PID session should be removed.
 	if _, err := os.Stat(filepath.Join(sessDir, "deadpid12345.json")); !os.IsNotExist(err) {
 		t.Error("expected dead PID session file to be removed")
 	}
 
-	// Live PID session should still exist.
 	if _, err := os.Stat(filepath.Join(sessDir, "livepid12345.json")); err != nil {
 		t.Error("expected live PID session file to still exist")
 	}
@@ -1647,8 +1502,6 @@ func TestStopDaemon_RemovesSessionFileWhenProcessGone(t *testing.T) {
 	}
 }
 
-// startFakeDaemonSession writes a session file for a fake daemon served by
-// handler and returns its key.
 func startFakeDaemonSession(t *testing.T, handler http.HandlerFunc) string {
 	t.Helper()
 	testutil.SetHome(t, t.TempDir())
@@ -1663,7 +1516,6 @@ func startFakeDaemonSession(t *testing.T, handler http.HandlerFunc) string {
 	return key
 }
 
-// shortenStopWait makes StopDaemon's exit waits short for the test.
 func shortenStopWait(t *testing.T) {
 	t.Helper()
 	orig := stopWait
@@ -1671,18 +1523,14 @@ func shortenStopWait(t *testing.T) {
 	t.Cleanup(func() { stopWait = orig })
 }
 
-// fakeDaemonProc records what StopDaemon and WaitOrKill did to the daemon
-// process. A hanging one ignores termination and is gone only once killed.
 type fakeDaemonProc struct {
 	hangs           bool
-	signalled       bool // terminated or killed
+	signalled       bool
 	killed          bool
-	polled          bool // waited for it to exit
+	polled          bool
 	polledAfterKill bool
 }
 
-// stubStopSignals replaces the process hooks StopDaemon and WaitOrKill use
-// with a fakeDaemonProc.
 func stubStopSignals(t *testing.T, hangs bool) *fakeDaemonProc {
 	t.Helper()
 	p := &fakeDaemonProc{hangs: hangs}
@@ -1732,8 +1580,6 @@ func TestStopDaemon_ShutdownRequest(t *testing.T) {
 				case accept:
 					json.NewEncoder(w).Encode(map[string]string{"status": "stopping"})
 				case refuseAfterAnotherClient:
-					// Another client's shutdown got there first: the daemon
-					// removed its session file and takes no more requests.
 					RemoveSessionFile(key)
 					http.NotFound(w, r)
 				case wrongDaemon:
@@ -1886,8 +1732,7 @@ func TestCleanOrphanedSessions_RemovesOldLoneLogs(t *testing.T) {
 }
 
 func TestKillProcess(t *testing.T) {
-	// Start a short-lived helper so we can call killProcess on a real
-	// Process handle (Windows OpenProcess rejects bogus PIDs).
+	// killProcess needs a real Process handle (Windows OpenProcess rejects bogus PIDs).
 	cmd := exec.Command("sleep", "30")
 	if runtime.GOOS == "windows" {
 		cmd = exec.Command("ping", "-n", "30", "127.0.0.1")

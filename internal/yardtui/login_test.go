@@ -12,7 +12,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// failedResolve is the model after A on the first suggestion ended with err.
 func failedResolve(t *testing.T, err error) Model {
 	t.Helper()
 	m, effect := NewModel(fixtureInventory()).Update(termui.Key{Rune: 'A'})
@@ -87,7 +86,6 @@ func TestLoopRunsTheLogin(t *testing.T) {
 			curator.advise = func(context.Context, string, func(preferences.AdviceEvent)) (preferences.Advice, error) {
 				return preferences.Advice{}, loginFailure
 			}
-			// l is pressed once the failure, and its hint, are on screen.
 			keyInput := make(chan termui.Key)
 			out := &hintWatcher{hint: " log in here", seen: make(chan struct{})}
 			go func() {
@@ -107,7 +105,6 @@ func TestLoopRunsTheLogin(t *testing.T) {
 	}
 }
 
-// hintWatcher is the loop's output; it closes seen when a frame holds hint.
 type hintWatcher struct {
 	written bytes.Buffer // not embedded: its WriteString would bypass Write
 	hint    string

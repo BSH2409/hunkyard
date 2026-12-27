@@ -11,9 +11,6 @@ import (
 	"strings"
 )
 
-// availablePorts reads ~/.hunkyard/available-ports: the only ports the
-// reviewer's browser can reach, such as those a container publishes, one per
-// line with # comments. It is empty when the machine has no such limit.
 func availablePorts() ([]int, error) {
 	root := hunkyardStateRoot()
 	if root == "" {
@@ -42,9 +39,6 @@ func availablePorts() ([]int, error) {
 	return ports, nil
 }
 
-// bindAvailablePort listens on the first free port of ports, trying the
-// preferred one first. A review with a companion server also needs the next
-// port to be free and listed.
 func bindAvailablePort(host string, preferred int, ports []int, needsCompanion bool) (net.Listener, error) {
 	candidates := slices.Clone(ports)
 	if i := slices.Index(candidates, preferred); i > 0 {

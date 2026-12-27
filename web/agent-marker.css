@@ -90,13 +90,10 @@
   #hunkyard-marker-root .hunkyard-live-cluster-picker button { min-height: 44px; }
 }
 
-/* In Pin mode, the user is hovering the iframe to pick a target element for
-   a NEW pin. If a numbered marker sits on top of the element they want, the
-   hover overlay locks onto the marker instead of the underlying DOM, and a
-   click creates a pin anchored to the marker rather than the live surface.
-   While in Pin mode we make markers visually pass-through so events fall
-   through to the element beneath. In Navigate mode markers stay clickable
-   for deep-linking — this is the toggle the chrome cares about. */
+/* If a numbered marker sits on top of the element the user wants, the hover
+   overlay locks onto the marker instead of the underlying DOM, and a click
+   creates a pin anchored to the marker rather than the live surface. In
+   Navigate mode markers stay clickable for deep-linking. */
 #hunkyard-marker-root.hunkyard-marker-root--pin-mode .hunkyard-live-marker,
 .hunkyard-live-reanchor-active #hunkyard-marker-root .hunkyard-live-marker {
   pointer-events: none;
@@ -118,12 +115,6 @@ html.hunkyard-live-reanchor-active {
   cursor: crosshair;
 }
 
-/* M11: sustained highlight on the element being commented on. Stays
-   visible from the moment the user clicks an element in Pin mode until
-   the composer is dismissed (Save / Cancel / Esc) or the route changes.
-   Mirrors hunkyard's `.line-block.selected/.form-selected` treatment — a
-   soft brand-subtle wash with a thin brand outline — so writing a pin
-   feels like writing an inline comment in code review. */
 .hunkyard-live-pending-highlight {
   background: color-mix(in srgb, var(--hunkyard-frame-accent) 12%, transparent) !important;
   outline: 2px solid var(--hunkyard-frame-accent) !important;

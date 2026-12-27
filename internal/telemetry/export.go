@@ -17,10 +17,9 @@ import (
 	"github.com/BSH2409/hunkyard/internal/config"
 )
 
-// StatusReport describes the switch and the files on disk.
 type StatusReport struct {
 	Enabled bool   `json:"enabled"`
-	Source  string `json:"source"` // "env", "config" or "default"
+	Source  string `json:"source"`
 	Dir     string `json:"dir"`
 	Files   int    `json:"files"`
 	Bytes   int64  `json:"bytes"`
@@ -34,7 +33,6 @@ type eventFile struct {
 	size int64
 }
 
-// Status reports the switch, where it was set, and the stored files.
 func Status() StatusReport {
 	_ = Sweep(now())
 	r := StatusReport{Enabled: Enabled(), Source: switchSource(), Dir: Dir()}
@@ -65,14 +63,11 @@ func switchSource() string {
 	return "default"
 }
 
-// EnvOverride reports whether HUNKYARD_TELEMETRY currently decides the switch.
 func EnvOverride() bool {
 	readEnv()
 	return envSet
 }
 
-// SetEnabledInConfig writes the telemetry key of the global config, keeping
-// every other key.
 func SetEnabledInConfig(on bool) error {
 	err := config.SaveGlobalConfig(func(m map[string]json.RawMessage) error {
 		m["telemetry"] = json.RawMessage(strconv.FormatBool(on))
@@ -84,8 +79,6 @@ func SetEnabledInConfig(on bool) error {
 	return err
 }
 
-// listEventFiles returns the event files, oldest first. days > 0 keeps the
-// last days local calendar days, today included.
 func listEventFiles(days int) []eventFile {
 	entries, err := os.ReadDir(Dir())
 	if err != nil {
@@ -121,9 +114,6 @@ func listEventFiles(days int) []eventFile {
 	return out
 }
 
-// Export writes a tar.gz of the event files of the last days days (0 = all)
-// plus summary.json, and returns its absolute path. An empty out means
-// ./hunkyard-telemetry-<date>.tar.gz.
 func Export(out string, days int) (string, error) {
 	if Dir() == "" {
 		return "", errors.New("no home directory, so there is no telemetry folder")

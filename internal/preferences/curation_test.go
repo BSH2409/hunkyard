@@ -499,7 +499,6 @@ func TestMergeReportsGuardsItCouldNotRepoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A directory where the guards lock belongs makes re-pointing fail.
 	if err := os.Remove(s.dataPath("guards.json.lock")); err != nil {
 		t.Fatal(err)
 	}

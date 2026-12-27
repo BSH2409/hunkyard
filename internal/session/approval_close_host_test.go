@@ -18,9 +18,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/feedback"
 )
 
-// The review daemon ends itself after an approval, with or without a client
-// attached, and keeps the review's feedback for the agent. This runs the real
-// binary.
 func TestDaemonClosesAfterApproval(t *testing.T) {
 	if testing.Short() {
 		t.Skip("compiled CLI daemon lifecycle")
@@ -37,19 +34,12 @@ func TestDaemonClosesAfterApproval(t *testing.T) {
 		t.Fatalf("build: %v %s", err, output)
 	}
 	for _, tc := range []struct {
-		name string
-		// launch: the review command is waiting when the approval lands;
-		// await: only `feedback await` is; none: nobody is.
+		name        string
 		waiter      string
 		openComment bool
-		// handle: the agent acknowledges the approval (it closes within the
-		// settle time); otherwise the grace (1s here) closes it.
 		handle      bool
 		wantPending int
-		// then: "deliver" reopens the review to deliver the queued approval
-		// (it closes again once acknowledged); "new round" reopens a handled
-		// approval for another round (it stays open).
-		then string
+		then        string
 	}{
 		{name: "approved while the launch waits, agent handles it", waiter: "launch", handle: true},
 		{name: "approved while an await waits, agent handles it, then a new round", waiter: "await", handle: true, then: "new round"},
@@ -84,9 +74,6 @@ func TestDaemonClosesAfterApproval(t *testing.T) {
 				}
 				return stdout.Bytes()
 			}
-			// "launch": the review command starts the daemon and the approval
-			// lands inside its 45s wait. Otherwise the daemon runs alone, as it
-			// does once the review command has returned pending.
 			args := []string{"_serve", "--no-open", "--port", "0"}
 			if tc.waiter == "launch" {
 				args = args[1:]
@@ -174,7 +161,6 @@ func TestDaemonClosesAfterApproval(t *testing.T) {
 				}
 				command("feedback", "ack", "--session", key, "--batch", result.Batches[0].ID, "--json")
 			}
-			// The daemon exits by itself: settle after the ack, or the 1s grace.
 			waitGone(t, entry.PID, 20*time.Second)
 			if conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", entry.Port), time.Second); err == nil {
 				conn.Close()
@@ -187,9 +173,6 @@ func TestDaemonClosesAfterApproval(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(reviewDir, "paused.json")); !os.IsNotExist(err) {
 				t.Fatal("a closed review was recorded as paused")
 			}
-			// Published feedback is durable: cleanup_on_approve (on by default)
-			// keeps the folder that holds it, and a review with an open comment
-			// keeps its review file.
 			if _, err := os.Stat(filepath.Join(reviewDir, "feedback", "state.json")); err != nil {
 				t.Fatalf("the feedback queue did not survive the close: %v", err)
 			}
@@ -205,8 +188,7 @@ func TestDaemonClosesAfterApproval(t *testing.T) {
 			}
 			switch tc.then {
 			case "deliver":
-				// The review has no comments, so no review.json: the closed
-				// record lets --session reopen it. The reopened daemon gets the
+				// The reopened daemon gets the
 				// default grace, so only the acknowledgment closes it.
 				var defaultEnv []string
 				for _, kv := range env {
@@ -270,8 +252,6 @@ func waitGone(t *testing.T, pid int, within time.Duration) {
 	}
 }
 
-// killPID ends the process and waits for it to go, so it holds no file of
-// the test's folders when they are removed.
 func killPID(pid int) {
 	if proc, err := os.FindProcess(pid); err == nil {
 		_ = proc.Kill()

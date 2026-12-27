@@ -12,10 +12,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// batchSpec says how an action works on the marked items of a tab: which it
-// fits, narrowed further by narrow when set, how many it needs at least (0
-// means one), and how it begins on those, in list order: at once, after one
-// confirmation, or after a chooser.
 type batchSpec struct {
 	fits    func(Model, string) bool
 	narrow  func(Model, []string) []string
@@ -23,7 +19,6 @@ type batchSpec struct {
 	begin   func(Model, []string) (Model, *Effect)
 }
 
-// batchItem is one marked item and the curation that handles it.
 type batchItem struct {
 	id     string
 	effect Effect
@@ -32,38 +27,31 @@ type batchItem struct {
 type batchPhase int
 
 const (
-	batchOff       batchPhase = iota
-	batchRunning              // the loop runs the items one by one
-	batchFinishing            // the loop reloads the inventory, then the footer tallies
+	batchOff batchPhase = iota
+	batchRunning
+	batchFinishing
 )
 
-// batchRun is a batch under way. doing reads "Retiring %d of %d…" and done
-// "Retired %d"; the items are those not yet run.
 type batchRun struct {
 	phase       batchPhase
 	doing, done string
 	items       []batchItem
-	current     string // the item running
+	current     string
 	total       int
 	skipped     int
 	applied     int
 	refused     int
-	refusal     string   // the first refusal's sentence
-	handled     []string // items applied, whose marks go
-	stopping    bool     // esc: stop after the item running
+	refusal     string
+	handled     []string
+	stopping    bool
 }
 
 const stoppingMessage = "Stopping after this item…"
 
-// batching is whether a batch is under way: the loop runs its next item
-// rather than wait for a key.
 func (m Model) batching() bool { return m.batch.phase != batchOff }
 
-// batchRunning is whether the effect the model asked for is a batch item,
-// which the loop applies without reading the inventory again.
 func (m Model) batchRunning() bool { return m.batch.phase == batchRunning }
 
-// batchActions is the actions that work on the current tab's marks.
 func (m Model) batchActions() []action {
 	contexts := []string{onRule}
 	if m.tab == tabSuggestions {
@@ -72,7 +60,6 @@ func (m Model) batchActions() []action {
 	return slices.DeleteFunc(actionsIn(contexts), func(a action) bool { return a.batch == nil })
 }
 
-// fitting is the marked items a fits, in list order.
 func (m Model) fitting(a action) []string {
 	fitting := slices.DeleteFunc(m.markedInOrder(), func(id string) bool { return !a.batch.fits(m, id) })
 	if a.batch.narrow != nil {
@@ -81,13 +68,10 @@ func (m Model) fitting(a action) []string {
 	return fitting
 }
 
-// offered is whether a batch action takes enough marked items to be
-// offered in the footer and the menu.
 func (m Model) offered(a action) bool {
 	return len(m.fitting(a)) >= max(1, a.batch.minimum)
 }
 
-// startBatch runs a on the marked items it fits, or says it fits none.
 func (m Model) startBatch(a action) (Model, *Effect) {
 	fitting := m.fitting(a)
 	if len(fitting) == 0 {
@@ -98,16 +82,12 @@ func (m Model) startBatch(a action) (Model, *Effect) {
 	return a.batch.begin(m, fitting)
 }
 
-// runBatch starts items; the marks it leaves out are skipped. It returns
-// the first item's effect.
 func (m Model) runBatch(doing, done string, items []batchItem) (Model, *Effect) {
 	m.form, m.showMenu, m.menuCursor = form{}, false, 0
 	m.batch = batchRun{phase: batchRunning, doing: doing, done: done, items: items, total: len(items), skipped: len(m.marks()) - len(items)}
 	return m.batchStep()
 }
 
-// batchStep hands the loop the next item, or once the items are done or esc
-// stopped the batch, asks it to read the inventory again.
 func (m Model) batchStep() (Model, *Effect) {
 	b := &m.batch
 	if b.phase != batchRunning {
@@ -123,8 +103,6 @@ func (m Model) batchStep() (Model, *Effect) {
 	return m, &item.effect
 }
 
-// batchItemDone records how the item running went; a refusal does not stop
-// the batch.
 func (m Model) batchItemDone(err error) Model {
 	b := &m.batch
 	if err != nil {
@@ -137,9 +115,6 @@ func (m Model) batchItemDone(err error) Model {
 	return m
 }
 
-// batchFinished ends the batch once the inventory is read again: the
-// handled items lose their marks and the footer tallies, as "Pinned 2,
-// skipped 1; 1 refused: <why>."
 func (m Model) batchFinished() Model {
 	b := m.batch
 	for t := range m.selections {
@@ -160,8 +135,6 @@ func (m Model) batchFinished() Model {
 	return m
 }
 
-// updateBatch takes a key while a batch runs: esc stops it after the item
-// running, and every other key does nothing.
 func (m Model) updateBatch(key termui.Key) (Model, *Effect) {
 	if termui.KeyName(key) == "esc" && m.batch.phase == batchRunning {
 		m.batch.stopping, m.message = true, stoppingMessage
@@ -169,16 +142,12 @@ func (m Model) updateBatch(key termui.Key) (Model, *Effect) {
 	return m, nil
 }
 
-// singleOnly is what an action that needs a choice per item says while the
-// tab has marks.
 func singleOnly(a action) string {
 	label := []rune(cmp.Or(a.menu, a.hint))
 	label[0] = unicode.ToUpper(label[0])
 	return string(label) + " works on one item at a time; esc clears the marks."
 }
 
-// fitsRule fits a marked rule, or a marked stale candidate's rule, that key
-// can change now.
 func fitsRule(key string) func(Model, string) bool {
 	return func(m Model, id string) bool {
 		rule, ok := m.markedRule(id)
@@ -193,8 +162,6 @@ func fitsKind(kind string) func(Model, string) bool {
 	}
 }
 
-// pinned narrows the marked rules p can change to the unpinned ones it
-// pins, or when every one is pinned already, leaves them all to unpin.
 func pinned(m Model, ids []string) []string {
 	unpinned := slices.DeleteFunc(slices.Clone(ids), func(id string) bool {
 		rule, _ := m.markedRule(id)
@@ -206,8 +173,6 @@ func pinned(m Model, ids []string) []string {
 	return ids
 }
 
-// unpinsMarked is whether p unpins the marks: no marked rule it can change
-// is unpinned.
 func (m Model) unpinsMarked() bool {
 	return !slices.ContainsFunc(m.marks(), func(id string) bool {
 		rule, ok := m.markedRule(id)
@@ -215,7 +180,6 @@ func (m Model) unpinsMarked() bool {
 	})
 }
 
-// ruleBatch runs kind on the rule of each of ids.
 func ruleBatch(kind EffectKind, doing, done string) func(Model, []string) (Model, *Effect) {
 	return func(m Model, ids []string) (Model, *Effect) {
 		items := []batchItem{}
@@ -235,14 +199,11 @@ func pinBatch(m Model, ids []string) (Model, *Effect) {
 	return ruleBatch(effectPin, "Pinning %d of %d…", "Pinned %d")(m, ids)
 }
 
-// confirmRetireBatch asks once whether to retire the rules of ids.
 func confirmRetireBatch(m Model, ids []string) (Model, *Effect) {
 	m.form = form{kind: formRetire, step: stepConfirm, choice: termui.AnswerNo, batch: ids}
 	return m, nil
 }
 
-// chooseBatchScope opens the scope chooser once for every rule of ids, on
-// the selected rule's scope.
 func chooseBatchScope(m Model, ids []string) (Model, *Effect) {
 	scopes := m.scopeChoices()
 	selected, _ := m.selectedRule()
@@ -250,8 +211,6 @@ func chooseBatchScope(m Model, ids []string) (Model, *Effect) {
 	return m, nil
 }
 
-// rescopeBatch moves the rules of ids to chosen; those already there are
-// skipped.
 func (m Model) rescopeBatch(ids []string, chosen scope) (Model, *Effect) {
 	items := []batchItem{}
 	for _, id := range ids {
@@ -284,8 +243,6 @@ func separateBatch(m Model, keys []string) (Model, *Effect) {
 	return m.runBatch("Keeping %d of %d separate…", "Kept %d separate", items)
 }
 
-// resolveMarked is A on marks: the run-all auto resolve, over the marked
-// items in list order, stale candidates included.
 func resolveMarked(m Model, keys []string) (Model, *Effect) {
 	if m.adviserProblem != "" {
 		m.message = m.adviserProblem
@@ -295,8 +252,6 @@ func resolveMarked(m Model, keys []string) (Model, *Effect) {
 	return m.nextItem()
 }
 
-// mergeMarked is m on marked rules: the merge form over the marked rules it
-// can merge.
 func mergeMarked(m Model, ids []string) (Model, *Effect) {
 	if marked := len(m.marks()); len(ids) == 1 && marked > 1 {
 		m.message = fmt.Sprintf(mergeFitsOneMarked, marked)

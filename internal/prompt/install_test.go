@@ -18,7 +18,6 @@ func TestInstallPrompts(t *testing.T) {
 			t.Fatalf("missing %s: %v", name, err)
 		}
 	}
-	// Second install without force skips.
 	if err := prompt.InstallPrompts(dir, false); err != nil {
 		t.Fatal(err)
 	}

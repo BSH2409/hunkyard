@@ -1,20 +1,17 @@
-// hunkyard-line-blocks.js — Line block building for markdown and code files.
 // Dependencies: window.hunkyard.commentCardHelpers.escapeHtml, window.hunkyard.codeHighlight,
 // window.hunkyard.renderers (optional)
 (function () {
   'use strict';
 
-  // Dependencies from previously-loaded modules
   var escapeHtml = (typeof window !== 'undefined' && window.hunkyard && window.hunkyard.commentCardHelpers)
     ? window.hunkyard.commentCardHelpers.escapeHtml
     : function(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); };
-  // Shiki via Pierre's shared highlighter; fence grammars are preloaded by the
-  // caller (codeHighlight.prime), otherwise fences render as plain text.
+  // Fence grammars are preloaded by the caller (codeHighlight.prime), otherwise
+  // fences render as plain text.
   function codeHighlight() {
     return (typeof window !== 'undefined' && window.hunkyard && window.hunkyard.codeHighlight) || null;
   }
 
-  // Pluggable renderers (hunkyard-renderers.js); absent → fences render as code.
   function renderers() {
     return (typeof window !== 'undefined' && window.hunkyard && window.hunkyard.renderers) || null;
   }
@@ -30,8 +27,8 @@
       .replace(/ /g, '-');
   }
 
-  // Turn valid document frontmatter into a YAML fence without shifting maps.
-  // Callers retain the original content for source line display.
+  // Must not shift the token maps; callers retain the original content for source
+  // line display.
   function rewriteFrontmatterAsYamlFence(content) {
     var lines = content.split('\n');
     if (!/^\uFEFF?---[ \t]*\r?$/.test(lines[0])) return content;
@@ -47,9 +44,6 @@
     return content;
   }
 
-  // ===== buildLineBlocks helpers =====
-
-  // Find the matching close token for an open token at openIdx.
   function findCloseToken(tokens, openIdx) {
     var openType = tokens[openIdx].type;
     var closeType = openType.replace('_open', '_close');
@@ -61,7 +55,6 @@
     return openIdx;
   }
 
-  // Emit gap-line blocks for uncovered source lines up to (but not including) `upTo`.
   function addGapLineBlocks(blocks, sourceLines, coveredUpTo, upTo) {
     while (coveredUpTo < upTo) {
       var lineText = sourceLines[coveredUpTo];
@@ -76,12 +69,9 @@
     return coveredUpTo;
   }
 
-  // Handle a fence (code block) token — split into per-line blocks.
   function handleFenceToken(token, blocks, sourceLines, coveredUpTo, blockStart, blockEnd) {
     var lang = token.info.trim().split(/\s+/)[0] || '';
 
-    // Fences a pluggable renderer claims (mermaid, ...) are one block, not
-    // split per line. The source lines sit between the fence markers.
     var rr = renderers();
     var renderer = rr && rr.forFence(lang);
     if (renderer) {
@@ -103,7 +93,6 @@
       token.content.replace(/\n$/, '').split('\n').map(escapeHtml);
     if (token.content === '') codeLines = [];
 
-    // Opening fence line
     blocks.push({
       startLine: blockStart + 1, endLine: blockStart + 1,
       html: '<span class="fence-marker">' + escapeHtml(sourceLines[blockStart]) + '</span>',
@@ -111,7 +100,6 @@
     });
     coveredUpTo = blockStart + 1;
 
-    // Code content lines
     for (var ci = 0; ci < codeLines.length; ci++) {
       var ln = blockStart + 2 + ci;
       if (ln > blockEnd) break;
@@ -124,7 +112,6 @@
       coveredUpTo = ln;
     }
 
-    // Closing fence line
     if (blockEnd > coveredUpTo) {
       blocks.push({
         startLine: blockEnd, endLine: blockEnd,
@@ -151,7 +138,6 @@
     return blockStart + codeLines.length;
   }
 
-  // Handle a list token (bullet or ordered) — split into per-item blocks.
   function handleListToken(tokens, i, _token, md, blocks, sourceLines, coveredUpTo, blockEnd) {
     var listCloseIdx = findCloseToken(tokens, i);
 
@@ -167,7 +153,6 @@
     return { nextIndex: listCloseIdx + 1, coveredUpTo: coveredUpTo };
   }
 
-  // Recursively split a list into blocks.
   function splitListInto(tokens, listOpenIdx, listCloseIdx, md, blocks, sourceLines, coveredUpTo, wrap) {
     var listOpen = tokens[listOpenIdx];
     var listTag = listOpen.type === 'bullet_list_open' ? 'ul' : 'ol';
@@ -269,7 +254,6 @@
     return coveredUpTo;
   }
 
-  // Find direct-child nested lists within an item.
   function findDirectNestedLists(tokens, itemOpenIdx, itemCloseIdx) {
     var result = [];
     var depth = 0;
@@ -403,7 +387,6 @@
       }
     }
 
-    // Mark the last table row
     if (blocks.length > 0 && blocks[blocks.length - 1].cssClass &&
         blocks[blocks.length - 1].cssClass.indexOf('table-row') !== -1) {
       blocks[blocks.length - 1].cssClass += ' table-last';
@@ -413,8 +396,8 @@
     return { nextIndex: tableCloseIdx + 1, coveredUpTo: coveredUpTo };
   }
 
-  // Lines between a blockquote's children. A line holding only `>` markers
-  // renders as an empty quote piece so the quote's border stays unbroken.
+  // A line holding only `>` markers renders as an empty quote piece so the quote's
+  // border stays unbroken.
   function addQuoteGapBlocks(wrapTokens, md, blocks, sourceLines, coveredUpTo, upTo) {
     for (; coveredUpTo < upTo; coveredUpTo++) {
       if (/^\s*(>\s*)+$/.test(sourceLines[coveredUpTo])) {
@@ -430,7 +413,6 @@
     return coveredUpTo;
   }
 
-  // Marks the pieces of one split blockquote so they can be drawn as one box.
   function joinQuotePieces(pieces) {
     pieces.forEach(function (piece, index) {
       var classes = ['quote-piece'];
@@ -441,9 +423,8 @@
     });
   }
 
-  // Handle a blockquote token — split into child blocks. Each child is wrapped
-  // by rendering the blockquote's own open/close tokens, so a GFM alert
-  // (hunkyard-gfm.js) keeps its markup; only the first child shows its title.
+  // Each child is wrapped by rendering the blockquote's own open/close tokens, so a
+  // GFM alert (hunkyard-gfm.js) keeps its markup.
   function handleBlockquoteToken(tokens, i, md, blocks, sourceLines, coveredUpTo, blockStart, blockEnd) {
     var bqCloseIdx = findCloseToken(tokens, i);
     var wrapTokens = [tokens[i], tokens[bqCloseIdx]];
@@ -514,8 +495,6 @@
     });
   }
 
-  // ===== buildLineBlocks =====
-  // Parses markdown tokens into a flat array of commentable line blocks.
   function buildLineBlocks(tokens, md, content) {
     var sourceLines = content.split('\n');
     var totalLines = sourceLines.length;
@@ -532,7 +511,6 @@
 
       coveredUpTo = addGapLineBlocks(blocks, sourceLines, coveredUpTo, blockStart);
 
-      // Code blocks (fence): split into per-line blocks
       if (token.type === 'fence') {
         coveredUpTo = handleFenceToken(token, blocks, sourceLines, coveredUpTo, blockStart, blockEnd);
         i++;
@@ -545,7 +523,6 @@
         continue;
       }
 
-      // Lists: split into per-item blocks
       if (token.type === 'bullet_list_open' || token.type === 'ordered_list_open') {
         var listResult = handleListToken(tokens, i, token, md, blocks, sourceLines, coveredUpTo, blockEnd);
         i = listResult.nextIndex;
@@ -553,7 +530,6 @@
         continue;
       }
 
-      // Tables: split into per-row blocks
       if (token.type === 'table_open') {
         var tableResult = handleTableToken(tokens, i, md, blocks, sourceLines, coveredUpTo, blockEnd);
         i = tableResult.nextIndex;
@@ -561,7 +537,6 @@
         continue;
       }
 
-      // Blockquotes: split into child blocks
       if (token.type === 'blockquote_open') {
         var bqResult = handleBlockquoteToken(tokens, i, md, blocks, sourceLines, coveredUpTo, blockStart, blockEnd);
         i = bqResult.nextIndex;
@@ -569,7 +544,6 @@
         continue;
       }
 
-      // Default: render as single block
       var closeIdx = i;
       if (token.nesting === 1) closeIdx = findCloseToken(tokens, i);
 

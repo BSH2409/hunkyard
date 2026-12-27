@@ -7,15 +7,13 @@ import (
 	"time"
 )
 
-// TestMain keeps tests away from the user's real configuration, so a
-// configured maintenance host never starts a real model run during tests.
+// Tests stay away from the user's real configuration, so a configured
+// maintenance host never starts a real model run during tests.
 func TestMain(m *testing.M) {
 	if !SupportedPlatform {
-		// TestOpenRefusesUnsupportedPlatform covers this platform from Linux.
 		fmt.Println("skipping preference engine tests:", ErrUnsupportedPlatform)
 		os.Exit(0)
 	}
-	// Automatic jobs check the machine's network and sleep; tests choose both.
 	networkUp = func() bool { return true }
 	sleptSince = func(time.Time) bool { return false }
 	// A background job started from a test would run this test binary again.

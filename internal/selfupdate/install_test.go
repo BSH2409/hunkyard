@@ -13,12 +13,9 @@ import (
 )
 
 type fakeRelease struct {
-	version string
-	files   map[string][]byte
-	// truncate names a file whose response stops halfway through.
-	truncate string
-	// interruptDuring names a file whose response sends this process SIGINT
-	// halfway through, then waits for the request to be cancelled.
+	version         string
+	files           map[string][]byte
+	truncate        string
 	interruptDuring string
 }
 
@@ -26,7 +23,6 @@ func fakeBinary(version string) []byte {
 	return []byte("#!/bin/sh\necho \"hunkyard " + version + " (2026-12-05, abc1234)\"\n")
 }
 
-// newFakeRelease builds a release whose binary prints binaryVersion.
 func newFakeRelease(t *testing.T, version, binaryVersion string, storeFormat int, reads []int) *fakeRelease {
 	t.Helper()
 	return newFakeReleaseWithBinary(t, version, fakeBinary(binaryVersion), storeFormat, reads)

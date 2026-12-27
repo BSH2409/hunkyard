@@ -2,7 +2,6 @@ package session
 
 import "testing"
 
-// A burst of comment refreshes must not crowd out the event that follows it.
 func TestSSEDoesNotDropUnderBurst(t *testing.T) {
 	s := &Session{subscribers: map[chan SSEEvent]struct{}{}}
 	ch := s.Subscribe()

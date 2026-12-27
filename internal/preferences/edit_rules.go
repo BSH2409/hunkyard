@@ -13,8 +13,7 @@ import (
 
 var editTools = map[string]bool{"Edit": true, "Write": true, "MultiEdit": true, "apply_patch": true}
 
-// pathSurfaces maps edited files to the rule surfaces that apply to them, so
-// rules load when the agent edits a matching file, not only when a prompt
+// Rules load when the agent edits a matching file, not only when a prompt
 // happens to mention the topic.
 var pathSurfaces = []struct {
 	pattern  string
@@ -33,8 +32,6 @@ var pathSurfaces = []struct {
 	{"wp-content/**", []string{"wordpress"}}, {"*.php", []string{"wordpress"}},
 }
 
-// editedPaths returns the files an edit tool call will change: Claude's
-// file_path, or the files named in a Codex apply_patch patch.
 func editedPaths(toolName string, input map[string]any) []string {
 	if !editTools[toolName] {
 		return nil
@@ -64,8 +61,6 @@ func editedPaths(toolName string, input map[string]any) []string {
 	return paths
 }
 
-// matchPathSuffix matches a repository-relative glob against any trailing
-// part of a path, so absolute editor paths match patterns like "app/**".
 func matchPathSuffix(pattern, name string) bool {
 	parts := strings.Split(path.Clean(strings.ReplaceAll(name, "\\", "/")), "/")
 	for i := range parts {
@@ -76,9 +71,8 @@ func matchPathSuffix(pattern, name string) bool {
 	return false
 }
 
-// pathSurfacesFor maps edited files to surfaces. Paths inside cwd match on
-// their repository-relative form, so parent folders named test/ or app/ do
-// not pick surfaces; other paths fall back to suffix matching.
+// Paths inside cwd match on their repository-relative form, so parent folders
+// named test/ or app/ do not pick surfaces.
 func pathSurfacesFor(paths []string, cwd string) []string {
 	var found []string
 	for _, name := range paths {
@@ -92,9 +86,6 @@ func pathSurfacesFor(paths []string, cwd string) []string {
 	return sortedUnique(found)
 }
 
-// injectEditRules adds rules for the edited files that this session has
-// not seen yet, and announces them in response. It never denies an edit.
-//
 //nolint:gocyclo // Restored, held and fresh rules share one pass over the edit.
 func (s *Store) injectEditRules(response, payload map[string]any) map[string]any {
 	session := hookContextID(payload)
@@ -127,7 +118,6 @@ func (s *Store) injectEditRules(response, payload map[string]any) map[string]any
 	for _, name := range paths {
 		files = append(files, editedFileFor(name, cwd))
 	}
-	// An edit outside the repository takes global rules only.
 	if !slices.ContainsFunc(files, func(f editedFile) bool { return f.inside }) {
 		repo = ""
 	}
@@ -245,8 +235,6 @@ func (s *Store) editRank(placed map[string]packPlacement, language, code string)
 	}
 }
 
-// editContextOutput is the PreToolUse context: rules restored after a
-// compaction, then the rules for the edited files; nil when both are empty.
 func editContextOutput(restored, editRules string) map[string]any {
 	text := restored + editRules
 	if restored != "" && editRules != "" {
@@ -258,7 +246,6 @@ func editContextOutput(restored, editRules string) map[string]any {
 	return map[string]any{"hookEventName": "PreToolUse", "additionalContext": text}
 }
 
-// editedPathFor names the first edited path whose surfaces the rule covers.
 func editedPathFor(r rule, paths []string, cwd string) string {
 	for _, path := range paths {
 		if overlapCount(stringValues(r["surfaces"]), pathSurfacesFor([]string{path}, cwd)) > 0 {

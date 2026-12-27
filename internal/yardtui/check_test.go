@@ -28,7 +28,6 @@ func proposedCheck(ruleID string) preferences.Advice {
 	}}
 }
 
-// onRuleCheck is the Yard on Rules with an active rule selected.
 func onRuleCheck(t *testing.T) (Model, string) {
 	t.Helper()
 	m, _ := press(advisedModel(fixtureInventory()), keys("2"))

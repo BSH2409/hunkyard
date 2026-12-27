@@ -9,7 +9,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// hereDocumentOf gives a command text on its standard input.
 func hereDocumentOf(command, text string) string {
 	return command + " <<'EOF'\n" + text + "\nEOF"
 }

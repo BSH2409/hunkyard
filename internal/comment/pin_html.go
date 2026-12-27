@@ -18,13 +18,8 @@ import (
 
 const pinOuterHTMLMax = 2048
 
-// readLivePageHTML fetches a live-review page so a pin can record the same
-// tag chain the browser agent would. Tests replace it.
 var readLivePageHTML = readLivePageHTMLDefault
 
-// livePageCache holds the live pages fetched in one CLI run, keyed by route,
-// so a bulk run with many pins on one page fetches it once. A nil cache
-// fetches every time.
 type livePageCache map[string]livePageResult
 
 type livePageResult struct {
@@ -75,8 +70,7 @@ func enrichPreviewAnchor(cj *session.HunkyardJSON, anchor *session.DOMAnchor, se
 	return nil
 }
 
-// enrichLiveAnchor fills the anchor from the running app when the element is
-// in the HTML response. Pages that render the element in JavaScript still get
+// Pages that render the element in JavaScript still get
 // a pin: a tag in the selector (button#save) is enough for the browser to
 // attach it. A selector that matches nothing static and has no tag is stored
 // as-is and still shows in the comment list.

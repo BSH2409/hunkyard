@@ -9,8 +9,7 @@ import (
 	"github.com/rivo/uniseg"
 )
 
-// A span's attribute is one or more of these sequences joined. The colours
-// are the terminal's own 16, so they follow the user's theme.
+// The colours are the terminal's own 16, so they follow the user's theme.
 const (
 	AttrBold    = "\033[1m"
 	AttrDim     = "\033[2m"
@@ -26,8 +25,6 @@ const (
 
 var withoutColor = strings.NewReplacer(AttrRed, "", AttrGreen, "", AttrBlue, "", AttrMagenta, "", AttrYellow, "", AttrCyan, "")
 
-// Span is text drawn with one attribute, and what a click on it means; a
-// line is one screen row.
 type Span struct {
 	Text, Attr string
 	Click      Click
@@ -39,7 +36,6 @@ func Plain(text string) Line { return Line{{Text: text}} }
 
 func Dim(text string) Line { return Line{{Text: text, Attr: AttrDim}} }
 
-// Styled adds attr to every span of ln, padding included.
 func Styled(ln Line, attr string) Line {
 	result := make(Line, len(ln))
 	for i, s := range ln {
@@ -49,7 +45,6 @@ func Styled(ln Line, attr string) Line {
 	return result
 }
 
-// Clickable makes a click anywhere on ln mean c.
 func Clickable(ln Line, c Click) Line {
 	result := make(Line, len(ln))
 	for i, s := range ln {
@@ -101,7 +96,6 @@ func CutCells(s string, width int) string {
 	return s[:end]
 }
 
-// Truncate fits s in width cells, ending a shortened text with "…".
 func Truncate(s string, width int) string {
 	switch {
 	case TextWidth(s) <= width:
@@ -143,8 +137,6 @@ func Wrap(s string, width int) []string {
 	return lines
 }
 
-// Collapsed puts text on one line with single spaces, as the engine
-// normalizes a directive.
 func Collapsed(text string) string {
 	return strings.Join(strings.Fields(text), " ")
 }
@@ -179,8 +171,6 @@ func LineWidth(ln Line) int {
 	return width
 }
 
-// Clip fits ln in width cells, ending a shortened line with "…" in the
-// attribute of the span it cuts.
 func Clip(ln Line, width int) Line {
 	if LineWidth(ln) <= width {
 		return ln
@@ -205,9 +195,6 @@ func Pad(ln Line, width int) Line {
 	return append(slices.Clone(clipped), Span{Text: strings.Repeat(" ", width-LineWidth(clipped))})
 }
 
-// Render writes the escapes, the colours only when color is on, once for
-// each run of spans with one attribute; a line that sets an attribute ends
-// with a reset.
 func Render(ln Line, color bool) string {
 	var b strings.Builder
 	open, styled := "", false

@@ -11,10 +11,6 @@ import (
 //go:embed assets/check-instructions.md
 var checkInstructions string
 
-// ProposeCheck asks the adviser's CLI for a check of rule ruleID. The
-// advice is "check" with a check that passed its own examples, or "leave"
-// with why none fits. It saves nothing. The preview reads the history of the
-// repository at dir, when the rule applies there. progress is as in Advise.
 func (s *Store) ProposeCheck(ctx context.Context, adviser Adviser, ruleID, dir string, progress func(AdviceEvent)) (Advice, error) {
 	inventory, err := s.Inventory(dir)
 	if err != nil {

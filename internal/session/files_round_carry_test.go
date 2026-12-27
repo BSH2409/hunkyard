@@ -19,8 +19,6 @@ func commentLine(t *testing.T, s *Session, path string) int {
 	return 0
 }
 
-// The agent inserts two lines above a commented line in a markdown file and
-// in a code file, and signals round complete before the watcher polls.
 func TestFilesRoundCompleteRemapsCommentsEditedBeforeAPoll(t *testing.T) {
 	dir := t.TempDir()
 	plan := filepath.Join(dir, "plan.md")
@@ -71,9 +69,7 @@ func TestFilesRoundCompleteRemapsCommentsEditedBeforeAPoll(t *testing.T) {
 	}
 }
 
-// A round in which a file did not change must not run the previous round's
-// line mapping over comments that were already moved. The repeated TODO lines
-// make a wrong destination pass anchor verification.
+// The repeated TODO lines make a wrong destination pass anchor verification.
 func TestFilesRoundWithoutEditsLeavesCommentsWhereTheyAre(t *testing.T) {
 	dir := t.TempDir()
 	notes := filepath.Join(dir, "notes.md")
@@ -90,7 +86,6 @@ func TestFilesRoundWithoutEditsLeavesCommentsWhereTheyAre(t *testing.T) {
 		t.Fatal("comment not added")
 	}
 	s.WriteFiles()
-	// Round 1 to 2: the agent deletes three lines at the top.
 	if err := os.WriteFile(notes, []byte("# Notes\n\nTODO\nfirst\nTODO\nsecond\nTODO\nthird\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +94,6 @@ func TestFilesRoundWithoutEditsLeavesCommentsWhereTheyAre(t *testing.T) {
 	if got := commentLine(t, s, "notes.md"); got != 5 {
 		t.Fatalf("after the edit the comment is at line %d, want 5", got)
 	}
-	// Round 2 to 3 and 3 to 4: no edits at all.
 	for round := 3; round <= 4; round++ {
 		s.SignalRoundComplete()
 		s.handleRoundCompleteFiles()

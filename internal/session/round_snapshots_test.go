@@ -17,7 +17,6 @@ func TestReviewPathsFor(t *testing.T) {
 		identity string
 	}{
 		{identity: filepath.Join("/home/u/.hunkyard/reviews", "abc")},
-		// In-repo identity is the .hunkyard folder (no .json extension).
 		{identity: filepath.Join("/tmp/proj", ".hunkyard")},
 	}
 	for _, tc := range cases {
@@ -97,8 +96,6 @@ func TestSaveAndLoadSnapshotsFile(t *testing.T) {
 		t.Fatalf("round-trip lost content: %+v", got)
 	}
 }
-
-// --- Task 2: ensureReviewFolder migration tests ---
 
 func TestMigrate_FlatFileToFolder(t *testing.T) {
 	dir := t.TempDir()
@@ -201,8 +198,6 @@ func TestMigrate_BothFolderAndOrphanSidecar_FolderWins(t *testing.T) {
 	}
 }
 
-// --- loadHunkyardJSON / saveHunkyardJSON folder layout ---
-
 func TestSaveAndLoadHunkyardJSON_FolderLayout(t *testing.T) {
 	dir := t.TempDir()
 	identity := filepath.Join(dir, "abc")
@@ -222,8 +217,6 @@ func TestSaveAndLoadHunkyardJSON_FolderLayout(t *testing.T) {
 		t.Fatalf("round-trip failed: %+v", got)
 	}
 }
-
-// --- Tasks 4-7: in-memory snapshots, capture, R1 baseline, sidecar restore ---
 
 func TestSession_CaptureRoundSnapshot_FilesMode(t *testing.T) {
 	s := &Session{
@@ -282,7 +275,6 @@ func TestSession_CaptureRoundSnapshot_Idempotent(t *testing.T) {
 		},
 	}
 	s.captureRoundSnapshot(1)
-	// Mutate file content; second capture for the same round must NOT overwrite.
 	s.Files[0].Content = "v2"
 	s.captureRoundSnapshot(1)
 	if got := s.RoundSnapshots["a.md"][1].Content; got != "v1" {

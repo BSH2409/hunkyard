@@ -13,9 +13,6 @@ func initTestRepo(t *testing.T) string {
 	return testutil.InitTestRepo(t)
 }
 
-// gitT runs git in dir via testutil.Git, which strips the inherited GIT_*
-// and HOME vars (git hooks set GIT_DIR / GIT_INDEX_FILE) and turns off
-// auto-maintenance.
 func gitT(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	return testutil.Git(t, dir, args...)

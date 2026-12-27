@@ -19,14 +19,12 @@ test('a hand edit shows a Refresh banner and loads on Refresh', async ({ page, r
   try {
     fs.writeFileSync(file, original + '\n' + MARKER + '\n');
     await expect(banner).toBeVisible({ timeout: 10_000 });
-    // Wait past the watcher's next tick before checking nothing redrew.
     await page.waitForTimeout(1500); // a negative is only observable over time
     expect(reloads.n).toBe(0);
     await expect(page.getByText(MARKER)).toHaveCount(0);
     await page.locator('#reviewUpdatesRefresh').click();
     await expect(banner).toBeHidden();
     await expect(page.getByText(MARKER).first()).toBeVisible();
-    // Positive control: Refresh's reload is counted.
     expect(reloads.n).toBeGreaterThan(0);
   } finally {
     fs.writeFileSync(file, original);

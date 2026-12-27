@@ -6,22 +6,16 @@ import { buildPierre } from "./scripts/build-pierre.mjs";
 
 const dest = "web";
 
-// markdown-it
 cpSync("node_modules/markdown-it/dist/browser/markdown-it.umd.min.js", `${dest}/markdown-it.min.js`);
 
-// DOMPurify — used to sanitize HTML enabled in comment Markdown.
 cpSync("node_modules/dompurify/dist/purify.min.js", `${dest}/dompurify.min.js`);
 
-// SnapDOM — captures a page to an image inside live/preview frames for pin
-// screenshots (injected by the live proxy; see agent-capture.js).
 cpSync("node_modules/@zumer/snapdom/dist/snapdom.js", `${dest}/snapdom.min.js`);
 
-// mermaid
 cpSync("node_modules/mermaid/dist/mermaid.min.js", `${dest}/mermaid.min.js`);
 
-// KaTeX — math in Markdown ($…$, $$…$$, ```math). Loaded on first use by
-// hunkyard-math.js. Every supported browser reads woff2, so only those fonts ship;
-// the stylesheet drops the woff/ttf fallbacks and the fonts/ directory prefix.
+// Every supported browser reads woff2, so only those fonts ship; the stylesheet
+// drops the woff/ttf fallbacks and the fonts/ directory prefix.
 const katexDir = `${dest}/katex`;
 rmSync(katexDir, { recursive: true, force: true });
 mkdirSync(katexDir);
@@ -32,8 +26,6 @@ for (const font of readdirSync("node_modules/katex/dist/fonts").filter(name => n
 writeFileSync(`${katexDir}/katex.min.css`, readFileSync("node_modules/katex/dist/katex.min.css", "utf8")
   .replace(/url\(fonts\/([^)]+\.woff2)\) format\("woff2"\)(?:,url\([^)]+\) format\("[^"]+"\))*/g, 'url($1) format("woff2")'));
 
-// Inter — the interface font (@font-face in theme.css): the variable weight axis
-// for Latin text, with the licence it is distributed under.
 const interDir = `${dest}/inter`;
 rmSync(interDir, { recursive: true, force: true });
 mkdirSync(interDir);
@@ -43,24 +35,20 @@ for (const subset of ["latin", "latin-ext", "vietnamese"]) {
 }
 cpSync("node_modules/@fontsource-variable/inter/LICENSE", `${interDir}/LICENSE`);
 
-// gemoji — GitHub's emoji shortcode table (:tada: → 🎉), as window.hunkyard.emojiShortcodes.
 const shortcodes = {};
 for (const entry of gemoji) for (const name of entry.names) shortcodes[name] = entry.emoji;
 writeFileSync(`${dest}/gemoji.min.js`,
   "window.hunkyard=window.hunkyard||{};window.hunkyard.emojiShortcodes=" + JSON.stringify(shortcodes) + ";\n");
 
-// @sanity/diff-match-patch — ESM-only, bundle to IIFE with esbuild
-// Expose makeDiff, cleanupSemantic, and constants as window.DiffMatchPatch
+// ESM-only, bundle to IIFE with esbuild
 const dmpEntry = `${dest}/_dmp-entry.js`;
 writeFileSync(dmpEntry, `\
 import {makeDiff, cleanupSemantic, DIFF_DELETE, DIFF_EQUAL, DIFF_INSERT} from '@sanity/diff-match-patch';
 window.DiffMatchPatch = {makeDiff, cleanupSemantic, DIFF_DELETE, DIFF_EQUAL, DIFF_INSERT};
 `);
 execSync(`npx --no-install esbuild ${dmpEntry} --bundle --format=iife --minify --outfile=${dest}/diff-match-patch.min.js`, { stdio: 'inherit' });
-// Clean up temporary entry file
 unlinkSync(dmpEntry);
 
-// @pierre/diffs + Shiki — split ESM bundle, gzipped, in web/pierre/.
 await buildPierre();
 
 // Keep the generator, manifest, and embedded minified files in a closed set.

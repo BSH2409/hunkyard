@@ -25,17 +25,15 @@ test('changes outside a round show a Refresh banner instead of redrawing', async
     await expect(banner).toBeVisible({ timeout: 10_000 });
     await expect(banner).toContainText('This review has updates');
     await expect(other.locator('#reviewUpdatesBanner')).toBeVisible();
-    // Nothing redrew. The watcher sends its other events on the same tick, so
-    // wait past the next tick (1 s) before checking that nothing reloaded.
-    await page.waitForTimeout(1500); // a negative is only observable over time
+    // The watcher sends its other events on the same tick, so wait past the
+    // next tick (1 s) before checking that nothing reloaded.
+    await page.waitForTimeout(1500);
     expect(reloads.n).toBe(0);
     await expect(page.locator(`.tree-file[data-tree-path="${PROBE}"]`)).toHaveCount(0);
     await page.locator('#reviewUpdatesRefresh').click();
     await expect(banner).toBeHidden();
     await expect(page.locator(`.tree-file[data-tree-path="${PROBE}"]`)).toHaveCount(1);
-    // Positive control: the counter does see the reload Refresh makes.
     expect(reloads.n).toBeGreaterThan(0);
-    // A fresh load does not show the banner once refreshed.
     await page.reload();
     await expect(page.locator('.loading')).toBeHidden();
     await expect(banner).toBeHidden();

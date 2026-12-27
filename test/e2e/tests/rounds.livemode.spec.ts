@@ -2,22 +2,12 @@ import { test, expect } from '@playwright/test';
 import { clearAllLivePins, getIframe, seedLivePin, waitForAgentReady } from './livemode-helpers';
 import { publishFixtureReview, signalRoundComplete } from './helpers';
 
-// Round-bumping in live mode happens via POST /api/round-complete (Phase E).
-// The server emits a `live-round-start` SSE event; the chrome's
-// applyRoundStart() resets per-pin _roundResolved and re-runs the agent
-// resolution scan for the current path. The agent's pin-resolution-result
-// then rebuilds markers after the iframe's anchor-resolution scan completes.
-
 test.describe('rounds — round-start re-resolution (Scenarios 15–16)', () => {
   test.beforeEach(async ({ request }) => {
     await clearAllLivePins(request);
   });
 
   test('round 2 re-resolves the same marker when its target is unchanged', async ({ page, request }) => {
-    // Seed a pin against #primary-btn, then bump the round. The pin must
-    // survive carry-forward in /api/file/comments?path=/ with its anchor
-    // intact and Drifted unchanged (false). This guards against the gap
-    // where live pins were dropped from the comment array on round bump.
     await waitForAgentReady(page);
     const seeded = await seedLivePin(request, 'stable pin', {
       pathname: '/',

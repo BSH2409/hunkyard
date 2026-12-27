@@ -6,9 +6,9 @@ async function openCompareCommits(page: Page) {
   await page.locator('.compare-target-tab[data-tab="commits"]').click();
 }
 
-// The whole message shows, unclipped. Pickers open with a transition, so the
-// text can match while the panel still measures 0x0: wait for it to be
-// visible and retry the measurement until the layout settles.
+// Pickers open with a transition, so the text can match while the panel still
+// measures 0x0: wait for it to be visible and retry the measurement until the
+// layout settles.
 async function expectMessageFits(message: Locator) {
   await expect(message).toBeVisible();
   await expect.poll(() => message.evaluate(el =>
@@ -69,10 +69,7 @@ test('both commit pickers show full local timestamps for commits at least 24 hou
   await expectMessageFits(headerCommit.locator('.commit-picker-item-msg'));
 });
 
-// Each commit reads like GitHub's list: the message first, then the hash and
-// time together on one muted line beneath it.
 async function expectMessageThenOneMetaLine(row: Locator) {
-  // Boxes are null while the picker is still opening; keep polling.
   const box = (selector: string) => row.locator(selector).first().boundingBox();
   await expect.poll(async () => {
     const [msg, sha, time] = await Promise.all([box('.commit-picker-item-msg'), box('.commit-picker-item-sha'), box('time, .commit-picker-item-time')]);

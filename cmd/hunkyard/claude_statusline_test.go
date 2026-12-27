@@ -11,8 +11,6 @@ import (
 	"testing"
 )
 
-// statuslineHome is an empty home folder whose claude command records its
-// arguments.
 func statuslineHome(t *testing.T, claude string) string {
 	t.Helper()
 	home := t.TempDir()

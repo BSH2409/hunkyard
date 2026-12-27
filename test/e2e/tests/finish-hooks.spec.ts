@@ -1,12 +1,12 @@
 import { test, expect, type Page } from '@playwright/test';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
 import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { removeDaemonFixture } from './daemon-fixture';
 
-// Each review page gets its own daemon and home: trusting a project is saved
-// in the user's global config, which the shared fixtures must not change.
+// Trusting a project is saved in the user's global config, which the shared
+// fixtures must not change.
 const binary = process.env.HUNKYARD_BIN || path.resolve(__dirname, '../../../hunkyard');
 let root: string, home: string, repo: string, env: NodeJS.ProcessEnv;
 let daemon: ChildProcess | null = null;
@@ -59,13 +59,8 @@ test.beforeEach(() => {
 });
 
 test.afterEach(async () => {
-  if (daemon && daemon.exitCode === null && daemon.signalCode === null) {
-    const exited = once(daemon, 'exit');
-    daemon.kill('SIGTERM');
-    await exited;
-  }
+  await removeDaemonFixture(root, daemon);
   daemon = null;
-  rmSync(root, { recursive: true, force: true });
 });
 
 test('submitting goes on when the hook is removed while the dialog asks about it', async ({ page }) => {
@@ -87,7 +82,6 @@ for (const review of [
     const trust = await askForTrust(page);
     await expect(trust.locator('#projectPromptPreview')).toContainText('printf "$HUNKYARD_MODE"');
 
-    // An edit made while the dialog is open has to be read before it is trusted.
     writeHook('printf "$HUNKYARD_MODE edited" > "$HOME/hook-ran"');
     await trust.getByRole('button', { name: 'Trust until they change' }).click();
     await expect(trust.locator('#projectPromptPreview')).toContainText('$HUNKYARD_MODE edited');

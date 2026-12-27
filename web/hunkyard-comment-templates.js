@@ -1,19 +1,11 @@
-// hunkyard-comment-templates.js — template bar and saved-snippet CRUD.
-// Vanilla JS, no module loader. Exports onto window.hunkyard.commentTemplates.
-//
 // Depends on: window.hunkyard.shared.getCookie, window.hunkyard.shared.setCookie
-// Cookie: `hunkyard-templates` (separate from hunkyard-settings — user-defined, can be longer).
-// Each template is `{ title, body }`; the chip shows the title (falling back to
-// the body when untitled). Older cookies stored bare body strings, which read as
-// untitled templates.
+// Older cookies stored bare body strings, which read as untitled templates.
 
 (function () {
   'use strict';
 
   var ns = (window.hunkyard = window.hunkyard || {});
   var shared = ns.shared;
-
-  // --- CRUD ---
 
   function normalizeTemplate(entry) {
     if (typeof entry === 'string') return { title: '', body: entry };
@@ -38,15 +30,6 @@
     shared.setCookie('hunkyard-templates', JSON.stringify(templates));
   }
 
-  // --- DOM ---
-
-  /**
-   * Build the template bar element.
-   * @param {Object} opts
-   * @param {function(string): void} opts.onInsert — called with the template body when user picks one
-   * @param {function({title: string, body: string}): void} opts.onSaveNew — called after a new template is saved
-   * @returns {HTMLElement} the bar element (caller inserts into DOM)
-   */
   function buildTemplateBar(opts) {
     var onInsert = opts.onInsert;
     var onSaveNew = opts.onSaveNew;
@@ -97,8 +80,6 @@
 
     populate();
 
-    // Wire up the onSaveNew callback so external "save template" buttons can
-    // call bar._saveNew(title, body) and the bar refreshes automatically.
     bar._saveNew = function (title, body) {
       if (!body) return;
       var tmpl = { title: title || '', body: body };
@@ -112,8 +93,6 @@
     return bar;
   }
 
-  // --- Public API ---
-
   var api = {
     getTemplates: getTemplates,
     saveTemplates: saveTemplates,
@@ -122,7 +101,6 @@
 
   ns.commentTemplates = api;
 
-  // CommonJS dual-export for unit tests.
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
   }

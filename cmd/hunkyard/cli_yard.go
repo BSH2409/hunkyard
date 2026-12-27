@@ -32,8 +32,6 @@ func doctorOnScreen(screen *termui.Screen) (hasLeft bool, err error) {
 	return doctortui.Show(screen, setup, termui.ColorEnabled(os.LookupEnv))
 }
 
-// machineReviews is the reviews on this machine, as the terminal Yard lists
-// and opens them.
 type machineReviews struct{}
 
 func (machineReviews) List(ctx context.Context) ([]yardtui.Review, error) {
@@ -49,8 +47,7 @@ func (machineReviews) List(ctx context.Context) ([]yardtui.Review, error) {
 }
 
 func (machineReviews) Open(review yardtui.Review) (string, error) {
-	// The review may have paused or ended since it was listed. The browser is
-	// opened below, where the Yard can tell if it fails.
+	// The browser is opened below, where the Yard can tell if it fails.
 	url, err := session.ResumePausedReview(review.Key, "--no-open")
 	if err != nil {
 		return "", err
@@ -59,8 +56,7 @@ func (machineReviews) Open(review yardtui.Review) (string, error) {
 	return url, openedWithin(browserStartTime, func() error { return browser.Open(url, global.OpenCmd) })
 }
 
-// browserStartTime is how long a browser command may take to fail. One
-// still running after that is the browser itself, open.
+// One still running after that is the browser itself, open.
 const browserStartTime = 3 * time.Second
 
 func openedWithin(limit time.Duration, open func() error) error {

@@ -1,14 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { clearAllComments, loadPage, waitForScrollStable, setDiffStyle, reviewScroller } from './helpers';
 
-// Switching diff mode rebuilds every file's diff. It used to collapse the
-// document so the browser clamped the scroll to the top of the review instead
-// of leaving the reader where they were. Under Pierre, CodeView scrolls
-// #filesContainer and must keep the reading position across the re-layout.
-
 type Pinned = { filePath: string; line: string; top: number; scrollTop: number };
 
-// New-side (or context) rows of every mounted file, keyed by file + line.
 function newSideRows(): { filePath: string; line: string; el: Element }[] {
   const out: { filePath: string; line: string; el: Element }[] = [];
   for (const host of document.querySelectorAll('#filesContainer diffs-container')) {
@@ -27,7 +21,6 @@ function newSideRows(): { filePath: string; line: string; el: Element }[] {
 }
 
 test.describe('Scroll position across view toggles', () => {
-  // Leftover comment cards from earlier specs would change the layout.
   test.beforeEach(async ({ request }) => {
     await clearAllComments(request);
   });
@@ -51,8 +44,6 @@ test.describe('Scroll position across view toggles', () => {
     await pane.evaluate((el) => { el.scrollTop = el.scrollHeight * 0.6; });
     await waitForScrollStable(page);
 
-    // Pin the line closest to the vertical center — that's what the rebuild
-    // should put back, not just the file header.
     const before = await page.evaluate(() => {
       const rows = (window as unknown as { __newSideRows: typeof newSideRows }).__newSideRows();
       const pane = document.getElementById('filesContainer')!;
@@ -75,7 +66,6 @@ test.describe('Scroll position across view toggles', () => {
 
     await setDiffStyle(page, mode);
 
-    // The same line must be mounted again, near where it was.
     await expect.poll(async () => {
       await waitForScrollStable(page);
       return page.evaluate((a: Pinned) => {

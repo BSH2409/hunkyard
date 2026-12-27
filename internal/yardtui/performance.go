@@ -7,10 +7,8 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// performanceMetricWidth fits "18500 tokens" and its gap.
 const performanceMetricWidth = 14
 
-// performanceHeadings names the performance lists.
 var performanceHeadings = map[string]string{
 	preferences.PerformanceSaidAgain:    "Said again",
 	preferences.PerformanceIgnored:      "Ignored",
@@ -25,7 +23,6 @@ func (m Model) selectedPerformanceItem() (preferences.PerformanceItem, bool) {
 	return m.inventory.Performance[m.performanceCursor], true
 }
 
-// performanceItemID is what a row marks: its rule's ID or its pack's name.
 func performanceItemID(item preferences.PerformanceItem) string {
 	if item.Pack != "" {
 		return item.Pack
@@ -33,8 +30,6 @@ func performanceItemID(item preferences.PerformanceItem) string {
 	return item.RuleID
 }
 
-// performanceEntries is the tab's rows, each list under a heading that
-// counts it.
 func (m Model) performanceEntries(width int) (entries []termui.ListEntry, cursor int, empty []termui.Line) {
 	counts := map[string]int{}
 	for _, item := range m.inventory.Performance {
@@ -54,7 +49,6 @@ func (m Model) performanceEntries(width int) (entries []termui.ListEntry, cursor
 	return entries, cursor, []termui.Line{termui.Plain(" Nothing needs a look."), termui.Dim(" Rules you had to say again, ignored ones and costly ones show here.")}
 }
 
-// performanceRow is what put the item in its list, then the rule or pack.
 func (m Model) performanceRow(item preferences.PerformanceItem) termui.Line {
 	if item.Pack != "" {
 		return termui.Line{{Text: termui.PadRight("pack", performanceMetricWidth), Attr: termui.AttrDim}, {Text: m.packName(item.Pack)}}
@@ -79,8 +73,6 @@ func ignoredEdits(rule preferences.InventoryRule) int {
 	return int(rule.Graded.Ignored)
 }
 
-// performanceDetail says why the selected row is listed and what the user
-// can do, then shows the rule or pack as its own tab does.
 func (m Model) performanceDetail(width int) []termui.Line {
 	item, ok := m.selectedPerformanceItem()
 	if !ok {
@@ -121,7 +113,6 @@ func performanceReason(item preferences.PerformanceItem, rule preferences.Invent
 	return "No session received it in 7 days, though others of its scope were sent."
 }
 
-// performanceAdvice names the keys that answer the reason.
 func (m Model) performanceAdvice(item preferences.PerformanceItem, rule preferences.InventoryRule) string {
 	reworded := item.List == preferences.PerformanceSaidAgain || item.List == preferences.PerformanceIgnored
 	pack, _ := m.selectedPack()

@@ -35,7 +35,6 @@ const cursorOf = (view: ViewState) => (view.tab === 'suggestions' ? view.suggest
 const visibleIds = (view: ViewState, inventory: Inventory) =>
   view.tab === 'suggestions' ? inventory.suggestions.map(suggestion => suggestion.key) : visibleRules(inventory, view).map(rule => rule.id)
 
-/** What the text a region covers must show for the click it claims. */
 function claims(view: ViewState, inventory: Inventory, region: Region): string {
   const { click } = region
   switch (click.kind) {
@@ -44,7 +43,6 @@ function claims(view: ViewState, inventory: Inventory, region: Region): string {
     case 'header':
       return '── '
     case 'row':
-      // A row is a click on the cursor column and on the item, which names it.
       if (region.from === 0) return ''
       return view.tab === 'suggestions' ? ['CONFLICT', 'DUPLICATE', 'PENDING', 'STALE'][click.index]! : visibleRules(inventory, view)[click.index]!.status
     case 'mark':
@@ -62,7 +60,6 @@ function claims(view: ViewState, inventory: Inventory, region: Region): string {
   }
 }
 
-/** Checks the click on region did what its kind says. */
 function checkEffect(view: ViewState, inventory: Inventory, region: Region, columns: number, rows: number) {
   const result = clicked(view, inventory, middle(region), region.row, columns, rows)
   const { click } = region

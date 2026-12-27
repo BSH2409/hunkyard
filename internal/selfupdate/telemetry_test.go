@@ -11,7 +11,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
-// telemetryOn isolates the telemetry folder and returns a reader of its events.
 func telemetryOn(t *testing.T) func() []map[string]any {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "telemetry")

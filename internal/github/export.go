@@ -108,9 +108,6 @@ func RenderOrphanMarkdown(prNum int, b PushBuckets) string {
 	return renderOrphanMarkdown(prNum, b)
 }
 
-// SwapFetchPRByNumberForTest replaces the PR fetch function for the duration of a test.
-// The stub receives the PR number only; Project from ChangeID is ignored (tests that
-// need project-aware stubs should assign fetchPRFn directly).
 func SwapFetchPRByNumberForTest(fn func(int) (*PRInfo, error)) func() {
 	prev := fetchPRFn
 	fetchPRFn = func(id ChangeID) (*PRInfo, error) {
@@ -123,12 +120,8 @@ func SwapFetchPRByNumberForTest(fn func(int) (*PRInfo, error)) func() {
 	}
 }
 
-// DefaultStripBodyRewriter removes local attachment refs before GitHub push.
 var DefaultStripBodyRewriter BodyRewriter = session.StripBodyRewriter
 
-// SetFetchGHUserNameForTest replaces the `gh api users/<login>` display-name
-// lookup so tests in other packages never shell out to gh (a real network
-// call). It returns a func that restores the previous lookup.
 func SetFetchGHUserNameForTest(fn func(login string) (string, error)) (restore func()) {
 	prev := fetchGHUserName
 	fetchGHUserName = fn

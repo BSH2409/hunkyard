@@ -1,7 +1,4 @@
 'use strict';
-// Regression: dismissing the waiting overlay ("Back to editing", backdrop)
-// must call clearAutoCloseTimers — otherwise the Approve countdown keeps
-// running and closes the tab while the reviewer is editing again.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

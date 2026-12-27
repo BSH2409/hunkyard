@@ -1,10 +1,4 @@
-// The Yard pane laid out once, for a 40–60 column dock in one column: the
-// tabs (and the Rules filters), the list, then the selected item's detail and its keys, the actions
-// menu or the open form, and a footer. The same pass records where a click
-// lands (frameOf), so hit-testing reads the geometry the lines were drawn
-// with: a list row is the cursor column, the marker column, then the item.
-// Mirrors internal/yardtui/view.go, suggestions_view.go, menu.go and frame.go;
-// the header, footer, keys and help are in chrome.ts.
+// Mirrors internal/yardtui/view.go, suggestions_view.go, menu.go and frame.go.
 
 import type { Click, Frame, Inventory, InventoryPack, InventoryRule, Line, RuleGrades, Span, Suggestion, ViewState } from '../types'
 import { menuItems } from './actions'
@@ -65,16 +59,13 @@ const KIND_WIDTH = 10
 const STATUS_WIDTH = 10
 const MAX_EXAMPLES = 2
 const MAX_MESSAGE_LINES = 3
-// A list row starts with the cursor column, then the marker column.
 const CURSOR_COLUMN = 2
 const MARKER_COLUMN = 2
 const MARK_GLYPH = '*'
-// Under the open menu the list keeps this many rows; the menu scrolls.
 const MENU_LIST_ROWS = 5
 
 const scopeWidth = (columns: number) => Math.max(9, Math.min(12, Math.floor(columns / 5)))
 
-// ── The list ────────────────────────────────────────────────────────────
 
 /**
  * One list row without the cursor and marker columns: an item, or a group
@@ -83,7 +74,6 @@ const scopeWidth = (columns: number) => Math.max(9, Math.min(12, Math.floor(colu
  */
 type Entry = { text: string; index: number; spans?: Span[]; background?: string }
 
-/** The rows, the cursor's row, what each item row marks, and what an empty list says. */
 type List = { entries: Entry[]; cursor: number; ids: string[]; empty: Drawn[] }
 
 const statusTag = (rule: InventoryRule) => (isLive(rule) ? rule.status : rule.superseded_by ? 'merged' : 'retired')
@@ -125,14 +115,12 @@ function ruleEntry(rule: InventoryRule, index: number): Entry {
   return { text: spans.map(span => span.text).join(''), index, spans, ...(background ? { background } : {}) }
 }
 
-/** The first scope and the count of the others, cutting the name rather than the count. */
 function scopeCell(scopes: string[], width: number): string {
   if (scopes.length <= 1) return fit(scopes.join(''), width)
   const more = ` +${scopes.length - 1}`
   return fit(scopes[0]!, width - widthOf(more)) + more
 }
 
-/** "KIND  scope  subject": the subject is the first rule's directive or the observation's excerpt. */
 function suggestionRow(inventory: Inventory, suggestion: Suggestion, width: number): string {
   let kind = KIND_LABELS[suggestion.kind] ?? suggestion.kind.toUpperCase()
   if (suggestion.kind === 'stale_candidate') kind += ` ${suggestion.age_days ?? 0}d`
@@ -153,7 +141,6 @@ function suggestionRow(inventory: Inventory, suggestion: Suggestion, width: numb
   return kind + ' '.repeat(Math.max(1, KIND_WIDTH + 1 - widthOf(kind))) + padRight(scopeCell(scopes, width), width) + ' ' + subject
 }
 
-/** The filters not at their default, as "scope milo"; the status filter when none is. */
 function activeFilters(view: ViewState, inventory: Inventory): string[] {
   const active: string[] = []
   if (view.statusFilter !== STATUS_FILTERS[0]!.name) active.push(`status ${view.statusFilter}`)
@@ -166,7 +153,6 @@ function activeFilters(view: ViewState, inventory: Inventory): string[] {
   return active.length > 0 ? active : [`status ${view.statusFilter}`]
 }
 
-/** "── milo · 87 ───" across width characters, for the run of rules of one scope that rules starts with. */
 function groupHeader(rules: InventoryRule[], width: number): string {
   const scope = scopeOf(rules[0]!)
   const count = rules.findIndex(rule => !sameScope(scopeOf(rule), scope))
@@ -238,7 +224,6 @@ function packTable(packs: InventoryPack[]): { heading: string; entries: Entry[] 
   return { heading, entries }
 }
 
-/** The suggestions, the rules the filters show, or the installed packs; each scope's rules start with a header naming it. */
 function listOf(view: ViewState, inventory: Inventory, columns: number): List {
   if (view.tab === 'packs') {
     const table = packTable(inventory.packs)
@@ -277,14 +262,6 @@ function listOf(view: ViewState, inventory: Inventory, columns: number): List {
   return { entries, cursor, ids, empty: [...what, ...how] }
 }
 
-/**
- * rows rows of the list; the selected row is marked and in the cursor tone
- * across the column, a group header dim, a marked row's marker column
- * starred. When the window would start on a group's first rule it starts
- * on the group's header instead, if the cursor stays in view. Without a
- * form open a click on a row selects it, and one on its marker column
- * marks or unmarks it.
- */
 function listLines(view: ViewState, list: List, rows: number, columns: number): Drawn[] {
   if (list.entries.length === 0) return list.empty
   let start = windowStart(list.cursor, list.entries.length, rows)
@@ -308,7 +285,6 @@ function listLines(view: ViewState, list: List, rows: number, columns: number): 
     const select: Click = { kind: 'row', index: entry.index }
     const markerAt = CURSOR_COLUMN
     const itemAt = CURSOR_COLUMN + MARKER_COLUMN
-    // The Packs tab marks nothing: its marker column selects the row.
     const mark: Click = view.tab === 'packs' ? select : { kind: 'mark', index: entry.index }
     return {
       ...row,
@@ -325,8 +301,6 @@ function separator(columns: number, label: string): Drawn {
   const text = label === '' || widthOf(label) + 3 > columns ? '─'.repeat(columns) : '─'.repeat(columns - widthOf(label) - 3) + ` ${label} ─`
   return { text, tone: 'dim' }
 }
-
-// ── The detail ──────────────────────────────────────────────────────────
 
 function ruleDetail(rule: InventoryRule, width: number): Drawn[] {
   const scope = rule.scope_kind === 'repository' ? `repository · ${repoShortName(rule.repo_key ?? '')}` : 'global'
@@ -374,7 +348,6 @@ function gradingFields(graded: RuleGrades): [string, string, string?][] {
   return fields
 }
 
-/** "scope · status · seen 3× in 2 sessions · 1 explicit", in parts. */
 function memberMeta(rule: InventoryRule): string[] {
   const parts = [scopeName(scopeOf(rule)), statusTag(rule)]
   if (rule.observations > 0) parts.push(`seen ${rule.observations}× in ${plural(rule.sessions, 'session')}`)
@@ -382,12 +355,6 @@ function memberMeta(rule: InventoryRule): string[] {
   return parts
 }
 
-/**
- * One block per member rule, a blank line between blocks: the marker (the
- * selected member of a conflict, the proposed keep of a duplicate) beside
- * the wrapped directive, then the dim meta line, broken between its parts.
- * A click on a conflict's block selects that member.
- */
 function memberBlocks(view: ViewState, inventory: Inventory, suggestion: Suggestion, width: number): Drawn[] {
   return suggestion.rule_ids.flatMap((id, at) => {
     const rule = ruleById(inventory, id)
@@ -427,7 +394,6 @@ function packDetail(pack: InventoryPack, width: number): Drawn[] {
   return [...plain(wrap(packTitle(pack), width)), { text: '' }, ...fields.flatMap(([label, value]) => labelled(label, value, width))]
 }
 
-/** The selected rule's, pack's or suggestion's detail. */
 function detailLines(view: ViewState, inventory: Inventory, width: number): Drawn[] {
   if (view.tab === 'rules') {
     const rule = selectedRule(inventory, view)
@@ -441,9 +407,6 @@ function detailLines(view: ViewState, inventory: Inventory, width: number): Draw
   return suggestion ? suggestionDetail(view, inventory, suggestion, width) : []
 }
 
-// ── The menu ────────────────────────────────────────────────────────────
-
-/** The label on the left and the shortcut on the right; the selected row is marked and in the cursor tone. */
 function menuRow(label: string, shortcut: string, selected: boolean, width: number): Drawn {
   const key = keyDisplay(shortcut)
   const room = Math.max(1, width - 2 - widthOf(key) - 1)
@@ -451,7 +414,6 @@ function menuRow(label: string, shortcut: string, selected: boolean, width: numb
   return selected ? { text, tone: 'cursor' } : { text }
 }
 
-/** The item's rows or the read-only note, a rule, then the tab's rows; at is the selected row's line. */
 function menuLines(view: ViewState, inventory: Inventory, width: number): { lines: Drawn[]; at: number } {
   const { items, viewStart, readOnly } = menuItems(view, inventory)
   const lines: Drawn[] = []
@@ -467,7 +429,6 @@ function menuLines(view: ViewState, inventory: Inventory, width: number): { line
   return { lines, at }
 }
 
-/** The detail cut short over the menu: the menu gets its rows first, the detail keeps its first line; menu rows that do not fit scroll with the cursor. */
 function menuArea(view: ViewState, inventory: Inventory, width: number, rows: number): Drawn[] {
   const { lines: menu, at } = menuLines(view, inventory, width)
   const detail = detailLines(view, inventory, width)
@@ -482,27 +443,21 @@ function menuArea(view: ViewState, inventory: Inventory, width: number, rows: nu
   return [...area, ...menu.slice(start, start + shown)]
 }
 
-// ── Screen ──────────────────────────────────────────────────────────────
-
-/** What sits under the list in rows rows: the open form, the menu, or the detail with the item's keys last, kept when the detail is cut. */
 function areaLines(view: ViewState, inventory: Inventory, width: number, rows: number): Drawn[] {
   if (view.form) return formLines(view, inventory, view.form, width, rows)
   if (view.mode === 'menu') return menuArea(view, inventory, width, rows)
   const body = detailLines(view, inventory, width)
   if (body.length === 0) return []
-  // While a batch runs no key but the one that stops it does anything.
   const keys = view.batch ? [] : plain(packHints(itemHints(view, inventory), width)).slice(0, rows)
   return [...body, { text: '' }].slice(0, Math.max(0, rows - keys.length)).concat(keys)
 }
 
-/** The list, a separator, and the detail, menu or form, in rest rows. */
 function bodyLines(view: ViewState, inventory: Inventory, columns: number, rest: number): Drawn[] {
   const list = listOf(view, inventory, columns)
   const width = Math.max(1, columns - 1)
   const margined = (lines: Drawn[]) => lines.map(line => prefixed(' ', line))
   const areaLength = areaLines(view, inventory, width, Number.MAX_SAFE_INTEGER).length
   if ((view.form || view.mode === 'menu') && rest < 3) {
-    // Too short for list and area: the open form or menu keeps the rows.
     return margined(areaLines(view, inventory, width, rest)).slice(0, rest)
   }
   if (areaLength === 0 || rest < 3) {
@@ -519,19 +474,12 @@ function bodyLines(view: ViewState, inventory: Inventory, columns: number, rest:
 
   const lines = listLines(view, list, listRows, columns).slice(0, listRows)
   while (lines.length < listRows) lines.push({ text: '' })
-  // The last row is an item, so its index counts the items.
   const position = list.entries.length > listRows ? `${list.entries[list.cursor]!.index + 1}/${list.entries.at(-1)!.index + 1}` : ''
   const marked = marksOf(view).length
   const label = marked > 0 ? [`${marked} marked`, position].filter(part => part !== '').join(' · ') : position
   return [...lines, separator(columns, label), ...margined(areaLines(view, inventory, width, areaRows).slice(0, areaRows))]
 }
 
-/**
- * The pane as at most rows lines of at most columns characters, and where
- * each can be clicked: header (with the filters on the Rules tab), the list, the selected
- * item's detail, the menu or the open form, and a footer with the message
- * or the keys.
- */
 export function frameOf(viewState: ViewState, inventory: Inventory, columns: number, rows: number): Frame {
   if (rows <= 0 || columns <= 0) return { lines: [], regions: [] }
   const view = prepareRulesFrame(inventory, viewState)
@@ -545,10 +493,8 @@ export function frameOf(viewState: ViewState, inventory: Inventory, columns: num
   return framed([...top, ...body, ...bottom], columns)
 }
 
-/** The pane's lines; see frameOf. */
 export const linesOf = (view: ViewState, inventory: Inventory, columns: number, rows: number): Line[] => frameOf(view, inventory, columns, rows).lines
 
-/** The pane when the inventory could not be read: the title, why, and the reload key. */
 export function errorLinesOf(error: string, columns: number, rows: number): Line[] {
   if (rows <= 0 || columns <= 0) return []
   const reason = wrap(flat(error), columns - 1).map(text => ({ text: ' ' + text }))

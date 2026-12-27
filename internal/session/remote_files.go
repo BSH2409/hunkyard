@@ -9,20 +9,12 @@ import (
 	"strings"
 )
 
-// fetchPRFileContentFn is the live function used to fetch PR file content
-// from the GitHub API. Indirected through a package var so tests can stub
-// the network call without mocking exec.Command.
 var fetchPRFileContentFn = fetchPRFileContentReal
 
-// fetchPRFileContent fetches one file's content at a specific SHA via
-// `gh api repos/<owner>/<repo>/contents/<path>?ref=<sha>`. The injection
-// point lets tests bypass the `gh` CLI.
 func fetchPRFileContent(repoOwner, repoName, sha, path string) ([]byte, error) {
 	return fetchPRFileContentFn(repoOwner, repoName, sha, path)
 }
 
-// fetchPRFileContentReal is the production implementation: shells out to
-// `gh api`, then decodes the base64-wrapped response payload.
 func fetchPRFileContentReal(repoOwner, repoName, sha, path string) ([]byte, error) {
 	endpoint := fmt.Sprintf("repos/%s/%s/contents/%s?ref=%s",
 		repoOwner, repoName, path, sha)
@@ -33,16 +25,11 @@ func fetchPRFileContentReal(repoOwner, repoName, sha, path string) ([]byte, erro
 	return decodePRFileContent(out)
 }
 
-// prFileContentResp is the subset of the GitHub Contents API response we
-// care about. Other fields (sha, size, urls, etc.) are ignored.
 type prFileContentResp struct {
 	Content  string `json:"content"`
 	Encoding string `json:"encoding"`
 }
 
-// decodePRFileContent parses a GitHub Contents API response and returns
-// the decoded file bytes. GitHub wraps base64 content at 60-char lines, so
-// we strip whitespace before decoding.
 func decodePRFileContent(raw []byte) ([]byte, error) {
 	var resp prFileContentResp
 	if err := json.Unmarshal(raw, &resp); err != nil {
@@ -67,12 +54,8 @@ func decodePRFileContent(raw []byte) ([]byte, error) {
 	return data, nil
 }
 
-// prURLRepoRe matches https://github.com/<owner>/<name>/pull/<num> with
-// optional trailing slash, query string, or fragment.
 var prURLRepoRe = regexp.MustCompile(`^https?://[^/]+/([^/]+)/([^/]+)/pull/\d+(?:[/?#].*)?$`)
 
-// parseRepoFromPRURL extracts (owner, name) from a PR URL. Returns ok=false
-// for unrecognizable inputs; callers should fall back to a local read.
 func parseRepoFromPRURL(u string) (owner, name string, ok bool) {
 	m := prURLRepoRe.FindStringSubmatch(u)
 	if m == nil {

@@ -13,7 +13,7 @@ generate:
 
 verify-generate:
 	go generate ./...
-	git diff --exit-code cmd/hunkyard/integration_hashes_gen.go || (echo "ERROR: integration_hashes_gen.go is stale. Run 'go generate ./...' and commit." && exit 1)
+	@test -z "$$(git status --porcelain integrations internal/preferences/assets)" || (git status --short integrations internal/preferences/assets; echo "ERROR: generated skill references are stale. Run 'go generate ./...' and commit." && exit 1)
 
 build-all:
 	mkdir -p dist
@@ -29,7 +29,7 @@ update-deps:
 	npm run update-deps
 
 codex-plugin-zip:
-	go run ./cmd/hunkyard/gen_integration_hashes.go
+	go run ./cmd/hunkyard/gen_skill_references.go
 	python3 scripts/build-codex-plugin-zip.py dist/hunkyard-codex-plugin.zip
 
 test:
@@ -44,11 +44,6 @@ verify-assets:
 	git diff --exit-code -- web/dompurify.min.js web/markdown-it.min.js web/snapdom.min.js web/mermaid.min.js web/katex web/inter web/gemoji.min.js web/diff-match-patch.min.js web/pierre
 	test -z "$$(git status --porcelain -- web/pierre web/katex web/inter)"
 
-# Run Go benchmarks locally. Compare against a base with:
-#   git worktree add /tmp/hunkyard-base origin/main
-#   go test -run='^$' -bench=. -benchmem -count=6 ./internal/diff/ ./internal/session/ > old.txt  (in /tmp/hunkyard-base)
-#   go test -run='^$' -bench=. -benchmem -count=6 ./internal/diff/ ./internal/session/ > new.txt  (here)
-#   benchstat old.txt new.txt   (go install golang.org/x/perf/cmd/benchstat@latest)
 bench:
 	go test -run='^$' -bench=. -benchmem -count=6 ./internal/diff/ ./internal/session/
 

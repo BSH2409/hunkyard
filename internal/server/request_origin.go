@@ -7,19 +7,17 @@ import (
 	"strings"
 )
 
-// requestSource says what sent a request.
 type requestSource int
 
 const (
-	sourceNoPage     requestSource = iota // the CLI, curl or an agent
-	sourceReviewPage                      // a page this server serves
-	sourceOtherPage                       // a page from any other origin
+	sourceNoPage requestSource = iota
+	sourceReviewPage
+	sourceOtherPage
 )
 
-// sourceOf classifies r by the headers a browser adds and page scripts cannot
-// change. Browsers send Sec-Fetch-Site only to HTTPS and loopback addresses.
-// Elsewhere, such as a LAN address over HTTP, Origin decides; they add it to
-// every state-changing request, but not to a plain same-origin GET.
+// Browsers send Sec-Fetch-Site only to HTTPS and loopback addresses. Elsewhere,
+// such as a LAN address over HTTP, Origin decides; they add it to every
+// state-changing request, but not to a plain same-origin GET.
 func sourceOf(r *http.Request) requestSource {
 	switch r.Header.Get("Sec-Fetch-Site") {
 	case "same-origin":
@@ -38,8 +36,6 @@ func sourceOf(r *http.Request) requestSource {
 	return sourceOtherPage
 }
 
-// crossOriginWrite reports a state-changing request from another origin's
-// page, which the server refuses.
 func crossOriginWrite(r *http.Request) bool {
 	switch r.Method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:

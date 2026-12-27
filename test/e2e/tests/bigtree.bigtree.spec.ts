@@ -3,11 +3,6 @@ import { readFileSync } from 'node:fs';
 import { clearAllComments, countRequests, loadPage, realCommitItems } from './helpers';
 import { stateFilePath } from './state-file';
 
-// A 5,000-file tree with 300 untracked and 30,000 ignored files, reviewed
-// through selected code paths (setup-fixtures-bigtree.sh). Wall-clock limits
-// here are generous ceilings, not budgets: the git-call budgets live in the
-// Go tests.
-
 const PORT = process.env.HUNKYARD_TEST_BIGTREE_PORT || '3138';
 // Shared CI runners are several times slower than a laptop; the ceiling is
 // there to catch a regression to full-tree walks, not to time the runner.
@@ -57,7 +52,6 @@ test('a base change and its revert each load the commit list once', async ({ pag
   const original = (await (await request.get('/api/session')).json()).base_branch_name;
   try {
     await loadPage(page);
-    // The base picker's own ?scope=compare list is not the review's commit list.
     const commitLists = countRequests(page, '/api/commits', '');
     // The picker takes a SHA, not main~2, as a typed revision.
     const base2 = fixtureValue('BASE2_SHA');
@@ -84,7 +78,7 @@ test('picking two commits quickly shows the second one', async ({ page, request 
   await expect(rows).toHaveCount(3);
   const second = await rows.nth(1).getAttribute('data-commit');
   await rows.nth(0).click();
-  await rows.nth(1).click(); // supersedes the first pick before it lands
+  await rows.nth(1).click();
   const expected = (await (await request.get(`/api/session?commit=${second}`)).json()).files.map((f: { path: string }) => f.path).sort();
   await expect.poll(async () => (await treeFiles(page).evaluateAll(els => els.map(e => e.getAttribute('data-tree-path') || '')))
     .filter(Boolean).sort()).toEqual(expected);

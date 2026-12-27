@@ -15,27 +15,20 @@ import (
 // flock(2) safety guarantee callers depend on for stale-lock cleanup.
 
 const (
-	// Lock the first byte. Using offset 0 length 1 is the conventional
-	// emulation of whole-file flock on Windows.
 	lockOffsetLow  uint32 = 0
 	lockOffsetHigh uint32 = 0
 	lockLenLow     uint32 = 1
 	lockLenHigh    uint32 = 0
 )
 
-func FlockExclusive(f *os.File) error {
-	ol := new(windows.Overlapped)
-	return windows.LockFileEx(windows.Handle(f.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK, 0, lockLenLow, lockLenHigh, ol)
-}
-
 func flockExclusiveNB(f *os.File) error {
 	ol := new(windows.Overlapped)
 	return windows.LockFileEx(windows.Handle(f.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, lockLenLow, lockLenHigh, ol)
 }
 
-// unlockAndRemove releases the lock file and then deletes it. Windows cannot
-// delete an open file, so the delete fails harmlessly when another process
-// has opened the file in the meantime.
+// Windows cannot delete an open file, so the lock is released first and the
+// delete fails harmlessly when another process has opened the file in the
+// meantime.
 func unlockAndRemove(f *os.File) {
 	_ = Funlock(f)
 	f.Close()

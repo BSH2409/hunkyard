@@ -9,9 +9,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// slowListingVCS takes delay to list working-tree changes, like a large tree.
-// When entered is set it is closed as the listing starts, and the listing
-// then waits for release instead of the delay.
 type slowListingVCS struct {
 	vcs.VCS
 	delay   time.Duration
@@ -53,7 +50,7 @@ func TestCommentPostNotBlockedBySlowScopeProbe(t *testing.T) {
 	go func() { s.GetSessionInfo(); close(probeDone) }()
 	t.Cleanup(func() { close(lister.release); <-probeDone })
 	select {
-	case <-lister.entered: // the probe is now inside the tree read
+	case <-lister.entered:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the session probe never listed the tree")
 	}

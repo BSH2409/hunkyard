@@ -92,3 +92,15 @@ func TestEditRulesReloadAfterEpoch(t *testing.T) {
 		})
 	}
 }
+
+func TestPathSurfacesUseRepositoryRelativePaths(t *testing.T) {
+	cwd := "/home/me/test/shop"
+	got := pathSurfacesFor([]string{"/home/me/test/shop/app/models/user.rb"}, cwd)
+	for _, unwanted := range []string{"testing"} {
+		for _, surface := range got {
+			if surface == unwanted {
+				t.Fatalf("parent directory chose surface %q: %v", unwanted, got)
+			}
+		}
+	}
+}

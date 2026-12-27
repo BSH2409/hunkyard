@@ -1,16 +1,9 @@
-// hunkyard-renderer-mermaid.js — built-in Mermaid renderer.
-// Two registrations with window.hunkyard.renderers: a fence renderer for
-// ```mermaid (comments attach to the whole fence) and a file renderer for
-// .mermaid / .mmd (the extensions recommended by mermaid.js.org), where a
-// click on a node comments on the line that defines it.
-// Dependencies: window.hunkyard.renderers. mermaid.min.js (window.mermaid) is
-// not part of the page: the first render injects it, so reviews without a
-// diagram never download it.
+// Dependencies: window.hunkyard.renderers. mermaid.min.js (window.mermaid) is not
+// part of the page: the first render injects it, so reviews without a diagram
+// never download it.
 (function () {
   'use strict';
 
-  // Follows the Hunkyard palette when one is active, else Mermaid's own themes.
-  // theme is ctx.theme ('light' | 'dark').
   function options(theme) {
     var base = { startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, look: 'classic' };
     if (!document.documentElement.dataset.hunkyardPalette) return Object.assign(base, { theme: theme === 'light' ? 'default' : 'dark' });
@@ -25,9 +18,6 @@
     } });
   }
 
-  // One shared load of mermaid.min.js, started by the first render. A failed
-  // load rejects (the target shows its source and the error) and is retried
-  // by the next render.
   var loading = null;
 
   function loadMermaid() {
@@ -90,8 +80,6 @@
   // (optionally prefixed with the diagram id).
   var ELEMENT_ID = /(?:^|-)(?:flowchart|classId|state)-(.+)-\d+$/;
 
-  // Candidates from the clicked element up to the diagram root: diagram ids
-  // first (exact), label text second.
   function candidates(el, stop) {
     var ids = [];
     var texts = [];
@@ -114,11 +102,6 @@
     return null;
   }
 
-  // Map a clicked diagram element to the file line that defines it: the line
-  // where its id opens a shape (B[...], B(...), B{...}, B>...], B@{...}),
-  // else the first line naming the id as a whole word, else the first line
-  // holding its label. The source is the whole file, so its lines are file
-  // lines.
   function anchorFor(el, ctx) {
     // Keep original line numbers, but ignore disabled definitions and labels.
     var lines = String(ctx.source || '').split('\n').map(function (line) {

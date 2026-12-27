@@ -39,7 +39,6 @@ test('isBlank is true only when every sampled pixel is the same', () => {
   assert.equal(isBlank(varied), false);
 });
 
-// A fake canvas whose PNG size halves with each halving of the scale.
 function fakeEnv({ pageHeight = 2000, elementRect = { left: 100, top: 1500, width: 120, height: 40 }, pixel = i => (i % 7) * 30, bytesAtScale1 = 1000 } = {}) {
   const root = el({ tagName: 'HTML', scrollHeight: pageHeight, clientHeight: 800, scrollWidth: 1280 });
   const doc = { documentElement: root, body: el({ tagName: 'BODY', parentElement: root }), createElement: () => makeCanvas(1, 1) };
@@ -192,10 +191,8 @@ test('capturePin captures a panel that also scrolls sideways at its full width a
     getAttribute: (k) => (k in attrs ? attrs[k] : null),
     setAttribute: (k, v) => { attrs[k] = v; },
     removeAttribute: (k) => { delete attrs[k]; for (const key of Object.keys(style)) delete style[key]; },
-    // Laid out at its expanded width while capturing, scrolled sideways before.
     getBoundingClientRect: () => ({ left: 0, top: 0, width: style.width ? parseInt(style.width, 10) : 1100, height: 600 }),
   });
-  // Before expansion the cell sits 300px left of where it lies in the panel's content.
   const cell = el({ parentElement: panel, getBoundingClientRect: () => (style.width ? { left: 1300, top: 100, width: 200, height: 40 } : { left: 1000, top: 100, width: 200, height: 40 }) });
   const win = fakeWin(new Map([[panel, 'auto']]));
   win.getComputedStyle = (e) => ({ overflowY: e === panel ? 'auto' : 'visible', overflowX: e === panel ? 'auto' : 'visible' });

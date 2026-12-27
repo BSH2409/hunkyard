@@ -3,11 +3,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { clearAllComments, diffLine, loadPage, openLineComment, revealFile, readFixtureState, roundComplete, switchScope } from './helpers';
 
-// config.yaml is the pre-existing unstaged (untracked) file created by setup-fixtures.sh.
-// It exists before the server starts, so its diff renders correctly.
 const FIXTURE_UNSTAGED_FILE = 'config.yaml';
 
-// unstaged-test.py is created at runtime AFTER the server is already running.
 const RUNTIME_UNSTAGED_FILE = 'unstaged-test.py';
 const RUNTIME_UNSTAGED_CONTENT = `# Unstaged test file
 def hello():
@@ -41,9 +38,6 @@ async function waitForSessionFile(request: APIRequestContext, present: boolean) 
   }).toBe(present);
 }
 
-// ============================================================
-// Comments on pre-existing unstaged file (config.yaml from fixture)
-// ============================================================
 test.describe('Unstaged File Comments — pre-existing file', () => {
   test.beforeEach(async ({ request }) => {
     await clearAllComments(request);
@@ -54,19 +48,16 @@ test.describe('Unstaged File Comments — pre-existing file', () => {
     await switchScope(page, 'unstaged');
     const section = await revealFile(page, FIXTURE_UNSTAGED_FILE);
 
-    // config.yaml is untracked, shown as all-addition diff
     await expect(diffLine(section, 1)).toHaveAttribute('data-line-type', 'change-addition');
     await expect(page.locator('#commentCountNumber')).toHaveText('');
 
     await addCommentOnLine1(page, section, 'Persistent unstaged comment');
 
-    // Header count and file-tree badge both update.
     await expect(page.locator('#commentCount')).toBeVisible();
     await expect(page.locator('#commentCount')).toHaveText('1');
     const treeFile = page.locator('.tree-file').filter({ hasText: FIXTURE_UNSTAGED_FILE });
     await expect(treeFile.locator('.tree-comment-badge')).toHaveText('1');
 
-    // Reload: scope persists via cookie and the comment is still there.
     await page.reload();
     await expect(page.locator('.loading')).toBeHidden();
     await expect(page.locator('#scopeToggle .toggle-btn[data-scope="unstaged"]')).toHaveClass(/active/);
@@ -75,10 +66,6 @@ test.describe('Unstaged File Comments — pre-existing file', () => {
   });
 });
 
-// ============================================================
-// Regression: an unstaged file created after server start used to show
-// "No changes" — the watcher saw it, but git diff returned empty hunks.
-// ============================================================
 test.describe('Unstaged File Comments — runtime-created file', () => {
   let fixtureDir: string;
 

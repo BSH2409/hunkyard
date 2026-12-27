@@ -4,23 +4,11 @@ import {
   clickWhenHittable, openDocLineComment, recordClassAdditions, expectClassAddedTo,
 } from './helpers';
 
-// ============================================================
-// Comment Navigation — ] / [ shortcuts and prev/next buttons
-//
 // The landed card carries .comment-nav-highlight for only one second, which a
-// slow runner can miss when polling the class. Each step records the cards
-// that gained the class (recordClassAdditions) and expects exactly the one it
-// should have landed on.
-//
-// Also covered elsewhere: ] / [ typed into a comment textarea do not navigate
-// (keyboard.spec.ts, "shortcuts type into a focused textarea"); the shortcuts
-// pane lists ] and [ (web/__tests__/hunkyard-settings-panes.test.js,
-// renderShortcutsPane code-review mode).
-// ============================================================
+// slow runner can miss when polling the class.
 
 const NAV = 'comment-nav-highlight';
 
-// Two comments on plan.md, opened in Document view with the recorder running.
 async function openWithTwoComments(page: Page, request: APIRequestContext) {
   const first = await addComment(request, 'plan.md', 1, 'First comment');
   const second = await addComment(request, 'plan.md', 5, 'Second comment');
@@ -60,9 +48,9 @@ test.describe('Comment Navigation', () => {
 
     await expectClassAddedTo(page, NAV, press(page, ']'), first);
     await expectClassAddedTo(page, NAV, press(page, ']'), second);
-    await expectClassAddedTo(page, NAV, press(page, ']'), first); // wraps last → first
-    await expectClassAddedTo(page, NAV, press(page, '['), second); // wraps first → last
-    await expectClassAddedTo(page, NAV, press(page, '['), first); // previous
+    await expectClassAddedTo(page, NAV, press(page, ']'), first);
+    await expectClassAddedTo(page, NAV, press(page, '['), second);
+    await expectClassAddedTo(page, NAV, press(page, '['), first);
   });
 
   test('[ jumps to the last comment on initial press', async ({ page, request }) => {

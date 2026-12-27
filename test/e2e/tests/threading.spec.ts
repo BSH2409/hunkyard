@@ -10,15 +10,11 @@ async function addReply(request: APIRequestContext, mdPath: string, commentId: s
   return resp.json();
 }
 
-// Load and switch plan.md to Document view (where these threads render).
 async function openDocument(page: Page) {
   await loadPage(page);
   return switchToDocumentView(page);
 }
 
-// ============================================================
-// Comment Threading — Git Mode
-// ============================================================
 test.describe('Comment Threading', () => {
   test.beforeEach(async ({ request }) => {
     await clearAllComments(request);
@@ -49,7 +45,6 @@ test.describe('Comment Threading', () => {
     const card = section.locator('.comment-card');
     await expect(card).toBeVisible();
 
-    // Compact reply input; Cancel/Reply stay hidden until focus expands it.
     const replyInput = card.locator('.reply-input');
     await expect(replyInput).toBeVisible();
     await expect(card.locator('.reply-form-buttons')).toBeHidden();
@@ -57,14 +52,11 @@ test.describe('Comment Threading', () => {
     await expect(card.locator('.reply-textarea')).toBeFocused();
     await expect(card.locator('.reply-form-buttons .btn-primary')).toBeVisible();
 
-    // Escape collapses back to the compact input and hides the buttons again.
     await card.locator('.reply-textarea').press('Escape');
     await expect(card.locator('.reply-input')).toBeVisible();
     await expect(card.locator('.reply-textarea')).toHaveCount(0);
     await expect(card.locator('.reply-form-buttons')).toBeHidden();
 
-    // Collapsing the card hides the buttons, and re-expanding the card does
-    // not bring them back until the reply box is focused again.
     await card.locator('.reply-input').click();
     await expect(card.locator('.reply-form-buttons .btn-primary')).toBeVisible();
     await card.locator('.comment-collapse-btn').click();
@@ -73,7 +65,6 @@ test.describe('Comment Threading', () => {
     await card.locator('.comment-collapse-btn').click();
     await expect(card.locator('.reply-form-buttons')).toBeHidden();
 
-    // Cancel collapses without submitting.
     await card.locator('.reply-input').click();
     await card.locator('.reply-textarea').fill('draft text');
     await card.locator('.reply-form-buttons .btn:not(.btn-primary)').click();
@@ -94,7 +85,6 @@ test.describe('Comment Threading', () => {
 
     await expect(section.locator('.comment-reply')).toHaveCount(1);
     await expect(section.locator('.reply-body')).toContainText('Addressed this');
-    // The form collapses back to the compact input, NOT re-populated.
     await expect(card.locator('.reply-input')).toBeVisible();
     await expect(card.locator('.reply-form.expanded')).toHaveCount(0);
     await expect(card.locator('.reply-textarea')).toHaveCount(0);
@@ -117,7 +107,6 @@ test.describe('Comment Threading', () => {
     await expect(firstCard).toBeVisible();
     await expect(secondCard).toBeVisible();
 
-    // Expand first reply form (leave empty), then the second: the first collapses.
     await firstCard.locator('.reply-input').click();
     await expect(firstCard.locator('.reply-form.expanded')).toHaveCount(1);
     await secondCard.locator('.reply-input').click();
@@ -125,7 +114,6 @@ test.describe('Comment Threading', () => {
     await expect(firstCard.locator('.reply-form.expanded')).toHaveCount(0);
     await expect(firstCard.locator('.reply-input')).toBeVisible();
 
-    // With text in the second, opening the first keeps both expanded.
     await secondCard.locator('.reply-textarea').fill('draft reply');
     await firstCard.locator('.reply-input').click();
     await expect(firstCard.locator('.reply-form.expanded')).toHaveCount(1);
@@ -141,7 +129,6 @@ test.describe('Comment Threading', () => {
     const reply = section.locator('.comment-reply').first();
     await expect(reply).toBeVisible();
 
-    // Hover to reveal actions, click Edit
     await reply.hover();
     await reply.locator('.reply-actions button[title="Edit"]').click();
     const textarea = reply.locator('textarea');
@@ -156,7 +143,6 @@ test.describe('Comment Threading', () => {
     await expect(section.locator('.comment-reply')).toHaveCount(0);
   });
 
-  // Expanding used to push Reply off screen with nothing scrolling it back.
   test('expanding a reply near the bottom edge keeps Reply on screen', async ({ page, request }) => {
     // Pinned: the bug is geometric, so don't depend on the default window size.
     await page.setViewportSize({ width: 1200, height: 500 });
@@ -178,7 +164,6 @@ test.describe('Comment Threading', () => {
       point = await page.evaluate(async () => {
         const el = document.querySelector('.comment-card .reply-input');
         if (!el) throw new Error('no reply input');
-        // Git mode scrolls #filesContainer (CodeView's scroll root), not the window.
         const scroller = document.getElementById('filesContainer')!;
         const edge = Math.min(window.innerHeight, scroller.getBoundingClientRect().bottom);
         const top = el.getBoundingClientRect().top;
@@ -217,8 +202,6 @@ test.describe('Comment Threading', () => {
     }).toPass({ timeout: 5000 });
   });
 
-  // Closing an empty form re-renders the file, which used to detach the very
-  // reply form being expanded — the box stayed one line tall.
   test('reply box expands with an empty comment form open, and keeps its text when another form opens', async ({ page, request }) => {
     const mdPath = await getMdPath(request);
     await addComment(request, mdPath, 1, 'Reply to me');
@@ -226,19 +209,15 @@ test.describe('Comment Threading', () => {
     const card = section.locator('.comment-card');
     await expect(card).toBeVisible();
 
-    // Open a second, empty comment form on the same file via the gutter.
     await section.locator('.line-block').nth(2).hover();
     await section.locator('.line-comment-gutter').nth(2).click();
     await expect(section.locator('.comment-form')).toHaveCount(1);
 
-    // Now expand the thread's reply box.
     await card.locator('.reply-input').click();
     await expect(card.locator('.reply-form.expanded')).toHaveCount(1);
     await expect(card.locator('.reply-textarea')).toBeFocused();
     await expect(card.locator('.reply-form-buttons .btn-primary')).toBeVisible();
 
-    // Type a reply, then open a comment form on another line of the SAME
-    // file (re-renders it): the reply box survives with its text.
     await card.locator('.reply-textarea').fill('draft reply text');
     await section.locator('.line-block').nth(4).hover();
     await section.locator('.line-comment-gutter').nth(4).click();
@@ -255,20 +234,17 @@ test.describe('Comment Threading', () => {
     const card = section.locator('.comment-card');
     await expect(card.locator('.comment-body')).toBeVisible();
 
-    // Resolve: shows Unresolve and collapses.
     await card.hover();
     await card.locator('.comment-actions button[aria-label="Resolve thread"]').click();
     await expect(section.locator('.comment-actions button[aria-label="Unresolve thread"]')).toBeVisible();
     await expect(section.locator('.comment-card.collapsed')).toHaveCount(1);
 
-    // Expand, then Unresolve: back to an active, expanded comment.
     await section.locator('.comment-collapse-btn').click();
     await section.locator('.comment-card').hover();
     await section.locator('.comment-actions button[aria-label="Unresolve thread"]').click();
     await expect(section.locator('.comment-actions button[aria-label="Unresolve thread"]')).toHaveCount(0);
     await expect(section.locator('.comment-card:not(.collapsed)')).toHaveCount(1);
 
-    // Collapse chevron toggles the body.
     await card.locator('.comment-collapse-btn').click();
     await expect(card).toHaveClass(/collapsed/);
     await expect(card.locator('.comment-body')).not.toBeVisible();
@@ -286,11 +262,9 @@ test.describe('Comment Threading', () => {
     const section = await openDocument(page);
     const card = section.locator('.comment-card');
 
-    // Collapsed by default with Unresolve button
     await expect(card).toHaveClass(/collapsed/);
     await expect(section.locator('.comment-actions button[aria-label="Unresolve thread"]')).toBeVisible();
 
-    // Expand — should show body, reply, and reply input
     await card.locator('.comment-collapse-btn').click();
     await expect(card.locator('.comment-body')).toContainText('Needs work');
     await expect(card.locator('.comment-reply')).toHaveCount(1);

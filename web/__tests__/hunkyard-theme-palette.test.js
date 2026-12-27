@@ -34,7 +34,6 @@ function mixHex(a, b, share) {
   return '#' + x.map((v, i) => Math.round(v * share + y[i] * (1 - share)).toString(16).padStart(2, '0')).join('');
 }
 
-// OKLCH chroma: how colourful a colour is, independent of lightness.
 function chroma(hex) {
   const [r, g, b] = [1, 3, 5].map(i => {
     const value = parseInt(hex.slice(i, i + 2), 16) / 255;
@@ -68,7 +67,6 @@ test('normalizes all bundled Shiki themes into complete UI palettes without chan
     for (const role of requiredRoles) {
       assert.match(result.colors[role], /^(#[\da-f]{6}|rgba\()/i, `${info.id}.${role}`);
     }
-    // Preserve opaque editor colours, including shorthand, in canonical form.
     const opaque = value => typeof value === 'string' && /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(value);
     const canonical = value => (value.length === 4 ? '#' + [...value.slice(1)].map(digit => digit + digit).join('') : value).toLowerCase();
     if (opaque(theme.bg)) assert.equal(result.colors.bg, canonical(theme.bg), info.id);
@@ -78,7 +76,6 @@ test('normalizes all bundled Shiki themes into complete UI palettes without chan
         assert.ok(contrast(result.colors[role], result.colors[background]) >= 4.5, `${info.id}.${role} on ${background}`);
       }
     }
-    // Card and file borders: neutral, faint, and visible on every surface.
     // Theme panel borders can be an accent colour or match the background.
     const borderMax = /high-contrast/.test(info.id) ? 2.6 : 1.8;
     const onBg = contrast(result.colors.border, result.colors.bg);
@@ -87,7 +84,6 @@ test('normalizes all bundled Shiki themes into complete UI palettes without chan
       assert.ok(contrast(result.colors.border, result.colors[background]) >= 1.15, `${info.id}.border on ${background}`);
     }
     assert.ok(chroma(result.colors.border) - chroma(result.colors.bg) <= 0.03, `${info.id}.border is tinted`);
-    // Author tags: readable on their own tint, and no two look alike.
     const authors = [0, 1, 2, 3, 4, 5].map(i => result.colors['author-' + i]);
     for (const tag of authors) {
       const tint = mixHex(tag, result.colors.elevated, 0.15);
@@ -259,8 +255,6 @@ test('the shipped palettes are what the generator produces', async () => {
   assert.deepEqual(shippedPalettes(), generated);
 });
 
-// Text contrast on the surfaces components actually paint: tints stacked on
-// cards, headers and bubbles, resolved from the stylesheets' own tokens.
 const read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
 
 function declarations(css, selector) {
@@ -270,8 +264,6 @@ function declarations(css, selector) {
   return Object.fromEntries([...body.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(m => [m[1], m[2].trim()]));
 }
 
-// [colour, alpha] of a token value: hex, rgb()/rgba(), var() and two-colour
-// color-mix() in sRGB.
 function resolve(tokens, value) {
   value = value.trim();
   const reference = /^var\((--[\w-]+)\)$/.exec(value);
@@ -311,7 +303,6 @@ const quotes = [card, chatSent, chatReceived].map(under => [...under, 'blockquot
 const plain = ['editor-bg', 'editor-bg-card', 'editor-bg-elevated', 'editor-bg-hover'].map(token => [token]);
 const activeRow = ['editor-bg-card', 'brand-subtle'];
 
-// [text token, the layers under it from the opaque one up]
 const TEXT = [
   ...[...plain, ...commentSurfaces, ...quotes, activeRow].map(under => ['editor-fg', under]),
   ...[...plain, ...commentSurfaces, activeRow].map(under => ['editor-fg-muted', under]),
@@ -328,10 +319,8 @@ const TEXT = [
   ['brand', activeRow],
   ['editor-fg', ['editor-bg-card', 'brand-bg']],
   ['editor-fg', [...activeRow, 'brand-bg']],
-  // Highlighted lines of a rendered document.
   ...['line-focus-bg', 'comment-range-bg'].flatMap(mark =>
     ['editor-fg', 'editor-fg-muted', 'brand'].map(role => [role, ['editor-bg', mark]])),
-  // The focused line's number sits on the tint of both the block and its gutter.
   ['editor-fg', ['editor-bg', 'line-focus-bg', 'line-focus-bg']],
   ['seg-active-fg', ['editor-bg', 'seg-track', 'seg-active']],
 ];

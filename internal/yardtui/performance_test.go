@@ -10,8 +10,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// performanceInventory is packInventory with one row in each performance
-// list, and a pack among those not sent.
 func performanceInventory() preferences.Inventory {
 	inventory := packInventory()
 	for i := range inventory.Rules {
@@ -45,7 +43,6 @@ func TestPerformanceListsRowsUnderTheirReason(t *testing.T) {
 		"Not sent · 2", "rule", "Directive of r-dup1", "pack", "🧱 Backend")
 }
 
-// detailText is the detail pane wide enough that no sentence wraps.
 func detailText(m Model) string {
 	lines := []string{}
 	for _, ln := range m.detailLines(200) {

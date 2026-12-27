@@ -17,9 +17,6 @@ var (
 	exampleSizes    = [][2]int{{120, 34}, {80, 24}, {60, 18}}
 )
 
-// exampleInventory has, on the Rules tab, r-plain, r-shown (with an
-// example and what the developer said) and r-twin, then an imported rule;
-// the suggestions are r-shown and r-twin as duplicates, then an observation.
 func exampleInventory() preferences.Inventory {
 	shown := fixtureRule("r-shown", "active", "global", "", "naming")
 	shown.Example = &shownExample
@@ -103,8 +100,6 @@ func TestExampleFormView(t *testing.T) {
 	}
 }
 
-// assertScreen checks that every line fits and that the screen shows want
-// and none of wantNot.
 func assertScreen(t *testing.T, m Model, size [2]int, want, wantNot []string) {
 	t.Helper()
 	screen := plainScreen(m.View(size[0], size[1]))

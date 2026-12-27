@@ -217,7 +217,6 @@ func TestProposalSchemaReferenceContract(t *testing.T) {
 	if !sameValue(record(properties["kind"])["enum"], []string{"global", "repository"}) || !sameValue(record(properties["repo_key"])["type"], []string{"string", "null"}) {
 		t.Fatal("scope schema changed")
 	}
-	// Both crossed pairs remain schema-valid; runtime scope validation enforces the pairing.
 	for _, scope := range []map[string]any{{"kind": "global", "repo_key": nil}, {"kind": "repository", "repo_key": "alpha-a1b2c3d4e5f6"}} {
 		if err := validateScope(scope); err != nil {
 			t.Fatal(err)

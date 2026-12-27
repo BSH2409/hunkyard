@@ -27,8 +27,6 @@ func jsonLine(t *testing.T, value any) string {
 	return string(encoded) + "\n"
 }
 
-// claudeStream is a claude stream-json run that sends chunks as text
-// deltas and, when result is not nil, ends with a result line.
 func claudeStream(t *testing.T, result map[string]any, chunks ...string) string {
 	t.Helper()
 	var stream strings.Builder

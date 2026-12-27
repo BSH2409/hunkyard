@@ -20,8 +20,6 @@ func gitIn(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// packRepository is a git repository with packs/tidy, packs/naming and a
-// kit that lists them.
 func packRepository(t *testing.T, s *Store) string {
 	t.Helper()
 	repo := t.TempDir()
@@ -103,8 +101,6 @@ func TestInstallPackFromGitPinsTheCommitAndUpdates(t *testing.T) {
 		t.Fatalf("updated entry = %+v", entry)
 	}
 
-	// The store's rules return to an earlier state; a later clock keeps
-	// the generation distinct.
 	later := s.config.Clock().Add(time.Minute)
 	s.config.Clock = func() time.Time { return later }
 	if _, err := s.SetPackEnabled("shared-tidy", false); err != nil {

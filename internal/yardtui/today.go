@@ -10,7 +10,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// ReviewState is what a review is doing.
 type ReviewState string
 
 const (
@@ -20,7 +19,6 @@ const (
 	ReviewPaused       ReviewState = "paused"
 )
 
-// Review is one review on this machine as Today lists it.
 type Review struct {
 	Key          string
 	Title        string
@@ -30,40 +28,32 @@ type Review struct {
 	State        ReviewState
 	Round        int
 	OpenComments int
-	URL          string // "" while paused
+	URL          string
 	LastActivity time.Time
 }
 
-// The rows of Today that are not reviews; a review's row has its key.
 const (
 	todaySuggestions = "suggestions"
 	todayLearned     = "learned"
 )
 
-// learnedDays is how many days back a rule counts as learned lately.
 const learnedDays = 7
 
-// A review row is "repository  age  open comments  title".
 const (
 	ageWidth  = 4
 	openWidth = 8
 )
 
-// todayGroup is a heading of Today and the rows under it.
 type todayGroup struct {
 	heading string
 	rows    []todayRow
 }
 
-// todayRow is one thing Today offers: a review, the suggestions or the
-// rules learned lately.
 type todayRow struct {
 	id     string
-	review Review // zero on the other rows
+	review Review
 }
 
-// todayGroups is Today from what needs the user to what only informs,
-// without the groups that have nothing.
 func (m Model) todayGroups() []todayGroup {
 	waiting := todayGroup{"Waiting for you", m.reviewsIn(ReviewWaiting)}
 	if len(m.inventory.Suggestions) > 0 {
@@ -109,8 +99,6 @@ func (m Model) selectedTodayRow() (todayRow, bool) {
 	return rows[m.todayCursor], true
 }
 
-// learnedRules is the live personal rules created in the last learnedDays,
-// newest first.
 func (m Model) learnedRules() []preferences.InventoryRule {
 	learned := slices.DeleteFunc(slices.Clone(m.inventory.Rules), func(rule preferences.InventoryRule) bool { return !m.isLearned(rule) })
 	slices.SortStableFunc(learned, func(a, b preferences.InventoryRule) int { return createdAt(b).Compare(createdAt(a)) })
@@ -122,16 +110,11 @@ func (m Model) isLearned(rule preferences.InventoryRule) bool {
 	return isLive(rule) && rule.IsEditable && !created.IsZero() && created.After(m.now.AddDate(0, 0, -learnedDays))
 }
 
-// createdAt is the zero time for a rule whose creation time is unknown.
 func createdAt(rule preferences.InventoryRule) time.Time {
 	created, _ := time.Parse(time.RFC3339, rule.CreatedAt)
 	return created
 }
 
-// ReviewsListed takes the reviews read at now, newest activity first, or
-// why reading them failed, which keeps the ones listed before. The
-// selection stays on its row wherever that moves; the first list instead
-// selects what comes first, unless the user has moved.
 func (m Model) ReviewsListed(reviews []Review, err error, now time.Time) Model {
 	selected, _ := m.selectedTodayRow()
 	first := !m.reviewsListed && m.todayCursor == 0
@@ -147,8 +130,6 @@ func (m Model) ReviewsListed(reviews []Review, err error, now time.Time) Model {
 	return m.withTodayRow(selected.id)
 }
 
-// withTodayRow selects the row id, or when it is gone the one now in its
-// place.
 func (m Model) withTodayRow(id string) Model {
 	rows := m.todayRows()
 	if index := slices.IndexFunc(rows, func(row todayRow) bool { return row.id == id }); index >= 0 {
@@ -158,8 +139,6 @@ func (m Model) withTodayRow(id string) Model {
 	return m
 }
 
-// openTodayRow does what the selected row is for: it opens or resumes the
-// review, or shows the suggestions or the rules learned lately.
 func (m Model) openTodayRow() (Model, *Effect) {
 	row, ok := m.selectedTodayRow()
 	switch {
@@ -183,8 +162,6 @@ func (m Model) openTodayRow() (Model, *Effect) {
 	return m, &Effect{Kind: effectOpenReview, Review: row.review}
 }
 
-// ReviewOpened ends the opening of a review at url. An err with a url
-// means only the browser did not open.
 func (m Model) ReviewOpened(url string, err error) Model {
 	m.opening = ""
 	switch {
@@ -198,8 +175,6 @@ func (m Model) ReviewOpened(url string, err error) Model {
 	return m
 }
 
-// todayEnterHint is what enter does on the selected row, or false when
-// there is none.
 func (m Model) todayEnterHint() (termui.KeyHint, bool) {
 	row, ok := m.selectedTodayRow()
 	label := "open"
@@ -214,8 +189,6 @@ func (m Model) todayEnterHint() (termui.KeyHint, bool) {
 	return termui.KeyHint{Key: "enter", Label: label}, ok
 }
 
-// todayEntries is Today's list. A note about reviews still being looked
-// for, or that nothing waits, stands where the waiting rows would.
 func (m Model) todayEntries(width int) (entries []termui.ListEntry, cursor int, empty []termui.Line) {
 	groups := m.todayGroups()
 	if note := m.todayNote(groups); note != nil {
@@ -251,8 +224,6 @@ func (m Model) todayNote(groups []todayGroup) termui.Line {
 	return nil
 }
 
-// todayNameWidth is the first column's width: the longest repository name, up
-// to a quarter of the list.
 func (m Model) todayNameWidth(listWidth int) int {
 	longest := scopeWidth
 	for _, review := range m.reviews {
@@ -287,7 +258,6 @@ func (m Model) todayRowLine(row todayRow, nameWidth int) termui.Line {
 	}
 }
 
-// todayDetail is the selected row in full.
 func (m Model) todayDetail(width int) []termui.Line {
 	row, ok := m.selectedTodayRow()
 	switch {
@@ -309,7 +279,6 @@ func (m Model) todayDetail(width int) []termui.Line {
 	return m.reviewDetail(row.review, width)
 }
 
-// suggestionKindLines counts the suggestions of each kind, one to a line.
 func (m Model) suggestionKindLines() []termui.Line {
 	lines := []termui.Line{}
 	for _, group := range summaryGroups {
@@ -340,7 +309,6 @@ func (m Model) reviewDetail(review Review, width int) []termui.Line {
 	return lines
 }
 
-// ageUnits are the units an age is told in, largest first.
 var ageUnits = []struct {
 	length      time.Duration
 	short, noun string
@@ -350,12 +318,10 @@ var ageUnits = []struct {
 	{time.Minute, "m", "minute"},
 }
 
-// shortAge is "3d", "5m" or "now", or "" for an unknown time.
 func shortAge(now, then time.Time) string {
 	return aged(now, then, "now", func(count int, short, _ string) string { return strconv.Itoa(count) + short })
 }
 
-// longAge is "3 days ago" or "just now", or "" for an unknown time.
 func longAge(now, then time.Time) string {
 	return aged(now, then, "just now", func(count int, _, noun string) string { return termui.Plural(count, noun) + " ago" })
 }
@@ -372,5 +338,4 @@ func aged(now, then time.Time, recent string, told func(count int, short, noun s
 	return recent
 }
 
-// footerMessage is the message, or while a review opens, that it does.
 func (m Model) footerMessage() string { return cmp.Or(m.message, m.opening) }

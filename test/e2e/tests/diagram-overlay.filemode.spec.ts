@@ -18,9 +18,8 @@ async function expandButton(page: Page): Promise<Locator> {
   const block = section.locator('.line-content.render-block').first();
   await expect(block).toBeVisible();
   await block.scrollIntoViewIfNeeded();
-  // Desktop Expand is opacity:0 / pointer-events:none until hover or focus.
-  // Pierre pauses pointer events briefly after a scroll, so a hover that
-  // lands during the pause doesn't register; re-hover until it reveals.
+  // Pierre pauses pointer events briefly after a scroll, so a hover that lands
+  // during the pause doesn't register; re-hover until it reveals.
   const btn = block.locator('.hunkyard-render-expand');
   await expect(async () => {
     await block.hover();
@@ -30,9 +29,9 @@ async function expandButton(page: Page): Promise<Locator> {
   return btn;
 }
 
-// Click Expand and wait for the overlay. A scroll (Playwright's own
-// actionability scroll, or the diagram settling) pauses pointer events and
-// drops the hover that reveals the button, so hover + click as one retry.
+// A scroll (Playwright's own actionability scroll, or the diagram settling)
+// pauses pointer events and drops the hover that reveals the button, so hover +
+// click as one retry.
 async function clickExpand(page: Page): Promise<Locator> {
   const btn = await expandButton(page);
   const overlay = page.locator('#diagramOverlay');
@@ -57,8 +56,6 @@ test.describe('Mermaid fullscreen overlay — File Mode', () => {
   let planPath: string;
   let originalContent: string;
 
-  // Append a mermaid fence to plan.md once and wait until the server has
-  // re-read it; no test here edits the file.
   test.beforeAll(async ({ request }) => {
     planPath = path.join(await sessionCwd(request), 'plan.md');
     originalContent = fs.readFileSync(planPath, 'utf-8');
@@ -75,7 +72,6 @@ test.describe('Mermaid fullscreen overlay — File Mode', () => {
     await clearAllComments(request);
   });
 
-  // Fence comments cover the whole fence (gutter); a node click is inert.
   test('rendered fence exposes Expand and a node click opens no comment form', async ({ page }) => {
     await loadPage(page);
     const btn = await expandButton(page);
@@ -96,11 +92,9 @@ test.describe('Mermaid fullscreen overlay — File Mode', () => {
     await loadPage(page);
     const overlay = await openOverlay(page);
 
-    // Expand opens the overlay with a cloned SVG and focuses Close.
     await expect(page.locator('#diagramOverlayCanvas svg')).toHaveCount(1);
     await expect(page.locator('#diagramOverlayClose')).toBeFocused();
 
-    // Zoom in/out updates the label; Reset restores the fit percent.
     const label = page.locator('#diagramZoomLabel');
     await expect(label).toHaveText(/^\d+%$/);
     const fitText = (await label.textContent())!;
@@ -112,8 +106,6 @@ test.describe('Mermaid fullscreen overlay — File Mode', () => {
     await page.locator('#diagramZoomReset').click();
     await expect(label).toHaveText(fitText);
 
-    // Keyboard (focus is on Reset, inside the overlay): + zooms, 0 fits,
-    // arrows pan.
     const canvas = page.locator('#diagramOverlayCanvas');
     await page.keyboard.press('+');
     await expect(label).not.toHaveText(fitText);
@@ -123,8 +115,6 @@ test.describe('Mermaid fullscreen overlay — File Mode', () => {
     await page.keyboard.press('ArrowRight');
     await expect.poll(() => canvas.evaluate(el => el.style.transform)).not.toBe(before);
 
-    // A drag on the viewport keeps the keys working (focus stays in the
-    // overlay), and arrows do not reach the review list behind it.
     const viewport = page.locator('#diagramOverlayViewport');
     const box = (await viewport.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -142,17 +132,14 @@ test.describe('Mermaid fullscreen overlay — File Mode', () => {
     expect(await page.locator('#filesContainer').evaluate(el => el.scrollTop)).toBe(listTop);
     await expect(overlay).toHaveClass(/active/);
 
-    // Close button dismisses it.
     await page.locator('#diagramOverlayClose').click();
     await expect(overlay).not.toHaveClass(/active/);
 
-    // Backdrop click dismisses it. Hit the overlay padding (16px) so
-    // target === overlay, not a child.
+    // Hit the overlay padding (16px) so target === overlay, not a child.
     await openOverlay(page);
     await overlay.click({ position: { x: 8, y: 8 } });
     await expect(overlay).not.toHaveClass(/active/);
 
-    // Esc dismisses it and returns focus to Expand.
     const btn = await clickExpand(page);
     await expect(overlay).toHaveClass(/active/);
     await page.keyboard.press('Escape');

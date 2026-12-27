@@ -1,43 +1,21 @@
 import { test, expect, type Page } from '@playwright/test';
 import { loadPage, clearAllComments, expectSettledAt, fileHeader, fileItem } from './helpers';
 
-// Perf guardrails for large reviews (300 files / ~9k changed lines fixture).
-//
 // These assert structural invariants — mounted Pierre items, rendered diff
-// rows, DOM size (shadow roots included), lazy file loads, and
-// longtask-blocked main thread — rather than wall-clock time, so they only
-// fail on real regressions (e.g. mounting or loading every file eagerly, the
-// bug class fixed in 27f33c8) and not on runner noise. Wall clock is logged,
-// not gated.
-//
-// How the Pierre surface behaves: every file is listed in the tree, but the
-// diff list is a @pierre/diffs CodeView that virtualizes — only items near
-// the viewport of #filesContainer have DOM (a <diffs-container> whose code
-// rows live in its shadow root). Files past the eager set (lazyFileThreshold
-// = 25) start as line-count stubs and hydrate (server round trip) only when
-// CodeView renders them. So mounted work tracks the viewport, not the review
-// size, and file loads track how far the reader has gone.
-//
-// Reference measurements (idle machine, 1280x720, 124k px list):
-//   load:  3 items / 33 rows / ~3.4k nodes (incl. shadow) / 25 files loaded / TBT ~40ms
-//   dwell at 12k/24k/36k px: ≤7 items / ≤84 rows / ~3.8k nodes / 40 files loaded / TBT ~0ms
-//   6x CPU throttle: same counts, load TBT ~700ms, scroll TBT ~70ms
-// A mount-everything regression would show 301 items and tens of thousands
-// of rows/nodes; a load-everything regression would request all 301 files.
+// rows, DOM size (shadow roots included), lazy file loads, and longtask-blocked
+// main thread — rather than wall-clock time, so they only fail on real
+// regressions and not on runner noise. Wall clock is logged, not gated.
 
 const TOTAL_FILES = 301;
 
-// plan-big.md is the largest file and sorts last, so it sits at the bottom of
-// the review — the reader in the scroll test never gets near it.
 const TAIL_FILE = 'plan-big.md';
 
-// Budgets (measured values above, with headroom for slow runners).
-// Structural counts carry 3-5x headroom and are load-independent — they are
-// the real regression tripwires (a mount-everything regression shows 301
-// items and trips them first). TBT is auxiliary: reference is ~40ms idle /
-// ~700ms at 6x throttle, but a fully loaded CI runner (11 projects sharing
-// 4 cores) has measured 4.1s, so the budget keeps ~45% headroom over the
-// worst observed rather than the idle reference.
+// Structural counts carry 3-5x headroom and are load-independent — they are the
+// real regression tripwires (a mount-everything regression shows 301 items and
+// trips them first). TBT is auxiliary: reference is ~40ms idle / ~700ms at 6x
+// throttle, but a fully loaded CI runner (11 projects sharing 4 cores) has
+// measured 4.1s, so the budget keeps ~45% headroom over the worst observed
+// rather than the idle reference.
 const MAX_MOUNTED_ITEMS = 15;
 const MAX_RENDERED_ROWS = 400;
 const MAX_DOM_NODES = 12_000;
@@ -48,7 +26,6 @@ test.beforeEach(async ({ request }) => {
   await clearAllComments(request);
 });
 
-// Total Blocking Time (sum of longtask duration beyond 50ms each).
 async function installLongtaskObserver(page: Page) {
   await page.addInitScript(() => {
     (window as unknown as { __longtasks: number[] }).__longtasks = [];
@@ -70,7 +47,6 @@ async function longtaskTBT(page: Page): Promise<number> {
   return durations.reduce((sum, d) => sum + Math.max(0, d - 50), 0);
 }
 
-// Record which files the page fetched (/api/file, /api/file/diff, ...).
 function trackFileLoads(page: Page): Set<string> {
   const paths = new Set<string>();
   page.on('request', (r) => {
@@ -83,8 +59,6 @@ function trackFileLoads(page: Page): Set<string> {
 
 type Work = { items: number; rows: number; nodes: number };
 
-// Mounted Pierre items, rendered diff rows, and DOM nodes including every
-// open shadow root (CodeView's code rows live in shadow DOM).
 async function mountedWork(page: Page): Promise<Work> {
   return page.evaluate(() => {
     let nodes = 0;
@@ -104,8 +78,6 @@ async function mountedWork(page: Page): Promise<Work> {
   });
 }
 
-// Wait until the list's scroll offset/height and mounted item count hold
-// still for a few frames (CodeView re-render, stub hydration re-measure).
 async function waitForListStable(page: Page) {
   await page.locator('#filesContainer').evaluate((el) => new Promise<void>((resolve) => {
     let last = '';
@@ -135,7 +107,6 @@ test('large review initial render stays within DOM and longtask budgets', async 
   const loaded = trackFileLoads(page);
   await loadPage(page);
 
-  // Every file is listed; the diff list shows real rows.
   await expect(page.locator('.tree-file')).toHaveCount(TOTAL_FILES);
   await expect(page.locator('#filesContainer diffs-container [data-line]').first()).toBeVisible();
   await waitForListStable(page);
@@ -144,10 +115,7 @@ test('large review initial render stays within DOM and longtask budgets', async 
   const tbt = await longtaskTBT(page);
   console.log(`initial render: items=${work.items} rows=${work.rows} domNodes=${work.nodes} filesLoaded=${loaded.size} longtaskTBT=${Math.round(tbt)}ms`);
 
-  // Only the viewport's files are mounted, not the 301 in the review.
   expectBounded(work);
-  // Lazy files past the eager set are not fetched before the reader
-  // scrolls anywhere; the tail file is certainly not.
   expect(loaded.size).toBeLessThanOrEqual(30);
   expect(loaded.has(TAIL_FILE)).toBe(false);
   expect(tbt).toBeLessThan(MAX_TBT_MS);
@@ -168,8 +136,6 @@ test('scrolling a large review mounts bodies on demand and leaves the tail defer
   const loadedBefore = loaded.size;
   const wallStart = Date.now();
 
-  // Dwell at each offset the way a reader would, letting CodeView render and
-  // hydrate before moving on. Mounted work is bounded at every stop.
   let maxWork: Work = { items: 0, rows: 0, nodes: 0 };
   for (const y of DWELL_OFFSETS) {
     await page.locator('#filesContainer').evaluate((el, offset) => { el.scrollTop = offset; }, y);
@@ -199,19 +165,13 @@ test('scrolling a large review mounts bodies on demand and leaves the tail defer
   const scrollTBT = (await longtaskTBT(page)) - tbtBefore;
   console.log(`scroll: wall=${wallMs}ms scrollTBT=${Math.round(scrollTBT)}ms maxItems=${maxWork.items} maxRows=${maxWork.rows} maxDomNodes=${maxWork.nodes} filesLoaded=${loadedBefore}->${loaded.size}`);
 
-  // Loading only reached the files the reader scrolled past — a fraction of
-  // the 301, not all of them.
   expect(loaded.size).toBeLessThan(MAX_FILES_LOADED_AFTER_SCROLL);
   expect(scrollTBT).toBeLessThan(MAX_TBT_MS);
 
-  // Nothing touched the bottom of the review: the largest file in the
-  // fixture was never fetched and is not mounted.
   expect(loaded.has(TAIL_FILE)).toBe(false);
   await expect(fileHeader(page, TAIL_FILE)).toHaveCount(0);
 });
 
-// A tree jump to the far end of the review lands on the file and stays put
-// while its lazy diff hydrates and CodeView re-measures around it.
 test('tree jump to the deepest file lands on it and stays put while content settles', async ({ page }) => {
   await loadPage(page);
   await expect(page.locator('#filesContainer diffs-container [data-line]').first()).toBeVisible();
@@ -220,11 +180,8 @@ test('tree jump to the deepest file lands on it and stays put while content sett
 
   const header = fileHeader(page, TAIL_FILE);
   await expect(header).toBeInViewport();
-  // Hydrated: the real markdown diff, not the blank line-count stub.
   await expect(fileItem(page, TAIL_FILE).locator('[data-line]').filter({ hasText: /\S/ }).first()).toBeVisible();
 
-  // Header sits at the top of the list and does not drift over ~1s
-  // (expectSettledAt tolerates Pierre remounting the item in place).
   const tops = await expectSettledAt(page, TAIL_FILE);
   console.log(`tree jump: header top samples ${tops.join(',')}`);
   const pane = (await page.locator('#filesContainer').boundingBox())!;

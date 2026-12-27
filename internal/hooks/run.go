@@ -11,39 +11,25 @@ import (
 	"time"
 )
 
-// DefaultTimeout caps a finish hook so a hung script cannot block the review
-// finish indefinitely. Override per-call via Input.Timeout.
 const DefaultTimeout = 60 * time.Second
 
-// Input configures a hook run.
 type Input struct {
-	// Stdin bytes are piped to the hook's standard input (the JSON payload).
-	Stdin []byte
-	// Env are extra environment variables (merged onto os.Environ()).
-	Env map[string]string
-	// Dir is the working directory (defaults to the process cwd when empty).
-	Dir string
-	// Timeout caps execution. Zero falls back to DefaultTimeout; negative means
-	// no timeout (not recommended — a hung hook would block finish).
+	Stdin   []byte
+	Env     map[string]string
+	Dir     string
 	Timeout time.Duration
 }
 
-// Output is the captured result of running a hook.
 type Output struct {
 	Stdout   []byte
 	Stderr   []byte
 	ExitCode int
 }
 
-// Run executes the resolved hook and captures its output.
-//
-//   - inline hooks run via `sh -c "<Arg>"`
-//   - file hooks exec the resolved path directly (its shebang/interpreter applies)
-//
-// Hook stdout/stderr are captured for auditability — they are NOT forwarded to
-// the blocking hunkyard client's stdout (that channel carries the agent prompt).
-// A non-zero exit or timeout returns an error so the caller can log a warning,
-// but finish is never blocked by a hook failure.
+// Hook stdout/stderr are NOT forwarded to the blocking hunkyard client's
+// stdout (that channel carries the agent prompt). A non-zero exit or timeout
+// returns an error so the caller can log a warning, but finish is never
+// blocked by a hook failure.
 func Run(ctx context.Context, ec ExecutableCommand, in Input) (*Output, error) {
 	if ec.Kind != "inline" && ec.Kind != "file" {
 		return nil, fmt.Errorf("unknown hook kind %q", ec.Kind)
@@ -94,8 +80,6 @@ func Run(ctx context.Context, ec ExecutableCommand, in Input) (*Output, error) {
 	}
 }
 
-// inlineShell returns the interpreter + args for an inline hook.
-// Uses `sh -c` on Unix; on Windows falls back to `cmd /c` for quotes-free commands.
 func inlineShell(command string) (name string, args []string) {
 	if runtime.GOOS == "windows" {
 		return "cmd", []string{"/c", command}

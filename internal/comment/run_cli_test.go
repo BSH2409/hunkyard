@@ -303,7 +303,6 @@ func TestRunComment_JSONAndReplyToConflict(t *testing.T) {
 
 func TestRunCommentJSONScoped_CountsCommentsAndReplies(t *testing.T) {
 	tmp := t.TempDir()
-	// Seed a comment to reply to.
 	cj := HunkyardJSON{
 		Files: map[string]session.HunkyardJSONFile{
 			"a.go": {Comments: []Comment{{ID: "c1", Body: "orig"}}},

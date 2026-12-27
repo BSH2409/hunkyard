@@ -10,9 +10,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
 
-// WithNextStep adds the next command and what to do before running it to the
-// result of a feedback command, and returns any other result unchanged. The
-// agent follows the review from one result to the next, so a compaction
+// The agent follows the review from one result to the next, so a compaction
 // between two steps loses nothing.
 func WithNextStep(content []byte, reviewID string) []byte {
 	var fields map[string]json.RawMessage
@@ -72,8 +70,6 @@ const (
 	checklistInstruction = `review_checklist says which screens the reviewer marked reviewed. One with reviewed false was not checked: tell the user, and never count it as approved. Every item starts open again next round, so list only what this round changed: %s`
 )
 
-// OpenReviewNote tells the agent that opened a review how to put a choice or,
-// in a live review, a list of screens to the reviewer while it is open.
 func OpenReviewNote(reviewID string, live bool) string {
 	note := fmt.Sprintf("Review %s is open. To let the reviewer choose between options, ask on the page: %s", reviewID, withOwner("hunkyard ask --session "+reviewID+" --option 'A' --option 'B' 'Question?'"))
 	if live {
@@ -138,7 +134,6 @@ func acknowledgedStep(reviewID, disposition string, pending int) (command, instr
 	return "", ""
 }
 
-// authorName is the name the launching agent's replies appear under.
 func authorName() string {
 	switch CurrentIdentity().Kind {
 	case "claude":

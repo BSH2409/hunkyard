@@ -13,8 +13,7 @@ const (
 	shownCheckSamples   = 3
 )
 
-// checkRefusal is why no check can be written for the selected rule. A
-// pack's rule can have one: the check is the user's, not the pack's.
+// A pack's rule can have a check: the check is the user's, not the pack's.
 func checkRefusal(m Model) string {
 	rule, missing := m.actionRule()
 	switch {
@@ -28,16 +27,12 @@ func checkRefusal(m Model) string {
 	return m.adviserProblem
 }
 
-// startCheck is W: have the model CLI write a check for rule, which waits
-// for y like any proposal.
 func (m Model) startCheck(rule preferences.InventoryRule) (Model, *Effect) {
 	m.resolve = resolveRun{phase: resolveRunning, isCheck: true, members: []resolveMember{{id: rule.ID, text: rule.Directive}}}
 	m.showMenu, m.menuCursor, m.message = false, 0, ""
 	return m, &Effect{Kind: effectProposeCheck, RuleID: rule.ID}
 }
 
-// checkLines is a proposed check: what it tests, an example of each kind,
-// and what it would have flagged in the history.
 func checkLines(check *preferences.CheckProposal, width int) []termui.Line {
 	if check == nil {
 		return nil

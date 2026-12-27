@@ -52,5 +52,6 @@ class CodexPluginZipTest(unittest.TestCase):
                     "skills/hunkyard/references/rule-writing.md",
                     "skills/hunkyard/references/rules.md",
                 })
+                self.assertNotIn("--author Claude", archive.read("skills/hunkyard/references/review-workflow.md").decode())
                 body = archive.read("skills/hunkyard/SKILL.md").decode()
                 self.assertIn("command -v hunkyard", body.split("\n\n", 2)[2].split("\n\n", 1)[0])

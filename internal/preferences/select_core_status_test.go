@@ -2,8 +2,6 @@ package preferences
 
 import "testing"
 
-// A pack core rule that was superseded or quarantined is not injected at
-// session start next to its replacement.
 func TestSelectCoreSkipsRulesThatAreNotLive(t *testing.T) {
 	global := map[string]any{"kind": "global", "repo_key": nil}
 	coreRule := func(id, directive, status string) rule {

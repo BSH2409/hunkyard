@@ -1,4 +1,3 @@
-// Package localonly enforces the local-only runtime boundary.
 package localonly
 
 import (
@@ -16,20 +15,15 @@ import (
 
 var installed atomic.Bool
 
-// Enabled reports whether the executable installed the local runtime boundary.
 func Enabled() bool { return installed.Load() }
 
-// ContentSecurityPolicy prevents reviewed content and embedded assets from loading remote resources.
 const ContentSecurityPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*; frame-src 'self' http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'self'; form-action 'self'"
 
-// PreviewContentSecurityPolicy allows the local preview to load the local agent bundle.
 var PreviewContentSecurityPolicy = strings.Replace(ContentSecurityPolicy, "script-src 'self'", "script-src 'self' http://127.0.0.1:* http://localhost:*", 1)
 
-// PagePolicy is the policy for a page under review (live proxy or HTML
-// preview). By default there is none, so the page loads its own fonts,
-// scripts and images as it does when opened directly; Hunkyard itself still
-// connects to nothing outside this machine. HUNKYARD_BLOCK_EXTERNAL=1 keeps the
-// page to local resources.
+// By default there is none, so the page loads its own fonts, scripts and images
+// as it does when opened directly; Hunkyard itself still connects to nothing
+// outside this machine.
 func PagePolicy() string {
 	if os.Getenv("HUNKYARD_BLOCK_EXTERNAL") == "1" {
 		return PreviewContentSecurityPolicy
@@ -37,9 +31,8 @@ func PagePolicy() string {
 	return ""
 }
 
-// ReviewPolicy is the review page's policy for a request to host. The page
-// frames the live proxy on the host it was opened by, which may be a LAN or
-// container address when the review listens on every interface.
+// The page frames the live proxy on the host it was opened by, which may be a
+// LAN or container address when the review listens on every interface.
 func ReviewPolicy(host string) string {
 	if host == "" || host == "localhost" || host == "127.0.0.1" {
 		return ContentSecurityPolicy
@@ -58,7 +51,6 @@ func loopback(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// CheckURL rejects non-loopback destinations without performing DNS resolution.
 func CheckURL(address string) error {
 	u, err := url.Parse(address)
 	if err != nil || u.User != nil || (u.Scheme != "http" && u.Scheme != "https" && u.Scheme != "ws" && u.Scheme != "wss") || !loopback(u.Hostname()) {
@@ -67,7 +59,6 @@ func CheckURL(address string) error {
 	return nil
 }
 
-// NewTransport bypasses proxies and rejects non-loopback connections before DNS or dialing.
 func NewTransport() *http.Transport {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
@@ -85,7 +76,6 @@ func NewTransport() *http.Transport {
 	return transport
 }
 
-// Install applies the process HTTP boundary and prevents Git from fetching missing objects.
 func Install() {
 	installed.Store(true)
 	http.DefaultTransport = NewTransport()
@@ -120,8 +110,6 @@ func appendGitConfig(key, value string) {
 	_ = os.Setenv("GIT_CONFIG_COUNT", strconv.Itoa(count+1))
 }
 
-// ValidateArgs rejects outbound operations before dispatch can spawn a forge CLI.
-//
 //nolint:gocyclo // The command allowlist and listener guards are explicit at the CLI boundary.
 func ValidateArgs(args []string) error {
 	if len(args) == 0 {

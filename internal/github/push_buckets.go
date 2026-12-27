@@ -11,8 +11,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/session"
 )
 
-// bucketReason describes why a comment was diverted from the postable bucket.
-// Empty bucketReason means the comment is postable.
 type bucketReason string
 
 const (
@@ -21,10 +19,6 @@ const (
 	bucketReasonStale     bucketReason = "stale head"
 )
 
-// scopedComment pairs a session.Comment with its file path and (when bucketed off the
-// happy path) the reason it was set aside. Detail carries human-readable
-// context — for stale comments this includes the SHA the comment was authored
-// against, so the export file is self-explanatory.
 type scopedComment struct {
 	Path    string
 	Comment Comment
@@ -32,47 +26,16 @@ type scopedComment struct {
 	Detail  string
 }
 
-// pushBuckets is the result of partitioning unresolved comments into the
-// outcomes a `hunkyard push` can produce: comments that go to GitHub (Postable),
-// comments that stay local because they're full-stack scope (FullStack),
-// comments that stay local because their PR-side anchor is missing or stale
-// (Unmapped), and review-level comments which the GitHub inline-comment API
-// has no representation for (ReviewLevel).
 type pushBuckets struct {
 	Postable    []scopedComment
 	FullStack   []scopedComment
 	Unmapped    []scopedComment
-	ReviewLevel []scopedComment // review-level (general) comments — not pushable to PR review API
+	ReviewLevel []scopedComment
 }
 
-// bucketCommentsForPush partitions cj's unresolved file comments by their
-// push eligibility.
-//
-// inRangeMode is true when the active focus is a Range (cj.ActiveDiffScope
-// non-empty). currentHeadSHA is the PR's current head SHA when known; pass
-// "" to skip the stale-head check (e.g. when gh is unreachable in dry-run).
-//
-// Rules, evaluated per comment in order:
-//
-//  1. Resolved comments are excluded entirely.
-//  2. DiffScope == "full_stack"  -> FullStack
-//  3. inRangeMode && HeadSHA == ""                       -> Unmapped (no anchor)
-//  4. inRangeMode && currentHeadSHA != "" &&
-//     HeadSHA != currentHeadSHA                          -> Unmapped (stale)
-//  5. !inRangeMode && DiffScope != ""                    -> FullStack
-//     (working-tree push only includes legacy comments;
-//     a full_stack DiffScope is impossible here because
-//     rule 2 caught it, leaving only "layer" — but layer
-//     authored in range mode shouldn't be posted from
-//     working-tree mode either, so it falls to FullStack)
-//  6. Otherwise                                          -> Postable
-//
-// Output is sorted by Path then EndLine for deterministic display.
-//
-// cj.ReviewComments are surfaced in the ReviewLevel bucket (path == ""), so
-// dry-run output explicitly lists them as "not pushable" rather than silently
-// dropping them. The GitHub inline-comment API has no representation for
-// review-level comments — they're displayed locally only.
+// cj.ReviewComments are surfaced in the ReviewLevel bucket, so dry-run output
+// explicitly lists them as "not pushable" rather than silently dropping them:
+// the GitHub inline-comment API has no representation for them.
 func bucketCommentsForPush(cj HunkyardJSON, currentHeadSHA string, inRangeMode bool) pushBuckets {
 	var buckets pushBuckets
 
@@ -89,7 +52,7 @@ func bucketCommentsForPush(cj HunkyardJSON, currentHeadSHA string, inRangeMode b
 				continue
 			}
 			if c.GitHubID != 0 {
-				continue // already on GitHub; skip (matches hunkyardJSONToGHComments)
+				continue
 			}
 			if c.DOMAnchor != nil {
 				continue // live pins are local-only; never post to GitHub
@@ -119,9 +82,6 @@ func bucketCommentsForPush(cj HunkyardJSON, currentHeadSHA string, inRangeMode b
 	return buckets
 }
 
-// classifyComment fills sc.Reason and sc.Detail based on the bucketing rules.
-// Split out from bucketCommentsForPush to keep that function's loop body small
-// and the cyclomatic complexity bounded.
 func classifyComment(sc *scopedComment, currentHeadSHA string, inRangeMode bool) {
 	c := sc.Comment
 	if c.DiffScope == string(session.DiffScopeFullStack) {
@@ -129,16 +89,14 @@ func classifyComment(sc *scopedComment, currentHeadSHA string, inRangeMode bool)
 		return
 	}
 	if !inRangeMode {
-		// Working-tree push: only legacy (no DiffScope) comments are postable.
 		// Layer-scope comments from a previous range session are bucketed as
-		// full-stack (they're for a different focus, can't be posted here).
+		// full-stack: they're for a different focus and can't be posted here.
 		if c.DiffScope != "" {
 			sc.Reason = bucketReasonFullStack
 			sc.Detail = "layer-scope comment in working-tree push"
 		}
 		return
 	}
-	// Range mode.
 	if c.HeadSHA == "" {
 		sc.Reason = bucketReasonNoAnchor
 		return
@@ -150,8 +108,6 @@ func classifyComment(sc *scopedComment, currentHeadSHA string, inRangeMode bool)
 	}
 }
 
-// renderOrphanMarkdown formats the Full-stack-only and Stale buckets as a
-// human-readable markdown document. Empty sections are omitted.
 func renderOrphanMarkdown(prNum int, b pushBuckets) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "# Comments not pushed to PR #%d\n\n", prNum)
@@ -178,8 +134,6 @@ func renderOrphanMarkdown(prNum int, b pushBuckets) string {
 	return sb.String()
 }
 
-// writeOrphanComment renders a single comment block in the export markdown.
-// Format: "### path:start-end" + optional reason detail + body.
 func writeOrphanComment(sb *strings.Builder, sc scopedComment) {
 	fmt.Fprintf(sb, "### %s\n\n", commentLocator(sc))
 	if sc.Detail != "" {
@@ -188,9 +142,6 @@ func writeOrphanComment(sb *strings.Builder, sc scopedComment) {
 	fmt.Fprintf(sb, "%s\n\n", strings.TrimRight(sc.Comment.Body, "\n"))
 }
 
-// commentLocator formats "path:line" or "path:start-end" for display.
-// Comments without a path (review-level — not currently bucketed but
-// future-proofed) render as "(review)".
 func commentLocator(sc scopedComment) string {
 	if sc.Path == "" {
 		return "(review)"
@@ -201,11 +152,6 @@ func commentLocator(sc scopedComment) string {
 	return fmt.Sprintf("%s:%d-%d", sc.Path, sc.Comment.StartLine, sc.Comment.EndLine)
 }
 
-// writeOrphanExport writes the markdown for the FullStack + Unmapped buckets
-// to a timestamped file under exportDir. Returns the path it wrote to.
-//
-// Filename: <prNum>-<UTC ISO8601>.md, e.g. 295-20260428T143015Z.md.
-// exportDir is created with 0o755 if missing.
 func writeOrphanExport(prNum int, b pushBuckets, exportDir string) (string, error) {
 	if err := os.MkdirAll(exportDir, 0o755); err != nil {
 		return "", fmt.Errorf("creating export dir: %w", err)
@@ -219,11 +165,6 @@ func writeOrphanExport(prNum int, b pushBuckets, exportDir string) (string, erro
 	return path, nil
 }
 
-// summarizeBuckets returns a one-line, human-readable summary suitable for
-// the dry-run header. e.g.
-// "Push plan for PR #295: 12 postable, 2 full-stack, 1 stale, 3 review-level."
-// The review-level segment is omitted when there are none, to avoid noise on
-// the common path where a review only contains inline comments.
 func summarizeBuckets(prNum int, b pushBuckets) string {
 	base := fmt.Sprintf("Push plan for PR #%d: %d postable, %d full-stack, %d stale",
 		prNum, len(b.Postable), len(b.FullStack), len(b.Unmapped))
@@ -233,9 +174,6 @@ func summarizeBuckets(prNum int, b pushBuckets) string {
 	return base + "."
 }
 
-// detailedDryRun returns a multi-line dump grouped by bucket, listing each
-// comment as "path:line: <first 60 chars of body>". Empty buckets produce no
-// section so a clean push has no noise.
 func detailedDryRun(b pushBuckets) string {
 	var sb strings.Builder
 	if len(b.Postable) > 0 {
@@ -269,8 +207,6 @@ func detailedDryRun(b pushBuckets) string {
 	return sb.String()
 }
 
-// writeDryRunLine appends one comment line to the dry-run output. Body is
-// truncated to 60 runes and newlines are squashed so the line stays compact.
 func writeDryRunLine(sb *strings.Builder, sc scopedComment) {
 	// Dry-run preview shows the strip view (attachment refs gone, placeholder
 	// note appended). The live push may upload-and-swap instead — we don't
@@ -280,14 +216,8 @@ func writeDryRunLine(sb *strings.Builder, sc scopedComment) {
 	fmt.Fprintf(sb, "  %s: %s\n", commentLocator(sc), truncateStr(body, 60))
 }
 
-// bucketsToGHComments converts the postable bucket into the slice shape
-// createGHReview expects. Mirrors hunkyardJSONToGHComments (github.go) but only
-// acts on already-filtered postable comments — the resolved/GitHubID checks
-// are redundant here (bucketCommentsForPush enforces them) but cheap and
-// defensive.
-//
-// rewrite is applied to each comment body before it ships. Production push
-// passes stripBodyRewriter; tests may pass nil for strip behavior.
+// The resolved/GitHubID checks are redundant here (bucketCommentsForPush
+// enforces them) but cheap and defensive.
 func bucketsToGHComments(postable []scopedComment, rewrite bodyRewriter) []map[string]any {
 	if len(postable) == 0 {
 		return nil
@@ -316,8 +246,6 @@ func bucketsToGHComments(postable []scopedComment, rewrite bodyRewriter) []map[s
 	return out
 }
 
-// exportsDir returns the path to ~/.hunkyard/exports/ — the directory used for
-// orphan markdown dumps. Mirrors the pattern of reviewsDir / sessionsDir.
 func exportsDir() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {

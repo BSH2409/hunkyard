@@ -23,7 +23,6 @@ const (
 
 const activityRetention = 30 * 24 * time.Hour
 
-// ActivityEvent is one line of the store's activity log, read by the Yard.
 type ActivityEvent struct {
 	At         string `json:"at"`
 	Kind       string `json:"kind"`
@@ -110,9 +109,8 @@ func (s *Store) pruneActivity() error {
 	})
 }
 
-// proposalActivity turns applied maintenance actions into activity events. A
-// confirmation backed by a correction means the user had to repeat a rule the
-// agent already had, so it counts as a violation.
+// A confirmation backed by a correction means the user had to repeat a rule
+// the agent already had, so it counts as a violation.
 func proposalActivity(actions []any, observations []map[string]any) []ActivityEvent {
 	corrections := map[string]bool{}
 	for _, o := range observations {
