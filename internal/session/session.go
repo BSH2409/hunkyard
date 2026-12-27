@@ -2149,7 +2149,12 @@ func (s *Session) ClearAllComments() {
 	}
 }
 
-func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // inherent complexity: rollback, recompute diffs, preserve comments
+func (s *Session) ChangeBaseBranch(branch string) error {
+	return s.loadAgainstBase(branch, "")
+}
+
+// An empty baseRef means the merge base of branch and HEAD.
+func (s *Session) loadAgainstBase(branch, baseRef string) error { //nolint:gocyclo // inherent complexity: rollback, recompute diffs, preserve comments
 	s.mu.RLock()
 	mode := s.Mode
 	v := s.VCS
@@ -2162,11 +2167,16 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 	}
 	loaded := s.beginTreeLoad(v)
 
-	mb, err := v.MergeBase(branch)
-	if err != nil {
-		mb, err = v.MergeBase("origin/" + branch)
+	pinned := baseRef != ""
+	mb := baseRef
+	var err error
+	if !pinned {
+		mb, err = v.MergeBase(branch)
 		if err != nil {
-			return fmt.Errorf("cannot compute merge-base with %s: %w", branch, err)
+			mb, err = v.MergeBase("origin/" + branch)
+			if err != nil {
+				return fmt.Errorf("cannot compute merge-base with %s: %w", branch, err)
+			}
 		}
 	}
 
@@ -2186,7 +2196,7 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 	s.mu.Unlock()
 
 	var changes []vcs.FileChange
-	if currentBranch != branch {
+	if pinned || currentBranch != branch {
 		changes, err = v.ChangedFilesFromBaseInDir(mb, repoRoot)
 	} else {
 		changes, err = v.WorkingTreeChangesAgainstHEAD(repoRoot)

@@ -141,3 +141,48 @@ func TestRefreshFilesRecomputesCodeDiff(t *testing.T) {
 		t.Fatalf("code diff was not refreshed: %+v", diff)
 	}
 }
+
+func TestRefreshKeepsStartingCommitOnDefaultBranch(t *testing.T) {
+	dir := initTestRepo(t)
+	setHome(t, t.TempDir())
+	writeFile(t, filepath.Join(dir, "a.go"), "package a\n")
+	gitT(t, dir, "add", ".")
+	gitT(t, dir, "commit", "-m", "base")
+	t.Chdir(dir)
+	resetDefaultBranch := func() {
+		vcs.SetDefaultBranchOverride("")
+		vcs.ResetDefaultBranchOnceForTest()
+	}
+	resetDefaultBranch()
+	t.Cleanup(resetDefaultBranch)
+	start := gitT(t, dir, "rev-parse", "HEAD")
+	writeFile(t, filepath.Join(dir, "a.go"), "package a\n\nfunc A() {}\n")
+	sess, err := NewGitSession(&vcs.GitVCS{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess.ReviewDir = filepath.Join(t.TempDir(), "review")
+	t.Cleanup(sess.QuiesceForTest)
+	if _, ok := sess.AddComment("a.go", 3, 3, "", "why?", "", ""); !ok {
+		t.Fatal("comment rejected")
+	}
+	gitT(t, dir, "commit", "-am", "agent commit")
+
+	if err := sess.RefreshWorkingTree(); err != nil {
+		t.Fatal(err)
+	}
+	if got := workingTreeSummary(sess); got != "modified a.go +2 -0\n" || sess.BaseRef != start {
+		t.Fatalf("Refresh lists %q against %s, want a.go modified against the starting commit %s", got, sess.BaseRef, start)
+	}
+	sess.RefreshFileList()
+	if got := workingTreeSummary(sess); got != "modified a.go +2 -0\n" {
+		t.Fatalf("the next round lists %q, want a.go modified", got)
+	}
+
+	if err := sess.ChangeBaseBranch(sess.BaseBranchName); err != nil {
+		t.Fatal(err)
+	}
+	if head := gitT(t, dir, "rev-parse", "HEAD"); sess.BaseRef != head {
+		t.Fatalf("picking the base again compares against %s, want its merge base with HEAD %s", sess.BaseRef, head)
+	}
+}
