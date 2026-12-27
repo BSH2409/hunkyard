@@ -14,8 +14,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// A review started at the repository root is found from a subdirectory, the
-// way `hunkyard comment` finds it.
 func TestAnnotateFindsTheReviewFromASubdirectory(t *testing.T) {
 	testutil.SetHome(t, t.TempDir())
 	repo, err := filepath.EvalSymlinks(testutil.InitTestRepo(t))

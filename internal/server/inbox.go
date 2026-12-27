@@ -8,8 +8,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/session"
 )
 
-// handleInbox handles GET /api/inbox: every review on this machine. It needs
-// no review session, so a paused review's tab can still reach it.
+// It needs no review session, so a paused review's tab can still reach it.
 func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -26,8 +25,6 @@ func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, entries)
 }
 
-// handleInboxState handles GET /api/inbox/state: this daemon's round, open
-// comments and whether the agent is working.
 func (s *Server) handleInboxState(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -36,8 +33,6 @@ func (s *Server) handleInboxState(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.session.Load().InboxState())
 }
 
-// handleInboxResume handles POST /api/inbox/resume {"key"}: restart a paused
-// review from the inbox page, the same way `hunkyard --session KEY` does.
 func (s *Server) handleInboxResume(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)

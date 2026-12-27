@@ -20,10 +20,7 @@
     return null;
   }
 
-  // Pure-read pin resolution. Reads getBoundingClientRect on resolved elements,
-  // posts pin-resolution-result messages via ctx.post, optionally calls
-  // ctx.onResolved(pin_id, element, status). Never writes to el.style — that's
-  // the caller's batched write phase.
+  // Never writes to el.style — that's the caller's batched write phase.
   function resolveAllAndEmit(ctx) {
     const utils = getUtils(ctx);
     if (!utils || !utils.resolvePin) return;

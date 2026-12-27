@@ -9,9 +9,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// Regression test: after a renamed file is edited between review
-// rounds, staged and unstaged views must not fall back to the combined "all"
-// diff and mix the two rounds together.
 func TestGetFileDiffSnapshotScoped_RenamedFileAfterRoundCompleteKeepsScopesSeparate(t *testing.T) {
 	dir := initTestRepo(t)
 	setHome(t, t.TempDir())
@@ -37,7 +34,6 @@ func stableEight() {}
 	gitT(t, dir, "commit", "-m", "add source file")
 	gitT(t, dir, "checkout", "-b", "feature")
 
-	// Round 1 renames the file and stages an edit at the original location.
 	gitT(t, dir, "mv", "old.go", "new.go")
 	newPath := filepath.Join(dir, "new.go")
 	roundOneContent := strings.Replace(baseContent, "base version", "round one", 1)
@@ -65,8 +61,6 @@ func stableEight() {}
 		t.Fatalf("round 1 must begin with one renamed file, got %+v", sess.Files)
 	}
 
-	// Round 2 moves the edited block below the stable code and changes it again,
-	// but leaves that second edit unstaged. The index is still the Round 1 state.
 	roundTwoContent := `package sample
 
 func stableOne() {}

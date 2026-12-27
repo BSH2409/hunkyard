@@ -1,12 +1,8 @@
-// Risk ordering for the file list: an explainable score per changed file
-// (sensitive path, size of the change, no test changed, uncovered lines,
-// rule findings). Pure; app.js sorts with compare().
 (function () {
   'use strict';
 
   var defaultPatterns = ['**/auth/**', '**/*secret*', '**/*password*', '**/*token*', '**/migrations/**', '**/*payment*', '**/*permission*', '**/*.sql'];
 
-  // globToRegExp: ** spans directories (including none), * stays in one segment.
   function globToRegExp(glob) {
     var out = '';
     for (var i = 0; i < glob.length; i++) {
@@ -41,7 +37,6 @@
     return path.split('/').pop().replace(/(_test|_spec|\.spec|\.test)?\.[^.]+$/, '').replace(/^test_/, '');
   }
 
-  // A file counts as tested when a changed test shares its directory or stem.
   function hasChangedTest(path, changedPaths) {
     var dir = path.slice(0, path.lastIndexOf('/') + 1);
     var name = stem(path);
@@ -54,8 +49,6 @@
     return count + ' ' + noun + (count === 1 ? '' : 's');
   }
 
-  // score(file, ctx) → { value, reasons }. ctx: { patterns, changedPaths,
-  // coverage: {uncovered}, ruleFindings }.
   function score(file, ctx) {
     var value = 0;
     var reasons = [];
@@ -72,7 +65,6 @@
     return { value: value, reasons: reasons };
   }
 
-  // compare sorts by score (highest first), then by path.
   function compare(scores, pathCompare) {
     return function (a, b) {
       var sa = (scores.get(a.path) || { value: 0 }).value;

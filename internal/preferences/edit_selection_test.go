@@ -22,7 +22,6 @@ func placedFile(placed map[string]packPlacement, file packFile, rules ...rule) {
 	}
 }
 
-// authorOrder ranks pack rules with no graded evidence.
 func authorOrder(placed map[string]packPlacement) func(rule) float64 {
 	return func(r rule) float64 {
 		id := textField(r["id"])

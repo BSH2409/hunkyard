@@ -203,7 +203,6 @@ func TestPackUpdateAndKitEvents(t *testing.T) {
 	if want := []string{"install", "kit_install"}; !slices.Equal(actions, want) {
 		t.Fatalf("actions %v, want %v", actions, want)
 	}
-	// Change a rule so the update touches the pack.
 	path := filepath.Join(repo, "packs", "tidy", "reference", "go.md")
 	data, _ := os.ReadFile(path)
 	if err := os.WriteFile(path, []byte(strings.Replace(string(data), "Place a constructor after its type.", "Put a constructor right after its type.", 1)), 0o644); err != nil {

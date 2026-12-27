@@ -5,19 +5,11 @@ import (
 	"sync"
 )
 
-// remoteFileCacheCap caps the number of (sha, path) -> []byte entries held in
-// Session.remoteFileCache. 256 is comfortably above the typical PR file count
-// (median ~5, P99 well under 100) so cache hits dominate, while keeping
-// worst-case memory bounded for long-lived daemons that switch between many
-// large PRs.
+// 256 is comfortably above the typical PR file count so cache hits dominate,
+// while keeping worst-case memory bounded for long-lived daemons that switch
+// between many large PRs.
 const remoteFileCacheCap = 256
 
-// bytesLRU is a simple, mutex-protected LRU cache mapping string keys to
-// []byte values. Used for Session.remoteFileCache to bound memory growth in
-// long-lived daemons.
-//
-// Implementation: container/list doubly-linked list for O(1) move-to-front,
-// plus a map for O(1) lookup. Eviction removes the back of the list.
 type bytesLRU struct {
 	mu    sync.Mutex
 	cap   int
@@ -30,9 +22,6 @@ type lruItem struct {
 	val []byte
 }
 
-// newBytesLRU constructs a bytesLRU with the given capacity. Capacity must
-// be > 0; values <= 0 are clamped to 1 to avoid divide-by-zero-style issues
-// in the eviction loop.
 func newBytesLRU(cap int) *bytesLRU {
 	if cap <= 0 {
 		cap = 1
@@ -44,8 +33,6 @@ func newBytesLRU(cap int) *bytesLRU {
 	}
 }
 
-// Get returns the value for key and reports whether it was present. Touching
-// an entry promotes it to most-recently-used.
 func (c *bytesLRU) Get(key string) ([]byte, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -57,8 +44,6 @@ func (c *bytesLRU) Get(key string) ([]byte, bool) {
 	return e.Value.(*lruItem).val, true
 }
 
-// Put inserts or updates key -> val, promoting the entry to most-recently-used
-// and evicting the least-recently-used entry when the cache is over capacity.
 func (c *bytesLRU) Put(key string, val []byte) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -79,7 +64,6 @@ func (c *bytesLRU) Put(key string, val []byte) {
 	}
 }
 
-// Len returns the current entry count. Mainly useful for tests.
 func (c *bytesLRU) Len() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()

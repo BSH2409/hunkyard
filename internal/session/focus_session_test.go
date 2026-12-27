@@ -30,7 +30,6 @@ func TestPersistActiveDiffScope_RoundTrips(t *testing.T) {
 		t.Errorf("after persist(layer), got %q", cj.ActiveDiffScope)
 	}
 
-	// Empty scope must clear, not be skipped.
 	if err := s.persistActiveDiffScope(""); err != nil {
 		t.Fatal(err)
 	}
@@ -62,25 +61,12 @@ func TestSetFocus_Range_RebuildsFiles(t *testing.T) {
 		t.Errorf("Focus.HeadSHA = %q, want %q", s.Focus.HeadSHA, head)
 	}
 
-	// On-disk ActiveDiffScope was persisted.
 	cj, _ := readHunkyardJSONFromDisk(filepath.Join(dir, ".hunkyard"))
 	if cj.ActiveDiffScope != "layer" {
 		t.Errorf("disk ActiveDiffScope = %q, want layer", cj.ActiveDiffScope)
 	}
 }
 
-// TestSetFocus_PostSetSession_PreservesComments is a regression test for B1
-// (review). Background: loadHunkyardJSON checks Session.sessionStarted and bails
-// out post-SetSession; SetFocus calls it at runtime to repopulate per-file
-// Comments after the file list is rebuilt. With the guard active, that
-// reload was silently a no-op so any focus change wiped on-disk comments
-// from the in-memory session — and the next scheduleWrite would persist
-// the empty slate back to disk.
-//
-// SetFocus must use the Locked variant of loadHunkyardJSON, which skips the
-// guard because the caller already holds s.mu. This test pins that
-// behavior: after SetSession marks the session started, switching focus
-// must keep comments visible on the new file list.
 func TestSetFocus_PostSetSession_PreservesComments(t *testing.T) {
 	dir := initTestRepo(t)
 	base := gitT(t, dir, "rev-parse", "HEAD")
@@ -94,13 +80,10 @@ func TestSetFocus_PostSetSession_PreservesComments(t *testing.T) {
 		Branch:    "main",
 	}
 
-	// First focus: range mode. SetFocus runs the constructor-time path
-	// (sessionStarted == 0), so this populates on-disk state cleanly.
 	if err := s.SetFocus(Focus{Kind: FocusRange, BaseSHA: base, HeadSHA: head, DiffScope: DiffScopeLayer}); err != nil {
 		t.Fatal(err)
 	}
 
-	// Seed a comment directly on disk so the next SetFocus has something to reload.
 	identity := filepath.Join(dir, ".hunkyard")
 	cj, err := readHunkyardJSONFromDisk(identity)
 	if err != nil {
@@ -116,12 +99,8 @@ func TestSetFocus_PostSetSession_PreservesComments(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Simulate Server.SetSession: flip the started flag. Any subsequent
-	// loadHunkyardJSON via the public entry point would no-op.
 	s.sessionStarted.Store(1)
 
-	// Toggle focus. The internal reload path must use loadHunkyardJSONLocked
-	// and pull the seeded comment back into s.Files.
 	if err := s.SetFocus(Focus{Kind: FocusRange, BaseSHA: base, HeadSHA: head, DiffScope: DiffScopeFullStack, DefaultSHA: base}); err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +124,6 @@ func TestSetFocus_PostSetSession_PreservesComments(t *testing.T) {
 	// test reader race on s.Files / RoundSnapshots.
 	quiesceSession(t, s)
 
-	// And on-disk state survived (no silent overwrite).
 	cj2, err := readHunkyardJSONFromDisk(identity)
 	if err != nil {
 		t.Fatal(err)
@@ -180,7 +158,6 @@ func TestSetFocus_WorkingTree_ClearsActiveDiffScope(t *testing.T) {
 		VCS:       &vcs.GitVCS{},
 		Branch:    "main", // working-tree rebuild needs a branch matching DefaultBranch()
 	}
-	// Start in range/layer.
 	if err := s.SetFocus(Focus{Kind: FocusRange, BaseSHA: base, HeadSHA: head, DiffScope: DiffScopeLayer}); err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +166,6 @@ func TestSetFocus_WorkingTree_ClearsActiveDiffScope(t *testing.T) {
 		t.Fatalf("setup: ActiveDiffScope=%q want layer", cj.ActiveDiffScope)
 	}
 
-	// Toggle to working tree.
 	if err := s.SetFocus(Focus{Kind: FocusWorkingTree}); err != nil {
 		t.Fatal(err)
 	}
@@ -199,9 +175,6 @@ func TestSetFocus_WorkingTree_ClearsActiveDiffScope(t *testing.T) {
 	}
 }
 
-// TestSetFocus_RangeToWorkingTree_StashesLastRangeFocus verifies that
-// transitioning OUT of a range focus stashes the prior range Focus on the
-// session so the UI can render a "Resume PR" affordance.
 func TestSetFocus_RangeToWorkingTree_StashesLastRangeFocus(t *testing.T) {
 	dir := initTestRepo(t)
 	base := gitT(t, dir, "rev-parse", "HEAD")
@@ -232,8 +205,6 @@ func TestSetFocus_RangeToWorkingTree_StashesLastRangeFocus(t *testing.T) {
 	}
 }
 
-// Range focus with many files must apply lazyFileThreshold and populate
-// sidebar +/- stats (same contract as working-tree rebuild).
 func TestSetFocus_Range_AppliesLazyThreshold(t *testing.T) {
 	dir := initTestRepo(t)
 	base := gitT(t, dir, "rev-parse", "HEAD")
@@ -281,7 +252,6 @@ func TestSetFocus_Range_AppliesLazyThreshold(t *testing.T) {
 	}
 }
 
-// Lazy range files must load HeadSHA content, not a dirty working tree.
 func TestGetFileSnapshot_RangeLazy_UsesHeadSHANotWorkingTree(t *testing.T) {
 	dir := initTestRepo(t)
 	base := gitT(t, dir, "rev-parse", "HEAD")
@@ -299,7 +269,6 @@ func TestGetFileSnapshot_RangeLazy_UsesHeadSHANotWorkingTree(t *testing.T) {
 	gitT(t, dir, "commit", "-m", "add docs")
 	head := gitT(t, dir, "rev-parse", "HEAD")
 
-	// Dirty the lazy file in the working tree — SHA-aware load must ignore this.
 	dirty := "# dirty working tree\nshould-not-appear\n"
 	if err := os.WriteFile(filepath.Join(dir, lazyPath), []byte(dirty), 0o644); err != nil {
 		t.Fatal(err)
@@ -339,21 +308,17 @@ func TestGetFileSnapshot_RangeLazy_UsesHeadSHANotWorkingTree(t *testing.T) {
 	}
 }
 
-// Lazy range files that are submodule gitlinks (mode 160000) must load as
-// empty content, not fail with "not found". Matches the eager-load behavior
-// fixed for PRs with fewer changed files.
 func TestGetFileSnapshot_RangeLazy_SubmoduleGitlink(t *testing.T) {
 	dir := initTestRepo(t)
 	base := gitT(t, dir, "rev-parse", "HEAD")
 
-	// Create threshold eager files, then a submodule gitlink as the first lazy file.
 	for i := 0; i < lazyFileThreshold; i++ {
 		name := fmt.Sprintf("doc%02d.md", i)
 		writeFile(t, filepath.Join(dir, name), fmt.Sprintf("# committed %d\n", i))
 	}
 	const lazyPath = "submodule"
 	const fakeSubmoduleCommit = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
-	writeFile(t, filepath.Join(dir, lazyPath), "") // working tree placeholder
+	writeFile(t, filepath.Join(dir, lazyPath), "")
 	gitT(t, dir, "add", ".")
 	gitT(t, dir, "update-index", "--add", "--cacheinfo", "160000,"+fakeSubmoduleCommit+","+lazyPath)
 	gitT(t, dir, "commit", "-m", "add docs and gitlink")
@@ -392,7 +357,6 @@ func TestGetFileSnapshot_RangeLazy_SubmoduleGitlink(t *testing.T) {
 	}
 }
 
-// Lazy range modified files must load between-SHA diffs, not working-tree diffs.
 func TestGetFileDiffSnapshot_RangeLazy_UsesBetweenSHADiff(t *testing.T) {
 	dir := initTestRepo(t)
 
@@ -417,7 +381,6 @@ func TestGetFileDiffSnapshot_RangeLazy_UsesBetweenSHADiff(t *testing.T) {
 	gitT(t, dir, "commit", "-m", "head docs")
 	head := gitT(t, dir, "rev-parse", "HEAD")
 
-	// Dirty WT content that would produce a different diff if read from disk.
 	if err := os.WriteFile(filepath.Join(dir, lazyPath), []byte("# dirty\nentirely different\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -473,7 +436,6 @@ func TestGetFileDiffSnapshot_RangeLazy_UsesBetweenSHADiff(t *testing.T) {
 	}
 }
 
-// Deleted lazy range files load without reading HeadSHA content.
 func TestGetFileSnapshot_RangeLazy_Deleted(t *testing.T) {
 	dir := initTestRepo(t)
 
@@ -581,10 +543,7 @@ func TestEnsureFileLoaded_WorkingTreeLazy(t *testing.T) {
 	}
 }
 
-// A lazy load and the debounced WriteFiles path both touch a FileEntry's
-// Content/FileHash/DiffHunks/Lazy fields, which is the live daemon state where
-// an /api/file request loads a file while a write timer is armed. Under -race
-// this fails unless both sides go through s.mu.
+// Under -race this fails unless both sides go through s.mu.
 func TestEnsureFileLoaded_ConcurrentWithWriteFiles(t *testing.T) {
 	dir := initTestRepo(t)
 
@@ -667,7 +626,6 @@ func TestEnsureLoadedAtRange_RemoteErrorAndNilContent(t *testing.T) {
 		t.Fatal("failed load must leave Lazy=true")
 	}
 
-	// nil body, no error → "not found"
 	var calls2 int32
 	stubFetchFn(t, nil, nil, &calls2)
 	fe2 := &FileEntry{Path: "y.md", Status: "added", Lazy: true}
@@ -688,7 +646,6 @@ func TestEnsureLoadedAtRange_ModifiedRequiresVCS(t *testing.T) {
 	gitT(t, dir, "commit", "-m", "head")
 	head := gitT(t, dir, "rev-parse", "HEAD")
 
-	// Session has VCS for content reads; pass nil v to hit the require-VCS branch.
 	s := &Session{
 		RepoRoot: dir,
 		VCS:      &vcs.GitVCS{},
@@ -768,11 +725,9 @@ func TestGetFileSnapshot_RangeLazy_RemoteErrorReturnsFalse(t *testing.T) {
 	if _, ok := s.GetFileSnapshot("x.md"); ok {
 		t.Fatal("expected GetFileSnapshot false when remote lazy load fails")
 	}
-	_ = atomic.LoadInt32(&calls) // ensure stub was wired
+	_ = atomic.LoadInt32(&calls)
 }
 
-// fakeNumstatFailVCS returns many changed files and fails DiffNumstatBetweenSHAs
-// so buildFilesForFocus exercises the numstat warning path.
 type fakeNumstatFailVCS struct {
 	vcs.VCS
 	changes []vcs.FileChange
@@ -821,10 +776,6 @@ func (f *fakeNumstatFailVCS) FileDiffUnified(_, _, _ string, _ bool) ([]vcs.Diff
 }
 
 func (f *fakeNumstatFailVCS) FileDiffUnifiedCtx(_ context.Context, _, _, _ string, _ bool) ([]vcs.DiffHunk, error) {
-	return nil, nil
-}
-
-func (f *fakeNumstatFailVCS) FileDiffUnifiedNewFile(_ string) ([]vcs.DiffHunk, error) {
 	return nil, nil
 }
 
@@ -883,13 +834,6 @@ func TestBuildFilesForWorkingTree_NumstatWarn(t *testing.T) {
 	}
 }
 
-// TestSetFocus_CanonicalizesBranchRefsToFullSHAs locks the going-forward fix for
-// stacked-PR comment visibility: range focus used to keep branch names in
-// BaseSHA/HeadSHA (from --range parent..feature or early stack payloads), so
-// focusKeyFor stamped comments as range:branch..branch. A later SetFocus with
-// resolved OIDs produced a different focus_key and hid those comments with no
-// hidden_unresolved signal. SetFocus must rewrite refs to full commit OIDs
-// before storing Focus so stamps stay stable across stack navigation.
 func TestSetFocus_CanonicalizesBranchRefsToFullSHAs(t *testing.T) {
 	dir := initTestRepo(t)
 	base := gitT(t, dir, "rev-parse", "HEAD")
@@ -930,7 +874,6 @@ func TestSetFocus_CanonicalizesBranchRefsToFullSHAs(t *testing.T) {
 		t.Fatalf("FocusKey = %q, want %q", c.FocusKey, wantKey)
 	}
 
-	// Simulate stack-popover re-entry with OID form of the same tips.
 	if err := s.SetFocus(Focus{
 		Kind:      FocusRange,
 		BaseSHA:   base,
@@ -960,8 +903,6 @@ func TestSetFocus_CanonicalizesBranchRefsToFullSHAs(t *testing.T) {
 	}
 }
 
-// TestSetFocus_ExpandsShortSHAsToFullOIDs ensures abbreviated SHAs also
-// canonicalize so focus keys never mix short and full forms.
 func TestSetFocus_ExpandsShortSHAsToFullOIDs(t *testing.T) {
 	dir := initTestRepo(t)
 	base := gitT(t, dir, "rev-parse", "HEAD")
@@ -1039,7 +980,6 @@ func TestCanonicalizeFocusSHAs_DefaultSHAAndErrors(t *testing.T) {
 
 func TestSetFocus_CanonicalizeErrorSurfaces(t *testing.T) {
 	dir := initTestRepo(t)
-	// HasObject says yes; ResolveCommitOID rejects Name "hg".
 	v := &canonicalizeFailVCS{}
 	s := &Session{RepoRoot: dir, OutputDir: dir, VCS: v}
 	t.Cleanup(func() { quiesceSession(t, s) })
@@ -1051,16 +991,11 @@ func TestSetFocus_CanonicalizeErrorSurfaces(t *testing.T) {
 	}
 }
 
-// canonicalizeFailVCS pretends objects exist so validateFocusSHAs passes, but
-// ResolveCommitOID rejects its Name ("hg").
 type canonicalizeFailVCS struct{ vcs.GitVCS }
 
 func (c *canonicalizeFailVCS) Name() string               { return "hg" }
 func (c *canonicalizeFailVCS) HasObject(_, _ string) bool { return true }
 
-// commentDuringBuild adds a reviewer comment the first time the focus
-// rebuild asks git for the changed files, as a browser tab would while the
-// rebuild runs.
 type commentDuringBuild struct {
 	*vcs.GitVCS
 	once func()
@@ -1107,8 +1042,6 @@ func TestSetFocus_KeepsACommentAddedDuringTheRebuild(t *testing.T) {
 	t.Fatal("added.txt missing after focus change")
 }
 
-// A comment accepted after the last flush and before the file list is swapped
-// lives only on the old entries; it must survive the swap.
 func TestSetFocus_KeepsACommentAddedJustBeforeTheSwap(t *testing.T) {
 	dir := initTestRepo(t)
 	base := gitT(t, dir, "rev-parse", "HEAD")

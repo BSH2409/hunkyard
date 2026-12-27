@@ -18,8 +18,6 @@ test.describe('Settings shortcuts — Live and Preview controller', () => {
     await expect(page.locator('#liveModeShortcut')).toHaveText('X');
     await page.locator('.settings-overlay').click({ position: { x: 10, y: 10 } });
 
-    // Default launch mode is Comment; switch to Browse so we can assert that
-    // the rebound shortcut (X) enters Comment and the old P key does not.
     await page.locator('#liveModeToggle button[data-mode="navigate"]').click();
     await expect(page.locator('#liveModeToggle button[data-mode="pin"]')).not.toHaveClass(/active/);
     await page.keyboard.press('p');
@@ -27,8 +25,6 @@ test.describe('Settings shortcuts — Live and Preview controller', () => {
     await page.keyboard.press('x');
     await expect(page.locator('#liveModeToggle button[data-mode="pin"]')).toHaveClass(/active/);
 
-    // The iframe relays safe key details to the chrome, which must resolve
-    // the configured binding rather than assuming the default P key.
     await page.locator('#liveModeToggle button[data-mode="navigate"]').click();
     const target = getIframe(page).locator('#primary-btn');
     await target.focus();

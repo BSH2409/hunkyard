@@ -13,44 +13,36 @@ import (
 )
 
 type Comment struct {
-	ParentID  string `json:"parent_id,omitempty"`
-	ID        string `json:"id"`
-	Revision  int    `json:"revision"`
-	Body      string `json:"body"`
-	Path      string `json:"path,omitempty"`
-	OldPath   string `json:"old_path,omitempty"`
-	Scope     string `json:"scope,omitempty"`
-	Side      string `json:"side,omitempty"`
-	StartLine int    `json:"start_line,omitempty"`
-	EndLine   int    `json:"end_line,omitempty"`
-	Quote     string `json:"quote,omitempty"`
-	Anchor    string `json:"anchor,omitempty"`
-	HeadSHA   string `json:"head_sha,omitempty"`
-	FocusKey  string `json:"focus_key,omitempty"`
-	ContentID string `json:"content_id,omitempty"`
-	ViewID    string `json:"view_id,omitempty"`
-	Outdated  bool   `json:"outdated,omitempty"`
-	Label     string `json:"label,omitempty"`
-	Blocking  bool   `json:"blocking,omitempty"`
-	// ClaimUnchanged marks a comment the agent replied to without changing
-	// the commented code; Hunkyard reopened it.
-	ClaimUnchanged bool `json:"claim_unchanged,omitempty"`
-	// Pin describes a comment pinned to an element of a live page or HTML
-	// preview; its Path is empty because the route is not a file.
+	ParentID       string `json:"parent_id,omitempty"`
+	ID             string `json:"id"`
+	Revision       int    `json:"revision"`
+	Body           string `json:"body"`
+	Path           string `json:"path,omitempty"`
+	OldPath        string `json:"old_path,omitempty"`
+	Scope          string `json:"scope,omitempty"`
+	Side           string `json:"side,omitempty"`
+	StartLine      int    `json:"start_line,omitempty"`
+	EndLine        int    `json:"end_line,omitempty"`
+	Quote          string `json:"quote,omitempty"`
+	Anchor         string `json:"anchor,omitempty"`
+	HeadSHA        string `json:"head_sha,omitempty"`
+	FocusKey       string `json:"focus_key,omitempty"`
+	ContentID      string `json:"content_id,omitempty"`
+	ViewID         string `json:"view_id,omitempty"`
+	Outdated       bool   `json:"outdated,omitempty"`
+	Label          string `json:"label,omitempty"`
+	Blocking       bool   `json:"blocking,omitempty"`
+	ClaimUnchanged bool   `json:"claim_unchanged,omitempty"`
+	// Path is empty because the route is not a file.
 	Pin              *PinContext      `json:"pin,omitempty"`
 	RelatedThreadIDs []string         `json:"related_thread_ids,omitempty"`
 	RecordedSteps    []RecordedStep   `json:"recorded_steps,omitempty"`
 	StepRecordings   [][]RecordedStep `json:"step_recordings,omitempty"`
-	// Source marks a machine-authored comment: "tool" for imported tool
-	// output, "rule" for a preference check. SourceRef names the tool or
-	// rule. Machine comments are never preference evidence.
-	Source    string `json:"source,omitempty"`
-	SourceRef string `json:"source_ref,omitempty"`
-	// Verdict is the reviewer's "confirmed" or "dismissed" on a rule finding.
-	Verdict string `json:"verdict,omitempty"`
+	Source           string           `json:"source,omitempty"`
+	SourceRef        string           `json:"source_ref,omitempty"`
+	Verdict          string           `json:"verdict,omitempty"`
 }
 
-// MachineAuthored reports whether a tool or a preference check wrote c.
 func (c Comment) MachineAuthored() bool { return c.Source != "" }
 
 type RecordedStep struct {
@@ -110,22 +102,16 @@ func ValidStepRecordings(recordings [][]RecordedStep) bool {
 	return true
 }
 
-// PinContext is what the agent needs to find a pinned element and see it.
 type PinContext struct {
-	Route             string `json:"route"`
-	RouteVariant      string `json:"route_variant,omitempty"`
-	Selector          string `json:"selector"`
-	Breadcrumb        string `json:"breadcrumb,omitempty"`
-	AccessibleName    string `json:"accessible_name,omitempty"`
-	Role              string `json:"role,omitempty"`
-	Landmark          string `json:"landmark,omitempty"`
-	ShadowTargetLabel string `json:"shadow_target_label,omitempty"`
-	// Status is "current" (the element looks as it did when pinned),
-	// "outdated" (it changed or is gone) or "unchecked" (its route has not
-	// been loaded since the last round).
-	Status string `json:"status"`
-	// Screenshot is the page with the element boxed; when capture failed it
-	// is nil and ScreenshotStatus/ScreenshotReason say why.
+	Route             string              `json:"route"`
+	RouteVariant      string              `json:"route_variant,omitempty"`
+	Selector          string              `json:"selector"`
+	Breadcrumb        string              `json:"breadcrumb,omitempty"`
+	AccessibleName    string              `json:"accessible_name,omitempty"`
+	Role              string              `json:"role,omitempty"`
+	Landmark          string              `json:"landmark,omitempty"`
+	ShadowTargetLabel string              `json:"shadow_target_label,omitempty"`
+	Status            string              `json:"status"`
 	Screenshot        *PinShot            `json:"screenshot,omitempty"`
 	ScreenshotStatus  string              `json:"screenshot_status,omitempty"`
 	ScreenshotReason  string              `json:"screenshot_reason,omitempty"`
@@ -180,7 +166,6 @@ type ViewportSize struct {
 	Height int `json:"height"`
 }
 
-// PinShot locates a pin screenshot; URL serves its raw PNG bytes.
 type PinShot struct {
 	URL         string  `json:"url"`
 	Width       int     `json:"width"`
@@ -189,7 +174,6 @@ type PinShot struct {
 	BandOffsetY int     `json:"band_offset_y"`
 }
 
-// Rect is the pinned element's box in screenshot pixels.
 type Rect struct {
 	X      int `json:"x"`
 	Y      int `json:"y"`
@@ -197,7 +181,6 @@ type Rect struct {
 	Height int `json:"height"`
 }
 
-// Viewport records the frame size and screenshot scroll offsets.
 type Viewport struct {
 	Width   int `json:"width"`
 	Height  int `json:"height"`
@@ -205,7 +188,6 @@ type Viewport struct {
 	ScrollY int `json:"scroll_y"`
 }
 
-// MarkerStyle is how the box around a pinned element is drawn.
 type MarkerStyle struct {
 	Color     string `json:"color"`
 	Stroke    int    `json:"stroke"`
@@ -229,8 +211,7 @@ type Batch struct {
 	Comments        []Comment  `json:"comments"`
 	SkillIDs        []string   `json:"skill_ids"`
 	PublishedSkills []SkillRef `json:"published_skills,omitempty"`
-	// Decisions are the reviewer's answers to `hunkyard ask` requests, plus
-	// requests still open. Omitted when empty so earlier batch identities
+	// Omitted when empty so earlier batch identities
 	// (a digest of the whole batch) stay valid.
 	Decisions       []DecisionRequest       `json:"decisions,omitempty"`
 	ReviewChecklist []ReviewChecklistResult `json:"review_checklist,omitempty"`
@@ -320,12 +301,9 @@ func validateBatch(batch Batch) error {
 // Only a human edit creates new learning evidence; automatic reanchoring does not.
 func revisionHash(comment Comment) string { return digest(comment.Body) }
 
-// SummaryCommentID is the review-level comment carrying the reviewer's
-// summary; every publication delivers it, since each summary is new.
+// Every publication delivers it, since each summary is new.
 const SummaryCommentID = "review-summary"
 
-// deliveryHash covers what the agent must act on: a change to any of it is
-// delivered again, while only a body change is a new learning revision.
 func deliveryHash(c Comment) string {
 	return digest(struct {
 		Body                               string
@@ -337,8 +315,6 @@ func deliveryHash(c Comment) string {
 	}{c.Body, c.Label, c.Verdict, c.Blocking, c.ClaimUnchanged, c.Outdated, c.RelatedThreadIDs, c.RecordedSteps, c.StepRecordings})
 }
 
-// stateChanged reports whether c differs from what the agent last received:
-// changed review state, or reopened after the previous publication left it out.
 // Journals written before Seen existed compare with the last delivered copy.
 func stateChanged(previous, c Comment, lastSeen map[string]string) bool {
 	if (previous.Pin == nil) != (c.Pin == nil) {
@@ -377,8 +353,6 @@ func pinEvidenceChanged(previous, current *PinContext) bool {
 	return false
 }
 
-// ValidLabel reports whether label is a review comment label: none, or one
-// of the conventional-comment kinds Hunkyard offers.
 func ValidLabel(label string) bool {
 	switch label {
 	case "", "nit", "issue", "suggestion", "praise", "question":

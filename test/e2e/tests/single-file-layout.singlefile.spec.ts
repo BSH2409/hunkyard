@@ -1,11 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { clearAllComments, loadPage } from './helpers';
 
-// The single-file fixture reviews one markdown file outside any git
-// repository, so it covers two things no other fixture reaches:
-//  - the single-file layout (filename in the header, no file tree, no file header)
-//  - hunkyard's VCS-absent files-mode path (no branch, no VCS backend)
-
 test.describe('Single File Mode — layout and no-VCS session', () => {
   test.beforeEach(async ({ request }) => {
     await clearAllComments(request);
@@ -54,7 +49,6 @@ test.describe('Single File Mode — layout and no-VCS session', () => {
       expect.objectContaining({ body: 'No-git persisted comment', start_line: 1, end_line: 1 }),
     ]);
 
-    // The comment comes back from the server on a fresh load.
     await page.reload();
     await expect(page.locator('.loading')).toBeHidden({ timeout: 10_000 });
     await expect(card).toHaveCount(1);

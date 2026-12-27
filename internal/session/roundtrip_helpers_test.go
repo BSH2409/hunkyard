@@ -32,19 +32,15 @@ func init() {
 	}
 }
 
-// roundtripEnv holds the per-scenario state.
 type roundtripEnv struct {
 	t              *testing.T
-	repoSlug       string // e.g. "hunkyard-md/hunkyard-roundtrip-sandbox"
-	branch         string // unique per scenario
+	repoSlug       string
+	branch         string
 	prNumber       int
-	workDir        string // temp clone dir
+	workDir        string
 	hunkyardBinary string
 }
 
-// newRoundtripEnv clones the sandbox into a temp dir, creates a unique
-// branch with a tiny diff against main, opens a PR, and registers cleanup
-// to close the PR + delete the branch. Skips when prerequisites are missing.
 func newRoundtripEnv(t *testing.T) *roundtripEnv {
 	t.Helper()
 	if _, err := exec.LookPath("gh"); err != nil {
@@ -103,8 +99,6 @@ func newRoundtripEnv(t *testing.T) *roundtripEnv {
 	return env
 }
 
-// runHunkyard runs the hunkyard binary inside the env workdir with the given args
-// and returns combined stdout+stderr. Fails the test on non-zero exit.
 func (e *roundtripEnv) runHunkyard(args ...string) string {
 	e.t.Helper()
 	cmd := exec.Command(e.hunkyardBinary, args...)
@@ -137,8 +131,6 @@ func (e *roundtripEnv) runHunkyardExpectExit(args ...string) (string, int) {
 	return out.String(), code
 }
 
-// reviewFile reads and unmarshals the review file hunkyard wrote for this branch
-// via `hunkyard status --json`.
 func (e *roundtripEnv) reviewFile() HunkyardJSON {
 	e.t.Helper()
 	out := e.runHunkyard("status", "--json")
@@ -167,8 +159,6 @@ func (e *roundtripEnv) reviewFile() HunkyardJSON {
 	return cj
 }
 
-// editReviewFile loads the review file, applies mutate, and saves it.
-// Use to simulate what the daemon API would do for body edits / resolved flips.
 func (e *roundtripEnv) editReviewFile(mutate func(cj *HunkyardJSON)) {
 	e.t.Helper()
 	out := e.runHunkyard("status", "--json")
@@ -204,7 +194,6 @@ func (e *roundtripEnv) editReviewFile(mutate func(cj *HunkyardJSON)) {
 	}
 }
 
-// localComment is a flat (file, comment) view of the review file.
 type localComment struct {
 	Path    string
 	Comment Comment
@@ -221,7 +210,6 @@ func (e *roundtripEnv) allLocalComments() []localComment {
 	return out
 }
 
-// remoteComment is a slim view of the GitHub review-comment API payload.
 type remoteComment struct {
 	ID        int64  `json:"id"`
 	InReplyTo int64  `json:"in_reply_to_id"`
@@ -279,7 +267,7 @@ func (e *roundtripEnv) postRemoteComment(path string, line int, body string) int
 	return resp.ID
 }
 
-// postRemoteReply posts a reply on GitHub. The gh call has flaked with an
+// The gh call has flaked with an
 // empty body ("unexpected end of JSON input"), so it is retried. A failed
 // call may still have created the reply, so before each retry it looks the
 // reply up first instead of posting a duplicate.
@@ -324,8 +312,6 @@ func (e *roundtripEnv) postRemoteReply(parentID int64, body string) int64 {
 	return 0
 }
 
-// findRemoteReply returns the id of the reply to parentID with this body,
-// or 0 when there is none or the lookup fails.
 func (e *roundtripEnv) findRemoteReply(parentID int64, body string) int64 {
 	cmd := exec.Command("gh", "api", "--paginate",
 		fmt.Sprintf("repos/%s/pulls/%d/comments", e.repoSlug, e.prNumber),
@@ -351,8 +337,6 @@ func (e *roundtripEnv) findRemoteReply(parentID int64, body string) int64 {
 	}
 	return 0
 }
-
-// --- low-level helpers ---
 
 func mustRun(t *testing.T, dir, name string, args ...string) {
 	t.Helper()
@@ -398,9 +382,6 @@ func mustParsePRNumber(t *testing.T, prURL string) int {
 	return n
 }
 
-// freshClone makes another clone of the same PR's branch in a new tempdir,
-// independent of the original env's workdir/review-file state. Use to
-// simulate "user B" picking up a PR.
 func (e *roundtripEnv) freshClone() *roundtripEnv {
 	e.t.Helper()
 	dir := e.t.TempDir()
@@ -418,10 +399,6 @@ func (e *roundtripEnv) freshClone() *roundtripEnv {
 	}
 }
 
-// gitPush runs `git push` with args in the env workdir, then waits until
-// GitHub reports the pushed commit as the PR head. Use this for every push
-// to the PR branch after the PR exists.
-//
 // GitHub processes a push to a PR branch asynchronously. Until it does, the
 // PR head and diff still point at the old commit, and a review that comments
 // on a line only the new commit has is rejected with HTTP 422
@@ -429,14 +406,13 @@ func (e *roundtripEnv) freshClone() *roundtripEnv {
 // head.sha is enough: once it matches, reviews on the new lines post. Do not
 // wait on "mergeable" as well; GitHub computes it lazily and it can stay
 // null for over a minute.
+
 func (e *roundtripEnv) gitPush(args ...string) {
 	e.t.Helper()
 	mustRun(e.t, e.workDir, "git", append([]string{"push"}, args...)...)
 	e.waitForPRHeadSHA(mustOutput(e.t, e.workDir, "git", "rev-parse", "HEAD"))
 }
 
-// waitForPRHeadSHA polls the PR's head.sha until it matches expected, or
-// fails the test after a timeout. See gitPush for why.
 func (e *roundtripEnv) waitForPRHeadSHA(expected string) {
 	e.t.Helper()
 	expected = strings.TrimSpace(expected)

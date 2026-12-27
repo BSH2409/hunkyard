@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// Compile-time interface compliance check.
 var _ VCS = &GitVCS{}
 
 func TestGitVCS_Name(t *testing.T) {
@@ -31,7 +30,6 @@ func TestDetectVCS_GitOverride(t *testing.T) {
 	}
 }
 
-// commitAt writes a file and creates a single commit at dir, returning the new HEAD SHA.
 func commitAt(t *testing.T, dir, path, content, msg string) string {
 	t.Helper()
 	writeFile(t, filepath.Join(dir, path), content)
@@ -131,7 +129,6 @@ func TestChangedFilesBetweenSHAs_UntrackedNotIncluded(t *testing.T) {
 	dir := initTestRepo(t)
 	base := gitT(t, dir, "rev-parse", "HEAD")
 	head := commitAt(t, dir, "a.txt", "hi", "add a")
-	// Add an untracked file in the working tree — should NOT appear in range.
 	writeFile(t, filepath.Join(dir, "untracked.txt"), "ignored")
 
 	got, err := ChangedFilesBetweenSHAs(base, head, dir)
@@ -216,13 +213,6 @@ func TestReadFileAtSHA_MissingPath(t *testing.T) {
 	}
 }
 
-// TestReadFileAtSHA_SubmoduleGitlink reproduces reading a submodule pointer
-// (gitlink, mode 160000) whose target commit isn't present in this repo's
-// object database — the normal state for a submodule pointer bump when the
-// submodule itself hasn't been fetched/initialized locally. `git show
-// <sha>:<path>` fails with "fatal: bad object <sha>:<path>" in this case,
-// distinct from both the "missing path" and "sha missing entirely" messages
-// already handled below.
 func TestReadFileAtSHA_SubmoduleGitlink(t *testing.T) {
 	dir := initTestRepo(t)
 	const fakeSubmoduleCommit = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
@@ -266,7 +256,6 @@ func TestHasObject_Bogus(t *testing.T) {
 
 func TestHasObject_NonCommit(t *testing.T) {
 	dir := initTestRepo(t)
-	// Tree SHA of HEAD — not a commit.
 	treeSHA := gitT(t, dir, "rev-parse", "HEAD^{tree}")
 	if HasObject(treeSHA, dir) {
 		t.Errorf("HasObject(tree %s) = true, want false (only commits)", treeSHA)

@@ -7,9 +7,6 @@ import (
 	"time"
 )
 
-// cliEdit does what `hunkyard comment` does: load review.json, change it and
-// save it, under the review lock, then moves its mtime forward so the change
-// is distinguishable from the daemon's own write.
 func cliEdit(t *testing.T, s *Session, edit func(cj *HunkyardJSON)) {
 	t.Helper()
 	identity := s.hunkyardJSONPath()
@@ -68,7 +65,6 @@ func TestDaemonWriteKeepsAnAgentReply(t *testing.T) {
 		f.Comments[0].Replies = append(f.Comments[0].Replies, Reply{ID: "r_agent", Body: "Fixed", Author: "agent"})
 		cj.Files["plan.md"] = f
 	})
-	// The reviewer acts before the watcher's next tick.
 	s.AddComment("plan.md", 3, 3, "", "second", "", "reviewer")
 	if err := s.SyncWriteFiles(); err != nil {
 		t.Fatal(err)
@@ -120,7 +116,6 @@ func TestDaemonWriteDoesNotRestoreAReplyDeletedInTheBrowser(t *testing.T) {
 	if !s.DeleteReply("plan.md", c.ID, r.ID) {
 		t.Fatal("reply not deleted")
 	}
-	// An unrelated external change makes the daemon compare against disk.
 	cliEdit(t, s, func(cj *HunkyardJSON) {
 		cj.ReviewComments = append(cj.ReviewComments, Comment{ID: "rc_agent", Body: "note", Author: "agent", Scope: "review"})
 	})
@@ -191,7 +186,7 @@ func TestWhatARoundRestoresStaysDeletedOutside(t *testing.T) {
 	withReply.Replies = []Reply{{ID: "rp_agent", Body: "a reply"}}
 	tests := []struct {
 		name            string
-		known           []Comment // stored when the daemon last loaded the review
+		known           []Comment
 		restored, after []Comment
 		neverLoaded     bool
 	}{

@@ -13,11 +13,9 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// isolateAgentPATH points PATH at an empty temp dir and returns it, so agent
-// detection does not find (and run `--version` on) whatever AI CLIs the
+// Agent detection must not find (and run `--version` on) whatever AI CLIs the
 // developer has installed. Those probes take seconds each and make results
-// machine-dependent. Tests that need a binary on PATH write a stub into the
-// returned dir.
+// machine-dependent.
 func isolateAgentPATH(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -25,8 +23,6 @@ func isolateAgentPATH(t *testing.T) string {
 	return dir
 }
 
-// writeStubBinary creates an executable named name in dir that prints out
-// when run. On Windows only its presence matters to exec.LookPath.
 func writeStubBinary(t *testing.T, dir, name, out string) {
 	t.Helper()
 	path := filepath.Join(dir, name)
@@ -60,7 +56,6 @@ func TestCheckInstalledIntegrations_StaleFile(t *testing.T) {
 	isolateAgentPATH(t)
 	dir := t.TempDir()
 
-	// Write a file at the claude-code skill destination with different content
 	ccDest := filepath.Join(dir, ".claude", "skills", "hunkyard")
 	if err := os.MkdirAll(ccDest, 0o755); err != nil {
 		t.Fatal(err)
@@ -90,8 +85,6 @@ func TestCheckInstalledIntegrations_UpToDate(t *testing.T) {
 	isolateAgentPATH(t)
 	dir := t.TempDir()
 
-	// Read the actual embedded content and write it to the destination
-	// so it matches the precomputed hash
 	embedded, err := integrationsFS.ReadFile("integrations/claude-code/skills/hunkyard/SKILL.md")
 	if err != nil {
 		t.Fatal(err)
@@ -126,7 +119,6 @@ func TestCheckInstalledIntegrations_HomeDirStale(t *testing.T) {
 	projectDir := t.TempDir()
 	homeDir := t.TempDir()
 
-	// Write stale file only in homeDir
 	ccDest := filepath.Join(homeDir, ".claude", "skills", "hunkyard")
 	if err := os.MkdirAll(ccDest, 0o755); err != nil {
 		t.Fatal(err)
@@ -149,7 +141,6 @@ func TestCheckInstalledIntegrations_MarketplaceStale(t *testing.T) {
 	projectDir := t.TempDir()
 	homeDir := t.TempDir()
 
-	// Write stale file at marketplace source path
 	mpPath := filepath.Join(homeDir, ".claude", "plugins", "marketplaces", "hunkyard",
 		"integrations", "claude-code", "skills", "hunkyard")
 	if err := os.MkdirAll(mpPath, 0o755); err != nil {
@@ -183,7 +174,6 @@ func TestCheckInstalledIntegrations_CacheStale(t *testing.T) {
 	projectDir := t.TempDir()
 	homeDir := t.TempDir()
 
-	// Write stale file at cache path with hash-named dir
 	cachePath := filepath.Join(homeDir, ".claude", "plugins", "cache", "hunkyard", "hunkyard",
 		"abc123def456", "skills", "hunkyard")
 	if err := os.MkdirAll(cachePath, 0o755); err != nil {
@@ -247,7 +237,6 @@ func TestCheckInstalledIntegrations_CacheSkipsOldVersions(t *testing.T) {
 	projectDir := t.TempDir()
 	homeDir := t.TempDir()
 
-	// Create two version dirs: 1.0.0 (stale) and 1.0.1 (current)
 	for _, ver := range []string{"1.0.0", "1.0.1"} {
 		cachePath := filepath.Join(homeDir, ".claude", "plugins", "cache", "hunkyard", "hunkyard",
 			ver, "skills", "hunkyard")
@@ -255,10 +244,8 @@ func TestCheckInstalledIntegrations_CacheSkipsOldVersions(t *testing.T) {
 			t.Fatal(err)
 		}
 		if ver == "1.0.0" {
-			// Stale content in old version
 			os.WriteFile(filepath.Join(cachePath, "SKILL.md"), []byte("old stale"), 0o644)
 		} else {
-			// Current content — use the real source file to get the correct hash
 			data, err := integrationsFS.ReadFile("integrations/claude-code/skills/hunkyard/SKILL.md")
 			if err != nil {
 				t.Fatal(err)
@@ -283,13 +270,11 @@ func TestDetectInstalledIntegrations(t *testing.T) {
 	os.MkdirAll(projectDir, 0o755)
 	os.MkdirAll(homeDir, 0o755)
 
-	// No integrations installed — should return empty
 	result := detectInstalledIntegrations(projectDir, homeDir)
 	if len(result) != 0 {
 		t.Errorf("expected 0 integrations, got %d", len(result))
 	}
 
-	// Install a current integration file
 	sourceFiles := integrationMap["claude-code"]
 	if len(sourceFiles) == 0 {
 		t.Fatal("no claude-code integration files defined")
@@ -316,7 +301,6 @@ func TestDetectInstalledIntegrations(t *testing.T) {
 		t.Errorf("expected claude-code with status current, got %+v", result)
 	}
 
-	// Write a stale file
 	os.WriteFile(dest, []byte("stale content"), 0o644)
 	result = detectInstalledIntegrations(projectDir, homeDir)
 	found = false
@@ -338,7 +322,6 @@ func TestDetectInstalledIntegrations_DedupsPerAgent(t *testing.T) {
 	os.MkdirAll(projectDir, 0o755)
 	os.MkdirAll(homeDir, 0o755)
 
-	// Install same integration in both project and home — should only appear once
 	sourceFiles := integrationMap["claude-code"]
 	if len(sourceFiles) == 0 {
 		t.Fatal("no claude-code integration files defined")
@@ -627,8 +610,6 @@ func TestCodexPluginConfigReadyRaw(t *testing.T) {
 }
 
 func TestRunCheck_NoStale(t *testing.T) {
-	// runCheck uses os.Getwd() and os.UserHomeDir(), so we just verify it doesn't panic
-	// when called in a temp dir with no installed integrations
 	isolateAgentPATH(t)
 	t.Chdir(t.TempDir())
 
@@ -645,7 +626,6 @@ func TestRunCheck_NoStale(t *testing.T) {
 
 func TestCheckForgeCLIsReportsAuthState(t *testing.T) {
 	bin := isolateAgentPATH(t)
-	// gh is installed but not logged in: non-zero exit, two output lines.
 	gh, body := filepath.Join(bin, "gh"), "#!/bin/sh\necho 'not logged in'\necho 'run gh auth login'\nexit 1\n"
 	if runtime.GOOS == "windows" {
 		gh, body = gh+".bat", "@echo not logged in\r\n@echo run gh auth login\r\n@exit /b 1\r\n"
@@ -717,7 +697,6 @@ func TestDetectPresentAgents_ConfigDir(t *testing.T) {
 	isolateAgentPATH(t)
 	homeDir := t.TempDir()
 
-	// Create a .claude directory to simulate claude-code presence
 	os.MkdirAll(filepath.Join(homeDir, ".claude"), 0o755)
 
 	agents := detectPresentAgents(homeDir)
@@ -737,7 +716,6 @@ func TestDetectPresentAgents_NoDuplicates(t *testing.T) {
 	isolateAgentPATH(t)
 	homeDir := t.TempDir()
 
-	// Create multiple probe dirs for same agent — should only appear once
 	os.MkdirAll(filepath.Join(homeDir, ".claude"), 0o755)
 
 	agents := detectPresentAgents(homeDir)
@@ -757,10 +735,8 @@ func TestCheckMissingIntegrations(t *testing.T) {
 	homeDir := t.TempDir()
 	projectDir := t.TempDir()
 
-	// Create .claude dir to simulate agent presence
 	os.MkdirAll(filepath.Join(homeDir, ".claude"), 0o755)
 
-	// No integration installed — should report claude-code as missing
 	missing := checkMissingIntegrations(projectDir, homeDir)
 	found := false
 	for _, m := range missing {
@@ -779,10 +755,8 @@ func TestCheckMissingIntegrations_Installed(t *testing.T) {
 	homeDir := t.TempDir()
 	projectDir := t.TempDir()
 
-	// Create .claude dir
 	os.MkdirAll(filepath.Join(homeDir, ".claude"), 0o755)
 
-	// Install the integration file with correct content
 	sourceFiles := integrationMap["claude-code"]
 	sourceContent, _ := integrationsFS.ReadFile(sourceFiles[0].source)
 	dest := filepath.Join(projectDir, sourceFiles[0].dest)
@@ -802,15 +776,11 @@ func TestCheckMissingIntegrations_NoAgentsPresent(t *testing.T) {
 	homeDir := t.TempDir()
 	projectDir := t.TempDir()
 
-	// Empty home and PATH: no agents detected, so nothing missing.
 	if missing := checkMissingIntegrations(projectDir, homeDir); len(missing) != 0 {
 		t.Errorf("checkMissingIntegrations = %v, want none", missing)
 	}
 }
 
-// TestHintMissingIntegrations_RealDetection runs session.HintMissingIntegrations
-// through the hooks wire.go installs, against real files, which the session
-// package's own tests stub out.
 func TestHintMissingIntegrations_RealDetection(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -829,7 +799,6 @@ func TestHintMissingIntegrations_RealDetection(t *testing.T) {
 			testutil.SetHome(t, homeDir)
 			t.Chdir(projectDir)
 
-			// A codex binary on PATH makes codex a detected-but-missing agent.
 			writeStubBinary(t, bin, "codex", "codex-cli 1.0.0")
 			if tt.installed {
 				src := integrationMap["claude-code"][0]
@@ -858,13 +827,11 @@ func TestInstalledAgents(t *testing.T) {
 	homeDir := t.TempDir()
 	projectDir := t.TempDir()
 
-	// Empty — no agents installed
 	agents := installedAgents(projectDir, homeDir)
 	if len(agents) != 0 {
 		t.Errorf("expected 0 installed agents, got %d", len(agents))
 	}
 
-	// Install claude-code
 	sourceFiles := integrationMap["claude-code"]
 	sourceContent, _ := integrationsFS.ReadFile(sourceFiles[0].source)
 	dest := filepath.Join(projectDir, sourceFiles[0].dest)

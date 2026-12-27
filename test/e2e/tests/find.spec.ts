@@ -1,9 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { loadPage, clearAllComments, revealFile, openLineComment } from './helpers';
 
-// Find in diff: stepping, match case and Esc ordering on the git fixture.
-// login.feature adds `alice@example.com` twice and `Welcome back, Alice`
-// once; no other code file mentions alice.
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
 
 const bar = (page: Page) => page.locator('.hunkyard-find-bar');
@@ -63,10 +60,8 @@ test('Esc closes the bar and returns focus to where find was opened', async ({ p
   await expect(page.locator('#commitDropdown')).not.toHaveClass(/open/);
 });
 
-// Blur to body, as after a click on a non-focusable part of the page.
 const blur = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 
-// Keyboard-focused diff rows (Pierre marks them [data-selected-line]).
 const selectedRows = (page: Page) =>
   page.locator('diffs-container [data-content] > [data-selected-line][data-line]').count();
 
@@ -78,13 +73,11 @@ test('Esc closes an open menu before the find bar', async ({ page }) => {
 
   await page.click('#commitDropdownBtn');
   await expect(page.locator('#commitDropdown')).toHaveClass(/open/);
-  // From body, both the menu and the bar would take Esc: the menu goes first.
   await blur(page);
   await page.keyboard.press('Escape');
   await expect(page.locator('#commitDropdown')).not.toHaveClass(/open/);
   await expect(bar(page)).toBeVisible();
 
-  // With nothing else open, Esc from the page closes the bar.
   await page.keyboard.press('Escape');
   await expect(bar(page)).toBeHidden();
 });

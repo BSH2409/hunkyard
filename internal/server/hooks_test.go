@@ -15,7 +15,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// hookServer is an owned review, as every daemon runs one, with its own home.
 func hookServer(t *testing.T) (*Server, *Session, string) {
 	t.Helper()
 	s, sess, _, home := ownedHookServer(t)
@@ -253,7 +252,6 @@ func TestPublishRunsADiscoveredHookScript(t *testing.T) {
 	}
 }
 
-// addUnresolvedComment adds an open comment to the first file.
 func addUnresolvedComment(t *testing.T, sess *Session) {
 	t.Helper()
 	sess.Files[0].Comments = append(sess.Files[0].Comments, Comment{ID: "c_test1", Author: "Tester", Body: "please fix"})
@@ -278,15 +276,12 @@ func TestConfigPreviewsProjectHookCommands(t *testing.T) {
 			t.Errorf("preview %q lacks %q", preview, want)
 		}
 	}
-	// The user's own config wins over a script found in the project.
 	writeHooks(t, home, map[string]string{"on_finish_unresolved": "inline:./mine"})
 	if preview := projectTrust(t, s).Preview; strings.Contains(preview, "from-script") || strings.Contains(preview, "./mine") {
 		t.Errorf("preview %q shows a command the project does not run", preview)
 	}
 }
 
-// TestHandleConfig_ProjectHookSources lists hook config and discovered scripts
-// in the trust payload shown before the user trusts a project.
 func TestHandleConfig_ProjectHookSources(t *testing.T) {
 	s, session := newTestServer(t)
 	dir := session.RepoRoot

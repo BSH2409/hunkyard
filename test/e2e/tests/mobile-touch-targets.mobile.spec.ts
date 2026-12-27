@@ -19,11 +19,6 @@ async function expectTouchTargets(targets: Locator, expectedCount?: number) {
   }
 }
 
-// F2: touch target sizing + iOS textarea zoom prevention.
-// Under @media (pointer: coarse) all interactive icon buttons reach the
-// WCAG 2.5.5 / Apple HIG minimum 44x44 px, reply actions are always
-// visible (no hover), and comment textareas use 16px font-size to
-// suppress iOS Safari focus-zoom.
 test.describe('Mobile touch targets (F2)', () => {
   test.beforeEach(async ({ request }) => {
     await clearAllComments(request);
@@ -37,23 +32,17 @@ test.describe('Mobile touch targets (F2)', () => {
     await expectTouchTargets(page.locator('.comment-count-btn'), 1);
     await expectTouchTargets(page.locator('.file-header-copy-path'));
 
-    // Open a comment form to expose its textarea: tap a markdown line's
-    // comment gutter in Document view (a line below the sticky file header /
-    // picker bar, centred on screen).
     const doc = await switchToDocumentView(page);
     const gutter = doc.locator('.line-comment-gutter').nth(2);
     await expect(gutter).toBeVisible();
     await tapCenter(page, gutter);
     const textarea = page.locator('.comment-form textarea').first();
     await expect(textarea).toBeVisible();
-    // iOS zoom prevention.
     await expect.poll(() => textarea.evaluate(el => parseFloat(getComputedStyle(el).fontSize)))
       .toBeGreaterThanOrEqual(16);
   });
 
   test('with a comment: nav buttons and always-visible reply actions meet 44x44 targets', async ({ page, request }) => {
-    // comment-nav-btn only renders when at least one comment exists; reply
-    // actions need a reply.
     const mdPath = await getMdPath(request);
     const commentResp = await request.post(`/api/file/comments?path=${encodeURIComponent(mdPath)}`, {
       data: { start_line: 1, end_line: 1, body: 'touch target test' },

@@ -65,7 +65,6 @@ class GateTest(unittest.TestCase):
         self.assertIn("allocs/op regression", r.stdout)
 
     def test_alloc_zero_to_n_fails(self):
-        # benchstat renders 0 -> N as +Inf% — the heap-escape case that must fail.
         r = run_gate(ALLOC_TABLE.format(old="0.00 ± 0%", new="2.00 ± 0%", delta="+Inf%  (p=0.008 n=6+6)"))
         self.assertEqual(r.returncode, 1)
         self.assertIn("allocs/op regression", r.stdout)
@@ -85,7 +84,6 @@ class GateTest(unittest.TestCase):
         self.assertIn("B/op increase", r.stdout)
 
     def test_new_benchstat_format_time_regression_fails(self):
-        # Newer benchstat versions omit the "old/new" prefix and "name" row.
         content = (
             "                               │ bench-old.txt │           bench-new.txt           │\n"
             "                               │    sec/op     │   sec/op     vs base              │\n"
@@ -105,8 +103,6 @@ class GateTest(unittest.TestCase):
         self.assertIn("allocs/op regression", r.stdout)
 
     def test_alloc_noise_within_allowance_passes(self):
-        # Real CI failure: ~10 extra allocs on a 13k-alloc bench (+0.08%) from
-        # runtime noise, reproduced as identical counts locally.
         content = (
             "                               │   allocs/op   │  allocs/op   vs base                │\n"
             "ReviewSaveLoad/50x50-4             13.24k ± 0%   13.25k ± 0%  +0.08% (p=0.004 n=6)\n"
@@ -116,8 +112,6 @@ class GateTest(unittest.TestCase):
         self.assertIn("bench check passed", r.stdout)
 
     def test_geomean_alloc_noise_is_ignored(self):
-        # Real CI failure mode: every named bench is "~" but geomean still
-        # prints a tiny +% from rounding across packages. Must not fail the gate.
         content = (
             "                         │   allocs/op   │  allocs/op   vs base                │\n"
             "VisibleInFocus/n=10-4        2.000 ± 0%    2.000 ± 0%       ~ (p=1.000 n=6) ¹\n"
@@ -155,8 +149,6 @@ class GateTest(unittest.TestCase):
         self.assertEqual(r.returncode, 2)
 
     def test_geomean_time_ignored(self):
-        # One noisy bench can pull package geomean over the threshold; geomean
-        # is a summary row and must not fail the gate on its own.
         content = (
             "                               │    sec/op     │   sec/op     vs base              │\n"
             "VisibleInFocus/n=10-4             325.5n ± 0%   325.9n ± 2%       ~ (p=0.368 n=6)\n"
@@ -167,8 +159,6 @@ class GateTest(unittest.TestCase):
         self.assertNotIn("::error::", r.stdout)
 
     def test_geomean_alloc_ignored(self):
-        # Float rounding on geomean invents +0.02% alloc deltas that are not
-        # real heap escapes — only per-benchmark alloc rows should gate.
         content = (
             "                               │   allocs/op   │  allocs/op   vs base                │\n"
             "VisibleInFocus/n=10-4              2.000 ± 0%    2.000 ± 0%       ~ (p=1.000 n=6)\n"
@@ -179,8 +169,6 @@ class GateTest(unittest.TestCase):
         self.assertNotIn("::error::", r.stdout)
 
     def test_high_variance_time_ignored(self):
-        # I/O benches on shared runners report ±70–90% and can still look
-        # "significant" to benchstat — skip gating, warn instead.
         content = (
             "                               │    sec/op     │   sec/op     vs base              │\n"
             "ReviewSaveLoad/10x10-4           2.488m ± 90%  10.262m ± 76%  +312.43% (p=0.002 n=6)\n"

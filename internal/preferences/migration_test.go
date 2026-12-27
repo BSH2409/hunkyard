@@ -241,7 +241,6 @@ func TestMigrationLocalBackupAndIdempotency(t *testing.T) {
 	if err != nil || replayed["status"] != "already_migrated" {
 		t.Fatal("migration replay failed", replayed, err)
 	}
-	// A completed migration must not roll back a later maintenance checkpoint.
 	state, err := s.migrationState()
 	if err != nil {
 		t.Fatal(err)

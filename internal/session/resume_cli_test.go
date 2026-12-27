@@ -15,8 +15,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// seedReview writes a review folder under ~/.hunkyard/reviews/<key> as a finished
-// session would have left it.
 func seedReview(t *testing.T, key string, cj HunkyardJSON) string {
 	t.Helper()
 	dir, err := daemon.ReviewDir(key)
@@ -93,8 +91,6 @@ func TestListResumableReviews_SkipsUnreadableFolders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// An orphaned snapshots folder, a folder whose name is not a session key,
-	// a corrupt review, and a stray file all have to be ignored.
 	mustMkdir(t, filepath.Join(reviewsDir, "dddddddddddd"))
 	writeFile(t, filepath.Join(reviewsDir, "dddddddddddd", "snapshots.json"), "{}")
 	mustMkdir(t, filepath.Join(reviewsDir, "not-a-session-key"))
@@ -197,8 +193,6 @@ func TestResumableReview_UnavailableWhenDirectoryIsGone(t *testing.T) {
 	}
 }
 
-// Reconnecting to a live daemon talks to its port and never re-enters the
-// directory, so deleting a worktree under a running review must not hide it.
 func TestResumableReview_RunningStaysSelectableWithoutItsDirectory(t *testing.T) {
 	running := resumableReview{cwd: filepath.Join(t.TempDir(), "deleted"), running: true}
 	if note := running.unavailable(); note != "" {
@@ -232,7 +226,6 @@ func TestParseResumeArgs_RejectsTwoSessionIDs(t *testing.T) {
 	}
 }
 
-// --list with an ID would otherwise silently resume instead of listing.
 func TestParseResumeArgs_RejectsListWithSessionID(t *testing.T) {
 	if _, _, _, err := parseResumeArgs([]string{"--list", "839f3b4cd5d6"}); err == nil {
 		t.Fatal("expected an error for --list combined with a session ID")
@@ -370,8 +363,6 @@ func TestHumanizeAge(t *testing.T) {
 	}
 }
 
-// The recorded cwd is the only way resume can find a review's working tree, so
-// the write path has to set it and must never blank it out.
 func TestBuildHunkyardJSON_RecordsCWD(t *testing.T) {
 	dir := t.TempDir()
 	cj := buildHunkyardJSON(writeFilesSnapshot{hunkyardPath: filepath.Join(dir, "review"), cwd: "/work/app"})
@@ -404,8 +395,7 @@ func mustMkdir(t *testing.T, path string) {
 	}
 }
 
-// Guard against the resume list quietly swallowing a real read failure. The
-// failure is injected rather than staged on disk because the obvious trick —
+// The failure is injected rather than staged on disk because the obvious trick —
 // putting a file where the reviews directory should be — reports as
 // "not exist" on Windows, which is a case resume deliberately treats as an
 // empty list.

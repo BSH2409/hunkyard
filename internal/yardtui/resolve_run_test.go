@@ -13,7 +13,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// pendingInventory has n pending observations, "excerpt 1" to "excerpt n".
 func pendingInventory(n int) preferences.Inventory {
 	inventory := fixtureInventory()
 	inventory.Suggestions, inventory.Observations = nil, nil
@@ -190,8 +189,8 @@ func TestViewResolve(t *testing.T) {
 		name      string
 		inventory preferences.Inventory
 		steps     []step
-		want      []string // each visible at every size
-		wantNot   []string // none visible at any size
+		want      []string
+		wantNot   []string
 	}{
 		{"thinking", inventory, []step{pressing("1 j A"), noting(preferences.AdviceEvent{Kind: "thinking", Tokens: 239})}, []string{"Resolving with " + testAdviser, "thinking… 239 tokens", "esc stop"}, nil},
 		{"long notes", inventory, []step{pressing("1 j A"), noting(notes...)}, []string{"Resolving with", "note line 80 says"}, nil},
@@ -250,7 +249,6 @@ func TestViewResolve(t *testing.T) {
 	}
 }
 
-// listRow matches a row of the Rules list: a rule or a group header.
 var listRow = regexp.MustCompile(`^((❯|  ) +(candidate|dormant|active|core|conflicted) |── .+ · \d+ ─)`)
 
 func TestViewMenuKeepsTheList(t *testing.T) {
@@ -298,8 +296,6 @@ func TestDistinguishing(t *testing.T) {
 	}
 }
 
-// commitConflict has the two commit-subject rules that differ only in the
-// space before a colon, as a conflict.
 func commitConflict() preferences.Inventory {
 	inventory := suggestionsFixture()
 	colon := fixtureRule("r-colon", "conflicted", "repository", repoB, "communication")
@@ -353,7 +349,6 @@ func TestHelpListsTheMovementKeys(t *testing.T) {
 	}
 }
 
-// suggestionRow matches a row of the suggestions list.
 var suggestionRow = regexp.MustCompile(`^(❯ |  )(\* |  )(CONFLICT|DUPLICATE|PENDING|STALE)`)
 
 func TestViewMenuKeepsTheItem(t *testing.T) {

@@ -44,9 +44,7 @@ func TestBaseRefCannotPassGitOptions(t *testing.T) {
 	}
 }
 
-// The repository root may arrive un-normalised (git reports C:/... with
-// forward slashes on Windows; a trailing separator elsewhere); files inside
-// it are still inside it.
+// git reports C:/... with forward slashes on Windows.
 func TestResolveInRepoAcceptsAnUnnormalisedRoot(t *testing.T) {
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "notes.md"), []byte("x"), 0o644); err != nil {

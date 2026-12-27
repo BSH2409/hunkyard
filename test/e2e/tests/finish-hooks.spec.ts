@@ -5,8 +5,8 @@ import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, 
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-// Each review page gets its own daemon and home: trusting a project is saved
-// in the user's global config, which the shared fixtures must not change.
+// Trusting a project is saved in the user's global config, which the shared
+// fixtures must not change.
 const binary = process.env.HUNKYARD_BIN || path.resolve(__dirname, '../../../hunkyard');
 let root: string, home: string, repo: string, env: NodeJS.ProcessEnv;
 let daemon: ChildProcess | null = null;
@@ -87,7 +87,6 @@ for (const review of [
     const trust = await askForTrust(page);
     await expect(trust.locator('#projectPromptPreview')).toContainText('printf "$HUNKYARD_MODE"');
 
-    // An edit made while the dialog is open has to be read before it is trusted.
     writeHook('printf "$HUNKYARD_MODE edited" > "$HOME/hook-ran"');
     await trust.getByRole('button', { name: 'Trust until they change' }).click();
     await expect(trust.locator('#projectPromptPreview')).toContainText('$HUNKYARD_MODE edited');

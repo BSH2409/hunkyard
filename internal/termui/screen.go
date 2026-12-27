@@ -1,6 +1,3 @@
-// Package termui is the terminal layer Hunkyard's full-screen menus share: raw
-// mode, keys and the mouse, styled lines, and the layout of a list beside its
-// detail.
 package termui
 
 import (
@@ -17,28 +14,23 @@ import (
 )
 
 const (
-	enterScreen = "\033[?1049h\033[?25l\033[?2004h"
-	leaveScreen = "\033[?2004l\033[?25h\033[?1049l"
-	// Mouse reporting: presses and the wheel (1000), reported as SGR (1006).
+	enterScreen  = "\033[?1049h\033[?25l\033[?2004h"
+	leaveScreen  = "\033[?2004l\033[?25h\033[?1049l"
 	enableMouse  = "\033[?1000h\033[?1006h"
 	disableMouse = "\033[?1006l\033[?1000l"
 )
 
-// fallbackWidth and fallbackHeight are used when the terminal size is unavailable.
 const (
 	fallbackWidth  = 80
 	fallbackHeight = 24
 )
 
-// ColorEnabled is false when NO_COLOR is set to anything or TERM is dumb;
-// bold, dim and reverse are drawn either way.
 func ColorEnabled(lookupEnv func(string) (string, bool)) bool {
 	_, noColor := lookupEnv("NO_COLOR")
 	termName, _ := lookupEnv("TERM")
 	return !noColor && termName != "dumb"
 }
 
-// screenModes is what turns the screen and input modes on and off.
 func screenModes(mouse bool) (enter, leave string) {
 	if mouse {
 		return enterScreen + enableMouse, disableMouse + leaveScreen
@@ -46,21 +38,16 @@ func screenModes(mouse bool) (enter, leave string) {
 	return enterScreen, leaveScreen
 }
 
-// Screen is a terminal held in raw mode: what it types, its size and where
-// it is drawn.
 type Screen struct {
 	Keys    <-chan Key
 	Resized <-chan struct{}
-	Stop    <-chan struct{} // closed when the process is asked to end
+	Stop    <-chan struct{}
 	Size    func() (width, height int)
 	Out     io.Writer
 	Mouse   bool
-	// Lend runs command in this terminal after printing notice, and takes
-	// the terminal back when it ends.
-	Lend func(notice string, command *exec.Cmd) error
+	Lend    func(notice string, command *exec.Cmd) error
 }
 
-// RunScreen holds raw mode and the signal handlers for the life of show.
 func RunScreen(in, out *os.File, mouse bool, show func(*Screen) error) error {
 	state, err := term.MakeRaw(int(in.Fd()))
 	if err != nil {
@@ -126,9 +113,6 @@ func RunScreen(in, out *os.File, mouse bool, show func(*Screen) error) error {
 	return show(&Screen{Keys: keys, Resized: resized, Stop: stop, Size: size, Out: out, Mouse: mouse, Lend: lend})
 }
 
-// Hold owns the alternate screen and mouse reporting while show runs: every
-// return, a recovered panic of name included, turns reporting off and
-// leaves the screen.
 func (s *Screen) Hold(name string, show func() error) (err error) {
 	enter, leave := screenModes(s.Mouse)
 	_, _ = io.WriteString(s.Out, enter)
@@ -141,12 +125,11 @@ func (s *Screen) Hold(name string, show func() error) (err error) {
 	return show()
 }
 
-// WriteFrame sends a whole frame in one write, so a slow terminal never shows
-// half of one. Each row is erased before it is drawn, while the cursor is in
-// the first column: erasing after a full-width line would take its last cell
-// on xterm-like terminals. View fills every row, so nothing below needs
-// clearing. The last line ends without a line break, which on the bottom row
-// would scroll the header off the screen.
+// The whole frame goes in one write, so a slow terminal never shows half of
+// one. Each row is erased before it is drawn, while the cursor is in the first
+// column: erasing after a full-width line would take its last cell on
+// xterm-like terminals. The last line ends without a line break, which on the
+// bottom row would scroll the header off the screen.
 func WriteFrame(out io.Writer, lines []string) error {
 	var frame strings.Builder
 	frame.WriteString("\033[H")

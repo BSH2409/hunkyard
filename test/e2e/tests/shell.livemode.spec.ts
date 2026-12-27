@@ -2,23 +2,11 @@ import { test, expect } from '@playwright/test';
 import { currentRound } from './helpers';
 import { clearAllLivePins, getIframe, setViewportPreset } from './livemode-helpers';
 
-// Suite-wide cleanup. Server persists comments across tests; some tests in
-// this file (e.g. 'comment panel lists comments grouped by route') seed
-// pins via /api/file/comments, and stale pins from prior tests would skew
-// counts and selectors. Clear in beforeEach so each test starts on bare
-// state.
 test.beforeEach(async ({ request }) => {
   await clearAllLivePins(request);
 });
 
-// The block at the end covers the chrome's error surfaces: the iframe load
-// failure banner, the cross-origin redirect notice and the iframe pane sizing.
-
 test.describe('live-mode shell — bootstrap', () => {
-  // One load covers the whole /live boot contract: the live script fork,
-  // its stylesheet, the session fetch, the chrome + iframe pane, the
-  // proxied upstream root, the a11y announcer, the window.hunkyard.live state
-  // shape, and a #pin=<id> deep link that must not throw.
   test('boots live mode: scripts, session, chrome, iframe and state contract', async ({ page }) => {
     const loaded: string[] = [];
     const errors: string[] = [];
@@ -36,8 +24,6 @@ test.describe('live-mode shell — bootstrap', () => {
     expect(sessionRequested).toBe(true);
     await expect(page.locator('#hunkyardLiveAnnouncer')).toHaveAttribute('aria-live', 'polite');
 
-    // Iframe points at the proxy port from /api/session and renders the
-    // upstream root; the chrome reflects its pathname.
     const src = await page.locator('#hunkyardLiveIframe').getAttribute('src');
     expect(src).toMatch(/^http:\/\/(localhost|127\.0\.0\.1):\d+\/$/);
     const frame = getIframe(page);
@@ -54,10 +40,6 @@ test.describe('live-mode shell — bootstrap', () => {
         hasViewport: typeof d.viewport === 'object',
         hasMode: d.mode === 'pin',
         hasComments: Array.isArray(d.comments),
-        // State.pinModeEnabled defaults to false; the chrome flips the Pin
-        // button's `disabled` attr via agent-ready but never mutates this
-        // boolean. Asserting the field exists with its default is enough
-        // for a state-contract check.
         hasPinModeEnabled: typeof d.pinModeEnabled === 'boolean',
       };
     });
@@ -98,9 +80,6 @@ test.describe('live-mode shell — viewport selector', () => {
 });
 
 test.describe('live-mode shell — Pin/Navigate toggle', () => {
-  // R4: uses .diff-mode-toggle + .toggle-btn; pin uses native disabled attr.
-  // The agent-ready handshake enables Pin, and live mode launches in
-  // Comment (pin) mode by default.
   test('mode toggle enables Comment and Area after agent-ready and describes each mode', async ({ page }) => {
     await page.goto('/live');
     const group = page.locator('#liveModeToggle');
@@ -152,9 +131,8 @@ test.describe('live-mode shell — drag resize', () => {
 
 test.describe('live-mode shell — round counter + comments', () => {
   test('round counter and empty placeholder render from the session', async ({ page, request }) => {
-    // Per live-mode.js#updateRoundCounter the counter is empty on round 1 and
-    // "Round #N" once N > 1. Other specs bump the shared daemon's round, so
-    // derive the expectation from the session rather than assuming round 1.
+    // Other specs bump the shared daemon's round, so derive the expectation
+    // from the session rather than assuming round 1.
     const round = await currentRound(request);
     await page.goto('/live');
     const counter = page.locator('#liveRoundCounter');
@@ -202,7 +180,6 @@ test.describe('live-mode shell — theme', () => {
 test.describe('live-mode shell — error surfaces and sizing', () => {
   test('iframe surfaces load failure as a chrome banner with retry', async ({ page }) => {
     await page.goto('/live');
-    // The shell builds the iframe after its async boot; wait for it.
     await expect(page.locator('#hunkyardLiveIframe')).toBeAttached();
     await page.evaluate(() => {
       const f = document.getElementById('hunkyardLiveIframe') as HTMLIFrameElement;

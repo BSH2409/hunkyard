@@ -30,20 +30,18 @@ type statsTotals struct {
 }
 
 type sessionRecord struct {
-	StartedAt string   `json:"started_at"`
-	EndedAt   string   `json:"ended_at"`
-	Duration  int      `json:"duration_seconds"`
-	Files     int      `json:"files_reviewed"`
-	Comments  int      `json:"comments_submitted"`
-	Branch    string   `json:"branch,omitempty"`
-	Mode      string   `json:"mode"`
-	Rounds    int      `json:"rounds"`
-	ReviewKey string   `json:"review_key,omitempty"`
-	Args      []string `json:"args,omitempty"`
-	// Approved marks a record written when the reviewer approved; ApprovedAt
-	// is that moment. Records from before this field count as not approved.
-	Approved   bool   `json:"approved,omitempty"`
-	ApprovedAt string `json:"approved_at,omitempty"`
+	StartedAt  string   `json:"started_at"`
+	EndedAt    string   `json:"ended_at"`
+	Duration   int      `json:"duration_seconds"`
+	Files      int      `json:"files_reviewed"`
+	Comments   int      `json:"comments_submitted"`
+	Branch     string   `json:"branch,omitempty"`
+	Mode       string   `json:"mode"`
+	Rounds     int      `json:"rounds"`
+	ReviewKey  string   `json:"review_key,omitempty"`
+	Args       []string `json:"args,omitempty"`
+	Approved   bool     `json:"approved,omitempty"`
+	ApprovedAt string   `json:"approved_at,omitempty"`
 }
 
 func statsFilePath() (string, error) {
@@ -105,7 +103,6 @@ func appendSession(rec sessionRecord) error {
 	return AtomicWriteFile(path, data, 0o644)
 }
 
-// sessionActivity returns file count and user comment count under a single lock.
 func sessionActivity(sess *Session, author string) (files, comments int) {
 	sess.mu.RLock()
 	defer sess.mu.RUnlock()
@@ -126,9 +123,6 @@ func sessionActivity(sess *Session, author string) (files, comments int) {
 	return
 }
 
-// recordSessionStats builds a sessionRecord from the current session state and
-// appends it to ~/.hunkyard/stats.json. Called from handleFinish (on approve) and
-// during daemon shutdown. Skips sessions with no meaningful activity.
 func recordSessionStats(sess *Session, author string, startedAt time.Time, approved bool) {
 	now := time.Now().UTC()
 	duration := int(math.Round(now.Sub(startedAt).Seconds()))
@@ -169,10 +163,6 @@ func recordSessionStats(sess *Session, author string, startedAt time.Time, appro
 	}
 }
 
-// --- CLI output ---
-
-// RunStats prints review session statistics and, for the last --days
-// (default 30, 0 for all time), how the reviews went.
 func RunStats(args []string) {
 	jsonOutput := false
 	days := 30
@@ -235,8 +225,6 @@ func RunStats(args []string) {
 	}
 }
 
-// preferenceInsightSources reads rule names and verdicts from the local
-// preference store when this platform supports one.
 func preferenceInsightSources() InsightSources {
 	if !preferences.SupportedPlatform {
 		return InsightSources{}
@@ -248,7 +236,6 @@ func preferenceInsightSources() InsightSources {
 	return InsightSources{RulesForObservations: store.RulesForObservations, RuleVerdicts: store.RuleVerdictCounts}
 }
 
-// formatReviewInsights renders insights as short lines for the terminal.
 func formatReviewInsights(ri ReviewInsights) []string {
 	window := "All time"
 	if ri.WindowDays > 0 {
@@ -389,7 +376,6 @@ func longestSession(sessions []sessionRecord) (string, int) {
 		}
 	}
 	if bestBranch == "" {
-		// All sessions had empty branch — try to find any with mode info.
 		for _, s := range sessions {
 			if s.Duration >= bestDur && s.Mode != "" {
 				bestBranch = s.Mode + " mode"

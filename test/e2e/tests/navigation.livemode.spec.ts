@@ -10,12 +10,10 @@ test.describe('navigation — link, pushState, redirects (Scenarios 10–13)', (
   test('link click in iframe lands on /dashboard', async ({ page }) => {
     await page.goto('/live');
     await waitForAgentReady(page);
-    // Default Comment mode intercepts clicks for pinning — Browse first.
     await exitPinMode(page);
     await expect(getIframe(page).locator('#dash-link')).toBeVisible();
     await getIframe(page).locator('#dash-link').click();
     await expect(getIframe(page).locator('#dash-title')).toBeVisible();
-    // Chrome breadcrumb updates via route announcer.
     await expect(page.locator('#liveRouteName')).toHaveText('/dashboard');
   });
 
@@ -91,7 +89,6 @@ test.describe('navigation — link, pushState, redirects (Scenarios 10–13)', (
     await waitForAgentReady(page);
     await exitPinMode(page);
     await setIframeRoute(page, '/redirect-same');
-    // Iframe content lands on /dashboard via proxy's same-origin redirect rewrite.
     await expect(getIframe(page).locator('#dash-title')).toBeVisible();
   });
 

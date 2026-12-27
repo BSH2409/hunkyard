@@ -1,9 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { clearAllComments, loadPage, fileHeader, fileItem, reviewScroller } from './helpers';
 
-// F1: mobile chrome layout — at ≤768px viewport, the file-tree and comments
-// sidebars are hidden and a sticky <select> file picker takes the file-tree's
-// place so multi-file reviews stay navigable on phones.
 test.describe('Mobile chrome layout (F1)', () => {
   test.beforeEach(async ({ page, request }) => {
     await clearAllComments(request);
@@ -13,8 +10,6 @@ test.describe('Mobile chrome layout (F1)', () => {
   test('sidebars and secondary controls are hidden; the file picker lists every session file', async ({ page, request }) => {
     await expect(page.locator('#fileTreePanel')).toBeHidden();
     await expect(page.locator('#commentsPanel')).toBeHidden();
-    // app.js init runs style.display = '' on these unconditionally; the
-    // mobile breakpoint uses !important to win.
     await expect(page.locator('#branchContext')).toBeHidden();
     await expect(page.locator('#diffModeToggle')).toBeHidden();
     await expect(page.locator('#scopeToggle')).toBeHidden();
@@ -22,7 +17,6 @@ test.describe('Mobile chrome layout (F1)', () => {
     await expect(page.locator('#mobileFilePickerBar')).toBeVisible();
     const picker = page.locator('#mobileFilePicker');
     await expect(picker).toBeVisible();
-    // renderFileTree fills the picker after the session loads.
     const session = await (await request.get('/api/session?scope=all')).json();
     await expect(picker.locator('option')).toHaveCount(session.files.length);
   });
@@ -60,12 +54,10 @@ test.describe('Mobile chrome layout (F1)', () => {
     const picker = page.locator('#mobileFilePicker');
     await expect.poll(() => picker.locator('option').count()).toBeGreaterThanOrEqual(2);
 
-    // Pick the LAST file in the list so it's most likely to be below the fold.
     const options = await picker.locator('option').allTextContents();
     const targetPath = options[options.length - 1];
     await picker.selectOption(targetPath);
 
-    // The file's header should be on screen after the jump.
     await expect(fileHeader(page, targetPath)).toBeInViewport();
   });
 

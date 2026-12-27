@@ -10,8 +10,6 @@ import (
 	"time"
 )
 
-// Inventory is everything the curation UIs draw: every rule, the pending
-// observations and the suggestions computed from them.
 type Inventory struct {
 	GenerationID string                 `json:"generation_id"`
 	Rules        []InventoryRule        `json:"rules"`
@@ -24,7 +22,6 @@ type Inventory struct {
 	Performance  []PerformanceItem      `json:"performance"`
 }
 
-// RuleGrades sums a rule's graded evidence over every kind of file.
 type RuleGrades struct {
 	Useful    float64    `json:"useful"`
 	NotUseful float64    `json:"not_useful"`
@@ -37,7 +34,6 @@ type RuleRank struct {
 	Score    float64 `json:"score"`
 }
 
-// String is the evidence as the Yards show it.
 func (g RuleGrades) String() string {
 	text := fmt.Sprintf("mattered %.3g · did not %.3g", g.Useful, g.NotUseful)
 	if g.Ignored > 0 {
@@ -46,7 +42,6 @@ func (g RuleGrades) String() string {
 	return text
 }
 
-// grades sums the rule's evidence, or is nil when it has none.
 func (scores ruleScores) grades(id string, placements map[string]packPlacement, now time.Time) *RuleGrades {
 	if len(scores[id]) == 0 {
 		return nil
@@ -67,60 +62,48 @@ func (scores ruleScores) grades(id string, placements map[string]packPlacement, 
 	return total
 }
 
-// InventoryPack is one installed pack.
 type InventoryPack struct {
-	Name     string   `json:"name"`
-	Title    string   `json:"title,omitempty"`
-	Emoji    string   `json:"emoji,omitempty"`
-	Version  string   `json:"version,omitempty"`
-	Rules    int      `json:"rules"`
-	Muted    int      `json:"muted"`
-	Disabled bool     `json:"disabled"`
-	Source   string   `json:"source,omitempty"`
-	Reach    []string `json:"reach,omitempty"` // empty: every repository
-	// Delivered counts the pack's rules sessions received in the last
-	// week, one per rule and session; Tokens is what they cost.
-	Delivered int `json:"delivered"`
-	Tokens    int `json:"tokens"`
-	Displaced int `json:"displaced"` // rules a personal rule hides here
+	Name      string   `json:"name"`
+	Title     string   `json:"title,omitempty"`
+	Emoji     string   `json:"emoji,omitempty"`
+	Version   string   `json:"version,omitempty"`
+	Rules     int      `json:"rules"`
+	Muted     int      `json:"muted"`
+	Disabled  bool     `json:"disabled"`
+	Source    string   `json:"source,omitempty"`
+	Reach     []string `json:"reach,omitempty"`
+	Delivered int      `json:"delivered"`
+	Tokens    int      `json:"tokens"`
+	Displaced int      `json:"displaced"`
 }
 
-// InventoryRule is one rule of the current generation.
 type InventoryRule struct {
-	ID         string   `json:"id"`
-	Directive  string   `json:"directive"`
-	Status     string   `json:"status"`
-	Origin     string   `json:"origin"`
-	ScopeKind  string   `json:"scope_kind"`
-	RepoKey    string   `json:"repo_key,omitempty"`
-	Surfaces   []string `json:"surfaces"`
-	IsPinned   bool     `json:"is_pinned"`
-	IsAccepted bool     `json:"is_accepted"`
-	IsEditable bool     `json:"is_editable"`          // false for imported rules
-	Pack       string   `json:"pack,omitempty"`       // the pack an imported rule belongs to
-	PackKey    string   `json:"pack_key,omitempty"`   // its key in that pack
-	PackTitle  string   `json:"pack_title,omitempty"` // the pack's emoji and display name
-	IsMuted    bool     `json:"is_muted"`             // a pack rule the user turned off
-	Layer      string   `json:"layer"`                // the selection layer the rule ranks in
-	// NotDelivered says why a pack rule does not reach sessions in the
-	// repository the inventory was read in: muted, pack_not_active_here or
-	// displaced_by_personal.
-	NotDelivered string      `json:"not_delivered,omitempty"`
-	Graded       *RuleGrades `json:"graded,omitempty"` // what graded edits say about a pack rule
-	// SentSessions is how many sessions received the rule in the last week,
-	// and SentTokens about what that cost.
-	SentSessions int `json:"sent_sessions,omitempty"`
-	SentTokens   int `json:"sent_tokens,omitempty"`
-	// SaidAgain counts last week's observations of the rule since it was
-	// made or last changed; SaidAgainSent those from a session that
-	// received it.
+	ID            string       `json:"id"`
+	Directive     string       `json:"directive"`
+	Status        string       `json:"status"`
+	Origin        string       `json:"origin"`
+	ScopeKind     string       `json:"scope_kind"`
+	RepoKey       string       `json:"repo_key,omitempty"`
+	Surfaces      []string     `json:"surfaces"`
+	IsPinned      bool         `json:"is_pinned"`
+	IsAccepted    bool         `json:"is_accepted"`
+	IsEditable    bool         `json:"is_editable"`
+	Pack          string       `json:"pack,omitempty"`
+	PackKey       string       `json:"pack_key,omitempty"`
+	PackTitle     string       `json:"pack_title,omitempty"`
+	IsMuted       bool         `json:"is_muted"`
+	Layer         string       `json:"layer"`
+	NotDelivered  string       `json:"not_delivered,omitempty"`
+	Graded        *RuleGrades  `json:"graded,omitempty"`
+	SentSessions  int          `json:"sent_sessions,omitempty"`
+	SentTokens    int          `json:"sent_tokens,omitempty"`
 	SaidAgain     int          `json:"said_again,omitempty"`
 	SaidAgainSent int          `json:"said_again_sent,omitempty"`
 	Observations  int          `json:"observations"`
 	Sessions      int          `json:"sessions"`
 	Repositories  int          `json:"repositories"`
 	Explicit      int          `json:"explicit"`
-	Examples      []string     `json:"examples"` // what the developer said: evidence, not the example
+	Examples      []string     `json:"examples"`
 	Example       *RuleExample `json:"example,omitempty"`
 	ConflictsWith []string     `json:"conflicts_with"`
 	SupersededBy  string       `json:"superseded_by,omitempty"`
@@ -129,7 +112,6 @@ type InventoryRule struct {
 	UpdatedAt     string       `json:"updated_at"`
 }
 
-// InventoryObservation is a pending observation no rule has processed yet.
 type InventoryObservation struct {
 	ID                string   `json:"id"`
 	Source            string   `json:"source"`
@@ -139,20 +121,18 @@ type InventoryObservation struct {
 	CapturedAt        string   `json:"captured_at"`
 }
 
-// Suggestion is one inbox item with the action it proposes.
 type Suggestion struct {
-	Kind          string   `json:"kind"` // conflict | duplicate | observation | stale_candidate
-	Key           string   `json:"key"`  // kind + ":" + first 12 hex of digest(sorted IDs joined by NUL)
+	Kind          string   `json:"kind"`
+	Key           string   `json:"key"`
 	RuleIDs       []string `json:"rule_ids"`
 	ObservationID string   `json:"observation_id,omitempty"`
 	RetainID      string   `json:"retain_id,omitempty"`
 	ScopeKind     string   `json:"scope_kind,omitempty"`
 	RepoKey       string   `json:"repo_key,omitempty"`
 	Reason        string   `json:"reason"`
-	AgeDays       int      `json:"age_days,omitempty"` // stale_candidate: days since the rule last changed
+	AgeDays       int      `json:"age_days,omitempty"`
 }
 
-// CoreLoad is what one scope's core.md loads at session start.
 type CoreLoad struct {
 	ScopeKind       string `json:"scope_kind"`
 	RepoKey         string `json:"repo_key,omitempty"`
@@ -161,23 +141,20 @@ type CoreLoad struct {
 	BudgetTokens    int    `json:"budget_tokens"`
 }
 
-// Inventory reads every rule as the curation UIs draw it, judging whether
-// each pack rule is delivered in the repository at cwd ("" is the working
-// directory).
 func (s *Store) Inventory(cwd string) (Inventory, error) {
 	current, err := s.loadCurrent()
 	if err != nil {
 		return Inventory{}, err
 	}
-	pending, err := s.pendingEntries()
+	pending, err := s.unprocessedObservations(current)
 	if err != nil {
 		return Inventory{}, err
 	}
 	inventory := Inventory{Rules: []InventoryRule{}, Observations: []InventoryObservation{}, Surfaces: slices.Clone(surfaces)}
-	rules, processed := []rule{}, []string{}
+	rules := []rule{}
 	if current != nil {
 		inventory.GenerationID = current.ID
-		rules, processed = slices.Clone(current.Rules.rules), current.ProcessedIDs
+		rules = slices.Clone(current.Rules.rules)
 	}
 	slices.SortFunc(rules, func(a, b rule) int {
 		return cmp.Or(strings.Compare(textField(b["updated_at"]), textField(a["updated_at"])), strings.Compare(textField(a["id"]), textField(b["id"])))
@@ -213,9 +190,6 @@ func (s *Store) Inventory(cwd string) (Inventory, error) {
 	inventory.Packs = inventoryPacks(packs, undelivered, packDeliveries(inventory.Rules))
 	inventory.Performance = s.performance(inventory.Rules, packs, scores, use)
 	for _, o := range pending {
-		if slices.Contains(processed, o.ID) {
-			continue
-		}
 		item := InventoryObservation{ID: o.ID, Source: o.Source, SuggestedSurfaces: append([]string{}, o.SuggestedSurfaces...), CapturedAt: o.CapturedAt}
 		if o.RepoKey != nil {
 			item.RepoKey = *o.RepoKey
@@ -235,8 +209,6 @@ func (s *Store) Inventory(cwd string) (Inventory, error) {
 	return inventory, nil
 }
 
-// inventoryPacks lists entries, the installed packs, with what they delivered and how
-// many of their rules personal rules displace.
 func inventoryPacks(entries []packEntry, undelivered map[string]undelivered, deliveries map[string]packDelivery) []InventoryPack {
 	packs := []InventoryPack{}
 	for _, entry := range entries {
@@ -268,14 +240,10 @@ func inventoryPacks(entries []packEntry, undelivered map[string]undelivered, del
 	return packs
 }
 
-// undelivered is why one pack rule does not reach sessions.
 type undelivered struct {
 	pack, reason string
 }
 
-// undeliveredPackRules says, for each pack rule of rules that sessions in
-// the repository at cwd do not receive, why: the selector's own reach,
-// scope and personal-rule checks decide it.
 func (s *Store) undeliveredPackRules(rules []rule, cwd string) (map[string]undelivered, error) {
 	if !slices.ContainsFunc(rules, importedDefault) {
 		return nil, nil
@@ -318,8 +286,6 @@ func (s *Store) undeliveredPackRules(rules []rule, cwd string) (map[string]undel
 	return reasons, nil
 }
 
-// undeliveredReason names why the pack rule r is not delivered, in the order
-// the checks apply, or "" when it is.
 func undeliveredReason(r rule, active, displaced bool) string {
 	_, muted := r["retired_at"]
 	switch {
@@ -333,13 +299,10 @@ func undeliveredReason(r rule, active, displaced bool) string {
 	return ""
 }
 
-// packDelivery is what one pack's rules cost the sessions that received
-// them.
 type packDelivery struct {
 	rules, tokens int
 }
 
-// packDeliveries sums, per pack, what sessions received of its rules.
 func packDeliveries(rules []InventoryRule) map[string]packDelivery {
 	deliveries := map[string]packDelivery{}
 	for _, r := range rules {
@@ -353,8 +316,6 @@ func packDeliveries(rules []InventoryRule) map[string]packDelivery {
 	return deliveries
 }
 
-// packDisplayName is a pack as the Yards name it: its emoji and title, or
-// its plain name.
 func packDisplayName(name string, entry packEntry) string {
 	return strings.TrimSpace(entry.Emoji + " " + cmp.Or(entry.Title, strings.TrimPrefix(name, "shared-")))
 }
@@ -394,8 +355,6 @@ func inventoryRule(r rule, guardIDs []string) InventoryRule {
 	}
 }
 
-// coreLoad reports, per scope, the live core rules that scope's core.md
-// would load: always the global scope, then each repository with one.
 func coreLoad(rules []rule) []CoreLoad {
 	byRepo := map[string][]rule{"": {}}
 	for _, r := range rules {

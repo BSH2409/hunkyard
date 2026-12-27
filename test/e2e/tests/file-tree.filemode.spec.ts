@@ -8,7 +8,6 @@ test.describe('File Tree — File Mode', () => {
   });
 
   test('file tree lists only the file-mode files with names and count', async ({ page }) => {
-    // File mode fixture has: plan.md, server.go, handler.js
     await expect(page.locator('.tree-file')).toHaveCount(3);
     const tree = page.locator('#fileTreePanel');
     await expect(tree.locator('.tree-file-name', { hasText: 'plan.md' })).toBeVisible();

@@ -1,9 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { clearAllComments, loadPage, goSection } from './helpers';
 
-// F5 + F6: mobile diff and file-header layout. At ≤768px the diff renders in
-// unified mode only, the file header has room for the filename, and nothing
-// (long lines, long paths, the viewed checkbox) scrolls the page sideways.
 test.describe('Mobile diff and file-header layout (F5, F6)', () => {
   test.beforeEach(async ({ page, request }) => {
     await clearAllComments(request);
@@ -25,11 +22,9 @@ test.describe('Mobile diff and file-header layout (F5, F6)', () => {
 
     await viewed.click();
     await expect(viewed.getByRole('checkbox', { name: 'Viewed' })).toBeChecked();
-    // A viewed file collapses; opening it again brings the two-row header back.
     await viewed.click();
     await header.locator('.file-header-chevron').click();
 
-    // Source controls stay below the filename, leaving room for long paths.
     const commentBtn = header.locator('.file-comment-btn');
     const toggle = header.locator('.file-header-toggle');
     await expect(commentBtn).toBeVisible();
@@ -43,13 +38,9 @@ test.describe('Mobile diff and file-header layout (F5, F6)', () => {
 
   test('unified diff only, and no horizontal overflow — even with a very long path', async ({ page }) => {
     const section = await goSection(page);
-    // Unified column present, split columns absent.
     await expect(section.locator('code[data-unified] [data-line]').first()).toBeVisible();
     await expect(section.locator('code[data-additions], code[data-deletions]')).toHaveCount(0);
 
-    // Long code lines (and wrapping Shiki token spans) must scroll or wrap
-    // inside the diff, never widen the file item, the pane or the page.
-    // Allow 1px tolerance for sub-pixel rounding on some platforms.
     const widths = await section.evaluate((el) => {
       const pane = document.getElementById('filesContainer')!;
       return {
@@ -62,9 +53,6 @@ test.describe('Mobile diff and file-header layout (F5, F6)', () => {
     expect(widths.pane.scroll).toBeLessThanOrEqual(widths.pane.client + 1);
     expect(widths.page.scroll).toBeLessThanOrEqual(widths.page.client + 1);
 
-    // Real sessions can have long nested paths (.claude/rules/frontend-
-    // architecture.md) that, without `min-width: 0` + `overflow: hidden` on
-    // .file-header-name, push the page wider than the viewport.
     // Inject and measure in one evaluate: Pierre can re-render the header at
     // any time, which would silently restore the short name before a later
     // measurement.

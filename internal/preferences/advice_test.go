@@ -96,7 +96,7 @@ func TestAdviceArgv(t *testing.T) {
 		{Adviser{"codex", "gpt-mini", "low"}, []string{"codex", "exec", "-m", "gpt-mini", "-c", `model_reasoning_effort="low"`, "-s", "read-only", "--skip-git-repo-check", "--ephemeral", "--json", "-"}},
 	}
 	for _, tc := range cases {
-		if got := adviceArgv(tc.adviser); !slices.Equal(got, tc.want) {
+		if got := adviserArgs(tc.adviser); !slices.Equal(got, tc.want) {
 			t.Errorf("argv = %q, want %q", got, tc.want)
 		}
 	}
@@ -107,7 +107,6 @@ const (
 	adviceMilo  = "milo-a1b2c3d4e5f6"
 )
 
-// adviceInventory has one suggestion of each kind, keyed by kind.
 func adviceInventory() (Inventory, map[string]Suggestion) {
 	inventory := Inventory{
 		Rules: []InventoryRule{
@@ -184,7 +183,6 @@ func TestAdvicePrompt(t *testing.T) {
 	}
 }
 
-// decisionText is a model answer: notes, then the marker and decision.
 func decisionText(t *testing.T, decision map[string]any) string {
 	t.Helper()
 	encoded, err := json.Marshal(decision)
@@ -194,7 +192,6 @@ func decisionText(t *testing.T, decision map[string]any) string {
 	return "The rules overlap.\nI decide.\nDECISION: " + string(encoded)
 }
 
-// validDecision is a well-formed decision for action on suggestion.
 func validDecision(action string, suggestion Suggestion) map[string]any {
 	decision := map[string]any{"action": action, "reason": "Because."}
 	switch action {
@@ -314,8 +311,6 @@ func TestParseAdvice(t *testing.T) {
 	}
 }
 
-// fakeAdvice replaces the CLI start for one test. wait reports how the
-// process exited after its stream was read.
 func fakeAdvice(t *testing.T, start adviceRunner) {
 	t.Helper()
 	previous := startAdvice
@@ -329,7 +324,6 @@ func streamRunner(stream string, exit error) adviceRunner {
 	}
 }
 
-// blockingRunner streams nothing until its context ends.
 func blockingRunner(ctx context.Context, _, _ []string, _ string, _ []byte) (io.Reader, func() error, error) {
 	read, write := io.Pipe()
 	go func() {
@@ -339,7 +333,6 @@ func blockingRunner(ctx context.Context, _, _ []string, _ string, _ []byte) (io.
 	return read, func() error { <-ctx.Done(); return errors.New("signal: killed") }, nil
 }
 
-// duplicateStore holds one duplicate pair and returns its suggestion key.
 func duplicateStore(t *testing.T) (*Store, string) {
 	t.Helper()
 	s := testStore(t)
@@ -389,7 +382,7 @@ func TestAdvise(t *testing.T) {
 			if !slices.Equal(received, tc.notes) {
 				t.Errorf("notes = %q", received)
 			}
-			if !slices.Equal(argv, adviceArgv(adviser)) || dir != s.config.Root || !slices.Contains(env, "LEARN_PREFERENCES_MAINTENANCE=1") {
+			if !slices.Equal(argv, adviserArgs(adviser)) || dir != s.config.Root || !slices.Contains(env, "LEARN_PREFERENCES_MAINTENANCE=1") {
 				t.Errorf("argv %q dir %q env has marker %v", argv, dir, slices.Contains(env, "LEARN_PREFERENCES_MAINTENANCE=1"))
 			}
 			for _, id := range before.Suggestions[0].RuleIDs {
@@ -480,8 +473,6 @@ func TestAdviseFailures(t *testing.T) {
 	}
 }
 
-// TestAdviceHelperProcess is the CLI the exec runner test starts: it echoes
-// stdin to stdout in two writes, complains on stderr and exits 3.
 func TestAdviceHelperProcess(t *testing.T) {
 	if os.Getenv("HUNKYARD_ADVICE_HELPER") != "1" {
 		t.Skip("helper process")

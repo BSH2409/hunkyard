@@ -1,21 +1,3 @@
-// live-mode.row.js — DOM-composed live pin row.
-//
-// Rows mount the shared buildCommentCard from web/hunkyard-comment-card.js
-// so live pins reach parity with code-review's comment-card affordances
-// (Edit/Resolve/Reply/Collapse, body markdown render, live-thread badge).
-// Live-specific meta — route badge, chip label — is composed into the
-// shared card before the body so existing CSS rules
-// (`.hunkyard-live-comment-row`, `.hunkyard-live-comment-header`) keep
-// targeting the same nodes.
-//
-// Public API:
-//   renderLivePinRow(comment, deps) -> HTMLElement
-//     Returns the wrapper element ready for appendChild.
-//   chipLabel(domAnchor) -> string
-//
-// `deps` is an object with shared dependencies the card needs. live-mode.js
-// builds it once at boot; passing it explicitly keeps this module easy to
-// unit test.
 'use strict';
 (function (root, factory) {
   var api = factory();
@@ -27,7 +9,6 @@
   }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
 
-  // chipLabel — canonical version from hunkyard-comment-card-helpers.js.
   var chipLabel = (typeof window !== 'undefined' && window.hunkyard && window.hunkyard.commentCardHelpers)
     ? window.hunkyard.commentCardHelpers.chipLabel
     : function () { return 'pin'; };
@@ -41,13 +22,7 @@
     } catch (_) { return ''; }
   }
 
-  // ----- DOM-composed row (mounts shared buildCommentCard) ----------------
-
-  // makeReplyListBuilder — returns a (comment, filePath, extraClass) function
-  // that buildCommentCard can invoke. Closes over `deps` so we get markdown
-  // rendering, author colours, and icon SVGs. Output classes mirror
-  // code-review's renderReplyList exactly (.comment-replies / .comment-reply
-  // / .reply-header / .reply-meta / .reply-time / .reply-body) so the shared
+  // Output classes mirror code-review's renderReplyList exactly so the shared
   // style.css rules apply unchanged.
   function makeReplyListBuilder(deps) {
     deps = deps || {};
@@ -90,10 +65,6 @@
         }
         hdr.appendChild(meta);
 
-        // Per-reply Edit/Delete affordance — mirrors code-review's
-        // .comment-reply:hover .reply-actions reveal. Wiring of the click
-        // handlers is the live-mode controller's job; the chrome lives
-        // here so visuals match without a separate stylesheet.
         var actions = document.createElement('div');
         actions.className = 'reply-actions';
         var editBtn = document.createElement('button');
@@ -234,8 +205,6 @@
 
     var card = window.hunkyard && window.hunkyard.commentCard;
     if (!card || typeof card.buildCommentCard !== 'function') {
-      // Fallback: degrade to a minimal row so live mode still renders even
-      // if the shared module is missing. Should never happen in practice.
       var fallback = document.createElement('div');
       fallback.className = 'comment-card hunkyard-live-comment-row';
       fallback.dataset.id = commentId;
@@ -254,42 +223,23 @@
     });
 
     var parts = card.buildCommentCard(c, routePath, {
-      // Include `panel-comment-block` so the row gets the panel's tight
-      // 12px padding instead of the 56px left-gutter padding that
-      // `.comment-block` applies for inline (under-line) comments in
-      // code-review. Live pins always render in the side panel — there's
-      // no inline gutter to reserve space for. This matches code-review's
-      // own panel mount in app.js.
+      // `panel-comment-block` gives the row the panel's tight 12px padding instead of
+      // the 56px left-gutter padding that `.comment-block` applies for inline comments.
       wrapperClass: 'comment-block panel-comment-block hunkyard-live-comment-row-wrap',
-      // Drop the bespoke .hunkyard-live-comment-row chrome — code-review's
-      // .comment-card already provides border, background, and padded header
-      // bar. Adding a second border/background was the source of the
-      // "card-in-a-card" mismatch with code-review.
-      // Keep `hunkyard-live-comment-row` as a marker class so existing
-      // composer/edit rules can target it; the chrome comes from
-      // `.comment-card` (border, header bar, body padding) — see
-      // style-live.css where `.hunkyard-live-comment-row` is now neutralised.
+      // Keep `hunkyard-live-comment-row` as a marker class so existing composer/edit
+      // rules can target it; the chrome comes from `.comment-card`. Adding a second
+      // border/background makes a "card-in-a-card".
       cardClassExtra: 'hunkyard-live-comment-row' + (c.resolved ? ' resolved-card' : ''),
-      // Live mode has no drift concept — daemon stopped emitting the bit
-      // and there is no per-pin drift UI surface in this mode.
       suppressDrift: true,
-      // Auto-collapse resolved pins (parity with code-review's panel cards
-      // at app.js#renderCommentsPanel — `collapseDefault: isResolved`).
-      // Open pins stay expanded; resolved pins collapse to a one-line stub
-      // unless the user has explicitly toggled an override via the chevron.
       collapseDefault: !!c.resolved,
       showLineRef: false,
-      // Keep the live-mode reply composer separate from the shared card's
-      // built-in reply input. We append our own composer below when
-      // c._replyOpen is true so existing handlers (hunkyard-live-reply-*) keep
-      // working.
+      // Keep the live-mode reply composer separate from the shared card's built-in reply
+      // input so existing handlers (hunkyard-live-reply-*) keep working.
       showReplyInput: false,
       // Live pins are not "live" agent threads — that badge is reserved
       // for code-review comments where the agent is actively responding.
       isLiveThread: function () { return false; },
-      // Live mode does not dispatch agent requests via the comment card.
       isPendingAgentRequest: function () { return false; },
-      // Per-pin collapse store lives on live state.
       getCollapseOverride: deps.getCollapseOverride,
       setCollapseOverride: deps.setCollapseOverride,
       deps: {
@@ -323,16 +273,8 @@
     if (c.resolved) {
       parts.card.dataset.resolved = 'true';
       parts.wrapper.dataset.resolved = 'true';
-      // resolved-card matches code-review's hide-resolved logic and any
-      // future scoped styling; the .resolved class lets shared styling
-      // hooks (and the prior bespoke style-live rule, now removed)
-      // converge on a single selector.
     }
 
-    // Slot the live-specific meta (route badge + chip) into the shared
-    // header's left side, sitting where code-review puts the line-ref. This
-    // gives us one consistent header bar instead of a second band stacked
-    // above the body.
     var headerLeft = parts.card.querySelector('.comment-header-left');
     if (headerLeft && c.pin_number) {
       var pinNumber = document.createElement('span');
@@ -377,12 +319,8 @@
       if (body) body.before(targets);
     }
 
-    // Action buttons — match code-review's icon affordance + ordering
-    // (Resolve, Edit, Reply). Reply has no analogue in code-review (which
-    // uses an always-on reply input form below the card); live mode keeps
-    // an explicit Reply button because the reply composer is opened on
-    // demand, not always rendered. The icon-only treatment + .resolve-btn
-    // pill class hooks straight into the shared style.css rules.
+    // Live mode keeps an explicit Reply button because the reply composer is opened on
+    // demand, not always rendered.
     var resolveBtn = document.createElement('button');
     resolveBtn.type = 'button';
     var resolveCls = 'resolve-btn hunkyard-live-comment-resolve';
@@ -429,10 +367,6 @@
     replyBtn.innerHTML = (deps.iconReply || '') + '<span class="hunkyard-live-reply-label">Reply</span>';
     parts.actions.appendChild(replyBtn);
 
-    // Delete affordance — mirrors code-review's `.delete-btn` icon button on
-    // every comment card. Reply rows already had one (`.hunkyard-live-reply-delete`);
-    // top-level cards were missing the parent-comment delete entirely.
-    // Wired to `DELETE /api/comment/{id}?path=<pathname>` in live-mode.js.
     var deleteBtn = document.createElement('button');
     deleteBtn.type = 'button';
     deleteBtn.className = 'icon-btn delete-btn hunkyard-live-comment-delete';
@@ -517,7 +451,6 @@
       parts.card.appendChild(reanchor);
     }
 
-    // Inline reply composer when open.
     if (c._replyOpen) {
       parts.card.appendChild(buildTextForm('reply', {
         commentId: commentId, pathname: storagePath, value: c._replyDraft,
@@ -525,10 +458,6 @@
       }));
     }
 
-    // Inline edit composer — replaces the body when open. Locating the body
-    // we rendered through buildCommentCard and swapping it for the textarea
-    // form lets the existing markdown render path stay untouched while we're
-    // not editing.
     if (c._editOpen) {
       var bodyEl = parts.card.querySelector('.comment-body');
       var draft = c._editDraft != null ? c._editDraft : (c.body || '');

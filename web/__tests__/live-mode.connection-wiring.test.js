@@ -46,8 +46,6 @@ test('live-mode.js starts connection tracking on iframe navigation', () => {
   includes('function startConnectionTracking()');
   includes('function onIframeLoad()');
   includes("addEventListener('load', onIframeLoad)");
-  // agent-ready usually arrives before the load event; the load handler
-  // must not blindly reset a successful ready state.
   includes('agentReadyForCurrentLoad');
 });
 

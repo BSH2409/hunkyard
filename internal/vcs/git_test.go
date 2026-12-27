@@ -42,7 +42,7 @@ func TestDedup(t *testing.T) {
 	input := []FileChange{
 		{Path: "a.go", Status: "modified"},
 		{Path: "b.go", Status: "added"},
-		{Path: "a.go", Status: "added"}, // duplicate
+		{Path: "a.go", Status: "added"},
 	}
 	result := dedup(input)
 	if len(result) != 2 {
@@ -241,7 +241,6 @@ index abc..def 100644
 		t.Errorf("hunk header: old=%d,%d new=%d,%d", h.OldStart, h.OldCount, h.NewStart, h.NewCount)
 	}
 
-	// Count line types
 	adds, dels, ctx := 0, 0, 0
 	for _, l := range h.Lines {
 		switch l.Type {
@@ -260,7 +259,6 @@ index abc..def 100644
 		t.Errorf("expected 1 del, got %d", dels)
 	}
 	if ctx != 4 {
-		// 4 context lines: "package main", (blank line), "func main() {", "}"
 		t.Errorf("expected 4 context lines, got %d", ctx)
 	}
 }
@@ -310,23 +308,18 @@ func TestParseUnifiedDiff_LineNumbers(t *testing.T) {
 		t.Fatalf("expected 1 hunk, got %d", len(hunks))
 	}
 	lines := hunks[0].Lines
-	// context: old=5, new=5
 	if lines[0].OldNum != 5 || lines[0].NewNum != 5 {
 		t.Errorf("context line: old=%d new=%d, want 5,5", lines[0].OldNum, lines[0].NewNum)
 	}
-	// del: old=6
 	if lines[1].OldNum != 6 || lines[1].NewNum != 0 {
 		t.Errorf("del line: old=%d new=%d, want 6,0", lines[1].OldNum, lines[1].NewNum)
 	}
-	// add: new=6
 	if lines[2].OldNum != 0 || lines[2].NewNum != 6 {
 		t.Errorf("add line: old=%d new=%d, want 0,6", lines[2].OldNum, lines[2].NewNum)
 	}
-	// add: new=7
 	if lines[3].NewNum != 7 {
 		t.Errorf("second add: new=%d, want 7", lines[3].NewNum)
 	}
-	// context2: old=7, new=8
 	if lines[4].OldNum != 7 || lines[4].NewNum != 8 {
 		t.Errorf("context2: old=%d new=%d, want 7,8", lines[4].OldNum, lines[4].NewNum)
 	}
@@ -371,9 +364,7 @@ func TestChangedFiles_RealRepo(t *testing.T) {
 	os.Chdir(dir)
 	defer os.Chdir(origDir)
 
-	// Modify a file
 	testutil.WriteFile(t, filepath.Join(dir, "README.md"), "# Modified")
-	// Add a new file
 	testutil.WriteFile(t, filepath.Join(dir, "new.go"), "package main")
 
 	changes, err := ChangedFiles()
@@ -403,13 +394,11 @@ func TestChangedFiles_FeatureBranch(t *testing.T) {
 	os.Chdir(dir)
 	defer os.Chdir(origDir)
 
-	// Create a feature branch and add a file
 	testutil.Git(t, dir, "checkout", "-b", "feature/test")
 	testutil.WriteFile(t, filepath.Join(dir, "feature.go"), "package main")
 	testutil.Git(t, dir, "add", "feature.go")
 	testutil.Git(t, dir, "commit", "-m", "add feature")
 
-	// Also modify a file without committing
 	testutil.WriteFile(t, filepath.Join(dir, "README.md"), "# Updated")
 
 	changes, err := ChangedFiles()
@@ -435,7 +424,6 @@ func TestFileDiffUnified_RealRepo(t *testing.T) {
 	os.Chdir(dir)
 	defer os.Chdir(origDir)
 
-	// Modify README.md
 	testutil.WriteFile(t, filepath.Join(dir, "README.md"), "# Modified\n\nNew content\n")
 	testutil.Git(t, dir, "add", "README.md")
 
@@ -501,7 +489,6 @@ func TestRepoRoot_RealRepo(t *testing.T) {
 }
 
 func TestDefaultBranchOverride(t *testing.T) {
-	// Save and restore global state
 	origOverride := defaultBranchOverride
 	origResult := defaultBranchResult
 	t.Cleanup(func() {
@@ -510,24 +497,19 @@ func TestDefaultBranchOverride(t *testing.T) {
 		defaultBranchResult = origResult
 	})
 
-	// Without override, auto-detection runs (result may vary by environment).
-	// We only test that the override takes precedence.
 	defaultBranchOverride = "uat"
 	if got := DefaultBranch(); got != "uat" {
 		t.Errorf("DefaultBranch() = %q, want %q", got, "uat")
 	}
 
-	// Changing the override is reflected immediately (no cache involved).
 	defaultBranchOverride = "develop"
 	if got := DefaultBranch(); got != "develop" {
 		t.Errorf("DefaultBranch() = %q, want %q", got, "develop")
 	}
 
-	// Clearing the override falls back to auto-detection via sync.Once.
 	defaultBranchOverride = ""
 	ResetDefaultBranchOnceForTest()
 	defaultBranchResult = ""
-	// Just verify it doesn't panic and returns something non-empty.
 	if got := DefaultBranch(); got == "" {
 		t.Error("DefaultBranch() returned empty string without override")
 	}
@@ -555,7 +537,6 @@ func TestRemoteBranches(t *testing.T) {
 	os.Chdir(dir)
 	defer os.Chdir(origDir)
 
-	// Create a bare remote and push branches
 	bare := t.TempDir()
 	testutil.Git(t, bare, "init", "--bare")
 	testutil.Git(t, dir, "remote", "add", "origin", bare)
@@ -574,7 +555,6 @@ func TestRemoteBranches(t *testing.T) {
 		t.Fatalf("RemoteBranches: %v", err)
 	}
 
-	// Should contain "main" and "production", not "HEAD"
 	has := map[string]bool{}
 	for _, b := range branches {
 		has[b] = true
@@ -596,10 +576,8 @@ func TestChangedFilesBranch(t *testing.T) {
 	os.Chdir(dir)
 	defer os.Chdir(origDir)
 
-	// Record the main branch commit as base ref
 	baseRef := testutil.Git(t, dir, "rev-parse", "HEAD")
 
-	// Create a feature branch and commit a change
 	testutil.Git(t, dir, "checkout", "-b", "feature/scoped")
 	testutil.WriteFile(t, filepath.Join(dir, "feature.go"), "package main\n\nfunc Feature() {}\n")
 	testutil.Git(t, dir, "add", "feature.go")
@@ -618,48 +596,37 @@ func TestChangedFilesBranch(t *testing.T) {
 	}
 }
 
-// TestMergeBase_OriginMain verifies that MergeBase("origin/main") works correctly
-// when a feature branch is based on origin/main and local main is behind.
-// This is the scenario from https://github.com/BSH2409/hunkyard/issues/313.
 func TestMergeBase_OriginMain(t *testing.T) {
 	dir := testutil.InitTestRepo(t)
 	origDir, _ := os.Getwd()
 	os.Chdir(dir)
 	defer os.Chdir(origDir)
 
-	// Set up a bare remote and push main
 	bare := t.TempDir()
 	testutil.Git(t, bare, "init", "--bare")
 	testutil.Git(t, dir, "remote", "add", "origin", bare)
 	testutil.Git(t, dir, "push", "origin", "main")
 
-	// Record local main's commit
 	localMainSHA := testutil.Git(t, dir, "rev-parse", "main")
 
-	// Advance origin/main by committing on main and pushing, then resetting local main back
 	testutil.WriteFile(t, filepath.Join(dir, "upstream.go"), "package main\n")
 	testutil.Git(t, dir, "add", "upstream.go")
 	testutil.Git(t, dir, "commit", "-m", "upstream commit")
 	testutil.Git(t, dir, "push", "origin", "main")
-	// Reset local main back to simulate not fast-forwarding
 	testutil.Git(t, dir, "reset", "--hard", localMainSHA)
 
-	// Fetch in the original repo so origin/main is ahead of local main
 	testutil.Git(t, dir, "fetch", "origin")
 	originMainSHA := testutil.Git(t, dir, "rev-parse", "origin/main")
 
-	// Sanity: origin/main should be ahead of local main
 	if localMainSHA == originMainSHA {
 		t.Fatal("origin/main should be ahead of local main")
 	}
 
-	// Create a feature branch based on origin/main (the reporter's workflow)
 	testutil.Git(t, dir, "checkout", "-b", "feature/test", "origin/main")
 	testutil.WriteFile(t, filepath.Join(dir, "feature.go"), "package main\n")
 	testutil.Git(t, dir, "add", "feature.go")
 	testutil.Git(t, dir, "commit", "-m", "feature commit")
 
-	// MergeBase against "origin/main" should give origin/main's SHA (tight diff)
 	mb, err := MergeBase("origin/main")
 	if err != nil {
 		t.Fatalf("MergeBase(origin/main) failed: %v", err)
@@ -668,7 +635,6 @@ func TestMergeBase_OriginMain(t *testing.T) {
 		t.Errorf("MergeBase(origin/main) = %s, want %s", mb[:12], originMainSHA[:12])
 	}
 
-	// MergeBase against local "main" gives the older SHA (bloated diff)
 	mbLocal, err := MergeBase("main")
 	if err != nil {
 		t.Fatalf("MergeBase(main) failed: %v", err)
@@ -677,7 +643,6 @@ func TestMergeBase_OriginMain(t *testing.T) {
 		t.Errorf("MergeBase(main) = %s, want %s", mbLocal[:12], localMainSHA[:12])
 	}
 
-	// changedFilesBranch with origin/main merge-base should only show feature.go
 	changes, err := changedFilesBranch(mb)
 	if err != nil {
 		t.Fatal(err)
@@ -693,7 +658,6 @@ func TestMergeBase_OriginMain(t *testing.T) {
 		t.Errorf("upstream.go should NOT appear when diffing against origin/main")
 	}
 
-	// changedFilesBranch with local main merge-base incorrectly shows upstream.go too
 	changesLocal, err := changedFilesBranch(mbLocal)
 	if err != nil {
 		t.Fatal(err)
@@ -707,25 +671,18 @@ func TestMergeBase_OriginMain(t *testing.T) {
 	}
 }
 
-// TestDefaultBaseRef_PrefersOrigin verifies that when origin/<defaultBranch>
-// exists, defaultBaseRef returns it instead of the bare local name. This is
-// the fix for https://github.com/BSH2409/hunkyard/issues/377 — auto-detect
-// should diff against the remote-tracking ref so a stale local main doesn't
-// produce a bloated diff.
 func TestDefaultBaseRef_PrefersOrigin(t *testing.T) {
 	dir := testutil.InitTestRepo(t)
 	origDir, _ := os.Getwd()
 	os.Chdir(dir)
 	defer os.Chdir(origDir)
 
-	// No remote yet — should fall back to the bare local name.
 	ResetDefaultBranchOnceForTest()
 	defaultBranchResult = ""
 	if got := DefaultBaseRef(); got != "main" {
 		t.Errorf("without remote: DefaultBaseRef() = %q, want %q", got, "main")
 	}
 
-	// Add a remote and push so refs/remotes/origin/main exists.
 	bare := t.TempDir()
 	testutil.Git(t, bare, "init", "--bare")
 	testutil.Git(t, dir, "remote", "add", "origin", bare)
@@ -737,7 +694,6 @@ func TestDefaultBaseRef_PrefersOrigin(t *testing.T) {
 		t.Errorf("with remote: DefaultBaseRef() = %q, want %q", got, "origin/main")
 	}
 
-	// Override should suppress remote preference — user picked the ref.
 	SetDefaultBranchOverride("custom")
 	defer SetDefaultBranchOverride("")
 	if got := DefaultBaseRef(); got != "custom" {
@@ -745,10 +701,6 @@ func TestDefaultBaseRef_PrefersOrigin(t *testing.T) {
 	}
 }
 
-// TestMergeBase_FallsBackToOriginWhenLocalMissing covers the worktree-off-bare
-// scenario where the local default branch ref doesn't exist (only the remote-
-// tracking ref does). MergeBase("main") must transparently fall back to
-// origin/main so callers don't have to special-case it.
 func TestMergeBase_FallsBackToOriginWhenLocalMissing(t *testing.T) {
 	dir := testutil.InitTestRepo(t)
 	origDir, _ := os.Getwd()
@@ -766,7 +718,6 @@ func TestMergeBase_FallsBackToOriginWhenLocalMissing(t *testing.T) {
 	testutil.Git(t, dir, "add", "feature.go")
 	testutil.Git(t, dir, "commit", "-m", "feature commit")
 
-	// Delete local main so only origin/main remains — the bare-repo-worktree case
 	testutil.Git(t, dir, "branch", "-D", "main")
 
 	mb, err := MergeBase("main")
@@ -799,7 +750,6 @@ func TestChangedFilesStaged(t *testing.T) {
 	os.Chdir(dir)
 	defer os.Chdir(origDir)
 
-	// Stage a modification without committing
 	testutil.WriteFile(t, filepath.Join(dir, "README.md"), "# Staged change")
 	testutil.Git(t, dir, "add", "README.md")
 
@@ -816,7 +766,6 @@ func TestChangedFilesStaged(t *testing.T) {
 		t.Errorf("expected README.md as modified in staged, got %+v", staged)
 	}
 
-	// Unstaged should NOT contain the staged file
 	unstaged, err := changedFilesUnstaged()
 	if err != nil {
 		t.Fatal(err)
@@ -834,7 +783,6 @@ func TestChangedFilesUnstaged(t *testing.T) {
 	os.Chdir(dir)
 	defer os.Chdir(origDir)
 
-	// Modify a tracked file without staging
 	testutil.WriteFile(t, filepath.Join(dir, "README.md"), "# Unstaged change")
 
 	unstaged, err := changedFilesUnstaged()
@@ -850,7 +798,6 @@ func TestChangedFilesUnstaged(t *testing.T) {
 		t.Errorf("expected README.md as modified in unstaged, got %+v", unstaged)
 	}
 
-	// Staged should NOT contain the unstaged file
 	staged, err := changedFilesStaged()
 	if err != nil {
 		t.Fatal(err)
@@ -868,7 +815,6 @@ func TestChangedFilesUnstaged_IncludesUntracked(t *testing.T) {
 	os.Chdir(dir)
 	defer os.Chdir(origDir)
 
-	// Create an untracked file
 	testutil.WriteFile(t, filepath.Join(dir, "untracked.go"), "package main")
 
 	unstaged, err := changedFilesUnstaged()
@@ -895,20 +841,16 @@ func TestChangedFilesScoped_Dispatcher(t *testing.T) {
 
 	baseRef := testutil.Git(t, dir, "rev-parse", "HEAD")
 
-	// Create a feature branch with a committed change
 	testutil.Git(t, dir, "checkout", "-b", "feature/dispatch")
 	testutil.WriteFile(t, filepath.Join(dir, "branch.go"), "package main")
 	testutil.Git(t, dir, "add", "branch.go")
 	testutil.Git(t, dir, "commit", "-m", "branch change")
 
-	// Stage a file
 	testutil.WriteFile(t, filepath.Join(dir, "staged.go"), "package main")
 	testutil.Git(t, dir, "add", "staged.go")
 
-	// Leave a file unstaged
 	testutil.WriteFile(t, filepath.Join(dir, "README.md"), "# Unstaged")
 
-	// Test "branch" scope
 	branchChanges, err := ChangedFilesScoped("branch", baseRef)
 	if err != nil {
 		t.Fatal(err)
@@ -921,7 +863,6 @@ func TestChangedFilesScoped_Dispatcher(t *testing.T) {
 		t.Error("branch scope should include branch.go")
 	}
 
-	// Test "staged" scope
 	stagedChanges, err := ChangedFilesScoped("staged", "")
 	if err != nil {
 		t.Fatal(err)
@@ -934,7 +875,6 @@ func TestChangedFilesScoped_Dispatcher(t *testing.T) {
 		t.Error("staged scope should include staged.go")
 	}
 
-	// Test "unstaged" scope
 	unstagedChanges, err := ChangedFilesScoped("unstaged", "")
 	if err != nil {
 		t.Fatal(err)
@@ -947,7 +887,6 @@ func TestChangedFilesScoped_Dispatcher(t *testing.T) {
 		t.Error("unstaged scope should include README.md")
 	}
 
-	// Test default scope (falls back to ChangedFiles)
 	defaultChanges, err := ChangedFilesScoped("", "")
 	if err != nil {
 		t.Fatal(err)
@@ -963,7 +902,6 @@ func TestFileDiffScoped_Default(t *testing.T) {
 	os.Chdir(dir)
 	defer os.Chdir(origDir)
 
-	// Modify and stage a change
 	testutil.WriteFile(t, filepath.Join(dir, "README.md"), "# Default scope\n")
 	testutil.Git(t, dir, "add", "README.md")
 
@@ -999,17 +937,14 @@ func TestFileDiffScoped_DifferentHunksPerScope(t *testing.T) {
 
 	baseRef := testutil.Git(t, dir, "rev-parse", "HEAD")
 
-	// Commit a change on a branch
 	testutil.Git(t, dir, "checkout", "-b", "feature/multi-scope")
 	testutil.WriteFile(t, filepath.Join(dir, "README.md"), "# Branch change\n")
 	testutil.Git(t, dir, "add", "README.md")
 	testutil.Git(t, dir, "commit", "-m", "branch edit")
 
-	// Stage a further change
 	testutil.WriteFile(t, filepath.Join(dir, "README.md"), "# Branch change\n\nStaged line\n")
 	testutil.Git(t, dir, "add", "README.md")
 
-	// Make an unstaged change on top
 	testutil.WriteFile(t, filepath.Join(dir, "README.md"), "# Branch change\n\nStaged line\nUnstaged line\n")
 
 	branchHunks, err := FileDiffScoped("README.md", "branch", baseRef, dir, false)
@@ -1027,7 +962,6 @@ func TestFileDiffScoped_DifferentHunksPerScope(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// All three scopes should return hunks
 	if len(branchHunks) == 0 {
 		t.Error("expected branch hunks")
 	}
@@ -1038,13 +972,6 @@ func TestFileDiffScoped_DifferentHunksPerScope(t *testing.T) {
 		t.Error("expected unstaged hunks")
 	}
 
-	// The hunks should differ because each scope sees a different diff.
-	// Branch scope: "# Test" -> "# Branch change\n\nStaged line\n" (committed content vs base)
-	// Wait — branch is baseRef..HEAD so it only sees committed changes, not staged/unstaged.
-	// Staged scope: committed content -> staged content (adding "Staged line")
-	// Unstaged scope: staged content -> working tree (adding "Unstaged line")
-
-	// Count total add lines per scope to verify they differ
 	countAdds := func(hunks []DiffHunk) int {
 		n := 0
 		for _, h := range hunks {
@@ -1061,26 +988,13 @@ func TestFileDiffScoped_DifferentHunksPerScope(t *testing.T) {
 	stagedAdds := countAdds(stagedHunks)
 	unstagedAdds := countAdds(unstagedHunks)
 
-	// Branch sees: "# Test" -> "# Branch change" (the committed state)
-	// Staged sees: "# Branch change" -> "# Branch change\n\nStaged line"
-	// Unstaged sees: "# Branch change\n\nStaged line" -> "# Branch change\n\nStaged line\nUnstaged line"
-	// So each scope should have different add counts.
 	if branchAdds == stagedAdds && stagedAdds == unstagedAdds {
 		t.Errorf("expected different add counts per scope, all were %d", branchAdds)
 	}
 }
 
-// TestParseUnifiedDiff_BlankContextLines verifies that blank context lines
-// (empty lines in the source that appear as bare empty lines in diff output
-// without a leading space, e.g. when diff.suppressBlankEmpty is set) are
-// correctly treated as context lines and don't desync line numbers.
 func TestParseUnifiedDiff_BlankContextLines(t *testing.T) {
-	// Simulate a diff where blank context lines have no leading space.
-	// This happens when git's diff.suppressBlankEmpty config is true,
-	// or with some git versions that strip trailing whitespace from blank lines.
 	diff := "--- a/file.ex\n+++ b/file.ex\n@@ -1,5 +1,5 @@\n line1\n\n line3\n-old\n+new\n line5\n"
-	// The empty line between "line1" and "line3" has NO leading space.
-	// It should be treated as a context line.
 
 	hunks := ParseUnifiedDiff(diff)
 	if len(hunks) != 1 {
@@ -1089,7 +1003,6 @@ func TestParseUnifiedDiff_BlankContextLines(t *testing.T) {
 
 	h := hunks[0]
 
-	// Count line types
 	adds, dels, ctx := 0, 0, 0
 	for _, l := range h.Lines {
 		switch l.Type {
@@ -1102,8 +1015,6 @@ func TestParseUnifiedDiff_BlankContextLines(t *testing.T) {
 		}
 	}
 
-	// With the blank line properly handled as context:
-	// line1 (ctx), blank (ctx), line3 (ctx), old (del), new (add), line5 (ctx) = 4 ctx, 1 del, 1 add
 	if adds != 1 {
 		t.Errorf("expected 1 add, got %d", adds)
 	}
@@ -1114,44 +1025,34 @@ func TestParseUnifiedDiff_BlankContextLines(t *testing.T) {
 		t.Errorf("expected 4 context lines (including blank), got %d", ctx)
 	}
 
-	// Verify line numbers are correct (not desynced by the blank line)
-	// Expected: line1 (old=1,new=1), blank (old=2,new=2), line3 (old=3,new=3),
-	//           old (old=4), new (new=4), line5 (old=5,new=5)
 	if len(h.Lines) != 6 {
 		t.Fatalf("expected 6 lines, got %d", len(h.Lines))
 	}
 
-	// Check the del line has correct old line number
 	delLine := h.Lines[3]
 	if delLine.Type != "del" || delLine.OldNum != 4 {
 		t.Errorf("del line: type=%q oldNum=%d, want type=del oldNum=4", delLine.Type, delLine.OldNum)
 	}
 
-	// Check the add line has correct new line number
 	addLine := h.Lines[4]
 	if addLine.Type != "add" || addLine.NewNum != 4 {
 		t.Errorf("add line: type=%q newNum=%d, want type=add newNum=4", addLine.Type, addLine.NewNum)
 	}
 
-	// Check last context line has correct numbers
 	lastLine := h.Lines[5]
 	if lastLine.OldNum != 5 || lastLine.NewNum != 5 {
 		t.Errorf("last context: old=%d new=%d, want 5,5", lastLine.OldNum, lastLine.NewNum)
 	}
 }
 
-// TestFileDiff_SuppressBlankEmpty verifies correct parsing when
-// git's diff.suppressBlankEmpty config strips leading spaces from blank context lines.
 func TestFileDiff_SuppressBlankEmpty(t *testing.T) {
 	dir := testutil.InitTestRepo(t)
 	origDir, _ := os.Getwd()
 	os.Chdir(dir)
 	defer os.Chdir(origDir)
 
-	// Enable suppressBlankEmpty
 	testutil.Git(t, dir, "config", "diff.suppressBlankEmpty", "true")
 
-	// File with blank lines between code blocks
 	original := "func A() {\n}\n\nfunc B() {\n\treturn old\n}\n\nfunc C() {\n}\n"
 	modified := "func A() {\n}\n\nfunc B() {\n\treturn new\n}\n\nfunc C() {\n}\n"
 
@@ -1170,7 +1071,6 @@ func TestFileDiff_SuppressBlankEmpty(t *testing.T) {
 		t.Fatal("expected at least one hunk")
 	}
 
-	// Verify the del/add lines are correctly identified
 	var foundDel, foundAdd bool
 	for _, h := range hunks {
 		for _, l := range h.Lines {
@@ -1189,7 +1089,6 @@ func TestFileDiff_SuppressBlankEmpty(t *testing.T) {
 		t.Error("missing add line with 'return new'")
 	}
 
-	// Verify blank lines are preserved as context (not dropped)
 	blankContextCount := 0
 	for _, h := range hunks {
 		for _, l := range h.Lines {
@@ -1204,10 +1103,7 @@ func TestFileDiff_SuppressBlankEmpty(t *testing.T) {
 	t.Logf("blank context lines found: %d", blankContextCount)
 }
 
-// TestParseUnifiedDiff_BlankContextAtEndOfHunk verifies that a bare blank
-// context line at the very end of a hunk is correctly consumed.
 func TestParseUnifiedDiff_BlankContextAtEndOfHunk(t *testing.T) {
-	// Hunk: line1 (ctx), old (del), new (add), blank-at-end (ctx).
 	// A second hunk follows so the blank line isn't the last thing in the
 	// diff string (TrimRight would eat it otherwise).
 	diff := "--- a/f.txt\n+++ b/f.txt\n@@ -1,3 +1,3 @@\n line1\n-old\n+new\n\n@@ -10,2 +10,2 @@\n-x\n+y\n"
@@ -1234,11 +1130,7 @@ func TestParseUnifiedDiff_BlankContextAtEndOfHunk(t *testing.T) {
 	}
 }
 
-// TestParseUnifiedDiff_ConsecutiveBlankContextLines verifies that multiple
-// consecutive bare blank lines are each treated as context lines.
 func TestParseUnifiedDiff_ConsecutiveBlankContextLines(t *testing.T) {
-	// Hunk with two consecutive blank context lines between content.
-	// line1 (ctx), blank (ctx), blank (ctx), old (del), new (add), line5 (ctx)
 	diff := "--- a/f.txt\n+++ b/f.txt\n@@ -1,5 +1,5 @@\n line1\n\n\n-old\n+new\n line5\n"
 
 	hunks := ParseUnifiedDiff(diff)
@@ -1251,7 +1143,6 @@ func TestParseUnifiedDiff_ConsecutiveBlankContextLines(t *testing.T) {
 		t.Fatalf("expected 6 lines, got %d", len(h.Lines))
 	}
 
-	// Lines[1] and Lines[2] should both be blank context lines
 	for _, i := range []int{1, 2} {
 		l := h.Lines[i]
 		if l.Type != "context" || l.Content != "" {
@@ -1259,7 +1150,6 @@ func TestParseUnifiedDiff_ConsecutiveBlankContextLines(t *testing.T) {
 		}
 	}
 
-	// Verify line numbers didn't desync
 	delLine := h.Lines[3]
 	if delLine.Type != "del" || delLine.OldNum != 4 {
 		t.Errorf("del line: type=%q oldNum=%d, want del at 4", delLine.Type, delLine.OldNum)
@@ -1274,10 +1164,7 @@ func TestParseUnifiedDiff_ConsecutiveBlankContextLines(t *testing.T) {
 	}
 }
 
-// TestParseUnifiedDiff_MultipleHunksWithBlankLines verifies that blank context
-// lines in multiple hunks are each handled independently.
 func TestParseUnifiedDiff_MultipleHunksWithBlankLines(t *testing.T) {
-	// Two hunks, each containing a bare blank context line.
 	diff := "--- a/f.txt\n+++ b/f.txt\n" +
 		"@@ -1,4 +1,4 @@\n line1\n\n-old1\n+new1\n line4\n" +
 		"@@ -10,4 +10,4 @@\n line10\n\n-old2\n+new2\n line13\n"
@@ -1288,7 +1175,6 @@ func TestParseUnifiedDiff_MultipleHunksWithBlankLines(t *testing.T) {
 	}
 
 	for i, h := range hunks {
-		// Each hunk: content (ctx), blank (ctx), old (del), new (add), content (ctx)
 		if len(h.Lines) != 5 {
 			t.Errorf("hunk %d: expected 5 lines, got %d", i, len(h.Lines))
 			continue
@@ -1310,7 +1196,6 @@ func TestParseUnifiedDiff_MultipleHunksWithBlankLines(t *testing.T) {
 		}
 	}
 
-	// Verify line numbers in second hunk
 	h2 := hunks[1]
 	if h2.Lines[0].OldNum != 10 || h2.Lines[0].NewNum != 10 {
 		t.Errorf("hunk 2 first line: old=%d new=%d, want 10,10", h2.Lines[0].OldNum, h2.Lines[0].NewNum)
@@ -1323,10 +1208,8 @@ func TestParseUnifiedDiff_MultipleHunksWithBlankLines(t *testing.T) {
 func TestCommitLog(t *testing.T) {
 	dir := testutil.InitTestRepo(t)
 
-	// Record the main branch commit as base ref
 	baseRef := testutil.Git(t, dir, "rev-parse", "HEAD")
 
-	// Create a feature branch with two commits
 	testutil.Git(t, dir, "checkout", "-b", "feature/commits")
 	testutil.WriteFile(t, filepath.Join(dir, "a.go"), "package main\n\nfunc A() {}\n")
 	testutil.Git(t, dir, "add", "a.go")
@@ -1345,7 +1228,6 @@ func TestCommitLog(t *testing.T) {
 		t.Fatalf("expected 2 commits, got %d", len(commits))
 	}
 
-	// Newest commit first
 	if commits[0].Message != "add function B" {
 		t.Errorf("commits[0].Message = %q, want %q", commits[0].Message, "add function B")
 	}
@@ -1353,7 +1235,6 @@ func TestCommitLog(t *testing.T) {
 		t.Errorf("commits[1].Message = %q, want %q", commits[1].Message, "add function A")
 	}
 
-	// Short SHAs should be 7 characters
 	for i, c := range commits {
 		if len(c.ShortSHA) != 7 {
 			t.Errorf("commits[%d].ShortSHA = %q, want 7 chars", i, c.ShortSHA)
@@ -1367,7 +1248,6 @@ func TestCommitLog(t *testing.T) {
 		if c.Date == "" {
 			t.Errorf("commits[%d].Date is empty", i)
 		}
-		// SHA should start with ShortSHA
 		if !strings.HasPrefix(c.SHA, c.ShortSHA) {
 			t.Errorf("commits[%d].SHA %q does not start with ShortSHA %q", i, c.SHA, c.ShortSHA)
 		}
@@ -1377,7 +1257,6 @@ func TestCommitLog(t *testing.T) {
 func TestCommitLogEmpty(t *testing.T) {
 	dir := testutil.InitTestRepo(t)
 
-	// Empty baseRef should return nil
 	commits, err := CommitLog("", "", dir)
 	if err != nil {
 		t.Fatal(err)
@@ -1406,7 +1285,6 @@ func TestCommitLog_BetweenSHAs(t *testing.T) {
 	testutil.Git(t, dir, "add", "c.go")
 	testutil.Git(t, dir, "commit", "-m", "C")
 
-	// HEAD is at C; explicit head=B should return only [B, A].
 	commits, err := CommitLog(baseRef, shaB, dir)
 	if err != nil {
 		t.Fatal(err)
@@ -1418,7 +1296,6 @@ func TestCommitLog_BetweenSHAs(t *testing.T) {
 		t.Errorf("messages = [%q, %q], want [B, A]", commits[0].Message, commits[1].Message)
 	}
 
-	// Explicit head=A should return only [A].
 	commits, err = CommitLog(baseRef, shaA, dir)
 	if err != nil {
 		t.Fatal(err)
@@ -1427,7 +1304,6 @@ func TestCommitLog_BetweenSHAs(t *testing.T) {
 		t.Fatalf("CommitLog(base, A, dir) = %+v, want [A]", commits)
 	}
 
-	// Empty headRef should default to HEAD (working-tree behavior, returns C, B, A).
 	commits, err = CommitLog(baseRef, "", dir)
 	if err != nil {
 		t.Fatal(err)
@@ -1443,19 +1319,16 @@ func TestCommitLog_BetweenSHAs(t *testing.T) {
 func TestChangedFilesForCommit(t *testing.T) {
 	dir := testutil.InitTestRepo(t)
 
-	// Create a feature branch with two commits
 	testutil.Git(t, dir, "checkout", "-b", "feature/commit-files")
 	testutil.WriteFile(t, filepath.Join(dir, "a.txt"), "hello\n")
 	testutil.Git(t, dir, "add", "a.txt")
 	testutil.Git(t, dir, "commit", "-m", "add a.txt")
 
-	// Second commit: add b.txt and modify a.txt
 	testutil.WriteFile(t, filepath.Join(dir, "b.txt"), "world\n")
 	testutil.WriteFile(t, filepath.Join(dir, "a.txt"), "hello modified\n")
 	testutil.Git(t, dir, "add", "a.txt", "b.txt")
 	testutil.Git(t, dir, "commit", "-m", "add b.txt and modify a.txt")
 
-	// Get HEAD SHA
 	sha := testutil.Git(t, dir, "rev-parse", "HEAD")
 
 	changes, err := ChangedFilesForCommit(sha, dir)
@@ -1482,13 +1355,11 @@ func TestChangedFilesForCommit(t *testing.T) {
 func TestFileDiffForCommit(t *testing.T) {
 	dir := testutil.InitTestRepo(t)
 
-	// Create a feature branch and commit a file
 	testutil.Git(t, dir, "checkout", "-b", "feature/commit-diff")
 	testutil.WriteFile(t, filepath.Join(dir, "code.go"), "package main\n\nfunc Hello() {}\n")
 	testutil.Git(t, dir, "add", "code.go")
 	testutil.Git(t, dir, "commit", "-m", "add code.go")
 
-	// Get HEAD SHA
 	sha := testutil.Git(t, dir, "rev-parse", "HEAD")
 
 	hunks, err := FileDiffForCommit("code.go", sha, dir, false)
@@ -1500,7 +1371,6 @@ func TestFileDiffForCommit(t *testing.T) {
 		t.Fatal("expected at least one hunk")
 	}
 
-	// Verify the hunk contains add lines for the new file
 	addCount := 0
 	for _, h := range hunks {
 		for _, l := range h.Lines {
@@ -1709,7 +1579,6 @@ func TestDiffNumstatBetweenSHAs(t *testing.T) {
 	testutil.Git(t, dir, "commit", "-m", "modify stats and add newfile")
 	head := strings.TrimSpace(testutil.Git(t, dir, "rev-parse", "HEAD"))
 
-	// Dirty WT must not affect between-SHA numstat.
 	testutil.WriteFile(t, filepath.Join(dir, "stats.go"), "package main\n\nfunc dirty() {}\n")
 
 	stats, err := DiffNumstatBetweenSHAs(base, head, dir)
@@ -1760,7 +1629,6 @@ func TestDiffNumstatBinary(t *testing.T) {
 
 func TestFileDiffForCommit_RootCommit(t *testing.T) {
 	dir := testutil.InitTestRepo(t)
-	// Get the initial (root) commit SHA.
 	sha := testutil.Git(t, dir, "rev-parse", "HEAD")
 
 	hunks, err := FileDiffForCommit("README.md", sha, dir, false)
@@ -1795,7 +1663,6 @@ func TestFileDiffForCommit_FileNotInCommit(t *testing.T) {
 	testutil.Git(t, dir, "commit", "-m", "add other")
 	sha := testutil.Git(t, dir, "rev-parse", "HEAD")
 
-	// README.md was not changed in this commit.
 	hunks, err := FileDiffForCommit("README.md", sha, dir, false)
 	if err != nil {
 		t.Fatalf("FileDiffForCommit: %v", err)

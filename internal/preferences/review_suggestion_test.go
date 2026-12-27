@@ -22,8 +22,6 @@ type pushTrial struct {
 	read func() []map[string]any
 }
 
-// newSuggestionTrial checks out a branch named totals in a repository whose
-// main is on its remote.
 func newSuggestionTrial(t *testing.T, mode string) pushTrial {
 	t.Helper()
 	read := telemetryOn(t)
@@ -73,7 +71,7 @@ func TestReviewSuggestionFollowsAPush(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		commands []string
-		want     []string // empty: nothing is said
+		want     []string
 	}{
 		{"a large push", []string{writeCart, commitAll, push}, []string{"150 changed lines in 1 file ", "/hunkyard origin/main...totals"}},
 		{"a small push", []string{writeTotals, commitAll, push}, nil},

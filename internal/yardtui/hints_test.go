@@ -12,8 +12,8 @@ func TestViewFooter(t *testing.T) {
 		name       string
 		keys       []termui.Key
 		width      int
-		prefix     string // the plain footer starts with it
-		suffix     string // and ends with it
+		prefix     string
+		suffix     string
 		bold, dim  []string
 		notContain []string
 	}{

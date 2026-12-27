@@ -8,7 +8,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// hints is the footer while a run is on screen.
 func (r resolveRun) hints() []termui.KeyHint {
 	switch r.phase {
 	case resolvePending:
@@ -26,10 +25,6 @@ func (r resolveRun) hints() []termui.KeyHint {
 	return []termui.KeyHint{stopHint}
 }
 
-// resolveLines is the run in rows rows of width cells: the log of a
-// run-all, the title, the item, the model's notes and the decision. Short
-// of rows the notes give way first, then the log, then the item; the title
-// and the decision stay.
 func (m Model) resolveLines(width, rows int) []termui.Line {
 	r := m.resolve
 	block := m.resolveBlock(width)
@@ -49,8 +44,6 @@ func (m Model) resolveLines(width, rows int) []termui.Line {
 	return append(append(append(append(log, r.title(m.adviserLabel)), item...), notes...), block...)
 }
 
-// section is lines under a blank line, cut to room rows; without room for
-// a line besides the blank it is left out.
 func section(lines []termui.Line, room int) []termui.Line {
 	if len(lines) == 0 || room < 2 {
 		return nil
@@ -58,8 +51,6 @@ func section(lines []termui.Line, room int) []termui.Line {
 	return append([]termui.Line{nil}, lines[:min(len(lines), room-1)]...)
 }
 
-// title is "Resolving with claude · haiku" and, dim, the seconds the call
-// has taken and the item's place in a run-all.
 func (r resolveRun) title(label string) termui.Line {
 	if r.polish.active {
 		return r.polishTitle()
@@ -83,10 +74,6 @@ func (r resolveRun) logLines(width int) []termui.Line {
 	return lines
 }
 
-// resolveItem is each member's directive cut to two lines beside its
-// marker, ▸ on the rule the proposal keeps, with the words one of two
-// members has and the other lacks in bold; or the observation's excerpt.
-// A reword shows its rule's whole wording, the words it drops in bold.
 func (m Model) resolveItem(width int) []termui.Line {
 	r := m.resolve
 	kept := r.retainID
@@ -119,8 +106,6 @@ func (m Model) resolveItem(width int) []termui.Line {
 	return lines
 }
 
-// noteLines is the model's notes wrapped; before the first note,
-// "thinking…" and the token count when one has arrived.
 func (r resolveRun) noteLines(width int) []termui.Line {
 	lines := []termui.Line{}
 	for _, paragraph := range strings.Split(r.notes, "\n") {
@@ -137,10 +122,6 @@ func (r resolveRun) noteLines(width int) []termui.Line {
 	return []termui.Line{termui.Dim("thinking…")}
 }
 
-// resolveBlock is the decision: PROPOSAL, APPLIED or LEFT AS IS with the
-// action in words, then a row for each thing the action sets, and why when
-// the decision gives a reason. An error is one sentence in the conflict
-// colour instead.
 func (m Model) resolveBlock(width int) []termui.Line {
 	r := m.resolve
 	if r.failure != "" {
@@ -187,7 +168,6 @@ func (m Model) resolveBlock(width int) []termui.Line {
 	return lines
 }
 
-// memberIndex is the place of rule id among the members, or -1.
 func (r resolveRun) memberIndex(id string) int {
 	return slices.IndexFunc(r.members, func(member resolveMember) bool { return id != "" && member.id == id })
 }
@@ -200,7 +180,6 @@ func (r resolveRun) memberTexts() []string {
 	return texts
 }
 
-// firstWords is the start of text, at most six words, with "…" when cut.
 func firstWords(text string) string {
 	words := strings.Fields(text)
 	if len(words) <= 6 {

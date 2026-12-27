@@ -70,7 +70,6 @@ test.describe('live-mode pin composer — M11 sustained highlight', () => {
 
   test('route change auto-clears the highlight', async ({ page }) => {
     await openPinComposer(page);
-    // Switch back to navigate mode so the link click is not suppressed by the agent.
     await page.locator('#liveModeToggle button[data-mode="navigate"]').click();
     await getIframe(page).locator(NAV_OTHER).click();
     await expect(page.locator('#liveRouteName')).toHaveText('/dashboard');
@@ -92,7 +91,6 @@ test.describe('live-mode composer — M16 keyboard shortcuts', () => {
   });
 
   test('reply composer in panel honours the same shortcuts', async ({ page }) => {
-    // Seed a pin, then open its reply composer in the panel.
     await openPinComposer(page);
     await page.locator('.hunkyard-live-composer-body').fill('Top-level pin');
     await page.locator('.hunkyard-live-composer-save').click();
@@ -125,12 +123,10 @@ test.describe('live-mode composer — M17 confirm-before-discard on Esc', () => 
     const ta = page.locator('.hunkyard-live-composer-body');
     await ta.fill('partial draft');
 
-    // Decline confirm — composer must remain.
     page.once('dialog', async (d) => { await d.dismiss(); });
     await ta.press('Escape');
     await expect(page.locator('.hunkyard-live-composer')).toBeVisible();
 
-    // Accept confirm — composer closes, highlight cleared.
     page.once('dialog', async (d) => { await d.accept(); });
     await ta.press('Escape');
     await expect(page.locator('.hunkyard-live-composer')).toHaveCount(0);
@@ -143,10 +139,10 @@ test.describe('live-mode reply edit / delete — parity with code-review', () =>
     await clearAllLivePins(request);
   });
 
-  // Seed pin + reply by driving the UI. Uses `button.hunkyard-live-comment-reply`
-  // (the action-bar Reply button) and `.hunkyard-live-comment-replies
-  // .hunkyard-live-comment-reply` (the rendered reply row) to avoid the dual
-  // meaning of `.hunkyard-live-comment-reply` (matches both).
+  // Uses `button.hunkyard-live-comment-reply` (the action-bar Reply button) and
+  // `.hunkyard-live-comment-replies .hunkyard-live-comment-reply` (the rendered
+  // reply row) to avoid the dual meaning of `.hunkyard-live-comment-reply`
+  // (matches both).
   async function seedPinWithReply(page: import('@playwright/test').Page, replyBody: string) {
     await openPinComposer(page);
     await page.locator('.hunkyard-live-composer-body').fill('Top-level pin');
@@ -170,7 +166,6 @@ test.describe('live-mode reply edit / delete — parity with code-review', () =>
     await expect(editTa).toBeVisible();
     await editTa.fill('Edited reply body');
     await page.locator('#commentsPanelBody .hunkyard-live-comment-replies .hunkyard-live-comment-reply button', { hasText: 'Update Reply' }).click();
-    // After refresh, the new body is rendered.
     await expect(page.locator('#commentsPanelBody .reply-body').filter({ hasText: 'Edited reply body' })).toBeVisible();
   });
 
@@ -234,11 +229,8 @@ test.describe('live-mode comments-panel resizer — DOM order', () => {
   });
 
   test('resizer sits adjacent to comments panel (right of iframe pane)', async ({ page }) => {
-    await openPinComposer(page); // ensures /live loaded + agent ready
+    await openPinComposer(page);
     await page.locator('.hunkyard-live-composer-cancel').click();
-    // Resizer's next sibling must be the comments panel — otherwise the
-    // handle is stranded on the wrong edge of the iframe pane and feels
-    // un-draggable.
     const order = await page.evaluate(() => {
       const r = document.getElementById('commentsPanelResizer');
       const next = r && r.nextElementSibling;

@@ -1,7 +1,6 @@
 'use strict';
-// Source-contract tests for deferred file-body mounting (multi-file
-// markdown PR perf). app.js is a monolithic IIFE, so we assert
-// the critical helpers and call sites stay wired rather than spinning a DOM.
+// app.js is a monolithic IIFE, so we assert the critical helpers and call sites
+// stay wired rather than spinning a DOM.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -24,11 +23,8 @@ test('navigateToComment drives from the comment model and loads before highlight
   const body = appSrc.slice(idx, nextFn === -1 ? undefined : nextFn);
   assert.match(body, /collectNavigableComments\(\)/);
   assert.match(body, /highlightNavComment\(/);
-  // Must not rely solely on mounted .comment-card query for the nav plan.
   assert.doesNotMatch(body, /container\.querySelectorAll\('\.comment-card'\)/);
 
-  // The highlight goes through the Pierre jump, which loads a lazy file
-  // before scrolling (the card may not be mounted yet).
   const highlightMarker = 'function highlightNavComment(';
   const hIdx = appSrc.indexOf(highlightMarker);
   const hNext = appSrc.indexOf('\n  function ', hIdx + highlightMarker.length);
@@ -40,8 +36,6 @@ test('navigateToComment drives from the comment model and loads before highlight
 });
 
 test('n/N shortcuts call navigateToChange even when changeGroups is empty', () => {
-  // Keyboard n/N must reach navigateToChange's empty-groups mount path;
-  // header buttons already did. Guarding on changeGroups.length === 0 blocks that.
   const nextCase = appSrc.indexOf("case 'next_change':");
   const prevCase = appSrc.indexOf("case 'previous_change':");
   assert.notEqual(nextCase, -1);
@@ -64,7 +58,6 @@ test('buildChangeGroups rebinds currentChangeIdx after rebuild instead of always
   const body = appSrc.slice(idx, nextFn === -1 ? undefined : nextFn);
   assert.match(body, /changeNavAnchorFromIdx\(currentChangeIdx\)/);
   assert.match(body, /findChangeIdxForAnchor\(prevAnchor\)/);
-  // Must not unconditionally wipe the index when groups were rebuilt with content.
   assert.doesNotMatch(body, /changeGroups\.push\(group\);[\s\S]*currentChangeIdx\s*=\s*-1;/);
 });
 
@@ -95,7 +88,6 @@ test('range/PR focus applies lazyFileThreshold via populateLazyFile', () => {
     'utf8',
   );
   assert.match(focusSrc, /len\(changes\) > lazyFileThreshold && i >= lazyFileThreshold/);
-  // Range path must populate lazy stats the same way as working-tree.
   assert.match(
     focusSrc,
     /if len\(changes\) > lazyFileThreshold && i >= lazyFileThreshold \{\s*populateLazyFile\(fe, fc, numstats, false\)/s,
@@ -105,6 +97,5 @@ test('range/PR focus applies lazyFileThreshold via populateLazyFile', () => {
 test('session loads lazy range files via SHA-aware path', () => {
   assert.match(sessionSrc, /func \(s \*Session\) ensureFileLoaded\(/);
   assert.match(sessionSrc, /ensureLoadedAtRange|readFileAtSHA/);
-  // GetFileSnapshot / GetFileDiffSnapshot must use session-aware loader.
   assert.match(sessionSrc, /ensureFileLoaded\(f\)/);
 });

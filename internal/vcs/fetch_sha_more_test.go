@@ -6,7 +6,6 @@ import (
 )
 
 func TestTryGitFetch_FetchesMissingCommit(t *testing.T) {
-	// Bare remote with two commits; clone only has the first.
 	bare := t.TempDir()
 	GitRun(t, bare, "init", "--bare")
 	origin := InitTestRepo(t)

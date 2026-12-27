@@ -1,6 +1,5 @@
 package server
 
-// IntegrationStatus describes a detected agent integration and whether it is current.
 type IntegrationStatus struct {
 	Agent    string `json:"agent"`
 	Status   string `json:"status"`
@@ -9,10 +8,8 @@ type IntegrationStatus struct {
 	Hash     string `json:"hash,omitempty"`
 }
 
-// AvailableIntegrationsFn returns sorted integration names for the config API.
 var AvailableIntegrationsFn func() []string
 
-// DetectInstalledIntegrationsFn scans installed integration files.
 var DetectInstalledIntegrationsFn func(projectDir, homeDir string) []IntegrationStatus
 
 func availableIntegrations() []string {

@@ -45,7 +45,6 @@ func CheckWorkingTreeFilters(dir string, paths ...string) error {
 	return checkFilterAttributes(dir, input)
 }
 
-// checkFilterAttributes runs one check-attr over NUL-separated paths.
 func checkFilterAttributes(dir string, input []byte) error {
 	if len(input) == 0 {
 		return nil
@@ -66,9 +65,6 @@ func checkFilterAttributes(dir string, input []byte) error {
 	return nil
 }
 
-// workingTreeListing lists tracked and untracked paths once (ls-files -t),
-// checks all of them for filter attributes, and returns the untracked ones.
-// It replaces a separate filter listing plus a second untracked scan.
 func workingTreeListing(dir string, paths []string) ([]FileChange, error) {
 	args := []string{"ls-files", "-t", "-z", "--cached", "--others", "--exclude-standard"}
 	if len(paths) > 0 {

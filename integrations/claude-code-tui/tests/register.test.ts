@@ -94,7 +94,6 @@ function hunkyardWorld(on: On) {
   return { sent }
 }
 
-/** A hunkyard with `plan --no-wait`: chat comments go to the session's plan. */
 function planWorld(on: On) {
   const saved: string[] = []
   const comments: { argv: readonly string[]; stdin: string }[] = []
@@ -151,7 +150,6 @@ describe('chat comments in a hunkyard plan', () => {
     const ui = await $.ui.mount(MOUNT)
     await ui.resize({ columns: 100, rows: 24, in: 'review' })
 
-    // Rows: 0 you title, 1 "fix the bug", 2 claude title, 3 Plan:, 4 "1. read a.go", 5 "2. patch it".
     expect(saved).toHaveLength(0)
     await ui.pointer({ type: 'down', x: 8 + 3, y: 2 + 4, button: 'left', in: 'review' })
     await ui.pointer({ type: 'move', x: 8 + 7, y: 2 + 4, button: 'left', in: 'review' })
@@ -166,7 +164,6 @@ describe('chat comments in a hunkyard plan', () => {
       { file: 'claude-chat-abcdef12.md', line: 5, body: 'w', quote: 'read', quote_offset: 3 },
     ])
 
-    // The thread comes back from the plan's review file, on its message.
     const drawn = textOf(await ui.drawn({ in: 'review' }))
     expect(drawn).toMatch(/1\. read a\.go\s*\n\s+┌ Alex · draft\s+│ w\s+└/)
   })
@@ -180,7 +177,6 @@ describe('hunkyard-tui pane', () => {
     const ui = await $.ui.mount(MOUNT)
     await ui.resize({ columns: 100, rows: 24, in: 'review' })
 
-    // Rows: 0 a.go, 1 hunk, 2 "-old", 3 "+new" (line 1); select "ew".
     await ui.pointer({ type: 'down', x: 8 + 1, y: 2 + 3, button: 'left', in: 'review' })
     await ui.pointer({ type: 'move', x: 8 + 3, y: 2 + 3, button: 'left', in: 'review' })
     await ui.pointer({ type: 'up', x: 8 + 3, y: 2 + 3, button: 'left', in: 'review' })
@@ -203,7 +199,6 @@ describe('hunkyard-tui pane', () => {
     await ui.key({ key: 'return', in: 'review' })
     expect(JSON.parse(sent[0] ?? '[]')).toEqual([{ file: 'a.go', line: 1, body: 'q' }])
 
-    // A selection that starts on the file's title row still sends real line numbers.
     await ui.key({ key: 'home', in: 'review' })
     await ui.key({ key: 'end', shift: true, in: 'review' })
     await ui.key({ key: 'c', in: 'review' })
@@ -262,8 +257,6 @@ describe('hunkyard-tui pane', () => {
     const ui = await $.ui.mount(MOUNT)
     await ui.resize({ columns: 100, rows: 24, in: 'review' })
 
-    // Rows: 0 you title, 1 "fix the bug", 2 claude title, 3 Plan:, 4 "1. read a.go", 5 "2. patch it".
-    // The header takes 2 rows; a line's text starts at column 8.
     await ui.pointer({ type: 'down', x: 8 + 3, y: 2 + 4, button: 'left', in: 'review' })
     await ui.pointer({ type: 'move', x: 8 + 8, y: 2 + 5, button: 'left', in: 'review' })
     await ui.pointer({ type: 'up', x: 8 + 8, y: 2 + 5, button: 'left', in: 'review' })

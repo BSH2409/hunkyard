@@ -1,40 +1,34 @@
 package termui
 
-// WheelStep is how many rows one notch of the wheel moves the selection.
 const WheelStep = 3
 
 type ClickKind int
 
 const (
-	clickNone   ClickKind = iota
-	ClickKey              // press key
-	ClickRow              // select list row index; on the selected row, act on it
-	ClickChoice           // choose (or toggle) row index of the form's chooser or checklist
-	ClickHeader           // a group header of the list: the wheel scrolls over it, a click does nothing
-	ClickCustom           // the first kind a screen may define for itself
+	clickNone ClickKind = iota
+	ClickKey
+	ClickRow
+	ClickChoice
+	ClickHeader
+	ClickCustom
 )
 
-// Click is what a click on a span means.
 type Click struct {
 	Kind  ClickKind
 	Key   string
 	Index int
 }
 
-// Region is a run of cells [from, to) on row where a click means click.
 type Region struct {
 	Row, From, To int
 	Click         Click
 }
 
-// Frame is one screen: its lines and where they can be clicked.
 type Frame struct {
 	Lines   []Line
 	Regions []Region
 }
 
-// NewFrame clips every line to width and reads the regions off its spans,
-// so a click lands where the text it stands for is drawn.
 func NewFrame(lines []Line, width int) Frame {
 	for i, ln := range lines {
 		lines[i] = Clip(ln, width)
@@ -42,7 +36,6 @@ func NewFrame(lines []Line, width int) Frame {
 	return Frame{Lines: lines, Regions: regionsOf(lines)}
 }
 
-// Rendered is the frame's lines as the terminal takes them.
 func (f Frame) Rendered(color bool) []string {
 	rendered := make([]string, len(f.Lines))
 	for i, ln := range f.Lines {
@@ -51,8 +44,6 @@ func (f Frame) Rendered(color bool) []string {
 	return rendered
 }
 
-// regionsOf measures each line's clickable spans, joining neighbours that
-// mean the same click.
 func regionsOf(lines []Line) []Region {
 	regions := []Region{}
 	for row, ln := range lines {

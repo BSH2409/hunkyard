@@ -129,8 +129,6 @@ func TestClearAllCommentsClearsDecisions(t *testing.T) {
 	}
 }
 
-// A decision asked in round 2 and answered in round 3, with the daemon
-// paused and resumed in between, is published once.
 func TestDecisionAcrossRoundsAndResumeIsPublishedOnce(t *testing.T) {
 	s := askFixture(t)
 	s.ReviewRound = 2
@@ -138,7 +136,7 @@ func TestDecisionAcrossRoundsAndResumeIsPublishedOnce(t *testing.T) {
 	if err := s.SyncWriteFiles(); err != nil {
 		t.Fatal(err)
 	}
-	resumed := askFixture(t) // the daemon paused; `hunkyard --session` started a new one
+	resumed := askFixture(t)
 	resumed.ReviewDir = s.ReviewDir
 	resumed.loadHunkyardJSON()
 	resumed.ReviewRound = 3

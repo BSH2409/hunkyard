@@ -7,11 +7,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// distinguishing is texts[i] as an excerpt that tells it apart from the
-// other texts: when it shares its first words with one of them, it starts
-// with "…" one word before the first word that differs; otherwise, or when
-// its words never part from another's, it is the whole text. Callers cut
-// it to the room they have.
 func distinguishing(texts []string, i int) string {
 	words := strings.Fields(texts[i])
 	shared := 0
@@ -32,8 +27,6 @@ func distinguishing(texts []string, i int) string {
 	return "…" + strings.Join(words[shared-1:], " ")
 }
 
-// distinctWords is the set of words of text that other lacks; punctuation
-// belongs to the word it touches.
 func distinctWords(text, other string) map[string]bool {
 	distinct, otherWords := map[string]bool{}, strings.Fields(other)
 	for _, word := range strings.Fields(text) {
@@ -44,8 +37,6 @@ func distinctWords(text, other string) map[string]bool {
 	return distinct
 }
 
-// boldWords wraps text in width cells, then bolds each word the bold set
-// names, the pieces of a word too long for one line included.
 func boldWords(text string, width int, bold map[string]bool) []termui.Line {
 	words := strings.Fields(text)
 	next, rest := 0, ""

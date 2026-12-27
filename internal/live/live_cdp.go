@@ -42,8 +42,6 @@ type cdpCommand struct {
 
 var cdpHTTPClient = &http.Client{Timeout: 5 * time.Second}
 
-// resolveCDPURL picks the CDP endpoint from the CLI flag first, then the config
-// value, returning an empty string when neither is set.
 func resolveCDPURL(flagCDPURL string, cfgLiveCDPURL string) string {
 	if flagCDPURL != "" {
 		return normalizeCDPBaseURL(flagCDPURL)
@@ -77,8 +75,6 @@ func formatCDPCookies(cookies []cdpCookie) string {
 	return joinCookieHeader(parts)
 }
 
-// mergeCookieHeaders merges cookie header fragments; later fragments override
-// earlier cookies with the same name (explicit --cookie wins over CDP).
 func mergeCookieHeaders(parts ...string) string {
 	byName := make(map[string]string)
 	order := make([]string, 0)

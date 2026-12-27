@@ -6,8 +6,6 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { revealFile, treePaths } from './helpers';
 
-// A standalone daemon on a small repo whose changed api.go is called from
-// routes.go and tested by api_test.go, next to a sensitive auth file.
 let root: string, home: string, daemon: ChildProcess, url: string;
 const binary = process.env.HUNKYARD_BIN || path.resolve(__dirname, '../../../hunkyard');
 

@@ -26,8 +26,6 @@ func TestRunWithTempHomeSetsIsolatedEnv(t *testing.T) {
 	}
 }
 
-// clearGoEnv blanks the variables PinGoEnvBeforeHomeChange reads and writes;
-// t.Setenv restores them after the test.
 func clearGoEnv(t *testing.T, goenv string) {
 	t.Helper()
 	t.Setenv("GOENV", goenv)

@@ -8,14 +8,12 @@
     root.hunkyard.live.composer = api;
   }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
-  // escapeHTML — delegates to the canonical window.hunkyard.shared.escapeHTML.
   var escapeHTML = (typeof window !== 'undefined' && window.hunkyard && window.hunkyard.shared)
     ? window.hunkyard.shared.escapeHTML
     : function (s) { return String(s == null ? '' : s)
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;'); };
 
-  // chipLabel is the canonical version from hunkyard-comment-card-helpers.js.
   var chipLabel = (typeof window !== 'undefined' && window.hunkyard && window.hunkyard.commentCardHelpers)
     ? window.hunkyard.commentCardHelpers.chipLabel
     : function () { return 'pin'; };

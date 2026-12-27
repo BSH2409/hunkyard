@@ -12,9 +12,7 @@ import (
 	"testing"
 )
 
-// makeTestPNG returns a tiny valid PNG (1×1 of the given color) so the MIME
-// sniff in saveAttachment takes the success path. We don't pin a fixed byte
-// string because http.DetectContentType only needs the first 512 bytes — a
+// We don't pin a fixed byte string because http.DetectContentType only needs the first 512 bytes — a
 // real PNG is the only safe way to keep this test stable across stdlib
 // changes.
 func makeTestPNG(t *testing.T, c color.RGBA) []byte {
@@ -28,9 +26,6 @@ func makeTestPNG(t *testing.T, c color.RGBA) []byte {
 	return buf.Bytes()
 }
 
-// newReviewIdentity returns a review-folder path under t.TempDir() — the v4
-// "identity" form. Mirrors the production layout where the JSON lives at
-// <identity>/review.json and attachments at <identity>/attachments/.
 func newReviewIdentity(t *testing.T) string {
 	t.Helper()
 	return filepath.Join(t.TempDir(), "abcd1234")
@@ -44,8 +39,6 @@ func TestRandomUUID_Format(t *testing.T) {
 	if !attachmentFilenameRE.MatchString(got + ".png") {
 		t.Errorf("randomUUID produced %q which does not parse with .png suffix", got)
 	}
-	// Verify a second call produces a different UUID — ensures we're not
-	// returning a constant or stale buffer.
 	other, _ := randomUUID()
 	if got == other {
 		t.Errorf("randomUUID returned the same UUID twice: %q", got)
@@ -100,7 +93,6 @@ func TestSaveAttachment(t *testing.T) {
 		if !attachmentFilenameRE.MatchString(filename) {
 			t.Errorf("filename %q does not match UUID pattern", filename)
 		}
-		// File should exist with the bytes we sent.
 		path := filepath.Join(ReviewPathsFor(review).Attachments, filename)
 		got, err := os.ReadFile(path)
 		if err != nil {
@@ -128,12 +120,9 @@ func TestSaveAttachment(t *testing.T) {
 	})
 
 	t.Run("write failure surfaces as 'write attachment' error", func(t *testing.T) {
-		// POSIX-only: chmod doesn't reliably block writes on Windows.
 		if runtime.GOOS == "windows" {
 			t.Skip("chmod-based write block doesn't apply on Windows")
 		}
-		// Skip when running as root — root bypasses POSIX permission checks
-		// and would make this test pass spuriously.
 		if os.Geteuid() == 0 {
 			t.Skip("root bypasses POSIX perms; chmod 0o500 won't block writes")
 		}
@@ -172,7 +161,6 @@ func TestAttachmentPathFor(t *testing.T) {
 	})
 
 	t.Run("rejects non-uuid filename", func(t *testing.T) {
-		// A 64-hex sha-style name (the v3 shape) must be rejected now.
 		legacy := strings.Repeat("a", 64) + ".png"
 		if _, _, err := attachmentPathFor(review, legacy); err == nil {
 			t.Errorf("legacy sha256 filename should be rejected")
@@ -227,8 +215,6 @@ func TestStripAttachmentReferences(t *testing.T) {
 	})
 
 	t.Run("contains 'attachments/' substring but no valid ref", func(t *testing.T) {
-		// Hits the defensive count==0 branch: substring check passes but the
-		// markdown ref regex matches nothing.
 		body := "this mentions attachments/foo but is not a markdown image ref"
 		out, n := StripAttachmentReferences(body)
 		if n != 0 {

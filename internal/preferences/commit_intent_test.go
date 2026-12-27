@@ -34,3 +34,20 @@ func TestRequestsCommit(t *testing.T) {
 		}
 	}
 }
+
+func TestNegatedCommitIntentNotRecorded(t *testing.T) {
+	for _, prompt := range []string{"don't commit yet, just fix the test", "never push to main directly please", "the last commit broke the tests, look"} {
+		s := testStore(t)
+		promptContext(t, s, "s1", prompt)
+		if s.loadSession("s1").CommitRequested {
+			t.Errorf("%q granted commit intent", prompt)
+		}
+	}
+	for _, prompt := range []string{"commit and push this", "please commit the fix", "now push it to the branch"} {
+		s := testStore(t)
+		promptContext(t, s, "s1", prompt)
+		if !s.loadSession("s1").CommitRequested {
+			t.Errorf("%q did not grant commit intent", prompt)
+		}
+	}
+}

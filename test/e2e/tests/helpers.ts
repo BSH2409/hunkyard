@@ -27,19 +27,16 @@ async function acknowledgeFixtureFeedback(request: APIRequestContext) {
   }
 }
 
-// Ask the reviewer a question as the launching agent would (`hunkyard ask`).
 export async function askFixtureDecision(request: APIRequestContext, data: Record<string, unknown>) {
   const response = await request.post('/api/feedback/ask', { headers: await fixtureHostHeaders(request), data });
   await expect(response).toBeOK();
   return response.json();
 }
 
-// Replace the live review's checklist as the launching agent would (`hunkyard checklist`).
 export async function setFixtureChecklist(request: APIRequestContext, items: { id: string; title: string; note?: string; route: string }[]) {
   await expect(await request.put('/api/feedback/checklist', { headers: await fixtureHostHeaders(request), data: items })).toBeOK();
 }
 
-// The batches the launching agent would receive next.
 export async function awaitFixtureFeedback(request: APIRequestContext) {
   const response = await request.get('/api/feedback/await?timeout=1ms', { headers: await fixtureHostHeaders(request) });
   await expect(response).toBeOK();
@@ -67,12 +64,10 @@ export async function submitReview(page: Page, disposition = 'comment') {
   await submitReviewDialog(page, disposition);
 }
 
-// Return the on-disk review.json path for the running e2e daemon.
 export async function getReviewFilePath(request: APIRequestContext): Promise<string> {
   const config = await request.get('/api/config').then(r => r.json());
   const reviewPath = config.review_path as string;
   expect(reviewPath).toBeTruthy();
-  // review_path is the v4 identity folder; review.json lives inside it.
   const filePath = reviewPath.endsWith('review.json')
     ? reviewPath
     : path.join(reviewPath, 'review.json');
@@ -85,10 +80,6 @@ export async function clearAllComments(request: APIRequestContext) {
   await expect(response).toBeOK();
 }
 
-/**
- * Count the page's requests to an API path from now on: all of them, or only
- * those whose query string is exactly `search` ('' for none).
- */
 export function countRequests(page: Page, path: string, search?: string): { n: number } {
   const counter = { n: 0 };
   page.on('request', request => {
@@ -98,15 +89,10 @@ export function countRequests(page: Page, path: string, search?: string): { n: n
   return counter;
 }
 
-/** Commit picker rows excluding the virtual working-tree entry. */
 export function realCommitItems(page: Page): Locator {
   return page.locator('#commitDropdownList .commit-picker-item:not(.is-virtual)');
 }
 
-// Navigate to the root page and wait for loading to complete.
-// Ensures diffScope=all is set in the hunkyard-settings cookie so tests see
-// all files (branch+untracked), matching the pre-smart-default behavior.
-// Merges with any existing cookie values to avoid clobbering other settings.
 export async function loadPage(page: Page) {
   const cookies = await page.context().cookies();
   const existing = cookies.find(c => c.name === 'hunkyard-settings');
@@ -127,36 +113,24 @@ export async function loadPage(page: Page) {
   await expect(page.locator('.loading')).toBeHidden({ timeout: 10_000 });
 }
 
-// ----- Pierre diff surface -----
-//
-// Git-mode files render through @pierre/diffs CodeView. Each file is a
-// <diffs-container> item: Hunkyard's header (.pierre-file-header) and annotations
-// (comment cards, forms, the rendered markdown document) are light-DOM
-// children; the code lines live in its open shadow root, which Playwright
-// CSS locators pierce. CodeView virtualizes the list, so a file far from
-// the viewport has no DOM until it is scrolled to — use the async section
-// helpers, which bring the file into view first.
+// CodeView virtualizes the list, so a file far from the viewport has no DOM
+// until it is scrolled to — use the async section helpers, which bring the file
+// into view first.
 
 function cssAttr(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 }
 
-/** A file's Pierre item. Only resolves while the file is mounted. */
 export function fileItem(page: Page, filePath: string): Locator {
   return page.locator('diffs-container').filter({
     has: page.locator(`.pierre-file-header[data-file-path="${cssAttr(filePath)}"]`),
   });
 }
 
-/** A file's Hunkyard header inside its Pierre item. */
 export function fileHeader(page: Page, filePath: string): Locator {
   return page.locator(`.pierre-file-header[data-file-path="${cssAttr(filePath)}"]`);
 }
 
-/**
- * Bring a file into view (tree click, or the mobile file picker) and return
- * its item. Leaves the page alone when the file is already on screen.
- */
 export async function revealFile(page: Page, filePath: string): Promise<Locator> {
   const item = fileItem(page, filePath);
   const header = fileHeader(page, filePath);
@@ -181,17 +155,12 @@ export async function revealFile(page: Page, filePath: string): Promise<Locator>
   return item;
 }
 
-// The fixture's usual files, brought into view.
 export function mdSection(page: Page) { return revealFile(page, 'plan.md'); }
 export function goSection(page: Page) { return revealFile(page, 'server.go'); }
 export function jsSection(page: Page) { return revealFile(page, 'handler.js'); }
 
 export type DiffSide = 'new' | 'old';
 
-// Content cell of one line. Split diffs put each side in its own
-// code[data-additions|data-deletions]; unified uses one code[data-unified]
-// where data-line is the line number on the row's own side; a whole-file
-// item (files mode) has a single side-less code[data-code].
 const FILE_CODE = 'code[data-code]:not([data-additions]):not([data-deletions]):not([data-unified])';
 
 export function diffLine(item: Locator, line: number, side: DiffSide = 'new'): Locator {
@@ -201,8 +170,6 @@ export function diffLine(item: Locator, line: number, side: DiffSide = 'new'): L
     : item.locator(`code[data-additions] [data-content] > ${n}, code[data-unified] [data-content] > ${n}:not([data-line-type="change-deletion"]), ${FILE_CODE} [data-content] > ${n}`);
 }
 
-// Rows tinted as an open form's range, as "line:type" in visual order.
-// `column` narrows to one split side (or the unified column).
 export function selectedRows(item: Locator, column = 'code') {
   return item.evaluate((host, column) => {
     const probe = document.createElement('div');
@@ -216,7 +183,6 @@ export function selectedRows(item: Locator, column = 'code') {
   }, column);
 }
 
-// Line-number cell of one line (same side rules as diffLine).
 export function diffLineNumber(item: Locator, line: number, side: DiffSide = 'new'): Locator {
   const n = `[data-column-number="${line}"]`;
   return side === 'old'
@@ -224,23 +190,14 @@ export function diffLineNumber(item: Locator, line: number, side: DiffSide = 'ne
     : item.locator(`code[data-additions] [data-gutter] > ${n}, code[data-unified] [data-gutter] > ${n}:not([data-line-type="change-deletion"]), ${FILE_CODE} [data-gutter] > ${n}`);
 }
 
-// ----- Waiting out Pierre -----
-//
-// Pierre virtualizes both files and the lines inside long files, so rows
-// mount and move while the list settles. (Hunkyard turns off its post-scroll
-// pointer-events pause: pointerEventsOnScroll in hunkyard-pierre-view.js.)
-
-/** The review pane: git mode scrolls #filesContainer (CodeView's scroll root), not the window. */
 export function reviewScroller(page: Page): Locator {
   return page.locator('#filesContainer');
 }
 
-/** Wait two animation frames (let the virtualizer mount what scrolled into view). */
 export async function nextFrames(page: Page) {
   await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))));
 }
 
-// Whether a hit test at the element's centre lands on it (or inside it).
 // Uses the element's own root so shadow-DOM lines hit-test correctly.
 function hitsCentre(target: Locator, timeout?: number): Promise<boolean> {
   return target.evaluate(el => {
@@ -251,14 +208,13 @@ function hitsCentre(target: Locator, timeout?: number): Promise<boolean> {
   }, undefined, { timeout });
 }
 
-/** Wait until the element receives pointer hits at its centre (the list is interactive again). */
 export async function waitUntilHittable(target: Locator) {
   await expect.poll(() => hitsCentre(target)).toBe(true);
 }
 
 /**
- * Click only once the element is actually the hit target at its centre, so
- * the click lands exactly once (sticky headers and re-mounting rows can cover it).
+ * Click only once the element is actually the hit target at its centre, so the
+ * click lands exactly once (sticky headers and re-mounting rows can cover it).
  * The element must also hold its position for a frame: a sticky header or a
  * neighbour that is still settling can move it between measuring and clicking.
  */
@@ -276,7 +232,6 @@ export async function clickWhenHittable(page: Page, target: Locator) {
 }
 
 /**
- * Wait until Shiki has highlighted diff `line` (its token spans are in).
  * Shiki runs in a worker after the first plain render, then Pierre re-renders
  * the item: the line's text nodes and the item's separators are replaced, so a
  * selection made, or a click landing, in between is lost.
@@ -285,7 +240,6 @@ export async function waitHighlighted(item: Locator, line: number, side: DiffSid
   await expect(diffLine(item, line, side).locator('span[style*="--diffs-token-light"]').first()).toBeAttached();
 }
 
-/** Scroll `target` to the centre and tap its centre. */
 export async function tapCenter(page: Page, target: Locator) {
   // The row can re-render under us (hover/selection state), so re-resolve
   // until it is on screen and measurable.
@@ -309,17 +263,12 @@ export async function tapCenter(page: Page, target: Locator) {
   await page.touchscreen.tap(box!.x + box!.width / 2, box!.y + box!.height / 2);
 }
 
-/**
- * Pierre virtualizes lines inside long files: scroll the pane down until the
- * line is rendered, then bring it on screen.
- */
 export async function showLine(page: Page, line: Locator) {
   await expect.poll(async () => {
     if (await line.count() > 0) return true;
     await reviewScroller(page).evaluate(el => el.scrollBy(0, 200));
     return false;
   }, { timeout: 15_000 }).toBe(true);
-  // The row can re-mount while the list settles; retry until it holds.
   await expect(async () => {
     await line.first().scrollIntoViewIfNeeded({ timeout: 1000 });
     await expect(line.first()).toBeVisible({ timeout: 1000 });
@@ -327,16 +276,10 @@ export async function showLine(page: Page, line: Locator) {
 }
 
 /**
- * Wait until the review pane has settled: fonts loaded, every mounted
- * pluggable render target (`.hunkyard-render`, e.g. a Mermaid diagram) has
- * finished, and the pane's scroll offset, height and first item position hold
- * still for a few frames (re-layout after an update, virtualized items
- * mounting).
- *
  * A diagram that mounts as the pane scrolls renders asynchronously: its file
- * keeps the source's height for ~150ms, then grows when the SVG lands, and
- * the virtualizer shifts the items for a frame while it re-measures. Height
- * alone looks stable during that wait, so pending targets count as unsettled.
+ * keeps the source's height for ~150ms, then grows when the SVG lands, and the
+ * virtualizer shifts the items for a frame while it re-measures. Height alone
+ * looks stable during that wait, so pending targets count as unsettled.
  */
 export async function waitForScrollStable(page: Page) {
   await reviewScroller(page).evaluate(async (el) => {
@@ -370,10 +313,6 @@ export async function waitForScrollStable(page: Page) {
   });
 }
 
-/**
- * Switch the global Split/Unified toggle and wait until the mounted Pierre
- * items have re-rendered in that layout.
- */
 export async function setDiffStyle(page: Page, mode: 'split' | 'unified') {
   const btn = page.locator(`#diffModeToggle .toggle-btn[data-mode="${mode}"]`);
   await expect(btn).toBeVisible();
@@ -384,8 +323,6 @@ export async function setDiffStyle(page: Page, mode: 'split' | 'unified') {
   else await expect(unified).toHaveCount(0);
 }
 
-// Settle, then press at coordinates rather than via Playwright's
-// actionability scroll.
 async function pressAt(page: Page, target: Locator) {
   // A row can intersect the viewport while the sticky file header covers it.
   // Centre it rather than trusting native actionability's visible rectangle.
@@ -409,7 +346,6 @@ async function pressAt(page: Page, target: Locator) {
   await nextFrames(page);
 }
 
-/** The gutter "+" for a line: hover the line, then the utility button. */
 export async function hoverLine(page: Page, item: Locator, line: number, side: DiffSide = 'new'): Promise<Locator> {
   const content = diffLine(item, line, side).first();
   await expect(content).toBeVisible();
@@ -423,7 +359,6 @@ export async function hoverLine(page: Page, item: Locator, line: number, side: D
   return button;
 }
 
-/** Open a line comment form through the gutter "+" and return the form. */
 export async function openLineComment(page: Page, item: Locator, line: number, side: DiffSide = 'new'): Promise<Locator> {
   // Layout/highlighting can remount the utility between the hover assertion
   // and measuring it. Retry preparation, then click exactly once.
@@ -448,8 +383,6 @@ export async function openLineComment(page: Page, item: Locator, line: number, s
     let box: { x: number; y: number; width: number; height: number } | null = null;
     await expect(async () => {
       const button = await hoverLine(page, item, line, side);
-      // The "+" must hold its position for a frame, so the click lands where
-      // it was measured.
       const first = await button.boundingBox();
       await nextFrames(page);
       box = await button.boundingBox();
@@ -457,8 +390,6 @@ export async function openLineComment(page: Page, item: Locator, line: number, s
       expect(await hitsCentre(button)).toBe(true);
     }).toPass({ timeout: 10_000 });
     await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
-    // The requested line's form (new, or already open), else one that was
-    // not open before the click (a wrong-line open).
     let opened = '';
     await expect.poll(async () => {
       const keys = await formKeys();
@@ -480,7 +411,6 @@ export async function openLineComment(page: Page, item: Locator, line: number, s
   }
 }
 
-/** Drag the gutter "+" from one line to another to open a range form. */
 export async function dragLineRange(page: Page, item: Locator, from: number, to: number, side: DiffSide = 'new'): Promise<Locator> {
   const button = await hoverLine(page, item, from, side);
   const start = await button.boundingBox();
@@ -495,18 +425,14 @@ export async function dragLineRange(page: Page, item: Locator, from: number, to:
   return form;
 }
 
-/** The line Pierre marks selected (keyboard focus / visual range). */
 export function selectedLines(page: Page): Locator {
   return page.locator('diffs-container [data-content] > [data-selected-line]');
 }
 
-/** plan.md's rendered document (Document view). */
 export function mdDocument(page: Page): Locator {
   return page.locator('[id="file-section-plan.md"].pierre-document');
 }
 
-// In git mode, markdown defaults to diff view. Switch plan.md to Document
-// view and return the rendered document (.pierre-document).
 export async function switchToDocumentView(page: Page): Promise<Locator> {
   await mdSection(page);
   const docBtn = fileHeader(page, 'plan.md').locator('.file-header-toggle .toggle-btn[data-mode="document"]');
@@ -517,7 +443,6 @@ export async function switchToDocumentView(page: Page): Promise<Locator> {
   return doc;
 }
 
-// Perform a mouse drag between two elements (for gutter range selection).
 export async function dragBetween(page: Page, startEl: ReturnType<Page['locator']>, endEl: ReturnType<Page['locator']>) {
   const startBox = await startEl.boundingBox();
   const endBox = await endEl.boundingBox();
@@ -533,15 +458,13 @@ export async function dragBetween(page: Page, startEl: ReturnType<Page['locator'
   }
 }
 
-// Click body at (0,0) to clear any focused element.
 export async function clearFocus(page: Page) {
   await page.locator('body').click({ position: { x: 0, y: 0 } });
 }
 
 /**
- * Press `key` until `reached()` holds, at most `max` times. With `state`,
- * wait after each press until its value changes, so a slow re-render can't
- * make the loop overshoot the target.
+ * With `state`, wait after each press until its value changes, so a slow
+ * re-render can't make the loop overshoot the target.
  */
 export async function pressUntil(
   page: Page,
@@ -558,14 +481,12 @@ export async function pressUntil(
   throw new Error(`pressed ${key} ${max} times without reaching the target`);
 }
 
-/** File paths in the file tree, in tree order. */
 export async function treePaths(page: Page): Promise<string[]> {
   const tree = page.locator('.tree-file[data-tree-path]');
   await expect(tree.first()).toBeVisible();
   return tree.evaluateAll(els => els.map(el => (el as HTMLElement).dataset.treePath!));
 }
 
-// Add a comment via API and return the created comment object.
 export async function addComment(request: APIRequestContext, path: string, line: number, body: string) {
   const resp = await request.post(`/api/file/comments?path=${encodeURIComponent(path)}`, {
     data: { start_line: line, end_line: line, body },
@@ -574,7 +495,6 @@ export async function addComment(request: APIRequestContext, path: string, line:
   return resp.json();
 }
 
-// Get the markdown file path from the session.
 export async function getMdPath(request: APIRequestContext): Promise<string> {
   const session = await (await request.get('/api/session')).json();
   const mdFile = session.files.find((f: { path: string }) => f.path.endsWith('.md'));
@@ -583,13 +503,8 @@ export async function getMdPath(request: APIRequestContext): Promise<string> {
 }
 
 /**
- * Submit a file-level comment from a file header, then check the new card is
- * where the reader expects it: on screen and above the file's content (first
- * line or rendered document). Counting cards is not enough: a card placed
- * below a long document, or at a wrong scroll offset, still counts.
- *
- * `scope` holds the Pierre item with its file-level threads and form.
- * `content` is the file's first visible line or document.
+ * Counting cards is not enough: a card placed below a long document, or at a
+ * wrong scroll offset, still counts.
  */
 export async function submitFileLevelComment(
   page: Page,
@@ -598,9 +513,7 @@ export async function submitFileLevelComment(
   await opts.header.locator('.file-comment-btn').click();
   const textarea = opts.scope.locator('.comment-form textarea');
   await expect(textarea).toBeVisible();
-  // A reopened composer must be empty, not the previous submitted form.
   await expect(textarea).toHaveValue('');
-  // The composer lines up with the file's existing comments.
   const existing = opts.scope.locator('.comment-card').first();
   if (await existing.count()) {
     const form = await opts.scope.locator('.comment-form').boundingBox();
@@ -629,7 +542,6 @@ export async function submitFileLevelComment(
     const a = area.getBoundingClientRect();
     const r = el.getBoundingClientRect();
     return {
-      // Pierre diffs (not documents, placeholders or files-mode source).
       diff: !item.closest('[data-hunkyard-document], [data-hunkyard-file-view]'),
       left: r.left - (a.left + parseFloat(cs.paddingLeft)),
       right: (a.right - parseFloat(cs.paddingRight)) - r.right,
@@ -637,10 +549,8 @@ export async function submitFileLevelComment(
     };
   });
   if (gaps.diff) {
-    // Diffs: starts at the code column, like line comments.
     expect(Math.abs(gaps.outer), 'file-level card starts at the code column').toBeLessThan(1);
   } else {
-    // Documents and files-mode source: centered, with margin on each side.
     expect(Math.abs(gaps.left - gaps.right), 'file-level card is centered').toBeLessThan(2);
     expect(gaps.outer, 'file-level card has a left margin').toBeGreaterThanOrEqual(12);
   }
@@ -665,13 +575,10 @@ export async function expectPaintedQuote(page: Page) {
   })).toBe(true);
 }
 
-// Mouse-select part of one diff line's text (inside Pierre's shadow root),
-// then press c. Returns the selected text.
-//
 // Drag points come from the text itself (the gutter and hover "+" overlap the
 // start of the line box). Chromium occasionally ends a drag inside a shadow
-// root without a selection, so the gesture is retried from a slightly
-// different start until the browser reports a non-empty composed selection.
+// root without a selection, so the gesture is retried from a slightly different
+// start until the browser reports a non-empty composed selection.
 export async function selectInLineAndPressC(page: Page, item: Locator, lineNo: number): Promise<string> {
   const line = diffLine(item, lineNo);
   let attempt = 0;
@@ -706,8 +613,6 @@ export async function selectInLineAndPressC(page: Page, item: Locator, lineNo: n
       const start = at(from);
       const end = at(to);
       if (!start || !end) return null;
-      // Only drag once the document-level hit is the host (nothing covers
-      // it) and the start point is this line's text.
       const root = el.getRootNode() as ShadowRoot;
       const hit = root.elementFromPoint(start.x, start.y);
       if (document.elementFromPoint(start.x, start.y) !== root.host || !hit || !el.contains(hit)) return null;
@@ -761,18 +666,11 @@ export async function selectInLineAndPressC(page: Page, item: Locator, lineNo: n
   return selected;
 }
 
-// ----- Shared server-state helpers -----
-//
-// Prefer these over per-spec copies. Seeding state through the API before
-// loadPage() is far cheaper than loading, mutating, then reloading.
-
-/** Current review round reported by the session API. */
 export async function currentRound(request: APIRequestContext): Promise<number> {
   const session = await request.get('/api/session').then(r => r.json());
   return session.review_round as number;
 }
 
-/** Poll the session API until review_round advances past `previousRound`. */
 export async function waitForRound(request: APIRequestContext, previousRound: number) {
   await expect(async () => {
     expect(await currentRound(request)).toBeGreaterThan(previousRound);
@@ -780,10 +678,9 @@ export async function waitForRound(request: APIRequestContext, previousRound: nu
 }
 
 /**
- * POST /api/round-complete and wait for the watcher to finish carry-forward
- * (review_round advances). The server drops a second signal while one is
- * still pending, so never post round-complete twice without waiting — and
- * never load the page straight after posting, or it can render stale files.
+ * The server drops a second signal while one is still pending, so never post
+ * round-complete twice without waiting — and never load the page straight after
+ * posting, or it can render stale files.
  */
 export async function roundComplete(request: APIRequestContext) {
   const before = await currentRound(request);
@@ -792,7 +689,6 @@ export async function roundComplete(request: APIRequestContext) {
   await waitForRound(request, before);
 }
 
-/** Resolve (or unresolve) a file comment through the API. */
 export async function resolveComment(
   request: APIRequestContext, filePath: string, commentId: string, resolved = true,
 ) {
@@ -803,7 +699,6 @@ export async function resolveComment(
   await expect(resp).toBeOK();
 }
 
-/** Click a diff-scope toggle button and wait for the session refetch. */
 export async function switchScope(page: Page, scope: string) {
   const responsePromise = page.waitForResponse(resp =>
     resp.url().includes('/api/session') && resp.status() === 200,
@@ -813,10 +708,6 @@ export async function switchScope(page: Page, scope: string) {
   await expect(page.locator(`#scopeToggle .toggle-btn[data-scope="${scope}"]`)).toHaveClass(/active/);
 }
 
-/**
- * KEY=VALUE pairs the git-mode or multi-file fixture script wrote to its state file
- * (HUNKYARD_FIXTURE_DIR, FAKE_HOME, ...). Port defaults to HUNKYARD_TEST_PORT.
- */
 export function readFixtureState(port: string | number = process.env.HUNKYARD_TEST_PORT || '3123'): Record<string, string> {
   const raw = fs.readFileSync(stateFilePath(port), 'utf8');
   const env: Record<string, string> = {};
@@ -827,7 +718,6 @@ export function readFixtureState(port: string | number = process.env.HUNKYARD_TE
   return env;
 }
 
-/** Run `hunkyard comment <args>` in the fixture dir, against the fixture's daemon. */
 export function hunkyardComment(args: string, port?: string | number) {
   const env = readFixtureState(port);
   const hunkyardBin = env['HUNKYARD_BIN'];
@@ -845,21 +735,15 @@ export function hunkyardComment(args: string, port?: string | number) {
   } as const);
 }
 
-/** The daemon's working directory (the fixture dir for files-mode fixtures). */
 export async function sessionCwd(request: APIRequestContext): Promise<string> {
   const session = await request.get('/api/session').then(r => r.json());
   expect(session.cwd).toBeTruthy();
   return session.cwd as string;
 }
 
-// ----- Transient highlight recording -----
-//
-// Hunkyard flashes a class on a comment card and removes it again after a short
-// timer or animation (comment-nav-highlight: 1s, comment-card-highlight /
-// comment-ref-flash: one animation). Polling for the class can miss that
-// window on a slow runner. Record every time the class is added instead.
+// Polling for the class can miss that window on a slow runner. Record every
+// time the class is added instead.
 
-/** Start recording which comment cards gain `className`. Call after each page load. */
 export async function recordClassAdditions(page: Page, className: string) {
   await page.evaluate((cls) => {
     const w = window as unknown as { __hunkyardClassAdds?: Record<string, string[]> };
@@ -869,8 +753,6 @@ export async function recordClassAdditions(page: Page, className: string) {
     w.__hunkyardClassAdds[cls] = hits;
     const has = (value: string | null) => (value || '').split(/\s+/).includes(cls);
     new MutationObserver((records) => {
-      // A target's value after record i is the old value of its next record,
-      // or its current class for the last one.
       records.forEach((r, i) => {
         const el = r.target as HTMLElement;
         const next = records.slice(i + 1).find(n => n.target === el);
@@ -884,7 +766,6 @@ export async function recordClassAdditions(page: Page, className: string) {
   }, className);
 }
 
-/** Comment ids that gained `className` since recordClassAdditions, in order. */
 export function classAdditions(page: Page, className: string): Promise<string[]> {
   return page.evaluate((cls) => {
     const w = window as unknown as { __hunkyardClassAdds?: Record<string, string[]> };
@@ -892,20 +773,15 @@ export function classAdditions(page: Page, className: string): Promise<string[]>
   }, className);
 }
 
-/** Run `action`, then wait until exactly one more card gained `className` and it is `commentId`. */
 export async function expectClassAddedTo(page: Page, className: string, action: () => Promise<unknown>, commentId: string) {
   const before = (await classAdditions(page, className)).length;
   await action();
   await expect.poll(async () => (await classAdditions(page, className)).slice(before)).toEqual([commentId]);
 }
 
-// ----- Diff row scanning -----
-
 /**
- * Scroll through a file's diff and record, in visual order, every new-side
- * line number and every separator ("sep") Pierre renders, until line `last`
- * has been seen. Pierre virtualizes lines, so this is the reliable way to see
- * a whole file's row order.
+ * Pierre virtualizes lines, so this is the reliable way to see a whole file's
+ * row order.
  */
 export async function scanDiffRows(page: Page, item: Locator, last: number): Promise<string[]> {
   const seen = new Map<string, number>();
@@ -924,7 +800,6 @@ export async function scanDiffRows(page: Page, item: Locator, last: number): Pro
     }
     return out;
   });
-  // Start from the file's top (the header re-mounts while the file hydrates).
   await expect(async () => {
     await item.locator('.pierre-file-header').scrollIntoViewIfNeeded({ timeout: 1000 });
   }).toPass({ timeout: 10_000 });
@@ -938,17 +813,10 @@ export async function scanDiffRows(page: Page, item: Locator, last: number): Pro
   return [...seen.entries()].sort((a, b) => a[1] - b[1]).map(e => e[0].startsWith('sep@') ? 'sep' : e[0]);
 }
 
-/** Consecutive line numbers as strings, `from`..`to` inclusive. */
 export function lineRange(from: number, to: number): string[] {
   return Array.from({ length: to - from + 1 }, (_, i) => String(from + i));
 }
 
-// ----- Markdown document comments -----
-
-/**
- * Open a comment form from the gutter of the n-th line block of a rendered
- * document (hover the block, click its gutter). Returns the form's textarea.
- */
 export async function openDocLineComment(page: Page, doc: Locator, index = 0): Promise<Locator> {
   const block = doc.locator('.line-block').nth(index);
   await block.scrollIntoViewIfNeeded();
@@ -961,16 +829,12 @@ export async function openDocLineComment(page: Page, doc: Locator, index = 0): P
   return textarea;
 }
 
-// ----- Jump settle -----
-
 /**
- * After a jump to `filePath`, require its header to hold still while Pierre
- * hydrates and re-measures the neighbours: 10 samples ~100ms apart within
- * 2px. Pierre can remount the item as it measures. Each sample first waits
- * for the header to be attached, so a remount is not recorded as NaN; if the
- * header comes back at another position, the 2px check still fails. A header
- * that detaches between that wait and the read restarts the window (at most
- * 5 times). Returns the samples.
+ * Pierre can remount the item as it measures. Each sample first waits for the
+ * header to be attached, so a remount is not recorded as NaN; if the header
+ * comes back at another position, the 2px check still fails. A header that
+ * detaches between that wait and the read restarts the window (at most 5
+ * times).
  */
 export async function expectSettledAt(page: Page, filePath: string): Promise<number[]> {
   const header = fileHeader(page, filePath);

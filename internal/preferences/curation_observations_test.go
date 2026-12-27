@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// pendingObservationStore has one rule and one unprocessed observation.
 func pendingObservationStore(t *testing.T) (*Store, string) {
 	t.Helper()
 	s := testStore(t)

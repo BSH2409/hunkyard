@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/review"
@@ -13,7 +14,7 @@ import (
 )
 
 type pullFlags struct {
-	spec             string // positional number or URL (empty = detect from branch)
+	spec             string
 	outputDir        string
 	configuredOutput string
 	sessionID        string
@@ -122,7 +123,7 @@ func RunPull(args []string) error { //nolint:gocyclo
 		return err
 	}
 	var cj session.HunkyardJSON
-	if data, readErr := session.ReadFileShared(session.ReviewPathsFor(hunkyardPath).Review); readErr == nil {
+	if data, readErr := atomicfile.ReadFile(session.ReviewPathsFor(hunkyardPath).Review); readErr == nil {
 		if jsonErr := json.Unmarshal(data, &cj); jsonErr != nil {
 			fmt.Fprintf(os.Stderr, "Warning: existing review file is invalid, starting fresh: %v\n", jsonErr)
 		}

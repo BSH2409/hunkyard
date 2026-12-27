@@ -1,11 +1,3 @@
-// Perf: main-thread cost of highlighted fences (hunkyard-code-highlight.js).
-// Run: npm run test:perf (also runs under plain node --test discovery).
-//
-// Shiki tokenizes fenced code in Pierre's worker pool; what stays on the main
-// thread is turning the worker's per-line hast into HTML. This benches that
-// conversion for a 2000-line fence with ~8 tokens per line, the shape Pierre
-// returns. Budget is generous so CI only fails on algorithmic regressions.
-
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -34,7 +26,6 @@ const source = 'x\n'.repeat(2000);
 
 test('converting a 2000-line highlighted fence to HTML stays within budget', () => {
   const out = codeHighlight.linesFromResult({ code }, source);
-  // Real work: every line converted, trailing empty line dropped, text escaped.
   assert.equal(out.length, 2000);
   assert.match(out[3], /^<span style="--diffs-token-dark:#[0-9A-F]+;--diffs-token-light:#[0-9A-F]+">  const<\/span>/);
   assert.match(out[3], /tok1&lt;3&gt;/);

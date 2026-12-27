@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// The agent is told how the box is drawn; that must be how the page draws it.
 func TestPinMarkerMatchesTheFrameMarker(t *testing.T) {
 	src, err := os.ReadFile("../../web/agent-pin-marker.js")
 	if err != nil {

@@ -1,15 +1,11 @@
 (function () {
   'use strict';
 
-  // attachTemplates puts the saved templates above the textarea and a
-  // "+ Template" button at the start of the actions row. It returns that
-  // button's group, for a caller's own editing buttons.
   function attachTemplates(textarea, actions) {
     var templateBar = window.hunkyard.commentTemplates.buildTemplateBar({
       onInsert: function (body) {
         var start = textarea.selectionStart;
         var end = textarea.selectionEnd;
-        // Start the template on its own line unless the cursor is already at a line start.
         var text = start > 0 && textarea.value[start - 1] !== '\n' ? '\n' + body : body;
         textarea.value = textarea.value.substring(0, start) + text + textarea.value.substring(end);
         textarea.selectionStart = textarea.selectionEnd = start + text.length;
@@ -111,9 +107,6 @@
 
   var COMMENT_LABELS = ['nit', 'issue', 'suggestion', 'praise', 'question'];
 
-  // buildLabelPicker renders one-tap label chips (one label at a time) and a
-  // blocking toggle. getValue() returns { label, blocking }; initial, in the
-  // same shape, restores a draft's choice.
   function buildLabelPicker(initial) {
     var el = document.createElement('div');
     el.className = 'comment-label-picker';

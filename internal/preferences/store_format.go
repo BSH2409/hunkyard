@@ -9,8 +9,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 )
 
-// CurrentStoreFormat is the store format this binary writes. Format 1 is
-// every store written before 2.0, which carries no store.json.
+// Format 1 is every store written before 2.0, which carries no store.json.
 const CurrentStoreFormat = 4
 
 const minReadableStoreFormat = 1
@@ -19,7 +18,6 @@ const storeMarkerName = "store.json"
 
 var errStoreFormatOutdated = errors.New(`preference store needs an upgrade; run "hunkyard preferences doctor" or "hunkyard update"`)
 
-// StoreTooNewError reports a store written by a newer Hunkyard than this one.
 type StoreTooNewError struct {
 	Format    int
 	WrittenBy string
@@ -34,7 +32,6 @@ type storeMarker struct {
 	WrittenBy string `json:"written_by"`
 }
 
-// ReadableStoreFormats lists the store formats this binary reads.
 func ReadableStoreFormats() []int {
 	formats := []int{}
 	for format := minReadableStoreFormat; format <= CurrentStoreFormat; format++ {
@@ -43,8 +40,6 @@ func ReadableStoreFormats() []int {
 	return formats
 }
 
-// StoreFormatAt reports the format of the store under root ("" for the
-// default root), or 0 when there is no store yet.
 func StoreFormatAt(root string) (int, error) {
 	s, err := Open(Config{Root: root})
 	if err != nil {
@@ -89,8 +84,6 @@ func (s *Store) writeStoreFormat(format int) error {
 	return atomicReplace(s.dataPath(storeMarkerName), append(encoded, '\n'))
 }
 
-// StoreDir is the preference store directory under root ("" for the
-// default root).
 func StoreDir(root string) (string, error) {
 	s, err := Open(Config{Root: root})
 	if err != nil {

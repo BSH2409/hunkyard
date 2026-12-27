@@ -13,9 +13,6 @@ import (
 	"time"
 )
 
-// packReach limits an installed pack to some repositories: those under a
-// directory, or those whose origin remote matches a pattern such as
-// "github.com/acme/*". A pack with no reach applies everywhere.
 type packReach struct {
 	PathPrefix string `json:"path_prefix,omitempty"`
 	Remote     string `json:"remote,omitempty"`
@@ -35,10 +32,9 @@ func (r packReach) validate() error {
 	return nil
 }
 
-// workingPlace is where a session works, as pack reaches match it.
 type workingPlace struct {
-	dir    string // the repository's top level, or the working directory
-	remote string // host/owner/name of origin, or ""
+	dir    string
+	remote string
 }
 
 func workingPlaceFor(cwd string) workingPlace {
@@ -52,8 +48,6 @@ func workingPlaceFor(cwd string) workingPlace {
 	return workingPlace{dir: dir, remote: remoteIdentity(strings.TrimSpace(gitOutput(cwd, "remote", "get-url", "origin")), sshHostName)}
 }
 
-// remoteIdentity reduces a git remote URL to host/owner/name. resolveHost
-// maps an ssh host alias to the host it stands for.
 func remoteIdentity(remote string, resolveHost func(string) string) string {
 	if remote == "" {
 		return ""
@@ -78,7 +72,6 @@ func remoteIdentity(remote string, resolveHost func(string) string) string {
 	return strings.ToLower(host) + "/" + repository
 }
 
-// sshHostName resolves an ssh host alias through the user's ssh config.
 func sshHostName(alias string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -107,8 +100,6 @@ func (r packReach) covers(place workingPlace) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// reachableRules leaves out the rules of packs whose reach does not cover
-// the working directory.
 func (s *Store) reachableRules(rules []rule, cwd string) []rule {
 	registry := s.loadPackRegistry()
 	limited := false
@@ -128,14 +119,10 @@ func (s *Store) reachableRules(rules []rule, cwd string) []rule {
 	})
 }
 
-// deliverableRules are the rules a session in cwd can be sent: the reachable
-// ones without the pack rules a personal rule overrules.
 func (s *Store) deliverableRules(rules []rule, cwd, repo string) []rule {
 	return withoutOverruled(s.reachableRules(rules, cwd), repo)
 }
 
-// setPackReach replaces where an installed pack applies; no reaches means
-// everywhere.
 func (s *Store) setPackReach(name string, reach []packReach) (map[string]any, error) {
 	for _, one := range reach {
 		if err := one.validate(); err != nil {

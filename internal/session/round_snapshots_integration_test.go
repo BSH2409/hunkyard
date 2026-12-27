@@ -8,12 +8,7 @@ import (
 	"time"
 )
 
-// TestRoundSnapshots_Integration exercises the full files-mode round
-// timeline: R1 baseline at session construction, an agent edit, R2 capture
-// via handleRoundCompleteFiles, and HTTP queries that surface both rounds.
-//
-// This is the only integration-style test for round snapshots. It deliberately
-// avoids the //go:build integration tag so it runs in the default test suite
+// It deliberately avoids the //go:build integration tag so it runs in the default test suite
 // and catches regressions in CI without an opt-in flag.
 func TestRoundSnapshots_Integration(t *testing.T) {
 	dir := t.TempDir()
@@ -35,15 +30,11 @@ func TestRoundSnapshots_Integration(t *testing.T) {
 	// sidecar lands in the test tempdir instead of the dev repo root.
 	s.captureBaselineAndPersist()
 
-	// File path is whatever NewSessionFromFiles assigned (relative to the
-	// repo root if a VCS was detected, absolute otherwise on a bare tempdir).
 	relPath := s.Files[0].Path
 	if _, ok := s.RoundSnapshots[relPath][1]; !ok {
 		t.Fatalf("R1 baseline missing after constructor: %+v", s.RoundSnapshots)
 	}
 
-	// The agent edits the file on disk and completes the round before the
-	// watcher polls; R2 must hold the new bytes.
 	r2Body := "# Plan\n\nstep one\nstep two\nstep three\n"
 	if err := os.WriteFile(planPath, []byte(r2Body), 0o644); err != nil {
 		t.Fatal(err)
@@ -68,7 +59,6 @@ func TestRoundSnapshots_Integration(t *testing.T) {
 		t.Errorf("ReviewRound = %d, want 2", currentRound)
 	}
 
-	// Sidecar should be on disk in the v4 folder layout.
 	paths := ReviewPathsFor(identity)
 	sidecar, err := loadSnapshotsFile(paths.Snapshots)
 	if err != nil {
@@ -78,8 +68,6 @@ func TestRoundSnapshots_Integration(t *testing.T) {
 		t.Fatalf("sidecar missing R2 snapshot: %+v", sidecar.RoundSnapshots)
 	}
 
-	// Folder-layout sanity: review.json + snapshots.json inside the folder,
-	// no flat .json file outside it.
 	if _, err := os.Stat(paths.Folder); err != nil {
 		t.Fatalf("review folder missing: %v", err)
 	}
@@ -92,10 +80,6 @@ func TestRoundSnapshots_Integration(t *testing.T) {
 	}
 }
 
-// TestHandleRoundCompleteFiles_CapturesAfterReread pins the order inside
-// handleRoundCompleteFiles: the next round's snapshot is the agent's new
-// on-disk content, read at round complete even when the watcher has not
-// polled yet, and the reviewer's view becomes the diff baseline.
 func TestHandleRoundCompleteFiles_CapturesAfterReread(t *testing.T) {
 	dir := t.TempDir()
 	planPath := filepath.Join(dir, "plan.md")
@@ -138,12 +122,6 @@ func TestHandleRoundCompleteFiles_CapturesAfterReread(t *testing.T) {
 	}
 }
 
-// TestLoadHunkyardJSON_ResumedSession_DoesNotRewriteSidecar is a regression test
-// for review W5. Opening an existing review-with-snapshots used to rewrite
-// the sidecar back to disk on every cold boot — an O(N*M) clone+marshal+
-// rename for a no-op that produced bit-identical bytes. The optimization
-// skips the write when (a) the identity was set on entry and (b) the
-// sidecar carried at least one snapshot.
 func TestLoadHunkyardJSON_ResumedSession_DoesNotRewriteSidecar(t *testing.T) {
 	dir := t.TempDir()
 	planPath := filepath.Join(dir, "plan.md")
@@ -151,7 +129,6 @@ func TestLoadHunkyardJSON_ResumedSession_DoesNotRewriteSidecar(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// First session: produce a sidecar with R1+R2 snapshots.
 	s1, err := NewSessionFromFiles([]string{planPath}, nil)
 	if err != nil {
 		t.Fatalf("NewSessionFromFiles: %v", err)
@@ -183,9 +160,7 @@ func TestLoadHunkyardJSON_ResumedSession_DoesNotRewriteSidecar(t *testing.T) {
 		t.Fatalf("re-stat: %v", err)
 	}
 
-	// Second "boot": construct a fresh session, set ReviewDir BEFORE
-	// loadHunkyardJSON (matching the cli_serve resumed-session path), then
-	// trigger the load path.
+	// Set ReviewDir BEFORE loadHunkyardJSON (matching the cli_serve resumed-session path).
 	s2, err := NewSessionFromFiles([]string{planPath}, nil)
 	if err != nil {
 		t.Fatalf("second NewSessionFromFiles: %v", err)
@@ -202,7 +177,6 @@ func TestLoadHunkyardJSON_ResumedSession_DoesNotRewriteSidecar(t *testing.T) {
 			beforeStat.ModTime(), afterStat.ModTime())
 	}
 
-	// Snapshots are still in memory.
 	relPath := s2.Files[0].Path
 	if _, ok := s2.RoundSnapshots[relPath][2]; !ok {
 		t.Errorf("R2 snapshot missing in memory after resumed-session load: %+v", s2.RoundSnapshots)

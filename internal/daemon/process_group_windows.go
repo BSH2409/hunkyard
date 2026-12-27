@@ -11,21 +11,16 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// processGroup wraps a Windows Job Object so an entire process tree
-// (parent + every descendant — daemon, git, gh, etc.) can be torn
-// down atomically. This is the canonical Windows answer to "kill all
-// children": TerminateProcess only kills the named process, leaving
-// orphans that hold handles on inherited resources (notably, the cwd
-// directory handle that blocks t.TempDir's RemoveAll).
+// A Job Object, because TerminateProcess only kills the named process, leaving
+// orphans that hold handles on inherited resources (notably, the cwd directory
+// handle that blocks t.TempDir's RemoveAll).
 //
-// Used by Windows-sensitive tests that spawn `hunkyard`. Production code
-// does not use this — daemons are intentionally detached on Windows.
+// Production code does not use this — daemons are intentionally detached on
+// Windows.
 type processGroup struct {
 	job windows.Handle
 }
 
-// newProcessGroup creates a Job Object with KILL_ON_JOB_CLOSE so closing
-// the handle (or calling killAll) tears down every assigned process.
 func newProcessGroup() (*processGroup, error) {
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
@@ -48,11 +43,9 @@ func newProcessGroup() (*processGroup, error) {
 	return &processGroup{job: job}, nil
 }
 
-// startInGroup starts cmd suspended, assigns it to the Job Object (so every
-// descendant inherits membership), then resumes it. Starting suspended is
-// essential: between cmd.Start() and AssignProcessToJobObject there is a
-// window in which the process could spawn children that escape the job;
-// CREATE_SUSPENDED closes that window.
+// Starting suspended is essential: between cmd.Start() and
+// AssignProcessToJobObject there is a window in which the process could spawn
+// children that escape the job; CREATE_SUSPENDED closes that window.
 func (g *processGroup) startInGroup(cmd *exec.Cmd) error {
 	const createSuspended = 0x00000004
 	const createNewProcessGroup = 0x00000200
@@ -90,16 +83,12 @@ func (g *processGroup) startInGroup(cmd *exec.Cmd) error {
 	return nil
 }
 
-// killAll terminates every process currently in the Job Object. The Job
-// remains usable afterward — close() releases the kernel handle.
 func (g *processGroup) killAll() {
 	if g.job != 0 {
 		_ = windows.TerminateJobObject(g.job, 1)
 	}
 }
 
-// close releases the Job Object handle. Because the job was created with
-// KILL_ON_JOB_CLOSE, this also terminates any still-living members.
 func (g *processGroup) close() {
 	if g.job != 0 {
 		_ = windows.CloseHandle(g.job)
@@ -113,8 +102,7 @@ var (
 	procNtSuspendProcess = modntdll.NewProc("NtSuspendProcess") //nolint:unused // kept symmetric for future use
 )
 
-// ntResumeProcess resumes every thread in the target process. Equivalent
-// to iterating the thread list and calling ResumeThread on each, but
+// Equivalent to iterating the thread list and calling ResumeThread on each, but
 // atomic and simpler. The function is undocumented but stable on every
 // supported Windows version.
 func ntResumeProcess(h windows.Handle) error {

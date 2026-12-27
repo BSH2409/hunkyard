@@ -11,8 +11,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/localonly"
 )
 
-// OpenBrowserWithCommand opens url once the server behind it has had a
-// moment to start, and prints a warning when no browser opens.
+// Opens url once the server behind it has had a moment to start.
 func OpenBrowserWithCommand(url, openCmd string) {
 	time.Sleep(200 * time.Millisecond)
 	if err := Open(url, openCmd); err != nil {
@@ -20,8 +19,6 @@ func OpenBrowserWithCommand(url, openCmd string) {
 	}
 }
 
-// Open opens url with the configured opener before falling back to platform
-// defaults. It returns when the opener exits.
 func Open(url, openCmd string) error {
 	if localonly.Enabled() {
 		if err := localonly.CheckURL(url); err != nil {

@@ -15,7 +15,6 @@ var foregroundColor = regexp.MustCompile("\x1b\\[3[0-7]m")
 
 const commitDirective = "Format repository commit subjects as Refs #<issue_number>: <message> when an issue number exists."
 
-// suggestionsFixture has three suggestions (a duplicate first) and five rules.
 func suggestionsFixture() preferences.Inventory {
 	commit := fixtureRule("r-commit", "active", "repository", repoB, "architecture", "communication")
 	commit.Directive = commitDirective
@@ -288,7 +287,7 @@ func TestViewHeaderSummary(t *testing.T) {
 		inventory preferences.Inventory
 		keys      []termui.Key
 		width     int
-		want      string // right side of the header; "" when it shows nothing
+		want      string
 	}{
 		{"every kind", fixtureInventory(), nil, 120, "1 conflict · 1 duplicate · 1 pending · 1 stale"},
 		{"plurals and zero groups", twoConflicts, nil, 120, "2 conflicts · 1 stale"},
@@ -324,8 +323,8 @@ func TestViewRulesHeader(t *testing.T) {
 		name  string
 		keys  []termui.Key
 		width int
-		want  string   // the header's right side
-		bold  []string // parts drawn bold; every other part is dim
+		want  string
+		bold  []string
 	}{
 		{"default filters", keys("2"), 120, dflt, nil},
 		{"a filter off its default", keys("2 t"), 140, "3 of 9 · status candidate · scope all · surface all", []string{"status candidate"}},
@@ -373,8 +372,6 @@ func TestViewRulesHeader(t *testing.T) {
 	}
 }
 
-// TestViewTabsShareTheirLayout checks that every list tab draws the header, the
-// rule line, then the list, and that no filter line is left.
 func TestViewTabsShareTheirLayout(t *testing.T) {
 	for _, size := range [][2]int{{120, 34}, {80, 24}, {60, 18}} {
 		for _, tabKey := range []string{"1", "2", "4"} {
@@ -434,8 +431,8 @@ func TestViewColor(t *testing.T) {
 	tests := []struct {
 		name    string
 		keys    []termui.Key
-		colored []string // present only with colour on
-		always  []string // present with colour on and off
+		colored []string
+		always  []string
 	}{
 		{"suggestion kinds", keys("1 end"), []string{termui.AttrRed + "CONFLICT", termui.AttrYellow + "DUPLICATE", termui.AttrCyan + "PENDING"}, []string{termui.AttrDim + termui.AttrReverse + "STALE 31d", termui.AttrBold + "a" + termui.AttrReset}},
 		{"rule statuses", keys("2 j"), []string{termui.AttrYellow + "candidate", termui.AttrYellow + termui.AttrReverse + "dormant", termui.AttrRed + "conflicted"}, []string{termui.AttrBold + "core"}},
@@ -619,7 +616,7 @@ func TestViewSuggestionRows(t *testing.T) {
 		name   string
 		change func(*preferences.Inventory)
 		width  int
-		want   []string // the list rows, trailing spaces trimmed
+		want   []string
 	}{
 		{
 			name:  "every kind",
@@ -812,8 +809,6 @@ func TestViewDegradesInOrder(t *testing.T) {
 	}
 }
 
-// groupedInventory lists rules of three scopes interleaved, orion before
-// milo, as the engine may order them.
 func groupedInventory() preferences.Inventory {
 	return preferences.Inventory{
 		Rules: []preferences.InventoryRule{
@@ -833,7 +828,7 @@ func TestViewGroupsRulesByScope(t *testing.T) {
 	tests := []struct {
 		name string
 		keys []termui.Key
-		want []string // the list's rows from the top; a "──" row is a group header filling the column
+		want []string
 	}{
 		{
 			name: "global first, then repositories by name",
@@ -910,9 +905,6 @@ func TestRuleCursorSkipsGroupHeaders(t *testing.T) {
 	}
 }
 
-// TestViewListWindowWithGroups walks the cursor through two groups of 20
-// rules: the cursor stays in view, the position counts rules only, and the
-// window never starts on a group's first rule without its header.
 func TestViewListWindowWithGroups(t *testing.T) {
 	inventory := preferences.Inventory{Surfaces: fixtureSurfaces}
 	for i := range 20 {

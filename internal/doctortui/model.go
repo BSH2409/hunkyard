@@ -1,5 +1,3 @@
-// Package doctortui is `hunkyard doctor` at a terminal: what is wrong with
-// the setup, what is installed for each agent, and the global settings.
 package doctortui
 
 import (
@@ -12,29 +10,25 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// State is how a check came out.
 type State string
 
 const (
 	Working  State = "ok"
 	Broken   State = "problem"
-	Reminder State = "reminder" // worth knowing; nothing is wrong
-	NotAdded State = "off"      // an optional part that is not installed
+	Reminder State = "reminder"
+	NotAdded State = "off"
 )
 
-// Check is one finding about the setup.
 type Check struct {
-	ID     string // stable, for scripts and for Setup.Fix
-	Agent  string // the agent the part belongs to, or ""
-	Title  string
-	State  State
-	Detail string
-	Fix    *Fix
-	// Setting is the setting that decides this check, when there is one.
+	ID      string // stable, for scripts and for Setup.Fix
+	Agent   string
+	Title   string
+	State   State
+	Detail  string
+	Fix     *Fix
 	Setting string
 }
 
-// Name is the check's title after the agent it belongs to.
 func (c Check) Name() string {
 	if c.Agent == "" {
 		return c.Title
@@ -42,19 +36,16 @@ func (c Check) Name() string {
 	return c.Agent + " · " + c.Title
 }
 
-// Fix is what Setup.Fix does about a check.
 type Fix struct {
-	Action  string   // "Install the skill"
-	Changes []string // the files it writes, or what else it changes
+	Action  string
+	Changes []string
 }
 
-// Report is the outcome of every check.
 type Report struct {
 	Checks       []Check
-	AbsentAgents []string // supported agents that are not on this machine
+	AbsentAgents []string
 }
 
-// Problems counts what needs attention.
 func (r Report) Problems() int {
 	count := 0
 	for _, check := range r.Checks {
@@ -65,14 +56,10 @@ func (r Report) Problems() int {
 	return count
 }
 
-// Setup is what the doctor checks and changes.
 type Setup interface {
 	Checks() Report
-	// Fix carries out the fix of the check with this ID.
 	Fix(id string) error
 	Settings() ([]config.SettingValue, error)
-	// Save sets a setting. offer is the ID of a check whose fix the new
-	// value calls for, or "".
 	Save(key, text string) (offer string, err error)
 	Reset(key string) error
 }
@@ -96,15 +83,14 @@ var (
 type effectKind int
 
 const (
-	effectQuit  effectKind = iota // back to what opened the doctor
-	effectLeave                   // out of Hunkyard
+	effectQuit effectKind = iota
+	effectLeave
 	effectCheck
 	effectFix
 	effectSave
 	effectReset
 )
 
-// Effect is what the loop does for the model.
 type Effect struct {
 	Kind      effectKind
 	Fixes     []Check
@@ -122,22 +108,20 @@ const (
 
 type form struct {
 	kind    formKind
-	fixes   []Check // what a confirmation would fix
+	fixes   []Check
 	setting config.SettingValue
 	choice  int
 	input   string
 	refusal string
 }
 
-// row is a line of the list the cursor can stand on: one of these is set.
 type row struct {
 	check    *Check
 	setting  *config.SettingValue
 	fileOnly *config.FileOnlySetting
-	advanced bool // the row that shows or hides the advanced settings
+	advanced bool
 }
 
-// id tells rows apart when the list is read again.
 func (r row) id() string {
 	switch {
 	case r.check != nil:
@@ -150,26 +134,23 @@ func (r row) id() string {
 	return "advanced"
 }
 
-// Model is the doctor's whole screen state. Update never changes its receiver.
 type Model struct {
 	report          Report
-	checked         bool // the first report is in
+	checked         bool
 	settings        []config.SettingValue
 	settingsProblem string
 	tab             tab
 	cursors         [tabCount]int
 	showsAdvanced   [tabCount]bool
 	form            form
-	failures        map[string]string // why a fix failed, by check ID
-	busy            string            // what runs beside the screen, or ""
-	seconds         int               // how long it has been running
-	offer           string            // the check whose fix to offer once the next report is in
+	failures        map[string]string
+	busy            string
+	seconds         int
+	offer           string
 	message         string
 	showHelp        bool
 	color           bool
-	// isMovingOn puts the cursor on the next problem once the report after a
-	// fix that worked is in.
-	isMovingOn bool
+	isMovingOn      bool
 }
 
 func (m Model) checkRows(state func(State) bool) []row {
@@ -182,8 +163,6 @@ func (m Model) checkRows(state func(State) bool) []row {
 	return rows
 }
 
-// section is a run of rows under a heading; the first section of a settings
-// tab has none.
 type section struct {
 	heading string
 	rows    []row
@@ -271,8 +250,6 @@ func (m Model) selected() (row, bool) {
 	return rows[m.cursors[m.tab]], true
 }
 
-// onRow puts the cursor of the current tab on the row with id, or keeps it
-// inside the list when that row is gone.
 func (m Model) onRow(id string) Model {
 	rows := m.rows()
 	if i := slices.IndexFunc(rows, func(r row) bool { return r.id() == id }); i >= 0 {
@@ -282,7 +259,6 @@ func (m Model) onRow(id string) Model {
 	return m
 }
 
-// Checked takes a new report, and offers the fix a saved setting called for.
 func (m Model) Checked(report Report) Model {
 	current, _ := m.selected()
 	m.report, m.checked, m.busy = report, true, ""
@@ -307,8 +283,6 @@ func (m Model) Checked(report Report) Model {
 	return m
 }
 
-// SettingsRead takes the settings as they are now, or why they cannot be
-// read.
 func (m Model) SettingsRead(values []config.SettingValue, err error) Model {
 	current, _ := m.selected()
 	m.settings, m.settingsProblem = values, ""
@@ -318,7 +292,6 @@ func (m Model) SettingsRead(values []config.SettingValue, err error) Model {
 	return m.onRow(current.id())
 }
 
-// Fixed takes the outcome of the fixes by check ID; "" is a success.
 func (m Model) Fixed(outcomes map[string]string) Model {
 	m.failures = map[string]string{}
 	failed := 0
@@ -349,7 +322,6 @@ func (m Model) fixable() []Check {
 	return checks
 }
 
-// handled is a key or mouse event on the width by height frame.
 func (m Model) handled(key termui.Key, width, height int) (Model, *Effect) {
 	switch mouse := key.Mouse; {
 	case mouse == nil:
@@ -413,7 +385,6 @@ func (m Model) browse(name string) (Model, *Effect) {
 	return m, nil
 }
 
-// reset returns the selected setting to its default.
 func (m Model) reset() (Model, *Effect) {
 	r, ok := m.selected()
 	switch {
@@ -448,7 +419,6 @@ func (m Model) confirmFixes(fixes []Check) Model {
 	return m
 }
 
-// act is what enter does on the selected row.
 func (m Model) act() (Model, *Effect) {
 	r, ok := m.selected()
 	switch {
@@ -471,7 +441,6 @@ func (m Model) act() (Model, *Effect) {
 	return m, nil
 }
 
-// showSetting opens the tab a setting is on, with the cursor on it.
 func (m Model) showSetting(key string) Model {
 	i := slices.IndexFunc(m.settings, func(s config.SettingValue) bool { return s.Key == key })
 	if i < 0 {
@@ -487,7 +456,6 @@ func (m Model) showSetting(key string) Model {
 	return m.onRow("setting " + key)
 }
 
-// change flips a switch, or opens the form the setting is edited in.
 func (m Model) change(setting config.SettingValue) (Model, *Effect) {
 	current := setting.Value
 	if setting.IsOverridden() {
@@ -579,8 +547,6 @@ func (m Model) save(text string) (Model, *Effect) {
 	return m, &Effect{Kind: effectSave, Key: m.form.setting.Key, Text: text}
 }
 
-// Saved closes the form of a setting that was written, or says in it why it
-// was refused.
 func (m Model) Saved(key, offer string, err error) Model {
 	i := slices.IndexFunc(m.settings, func(s config.SettingValue) bool { return s.Key == key })
 	switch {
@@ -605,8 +571,6 @@ func (m Model) Saved(key, offer string, err error) Model {
 	return m
 }
 
-// Clicked is a left click on cell x, y of the width by height frame. It does
-// what the key the clicked text stands for does.
 func (m Model) Clicked(x, y, width, height int) (Model, *Effect) {
 	if m.showHelp {
 		m.showHelp = false
@@ -633,7 +597,6 @@ func (m Model) Clicked(x, y, width, height int) (Model, *Effect) {
 	return m, nil
 }
 
-// Scrolled is delta notches of the wheel (negative is up) over cell x, y.
 func (m Model) Scrolled(x, y, delta, width, height int) Model {
 	target, ok := m.frame(width, height).At(x, y)
 	if !ok || target.Kind != termui.ClickRow && target.Kind != termui.ClickHeader {

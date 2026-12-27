@@ -1,6 +1,4 @@
-// The open form drawn: its title and step, the text field, the chooser or
-// checklist, and the Yes/No chooser of a confirmation, each row a click
-// target. Mirrors internal/yardtui/form_view.go.
+// Mirrors internal/yardtui/form_view.go.
 
 import type { Form, Inventory, ViewState } from '../types'
 import { markedRule, marksOf } from './marks'
@@ -30,16 +28,13 @@ const STEP_PROMPTS: Partial<Record<ViewState['mode'], string>> = {
   exampleAvoid: 'the way the rule replaces',
 }
 
-/** The answers in chooser order (CONFIRM_YES, CONFIRM_NO), each with the key it gives. */
 const ANSWERS = [
   { label: 'Yes', key: 'y' },
   { label: 'No', key: 'n' },
 ]
 
-/** The form's title: "Retire 3 marked" for a form over marked items. */
 const titleOf = (form: Form) => (form.batch.length > 0 ? `${FORM_TITLES[form.kind].replace(/ rule$/, '')} ${form.batch.length} marked` : FORM_TITLES[form.kind])
 
-/** The open form in rows rows; short of rows it drops the title before the widget. */
 export function formLines(view: ViewState, inventory: Inventory, form: Form, width: number, rows: number): Drawn[] {
   const prompt = STEP_PROMPTS[view.mode]
   const head: Drawn[] = [{ text: titleOf(form) + (prompt ? ` · ${prompt}` : '') }, { text: '' }]
@@ -52,7 +47,6 @@ export function formLines(view: ViewState, inventory: Inventory, form: Form, wid
 
 function formBody(view: ViewState, inventory: Inventory, form: Form, width: number, rows: number): Drawn[] {
   if (TEXT_MODES.has(view.mode)) {
-    // A search has no limit; a directive and an example's sides count their characters.
     const [label, limit] =
       view.mode === 'search' ? ['search', 0] : EXAMPLE_MODES.has(view.mode) ? [view.mode === 'examplePrefer' ? 'prefer' : 'avoid', EXAMPLE_LIMIT] : ['directive', DIRECTIVE_LIMIT]
     const field = plain(hardWrap(`${label}: ${view.draft}█`, width))
@@ -70,7 +64,6 @@ function formBody(view: ViewState, inventory: Inventory, form: Form, width: numb
   return choiceLines(view, inventory, form, rows)
 }
 
-/** Asks once for every marked rule retire fits, counting the marks it skips, and lists their directives a line each. */
 function retireBatchSummary(view: ViewState, inventory: Inventory, form: Form, width: number): Drawn[] {
   const marked = marksOf(view).length
   const fits = form.batch.length

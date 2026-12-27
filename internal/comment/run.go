@@ -16,7 +16,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// RunComment is the hunkyard comment subcommand implementation.
 func RunComment(args []string) error { //nolint:gocyclo // CLI dispatcher
 	f, err := parseCommentFlags(args)
 	if err != nil {
@@ -265,7 +264,7 @@ func runCommentReply(f commentFlags) error {
 }
 
 func runCommentClear(reviewPath string) error {
-	if err := review.ClearReviewPath(reviewPath); err != nil {
+	if err := session.RemoveReview(reviewPath); err != nil {
 		return err
 	}
 	fmt.Println("Cleared review file")

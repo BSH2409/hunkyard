@@ -10,20 +10,15 @@ import (
 	"strings"
 )
 
-// shellCommand is one simple command a shell would run: its words without
-// redirections and leading assignments, and the folder an earlier `cd` moved
-// to ("" for the folder the shell starts in).
 type shellCommand struct {
 	words []string
 	dir   string
 }
 
-// unresolvedText precedes the part of a word whose value only the shell can
-// tell, such as the output of a command.
 const unresolvedText = "\x00"
 
-// shellScriptLimit bounds the nested scripts read for one command, so a
-// script that runs itself ends.
+// Bounds the nested scripts read for one command, so a script that runs itself
+// ends.
 const shellScriptLimit = 32
 
 var (
@@ -37,25 +32,21 @@ var (
 	hereDocumentName  = regexp.MustCompile(`^[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|(\\?)([\w.-]+))`)
 )
 
-// shellReader follows a shell through a command without running it. What a
-// subshell or substitution changes stays inside it, as in a shell.
 type shellReader struct {
 	source    string
 	at        int
 	dir       string
 	variables map[string]string
 	script    *shellScript
-	printed   []string // what each command printed, where that is known
+	printed   []string
 }
 
-// shellScript is what every nested reader of one command shares.
 type shellScript struct {
 	commands []shellCommand
-	files    map[string]string // text the command writes, by path
+	files    map[string]string
 	nested   int
 }
 
-// pendingCommand is a simple command whose end has not been reached.
 type pendingCommand struct {
 	words   []string
 	input   string
@@ -71,8 +62,6 @@ func readShellCommands(command string) []shellCommand {
 	return script.commands
 }
 
-// readList reads commands up to closing, or to the end when closing is 0.
-//
 //nolint:gocyclo // One case per shell operator keeps the grammar in one place.
 func (r *shellReader) readList(closing byte) {
 	var command pendingCommand
@@ -137,8 +126,6 @@ func (r *shellReader) readList(closing byte) {
 	}
 }
 
-// readSubshell reads up to the closing parenthesis and returns the reader
-// that did.
 func (r *shellReader) readSubshell() shellReader {
 	inner := r.nested(r.source)
 	inner.at = r.at
@@ -171,8 +158,8 @@ func (r *shellReader) readRedirection(command *pendingCommand) {
 	}
 }
 
-// cutHereDocument takes the document that starts on the next line out of the
-// source, so the rest of the operator's line is read as the shell reads it.
+// The document is cut out of the source, so the rest of the operator's line is
+// read as the shell reads it.
 func (r *shellReader) cutHereDocument(indented bool) string {
 	rest := r.source[r.at:]
 	name := hereDocumentName.FindStringSubmatch(rest)
@@ -211,7 +198,6 @@ func (r *shellReader) expandDocument(document string, expands bool) string {
 	return inner.readExpanded(0)
 }
 
-// readWord reads up to the next unquoted blank or operator.
 func (r *shellReader) readWord() string {
 	var word strings.Builder
 	for start := r.at; r.at < len(r.source); {
@@ -257,8 +243,6 @@ func (r *shellReader) readQuoted() string {
 	return text
 }
 
-// readExpanded reads text in which only expansions and escapes are special,
-// up to closing, or to the end when closing is 0.
 func (r *shellReader) readExpanded(closing byte) string {
 	var text strings.Builder
 	for r.at < len(r.source) {
@@ -282,7 +266,6 @@ func (r *shellReader) readExpanded(closing byte) string {
 	return text.String()
 }
 
-// readEscaped reads the rest of a $'…' string.
 func (r *shellReader) readEscaped() string {
 	var text strings.Builder
 	for ; r.at < len(r.source); r.at++ {
@@ -306,8 +289,6 @@ func (r *shellReader) readEscaped() string {
 	return text.String()
 }
 
-// readExpansion reads the parameter or substitution at the reader and returns
-// its value, or its own text after unresolvedText.
 func (r *shellReader) readExpansion() string {
 	rest := r.source[r.at:]
 	length := arithmeticLength(strings.TrimPrefix(rest, "$"))
@@ -339,7 +320,6 @@ func (r *shellReader) readExpansion() string {
 	return "$"
 }
 
-// arithmeticLength returns the length of the ((…)) text starts with, or 0.
 func arithmeticLength(text string) int {
 	if !strings.HasPrefix(text, "((") {
 		return 0
@@ -362,7 +342,6 @@ func arithmeticLength(text string) int {
 	return 0
 }
 
-// prints returns the text a command passes on from its input.
 func (c pendingCommand) prints() (string, bool) {
 	if len(c.words) == 0 || c.input == "" || c.output != "" {
 		return "", false
@@ -370,8 +349,6 @@ func (c pendingCommand) prints() (string, bool) {
 	return c.input, c.words[0] == "cat" || c.words[0] == "tee"
 }
 
-// run applies what a command does to the shell, follows it into the scripts
-// it runs, and records it.
 func (r *shellReader) run(command pendingCommand) {
 	command.words = r.applyEnvironment(command.words)
 	if len(command.words) == 0 {
@@ -402,8 +379,6 @@ func (r *shellReader) run(command pendingCommand) {
 	}
 }
 
-// applyEnvironment drops the assignments and `env` before a command. Without
-// a command, an assignment sets a variable of the shell.
 func (r *shellReader) applyEnvironment(words []string) []string {
 	for i, word := range words {
 		if !shellAssignment.MatchString(word) && path.Base(word) != "env" {
@@ -414,8 +389,6 @@ func (r *shellReader) applyEnvironment(words []string) []string {
 	return nil
 }
 
-// startedScript returns the script a program starts: a file the command
-// wrote, or the input of a shell inside it, as in `docker exec -i app sh`.
 func (r *shellReader) startedScript(command pendingCommand) string {
 	if strings.Contains(command.words[0], "/") {
 		return r.script.files[resolveDir(r.dir, command.words[0])]
@@ -447,8 +420,6 @@ func (r *shellReader) changeDir(args []string) {
 	}
 }
 
-// write keeps the text a command writes to a file, which a later command may
-// run.
 func (r *shellReader) write(command pendingCommand) {
 	files := []string{command.output}
 	switch command.words[0] {
@@ -471,8 +442,6 @@ func (r *shellReader) write(command pendingCommand) {
 	}
 }
 
-// interpreted returns the script a shell is given: after -c, as a file the
-// command wrote, or on its input.
 func (r *shellReader) interpreted(command pendingCommand) string {
 	args := command.words[1:]
 	for i, arg := range args {

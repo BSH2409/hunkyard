@@ -1,9 +1,3 @@
-// live-mode.redirect-notice.js — cross-origin redirect notice UI.
-//
-// When the iframe's agent posts a `cross-origin-redirect` message (because
-// the page tried to navigate to a different origin we can't proxy), we show
-// a banner inside the iframe frame with "Open in new tab" + Dismiss
-// actions. Esc key dismisses the notice (and any iframe-error banner).
 'use strict';
 (function (root, factory) {
   var api = factory();
@@ -15,11 +9,6 @@
   }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
 
-  // install — wires the postMessage + Escape listeners.
-  //
-  // deps:
-  //   els         — { iframe, frame }
-  //   shared      — window.hunkyard.shared (for escapeHTML)
   function install(deps) {
     deps = deps || {};
     var els = deps.els || {};
@@ -52,9 +41,7 @@
       if (els.frame) els.frame.appendChild(n);
     });
 
-    // Esc dismisses chrome notices (redirect notice takes priority over
-    // the iframe-error banner so a single Esc press always clears the
-    // most-recently-relevant overlay).
+    // The redirect notice takes priority over the iframe-error banner.
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
       var notice = document.querySelector('.hunkyard-live-redirect-notice');

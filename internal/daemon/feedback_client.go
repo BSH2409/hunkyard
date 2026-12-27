@@ -13,8 +13,6 @@ import (
 	"time"
 )
 
-// failureReason describes a refused request: its status and, when the server
-// gave one, the message.
 func failureReason(response *http.Response) string {
 	message, _ := io.ReadAll(io.LimitReader(response.Body, 4<<10))
 	reason := fmt.Sprintf("HTTP %d", response.StatusCode)
@@ -24,8 +22,6 @@ func failureReason(response *http.Response) string {
 	return reason
 }
 
-// runFeedbackClient starts a round, tells the agent openNote, and waits for
-// published feedback.
 func runFeedbackClient(entry SessionEntry, key, openNote string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
 	defer cancel()

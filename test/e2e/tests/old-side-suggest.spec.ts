@@ -1,11 +1,9 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { clearAllComments, loadPage, goSection, diffLine, openLineComment, showLine, type DiffSide } from './helpers';
 
-// First changed line of the given type on one side, as { line, text }.
 async function firstChangedLine(page: Page, item: Locator, side: DiffSide): Promise<{ line: number; text: string }> {
   const code = side === 'old' ? 'code[data-deletions]' : 'code[data-additions]';
   const type = side === 'old' ? 'change-deletion' : 'change-addition';
-  // The list is virtualized: scroll until a row of that type is mounted.
   const rows = item.locator(`${code} [data-content] > [data-line-type="${type}"]`);
   await showLine(page, rows);
   const row = rows.first();
@@ -38,7 +36,6 @@ test.describe('Old-side suggest button', () => {
     expect(newText.trim()).not.toBe(old.text.trim());
     const oldTextarea = await suggestOn(page, section, old.line, 'old');
     await expect.poll(() => oldTextarea.inputValue()).toBe('```suggestion\n' + old.text + '\n```');
-    // Close it so the next form is the only one open.
     await section.locator('.comment-form').getByRole('button', { name: 'Cancel' }).click();
     await expect(section.locator('.comment-form')).toHaveCount(0);
 
@@ -57,7 +54,6 @@ test.describe('Old-side suggest button', () => {
     await textarea.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(9, 9));
     await form.locator('.btn', { hasText: '± Suggest' }).click();
     await expect(textarea).toHaveValue('Use this:\n```suggestion\n' + text + '\n```\nthanks');
-    // The suggested code is selected, ready to be typed over.
     expect(await textarea.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe(text);
   });
 });

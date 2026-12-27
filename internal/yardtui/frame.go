@@ -8,17 +8,15 @@ import (
 )
 
 const (
-	clickMember = termui.ClickCustom + iota // select the conflict member index
-	clickMenu                               // run menu row index
-	clickMark                               // mark or unmark list row index
+	clickMember = termui.ClickCustom + iota
+	clickMenu
+	clickMark
 )
 
-// View draws the model as exactly height lines of at most width cells.
 func (m Model) View(width, height int) []string {
 	return m.frame(width, height).Rendered(m.color)
 }
 
-// frame lays out the screen.
 func (m Model) frame(width, height int) termui.Frame {
 	if height <= 0 {
 		return termui.Frame{Lines: []termui.Line{}}
@@ -38,14 +36,12 @@ func (m Model) frame(width, height int) termui.Frame {
 	area := m.areaLines(l.AreaWidth, height)
 	need, keep := m.areaNeeds(len(area), listLength, l.AreaWidth)
 	if m.showHelp && !l.Side {
-		// Stacked, help is a screen of its own: no rule lines or detail.
 		l.ListRows = max(0, height-2)
 	} else {
 		l = l.Allocate(max(0, height-2), listLength, len(area), need, keep)
 	}
 	position := ""
 	if !m.showHelp && len(entries) > l.ListRows {
-		// The last row is an item, so its index counts the items.
 		position = fmt.Sprintf("%d/%d", entries[cursor].Index+1, entries[len(entries)-1].Index+1)
 	}
 	if marked := len(m.marks()); marked > 0 && !m.showHelp {
@@ -66,9 +62,6 @@ func (m Model) frame(width, height int) termui.Frame {
 	return termui.NewFrame(screen, width)
 }
 
-// areaNeeds is how many rows the open form, resolve view or menu needs
-// in an area of length lines, and how many rows it leaves the list of
-// listLength rows; browsing needs none and leaves the list one.
 func (m Model) areaNeeds(length, listLength, width int) (need, keep int) {
 	switch {
 	case m.form.kind != "":
@@ -82,9 +75,6 @@ func (m Model) areaNeeds(length, listLength, width int) (need, keep int) {
 	return 0, 1
 }
 
-// Clicked is a left click on cell x, y of the width by height frame. It
-// does what the key the clicked text stands for does; a click anywhere on
-// help closes it, and a click on nothing does nothing.
 func (m Model) Clicked(x, y, width, height int) (Model, *Effect) {
 	if m.batching() {
 		return m, nil
@@ -120,8 +110,6 @@ func (m Model) Clicked(x, y, width, height int) (Model, *Effect) {
 	return m, nil
 }
 
-// clickedRow selects list row index; a click on the selected row opens the
-// actions menu.
 func (m Model) clickedRow(index int) (Model, *Effect) {
 	m.showMenu, m.menuCursor = false, 0
 	if index == m.cursor() {
@@ -130,8 +118,6 @@ func (m Model) clickedRow(index int) (Model, *Effect) {
 	return m.droppedAnchors().withCursor(index), nil
 }
 
-// clickedChoice toggles a checklist row, or selects a chooser row and
-// confirms it when it was already selected.
 func (m Model) clickedChoice(index int) (Model, *Effect) {
 	switch {
 	case m.form.step == stepSurfaces:
@@ -144,9 +130,6 @@ func (m Model) clickedChoice(index int) (Model, *Effect) {
 	return m, nil
 }
 
-// Scrolled is delta notches of the wheel (negative is up) on cell x, y of
-// the width by height frame: over the list it moves the selection
-// wheelStep rows a notch, and elsewhere it does nothing.
 func (m Model) Scrolled(x, y, delta, width, height int) (Model, *Effect) {
 	if m.resolve.phase != resolveOff || m.batching() {
 		return m, nil

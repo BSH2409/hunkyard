@@ -11,8 +11,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/session"
 )
 
-// handleFeedbackAsk handles POST /api/feedback/ask: the owning agent asks
-// the reviewer a question (owner-verified in ServeHTTP).
 func (s *Server) handleFeedbackAsk(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -35,9 +33,6 @@ func (s *Server) handleFeedbackAsk(w http.ResponseWriter, r *http.Request) {
 	s.recordFeedback("ask", len(req.Options), time.Time{})
 }
 
-// handleDecisions handles GET /api/decisions (every request of the review)
-// and PUT /api/decisions/{id}, the reviewer's answer. Answers are accepted
-// only from the review page itself.
 func (s *Server) handleDecisions(w http.ResponseWriter, r *http.Request) {
 	sess := s.session.Load()
 	id := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/api/decisions"), "/")

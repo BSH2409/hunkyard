@@ -2,10 +2,6 @@ package session
 
 import "time"
 
-// captureRoundSnapshot records the current Content/Status of every loaded,
-// non-deleted file under the given round number. Files-mode only; in git mode
-// the function is a no-op (snapshots are not part of the git-mode contract).
-//
 // Lock contract: caller MUST hold s.mu for writing OR be the only goroutine
 // that could observe s.RoundSnapshots (constructor pre-SetSession).
 func (s *Session) captureRoundSnapshot(round int) {
@@ -29,7 +25,6 @@ func (s *Session) captureRoundSnapshot(round int) {
 			s.RoundSnapshots[f.Path] = byRound
 		}
 		if _, ok := byRound[round]; ok {
-			// Idempotent: do not overwrite an existing capture for this round.
 			continue
 		}
 		byRound[round] = RoundSnapshot{
@@ -41,8 +36,7 @@ func (s *Session) captureRoundSnapshot(round int) {
 	}
 }
 
-// roundSnapshotForFile returns the snapshot recorded for (path, round), or
-// false if no snapshot exists. Caller must hold s.mu (RLock is sufficient).
+// Caller must hold s.mu (RLock is sufficient).
 func (s *Session) roundSnapshotForFile(path string, round int) (RoundSnapshot, bool) {
 	if s.RoundSnapshots == nil {
 		return RoundSnapshot{}, false
@@ -55,20 +49,11 @@ func (s *Session) roundSnapshotForFile(path string, round int) (RoundSnapshot, b
 	return rs, ok
 }
 
-// commentsAtOrBeforeRound returns the comments whose ReviewRound <= round,
-// with each surviving comment's Replies filtered to drop entries authored in
-// later rounds. Legacy replies with no ReviewRound set (zero value) inherit
-// their parent's ReviewRound — visible from the parent's round onward.
-// Caller must hold s.mu (RLock is sufficient).
-//
-// Resolution-state semantics (Stage 1, intentional): the returned Comments
-// carry the *current* Resolved / ResolvedRound values, NOT the state as of
-// `round`. A comment that was open at round 1 and resolved at round 3 will
-// surface here with Resolved=true, ResolvedRound=3 even when the caller asked
-// for round=1. This is by design: Stage 1 exposes ResolvedRound on the wire
-// so the frontend can compute round-faithful resolution state itself; Stage
-// 2 will fold that decision in. Until then, callers MUST inspect both fields
-// rather than trust Resolved alone.
+// The returned Comments carry the *current* Resolved / ResolvedRound values,
+// NOT the state as of `round`. This is by design: ResolvedRound is on the
+// wire so the frontend can compute round-faithful resolution state itself;
+// callers MUST inspect both fields rather than trust Resolved alone. Caller
+// must hold s.mu (RLock is sufficient).
 func commentsAtOrBeforeRound(comments []Comment, round int) []Comment {
 	if round <= 0 {
 		return nil
@@ -89,9 +74,8 @@ func commentsAtOrBeforeRound(comments []Comment, round int) []Comment {
 	return out
 }
 
-// repliesAtOrBeforeRound returns the replies visible at or before round.
-// A reply with ReviewRound == 0 (legacy / pre-feature data) inherits parentRound,
-// matching the parent comment's existing visibility window.
+// A reply with ReviewRound == 0 (legacy / pre-feature data) inherits
+// parentRound.
 func repliesAtOrBeforeRound(replies []Reply, round, parentRound int) []Reply {
 	out := make([]Reply, 0, len(replies))
 	for _, r := range replies {
@@ -106,8 +90,7 @@ func repliesAtOrBeforeRound(replies []Reply, round, parentRound int) []Reply {
 	return out
 }
 
-// availableRounds returns the sorted set of round numbers across all files in
-// s.RoundSnapshots. Caller must hold s.mu (RLock is sufficient).
+// Caller must hold s.mu (RLock is sufficient).
 func (s *Session) availableRounds() []int {
 	if len(s.RoundSnapshots) == 0 {
 		return nil
@@ -122,7 +105,6 @@ func (s *Session) availableRounds() []int {
 	for r := range seen {
 		out = append(out, r)
 	}
-	// Tiny in-place insertion sort; rounds rarely exceed ~10.
 	for i := 1; i < len(out); i++ {
 		for j := i; j > 0 && out[j-1] > out[j]; j-- {
 			out[j-1], out[j] = out[j], out[j-1]

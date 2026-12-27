@@ -9,8 +9,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// A plan or --output review keeps its paused marker outside
-// ~/.hunkyard/reviews/<key>; await, resume and stop must still find it.
 func TestPausedReviewOutsideTheReviewsFolderIsFound(t *testing.T) {
 	testutil.SetHome(t, t.TempDir())
 	key := "abcdefabcdef"

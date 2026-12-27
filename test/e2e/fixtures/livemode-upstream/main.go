@@ -1,6 +1,3 @@
-// Package main is the live-mode E2E upstream fixture.
-// Single-file deterministic HTTP server with 9 routes used by the
-// live-mode Playwright project. See plans/2026-05-06-live-mode-phase-f-e2e.md.
 package main
 
 import (
@@ -189,7 +186,6 @@ func registerMutator(mux *http.ServeMux) {
 }
 
 var wsUpgrader = websocket.Upgrader{
-	// Tests run on localhost; permissive origin check is fine here.
 	CheckOrigin: func(r *http.Request) bool { return true },
 }
 
@@ -212,9 +208,6 @@ func registerWS(mux *http.ServeMux) {
 	})
 }
 
-// /widgets — page with an input, a draggable element, a focusable button, and
-// a shadow-DOM host. Used by agent.livemode.spec for suppression carve-outs
-// and shadow-DOM error emission.
 const widgetsHTML = `<!doctype html>
 <html><head><meta charset="utf-8"><title>widgets</title></head>
 <body>
@@ -249,9 +242,6 @@ func registerWidgets(mux *http.ServeMux) {
 	})
 }
 
-// /shift-mutator — page with a stable target and a button that shifts the
-// target down by appending a tall element above it. Used to verify marker
-// reposition on DOM mutation.
 const shiftMutatorHTML = `<!doctype html>
 <html><head><meta charset="utf-8"><title>shift-mutator</title></head>
 <body>

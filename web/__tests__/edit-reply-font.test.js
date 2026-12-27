@@ -1,7 +1,4 @@
 'use strict';
-// Regression: editing a comment with replies nests .comment-replies inside
-// .comment-form. Replies no longer inherit body font from .comment-card, so
-// .reply-body must declare it explicitly (matching .comment-body).
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

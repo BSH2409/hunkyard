@@ -13,8 +13,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/clicmd"
 )
 
-// runExportCLI handles `export --scope repository [--cwd DIR] --to FILE`:
-// this repository's own rules as one markdown document to commit.
 func runExportCLI(args []string, stdout io.Writer) int {
 	emit := func(value any) { _ = json.NewEncoder(stdout).Encode(value) }
 	parser := flag.NewFlagSet("export", flag.ContinueOnError)
@@ -46,9 +44,6 @@ func runExportCLI(args []string, stdout io.Writer) int {
 	return 0
 }
 
-// runPackCLI handles `pack import|install|update|list|remove|enable|disable|
-// export|seal|mute|unmute|reach` and `kit install|list|remove`.
-//
 //nolint:gocyclo // One case per pack subcommand keeps each beside its flags.
 func runPackCLI(args []string, stdout io.Writer) int {
 	emit := func(value any) { _ = json.NewEncoder(stdout).Encode(value) }

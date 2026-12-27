@@ -200,8 +200,6 @@ test('findScrollContainerChain collects every scrollable ancestor inner-to-outer
 test('isMostlyVisibleInChain treats element inside a scrolled-away container as hidden', () => {
   var win = mockWin({ innerHeight: 800, innerWidth: 600 });
   var doc = { documentElement: {}, body: {}, scrollingElement: {} };
-  // Element appears fully inside its container rect, but the container itself is
-  // pushed off the bottom of the viewport.
   var container = mockEl({ top: 900, bottom: 1100, left: 0, right: 300, height: 200, width: 300 }, {
     _styleKey: 'C',
   });
@@ -228,7 +226,6 @@ test('scrollIntoNearestContainer adjusts every level of a nested scroll', () => 
     defaultView: win,
   };
   doc.scrollingElement = doc.documentElement;
-  // Nested section sits below the fold; both inner containers are scrolled to 0.
   var outer = mockEl({ top: 1000, bottom: 1400, left: 0, right: 300, height: 400, width: 300 }, {
     _styleKey: 'OUTER', scrollHeight: 2000, clientHeight: 400, scrollTop: 0,
   });

@@ -14,7 +14,6 @@ func RandomUUID() (string, error) {
 	return randomUUID()
 }
 
-// MustGetwd returns the current working directory, or "." on error.
 func MustGetwd() string {
 	return mustGetwd()
 }
@@ -91,7 +90,6 @@ func (s *Session) SetLastHunkyardJSONMtimeForTest(t time.Time) {
 	s.lastHunkyardJSONMtime = t
 }
 
-// RemoveStaleReviewPath removes a review identity folder or legacy flat file.
 func RemoveStaleReviewPath(path string) bool {
 	return removeStaleReviewPath(path)
 }
@@ -103,6 +101,6 @@ func (s *Session) QuiesceForTest() {
 	}
 	s.writeGen++
 	s.mu.Unlock()
-	s.writeMu.Lock()   // wait for any in-flight review write
+	s.writeMu.Lock()
 	s.writeMu.Unlock() //nolint:staticcheck // intentional barrier
 }

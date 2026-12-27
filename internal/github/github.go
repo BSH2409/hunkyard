@@ -40,47 +40,29 @@ func shortSHAString(sha string) string {
 	return sha[:7]
 }
 
-// bodyHashAtPush returns a short stable digest of a comment body. We use
-// the first 16 hex chars (64 bits) of SHA-256 — collision risk is
-// negligible at single-PR scale (≤50 comments) and keeps review files
-// small for downstream agent consumption.
+// We use the first 16 hex chars (64 bits) of SHA-256 — collision risk is
+// negligible at single-PR scale and it keeps review files small.
 func bodyHashAtPush(body string) string {
 	sum := sha256.Sum256([]byte(body))
-	return hex.EncodeToString(sum[:8]) // 8 bytes → 16 hex chars
+	return hex.EncodeToString(sum[:8])
 }
 
-// ghComment represents a GitHub PR review comment from the API.
 type ghComment struct {
 	ID        int64  `json:"id"`
 	Path      string `json:"path"`
-	Line      int    `json:"line"`       // end line in the diff (RIGHT side = new file line)
-	StartLine int    `json:"start_line"` // start line for multi-line comments (0 if single-line)
-	Side      string `json:"side"`       // "RIGHT" or "LEFT"
+	Line      int    `json:"line"`
+	StartLine int    `json:"start_line"`
+	Side      string `json:"side"`
 	Body      string `json:"body"`
 	User      struct {
 		Login string `json:"login"`
 	} `json:"user"`
-	// Note: GitHub's /pulls/.../comments REST endpoint returns only `login`
-	// per user. We resolve the display name lazily via /users/{login} —
-	// see userNameCache.
 	CreatedAt   string `json:"created_at"`
 	InReplyToID int64  `json:"in_reply_to_id"`
 }
 
-// errGHAuthFailed signals that a `gh api` call returned HTTP 401. Callers
-// in the push loop check this with errors.Is to distinguish a token
-// rotation / expiration from generic transport failures: when it appears
-// the rest of the push must abort because every subsequent gh call would
-// fail the same way, and surface a clear "run gh auth refresh" message
-// instead of a vague per-request error spam.
 var errGHAuthFailed = errors.New("gh auth failed (HTTP 401)")
 
-// isGHAuthFailure reports whether `gh api` output (stdout+stderr or the
-// --include status block) indicates an HTTP 401. gh surfaces 401 in two
-// canonical line-anchored shapes: a stderr error line that begins with
-// "gh: HTTP 401" and the HTTP status line in the --include block that
-// begins with "HTTP/1.1 401" / "HTTP/2 401" / "HTTP/2.0 401".
-//
 // We deliberately do NOT match bare "HTTP 401" or "Bad credentials"
 // substrings: they false-trigger when an echoed request body or quoted
 // error text happens to mention either phrase (e.g. a comment body that
@@ -103,7 +85,6 @@ func isGHAuthFailure(out []byte) bool {
 	return false
 }
 
-// requireGH checks that the gh CLI is installed and authenticated.
 func requireGH() error {
 	if _, err := exec.LookPath("gh"); err != nil {
 		return fmt.Errorf("gh CLI not found. Install it: https://cli.github.com")
@@ -117,8 +98,6 @@ func requireGH() error {
 	return nil
 }
 
-// detectPR returns the PR number for the current branch.
-// If prFlag is non-zero, it's used directly.
 func DetectPR(prFlag int) (int, error) {
 	if prFlag > 0 {
 		return prFlag, nil
@@ -134,7 +113,6 @@ func DetectPR(prFlag int) (int, error) {
 	return n, nil
 }
 
-// PRInfo holds metadata about the PR for the current branch.
 type PRInfo struct {
 	URL          string `json:"url"`
 	Number       int    `json:"number"`
@@ -150,30 +128,21 @@ type PRInfo struct {
 	AuthorName   string `json:"authorLogin"`
 	CreatedAt    string `json:"createdAt"`
 
-	// SHA pins from `gh pr view`. Populated by C5 fetchPRByNumber.
 	BaseRefOid        string `json:"baseRefOid,omitempty"`
 	HeadRefOid        string `json:"headRefOid,omitempty"`
-	HeadRepoURL       string `json:"headRepoURL,omitempty"`       // fork URL when IsCrossRepository
-	IsCrossRepository bool   `json:"isCrossRepository,omitempty"` // PR head is on a fork
+	HeadRepoURL       string `json:"headRepoURL,omitempty"`
+	IsCrossRepository bool   `json:"isCrossRepository,omitempty"`
 }
 
-// prAuthor is used to unmarshal the nested author field from gh output.
-// Name is GitHub's optional display name; we prefer it over Login when set.
 type prAuthor struct {
 	Login string `json:"login"`
 	Name  string `json:"name"`
 }
 
-// prHeadRepo carries the URL of the PR head's source repo. For cross-repo
-// PRs (forks), this is the contributor's fork; for same-repo PRs it equals
-// the base repo.
 type prHeadRepo struct {
 	URL string `json:"url"`
 }
 
-// displayName returns name when set, falling back to login. Used to convert
-// GitHub-imported author identities into the friendlier display string we
-// store on comments.
 func displayName(login, name string) string {
 	if strings.TrimSpace(name) != "" {
 		return name
@@ -181,18 +150,12 @@ func displayName(login, name string) string {
 	return login
 }
 
-// userNameCache memoizes login → display-name lookups for the duration of a
-// single `hunkyard pull`. The /pulls/.../comments REST payload only returns
-// `login`, so we hit /users/{login} once per unique commenter.
+// The /pulls/.../comments REST payload only returns `login`, so we hit
+// /users/{login} once per unique commenter.
 type userNameCache map[string]string
 
-// fetchGHUserName is the seam used by userNameCache.lookup to resolve a login
-// to a display name via the GitHub API. Tests override this; production code
-// uses the default that shells out to `gh api`.
 var fetchGHUserName = ghAPIUserName
 
-// ghAPIUserName shells out to `gh api users/<login>` and returns the user's
-// display name (empty string if unset).
 func ghAPIUserName(login string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -203,9 +166,6 @@ func ghAPIUserName(login string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// lookup returns the display name for a login, fetching from GitHub on cache
-// miss. On any error or missing name, returns login (always a valid fallback)
-// and caches that fallback so the warning is logged at most once per login.
 func (c userNameCache) lookup(login string) string {
 	if login == "" {
 		return ""
@@ -224,7 +184,6 @@ func (c userNameCache) lookup(login string) string {
 	return resolved
 }
 
-// prInfoRaw mirrors the gh JSON output shape (author is nested).
 type prInfoRaw struct {
 	URL               string     `json:"url"`
 	Number            int        `json:"number"`
@@ -245,14 +204,10 @@ type prInfoRaw struct {
 	CreatedAt         string     `json:"createdAt"`
 }
 
-// prJSONFields is the comma-separated `--json` field list passed to
-// `gh pr view`. Shared between detectPRInfo and fetchPRByNumber so we extract
-// the same shape regardless of which entry point we used.
 const prJSONFields = "number,url,title,isDraft,state,body,baseRefName,headRefName,baseRefOid,headRefOid,isCrossRepository,headRepository,additions,deletions,changedFiles,author,createdAt"
 
-// detectPRInfo returns PR metadata for the current branch.
-// Returns nil if gh is unavailable, no PR exists, or the PR is merged/closed
-// (to avoid associating a new local branch with a stale PR that had the same name).
+// Returns nil if the PR is merged/closed, to avoid associating a new local
+// branch with a stale PR that had the same name.
 func DetectPRInfo() *PRInfo {
 	if err := requireGH(); err != nil {
 		return nil
@@ -271,8 +226,6 @@ func DetectPRInfo() *PRInfo {
 	return info
 }
 
-// parsePRViewJSON decodes `gh pr view --json` output into a PRInfo. Factored
-// out so tests can drive it with fixture bytes without invoking gh.
 func parsePRViewJSON(b []byte) (*PRInfo, error) {
 	var raw prInfoRaw
 	if err := json.Unmarshal(b, &raw); err != nil {
@@ -299,17 +252,12 @@ func parsePRViewJSON(b []byte) (*PRInfo, error) {
 	}, nil
 }
 
-// fetchPRFn is the live function that hits `gh`. Indirected through a
-// package var so tests can stub it without a real gh dependency. Tests that
-// swap this should also reset prMetaCache (see withFetchPRByNumber) or the
-// new stub will be shadowed by a previous test's cached PRInfo.
+// Tests that swap this should also reset prMetaCache or the new stub will be
+// shadowed by a previous test's cached PRInfo.
 var fetchPRFn = fetchPRReal
 
-// FetchPR resolves a PR by ChangeID using `gh pr view`, memoized for the
-// daemon's lifetime via prMetaCache. When id.Project is set, the lookup is
-// pinned with `gh -R` so a full PR URL cannot resolve against the wrong
-// checkout. Unlike detectPRInfo, this does not filter MERGED/CLOSED —
-// a user explicitly asking to review --pr <num> can review a merged PR.
+// Unlike DetectPRInfo, this does not filter MERGED/CLOSED — a user explicitly
+// asking to review --pr <num> can review a merged PR.
 func FetchPR(id ChangeID) (*PRInfo, error) {
 	if id.Number <= 0 {
 		return nil, fmt.Errorf("invalid PR number %d", id.Number)
@@ -317,8 +265,6 @@ func FetchPR(id ChangeID) (*PRInfo, error) {
 	return prMetaCache.get(id)
 }
 
-// FetchPRByNumber resolves a PR by number against the current checkout.
-// Prefer FetchPR when a URL-derived Project is known.
 func FetchPRByNumber(num int) (*PRInfo, error) {
 	return FetchPR(ChangeID{Number: num})
 }
@@ -337,8 +283,6 @@ func fetchPRReal(id ChangeID) (*PRInfo, error) {
 	return parsePRViewJSON(out)
 }
 
-// PRSummary is the lightweight shape returned for the picker's "Other PRs"
-// section. Distinct from PRInfo so we don't pay the cost of fetching body etc.
 type PRSummary struct {
 	Number      int    `json:"number"`
 	Title       string `json:"title"`
@@ -349,15 +293,10 @@ type PRSummary struct {
 	IsDraft     bool   `json:"isDraft"`
 }
 
-// fetchOpenPRs lists open PRs visible to the current gh auth. Capped at 100
-// (gh's max page size).
 func fetchOpenPRs() ([]PRSummary, error) {
 	return fetchOpenPRsCtx(context.Background())
 }
 
-// fetchOpenPRsCtx is the context-aware variant — the warm-prime path
-// passes the daemon's shutdown ctx so a Ctrl+C during boot terminates
-// the in-flight gh subprocess instead of orphaning it.
 func fetchOpenPRsCtx(ctx context.Context) ([]PRSummary, error) {
 	if err := requireGH(); err != nil {
 		return nil, err
@@ -373,7 +312,6 @@ func fetchOpenPRsCtx(ctx context.Context) ([]PRSummary, error) {
 	return parsePRListJSON(out)
 }
 
-// parsePRListJSON decodes `gh pr list --json` output. Factored for testing.
 func parsePRListJSON(b []byte) ([]PRSummary, error) {
 	var prs []PRSummary
 	if err := json.Unmarshal(b, &prs); err != nil {
@@ -382,27 +320,20 @@ func parsePRListJSON(b []byte) ([]PRSummary, error) {
 	return prs, nil
 }
 
-// PRListCache caches `gh pr list` results for 60 seconds. The picker may be
-// opened/closed multiple times; gh on big orgs can take 3-5s.
 type PRListCache struct {
 	mu      sync.Mutex
 	fetched time.Time
 	data    []PRSummary
 }
 
-// get returns cached PR data, refreshing if older than 60s.
 func (c *PRListCache) Get() ([]PRSummary, error) {
 	return c.GetCtx(context.Background())
 }
 
-// GetCtx is the context-aware PR list fetch. The warm-prime path on daemon
-// boot passes the daemon's shutdown context so the in-flight gh
-// subprocess gets killed on Ctrl+C rather than orphaned.
 func (c *PRListCache) GetCtx(ctx context.Context) ([]PRSummary, error) {
 	return c.getCtx(ctx)
 }
 
-// SeedForTest pre-populates the cache so picker tests skip gh.
 func (c *PRListCache) SeedForTest(data []PRSummary) {
 	c.mu.Lock()
 	c.data = data
@@ -425,9 +356,6 @@ func (c *PRListCache) getCtx(ctx context.Context) ([]PRSummary, error) {
 	return data, nil
 }
 
-// IsStackedPR reports whether the PR's base branch is something other than
-// the repo's default branch — the heuristic for "is this stacked?".
-//
 // Returns false when defaultBranch is empty (e.g. detached HEAD, missing
 // remote): without a known default we can't classify, so degrade safely
 // to "not stacked" rather than reporting every PR as stacked.
@@ -442,12 +370,10 @@ func IsStackedPR(info *PRInfo, vcs vcs.VCS) bool {
 	return info.BaseRefName != def
 }
 
-// EnsureSHAFetched delegates to vcs.EnsureSHAFetched (kept for callers in github package).
 func EnsureSHAFetched(vcsInst vcs.VCS, sha, repoRoot, forkURL string) error {
 	return vcs.EnsureSHAFetched(vcsInst, sha, repoRoot, forkURL)
 }
 
-// fetchPRComments fetches all review comments for a PR.
 func fetchPRComments(id ChangeID) ([]ghComment, error) {
 	if ghSupportsAPISlurp() {
 		return fetchPRCommentsWithSlurp(id)
@@ -547,10 +473,8 @@ func fetchPRCommentsWithoutSlurp(id ChangeID) ([]ghComment, error) {
 	}
 }
 
-// fetchCurrentRepoOwnerName returns (owner, repo) for the current working
-// directory's GitHub repo via `gh repo view`. Used by GraphQL queries which,
-// unlike REST, don't honor the `{owner}/{repo}` placeholder substitution
-// that gh applies to REST endpoints.
+// GraphQL queries, unlike REST, don't honor the `{owner}/{repo}` placeholder
+// substitution that gh applies to REST endpoints.
 func fetchCurrentRepoOwnerName() (string, string, error) {
 	out, err := exec.Command("gh", "repo", "view", "--json", "owner,name").Output()
 	if err != nil {
@@ -571,17 +495,11 @@ func fetchCurrentRepoOwnerName() (string, string, error) {
 	return resp.Owner.Login, resp.Name, nil
 }
 
-// fetchPRThreadResolved returns a map databaseID -> isResolved for every
-// review-thread comment on the PR, gathered from the reviewThreads GraphQL
-// edge. Threads carry the resolved bit only at the thread level, not on the
-// individual REST /pulls/{n}/comments rows — so this is the only path that
-// surfaces "reviewer clicked Resolve on github.com" to `hunkyard pull`.
+// Threads carry the resolved bit only at the thread level, not on the
+// individual REST /pulls/{n}/comments rows, so it has to come from GraphQL.
 //
-// Pagination: GitHub caps reviewThreads at 100 nodes and comments-per-thread
-// at 100. We page on the outer connection; very large discussions
-// (>100 threads or >100 replies in one thread) are still rare enough at
-// hunkyard's scale that the inner cap is acceptable. If we ever hit it, the
-// merge logic degrades gracefully — only the unseen replies miss the
+// GitHub caps reviewThreads and comments-per-thread at 100. We page only on
+// the outer connection: past the inner cap only the unseen replies miss the
 // resolved bit, the root still gets it.
 func fetchPRThreadResolved(id ChangeID) (map[int64]bool, error) {
 	owner, name, err := resolveRepoOwnerName(id)
@@ -605,7 +523,6 @@ func fetchPRThreadResolved(id ChangeID) (map[int64]bool, error) {
 	}
 }
 
-// graphqlThreadResp is the typed shape of the reviewThreads GraphQL response.
 type graphqlThreadResp struct {
 	Data struct {
 		Repository struct {
@@ -629,9 +546,6 @@ type graphqlThreadResp struct {
 	} `json:"data"`
 }
 
-// fetchPRThreadResolvedPage fetches one page of review threads and returns
-// (databaseID -> isResolved, nextCursor, error). nextCursor is "" when no
-// more pages are available.
 func fetchPRThreadResolvedPage(owner, name string, prNumber int, cursor string) (map[int64]bool, string, error) {
 	const query = `query($owner:String!,$name:String!,$pr:Int!,$after:String){
   repository(owner:$owner, name:$name){
@@ -679,12 +593,10 @@ func fetchPRThreadResolvedPage(owner, name string, prNumber int, cursor string) 
 	return page, next, nil
 }
 
-// isDuplicateGHComment checks if a GitHub comment already exists in the comment list.
-// If ghID is non-zero, matches by GitHubID. Otherwise falls back to author+lines+body.
 func isDuplicateGHComment(comments []session.Comment, ghID int64, author string, startLine, endLine int, body string) bool {
 	for _, c := range comments {
 		if c.DOMAnchor != nil {
-			continue // live pins never participate in GH dedup
+			continue
 		}
 		if ghID != 0 && c.GitHubID == ghID {
 			return true
@@ -696,7 +608,6 @@ func isDuplicateGHComment(comments []session.Comment, ghID int64, author string,
 	return false
 }
 
-// isDuplicateGHReply checks if a GitHub reply already exists in the reply list by GitHubID.
 func isDuplicateGHReply(replies []session.Reply, ghID int64) bool {
 	for _, r := range replies {
 		if r.GitHubID == ghID {
@@ -706,8 +617,6 @@ func isDuplicateGHReply(replies []session.Reply, ghID int64) bool {
 	return false
 }
 
-// findCommentByGitHubID searches all files in a session.HunkyardJSON for a comment with the given GitHubID.
-// Returns the file path, comment index, and true if found.
 func findCommentByGitHubID(cj *session.HunkyardJSON, ghID int64) (string, int, bool) {
 	for path, cf := range cj.Files {
 		for i, c := range cf.Comments {
@@ -719,8 +628,6 @@ func findCommentByGitHubID(cj *session.HunkyardJSON, ghID int64) (string, int, b
 	return "", 0, false
 }
 
-// separateRootsAndReplies filters and categorizes ghComments into root comments
-// and replies, grouped by parent ID.
 func separateRootsAndReplies(ghComments []ghComment) ([]ghComment, map[int64][]ghComment) {
 	var roots []ghComment
 	replyMap := make(map[int64][]ghComment)
@@ -742,10 +649,6 @@ func separateRootsAndReplies(ghComments []ghComment) ([]ghComment, map[int64][]g
 	return roots, replyMap
 }
 
-// appendNewGHReplies adds non-duplicate replies to an existing comment, returning how many were added.
-// Replies whose GitHubID is in pendingDeletes are skipped — the user has
-// already deleted them locally and the next push will issue DELETE; importing
-// them now would resurrect the row under a fresh ID and mask the pending intent.
 func appendNewGHReplies(comments []session.Comment, ci int, childReplies []ghComment, names userNameCache, pendingDeletes map[int64]bool) int {
 	added := 0
 	for _, r := range childReplies {
@@ -768,10 +671,8 @@ func appendNewGHReplies(comments []session.Comment, ci int, childReplies []ghCom
 	return added
 }
 
-// updateDuplicateRoot applies thread-resolved updates and merges new replies
-// onto a root comment that already exists locally (matched by GitHubID).
-// Returns the number of meaningful changes (new replies + at most one for a
-// resolution flip) so runPull's added==0 short-circuit correctly persists.
+// A resolution flip counts as a change so runPull's added==0 short-circuit
+// correctly persists it.
 func updateDuplicateRoot(
 	cj *session.HunkyardJSON, cf *session.HunkyardJSONFile, gc ghComment, replyMap map[int64][]ghComment,
 	names userNameCache, pendingDeletes map[int64]bool,
@@ -796,20 +697,9 @@ func updateDuplicateRoot(
 	return added
 }
 
-// mergeRootComment handles a single root ghComment: either deduplicates or creates it.
-// scope stamps the imported comment's HeadSHA + DiffScope when called from a range-mode
-// pull. Empty scope leaves the legacy working-tree fields unset. threadResolved
-// is the databaseID -> isResolved map from the reviewThreads GraphQL edge;
-// when present, the root's Resolved bit is updated asymmetrically:
-//
-//   - Remote resolved + local unresolved -> set Resolved=true, ResolvedRound=cj.ReviewRound
-//   - Remote unresolved + local resolved -> KEEP local resolved (don't clobber)
-//   - Both same -> no-op
-//
-// The asymmetry mirrors the existing pull semantics for Body (dedup matches
-// existing comments and never overwrites local edits): a local user may have
-// resolved a thread via hunkyard independently of github.com, and
-// `hunkyard pull` should not undo that.
+// A remote resolution is applied, but a thread that is unresolved on
+// github.com keeps a local Resolved: a local user may have resolved it via
+// hunkyard independently, and `hunkyard pull` should not undo that.
 func mergeRootComment(cj *session.HunkyardJSON, gc ghComment, replyMap map[int64][]ghComment, now string, names userNameCache, scope inheritedScope, pendingDeletes map[int64]bool, threadResolved map[int64]bool) int {
 	cf, ok := cj.Files[gc.Path]
 	if !ok {
@@ -869,10 +759,9 @@ func mergeRootComment(cj *session.HunkyardJSON, gc ghComment, replyMap map[int64
 
 	cf.Comments = append(cf.Comments, comment)
 	cj.Files[gc.Path] = cf
-	return added + 1 // +1 for the root
+	return added + 1
 }
 
-// mergeOrphanReplies processes replies whose parent was already in cj from a previous pull.
 func mergeOrphanReplies(cj *session.HunkyardJSON, roots []ghComment, replyMap map[int64][]ghComment, names userNameCache, pendingDeletes map[int64]bool) int {
 	rootIDs := make(map[int64]struct{}, len(roots))
 	for _, gc := range roots {
@@ -895,31 +784,14 @@ func mergeOrphanReplies(cj *session.HunkyardJSON, roots []ghComment, replyMap ma
 	return added
 }
 
-// mergeGHComments appends GitHub PR comments into an existing session.HunkyardJSON.
-// Only includes RIGHT-side comments (comments on the new version of the file).
-// Handles threading: root comments become top-level Comments, replies become session.Reply entries.
-// Deduplicates by GitHubID (preferred) or author+lines+body to prevent duplicates from repeated pulls.
 func mergeGHComments(cj *session.HunkyardJSON, ghComments []ghComment) int {
 	return mergeGHCommentsScoped(cj, ghComments, inheritedScope{}, nil)
 }
 
-// mergeGHCommentsScoped is mergeGHComments with optional HeadSHA + DiffScope
-// stamping for range-mode pulls. scope.DiffScope == "" matches legacy
-// working-tree behavior. threadResolved (databaseID -> isResolved) is
-// applied to root comments to mirror github.com thread-resolution state.
-// See spec §E "Write path — `hunkyard pull` import path".
 func mergeGHCommentsScoped(cj *session.HunkyardJSON, ghComments []ghComment, scope inheritedScope, threadResolved map[int64]bool) int {
 	return mergeGHCommentsWithNames(cj, ghComments, make(userNameCache), scope, threadResolved)
 }
 
-// mergeGHCommentsWithNames is the form of mergeGHComments that lets callers
-// supply a pre-populated cache. Production uses mergeGHComments (fresh
-// cache, lazy /users/{login} lookups). Tests can pre-populate to assert on
-// resolved display names without going to the network. scope stamps
-// HeadSHA + DiffScope on newly imported root comments (no-op when empty).
-// threadResolved propagates the thread-level isResolved bit from the
-// GraphQL reviewThreads edge onto the local root comment's Resolved /
-// ResolvedRound — see threadResolvedForRoot for the asymmetric merge.
 func mergeGHCommentsWithNames(cj *session.HunkyardJSON, ghComments []ghComment, names userNameCache, scope inheritedScope, threadResolved map[int64]bool) int {
 	now := time.Now().UTC().Format(time.RFC3339)
 	cj.UpdatedAt = now
@@ -941,13 +813,6 @@ func mergeGHCommentsWithNames(cj *session.HunkyardJSON, ghComments []ghComment, 
 	return added
 }
 
-// threadResolvedForRoot returns the resolved state to apply to a root
-// comment given the thread map. A thread carries one isResolved bit shared
-// across the root and every reply; this looks the bit up via the root's
-// own databaseID first, falling back to any reply's databaseID for the
-// same thread. Returns (resolved, present): present is false when neither
-// the root nor any reply appears in the map (e.g. comment is not part of
-// a tracked review thread, or the GraphQL fetch was skipped).
 func threadResolvedForRoot(rootID int64, replies []ghComment, threadResolved map[int64]bool) (bool, bool) {
 	if threadResolved == nil {
 		return false, false
@@ -963,17 +828,11 @@ func threadResolvedForRoot(rootID int64, replies []ghComment, threadResolved map
 	return false, false
 }
 
-// ghReplyForPush represents a reply that needs to be posted to GitHub.
 type ghReplyForPush struct {
 	ParentGHID int64
 	Body       string
 }
 
-// collectNewRepliesForPush finds replies that haven't been pushed to GitHub yet.
-// A reply needs pushing if its GitHubID is 0 (local-only) and its parent session.Comment has a GitHubID (on GitHub).
-//
-// rewrite handles image markdown in reply bodies — see bucketsToGHComments.
-// nil falls back to the strip rewriter.
 func collectNewRepliesForPush(cf session.HunkyardJSONFile, rewrite bodyRewriter) []ghReplyForPush {
 	if rewrite == nil {
 		rewrite = session.StripBodyRewriter
@@ -981,7 +840,7 @@ func collectNewRepliesForPush(cf session.HunkyardJSONFile, rewrite bodyRewriter)
 	var replies []ghReplyForPush
 	for _, c := range cf.Comments {
 		if c.GitHubID == 0 {
-			continue // root not on GitHub, can't reply to it
+			continue
 		}
 		for _, r := range c.Replies {
 			if r.GitHubID == 0 {
@@ -995,31 +854,16 @@ func collectNewRepliesForPush(cf session.HunkyardJSONFile, rewrite bodyRewriter)
 	return replies
 }
 
-// ghEditForPush represents one already-pushed comment or reply whose local
-// body has diverged from its recorded push-time hash and therefore needs a
-// PATCH.
-//
-// Path is empty for replies (replies are addressed by GitHubID alone in the
-// GitHub API). For comments it carries the file path so the review file can
-// be updated by location after a successful PATCH.
 type ghEditForPush struct {
 	GitHubID int64
-	Path     string // file path for root comments; empty for replies
+	Path     string
 	Body     string
 	IsReply  bool
 }
 
-// collectEditedForPush returns root comments and replies whose local Body
-// differs from the digest recorded at the last push and therefore need a
-// PATCH.
-//
 // A record with GitHubID != 0 and empty LastPushedBodyHash is enqueued: the
 // remote ID exists but we never recorded what we pushed, so the local body
-// is canonical and should be PATCHed up. After a successful PATCH the hash
-// is stamped, future pushes are no-ops.
-//
-// Resolved comments are skipped (they're not pushable in the new-comment
-// path either; consistent treatment for edits).
+// is canonical and should be PATCHed up.
 func collectEditedForPush(cj session.HunkyardJSON) []ghEditForPush {
 	var out []ghEditForPush
 	paths := make([]string, 0, len(cj.Files))
@@ -1054,9 +898,6 @@ func collectEditedForPush(cj session.HunkyardJSON) []ghEditForPush {
 	return out
 }
 
-// patchGHComment edits the body of an existing PR review comment via the
-// GitHub API. Works for both root comments and replies — they share the same
-// /pulls/comments/{id} endpoint.
 func patchGHComment(ghID int64, body string) error {
 	payload, err := json.Marshal(map[string]any{"body": body})
 	if err != nil {
@@ -1078,12 +919,6 @@ func patchGHComment(ghID int64, body string) error {
 	return nil
 }
 
-// updateHunkyardJSONWithEditedBodies stamps LastPushedBodyHash on records that
-// were successfully PATCHed in this push. edited is the slice that was queued
-// for PATCH; succeeded is the subset whose PATCH returned cleanly.
-//
-// Match key for both roots and replies is the GitHubID — it's stable and
-// unique across the review file.
 func updateHunkyardJSONWithEditedBodies(hunkyardPath string, succeeded []ghEditForPush) error {
 	if len(succeeded) == 0 {
 		return nil
@@ -1123,8 +958,6 @@ func updateHunkyardJSONWithEditedBodies(hunkyardPath string, succeeded []ghEditF
 	return config.AtomicWriteFile(hunkyardPath, append(out, '\n'), 0644)
 }
 
-// postGHReply posts a reply to an existing GitHub PR review comment.
-// Returns the GitHub ID of the newly created reply.
 func postGHReply(id ChangeID, parentGHID int64, body string) (int64, error) {
 	payload, err := json.Marshal(map[string]any{
 		"body":        body,
@@ -1155,8 +988,6 @@ func postGHReply(id ChangeID, parentGHID int64, body string) (int64, error) {
 	return resp.ID, nil
 }
 
-// postPushReplies posts each reply via gh api. On the first auth-rotation
-// failure (HTTP 401) it aborts the rest of the batch.
 func postPushReplies(id ChangeID, allReplies []ghReplyForPush) (map[replyKey]int64, int, bool) {
 	replyCount := 0
 	replyIDs := make(map[replyKey]int64)
@@ -1182,17 +1013,15 @@ func postPushReplies(id ChangeID, allReplies []ghReplyForPush) (map[replyKey]int
 	return replyIDs, replyCount, authFailed
 }
 
-// hunkyardJSONToGHComments converts review file comments to GitHub review comment format.
-// Returns the list of comments suitable for the GitHub "create review" API.
 func hunkyardJSONToGHComments(cj session.HunkyardJSON) []map[string]any {
 	var result []map[string]any
 	for path, cf := range cj.Files {
 		for _, c := range cf.Comments {
 			if c.Resolved {
-				continue // don't post resolved comments
+				continue
 			}
 			if c.GitHubID != 0 {
-				continue // already pushed
+				continue
 			}
 			comment := map[string]any{
 				"path": path,
@@ -1219,8 +1048,6 @@ func githubReviewSide(side string) string {
 	}
 }
 
-// parsePushEvent maps a user-facing event flag value to the GitHub API event string.
-// Valid values: "" or "comment" -> "COMMENT", "approve" -> "APPROVE", "request-changes" -> "REQUEST_CHANGES".
 func parsePushEvent(flag string) (string, error) {
 	switch flag {
 	case "", "comment":
@@ -1234,7 +1061,6 @@ func parsePushEvent(flag string) (string, error) {
 	}
 }
 
-// buildReviewPayload constructs the JSON body for a GitHub PR review request.
 func buildReviewPayload(comments []map[string]any, message string, event string) ([]byte, error) {
 	if comments == nil {
 		comments = []map[string]any{}
@@ -1247,12 +1073,9 @@ func buildReviewPayload(comments []map[string]any, message string, event string)
 	return json.Marshal(review)
 }
 
-// ghAPIErrorDetail pulls the "errors" list out of the JSON error body that
-// `gh api` prints to stdout on an HTTP error. gh's stderr only carries the
-// status line (e.g. "gh: Unprocessable Entity (HTTP 422)"), so without this
-// the reason GitHub gave (e.g. "Line could not be resolved") is lost.
-// Entries can be plain strings or objects with a "message" field. Returns ""
-// when stdout is not a GitHub error body or lists no errors.
+// gh's stderr only carries the status line (e.g. "gh: Unprocessable Entity
+// (HTTP 422)"), so without this the reason GitHub gave (e.g. "Line could not
+// be resolved") is lost.
 func ghAPIErrorDetail(stdout []byte) string {
 	var body struct {
 		Errors []json.RawMessage `json:"errors"`
@@ -1269,7 +1092,6 @@ func ghAPIErrorDetail(stdout []byte) string {
 	return strings.Join(details, "; ")
 }
 
-// ghAPIErrorEntry renders one entry of a GitHub error body's "errors" list.
 func ghAPIErrorEntry(raw json.RawMessage) string {
 	var str string
 	if err := json.Unmarshal(raw, &str); err == nil {
@@ -1289,9 +1111,6 @@ func ghAPIErrorEntry(raw json.RawMessage) string {
 	return strings.TrimSpace(obj.Field + " " + obj.Code)
 }
 
-// createGHReview posts a review with inline comments to a GitHub PR.
-// message is the top-level review body (empty string posts no top-level comment).
-// Returns a map of "path:endLine" -> GitHubID for each created comment.
 func createGHReview(id ChangeID, comments []map[string]any, message string, event string) (map[string]int64, error) {
 	data, err := buildReviewPayload(comments, message, event)
 	if err != nil {
@@ -1322,7 +1141,6 @@ func createGHReview(id ChangeID, comments []map[string]any, message string, even
 		return nil, fmt.Errorf("creating review: %w", err)
 	}
 
-	// Parse review ID from response, then fetch its comments in a second call.
 	// The create-review response does not include comment objects — only the review itself.
 	var reviewResp struct {
 		ID int64 `json:"id"`
@@ -1332,8 +1150,8 @@ func createGHReview(id ChangeID, comments []map[string]any, message string, even
 		return idMap, nil //nolint:nilerr // non-fatal: review was created, just can't map IDs
 	}
 
-	// Fetch this review's comments and zip with our input to map IDs by position.
-	// We use the review-scoped endpoint (only returns this review's comments, in order).
+	// The review-scoped endpoint only returns this review's comments, in order,
+	// so they map to our input by position.
 	commentOut, err := exec.Command("gh", ghAPIArgs(id,
 		fmt.Sprintf("repos/{owner}/{repo}/pulls/%d/reviews/%d/comments", id.Number, reviewResp.ID),
 	)...).Output()
@@ -1356,15 +1174,11 @@ func createGHReview(id ChangeID, comments []map[string]any, message string, even
 	return idMap, nil
 }
 
-// replyKey uniquely identifies a reply for GitHubID mapping after push.
 type replyKey struct {
 	ParentGHID int64
 	BodyPrefix string
 }
 
-// updateHunkyardJSONWithGitHubIDs writes GitHub IDs back to the review file after a push.
-// commentIDs maps "path:endLine" -> GitHubID for root comments.
-// replyIDs maps replyKey -> GitHubID for replies.
 func updateHunkyardJSONWithGitHubIDs(hunkyardPath string, commentIDs map[string]int64, replyIDs map[replyKey]int64) error {
 	data, err := os.ReadFile(session.ReviewPathsFor(hunkyardPath).Review)
 	if err != nil {
@@ -1404,9 +1218,6 @@ func updateHunkyardJSONWithGitHubIDs(hunkyardPath string, commentIDs map[string]
 	return config.AtomicWriteFile(session.ReviewPathsFor(hunkyardPath).Review, append(out, '\n'), 0644)
 }
 
-// collectDeletesForPush returns the snapshot of pending GitHub DELETE
-// intents recorded against this review file. The returned slice is a copy
-// so the caller can safely mutate or iterate while updating cj concurrently.
 func collectDeletesForPush(cj session.HunkyardJSON) []int64 {
 	refs := session.GitHubRemoteDeletes(cj)
 	if len(refs) == 0 {
@@ -1419,14 +1230,6 @@ func collectDeletesForPush(cj session.HunkyardJSON) []int64 {
 	return out
 }
 
-// deleteGHComment issues DELETE on a GitHub PR review comment. The endpoint
-// works for both root comments and replies — they share /pulls/comments/{id}.
-//
-// Returns the HTTP status code and an error. A 200 (or 204) is success;
-// 404 is treated as success by the caller (the remote comment is already
-// gone). 403 means the authenticated user is not the author and GitHub
-// won't let us delete; the caller drops the tombstone anyway because
-// retrying is futile.
 func deleteGHComment(ghID int64) (int, error) {
 	// `gh api --include` writes the response headers (incl. status line) to
 	// stdout so we can extract the status. On non-2xx gh exits non-zero, so
@@ -1442,8 +1245,6 @@ func deleteGHComment(ghID int64) (int, error) {
 		return status, nil
 	}
 	if status == 404 || status == 403 {
-		// Caller decides how to handle these; surface the status without
-		// treating the gh non-zero exit as a fatal error.
 		return status, nil
 	}
 	if status == 401 || isGHAuthFailure(output) {
@@ -1455,9 +1256,6 @@ func deleteGHComment(ghID int64) (int, error) {
 	return status, fmt.Errorf("gh api delete: unexpected status %d: %s", status, strings.TrimSpace(string(output)))
 }
 
-// parseGHIncludeStatus extracts the HTTP status code from `gh api --include`
-// output. The first line is "HTTP/2 204" or similar. Returns 0 if it can't
-// be parsed.
 func parseGHIncludeStatus(out []byte) int {
 	line := string(out)
 	if i := strings.IndexByte(line, '\n'); i >= 0 {
@@ -1472,8 +1270,6 @@ func parseGHIncludeStatus(out []byte) int {
 	return 0
 }
 
-// updateHunkyardJSONAfterDeletes removes drained GitHub IDs from the neutral
-// remote-delete queue. IDs not in `drained` remain for the next push.
 func updateHunkyardJSONAfterDeletes(hunkyardPath string, drained []int64) error {
 	if len(drained) == 0 {
 		return nil
@@ -1509,7 +1305,6 @@ func updateHunkyardJSONAfterDeletes(hunkyardPath string, drained []int64) error 
 	return config.AtomicWriteFile(session.ReviewPathsFor(hunkyardPath).Review, append(out, '\n'), 0644)
 }
 
-// truncateStr returns the first n runes of s, or all of s if shorter.
 func truncateStr(s string, n int) string {
 	r := []rune(s)
 	if len(r) <= n {

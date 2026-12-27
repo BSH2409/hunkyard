@@ -70,8 +70,6 @@ func TestWaiterErrorsWithoutPausedMarker(t *testing.T) {
 	}
 }
 
-// A paused review is reported to --once; a following await (the default)
-// waits through the pause and, when its budget runs out first, prints pending.
 func TestAwaitOnAPausedReview(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -104,7 +102,7 @@ func TestAwaitOnAPausedReview(t *testing.T) {
 func TestFollowWaiterStopsWhenTheSameDaemonKeepsFailing(t *testing.T) {
 	key := feedbackCLIServer(t, func(w http.ResponseWriter, r *http.Request) {})
 	entry, _ := daemon.ReadSessionFile(key)
-	entry.Port = 1 // nothing listens: every request fails at the transport
+	entry.Port = 1
 	if err := daemon.WriteSessionFile(key, entry); err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +120,6 @@ func TestOneShotFeedbackKeepsASlowDaemonsSessionFile(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("HUNKYARD_OWNER_ID", "claude:synthetic")
-	// A live process whose health check does not answer (busy or slow).
 	if err := daemon.WriteSessionFile(pausedKey, daemon.SessionEntry{PID: os.Getpid(), Port: 1, Host: "127.0.0.1"}); err != nil {
 		t.Fatal(err)
 	}
@@ -135,8 +132,6 @@ func TestOneShotFeedbackKeepsASlowDaemonsSessionFile(t *testing.T) {
 	}
 }
 
-// After a pause, the waiter reconnects to the resumed daemon, which answers
-// 503 until its session is ready; the waiter keeps waiting for it.
 func TestFollowWaiterWaitsForAResumedDaemonToBeReady(t *testing.T) {
 	requests := 0
 	key := feedbackCLIServer(t, func(w http.ResponseWriter, r *http.Request) {
@@ -170,9 +165,6 @@ func TestFollowWaiterWaitsForAResumedDaemonToBeReady(t *testing.T) {
 	}
 }
 
-// A follow waiter started while the review is paused picks up the resumed
-// daemon through its first lookup; that daemon's initialization 503s are
-// waited out too, not treated as a failure.
 func TestFollowWaiterStartedWhilePausedWaitsOutInitialization(t *testing.T) {
 	requests := 0
 	key := feedbackCLIServer(t, func(w http.ResponseWriter, r *http.Request) {
@@ -201,7 +193,7 @@ func TestFollowWaiterStartedWhilePausedWaitsOutInitialization(t *testing.T) {
 	lookupSession = func(k string) (daemon.SessionEntry, bool) {
 		calls++
 		if calls <= 2 {
-			return daemon.SessionEntry{}, false // still paused
+			return daemon.SessionEntry{}, false
 		}
 		entry, err := daemon.ReadSessionFile(k)
 		return entry, err == nil

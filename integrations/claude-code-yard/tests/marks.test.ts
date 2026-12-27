@@ -4,7 +4,6 @@ import { EMPTY_INVENTORY, clicked, escapeButtonOf, frameOf, linesOf, reconcile, 
 import type { Inventory, ViewState } from '../types'
 import { SURFACES, fixture, keys, press, rule, shown } from './fixture'
 
-/** 25 global rules, r-00 to r-24. */
 const paged = (): Inventory => ({
   ...EMPTY_INVENTORY,
   rules: Array.from({ length: 25 }, (_, at) => rule(`r-${String(at).padStart(2, '0')}`, 'active', 'global', '', ['naming'])),
@@ -143,7 +142,6 @@ describe('the pane with marks', () => {
         for (const line of lines) expect([...line.text].length).toBeLessThanOrEqual(columns)
         for (const row of one.rows) expect(lines.some(line => line.text.startsWith(row))).toBe(true)
         expect(lines.find(line => /^─+ \d+ marked/.test(line.text))?.text).toMatch(new RegExp(`^─+ ${marksOf(view).length} marked ─$`))
-        // The item keys wrap at the width; joined, they read in order.
         expect(shown(lines).replace(/\n /g, '  ')).toContain(one.itemKeys)
       })
     }

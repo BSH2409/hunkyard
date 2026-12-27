@@ -156,7 +156,6 @@ func TestResolveFocus_InvalidScopeRejected(t *testing.T) {
 }
 
 func TestResolveFocus_RangeResolveOIDError(t *testing.T) {
-	// HasObject succeeds via the fake, but ResolveCommitOID rejects unknown VCS names.
 	v := &fakeStackVCS{name: "hg", hasSeq: []bool{true, true}}
 	_, err := ResolveFocus("", "base..head", "", false, v, t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "resolving") {

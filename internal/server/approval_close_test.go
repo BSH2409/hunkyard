@@ -12,7 +12,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/feedback"
 )
 
-// approvalServer is an owned review whose stop function counts calls.
 func approvalServer(t *testing.T) (*Server, *Session, *feedback.Owner, *atomic.Int32) {
 	t.Helper()
 	s, sess := newTestServer(t)
@@ -48,7 +47,6 @@ func ownerPost(t *testing.T, s *Server, owner *feedback.Owner, path, body string
 	return rec.Code
 }
 
-// ackAll acknowledges every pending batch the way the agent does.
 func ackAll(t *testing.T, s *Server, owner *feedback.Owner) {
 	t.Helper()
 	store, err := s.feedbackStore()
@@ -108,7 +106,6 @@ func TestApprovedReviewClosesOnceHandled(t *testing.T) {
 				s.inFlight.Add(1)
 				defer s.inFlight.Add(-1)
 			}
-			// Measure from the last owner request, the latest moment the monitor counts.
 			last := time.Unix(0, max(s.approvalArmedAt.Load(), s.lastOwnerRequest.Load()))
 			closed := s.closeIfApprovalHandled(settle, grace, last.Add(tc.after))
 			if closed != tc.wantClose || (stops.Load() == 1) != tc.wantClose {
@@ -125,9 +122,6 @@ func TestApprovedReviewClosesOnceHandled(t *testing.T) {
 	}
 }
 
-// An approval nobody acknowledged stays queued when the daemon closes, and a
-// daemon reopened on that review delivers it and closes again; a daemon
-// reopened on an approval already handled is a new round and stays open.
 func TestReopenedApprovedReviewArmsOnlyForAQueuedApproval(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -156,7 +150,6 @@ func TestOwnerRequestsPostponeTheClose(t *testing.T) {
 	s, _, owner, stops := approvalServer(t)
 	publishAs(t, s, "first", "approve")
 	approvedAt := time.Unix(0, s.approvalArmedAt.Load())
-	// The agent starts handling the approval a minute in.
 	s.lastOwnerRequest.Store(approvedAt.Add(time.Minute).UnixNano())
 	if s.closeIfApprovalHandled(5*time.Second, 2*time.Minute, approvedAt.Add(2*time.Minute)) || stops.Load() != 0 {
 		t.Fatal("closed while the agent was still handling the approval")

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -169,5 +170,51 @@ func TestReviewWakeSupersededBeforeClaimDoesNotNotify(t *testing.T) {
 	}
 	if len(s.loadSession("s1").NotifiedBatchIDs) != 0 {
 		t.Fatal("superseded waiter claimed publication")
+	}
+}
+
+func TestOverlappingWakeWaitersDeliverOnce(t *testing.T) {
+	s := testStore(t)
+	s.hostKind = "claude"
+	withReviews(t, []ReviewNotice{{ReviewID: "aaaaaaaaaaaa"}})
+	reviewWaiter = func(reviewID, ownerID string, timeout time.Duration, accept func(string) bool, active func() bool) (string, string, bool) {
+		if accept("batch_1") && active() {
+			return "batch_1", "comment", true
+		}
+		return "", "", false
+	}
+	var wg sync.WaitGroup
+	codes := make([]int, 4)
+	for i := range codes {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			codes[i], _ = reviewWake(t, s)
+		}()
+	}
+	wg.Wait()
+	woke := 0
+	for _, code := range codes {
+		if code == 2 {
+			woke++
+		}
+	}
+	if woke != 1 {
+		t.Fatalf("one publication woke Claude %d times", woke)
+	}
+}
+
+func TestReviewWakeHonoursStopHookActive(t *testing.T) {
+	s := testStore(t)
+	s.hostKind = "claude"
+	withReviews(t, []ReviewNotice{{ReviewID: "aaaaaaaaaaaa"}})
+	called := false
+	reviewWaiter = func(string, string, time.Duration, func(string) bool, func() bool) (string, string, bool) {
+		called = true
+		return "", "", false
+	}
+	data, _ := json.Marshal(map[string]any{"hook_event_name": "Stop", "session_id": "s1", "stop_hook_active": true})
+	if code := s.hook("ReviewWake", bytes.NewReader(data), &bytes.Buffer{}, &bytes.Buffer{}); code != 0 || called {
+		t.Fatal("waiter started during a stop-hook continuation")
 	}
 }

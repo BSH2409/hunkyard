@@ -14,12 +14,10 @@ async function loadPageWithEvents(page: Page) {
   await connected;
 }
 
-// Drop any change-flash so the next navigation has to add its own.
 async function clearFlash(page: Page) {
   await page.evaluate(() => document.querySelectorAll('.change-flash').forEach(el => el.classList.remove('change-flash')));
 }
 
-// Perform a round-complete cycle: finish, modify file, trigger round-complete, wait for UI refresh
 async function doRoundWithEdit(
   page: Page,
   request: APIRequestContext,
@@ -27,34 +25,23 @@ async function doRoundWithEdit(
   filePath: string,
   newContent: string,
 ) {
-  // Click finish to enter waiting state
   const finished = page.waitForResponse(response =>
     new URL(response.url()).pathname === '/api/finish' && response.request().method() === 'POST');
   await submitReview(page);
   expect((await finished).ok()).toBe(true);
   await expect(page.locator('#waitingOverlay')).toHaveClass(/active/, { timeout: 15_000 });
 
-  // Modify the file on disk
   fs.writeFileSync(path.join(fixtureDir, filePath), newContent);
 
-  // Wait for the file watcher to detect the edit (polls every 1s).
-  // The watcher snapshots PreviousContent on first detection, which is
-  // required for inter-round diffs. The UI shows edit count when detected.
+  // The watcher snapshots PreviousContent on first detection, which is required
+  // for inter-round diffs.
   await expect(page.locator('#waitingEdits')).toContainText('edit', { timeout: 5_000 });
 
-  // Trigger round-complete
   await expect(await signalRoundComplete(request)).toBeOK();
 
-  // Wait for UI to refresh
   await expect(page.locator('#waitingOverlay')).not.toHaveClass(/active/, { timeout: 15_000 });
 }
 
-// The review list scrolls inside #filesContainer (not the window); the
-// document-Y helpers below measure positions in that scroller.
-
-// Generate a unique modification of the original content.
-// Each call produces a different version to avoid stale-diff issues when
-// the server's in-memory content matches a previous modification.
 let modificationId = '';
 function makeModified(original: string, areas: 'single' | 'multi' = 'single'): string {
   // A retried test runs in a new worker against the same daemon and disk.
@@ -74,9 +61,6 @@ function makeModified(original: string, areas: 'single' | 'multi' = 'single'): s
   return result;
 }
 
-// ============================================================
-// Change Navigation — File Mode
-// ============================================================
 test.describe('Change Navigation — File Mode', () => {
   let fixtureDir: string;
   let originalContent: string;
@@ -131,21 +115,16 @@ test.describe('Change Navigation — File Mode', () => {
     const section = await mdSection(page);
     await expect(section.locator('.document-wrapper')).toBeVisible();
 
-    // Changed blocks get a colour-coded indicator (modified = amber for
-    // replacements), drawn as a coloured left border (box-shadow).
     const changedBlocks = section.locator('.line-block-added, .line-block-modified');
     await expect(changedBlocks.first()).toBeVisible();
     await expect(changedBlocks.first()).toContainText(`method-${modificationId} authentication`);
     expect(await changedBlocks.first().evaluate(el => getComputedStyle(el).boxShadow)).not.toBe('none');
 
-    // The change-nav widget has up/down buttons and a label.
     const changeNav = section.locator('.change-nav');
     await expect(changeNav).toBeVisible();
     await expect(changeNav.locator('.change-nav-btn')).toHaveCount(2);
     await expect(changeNav.locator('.change-nav-label')).toBeVisible();
 
-    // Each way of navigating flashes the changed block. Clear the previous
-    // flash first so every step has to produce its own.
     const flashed = section.locator('.line-block.change-flash');
     const steps: Array<[string, () => Promise<void>]> = [
       ['n (next)', () => page.keyboard.press('n')],
@@ -160,9 +139,8 @@ test.describe('Change Navigation — File Mode', () => {
       await expect(flashed.first(), name).toBeVisible();
     }
 
-    // n wraps to the first change when scrolled past all changes. Exercise the
-    // virtualized path: a cached change's DOM cannot scroll itself back into
-    // view after Pierre has unmounted its file.
+    // A cached change's DOM cannot scroll itself back into view after Pierre
+    // has unmounted its file.
     await clearFlash(page);
     await page.evaluate(() => document.getElementById('filesContainer')!.scrollTo(0, document.getElementById('filesContainer')!.scrollHeight));
     await expect(fileItem(page, 'plan.md')).toHaveCount(0);
@@ -171,7 +149,6 @@ test.describe('Change Navigation — File Mode', () => {
   });
 
   test('two changed areas: label counts changes; n / N move forward and back, follow manual scrolls, and wrap', async ({ page, request }) => {
-    // Start with the first change below the viewport centre and its navigation margin.
     await page.setViewportSize({ width: 1200, height: 400 });
     await loadPageWithEvents(page);
     await doRoundWithEdit(page, request, fixtureDir, 'plan.md', makeModified(originalContent, 'multi'));
@@ -186,13 +163,10 @@ test.describe('Change Navigation — File Mode', () => {
 
     await expect(section.locator('.change-nav-label')).toHaveText('- / 2 changes');
 
-    // N from the top (no change above the viewport centre) wraps to the last change.
     await scrollTo(0);
     await page.keyboard.press('Shift+N');
     await expect(lastChange).toHaveClass(/change-flash/);
 
-    // From the top, n then n moves forward through two change groups, and N
-    // goes back to the first.
     await scrollTo(0);
     await page.keyboard.press('n');
     await expect(firstChange).toHaveClass(/change-flash/);
@@ -201,8 +175,7 @@ test.describe('Change Navigation — File Mode', () => {
     await page.keyboard.press('Shift+N');
     await expect(firstChange).toHaveClass(/change-flash/);
 
-    // After scrolling between the changes, N returns to the first. Without
-    // that manual scroll, N would wrap from the first to the last.
+    // Without that manual scroll, N would wrap from the first to the last.
     await scrollTo((await absY(firstChange) + await absY(lastChange)) / 2);
     await clearFlash(page);
     await page.keyboard.press('Shift+N');
@@ -220,7 +193,6 @@ test.describe('Change Navigation — File Mode', () => {
     const oneRow = (await header.boundingBox())!.height;
     await header.evaluate(el => el.setAttribute('data-before-resize', ''));
     await page.setViewportSize({ width: 390, height: 844 });
-    // The list is laid out again for the taller header, which rebuilds it.
     await expect(header).not.toHaveAttribute('data-before-resize');
     await expect.poll(async () => (await header.boundingBox())?.height).toBeGreaterThan(oneRow);
     await expect(label).toHaveText(counter);
@@ -304,13 +276,11 @@ test.describe('Change Navigation — File Mode', () => {
   test('n/N shortcuts are listed in keyboard shortcuts overlay', async ({ page }) => {
     await loadPage(page);
 
-    // Open shortcuts overlay
     await page.keyboard.press('?');
     const overlay = page.locator('.settings-overlay');
     await expect(overlay).toHaveClass(/active/);
     const pane = page.locator('.settings-pane[data-pane="shortcuts"]');
 
-    // Should list n and N shortcuts
     await expect(pane.locator('text=Next change')).toBeVisible();
     await expect(pane.locator('text=Previous change')).toBeVisible();
   });

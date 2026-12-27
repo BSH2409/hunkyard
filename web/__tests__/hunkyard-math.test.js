@@ -6,8 +6,6 @@ const markdownit = require('markdown-it');
 const katex = require('katex');
 const gfm = require('../hunkyard-gfm.js');
 
-// Load hunkyard-math.js with a fake window whose renderer registry records the
-// fence registration. window.katex is set per test.
 const src = fs.readFileSync(path.join(__dirname, '..', 'hunkyard-math.js'), 'utf8');
 const registered = [];
 const sandboxWindow = { hunkyard: { renderers: { register: r => registered.push(r) } } };

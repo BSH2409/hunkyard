@@ -17,10 +17,10 @@ func TestCommentScopeOverrideFromFlag(t *testing.T) {
 		{"full_stack", ScopeOverrideFullStack, false},
 		{"working-tree", ScopeOverrideWorkingTree, false},
 		{"working_tree", ScopeOverrideWorkingTree, false},
-		{"Layer", "", true},      // case-sensitive
-		{"FULL-STACK", "", true}, // case-sensitive
+		{"Layer", "", true},
+		{"FULL-STACK", "", true},
 		{"bogus", "", true},
-		{" layer", "", true}, // no trimming
+		{" layer", "", true},
 	}
 	for _, c := range cases {
 		t.Run(c.in, func(t *testing.T) {

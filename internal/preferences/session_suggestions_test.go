@@ -74,8 +74,6 @@ func TestInboxCountsLine(t *testing.T) {
 	}
 }
 
-// TestSessionInboxCountsWhatTheInboxShows counts with the inbox's own
-// rules: every kind but stale candidates.
 func TestSessionInboxCountsWhatTheInboxShows(t *testing.T) {
 	s, _ := suggestionStore(t)
 	kinds := map[string]int{}
@@ -152,7 +150,6 @@ func TestSessionStartSuggestions(t *testing.T) {
 	}
 }
 
-// polishedNow marks s as polished after every rule it holds.
 func polishedNow(t *testing.T, s *Store) *Store {
 	t.Helper()
 	if err := s.saveAutoPolish(autoPolishRun{ChangedSince: time.Now().UTC().Add(time.Hour).Format(time.RFC3339)}); err != nil {
@@ -193,7 +190,6 @@ func TestAutoPolishIsOffByDefault(t *testing.T) {
 	if summary := s.AutoPolishSummary(config.PreferencesMaintenance{Host: "claude"}); summary != "off" {
 		t.Errorf("summary %q", summary)
 	}
-	// By hand it still runs.
 	prompts := []string{}
 	fakeAdvice(t, answering(t, &prompts, `PROPOSALS: {"proposals":[]}`))
 	if polish := run("maintain", "--auto", "--json", "--polish-now"); polish["status"] != "ran" || len(prompts) != 1 {

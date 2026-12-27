@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 	"io/fs"
 	"os"
@@ -26,13 +27,13 @@ var repositoryKeyPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}-[0-9a-f]
 
 type Store struct {
 	config       Config
-	dir          string // the folder the store is in
+	dir          string
 	hostKind     string
 	confirmEdits bool
 	trace        *hookTrace
-	trigger      string // what started an unattended maintenance run; "" is a user's own
+	trigger      string
 	fault        func(string) error
-	moveProblem  error // what settleMovedStore could not bring in line
+	moveProblem  error
 }
 
 type validatedRuleSet struct {
@@ -122,16 +123,6 @@ func writeNewFile(name string, data []byte) error {
 		writeErr = file.Sync()
 	}
 	return errors.Join(writeErr, file.Close())
-}
-
-// Package tests instrument this boundary to verify parent-directory durability.
-var syncDirectory = func(name string) error {
-	dir, err := os.Open(name)
-	if err != nil {
-		return err
-	}
-	defer dir.Close()
-	return syncDirectoryFile(dir)
 }
 
 func (s *Store) withGenerationLock(fn func() error) error {
@@ -248,8 +239,6 @@ func generationDigests(root string) (map[string]string, error) {
 	return digests, err
 }
 
-// readGeneration reads the manifest of the generation in dir and the digests
-// of its other files.
 func readGeneration(dir string) (manifest []byte, digests map[string]string, err error) {
 	if digests, err = generationDigests(dir); err != nil {
 		return nil, nil, err
@@ -258,8 +247,6 @@ func readGeneration(dir string) (manifest []byte, digests map[string]string, err
 	return manifest, digests, err
 }
 
-// checkedManifest decodes the manifest of generation id, which must list
-// exactly the files in digests.
 func checkedManifest(manifestBytes []byte, id string, actual map[string]string) (map[string]any, error) {
 	manifest := map[string]any{}
 	if err := strictjson.Decode(manifestBytes, &manifest); err != nil {
@@ -282,8 +269,6 @@ func checkedManifest(manifestBytes []byte, id string, actual map[string]string) 
 	return manifest, nil
 }
 
-// removeGeneration deletes the folder of an old generation when its files are
-// exactly those its manifest lists.
 func (s *Store) removeGeneration(id string) error {
 	dir := s.dataPath("generations", id)
 	manifest, digests, err := readGeneration(dir)
@@ -393,12 +378,6 @@ func (s *Store) loadGeneration(dir, id string) (*generation, error) {
 	return loaded, nil
 }
 
-func (s *Store) commitGeneration(next generation) (string, error) {
-	var id string
-	err := s.withGenerationLock(func() error { var err error; id, err = s.commitLocked(next); return err })
-	return id, err
-}
-
 func (s *Store) commitLocked(next generation) (string, error) {
 	format, err := s.loadStoreFormat()
 	if err != nil {
@@ -415,9 +394,6 @@ func (s *Store) commitLocked(next generation) (string, error) {
 	return s.publishLocked(next)
 }
 
-// publishLocked writes next as the current generation. Only commitLocked,
-// after its format check, and the store upgrade call it.
-//
 //nolint:gocyclo // Generation publication keeps its filesystem guards in one transaction.
 func (s *Store) publishLocked(next generation) (string, error) {
 	current, err := s.loadCurrent()
@@ -540,7 +516,7 @@ func (s *Store) publishLocked(next generation) (string, error) {
 	if err := os.Rename(staging, final); err != nil {
 		return "", err
 	}
-	if err := syncDirectory(s.dataPath("generations")); err != nil {
+	if err := atomicfile.SyncDir(s.dataPath("generations")); err != nil {
 		return "", err
 	}
 	if err := s.swapCurrent(id); err != nil {
@@ -565,7 +541,7 @@ func syncGeneration(root string) error {
 		return err
 	}
 	for i := len(dirs) - 1; i >= 0; i-- {
-		if err := syncDirectory(dirs[i]); err != nil {
+		if err := atomicfile.SyncDir(dirs[i]); err != nil {
 			return err
 		}
 	}
@@ -592,7 +568,7 @@ func (s *Store) swapCurrent(id string) error {
 	if err := os.Rename(name, s.dataPath("current")); err != nil {
 		return err
 	}
-	return syncDirectory(s.dataPath())
+	return atomicfile.SyncDir(s.dataPath())
 }
 
 func checkDirectoryChain(root, dir string) error {
@@ -625,28 +601,7 @@ func checkDirectoryChain(root, dir string) error {
 }
 
 func atomicReplace(target string, content []byte) error {
-	temp, err := os.CreateTemp(filepath.Dir(target), ".pending-")
-	if err != nil {
-		return err
-	}
-	name := temp.Name()
-	defer os.Remove(name)
-	if err := temp.Chmod(0600); err != nil {
-		temp.Close()
-		return err
-	}
-	_, err = temp.Write(content)
-	if err == nil {
-		err = temp.Sync()
-	}
-	err = errors.Join(err, temp.Close())
-	if err != nil {
-		return err
-	}
-	if err := os.Rename(name, target); err != nil {
-		return err
-	}
-	return syncDirectory(filepath.Dir(target))
+	return atomicfile.ReplaceDurably(target, content, 0600)
 }
 
 func sortedUnique(values []string) []string {
@@ -693,11 +648,9 @@ func cloneRules(rules []rule) []rule {
 	return out
 }
 
-// dropSourcePackRules removes the rules of the retired code-like-him source
-// pack, and every reference other rules hold to them, from a generation
-// written before it was retired. Hooks never upgrade a store, so such a
-// generation stays readable until the format 3 upgrade publishes one without
-// them.
+// Hooks never upgrade a store, so a generation written before the source pack
+// was retired stays readable until the format 3 upgrade publishes one without
+// its rules.
 func dropSourcePackRules(rules []rule) ([]rule, bool) {
 	removed := map[string]bool{}
 	for _, r := range rules {
@@ -723,9 +676,8 @@ func validateTimestamp(value any) error {
 	return nil
 }
 
-// currentGenerationID reads the generation a `current` link names. The link is
-// written as generations/<id>; os.Readlink on Windows returns it with a
-// backslash, so both separators are accepted.
+// The link is written as generations/<id>; os.Readlink on Windows returns it
+// with a backslash, so both separators are accepted.
 func currentGenerationID(target string) (string, bool) {
 	id, found := strings.CutPrefix(strings.ReplaceAll(target, `\`, "/"), "generations/")
 	if !found || !generationIDPattern.MatchString(id) || strings.Contains(id, "..") {

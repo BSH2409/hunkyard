@@ -84,7 +84,6 @@ func TestRunCommentDaemonThenConfiguredOutputPrecedence(t *testing.T) {
 		t.Fatalf("daemon review comments = %+v, want active daemon comment", daemonReview.ReviewComments)
 	}
 	if _, err := os.Stat(filepath.Join(configuredOutput, "reviews")); !os.IsNotExist(err) {
-		// Only fail if a review.json was written under the configured root.
 		cwd, err := daemon.ResolvedCWD()
 		if err != nil {
 			t.Fatal(err)
@@ -232,8 +231,6 @@ func TestRunCommentIgnoresSessionsFromOtherBranches(t *testing.T) {
 		}
 	}
 
-	// Multiple cwd sessions on other branches: none match current branch, so
-	// the resolver surfaces ambiguity rather than silently picking one.
 	err = RunComment([]string{"--author", "bot", "current branch"})
 	if err == nil || !strings.Contains(err.Error(), "multiple active review sessions") {
 		t.Fatalf("RunComment error = %v, want ambiguity across other-branch sessions", err)

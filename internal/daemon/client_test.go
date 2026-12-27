@@ -34,11 +34,6 @@ func TestWaitForDaemonReady_WildcardListener(t *testing.T) {
 	}
 }
 
-// TestRunReviewClientRaw_WaitsForReadiness verifies that runReviewClientRaw
-// polls /api/session until the daemon is ready (non-503) before hitting
-// /api/review-cycle. Regression test for the plan-hook auto-approve bug where
-// review-cycle was called immediately after daemon start, got 503, and
-// allowed through on error.
 func TestRunReviewClientRaw_WaitsForReadiness(t *testing.T) {
 	oldInterval := readinessPollInterval
 	readinessPollInterval = 10 * time.Millisecond
@@ -51,18 +46,15 @@ func TestRunReviewClientRaw_WaitsForReadiness(t *testing.T) {
 		case "/api/session":
 			n := sessionCalls.Add(1)
 			if n <= 2 {
-				// First two calls return 503 (still initializing)
 				w.WriteHeader(http.StatusServiceUnavailable)
 				json.NewEncoder(w).Encode(map[string]string{"status": "loading"})
 				return
 			}
-			// Third call: ready
 			w.WriteHeader(http.StatusOK)
 			json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
 
 		case "/api/review-cycle":
 			reviewCycleCalled.Store(true)
-			// Verify session was polled past the 503 phase
 			if sessionCalls.Load() < 3 {
 				t.Errorf("review-cycle called after only %d session polls, expected >=3", sessionCalls.Load())
 			}
@@ -75,7 +67,6 @@ func TestRunReviewClientRaw_WaitsForReadiness(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	// Extract port from test server URL
 	port := 0
 	fmt.Sscanf(ts.URL, "http://127.0.0.1:%d", &port)
 	if port == 0 {
@@ -99,8 +90,6 @@ func TestRunReviewClientRaw_WaitsForReadiness(t *testing.T) {
 	}
 }
 
-// TestRunReviewClientRaw_NoReadinessDelay verifies that when the daemon is
-// already ready, runReviewClientRaw proceeds immediately without extra delay.
 func TestRunReviewClientRaw_NoReadinessDelay(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -140,11 +129,6 @@ func TestRunReviewClientRaw_NoReadinessDelay(t *testing.T) {
 	}
 }
 
-// TestRunReviewClientRaw_DaemonShutdownDeniesNotApproves regression-tests the
-// silent auto-approve bug: when the daemon shuts down mid-request the client
-// must return approved=false (with an explanatory prompt), never approved=true.
-// Covers two paths: the daemon answers /api/review-cycle with 503+shutdown
-// payload, and the daemon's HTTP server force-closes the connection.
 func TestRunReviewClientRaw_DaemonShutdownDeniesNotApproves(t *testing.T) {
 	t.Run("503 shutdown response", func(t *testing.T) {
 		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -187,8 +171,6 @@ func TestRunReviewClientRaw_DaemonShutdownDeniesNotApproves(t *testing.T) {
 				w.WriteHeader(http.StatusOK)
 				json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
 			case "/api/review-cycle":
-				// Simulate the HTTP server force-closing the connection
-				// (what happens after httpServer.Shutdown's 2s timeout).
 				// Use Errorf (not Fatal) inside the handler goroutine —
 				// t.Fatal must be called from the test goroutine.
 				hj, ok := w.(http.Hijacker)
@@ -224,9 +206,6 @@ func TestRunReviewClientRaw_DaemonShutdownDeniesNotApproves(t *testing.T) {
 	})
 }
 
-// TestWaitForDaemonReady_SurfacesDaemonLog verifies that when the daemon is
-// unreachable (e.g. crashed during init), the error message surfaces the daemon
-// log contents instead of the misleading "connection refused" network error.
 func TestWaitForDaemonReady_SurfacesDaemonLog(t *testing.T) {
 	t.Run("surfaces daemon log on connection error", func(t *testing.T) {
 		ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -291,7 +270,6 @@ func TestWaitForDaemonReady_SurfacesFailureAfterSameKeyCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// A concurrent same-key invocation removes the stale session and its log.
 	if _, alive := FindAliveSession(key); alive {
 		t.Fatal("dead daemon should not be considered alive")
 	}

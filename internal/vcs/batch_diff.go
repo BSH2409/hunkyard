@@ -12,10 +12,6 @@ import (
 	"strings"
 )
 
-// DiffSpec names one comparison for a batched diff. Head empty compares
-// against the working tree; Cached compares the index (git diff --cached).
-// WholeAdded shows working-tree added files whole, read from disk, as the
-// review does for "all" and branch views; untracked files always are.
 type DiffSpec struct {
 	Base       string
 	Head       string
@@ -23,15 +19,11 @@ type DiffSpec struct {
 	WholeAdded bool
 }
 
-// BatchDiffer computes diffs and counts for many files in one VCS call.
-// Backends without it keep the per-file path.
 type BatchDiffer interface {
 	DiffAll(ctx context.Context, dir string, spec DiffSpec, changes []FileChange) (map[string][]DiffHunk, error)
 	NumstatAll(ctx context.Context, dir string, spec DiffSpec, changes []FileChange) (map[string]NumstatEntry, error)
 }
 
-// errBatchSplit means the patch and its --raw list disagreed; callers fall
-// back to per-file diffs.
 var errBatchSplit = errors.New("batched diff did not split cleanly")
 
 func (spec DiffSpec) args() []string {
@@ -48,8 +40,6 @@ func (spec DiffSpec) args() []string {
 	return args
 }
 
-// diskChange reports whether a change's diff comes from the file on disk:
-// working-tree comparisons show added and untracked files whole.
 func (spec DiffSpec) diskChange(fc FileChange) bool {
 	return spec.Head == "" && !spec.Cached && (fc.Status == "untracked" || fc.Status == "added" && spec.WholeAdded)
 }
@@ -92,7 +82,6 @@ func (g *GitVCS) runBatch(ctx context.Context, dir string, spec DiffSpec, change
 	return out, nil
 }
 
-// DiffAll returns hunks for every change from one git diff.
 func (g *GitVCS) DiffAll(ctx context.Context, dir string, spec DiffSpec, changes []FileChange) (map[string][]DiffHunk, error) {
 	out, err := g.runBatch(ctx, dir, spec, changes, "--raw", "-z", "-p")
 	if err != nil {
@@ -124,7 +113,6 @@ func (g *GitVCS) DiffAll(ctx context.Context, dir string, spec DiffSpec, changes
 	return result, nil
 }
 
-// renamedFrom is the path the change was renamed from, or "".
 func (fc FileChange) renamedFrom() string {
 	if fc.OldPath == fc.Path {
 		return ""
@@ -132,16 +120,14 @@ func (fc FileChange) renamedFrom() string {
 	return fc.OldPath
 }
 
-// patchSection is one file's part of a batched patch.
 type patchSection struct {
 	path, renamedFrom string
 	hunks             []DiffHunk
 }
 
-// splitBatchedPatch pairs the NUL-separated --raw entries with the patch
-// sections that follow them. Paths come from the raw list, never from the
-// C-quoted "diff --git" headers; sections are split at lines that start with
-// "diff --git ", which content lines (prefixed " ", "+", "-", "\") never do.
+// Paths come from the raw list, never from the C-quoted "diff --git" headers;
+// sections are split at lines that start with "diff --git ", which content
+// lines (prefixed " ", "+", "-", "\") never do.
 func splitBatchedPatch(out []byte) (map[string]patchSection, error) {
 	fields := bytes.Split(out, []byte{0})
 	var files []patchSection
@@ -186,9 +172,6 @@ func splitBatchedPatch(out []byte) (map[string]patchSection, error) {
 	return result, nil
 }
 
-// NumstatAll returns added/deleted line counts for every change from one
-// git diff --numstat; working-tree added and untracked files are counted on
-// disk, as their diffs are shown.
 func (g *GitVCS) NumstatAll(ctx context.Context, dir string, spec DiffSpec, changes []FileChange) (map[string]NumstatEntry, error) {
 	out, err := g.runBatch(ctx, dir, spec, changes, "--numstat", "-z")
 	if err != nil {

@@ -6,9 +6,8 @@ import (
 	"testing"
 )
 
-// TestBinaryDoesNotImportTestutil guards against test helpers leaking into
-// the shipped binary. testutil's init() unsets every GIT_* env var, so a
-// production import silently drops the user's GIT_DIR, GIT_SSH_COMMAND, etc.
+// testutil's init() unsets every GIT_* env var, so a production import silently
+// drops the user's GIT_DIR, GIT_SSH_COMMAND, etc.
 func TestBinaryDoesNotImportTestutil(t *testing.T) {
 	goBin, err := exec.LookPath("go")
 	if err != nil {

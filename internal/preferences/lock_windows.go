@@ -10,7 +10,8 @@ import (
 
 func lockBusy(err error) bool { return errors.Is(err, windows.ERROR_LOCK_VIOLATION) }
 
-// shortcut: Windows transcript imports stay disabled until ownership is checked through ACLs.
+// Windows transcript imports stay disabled until ownership is checked through
+// ACLs.
 func ownedFile(info os.FileInfo) bool { return false }
 
 func lockFile(file *os.File, nonblocking bool) error {
@@ -23,4 +24,3 @@ func lockFile(file *os.File, nonblocking bool) error {
 func unlockFile(file *os.File) error {
 	return windows.UnlockFileEx(windows.Handle(file.Fd()), 0, 1, 0, new(windows.Overlapped))
 }
-func syncDirectoryFile(file *os.File) error { return nil }

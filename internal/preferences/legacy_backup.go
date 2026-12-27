@@ -2,6 +2,7 @@ package preferences
 
 import (
 	"fmt"
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 	"io/fs"
 	"os"
@@ -117,14 +118,14 @@ func (s *Store) backupLegacy(plan migrationPlan) (string, error) {
 	}
 	sort.Slice(dirs, func(i, j int) bool { return len(dirs[i]) > len(dirs[j]) })
 	for _, dir := range dirs {
-		if err := syncDirectory(dir); err != nil {
+		if err := atomicfile.SyncDir(dir); err != nil {
 			return "", err
 		}
 	}
 	if err := os.Rename(stage, target); err != nil {
 		return "", err
 	}
-	if err := syncDirectory(s.dataPath("backups")); err != nil {
+	if err := atomicfile.SyncDir(s.dataPath("backups")); err != nil {
 		return "", err
 	}
 	return target, nil

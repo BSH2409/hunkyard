@@ -99,10 +99,11 @@ Served from the API port and injected by the proxy (live) or the preview server,
 
 No bundler. Scripts are loaded dynamically with `async=false` (preserves execution order while loading in parallel). A Promise-based boot gate waits for all dependencies before loading the mode's main entry point:
 
-1. Early scripts (shared helpers) load first
-2. `liveDeps` array lists all sub-modules
-3. `Promise.all(bootGate)` waits for all load events
-4. Only then loads `live-mode.js` (or `app.js` for code-review)
+1. `liveDeps` lists every live and preview script in execution order, shared helpers first
+2. `Promise.all(bootGate)` waits for all of them and for `style-live.css`
+3. Only then loads `live-mode.js`
+
+The code-review branch inserts its scripts in order, with `app.js` last.
 
 When adding a new shared module:
 - Add to `liveDeps` array in `index.html` if live-mode needs it

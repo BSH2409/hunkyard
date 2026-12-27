@@ -6,8 +6,6 @@ import {
   nextFrames,
 } from './helpers';
 
-// Helper: drag-select between two coordinates, then press `c` to comment.
-// Selection alone never opens the form — `c` is the explicit commit.
 async function selectAndPressC(
   page: Page,
   x1: number, y1: number, x2: number, y2: number,
@@ -24,8 +22,6 @@ async function selectAndPressC(
   await page.keyboard.press('c');
 }
 
-// A locator's bounding box, failing the test (never skipping it) when the
-// element has no box.
 async function boxOf(locator: Locator) {
   await expect(locator).toBeVisible();
   const box = await locator.boundingBox();
@@ -33,9 +29,6 @@ async function boxOf(locator: Locator) {
   return box!;
 }
 
-// Quote highlights in Pierre diffs are CSS custom highlights (the "hunkyard-quote"
-// registry entry) over ranges inside the shadow roots. Describe each range by
-// its text and the diff line it sits on.
 function quoteHighlights(page: Page) {
   return page.evaluate(() => {
     const h = CSS.highlights.get('hunkyard-quote');
@@ -74,12 +67,10 @@ test.describe('Select-to-comment (git mode)', () => {
       await expect(firstBlock).toBeVisible();
       const blockBox = await boxOf(firstBlock);
 
-      // A single click (no drag) opens nothing.
       await page.mouse.click(blockBox.x + 10, blockBox.y + blockBox.height / 2);
       await nextFrames(page); // let any click handler render before checking
       await expect(section.locator('.comment-form')).toHaveCount(0);
 
-      // A drag selection alone is for copying: no form, selection preserved.
       await page.mouse.move(blockBox.x + 60, blockBox.y + blockBox.height / 2);
       await page.mouse.down();
       await page.mouse.move(blockBox.x + blockBox.width - 10, blockBox.y + blockBox.height / 2, { steps: 5 });
@@ -88,7 +79,6 @@ test.describe('Select-to-comment (git mode)', () => {
       await expect(section.locator('.comment-form')).toHaveCount(0);
       expect(await page.evaluate(() => window.getSelection()?.toString().trim())).toBeTruthy();
 
-      // c turns the selection into a form; Escape cancels it.
       await page.keyboard.press('c');
       await expect(section.locator('.comment-form textarea')).toBeVisible();
       await page.keyboard.press('Escape');
@@ -117,7 +107,6 @@ test.describe('Select-to-comment (git mode)', () => {
 
     test('selecting alone does not open a second form when one is already open', async ({ page }) => {
 
-      // Open a comment form via gutter click first
       const firstBlock = section.locator('.line-block').first();
       await firstBlock.hover();
       const gutterBtn = section.locator('.line-comment-gutter').first();
@@ -126,7 +115,6 @@ test.describe('Select-to-comment (git mode)', () => {
 
       await expect(section.locator('.comment-form')).toHaveCount(1);
 
-      // Select text in a different block without pressing c — should NOT open a second form
       const thirdBlock = section.locator('.line-block').nth(2);
       await thirdBlock.scrollIntoViewIfNeeded();
       const blockBox = await boxOf(thirdBlock);
@@ -136,14 +124,12 @@ test.describe('Select-to-comment (git mode)', () => {
       await page.mouse.move(blockBox.x + blockBox.width - 10, blockBox.y + blockBox.height / 2, { steps: 5 });
       await page.mouse.up();
 
-      // Still only one form; selection alone is for copying
       await expect(section.locator('.comment-form')).toHaveCount(1);
     });
 
     test('pressing c with a new selection opens a second form (multi-form workflow)', async ({ page }) => {
       const blocks = section.locator('.line-block');
 
-      // First form: select-and-c on first block
       const firstBlock = blocks.first();
       const firstBox = await boxOf(firstBlock);
       await selectAndPressC(
@@ -156,13 +142,12 @@ test.describe('Select-to-comment (git mode)', () => {
       // Type something so the first form isn't auto-closed when the second opens
       await firstTextarea.fill('In progress');
 
-      // Second form: programmatically select content in a DIFFERENT block and press c.
-      // (Drag-after-form-opens is fragile in headless tests because the open form
-      // textarea retains focus; in a real session the mouse-drag shifts focus to body.)
+      // Drag-after-form-opens is fragile in headless tests because the open
+      // form textarea retains focus; in a real session the mouse-drag shifts
+      // focus to body.
       await page.evaluate(() => {
         (document.activeElement as HTMLElement)?.blur();
         const lineBlocks = Array.from(document.querySelectorAll('.line-block[data-file-path]'));
-        // Skip the first commentable block (form 1 lives on it) and find a later one
         const target = lineBlocks
           .map(b => b.querySelector('.line-content'))
           .filter((c): c is Element => !!c && (c.textContent || '').trim().length > 10
@@ -229,15 +214,9 @@ test.describe('Select-to-comment (git mode)', () => {
       await expect(overviewBlock).toBeVisible();
       await expect(paraBlock).toBeVisible();
 
-      // Reproduces the bug class: selection crosses a blank-line boundary and one
-      // endpoint resolves to the parent container (a "gap" between line-blocks)
-      // rather than to a text node. This happens in real browsers with backward
-      // drags across paragraph boundaries — anchor/focus can snap to the parent
-      // element at the child-index between two line-blocks.
-      //
-      // Pre-fix behavior: findLineInfo() walks up via closest('.line-block') from
-      // the parent container and returns null → entire selection-to-comment fails
-      // OR collapses to whichever endpoint did resolve, depending on direction.
+      // This happens in real browsers with backward drags across paragraph
+      // boundaries — anchor/focus can snap to the parent element at the
+      // child-index between two line-blocks.
       await page.evaluate(() => {
         const blocks = Array.from(document.querySelectorAll('.line-block[data-file-path]')) as HTMLElement[];
         const heading = blocks.find(b => (b.textContent || '').includes('Overview'));
@@ -249,9 +228,6 @@ test.describe('Select-to-comment (git mode)', () => {
 
         const range = document.createRange();
         range.setStart(headingText, 0);
-        // End point lands ON the wrapper container at the index just after the
-        // paragraph block. This is the "gap container" position — exercises the
-        // bug where the endpoint has no .line-block ancestor.
         range.setEnd(wrapper, paraIdx + 1);
 
         const sel = window.getSelection()!;
@@ -275,7 +251,6 @@ test.describe('Select-to-comment (git mode)', () => {
       const comments = await res.json();
       const c = comments.find((x: { body: string }) => x.body === 'Gap-endpoint comment');
       expect(c).toBeTruthy();
-      // Range must span from heading (line 3) through paragraph (line 5).
       expect(c.start_line).toBe(3);
       expect(c.end_line).toBe(5);
     });
@@ -304,7 +279,6 @@ test.describe('Select-to-comment (git mode)', () => {
       const textarea = section.locator('.comment-form textarea');
       await expect(textarea).toBeVisible();
       await expect(section.locator('mark.quote-highlight')).toBeVisible();
-      // The highlight inherits the text colour (not black).
       expect(await section.locator('mark.quote-highlight').evaluate(el => getComputedStyle(el).color)).not.toBe('rgb(0, 0, 0)');
       await textarea.fill('Persisted quote');
       await textarea.press('Control+Enter');
@@ -364,7 +338,6 @@ test.describe('Select-to-comment (git mode)', () => {
       const content = block.locator('.line-content');
       const box = await boxOf(content);
 
-      // Programmatically select the entire .line-content text, then press `c`.
       await page.evaluate(() => {
         const blk = Array.from(document.querySelectorAll('.line-block'))
           .find(b => (b.textContent || '').includes('API key authentication'));
@@ -390,7 +363,6 @@ test.describe('Select-to-comment (git mode)', () => {
 
   test.describe('diff view', () => {
     test('quote highlight appears in split diff view while form is open', async ({ page, request }) => {
-      // server.go new 24: `func authMiddleware(next http.HandlerFunc) ...`
       const item = await goSection(page);
       await waitHighlighted(item, 24);
       const selected = await selectInLineAndPressC(page, item, 24);
@@ -407,7 +379,6 @@ test.describe('Select-to-comment (git mode)', () => {
       ]);
       await expectPaintedQuote(page);
 
-      // The quote is saved with the comment.
       await textarea.fill('split quote');
       await textarea.press('Control+Enter');
       await expect(item.locator('.comment-card', { hasText: 'split quote' })).toBeVisible();
@@ -425,7 +396,7 @@ test.describe('Select-to-comment (git mode)', () => {
       await setDiffStyle(page, 'unified');
 
       // server.go: new 24 is an addition and old 24 a deletion — both render
-      // with data-line="24" in the unified column (the #133 collision).
+      // with data-line="24" in the unified column.
       const diff = await (await page.request.get('/api/file/diff?path=server.go')).json() as { hunks: Array<{ Lines: Array<{ Type: string; OldNum: number }> }> };
       expect(diff.hunks.flatMap(h => h.Lines).some(l => l.Type === 'del' && l.OldNum === 24)).toBe(true);
       const item = await goSection(page);
@@ -444,8 +415,6 @@ test.describe('Select-to-comment (git mode)', () => {
     });
 
     test('quote highlight appears in markdown diff view while form is open', async ({ page }) => {
-      // plan.md defaults to diff view in git mode; new line 5 is the
-      // "We're adding API key authentication..." paragraph.
       const item = await mdSection(page);
       await expect(diffLine(item, 5)).toContainText('API key authentication');
       await waitHighlighted(item, 5);

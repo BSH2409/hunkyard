@@ -15,7 +15,6 @@ test.describe('Keyboard Comment Shortcuts — File Mode', () => {
     const section = await mdSection(page);
     await expect(section.locator('.document-wrapper')).toBeVisible();
 
-    // Navigate to the first block and edit
     await page.keyboard.press('j');
     await expect(page.locator('.line-block.kb-nav.focused')).toHaveCount(1);
     await page.keyboard.press('e');
@@ -28,7 +27,6 @@ test.describe('Keyboard Comment Shortcuts — File Mode', () => {
     await page.locator('.comment-form .btn-primary').click();
     await expect(section.locator('.comment-card .comment-body')).toContainText('Filemode edited');
 
-    // Delete via shortcut
     await page.keyboard.press('d');
     await expect(section.locator('.comment-card')).toHaveCount(0);
   });

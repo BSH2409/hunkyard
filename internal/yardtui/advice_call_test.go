@@ -13,7 +13,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// screenLog is loop output the test reads while the loop writes it.
 type screenLog struct {
 	mu  sync.Mutex
 	out strings.Builder
@@ -31,7 +30,6 @@ func (s *screenLog) String() string {
 	return s.out.String()
 }
 
-// waitFor waits until the last frame drawn shows text.
 func (s *screenLog) waitFor(t *testing.T, text string) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -47,8 +45,6 @@ func (s *screenLog) waitFor(t *testing.T, text string) {
 	}
 }
 
-// running starts loop on its own goroutine and returns the keys it reads
-// and where its result arrives.
 func running(c Curator, stop chan struct{}, out *screenLog) (chan<- termui.Key, <-chan error) {
 	keyInput := make(chan termui.Key)
 	result := make(chan error, 1)
@@ -58,7 +54,6 @@ func running(c Curator, stop chan struct{}, out *screenLog) (chan<- termui.Key, 
 	return keyInput, result
 }
 
-// runningOnToday is running opened on Today with reviews.
 func runningOnToday(c Curator, reviews Reviews, stop chan struct{}, out *screenLog) (chan<- termui.Key, <-chan error) {
 	keyInput := make(chan termui.Key)
 	result := make(chan error, 1)
@@ -80,7 +75,6 @@ func finishedLoop(t *testing.T, result <-chan error) {
 	}
 }
 
-// blockingAdvise waits for ctx and reports that it was cancelled.
 func blockingAdvise(cancelled chan<- error) func(context.Context, string, func(preferences.AdviceEvent)) (preferences.Advice, error) {
 	return func(ctx context.Context, _ string, progress func(preferences.AdviceEvent)) (preferences.Advice, error) {
 		progress(preferences.AdviceEvent{Kind: "thinking", Tokens: 7})
@@ -169,7 +163,6 @@ func TestLoopQuitCancelsTheCall(t *testing.T) {
 	}
 }
 
-// orderedCurator records, in order, each inventory read, call and curation.
 type orderedCurator struct {
 	loopCurator
 	mu    sync.Mutex
@@ -222,7 +215,6 @@ func TestLoopReloadsBeforeTheNextCall(t *testing.T) {
 	}
 }
 
-// slowCurator keeps rules separate only once the test releases it.
 type slowCurator struct {
 	loopCurator
 	release chan struct{}

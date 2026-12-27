@@ -131,8 +131,6 @@ func TestShouldRedirectReviewForPR(t *testing.T) {
 	}
 }
 
-// withEmptyPATH points PATH at an empty temp dir so exec.LookPath("gh") fails
-// deterministically, exercising the RequireGH guard without a real gh binary.
 func withEmptyPATH(t *testing.T) {
 	t.Helper()
 	t.Setenv("PATH", t.TempDir())
@@ -146,8 +144,6 @@ func TestRunPull_GHMissing(t *testing.T) {
 	}
 }
 
-// withAuthedFakeGH puts a fake `gh` on PATH whose every invocation (including
-// `gh auth status`) succeeds, so RequireGH passes without a real gh or network.
 func withAuthedFakeGH(t *testing.T) {
 	t.Helper()
 	dir := t.TempDir()
@@ -162,8 +158,6 @@ func withAuthedFakeGH(t *testing.T) {
 }
 
 func TestRunPull_FlagParseError(t *testing.T) {
-	// With the gh gate satisfied, a dangling --output must surface as a usage
-	// error (exit code 1) rather than reaching any gh/network call.
 	withAuthedFakeGH(t)
 	err := RunPull([]string{"--output"})
 	var exitErr clicmd.ExitError
@@ -226,7 +220,6 @@ func TestParseResolvedPullFlagsSession(t *testing.T) {
 }
 
 func TestShouldRedirectReviewForPRWithSession(t *testing.T) {
-	// --session pins the review identity the same way --output does.
 	if shouldRedirectReviewForPR(true, true) {
 		t.Fatal("pinned session should not redirect")
 	}

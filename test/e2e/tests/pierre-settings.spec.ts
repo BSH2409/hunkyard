@@ -28,7 +28,6 @@ test.describe('Pierre settings', () => {
     const file = await revealFile(page, 'routes.go');
     await expect(file.locator('pre[data-overflow="wrap"]').first()).toBeVisible();
     await expect(file.locator('pre[data-indicators="bars"]').first()).toBeVisible();
-    // Unchanged context is expanded, so no separator of any type remains.
     await expect(file.locator('[data-separator]')).toHaveCount(0);
     await expect(file.locator('[data-column-number="20"]').first()).toBeVisible();
     await loadPage(page);
@@ -171,12 +170,10 @@ test.describe('Pierre settings', () => {
     expect(margins.left).toBeGreaterThan(0);
     expect(Math.abs(margins.left - margins.right)).toBeLessThan(1);
     const file = await revealFile(page, 'server.go');
-    // The file wrapper owns the rounded border; the header sits inside it.
     await expect(file).toHaveCSS('border-top-left-radius', '6px');
     await file.locator('.file-comment-btn').click();
     const form = file.locator('.pierre-file-level');
     await expect(form).toBeVisible();
-    // Reading width, from the start of the file-level cell (the code column).
     const place = await form.evaluate(el => {
       const r = el.getBoundingClientRect();
       const slot = el.parentElement!.getBoundingClientRect();
@@ -184,7 +181,6 @@ test.describe('Pierre settings', () => {
     });
     expect(place.width).toBeLessThanOrEqual(1040);
     expect(Math.abs(place.left)).toBeLessThan(1);
-    // Space above and below the form inside the file-level annotation cell.
     const gaps = await form.evaluate(el => {
       const r = el.getBoundingClientRect();
       const cell = el.parentElement!.assignedSlot!.closest('[data-line-annotation]')!.getBoundingClientRect();
@@ -256,20 +252,16 @@ test.describe('Pierre settings', () => {
     await expect(page.locator('html')).toHaveAttribute('data-code-overflow', 'wrap');
     await expect(num).toBeHidden();
     await expect(fence).toHaveCSS('white-space', 'pre-wrap');
-    // The gutter still opens a comment form.
     await doc.locator('.line-comment-gutter').first().click();
     await expect(page.locator('.comment-form textarea').first()).toBeVisible();
-    // Code diffs drop their line numbers too.
     const file = await revealFile(page, 'routes.go');
     await expect(file.locator('pre[data-disable-line-numbers]').first()).toBeVisible();
 
-    // The setting survives a reload, in the page and in the dialog.
     await loadPage(page);
     await expect(page.locator('html')).toHaveAttribute('data-line-numbers', 'off');
     await expect((await revealFile(page, 'routes.go')).locator('pre[data-disable-line-numbers]').first()).toBeVisible();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(page.locator('#lineNumbersSelect')).toHaveValue('off');
-    // Turning them back on restores the code line numbers.
     await page.locator('#lineNumbersSelect').selectOption('on');
     await page.keyboard.press('Escape');
     await expect(file.locator('pre[data-disable-line-numbers]')).toHaveCount(0);

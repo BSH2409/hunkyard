@@ -6,12 +6,6 @@ import {
   readFixtureState, roundComplete,
 } from './helpers';
 
-// Viewed state lives in per-origin localStorage (app.js viewedStorageKey), and
-// every Playwright test gets a fresh browser context, so no test starts with
-// a file already marked viewed.
-
-// Pierre items have no <details>: a collapsed file is a header with the
-// `collapsed` class and no code rows in its shadow root.
 function viewedBox(page: Page, filePath: string) {
   return fileHeader(page, filePath).locator('.file-header-viewed input[type="checkbox"]');
 }
@@ -30,7 +24,6 @@ async function expectExpanded(page: Page, filePath: string) {
   await expect(fileItem(page, filePath).locator('[data-line]').first()).toBeVisible();
 }
 
-// Collapse/expand through the header's chevron button.
 async function clickChevron(page: Page, filePath: string) {
   await fileHeader(page, filePath).locator('.file-header-chevron').click();
 }
@@ -44,9 +37,6 @@ async function sessionPaths(page: Page, request: APIRequestContext): Promise<str
   return paths;
 }
 
-// ============================================================
-// Viewed Checkbox — Git Mode
-// ============================================================
 test.describe('Viewed Checkbox — Git Mode', () => {
   test.beforeEach(async ({ page, request }) => {
     await clearAllComments(request);
@@ -54,7 +44,6 @@ test.describe('Viewed Checkbox — Git Mode', () => {
   });
 
   test('each file section has a viewed checkbox', async ({ page, request }) => {
-    // CodeView only mounts files near the viewport, so visit each one.
     for (const p of await sessionPaths(page, request)) {
       await revealFile(page, p);
       await expect(viewedBox(page, p)).toHaveCount(1);
@@ -82,21 +71,17 @@ test.describe('Viewed Checkbox — Git Mode', () => {
 
   test('clicking viewed checkbox does not toggle section open/close on its own', async ({ page }) => {
     await revealFile(page, 'plan.md');
-    // Collapse manually, then re-open
     await clickChevron(page, 'plan.md');
     await expectCollapsed(page, 'plan.md');
     await clickChevron(page, 'plan.md');
     await expectExpanded(page, 'plan.md');
 
-    // Check it — collapses
     await viewedBox(page, 'plan.md').click();
     await expectCollapsed(page, 'plan.md');
 
-    // Re-open manually
     await clickChevron(page, 'plan.md');
     await expectExpanded(page, 'plan.md');
 
-    // Uncheck — should NOT collapse (only checking collapses)
     await viewedBox(page, 'plan.md').click();
     await expect(viewedBox(page, 'plan.md')).not.toBeChecked();
     await expectExpanded(page, 'plan.md');
@@ -117,7 +102,6 @@ test.describe('Viewed Checkbox — Git Mode', () => {
     const fixtureDir = readFixtureState().HUNKYARD_FIXTURE_DIR;
     expect(fixtureDir).toBeTruthy();
 
-    // Mark plan.md as viewed
     await revealFile(page, 'plan.md');
     await viewedBox(page, 'plan.md').click();
     await expect(viewedBox(page, 'plan.md')).toBeChecked();
@@ -137,17 +121,13 @@ test.describe('Viewed Checkbox — Git Mode', () => {
     git('add plan.md');
     git('commit -q -m "test: modify plan.md" -- plan.md');
     try {
-      // Round-complete so the server picks up the file change.
       await roundComplete(request);
 
-      // The UI refreshes: the viewed checkbox is unchecked again.
       await expect(viewedBox(page, 'plan.md')).not.toBeChecked();
 
-      // File section should be open (uncollapsed)
       await revealFile(page, 'plan.md');
       await expectExpanded(page, 'plan.md');
 
-      // Tree view should no longer show the viewed indicator
       await expect(treeFile(page, 'plan.md')).not.toHaveClass(/viewed/);
       await expect(treeFile(page, 'plan.md').locator('.tree-viewed-check')).toHaveCount(0);
     } finally {
@@ -163,9 +143,6 @@ test.describe('Viewed Checkbox — Git Mode', () => {
   });
 });
 
-// ============================================================
-// Collapse/Expand All — Git Mode
-// ============================================================
 test.describe('Collapse/Expand All — Git Mode', () => {
   test.beforeEach(async ({ page, request }) => {
     await clearAllComments(request);
@@ -177,7 +154,6 @@ test.describe('Collapse/Expand All — Git Mode', () => {
     await expect(btn).toBeVisible();
     const paths = await sessionPaths(page, request);
 
-    // Some sections start expanded
     await expect(page.locator('.pierre-file-header:not(.collapsed)').first()).toBeVisible();
 
     await btn.click();
@@ -188,10 +164,8 @@ test.describe('Collapse/Expand All — Git Mode', () => {
     await expect(page.locator('.pierre-file-header.collapsed')).toHaveCount(paths.length);
     await expect(page.locator('diffs-container [data-line]')).toHaveCount(0);
 
-    // Now expand all
     await btn.click();
 
-    // Every file is expanded again (visit each — only nearby files mount).
     for (const p of paths) {
       await revealFile(page, p);
       await expect(fileHeader(page, p)).not.toHaveClass(/\bcollapsed\b/);

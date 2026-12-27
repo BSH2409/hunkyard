@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// writePack lays out a team pack: SKILL.md listing one reference file per
-// surface, and pack.json with the content digest.
 func writePack(t *testing.T, dir, name, version string, bySurface map[string][]string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Join(dir, "reference"), 0o755); err != nil {

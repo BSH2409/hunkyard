@@ -25,11 +25,9 @@
     );
     if (interactive && [' ', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(ev.key) !== -1) return;
     var action = typeof ctx.actionForEvent === 'function' ? ctx.actionForEvent(ev) : '';
-    // Shift+F triggers Finish Review for parity with code-review mode.
-    // Match against `key` (case-sensitive 'F' arrives when shift is held)
-    // AND require shiftKey, so plain 'f' on layouts where shift produces a
-    // different glyph still works. Ignore when other modifiers are pressed
-    // — we don't want Cmd+Shift+F (browser find-in-page) to be hijacked.
+    // Match against `key` AND require shiftKey, so plain 'f' on layouts where shift
+    // produces a different glyph still works. Ignore other modifiers — we don't want
+    // Cmd+Shift+F (browser find-in-page) to be hijacked.
     if (action === 'finish_review' || (!ctx.actionForEvent && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey
         && (ev.key === 'F' || ev.key === 'f'))) {
       if (typeof ctx.finishReview === 'function') {

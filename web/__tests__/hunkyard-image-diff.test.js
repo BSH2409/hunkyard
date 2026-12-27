@@ -2,7 +2,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-// Minimal DOM: elements with attributes, children, classList, listeners.
 function el(tag) {
   const node = {
     tagName: tag.toUpperCase(), children: [], attrs: {}, dataset: {}, style: {}, listeners: {}, hidden: false, textContent: '',

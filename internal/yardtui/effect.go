@@ -1,57 +1,27 @@
-// Package yardtui is the full-screen terminal UI behind
-// `hunkyard yard`
-// and `hunkyard preferences yard`.
 package yardtui
 
 import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
 
-// Curator is the part of *preferences.Store the Yard changes rules through.
 type Curator interface {
 	Inventory(cwd string) (preferences.Inventory, error)
-	// Advise asks the model CLI for a decision on one suggestion and
-	// reports its notes to progress as they arrive; it changes no rule.
 	Advise(ctx context.Context, suggestionKey string, progress func(preferences.AdviceEvent)) (preferences.Advice, error)
-	// Polish asks the model CLI to review the live personal rules of scope
-	// and reports as Advise does; it changes no rule.
 	Polish(ctx context.Context, scope preferences.PolishScope, progress func(preferences.AdviceEvent)) (preferences.PolishResult, error)
-	// ProposeCheck asks the model CLI for an automatic check of one rule and
-	// reports as Advise does; it saves nothing.
 	ProposeCheck(ctx context.Context, ruleID string, progress func(preferences.AdviceEvent)) (preferences.Advice, error)
-	// AddCheck has the check run on every change from then on.
 	AddCheck(ruleID string, check preferences.CheckProposal) (guardID string, err error)
-	// AdviserLabel names the CLI Advise runs, or says why there is none.
 	AdviserLabel() (string, error)
-	// PolishAdviserLabel names the CLI Polish runs, or says why there is
-	// none.
 	PolishAdviserLabel() (string, error)
-	// AutoPolishLabel says when auto polish runs next, such as "next in
-	// 5h", or "off".
 	AutoPolishLabel() string
-	// AutoPolishTip suggests turning auto polish on while it is off and
-	// rules has some to polish, or is "".
 	AutoPolishTip(rules []preferences.InventoryRule) string
-	// MaintenanceLabel says when automatic maintenance runs next, such as
-	// "next in 9h", "running", "idle" or "off", with pending observations
-	// waiting.
 	MaintenanceLabel(pending int) string
-	// RunNow starts automatic maintenance or auto polish
-	// (preferences.JobMaintenance, JobPolish) in the background; it refuses
-	// without a maintenance host and while a run is going.
 	RunNow(job string) error
-	// AdviserSetup is what the AI and model picker starts from: the
-	// advisers Advise and Polish run (zero when there is none) and the
-	// adviser CLIs installed.
 	AdviserSetup() (resolve, polish preferences.Adviser, installed []string)
-	// SwitchAdviser saves adviser as the setting of the jobs use names and
-	// has them run it from then on; when it fails, nothing changes.
 	SwitchAdviser(use config.AdviserUse, adviser preferences.Adviser) error
 	AcceptRule(id string) (preferences.CurationResult, error)
 	PinRule(id string) (preferences.CurationResult, error)
@@ -65,60 +35,45 @@ type Curator interface {
 	SeparateRules(ids []string) (preferences.CurationResult, error)
 	IgnoreObservation(id string) (preferences.CurationResult, error)
 	CreateRuleFromObservation(input preferences.ObservationRule) (preferences.CurationResult, error)
-	YardCreateRule(directive, scope, repoKey, cwd string, surfaces []string, feedback string) (preferences.CaptureResult, error)
-	// MutePackRule turns one rule of pack, named by its key or ID, off or
-	// back on.
+	CreateRuleByHand(directive, scopeKind, repoKey string, surfaces []string) (preferences.CurationResult, error)
 	MutePackRule(pack, key string, mute bool) (map[string]any, error)
-	// SetPackEnabled turns an installed pack on or off.
 	SetPackEnabled(name string, enabled bool) (map[string]any, error)
 }
 
-// EffectKind names what the loop must do after a key.
 type EffectKind string
 
 const (
-	effectQuit     EffectKind = "quit"
-	effectReload   EffectKind = "reload"
-	effectAccept   EffectKind = "accept"
-	effectPin      EffectKind = "pin"
-	effectUnpin    EffectKind = "unpin"
-	effectRetire   EffectKind = "retire"
-	effectRestore  EffectKind = "restore"
-	effectEdit     EffectKind = "edit"
-	effectRescope  EffectKind = "rescope"
-	effectMerge    EffectKind = "merge"
-	effectResolve  EffectKind = "resolve"
-	effectSeparate EffectKind = "separate"
-	effectIgnore   EffectKind = "ignore"
-	effectCreate   EffectKind = "create"
-	// Mute and unmute the pack rule RuleID of Pack; enable and disable Pack.
-	effectMute        EffectKind = "mute"
-	effectUnmute      EffectKind = "unmute"
-	effectEnablePack  EffectKind = "enable pack"
-	effectDisablePack EffectKind = "disable pack"
-	// The loop starts a polish of the scope ScopeKind and RepoKey name;
-	// both empty is every scope.
-	effectPolish EffectKind = "polish"
-	// The loop starts the model CLI on SuggestionKey, or stops the one running.
-	effectAdvise     EffectKind = "advise"
-	effectStopAdvice EffectKind = "stop advice"
-	// The loop has the model CLI write a check for RuleID; AddCheck saves Check.
-	effectProposeCheck EffectKind = "propose check"
-	effectAddCheck     EffectKind = "add check"
-	effectLogin        EffectKind = "log in"
-	// The loop saves Adviser as the setting of the jobs AdviserFor names
-	// and switches them to it.
+	effectQuit          EffectKind = "quit"
+	effectReload        EffectKind = "reload"
+	effectAccept        EffectKind = "accept"
+	effectPin           EffectKind = "pin"
+	effectUnpin         EffectKind = "unpin"
+	effectRetire        EffectKind = "retire"
+	effectRestore       EffectKind = "restore"
+	effectEdit          EffectKind = "edit"
+	effectRescope       EffectKind = "rescope"
+	effectMerge         EffectKind = "merge"
+	effectResolve       EffectKind = "resolve"
+	effectSeparate      EffectKind = "separate"
+	effectIgnore        EffectKind = "ignore"
+	effectCreate        EffectKind = "create"
+	effectMute          EffectKind = "mute"
+	effectUnmute        EffectKind = "unmute"
+	effectEnablePack    EffectKind = "enable pack"
+	effectDisablePack   EffectKind = "disable pack"
+	effectPolish        EffectKind = "polish"
+	effectAdvise        EffectKind = "advise"
+	effectStopAdvice    EffectKind = "stop advice"
+	effectProposeCheck  EffectKind = "propose check"
+	effectAddCheck      EffectKind = "add check"
+	effectLogin         EffectKind = "log in"
 	effectChooseAdviser EffectKind = "choose adviser"
-	// Start automatic maintenance, or auto polish, in the background now.
-	effectMaintainNow EffectKind = "maintain now"
-	effectPolishNow   EffectKind = "polish now"
-	// The loop opens Review in the browser, resuming it when it is paused.
-	effectOpenReview EffectKind = "open review"
-	// effectDoctor opens hunkyard doctor on the same screen.
-	effectDoctor EffectKind = "doctor"
+	effectMaintainNow   EffectKind = "maintain now"
+	effectPolishNow     EffectKind = "polish now"
+	effectOpenReview    EffectKind = "open review"
+	effectDoctor        EffectKind = "doctor"
 )
 
-// Effect is a decision the model made; the fields its Kind needs are set.
 type Effect struct {
 	Kind          EffectKind
 	RuleID        string
@@ -183,7 +138,7 @@ var curations = map[EffectKind]curation{
 	}},
 	effectCreate: {"Rule created.", func(c Curator, e Effect) error {
 		if e.NewRule.ObservationID == "" {
-			return createdByHand(c, e.NewRule)
+			return ignoringResult(c.CreateRuleByHand(e.NewRule.Directive, e.NewRule.ScopeKind, e.NewRule.RepoKey, e.NewRule.Surfaces))
 		}
 		return ignoringResult(c.CreateRuleFromObservation(e.NewRule))
 	}},
@@ -210,19 +165,6 @@ var curations = map[EffectKind]curation{
 	}},
 }
 
-// createdByHand adds a rule no observation stands behind. The engine needs
-// the words the rule came from; as the web Yard does, they are the
-// directive. A capture it ignores (private details, say) is a refusal.
-func createdByHand(c Curator, rule preferences.ObservationRule) error {
-	result, err := c.YardCreateRule(rule.Directive, rule.ScopeKind, rule.RepoKey, "", rule.Surfaces, rule.Directive)
-	if err == nil && result.Action == "ignored" {
-		return &preferences.CurationError{Code: result.Reason, Message: "The rule was not created: " + strings.ReplaceAll(result.Reason, "_", " ") + "."}
-	}
-	return err
-}
-
-// Execute makes the one Curator call e stands for and returns the footer
-// sentence. Quit and reload make no call. A refusal comes back unchanged.
 func Execute(c Curator, e Effect) (status string, err error) {
 	curation, ok := curations[e.Kind]
 	if !ok {
@@ -237,11 +179,6 @@ func Execute(c Curator, e Effect) (status string, err error) {
 	return curation.status, nil
 }
 
-// adviceEffect is the Effect that applies advice to the inventory's rules,
-// as the form for its action would: a merge names only what differs from
-// the kept rule. It is nil for leave, and when the suggestion or the kept
-// rule is gone. A polish proposal or a check, which have no suggestion, name
-// their rules.
 func adviceEffect(advice preferences.Advice, inventory preferences.Inventory) *Effect {
 	if advice.Check != nil {
 		return &Effect{Kind: effectAddCheck, RuleID: advice.RuleID, Check: advice.Check}
@@ -280,9 +217,6 @@ func adviceEffect(advice preferences.Advice, inventory preferences.Inventory) *E
 	return nil
 }
 
-// mergeEffect merges members into the advice's rule and names only the
-// wording and scope that differ from it, as the merge form does, and the
-// example the advice gives.
 func mergeEffect(advice preferences.Advice, members []string, rules []preferences.InventoryRule) *Effect {
 	kept := slices.IndexFunc(rules, func(r preferences.InventoryRule) bool { return r.ID == advice.RuleID })
 	if kept < 0 {

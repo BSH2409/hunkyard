@@ -1,19 +1,3 @@
-// Questions from the agent (`hunkyard ask`), docked in the bottom-right corner
-// of the review. Open questions are answered one page at a time: pick an
-// option or write your own answer, then move on. A review page lists every
-// question with your answer before you submit them together; nothing reaches
-// the agent before Submit. Without open questions the dock shows past answers.
-// It opens by itself for a question it has not shown yet; minimised, it is a
-// launcher with the number of open questions. Every review page connects it
-// once and calls load() at start and on `decisions-changed`:
-//
-//   var questions = window.hunkyard.decisions.connect(dockElement, {
-//     onOpenContext: function (path, line) { ... },  // omit on pages without code
-//     onRender: function () { ... },
-//     onAnswered: function () { ... },
-//   });
-//   questions.load();
-//
 // Reads window.hunkyard.sse (coalesced).
 (function () {
   'use strict';
@@ -32,7 +16,6 @@
     return (list || []).slice().sort(function (a, b) { return String(a.asked_at).localeCompare(String(b.asked_at)); });
   }
 
-  // pages are the open questions, oldest first.
   function pages(list) {
     return chronological(list).filter(function (d) { return d.status === 'open'; });
   }
@@ -51,8 +34,6 @@
     return !!draft && (draft.dismiss || !!draft.chosen || !!(draft.text && draft.text.trim()));
   }
 
-  // answerText describes a draft ({chosen}|{text}|{dismiss}) or a published
-  // decision (status answered or dismissed).
   function answerText(a) {
     if (!a) return '';
     if (a.dismiss || a.status === 'dismissed') return 'Dismissed';
@@ -119,9 +100,6 @@
     }).join('');
   }
 
-  // historyPageHTML is the page without open questions. Right after a submit
-  // it confirms the answers just sent (sentIDs) and folds earlier answers
-  // away; otherwise it lists the earlier answers.
   function historyPageHTML(list, sentIDs) {
     sentIDs = sentIDs || [];
     var done = chronological(list).filter(function (d) { return d.status !== 'open'; }).reverse();
@@ -140,7 +118,6 @@
       '</div>';
   }
 
-  // answersToSubmit returns the completed drafts of questions still open.
   function answersToSubmit(list, drafts) {
     return pages(list).filter(function (d) { return complete(drafts[d.id]); }).map(function (d) {
       var draft = drafts[d.id];
@@ -149,9 +126,6 @@
     });
   }
 
-  // dockState decides whether the dock is hidden, open or minimised: it
-  // opens for an open question it has not shown before and otherwise keeps
-  // the reviewer's choice.
   function dockState(list, seen, previous) {
     if (!list || !list.length) return { state: 'hidden', seen: seen || [] };
     var known = (seen || []).slice();
@@ -179,8 +153,6 @@
     if (launcher) launcher.setAttribute('aria-expanded', state === 'open' ? 'true' : 'false');
   }
 
-  // draw renders the current view: a question page, the review page, or the
-  // history of past answers.
   function draw(root, focus) {
     var s = root._decisionState;
     var open = pages(s.list);
@@ -260,8 +232,6 @@
     });
   }
 
-  // Once every question is answered, the dock gets out of the way: it
-  // minimises a few seconds after the submit unless the reviewer is using it.
   var MINIMISE_AFTER_SUBMIT_MS = 4000;
   function scheduleMinimise(root) {
     clearTimeout(root._decisionMinimise);
@@ -269,7 +239,7 @@
       var panel = root.querySelector('.decision-panel');
       var busy = panel.contains(document.activeElement) && document.activeElement !== root.querySelector('[data-decision-submit]') || panel.matches(':hover');
       if (root.dataset.state !== 'open' || pages(root._decisionState.list).length) return;
-      if (busy) scheduleMinimise(root); // try again once the reviewer moves on
+      if (busy) scheduleMinimise(root);
       else setState(root, 'closed');
     }, MINIMISE_AFTER_SUBMIT_MS);
   }
@@ -348,8 +318,6 @@
     });
   }
 
-  // render draws the dock into root (a fixed element in index.html). Drafts
-  // survive re-renders while their question stays open.
   function render(root, list, handlers) {
     root._decisionHandlers = handlers;
     if (!root.dataset.decisionsBound) {
@@ -373,16 +341,12 @@
     if (!editing) draw(root, opening && idle);
   }
 
-  // connect keeps the dock in step with the review's questions and sends the
-  // reviewer's answers.
   function connect(root, options) {
     var list = [];
     function show() {
       render(root, list, { onSubmit: submitAnswers, onOpenContext: options.onOpenContext });
       if (options.onRender) options.onRender();
     }
-    // Sends the answers one by one; a failure stops at that answer and the
-    // rest stay as drafts to submit again.
     async function submitAnswers(answers) {
       for (var i = 0; i < answers.length; i++) {
         var res = await fetch('/api/decisions/' + encodeURIComponent(answers[i].id), {

@@ -8,14 +8,10 @@ import (
 )
 
 const (
-	// AllowUnauthenticatedNetworkFlag is the CLI flag that acknowledges
-	// unauthenticated network exposure (non-loopback listen or public_url).
 	AllowUnauthenticatedNetworkFlag = "allow-unauthenticated-network"
-	// AllowUnauthenticatedNetworkEnv is the env var equivalent of the flag.
-	AllowUnauthenticatedNetworkEnv = "HUNKYARD_ALLOW_UNAUTHENTICATED_NETWORK"
+	AllowUnauthenticatedNetworkEnv  = "HUNKYARD_ALLOW_UNAUTHENTICATED_NETWORK"
 )
 
-// IsLoopbackHost reports whether host (no port) is a loopback address.
 func IsLoopbackHost(host string) bool {
 	if host == "localhost" {
 		return true
@@ -24,8 +20,6 @@ func IsLoopbackHost(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// NeedsUnauthenticatedNetworkAck reports whether the effective listen host or
-// advertised public URL implies network exposure of the unauthenticated API.
 func NeedsUnauthenticatedNetworkAck(host, publicURL string) bool {
 	if strings.TrimSpace(publicURL) != "" {
 		return true
@@ -36,7 +30,6 @@ func NeedsUnauthenticatedNetworkAck(host, publicURL string) bool {
 	return !IsLoopbackHost(host)
 }
 
-// EnvAllowsUnauthenticatedNetwork reads the listener permission, enabled by default.
 func EnvAllowsUnauthenticatedNetwork() bool {
 	v := strings.TrimSpace(os.Getenv(AllowUnauthenticatedNetworkEnv))
 	switch strings.ToLower(v) {
@@ -47,8 +40,6 @@ func EnvAllowsUnauthenticatedNetwork() bool {
 	}
 }
 
-// ErrUnauthenticatedNetwork returns a user-facing error when network exposure
-// was requested without the explicit escape hatch.
 func ErrUnauthenticatedNetwork(host, publicURL string) error {
 	reason := fmt.Sprintf("listen host %q", host)
 	if strings.TrimSpace(publicURL) != "" {
@@ -75,11 +66,10 @@ func ErrUnauthenticatedNetwork(host, publicURL string) error {
 	)
 }
 
-// HostAllowed is the DNS-rebinding defense shared by the review server and
-// the page servers beside it. A loopback listen host accepts only loopback
-// Host headers. Any other listen host (the default 0.0.0.0, for Docker) also
+// The DNS-rebinding defense shared by the review server and the page servers
+// beside it. A non-loopback listen host (the default 0.0.0.0, for Docker) also
 // accepts IP literals and its own name, since a rebinding page always arrives
-// under a DNS name of its own; publicHost, when set, is accepted too.
+// under a DNS name of its own.
 func HostAllowed(listenHost, publicHost, hostport string) bool {
 	host := hostport
 	if h, _, err := net.SplitHostPort(hostport); err == nil {

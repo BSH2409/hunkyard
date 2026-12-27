@@ -8,21 +8,15 @@ import (
 )
 
 const (
-	// editRuleLimit is how many rules one edit brings into the context.
 	editRuleLimit = 8
-	// editPackShare is how many of those are kept for pack rules when the
-	// user's own rules alone would fill the limit.
 	editPackShare = 3
 )
 
-// packPlacement is where a pack rule sits: its file's loading declaration
-// and its position in the author's order.
 type packPlacement struct {
 	file     packFile
 	position int
 }
 
-// placements indexes every pack rule by ID.
 func (registry packRegistry) placements() map[string]packPlacement {
 	placed := map[string]packPlacement{}
 	for _, entry := range registry.Packs {
@@ -35,8 +29,6 @@ func (registry packRegistry) placements() map[string]packPlacement {
 	return placed
 }
 
-// editedFile is an edited path as rules match it: relative to the
-// repository when it is inside it, matched by suffix otherwise.
 type editedFile struct {
 	name   string
 	inside bool
@@ -56,9 +48,6 @@ func (f editedFile) matches(pattern string) bool {
 	return matchPathSuffix(pattern, f.name)
 }
 
-// editCandidate reports whether r loads for an edit of files: a pack rule
-// whose file declares when it loads follows that declaration, and every
-// other rule follows the surfaces of the edited paths.
 func editCandidate(r rule, placed map[string]packPlacement, files []editedFile, surfaces []string) bool {
 	placement, declared := placed[textField(r["id"])]
 	if !declared || placement.file.Tier == "" {
@@ -72,12 +61,6 @@ func editCandidate(r rule, placed map[string]packPlacement, files []editedFile, 
 	})
 }
 
-// selectEditRules picks at most editRuleLimit of the candidates. The user's
-// own rules come first, in precedence order, but leave editPackShare places
-// to pack rules when there are any. Pack rules go by rank, the score that
-// starts from each file's author order and follows graded edits; equal
-// ranks go to the file most specific to the edit, so every matching file
-// gets a turn.
 func selectEditRules(candidates []rule, placed map[string]packPlacement, surfaces []string, rank func(rule) float64) []rule {
 	var personal, packs []rule
 	for _, r := range candidates {

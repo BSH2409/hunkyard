@@ -2,8 +2,6 @@ package vcs
 
 import "testing"
 
-// Renames inside a folder ("dir/{old.go => new.go}") and non-ASCII paths
-// (quoted by git) keep their line counts.
 func TestDiffNumstatKeysRenamesAndNonASCIIPaths(t *testing.T) {
 	dir := InitTestRepo(t)
 	base := CommitAtForTest(t, dir, "dir/old.go", "package a\n\nfunc A() {}\nfunc B() {}\nfunc C() {}\n", "add")

@@ -1,13 +1,6 @@
 (function () {
   'use strict';
 
-  // Pure data mapping between Hunkyard's review model and @pierre/diffs.
-  // No DOM, no Pierre calls: app.js hands the results to window.PierreDiffs.
-  //
-  // Hunkyard hunks (internal/diff DiffHunk, PascalCase JSON):
-  //   { OldStart, OldCount, NewStart, NewCount, Header, Lines: [{ Type, Content, OldNum, NewNum }] }
-  //   Type is "context" | "add" | "del".
-
   function linePrefix(type) {
     if (type === 'add') return '+';
     if (type === 'del') return '-';
@@ -19,19 +12,15 @@
     return count === 1 ? String(start) : start + ',' + count;
   }
 
-  // A new file has no old side: Pierre renders it as additions only.
   function isNewFileStatus(status) {
     return status === 'added' || status === 'untracked';
   }
 
-  // Side for file-level annotations in a diff: the old (left) side when the
-  // file has one. Pierre drops annotations on a side it does not render.
+  // Pierre drops annotations on a side it does not render.
   function fileLevelSide(status) {
     return isNewFileStatus(status) ? 'additions' : 'deletions';
   }
 
-  // One file's unified diff in git format, from Hunkyard hunks. Pierre parses
-  // this with processFile(); oldFile/newFile make it a full (expandable) diff.
   function hunksToPatch(file) {
     var path = file.path;
     var oldPath = file.old_path || file.oldPath || path;
@@ -62,10 +51,6 @@
     return out.join('\n') + '\n';
   }
 
-  // Rebuild the old side of a file from its new contents and the hunks.
-  // Lines outside hunks are identical on both sides, so only hunk ranges
-  // differ. Returns null when the hunks do not line up with newContent (stale
-  // content vs diff); callers then fall back to a partial (patch-only) diff.
   function reconstructOldContent(newContent, hunks) {
     if (typeof newContent !== 'string') return null;
     var trailingNewline = newContent.length === 0 || newContent.endsWith('\n');
@@ -78,7 +63,7 @@
     if (markedEnding) trailingNewline = !oldMissingNewline;
     var newLines = newContent.length === 0 ? [] : newContent.replace(/\n$/, '').split('\n');
     var oldLines = [];
-    var cursor = 1; // 1-based index into newLines
+    var cursor = 1;
     for (var i = 0; i < (hunks || []).length; i++) {
       var h = hunks[i];
       var hunkNewStart = h.NewCount === 0 ? h.NewStart + 1 : h.NewStart;
@@ -114,18 +99,14 @@
     return dot > 0 ? LANGUAGE_OVERRIDES[base.slice(dot + 1)] || null : null;
   }
 
-  // Pierre FileContents for a whole file (files-mode code view).
   function buildFileContents(P, file, cacheKey) {
     var contents = { name: file.path, contents: file.content || '', cacheKey: cacheKey };
     var lang = languageOverride(file.path);
     return lang ? P.setLanguageOverride(contents, lang) : contents;
   }
 
-  // Pierre FileDiffMetadata for a Hunkyard file and the hunks to show. With both
-  // sides reconstructed Pierre gets a full (expandable) diff; if the content
-  // and hunks disagree (file changed after the diff was computed) it falls
-  // back to the patch alone, where context expansion is unavailable.
-  // P is window.PierreDiffs (processFile, setLanguageOverride).
+  // If the content and hunks disagree (file changed after the diff was computed) it
+  // falls back to the patch alone, where context expansion is unavailable.
   function buildFileDiff(P, file, hunks, cacheKey) {
     var model = { path: file.path, old_path: file.oldPath || file.old_path, status: file.status, diffHunks: hunks };
     var patch = hunksToPatch(model);
@@ -148,11 +129,9 @@
     return Math.min(512, Math.max(1, changed) + 1);
   }
 
-  // Hunkyard comment → Pierre DiffLineAnnotation. Comments anchor on their end
-  // line; old-side comments sit on the deletions side. File-level comments use
-  // lineNumber 0 (Pierre renders those above the first hunk) on fileSide:
-  // 'deletions' puts them on the left of a split diff, but a view with no old
-  // side (new file, source, document) drops them there, so it defaults to
+  // File-level comments use lineNumber 0 (Pierre renders those above the first hunk)
+  // on fileSide: 'deletions' puts them on the left of a split diff, but a view with
+  // no old side (new file, source, document) drops them there, so it defaults to
   // 'additions'.
   function annotationForComment(comment, fileSide) {
     if (comment.scope === 'file') {
@@ -165,7 +144,6 @@
     };
   }
 
-  // Hunkyard open comment form → annotation after its end line.
   function annotationForForm(form, fileSide) {
     if (form.scope === 'file') {
       return { side: fileSide || 'additions', lineNumber: 0, metadata: { kind: 'form', id: form.formKey } };
@@ -177,10 +155,8 @@
     };
   }
 
-  // Pierre SelectedLineRange → Hunkyard form range. Pierre numbers lines per side;
-  // a range that ends on the deletions side is an old-side comment.
-  // Old and new line numbers are separate numbering schemes, so a range that
-  // starts on one side and ends on the other keeps only the line it ends on.
+  // Old and new line numbers are separate numbering schemes, so a range that starts
+  // on one side and ends on the other keeps only the line it ends on.
   function formRangeFromSelection(range) {
     if (!range) return null;
     var endSide = range.endSide || range.side;
@@ -191,10 +167,6 @@
     return { startLine: start, endLine: end, side: side };
   }
 
-  // Keyboard navigation rows for one file, in visual order. Unified: every
-  // line is a row. Split: a change block pairs deletions with additions row
-  // by row (like the rendered split view), and a paired row focuses its
-  // new-side line. Each row is the line j/k focuses and `c` comments on.
   function navRowsForHunks(hunks, style) {
     var rows = [];
     for (var i = 0; i < (hunks || []).length; i++) {
@@ -227,10 +199,8 @@
     return rows;
   }
 
-  // Unmodified Shiki defaults; Settings can choose another bundled theme.
   var THEME = { dark: 'github-dark-default', light: 'github-light-default' };
 
-  // Rendering options for the review list.
   function baseOptions(themeType, diffStyle) {
     return {
       theme: THEME,
@@ -243,8 +213,6 @@
     };
   }
 
-  // Shared renderer settings for the review list and theme previews.
-  // Theme registration stays with the caller, which owns the Pierre instance.
   function displayOptions(getSetting) {
     var granularity = getSetting('inlineDiff', 'word-alt');
     var indicators = getSetting('changeIndicators', 'classic');
@@ -258,7 +226,6 @@
     };
   }
 
-  // Hunkyard theme setting → Pierre themeType ('system' follows the OS).
   function themeTypeFor(setting) {
     return setting === 'light' || setting === 'dark' ? setting : 'system';
   }

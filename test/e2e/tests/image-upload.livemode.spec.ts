@@ -17,10 +17,9 @@ test.describe('live-mode image paste/drop in composer', () => {
     await expect(textarea).toBeVisible();
     await textarea.focus();
 
-    // Simulate a clipboard paste with an image file
     await textarea.evaluate((el) => {
       const file = new File(
-        [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], // PNG magic bytes
+        [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])],
         'screenshot.png',
         { type: 'image/png' },
       );
@@ -34,7 +33,6 @@ test.describe('live-mode image paste/drop in composer', () => {
       el.dispatchEvent(event);
     });
 
-    // Upload completes near-instantly on localhost — assert the final markdown
     await expect(textarea).toHaveValue(/!\[.*\]\(attachments\/[a-f0-9-]+\.png\)/);
   });
 
@@ -45,7 +43,6 @@ test.describe('live-mode image paste/drop in composer', () => {
     await expect(textarea).toBeVisible();
     await textarea.focus();
 
-    // Simulate dragenter + dragover + drop with an image file
     await textarea.evaluate((el) => {
       const file = new File(
         [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])],
@@ -60,7 +57,6 @@ test.describe('live-mode image paste/drop in composer', () => {
       el.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true }));
     });
 
-    // Upload completes near-instantly on localhost — assert the final markdown
     await expect(textarea).toHaveValue(/!\[.*\]\(attachments\/[a-f0-9-]+\.png\)/);
   });
 
@@ -92,7 +88,6 @@ test.describe('live-mode reply textarea image upload', () => {
     await page.locator('.hunkyard-live-composer-save').click();
     await expect(page.locator('.hunkyard-live-comment-row')).toBeVisible();
 
-    // Open reply composer
     await page.locator('.hunkyard-live-comment-reply').first().click();
     const replyTa = page.locator('.hunkyard-live-reply-textarea').first();
     await expect(replyTa).toBeVisible();
@@ -104,7 +99,6 @@ test.describe('live-mode reply textarea image upload', () => {
       { timeout: 5_000 },
     ).toBe(true);
 
-    // Simulate paste
     await replyTa.evaluate((el) => {
       const file = new File(
         [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])],
@@ -132,7 +126,6 @@ test.describe('live-mode image rendering in comments', () => {
   test('attachment paths are rewritten to /api/attachments/ in rendered comment bodies', async ({ page, request }) => {
     await waitForAgentReady(page);
 
-    // Seed a pin with an image markdown reference (simulates a successful upload)
     const resp = await request.post('/api/file/comments?path=/', {
       data: {
         start_line: 0,
@@ -153,11 +146,9 @@ test.describe('live-mode image rendering in comments', () => {
     });
     expect(resp.ok()).toBeTruthy();
 
-    // Reload to see the comment rendered
     await page.goto('/live');
     await waitForAgentReady(page);
 
-    // The rendered image src should point to /api/attachments/test-uuid.png
     const img = page.locator('.comment-body img, .reply-body img').first();
     await expect(img).toBeVisible({ timeout: 10_000 });
     await expect(img).toHaveAttribute('src', '/api/attachments/test-uuid.png');

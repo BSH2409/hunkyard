@@ -1,7 +1,6 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { addComment, clearAllComments, loadPage, signalRoundComplete, submitReview } from './helpers';
 
-// Find a file path from the session
 async function getTestFilePath(request: APIRequestContext): Promise<string> {
   const session = await (await request.get('/api/session')).json();
   const files = session.files as Array<{ path: string; status: string }>;

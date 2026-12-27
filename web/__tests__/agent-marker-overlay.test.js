@@ -97,9 +97,6 @@ test('applyRects hides marker when target is null', () => {
 });
 
 test('applyRects writes viewport coordinates for markers in a fixed overlay', () => {
-  // The overlay is fixed to the viewport, so a marker goes where the element
-  // is on screen, whatever scrolls (window, body or a panel) and wherever the
-  // body sits; scroll offsets are not added.
   const writes = [];
   function makeStyleProxy(label) {
     const obj = {};
@@ -143,7 +140,7 @@ test('applyRects without scroll offsets behaves as before (back-compat)', () => 
   }
   const target = { getBoundingClientRect: () => ({ left: 5, top: 40 }) };
   const markers = [{ target, el: { style: makeStyleProxy('a') } }];
-  overlay.applyRects(markers); // no win arg -> treat scroll as 0
+  overlay.applyRects(markers);
   assert.deepEqual(writes, ['a:translate(5px, 18px)']);
 });
 
@@ -202,12 +199,6 @@ test('setMarkersTabindex toggles all markers atomically', () => {
   assert.equal(m1._attrs.tabindex, '0');
   assert.equal(m2._attrs.tabindex, '0');
 });
-
-// TODO: This test previously reimplemented the keyboard handler locally instead
-// of exercising the real handler from hunkyard-agent.js (which runs inside the iframe
-// and wires up during initialization). It passed regardless of what the real code
-// did. Replace with an E2E test in test/e2e/ that verifies Enter/Space on markers in
-// live-mode triggers pin-clicked via the actual iframe agent wiring.
 
 test('applyRects hides a marker whose element is scrolled out of view inside its panel', () => {
   const scroller = { parentElement: null, getBoundingClientRect: () => ({ left: 0, top: 0, right: 800, bottom: 600 }) };

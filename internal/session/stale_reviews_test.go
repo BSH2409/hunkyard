@@ -35,7 +35,6 @@ func TestCountComments(t *testing.T) {
 func TestFindStaleReviews(t *testing.T) {
 	dir := t.TempDir()
 
-	// Create a review file with an old updated_at.
 	oldTime := time.Now().Add(-30 * 24 * time.Hour).UTC().Format(time.RFC3339)
 	cj := HunkyardJSON{
 		Branch:      "old-branch",
@@ -50,7 +49,6 @@ func TestFindStaleReviews(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Create a recent review file.
 	recentCJ := HunkyardJSON{
 		Branch:      "recent-branch",
 		UpdatedAt:   time.Now().UTC().Format(time.RFC3339),
@@ -97,7 +95,6 @@ func TestFindStaleReviews_LargeDayThresholdDoesNotOverflow(t *testing.T) {
 func TestFindStaleReviews_FolderForm(t *testing.T) {
 	dir := t.TempDir()
 
-	// Folder-form review with stale updated_at.
 	oldTime := time.Now().Add(-30 * 24 * time.Hour).UTC().Format(time.RFC3339)
 	staleFolder := filepath.Join(dir, "stalekey1")
 	if err := os.MkdirAll(staleFolder, 0o755); err != nil {
@@ -115,12 +112,10 @@ func TestFindStaleReviews_FolderForm(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(staleFolder, "review.json"), data, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// Sidecar present too.
 	if err := os.WriteFile(filepath.Join(staleFolder, "snapshots.json"), []byte(`{"round_snapshots":{}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	// Recent folder-form review.
 	recentFolder := filepath.Join(dir, "recentkey")
 	if err := os.MkdirAll(recentFolder, 0o755); err != nil {
 		t.Fatal(err)
@@ -157,11 +152,9 @@ func TestFindStaleReviews_OrphanSnapshotsFolder(t *testing.T) {
 	if err := os.MkdirAll(orphan, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// snapshots.json without a sibling review.json.
 	if err := os.WriteFile(filepath.Join(orphan, "snapshots.json"), []byte(`{"round_snapshots":{}}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// Age the folder mtime past the cutoff.
 	old := time.Now().Add(-60 * 24 * time.Hour)
 	if err := os.Chtimes(orphan, old, old); err != nil {
 		t.Fatal(err)
@@ -198,7 +191,6 @@ func TestCleanupOnApproval_DeletesReviewFile(t *testing.T) {
 	reviewPath := filepath.Join(dir, "review.json")
 	os.WriteFile(reviewPath, []byte(`{"branch":"main"}`), 0644)
 
-	// approved=true with cleanup enabled should delete the file.
 	CleanupOnApproval(true, reviewPath, true)
 
 	if _, err := os.Stat(reviewPath); !os.IsNotExist(err) {
@@ -223,7 +215,6 @@ func TestCleanupOnApproval_KeepsFileWhenDisabled(t *testing.T) {
 	reviewPath := filepath.Join(dir, "review.json")
 	os.WriteFile(reviewPath, []byte(`{"branch":"main"}`), 0644)
 
-	// approved=true but cleanup disabled — file should stay.
 	CleanupOnApproval(true, reviewPath, false)
 
 	if _, err := os.Stat(reviewPath); os.IsNotExist(err) {
@@ -232,6 +223,5 @@ func TestCleanupOnApproval_KeepsFileWhenDisabled(t *testing.T) {
 }
 
 func TestCleanupOnApproval_EmptyPath(t *testing.T) {
-	// Should be a no-op when reviewPath is empty
 	CleanupOnApproval(true, "", true)
 }

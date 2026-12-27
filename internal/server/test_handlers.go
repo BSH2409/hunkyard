@@ -2,33 +2,26 @@ package server
 
 import "net/http"
 
-// HandleFileCommentsForTest exposes handleFileComments for cross-package tests.
 func (s *Server) HandleFileCommentsForTest(w http.ResponseWriter, r *http.Request) {
 	s.handleFileComments(w, r)
 }
 
-// HandlePreviewContentForTest serves the session's previewed file the way
-// the preview server does, for cross-package tests.
 func (s *Server) HandlePreviewContentForTest(w http.ResponseWriter, r *http.Request) {
 	newPreviewContentHandler("", s.session.Load().Origin, 0).ServeHTTP(w, r)
 }
 
-// ServeIndexHTMLForTest returns the embedded index.html shell handler.
 func (s *Server) ServeIndexHTMLForTest() http.HandlerFunc {
 	return s.serveIndexHTML()
 }
 
-// SetReviewPathForTest sets the review identity path used by attachment handlers.
 func (s *Server) SetReviewPathForTest(path string) {
 	s.reviewPath = path
 }
 
-// HandleAttachmentsForTest exposes handleAttachments for cross-package tests.
 func (s *Server) HandleAttachmentsForTest(w http.ResponseWriter, r *http.Request) {
 	s.handleAttachments(w, r)
 }
 
-// SeedPRListForTest pre-populates the picker PR cache so tests skip gh.
 func (s *Server) SeedPRListForTest() {
 	if s.prList == nil {
 		s.prList = &PRListCache{}
@@ -36,12 +29,10 @@ func (s *Server) SeedPRListForTest() {
 	s.prList.SeedForTest(nil)
 }
 
-// SetAuthorForTest sets the default comment author for tests.
 func (s *Server) SetAuthorForTest(author string) {
 	s.author = author
 }
 
-// StoreSessionForTest replaces the current session for tests.
 func (s *Server) StoreSessionForTest(sess *Session) {
 	s.session.Store(sess)
 }

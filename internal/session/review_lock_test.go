@@ -47,7 +47,6 @@ func TestReviewLockAdmitsOneWriterAtATime(t *testing.T) {
 	}
 }
 
-// lockWaits reports an error unless locking other waits for a holder of held.
 func lockWaits(t *testing.T, held, other string) {
 	t.Helper()
 	finished := make(chan error, 1)

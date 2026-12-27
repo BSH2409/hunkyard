@@ -7,21 +7,16 @@ import (
 	"strings"
 )
 
-// gitAction is a git commit or push found in a shell command.
 type gitAction struct {
-	Verb    string
-	Dir     string
-	Message string
-	All     bool
-	Args    []string
-	// Paths are the paths after `--`, when the commit takes only those.
-	Paths []string
-	// Position is the action's index in readShellCommands.
+	Verb     string
+	Dir      string
+	Message  string
+	All      bool
+	Args     []string
+	Paths    []string
 	Position int
 }
 
-// gitActions lists the git commits and pushes in a shell command, following
-// a preceding `cd DIR` and `git -C DIR`.
 func gitActions(command string) []gitAction {
 	var actions []gitAction
 	for position, run := range readShellCommands(command) {
@@ -38,11 +33,8 @@ func gitActions(command string) []gitAction {
 	return actions
 }
 
-// runsPreferenceOverride reports whether a shell command would grant an
-// override, switch off enforcement or have a script run unattended:
-// `preferences allow`, `guard remove`, `guard add --script`, `retire`, or a
-// curation command that can stop a rule applying (`merge`, `resolve`,
-// `edit`, `rescope`, `unpin`). Only the user may do those.
+// Only the user may grant an override, switch off enforcement or have a script
+// run unattended.
 func runsPreferenceOverride(command string) bool {
 	for _, run := range readShellCommands(command) {
 		for i := 0; i+1 < len(run.words); i++ {
@@ -102,9 +94,6 @@ func parseCommitArgs(action *gitAction) {
 	}
 }
 
-// splitCommitPaths separates a commit's flags from the paths after `--` that
-// it is limited to. There are none when it also takes the index, or when only
-// the shell can tell a path.
 func splitCommitPaths(args []string) (flags, paths []string) {
 	end := slices.Index(args, "--")
 	if end < 0 {
@@ -120,8 +109,6 @@ func splitCommitPaths(args []string) (flags, paths []string) {
 
 func matchGuardPattern(pattern, name string) bool { return guardPatternMatcher(pattern)(name) }
 
-// guardPatternMatcher matches repository-relative paths against a
-// gitignore-style glob; a pattern without a slash matches the file name.
 func guardPatternMatcher(pattern string) func(name string) bool {
 	var expr strings.Builder
 	expr.WriteString("^")

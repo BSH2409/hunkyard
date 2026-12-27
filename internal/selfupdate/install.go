@@ -25,14 +25,13 @@ const (
 	maxBinaryBytes    = 200 << 20
 )
 
-// updateTarget is a verified-to-exist release and the binary it replaces.
 type updateTarget struct {
 	FromVersion string
 	ToVersion   string
 	Manifest    ReleaseManifest
 	AssetName   string
 	AssetSHA256 string
-	BinaryPath  string // symlinks resolved
+	BinaryPath  string
 }
 
 func (r releaseServer) prepareUpdate(ctx context.Context, toVersion, binaryPath string) (updateTarget, error) {
@@ -72,9 +71,6 @@ func (r releaseServer) prepareUpdate(ctx context.Context, toVersion, binaryPath 
 	return updateTarget{FromVersion: buildinfo.Version, ToVersion: toVersion, Manifest: manifest, AssetName: asset, AssetSHA256: sums[asset], BinaryPath: resolved}, nil
 }
 
-// installBinary downloads and verifies the release binary beside the
-// current one, then swaps it in, keeping the current binary at
-// previousBinaryPath. rollback puts that binary back.
 func (r releaseServer) installBinary(ctx context.Context, target updateTarget) (rollback func() error, err error) {
 	dir := filepath.Dir(target.BinaryPath)
 	staged, err := os.CreateTemp(dir, ".hunkyard-update-*")
@@ -104,7 +100,6 @@ func (r releaseServer) installBinary(ctx context.Context, target updateTarget) (
 	return func() error { return os.Rename(previous, target.BinaryPath) }, nil
 }
 
-// swapBinary puts staged at binary and keeps the replaced file at previous.
 // Unix links the old file aside and renames over it in one step, so the path
 // always holds a complete binary. Windows cannot replace a running
 // executable, so it renames the running file aside first.
@@ -178,12 +173,9 @@ func previousBinaryPath(binaryPath string) string {
 	return binaryPath + ".old"
 }
 
-// retiredBinaryPrefix names a kept binary that an update could not remove,
-// such as one a running daemon still holds open on Windows.
 const retiredBinaryPrefix = ".hunkyard-retired-"
 
-// clearPreviousBinary frees previous for the binary this update replaces. A
-// binary kept by an earlier update that is still running cannot be removed
+// A binary kept by an earlier update that is still running cannot be removed
 // on Windows, but it can be renamed: it moves aside under
 // retiredBinaryPrefix, and a later run removes it.
 func clearPreviousBinary(previous string) error {
@@ -198,15 +190,13 @@ func clearPreviousBinary(previous string) error {
 	return nil
 }
 
-// retiredBinaries lists the kept binaries set aside beside binaryPath.
 func retiredBinaries(binaryPath string) []string {
 	matches, _ := filepath.Glob(filepath.Join(filepath.Dir(binaryPath), retiredBinaryPrefix+"*"))
 	return matches
 }
 
-// RemovePreviousBinary deletes the binaries earlier updates kept. Windows
-// keeps such a file locked while a process runs it, so this happens on a
-// later run, and a file still in use stays for the next one.
+// Windows keeps such a file locked while a process runs it, so this happens on
+// a later run, and a file still in use stays for the next one.
 func RemovePreviousBinary(binaryPath string) {
 	if resolved, err := filepath.EvalSymlinks(binaryPath); err == nil {
 		binaryPath = resolved
@@ -216,8 +206,6 @@ func RemovePreviousBinary(binaryPath string) {
 	}
 }
 
-// withUpdateLock runs fn while holding lockDir/update.lock, refusing when
-// another update holds it.
 func withUpdateLock(lockDir string, fn func() error) error {
 	if err := os.MkdirAll(lockDir, 0700); err != nil {
 		return err

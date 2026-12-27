@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// TestResolveAtPrefixedArgs covers the "@file" form that agent file pickers
-// (e.g. Claude Code's "@" autocomplete) insert.
 func TestResolveAtPrefixedArgs(t *testing.T) {
 	dir := t.TempDir()
 	real := filepath.Join(dir, "myfile.md")
@@ -45,8 +43,6 @@ func TestResolveAtPrefixedArgs(t *testing.T) {
 	}
 }
 
-// TestResolveAtPrefixedArgs_RealAtFile verifies that a file genuinely named
-// "@foo" is preserved rather than stripped (the literal-exists check wins).
 func TestResolveAtPrefixedArgs_RealAtFile(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)

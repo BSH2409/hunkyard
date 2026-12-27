@@ -14,14 +14,10 @@ import (
 	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
-// Prompt-time pack rules reach the agent one of two ways. Pulled (the
-// default), they are not sent with prompts: at session start, and again
-// after a compaction, the agent gets a short index of the packs and their
-// topics, and reads a pack's rules with `pack show` when its work turns to
-// that topic. Pushed, they are matched to each prompt and sent with it.
-// Edit-time and core rules are pushed either way. The global setting
-// preferences_pack_delivery chooses; HUNKYARD_PACK_PROMPT_DELIVERY
-// overrides it.
+// By default prompt-time pack rules are not sent with prompts: the agent gets
+// a short index of the packs and their topics, and reads a pack's rules with
+// `pack show` when its work turns to that topic. Edit-time and core rules are
+// pushed either way.
 
 const (
 	packPromptPull = "pull"
@@ -38,14 +34,10 @@ func packPromptDelivery() string {
 	return packPromptPull
 }
 
-// pulledByAgent reports whether a rule waits for the agent to read it.
 func pulledByAgent(r rule, placed map[string]packPlacement) bool {
 	return packPromptDelivery() == packPromptPull && r["origin"] == "team_pack" && placed[textField(r["id"])].file.Tier == packTierPrompt
 }
 
-// packIndex is the session-start text that lists the packs whose
-// prompt-time rules the agent reads on demand, with the command to read
-// them. It is empty when rules are pushed.
 func (s *Store) packIndex(repo, cwd string) string {
 	if packPromptDelivery() != packPromptPull {
 		return ""
@@ -223,9 +215,6 @@ func (entry packEntry) promptTopicBlock(topic, repo string, place func() working
 	return "topic_missing"
 }
 
-// showPack is the text of a pack's prompt-time rules, optionally one
-// topic, as the agent reads them. Muted rules and those overruled in the
-// current repository are left out.
 func (s *Store) showPack(name, topic string) (string, error) {
 	entry, known := s.loadPackRegistry().Packs[name]
 	if !known && !strings.HasPrefix(name, "shared-") {

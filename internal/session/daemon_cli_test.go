@@ -88,8 +88,6 @@ func TestBackgroundCleanupUsesGlobalStaleReviewDays(t *testing.T) {
 	}
 }
 
-// stubIntegrationHooks swaps the hooks cmd/hunkyard wires in and returns a pointer
-// to the missing integrations passed to PrintMissingHintsFn.
 func stubIntegrationHooks(t *testing.T, installed map[string]bool, missing []string) *[]string {
 	t.Helper()
 	oldInstalled, oldCheck, oldPrint := InstalledAgentsFn, CheckMissingIntegrationsFn, PrintMissingHintsFn

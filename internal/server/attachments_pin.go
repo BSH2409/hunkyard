@@ -22,8 +22,6 @@ func isValidPinRouteVariant(variant string) bool {
 	return err == nil
 }
 
-// validatePinScreenshot accepts a screenshot that is a PNG attachment of this
-// review, or a failed capture with a short reason.
 func (s *Server) validatePinScreenshot(shot *session.PinScreenshot, status, reason string) error {
 	if status != "" && status != "failed" {
 		return errors.New("screenshot_status must be empty or \"failed\"")
@@ -44,17 +42,14 @@ func (s *Server) validatePinScreenshot(shot *session.PinScreenshot, status, reas
 	return nil
 }
 
-// removePinAttachments deletes the screenshots of a deleted pin that can no
-// longer be restored.
 func (s *Server) removePinAttachments(deleted session.Comment) {
 	for _, shot := range deleted.PinShots() {
 		s.removeAttachment(shot.File)
 	}
 }
 
-// removeAttachment deletes a pin screenshot that was replaced or whose pin
-// was deleted, unless a published batch still points the agent at it (or the
-// publications cannot be read); review cleanup removes those.
+// Keeps a screenshot that a published batch still points the agent at (or when
+// the publications cannot be read); review cleanup removes those.
 func (s *Server) removeAttachment(filename string) {
 	if store, err := s.feedbackStore(); err != nil {
 		return

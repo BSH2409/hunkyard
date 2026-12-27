@@ -16,7 +16,6 @@ func addedBy(files []preferences.ChangedFile) []preferences.AddedLine {
 	return lines
 }
 
-// consoleChecker flags every added line containing "c" as violating rule_c.
 func consoleChecker(calls *[][]preferences.AddedLine) RuleChecker {
 	return func(files []preferences.ChangedFile) []preferences.DiffFinding {
 		lines := addedBy(files)
@@ -123,7 +122,6 @@ func TestSetRuleVerdict(t *testing.T) {
 	}
 }
 
-// ruleOnC flags every added line "c" as violating rule_c.
 func ruleOnC(files []preferences.ChangedFile) []preferences.DiffFinding {
 	var calls [][]preferences.AddedLine
 	return consoleChecker(&calls)(files)
@@ -138,7 +136,6 @@ func TestDismissedFindingFollowsItsLine(t *testing.T) {
 	if _, err := s.SetRuleVerdict("server.go", id, "dismissed"); err != nil {
 		t.Fatal(err)
 	}
-	// A line inserted above moves "c" from line 3 to line 4.
 	f := s.fileByPathLocked("server.go")
 	f.Content = "a\nnew\nb\nc\nd\n"
 	f.DiffHunks = []vcs.DiffHunk{{OldStart: 1, OldCount: 2, NewStart: 1, NewCount: 5, Lines: []vcs.DiffLine{

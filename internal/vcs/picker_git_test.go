@@ -41,7 +41,7 @@ func TestCommitSubjectFor_Git_TruncatesLongSubject(t *testing.T) {
 	long := strings.Repeat("a", 70)
 	sha := CommitAtForTest(t, dir, "long.txt", "x", long)
 	got := CommitSubjectFor(&GitVCS{}, dir, sha)
-	if len([]rune(got)) != 61 { // 60 + ellipsis rune
+	if len([]rune(got)) != 61 {
 		t.Fatalf("truncated subject len = %d, want 61; got %q", len([]rune(got)), got)
 	}
 	if !strings.HasSuffix(got, "\u2026") {

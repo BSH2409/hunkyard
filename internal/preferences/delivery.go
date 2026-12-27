@@ -16,8 +16,6 @@ const (
 	deliveryRanked  = "ranked"
 )
 
-// deliveryMode is how rules reach the agent: the environment override, then
-// the global setting, then ranked.
 func (s *Store) deliveryMode() string {
 	if mode := os.Getenv("HUNKYARD_PREFERENCES_DELIVERY"); slices.Contains(config.PreferencesDeliveryModes, mode) {
 		return mode
@@ -31,8 +29,6 @@ func (s *Store) deliveryMode() string {
 
 const workingSetBudgetTokens = 400
 
-// workingSet is what a new context gets back besides the core rules: the
-// rules the previous epoch was shown, most recent first, within the budget.
 func workingSet(rules []rule, state sessionState, repoKey string) []rule {
 	var candidates []rule
 	for _, r := range rules {
@@ -60,8 +56,6 @@ func workingSet(rules []rule, state sessionState, repoKey string) []rule {
 	return kept
 }
 
-// latestCompactionAt is when the transcript last recorded a compaction
-// summary for the session, or "" when it shows none.
 func latestCompactionAt(tail []byte, session string) string {
 	latest := ""
 	for _, line := range bytes.Split(tail, []byte("\n")) {
@@ -83,8 +77,6 @@ func latestCompactionAt(tail []byte, session string) string {
 // SessionStart hook that already started the epoch.
 const compactionGrace = time.Minute
 
-// compactionStartsEpoch reports whether a transcript compaction is one the
-// current epoch has not accounted for.
 func compactionStartsEpoch(compactedAt, epochStartedAt string) bool {
 	compacted, err := time.Parse(time.RFC3339, compactedAt)
 	if err != nil {
@@ -94,10 +86,6 @@ func compactionStartsEpoch(compactedAt, epochStartedAt string) bool {
 	return err != nil || compacted.After(started.Add(compactionGrace))
 }
 
-// recoverCompaction handles a compaction the host did not announce through
-// SessionStart: when the transcript shows one the current epoch has not
-// accounted for, it starts an epoch and returns what a new context needs
-// back, the core rules and the working set.
 func (s *Store) recoverCompaction(payload map[string]any, session, repo string) []rule {
 	if session == "" {
 		return nil
@@ -126,8 +114,6 @@ func (s *Store) recoverCompaction(payload map[string]any, session, repo string) 
 	return restored
 }
 
-// restoredSelection puts the rules restored after a compaction in front of
-// what the prompt selected.
 func restoredSelection(restored []rule, selected Selection) Selection {
 	rules := append(slices.Clone(restored), selected.rules...)
 	ids := []string{}

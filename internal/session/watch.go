@@ -1,7 +1,6 @@
 package session
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -11,12 +10,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/diff"
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// RefreshDiffs updates loaded working-tree hunks.
 func (s *Session) RefreshDiffs() {
 	s.mu.RLock()
 	if s.Focus.Kind == FocusRange {
@@ -63,11 +62,7 @@ func loadWorkingTreeHunks(backend vcs.VCS, repoRoot, baseRef string, changes []v
 		hunks, ok := batched[change.Path]
 		if !ok && backend != nil {
 			var err error
-			if change.Status == "renamed" && change.OldPath != "" {
-				hunks, err = vcs.FileDiffUnifiedCtx(context.Background(), change.Path, change.OldPath, baseRef, repoRoot, false)
-			} else {
-				hunks, err = backend.FileDiffUnified(change.Path, baseRef, repoRoot, false)
-			}
+			hunks, err = diffHunksForFile(change.Path, change.OldPath, change.Status, baseRef, repoRoot, false, backend)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Warning: diff failed for %s: %v\n", change.Path, err)
 				hunks = nil
@@ -78,8 +73,6 @@ func loadWorkingTreeHunks(backend vcs.VCS, repoRoot, baseRef string, changes []v
 	return hunksByPath
 }
 
-// RefreshFileList re-runs ChangedFiles and updates the session's file list.
-// New files are added, removed files are dropped.
 // No-op under FocusRange: the file list is pinned to base..head, not the working tree.
 func (s *Session) RefreshFileList() {
 	s.mu.RLock()
@@ -94,7 +87,6 @@ func (s *Session) RefreshFileList() {
 		return
 	}
 
-	// Shell out to vcs.VCS for changed files — no lock held.
 	s.mu.RLock()
 	baseRef := s.BaseRef
 	repoRoot := s.RepoRoot
@@ -107,10 +99,8 @@ func (s *Session) RefreshFileList() {
 		return
 	}
 
-	// Apply ignore patterns
 	changes = config.FilterIgnored(changes, s.IgnorePatterns)
 
-	// Snapshot existing files under read lock
 	s.mu.RLock()
 	existing := make(map[string]*FileEntry, len(s.Files))
 	for _, f := range s.Files {
@@ -118,7 +108,6 @@ func (s *Session) RefreshFileList() {
 	}
 	s.mu.RUnlock()
 
-	// Fetch numstats if we might need them for lazy files
 	var numstats map[string]vcs.NumstatEntry
 	if len(changes) > lazyFileThreshold {
 		if baseRef != "" {
@@ -128,7 +117,6 @@ func (s *Session) RefreshFileList() {
 
 	built := buildRefreshedFileList(existing, changes, repoRoot, numstats)
 
-	// Assign under write lock
 	s.mu.Lock()
 	for _, u := range built.updates {
 		u.entry.Status = u.status
@@ -158,8 +146,8 @@ func (s *Session) RefreshFileList() {
 type fileListUpdate struct {
 	entry   *FileEntry
 	status  string
-	oldPath string // set FileEntry.OldPath when non-empty (rename)
-	newPath string // when set, retarget Path/AbsPath (rename handoff)
+	oldPath string
+	newPath string
 	absPath string
 }
 
@@ -169,9 +157,6 @@ type refreshedFileList struct {
 	renames []pathRename
 }
 
-// buildRefreshedFileList maps VCS changes onto existing FileEntries, carrying
-// comments across renames via OldPath. Pure aside from reading new
-// file contents from disk for newly discovered paths.
 func buildRefreshedFileList(existing map[string]*FileEntry, changes []vcs.FileChange, repoRoot string, numstats map[string]vcs.NumstatEntry) refreshedFileList {
 	var out refreshedFileList
 	for i, fc := range changes {
@@ -214,11 +199,7 @@ func buildRefreshedFileList(existing map[string]*FileEntry, changes []vcs.FileCh
 		}
 
 		if len(changes) > lazyFileThreshold && i >= lazyFileThreshold {
-			fe.Lazy = true
-			if ns, ok := numstats[fc.Path]; ok {
-				fe.LazyAdditions = ns.Additions
-				fe.LazyDeletions = ns.Deletions
-			}
+			populateLazyFile(fe, fc, numstats, true)
 		} else if fc.Status != "deleted" {
 			if data, err := os.ReadFile(absPath); err == nil {
 				fe.Content = string(data)
@@ -231,14 +212,12 @@ func buildRefreshedFileList(existing map[string]*FileEntry, changes []vcs.FileCh
 	return out
 }
 
-// pathRename is old→new path for a VCS-reported rename.
 type pathRename struct {
 	from, to string
 }
 
-// rewriteReviewJSONRenames moves HunkyardJSON.Files keys from the pre-rename path
-// to the post-rename path (merging comments if both keys exist). Best-effort:
-// failures leave disk unchanged so a later write can still reconcile.
+// Best-effort: failures leave disk unchanged so a later write can still
+// reconcile.
 func rewriteReviewJSONRenames(hunkyardPath string, renames []pathRename) {
 	if hunkyardPath == "" || len(renames) == 0 {
 		return
@@ -291,7 +270,6 @@ func rewriteReviewJSONRenamesLocked(hunkyardPath string, renames []pathRename) {
 	_ = AtomicWriteFile(reviewPath, out, 0o600)
 }
 
-// mergeCommentSlices appends comments from extra whose IDs are not already in base.
 func mergeCommentSlices(base, extra []Comment) []Comment {
 	if len(extra) == 0 {
 		return base
@@ -310,17 +288,14 @@ func mergeCommentSlices(base, extra []Comment) []Comment {
 	return out
 }
 
-// Watch dispatches to the appropriate file-watching strategy based on session mode.
 func (s *Session) Watch(stop <-chan struct{}) {
 	if s.Mode == "git" {
 		s.watchGit(stop)
 	} else {
-		// Both "files" and "plan" modes use file mtime polling.
 		s.watchFileMtimes(stop)
 	}
 }
 
-// watchPollInterval is how often the file/VCS watchers poll.
 func (s *Session) watchPollInterval() time.Duration {
 	if s.pollInterval > 0 {
 		return s.pollInterval
@@ -328,18 +303,12 @@ func (s *Session) watchPollInterval() time.Duration {
 	return time.Second
 }
 
-// slowFingerprintInterval is how often the git watcher runs the full
-// working-tree fingerprint (a tree walk) when HEAD and the index are still.
-// Edits to unstaged or untracked files move neither, so this fallback is
-// what notices them.
+// Edits to unstaged or untracked files move neither HEAD nor the index, so
+// this fallback is what notices them.
 const slowFingerprintInterval = 30 * time.Second
 
-// waitingFingerprintInterval is the fallback while the agent works: edits
-// are counted for the waiting screen, so the walk runs more often.
 const waitingFingerprintInterval = time.Second
 
-// fingerprintIntervals returns the tree-walk intervals for reviewing and
-// waiting; tests shorten them per session.
 func (s *Session) fingerprintIntervals() (reviewing, waiting time.Duration) {
 	reviewing, waiting = slowFingerprintInterval, waitingFingerprintInterval
 	if s.slowWalkInterval > 0 {
@@ -351,13 +320,6 @@ func (s *Session) fingerprintIntervals() (reviewing, waiting time.Duration) {
 	return reviewing, waiting
 }
 
-// watchGit notices working-tree changes in git mode. Each tick it probes
-// HEAD and the index (one cheap git call); the full fingerprint runs only when
-// they move or the fallback interval passes. While the agent works, changes
-// count as edits for the waiting screen. Otherwise they mark the review's
-// snapshot stale and send "review-stale", so the page can offer Refresh
-// instead of redrawing. mergeExternalHunkyardJSON runs on every tick since
-// it only uses os.Stat.
 func (s *Session) watchGit(stop <-chan struct{}) { //nolint:gocyclo // one loop owns the waiting and reviewing phases
 	ticker := time.NewTicker(s.watchPollInterval())
 	defer ticker.Stop()
@@ -385,7 +347,6 @@ func (s *Session) watchGit(stop <-chan struct{}) { //nolint:gocyclo // one loop 
 			return
 		case <-ticker.C:
 			s.gitWatchTicks.Add(1)
-			// Check for external review file changes (e.g. hunkyard comment).
 			s.mergeExternalHunkyardJSON()
 
 			s.mu.RLock()
@@ -454,13 +415,10 @@ func (s *Session) watchGit(stop <-chan struct{}) { //nolint:gocyclo // one loop 
 	}
 }
 
-// watchFileMtimes polls individual file mtimes for changes.
-// Used in files mode (explicit file args).
 func (s *Session) watchFileMtimes(stop <-chan struct{}) {
 	ticker := time.NewTicker(s.watchPollInterval())
 	defer ticker.Stop()
 
-	// Track last mod times per file
 	lastMod := make(map[string]time.Time)
 
 	for {
@@ -468,7 +426,6 @@ func (s *Session) watchFileMtimes(stop <-chan struct{}) {
 		case <-stop:
 			return
 		case <-ticker.C:
-			// Check for external review file changes (e.g. hunkyard comment).
 			s.mergeExternalHunkyardJSON()
 
 			s.mu.RLock()
@@ -533,20 +490,10 @@ func (s *Session) watchFileMtimes(stop <-chan struct{}) {
 	}
 }
 
-// carryForwardComment builds a Comment for the next review round from
-// an existing one. It explicitly enumerates every field rather than copying
-// the whole struct so that the set of fields that survive carry-forward is
-// reviewable in one place. ID is preserved because it identifies the comment
-// thread for the comment's entire lifetime, including across review rounds.
-//
-// Fields that are intentionally NOT copied (and why):
-//   - UpdatedAt:      stamped with `now`; carry-forward is itself a new touch.
-//   - CarriedForward: forced to true regardless of the source value.
-//
-// Every other field on Comment should be enumerated below. If a new field is
-// added to Comment and is round-scoped state (resolved metadata, GitHub-sync
-// metadata, focus tags, live-pin identity), it MUST be added here too —
-// otherwise it is silently dropped on round bump.
+// It explicitly enumerates every field rather than copying the whole struct
+// so that the set of fields that survive carry-forward is reviewable in one
+// place. If a new field is added to Comment and is round-scoped state, it
+// MUST be added here too — otherwise it is silently dropped on round bump.
 func carryForwardComment(old Comment, now string) Comment {
 	c := Comment{
 		Label:               old.Label,
@@ -555,40 +502,30 @@ func carryForwardComment(old Comment, now string) Comment {
 		AuthorKind:          old.AuthorKind,
 		// Tool and rule provenance: without it a carried finding becomes a
 		// human comment that annotate and rule checks can no longer replace.
-		Source:      old.Source,
-		SourceRef:   old.SourceRef,
-		Verdict:     old.Verdict,
-		ContentID:   old.ContentID,
-		ViewID:      old.ViewID,
-		ID:          old.ID,
-		StartLine:   old.StartLine,
-		EndLine:     old.EndLine,
-		Side:        old.Side,
-		Body:        old.Body,
-		Quote:       old.Quote,
-		QuoteOffset: old.QuoteOffset,
-		Anchor:      old.Anchor,
-		Author:      old.Author,
-		Scope:       old.Scope,
-		CreatedAt:   old.CreatedAt,
-		UpdatedAt:   now,
-		Resolved:    old.Resolved,
-		// ResolvedRound records *which* round flipped Resolved false->true.
-		// It is round-scoped state that must survive carry-forward (paired
-		// with Resolved); without it, the timeline visibility filter for
-		// resolved-on-round-N falls back to the legacy round-1 default and
-		// resolved comments appear at the wrong point in the timeline.
-		ResolvedRound:  old.ResolvedRound,
-		CarriedForward: true,
-		Live:           old.Live,
-		ReviewRound:    old.ReviewRound,
-		Replies:        old.Replies,
-		GitHubID:       old.GitHubID,
-		// LastPushedBodyHash is the digest of Body at the most recent
-		// successful GitHub push; `hunkyard push` uses it to decide POST vs
-		// PATCH vs skip. Must round-trip with GitHubID, otherwise every
-		// already-pushed comment looks "never pushed" after a round bump
-		// and gets re-PATCHed (or worse, double-posted).
+		Source:             old.Source,
+		SourceRef:          old.SourceRef,
+		Verdict:            old.Verdict,
+		ContentID:          old.ContentID,
+		ViewID:             old.ViewID,
+		ID:                 old.ID,
+		StartLine:          old.StartLine,
+		EndLine:            old.EndLine,
+		Side:               old.Side,
+		Body:               old.Body,
+		Quote:              old.Quote,
+		QuoteOffset:        old.QuoteOffset,
+		Anchor:             old.Anchor,
+		Author:             old.Author,
+		Scope:              old.Scope,
+		CreatedAt:          old.CreatedAt,
+		UpdatedAt:          now,
+		Resolved:           old.Resolved,
+		ResolvedRound:      old.ResolvedRound,
+		CarriedForward:     true,
+		Live:               old.Live,
+		ReviewRound:        old.ReviewRound,
+		Replies:            old.Replies,
+		GitHubID:           old.GitHubID,
 		LastPushedBodyHash: old.LastPushedBodyHash,
 		// Preserve focus-scope tags from the original. Carrying forward must
 		// preserve the comment's authored scope; restamping with the current
@@ -597,11 +534,6 @@ func carryForwardComment(old Comment, now string) Comment {
 		DiffScope: old.DiffScope,
 		FocusKey:  old.FocusKey,
 
-		// Live-mode pin identity. DOMAnchor is the durable anchor for
-		// live pins (no line remapping applies); PinNumber is a stable,
-		// review-scoped reference. Both must round-trip across
-		// handleRoundComplete*, otherwise live pins silently disappear
-		// on round bump.
 		DOMAnchor:         old.DOMAnchor,
 		AdditionalTargets: old.AdditionalTargets,
 		RelatedThreadIDs:  old.RelatedThreadIDs,
@@ -616,14 +548,10 @@ func carryForwardComment(old Comment, now string) Comment {
 		PinStatus:        old.PinStatus,
 		PinCheckedRound:  old.PinCheckedRound,
 	}
-	// Drift fields are carried forward only for code-review comments. Live
-	// pins (DOMAnchor != nil) are never drifted: the live DOM can change
+	// Live pins (DOMAnchor != nil) are never drifted: the live DOM can change
 	// without any code change (Phoenix LiveView re-renders, framework
-	// hydration, etc.), so any drift bit on a live pin is a false positive
-	// and is dropped here. carryForwardFileComments already skips drift
-	// detection for live pins; this guards the no-PreviousContent path
-	// (carryForwardAllComments) which would otherwise propagate stale bits
-	// from earlier rounds.
+	// hydration, etc.), so any drift bit on a live pin is a false positive and
+	// is dropped here.
 	if old.DOMAnchor == nil {
 		c.Drifted = old.Drifted
 		c.DriftedOnRound = old.DriftedOnRound
@@ -631,7 +559,6 @@ func carryForwardComment(old Comment, now string) Comment {
 	return c
 }
 
-// carryForwardAllComments carries forward all PreviousComments at their original positions.
 // Must be called with s.mu held for writing.
 func (s *Session) carryForwardAllComments() {
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -639,12 +566,9 @@ func (s *Session) carryForwardAllComments() {
 		if len(f.PreviousComments) == 0 {
 			continue
 		}
-		// Skip if PreviousComments are already carried forward (e.g. by the
-		// LCS path in carryForwardComments). Detect via CarriedForward marker
-		// rather than `len(f.Comments) > 0`, because the latter spuriously
-		// skips files that only contain comments added between
-		// SignalRoundComplete and this handler — those are brand-new for the
-		// new round and don't satisfy carry-forward, so PreviousComments
+		// Detect via CarriedForward marker rather than `len(f.Comments) > 0`,
+		// because the latter spuriously skips files that only contain comments
+		// added between SignalRoundComplete and this handler, so PreviousComments
 		// would be silently dropped.
 		alreadyCarried := false
 		for _, mc := range f.Comments {
@@ -663,8 +587,6 @@ func (s *Session) carryForwardAllComments() {
 	}
 }
 
-// rereadFileContents updates the content and hash of loaded files.
-// If snapshotMarkdown is true, PreviousContent is set before overwriting (for files mode).
 // Must be called with s.mu held for writing.
 // No-op under FocusRange: content is pinned to the head SHA blob, not the working tree.
 func (s *Session) rereadFileContents(snapshotMarkdown bool) {
@@ -694,7 +616,6 @@ func (s *Session) rereadFileContents(snapshotMarkdown bool) {
 	}
 }
 
-// finishRoundComplete notifies SSE subscribers.
 func (s *Session) finishRoundComplete() {
 	s.notify(SSEEvent{
 		Type:    "file-changed",
@@ -708,10 +629,6 @@ func (s *Session) finishRoundComplete() {
 	}
 }
 
-// handleRoundCompleteGit handles round completion in git mode.
-// Re-runs ChangedFiles, re-computes diffs, refreshes file list.
-// Under FocusRange those helpers no-op (pinned to base..head); carry-forward
-// and round advance still run.
 // Must only be called from the single watcher goroutine (watchGit).
 func (s *Session) handleRoundCompleteGit() {
 	s.roundBusy.Store(true)
@@ -729,11 +646,8 @@ func (s *Session) handleRoundCompleteGit() {
 
 	s.loadResolvedComments()
 
-	// Refresh file list (agent may have created/deleted files)
 	s.RefreshFileList()
 
-	// Snapshot PreviousContent before re-reading for all files with comments.
-	// LCS + anchor verification is used for all file types.
 	// Taken every round, not only when unset: the comments loaded above hold
 	// line numbers from the round that just ended, so a frozen baseline would
 	// re-apply every earlier round's delta.
@@ -746,15 +660,12 @@ func (s *Session) handleRoundCompleteGit() {
 	s.rereadFileContents(false)
 	s.mu.Unlock()
 
-	// Run LCS-based carry-forward with anchor verification for all file types.
 	s.carryForwardComments()
 
-	// Carry forward remaining files (code files, or markdown files without PreviousContent).
 	s.mu.Lock()
 	s.carryForwardAllComments()
 	s.mu.Unlock()
 
-	// Restore phantom entries for files that disappeared but have comments in the review file.
 	// Must be called outside s.mu.Lock since it acquires the lock internally.
 	s.restoreOrphanedComments()
 
@@ -771,17 +682,14 @@ func (s *Session) handleRoundCompleteGit() {
 	// Persist carried-forward comments + the new review_round before SSE
 	// clients refetch. Without this, disk stays on the prior round and
 	// mergeExternalHunkyardJSON can clobber in-memory remaps with stale
-	// review.json (e.g. after an interrupted agent reconnect).
+	// review.json.
 	s.persistAfterRoundComplete()
 
-	// Refresh diffs for all files
 	s.RefreshDiffs()
 
 	s.finishRoundComplete()
 }
 
-// relPathFromRoot returns a slash-separated path relative to repoRoot, falling
-// back to the absolute path when the result would escape the root.
 func relPathFromRoot(absPath, repoRoot string) string {
 	if repoRoot == "" {
 		return absPath
@@ -797,8 +705,6 @@ func relPathFromRoot(absPath, repoRoot string) string {
 	return slash
 }
 
-// buildFileEntry reads absPath from disk and constructs a FileEntry suitable
-// for appending to s.Files. Returns nil if the file cannot be read.
 func (s *Session) buildFileEntry(absPath, repoRoot, baseRef string, vc vcs.VCS) *FileEntry {
 	relPath := relPathFromRoot(absPath, repoRoot)
 
@@ -827,15 +733,7 @@ func (s *Session) buildFileEntry(absPath, repoRoot, baseRef string, vc vcs.VCS) 
 	return fe
 }
 
-// refreshFilesFromCLIDirs re-walks the original CLI arguments and appends any
-// newly-discovered files to s.Files. Mirrors the construction loop in
-// NewSessionFromFiles so file-mode picks up files created by the agent between
-// rounds without requiring a daemon restart.
-//
-// Discovery only — does not remove entries for files that disappeared. See the
-// "Out of scope" note in the originating bug brief for the deletion-handling
-// rationale.
-//
+// Discovery only — does not remove entries for files that disappeared.
 // Must only be called from the single watcher goroutine (watchFileMtimes), so
 // the read-snapshot / write-append sequence cannot interleave with another
 // round-complete handler.
@@ -891,8 +789,6 @@ func (s *Session) refreshFilesFromCLIDirs() {
 	s.mu.Unlock()
 }
 
-// handleRoundCompleteFiles handles round completion in files mode.
-// Re-reads files, carries forward unresolved comments.
 // Must only be called from the single watcher goroutine (watchFileMtimes).
 func (s *Session) handleRoundCompleteFiles() {
 	s.roundBusy.Store(true)
@@ -921,13 +817,8 @@ func (s *Session) handleRoundCompleteFiles() {
 	s.carryForwardAllComments()
 	s.mu.Unlock()
 
-	// Restore phantom entries for files that disappeared but have comments in the review file.
 	s.restoreOrphanedComments()
 
-	// Capture the round we are about to start, from the content just read,
-	// before incrementing ReviewRound. On the first round-complete after boot,
-	// ReviewRound == 1 (R1 baseline already captured at construction), so this
-	// captures R2.
 	s.mu.Lock()
 	nextRound := s.ReviewRound + 1
 	s.captureRoundSnapshot(nextRound)
@@ -945,16 +836,13 @@ func (s *Session) handleRoundCompleteFiles() {
 		s.liveRoundStart(prev, nextR)
 	}
 
-	// File I/O off the hot path. Drift between review.json and snapshots.json
-	// is benign (degrades to "no timeline available").
-	//
-	// ORDERING ASSUMPTION: sidecar writes from concurrent round-completes are
-	// serialized by the debounced round-complete handler upstream — only one
-	// round-complete is in-flight at a time, so the (clone-under-lock,
-	// release-lock, write-off-lock) sequence cannot interleave with a second
-	// captureRoundSnapshot/CloneRoundSnapshots cycle. If that upstream
-	// debounce ever changes (e.g. round-completes become parallel), move the
-	// SaveSnapshotsFile call inside the s.mu.Lock() block above.
+	// Drift between review.json and snapshots.json is benign (degrades to "no
+	// timeline available"). ORDERING ASSUMPTION: only one round-complete is
+	// in-flight at a time, so the (clone-under-lock, release-lock,
+	// write-off-lock) sequence cannot interleave with a second
+	// captureRoundSnapshot/CloneRoundSnapshots cycle. If round-completes become
+	// parallel, move the SaveSnapshotsFile call inside the s.mu.Lock() block
+	// above.
 	if err := SaveSnapshotsFile(sidecarPath, sf); err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: write snapshots sidecar: %v\n", err)
 	}
@@ -967,23 +855,21 @@ func (s *Session) handleRoundCompleteFiles() {
 	s.finishRoundComplete()
 }
 
-// persistAfterRoundComplete flushes review.json after a round bump. Failures
-// are logged and do not roll back the in-memory round — mergeExternalHunkyardJSON
-// refuses to apply a disk file whose review_round lags memory, so a transient
-// write error still protects carried-forward comments until the next flush.
+// Failures are logged and do not roll back the in-memory round —
+// mergeExternalHunkyardJSON refuses to apply a disk file whose review_round
+// lags memory, so a transient write error still protects carried-forward
+// comments until the next flush.
 func (s *Session) persistAfterRoundComplete() {
 	if err := s.SyncWriteFiles(); err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: persist review after round-complete: %v\n", err)
 	}
 }
 
-// loadResolvedComments reads the review file to pick up resolved fields the agent wrote.
 func (s *Session) loadResolvedComments() {
 	hunkyardPath := s.hunkyardJSONPath()
 	info, statErr := os.Stat(ReviewPathsFor(hunkyardPath).Review)
-	data, err := ReadFileShared(ReviewPathsFor(hunkyardPath).Review)
+	data, err := atomicfile.ReadFile(ReviewPathsFor(hunkyardPath).Review)
 	if err != nil {
-		// No review file — clear all PreviousComments
 		s.mu.Lock()
 		for _, f := range s.Files {
 			f.PreviousComments = nil
@@ -1010,23 +896,18 @@ func (s *Session) loadResolvedComments() {
 			f.PreviousComments = nil
 		}
 	}
-	// Restore review-level comments so they survive round-complete.
 	// Always overwrite (even when disk has 0) to clear stale in-memory state.
 	s.reviewComments = cj.ReviewComments
 	// Record the current mtime so mergeExternalHunkyardJSON does not re-process
 	// this same file. Without this, the file watcher could detect the
-	// externally-written review file (e.g. from a test or hunkyard comment) as a
-	// new change and wipe comments that were added via the API after the
-	// round completed.
+	// externally-written review file as a new change and wipe comments that
+	// were added via the API after the round completed.
 	if statErr == nil {
 		s.lastHunkyardJSONMtime = info.ModTime()
 		s.lastWritten = newWrittenState(cj)
 	}
 }
 
-// findAnchorInLines searches for the anchor text in the given lines (joined with newline).
-// Returns the 1-indexed start line of the best match, or 0 if not found.
-// If multiple matches exist, returns the one closest to preferredStart.
 func findAnchorInLines(lines []string, anchor string, preferredStart int) int {
 	anchorLines := strings.Split(anchor, "\n")
 	anchorLen := len(anchorLines)
@@ -1038,7 +919,7 @@ func findAnchorInLines(lines []string, anchor string, preferredStart int) int {
 	for i := 0; i <= len(lines)-anchorLen; i++ {
 		candidate := strings.Join(lines[i:i+anchorLen], "\n")
 		if candidate == anchor {
-			matches = append(matches, i+1) // 1-indexed
+			matches = append(matches, i+1)
 		}
 	}
 
@@ -1049,7 +930,6 @@ func findAnchorInLines(lines []string, anchor string, preferredStart int) int {
 		return matches[0]
 	}
 
-	// Multiple matches: pick closest to the LCS-suggested position.
 	best := matches[0]
 	bestDist := abs(best - preferredStart)
 	for _, m := range matches[1:] {
@@ -1069,14 +949,10 @@ func abs(x int) int {
 	return x
 }
 
-// verifyAndCorrectPosition checks whether the LCS-remapped position still
-// points at the anchor text. If not, it searches the new content for the anchor.
-// Returns the corrected (start, end) and whether the comment has drifted.
 func verifyAndCorrectPosition(newLines []string, anchor string, lcsStart, lcsEnd int) (start, end, drifted int) {
 	anchorLines := strings.Split(anchor, "\n")
 	anchorLen := len(anchorLines)
 
-	// Check if the LCS position still matches.
 	if lcsStart >= 1 && lcsStart+anchorLen-1 <= len(newLines) {
 		candidate := strings.Join(newLines[lcsStart-1:lcsStart+anchorLen-1], "\n")
 		if candidate == anchor {
@@ -1090,19 +966,14 @@ func verifyAndCorrectPosition(newLines []string, anchor string, lcsStart, lcsEnd
 		}
 	}
 
-	// LCS position doesn't match — search the entire file.
 	found := findAnchorInLines(newLines, anchor, lcsStart)
 	if found > 0 {
 		return found, found + anchorLen - 1, 0
 	}
 
-	// Anchor not found anywhere — mark drifted, keep LCS position.
 	return lcsStart, lcsEnd, 1
 }
 
-// anchorSimilar reports whether candidate and anchor are close enough to
-// treat the comment as still anchored. Catches in-place edits (appended,
-// trimmed, or lightly reworded text) that exact match would flag as drifted.
 func anchorSimilar(candidate, anchor string) bool {
 	a := strings.TrimSpace(candidate)
 	b := strings.TrimSpace(anchor)
@@ -1112,11 +983,9 @@ func anchorSimilar(candidate, anchor string) bool {
 	if a == "" || b == "" {
 		return false
 	}
-	// Common case: text was appended to or trimmed from the anchor line, or a
-	// single clause was cut out of its middle — the shapes an agent leaves
-	// when it edits a line in place. Both require the deleted text to be
-	// contiguous, which is what keeps unrelated lines that merely share
-	// scattered characters from matching.
+	// Text appended, trimmed, or cut out of the middle: the deleted text must be
+	// contiguous, which is what keeps unrelated lines that merely share scattered
+	// characters from matching.
 	// Gate on a minimum length so trivial anchors (`}`, `return nil`) don't
 	// match any longer line that happens to contain them.
 	shorter, longer := a, b
@@ -1129,10 +998,8 @@ func anchorSimilar(candidate, anchor string) bool {
 	return levenshteinRatio(a, b) >= 0.7
 }
 
-// oneMiddleCut reports whether short can be produced from long by deleting a
-// single contiguous run from the middle, leaving long's opening and closing
-// text intact. Splits are tried on short's rune boundaries, so a multi-byte
-// rune is either kept whole or removed with the rest of the cut.
+// Splits are tried on short's rune boundaries, so a multi-byte rune is either
+// kept whole or removed with the rest of the cut.
 func oneMiddleCut(short, long string) bool {
 	if len(short) >= len(long) {
 		return false
@@ -1145,7 +1012,6 @@ func oneMiddleCut(short, long string) bool {
 	return strings.HasPrefix(long, short)
 }
 
-// levenshteinRatio returns 1 - (distance / maxLen), clamped to [0, 1].
 func levenshteinRatio(a, b string) float64 {
 	ar, br := []rune(a), []rune(b)
 	la, lb := len(ar), len(br)
@@ -1160,8 +1026,6 @@ func levenshteinRatio(a, b string) float64 {
 	return 1 - float64(d)/float64(maxLen)
 }
 
-// levenshtein computes edit distance between two rune slices using a
-// rolling two-row buffer. O(la*lb) time, O(min(la,lb)) space.
 func levenshtein(a, b []rune) int {
 	if len(a) < len(b) {
 		a, b = b, a
@@ -1198,8 +1062,6 @@ func levenshtein(a, b []rune) int {
 	return prev[len(b)]
 }
 
-// remapLines translates old start/end line numbers through the LCS line map,
-// falling back to the original positions and clamping to [1, maxLine].
 func remapLines(lineMap map[int]int, oldStart, oldEnd, maxLine int) (int, int) {
 	s := lineMap[oldStart]
 	e := lineMap[oldEnd]
@@ -1224,14 +1086,8 @@ func remapLines(lineMap map[int]int, oldStart, oldEnd, maxLine int) (int, int) {
 	return s, e
 }
 
-// carryForwardComments maps comments from the previous round to new document
-// positions using LCS line mapping + anchor verification. Works for all file
-// types (markdown and code) that have PreviousContent and PreviousComments.
-// Files without PreviousContent are left for carryForwardAllComments.
 func (s *Session) carryForwardComments() { s.carryForwardCommentsOf(false) }
 
-// carryForwardEditedFileComments is carryForwardComments for files mode: only
-// files that changed this round are remapped.
 func (s *Session) carryForwardEditedFileComments() { s.carryForwardCommentsOf(true) }
 
 func (s *Session) carryForwardCommentsOf(onlyEditedFiles bool) {
@@ -1255,13 +1111,6 @@ func (s *Session) carryForwardCommentsOf(onlyEditedFiles bool) {
 	}
 }
 
-// carryForwardFileComments remaps comments for a single file using LCS line
-// mapping with anchor-based verification and correction.
-//
-// Old-side comments (c.Side == "old") reference the base ref, not the working
-// tree. Their line numbers and anchor text are stable across rounds (the base
-// ref doesn't change), so they are carried forward at their original positions
-// without LCS remapping or anchor search.
 func (s *Session) carryForwardFileComments(f *FileEntry) {
 	s.mu.RLock()
 	round := s.ReviewRound
@@ -1312,7 +1161,6 @@ func (s *Session) carryForwardFileComments(f *FileEntry) {
 		if current, ok := latest[c.ID]; ok {
 			c.Replies, c.Resolved, c.ResolvedRound = current.Replies, current.Resolved, current.ResolvedRound
 		}
-		// Live pins use DOMAnchor for positioning; skip line remapping.
 		if c.DOMAnchor != nil {
 			carried := carryForwardComment(c, now)
 			carried.DOMAnchor = c.DOMAnchor
@@ -1320,7 +1168,6 @@ func (s *Session) carryForwardFileComments(f *FileEntry) {
 			continue
 		}
 
-		// File-level and old-side comments keep their original positions.
 		// File-level comments have no line references. Old-side comments
 		// reference the base ref which doesn't change between rounds.
 		if c.Scope == "file" || c.Side == "old" {
@@ -1352,12 +1199,9 @@ func (s *Session) carryForwardFileComments(f *FileEntry) {
 	s.mu.Unlock()
 }
 
-// fixClaimPattern recognizes an agent reply that says the comment was handled,
-// as opposed to an explanation of why the code stays.
 var fixClaimPattern = regexp.MustCompile(`(?i)\b(fixed|done|addressed|updated|changed|renamed|removed|added|moved|implemented|refactored|applied|split|replaced|switched)\b`)
 
-// agentClaimedFixInRound reports whether the agent answered c during round
-// with a fix claim. Questions and praise ask for no change.
+// Questions and praise ask for no change.
 func agentClaimedFixInRound(c Comment, round int) bool {
 	if c.Label == "question" || c.Label == "praise" {
 		return false
@@ -1370,8 +1214,6 @@ func agentClaimedFixInRound(c Comment, round int) bool {
 	return false
 }
 
-// linesEqualAnchor reports whether the commented lines still read exactly as
-// they did when the comment was made.
 func linesEqualAnchor(lines []string, start, end int, anchor string) bool {
 	if start < 1 || end > len(lines) || start > end {
 		return false

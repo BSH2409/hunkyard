@@ -7,7 +7,6 @@ import (
 	"slices"
 )
 
-// NewLiveSession builds a minimal session for live mode (no files, no VCS).
 func NewLiveSession(liveOrigin, reviewPath string) (*Session, error) {
 	if liveOrigin == "" {
 		return nil, fmt.Errorf("NewLiveSession: liveOrigin is empty")
@@ -60,7 +59,6 @@ func NewLiveSession(liveOrigin, reviewPath string) (*Session, error) {
 	return s, nil
 }
 
-// NewPreviewSession builds a session for preview mode.
 func NewPreviewSession(previewFile, reviewPath string) (*Session, error) {
 	if previewFile == "" {
 		return nil, fmt.Errorf("NewPreviewSession: previewFile is empty")

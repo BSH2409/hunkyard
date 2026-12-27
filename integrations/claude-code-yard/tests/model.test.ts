@@ -373,7 +373,6 @@ describe('linesOf', () => {
     expect(text).toContain('P polish')
   })
 
-  // Escape never reaches the pane: it gives the keys back to the prompt.
   test('forms and help name ctrl+g for leaving a form', () => {
     const shown = (view: ViewState, rows: number) => linesOf(view, fixture(), 60, rows).map(line => line.text).join('\n')
     expect(shown(press(fixture(), keys('?')).view, 40)).toContain('ctrl+g leave a form')

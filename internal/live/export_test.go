@@ -16,9 +16,8 @@ type serverConfig struct {
 	reviewPath string
 }
 
-// createLiveSession builds a live session and, on success, registers a cleanup
-// that cancels the 200ms debounced review write and waits for any in-flight
-// write. Without it the write can land after the test returns, racing
+// The cleanup cancels the 200ms debounced review write and waits for any
+// in-flight write. Without it the write can land after the test returns, racing
 // t.TempDir's RemoveAll ("directory is not empty" on Windows).
 func createLiveSession(t *testing.T, sc *serverConfig) (*session.Session, error) {
 	t.Helper()
@@ -35,7 +34,7 @@ func newTestSession(t *testing.T) *session.Session {
 	s.ReviewType = "live"
 	s.Origin = "http://localhost:3000"
 	s.Files = nil
-	t.Cleanup(s.QuiesceForTest) // see createLiveSession
+	t.Cleanup(s.QuiesceForTest)
 	return s
 }
 
@@ -45,7 +44,7 @@ var (
 )
 
 // Avoid shelling out to `gh api users/<login>` (a real GitHub API call) when
-// tests merge GitHub comments; mirrors the stub in internal/github's tests.
+// tests merge GitHub comments.
 func init() {
 	github.SetFetchGHUserNameForTest(func(string) (string, error) { return "", nil })
 }

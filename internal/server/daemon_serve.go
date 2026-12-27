@@ -8,7 +8,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// CreateSession builds the review session for a daemon from resolved CLI config.
 func CreateSession(sc *DaemonCLIConfig) (*Session, error) {
 	if sc.LiveOrigin != "" {
 		return session.NewLiveSession(sc.LiveOrigin, sc.ReviewPath)
@@ -50,12 +49,6 @@ func CreateSession(sc *DaemonCLIConfig) (*Session, error) {
 	return sess, nil
 }
 
-// ApplySessionOverrides applies plan/output/focus overrides after session creation.
-//
-// User --output / config output is resolved earlier into sc.ReviewPath
-// ({dataRoot}/reviews/<key>) and loaded via CreateSession's ReviewDir.
-// Plan mode still uses sess.OutputDir → <planDir>/.hunkyard via hunkyardJSONPath.
-// Explicit output wins over plan: skip plan OutputDir when OutputDir is set.
 func ApplySessionOverrides(sess *Session, sc *DaemonCLIConfig) {
 	if sc.PlanDir != "" && sc.OutputDir == "" {
 		session.ApplyPlanOverrides(sess, sc.PlanDir, sc.PlanName)

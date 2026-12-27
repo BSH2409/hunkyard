@@ -1,7 +1,4 @@
-// hunkyard-icons.js — SVG icon constants used by both code-review (app.js) and
-// live-mode. Extracted to avoid duplicating raw SVG strings across modules.
-//
-// Exports onto window.hunkyard.icons. No dependencies on other hunkyard modules.
+// No dependencies on other hunkyard modules.
 
 (function () {
   'use strict';

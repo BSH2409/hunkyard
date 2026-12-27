@@ -1,14 +1,3 @@
-// hunkyard-comment-card-helpers.js — pure rendering helpers shared between the
-// code-review comment card (app.js) and live-mode rows (live-mode.row.js).
-//
-// Rules for adding helpers here:
-//   1. Pure: no closures over module state, no DOM mutation, no fetch.
-//   2. Returns a string, primitive, or plain object.
-//   3. Behaviour must be byte-identical to the original app.js implementation
-//      so code review keeps rendering exactly the same HTML.
-//
-// Exports onto window.hunkyard.commentCardHelpers. Loaded before app.js and
-// live-mode.js via index.html script order.
 'use strict';
 (function (root, factory) {
   var api = factory();
@@ -19,8 +8,6 @@
   }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
 
-  // escapeHtml — delegates to the canonical window.hunkyard.shared.escapeHTML.
-  // Alias preserves the lowercase-h export name for existing consumers.
   var escapeHtml = (typeof window !== 'undefined' && window.hunkyard && window.hunkyard.shared)
     ? window.hunkyard.shared.escapeHTML
     : function (str) {
@@ -29,7 +16,6 @@
           .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
       };
 
-  // relativeTime — byte-identical to app.js's relativeTime.
   function relativeTime(dateStr) {
     var now = Date.now();
     var then = new Date(dateStr).getTime();
@@ -41,15 +27,12 @@
     return Math.floor(diff / 604800) + 'w ago';
   }
 
-  // formatTime — byte-identical to app.js's formatTime (HH:MM in locale).
   function formatTime(isoStr) {
     if (!isoStr) return '';
     var d = new Date(isoStr);
     return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   }
 
-  // authorColorIndex — byte-identical to app.js's authorColorIndex. Picks a
-  // 0..N swatch slot for the author colour badge.
   var AUTHOR_COLOR_COUNT = 6;
   function authorColorIndex(name) {
     var s = String(name == null ? '' : name);
@@ -60,9 +43,6 @@
     return Math.abs(hash) % AUTHOR_COLOR_COUNT;
   }
 
-  // chipLabel — canonical live-pin label heuristic. Prefers accessible_name,
-  // then a short slice of textContent extracted from outer_html, then the leaf
-  // tag from tag_chain, then a.role, and finally falls back to 'pin'.
   function chipLabel(a) {
     if (a.area) return 'Area · ' + a.area.bounds.width + ' × ' + a.area.bounds.height;
     if (a.shadow_target_label) return 'Shadow host · ' + a.shadow_target_label.trim().slice(0, 60);

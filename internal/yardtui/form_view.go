@@ -11,7 +11,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// maxDirectiveRunes is the engine's limit on a directive's length.
+// The engine's limit on a directive's length.
 const maxDirectiveRunes = 240
 
 var formTitles = map[formKind]string{
@@ -27,8 +27,6 @@ var stepPrompts = map[formStep]string{
 	stepExampleChoice: "change or remove?", stepPrefer: "the way the rule asks for", stepAvoid: "the way the rule replaces",
 }
 
-// formLines draws the open form in rows rows; short of rows it drops the
-// title before the widget.
 func (m Model) formLines(width, rows int) []termui.Line {
 	title := formTitles[m.form.kind]
 	if m.form.step.isExample() {
@@ -66,7 +64,6 @@ func (m Model) formBody(width, rows int) []termui.Line {
 		if label != "search" && label != "model" && rows > len(field) {
 			field = append(field, counterLine(m.form.input, limit, width))
 		}
-		// Short of rows the field keeps its end, where the cursor is.
 		return field[max(0, len(field)-rows):]
 	case stepConfirm:
 		answers := termui.AnswerLines(m.form.choice)
@@ -79,8 +76,6 @@ func (m Model) formBody(width, rows int) []termui.Line {
 	return m.choiceLines(rows)
 }
 
-// counterLine is the field's length right-aligned, counted as the engine
-// counts it, red past limit.
 func counterLine(input string, limit, width int) termui.Line {
 	length := utf8.RuneCountInString(termui.Collapsed(input))
 	counter := termui.Span{Text: strconv.Itoa(length) + "/" + strconv.Itoa(limit), Attr: termui.AttrDim}
@@ -115,8 +110,6 @@ func (m Model) confirmSummary(width int) []termui.Line {
 	return append(lines, termui.Labelled("load", strings.Join(f.checked, ", "), width)...)
 }
 
-// retireBatchSummary asks once for every marked rule retire fits, counting
-// the marks it skips, and lists their directives a line each.
 func (m Model) retireBatchSummary(width int) []termui.Line {
 	f := m.form
 	question := "Retire " + termui.Plural(len(f.batch), "marked rule") + "?"
@@ -135,7 +128,7 @@ func (m Model) retireBatchSummary(width int) []termui.Line {
 func (m Model) choiceLines(rows int) []termui.Line {
 	f := m.form
 	texts := []string{}
-	notes, unavailable := map[int]string{}, map[int]bool{} // dim words after a row; rows that cannot be chosen
+	notes, unavailable := map[int]string{}, map[int]bool{}
 	switch f.step {
 	case stepUse, stepHost, stepModel, stepEffort:
 		texts, notes, unavailable = m.adviserChoices()

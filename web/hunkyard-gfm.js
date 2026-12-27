@@ -1,10 +1,3 @@
-// hunkyard-gfm.js — GitHub Flavored Markdown extensions for markdown-it.
-// markdown-it covers CommonMark plus GFM tables and `~~strikethrough~~`;
-// this adds the rest of what GitHub renders in repository Markdown files:
-// task lists, `~single~` strikethrough, `www.` autolinks, alerts
-// (`> [!NOTE]`), footnotes, math (`$x$`, `$$`, ```math), emoji shortcodes
-// (`:tada:`), and the disallowed-raw-HTML tag filter.
-// docs/markdown.md lists every GitHub feature and its status here.
 // Dependencies: none. use(md, opts) takes the math renderer and the emoji
 // table as options (window.hunkyard.math, window.hunkyard.emojiShortcodes).
 (function () {
@@ -14,9 +7,6 @@
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  // ===== Task lists =====
-  // `- [ ] todo` / `- [x] done`: the marker must open the item's first
-  // paragraph and be followed by whitespace or the end of the line.
   var TASK_MARKER = /^\[([ xX])\](?=\s|$)\s*/;
 
   function taskLists(state) {
@@ -53,9 +43,8 @@
     }
   }
 
-  // ===== Strikethrough =====
-  // GFM strikes through one or two tildes; the closer must match the opener's
-  // length, and three or more tildes are literal. markdown-it only knows `~~`.
+  // GFM strikes through one or two tildes; three or more are literal. markdown-it
+  // only knows `~~`.
   var DOUBLE_TILDE = 0x7E;
   var SINGLE_TILDE = 0x7E + 0x10000; // distinct marker so ~ never pairs with ~~
 
@@ -102,10 +91,6 @@
     }
   }
 
-  // ===== Extended www autolinks =====
-  // `www.example.com/path` links without a scheme when it starts a line or
-  // follows whitespace, `*`, `_`, `~` or `(`. Trailing punctuation, an
-  // unbalanced `)` and a trailing entity reference stay outside the link.
   var WWW_LINK = /(^|[\s*_~(])(www\.[\w-]+(?:\.[\w-]+)+[^\s<]*)/gi;
 
   function trimAutolink(url) {
@@ -173,11 +158,9 @@
     return token;
   }
 
-  // ===== Alerts =====
-  // `> [!NOTE]` alone on a top-level blockquote's first line turns it into an
-  // alert. The blockquote token keeps its type and gains meta.alert, so
-  // callers that split blockquotes per child (hunkyard-line-blocks.js) can render
-  // each piece through the same blockquote_open/close rules.
+  // The blockquote token keeps its type and gains meta.alert, so callers that split
+  // blockquotes per child (hunkyard-line-blocks.js) can render each piece through the
+  // same blockquote_open/close rules.
   var ALERT_MARKER = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i;
 
   function alerts(state) {
@@ -205,10 +188,7 @@
     }
   }
 
-  // An alert is a note landmark titled by its type; the icon is CSS
-  // (style.css), so sanitized comments keep it. env.gfmAlertContinued renders
-  // the wrapper without the visible title, for the second and later pieces of
-  // an alert split into per-line blocks: those carry the type as their label.
+  // The icon is CSS (style.css), so sanitized comments keep it.
   function renderBlockquoteOpen(defaultRule) {
     return function (tokens, idx, options, env, self) {
       var alert = tokens[idx].meta && tokens[idx].meta.alert;
@@ -236,25 +216,22 @@
     return null;
   }
 
-  // ===== Footnotes =====
-  // `[^label]: text` defines a footnote (continuation lines indented four
-  // spaces); `[^label]` references it and is numbered by first reference, as
-  // GitHub numbers them. Definitions render where they are written, not
-  // gathered at the end, so every source line keeps its own commentable block.
+  // Definitions render where they are written, not gathered at the end, so every
+  // source line keeps its own commentable block.
   function footnoteDefinition(state, startLine, endLine, silent) {
     var start = state.bMarks[startLine] + state.tShift[startLine];
     var max = state.eMarks[startLine];
     if (state.sCount[startLine] - state.blkIndent >= 4) return false;
-    if (start + 4 > max || state.src.charCodeAt(start) !== 0x5B /* [ */ ||
-        state.src.charCodeAt(start + 1) !== 0x5E /* ^ */) return false;
+    if (start + 4 > max || state.src.charCodeAt(start) !== 0x5B ||
+        state.src.charCodeAt(start + 1) !== 0x5E) return false;
 
     var pos;
     for (pos = start + 2; pos < max; pos++) {
       var ch = state.src.charCodeAt(pos);
       if (ch === 0x20 || ch === 0x09) return false;
-      if (ch === 0x5D /* ] */) break;
+      if (ch === 0x5D) break;
     }
-    if (pos === start + 2 || pos + 1 >= max || state.src.charCodeAt(pos + 1) !== 0x3A /* : */) return false;
+    if (pos === start + 2 || pos + 1 >= max || state.src.charCodeAt(pos + 1) !== 0x3A) return false;
     if (silent) return true;
 
     var label = state.src.slice(start + 2, pos);
@@ -265,7 +242,6 @@
     open.meta = { label: label };
     open.map = [startLine, 0];
 
-    // Parse the body as nested blocks indented by four, like a list item.
     pos += 2;
     var oldBMark = state.bMarks[startLine];
     var oldTShift = state.tShift[startLine];
@@ -322,8 +298,6 @@
     return true;
   }
 
-  // Runs after inline parsing: number references in document order (refs
-  // inside footnote bodies included), then hand each definition its number.
   function numberFootnotes(state) {
     var numbers = {};
     var refCounts = {};
@@ -374,12 +348,9 @@
     return '</div>' + backref + '</div>\n';
   }
 
-  // ===== Math =====
-  // GitHub's math syntax: `$x$` and `$`x`$` inline, `$$x$$` inline in
-  // display style, and `$$` blocks, which become ```math fences so that
-  // hunkyard-line-blocks.js and the math fence renderer treat both forms alike.
+  // `$$` blocks become ```math fences so that hunkyard-line-blocks.js and the math
+  // fence renderer treat both forms alike.
 
-  // `$$` opening a line, closed by `$$` at the end of the same or a later line.
   function mathBlock(state, startLine, endLine, silent) {
     var pos = state.bMarks[startLine] + state.tShift[startLine];
     var max = state.eMarks[startLine];
@@ -426,13 +397,12 @@
     var src = state.src;
     var start = state.pos;
     var max = state.posMax;
-    if (src.charCodeAt(start) !== 0x24 /* $ */) return false;
+    if (src.charCodeAt(start) !== 0x24) return false;
 
     var content;
     var display = false;
     var end = -1;
-    if (src.charCodeAt(start + 1) === 0x60 /* ` */) {
-      // $`x`$: the code-span form, for TeX that clashes with Markdown.
+    if (src.charCodeAt(start + 1) === 0x60) {
       var ticks = /^`+/.exec(src.slice(start + 1, max))[0];
       var closeAt = src.indexOf(ticks + '$', start + 1 + ticks.length);
       if (closeAt === -1 || closeAt + ticks.length + 1 > max) return false;
@@ -445,7 +415,7 @@
       if (start + open >= max || isSpace(first) || first === 0x24) return false;
       for (var pos = start + open; pos < max; pos++) {
         var ch = src.charCodeAt(pos);
-        if (ch === 0x5C /* \ */) { pos++; continue; }
+        if (ch === 0x5C) { pos++; continue; }
         if (ch !== 0x24) continue;
         if (display && src.charCodeAt(pos + 1) !== 0x24) continue;
         if (isSpace(src.charCodeAt(pos - 1))) continue;
@@ -467,14 +437,10 @@
     return true;
   }
 
-  // Shown until KaTeX renders it: hunkyard-math.js upgrades these in place.
   function mathPlaceholder(tex, display) {
     return '<code class="math-' + (display ? 'display' : 'inline') + '">' + escapeHtml(tex) + '</code>';
   }
 
-  // ===== Emoji shortcodes =====
-  // `:tada:` becomes 🎉 when GitHub knows the name; unknown names stay text.
-  // The emoji is plain text, so screen readers announce its Unicode name.
   var SHORTCODE = /(^|[^\w:]):([a-z0-9_+-]+):(?![\w:])/gi;
 
   function emojiShortcodes(lookup) {
@@ -492,15 +458,12 @@
     };
   }
 
-  // ===== Tables =====
-  // Header cells name their column for screen readers.
   function tableHeaderScope(state) {
     state.tokens.forEach(function (token) {
       if (token.type === 'th_open') token.attrSet('scope', 'col');
     });
   }
 
-  // ===== Disallowed raw HTML (GFM tagfilter) =====
   // These tags would change how the page itself parses or behaves, so GitHub
   // escapes their opening `<` and shows them as text.
   var DISALLOWED_TAG = /<(?=\/?(?:title|textarea|style|xmp|iframe|noembed|noframes|script|plaintext)(?=[\s/>]|$))/gi;
@@ -517,10 +480,8 @@
     };
   }
 
-  // opts.footnotes (default true): false for review comments, where footnote
-  //   ids from several comments would collide in one page.
-  // opts.math(tex, display): HTML for a formula; default a placeholder.
-  // opts.emoji(name): the emoji for a shortcode, or nothing.
+  // opts.footnotes is false for review comments, where footnote ids from several
+  // comments would collide in one page.
   function use(md, opts) {
     opts = opts || {};
     var renderMath = opts.math || mathPlaceholder;

@@ -6,11 +6,11 @@ import (
 	"io/fs"
 	"os"
 
+	"github.com/BSH2409/hunkyard/internal/focus"
 	"github.com/BSH2409/hunkyard/internal/review"
 	"github.com/BSH2409/hunkyard/internal/session"
 )
 
-// CommentFocusOverride captures the user's --scope flag for `hunkyard comment`.
 type CommentFocusOverride string
 
 const (
@@ -20,12 +20,11 @@ const (
 	ScopeOverrideWorkingTree CommentFocusOverride = "working-tree"
 )
 
-// CommentScopeOverrideFromFlag normalizes the raw --scope string for hunkyard comment.
 func CommentScopeOverrideFromFlag(s string) (CommentFocusOverride, error) {
 	if s == "" {
 		return ScopeOverrideUnset, nil
 	}
-	scope, isWorkingTree, err := normalizeScopeSpec(s)
+	scope, isWorkingTree, err := focus.NormalizeScopeSpec(s)
 	if err != nil {
 		return "", fmt.Errorf("%w (expected layer | full-stack | working-tree)", err)
 	}
@@ -36,19 +35,6 @@ func CommentScopeOverrideFromFlag(s string) (CommentFocusOverride, error) {
 		return ScopeOverrideFullStack, nil
 	default:
 		return ScopeOverrideLayer, nil
-	}
-}
-
-func normalizeScopeSpec(s string) (session.DiffScope, bool, error) {
-	switch s {
-	case "", "layer":
-		return session.DiffScopeLayer, false, nil
-	case "full-stack", "full_stack":
-		return session.DiffScopeFullStack, false, nil
-	case "working-tree", "working_tree":
-		return session.DiffScopeLayer, true, nil
-	default:
-		return "", false, fmt.Errorf("invalid --scope value %q", s)
 	}
 }
 

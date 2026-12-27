@@ -9,7 +9,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// fillComment sets every field of a Comment to a non-zero value.
 func fillComment(t *testing.T) Comment {
 	t.Helper()
 	var c Comment
@@ -34,8 +33,6 @@ func fillComment(t *testing.T) Comment {
 	return c
 }
 
-// TestCarryForwardCommentCopiesEveryField fails when a new Comment field is
-// not carried across rounds, the way tool and rule provenance once was.
 func TestCarryForwardCommentCopiesEveryField(t *testing.T) {
 	old := fillComment(t)
 	old.DOMAnchor = nil // drift fields are carried only for code comments

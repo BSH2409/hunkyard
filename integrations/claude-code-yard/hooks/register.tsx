@@ -46,7 +46,6 @@ const keySeqA = atom({ plugin: 'hunkyard-yard', key: 'keySeq' } as const, 0)
 const scheduleA = atom({ plugin: 'hunkyard-yard', key: 'schedule' } as const, null as Schedule | null)
 const runNowA = atom({ plugin: 'hunkyard-yard', key: 'runNow' } as const, null as RunNow | null)
 
-/** How often the schedule is read while nothing runs, and while a run started from the band goes on. */
 const SCHEDULE_REFRESH_MS = 5 * 60_000
 const RUN_WATCH_MS = 10_000
 
@@ -56,8 +55,6 @@ const COLOURS = /\x1b\[[0-9;]*m/g
 
 let hunkyardBin = 'hunkyard'
 
-// The size the pane's lines were last drawn at: a click or a notch of the
-// wheel means what is drawn on that cell of the screen the person saw.
 let drawn = { columns: 0, rows: 0 }
 
 // Keys, commands and loads run one at a time in the order they arrived, so a
@@ -72,10 +69,9 @@ function serially(work: () => Promise<void>): Promise<void> {
 
 const FIRST_LINE_MAX = 200
 
-/** The first line of a command's output, cut short: a failed list can print a whole inventory on one line. */
+/** A failed list can print a whole inventory on one line. */
 const firstLine = (text: string) => [...(text.trim().split('\n')[0]?.trim() ?? '')].slice(0, FIRST_LINE_MAX).join('')
 
-/** `hunkyard preferences <argv> --json`; rejects when hunkyard cannot start. */
 function preferences($: $, argv: string[]): Promise<ProcessRunResult> {
   return $.process.run([hunkyardBin, 'preferences', ...argv, '--json'])
 }
@@ -99,7 +95,6 @@ async function load($: $) {
   await update($, errorA, () => null)
 }
 
-/** The sentence a command's reply refuses with, a failure's own, or '' when it ran. */
 function refusalOf(verb: string, run: ProcessRunResult): string {
   let reply: unknown
   try {
@@ -114,7 +109,6 @@ function refusalOf(verb: string, run: ProcessRunResult): string {
   return `hunkyard preferences ${verb} failed${why ? `: ${why}` : ''}`
 }
 
-/** Runs op's command: '' when it ran, the sentence it was refused with, or null when hunkyard cannot start. */
 async function runCommand($: $, op: CommandOp): Promise<string | null> {
   const argv = argvOf(op)
   try {
@@ -136,11 +130,6 @@ async function runOp($: $, op: CommandOp) {
   await load($)
 }
 
-/**
- * Reads when maintenance and polish run next, and settles a run started
- * from the band: once it is over, a toast says so. A status it cannot read
- * keeps the last schedule. It runs in the background, so it never rejects.
- */
 async function refreshSchedule($: $) {
   try {
     const schedule = parseSchedule((await preferences($, ['status'])).stdout)
@@ -163,7 +152,6 @@ async function refreshSchedule($: $) {
   }
 }
 
-// Whether a watch reads the schedule every RUN_WATCH_MS until the run started from the band is over.
 let isWatching = false
 
 function watchRun($: $) {
@@ -181,7 +169,6 @@ function watchRun($: $) {
   })
 }
 
-/** Starts job in the background from the band; refuses with a toast while one runs or when hunkyard says no. */
 async function runNow($: $, job: Job) {
   if (await read($, runNowA)) {
     return
@@ -203,18 +190,10 @@ async function runNow($: $, job: Job) {
   watchRun($)
 }
 
-// Whether this module is running the batch the view holds. The view
-// outlives a reload of the module; this does not, so a batch a reload cut
-// short runs on at the next input or /yard.
+// The view outlives a reload of the module; this does not, so a batch a reload
+// cut short runs on at the next input or /yard.
 let isBatchRunning = false
 
-/**
- * Runs the batch's next item, one turn of the queue each, so the keys that
- * arrive meanwhile take their turn between items: every key but esc does
- * nothing, and esc stops the batch after the item running. A refusal is
- * counted and the batch goes on; a hunkyard that cannot start stops it.
- * Once the items are done the inventory is read again, once.
- */
 async function batchStep($: $) {
   const taken: { item: BatchItem | null } = { item: null }
   await update($, viewA, view => {
@@ -238,7 +217,6 @@ async function batchStep($: $) {
   void serially(() => batchStep($))
 }
 
-/** Submits text as the person's prompt and toasts asked, or failed; without text it toasts why there is nothing to ask. */
 function ask($: $, text: string, nothing: string, asked: string, failed: string) {
   if (!text) {
     $.ui.toast(nothing)
@@ -256,7 +234,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 const isCell = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
 
-/** One entry of a post as InputEntry spells it, or null for anything else. */
 function inputOf(entry: unknown): InputEntry | null {
   if (!isRecord(entry) || !Number.isSafeInteger(entry.seq) || (entry.seq as number) <= 0) {
     return null
@@ -272,7 +249,6 @@ function inputOf(entry: unknown): InputEntry | null {
   return null
 }
 
-/** The well-formed entries of a `{ type: 'keys', keys }` post, in sequence order; [] for any other post. */
 function inputEntriesOf(data: unknown): InputEntry[] {
   if (!isRecord(data) || data.type !== 'keys' || !Array.isArray(data.keys)) {
     return []
@@ -284,7 +260,6 @@ function inputEntriesOf(data: unknown): InputEntry[] {
     .filter((entry, at, sorted) => at === 0 || sorted[at - 1]!.seq !== entry.seq)
 }
 
-/** Applies what decide makes of the view, runs the operation it decided, and starts the batch it began. */
 async function apply($: $, decide: (view: ViewState, inventory: Inventory) => { view: ViewState; op: Op | null }) {
   const inventory = await read($, inventoryA)
   // Decided inside update, which writes only over the view it read: a batch
@@ -317,7 +292,6 @@ async function apply($: $, decide: (view: ViewState, inventory: Inventory) => { 
 }
 
 async function onInput($: $, entry: InputEntry) {
-  // With no inventory read, only a reload means anything.
   if ((await read($, errorA)) !== null) {
     if ('key' in entry && entry.key === 'r') {
       await load($)
@@ -358,7 +332,6 @@ export const register: Register = (on, options) => {
       return { text: `Unknown /yard argument "${word}". Use /yard or /yard close.` }
     }
     await serially(() => load($))
-    // A batch a reload of this module cut short runs on.
     await serially(() => apply($, view => ({ view, op: null })))
     await update($, isOpenA, () => true)
     await $.ui.open({ id: PANE, title: 'Yard', focus: true, rows: 30 })
@@ -398,9 +371,8 @@ export const register: Register = (on, options) => {
     return {}
   })
 
-  // The wheel over the pane. The lines always fit the body, so the window
-  // never moves: a notch over the list moves the selection instead, in turn
-  // with the keys and clicks before it.
+  // The lines always fit the body, so the window never moves: a notch over the
+  // list moves the selection instead.
   on('ui.scroll', { requestId: PANE }, async ($, e) => {
     const { pointer, by } = e
     const delta = Math.trunc(by)
@@ -434,7 +406,6 @@ export const register: Register = (on, options) => {
     return <Client key="yard" module="./client.tsx" props={props} width={columns} height={rows} />
   })
 
-  // The status line's dim tail, after whatever the person's status command printed.
   on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
     const schedule = await read($, scheduleA)
     const tail = schedule ? tailOf(withStarted(schedule, await read($, runNowA))) : ''
@@ -446,7 +417,6 @@ export const register: Register = (on, options) => {
     return next({ ...e, props: { ...e.props, text: text ? `${text} · ${dim}` : dim } })
   })
 
-  // The band above the prompt, while there is maintenance or polish to start or one runs.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const schedule = await read($, scheduleA)
     const band = e.props.hasSurvey || !schedule ? null : bandOf(withStarted(schedule, await read($, runNowA)))

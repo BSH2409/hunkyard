@@ -14,19 +14,16 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// PrintHelpFn is wired from cmd/hunkyard for flag-set usage text.
 var PrintHelpFn func()
 
-// PrintVersionFn is wired from cmd/hunkyard for --version early exit.
 var PrintVersionFn func()
 
-// DaemonCLIConfig holds resolved daemon configuration from CLI flags, env, and config files.
 type DaemonCLIConfig struct {
 	Port                        int
 	Host                        string
-	PortExplicit                bool // --port flag or HUNKYARD_PORT
-	PortDefaulted               bool // nothing chose a port; 5000 is the default
-	HostExplicit                bool // --host flag or HUNKYARD_HOST
+	PortExplicit                bool
+	PortDefaulted               bool
+	HostExplicit                bool
 	PublicURL                   string
 	AllowUnauthenticatedNetwork bool
 	NoOpen                      bool
@@ -50,9 +47,9 @@ type DaemonCLIConfig struct {
 	LiveOrigin                  string
 	LiveCookie                  string
 	PreviewFile                 string
-	SkillsFile                  string // trusted CLI manifest only
-	SessionID                   string // user-facing reconnect ID from --session
-	SessionKeyOverride          string // internal: force session registry key in _serve
+	SkillsFile                  string
+	SessionID                   string
+	SessionKeyOverride          string
 }
 
 type daemonFlagSet struct {
@@ -218,9 +215,6 @@ func resolveVCSOverride(flagVal, cfgVal string) string {
 	return cfgVal
 }
 
-// ResolveDaemonCLIConfig parses flags, loads config files, and resolves the
-// final daemon configuration from all sources (CLI > env > config > defaults).
-// Returns nil when the command should exit early (e.g. --version).
 func ResolveDaemonCLIConfig(args []string) (*DaemonCLIConfig, error) { //nolint:gocyclo // Central CLI configuration resolver.
 	sf := parseDaemonFlags(args)
 
@@ -307,9 +301,6 @@ func ResolveDaemonCLIConfig(args []string) (*DaemonCLIConfig, error) { //nolint:
 	}, nil
 }
 
-// PreflightCheck runs pre-spawn checks for git mode and for file arguments
-// (no focus, no plan). Returns a user-facing message to print on stderr if the
-// daemon should not be spawned, or "" if everything looks fine.
 func PreflightCheck(sc *DaemonCLIConfig) string {
 	if sc == nil {
 		return ""
@@ -339,8 +330,6 @@ func PreflightCheck(sc *DaemonCLIConfig) string {
 		"  hunkyard <file...>    review specific file(s)\n"
 }
 
-// missingFileMessage explains why a review of sc.Files cannot start when one
-// of them is not on disk, or is "" when it can: Git may know it as deleted.
 func missingFileMessage(sc *DaemonCLIConfig) string {
 	missing := slices.ContainsFunc(sc.Files, func(path string) bool {
 		_, err := os.Stat(path)

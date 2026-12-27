@@ -191,8 +191,6 @@ func TestHookInvocationRecordsNoCommandEvent(t *testing.T) {
 	}
 }
 
-// TestExitRecordsCode runs clicmd.Exit in a child process, since it ends the
-// process, and reads the end event it left behind.
 func TestExitRecordsCode(t *testing.T) {
 	if os.Getenv("HUNKYARD_TEST_EXIT") == "1" {
 		clicmd.BeforeExit = endCommandTelemetry

@@ -9,7 +9,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// Run shows the doctor on a terminal until the user quits.
 func Run(setup Setup, in, out *os.File, mouse, color bool) error {
 	return termui.RunScreen(in, out, mouse, func(s *termui.Screen) error {
 		return s.Hold("the doctor", func() error {
@@ -19,19 +18,13 @@ func Run(setup Setup, in, out *os.File, mouse, color bool) error {
 	})
 }
 
-// session is what the loop keeps between frames: the model, and the one job
-// that may run beside it.
 type session struct {
 	setup    Setup
 	model    Model
-	finished chan func() // applies a job's outcome to the model
-	// isStale is set when something changed while the checks were running.
-	isStale bool
+	finished chan func()
+	isStale  bool
 }
 
-// Show draws the doctor on a screen someone holds until the user quits.
-// hasLeft reports that they left Hunkyard altogether, with ctrl+c or by
-// ending the process.
 func Show(on *termui.Screen, setup Setup, color bool) (hasLeft bool, err error) {
 	config.SilenceWarnings()
 	s := &session{setup: setup, model: Model{color: color}, finished: make(chan func(), 1)}
@@ -98,8 +91,6 @@ func (s *session) apply(effect Effect) {
 
 func (s *session) readSettings() { s.model = s.model.SettingsRead(s.setup.Settings()) }
 
-// checkAgain checks after a setting was written: now, or once the running
-// checks end. A running fix ends with a check of its own.
 func (s *session) checkAgain(saveErr error) {
 	switch {
 	case saveErr != nil:

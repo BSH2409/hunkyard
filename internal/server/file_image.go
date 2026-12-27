@@ -9,9 +9,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/session"
 )
 
-// handleFileImage handles GET /api/file/image?path=X&side=base|head: one
-// side of a changed image, for the review page's image diff. Like pin
-// screenshots, it is never served to another site.
+// Like pin screenshots, it is never served to another site.
 func (s *Server) handleFileImage(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)

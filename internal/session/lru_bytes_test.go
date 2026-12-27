@@ -26,7 +26,6 @@ func TestBytesLRU_EvictsLeastRecentlyUsed(t *testing.T) {
 	c.Put("a", []byte("1"))
 	c.Put("b", []byte("2"))
 	c.Put("c", []byte("3"))
-	// Touch a so b becomes the LRU.
 	if _, ok := c.Get("a"); !ok {
 		t.Fatal("Get(a) miss — fixture broken")
 	}
@@ -46,10 +45,8 @@ func TestBytesLRU_PutOverwritesPromotes(t *testing.T) {
 	c := newBytesLRU(2)
 	c.Put("a", []byte("1"))
 	c.Put("b", []byte("2"))
-	// Overwrite a — must promote it past b.
 	c.Put("a", []byte("11"))
 	c.Put("c", []byte("3"))
-	// b should be the evicted LRU.
 	if _, ok := c.Get("b"); ok {
 		t.Errorf("b should have been evicted on c insertion")
 	}

@@ -8,10 +8,8 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/BSH2409/hunkyard/internal/feedback"
 	"github.com/BSH2409/hunkyard/internal/preferences"
@@ -153,63 +151,13 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "cannot persist review snapshot", 500)
 		return
 	}
-	batch := feedback.Batch{Version: 1, ReviewID: s.ownerReviewID, SnapshotID: snapshot.ID, Round: snapshot.Round, Disposition: request.Disposition, Summary: request.Summary, SkillIDs: request.SkillIDs, Comments: []feedback.Comment{}, ReviewChecklist: checklistResults}
+	batch := feedback.Batch{Version: 1, ReviewID: s.ownerReviewID, SnapshotID: snapshot.ID, Round: snapshot.Round, Disposition: request.Disposition, Summary: request.Summary, SkillIDs: request.SkillIDs, ReviewChecklist: checklistResults}
 	sources := componentSourcesForReview(sess)
 	if sources != nil {
 		defer sources.root.Close()
 	}
-	appendComment := func(path string, c session.Comment) {
-		file, exists := files[path]
-		parent := feedback.Comment{ID: c.ID, Body: c.Body, Path: path, OldPath: file.OldPath, Scope: c.Scope, Side: c.Side, StartLine: c.StartLine, EndLine: c.EndLine, Quote: c.Quote, Anchor: c.Anchor, HeadSHA: c.HeadSHA, FocusKey: c.FocusKey, ContentID: c.ContentID, ViewID: c.ViewID, Outdated: path != "" && (!exists || (c.ContentID != "" && c.ContentID != file.ContentID)), Label: c.Label, Blocking: c.Blocking, ClaimUnchanged: c.ClaimUnchangedRound > 0 && !c.Resolved, Source: c.Source, SourceRef: c.SourceRef, Verdict: c.Verdict}
-		if c.DOMAnchor != nil {
-			parent.Path, parent.OldPath, parent.Outdated = "", "", false
-			parent.Pin = s.pinContext(c, sess.ReviewRound, sources)
-			parent.RelatedThreadIDs = c.RelatedThreadIDs
-			parent.RecordedSteps = c.RecordedSteps
-			parent.StepRecordings = c.StepRecordings
-			parent.Outdated = parent.Pin.Status == session.PinOutdated
-		}
-		if c.AuthorKind != "agent" {
-			batch.Comments = append(batch.Comments, parent)
-		}
-		for _, reply := range c.Replies {
-			// Unmarked legacy replies have no reliable human provenance.
-			if reply.AuthorKind != "human" {
-				continue
-			}
-			child := parent
-			if parent.Pin != nil && len(parent.Pin.Captures) > 0 {
-				pin := *parent.Pin
-				pin.Captures = nil
-				child.Pin = &pin
-			}
-			child.ID = "reply:" + c.ID + ":" + reply.ID
-			child.ParentID = c.ID
-			child.Body = reply.Body
-			child.RelatedThreadIDs = nil
-			child.RecordedSteps = nil
-			child.StepRecordings = nil
-			// The reply is the reviewer's own words, even under a tool or
-			// rule finding: keep its location, not the finding's provenance.
-			child.Source, child.SourceRef, child.Verdict = "", "", ""
-			batch.Comments = append(batch.Comments, child)
-		}
-	}
-	for _, c := range sess.GetReviewComments() {
-		appendComment("", c)
-	}
-	paths := []string{}
-	comments := sess.GetVisibleComments()
-	for path := range comments {
-		paths = append(paths, path)
-	}
-	sort.Strings(paths)
-	for _, path := range paths {
-		for _, c := range comments[path] {
-			appendComment(path, c)
-		}
-	}
-	appendReviewerEdits(&batch, sess, files)
+	batch.Comments = append(s.publishedComments(sess.GetReviewComments(), sess.GetVisibleComments(), files, sess.ReviewRound, sources),
+		reviewerEditComments(sess.ReviewerEdits(), files)...)
 	if request.Summary != "" {
 		batch.Comments = append(batch.Comments, feedback.Comment{ID: feedback.SummaryCommentID, Body: request.Summary, Scope: "review"})
 	}
@@ -399,7 +347,6 @@ func (s *Server) handleFeedbackRound(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if published {
-		// A new round after an approval keeps the review open.
 		s.disarmApprovalClose()
 		sess.SetAwaitingFirstReview(false)
 		comments := commentsForTelemetry(sess) // the round just reviewed; signalling clears it
@@ -518,55 +465,6 @@ func (s *Server) handleFeedbackLearn(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-const reviewerEditLineCap = 40
-
-// appendReviewerEdits adds the reviewer's own on-disk edits as "edit" comments
-// so the host classifies them like any other review feedback.
-func appendReviewerEdits(batch *feedback.Batch, sess *Session, files map[string]session.ReviewSnapshotFile) {
-	seen := map[string]bool{}
-	for _, edit := range sess.ReviewerEdits() {
-		id := fmt.Sprintf("edit:%s:%d", edit.Path, edit.StartLine)
-		if len(id) > 256 || seen[id] {
-			continue
-		}
-		seen[id] = true
-		file := files[edit.Path]
-		batch.Comments = append(batch.Comments, feedback.Comment{ID: id, Body: reviewerEditBody(edit.After), Path: edit.Path, OldPath: file.OldPath, Scope: "edit", StartLine: edit.StartLine, EndLine: edit.EndLine, Quote: cappedLines(edit.Before), ContentID: file.ContentID})
-	}
-}
-
-func reviewerEditBody(after []string) string {
-	if len(after) == 0 {
-		return "Reviewer deleted these lines."
-	}
-	return "Reviewer edited these lines:\n" + cappedLines(after)
-}
-
-// cappedLines joins lines without control characters, keeping the first
-// reviewerEditLineCap and counting the rest.
-func cappedLines(lines []string) string {
-	kept := lines
-	if len(kept) > reviewerEditLineCap {
-		kept = kept[:reviewerEditLineCap]
-	}
-	clean := make([]string, len(kept))
-	for i, line := range kept {
-		clean[i] = strings.Map(func(r rune) rune {
-			if r != '\t' && unicode.IsControl(r) {
-				return -1
-			}
-			return r
-		}, line)
-	}
-	text := strings.Join(clean, "\n")
-	if more := len(lines) - len(kept); more > 0 {
-		text += fmt.Sprintf("\n… %d more lines", more)
-	}
-	return text
-}
-
-// openBlockingComments counts unresolved blocking comments in every file, not
-// only those in the page's current scope.
 func openBlockingComments(sess *Session) int {
 	open := 0
 	for _, comments := range sess.GetVisibleComments() {

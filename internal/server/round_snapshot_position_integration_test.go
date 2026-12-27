@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// TestServeFileAtRound_IncludesPosition confirms the per-round file API
-// surfaces Position in its JSON response.
 func TestServeFileAtRound_IncludesPosition(t *testing.T) {
 	s, sess := newRoundsTestServer(t)
 	rs := sess.RoundSnapshots["test.md"][2]

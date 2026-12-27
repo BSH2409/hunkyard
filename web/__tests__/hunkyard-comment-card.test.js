@@ -1,14 +1,7 @@
 'use strict';
-// Contract tests for the shared hunkyard-comment-card module. These exercise the
-// option contract (callbacks, deps) without a real DOM by stubbing only what
-// the renderer touches.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
-// Minimal DOM shim — enough for buildCommentCard's createElement / classList /
-// dataset / appendChild / addEventListener calls. We don't assert on rendered
-// HTML here (that's covered by E2E + manual code-review checks); we only verify
-// the option contract (callbacks fire, deps are consulted, return shape).
 function makeEl() {
   const el = {
     children: [],
@@ -50,7 +43,6 @@ global.document = {
 
 const card = require('../hunkyard-comment-card.js');
 
-// Shared helper: recursively find elements matching a predicate.
 function findByClass(root, className) {
   const hits = [];
   (function walk(el) {
@@ -113,13 +105,8 @@ test('getCollapseOverride / setCollapseOverride callbacks are wired', () => {
       setCollapseOverride: (id, v) => { stored = [id, v]; },
     }
   );
-  // Resolved + collapseDefault + no override → collapsed.
   assert.equal(out.card.classList.contains('collapsed'), true);
-  // Click the collapse button to trigger setCollapseOverride.
   const collapseBtn = out.card.children[0].children[0];
-  // header.children[0] is collapseBtn (prepended onto headerLeft, then header
-  // appended headerLeft). Walk via children path.
-  // Easier: search recursively for an element with a 'click' listener.
   function findClick(el) {
     if (el.listeners && el.listeners.click) return el;
     for (const c of (el.children || [])) {
@@ -173,11 +160,6 @@ test('replies list rendered when comment.replies non-empty', () => {
 });
 
 test('suppressDrift omits the Drifted badge and drifted-context block', () => {
-  // Live mode never wants the drift UI: the daemon is no longer setting
-  // the drifted bit on live pins, but legacy review files might still
-  // carry `drifted: true`. The shared card must accept a flag to hide both
-  // the header badge and the disclosure block, so live mode renders a
-  // clean card while code-review keeps the existing drift affordance.
   const out = card.buildCommentCard(
     { id: 'd1', body: 'x', drifted: true, anchor: 'old line\nstill old',
       created_at: '2024-01-01T00:00:00Z' },
@@ -208,9 +190,6 @@ test('an outdated live pin shows an Outdated badge, a current one does not', () 
 });
 
 test('GitHub badge renders when comment.github_id is set', () => {
-  // Comments synced from a GitHub PR carry a non-zero github_id from the
-  // Go side. The shared card paints a small pill so reviewers can tell
-  // imported comments apart from native hunkyard comments.
   const out = card.buildCommentCard(
     { id: 'gh1', body: 'x', github_id: 12345,
       created_at: '2024-01-01T00:00:00Z' },

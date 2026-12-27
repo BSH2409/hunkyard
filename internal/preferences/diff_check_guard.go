@@ -22,17 +22,13 @@ const (
 	previewTimeout       = 30 * time.Second
 )
 
-// CheckProposal is a check of the user's own before it is saved: its
-// definition, the examples that prove it, and what it would have flagged.
 type CheckProposal struct {
 	DiffCheck
-	Match    []string      `json:"match"`     // "path:content" the check must flag
-	NotMatch []string      `json:"not_match"` // "path:content" it must allow
+	Match    []string      `json:"match"`
+	NotMatch []string      `json:"not_match"`
 	Preview  *CheckPreview `json:"preview,omitempty"`
 }
 
-// CheckPreview is what a check flags among the lines the latest commits
-// that touch its files added.
 type CheckPreview struct {
 	Commits  int           `json:"commits"`
 	Lines    int           `json:"lines"`
@@ -40,7 +36,6 @@ type CheckPreview struct {
 	Samples  []CheckSample `json:"samples"`
 }
 
-// CheckSample is one flagged line of a preview.
 type CheckSample struct {
 	Commit string `json:"commit"`
 	Path   string `json:"path"`
@@ -52,8 +47,6 @@ func (p CheckProposal) guard(ruleID string) guard {
 	return guard{Kind: "diff_check", RuleID: ruleID, Patterns: []string{p.Name}, Match: p.Match, NotMatch: p.NotMatch, Check: &p.DiffCheck}
 }
 
-// tested refuses a check that is invalid, has no example of each kind or
-// fails one.
 func (s *Store) tested(p CheckProposal) error {
 	if err := p.validate(); err != nil {
 		return err
@@ -67,7 +60,6 @@ func (s *Store) tested(p CheckProposal) error {
 	return nil
 }
 
-// AddCheck guards ruleID with a check of the user's own.
 func (s *Store) AddCheck(ruleID string, p CheckProposal) (guardID string, err error) {
 	if err := s.tested(p); err != nil {
 		return "", err
@@ -76,8 +68,6 @@ func (s *Store) AddCheck(ruleID string, p CheckProposal) (guardID string, err er
 	return added.ID, err
 }
 
-// withCheckScript stores the script at source, when there is one, for the
-// time use needs it; a script no guard names afterwards is dropped.
 func (s *Store) withCheckScript(p *CheckProposal, source string, use func() error) error {
 	if source == "" {
 		return use()
@@ -91,7 +81,6 @@ func (s *Store) withCheckScript(p *CheckProposal, source string, use func() erro
 	return use()
 }
 
-// previewGuard is previewCheck for the check of a saved guard.
 func (s *Store) previewGuard(id, dir string) (*CheckPreview, error) {
 	guards := s.loadGuards()
 	index := slices.IndexFunc(guards, func(g guard) bool { return g.ID == id })
@@ -105,7 +94,6 @@ func (s *Store) previewGuard(id, dir string) (*CheckPreview, error) {
 	return s.previewCheck(check, dir)
 }
 
-// previewCheck runs c over the history of the repository at dir.
 func (s *Store) previewCheck(c DiffCheck, dir string) (*CheckPreview, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), previewTimeout)
 	defer cancel()
@@ -138,8 +126,6 @@ func (s *Store) previewCheck(c DiffCheck, dir string) (*CheckPreview, error) {
 	return &history.preview, nil
 }
 
-// historyOf prints the latest commits that touch c's files as patches, each
-// after a line of \x01 and its hash.
 func historyOf(ctx context.Context, c DiffCheck, dir string) *exec.Cmd {
 	commits := previewCommits
 	if c.Script != "" {
@@ -156,8 +142,6 @@ func historyOf(ctx context.Context, c DiffCheck, dir string) *exec.Cmd {
 	return exec.CommandContext(ctx, "git", args...)
 }
 
-// historyCheck runs a check commit by commit; files are what the commit
-// being read adds.
 type historyCheck struct {
 	store   *Store
 	check   DiffCheck
@@ -195,7 +179,6 @@ func (h *historyCheck) finishCommit(ctx context.Context) {
 	h.files = nil
 }
 
-// readCommitted fills in the content files had at commit.
 func readCommitted(ctx context.Context, dir, commit string, files []ChangedFile) error {
 	var names bytes.Buffer
 	for _, file := range files {

@@ -1,11 +1,3 @@
-// live-mode.panel-render.js — comments-panel rendering, filter pill,
-// expand-all toggle, panel show/hide + unresolved badge, panel resize.
-//
-// All concerns scoped to the right-side comments panel live here. The
-// installer + render functions are exposed as factories that close over a
-// `deps` bundle supplied by live-mode.js (state, els, refresh helpers,
-// shared utils). This keeps the module side-effect free until the
-// controller wires it up.
 'use strict';
 (function (root, factory) {
   var api = factory();
@@ -17,15 +9,6 @@
   }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
 
-  // create — returns an object exposing render functions and an installer
-  // suitable for live-mode.js's installer registry.
-  //
-  // deps:
-  //   state          — window.hunkyard.live state object
-  //   els            — element cache (panelBody, commentsPanel)
-  //   utils          — window.hunkyard.liveUtils (groupCommentsByRoute)
-  //   shared         — window.hunkyard.shared (settings, indicators)
-  //   refreshPanel   — () => void
   function create(deps) {
     deps = deps || {};
     var state = deps.state;
@@ -47,11 +30,8 @@
     var checklistSignature;
     var checklistProgressEl;
     var checklistReviewedIds = new Set();
-    var checklistPages = new Map(); // item id → page URL, for items that open a page
+    var checklistPages = new Map();
 
-    // Build the deps bundle once per render — buildCommentCard wants a
-    // markdown-it instance + a few helpers. Code-review's app.js wires these
-    // to its own module-scoped state; live mode supplies its own bundle.
     var _liveCardDeps = null;
     function getCardDeps() {
       if (_liveCardDeps) return _liveCardDeps;
@@ -104,9 +84,7 @@
           if (!val) markRepliesRead(findThread(id));
         },
         iconChevron: '<svg viewBox="0 0 16 16" fill="currentColor" width="16" height="16"><path d="M12.78 5.22a.75.75 0 0 1 0 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L3.22 6.28a.75.75 0 0 1 1.06-1.06L8 8.94l3.72-3.72a.75.75 0 0 1 1.06 0Z"/></svg>',
-        // Icon SVGs — kept byte-equivalent to code-review's ICON_* constants
-        // in app.js so the live-mode action buttons inherit the exact same
-        // visual treatment via the shared .comment-actions / .resolve-btn CSS.
+        // Kept byte-equivalent to the ICON_* constants code-review uses.
         iconEdit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>',
         iconDelete: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>',
         iconResolve: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
@@ -116,20 +94,11 @@
       return _liveCardDeps;
     }
 
-    // Granular-update bookkeeping for renderCommentsPanel. Maps keyed by
-    // commentId / route point at the live DOM nodes so subsequent renders can
-    // diff (insert / move / replace / remove) instead of doing a full
-    // panelBody rebuild. The full-rebuild path was visibly flickering, losing
-    // scroll position, and — worst — stealing focus from any open composer
-    // when an unrelated pin's reply submitted in parallel (because the
-    // textarea's DOM node was thrown away on every comments-changed event).
-    //
-    // Mirrors the per-card upsert pattern used by code-review's panel render
-    // in app.js, adapted to live-mode's group-by-route layout.
-    var _cardEntries = new Map();   // id -> { wrapper, sig, route, isPin }
-    var _groupEntries = new Map();  // route -> { group, cards }
-    // Track the current empty/filtered-empty state node so we can swap it
-    // for the populated tree (and back) without leaking either kind.
+    // Subsequent renders diff instead of doing a full panelBody rebuild: that path
+    // flickered, lost scroll position, and stole focus from any open composer when an
+    // unrelated pin's reply arrived.
+    var _cardEntries = new Map();
+    var _groupEntries = new Map();
     var _emptyEl = null;
 
     function clearPanelBookkeeping() {
@@ -140,7 +109,6 @@
 
     function showEmptyState(msg) {
       if (!els.panelBody) return;
-      // Tear down any populated tree before mounting the empty placeholder.
       while (els.panelBody.firstChild) els.panelBody.removeChild(els.panelBody.firstChild);
       clearPanelBookkeeping();
       var empty = document.createElement('div');
@@ -151,10 +119,7 @@
       updateExpandAllButton();
     }
 
-    // Stable signature of every comment field that affects rendering. Two
-    // comments with the same signature produce byte-identical DOM, so we can
-    // safely reuse the existing wrapper instead of rebuilding it. Anything
-    // that changes the rendered card MUST be reflected here.
+    // Anything that changes the rendered card MUST be reflected here.
     function commentSignature(c, isPin, reviewRound) {
       var anchor = c.dom_anchor || null;
       var anchorKey = anchor
@@ -210,7 +175,6 @@
       if (rowMod && typeof rowMod.renderLivePinRow === 'function') {
         return rowMod.renderLivePinRow(c, cardDeps);
       }
-      // Row module not loaded — fall through to buildCommentCard directly.
       var ccMod = window.hunkyard && window.hunkyard.commentCard;
       if (ccMod && typeof ccMod.buildCommentCard === 'function') {
         var pathname = (c.dom_anchor && c.dom_anchor.pathname) || '/';
@@ -352,8 +316,6 @@
       var reviewRound = (state.session && state.session.review_round) || 0;
       var filter = state.liveFilter || 'all';
 
-      // Compute the desired layout: ordered list of routes, each with an
-      // ordered list of visible comments.
       var desiredRoutes = [];
       var desiredByRoute = new Map();
       var desiredIds = new Set();
@@ -396,20 +358,13 @@
         return;
       }
 
-      // If we were showing an empty placeholder, drop it before mounting
-      // anything — we're about to populate.
       if (_emptyEl && _emptyEl.parentNode === els.panelBody) {
         els.panelBody.removeChild(_emptyEl);
         _emptyEl = null;
       }
 
-      // Preserve scroll position across the diff. We do all DOM work in a
-      // single pass without intermediate measurements, and only assign
-      // scrollTop at the end if it drifted.
       var savedScroll = els.panelBody.scrollTop;
 
-      // 1. Drop cards whose comment is no longer present (or was filtered
-      // out). This also removes them from their group's `cards` container.
       var toDelete = [];
       _cardEntries.forEach(function (entry, id) {
         if (!desiredIds.has(id)) toDelete.push(id);
@@ -422,8 +377,6 @@
         _cardEntries.delete(toDelete[d]);
       }
 
-      // 2. Drop groups whose route is no longer desired. We handle this
-      // before placing groups so the next pass gets a clean ordering.
       var groupsToDelete = [];
       _groupEntries.forEach(function (gEntry, route) {
         if (!desiredByRoute.has(route)) groupsToDelete.push(route);
@@ -436,8 +389,6 @@
         _groupEntries.delete(groupsToDelete[gd]);
       }
 
-      // 3. Walk desired routes in order, ensuring each group exists at the
-      // correct position in panelBody, then upsert its cards.
       var nextGroupNode = els.panelBody.firstChild;
       for (var r = 0; r < desiredRoutes.length; r++) {
         var route = desiredRoutes[r];
@@ -445,18 +396,10 @@
         if (!gEntry) {
           gEntry = ensureGroup(route, nextGroupNode);
         } else if (gEntry.group !== nextGroupNode) {
-          // Re-order: move the existing group into position. insertBefore
-          // is a single mutation and preserves all listeners + state inside
-          // the group.
           els.panelBody.insertBefore(gEntry.group, nextGroupNode || null);
         }
         nextGroupNode = gEntry.group.nextSibling;
 
-        // Upsert cards within this group. We compute the desired wrapper
-        // for each row first (reusing existing nodes when their signature
-        // matches), then place them in order using insertBefore. After the
-        // loop, anything still in the container that we didn't position is
-        // an orphan and gets removed.
         var rows = desiredByRoute.get(route);
         var cardsContainer = gEntry.cards;
         var desiredWrappers = new Array(rows.length);
@@ -469,9 +412,7 @@
           var existing = _cardEntries.get(idStr);
           var wrapper;
           if (existing && existing.sig === sig && existing.route === route && existing.isPin === isPin) {
-            // Reuse the live DOM node — the most important branch for the
-            // focus/scroll preservation contract. Any focused element
-            // inside this wrapper stays focused, since we never detach the
+            // Any focused element inside this wrapper stays focused, since we never detach the
             // node from the document.
             wrapper = existing.wrapper;
           } else {
@@ -496,9 +437,6 @@
           desiredWrappers[i2] = wrapper;
         }
 
-        // Position each desired wrapper in order. insertBefore on a node
-        // already at the correct position is essentially a no-op (the
-        // browser short-circuits), so reused-in-place rows do not move.
         var anchorNode = cardsContainer.firstChild;
         for (var i3 = 0; i3 < desiredWrappers.length; i3++) {
           var w = desiredWrappers[i3];
@@ -509,8 +447,6 @@
           }
         }
         if (targetEditorFocus && targetEditorFocus.isConnected) targetEditorFocus.focus({ preventScroll: true });
-        // 4. Trim any leftover children in this group's cards container
-        // (cards that belonged to a different desired set or stale moves).
         while (anchorNode) {
           var stale = anchorNode;
           anchorNode = anchorNode.nextSibling;
@@ -518,8 +454,6 @@
         }
       }
 
-      // 5. Trim orphan nodes after the last desired group (e.g. an empty-
-      // state placeholder that snuck in via someone else mutating the DOM).
       while (nextGroupNode) {
         var staleG = nextGroupNode;
         nextGroupNode = nextGroupNode.nextSibling;
@@ -753,15 +687,11 @@
         if (all[i] && all[i].resolved) resolvedCount++;
         else if (all[i]) openCount++;
       }
-      // Panel-header badge mirrors code-review (total count).
       var badge = document.getElementById('commentsPanelCountBadge');
       if (badge) badge.textContent = String(totalCount);
-      // Navbar pill: shared with code-review so the tooltip + resolved-state
-      // class never drift between modes.
       if (shared && shared.updateCommentCountIndicator) {
         shared.updateCommentCountIndicator({ totalCount: totalCount, openCount: openCount });
       }
-      // Filter pill per-button counts.
       var pillBtns = document.querySelectorAll('#commentsFilterPill .toggle-btn');
       pillBtns.forEach(function (btn) {
         var f = btn.dataset.filter;
@@ -877,10 +807,7 @@
       }
     }
 
-    // Comments panel toggle + unresolved count badge. Reuses the navbar's
-    // #commentCount button and the #commentsPanelCountBadge inside the panel
-    // header. Persistence under hunkyard-settings.live_commentsPanelOpen so
-    // live mode keeps its own preference distinct from code review.
+    // Live mode keeps its own preference distinct from code review.
     function installCommentsPanelToggle() {
       var btn = document.getElementById('commentCount');
       var openSetting = (shared && shared.getSetting)
@@ -974,13 +901,9 @@
       });
     }
 
-    // Resizable side panel. Reuses #commentsPanelResizer. The viewport preset
-    // never limits it; only the pane's smallest usable width does. Persisted to hunkyard-settings.live_commentsPanelWidth (separate
-    // from code review's commentsPanelWidth so the two modes don't fight).
-    //
-    // Delegates to shared.installSidebarResize so live-mode picks up the
-    // body.sidebar-resizing cursor lock (no flicker when the pointer leaves
-    // the strip) and keyboard a11y for free, in lockstep with code-review.
+    // The viewport preset never limits it; only the pane's smallest usable width does.
+    // Persisted separately from code review's commentsPanelWidth so the two modes
+    // don't fight.
     function installCommentsPanelResize() {
       var handle = document.getElementById('commentsPanelResizer');
       var panel = els.commentsPanel;
@@ -996,13 +919,11 @@
     }
 
     return {
-      // Render functions
       renderCommentsPanel: renderCommentsPanel,
       readThread: readThread,
       applyCommentsPanelOpen: applyCommentsPanelOpen,
       updateUnresolvedBadge: updateUnresolvedBadge,
       getReviewChecklistPublication: getReviewChecklistPublication,
-      // Installers
       installFilterPillAndExpandAll: installFilterPillAndExpandAll,
       installCommentsPanelToggle: installCommentsPanelToggle,
       installCommentsPanelResize: installCommentsPanelResize,

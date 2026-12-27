@@ -5,9 +5,6 @@ import (
 	"testing"
 )
 
-// TestFileDiffUnified_IgnoreWhitespace verifies that a file whose only change
-// is leading-whitespace/indentation produces hunks with the flag off and
-// collapses to no hunks with the flag on (GitHub's ?w=1 / git diff -w parity).
 func TestFileDiffUnified_IgnoreWhitespace(t *testing.T) {
 	tests := []struct {
 		name             string

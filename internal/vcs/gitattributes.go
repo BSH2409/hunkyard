@@ -11,17 +11,12 @@ import (
 	"strings"
 )
 
-// GeneratedRule is one parsed line from .gitattributes that mentions
-// linguist-generated. negate=true means "-linguist-generated" (un-mark).
 type GeneratedRule struct {
 	negate bool
 	re     *regexp.Regexp
 }
 
-// ParseGeneratedRules reads <repoRoot>/.gitattributes and returns the rules
-// that mention linguist-generated. A missing file returns an empty slice with
-// no error. Only the top-level .gitattributes is consulted (no nested files,
-// by design).
+// Only the top-level .gitattributes is consulted (no nested files, by design).
 func ParseGeneratedRules(repoRoot string) ([]GeneratedRule, error) {
 	if repoRoot == "" {
 		return nil, nil
@@ -52,8 +47,6 @@ func ParseGeneratedRules(repoRoot string) ([]GeneratedRule, error) {
 	return rules, nil
 }
 
-// parseGeneratedRuleLine parses one .gitattributes line. Returns ok=false for
-// blank/comment lines or lines that do not mention linguist-generated.
 func parseGeneratedRuleLine(line string) (GeneratedRule, bool) {
 	line = strings.TrimSpace(line)
 	if line == "" || strings.HasPrefix(line, "#") {
@@ -86,14 +79,6 @@ func parseGeneratedRuleLine(line string) (GeneratedRule, bool) {
 	return GeneratedRule{negate: negate, re: re}, true
 }
 
-// compileGitattrPattern translates a gitignore-style pattern into a regex
-// anchored to the full repo-relative path. Supported syntax:
-//   - **        — any number of path segments (including zero)
-//   - *         — any run of non-slash chars
-//   - ?         — single non-slash char
-//   - dir/      — match anything under dir
-//   - exact/path — match this exact path
-//
 // Unsupported (silently treated literally): character classes [...].
 func compileGitattrPattern(pattern string) (*regexp.Regexp, error) {
 	trailingSlash := strings.HasSuffix(pattern, "/")
@@ -106,7 +91,6 @@ func compileGitattrPattern(pattern string) (*regexp.Regexp, error) {
 	var sb strings.Builder
 	sb.WriteString("^")
 	if !hasSlash {
-		// match in any directory
 		sb.WriteString("(?:.*/)?")
 	}
 	i := 0
@@ -114,10 +98,8 @@ func compileGitattrPattern(pattern string) (*regexp.Regexp, error) {
 		c := pat[i]
 		switch {
 		case c == '*' && i+1 < len(pat) && pat[i+1] == '*':
-			// ** — any number of path segments
 			sb.WriteString(".*")
 			i += 2
-			// consume an optional following slash so "**/" doesn't force one
 			if i < len(pat) && pat[i] == '/' {
 				i++
 			}
@@ -139,9 +121,7 @@ func compileGitattrPattern(pattern string) (*regexp.Regexp, error) {
 	return regexp.Compile(sb.String())
 }
 
-// IsGenerated returns true if path matches at least one linguist-generated
-// rule and is not subsequently un-marked by a negation. Last matching rule
-// wins (gitattributes semantics).
+// Last matching rule wins (gitattributes semantics).
 func IsGenerated(path string, rules []GeneratedRule) bool {
 	if len(rules) == 0 {
 		return false

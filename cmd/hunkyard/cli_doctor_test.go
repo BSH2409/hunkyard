@@ -26,8 +26,6 @@ fi
 cat > "$HOME/crontab"
 `
 
-// doctorHome is an empty home with claude, codex and crontab commands, and
-// the setup the doctor finds there. Its installs run in this process.
 func doctorHome(t *testing.T) (string, machineSetup) {
 	t.Helper()
 	home := statuslineHome(t, "exit 0\n")

@@ -204,3 +204,68 @@ func TestGuardAndAllowCLI(t *testing.T) {
 		t.Fatalf("guard remove: %v", removed)
 	}
 }
+
+func TestAgentCannotRemoveGuardsOrRetireRules(t *testing.T) {
+	s, _ := guardedStore(t, "no_unrequested_commit")
+	for _, tt := range []struct {
+		command     string
+		wantBlocked bool
+	}{
+		{"hunkyard preferences 'allow' rule_x --once", true},
+		{"hunkyard preferences guard remove g_123", true},
+		{"hunkyard preferences retire rule_x --json", true},
+		{"hunkyard preferences guard add --kind no_coauthor_trailer --rule rule_x --json", false},
+		{"hunkyard preferences merge --into rule_a --from rule_b", true},
+		{"hunkyard preferences resolve rule_x", true},
+		{"hunkyard preferences edit rule_x --directive 'Prefer tabs.'", true},
+		{"hunkyard preferences rescope rule_x --scope global", true},
+		{"hunkyard preferences unpin rule_x", true},
+		{"cd x && hunkyard preferences merge --into a --from b", true},
+		{"hunkyard preferences list --json", false},
+		{"hunkyard preferences accept rule_x", false},
+		{"hunkyard preferences pin rule_x", false},
+		{"hunkyard preferences restore rule_x", false},
+		{"hunkyard preferences separate rule_a rule_b", false},
+		{"hunkyard preferences ignore obs_x", false},
+		{"hunkyard preferences create --from obs_x --directive 'Prefer tabs.' --scope global --surface ruby", false},
+	} {
+		if blocked, _ := denied(preToolUse(t, s, "s1", t.TempDir(), tt.command)); blocked != tt.wantBlocked {
+			t.Errorf("%q blocked = %v, want %v", tt.command, blocked, tt.wantBlocked)
+		}
+	}
+}
+
+func TestGuardOnlyAppliesInItsRulesRepository(t *testing.T) {
+	s := testStore(t)
+	repo := guardRepo(t)
+	key, err := RepositoryKey(repo)
+	if err != nil || key == "" {
+		t.Skip("repository identity unavailable")
+	}
+	input := CaptureInput{Feedback: "only commit when I ask", Directive: "Do not commit unless asked in this repository.", Scope: "repository", RepoKey: "orion-a1b2c3d4e5f6", Surfaces: []string{"devops"}, Explicit: true, Source: "cli", SessionID: "seed", TurnID: "seed"}
+	result, err := s.Capture(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.addGuard("no_unrequested_commit", result.RuleID, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	stage(t, repo, "a.go")
+	if blocked, _ := denied(preToolUse(t, s, "s1", repo, `git commit -m x`)); blocked {
+		t.Fatal("another repository's rule blocked this commit")
+	}
+}
+
+func TestCheckQuotesArgvMessages(t *testing.T) {
+	s := testStore(t)
+	captureRule(t, s, "Commit subjects reference issues.", "devops")
+	current, _ := s.loadCurrent()
+	if _, err := s.addGuard("commit_message_format", textField(current.Rules.rules[0]["id"]), []string{`^Refs #\d+: `}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	Run([]string{"check", "--root", s.config.Root, "--cwd", t.TempDir(), "--", "git", "commit", "-m", "Refs #4: fix the guard"}, strings.NewReader(""), &out, &bytes.Buffer{})
+	if strings.Contains(out.String(), `"blocked":true`) {
+		t.Fatalf("well-formed message reported blocked: %s", out.String())
+	}
+}

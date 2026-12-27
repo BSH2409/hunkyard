@@ -192,7 +192,6 @@ func TestReorderFlagsFirst_RoundTripFlagParse(t *testing.T) {
 	}
 }
 
-// A command that already printed its error exits 1 without a second line.
 func TestCLIErrorHasNoStrayExitLine(t *testing.T) {
 	if os.Getenv("HUNKYARD_CLICMD_EXIT_TEST") == "1" {
 		fmt.Fprintln(os.Stderr, "Error: invalid --days value")

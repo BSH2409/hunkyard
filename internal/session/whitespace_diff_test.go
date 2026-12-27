@@ -7,10 +7,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// TestWhitespaceIgnoredHunks_ShortCircuits verifies that whitespaceIgnoredHunks
-// returns the cached hunks untouched for every case where a whitespace-ignored
-// recompute can't change the result (flag off, all-added/untracked/deleted
-// files, or no VCS), and only recomputes for a normal modified file.
 func TestWhitespaceIgnoredHunks_ShortCircuits(t *testing.T) {
 	sentinel := []vcs.DiffHunk{{Header: "@@ sentinel @@"}}
 
@@ -52,12 +48,6 @@ func TestWhitespaceIgnoredHunks_ShortCircuits(t *testing.T) {
 	})
 }
 
-// TestGetFileDiffSnapshot_RangeIgnoreWhitespaceUsesRangeSHAs is a regression
-// test: with ignoreWhitespace=true in range focus (--pr/--range),
-// the diff must be recomputed between the focus SHAs, not between the working
-// tree and baseRef. Before the fix, a clean working tree made every w=1
-// response come back with 0 hunks while the headers still showed the raw
-// counts, so PR files rendered as empty.
 func TestGetFileDiffSnapshot_RangeIgnoreWhitespaceUsesRangeSHAs(t *testing.T) {
 	dir := initTestRepo(t)
 	writeFile(t, filepath.Join(dir, "code.go"), "func main() {\nreturn 1\n}\n")
@@ -77,9 +67,6 @@ func TestGetFileDiffSnapshot_RangeIgnoreWhitespaceUsesRangeSHAs(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Working tree is clean at head, so a working-tree recompute would be
-	// empty for both files. The range diff must survive -w for the real
-	// change and collapse for the whitespace-only change.
 	raw, ok := s.GetFileDiffSnapshot("code.go", false)
 	if !ok {
 		t.Fatal("GetFileDiffSnapshot(code.go, false) failed")
@@ -111,9 +98,6 @@ func TestGetFileDiffSnapshot_RangeIgnoreWhitespaceUsesRangeSHAs(t *testing.T) {
 	}
 }
 
-// TestWhitespaceIgnoredHunks_RangeFallbacks verifies the guard rails of the
-// range-focus recompute: without a VCS, without SHAs, or when the between-SHA
-// diff itself fails, the cached hunks come back untouched.
 func TestWhitespaceIgnoredHunks_RangeFallbacks(t *testing.T) {
 	sentinel := []vcs.DiffHunk{{Header: "@@ sentinel @@"}}
 	dir := initTestRepo(t)
@@ -138,10 +122,6 @@ func TestWhitespaceIgnoredHunks_RangeFallbacks(t *testing.T) {
 	}
 }
 
-// TestGetFileDiffSnapshot_RangeFullStackUsesDefaultSHA verifies the
-// whitespace-ignored recompute honors the layer/full-stack scope: the change
-// is real below the default SHA but whitespace-only above it, so layer w=1
-// stays non-empty while full-stack w=1 collapses.
 func TestGetFileDiffSnapshot_RangeFullStackUsesDefaultSHA(t *testing.T) {
 	dir := initTestRepo(t)
 	writeFile(t, filepath.Join(dir, "code.go"), "func main() {\nreturn 1\n}\n")

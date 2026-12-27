@@ -9,8 +9,6 @@ import (
 	"time"
 )
 
-// A crash between moving review.json into the temp folder and renaming that
-// folder into place leaves the review only in the temp folder.
 func TestOpeningAReviewRecoversAnInterruptedMigration(t *testing.T) {
 	identity := filepath.Join(t.TempDir(), "abcdefabcdef")
 	tmp := identity + ".hunkyard-migrate.tmp"

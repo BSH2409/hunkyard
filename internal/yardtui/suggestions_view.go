@@ -10,8 +10,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// A suggestion row is "KIND  scope  subject": the kind column fits DUPLICATE
-// and STALE 999d, the scope column a repository name and its "+N".
 const (
 	kindWidth  = 10
 	scopeWidth = 12
@@ -21,8 +19,6 @@ var kindLabels = map[string]string{"conflict": "CONFLICT", "duplicate": "DUPLICA
 
 var kindAttrs = map[string]string{"conflict": termui.AttrRed, "duplicate": termui.AttrYellow, "observation": termui.AttrCyan, "stale_candidate": termui.AttrDim}
 
-// summaryGroups orders the breakdown of the suggestions; a counted noun takes
-// an "s" when there are several.
 var summaryGroups = []struct {
 	kind, noun string
 	counted    bool
@@ -33,8 +29,6 @@ var summaryGroups = []struct {
 	{"stale_candidate", "stale", false},
 }
 
-// suggestionSummary is "2 conflicts · 1 pending · 71 stale", without the
-// kinds there are none of.
 func (m Model) suggestionSummary() string {
 	parts := []string{}
 	for _, group := range summaryGroups {
@@ -72,8 +66,6 @@ func (m Model) suggestionRow(suggestion preferences.Suggestion) termui.Line {
 	}
 }
 
-// suggestionScopesAndSubject is the scopes an item touches, in member order, and
-// what it is about: the first rule's directive or the observation's excerpt.
 func (m Model) suggestionScopesAndSubject(suggestion preferences.Suggestion) ([]string, string) {
 	if suggestion.Kind == "observation" {
 		observation := m.observation(suggestion.ObservationID)
@@ -98,8 +90,6 @@ func (m Model) suggestionScopesAndSubject(suggestion preferences.Suggestion) ([]
 	return scopes, subject
 }
 
-// scopeCell fits the first scope and the count of the others in the scope
-// column, cutting the name rather than the count.
 func scopeCell(scopes []string) string {
 	if len(scopes) <= 1 {
 		return termui.Truncate(strings.Join(scopes, ""), scopeWidth)
@@ -108,7 +98,6 @@ func scopeCell(scopes []string) string {
 	return termui.Truncate(scopes[0], scopeWidth-termui.TextWidth(more)) + more
 }
 
-// observation is the pending observation id names, or the zero one.
 func (m Model) observation(id string) preferences.InventoryObservation {
 	index := slices.IndexFunc(m.inventory.Observations, func(o preferences.InventoryObservation) bool { return o.ID == id })
 	if index < 0 {
@@ -117,10 +106,6 @@ func (m Model) observation(id string) preferences.InventoryObservation {
 	return m.inventory.Observations[index]
 }
 
-// suggestionDetail is the reason, then one block per member rule: marker,
-// wrapped directive and a dim meta line. With exactly two members the words
-// one directive has and the other lacks are bold. A click on a conflict's
-// member selects it.
 func (m Model) suggestionDetail(suggestion preferences.Suggestion, width int) []termui.Line {
 	lines := termui.PlainLines(termui.Wrap(suggestion.Reason, width))
 	if len(lines) > 0 {
@@ -139,8 +124,6 @@ func (m Model) suggestionDetail(suggestion preferences.Suggestion, width int) []
 	return lines
 }
 
-// directivesOf is each member rule's directive on one line, in member
-// order; a rule the inventory lacks stands as its ID.
 func (m Model) directivesOf(suggestion preferences.Suggestion) []string {
 	directives := []string{}
 	for _, id := range suggestion.RuleIDs {
@@ -153,7 +136,6 @@ func (m Model) directivesOf(suggestion preferences.Suggestion) []string {
 	return directives
 }
 
-// memberBlocks is one block per member rule, a blank line between blocks.
 func (m Model) memberBlocks(suggestion preferences.Suggestion, width int) []termui.Line {
 	directives := m.directivesOf(suggestion)
 	lines := []termui.Line{}
@@ -180,8 +162,6 @@ func (m Model) memberBlocks(suggestion preferences.Suggestion, width int) []term
 	return lines
 }
 
-// memberBlock is the marker beside the wrapped directive, then the rule's
-// meta line under it.
 func (m Model) memberBlock(id, directive, marker string, bold map[string]bool, width int) []termui.Line {
 	lines := []termui.Line{}
 	for i, wrapped := range boldWords(directive, max(1, width-2), bold) {
@@ -197,7 +177,6 @@ func (m Model) memberBlock(id, directive, marker string, bold map[string]bool, w
 	return lines
 }
 
-// memberMeta is "scope · status · seen 3× in 2 sessions · 1 explicit".
 func memberMeta(rule preferences.InventoryRule) string {
 	parts := []string{scopeName(scopeOf(rule)), statusTag(rule)}
 	if rule.Observations > 0 {

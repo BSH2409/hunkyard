@@ -18,9 +18,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
-// TestTelemetryNeverRecordsContent drives the hook, comment, list, pack and
-// export paths with marker text and checks that none of it, nor a repository
-// name, branch or path, reaches the telemetry folder or its export.
 func TestTelemetryNeverRecordsContent(t *testing.T) {
 	if !preferences.SupportedPlatform {
 		t.Skip("preferences are unsupported on this platform")
@@ -159,8 +156,6 @@ func TestTelemetryNeverRecordsContent(t *testing.T) {
 	telemetry.ResetForTest()
 }
 
-// preferencesExit runs one preferences command in process and fails the test
-// when it exits non-zero.
 func preferencesExit(t *testing.T, args []string, stdin string) {
 	t.Helper()
 	var out, errOut bytes.Buffer

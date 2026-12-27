@@ -11,10 +11,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// packInventory is fixtureInventory with r-imported in the Backend pack, a
-// muted Backend rule r-muted (shown by the retired filter), every rule's
-// layer, and two installed packs: Backend, on, and tidy, off and limited to
-// one directory.
 func packInventory() preferences.Inventory {
 	inventory := fixtureInventory()
 	for i, rule := range inventory.Rules {

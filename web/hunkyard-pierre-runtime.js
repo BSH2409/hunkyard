@@ -1,7 +1,6 @@
 (function() {
   'use strict';
 
-  // Async boundaries for review data and the optional highlight worker pool.
   function createLoader(options) {
     let generation = 0;
     const pending = new Map();

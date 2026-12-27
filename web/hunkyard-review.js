@@ -34,8 +34,6 @@
   function sameChecklistProgress(left, right) {
     return JSON.stringify(left) === JSON.stringify(right);
   }
-  // Lists what is left to review. Opening an item leaves the dialog for its
-  // page; the summary and the decision stay for the next time it opens.
   function showOpenChecklist(progress, leave) {
     if (!checklistSection || !checklistItems) return;
     while (checklistItems.firstChild) checklistItems.removeChild(checklistItems.firstChild);

@@ -1,8 +1,6 @@
 import { test, expect, type Locator, type APIRequestContext } from '@playwright/test';
 import { addComment, clearAllComments, loadPage, goSection, switchToDocumentView, reviewScroller, setDiffStyle } from './helpers';
 
-// Every block that overlaps one of `ranges` carries has-comment, and no other
-// block does. Re-read until the document settles (comments render async).
 async function expectDocumentHighlightRanges(section: Locator, ranges: Array<[number, number]>) {
   await expect(async () => {
     const states = await section.locator('.line-block[data-start-line][data-end-line]').evaluateAll(elements =>
@@ -24,9 +22,6 @@ async function expectDocumentHighlightRanges(section: Locator, ranges: Array<[nu
   }).toPass();
 }
 
-// ============================================================
-// Document View — Comment Range Highlighting
-// ============================================================
 test.describe('Comment Range Highlighting — Document View', () => {
   test.beforeEach(async ({ request }) => {
     await clearAllComments(request);
@@ -42,12 +37,8 @@ test.describe('Comment Range Highlighting — Document View', () => {
     await loadPage(page);
     const section = await switchToDocumentView(page);
     await expect(section.locator('.comment-card')).toHaveCount(2);
-    // A 3-7 comment highlights all blocks in its range, a single-line comment
-    // only its block — nothing else.
     await expectDocumentHighlightRanges(section, [[3, 7], [1, 1]]);
 
-    // Deleting the ranged comment removes its highlight from all blocks; the
-    // survivor keeps its own.
     const rangedCard = section.locator('.comment-card', { hasText: 'Range test' });
     await rangedCard.hover();
     await rangedCard.locator('.comment-actions .delete-btn').click();
@@ -57,16 +48,8 @@ test.describe('Comment Range Highlighting — Document View', () => {
   });
 });
 
-// ============================================================
-// Diff view — commented lines carry the comment-range tint
-// (--hunkyard-comment-range-bg from the selected palette) instead of the
-// addition/deletion colour, on the commented side only.
-// ============================================================
-
 type RowState = { index: number; line: number; type: string; tinted: boolean };
 
-// Rendered rows of one Pierre column in visual order, with whether each
-// line's content cell shows the comment-range tint.
 async function rowStates(item: Locator, column: 'unified' | 'additions' | 'deletions'): Promise<RowState[]> {
   const rows = item.locator(`code[data-${column}] [data-content] > [data-line]`);
   await expect(rows.first()).toBeVisible();
@@ -113,8 +96,6 @@ async function serverHunks(request: APIRequestContext): Promise<Hunk[]> {
   return hunks;
 }
 
-// A deletion whose change block sits between two context lines. Returns the
-// bracketing new-side context lines and the deletion's old line number.
 function bracketedChange(hunks: Hunk[], which: 'first' | 'last') {
   const found: { startLine: number; endLine: number; delOld: number }[] = [];
   for (const hunk of hunks) {
@@ -138,9 +119,6 @@ test.describe('Comment Range Highlighting — Unified Diff', () => {
   });
 
   test('multi-line comment highlights all lines including deletions', async ({ page, request }) => {
-    // A whole change block (deletions + additions) bracketed by context:
-    // start on the context line before the first deletion, end on the next
-    // context line after it.
     const { startLine, endLine } = bracketedChange(await serverHunks(request), 'first');
 
     const res = await request.post('/api/file/comments?path=server.go', {

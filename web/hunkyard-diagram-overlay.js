@@ -1,15 +1,9 @@
-// hunkyard-diagram-overlay.js — fullscreen pan/zoom view for rendered SVG output
-// (GitHub-style). Used by hunkyard-renderers.js for renderers registered with
-// zoomable: true whose output contains an <svg>.
 // Dependencies: the #diagramOverlay shell in index.html. No window.hunkyard deps.
 (function () {
   'use strict';
 
-  // Expand button on each rendered diagram opens #diagramOverlay with a
-  // detached SVG clone. Pan via drag, zoom via wheel / pinch / buttons.
-  // Pure CSS transform — no new dependencies. The clone is detached, so
-  // inline re-renders never disturb the overlay; a theme change closes it
-  // because the clone keeps the old theme's colors.
+  // The clone is detached, so inline re-renders never disturb the overlay; a theme
+  // change closes it because the clone keeps the old theme's colors.
   var state = {
     open: false,
     trigger: null,
@@ -47,7 +41,6 @@
     if (label && label.textContent !== text) label.textContent = text;
   }
 
-  // gradual: a wheel or pinch tick, which defers the label update.
   function applyTransform(gradual) {
     var nodes = overlayNodes();
     if (!nodes.canvas) return;
@@ -81,7 +74,6 @@
     zoomAt(factor, rect.left + rect.width / 2, rect.top + rect.height / 2);
   }
 
-  // Fit the cloned SVG into the viewport (capped so tiny diagrams don't blow up).
   function fit() {
     var nodes = overlayNodes();
     if (!nodes.viewport || !nodes.canvas) return;
@@ -121,11 +113,10 @@
     if (!nodes.overlay || !sourceSvg || !nodes.canvas) return;
     nodes.canvas.innerHTML = '';
     var clone = sourceSvg.cloneNode(true);
-    // Mermaid emits width="100%" + a max-width cap. Inside the overlay the
-    // canvas sizes to content (width: max-content), which makes a percentage
-    // width resolve circularly and the diagram collapse. Pin the clone to its
-    // natural size so fit/center math holds. Prefer the viewBox; fall back to
-    // the live source rect (the clone itself may already be collapsed).
+    // Mermaid emits width="100%" + a max-width cap. Inside the overlay the canvas
+    // sizes to content, which makes a percentage width resolve circularly and the
+    // diagram collapse. Pin the clone to its natural size. Prefer the viewBox; the
+    // clone itself may already be collapsed.
     var natW = 0;
     var natH = 0;
     var vb = clone.getAttribute('viewBox');
@@ -192,8 +183,6 @@
     }
   }
 
-  // One-pointer drag pans; two-pointer pinch zooms. Installed once — the
-  // overlay shell lives in index.html and survives document re-renders.
   function installOverlay() {
     if (state.installed) return;
     var nodes = overlayNodes();
@@ -222,11 +211,10 @@
       if (e.target === nodes.overlay) closeOverlay();
     });
     nodes.overlay.addEventListener('keydown', trapTab);
-    // The overlay is modal: while it is open its keys run first (document,
-    // capture phase) and stop there, so the review keymap behind it never
-    // sees them. Listening on document keeps the keys working after a drag
-    // or click on the viewport leaves focus on body. Esc closes it; arrow
-    // keys pan, +/- zoom, 0 fits.
+    // While the overlay is open its keys run first (document, capture phase) and stop
+    // there, so the review keymap behind it never sees them. Listening on document
+    // keeps the keys working after a drag or click on the viewport leaves focus on
+    // body.
     document.addEventListener('keydown', function (e) {
       if (!state.open) return;
       if (e.key === 'Escape') {
@@ -288,8 +276,6 @@
         if (pinchStart > 0 && dist > 0) {
           var midX = (pts[0].x + pts[1].x) / 2;
           var midY = (pts[0].y + pts[1].y) / 2;
-          // Zoom relative to the scale captured when the second pointer
-          // landed, anchored at the gesture midpoint.
           var rel = (pinchScale * dist / pinchStart) / state.scale;
           zoomAt(rel, midX, midY, true);
         }

@@ -22,10 +22,8 @@ var maintenanceInstructions string
 
 const maintenanceTimeout = 15 * time.Minute
 
-// maintenanceRunner runs the configured model CLI with the prompt on stdin.
 type maintenanceRunner func(ctx context.Context, argv, env []string, dir string, stdin []byte) ([]byte, error)
 
-// maintenanceRun is the outcome of the last automatic maintenance attempt.
 type maintenanceRun struct {
 	At         string `json:"at"`
 	Host       string `json:"host"`
@@ -44,10 +42,10 @@ func maintenanceArgv(p config.PreferencesMaintenance) []string {
 	return []string{"claude", "-p", "--model", p.Model, "--effort", p.Effort, "--output-format", "text"}
 }
 
-// maintenanceChildEnv strips the launching host session's identity, so a
-// nested claude or codex run starts as a fresh, independent session, while
-// keeping the configuration directories it needs to authenticate.
-func maintenanceChildEnv(environ []string) []string {
+// The launching host session's identity is stripped, so a nested claude or
+// codex run starts as a fresh, independent session, while keeping the
+// configuration directories it needs to authenticate.
+func isolatedModelEnv(environ []string) []string {
 	env := []string{}
 	for _, entry := range environ {
 		name, _, _ := strings.Cut(entry, "=")
@@ -73,8 +71,6 @@ func execMaintenanceRunner(ctx context.Context, argv, env []string, dir string, 
 	return out, nil
 }
 
-// extractProposalJSON takes the single JSON object a model returned, even
-// when it is wrapped in Markdown fences or prose.
 func extractProposalJSON(output []byte) ([]byte, error) {
 	start, end := bytes.IndexByte(output, '{'), bytes.LastIndexByte(output, '}')
 	if start < 0 || end < start {
@@ -129,10 +125,6 @@ func (s *Store) recordMaintenanceRun(p config.PreferencesMaintenance, start time
 	s.recordMaintenance(JobMaintenance, start, outcome, errorClass, counts)
 }
 
-// runAutomaticMaintenance consolidates pending observations with the
-// configured model CLI. The engine still validates every proposal; a
-// rejected proposal is retried once with the validation error.
-//
 //nolint:gocyclo // Each failure class maps to one recorded outcome in a single locked run.
 func (s *Store) runAutomaticMaintenance(ctx context.Context, p config.PreferencesMaintenance, force bool, run maintenanceRunner) (map[string]any, error) {
 	start := time.Now()
@@ -179,7 +171,7 @@ func (s *Store) runAutomaticMaintenance(ctx context.Context, p config.Preference
 				return err
 			}
 			runCtx, cancel := context.WithTimeout(ctx, maintenanceTimeout)
-			output, err := run(runCtx, maintenanceArgv(p), maintenanceChildEnv(os.Environ()), s.config.Root, prompt)
+			output, err := run(runCtx, maintenanceArgv(p), isolatedModelEnv(os.Environ()), s.config.Root, prompt)
 			timedOut := errors.Is(runCtx.Err(), context.DeadlineExceeded)
 			cancel()
 			switch {
@@ -233,7 +225,6 @@ func (s *Store) runAutomaticMaintenance(ctx context.Context, p config.Preference
 	return result, err
 }
 
-// startDetached launches a background process that outlives the hook.
 var startDetached = func(argv []string, logPath string) error {
 	log, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 	if err != nil {
@@ -242,7 +233,7 @@ var startDetached = func(argv []string, logPath string) error {
 	defer log.Close()
 	command := exec.Command(argv[0], argv[1:]...)
 	command.Stdout, command.Stderr = log, log
-	command.Env = maintenanceChildEnv(os.Environ())
+	command.Env = isolatedModelEnv(os.Environ())
 	command.Dir = filepath.Dir(logPath)
 	detachProcess(command)
 	if err := command.Start(); err != nil {
@@ -251,9 +242,6 @@ var startDetached = func(argv []string, logPath string) error {
 	return command.Process.Release()
 }
 
-// startMaintenanceIfDue starts automatic maintenance in the background when
-// a model host is configured and unprocessed observations are waiting and
-// today's maintenance has not succeeded, or auto polish is due.
 func (s *Store) startMaintenanceIfDue(current *generation, maintenance config.PreferencesMaintenance) {
 	if maintenance.Host == "" {
 		return

@@ -1,9 +1,6 @@
-/* Palette overrides for code-review UI and rendered Markdown. The runtime
-   supplies foundation values on html[data-hunkyard-palette]. */
+/* The runtime supplies foundation values on html[data-hunkyard-palette]. */
 :root[data-hunkyard-palette] {
-  /* Public renderer colour override: comment/selection cues share the UI accent. */
   --diffs-modified-color-override: var(--hunkyard-palette-accent);
-  /* Global chrome surfaces and foregrounds */
   --hunkyard-bg-page: var(--hunkyard-palette-bg);
   --hunkyard-bg-card: var(--hunkyard-palette-surface);
   --hunkyard-bg-elevated: var(--hunkyard-palette-elevated);
@@ -20,7 +17,6 @@
   --hunkyard-fg-on-cta: var(--hunkyard-palette-on-accent);
   --hunkyard-brand-cta-hover: color-mix(in srgb, var(--hunkyard-palette-accent) 88%, var(--hunkyard-palette-fg));
 
-  /* Header pills and segmented controls */
   --hunkyard-pill-bg: var(--hunkyard-palette-surface);
   --hunkyard-pill-bg-hover: color-mix(in srgb, var(--hunkyard-palette-surface) 94%, var(--hunkyard-palette-fg));
   --hunkyard-pill-fg: var(--hunkyard-palette-fg);
@@ -31,7 +27,6 @@
   --hunkyard-seg-active-fg: var(--hunkyard-palette-accent);
   --hunkyard-rail-arrow: color-mix(in srgb, var(--hunkyard-palette-muted) 72%, var(--hunkyard-palette-bg));
 
-  /* Editor and Markdown surfaces */
   --hunkyard-editor-bg: var(--hunkyard-palette-bg);
   --hunkyard-editor-bg-card: var(--hunkyard-palette-surface);
   --hunkyard-editor-bg-elevated: var(--hunkyard-palette-elevated);
@@ -44,15 +39,14 @@
   --hunkyard-editor-scrollbar-bg: var(--hunkyard-palette-bg);
   --hunkyard-editor-scrollbar-thumb: color-mix(in srgb, var(--hunkyard-palette-border) 72%, var(--hunkyard-palette-muted));
 
-  /* Semantic colors and borders */
   --hunkyard-green: var(--hunkyard-palette-green);
   --hunkyard-red: var(--hunkyard-palette-red);
   --hunkyard-orange: var(--hunkyard-palette-orange);
   --hunkyard-yellow: var(--hunkyard-palette-yellow);
   --hunkyard-purple: var(--hunkyard-palette-purple);
   --hunkyard-live-badge-bg: color-mix(in srgb, var(--hunkyard-palette-green) 10%, transparent);
-  /* Live / preview mode chrome. Pin markers and focus/flash cues keep their
-     fixed colours: they sit on top of an arbitrary web app. */
+  /* Pin markers and focus/flash cues keep their fixed colours: they sit on
+     top of an arbitrary web app. */
   --hunkyard-live-iframe-frame: var(--hunkyard-palette-border);
   --hunkyard-live-iframe-bg: var(--hunkyard-palette-bg);
   --hunkyard-live-composer-border: var(--hunkyard-palette-border);
@@ -65,7 +59,6 @@
   --hunkyard-live-tooltip-border: var(--hunkyard-palette-border);
   --hunkyard-live-menu-highlight-bg: color-mix(in srgb, var(--hunkyard-palette-accent) 18%, transparent);
   --hunkyard-live-menu-highlight-fg: var(--hunkyard-palette-fg);
-  /* Author tags: the theme's terminal colours, kept distinct (see hunkyard-theme-palette.mjs). */
   --author-0-fg: var(--hunkyard-palette-author-0);
   --author-0-bg: color-mix(in srgb, var(--hunkyard-palette-author-0) 10%, transparent);
   --author-0-border: color-mix(in srgb, var(--hunkyard-palette-author-0) 35%, transparent);
@@ -90,7 +83,6 @@
   --hunkyard-border-comment: color-mix(in srgb, var(--hunkyard-palette-accent) 35%, var(--hunkyard-palette-bg));
   --hunkyard-shadow: 0 2px 8px var(--hunkyard-palette-shadow);
 
-  /* Diff and Markdown-specific emphasis */
   --hunkyard-diff-add-bg: color-mix(in srgb, var(--hunkyard-palette-green) 9%, transparent);
   --hunkyard-diff-add-line-bg: color-mix(in srgb, var(--hunkyard-palette-green) 20%, transparent);
   --hunkyard-diff-del-bg: color-mix(in srgb, var(--hunkyard-palette-red) 8%, transparent);
@@ -102,7 +94,6 @@
   --hunkyard-blockquote-border: var(--hunkyard-palette-accent);
   --hunkyard-blockquote-bg: color-mix(in srgb, var(--hunkyard-palette-accent) 8%, transparent);
 
-  /* Badges, comment states, and other review feedback */
   --hunkyard-badge-resolved-bg: color-mix(in srgb, var(--hunkyard-palette-green) 10%, transparent);
   --hunkyard-badge-modified-bg: color-mix(in srgb, var(--hunkyard-palette-yellow) 10%, transparent);
   --hunkyard-badge-deleted-bg: color-mix(in srgb, var(--hunkyard-palette-red) 10%, transparent);

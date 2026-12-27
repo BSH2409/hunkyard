@@ -146,13 +146,9 @@ func TestSession_DeleteComment_NotFound(t *testing.T) {
 	}
 }
 
-// TestSession_DeleteComment_WithGitHubID_QueuesPendingDelete verifies that
-// deleting a pushed comment splices it out AND records its GitHub ID so the
-// next `hunkyard push` can issue DELETE upstream.
 func TestSession_DeleteComment_WithGitHubID_QueuesPendingDelete(t *testing.T) {
 	s := newTestSession(t)
 	c, _ := s.AddComment("plan.md", 1, 1, "", "pushed", "", "")
-	// Stamp a GitHubID directly to simulate a previously-pushed comment.
 	s.mu.Lock()
 	for _, f := range s.Files {
 		for i := range f.Comments {
@@ -176,8 +172,6 @@ func TestSession_DeleteComment_WithGitHubID_QueuesPendingDelete(t *testing.T) {
 	}
 }
 
-// TestSession_DeleteComment_WithoutGitHubID_NoPending verifies that deleting
-// a comment that was never pushed does not pollute the pending-deletes list.
 func TestSession_DeleteComment_WithoutGitHubID_NoPending(t *testing.T) {
 	s := newTestSession(t)
 	c, _ := s.AddComment("plan.md", 1, 1, "", "local-only", "", "")
@@ -191,9 +185,6 @@ func TestSession_DeleteComment_WithoutGitHubID_NoPending(t *testing.T) {
 	}
 }
 
-// TestSession_DeleteComment_PendingDeleteIsIdempotent ensures duplicate
-// DELETE intents are not appended (a no-op double-delete from a flaky client
-// must not balloon the list).
 func TestSession_DeleteComment_PendingDeleteIsIdempotent(t *testing.T) {
 	s := newTestSession(t)
 	s.mu.Lock()
@@ -208,9 +199,6 @@ func TestSession_DeleteComment_PendingDeleteIsIdempotent(t *testing.T) {
 	}
 }
 
-// TestSession_DeleteReply_WithGitHubID_QueuesPendingDelete asserts that
-// deleting a pushed reply queues its GitHub ID (replies share the same
-// /pulls/comments/{id} endpoint as root comments).
 func TestSession_DeleteReply_WithGitHubID_QueuesPendingDelete(t *testing.T) {
 	s := newTestSession(t)
 	c, _ := s.AddComment("plan.md", 1, 1, "", "parent", "", "")
@@ -239,19 +227,11 @@ func TestSession_DeleteReply_WithGitHubID_QueuesPendingDelete(t *testing.T) {
 	}
 }
 
-// TestSession_PendingGHDeletes_NotResurrectedAfterPushDrain regresses the
-// daemon-vs-push race: a separate `hunkyard push` process drains
-// queued GitHub-delete IDs by writing review.json with an empty
-// PendingGitHubDeletes. A subsequent in-memory write from the daemon must NOT
-// resurrect those IDs.
 func TestSession_PendingGHDeletes_NotResurrectedAfterPushDrain(t *testing.T) {
 	s := newTestSession(t)
 
-	// Pre-existing comment so the file (and review.json) stays non-empty
-	// after we delete the pushed one.
 	s.AddComment("plan.md", 3, 3, "", "keep me", "", "")
 
-	// 1. Queue a delete in-memory (simulates user deleting a pushed comment).
 	c, _ := s.AddComment("plan.md", 1, 1, "", "pushed", "", "")
 	s.mu.Lock()
 	for _, f := range s.Files {
@@ -266,8 +246,6 @@ func TestSession_PendingGHDeletes_NotResurrectedAfterPushDrain(t *testing.T) {
 		t.Fatal("DeleteComment failed")
 	}
 
-	// 2. First daemon write — flushes the queued delete to disk and updates
-	//    lastLoadedPendingGHDeletes accordingly.
 	quiesceSession(t, s)
 	s.WriteFiles()
 
@@ -284,8 +262,6 @@ func TestSession_PendingGHDeletes_NotResurrectedAfterPushDrain(t *testing.T) {
 		t.Fatalf("setup: PendingRemoteDeletes = %v, want GitHub comment 12345", cj.PendingRemoteDeletes)
 	}
 
-	// 3. Simulate `hunkyard push` draining the queue: rewrite review.json with
-	//    PendingGitHubDeletes cleared. Other state is preserved.
 	ReplaceGitHubRemoteDeletes(&cj, nil)
 	out, err := json.MarshalIndent(cj, "", "  ")
 	if err != nil {
@@ -295,9 +271,6 @@ func TestSession_PendingGHDeletes_NotResurrectedAfterPushDrain(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 4. Daemon writes again (e.g. user edits another comment). Without the
-	//    reconcile, snap.pendingGHDeletes still has 12345 and would be
-	//    blindly written back, resurrecting the drained ID.
 	s.AddComment("plan.md", 2, 2, "", "another edit", "", "")
 	quiesceSession(t, s)
 	s.WriteFiles()
@@ -314,7 +287,6 @@ func TestSession_PendingGHDeletes_NotResurrectedAfterPushDrain(t *testing.T) {
 		t.Errorf("PendingRemoteDeletes resurrected: %v; push had drained the queue", after.PendingRemoteDeletes)
 	}
 
-	// In-memory state must also be cleaned up so subsequent writes are stable.
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if len(s.pendingRemoteDeletes) != 0 {
@@ -322,16 +294,9 @@ func TestSession_PendingGHDeletes_NotResurrectedAfterPushDrain(t *testing.T) {
 	}
 }
 
-// TestSession_PendingGHDeletes_FreshlyAddedSurvivesConcurrentDrain ensures the
-// reconcile keeps locally-queued deletes that have NOT yet been written to
-// disk, even if a concurrent push wrote an empty queue. Only previously-seen
-// IDs (in lastLoaded) may be dropped.
 func TestSession_PendingGHDeletes_FreshlyAddedSurvivesConcurrentDrain(t *testing.T) {
 	s := newTestSession(t)
 
-	// Push (simulated) wrote review.json with empty PendingGitHubDeletes and
-	// no comments. lastLoaded is empty. Now the user deletes a pushed comment
-	// in-memory before any daemon write.
 	c, _ := s.AddComment("plan.md", 1, 1, "", "pushed", "", "")
 	s.mu.Lock()
 	for _, f := range s.Files {
@@ -346,7 +311,6 @@ func TestSession_PendingGHDeletes_FreshlyAddedSurvivesConcurrentDrain(t *testing
 		t.Fatal("DeleteComment failed")
 	}
 
-	// Add a benign comment to keep the file non-empty.
 	s.AddComment("plan.md", 2, 2, "", "keep", "", "")
 
 	quiesceSession(t, s)
@@ -405,7 +369,6 @@ func TestSession_NewCommentCount(t *testing.T) {
 	s.AddComment("plan.md", 1, 1, "", "new one", "", "")
 	s.AddComment("plan.md", 2, 2, "", "new two", "", "")
 
-	// Simulate carried-forward comments (as happens after round complete)
 	s.mu.Lock()
 	f := s.fileByPathLocked("main.go")
 	f.Comments = append(f.Comments, Comment{
@@ -509,10 +472,9 @@ func TestSession_LoadHunkyardJSON(t *testing.T) {
 	quiesceSession(t, s)
 	s.WriteFiles()
 
-	// Create a new session pointing to same dir
 	s2 := newTestSession(t)
 	s2.RepoRoot = s.RepoRoot
-	s2.Files[0].FileHash = s.Files[0].FileHash // match hash
+	s2.Files[0].FileHash = s.Files[0].FileHash
 	s2.loadHunkyardJSON()
 
 	comments := s2.GetComments("plan.md")
@@ -527,7 +489,6 @@ func TestSession_LoadHunkyardJSON(t *testing.T) {
 func TestSession_LoadHunkyardJSON_NoHash(t *testing.T) {
 	s := newTestSession(t)
 
-	// Write a .hunkyard.json without file_hash fields (simulating agent-generated review)
 	cj := `{
 		"branch": "test",
 		"base_ref": "",
@@ -567,7 +528,6 @@ func TestSession_LoadHunkyardJSON_NoHash(t *testing.T) {
 func TestSession_WriteFiles_PreservesNonSessionFiles(t *testing.T) {
 	s := newTestSession(t)
 
-	// Simulate `hunkyard comment` having written a comment on a file not in the session
 	cj := `{
 		"branch": "test",
 		"base_ref": "",
@@ -583,11 +543,9 @@ func TestSession_WriteFiles_PreservesNonSessionFiles(t *testing.T) {
 		t.Fatalf("write .hunkyard.json: %v", err)
 	}
 
-	// Add a comment on a session file (plan.md) and trigger a write
 	s.AddComment("plan.md", 1, 1, "", "session comment", "", "")
 	s.WriteFiles()
 
-	// Reload and verify both files are present
 	data, err := os.ReadFile(ReviewPathsFor(s.hunkyardJSONPath()).Review)
 	if err != nil {
 		t.Fatalf("read .hunkyard.json: %v", err)
@@ -607,7 +565,6 @@ func TestSession_WriteFiles_PreservesNonSessionFiles(t *testing.T) {
 func TestSession_LoadHunkyardJSON_MismatchedHash(t *testing.T) {
 	s := newTestSession(t)
 
-	// Write a .hunkyard.json with a stale/wrong file_hash
 	cj := `{
 		"branch": "test",
 		"base_ref": "",
@@ -721,11 +678,9 @@ func TestSession_GetSessionInfo(t *testing.T) {
 		t.Fatalf("expected 2 files, got %d", len(info.Files))
 	}
 
-	// plan.md
 	if info.Files[0].CommentCount != 1 {
 		t.Errorf("plan.md comment count = %d", info.Files[0].CommentCount)
 	}
-	// main.go
 	if info.Files[1].Additions != 2 {
 		t.Errorf("main.go additions = %d, want 2", info.Files[1].Additions)
 	}
@@ -783,7 +738,6 @@ func TestSession_WriteFiles_OutputDir(t *testing.T) {
 	quiesceSession(t, s)
 	s.WriteFiles()
 
-	// Should be written to OutputDir, not RepoRoot
 	outPath := filepath.Join(outDir, ".hunkyard")
 	data, err := os.ReadFile(ReviewPathsFor(outPath).Review)
 	if err != nil {
@@ -797,7 +751,6 @@ func TestSession_WriteFiles_OutputDir(t *testing.T) {
 		t.Errorf("expected 1 comment, got %d", len(cj.Files["plan.md"].Comments))
 	}
 
-	// Should NOT exist in RepoRoot
 	repoPath := filepath.Join(s.RepoRoot, ".hunkyard")
 	if _, err := os.Stat(ReviewPathsFor(repoPath).Review); !os.IsNotExist(err) {
 		t.Error("expected review.json to NOT be written to RepoRoot when OutputDir is set")
@@ -813,7 +766,6 @@ func TestSession_LoadHunkyardJSON_OutputDir(t *testing.T) {
 	quiesceSession(t, s)
 	s.WriteFiles()
 
-	// Create a new session pointing to same output dir
 	s2 := newTestSession(t)
 	s2.OutputDir = outDir
 	s2.Files[0].FileHash = s.Files[0].FileHash
@@ -873,9 +825,6 @@ func TestGetFileDiffSnapshotScoped_AddedFileUnstagedScope(t *testing.T) {
 }
 
 func TestGetFileDiffSnapshotScoped_AddedFileStagedScope(t *testing.T) {
-	// Twin of the unstaged case: a file committed on the branch (status "added"
-	// vs merge-base) that is modified AND staged must show the real index-vs-HEAD
-	// delta in "staged" scope, not the entire file as newly added.
 	dir := initTestRepo(t)
 	gitT(t, dir, "checkout", "-b", "feature")
 	path := filepath.Join(dir, "main.go")
@@ -921,7 +870,6 @@ func TestGetFileDiffSnapshotScoped_AddedFileStagedScope(t *testing.T) {
 }
 
 func TestGetFileDiffSnapshotScoped_UntrackedFileUnstagedScope(t *testing.T) {
-	// Truly untracked files should still show the full file as added in unstaged scope
 	s := newTestSession(t)
 	s.Files[1].Status = "untracked"
 	s.Files[1].Content = "package main\n\nfunc main() {}\n"
@@ -932,7 +880,6 @@ func TestGetFileDiffSnapshotScoped_UntrackedFileUnstagedScope(t *testing.T) {
 	}
 	hunks := result["hunks"].([]vcs.DiffHunk)
 
-	// Untracked files should show full content as added
 	if len(hunks) != 1 {
 		t.Fatalf("expected 1 hunk for untracked file, got %d", len(hunks))
 	}
@@ -985,26 +932,15 @@ func TestGetFileDiffSnapshotScoped_UnstagedDeletionHasEmptyContent(t *testing.T)
 	}
 }
 
-// TestGetFileDiffSnapshotScoped_CodeMoveAfterRound covers a code move after a round:
-// after a feedback round moves code around, the staged/unstaged scoped diff must
-// include the content of the revision it is diffed against so the UI can expand
-// context lines correctly. Without that base content, the frontend fills gaps
-// between hunks from the working tree file using line numbers that belong to the
-// index/HEAD, producing a correct changed hunk followed by an incorrect block of
-// unchanged context.
 func TestGetFileDiffSnapshotScoped_CodeMoveAfterRound(t *testing.T) {
 	dir := initTestRepo(t)
 	gitT(t, dir, "checkout", "-b", "feature")
 
-	// Round 1: commit a file with helper() above foo().
 	round1 := "package main\n\nfunc helper() {\n\t// helper body\n}\n\nfunc foo() {\n\thelper()\n\t// foo body\n}\n\nfunc bar() {\n\t// bar body\n}\n"
 	writeFile(t, filepath.Join(dir, "main.go"), round1)
 	gitT(t, dir, "add", "main.go")
 	gitT(t, dir, "commit", "-m", "round 1")
 
-	// Round 2: stage a move of helper() below foo(), then add an unstaged tweak
-	// on a different line so the staged diff's new-side line numbers diverge from
-	// the working tree content.
 	round2Staged := "package main\n\nfunc foo() {\n\thelper()\n\t// foo body\n}\n\nfunc helper() {\n\t// helper body\n}\n\nfunc bar() {\n\t// bar body\n}\n"
 	writeFile(t, filepath.Join(dir, "main.go"), round2Staged)
 	gitT(t, dir, "add", "main.go")
@@ -1012,7 +948,6 @@ func TestGetFileDiffSnapshotScoped_CodeMoveAfterRound(t *testing.T) {
 	round2Working := "package main\n\nfunc foo() {\n\thelper()\n\t// foo body tweaked\n}\n\nfunc helper() {\n\t// helper body\n}\n\nfunc bar() {\n\t// bar body\n}\n"
 	writeFile(t, filepath.Join(dir, "main.go"), round2Working)
 
-	// Simulate the session state at the end of Round 1.
 	s := &Session{
 		Mode:        "git",
 		RepoRoot:    dir,
@@ -1030,10 +965,8 @@ func TestGetFileDiffSnapshotScoped_CodeMoveAfterRound(t *testing.T) {
 		}},
 	}
 
-	// Round-complete refreshes the file list, content, and cached DiffHunks.
 	s.handleRoundCompleteGit()
 
-	// The hunks themselves must match real git output.
 	for _, scope := range []string{"unstaged", "staged"} {
 		result, ok := s.GetFileDiffSnapshotScoped("main.go", scope, "", false)
 		if !ok {
@@ -1050,10 +983,6 @@ func TestGetFileDiffSnapshotScoped_CodeMoveAfterRound(t *testing.T) {
 		}
 	}
 
-	// Scoped diffs must also expose the base content so the frontend
-	// can expand context lines using the correct revision. Without this, the UI
-	// fills small inter-hunk gaps from the working tree file using line numbers
-	// that belong to the index (staged) or HEAD (branch), producing wrong context.
 	stagedResult, ok := s.GetFileDiffSnapshotScoped("main.go", "staged", "", false)
 	if !ok {
 		t.Fatal("scope=staged: expected snapshot")
@@ -1077,8 +1006,6 @@ func TestGetFileDiffSnapshotScoped_CodeMoveAfterRound(t *testing.T) {
 	}
 }
 
-// hunksEqual reports whether two parsed hunks slices are equivalent for test
-// assertions (headers, line counts, types, and content).
 func hunksEqual(a, b []vcs.DiffHunk) bool {
 	if len(a) != len(b) {
 		return false
@@ -1099,7 +1026,6 @@ func hunksEqual(a, b []vcs.DiffHunk) bool {
 	return true
 }
 
-// formatHunks renders parsed hunks as a compact string for test failure output.
 func formatHunks(hunks []vcs.DiffHunk) string {
 	var b strings.Builder
 	for _, h := range hunks {
@@ -1126,7 +1052,6 @@ func TestSession_GlobalCommentIDs(t *testing.T) {
 	c1, _ := s.AddComment("plan.md", 1, 1, "", "md comment", "", "")
 	c2, _ := s.AddComment("main.go", 1, 1, "", "go comment", "", "")
 
-	// IDs are globally unique across files
 	if !strings.HasPrefix(c1.ID, "c_") || len(c1.ID) != 8 {
 		t.Errorf("plan.md first comment ID = %q, want c_ prefix + 6 hex chars", c1.ID)
 	}
@@ -1138,30 +1063,17 @@ func TestSession_GlobalCommentIDs(t *testing.T) {
 	}
 }
 
-// TestNewSessionFromGit_SubdirectoryCwd verifies that diff hunks are correctly
-// populated when hunkyard's working directory is a subdirectory of the git repo.
-//
-// This covers the case where `git diff --name-status` returns paths
-// relative to the repo root (e.g. "src/main.go"), but `git diff HEAD -- src/main.go`
-// interprets the pathspec relative to cwd. From src/, git looks for src/src/main.go
-// which doesn't exist, producing empty diff output. The fix sets cmd.Dir to the
-// repo root so pathspecs resolve correctly.
 func TestNewSessionFromGit_SubdirectoryCwd(t *testing.T) {
 	dir := initTestRepo(t)
 
-	// Reset DefaultBranch cache so it detects the test repo's branch
 	resetDefaultBranchOnce()
 
-	// Create a file in a subdirectory and commit it
 	writeFile(t, filepath.Join(dir, "src", "main.go"), "package main\n")
 	gitT(t, dir, "add", ".")
 	gitT(t, dir, "commit", "-m", "add src/main.go")
 
-	// Make an unstaged modification (the kind that shows in git diff HEAD)
 	writeFile(t, filepath.Join(dir, "src", "main.go"), "package main\n\nfunc main() {}\n")
 
-	// Change process cwd to the subdirectory — this is the key trigger.
-	// Claude Code or other tools may run hunkyard from a subdirectory of the repo.
 	origDir, _ := os.Getwd()
 	os.Chdir(filepath.Join(dir, "src"))
 	defer os.Chdir(origDir)
@@ -1171,7 +1083,6 @@ func TestNewSessionFromGit_SubdirectoryCwd(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Find the file and verify it has non-empty diff hunks
 	for _, f := range session.Files {
 		if strings.HasSuffix(f.Path, "main.go") {
 			if len(f.DiffHunks) == 0 {
@@ -1183,16 +1094,11 @@ func TestNewSessionFromGit_SubdirectoryCwd(t *testing.T) {
 	t.Error("expected to find main.go in session files")
 }
 
-// TestNewSessionFromGit_SubdirectoryCwd_UntrackedFiles verifies that untracked files
-// are correctly detected with repo-root-relative paths when cwd is a subdirectory.
-// git ls-files returns paths relative to cwd, so without cmd.Dir set to the repo root,
-// untracked files would get cwd-relative paths that don't match the expected repo layout.
 func TestNewSessionFromGit_SubdirectoryCwd_UntrackedFiles(t *testing.T) {
 	dir := initTestRepo(t)
 
 	resetDefaultBranchOnce()
 
-	// Create a subdirectory with an untracked file
 	writeFile(t, filepath.Join(dir, "src", "new.go"), "package main\n\nfunc New() {}\n")
 
 	// Also make a tracked change so NewGitSession doesn't fail with "no changed files"
@@ -1207,7 +1113,6 @@ func TestNewSessionFromGit_SubdirectoryCwd_UntrackedFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The untracked file should have a repo-root-relative path (src/new.go), not just "new.go"
 	for _, f := range session.Files {
 		if f.Path == "src/new.go" {
 			if len(f.DiffHunks) == 0 {
@@ -1217,7 +1122,6 @@ func TestNewSessionFromGit_SubdirectoryCwd_UntrackedFiles(t *testing.T) {
 		}
 	}
 
-	// Show what paths we got for debugging
 	var paths []string
 	for _, f := range session.Files {
 		paths = append(paths, f.Path)
@@ -1225,12 +1129,9 @@ func TestNewSessionFromGit_SubdirectoryCwd_UntrackedFiles(t *testing.T) {
 	t.Errorf("expected to find src/new.go in session files, got: %v", paths)
 }
 
-// TestNewSessionFromGit_BaseBranchParam verifies that setting defaultBranchOverride
-// causes NewGitSession to diff against that branch instead of auto-detecting.
 func TestNewSessionFromGit_BaseBranchParam(t *testing.T) {
 	dir := initTestRepo(t)
 
-	// Reset DefaultBranch cache
 	resetDefaultBranchOnce()
 	vcs.SetDefaultBranchOverride("")
 
@@ -1242,19 +1143,16 @@ func TestNewSessionFromGit_BaseBranchParam(t *testing.T) {
 		resetDefaultBranchOnce()
 	}()
 
-	// Create a second branch "base" that acts as our custom base
 	gitT(t, dir, "checkout", "-b", "base")
 	writeFile(t, filepath.Join(dir, "base.go"), "package main\n")
 	gitT(t, dir, "add", "base.go")
 	gitT(t, dir, "commit", "-m", "base branch commit")
 
-	// Now create a feature branch off "base" with a new file
 	gitT(t, dir, "checkout", "-b", "feature")
 	writeFile(t, filepath.Join(dir, "feature.go"), "package main\n")
 	gitT(t, dir, "add", "feature.go")
 	gitT(t, dir, "commit", "-m", "feature commit")
 
-	// Set the override — this is how resolveServerConfig() wires --base-branch
 	vcs.SetDefaultBranchOverride("base")
 
 	session, err := NewGitSession(&vcs.GitVCS{}, nil)
@@ -1267,7 +1165,6 @@ func TestNewSessionFromGit_BaseBranchParam(t *testing.T) {
 		paths = append(paths, f.Path)
 	}
 
-	// feature.go should appear (added relative to base), base.go should not
 	found := false
 	for _, p := range paths {
 		if p == "feature.go" {
@@ -1281,14 +1178,11 @@ func TestNewSessionFromGit_BaseBranchParam(t *testing.T) {
 		t.Errorf("feature.go not found in session files: %v", paths)
 	}
 
-	// BaseRef should be non-empty (a merge-base commit SHA was computed)
 	if session.BaseRef == "" {
 		t.Error("session.BaseRef should be set when diffing against a custom base branch")
 	}
 }
 
-// TestChangeBaseBranch verifies that changing the base branch updates the session's
-// BaseRef, BaseBranchName, and file list to reflect the new diff base.
 func TestChangeBaseBranch(t *testing.T) {
 	dir := initTestRepo(t)
 
@@ -1303,26 +1197,21 @@ func TestChangeBaseBranch(t *testing.T) {
 		resetDefaultBranchOnce()
 	}()
 
-	// main has: main.go
-	// Create "production" branch off main with extra files
 	gitT(t, dir, "checkout", "-b", "production")
 	writeFile(t, filepath.Join(dir, "prod.go"), "package main\n")
 	gitT(t, dir, "add", "prod.go")
 	gitT(t, dir, "commit", "-m", "production commit")
 
-	// Create feature branch off production
 	gitT(t, dir, "checkout", "-b", "feature")
 	writeFile(t, filepath.Join(dir, "feature.go"), "package main\n")
 	gitT(t, dir, "add", "feature.go")
 	gitT(t, dir, "commit", "-m", "feature commit")
 
-	// Create session with default base (main)
 	session, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// With main as base, both prod.go and feature.go should appear
 	hasProd := false
 	hasFeature := false
 	for _, f := range session.Files {
@@ -1346,13 +1235,11 @@ func TestChangeBaseBranch(t *testing.T) {
 		t.Errorf("BaseBranchName = %q, want %q", baseName, "main")
 	}
 
-	// Now change base to "production"
 	err = session.ChangeBaseBranch("production")
 	if err != nil {
 		t.Fatalf("ChangeBaseBranch: %v", err)
 	}
 
-	// With production as base, only feature.go should appear (not prod.go)
 	hasProd = false
 	hasFeature = false
 	session.mu.RLock()
@@ -1380,8 +1267,6 @@ func TestChangeBaseBranch(t *testing.T) {
 		t.Error("BaseRef should be set after changing base branch")
 	}
 
-	// Returning from PR focus replaces Focus without its working-tree base.
-	// Comparison history must still use the branch base captured at launch.
 	session.mu.Lock()
 	session.Focus = Focus{Kind: FocusWorkingTree}
 	session.mu.Unlock()
@@ -1391,9 +1276,6 @@ func TestChangeBaseBranch(t *testing.T) {
 	}
 }
 
-// TestChangeBaseBranch_CommentsPreserved verifies that comments survive base changes
-// whether their files remain in the diff or become orphaned, reattach when the file
-// returns, and that rollback works when the new branch is invalid.
 func TestChangeBaseBranch_CommentsPreserved(t *testing.T) {
 	dir := initTestRepo(t)
 
@@ -1408,21 +1290,17 @@ func TestChangeBaseBranch_CommentsPreserved(t *testing.T) {
 		resetDefaultBranchOnce()
 	}()
 
-	// main has: README.md (initial commit)
-	// Create "production" branch with files that drop out when it becomes the base.
 	gitT(t, dir, "checkout", "-b", "production")
 	writeFile(t, filepath.Join(dir, "prod.go"), "package main\n")
 	writeFile(t, filepath.Join(dir, "gone.go"), "package main\n")
 	gitT(t, dir, "add", "prod.go", "gone.go")
 	gitT(t, dir, "commit", "-m", "production commit")
 
-	// Create feature branch with feature.go
 	gitT(t, dir, "checkout", "-b", "feature")
 	writeFile(t, filepath.Join(dir, "feature.go"), "package main\nfunc Feature() {}\n")
 	gitT(t, dir, "add", "feature.go")
 	gitT(t, dir, "commit", "-m", "feature commit")
 
-	// Create session (base=main, so both prod.go and feature.go appear)
 	session, err := NewGitSession(&vcs.GitVCS{}, nil)
 	if err != nil {
 		t.Fatalf("NewGitSession: %v", err)
@@ -1432,7 +1310,6 @@ func TestChangeBaseBranch_CommentsPreserved(t *testing.T) {
 	// with "directory is not empty".
 	t.Cleanup(func() { quiesceSession(t, session) })
 
-	// Add a comment on feature.go (should survive base branch change)
 	_, ok := session.AddComment("feature.go", 1, 1, "", "keep this comment", "", "")
 	if !ok {
 		t.Fatal("AddComment on feature.go failed")
@@ -1441,7 +1318,6 @@ func TestChangeBaseBranch_CommentsPreserved(t *testing.T) {
 	if !ok {
 		t.Fatal("AddComment to delete on feature.go failed")
 	}
-	// Add a comment on prod.go (should become orphaned when switching base to production)
 	_, ok = session.AddComment("prod.go", 1, 1, "", "keep while orphaned", "", "")
 	if !ok {
 		t.Fatal("AddComment on prod.go failed")
@@ -1468,13 +1344,11 @@ func TestChangeBaseBranch_CommentsPreserved(t *testing.T) {
 	}
 	session.mu.Unlock()
 
-	// Switch base to production — feature.go remains, prod.go drops out
 	err = session.ChangeBaseBranch("production")
 	if err != nil {
 		t.Fatalf("ChangeBaseBranch(production): %v", err)
 	}
 
-	// feature.go should still have its comment
 	featureComments := session.GetComments("feature.go")
 	if len(featureComments) != 1 {
 		t.Fatalf("expected 1 comment on feature.go, got %d", len(featureComments))
@@ -1483,7 +1357,6 @@ func TestChangeBaseBranch_CommentsPreserved(t *testing.T) {
 		t.Errorf("comment body = %q, want %q", featureComments[0].Body, "keep this comment")
 	}
 
-	// prod.go should remain as an orphaned phantom with its comment.
 	prod := session.fileByPathLocked("prod.go")
 	if prod == nil {
 		t.Fatal("prod.go should remain as an orphaned file when base is production")
@@ -1520,7 +1393,6 @@ func TestChangeBaseBranch_CommentsPreserved(t *testing.T) {
 		t.Fatalf("gone.go was restored after its deletion was persisted: %+v", gone)
 	}
 
-	// Switching back to main should reattach the comment to the live file.
 	if err := session.ChangeBaseBranch("main"); err != nil {
 		t.Fatalf("ChangeBaseBranch(main): %v", err)
 	}
@@ -1536,7 +1408,6 @@ func TestChangeBaseBranch_CommentsPreserved(t *testing.T) {
 		t.Fatalf("prod.go reattached comments = %+v, want preserved comment", prodComments)
 	}
 
-	// Rollback: changing to a non-existent branch should fail and preserve state
 	session.mu.RLock()
 	baseBefore := session.BaseBranchName
 	session.mu.RUnlock()
@@ -1684,8 +1555,6 @@ func TestClearWrittenDeletedCommentIDs_PreservesNewerTombstones(t *testing.T) {
 	}
 }
 
-// TestNewSessionFromFiles_BaseBranch verifies that setting defaultBranchOverride
-// causes NewSessionFromFiles to compute a baseRef against the override branch.
 func TestNewSessionFromFiles_BaseBranch(t *testing.T) {
 	dir := initTestRepo(t)
 
@@ -1700,19 +1569,16 @@ func TestNewSessionFromFiles_BaseBranch(t *testing.T) {
 		resetDefaultBranchOnce()
 	}()
 
-	// Create a "base" branch with one file
 	gitT(t, dir, "checkout", "-b", "base")
 	writeFile(t, filepath.Join(dir, "base.go"), "package main\n")
 	gitT(t, dir, "add", "base.go")
 	gitT(t, dir, "commit", "-m", "base branch commit")
 
-	// Create a "feature" branch off "base" with an additional file
 	gitT(t, dir, "checkout", "-b", "feature")
 	writeFile(t, filepath.Join(dir, "feature.go"), "package main\n")
 	gitT(t, dir, "add", "feature.go")
 	gitT(t, dir, "commit", "-m", "feature commit")
 
-	// Set the override — same mechanism as resolveServerConfig()
 	vcs.SetDefaultBranchOverride("base")
 
 	session, err := NewSessionFromFiles([]string{filepath.Join(dir, "feature.go")}, nil)
@@ -1720,16 +1586,11 @@ func TestNewSessionFromFiles_BaseBranch(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// BaseRef should be set since we're on "feature", not "base"
 	if session.BaseRef == "" {
 		t.Error("session.BaseRef should be set when defaultBranchOverride points to a different branch")
 	}
 }
 
-// TestNewSessionFromFiles_UsesRepoRelativePaths verifies file-mode sessions store
-// repo-root-relative paths, not absolute paths. Absolute paths break API callers
-// that address files by bare name (plan.md) and cause duplicate file sections when
-// review.json keys don't match session paths (macOS /var vs /private/var symlinks).
 func TestNewSessionFromFiles_UsesRepoRelativePaths(t *testing.T) {
 	dir := initTestRepo(t)
 	writeFile(t, filepath.Join(dir, "plan.md"), "# Plan\n")
@@ -1758,10 +1619,7 @@ func TestNewSessionFromFiles_UsesRepoRelativePaths(t *testing.T) {
 	}
 }
 
-// TestParseUnifiedDiff_WithANSIColors verifies that ANSI color codes in git diff
-// output break ParseUnifiedDiff. This motivates the --no-color flag on git commands.
 func TestParseUnifiedDiff_WithANSIColors(t *testing.T) {
-	// Simulate git diff output with color.diff=always — ANSI codes wrap the @@ header and +/- lines
 	coloredDiff := "" +
 		"\033[1mdiff --git a/file.go b/file.go\033[m\n" +
 		"\033[1mindex abc..def 100644\033[m\n" +
@@ -1775,13 +1633,10 @@ func TestParseUnifiedDiff_WithANSIColors(t *testing.T) {
 
 	hunks := ParseUnifiedDiff(coloredDiff)
 
-	// With ANSI codes wrapping the @@ header, the regex won't match and
-	// ParseUnifiedDiff returns no hunks — this is the bug that --no-color prevents.
 	if len(hunks) != 0 {
 		t.Skip("ANSI-colored @@ headers parsed successfully (unexpected) — --no-color is still good defense")
 	}
 
-	// Verify that clean (no-color) output parses correctly
 	cleanDiff := "" +
 		"diff --git a/file.go b/file.go\n" +
 		"index abc..def 100644\n" +
@@ -1799,12 +1654,9 @@ func TestParseUnifiedDiff_WithANSIColors(t *testing.T) {
 	}
 }
 
-// TestSession_CarryForward_PreservesAuthor verifies that when comments are carried
-// forward from a previous round, the Author field is preserved.
 func TestSession_CarryForward_PreservesAuthor(t *testing.T) {
 	s := newTestSession(t)
 
-	// Write a .hunkyard.json with a comment that has an author set (e.g. from hunkyard pull)
 	cj := HunkyardJSON{
 		Files: map[string]HunkyardJSONFile{
 			"main.go": {
@@ -1828,8 +1680,6 @@ func TestSession_CarryForward_PreservesAuthor(t *testing.T) {
 		t.Fatalf("writing .hunkyard.json: %v", err)
 	}
 
-	// No active comments on main.go — simulate carry-forward by calling
-	// loadResolvedComments (populates PreviousComments) then handleRoundCompleteFiles.
 	s.loadResolvedComments()
 	s.handleRoundCompleteFiles()
 
@@ -1860,9 +1710,6 @@ func TestCarryForward_FileScopeComments_NoDuplicates(t *testing.T) {
 		UpdatedAt: "2026-01-01T00:00:00Z",
 	}
 
-	// Simulate the state before carry-forward: the file already has the comment
-	// in Comments (loaded from .hunkyard.json at session start), and PreviousComments
-	// is also set (by loadResolvedComments before round-complete).
 	for _, f := range s.Files {
 		if f.Path == "plan.md" {
 			f.Comments = []Comment{fileComment}
@@ -1895,7 +1742,6 @@ func TestCarryForward_FileScopeComments_NoDuplicatesAcrossRounds(t *testing.T) {
 		UpdatedAt: "2026-01-01T00:00:00Z",
 	}
 
-	// Write .hunkyard.json with the file-level comment
 	cj := HunkyardJSON{
 		Files: map[string]HunkyardJSONFile{
 			"plan.md": {
@@ -1909,7 +1755,6 @@ func TestCarryForward_FileScopeComments_NoDuplicatesAcrossRounds(t *testing.T) {
 		t.Fatalf("writing .hunkyard.json: %v", err)
 	}
 
-	// Set PreviousContent to trigger carryForwardComments (markdown file path)
 	for _, f := range s.Files {
 		if f.Path == "plan.md" {
 			f.PreviousContent = f.Content
@@ -1917,7 +1762,6 @@ func TestCarryForward_FileScopeComments_NoDuplicatesAcrossRounds(t *testing.T) {
 		}
 	}
 
-	// Round 1: carry forward
 	s.loadResolvedComments()
 	s.carryForwardComments()
 	s.carryForwardAllComments()
@@ -1927,7 +1771,6 @@ func TestCarryForward_FileScopeComments_NoDuplicatesAcrossRounds(t *testing.T) {
 		t.Fatalf("round 1: expected 1 comment, got %d", len(comments))
 	}
 
-	// Save state to .hunkyard.json (simulating session save)
 	cj.Files = map[string]HunkyardJSONFile{
 		"plan.md": {
 			Status:   "added",
@@ -1937,7 +1780,6 @@ func TestCarryForward_FileScopeComments_NoDuplicatesAcrossRounds(t *testing.T) {
 	data, _ = json.MarshalIndent(cj, "", "  ")
 	os.WriteFile(mustMkdirAll(ReviewPathsFor(s.hunkyardJSONPath()).Review), data, 0644)
 
-	// Set up for round 2
 	for _, f := range s.Files {
 		if f.Path == "plan.md" {
 			f.PreviousContent = f.Content
@@ -1945,7 +1787,6 @@ func TestCarryForward_FileScopeComments_NoDuplicatesAcrossRounds(t *testing.T) {
 		}
 	}
 
-	// Round 2: carry forward again
 	s.loadResolvedComments()
 	s.carryForwardComments()
 	s.carryForwardAllComments()
@@ -2019,7 +1860,6 @@ func TestAddCommentSetsReviewRound(t *testing.T) {
 func TestCarryForwardPreservesReviewRound(t *testing.T) {
 	s := newTestSession(t)
 
-	// Write a .hunkyard.json with a comment that has ReviewRound set
 	cj := HunkyardJSON{
 		Files: map[string]HunkyardJSONFile{
 			"main.go": {
@@ -2044,7 +1884,6 @@ func TestCarryForwardPreservesReviewRound(t *testing.T) {
 		t.Fatalf("writing .hunkyard.json: %v", err)
 	}
 
-	// Load previous comments and trigger carry-forward
 	s.loadResolvedComments()
 	s.handleRoundCompleteFiles()
 
@@ -2060,21 +1899,16 @@ func TestCarryForwardPreservesReviewRound(t *testing.T) {
 	}
 }
 
-// TestFileDiffUnified_ColorConfigDoesNotBreakParsing verifies that even with
-// color.diff=always in gitconfig, the --no-color flag produces parseable output.
 func TestFileDiffUnified_ColorConfigDoesNotBreakParsing(t *testing.T) {
 	dir := initTestRepo(t)
 	origDir, _ := os.Getwd()
 	os.Chdir(dir)
 	defer os.Chdir(origDir)
 
-	// Set color.diff=always in the repo config (simulates a user's gitconfig)
 	gitT(t, dir, "config", "color.diff", "always")
 
-	// Modify a file to create a diff
 	writeFile(t, filepath.Join(dir, "README.md"), "# Modified\n\nNew content\n")
 
-	// fileDiffUnified uses --no-color, so it should parse correctly despite the config
 	hunks, err := fileDiffUnified("README.md", "HEAD", dir, false)
 	if err != nil {
 		t.Fatal(err)
@@ -2100,7 +1934,6 @@ func TestSession_WriteFiles_MergesExternalComments(t *testing.T) {
 		subscribers: make(map[chan SSEEvent]struct{}),
 	}
 
-	// Simulate an external tool writing a comment to .hunkyard.json that the session doesn't know about
 	cj := HunkyardJSON{
 		Branch: "main", BaseRef: "abc123", ReviewRound: 1,
 		Files: map[string]HunkyardJSONFile{
@@ -2116,10 +1949,8 @@ func TestSession_WriteFiles_MergesExternalComments(t *testing.T) {
 	data, _ := json.MarshalIndent(cj, "", "  ")
 	os.WriteFile(mustMkdirAll(filepath.Join(dir, ".hunkyard", "review.json")), data, 0644)
 
-	// WriteFiles should merge, not overwrite
 	s.WriteFiles()
 
-	// Read back .hunkyard.json and verify both comments are present
 	result, _ := os.ReadFile(filepath.Join(dir, ".hunkyard", "review.json"))
 	var got HunkyardJSON
 	json.Unmarshal(result, &got)
@@ -2156,7 +1987,6 @@ func TestSession_MergeExternalHunkyardJSON_NewComment(t *testing.T) {
 	ch := s.Subscribe()
 	defer s.Unsubscribe(ch)
 
-	// Simulate external write of .hunkyard.json with a new comment
 	cj := HunkyardJSON{
 		Branch: "main", BaseRef: "abc123", ReviewRound: 1,
 		Files: map[string]HunkyardJSONFile{
@@ -2203,7 +2033,6 @@ func TestSession_MergeExternalHunkyardJSON_NoChange(t *testing.T) {
 		subscribers: make(map[chan SSEEvent]struct{}),
 	}
 
-	// No .hunkyard.json exists — should return false
 	changed := s.mergeExternalHunkyardJSON()
 	if changed {
 		t.Error("expected no change when .hunkyard.json doesn't exist")
@@ -2226,10 +2055,8 @@ func TestSession_MergeExternalHunkyardJSON_IgnoresOwnWrites(t *testing.T) {
 		subscribers: make(map[chan SSEEvent]struct{}),
 	}
 
-	// Write via WriteFiles and record mtime as our own
 	s.WriteFiles()
 
-	// mergeExternalHunkyardJSON should see mtime matches and skip
 	changed := s.mergeExternalHunkyardJSON()
 	if changed {
 		t.Error("expected no change after our own write")
@@ -2251,7 +2078,6 @@ func TestSession_MergeExternalHunkyardJSON_ClearDetected(t *testing.T) {
 		subscribers: make(map[chan SSEEvent]struct{}),
 	}
 
-	// Write .hunkyard.json with no comments (simulating hunkyard comment --clear)
 	cj := HunkyardJSON{Branch: "main", ReviewRound: 1, Files: map[string]HunkyardJSONFile{}}
 	data, _ := json.MarshalIndent(cj, "", "  ")
 	os.WriteFile(mustMkdirAll(filepath.Join(dir, ".hunkyard", "review.json")), data, 0644)
@@ -2267,10 +2093,6 @@ func TestSession_MergeExternalHunkyardJSON_ClearDetected(t *testing.T) {
 	}
 }
 
-// TestSession_LoadHunkyardJSON_RestoresReviewRound verifies that when hunkyard restarts
-// with an existing .hunkyard.json, the ReviewRound is restored from the file.
-// Without this, the session starts at round 1 while comments claim higher rounds,
-// causing mismatches between the UI header and comment badges.
 func TestComment_RepliesJSON(t *testing.T) {
 	c := Comment{
 		ID:        "c1",
@@ -2311,7 +2133,6 @@ func TestComment_RepliesJSON(t *testing.T) {
 }
 
 func TestComment_NoRepliesBackwardCompat(t *testing.T) {
-	// Old .hunkyard.json format with deprecated resolution_note — silently ignored by Go JSON decoder
 	data := `{"id":"c1","start_line":5,"end_line":5,"body":"Fix","created_at":"2025-01-01T00:00:00Z","updated_at":"2025-01-01T00:00:00Z","resolution_note":"Done"}`
 
 	var c Comment
@@ -2321,7 +2142,6 @@ func TestComment_NoRepliesBackwardCompat(t *testing.T) {
 	if c.Replies != nil {
 		t.Errorf("expected nil replies, got %v", c.Replies)
 	}
-	// resolution_note is no longer in the struct — Go silently ignores unknown JSON fields
 }
 
 func TestSession_AddReply(t *testing.T) {
@@ -2368,7 +2188,6 @@ func TestSession_AddReply_UnresolvesComment(t *testing.T) {
 		},
 	}
 
-	// Verify comment is resolved before reply
 	comments := s.GetComments("test.md")
 	if !comments[0].Resolved {
 		t.Fatal("expected comment to be resolved before reply")
@@ -2379,7 +2198,6 @@ func TestSession_AddReply_UnresolvesComment(t *testing.T) {
 		t.Fatal("AddReply returned false")
 	}
 
-	// Comment should be unresolves after reply
 	comments = s.GetComments("test.md")
 	if comments[0].Resolved {
 		t.Error("expected comment to be unresolved after reply, but it is still resolved")
@@ -2454,7 +2272,6 @@ func TestSession_AddReply_SequentialIDs(t *testing.T) {
 	r2, _ := s.AddReply("test.md", "c1", "Second reply", "user")
 	r3, _ := s.AddReply("test.md", "c1", "Third reply", "agent")
 
-	// All reply IDs should have rp_ prefix and be unique
 	for _, r := range []Reply{r1, r2, r3} {
 		if !strings.HasPrefix(r.ID, "rp_") || len(r.ID) != 9 {
 			t.Errorf("reply ID = %q, want rp_ prefix + 6 hex chars", r.ID)
@@ -2468,7 +2285,6 @@ func TestSession_AddReply_SequentialIDs(t *testing.T) {
 func TestSession_LoadHunkyardJSON_RestoresReviewRound(t *testing.T) {
 	s := newTestSession(t)
 
-	// Simulate a .hunkyard.json left over from a previous session at round 3
 	cj := HunkyardJSON{
 		ReviewRound: 3,
 		Files: map[string]HunkyardJSONFile{
@@ -2504,12 +2320,10 @@ func TestSession_LoadHunkyardJSON_RestoresReviewRound(t *testing.T) {
 
 	s.loadHunkyardJSON()
 
-	// ReviewRound should be restored from review.json
 	if s.GetReviewRound() != 3 {
 		t.Errorf("ReviewRound = %d after loadHunkyardJSON, want 3 (value from .hunkyard.json)", s.GetReviewRound())
 	}
 
-	// Comments should retain their original review_round values
 	comments := s.GetComments("plan.md")
 	if len(comments) != 2 {
 		t.Fatalf("expected 2 comments, got %d", len(comments))
@@ -2521,7 +2335,6 @@ func TestSession_LoadHunkyardJSON_RestoresReviewRound(t *testing.T) {
 		t.Errorf("second comment ReviewRound = %d, want 2", comments[1].ReviewRound)
 	}
 
-	// New comments should get the restored round number
 	c, ok := s.AddComment("plan.md", 5, 5, "", "round 3 feedback", "", "")
 	if !ok {
 		t.Fatal("AddComment failed")
@@ -2600,7 +2413,6 @@ func TestSession_CarryForward_PreservesReplies(t *testing.T) {
 		},
 	}
 
-	// Simulate carry-forward: marshal/unmarshal round-trip
 	data, err := json.Marshal(c)
 	if err != nil {
 		t.Fatal(err)
@@ -2637,13 +2449,10 @@ func TestSession_MergeExternalHunkyardJSON_SkippedDuringPendingWrite(t *testing.
 		subscribers: make(map[chan SSEEvent]struct{}),
 	}
 
-	// Write initial .hunkyard.json so merge has something to read
 	s.WriteFiles()
 
-	// Delete the comment (this sets pendingWrite)
 	s.DeleteComment("main.go", "c1")
 
-	// Write .hunkyard.json externally with the old comment still present
 	cj := HunkyardJSON{
 		Branch: "main", ReviewRound: 1,
 		Files: map[string]HunkyardJSONFile{
@@ -2656,16 +2465,13 @@ func TestSession_MergeExternalHunkyardJSON_SkippedDuringPendingWrite(t *testing.
 		},
 	}
 	data, _ := json.MarshalIndent(cj, "", "  ")
-	// Give the external write a deterministic mtime distinct from our own write.
 	overwriteWithNewerMtime(t, filepath.Join(dir, ".hunkyard", "review.json"), data)
 
-	// Merge should be skipped because a write is pending
 	changed := s.mergeExternalHunkyardJSON()
 	if changed {
 		t.Error("expected merge to be skipped during pending write")
 	}
 
-	// Comment should still be deleted
 	comments := s.GetComments("main.go")
 	if len(comments) != 0 {
 		t.Errorf("expected 0 comments, got %d — deleted comment was re-added", len(comments))
@@ -2716,7 +2522,6 @@ func TestSession_MergeExternalHunkyardJSON_SyncsResolvedState(t *testing.T) {
 
 func TestSession_EnsureFileEntry_NewFile(t *testing.T) {
 	dir := t.TempDir()
-	// Create a file on disk that is NOT in the session
 	newFilePath := filepath.Join(dir, "newfile.py")
 	writeFile(t, newFilePath, "def hello():\n    print('hi')\n")
 
@@ -2740,18 +2545,15 @@ func TestSession_EnsureFileEntry_NewFile(t *testing.T) {
 		roundComplete: make(chan struct{}, 1),
 	}
 
-	// File not in session, should not be findable
 	if s.fileByPathLocked("newfile.py") != nil {
 		t.Fatal("file should not exist in session yet")
 	}
 
-	// EnsureFileEntry should add it
 	ok := s.EnsureFileEntry("newfile.py")
 	if !ok {
 		t.Fatal("EnsureFileEntry returned false")
 	}
 
-	// Now it should be findable
 	f := s.fileByPathLocked("newfile.py")
 	if f == nil {
 		t.Fatal("file not found after EnsureFileEntry")
@@ -2773,13 +2575,11 @@ func TestSession_EnsureFileEntry_NewFile(t *testing.T) {
 func TestSession_EnsureFileEntry_AlreadyExists(t *testing.T) {
 	s := newTestSession(t)
 
-	// plan.md is already in the session
 	ok := s.EnsureFileEntry("plan.md")
 	if !ok {
 		t.Fatal("EnsureFileEntry returned false for existing file")
 	}
 
-	// Should still have exactly 2 files (no duplicate added)
 	s.mu.RLock()
 	count := len(s.Files)
 	s.mu.RUnlock()
@@ -2812,13 +2612,11 @@ func TestSession_EnsureFileEntry_ThenAddComment(t *testing.T) {
 		roundComplete: make(chan struct{}, 1),
 	}
 
-	// Ensure the file is added to the session
 	ok := s.EnsureFileEntry("runtime.py")
 	if !ok {
 		t.Fatal("EnsureFileEntry failed")
 	}
 
-	// Now AddComment should work
 	c, ok := s.AddComment("runtime.py", 2, 2, "", "Add docstring", "", "reviewer")
 	if !ok {
 		t.Fatal("AddComment failed after EnsureFileEntry")
@@ -2830,7 +2628,6 @@ func TestSession_EnsureFileEntry_ThenAddComment(t *testing.T) {
 		t.Errorf("comment body = %q", c.Body)
 	}
 
-	// Verify the comment is retrievable
 	comments := s.GetComments("runtime.py")
 	if len(comments) != 1 {
 		t.Fatalf("expected 1 comment, got %d", len(comments))
@@ -2838,8 +2635,6 @@ func TestSession_EnsureFileEntry_ThenAddComment(t *testing.T) {
 }
 
 func TestGetFileDiffSnapshotScoped_RuntimeFile(t *testing.T) {
-	// A file that exists on disk but is NOT in s.Files should still get
-	// a proper all-addition diff when it's untracked.
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, "newfile.py"), "line1\nline2\nline3\n")
 
@@ -2847,19 +2642,15 @@ func TestGetFileDiffSnapshotScoped_RuntimeFile(t *testing.T) {
 		Mode:        "git",
 		RepoRoot:    dir,
 		ReviewRound: 1,
-		Files:       []*FileEntry{}, // file NOT in session
+		Files:       []*FileEntry{},
 		subscribers: make(map[chan SSEEvent]struct{}),
 	}
 
-	// When the file status can't be determined from git (no git repo),
-	// we still get a valid response (empty hunks, not a 404).
 	result, ok := s.GetFileDiffSnapshotScoped("newfile.py", "unstaged", "", false)
 	if !ok {
 		t.Fatal("expected ok=true")
 	}
 	hunks := result["hunks"].([]vcs.DiffHunk)
-	// Without a git repo, ChangedFilesScoped will fail, so status stays empty
-	// and we fall through to FileDiffScoped which also fails -> empty hunks.
 	// The key thing is we don't panic or return !ok.
 	_ = hunks
 }
@@ -3052,7 +2843,6 @@ func TestReviewCommentsSurviveRound(t *testing.T) {
 	s.AddReviewComment("carry me forward", "")
 	s.WriteFiles()
 
-	// Simulate round: clear in-memory state and reload
 	s.reviewComments = nil
 
 	s.loadHunkyardJSON()
@@ -3071,7 +2861,6 @@ func TestFileCommentsSurviveRoundWithoutLineMutation(t *testing.T) {
 	s.AddFileComment("plan.md", "restructure this", "")
 	s.AddComment("plan.md", 1, 1, "", "line comment", "", "")
 
-	// Simulate round: snapshot previous state
 	s.mu.Lock()
 	f := s.fileByPathLocked("plan.md")
 	s.mu.Unlock()
@@ -3100,7 +2889,6 @@ func TestFileCommentsSurviveRoundWithoutLineMutation(t *testing.T) {
 
 func TestLoadHunkyardJSONDefaultsScope(t *testing.T) {
 	s := newTestSession(t)
-	// Write a .hunkyard.json with comments that have no scope field
 	cj := HunkyardJSON{
 		Files: map[string]HunkyardJSONFile{
 			"plan.md": {
@@ -3131,7 +2919,6 @@ func TestResolveReviewComment(t *testing.T) {
 		t.Error("new review comment should not be resolved")
 	}
 
-	// Resolve
 	resolved, ok := s.ResolveReviewComment(c.ID, true)
 	if !ok {
 		t.Fatal("ResolveReviewComment failed")
@@ -3140,7 +2927,6 @@ func TestResolveReviewComment(t *testing.T) {
 		t.Error("expected comment to be resolved")
 	}
 
-	// Unresolve
 	unresolved, ok := s.ResolveReviewComment(c.ID, false)
 	if !ok {
 		t.Fatal("ResolveReviewComment (unresolve) failed")
@@ -3149,7 +2935,6 @@ func TestResolveReviewComment(t *testing.T) {
 		t.Error("expected comment to be unresolved")
 	}
 
-	// Not found
 	_, ok = s.ResolveReviewComment("nonexistent", true)
 	if ok {
 		t.Error("expected ResolveReviewComment to return false for unknown ID")
@@ -3202,11 +2987,9 @@ func TestAddReviewCommentReply(t *testing.T) {
 	if reply.Author != "author" {
 		t.Errorf("expected author 'author', got %q", reply.Author)
 	}
-	// Verify reply ID format: rp_ prefix + 6 hex chars
 	if !strings.HasPrefix(reply.ID, "rp_") || len(reply.ID) != 9 {
 		t.Errorf("reply ID = %q, want rp_ prefix + 6 hex chars", reply.ID)
 	}
-	// Verify the reply is attached to the comment
 	comments := s.GetReviewComments()
 	if len(comments) != 1 {
 		t.Fatalf("expected 1 comment, got %d", len(comments))
@@ -3313,7 +3096,6 @@ func TestEnsureLoaded(t *testing.T) {
 		t.Fatal("expected Lazy=false after ensureLoaded")
 	}
 
-	// Second call is a no-op (sync.Once)
 	err = fe.ensureLoaded(s, dir, base, nil)
 	if err != nil {
 		t.Fatalf("second ensureLoaded should not fail: %v", err)
@@ -3342,7 +3124,6 @@ func TestNewSessionFromGitLazyThreshold(t *testing.T) {
 	// a stale branch name and accidentally include README.md in the change set.
 	vcs.ResetDefaultBranchOnceForTest()
 	dir := initTestRepo(t)
-	// Keep the fixture independent of cached or ambient default-branch detection.
 	vcs.SetDefaultBranchOverride("main")
 	defer func() {
 		vcs.SetDefaultBranchOverride("")
@@ -3439,9 +3220,6 @@ func TestNewSessionFromGitUnderThreshold(t *testing.T) {
 	}
 }
 
-// A deleted file's diff is its removed lines whichever path loads it: the
-// eager launch load and the lazy loader used to leave it empty, so a fresh
-// review showed only "This file was deleted." until a refresh recomputed it.
 func TestDeletedFileHasRemovedLineHunks(t *testing.T) {
 	dir := initTestRepo(t)
 	vcs.SetDefaultBranchOverride("")
@@ -3521,7 +3299,6 @@ func TestGetFileSnapshotLazy(t *testing.T) {
 		subscribers: make(map[chan SSEEvent]struct{}),
 	}
 
-	// GetFileSnapshot should trigger ensureLoaded
 	snapshot, ok := s.GetFileSnapshot("snap.go")
 	if !ok {
 		t.Fatal("expected file to be found")
@@ -3534,7 +3311,6 @@ func TestGetFileSnapshotLazy(t *testing.T) {
 		t.Fatalf("unexpected content: %s", content)
 	}
 
-	// GetFileDiffSnapshot should also work for the now-loaded file
 	diffSnap, ok := s.GetFileDiffSnapshot("snap.go", false)
 	if !ok {
 		t.Fatal("expected diff snapshot to be found")
@@ -3544,7 +3320,6 @@ func TestGetFileSnapshotLazy(t *testing.T) {
 		t.Fatal("expected diff hunks after lazy load")
 	}
 
-	// GetSessionInfo should show Lazy=false now (file was loaded)
 	info := s.GetSessionInfo()
 	for _, fi := range info.Files {
 		if fi.Path == "snap.go" && fi.Lazy {
@@ -3553,9 +3328,6 @@ func TestGetFileSnapshotLazy(t *testing.T) {
 	}
 }
 
-// TestDeleteComment_NotReAddedFromDisk verifies that when a file comment is
-// deleted in-memory and WriteFiles is called, the deleted comment does not
-// reappear in .hunkyard.json due to the merge-from-disk logic.
 func TestDeleteComment_NotReAddedFromDisk(t *testing.T) {
 	dir := t.TempDir()
 	s := &Session{
@@ -3572,10 +3344,8 @@ func TestDeleteComment_NotReAddedFromDisk(t *testing.T) {
 		subscribers: make(map[chan SSEEvent]struct{}),
 	}
 
-	// Write .hunkyard.json with the comment present
 	s.WriteFiles()
 
-	// Verify the comment is on disk
 	data, err := os.ReadFile(ReviewPathsFor(s.hunkyardJSONPath()).Review)
 	if err != nil {
 		t.Fatalf("read .hunkyard.json: %v", err)
@@ -3586,16 +3356,13 @@ func TestDeleteComment_NotReAddedFromDisk(t *testing.T) {
 		t.Fatalf("expected 1 comment on disk before delete, got %d", len(cj.Files["main.go"].Comments))
 	}
 
-	// Delete the comment in-memory
 	if !s.DeleteComment("main.go", "c1") {
 		t.Fatal("DeleteComment failed")
 	}
 
-	// Flush and write again — the merge should NOT re-add c1 from disk
 	quiesceSession(t, s)
 	s.WriteFiles()
 
-	// Read .hunkyard.json and verify the deleted comment is gone
 	data, err = os.ReadFile(ReviewPathsFor(s.hunkyardJSONPath()).Review)
 	if err != nil {
 		// If .hunkyard.json was removed (empty), that's also correct
@@ -3611,8 +3378,6 @@ func TestDeleteComment_NotReAddedFromDisk(t *testing.T) {
 	}
 }
 
-// TestDeleteReviewComment_NotReAddedFromDisk verifies that when a review-level
-// comment is deleted and WriteFiles is called, it does not reappear from disk.
 func TestDeleteReviewComment_NotReAddedFromDisk(t *testing.T) {
 	dir := t.TempDir()
 	s := &Session{
@@ -3624,11 +3389,9 @@ func TestDeleteReviewComment_NotReAddedFromDisk(t *testing.T) {
 		subscribers: make(map[chan SSEEvent]struct{}),
 	}
 
-	// Add a review comment and write to disk
 	rc := s.AddReviewComment("delete this review comment", "")
 	s.WriteFiles()
 
-	// Verify it's on disk
 	data, err := os.ReadFile(ReviewPathsFor(s.hunkyardJSONPath()).Review)
 	if err != nil {
 		t.Fatalf("read .hunkyard.json: %v", err)
@@ -3639,16 +3402,13 @@ func TestDeleteReviewComment_NotReAddedFromDisk(t *testing.T) {
 		t.Fatalf("expected 1 review comment on disk, got %d", len(cj.ReviewComments))
 	}
 
-	// Delete the review comment in-memory
 	if !s.DeleteReviewComment(rc.ID) {
 		t.Fatal("DeleteReviewComment failed")
 	}
 
-	// Write again
 	quiesceSession(t, s)
 	s.WriteFiles()
 
-	// Read .hunkyard.json — should have no review comments
 	data, err = os.ReadFile(ReviewPathsFor(s.hunkyardJSONPath()).Review)
 	if err != nil {
 		// File removed is also acceptable
@@ -3662,8 +3422,6 @@ func TestDeleteReviewComment_NotReAddedFromDisk(t *testing.T) {
 	}
 }
 
-// TestDeleteReply_NotReAddedFromDisk verifies that when a reply on a file
-// comment is deleted, it does not reappear from disk after WriteFiles.
 func TestDeleteReply_NotReAddedFromDisk(t *testing.T) {
 	dir := t.TempDir()
 	s := &Session{
@@ -3685,10 +3443,8 @@ func TestDeleteReply_NotReAddedFromDisk(t *testing.T) {
 		subscribers: make(map[chan SSEEvent]struct{}),
 	}
 
-	// Write to disk with the reply
 	s.WriteFiles()
 
-	// Delete the reply in-memory
 	if !s.DeleteReply("main.go", "c1", "c1-r1") {
 		t.Fatal("DeleteReply failed")
 	}
@@ -3697,7 +3453,6 @@ func TestDeleteReply_NotReAddedFromDisk(t *testing.T) {
 		t.Fatalf("SyncWriteFiles after delete: %v", err)
 	}
 
-	// Read .hunkyard.json and verify the reply is gone
 	data, err := os.ReadFile(ReviewPathsFor(s.hunkyardJSONPath()).Review)
 	if err != nil {
 		t.Fatalf("read .hunkyard.json: %v", err)
@@ -3715,8 +3470,6 @@ func TestDeleteReply_NotReAddedFromDisk(t *testing.T) {
 	}
 }
 
-// TestDeleteReviewCommentReply_NotReAddedFromDisk verifies that when a reply
-// on a review comment is deleted, it does not reappear from disk after WriteFiles.
 func TestDeleteReviewCommentReply_NotReAddedFromDisk(t *testing.T) {
 	dir := t.TempDir()
 	s := &Session{
@@ -3729,7 +3482,6 @@ func TestDeleteReviewCommentReply_NotReAddedFromDisk(t *testing.T) {
 	}
 	t.Cleanup(func() { quiesceSession(t, s) })
 
-	// Add review comment with a reply, then write to disk
 	rc := s.AddReviewComment("parent review comment", "")
 	reply, ok := s.AddReviewCommentReply(rc.ID, "delete this reply", "agent")
 	if !ok {
@@ -3739,7 +3491,6 @@ func TestDeleteReviewCommentReply_NotReAddedFromDisk(t *testing.T) {
 		t.Fatalf("initial SyncWriteFiles: %v", err)
 	}
 
-	// Delete the reply in-memory
 	if !s.DeleteReviewCommentReply(rc.ID, reply.ID) {
 		t.Fatal("DeleteReviewCommentReply failed")
 	}
@@ -3748,7 +3499,6 @@ func TestDeleteReviewCommentReply_NotReAddedFromDisk(t *testing.T) {
 		t.Fatalf("SyncWriteFiles after delete: %v", err)
 	}
 
-	// Read back .hunkyard.json
 	data, err := os.ReadFile(ReviewPathsFor(s.hunkyardJSONPath()).Review)
 	if err != nil {
 		t.Fatalf("read .hunkyard.json: %v", err)
@@ -3766,9 +3516,6 @@ func TestDeleteReviewCommentReply_NotReAddedFromDisk(t *testing.T) {
 	}
 }
 
-// TestExternalCommentStillMerged verifies that comments added externally to
-// .hunkyard.json (not deleted by user) are still properly merged in — this is
-// a regression test for the existing merge behavior.
 func TestExternalCommentStillMerged(t *testing.T) {
 	dir := t.TempDir()
 	s := &Session{
@@ -3785,7 +3532,6 @@ func TestExternalCommentStillMerged(t *testing.T) {
 		subscribers: make(map[chan SSEEvent]struct{}),
 	}
 
-	// Simulate an external tool writing an additional comment to .hunkyard.json
 	cj := HunkyardJSON{
 		Branch: "main", BaseRef: "abc123", ReviewRound: 1,
 		Files: map[string]HunkyardJSONFile{
@@ -3801,10 +3547,8 @@ func TestExternalCommentStillMerged(t *testing.T) {
 	data, _ := json.MarshalIndent(cj, "", "  ")
 	os.WriteFile(mustMkdirAll(filepath.Join(dir, ".hunkyard", "review.json")), data, 0644)
 
-	// WriteFiles should merge the external comment in
 	s.WriteFiles()
 
-	// Read back .hunkyard.json and verify both comments are present
 	result, _ := os.ReadFile(filepath.Join(dir, ".hunkyard", "review.json"))
 	var got HunkyardJSON
 	json.Unmarshal(result, &got)
@@ -3828,7 +3572,6 @@ func TestSession_SetCommentResolved(t *testing.T) {
 	s := newTestSession(t)
 	c, _ := s.AddComment("plan.md", 1, 1, "", "needs fix", "", "")
 
-	// Resolve
 	resolved, ok := s.SetCommentResolved("plan.md", c.ID, true)
 	if !ok {
 		t.Fatal("SetCommentResolved returned false")
@@ -3837,13 +3580,11 @@ func TestSession_SetCommentResolved(t *testing.T) {
 		t.Error("expected comment to be resolved")
 	}
 
-	// Verify the resolved state persists in GetComments
 	comments := s.GetComments("plan.md")
 	if !comments[0].Resolved {
 		t.Error("resolved state not persisted in GetComments")
 	}
 
-	// Unresolve
 	unresolved, ok := s.SetCommentResolved("plan.md", c.ID, false)
 	if !ok {
 		t.Fatal("SetCommentResolved returned false on unresolve")
@@ -3894,7 +3635,6 @@ func TestSession_FindCommentByID(t *testing.T) {
 	c1, _ := s.AddComment("plan.md", 1, 1, "", "md comment", "", "")
 	c2, _ := s.AddComment("main.go", 5, 5, "", "go comment", "", "")
 
-	// Find with filePath hint
 	found, path, ok := s.FindCommentByID(c1.ID, "plan.md")
 	if !ok {
 		t.Fatal("FindCommentByID with hint returned false")
@@ -3906,7 +3646,6 @@ func TestSession_FindCommentByID(t *testing.T) {
 		t.Errorf("body = %q, want md comment", found.Body)
 	}
 
-	// Find without filePath hint (cross-file search)
 	found2, path2, ok2 := s.FindCommentByID(c2.ID, "")
 	if !ok2 {
 		t.Fatal("FindCommentByID without hint returned false")
@@ -3918,7 +3657,6 @@ func TestSession_FindCommentByID(t *testing.T) {
 		t.Errorf("body = %q, want go comment", found2.Body)
 	}
 
-	// Not found
 	_, _, ok3 := s.FindCommentByID("nonexistent", "")
 	if ok3 {
 		t.Error("expected false for nonexistent comment ID")
@@ -3928,7 +3666,6 @@ func TestSession_FindCommentByID(t *testing.T) {
 func TestSession_ClearAllComments_RemovesHunkyardJSONFromFileList(t *testing.T) {
 	s := newTestSession(t)
 
-	// Add a .hunkyard.json entry to the file list (as would happen when git detects it)
 	s.mu.Lock()
 	s.Files = append(s.Files, &FileEntry{
 		Path:     ".hunkyard.json",
@@ -3948,14 +3685,12 @@ func TestSession_ClearAllComments_RemovesHunkyardJSONFromFileList(t *testing.T) 
 
 	s.ClearAllComments()
 
-	// .hunkyard.json should be removed from the file list
 	for _, f := range s.Files {
 		if filepath.Base(f.Path) == ".hunkyard.json" {
 			t.Error(".hunkyard.json should be removed from file list after ClearAllComments")
 		}
 	}
 
-	// All comments should be gone
 	if s.TotalCommentCount() != 0 {
 		t.Errorf("expected 0 total comments, got %d", s.TotalCommentCount())
 	}
@@ -3963,7 +3698,6 @@ func TestSession_ClearAllComments_RemovesHunkyardJSONFromFileList(t *testing.T) 
 		t.Errorf("expected 0 review comments, got %d", len(s.GetReviewComments()))
 	}
 
-	// Review round should reset to 1
 	if s.GetReviewRound() != 1 {
 		t.Errorf("ReviewRound = %d, want 1 after clear", s.GetReviewRound())
 	}
@@ -3975,14 +3709,12 @@ func TestSession_ClearAllComments_DeletesHunkyardJSONFromDisk(t *testing.T) {
 	quiesceSession(t, s)
 	s.WriteFiles()
 
-	// Verify .hunkyard.json exists
 	if _, err := os.Stat(s.hunkyardJSONPath()); err != nil {
 		t.Fatalf(".hunkyard.json should exist before clear: %v", err)
 	}
 
 	s.ClearAllComments()
 
-	// .hunkyard.json should be deleted from disk
 	if _, err := os.Stat(s.hunkyardJSONPath()); !os.IsNotExist(err) {
 		t.Error(".hunkyard.json should be deleted from disk after ClearAllComments")
 	}
@@ -3994,15 +3726,12 @@ func TestSession_HandleExternalDeletion(t *testing.T) {
 	quiesceSession(t, s)
 	s.WriteFiles()
 
-	// Verify comments exist
 	if s.TotalCommentCount() != 1 {
 		t.Fatal("expected 1 comment before deletion")
 	}
 
-	// Delete the review folder externally (v4: identity is a folder).
 	os.RemoveAll(s.hunkyardJSONPath())
 
-	// handleExternalDeletion should detect the deletion and clear in-memory state
 	deleted := s.handleExternalDeletion(s.hunkyardJSONPath())
 	if !deleted {
 		t.Fatal("handleExternalDeletion should return true when file was deleted")
@@ -4015,7 +3744,6 @@ func TestSession_HandleExternalDeletion(t *testing.T) {
 
 func TestSession_HandleExternalDeletion_NoMtime(t *testing.T) {
 	s := newTestSession(t)
-	// Without ever writing, lastHunkyardJSONMtime is zero — should not detect deletion
 	deleted := s.handleExternalDeletion(s.hunkyardJSONPath())
 	if deleted {
 		t.Error("handleExternalDeletion should return false when mtime is zero")
@@ -4031,13 +3759,11 @@ func TestSession_WriteFiles_RoundTrip(t *testing.T) {
 	quiesceSession(t, s)
 	s.WriteFiles()
 
-	// Read back the .hunkyard.json
 	data1, err := os.ReadFile(ReviewPathsFor(s.hunkyardJSONPath()).Review)
 	if err != nil {
 		t.Fatalf("reading first write: %v", err)
 	}
 
-	// Write again (no changes) and compare
 	quiesceSession(t, s)
 	s.WriteFiles()
 	data2, err := os.ReadFile(ReviewPathsFor(s.hunkyardJSONPath()).Review)
@@ -4045,7 +3771,6 @@ func TestSession_WriteFiles_RoundTrip(t *testing.T) {
 		t.Fatalf("reading second write: %v", err)
 	}
 
-	// Parse both to compare semantically (timestamps may differ)
 	var cj1, cj2 HunkyardJSON
 	json.Unmarshal(data1, &cj1)
 	json.Unmarshal(data2, &cj2)
@@ -4087,7 +3812,6 @@ func TestSession_AddComment_PreservesSideAndQuote(t *testing.T) {
 		t.Errorf("Scope = %q, want line", c.Scope)
 	}
 
-	// Verify roundtrip through WriteFiles
 	quiesceSession(t, s)
 	s.WriteFiles()
 
@@ -4188,7 +3912,6 @@ func TestLoadHunkyardJSON_OrphanedComments(t *testing.T) {
 	dir := initTestRepo(t)
 	branch := "main"
 
-	// Create session with just one file
 	writeFile(t, filepath.Join(dir, "existing.md"), "# Hello")
 	s := &Session{
 		Mode:     "git",
@@ -4201,7 +3924,6 @@ func TestLoadHunkyardJSON_OrphanedComments(t *testing.T) {
 		subscribers: make(map[chan SSEEvent]struct{}),
 	}
 
-	// Write a review file with comments on both existing and orphaned paths
 	hunkyardPath := s.hunkyardJSONPath()
 	cj := HunkyardJSON{
 		Branch:      branch,
@@ -4235,12 +3957,10 @@ func TestLoadHunkyardJSON_OrphanedComments(t *testing.T) {
 
 	s.loadHunkyardJSON()
 
-	// Should now have 2 files
 	if len(s.Files) != 2 {
 		t.Fatalf("expected 2 files, got %d", len(s.Files))
 	}
 
-	// Find the orphaned file
 	var orphaned *FileEntry
 	for _, f := range s.Files {
 		if f.Path == "removed.go" {
@@ -4264,7 +3984,6 @@ func TestLoadHunkyardJSON_OrphanedComments(t *testing.T) {
 		t.Errorf("expected 2 comments, got %d", len(orphaned.Comments))
 	}
 
-	// Existing file should still have its comment
 	var existing *FileEntry
 	for _, f := range s.Files {
 		if f.Path == "existing.md" {
@@ -4297,7 +4016,7 @@ func TestLoadHunkyardJSON_OrphanedNoComments(t *testing.T) {
 		ReviewRound: 1,
 		Files: map[string]HunkyardJSONFile{
 			"existing.md": {Status: "modified"},
-			"removed.go":  {Status: "added", Comments: []Comment{}}, // no comments
+			"removed.go":  {Status: "added", Comments: []Comment{}},
 		},
 	}
 	data, _ := json.Marshal(cj)
@@ -4352,8 +4071,6 @@ func TestGetSessionInfo_OrphanedField(t *testing.T) {
 
 func TestAddComment_PopulatesAnchor(t *testing.T) {
 	s := newTestSession(t)
-	// plan.md content: "# Plan\n\n## Step 1\n\nDo the thing\n"
-	// Lines: 1="# Plan", 2="", 3="## Step 1", 4="", 5="Do the thing"
 	c, ok := s.AddComment("plan.md", 3, 5, "", "Rethink this", "", "")
 	if !ok {
 		t.Fatal("AddComment failed")
@@ -4395,18 +4112,14 @@ func TestAddComment_NoAnchorForReviewComment(t *testing.T) {
 }
 
 func TestAddComment_OldSideAnchorFromBase(t *testing.T) {
-	// Old-side comments reference the base version's line numbers.
-	// extractAnchor should fall back to git show <baseRef>:<path> for the anchor.
 	dir := initTestRepo(t)
 
-	// Create a file on the base branch with known content.
 	goPath := filepath.Join(dir, "main.go")
 	writeFile(t, goPath, "package main\n\nfunc deleted() {\n\t// old code\n}\n")
 	gitT(t, dir, "add", "main.go")
 	gitT(t, dir, "commit", "-m", "add main.go")
 	baseRef := gitT(t, dir, "rev-parse", "HEAD")
 
-	// Create feature branch and modify the file (removing the old function).
 	gitT(t, dir, "checkout", "-b", "feat")
 	writeFile(t, goPath, "package main\n\nfunc newFunc() {\n\t// new code\n}\n")
 	gitT(t, dir, "add", "main.go")
@@ -4431,8 +4144,6 @@ func TestAddComment_OldSideAnchorFromBase(t *testing.T) {
 		roundComplete: make(chan struct{}, 1),
 	}
 
-	// Comment on old-side line 3 ("func deleted() {") — this line doesn't exist
-	// in the working tree, so anchor must come from the base ref.
 	origDir, _ := os.Getwd()
 	os.Chdir(dir)
 	defer os.Chdir(origDir)
@@ -4627,10 +4338,6 @@ func TestClearReviewData(t *testing.T) {
 	}
 }
 
-// TestClearReviewData_ResetsReviewRound: when the review file is wiped
-// out from under a long-lived daemon (`hunkyard cleanup`, manual `rm`), the next
-// pin authored against a fresh review must land on round
-// 1 — not on whatever round the daemon's in-memory state still remembered.
 func TestClearReviewData_ResetsReviewRound(t *testing.T) {
 	s := &Session{
 		Files:         []*FileEntry{{Path: "/", Comments: []Comment{{ID: "c1"}}}},
@@ -4645,8 +4352,6 @@ func TestClearReviewData_ResetsReviewRound(t *testing.T) {
 		t.Errorf("ReviewRound = %d after disk wipe, want 1", s.ReviewRound)
 	}
 }
-
-// --- availableScopes tests ---
 
 func TestAvailableScopes_NilVCS(t *testing.T) {
 	snap, _ := readWorkingTree(nil, "", "main", wtSnapshotKey{})
@@ -4863,12 +4568,9 @@ func TestNewGitSessionReusesInitialScopesThenRefreshes(t *testing.T) {
 
 func TestAvailableScopes_EmptyBaseRef(t *testing.T) {
 	dir := initTestRepo(t)
-	// Create a file and stage it.
 	writeFile(t, filepath.Join(dir, "staged.go"), "package main")
 	gitT(t, dir, "add", "staged.go")
 
-	// Use a real vcs.GitVCS pointed at the test repo.
-	// Need to chdir for vcs.GitVCS to work.
 	origDir, _ := os.Getwd()
 	os.Chdir(dir)
 	defer os.Chdir(origDir)
@@ -4878,19 +4580,15 @@ func TestAvailableScopes_EmptyBaseRef(t *testing.T) {
 		t.Fatal(err)
 	}
 	scopes := snap.scopes
-	// With empty baseRef, "branch" scope should not be added.
 	for _, s := range scopes {
 		if s == "branch" {
 			t.Error("branch scope should not appear with empty baseRef")
 		}
 	}
-	// "all" should always be present.
 	if scopes[0] != "all" {
 		t.Errorf("first scope should be 'all', got %q", scopes[0])
 	}
 }
-
-// --- GetSessionInfoScoped tests ---
 
 func TestGetSessionInfoScoped_EmptyScope(t *testing.T) {
 	s := newTestSession(t)
@@ -4900,7 +4598,6 @@ func TestGetSessionInfoScoped_EmptyScope(t *testing.T) {
 	if info.Mode != "files" {
 		t.Errorf("mode = %q, want files", info.Mode)
 	}
-	// Should delegate to GetSessionInfo, which returns file list.
 	if len(info.Files) == 0 {
 		t.Error("expected at least one file in session info")
 	}
@@ -4946,7 +4643,6 @@ func TestGetSessionInfoScoped_GitScopeNoVCS(t *testing.T) {
 	}
 
 	info := s.GetSessionInfoScoped(context.Background(), "branch", "")
-	// No vcs.VCS means no files can be resolved.
 	if len(info.Files) != 0 {
 		t.Errorf("expected 0 files without vcs.VCS, got %d", len(info.Files))
 	}
@@ -4954,8 +4650,6 @@ func TestGetSessionInfoScoped_GitScopeNoVCS(t *testing.T) {
 		t.Errorf("mode = %q, want git", info.Mode)
 	}
 }
-
-// --- Shutdown tests ---
 
 func TestShutdown(t *testing.T) {
 	s := &Session{
@@ -4976,8 +4670,6 @@ func TestShutdown(t *testing.T) {
 	}
 }
 
-// --- BrowserDisconnect tests ---
-
 func TestBrowserConnectDisconnect(t *testing.T) {
 	s := &Session{
 		subscribers: make(map[chan SSEEvent]struct{}),
@@ -4997,7 +4689,6 @@ func TestBrowserConnectDisconnect(t *testing.T) {
 		t.Error("after disconnect, should have no browser clients")
 	}
 
-	// BrowserDisconnect should not go below 0.
 	s.BrowserDisconnect()
 	if s.HasBrowserClients() {
 		t.Error("double disconnect should still show no clients")
@@ -5019,9 +4710,7 @@ func TestComputeScopedDiffHunks_AddedFileAllScope(t *testing.T) {
 }
 
 func TestComputeScopedDiffHunks_AddedFileUnstagedScope(t *testing.T) {
-	// scope=unstaged + status=added => does not use vcs.FileDiffUnifiedNewFile
 	hunks := computeScopedDiffHunks("test.go", "unstaged", "", "added", "", "package main\n", "", "", nil, false)
-	// No vcs.VCS to fall back on, should return nil.
 	if hunks != nil {
 		t.Error("expected nil hunks for added file with unstaged scope and no vcs.VCS")
 	}
@@ -5047,7 +4736,6 @@ func TestComputeScopedDiffHunks_CommitRangeRename(t *testing.T) {
 	if len(hunks) != 0 {
 		t.Fatalf("rename-only diff with oldPath: got %d hunks, want 0", len(hunks))
 	}
-	// Without oldPath git treats the new path as an added file.
 	wrong := computeScopedDiffHunks("new.go", "branch", commit, "renamed", "", "package x\n", "", dir, &vcs.GitVCS{}, false)
 	if len(wrong) == 0 {
 		t.Fatal("without oldPath, expected spurious add hunks for rename")
@@ -5086,7 +4774,6 @@ func TestGetFileDiffSnapshotScoped_CommitRangeRename(t *testing.T) {
 	}
 }
 
-// Range focus must ignore working-tree scope on /api/file/diff.
 func TestGetFileDiffSnapshotScoped_RangeFocus_IgnoresBranchScope(t *testing.T) {
 	dir := initTestRepo(t)
 	base := gitT(t, dir, "rev-parse", "HEAD")
@@ -5134,7 +4821,6 @@ func TestGetFileDiffSnapshotScoped_CommitRangeRename_PreloadedFile(t *testing.T)
 	os.Chdir(dir)
 	defer os.Chdir(origDir)
 
-	// Session file preloaded without OldPath (common merge-base working-tree path).
 	s := &Session{
 		Mode:        "git",
 		RepoRoot:    dir,
@@ -5158,8 +4844,6 @@ func TestGetFileDiffSnapshotScoped_CommitRangeRename_PreloadedFile(t *testing.T)
 		t.Fatalf("preloaded file without OldPath: got %d hunks, want 0 for rename-only", len(hunks))
 	}
 }
-
-// --- scopedHunks tests ---
 
 func TestScopedHunks_NilVCS(t *testing.T) {
 	fc := vcs.FileChange{Path: "test.go", Status: "modified"}
@@ -5199,8 +4883,6 @@ func TestScopedHunks_UntrackedFile(t *testing.T) {
 		t.Error("expected hunks for untracked file")
 	}
 }
-
-// --- GetSessionInfoScoped with git vcs.VCS ---
 
 func TestGetSessionInfoScoped_GitBranchScope(t *testing.T) {
 	dir := initTestRepo(t)
@@ -5256,7 +4938,6 @@ func TestGetSessionInfoScoped_CommitScope(t *testing.T) {
 	os.Chdir(dir)
 	defer os.Chdir(origDir)
 
-	// Get the commit SHA.
 	sha := gitT(t, dir, "rev-parse", "HEAD")
 
 	s := &Session{
@@ -5295,7 +4976,6 @@ func TestSession_GetCommits_RangeMode(t *testing.T) {
 	gitT(t, dir, "add", "c.go")
 	gitT(t, dir, "commit", "-m", "C")
 
-	// Session is in range mode focused on A..B; git HEAD is C.
 	s := &Session{
 		Mode:        "git",
 		RepoRoot:    dir,
@@ -5361,8 +5041,6 @@ func TestSession_GetCommits_WorkingTreeMode(t *testing.T) {
 		t.Errorf("messages = [%q, %q], want [B, A]", commits[0].Message, commits[1].Message)
 	}
 
-	// Choosing A as the comparison base narrows the sidebar range, while the
-	// comparison picker must still offer A and B from the original branch range.
 	s.BaseRef = commits[1].SHA
 	compareCommits := s.GetCompareCommits()
 	if len(compareCommits) != 2 || compareCommits[0].Message != "B" || compareCommits[1].Message != "A" {
@@ -5387,7 +5065,6 @@ func TestSession_GetCommits_WorkingTreeMode_WithDirtyTreeAddsVirtualTop(t *testi
 	gitT(t, dir, "add", "b.go")
 	gitT(t, dir, "commit", "-m", "B")
 
-	// Leave an unstaged working-tree change so the synthetic top entry appears.
 	writeFile(t, filepath.Join(dir, "b.go"), "package main\n\nfunc B() {}\n\nfunc Dirty() {}\n")
 
 	s := &Session{
@@ -5428,7 +5105,6 @@ func TestSession_GetSessionInfoScoped_VirtualWorkingCommitOnlyShowsUncommitted(t
 	gitT(t, dir, "add", "committed.go")
 	gitT(t, dir, "commit", "-m", "add committed file")
 
-	// One unstaged modification and one untracked file should appear in virtual scope.
 	writeFile(t, filepath.Join(dir, "committed.go"), "package main\n\nfunc Committed() {}\n\nfunc Dirty() {}\n")
 	writeFile(t, filepath.Join(dir, "untracked.go"), "package main\n\nfunc Untracked() {}\n")
 
@@ -5468,7 +5144,7 @@ func TestFileIgnored(t *testing.T) {
 	}{
 		{"*.log", "foo.log", true},
 		{"*.log", "foo.go", false},
-		{"vendor/", "vendor/pkg.go", true}, // dir/ prefix also matches files inside
+		{"vendor/", "vendor/pkg.go", true},
 		{"foo.go", "foo.go", true},
 		{"sub/foo.go", "sub/foo.go", true},
 		{"sub/foo.go", "other/foo.go", false},
@@ -5492,7 +5168,7 @@ func TestDirIgnored(t *testing.T) {
 		{"vendor/", "vendor", true},
 		{"vendor/", "other", false},
 		{"node_modules/", "node_modules", true},
-		{"node_modules", "node_modules", false}, // bare basename: NOT pruned (per contract)
+		{"node_modules", "node_modules", false},
 		{"sub/vendor/", "sub/vendor", true},
 	}
 	for _, c := range cases {
@@ -5504,8 +5180,6 @@ func TestDirIgnored(t *testing.T) {
 	}
 }
 
-// TestSession_GeneratedFlowsThrough verifies that a path matched by a top-level
-// .gitattributes linguist-generated rule is flagged in SessionFileInfo.
 func TestSession_GeneratedFlowsThrough(t *testing.T) {
 	dir := initTestRepo(t)
 	origDir, _ := os.Getwd()

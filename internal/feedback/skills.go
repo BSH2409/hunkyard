@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"regexp"
 
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 )
 
@@ -153,7 +154,7 @@ func (s *Store) RegisterSkills(refs []SkillRef) error {
 		if err != nil {
 			return err
 		}
-		return atomicFile(filepath.Join(s.root, "skills.json"), data)
+		return atomicfile.ReplaceDurably(filepath.Join(s.root, "skills.json"), data, 0600)
 	})
 }
 
