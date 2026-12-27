@@ -62,7 +62,7 @@
         <button class="stack-chip-exit" id="stackChipExit" type="button" title="Exit to working tree" aria-label="Exit to working tree"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
         <div class="stack-popover" id="stackPopover" role="menu" aria-label="Stack navigation"></div>
       </div>
-      <button class="resume-pr-pill" id="resumePrPill" type="button" style="display:none" aria-label="Resume previous range view"></button>
+      <button class="resume-pr-pill" id="resumePrPill" type="button" style="display:none"></button>
     </div>
     <span class="header-notify" id="headerNotify"></span>
   </div>
@@ -154,18 +154,18 @@
       <div class="review-toolbar-controls">
         <button type="button" class="btn btn-sm" id="singleFileToggle" aria-pressed="false">Single file</button>
         <div class="scope-toggle" id="scopeToggle" style="display:none" role="group" aria-label="Change scope">
-          <button class="toggle-btn active" data-scope="all" aria-pressed="true" title="All changes">All</button>
+          <button class="toggle-btn active" data-scope="all" aria-pressed="true">All</button>
           <button class="toggle-btn" data-scope="branch" aria-pressed="false" title="Committed changes">Branch</button>
-          <button class="toggle-btn" data-scope="staged" aria-pressed="false" title="Staged changes">Staged</button>
-          <button class="toggle-btn" data-scope="unstaged" aria-pressed="false" title="Unstaged changes">Unstaged</button>
+          <button class="toggle-btn" data-scope="staged" aria-pressed="false">Staged</button>
+          <button class="toggle-btn" data-scope="unstaged" aria-pressed="false">Unstaged</button>
         </div>
         <div class="scope-toggle" id="sinceToggle" style="display:none" role="group" aria-label="Diff comparison">
-          <button class="toggle-btn active" data-since="all" aria-pressed="true" title="Show the full diff for the current scope and comparison target">Full diff</button>
-          <button class="toggle-btn" data-since="published" aria-pressed="false" aria-describedby="sinceReviewHint" title="Only what changed since you last published a review">Since last review</button>
+          <button class="toggle-btn active" data-since="all" aria-pressed="true">Full diff</button>
+          <button class="toggle-btn" data-since="published" aria-pressed="false" aria-describedby="sinceReviewHint">Since last review</button>
         </div>
         <div class="diff-mode-toggle" id="diffModeToggle" style="display:none" role="group" aria-label="Diff layout">
-          <button class="toggle-btn active" data-mode="split" aria-pressed="true" title="Split diff">Split</button>
-          <button class="toggle-btn" data-mode="unified" aria-pressed="false" title="Unified diff">Unified</button>
+          <button class="toggle-btn active" data-mode="split" aria-pressed="true">Split</button>
+          <button class="toggle-btn" data-mode="unified" aria-pressed="false">Unified</button>
         </div>
       </div>
     </div>
@@ -263,9 +263,8 @@
     <h3 class="modal-title" id="publishReviewHeading">Submit review</h3>
     <div class="publish-review-body">
       <div class="publish-summary">
-        <label for="publishSummary">Review summary</label>
-        <textarea id="publishSummary" rows="4" maxlength="65536" placeholder="Summarize your feedback…" aria-describedby="publishSummaryHint"></textarea>
-        <p id="publishSummaryHint">Optional. Applies to the whole review.</p>
+        <label for="publishSummary">Review summary (optional)</label>
+        <textarea id="publishSummary" rows="4" maxlength="65536"></textarea>
       </div>
       <section class="publish-checklist" id="publishChecklist" aria-labelledby="publishChecklistHeading" hidden>
         <h4 id="publishChecklistHeading"></h4>
@@ -295,7 +294,7 @@
 <dialog class="modal" id="noChangesOverlay" aria-labelledby="noChangesHeading">
   <div class="modal-body">
     <h3 class="modal-title" id="noChangesHeading">No changes this round</h3>
-    <p class="modal-text">You haven't added any new comments or replies. The remaining unresolved threads are from a previous round — the agent has no new feedback to act on.</p>
+    <p class="modal-text">The unresolved threads are from an earlier round.</p>
     <div class="modal-footer">
       <button type="button" class="btn-link modal-footer-start" id="noChangesSendAnyway">Send anyway</button>
       <button type="button" class="btn" id="noChangesGoBack">Go back</button>
@@ -327,7 +326,7 @@
     <button class="btn btn-sm" id="diagramZoomOut" aria-label="Zoom out" title="Zoom out">&minus;</button>
     <span class="diagram-overlay-zoom" id="diagramZoomLabel" aria-live="polite">100%</span>
     <button class="btn btn-sm" id="diagramZoomIn" aria-label="Zoom in" title="Zoom in">+</button>
-    <button class="btn btn-sm" id="diagramZoomReset" aria-label="Reset view" title="Reset view">Reset</button>
+    <button class="btn btn-sm" id="diagramZoomReset" aria-label="Reset view">Reset</button>
     <button type="button" class="icon-btn" id="diagramOverlayClose" aria-label="Close fullscreen view" title="Close (Esc)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
   </div>
   <div class="diagram-overlay-viewport" id="diagramOverlayViewport">

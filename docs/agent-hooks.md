@@ -1,6 +1,6 @@
 # Command hooks
 
-Hunkyard can run **your** shell scripts when a review finishes or is approved - deterministic, auditable side effects, no LLM in the loop. This is the executable counterpart to [agent prompts](agent-prompts.md): prompts feed the agent *text*; command hooks *do* things.
+Hunkyard can run **your** shell scripts when a review finishes or is approved - deterministic, auditable side effects, no LLM in the loop.
 
 ## At a glance
 
@@ -12,7 +12,7 @@ Hunkyard can run **your** shell scripts when a review finishes or is approved - 
 - **Timeout:** each hook is capped at 60 seconds (killed and warned on timeout). Network-bound or long-running work should fork-and-detach from the hook.
 - **Failure never blocks finish:** a hook that errors, times out, or exits non-zero is logged as a warning; the review flow proceeds regardless.
 
-Command hooks are **opt-in and not used by default** - Hunkyard runs zero command hooks out of the box. Config lives under the `hooks` map (`~/.hunkyard.config.json` and/or `.hunkyard.config.json`) and/or conventional files under `.hunkyard/hooks/` (project) and `~/.hunkyard/hooks/` (global). They reuse the same hook names, mode suffixes, resolution order, and project trust flow as prompt templates.
+Config lives under the `hooks` map (`~/.hunkyard.config.json` and/or `.hunkyard.config.json`) and/or conventional files under `.hunkyard/hooks/` (project) and `~/.hunkyard/hooks/` (global).
 
 ## When hooks fire
 
@@ -150,7 +150,7 @@ Each hook is capped at **60 seconds**. A hung hook is killed and reported as a w
 
 Project-level **command hooks run arbitrary code**, so they are gated by the *same* trust flow as project prompts. A checked-in `.hunkyard.config.json` `hooks` entry or `.hunkyard/hooks/*.sh` triggers the trust dialog before Finish/Approve:
 
-1. Everything else works normally - browse, comment, reply, Send now.
+1. Everything else works normally - browse, comment and reply.
 2. **Finish / Approve is blocked** until you choose:
    - **Trust until they change** (recommended) - re-prompt if `.hunkyard.config.json`, any `file:` hook path in the config map, or any discovered `.hunkyard/hooks/*.sh` changes. Hunkyard hashes the **full file contents** of every referenced/discovered hook script (same as prompt templates), so editing a `.sh` body invalidates trust even when the filename stays the same.
    - **Always trust this project** - use project prompts + hooks on future changes without re-prompting
@@ -216,10 +216,8 @@ printf '%s\t%s\t%s\t%s\n' \
 ## Limitations & security
 
 - **Project hooks execute arbitrary code.** Treat a checked-in `.hunkyard/hooks/*.sh` or project `hooks` config the way you'd treat a post-install npm script - the trust flow is your gate, but once trusted, the script runs on every Finish/Approve.
-- A 60s timeout caps each hook; long work must detach.
-- Hook output never reaches the agent prompt. If you want to *instruct* the agent (e.g. change what it does next), use [agent prompts](agent-prompts.md), not command hooks.
+- Hook output never reaches the agent prompt. To tell the agent what to do next, write it in the review summary.
 
 ## See also
 
-- [Agent prompts](agent-prompts.md) - the template-based counterpart that feeds the agent text
-- [Configuration](../README.md#configuration) - `hunkyard config --generate`, global vs project keys
+- [Configuration](guide.md#configuration) - `hunkyard config --generate`, global vs project keys

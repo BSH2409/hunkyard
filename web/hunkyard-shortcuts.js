@@ -32,7 +32,7 @@
       { id: 'edit_comment', binding: 'e', action: 'Edit comment on focused block', modes: CODE_REVIEW_ONLY },
       { id: 'delete_comment', binding: 'd', action: 'Delete comment on focused block', modes: CODE_REVIEW_ONLY },
       { id: 'general_comment', binding: 'Shift+G', action: 'General comment', modes: CODE_REVIEW_ONLY },
-      { binding: 'Ctrl+Enter', action: 'Comment', modes: BOTH, fixed: true },
+      { binding: 'Ctrl+Enter', action: 'Submit comment', modes: BOTH, fixed: true },
     ]},
     { label: 'Review', section: 'review', shortcuts: [
       { id: 'finish_review', binding: 'Shift+F', action: 'Finish review', modes: BOTH },
@@ -54,7 +54,7 @@
       { id: 'toggle_file_tree', binding: 'b', action: 'Toggle file tree', modes: CODE_REVIEW_ONLY },
       { id: 'toggle_comments', binding: 'Shift+C', action: 'Toggle comments panel', modes: BOTH },
       { id: 'toggle_toc', binding: 't', action: 'Toggle table of contents', mode: 'file mode', modes: CODE_REVIEW_ONLY },
-      { id: 'toggle_resolved', binding: 'h', action: 'Toggle hide resolved', modes: CODE_REVIEW_ONLY },
+      { id: 'toggle_resolved', binding: 'h', action: 'Show or hide resolved comments', modes: CODE_REVIEW_ONLY },
       { binding: 'Cmd/Ctrl+F', action: 'Find in diff (press again for the browser\'s find)', modes: CODE_REVIEW_ONLY, fixed: true },
       { binding: 'Cmd/Ctrl+G', action: 'Next match (Shift for previous)', modes: CODE_REVIEW_ONLY, fixed: true },
       { binding: 'Esc', action: 'Cancel / clear focus', modes: BOTH, fixed: true },

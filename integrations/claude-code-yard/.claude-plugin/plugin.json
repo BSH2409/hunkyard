@@ -1,7 +1,7 @@
 {
   "name": "hunkyard-yard",
   "version": "0.1.0",
-  "description": "Early: hunkyard's Preference Yard in a Claude Code pane. Review the inbox of learned preference rules, then accept, pin, merge, rescope, edit or retire them by hand.",
+  "description": "Early: hunkyard's Preference Yard in a Claude Code pane. Decide the suggestions, accept, pin, merge, rescope, edit or retire rules, and turn packs on or off.",
   "author": {
     "name": "BSH2409"
   },

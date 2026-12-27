@@ -1,7 +1,7 @@
 # Renderers
 
 A renderer turns source text into a visual view that you can still comment on
-line by line. Renderers ship with Hunkyard: today there is one, Mermaid, and new
+line by line. Renderers ship with Hunkyard: Mermaid and math are built in, and new
 ones (for example Arazzo workflows) are added to Hunkyard's codebase the same way.
 Hunkyard does not load renderer scripts from outside its embedded assets.
 

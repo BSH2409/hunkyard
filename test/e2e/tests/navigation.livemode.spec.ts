@@ -102,7 +102,7 @@ test.describe('navigation — link, pushState, redirects (Scenarios 10–13)', (
     await expect(page.locator('#liveRouteName')).toHaveText('/dashboard', { timeout: 10_000 });
   });
 
-  test('cross-origin redirect surfaces an "open in real browser" affordance', async ({ page }) => {
+  test('cross-origin redirect offers to open the page in a new tab', async ({ page }) => {
     await waitForAgentReady(page);
     await exitPinMode(page);
     await setIframeRoute(page, '/redirect-cross');

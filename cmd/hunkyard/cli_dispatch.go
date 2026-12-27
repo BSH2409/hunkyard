@@ -337,7 +337,7 @@ func printCommandHelp(command commandDescriptor) {
 }
 
 func printHelp() {
-	fmt.Fprintf(os.Stderr, `hunkyard — local browser diff review for Codex and Claude CLI
+	fmt.Fprintf(os.Stderr, `hunkyard — review your coding agent's work and teach it your rules (Claude Code and Codex)
 
   hunkyard yard                       See what is waiting for you, in the terminal
   hunkyard doctor                     Check the setup, fix it and change settings
@@ -392,10 +392,13 @@ Environment:
   HUNKYARD_ALLOW_UNAUTHENTICATED_NETWORK=1
                           Allow wildcard binding (default: 1; 0 disables it)
   HUNKYARD_OWNER_ID       Stable launching host identity, such as codex:SESSION or claude:SESSION
-  CODEX_HOME             Canonical preference home (default: ~/.codex)
+  HUNKYARD_PREFERENCES_HOME
+                          Folder that holds preferences/ (default: ~/.hunkyard)
+  CODEX_HOME             Codex configuration folder (default: ~/.codex)
 
-All assets, review data, and preference operations remain local. The launching
-Codex or Claude session owns any model-provider communication.
+Reviews and rules are stored on this machine. Auto resolve, Polish, automatic
+maintenance and agents invited to a review's chat run your claude or codex CLI,
+which contacts its own provider.
 
 Commands: %s
 Agents: %s

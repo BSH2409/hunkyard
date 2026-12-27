@@ -719,7 +719,6 @@
       var label = isAnyCardExpanded() ? 'Collapse all' : 'Expand all';
       button.hidden = !els.panelBody.querySelector('.comment-card');
       button.textContent = label;
-      button.title = label;
       button.setAttribute('aria-pressed', String(isAnyCardExpanded()));
     }
 

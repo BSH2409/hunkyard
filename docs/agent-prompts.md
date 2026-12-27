@@ -1,19 +1,19 @@
 # Agent prompts
 
-Hunkyard can inject **your** instructions when a review finishes or is approved - without Hunkyard choosing workflows on your behalf.
+Finish templates are your own instructions for the agent, written as Go `text/template` files.
 
-Prompt hooks are **templates** (Go `text/template`), not shell commands. They feed the finish modal, blocking `hunkyard` stdout (plain text), and plan hooks.
+> **Reviews do not use these templates in this build.** When you submit, the agent receives the feedback batch with a `next_command` and an `instruction` (see [agent feedback delivery](agent-feedback.md)). Hunkyard still finds the templates and asks you to trust a project that has them. To run something on submit, use [command hooks](agent-hooks.md).
 
 ## When hooks fire
 
 | Hook | Fires when |
 | ---- | ---------- |
-| `on_finish_unresolved` | Finish review with open comments (fallback for all modes) |
+| `on_finish_unresolved` | Submit with **Comment** or **Request changes** (fallback for all modes) |
 | `on_finish_unresolved:files` | Unresolved finish - single-file or plan review |
 | `on_finish_unresolved:diff` | Unresolved finish - branch / PR / range review |
 | `on_finish_unresolved:live` | Unresolved finish - live URL review |
 | `on_finish_unresolved:preview` | Unresolved finish - static HTML preview |
-| `on_finish_approved` | Approve with zero unresolved comments (fallback) |
+| `on_finish_approved` | Submit with **Approve** (fallback) |
 | `on_finish_approved:files` / `:diff` / `:live` / `:preview` | Mode-specific approve hooks |
 
 Resolution order for e.g. `on_finish_unresolved` in a PR review:
@@ -56,8 +56,6 @@ Explicit `prompts` config still wins over conventional files and is useful for n
 | `on_finish_approved` | `.hunkyard/prompts/on_finish_approved.md` |
 | `on_finish_approved:files` | `.hunkyard/prompts/on_finish_approved.files.md` |
 
-Config keys use `:` for mode suffixes; filenames use `.` instead (e.g. `on_finish_unresolved:diff` → `on_finish_unresolved.diff.md`).
-
 `agent_cmd` stays global-only; `prompts` is allowed in project config.
 
 ### Shipped templates
@@ -67,8 +65,6 @@ Config keys use `:` for mode suffixes; filenames use `.` instead (e.g. `on_finis
 | [`integrations/prompts/on_finish_approved.md`](../integrations/prompts/on_finish_approved.md) | Stock approve message |
 | [`integrations/prompts/on_finish_unresolved.md`](../integrations/prompts/on_finish_unresolved.md) | Stock unresolved finish (count, embedded comments, actions, reconnect) |
 | [`integrations/prompts/examples/`](../integrations/prompts/examples/) | Optional playbooks (large-PR batching, AGENTS.md extraction, etc.) |
-
-Copy the defaults with `cd ~ && hunkyard install prompts` (global) or `hunkyard install prompts` from your repo root, wire them in `.hunkyard.config.json` if you use non-standard paths, and customize from there.
 
 ### Install command
 
@@ -130,37 +126,14 @@ Templates receive these variables (snake_case in templates):
 
 Project-level prompts are treated like untrusted `AGENTS.md` until you confirm them.
 
-1. Everything else works normally - browse, comment, reply, Send now.
+1. Everything else works normally - browse, comment and reply.
 2. **Finish / Approve is blocked** until you choose:
    - **Trust until they change** (recommended) - re-prompt if `.hunkyard.config.json` or referenced files change
    - **Always trust this project** - use project prompts on future changes without re-prompting
    - **Use Hunkyard defaults** - ignore project prompts for this repo
 3. The trust dialog shows **rendered previews** for each configured hook and lists source files.
-4. The finish modal always shows the final `prompt` before copy/send.
 
 Trust is stored in global config under `trusted_project_prompts` (keyed by repo root hash).
-
-## Defaults and finish JSON fields
-
-When no project or global template matches, behavior is unchanged from stock Hunkyard defaults (except blocking `hunkyard` stdout is **plain text**, not JSON - see below).
-
-### Blocking `hunkyard` stdout (agents)
-
-| Output | Content |
-| ------ | ------- |
-| **stdout** | Rendered `prompt` text - stock defaults embed `comments_unresolved_json` on unresolved finish and `comments_json` on approve. Custom templates choose what to include. |
-| **stderr** | `approved: true` or `approved: false`, plus session stats on approve |
-
-`/api/finish` and `/api/review-cycle` still return JSON for the browser and plan hooks. Only the foreground `hunkyard` client writes text to stdout.
-
-### Finish API JSON (browser / hooks)
-
-| Field | Consumer | Stock behavior |
-| ----- | -------- | -------------- |
-| `comments` | Structured consumers | Unresolved comment objects (empty on approve) |
-| `prompt` | Blocking stdout, finish modal, clipboard, plan hooks | Full rendered body (count line, embedded comments JSON, actions, reconnect) |
-
-Custom templates choose what to include. Omit `{{.comments_unresolved_json}}` / `{{.comments_json}}` to keep comment data out of the prompt text; the API `comments` field is unchanged.
 
 ## Limitations
 
@@ -173,5 +146,5 @@ Custom templates choose what to include. Omit `{{.comments_unresolved_json}}` / 
 
 ## See also
 
-- [Configuration](../README.md#configuration) - `hunkyard config --generate`, global vs project keys
+- [Configuration](guide.md#configuration) - `hunkyard config --generate`, global vs project keys
 - [hunkyard skill](../integrations/) - how agents consume finish JSON

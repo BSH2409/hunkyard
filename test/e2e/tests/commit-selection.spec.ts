@@ -59,7 +59,7 @@ test.describe('Commit Selection', () => {
     await expect(commits.first()).toHaveClass(/is-from/);
     await expect(allItem(page)).not.toHaveClass(/active/);
     await expect(since).toBeDisabled();
-    await expect(since).toHaveAccessibleDescription('Choose All commits.');
+    await expect(since).toHaveAccessibleDescription('Since last review needs All commits.');
     await expect(page.getByRole('button', { name: 'Full diff' })).toHaveAttribute('aria-pressed', 'true');
     // Auth commit touches six files (skill.md included, branch fixture);
     // handler.js (other commit) and the uncommitted files drop out.

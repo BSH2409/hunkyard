@@ -673,7 +673,7 @@
       if (publication) {
         window.hunkyardReview.published();
         var preferenceStatus = document.getElementById('preferenceStatus');
-        if (preferenceStatus) preferenceStatus.textContent = 'Preference classification pending in the launching CLI.';
+        if (preferenceStatus) preferenceStatus.textContent = 'Your agent has not checked this feedback for preferences yet.';
       }
       var approved = !!data.approved;
       var prompt = data.prompt || 'I reviewed the changes, no feedback, good to go!';
@@ -715,7 +715,7 @@
         } else {
           messageEl.style.display = '';
           messageEl.textContent =
-            "Your feedback is saved. The next review round will appear here.";
+            "The next review round will appear here.";
         }
       }
 
@@ -731,9 +731,7 @@
           if (statParts.length) {
             var plainText = 'Done reviewing — ' + statParts.join(' · ');
             receiptEl.setAttribute('data-copy-text', plainText);
-            var html = 'Done reviewing <span class="sep">—</span> ';
-            html += statParts.join(' <span class="sep">·</span> ');
-            lineEl.innerHTML = html;
+            lineEl.innerHTML = statParts.join(' <span class="sep">·</span> ');
             receiptEl.style.display = '';
             wireSummaryCopyBtn();
           } else {
@@ -1180,12 +1178,10 @@
   var paused = false;
 
   function pausedOverlayHTML(info) {
-    var id = escapeHTML((info && info.review_id) || '');
     var command = escapeHTML((info && info.command) || ('hunkyard --session ' + ((info && info.review_id) || '')));
     return '<div class="modal-body paused-dialog">' +
       '<h3 class="modal-title" id="pausedHeading">Review paused</h3>' +
       '<p class="modal-text">Ask your agent to resume this review.</p>' +
-      '<p class="paused-id">Review <code>' + id + '</code></p>' +
       '<div class="paused-command"><code>' + command + '</code>' +
       '<button type="button" class="btn btn-sm paused-copy" data-copy="' + command + '" aria-label="Copy resume command">Copy</button></div>' +
       '</div>';
@@ -1320,8 +1316,7 @@
       overlay.innerHTML =
         '<div class="modal-body">' +
           '<h3 id="projectPromptTrustTitle" class="modal-title">Trust this project\'s instructions and commands?</h3>' +
-          '<p class="modal-text ppt-sub">This repository defines agent instructions, or commands that run on your machine when you submit a review. ' +
-            'Read them before you trust the project. ' +
+          '<p class="modal-text ppt-sub">Read them before you trust the project. Commands run on your machine when you submit a review. ' +
             '<a href="' + escapeHTML(AGENT_PROMPTS_GUIDE_URL) + '" target="_blank" rel="noopener">Agent prompts guide</a>, ' +
             '<a href="' + escapeHTML(COMMAND_HOOKS_GUIDE_URL) + '" target="_blank" rel="noopener">command hooks guide</a>.</p>' +
           '<ul class="ppt-sources"></ul>' +

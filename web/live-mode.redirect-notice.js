@@ -2,7 +2,7 @@
 //
 // When the iframe's agent posts a `cross-origin-redirect` message (because
 // the page tried to navigate to a different origin we can't proxy), we show
-// a banner inside the iframe frame with "Open in real browser" + Dismiss
+// a banner inside the iframe frame with "Open in new tab" + Dismiss
 // actions. Esc key dismisses the notice (and any iframe-error banner).
 'use strict';
 (function (root, factory) {
@@ -43,7 +43,7 @@
       n.className = 'hunkyard-live-redirect-notice';
       n.innerHTML =
         'Live mode can\'t follow you to <code>' + escape(url) + '</code>. ' +
-        '<button type="button" class="btn btn-sm hunkyard-live-redirect-open">Open in real browser</button>' +
+        '<button type="button" class="btn btn-sm hunkyard-live-redirect-open">Open in new tab</button>' +
         '<button type="button" class="btn btn-sm hunkyard-live-redirect-dismiss">Dismiss</button>';
       n.querySelector('.hunkyard-live-redirect-open').addEventListener('click', function () {
         window.open(url, '_blank', 'noopener');

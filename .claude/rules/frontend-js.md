@@ -16,7 +16,7 @@ paths:
 - When implementing UI state logic that counts comments, account for ALL comment types (file-scoped AND review-level).
 
 ## Persisted Settings (cookies, not localStorage)
-- Use cookies for any setting that should persist across `hunkyard` invocations. Hunkyard defaults to a random port (`port=0`), and localStorage is scoped per origin (scheme + host + **port**), so localStorage settings reset every run. Cookies are host-scoped and survive port changes.
+- Use cookies for any setting that should persist across `hunkyard` invocations. A review can run on a different port each time, and localStorage is scoped per origin (scheme + host + **port**), so localStorage settings can reset between runs. Cookies are host-scoped and survive port changes.
 - Persisted settings live in a single `hunkyard-settings` JSON cookie via `getSetting(key, fallback)` / `setSetting(key, value)`. The exception is `hunkyard-templates`, which stays in its own cookie because it's user-defined and can be longer.
 - localStorage is fine for transient per-session data (e.g., `hunkyard-draft-*` autosave keys that are review-specific anyway).
 - Before adding persistence to a setting, ask whether it should be sticky. Transient view state (active filter, sort order on a list) usually shouldn't be — users coming back to a new review with "resolved-only" active would miss new open comments. Persist preferences (theme, width, hide-resolved), not transient views.

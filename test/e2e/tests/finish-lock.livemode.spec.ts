@@ -35,7 +35,7 @@ test.describe('finish button after server shutdown', () => {
 
     // Resolving refreshes the panel, which relabels the finish button.
     await page.locator('#commentsPanelBody .hunkyard-live-comment-resolve').first().click();
-    await expect(page.locator('#commentsPanelBody .hunkyard-live-comment-resolve[title="Unresolve"]')).toHaveCount(1);
+    await expect(page.locator('#commentsPanelBody .hunkyard-live-comment-resolve[aria-label="Unresolve thread"]')).toHaveCount(1);
 
     await expect(finishBtn).toHaveText('Session complete');
     await expect(finishBtn).toBeDisabled();

@@ -213,9 +213,9 @@
       vp.setAttribute('role', 'group');
       vp.setAttribute('aria-label', 'Viewport size');
       var presetButtons = VIEWPORTS.concat({ key: 'custom', label: 'Custom' }).map(function (preset) {
-        var title = preset.w ? preset.label + ' (' + preset.w + ' px)' : preset.label;
+        var title = preset.w ? ' title="' + preset.label + ' (' + preset.w + ' px)"' : '';
         return '<button type="button" class="toggle-btn" data-viewport="' + preset.key +
-          '" aria-pressed="false" title="' + title + '">' + preset.label + '</button>';
+          '" aria-pressed="false"' + title + '>' + preset.label + '</button>';
       });
       // The width field takes the Custom button's place, at the button's width.
       var customButton = presetButtons.pop();
@@ -317,7 +317,7 @@
         '<span class="hunkyard-live-context-primary">' +
         '<span><strong>Commenting unavailable</strong> — Hunkyard could not connect to this page.</span>' +
         '</span>' +
-        '<p class="hunkyard-live-context-help">You can still browse. Hunkyard cannot inject its commenting agent. ' +
+        '<p class="hunkyard-live-context-help">You can still browse. ' +
         '<a class="hunkyard-live-context-guide" id="liveUnavailableGuide" href="https://github.com/BSH2409/hunkyard/blob/main/docs/live-mode.md" target="_blank" rel="noopener noreferrer">Troubleshooting guide</a>' +
         '</p>' +
         '</div>' +
@@ -626,24 +626,19 @@
         'Select an element on this page. Use Browse to switch pages.';
     } else if (body) {
       body.replaceChildren();
-      var strong = document.createElement('strong');
-      strong.textContent = isArea ? 'Drawing an area' : isPin ? 'Commenting' : 'Browsing';
-      body.appendChild(strong);
       if (isArea) {
-        body.append(' — drag or choose two corners.', keyboardHint(' Use arrow keys and Enter from the keyboard. Esc cancels.'));
+        body.append('Drag or choose two corners.', keyboardHint(' Or use arrow keys and Enter. Esc cancels.'));
       } else if (isPin) {
         var pinKbd = document.createElement('kbd');
         pinKbd.textContent = bindingLabel || 'P';
-        body.append(' — click or tap an element to leave feedback.',
+        body.append('Click or tap an element to leave feedback.',
           keyboardHint(' Press Enter on a focused control, or ', pinKbd, ' to browse.'));
       } else if (binding) {
-        body.append(' — press ');
         var navKbd = document.createElement('kbd');
         navKbd.textContent = bindingLabel;
-        body.appendChild(navKbd);
-        body.append(' or choose Comment to leave feedback.');
+        body.append('Choose Comment', keyboardHint(' or press ', navKbd), ' to leave feedback.');
       } else {
-        body.append(' — choose Comment to leave feedback.');
+        body.append('Choose Comment to leave feedback.');
       }
     }
     var commentBtn = els.modeToggle && els.modeToggle.querySelector('.toggle-btn[data-mode="pin"]');
@@ -668,11 +663,7 @@
       pinBtn.setAttribute('disabled', '');
       // Keep a Loading… title while unavailable/connecting so the disabled
       // button's purpose is clear.
-      if (state.agentConnectionState === 'unavailable') {
-        pinBtn.setAttribute('title', 'Commenting unavailable');
-      } else {
-        pinBtn.setAttribute('title', 'Loading…');
-      }
+      pinBtn.setAttribute('title', state.agentConnectionState === 'connecting' ? 'Loading…' : 'Commenting unavailable');
     }
     updateModeHint();
   }
@@ -2351,7 +2342,7 @@
     button.disabled = (!pickingDraftTarget && full) || saving || !state.agentReady;
     hint.textContent = pickingDraftTarget
       ? (targetToReplace ? 'Select a replacement element on this page.' : 'Select an element on this page. Use Browse to switch pages.')
-      : full ? 'Eight targets attached.' : '';
+      : full ? 'Limit of eight targets reached.' : '';
     list.hidden = draftTargets.length === 0;
     list.replaceChildren();
     draftTargets.forEach(function (target) {
@@ -2833,7 +2824,7 @@
     if (parentOf && parentOf !== composerSelectionId) return;
     var sizeMod = window.hunkyard.live.size;
     if (sizeMod && sizeMod.selectionTooLarge(domAnchor)) {
-      showToast('selection too large to save');
+      showToast('Selection is too large to save. Choose a smaller element.');
       return;
     }
     if (!state.commentsPanelOpen && panelCtl && !pickingDraftTarget) {
@@ -3150,7 +3141,7 @@
       updateConnectionUI();
       return;
     }
-    showToast(e.kind + ': ' + e.message);
+    showToast(e.message);
   }
   function handleFocusState(b) {
     state.focusInInput = !!b;

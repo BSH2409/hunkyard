@@ -71,7 +71,7 @@ test.describe('Review-level comments — Git Mode', () => {
       const card = page.locator('#reviewConversation .comment-card').first();
       await expect(card).toBeVisible();
 
-      await card.locator('button[title="Edit"]').click();
+      await card.locator('button[data-action="edit"]').click();
       const textarea = card.locator('textarea');
       await expect(textarea).toHaveValue('original review');
       await textarea.fill('updated review');

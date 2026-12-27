@@ -926,7 +926,7 @@ test('runFinishReview: a not-approved finish clears a countdown left over from a
 
   approved = false;
   await s.runFinishReview({ onWaiting: () => {} });
-  assert.match(els.messageEl.textContent, /^Your feedback is saved\./);
+  assert.match(els.messageEl.textContent, /^The next review round will appear here\./);
   assert.equal(els.messageEl.getAttribute('role'), null);
   assert.equal(doc.getElementById('waitingCloseCancel').style.display, 'none');
 

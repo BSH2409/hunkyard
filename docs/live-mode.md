@@ -79,7 +79,7 @@ Typical causes:
    `http://localhost:<port>/live` (not `http://127.0.0.1:…`). The proxy injects
    agent `<script src="http://localhost:…">` tags; if the chrome tab is on
    `127.0.0.1`, `postMessage` target origins do not match and `agent-ready` is
-   dropped. Point `--live` / `hunkyard live` at whatever host your app actually
+   dropped. Point `hunkyard live` at whatever host your app actually
    binds (often `127.0.0.1`), but keep the Hunkyard UI on `localhost`.
 
 **Quick checks**
@@ -227,6 +227,9 @@ includes every item for that round under `review_checklist`. Each entry has
 the original title and route and a `reviewed` status, even if there are no
 comments. If the agent changes the checklist while the dialog is open, close
 it and review the updated list before submitting.
+
+If the project has its own prompts or command hooks, Hunkyard asks you to trust them
+before you can submit. See [Project hook trust](agent-hooks.md#project-hook-trust).
 
 If you try to finish with an open draft, Hunkyard returns you to its editor.
 Save or cancel the draft, then submit the review. If feedback is still saving,

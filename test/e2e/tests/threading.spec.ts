@@ -257,15 +257,15 @@ test.describe('Comment Threading', () => {
 
     // Resolve: shows Unresolve and collapses.
     await card.hover();
-    await card.locator('.comment-actions button[title="Resolve"]').click();
-    await expect(section.locator('.comment-actions button[title="Unresolve"]')).toBeVisible();
+    await card.locator('.comment-actions button[aria-label="Resolve thread"]').click();
+    await expect(section.locator('.comment-actions button[aria-label="Unresolve thread"]')).toBeVisible();
     await expect(section.locator('.comment-card.collapsed')).toHaveCount(1);
 
     // Expand, then Unresolve: back to an active, expanded comment.
     await section.locator('.comment-collapse-btn').click();
     await section.locator('.comment-card').hover();
-    await section.locator('.comment-actions button[title="Unresolve"]').click();
-    await expect(section.locator('.comment-actions button[title="Unresolve"]')).toHaveCount(0);
+    await section.locator('.comment-actions button[aria-label="Unresolve thread"]').click();
+    await expect(section.locator('.comment-actions button[aria-label="Unresolve thread"]')).toHaveCount(0);
     await expect(section.locator('.comment-card:not(.collapsed)')).toHaveCount(1);
 
     // Collapse chevron toggles the body.
@@ -288,7 +288,7 @@ test.describe('Comment Threading', () => {
 
     // Collapsed by default with Unresolve button
     await expect(card).toHaveClass(/collapsed/);
-    await expect(section.locator('.comment-actions button[title="Unresolve"]')).toBeVisible();
+    await expect(section.locator('.comment-actions button[aria-label="Unresolve thread"]')).toBeVisible();
 
     // Expand — should show body, reply, and reply input
     await card.locator('.comment-collapse-btn').click();
@@ -306,7 +306,7 @@ test.describe('Comment Threading', () => {
     const card = section.locator('.comment-card');
     await expect(card).toBeVisible();
     await card.hover();
-    await card.locator('.comment-actions button[title="Resolve"]').click();
+    await card.locator('.comment-actions button[aria-label="Resolve thread"]').click();
     await expect(section.locator('.comment-card.collapsed')).toHaveCount(1);
   });
 });

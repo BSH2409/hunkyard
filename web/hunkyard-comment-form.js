@@ -54,11 +54,6 @@
     title.textContent = 'Save as template';
     dialog.appendChild(title);
 
-    var desc = document.createElement('p');
-    desc.className = 'modal-text';
-    desc.textContent = 'Give the template a short title, edit its text, then save.';
-    dialog.appendChild(desc);
-
     var titleInput = document.createElement('input');
     titleInput.type = 'text';
     titleInput.className = 'save-template-input save-template-title';

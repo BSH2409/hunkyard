@@ -391,7 +391,6 @@
     resolveBtn.dataset.commentId = commentId;
     resolveBtn.dataset.pathname = storagePath;
     var resolveLabel = c.resolved ? 'Unresolve' : 'Resolve';
-    resolveBtn.title = resolveLabel;
     resolveBtn.setAttribute('aria-label', resolveLabel + ' thread');
     var resolveIcon = c.resolved
       ? (deps.iconUnresolve || '')

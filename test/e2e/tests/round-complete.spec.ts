@@ -124,7 +124,7 @@ test.describe('Multi-Round — Frontend', () => {
     await expect(page.locator('#commentCount')).toBeVisible();
   });
 
-  test('explicit approval with no comments shows the "Done reviewing" summary', async ({ page }) => {
+  test('explicit approval with no comments shows the review totals', async ({ page }) => {
     await loadPage(page);
     await clickFinish(page, 'approve');
 
@@ -133,7 +133,8 @@ test.describe('Multi-Round — Frontend', () => {
     await expect(page.locator('#waitingDialog')).toHaveClass(/approved/);
     await expect(page.locator('#waitingHeading')).toHaveText('Approved');
     await expect(page.locator('#summaryReceipt')).toBeVisible();
-    await expect(page.locator('#summaryLine')).toContainText('Done reviewing');
+    await expect(page.locator('#summaryLine')).toHaveText(/\d/);
+    await expect(page.locator('#summaryReceipt')).toHaveAttribute('data-copy-text', /^Done reviewing/);
   });
 
   test('an agent-resolved comment renders collapsed with Unresolve, expands, and turns Finish into Approve', async ({ page, request }) => {
@@ -145,7 +146,7 @@ test.describe('Multi-Round — Frontend', () => {
     const resolved = page.locator('.comment-card.resolved-card');
     await expect(resolved).toHaveCount(1);
     await expect(resolved).toHaveClass(/collapsed/);
-    await expect(page.locator('.comment-actions button[title="Unresolve"]')).toBeVisible();
+    await expect(page.locator('.comment-actions button[aria-label="Unresolve thread"]')).toBeVisible();
 
     // Chevron expands to the body, then collapses again.
     await resolved.locator('.comment-collapse-btn').click();
