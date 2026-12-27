@@ -10,7 +10,6 @@ import (
 	"testing"
 )
 
-// flags is whether the built-in check name flags line in path.
 func flags(t *testing.T, name, path, line string) bool {
 	t.Helper()
 	check, ok := builtInChecks[name]

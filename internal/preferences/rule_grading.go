@@ -18,27 +18,23 @@ import (
 )
 
 const (
-	// gradingSampleEvery is how many edits pass between queued samples.
-	gradingSampleEvery = 3
-	// gradingQueueLimit bounds the queue; the oldest samples are dropped.
-	gradingQueueLimit = 40
-	// gradingExcerptRunes bounds the edited text kept with a sample.
+	gradingSampleEvery  = 3
+	gradingQueueLimit   = 40
 	gradingExcerptRunes = 4000
 	gradingMarker       = "GRADES:"
 )
 
-// gradingSample is one edit kept for grading: the text the agent wrote and
-// the pack rules that bear on it. Fresh rules were delivered with this
-// edit, so the text was written without them; held rules were already in
-// the context. Samples never leave the machine.
+// Fresh rules were delivered with this edit, so the text was written without
+// them; held rules were already in the context. Samples never leave the
+// machine.
 type gradingSample struct {
 	ID       string `json:"id,omitempty"`
 	At       string `json:"at"`
 	Language string `json:"language"`
 	Path     string `json:"path"`
 	Text     string `json:"text"`
-	// Nearby is existing code from the edited file or a neighbour, so a
-	// rule that defers to the repository's own style can be judged.
+	// Existing code, so a rule that defers to the repository's own style can be
+	// judged.
 	Nearby string   `json:"nearby,omitempty"`
 	Fresh  []string `json:"fresh"`
 	Held   []string `json:"held,omitempty"`
@@ -48,8 +44,6 @@ func (s *Store) withScoresLock(fn func() error) error {
 	return withFileLock(s.dataPath("rule-scores.json.lock"), false, fn)
 }
 
-// editedText is what an edit tool call writes: the new text of a Claude
-// edit, or the added lines of a Codex apply_patch patch.
 func editedText(input map[string]any) string {
 	parts := []string{textField(input["new_string"]), textField(input["content"])}
 	if edits, ok := input["edits"].([]any); ok {
@@ -75,11 +69,8 @@ func editedText(input map[string]any) string {
 	return strings.TrimSpace(strings.Join(added, "\n"))
 }
 
-// gradingNearbyRunes bounds the existing code kept with a sample.
 const gradingNearbyRunes = 1200
 
-// nearbyCode is the start of the edited file as it stands, or of another
-// file of the same kind beside it, or "".
 func nearbyCode(name string) string {
 	candidates := []string{name}
 	if siblings, err := filepath.Glob(filepath.Join(filepath.Dir(name), "*"+filepath.Ext(name))); err == nil {
@@ -100,8 +91,6 @@ func nearbyCode(name string) string {
 	return ""
 }
 
-// gradingInterval is how many edits pass between samples.
-// HUNKYARD_GRADING_SAMPLE_EVERY overrides it, for measuring every edit.
 func gradingInterval() int {
 	if every, err := strconv.Atoi(os.Getenv("HUNKYARD_GRADING_SAMPLE_EVERY")); err == nil && every > 0 {
 		return every
@@ -109,8 +98,8 @@ func gradingInterval() int {
 	return gradingSampleEvery
 }
 
-// prepareGradingSample samples edits and filters their text before either
-// the pending-edit state or the grading queue can retain it.
+// The text is filtered before either the pending-edit state or the grading
+// queue can retain it.
 func (s *Store) prepareGradingSample(sample gradingSample, turn int) (gradingSample, bool) {
 	if len(sample.Fresh)+len(sample.Held) == 0 || sample.Text == "" || turn%gradingInterval() != 0 {
 		return gradingSample{}, false
@@ -169,7 +158,6 @@ func (s *Store) saveGradingQueue(samples []gradingSample) error {
 	return atomicReplace(s.dataPath("grading-queue.jsonl"), []byte(text.String()))
 }
 
-// gradingPrompt asks a model to grade one sample.
 func gradingPrompt(sample gradingSample, directives map[string]string) string {
 	var prompt strings.Builder
 	prompt.WriteString("You grade whether a code edit follows coding rules. Judge only the text shown. For each rule answer exactly one of:\n")
@@ -188,10 +176,6 @@ func gradingPrompt(sample gradingSample, directives map[string]string) string {
 	return prompt.String()
 }
 
-// gradedOutcomes turns a model's answers into outcomes: a rule delivered
-// with the edit was needed when the text broke it, and unprompted when the
-// text followed it already; a rule the context held was ignored or
-// followed.
 func gradedOutcomes(sample gradingSample, answers map[string]string) map[string]string {
 	outcomes := map[string]string{}
 	grade := func(ids []string, broken, followed string) {
@@ -211,7 +195,6 @@ func gradedOutcomes(sample gradingSample, answers map[string]string) map[string]
 	return outcomes
 }
 
-// consultFunc asks a model one question and returns its final text.
 type consultFunc func(ctx context.Context, prompt string) (string, error)
 
 func (s *Store) gradeQueue(ctx context.Context, ask consultFunc, limit int) (map[string]any, error) {
@@ -303,12 +286,10 @@ func filterStrings(values []string, keep func(string) bool) []string {
 	return slices.DeleteFunc(slices.Clone(values), func(value string) bool { return !keep(value) })
 }
 
-// maintenanceGradingLimit is how many samples one maintenance run grades.
 const maintenanceGradingLimit = 10
 
-// gradeWaitingSamples grades queued edits as part of maintenance. It is
-// nil when nothing waits, and reports a failure instead of returning it,
-// since grading never fails maintenance.
+// A failure is reported instead of returned, since grading never fails
+// maintenance.
 func (s *Store) gradeWaitingSamples(ctx context.Context, adviser config.PreferencesAdviser) map[string]any {
 	if len(s.loadGradingQueue()) == 0 {
 		return nil
@@ -323,7 +304,6 @@ func (s *Store) gradeWaitingSamples(ctx context.Context, adviser config.Preferen
 	return result
 }
 
-// Grade grades queued edits with the configured adviser.
 func (s *Store) Grade(ctx context.Context, limit int) (map[string]any, error) {
 	global, _, _ := config.LoadConfigFile(config.GlobalConfigPath())
 	return s.grade(ctx, global.PreferencesAdviser, limit)

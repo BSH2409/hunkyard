@@ -82,9 +82,6 @@ func TestParseCommentJSONEntriesValid(t *testing.T) {
 }
 
 func TestParseCommentJSONEntriesRawNewlineInString(t *testing.T) {
-	// A raw LF inside a JSON string is the exact failure mode --file is meant
-	// to give a better error for. We assemble the bytes manually so the test
-	// source itself stays well-formed.
 	data := []byte("[\n  {\"body\": \"line one\nline two\"}\n]")
 	_, err := parseCommentJSONEntries(data, "bulk.json")
 	if err == nil {
@@ -96,7 +93,7 @@ func TestParseCommentJSONEntriesRawNewlineInString(t *testing.T) {
 		"line ",
 		"column ",
 		">>>HERE<<<",
-		`\n`, // raw newline rendered as visible escape
+		`\n`,
 	}
 	for _, w := range wants {
 		if !strings.Contains(msg, w) {
@@ -121,8 +118,6 @@ func TestJSONSourceLabel(t *testing.T) {
 }
 
 func TestFormatJSONParseError_NoOffset(t *testing.T) {
-	// errors.New produces an error with no offset info — exercises the
-	// !hasOffset branch in formatJSONParseError.
 	err := formatJSONParseError([]byte(`[]`), "test.json", errors.New("generic error"))
 	msg := err.Error()
 	if !strings.Contains(msg, "error parsing JSON from test.json") {
@@ -208,10 +203,6 @@ func TestVisibleControl(t *testing.T) {
 		})
 	}
 }
-
-// runCommentJSONScoped calls os.Exit on error and writes to stdout/stderr, so
-// it's exercised end-to-end via the helper-subprocess pattern (matching
-// TestRunComment_* in main_test.go).
 
 func TestRunCommentJSON_FromFile(t *testing.T) {
 	cmd := exec.Command(os.Args[0], "-test.run=TestHelperProcess_RunCommentJSONFile", "--")

@@ -1,40 +1,6 @@
-// hunkyard-settings-panes.js — shared renderers for the Settings overlay.
-// Owns ALL three tabs (Settings / Shortcuts / About) so code review and
-// live mode mount the same panes without duplication. Mode-specific
-// behaviour is injected via the `hooks` and `show` options on
-// renderSettingsTab — see below.
-//
-// Exports on window.hunkyard.settingsPanes:
-//   renderShortcutsPane(pane, opts)
-//     opts.mode : 'code-review' | 'live' (default: 'code-review')
-//                  Filters entries by their `modes` array so live users
-//                  don't see code-review-only bindings (j/k, ]/[, c/e/d, …).
-//   renderAboutPane(pane, cfg, sessionInfo)
-//   renderUpdatesPane(pane, cfg, hooks)
-//   renderSettingsTab(pane, opts)
-//     opts.mode    : 'code-review' | 'live'
-//     opts.cfg     : /api/config response or {}
-//     opts.show    : { width, hideResolved, ignoreWhitespace, update,
-//                       agent, integration } — booleans, defaulted from
-//                       mode. ignoreWhitespace defaults off; the caller enables
-//                       it only when code diffs exist (git mode).
-//     opts.hooks   : {
-//                      applyTheme(choice),                   // required
-//                      applyWidth(choice),                   // required if show.width
-//                      getHideResolved(), setHideResolved(v),// required if show.hideResolved
-//                      onHideResolvedChange(),               // optional, called after toggle
-//                      getIgnoreWhitespace(),                // required if show.ignoreWhitespace
-//                      setIgnoreWhitespace(v),               // required if show.ignoreWhitespace
-//                      onIgnoreWhitespaceChange(),           // optional, called after toggle (reloads diffs)
-//                      hasActivePendingUpdates(),             // optional, default false
-//                      syncPendingUpdateButtons(),            // optional
-//                      announceCopy(),                       // optional
-//                    }
-
 (function () {
   'use strict';
 
-  // escapeHTML — delegates to the canonical window.hunkyard.shared.escapeHTML.
   // hunkyard-shared.js loads before this file per index.html script order.
   var escapeHTML = window.hunkyard.shared.escapeHTML;
 
@@ -49,7 +15,6 @@
     return shortcuts && shortcuts.isReservedBinding ? shortcuts.isReservedBinding(binding) : false;
   }
 
-  // Shortcut groups declare a section; groups render in this section order.
   var SHORTCUT_SECTIONS = ['general', 'review', 'live'];
 
   function sectionLabel(text, className) {
@@ -205,7 +170,6 @@
     html += '<div class="about-header"><h2 class="section-label settings-section-label">Hunkyard</h2></div>';
     html += '<div class="settings-display-group">' + settingsRow('Version', '<span class="about-version">' + escapeHTML(versionLabel(cfg.version || 'dev')) + '</span>') + '</div>';
 
-    // Session info
     function sessionRow(label, value) { return settingsRow(label, '<span class="about-session-value">' + value + '</span>'); }
     html += sectionLabel('Current session', 'settings-section-label');
     html += '<div class="about-session settings-display-group">';
@@ -226,27 +190,20 @@
     pane.innerHTML = html;
   }
 
-  // ============================================================
-  // Settings tab (Display + Configuration cards). Both modes call this.
-  // mode-specific differences are confined to defaults() and hooks; the
-  // markup, copy buttons, dismiss buttons, pill indicators are shared.
-  // ============================================================
-
   function defaultsForMode(mode) {
     if (mode === 'live') {
       return {
-        width: false,         // width pill is file-mode only
+        width: false,
         hideResolved: true,
-        ignoreWhitespace: false, // code-diff only; enabled per-call in git mode
+        ignoreWhitespace: false,
         agent: true,
       };
     }
-    // code-review default
     return {
-      themePreview: true,   // "Preview all themes" link under the theme selects
+      themePreview: true,
       width: true,
       hideResolved: true,
-      ignoreWhitespace: false, // code-diff only; enabled per-call in git mode
+      ignoreWhitespace: false,
       agent: true,
     };
   }
@@ -384,10 +341,6 @@
     });
   }
 
-  // ============================================================
-  // Updates tab. This is the single home for Hunkyard releases and AI integration
-  // maintenance, keeping the main Settings and About tabs focused.
-  // ============================================================
   function commandCopyIcon() {
     return (window.hunkyard && window.hunkyard.icons && window.hunkyard.icons.ICON_CLIPBOARD) ||
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
@@ -414,8 +367,6 @@
       '<span class="updates-command-text">$ ' + escapeHTML(command) + '</span><button type="button" class="icon-btn updates-command-copy" data-copy="' + escapeHTML(command) + '" aria-label="Copy command">' + commandCopyIcon() + '</button></div>';
   }
 
-  // The update commands in an integration's hint, one per line, each optionally
-  // written as "label|command".
   function integrationCommands(hint) {
     return (hint || '').split('\n').map(function (line) { return line.trim(); }).filter(Boolean).map(function (line) {
       var parts = line.split('|');
@@ -530,8 +481,6 @@
     }
   }
 
-  // Runs a setting that reloads the review, with a progress mark beside the
-  // control until it settles. `revert` puts the control back if it fails.
   function applyWithProgress(control, apply, revert) {
     var row = control.closest && control.closest('.settings-display-row');
     var progress = null;
@@ -570,24 +519,17 @@
     var currentTheme = getSetting('theme', 'system');
     var currentWidth = getSetting('width', 'default');
 
-    // Rows go into the General or Review section; review holds the Review
-    // rows until the General group closes.
     var html = '';
     var review = '';
 
-    // ---------- General ----------
     html += sectionLabel('General', 'settings-section-label');
     html += '<div class="settings-display-group">';
 
-    // Theme row (always shown)
     html += settingsRow('Theme', segmentedControl('settingsThemePill', 'Theme', 'data-settings-theme', ['system', 'light', 'dark'].map(function (theme) {
       return { value: theme, title: theme.charAt(0).toUpperCase() + theme.slice(1) + ' theme', content: THEME_ICONS[theme] };
     }), currentTheme));
 
     if (opts.mode !== 'live') {
-      // --hunkyard-font-mono drives code and diffs in code-review mode. The server
-      // only sends installed families which pass its code-monospace check;
-      // Custom covers misses.
       var codeFontPresets = codeFontOptions(cfg);
       var currentCodeFont = getSetting('codeFont', '');
       var matchedPreset = null;
@@ -622,14 +564,12 @@
         { key: 'changeIndicators', section: 'review', label: 'Change indicators', fallback: 'classic', options: [{ id: 'classic', name: '+ / − markers' }, { id: 'bars', name: 'Bars' }, { id: 'none', name: 'None' }] },
         { key: 'unchangedContext', section: 'review', label: 'Unchanged context', fallback: 'collapsed', options: [{ id: 'collapsed', name: 'Collapsed (expandable)' }, { id: 'expanded', name: 'Expand all' }] },
       ];
-      // Live/preview mode has no code view: only the theme choice applies.
       if (opts.mode === 'live') {
         rendererSelects = rendererSelects.filter(function(s) { return s.key === 'lightPalette' || s.key === 'darkPalette'; });
       }
       rendererSelects.forEach(function(s) {
         var isPalette = s.key === 'lightPalette' || s.key === 'darkPalette';
         if (isPalette) s.options = s.options.slice().sort(function(a, b) { return a.displayName.localeCompare(b.displayName); });
-        // Palettes use the validated saved theme (unknown ids fall back to defaults).
         var value = isPalette ? s.fallback : getSetting(s.key, s.fallback);
         var previewLink = s.key === 'darkPalette' && show.themePreview
           ? '<a class="text-link settings-theme-preview-link" href="/themes" target="_blank" rel="noopener">Preview all themes</a>' : '';
@@ -643,14 +583,12 @@
       });
     }
 
-    // Width row (file-mode in code review; off in live)
     if (show.width) {
       html += settingsRow('Content width', segmentedControl('settingsWidthPill', 'Content width', 'data-settings-width', ['compact', 'default', 'wide'].map(function (width) {
         return { value: width, content: width.charAt(0).toUpperCase() + width.slice(1) };
       }), currentWidth));
     }
 
-    // Hide resolved row
     if (show.hideResolved && hooks.getHideResolved) {
       var hideResolved = !!hooks.getHideResolved();
       review += '<div class="settings-display-row">';
@@ -662,7 +600,6 @@
       review += '</div>';
     }
 
-    // Ignore whitespace row (code diffs / git mode only)
     if (show.ignoreWhitespace && hooks.getIgnoreWhitespace) {
       var ignoreWhitespace = !!hooks.getIgnoreWhitespace();
       review += '<div class="settings-display-row">';
@@ -674,15 +611,13 @@
       review += '</div>';
     }
 
-    html += '</div>'; // close the General settings-display-group
+    html += '</div>';
 
-    // ---------- Review ----------
     if (review) {
       html += sectionLabel('Review', 'settings-section-label');
       html += '<div class="settings-display-group">' + review + '</div>';
     }
 
-    // ---------- Configuration ----------
     if (show.agent) {
       html += sectionLabel('Configuration', 'settings-section-label');
       var configured = !!cfg.agent_cmd_enabled;
@@ -703,7 +638,6 @@
 
     pane.innerHTML = html;
 
-    // ---------- Wire-up ----------
     wireSegmentedControl(pane, 'data-settings-theme', function (theme) {
       if (hooks.applyTheme) { hooks.applyTheme(theme); return; }
       setSetting('theme', theme);

@@ -8,7 +8,7 @@ const COLUMNS = [40, 48, 60]
 
 const draw = (inventory: Inventory, sequence: string[], columns: number, rows: number) => linesOf(press(inventory, sequence).view, inventory, columns, rows)
 
-/** The Go terminal UI's grouped fixture (internal/yardtui/view_test.go): two rules of milo, one of orion and three global ones, interleaved. */
+/** The Go terminal UI's grouped fixture (internal/yardtui/view_test.go). */
 const grouped = (): Inventory => ({
   ...EMPTY_INVENTORY,
   rules: [
@@ -47,7 +47,6 @@ describe('the filters in the header', () => {
   test('a wide pane shows every part, the count only when the filters narrow the list', () => {
     expect(draw(fixture(), keys('2'), 90, 30)[0]!.text).toMatch(/ {3}status live · scope all · surface all $/)
     expect(draw(fixture(), searched('dup'), 100, 30)[0]!.text).toMatch(/ {3}2 of 9 · status live · scope all · surface all · "dup" $/)
-    // The retired filter counts the retired rules it shows.
     expect(draw(fixture(), keys('2 t t t t'), 100, 30)[0]!.text).toMatch(/ {3}2 of 11 · status retired · scope all · surface all $/)
   })
 
@@ -95,7 +94,6 @@ describe('the filters in the header', () => {
 })
 
 describe('rules grouped by scope', () => {
-  /** The list's rows under the header, up to the separator, without the blank rows that fill the list's room. */
   const listRows = (lines: Line[]) => lines.slice(1, lines.findIndex(line => /^─+( \d+\/\d+ ─)?$/.test(line.text))).filter(line => line.text.trim() !== '')
 
   test('global first, then repositories by short name, each under a dim header with its count', () => {
@@ -164,7 +162,6 @@ describe('rules grouped by scope', () => {
   })
 
   test('the window starts on a group header rather than on its first rule', () => {
-    // Eight rows leave the list three: without the header the window would start on m1.
     const lines = draw(grouped(), keys('2 j j j j'), 48, 8)
     const shown = lines.slice(1, 4).map(line => line.text.trimEnd())
     expect(shown.some(text => text.startsWith('── milo · 2'))).toBe(true)

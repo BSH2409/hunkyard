@@ -32,7 +32,6 @@ func (p prefixFS) ReadFile(name string) ([]byte, error) {
 	return fs.ReadFile(p.inner, rest)
 }
 
-// FS serves the files the binary installs or reads, at paths prefixed with
-// "integrations/" as in integrationMap. Plugins Claude Code loads from the
-// repository are not embedded.
+// Paths are prefixed with "integrations/", matching integrationMap source
+// paths. Plugins Claude Code loads from the repository are not embedded.
 var FS = prefixFS{prefix: "integrations/", inner: embedded}

@@ -21,7 +21,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
-// hook runs one host hook event and returns the process exit code.
 func (s *Store) hook(event string, input io.Reader, output, errorOutput io.Writer) int {
 	switch event {
 	case "PostToolUse", "PostToolUseFailure":
@@ -40,7 +39,6 @@ func (s *Store) hook(event string, input io.Reader, output, errorOutput io.Write
 		s.recordHook(event, start, s.trace)
 		s.trace = nil
 		if event == "SessionStart" {
-			// The one in-process sweep a hook may run, at most once a day.
 			telemetry.SweepIfStale()
 		}
 	}()
@@ -106,12 +104,11 @@ func readHookPayload(input io.Reader) map[string]any {
 	return payload
 }
 
-// sessionStartLimit keeps the session-start text whole: Claude Code replaces
-// hook output over 10,000 characters with a short preview.
+// Claude Code replaces hook output over 10,000 characters with a short
+// preview.
 const sessionStartLimit = 9500
 
-// standingNote opens every session and every context after a compaction. It
-// is the one text both hosts keep in view, so it says what Hunkyard is for;
+// It is the one text both hosts keep in view, so it says what Hunkyard is for;
 // the skill and each command's output carry the steps.
 const standingNote = "Hunkyard is installed on this machine as the `hunkyard` command. It has two uses. Review: the user reads a diff, plan, web page or HTML file in the browser and comments inline; it opens only when the user asks for it. Preferences: when the user corrects the work or states a convention that applies beyond this task, their words are saved as a rule. The `hunkyard` skill covers both, and each command prints its next step."
 
@@ -173,10 +170,6 @@ func (s *Store) sessionStartHook(input io.Reader, output io.Writer) {
 	}
 }
 
-// recordSessionStart notes the core rules as shown. In ranked delivery a
-// compacted or cleared context also starts a new epoch, and the working set
-// to send back with the core rules is returned, without the last rules that
-// would take the rules' text over room characters.
 func (s *Store) recordSessionStart(session, source string, core Selection, rules []rule, repo string, room int) []rule {
 	startsEpoch := s.deliveryMode() == deliveryRanked && (source == "compact" || source == "clear")
 	if session == "" || len(core.rules) == 0 && !startsEpoch {
@@ -198,10 +191,6 @@ func (s *Store) recordSessionStart(session, source string, core Selection, rules
 	return kept
 }
 
-// healthLine tells the agent when preference work needs attention, one
-// line each: pending observations and when maintenance runs next, a failed
-// maintenance run or a failed auto polish; the inbox items waiting in the
-// Yard; and, while auto polish is off and has work, the tip to turn it on.
 func (s *Store) healthLine(current *generation, maintenance config.PreferencesMaintenance) string {
 	schedule := s.runSchedule(current, maintenance)
 	parts := []string{}
@@ -445,10 +434,8 @@ func (s *Store) promptSubmitHook(input io.Reader, output, errorOutput io.Writer)
 	}
 }
 
-// hostInsertedBlocks match text the host adds to a prompt on the user's
-// behalf (background task results, slash-command expansions, reminders,
-// pasted documents). Their wording is not the user's, so it must not count
-// as correction or durable-preference evidence.
+// The wording of text the host adds to a prompt is not the user's, so it must
+// not count as correction or durable-preference evidence.
 var hostInsertedBlocks = func() []*regexp.Regexp {
 	tags := strings.Fields("task-notification system-reminder command-message command-name command-args local-command-stdout local-command-stderr local-command-caveat bash-input bash-stdout bash-stderr pasted_content environment_context user_instructions")
 	blocks := make([]*regexp.Regexp, 0, len(tags))
@@ -458,8 +445,6 @@ var hostInsertedBlocks = func() []*regexp.Regexp {
 	return blocks
 }()
 
-// userAuthoredText returns the prompt with host-inserted blocks removed, or
-// "" when nothing the user typed remains.
 func userAuthoredText(prompt string) string {
 	for _, block := range hostInsertedBlocks {
 		prompt = block.ReplaceAllString(prompt, " ")
@@ -467,10 +452,8 @@ func userAuthoredText(prompt string) string {
 	return strings.TrimSpace(prompt)
 }
 
-// isScriptedPrompt reports whether a program or another agent wrote the
-// prompt: claude -p and the Agent SDK, codex exec, or a Codex subagent's
-// parent. Codex keeps no transcript only for codex exec --ephemeral. A prompt
-// whose origin the host does not show counts as typed.
+// Codex keeps no transcript only for codex exec --ephemeral. A prompt whose
+// origin the host does not show counts as typed.
 func (s *Store) isScriptedPrompt(payload map[string]any) bool {
 	if s.hostKind == "claude" {
 		return strings.HasPrefix(os.Getenv("CLAUDE_CODE_ENTRYPOINT"), "sdk-")
@@ -489,9 +472,8 @@ func (s *Store) isScriptedPrompt(payload map[string]any) bool {
 
 var harnessMessage = regexp.MustCompile(`^(?:<environment_context>|<user_instructions>|<local-command-|<command-name>|<system-reminder>|# AGENTS\.md instructions)`)
 
-// openTranscript opens the host transcript named in the payload and decodes
-// its first entry, only when it is a regular file the user owns, inside a
-// known host directory, and recorded for the same session.
+// The transcript is opened only when it is a regular file the user owns,
+// inside a known host directory, and recorded for the same session.
 //
 //nolint:gocyclo // Transcript confinement and advisory failure handling share one bounded input boundary.
 func (s *Store) openTranscript(payload map[string]any) (*os.File, map[string]any) {
@@ -551,7 +533,6 @@ func (s *Store) openTranscript(payload map[string]any) (*os.File, map[string]any
 	return file, header
 }
 
-// transcriptTail reads the last 256 KiB of the transcript.
 func (s *Store) transcriptTail(payload map[string]any) []byte {
 	file, _ := s.openTranscript(payload)
 	if file == nil {
@@ -672,17 +653,10 @@ var commitIntent = regexp.MustCompile(`(?i)\b(?:commit|push)\b|\b(?:open|create|
 var negatedCommit = regexp.MustCompile(`(?i)\b(?:don'?t|do\s+not|never|no|not|without|stop|avoid)\b(?:\s+\w+){0,2}?\s+(?:commit|push|merge|open|create|raise|make|submit|send|pr|pull)\w*`)
 var commitNoun = regexp.MustCompile(`(?i)\b(?:the|a|an|this|that|last|previous|latest|each|every|my|your|its|initial|first)\s+(?:commit|push)(?:es|s)?\b`)
 
-// commitVerbPhrase is "make a commit"-style wording: the noun form of a
-// request, which commitNoun would otherwise remove as a mere mention.
 var commitVerbPhrase = regexp.MustCompile(`(?i)\b(?:make|create|do|add)\s+(?:a|an|the|new)\s+commit\b`)
 
-// forgetToCommit is the reminder form ("don't forget to commit"), a request
-// despite its negation.
 var forgetToCommit = regexp.MustCompile(`(?i)\b(?:don'?t|do\s+not)\s+forget\s+to\b`)
 
-// requestsCommit reports whether the user asked for a commit or push, as
-// opposed to forbidding one ("don't commit yet") or mentioning one ("the
-// last commit broke tests").
 func requestsCommit(authored string) bool {
 	text := forgetToCommit.ReplaceAllString(authored, " ")
 	text = negatedCommit.ReplaceAllString(text, " ")
@@ -693,8 +667,6 @@ func requestsCommit(authored string) bool {
 	return commitIntent.MatchString(text)
 }
 
-// isTrivialPrompt reports short acknowledgements ("next", "status?") that
-// carry no topic, so no preferences need loading for them.
 func isTrivialPrompt(authored string) bool {
 	if len(strings.Fields(authored)) >= 4 {
 		return false
@@ -710,8 +682,6 @@ func isTrivialPrompt(authored string) bool {
 	return true
 }
 
-// promptPick loads the live rules and selects those matching the prompt.
-// Both deliveries derive what they send from this one pick.
 func (s *Store) promptPick(query, repo, cwd string, options selectionOptions) ([]rule, Selection, error) {
 	current, err := s.loadCurrent()
 	if err != nil || current == nil {
@@ -722,17 +692,15 @@ func (s *Store) promptPick(query, repo, cwd string, options selectionOptions) ([
 	return rules, selectPersona(promptRules(rules, options.placed), query, repo, options), nil
 }
 
-// promptRules leaves out the pack rules that load on edits only: a prompt
-// about a topic does not bring in a pack file declared for editing.
 func promptRules(rules []rule, placed map[string]packPlacement) []rule {
 	return slices.DeleteFunc(slices.Clone(rules), func(r rule) bool {
 		return placed[textField(r["id"])].file.Tier == packTierEdit || pulledByAgent(r, placed)
 	})
 }
 
-// stickySelection is the classic delivery: the pick plus every non-core
-// rule injected earlier in the session, so a rule never drops out mid-task.
-// Core rules were loaded at SessionStart and stay in the conversation.
+// A rule injected earlier in the session is sent again, so it never drops out
+// mid-task. Core rules were loaded at SessionStart and stay in the
+// conversation.
 func stickySelection(rules []rule, picked Selection, injected []string, query string) Selection {
 	chosen := map[string]bool{}
 	for _, id := range picked.RuleIDs {
@@ -755,14 +723,10 @@ func stickySelection(rules []rule, picked Selection, injected []string, query st
 	return explainedSelection(selected, picked.OmittedCount, query, chosen)
 }
 
-// deltaSelection is the ranked delivery: the pick without the rules the
-// current context already holds.
 func deltaSelection(picked Selection, state sessionState, query string) Selection {
 	return explainedSelection(absentRules(picked.rules, state), picked.OmittedCount, query, nil)
 }
 
-// explainedSelection renders rules with a load reason each; a nil chosen
-// set means every rule matched the prompt.
 func explainedSelection(selected []rule, omitted int, query string, chosen map[string]bool) Selection {
 	ids := []string{}
 	reasons := map[string]string{}
@@ -779,8 +743,6 @@ func explainedSelection(selected []rule, omitted int, query string, chosen map[s
 	return Selection{Text: text, RuleIDs: ids, OmittedCount: omitted, EstimatedTokens: estimatedTokens(text), Reasons: reasons, rules: selected}
 }
 
-// promptLoadReason explains a prompt-time selection: the prompt surface the
-// rule matched, or that it stayed from an earlier turn.
 func promptLoadReason(r rule, chosen bool, promptSurfaces []string) string {
 	if !chosen {
 		return "kept from earlier in this session"
@@ -798,8 +760,6 @@ func promptLoadReason(r rule, chosen bool, promptSurfaces []string) string {
 
 var interruptMarkers = []string{"[Request interrupted by user", "The user doesn't want to proceed with this tool use"}
 
-// transcriptShowsInterrupt reports whether the last user turn in a Claude
-// transcript is an interruption or a rejected tool call.
 func transcriptShowsInterrupt(data []byte, session, prompt string) bool {
 	lines := bytes.Split(bytes.TrimSpace(data), []byte("\n"))
 	skippedPrompt := false
@@ -827,8 +787,7 @@ func transcriptShowsInterrupt(data []byte, session, prompt string) bool {
 	return false
 }
 
-// interruptHook records a Codex interrupt so the user's next prompt counts
-// as a correction. Codex honours only systemMessage here, so it prints {}.
+// Codex honours only systemMessage here, so it prints {}.
 func (s *Store) interruptHook(input io.Reader, output io.Writer) {
 	defer func() { _, _ = output.Write([]byte("{}\n")) }()
 	payload := readHookPayload(input)

@@ -11,9 +11,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// holdReviewLockWhileWriting holds the review lock, as `hunkyard comment`
-// does, and adds a marker file before releasing it; write starts while the
-// lock is held and must keep the marker.
 func holdReviewLockWhileWriting(t *testing.T, hunkyardPath string, write func() error) {
 	t.Helper()
 	finished := make(chan error, 1)
@@ -385,7 +382,6 @@ func TestAnUnreachableReviewFileIsNotADeletedOne(t *testing.T) {
 	if err := s.SyncWriteFiles(); err != nil {
 		t.Fatal(err)
 	}
-	// A path with a NUL byte fails for a reason other than a missing file.
 	s.ReviewDir = parent + "\x00"
 	if s.mergeExternalHunkyardJSON() || len(s.GetComments(path)) != 1 {
 		t.Fatal("comments were cleared although the review file was not deleted")
@@ -399,8 +395,6 @@ func TestAnUnreachableReviewFileIsNotADeletedOne(t *testing.T) {
 	}
 }
 
-// An edit another writer made to review.json while a write is pending (for
-// example hunkyard pull stamping a github_id) survives round complete.
 func TestSignalRoundCompleteLeavesAnExternallyEditedReviewFile(t *testing.T) {
 	// Keep every debounced write pending until round complete: a 200 ms timer
 	// (the first comment's, or the second's) firing after the external edit

@@ -14,7 +14,6 @@ func TestUnprocessedObservations(t *testing.T) {
 	if _, err := s.Capture(captureInput()); err != nil {
 		t.Fatal(err)
 	}
-	// A rule made by hand leaves its observation in the queue, processed.
 	if _, err := s.CreateRuleByHand("Prefer early returns.", "global", "", []string{"ruby"}); err != nil {
 		t.Fatal(err)
 	}

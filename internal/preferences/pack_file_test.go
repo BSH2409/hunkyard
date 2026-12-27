@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// writeHeaderedPack lays out a pack whose reference files are given whole,
-// header included, and seals it.
 func writeHeaderedPack(t *testing.T, s *Store, dir, name string, files map[string]string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Join(dir, "reference"), 0o755); err != nil {
@@ -169,7 +167,6 @@ func TestSealKeepsPackPresentation(t *testing.T) {
 }
 
 func TestPackTiersDecideWhenRulesLoad(t *testing.T) {
-	// Prompt-time pack rules are pushed here so the prompt shows them.
 	t.Setenv("HUNKYARD_PACK_PROMPT_DELIVERY", "push")
 	s := testStore(t)
 	dir := t.TempDir()

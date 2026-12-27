@@ -113,7 +113,6 @@ func init() {
 			IgnorePatterns: sc.IgnorePatterns,
 		})
 	}
-	// Remote forge resolution is excluded from the local-only build.
 }
 
 func wirePRResolveHooks() {

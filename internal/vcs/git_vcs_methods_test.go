@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// TestGitVCS_Methods exercises GitVCS interface methods so coverage counts
-// toward this package (cross-package calls from session tests do not).
 func TestGitVCS_Methods(t *testing.T) {
 	dir := InitTestRepo(t)
 	t.Chdir(dir)

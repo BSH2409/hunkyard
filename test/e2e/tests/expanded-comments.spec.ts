@@ -4,10 +4,6 @@ import {
   type DiffSide, setDiffStyle,
 } from './helpers';
 
-// server.go has hunks separated by a small unchanged gap that Hunkyard
-// expands automatically (new lines 12-19 / old lines 9-16). Comments on a
-// line inside that gap exercise the "expanded context" path: the line is
-// not part of any hunk in the raw diff.
 const GAP_LINE: Record<DiffSide, number> = { new: 14, old: 11 };
 const GAP_TEXT = 'w.WriteHeader(status)';
 
@@ -17,7 +13,6 @@ async function serverComments(request: APIRequestContext) {
   return (await res.json()) as Array<{ start_line: number; end_line: number; side?: string; body: string }>;
 }
 
-// Open a form on the expanded gap line and submit `body`; returns the card.
 async function commentOnGapLine(page: Page, item: Locator, side: DiffSide, body: string): Promise<Locator> {
   const line = diffLine(item, GAP_LINE[side], side).first();
   await expect(line).toContainText(GAP_TEXT);

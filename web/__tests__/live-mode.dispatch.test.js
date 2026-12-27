@@ -31,6 +31,6 @@ test('dispatcher ignores invalid messages silently', () => {
   d({ type: 'agent-ready' });
   d(null);
   d({ type: 'unknown' });
-  d({ type: 'selection' /* no dom_anchor */ });
+  d({ type: 'selection' });
   assert.equal(count, 1);
 });

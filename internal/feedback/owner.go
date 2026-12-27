@@ -55,9 +55,6 @@ func CurrentIdentity() Identity {
 	return IdentityForSeed(seed)
 }
 
-// IdentityForSeed derives the owner identity for a host seed such as
-// "claude:SESSION" or "codex:THREAD", so hooks can find the reviews their own
-// session launched.
 func IdentityForSeed(seed string) Identity {
 	if seed == "" {
 		return Identity{Key: "standalone", Kind: "terminal"}
@@ -184,8 +181,7 @@ func (o *Owner) VerifyProof(nonce, reviewID, generation, proof string) error {
 	return nil
 }
 
-// privateRecordMode reports whether a credential file is private to its
-// owner. Windows reports 0666 for every file and protects the user profile
+// Windows reports 0666 for every file and protects the user profile
 // with ACLs instead, so permission bits are only checked elsewhere.
 func privateRecordMode(mode os.FileMode, goos string) bool {
 	return goos == "windows" || mode.Perm()&0o077 == 0

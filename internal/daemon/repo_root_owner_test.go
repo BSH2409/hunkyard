@@ -16,8 +16,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// Another agent session's review in the same repository must not receive this
-// session's `hunkyard comment` from a subdirectory.
 func TestListSessionsForRepoRootSkipsOtherOwners(t *testing.T) {
 	if os.Getenv("HUNKYARD_REPO_OWNER_TEST") != "1" {
 		command := exec.Command(os.Args[0], "-test.run=^TestListSessionsForRepoRootSkipsOtherOwners$", "-test.count=1")

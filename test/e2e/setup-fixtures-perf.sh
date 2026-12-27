@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Perf fixture: a 300-file review (~9k changed lines) plus one large markdown
-# file, mirroring the shape measured in the lazy-loading fix (27f33c8:
-# 300 files / 9,000 changed lines, 999k DOM nodes before the fix).
-#
-# Serves git mode on the given port for *.perf.spec.ts (perf project).
-# Files beyond lazyFileThreshold (25) stay lazy until scrolled near.
 set -euo pipefail
 
 PORT="${1:-3134}"
@@ -24,7 +18,6 @@ git config user.name "Test"
 git config core.autocrlf false
 git config core.eol lf
 
-# === Initial commit: 300 small code files + one markdown file ===
 # printf is a builtin: a `cat` heredoc per file is 600 process spawns, which
 # Git Bash on Windows turns into ~20s of fixture boot.
 for ((i = 1; i <= 300; i++)); do
@@ -32,7 +25,6 @@ for ((i = 1; i <= 300; i++)); do
     "$i" "$i" "$i" "$i" "$i" > "file$i.go"
 done
 
-# Large markdown, initial version (~1200 lines).
 {
   echo "# Perf Plan"
   echo ""
@@ -50,7 +42,6 @@ done
 git add -A
 git commit -q -m "initial commit"
 
-# === Feature branch: touch every file ===
 git checkout -q -b perf/large-review
 
 for ((i = 1; i <= 300; i++)); do
@@ -58,7 +49,6 @@ for ((i = 1; i <= 300; i++)); do
     "$i" "$i" "$i" >> "file$i.go"
 done
 
-# Grow the markdown to ~3000 lines with mixed block types.
 {
   echo "# Perf Plan"
   echo ""
@@ -81,7 +71,6 @@ done
 git add -A
 git commit -q -m "perf: large review fixture"
 
-# Build hunkyard binary outside the repo (skip if HUNKYARD_BIN is set)
 if [ -z "${HUNKYARD_BIN:-}" ]; then
   HUNKYARD_BIN="$BIN_DIR/$(e2e_bin_name)"
   (cd "$HUNKYARD_SRC" && go build -o "$HUNKYARD_BIN" ./cmd/hunkyard)
@@ -100,5 +89,4 @@ STATE_FILE="$(e2e_state_file "$PORT")"
 
 echo '{"agent_cmd": "echo"}' > "$FAKE_HOME/.hunkyard.config.json"
 
-# Run hunkyard in the fixture repo (git mode: branch diff vs default branch)
 e2e_serve "$HUNKYARD_BIN" _serve --no-open --port "$PORT"

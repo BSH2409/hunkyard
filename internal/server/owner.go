@@ -9,7 +9,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 )
 
-// BindOwner is called once before the daemon serves requests.
 func (s *Server) BindOwner(owner *feedback.Owner, reviewID, generation string) error {
 	if owner == nil || owner.Verify(owner.Credential()) != nil {
 		return fmt.Errorf("invalid review owner")

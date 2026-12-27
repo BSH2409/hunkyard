@@ -16,7 +16,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// RunComment is the hunkyard comment subcommand implementation.
 func RunComment(args []string) error { //nolint:gocyclo // CLI dispatcher
 	f, err := parseCommentFlags(args)
 	if err != nil {

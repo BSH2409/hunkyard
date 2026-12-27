@@ -10,9 +10,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// writeWhileLocked holds hunkyardPath's review lock, as the daemon does
-// while it writes, and adds a marker file entry before releasing it. write
-// starts while the lock is held; it must wait and keep the marker.
 func writeWhileLocked(t *testing.T, hunkyardPath string, write func() error) {
 	t.Helper()
 	finished := make(chan error, 1)

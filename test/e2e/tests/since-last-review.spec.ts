@@ -13,7 +13,6 @@ async function writeServerGo(request: APIRequestContext, file: string, content: 
   const previousHash = (await servedServerGo(request)).file_hash;
   fs.writeFileSync(file, content);
   await expect(await signalRoundComplete(request)).toBeOK();
-  // The viewed state compares the hash, so wait for it as well as the content.
   await expect.poll(async () => {
     const served = await servedServerGo(request);
     return served.content.includes(MARKER) === content.includes(MARKER) && served.file_hash !== previousHash;

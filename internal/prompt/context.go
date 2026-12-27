@@ -1,33 +1,30 @@
 package prompt
 
-// SessionStats mirrors finish JSON session_stats for templates.
 type SessionStats struct {
 	DurationSeconds   int
 	FilesReviewed     int
 	CommentsSubmitted int
 }
 
-// Context is the template variable object for finish hooks.
 type Context struct {
 	ReviewPath             string
 	CommentsCmd            string
 	CommentsAllCmd         string
 	NextRoundCmd           string
 	SessionKey             string
-	Mode                   string // files | diff | live | preview
+	Mode                   string
 	UnresolvedCount        int
 	TotalCount             int
 	FilesWithComments      []string
 	SessionStats           *SessionStats
 	PlanSlug               string
-	CommentsUnresolvedJSON string // unresolved threads only
-	CommentsJSON           string // all comments in the session
+	CommentsUnresolvedJSON string
+	CommentsJSON           string
 	Approved               bool
-	InternalSessionMode    string // files | git | plan — for default action builders
-	PlanHook               string // plan_mode | codex when a plan hook waits on the review
+	InternalSessionMode    string
+	PlanHook               string
 }
 
-// TemplateData returns a map with snake_case keys for text/template.
 func (c Context) TemplateData() map[string]any {
 	data := map[string]any{
 		"review_path":              c.ReviewPath,
@@ -57,7 +54,6 @@ func (c Context) TemplateData() map[string]any {
 	return data
 }
 
-// Meta describes which hook and template produced a rendered prompt.
 type Meta struct {
 	Hook           string `json:"hook"`
 	TemplateSource string `json:"template_source"`

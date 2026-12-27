@@ -55,12 +55,10 @@ func TestAtomicWriteFile_OverwriteExisting(t *testing.T) {
 	dir := t.TempDir()
 	target := filepath.Join(dir, "overwrite.txt")
 
-	// Write initial content
 	if err := AtomicWriteFile(target, []byte("first"), 0644); err != nil {
 		t.Fatalf("first write: %v", err)
 	}
 
-	// Overwrite
 	if err := AtomicWriteFile(target, []byte("second"), 0644); err != nil {
 		t.Fatalf("overwrite: %v", err)
 	}

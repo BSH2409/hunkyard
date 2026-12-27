@@ -18,8 +18,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/session"
 )
 
-// doctorAgent is an agent the doctor sets up: its skill in integrationMap,
-// and the name the preference hooks know it by.
 type doctorAgent struct{ name, integration, hookHost string }
 
 var doctorAgents = []doctorAgent{
@@ -27,8 +25,6 @@ var doctorAgents = []doctorAgent{
 	{"Codex", "codex", "codex"},
 }
 
-// The checks that Fix and Save name; the ones of an agent start with its
-// hookHost.
 const (
 	checkSkill       = "_skill"
 	checkHooks       = "_hooks"
@@ -44,14 +40,10 @@ const (
 	modelRequestsLogSetting = "telemetry_model_requests"
 )
 
-// machineSetup is Hunkyard's setup for this user, as the doctor checks and
-// changes it.
 type machineSetup struct {
 	home       string
-	projectDir string // where project settings are read from
-	// install runs `hunkyard install` with args, apart from this process: it
-	// prints as it goes and works in the home directory.
-	install func(args ...string) error
+	projectDir string
+	install    func(args ...string) error
 }
 
 func (m machineSetup) Checks() doctortui.Report {
@@ -119,7 +111,6 @@ func gitCheck() doctortui.Check {
 	return check
 }
 
-// releaseCheck reads what the daily update check found; it never asks.
 func releaseCheck() doctortui.Check {
 	check := doctortui.Check{ID: "release", Title: "Version", State: doctortui.Working, Detail: "This is " + buildinfo.Version + "."}
 	if latest := selfupdate.AvailableRelease(buildinfo.Version); latest != "" && buildinfo.InstallSource() == buildinfo.SourceRelease {
@@ -128,8 +119,6 @@ func releaseCheck() doctortui.Check {
 	return check
 }
 
-// skillCheck looks at the skill installed for the user, or the one a plugin
-// brings.
 func (m machineSetup) skillCheck(agent doctorAgent) doctortui.Check {
 	check := doctortui.Check{ID: agent.hookHost + checkSkill, Agent: agent.name, Title: "Skill", State: doctortui.Broken}
 	folder := filepath.Dir(m.skillFile(agent, integrationMap[agent.integration][0]))
@@ -170,7 +159,7 @@ func (m machineSetup) skillFile(agent doctorAgent, file integration) string {
 
 func (m machineSetup) isSkillIncomplete(agent doctorAgent, folder string) bool {
 	if _, err := os.Stat(filepath.Join(folder, "SKILL.md")); err != nil {
-		return false // the skill is a plugin's
+		return false
 	}
 	return slices.ContainsFunc(integrationMap[agent.integration], func(file integration) bool {
 		_, err := os.Stat(m.skillFile(agent, file))

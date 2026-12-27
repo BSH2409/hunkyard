@@ -16,7 +16,6 @@ import (
 
 func TestHandleAgentRequest_NoAgentConfigured(t *testing.T) {
 	s, _ := newTestServer(t)
-	// agentCmd is "" by default in newTestServer
 	body := `{"comment_id":"c1"}`
 	req := httptest.NewRequest("POST", "/api/agent/request", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -44,7 +43,6 @@ func TestHandleAgentRequest_Success(t *testing.T) {
 	s, session := newTestServer(t)
 	s.agentCmd = "echo test"
 
-	// Add a comment to the test file
 	session.Lock()
 	session.Files[0].Comments = []Comment{
 		{
@@ -77,7 +75,6 @@ func TestHandleAgentRequest_Success(t *testing.T) {
 		t.Errorf("status = %v, want accepted", resp["status"])
 	}
 
-	// Verify the comment is marked as live
 	comments := session.GetComments("test.md")
 	if len(comments) == 0 {
 		t.Fatal("expected comment to exist")
@@ -87,7 +84,6 @@ func TestHandleAgentRequest_Success(t *testing.T) {
 	}
 }
 
-// Review-level comments carry no file path and must still reach the agent.
 func TestHandleAgentRequest_ReviewLevelComment(t *testing.T) {
 	s, session := newTestServer(t)
 	s.agentCmd = "echo test"
@@ -122,7 +118,6 @@ func TestHandleAgentRequest_ReviewLevelComment(t *testing.T) {
 	}
 }
 
-// The answer must land in the review thread; there is no file to fall back on.
 func TestRunAgentCmd_ReviewLevelReply(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "test.md"), []byte("hello"), 0o644); err != nil {
@@ -153,7 +148,6 @@ func TestRunAgentCmd_ReviewLevelReply(t *testing.T) {
 	}
 }
 
-// With no file path the prompt must not claim the comment sits on a file.
 func TestBuildAgentPrompt_ReviewLevel(t *testing.T) {
 	c := Comment{ID: "r_1", Body: "tighten the summary", Author: "reviewer", Scope: "review"}
 	got := buildAgentPrompt(c, "")
@@ -168,8 +162,6 @@ func TestBuildAgentPrompt_ReviewLevel(t *testing.T) {
 	}
 }
 
-// Empty file_path still resolves a normal file comment via the all-files scan
-// before the review-level fallback.
 func TestHandleAgentRequest_EmptyPathFindsFileComment(t *testing.T) {
 	s, session := newTestServer(t)
 	s.agentCmd = "echo test"
@@ -200,8 +192,8 @@ func TestHandleAgentRequest_EmptyPathFindsFileComment(t *testing.T) {
 	}
 }
 
-// Deliberate ID collision: AddReply scans file comments before the review
-// fallback. Production IDs are namespaced (c_ vs r_); this locks prefer-file.
+// Deliberate ID collision: production IDs are namespaced (c_ vs r_); this locks
+// prefer-file.
 func TestRunAgentCmd_IDCollisionPrefersFileComment(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "test.md"), []byte("hello"), 0o644); err != nil {
@@ -263,7 +255,6 @@ func TestRunAgentCmd_PromptPlaceholder(t *testing.T) {
 	s, session := newTestServer(t)
 	session.RepoRoot = dir
 
-	// With {prompt}, the prompt is passed as an argument (not stdin).
 	s.agentCmd = "echo {prompt}"
 
 	session.Lock()
@@ -274,7 +265,6 @@ func TestRunAgentCmd_PromptPlaceholder(t *testing.T) {
 
 	s.runAgentCmd("hello from placeholder", "c1", session.Files[0].Path)
 
-	// runAgentCmd is synchronous — reply is already added when it returns.
 	session.Lock()
 	replies := session.Files[0].Comments[0].Replies
 	session.Unlock()
@@ -297,7 +287,6 @@ func TestRunAgentCmd_StdinFallback(t *testing.T) {
 	s, session := newTestServer(t)
 	session.RepoRoot = dir
 
-	// "cat" reads from stdin and prints to stdout — no {prompt} placeholder
 	s.agentCmd = "cat"
 
 	session.Lock()
@@ -322,9 +311,6 @@ func TestRunAgentCmd_StdinFallback(t *testing.T) {
 	}
 }
 
-// TestRunAgentCmd_CancelledByShutdownCtx verifies that the agent subprocess
-// is terminated when the daemon's shutdown ctx is cancelled — regression
-// guard for the orphaned-subprocess bug.
 func TestRunAgentCmd_CancelledByShutdownCtx(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "test.md"), []byte("hello"), 0o644); err != nil {
@@ -333,7 +319,6 @@ func TestRunAgentCmd_CancelledByShutdownCtx(t *testing.T) {
 
 	s, session := newTestServer(t)
 	session.RepoRoot = dir
-	// Sleep longer than the test timeout would tolerate; we'll cancel mid-run.
 	s.agentCmd = "sleep 30"
 
 	session.Lock()
@@ -351,29 +336,23 @@ func TestRunAgentCmd_CancelledByShutdownCtx(t *testing.T) {
 		close(done)
 	}()
 
-	// Give the subprocess a moment to spawn, then cancel.
 	time.Sleep(100 * time.Millisecond)
 	cancel()
 
 	select {
 	case <-done:
-		// Good: cancel killed the subprocess and runAgentCmd returned promptly.
 	case <-time.After(5 * time.Second):
 		t.Fatal("runAgentCmd did not return within 5s of shutdown ctx cancel — subprocess orphaned")
 	}
 }
 
-// TestWaitBackground_TimesOut verifies WaitBackground returns false when
-// background goroutines exceed the timeout, and true on clean drain.
 func TestWaitBackground_TimesOut(t *testing.T) {
 	s, _ := newTestServer(t)
 
-	// Clean drain: no work outstanding.
 	if !s.WaitBackground(50 * time.Millisecond) {
 		t.Error("WaitBackground returned false with no outstanding work")
 	}
 
-	// Wedged goroutine: should time out.
 	release := make(chan struct{})
 	s.bgWG.Add(1)
 	go func() {

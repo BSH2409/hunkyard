@@ -22,7 +22,6 @@ func init() {
 	}
 }
 
-// SetHome sets HOME (and Windows profile vars) for the duration of the test.
 func SetHome(t *testing.T, dir string) {
 	t.Helper()
 	t.Setenv("HOME", dir)
@@ -35,7 +34,6 @@ func SetHome(t *testing.T, dir string) {
 	}
 }
 
-// InitTestRepo creates a temp git repo with an initial commit on main.
 func InitTestRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -60,7 +58,6 @@ func InitTestRepo(t *testing.T) string {
 	return dir
 }
 
-// Git runs a git command in dir with a sanitized environment.
 func Git(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("git", args...)
@@ -95,7 +92,6 @@ func Git(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// WriteFile writes content to path, creating parent directories as needed.
 func WriteFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -106,10 +102,9 @@ func WriteFile(t *testing.T, path, content string) {
 	}
 }
 
-// RunWithTempHome runs a package's tests with a throwaway HOME, for use from
-// TestMain. Review sessions, config and auth live under ~/.hunkyard; a hunkyard daemon
+// Review sessions, config and auth live under ~/.hunkyard; a hunkyard daemon
 // running in the same checkout (or the developer's own config) must not change
-// test results. Helper subprocesses inherit it.
+// test results.
 //
 // Go's own cache, module cache and env file default to locations under HOME,
 // so they are pinned to their original paths first; otherwise a test that runs
@@ -133,10 +128,7 @@ func RunWithTempHome(m *testing.M) int {
 	return m.Run()
 }
 
-// PinGoEnvBeforeHomeChange sets GOENV, GOCACHE and GOMODCACHE to the paths the
-// go command would derive from the current HOME, unless the environment or the
-// user's go env file (`go env -w`) already sets them. Call it before
-// redirecting HOME so `go` subprocesses keep the warm caches.
+// Call it before redirecting HOME so `go` subprocesses keep the warm caches.
 func PinGoEnvBeforeHomeChange() {
 	if os.Getenv("GOENV") == "" {
 		if dir, err := os.UserConfigDir(); err == nil {
@@ -166,12 +158,9 @@ func PinGoEnvBeforeHomeChange() {
 	}
 }
 
-// PrependFailingForgeCLIs puts a `gh` stub that always fails first on PATH
-// and returns a cleanup func. Code under test that shells out to it
-// (auth status, pr view/list) then fails fast and deterministically instead of
-// depending on whether the developer is logged in, and without spawning the
-// real CLI or reaching the network. For use from TestMain; tests that need a
-// specific gh behaviour still install their own stub via t.Setenv("PATH").
+// Code under test that shells out to `gh` then fails fast and deterministically
+// instead of depending on whether the developer is logged in, and without
+// spawning the real CLI or reaching the network.
 func PrependFailingForgeCLIs() func() {
 	if dir := os.Getenv(forgeStubsEnv); dir != "" {
 		return func() {} // a helper child: the parent's stubs are already on PATH
@@ -197,8 +186,6 @@ const (
 	forgeStubsEnv   = "HUNKYARD_TEST_FORGE_STUBS"
 )
 
-// isolatedHome returns the test HOME and its cleanup: a new temporary folder
-// in the first test process, the inherited one in a helper child.
 func isolatedHome() (string, func()) {
 	if home := os.Getenv(isolatedHomeEnv); home != "" {
 		if info, err := os.Stat(home); err == nil && info.IsDir() {
@@ -213,9 +200,7 @@ func isolatedHome() (string, func()) {
 	return home, func() { os.RemoveAll(home) }
 }
 
-// FailingForgeCLIsPathEnv returns a "PATH=..." entry with a failing `gh`
-// stub first, for the env of one spawned child process. Unlike
-// PrependFailingForgeCLIs it leaves the test process's PATH alone, so tests
+// Unlike PrependFailingForgeCLIs it leaves the test process's PATH alone, so tests
 // in the same package that need the real gh (e2e_github) keep it. exec.Cmd
 // uses the last value of a duplicated key, so append it after os.Environ().
 func FailingForgeCLIsPathEnv(t *testing.T) string {

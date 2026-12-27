@@ -132,7 +132,6 @@ func resolveExplicitReviewPath(path string) (string, error) {
 	return "", fmt.Errorf("expected review.json or .hunkyard directory, got %q", path)
 }
 
-// RunComments lists comments from the current or specified review file.
 func RunComments(args []string) error {
 	f, err := parseCommentsListFlags(args)
 	if err != nil {

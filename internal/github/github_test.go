@@ -16,8 +16,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// Avoid shelling out to `gh` during tests. Tests that want to exercise
-// display-name resolution should pre-populate userNameCache directly.
 func init() {
 	SetFetchGHUserNameForTest(func(string) (string, error) { return "", nil })
 }
@@ -33,10 +31,6 @@ func TestSetFetchGHUserNameForTestRestores(t *testing.T) {
 	}
 }
 
-// outputDataRootIdentity returns the review identity folder under dataRoot,
-// matching review.ResolveReviewPath so fixtures land where production code
-// reads them. When a live daemon owns the test cwd, identityUnderDataRoot
-// prefers that session key over a locally re-derived git-mode key.
 func outputDataRootIdentity(t *testing.T, dataRoot string) string {
 	t.Helper()
 	path, err := review.ResolveReviewPath(dataRoot)
@@ -91,7 +85,6 @@ func TestMergeGHComments_BasicConversion(t *testing.T) {
 		t.Fatalf("expected 2 comments, got %d", len(cf.Comments))
 	}
 
-	// Single-line comment: StartLine should equal Line
 	c1 := cf.Comments[0]
 	if c1.StartLine != 10 || c1.EndLine != 10 {
 		t.Errorf("c1 lines = %d-%d, want 10-10", c1.StartLine, c1.EndLine)
@@ -103,7 +96,6 @@ func TestMergeGHComments_BasicConversion(t *testing.T) {
 		t.Errorf("c1 author = %q, want %q", c1.Author, "reviewer1")
 	}
 
-	// Multi-line comment: StartLine from GitHub
 	c2 := cf.Comments[1]
 	if c2.StartLine != 20 || c2.EndLine != 25 {
 		t.Errorf("c2 lines = %d-%d, want 20-25", c2.StartLine, c2.EndLine)
@@ -256,7 +248,6 @@ func TestHunkyardJSONToGHComments_BasicConversion(t *testing.T) {
 	if c1["path"] != "auth.go" || c1["line"] != 10 || c1["side"] != "RIGHT" {
 		t.Errorf("c1 = %v", c1)
 	}
-	// Single-line: no start_line field
 	if _, ok := c1["start_line"]; ok {
 		t.Error("single-line comment should not have start_line")
 	}
@@ -359,13 +350,11 @@ func TestMergeGHComments_DeduplicatesOnRepeatedPull(t *testing.T) {
 
 	cj := HunkyardJSON{Branch: "b", BaseRef: "r", ReviewRound: 1, Files: make(map[string]HunkyardJSONFile)}
 
-	// First pull
 	added := mergeGHComments(&cj, comments)
 	if added != 1 {
 		t.Fatalf("first pull: added = %d, want 1", added)
 	}
 
-	// Second pull with same comments — should be deduplicated
 	added = mergeGHComments(&cj, comments)
 	if added != 0 {
 		t.Fatalf("second pull: added = %d, want 0 (duplicate)", added)
@@ -398,7 +387,6 @@ func TestMergeGHComments_Threading(t *testing.T) {
 
 	added := mergeGHComments(cj, ghComments)
 
-	// Should produce 1 root comment with 2 replies
 	cf := cj.Files["server.go"]
 	if len(cf.Comments) != 1 {
 		t.Fatalf("expected 1 comment, got %d", len(cf.Comments))
@@ -434,8 +422,8 @@ func TestMergeGHComments_ThreadDedup(t *testing.T) {
 			InReplyToID: 101},
 	}
 
-	mergeGHComments(cj, ghComments)          // first pull
-	added := mergeGHComments(cj, ghComments) // second pull (should dedup)
+	mergeGHComments(cj, ghComments)
+	added := mergeGHComments(cj, ghComments)
 
 	cf := cj.Files["server.go"]
 	if len(cf.Comments) != 1 {
@@ -451,7 +439,6 @@ func TestMergeGHComments_ThreadDedup(t *testing.T) {
 
 func TestMergeGHComments_NewReplyOnExistingRoot(t *testing.T) {
 	cj := &HunkyardJSON{Files: map[string]HunkyardJSONFile{}}
-	// First pull: root + 1 reply
 	ghComments1 := []ghComment{
 		{ID: 101, Path: "server.go", Line: 42, Side: "RIGHT",
 			Body: "Fix this", User: struct {
@@ -465,7 +452,6 @@ func TestMergeGHComments_NewReplyOnExistingRoot(t *testing.T) {
 	}
 	mergeGHComments(cj, ghComments1)
 
-	// Second pull: same root + old reply + new reply
 	ghComments2 := []ghComment{
 		{ID: 101, Path: "server.go", Line: 42, Side: "RIGHT",
 			Body: "Fix this", User: struct {
@@ -497,7 +483,6 @@ func TestMergeGHComments_NewReplyOnExistingRoot(t *testing.T) {
 }
 
 func TestMergeGHComments_OrphanReply(t *testing.T) {
-	// Pre-populate cj with a root comment from a previous pull
 	cj := &HunkyardJSON{Files: map[string]HunkyardJSONFile{
 		"server.go": {
 			Status: "modified",
@@ -508,7 +493,6 @@ func TestMergeGHComments_OrphanReply(t *testing.T) {
 		},
 	}}
 
-	// Pull only the reply (root is not in the ghComments list)
 	ghComments := []ghComment{
 		{ID: 102, Path: "server.go", Line: 42, Side: "RIGHT",
 			Body: "Done", User: struct {
@@ -568,7 +552,6 @@ func TestMergeGHComments_FlatCommentsStillWork(t *testing.T) {
 
 func TestMergeGHComments_ReplySortedByCreatedAt(t *testing.T) {
 	cj := &HunkyardJSON{Files: map[string]HunkyardJSONFile{}}
-	// Replies intentionally out of order
 	ghComments := []ghComment{
 		{ID: 301, Path: "util.go", Line: 5, Side: "RIGHT",
 			Body: "Root", User: struct {
@@ -601,7 +584,6 @@ func TestMergeGHComments_ReplySortedByCreatedAt(t *testing.T) {
 }
 
 func TestHunkyardJSONToGHComments_WithReplies(t *testing.T) {
-	// Verify root comments with replies are still pushed as top-level comments
 	cj := HunkyardJSON{
 		Files: map[string]HunkyardJSONFile{
 			"server.go": {
@@ -616,7 +598,6 @@ func TestHunkyardJSONToGHComments_WithReplies(t *testing.T) {
 	if len(comments) != 1 {
 		t.Fatalf("expected 1 comment, got %d", len(comments))
 	}
-	// The reply should NOT be in the top-level comments list
 }
 
 func TestCollectNewRepliesForPush(t *testing.T) {
@@ -643,7 +624,6 @@ func TestCollectNewRepliesForPush(t *testing.T) {
 }
 
 func TestCollectNewRepliesForPush_NoGitHubRoot(t *testing.T) {
-	// Local-only comments (no GitHubID) should not produce replies
 	cf := HunkyardJSONFile{
 		Comments: []Comment{
 			{ID: "c1", GitHubID: 0, StartLine: 42, EndLine: 42, Body: "Local comment",
@@ -659,10 +639,6 @@ func TestCollectNewRepliesForPush_NoGitHubRoot(t *testing.T) {
 	}
 }
 
-// TestCollectNewRepliesForPush_ParentSources verifies that local-only replies
-// are collected regardless of how their parent acquired its github_id —
-// whether the parent was imported via `hunkyard pull` or pushed by us in an
-// earlier `hunkyard push`.
 func TestCollectNewRepliesForPush_ParentSources(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -866,7 +842,6 @@ func TestAddCommentToHunkyardJSON_FileMode_PathRelativeToCWD(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 
-	// Path should be stored as given (relative to CWD), not resolved to anything else
 	addCommentToHunkyardJSONScoped("src/auth.go", 10, 10, "comment", "", dir, inheritedScope{})
 
 	data, _ := os.ReadFile(filepath.Join(outputDataRootIdentity(t, dir), "review.json"))
@@ -883,7 +858,7 @@ func TestAddCommentToHunkyardJSON_OutputDir(t *testing.T) {
 	if err := exec.Command("git", "init", repoDir).Run(); err != nil {
 		t.Fatalf("git init: %v", err)
 	}
-	outputDir := t.TempDir() // separate from repo
+	outputDir := t.TempDir()
 
 	t.Chdir(repoDir)
 
@@ -891,7 +866,6 @@ func TestAddCommentToHunkyardJSON_OutputDir(t *testing.T) {
 		t.Fatalf("addCommentToHunkyardJSON: %v", err)
 	}
 
-	// Should NOT be in repo root
 	if _, err := os.Stat(repoDir + "/.hunkyard.json"); err == nil {
 		t.Error(".hunkyard.json should not be written to repo root when --output is set")
 	}
@@ -907,13 +881,9 @@ func TestAddCommentToHunkyardJSON_OutputDir(t *testing.T) {
 	}
 }
 
-// TestAddCommentToHunkyardJSON_RespectsBaseBranchConfig verifies that when no .hunkyard.json
-// exists yet, addCommentToHunkyardJSON reads base_branch from .hunkyard.config.json rather
-// than falling back to auto-detected default branch.
 func TestAddCommentToHunkyardJSON_RespectsBaseBranchConfig(t *testing.T) {
 	dir := t.TempDir()
 
-	// Reset DefaultBranch cache so auto-detection is fresh
 	vcs.ResetDefaultBranchOnceForTest()
 	vcs.SetDefaultBranchOverride("")
 	defer func() {
@@ -921,7 +891,6 @@ func TestAddCommentToHunkyardJSON_RespectsBaseBranchConfig(t *testing.T) {
 		vcs.ResetDefaultBranchOnceForTest()
 	}()
 
-	// Init a git repo with user config so commits work
 	runCmd := func(args ...string) {
 		cmd := exec.Command(args[0], args[1:]...)
 		cmd.Dir = dir
@@ -936,19 +905,16 @@ func TestAddCommentToHunkyardJSON_RespectsBaseBranchConfig(t *testing.T) {
 	runCmd("git", "init", "-b", "main", dir)
 	runCmd("git", "-C", dir, "commit", "--allow-empty", "-m", "initial")
 
-	// Create a "base" branch with a commit
 	runCmd("git", "-C", dir, "checkout", "-b", "base")
 	testutil.WriteFile(t, dir+"/base.go", "package main\n")
 	runCmd("git", "-C", dir, "add", "base.go")
 	runCmd("git", "-C", dir, "commit", "-m", "base commit")
 
-	// Create a "feature" branch off "base"
 	runCmd("git", "-C", dir, "checkout", "-b", "feature")
 	testutil.WriteFile(t, dir+"/feature.go", "package main\n")
 	runCmd("git", "-C", dir, "add", "feature.go")
 	runCmd("git", "-C", dir, "commit", "-m", "feature commit")
 
-	// Write config declaring "base" as the base branch
 	testutil.WriteFile(t, dir+"/.hunkyard.config.json", `{"base_branch": "base"}`)
 
 	t.Chdir(dir)
@@ -966,7 +932,6 @@ func TestAddCommentToHunkyardJSON_RespectsBaseBranchConfig(t *testing.T) {
 		t.Fatalf("unmarshal: %v", err)
 	}
 
-	// BaseRef must be set — proves MergeBase was called against "base", not auto-detected default
 	if cj.BaseRef == "" {
 		t.Error("BaseRef should be non-empty when base_branch is set in config")
 	}
@@ -1067,7 +1032,6 @@ func TestAddReplyToHunkyardJSON_FallbackByCommentID(t *testing.T) {
 	home := t.TempDir()
 	setHome(t, home)
 
-	// Create the reviews directory with a review file containing the target comment.
 	reviewDir := filepath.Join(home, ".hunkyard", "reviews")
 	os.MkdirAll(reviewDir, 0755)
 	targetCJ := HunkyardJSON{
@@ -1085,21 +1049,16 @@ func TestAddReplyToHunkyardJSON_FallbackByCommentID(t *testing.T) {
 	targetData, _ := json.MarshalIndent(targetCJ, "", "  ")
 	os.WriteFile(filepath.Join(reviewDir, "correct.json"), targetData, 0644)
 
-	// Create a local outputDir with a different review file that does NOT contain the comment.
 	localDir := t.TempDir()
 	localCJ := HunkyardJSON{Branch: "other", ReviewRound: 1, Files: map[string]HunkyardJSONFile{}}
 	localData, _ := json.MarshalIndent(localCJ, "", "  ")
 	os.WriteFile(mustMkdirAll(filepath.Join(outputDataRootIdentity(t, localDir), "review.json")), localData, 0644)
 
-	// Reply should fall back to the review file containing c_target.
 	err := addReplyToHunkyardJSON("c_target", "Done, fixed", "", false, localDir, "")
 	if err != nil {
 		t.Fatalf("expected fallback to find comment, got error: %v", err)
 	}
 
-	// Verify reply was written to the correct review file.
-	// addReplyToHunkyardJSON migrated the seeded flat correct.json into the v4
-	// folder layout, so the canonical read is correct.json/review.json.
 	data, _ := os.ReadFile(filepath.Join(reviewDir, "correct.json", "review.json"))
 	var result HunkyardJSON
 	json.Unmarshal(data, &result)
@@ -1111,7 +1070,6 @@ func TestAddReplyToHunkyardJSON_FallbackByCommentID(t *testing.T) {
 		t.Errorf("reply body = %q", comments[0].Replies[0].Body)
 	}
 
-	// Verify the local file was NOT modified.
 	localData2, _ := os.ReadFile(filepath.Join(outputDataRootIdentity(t, localDir), "review.json"))
 	var localResult HunkyardJSON
 	json.Unmarshal(localData2, &localResult)
@@ -1296,7 +1254,6 @@ func TestUpdateHunkyardJSONWithGitHubIDs_Replies(t *testing.T) {
 	}
 }
 
-// readHunkyardJSON is a test helper that reads and parses review.json under a data root.
 func readHunkyardJSON(t *testing.T, dir string) HunkyardJSON {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(outputDataRootIdentity(t, dir), "review.json"))
@@ -1326,7 +1283,6 @@ func TestBulkAddCommentsToHunkyardJSON_MixedCommentsAndReplies(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Verify: 2 comments on main.go
 	cj := readHunkyardJSON(t, dir)
 	cf, ok := cj.Files["main.go"]
 	if !ok {
@@ -1345,7 +1301,6 @@ func TestBulkAddCommentsToHunkyardJSON_MixedCommentsAndReplies(t *testing.T) {
 		t.Errorf("expected author TestBot, got %q", cf.Comments[0].Author)
 	}
 
-	// Now add a reply to the first comment (use its actual random ID)
 	firstCommentID := cf.Comments[0].ID
 	replyEntries := []BulkCommentEntry{
 		{ReplyTo: firstCommentID, Body: "Done — added godoc comment", Resolve: true},
@@ -1411,7 +1366,7 @@ func TestBulkAddCommentsToHunkyardJSON_EmptyEntries(t *testing.T) {
 
 func TestBulkAddCommentsToHunkyardJSON_ReplyNotFound(t *testing.T) {
 	dir := testutil.InitTestRepo(t)
-	setHome(t, t.TempDir()) // isolate from any real ~/.hunkyard/reviews
+	setHome(t, t.TempDir())
 	entries := []BulkCommentEntry{{ReplyTo: "c99", Body: "reply"}}
 	err := bulkAddCommentsToHunkyardJSONScoped(entries, "Bot", dir, inheritedScope{})
 	if err == nil || !strings.Contains(err.Error(), "not found") {
@@ -1419,9 +1374,6 @@ func TestBulkAddCommentsToHunkyardJSON_ReplyNotFound(t *testing.T) {
 	}
 }
 
-// writeAltReviewFile writes a HunkyardJSON to ~/.hunkyard/reviews/<name>.json under
-// the (presumed test-stubbed) HOME, returning its path. Used to set up a sibling
-// review file that the bulk fallback should discover via findReviewFileByCommentID.
 func writeAltReviewFile(t *testing.T, name string, cj HunkyardJSON) string {
 	t.Helper()
 	home, _ := os.UserHomeDir()
@@ -1449,14 +1401,13 @@ func TestBulkAddCommentsToHunkyardJSON_RedirectsRepliesToAltFile(t *testing.T) {
 
 	entries := []BulkCommentEntry{
 		{ReplyTo: "c_spec1", Body: "addressed"},
-		{Body: "general note on the spec"}, // new review-level comment, rides along
+		{Body: "general note on the spec"},
 	}
 	err := bulkAddCommentsToHunkyardJSONScoped(entries, "Bot", dir, inheritedScope{})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Primary (cwd-resolved) file should be untouched / empty.
 	primaryPath := filepath.Join(dir, ".hunkyard")
 	if data, err := os.ReadFile(primaryPath); err == nil {
 		var cj HunkyardJSON
@@ -1471,8 +1422,6 @@ func TestBulkAddCommentsToHunkyardJSON_RedirectsRepliesToAltFile(t *testing.T) {
 		}
 	}
 
-	// Alt file should have the reply on c_spec1 plus the new review comment.
-	// addReplyToHunkyardJSON migrated alt_review.json into the v4 folder layout.
 	altData, err := os.ReadFile(review.ReviewPathsFor(altPath).Review)
 	if err != nil {
 		t.Fatal(err)
@@ -1498,7 +1447,6 @@ func TestBulkAddCommentsToHunkyardJSON_RejectsSplitTargets(t *testing.T) {
 	dir := testutil.InitTestRepo(t)
 	setHome(t, t.TempDir())
 
-	// Seed the primary (cwd) review file with a comment.
 	testutil.WriteFile(t, filepath.Join(dir, "main.go"), "package main\n")
 	if err := bulkAddCommentsToHunkyardJSONScoped(
 		[]BulkCommentEntry{{File: "main.go", Line: 1, Body: "primary comment"}},
@@ -1508,14 +1456,12 @@ func TestBulkAddCommentsToHunkyardJSON_RejectsSplitTargets(t *testing.T) {
 	primaryCJ := readHunkyardJSON(t, dir)
 	primaryCommentID := primaryCJ.Files["main.go"].Comments[0].ID
 
-	// Alt review file with a different comment ID.
 	writeAltReviewFile(t, "alt_review", HunkyardJSON{
 		Files: map[string]HunkyardJSONFile{
 			"spec.md": {Comments: []Comment{{ID: "c_alt1", StartLine: 1, EndLine: 1, Body: "alt"}}},
 		},
 	})
 
-	// Bulk that mixes a primary-file reply with an alt-file reply → rejected.
 	entries := []BulkCommentEntry{
 		{ReplyTo: primaryCommentID, Body: "reply to primary"},
 		{ReplyTo: "c_alt1", Body: "reply to alt"},
@@ -1635,11 +1581,9 @@ func TestBulkAddCommentsToHunkyardJSON_EndLineDefaultsToLine(t *testing.T) {
 	}
 	cj := readHunkyardJSON(t, dir)
 	cf := cj.Files["main.go"]
-	// When EndLine is omitted (0), it should default to Line
 	if cf.Comments[0].StartLine != 2 || cf.Comments[0].EndLine != 2 {
 		t.Errorf("expected line 2-2, got %d-%d", cf.Comments[0].StartLine, cf.Comments[0].EndLine)
 	}
-	// When EndLine is explicit, it should be preserved
 	if cf.Comments[1].StartLine != 3 || cf.Comments[1].EndLine != 5 {
 		t.Errorf("expected lines 3-5, got %d-%d", cf.Comments[1].StartLine, cf.Comments[1].EndLine)
 	}
@@ -1671,22 +1615,14 @@ func TestTruncateStr(t *testing.T) {
 	}
 }
 
-// TestCreateGHReview_IDMapping tests the zip-by-position logic that maps
-// GitHub review comment IDs back to the input comments. The GitHub API
-// returns comments in the same order as the input, so the mapping relies
-// on index alignment. This test verifies the mapping works correctly,
-// including when response has fewer or more items than input.
 func TestCreateGHReview_IDMapping(t *testing.T) {
 	t.Run("zip maps IDs by position", func(t *testing.T) {
-		// Simulate the mapping logic from createGHReview without shelling out to gh.
-		// The core logic: for i, rc := range reviewComments { idMap[key(comments[i])] = rc.ID }
 		comments := []map[string]any{
 			{"path": "auth.go", "line": 10, "side": "RIGHT", "body": "fix auth"},
 			{"path": "server.go", "line": 42, "side": "RIGHT", "body": "refactor"},
 			{"path": "auth.go", "line": 30, "side": "RIGHT", "body": "add test"},
 		}
 
-		// Simulated GitHub response: same order, different IDs
 		reviewComments := []struct{ ID int64 }{
 			{ID: 1001},
 			{ID: 1002},
@@ -1721,7 +1657,6 @@ func TestCreateGHReview_IDMapping(t *testing.T) {
 			{"path": "b.go", "line": 2, "side": "RIGHT", "body": "fix"},
 			{"path": "c.go", "line": 3, "side": "RIGHT", "body": "fix"},
 		}
-		// GitHub only returned 2 comments (partial failure)
 		reviewComments := []struct{ ID int64 }{
 			{ID: 2001},
 			{ID: 2002},
@@ -1752,10 +1687,9 @@ func TestCreateGHReview_IDMapping(t *testing.T) {
 		comments := []map[string]any{
 			{"path": "a.go", "line": 1, "side": "RIGHT", "body": "fix"},
 		}
-		// Extra response items should be safely ignored
 		reviewComments := []struct{ ID int64 }{
 			{ID: 3001},
-			{ID: 3002}, // extra
+			{ID: 3002},
 		}
 
 		idMap := make(map[string]int64)
@@ -1777,7 +1711,6 @@ func TestCreateGHReview_IDMapping(t *testing.T) {
 	})
 
 	t.Run("duplicate path:line overwrites with last match", func(t *testing.T) {
-		// Two comments on the same file:line — the second should win
 		comments := []map[string]any{
 			{"path": "auth.go", "line": 10, "side": "RIGHT", "body": "first"},
 			{"path": "auth.go", "line": 10, "side": "RIGHT", "body": "second"},
@@ -1797,15 +1730,12 @@ func TestCreateGHReview_IDMapping(t *testing.T) {
 			}
 		}
 
-		// Last one wins because same key
 		if idMap["auth.go:10"] != 4002 {
 			t.Errorf("auth.go:10 = %d, want 4002 (last match wins)", idMap["auth.go:10"])
 		}
 	})
 }
 
-// TestUpdateHunkyardJSONWithGitHubIDs_ReplyMapping tests the replyKey-based mapping
-// that matches pushed replies back to their .hunkyard.json entries.
 func TestUpdateHunkyardJSONWithGitHubIDs_ReplyMapping(t *testing.T) {
 	dir := t.TempDir()
 	hunkyardPath := filepath.Join(dir, ".hunkyard")
@@ -1830,7 +1760,7 @@ func TestUpdateHunkyardJSONWithGitHubIDs_ReplyMapping(t *testing.T) {
 	data, _ := json.MarshalIndent(cj, "", "  ")
 	os.WriteFile(mustMkdirAll(review.ReviewPathsFor(hunkyardPath).Review), append(data, '\n'), 0644)
 
-	commentIDs := map[string]int64{} // no new root comments
+	commentIDs := map[string]int64{}
 	replyIDs := map[replyKey]int64{
 		{ParentGHID: 101, BodyPrefix: truncateStr("Done, fixed the auth check", 60)}: 5001,
 	}
@@ -1839,7 +1769,6 @@ func TestUpdateHunkyardJSONWithGitHubIDs_ReplyMapping(t *testing.T) {
 		t.Fatalf("updateHunkyardJSONWithGitHubIDs: %v", err)
 	}
 
-	// Re-read and verify
 	data, _ = os.ReadFile(review.ReviewPathsFor(hunkyardPath).Review)
 	var result HunkyardJSON
 	json.Unmarshal(data, &result)
@@ -2007,7 +1936,6 @@ func TestAppendReviewComment(t *testing.T) {
 		t.Errorf("ID = %q, want r_ prefix + 6 hex chars", cj.ReviewComments[0].ID)
 	}
 
-	// Add another
 	appendReviewCommentScoped(cj, "second note", "reviewer", inheritedScope{})
 	if !strings.HasPrefix(cj.ReviewComments[1].ID, "r_") || len(cj.ReviewComments[1].ID) != 8 {
 		t.Errorf("second ID = %q, want r_ prefix + 6 hex chars", cj.ReviewComments[1].ID)
@@ -2055,13 +1983,11 @@ func TestAddCommentToHunkyardJSON_RoundTrip(t *testing.T) {
 	dir := testutil.InitTestRepo(t)
 	t.Chdir(dir)
 
-	// Add a comment via the CLI function
 	err := addCommentToHunkyardJSONScoped("README.md", 1, 1, "fix typo", "reviewer", dir, inheritedScope{})
 	if err != nil {
 		t.Fatalf("addCommentToHunkyardJSON: %v", err)
 	}
 
-	// Read back and verify
 	hunkyardPath := outputDataRootIdentity(t, dir)
 	data, err := os.ReadFile(review.ReviewPathsFor(hunkyardPath).Review)
 	if err != nil {
@@ -2085,7 +2011,6 @@ func TestAddCommentToHunkyardJSON_RoundTrip(t *testing.T) {
 		t.Errorf("author = %q, want reviewer", cf.Comments[0].Author)
 	}
 
-	// Add a second comment to same file
 	err = addCommentToHunkyardJSONScoped("README.md", 3, 5, "refactor this section", "agent", dir, inheritedScope{})
 	if err != nil {
 		t.Fatalf("second addCommentToHunkyardJSON: %v", err)
@@ -2102,20 +2027,17 @@ func TestAddReplyToHunkyardJSON_RoundTrip(t *testing.T) {
 	dir := testutil.InitTestRepo(t)
 	t.Chdir(dir)
 
-	// Add a comment first
 	err := addCommentToHunkyardJSONScoped("README.md", 1, 1, "fix this", "reviewer", dir, inheritedScope{})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	// Read to get the comment ID
 	hunkyardPath := outputDataRootIdentity(t, dir)
 	data, _ := os.ReadFile(review.ReviewPathsFor(hunkyardPath).Review)
 	var cj HunkyardJSON
 	json.Unmarshal(data, &cj)
 	commentID := cj.Files["README.md"].Comments[0].ID
 
-	// Add a reply
 	err = addReplyToHunkyardJSON(commentID, "done, fixed", "", false, dir, "")
 	if err != nil {
 		t.Fatalf("addReplyToHunkyardJSON: %v", err)
@@ -2250,12 +2172,9 @@ func TestAddReviewCommentToHunkyardJSON_RoundTrip(t *testing.T) {
 	}
 }
 
-// TestAddReplyToHunkyardJSON_RandomIDs exercises the reply threading workflow
-// end-to-end with the new random hex ID format (c_XXXXXX, r_XXXXXX, rp_XXXXXX).
 func TestAddReplyToHunkyardJSON_RandomIDs(t *testing.T) {
 	dir := t.TempDir()
 
-	// Build a .hunkyard.json with random-format IDs across multiple files
 	cj := HunkyardJSON{
 		Branch:      "feature",
 		ReviewRound: 1,
@@ -2328,7 +2247,6 @@ func TestAddReplyToHunkyardJSON_RandomIDs(t *testing.T) {
 	})
 
 	t.Run("review comment reply does not need path disambiguation", func(t *testing.T) {
-		// Review comments are global — no filterPath needed
 		err := addReplyToHunkyardJSON("r_aabb01", "No path needed", "agent", true, dir, "")
 		if err != nil {
 			t.Fatal(err)
@@ -2341,15 +2259,12 @@ func TestAddReplyToHunkyardJSON_RandomIDs(t *testing.T) {
 		if !result.ReviewComments[0].Resolved {
 			t.Error("review comment should be resolved")
 		}
-		// Should have 2 replies now (from previous subtest + this one)
 		if len(result.ReviewComments[0].Replies) != 2 {
 			t.Fatalf("expected 2 replies, got %d", len(result.ReviewComments[0].Replies))
 		}
 	})
 }
 
-// TestAppendReply_AmbiguousID verifies the --path disambiguation error when
-// the same comment ID appears in multiple files.
 func TestAppendReply_AmbiguousID(t *testing.T) {
 	duplicateID := "c_abcdef"
 	cj := &HunkyardJSON{
@@ -2383,7 +2298,6 @@ func TestAppendReply_AmbiguousID(t *testing.T) {
 	})
 
 	t.Run("success with filterPath", func(t *testing.T) {
-		// Reset: clear any replies added by the ambiguous attempt
 		cjClean := &HunkyardJSON{
 			Files: map[string]HunkyardJSONFile{
 				"a.go": {
@@ -2437,7 +2351,6 @@ func TestAddCommentToHunkyardJSON_PopulatesAnchor(t *testing.T) {
 	dir := testutil.InitTestRepo(t)
 	t.Chdir(dir)
 
-	// Write a file with known content.
 	testutil.WriteFile(t, filepath.Join(dir, "hello.go"), "package main\n\nfunc main() {\n\tfmt.Println(\"hello\")\n}\n")
 
 	if err := addCommentToHunkyardJSONScoped("hello.go", 3, 4, "Fix this function", "Bot", dir, inheritedScope{}); err != nil {
@@ -2500,8 +2413,6 @@ func TestBulkAddCommentsToHunkyardJSON_PopulatesAnchor(t *testing.T) {
 	}
 }
 
-// --- processBulkReviewEntry tests ---
-
 func TestProcessBulkReviewEntry_ReviewScope(t *testing.T) {
 	cj := HunkyardJSON{Files: map[string]HunkyardJSONFile{}}
 	e := BulkCommentEntry{Body: "overall looks good", Scope: "review"}
@@ -2531,8 +2442,6 @@ func TestProcessBulkReviewEntry_WithLineRejectsNoFile(t *testing.T) {
 
 func TestProcessBulkReviewEntry_NonReviewScopeWithFile(t *testing.T) {
 	cj := HunkyardJSON{Files: map[string]HunkyardJSONFile{}}
-	// When scope != "review" but File/Path are set, it errors because
-	// file-scoped comments should go through processBulkFileOrLineEntry.
 	e := BulkCommentEntry{Body: "bad", Scope: "line", File: "test.go"}
 	err := processBulkReviewEntry(&cj, 1, e, "author", inheritedScope{})
 	if err == nil {
@@ -2542,7 +2451,6 @@ func TestProcessBulkReviewEntry_NonReviewScopeWithFile(t *testing.T) {
 
 func TestProcessBulkReviewEntry_NoFileFallsThrough(t *testing.T) {
 	cj := HunkyardJSON{Files: map[string]HunkyardJSONFile{}}
-	// When no file/path is set and scope is not "review", it still adds a review comment.
 	e := BulkCommentEntry{Body: "general feedback", Scope: "line"}
 	err := processBulkReviewEntry(&cj, 0, e, "author", inheritedScope{})
 	if err != nil {
@@ -2553,13 +2461,10 @@ func TestProcessBulkReviewEntry_NoFileFallsThrough(t *testing.T) {
 	}
 }
 
-// --- addFileCommentToHunkyardJSON additional tests ---
-
 func TestAddFileCommentToHunkyardJSON_Success(t *testing.T) {
 	dir := t.TempDir()
 	testutil.WriteFile(t, filepath.Join(dir, "test.go"), "package main\n")
 
-	// Create initial hunkyard.json.
 	cj := HunkyardJSON{
 		Branch:  "main",
 		BaseRef: "abc",
@@ -2574,7 +2479,6 @@ func TestAddFileCommentToHunkyardJSON_Success(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// Re-read and verify.
 	data, err = os.ReadFile(review.ReviewPathsFor(hunkyardPath).Review)
 	if err != nil {
 		t.Fatal(err)
@@ -2631,10 +2535,6 @@ func TestMergeGHComments_UsesDisplayNameFromCache(t *testing.T) {
 	}
 }
 
-// TestMergeGHCommentsScoped_StampsHeadAndLayer verifies the C-1 fix: when
-// mergeGHCommentsScoped is invoked with a non-empty scope (i.e., `hunkyard pull`
-// running inside an active range-mode focus), imported root comments are
-// stamped with HeadSHA + DiffScope=layer so visibleInFocusKey shows them.
 func TestMergeGHCommentsScoped_StampsHeadAndLayer(t *testing.T) {
 	cj := HunkyardJSON{Files: map[string]HunkyardJSONFile{}}
 	ghComments := []ghComment{
@@ -2657,10 +2557,6 @@ func TestMergeGHCommentsScoped_StampsHeadAndLayer(t *testing.T) {
 	}
 }
 
-// TestMergeGHCommentsScoped_NoStampWithEmptyScope confirms the legacy
-// working-tree path: when scope is empty (no daemon, no on-disk
-// ActiveDiffScope), pulled comments are NOT stamped, preserving today's
-// behavior.
 func TestMergeGHCommentsScoped_NoStampWithEmptyScope(t *testing.T) {
 	cj := HunkyardJSON{Files: map[string]HunkyardJSONFile{}}
 	ghComments := []ghComment{
@@ -2677,9 +2573,6 @@ func TestMergeGHCommentsScoped_NoStampWithEmptyScope(t *testing.T) {
 	}
 }
 
-// TestResolvePullScope verifies the daemon-probe + on-disk fallback used by
-// `hunkyard pull` and mergeWebComments. Mirrors the precedence in
-// resolveCommentScope (focus_cli.go) but always emits DiffScope=layer.
 func TestResolvePullScope(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -2727,10 +2620,6 @@ func TestResolvePullScope(t *testing.T) {
 	}
 }
 
-// TestParsePRViewJSON_ForkPR locks down the parser's handling of fork PRs:
-// isCrossRepository must round-trip and HeadRepoURL must come from
-// headRepository.url so ensureSHAFetched can fall back to the fork remote.
-// This guards against future refactors stripping fields from prJSONFields.
 func TestParsePRViewJSON_ForkPR(t *testing.T) {
 	if !strings.Contains(prJSONFields, "isCrossRepository") {
 		t.Fatalf("prJSONFields missing isCrossRepository: %q", prJSONFields)
@@ -2765,9 +2654,6 @@ func TestParsePRViewJSON_ForkPR(t *testing.T) {
 	}
 }
 
-// TestParsePRViewJSON_SameRepoPR confirms HeadRepoURL is still populated for
-// same-repo PRs but IsCrossRepository is false, so callers know not to pass
-// the URL as a fallback remote (which would point at the same origin).
 func TestParsePRViewJSON_SameRepoPR(t *testing.T) {
 	raw := `{
 		"number": 7,
@@ -2790,32 +2676,18 @@ func TestParsePRViewJSON_SameRepoPR(t *testing.T) {
 	}
 }
 
-// TestCollectEditedForPush_DetectsBodyDivergence verifies the diff-detection
-// rules behind the edit-push path:
-//   - root comment with edited body relative to recorded hash → enqueued
-//   - reply with edited body relative to recorded hash → enqueued
-//   - GitHubID == 0 (never pushed) → not enqueued (handled by POST path)
-//   - GitHubID != 0 with empty hash → enqueued (canonical local body must be PATCHed up)
-//   - GitHubID != 0 and hash matches Body → not enqueued
-//   - Resolved comment with edited body → not enqueued
 func TestCollectEditedForPush_DetectsBodyDivergence(t *testing.T) {
 	cj := HunkyardJSON{
 		Files: map[string]HunkyardJSONFile{
 			"a.go": {Comments: []Comment{
-				// edited (should be enqueued)
 				{ID: "c1", GitHubID: 100, Body: "edited", LastPushedBodyHash: bodyHashAtPush("original")},
-				// new (no GH ID — POST path handles it)
 				{ID: "c2", GitHubID: 0, Body: "new", LastPushedBodyHash: ""},
-				// pushed but no hash recorded — local body is canonical, PATCH it up
 				{ID: "c3", GitHubID: 101, Body: "current", LastPushedBodyHash: ""},
-				// in sync
 				{ID: "c4", GitHubID: 102, Body: "same", LastPushedBodyHash: bodyHashAtPush("same")},
-				// resolved, even if edited — skipped
 				{ID: "c5", GitHubID: 103, Body: "edited", LastPushedBodyHash: bodyHashAtPush("original"), Resolved: true},
-				// reply edits via parent c6
 				{ID: "c6", GitHubID: 104, Body: "parent", LastPushedBodyHash: bodyHashAtPush("parent"), Replies: []Reply{
-					{ID: "r1", GitHubID: 200, Body: "reply edit", LastPushedBodyHash: bodyHashAtPush("reply orig")}, // enqueued
-					{ID: "r2", GitHubID: 0, Body: "new reply", LastPushedBodyHash: ""},                              // POST path
+					{ID: "r1", GitHubID: 200, Body: "reply edit", LastPushedBodyHash: bodyHashAtPush("reply orig")},
+					{ID: "r2", GitHubID: 0, Body: "new reply", LastPushedBodyHash: ""},
 				}},
 			}},
 		},
@@ -2841,9 +2713,6 @@ func TestCollectEditedForPush_DetectsBodyDivergence(t *testing.T) {
 	}
 }
 
-// TestUpdateHunkyardJSONWithEditedBodies_StampsLastPushedBodyHash verifies that
-// after PATCH, the review file is rewritten with the edited body's digest
-// stored in LastPushedBodyHash so the next push is a no-op.
 func TestUpdateHunkyardJSONWithEditedBodies_StampsLastPushedBodyHash(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "review.json")
@@ -2890,27 +2759,14 @@ func TestUpdateHunkyardJSONWithEditedBodies_StampsLastPushedBodyHash(t *testing.
 		t.Errorf("reply LastPushedBodyHash=%q, want %q", c.Replies[0].LastPushedBodyHash, want)
 	}
 
-	// Idempotency: re-running collectEditedForPush should now find nothing.
 	if more := collectEditedForPush(got); len(more) != 0 {
 		t.Errorf("after stamping, collectEditedForPush returned %d edits, want 0: %+v", len(more), more)
 	}
 }
 
-// TestMergeGHComments_DoesNotValidatePRProvenance pins the current
-// contract against cross-PR cross-pollination. The ghComment shape
-// (see github.go: ghComment struct) carries no PR number or branch ref —
-// the GitHub REST endpoint /pulls/{N}/comments returns comments without
-// any back-reference to the PR they came from.
-//
-// As a result, mergeGHComments cannot reject "foreign" comments at this
-// layer; the PR-scoping defense lives upstream in the caller (which
-// chooses which /pulls/{N}/comments URL to fetch). This test pins the
-// current behavior so a future contract change (adding a defensive check
-// here, or threading PR metadata into ghComment) is a deliberate decision
-// and not an accidental break of merge logic.
-//
-// If you change merge behavior to reject foreign comments, this test
-// should fail and be updated to assert the new contract.
+// ghComment carries no PR number or branch ref, so mergeGHComments cannot reject
+// "foreign" comments at this layer; the PR-scoping defense lives upstream in the
+// caller. This pins that contract so a change to it is a deliberate decision.
 func TestMergeGHComments_DoesNotValidatePRProvenance(t *testing.T) {
 	cj := HunkyardJSON{
 		Branch:  "feature-A",
@@ -2923,9 +2779,6 @@ func TestMergeGHComments_DoesNotValidatePRProvenance(t *testing.T) {
 		},
 	}
 
-	// Synthetic comments — caller's responsibility to ensure these came
-	// from feature-A's PR, not feature-B's. The merge function has no
-	// way to tell them apart.
 	foreign := []ghComment{
 		{
 			ID: 9999, Path: "main.go", Line: 3, Side: "RIGHT",
@@ -2950,25 +2803,8 @@ func TestMergeGHComments_DoesNotValidatePRProvenance(t *testing.T) {
 	if cf.Comments[0].Body != "comment from a different PR" {
 		t.Errorf("merged body = %q", cf.Comments[0].Body)
 	}
-
-	// Document the invariant: ghComment carries no PR/branch field, so
-	// merge cannot self-defend. Any cross-PR safety must live in the
-	// fetch path (the caller decides which /pulls/{N}/comments to read).
-	// If this property changes (e.g. ghComment grows a PullRequestURL
-	// field), this test should be updated to assert the new defense.
 }
 
-// TestZeroGitHubID_TreatedAsNotPushed pins that a comment or reply
-// with GitHubID == 0 must be treated as "not yet pushed" by every
-// predicate that decides whether to send something to GitHub. If 0 ever
-// becomes a legitimate GitHub ID, multiple call sites would need to
-// change in lockstep — this table test serves as a tripwire.
-//
-// Predicates exercised:
-//   - hunkyardJSONToGHComments (root push selector): GitHubID==0 → push,
-//     GitHubID!=0 → skip ("already pushed").
-//   - collectNewRepliesForPush (reply push selector): parent must be on
-//     GH (GitHubID!=0) AND reply must be local (GitHubID==0).
 func TestZeroGitHubID_TreatedAsNotPushed(t *testing.T) {
 	t.Run("root_zero_is_pushed", func(t *testing.T) {
 		cj := HunkyardJSON{
@@ -2999,8 +2835,6 @@ func TestZeroGitHubID_TreatedAsNotPushed(t *testing.T) {
 	})
 
 	t.Run("reply_with_zero_parent_skipped", func(t *testing.T) {
-		// Parent root is local (GitHubID==0): reply has nothing to attach
-		// to on GitHub, so collectNewRepliesForPush must skip it.
 		cf := HunkyardJSONFile{Comments: []Comment{
 			{ID: "c1", GitHubID: 0, Body: "local root", Replies: []Reply{
 				{ID: "rp1", GitHubID: 0, Body: "local reply"},
@@ -3013,8 +2847,6 @@ func TestZeroGitHubID_TreatedAsNotPushed(t *testing.T) {
 	})
 
 	t.Run("reply_with_nonzero_parent_zero_self_pushed", func(t *testing.T) {
-		// Parent on GitHub (GitHubID!=0), reply local (GitHubID==0):
-		// must be queued for push.
 		cf := HunkyardJSONFile{Comments: []Comment{
 			{ID: "c1", GitHubID: 100, Body: "remote root", Replies: []Reply{
 				{ID: "rp1", GitHubID: 0, Body: "new local reply"},
@@ -3030,7 +2862,6 @@ func TestZeroGitHubID_TreatedAsNotPushed(t *testing.T) {
 	})
 
 	t.Run("reply_with_nonzero_parent_nonzero_self_skipped", func(t *testing.T) {
-		// Both parent and reply on GitHub: nothing to do.
 		cf := HunkyardJSONFile{Comments: []Comment{
 			{ID: "c1", GitHubID: 100, Body: "remote root", Replies: []Reply{
 				{ID: "rp1", GitHubID: 200, Body: "remote reply"},
@@ -3043,8 +2874,6 @@ func TestZeroGitHubID_TreatedAsNotPushed(t *testing.T) {
 	})
 }
 
-// TestCollectDeletesForPush_ReturnsPendingList verifies that
-// collectDeletesForPush returns a copy of GitHub entries in the neutral queue.
 func TestCollectDeletesForPush_ReturnsPendingList(t *testing.T) {
 	cj := HunkyardJSON{
 		PendingRemoteDeletes: []session.RemoteRef{
@@ -3059,21 +2888,16 @@ func TestCollectDeletesForPush_ReturnsPendingList(t *testing.T) {
 		t.Fatalf("collectDeletesForPush = %v, want [100 200 300]", got)
 	}
 
-	// Caller may mutate without affecting cj — verify independence.
 	got[0] = 999
 	if cj.PendingRemoteDeletes[0].CommentID != 100 {
 		t.Errorf("caller mutation leaked back into cj.PendingRemoteDeletes")
 	}
 
-	// Empty input returns nil (no allocation).
 	if x := collectDeletesForPush(HunkyardJSON{}); x != nil {
 		t.Errorf("empty pending list should return nil, got %v", x)
 	}
 }
 
-// TestUpdateHunkyardJSONAfterDeletes_DrainsPendingList verifies that drained IDs
-// are removed from the neutral queue on disk; non-drained IDs persist for
-// retry on the next push.
 func TestUpdateHunkyardJSONAfterDeletes_DrainsPendingList(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.MkdirAll(dir, 0755); err != nil {
@@ -3097,7 +2921,6 @@ func TestUpdateHunkyardJSONAfterDeletes_DrainsPendingList(t *testing.T) {
 		t.Fatalf("seed: %v", err)
 	}
 
-	// 100 + 102 drained; 101 stays pending.
 	if err := updateHunkyardJSONAfterDeletes(dir, []int64{100, 102}); err != nil {
 		t.Fatalf("update: %v", err)
 	}
@@ -3116,9 +2939,6 @@ func TestUpdateHunkyardJSONAfterDeletes_DrainsPendingList(t *testing.T) {
 	}
 }
 
-// TestUpdateHunkyardJSONAfterDeletes_FullDrainOmitsField asserts the JSON does
-// not retain an empty array (omitempty on the struct tag) — the field should
-// vanish from disk once everything has been DELETEd upstream.
 func TestUpdateHunkyardJSONAfterDeletes_FullDrainOmitsField(t *testing.T) {
 	dir := t.TempDir()
 	reviewPath := filepath.Join(dir, "review.json")
@@ -3136,9 +2956,6 @@ func TestUpdateHunkyardJSONAfterDeletes_FullDrainOmitsField(t *testing.T) {
 	}
 }
 
-// TestMergeRootComment_SkipsPendingDelete verifies that pull does not
-// resurrect a comment whose ID is in PendingGitHubDeletes — the user has
-// already issued an intent to DELETE that must survive intermediate pulls.
 func TestMergeRootComment_SkipsPendingDelete(t *testing.T) {
 	cj := HunkyardJSON{
 		PendingRemoteDeletes: []session.RemoteRef{{Forge: "github", CommentID: 999}},
@@ -3162,8 +2979,6 @@ func TestMergeRootComment_SkipsPendingDelete(t *testing.T) {
 	}
 }
 
-// TestMergeOrphanReplies_SkipsPendingDelete asserts that a reply queued for
-// DELETE locally is not re-imported when its parent is already in cj.
 func TestMergeOrphanReplies_SkipsPendingDelete(t *testing.T) {
 	cj := HunkyardJSON{
 		PendingRemoteDeletes: []session.RemoteRef{{Forge: "github", CommentID: 777}},
@@ -3188,7 +3003,6 @@ func TestMergeOrphanReplies_SkipsPendingDelete(t *testing.T) {
 	}
 }
 
-// TestParseGHIncludeStatus parses representative `gh api --include` outputs.
 func TestParseGHIncludeStatus(t *testing.T) {
 	cases := []struct {
 		name string
@@ -3210,9 +3024,6 @@ func TestParseGHIncludeStatus(t *testing.T) {
 	}
 }
 
-// installFakeGHForDelete installs a `gh` shim on PATH that emits a fixed
-// HTTP status line so deleteGHComment can be exercised without network.
-// Setting exitNonZero mirrors `gh api`'s real behavior on non-2xx responses.
 func installFakeGHForDelete(t *testing.T, statusLine string, exitNonZero bool) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -3231,9 +3042,6 @@ func installFakeGHForDelete(t *testing.T, statusLine string, exitNonZero bool) {
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-// TestDeleteGHComment_StatusHandling exercises the three paths the push
-// drainer relies on: 2xx success, 404 already-gone, 403 not-author, and a
-// generic 500 surface as an error.
 func TestDeleteGHComment_StatusHandling(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -3261,8 +3069,6 @@ func TestDeleteGHComment_StatusHandling(t *testing.T) {
 	}
 }
 
-// TestThreadResolvedForRoot covers the lookup precedence: root databaseID
-// first, then any reply, then absent.
 func TestThreadResolvedForRoot(t *testing.T) {
 	for _, tc := range []struct {
 		name           string
@@ -3319,9 +3125,6 @@ func TestThreadResolvedForRoot(t *testing.T) {
 	}
 }
 
-// TestMergeGHComments_ThreadResolved_NewComment verifies a freshly imported
-// root inherits Resolved=true and ResolvedRound=cj.ReviewRound when its
-// thread is resolved on github.com.
 func TestMergeGHComments_ThreadResolved_NewComment(t *testing.T) {
 	cj := HunkyardJSON{Files: map[string]HunkyardJSONFile{}, ReviewRound: 3}
 	ghComments := []ghComment{
@@ -3344,10 +3147,6 @@ func TestMergeGHComments_ThreadResolved_NewComment(t *testing.T) {
 	}
 }
 
-// TestMergeGHComments_ThreadResolved_ExistingDedupedComment exercises the
-// hunkyard pull workflow: an earlier pull imported the comment with
-// Resolved=false; the reviewer later clicked Resolve on github.com; the
-// next pull must update Resolved on the deduplicated local comment.
 func TestMergeGHComments_ThreadResolved_ExistingDedupedComment(t *testing.T) {
 	cj := HunkyardJSON{
 		ReviewRound: 4,
@@ -3369,8 +3168,6 @@ func TestMergeGHComments_ThreadResolved_ExistingDedupedComment(t *testing.T) {
 	}
 	threadResolved := map[int64]bool{42: true}
 	added := mergeGHCommentsWithNames(&cj, ghComments, userNameCache{"alice": "alice"}, inheritedScope{}, threadResolved)
-	// added is 1 because the resolution flip is a meaningful change that
-	// must trigger a save in runPull (added==0 short-circuits persistence).
 	if added != 1 {
 		t.Fatalf("added = %d, want 1 (resolution flip should be counted)", added)
 	}
@@ -3383,11 +3180,6 @@ func TestMergeGHComments_ThreadResolved_ExistingDedupedComment(t *testing.T) {
 	}
 }
 
-// TestMergeGHComments_ThreadUnresolved_DoesNotClobberLocallyResolved
-// pins the asymmetric merge: a thread that is unresolved on github.com
-// must NOT undo a locally-resolved comment. Local users may resolve via
-// hunkyard independently of github.com, and hunkyard pull is not
-// authoritative on the unresolved->resolved transition direction.
 func TestMergeGHComments_ThreadUnresolved_DoesNotClobberLocallyResolved(t *testing.T) {
 	cj := HunkyardJSON{
 		ReviewRound: 5,
@@ -3421,9 +3213,6 @@ func TestMergeGHComments_ThreadUnresolved_DoesNotClobberLocallyResolved(t *testi
 	}
 }
 
-// TestMergeGHComments_NilThreadMap_NoOp confirms that callers passing nil
-// (e.g., a GraphQL fetch failed best-effort) preserve all existing
-// behavior — no Resolved bits are flipped, no new Resolved bits set.
 func TestMergeGHComments_NilThreadMap_NoOp(t *testing.T) {
 	cj := HunkyardJSON{Files: map[string]HunkyardJSONFile{}, ReviewRound: 1}
 	ghComments := []ghComment{
@@ -3442,10 +3231,6 @@ func TestMergeGHComments_NilThreadMap_NoOp(t *testing.T) {
 	}
 }
 
-// TestMergeGHComments_ThreadResolvedViaReplyID covers the case where the
-// resolved bit lookup for the root falls back to a reply's databaseID.
-// (e.g., the GraphQL response indexed only the reply's databaseID — both
-// are valid keys since the bit is shared across the thread.)
 func TestMergeGHComments_ThreadResolvedViaReplyID(t *testing.T) {
 	cj := HunkyardJSON{Files: map[string]HunkyardJSONFile{}, ReviewRound: 2}
 	ghComments := []ghComment{
@@ -3458,7 +3243,6 @@ func TestMergeGHComments_ThreadResolvedViaReplyID(t *testing.T) {
 				Login string `json:"login"`
 			}{Login: "bob"}, InReplyToID: 42},
 	}
-	// Only the reply's databaseID is in the map — root must still be flagged.
 	threadResolved := map[int64]bool{43: true}
 	mergeGHCommentsWithNames(&cj, ghComments, userNameCache{"alice": "alice", "bob": "bob"}, inheritedScope{}, threadResolved)
 	c := cj.Files["main.go"].Comments[0]

@@ -1,14 +1,10 @@
 (function() {
   'use strict';
 
-  // Theme preview page (/themes). Fixed samples in Hunkyard's own markup (file
-  // header, diff with a comment, file-level thread and form, rendered
-  // Markdown) so a reader can flip through the bundled themes and pick one.
-  // The sample diff follows the reader's display settings, and the Settings
-  // dialog works here too. Reads window.hunkyard.palettes, window.PierreDiffs
-  // (FileDiff, processFile), window.hunkyard.themePalette, window.hunkyard.shared,
-  // window.hunkyard.settingsOverlay, window.hunkyard.settingsPanes, window.hunkyard.pierreDOM,
-  // window.hunkyard.themeBoost, window.hunkyard.pierreAdapter, window.hunkyard.icons.
+  // Reads window.hunkyard.palettes, window.PierreDiffs (FileDiff, processFile),
+  // window.hunkyard.themePalette, window.hunkyard.shared, window.hunkyard.settingsOverlay,
+  // window.hunkyard.settingsPanes, window.hunkyard.pierreDOM, window.hunkyard.themeBoost,
+  // window.hunkyard.pierreAdapter, window.hunkyard.icons.
 
   var TP = window.hunkyard.themePalette;
   var shared = window.hunkyard.shared;
@@ -49,7 +45,6 @@
     '',
   ].join('\n');
 
-  // badge: [label, class], or null for a modified file, which has none.
   function fileHeader(dir, name, badge, stats) {
     return '<div class="file-header hunkyard-review-file-header pierre-file-header">' +
       '<button class="icon-btn file-header-chevron" aria-label="Toggle file">' + ICON_CHEVRON + '</button>' +
@@ -79,7 +74,6 @@
     '<div class="comment-form-actions"><div class="comment-form-actions-left"><button class="btn btn-sm">± Suggest</button><button class="btn btn-sm">+ Template</button></div>' +
     '<button class="btn btn-sm">Cancel</button><button class="btn btn-sm btn-primary">Comment</button></div></div>';
 
-  // Rendered Markdown uses Hunkyard's line blocks: one block per source line.
   function block(n, html, cls, contentCls) {
     return '<div class="line-block' + (cls ? ' ' + cls : '') + '"><div class="line-gutter"><span class="line-num">' + n + '</span></div>' +
       '<div class="line-content' + (contentCls ? ' ' + contentCls : '') + '">' + html + '</div></div>';
@@ -156,7 +150,6 @@
       '</section>';
   }
 
-  // One Pierre FileDiff with a line comment, rebuilt per theme or setting.
   function renderDiff() {
     var container = document.getElementById('previewDiff');
     if (state.diff) state.diff.cleanUp();
@@ -210,8 +203,6 @@
     if (item) item.scrollIntoView({ block: 'nearest' });
   }
 
-  // Settings dialog: the review page's Settings tab, minus review-only rows.
-  // Changes save to the same cookie and update the preview in place.
   var codeFonts = null;
   function renderSettingsPane() {
     window.hunkyard.settingsPanes.renderSettingsTab(document.getElementById('settingsPane'), {
@@ -259,7 +250,6 @@
         }).catch(function() { /* built-in fonts stay listed */ });
       },
       onClose: function() {
-        // A palette may have been picked for the other mode; refresh the list.
         select(state.mode, state.id);
       },
     });

@@ -16,7 +16,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/daemon"
 )
 
-// PreviewSessionKey returns the session key for preview mode.
 func PreviewSessionKey(cwd, absPath string) string {
 	h := sha256.New()
 	h.Write([]byte(cwd))
@@ -25,7 +24,6 @@ func PreviewSessionKey(cwd, absPath string) string {
 	return daemon.OwnerScopedKey(hex.EncodeToString(h.Sum(nil))[:12])
 }
 
-// LooksLikePreviewArgs returns true when args is a single .html/.htm file path.
 func LooksLikePreviewArgs(args []string) bool {
 	if len(args) != 1 {
 		return false
@@ -63,8 +61,6 @@ func connectToPreviewDaemon(key string, noOpen bool, openCmd string, quiet bool,
 	return true
 }
 
-// RunPreview starts a preview-mode review of a local HTML file.
-//
 //nolint:gocyclo // Preview startup handles CLI validation and daemon reuse.
 func RunPreview(args []string) {
 	fs := flag.NewFlagSet("preview", flag.ExitOnError)
@@ -142,8 +138,8 @@ func RunPreview(args []string) {
 
 	installDaemonSignalHandler(entry.PID)
 
-	// Daemon owns the initial browser open (same as hunkyard live after #768).
-	// Opening here too doubles the tab on cold start.
+	// Daemon owns the initial browser open. Opening here too doubles the tab on
+	// cold start.
 	daemon.RunReviewClient(entry, key, quietResolved)
 }
 

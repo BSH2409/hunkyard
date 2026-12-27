@@ -3,14 +3,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { clearAllComments, loadPage, mdSection, fileHeader, sessionCwd } from './helpers';
 
-// Git mode: the per-file Rendered view shows a markdown file's Before
-// (base) and After blocks. plan.md is new on the fixture branch, so in the
-// All scope it has no base. An unstaged edit gives it one in the Unstaged
-// scope (base = the committed version). The edit is undone after the tests.
+// plan.md is new on the fixture branch, so in the All scope it has no base. An
+// unstaged edit gives it one in the Unstaged scope (base = the committed
+// version). The edit is undone after the tests.
 
 const OLD_LINE = "We're adding API key authentication to the server. This is phase 1 of the auth system.";
 const NEW_LINE = "We're adding token authentication to the server. This is phase 1 of the auth system.";
-// Line of OLD_LINE / NEW_LINE in plan.md (same on both sides).
 const CHANGED_LINE = 7;
 
 let planPath = '';
@@ -75,7 +73,6 @@ test.describe.serial('Rendered Diff — Git Mode', () => {
     const toggle = fileHeader(page, 'plan.md').locator('.file-header-toggle');
     await expect(toggle).toHaveAttribute('role', 'group');
     await expect(toggle).toHaveAttribute('aria-label', 'View for plan.md');
-    // All scope: plan.md is new on the branch, so there is no Before.
     await expect(toggleBtn(page, 'rendered-diff')).toHaveCount(0);
   });
 
@@ -108,7 +105,6 @@ test.describe.serial('Rendered Diff — Git Mode', () => {
     await layout.getByRole('button', { name: 'Split', pressed: false, exact: true }).click();
     await expect(section.locator('.diff-view')).toBeVisible();
 
-    // An After block takes comments.
     const added = section.locator('.diff-view .line-block.diff-added').filter({ hasText: 'token authentication' });
     await added.scrollIntoViewIfNeeded();
     await added.hover();
@@ -128,7 +124,6 @@ test.describe.serial('Rendered Diff — Git Mode', () => {
     await expect(split).toBeVisible();
     const card = section.locator('.comment-card').filter({ hasText: 'Old side note' });
     await expect(card).toHaveCount(1);
-    // Cells alternate Before (even) / After (odd); the card sits in a Before cell.
     const inBefore = await split.evaluate(el => {
       const cells = Array.from(el.querySelectorAll(':scope > .diff-view-cell'));
       const i = cells.findIndex(c => c.textContent!.includes('Old side note'));
@@ -136,8 +131,6 @@ test.describe.serial('Rendered Diff — Git Mode', () => {
     });
     expect(inBefore).toBe(true);
 
-    // Document view renders only the current version: the comment is listed
-    // above the document instead of after the After block with that number.
     await toggleBtn(page, 'document').click();
     const doc = section.locator('.document-wrapper');
     await expect(doc).toBeVisible();

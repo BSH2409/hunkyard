@@ -27,7 +27,6 @@
     return el === doc.documentElement || el === doc.body || el === doc.scrollingElement;
   }
 
-  // Nearest ancestor with overflow scroll/auto and scrollable overflow.
   function findScrollContainer(el, doc) {
     var node = el && el.parentElement;
     while (node && node !== doc.documentElement) {
@@ -37,9 +36,8 @@
     return doc.scrollingElement || doc.documentElement;
   }
 
-  // Every scrollable ancestor from innermost to outermost, terminated by the
-  // document scroll root. Nested scrollers (e.g. a list inside a horizontal
-  // carousel inside the page) each need adjusting, not just the closest one.
+  // Nested scrollers (e.g. a list inside a horizontal carousel inside the page)
+  // each need adjusting, not just the closest one.
   function findScrollContainerChain(el, doc) {
     var win = doc.defaultView || (typeof window !== 'undefined' ? window : null);
     var chain = [];
@@ -52,8 +50,6 @@
     return chain;
   }
 
-  // Skip scroll when at least half the element area is visible within the
-  // relevant viewport (window for document root, container client rect otherwise).
   function isMostlyVisible(el, win, container, doc) {
     if (!el || !el.getBoundingClientRect) return true;
     var r = el.getBoundingClientRect();
@@ -75,10 +71,8 @@
     return visibleArea >= totalArea * 0.5;
   }
 
-  // True on-screen visibility: the viewport clipped by every non-root ancestor
-  // scroll container's rect. An element nested inside a scrolled-away container
-  // looks "visible relative to its container" yet is off-screen — that case must
-  // not short-circuit scrolling, so we intersect the whole chain instead.
+  // An element nested inside a scrolled-away container looks "visible relative to
+  // its container" yet is off-screen, so we intersect the whole chain instead.
   function isMostlyVisibleInChain(el, win, chain, doc) {
     if (!el || !el.getBoundingClientRect) return true;
     var r = el.getBoundingClientRect();
@@ -131,10 +125,6 @@
     }
   }
 
-  // Scroll anchored element into view without disturbing document-level scroll
-  // hijackers when possible. Walks every scrollable ancestor from innermost to
-  // outermost so deeply nested targets are revealed, not just the closest box.
-  // Returns true when at least one scroll was attempted.
   function scrollIntoNearestContainer(el, opts) {
     if (!el) return false;
     var win = (opts && opts.win) || window;
@@ -149,8 +139,6 @@
       // so the outer adjustment must read the updated position.
       if (isDocumentScrollRoot(container, doc)) {
         if (unsafe) continue;
-        // Only center on the document when the element is still off-screen
-        // after the inner containers have done their part.
         if (isMostlyVisibleInChain(el, win, chain, doc)) continue;
       }
       scrollWithinContainer(el, container, win, doc);
@@ -159,8 +147,8 @@
     return scrolled;
   }
 
-  // Heuristics for pages that treat document scroll as navigation (slide decks,
-  // fullpage.js, smooth-scroll libs). Cached once at agent boot.
+  // Some pages treat document scroll as navigation (slide decks, fullpage.js,
+  // smooth-scroll libs).
   function detectUnsafeDocumentScroll(doc, win) {
     var html = doc.documentElement;
     var body = doc.body;

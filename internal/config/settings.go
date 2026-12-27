@@ -14,18 +14,16 @@ import (
 	"strings"
 )
 
-// SettingKind is how a setting is edited and written to the file.
 type SettingKind string
 
 const (
-	SettingSwitch SettingKind = "switch" // on or off
-	SettingChoice SettingKind = "choice" // one of Choices, or any text with AllowsOther
+	SettingSwitch SettingKind = "switch"
+	SettingChoice SettingKind = "choice"
 	SettingNumber SettingKind = "number"
 	SettingText   SettingKind = "text"
-	SettingList   SettingKind = "list" // comma-separated
+	SettingList   SettingKind = "list"
 )
 
-// SettingGroup is the page of the settings menu a setting is on.
 type SettingGroup string
 
 const (
@@ -34,7 +32,6 @@ const (
 	PrivacySettings    SettingGroup = "Privacy"
 )
 
-// SettingSource is where a setting's value comes from.
 type SettingSource string
 
 const (
@@ -49,64 +46,52 @@ const (
 	switchOff = "off"
 )
 
-// SettingOption is a value a choice offers and the words that explain it.
 type SettingOption struct{ Value, Label string }
 
-// Setting describes one key of the global config as a person sees it. Values
-// are text: "on" and "off" for a switch, commas between a list's items.
 type Setting struct {
-	Key         string // the path in the file, "preferences_adviser.model"
+	Key         string
 	Label, Help string
 	Group       SettingGroup
 	IsAdvanced  bool
 	Kind        SettingKind
 	Unit        string
-	WhenEmpty   string // what no value means, in words
-	WhenZero    string // what 0 means, in words
+	WhenEmpty   string
+	WhenZero    string
 	AllowsOther bool
-	// IsNegated is a switch whose key says the opposite of its label, such
-	// as no_open under "Open the browser".
-	IsNegated bool
-	// IsRestart is a setting a running review keeps until it starts again.
-	IsRestart bool
+	IsNegated   bool
+	IsRestart   bool
 
 	fallback    string
-	fallbackOf  func(valueOf func(key string) string) string // a default that depends on other settings
+	fallbackOf  func(valueOf func(key string) string) string
 	options     []SettingOption
 	optionsOf   func(valueOf func(key string) string) []SettingOption
 	check       func(text string) error
-	inProject   bool // a project's file can set it
-	addsProject bool // a project's list is added to the global one
+	inProject   bool
+	addsProject bool
 	environment string
 	fromEnv     func(value string) (text string, ok bool)
-	// modelKeys name models of the CLI this setting chooses, so a change of
-	// CLI removes the ones it does not have.
-	modelKeys []string
+	modelKeys   []string
 }
 
-// SettingValue is a setting with what it is set to.
 type SettingValue struct {
 	Setting
-	Value       string // in effect
+	Value       string
 	Default     string
 	Source      SettingSource
-	IsSet       bool   // the global file has the key
-	Global      string // the global file's value, when it has a usable one
-	Added       string // what this project's file adds to a list
-	Environment string // the variable that sets it, when one does
-	Problem     string // why the global file's value is not used
+	IsSet       bool
+	Global      string
+	Added       string
+	Environment string
+	Problem     string
 	Options     []SettingOption
 }
 
-// IsOverridden reports whether changing the global value has no effect here.
 func (v SettingValue) IsOverridden() bool {
 	return v.Source == FromProject || v.Source == FromEnvironment
 }
 
-// FileOnlySetting is a key that is edited in the config file.
 type FileOnlySetting struct{ Key, Help string }
 
-// FileOnlySettings are the keys without a place in the settings menu.
 var FileOnlySettings = []FileOnlySetting{
 	{"prompts", "Templates for the message the agent gets when a review ends."},
 	{"hooks", "Commands to run when a review ends."},
@@ -329,7 +314,6 @@ func checkInterval(text string) error {
 	return nil
 }
 
-// checked is text as the setting keeps it, or why it is refused.
 func (s Setting) checked(text string) (string, error) {
 	text = strings.TrimSpace(text)
 	switch s.Kind {
@@ -367,7 +351,6 @@ func splitList(text string) []string {
 	return items
 }
 
-// encoded is checked text as the file holds it.
 func (s Setting) encoded(text string) any {
 	switch s.Kind {
 	case SettingSwitch:
@@ -381,7 +364,6 @@ func (s Setting) encoded(text string) any {
 	return text
 }
 
-// decoded is the text of a value from a file.
 func (s Setting) decoded(raw json.RawMessage) (string, error) {
 	var text string
 	var err error
@@ -410,7 +392,6 @@ func (s Setting) decoded(raw json.RawMessage) (string, error) {
 	return s.checked(text)
 }
 
-// FindSetting is the setting with key.
 func FindSetting(key string) (Setting, bool) {
 	i := slices.IndexFunc(settings, func(s Setting) bool { return s.Key == key })
 	if i < 0 {
@@ -436,7 +417,6 @@ func readConfigObject(path string) (configObject, error) {
 	return object, nil
 }
 
-// lookup finds a dotted key.
 func lookup(object configObject, key string) (json.RawMessage, bool) {
 	name, rest, isNested := strings.Cut(key, ".")
 	raw, ok := object[name]
@@ -453,10 +433,6 @@ func lookup(object configObject, key string) (json.RawMessage, bool) {
 	return lookup(inner, rest)
 }
 
-// ReadSettings is every setting with its value for a project: the
-// environment wins over the project's file, that over the global one, and
-// that over the default. A file that cannot be parsed is an error; one bad
-// value is that setting's Problem.
 func ReadSettings(projectDir string) ([]SettingValue, error) {
 	global, err := readConfigObject(GlobalConfigPath())
 	if err != nil {
@@ -512,9 +488,6 @@ func (s Setting) read(global, project configObject, valueOf func(string) string)
 	return value
 }
 
-// SaveSetting writes one setting to the global config, keeping every other
-// key. Empty text resets it, and so does a choice's "off", which the file
-// says by not having the key.
 func SaveSetting(key, text string) error {
 	setting, ok := FindSetting(key)
 	if !ok {
@@ -542,8 +515,6 @@ func SaveSetting(key, text string) error {
 	})
 }
 
-// ResetSetting removes one setting from the global config, so its default
-// applies.
 func ResetSetting(key string) error {
 	setting, ok := FindSetting(key)
 	if !ok {
@@ -557,8 +528,6 @@ func ResetSetting(key string) error {
 	})
 }
 
-// dropForeignModels removes the models of another CLI when host becomes the
-// one these jobs run on.
 func (s Setting) dropForeignModels(object configObject, host string) error {
 	for _, key := range s.modelKeys {
 		var model string
@@ -576,8 +545,6 @@ func (s Setting) dropForeignModels(object configObject, host string) error {
 	return nil
 }
 
-// replaceKey sets a dotted key, or removes it when raw is nil together with
-// the objects that leaves empty.
 func replaceKey(object configObject, key string, raw json.RawMessage) error {
 	name, rest, isNested := strings.Cut(key, ".")
 	if !isNested {

@@ -22,8 +22,6 @@ func withDaemonFocus(t *testing.T, f *session.Focus) {
 
 func writeReviewFileWithScope(t *testing.T, dir, scope string) {
 	t.Helper()
-	// Use ResolveReviewPath so the fixture key matches production path
-	// resolution (including a live daemon session key for this cwd).
 	hunkyardPath, err := review.ResolveReviewPath(dir)
 	if err != nil {
 		t.Fatal(err)

@@ -32,10 +32,6 @@ func fixtureRule(id, status, scopeKind, repoKey string, surfaces ...string) pref
 	}
 }
 
-// fixtureInventory lists the rules in the order the live filter shows them,
-// the global ones first: r-cand, r-dormant, r-active, r-core, r-conf1,
-// r-conf2, r-imported, then r-dup1 (milo) and r-dup2 (orion); the retired
-// filter shows r-retired, r-merged.
 func fixtureInventory() preferences.Inventory {
 	core := fixtureRule("r-core", "core", "global", "", "communication")
 	core.IsPinned = true
@@ -76,11 +72,8 @@ func fixtureInventory() preferences.Inventory {
 	}
 }
 
-// fixtureSurfaces is a subset of the canonical list: api is one no rule uses.
 var fixtureSurfaces = []string{"api", "architecture", "communication", "naming", "ruby", "security", "testing"}
 
-// keys reads whitespace-separated tokens: a single rune is a printable key,
-// "space" is ' ', anything longer is a key name.
 func keys(tokens string) []termui.Key {
 	result := []termui.Key{}
 	for _, token := range strings.Fields(tokens) {
@@ -134,9 +127,9 @@ func TestModelUpdate(t *testing.T) {
 		keys               []termui.Key
 		wantEffect         *Effect
 		wantStatusContains string
-		wantForm           formKind // checked with wantInput when set
+		wantForm           formKind
 		wantInput          string
-		unchangedAfter     []termui.Key // when set, the model must equal the one these keys give
+		unchangedAfter     []termui.Key
 	}
 	tests := []testCase{
 		{name: "accept a candidate", keys: keys("2 a"), wantEffect: &Effect{Kind: effectAccept, RuleID: "r-cand"}},
@@ -444,9 +437,8 @@ func TestModelLoadedClampsSuggestions(t *testing.T) {
 }
 
 type fakeCurator struct {
-	calls []string
-	err   error
-	// advise plays an Advise call; nil answers leave.
+	calls        []string
+	err          error
 	advise       func(ctx context.Context, key string, progress func(preferences.AdviceEvent)) (preferences.Advice, error)
 	adviserLabel string
 	adviserErr   error

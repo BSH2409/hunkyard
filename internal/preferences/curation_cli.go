@@ -14,8 +14,6 @@ import (
 
 var curationCommands = strings.Fields("list accept rescope merge edit pin unpin restore resolve separate ignore create")
 
-// runCurationCLI handles the hand-curation commands in curationCommands.
-//
 //nolint:gocyclo // One case per curation command keeps each beside its arguments.
 func runCurationCLI(args []string, stdout io.Writer) int {
 	emit := func(value any) { _ = json.NewEncoder(stdout).Encode(value) }
@@ -132,10 +130,8 @@ func runCurationCLI(args []string, stdout io.Writer) int {
 	return 0
 }
 
-// exampleFlags is the example change --prefer and --avoid (given together)
-// or --no-example ask for, or nil when they ask for none. An example given
-// on the command line is checked here, so that two empty sides are a
-// refusal rather than a removal.
+// An example given on the command line is checked here, so that two empty
+// sides are a refusal rather than a removal.
 func exampleFlags(prefer, avoid *string, noExample bool) (*RuleExample, error) {
 	switch {
 	case noExample:

@@ -1,7 +1,4 @@
 'use strict';
-// Regression: #701 — hunkyard pr showed correct line counts but "No changes"
-// because diffScope defaulted to "branch" while range focus diffs are pinned
-// to BaseSHA..HeadSHA (working-tree scopes return empty hunks).
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

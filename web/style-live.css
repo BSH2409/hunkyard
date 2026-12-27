@@ -1,19 +1,3 @@
-/* style-live.css — live-mode chrome layout. Loaded only when
-   pathname is /live (bootstrap fork in index.html).
-
-   R1: <html class="hunkyard-mode-live"> hides code-review-only chrome but
-       keeps the existing .header and #settingsOverlay alive.
-   R3: viewport / mode toggles inject into the existing .header-right
-       using .scope-toggle / .diff-mode-toggle classes from style.css.
-   R5: comment list reuses .comments-panel / .comment-card.
-
-   Class prefix: .hunkyard-live-*. Do not collide with .hunkyard-*, .line-*. */
-
-/* Hide code-review chunks. Settings overlay survives (R6).
-   M12/M13/M15 (Phase F): keep #commentNavGroup (toggle + count badge) and
-   #commentsPanelResizer (resize handle for comments panel) visible in live
-   mode — JS wiring shipped in Phase D, but the chrome was still hidden. Only
-   the file-tree sidebar resizer (#fileTreeResizer) needs hiding. */
 .hunkyard-mode-live .file-tree-panel,
 .hunkyard-mode-live #fileTreeResizer,
 .hunkyard-mode-live .main-content,
@@ -211,21 +195,12 @@
   accent-color: var(--hunkyard-brand);
 }
 
-/* The comments-panel survives but is shown for live-mode comments.
-   The base stylesheet hides .comments-panel for code-review boot via an
-   inline `.comments-panel-hidden` class; we need to undo that for live
-   mode while still letting the user toggle it via #commentCount. So we
-   only force display:flex when the panel is NOT marked hidden — that way
+/* Only force display:flex when the panel is NOT marked hidden — that way
    `.comments-panel-hidden` (margin-right slide + visibility) still wins. */
 .hunkyard-mode-live .comments-panel:not(.comments-panel-hidden) {
   display: flex !important;
 }
 
-/* M12/M13/M15: comments toggle (#commentNavGroup, #commentCount) and
-   resizer (#commentsPanelResizer) are wired by live-mode.js but the
-   index.html template inlines `style="display:none"` on commentNavGroup
-   for code-review boot. Override here so the navbar comments-panel toggle
-   + count badge render in live mode. */
 .hunkyard-mode-live #commentNavGroup { display: none !important; }
 .hunkyard-live-comments-edge {
   position: relative;
@@ -375,21 +350,12 @@
 }
 .hunkyard-live-checklist-item a { color: var(--hunkyard-brand); }
 .hunkyard-live-checklist-item a[aria-current="location"] { font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
-/* Hide the prev/next nav arrows in live mode — live pins don't have
-   the same in-document navigation flow. Keep only the count toggle. */
 .hunkyard-mode-live #commentNavGroup #commentNavPrev,
 .hunkyard-mode-live #commentNavGroup #commentNavNext { display: none !important; }
-/* The base .sidebar-resize-handle uses position:sticky with top:var(--header-height)
-   and height:calc(100vh - var(--header-height)). That's correct in code-review
-   where .main-layout starts at the top of the page and the body scrolls. In
-   live mode .main-layout is itself a fixed-height flex child below the
-   header (`height: calc(100vh - var(--hunkyard-header-height))`), so the sticky
-   `top` offset shifts the handle DOWN by 49px inside an already-clipped
-   container — the visible drag strip ends up offset below where the user
-   expects it (or partially clipped off-screen), and the panel "doesn't
-   resize" because the user is hitting the iframe pane, not the handle.
-   Override to a plain stretching flex child so the 4px strip aligns with
-   the panel's left edge across the full pane height. */
+/* The base .sidebar-resize-handle uses position:sticky with
+   top:var(--header-height). In live mode .main-layout is itself a
+   fixed-height flex child below the header, so the sticky `top` offset
+   shifts the handle DOWN by 49px inside an already-clipped container. */
 .hunkyard-mode-live #commentsPanelResizer {
   display: block !important;
   position: relative;
@@ -399,8 +365,6 @@
   align-self: stretch;
 }
 
-/* main-layout becomes live-mode container: header on top (existing),
-   then iframe pane + comments panel side-by-side. */
 .hunkyard-mode-live .main-layout {
   --hunkyard-live-panel-resizer-width: 4px;
   display: flex;
@@ -408,7 +372,6 @@
   height: calc(100vh - var(--hunkyard-header-height, 56px));
 }
 
-/* Iframe pane sits as a sibling of .comments-panel inside .main-layout. */
 .hunkyard-live-iframe-pane {
   flex: 1;
   position: relative;
@@ -419,7 +382,6 @@
   flex-direction: column;
 }
 
-/* Full-bleed context strips (mode hint / unavailable Flash). */
 .hunkyard-mode-live {
   --hunkyard-live-flash-bg: color-mix(in srgb, var(--hunkyard-red) 12%, var(--hunkyard-bg-card, var(--hunkyard-editor-bg-elevated)));
 }
@@ -494,7 +456,6 @@
 [data-live-shortcut] kbd { margin-inline-start: 4px; }
 .hunkyard-live-context-dismiss { margin-left: auto; }
 
-/* Navbar connection chip — connecting / unavailable only (ready is silent). */
 .hunkyard-live-conn-status {
   display: inline-flex;
   align-items: center;
@@ -536,7 +497,6 @@
   50% { opacity: 1; }
 }
 
-/* Comment keeps a kbd sibling; match shared .toggle-btn.active lift otherwise. */
 .hunkyard-mode-live #liveModeToggle .toggle-btn[data-mode="pin"] {
   display: inline-flex;
   align-items: center;
@@ -593,7 +553,6 @@
   background: var(--hunkyard-brand);
 }
 
-/* a11y: visually hidden live region. */
 .hunkyard-live-sr-only {
   position: absolute;
   width: 1px; height: 1px;
@@ -604,7 +563,6 @@
   overflow: hidden;
 }
 
-/* Iframe load-error banner. */
 .hunkyard-live-iframe-error {
   position: absolute;
   inset: 16px;
@@ -620,7 +578,6 @@
   gap: 12px;
   border-radius: var(--hunkyard-r-md);
 }
-/* Cross-origin redirect notice. */
 .hunkyard-live-redirect-notice {
   position: absolute;
   inset-inline: 12px;
@@ -651,7 +608,6 @@
   border-radius: var(--hunkyard-r-sm);
 }
 
-/* Comment-card live-route hint (R5): re-uses .comment-card chrome. */
 .hunkyard-mode-live .comment-card[data-live-route] {
   cursor: pointer;
 }
@@ -662,10 +618,6 @@
   }
 }
 
-/* ============================================================
- * Phase C: composer, ancestor menu, toast, mode toggle, comment row
- * ============================================================ */
-/* In a short panel the composer scrolls above its actions. */
 .hunkyard-live-composer-host {
   display: flex;
   min-height: 0;
@@ -876,15 +828,13 @@ button.hunkyard-live-composer-chip {
   .hunkyard-live-comment-row .outdated-badge::before { min-height: 12px; }
 }
 
-/* Hide-resolved parity: the base rule in style.css excludes
-   .panel-comment-block (because code-review's panel reflects the inline
-   list). Live pins live ONLY in the panel, so we need an explicit
-   companion rule keyed on the live-row marker class. */
+/* The base rule in style.css excludes .panel-comment-block (because
+   code-review's panel reflects the inline list). Live pins live ONLY in the
+   panel. */
 body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   display: none;
 }
 
-/* Reply, reply edit and comment edit sit flush inside their card. */
 .hunkyard-live-text-form {
   background: var(--hunkyard-editor-comment-bg);
   border-top: 1px solid var(--hunkyard-live-composer-border);
@@ -1022,7 +972,6 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   .hunkyard-live-comparison[data-view="current"] [data-side="original"] { display: none; }
 }
 
-/* ---- Phase E: aria-live + skip-link ---- */
 .hunkyard-live-skip-link {
   position: absolute; left: -9999px; top: 8px;
   background: var(--hunkyard-live-tooltip-bg);
@@ -1035,7 +984,6 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   left: 8px;
 }
 
-/* ---- Phase E: round-counter tooltip ---- */
 .hunkyard-live-round-tooltip {
   position: fixed;
   max-width: 320px;
@@ -1052,7 +1000,6 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
 }
 .hunkyard-live-round-tooltip--open { opacity: 1; }
 
-/* ---- Phase E: ancestor menu polish (fade + active row) ---- */
 .hunkyard-live-ancestor-menu.hunkyard-live-ancestor-menu--open {
   opacity: 1;
   transform: translateY(0);
@@ -1181,12 +1128,10 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
   .hunkyard-mode-live #commentsPanelResizer { display: none !important; }
 }
 
-/* A short window gives the thread list's room to the composer. */
 @media (max-height: 600px) {
   .hunkyard-mode-live .comments-panel:has(.hunkyard-live-composer-host[data-active]) :is(.comments-panel-header-row2, .hunkyard-live-thread-search, .hunkyard-live-list-actions, .comments-panel-body) { display: none; }
 }
 
-/* A long route or preview file name gives way before the toolbar does. */
 .hunkyard-mode-live .header { gap: 12px; }
 .hunkyard-mode-live .header-left { flex: 1; flex-direction: row; align-items: center; gap: 8px; min-width: 0; }
 .hunkyard-mode-live .header-right { flex: none; }
@@ -1200,8 +1145,6 @@ body.hide-resolved .hunkyard-live-comment-row-wrap:has(.resolved-card) {
 }
 
 @media (max-width: 900px) {
-  /* Row one is the title, inbox, settings and the primary action; the ::after
-     break sends the frame controls below it. */
   .hunkyard-mode-live .header {
     flex-wrap: wrap;
     gap: 6px;

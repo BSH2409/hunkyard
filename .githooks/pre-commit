@@ -11,8 +11,8 @@ export GOWORK=off
 
 echo "Running pre-commit checks..."
 
-# Helper: run a command, trying mise exec as fallback for non-interactive shells
-# where mise-managed tools (go, node, npx) aren't on PATH.
+# Trying mise exec as fallback for non-interactive shells where mise-managed
+# tools (go, node, npx) aren't on PATH.
 run_tool() {
     if command -v "$1" >/dev/null 2>&1; then
         "$@"
@@ -24,7 +24,6 @@ run_tool() {
     fi
 }
 
-# Check formatting
 echo "  Checking gofmt..."
 UNFORMATTED=$(run_tool gofmt -l . 2>&1)
 if [ -n "$UNFORMATTED" ]; then
@@ -34,7 +33,6 @@ if [ -n "$UNFORMATTED" ]; then
     exit 1
 fi
 
-# Run golangci-lint (includes gocyclo, staticcheck, misspell, ineffassign)
 echo "  Running golangci-lint..."
 LINT_OUTPUT=$(run_tool golangci-lint run ./... 2>/dev/null) || true
 # Sibling worktrees (hunkyard-mono/hunkyard.<branch>/) share the same module path,
@@ -47,7 +45,6 @@ if [ -n "$LINT_LOCAL" ]; then
     exit 1
 fi
 
-# Run tests
 echo "  Running tests..."
 TEST_OUTPUT=$(run_tool go test ./... 2>&1) || true
 TEST_FILTERED=$(echo "$TEST_OUTPUT" | grep -v '^\.\.\/' || true)
@@ -57,7 +54,6 @@ if echo "$TEST_FILTERED" | grep -q '^FAIL'; then
     exit 1
 fi
 
-# Check JS linting — npx is mise-managed, so run_tool finds it in agent shells
 if [ -f eslint.config.mjs ]; then
     echo "  Running ESLint..."
     if ! run_tool npx eslint web/app.js 2>&1; then
@@ -66,7 +62,6 @@ if [ -f eslint.config.mjs ]; then
     fi
 fi
 
-# Check for unicode confusables in JS (curly quotes break syntax)
 echo "  Checking for unicode confusables in JS..."
 CURLY=$(grep -rn $’[‘’“”]’ web/*.js 2>/dev/null | grep -v ‘\.min\.js:’ || true)
 if [ -n "$CURLY" ]; then
@@ -75,7 +70,6 @@ if [ -n "$CURLY" ]; then
     exit 1
 fi
 
-# Check CSS linting
 if [ -f .stylelintrc.json ]; then
     echo "  Running Stylelint..."
     if ! run_tool npx stylelint "web/*.css" 2>&1; then
@@ -84,7 +78,6 @@ if [ -f .stylelintrc.json ]; then
     fi
 fi
 
-# Check CSS variable definitions
 if [ -f scripts/check-css-vars.sh ]; then
     echo "  Checking CSS variables..."
     if ! bash scripts/check-css-vars.sh 2>&1; then

@@ -7,17 +7,14 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// The example form (E), and the prefer and avoid steps that "Edit first"
-// adds after the wording of a proposal that gives an example.
 const (
 	formExample formKind = "example"
 
-	stepExampleChoice formStep = "example choice" // change or remove the rule's example
+	stepExampleChoice formStep = "example choice"
 	stepPrefer        formStep = "prefer"
 	stepAvoid         formStep = "avoid"
 )
 
-// The example choice's answers, in the order the chooser shows them.
 const (
 	exampleChange = iota
 	exampleRemove
@@ -26,15 +23,12 @@ const (
 
 var exampleChoiceTexts = [exampleChoiceCount]string{exampleChange: "Change the example", exampleRemove: "Remove the example"}
 
-// isText is whether the step is a text field.
 func (s formStep) isText() bool { return s == stepText || s == stepPrefer || s == stepAvoid }
 
 func (s formStep) isExample() bool {
 	return s == stepExampleChoice || s == stepPrefer || s == stepAvoid
 }
 
-// startExample is E: the prefer step prefilled from rule's example, after
-// a choice between changing and removing it when the rule has one.
 func (m Model) startExample(rule preferences.InventoryRule) Model {
 	f := form{kind: formExample, step: stepPrefer, ruleID: rule.ID, exampleSteps: true}
 	if rule.Example != nil {
@@ -45,9 +39,6 @@ func (m Model) startExample(rule preferences.InventoryRule) Model {
 	return m
 }
 
-// withProposedExample makes the form end with the example a proposal
-// gives: a removal passes through as it is, and an example to set adds
-// the prefer and avoid steps, prefilled from it, after the wording.
 func (f *form) withProposedExample(example *preferences.RuleExample) {
 	switch {
 	case example == nil:
@@ -58,8 +49,6 @@ func (f *form) withProposedExample(example *preferences.RuleExample) {
 	}
 }
 
-// toExampleSteps moves a form whose wording is confirmed to its prefer
-// step, when it has one.
 func (f *form) toExampleSteps() bool {
 	if f.exampleSteps {
 		f.step, f.input = stepPrefer, f.exampleDraft.Prefer
@@ -67,8 +56,6 @@ func (f *form) toExampleSteps() bool {
 	return f.exampleSteps
 }
 
-// advanceExample confirms a prefer, avoid or example choice step. Once the
-// example is decided the form goes on to what follows its wording.
 func (m Model) advanceExample() (Model, *Effect) {
 	f := &m.form
 	switch {
@@ -96,8 +83,6 @@ func (m Model) advanceExample() (Model, *Effect) {
 	return m, nil
 }
 
-// exampleLines is the prefer and avoid rows of an example, or a removal's
-// one row, for a rule's detail, a proposal and a confirmation.
 func exampleLines(example *preferences.RuleExample, width int) []termui.Line {
 	switch {
 	case example == nil:

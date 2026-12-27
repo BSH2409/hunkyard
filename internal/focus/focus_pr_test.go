@@ -18,7 +18,6 @@ func TestResolveFocusFromPR(t *testing.T) {
 
 	dir := vcs.InitTestRepo(t)
 	v := &vcs.GitVCS{}
-	// Seed objects locally so EnsureSHAFetched short-circuits.
 	base := vcs.GitRun(t, dir, "rev-parse", "HEAD")
 	head := vcs.CommitAtForTest(t, dir, "pr.txt", "x", "pr change")
 
@@ -34,7 +33,6 @@ func TestResolveFocusFromPR(t *testing.T) {
 		}, nil
 	}
 
-	// remoteFiles skips EnsureSHAFetched; this test wires PR hooks, not git fetch.
 	f, err := ResolveFocus("https://github.com/myorg/repo-b/pull/42", "", "", true, v, dir)
 	if err != nil {
 		t.Fatal(err)

@@ -104,8 +104,6 @@ func TestParseGoTestJoinsThePackageDirectory(t *testing.T) {
 	}
 }
 
-// Two packages with a test of the same name: a passing test's log lines in
-// one package must not become the other package's failure location.
 func TestParseGoTestKeepsPackagesApart(t *testing.T) {
 	stream := `{"Action":"output","Package":"example.com/demo/a","Test":"TestParse","Output":"    parse_test.go:12: just a log line\n"}
 {"Action":"pass","Package":"example.com/demo/a","Test":"TestParse"}
@@ -121,9 +119,6 @@ func TestParseGoTestKeepsPackagesApart(t *testing.T) {
 	}
 }
 
-// `go test -coverpkg=./... -coverprofile` writes a block once per test
-// binary, and merged lcov files repeat SF records: a line is uncovered only
-// when no run covered it.
 func TestCoverageSumsRepeatedEntries(t *testing.T) {
 	profile := "mode: set\nexample.com/demo/a.go:3.1,5.2 2 0\nexample.com/demo/a.go:3.1,5.2 2 1\nexample.com/demo/a.go:7.1,8.2 1 0\nexample.com/demo/a.go:7.1,8.2 1 0\n"
 	got, err := Parse("coverprofile", strings.NewReader(profile), "", Options{ModulePath: "example.com/demo"})

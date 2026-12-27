@@ -298,10 +298,6 @@ func TestUpgradeRemovesStagingLeftByAKilledUpgrade(t *testing.T) {
 	}
 }
 
-// formatTwoStoreWithSourcePack is a store as Hunkyard 2.x left it with the
-// code-like-him source pack imported: two source-pack rules that other rules
-// link to, the pack's folder, its metadata in the generation and the root
-// mirror of that metadata.
 func formatTwoStoreWithSourcePack(t *testing.T) *Store {
 	t.Helper()
 	s := testStore(t)

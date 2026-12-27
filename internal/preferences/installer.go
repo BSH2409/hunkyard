@@ -22,7 +22,6 @@ import (
 const cronBegin = "# BEGIN HUNKYARD PREFERENCES"
 const cronEnd = "# END HUNKYARD PREFERENCES"
 
-// The markers earlier versions wrote.
 const legacyCronBegin = "# BEGIN CODEX LEARN-PREFERENCES"
 const legacyCronEnd = "# END CODEX LEARN-PREFERENCES"
 
@@ -55,8 +54,6 @@ func (s *Store) hookCommand(host, event string) (string, error) {
 	return command, nil
 }
 
-// hookEvent is one Hunkyard handler: name is the host's settings event,
-// handler the --event it runs (defaults to name), host limits it to one host.
 type hookEvent struct {
 	name, handler, host, matcher, statusMessage string
 	emitsContext, asyncRewake, async            bool
@@ -118,8 +115,6 @@ func (s *Store) hookPath(host string) (string, error) {
 	return "", fmt.Errorf("hook host must be codex or claude")
 }
 
-// hostHome returns a host's configuration directory: the environment
-// override when set, otherwise the named directory under the user's home.
 func hostHome(env, fallback string) (string, error) {
 	if dir := os.Getenv(env); strings.TrimSpace(dir) != "" {
 		return dir, nil
@@ -131,15 +126,10 @@ func hostHome(env, fallback string) (string, error) {
 	return filepath.Join(home, fallback), nil
 }
 
-// isHunkyardPreferenceHook matches any earlier Hunkyard preference hook,
-// whatever binary path or store root it was installed with, and the legacy
-// Ruby hook it replaced.
 func isHunkyardPreferenceHook(command string) bool {
 	return strings.Contains(command, " preferences hook") || strings.Contains(command, "learn-preferences/scripts/user_prompt_hook.rb")
 }
 
-// withHostSettingsLock runs fn while no other Hunkyard changes a host's
-// settings.
 func (s *Store) withHostSettingsLock(fn func() error) error {
 	return withFileLock(s.dataPath(".host-settings.lock"), false, fn)
 }
@@ -303,16 +293,11 @@ func (s *Store) installHook(host string) (map[string]any, error) {
 	return result, err
 }
 
-// cronLookPath finds the adviser CLIs whose directories the cron job's PATH
-// needs; tests replace it.
 var cronLookPath = exec.LookPath
 
-// cronSearchPath is the PATH the maintenance cron job runs with: the
-// directories of the claude and codex CLIs found now, then the system
-// directories. Cron starts jobs with a bare PATH that misses CLIs installed
-// under the home directory, and the interactive PATH is not copied because
-// it can hold relative or project-local directories an unattended job
-// should not search.
+// Cron starts jobs with a bare PATH that misses CLIs installed under the home
+// directory, and the interactive PATH is not copied because it can hold
+// relative or project-local directories an unattended job should not search.
 func cronSearchPath() string {
 	directories := []string{}
 	for _, host := range config.AdviserHosts {
@@ -334,7 +319,6 @@ func cronSearchPath() string {
 	return strings.Join(directories, ":")
 }
 
-// cronBlock finds the lines of the markers around Hunkyard's job, or -1, -1.
 func cronBlock(lines []string) (start, end int, err error) {
 	start, end = -1, -1
 	for i, line := range lines {
@@ -402,10 +386,6 @@ func (s *Store) installCron(read func() (string, error), write func(string) erro
 	return map[string]any{"installed": true, "schedule": "17 * * * *", "command": command}, nil
 }
 
-// replaceCrontab makes sure the job's log exists, backs up the crontab, and
-// writes rendered over original. It puts original back when the result does
-// not read back as written.
-//
 //nolint:gocyclo // Log privacy, backup, readback, and rollback remain one installation transaction.
 func (s *Store) replaceCrontab(original, rendered string, read func() (string, error), write func(string) error) error {
 	if err := ensureDirectory(s.dataPath("logs")); err != nil {
@@ -507,12 +487,9 @@ func (s *Store) hookInstalled() bool {
 	return false
 }
 
-// installedStatusline matches the status command an earlier install wrote, not
-// one of the user's own that calls Hunkyard among other things.
+// Not one of the user's own that calls Hunkyard among other things.
 var installedStatusline = regexp.MustCompile(`^'[^']*hunkyard[^'/]*' preferences statusline (?:--events )?--root '[^']*'$`)
 
-// EnableStatuslineEvents makes the status line an earlier install wrote to a
-// Claude Code settings file show events, and leaves any other line alone.
 func (s *Store) EnableStatuslineEvents(settings string) error {
 	return s.withHostSettingsLock(func() error {
 		original, err := regularFile(settings)
@@ -542,8 +519,6 @@ func (s *Store) EnableStatuslineEvents(settings string) error {
 	})
 }
 
-// mergeClaudeSpinnerSettings adds Hunkyard's spinner verbs and tips to the
-// user's own, and offers a status line only when none is configured.
 func mergeClaudeSpinnerSettings(document map[string]any, statusCommand string) {
 	appendMissing := func(existing []string, additions []string) []any {
 		merged := []any{}

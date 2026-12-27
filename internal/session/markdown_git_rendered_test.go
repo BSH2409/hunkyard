@@ -12,10 +12,6 @@ import (
 
 var errBaseRead = errors.New("base read failed")
 
-// Markdown files in git mode must carry the base-side content alongside the
-// hunks so the frontend can offer a rendered Before/After view (the same
-// split/unified renderers as files-mode round diffs). Added files have no
-// base side and must report "".
 func TestGetFileDiffSnapshot_MarkdownGitModeIncludesBaseContent(t *testing.T) {
 	dir := initTestRepo(t)
 	setHome(t, t.TempDir())
@@ -68,8 +64,6 @@ func TestGetFileDiffSnapshot_MarkdownGitModeIncludesBaseContent(t *testing.T) {
 	}
 }
 
-// Range focus (PR/range reviews) must also report base content, including
-// across renames (base read via OldPath) and for deleted files.
 func TestGetFileDiffSnapshot_MarkdownRangeModeIncludesBaseContent(t *testing.T) {
 	dir := initTestRepo(t)
 	setHome(t, t.TempDir())
@@ -131,8 +125,6 @@ func TestGetFileDiffSnapshot_MarkdownRangeModeIncludesBaseContent(t *testing.T) 
 	}
 }
 
-// An unreadable base (e.g. unknown ref) must degrade to empty previous
-// content rather than failing the diff response.
 func TestGetFileDiffSnapshot_MarkdownGitBaseReadErrorIsEmpty(t *testing.T) {
 	sess := &Session{
 		Mode:     "git",
@@ -152,8 +144,6 @@ func TestGetFileDiffSnapshot_MarkdownGitBaseReadErrorIsEmpty(t *testing.T) {
 	}
 }
 
-// Guard branches: no VCS/base ref, and range focus without a base SHA must
-// both report empty previous content without touching git.
 func TestGetFileDiffSnapshot_MarkdownGitMissingBaseIsEmpty(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -181,8 +171,6 @@ func TestGetFileDiffSnapshot_MarkdownGitMissingBaseIsEmpty(t *testing.T) {
 		})
 	}
 
-	// Range focus where the path does not exist at the base SHA must also
-	// report empty previous content rather than failing.
 	dir := initTestRepo(t)
 	sha := gitT(t, dir, "rev-parse", "HEAD")
 	rangeSess := &Session{Mode: "git", RepoRoot: dir, VCS: &vcs.GitVCS{},
@@ -198,9 +186,6 @@ func TestGetFileDiffSnapshot_MarkdownGitMissingBaseIsEmpty(t *testing.T) {
 	}
 }
 
-// errBaseVCS fails every base-content read, exercising the defensive empty
-// fallbacks in gitBaseContentForMarkdown (production git reads degrade to ""
-// instead of erroring, so only the remote fetch and a failing VCS hit them).
 type errBaseVCS struct {
 	vcs.VCS
 }
@@ -213,8 +198,6 @@ func (errBaseVCS) FileDiffUnifiedCtx(_ context.Context, _, _, _ string, _ bool) 
 	return nil, nil
 }
 
-// Remote fetch errors (e.g. gh api failure) and VCS base-read errors must
-// degrade to empty previous content rather than failing the diff response.
 func TestGetFileDiffSnapshot_MarkdownGitRemoteErrorsAreEmpty(t *testing.T) {
 	var calls int32
 	stubFetchFn(t, nil, errBaseRead, &calls)

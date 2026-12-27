@@ -1,7 +1,4 @@
 'use strict';
-// The sidebar file tree must list files in the same order as the review list
-// (fileSortComparator), including folders whose single-child chains were
-// collapsed into one 'a/b/c' row.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

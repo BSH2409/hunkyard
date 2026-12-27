@@ -8,9 +8,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// A daemon that closed itself after an approval applies cleanup_on_approve
-// only for an approval with no unresolved comments, and never when another
-// daemon has taken the review's key over.
 func TestCleanupAfterApprovedClose(t *testing.T) {
 	const key = "012345abcdef"
 	for _, tc := range []struct {

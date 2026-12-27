@@ -1,17 +1,12 @@
 import { test, expect, type Page } from '@playwright/test';
 import { loadPage, clearAllComments, countRequests, revealFile, diffLine } from './helpers';
 
-// Find in diff. The review list is virtualized and files past the
-// eager limit (25) load lazily, so the browser's own find misses most of the
-// 300-file perf fixture. Each fileN.go adds a unique `GoodbyeN()` on the
-// branch.
 const FIND = process.platform === 'darwin' ? 'Meta+f' : 'Control+f';
 
 const bar = (page: Page) => page.locator('.hunkyard-find-bar');
 const input = (page: Page) => page.locator('.hunkyard-find-input');
 const count = (page: Page) => page.locator('.hunkyard-find-count');
 
-// Path, line and text of the current-match highlight, or null.
 function currentMatch(page: Page) {
   return page.evaluate(() => {
     const h = CSS.highlights.get('hunkyard-find-current');
@@ -61,7 +56,6 @@ test('Esc closes the bar, clears highlights and stays put', async ({ page }) => 
   await input(page).fill('Goodbye3()');
   await expect(count(page)).toHaveText('1 of 1', { timeout: 30_000 });
 
-  // Typing then Esc inside the debounce must not jump the list afterwards.
   await input(page).fill('Goodbye290(');
   await page.keyboard.press('Escape');
   await expect(bar(page)).toBeHidden();

@@ -27,7 +27,6 @@ const (
 
 const MaxAttachmentBytes = session.MaxAttachmentBytes
 
-// StaleIntegration describes an out-of-date agent integration file.
 type StaleIntegration struct {
 	Agent    string
 	Location string

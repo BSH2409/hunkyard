@@ -10,8 +10,6 @@ import (
 	"strings"
 )
 
-// stopHook blocks the end of a turn once for unread review feedback, or once
-// for the diff checks the turn's own lines fail.
 func (s *Store) stopHook(input io.Reader, output io.Writer) {
 	response := map[string]any{"continue": true}
 	defer func() { _ = json.NewEncoder(output).Encode(response) }()
@@ -64,8 +62,7 @@ func (s *Store) stopHook(input io.Reader, output io.Writer) {
 	s.announce(response, checksFailed, 0, session, current)
 }
 
-// noteCheckFailures tells the user about checks that did not run. The turn
-// ends anyway.
+// The turn ends anyway.
 func noteCheckFailures(response map[string]any, failures []error) {
 	if len(failures) == 0 {
 		return

@@ -46,19 +46,11 @@ func TestAddLivePin_AssignsMonotonicGlobalPinNumbers(t *testing.T) {
 	}
 }
 
-// TestAddLivePin_DeleteMiddle_DoesNotReuseGap pins down the gap-reuse
-// semantics: deleting a non-top pin leaves a gap, and the next add must NOT
-// fill that gap — it gets max(remaining)+1. This preserves stable identifiers
-// for users referring to "pin #N" after a delete in the middle of the
-// sequence.
+// Deleting a non-top pin leaves a gap, and the next add must NOT fill that gap.
+// This preserves stable identifiers for users referring to "pin #N".
 //
-// Top-deletion is a separate case: today's max+1 algorithm DOES re-issue the
-// number of the most recent pin if it's deleted before the next add. That's
-// considered acceptable: in the live-mode workflow, deleting the
-// just-added pin and immediately adding another is effectively an edit, and
-// the previous PinNumber hadn't been "spoken about" yet. If product needs
-// strict global monotonicity (no reuse ever, even at the top), the fix is a
-// session-scoped counter persisted in HunkyardJSON — out of scope here.
+// Top-deletion DOES re-issue the number. That's considered acceptable: deleting
+// the just-added pin and immediately adding another is effectively an edit.
 func TestAddLivePin_DeleteMiddle_DoesNotReuseGap(t *testing.T) {
 	s := newTestSession(t)
 	a1 := &session.DOMAnchor{Pathname: "/foo", CSSSelector: "h1", TagChain: []string{"H1"}}
@@ -72,7 +64,6 @@ func TestAddLivePin_DeleteMiddle_DoesNotReuseGap(t *testing.T) {
 		t.Fatalf("setup: pins = %d,%d,%d, want 1,2,3", c1.PinNumber, c2.PinNumber, c3.PinNumber)
 	}
 
-	// Delete the MIDDLE pin (#2) — leaves a gap.
 	if !s.DeleteComment("/foo", c2.ID) {
 		t.Fatal("DeleteComment(c2) returned false")
 	}
@@ -687,7 +678,6 @@ func TestCheckLiveSmoke_WarnsOnNon2xx(t *testing.T) {
 	}
 }
 
-// captureSmokeStderr returns what fn writes to os.Stderr.
 func captureSmokeStderr(t *testing.T, fn func()) string {
 	t.Helper()
 	r, w, err := os.Pipe()
@@ -760,17 +750,9 @@ func TestDetectFrameworks(t *testing.T) {
 	}
 }
 
-// TestCarryForwardComment_PreservesLivePinFields guards against silent data
-// loss for live pins on round bump. carryForwardComment is called from
-// carryForwardAllComments for every file lacking PreviousContent — which is
-// the case for live-route entries (no on-disk content). Dropping DOMAnchor
-// or PinNumber here makes live pins disappear from /api/file/comments
-// after POST /api/round-complete.
-//
 // Drift fields (Drifted, DriftedOnRound) are NOT preserved for live pins —
 // drift detection is disabled for live mode because the live DOM can change
-// without any code change (LiveView re-renders, etc.). Live pins must
-// always emerge with Drifted=false after carry-forward.
+// without any code change (LiveView re-renders, etc.).
 func TestCarryForwardComment_PreservesLivePinFields(t *testing.T) {
 	old := session.Comment{
 		ID:             "pin-original",
@@ -804,10 +786,6 @@ func TestCarryForwardComment_PreservesLivePinFields(t *testing.T) {
 	}
 }
 
-// TestCarryForwardComment_CodeCommentDriftPreserved guards that the live-mode
-// drift suppression does NOT regress code-review drift carry-forward. Code
-// comments (DOMAnchor == nil) must continue to carry their Drifted and
-// DriftedOnRound fields across rounds.
 func TestCarryForwardComment_CodeCommentDriftPreserved(t *testing.T) {
 	old := session.Comment{
 		ID:             "code-original",
@@ -832,17 +810,10 @@ func TestCarryForwardComment_CodeCommentDriftPreserved(t *testing.T) {
 	}
 }
 
-// TestHandleRoundCompleteFiles_LivePinsSurvive exercises the round-complete
-// pipeline end-to-end for a live session: a pin (open and resolved) added
-// in round 1 must remain readable in round 2 with anchor identity intact.
-// This is the regression for the gap that left two
-// rounds.livemode.spec.ts scenarios fixme'd.
 func TestHandleRoundCompleteFiles_LivePinsSurvive(t *testing.T) {
 	dir := t.TempDir()
 	reviewPath := filepath.Join(dir, "review")
 
-	// Seed a live review file containing an open pin and a resolved pin
-	// (both with non-trivial DriftedOnRound to verify it round-trips).
 	openAnchor := &session.DOMAnchor{Pathname: "/", CSSSelector: "#primary-btn", TagChain: []string{"BUTTON"}}
 	resolvedAnchor := &session.DOMAnchor{Pathname: "/", CSSSelector: "#secondary-btn", TagChain: []string{"BUTTON"}}
 	cj := session.HunkyardJSON{
@@ -888,12 +859,7 @@ func TestHandleRoundCompleteFiles_LivePinsSurvive(t *testing.T) {
 	}
 	s.InitTestChannels()
 
-	// SignalRoundComplete (which the server invokes from POST /api/round-complete
-	// before the watcher fires) clears f.Comments. The carry-forward pipeline is
-	// the only thing that puts pins back. Mirror that here so the test exercises
-	// the same state the watcher sees.
 	s.SignalRoundComplete()
-	// Drain the channel so it doesn't leak across tests.
 	s.DrainRoundCompleteForTest()
 
 	s.HandleRoundCompleteFilesForTest()
@@ -940,11 +906,6 @@ func TestHandleRoundCompleteFiles_LivePinsSurvive(t *testing.T) {
 	}
 }
 
-// TestCreateLiveSession_FreshStartsOnRoundOne pins down Bug 1: a previously
-// abandoned live daemon may persist `review_round: 2` to disk after a single
-// round-complete. When a new session boots against the same origin and finds
-// the file empty of comments, it must reset to round 1 — otherwise the next
-// pin authored ships against a stale counter.
 func TestCreateLiveSession_FreshStartsOnRoundOne(t *testing.T) {
 	dir := t.TempDir()
 	identity := filepath.Join(dir, "review-id")
@@ -973,10 +934,6 @@ func TestCreateLiveSession_FreshStartsOnRoundOne(t *testing.T) {
 	}
 }
 
-// TestCreateLiveSession_HonorsRoundWhenCommentsPresent guards the inverse:
-// a real resumed session with persisted comments must keep its round counter
-// (carry-forward / drift detection depends on knowing which round each pin
-// was created in).
 func TestCreateLiveSession_HonorsRoundWhenCommentsPresent(t *testing.T) {
 	dir := t.TempDir()
 	identity := filepath.Join(dir, "review-id")
@@ -1010,12 +967,6 @@ func TestCreateLiveSession_HonorsRoundWhenCommentsPresent(t *testing.T) {
 	}
 }
 
-// TestLiveSession_ExternalReplyEmitsCommentsChanged guards Bug 4: when
-// `hunkyard comment --reply-to` writes a reply to a live pin via a separate
-// process, the running live daemon must detect the on-disk change and fan
-// out a `comments-changed` SSE event so subscribed clients can refresh
-// without a full page reload. Code-review mode already does this through
-// mergeExternalHunkyardJSON; this test pins down that live mode does too.
 func TestLiveSession_ExternalReplyEmitsCommentsChanged(t *testing.T) {
 	dir := t.TempDir()
 	identity := filepath.Join(dir, "review-id")
@@ -1024,7 +975,6 @@ func TestLiveSession_ExternalReplyEmitsCommentsChanged(t *testing.T) {
 	}
 	reviewPath := filepath.Join(identity, "review.json")
 
-	// Seed a live review file with a single pin.
 	pinAnchor := &session.DOMAnchor{Pathname: "/dashboard", CSSSelector: "#primary-btn", TagChain: []string{"BUTTON"}}
 	cj := session.HunkyardJSON{
 		ReviewType:  "live",
@@ -1053,9 +1003,6 @@ func TestLiveSession_ExternalReplyEmitsCommentsChanged(t *testing.T) {
 		t.Fatalf("Stat seed: %v", err)
 	}
 
-	// Build a session that reflects the seeded state. lastHunkyardJSONMtime is set
-	// to the seed's mtime so mergeExternalHunkyardJSON will only fire when the
-	// file changes again (mirrors a daemon that has just (re)loaded).
 	s := &session.Session{
 		Mode:        "files",
 		RepoRoot:    dir,
@@ -1070,12 +1017,9 @@ func TestLiveSession_ExternalReplyEmitsCommentsChanged(t *testing.T) {
 	s.InitTestChannels()
 	s.SetLastHunkyardJSONMtimeForTest(info.ModTime())
 
-	// Subscribe before mutating so we capture the broadcast.
 	sub := s.Subscribe()
 	defer s.Unsubscribe(sub)
 
-	// Simulate `hunkyard comment --reply-to pin1 "looking better"` from a separate
-	// process: load, append reply, save through the same writer the CLI uses.
 	loaded, err := review.LoadHunkyardJSON(identity)
 	if err != nil {
 		t.Fatalf("loadHunkyardJSON: %v", err)
@@ -1092,7 +1036,6 @@ func TestLiveSession_ExternalReplyEmitsCommentsChanged(t *testing.T) {
 		t.Fatalf("Chtimes review: %v", err)
 	}
 
-	// The watcher tick that ultimately fires SSE.
 	if !s.MergeExternalHunkyardJSONForTest() {
 		t.Fatal("mergeExternalHunkyardJSON returned false; daemon failed to detect external reply")
 	}
@@ -1106,7 +1049,6 @@ func TestLiveSession_ExternalReplyEmitsCommentsChanged(t *testing.T) {
 		t.Fatal("no SSE event received after external reply (subscribers were not notified)")
 	}
 
-	// And the reply must be visible in memory.
 	fe := s.Files[0]
 	if len(fe.Comments) != 1 {
 		t.Fatalf("Comments count = %d, want 1", len(fe.Comments))
@@ -1119,12 +1061,6 @@ func TestLiveSession_ExternalReplyEmitsCommentsChanged(t *testing.T) {
 	}
 }
 
-// TestHandleFileComments_LivePinFansOutSSE pins down the API-side broadcast
-// added for Bug 4: a successful POST /api/file/comments with a DOMAnchor must
-// emit a comments-changed SSE event so other tabs reviewing the same live
-// session refresh immediately. Without this, cross-tab sync stalls until the
-// watcher's 1s mtime tick, and the originating daemon's own writes never fire
-// the watcher path at all (lastHunkyardJSONMtime equals the just-written mtime).
 func TestHandleFileComments_LivePinFansOutSSE(t *testing.T) {
 	dir := t.TempDir()
 	identity := filepath.Join(dir, "review-id")
@@ -1170,18 +1106,9 @@ func TestHandleFileComments_LivePinFansOutSSE(t *testing.T) {
 	}
 }
 
-// TestCreateLiveSession_FreshAwaitsFirstReview pins down the second half of
-// Bug 1: a brand-new live session (no on-disk review file, no review dir)
-// must report IsAwaitingFirstReview()==true so the daemon-client's first
-// review-cycle call does NOT fire SignalRoundComplete() at boot. Without this,
-// the watcher's handleRoundCompleteFiles bumps ReviewRound from 1 to 2 before
-// the user authors a single pin, and the resulting comment ships against the
-// stale counter — surfaced in the UI as "Round #2 on a brand-new review".
 func TestCreateLiveSession_FreshAwaitsFirstReview(t *testing.T) {
 	dir := t.TempDir()
 	identity := filepath.Join(dir, "review-id-fresh")
-	// Deliberately do NOT create the directory or any review file: we are
-	// modelling the never-before-seen URL case.
 	sc := &serverConfig{
 		liveOrigin: "http://localhost:4000",
 		reviewPath: identity,
@@ -1198,12 +1125,6 @@ func TestCreateLiveSession_FreshAwaitsFirstReview(t *testing.T) {
 	}
 }
 
-// TestLiveSession_FirstPinAfterBootShipsRound1 is the end-to-end pin-down
-// for Bug 1 from the user's reproduction: user pins one element on a fresh
-// session, the persisted comment must carry review_round: 1. Without the
-// awaitingFirstReview default, the daemon-client's review-cycle call fires
-// SignalRoundComplete at boot, the watcher bumps the round to 2, and the
-// AddLivePin stamps ReviewRound: 2 onto the user's first pin.
 func TestLiveSession_FirstPinAfterBootShipsRound1(t *testing.T) {
 	dir := t.TempDir()
 	identity := filepath.Join(dir, "review-id-firstpin")
@@ -1216,14 +1137,8 @@ func TestLiveSession_FirstPinAfterBootShipsRound1(t *testing.T) {
 		t.Fatalf("createLiveSession: %v", err)
 	}
 
-	// Reproduce the daemon-client review-cycle gate: SignalRoundComplete is
-	// only fired when !IsAwaitingFirstReview. Bug repro: when the gate is
-	// missing, this fires on boot and the watcher bumps the round.
 	if !sess.IsAwaitingFirstReview() {
 		sess.SignalRoundComplete()
-		// Drain the channel synchronously through the files-mode handler so
-		// the round bump observable in this goroutine matches what the
-		// watcher would do in the live daemon.
 		sess.DrainRoundCompleteForTest()
 		sess.HandleRoundCompleteFilesForTest()
 	}
@@ -1241,15 +1156,7 @@ func TestLiveSession_FirstPinAfterBootShipsRound1(t *testing.T) {
 	}
 }
 
-// TestDOMAnchor_NoScreenshotField pins down that the Screenshot field has
-// been removed from DOMAnchor. Persisting base64 JPEGs in every comment
-// bloats review.json and the captured screenshots have been visually broken
-// for multiple iterations — they're not worth fixing.
-//
-// This is a structural assertion (Marshal must not produce a "screenshot"
-// key) rather than a struct-field absence check, because reflective
-// field-presence tests are brittle. The Marshal output is the contract that
-// matters.
+// Persisting base64 JPEGs in every comment bloats review.json.
 func TestDOMAnchor_NoScreenshotField(t *testing.T) {
 	a := &session.DOMAnchor{
 		Pathname:    "/dashboard",
@@ -1266,10 +1173,6 @@ func TestDOMAnchor_NoScreenshotField(t *testing.T) {
 	}
 }
 
-// TestDOMAnchor_LegacyScreenshotIgnored guards backwards compatibility: an
-// existing review.json on disk may contain a legacy `screenshot` JSON field
-// from before the field was removed. encoding/json silently ignores unknown
-// keys by default, so the load must succeed without error.
 func TestDOMAnchor_LegacyScreenshotIgnored(t *testing.T) {
 	raw := `{
 		"pathname": "/dashboard",
@@ -1292,10 +1195,6 @@ func TestDOMAnchor_LegacyScreenshotIgnored(t *testing.T) {
 	}
 }
 
-// TestLive_PostFileCommentsDropsScreenshot pins down the persistence side:
-// a POST to /api/file/comments carrying a legacy screenshot field must
-// succeed (forward compat with old frontend builds), but the persisted
-// dom_anchor on the saved review.json must NOT contain a screenshot key.
 func TestLive_PostFileCommentsDropsScreenshot(t *testing.T) {
 	dir := t.TempDir()
 	identity := filepath.Join(dir, "review-id")
@@ -1338,7 +1237,6 @@ func TestLive_PostFileCommentsDropsScreenshot(t *testing.T) {
 		t.Fatalf("status = %d, want 201/200; body=%s", rec.Code, rec.Body.String())
 	}
 
-	// Force the debounced write to flush so we can read the persisted file.
 	if err := sess.SyncWriteFiles(); err != nil {
 		t.Fatalf("SyncWriteFiles: %v", err)
 	}

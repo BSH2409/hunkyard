@@ -14,9 +14,6 @@ import (
 	"testing"
 )
 
-// TestRoundtrip_PushIsIdempotent: a clean PR + local comments. After two
-// pushes, GitHub should hold exactly N comments with stable IDs. This is
-// the canonical "delete and recreate" regression test.
 func TestRoundtrip_PushIsIdempotent(t *testing.T) {
 	e := newRoundtripEnv(t)
 
@@ -99,13 +96,11 @@ func dumpRemote(rs []remoteComment) string {
 func TestRoundtrip_PullIsIdempotent(t *testing.T) {
 	e := newRoundtripEnv(t)
 
-	// Reviewer posts on a diff line.
 	id := e.postRemoteComment("sample.go", 19, "remote review comment")
 	if id == 0 {
 		t.Fatal("postRemoteComment returned 0")
 	}
 
-	// First pull imports it.
 	e.runHunkyard("pull")
 	first := e.allLocalComments()
 	if len(first) != 1 {
@@ -115,7 +110,6 @@ func TestRoundtrip_PullIsIdempotent(t *testing.T) {
 		t.Errorf("GitHubID mismatch: want %d, got %d", id, first[0].Comment.GitHubID)
 	}
 
-	// Second pull must be a no-op.
 	out := e.runHunkyard("pull")
 	t.Logf("pull #2 output:\n%s", out)
 	second := e.allLocalComments()
@@ -202,14 +196,12 @@ func TestRoundtrip_ReplyToRemoteComment(t *testing.T) {
 			rootID, dumpRemote(remoteAfter))
 	}
 
-	// Second push — no further posts.
 	e.runHunkyard("push")
 	if got := len(e.listRemoteComments()); got != len(remoteAfter) {
 		t.Errorf("second push changed remote count: %d -> %d",
 			len(remoteAfter), got)
 	}
 
-	// Pull and assert reply has GitHubID locally.
 	e.runHunkyard("pull")
 	for _, lc := range e.allLocalComments() {
 		for _, r := range lc.Comment.Replies {
@@ -223,7 +215,6 @@ func TestRoundtrip_ReplyToRemoteComment(t *testing.T) {
 func TestRoundtrip_InterleavedReplies(t *testing.T) {
 	e := newRoundtripEnv(t)
 
-	// Local root, push it.
 	e.runHunkyard("comment", "sample.go:19", "what about edge case X?")
 	e.runHunkyard("push")
 
@@ -233,10 +224,8 @@ func TestRoundtrip_InterleavedReplies(t *testing.T) {
 	}
 	rootGHID := locals[0].Comment.GitHubID
 
-	// Reviewer replies on GitHub.
 	remoteReplyID := e.postRemoteReply(rootGHID, "good point, here's why")
 
-	// User pulls, then replies locally.
 	e.runHunkyard("pull")
 	rootLocal := e.allLocalComments()[0].Comment
 	if len(rootLocal.Replies) != 1 {
@@ -249,7 +238,6 @@ func TestRoundtrip_InterleavedReplies(t *testing.T) {
 
 	e.runHunkyard("comment", "--reply-to", rootLocal.ID, "got it, I'll fix")
 
-	// Push.
 	remoteBefore := e.listRemoteComments()
 	e.runHunkyard("push")
 	remoteAfter := e.listRemoteComments()
@@ -258,7 +246,6 @@ func TestRoundtrip_InterleavedReplies(t *testing.T) {
 			len(remoteAfter)-len(remoteBefore), dumpRemote(remoteAfter))
 	}
 
-	// Final pull — three items (root + 2 replies), all with non-zero GitHubIDs.
 	e.runHunkyard("pull")
 	final := e.allLocalComments()
 	if len(final) != 1 {
@@ -277,14 +264,11 @@ func TestRoundtrip_InterleavedReplies(t *testing.T) {
 func TestRoundtrip_FreshClonePicksUpAllComments(t *testing.T) {
 	a := newRoundtripEnv(t)
 
-	// User A posts and pushes a comment.
 	a.runHunkyard("comment", "sample.go:19", "from user A")
 	a.runHunkyard("push")
 
-	// A reviewer also drops a comment on the PR.
 	reviewerID := a.postRemoteComment("sample.md", 12, "from reviewer")
 
-	// User B clones the branch fresh and pulls.
 	b := a.freshClone()
 	b.runHunkyard("pull")
 
@@ -304,7 +288,6 @@ func TestRoundtrip_FreshClonePicksUpAllComments(t *testing.T) {
 		t.Errorf("user B did not import reviewer's comment id=%d", reviewerID)
 	}
 
-	// User B pushes a fresh comment — must not re-post the two existing.
 	b.runHunkyard("comment", "sample.go:19", "from user B")
 	remoteBefore := b.listRemoteComments()
 	b.runHunkyard("push")
@@ -325,7 +308,6 @@ func TestRoundtrip_BranchSwitchPreservesState(t *testing.T) {
 	b.runHunkyard("comment", "sample.go:19", "comment on B")
 	b.runHunkyard("push")
 
-	// Re-pull on A — A's review file should be unchanged.
 	a.runHunkyard("pull")
 	aIDsAfter := commentIDs(a.listRemoteComments())
 	if !sameIDs(aIDsBefore, aIDsAfter) {
@@ -343,19 +325,16 @@ func TestRoundtrip_BranchSwitchPreservesState(t *testing.T) {
 func TestRoundtrip_ForcePushedHead_NoDuplication(t *testing.T) {
 	e := newRoundtripEnv(t)
 
-	// Add and push a local comment.
 	e.runHunkyard("comment", "sample.go:19", "first round")
 	e.runHunkyard("push")
 	idsBefore := commentIDs(e.listRemoteComments())
 
-	// Amend HEAD and force-push (simulates rebase / squash).
 	if err := appendLine(e.workDir+"/sample.go", "// trailing comment\n"); err != nil {
 		t.Fatal(err)
 	}
 	mustRun(t, e.workDir, "git", "commit", "-am", "tweak")
 	e.gitPush("--force")
 
-	// Pull — old comments still there, no duplicates.
 	e.runHunkyard("pull")
 	locals := e.allLocalComments()
 	if len(locals) != 1 {
@@ -366,7 +345,6 @@ func TestRoundtrip_ForcePushedHead_NoDuplication(t *testing.T) {
 		t.Errorf("remote IDs changed across force-push: %v -> %v", idsBefore, idsAfter)
 	}
 
-	// New local + push: only the new one is posted.
 	e.runHunkyard("comment", "sample.go:19", "second round")
 	remoteBefore := e.listRemoteComments()
 	e.runHunkyard("push")
@@ -378,11 +356,6 @@ func TestRoundtrip_ForcePushedHead_NoDuplication(t *testing.T) {
 func TestRoundtrip_RangeComment(t *testing.T) {
 	e := newRoundtripEnv(t)
 
-	// Local range comment over a multi-line diff section.
-	// The fixture appends to a 17-line sample.go:
-	//   line 18: blank
-	//   line 19: func Mod(a, b int) int { return a % b }
-	// Both are on the RIGHT diff side. Range 18-19 spans them.
 	e.runHunkyard("comment", "sample.go:18-19", "ranged comment over 18..19")
 	e.runHunkyard("push")
 
@@ -397,7 +370,6 @@ func TestRoundtrip_RangeComment(t *testing.T) {
 		t.Errorf("range end < start: %+v", rs[0])
 	}
 
-	// Pull, push again — idempotent.
 	e.runHunkyard("pull")
 	e.runHunkyard("push")
 	if got := len(e.listRemoteComments()); got != 1 {
@@ -420,7 +392,6 @@ func TestRoundtrip_EditPushedCommentBody(t *testing.T) {
 		t.Fatal("remote ID is 0 after push")
 	}
 
-	// Edit the body locally — simulates user fixing a typo in the daemon.
 	e.editReviewFile(func(cj *HunkyardJSON) {
 		mutated := false
 		for path, f := range cj.Files {
@@ -437,14 +408,12 @@ func TestRoundtrip_EditPushedCommentBody(t *testing.T) {
 		}
 	})
 
-	// Push again. Either PATCH (preferred) or no-op (also a bug, edit silently dropped).
 	out := e.runHunkyard("push")
 	t.Logf("push #2 output:\n%s", out)
 
 	rs2 := e.listRemoteComments()
 	switch len(rs2) {
 	case 1:
-		// Either edited in place (good) or the edit was silently dropped (bad).
 		if rs2[0].ID != originalID {
 			t.Errorf("remote ID changed despite count=1: %d -> %d", originalID, rs2[0].ID)
 		}
@@ -463,7 +432,6 @@ func TestRoundtrip_ResolveLocallyThenPush(t *testing.T) {
 	remoteID := e.postRemoteComment("sample.go", 19, "needs response")
 	e.runHunkyard("pull")
 
-	// Mark resolved locally.
 	e.editReviewFile(func(cj *HunkyardJSON) {
 		mutated := false
 		for path, f := range cj.Files {
@@ -480,7 +448,6 @@ func TestRoundtrip_ResolveLocallyThenPush(t *testing.T) {
 		}
 	})
 
-	// Push: must not duplicate the remote comment and must not recreate.
 	remoteBefore := e.listRemoteComments()
 	out := e.runHunkyard("push")
 	t.Logf("push output:\n%s", out)
@@ -494,7 +461,6 @@ func TestRoundtrip_ResolveLocallyThenPush(t *testing.T) {
 			remoteID, remoteAfter[0].ID)
 	}
 
-	// Pull again — resolved flag must survive.
 	e.runHunkyard("pull")
 	for _, lc := range e.allLocalComments() {
 		if lc.Comment.GitHubID == remoteID && !lc.Comment.Resolved {
@@ -506,7 +472,6 @@ func TestRoundtrip_ResolveLocallyThenPush(t *testing.T) {
 func TestRoundtrip_LongLivedBranch_NoDrift(t *testing.T) {
 	e := newRoundtripEnv(t)
 
-	// Round 1: two local roots.
 	e.runHunkyard("comment", "sample.go:19", "round1 a")
 	e.runHunkyard("comment", "sample.md:12", "round1 b")
 	e.runHunkyard("push")
@@ -516,7 +481,6 @@ func TestRoundtrip_LongLivedBranch_NoDrift(t *testing.T) {
 	}
 	r1IDs := commentIDs(r1)
 
-	// Round 2: pull (no-op expected) + a reviewer-side comment.
 	e.runHunkyard("pull")
 	reviewerID := e.postRemoteComment("sample.go", 19, "reviewer adds in round2")
 	e.runHunkyard("pull")
@@ -524,7 +488,6 @@ func TestRoundtrip_LongLivedBranch_NoDrift(t *testing.T) {
 		t.Fatalf("round2: want 3 local, got %d", got)
 	}
 
-	// Round 3: another local root + push. Must add exactly 1 remote.
 	e.runHunkyard("comment", "sample.md:12", "round3 c")
 	remoteBefore := e.listRemoteComments()
 	e.runHunkyard("push")
@@ -533,8 +496,6 @@ func TestRoundtrip_LongLivedBranch_NoDrift(t *testing.T) {
 		t.Fatalf("round3: want delta 1, got %d", d)
 	}
 
-	// Round 4: pull again. All 4 comments present, all GitHubIDs non-zero,
-	// all unique, all original IDs from round 1 still in the set.
 	e.runHunkyard("pull")
 	finalLocals := e.allLocalComments()
 	if len(finalLocals) != 4 {
@@ -560,7 +521,6 @@ func TestRoundtrip_LongLivedBranch_NoDrift(t *testing.T) {
 		t.Errorf("reviewer's round2 ID %d disappeared", reviewerID)
 	}
 
-	// Round 5: nothing changed locally. Push must be a no-op.
 	prePush := commentIDs(e.listRemoteComments())
 	e.runHunkyard("push")
 	postPush := commentIDs(e.listRemoteComments())
@@ -572,22 +532,10 @@ func TestRoundtrip_LongLivedBranch_NoDrift(t *testing.T) {
 
 // Limitation: the sandbox runs under a single gh identity, so we cannot
 // reproduce "user B authored on GitHub, user A edits locally" against a real
-// PR. This test instead validates the IDEMPOTENT behavior of edit-then-push
-// on imported comments — the remote count and IDs must not drift, and a
-// second push must not loop. The author-guard concern (PATCH should refuse
-// foreign edits at collection time) is tracked separately as a follow-up
-// issue.
+// PR.
 func TestRoundtrip_EditForeignComment_DoesNotPropagate(t *testing.T) {
 	e := newRoundtripEnv(t)
 
-	// Reviewer (current user, but pretend they're "someone else") posts a
-	// comment via gh api. From the local hunkyard's POV after pull, this comment
-	// has a github_id but we are not the author — except in this sandbox the
-	// gh user IS us, so GitHub will accept the PATCH. To make this test
-	// meaningful regardless of author identity, we instead validate the
-	// LOCAL behavior: after the edit-then-push, the LOCAL last-pushed body
-	// must not have advanced past the original imported body unless the
-	// remote ALSO accepted the change.
 	remoteID := e.postRemoteComment("sample.go", 19, "imported body")
 	e.runHunkyard("pull")
 
@@ -597,7 +545,6 @@ func TestRoundtrip_EditForeignComment_DoesNotPropagate(t *testing.T) {
 	}
 	originalLocalBody := locals[0].Comment.Body
 
-	// Simulate accidental local edit of the imported comment.
 	e.editReviewFile(func(cj *HunkyardJSON) {
 		mutated := false
 		for path, f := range cj.Files {
@@ -614,23 +561,14 @@ func TestRoundtrip_EditForeignComment_DoesNotPropagate(t *testing.T) {
 		}
 	})
 
-	// Push.
 	out, _ := e.runHunkyardExpectExit("push")
 	t.Logf("push output:\n%s", out)
 
-	// Whatever the push did or didn't do, the LOCAL/REMOTE bodies must agree
-	// at the end. Either:
-	//   a) push refused to PATCH (no-op): remote stays "imported body", local
-	//      should ideally have rolled back too (but at minimum, NEXT push
-	//      must not keep retrying — see assertion below).
-	//   b) push PATCHed (current sandbox path because we are the author):
-	//      remote becomes "TAMPERED", local LastPushedBodyHash advances.
 	rs := e.listRemoteComments()
 	if len(rs) != 1 {
 		t.Fatalf("remote count drifted: got %d:\n%s", len(rs), dumpRemote(rs))
 	}
 
-	// Idempotency: a second push must not re-attempt anything.
 	pushOut2, _ := e.runHunkyardExpectExit("push")
 	t.Logf("push #2 output:\n%s", pushOut2)
 	rs2 := e.listRemoteComments()
@@ -654,9 +592,6 @@ func TestRoundtrip_LocalDeletePropagates(t *testing.T) {
 	}
 	pushedID := rs[0].ID
 
-	// Delete locally — simulate the daemon's DELETE /api/comment/{id},
-	// which splices the record out and queues the GitHub ID in
-	// the neutral remote-delete queue for the next push to drain.
 	e.editReviewFile(func(cj *HunkyardJSON) {
 		removed := false
 		for path, f := range cj.Files {
@@ -677,7 +612,6 @@ func TestRoundtrip_LocalDeletePropagates(t *testing.T) {
 		cj.PendingRemoteDeletes = append(cj.PendingRemoteDeletes, RemoteRef{Forge: "github", CommentID: pushedID})
 	})
 
-	// Push: expect the remote comment to disappear.
 	out := e.runHunkyard("push")
 	t.Logf("push output:\n%s", out)
 
@@ -688,10 +622,6 @@ func TestRoundtrip_LocalDeletePropagates(t *testing.T) {
 	}
 }
 
-// TestRoundtrip_ThreeWayMerge_RemoteEditedSinceLastPush: we push body "X".
-// Reviewer edits remote to "Y" via API. A subsequent local no-op edit + push
-// must not overwrite the reviewer's "Y". This is the literal #446 invariant
-// under stress.
 func TestRoundtrip_ThreeWayMerge_RemoteEditedSinceLastPush(t *testing.T) {
 	e := newRoundtripEnv(t)
 
@@ -703,7 +633,6 @@ func TestRoundtrip_ThreeWayMerge_RemoteEditedSinceLastPush(t *testing.T) {
 	}
 	id := rs[0].ID
 
-	// Reviewer edits the body on GitHub via direct PATCH.
 	patchPayload := []byte(`{"body":"Y"}`)
 	cmd := exec.Command("gh", "api",
 		fmt.Sprintf("repos/%s/pulls/comments/%d", e.repoSlug, id),
@@ -716,7 +645,6 @@ func TestRoundtrip_ThreeWayMerge_RemoteEditedSinceLastPush(t *testing.T) {
 
 	// No-op local edit (touches file, body unchanged).
 	e.editReviewFile(func(cj *HunkyardJSON) {
-		// trigger a save without changing any field
 		_ = cj
 	})
 
@@ -733,8 +661,6 @@ func TestRoundtrip_ThreeWayMerge_RemoteEditedSinceLastPush(t *testing.T) {
 	}
 }
 
-// TestRoundtrip_ShellInjectionSafe: comment body containing shell
-// metacharacters must round-trip literally and never invoke the shell.
 func TestRoundtrip_ShellInjectionSafe(t *testing.T) {
 	e := newRoundtripEnv(t)
 
@@ -756,9 +682,6 @@ func TestRoundtrip_ShellInjectionSafe(t *testing.T) {
 	}
 }
 
-// TestRoundtrip_CRLFAndTrailingWhitespace_NoLoop: pushing a body with CRLF
-// line endings and trailing whitespace must not cause an infinite PATCH loop
-// across pull/push cycles when GitHub canonicalizes the stored form.
 func TestRoundtrip_CRLFAndTrailingWhitespace_NoLoop(t *testing.T) {
 	e := newRoundtripEnv(t)
 
@@ -787,9 +710,6 @@ func TestRoundtrip_CRLFAndTrailingWhitespace_NoLoop(t *testing.T) {
 	}
 }
 
-// TestRoundtrip_AnchorLineDeleted_Outdated: push a comment, force-push to
-// remove the anchored line. Pull must preserve the comment (not silently
-// drop it) and a new comment on a still-existing line must still work.
 func TestRoundtrip_AnchorLineDeleted_Outdated(t *testing.T) {
 	e := newRoundtripEnv(t)
 
@@ -826,7 +746,6 @@ func TestRoundtrip_AnchorLineDeleted_Outdated(t *testing.T) {
 	}
 	originalID := rs[0].ID
 
-	// Force-push without the TempLineToDelete commit.
 	mustRun(t, e.workDir, "git", "reset", "--hard", "HEAD~1")
 	e.gitPush("--force")
 
@@ -846,9 +765,6 @@ func TestRoundtrip_AnchorLineDeleted_Outdated(t *testing.T) {
 	}
 }
 
-// TestRoundtrip_GitHubThreadResolvedOnWeb: reviewer resolves a thread via
-// GraphQL resolveReviewThread; subsequent pull must mirror that state to
-// the local resolved flag.
 func TestRoundtrip_GitHubThreadResolvedOnWeb(t *testing.T) {
 	e := newRoundtripEnv(t)
 

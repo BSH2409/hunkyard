@@ -34,8 +34,6 @@ type sarifLog struct {
 	} `json:"runs"`
 }
 
-// parseSarif reads a SARIF 2.1 log. A result without a region is a
-// file-level finding; a result without a location is ignored.
 func parseSarif(r io.Reader, opts Options) (Annotations, error) {
 	var log sarifLog
 	if err := json.NewDecoder(io.LimitReader(r, 64<<20)).Decode(&log); err != nil {

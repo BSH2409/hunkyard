@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// settingsHome is an empty home without a CLI on PATH and without the
-// variables that override settings.
 func settingsHome(t *testing.T, global string) (home string) {
 	t.Helper()
 	home = t.TempDir()

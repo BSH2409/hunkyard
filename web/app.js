@@ -1,29 +1,24 @@
 (function() {
   'use strict';
 
-  // GitHub's emoji shortcode table (gemoji.min.js); absent → shortcodes stay text.
   function emojiForShortcode(name) {
     const table = window.hunkyard.emojiShortcodes;
     return table && Object.prototype.hasOwnProperty.call(table, name) ? table[name] : null;
   }
 
-  // ===== Comment Markdown Renderer =====
   // Fenced code renders plain here: comment HTML is sanitised (token styles
-  // would be stripped), so codeHighlight.upgrade() highlights the mounted
-  // <code class="language-x"> blocks afterwards (see watchCodeBlocks).
-  // hunkyard-gfm.js adds GitHub's comment syntax (task lists, alerts, math, emoji,
-  // ...); footnotes stay off, since ids from separate comments would collide.
-  // Math renders as placeholders that hunkyard-math.js upgrades once mounted.
+  // would be stripped), so codeHighlight.upgrade() highlights the mounted <code
+  // class="language-x"> blocks afterwards. Footnotes stay off, since ids from
+  // separate comments would collide.
   const commentMd = window.hunkyard.gfm.use(window.markdownit({
     html: true,
     linkify: true,
     typographer: true,
   }), { footnotes: false, emoji: emojiForShortcode });
   // Disable (c)/(r)/(tm) → ©/®/™ replacements so enumerated options render
-  // literally. Keep typographer (smart quotes) and disable only replacements.
+  // literally.
   commentMd.disable('replacements');
 
-  // Override code_inline so backtick-wrapped comment IDs render as the same chip.
   const defaultCodeInline = commentMd.renderer.rules.code_inline || function(tokens, idx, options, _env, self) {
     return self.renderToken(tokens, idx, options);
   };
@@ -41,7 +36,6 @@
     const textNodes = [];
     let node;
     while ((node = walker.nextNode())) {
-      // skip text inside code/pre elements and already-linked chips
       if (node.parentNode.closest('code, pre, .comment-ref')) continue;
       textNodes.push(node);
     }
@@ -67,8 +61,6 @@
     });
   }
 
-  // Scroll/expand/flash a comment card located anywhere in the document, given just its id.
-  // Distinct from scrollToComment(commentId, filePath) below — that one needs filePath context.
   function scrollToCommentRef(id) {
     const owner = files.find(function(f) {
       return (f.comments || []).some(function(c) { return c.id === id; });
@@ -118,13 +110,10 @@
   document.addEventListener('click', openCodeReference);
   document.addEventListener('keydown', openCodeReference);
 
-  // ===== Attachment Image Src Rewrite =====
   // Markdown stored in review.json uses canonical relative paths
-  // (`attachments/<uuid>.<ext>`) — never absolute URLs. Each render target
-  // rewrites at its own publish boundary; in the local UI that means
-  // pointing the browser at /api/attachments/<uuid>.<ext>. External URLs
-  // (https/http/data/absolute paths) pass through untouched so historical
-  // GitHub raw URLs or external image hosts still render after `hunkyard pull`.
+  // (`attachments/<uuid>.<ext>`) — never absolute URLs. External URLs pass
+  // through untouched so GitHub raw URLs or external image hosts still render
+  // after `hunkyard pull`.
   commentMd.renderer.rules.image = function(tokens, idx, options, _env, self) {
     const token = tokens[idx];
     const srcIdx = token.attrIndex('src');
@@ -137,7 +126,6 @@
     return self.renderToken(tokens, idx, options);
   };
 
-  // ===== Suggestion Diff Renderer =====
   function renderSuggestionDiff(suggestionContent, originalLines) {
     const sugLines = suggestionContent.replace(/\n$/, '').split('\n');
     let html = '<div class="suggestion-diff">';
@@ -148,7 +136,6 @@
     const sugLen = isEmptySuggestion ? 0 : sugLines.length;
     const pairedLen = Math.min(origLen, sugLen);
 
-    // Compute word-level diffs for paired lines
     const delContents = [];
     const addContents = [];
     for (let i = 0; i < pairedLen; i++) {
@@ -162,7 +149,6 @@
       }
     }
 
-    // All deletion lines first (paired + unpaired)
     for (let j = 0; j < origLen; j++) {
       const dc = j < pairedLen ? delContents[j] : escapeHtml(originalLines[j]);
       html += '<div class="suggestion-line suggestion-line-del">'
@@ -170,7 +156,6 @@
         + '<span class="suggestion-line-content">' + dc + '</span></div>';
     }
 
-    // All addition lines (paired + unpaired)
     for (let k = 0; k < sugLen; k++) {
       const ac = k < pairedLen ? addContents[k] : escapeHtml(sugLines[k]);
       html += '<div class="suggestion-line suggestion-line-add">'
@@ -182,9 +167,6 @@
     return html;
   }
 
-  // ===== Tab-Ready Indicator =====
-  // Prepends a bullet to document.title when a review round completes while
-  // the tab is hidden. Desktop notifications are server-side (notify_on_round_ready).
   const tabReady = (window.hunkyard && window.hunkyard.createTabReady)
     ? window.hunkyard.createTabReady()
     : null;
@@ -200,7 +182,6 @@
     if (document.visibilityState === 'visible') clearTabBadge();
   });
 
-  // Expose for tests — only when ?test query param is present.
   if (location.search.includes('test') && tabReady) {
     window.__hunkyardTabBadge = {
       set: setTabBadge,
@@ -234,11 +215,7 @@
     return window.hunkyard.commentHtml.sanitize(renderInlineCommentMarkdown(src, env));
   };
 
-  // ===== Document Markdown Renderer =====
-  // Fences are highlighted by Shiki (window.hunkyard.codeHighlight); loadSingleFile
-  // preloads each document's fence grammars before parsing.
-  // No typographer: GitHub renders quotes and dashes as written. hunkyard-gfm.js
-  // adds the GitHub-only syntax (task lists, alerts, footnotes, ...).
+  // No typographer: GitHub renders quotes and dashes as written.
   const documentMd = window.hunkyard.gfm.use(window.markdownit({
     html: true,
     linkify: true,
@@ -247,9 +224,7 @@
     }
   }), { math: window.hunkyard.math.html, emoji: emojiForShortcode });
 
-  // Add id attributes and anchor links to headings
   const HEADING_LINK_SVG = '<svg class="heading-anchor-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="m7.775 3.275 1.25-1.25a3.5 3.5 0 1 1 4.95 4.95l-2.5 2.5a3.5 3.5 0 0 1-4.95 0 .751.751 0 0 1 .018-1.042.751.751 0 0 1 1.042-.018 1.998 1.998 0 0 0 2.83 0l2.5-2.5a2.002 2.002 0 0 0-2.83-2.83l-1.25 1.25a.751.751 0 0 1-1.042-.018.751.751 0 0 1-.018-1.042Zm-4.69 9.64a1.998 1.998 0 0 0 2.83 0l1.25-1.25a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042l-1.25 1.25a3.5 3.5 0 1 1-4.95-4.95l2.5-2.5a3.5 3.5 0 0 1 4.95 0 .751.751 0 0 1-.018 1.042.751.751 0 0 1-1.042.018 1.998 1.998 0 0 0-2.83 0l-2.5 2.5a2.002 2.002 0 0 0 0 2.83Z"></path></svg>';
-  // Track seen heading slugs per render pass to dedup duplicates (GitHub-style: examples, examples-1, examples-2)
   const headingSlugCounter = new Map();
   documentMd.renderer.rules.heading_open = function(tokens, idx, options, _env, self) {
     const token = tokens[idx];
@@ -282,18 +257,12 @@
 
   const { getSetting, setSetting, readSettings, bindSubmitCancelKeys } = window.hunkyard.shared;
 
-  // ===== State =====
-  let session = {};       // { mode, branch, base_ref, review_round, files: [...] }
-  let files = [];         // [{ path, status, fileType, content, diffHunks, comments, lineBlocks, tocItems, collapsed, viewMode }]
+  let session = {};
+  let files = [];
   let configAuthor = '';
-  let autoViewedPatterns = [];  // config auto_viewed_patterns; applied once per launch
-  let defaultMarkdownView = '';  // config default_markdown_view; 'document' inits markdown to document view in git mode
+  let autoViewedPatterns = [];
+  let defaultMarkdownView = '';
 
-  // Initial viewMode for a file. File mode always opens document view, or the
-  // rendered view for a file a pluggable renderer claims (*.mmd -> Diagram).
-  // In git mode only files with a Document/Diff toggle (markdown) honor the
-  // default_markdown_view config; everything else stays diff. Anything other
-  // than 'document' (unset, empty, 'diff') keeps the historical default.
   function initialViewMode(fileType, path) {
     if (session.mode !== 'git') {
       return fileType === 'code' && window.hunkyard.renderers.forFile(path) ? 'rendered' : 'document';
@@ -305,15 +274,11 @@
   let promptTrustConfig = { project_prompts_untrusted: false };
 
   let uiState = 'reviewing';
-  // Files changed again while the page was still loading the new round.
   let changedSinceRound = false;
   let waitingNotApproved = false;
   let hiddenUnresolved = 0;
   let pendingUpdates = [];
 
-  // Returns true if at least one pending integration update has not been
-  // dismissed. Dismissal is keyed per agent by content hash, so it re-prompts
-  // when a new template ships. Hunkyard never checks for new releases.
   function hasActivePendingUpdates() {
     if (!pendingUpdates.length) return false;
     const intDismissed = getSetting('dismissedIntegrations', {}) || {};
@@ -335,30 +300,27 @@
     if (button) button.style.display = hasActivePendingUpdates() ? '' : 'none';
   }
 
-  let reviewComments = []; // review-level (general) comments
-  let toolMarks = {}; // /api/annotations: tool name → { round, marks, coverage }
-  let fileOrder = 'path'; // 'path' | 'risk' — transient view state, not persisted
-  let riskPatterns = []; // config risk_patterns, added to the built-in sensitive paths
-  let reviewCommentFormActive = false; // is the review comment form open?
-  let reviewCommentEditingId = null; // id of review comment being edited, or null
+  let reviewComments = [];
+  let toolMarks = {};
+  let fileOrder = 'path';
+  let riskPatterns = [];
+  let reviewCommentFormActive = false;
+  let reviewCommentEditingId = null;
 
   let settingsPanelOpen = false;
   let settingsPanelTab = 'settings';
-  let cachedConfig = null; // populated on first panel open
-  let codeFontsRequest = null; // deferred until the Settings overlay opens
+  let cachedConfig = null;
+  let codeFontsRequest = null;
 
-  let diffMode = getSetting('diffMode', 'split'); // 'split' or 'unified'
-  // Mobile viewports always render unified diffs. Split is unusable in <=768px
-  // because two columns of source code don't fit. The user's saved preference
-  // is preserved so it takes effect again above the breakpoint.
+  let diffMode = getSetting('diffMode', 'split');
+  // Split is unusable in <=768px because two columns of source code don't fit.
+  // The user's saved preference is preserved so it takes effect again above the
+  // breakpoint.
   const mobileDiffQuery = window.matchMedia ? window.matchMedia('(max-width: 768px)') : null;
   if (mobileDiffQuery && mobileDiffQuery.matches) {
     diffMode = 'unified';
   }
   if (mobileDiffQuery) {
-    // Re-evaluate on viewport changes (tablet rotation, devtools resize).
-    // When crossing into mobile, force unified; when crossing back out,
-    // restore the user's saved preference. Re-render so the change is visible.
     mobileDiffQuery.addEventListener('change', function(ev) {
       if (ev.matches) {
         diffMode = 'unified';
@@ -368,21 +330,14 @@
       renderPierreFiles();
     });
   }
-  let diffScope = getSetting('diffScope', null); // null = no preference saved yet
-  // Git mode: diff against the last published review instead of the base
-  // ref (/api/file/diff?since=published). Transient view state, not persisted.
+  let diffScope = getSetting('diffScope', null);
   let sinceReview = false;
 
-  // Whether code diffs are fetched with whitespace ignored (appends `&w=1` to
-  // /api/file/diff). Persisted via the consolidated `hunkyard-settings` cookie (not
-  // localStorage) so it survives random-port restarts. Only meaningful in git
-  // mode — the settings toggle is gated to git mode in renderSettingsPane().
   let ignoreWhitespace = !!getSetting('ignoreWhitespace', false);
 
-  // Single source of truth for hide-resolved state. Persisted via the
-  // consolidated `hunkyard-settings` cookie (not localStorage) so the setting
-  // survives random-port server restarts — localStorage is scoped per origin
-  // (incl. port), cookies are host-scoped.
+  // Persisted via the `hunkyard-settings` cookie, not localStorage, so the
+  // setting survives random-port server restarts — localStorage is scoped per
+  // origin (incl. port), cookies are host-scoped.
   let hideResolvedState = getSetting('hideResolved', false);
   function isHideResolved() { return hideResolvedState; }
   function setHideResolved(v) {
@@ -391,39 +346,29 @@
     document.body.classList.toggle('hide-resolved', hideResolvedState);
   }
 
-  // diffCommit is the DERIVED backend param for /api/session?commit=:
-  //   no pins          -> ''           (full range)
-  //   from only        -> '<sha>'      (single commit)
-  //   from + through   -> '<from>..<through>'
   const VIRTUAL_WORKING_COMMIT = '__hunkyard_virtual_working_tree__';
   let diffCommit = '';
   let commitFrom = '';
   let commitThrough = '';
   let virtualCommitSelected = false;
   let commitList = [];
-  let diffActive = false; // rendered diff view toggle for file mode
+  let diffActive = false;
 
-  let filePickerReady = false;  // set true once /api/files/list is confirmed working
-  let userActedThisRound = false; // tracks if user made any comment/resolve/edit action this round
-  // True once this round's review was published. Changes made afterwards stay in
-  // the browser until the reviewer publishes again, so the button says so.
+  let filePickerReady = false;
+  let userActedThisRound = false;
   let publishedThisRound = false;
 
-  // Per-file active form state
   let activeFilePath = null;
-  let activeForms = [];  // Array of { formKey, filePath, afterBlockIndex, startLine, endLine, editingId, side }
-  let prData = null;     // PR metadata from /api/config (set once on load)
+  let activeForms = [];
+  let prData = null;
   let agentEnabled = false;
   let agentName = 'agent';
   const pendingAgentRequests = new Set();
 
-  // Track active reply form state so it survives DOM re-renders (commentId → { text })
   const activeReplyForms = new Map();
 
-  // Track manually toggled collapse state (comment ID → boolean, true = collapsed)
   const commentCollapseOverrides = {};
 
-  // SVG Icon Constants — extracted to hunkyard-icons.js (window.hunkyard.icons)
   const ICON_CHEVRON = window.hunkyard.icons.ICON_CHEVRON;
   const ICON_EDIT = window.hunkyard.icons.ICON_EDIT;
   const ICON_DELETE = window.hunkyard.icons.ICON_DELETE;
@@ -475,7 +420,6 @@
     return activeForms.find(function(f) { return f.editingId === commentId; });
   }
 
-  // File compose only — edits use createInlineEditor in place of the card.
   function getFileComposeForm(filePath) {
     return getFormsForFile(filePath).find(function(f) {
       return f.scope === 'file' && !f.editingId;
@@ -485,26 +429,19 @@
   let selectionEnd = null;
   let focusedBlockIndex = null;
   let focusedFilePath = null;
-  let focusedElement = null; // currently focused navigable element
-  let navElements = []; // cached .kb-nav list, rebuilt on render
-  // Stable j/k position across re-renders (DOM refs and block indices alone are not enough).
-  let keyboardFocusTarget = null; // { filePath, blockIndex?, diffLineNum?, diffSide?, startLine?, endLine? }
-  let changeGroups = [];      // [{elements: [DOM], filePath: string}]
+  let focusedElement = null;
+  let navElements = [];
+  let keyboardFocusTarget = null;
+  let changeGroups = [];
   let currentChangeIdx = -1;
 
   const enc = encodeURIComponent;
 
-  // Author color-coding for multi-reviewer comments — shared helper so
-  // live-mode mounts produce matching swatch indices. The helpers module
-  // is loaded before app.js via index.html script order, so we reference it
-  // directly without a local fallback.
   const authorColorIndex = window.hunkyard.commentCardHelpers.authorColorIndex;
   const pathCompare = window.hunkyard.shared.pathCompare;
 
-  // Sort comparator: directories before files at each depth, then path order
-  // matching GitHub PR diffs (ASCII byte compare, not localeCompare).
-  // In files mode the user's CLI argument order is meaningful, so preserve it
-  // (Array.prototype.sort is stable, so returning 0 keeps original order).
+  // Path order matches GitHub PR diffs (ASCII byte compare, not localeCompare).
+  // In files mode the user's CLI argument order is meaningful, so preserve it.
   function fileSortComparator(a, b) {
     if (session && session.mode === 'files') return 0;
     const pa = a.path.split('/'), pb = b.path.split('/');
@@ -516,8 +453,6 @@
     return pathCompare(pa[pa.length - 1], pb[pa.length - 1]);
   }
 
-  // Order the file list: path order (fileSortComparator), or by risk score
-  // when the reviewer picked "By risk" in the overview.
   function orderFiles() {
     if (fileOrder !== 'risk' || !session || session.mode !== 'git') {
       files.sort(fileSortComparator);
@@ -547,16 +482,10 @@
     renderPRPanel();
   }
 
-  // Fetch and build file objects from the API for a list of file infos.
-  // Files marked as lazy by the backend are returned with metadata only;
-  // their content/diff/comments are fetched on demand when expanded.
-  // The server's `lazy` flag only marks files it has not pre-loaded, and
-  // scoped sessions (e.g. scope=branch) never set it. Loading every file
-  // up front costs three requests per file — thousands on a large review —
-  // and the browser drops the overflow (ERR_INSUFFICIENT_RESOURCES), which
-  // then rendered as "No changes". Load at most EAGER_FILE_LIMIT files up
-  // front; the rest become lazy placeholders filled on demand. Orphaned
-  // files (comments only) are cheap and always load eagerly.
+  // The server's `lazy` flag only marks files it has not pre-loaded, and scoped
+  // sessions (e.g. scope=branch) never set it. Loading every file up front
+  // costs three requests per file — thousands on a large review — and the
+  // browser drops the overflow (ERR_INSUFFICIENT_RESOURCES).
   const EAGER_FILE_LIMIT = 25;
 
   function loadsEagerly(fi, index) {
@@ -616,8 +545,6 @@
     };
   }
 
-  // Every file's comments in one request, keyed by path (files with none
-  // are absent). Returns null on failure so callers keep what they have.
   async function fetchAllFileComments(signal) {
     try {
       const res = await fetch('/api/files/comments', signal ? { signal: signal } : undefined);
@@ -629,16 +556,12 @@
     }
   }
 
-  // Set a freshly loaded file's comments from a fetchAllFileComments result
-  // (empty when the fetch failed).
   function setCommentsFrom(f, byPath) {
     if (!f) return;
     const comments = byPath && byPath[f.path];
     f.comments = Array.isArray(comments) ? comments : [];
   }
 
-  // Set each file's comments from a fetchAllFileComments result. A null
-  // result (failed fetch) leaves the current comments alone.
   function applyAllFileComments(byPath) {
     if (!byPath) return;
     for (const f of files) {
@@ -660,12 +583,10 @@
     return (hunks || []).flatMap(function(hunk) { return hunk.Lines || []; }).filter(function(line) { return line.Type === type; }).length;
   }
 
-  // Load a single file's content and diff from the API. Comments are not
-  // loaded here: they come from the bulk /api/files/comments request
-  // (loadAllFileData), and a lazy file keeps the list it already has, so a
-  // slow load never overwrites comments added while it ran.
+  // Comments are not loaded here: they come from the bulk /api/files/comments
+  // request, and a lazy file keeps the list it already has, so a slow load
+  // never overwrites comments added while it ran.
   async function loadSingleFile(fi, scope, signal) {
-    // Orphaned files have no content or diff, only comments
     if (fi.orphaned) {
       return {
         path: fi.path,
@@ -734,10 +655,8 @@
       viewID: fileRes.view_id || '',
     };
 
-    // Parse markdown content into line blocks. Fenced code is tokenized in
-    // Pierre's workers first, so the blocks render highlighted. Files mode
-    // needs the previous round's blocks for the round diff; git mode builds
-    // the Before blocks on first use (ensurePreviousLineBlocks).
+    // Fenced code is tokenized in Pierre's workers first, so the blocks render
+    // highlighted.
     if (f.fileType === 'markdown') {
       const current = parseMarkdownTokens(f.content);
       const previous = f.previousContent && session.mode !== 'git' ? parseMarkdownTokens(f.previousContent) : null;
@@ -758,7 +677,6 @@
     return f;
   }
 
-  // Pluggable file renderer claiming this code file, or null.
   // A deleted file has nothing to render; it keeps the deleted-file diff.
   function fileRendererFor(file) {
     return file && file.fileType === 'code' && !file.orphaned && file.status !== 'deleted'
@@ -766,9 +684,6 @@
       : null;
   }
 
-  // The rendered view of a file renderer's file: one block spanning the whole
-  // file, so comments on any line sit below the rendering, and the gutter
-  // comments on the whole file's lines.
   function renderedFileBlocks(file, renderer) {
     const content = file.content || '';
     const lines = window.hunkyard.renderers.lineCount(content);
@@ -779,15 +694,11 @@
     }];
   }
 
-  // Git mode only: can this markdown file show the Rendered (Before/After)
-  // view? Files mode has the header-level round diff instead.
   function hasRenderedDiff(file) {
     return session.mode === 'git' && file.fileType === 'markdown' && !!file.previousContent &&
       !!file.diffHunks && file.diffHunks.length > 0;
   }
 
-  // Build a markdown file's Before blocks the first time the Rendered view
-  // needs them. Most files never open it, so loading skips this work.
   async function ensurePreviousLineBlocks(file) {
     if (file.previousLineBlocks || !file.previousContent || file.fileType !== 'markdown') return;
     const content = file.previousContent;
@@ -797,10 +708,6 @@
     file.previousLineBlocks = buildMarkdown(previous, content).blocks;
   }
 
-  // ===== Viewed State =====
-  // Stable hash of the current file set — identifies this review's localStorage
-  // namespace. Shared by the viewed-state key and the auto-viewed applied marker
-  // so both live under the same identity.
   function viewedIdentityHash() {
     const paths = files.map(function(f) { return f.path; }).sort().join('\n');
     let hash = 0;
@@ -814,28 +721,25 @@
     return 'hunkyard-viewed-' + viewedIdentityHash();
   }
 
-  // Marker key recording that auto_viewed_patterns were already applied for this
-  // review. localStorage is origin-scoped (incl. port); hunkyard uses random ports,
-  // so a new launch gets a fresh namespace and patterns apply once. A refresh on
-  // the same port sees this marker and skips re-applying — manual un-marks the
-  // user saved via toggleViewed therefore win.
+  // localStorage is origin-scoped (incl. port), so a new launch gets a fresh
+  // namespace and patterns apply once. A refresh on the same port sees this
+  // marker and skips re-applying — manual un-marks therefore win.
   function autoViewedMarkerKey() {
     return 'hunkyard-autoviewed-' + viewedIdentityHash();
   }
 
-  // Apply auto_viewed_patterns ONCE per launch: mark matching files viewed +
-  // collapsed. Must run AFTER restoreViewedState() (so a prior refresh's manual
-  // un-marks are already loaded and not clobbered) and BEFORE first render.
+  // Must run AFTER restoreViewedState() (so a prior refresh's manual un-marks
+  // are already loaded and not clobbered) and BEFORE first render.
   function applyAutoViewedOnce(patterns) {
     if (!patterns || !patterns.length) return;
     const globMatch = window.hunkyard && window.hunkyard.globMatch;
     if (!globMatch) return;
     try {
-      if (localStorage.getItem(autoViewedMarkerKey())) return; // already applied this launch
+      if (localStorage.getItem(autoViewedMarkerKey())) return;
     } catch { return; }
     for (let i = 0; i < files.length; i++) {
       const f = files[i];
-      if (f.viewed) continue; // respect existing/restored viewed state
+      if (f.viewed) continue;
       if (globMatch.matchAny(f.path, patterns)) {
         f.viewed = true;
         f.collapsed = true;
@@ -845,18 +749,14 @@
     try { localStorage.setItem(autoViewedMarkerKey(), '1'); } catch {}
   }
 
-  // Viewed state maps path → the file_hash seen when it was marked, so a file
-  // that changes afterwards comes back un-viewed (legacy `true` entries stay).
   // A changed file keeps its old hash, and its badge, until viewed again.
-  // What to store for a file: its hash when viewed (a lazy file not loaded
-  // yet keeps the hash stored earlier), or the old hash while it is badged.
+  // Legacy `true` entries stay.
   function viewedRecord(file, stored) {
     if (file.viewed) return file.fileHash || stored || true;
     if (file.changedSinceViewed && file.viewedHash) return file.viewedHash;
     return undefined;
   }
 
-  // Whether a stored entry still counts as viewed for the current hash.
   function viewedStateFor(seen, fileHash) {
     const changed = typeof seen === 'string' && !!fileHash && seen !== fileHash;
     return { viewed: !!seen && !changed, changed: changed };
@@ -897,17 +797,11 @@
     updateViewedCount();
     updateTreeViewedState();
     if (pierreView) {
-      // Header is rebuilt by the item update (checkbox state included).
       pierreView.setCollapsed(file, file.viewed ? true : file.collapsed);
       hunkyardFind.filesChanged();
     }
   }
 
-  // Wraps hunkyard.shared.waitForSession with the app.js-specific UI:
-  // an elapsed-seconds "Initializing..." loader in #filesContainer, a
-  // server-disconnected message on network failure, and a body.message
-  // surfacing on HTTP 500. Returns the parsed JSON payload (matches
-  // the previous .then(r => r.json()) call sites at the seam).
   async function fetchWhenReady(url, signal) {
     function renderLoading(text) {
       const el = document.getElementById('filesContainer');
@@ -946,26 +840,20 @@
     }
   }
 
-  // ===== Init =====
   async function init() {
     watchCodeBlocks();
     installRenderAnchorComments();
     initTheme();
     initWidth();
-    // Code font is a pure CSS-variable override; no mode-specific work here,
-    // so the shared helper owns read + apply.
     if (window.hunkyard && window.hunkyard.shared) {
       window.hunkyard.shared.applyCodeFontFromCookie();
       window.hunkyard.shared.applyDisplayAttributes();
     }
     initSidebarWidths();
     setFileTreeCollapsed(getSetting('fileTree', 'open') === 'collapsed');
-    // Comments panel starts hidden (no persistence yet, unlike file tree).
-    // Animation mirrors the left sidebar slide; persistence can be added later
-    // by reading getSetting('commentsPanel') here.
+    // Comments panel starts hidden (no persistence, unlike file tree).
     setCommentsPanelCollapsed(true);
 
-    // Measure actual header height and set CSS variable for sticky offsets
     function updateHeaderHeight() {
       const h = document.querySelector('.header');
       const picker = document.getElementById('mobileFilePickerBar');
@@ -1004,12 +892,10 @@
     loadToolMarks();
     agentQuestions.load();
 
-    // Fire-and-forget: verify file list endpoint is available for @-mention autocomplete
     fetch('/api/files/list')
       .then(r => { if (r.ok) filePickerReady = true; })
       .catch(() => { /* fire-and-forget */ });
 
-    // Config
     autoViewedPatterns = Array.isArray(configRes.auto_viewed_patterns) ? configRes.auto_viewed_patterns : [];
     riskPatterns = Array.isArray(configRes.risk_patterns) ? configRes.risk_patterns : [];
     defaultMarkdownView = configRes.default_markdown_view === 'document' ? 'document' : '';
@@ -1028,11 +914,9 @@
     };
     window.hunkyard.shared.applyProjectPromptTrustUI(promptTrustConfig, document.getElementById('finishBtn'));
 
-    // Update notifications for stale or missing integrations
     pendingUpdates = [];
     if (configRes.stale_integrations) {
       configRes.stale_integrations.forEach(function(si) {
-        // Capitalize agent name for display
         const name = si.agent.replace(/\b\w/g, function(c) { return c.toUpperCase(); }).replace(/-/g, ' ');
         pendingUpdates.push({
           kind: 'integration',
@@ -1057,7 +941,6 @@
 
     syncPendingUpdateButtons();
 
-    // Header context: branch name in git mode, filename in single-file file mode
     if (session.mode === 'git' && session.branch) {
       document.getElementById('branchContext').style.display = '';
       document.getElementById('branchName').textContent = session.branch;
@@ -1076,7 +959,6 @@
         }).catch(function() { /* best-effort */ });
       });
       document.getElementById('branchContext').appendChild(branchCopyBtn);
-      // Base branch picker: show in git mode when on a feature branch
       if (session.base_ref) {
         currentCompareTarget = session.base_branch_name || '';
         setBaseBranchLabel(currentCompareTarget);
@@ -1105,8 +987,6 @@
       document.getElementById('branchContext').appendChild(headerCopyBtn);
     }
 
-    // PR overview panel toggle; in git mode without a PR it opens the review
-    // overview (branch, commits, totals, file order).
     if (configRes.pr_url && configRes.pr_number) {
       prData = configRes;
       const prToggle = document.getElementById('prToggle');
@@ -1120,20 +1000,16 @@
       prToggle.setAttribute('aria-label', 'Review overview');
     }
 
-    // Show diff mode toggle in git mode (always has diffs)
-    // In file mode, it gets shown later via updateDiffModeToggle() once diffs exist
     if (session.mode === 'git') {
       document.getElementById('diffModeToggle').style.display = '';
       setReviewToggleSelection('diffModeToggle', 'mode', diffMode);
       document.getElementById('tocToggle').style.display = 'none';
 
-      // Show scope toggle and hide unavailable scopes
       const scopeToggle = document.getElementById('scopeToggle');
       scopeToggle.style.display = '';
       document.getElementById('sinceToggle').style.display = '';
       const scopes = session.available_scopes || ['all', 'staged', 'unstaged'];
       scopeToggle.querySelectorAll('.toggle-btn').forEach(function(b) {
-        // Clear previous disabled state before re-evaluating
         b.disabled = false;
         b.classList.remove('disabled');
         if (b.dataset.scope !== 'all' && scopes.indexOf(b.dataset.scope) === -1) {
@@ -1142,17 +1018,11 @@
         }
       });
       // Range focus pins the file list to BaseSHA..HeadSHA server-side;
-      // working-tree scopes (branch/staged/unstaged) don't apply. Skip
-      // the scope re-fetch — the initial /api/session response is already
-      // correct, and the scope toggle will be hidden once the range chrome
-      // renders.
+      // working-tree scopes (branch/staged/unstaged) don't apply.
       const inRangeFocus = session.focus && session.focus.kind === 'range';
-      // Working-tree scopes (branch/staged/unstaged) filter against HEAD;
-      // range focus diffs are pinned to BaseSHA..HeadSHA server-side.
       if (inRangeFocus) {
         diffScope = 'all';
       } else if (diffScope === null) {
-        // Include staged and working-tree changes in the initial review.
         diffScope = 'all';
       } else if (scopes.indexOf(diffScope) === -1) {
         diffScope = 'all';
@@ -1184,7 +1054,6 @@
     applyAutoViewedOnce(autoViewedPatterns);
     updateDiffModeToggle();
     renderFileTree();
-    // The Pierre bundle loads as an ES module in parallel with this script.
     if (window.hunkyardPierreReady) await window.hunkyardPierreReady;
     applyHunkyardPalette();
     renderPierreFiles();
@@ -1204,9 +1073,8 @@
     });
   }
 
-  // Show/hide the Round diff button and Split/Unified toggle in file mode
   function updateDiffModeToggle() {
-    if (session.mode === 'git') return; // git mode handles this in init
+    if (session.mode === 'git') return;
     const hasDiffs = files.some(function(f) {
       return f.fileType === 'markdown' && f.previousLineBlocks && f.previousLineBlocks.length > 0;
     });
@@ -1215,7 +1083,6 @@
       diffToggleBtn.style.display = hasDiffs ? '' : 'none';
       diffToggleBtn.setAttribute('aria-pressed', String(diffActive));
     }
-    // Show Split/Unified toggle only when diff view is active
     document.getElementById('diffModeToggle').style.display = (hasDiffs && diffActive) ? '' : 'none';
     document.getElementById('reviewToolbar').hidden = files.length === 1 && !(hasDiffs && diffActive);
     if (hasDiffs && diffActive) {
@@ -1223,13 +1090,10 @@
     }
   }
 
-  // ===== Markdown Parsing =====
   function parseMarkdownTokens(content) {
     return documentMd.parse(rewriteFrontmatterAsYamlFence(content), {});
   }
 
-  // Load KaTeX before building blocks with inline math, so formulas render
-  // in place. A failed load leaves the source placeholders (upgraded later).
   function primeMath(tokenLists) {
     const needed = tokenLists.some(function(tokens) { return tokens && window.hunkyard.math.needed(tokens); });
     return needed ? window.hunkyard.math.load().catch(function() { /* placeholders stay */ }) : Promise.resolve();
@@ -1264,11 +1128,9 @@
     return items;
   }
 
-  // Line-block building — extracted to hunkyard-line-blocks.js (window.hunkyard.lineBlocks)
   const buildLineBlocks = window.hunkyard.lineBlocks.buildLineBlocks;
   const rewriteFrontmatterAsYamlFence = window.hunkyard.lineBlocks.rewriteFrontmatterAsYamlFence;
 
-  // ===== Utility Functions =====
   function resolveImagePath(filePath, src) {
     const fileDir = filePath.includes('/') ? filePath.replace(/\/[^/]*$/, '') : '';
     const combined = fileDir ? fileDir + '/' + src : src;
@@ -1290,9 +1152,6 @@
     });
   }
 
-  // Pure rendering helpers live in hunkyard-comment-card-helpers.js so live-mode
-  // rows render with the same primitives. The helpers module is loaded before
-  // app.js via index.html script order, so we reference it directly.
   const _ccHelpers = window.hunkyard.commentCardHelpers;
   const escapeHtml = _ccHelpers.escapeHtml;
   const relativeTime = _ccHelpers.relativeTime;
@@ -1302,7 +1161,6 @@
     return files.find(f => f.path === path);
   }
 
-  // ===== File Tree Sidebar =====
   let activeTreePath = null;
   let singleFileReview = false;
   let singleFilePath = null;
@@ -1311,13 +1169,13 @@
   // at the top of the list, and the scroll can keep settling after the
   // ignore window on a slow machine. Keep the target active while it is on
   // screen; the pin holds for the first 2s while the list is still moving.
-  let treePin = null; // { path, until }
+  let treePin = null;
   function pinTreeActive(path) {
     treePin = { path: path, until: Date.now() + 2000 };
     ignoreTreeObserverUntil = Date.now() + 400;
     updateTreeActive(path);
   }
-  const treeFolderState = {}; // { 'src': true, 'src/components': false } — true = collapsed
+  const treeFolderState = {};
 
   function buildFileTree(fileList) {
     // Build a nested tree from flat paths. Directory maps have no prototype,
@@ -1340,15 +1198,12 @@
   }
 
   function collapseCommonPrefixes(tree) {
-    // Collapse single-child directories: src/ -> components/ -> Foo.tsx becomes src/components/
     const dirs = Object.keys(tree.children);
     const result = { children: Object.create(null), files: tree.files };
     for (let i = 0; i < dirs.length; i++) {
       let name = dirs[i];
       let child = tree.children[name];
-      // Recursively collapse child first
       child = collapseCommonPrefixes(child);
-      // If child has exactly one subdirectory and no files, merge
       let childDirs = Object.keys(child.children);
       while (childDirs.length === 1 && child.files.length === 0) {
         name = name + '/' + childDirs[0];
@@ -1372,7 +1227,6 @@
     panel.style.display = '';
     syncSidebarToggleVisibility();
 
-    // Stats
     let totalAdd = 0, totalDel = 0;
     for (let i = 0; i < files.length; i++) { totalAdd += files[i].additions; totalDel += files[i].deletions; }
     const countEl = document.getElementById('fileTreeCount');
@@ -1381,7 +1235,6 @@
       (totalAdd ? '<span class="tree-stat-add">+' + totalAdd + '</span>' : '') +
       (totalDel ? '<span class="tree-stat-del">-' + totalDel + '</span>' : '');
 
-    // Collapse/expand all button
     const existingBtn = document.querySelector('.file-tree-collapse-btn');
     if (existingBtn) existingBtn.remove();
     if (files.length > 1) {
@@ -1392,7 +1245,6 @@
       collapseBtn.title = initiallyExpanded ? 'Collapse all files' : 'Expand all files';
       collapseBtn.classList.toggle('all-collapsed', !initiallyExpanded);
       collapseBtn.setAttribute('aria-label', collapseBtn.title);
-      // Stacked chevron SVG
       collapseBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M4.22 3.22a.75.75 0 0 1 1.06 0L8 5.94l2.72-2.72a.75.75 0 1 1 1.06 1.06l-3.25 3.25a.75.75 0 0 1-1.06 0L4.22 4.28a.75.75 0 0 1 0-1.06zm0 5a.75.75 0 0 1 1.06 0L8 10.94l2.72-2.72a.75.75 0 1 1 1.06 1.06l-3.25 3.25a.75.75 0 0 1-1.06 0L4.22 9.28a.75.75 0 0 1 0-1.06z"/></svg>';
       collapseBtn.addEventListener('click', function() {
         const anyExpanded = files.some(function(f) { return !f.collapsed; });
@@ -1412,7 +1264,6 @@
       headerEl.appendChild(collapseBtn);
     }
 
-    // Build and render tree
     const query = document.getElementById('fileTreeFilter').value.trim().toLowerCase();
     const matchingFiles = files.filter(function(file) { return file.path.toLowerCase().includes(query); });
     let tree;
@@ -1424,7 +1275,6 @@
     const body = document.getElementById('fileTreeBody');
     body.innerHTML = '';
 
-    // Review Conversation pseudo-row sits in its own section above FILES.
     const conversationSection = document.getElementById('treeConversationSection');
     conversationSection.innerHTML = '';
     conversationSection.appendChild(buildReviewConversationTreeRow());
@@ -1440,10 +1290,6 @@
     renderMobileFilePicker();
   }
 
-  // Mobile (≤768px) replaces the file-tree sidebar with a sticky <select>.
-  // Populates options from the current session files; clicking an option
-  // scrolls that file's section into view. No-op (and hidden) when there's
-  // only one file.
   function renderMobileFilePicker() {
     const bar = document.getElementById('mobileFilePickerBar');
     const select = document.getElementById('mobileFilePicker');
@@ -1496,7 +1342,6 @@
   }
 
   function fileStatusIcon(status) {
-    // GitHub-style: document icon with colored +/- badge
     const doc = '<path fill-rule="evenodd" d="M3.75 1.5a.25.25 0 0 0-.25.25v11.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25V6H9.75A1.75 1.75 0 0 1 8 4.25V1.5H3.75zm5.75.56v2.19c0 .138.112.25.25.25h2.19L9.5 2.06zM2 1.75C2 .784 2.784 0 3.75 0h5.086c.464 0 .909.184 1.237.513l3.414 3.414c.329.328.513.773.513 1.237v8.086A1.75 1.75 0 0 1 12.25 15h-8.5A1.75 1.75 0 0 1 2 13.25V1.75z"/>';
     if (status === 'added' || status === 'untracked') {
       return '<svg class="tree-file-status-icon added" viewBox="0 0 16 16">' + doc +
@@ -1519,7 +1364,6 @@
         '<rect x="8" y="8" width="7" height="7" rx="1.5" fill="var(--hunkyard-editor-fg-muted)"/>' +
         '<path d="M10 10.5l3 3m0-3l-3 3" stroke="var(--hunkyard-editor-bg-card)" stroke-width="1.2" fill="none"/></svg>';
     }
-    // renamed or other
     return '<svg class="tree-file-status-icon" viewBox="0 0 16 16">' + doc + '</svg>';
   }
 
@@ -1571,7 +1415,6 @@
       container.appendChild(folder);
     }
 
-    // Render files. In files mode preserve user-provided CLI order.
     const sortedFiles = session.mode === 'files' || node.ordered
       ? node.files.slice()
       : node.files.slice().sort(function(a, b) { return pathCompare(a.path, b.path); });
@@ -1586,7 +1429,6 @@
       if (activeTreePath === f.path) fileEl.setAttribute('aria-current', 'true');
       fileEl.style.paddingLeft = (28 + depth * 16) + 'px';
 
-      // In file mode, show plain file icon (no git status badge)
       const iconHtml = session.mode === 'git' ? fileStatusIcon(f.status) : fileStatusIcon('');
       let innerHtml =
         '<span class="tree-file-icon">' + iconHtml + '</span>' +
@@ -1614,7 +1456,6 @@
   }
 
   function updateTreeActive(filePath) {
-    // Anything else that moves the active file (j/k, a click) ends the pin.
     if (treePin && treePin.path !== filePath) treePin = null;
     if (filePath === activeTreePath) return;
     activeTreePath = filePath;
@@ -1628,8 +1469,8 @@
         else allRows[i].removeAttribute('aria-current');
       }
     }
-    // Scroll active item into view within the tree panel (manual scroll
-    // to avoid scrollIntoView affecting ancestor scroll containers)
+    // Manual scroll to avoid scrollIntoView affecting ancestor scroll
+    // containers.
     const activeEl = document.querySelector('.tree-file.active, .tree-conversation-row.active');
     if (activeEl) {
       const panel = document.getElementById('fileTreeBody');
@@ -1643,8 +1484,6 @@
     }
   }
 
-  // Unresolved-comment badges in the tree. Pass a path to update just that
-  // row (per-file changes; a full pass walks every row of a large tree).
   function updateTreeCommentBadges(onlyPath) {
     const allFiles = onlyPath
       ? document.querySelectorAll('.tree-file[data-tree-path="' + CSS.escape(onlyPath) + '"]')
@@ -1689,7 +1528,6 @@
           check.setAttribute('role', 'img');
           check.setAttribute('aria-label', 'Viewed');
           check.innerHTML = ICON_RESOLVE;
-          // Insert before comment badge if present, else append
           const badge = el.querySelector('.tree-comment-badge');
           if (badge) el.insertBefore(check, badge);
           else el.appendChild(check);
@@ -1713,20 +1551,12 @@
     return pierreView.scrollToFile(filePath);
   }
 
-  // ===== Pierre review view (the review list, git and files mode) =====
-  // @pierre/diffs CodeView owns the multi-file surface: rendering,
-  // virtualization, Shiki highlighting (worker pool), word diffs, sticky
-  // headers and hunk expansion. Hunkyard keeps the product model (comments,
-  // forms, drafts, viewed, keyboard) and hands Pierre annotations, a custom
-  // header and callbacks via window.hunkyard.pierreView. See docs/frontend-js.md.
   let pierreView = null;
   let pierreWorkerController = null;
   let pierreUnsubscribeTree = null;
 
   function pierreThreadKey(commentId) { return 'thread:' + commentId; }
 
-  // Hunks as Hunkyard presents them: small gaps merged and gaps that hold a
-  // comment pulled in, so comment anchors stay visible.
   function prepareDiffHunksForDisplay(file) {
     autoExpandSmallGaps(file);
     expandHunksForComments(file);
@@ -1751,8 +1581,6 @@
     return file.fileType === 'markdown' && (file.viewMode === 'document' || file.viewMode === 'rendered-diff');
   }
 
-  // A file with nothing to render gets Hunkyard's placeholder text instead of an
-  // empty diff (same messages as the classic body).
   function pierrePlaceholderText(file) {
     if (file.lazy) return null;
     if (file.orphaned) return 'This file is no longer part of the review.';
@@ -1767,7 +1595,6 @@
     return null;
   }
 
-  // Files-mode code file: the whole file as a Pierre file item.
   function pierreIsFileView(file) {
     return file.fileType === 'code' && file.viewMode === 'document' && !file.orphaned;
   }
@@ -1783,8 +1610,6 @@
     const out = [];
     const hideResolved = isHideResolved();
     if (pierrePlaceholderText(file)) {
-      // No lines to anchor to: file-level threads, every line comment as
-      // outdated, then the placeholder.
       const lineComments = (file.comments || []).filter(function(c) {
         return c.scope !== 'file' && !(hideResolved && c.resolved);
       });
@@ -1799,8 +1624,6 @@
       return out;
     }
     if (pierreIsDocumentView(file)) {
-      // Line comments and forms live inside the rendered document; only
-      // file-level threads and the file form sit above it.
       for (let i = 0; i < (file.comments || []).length; i++) {
         const c = file.comments[i];
         if (c.scope === 'file' && !(hideResolved && c.resolved)) out.push(A.annotationForComment(c));
@@ -1827,8 +1650,6 @@
       return out;
     }
     const lineKeys = renderedDiffLineKeys(prepareDiffHunksForDisplay(file));
-    // File-level threads and the outdated notice sit together, on the old
-    // side (left of a split diff) unless the file has none.
     const fileSide = A.fileLevelSide(file.status);
     if (file.impactOpen) out.push({ side: fileSide, lineNumber: 0, metadata: { kind: 'impact', id: file.path } });
     let outdated = false;
@@ -1851,11 +1672,6 @@
     return out;
   }
 
-  // Markdown Document view: Hunkyard's rendered document (line blocks, inline
-  // comments, gutter drag, mermaid) as the file-level annotation of an empty
-  // Pierre file item. Pierre owns the header, collapse and virtualization.
-  // The wrapper keeps the classic section shape so document helpers (TOC,
-  // visual selection, comment focus) find it by id.
   function showFileLoadFailure(container, retry) {
     const message = document.createElement('span');
     message.setAttribute('role', 'alert');
@@ -1879,8 +1695,6 @@
     return el;
   }
 
-  // A changed image shows its image diff until an image fails to load; then
-  // it falls back to the binary metadata card.
   function pierreShowsImageDiff(file) {
     return file.fileType === 'binary' && !file.orphaned && !file.imageFallback &&
       window.hunkyard.imageDiff.isImagePath(file.path);
@@ -1962,9 +1776,6 @@
     return el;
   }
 
-  // Is a line comment anchored to a line the current view renders?
-  // Predicate: is a comment anchored to a line this file's view renders?
-  // Built once per file so callers looping over comments do the work once.
   function pierreAnchorTest(file) {
     if (pierrePlaceholderText(file)) return function(c) { return c.scope === 'file'; };
     if (pierreIsFileView(file)) {
@@ -2079,8 +1890,6 @@
     })();
   }
 
-  // Load a lazy file's diff/content without touching the DOM; Pierre swaps
-  // the stub item in place once this resolves.
   const pierreLoader = window.hunkyard.pierreRuntime.createLoader({
     getFile: getFileByPath,
     // loadSingleFile returns no comments, so the placeholder keeps its list.
@@ -2089,7 +1898,6 @@
         path: file.path, old_path: file.oldPath, status: file.status, file_type: file.fileType,
         additions: file.additions, deletions: file.deletions, generated: file.generated,
       }, effectiveDiffScope(), signal).then(function(loaded) {
-        // A lazy file's hash arrives now; un-view it if it changed since viewed.
         const seen = loaded && file.viewed ? storedViewedState()[file.path] : undefined;
         if (seen && viewedStateFor(seen, loaded.fileHash).changed) {
           file.viewed = false;
@@ -2100,8 +1908,6 @@
           updateTreeViewedState();
         }
         if (!loaded || file.viewMode !== 'rendered-diff') return loaded;
-        // A Rendered view restored while the file was lazy: build its
-        // Before blocks, or fall back to Document without base content.
         if (!hasRenderedDiff(loaded)) {
           file.viewMode = 'document';
           return loaded;
@@ -2160,9 +1966,8 @@
     return pierreWorkerController.get();
   }
 
-  // The worker pool once the Pierre bundle has loaded (null if it failed).
-  // Calling ensurePierreWorkerPool() before then would find no
-  // window.PierreDiffs and turn workers off for the session.
+  // Calling ensurePierreWorkerPool() before the Pierre bundle has loaded would
+  // find no window.PierreDiffs and turn workers off for the session.
   function pierreWorkerPoolReady() {
     return window.hunkyardPierreReady.then(function(P) { return P ? ensurePierreWorkerPool() : null; });
   }
@@ -2225,12 +2030,9 @@
     return pierreView;
   }
 
-  // ----- Keyboard focus (model-driven; Pierre rows are virtualized) -----
-  let pierreFocus = null; // { path, line, side }
-  let pierreVisualAnchor = null; // same shape, set by Shift+V
+  let pierreFocus = null;
+  let pierreVisualAnchor = null;
 
-  // Keyboard rows for a file: diff rows, or the rendered document's blocks
-  // when a markdown file is in Document view (same stops as the classic view).
   function pierreNavRows(file) {
     if (pierreIsDocumentView(file)) {
       return (file.lineBlocks || []).map(function(b, i) {
@@ -2248,8 +2050,8 @@
     return window.hunkyard.pierreAdapter.navRowsForHunks(prepareDiffHunksForDisplay(file), diffMode);
   }
 
-  // Blocks marked by a document visual range (Shift+V). Tracked so clearing
-  // them leaves drag and form selections (also .selected) alone.
+  // Tracked so clearing them leaves drag and form selections (also .selected)
+  // alone.
   let pierreDocVisualMarked = [];
   function clearPierreDocVisual() {
     pierreDocVisualMarked.forEach(function(b) { b.classList.remove('selected'); });
@@ -2261,9 +2063,6 @@
       '"][data-block-index="' + blockIndex + '"]');
   }
 
-  // Document focus/visual range: the classic .focused/.selected classes on
-  // the rendered blocks. Returns false while the document is not mounted.
-  // `stay` re-marks without scrolling (after a rebuild).
   function markPierreDocFocus(focus, anchor, stay) {
     const el = pierreDocBlockElement(focus.path, focus.block);
     if (!el) return false;
@@ -2322,8 +2121,6 @@
     updateTreeActive(pierreFocus.path);
   }
 
-  // j/k: next/previous diff row across files (collapsed files are skipped,
-  // lazy files load first). Visual mode stays within the anchor's file.
   function moveReviewFocus(direction) {
     const order = files.filter(function(f) { return !f.collapsed && !f.orphaned; });
     if (order.length === 0) return;
@@ -2335,7 +2132,7 @@
         showPierreFocus();
         return;
       }
-      if (pierreVisualAnchor) return; // visual selection stays in one file
+      if (pierreVisualAnchor) return;
       const nextFileIdx = order.indexOf(file) + direction;
       if (nextFileIdx < 0 || nextFileIdx >= order.length) return;
       enter(order[nextFileIdx]);
@@ -2358,9 +2155,7 @@
     step(file, rows, cur < 0 ? (direction > 0 ? -1 : rows.length) : cur);
   }
 
-  // After a Pierre scroll the target renders on a later frame: poll `find`
-  // once per frame (up to ~1s) and hand its truthy result to `found`
-  // (optional: `find` may do the work itself).
+  // After a Pierre scroll the target renders on a later frame.
   function whenMounted(find, found) {
     let frames = 0;
     (function poll() {
@@ -2370,11 +2165,10 @@
     })();
   }
 
-  // Pierre can resolve scrollToFile as soon as a virtualized target is
-  // mounted, while its smooth scroll is still moving the list. A document
-  // comment's inner alignment must wait for that outer scroll to settle or
-  // the pending file scroll can pull the comment back offscreen.
-  // `isCurrent` (optional) stops the poll once a newer jump has started.
+  // Pierre can resolve scrollToFile as soon as a virtualized target is mounted,
+  // while its smooth scroll is still moving the list. A document comment's
+  // inner alignment must wait for that outer scroll to settle or the pending
+  // file scroll can pull the comment back offscreen.
   function whenListScrollSettled(root, done, isCurrent) {
     const startedAt = performance.now();
     let previous = root.scrollTop;
@@ -2395,10 +2189,8 @@
     })();
   }
 
-  // Scroll inside Pierre's list without asking the browser to find every
-  // ancestor scroll container. The comments panel and other fixed chrome can
-  // otherwise make native scrollIntoView move the document instead of the
-  // virtualized review list.
+  // The comments panel and other fixed chrome can make native scrollIntoView
+  // move the document instead of the virtualized review list.
   function scrollPierreElementIntoView(el) {
     const root = document.getElementById('filesContainer');
     if (!root || !el) return;
@@ -2415,12 +2207,6 @@
     })();
   }
 
-  // Jump to a comment: load/expand its file, let Pierre scroll the anchor
-  // line into place, then hand the mounted card to `done` (flash/highlight).
-  // Outdated and file-level comments anchor at the file top.
-  // Each jump takes a sequence number; a jump that a newer one has replaced
-  // (rapid next-comment navigation) skips its alignment and `done`.
-  // Finds a reply when replyId is given, otherwise the comment.
   function recordSelector(commentId, replyId) {
     return replyId
       ? '[data-reply-id="' + CSS.escape(replyId) + '"]'
@@ -2472,16 +2258,9 @@
     });
   }
 
-  // ----- Find in diff (Cmd/Ctrl+F) -----
-  // Pierre only mounts rows near the viewport, so the browser's find misses
-  // the rest. hunkyard-find.js searches the model and jumps with Pierre's scroll
-  // API. Rows match what Pierre shows: the prepared hunks for diffs, the
-  // whole file in files mode. Collapsed (and viewed) files, rendered
-  // documents and placeholders show no code rows and are skipped.
-  // Rows are cached per file while what they are built from is unchanged,
-  // so re-searching (as lazy files land) does not rebuild every file. Hunks
-  // are compared one by one: comment and small-gap expansion splice merged
-  // hunks into the same array.
+  // Pierre only mounts rows near the viewport, so the browser's find misses the
+  // rest. Hunks are compared one by one: comment and small-gap expansion splice
+  // merged hunks into the same array.
   const pierreFindRowCache = new WeakMap();
   const lazyFindData = new WeakMap();
 
@@ -2542,7 +2321,6 @@
 
   const hunkyardFind = window.hunkyard.find.createFind({
     hostSelector: '#filesContainer diffs-container',
-    // Esc from here (or the page body) closes the bar.
     scopeSelector: '#filesContainer',
     files: function() { return files; },
     linesFor: pierreFindRows,
@@ -2558,8 +2336,6 @@
       return file.lazy && !file.collapsed && !file.orphaned && file.fileType !== 'binary' &&
         !pierreIsDocumentView(file) && !lazyFindData.has(file);
     },
-    // Start from the file at the top of the list, like the browser's find
-    // starts from the viewport.
     startFile: function() {
       const viewer = pierreView && pierreView.viewer;
       const paths = pierreView ? pierreView.renderedPaths() : [];
@@ -2584,11 +2360,8 @@
     },
   });
 
-  // ----- Quote highlights inside Pierre (CSS Custom Highlight API) -----
-  // Comments created from a text selection carry `quote` (+ quote_offset).
   // Pierre owns the code DOM (shadow roots, virtualized), so instead of
-  // wrapping text in <mark> we register Ranges with CSS.highlights; the
-  // ::highlight(hunkyard-quote) rule is injected into Pierre via unsafeCSS.
+  // wrapping text in <mark> we register Ranges with CSS.highlights.
   const PIERRE_UNSAFE_CSS = window.hunkyard.pierreDOM.unsafeCSS + window.hunkyard.find.unsafeCSS;
   const pierreDecorations = window.hunkyard.pierreDOM.createDecorations();
 
@@ -2601,14 +2374,6 @@
     return quoted;
   }
 
-  // Line tints, like the classic views: lines a comment covers, and the range
-  // of each open form (form-selected, which wins). Pierre has no per-line
-  // decoration option, so this is CSS in its shadow roots keyed on the host's
-  // data-hunkyard-path. Resolved comments drop out while hide-resolved is on.
-  // Selectors are cached per file (only the current layout's are emitted),
-  // so a refresh re-derives only files whose ranges or hunks changed.
-  // Tool marks imported with `hunkyard annotate`. Loads never overlap; an
-  // event during one shares a follow-up.
   const loadToolMarks = window.hunkyard.sse.coalesced(async function() {
     try {
       const res = await fetch('/api/annotations');
@@ -2622,7 +2387,6 @@
     } catch {}
   });
 
-  // Questions from `hunkyard ask`, shown in the bottom-right dock.
   const decisionDock = document.getElementById('decisionDock');
   let decisionDockWasHidden = true;
   const agentQuestions = window.hunkyard.decisions.connect(decisionDock, {
@@ -2641,9 +2405,7 @@
     onAnswered: function() { userActedThisRound = true; },
   });
 
-  // Impact of a changed file (callers and tests of what its diff changes),
-  // fetched once per file version; requests for the same file share one fetch.
-  const impactResults = new Map(); // path → { key, promise }
+  const impactResults = new Map();
   function impactFor(file) {
     const key = (session && session.review_round) + ':' + (file.fileHash || '') + ':' + (file.diffHunks || []).length;
     const hit = impactResults.get(file.path);
@@ -2732,7 +2494,7 @@
     badge.textContent = text;
   }
 
-  const pierreRangeCache = new Map(); // path → { key, commented, forming, uncovered }
+  const pierreRangeCache = new Map();
   function pierreCommentRangeCSS() {
     const hideResolved = isHideResolved();
     const unified = diffMode === 'unified';
@@ -2792,7 +2554,6 @@
     }
   }
 
-  // Public Pierre callbacks handle touch commenting and hover focus.
   function pierreTouchComment(props, filePath) {
     if (!props.event || props.event.pointerType !== 'touch' || !filePath) return;
     props.event.preventDefault();
@@ -2804,11 +2565,8 @@
     if (props.event.pointerType === 'mouse' && !pierreVisualAnchor) hidePierreSelection();
   }
 
-  // A form opened from a sticky file header (or the keyboard) may belong to
-  // a part of the file that is scrolled away — e.g. the file-level form sits
-  // at the top of a long file. Bring it into view, then focus it once Pierre
-  // has mounted the annotation. Line forms use 'nearest', so a gutter click
-  // on a visible line does not move the page.
+  // Line forms use 'nearest', so a gutter click on a visible line does not move
+  // the page.
   function pierreRevealForm(form, selection) {
     if (!pierreView || !form) return;
     const textarea = function() {
@@ -2823,15 +2581,13 @@
     const r = current && current.getBoundingClientRect();
     if (r && r.height > 0 && r.top >= root.top && r.bottom <= root.bottom) {
       focus(current);
-      return; // already visible — don't move the page
+      return;
     }
     if (r && r.height > 0) {
-      // Mounted but partly off screen: move just enough to show it.
       current.scrollIntoView({ block: 'nearest' });
       focus(current);
       return;
     }
-    // Not mounted yet: have Pierre bring its line (or file) into the list.
     // Forms in a rendered document have no Pierre line to target.
     const file = getFileByPath(form.filePath);
     const byFile = form.scope === 'file' || (file && pierreIsDocumentView(file));
@@ -2905,8 +2661,6 @@
     document.body.classList.remove('pierre-review');
   }
 
-  // Replace the file list with a status message (loading, empty scope). Tears
-  // down the Pierre view first; the next render builds a fresh one.
   function showFilesMessage(text) {
     disposePierreView();
     const message = document.createElement('div');
@@ -2957,9 +2711,8 @@
     hunkyardFind.filesChanged();
   }
 
-  // Re-publish one file after a comment/form change. Thread cards are
-  // rebuilt (cheap, always current); open forms keep their cached element so
-  // focus, caret and typed text survive.
+  // Open forms keep their cached element so focus, caret and typed text
+  // survive.
   function refreshPierreFile(filePath) {
     const file = getFileByPath(filePath);
     if (!file || !pierreView) return;
@@ -2968,12 +2721,8 @@
     keys.push('outdated:' + filePath, 'placeholder:' + filePath, 'image:' + filePath, 'impact:' + filePath);
     pierreView.refreshFile(file, keys);
     hunkyardFind.filesChanged();
-    // The document keeps its element; its contents (line comments, forms,
-    // typed text via saveOpenFormContent) are rebuilt in place.
     refreshPierreDocument(filePath);
     syncPierreCommentRanges();
-    // Keep keyboard focus visible across the rebuild (and after a form on
-    // this file closes, where main left the commented line focused).
     const focus = pierreFocus;
     if (focus && focus.path === filePath) {
       requestAnimationFrame(function() {
@@ -2988,13 +2737,6 @@
     }
   }
 
-  // Hide-resolved: cards are CSS (`body.hide-resolved`). Line highlights are
-  // baked in at render time via isHideResolved(), so toggle them in place on
-  // currently-mounted bodies instead of wiping #filesContainer.
-  // Hide-resolved changes which threads show and which lines are tinted.
-  // The body class hides resolved cards and applyHideResolved
-  // re-syncs the tints; the review list also drops or restores the
-  // annotations themselves, in one batched render.
   function refreshHideResolvedView() {
     applyHideResolved();
     if (pierreView) renderPierreFiles();
@@ -3013,7 +2755,6 @@
 
   function rememberKeyboardFocusFromForm(formObj) {
     if (!formObj || !formObj.filePath || formObj.scope === 'file') return;
-    // j/k continue from the commented line once the form closes.
     const file = getFileByPath(formObj.filePath);
     const bi = formObj.afterBlockIndex;
     const block = file && bi !== null && bi !== undefined && file.lineBlocks ? file.lineBlocks[bi] : null;
@@ -3034,8 +2775,6 @@
     rememberKeyboardFocusTarget(target);
   }
 
-  // Focus target for a line-block nav element (Pierre diff rows are
-  // model-driven; see pierreFocus).
   function navFocusTargetFromElement(el) {
     if (!el) return null;
     const fp = el.dataset.filePath;
@@ -3091,8 +2830,6 @@
     return null;
   }
 
-  // Line the keyboard focus sits on: a markdown block (files mode) or a
-  // Pierre diff row (keyboardFocusTarget.diffLineNum, set by pierreFocus).
   function getFocusedCommentLocation() {
     const target = getKeyboardFocusTarget();
     if (!target) return null;
@@ -3135,7 +2872,6 @@
       if (fileGroupIdx === anchor.fileGroupIdx) return i;
       fileGroupIdx++;
     }
-    // File still present but group count shrank — land on its last group.
     let last = -1;
     for (let i = 0; i < changeGroups.length; i++) {
       if (changeGroups[i].filePath === anchor.filePath) last = i;
@@ -3148,9 +2884,8 @@
     // currentChangeIdx, breaking atEnd/atStart and wrap chaining on retry.
     const prevAnchor = changeNavAnchorFromIdx(currentChangeIdx);
     changeGroups = [];
-    // Document view: color-coded change blocks + deletion markers
-    // Hunkyard owns and caches document annotations across Pierre unmounts. Keep
-    // their change groups available even when another file is in view.
+    // Hunkyard owns and caches document annotations across Pierre unmounts.
+    // Keep their change groups available even when another file is in view.
     const documents = pierreView
       ? files.map(function(file) { return pierreView.annotationElement('document:' + file.path); }).filter(Boolean)
       : [document];
@@ -3159,7 +2894,6 @@
     })
       .map(function(el) { return el.closest('.native-table-annotation') || el; })
       .filter(function(el, index, elements) { return elements.indexOf(el) === index; });
-    // Diff view: diff-added and diff-removed blocks in rendered diff (file mode)
     const diffEls = document.querySelectorAll('.diff-view .line-block.diff-added, .diff-view .line-block.diff-removed, .diff-view-unified .line-block.diff-added, .diff-view-unified .line-block.diff-removed');
     const all = docEls.length > 0 ? docEls : diffEls;
     if (all.length === 0) { currentChangeIdx = -1; updateChangeCounters(); return; }
@@ -3167,7 +2901,6 @@
     for (let i = 0; i < all.length; i++) {
       const el = all[i];
       const fp = el.dataset.filePath;
-      // Start new group if file changes or elements aren't consecutive siblings
       if (!group || group.filePath !== fp || !isConsecutiveSibling(group.elements[group.elements.length - 1], el)) {
         group = { elements: [el], filePath: fp };
         changeGroups.push(group);
@@ -3180,16 +2913,13 @@
   }
 
   function isConsecutiveSibling(a, b) {
-    // Check if b immediately follows a, skipping comment elements between them
     let node = nextLogicalTableSibling(a);
     while (node && node !== b) {
-      // A non-changed line-block in between breaks the group
       if (node.classList.contains('line-block') &&
           !node.classList.contains('line-block-added') &&
           !node.classList.contains('line-block-modified') &&
           !node.classList.contains('diff-added') &&
           !node.classList.contains('diff-removed')) return false;
-      // Deletion markers don't break the group
       if (node.classList.contains('deletion-marker')) { node = nextLogicalTableSibling(node); continue; }
       node = nextLogicalTableSibling(node);
     }
@@ -3207,15 +2937,12 @@
   function navigateToChange(dir) {
     if (changeGroups.length === 0) return;
 
-    // Remove previous flash
     document.querySelectorAll('.change-flash').forEach(function(el) { el.classList.remove('change-flash'); });
 
     const viewCenter = window.innerHeight / 2;
     const threshold = 50;
     let targetIdx = -1;
 
-    // Check if the previously navigated change is still near viewport center
-    // (i.e. user hasn't scrolled away manually)
     let currentIsCentered = false;
     if (currentChangeIdx >= 0 && currentChangeIdx < changeGroups.length) {
       const curRect = changeGroups[currentChangeIdx].elements[0].getBoundingClientRect();
@@ -3224,14 +2951,12 @@
     }
 
     if (currentIsCentered) {
-      // User hasn't scrolled away — use index-based next/prev with wrapping
       if (dir > 0) {
         targetIdx = (currentChangeIdx + 1) % changeGroups.length;
       } else {
         targetIdx = (currentChangeIdx - 1 + changeGroups.length) % changeGroups.length;
       }
     } else {
-      // User scrolled manually — find next/prev relative to viewport position
       if (dir > 0) {
         for (let i = 0; i < changeGroups.length; i++) {
           const rect = changeGroups[i].elements[0].getBoundingClientRect();
@@ -3278,7 +3003,6 @@
     } else focusGroup();
   }
 
-  // The position among a file's changes, e.g. "2 / 5 changes".
   function changeCounter(filePath) {
     const fileGroups = changeGroups.filter(function(g) { return g.filePath === filePath; });
     const total = fileGroups.length;
@@ -3292,20 +3016,16 @@
     });
   }
 
-  // Re-render only a single file section (preserves scroll position)
   function saveOpenFormContent(filePath) {
     const fileForms = getFormsForFile(filePath);
     for (let i = 0; i < fileForms.length; i++) {
       const ta = formTextarea(fileForms[i].formKey);
       if (ta) fileForms[i].draftBody = ta.value;
     }
-    // Save expanded reply form state before DOM re-render
     const section = document.getElementById('file-section-' + filePath);
     if (section) rememberExpandedReplyForms(section);
   }
 
-  // rememberExpandedReplyForms records every open reply form under root by
-  // comment id, so a re-render or scope reload reopens it with its text.
   function rememberExpandedReplyForms(root) {
     const expandedForms = root.querySelectorAll('.reply-form.expanded');
     for (let i = 0; i < expandedForms.length; i++) {
@@ -3326,15 +3046,11 @@
     updateTreeCommentBadges(filePath);
   }
 
-  // Fill a file header (name, badge, stats, markdown toggle, change nav,
-  // file-comment button, viewed checkbox).
   function populateFileHeader(file, header) {
     const dirParts = file.path.split('/');
     const fileName = dirParts.pop();
     const dirPath = dirParts.length > 0 ? dirParts.join('/') + '/' : '';
 
-    // In file mode, hide the badge (status like "modified" is only meaningful in git mode)
-    // Exception: orphaned files always show their "Removed" badge
     const showBadge = (session.mode === 'git' && file.status !== 'modified') || file.orphaned;
     let badgeLabel = file.status.charAt(0).toUpperCase() + file.status.slice(1);
     if (file.status === 'untracked') badgeLabel = 'New';
@@ -3342,7 +3058,6 @@
     if (file.status === 'removed') badgeLabel = 'Removed';
     if (file.status === 'renamed') badgeLabel = 'Renamed';
 
-    // In single-file file mode, hide the file header (filename is shown in the header bar)
     const singleFileMode = session.mode !== 'git' && files.length === 1;
     if (singleFileMode) header.style.display = 'none';
 
@@ -3382,11 +3097,6 @@
       });
     })(file.path);
 
-    // Add document/diff toggle for markdown files that have diff hunks.
-    // In git mode with base content available, offer a third Rendered view:
-    // Previous-vs-Current split/unified (follows the existing split/unified
-    // toggle). Markdown only. Hide when diffActive is on (header-level
-    // rendered diff overrides per-file toggle).
     if (file.fileType === 'markdown' && file.diffHunks && file.diffHunks.length > 0 && !diffActive) {
       const hasRendered = hasRenderedDiff(file);
       const toggle = document.createElement('div');
@@ -3403,7 +3113,7 @@
       toggle.addEventListener('click', function(e) {
         const btn = e.target.closest('.toggle-btn');
         if (!btn) return;
-        e.preventDefault(); // Don't toggle the <details>
+        e.preventDefault();
         const fileForms = getFormsForFile(file.path);
         fileForms.forEach(function(f) { removeForm(f.formKey); });
         if (activeFilePath === file.path) {
@@ -3422,7 +3132,6 @@
       });
       header.appendChild(toggle);
 
-      // Change navigation widget (file mode, both document and diff view)
       if (session.mode !== 'git') {
         const changeNav = document.createElement('div');
         changeNav.className = 'change-nav';
@@ -3444,8 +3153,6 @@
       }
     }
 
-    // <label> / Source toggle for a file a pluggable renderer claims. Source
-    // is the file's usual view: the diff in git mode, the file in files mode.
     const fileRenderer = fileRendererFor(file);
     if (fileRenderer || (session.mode === 'git' && file.fileType === 'code' && !file.orphaned && file.status !== 'deleted')) {
       const sourceMode = session.mode === 'git' ? 'diff' : 'document';
@@ -3477,7 +3184,6 @@
       header.appendChild(toggle);
     }
 
-    // File comment button — not for orphaned files (no point adding comments to removed files)
     if (!file.orphaned) {
       const fileCommentBtn = document.createElement('button');
       fileCommentBtn.type = 'button';
@@ -3486,19 +3192,18 @@
       fileCommentBtn.setAttribute('aria-label', 'Add file-level comment');
       fileCommentBtn.innerHTML = ICON_COMMENT;
       fileCommentBtn.addEventListener('click', function(e) {
-        e.stopPropagation(); // Don't toggle the <details>
+        e.stopPropagation();
         e.preventDefault();
         openFileCommentForm(file.path);
       });
       header.appendChild(fileCommentBtn);
     }
 
-    // Viewed checkbox
     const viewedLabel = document.createElement('label');
     viewedLabel.className = 'file-header-viewed';
     viewedLabel.innerHTML = '<input type="checkbox"' + (file.viewed ? ' checked' : '') + '><span>Viewed</span>';
     viewedLabel.addEventListener('click', function(e) {
-      e.stopPropagation(); // Don't toggle the <details>
+      e.stopPropagation();
     });
     viewedLabel.querySelector('input').addEventListener('change', function() {
       toggleViewed(file.path);
@@ -3506,8 +3211,6 @@
     header.appendChild(viewedLabel);
   }
 
-  // Body of a markdown file in Document view: the inter-round rendered diff
-  // when that toggle is on (files mode), otherwise the rendered document.
   function populateDocumentBody(body, file) {
     const roundDiff = diffActive && file.previousLineBlocks && file.previousLineBlocks.length > 0;
     const renderedDiff = file.viewMode === 'rendered-diff' && file.previousLineBlocks && file.previousLineBlocks.length > 0;
@@ -3525,10 +3228,8 @@
     }
   }
 
-  // The line blocks each document on the page was rendered from.
   const renderedDocuments = new WeakMap();
 
-  // The index of the block or table el, or -1 for anything between them.
   function documentBlockIndex(el) {
     const block = el.classList.contains('native-table-wrapper') ? el.querySelector('.line-block') : el;
     return block.classList.contains('line-block') ? Number(block.dataset.blockIndex) : -1;
@@ -3566,9 +3267,6 @@
     }
   }
 
-  // ===== Rendered Diff View (Markdown, file mode) =====
-
-  // Build sets of added/removed line numbers from diff hunks
   function buildDiffLineSetFromHunks(hunks) {
     const added = new Set();
     const removed = new Set();
@@ -3582,7 +3280,6 @@
     return { added: added, removed: removed };
   }
 
-  // Classify a block as diff-added, diff-removed, or unchanged
   function classifyBlock(block, changedLines) {
     for (let ln = block.startLine; ln <= block.endLine; ln++) {
       if (changedLines.has(ln)) return true;
@@ -3607,7 +3304,6 @@
     }
   }
 
-  // Annotate blocks with isDiff flag based on changed line numbers
   function annotateBlocks(blocks, changedLines) {
     return blocks.map(function(b) {
       return Object.assign({}, b, { isDiff: classifyBlock(b, changedLines) });
@@ -3622,8 +3318,6 @@
     const prevBlocks = annotateBlocks(file.previousLineBlocks, lineSets.removed);
     const currBlocks = annotateBlocks(file.lineBlocks, lineSets.added);
 
-    // Compute word-level diffs for paired changed blocks.
-    // Only apply when blocks are sufficiently similar (>30% token overlap) to avoid noise.
     const prevDiffBlocks = prevBlocks.filter(function(b) { return b.isDiff; });
     const currDiffBlocks = currBlocks.filter(function(b) { return b.isDiff; });
     const pairCount = Math.min(prevDiffBlocks.length, currDiffBlocks.length);
@@ -3631,7 +3325,6 @@
       applyWordDiffPair(prevDiffBlocks[p], currDiffBlocks[p]);
     }
 
-    // Labels row (mode-aware: rounds in files mode, Before/After in git mode)
     const leftLabel = document.createElement('div');
     leftLabel.className = 'diff-view-side-label section-label';
     leftLabel.textContent = session.mode === 'git' ? 'Before' : 'Previous round';
@@ -3641,7 +3334,6 @@
     rightLabel.textContent = session.mode === 'git' ? 'After' : 'Current round';
     container.appendChild(rightLabel);
 
-    // Two-pointer merge for horizontal alignment
     const { commentsMap, oldCommentsMap, rangeSet: commentRangeSet } = buildCommentIndices(file.comments);
     const fileForms = getFormsForFile(file.path);
     const placedOld = new Set();
@@ -3659,29 +3351,23 @@
       rightCell.className = 'diff-view-cell';
 
       if (oldIdx >= prevBlocks.length) {
-        // Old exhausted — remaining new blocks are additions
         rightCell.appendChild(renderUnifiedBlock(currBlocks[newIdx], 'diff-added', file, true, newIdx, commentsMap, commentRangeSet, fileForms));
         newIdx++;
       } else if (newIdx >= currBlocks.length) {
-        // New exhausted — remaining old blocks are deletions
         leftCell.appendChild(oldBlock(oldIdx, 'diff-removed'));
         oldIdx++;
       } else if (prevBlocks[oldIdx].isDiff && currBlocks[newIdx].isDiff) {
-        // Both changed — paired change
         leftCell.appendChild(oldBlock(oldIdx, 'diff-removed'));
         rightCell.appendChild(renderUnifiedBlock(currBlocks[newIdx], 'diff-added', file, true, newIdx, commentsMap, commentRangeSet, fileForms));
         oldIdx++;
         newIdx++;
       } else if (prevBlocks[oldIdx].isDiff) {
-        // Old removed only — spacer on right
         leftCell.appendChild(oldBlock(oldIdx, 'diff-removed'));
         oldIdx++;
       } else if (currBlocks[newIdx].isDiff) {
-        // New added only — spacer on left
         rightCell.appendChild(renderUnifiedBlock(currBlocks[newIdx], 'diff-added', file, true, newIdx, commentsMap, commentRangeSet, fileForms));
         newIdx++;
       } else {
-        // Both unchanged — render both, advance both
         leftCell.appendChild(oldBlock(oldIdx, null));
         rightCell.appendChild(renderUnifiedBlock(currBlocks[newIdx], null, file, true, newIdx, commentsMap, commentRangeSet, fileForms));
         oldIdx++;
@@ -3710,10 +3396,6 @@
     return classes;
   }
 
-  // Render a single block for the unified diff view.
-  // When commentable=true, includes gutter, keyboard nav, comments. Otherwise read-only.
-  // fileForms is threaded down from the top-level render (one filtered array
-  // per file render instead of one per block); callers must pass it.
   function renderUnifiedBlock(block, diffClass, file, commentable, blockIndex, commentsMap, commentRangeSet, fileForms) {
     const frag = document.createDocumentFragment();
 
@@ -3748,17 +3430,13 @@
       lineAdd.className = 'line-add';
       lineAdd.textContent = '+';
       commentGutter.appendChild(lineAdd);
-      // Mousedown is delegated once per container (attachDocGutterMouseHandler),
-      // not per gutter.
       lineBlockEl.appendChild(commentGutter);
     } else {
-      // Non-commentable block: still add gutter but mark as read-only
       const roGutter = document.createElement('div');
       roGutter.className = 'line-comment-gutter diff-no-comment';
       lineBlockEl.appendChild(roGutter);
     }
 
-    // Line number gutter
     const gutter = document.createElement('div');
     gutter.className = 'line-gutter';
     const lineNum = document.createElement('span');
@@ -3775,7 +3453,6 @@
 
     frag.appendChild(lineBlockEl);
 
-    // Comments after block (only on commentable/new side)
     if (commentable && blockComments) {
       for (let ci = 0; ci < blockComments.length; ci++) {
         if (blockComments[ci].resolved) {
@@ -3812,40 +3489,33 @@
       return frag;
     }
 
-    // Two-pointer merge: walk both block lists simultaneously
     let oldIdx = 0;
     let newIdx = 0;
 
     while (oldIdx < oldBlocks.length || newIdx < newBlocks.length) {
       if (oldIdx >= oldBlocks.length) {
-        // Old exhausted — remaining new blocks are additions
         container.appendChild(renderUnifiedBlock(newBlocks[newIdx], 'diff-added', file, true, newIdx, commentsMap, commentRangeSet, fileForms));
         newIdx++;
       } else if (newIdx >= newBlocks.length) {
-        // New exhausted — remaining old blocks are deletions
         container.appendChild(oldBlock(oldIdx));
         oldIdx++;
       } else if (classifyBlock(oldBlocks[oldIdx], lineSets.removed)) {
-        // Collect consecutive removed blocks
         const removedRun = [];
         while (oldIdx < oldBlocks.length && classifyBlock(oldBlocks[oldIdx], lineSets.removed)) {
           removedRun.push(oldIdx);
           oldIdx++;
         }
-        // Collect consecutive added blocks
         const addedRun = [];
         while (newIdx < newBlocks.length && classifyBlock(newBlocks[newIdx], lineSets.added)) {
           addedRun.push(newIdx);
           newIdx++;
         }
-        // Pair removed/added blocks by similarity for word diff
         const rmTexts = removedRun.map(function(idx) { return htmlToText(oldBlocks[idx].html); });
         const adTexts = addedRun.map(function(idx) { return htmlToText(newBlocks[idx].html); });
         const mdPairs = bestWordDiffPairing(rmTexts, adTexts);
         for (let rp = 0; rp < mdPairs.length; rp++) {
           applyWordDiffPair(oldBlocks[removedRun[mdPairs[rp][0]]], newBlocks[addedRun[mdPairs[rp][1]]]);
         }
-        // Emit all removed then all added
         for (let ri = 0; ri < removedRun.length; ri++) {
           container.appendChild(oldBlock(removedRun[ri]));
         }
@@ -3853,12 +3523,9 @@
           container.appendChild(renderUnifiedBlock(newBlocks[addedRun[ai]], 'diff-added', file, true, addedRun[ai], commentsMap, commentRangeSet, fileForms));
         }
       } else if (classifyBlock(newBlocks[newIdx], lineSets.added)) {
-        // New block is added (no preceding removal) — emit with green highlight + comments
         container.appendChild(renderUnifiedBlock(newBlocks[newIdx], 'diff-added', file, true, newIdx, commentsMap, commentRangeSet, fileForms));
         newIdx++;
       } else {
-        // Both unchanged — emit new block once (with comments), advance both.
-        // Old-side comments on the unchanged old block follow it.
         container.appendChild(renderUnifiedBlock(newBlocks[newIdx], null, file, true, newIdx, commentsMap, commentRangeSet, fileForms));
         container.appendChild(oldSideBlockComments(oldBlocks[oldIdx], oldCommentsMap, file, placedOld));
         newIdx++;
@@ -3873,9 +3540,6 @@
     return container;
   }
 
-  // ===== Change Detection (for inter-round diffs in document view) =====
-  // Returns { added: Set<NewNum>, modified: Set<NewNum>, deletionPoints: [{afterLine, count}] }
-  // added = pure additions (green), modified = changed lines (amber), deletionPoints = where lines were removed (red)
   function getChangeInfo(file) {
     if (!file.diffHunks || file.diffHunks.length === 0) return null;
     const added = new Set();
@@ -3891,7 +3555,6 @@
           lastContextNewNum = lines[i].NewNum;
           i++;
         } else {
-          // Collect consecutive change group (dels then adds, or interleaved)
           const dels = [], adds = [];
           while (i < lines.length && lines[i].Type !== 'context') {
             if (lines[i].Type === 'del') dels.push(lines[i]);
@@ -3899,20 +3562,16 @@
             i++;
           }
           if (dels.length > 0 && adds.length > 0) {
-            // Modification: mark add lines as modified (amber)
             for (let a = 0; a < adds.length; a++) {
               if (adds[a].NewNum) modified.add(adds[a].NewNum);
             }
           } else if (adds.length > 0) {
-            // Pure addition (green)
             for (let a = 0; a < adds.length; a++) {
               if (adds[a].NewNum) added.add(adds[a].NewNum);
             }
           } else if (dels.length > 0) {
-            // Pure deletion — record where marker should appear
             deletionPoints.push({ afterLine: lastContextNewNum, count: dels.length });
           }
-          // Update last context position if we saw adds
           if (adds.length > 0) {
             lastContextNewNum = adds[adds.length - 1].NewNum;
           }
@@ -3923,7 +3582,6 @@
     return { added: added, modified: modified, deletionPoints: deletionPoints };
   }
 
-  // ===== Collapsed <details> in documents =====
   function revealInDetails(el) {
     const row = el.closest('.line-block[hidden]');
     if (!row) return;
@@ -3943,7 +3601,6 @@
     return !!closed && !!block.detailsIn && block.detailsIn.some(function(id) { return closed.has(id); });
   }
 
-  // Rows, comment cards and deletion markers follow the block above them.
   function applyDetailsState(root, file) {
     let hidden = false;
     function apply(el) {
@@ -3961,8 +3618,6 @@
     Array.from(root.children).forEach(apply);
   }
 
-  // A disclosure holding a comment or an open comment form starts open, so
-  // neither is hidden by an earlier collapse.
   function openDetailsWithComments(file, commentsMap, fileForms) {
     if (!file.closedDetails) return;
     file.lineBlocks.forEach(function(block, index) {
@@ -3988,7 +3643,6 @@
     });
   }
 
-  // ===== Document View (Markdown) =====
   function renderDocumentView(file) {
     const container = document.createElement('div');
     container.className = 'document-wrapper' + (file.fileType === 'code' ? ' code-document' : '');
@@ -3999,7 +3653,6 @@
     if (oldSideComments) container.appendChild(oldSideComments);
 
     const changeInfo = file.viewMode === 'document' ? getChangeInfo(file) : null;
-    // Build a map of afterLine -> deletion marker for quick lookup
     const deletionMarkerMap = {};
     if (changeInfo) {
       for (let dp = 0; dp < changeInfo.deletionPoints.length; dp++) {
@@ -4029,8 +3682,7 @@
       section.appendChild(row);
     }
 
-    // Hoisted: one filtered array per render instead of one per block
-    // (activeForms is stable within a synchronous render pass).
+    // Hoisted: one filtered array per render instead of one per block.
     const docFileForms = getFormsForFile(file.path);
     openDetailsWithComments(file, commentsMap, docFileForms);
 
@@ -4071,14 +3723,12 @@
       lineBlockEl.dataset.filePath = file.path;
 
       const blockComments = getCommentsForBlock(block, commentsMap);
-      // Highlight all blocks in the comment's line range
       let blockInCommentRange = false;
       for (let ln = block.startLine; ln <= block.endLine; ln++) {
         if (commentRangeSet.has(ln + ':')) { blockInCommentRange = true; break; }
       }
       if (blockInCommentRange) lineBlockEl.classList.add('has-comment');
 
-      // Mark blocks that overlap inter-round changes (color-coded)
       if (changeInfo) {
         let blockChangeType = null;
         for (let ln = block.startLine; ln <= block.endLine; ln++) {
@@ -4091,7 +3741,6 @@
 
       applyBlockSelectionState(lineBlockEl, file.path, block.startLine, block.endLine, bi);
 
-      // Line number gutter
       const gutter = document.createElement('div');
       gutter.className = 'line-gutter';
       const lineNum = document.createElement('span');
@@ -4099,14 +3748,12 @@
       lineNum.textContent = block.startLine;
       gutter.appendChild(lineNum);
 
-      // Comment gutter (separate column between line numbers and content)
       const commentGutter = document.createElement('div');
       commentGutter.className = 'line-comment-gutter';
       commentGutter.dataset.startLine = block.startLine;
       commentGutter.dataset.endLine = block.endLine;
       commentGutter.dataset.filePath = file.path;
 
-      // Match Pierre: one gutter utility at the bottom of the selected range.
       if (dragState && dragState.filePath === file.path && selectionStart !== null && selectionEnd !== null) {
         if (block.startLine <= selectionEnd && block.endLine >= selectionEnd) commentGutter.classList.add('drag-endpoint');
       }
@@ -4115,7 +3762,6 @@
       lineAdd.className = 'line-add';
       lineAdd.textContent = '+';
       commentGutter.appendChild(lineAdd);
-      // Mousedown is delegated once per container (attachDocGutterMouseHandler).
 
       gutter.appendChild(commentGutter);
       if (isTableBlock) {
@@ -4152,7 +3798,6 @@
         lineBlockEl.appendChild(content);
       }
 
-      // Insert deletion marker before this block if deletions occurred before it
       if (changeInfo && bi === 0 && deletionMarkerMap[0]) {
         const marker0 = document.createElement('div');
         marker0.className = 'deletion-marker';
@@ -4165,7 +3810,6 @@
       if (isTableBlock) tableSection.appendChild(lineBlockEl);
       else container.appendChild(lineBlockEl);
 
-      // Insert deletion marker after this block if deletions occurred after it
       if (changeInfo && deletionMarkerMap[block.endLine]) {
         const marker = document.createElement('div');
         marker.className = 'deletion-marker';
@@ -4175,7 +3819,6 @@
         else container.appendChild(marker);
       }
 
-      // Comments after block
       for (const comment of blockComments) {
         if (comment.resolved) {
           const commentEl = createResolvedElement(comment, file.path);
@@ -4188,7 +3831,6 @@
         }
       }
 
-      // Comment form
       for (let fi = 0; fi < docFileForms.length; fi++) {
         if (!docFileForms[fi].editingId && docFileForms[fi].afterBlockIndex === bi) {
           const formEl = createCommentForm(docFileForms[fi]);
@@ -4203,8 +3845,6 @@
     return container;
   }
 
-
-  // Word-level diff — extracted to hunkyard-diff-renderer.js (window.hunkyard.diffRenderer)
   const bestWordDiffPairing = window.hunkyard.diffRenderer.bestWordDiffPairing;
   const wordDiff = window.hunkyard.diffRenderer.wordDiff;
   const applyWordDiffToHtml = window.hunkyard.diffRenderer.applyWordDiffToHtml;
@@ -4213,11 +3853,6 @@
   const resolveTextSelectionLineRange = window.hunkyard.diffRenderer.resolveTextSelectionLineRange;
   const selectedTextWithinElements = window.hunkyard.diffRenderer.selectedTextWithinElements;
 
-
-  // ===== Diff Gutter Drag (multi-line comment selection) =====
-
-  // Pre-expand spacer gaps that contain comments so comments render inline
-  // instead of falling through to the "outdated" section. Modifies file.diffHunks in place.
   function expandHunksForComments(file) {
     const hunks = file.diffHunks;
     if (!hunks || hunks.length < 2 || !file.content) return;
@@ -4234,20 +3869,16 @@
       const gap = nextHunk.NewStart - prevNewEnd;
       if (gap <= 0) continue;
 
-      // Check if any comment targets a line in this gap
       const hasComment = lineComments.some(function(c) {
         if (c.side === 'old') {
-          // Old-side comment: check old line number range
           const gapOldStart = prevOldEnd;
           const gapOldEnd = nextHunk.OldStart - 1;
           return c.end_line >= gapOldStart && c.end_line <= gapOldEnd;
         }
-        // New-side comment: check new line number range
         return c.end_line >= prevNewEnd && c.end_line < nextHunk.NewStart;
       });
       if (!hasComment) continue;
 
-      // Merge: same logic as the spacer click handler
       const contextLines = buildContextLines(file, prevNewEnd, prevOldEnd, gap);
       const merged = {
         OldStart: prevHunk.OldStart,
@@ -4261,7 +3892,6 @@
     }
   }
 
-  // Helper: build context lines from file content for a range of line numbers
   function buildContextLines(file, newStart, oldStart, count) {
     const contentLines = file.content ? file.content.split('\n') : [];
     const lines = [];
@@ -4274,8 +3904,6 @@
     return lines;
   }
 
-  // Build a hunk header string from numeric fields, preserving any suffix
-  // (e.g. function name) from the original header.
   function buildHunkHeader(oldStart, oldCount, newStart, newCount, origHeader) {
     let suffix = '';
     if (origHeader) {
@@ -4285,10 +3913,6 @@
     return '@@ -' + oldStart + ',' + oldCount + ' +' + newStart + ',' + newCount + ' @@' + suffix;
   }
 
-  // ===== Unified diff (interleaved lines, single pane) =====
-  // Pre-process diffHunks: merge adjacent hunks where the gap between them
-  // is ≤ 8 unchanged lines. This removes visual noise from tiny spacers.
-  // Mutates file.diffHunks in place so it only runs once per file.
   function autoExpandSmallGaps(file) {
     if (!file.content || !file.diffHunks || file.diffHunks.length < 2) return;
     if (file._autoExpandDone) return;
@@ -4302,7 +3926,6 @@
       const prevOldEnd = hunks[i].OldStart + hunks[i].OldCount;
       const gap = hunks[i + 1].NewStart - prevNewEnd;
       if (gap > 0 && gap <= 8) {
-        // Build context lines to bridge the gap
         const contextLines = [];
         for (let j = 0; j < gap; j++) {
           const newLineNum = prevNewEnd + j;
@@ -4310,7 +3933,6 @@
           const text = newLineNum <= contentLines.length ? contentLines[newLineNum - 1] : '';
           contextLines.push({ Type: 'context', Content: text, OldNum: oldLineNum, NewNum: newLineNum });
         }
-        // Merge: prev hunk + context lines + next hunk → single hunk
         const merged = {
           OldStart: hunks[i].OldStart,
           NewStart: hunks[i].NewStart,
@@ -4319,7 +3941,6 @@
         merged.OldCount = (hunks[i + 1].OldStart + hunks[i + 1].OldCount) - merged.OldStart;
         merged.NewCount = (hunks[i + 1].NewStart + hunks[i + 1].NewCount) - merged.NewStart;
         merged.Header = buildHunkHeader(merged.OldStart, merged.OldCount, merged.NewStart, merged.NewCount, hunks[i].Header);
-        // Replace both with merged — don't increment i to check merged against next
         hunks.splice(i, 2, merged);
       } else {
         i++;
@@ -4327,27 +3948,18 @@
     }
   }
 
-  // ===== Comment Helpers =====
-
-  // Single-pass builder that produces the comment index structures:
-  //   commentsMap: { end_line → [comment] }          (document view, new side)
-  //   oldCommentsMap: { end_line → [comment] }       (old-side comments)
-  //   commentedRangeSet: Set<"line:side">              (highlight ranges)
-  // Old-side comments (left on deleted lines in the diff) use old line
-  // numbers, so they must not share a map with the current document's lines.
+  // Old-side comments (left on deleted lines in the diff) use old line numbers,
+  // so they must not share a map with the current document's lines.
   function buildCommentIndices(comments) {
     const commentsMap = {};
     const oldCommentsMap = {};
     const rangeSet = new Set();
     const hideResolved = isHideResolved();
     for (const c of comments) {
-      // commentsMap / oldCommentsMap — keyed by end_line only
       const lineKey = c.end_line;
       const byLine = c.side === 'old' && c.scope !== 'file' ? oldCommentsMap : commentsMap;
       if (!byLine[lineKey]) byLine[lineKey] = [];
       byLine[lineKey].push(c);
-      // commentedRangeSet — non-file-scope comments; skip resolved when the
-      // hide-resolved toggle is on so the line highlight tracks card visibility.
       if (c.scope !== 'file' && !(hideResolved && c.resolved)) {
         const side = c.side || '';
         for (let ln = c.start_line; ln <= c.end_line; ln++) rangeSet.add(ln + ':' + side);
@@ -4368,8 +3980,6 @@
     return comment.resolved ? createResolvedElement(comment, filePath) : createCommentElement(comment, filePath);
   }
 
-  // Old-side comment cards for one Before block of a rendered diff. Each
-  // placed comment is recorded in `placed` so the rest can be listed.
   function oldSideBlockComments(block, oldCommentsMap, file, placed) {
     const frag = document.createDocumentFragment();
     const comments = getCommentsForBlock(block, oldCommentsMap);
@@ -4380,10 +3990,8 @@
     return frag;
   }
 
-  // Old-side comments use old line numbers, so the current document has no
-  // line to show them on. List the ones no rendered block shows (all of
-  // them in Document view) above the document, so they stay visible and
-  // the comments panel can still jump to them.
+  // Old-side comments use old line numbers, so the current document has no line
+  // to show them on.
   function renderOldSideComments(file, oldCommentsMap, placed) {
     const comments = [];
     Object.keys(oldCommentsMap).forEach(function(line) {
@@ -4409,20 +4017,16 @@
     return section;
   }
 
-  // ===== Gutter Drag Selection =====
   let dragState = null;
 
-  // Desktop mouse path for document/markdown gutters, delegated: a single
-  // mousedown on the file container instead of one listener per
-  // .line-comment-gutter. A 10k-line markdown file renders ~10k gutters and
-  // the per-gutter approach stalled the main thread on mount — the same bug
-  // class as #657 (fixed for diff buttons via attachDiffMouseHandler).
-  // One delegated handler is O(1) regardless of file size.
+  // Delegated: a single mousedown on the file container instead of one listener
+  // per .line-comment-gutter. A 10k-line markdown file renders ~10k gutters and
+  // the per-gutter approach stalled the main thread on mount.
   function attachDocGutterMouseHandler(container) {
     container.addEventListener('mousedown', function(e) {
       const gutter = e.target.closest('.line-comment-gutter');
       if (!gutter || !container.contains(gutter)) return;
-      // Read-only gutters never had a listener; they carry no line dataset.
+      // Read-only gutters carry no line dataset.
       if (gutter.classList.contains('diff-no-comment')) return;
       e.preventDefault();
       beginDocGutterDrag(gutter, e.shiftKey);
@@ -4436,7 +4040,6 @@
     const blockEl = gutter.closest('.line-block') || gutter.parentElement;
     const blockIndex = parseInt(blockEl.dataset.blockIndex);
 
-    // Shift+click: extend selection
     if (shiftKey && selectionStart !== null && activeFilePath === filePath) {
       const rangeStart = Math.min(selectionStart, startLine);
       const rangeEnd = Math.max(selectionEnd, endLine);
@@ -4469,13 +4072,10 @@
     document.addEventListener('mouseup', handleDragEnd);
   }
 
-  // Update drag selection CSS classes on existing DOM without full re-render.
-  // Handles both markdown line blocks and diff gutter elements.
   function updateDragSelectionVisuals(filePath) {
     const section = document.getElementById('file-section-' + filePath);
     if (!section) return;
 
-    // Markdown line blocks: toggle .selected on line-block, update comment gutter drag classes
     const lineBlocks = section.querySelectorAll('.line-block[data-file-path="' + filePath + '"]');
     for (let i = 0; i < lineBlocks.length; i++) {
       const lb = lineBlocks[i];
@@ -4483,7 +4083,6 @@
       const endLine = parseInt(lb.dataset.endLine);
       applyBlockSelectionState(lb, filePath, startLine, endLine);
 
-      // Update the comment gutter within this line block
       const gutter = lb.querySelector('.line-comment-gutter');
       if (gutter && dragState && dragState.filePath === filePath && selectionStart !== null) {
         gutter.classList.toggle('drag-endpoint', startLine <= selectionEnd && endLine >= selectionEnd);
@@ -4541,14 +4140,11 @@
     });
   }
 
-  // ===== Text Selection → Line Range Mapping =====
-
   function getLineRangeFromSelection(selection) {
     if (!selection || selection.isCollapsed || !selection.toString().trim()) return null;
     if (selection.rangeCount === 0) return null;
     const range = selection.getRangeAt(0);
 
-    // Walk every commentable element and keep those the range intersects.
     // Direction-agnostic: avoids relying on anchorNode/focusNode, which can
     // snap to non-commentable parent containers when a selection crosses a
     // blank-line boundary (especially in backward drags).
@@ -4589,7 +4185,7 @@
     const toClose = [];
     activeForms.forEach(function(f) {
       if (f.formKey === exceptKey) return;
-      if (f.editingId) return; // never auto-close edit-in-progress forms
+      if (f.editingId) return;
       const ta = formTextarea(f.formKey);
       const text = ta ? ta.value : (f.draftBody || '');
       if (!text.trim()) toClose.push(f);
@@ -4666,12 +4262,6 @@
     });
   }
 
-  // ===== Comment Templates =====
-  // Template CRUD and bar DOM delegated to window.hunkyard.commentTemplates (hunkyard-comment-templates.js).
-
-
-  // ===== File Picker Autocomplete =====
-
   function attachFilePicker(textarea) {
     let dropdown = null;
     let activeIndex = -1;
@@ -4688,12 +4278,10 @@
       const val = textarea.value;
       const cursor = textarea.selectionStart;
 
-      // Find the '@' trigger: scan backwards from cursor
       let atPos = -1;
       for (let i = cursor - 1; i >= 0; i--) {
         const ch = val[i];
         if (ch === '@') {
-          // '@' must be at start of line or preceded by whitespace
           if (i === 0 || /\s/.test(val[i - 1])) {
             atPos = i;
           }
@@ -4763,7 +4351,6 @@
         document.body.appendChild(dropdown);
       }
 
-      // Position below the @ cursor line
       const textareaRect = textarea.getBoundingClientRect();
       const textBeforeCursor = textarea.value.substring(0, textarea.selectionStart);
       const lineNumber = textBeforeCursor.split('\n').length;
@@ -4846,21 +4433,6 @@
     }
   }
 
-  // ===== Image Paste =====
-  // Attach a paste handler to a comment textarea so screenshots and other
-  // images on the clipboard upload via POST /api/attachments and get
-  // inserted as markdown image references at the cursor.
-  //
-  // The inserted markdown carries the *relative* path returned by the
-  // server (`attachments/<uuid>.<ext>`) — that's the canonical form stored
-  // in review.json. The local UI's render-time hook (commentMd image rule
-  // above) rewrites it to /api/attachments/... at display time.
-  //
-  // While an upload is in flight a `![uploading…](hunkyard-pending-N)`
-  // placeholder sits at the cursor; on success it's swapped for the real
-  // markdown reference, on failure for an italic _[image upload failed]_
-  // note. The placeholder tag is suffixed with a per-textarea counter so
-  // simultaneous pastes don't collide.
   let pendingImagePasteSeq = 0;
   function attachImagePaste(textarea) {
     textarea.addEventListener('paste', function(event) {
@@ -4886,16 +4458,11 @@
     });
   }
 
-  // attachImageDragDrop wires drag-and-drop image uploads onto a textarea.
-  // Mirrors attachImagePaste's contract: filter for image/* files, route to
-  // uploadAndInsertImage, leave non-image drags to the browser's native
-  // text-drop behavior. dragover MUST preventDefault when we want to accept
-  // the drop — without it, the drop event never fires.
+  // dragover MUST preventDefault when we want to accept the drop — without it,
+  // the drop event never fires.
   function attachImageDragDrop(textarea) {
     function hasFiles(event) {
       const dt = event.dataTransfer;
-      // dataTransfer.types is a DOMStringList; "Files" indicates an OS file
-      // drag. Text-only drags (selection drags, link drags) won't include it.
       return !!(dt && dt.types && Array.prototype.indexOf.call(dt.types, 'Files') !== -1);
     }
 
@@ -4913,9 +4480,6 @@
     });
 
     textarea.addEventListener('dragleave', function(event) {
-      // Only clear when the drag truly leaves the textarea (not when crossing
-      // an internal selection boundary — textareas have no children, so we
-      // can rely on a simple class toggle without ref-counting).
       if (event.target === textarea) {
         textarea.classList.remove('drag-active');
       }
@@ -4938,8 +4502,8 @@
         textarea.classList.remove('drag-active');
         return;
       }
-      // We're handling at least one image — claim the drop so the browser
-      // doesn't try to navigate to the dropped file URL.
+      // Claim the drop so the browser doesn't try to navigate to the dropped
+      // file URL.
       event.preventDefault();
       textarea.classList.remove('drag-active');
       textarea.focus();
@@ -4947,9 +4511,6 @@
     });
   }
 
-  // Wires both paste and drag-drop image uploads onto a textarea. Single
-  // entry point so every comment textarea (top-level, edit, reply, reply edit)
-  // gets the same upload behavior.
   function attachImageUploads(textarea) {
     attachImagePaste(textarea);
     attachImageDragDrop(textarea);
@@ -4961,8 +4522,8 @@
     insertAtCursor(textarea, placeholder);
 
     const formData = new FormData();
-    // Pass the original filename explicitly so it survives any clipboard
-    // that strips it from the File object. Server sanitizes server-side.
+    // Pass the original filename explicitly so it survives any clipboard that
+    // strips it from the File object.
     formData.append('file', file, file.name || '');
 
     fetch('/api/attachments', { method: 'POST', body: formData })
@@ -4994,14 +4555,12 @@
     const cursor = start + text.length;
     textarea.selectionStart = textarea.selectionEnd = cursor;
     textarea.focus();
-    // Trigger input listeners (draft autosave, etc.)
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
   function replaceInTextarea(textarea, needle, replacement) {
     const idx = textarea.value.indexOf(needle);
     if (idx === -1) return;
-    // Preserve cursor when the placeholder is not where the user is typing.
     const selStart = textarea.selectionStart;
     const selEnd = textarea.selectionEnd;
     textarea.value = textarea.value.substring(0, idx) + replacement + textarea.value.substring(idx + needle.length);
@@ -5010,13 +4569,11 @@
       textarea.selectionStart = selStart + delta;
       textarea.selectionEnd = selEnd + delta;
     } else if (selStart >= idx) {
-      // Cursor was inside the placeholder — drop it just after the replacement.
       textarea.selectionStart = textarea.selectionEnd = idx + replacement.length;
     }
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
-  // ===== Comment Form =====
   function createCommentFormUI(opts) {
     const formObj = opts.formObj;
 
@@ -5204,9 +4761,6 @@
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
-  // submitComment saves a comment form once: a second Ctrl+Enter or click
-  // while the save runs does nothing, and a body that still holds an image
-  // upload placeholder waits for the upload.
   async function submitComment(body, formObj) {
     if (!body.trim() || !formObj || formObj.submitting) return null;
     if (window.hunkyard.shared.hasPendingUpload(body)) {
@@ -5221,8 +4775,8 @@
     }
   }
 
-  // saveCommentForm posts the form; the draft is cleared only once the
-  // server has the comment, so a failed save keeps the reviewer's text.
+  // The draft is cleared only once the server has the comment, so a failed save
+  // keeps the reviewer's text.
   async function saveCommentForm(body, formObj) {
     rememberKeyboardFocusFromForm(formObj);
     let created;
@@ -5299,9 +4853,8 @@
     return created || null;
   }
 
-  // Returns true if it's safe to discard the form (form is empty or user
-  // confirmed). Reads the textarea live so unsaved typing is respected even
-  // before the autosave debounce fires.
+  // Reads the textarea live so unsaved typing is respected even before the
+  // autosave debounce fires.
   function confirmDiscardCommentForm(formObj) {
     if (!formObj) return true;
     const ta = formTextarea(formObj.formKey);
@@ -5332,7 +4885,6 @@
     renderFileByPath(formObj.filePath);
   }
 
-  // ===== Draft Autosave (delegates to window.hunkyard.draft) =====
   const draftMod = window.hunkyard.draft;
 
   function labelOf(formObj) {
@@ -5377,11 +4929,8 @@
     draftMod.flushAll();
   });
 
-  // restoreDrafts opens a form for every stored draft, on the lines it was
-  // written about, and returns the forms by the key they were stored under.
-  // The stored copy stays until the comment is sent or cancelled; a draft
-  // whose file is not in the review waits for it. Drafts that end up on the
-  // same lines share one form.
+  // The stored copy stays until the comment is sent or cancelled; a draft whose
+  // file is not in the review waits for it.
   function restoreDrafts() {
     const restored = new Map();
     const inFileOrder = draftMod.storedDrafts().sort(function(a, b) { return (a.data.startLine || 0) - (b.data.startLine || 0); });
@@ -5413,8 +4962,7 @@
     return restored;
   }
 
-  // bringUpToDate ties a draft to the version of its file on screen; the
-  // server refuses a comment made on another one.
+  // The server refuses a comment made on another version of the file.
   function bringUpToDate(formObj, file) {
     const followsLines = formObj.startLine && formObj.side !== 'old' && !formObj.editingId;
     if (followsLines && formObj.contentID !== file.fileHash) {
@@ -5433,7 +4981,6 @@
     window.hunkyard.shared.showToast(message, { action: { label: 'Show', onClick: function() { pierreRevealForm(first); } } });
   }
 
-  // reopenForms moves the open forms onto newly loaded files.
   function reopenForms() {
     storeOpenForms();
     const open = activeForms;
@@ -5448,16 +4995,12 @@
     return restored;
   }
 
-  // Thin wrapper kept for existing call sites; delegates to the unified
-  // hunkyard.shared.showToast helper (defined in hunkyard-shared.js, also used by
-  // live-mode.js).
   function showMiniToast(message, kind) {
     if (window.hunkyard && window.hunkyard.shared && window.hunkyard.shared.showToast) {
       window.hunkyard.shared.showToast(message, { kind: kind });
     }
   }
 
-  // ===== Agent Button =====
   function isLiveThread(comment) {
     if (!agentEnabled) return false;
     return !!comment.live;
@@ -5474,7 +5017,6 @@
     }
   }
 
-  // ===== Comment Display =====
   function buildCommentEnv(comment, filePath) {
     const env = {};
     const file = getFileByPath(filePath);
@@ -5486,11 +5028,6 @@
     return env;
   }
 
-  // Shared helper for building comment card skeleton (header, body, replies).
-  // Code-review-internal callers pass a sparse opts object; this wrapper
-  // injects the module-scoped deps and the default override callbacks. The
-  // real implementation lives in web/hunkyard-comment-card.js so live-mode
-  // can mount the same renderer with its own deps.
   function buildCommentCard(comment, filePath, opts) {
     opts = opts || {};
     const merged = Object.assign({}, opts);
@@ -5567,8 +5104,6 @@
     return parts.wrapper;
   }
 
-  // A rule finding's Confirm / Dismiss button. The verdict is rule evidence
-  // in the preference store.
   function ruleVerdictButton(comment, filePath, verdict, label, title) {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -5596,7 +5131,6 @@
     return btn;
   }
 
-  // Build a reply list container for a comment's replies
   function renderReplyList(comment, filePath, extraClass) {
     const repliesContainer = document.createElement('div');
     repliesContainer.className = 'comment-replies' + (extraClass ? ' ' + extraClass : '');
@@ -5661,12 +5195,9 @@
     return repliesContainer;
   }
 
-  // ===== Quote Highlighting in Document/Diff Body =====
-
   function highlightQuotesInSection(sectionEl, file) {
     const quotedComments = file.comments.filter(function(c) { return c.quote && !c.resolved; });
 
-    // Also highlight quotes from open (unsaved) comment forms
     const formQuotes = getFormsForFile(file.path)
       .filter(function(f) { return f.quote && !f.editingId; })
       .map(function(f) {
@@ -5675,17 +5206,14 @@
     const allQuoted = quotedComments.concat(formQuotes);
     if (allQuoted.length === 0) return;
 
-    // Index content elements once per mount. The old code ran two
-    // full-section querySelectorAll scans per quoted line (O(Q × L) DOM
-    // queries), which dominated mount time on large files with quoted
-    // comments. One pass here, O(1) map lookups per quoted line below.
+    // Index content elements once per mount: full-section querySelectorAll
+    // scans per quoted line (O(Q × L) DOM queries) dominated mount time on
+    // large files with quoted comments.
     const pathEsc = CSS.escape(file.path);
-    const docLineMap = new Map(); // source line -> .line-content elements
+    const docLineMap = new Map();
     sectionEl.querySelectorAll('.line-block[data-file-path="' + pathEsc + '"]').forEach(function(el) {
       const s = parseInt(el.dataset.startLine);
       const e = parseInt(el.dataset.endLine);
-      // Native table rows have one content element per cell. Other
-      // blocks have one content div.
       const contents = [];
       el.querySelectorAll('.line-content').forEach(function(content) {
         contents.push(content);
@@ -5703,10 +5231,8 @@
       }
     });
     allQuoted.forEach(function(comment) {
-      // Find the content elements in this comment's line range
       const contentEls = [];
       for (let ln = comment.start_line; ln <= comment.end_line; ln++) {
-        // Document view: line-blocks with data-file-path
         const docEls = docLineMap.get(ln);
         if (docEls) {
           for (let di = 0; di < docEls.length; di++) {
@@ -5735,12 +5261,10 @@
 
       if (nodeRanges.length === 0) return;
 
-      // Build concatenated text and find the quote within it.
-      // Normalize the quote: collapse whitespace/newlines so cross-line selections match.
+      // Collapse whitespace/newlines so cross-line selections match.
       const normalizedQuote = comment.quote.replace(/\s+/g, ' ');
       const normalizedFull = fullText.replace(/\s+/g, ' ');
       let quoteIdx = -1;
-      // Use quote_offset when available to disambiguate duplicate substrings
       if (comment.quote_offset !== null && comment.quote_offset !== undefined) {
         const candidateIdx = comment.quote_offset;
         if (normalizedFull.slice(candidateIdx, candidateIdx + normalizedQuote.length) === normalizedQuote) {
@@ -5755,12 +5279,9 @@
       }
       if (quoteIdx === -1) return;
 
-      // Map the normalized index back to the original fullText position.
-      // Walk the original text, skipping collapsed whitespace to find the real start.
       let origIdx = 0, normIdx = 0;
       while (normIdx < quoteIdx && origIdx < fullText.length) {
         if (/\s/.test(fullText[origIdx])) {
-          // In normalized form, consecutive whitespace collapses to one space
           while (origIdx < fullText.length && /\s/.test(fullText[origIdx])) origIdx++;
           normIdx++;
         } else {
@@ -5769,7 +5290,6 @@
         }
       }
       quoteIdx = origIdx;
-      // Find the end position similarly
       let matchLen = 0, ni = 0;
       while (ni < normalizedQuote.length && (origIdx + matchLen) < fullText.length) {
         if (/\s/.test(fullText[origIdx + matchLen])) {
@@ -5781,7 +5301,6 @@
         }
       }
 
-      // Walk text nodes to find which ones overlap with the quote range
       const quoteEnd = quoteIdx + matchLen;
       for (let i = 0; i < nodeRanges.length; i++) {
         const nodeRange = nodeRanges[i];
@@ -5789,23 +5308,19 @@
         if (nodeRange.end <= quoteIdx) continue;
         if (nodeRange.start >= quoteEnd) break;
 
-        // This node overlaps with the quote range
         const startInNode = Math.max(0, quoteIdx - nodeRange.start);
         const endInNode = Math.min(node.textContent.length, quoteEnd - nodeRange.start);
 
-        // Skip wrapping whitespace-only matches (e.g. newlines between blocks)
         const matchText = node.textContent.slice(startInNode, endInNode);
         if (!matchText.trim()) continue;
 
         if (startInNode === 0 && endInNode === node.textContent.length) {
-          // Wrap entire text node
           const mark = document.createElement('mark');
           mark.className = 'quote-highlight';
           mark.dataset.commentId = comment.id;
           node.parentNode.replaceChild(mark, node);
           mark.appendChild(node);
         } else {
-          // Split and wrap partial text
           const before = node.textContent.slice(0, startInNode);
           const middle = node.textContent.slice(startInNode, endInNode);
           const after = node.textContent.slice(endInNode);
@@ -5845,7 +5360,6 @@
       autoFocus: true
     });
 
-    // Keep replies visible below the edit form, inside the form's card
     if (comment.replies && comment.replies.length > 0) {
       const formCard = formEl.querySelector('.comment-form');
       if (formCard) {
@@ -5867,7 +5381,6 @@
     openForm(form);
   }
 
-  // Focuses the delete button of a restored comment or reply.
   function focusRestored(restored) {
     requestAnimationFrame(function() {
       const button = document.querySelector(restored + ' .delete-btn');
@@ -5875,7 +5388,6 @@
     });
   }
 
-  // Sends focus to a comment near one that is gone.
   function focusRemainingComment(commentId) {
     const target = document.querySelector('#filesContainer .comment-card' + recordSelector(commentId) + ' .comment-collapse-btn')
       || document.querySelector('#filesContainer .comment-collapse-btn')
@@ -5907,8 +5419,6 @@
     });
   }
 
-  // Shared resolve/unresolve handler for both file-level and review-level comments.
-  // `type` is 'file' or 'review'; `action` is 'resolve' or 'unresolve'.
   async function toggleResolveStatus(commentId, type, action, filePath) {
     const resolved = action === 'resolve';
     const url = type === 'file'
@@ -5937,7 +5447,6 @@
     }
   }
 
-  // Re-fetch comments for a file from the API and re-render
   async function refreshFileComments(filePath) {
     const file = getFileByPath(filePath);
     if (!file) return;
@@ -5956,7 +5465,6 @@
     renderCommentsPanel();
   }
 
-  // ===== Review-Level (General) Comments =====
   let reviewCommentSubmitting = false;
   async function addReviewComment(body) {
     if (!body.trim() || reviewCommentSubmitting) return null;
@@ -5982,8 +5490,8 @@
     reviewCommentFormActive = false;
     reviewCommentEditingId = null;
     // Clear the just-submitted textarea so renderReviewConversation's draft
-    // snapshot (line ~5670) doesn't mistake it for in-progress typing and
-    // re-open the form pre-populated with the submitted text.
+    // snapshot doesn't mistake it for in-progress typing and re-open the form
+    // pre-populated with the submitted text.
     const submittedTa = document.querySelector('#reviewConversation .review-chat-composer textarea');
     if (submittedTa) submittedTa.value = '';
     updateCommentCount();
@@ -6549,14 +6057,12 @@
     updateTreeActive(REVIEW_CONVERSATION_PATH);
   }
 
-  // Build the URL for a reply mutation (edit or delete). filePath empty → review-level.
   function replyMutationUrl(commentId, replyId, filePath) {
     return filePath
       ? '/api/comment/' + commentId + '/replies/' + replyId + '?path=' + enc(filePath)
       : '/api/review-comment/' + commentId + '/replies/' + replyId;
   }
 
-  // Re-fetches and redraws one file's comments, or the review-level threads.
   async function refreshCommentsIn(filePath) {
     if (filePath) {
       await refreshFileComments(filePath);
@@ -6572,7 +6078,6 @@
     textarea.parentElement.querySelector('.reply-edit-actions').scrollIntoView({ block: 'nearest' });
   }
 
-  // Swaps a message's body for a textarea, in a reply on a card or in a chat bubble.
   function mountMessageEditor(messageEl, opts) {
     const bodyEl = messageEl.querySelector('.reply-body, .comment-body');
     if (!bodyEl) return;
@@ -6623,7 +6128,6 @@
     const bodyEl = replyEl.querySelector('.reply-body');
     if (!bodyEl) return;
     const textarea = mountMessageEditor(replyEl, {
-      // Use raw markdown if available, fall back to textContent
       value: bodyEl.dataset.rawBody || bodyEl.textContent,
       onCancel: function() { refreshCommentsIn(filePath); },
       onSave: async function(newBody) {
@@ -6680,7 +6184,6 @@
     const form = document.createElement('div');
     form.className = 'reply-form';
 
-    // Check if this comment is pending agent response
     const isPending = pendingAgentRequests.has(commentId);
 
     const input = document.createElement('input');
@@ -6690,7 +6193,6 @@
     if (isPending) input.disabled = true;
     form.appendChild(input);
 
-    // Expanded state elements (hidden initially)
     const textarea = document.createElement('textarea');
     textarea.className = 'reply-textarea';
     textarea.placeholder = isPending ? 'Waiting for @' + agentName + '\u2026' : 'Write a reply\u2026';
@@ -6712,7 +6214,6 @@
 
     buttons.appendChild(cancelBtn);
     buttons.appendChild(submitBtn);
-    // Always mounted; CSS hides the whole form when the card is collapsed.
     form.appendChild(buttons);
 
     attachFilePicker(textarea);
@@ -6731,7 +6232,6 @@
       closeEmptyReviewForm();
       closeEmptyForms(null);
       if (!form.isConnected) {
-        // We were replaced by the re-render; hand off to the fresh form.
         focusRebuiltReplyForm(commentId);
         return;
       }
@@ -6759,7 +6259,6 @@
 
     input.addEventListener('focus', expand);
 
-    // Keep reply form state in sync for surviving re-renders
     textarea.addEventListener('input', function() {
       activeReplyForms.set(commentId, { text: textarea.value, expanded: true });
     });
@@ -6801,7 +6300,6 @@
         if (!res.ok) throw new Error('Server returned ' + res.status);
         userActedThisRound = true;
 
-        // Keep a live thread talking to the agent.
         let comment = null;
         if (filePath) {
           const file = getFileByPath(filePath);
@@ -6851,7 +6349,6 @@
       }
     });
 
-    // Restore saved reply form state after DOM re-render
     const saved = activeReplyForms.get(commentId);
     if (saved && (saved.text || saved.expanded)) {
       if (saved.expanded) {
@@ -6900,7 +6397,6 @@
     return parts.wrapper;
   }
 
-  // ===== Comment Count =====
   function updateCommentCount() {
     let unresolved = 0, resolved = 0;
     for (const f of files) {
@@ -6947,14 +6443,12 @@
     const isHidden = panel.classList.contains('comments-panel-hidden');
     setCommentsPanelCollapsed(!isHidden, true);
     if (isHidden) {
-      // Close PR panel when opening comments
       document.getElementById('prPanel').classList.add('pr-panel-hidden');
       renderCommentsPanel();
     }
   }
 
   function createPanelCommentCard(comment, filePath) {
-    // Build a real comment card for the panel, but without reply input/buttons
     const isGeneral = !filePath;
     const isResolved = comment.resolved;
 
@@ -6969,7 +6463,6 @@
       showReplyInput: false,
     });
 
-    // Resolve/unresolve button — works for both file and review comments
     const scope = isGeneral ? 'review' : 'file';
     const resolveAction = isResolved ? 'unresolve' : 'resolve';
     const resolveBtn = document.createElement('button');
@@ -6992,10 +6485,8 @@
         scrollToReviewComment(comment.id);
       });
     } else {
-      // File comments are clickable to scroll to inline location
       parts.wrapper.style.cursor = 'pointer';
       parts.wrapper.addEventListener('click', function(e) {
-        // Don't scroll if clicking action buttons
         if (e.target.closest('.comment-actions')) return;
         scrollToComment(comment.id, filePath);
       });
@@ -7004,8 +6495,8 @@
     return parts.wrapper;
   }
 
-  // Track active filter: 'all', 'open', 'resolved'. In-memory only —
-  // sticky filter would hide new open comments on a new review session.
+  // In-memory only — sticky filter would hide new open comments on a new review
+  // session.
   let commentsActiveFilter = 'all';
 
   function renderCommentsPanel() {
@@ -7016,7 +6507,6 @@
     const savedScroll = body.scrollTop;
     body.innerHTML = '';
 
-    // Compute counts
     const allFileComments = files.reduce(function(acc, f) { return acc.concat(f.comments); }, []);
     const allComments = reviewComments.concat(allFileComments);
     const totalCount = allComments.length;
@@ -7024,11 +6514,9 @@
     const resolvedCount = allComments.filter(function(c) { return c.resolved; }).length;
     const machineCount = allComments.filter(function(c) { return !!c.source; }).length;
 
-    // Update count badge
     const badge = document.getElementById('commentsPanelCountBadge');
     if (badge) badge.textContent = totalCount;
 
-    // Update pill counts and sync active-state to persisted filter
     const pillBtns = document.querySelectorAll('#commentsFilterPill .toggle-btn');
     pillBtns.forEach(function(btn) {
       const f = btn.dataset.filter;
@@ -7044,7 +6532,6 @@
       else if (f === 'machine') countEl.textContent = machineCount;
     });
 
-    // Filter function based on active pill
     const visibleFilter = function(c) {
       if (commentsActiveFilter === 'open') return !c.resolved;
       if (commentsActiveFilter === 'resolved') return c.resolved;
@@ -7054,10 +6541,6 @@
 
     let hasComments = false;
 
-    // Render review-level (general) comments first.
-    // Note: the compose/edit form is rendered in the inline Review Conversation
-    // section at the top of the document (see renderReviewConversation), not here.
-    // Cards in the panel are read-only mirrors that link back to the inline section.
     const visibleReviewComments = reviewComments.filter(visibleFilter);
     if (visibleReviewComments.length > 0) {
       hasComments = true;
@@ -7089,7 +6572,6 @@
       const group = document.createElement('div');
       group.className = 'comments-panel-file-group';
 
-      // File name header (only in multi-file mode)
       if (files.length > 1) {
         group.appendChild(createFileGroupHeader(file.path, visibleComments.length, group));
       }
@@ -7166,7 +6648,6 @@
     return groupName;
   }
 
-  // All comment cards across the inline document/diff views and the side panel.
   function getAllCommentCards() {
     const panelCards = document.querySelectorAll('#commentsPanelBody .comment-card');
     const inlineCards = document.querySelectorAll('.comment-block:not(.panel-comment-block) .comment-card');
@@ -7199,7 +6680,6 @@
     updateExpandAllLabel();
   }
 
-
   function flashCommentCard(commentCard) {
     if (pierreView) scrollPierreElementIntoView(commentCard);
     else commentCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -7211,7 +6691,6 @@
     }, { once: true });
   }
 
-  // On a narrow screen the panel covers the files, so it makes way for the comment.
   function closeCoveringCommentsPanel() {
     if (mobileDiffQuery && mobileDiffQuery.matches) setCommentsPanelCollapsed(true, true);
   }
@@ -7221,10 +6700,6 @@
     if (pierreView) pierreJumpToComment(commentId, filePath, flashCommentCard);
   }
 
-  // ===== PR Overview Panel =====
-  // Git-mode review overview: what is compared, the commits, the totals, and
-  // the order of the file list.
-  // Reads "base ← head", like the header's compare rail.
   function branchComparisonHTML(base, head) {
     function chip(name) {
       return '<span class="header-chip" title="' + escapeHtml(name) + '"><span>' + escapeHtml(name) + '</span></span>';
@@ -7290,7 +6765,6 @@
     const panel = document.getElementById('prPanel');
     const isHidden = panel.classList.contains('pr-panel-hidden');
     panel.classList.toggle('pr-panel-hidden');
-    // Close comments panel if opening PR panel
     if (isHidden) {
       setCommentsPanelCollapsed(true, true);
       renderPRPanel();
@@ -7310,7 +6784,6 @@
     const body = document.getElementById('prPanelBody');
     body.innerHTML = '';
 
-    // PR title row with close button
     const linkSection = document.createElement('div');
     linkSection.className = 'pr-panel-link-section';
 
@@ -7336,7 +6809,6 @@
 
     body.appendChild(linkSection);
 
-    // State badge + meta
     const metaSection = document.createElement('div');
     metaSection.className = 'pr-panel-meta';
 
@@ -7361,12 +6833,10 @@
 
     body.appendChild(metaSection);
 
-    // Branch info
     if (pr.pr_head_ref && pr.pr_base_ref) {
       body.insertAdjacentHTML('beforeend', branchComparisonHTML(pr.pr_base_ref, pr.pr_head_ref));
     }
 
-    // Stats
     const statsSection = document.createElement('div');
     statsSection.className = 'pr-panel-stats';
 
@@ -7389,7 +6859,6 @@
 
     body.appendChild(statsSection);
 
-    // Description (PR body)
     if (pr.pr_body && pr.pr_body.trim()) {
       const descSection = document.createElement('div');
       descSection.className = 'pr-panel-description';
@@ -7426,7 +6895,6 @@
     el.classList.toggle('all-viewed', viewed === files.length);
   }
 
-  // ===== UI State =====
   function updateHeaderRound() {
     const el = document.getElementById('headerNotify');
     if (session.review_round > 1) {
@@ -7480,12 +6948,6 @@
     }
   }
 
-  // ===== General Comment Button (in panel header) =====
-
-  // ===== Finish Review =====
-  // The DOM/clipboard/animation logic lives in hunkyard.shared.runFinishReview;
-  // this thin wrapper preserves the app.js-specific waitingNotApproved flag
-  // and uiState transition (live-mode wires its own state machine).
   function canSubmitReview() {
     const draft = activeForms.find(function (form) { const textarea = formTextarea(form.formKey); return (textarea ? textarea.value : form.draftBody || '').trim(); });
     const reviewDraft = document.querySelector(REVIEW_EDITOR + ', #reviewConversation .review-chat-composer textarea');
@@ -7535,8 +6997,8 @@
   }
 
   async function resolveAllAndFinish() {
-    // Resolve every unresolved file and review comment; finish only if all of
-    // them resolved, so a failure never ships comments the reviewer meant to close.
+    // Finish only if all of them resolved, so a failure never ships comments
+    // the reviewer meant to close.
     const requests = [];
     for (let fi = 0; fi < files.length; fi++) {
       for (const c of files[fi].comments || []) {
@@ -7595,9 +7057,6 @@
     if (uiState !== 'reviewing' || window.hunkyard.shared.lockFinishBtnIfStopped(document.getElementById('finishBtn'))) return;
     if (!canSubmitReview()) return;
 
-    // Check if user took no action but there are unresolved comments.
-    // Only warn when ALL unresolved comments are carried-forward (from a previous round)
-    // and the user hasn't added, edited, resolved, or replied to anything this round.
     let unresolvedCount = 0;
     let hasNewComments = false;
     for (let fi = 0; fi < files.length; fi++) {
@@ -7649,19 +7108,15 @@
     } catch {}
   });
 
-  // ===== SSE Client =====
-
   function connectSSE() {
     let sseErrorCount = 0;
 
-    // typingFocus is the form being typed in and its selection. A re-render
-    // that loses it sends the next keys to the page, where they are shortcuts
-    // (d deletes a comment, Shift+F finishes the review).
+    // A re-render that loses the focus sends the next keys to the page, where
+    // they are shortcuts (d deletes a comment, Shift+F finishes the review).
     function typingFocus() {
       const textarea = document.activeElement;
       if (!textarea || textarea.tagName !== 'TEXTAREA') return null;
       const form = textarea.closest('.comment-form, .review-chat-composer');
-      // A reply is in .reply-form, outside any .comment-form.
       const card = textarea.classList.contains('reply-textarea') ? textarea.closest('.comment-card') : null;
       if (!form && !card) return null;
       return {
@@ -7687,14 +7142,13 @@
     const refreshCommentsOnce = window.hunkyard.sse.coalesced(async function() {
       try {
         // Only re-fetch comments data, not file content or diffs (those only
-        // change on file-changed events), in one request for all files.
+        // change on file-changed events).
         const previousCommentSignatures = new Map();
         for (let i = 0; i < files.length; i++) {
           previousCommentSignatures.set(files[i].path, JSON.stringify(files[i].comments || []));
         }
         const previousReviewSignature = JSON.stringify(reviewComments || []);
         applyAllFileComments(await fetchAllFileComments());
-        // Also refresh review-level comments
         try {
           const rcRes = await fetch('/api/comments');
           if (rcRes.ok) reviewComments = await rcRes.json();
@@ -7715,7 +7169,6 @@
           saveOpenFormContent(files[i].path);
         }
         checkAgentReplies(reviewComments);
-        // Re-render only the files whose comments actually changed.
         for (let i = 0; i < files.length; i++) {
           const before = previousCommentSignatures.get(files[i].path) || '[]';
           const after = JSON.stringify(files[i].comments || []);
@@ -7745,11 +7198,9 @@
       try {
         setUpdatesBanner(false);
         changedSinceRound = false;
-        // Reset action tracking for new round
         userActedThisRound = false;
         publishedThisRound = false;
 
-        // Capture per-file user state before rebuilding
         const prevState = {};
         for (let pi = 0; pi < files.length; pi++) {
           prevState[files[pi].path] = {
@@ -7762,28 +7213,22 @@
           };
         }
 
-        // Clear commit filter on round-complete
         clearCommitPins();
 
-        // Re-fetch everything on file-changed (round complete)
         const sessionRes = await fetchWhenReady('/api/session?scope=' + enc(effectiveDiffScope()));
         session = sessionRes;
         updateSinceReviewAvailability();
         reviewComments = sessionRes.review_comments || [];
 
-        // Reload all files
         files = await loadAllFileData(session.files || [], effectiveDiffScope());
         hiddenUnresolved = session.hidden_unresolved || 0;
 
-        // Restore per-file user state from previous round
         for (let fi = 0; fi < files.length; fi++) {
           const prev = prevState[files[fi].path];
           if (prev) {
             const contentChanged = prev.fileHash && files[fi].fileHash && prev.fileHash !== files[fi].fileHash;
-            // Rendered needs base content; a loaded file without it falls
-            // back to Document. Lazy files are checked once they load. A
-            // renderer's view needs a renderer that still applies (the file
-            // may have been deleted); without one the mode default applies.
+            // Lazy files are checked once they load. A renderer's view needs a
+            // renderer that still applies (the file may have been deleted).
             if (prev.viewMode === 'rendered-diff' && !files[fi].lazy && !hasRenderedDiff(files[fi])) {
               files[fi].viewMode = 'document';
             } else if (prev.viewMode === 'rendered' && !fileRendererFor(files[fi])) {
@@ -7839,8 +7284,6 @@
         if (typedIn) pierreRevealForm(typedIn, typing.selection);
         else restoreTypingFocus(typing);
         if (changedSinceRound) setUpdatesBanner(true);
-        // Signal "ready" in the tab bar if the user has tabbed away.
-        // Cleared on visibilitychange → visible.
         if (document.visibilityState !== 'visible') notifyRoundReady();
       } catch (err) {
         console.error('Error handling file-changed:', err);
@@ -7852,7 +7295,6 @@
         const el = document.getElementById('waitingEdits');
         if (el && uiState === 'waiting') {
           el.innerHTML = '<span class="waiting-edits-badge"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><line x1="12" y1="7" x2="12" y2="11"/><line x1="8" y1="16" x2="8" y2="16"/><line x1="16" y1="16" x2="16" y2="16"/></svg>' + count + ' edit' + (count === 1 ? '' : 's') + '</span>';
-          // Hide prompt copy row and divider once agent starts making edits
           const copyRow = document.getElementById('promptCopyRow');
           if (copyRow) copyRow.style.display = 'none';
           if (waitingNotApproved) {
@@ -7872,8 +7314,7 @@
       'focus-changed': function(data) {
       try {
         // Server SSE wraps every event in {type, filename, content} where
-        // `content` is a JSON string carrying the actual payload. Parse the
-        // SSE envelope first, then the inner content for the focus object.
+        // `content` is a JSON string carrying the actual payload.
         const envelope = data || {};
         const inner = envelope.content ? JSON.parse(envelope.content) : envelope;
         const focus = inner && inner.focus;
@@ -7881,8 +7322,7 @@
           if (session) {
             session.focus = focus;
             // last_range_focus may flip on every focus transition (server
-            // stashes the old range when leaving range mode). Mirror the
-            // server snapshot so renderResumePill sees the latest value.
+            // stashes the old range when leaving range mode).
             session.last_range_focus = inner.last_range_focus || null;
           }
           if (focus.kind === 'range') {
@@ -7891,10 +7331,9 @@
             restoreWorkingTreeDiffScope();
           }
           applyFocusToHeader(focus);
-          // Re-fetch the stack on any range focus transition — the new
-          // focus may live in a different stack, and the breadcrumb's
-          // visibility uses stack.length (not is_stacked) so we need the
-          // server's view either way. Cheap (cached server-side for 60s).
+          // Re-fetch the stack on any range focus transition — the new focus
+          // may live in a different stack, and the breadcrumb's visibility uses
+          // stack.length (not is_stacked).
           if (session && session.mode === 'git' && focus.kind === 'range') {
             loadStackFromPicker();
           }
@@ -7902,7 +7341,6 @@
       } catch (err) {
         console.error('focus-changed parse:', err);
       }
-      // Reuse the same refresh path as base-changed.
       reloadForScope();
       fetchCommits();
       },
@@ -7910,7 +7348,6 @@
       conn.close();
       showDisconnected();
       },
-      // The review paused after idle_pause_minutes; the server stops next.
       'paused': function(data) {
       let info = {};
       try { info = data && data.content ? JSON.parse(data.content) : {}; } catch {}
@@ -7930,7 +7367,6 @@
       },
     });
 
-    // Reset error count on successful events by wrapping source listeners
     conn.source.addEventListener('message', function() { sseErrorCount = 0; });
     conn.source.addEventListener('file-changed', function() { sseErrorCount = 0; });
     conn.source.addEventListener('comments-changed', function() { sseErrorCount = 0; });
@@ -7942,14 +7378,11 @@
     renderReviewConversation();
   }
 
-  // Announce copy action to screen readers via live region. Used by the
-  // finish-review copy flow and the settings overlay.
   function announceCopy() {
     const el = document.getElementById('copyStatus');
     if (el) { el.textContent = ''; el.textContent = 'Copied to clipboard'; }
   }
 
-  // ===== Table of Contents =====
   function buildToc() {
     const tocEl = document.getElementById('toc');
     const listEl = tocEl.querySelector('.toc-list');
@@ -7961,13 +7394,11 @@
       tocEl.classList.add('toc-hidden');
     }
 
-    // TOC only for single-file markdown reviews
     if (session.mode === 'git' || files.length > 1) {
       hideToc();
       return;
     }
 
-    // Gather TOC from all markdown files
     const allItems = [];
     for (const f of files) {
       if (f.tocItems && f.tocItems.length > 0) {
@@ -7977,14 +7408,12 @@
       }
     }
 
-    // A single-heading TOC has nothing to navigate to — hide it.
     if (allItems.length < 2) {
       hideToc();
       return;
     }
     toggleBtn.style.display = '';
 
-    // Restore TOC open/closed state from cookie
     if (getSetting('toc', 'closed') === 'open') {
       tocEl.classList.remove('toc-hidden');
     }
@@ -8001,13 +7430,11 @@
       a.style.paddingLeft = (12 + (item.level - minLevel) * 10) + 'px';
       a.addEventListener('click', function(e) {
         e.preventDefault();
-        // Uncollapse the file section first
         const sectionEl = document.getElementById('file-section-' + item.filePath);
         if (sectionEl) {
           const file = getFileByPath(item.filePath);
           if (file) file.collapsed = false;
         }
-        // Find the line block matching this heading's start line
         const target = sectionEl && sectionEl.querySelector('.line-block[data-start-line="' + item.startLine + '"]');
         if (target) {
           scrollReviewToElement(target, 8, 'smooth');
@@ -8019,23 +7446,19 @@
       listEl.appendChild(li);
     }
 
-    // Scrollspy: highlight current heading in TOC
     setupTocScrollspy(allItems);
   }
 
-  // Pierre owns the review list scroll container.
   function reviewScroller() {
     return pierreView ? document.getElementById('filesContainer') : window;
   }
 
-  // Top edge (viewport px) that scrolled content disappears under.
   function reviewScrollerTop() {
     const scroller = reviewScroller();
     if (scroller !== window) return scroller.getBoundingClientRect().top;
     return document.querySelector('.header')?.offsetHeight || 49;
   }
 
-  // Scroll the review list so `el` sits `offset` px below its top edge.
   function scrollReviewToElement(el, offset, behavior) {
     revealInDetails(el);
     const scroller = reviewScroller();
@@ -8081,7 +7504,6 @@
     tocScrollHandler();
   }
 
-  // ===== Hash Navigation (heading anchors) =====
   function scrollToHashHeading() {
     const hash = window.location.hash;
     if (!hash || hash === '#') return;
@@ -8105,12 +7527,6 @@
     }).catch(function() { return; });
   });
 
-  // Fenced code outside rendered documents (comment cards, replies, the
-  // comments panel or PR description) renders plain and is
-  // highlighted once its grammar has loaded. One observer covers every place
-  // such markdown is inserted; each block is upgraded once.
-  // Also renders math placeholders (comments, and documents whose KaTeX load
-  // failed at build time) as they mount.
   function watchCodeBlocks() {
     const upgrade = window.hunkyard.codeHighlight.upgrade;
     const upgradeMath = window.hunkyard.math.upgrade;
@@ -8129,10 +7545,8 @@
     }).observe(document.body, { childList: true, subtree: true });
   }
 
-  // ===== Pluggable renderers =====
-  // A click on a rendered diagram part that its renderer maps to source lines
-  // opens a comment on those lines. Before-side blocks of a rendered diff are
-  // the old content, so only the current document reacts.
+  // Before-side blocks of a rendered diff are the old content, so only the
+  // current document reacts.
   function installRenderAnchorComments() {
     document.addEventListener('hunkyard:render-anchor', function(e) {
       const d = e.detail || {};
@@ -8150,7 +7564,6 @@
     });
   }
 
-  // Render every fence/file target a renderer claims (hunkyard-renderers.js).
   // Any document rebuild invalidates the detached fullscreen clone — close it
   // rather than show a stale diagram.
   function renderPluggableBlocks() {
@@ -8158,7 +7571,6 @@
     window.hunkyard.renderers.renderAll(document);
   }
 
-  // ===== Theme =====
   function initTheme() {
     const saved = getSetting('theme', 'system');
     applyTheme(saved);
@@ -8185,7 +7597,6 @@
     window.hunkyard.renderers.rerenderAll(document);
   };
 
-  // ===== Width =====
   function initWidth() {
     const saved = getSetting('width', 'default');
     applyWidth(saved);
@@ -8198,10 +7609,6 @@
     else document.documentElement.setAttribute('data-width', 'default');
   }
 
-  // ===== Sidebar Resize =====
-  // File-tree and comments-panel widths are user-resizable via drag handles.
-  // Persisted as numeric pixels in the consolidated `hunkyard-settings` cookie;
-  // absent = use the CSS default.
   // A sidebar may grow as far as the window allows while the review column
   // keeps columnMin, so large screens still allow very wide sidebars. The file
   // tree leaves the review toolbar its one row (940px); the comments panel,
@@ -8217,11 +7624,6 @@
       if (!target) return;
       const handle = document.getElementById(cfg.handleId);
       if (!handle) return;
-      // Pointer capture, body.sidebar-resizing class, persistence, min clamp,
-      // and keyboard a11y all live in the shared helper. Both code-review
-      // handles (file-tree, comments-panel) and live-mode's comments-panel
-      // share the implementation so cursor-locking and keyboard nudge stay
-      // in lockstep across modes.
       window.hunkyard.shared.installSidebarResize(handle, target, {
         settingKey: cfg.settingKey,
         min: cfg.min,
@@ -8232,12 +7634,10 @@
     });
   }
 
-  // ===== Update Button =====
   document.getElementById('updateBtn').addEventListener('click', function() {
     openSettingsPanel('updates');
   });
 
-  // ===== Diff Mode Toggle (Split / Unified) =====
   document.querySelectorAll('#diffModeToggle .toggle-btn').forEach(function(btn) {
     btn.addEventListener('click', function() {
       const mode = btn.dataset.mode;
@@ -8249,14 +7649,12 @@
     });
   });
 
-  // ===== Round diff (rendered diff view for file mode) =====
   document.getElementById('diffToggle').addEventListener('click', function() {
     diffActive = !diffActive;
     updateDiffModeToggle();
     renderPierreFiles();
   });
 
-  // ===== Compare chrome (target + commit range) =====
   const commitDropdownEl = document.getElementById('commitDropdown');
   const baseBranchPickerEl = document.getElementById('baseBranchPicker');
   const baseBranchBtnEl = document.getElementById('baseBranchBtn');
@@ -8277,9 +7675,8 @@
     return !!(session && session.focus && session.focus.kind === 'range');
   }
 
-  // Scope passed to /api/file and /api/file/diff. Working-tree scopes are
-  // meaningless in range (PR) focus — the file list and hunks are pinned to
-  // BaseSHA..HeadSHA server-side.
+  // Working-tree scopes are meaningless in range (PR) focus — the file list and
+  // hunks are pinned to BaseSHA..HeadSHA server-side.
   function effectiveDiffScope() {
     return sessionInRangeFocus() ? 'all' : diffScope;
   }
@@ -8908,7 +8305,6 @@
     if (ref) selectCompareTarget(ref);
   });
 
-  // ===== Since Toggle (Full diff / Since last review) =====
   const sinceToggle = document.getElementById('sinceToggle');
   const sinceReviewButton = sinceToggle.querySelector('[data-since="published"]');
   const sinceReviewHint = document.getElementById('sinceReviewHint');
@@ -8955,7 +8351,6 @@
     }
   });
 
-  // ===== Scope Toggle (All / Branch / Staged / Unstaged) =====
   document.getElementById('scopeToggle').addEventListener('click', async function(e) {
     const btn = e.target.closest('.toggle-btn');
     if (!btn || btn.disabled || btn.classList.contains('active')) return;
@@ -8971,15 +8366,11 @@
     await reloadForScope();
   });
 
-  // One scope reload at a time (hunkyard-reload.js): a reload with new inputs
-  // aborts the one in flight, and every caller waits for the latest, so code
-  // awaiting an earlier click still sees the final state (the Windows e2e
-  // flake this guards against: a slow load outliving the next click). The
-  // current list stays on screen, marked busy, until the new one is ready.
+  // A reload with new inputs aborts the one in flight, and every caller waits
+  // for the latest, so code awaiting an earlier click still sees the final
+  // state.
   const scopeReloader = window.hunkyard.reload.createReloader(runScopeReload);
 
-  // The "This review has updates" banner: shown when the server reports
-  // changes made outside an agent round, hidden once the review reloads.
   function setUpdatesBanner(show) {
     const banner = document.getElementById('reviewUpdatesBanner');
     const rangePinned = session && session.focus && session.focus.kind === 'range';
@@ -9049,7 +8440,6 @@
       reviewComments = sessionRes.review_comments || [];
       setUpdatesBanner(!!session.stale);
 
-      // Update base branch label if it changed
       if (session.base_branch_name) {
         currentCompareTarget = session.base_branch_name;
         document.getElementById('baseBranchLabel').textContent = compareTargetChipLabel(currentCompareTarget);
@@ -9072,7 +8462,6 @@
     }
   }
 
-  // ===== File Tree Toggle =====
   function syncSidebarToggleAria() {
     const btn = document.getElementById('fileTreeToggle');
     if (!btn) return;
@@ -9097,9 +8486,8 @@
     syncSidebarToggleAria();
   }
 
-  // Arms the slide transition for the state change that follows. The forced
-  // style flush is the point: a transition declared in the same task as the
-  // change it should animate never runs, because the browser has no
+  // The forced style flush is the point: a transition declared in the same task
+  // as the change it should animate never runs, because the browser has no
   // pre-change style with the transition live.
   function startFileTreeAnimation() {
     document.body.classList.add('file-tree-anim');
@@ -9112,15 +8500,11 @@
     setFileTreeCollapsed(!document.body.classList.contains('file-tree-collapsed'), true);
   });
 
-  // ===== Comments Panel Toggle (mirrors file-tree slide on right) =====
   function setCommentsPanelCollapsed(collapsed, animate) {
     const panel = document.getElementById('commentsPanel');
     if (!panel) return;
     if (animate) startCommentsPanelAnimation();
     panel.classList.toggle('comments-panel-hidden', collapsed);
-    // Not persisted yet — keeps the existing "hidden after reload" test green.
-    // To mirror file-tree persistence, replace with:
-    // setSetting('commentsPanel', collapsed ? 'collapsed' : 'open');
     updateTocPosition();
   }
 
@@ -9129,7 +8513,6 @@
     document.body.getBoundingClientRect();
   }
 
-  // ===== TOC Toggle =====
   document.getElementById('tocToggle').addEventListener('click', function() {
     const tocEl = document.getElementById('toc');
     tocEl.classList.toggle('toc-hidden');
@@ -9142,7 +8525,6 @@
     setSetting('toc', 'closed');
   });
 
-  // ===== Comment Navigation =====
   let navCommentId = null;
   let navHighlightTimer;
 
@@ -9228,8 +8610,6 @@
         }
       }
     } else if (direction === 1) {
-      // First use: pick first mounted card below the header when available,
-      // otherwise the first eligible model entry (may need a mount).
       let targetIdx = -1;
       for (let j = 0; j < eligible.length; j++) {
         const card = document.querySelector(
@@ -9252,7 +8632,6 @@
   document.getElementById('commentNavPrev').addEventListener('click', function() { navigateToComment(-1); });
   document.getElementById('commentNavNext').addEventListener('click', function() { navigateToComment(1); });
 
-  // ===== Comments Panel Toggle =====
   document.getElementById('commentCount').addEventListener('click', function() {
     toggleCommentsPanel();
   });
@@ -9280,7 +8659,6 @@
     sync();
   });
 
-  // Segmented pill filter (radiogroup with roving tabindex)
   const filterPillEl = document.getElementById('commentsFilterPill');
   function activateFilterBtn(btn, focus) {
     if (!btn) return;
@@ -9319,16 +8697,10 @@
     activateFilterBtn(btns[nextIdx], true);
   });
 
-  // Expand all / Collapse all
   document.getElementById('commentsPanelExpandAll').addEventListener('click', function() {
     toggleExpandAllComments();
   });
 
-  // ===== Settings Panel =====
-  // Open/close, focus trap, sliding underline, Esc/?, tab keyboard nav and
-  // click delegation are all owned by the shared settings-overlay shell
-  // (hunkyard-settings-overlay.js). This file only supplies pane-render hooks
-  // (cfg fetch + renderSettingsPane/AboutPane/ShortcutsPane).
   let settingsCtl = null;
   function getSettingsCtl() {
     if (settingsCtl) return settingsCtl;
@@ -9404,8 +8776,6 @@
   }
 
   function applyHideResolved() {
-    // State -> CSS via body class. Visibility rules live in style.css under
-    // `body.hide-resolved .comment-block:has(.resolved-card)`. No DOM walk.
     document.body.classList.toggle('hide-resolved', isHideResolved());
     syncPierreCommentRanges();
   }
@@ -9443,7 +8813,6 @@
           } else {
             const pool = await pierreWorkerPoolReady();
             if (key === 'inlineDiff' && pool) await pool.setRenderOptions({ lineDiffType: pierreDisplayOptions().lineDiffType });
-            // Line numbers and long lines reach rendered markdown through CSS.
             window.hunkyard.shared.applyDisplayAttributes();
             renderPierreFiles();
           }
@@ -9458,9 +8827,6 @@
         }
       },
     };
-    // Ignore-whitespace only applies to code diffs (git mode). Providing the
-    // hooks + show flag only in git mode keeps the toggle out of file/preview
-    // review, where there are no git diffs to recompute.
     if (isGit) {
       hooks.getIgnoreWhitespace = function () { return ignoreWhitespace; };
       hooks.setIgnoreWhitespace = function (v) { ignoreWhitespace = !!v; setSetting('ignoreWhitespace', ignoreWhitespace); };
@@ -9485,7 +8851,6 @@
     }
   }
 
-  // Approve stays unavailable while a blocking comment is unresolved.
   function countOpenBlockingComments() {
     let open = 0;
     files.forEach(function(file) {
@@ -9509,8 +8874,6 @@
     }
   }
 
-  // Settings overlay shell (open/close/Esc/?/focus-trap/sliding-underline/
-  // tab click + arrow nav) is owned by hunkyard-settings-overlay.js.
   getSettingsCtl();
 
   document.getElementById('noChangesOverlay').addEventListener('click', function(e) {
@@ -9533,8 +8896,9 @@
 
     if (document.querySelector('dialog.modal[open]')) return;
 
-    // Esc/? while settings overlay is open are owned by hunkyard-settings-overlay.js;
-    // short-circuit the rest of the keymap so we don't double-handle.
+    // Esc/? while settings overlay is open are owned by
+    // hunkyard-settings-overlay.js; short-circuit the rest of the keymap so we
+    // don't double-handle.
     if (settingsPanelOpen) return;
 
     const shortcutRegistry = window.hunkyard && window.hunkyard.shortcuts;
@@ -9544,7 +8908,6 @@
       'button, a[href], summary, [role="button"], [role="link"], [role="radio"], [role="checkbox"], [role="switch"], [role="tab"], [role="menuitem"], [role="option"], [role="slider"]'
     );
     if (interactive && [' ', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
-
 
     switch (shortcutAction || e.key) {
       case 'next_block': case 'previous_block': {
@@ -9568,8 +8931,6 @@
       }
       case 'comment': {
         e.preventDefault();
-        // If text is selected, comment on the selection (with quote).
-        // Otherwise fall back to the focused block.
         if (tryOpenFormFromSelection()) return;
         if (pierreView) {
           if (!pierreFocus) return;
@@ -9578,7 +8939,6 @@
           pierreVisualAnchor = null;
           document.body.classList.remove('visual-mode');
           if (pierreFocus.block !== undefined) {
-            // Document blocks: the form sits after the last block of the range.
             clearPierreDocVisual();
             openForm({ filePath: pierreFocus.path, afterBlockIndex: Math.max(anchor.block, pierreFocus.block),
               startLine: start, endLine: Math.max(anchor.endLine, pierreFocus.endLine), editingId: null });
@@ -9590,7 +8950,6 @@
           return;
         }
         if (!focusedElement) return;
-        // Markdown line block
         if (focusedElement.dataset.filePath && focusedElement.dataset.blockIndex !== undefined) {
           const fp = focusedElement.dataset.filePath;
           const bi = parseInt(focusedElement.dataset.blockIndex);
@@ -9599,7 +8958,6 @@
           const block = file.lineBlocks[bi];
           openForm({ filePath: fp, afterBlockIndex: bi, startLine: block.startLine, endLine: block.endLine, editingId: null });
         }
-        // Diff line
         else {
           const loc = getFocusedCommentLocation();
           if (!loc || loc.lineNum === undefined) return;
@@ -9614,7 +8972,6 @@
         if (!loc) return;
         const file = getFileByPath(loc.filePath);
         if (!file || !file.comments || file.comments.length === 0) return;
-        // Find comments for the focused line
         let comment = null;
         if (loc.blockIndex !== undefined && !isNaN(loc.blockIndex)) {
           const block = file.lineBlocks[loc.blockIndex];
@@ -9655,9 +9012,8 @@
       }
       case 'toggle_file_tree': {
         const treeBtn = document.getElementById('fileTreeToggle');
-        // CSS hides the button on mobile; inline style
-        // only covers the single-file path in renderFileTree. Read computed
-        // display so `b` no-ops whenever the control is meant to be unavailable.
+        // CSS hides the button on mobile; inline style only covers the
+        // single-file path in renderFileTree, so read computed display.
         if (!treeBtn || getComputedStyle(treeBtn).display === 'none') return;
         e.preventDefault();
         treeBtn.click();
@@ -9726,7 +9082,6 @@
           activeFilePath = null;
           if (clearPath) renderFileByPath(clearPath);
         } else if (pierreVisualAnchor) {
-          // Leave visual mode, keep the focused line.
           pierreVisualAnchor = null;
           document.body.classList.remove('visual-mode');
           showPierreFocus();
@@ -9739,14 +9094,9 @@
     }
   });
 
-  // ===== Select-to-Comment helper =====
   // Selection alone never opens the form — copying text stays unhindered.
-  // The user presses `c` after selecting to comment on the selection.
-  // Returns true if a form was opened from an active selection.
   function tryOpenFormFromSelection() {
     const selection = window.getSelection();
-    // Code lines (Pierre shadow roots); otherwise the light
-    // DOM path below (rendered markdown documents).
     const sel = window.hunkyard.pierreDOM.pierreSelectionForComment(selection);
     if (sel) {
       selection.removeAllRanges();
@@ -9759,14 +9109,11 @@
     const range = getLineRangeFromSelection(selection);
     if (!range) return false;
 
-    // Capture the selected text for the quote field.
-    // If the selection covers the full text of the line range, skip the quote.
     let quote = null;
     let quoteOffset = null;
     try {
       let selectedText = selection.toString().trim();
       if (selectedText) {
-        // Strip diff gutter markers (+/-) from the start of each line
         selectedText = selectedText.replace(/^[+\-]/gm, '').trim();
 
         let fullText = '';
@@ -9795,8 +9142,6 @@
         if (normalizedSelected !== normalizedFull && selectedText.length <= 300) {
           quote = selectedText;
 
-          // Compute quote_offset: character index of the selection start within
-          // the normalized full text. Disambiguates duplicate substrings.
           try {
             const selRange = selection.getRangeAt(0);
             const startContainer = selRange.startContainer;
@@ -9845,16 +9190,9 @@
     return true;
   }
 
-  // ===== Stack breadcrumb + working-tree pill =====
-  //
-  // Replaces the old multi-section focus picker popover with a flatter UI:
-  //   - Stack breadcrumb (in-stack PR navigation) — only when focus is a
-  //     stacked range. Inline DOM, not a popover.
-  //   - Working-tree pill — always visible in range focus (git mode).
-  //
-  // Other PRs / Remote branches are deliberately dropped. The CLI is the
-  // only entry point into range mode from working tree (`hunkyard --pr <N>` or
-  // `hunkyard --range A..B`). See printHelp().
+  // Other PRs / Remote branches are deliberately dropped. The CLI is the only
+  // entry point into range mode from working tree (`hunkyard --pr <N>` or
+  // `hunkyard --range A..B`).
   const stackChipEl = document.getElementById('stackChip');
   const stackChipBtnEl = document.getElementById('stackChipBtn');
   const stackChipLabelEl = document.getElementById('stackChipLabel');
@@ -9865,23 +9203,16 @@
   const baseBranchArrowEl = document.getElementById('baseBranchArrow');
   const wtScopeToggleEl = document.getElementById('scopeToggle');
 
-  // Cached /api/picker.stack array. We only consume `stack` now — `other_prs`
-  // and `branches` are intentionally unused. Refreshed on focus-changed SSE.
   let stackCache = null;
-  // Repo's literal default branch name (e.g. "master" / "main"). Cached
-  // from /api/picker so the popover root marker reflects what the repo
-  // actually calls its default branch instead of hardcoding "main".
   let defaultBranchNameCache = '';
   let pickerLoadInFlight = null;
 
-  // Truncate a label so the chip and popover entries stay readable.
   function truncateLabel(s, max) {
     if (!s) return '';
     if (s.length <= max) return s;
     return s.slice(0, max - 1) + '\u2026';
   }
 
-  // entryLabel formats a stack entry as "#<num>: <title>" or "<short branch>".
   function entryLabel(entry, max) {
     if (!entry) return '';
     if (max === undefined || max === null) max = 30;
@@ -9894,7 +9225,6 @@
     return truncateLabel(entry.label || (entry.head_sha ? entry.head_sha.slice(0, 7) : ''), max);
   }
 
-  // Build the focus payload for switching to a different stack entry.
   function focusPayloadFromStackEntry(entry, currentFocus) {
     const fallbackDefault = currentFocus && currentFocus.default_sha ? currentFocus.default_sha : '';
     const focus = {
@@ -9915,12 +9245,6 @@
     return focus;
   }
 
-  // ----- Stack chip + popover -----
-  //
-  // Replaces the old horizontal breadcrumb. The chip shows the current
-  // entry's label; clicking it opens a vertical tree popover with all
-  // stack entries plus a default-branch entry that flips diff_scope to
-  // full_stack. Scales to any depth without ellipsising the middle.
   function chipLabelForFocus(focus) {
     if (!focus || focus.kind !== 'range') return '';
     if (Array.isArray(stackCache)) {
@@ -9942,8 +9266,6 @@
   function isStackChipOpen() {
     return stackChipEl && stackChipEl.classList.contains('open');
   }
-  // Returns interactive popover items in DOM order. Excludes the
-  // non-interactive root marker and any disabled scope option.
   function focusableStackPopoverItems() {
     if (!stackPopoverEl) return [];
     return Array.from(stackPopoverEl.querySelectorAll('button:not(:disabled)'));
@@ -9954,7 +9276,6 @@
     stackChipEl.classList.remove('open');
     if (stackChipBtnEl) stackChipBtnEl.setAttribute('aria-expanded', 'false');
     // Return focus to the chip so keyboard users don't lose their place.
-    // Only when we just closed an open popover that has focus inside it.
     if (wasOpen && stackPopoverEl && stackPopoverEl.contains(document.activeElement) && stackChipBtnEl) {
       stackChipBtnEl.focus();
     }
@@ -9963,18 +9284,14 @@
     if (!stackChipEl) return;
     stackChipEl.classList.add('open');
     if (stackChipBtnEl) stackChipBtnEl.setAttribute('aria-expanded', 'true');
-    // Move focus to the first interactive popover item so the menu is
-    // immediately keyboard-navigable. Defer to the next frame so the
-    // popover render has flushed and items exist.
+    // Defer to the next frame so the popover render has flushed and items
+    // exist.
     requestAnimationFrame(function() {
       const items = focusableStackPopoverItems();
       if (items.length > 0) items[0].focus();
     });
   }
 
-  // renderStackChip decides whether the chip is visible and paints the
-  // popover contents. The chip hides when stack is < 2 (no navigation
-  // possible). The popover renders a vertical ASCII-tree of all entries.
   function renderStackChip(focus, stack) {
     if (!stackChipEl) return;
     const inRange = focus && focus.kind === 'range';
@@ -9984,14 +9301,6 @@
       closeStackChip();
       return;
     }
-    // Show the chip immediately from focus data — don't wait for the
-    // /api/picker fetch (which may take 2+ seconds against `gh pr list`).
-    // Three popover states based on stack data:
-    //   stack === null/undefined     → fetch still in flight, show "Loading…"
-    //   stack length ≤ 1             → no surrounding stack to navigate
-    //                                  (e.g. `hunkyard --range A..B` with no
-    //                                  ancestor branches, or an unstacked PR)
-    //   stack length > 1             → render the full tree
     stackChipEl.style.display = '';
     if (stackChipLabelEl) stackChipLabelEl.textContent = chipLabelForFocus(focus);
     if (!Array.isArray(stack)) {
@@ -10000,10 +9309,8 @@
       return;
     }
     if (stack.length <= 1) {
-      // Loaded but no surrounding stack. Render a minimal popover so the
-      // user understands the chip's role (and Escape/click-outside still
-      // close it) without misleading them into thinking there's
-      // somewhere to navigate.
+      // Render a minimal popover so the user understands the chip's role
+      // without misleading them into thinking there's somewhere to navigate.
       stackPopoverEl.innerHTML = '<div class="stack-popover-title section-label">Stack</div>' +
         '<div class="stack-popover-loading" role="status">No surrounding stack</div>';
       return;
@@ -10023,8 +9330,6 @@
     }
 
     function rangeStateForIndex(i) {
-      // Layer scope marks target + any entries down to base when base is present.
-      // Full stack marks target + all entries down to the root default-base marker.
       if (targetIdx < 0) {
         return { inRange: false, isRangeStart: false, isRangeEnd: false };
       }
@@ -10043,7 +9348,6 @@
     const parts = [];
     parts.push('<div class="stack-popover-title section-label">Stack</div>');
 
-    // Stack entries — head→base (newest at top), with ├─ / └─ prefixes.
     ordered.forEach(function(entry, i) {
       const isLast = i === ordered.length - 1;
       const tree = isLast ? '\u2514\u2500 ' : '\u251C\u2500 ';
@@ -10084,7 +9388,6 @@
       }
     });
 
-    // Base marker — non-interactive root at the bottom of the tree.
     parts.push('<span class="stack-popover-item stack-popover-root stack-popover-default' + (hasRootBase ? ' stack-popover-in-range' : '') + '"' +
       ' role="presentation">' +
       '<span class="stack-popover-marker-wrap" aria-hidden="true"></span>' +
@@ -10092,18 +9395,11 @@
       '<span class="stack-popover-label">stack root: ' + escapeHtml(defaultBranchName) + '</span>' +
       '</span>');
 
-    // "Compare against" radio section. Lives inside the popover so the
-    // page header doesn't need a second toolbar row for what is a
-    // relatively rare action.
-    // Scope rows are always rendered in range mode — "This commit" is the
-    // canonical default. Full stack is disabled (with explanation) when
-    // default_sha is missing, which keeps the option discoverable so the
-    // user understands why they can't reach it rather than wondering
-    // where the option went.
+    // Full stack is disabled (with explanation) when default_sha is missing,
+    // which keeps the option discoverable so the user understands why they
+    // can't reach it.
     {
       const fullStackEnabled = !!focus.default_sha;
-      // Subcopy mirrors what full-stack diffs against: the literal
-      // default branch tip.
       const fullStackBaseName = defaultBranchName || 'default';
       parts.push('<div class="stack-popover-divider" role="separator"></div>');
       parts.push('<div class="stack-popover-title section-label">Compare against</div>');
@@ -10140,9 +9436,6 @@
     stackChipExitEl.style.display = show ? '' : 'none';
   }
 
-  // renderResumePill shows a "Resume PR #N" (or "Resume A..B" for ranges
-  // without a PR number) affordance whenever the user is in working_tree
-  // mode AND there's a stashed last range focus on the session.
   function renderResumePill(focus, lastRange, mode) {
     if (!resumePrPillEl) return;
     const inWT = focus && (focus.kind === 'working_tree' || !focus.kind);
@@ -10172,19 +9465,10 @@
     renderResumePill(focus, session && session.last_range_focus, mode);
     const inRange = focus && focus.kind === 'range';
     updateCompareAndCommitChrome();
-    // Toggle compare-rail mode class — drives the segmented-composite
-    // visual merge of branch chip + stack chip in stack mode.
     if (compareRailEl) compareRailEl.classList.toggle('is-stack', !!inRange);
-    // Diff-scope (Layer / Full stack) lives inside the stack popover
-    // (see "Compare against" section in renderStackChip).
-    // Working-tree scope toggle (All / Branch / Staged / Unstaged)
-    // filters by working-tree state vs baseRef — meaningless when the
-    // diff is pinned to BaseSHA..HeadSHA. Hide it in range mode to
-    // prevent confusing half-baked interactions where the file list
-    // gets working-tree-filtered but diffs stay range-pinned. Restore
-    // visibility when leaving range mode in git mode (clicking the ✕
-    // exits to working tree without re-running init's setup, so
-    // without this branch the toggle stays hidden until next reload).
+    // Restore visibility when leaving range mode: clicking the ✕ exits to
+    // working tree without re-running init's setup, so without this branch the
+    // toggle stays hidden until next reload.
     if (wtScopeToggleEl) {
       if (inRange) {
         wtScopeToggleEl.style.display = 'none';
@@ -10194,13 +9478,9 @@
     }
   }
 
-  // Fetch /api/picker and cache the stack array. Concurrent calls share
-  // the in-flight promise so init + focus-changed SSE don't double-fetch,
-  // but a transition that arrives WHILE a previous fetch is still pending
-  // schedules a follow-up refresh — without this, focus A→B→C where A is
-  // still loading would never refetch C-side data and the popover would
-  // stay stale until the next external trigger. The /api/picker endpoint
-  // is server-cached for 60s so the extra round-trip is essentially free.
+  // A transition that arrives WHILE a previous fetch is still pending schedules
+  // a follow-up refresh — without this, focus A→B→C where A is still loading
+  // would never refetch C-side data and the popover would stay stale.
   let pickerRefetchQueued = false;
   async function loadStackFromPicker() {
     if (pickerLoadInFlight) {
@@ -10262,8 +9542,6 @@
       if (isStackChipOpen()) closeStackChip();
       else openStackChip();
     });
-    // ArrowDown / ArrowUp on the chip button opens the popover with
-    // focus already on the first item — standard menu-button pattern.
     stackChipBtnEl.addEventListener('keydown', function(e) {
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
       e.preventDefault();
@@ -10293,9 +9571,6 @@
         postFocus(Object.assign({}, focus, { diff_scope: newScope }));
       }
     });
-    // Arrow-key navigation between popover items + Home/End jumps. Tab
-    // continues to work natively (escapes the menu), Escape closes the
-    // popover via the document-level handler.
     stackPopoverEl.addEventListener('keydown', function(e) {
       const navKeys = ['ArrowDown', 'ArrowUp', 'Home', 'End'];
       if (navKeys.indexOf(e.key) === -1) return;
@@ -10316,7 +9591,6 @@
       items[nextIdx].focus();
     });
   }
-  // Click-outside + Escape close the popover.
   document.addEventListener('click', function(e) {
     if (!isStackChipOpen()) return;
     if (stackChipEl && !stackChipEl.contains(e.target)) closeStackChip();
@@ -10340,7 +9614,6 @@
     resumePrPillEl.addEventListener('click', function() {
       const last = session && session.last_range_focus;
       if (!last || last.kind !== 'range') return;
-      // Build a minimal range-focus payload from the stashed Focus.
       const payload = {
         kind: 'range',
         base_sha: last.base_sha,
@@ -10360,14 +9633,11 @@
     });
   }
 
-  // ===== Start =====
   init()
     .then(function() {
       if (session) applyFocusToHeader(session.focus || { kind: 'working_tree' });
-      // Pre-fetch /api/picker.stack so the breadcrumb has data without
-      // waiting for the user to do anything. Fire for any range focus in
-      // git mode — the breadcrumb's visibility decision uses stack.length,
-      // not is_stacked, so we need the stack data to know whether to render.
+      // Fire for any range focus — the breadcrumb's visibility decision uses
+      // stack.length, not is_stacked.
       const f = session && session.focus;
       if (session && session.mode === 'git' && f && f.kind === 'range') {
         loadStackFromPicker();
@@ -10375,7 +9645,6 @@
     })
     .then(connectSSE)
     .then(function() {
-      // Interaction keeps the review from pausing (idle_pause_minutes).
       if (window.hunkyard.activity) window.hunkyard.activity.start();
     })
     .catch(function(err) {

@@ -99,7 +99,6 @@ test.describe('Review-level comments — Git Mode', () => {
       await expect(panelCard).toBeVisible();
       await panelCard.click();
 
-      // Keep navigation feedback visible inside the floating conversation.
       await expect(page.locator('.tree-conversation-row')).toHaveClass(/active/);
       await expect(page.locator('#reviewConversation .comment-card.comment-card-highlight')).toBeVisible();
     });

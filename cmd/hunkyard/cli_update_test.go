@@ -203,8 +203,6 @@ func TestFinishUpdateLeavesSymlinkedSkillsAlone(t *testing.T) {
 	}
 }
 
-// A machine where only the retired skills are installed, in several Claude
-// profiles, gets the hunkyard skill in their place and nothing else.
 func TestFinishUpdateReplacesRetiredSkillsInEveryProfile(t *testing.T) {
 	isolateAgentPATH(t)
 	home := t.TempDir()
@@ -282,5 +280,4 @@ func TestFinishUpdateReplacesRetiredSkillsInEveryProfile(t *testing.T) {
 	}
 }
 
-// noAnswer stands for an update nobody watches.
 func noAnswer(string) (yes, answered bool) { return false, false }

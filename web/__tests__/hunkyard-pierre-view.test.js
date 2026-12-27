@@ -4,8 +4,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createPierreView } = require('../hunkyard-pierre-view.js');
 
-// Fake @pierre/diffs: a CodeView that records calls and lets tests drive
-// scroll/render callbacks; processFile returns a tagged stand-in.
 function fakePierre() {
   const log = [];
   let scrollListener = null;
@@ -84,7 +82,6 @@ test('loaded files become full diffs; lazy files retain line-based size estimate
   assert.equal(view.isStub('lazy.go'), true);
   assert.equal(view.isStub('a.go'), false);
 
-  // Scrolling the stub into the rendered window hydrates it in place.
   fake.setRendered(['lazy.go']);
   fake.scroll();
   await new Promise(r => setTimeout(r, 0));
@@ -103,7 +100,6 @@ test('a full setFiles during a load starts a new load instead of leaving the stu
   fake.setRendered(['lazy.go']);
   view.setFiles([lazy()]);
   assert.equal(pending.length, 1);
-  // A theme or settings change re-renders while the first load is in flight.
   view.setFiles([lazy()]);
   await new Promise(r => setTimeout(r, 0));
   assert.equal(pending.length, 2, 'the new generation requests the file again');
@@ -174,20 +170,16 @@ test('a file swapped in during a jump does not re-anchor over the jump', async f
   const md = file('plan.md', { fileType: 'markdown', viewMode: 'diff' });
   const view = makeView(fake, { root, isDocumentView: f => f.viewMode === 'document' });
   view.setFiles([md, file('far.go')]);
-  // plan.md is on screen and moves 50px down when its item type swaps.
   let top = 100;
   view.viewer.getRenderedItems = () => [{ id: 'plan.md', element: { getBoundingClientRect: () => ({ top }) } }];
   view.viewer.render = () => { top = 150; };
   const swapTo = mode => { md.viewMode = mode; top = 100; fake.log.length = 0; view.refreshFile(md, []); };
   const scrolls = () => fake.log.filter(e => e[0] === 'scrollTo').map(e => e[1]);
 
-  // CodeView is still scrolling to far.go: a position scrollTo would replace
-  // that target and leave the reader where they were.
   await view.scrollToLine('far.go', 2, '', 'center');
   swapTo('document');
   assert.deepEqual(scrolls(), [], 'no re-anchor while the jump is under way');
 
-  // Once the reader moves the list, a swap keeps what is on screen in place.
   root.dispatchEvent(new Event('pointerdown'));
   swapTo('diff');
   assert.deepEqual(scrolls(), [{ type: 'position', position: 50 }]);
@@ -307,7 +299,7 @@ test('re-publishing a file reuses its parsed diff until the content changes', fu
   const f = file('a.go', { fileHash: 'h1' });
   view.setFiles([f]);
   const first = view.viewer.items.get('a.go').fileDiff;
-  view.refreshFile(f, []);          // comment/form/collapse change: same content
+  view.refreshFile(f, []);
   view.setCollapsed(f, true);
   assert.equal(view.viewer.items.get('a.go').fileDiff, first, 'same object, no re-parse');
   assert.equal(parses, 1);
@@ -319,8 +311,6 @@ test('re-publishing a file reuses its parsed diff until the content changes', fu
   assert.equal(parses, 2);
 });
 
-// Minimal DOM for annotation wrappers: Pierre wraps each annotation element
-// in a slotted div and appends changed ones at the end of the host.
 function fakeHost() {
   const doc = { activeElement: null };
   const host = {
@@ -332,7 +322,7 @@ function fakeHost() {
       rest.splice(rest.indexOf(ref), 0, el);
       this.children = rest;
       el.parentNode = this;
-      if (doc.activeElement && el.contains(doc.activeElement)) doc.activeElement = null; // moving blurs
+      if (doc.activeElement && el.contains(doc.activeElement)) doc.activeElement = null;
     },
   };
   function wrap(name, slot) {
@@ -369,7 +359,6 @@ test('file-level annotations keep their order when Pierre appends a new one afte
   }).setFiles([file('a.md')]);
   const ctx = { item: { id: 'a.md' } };
   annotations.forEach(a => fake.options().renderAnnotation(a, { name: 'a.md' }, ctx));
-  // Pierre's DOM order: the document first, then the thread and the form appended after it.
   host.appendChild(built['document:a.md'].wrapper);
   host.appendChild(built['thread:t1'].wrapper);
   host.appendChild(built['form:f1'].wrapper);
@@ -431,7 +420,7 @@ test('newly mounted stubs hydrate after the scroll callback sampled the previous
   view.setFiles([file('a.go'), lazy]);
   fake.setRendered(['a.go']);
   fake.scroll();
-  frames.shift()(); // CodeView has not mounted its next viewport yet.
+  frames.shift()();
   assert.deepEqual(loaded, []);
   fake.setRendered(['lazy.go']);
   fake.options().onPostRender({ dataset: {} }, null, 'mount', { item: { id: 'lazy.go' } });

@@ -12,8 +12,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// fakeWatchVCS implements only the vcs.VCS methods exercised by RefreshDiffs,
-// RefreshFileList, and handleRoundCompleteGit. Other methods inherit zero
+// Other methods inherit zero
 // values from the embedded interface; they will panic if called, which is
 // what we want — surfacing accidentally-exercised paths.
 type fakeWatchVCS struct {
@@ -148,7 +147,6 @@ func TestRefreshDiffs_RefreshesDeletedAndSkipsLazyFiles(t *testing.T) {
 				t.Errorf("lazy.go: should be skipped, got %v", f.DiffHunks)
 			}
 		case "added.go":
-			// new-file hunks come from vcs.FileDiffUnifiedNewFile, no vcs.VCS call.
 			if len(f.DiffHunks) == 0 {
 				t.Errorf("added.go: expected new-file hunks")
 			}
@@ -159,7 +157,6 @@ func TestRefreshDiffs_RefreshesDeletedAndSkipsLazyFiles(t *testing.T) {
 	}
 }
 
-// The review page shows an image diff; line counts of its bytes mean nothing.
 func TestAddedImageHasNoHunks(t *testing.T) {
 	const image = "\x89PNG\n\x00\n"
 	tests := []struct {
@@ -210,10 +207,6 @@ func TestAddedImageHasNoHunks(t *testing.T) {
 	}
 }
 
-// TestRefreshFileList_RenameCarriesComments verifies that when the VCS reports
-// a rename (new path with OldPath pointing at the previous file), comments
-// stored on the old path are migrated to the new FileEntry instead of being
-// dropped or orphaned.
 func TestRefreshFileList_RenameCarriesComments(t *testing.T) {
 	v := &fakeWatchVCS{
 		currentBranch: "feature",
@@ -325,7 +318,6 @@ func TestRefreshFileList_LazyThresholdMarksOverflow(t *testing.T) {
 		defaultBranch: "main",
 		numstats:      map[string]vcs.NumstatEntry{},
 	}
-	// Build > lazyFileThreshold changes.
 	total := lazyFileThreshold + 5
 	for i := 0; i < total; i++ {
 		path := fmt.Sprintf("dir/f%d.go", i)
@@ -473,7 +465,6 @@ func TestHandleRoundCompleteGit_RangeFocusKeepsPinnedRangeInRealGit(t *testing.T
 	commitAt(t, dir, "a.txt", "a2\n", "change a")
 	commitAt(t, dir, "b.txt", "b\n", "add b")
 	head := gitT(t, dir, "rev-parse", "HEAD")
-	// Untracked workspace noise: a plain `git diff <base>` would pick it up.
 	writeFile(t, filepath.Join(dir, "workspace-only.md"), "noise\n")
 
 	s := &Session{RepoRoot: dir, OutputDir: dir, VCS: &vcs.GitVCS{}}
@@ -496,10 +487,6 @@ func TestHandleRoundCompleteGit_RangeFocusKeepsPinnedRangeInRealGit(t *testing.T
 	}
 }
 
-// TestRefreshHelpers_RangeFocusNoOp covers the agent-reply path
-// (RefreshFileContent + RefreshFileList + RefreshDiffs) which does not go
-// through handleRoundCompleteGit. Under FocusRange those helpers must not
-// fold working-tree state into the pinned review.
 func TestRefreshHelpers_RangeFocusNoOp(t *testing.T) {
 	v := &fakeWatchVCS{
 		currentBranch: "feature",

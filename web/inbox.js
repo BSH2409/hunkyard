@@ -1,6 +1,3 @@
-// Review inbox page (/inbox): every running and paused review on this
-// machine, refreshed every few seconds. Reads /api/inbox; resumes a paused
-// review with POST /api/inbox/resume.
 (function () {
   'use strict';
 
@@ -47,7 +44,6 @@
     return parts.join(' · ');
   }
 
-  // start renders into root and polls; it returns a stop function.
   function start(root, intervalMs) {
     var list = root.querySelector('#inboxList');
     var status = root.querySelector('#inboxSummary');

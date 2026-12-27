@@ -5,13 +5,6 @@ import {
   waitForScrollStable, waitUntilHittable, reviewScroller, signalRoundComplete,
   submitReview, submitReviewDialog } from './helpers';
 
-// Rebuilding every file section hands back deferred (empty) bodies, so the
-// document collapses shorter than the current offset and the browser clamps the
-// scroll to the top. Replying and deleting used to trigger that via the
-// comments-changed SSE event. The review list scrolls inside #filesContainer
-// (Pierre CodeView), so offsets below are that pane's scrollTop.
-
-// Pane scroll offset plus the element's on-screen top.
 function measure(el: Locator) {
   return el.evaluate(node => ({
     scrollTop: document.getElementById('filesContainer')!.scrollTop,
@@ -37,8 +30,6 @@ test.describe('Scroll position across comment updates', () => {
     const card = item.locator('.comment-card').first();
     await expect(card).toBeVisible();
 
-    // Park the thread mid-viewport and let virtualized items settle so the
-    // measurement below isn't racing the mount.
     await card.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
     await waitForScrollStable(page);
     await waitUntilHittable(card.locator('.reply-input'));
@@ -50,7 +41,6 @@ test.describe('Scroll position across comment updates', () => {
     await card.locator('.reply-form-buttons .btn-primary').click();
 
     await expect(card.locator('.comment-reply')).toHaveCount(1);
-    // The jump happened when the SSE event landed, after the local re-render.
     await waitForScrollStable(page);
 
     const after = await measure(card);
@@ -58,7 +48,6 @@ test.describe('Scroll position across comment updates', () => {
     expect(Math.abs(after.top - before.top)).toBeLessThan(50);
   });
 
-  // Deleting broadcasts the same event, so it lost the reader's place too.
   test('deleting a comment keeps the surrounding file where it was on screen', async ({ page, request }) => {
     await page.setViewportSize({ width: 1200, height: 400 });
 
@@ -75,7 +64,6 @@ test.describe('Scroll position across comment updates', () => {
     await card.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
     await waitForScrollStable(page);
     await waitUntilHittable(card.locator('.comment-actions .delete-btn'));
-    // The card itself disappears, so anchor the measurement to its file.
     const before = await measure(section);
     expect(before.scrollTop).toBeGreaterThan(100);
 
@@ -88,9 +76,6 @@ test.describe('Scroll position across comment updates', () => {
     expect(Math.abs(after.top - before.top)).toBeLessThan(50);
   });
 
-  // Round-complete (the agent re-arming after Finish Review) re-fetches the
-  // session and rebuilds every section, so it threw the reader back to the top
-  // once per round — the same deferred-body collapse as above.
   test('round-complete keeps the file being read where it was on screen', async ({ page, request }) => {
     await page.setViewportSize({ width: 1200, height: 400 });
 
@@ -114,7 +99,6 @@ test.describe('Scroll position across comment updates', () => {
     await expect(overlay).not.toHaveClass(/active/, { timeout: 5_000 });
     await waitForScrollStable(page);
 
-    // The rebuild may replace the item node; the locator re-resolves to the new one.
     const after = await measure(section);
     expect(after.scrollTop).toBeGreaterThan(100);
     expect(Math.abs(after.top - before.top)).toBeLessThan(50);
@@ -149,8 +133,6 @@ test.describe('Scroll position across comment updates', () => {
     const overlay = page.locator('#waitingOverlay');
     await expect(overlay).toHaveClass(/active/);
 
-    // An agent can reply to the conversation on disk immediately before
-    // re-arming. Round-complete imports it even before the file watcher polls.
     const reply = 'New reply during round completion';
     hunkyardComment(`--session ${sessionID} --author Codex --reply-to ${conversation.id} "${reply}"`,
       process.env.HUNKYARD_TEST_MULTI_PORT || '3127');
@@ -165,8 +147,6 @@ test.describe('Scroll position across comment updates', () => {
     expect(await pane.evaluate(el => el.scrollTop)).toBe(fileScroll);
   });
 
-  // Hide-resolved is CSS for cards plus a highlight sync — it must not wipe
-  // #filesContainer. A full rebuild was both unnecessary and the scroll bug.
   test('toggling hide-resolved preserves file item DOM nodes', async ({ page }) => {
     await page.setViewportSize({ width: 1200, height: 400 });
     await loadPage(page);
@@ -180,7 +160,6 @@ test.describe('Scroll position across comment updates', () => {
       const header = headers.find(h => h.closest('diffs-container')!.getBoundingClientRect().bottom > 0);
       if (!header) return null;
       const item = header.closest('diffs-container') as HTMLElement;
-      // Stamp the live node so we can tell a rebuild from an in-place update.
       item.dataset.hunkyardPreserveProbe = '1';
       return { id: header.dataset.filePath!, top: item.getBoundingClientRect().top, scrollTop: pane.scrollTop };
     });
@@ -189,7 +168,6 @@ test.describe('Scroll position across comment updates', () => {
 
     const wasHidden = await page.evaluate(() => document.body.classList.contains('hide-resolved'));
     await page.keyboard.press('h');
-    // Hide-resolved is a CSS class toggle on <body> — wait for it to flip.
     await expect.poll(
       () => page.evaluate(() => document.body.classList.contains('hide-resolved')),
     ).toBe(!wasHidden);

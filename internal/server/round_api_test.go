@@ -9,14 +9,9 @@ import (
 	"github.com/BSH2409/hunkyard/internal/session"
 )
 
-// newRoundsTestServer returns a server with a files-mode session preloaded
-// with R1 and R2 snapshots for "test.md" so handlers can be exercised with
-// ?round=N. The current FileEntry.Content matches R2.
 func newRoundsTestServer(t *testing.T) (*Server, *Session) {
 	t.Helper()
 	s, sess := newTestServer(t)
-	// Set R1 (initial content) and R2 (after one edit) snapshots.
-	// File current Content from newTestServer is "line1\nline2\nline3\n".
 	r1 := "line1\nline2\nline3\n"
 	r2 := "line1\nlineTWO\nline3\nline4\n"
 	sess.Files[0].Content = r2
@@ -76,7 +71,6 @@ func TestHandleFileDiff_Round_OutOfRange(t *testing.T) {
 }
 
 func TestHandleFileDiff_Round_R1NoPrevious(t *testing.T) {
-	// R1 is the baseline — no previous content; diff should be empty hunks.
 	s, _ := newRoundsTestServer(t)
 	req := httptest.NewRequest("GET", "/api/file/diff?path=test.md&round=1", nil)
 	w := httptest.NewRecorder()
@@ -96,7 +90,6 @@ func TestHandleFileDiff_Round_R1NoPrevious(t *testing.T) {
 
 func TestHandleSession_Round_FilesMode(t *testing.T) {
 	s, sess := newRoundsTestServer(t)
-	// Add an extra file that exists only in R2 (not in R1).
 	sess.Files = append(sess.Files, &FileEntry{
 		Path:     "new.md",
 		Status:   "added",
@@ -160,21 +153,11 @@ func TestHandleRounds_LineStats(t *testing.T) {
 	}
 }
 
-// TestCommentsAtOrBeforeRound_ResolutionStateIsCurrent is a regression test
-// for review W3. Stage 1 deliberately exposes the *current* Resolved /
-// ResolvedRound values on every comment, not the state as of the requested
-// round, so the frontend can compute round-faithful resolution from
-// ResolvedRound itself (Stage 2 work). This test pins that contract: a
-// comment authored at R1 and resolved at R3 must surface from
-// /api/file/comments?round=1 with resolved=true and resolved_round=3.
-//
-// If a future change starts rewriting Resolved server-side based on the
-// requested round, this test will fail and force us to update the docs in
-// commentsAtOrBeforeRound and the corresponding Stage 2 frontend code.
+// Deliberately exposes the *current* Resolved / ResolvedRound values on every
+// comment, not the state as of the requested round, so the frontend can compute
+// round-faithful resolution from ResolvedRound itself.
 func TestCommentsAtOrBeforeRound_ResolutionStateIsCurrent(t *testing.T) {
 	srv, sess := newRoundsTestServer(t)
-	// Add a comment at R1 (the seeded session ReviewRound is 2 from the
-	// helper, so set it to 1 first to author).
 	sess.Lock()
 	sess.ReviewRound = 1
 	sess.Unlock()
@@ -183,7 +166,6 @@ func TestCommentsAtOrBeforeRound_ResolutionStateIsCurrent(t *testing.T) {
 		t.Fatal("AddComment failed")
 	}
 
-	// Advance to R3 and resolve.
 	sess.Lock()
 	sess.ReviewRound = 3
 	sess.Unlock()
@@ -191,7 +173,6 @@ func TestCommentsAtOrBeforeRound_ResolutionStateIsCurrent(t *testing.T) {
 		t.Fatal("SetCommentResolved failed")
 	}
 
-	// Fetch with ?round=1 — Stage 1 contract: current resolution state, not state-at-R1.
 	req := httptest.NewRequest("GET", "/api/file/comments?path=test.md&round=1", nil)
 	w := httptest.NewRecorder()
 	srv.ServeHTTP(w, req)
@@ -213,12 +194,6 @@ func TestCommentsAtOrBeforeRound_ResolutionStateIsCurrent(t *testing.T) {
 	}
 }
 
-// TestRoundParam_RejectInvalidConsistently is a regression test for review W2.
-// The four round-aware endpoints must reject malformed ?round values
-// uniformly (400) and accept an empty value (back-compat). Previously
-// /api/file and /api/file/diff returned 400 on garbage while
-// /api/file/comments and /api/comments silently ignored it, leaving
-// callers with two contradictory contracts.
 func TestRoundParam_RejectInvalidConsistently(t *testing.T) {
 	endpoints := []string{
 		"/api/session",
@@ -229,8 +204,8 @@ func TestRoundParam_RejectInvalidConsistently(t *testing.T) {
 	}
 	cases := []struct {
 		name       string
-		round      string // raw query value
-		omit       bool   // if true, append no round param at all
+		round      string
+		omit       bool
 		wantStatus int
 	}{
 		{name: "absent", omit: true, wantStatus: 200},
@@ -238,10 +213,6 @@ func TestRoundParam_RejectInvalidConsistently(t *testing.T) {
 		{name: "garbage", round: "abc", wantStatus: 400},
 		{name: "negative", round: "-1", wantStatus: 400},
 		{name: "zero", round: "0", wantStatus: 400},
-		// A round number that doesn't have a snapshot is valid syntax
-		// (well-formed integer >= 1); the file-scoped endpoints translate
-		// that to 404 "file_not_in_round", and the list endpoints just
-		// return an empty list. Either way it's NOT a 400.
 		{name: "very_large", round: "99999", wantStatus: 0},
 	}
 	for _, ep := range endpoints {
@@ -270,7 +241,6 @@ func TestRoundParam_RejectInvalidConsistently(t *testing.T) {
 				if tc.wantStatus == 200 && w.Code != 200 {
 					t.Errorf("%s round=%q: status=%d, want 200 (body=%s)", ep, tc.round, w.Code, w.Body.String())
 				}
-				// wantStatus == 0: accept any non-400.
 				if tc.wantStatus == 0 && w.Code == 400 {
 					t.Errorf("%s round=%q: unexpectedly returned 400 (body=%s)", ep, tc.round, w.Body.String())
 				}
@@ -340,10 +310,6 @@ func TestHandleRounds_GitMode(t *testing.T) {
 	}
 }
 
-// --- lineStatsForRound edge cases ---
-
-// TestLineStatsForRound_FileAddedAtRoundN: a file with no R(N-1) snapshot
-// but a snapshot at R(N) counts every line as an addition.
 func TestLineStatsForRound_FileAddedAtRoundN(t *testing.T) {
 	sess := &Session{
 		Mode: "files",
@@ -358,8 +324,6 @@ func TestLineStatsForRound_FileAddedAtRoundN(t *testing.T) {
 	}
 }
 
-// TestLineStatsForRound_R1IsBaseline: R1 always returns 0/0 even when
-// snapshots exist.
 func TestLineStatsForRound_R1IsBaseline(t *testing.T) {
 	sess := &Session{
 		Mode: "files",

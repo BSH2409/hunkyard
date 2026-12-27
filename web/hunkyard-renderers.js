@@ -1,45 +1,5 @@
-// hunkyard-renderers.js — pluggable content renderers.
 // Dependencies: window.hunkyard.shared.escapeHTML, window.hunkyard.globMatch (file
 // patterns), window.hunkyard.diagramOverlay (optional, fullscreen view of SVG output).
-//
-// A renderer turns source text into a visual view. Two kinds, registered
-// separately:
-//   - fence renderers, picked by a markdown code-fence info string
-//     (```mermaid), render inside markdown documents and comments shown in
-//     Document view (comments on diff lines may show code);
-//   - file renderers, picked by a path glob (*.mmd), give a whole file a
-//     "<label> / Source" toggle, like Document / Diff for markdown.
-//
-//   window.hunkyard.renderers.register({
-//     kind: 'fence',                   // 'fence' | 'file'
-//     name: 'mermaid',                 // unique per kind; re-registering replaces
-//     langs: ['mermaid'],              // fence: info strings
-//     render(source, ctx) {},          // fill ctx.container, or return an
-//                                      // HTML string / Node (or a Promise)
-//     zoomable: true,                  // optional: fullscreen pan/zoom of <svg> output
-//   });
-//
-//   window.hunkyard.renderers.register({
-//     kind: 'file',
-//     name: 'mermaid',
-//     label: 'Diagram',                // toggle label (default "Rendered")
-//     paths: ['*.mmd', '**/*.mermaid'],// file: path globs
-//     render(source, ctx) {},
-//     anchorFor(element, ctx) {},      // optional: rendered element → file
-//                                      // lines {startLine, endLine, quote?}
-//                                      // (1-based from the start of the
-//                                      // file), or null
-//     zoomable: true,
-//   });
-//
-// ctx: { container, source, kind: 'fence'|'file', path, startLine, endLine,
-// theme: 'light'|'dark', renderer, renderAs(name, source) }. startLine/endLine
-// are the source's lines in the file (0 when the source is not a file, e.g. a
-// fence inside a comment). renderAs hands derived source to the fence
-// renderer `name` (same container), so a file renderer can compose another.
-// Fence comments attach to the whole fence through the gutter.
-// A renderer that throws or rejects leaves the source visible with the error;
-// the rest of the review is unaffected. The contract is experimental.
 (function () {
   'use strict';
 
@@ -50,12 +10,10 @@
   var registry = [];
   var clickInstalled = false;
 
-  // Rendered output by renderer + theme + source. Document re-renders
-  // (comment changes, hide-resolved, SSE) rebuild every target; a hit puts a
-  // clone of the earlier output in place synchronously, so the source <pre>
-  // never shows and the layout does not jump while the renderer runs again.
-  // A clone carries no event listeners, so renderers should not attach any
-  // to their output (anchor clicks are delegated on document).
+  // Document re-renders rebuild every target; a hit puts a clone of the earlier
+  // output in place synchronously, so the source <pre> never shows and the layout
+  // does not jump. A clone carries no event listeners, so renderers should not
+  // attach any to their output (anchor clicks are delegated on document).
   var CACHE_MAX = 50;
   var outputCache = new Map();
 
@@ -119,7 +77,6 @@
     return null;
   }
 
-  // hunkyard-glob-match's rules plus a leading "**/" meaning "at any depth".
   function matchFile(path, pattern) {
     var gm = typeof window !== 'undefined' && window.hunkyard && window.hunkyard.globMatch;
     if (!gm) gm = typeof require === 'function' ? require('./hunkyard-glob-match.js') : null;
@@ -148,10 +105,6 @@
     return source.replace(/\n$/, '').split('\n').length;
   }
 
-  // Markup for a render target: the source stays in the page as a <pre> so
-  // there is something to show before rendering and when rendering fails.
-  // startLine/endLine place the source in its file (0 = not line-mapped); the
-  // file path comes from the enclosing [data-file-path] element.
   function targetHTML(rendererName, kind, source, opts) {
     var o = opts || {};
     var attrs = ' data-hunkyard-renderer="' + escapeHtml(rendererName) + '" data-hunkyard-kind="' + kind + '"';
@@ -168,9 +121,8 @@
     return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   }
 
-  // The theme and palette a target renders in. Targets record it, so a
-  // target Pierre cached off-screen during a theme change re-renders when it
-  // mounts again.
+  // Targets record it, so a target Pierre cached off-screen during a theme change
+  // re-renders when it mounts again.
   function themeKey() {
     if (typeof document === 'undefined') return 'dark';
     var palette = document.documentElement.getAttribute('data-hunkyard-palette');
@@ -194,10 +146,6 @@
     return ctx;
   }
 
-  // Render `source` with the fence renderer `name` into the caller's
-  // container, e.g. a file renderer that converts its format to mermaid.
-  // Resolves to that renderer's result (an HTML string, a Node, or nothing
-  // when it filled the container). The derived source has no file lines.
   function renderAs(name, source, parent) {
     var r = byName('fence', name);
     if (!r) return Promise.reject(new Error('no fence renderer named ' + name));
@@ -216,7 +164,6 @@
     return Promise.resolve().then(function () { return r.render(source, ctx); });
   }
 
-  // The file a target belongs to: its enclosing line block's path.
   function filePathOf(target) {
     var holder = target.closest('[data-file-path]');
     return holder ? holder.getAttribute('data-file-path') : '';
@@ -280,10 +227,9 @@
     return byName(target.getAttribute('data-hunkyard-kind') || 'fence', target.getAttribute('data-hunkyard-renderer'));
   }
 
-  // Does the page already hold an element with one of the ids in `output`
-  // (other than inside `replacing`)? Two copies of one mermaid SVG share ids,
-  // and a marker reference can then resolve to a hidden copy and drop the
-  // arrowheads, so such a target renders afresh instead.
+  // Two copies of one mermaid SVG share ids, and a marker reference can then resolve
+  // to a hidden copy and drop the arrowheads, so such a target renders afresh
+  // instead.
   function idsInUse(output, replacing) {
     var withId = output.querySelectorAll('[id]');
     for (var i = 0; i < withId.length; i++) {
@@ -293,8 +239,6 @@
     return false;
   }
 
-  // Show a render result: drop any error, hide the source, wire anchors and
-  // the expand button.
   function markRendered(target, renderer, ctx, output) {
     var err = target.querySelector(':scope > .hunkyard-render-error');
     if (err) err.remove();
@@ -305,7 +249,6 @@
     addExpandButton(target, renderer, output);
   }
 
-  // Render one target. Returns a Promise that settles when done; never rejects.
   function renderTarget(target) {
     var renderer = rendererOf(target);
     if (!renderer) return Promise.resolve();
@@ -345,8 +288,6 @@
     });
   }
 
-  // Wrap bare `pre > code.language-X` blocks in comment bodies
-  // that a fence renderer claims, so they render like document fences.
   function wrapBareFences(root) {
     var codes = root.querySelectorAll('pre > code[class*="language-"]');
     for (var i = 0; i < codes.length; i++) {
@@ -366,18 +307,14 @@
     }
   }
 
-  // A target that was never rendered, or was rendered in another theme
-  // (it was off-screen in Pierre's cache when the theme changed).
   function isStale(target) {
     return !target.hasAttribute('data-hunkyard-state') || target.getAttribute('data-hunkyard-theme') !== themeKey();
   }
 
-  // Does anything under root need renderAll?
   function needsRender(root) {
     var r = root || document;
     var targets = r.querySelectorAll('.hunkyard-render');
     for (var i = 0; i < targets.length; i++) if (isStale(targets[i])) return true;
-    // Comments start as bare fences; renderAll wraps them before rendering.
     var codes = r.querySelectorAll('pre > code[class*="language-"]');
     for (var j = 0; j < codes.length; j++) {
       var pre = codes[j].parentElement;
@@ -388,7 +325,6 @@
     return false;
   }
 
-  // Render every target under root that is not rendered in the current theme.
   function renderAll(root) {
     var r = root || document;
     installAnchorClicks();
@@ -401,8 +337,8 @@
     return Promise.all(pending);
   }
 
-  // Re-render every target under root (theme change). The cache is keyed
-  // by theme, but clear it so a re-applied palette renders afresh too.
+  // The cache is keyed by theme, but clear it so a re-applied palette renders
+  // afresh too.
   function rerenderAll(root) {
     outputCache.clear();
     var targets = (root || document).querySelectorAll('.hunkyard-render[data-hunkyard-state]');
@@ -411,11 +347,6 @@
     return Promise.all(pending);
   }
 
-  // Map a rendered element to file lines through a file renderer's anchorFor,
-  // which counts lines from the start of the file. null when the target is
-  // not a file, the renderer has no anchorFor, or it declines (comment on the
-  // whole file via the gutter). An optional `quote` is kept only when it is
-  // text of the chosen lines, like a selection quote.
   function anchorAt(target, element) {
     var renderer = rendererOf(target);
     if (!renderer || !renderer.anchorFor) return null;
@@ -435,9 +366,6 @@
     return out;
   }
 
-  // A click on rendered output that the renderer maps to lines dispatches a
-  // bubbling `hunkyard:render-anchor` event ({path, startLine, endLine, quote}); the
-  // review page opens a comment form for it.
   function installAnchorClicks() {
     if (clickInstalled || typeof document === 'undefined') return;
     clickInstalled = true;

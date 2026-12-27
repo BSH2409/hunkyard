@@ -13,11 +13,8 @@ import (
 	"github.com/BSH2409/hunkyard/internal/feedback"
 )
 
-// writeDebounce is how long scheduleWrite waits before writing; a variable
-// so a test can keep a write pending for as long as it needs.
 var writeDebounce = 200 * time.Millisecond
 
-// scheduleWrite debounces writes to disk.
 // scheduleWrite must be called with s.mu held.
 func (s *Session) scheduleWrite() {
 	s.pendingWrite = true
@@ -43,8 +40,6 @@ func (s *Session) scheduleWrite() {
 	})
 }
 
-// hunkyardJSONPath returns the review identity path. In v4 the identity is a
-// folder containing review.json and snapshots.json — see ReviewPathsFor.
 func (s *Session) hunkyardJSONPath() string {
 	if s.OutputDir != "" {
 		return filepath.Join(s.OutputDir, ".hunkyard")
@@ -61,8 +56,6 @@ func (s *Session) hunkyardJSONPath() string {
 	return filepath.Join(s.RepoRoot, ".hunkyard")
 }
 
-// writeFilesSnapshot holds all session state needed to write the review file,
-// captured under lock so that disk I/O can happen without holding the lock.
 type writeFilesSnapshot struct {
 	changeSeq               int
 	hunkyardPath            string
@@ -81,9 +74,7 @@ type writeFilesSnapshot struct {
 	pendingRemoteDeletes    []RemoteRef
 	lastLoadedRemoteDeletes map[RemoteRef]struct{}
 	deletedCommentIDs       map[string]map[string]struct{}
-	// Per-file data needed for the merge. We copy comments so the snapshot
-	// is independent of later in-memory mutations.
-	files []writeFileSnapshot
+	files                   []writeFileSnapshot
 }
 
 type writeFileSnapshot struct {
@@ -93,8 +84,6 @@ type writeFileSnapshot struct {
 	comments []Comment
 }
 
-// handleExternalDeletion checks if the review file was deleted externally and clears
-// the in-memory review if so. Returns true if the file was deleted.
 func (s *Session) handleExternalDeletion(hunkyardPath string) bool {
 	s.mu.RLock()
 	lastMtime := s.lastHunkyardJSONMtime
@@ -110,13 +99,9 @@ func (s *Session) handleExternalDeletion(hunkyardPath string) bool {
 	return s.clearReviewData(lastMtime)
 }
 
-// clearReviewData resets everything a review file holds after that file was
-// deleted from outside (`hunkyard comment --clear`, `hunkyard cleanup`, manual
-// `rm`), so the next write does not bring any of it back. The review starts
-// again at round 1. lastMtime is the modification time the caller compared
-// with; when it is no longer the current one, someone else handled the
-// deletion and the review may hold new data, so nothing is cleared. Reports
-// whether it cleared the review. Caller must NOT hold s.mu.
+// lastMtime is the modification time the caller compared with; when it is no
+// longer the current one, someone else handled the deletion and the review
+// may hold new data, so nothing is cleared. Caller must NOT hold s.mu.
 func (s *Session) clearReviewData(lastMtime time.Time) bool {
 	s.mu.Lock()
 	if !s.lastHunkyardJSONMtime.Equal(lastMtime) {
@@ -161,8 +146,6 @@ func (s *Session) clearReviewData(lastMtime time.Time) bool {
 	return true
 }
 
-// buildHunkyardJSON loads the existing review file from disk, applies the snapshot metadata,
-// and merges per-file comments.
 func buildHunkyardJSON(snap writeFilesSnapshot) HunkyardJSON {
 	cj := HunkyardJSON{Files: make(map[string]HunkyardJSONFile)}
 	if data, err := atomicfile.ReadFile(ReviewPathsFor(snap.hunkyardPath).Review); err == nil {
@@ -203,9 +186,9 @@ func buildHunkyardJSON(snap writeFilesSnapshot) HunkyardJSON {
 	return cj
 }
 
-// applyDeletedCommentIDs removes explicitly deleted comments even when their
-// paths no longer have a FileEntry (for example, after a base change or rename).
-// Tombstones are authoritative over both disk-only and in-memory copies.
+// Applies even when a comment's path no longer has a FileEntry (for example,
+// after a base change or rename). Tombstones are authoritative over both
+// disk-only and in-memory copies.
 func applyDeletedCommentIDs(cj *HunkyardJSON, deletedByPath map[string]map[string]struct{}) {
 	for path, deletedIDs := range deletedByPath {
 		file, ok := cj.Files[path]
@@ -227,8 +210,6 @@ func applyDeletedCommentIDs(cj *HunkyardJSON, deletedByPath map[string]map[strin
 	}
 }
 
-// takeDaemonState copies what only the daemon changes, besides comments, from
-// its memory into the review file.
 func (cj *HunkyardJSON) takeDaemonState(snap writeFilesSnapshot) {
 	cj.ToolMarks = snap.toolMarks
 	cj.Decisions = snap.decisions
@@ -266,8 +247,6 @@ func reconcilePendingRemoteDeletes(snap, disk []RemoteRef, lastLoaded map[Remote
 	return out
 }
 
-// mergeFileSnapshotIntoHunkyardJSON merges a single file's comments from the snapshot
-// with any disk-only comments, and updates the HunkyardJSON.
 func mergeFileSnapshotIntoHunkyardJSON(cj *HunkyardJSON, fs writeFileSnapshot) {
 	diskFile, hasDisk := cj.Files[fs.path]
 
@@ -304,27 +283,15 @@ func hunkyardJSONIsEmpty(cj HunkyardJSON) bool {
 		len(cj.PendingRemoteDeletes) == 0 && len(cj.ToolMarks) == 0 && len(cj.Decisions) == 0
 }
 
-// WriteFiles writes the review file to disk.
-//
-// The implementation snapshots all needed session state under RLock, then
-// releases the lock before doing any disk I/O (ReadFile, Stat, WriteFile).
-// This prevents a slow filesystem from blocking comment operations.
-//
-// Concurrency note: callers that need to guarantee the write is observable
-// before returning a path to a client (e.g. POST /api/finish) MUST use
-// SyncWriteFiles, which serializes against the debounce timer via writeMu
-// and surfaces write errors. Bare WriteFiles is for the timer callback and
-// best-effort flushes (focus change, shutdown).
+// Releases the lock before doing any disk I/O. This prevents a slow
+// filesystem from blocking comment operations. Callers that need to guarantee
+// the write is observable before returning a path to a client (e.g. POST
+// /api/finish) MUST use SyncWriteFiles, which serializes against the debounce
+// timer via writeMu and surfaces write errors.
 func (s *Session) WriteFiles() {
 	_ = s.writeFilesErr()
 }
 
-// SyncWriteFiles flushes pending state to disk synchronously, serialized
-// against the debounce timer and ClearAllComments. It cancels any pending
-// debounced write so the writeFilesErr call below is the authoritative
-// flush. Returns an error if the on-disk write failed; callers translate
-// that into a 5xx response rather than handing back a path to a missing
-// file.
 func (s *Session) SyncWriteFiles() error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -341,10 +308,6 @@ func (s *Session) SyncWriteFiles() error {
 	return s.writeFilesErr()
 }
 
-// writeFilesErr is the actual write implementation. Returns an error so
-// SyncWriteFiles can surface failures to HTTP callers; the timer callback
-// and best-effort callers via WriteFiles ignore the error (preserving the
-// pre-existing log-and-continue behaviour).
 func (s *Session) writeFilesErr() error {
 	hunkyardPath := s.hunkyardJSONPath()
 	if hunkyardPath == "" {
@@ -362,7 +325,6 @@ func (s *Session) writeFilesErr() error {
 	})
 }
 
-// writeReviewFile builds and writes review.json from memory and disk.
 // Callers hold the review lock.
 func (s *Session) writeReviewFile(hunkyardPath string) error {
 	snap := s.snapshotForWrite(hunkyardPath)
@@ -370,10 +332,9 @@ func (s *Session) writeReviewFile(hunkyardPath string) error {
 
 	paths := ReviewPathsFor(snap.hunkyardPath)
 	if hunkyardJSONIsEmpty(cj) {
-		// B1: remove ONLY review.json. Snapshots are server-only state and
-		// may still be valid for the timeline; full-folder cleanup belongs to
-		// explicit cleanup paths (RemoveReview, ClearAllComments,
-		// stale review retention, CleanupOnApproval).
+		// Remove ONLY review.json. Snapshots are server-only state and may still
+		// be valid for the timeline; full-folder cleanup belongs to explicit
+		// cleanup paths.
 		if err := os.Remove(paths.Review); err != nil && !os.IsNotExist(err) {
 			return fmt.Errorf("removing empty review file: %w", err)
 		}
@@ -403,9 +364,9 @@ func (s *Session) writeReviewFile(hunkyardPath string) error {
 		s.lastWritten = written
 		s.pendingWrite = s.changeSeq != snap.changeSeq
 		s.clearWrittenDeletedCommentIDs(snap.deletedCommentIDs)
-		// Sync in-memory pending-delete state to what we just wrote, so the
-		// next snapshot does not re-include IDs that a concurrent
-		// `hunkyard push` already drained. See reconcilePendingRemoteDeletes.
+		// Sync in-memory pending-delete state to what we just wrote, so the next
+		// snapshot does not re-include IDs that a concurrent `hunkyard push`
+		// already drained.
 		s.pendingRemoteDeletes = append(s.pendingRemoteDeletes[:0:0], cj.PendingRemoteDeletes...)
 		s.lastLoadedPendingDeletes = make(map[RemoteRef]struct{}, len(cj.PendingRemoteDeletes))
 		for _, ref := range cj.PendingRemoteDeletes {
@@ -416,9 +377,9 @@ func (s *Session) writeReviewFile(hunkyardPath string) error {
 	return nil
 }
 
-// clearWrittenDeletedCommentIDs acknowledges only tombstones included in a
-// completed write snapshot. Deletions recorded while that write was doing disk
-// I/O belong to a later write and must remain pending. Caller must hold s.mu.
+// Acknowledges only tombstones included in a completed write snapshot.
+// Deletions recorded while that write was doing disk I/O belong to a later
+// write and must remain pending. Caller must hold s.mu.
 func (s *Session) clearWrittenDeletedCommentIDs(written map[string]map[string]struct{}) {
 	for path, ids := range written {
 		current := s.deletedCommentIDs[path]
@@ -434,8 +395,8 @@ func (s *Session) clearWrittenDeletedCommentIDs(written map[string]map[string]st
 	}
 }
 
-// cloneCommentsWithReplies copies comments and their reply slices, which
-// reply edits change in place under s.mu while a write marshals the copy.
+// Reply edits change the reply slices in place under s.mu while a write
+// marshals the copy.
 func cloneCommentsWithReplies(comments []Comment) []Comment {
 	out := make([]Comment, len(comments))
 	copy(out, comments)
@@ -445,9 +406,6 @@ func cloneCommentsWithReplies(comments []Comment) []Comment {
 	return out
 }
 
-// snapshotForWrite captures all session state needed by WriteFiles under RLock.
-// The returned snapshot owns its own copies of comment slices, so it is safe
-// to use after the lock is released.
 func (s *Session) snapshotForWrite(hunkyardPath string) writeFilesSnapshot {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -497,9 +455,8 @@ func (s *Session) snapshotForWrite(hunkyardPath string) writeFilesSnapshot {
 	return snap
 }
 
-// adoptComments replaces mem with the comments on disk, keeping mem's order,
-// and reports whether anything changed. Only for a time without pending
-// changes, when whatever differs was changed on disk.
+// Only for a time without pending changes, when whatever differs was changed
+// on disk.
 func adoptComments(mem *[]Comment, disk []Comment) bool {
 	onDisk := make(map[string]Comment, len(disk))
 	for _, c := range disk {
@@ -585,7 +542,6 @@ func (s *Session) mergeExternalHunkyardJSON() bool {
 	}
 	s.lastHunkyardJSONMtime = info.ModTime()
 	s.lastWritten = newWrittenState(cj)
-	// Disk is authoritative for external edits — clear deleted tracking
 	s.deletedCommentIDs = nil
 
 	changed := false
@@ -611,7 +567,6 @@ func (s *Session) mergeExternalHunkyardJSON() bool {
 	}
 
 	if changed {
-		// `hunkyard comment` writes here without the server: agent activity.
 		s.MarkActivity("review-file")
 		s.notify(SSEEvent{Type: "comments-changed"})
 	}
@@ -619,10 +574,9 @@ func (s *Session) mergeExternalHunkyardJSON() bool {
 	return changed
 }
 
-// adoptAgentState takes over the stored tool marks, questions and checklist and
-// returns the events for what changed. Only the daemon adds any, so they
-// differ once the review was deleted and started again between two looks at
-// the file. Must be called with s.mu held and no write pending.
+// Only the daemon adds any, so they differ once the review was deleted and
+// started again between two looks at the file. Must be called with s.mu held
+// and no write pending.
 func (s *Session) adoptAgentState(cj *HunkyardJSON) []string {
 	var changed []string
 	if len(s.toolMarks) > 0 && len(cj.ToolMarks) == 0 {
@@ -640,10 +594,8 @@ func (s *Session) adoptAgentState(cj *HunkyardJSON) []string {
 	return changed
 }
 
-// adoptExternalPinRoutes adds live-route file entries for DOM pins written
-// by `hunkyard comment` while this session is running. The merge above only
-// updates paths the session already has, and the first pin on a page is
-// what creates that path. Must be called with s.mu held.
+// The merge above only updates paths the session already has, and the first
+// pin on a page is what creates that path. Must be called with s.mu held.
 func (s *Session) adoptExternalPinRoutes(cj *HunkyardJSON) bool {
 	if s.ReviewType != "live" && s.ReviewType != "preview" {
 		return false

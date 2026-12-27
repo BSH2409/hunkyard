@@ -8,9 +8,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/session"
 )
 
-// handleRuleVerdict handles PUT /api/comment/{id}/verdict?path=X: the
-// reviewer confirms a rule finding (it stays open for the agent) or
-// dismisses it (it is resolved and counts against the check).
 func (s *Server) handleRuleVerdict(w http.ResponseWriter, r *http.Request, path, commentID string) {
 	if r.Method != http.MethodPut {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)

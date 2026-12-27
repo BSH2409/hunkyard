@@ -24,7 +24,6 @@ func (e BulkCommentEntry) pinRoute() string {
 	return e.Pathname
 }
 
-// addPinComment appends a DOM pin to a live or preview review and writes it.
 func addPinComment(hunkyardPath, selector, route, body, author string) (session.Comment, error) {
 	var c session.Comment
 	err := updateReviewFile(hunkyardPath, func(cj *session.HunkyardJSON) error {
@@ -35,9 +34,8 @@ func addPinComment(hunkyardPath, selector, route, body, author string) (session.
 	return c, err
 }
 
-// appendPin adds a live-mode pin to cj. The file key is the page route, matching
+// The file key is the page route, matching
 // the browser composer (POST /api/file/comments?path=<pathname>).
-// pages caches live page fetches across calls; nil fetches every time.
 func appendPin(cj *session.HunkyardJSON, selector, route, body, author string, pages livePageCache) (session.Comment, error) {
 	if cj.ReviewType != "live" && cj.ReviewType != "preview" {
 		return session.Comment{}, fmt.Errorf("--selector is only supported for live and preview reviews")
@@ -121,8 +119,6 @@ func defaultLiveRoute(origin string) string {
 	if origin == "" {
 		return "/"
 	}
-	// Origin is a URL (http://localhost:3000/dashboard). Use its path when
-	// the caller did not pass --route.
 	if i := strings.Index(origin, "://"); i >= 0 {
 		rest := origin[i+3:]
 		if slash := strings.Index(rest, "/"); slash >= 0 {

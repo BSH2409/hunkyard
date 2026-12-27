@@ -10,15 +10,11 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// menuIndex is the index of the first menu row whose label starts with
-// prefix, or -1.
 func menuIndex(m Model, prefix string) int {
 	items, _, _ := m.menuItems()
 	return slices.IndexFunc(items, func(item menuItem) bool { return strings.HasPrefix(item.label, prefix) })
 }
 
-// menuRows is the menu's labels, the read-only note and a "──" for the rule
-// between the two groups, in order.
 func menuRows(m Model) []string {
 	items, viewStart, readOnly := m.menuItems()
 	rows := []string{}
@@ -38,14 +34,11 @@ func menuRows(m Model) []string {
 
 func actionID(a action) string { return fmt.Sprint(a.key, a.on) }
 
-// TestMenuRowsRunLikeTheirShortcuts opens the menu in situations that
-// between them show every action with a menu label, and checks that each
-// row leaves the same model and effect as pressing its shortcut.
 func TestMenuRowsRunLikeTheirShortcuts(t *testing.T) {
 	situations := []struct {
 		name  string
 		keys  []termui.Key
-		packs bool // packInventory instead of fixtureInventory
+		packs bool
 	}{
 		{"conflict", keys("1"), false},
 		{"duplicate", keys("1 j"), false},
@@ -192,7 +185,7 @@ func TestMenu(t *testing.T) {
 		keys       []termui.Key
 		wantEffect *Effect
 		wantOpen   bool
-		check      func(Model) string // a complaint, or ""
+		check      func(Model) string
 	}{
 		{name: "keep the first member", keys: keys("1 enter enter"), wantEffect: &Effect{Kind: effectResolve, RuleID: "r-conf1"}},
 		{name: "keep the second member", keys: keys("1 enter down enter"), wantEffect: &Effect{Kind: effectResolve, RuleID: "r-conf2"}},
@@ -253,7 +246,6 @@ func TestMenu(t *testing.T) {
 	}
 }
 
-// summary is the part of a model a key changes, for failure messages.
 func summary(m Model) string {
 	return fmt.Sprintf("tab %d suggestion %d rule %d member %d filters %d %q %q %q marks %v form %+v message %q help %v menu %v at %d",
 		m.tab, m.suggestionCursor, m.ruleCursor, m.member, m.statusFilter, m.scopeFilter, m.surfaceFilter, m.search, m.selections,
@@ -288,7 +280,7 @@ func TestViewMenu(t *testing.T) {
 		name          string
 		keys          []termui.Key
 		width, height int
-		want          []string // each on some line, in this order
+		want          []string
 		wantNot       []string
 	}{
 		{

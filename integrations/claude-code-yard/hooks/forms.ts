@@ -1,5 +1,4 @@
-// The forms: how each one opens, the keys of its steps, and the operation
-// its last step decides. Mirrors internal/yardtui/forms.go.
+// Mirrors internal/yardtui/forms.go.
 
 import type { Form, FormKind, Inventory, InventoryRule, Mode, Op, Scope, ViewState } from '../types'
 import { rescopeBatch, retireBatch } from './batch'
@@ -27,13 +26,11 @@ export type Result = { view: ViewState; op: Op | null }
 
 export const none = (view: ViewState): Result => ({ view, op: null })
 
-/** The answers of a confirmation, in the order the chooser lists them. */
 const CONFIRM_YES = 0
 export const CONFIRM_NO = 1
 
 export const GONE_RULE = 'This rule is gone; press r to reload.'
 
-/** Keys with a name; any other key of two or more characters is pasted text. */
 export const NAMED_KEYS = new Set([
   'up',
   'down',
@@ -84,7 +81,6 @@ const closed = (view: ViewState): ViewState => ({ ...view, mode: 'browse', form:
 
 const finished = (view: ViewState, op: Op): Result => ({ view: closed(view), op })
 
-/** Applies key to the open form. */
 export function reduceForm(view: ViewState, inventory: Inventory, key: string): Result {
   const form = view.form
   if (!form || key === 'esc') {
@@ -120,7 +116,6 @@ function reduceEditor(view: ViewState, inventory: Inventory, key: string): Resul
   return none({ ...view, draft: view.draft + key.replace(/\p{C}/gu, '') })
 }
 
-/** Confirms the current step: ends the form with an op or moves it to its next step. */
 function advance(view: ViewState, inventory: Inventory, form: Form): Result {
   const directive = view.draft.trim()
   if (EXAMPLE_MODES.has(view.mode)) {
@@ -190,7 +185,6 @@ function advance(view: ViewState, inventory: Inventory, form: Form): Result {
   return finished(view, { type: 'create', ...from, directive: form.directive, scope: scope.kind, ...repoKeyOf(scope), surfaces: [...form.checked] })
 }
 
-/** A merge passes only what differs from the retained rule. */
 function mergeOp(inventory: Inventory, form: Form): Op {
   const retained = ruleById(inventory, form.retainedId)
   const scope = form.scope ?? (retained ? scopeOf(retained) : { kind: 'global', repoKey: '' })
@@ -205,12 +199,8 @@ function mergeOp(inventory: Inventory, form: Form): Op {
 
 const repoKeyOf = (scope: Scope) => (scope.kind === 'repository' ? { repoKey: scope.repoKey } : {})
 
-// ── Opening a form ──────────────────────────────────────────────────────
-
-/** The example choice's Remove row. */
 const EXAMPLE_REMOVE = 1
 
-/** E: the prefer step prefilled from the rule's example, after a choice between changing and removing it when the rule has one. */
 export function startExample(view: ViewState, rule: InventoryRule): ViewState {
   const exampleDraft = rule.example ? { ...rule.example } : { prefer: '', avoid: '' }
   return {
@@ -221,7 +211,6 @@ export function startExample(view: ViewState, rule: InventoryRule): ViewState {
   }
 }
 
-/** m on marked rules: the merge form over the marked rules it can merge; the merge clears the marks. */
 export function startMarkedMerge(view: ViewState, inventory: Inventory, members: string[]): ViewState {
   const marked = marksOf(view).length
   if (members.length === 1 && marked > 1) {
@@ -231,7 +220,6 @@ export function startMarkedMerge(view: ViewState, inventory: Inventory, members:
   return started.form ? { ...started, form: { ...started.form, fromMarks: true } } : started
 }
 
-/** Opens the merge form with retainId chosen; a null prefill scope means the retained rule's. */
 export function startMerge(view: ViewState, inventory: Inventory, members: string[], retainId: string, prefill: Scope | null): ViewState {
   if (members.length < 2) {
     return { ...view, message: MERGE_NEEDS_TWO }
@@ -243,14 +231,12 @@ export function startMerge(view: ViewState, inventory: Inventory, members: strin
   }
 }
 
-/** x on marks: one Yes / No for every rule of ids. */
 export const startRetireBatch = (view: ViewState, ids: string[]): ViewState => ({
   ...view,
   mode: 'confirm',
   form: { ...blankForm('retire'), choice: CONFIRM_NO, batch: ids },
 })
 
-/** g on marked rules: one scope chooser for every rule of ids, on the selected rule's scope. */
 export function startRescopeBatch(view: ViewState, inventory: Inventory, ids: string[]): ViewState {
   const scopes = scopeChoices(inventory)
   const selected = selectedRule(inventory, view)
@@ -259,12 +245,6 @@ export function startRescopeBatch(view: ViewState, inventory: Inventory, ids: st
 
 export const MERGE_NEEDS_TWO = 'A merge needs at least two rules; mark them with space.'
 
-/**
- * Opens the new rule form. From an observation it prefills the excerpt, the
- * observation's repository when it has one, and its suggested surfaces.
- * Without one (observationId '') it starts empty, offers every scope and
- * preselects the one the scope filter shows, or global.
- */
 export function startCreate(view: ViewState, inventory: Inventory, observationId: string): ViewState {
   if (observationId === '') {
     const scopes = scopeChoices(inventory)
@@ -298,7 +278,5 @@ export function startCreate(view: ViewState, inventory: Inventory, observationId
     },
   }
 }
-
-// ── Helpers ─────────────────────────────────────────────────────────────
 
 export const scopeIndex = (scopes: Scope[], target: Scope) => Math.max(0, scopes.findIndex(scope => sameScope(scope, target)))

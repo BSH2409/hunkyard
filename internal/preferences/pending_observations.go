@@ -7,9 +7,8 @@ import (
 	"slices"
 )
 
-// unprocessedObservations reads the pending observations no rule of current
-// has used, without locking. It skips a line it cannot read; maintenance,
-// which works the queue off, quarantines one instead.
+// It skips a line it cannot read; maintenance, which works the queue off,
+// quarantines one instead.
 func (s *Store) unprocessedObservations(current *generation) ([]observation, error) {
 	data, err := regularFile(s.dataPath("observations", "pending.jsonl"))
 	if os.IsNotExist(err) {
@@ -32,8 +31,6 @@ func (s *Store) unprocessedObservations(current *generation) ([]observation, err
 	return waiting, nil
 }
 
-// unprocessedCount is how many observations wait, or 0 when the queue cannot
-// be read.
 func (s *Store) unprocessedCount(current *generation) int {
 	waiting, _ := s.unprocessedObservations(current)
 	return len(waiting)

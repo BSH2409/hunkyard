@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# check-asset-budget.sh — fail CI when embedded assets or the binary blow past budget.
-#
-# hunkyard ships every file in web/ inside the Go binary (embed.FS), so a heavy
-# vendor bump or an accidentally committed fixture inflates both page weight
-# and binary size. This script checks gzip sizes from asset-budget.json
-# plus a linux/amd64 binary build. No bundler involved — plain file sizes.
-#
-# Usage: bash scripts/check-asset-budget.sh [--binary-only|--web-only]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

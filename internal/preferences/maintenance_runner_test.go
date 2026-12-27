@@ -205,8 +205,6 @@ func TestCronLineCarriesItsTriggerAndRefreshesAnOldBlock(t *testing.T) {
 	}
 }
 
-// A capture while the model runs makes its proposal stale; the retry must be
-// built from the new batch, or it is stale again and both paid runs fail.
 func TestAutomaticMaintenanceRetriesAStaleProposalOnTheNewBatch(t *testing.T) {
 	s := storeWithPending(t)
 	calls := 0

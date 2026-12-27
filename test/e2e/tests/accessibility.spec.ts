@@ -3,14 +3,10 @@ import AxeBuilder from '@axe-core/playwright';
 import { clearAllComments, loadPage } from './helpers';
 
 test.describe('Accessibility', () => {
-  // Each test loads the page itself (with its boost setting), so beforeEach
-  // only resets server state: a leftover comment would change what is audited.
   test.beforeEach(async ({ request }) => {
     await clearAllComments(request);
   });
 
-  // Switch to an explicit theme and wait until it has fully applied.
-  //
   // `.toggle-btn` and other chrome elements transition colors over 150ms
   // (`transition: all 0.15s` in style.css). Axe would otherwise measure the
   // buttons mid-transition — light-theme tokens interpolating toward dark on
@@ -36,10 +32,9 @@ test.describe('Accessibility', () => {
     );
   }
 
-  // Syntax colours belong to the theme and are shown as designed, so with
-  // the boost off the contrast audit skips token text (spans carrying Pierre's
+  // Syntax colours belong to the theme and are shown as designed, so with the
+  // boost off the contrast audit skips token text (spans carrying Pierre's
   // --diffs-token-* properties). Everything Hunkyard draws itself is audited.
-  // With "Boost low-contrast syntax colours" on, token text is audited too.
   const isToken = (html: string) => /^<span style="--diffs-token-/.test(html);
 
   async function audit(page: Page, boost: boolean) {
@@ -88,7 +83,6 @@ test.describe('Accessibility', () => {
         ) || []).filter(row => row.getBoundingClientRect().width > 0).map(row => {
           const style = getComputedStyle(row);
           const foreground = hex(style.color);
-          // Composite translucent GitHub row tints over the actual editor surface.
           const background = hex(style.backgroundColor, getComputedStyle(host).getPropertyValue('--hunkyard-editor-bg'));
           return { path: (host as HTMLElement).dataset.hunkyardPath, line: row.dataset.columnNumber,
             type: row.dataset.lineType, foreground, background, ratio: contrast(foreground, background) };
@@ -97,8 +91,6 @@ test.describe('Accessibility', () => {
     });
   }
 
-  // One load per boost setting: audit the default theme, then each explicit
-  // theme (gutter contrast + full audit).
   for (const boost of [false, true]) {
     const label = boost ? ' (syntax boost on)' : '';
 

@@ -30,12 +30,6 @@ const stripAnsi = (text: string) => text.replace(ANSI, '').replace(/\t/g, '  ')
 
 const isClaude = (author: string) => /claude/i.test(author)
 
-// ── Documents ───────────────────────────────────────────────────────────
-
-/**
- * Turns `git diff` output into rows. `+` and context lines anchor to their
- * new line number; a `-` line anchors to the new-side position it sits at.
- */
 export function parseDiff(text: string): Row[] {
   const rows: Row[] = []
   let path = ''
@@ -108,10 +102,8 @@ export function parseDiff(text: string): Row[] {
   return rows
 }
 
-/** One line telling what a tool call did. */
 const REVIEW_HEAD = 'Hunkyard review:'
 
-/** This mod's own tool calls, and the lookup that loads them, are left out of the chat. */
 function isHunkyardPlumbing(tool: string, input: Record<string, unknown>): boolean {
   if (tool.startsWith(TOOL_PREFIX)) return true
   return tool === 'ToolSearch' && typeof input.query === 'string' && input.query.includes('hunkyard-tui')
@@ -133,11 +125,6 @@ function toolSummary(tool: string, input: Record<string, unknown>): string {
   return `${name}(${arg.replace(/\s+/g, ' ').slice(0, 120)})`
 }
 
-/**
- * The conversation as rows: a title per message, its text lines anchored to
- * `chat:<index>`, and each tool call with the head of its output, anchored
- * to `chat:<index>/<tool_use_id>`.
- */
 export function chatDoc(messages: readonly SessionMessage[]): { doc: Doc; index: ChatIndex } {
   const rows: Row[] = []
   const index: ChatIndex = []
@@ -147,7 +134,6 @@ export function chatDoc(messages: readonly SessionMessage[]): { doc: Doc; index:
     const tools = message.toolUses.filter(use => !isHunkyardPlumbing(use.tool, use.input))
     const hasTools = tools.length > 0
 
-    // The review this mod sent shows as one line, not the whole prompt.
     if (message.role === 'user' && text.startsWith(REVIEW_HEAD)) {
       rows.push({ kind: 'note', text: `↳ you sent a hunkyard review: ${text.split('\n')[0]?.slice(REVIEW_HEAD.length).trim()}`, role: 'user' })
       return
@@ -208,8 +194,6 @@ export function fileDoc(path: string, content: string): Doc {
   return { source: 'file', title: path, rows }
 }
 
-// ── hunkyard's review.json ──────────────────────────────────────────────────
-
 type HunkyardReply = { id?: string; body?: string; author?: string; created_at?: string }
 type HunkyardComment = HunkyardReply & {
   start_line?: number
@@ -220,7 +204,6 @@ type HunkyardComment = HunkyardReply & {
   replies?: HunkyardReply[]
 }
 
-/** Reads hunkyard's review.json into code threads. */
 export function hunkyardThreadsOf(json: string): Thread[] {
   let parsed: unknown
   try {
@@ -266,12 +249,8 @@ export function hunkyardThreadsOf(json: string): Thread[] {
   return threads
 }
 
-// ── The conversation as a hunkyard plan ─────────────────────────────────────
-
-/** The plan a session's chat comments live in. */
 export const chatPlanSlug = (sessionId: string) => `claude-chat-${sessionId.replace(/[^a-z0-9]/gi, '').slice(0, 8).toLowerCase()}`
 
-/** What a chat row adds before its text in the saved markdown. */
 export function chatLinePrefix(row: Row): string {
   if (row.kind === 'title') return '### '
   if (row.role === 'tool' || row.kind === 'note') return '> '
@@ -279,14 +258,13 @@ export function chatLinePrefix(row: Row): string {
 }
 
 /**
- * The conversation as markdown for `hunkyard plan`: row i is line i + 1, so a
- * comment's line numbers in hunkyard are row indices plus one.
+ * row i is line i + 1, so a comment's line numbers in hunkyard are row indices
+ * plus one.
  */
 export function chatMarkdownOf(doc: Doc): string {
   return doc.rows.map(row => `${chatLinePrefix(row)}${row.text}`.replace(/\s+$/, '')).join('\n') + '\n'
 }
 
-/** Plan threads (lines of the saved markdown) put back on their messages. */
 export function chatThreadsFromPlan(planThreads: readonly Thread[], rows: readonly Row[]): Thread[] {
   return planThreads.map(thread => {
     const first = rows[thread.start - 1]
@@ -299,15 +277,12 @@ export function chatThreadsFromPlan(planThreads: readonly Thread[], rows: readon
   })
 }
 
-// ── Review state ────────────────────────────────────────────────────────
-
 export type Pending = {
   comments: Thread[]
   replies: { thread: Thread; reply: Reply }[]
   unread: number
 }
 
-/** What the person wrote that Claude has not seen, and what Claude wrote that the person has not. */
 export function pendingOf(threads: readonly Thread[], sent: readonly string[], seen: readonly string[]): Pending {
   const isSent = new Set(sent)
   const isSeen = new Set(seen)
@@ -340,7 +315,6 @@ export function pendingOf(threads: readonly Thread[], sent: readonly string[], s
   return { comments, replies, unread }
 }
 
-/** Every Claude-authored id, to mark as seen. */
 export const claudeIdsOf = (threads: readonly Thread[]) =>
   threads.flatMap(thread => [
     ...(thread.fromClaude ? [thread.id] : []),
@@ -366,7 +340,6 @@ const quoted = (text: string) =>
     .map(line => `   > ${line}`)
     .join('\n')
 
-/** The review as one prompt for Claude. */
 export function feedbackOf(pending: Pending, index: ChatIndex): string {
   const parts: string[] = []
   let n = 0
@@ -411,13 +384,10 @@ export function feedbackOf(pending: Pending, index: ChatIndex): string {
   ].join('\n')
 }
 
-// ── What the pane's Client draws ────────────────────────────────────────
-
 /** Characters of rows sent to the Client at once; its props are capped near 100k. */
 const WINDOW_CHARS = 60000
 const ROW_CHARS = 400
 
-/** The row each thread hangs under: the last row of its range, a `+`/context line first. */
 function anchorRowOf(rows: readonly Row[], thread: Thread): number {
   let fallback = -1
   for (let i = 0; i < rows.length; i += 1) {
@@ -435,7 +405,6 @@ function anchorRowOf(rows: readonly Row[], thread: Thread): number {
   return fallback
 }
 
-/** The rows around `center` that fit the budget, as [from, to). */
 function windowOf(rows: readonly Row[], center: number, budget = WINDOW_CHARS): [number, number] {
   const cost = (i: number) => Math.min(rows[i]?.text.length ?? 0, ROW_CHARS) + 40
   const mid = Math.min(Math.max(center, 0), Math.max(0, rows.length - 1))
@@ -455,7 +424,6 @@ function windowOf(rows: readonly Row[], center: number, budget = WINDOW_CHARS): 
   return [from, to]
 }
 
-/** The props of the review Client: a window of rows, the threads hung in it, and the header. */
 export function clientPropsOf(args: {
   doc: Doc
   threads: readonly Thread[]
@@ -550,9 +518,6 @@ export function clientPropsOf(args: {
   }
 }
 
-// ── Selection ───────────────────────────────────────────────────────────
-
-/** The last title row before `from`, or the first row. */
 export function sectionBefore(rows: readonly Row[], from: number): number {
   for (let i = Math.min(from, rows.length) - 1; i >= 0; i -= 1) {
     if (rows[i]?.kind === 'title') {
@@ -562,11 +527,6 @@ export function sectionBefore(rows: readonly Row[], from: number): number {
   return 0
 }
 
-/**
- * The anchor a comment on rows `lo`..`hi` takes, or why it can't. With
- * columns (a mouse selection) the quote is the exact text: from `startCol`
- * in the first row to `endCol` in the last.
- */
 export function selectionOf(
   doc: Doc,
   lo: number,
@@ -582,7 +542,6 @@ export function selectionOf(
   }
   const path = picked[picked.length - 1]?.row.path as string
   const same = picked.filter(({ row }) => row.path === path)
-  // A title row (line 0: the whole message or file) only counts when nothing else is picked.
   const numbered = same.map(({ row }) => row.line ?? 0).filter(line => line > 0)
   const lines = numbered.length > 0 ? numbered : [0]
   const isExact = cols.startCol !== null && cols.endCol !== null

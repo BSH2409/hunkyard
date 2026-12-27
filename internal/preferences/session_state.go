@@ -5,31 +5,24 @@ import (
 	"time"
 )
 
-// sessionState is what the hooks remember about one host session.
 type sessionState struct {
-	InjectedRuleIDs []string `json:"injected_rule_ids"`
-	// LoadReasons says why each injected rule entered the session; the
-	// first reason recorded for a rule is kept.
-	LoadReasons      map[string]string `json:"load_reasons,omitempty"`
-	CommitRequested  bool              `json:"commit_requested"`
-	StopBlockedTurn  string            `json:"stop_blocked_turn,omitempty"`
-	TurnDiffDigest   string            `json:"turn_diff_digest,omitempty"`
-	TurnAddedLines   []string          `json:"turn_added_lines,omitempty"`
-	NotifiedBatchIDs []string          `json:"notified_batch_ids,omitempty"`
-	InterruptedAt    string            `json:"interrupted_at,omitempty"`
-	WakeToken        string            `json:"wake_token,omitempty"`
-	// Epoch counts the contexts this session has had: a compaction or a
-	// clear starts a new one, and a rule shown in an earlier one is gone.
-	Epoch          int                      `json:"epoch,omitempty"`
-	Turn           int                      `json:"turn,omitempty"`
-	EpochStartedAt string                   `json:"epoch_started_at,omitempty"`
-	Exposures      map[string]ruleExposure  `json:"exposures,omitempty"`
-	PendingEdits   map[string]gradingSample `json:"pending_edits,omitempty"`
-	// PushedBranch waits for the stop that decides on a review suggestion;
-	// ReviewSuggestions counts those the session has had.
-	PushedBranch      *pushedBranch `json:"pushed_branch,omitempty"`
-	ReviewSuggestions int           `json:"review_suggestions,omitempty"`
-	UpdatedAt         string        `json:"updated_at"`
+	InjectedRuleIDs   []string                 `json:"injected_rule_ids"`
+	LoadReasons       map[string]string        `json:"load_reasons,omitempty"`
+	CommitRequested   bool                     `json:"commit_requested"`
+	StopBlockedTurn   string                   `json:"stop_blocked_turn,omitempty"`
+	TurnDiffDigest    string                   `json:"turn_diff_digest,omitempty"`
+	TurnAddedLines    []string                 `json:"turn_added_lines,omitempty"`
+	NotifiedBatchIDs  []string                 `json:"notified_batch_ids,omitempty"`
+	InterruptedAt     string                   `json:"interrupted_at,omitempty"`
+	WakeToken         string                   `json:"wake_token,omitempty"`
+	Epoch             int                      `json:"epoch,omitempty"`
+	Turn              int                      `json:"turn,omitempty"`
+	EpochStartedAt    string                   `json:"epoch_started_at,omitempty"`
+	Exposures         map[string]ruleExposure  `json:"exposures,omitempty"`
+	PendingEdits      map[string]gradingSample `json:"pending_edits,omitempty"`
+	PushedBranch      *pushedBranch            `json:"pushed_branch,omitempty"`
+	ReviewSuggestions int                      `json:"review_suggestions,omitempty"`
+	UpdatedAt         string                   `json:"updated_at"`
 }
 
 func (s *Store) sessionPath(sessionID string) string {
@@ -63,7 +56,6 @@ func (s *Store) updateSession(sessionID string, fn func(*sessionState)) error {
 	})
 }
 
-// ruleExposure is the last time a session was shown a rule.
 type ruleExposure struct {
 	Epoch       int    `json:"epoch"`
 	Turn        int    `json:"turn"`
@@ -73,8 +65,6 @@ type ruleExposure struct {
 
 func ruleContentHash(r rule) string { return digest(personaBullet(r))[:16] }
 
-// isPresent reports whether the current context still holds the rule as
-// it reads now.
 func (state *sessionState) isPresent(r rule) bool {
 	exposure, shown := state.Exposures[textField(r["id"])]
 	return shown && exposure.Epoch == state.Epoch && exposure.ContentHash == ruleContentHash(r)
@@ -106,7 +96,6 @@ func absentRules(rules []rule, state sessionState) []rule {
 	return absent
 }
 
-// noteLoads records why rules were injected, keeping earlier reasons.
 func (state *sessionState) noteLoads(reasons map[string]string) {
 	for id, reason := range reasons {
 		if state.LoadReasons == nil {

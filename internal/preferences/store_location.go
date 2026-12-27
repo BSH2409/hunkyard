@@ -12,17 +12,14 @@ import (
 	"github.com/BSH2409/hunkyard/internal/atomicfile"
 )
 
-// storeDirName is the store's folder under the preference root, and
-// legacyStoreDirNames its earlier names, newest first. Until format 4 the
-// default root was ~/.agents.
 const storeDirName = "preferences"
 
 var legacyStoreDirNames = []string{"hunkyard-preferences", "learn-preferences"}
 
 func (c Config) storeDir() string { return filepath.Join(c.Root, storeDirName) }
 
-// locateStore is the folder the store is in: an earlier one until an upgrade
-// moves it, so that hooks, which never upgrade, keep reading the rules.
+// The store stays in an earlier folder until an upgrade moves it, so that
+// hooks, which never upgrade, keep reading the rules.
 func (c Config) locateStore() string {
 	if _, err := os.Lstat(c.storeDir()); os.IsNotExist(err) {
 		if legacy := c.legacyStore(); legacy != "" {
@@ -32,7 +29,6 @@ func (c Config) locateStore() string {
 	return c.storeDir()
 }
 
-// legacyStore is the earlier folder that holds a store, or "".
 func (c Config) legacyStore() string {
 	for _, name := range legacyStoreDirNames {
 		dir := filepath.Join(c.agentsRoot, name)
@@ -43,8 +39,6 @@ func (c Config) legacyStore() string {
 	return ""
 }
 
-// StoreDirOfFormat is where a release that writes format looks for the store
-// under root ("" for the default root).
 func StoreDirOfFormat(root string, format int) (string, error) {
 	config, err := resolveConfig(Config{Root: root})
 	if err != nil {
@@ -56,9 +50,8 @@ func StoreDirOfFormat(root string, format int) (string, error) {
 	return config.storeDir(), nil
 }
 
-// relocate moves a store in an earlier folder to its place under the root and
-// reports whether it did. The rename is the only step that changes anything,
-// so a failure leaves the store as it was.
+// The rename is the only step that changes anything, so a failure leaves the
+// store as it was.
 func (s *Store) relocate() (moved bool, err error) {
 	from, to := s.dir, s.config.storeDir()
 	if from == to {
@@ -69,7 +62,7 @@ func (s *Store) relocate() (moved bool, err error) {
 	}
 	lock, err := os.OpenFile(filepath.Join(from, ".generation.lock"), os.O_RDWR|os.O_CREATE, 0600)
 	if os.IsNotExist(err) {
-		s.dir = to // another process moved it
+		s.dir = to
 		return false, nil
 	}
 	if err != nil {
@@ -97,8 +90,7 @@ func (s *Store) relocate() (moved bool, err error) {
 	return true, nil
 }
 
-// undoRelocation puts a store whose upgrade failed back at from, where the
-// Hunkyard that `hunkyard update` restores looks for it.
+// The Hunkyard that `hunkyard update` restores looks for the store at from.
 func (s *Store) undoRelocation(from string) error {
 	if err := removeMovedNotice(s.config.movedNotice()); err != nil {
 		return err
@@ -110,7 +102,6 @@ func (s *Store) undoRelocation(from string) error {
 	return nil
 }
 
-// moveDirectory renames from to to, so to appears complete or not at all.
 func moveDirectory(from, to string) error {
 	err := os.Rename(from, to)
 	if errors.Is(err, syscall.EXDEV) {
@@ -121,16 +112,15 @@ func moveDirectory(from, to string) error {
 
 const movedNoticeStart = "Hunkyard's preferences moved to "
 
-// movedNotice is where versions before format 4 look for the store.
 func (c Config) movedNotice() string {
 	return filepath.Join(c.agentsRoot, legacyStoreDirNames[0])
 }
 
-// leaveMovedNotice leaves a text file where the store was. A Hunkyard from
-// before the move, such as a review server still running, cannot open a store
-// there and refuses, instead of starting a second one. Hooks that opened the
-// store before the move may have started the folder again with the state of
-// their session; that goes to the backups, more than once if need be.
+// A Hunkyard from before the move, such as a review server still running,
+// cannot open a store there and refuses, instead of starting a second one.
+// Hooks that opened the store before the move may have started the folder
+// again with the state of their session; that goes to the backups, more than
+// once if need be.
 func (s *Store) leaveMovedNotice() error {
 	name := s.config.movedNotice()
 	if isMovedNotice(name) {
@@ -161,7 +151,6 @@ func (s *Store) leaveMovedNotice() error {
 	return err
 }
 
-// removeMovedNotice removes the file leaveMovedNotice left, and nothing else.
 func removeMovedNotice(name string) error {
 	if !isMovedNotice(name) {
 		return nil
@@ -174,9 +163,8 @@ func isMovedNotice(name string) bool {
 	return err == nil && strings.HasPrefix(string(content), movedNoticeStart)
 }
 
-// RemoveMovedStoreNotice removes the file an earlier update left where the
-// store used to be. An update that finds the store in place calls it: the
-// Hunkyard it replaces already knew the new place.
+// An update that finds the store in place calls it: the Hunkyard it replaces
+// already knew the new place.
 func RemoveMovedStoreNotice() error {
 	config, err := resolveConfig(Config{})
 	if err != nil {
@@ -185,9 +173,7 @@ func RemoveMovedStoreNotice() error {
 	return removeMovedNotice(config.movedNotice())
 }
 
-// removePersonaCopies removes the generated persona files earlier versions
-// kept beside the store; current/persona holds the same text. Files Hunkyard
-// did not generate stay.
+// Files Hunkyard did not generate stay.
 func (s *Store) removePersonaCopies() error {
 	var folders []string
 	err := filepath.WalkDir(filepath.Join(s.config.agentsRoot, "persona"), func(name string, entry fs.DirEntry, err error) error {

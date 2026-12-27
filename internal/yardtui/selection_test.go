@@ -10,7 +10,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// pagedRules has 25 global rules, r-00 to r-24.
 func pagedRules() preferences.Inventory {
 	inventory := preferences.Inventory{Surfaces: fixtureSurfaces}
 	for i := range 25 {
@@ -133,8 +132,8 @@ func TestViewWithMarks(t *testing.T) {
 	tests := []struct {
 		name   string
 		keys   string
-		rows   []string // rows of the list, each on some line
-		footer string   // the footer starts with it at 120 columns
+		rows   []string
+		footer string
 	}{
 		{name: "suggestions", keys: "1 space J", rows: []string{"  * CONFLICT", "❯ * DUPLICATE", "    PENDING"}, footer: " d keep separate   A auto resolve   enter actions   space unmark   esc clear marks"},
 		{name: "rules", keys: "2 space J J", rows: []string{"  * candidate", "❯ * active", "    core"}, footer: " a accept   g rescope   p pin   x retire   m merge   enter actions"},

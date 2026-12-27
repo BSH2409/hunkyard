@@ -93,8 +93,6 @@ func reviewerEditBody(after []string) string {
 	return "Reviewer edited these lines:\n" + cappedLines(after)
 }
 
-// cappedLines joins lines without control characters, keeping the first
-// reviewerEditLineCap and counting the rest.
 func cappedLines(lines []string) string {
 	kept := lines
 	if len(kept) > reviewerEditLineCap {

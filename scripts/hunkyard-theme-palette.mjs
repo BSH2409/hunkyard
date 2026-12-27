@@ -1,12 +1,11 @@
-// Shiki/VS Code colour input -> Hunkyard foundations. Syntax tokens are untouched.
-// Keep this mapping separate from component CSS and from the renderer adapter.
-// Colour maths lives in web/hunkyard-theme-boost.js, shared with the runtime.
+// Syntax tokens are untouched. Keep this mapping separate from component CSS
+// and from the renderer adapter.
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 const { parse, mix, luminance, contrast, oklch, fromOklch, distance, TOKEN_CONTRAST } = createRequire(import.meta.url)('../web/hunkyard-theme-boost.js');
 export { distance };
-// Shiki themes use CSS hex in short, long and alpha forms. Translucent role
-// colours are flattened onto the editor background rather than discarded.
+// Translucent role colours are flattened onto the editor background rather than
+// discarded.
 const color = parse;
 
 // hunkyard-palette.css owns the tints components paint behind text, and the
@@ -26,20 +25,15 @@ const TINT = {
   quote: share('--hunkyard-blockquote-bg'),
   segmentTrack: share('--hunkyard-seg-track'),
   segment: share('--hunkyard-seg-active'),
-  // The strongest tint a status or author colour puts behind its own text.
   badge: Math.max(...['--author-0-bg', '--hunkyard-drift-badge-bg', '--hunkyard-yellow-bg', '--hunkyard-badge-resolved-bg',
     '--hunkyard-badge-modified-bg', '--hunkyard-badge-deleted-bg', '--hunkyard-resolve-hover-bg', '--hunkyard-live-badge-bg'].map(share)),
 };
 
-// The opaque colours behind cards, comment headers and replies: where tinted
-// badges and labels sit.
 function cardSurfaces({ bg, surface, elevated }, accent) {
   const comment = mix(accent, bg, TINT.comment);
   return [bg, surface, elevated, comment, mix(accent, comment, TINT.subtle)];
 }
 
-// Everything comment, tree and toolbar text can end up on: also hovered and
-// active rows, chat bubbles and quotes.
 function textSurfaces(foundations, accent) {
   const { bg, surface, hover } = foundations;
   const bubble = mix(accent, bg, TINT.subtle);
@@ -48,13 +42,10 @@ function textSurfaces(foundations, accent) {
     ...[comment, bubble, hover].map(under => mix(accent, under, TINT.quote))];
 }
 
-// Tree count badges: plain text on the selection fill, also on the active row.
 function badgeSurfaces({ surface }, accent) {
   return [surface, mix(accent, surface, TINT.subtle)].map(under => mix(accent, under, TINT.selected));
 }
 
-// Accent text also sits on its own tint: chips, active rows and the active
-// half of a segmented control.
 function accentSurfaces(foundations, accent) {
   const track = mix(accent, foundations.bg, TINT.segmentTrack);
   return [...textSurfaces(foundations, accent),
@@ -91,8 +82,6 @@ export function themePalette(theme) {
   const surfaces = textSurfaces(foundations, accent);
   const readableRole = value => readableHue(value, () => surfaces, fg);
   const badgeHosts = cardSurfaces(foundations, accent);
-  // A status or author colour reads as text anywhere, and on its own tint
-  // where badges sit.
   const hueRole = value => readableHue(value, () => surfaces, fg, { share: TINT.badge, over: badgeHosts });
   const hues = {
     red: hueRole(pick(['terminal.ansiRed', 'editorError.foreground'], '#d73a49')),
@@ -140,7 +129,6 @@ function authorColors(hues, hueRole) {
   AUTHOR_HUES.forEach(([role, hue], i) => {
     let value = hues[role];
     if (nearest(value) < AUTHOR_MIN_DISTANCE) {
-      // Classic hue first; otherwise the nearby hue that stands apart most.
       let best = null;
       for (const shift of [0, 15, -15, 30, -30, 45, -45, 60, -60]) {
         const candidate = hueRole(fromOklch(lightness, chroma, hue + shift));

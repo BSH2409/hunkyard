@@ -14,7 +14,7 @@ import (
 )
 
 type pullFlags struct {
-	spec             string // positional number or URL (empty = detect from branch)
+	spec             string
 	outputDir        string
 	configuredOutput string
 	sessionID        string

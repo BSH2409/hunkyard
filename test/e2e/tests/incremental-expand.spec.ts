@@ -4,10 +4,6 @@ import {
   scanDiffRows, lineRange, waitForScrollStable, waitHighlighted,
 } from './helpers';
 
-// routes.go: hunk 1 ends at new line 14 (old 10), hunk 2 starts at new 52
-// (old 48). The 37 unchanged lines between them (new 15..51) are collapsed
-// behind one separator; Hunkyard asks Pierre to expand 20 lines per click.
-//
 // Line presence is read with scanDiffRows, which scrolls through the file:
 // Pierre virtualizes rows, so a row far from the viewport is legitimately not
 // attached and a per-line toBeAttached() flakes on slow runners.
@@ -28,8 +24,6 @@ function expandAboveNextHunk(item: Locator): Locator {
   return item.locator('[data-separator] [data-expand-button][data-expand-down]').filter({ visible: true }).first();
 }
 
-// The rows from line 1 through 52 (first line of hunk 2), with separators,
-// in visual order.
 function rows(page: Page, item: Locator) {
   return scanDiffRows(page, item, 52);
 }
@@ -56,24 +50,19 @@ test.describe('Incremental Expand — Split Mode (default)', () => {
     const item = await routesSection(page);
     await expect(item.locator('code[data-additions]')).toBeVisible();
 
-    // Collapsed: one separator between 14 and 52, with both controls.
     await expect(gapLabel(item)).toHaveText('37 unmodified lines');
     await expect(expandBelowPreviousHunk(item)).toBeVisible();
     await expect(expandAboveNextHunk(item)).toBeVisible();
     expect((await rows(page, item)).slice(0, 16)).toEqual([...lineRange(1, 14), 'sep', '52']);
 
-    // First click: lines 15..34 appear below hunk 1, as context; the remainder
-    // stays collapsed behind a separator.
     await expand(page, item, expandBelowPreviousHunk(item), '17 unmodified lines');
     expect((await rows(page, item)).slice(0, 36)).toEqual([...lineRange(1, 34), 'sep', '52']);
     await showLine(page, diffLine(item, 15));
     await expect(diffLine(item, 15)).toHaveAttribute('data-line-type', /^context/);
 
-    // Expanded lines have the comment gutter (+ button) on hover.
     await showLine(page, diffLine(item, 20));
     await expect(await hoverLine(page, item, 20)).toBeVisible();
 
-    // The separator still offers a control; the remaining 17 lines fit in one step.
     const again = item.locator('[data-separator] [data-expand-button]:not([data-expand-all-button])').filter({ visible: true }).first();
     await expect(again).toBeVisible();
     await expand(page, item, again, null);

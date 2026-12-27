@@ -119,8 +119,6 @@ func TestBucketComments_StaleToOrphan(t *testing.T) {
 }
 
 func TestBucketComments_WorkingTree(t *testing.T) {
-	// Empty HeadSHA when NOT in range mode is the today's-default: legacy
-	// comment, postable.
 	cj := HunkyardJSON{
 		ActiveDiffScope: "",
 		Files: map[string]HunkyardJSONFile{
@@ -156,8 +154,6 @@ func TestBucketComments_ResolvedSkipped(t *testing.T) {
 }
 
 func TestBucketComments_AlreadyOnGitHub(t *testing.T) {
-	// Comments with GitHubID != 0 are already pushed; mirror the existing
-	// hunkyardJSONToGHComments behavior and skip them.
 	cj := HunkyardJSON{
 		ActiveDiffScope: "",
 		Files: map[string]HunkyardJSONFile{
@@ -326,14 +322,12 @@ func TestBucketsToGHComments_ShapesCorrectly(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("len=%d want 3", len(got))
 	}
-	// Single-line: no start_line.
 	if _, ok := got[0]["start_line"]; ok {
 		t.Errorf("single-line comment should not carry start_line: %+v", got[0])
 	}
 	if got[0]["line"] != 3 || got[0]["body"] != "single" {
 		t.Errorf("first comment shape mismatch: %+v", got[0])
 	}
-	// Multi-line: start_line + start_side.
 	if got[1]["start_line"] != 5 || got[1]["start_side"] != "RIGHT" {
 		t.Errorf("multi-line comment missing start_line/start_side: %+v", got[1])
 	}
@@ -351,9 +345,6 @@ func TestBucketsToGHComments_EmptyInput(t *testing.T) {
 	}
 }
 
-// Default (nil) rewriter strips local attachment refs and appends a
-// "view in Hunkyard" placeholder. Verifies the body sent to GitHub doesn't
-// leak relative attachments/<uuid> paths.
 func TestBucketsToGHComments_StripsLocalAttachmentRefsByDefault(t *testing.T) {
 	uuid, _ := randomUUID()
 	body := "look at this:\n\n![](attachments/" + uuid + ".png)\n\nthoughts?"
@@ -373,11 +364,6 @@ func TestBucketsToGHComments_StripsLocalAttachmentRefsByDefault(t *testing.T) {
 	}
 }
 
-// Generic delegation check: when the caller passes a rewriter that swaps
-// attachments/<uuid> for some other URL, bucketsToGHComments forwards the
-// body unchanged through that rewriter (no placeholder appended). Not a
-// production scenario — production passes stripBodyRewriter — but the
-// rewriter parameter is part of the function's contract.
 func TestBucketsToGHComments_SwapsLocalAttachmentRefsWhenUpload(t *testing.T) {
 	uuid, _ := randomUUID()
 	body := "look at this:\n\n![bug.png](attachments/" + uuid + ".png)\n\nthoughts?"
@@ -476,9 +462,6 @@ func TestRenderOrphanMarkdown_IncludesReviewLevel(t *testing.T) {
 	}
 }
 
-// TestBucketComments_DeterministicOrder verifies that bucket contents are
-// stable (sorted by path) so dry-run output and export files diff cleanly
-// across runs.
 func TestBucketComments_DeterministicOrder(t *testing.T) {
 	cj := HunkyardJSON{
 		ActiveDiffScope: "layer",
@@ -503,11 +486,6 @@ func TestBucketComments_DeterministicOrder(t *testing.T) {
 	}
 }
 
-// TestPushBlockedByFullStackScope asserts the predicate that gates `hunkyard push`
-// when comments were authored under the cumulative stack range (full_stack
-// scope). Only the literal "full_stack" disk scope triggers the gate; layer
-// scope and unset (working tree) do not. The gate message wording is locked
-// down by test/shell/test-diff.sh Instance 6, so verify it here too.
 func TestPushBlockedByFullStackScope(t *testing.T) {
 	tests := []struct {
 		scope string
@@ -516,7 +494,7 @@ func TestPushBlockedByFullStackScope(t *testing.T) {
 		{"", false},
 		{"layer", false},
 		{"full_stack", true},
-		{"full-stack", false}, // ActiveDiffScope is normalized to underscore form on disk.
+		{"full-stack", false},
 	}
 	for _, tc := range tests {
 		if got := pushBlockedByFullStackScope(tc.scope); got != tc.want {

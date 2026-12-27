@@ -26,8 +26,6 @@ func (b maintenanceBatch) document() map[string]any {
 
 const candidateReviewLimit = 10
 
-// oldestCandidates returns up to candidateReviewLimit candidate rule IDs,
-// least recently updated first.
 func oldestCandidates(rules []rule) []string {
 	candidates := []rule{}
 	for _, r := range rules {

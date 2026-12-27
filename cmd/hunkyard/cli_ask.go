@@ -28,7 +28,6 @@ in the next feedback batch as "decisions" ("chosen" and/or "text").
 --allow-other allows fewer than two options (a question answered in words);
 --blocking keeps Approve disabled until it is answered.`
 
-// repeatedFlag collects every value of a flag given several times.
 type repeatedFlag []string
 
 func (f *repeatedFlag) String() string     { return strings.Join(*f, ", ") }
@@ -89,7 +88,6 @@ func askCommand(ctx context.Context, args []string, out io.Writer) error {
 	return err
 }
 
-// sendDecisionRequest posts the request to the review's daemon as its owner.
 func sendDecisionRequest(ctx context.Context, key string, request feedback.DecisionRequest) (feedback.DecisionRequest, error) {
 	var asked feedback.DecisionRequest
 	entry, err := liveDaemonOrWaitForResume(ctx, key, false)

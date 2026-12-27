@@ -2,7 +2,6 @@ package session
 
 import "path/filepath"
 
-// ReviewPaths derives the v4 folder layout from a review identity path.
 type ReviewPaths struct {
 	Folder      string
 	Review      string
@@ -10,7 +9,6 @@ type ReviewPaths struct {
 	Attachments string
 }
 
-// ReviewPathsFor returns the v4 folder-form paths for a review identity.
 func ReviewPathsFor(identity string) ReviewPaths {
 	return ReviewPaths{
 		Folder:      identity,

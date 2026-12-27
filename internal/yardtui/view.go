@@ -14,9 +14,8 @@ import (
 const (
 	statusWidth = 10
 	maxExamples = 2
-	// Stacked under the list, the actions menu leaves the list this many
-	// rows and scrolls; the resolve view leaves the cursor row and one row
-	// on each side, so its title and decision fit a short screen.
+	// The resolve view leaves the cursor row and one row on each side, so its
+	// title and decision fit a short screen.
 	menuListRows    = 5
 	resolveListRows = 3
 )
@@ -25,7 +24,6 @@ type field struct{ label, value, attr string }
 
 var statusAttrs = map[string]string{"core": termui.AttrBold, "candidate": termui.AttrYellow, "dormant": termui.AttrYellow, "conflicted": termui.AttrRed, "retired": termui.AttrDim, "merged": termui.AttrDim}
 
-// headerTabs is each tab's name and the key that opens it, by tab.
 var headerTabs = [tabCount]termui.Tab{tabToday: {Key: "0", Name: "Today"}, tabSuggestions: {Key: "1", Name: "Suggestions"}, tabRules: {Key: "2", Name: "Rules"}, tabPacks: {Key: "3", Name: "Packs"}, tabPerformance: {Key: "4", Name: "Performance"}}
 
 func (m Model) tabsLine(hasTitle, hasCounts bool) termui.Line {
@@ -42,10 +40,6 @@ func (m Model) tabsLine(hasTitle, hasCounts bool) termui.Line {
 	return termui.TabsLine(title, tabs, int(m.tab), m.form.kind != "")
 }
 
-// header is the tabs and, right-aligned, the suggestions' breakdown or the
-// Rules filters; a breakdown that does not fit is left out whole. Short of
-// room for the tabs and the filters that are set, the title goes first, then
-// the counts.
 func (m Model) header(width int) termui.Line {
 	tabs, summary := termui.Line{}, termui.Line{}
 	for _, form := range []struct{ hasTitle, hasCounts bool }{{true, true}, {false, true}, {false, false}} {
@@ -70,7 +64,6 @@ func (m Model) headerSummary(room int) termui.Line {
 	return nil
 }
 
-// setFilters counts the filters of a summary that are off their default.
 func setFilters(summary termui.Line) int {
 	set := 0
 	for _, part := range summary {
@@ -81,13 +74,6 @@ func setFilters(summary termui.Line) int {
 	return set
 }
 
-// filterSummary is the Rules filters in room cells, as `3 of 9 · status
-// live · scope all · surface all · "text"`: the count only when they narrow
-// the list, the pack and layer only when set, the search only when there is
-// one. A filter off its default is bold, the rest dim, and a click on a
-// filter presses its key. Short of room it drops whole parts: the count,
-// then the filters at their default, then surface, layer, pack, status,
-// scope and the search.
 func (m Model) filterSummary(room int) termui.Line {
 	visible, total := len(m.visibleRules()), m.filterableRuleCount()
 	parts := []termui.Span{
@@ -160,8 +146,6 @@ func (m Model) liveRuleCount() int {
 	return count
 }
 
-// filterableRuleCount is the live rules the Rules tab counts, plus the
-// retired ones the status filter admits.
 func (m Model) filterableRuleCount() int {
 	count := 0
 	for _, rule := range m.inventory.Rules {
@@ -172,7 +156,6 @@ func (m Model) filterableRuleCount() int {
 	return count
 }
 
-// activeFilters names each filter not at its default, as "scope milo".
 func (m Model) activeFilters() []string {
 	active := []string{}
 	if m.statusFilter != 0 {
@@ -196,9 +179,6 @@ func (m Model) activeFilters() []string {
 	return active
 }
 
-// listEntries is every list row, the cursor's row, and what an empty list
-// says in width cells. Each scope's rules start with a header naming it and
-// counting them, also when the scope filter shows one scope.
 func (m Model) listEntries(width int) (entries []termui.ListEntry, cursor int, empty []termui.Line) {
 	switch m.tab {
 	case tabToday:
@@ -240,8 +220,6 @@ func (m Model) listEntries(width int) (entries []termui.ListEntry, cursor int, e
 	return entries, cursor, filteredOut(filters, width)
 }
 
-// groupHeader is "── milo · 87 ───" across width cells, for the run of
-// rules of one scope that rules starts with.
 func groupHeader(rules []preferences.InventoryRule, width int) termui.Line {
 	count := 0
 	for count < len(rules) && scopeOf(rules[count]) == scopeOf(rules[0]) {
@@ -250,8 +228,6 @@ func groupHeader(rules []preferences.InventoryRule, width int) termui.Line {
 	return termui.HeadingLine(scopeName(scopeOf(rules[0]))+" · "+strconv.Itoa(count), width)
 }
 
-// filteredOut says which filters hide every rule and how to change them, on
-// one line when it fits and else broken after the filters.
 func filteredOut(filters []string, width int) []termui.Line {
 	what := " No rules match " + strings.Join(filters, ", ") + ";"
 	how := " t, o, f, b, L or / change the filters."
@@ -285,7 +261,6 @@ func scopeName(s scope) string {
 	return repoShortName(s.repoKey)
 }
 
-// repoShortName drops the "-<12 hex>" digest RepositoryKey appends.
 func repoShortName(repoKey string) string {
 	name, digest := repoKey, ""
 	if i := strings.LastIndex(repoKey, "-"); i >= 0 {
@@ -297,10 +272,6 @@ func repoShortName(repoKey string) string {
 	return name
 }
 
-// listArea draws rows rows of the list in width cells: an item's row is the
-// cursor column, the marker column, then the item, and the selected row is
-// reversed across the whole column. Without a form open a click on a row
-// selects it, and one on its marker column marks or unmarks it.
 func (m Model) listArea(entries []termui.ListEntry, cursor int, empty []termui.Line, width, rows int) []termui.Line {
 	switch {
 	case m.showHelp:
@@ -333,7 +304,6 @@ func (m Model) listArea(entries []termui.ListEntry, cursor int, empty []termui.L
 	})
 }
 
-// markGlyph stands in the marker column of a marked row.
 const markGlyph = "*"
 
 func (m Model) areaLines(width, rows int) []termui.Line {
@@ -348,7 +318,6 @@ func (m Model) areaLines(width, rows int) []termui.Line {
 	return m.detailLines(width)
 }
 
-// detailLines is the selected row's detail.
 func (m Model) detailLines(width int) []termui.Line {
 	switch m.tab {
 	case tabToday:
@@ -424,8 +393,6 @@ func ruleDetail(rule preferences.InventoryRule, width int) []termui.Line {
 	return lines
 }
 
-// sentSummary is how many sessions received the rule lately and about what
-// that cost, or "" when none did.
 func sentSummary(rule preferences.InventoryRule) string {
 	if rule.SentSessions == 0 {
 		return ""

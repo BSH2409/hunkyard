@@ -18,9 +18,6 @@ func main() {
 	repoRoot := filepath.Join(filepath.Dir(self), "..", "..")
 	integrationsDir := filepath.Join(repoRoot, "integrations")
 
-	// Every packaged copy of the skill carries the same references. The
-	// engine embeds three of them for the Yard and automatic maintenance; it
-	// owns the schema and the rule-writing convention, the skill the rest.
 	references := filepath.Join(integrationsDir, "shared", "references")
 	engineAssets := filepath.Join(repoRoot, "internal", "preferences", "assets")
 	copyAsset(filepath.Join(engineAssets, "maintenance-proposal.json"), filepath.Join(references, "maintenance-proposal.json"))

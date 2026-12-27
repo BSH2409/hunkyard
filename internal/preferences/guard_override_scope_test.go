@@ -15,8 +15,6 @@ func hasOverrideFor(s *Store, ruleID string) bool {
 	return false
 }
 
-// Two rules block one command: an allow-once for only one of them leaves the
-// command blocked and must not be spent.
 func TestAllowOnceIsKeptWhileAnotherRuleStillBlocks(t *testing.T) {
 	s, planRule := guardedStore(t, "staged_paths", "*-plan.md")
 	captureRule(t, s, "Never add co-author trailers.", "devops")
@@ -78,7 +76,6 @@ func TestPartlyAllowedCommandSpendsNothingAndNamesTheOtherRule(t *testing.T) {
 	}
 }
 
-// `git -C other-repo` is checked against the other repository's rules.
 func TestGuardScopeFollowsTheCommandsRepository(t *testing.T) {
 	s := testStore(t)
 	other := guardRepo(t)

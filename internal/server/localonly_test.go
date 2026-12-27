@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// The page reads the CLI's cached daily check (TestConfigLatestVersion); the
-// server itself never looks for releases or exposes the opt-out.
 func TestConfigReportsNoUpdateCheckSetting(t *testing.T) {
 	s, _ := newTestServer(t)
 	s.currentVersion = "v1.0.0"
@@ -46,8 +44,6 @@ func TestLocalServerBlocksOutboundRoutesAndSetsCSP(t *testing.T) {
 	}
 }
 
-// The review may be opened by any host it listens on (a LAN or container
-// address); its page must be allowed to frame the proxy on that host.
 func TestReviewPageMayFrameTheProxyOnItsOwnHost(t *testing.T) {
 	s, _ := newTestServer(t)
 	req := httptest.NewRequest(http.MethodGet, "/api/health", nil)

@@ -16,10 +16,8 @@ import (
 	"github.com/BSH2409/hunkyard/internal/localonly"
 )
 
-// BindPreviewServer listens on host:(apiPort+1), as the live proxy does, and
-// serves the previewed HTML file and its sibling assets there. A separate
-// origin keeps the previewed page's scripts out of the review page's
-// same-origin checks. The server is not started; the caller runs srv.Serve(ln).
+// A separate origin keeps the previewed page's scripts out of the review page's
+// same-origin checks.
 func BindPreviewServer(host, previewFile string, apiPort int) (net.Listener, *http.Server, error) {
 	abs, err := filepath.Abs(previewFile)
 	if err != nil {
@@ -38,9 +36,6 @@ func BindPreviewServer(host, previewFile string, apiPort int) (net.Listener, *ht
 	return ln, srv, nil
 }
 
-// newPreviewContentHandler serves /preview-content: the previewed file at the
-// root and files beside it below, never anything a symlink leads outside its
-// folder. Agent scripts load from the review server at apiPort.
 func newPreviewContentHandler(listenHost, previewFile string, apiPort int) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !config.HostAllowed(listenHost, "", r.Host) {
@@ -116,8 +111,6 @@ func servePreviewHTML(w http.ResponseWriter, r *http.Request, filePath string, a
 	}
 	agentScripts := sb.String()
 
-	// Insert before the last </body>, or append when the file is a fragment
-	// with no closing body tag.
 	idx := bytes.LastIndex(bytes.ToLower(body), []byte("</body>"))
 	if idx >= 0 {
 		var out []byte

@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// NewTestServer builds a minimal server + session for cross-package tests.
 func NewTestServer(t *testing.T) (*Server, *Session) {
 	t.Helper()
 	dir := t.TempDir()

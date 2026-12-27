@@ -2,9 +2,6 @@ package session
 
 import "testing"
 
-// TestRemappedCarriedCommentReplacesDiskCopy verifies that a carried comment
-// with a remapped position updates the persisted identity instead of leaving
-// the old position beside the new one.
 func TestRemappedCarriedCommentReplacesDiskCopy(t *testing.T) {
 	cj := HunkyardJSON{Files: map[string]HunkyardJSONFile{
 		"plan.md": {Comments: []Comment{{
@@ -27,9 +24,6 @@ func TestRemappedCarriedCommentReplacesDiskCopy(t *testing.T) {
 	}
 }
 
-// TestExportedCarryForwardCommentPreservesID covers the exported wrapper used
-// by internal/live, which reaches carry-forward through session.CarryForwardComment
-// rather than the unexported helper.
 func TestExportedCarryForwardCommentPreservesID(t *testing.T) {
 	carried := CarryForwardComment(Comment{
 		ID:        "c_thread",
@@ -49,9 +43,6 @@ func TestExportedCarryForwardCommentPreservesID(t *testing.T) {
 	}
 }
 
-// TestCarriedCommentTimelineKeepsOneThreadAcrossRounds verifies that a carried
-// parent remains visible in both rounds while replies stay scoped to the round
-// in which they were authored.
 func TestCarriedCommentTimelineKeepsOneThreadAcrossRounds(t *testing.T) {
 	comments := []Comment{{
 		ID:             "c_thread",

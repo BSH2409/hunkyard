@@ -8,8 +8,6 @@
     root.hunkyard.live.reanchorPut = api;
   }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
-  // shotFields: the screenshot fields for the new element (pin_screenshot,
-  // or screenshot_status/screenshot_reason when capture failed).
   function buildReanchorRequest(pinId, domAnchor, shotFields, storagePath = domAnchor.pathname) {
     return {
       method: 'PUT',

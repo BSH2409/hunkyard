@@ -4,10 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const markdownit = require('markdown-it');
 
-// Regression test: markdown-it's typographer rule turns literal
-// (c)/(r)/(tm) into ©/®/™, which mangles enumerated options in review docs.
-// Comments disable only the replacements rule so smart quotes still work;
-// documents turn the typographer off entirely, as GitHub does.
+// markdown-it's typographer rule turns literal (c)/(r)/(tm) into ©/®/™, which
+// mangles enumerated options in review docs. Comments disable only the
+// replacements rule so smart quotes still work; documents turn the typographer off
+// entirely, as GitHub does.
 
 function makeDocumentMd() {
   return markdownit({
@@ -67,7 +67,6 @@ describe('markdown-it replacements disabled', () => {
     const appJsPath = path.join(__dirname, '..', 'app.js');
     const appJs = fs.readFileSync(appJsPath, 'utf8');
 
-    // Each markdown-it instance in app.js should be followed by the disable call.
     const documentMdBlock = appJs.indexOf('const documentMd = window.hunkyard.gfm.use(window.markdownit({');
     const commentMdBlock = appJs.indexOf('const commentMd = window.hunkyard.gfm.use(window.markdownit({');
     assert.notEqual(documentMdBlock, -1, 'documentMd instance not found');

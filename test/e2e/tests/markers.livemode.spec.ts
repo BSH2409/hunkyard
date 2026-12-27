@@ -8,25 +8,12 @@ import {
   waitForAgentReady,
 } from './livemode-helpers';
 
-// Marker rendering, MutationObserver reposition, mutation-budget catch-up,
-// keyboard activation, and drift-tray + re-anchor flow.
-//
-// Selectors are aligned with what frontend/live-mode.js + hunkyard-agent.js
-// actually emit: markers live inside the iframe at #hunkyard-marker-root, drift
-// tray rows render in .hunkyard-live-drifted-tray, drift-tray host element is
-// .hunkyard-live-drifted-tray-host. The original Phase F skeletons targeted
-// speculative selectors (#shift-down-btn, iframe.hunkyard-live-iframe); this
-// spec binds to actual DOM and uses helpers.
-
 test.describe('live-mode markers — rendering on current pathname', () => {
   test.beforeEach(async ({ request }) => {
     await clearAllLivePins(request);
   });
 
   test('renders one marker per pin on current pathname', async ({ page }) => {
-    // Pin two distinct elements on the same route, then assert both markers
-    // are emitted. The chrome filters set-pins by current pathname before
-    // posting to the agent (frontend/live-mode-pin-filter.js).
     await openPinComposer(page, '#primary-btn');
     await page.locator('.hunkyard-live-composer-body').fill('Pin A');
     await page.locator('.hunkyard-live-composer-save').click();
@@ -91,9 +78,7 @@ test.describe('live-mode markers — MutationObserver reposition', () => {
 
     const marker = getIframe(page).locator('.hunkyard-live-marker').first();
     await expect(marker).toHaveCount(1);
-    // 300 spans appended in one tick → exceeds the 200-mutation budget →
-    // batcher flips fullReresolve=true → resolveAllPins(). Mutate directly
-    // to bypass pin-mode click suppression.
+    // 300 spans appended in one tick → exceeds the 200-mutation budget.
     await getIframe(page).locator('body').evaluate(() => {
       const host = document.getElementById('sm-spacer-host');
       if (!host) return;
@@ -105,7 +90,6 @@ test.describe('live-mode markers — MutationObserver reposition', () => {
       }
       host.appendChild(frag);
     });
-    // Marker stays present and visible after the storm settles.
     await expect(marker).toBeVisible();
     await expect(getIframe(page).locator('.hunkyard-live-marker')).toHaveCount(1);
   });
@@ -119,10 +103,6 @@ test.describe('live-mode markers — MutationObserver reposition', () => {
     await page.locator('.hunkyard-live-composer-save').click();
     await expect(page.locator('.hunkyard-live-composer')).toHaveCount(0);
 
-    // Reset chrome message log AFTER initial set-pins resolution chatter has
-    // settled, then thrash attributes. The MutationObserver subscribes to
-    // childList + subtree only (attributes:false in hunkyard-agent.js), so no
-    // pin-resolution-result should be posted in response.
     await expect(getIframe(page).locator('.hunkyard-live-marker')).toHaveCount(1);
     // Wait for the save's own resolution to reach the log, and for the log to
     // stop growing, before clearing it: a result still in flight would
@@ -148,11 +128,6 @@ test.describe('live-mode markers — MutationObserver reposition', () => {
         t.classList.toggle('thrash-' + (i % 3));
       }
     });
-    // Drive a positive event AFTER the thrash to confirm the message-pump
-    // has drained: dispatch a no-op postMessage round-trip and wait for it
-    // to land. If a pin-resolution-result was going to fire from the
-    // thrash, it would already be in the log by the time this canary
-    // arrives. expect.poll on a stable count is safer than waitForTimeout.
     await expect.poll(
       () => page.evaluate(() => {
         const log = (window as unknown as { __hunkyardLiveMessages?: { type: string }[] })
@@ -194,12 +169,10 @@ test.describe('live-mode markers — keyboard + click activation', () => {
     await page.evaluate(() => {
       (window as unknown as { __hunkyardLiveMessages?: unknown[] }).__hunkyardLiveMessages = [];
     });
-    // Capture pin_id of the only marker so we can verify the round-trip.
     const pinId = await getIframe(page).locator('.hunkyard-live-marker').first()
       .getAttribute('data-pin-id');
     expect(pinId).toBeTruthy();
     await getIframe(page).locator('.hunkyard-live-marker').first().click();
-    // pin-clicked round-trips to the chrome with the right pin_id.
     await expect.poll(
       () => page.evaluate(() => {
         const log = (window as unknown as { __hunkyardLiveMessages?: { type: string; pin_id?: string }[] })
@@ -207,9 +180,7 @@ test.describe('live-mode markers — keyboard + click activation', () => {
         return log.find((m) => m.type === 'pin-clicked')?.pin_id ?? null;
       }),
     ).toBe(pinId);
-    // Chrome's handlePinClicked sets state.openPin to the matching pin and
-    // serializes a #pin= deep-link via history.replaceState. Both are
-    // observable post-click and don't depend on the 1500ms transient
+    // Both are observable post-click and don't depend on the 1500ms transient
     // .hunkyard-live-thread-highlight class which can clear before the test
     // observes it.
     await expect.poll(
@@ -272,8 +243,6 @@ test.describe('live-mode markers — status of a new pin', () => {
       if (body?.pin_status === 'outdated') reportedOutdated.push(req.url());
     });
 
-    // Exit pin mode first so document-level click capture doesn't
-    // swallow the marker click.
     await page.locator('#liveModeToggle button[data-mode="navigate"]').click();
     await expect.poll(
       () => getIframe(page).locator('body').evaluate(() => {
@@ -299,7 +268,6 @@ test.describe('live-mode markers — status of a new pin', () => {
 
     expect(reportedOutdated).toEqual([]);
 
-    // Iframe didn't reload — marker still attached.
     await expect(getIframe(page).locator('.hunkyard-live-marker')).toHaveCount(1);
   });
 });

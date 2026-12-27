@@ -11,28 +11,23 @@ import (
 	"github.com/BSH2409/hunkyard/internal/preferences"
 )
 
-// Quantiles summarises a set of numbers.
 type Quantiles struct {
 	Median float64 `json:"median"`
 	Max    float64 `json:"max"`
 }
 
-// ResolutionCounts splits human comments by outcome.
 type ResolutionCounts struct {
 	Resolved       int `json:"resolved"`
 	Unresolved     int `json:"unresolved"`
 	ClaimUnchanged int `json:"claim_unchanged"`
 }
 
-// RepositoryInsight counts reviews and comments of one repository.
 type RepositoryInsight struct {
 	Repository string `json:"repository"`
 	Reviews    int    `json:"reviews"`
 	Comments   int    `json:"comments"`
 }
 
-// RuleInsight says how often a learned rule was behind a comment and how
-// reviewers judged its rule-check findings.
 type RuleInsight struct {
 	RuleID    string `json:"rule_id"`
 	Directive string `json:"directive"`
@@ -41,7 +36,6 @@ type RuleInsight struct {
 	Dismissed int    `json:"dismissed"`
 }
 
-// ReviewInsights describes the reviews that ended in the window.
 type ReviewInsights struct {
 	WindowDays       int                 `json:"window_days"`
 	Reviews          int                 `json:"reviews"`
@@ -55,7 +49,6 @@ type ReviewInsights struct {
 	Rules            []RuleInsight       `json:"rules"`
 }
 
-// InsightSources reads the preference store; either may be nil.
 type InsightSources struct {
 	RulesForObservations func(ids []string) map[string]preferences.RuleRef
 	RuleVerdicts         func() map[string]preferences.VerdictCount
@@ -67,8 +60,6 @@ type reviewTally struct {
 	comments        int
 }
 
-// ComputeReviewInsights reads ~/.hunkyard/stats.json and the review folders
-// of the reviews that ended in the last days (0 means all time).
 func ComputeReviewInsights(days int, now time.Time, src InsightSources) (ReviewInsights, error) {
 	out := ReviewInsights{WindowDays: days, ByLabel: map[string]int{}, ByRepository: []RepositoryInsight{}, Rules: []RuleInsight{}}
 	sf, err := loadStats()
@@ -133,8 +124,6 @@ func ComputeReviewInsights(days int, now time.Time, src InsightSources) (ReviewI
 	return out, nil
 }
 
-// readReviewInsight adds one review folder's human comments to out and
-// returns the observation IDs its feedback captured.
 func readReviewInsight(t *reviewTally, out *ReviewInsights) []string {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -158,8 +147,6 @@ func readReviewInsight(t *reviewTally, out *ReviewInsights) []string {
 	return capturedObservations(folder)
 }
 
-// countHumanComment adds one reviewer comment to the label and resolution
-// counts; tool, rule and agent comments are skipped.
 func countHumanComment(c Comment, out *ReviewInsights) {
 	if c.Source != "" || c.AuthorKind == "agent" {
 		return
@@ -179,8 +166,6 @@ func countHumanComment(c Comment, out *ReviewInsights) {
 	}
 }
 
-// capturedObservations lists the preference observations `feedback learn`
-// captured from this review's comments.
 func capturedObservations(folder string) []string {
 	var state struct {
 		Preferences map[string]struct {

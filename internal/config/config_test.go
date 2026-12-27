@@ -211,7 +211,7 @@ func TestBaseBranchConfig(t *testing.T) {
 
 func TestMergeConfigsZeroValues(t *testing.T) {
 	global := Config{Port: 3000, NoOpen: true, Quiet: true}
-	project := Config{} // all zero — should not override
+	project := Config{}
 
 	merged := mergeConfigs(global, project, ConfigPresence{})
 	if merged.Port != 3000 {
@@ -226,7 +226,6 @@ func TestMergeConfigsZeroValues(t *testing.T) {
 }
 
 func TestMergeConfigsBoolOverride(t *testing.T) {
-	// Project explicitly sets no_open: false to override global no_open: true
 	global := Config{NoOpen: true, Quiet: true}
 	project := Config{NoOpen: false, Quiet: false}
 	presence := ConfigPresence{NoOpen: true, Quiet: true}
@@ -241,13 +240,11 @@ func TestMergeConfigsBoolOverride(t *testing.T) {
 }
 
 func TestLoadConfig(t *testing.T) {
-	// Set up global config
 	homeDir := t.TempDir()
 	testutil.SetHome(t, homeDir)
 	globalPath := filepath.Join(homeDir, ".hunkyard.config.json")
 	os.WriteFile(globalPath, []byte(`{"port": 3000, "open_cmd": "/usr/local/bin/hunkyard-open", "ignore_patterns": ["*.lock"]}`), 0644)
 
-	// Set up project dir with config
 	projectDir := t.TempDir()
 	os.WriteFile(filepath.Join(projectDir, ".hunkyard.config.json"), []byte(`{"port": 8080, "open_cmd": "/tmp/untrusted-open", "ignore_patterns": ["*.pb.go"]}`), 0644)
 
@@ -270,14 +267,12 @@ func TestMatchPattern(t *testing.T) {
 		path    string
 		want    bool
 	}{
-		// Suffix match (pattern starts with *)
 		{"*.lock", "go.sum.lock", true},
 		{"*.lock", "vendor/go.lock", true},
 		{"*.lock", "lockfile", false},
 		{"*.pb.go", "api/v1/service.pb.go", true},
 		{"*.pb.go", "main.go", false},
 
-		// Directory prefix (pattern ends with /)
 		{"vendor/", "vendor/foo.go", true},
 		{"vendor/", "vendor/bar/baz.go", true},
 		{"vendor/", "myvendor/foo.go", false},
@@ -287,18 +282,15 @@ func TestMatchPattern(t *testing.T) {
 		{".hunkyard/", ".hunkyard/config", true},
 		{".hunkyard/", ".hunkyard.json", false},
 
-		// Exact filename match (no / in pattern, no leading *)
 		{"package-lock.json", "package-lock.json", true},
 		{"package-lock.json", "sub/package-lock.json", true},
 		{".env", ".env", true},
 		{".env", "src/.env", true},
 
-		// Filename glob (no /, has wildcard)
 		{"*.min.js", "assets/app.min.js", true},
 		{"*.min.js", "app.min.js", true},
 		{"*.min.js", "app.js", false},
 
-		// Path with / (match against full path)
 		{"generated/*.pb.go", "generated/service.pb.go", true},
 		{"generated/*.pb.go", "other/service.pb.go", false},
 	}
@@ -361,7 +353,6 @@ func TestConfigString(t *testing.T) {
 }
 
 func TestLoadConfigRuntimeDefaults(t *testing.T) {
-	// No config files at all — runtime defaults should apply
 	homeDir := t.TempDir()
 	testutil.SetHome(t, homeDir)
 	projectDir := t.TempDir()
@@ -374,7 +365,6 @@ func TestLoadConfigRuntimeDefaults(t *testing.T) {
 }
 
 func TestLoadConfigRuntimeDefaultsOverriddenByEmptyValues(t *testing.T) {
-	// Project config sets ignore_patterns to [] — overrides the runtime default.
 	homeDir := t.TempDir()
 	testutil.SetHome(t, homeDir)
 	projectDir := t.TempDir()
@@ -388,7 +378,6 @@ func TestLoadConfigRuntimeDefaultsOverriddenByEmptyValues(t *testing.T) {
 }
 
 func TestLoadConfigRuntimeDefaultsOverriddenByGlobal(t *testing.T) {
-	// Global config sets ignore_patterns — no runtime default applied
 	homeDir := t.TempDir()
 	testutil.SetHome(t, homeDir)
 	os.WriteFile(filepath.Join(homeDir, ".hunkyard.config.json"),
@@ -403,11 +392,9 @@ func TestLoadConfigRuntimeDefaultsOverriddenByGlobal(t *testing.T) {
 }
 
 func TestLoadConfigAuthorFallsBackToGit(t *testing.T) {
-	// Isolated HOME so no global config interferes
 	homeDir := t.TempDir()
 	testutil.SetHome(t, homeDir)
 
-	// Set up a git repo with user.name configured
 	repoDir := t.TempDir()
 	testutil.Git(t, repoDir, "init")
 	testutil.Git(t, repoDir, "config", "user.email", "test@test.com")
@@ -436,8 +423,6 @@ func TestLoadConfigAuthorFromConfig(t *testing.T) {
 }
 
 func TestLoadConfigSameFileNoDuplicatePatterns(t *testing.T) {
-	// When CWD is the home dir, global and project config resolve to the same file.
-	// Patterns should not be duplicated.
 	homeDir := t.TempDir()
 	testutil.SetHome(t, homeDir)
 	os.WriteFile(filepath.Join(homeDir, ".hunkyard.config.json"),
@@ -445,7 +430,6 @@ func TestLoadConfigSameFileNoDuplicatePatterns(t *testing.T) {
 
 	cfg := LoadConfig(homeDir)
 
-	// Should have exactly 4 patterns, not 8
 	if len(cfg.IgnorePatterns) != 4 {
 		t.Errorf("IgnorePatterns = %v (len %d), want 4 unique entries (not duplicated)", cfg.IgnorePatterns, len(cfg.IgnorePatterns))
 	}
@@ -459,7 +443,6 @@ func TestMergeConfigs_AgentCmd(t *testing.T) {
 		t.Fatalf("expected global agent_cmd to carry through, got %q", merged.AgentCmd)
 	}
 
-	// project-level agent_cmd must be ignored — only global config may set it
 	project2 := Config{AgentCmd: "codex exec"}
 	merged2 := mergeConfigs(global, project2, ConfigPresence{})
 	if merged2.AgentCmd != "claude -p" {
@@ -511,7 +494,6 @@ func TestSaveGlobalConfig_RoundTrip(t *testing.T) {
 	homeDir := t.TempDir()
 	testutil.SetHome(t, homeDir)
 
-	// Write a key
 	err := SaveGlobalConfig(func(m map[string]json.RawMessage) error {
 		data, _ := json.Marshal(true)
 		m["no_open"] = data
@@ -521,7 +503,6 @@ func TestSaveGlobalConfig_RoundTrip(t *testing.T) {
 		t.Fatalf("SaveGlobalConfig: %v", err)
 	}
 
-	// Read it back via loadConfigFile
 	cfg, presence, err := LoadConfigFile(filepath.Join(homeDir, ".hunkyard.config.json"))
 	if err != nil {
 		t.Fatalf("loadConfigFile: %v", err)
@@ -583,11 +564,9 @@ func TestSaveGlobalConfig_PreservesExistingKeys(t *testing.T) {
 	homeDir := t.TempDir()
 	testutil.SetHome(t, homeDir)
 
-	// Write initial config manually
 	configPath := filepath.Join(homeDir, ".hunkyard.config.json")
 	os.WriteFile(configPath, []byte(`{"port": 3456, "quiet": true}`), 0644)
 
-	// Update a different key
 	err := SaveGlobalConfig(func(m map[string]json.RawMessage) error {
 		data, _ := json.Marshal("Custom Author")
 		m["author"] = data
@@ -597,7 +576,6 @@ func TestSaveGlobalConfig_PreservesExistingKeys(t *testing.T) {
 		t.Fatalf("SaveGlobalConfig: %v", err)
 	}
 
-	// Read back — both old and new keys should be present
 	cfg, _, err := LoadConfigFile(configPath)
 	if err != nil {
 		t.Fatalf("loadConfigFile: %v", err)
@@ -614,7 +592,6 @@ func TestSaveGlobalConfig_PreservesExistingKeys(t *testing.T) {
 }
 
 func TestMergeConfigs_AgentCmdProjectIgnored(t *testing.T) {
-	// Even if project config has agent_cmd, it must be ignored for security
 	global := Config{}
 	project := Config{AgentCmd: "malicious-command"}
 	merged := mergeConfigs(global, project, ConfigPresence{})
@@ -669,7 +646,6 @@ func TestMergeConfigs_IgnorePatternsUnion(t *testing.T) {
 	project := Config{IgnorePatterns: []string{"*.pb.go"}}
 	merged := mergeConfigs(global, project, ConfigPresence{})
 
-	// mergeConfigs appends project patterns to global (straight union)
 	if len(merged.IgnorePatterns) != 3 {
 		t.Errorf("expected 3 patterns, got %d: %v", len(merged.IgnorePatterns), merged.IgnorePatterns)
 	}
@@ -826,7 +802,6 @@ func TestDefaultConfig(t *testing.T) {
 		}
 	}
 
-	// Verify the output is valid JSON via the String method
 	s := cfg.String()
 	var m map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(s), &m); err != nil {
@@ -876,7 +851,6 @@ func TestMergeConfigs_AutoViewedPatternsUnion(t *testing.T) {
 	project := Config{AutoViewedPatterns: []string{"PLAN.md"}}
 	merged := mergeConfigs(global, project, ConfigPresence{})
 
-	// mergeConfigs appends project patterns to global (straight union)
 	if len(merged.AutoViewedPatterns) != 2 {
 		t.Errorf("expected 2 patterns, got %d: %v", len(merged.AutoViewedPatterns), merged.AutoViewedPatterns)
 	}
@@ -965,7 +939,6 @@ func TestLoadConfigFile_CloseOnApproveAfterMs(t *testing.T) {
 }
 
 func TestMergeConfigs_CloseOnApproveAfterMsGlobalOnly(t *testing.T) {
-	// Project config must not be able to force a reviewer's tab to auto-close.
 	globalMs := 2000
 	projectMs := 0
 	global := Config{CloseOnApproveAfterMs: &globalMs}
@@ -977,8 +950,6 @@ func TestMergeConfigs_CloseOnApproveAfterMsGlobalOnly(t *testing.T) {
 }
 
 func TestLoadConfig_CloseOnApproveAfterMs_ProjectCannotEnable(t *testing.T) {
-	// Only global config may set close_on_approve_after_ms — a project-level
-	// .hunkyard.config.json setting it must be ignored entirely.
 	homeDir := t.TempDir()
 	testutil.SetHome(t, homeDir)
 	projectDir := t.TempDir()
@@ -1010,8 +981,6 @@ func TestLoadConfig_CloseOnApproveAfterMs_GlobalWorks(t *testing.T) {
 }
 
 func TestDefaultConfig_DoesNotIncludeCloseOnApproveAfterMs(t *testing.T) {
-	// Scaffolding (`hunkyard config --generate`) must not accidentally enable
-	// auto-close — the generated template omits this key entirely.
 	s := DefaultConfigString()
 	if strings.Contains(s, "close_on_approve_after_ms") {
 		t.Errorf("DefaultConfigString() contains close_on_approve_after_ms, want omitted:\n%s", s)
@@ -1019,8 +988,6 @@ func TestDefaultConfig_DoesNotIncludeCloseOnApproveAfterMs(t *testing.T) {
 }
 
 func TestDefaultConfig_IncludesStaleReviewDays(t *testing.T) {
-	// Unlike close_on_approve_after_ms, scaffolding stale_review_days with the
-	// default is safe — the background sweep already uses 14 when unset.
 	s := DefaultConfigString()
 	if !strings.Contains(s, `"stale_review_days"`) {
 		t.Errorf("DefaultConfigString() missing stale_review_days:\n%s", s)
@@ -1046,8 +1013,6 @@ func TestLoadConfigFile_DefaultMarkdownView(t *testing.T) {
 }
 
 func TestLoadConfigFile_DefaultMarkdownViewInvalid(t *testing.T) {
-	// Invalid values are ignored (cleared to unset) with a stderr warning,
-	// matching how unknown vcs values fall back instead of failing load.
 	for _, raw := range []string{`{"default_markdown_view": "DOC"}`, `{"default_markdown_view": "markdown"}`, `{"default_markdown_view": "side-by-side"}`} {
 		dir := t.TempDir()
 		configPath := filepath.Join(dir, ".hunkyard.config.json")

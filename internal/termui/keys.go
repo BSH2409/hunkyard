@@ -8,8 +8,6 @@ import (
 	"unicode/utf8"
 )
 
-// escapeTimeout is how long an ESC waits for the rest of a sequence before it
-// counts as the esc key.
 const escapeTimeout = 50 * time.Millisecond
 
 var controlKeys = map[byte]Key{
@@ -21,8 +19,6 @@ var controlKeys = map[byte]Key{
 	0x03: {Name: "ctrl+c"},
 }
 
-// readInput sends every byte read from r on input and closes input when r
-// fails or ends.
 func readInput(r io.Reader, input chan<- byte) {
 	defer close(input)
 	buffer := make([]byte, 256)
@@ -37,8 +33,6 @@ func readInput(r io.Reader, input chan<- byte) {
 	}
 }
 
-// decodeKeys turns raw bytes into keys and mouse events; a lone ESC becomes
-// Key{Name:"esc"} after escapeTimeout. It closes keys when input closes.
 func decodeKeys(input <-chan byte, keys chan<- Key) {
 	defer close(keys)
 	source := &byteSource{input: input}
@@ -57,11 +51,9 @@ type byteSource struct {
 	input   <-chan byte
 	unread  byte
 	hasNext bool
-	pasting bool // between the bracketed-paste start and end markers
+	pasting bool
 }
 
-// next returns the next byte. With a positive wait it gives up after wait;
-// ok is false then, and when input is closed.
 func (s *byteSource) next(wait time.Duration) (b byte, ok bool) {
 	if s.hasNext {
 		s.hasNext = false
@@ -149,9 +141,6 @@ func (s *byteSource) escape() (Key, bool) {
 	return key, key.Name != ""
 }
 
-// mouseKey decodes an SGR mouse report "ESC [ < b ; x ; y M": a left press
-// or a wheel notch. Releases ("m"), motion, other buttons and presses with
-// modifiers are dropped.
 func mouseKey(params string, final byte) (Key, bool) {
 	fields := strings.Split(strings.TrimPrefix(params, "<"), ";")
 	if final != 'M' || len(fields) != 3 {
@@ -172,9 +161,9 @@ func mouseKey(params string, final byte) (Key, bool) {
 	return Key{Mouse: &Mouse{X: numbers[1] - 1, Y: numbers[2] - 1, Wheel: wheel}}, true
 }
 
-// skipLegacyMouse drops the three raw bytes of an X10 mouse report
-// ("ESC [ M" then button, column and row), which a terminal without SGR
-// reports sends; read as runes they would type into a text field.
+// Drops the three raw bytes of an X10 mouse report ("ESC [ M" then button,
+// column and row), which a terminal without SGR reports sends; read as runes
+// they would type into a text field.
 func (s *byteSource) skipLegacyMouse() {
 	for range 3 {
 		if _, ok := s.next(escapeTimeout); !ok {
@@ -186,12 +175,10 @@ func (s *byteSource) skipLegacyMouse() {
 type escapeSequence struct {
 	params string
 	final  byte
-	csi    bool // "ESC [", not "ESC O"
-	lone   bool // nothing followed the ESC in time, or another ESC did
+	csi    bool
+	lone   bool
 }
 
-// readEscape reads what follows an ESC: a CSI ("ESC [" parameters, final
-// byte) or an SS3 ("ESC O" final byte). ok is false for anything else.
 func (s *byteSource) readEscape() (sequence escapeSequence, ok bool) {
 	b, ok := s.next(escapeTimeout)
 	switch {
@@ -220,10 +207,6 @@ func (s *byteSource) readEscape() (sequence escapeSequence, ok bool) {
 	}
 }
 
-// sequenceKey names a CSI or SS3 key. A modifier follows the key's own
-// number after ";" ("1;2A" is shift+up, "5;2~" shift+pgup): shift (2) on a
-// key that moves gives "shift+" and its name; every other modified key is
-// dropped.
 func sequenceKey(params string, final byte) Key {
 	number, modifier, modified := strings.Cut(params, ";")
 	name := ""
@@ -285,12 +268,8 @@ func (s *byteSource) multiByteRune(lead byte) (Key, bool) {
 	return Key{Rune: r}, r != utf8.RuneError
 }
 
-// Key is one keypress: a printable Rune, or a Name ("up", "down", "left",
-// "right", "pgup", "pgdn", "home", "end", each of up, down, pgup, pgdn, home
-// and end with "shift+" before it, "enter", "esc", "backspace", "tab",
-// "ctrl+c"), or a Mouse event with the other fields empty. Pasted marks a
-// Rune that arrived inside a bracketed paste; only a text field takes it,
-// so pasted text never runs as commands.
+// Pasted marks a Rune that arrived inside a bracketed paste; only a text field
+// takes it, so pasted text never runs as commands.
 type Key struct {
 	Rune   rune
 	Name   string
@@ -298,8 +277,6 @@ type Key struct {
 	Mouse  *Mouse
 }
 
-// Mouse is a press of the left button (Wheel 0) or one notch of the wheel
-// (Wheel -1 up, 1 down) on cell X, Y, counted from 0 at the top left.
 type Mouse struct{ X, Y, Wheel int }
 
 func KeyName(k Key) string {
@@ -309,7 +286,6 @@ func KeyName(k Key) string {
 	return string(k.Rune)
 }
 
-// KeyNamed is the Key a key name stands for, as KeyName would name it.
 func KeyNamed(name string) Key {
 	if runes := []rune(name); len(runes) == 1 {
 		return Key{Rune: runes[0]}

@@ -34,7 +34,6 @@ func rename(from, to string) error {
 	return retryTransient(func() error { return os.Rename(from, to) })
 }
 
-// ReadFile reads a file that another process may be replacing.
 func ReadFile(path string) ([]byte, error) {
 	var data []byte
 	err := retryTransient(func() error {

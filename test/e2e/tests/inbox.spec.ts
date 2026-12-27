@@ -5,8 +5,6 @@ import { once } from 'node:events';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-// Two standalone daemons in one fake home: one pauses after 3 seconds (test
-// mode), the other serves the inbox page that resumes it.
 let root: string, home: string, env: NodeJS.ProcessEnv;
 const daemons: ChildProcess[] = [];
 const binary = process.env.HUNKYARD_BIN || path.resolve(__dirname, '../../../hunkyard');

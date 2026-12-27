@@ -7,26 +7,19 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// selection is one tab's marks, sorted: suggestion keys on Suggestions, rule
-// IDs on Rules. While shift is held (ranging) the marks are base, the marks
-// when shift was first held, plus every row between anchor and the cursor,
-// so moving back over a run unmarks it again.
 type selection struct {
 	marked  []string
 	ranging bool
-	anchor  int // a row index of the tab's list
+	anchor  int
 	base    []string
 }
 
-// rangeMoves is the keys that move the cursor and mark the rows passed, and
-// the move each makes; J and K are for terminals that send no shifted
-// arrows.
+// J and K are for terminals that send no shifted arrows.
 var rangeMoves = map[string]string{
 	"shift+down": "down", "J": "down", "shift+up": "up", "K": "up",
 	"shift+pgdn": "pgdn", "shift+pgup": "pgup", "shift+end": "end", "shift+home": "home",
 }
 
-// marks is the current tab's marks.
 func (m Model) marks() []string {
 	return m.selections[m.tab].marked
 }
@@ -35,8 +28,6 @@ func (m Model) isMarked(id string) bool {
 	return slices.Contains(m.marks(), id)
 }
 
-// rowIDs is what names each row of the current tab's list, and what marking it
-// marks: a suggestion's key, a rule's ID or a pack's name, in list order.
 func (m Model) rowIDs() []string {
 	ids := []string{}
 	switch m.tab {
@@ -97,7 +88,6 @@ func (m Model) withCursor(cursor int) Model {
 	return m
 }
 
-// selectedID is what the selected row marks, or false without one.
 func (m Model) selectedID() (string, bool) {
 	ids := m.rowIDs()
 	if cursor := m.cursor(); cursor < len(ids) {
@@ -106,7 +96,6 @@ func (m Model) selectedID() (string, bool) {
 	return "", false
 }
 
-// toggledMark marks or unmarks row index of the current tab.
 func (m Model) toggledMark(index int) Model {
 	ids := m.rowIDs()
 	if index < 0 || index >= len(ids) {
@@ -117,8 +106,6 @@ func (m Model) toggledMark(index int) Model {
 	return m
 }
 
-// extended moves the cursor as move does and marks the range from the
-// anchor to the cursor on top of the marks shift started from.
 func (m Model) extended(move string) Model {
 	ids := m.rowIDs()
 	if len(ids) == 0 {
@@ -135,7 +122,6 @@ func (m Model) extended(move string) Model {
 	return m.withCursor(cursor)
 }
 
-// droppedAnchors ends a shift range on every tab and keeps the marks.
 func (m Model) droppedAnchors() Model {
 	for i := range m.selections {
 		m.selections[i] = selection{marked: m.selections[i].marked}
@@ -143,14 +129,11 @@ func (m Model) droppedAnchors() Model {
 	return m
 }
 
-// clearedMarks unmarks every row of the current tab.
 func (m Model) clearedMarks() Model {
 	m.selections[m.tab] = selection{}
 	return m
 }
 
-// prunedMarks drops the marks of items the inventory no longer has, and
-// both anchors, whose rows may have moved.
 func (m Model) prunedMarks() Model {
 	m = m.droppedAnchors()
 	keep := map[tab]func(string) bool{
@@ -166,8 +149,6 @@ func (m Model) prunedMarks() Model {
 	return m
 }
 
-// markedInOrder is the current tab's marks in list order; on Rules the
-// marked rules the filters hide follow in the inventory's order.
 func (m Model) markedInOrder() []string {
 	unlisted := map[string]bool{}
 	for _, id := range m.marks() {
@@ -190,8 +171,6 @@ func (m Model) markedInOrder() []string {
 	return ordered
 }
 
-// markedRule is the rule a marked item is about: the rule itself on Rules
-// and Performance, a stale candidate's rule on Suggestions.
 func (m Model) markedRule(id string) (preferences.InventoryRule, bool) {
 	if m.tab == tabRules || m.tab == tabPerformance {
 		return m.rule(id)

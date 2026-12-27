@@ -11,17 +11,13 @@ import (
 	"github.com/BSH2409/hunkyard/internal/session"
 )
 
-// PRHeadInfo is the subset of PR metadata redirectReviewPathForPR needs.
 type PRHeadInfo struct {
 	HeadRefName string
 }
 
-// FetchPRHeadInfoFn fetches PR head-branch metadata by number. Wired from github
-// at init to avoid an import cycle (review -> github -> comment -> review).
+// Wired from github at init to avoid an import cycle (review -> github -> comment -> review).
 var FetchPRHeadInfoFn func(prNumber int) (*PRHeadInfo, error)
 
-// RedirectReviewPathForPR routes to a review file matching the PR head branch when
-// the cwd-resolved file is for a different branch.
 func RedirectReviewPathForPR(prNumber int, cwdBranch, cwdHunkyardPath string) (string, session.HunkyardJSON, bool) {
 	return redirectReviewPathForPR(prNumber, cwdBranch, cwdHunkyardPath)
 }

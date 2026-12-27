@@ -9,12 +9,7 @@ import (
 	"strings"
 )
 
-// BatchReader reads many files at one ref in one VCS call. Backends without
-// it keep the per-file path.
 type BatchReader interface {
-	// ContentsAtRef returns the content of paths at ref, by path, without
-	// the paths ref does not hold. It fails when it cannot tell what one of
-	// them is; callers then read the files one by one.
 	ContentsAtRef(ref string, paths []string, dir string) (map[string][]byte, error)
 }
 
@@ -59,8 +54,6 @@ func (g *GitVCS) ContentsAtRef(ref string, paths []string, dir string) (map[stri
 	return contents, nil
 }
 
-// nextBatchObject splits the first answer off git cat-file --batch output:
-// "<name> missing\n", or "<id> <kind> <size>\n<content>\n".
 func nextBatchObject(out []byte) (kind string, content, rest []byte, err error) {
 	header, rest, found := bytes.Cut(out, []byte("\n"))
 	if !found {

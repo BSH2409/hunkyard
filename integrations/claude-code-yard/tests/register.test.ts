@@ -236,7 +236,6 @@ describe('the keys message', () => {
     await ui.post(keys([1, '2'], [2, 'j']), { in: 'yard' })
     expect(await ackSeqOf(ui)).toBe(2)
 
-    // The client numbers its keys on from there and drops what was acknowledged.
     await ui.key({ key: 'j', in: 'yard' })
     expect(await ackSeqOf(ui)).toBe(3)
     expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ .*Leave test files/)
@@ -357,7 +356,6 @@ describe('the pointer', () => {
     await $.session.start(SESSION)
     await $.command.run(yard())
     const ui = await $.ui.mount(MOUNT)
-    // The Rules tab draws the header, the global group's header, then rule_cand, rule_dup1, rule_dup2.
     const entries: Entry[] = [
       { seq: 1, key: '2' },
       { seq: 2, click: { x: 5, y: 4 } },
@@ -430,7 +428,6 @@ describe('the pointer', () => {
     expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ .*Name test helpers/)
     await $.ui.scroll(wheel(2, 1, false))
     expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ .*Name test helpers/)
-    // Row 1 is the global group's header: the wheel over it moves the selection too.
     await $.ui.scroll(wheel(1, 1))
     expect(textOf(await ui.drawn({ in: 'yard' }))).toMatch(/❯ .*Leave test files/)
     await $.ui.scroll(wheel(2, -1))

@@ -7,8 +7,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/session"
 )
 
-// handleFileImpact handles GET /api/file/impact?path=X: callers and tests
-// of the symbols the file's diff changes.
 func (s *Server) handleFileImpact(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)

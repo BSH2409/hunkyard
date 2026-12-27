@@ -24,7 +24,6 @@ var (
 	runPreviewForPositionalCLI = preview.RunPreview
 )
 
-// routePositionalArgs classifies bare positional hunkyard arguments (no subcommand).
 func routePositionalArgs(args []string) positionalRoute {
 	if localonly.Enabled() {
 		return localPositionalRoute(args)
@@ -41,8 +40,6 @@ func routePositionalArgs(args []string) positionalRoute {
 	return positionalRouteReview
 }
 
-// localPositionalRoute routes a loopback URL to live mode and an HTML file to
-// preview; anything else, a forge URL included, is a source review.
 func localPositionalRoute(args []string) positionalRoute {
 	if live.LooksLikeLiveArgs(args) && localonly.CheckURL(args[0]) == nil {
 		return positionalRouteLive
@@ -53,7 +50,6 @@ func localPositionalRoute(args []string) positionalRoute {
 	return positionalRouteReview
 }
 
-// changeReviewArgs rewrites one GitHub PR URL to explicit review argv.
 func changeReviewArgs(args []string) ([]string, bool) {
 	if len(args) != 1 {
 		return nil, false
@@ -64,7 +60,6 @@ func changeReviewArgs(args []string) ([]string, bool) {
 	return []string{"--pr", args[0]}, true
 }
 
-// runPositionalCLI dispatches bare positional arguments from main.
 func runPositionalCLI(args []string) {
 	route := routePositionalArgs(args)
 	startCommandTelemetry(positionalTelemetryName(route), args)

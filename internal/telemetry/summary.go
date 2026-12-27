@@ -11,7 +11,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/buildinfo"
 )
 
-// UsageSummary describes local telemetry events and preference delivery.
 type UsageSummary struct {
 	Hunkyard          string                    `json:"hunkyard"`
 	OS                string                    `json:"os"`
@@ -73,7 +72,6 @@ func newUsageSummary(files []eventFile) UsageSummary {
 	return summary
 }
 
-// Summarize reads local telemetry for the last days calendar days (0 = all).
 func Summarize(days int) (UsageSummary, error) {
 	files := listEventFiles(days)
 	summary := newUsageSummary(files)

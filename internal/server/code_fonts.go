@@ -14,13 +14,12 @@ import (
 	"github.com/go-text/typesetting/fontscan"
 )
 
-// codeFontASCIIRunes are deliberately limited to characters code reviewers
-// commonly read. Some CJK programming fonts use a different width for CJK
-// glyphs, so a whole-font fixed-pitch check rejects them despite their code
-// characters lining up correctly.
+// Deliberately limited to characters code reviewers commonly read. Some CJK
+// programming fonts use a different width for CJK glyphs, so a whole-font
+// fixed-pitch check rejects them despite their code characters lining up
+// correctly.
 var codeFontASCIIRunes = []rune{' ', '!', '0', 'A', 'W', 'a', 'i', 'm', '{', '}', '[', ']', '(', ')'}
 
-// discoverCodeFontFamilies returns installed font families suitable for code.
 // A malformed, unreadable, or unsupported font is simply ignored: the picker
 // must remain useful even when a system font directory contains a bad file.
 func discoverCodeFontFamilies() (families []string, err error) {
@@ -115,14 +114,12 @@ func loadCodeFont(location fontscan.Location) (*font.Font, error) {
 	return font.NewFont(loaders[location.Index])
 }
 
-// isTrueTypeCollection reports whether file is a TrueType Collection.
 func isTrueTypeCollection(file string) bool {
 	return strings.EqualFold(filepath.Ext(file), ".ttc")
 }
 
-// isDeniedFontFile reports whether file is a known-bad system font that should
-// not be parsed. The SF*.ttc fonts on macOS trigger an unbounded allocation
-// bug in github.com/go-text/typesetting v0.3.4.
+// The SF*.ttc fonts on macOS trigger an unbounded allocation bug in
+// github.com/go-text/typesetting v0.3.4.
 func isDeniedFontFile(file string) bool {
 	base := strings.ToLower(filepath.Base(file))
 	return strings.HasPrefix(base, "sf") && strings.HasSuffix(base, ".ttc")
@@ -153,9 +150,9 @@ func codeFontASCIIAdvances(ft *font.Font) ([]float32, bool) {
 	return advances, true
 }
 
-// acceptsCodeFont requires representative ASCII coverage even when a font's
-// metadata says it is fixed pitch. That keeps fixed-advance icon fonts out of
-// a picker intended for source code.
+// Requires representative ASCII coverage even when a font's metadata says it is
+// fixed pitch. That keeps fixed-advance icon fonts out of a picker intended for
+// source code.
 func acceptsCodeFont(isMonospace bool, asciiAdvances []float32) bool {
 	if len(asciiAdvances) != len(codeFontASCIIRunes) {
 		return false

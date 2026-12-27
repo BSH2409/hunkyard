@@ -6,11 +6,10 @@ import (
 	"strings"
 )
 
-// ObservationRule makes a rule from a pending observation.
 type ObservationRule struct {
 	ObservationID, Directive, ScopeKind, RepoKey string
 	Surfaces                                     []string
-	Example                                      *RuleExample // nil or empty: none
+	Example                                      *RuleExample
 }
 
 func (s *Store) IgnoreObservation(id string) (CurationResult, error) {
@@ -63,9 +62,7 @@ func (s *Store) CreateRuleFromObservation(input ObservationRule) (CurationResult
 	})
 }
 
-// CreateRuleByHand adds a rule no observation stands behind. The engine needs
-// the words the rule came from, and they are the directive. A capture it
-// ignores (private details, say) is a refusal.
+// The engine needs the words the rule came from, and they are the directive.
 func (s *Store) CreateRuleByHand(directive, scopeKind, repoKey string, surfaces []string) (CurationResult, error) {
 	captured, err := s.Capture(CaptureInput{Feedback: directive, Directive: directive, Scope: scopeKind, RepoKey: repoKey, Surfaces: surfaces, Explicit: true, Source: "cli", SessionID: "yard", TurnID: randomID()})
 	switch {
@@ -77,8 +74,6 @@ func (s *Store) CreateRuleByHand(directive, scopeKind, repoKey string, surfaces 
 	return CurationResult{Status: "success", Action: "created", RuleID: captured.RuleID}, nil
 }
 
-// unprocessedObservation returns the fields of the pending observation id,
-// refusing one that is not pending or already processed.
 func (s *Store) unprocessedObservation(id string, current *generation) (map[string]any, error) {
 	var fields map[string]any
 	err := withFileLock(s.dataPath("observations", ".pending.lock"), false, func() error {

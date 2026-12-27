@@ -73,9 +73,8 @@ func parseUpdateArgs(args []string) (selfupdate.UpdateOptions, error) {
 	return opts, nil
 }
 
-// runPostUpdate is `hunkyard _post-update --from VERSION`, which the previous
-// binary runs right after swapping this one in. A non-zero exit makes it put
-// itself back.
+// The previous binary runs this right after swapping this one in. A non-zero
+// exit makes it put itself back.
 func runPostUpdate(args []string) {
 	if len(args) != 2 || args[0] != "--from" {
 		fmt.Fprintln(os.Stderr, "Usage: hunkyard _post-update --from VERSION")
@@ -122,17 +121,11 @@ func finishUpdate(from string, out io.Writer, ask func(question string) (yes, an
 	return nil
 }
 
-// installTarget is one integration in the home directory; claudeDir is the
-// Claude Code profile it belongs to, empty for the other hosts.
 type installTarget struct{ agent, claudeDir string }
 
-// refreshGlobalIntegrations brings the integrations installed in the home
-// directory to this version, as `cd ~ && hunkyard install <agent> --force`
-// does, in every Claude Code profile. An integration counts as installed
-// when an out-of-date file or a retired skill is there; one the user has not
-// set up is never added. An integration with a skill folder the user
-// symlinked, and host-managed plugins, are left to the user with a hint: a
-// forced install would replace the link with a copy.
+// An integration with a skill folder the user symlinked, and host-managed
+// plugins, are left to the user with a hint: a forced install would replace
+// the link with a copy.
 func refreshGlobalIntegrations() (refreshed, hints []string, err error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -178,10 +171,8 @@ func refreshGlobalIntegrations() (refreshed, hints []string, err error) {
 	return refreshed, hints, nil
 }
 
-// outdatedIntegrations finds what refreshGlobalIntegrations installs, before
-// anything changes, and the hints for what it leaves to the user. The shared
-// ~/.agents copies come before the Claude Code profiles, where a skill may be
-// a symlink to one. It leaves CLAUDE_CONFIG_DIR on the last profile.
+// The shared ~/.agents copies come before the Claude Code profiles, where a
+// skill may be a symlink to one.
 func outdatedIntegrations(home string) (targets []installTarget, hints []string, err error) {
 	for _, agent := range []string{"codex", "codex-plugin"} {
 		if hasRetiredSkill(agent, home) {
@@ -221,8 +212,6 @@ func hasRetiredSkill(agent, home string) bool {
 	})
 }
 
-// hasSymlinkedSkill reports whether any skill folder agent installs in home
-// is a symlink.
 func hasSymlinkedSkill(agent, home string) bool {
 	for _, f := range integrationMap[agent] {
 		dest := destFor(f, true, home, agent)
@@ -236,8 +225,7 @@ func hasSymlinkedSkill(agent, home string) bool {
 	return false
 }
 
-// runReleaseInfo is `hunkyard _release-info`: the release workflow writes its
-// output to release.json.
+// The release workflow writes its output to release.json.
 func runReleaseInfo([]string) {
 	if err := writeReleaseInfo(os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -249,8 +237,6 @@ func writeReleaseInfo(out io.Writer) error {
 	return json.NewEncoder(out).Encode(selfupdate.BuildReleaseManifest())
 }
 
-// noticeCommand names the command args run, in the terms
-// selfupdate.ShowUpdateNotice gates on.
 func noticeCommand(args []string) string {
 	if len(args) == 0 {
 		return "review"
@@ -271,10 +257,9 @@ func noticeCommand(args []string) string {
 	return "review"
 }
 
-// beforeCommand shows the update notice for the commands a person runs at
-// a terminal. On Windows it also removes the binary an earlier update kept,
-// which Windows locked while that update ran; elsewhere hunkyard.old stays
-// until the next update, so going back by hand stays possible.
+// On Windows it also removes the binary an earlier update kept, which Windows
+// locked while that update ran; elsewhere hunkyard.old stays until the next
+// update, so going back by hand stays possible.
 func beforeCommand(args []string) {
 	command := noticeCommand(args)
 	if runtime.GOOS == "windows" && (command == "update" || selfupdate.IsNoticeCommand(command)) {

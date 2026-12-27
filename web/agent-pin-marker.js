@@ -1,10 +1,9 @@
-// agent-pin-marker.js — draws the fixed pin marker onto a captured page image.
 // Depends on no other window.hunkyard namespace.
 (function () {
   'use strict';
 
-  // Fixed so agents can rely on it: pure red outline with a white halo,
-  // drawn outside the element so its pixels stay visible.
+  // Fixed so agents can rely on it; drawn outside the element so its pixels stay
+  // visible.
   var MARKER_STYLE = Object.freeze({ color: '#FF0000', stroke: 4, halo: '#FFFFFF', halo_width: 2, padding: 6, label: '1' });
   var TAG_SIZE = 22;
 

@@ -20,7 +20,6 @@ import (
 	"golang.org/x/term"
 )
 
-// Production wiring for the interactive path; tests replace these.
 var (
 	selectResumeTarget = picker.Select
 	runReviewForResume = RunReview
@@ -32,8 +31,6 @@ var (
 	readReviewsDir = os.ReadDir
 )
 
-// resumableReview is one review folder under ~/.hunkyard/reviews, whether or not a
-// daemon is still serving it.
 type resumableReview struct {
 	key        string
 	cwd        string
@@ -44,12 +41,10 @@ type resumableReview struct {
 	unresolved int
 	updatedAt  time.Time
 	running    bool
-	paused     bool   // the daemon paused after idle_pause_minutes (paused.json)
-	note       string // why it cannot be resumed; empty when it can
+	paused     bool
+	note       string
 }
 
-// RunResume lists stored reviews and hands the chosen one to RunReview, which
-// connects to its daemon or restarts it.
 func RunResume(args []string) error {
 	listOnly, id, passthrough, err := parseResumeArgs(args)
 	if err != nil {
@@ -88,8 +83,6 @@ func RunResume(args []string) error {
 	return runReviewForResume(append(passthrough, "--session", reviews[index].key))
 }
 
-// parseResumeArgs splits out the flags resume handles itself. Everything else
-// is forwarded to RunReview, so `hunkyard resume --no-open` works.
 func parseResumeArgs(args []string) (listOnly bool, id string, passthrough []string, err error) {
 	for _, arg := range args {
 		switch {
@@ -110,10 +103,8 @@ func parseResumeArgs(args []string) (listOnly bool, id string, passthrough []str
 	return listOnly, id, passthrough, nil
 }
 
-// listResumableReviews reads every review folder under ~/.hunkyard/reviews, newest
-// first, with the ones that cannot be resumed at the end. Reviews stored
-// elsewhere (hunkyard plan, or --output) are not listed: their identity path
-// cannot be discovered from the reviews directory.
+// Reviews stored elsewhere (hunkyard plan, or --output) are not listed: their
+// identity path cannot be discovered from the reviews directory.
 func listResumableReviews() ([]resumableReview, error) {
 	dir, err := daemon.ReviewsDir()
 	if err != nil {
@@ -166,8 +157,6 @@ func runningSessionKeys() map[string]bool {
 	return running
 }
 
-// readResumableReview parses one review folder. Folders without a readable
-// review.json (orphaned snapshots, partial writes) are skipped.
 func readResumableReview(folder, key string) (resumableReview, bool) {
 	reviewPath := ReviewPathsFor(folder).Review
 	data, err := atomicfile.ReadFile(reviewPath)
@@ -197,8 +186,6 @@ func readResumableReview(folder, key string) (resumableReview, bool) {
 	return review, true
 }
 
-// label describes what the review covers: the live origin, the PR/range focus,
-// the reviewed files, or the branch.
 func (r resumableReview) label() string {
 	if r.reviewType == "live" || r.reviewType == "preview" {
 		if r.origin != "" {
@@ -215,18 +202,14 @@ func (r resumableReview) label() string {
 	return r.key
 }
 
-// title is the label as a person reads it, with commits and paths shortened.
 func (r resumableReview) title() string {
 	return ReviewTitle(r.label(), r.cwd)
 }
 
-// detail is the context after the title in the picker: the project, and what
-// is waiting in the review.
 func (r resumableReview) detail() string {
 	return strings.Join(append([]string{filepath.Base(displayPath(r.cwd))}, r.activity()...), " · ")
 }
 
-// activity is how stale the review is, its open comments and its state.
 func (r resumableReview) activity() []string {
 	var parts []string
 	if !r.updatedAt.IsZero() {
@@ -243,7 +226,6 @@ func (r resumableReview) activity() []string {
 	return parts
 }
 
-// unavailable reports why a review cannot be resumed, or "" when it can.
 func (r resumableReview) unavailable() string {
 	// A running review is reached over HTTP on its existing port, so its
 	// directory never has to be re-entered — deleting a worktree out from
@@ -269,7 +251,6 @@ func resumeItems(reviews []resumableReview) []picker.Item {
 	return items
 }
 
-// titleColumn is the widest a title may push the next column of a printed list.
 const titleColumn = 40
 
 func printResumableReviews(w io.Writer, reviews []resumableReview) {
@@ -295,8 +276,6 @@ func printResumableReviews(w io.Writer, reviews []resumableReview) {
 	fmt.Fprintln(w, "\nResume one with: hunkyard resume <id>")
 }
 
-// displayPath shortens a home-relative path to ~/… and names the directory a
-// review without a recorded cwd will resume in.
 func displayPath(path string) string {
 	if path == "" {
 		return "current directory"
@@ -311,7 +290,6 @@ func displayPath(path string) string {
 	return path
 }
 
-// HumanizeAge is "3h ago", or "just now" under a minute.
 func HumanizeAge(d time.Duration) string {
 	switch {
 	case d < time.Minute:

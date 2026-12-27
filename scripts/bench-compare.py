@@ -33,8 +33,6 @@ import sys
 
 TIME_THRESHOLD_PCT = 20.0
 ALLOC_NOISE_PCT = 0.1
-# Skip time/op gating when either side's reported variance is this high.
-# Matches the ±N% annotations benchstat prints next to each mean.
 VARIANCE_SKIP_PCT = 25.0
 
 _VARIANCE_RE = re.compile(r"±\s*(\d+(?:\.\d+)?)%")
@@ -83,7 +81,7 @@ def main() -> int:
     alloc_regs: list = []
     mem_warn: list = []
     skipped_noisy: list = []
-    table = None  # 'time' | 'alloc' | 'mem' | None
+    table = None
     saw_table = False
 
     try:
@@ -117,7 +115,6 @@ def main() -> int:
             if low.startswith("name "):
                 table = None
             continue
-        # Package geomean is a summary, not a benchmark — never gate on it.
         if low.lstrip().startswith("geomean"):
             continue
         if table is None or "~" in line:

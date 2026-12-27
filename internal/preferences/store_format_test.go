@@ -32,8 +32,6 @@ func readStoreMarker(t *testing.T, s *Store) map[string]any {
 	return marker
 }
 
-// formatOneStore is a store as Hunkyard 1.x left it: a current generation
-// and no store.json.
 func formatOneStore(t *testing.T) *Store {
 	t.Helper()
 	s := testStore(t)

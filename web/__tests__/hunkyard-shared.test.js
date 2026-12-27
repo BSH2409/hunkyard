@@ -3,7 +3,6 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
 
-// Load hunkyard-shared.js in a fake-browser shim — only the pure helpers are exercised.
 const src = fs.readFileSync(path.join(__dirname, '..', 'hunkyard-shared.js'), 'utf8');
 const sandbox = { window: {}, document: { cookie: '' } };
 const fn = new Function('window', 'document', src + '\nreturn window;');
@@ -58,9 +57,8 @@ test('getCookie reads document.cookie and URL-decodes the value', () => {
 });
 
 test('setCookie writes 1-year max-age, SameSite=Strict, URL-encoded value', () => {
-  // Persistence policy must match app.js: live-mode prefs (theme,
-  // commentsPanelOpen, hideResolved, etc.) survive browser restarts. A
-  // session cookie here would silently reset those across the close/open.
+  // Preferences survive browser restarts; a session cookie here would silently reset
+  // them.
   sandbox.document.cookie = '';
   shared.setCookie('foo', 'bar baz');
   assert.match(sandbox.document.cookie, /^foo=bar%20baz/);
@@ -73,8 +71,6 @@ test('setCookie / getCookie round-trip preserves JSON with special chars', () =>
   sandbox.document.cookie = '';
   const payload = '{"a":"x;y=z","b":"é"}';
   shared.setCookie('hunkyard-settings', payload);
-  // Simulate a browser presenting only the name=value pair (no attributes
-  // like max-age/SameSite are echoed back via document.cookie).
   sandbox.document.cookie = 'hunkyard-settings=' + encodeURIComponent(payload);
   assert.equal(shared.getCookie('hunkyard-settings'), payload);
 });
@@ -83,8 +79,6 @@ test('setSetting / getSetting round-trip via the consolidated cookie', () => {
   sandbox.document.cookie = '';
   shared.setSetting('live_commentsPanelOpen', false);
   shared.setSetting('theme', 'dark');
-  // The browser would echo back only the last write (one cookie name);
-  // model that by extracting it from the assigned string.
   const m = sandbox.document.cookie.match(/^hunkyard-settings=([^;]*)/);
   assert.ok(m, 'cookie was written');
   sandbox.document.cookie = 'hunkyard-settings=' + m[1];
@@ -102,11 +96,6 @@ test('readThemeFromSettings parses JSON hunkyard-settings cookie', () => {
   assert.equal(shared.readThemeFromSettings(), 'system');
 });
 
-// updateCommentCountIndicator — navbar pill parity helper. Both code-review
-// (app.js) and live-mode (live-mode.js) call this so the resolved-state
-// class, count text, and tooltip stay in sync. Tests use a fresh sandbox
-// because the helper reads document.getElementById, which the lightweight
-// shim above (cookie-only) doesn't implement.
 function makeIndicatorSandbox() {
   function makeEl() {
     return {
@@ -182,10 +171,6 @@ test('fetchJSON throws on !response.ok', async () => {
   }
 });
 
-// ----- showToast -----
-// Minimal DOM stub: supports the operations hunkyard.shared.showToast uses
-// (createElement, body.appendChild/removeChild, querySelector for the host,
-// element classList + listeners). Lets us assert lifecycle without jsdom.
 function makeToastSandbox() {
   function elClassList() {
     const set = new Set();
@@ -229,7 +214,7 @@ function makeToastSandbox() {
       getAttribute(name) {
         return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null;
       },
-      addEventListener(evt, cb /* , opts */) {
+      addEventListener(evt, cb) {
         (this._listeners[evt] = this._listeners[evt] || []).push(cb);
       },
       dispatchEvent(evt) {
@@ -237,7 +222,6 @@ function makeToastSandbox() {
         arr.slice().forEach((cb) => cb(evt));
       },
       querySelector(sel) {
-        // crawl descendants for first node with matching class.
         if (!sel.startsWith('.')) return null;
         const want = sel.slice(1);
         const stack = this._children.slice();
@@ -258,7 +242,6 @@ function makeToastSandbox() {
     createElement: (tag) => makeNode(tag),
     querySelector: (sel) => body.querySelector(sel),
   };
-  // Run helpers under a faked timer/raf so tests are deterministic.
   const timers = [];
   let now = 0;
   const win = {};
@@ -269,8 +252,6 @@ function makeToastSandbox() {
   };
   function flush(ms) {
     now += (ms || 0);
-    // run any non-cancelled timers whose time has come, repeatedly to handle
-    // chained scheduling.
     let progress = true;
     while (progress) {
       progress = false;
@@ -332,21 +313,20 @@ test('showToast: rAF adds the visible class for the entry transition', () => {
   s.showToast('hi');
   const t = body.querySelector('.mini-toast-host')._children[0];
   assert.equal(t.classList.contains('mini-toast-visible'), false, 'not yet — rAF pending');
-  flush(0); // run rAF
+  flush(0);
   assert.equal(t.classList.contains('mini-toast-visible'), true);
 });
 
 test('showToast auto-dismisses after timeout via transitionend cleanup', () => {
   const { shared: s, body, flush } = makeToastSandbox();
   s.showToast('bye', { timeout: 3000 });
-  flush(0); // rAF -> visible
+  flush(0);
   const host = body.querySelector('.mini-toast-host');
   const t = host._children[0];
   assert.equal(host._children.length, 1);
-  flush(3000); // timeout fires -> visible class removed
+  flush(3000);
   assert.equal(t.classList.contains('mini-toast-visible'), false);
   assert.equal(host._children.length, 1, 'still mounted until transitionend');
-  // Simulate the browser firing transitionend at the end of the exit transition.
   t.dispatchEvent({ type: 'transitionend' });
   assert.equal(host._children.length, 0, 'removed on transitionend');
 });
@@ -360,7 +340,6 @@ test('showToast: returned dismiss() removes the toast early; idempotent', () => 
   dismiss();
   t.dispatchEvent({ type: 'transitionend' });
   assert.equal(host._children.length, 0);
-  // Calling again is a no-op (would otherwise throw on missing parent).
   assert.doesNotThrow(() => dismiss());
 });
 
@@ -369,8 +348,8 @@ test('showToast: fallback timeout removes the toast if transitionend never fires
   s.showToast('z', { timeout: 3000 });
   flush(0);
   const host = body.querySelector('.mini-toast-host');
-  flush(3000); // dismiss scheduled — visible removed
-  flush(400);  // fallback fires, transitionend never dispatched
+  flush(3000);
+  flush(400);
   assert.equal(host._children.length, 0, 'fallback cleanup removed the toast');
 });
 
@@ -386,10 +365,6 @@ test('showToast: timeout=0 keeps the toast open until dismiss()', () => {
   assert.equal(host._children.length, 0);
 });
 
-// ----- runFinishReview -----
-// Sandbox: stub document.getElementById for the five waitingDialog ids,
-// stub window.hunkyard.shared (loaded via the same Function shim used above),
-// provide a fake fetch + clipboard, and exercise the approved/non-approved
 test('showToast with an action stays 8s and does not time out while hovered or focused', () => {
   const { shared: s, body, flush } = makeToastSandbox();
   s.showToast('Comment deleted', { action: { label: 'Undo', onClick() {} } });
@@ -440,7 +415,6 @@ test('disableWhileEmpty follows the field and keeps an in-flight button disabled
   assert.equal(button.disabled, true);
 });
 
-// branches plus the dedup contract.
 function makeFinishSandbox(fetchImpl, clipboardImpl) {
   function makeEl() {
     return {
@@ -485,7 +459,6 @@ function makeFinishSandbox(fetchImpl, clipboardImpl) {
   const doc = { cookie: '', getElementById: (id) => els[id] || null, querySelector: () => null };
   const fn = new Function('window', 'document', src + '\nreturn window;');
   fn(win, doc);
-  // Wire fetch/navigator into the sandbox window AND globalThis (helper uses bare fetch).
   win.fetch = fetchImpl;
   win.navigator = { clipboard: clipboardImpl };
   globalThis.fetch = fetchImpl;
@@ -495,10 +468,8 @@ function makeFinishSandbox(fetchImpl, clipboardImpl) {
 }
 
 test('runFinishReview approved path: sets approved class + Approved heading + onApproved fires', async () => {
-  // Note: navigator.clipboard.writeText is wrapped in try/catch in the helper.
-  // Node's built-in navigator is non-writable, so the call no-ops here — same
-  // shape as a browser without clipboard permission, which is the contract
-  // we want.
+  // Node's built-in navigator is non-writable, so the call no-ops here — same shape
+  // as a browser without clipboard permission, which is the contract we want.
   const fetch = async () => ({ ok: true, json: async () => ({ approved: true, prompt: 'ok-prompt' }) });
   const { shared: s, els } = makeFinishSandbox(fetch, { writeText: async () => {} });
   let approvedArg = null;
@@ -521,18 +492,15 @@ test('runFinishReview approved path: sets approved class + Approved heading + on
 test('runFinishReview resets copy button via .copy-label span, not textContent (regression)', async () => {
   const fetch = async () => ({ ok: true, json: async () => ({ approved: true, prompt: 'p' }) });
   const { shared: s, els } = makeFinishSandbox(fetch, { writeText: async () => {} });
-  // Simulate a prior "Copied" state
   els._copyLabel.textContent = 'Copied';
   els.waitingClipboard.classList.add('copied');
   els.waitingClipboard.setAttribute('aria-label', 'Copied');
 
   await s.runFinishReview({});
 
-  // The reset must target the .copy-label span, not clobber the parent's textContent
   assert.equal(els._copyLabel.textContent, 'Copy');
   assert.equal(els.waitingClipboard.classList.contains('copied'), false);
   assert.equal(els.waitingClipboard.getAttribute('aria-label'), 'Copy prompt to clipboard');
-  // querySelector must still work (DOM structure preserved)
   assert.ok(els.waitingClipboard.querySelector('.copy-label'), '.copy-label span still accessible');
 });
 
@@ -594,12 +562,6 @@ test('runFinishReview onError catches and returns null', async () => {
   assert.match(String(captured), /HTTP 500/);
 });
 
-// ----- close_on_approve_after_ms (auto-close after approve) -----
-// A richer DOM stub than makeFinishSandbox: elements form a real parent/child
-// tree (so ensureCloseCancelBtn's `messageEl.parentNode.insertBefore(...)`
-// works, and a dynamically-inserted #waitingCloseCancel can be found by a
-// later document.getElementById lookup) plus fake setTimeout/clearTimeout so
-// the countdown can be driven deterministically without real delays.
 function makeAutoCloseSandbox(fetchImpl) {
   const focusLog = [];
   function makeNode(tag) {
@@ -688,8 +650,6 @@ function makeAutoCloseSandbox(fetchImpl) {
     createElement: (tag) => makeNode(tag),
   };
 
-  // Deterministic fake clock: setTimeout/clearTimeout only (matches
-  // scheduleAutoClose, which never uses setInterval).
   const timers = [];
   let now = 0;
   const fakeSetTimeout = (cb, ms) => { const t = { at: now + (ms || 0), cb, fired: false, cancelled: false }; timers.push(t); return t; };
@@ -763,14 +723,14 @@ test('scheduleAutoClose: Cancel button stops the countdown, hides itself, and no
   assert.ok(cancelBtn, 'Cancel button was created');
   assert.equal(cancelBtn.style.display, '');
 
-  flush(1000); // one tick in, then cancel
+  flush(1000);
   cancelBtn.onclick();
 
   assert.equal(cancelBtn.style.display, 'none');
   assert.equal(els.messageEl.style.display, 'none');
   assert.equal(els.messageEl.textContent, '');
 
-  flush(60000); // no further scheduled close, even well past the original delay
+  flush(60000);
   assert.equal(win.closeCalls, 0);
 });
 
@@ -786,11 +746,9 @@ test('scheduleAutoClose: reuses the same Cancel button across approvals instead 
 test('scheduleAutoClose: after window.close(), shows "you can close this tab" if the tab is still open', () => {
   const { shared: s, els, doc, flush } = makeAutoCloseSandbox(async () => ({ ok: true, json: async () => ({}) }));
   s.scheduleAutoClose(1000, els.messageEl);
-  flush(1000); // triggers window.close() (a no-op in this stub — tab "stays open")
-  flush(50);   // the post-close fallback message tick
+  flush(1000);
+  flush(50);
   assert.equal(els.messageEl.textContent, 'You can close this tab.');
-  // The spent countdown must not leave an idle timer or a dead Cancel behind,
-  // and role="timer" is aria-live "off" so the new text needs a real announce.
   assert.equal(els.messageEl.getAttribute('role'), null);
   assert.equal(doc.getElementById('waitingCloseCancel').style.display, 'none');
   assert.equal(els.copyStatusEl.textContent, 'Approved — you can close this tab.');
@@ -826,9 +784,8 @@ test('runFinishReview: approved + close_on_approve_after_ms set schedules the co
   const result = await s.runFinishReview({});
   assert.equal(result.approved, true);
   assert.equal(els.messageEl.textContent, 'Closing in 2s…');
-  // Ticks chain one setTimeout at a time (each scheduled relative to "now"
-  // at fire time), so advance the fake clock one tick at a time rather than
-  // jumping straight to the total delay.
+  // Ticks chain one setTimeout at a time, so advance the fake clock one tick at a
+  // time rather than jumping straight to the total delay.
   flush(1000);
   assert.equal(els.messageEl.textContent, 'Closing in 1s…');
   flush(1000);
@@ -838,12 +795,11 @@ test('runFinishReview: approved + close_on_approve_after_ms set schedules the co
 test('runFinishReview: approved + no close_on_approve_after_ms in config skips auto-close entirely', async () => {
   const fetch = async (url) => {
     if (url === '/api/finish') return { ok: true, json: async () => ({ approved: true, prompt: 'ok' }) };
-    if (url === '/api/config') return { ok: true, json: async () => ({}) }; // key absent
+    if (url === '/api/config') return { ok: true, json: async () => ({}) };
     throw new Error('unexpected fetch ' + url);
   };
   const { shared: s, win, els, flush } = makeAutoCloseSandbox(fetch);
   await s.runFinishReview({});
-  // approved path already hides the message when auto-close is disabled.
   assert.equal(els.messageEl.style.display, 'none');
   flush(60000);
   assert.equal(win.closeCalls, 0);
@@ -860,11 +816,6 @@ test('runFinishReview: not-approved path never schedules an auto-close, regardle
   flush(60000);
   assert.equal(win.closeCalls, 0, '/api/config is never even consulted on the not-approved path');
 });
-
-// ----- clearAutoCloseTimers (dismissing the waiting overlay) -----
-// Regression: "Back to editing" / backdrop click only removed .active from the
-// overlay, so a running countdown kept ticking behind the dismissed dialog and
-// eventually called window.close() out from under the reviewer.
 
 test('clearAutoCloseTimers: stops a running countdown so window.close() never fires', () => {
   const { shared: s, win, els, flush } = makeAutoCloseSandbox(async () => ({ ok: true, json: async () => ({}) }));
@@ -960,8 +911,6 @@ test('runFinishReview: finish payload close_on_approve_after_ms is enough even w
   assert.equal(win.closeCalls, 1, 'auto-close runs from finish payload alone');
 });
 
-// ----- auto-close accessibility -----
-
 test('scheduleAutoClose: focuses Cancel and announces the countdown once, not per tick', () => {
   const { shared: s, els, doc, focusLog, flush } = makeAutoCloseSandbox(async () => ({ ok: true, json: async () => ({}) }));
   s.scheduleAutoClose(3000, els.messageEl);
@@ -972,8 +921,6 @@ test('scheduleAutoClose: focuses Cancel and announces the countdown once, not pe
     'Approved. This tab closes in 3 seconds. Press Cancel to stay.',
   );
 
-  // The per-second text lives on a role="timer" element (implicit aria-live
-  // "off") and the live region is left untouched by subsequent ticks.
   assert.equal(els.messageEl.getAttribute('role'), 'timer');
   assert.equal(els.messageEl.getAttribute('aria-live'), null);
   flush(1000);
@@ -994,7 +941,6 @@ test('scheduleAutoClose: Cancel announces and moves focus off the button it hide
   assert.equal(els.messageEl.getAttribute('role'), null);
 });
 
-// ----- waitForSession -----
 test('waitForSession: 503 then 200 resolves with payload, fires onProgress', async () => {
   let n = 0;
   globalThis.fetch = async () => {
@@ -1041,27 +987,15 @@ test('waitForSession: AbortSignal aborts mid-poll', async () => {
   await assert.rejects(() => p, (e) => e && e.name === 'AbortError');
 });
 
-// ===== installSidebarResize =====
-// Pure-math + behavioural tests for the shared sidebar/panel resize helper.
-// The helper owns pointer capture, the body.sidebar-resizing class (cursor
-// lock — live-mode used to flicker without it), persistence on pointerup,
-// and min clamping. All four are pinned below.
-//
-// Pure math via resizedWidth first, then DOM-level behaviour through
-// a minimal element/event stub (jsdom-free for speed and parity with the
-// other tests in this file).
 test('resizedWidth: right-edge handle, drag right grows the panel', () => {
-  // edge=right, dir=+1; dx=+100 -> w = 400 + 100 = 500
   assert.equal(shared.resizedWidth(400, 1000, 1100, 'right', 200), 500);
 });
 
 test('resizedWidth: left-edge handle, drag left grows the panel', () => {
-  // edge=left, dir=-1; dx=-100 -> delta=+100 -> w=500
   assert.equal(shared.resizedWidth(400, 1000, 900, 'left', 200), 500);
 });
 
 test('resizedWidth: clamps to min', () => {
-  // left edge, dragging right shrinks; w would be -600, clamps at 200
   assert.equal(shared.resizedWidth(400, 1000, 2000, 'left', 200), 200);
 });
 
@@ -1073,7 +1007,6 @@ test('resizedWidth: default min is 200', () => {
   assert.equal(shared.resizedWidth(100, 0, 1000, 'left'), 200);
 });
 
-// ----- DOM-level behaviour -----
 function makeResizeSandbox(panelWidth) {
   function classList() {
     const set = new Set();
@@ -1110,7 +1043,6 @@ function makeResizeSandbox(panelWidth) {
       setPointerCapture() {},
       releasePointerCapture() {},
       getBoundingClientRect() {
-        // Panel bounding rect: width comes from style if set; default to seed.
         const w = parseFloat(this.style['--panel-width']);
         return { width: Number.isFinite(w) ? w : panelWidth };
       },
@@ -1163,7 +1095,7 @@ test('installSidebarResize: min is respected during drag', () => {
   const { shared: s, handle, panel } = makeResizeSandbox(400);
   s.installSidebarResize(handle, panel, { settingKey: 'k', min: 200, edge: 'left' });
   handle.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 1000 });
-  handle.dispatch('pointermove', { pointerId: 1, clientX: 5000 }); // would be -3600
+  handle.dispatch('pointermove', { pointerId: 1, clientX: 5000 });
   assert.equal(panel.style['--panel-width'], '200px');
 });
 
@@ -1171,9 +1103,8 @@ test('installSidebarResize: width persisted via setSetting on pointerup', () => 
   const { shared: s, handle, panel, doc } = makeResizeSandbox(400);
   s.installSidebarResize(handle, panel, { settingKey: 'live_commentsPanelWidth', min: 200, edge: 'left' });
   handle.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 1000 });
-  handle.dispatch('pointermove', { pointerId: 1, clientX: 850 }); // w=550
+  handle.dispatch('pointermove', { pointerId: 1, clientX: 850 });
   handle.dispatch('pointerup', { pointerId: 1, clientX: 850 });
-  // The cookie write should contain the rounded width.
   const m = doc.cookie.match(/^hunkyard-settings=([^;]*)/);
   assert.ok(m, 'hunkyard-settings cookie was written');
   const parsed = JSON.parse(decodeURIComponent(m[1]));
@@ -1187,7 +1118,6 @@ test('installSidebarResize: applies persisted width on install', () => {
   assert.equal(panel.style['--panel-width'], '612px');
 });
 
-// A 1400px row: the panel (400px by default) and the column share it.
 function makeSharedRow(saved) {
   const box = makeResizeSandbox(400);
   const column = { getBoundingClientRect: () => ({ width: 1400 - box.panel.getBoundingClientRect().width }) };
@@ -1240,12 +1170,9 @@ test('installSidebarResize: teardown clears listeners and class state', () => {
   handle.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 1000 });
   off();
   assert.equal(body.classList.contains('sidebar-resizing'), false);
-  // Subsequent pointerdown is a no-op.
   handle.dispatch('pointerdown', { button: 0, pointerId: 1, clientX: 1000 });
   assert.equal(body.classList.contains('sidebar-resizing'), false);
 });
-
-// ---- Code font (--hunkyard-font-mono override) ----
 
 function makeCodeFontSandbox() {
   const props = {};
@@ -1286,8 +1213,6 @@ test('applyCodeFont sets --hunkyard-font-code, and clears it for the default', (
   const { shared: s, props } = makeCodeFontSandbox();
   s.applyCodeFont("'Fira Code', monospace");
   assert.equal(props['--hunkyard-font-code'], "'Fira Code', monospace");
-  // Empty means "use theme.css's stack" — the override is removed, not
-  // replaced with a copy of the default.
   s.applyCodeFont('');
   assert.equal('--hunkyard-font-code' in props, false);
 });
@@ -1299,7 +1224,6 @@ test('setCodeFont persists the sanitized stack and returns what was stored', () 
   assert.equal(s.getSetting('codeFont', ''), "'IBM Plex Mono', monospace");
   assert.equal(props['--hunkyard-font-code'], "'IBM Plex Mono', monospace");
 
-  // A rejected value falls back to the default rather than being stored raw.
   assert.equal(s.setCodeFont('monospace; color: red'), '');
   assert.equal(s.getSetting('codeFont', ''), '');
   assert.equal('--hunkyard-font-code' in props, false);
@@ -1335,7 +1259,6 @@ test('applyDisplayAttributes mirrors line numbers and long lines for rendered ma
   assert.equal(attrs['data-code-overflow'], 'scroll');
 });
 
-// ----- server stopped: read-only finish button -----
 // makeFinishSandbox loads a fresh hunkyard-shared.js per test, so the stopped flag
 // (module state) does not leak into the other tests in this file.
 const unusedFetch = async () => { throw new Error('unused'); };

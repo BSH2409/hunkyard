@@ -5,13 +5,11 @@ import (
 	"strings"
 )
 
-// SectionHeading is HeadingLine with its text bold.
 func SectionHeading(text string, width int) Line {
 	rule := strings.Repeat("─", max(0, width-TextWidth(text)-4))
 	return Line{{Text: "── ", Attr: AttrDim}, {Text: text, Attr: AttrBold}, {Text: " " + rule, Attr: AttrDim}}
 }
 
-// HeadingLine is "── text ───" across width cells.
 func HeadingLine(text string, width int) Line {
 	label := "── " + text + " "
 	return Dim(label + strings.Repeat("─", max(0, width-TextWidth(label))))
@@ -23,13 +21,11 @@ const (
 	LabelWidth      = 10
 )
 
-// Layout places the regions: the list on the left (or on top) and the
-// detail area, which holds the selected item's detail or the open form.
 type Layout struct {
 	Side                 bool
 	ListWidth, AreaWidth int
 	Rules                bool
-	ListRows, AreaRows   int // AreaRows is 0 beside the list and when the stacked detail is dropped
+	ListRows, AreaRows   int
 }
 
 func NewLayout(width int) Layout {
@@ -40,10 +36,6 @@ func NewLayout(width int) Layout {
 	return Layout{Side: true, ListWidth: listWidth, AreaWidth: width - listWidth - 2}
 }
 
-// Allocate shares rest rows between the list, the rule lines and the
-// stacked detail. Short of rows it drops the detail first, then the rule
-// lines; an area that needs rows (an open form, the menu, the resolve view)
-// keeps them before both, leaving the list at least keep rows when it can.
 func (l Layout) Allocate(rest, listLength, areaLength, need, keep int) Layout {
 	l.ListRows = min(1, rest)
 	rest -= l.ListRows
@@ -74,7 +66,6 @@ func (l Layout) Allocate(rest, listLength, areaLength, need, keep int) Layout {
 	return l
 }
 
-// Body is the list and what area draws beside it, or under it.
 func (l Layout) Body(width int, list []Line, areaLines func(width, rows int) []Line) []Line {
 	body := []Line{}
 	if l.Side {
@@ -101,11 +92,8 @@ func (l Layout) Body(width int, list []Line, areaLines func(width, rows int) []L
 	return body
 }
 
-// Tab is a tab's name, the key that opens it and the count it shows.
 type Tab struct{ Key, Name, Count string }
 
-// TabsLine is title and the tabs, the current one reversed. A click on a
-// tab presses its key, unless the tabs are locked.
 func TabsLine(title string, tabs []Tab, current int, locked bool) Line {
 	ln := Line{}
 	if title != "" {
@@ -124,8 +112,6 @@ func TabsLine(title string, tabs []Tab, current int, locked bool) Line {
 	return ln
 }
 
-// HeaderLine is the tabs and, right-aligned, the summary, which is left out
-// whole when it does not fit.
 func HeaderLine(tabs, summary Line, width int) Line {
 	gap := width - LineWidth(tabs) - LineWidth(summary) - 1
 	if LineWidth(summary) == 0 || gap < 3 {

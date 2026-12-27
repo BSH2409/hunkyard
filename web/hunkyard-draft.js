@@ -61,8 +61,6 @@
     } catch (e) {}
   }
 
-  // storedDrafts lists this review's drafts and removes the expired and
-  // unreadable ones.
   function storedDrafts() {
     var prefix = keyPrefix();
     var keys = [];
@@ -80,16 +78,12 @@
     });
   }
 
-  // linesAround is the text of a line range with its neighbours, kept with a
-  // draft so followLines can find the range in a later version of the file.
   function linesAround(content, startLine, endLine) {
     var first = Math.max(0, startLine - 1 - NEIGHBOURS);
     return { offset: startLine - 1 - first, lines: content.split('\n').slice(first, endLine + NEIGHBOURS) };
   }
 
-  // followLines is where the range sits in content: where most of its lines
-  // and neighbours match, the nearest such place on a tie. Blank lines match
-  // anywhere, so they do not count.
+  // Blank lines match anywhere, so they do not count.
   function followLines(around, startLine, endLine, content) {
     var lines = content.split('\n');
     var best = { matches: 0, start: startLine };

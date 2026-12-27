@@ -1,12 +1,7 @@
-// The one table of what browse mode does, and the actions menu built from
-// it. A key runs its action; the item keys, the footer and help show its
-// hint; the menu shows its menu label. While the tab has marks, an action
-// with a batch works on the marked items it fits instead of the selected
-// one, and a single one, which needs a choice per item, refuses. Mirrors
-// internal/yardtui/actions.go and menu.go, less what the pane has no
-// counterpart for: `Quit`, and `Auto resolve` and `Resolve all`, where the
-// pane has `A` to ask Claude (about the marked items, with marks). The
-// terminal's `P` runs a polish itself; the pane's asks Claude for one.
+// Mirrors internal/yardtui/actions.go and menu.go, less what the pane has no
+// counterpart for: `Quit`, and `Auto resolve` and `Resolve all`, where the pane
+// has `A` to ask Claude (about the marked items, with marks). The terminal's
+// `P` runs a polish itself; the pane's asks Claude for one.
 
 import type { Inventory, InventoryRule, Suggestion, ViewState } from '../types'
 import {
@@ -56,20 +51,10 @@ import {
 } from './selection'
 import { flat, keyDisplay } from './text'
 
-/**
- * Where an action applies: a suggestion kind, any of them, the selected
- * rule, the Rules tab as a whole, its filters, the selected pack, anywhere,
- * or the current tab while it has marks.
- */
 export type Context = Suggestion['kind'] | 'suggestion' | 'rule' | 'rules' | 'filter' | 'pack' | 'anywhere' | 'marks'
 
 type Labels = { hint: string; menu: string }
 
-/**
- * How an action works on the marked items: which it fits, narrowed further
- * by narrow when set, how many it needs at least (absent is one), and how
- * it begins on those, in list order.
- */
 type BatchSpec = {
   fits: Fits
   narrow?: (view: ViewState, inventory: Inventory, ids: string[]) => string[]
@@ -80,23 +65,16 @@ type BatchSpec = {
 export type Action = {
   key: string
   hint: string
-  /** The menu row's label; '' keeps the action out of the menu. */
   menu: string
   on: Context[]
-  /** A filter that steps through its values: its menu row leaves the menu open. */
   cycles?: boolean
-  /** Why it cannot run now, or ''; absent when it always can. */
   refusal?: (view: ViewState, inventory: Inventory) => string
-  /** Labels that follow the state; absent keeps hint and menu. */
   labels?: (view: ViewState, inventory: Inventory) => Labels
   run: (view: ViewState, inventory: Inventory) => Result
-  /** With marks, it works on the marked items it fits. */
   batch?: BatchSpec
-  /** With marks, it refuses: it needs a choice per item. */
   single?: boolean
 }
 
-/** The rule a rule action changes: the selected rule on the Rules tab, a stale candidate's rule on Suggestions; else why there is none. */
 function actionRule(view: ViewState, inventory: Inventory): InventoryRule | string {
   if (view.tab === 'rules') {
     return selectedRule(inventory, view) ?? 'No rule is selected.'
@@ -110,25 +88,20 @@ const ruleRefusal = (key: string) => (view: ViewState, inventory: Inventory) => 
   return typeof rule === 'string' ? rule : ruleKeyRefusal(rule, key)
 }
 
-/** Runs f on the rule the action changes; its refusal has made sure there is one. */
 const withRule = (f: (view: ViewState, inventory: Inventory, rule: InventoryRule) => Result) => (view: ViewState, inventory: Inventory) =>
   f(view, inventory, actionRule(view, inventory) as InventoryRule)
 
-/** The selected suggestion; the action's context has made sure there is one. */
 const suggestionOf = (view: ViewState, inventory: Inventory) => selectedSuggestion(inventory, view)!
 
 const nextOption = (options: string[], current: string) => options[(options.indexOf(current) + 1) % options.length]!
 
-/** Every surface some rule has, sorted. */
 const surfacesInUse = (inventory: Inventory) => sortedUnique(inventory.rules.flatMap(rule => rule.surfaces))
 
-/** begin for an action whose batch ends in a view. */
 const viewed = (begin: (view: ViewState, inventory: Inventory, ids: string[]) => ViewState) => (view: ViewState, inventory: Inventory, ids: string[]) =>
   none(begin(view, inventory, ids))
 
 const statusAt = (view: ViewState) => STATUS_FILTERS.findIndex(filter => filter.name === view.statusFilter)
 
-/** Every action, in the order the item keys, the footer, the menu and help list them. */
 export const ACTIONS: Action[] = [
   {
     key: 'c',
@@ -310,7 +283,6 @@ export const ACTIONS: Action[] = [
     hint: 'merge',
     menu: 'Merge',
     on: ['rule'],
-    // Without marks there is nothing to merge; with them the batch runs.
     refusal: (view, inventory) => ruleRefusal('m')(view, inventory) || MERGE_NEEDS_TWO,
     batch: { fits: fitsRule('m'), minimum: 2, begin: viewed(startMarkedMerge) },
     run: view => none(view),
@@ -393,7 +365,6 @@ export const ACTIONS: Action[] = [
   { key: '?', hint: 'help', menu: 'Help', on: ['anywhere'], run: view => none({ ...view, mode: 'help' }) },
 ]
 
-/** Where the selected item's actions apply, and the marks' while the tab has some. */
 export function itemContexts(view: ViewState, inventory: Inventory): Context[] {
   const marks: Context[] = marksOf(view).length > 0 ? ['marks'] : []
   if (view.tab === 'rules') return ['rule', ...marks]
@@ -402,34 +373,26 @@ export function itemContexts(view: ViewState, inventory: Inventory): Context[] {
   return suggestion ? [suggestion.kind, 'suggestion', ...marks] : marks
 }
 
-/** Where the tab's own actions apply. */
 const viewContexts = (view: ViewState): Context[] => (view.tab === 'rules' ? ['rules', 'filter', 'anywhere'] : ['anywhere'])
 
-/** The actions that apply in any of contexts, in table order. */
 export const actionsIn = (contexts: Context[]) => ACTIONS.filter(action => action.on.some(on => contexts.includes(on)))
 
 export const applies = (action: Action, view: ViewState, inventory: Inventory) => !action.refusal || action.refusal(view, inventory) === ''
 
 export const labelsOf = (action: Action, view: ViewState, inventory: Inventory): Labels => action.labels?.(view, inventory) ?? action
 
-// ── Marks ───────────────────────────────────────────────────────────────
-
 const SUGGESTION_KINDS: Context[] = ['conflict', 'duplicate', 'observation', 'stale_candidate', 'suggestion']
 
-/** The actions that work on the current tab's marks, in table order. */
 export const batchActions = (view: ViewState) => actionsIn(view.tab === 'suggestions' ? SUGGESTION_KINDS : view.tab === 'rules' ? ['rule'] : []).filter(action => action.batch)
 
-/** The marked items a batch action fits, in list order. */
 export function fitting(view: ViewState, inventory: Inventory, action: Action): string[] {
   const batch = action.batch!
   const fits = markedInOrder(view, inventory).filter(id => batch.fits(view, inventory, id))
   return batch.narrow ? batch.narrow(view, inventory, fits) : fits
 }
 
-/** Whether a batch action takes enough marked items to be offered in the item keys and the menu. */
 export const offered = (view: ViewState, inventory: Inventory, action: Action) => fitting(view, inventory, action).length >= (action.batch?.minimum ?? 1)
 
-/** Runs action on the marked items it fits, or says it fits none. */
 function startBatch(view: ViewState, inventory: Inventory, action: Action): Result {
   const ids = fitting(view, inventory, action)
   if (ids.length === 0) {
@@ -438,16 +401,12 @@ function startBatch(view: ViewState, inventory: Inventory, action: Action): Resu
   return action.batch!.begin(view, inventory, ids)
 }
 
-// ── Dispatch ────────────────────────────────────────────────────────────
-
-/** The action key is the shortcut of where the selection is; with marks, an action that works on them comes first. */
 export function actionFor(view: ViewState, inventory: Inventory, key: string): Action | undefined {
   const found = actionsIn([...itemContexts(view, inventory), ...viewContexts(view)])
   const marked = marksOf(view).length > 0 ? batchActions(view) : []
   return [...marked, ...found].find(action => action.key === key)
 }
 
-/** Runs the action key is the shortcut of, or says why it cannot. */
 export function dispatch(view: ViewState, inventory: Inventory, key: string): Result {
   const action = actionFor(view, inventory, key)
   if (!action) {
@@ -463,17 +422,11 @@ export function dispatch(view: ViewState, inventory: Inventory, key: string): Re
   return refusal ? none({ ...view, message: refusal }) : action.run(view, inventory)
 }
 
-// ── The menu ────────────────────────────────────────────────────────────
-
-/** One row of the actions menu: running it dispatches key, as pressing that key would. */
 export type MenuItem = {
   label: string
   key: string
-  /** The key shown at the right; '' on a conflict's Keep rows. */
   shortcut: string
-  /** The conflict member a Keep row keeps; -1 on every other row. */
   member: number
-  /** A filter that cycles: running it leaves the menu open. */
   stays: boolean
 }
 
@@ -488,7 +441,6 @@ const rowOf = (action: Action, view: ViewState, inventory: Inventory): MenuItem 
 const rowsOf = (actions: Action[], view: ViewState, inventory: Inventory) =>
   actions.filter(action => action.menu !== '' && applies(action, view, inventory)).map(action => rowOf(action, view, inventory))
 
-/** "Accept 4 marked" for each action that works on the marks and fits enough of them, then Clear marks. */
 function markedMenuItems(view: ViewState, inventory: Inventory): MenuItem[] {
   const counted = batchActions(view)
     .filter(action => offered(view, inventory, action))
@@ -499,12 +451,6 @@ function markedMenuItems(view: ViewState, inventory: Inventory): MenuItem[] {
   return [...counted, ...actionsIn(['marks']).map(action => rowOf(action, view, inventory))]
 }
 
-/**
- * The menu's rows: the item's actions, then from viewStart the tab's.
- * readOnly is set for an imported rule, whose actions give way to a note.
- * While the tab has marks the first rows are instead the actions that work
- * on them, each with the count it fits, and Clear marks.
- */
 export function menuItems(view: ViewState, inventory: Inventory): { items: MenuItem[]; viewStart: number; readOnly: boolean } {
   if (marksOf(view).length > 0) {
     const marked = markedMenuItems(view, inventory)

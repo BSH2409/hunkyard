@@ -4,10 +4,9 @@ import {
   recordClassAdditions, expectClassAddedTo,
 } from './helpers';
 
-// A line inside a gap Pierre folds behind a separator. Gaps of 8 lines or
-// fewer are merged into the hunks before rendering (auto-expand-gaps.spec.ts)
-// and never fold, so only a larger gap exercises this path: routes.go has a
-// 37-line gap (new 15..51) between its two hunks.
+// Gaps of 8 lines or fewer are merged into the hunks before rendering
+// (auto-expand-gaps.spec.ts) and never fold, so only a larger gap exercises
+// this path: routes.go has a 37-line gap (new 15..51) between its two hunks.
 async function findFoldedLine(request: APIRequestContext, path: string): Promise<number> {
   const diffData = await (await request.get(`/api/file/diff?path=${encodeURIComponent(path)}`)).json();
   const hunks = Array.isArray(diffData) ? diffData : (diffData.hunks || []);
@@ -19,9 +18,6 @@ async function findFoldedLine(request: APIRequestContext, path: string): Promise
   throw new Error(`No folded gap (> 8 lines) in ${path}`);
 }
 
-// Comments on lines inside spacer gaps (folded unchanged lines)
-// should auto-expand the spacer so the comment appears at its correct position,
-// not as an "outdated" comment at the bottom of the diff.
 test.describe('Comments in folded code', () => {
   test.beforeEach(async ({ request }) => {
     await clearAllComments(request);
@@ -39,18 +35,14 @@ test.describe('Comments in folded code', () => {
     await loadPage(page);
     const item = await revealFile(page, 'routes.go');
 
-    // The comment is NOT in the outdated block
     await expect(item.locator('.outdated-diff-comments')).toHaveCount(0);
 
-    // It renders inline at its line, without an outdated badge.
     const inlineCard = item.locator(`.comment-card[data-comment-id="${comment.id}"]`);
     await expect(inlineCard).toBeAttached();
     await inlineCard.scrollIntoViewIfNeeded();
     await expect(inlineCard).toBeVisible();
     await expect(inlineCard.locator('.outdated-badge')).toHaveCount(0);
 
-    // The fold that held the line was expanded: the line itself renders
-    // as a diff row, directly above its comment.
     const row = diffLine(item, line).first();
     await expect(row).toBeVisible();
     await expect.poll(async () => {
@@ -59,7 +51,6 @@ test.describe('Comments in folded code', () => {
       return !!rowBox && !!cardBox && rowBox.y + rowBox.height <= cardBox.y + 1;
     }).toBe(true);
 
-    // From the top of the review, the panel card navigates back to it.
     await reviewScroller(page).evaluate(el => { el.scrollTop = 0; });
     await waitForScrollStable(page);
     await expect(inlineCard).not.toBeInViewport();

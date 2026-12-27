@@ -11,11 +11,9 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// wtSnapshot is one reading of the working tree shared by every request that
-// needs it: the changes against HEAD (untracked included) and the scopes that
-// have files. Its key moves when HEAD, the index or the base moves; edits to
-// unstaged or untracked files do not move it, so the watcher marks it stale
-// and reviewer-initiated requests only reuse a very recent one.
+// Its key moves when HEAD, the index or the base moves; edits to unstaged or
+// untracked files do not move it, so the watcher marks it stale and
+// reviewer-initiated requests only reuse a very recent one.
 type wtSnapshot struct {
 	key          wtSnapshotKey
 	takenAt      time.Time
@@ -33,16 +31,12 @@ func (k wtSnapshotKey) String() string {
 }
 
 var (
-	// freshSnapshotWindow lets the requests of one reviewer action (a click
-	// that loads the session, then its files) share one reading.
 	freshSnapshotWindow = 2 * time.Second
 	// snapshotMaxAge bounds reuse when the watcher is not running.
 	snapshotMaxAge = 30 * time.Second
-	// keyProbeReuse lets the several lookups of one request share a probe.
-	keyProbeReuse = 250 * time.Millisecond
+	keyProbeReuse  = 250 * time.Millisecond
 )
 
-// snapshotKey probes HEAD and the index's stat: one git call, no tree walk.
 func snapshotKey(vc vcs.VCS, root, baseRef string) wtSnapshotKey {
 	key := wtSnapshotKey{root: root, baseRef: baseRef}
 	if vc == nil || vc.Name() != "git" || root == "" {
@@ -67,7 +61,6 @@ func snapshotKey(vc vcs.VCS, root, baseRef string) wtSnapshotKey {
 	return key
 }
 
-// probedKey reuses a key probed moments ago for the same root and base.
 func (s *Session) probedKey(vc vcs.VCS, root, baseRef string) wtSnapshotKey {
 	s.snapMu.Lock()
 	last, at := s.lastProbe, s.lastProbeAt
@@ -82,10 +75,6 @@ func (s *Session) probedKey(vc vcs.VCS, root, baseRef string) wtSnapshotKey {
 	return key
 }
 
-// snapshotFor returns a reading of the working tree for root and baseRef.
-// fresh asks for one taken within freshSnapshotWindow (reviewer-initiated
-// requests); otherwise any unexpired, unstale reading with the same key is
-// reused. needChanges forces the change list into the reading.
 func (s *Session) snapshotFor(ctx context.Context, vc vcs.VCS, root, baseRef string, fresh, needChanges bool) (*wtSnapshot, error) {
 	key := s.probedKey(vc, root, baseRef)
 	s.snapMu.Lock()
@@ -155,8 +144,7 @@ func readWorkingTree(vc vcs.VCS, root, baseRef string, key wtSnapshotKey) (*wtSn
 	return snap, nil
 }
 
-// seedSnapshotScopes records the scopes a new session already computed, so
-// the first page load does not walk the tree again.
+// Seeded so the first page load does not walk the tree again.
 func (s *Session) seedSnapshotScopes(vc vcs.VCS, root, baseRef string, scopes []string) {
 	snap := &wtSnapshot{key: snapshotKey(vc, root, baseRef), takenAt: time.Now(), scopes: append([]string(nil), scopes...)}
 	s.snapMu.Lock()
@@ -164,8 +152,6 @@ func (s *Session) seedSnapshotScopes(vc vcs.VCS, root, baseRef string, scopes []
 	s.snapMu.Unlock()
 }
 
-// invalidateWorkingTreeSnapshot marks the current reading stale; the next
-// request reads the tree again.
 func (s *Session) invalidateWorkingTreeSnapshot() {
 	s.snapMu.Lock()
 	s.snapStale = true
@@ -174,8 +160,6 @@ func (s *Session) invalidateWorkingTreeSnapshot() {
 	s.snapMu.Unlock()
 }
 
-// snapshotScopes returns the scopes with files, or just "all" when the tree
-// cannot be read.
 func (s *Session) snapshotScopes(ctx context.Context, vc vcs.VCS, root, baseRef string, fresh bool) []string {
 	snap, err := s.snapshotFor(ctx, vc, root, baseRef, fresh, false)
 	if err != nil {
@@ -184,7 +168,6 @@ func (s *Session) snapshotScopes(ctx context.Context, vc vcs.VCS, root, baseRef 
 	return append([]string(nil), snap.scopes...)
 }
 
-// snapshotChanges returns a copy of the working-tree changes against HEAD.
 func (s *Session) snapshotChanges(ctx context.Context, vc vcs.VCS, root, baseRef string, fresh bool) ([]vcs.FileChange, error) {
 	snap, err := s.snapshotFor(ctx, vc, root, baseRef, fresh, true)
 	if err != nil {

@@ -25,8 +25,6 @@ func gitOutput(dir string, args ...string) string {
 	return string(out)
 }
 
-// workingDiffDigest fingerprints uncommitted changes so a turn that changed
-// nothing, or that was already reviewed, is not reviewed again.
 func workingDiffDigest(dir string) string {
 	var state strings.Builder
 	state.WriteString(gitOutput(dir, append([]string{"diff", "HEAD"}, plainDiff...)...))
@@ -45,21 +43,19 @@ func untrackedFiles(dir string) []string {
 	return strings.FieldsFunc(names, func(r rune) bool { return r == 0 })
 }
 
-// key identifies an added line by file and content, so a line the user had
-// already written before the turn is not attributed to the agent.
+// A line is identified by file and content, so a line the user had already
+// written before the turn is not attributed to the agent.
 func (l AddedLine) key() string {
 	return digest(l.Path + "\x00" + l.Text)[:16]
 }
 
-// plainDiff are the git arguments that keep the diff settings in effect out
-// of a patch. localonly sets an empty diff.external, with which git fails on
-// any change unless --no-ext-diff is given.
+// These keep the diff settings in effect out of a patch. localonly sets an
+// empty diff.external, with which git fails on any change unless --no-ext-diff
+// is given.
 var plainDiff = []string{"-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"}
 
 var hunkHeader = regexp.MustCompile(`^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@`)
 
-// readPatch calls added for each line a -U0 patch adds and other for each
-// line outside its hunks.
 func readPatch(patch io.Reader, added func(AddedLine), other func(string)) error {
 	count := func(text string) int {
 		if text == "" {
@@ -92,8 +88,6 @@ func readPatch(patch io.Reader, added func(AddedLine), other func(string)) error
 	return scanner.Err()
 }
 
-// changedFiles is the uncommitted changes of the repository at dir, with each
-// file's content.
 func changedFiles(dir string) []ChangedFile {
 	root := strings.TrimSpace(gitOutput(dir, "rev-parse", "--show-toplevel"))
 	var files []ChangedFile
@@ -106,8 +100,7 @@ func changedFiles(dir string) []ChangedFile {
 		last := &files[len(files)-1]
 		last.Added = append(last.Added, line)
 	}, func(string) {})
-	// New files the agent has not staged are not in `git diff HEAD`; every
-	// line of a small untracked text file counts as added.
+	// New files the agent has not staged are not in `git diff HEAD`.
 	for _, name := range untrackedFiles(dir) {
 		info, err := os.Stat(filepath.Join(dir, name))
 		if err != nil || !info.Mode().IsRegular() || info.Size() > untrackedFileLimit {

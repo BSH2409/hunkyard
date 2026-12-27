@@ -90,8 +90,6 @@ func TestDeliveriesLeaveOutOverruledPackRules(t *testing.T) {
 	}
 }
 
-// settleAgainstPack resolves a conflict between the two rules in favor of
-// the personal one.
 func settleAgainstPack(t *testing.T, s *Store, personal, pack string) {
 	t.Helper()
 	if _, err := s.curate("resolved", func(c *catalog, _ *generation) (string, []string, error) {

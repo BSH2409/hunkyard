@@ -102,7 +102,6 @@ func printReportJSON(out io.Writer, report doctortui.Report) error {
 	return json.NewEncoder(out).Encode(map[string]any{"status": status, "checks": checks})
 }
 
-// printReport is the checks as text, what needs attention first.
 func printReport(out io.Writer, report doctortui.Report) {
 	for _, group := range []struct {
 		heading string

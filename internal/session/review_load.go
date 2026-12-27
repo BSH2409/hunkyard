@@ -8,8 +8,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/atomicfile"
 )
 
-// readHunkyardJSONFromDisk reads review.json for a review identity folder.
-// Missing file returns zero HunkyardJSON and nil error.
 func readHunkyardJSONFromDisk(hunkyardPath string) (HunkyardJSON, error) {
 	var cj HunkyardJSON
 	reviewPath := reviewJSONPath(hunkyardPath)
@@ -29,22 +27,16 @@ func readHunkyardJSONFromDisk(hunkyardPath string) (HunkyardJSON, error) {
 	return cj, nil
 }
 
-// SaveHunkyardJSON writes review.json for a review identity folder. It is the
-// single write path for review.json: review.SaveHunkyardJSON delegates here, so
-// every writer (comment, github, live, preview, cmd/hunkyard) gets the
-// same folder-normalization guard and atomic write.
+// The single write path for review.json, so every writer gets the same
+// folder-normalization guard and atomic write.
 func SaveHunkyardJSON(hunkyardPath string, cj HunkyardJSON) error {
 	return saveHunkyardJSONToDisk(hunkyardPath, cj)
 }
 
-// saveHunkyardJSONToDisk writes review.json for a review identity folder.
 func saveHunkyardJSONToDisk(hunkyardPath string, cj HunkyardJSON) error {
 	// Defense-in-depth: if a code path stat-tests <identity> and finds a flat
 	// file (e.g. an external tool dropped one in, or a v3 downgrade
 	// reintroduced the layout), normalize to the folder form before writing.
-	// ensureReviewFolder is a no-op when <identity> is already a directory
-	// (the steady-state v4 case), so this guard adds only a single os.Stat per
-	// save in production.
 	if err := ensureReviewFolder(hunkyardPath); err != nil {
 		return fmt.Errorf("ensuring review folder: %w", err)
 	}
@@ -55,12 +47,10 @@ func saveHunkyardJSONToDisk(hunkyardPath string, cj HunkyardJSON) error {
 	return AtomicWriteFile(reviewJSONPath(hunkyardPath), append(data, '\n'), 0o644)
 }
 
-// SnapshotsFile is the on-disk shape of snapshots.json.
 type SnapshotsFile struct {
 	RoundSnapshots map[string]map[int]RoundSnapshot `json:"round_snapshots"`
 }
 
-// loadSnapshotsFromDisk reads snapshots.json. Missing file is not an error.
 func loadSnapshotsFromDisk(snapshotsPath string) (SnapshotsFile, error) {
 	sf := SnapshotsFile{RoundSnapshots: map[string]map[int]RoundSnapshot{}}
 	data, err := atomicfile.ReadFile(snapshotsPath)
@@ -79,7 +69,6 @@ func loadSnapshotsFromDisk(snapshotsPath string) (SnapshotsFile, error) {
 	return sf, nil
 }
 
-// SaveSnapshotsFile writes snapshots.json atomically.
 func SaveSnapshotsFile(snapshotsPath string, sf SnapshotsFile) error {
 	data, err := json.MarshalIndent(sf, "", "  ")
 	if err != nil {
@@ -88,9 +77,8 @@ func SaveSnapshotsFile(snapshotsPath string, sf SnapshotsFile) error {
 	return AtomicWriteFile(snapshotsPath, append(data, '\n'), 0o644)
 }
 
-// CheckGitHubSyncAllowed gates `hunkyard pull` and `hunkyard push` from running
-// on live reviews. Live pins have no line anchors and cannot round-trip
-// through PR review comments.
+// Live pins have no line anchors and cannot round-trip through PR review
+// comments.
 func CheckGitHubSyncAllowed(cj HunkyardJSON, op string) error {
 	if cj.ReviewType == "live" {
 		return fmt.Errorf("%s is not supported for live reviews", op)

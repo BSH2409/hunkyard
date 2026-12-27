@@ -1,19 +1,6 @@
 (function () {
   'use strict';
 
-  // Hunkyard's multi-file diff surface on @pierre/diffs CodeView.
-  //
-  // Pierre owns rendering, virtualization, syntax highlighting (Shiki in the
-  // worker pool), word diffs, sticky headers and hunk expansion. This module
-  // owns the Hunkyard side of that boundary:
-  //   - Hunkyard files → CodeView items (full diffs via old/new contents; lazy
-  //     files start as line-count-sized stubs and hydrate when rendered)
-  //   - comment threads / forms → line annotations, backed by a per-id
-  //     element cache so drafts survive virtualization unmounts
-  //   - Hunkyard's file header (viewed, collapse, comment button) → custom header
-  //   - gutter "+" / selection → Hunkyard form ranges
-  //   - scroll/jump helpers used by the tree, comments panel and j/k
-  //
   // Reads: window.hunkyard.pierreAdapter (pure mapping). Pierre is injected as
   // opts.pierre (window.PierreDiffs in the page) so tests can pass a fake.
 
@@ -26,14 +13,14 @@
   function createPierreView(opts) {
     var P = opts.pierre;
     var root = opts.root;
-    var versions = new Map();          // path → item version
-    var stubs = new Map();             // path → placeholder annotation kind
-    var hydrating = new Map();         // path → Promise
+    var versions = new Map();
+    var stubs = new Map();
+    var hydrating = new Map();
     var hydrateQueue = [];
-    var elements = new Map();          // "kind:id" → HTMLElement (annotation cache)
-    var metadataCache = new Map();     // "kind:id" → metadata object (stable identity)
-    var itemsByPath = new Map();     // path → last published item
-    var order = [];                  // paths in list order
+    var elements = new Map();
+    var metadataCache = new Map();
+    var itemsByPath = new Map();
+    var order = [];
     var diffStyle = opts.diffStyle || 'split';
     var themeType = opts.themeType || 'system';
     var disposed = false;
@@ -64,14 +51,13 @@
       });
     }
 
-    // Parsed diffs and file contents, reused while what they were built from
-    // is unchanged. Each parsed result has a stable Pierre cacheKey, so its
-    // worker keeps highlighting too, and a stable object keeps whatever Pierre has
-    // hydrated onto it. Publishing for comments, forms or collapse therefore
-    // costs no re-parse or re-highlight.
+    // Each parsed result has a stable Pierre cacheKey, so its worker keeps
+    // highlighting too, and a stable object keeps whatever Pierre has hydrated onto
+    // it. Publishing for comments, forms or collapse therefore costs no re-parse or
+    // re-highlight.
     var viewId = ++nextViewId;
     var parseVersion = 0;
-    var parsed = new Map(); // path → { inputs, value }
+    var parsed = new Map();
     function memoParsed(path, inputs, build) {
       var hit = parsed.get(path);
       if (hit && inputs.length === hit.inputs.length && inputs.every(function(value, i) { return value === hit.inputs[i]; })) return hit.value;
@@ -112,13 +98,9 @@
         };
       }
       stubs.delete(file.path);
-      // Markdown "Document" view in git mode: an empty file item whose
-      // file-level annotation is Hunkyard's rendered document (see app.js
-      // buildPierreDocument). Pierre still owns header, collapse and scroll.
       if (opts.isDocumentView && opts.isDocumentView(file)) {
         return fileItem(file, emptyContents(file.path));
       }
-      // Files-mode code file: the whole file, comments per line.
       if (opts.isFileView && opts.isFileView(file)) {
         return fileItem(file, memoParsed(file.path, ['file', file.path, file.content || ''], function(k) { return adapter.buildFileContents(P, file, k); }));
       }
@@ -132,9 +114,8 @@
       };
     }
 
-    // The empty file behind a rendered document / placeholder. One object per
-    // path: Pierre prepares a collapsed item's layout against the file object
-    // and throws if a later render hands it a different one.
+    // One object per path: Pierre prepares a collapsed item's layout against the file
+    // object and throws if a later render hands it a different one.
     var emptyFiles = new Map();
     function emptyContents(path) {
       var f = emptyFiles.get(path);
@@ -145,7 +126,6 @@
       return f;
     }
 
-    // File items are single-sided: annotations carry a line number only.
     function fileItem(file, contents) {
       return {
         id: file.path,
@@ -181,7 +161,6 @@
       }
     }
 
-    // On-screen top of a mounted item's element, or null when not rendered.
     function renderedTop(path) {
       var r = viewer.getRenderedItems().find(function(x) { return x.id === path; });
       return r && r.element ? r.element.getBoundingClientRect().top : null;
@@ -202,7 +181,7 @@
         var wrapper = el && el.parentElement;
         if (!wrapper || wrapper.parentNode !== node) continue;
         var next = nextInSlot.get(wrapper.slot);
-        if (next && (wrapper.compareDocumentPosition(next) & 2 /* DOCUMENT_POSITION_PRECEDING */)) {
+        if (next && (wrapper.compareDocumentPosition(next) & 2)) {
           // Moving a node blurs whatever it contains; keep a composer's focus.
           var active = wrapper.ownerDocument && wrapper.ownerDocument.activeElement;
           var keep = active && wrapper.contains(active) ? active : null;
@@ -277,7 +256,6 @@
         if (phase !== 'unmount') queueHydrate();
       },
     });
-    // baseOptions sets the default theme and line diff type.
     if (opts.theme) options.theme = opts.theme;
     if (opts.lineDiffType) options.lineDiffType = opts.lineDiffType;
     // setOptions replaces the whole options object, so keep the source of truth here.
@@ -324,8 +302,6 @@
       }
     }
 
-    // Load a lazy file's real diff and swap the stub in place. CodeView keeps
-    // the reading position anchored across the height change.
     function hydrate(path) {
       var existing = hydrating.get(path);
       if (existing) return existing;
@@ -338,7 +314,6 @@
       return p.finally(function() { if (hydrating.get(path) === p) hydrating.delete(path); });
     }
 
-    // Scroll events come faster than frames; look for stubs once per frame.
     var hydrateQueued = false;
     function queueHydrate() {
       if (hydrateQueued) return;
@@ -374,8 +349,6 @@
       hydrateVisible();
     }
 
-    // Re-publish one file (comments/forms/hunks changed). Pass a thread or
-    // form key in `invalidate` to rebuild just those annotation elements.
     function refreshFile(file, invalidate) {
       (invalidate || []).forEach(forgetAnnotation);
       publish(file);
@@ -391,7 +364,6 @@
       return elements.get(key) || null;
     }
 
-    // Make sure a file's real diff is loaded (for jumps to lazy files).
     function ensureLoaded(path, retry = false) {
       var kind = stubs.get(path);
       return (kind === 'loading' || kind === 'load-error' && retry) ? hydrate(path) : Promise.resolve();
@@ -424,7 +396,6 @@
       publish(file);
     }
 
-    // Collapse or expand every file, then render once.
     function setAllCollapsed(files, isCollapsed) {
       files.forEach(function(f) {
         f.collapsed = !!isCollapsed;

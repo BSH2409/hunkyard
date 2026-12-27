@@ -44,11 +44,6 @@ verify-assets:
 	git diff --exit-code -- web/dompurify.min.js web/markdown-it.min.js web/snapdom.min.js web/mermaid.min.js web/katex web/inter web/gemoji.min.js web/diff-match-patch.min.js web/pierre
 	test -z "$$(git status --porcelain -- web/pierre web/katex web/inter)"
 
-# Run Go benchmarks locally. Compare against a base with:
-#   git worktree add /tmp/hunkyard-base origin/main
-#   go test -run='^$' -bench=. -benchmem -count=6 ./internal/diff/ ./internal/session/ > old.txt  (in /tmp/hunkyard-base)
-#   go test -run='^$' -bench=. -benchmem -count=6 ./internal/diff/ ./internal/session/ > new.txt  (here)
-#   benchstat old.txt new.txt   (go install golang.org/x/perf/cmd/benchstat@latest)
 bench:
 	go test -run='^$' -bench=. -benchmem -count=6 ./internal/diff/ ./internal/session/
 

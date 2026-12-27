@@ -1,9 +1,5 @@
 #!/usr/bin/env sh
-# Example on_finish_approved hook — append an audit line per approved review.
-#
-# Hunkyard exposes the review context as env vars (HUNKYARD_*) and a JSON payload on
-# stdin. See docs/agent-hooks.md for the full reference. Runs with $PWD = repo
-# root. Edit freely — this file is an example, not a default behavior.
+# Runs with $PWD = repo root.
 
 : "${HUNKYARD_REVIEW_PATH:?missing HUNKYARD_REVIEW_PATH}"
 : "${HUNKYARD_SESSION_KEY:=unknown}"

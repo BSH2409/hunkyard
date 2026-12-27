@@ -426,17 +426,12 @@ func normalizeRules(rules []rule, now time.Time) ([]rule, error) {
 	return result, validateRuleGraph(result)
 }
 
-// importedDefault reports whether a rule came from a team pack rather than the
-// user's own feedback. Imported rules are always active, rank below personal
-// rules, and are never edited by maintenance proposals.
 func importedDefault(r rule) bool {
 	return r["origin"] == "team_pack"
 }
 
-// packNamePattern names a team pack: "shared-<name>" or "repo-<repo key>".
 var packNamePattern = regexp.MustCompile(`^(?:shared|repo)-[a-z0-9][a-z0-9-]{0,80}$`)
 
-// A pack rule key names one rule of a team pack across the pack's versions.
 const packKeyExpression = `[a-z0-9][a-z0-9-]{0,62}`
 
 var packKeyPattern = regexp.MustCompile(`^` + packKeyExpression + `$`)

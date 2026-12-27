@@ -21,7 +21,6 @@ import (
 	"golang.org/x/term"
 )
 
-// UpdateOptions are the flags of `hunkyard update`.
 type UpdateOptions struct {
 	CheckOnly bool
 	JSON      bool
@@ -29,8 +28,6 @@ type UpdateOptions struct {
 	ToVersion string
 }
 
-// updateEnvironment is what the running process tells the update about
-// itself.
 type updateEnvironment struct {
 	installSource   string
 	binaryPath      string
@@ -40,14 +37,12 @@ type updateEnvironment struct {
 	underSudo       bool
 }
 
-// newUpdateContext is cancelled by Ctrl+C or SIGTERM, so an interrupted
-// download is cleaned up instead of killing the process mid-way.
+// Cancelled by Ctrl+C or SIGTERM, so an interrupted download is cleaned up
+// instead of killing the process mid-way.
 func newUpdateContext() (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 }
 
-// RunUpdate is `hunkyard update`. Exit codes: 0 updated or already current,
-// 1 failed with nothing changed, 2 not a release install.
 func RunUpdate(opts UpdateOptions, stdin *os.File, stdout, stderr io.Writer) int {
 	binary, err := os.Executable()
 	if err != nil {
@@ -167,13 +162,11 @@ func (r releaseServer) runUpdate(ctx context.Context, opts UpdateOptions, env up
 	return 0
 }
 
-// confirmStoreChange refuses an update that cannot read the store and asks
-// before one the running version cannot read afterwards.
 func confirmStoreChange(target updateTarget, env updateEnvironment, stdin io.Reader, stderr io.Writer, assumeYes bool) bool {
 	manifest := target.Manifest
 	storeFormat := storeFormatAt(env.preferencesRoot)
 	if storeFormat == 0 {
-		return true // no store, or none this binary can open: nothing to protect
+		return true
 	}
 	if refuseUnreadableStore(manifest, storeFormat, env.preferencesRoot, stderr) {
 		return false
@@ -195,8 +188,6 @@ func confirmStoreChange(target updateTarget, env updateEnvironment, stdin io.Rea
 	return answer == "y" || answer == "yes"
 }
 
-// storeFormatAt is the format of the store under root, including one newer
-// than this binary reads, or 0 when there is no store this binary can open.
 func storeFormatAt(root string) int {
 	format, err := preferences.StoreFormatAt(root)
 	var tooNew *preferences.StoreTooNewError
@@ -209,8 +200,6 @@ func storeFormatAt(root string) int {
 	return format
 }
 
-// refuseUnreadableStore reports whether release cannot read the store under
-// root, in storeFormat, and when it cannot, explains how to go back to it.
 func refuseUnreadableStore(release ReleaseManifest, storeFormat int, root string, stderr io.Writer) bool {
 	if storeFormat == 0 || slices.Contains(release.ReadsStoreFormats, storeFormat) || storeFormat <= release.StoreFormat {
 		return false
@@ -225,8 +214,6 @@ func refuseUnreadableStore(release ReleaseManifest, storeFormat int, root string
 	return true
 }
 
-// storeRestoreAdvice explains how to restore the store when a rolled-back
-// update had already upgraded it beyond what this binary reads.
 func storeRestoreAdvice(root string) string {
 	var tooNew *preferences.StoreTooNewError
 	if _, err := preferences.StoreFormatAt(root); !errors.As(err, &tooNew) {
@@ -240,7 +227,6 @@ func storeRestoreAdvice(root string) string {
 	return fmt.Sprintf(".\nThe preference store was already upgraded to format %d, which this version cannot read. Restore %s over %s, or run hunkyard update again.", tooNew.Format, backup, storeDir)
 }
 
-// newestBackup returns the newest store backup in one of formats.
 func newestBackup(root string, formats []int) string {
 	storeDir, err := preferences.StoreDir(root)
 	if err != nil {

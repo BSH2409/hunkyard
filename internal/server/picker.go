@@ -10,8 +10,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// StackEntry is one row in the picker's "Your stack" section. Sorted by
-// distance from HEAD; smaller distance = closer to current.
 type StackEntry struct {
 	Label       string `json:"label"`
 	PRNumber    int    `json:"pr_number,omitempty"`

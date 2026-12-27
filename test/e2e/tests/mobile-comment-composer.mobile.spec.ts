@@ -1,26 +1,19 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { clearAllComments, goSection, loadPage, tapCenter, waitUntilHittable } from './helpers';
 
-// F4 + composer: on touch, a single tap on a commentable diff line number
-// opens the comment form (no hover step, no second tap on a hover "+"), and
-// the composer fits the phone viewport.
-//
-// IMPORTANT LIMITATION: Playwright's page.touchscreen.tap() synthesizes
-// pointerdown → pointerup deterministically. It does NOT produce the
-// pointercancel that real touch hardware emits when the browser's
-// scroll/zoom gesture recognizer wins the touch sequence. These tests
-// verify the JS event routing path; the real-hardware fix is
-// touch-action:none on the gutter tap target, asserted as CSS below.
+// Playwright's page.touchscreen.tap() synthesizes pointerdown → pointerup
+// deterministically. It does NOT produce the pointercancel that real touch
+// hardware emits when the browser's scroll/zoom gesture recognizer wins the
+// touch sequence. These tests verify the JS event routing path; the
+// real-hardware fix is touch-action:none on the gutter tap target, asserted as
+// CSS below.
 
-// Line-number cell of the first added line (mobile renders unified diffs).
 function additionGutter(item: Locator): Locator {
   return item.locator(
     'code[data-unified] [data-gutter] > [data-column-number][data-line-type="change-addition"]',
   ).first();
 }
 
-// One tap on the first added line's number must open its form. tapCenter
-// re-centres the row until it holds still and takes hits, then taps once.
 async function touchOpenFirstAddition(page: Page): Promise<number> {
   const gutter = additionGutter(await goSection(page));
   await expect(gutter).toBeVisible();
@@ -29,8 +22,6 @@ async function touchOpenFirstAddition(page: Page): Promise<number> {
   return Number(await gutter.getAttribute('data-column-number'));
 }
 
-// Tap a button the way a finger would: only once it is the hit target at its
-// centre (the sticky picker bar or a re-mounting row can cover it).
 async function tapButton(page: Page, button: Locator) {
   await button.scrollIntoViewIfNeeded();
   await waitUntilHittable(button);

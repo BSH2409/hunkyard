@@ -73,7 +73,6 @@ func TestReviewOnALANAddressAcceptsOnlyItsOwnPage(t *testing.T) {
 	if w := post("/api/file/comments?path=test.md", "http://192.168.1.5:5000", comment); w.Code != http.StatusCreated {
 		t.Errorf("comment from the review page = %d, want 201", w.Code)
 	}
-	// A page-only action gets past its origin check and fails on the key.
 	if w := post("/api/inbox/resume", "http://192.168.1.5:5000", `{"key":"missing"}`); w.Code == http.StatusForbidden {
 		t.Errorf("inbox resume from the review page was refused: %s", w.Body)
 	}

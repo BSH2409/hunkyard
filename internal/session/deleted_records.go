@@ -5,30 +5,24 @@ import (
 	"time"
 )
 
-// deletedRecord is a comment or reply the reviewer deleted and can restore.
-// It lives in memory only, until the round ends or the comments are reset.
 type deletedRecord struct {
-	filePath  string // empty for a review-level thread
-	commentID string // the deleted comment, or the deleted reply's parent
-	replyID   string // empty when the record is a comment
-	comment   Comment
-	reply     Reply
-	index     int
-	// queuedRemoteDelete is the provider delete this deletion added to the
-	// push queue, or a zero ref.
+	filePath           string
+	commentID          string
+	replyID            string
+	comment            Comment
+	reply              Reply
+	index              int
 	queuedRemoteDelete RemoteRef
 }
 
-// SetOnDeletedCommentForgotten registers what releases a deleted comment's
-// resources once it can no longer be restored. It runs without s.mu held.
+// It runs without s.mu held.
 func (s *Session) SetOnDeletedCommentForgotten(fn func(Comment)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.onDeletedCommentForgotten = fn
 }
 
-// ForgetDeletedComments makes every deletion so far final. Caller must not
-// hold s.mu.
+// Caller must not hold s.mu.
 func (s *Session) ForgetDeletedComments() {
 	s.mu.Lock()
 	forgotten, release := s.deletedRecords, s.onDeletedCommentForgotten
@@ -44,7 +38,6 @@ func (s *Session) ForgetDeletedComments() {
 	}
 }
 
-// findDeletedLocked returns the index of the newest matching record, or -1.
 func (s *Session) findDeletedLocked(reviewLevel bool, commentID, replyID string) int {
 	for i, rec := range slices.Backward(s.deletedRecords) {
 		if (rec.filePath == "") == reviewLevel && rec.commentID == commentID && rec.replyID == replyID {
@@ -65,8 +58,6 @@ func (s *Session) takeDeletedLocked(i int) deletedRecord {
 	return rec
 }
 
-// RestoreComment puts a deleted file comment, or live pin, back as it was. It
-// follows a rename, and keeps the comment when its file left the review.
 func (s *Session) RestoreComment(id string) (Comment, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -91,7 +82,6 @@ func (s *Session) RestoreComment(id string) (Comment, bool) {
 	return cloneCommentsWithReplies([]Comment{rec.comment})[0], true
 }
 
-// RestoreReviewComment puts a deleted review-level thread back as it was.
 func (s *Session) RestoreReviewComment(id string) (Comment, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -105,8 +95,6 @@ func (s *Session) RestoreReviewComment(id string) (Comment, bool) {
 	return cloneCommentsWithReplies([]Comment{rec.comment})[0], true
 }
 
-// RestoreReply puts a deleted reply back on its file comment. It fails while
-// the comment itself is gone.
 func (s *Session) RestoreReply(commentID, replyID string) (Reply, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -117,8 +105,6 @@ func (s *Session) RestoreReply(commentID, replyID string) (Reply, bool) {
 	return s.restoreReplyLocked(&f.Comments[at], false, replyID)
 }
 
-// RestoreReviewCommentReply puts a deleted reply back on its review-level
-// thread. It fails while the thread itself is gone.
 func (s *Session) RestoreReviewCommentReply(commentID, replyID string) (Reply, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -141,7 +127,6 @@ func (s *Session) restoreReplyLocked(comment *Comment, reviewLevel bool, replyID
 	return rec.reply, true
 }
 
-// insertAt puts v at index, or at the end when the list has become shorter.
 func insertAt[T any](list []T, index int, v T) []T {
 	return slices.Insert(list, min(index, len(list)), v)
 }

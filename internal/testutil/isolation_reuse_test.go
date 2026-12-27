@@ -14,7 +14,6 @@ func TestIsolatedHomeIsReusedByChildProcesses(t *testing.T) {
 	if os.Getenv(isolatedHomeEnv) != home {
 		t.Fatal("parent did not record its home for child processes")
 	}
-	// A helper child sees the recorded home: it reuses it and must not remove it.
 	childHome, childCleanup := isolatedHome()
 	if childHome != home {
 		t.Fatalf("child created its own home %s, want %s", childHome, home)

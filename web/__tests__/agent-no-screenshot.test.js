@@ -1,14 +1,7 @@
 'use strict';
-// Regression: per-pin base64 JPEGs were dropped from DOMAnchor (Go side
-// removed the field too). The agent must stop capturing them, the
-// composer must stop rendering the thumbnail preview, the pin row card
-// must stop rendering the <img> thumbnail, and html2canvas must no
-// longer be loaded.
-//
-// We assert against source text rather than spinning up jsdom because
-// the agent module is an IIFE that mounts on a parent window — it has
-// no exported entry point the test can call. Source-level assertions
-// keep the contract explicit and rebase-safe.
+// We assert against source text rather than spinning up jsdom because the agent
+// module is an IIFE that mounts on a parent window — it has no exported entry
+// point the test can call.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -19,11 +12,8 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
 test('hunkyard-agent.js does not capture or attach a screenshot to DOMAnchor', () => {
   const src = read('hunkyard-agent.js');
-  // Construction site (buildDOMAnchorFor) — no `screenshot:` field.
   assert.equal(/screenshot:\s*''/.test(src), false,
     "DOMAnchor builder should not declare a screenshot field");
-  // Capture call site — captureScreenshot is the only thing that ever
-  // populated sel.anchor.screenshot.
   assert.equal(src.includes('captureScreenshot'), false,
     'captureScreenshot helper must be removed');
   assert.equal(src.includes('html2canvas'), false,
@@ -38,7 +28,6 @@ test('live-mode.composer.js does not render a screenshot thumbnail', () => {
 
 test('live-mode.row.js does not render a pin screenshot <img>', () => {
   const src = read('live-mode.row.js');
-  // Allow header/comment text but not screenshot rendering or property reads.
   assert.equal(/anchor\.screenshot/.test(src), false,
     'row card should not read anchor.screenshot');
   assert.equal(src.includes('hunkyard-live-comment-thumb'), false,
@@ -53,8 +42,6 @@ test('agent-screenshot-options.js module is removed', () => {
 });
 
 test('live-mode.panel-render.js comment signature drops screenshot key', () => {
-  // The signature is what panel reuse decisions key off; including
-  // anchor.screenshot in it just kept stale data alive across reuse.
   const src = read('live-mode.panel-render.js');
   assert.equal(/anchor\.screenshot/.test(src), false,
     'commentSignature should not reference anchor.screenshot');

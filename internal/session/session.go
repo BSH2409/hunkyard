@@ -23,80 +23,45 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// ErrNoChangedFiles is returned by DetectVCSChanges when the working tree and
-// branch contain no changes against the base ref (or all changes are filtered
-// out by ignore patterns). Callers can detect this via errors.Is to surface a
-// user-friendly message instead of a generic init failure.
 var ErrNoChangedFiles = errors.New("no changed files detected (after applying ignore patterns)")
 
-// lazyFileThreshold is the maximum number of files to eagerly load
-// content and diffs for. Files beyond this threshold are loaded on demand
-// when the user expands them in the UI. Kept modest so large doc PRs don't
-// pay full parse/network cost up front; the frontend also defers collapsed
-// file bodies in the DOM.
+// Kept modest so large doc PRs don't pay full parse/network cost up front.
 const lazyFileThreshold = 25
 
-// computeFileHash returns the hex-encoded SHA256 hash of data.
 func computeFileHash(data []byte) string {
 	h := sha256.Sum256(data)
 	return hex.EncodeToString(h[:])
 }
 
-// fileHash returns a stable, prefixed hash string for file content tracking.
-// It delegates to computeFileHash and adds a "sha256:" prefix to distinguish
-// the hash algorithm used.
 func fileHash(data []byte) string {
 	return "sha256:" + computeFileHash(data)
 }
 
-// randomID generates a random ID with the given prefix using crypto/rand.
-// Format: prefix + 6 hex characters (3 random bytes).
 func randomID(prefix string) string {
 	var b [3]byte
 	_, _ = rand.Read(b[:])
 	return prefix + hex.EncodeToString(b[:])
 }
 
-// RandomCommentID returns a random file/line comment ID (e.g. "c_a3f8b2").
 func RandomCommentID() string { return randomID("c_") }
 
-// randomReviewCommentID returns a random review-level comment ID (e.g. "r_b4c9e1").
 func randomReviewCommentID() string { return randomID("r_") }
 
-// RandomReplyID returns a random reply ID (e.g. "rp_d7e2a0").
 func RandomReplyID() string { return randomID("rp_") }
 
-// Reply represents a single reply in a comment thread.
 type Reply struct {
-	AuthorKind string `json:"author_kind,omitempty"`
-	ID         string `json:"id"`
-	Body       string `json:"body"`
-	Author     string `json:"author,omitempty"`
-	CreatedAt  string `json:"created_at"`
-	// ReviewRound is the review round during which this reply was authored.
-	// Used by the per-round timeline to scope reply visibility independently
-	// of the parent comment. Legacy replies (no field set) are treated as
-	// belonging to the parent's ReviewRound — see commentsAtOrBeforeRound.
-	ReviewRound int `json:"review_round,omitempty"`
-	// ResolvedRound is the review round during which this reply was resolved
-	// (mirrors Comment.ResolvedRound). Currently set only via the parent
-	// comment's resolve transitions; reserved for future per-reply resolution.
-	ResolvedRound int   `json:"resolved_round,omitempty"`
-	GitHubID      int64 `json:"github_id,omitempty"`
+	AuthorKind    string `json:"author_kind,omitempty"`
+	ID            string `json:"id"`
+	Body          string `json:"body"`
+	Author        string `json:"author,omitempty"`
+	CreatedAt     string `json:"created_at"`
+	ReviewRound   int    `json:"review_round,omitempty"`
+	ResolvedRound int    `json:"resolved_round,omitempty"`
+	GitHubID      int64  `json:"github_id,omitempty"`
 
-	// LastPushedBodyHash is a short stable digest of Body at the time of
-	// the most recent successful push (POST or PATCH) to GitHub. Used by
-	// `hunkyard push` to detect locally-edited replies that need a PATCH.
-	// Empty means "not yet pushed" — divergence detection treats hash("")
-	// as the prior value, so a record with GitHubID != 0 and empty hash
-	// will PATCH on next push (the local body is canonical).
 	LastPushedBodyHash string `json:"last_pushed_body_hash,omitempty"`
 }
 
-// DOMAnchor identifies a DOM element for a live-mode pin.
-// Nil on all code-review comments. The existing Comment.Anchor field
-// (a textual line-anchor string for drift correction) is unrelated and
-// is left unchanged.
 type DOMAnchor struct {
 	Pathname     string    `json:"pathname"`
 	RouteVariant string    `json:"route_variant,omitempty"`
@@ -104,178 +69,109 @@ type DOMAnchor struct {
 	TagChain     []string  `json:"tag_chain"`
 	Area         *LiveArea `json:"area,omitempty"`
 
-	// Cheap fallback fields for drifted-recoverable resolution.
 	AccessibleName    string `json:"accessible_name,omitempty"`
 	Role              string `json:"role,omitempty"`
 	Landmark          string `json:"landmark,omitempty"`
 	ShadowTargetLabel string `json:"shadow_target_label,omitempty"`
 	ComponentKey      string `json:"component_key,omitempty"`
 
-	OuterHTML string `json:"outer_html"`
-	// Screenshot was a base64-encoded JPEG previously captured at pin
-	// authoring time. Removed: capture has been visually broken for
-	// multiple iterations and the data inflated review.json without
-	// adding any value the rendered review actually used. Legacy review
-	// files containing a "screenshot" key still load: encoding/json
-	// silently ignores unknown fields by default.
-	ViewportWidth  int `json:"viewport_width"`
-	ViewportHeight int `json:"viewport_height"`
+	OuterHTML      string `json:"outer_html"`
+	ViewportWidth  int    `json:"viewport_width"`
+	ViewportHeight int    `json:"viewport_height"`
 
-	// Fingerprint is what the element looked like when it was pinned; the
-	// page compares it with the element it finds later to decide whether
-	// the pin is current or outdated.
 	Fingerprint *PinFingerprint `json:"fingerprint,omitempty"`
 }
 
-// Comment represents a single inline review comment.
 type Comment struct {
-	// Label classifies a review comment (feedback.ValidLabel); Blocking marks
-	// one that must be resolved before approval.
-	Label    string `json:"label,omitempty"`
-	Blocking bool   `json:"blocking,omitempty"`
-	// ClaimUnchangedRound is the round in which the agent replied to this
-	// comment but left the commented code byte-for-byte unchanged.
-	ClaimUnchangedRound int    `json:"claim_unchanged_round,omitempty"`
-	AuthorKind          string `json:"author_kind,omitempty"`
-	// Source marks a machine-authored comment ("tool" or "rule") and
-	// SourceRef names the tool or rule; Verdict is the reviewer's
-	// "confirmed" or "dismissed" on a rule finding.
-	Source      string `json:"source,omitempty"`
-	SourceRef   string `json:"source_ref,omitempty"`
-	Verdict     string `json:"verdict,omitempty"`
-	ID          string `json:"id"`
-	ContentID   string `json:"content_id,omitempty"`
-	ViewID      string `json:"view_id,omitempty"`
-	StartLine   int    `json:"start_line"`
-	EndLine     int    `json:"end_line"`
-	Side        string `json:"side,omitempty"`
-	Body        string `json:"body"`
-	Quote       string `json:"quote,omitempty"`
-	QuoteOffset *int   `json:"quote_offset,omitempty"`
-	Anchor      string `json:"anchor,omitempty"`
-	Drifted     bool   `json:"drifted,omitempty"`
-	// DriftedOnRound is set to the review round that newly classified this pin
-	// as Drifted. Used to surface "Drifted on round N" in the live-mode side
-	// panel. Zero (omitempty) means "not stamped". Distinct from `Drifted bool`
-	// so we can show "drifted earlier" vs "drifted just now" without ambiguity.
-	DriftedOnRound int    `json:"drifted_on_round,omitempty"`
-	Author         string `json:"author,omitempty"`
-	Scope          string `json:"scope,omitempty"`
-	CreatedAt      string `json:"created_at"`
-	UpdatedAt      string `json:"updated_at"`
-	Resolved       bool   `json:"resolved,omitempty"`
-	// ResolvedRound is the review round during which Resolved transitioned
-	// false -> true. Cleared to 0 when Resolved transitions back to false.
-	// Legacy comments lacking this field are treated as zero on read; the
-	// timeline visibility filter falls back to round 1 for legacy resolved
-	// comments (see commentsAtOrBeforeRound docs).
-	ResolvedRound  int     `json:"resolved_round,omitempty"`
-	Live           bool    `json:"live,omitempty"`
-	CarriedForward bool    `json:"carried_forward,omitempty"`
-	ReviewRound    int     `json:"review_round,omitempty"`
-	Replies        []Reply `json:"replies,omitempty"`
-	GitHubID       int64   `json:"github_id,omitempty"`
+	Label               string  `json:"label,omitempty"`
+	Blocking            bool    `json:"blocking,omitempty"`
+	ClaimUnchangedRound int     `json:"claim_unchanged_round,omitempty"`
+	AuthorKind          string  `json:"author_kind,omitempty"`
+	Source              string  `json:"source,omitempty"`
+	SourceRef           string  `json:"source_ref,omitempty"`
+	Verdict             string  `json:"verdict,omitempty"`
+	ID                  string  `json:"id"`
+	ContentID           string  `json:"content_id,omitempty"`
+	ViewID              string  `json:"view_id,omitempty"`
+	StartLine           int     `json:"start_line"`
+	EndLine             int     `json:"end_line"`
+	Side                string  `json:"side,omitempty"`
+	Body                string  `json:"body"`
+	Quote               string  `json:"quote,omitempty"`
+	QuoteOffset         *int    `json:"quote_offset,omitempty"`
+	Anchor              string  `json:"anchor,omitempty"`
+	Drifted             bool    `json:"drifted,omitempty"`
+	DriftedOnRound      int     `json:"drifted_on_round,omitempty"`
+	Author              string  `json:"author,omitempty"`
+	Scope               string  `json:"scope,omitempty"`
+	CreatedAt           string  `json:"created_at"`
+	UpdatedAt           string  `json:"updated_at"`
+	Resolved            bool    `json:"resolved,omitempty"`
+	ResolvedRound       int     `json:"resolved_round,omitempty"`
+	Live                bool    `json:"live,omitempty"`
+	CarriedForward      bool    `json:"carried_forward,omitempty"`
+	ReviewRound         int     `json:"review_round,omitempty"`
+	Replies             []Reply `json:"replies,omitempty"`
+	GitHubID            int64   `json:"github_id,omitempty"`
 
-	// LastPushedBodyHash is a short stable digest of Body at the time of
-	// the most recent successful push (POST or PATCH) to GitHub. Used by
-	// `hunkyard push` to detect locally-edited comments that need a PATCH.
-	// Empty means "not yet pushed" — a record with GitHubID != 0 and empty
-	// hash will PATCH on next push (the local body is canonical).
 	LastPushedBodyHash string `json:"last_pushed_body_hash,omitempty"`
 
-	// HeadSHA is the head SHA of the focus when this comment was authored.
-	// Empty for working-tree comments and for pre-feature comments.
 	HeadSHA string `json:"head_sha,omitempty"`
 
-	// DiffScope tags which range scope this comment belongs to:
-	// "layer", "full_stack", or "" (working tree / pre-feature).
-	// Distinct from Comment.Scope ("line" | "file" | "review").
 	DiffScope string `json:"diff_scope,omitempty"`
 
-	// DOMAnchor is non-nil iff this comment is a live-mode pin.
-	// For code-review comments DOMAnchor is always nil.
 	DOMAnchor         *DOMAnchor                `json:"dom_anchor,omitempty"`
 	AdditionalTargets []PinTarget               `json:"additional_targets,omitempty"`
 	RelatedThreadIDs  []string                  `json:"related_thread_ids,omitempty"`
 	RecordedSteps     []feedback.RecordedStep   `json:"recorded_steps,omitempty"`
 	StepRecordings    [][]feedback.RecordedStep `json:"step_recordings,omitempty"`
 	PinCaptures       []PinCapture              `json:"pin_captures,omitempty"`
-	// PinScreenshot is the captured page for a live/preview pin; when
-	// capture failed, ScreenshotStatus is "failed" and ScreenshotReason says why.
-	PinScreenshot *PinScreenshot `json:"pin_screenshot,omitempty"`
-	// PinStatus is PinCurrent or PinOutdated as last reported by the page,
-	// on review round PinCheckedRound. Empty means never checked.
-	PinStatus        string `json:"pin_status,omitempty"`
-	PinCheckedRound  int    `json:"pin_checked_round,omitempty"`
-	ScreenshotStatus string `json:"screenshot_status,omitempty"`
-	ScreenshotReason string `json:"screenshot_reason,omitempty"`
+	PinScreenshot     *PinScreenshot            `json:"pin_screenshot,omitempty"`
+	PinStatus         string                    `json:"pin_status,omitempty"`
+	PinCheckedRound   int                       `json:"pin_checked_round,omitempty"`
+	ScreenshotStatus  string                    `json:"screenshot_status,omitempty"`
+	ScreenshotReason  string                    `json:"screenshot_reason,omitempty"`
 
-	// PinNumber is a monotonic, review-scoped integer assigned at live-pin
-	// creation, so reviewers can refer to "pin #7" regardless of route. Set
-	// only on comments where DOMAnchor != nil. Zero (omitempty) for code
-	// comments and for any legacy live pin lacking a number.
 	PinNumber int `json:"pin_number,omitempty"`
 
-	// FocusKey identifies the *view* this comment was authored in.
-	// Comments are visible only when the current focus's key matches.
-	//   ""                            — working-tree / pre-feature
-	//   "pr:<num>"                    — range focus with a known PR number
-	//   "range:<base_sha>..<head_sha>"     — range focus without PR number (full 40-char SHAs)
 	FocusKey string `json:"focus_key,omitempty"`
 }
 
-// SSEEvent is sent to the browser via server-sent events.
 type SSEEvent struct {
 	Type     string `json:"type"`
 	Filename string `json:"filename"`
 	Content  string `json:"content"`
-	// Round is non-zero for live-mode round-start events; carries the
-	// round number that just started.
-	Round int `json:"round,omitempty"`
+	Round    int    `json:"round,omitempty"`
 }
 
-// FileEntry holds the state for a single file in a review session.
 type FileEntry struct {
-	Path     string    `json:"path"`               // relative (e.g., "auth/middleware.go")
-	AbsPath  string    `json:"-"`                  // absolute on disk
-	Status   string    `json:"status"`             // "added", "modified", "deleted", "renamed", "untracked"
-	OldPath  string    `json:"old_path,omitempty"` // previous path when renamed
-	FileType string    `json:"file_type"`          // "markdown" or "code"
-	Content  string    `json:"-"`                  // current file content
-	FileHash string    `json:"-"`                  // sha256 hash of content
-	Comments []Comment `json:"-"`                  // this file's comments
+	Path     string    `json:"path"`
+	AbsPath  string    `json:"-"`
+	Status   string    `json:"status"`
+	OldPath  string    `json:"old_path,omitempty"`
+	FileType string    `json:"file_type"`
+	Content  string    `json:"-"`
+	FileHash string    `json:"-"`
+	Comments []Comment `json:"-"`
 
-	// Diff hunks for code files (from git diff)
 	DiffHunks []vcs.DiffHunk `json:"-"`
 
-	// Multi-round (markdown files only)
 	PreviousContent  string    `json:"-"`
 	PreviousComments []Comment `json:"-"`
-	// roundBaseline is set once PreviousContent holds what the reviewer saw
-	// this round (files mode), so later edits in the same round keep it.
-	roundBaseline bool
+	roundBaseline    bool
 
-	// Lazy loading: when true, Content and DiffHunks are not yet populated.
-	// Call ensureLoaded() before accessing them. Only used when >lazyFileThreshold files.
 	// Content, FileHash, DiffHunks and Lazy are published together under
 	// Session.mu (see finishLoad), so readers must hold that lock.
-	Lazy     bool      `json:"-"`
-	loadOnce sync.Once // guards one-time loading of content + diffs
-	loadErr  error     // error from loading, if any
+	Lazy     bool `json:"-"`
+	loadOnce sync.Once
+	loadErr  error
 
-	// Stats for lazy files (populated from git diff --numstat)
 	LazyAdditions int `json:"-"`
 	LazyDeletions int `json:"-"`
 
-	// Orphaned: file has comments in the review file but is no longer in the session's
-	// file list (e.g., added on branch then deleted). No content or diff available.
 	Orphaned bool `json:"-"`
 }
 
-// ensureFileLoaded loads a lazy file using the session's current focus.
-// Range/--pr focus reads content and diffs at HeadSHA/BaseSHA (including
-// --remote via readFileAtSHAForFocus). Working-tree focus reads the disk path.
-//
 // Callers must not hold s.mu: the loaders take it exclusively to publish.
 func (s *Session) ensureFileLoaded(f *FileEntry) error {
 	if f == nil {
@@ -298,8 +194,6 @@ func (s *Session) ensureFileLoaded(f *FileEntry) error {
 	return f.ensureLoaded(s, repoRoot, baseRef, vc)
 }
 
-// ensureFilesLoaded loads every lazy file of files, diffing working-tree
-// files together when the VCS can.
 func (s *Session) ensureFilesLoaded(files []*FileEntry) error {
 	s.mu.RLock()
 	focus, repoRoot, baseRef, vc := s.Focus, s.RepoRoot, s.BaseRef, s.VCS
@@ -338,11 +232,10 @@ func (s *Session) isLazy(fe *FileEntry) bool {
 	return fe.Lazy
 }
 
-// finishLoad publishes the result of a lazy load onto fe under s.mu — the same
-// lock every FileEntry reader holds (snapshotForWrite, GetFileSnapshot,
-// GetFileDiffSnapshot). The loaders do their I/O unlocked and call this once,
-// so a concurrent reader — most notably the debounced WriteFiles timer — sees
-// either the unloaded entry or the fully loaded one, never a torn mix.
+// Every FileEntry reader holds s.mu. The loaders do their I/O unlocked and
+// call this once, so a concurrent reader — most notably the debounced
+// WriteFiles timer — sees either the unloaded entry or the fully loaded one,
+// never a torn mix.
 func (s *Session) finishLoad(fe *FileEntry, content, hash string, hunks []vcs.DiffHunk) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -355,10 +248,6 @@ func (s *Session) finishLoad(fe *FileEntry, content, hash string, hunks []vcs.Di
 	fe.Lazy = false
 }
 
-// ensureLoaded loads content and diff hunks for a lazy file on first access
-// from the working tree. For non-lazy files, this is an immediate no-op.
-// The vcs parameter is used for computing diffs; pass nil to fall back to
-// the git package-level functions (backward compat for tests).
 func (fe *FileEntry) ensureLoaded(s *Session, repoRoot, baseRef string, v vcs.VCS) error {
 	return fe.loadWorkingTree(s, func() []vcs.DiffHunk {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -367,8 +256,6 @@ func (fe *FileEntry) ensureLoaded(s *Session, repoRoot, baseRef string, v vcs.VC
 	})
 }
 
-// loadWorkingTree loads a lazy file, taking the hunks of a file that is not
-// new from diff.
 func (fe *FileEntry) loadWorkingTree(s *Session, diff func() []vcs.DiffHunk) error {
 	if !s.isLazy(fe) {
 		return nil
@@ -399,7 +286,6 @@ func (fe *FileEntry) loadWorkingTree(s *Session, diff func() []vcs.DiffHunk) err
 	return fe.loadErr
 }
 
-// ensureLoadedAtRange loads a lazy file from a fixed (BaseSHA, HeadSHA) range.
 func (fe *FileEntry) ensureLoadedAtRange(s *Session, focus Focus, repoRoot string, v vcs.VCS) error {
 	if !s.isLazy(fe) {
 		return nil
@@ -414,10 +300,8 @@ func (fe *FileEntry) ensureLoadedAtRange(s *Session, focus Focus, repoRoot strin
 				return
 			}
 			if data == nil && s.RemoteFiles {
-				// Remote fetch returning nil means the file really isn't present
-				// at this SHA; treat it as a load error. (The eager path treats
-				// remote nil as empty content too; aligning that is left for a
-				// follow-up because this PR is about local submodule gitlinks.)
+				// Remote fetch returning nil means the file really isn't present at
+				// this SHA; treat it as a load error.
 				fe.loadErr = fmt.Errorf("reading %s at %s: not found", fe.Path, focus.HeadSHA)
 				return
 			}
@@ -449,7 +333,6 @@ func (fe *FileEntry) ensureLoadedAtRange(s *Session, focus Focus, repoRoot strin
 	return fe.loadErr
 }
 
-// diffHunks computes diff hunks via the vcs.VCS interface or git package-level fallback.
 func (fe *FileEntry) diffHunks(ctx context.Context, repoRoot, baseRef string, vc vcs.VCS) []vcs.DiffHunk {
 	hunks, err := diffHunksForFileCtx(ctx, fe.Path, fe.OldPath, fe.Status, baseRef, repoRoot, false, vc)
 	if err != nil {
@@ -459,7 +342,6 @@ func (fe *FileEntry) diffHunks(ctx context.Context, repoRoot, baseRef string, vc
 	return hunks
 }
 
-// diffHunksForFile returns diff hunks for a file, pairing old+new paths for renames.
 func diffHunksForFile(path, oldPath, status, baseRef, repoRoot string, ignoreWhitespace bool, vc vcs.VCS) ([]vcs.DiffHunk, error) {
 	return diffHunksForFileCtx(context.Background(), path, oldPath, status, baseRef, repoRoot, ignoreWhitespace, vc)
 }
@@ -474,79 +356,57 @@ func diffHunksForFileCtx(ctx context.Context, path, oldPath, status, baseRef, re
 	return vcs.FileDiffUnifiedCtx(ctx, path, "", baseRef, repoRoot, ignoreWhitespace)
 }
 
-// Session is the top-level state manager for a multi-file review.
 type Session struct {
-	VCS             vcs.VCS // nil for non-VCS sessions (e.g. files mode without a repo)
-	Files           []*FileEntry
-	Mode            string   // "files" (explicit markdown files) or "git" (auto-detected from git)
-	CLIArgs         []string // original file arguments passed on the command line
-	SessionKey      string   // stable ID for reconnect via hunkyard --session (set by daemon)
-	CWD             string   // daemon working directory, recorded in review.json for hunkyard resume (set by daemon)
-	Branch          string
-	BaseRef         string
-	BaseBranchName  string // display name of the base branch (e.g. "production", "master")
-	RepoRoot        string
-	OutputDir       string // custom output directory for the review file (empty = RepoRoot)
-	toolMarks       map[string]ToolMarks
-	decisions       []feedback.DecisionRequest
-	reviewChecklist []ReviewChecklistItem
-	// impactCache holds FileImpact results per path; impactGrep replaces
-	// vcs.GrepTracked in tests.
-	impactCache map[string]impactEntry
-	impactGrep  func(ctx context.Context, dir string, words []string, exclude string) ([]vcs.GrepHit, error)
-	// ruleChecker and ruleVerdictRecorder connect the review to the learned
-	// preference checks (installed by the daemon; nil in tests and on
-	// platforms without preferences).
+	VCS                 vcs.VCS
+	Files               []*FileEntry
+	Mode                string
+	CLIArgs             []string
+	SessionKey          string
+	CWD                 string
+	Branch              string
+	BaseRef             string
+	BaseBranchName      string
+	RepoRoot            string
+	OutputDir           string
+	toolMarks           map[string]ToolMarks
+	decisions           []feedback.DecisionRequest
+	reviewChecklist     []ReviewChecklistItem
+	impactCache         map[string]impactEntry
+	impactGrep          func(ctx context.Context, dir string, words []string, exclude string) ([]vcs.GrepHit, error)
 	ruleChecker         RuleChecker
 	ruleVerdictRecorder func(ruleID, verdict string) error
-	ReviewDir           string // the review folder (~/.hunkyard/reviews/<key>/) holding review.json
-	PlanDir             string // managed storage dir for plan mode (empty for git/files)
+	ReviewDir           string
+	PlanDir             string
 	ReviewRound         int
 	IgnorePatterns      []string
-	compareBaseRef      string // branch-history lower bound captured at launch
+	compareBaseRef      string
 
-	// generatedRules is the parsed top-level .gitattributes, loaded once per
-	// session. Used to flag files as linguist-generated so the frontend can
-	// render them collapsed by default. Read-only after construction.
+	// Read-only after construction.
 	generatedRules []vcs.GeneratedRule
 
-	// Live-mode runtime fields. Zero values are safe for code reviews.
-	ReviewType string // "", "live", or "preview"
-	Origin     string // upstream URL, e.g. "http://localhost:3000"
-	ProxyPort  int    // proxy server port; 0 for code reviews
+	ReviewType string
+	Origin     string
+	ProxyPort  int
 
-	// liveRoundStart, when non-nil and ReviewType is "live" or
-	// "preview", is invoked after ReviewRound is bumped. Production wiring
-	// sets this in runServe before SetSession; tests assign it before
-	// driving the session. Must be installed before the watcher goroutine
-	// starts — read-only after.
+	// Must be installed before the watcher goroutine starts — read-only after.
 	liveRoundStart func(prevRound, newRound int)
 
-	// onRoundReady, when non-nil, is invoked from finishRoundComplete after a
-	// review round becomes ready for the human. Production wires desktop
-	// notifications here. Must be installed before the watcher starts —
-	// read-only after.
+	// Must be installed before the watcher starts — read-only after.
 	onRoundReady func(round int)
 
 	reviewComments []Comment
 
-	// roundBusy is set while a round transition is applied (pause.go).
-	roundBusy atomic.Bool
-	// gitWatchTicks counts the git watcher's ticks; a count of 2 means the
-	// first tick, which takes the baseline, has finished.
+	roundBusy     atomic.Bool
 	gitWatchTicks atomic.Int64
 
-	// Activity that keeps the review from pausing (activity.go).
 	activityMu      sync.Mutex
 	lastActivity    time.Time
 	activityPath    string
 	activityWritten time.Time
 
-	// stale records that the working tree changed outside an agent round;
-	// the page offers Refresh instead of redrawing. Guarded by mu.
+	// Guarded by mu.
 	stale bool
-	// loadedTree is the tree the review last loaded, until the watcher takes
-	// it as its baseline. Guarded by mu.
+	// Guarded by mu.
 	loadedTree *treeReading
 
 	// Working-tree snapshot shared by scope, commit and file requests
@@ -555,36 +415,22 @@ type Session struct {
 	snap      *wtSnapshot
 	snapStale bool
 	// snapGen counts invalidations, so a reading that overlapped one stays stale.
-	snapGen    uint64
-	snapFlight flightGroup
-	// slowWalkInterval and waitingWalkInterval override the git watcher's
-	// tree-walk intervals (tests); zero uses the defaults in watch.go.
+	snapGen             uint64
+	snapFlight          flightGroup
 	slowWalkInterval    time.Duration
 	waitingWalkInterval time.Duration
-	// rangeCache holds change lists, counts and hunks for immutable commits
-	// and ranges (range_cache.go); created on first use under snapMu.
-	rangeCache *bytesLRU
-	// lastProbe caches the snapshot key for keyProbeReuse.
+	// Created on first use under snapMu.
+	rangeCache  *bytesLRU
 	lastProbe   wtSnapshotKey
 	lastProbeAt time.Time
 
-	// RoundSnapshots is in-memory state populated from <folder>/snapshots.json
-	// at boot. Persisted via SaveSnapshotsFile; never written into review.json.
-	//
-	// Lock contract: read/write under s.mu, EXCEPT during construction
-	// (NewSessionFromFiles, before SetSession) where the caller is the only
-	// goroutine that could observe it.
+	// Never written into review.json. Read/write under s.mu, EXCEPT during
+	// construction (NewSessionFromFiles, before SetSession) where the caller is
+	// the only goroutine that could observe it.
 	RoundSnapshots map[string]map[int]RoundSnapshot
 
-	// sessionStarted is set (atomically) by Server.SetSession to mark the
-	// transition from constructor-time (single-goroutine) to runtime
-	// (multi-goroutine). loadHunkyardJSON checks this flag to enforce its
-	// pre-SetSession-only contract. 0 = pre-SetSession, 1 = post-SetSession.
 	sessionStarted atomic.Uint32
 
-	// deletedCommentIDs tracks IDs of file comments deleted in-memory but not
-	// yet written to disk. Keyed by file path -> set of comment IDs. buildHunkyardJSON's
-	// applyDeletedCommentIDs drops them after merging with disk.
 	deletedCommentIDs map[string]map[string]struct{}
 
 	// pendingRemoteDeletes is the GitHub comment delete queue. A concurrent
@@ -608,42 +454,28 @@ type Session struct {
 	// snapshot-taken-before-clear from resurrecting the file.
 	writeMu               sync.Mutex
 	pendingWrite          bool
-	changeSeq             int // counts changes that need a write, so a save can tell whether it is complete
+	changeSeq             int
 	roundComplete         chan struct{}
-	pollInterval          time.Duration // watcher tick; 0 means 1s (tests shorten it)
+	pollInterval          time.Duration
 	pendingEdits          int
-	lastHunkyardJSONMtime time.Time     // mtime after our last WriteFiles(); used to detect external changes
-	lastWritten           *writtenState // comments of the review.json last written or loaded
-	awaitingFirstReview   bool          // true until first review-cycle completes
-	waitingForAgent       bool          // true between finish (with unresolved comments) and round-complete
-	planHook              string        // plan_mode | codex while a plan hook waits on review-cycle
-	browserClients        int32         // number of connected SSE browser clients (atomic)
+	lastHunkyardJSONMtime time.Time
+	lastWritten           *writtenState
+	awaitingFirstReview   bool
+	waitingForAgent       bool
+	planHook              string
+	browserClients        int32
 
-	// Focus is the discriminator that selects what the session is showing.
-	// Defaults to FocusWorkingTree (today's behavior). Range-mode sessions
-	// (--pr / --range) populate this with FocusRange and the SHAs.
-	// Read/write under s.mu — see GetSessionInfoScoped.
+	// Read/write under s.mu.
 	Focus Focus
 
-	// LastRangeFocus is the most recent FocusRange the session was on, set
-	// every time SetFocus transitions OUT of range mode (e.g. user clicks
-	// "Working tree"). Surfaced via /api/session so the frontend can render
-	// a "Resume PR #N" pill in working-tree mode.
 	LastRangeFocus *Focus
 
-	// RemoteFiles, when true, routes pull-request file content reads through
-	// the GitHub API instead of `git show <sha>:<path>`. Diffs and
-	// changed-file lists still use local git.
 	// Set from --remote at startup; not mutated afterwards.
 	RemoteFiles bool
 
-	// remoteFileCache memoizes (sha,path) -> []byte to avoid repeat API
-	// calls within a single session. Keyed by sha + "\x00" + path.
-	// Bounded LRU; see remoteFileCacheCap.
 	remoteFileCache *bytesLRU
 }
 
-// HunkyardJSON is the on-disk format for review files.
 type HunkyardJSON struct {
 	Branch         string                      `json:"branch"`
 	BaseRef        string                      `json:"base_ref"`
@@ -653,45 +485,30 @@ type HunkyardJSON struct {
 	CliArgs        []string                    `json:"cli_args,omitempty"`
 	Files          map[string]HunkyardJSONFile `json:"files"`
 
-	// CWD is the directory the daemon ran in. The session key is a hash of it,
-	// so it cannot be recovered from the key alone — `hunkyard resume` reads it to
-	// restart a review from a different directory. Absent in reviews written
-	// before this field existed; such reviews resume in the current directory.
+	// The session key is a hash of CWD, so it cannot be recovered from the key
+	// alone.
 	CWD string `json:"cwd,omitempty"`
 
-	// Root is the folder the paths in Files start at: the repository, the
-	// folder of the first reviewed file outside git, or the plan's folder.
 	Root string `json:"root,omitempty"`
 
-	// ActiveDiffScope is the most recent focus diff_scope from this session.
-	// Read by `hunkyard push` to gate full-stack pushes; "" indicates working-tree mode.
 	ActiveDiffScope string `json:"active_diff_scope,omitempty"`
 
 	PendingRemoteDeletes []RemoteRef `json:"pending_remote_deletes,omitempty"`
 
-	// ReviewType distinguishes review modes. "" (zero value) = code review.
-	// "live" = live mode. Omitted from JSON when empty for back-compat.
 	ReviewType string `json:"review_type,omitempty"`
 
-	// Origin is the upstream URL for live reviews (e.g. "http://localhost:3000").
-	// Empty for code reviews.
 	Origin string `json:"origin,omitempty"`
 
-	// ToolMarks holds line marks imported by `hunkyard annotate`, keyed by
-	// tool name (for example uncovered changed lines from a coverage run).
 	ToolMarks map[string]ToolMarks `json:"tool_marks,omitempty"`
 
-	// Decisions are `hunkyard ask` requests and the reviewer's answers.
 	Decisions       []feedback.DecisionRequest `json:"decisions,omitempty"`
 	ReviewChecklist []ReviewChecklistItem      `json:"review_checklist,omitempty"`
 }
 
-// remoteForgeGitHub tags pending deletes for GitHub review comments. Review
-// files written by older builds may hold entries for other providers; push
-// ignores and preserves them.
+// Review files written by older builds may hold entries for other providers;
+// push ignores and preserves them.
 const remoteForgeGitHub = "github"
 
-// GitHubRemoteDeletes returns the pending GitHub delete operations.
 func GitHubRemoteDeletes(cj HunkyardJSON) []RemoteRef {
 	var refs []RemoteRef
 	for _, ref := range cj.PendingRemoteDeletes {
@@ -702,8 +519,6 @@ func GitHubRemoteDeletes(cj HunkyardJSON) []RemoteRef {
 	return refs
 }
 
-// ReplaceGitHubRemoteDeletes replaces the GitHub queue and preserves any
-// other entries.
 func ReplaceGitHubRemoteDeletes(cj *HunkyardJSON, replacement []RemoteRef) {
 	kept := cj.PendingRemoteDeletes[:0]
 	for _, ref := range cj.PendingRemoteDeletes {
@@ -715,17 +530,14 @@ func ReplaceGitHubRemoteDeletes(cj *HunkyardJSON, replacement []RemoteRef) {
 	cj.PendingRemoteDeletes = kept
 }
 
-// HunkyardJSONFile is the per-file section in review files.
 type HunkyardJSONFile struct {
 	Status   string    `json:"status"`
 	FileHash string    `json:"file_hash"`
 	Comments []Comment `json:"comments"`
 }
 
-// populateLazyFile fills stats for a file that will be loaded on demand.
-// When diskFallback is true (working-tree focus), missing numstat for
-// added/untracked files is estimated from the on-disk file. Range/--pr
-// focus must pass false so dirty trees / --remote don't contaminate stats.
+// Range/--pr focus must pass false so dirty trees / --remote don't
+// contaminate stats.
 func populateLazyFile(fe *FileEntry, fc vcs.FileChange, numstats map[string]vcs.NumstatEntry, diskFallback bool) {
 	fe.Lazy = true
 	fe.Comments = []Comment{}
@@ -758,9 +570,8 @@ func batchedWorkingTreeHunks(v vcs.VCS, root, baseRef string, changes []vcs.File
 	return hunks
 }
 
-// loadWorkingTreeFiles reads every changed file. Files past lazyFileThreshold
-// get only their line counts. A changed file that cannot be read, such as a
-// submodule, stays in the list without content.
+// A changed file that cannot be read, such as a submodule, stays in the list
+// without content.
 func loadWorkingTreeFiles(v vcs.VCS, root, baseRef string, changes []vcs.FileChange) []*FileEntry {
 	eager := changes[:min(len(changes), lazyFileThreshold)]
 	numstats := workingTreeNumstats(v, root, baseRef, changes[len(eager):])
@@ -803,8 +614,6 @@ func workingTreeNumstats(v vcs.VCS, root, baseRef string, changes []vcs.FileChan
 	return stats
 }
 
-// populateEagerFile reads a file's content and hunks. batched comes from
-// batchedWorkingTreeHunks; when it is nil the file is diffed alone.
 func populateEagerFile(fe *FileEntry, fc vcs.FileChange, baseRef, root string, vc vcs.VCS, batched map[string][]vcs.DiffHunk) {
 	if fc.Status != "deleted" {
 		if data, err := os.ReadFile(fe.AbsPath); err == nil {
@@ -828,7 +637,6 @@ func populateEagerFile(fe *FileEntry, fc vcs.FileChange, baseRef, root string, v
 	}
 }
 
-// DetectVCSChanges resolves the base ref and returns the list of changed files using the vcs.VCS interface.
 func DetectVCSChanges(vc vcs.VCS, root string, ignorePatterns []string) (branch, baseRef, resolvedBase string, changes []vcs.FileChange, err error) {
 	branch, baseRef, resolvedBase, changes, _, err = detectVCSChangesAndScopes(vc, root, ignorePatterns)
 	return branch, baseRef, resolvedBase, changes, err
@@ -867,10 +675,10 @@ func detectVCSChangesAndScopes(vc vcs.VCS, root string, ignorePatterns []string)
 	return branch, baseRef, resolvedBase, changes, scopes, nil
 }
 
-// resolveSessionStartBaseRef pins BaseRef to HEAD when reviewing on the default
-// branch. Without this, committing during a multi-round review clears the file
-// list on round-complete because WorkingTreeChangesAgainstHEAD only diffs the
-// working tree against the current HEAD.
+// Pins BaseRef to HEAD on the default branch. Without this, committing during
+// a multi-round review clears the file list on round-complete because
+// WorkingTreeChangesAgainstHEAD only diffs the working tree against the
+// current HEAD.
 func resolveSessionStartBaseRef(v vcs.VCS, branch, resolvedBase, baseRef, repoRoot string) (string, error) {
 	if baseRef != "" || branch != resolvedBase {
 		return baseRef, nil
@@ -885,9 +693,6 @@ func resolveSessionStartBaseRef(v vcs.VCS, branch, resolvedBase, baseRef, repoRo
 	return sha, nil
 }
 
-// changedFilesForSession returns changed files for git-mode refresh. When
-// BaseRef is set (feature-branch merge-base or default-branch session start),
-// diffs from that ref to the working tree; otherwise falls back to working-tree-only.
 func changedFilesForSession(v vcs.VCS, baseRef, repoRoot string) ([]vcs.FileChange, error) {
 	if baseRef != "" {
 		return v.ChangedFilesFromBaseInDir(baseRef, repoRoot)
@@ -895,11 +700,9 @@ func changedFilesForSession(v vcs.VCS, baseRef, repoRoot string) ([]vcs.FileChan
 	return v.WorkingTreeChangesAgainstHEAD(repoRoot)
 }
 
-// baseRefForWorkingTreeDiscovery returns the diff base for rebuilding the
-// working-tree file list. On a feature branch this is always the merge-base
-// with the default branch (not the session's current BaseRef, which may still
-// hold a range-focus SHA). On the default branch it uses the session-pinned
-// start HEAD when set.
+// On a feature branch this is always the merge-base with the default branch
+// (not the session's current BaseRef, which may still hold a range-focus
+// SHA).
 func (s *Session) baseRefForWorkingTreeDiscovery(v vcs.VCS) (string, error) {
 	s.mu.RLock()
 	sessionBase := s.BaseRef
@@ -915,22 +718,16 @@ func (s *Session) baseRefForWorkingTreeDiscovery(v vcs.VCS) (string, error) {
 	return "", nil
 }
 
-// NewGitSession creates a session by auto-detecting changed files using the given VCS backend.
 func NewGitSession(v vcs.VCS, ignorePatterns []string) (*Session, error) {
 	return newGitSession(v, ignorePatterns, true)
 }
 
-// NewGitSessionLenient is like NewGitSession but tolerates an empty working tree.
-// Used when --pr/--range focus will rebuild the file list via SetFocus.
 func NewGitSessionLenient(v vcs.VCS, ignorePatterns []string) (*Session, error) {
 	return newGitSession(v, ignorePatterns, false)
 }
 
-// newGitSession is the implementation behind NewGitSession. When
-// requireChanges is false, an empty working-tree diff produces a session with
-// no files instead of returning ErrNoChangedFiles — callers that apply a
-// --pr/--range focus rebuild the file list via SetFocus, so the working-tree
-// diff is irrelevant.
+// Callers that apply a --pr/--range focus rebuild the file list via SetFocus,
+// so the working-tree diff is irrelevant.
 //
 //nolint:gocyclo // Both launch modes share construction; range launches explicitly tolerate unavailable dirty comparisons.
 func newGitSession(v vcs.VCS, ignorePatterns []string, requireChanges bool) (*Session, error) {
@@ -987,7 +784,6 @@ func newGitSession(v vcs.VCS, ignorePatterns []string, requireChanges bool) (*Se
 	return s, nil
 }
 
-// canonicalAbsPath resolves p to an absolute path and evaluates symlinks.
 // On macOS, /var/folders/... and /private/var/folders/... refer to the same
 // location; normalizing here keeps filepath.Rel against git's repo root stable.
 func canonicalAbsPath(p string) (string, error) {
@@ -1015,8 +811,6 @@ func canonicalAbsPath(p string) (string, error) {
 	}
 }
 
-// canonicalRepoRoot evaluates symlinks on a VCS repo root so it matches
-// canonicalAbsPath output from expandAndDedupPaths.
 func canonicalRepoRoot(root string) string {
 	if root == "" {
 		return ""
@@ -1028,7 +822,6 @@ func canonicalRepoRoot(root string) string {
 	return resolved
 }
 
-// expandAndDedupPaths expands directory paths into files and deduplicates the result.
 func expandAndDedupPaths(paths []string, ignorePatterns []string) ([]string, error) {
 	var expandedPaths []string
 	for _, p := range paths {
@@ -1058,7 +851,6 @@ func expandAndDedupPaths(paths []string, ignorePatterns []string) ([]string, err
 	return unique, nil
 }
 
-// resolveGitContext returns vcs.VCS repo state for file-mode sessions.
 func resolveGitContext() (root, branch, baseRef, baseBranchName string, vc vcs.VCS) {
 	vc = vcs.DetectVCS("")
 	if vc == nil {
@@ -1074,10 +866,6 @@ func resolveGitContext() (root, branch, baseRef, baseBranchName string, vc vcs.V
 	return root, branch, baseRef, baseBranchName, vc
 }
 
-// NewSessionFromFiles creates a session from explicitly provided file or directory paths.
-// When a directory is passed, all files within it are included recursively.
-// The base branch is read from DefaultBranch(), which respects defaultBranchOverride
-// set from the daemon's base branch.
 func NewSessionFromFiles(paths []string, ignorePatterns []string) (*Session, error) {
 	if len(paths) == 0 {
 		return nil, fmt.Errorf("no files provided")
@@ -1163,8 +951,8 @@ func NewSessionFromFiles(paths []string, ignorePatterns []string) (*Session, err
 	return s, nil
 }
 
-// documentDiffHunks is the Git diff of a file opened by name. A failed diff
-// leaves the file reviewable without one; a content filter refuses it.
+// A failed diff leaves the file reviewable without one; a content filter
+// refuses it.
 func documentDiffHunks(vc vcs.VCS, root, baseRef, path string) ([]vcs.DiffHunk, error) {
 	if _, git := vc.(*vcs.GitVCS); git {
 		if err := vcs.CheckWorkingTreeFilters(root, path); err != nil {
@@ -1179,16 +967,9 @@ func documentDiffHunks(vc vcs.VCS, root, baseRef, path string) ([]vcs.DiffHunk, 
 	return hunks, nil
 }
 
-// captureBaselineAndPersist captures the R1 baseline (idempotent so resumed
-// sessions are unaffected) and best-effort writes the sidecar to disk.
-//
 // Skips the sidecar write when the identity would fall back to RepoRoot —
 // this path runs before ApplySessionOverrides has a chance to assign
-// ReviewDir / OutputDir. The first WriteFiles or round-complete will
-// re-emit the sidecar at the canonical centralized path.
-//
-// Pre-SetSession only — caller is the constructor and no concurrent readers
-// exist.
+// ReviewDir / OutputDir. Pre-SetSession only.
 func (s *Session) captureBaselineAndPersist() {
 	s.captureRoundSnapshot(s.ReviewRound)
 	if s.ReviewDir == "" && s.OutputDir == "" {
@@ -1198,8 +979,6 @@ func (s *Session) captureBaselineAndPersist() {
 		return
 	}
 	identity := s.hunkyardJSONPath()
-	// MIGRATION-REMOVAL: ensure folder layout up front so a stale flat
-	// review file doesn't fail the sidecar write below.
 	sidecar := ReviewPathsFor(identity).Snapshots
 	if err := SaveSnapshotsFile(sidecar, SnapshotsFile{
 		RoundSnapshots: CloneRoundSnapshots(s.RoundSnapshots),
@@ -1208,29 +987,18 @@ func (s *Session) captureBaselineAndPersist() {
 	}
 }
 
-// walkDirectory recursively walks a directory and returns all file paths,
-// skipping hidden directories and common non-text directories.
-//
-// Ordering: at each depth, recurse into subdirectories (alphabetical) before
-// listing files (alphabetical). This matches the "directories before files at
-// each depth" grouping users expect when passing a directory like `hunkyard .` —
-// and the frontend now preserves backend order in files mode, so this is the
-// single source of truth for display order.
+// The frontend preserves backend order in files mode, so this is the single
+// source of truth for display order.
 func walkDirectory(dir string, ignorePatterns []string) []string {
 	var files []string
 	walkDirSubsFirst(dir, dir, ignorePatterns, &files)
 	return files
 }
 
-// walkDirSubsFirst is the recursive helper for walkDirectory. It reads dir
-// (os.ReadDir returns entries sorted by name), recurses into subdirectories
-// first, then appends files. ignorePatterns are matched relative to root
-// (the original argument), not the current dir. Best-effort: inaccessible
-// directories are silently skipped.
 func walkDirSubsFirst(dir, root string, ignorePatterns []string, out *[]string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return // best-effort: skip inaccessible dirs
+		return
 	}
 	var subdirs, fileEntries []os.DirEntry
 	for _, e := range entries {
@@ -1265,9 +1033,6 @@ func walkDirSubsFirst(dir, root string, ignorePatterns []string, out *[]string) 
 	}
 }
 
-// fileIgnored reports whether the file at full (relative to root) matches any
-// ignore pattern. Best-effort: if the relative path can't be computed, the
-// file is not skipped.
 func fileIgnored(full, root string, ignorePatterns []string) bool {
 	relPath, err := filepath.Rel(root, full)
 	if err != nil {
@@ -1281,11 +1046,8 @@ func fileIgnored(full, root string, ignorePatterns []string) bool {
 	return false
 }
 
-// dirIgnored reports whether the directory at full (relative to root) matches
-// any "dir/" ignore pattern. Non-slash-suffixed patterns (e.g. bare "node_modules")
-// are intentionally skipped — they apply per-file via fileIgnored. Pruning only
-// fires for explicit trailing-slash patterns. Best-effort: if the relative path
-// can't be computed, the directory is not pruned.
+// Non-slash-suffixed patterns (e.g. bare "node_modules") are intentionally
+// skipped — they apply per-file via fileIgnored.
 func dirIgnored(full, root string, ignorePatterns []string) bool {
 	relPath, err := filepath.Rel(root, full)
 	if err != nil {
@@ -1303,7 +1065,6 @@ func dirIgnored(full, root string, ignorePatterns []string) bool {
 	return false
 }
 
-// isBinaryExtension returns true for file extensions that are typically binary.
 func isBinaryExtension(ext string) bool {
 	switch ext {
 	case ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".ico", ".webp",
@@ -1318,7 +1079,6 @@ func isBinaryExtension(ext string) bool {
 	return false
 }
 
-// detectFileType returns "markdown" for .md files, "code" for everything else.
 func detectFileType(path string) string {
 	ext := strings.ToLower(filepath.Ext(path))
 	if isBinaryExtension(ext) {
@@ -1330,8 +1090,6 @@ func detectFileType(path string) string {
 	return "code"
 }
 
-// extractAnchor returns the joined text of lines[startLine..endLine] (1-indexed)
-// from the given content. Returns empty string if lines are out of range.
 func extractAnchor(content string, startLine, endLine int) string {
 	if startLine <= 0 || endLine < startLine || content == "" {
 		return ""
@@ -1347,7 +1105,6 @@ func extractAnchor(content string, startLine, endLine int) string {
 	return strings.Join(lines[startLine-1:end], "\n")
 }
 
-// AddComment adds a comment to a specific file.
 func (s *Session) AddComment(filePath string, startLine, endLine int, side, body, quote, author string, contexts ...CommentContext) (Comment, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1396,7 +1153,6 @@ func (s *Session) AddComment(filePath string, startLine, endLine int, side, body
 	return c, true
 }
 
-// AddFileComment adds a file-level comment (not tied to specific lines).
 func (s *Session) AddFileComment(filePath, body, author string, contexts ...CommentContext) (Comment, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1424,9 +1180,7 @@ func (s *Session) AddFileComment(filePath, body, author string, contexts ...Comm
 	return c, true
 }
 
-// AddLivePin appends a live-mode pin (zero lines, DOMAnchor set) to a
-// file. If no FileEntry exists for filePath yet, one is auto-created — live
-// sessions start with an empty Files slice and routes register lazily on
+// Live sessions start with an empty Files slice and routes register lazily on
 // first pin.
 func (s *Session) AddLivePin(filePath, body, author string, anchor *DOMAnchor) (Comment, bool) {
 	return s.addLivePin(filePath, author, Comment{Body: body, DOMAnchor: anchor})
@@ -1465,9 +1219,8 @@ func (s *Session) addLivePin(filePath, author string, c Comment) (Comment, bool)
 	return c, true
 }
 
-// nextPinNumberLocked returns one more than the highest pin number in the
-// review. A gap left by a deleted pin is never filled, so "pin #N" keeps its
-// meaning, and a pin that can still be restored holds its number.
+// A gap left by a deleted pin is never filled, so "pin #N" keeps its meaning,
+// and a pin that can still be restored holds its number.
 func (s *Session) nextPinNumberLocked() int {
 	highest := 0
 	for _, file := range s.Files {
@@ -1481,7 +1234,6 @@ func (s *Session) nextPinNumberLocked() int {
 	return highest + 1
 }
 
-// AddReviewComment adds a review-level comment (not tied to any file).
 func (s *Session) AddReviewComment(body, author string) Comment {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1500,8 +1252,6 @@ func (s *Session) AddReviewComment(body, author string) Comment {
 	return c
 }
 
-// GetReviewComments returns a copy of all review-level comments visible
-// in the current focus, with staleness annotated.
 func (s *Session) GetReviewComments() []Comment {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -1523,7 +1273,6 @@ func (s *Session) GetReviewComments() []Comment {
 	return cloneCommentsWithReplies(out)
 }
 
-// UpdateReviewComment updates a review-level comment by ID.
 func (s *Session) UpdateReviewComment(id, body string) (Comment, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1539,9 +1288,9 @@ func (s *Session) UpdateReviewComment(id, body string) (Comment, bool) {
 	return Comment{}, false
 }
 
-// DeleteReviewComment deletes a review-level comment by ID. Review-level
-// comments are local-only (not synced to GitHub PR review comments), so a
-// straight removal is safe — there is no upstream record to tombstone.
+// Review-level comments are local-only (not synced to GitHub PR review
+// comments), so a straight removal is safe — there is no upstream record to
+// tombstone.
 func (s *Session) DeleteReviewComment(id string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1556,9 +1305,6 @@ func (s *Session) DeleteReviewComment(id string) bool {
 	return false
 }
 
-// ResolveReviewComment sets or clears the resolved flag on a review-level comment.
-// On a false -> true transition, ResolvedRound is stamped from s.ReviewRound.
-// On a true -> false transition, ResolvedRound is cleared to 0.
 func (s *Session) ResolveReviewComment(id string, resolved bool) (Comment, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1578,8 +1324,6 @@ func (s *Session) ResolveReviewComment(id string, resolved bool) (Comment, bool)
 	return Comment{}, false
 }
 
-// FindReviewCommentByID looks up a review-level comment by ID. Unlike
-// GetReviewComments it does not filter by focus.
 func (s *Session) FindReviewCommentByID(id string) (Comment, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -1592,7 +1336,6 @@ func (s *Session) FindReviewCommentByID(id string) (Comment, bool) {
 	return Comment{}, false
 }
 
-// SetReviewCommentLive marks a review-level comment as live (sent to an agent).
 func (s *Session) SetReviewCommentLive(id string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1606,7 +1349,6 @@ func (s *Session) SetReviewCommentLive(id string) bool {
 	return false
 }
 
-// AddReviewCommentReply adds a reply to a review-level comment.
 func (s *Session) AddReviewCommentReply(commentID, body, author string) (Reply, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1632,7 +1374,6 @@ func (s *Session) AddReviewCommentReply(commentID, body, author string) (Reply, 
 	return Reply{}, false
 }
 
-// UpdateReviewCommentReply updates a reply's body on a review-level comment.
 func (s *Session) UpdateReviewCommentReply(commentID, replyID, body string) (Reply, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1653,8 +1394,6 @@ func (s *Session) UpdateReviewCommentReply(commentID, replyID, body string) (Rep
 	return Reply{}, false
 }
 
-// DeleteReviewCommentReply removes a reply from a review-level comment.
-// Review-level threads are local-only, so a straight removal is safe.
 func (s *Session) DeleteReviewCommentReply(commentID, replyID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1675,11 +1414,6 @@ func (s *Session) DeleteReviewCommentReply(commentID, replyID string) bool {
 	return false
 }
 
-// UpdateCommentWithAnchor updates a comment's body and optionally its DOMAnchor.
-// - body == "" leaves the body unchanged.
-// - newAnchor == nil leaves the existing anchor unchanged.
-// - newAnchor != nil requires the existing comment to be a live pin.
-// Returns (comment, true, "") on success.
 func (s *Session) UpdateCommentWithAnchor(filePath, id, body string, newAnchor *DOMAnchor) (Comment, bool, string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1718,8 +1452,6 @@ func (s *Session) UpdateCommentWithAnchor(filePath, id, body string, newAnchor *
 	return *c, true, ""
 }
 
-// SetPinStatus records the status the page found for a live pin on the
-// current round. It refuses comments that are not pins and unknown statuses.
 func (s *Session) SetPinStatus(filePath, id, status string) (Comment, bool) {
 	if status != PinCurrent && status != PinOutdated {
 		return Comment{}, false
@@ -1737,9 +1469,6 @@ func (s *Session) SetPinStatus(filePath, id, status string) (Comment, bool) {
 	return *c, true
 }
 
-// SetCommentResolved sets or clears the resolved flag on a comment.
-// On a false -> true transition, ResolvedRound is stamped from s.ReviewRound.
-// On a true -> false transition, ResolvedRound is cleared to 0.
 func (s *Session) SetCommentResolved(filePath, id string, resolved bool) (Comment, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1758,7 +1487,6 @@ func (s *Session) SetCommentResolved(filePath, id string, resolved bool) (Commen
 	return f.Comments[i], true
 }
 
-// SetCommentLabel sets a comment's label and blocking flag.
 func (s *Session) SetCommentLabel(filePath, id, label string, blocking bool) (Comment, bool) {
 	if !feedback.ValidLabel(label) {
 		return Comment{}, false
@@ -1776,7 +1504,6 @@ func (s *Session) SetCommentLabel(filePath, id, label string, blocking bool) (Co
 	return f.Comments[i], true
 }
 
-// SetCommentLive marks a comment as live (sent to an agent).
 func (s *Session) SetCommentLive(filePath, id string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1789,10 +1516,6 @@ func (s *Session) SetCommentLive(filePath, id string) bool {
 	return true
 }
 
-// DeleteComment deletes a comment from a specific file. The record is always
-// spliced out locally. Provider-owned comments are queued for remote deletion
-// on the next push. trackDeletedComment guards against a concurrent reload
-// from disk resurrecting the just-removed entry before the next save.
 func (s *Session) DeleteComment(filePath, id string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1811,8 +1534,7 @@ func (s *Session) DeleteComment(filePath, id string) bool {
 	return true
 }
 
-// appendPendingRemoteDelete queues a provider comment without duplicates and
-// returns what it queued, or a zero ref. Caller must hold s.mu.
+// Caller must hold s.mu.
 func (s *Session) appendPendingRemoteDelete(ref RemoteRef) RemoteRef {
 	if ref.CommentID == 0 || ref.Forge == "" || slices.Contains(s.pendingRemoteDeletes, ref) {
 		return RemoteRef{}
@@ -1821,8 +1543,7 @@ func (s *Session) appendPendingRemoteDelete(ref RemoteRef) RemoteRef {
 	return ref
 }
 
-// trackDeletedComment records a file comment ID as deleted so the merge logic
-// does not re-add it from disk. Caller must hold s.mu.
+// The merge logic must not re-add it from disk. Caller must hold s.mu.
 func (s *Session) trackDeletedComment(filePath, id string) {
 	if s.deletedCommentIDs == nil {
 		s.deletedCommentIDs = make(map[string]map[string]struct{})
@@ -1833,7 +1554,6 @@ func (s *Session) trackDeletedComment(filePath, id string) {
 	s.deletedCommentIDs[filePath][id] = struct{}{}
 }
 
-// RefreshFileContent re-reads all file content from disk.
 // No-op under FocusRange: content is pinned to the head SHA blob, not the working tree.
 func (s *Session) RefreshFileContent() {
 	s.mu.Lock()
@@ -1857,7 +1577,6 @@ func (s *Session) RefreshFileContent() {
 	}
 }
 
-// AddReply adds a reply to a specific comment on a file.
 func (s *Session) AddReply(filePath, commentID, body, author string) (Reply, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1896,7 +1615,6 @@ func (s *Session) appendReplyLocked(comment *Comment, body, author string) Reply
 	return reply
 }
 
-// UpdateReply updates a reply's body on a specific comment.
 func (s *Session) UpdateReply(filePath, commentID, replyID, body string) (Reply, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1916,8 +1634,6 @@ func (s *Session) UpdateReply(filePath, commentID, replyID, body string) (Reply,
 	return Reply{}, false
 }
 
-// DeleteReply removes a reply from a specific comment. Provider-owned replies
-// are queued for remote deletion on the next push.
 func (s *Session) DeleteReply(filePath, commentID, replyID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1940,8 +1656,6 @@ func (s *Session) DeleteReply(filePath, commentID, replyID string) bool {
 	return false
 }
 
-// GetComments returns comments for a specific file that are visible in the
-// current focus, with staleness annotated.
 func (s *Session) GetComments(filePath string) []Comment {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -1952,9 +1666,6 @@ func (s *Session) GetComments(filePath string) []Comment {
 	return visibleCommentsLocked(f.Comments, focusKeyFor(s.Focus), s.Focus)
 }
 
-// GetVisibleComments returns every file's comments that are visible in the
-// current focus, keyed by path. Files with no visible comments are left out.
-// The page uses it to show comments on files whose diffs have not loaded.
 func (s *Session) GetVisibleComments() map[string][]Comment {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -1968,8 +1679,6 @@ func (s *Session) GetVisibleComments() map[string][]Comment {
 	return result
 }
 
-// visibleCommentsLocked copies the comments visible under focusKey, with
-// their replies, so callers can read them after the lock is released.
 func visibleCommentsLocked(comments []Comment, focusKey string, focus Focus) []Comment {
 	result := make([]Comment, 0, len(comments))
 	for _, c := range comments {
@@ -1986,8 +1695,6 @@ func visibleCommentsLocked(comments []Comment, focusKey string, focus Focus) []C
 	return result
 }
 
-// FindCommentByID looks up a comment by ID, optionally scoped to a file path.
-// Returns the comment, the file path it belongs to, and whether it was found.
 func (s *Session) FindCommentByID(id string, filePath string) (Comment, string, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -2012,7 +1719,6 @@ func (s *Session) FindCommentByID(id string, filePath string) (Comment, string, 
 	return Comment{}, "", false
 }
 
-// TotalCommentCount returns the total number of comments across all files and review comments.
 func (s *Session) TotalCommentCount() int {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -2023,8 +1729,6 @@ func (s *Session) TotalCommentCount() int {
 	return total
 }
 
-// NewCommentCount returns the number of new (non-carried-forward) comments across all files.
-// Review comments are always counted as new (not carried forward).
 func (s *Session) NewCommentCount() int {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -2039,7 +1743,6 @@ func (s *Session) NewCommentCount() int {
 	return total
 }
 
-// UnresolvedCommentCount returns the number of unresolved comments across all files and review comments.
 func (s *Session) UnresolvedCommentCount() int {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -2059,9 +1762,6 @@ func (s *Session) UnresolvedCommentCount() int {
 	return total
 }
 
-// locateFileCommentLocked finds a file comment by ID. hintPath is the route
-// pathname the client sent (?path=); when it differs from the on-disk file
-// key, the global search still finds the comment.
 func (s *Session) locateFileCommentLocked(hintPath, id string) (*FileEntry, int) {
 	if hintPath != "" {
 		if f := s.fileByPathLocked(hintPath); f != nil {
@@ -2091,14 +1791,8 @@ func (s *Session) fileByPathLocked(path string) *FileEntry {
 	return nil
 }
 
-// EnsureFileEntry registers a file into the session if it doesn't already exist.
-// This handles files that appear after startup (e.g. created by the user while
-// reviewing). The file is read from disk and added with appropriate status and
-// diff hunks so that comments and diff rendering work correctly.
-// Returns true if the file was found (either already existed or was added).
-// resolveInRepo returns the on-disk path of a request's repo-relative path,
-// and false when it does not exist or leads outside repoRoot: "..", an
-// absolute path, or a symlink pointing out of the repository.
+// Returns false when the path leads outside repoRoot: "..", an absolute path,
+// or a symlink pointing out of the repository.
 func resolveInRepo(repoRoot, path string) (string, bool) {
 	if repoRoot == "" {
 		return "", false
@@ -2190,49 +1884,42 @@ func (s *Session) EnsureFileEntry(path string) bool {
 	return true
 }
 
-// GetReviewRound returns the current review round.
 func (s *Session) GetReviewRound() int {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.ReviewRound
 }
 
-// IncrementEdits increments the pending edit counter.
 func (s *Session) IncrementEdits() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pendingEdits++
 }
 
-// GetPendingEdits returns the pending edit count.
 func (s *Session) GetPendingEdits() int {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.pendingEdits
 }
 
-// IsAwaitingFirstReview returns true if no review cycle has completed yet.
 func (s *Session) IsAwaitingFirstReview() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.awaitingFirstReview
 }
 
-// SetAwaitingFirstReview sets the awaitingFirstReview flag.
 func (s *Session) SetAwaitingFirstReview(v bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.awaitingFirstReview = v
 }
 
-// SetPlanHook records the kind of plan hook waiting on the review ("" when none).
 func (s *Session) SetPlanHook(v string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.planHook = v
 }
 
-// PlanHook returns the kind of plan hook waiting on the review, or "".
 func (s *Session) PlanHook() string {
 	if s == nil {
 		return ""
@@ -2242,22 +1929,18 @@ func (s *Session) PlanHook() string {
 	return s.planHook
 }
 
-// setWaitingForAgent marks whether the session is in the "waiting for agent edits" phase.
 func (s *Session) setWaitingForAgent(v bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.waitingForAgent = v
 }
 
-// isWaitingForAgent returns true if the session is waiting for agent edits.
 func (s *Session) isWaitingForAgent() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.waitingForAgent
 }
 
-// pendingWriteState reports an unwritten change in memory, and whether
-// review.json is exactly as this daemon last read or wrote it.
 func (s *Session) pendingWriteState() (pending, fileUnchanged bool) {
 	s.mu.RLock()
 	pending, lastMtime := s.pendingWrite, s.lastHunkyardJSONMtime
@@ -2272,9 +1955,8 @@ func (s *Session) pendingWriteState() (pending, fileUnchanged bool) {
 	return true, info.ModTime().Equal(lastMtime)
 }
 
-// mergePendingIntoChangedFile saves changes still waiting for their debounced
-// write into a review.json another writer changed. It adds them to that file
-// instead of rewriting it from memory, which would drop the other edits.
+// It adds them to that file instead of rewriting it from memory, which would
+// drop the other edits.
 func (s *Session) mergePendingIntoChangedFile() error {
 	hunkyardPath := s.hunkyardJSONPath()
 	if hunkyardPath == "" {
@@ -2339,8 +2021,6 @@ func (s *Session) mergePendingIntoChangedFile() error {
 	})
 }
 
-// savePendingChanges writes changes still waiting for their debounced write,
-// or checks that the stored review is readable when there are none.
 func (s *Session) savePendingChanges() error {
 	pending, unchanged := s.pendingWriteState()
 	switch {
@@ -2359,15 +2039,11 @@ func (s *Session) savePendingChanges() error {
 	}
 }
 
-// SignalRoundComplete prepares the session for a new round by clearing current
-// comments and sending a signal to the watcher goroutine. The ReviewRound counter
-// is NOT incremented here — it is deferred to the watcher's handleRoundComplete*
-// handler, which increments it only after comments have been carried forward from
-// the review file. This prevents a TOCTOU race where GetSessionInfo could observe the
-// new round number before carry-forward is complete, returning empty comments.
-//
-// When the last change cannot be saved it returns the error and starts no
-// round: the comments stay in memory for another attempt.
+// The ReviewRound counter is NOT incremented here — the watcher's
+// handleRoundComplete* handler increments it only after comments have been
+// carried forward from the review file. This prevents a TOCTOU race where
+// GetSessionInfo could observe the new round number before carry-forward is
+// complete, returning empty comments.
 func (s *Session) SignalRoundComplete() error {
 	// The debounced write is cancelled and the comments cleared below, so save
 	// first, and again when the reviewer changed something meanwhile.
@@ -2391,8 +2067,6 @@ func (s *Session) SignalRoundComplete() error {
 	s.pendingWrite = false
 	s.pendingEdits = 0
 	s.waitingForAgent = false
-	// Clear comments on all files.
-	// ReviewRound is incremented later by the watcher after carry-forward.
 	for _, f := range s.Files {
 		f.Comments = []Comment{}
 	}
@@ -2405,10 +2079,6 @@ func (s *Session) SignalRoundComplete() error {
 	return nil
 }
 
-// ClearAllComments removes all comments from all files and resets comment IDs and review round.
-// Used by the E2E test cleanup endpoint to return the server to a clean initial state.
-// It also removes the review file entry from s.Files and deletes the review file from disk
-// (centralized storage under ~/.hunkyard/reviews/).
 func (s *Session) ClearAllComments() {
 	s.ForgetDeletedComments()
 	// Hold writeMu for the duration so any in-flight debounced write must
@@ -2418,13 +2088,11 @@ func (s *Session) ClearAllComments() {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	s.mu.Lock()
-	// Cancel any pending debounced write so it cannot recreate the review file after we delete it.
 	if s.writeTimer != nil {
 		s.writeTimer.Stop()
 	}
 	s.writeGen++
 	hadChecklist := len(s.reviewChecklist) > 0
-	// Reset all file state, drop the review file entry and orphaned phantom entries.
 	filtered := make([]*FileEntry, 0, len(s.Files))
 	for _, f := range s.Files {
 		// Drop the v4 review folder (`.hunkyard`) and the legacy v3 flat file
@@ -2445,7 +2113,7 @@ func (s *Session) ClearAllComments() {
 	if !hadChecklist {
 		s.ReviewRound = 1
 	}
-	s.RoundSnapshots = nil // v4 lock-discipline: reset in-lock alongside ReviewRound
+	s.RoundSnapshots = nil
 	s.lastHunkyardJSONMtime = time.Time{}
 	s.pendingWrite = false
 	s.waitingForAgent = false
@@ -2454,7 +2122,6 @@ func (s *Session) ClearAllComments() {
 	s.pendingEdits = 0
 	hunkyardPath := s.hunkyardJSONPath()
 	s.mu.Unlock()
-	// Full-folder cleanup; idempotent on missing folder.
 	if err := os.RemoveAll(hunkyardPath); err != nil && !os.IsNotExist(err) {
 		fmt.Fprintf(os.Stderr, "Warning: removing review folder: %v\n", err)
 	}
@@ -2469,9 +2136,6 @@ func (s *Session) ClearAllComments() {
 	}
 }
 
-// ChangeBaseBranch changes the diff base to the given branch, recomputes merge-base,
-// rebuilds the file list with new diffs, and notifies connected browsers via SSE.
-// Comments are preserved even when their files no longer appear in the new diff.
 func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // inherent complexity: rollback, recompute diffs, preserve comments
 	s.mu.RLock()
 	mode := s.Mode
@@ -2485,7 +2149,6 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 	}
 	loaded := s.beginTreeLoad(v)
 
-	// Compute merge-base with the new branch (try both local and remote ref)
 	mb, err := v.MergeBase(branch)
 	if err != nil {
 		mb, err = v.MergeBase("origin/" + branch)
@@ -2494,10 +2157,8 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 		}
 	}
 
-	// Save old state for rollback
 	oldOverride := v.GetDefaultBranchOverride()
 
-	// Update the override so ChangedFiles() uses the new base
 	v.SetDefaultBranchOverride(branch)
 
 	s.mu.Lock()
@@ -2511,7 +2172,6 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 
 	s.mu.Unlock()
 
-	// Re-detect changed files with new base
 	var changes []vcs.FileChange
 	if currentBranch != branch {
 		changes, err = v.ChangedFilesFromBaseInDir(mb, repoRoot)
@@ -2519,7 +2179,6 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 		changes, err = v.WorkingTreeChangesAgainstHEAD(repoRoot)
 	}
 	if err != nil {
-		// Rollback all state
 		v.SetDefaultBranchOverride(oldOverride)
 		s.mu.Lock()
 		s.BaseRef = oldBaseRef
@@ -2575,25 +2234,19 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 		s.writeMu.Unlock()
 	}
 
-	// Pick up comments that only exist on disk (for example, from a base change
-	// made before orphaned files were preserved). Existing paths are merged and
-	// missing paths become orphaned phantom entries.
 	s.restoreOrphanedComments()
 
 	s.notify(SSEEvent{Type: "base-changed"})
 	return nil
 }
 
-// treeReading identifies the state of the working tree at one moment.
 type treeReading struct {
 	fingerprint string
 	head        string
 }
 
-// beginTreeLoad has the cached changes read again and returns the state of the
-// tree, or nil outside git mode, where no watcher compares trees. Call it
-// before reading any file, so a change made during the load still differs from
-// the returned state.
+// Call it before reading any file, so a change made during the load still
+// differs from the returned state.
 func (s *Session) beginTreeLoad(vc vcs.VCS) *treeReading {
 	s.mu.RLock()
 	mode, root := s.Mode, s.RepoRoot
@@ -2605,8 +2258,6 @@ func (s *Session) beginTreeLoad(vc vcs.VCS) *treeReading {
 	return &treeReading{fingerprint: vc.WorkingTreeFingerprint(), head: snapshotKey(vc, root, "").head}
 }
 
-// beginFocusLoad is beginTreeLoad for a focus switch. A commit range does not
-// show the working tree, so it has no reading.
 func (s *Session) beginFocusLoad(f Focus, vc vcs.VCS) *treeReading {
 	if f.Kind != FocusWorkingTree {
 		return nil
@@ -2614,8 +2265,6 @@ func (s *Session) beginFocusLoad(f Focus, vc vcs.VCS) *treeReading {
 	return s.beginTreeLoad(vc)
 }
 
-// setLoadedTreeLocked records that the review now shows the tree as read. A
-// nil reading changes nothing.
 func (s *Session) setLoadedTreeLocked(loaded *treeReading) {
 	if loaded == nil {
 		return
@@ -2632,9 +2281,8 @@ func (s *Session) takeLoadedTree() *treeReading {
 	return loaded
 }
 
-// markStale records a working-tree change outside an agent round and tells
-// the page, which offers Refresh rather than redrawing. A load that finished
-// since the watcher last looked wins: the next tick compares against it.
+// A load that finished since the watcher last looked wins: the next tick
+// compares against it.
 func (s *Session) markStale() {
 	s.mu.Lock()
 	if s.loadedTree != nil {
@@ -2646,9 +2294,8 @@ func (s *Session) markStale() {
 	s.notify(SSEEvent{Type: "review-stale"})
 }
 
-// reportLoadHunkyardJSONLockViolation surfaces a post-SetSession loadHunkyardJSON
-// call. In production it logs to stderr and returns so the daemon stays up;
-// in dev/CI (HUNKYARD_DEBUG set) it panics so the regression fails loudly.
+// In production it logs to stderr and returns so the daemon stays up; in
+// dev/CI (HUNKYARD_DEBUG set) it panics so the regression fails loudly.
 func reportLoadHunkyardJSONLockViolation() {
 	const msg = "BUG: Session.loadHunkyardJSON called post-SetSession; ignoring (see plan v4 §Lock discipline)"
 	if os.Getenv("HUNKYARD_DEBUG") != "" {
@@ -2657,18 +2304,11 @@ func reportLoadHunkyardJSONLockViolation() {
 	fmt.Fprintln(os.Stderr, msg)
 }
 
-// loadHunkyardJSON loads comments and review state from an existing review file.
-//
-// Lock contract: PRE-SETSESSION ONLY. Safe to call only from the constructor
-// path (NewSessionFromFiles, ApplySessionOverrides, etc.) before any goroutine
-// reads s.RoundSnapshots / s.reviewComments / etc. Runtime callers that hold
-// s.mu.Lock() must use loadHunkyardJSONLocked instead.
-//
-// Acquires s.mu.Lock() defensively: even pre-SetSession, a prior mutation
-// (e.g. AddReviewComment in a test) may have armed scheduleWrite's debounced
-// AfterFunc, which reads s.lastHunkyardJSONMtime under RLock from a separate
-// goroutine. Stopping the timer first short-circuits the common case; the
-// lock covers the in-flight case.
+// Lock contract: PRE-SETSESSION ONLY. Runtime callers that hold s.mu.Lock()
+// must use loadHunkyardJSONLocked instead. Acquires s.mu.Lock() defensively:
+// even pre-SetSession, a prior mutation may have armed scheduleWrite's
+// debounced AfterFunc, which reads s.lastHunkyardJSONMtime under RLock from a
+// separate goroutine.
 func (s *Session) loadHunkyardJSON() {
 	if s.sessionStarted.Load() != 0 {
 		reportLoadHunkyardJSONLockViolation()
@@ -2682,9 +2322,6 @@ func (s *Session) loadHunkyardJSON() {
 	s.loadHunkyardJSONLocked()
 }
 
-// restoreFileCommentsLocked copies per-file comments from cj into matching
-// FileEntry slots, defaulting empty Scope to "line" for legacy comments.
-// Caller must hold s.mu.Lock() (or be the constructor pre-SetSession).
 func (s *Session) restoreFileCommentsLocked(cj *HunkyardJSON) {
 	for _, f := range s.Files {
 		cf, ok := cj.Files[f.Path]
@@ -2699,28 +2336,17 @@ func (s *Session) restoreFileCommentsLocked(cj *HunkyardJSON) {
 	}
 }
 
-// loadHunkyardJSONLocked is the runtime variant of loadHunkyardJSON. It performs the
-// same disk read + in-memory restore but skips the pre-SetSession guard so
-// runtime code paths can reload comments after a state change (e.g. SetFocus
-// rebuilds s.Files and needs to repopulate per-file Comments from disk).
-//
-// Lock contract: caller MUST hold s.mu.Lock() (writer lock). The function
-// mutates s.Files[*].Comments, s.reviewComments, s.ReviewRound,
-// and s.lastHunkyardJSONMtime, all of which
-// race with concurrent readers under s.mu.RLock(). The pre-SetSession path
-// (loadHunkyardJSON) gets away without the lock because no other goroutine has
-// observed the session yet.
+// Skips the pre-SetSession guard so runtime code paths can reload comments
+// after a state change (e.g. SetFocus rebuilds s.Files and needs to
+// repopulate per-file Comments from disk).
 func (s *Session) loadHunkyardJSONLocked() {
 	identity := s.hunkyardJSONPath()
 
-	// Capture identity-on-entry. If ReviewDir / OutputDir were set
-	// BEFORE this call (the canonical resumed-session path in cli_serve),
-	// the on-disk sidecar is already authoritative and we don't need to
-	// rewrite it from in-memory state. Used downstream to skip a
-	// redundant O(N*M) clone+marshal+rename on every cold boot.
+	// If ReviewDir / OutputDir were set BEFORE this call, the on-disk sidecar
+	// is already authoritative. Used downstream to skip a redundant O(N*M)
+	// clone+marshal+rename on every cold boot.
 	identityOnEntry := s.ReviewDir != "" || s.OutputDir != ""
 
-	// MIGRATION-REMOVAL: trigger v3->v4 folder migration on read.
 	if err := openReviewFolder(identity); err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: review folder migration: %v\n", err)
 	}
@@ -2733,10 +2359,6 @@ func (s *Session) loadHunkyardJSONLocked() {
 		// Persist the in-memory R1 baseline that NewSessionFromFiles captured
 		// in case ReviewDir / OutputDir was assigned just before this
 		// call (the canonical constructor-time path).
-		//
-		// Resumed-session optimization (review W5): when the sidecar already
-		// carried snapshots and identity was set on entry, the on-disk data
-		// is authoritative — skip the redundant rewrite.
 		if identityOnEntry && sidecarHadData {
 			s.captureRoundSnapshot(s.ReviewRound)
 			return
@@ -2749,24 +2371,20 @@ func (s *Session) loadHunkyardJSONLocked() {
 		return
 	}
 
-	// Restore review round so the session continues from where it left off.
 	if cj.ReviewRound > s.ReviewRound {
 		s.ReviewRound = cj.ReviewRound
 	}
 
 	s.restoreFileCommentsLocked(&cj)
 
-	// Detect orphaned paths: files in the review file with comments but not in the session.
 	s.appendOrphanedFiles(cj.Files)
 
-	// Restore review-level comments.
 	s.reviewComments = cj.ReviewComments
 	s.reviewChecklist = slices.Clone(cj.ReviewChecklist)
 
 	s.toolMarks = cloneToolMarks(cj.ToolMarks)
 	s.decisions = cloneDecisions(cj.Decisions)
 
-	// Restore pending DELETE intents so they survive across daemon restarts.
 	s.pendingRemoteDeletes = append([]RemoteRef(nil), cj.PendingRemoteDeletes...)
 	s.lastLoadedPendingDeletes = make(map[RemoteRef]struct{}, len(cj.PendingRemoteDeletes))
 	for _, ref := range cj.PendingRemoteDeletes {
@@ -2779,20 +2397,12 @@ func (s *Session) loadHunkyardJSONLocked() {
 	}
 	s.lastWritten = newWrittenState(cj)
 
-	// Restore round snapshots from the folder sidecar.
 	sidecarHadData := s.loadSnapshotsFromSidecar(s.hunkyardJSONPath())
 
 	// If ReviewDir / OutputDir was assigned just before this call (the
 	// canonical constructor-time path in cli_serve), the in-memory R1 baseline
 	// captured by NewSessionFromFiles hasn't been persisted yet. Re-run the
 	// best-effort persist now that the identity is known.
-	//
-	// Optimization (review W5): for a resumed session — identity already
-	// known on entry AND the sidecar carried a non-empty snapshot map — the
-	// on-disk sidecar is authoritative and rewriting it is redundant
-	// (O(N*M) clone+marshal+rename on every cold boot). The capture itself
-	// remains idempotent so we still call captureRoundSnapshot to keep R1
-	// well-defined in memory; we just skip the disk write.
 	if identityOnEntry && sidecarHadData {
 		s.captureRoundSnapshot(s.ReviewRound)
 		return
@@ -2800,12 +2410,7 @@ func (s *Session) loadHunkyardJSONLocked() {
 	s.captureBaselineAndPersist()
 }
 
-// loadSnapshotsFromSidecar restores Session.RoundSnapshots from
-// <identity>/snapshots.json. Missing file = silent empty map. Malformed = log
-// + fall through (next round-complete rewrites it). Returns true when the
-// sidecar carried at least one snapshot (i.e. this is a resumed session).
-//
-// Lock contract: pre-SetSession or under s.mu.Lock(). Mutates s.RoundSnapshots.
+// Lock contract: pre-SetSession or under s.mu.Lock().
 func (s *Session) loadSnapshotsFromSidecar(identity string) bool {
 	sidecarPath := ReviewPathsFor(identity).Snapshots
 	sf, err := loadSnapshotsFromDisk(sidecarPath)
@@ -2820,9 +2425,6 @@ func (s *Session) loadSnapshotsFromSidecar(identity string) bool {
 	return true
 }
 
-// restoreOrphanedComments reads the review file, merges comments onto matching
-// FileEntry objects, and creates phantoms for commented paths absent from s.Files.
-// Safe to call multiple times — comments are merged by ID and phantoms are not duplicated.
 // Must be called with s.mu NOT held (acquires the lock internally).
 func (s *Session) restoreOrphanedComments() {
 	// Serialize the disk read and in-memory merge with review-file writes. If a
@@ -2860,8 +2462,6 @@ func (s *Session) restoreOrphanedComments() {
 	s.lastWritten = s.lastWritten.withLoaded(restored)
 }
 
-// appendOrphanedFiles merges comments onto matching FileEntry objects and creates
-// phantom entries for paths in hunkyardFiles that have comments but no match in s.Files.
 // Must be called with s.mu held or during init (before concurrent access).
 func (s *Session) appendOrphanedFiles(hunkyardFiles map[string]HunkyardJSONFile) {
 	byPath := make(map[string]*FileEntry, len(s.Files))
@@ -2877,8 +2477,6 @@ func (s *Session) appendOrphanedFiles(hunkyardFiles map[string]HunkyardJSONFile)
 	}
 }
 
-// applyOrphanedHunkyardFile merges one review-JSON file's comments onto a live or
-// renamed FileEntry, or appends an orphaned phantom when no match exists.
 func (s *Session) applyOrphanedHunkyardFile(path string, cf HunkyardJSONFile, byPath, byOldPath map[string]*FileEntry) {
 	f := byPath[path]
 	if f == nil {
@@ -2921,9 +2519,6 @@ func omitTombstonedComments(comments []Comment, deleted map[string]struct{}) []C
 	return out
 }
 
-// normalizeLoadedComments brings comments read from a review file up to the
-// current shape: legacy line comments get scope "line", and a live pin's
-// legacy drift flag becomes its pin status. Pins have no scope.
 func normalizeLoadedComments(comments []Comment) {
 	for i := range comments {
 		c := &comments[i]
@@ -2943,9 +2538,6 @@ func normalizeLoadedComments(comments []Comment) {
 	}
 }
 
-// SSE subscriber management
-
-// Subscribe registers a new SSE subscriber.
 func (s *Session) Subscribe() chan SSEEvent {
 	ch := make(chan SSEEvent, 16)
 	s.subMu.Lock()
@@ -2954,7 +2546,6 @@ func (s *Session) Subscribe() chan SSEEvent {
 	return ch
 }
 
-// Unsubscribe removes an SSE subscriber.
 func (s *Session) Unsubscribe(ch chan SSEEvent) {
 	s.subMu.Lock()
 	delete(s.subscribers, ch)
@@ -2983,29 +2574,24 @@ func (s *Session) notify(event SSEEvent) {
 	}
 }
 
-// BrowserConnect increments the browser client count.
 func (s *Session) BrowserConnect() {
 	atomic.AddInt32(&s.browserClients, 1)
 }
 
-// BrowserDisconnect decrements the browser client count, clamping at zero.
 func (s *Session) BrowserDisconnect() {
 	if atomic.AddInt32(&s.browserClients, -1) < 0 {
 		atomic.StoreInt32(&s.browserClients, 0)
 	}
 }
 
-// HasBrowserClients returns true if any browser SSE clients are connected.
 func (s *Session) HasBrowserClients() bool {
 	return atomic.LoadInt32(&s.browserClients) > 0
 }
 
-// Shutdown sends a server-shutdown event to all SSE subscribers.
 func (s *Session) Shutdown() {
 	s.notify(SSEEvent{Type: "server-shutdown"})
 }
 
-// GetFileSnapshot returns a JSON-ready map for the /api/file endpoint.
 func (s *Session) GetFileSnapshot(path string) (map[string]any, bool) {
 	s.mu.RLock()
 	f := s.fileByPathLocked(path)
@@ -3015,7 +2601,6 @@ func (s *Session) GetFileSnapshot(path string) (map[string]any, bool) {
 	}
 	s.mu.RUnlock()
 
-	// Load content on demand for lazy files (SHA-aware in range/--pr focus).
 	if err := s.ensureFileLoaded(f); err != nil {
 		return nil, false
 	}
@@ -3036,9 +2621,6 @@ func (s *Session) GetFileSnapshot(path string) (map[string]any, bool) {
 	}, true
 }
 
-// GetFileSnapshotFromDisk reads a file directly from the repo root.
-// Used as a fallback when a scoped view references a file not in the session's file list
-// (e.g. a file changed after hunkyard started).
 func (s *Session) GetFileSnapshotFromDisk(path string) (map[string]any, bool) {
 	s.mu.RLock()
 	repoRoot := s.RepoRoot
@@ -3067,13 +2649,6 @@ func (s *Session) GetFileSnapshotFromDisk(path string) (map[string]any, bool) {
 	}, true
 }
 
-// whitespaceIgnoredHunks recomputes a fresh whitespace-ignored diff for a
-// normal modified file when ignoreWhitespace is requested. For added/untracked/
-// deleted files (where whitespace-ignore changes nothing) and the markdown
-// branch, it returns the cached hunks unchanged. On any recompute error it logs
-// a warning and falls back to the cached hunks — the request never fails.
-// In range focus (--pr / --range) the recompute runs between the focus SHAs;
-// otherwise it diffs the working tree against baseRef.
 func whitespaceIgnoredHunks(cached []vcs.DiffHunk, status, oldPath string, ignoreWhitespace bool, path, baseRef, repoRoot string, vc vcs.VCS, focus Focus) []vcs.DiffHunk {
 	if !ignoreWhitespace {
 		return cached
@@ -3105,10 +2680,6 @@ func whitespaceIgnoredHunks(cached []vcs.DiffHunk, status, oldPath string, ignor
 	return hunks
 }
 
-// gitBaseContentForMarkdown returns the base-side content for a markdown file
-// in git mode so the frontend can render a Previous-vs-Current split with the
-// same renderers as files-mode round diffs. Returns "" when there is no base
-// side (added/untracked) or when the base read fails (best-effort).
 func gitBaseContentForMarkdown(s *Session, focus Focus, path, oldPath, status, baseRef, repoRoot string, vc vcs.VCS) string {
 	if status == "added" || status == "untracked" {
 		return ""
@@ -3138,7 +2709,6 @@ func gitBaseContentForMarkdown(s *Session, focus Focus, path, oldPath, status, b
 	return content
 }
 
-// GetFileDiffSnapshot returns diff data for the /api/file/diff endpoint.
 func (s *Session) GetFileDiffSnapshot(path string, ignoreWhitespace bool) (map[string]any, bool) {
 	s.mu.RLock()
 	f := s.fileByPathLocked(path)
@@ -3151,7 +2721,6 @@ func (s *Session) GetFileDiffSnapshot(path string, ignoreWhitespace bool) (map[s
 	vc := s.VCS
 	s.mu.RUnlock()
 
-	// Load content + diffs on demand for lazy files (SHA-aware in range/--pr focus).
 	if err := s.ensureFileLoaded(f); err != nil {
 		return nil, false
 	}
@@ -3161,10 +2730,6 @@ func (s *Session) GetFileDiffSnapshot(path string, ignoreWhitespace bool) (map[s
 		s.mu.RUnlock()
 		return map[string]any{"hunks": []vcs.DiffHunk{}}, true
 	}
-	// Code files, and markdown in git mode, use the VCS hunks. Markdown in
-	// git mode also returns the base content so the frontend can render a
-	// Previous-vs-Current split (same renderers as files-mode round diffs).
-	// I/O happens outside the lock.
 	if f.FileType == "code" || s.Mode == "git" {
 		hunks := f.DiffHunks
 		status := f.Status
@@ -3183,7 +2748,6 @@ func (s *Session) GetFileDiffSnapshot(path string, ignoreWhitespace bool) (map[s
 		return map[string]any{"hunks": hunks, "previous_content": prev}, true
 	}
 
-	// Markdown in files mode: snapshot content, then compute LCS diff outside the lock
 	prevContent := f.PreviousContent
 	currContent := f.Content
 	s.mu.RUnlock()
@@ -3199,15 +2763,14 @@ func (s *Session) GetFileDiffSnapshot(path string, ignoreWhitespace bool) (map[s
 	return map[string]any{"hunks": hunks, "previous_content": prevContent}, true
 }
 
-// SessionInfo returns metadata about the session for the API.
 type SessionInfo struct {
-	Mode                    string                `json:"mode"` // "files" or "git"
+	Mode                    string                `json:"mode"`
 	VCSName                 string                `json:"vcs_name,omitempty"`
 	Branch                  string                `json:"branch"`
 	BaseRef                 string                `json:"base_ref"`
 	BaseBranchName          string                `json:"base_branch_name,omitempty"`
 	ReviewRound             int                   `json:"review_round"`
-	Stale                   bool                  `json:"stale,omitempty"` // files changed outside a round; the page offers Refresh
+	Stale                   bool                  `json:"stale,omitempty"`
 	AvailableScopes         []string              `json:"available_scopes"`
 	Files                   []SessionFileInfo     `json:"files"`
 	ReviewComments          []Comment             `json:"review_comments"`
@@ -3220,7 +2783,6 @@ type SessionInfo struct {
 	ReviewChecklistRevision string                `json:"review_checklist_revision,omitempty"`
 }
 
-// SessionFileInfo is a summary of a file for the session API response.
 type SessionFileInfo struct {
 	Path         string `json:"path"`
 	OldPath      string `json:"old_path,omitempty"`
@@ -3234,7 +2796,6 @@ type SessionFileInfo struct {
 	Generated    bool   `json:"generated,omitempty"`
 }
 
-// GetSessionInfo returns a snapshot of session metadata.
 func (s *Session) GetSessionInfo() SessionInfo {
 	// Read the scopes before taking the lock for the rest: the working-tree
 	// reading can take seconds, and a held RLock would queue every writer
@@ -3284,11 +2845,10 @@ func (s *Session) GetSessionInfo() SessionInfo {
 
 	for _, f := range s.Files {
 		visibleCount := countVisibleComments(f.Comments, s.Focus)
-		// Orphaned files are surfaced solely to preserve user comments
-		// across focus changes. When *no* comment on the orphan is
-		// visible in the current focus, the entry is just noise — drop
-		// it so navigating between layers/scopes doesn't litter the
-		// file list with phantom rows from unrelated focuses.
+		// Orphaned files are surfaced solely to preserve user comments across
+		// focus changes. When *no* comment on the orphan is visible in the
+		// current focus, drop it so navigating between layers/scopes doesn't
+		// litter the file list with phantom rows from unrelated focuses.
 		if f.Orphaned && visibleCount == 0 {
 			continue
 		}
@@ -3303,11 +2863,9 @@ func (s *Session) GetSessionInfo() SessionInfo {
 			Generated:    vcs.IsGenerated(f.Path, s.generatedRules),
 		}
 		if f.Lazy {
-			// Use pre-computed stats from git diff --numstat
 			fi.Additions = f.LazyAdditions
 			fi.Deletions = f.LazyDeletions
 		} else {
-			// Count additions/deletions from diff hunks
 			for _, h := range f.DiffHunks {
 				for _, l := range h.Lines {
 					switch l.Type {

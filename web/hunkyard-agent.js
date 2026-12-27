@@ -1,6 +1,3 @@
-// hunkyard-agent.js — runs inside the proxied (user app) origin. Communicates
-// with the chrome (live page) via window.parent.postMessage. Origin and
-// source are validated on every inbound message.
 'use strict';
 (function () {
   if (window.__hunkyardAgentBooted) return;
@@ -8,8 +5,6 @@
 
   var protocol = window.hunkyard && window.hunkyard.agentProtocol;
   if (!protocol) {
-    // Protocol script failed to load; tell the chrome so it can surface the
-    // connection-unavailable state, then bail to avoid breaking the user app.
     try { window.parent.postMessage({ type: 'agent-error', kind: 'protocol-missing', message: 'Hunkyard agent protocol failed to load' }, '*'); } catch (_) {}
     return;
   }
@@ -24,9 +19,8 @@
   var resolutionAPI = window.hunkyard && window.hunkyard.agent && window.hunkyard.agent.resolution;
   var ReanchorStateCtor = window.hunkyard && window.hunkyard.agent && window.hunkyard.agent.reanchorState && window.hunkyard.agent.reanchorState.ReanchorState;
 
-  var _flashTimer = null; // Track flash-marker timeout to prevent stacking
+  var _flashTimer = null;
 
-  // Derive the API origin (where the chrome lives) from the agent <script> tag URL.
   // This is the only origin we accept inbound messages from and post to.
   function guessApiOriginFromAgentTag() {
     var scripts = document.querySelectorAll('script[src*="/hunkyard-agent.js"]');
@@ -48,11 +42,10 @@
     pendingSelection: null,
     pendingAncestor: null,
     expectedApiOrigin: expectedApiOrigin,
-    // Phase D
-    overlay: null,            // { root, markersById }
-    pins: [],                 // last set-pins payload (current pathname only)
-    batcher: null,            // MutationBatcher instance
-    observer: null,           // MutationObserver
+    overlay: null,
+    pins: [],
+    batcher: null,
+    observer: null,
     reanchor: ReanchorStateCtor ? new ReanchorStateCtor() : null,
     routePathname: '',
     routeVariant: '',
@@ -116,8 +109,6 @@
     return { kind: 'form control' };
   }
 
-  // Captures the page as it was when the element was picked; the review page
-  // matches the result to its composer by selection_id.
   function capturePinScreenshot(selectionId, target, area, viewport) {
     var capture = window.hunkyard && window.hunkyard.agent && window.hunkyard.agent.capture;
     var marker = window.hunkyard && window.hunkyard.agent && window.hunkyard.agent.pinMarker;
@@ -161,8 +152,7 @@
     capturePinScreenshot(selectionId, null, bounds, viewport);
   }
 
-  // Interaction inside the app keeps the review from pausing. The parent
-  // throttles its reports too; this only keeps the message rate low.
+  // The parent throttles its reports too; this only keeps the message rate low.
   (function forwardActivity() {
     var last = -Infinity;
     function onActivity() {
@@ -176,7 +166,6 @@
     });
   })();
 
-  // ---------- Phase D: marker overlay + MutationObserver ----------
   function installMarkerOverlay() {
     function loadMarkerCss(url) {
       return fetch(url, { credentials: 'omit' })
@@ -222,8 +211,6 @@
     markersAPI.applyRects(markers, window, state.overlay, canCluster);
   }
 
-  // Pins not found yet, typically on a page that renders its content after
-  // load; a DOM change may have brought their elements.
   function hasUnfoundPins() {
     var unfound = false;
     if (state.overlay) {
@@ -250,9 +237,9 @@
     repositionResolvedPins();
   }
 
-  // Markers sit in page coordinates. Scrolling a panel inside the page or
-  // resizing moves elements without changing the DOM, so re-measure then too,
-  // once per frame. Capture catches scrolls of inner panels, which do not bubble.
+  // Scrolling a panel inside the page or resizing moves elements without changing
+  // the DOM, so re-measure then too. Capture catches scrolls of inner panels,
+  // which do not bubble.
   var repositionQueued = false;
   function queueReposition() {
     if (repositionQueued) return;
@@ -283,7 +270,7 @@
     state.batcher = batcher;
     if (typeof MutationObserver !== 'undefined' && document.body) {
       state.observer = new MutationObserver(function (records) { batcher.enqueue(records); });
-      // Spec §Marker rendering: childList + subtree only. NO attribute observation.
+      // childList + subtree only. NO attribute observation.
       state.observer.observe(document.body, {
         childList: true,
         subtree: true,
@@ -295,7 +282,6 @@
   function onSetPins(pins, markersHidden) {
     if (!state.overlay || !markersAPI) return;
     state.overlay.root.style.display = markersHidden ? 'none' : '';
-    // Full rebuild semantics for v1.
     state.overlay.markersById.forEach(function (m) {
       if (m.el && m.el.parentElement) m.el.parentElement.removeChild(m.el);
     });
@@ -343,8 +329,6 @@
     state.pendingSelection = null;
     state.pendingAncestor = null;
     clearMarkersOnRouteChange();
-    // Element from prior route is gone; drop the sustained highlight so we
-    // don't leak class state between SPA navigations.
     try { onClearHighlight(); } catch (_) {}
     postToParent({ type: A2C.ROUTE_CHANGE, pathname: pathname, search: search, hash: hash });
     if (state.batcher) {
@@ -353,7 +337,6 @@
     }
   }
 
-  // Hook history events for SPA route detection.
   (function hookHistory() {
     try {
       var origPush = history.pushState;
@@ -373,7 +356,6 @@
     } catch (_) { /* ignore */ }
   })();
 
-  // Boot Phase D pieces, then signal ready.
   if (document.body) {
     installMarkerOverlay();
     startMutationLoop();
@@ -384,11 +366,9 @@
     });
   }
 
-  // Boot signal
   notifyRouteChange();
   postToParent({ type: A2C.AGENT_READY });
 
-  // Inbound listener — strict origin + source guard.
   window.addEventListener('message', function (ev) {
     if (ev.source !== window.parent) return;
     if (ev.origin !== expectedApiOrigin) return;
@@ -440,12 +420,8 @@
     capturePinScreenshot(msg.selection_id, target);
   }
 
-  // M11: keep an outline on the clicked element while the chrome's composer
-  // is open so the user can see what they're commenting on. Auto-clears on
-  // route change (the element is gone) and on explicit CLEAR_HIGHLIGHT
-  // (Save/Cancel/Esc/dismiss).
   function onKeepHighlight(msg) {
-    onClearHighlight(); // ensure only one element highlighted at a time
+    onClearHighlight();
     var anchor = msg.dom_anchor;
     if (anchor && anchor.pathname !== window.location.pathname) return;
     if (anchor && anchor.route_variant && anchor.route_variant !== state.routeVariant) return;
@@ -454,12 +430,8 @@
       if (!el) return;
       el.classList.add('hunkyard-live-pending-highlight');
       state._pendingHighlightEl = el;
-      // When chrome navigates to a comment (clicking its card / a deep-link)
-      // it asks us to scroll the anchored element into view. The compose
-      // path leaves scroll falsy — that element was just clicked and is
+      // The compose path leaves scroll falsy — that element was just clicked and is
       // already on screen, so re-centring it would be jarring.
-      // Navigation scroll uses container-aware scrolling + a visibility gate
-      // so we don't disturb scroll-hijacking pages.
       if (msg.scroll && scrollUtils) {
         try {
           scrollUtils.scrollIntoNearestContainer(el, {
@@ -469,9 +441,6 @@
           });
         } catch (_) { /* noop */ }
       }
-      // Suppress the dashed hover overlay while the user is composing —
-      // chasing the cursor at this point is just visual noise. Overlay
-      // resumes on CLEAR_HIGHLIGHT (Save / Cancel / Esc / dismiss).
       state.suppressHover = true;
       hideOverlay();
     } catch (_) { /* invalid selector */ }
@@ -506,7 +475,6 @@
     state._pendingHighlightEl = null;
   }
 
-  // Phase E: flash a marker for 1500ms when chrome activates a deep-link.
   function onFlashMarker(pinId) {
     var overlay = state.overlay;
     var byId = overlay && overlay.markersById;
@@ -523,7 +491,6 @@
     } catch (_) { /* noop */ }
   }
 
-  // Phase E: chrome cancels an armed re-anchor (Esc).
   function onCancelReanchor() {
     if (!state.reanchor || !state.reanchor.armed) return;
     state.reanchor.disarm();
@@ -536,8 +503,6 @@
     repositionResolvedPins();
   }
 
-  // Phase E: chrome flips marker tabindex when entering/leaving Pin mode so
-  // Tab order follows the user's intent instead of trapping in the iframe.
   function onSetMarkerTabindex(value) {
     if (state.overlay && markersAPI && markersAPI.setMarkersTabindex) {
       markersAPI.setMarkersTabindex(state.overlay.markersById, String(value));
@@ -555,16 +520,14 @@
     onClearHighlight();
     try { document.documentElement.classList.add('hunkyard-live-reanchor-active'); } catch (_) {}
     repositionResolvedPins();
-    // Ensure click capture is active so the next click is consumed regardless
-    // of current mode. We don't flip state.mode — the chrome's mode toggle is
-    // independent of re-anchor capture (one-shot).
+    // We don't flip state.mode — the chrome's mode toggle is independent of
+    // re-anchor capture (one-shot).
     if (state.mode !== 'pin') {
       attachHoverListeners();
       attachClickCapture();
     }
   }
 
-  // ---------- Mode state ----------
   var stopAreaPicker = null;
   function setMode(value) {
     if (value !== 'navigate' && value !== 'pin' && value !== 'area') return;
@@ -580,14 +543,10 @@
     }
     updateCursor();
     if (value === 'area') stopAreaPicker = window.hunkyard.agent.area.start(window, captureArea);
-    // Phase D: in Pin mode, suspend marker tabindex so Tab walks the app's focus order.
+    // Suspend marker tabindex so Tab walks the app's focus order.
     if (state.overlay && markersAPI && markersAPI.setMarkersTabindex) {
       markersAPI.setMarkersTabindex(state.overlay.markersById, value === 'pin' ? '-1' : '0');
     }
-    // Pin-mode: make markers pointer-events:none via a class on the overlay
-    // root, so the hover overlay reads through to the element underneath the
-    // numbered circle. Navigate mode keeps the markers clickable (deep-link).
-    // CSS rule lives in agent-marker.css under .hunkyard-marker-root--pin-mode.
     if (state.overlay && state.overlay.root && state.overlay.root.classList) {
       state.overlay.root.classList.toggle('hunkyard-marker-root--pin-mode', value === 'pin');
       state.overlay.root.setAttribute('aria-hidden', String(value === 'pin'));
@@ -602,7 +561,6 @@
     document.documentElement.style.cursor = state.mode === 'pin' ? 'crosshair' : '';
   }
 
-  // ---------- Hover overlay ----------
   function ensureOverlay() {
     if (state.overlayEl) return state.overlayEl;
     var el = document.createElement('div');
@@ -670,13 +628,11 @@
     hideOverlay();
   }
 
-  // ---------- Shadow DOM detection ----------
   function isInShadowDOM(el) {
     var root = el && el.getRootNode && el.getRootNode();
     return !!(root && root !== document && root.nodeType === 11);
   }
 
-  // ---------- DOMAnchor build + click capture ----------
   function buildDOMAnchorFor(el) {
     var root = utils.findAnchorRoot(el);
     return {
@@ -695,9 +651,8 @@
     };
   }
 
-  // Walk an event's composedPath() to find the deepest Element. Browsers
-  // retarget elementFromPoint() to the shadow host, so composedPath() is the
-  // only way to detect that a real click landed inside a shadow tree.
+  // Browsers retarget elementFromPoint() to the shadow host, so composedPath() is
+  // the only way to detect that a real click landed inside a shadow tree.
   function deepestElementFromEvent(ev) {
     if (typeof ev.composedPath !== 'function') return null;
     var path = ev.composedPath();
@@ -709,10 +664,8 @@
   }
 
   function onClickCapture(ev) {
-    // Re-anchor capture is one-shot and mode-independent: when the chrome has
-    // armed re-anchor, the next click must be consumed regardless of whether
-    // the user is in Pin or Navigate mode. (onEnterReanchor attaches the
-    // capture transiently when mode === 'navigate'.)
+    // When the chrome has armed re-anchor, the next click must be consumed
+    // regardless of whether the user is in Pin or Navigate mode.
     if (!canPickElement()) return;
     if (ev.button !== 0) return;
     var target = topElementAt(ev.clientX, ev.clientY);
@@ -801,7 +754,6 @@
     document.removeEventListener('keydown', onSelectFocusedElement, true);
   }
 
-  // ---------- Selection emit ----------
   function emitSelection(parentOf) {
     if (!state.pendingSelection) return;
     var sel = state.pendingSelection;
@@ -815,13 +767,10 @@
       can_select_parent: !!selectableParent(sel.target),
     };
     if (parentOf) msg.parent_of = parentOf;
-    // Phase D: if in re-anchor mode, attach reanchor_for and exit one-shot capture.
     if (state.reanchor && state.reanchor.armed) {
       var pinId = state.reanchor.consume();
       if (pinId) msg.reanchor_for = pinId;
       try { document.documentElement.classList.remove('hunkyard-live-reanchor-active'); } catch (_) {}
-      // If we attached capture transiently for re-anchor (mode is navigate),
-      // detach again so clicks resume normal app behavior.
       if (state.mode !== 'pin') {
         detachHoverListeners();
         detachClickCapture();
@@ -832,7 +781,6 @@
     capturePinScreenshot(selectionId, sel.target);
   }
 
-  // ---------- Right-click ancestor menu ----------
   function labelFor(el) {
     var tag = (el.tagName || '').toLowerCase();
     if (el.id) return tag + '#' + el.id;
@@ -858,9 +806,6 @@
     });
   }
 
-  // Phase E: while an ancestor menu request is in flight, broadcast the
-  // chain-level the user is currently hovering in the iframe so the chrome's
-  // menu can preview-highlight the matching row.
   document.addEventListener('mousemove', function (ev) {
     if (!state.pendingAncestor) return;
     var t = topElementAt(ev.clientX, ev.clientY);
@@ -889,7 +834,6 @@
     hideOverlay();
   }
 
-  // ---------- Focus state reporting ----------
   function isInputLike(el) {
     if (!el || !el.tagName) return false;
     var t = el.tagName.toUpperCase();
@@ -906,10 +850,8 @@
   }, true);
 
   // The live target owns focus once a reviewer clicks into it, so shortcuts
-  // registered by the review chrome cannot see these events. Relay safe key
-  // details to the trusted parent, which resolves them against the reviewer's
-  // configurable shortcut map. Do not steal typing or native interactive keys
-  // from the page being reviewed.
+  // registered by the review chrome cannot see these events. Do not steal typing
+  // or native interactive keys from the page being reviewed.
   document.addEventListener('keydown', function (ev) {
     var cancelReanchor = ev.key === 'Escape' && state.reanchor && state.reanchor.armed;
     var cancelDraftTarget = ev.key === 'Escape' && state.pickingDraftTarget;

@@ -11,8 +11,6 @@ import (
 	"testing"
 )
 
-// countGit puts a counting git wrapper first on PATH; the returned func
-// reports and resets the number of invocations.
 func countGit(t *testing.T) func() int {
 	t.Helper()
 	if runtime.GOOS == "windows" {

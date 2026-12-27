@@ -62,7 +62,6 @@ test('changes made after publishing relabel the button until they are sent', asy
   await page.locator('#backToEditing').click();
   await expect(page.locator('#finishBtn')).toHaveText('Review changes');
 
-  // A comment added after publishing has not reached the agent yet.
   const form = await openLineComment(page, await goSection(page), 5);
   await form.locator('textarea').fill('One more thing.');
   await form.locator('.btn-primary').click();

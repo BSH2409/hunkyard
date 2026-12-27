@@ -2,17 +2,12 @@ import type { ClientKeyEvent, ClientPointerEvent, ClientSurface } from 'claude-c
 
 import type { ClientRow, ClientThread, ReviewProps } from '../types'
 
-// The review pane's interactive region. It owns the cursor, the selection,
-// scrolling and the comment box, and posts every change to the review to
-// the hooks module, which owns the data.
-
 type Mode = 'browse' | 'comment' | 'reply'
 
 type State = {
   docKey: string
   cursor: number
   mark: number | null
-  /** Columns of a mouse selection, in the mark row and the cursor row; null selects whole rows. */
   markCol: number | null
   cursorCol: number | null
   isMarking: boolean
@@ -55,9 +50,8 @@ const HELP = [
 
 const TONE: Record<string, string> = { you: 'cyan', claude: 'magenta', draft: 'yellow', meta: 'gray' }
 
-// One review pane, one instance: its state lives here. The engine ignores a
-// setState made while drawing, so handlers write here and call setState only
-// to ask for the redraw.
+// The engine ignores a setState made while drawing, so handlers write here and
+// call setState only to ask for the redraw.
 const live: { props: ReviewProps | null; surface: ClientSurface<State> | null; lines: Line[]; state: State | null } = {
   props: null,
   surface: null,
@@ -93,7 +87,6 @@ function wrap(text: string, width: number): string[] {
   return out
 }
 
-/** The comment or reply box, drawn where its thread will be. */
 function composerLines(state: State, isReply: boolean): Line[] {
   const drafted = state.draft.split('\n')
   const shown = drafted.slice(-COMPOSER_MAX)
@@ -104,12 +97,10 @@ function composerLines(state: State, isReply: boolean): Line[] {
   return lines
 }
 
-/** Where a row's text starts in the region: the lead, then the gutter or the title rule. */
 const textStart = (row: ClientRow) => 1 + (row.k === 'title' ? 3 : 7)
 
 const colOf = (row: ClientRow, x: number) => Math.min(Math.max(x - textStart(row), 0), row.t.length)
 
-/** The selection in reading order: rows lo..hi, and columns when the mouse made it. */
 function rangeOf(state: State) {
   const mark = state.mark ?? state.cursor
   const isForward = mark < state.cursor || (mark === state.cursor && (state.markCol ?? 0) <= (state.cursorCol ?? 0))
@@ -119,7 +110,6 @@ function rangeOf(state: State) {
     : { lo: state.cursor, hi: mark, loCol: hasCols ? state.cursorCol : null, hiCol: hasCols ? state.markCol : null }
 }
 
-/** The part of row `i` the selection covers, as [from, to) columns, or null. */
 function selectedIn(state: State, row: ClientRow): [number, number] | null {
   if (state.mark === null) return null
   const { lo, hi, loCol, hiCol } = rangeOf(state)
@@ -170,7 +160,6 @@ function bodyRows(surface: ClientSurface<State>) {
   return Math.max(3, surface.rows - HEADER - FOOTER)
 }
 
-/** Keeps the cursor row, and the threads under it where they fit, in the window. */
 function scrolled(state: State, lines: Line[], height: number): State {
   const focus = state.mode === 'comment' ? selectionEnd(state) : state.cursor
   let at = lines.findIndex(line => line.kind === 'row' && line.row.i === focus)
@@ -192,7 +181,6 @@ function post(data: Record<string, string | number | boolean | null>) {
   live.surface?.post(data)
 }
 
-/** Moves the cursor, asking the hooks module for more rows near the edges. */
 function moved(state: State, to: number, extend: boolean): State {
   const props = live.props
   if (!props) return state
@@ -304,7 +292,6 @@ function onComposeKey(state: State, event: ClientKeyEvent): State {
   return state
 }
 
-/** Tells the hooks module Claude's new words were on screen when the person acted. */
 function noteSeen() {
   if ((live.props?.unread ?? 0) > 0) post({ type: 'seen' })
 }
@@ -358,7 +345,6 @@ function onPointer(event: ClientPointerEvent) {
   }
 
   if (event.type === 'up' && state.isDragging) {
-    // A click without a drag only moves the cursor.
     const isClick = state.mark === state.cursor && state.markCol === state.cursorCol
     commit(isClick ? { ...state, isDragging: false, mark: null, markCol: null, cursorCol: null } : { ...state, isDragging: false })
   }
@@ -487,8 +473,6 @@ export default function Review(props: ReviewProps, surface: ClientSurface<State>
         const prefix = row.k === 'title' ? '── ' : gutter
         const style = { bold: row.k === 'title', color, dimColor: row.r === 'tool' && row.k !== 'hunk' && !isCursor }
         if (picked && !isWholeRow) {
-          // Draw before | selected | after, cut to the width by hand so the
-          // pieces line up with what the mouse pressed.
           const room = width - 1
           const full = `${prefix}${row.t}`.slice(0, room)
           const from = Math.min(prefix.length + picked[0], full.length)

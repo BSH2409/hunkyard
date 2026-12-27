@@ -9,9 +9,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/session"
 )
 
-// ListedComment is a comment flattened for CLI/finish output. It embeds Comment
-// so new review.json fields are included automatically; Scope and Path are the
-// only list-specific additions.
+// It embeds Comment so new review.json fields are included automatically.
 type ListedComment struct {
 	Scope string  `json:"scope"`
 	Path  *string `json:"path,omitempty"`

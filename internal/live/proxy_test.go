@@ -186,9 +186,6 @@ func TestProxyModifyResponse_InjectsAgentBeforeBodyTag(t *testing.T) {
 }
 
 func TestProxyModifyResponse_InjectsAtLastBodyTag(t *testing.T) {
-	// Simulates a page where </body> appears inside a string literal in a
-	// <script>. The agent bundle must inject before the LAST </body> (the
-	// real document terminator), not the first one (inside the script).
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		fmt.Fprintln(w, `<html><body><script>var s = "</body>";</script><p>Real content</p></body></html>`)
@@ -204,7 +201,6 @@ func TestProxyModifyResponse_InjectsAtLastBodyTag(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
 	bs := string(body)
-	// Find first </body> (inside string literal) and last </body> (real).
 	first := strings.Index(bs, "</body>")
 	last := strings.LastIndex(bs, "</body>")
 	agent := strings.Index(bs, "/hunkyard-agent.js")
@@ -220,9 +216,6 @@ func TestProxyModifyResponse_InjectsAtLastBodyTag(t *testing.T) {
 }
 
 func TestProxyModifyResponse_OversizedBodyPassesThrough(t *testing.T) {
-	// Oversized text/html bodies are passed through untouched and the
-	// X-Hunkyard-Agent-Injection: skipped-oversized header is set so the chrome
-	// can warn.
 	huge := bytes.Repeat([]byte("A"), maxHTMLBodyBytes+1024)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
@@ -301,8 +294,6 @@ func TestProxyRewrite_TargetPathIsNotPrefixedOntoRequests(t *testing.T) {
 		fmt.Fprintln(w, "<html><body>ok</body></html>")
 	}))
 	defer upstream.Close()
-	// A live URL with a path+query: the frontend requests that path as the
-	// initial route, so the proxy must not prefix path or query a second time
 	proxy, _ := newLiveProxy(upstream.URL+"/some/page?tab=2", 9001, "")
 	ps := httptest.NewServer(proxy)
 	defer ps.Close()
@@ -339,8 +330,6 @@ func TestProxyRewrite_RefererKeepsReferringPagePath(t *testing.T) {
 	proxy, _ := newLiveProxy(upstream.URL, 9001, "")
 	ps := httptest.NewServer(proxy)
 	defer ps.Close()
-	// A form on /claims/create posting to /claims: "redirect back" reads the
-	// referer, so it has to point at the create page
 	req, _ := http.NewRequest(http.MethodPost, ps.URL+"/claims", nil)
 	req.Header.Set("Referer", ps.URL+"/claims/create?step=2")
 	resp, err := http.DefaultClient.Do(req)
@@ -444,7 +433,6 @@ func TestProxyRewrite_SendsForwardedHeaders(t *testing.T) {
 func TestProxyModifyResponse_ProxyOriginRedirectIsNotCrossOrigin(t *testing.T) {
 	var proxyHost string
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// What an app generates once it trusts the forwarded headers
 		proxyHost = r.Header.Get("X-Forwarded-Host")
 		w.Header().Set("Location", "http://"+proxyHost+"/login")
 		w.WriteHeader(http.StatusFound)
@@ -476,8 +464,6 @@ func TestProxyModifyResponse_ProxyOriginRedirectIsNotCrossOrigin(t *testing.T) {
 func TestProxyModifyResponse_AbsoluteSameOriginRedirectRewritten(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" {
-			// Absolute Location on the target's own origin, as Laravel's
-			// redirect()->route() emits
 			w.Header().Set("Location", "http://"+r.Host+"/admin")
 			w.WriteHeader(http.StatusFound)
 			return
@@ -562,7 +548,6 @@ func TestProxyModifyResponse_SameOriginRedirectStripsUserinfo(t *testing.T) {
 
 func TestProxyModifyResponse_SameOriginRedirectCollapsesLeadingDoubleSlash(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Path "//evil.com/x" after origin-strip would be protocol-relative
 		w.Header().Set("Location", "http://"+r.Host+"//evil.com/x")
 		w.WriteHeader(http.StatusFound)
 	}))
@@ -616,8 +601,8 @@ func TestProxyModifyResponse_CrossOriginRedirectStubEscaping(t *testing.T) {
 	cases := []struct {
 		name        string
 		location    string
-		mustNotHave []string // raw substrings that would indicate a break-out
-		mustHave    []string // substrings that prove proper escaping
+		mustNotHave []string
+		mustHave    []string
 	}{
 		{
 			name:        "script_tag_breakout",
@@ -628,14 +613,11 @@ func TestProxyModifyResponse_CrossOriginRedirectStubEscaping(t *testing.T) {
 		{
 			name:     "u2028_line_separator",
 			location: "https://evil.test/\u2028alert(1)",
-			// json.Marshal escapes raw U+2028 (which terminates JS strings in
-			// pre-ES2019 parsers) to the 6-char sequence \u2028.
 			mustHave: []string{`url:"https://evil.test/\u2028alert(1)"`},
 		},
 		{
 			name:     "double_quote_in_js_context",
 			location: `https://evil.test/"+alert(1)+"`,
-			// The JSON-marshalled URL must escape the embedded quote.
 			mustHave: []string{`\"+alert(1)+\"`},
 		},
 		{
@@ -773,11 +755,8 @@ func TestProxyModifyResponse_RewritesCookieAttributes(t *testing.T) {
 	}
 }
 
-// TestSWShim_StructureAndBalance is a cheap sanity check on the inline JS
-// constant: balanced braces/parens/brackets, expected substrings present, and
-// the <script> wrapper is closed exactly once. Catches accidental edits that
-// would leave an unparseable shim — a real parser would be better but pulling
-// in a JS engine for one constant isn't worth it.
+// A real parser would be better but pulling in a JS engine for one constant
+// isn't worth it.
 func TestSWShim_StructureAndBalance(t *testing.T) {
 	s := swShim
 	if !strings.HasPrefix(s, "<script>") || !strings.HasSuffix(s, "</script>") {
@@ -907,8 +886,6 @@ func TestProxyErrorHandler_Returns502JSON(t *testing.T) {
 	if !strings.Contains(string(body), `"error"`) {
 		t.Errorf("expected JSON error body: %s", body)
 	}
-	// The 502 envelope must not leak upstream URL/host details into the
-	// browser response — log them to stderr instead.
 	if strings.Contains(string(body), "127.0.0.1:19998") {
 		t.Errorf("error body leaked upstream address: %s", body)
 	}
@@ -946,10 +923,6 @@ func TestBindProxyServer_PortIsAPIPlusOne(t *testing.T) {
 }
 
 func TestProxyModifyResponse_MidBodyReadFailureReturns502(t *testing.T) {
-	// Upstream sends Content-Length but hijacks the connection and closes it
-	// before writing any bytes. io.ReadAll returns ErrUnexpectedEOF with an
-	// empty body — must surface as a 502 (matching upstream-failure UX),
-	// not a blank 200 with agentInjected=false.
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		w.Header().Set("Content-Length", "1024")
@@ -984,8 +957,6 @@ func TestProxyModifyResponse_MidBodyReadFailureReturns502(t *testing.T) {
 }
 
 func TestProxyModifyResponse_HeadInsideHTMLComment(t *testing.T) {
-	// A literal <head> inside an HTML comment must not misroute the SW shim
-	// — it must inject at the real <head>.
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		fmt.Fprintln(w, `<!doctype html><!-- example: <head> --><html><head><title>x</title></head><body>hi</body></html>`)
@@ -1010,16 +981,12 @@ func TestProxyModifyResponse_HeadInsideHTMLComment(t *testing.T) {
 	if shim < commentEnd {
 		t.Errorf("shim injected inside/before HTML comment (shim=%d commentEnd=%d)", shim, commentEnd)
 	}
-	// Shim must land between the real <head> and its <title> child — i.e.,
-	// inserted at the real <head>, not the commented one.
 	if shim > title {
 		t.Errorf("shim injected after <title>, not after the real <head> (shim=%d title=%d)", shim, title)
 	}
 }
 
 func TestProxyModifyResponse_BodyCloseInsideHTMLComment(t *testing.T) {
-	// </body> inside an HTML comment must not be picked up — agent bundle
-	// belongs before the LAST real </body>.
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		fmt.Fprintln(w, `<html><head></head><body><p>hi</p><!-- legacy </body> remnant --></body></html>`)
@@ -1041,8 +1008,6 @@ func TestProxyModifyResponse_BodyCloseInsideHTMLComment(t *testing.T) {
 	if agent < 0 || commentClose < 0 || realBodyClose < 0 {
 		t.Fatalf("missing markers: agent=%d commentClose=%d realBodyClose=%d body=%s", agent, commentClose, realBodyClose, bs)
 	}
-	// Agent must inject after the comment closes (i.e., not before the
-	// commented </body>) and before the real </body>.
 	if agent < commentClose {
 		t.Errorf("agent inserted before/inside HTML comment (agent=%d commentEnd=%d)", agent, commentClose)
 	}
@@ -1090,9 +1055,6 @@ func TestProxyModifyResponse_InjectsRouteAnnouncer(t *testing.T) {
 	}
 }
 
-// The proxy listens where the review does: in Docker the review binds
-// 0.0.0.0, and a loopback-only proxy would be unreachable through the
-// published port.
 func TestBindProxyServer_ListensOnTheReviewHost(t *testing.T) {
 	for _, tc := range []struct {
 		host         string

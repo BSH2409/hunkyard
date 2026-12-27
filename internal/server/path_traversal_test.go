@@ -29,7 +29,6 @@ func TestCommentPathCannotReadOutsideTheRepo(t *testing.T) {
 			}
 		}
 	}
-	// Positive control: a file inside the repo is still commentable.
 	ok := httptest.NewRecorder()
 	s.ServeHTTP(ok, httptest.NewRequest(http.MethodPost, "/api/file/comments?path=test.md", strings.NewReader(`{"start_line":1,"end_line":1,"body":"x"}`)))
 	if ok.Code != http.StatusCreated && ok.Code != http.StatusOK {

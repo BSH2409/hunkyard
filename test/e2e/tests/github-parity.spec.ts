@@ -27,7 +27,6 @@ test.beforeAll(async () => {
     try { for (const name of readdirSync(sessions)) { if (!name.endsWith('.json')) continue; const entry = JSON.parse(readFileSync(path.join(sessions, name), 'utf8')); if (entry.pid === daemon.pid) { url = `http://localhost:${entry.port}`; return entry.port; } } } catch {}
     return 0;
   }).toBeGreaterThan(0);
-  // The port is bound before the session is ready; endpoints answer 503 until then.
   await expect.poll(async () => { try { return (await fetch(url + '/api/session')).status; } catch { return 0; } }).toBe(200);
 });
 
@@ -94,7 +93,6 @@ test('binary changes remain reviewable as metadata and SVG remains source', asyn
   expect((await publication.json()).batch.snapshot_id).toMatch(/^snapshot_/);
 });
 
-// A 2×1 PNG whose first pixel is the given RGB colour.
 function pngPixel(r: number, g: number, b: number): Buffer {
   const zlib = require('node:zlib') as typeof import('node:zlib');
   const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
@@ -132,7 +130,6 @@ test('image changes show base and head with a comparison toggle', async ({ page 
   await expect(diff).toHaveAttribute('data-mode', 'slider');
   await expect(diff.getByRole('slider', { name: 'Compare' })).toBeVisible();
 
-  // A binary file that is not an image keeps its metadata card and takes a file comment.
   const binary = await revealFile(page, 'data.bin');
   await expect(binary).toContainText('Binary file changed.');
   await binary.locator('.file-comment-btn').click();

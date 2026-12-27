@@ -17,10 +17,9 @@ var (
 	hooksFix = &Fix{Action: "Install the hooks", Changes: []string{"~/.a-long-profile-folder-name/another-long-folder/settings.json (your other hooks stay)"}}
 )
 
-// fakeSetup is a setup whose fixes work unless failing names them.
 type fakeSetup struct {
 	failing     map[string]string
-	hangs       chan struct{} // when set, a fix waits for it
+	hangs       chan struct{}
 	settings    []config.SettingValue
 	settingsErr error
 	saveErr     error
@@ -75,7 +74,6 @@ func (f *fakeSetup) Reset(key string) error {
 	return nil
 }
 
-// defaultSettings is every setting at its default, in an empty home.
 func defaultSettings(t *testing.T) []config.SettingValue {
 	t.Helper()
 	home := t.TempDir()
@@ -93,7 +91,6 @@ func checkedModel(t *testing.T, setup *fakeSetup) Model {
 	return Model{}.SettingsRead(setup.Settings()).Checked(setup.Checks())
 }
 
-// press sends keys by name; a name of one rune is that rune.
 func press(m Model, names ...string) (Model, *Effect) {
 	var effect *Effect
 	for _, name := range names {
@@ -104,7 +101,6 @@ func press(m Model, names ...string) (Model, *Effect) {
 
 var styles = regexp.MustCompile("\033\\[[0-9;?]*[A-Za-z]")
 
-// screenText is what the screen says, without its styles.
 func screenText(m Model, width, height int) string {
 	return styles.ReplaceAllString(strings.Join(m.View(width, height), "\n"), "")
 }
@@ -273,8 +269,6 @@ func TestClicksDoWhatTheKeysDo(t *testing.T) {
 	}
 }
 
-// drive shows the doctor and presses each key once the text before it is on
-// screen, given as pairs of text and key. It ends with ctrl+c.
 func drive(t *testing.T, setup Setup, steps ...string) string {
 	t.Helper()
 	keys := make(chan termui.Key, 1)

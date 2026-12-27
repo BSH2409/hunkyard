@@ -347,7 +347,6 @@ func TestMigrateLegacyOutputReconnect_DestExists(t *testing.T) {
 	if !strings.Contains(stderr, "ignored") {
 		t.Fatalf("stderr = %q, want ignore warning", stderr)
 	}
-	// Existing keyed review must be preserved; legacy folder left in place.
 	if _, err := os.Stat(filepath.Join(dest, "review.json")); err != nil {
 		t.Fatalf("existing review missing: %v", err)
 	}
@@ -520,8 +519,6 @@ func TestReconnectDir(t *testing.T) {
 	})
 }
 
-// A resumed session must restart its daemon in the directory the review came
-// from, not wherever the user happens to be standing.
 func TestReconnectDeadSession_StartsDaemonInRecordedDirectory(t *testing.T) {
 	testutil.SetHome(t, t.TempDir())
 	key := "839f3b4cd5d6"

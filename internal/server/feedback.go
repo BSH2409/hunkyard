@@ -347,7 +347,6 @@ func (s *Server) handleFeedbackRound(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if published {
-		// A new round after an approval keeps the review open.
 		s.disarmApprovalClose()
 		sess.SetAwaitingFirstReview(false)
 		comments := commentsForTelemetry(sess) // the round just reviewed; signalling clears it
@@ -466,8 +465,6 @@ func (s *Server) handleFeedbackLearn(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// openBlockingComments counts unresolved blocking comments in every file, not
-// only those in the page's current scope.
 func openBlockingComments(sess *Session) int {
 	open := 0
 	for _, comments := range sess.GetVisibleComments() {

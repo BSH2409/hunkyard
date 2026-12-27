@@ -6,18 +6,15 @@ import (
 	"time"
 )
 
-// MachineComment is a finding a tool or a preference check wants on the
-// review. Line 0 makes it a file-level comment.
 type MachineComment struct {
 	Path      string
 	Line      int
 	EndLine   int
 	Body      string
 	Author    string
-	SourceRef string // per-comment source ref; empty uses the replacement's ref
+	SourceRef string
 }
 
-// ReplaceResult counts what one replacement did.
 type ReplaceResult struct {
 	Added   int `json:"added"`
 	Kept    int `json:"kept"`
@@ -25,20 +22,17 @@ type ReplaceResult struct {
 	Dropped int `json:"dropped"`
 }
 
-// MarkRange is a line range a tool flags without a message.
 type MarkRange struct {
 	Start int    `json:"start"`
 	End   int    `json:"end"`
 	Kind  string `json:"kind"`
 }
 
-// Coverage counts a file's added lines and how many of them a tool marked.
 type Coverage struct {
 	Changed   int `json:"changed"`
 	Uncovered int `json:"uncovered"`
 }
 
-// ToolMarks is one tool's marks for the round they were set in.
 type ToolMarks struct {
 	Round    int                    `json:"round"`
 	Marks    map[string][]MarkRange `json:"marks"`
@@ -49,9 +43,6 @@ func machineKey(path string, line, endLine int, body string) string {
 	return computeFileHash([]byte(strings.Join([]string{path, strconv.Itoa(line), strconv.Itoa(endLine), body}, "\x00")))
 }
 
-// commentableLines returns the new-side line numbers a comment may sit on:
-// added and context lines of the diff, or every line when the file has no
-// diff (files mode, or a lazily loaded file without hunks yet).
 func commentableLines(f *FileEntry) func(int) bool {
 	if len(f.DiffHunks) == 0 {
 		count := strings.Count(f.Content, "\n")
@@ -71,7 +62,6 @@ func commentableLines(f *FileEntry) func(int) bool {
 	return func(n int) bool { return lines[n] }
 }
 
-// addedLines returns the new-side numbers of the file's added lines.
 func addedLines(f *FileEntry) map[int]bool {
 	lines := map[int]bool{}
 	for _, h := range f.DiffHunks {
@@ -84,7 +74,6 @@ func addedLines(f *FileEntry) map[int]bool {
 	return lines
 }
 
-// loadFilesFor makes sure every referenced file has its content and hunks.
 // It must run without s.mu held.
 func (s *Session) loadFilesFor(paths []string) {
 	for _, p := range paths {
@@ -97,12 +86,6 @@ func (s *Session) loadFilesFor(paths []string) {
 	}
 }
 
-// ReplaceMachineComments makes the comments from one source (a tool or a
-// rule check) match incoming. An empty sourceRef replaces every comment of
-// the source, whatever its ref. A comment whose path, lines and body are
-// unchanged is kept with its replies, resolution and verdict; the others are
-// removed, and new ones are added. Findings off the diff or on files outside
-// the review are dropped.
 func (s *Session) ReplaceMachineComments(source, sourceRef string, incoming []MachineComment) ReplaceResult {
 	// An agent may have cleared the review a moment ago. Noticing that later
 	// would delete these findings too.
@@ -152,15 +135,13 @@ func (s *Session) ReplaceMachineComments(source, sourceRef string, incoming []Ma
 	return result
 }
 
-// matchMachineCommentsLocked keeps the existing comments of this source that
-// match a wanted finding and removes the rest. A comment matches by path,
-// lines and body; failing that, by rule or tool, path and the text of its
-// lines, so a finding whose line moved keeps its thread, resolution and
-// verdict and is moved to the new line. Caller holds s.mu.
+// A comment matches by path, lines and body; failing that, by rule or tool,
+// path and the text of its lines, so a finding whose line moved keeps its
+// thread, resolution and verdict.
 func (s *Session) matchMachineCommentsLocked(source, sourceRef string, refs map[string]bool, wanted map[string]MachineComment, result *ReplaceResult) map[string]bool {
 	owned := func(c Comment) bool { return c.Source == source && (sourceRef == "" || refs[c.SourceRef]) }
 	present := map[string]bool{}
-	matched := map[string]string{} // comment id → wanted key
+	matched := map[string]string{}
 	match := func(keyOf func(path string, c Comment) (string, bool)) {
 		for _, f := range s.Files {
 			for _, c := range f.Comments {
@@ -187,8 +168,6 @@ func (s *Session) matchMachineCommentsLocked(source, sourceRef string, refs map[
 	return present
 }
 
-// applyMachineMatchesLocked removes this source's unmatched comments and
-// moves matched ones to their finding's current line. Caller holds s.mu.
 func (s *Session) applyMachineMatchesLocked(owned func(Comment) bool, matched map[string]string, wanted map[string]MachineComment, result *ReplaceResult) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	for _, f := range s.Files {
@@ -213,8 +192,6 @@ func (s *Session) applyMachineMatchesLocked(owned func(Comment) bool, matched ma
 	}
 }
 
-// machineAnchorsLocked indexes wanted line findings by source ref, path and
-// the text of their lines. Caller holds s.mu.
 func (s *Session) machineAnchorsLocked(wanted map[string]MachineComment) map[string]string {
 	byAnchor := map[string]string{}
 	for key, m := range wanted {
@@ -227,9 +204,6 @@ func (s *Session) machineAnchorsLocked(wanted map[string]MachineComment) map[str
 	return byAnchor
 }
 
-// acceptMachineCommentsLocked validates incoming findings against the review
-// (known file, line on the diff) and returns them keyed by identity, in input
-// order. Rejected findings are counted as dropped. Caller holds s.mu.
 func (s *Session) acceptMachineCommentsLocked(sourceRef string, incoming []MachineComment, result *ReplaceResult) (map[string]MachineComment, []string) {
 	wanted := map[string]MachineComment{}
 	order := []string{}
@@ -260,8 +234,6 @@ func (s *Session) acceptMachineCommentsLocked(sourceRef string, incoming []Machi
 	return wanted, order
 }
 
-// SetToolMarks stores one tool's marks, keeping only the parts that cover
-// added lines of files in the review, and returns per-file coverage.
 func (s *Session) SetToolMarks(tool string, marks map[string][]MarkRange) map[string]Coverage {
 	paths := make([]string, 0, len(marks))
 	for p := range marks {
@@ -313,7 +285,6 @@ func (s *Session) SetToolMarks(tool string, marks map[string][]MarkRange) map[st
 	return stored.Coverage
 }
 
-// ToolMarks returns a copy of every tool's marks.
 func (s *Session) ToolMarks() map[string]ToolMarks {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

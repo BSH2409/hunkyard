@@ -228,7 +228,6 @@ func TestEveryTabIsNamedInANarrowTerminal(t *testing.T) {
 	}
 }
 
-// listedReviews answers List with reviews and records what Open opened.
 type listedReviews struct {
 	mu      sync.Mutex
 	reviews []Review
@@ -236,7 +235,7 @@ type listedReviews struct {
 	opened  []string
 	url     string
 	openErr error
-	release chan struct{} // List waits for it when set
+	release chan struct{}
 }
 
 func (r *listedReviews) List(ctx context.Context) ([]Review, error) {
@@ -312,7 +311,6 @@ func TestARefreshThatChangesNothingDrawsNothing(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	time.Sleep(20 * time.Millisecond)
-	// Looking for reviews, the list, and the frame r asked for.
 	if drawn := len(frames(out.String())); drawn != 3 {
 		t.Fatalf("%d frames drawn, want 3", drawn)
 	}

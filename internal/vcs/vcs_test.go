@@ -2,8 +2,6 @@ package vcs
 
 import "testing"
 
-// TestDetectVCSGitOnly pins git as the only backend: Sapling and Jujutsu
-// overrides were removed in v1.0.3 and now detect nothing.
 func TestDetectVCSGitOnly(t *testing.T) {
 	dir := InitTestRepo(t)
 	t.Chdir(dir)

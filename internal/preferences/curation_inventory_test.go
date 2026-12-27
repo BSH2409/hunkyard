@@ -127,8 +127,6 @@ func TestInventoryRules(t *testing.T) {
 	}
 }
 
-// suggestionStore holds one fixture for every suggestion kind, keyed by a
-// short name for each rule.
 func suggestionStore(t *testing.T) (*Store, map[string]rule) {
 	t.Helper()
 	const orion, milo, acme = "orion-a1b2c3d4e5f6", "milo-a1b2c3d4e5f6", "acme-a1b2c3d4e5f6"

@@ -154,12 +154,10 @@ func TestResolveCurrentPRHead_FetchError(t *testing.T) {
 	})
 	defer restore()
 
-	// Live mode: a fetch failure is fatal because the stale-head check must run.
 	if _, err := resolveCurrentPRHead(ChangeID{Number: 5}, true, false); err == nil {
 		t.Error("resolveCurrentPRHead live mode = nil error, want error on fetch failure")
 	}
 
-	// Dry-run mode: the failure is tolerated and surfaced via a stderr note.
 	var sha string
 	stderr := captureStderr(t, func() {
 		var err error

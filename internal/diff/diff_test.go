@@ -93,7 +93,6 @@ func TestComputeLineDiff_BothEmpty(t *testing.T) {
 
 func TestComputeLineDiff_CompleteReplacement(t *testing.T) {
 	diff := ComputeLineDiff("a\nb\nc", "x\ny\nz")
-	// Should have 6 entries: 3 removed + 3 added
 	removedCount := 0
 	addedCount := 0
 	for _, e := range diff {
@@ -123,7 +122,6 @@ func TestMapOldLineToNew_UnchangedLines(t *testing.T) {
 }
 
 func TestMapOldLineToNew_WithInsertions(t *testing.T) {
-	// Old: a, b, c  →  New: a, x, b, c
 	entries := ComputeLineDiff("a\nb\nc", "a\nx\nb\nc")
 	m := MapOldLineToNew(entries)
 	if m[1] != 1 {
@@ -138,13 +136,11 @@ func TestMapOldLineToNew_WithInsertions(t *testing.T) {
 }
 
 func TestMapOldLineToNew_WithRemovals(t *testing.T) {
-	// Old: a, b, c  →  New: a, c
 	entries := ComputeLineDiff("a\nb\nc", "a\nc")
 	m := MapOldLineToNew(entries)
 	if m[1] != 1 {
 		t.Errorf("m[1] = %d, want 1", m[1])
 	}
-	// Line 2 was removed; should map to next surviving new line (2, which is "c")
 	if m[2] != 2 {
 		t.Errorf("m[2] = %d, want 2 (next new line after removed content)", m[2])
 	}
@@ -160,7 +156,6 @@ func TestDiffEntriesToHunks_BasicChange(t *testing.T) {
 		t.Fatalf("hunks = %d, want 1", len(hunks))
 	}
 	h := hunks[0]
-	// Should have context + del + add + context lines
 	var dels, adds, ctx int
 	for _, l := range h.Lines {
 		switch l.Type {
@@ -204,8 +199,6 @@ func TestDiffEntriesToHunks_AllNew(t *testing.T) {
 	}
 }
 
-// generateCodeLines builds n lines of code-like content (function signatures,
-// assignments, comments) to produce realistic benchmark inputs.
 func generateCodeLines(n int, seed string) []string {
 	lines := make([]string, n)
 	for i := range lines {
@@ -225,17 +218,15 @@ func generateCodeLines(n int, seed string) []string {
 	return lines
 }
 
-// mutateLines returns a copy of lines with ~20% changed: a mix of
-// modifications, insertions, and deletions spread evenly across the input.
 func mutateLines(lines []string) []string {
 	out := make([]string, 0, len(lines)+len(lines)/10)
 	for i, line := range lines {
 		switch {
-		case i%15 == 3: // ~7% deleted
+		case i%15 == 3:
 			continue
-		case i%15 == 7: // ~7% modified
+		case i%15 == 7:
 			out = append(out, line+" // modified")
-		case i%15 == 11: // ~7% inserted (original kept + new line)
+		case i%15 == 11:
 			out = append(out, line)
 			out = append(out, fmt.Sprintf("\t// inserted after line %d", i))
 		default:
@@ -273,15 +264,7 @@ func BenchmarkComputeLineDiff(b *testing.B) {
 	}
 }
 
-// BenchmarkDiffEntriesToHunks measures hunk grouping over a synthetic entry
-// list with many small changes spread across a large file. It isolates the
-// grouping pass from the Myers diff itself, so a regression in either stage
-// points at the right function.
-//
-// Run: go test -run='^$' -bench=. -benchmem ./internal/diff/
 func BenchmarkDiffEntriesToHunks(b *testing.B) {
-	// 10k entries with a change every ~20 lines (~500 hunks): the shape of
-	// a large review where grouping cost matters more than diff cost.
 	const n = 10000
 	entries := make([]DiffEntry, 0, n)
 	oldNum, newNum := 1, 1
@@ -308,7 +291,6 @@ func BenchmarkDiffEntriesToHunks(b *testing.B) {
 }
 
 func TestDiffEntriesToHunks_SeparateHunks(t *testing.T) {
-	// Changes far apart should produce separate hunks (gap > 2*context lines)
 	var oldLines, newLines []string
 	for i := 1; i <= 30; i++ {
 		line := fmt.Sprintf("line%d", i)
@@ -332,10 +314,8 @@ func TestDiffEntriesToHunks_SeparateHunks(t *testing.T) {
 }
 
 func TestMapOldLineToNew_AllRemoved(t *testing.T) {
-	// Old: a, b, c  →  New: (empty)
 	entries := ComputeLineDiff("a\nb\nc", "")
 	m := MapOldLineToNew(entries)
-	// All old lines were removed, so each should map to 0 (no corresponding new line).
 	for i := 1; i <= 3; i++ {
 		if got, exists := m[i]; !exists {
 			t.Errorf("m[%d] missing, expected an entry for removed line", i)
@@ -346,20 +326,16 @@ func TestMapOldLineToNew_AllRemoved(t *testing.T) {
 }
 
 func TestMapOldLineToNew_AllAdded(t *testing.T) {
-	// Old: (empty)  →  New: a, b, c
 	entries := ComputeLineDiff("", "a\nb\nc")
 	m := MapOldLineToNew(entries)
-	// No old lines to map, map should be empty or contain no old-line entries.
 	if len(m) != 0 {
 		t.Errorf("expected empty map for all-added, got %d entries", len(m))
 	}
 }
 
 func TestMapOldLineToNew_MixedOperations(t *testing.T) {
-	// Old: a, b, c, d, e  →  New: a, x, c, y, e
 	entries := ComputeLineDiff("a\nb\nc\nd\ne", "a\nx\nc\ny\ne")
 	m := MapOldLineToNew(entries)
-	// a:1→1, b:2→removed (maps to next: 3 or x:2), c:3→3, d:4→removed (maps to next: 5 or y:4), e:5→5
 	if m[1] != 1 {
 		t.Errorf("m[1] = %d, want 1", m[1])
 	}

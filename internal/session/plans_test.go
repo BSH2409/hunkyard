@@ -40,7 +40,6 @@ func TestResolveSlug_SameHeadingSameDay(t *testing.T) {
 func TestPlanMode_RoundTrip(t *testing.T) {
 	storageDir := t.TempDir()
 
-	// 1. Save initial plan
 	content1 := []byte("# Auth Plan v1\n\nAdd login endpoint")
 	ver1, err := savePlanVersion(storageDir, content1)
 	if err != nil {
@@ -50,7 +49,6 @@ func TestPlanMode_RoundTrip(t *testing.T) {
 		t.Fatalf("ver1 = %d, want 1", ver1)
 	}
 
-	// 2. Create session from managed file
 	currentPath := filepath.Join(storageDir, "current.md")
 	session, err := NewSessionFromFiles([]string{currentPath}, nil)
 	if err != nil {
@@ -58,7 +56,6 @@ func TestPlanMode_RoundTrip(t *testing.T) {
 	}
 	ApplyPlanOverrides(session, storageDir, "auth-plan")
 
-	// 3. Verify session state
 	if session.Mode != "plan" {
 		t.Errorf("Mode = %q, want plan", session.Mode)
 	}
@@ -72,7 +69,6 @@ func TestPlanMode_RoundTrip(t *testing.T) {
 		t.Errorf("Content mismatch")
 	}
 
-	// 4. Simulate round 2: save revised plan, re-read
 	content2 := []byte("# Auth Plan v2\n\nAdd login + refresh tokens")
 	ver2, err := savePlanVersion(storageDir, content2)
 	if err != nil {
@@ -82,15 +78,12 @@ func TestPlanMode_RoundTrip(t *testing.T) {
 		t.Fatalf("ver2 = %d, want 2", ver2)
 	}
 
-	// Snapshot previous content (simulating handleRoundCompleteFiles)
 	session.Files[0].PreviousContent = session.Files[0].Content
 
-	// Re-read from disk (simulating rereadFileContents)
 	data, _ := os.ReadFile(session.Files[0].AbsPath)
 	session.Files[0].Content = string(data)
 	session.Files[0].FileHash = fileHash(data)
 
-	// 5. Verify inter-round diff is possible
 	if session.Files[0].PreviousContent == session.Files[0].Content {
 		t.Error("PreviousContent should differ from Content after update")
 	}
@@ -302,7 +295,6 @@ func TestApplyPlanOverrides(t *testing.T) {
 }
 
 func TestLookupPlanSlug_NoFile(t *testing.T) {
-	// Point planSessionsFile to a temp location
 	home := t.TempDir()
 	setHome(t, home)
 
@@ -328,7 +320,6 @@ func TestSavePlanSlug_RoundTrip(t *testing.T) {
 		t.Errorf("slug = %q, want %q", slug, "auth-flow-2026-03-30")
 	}
 
-	// Different session_id should not find it
 	_, ok = lookupPlanSlug("session-2")
 	if ok {
 		t.Error("expected no slug for different session")
@@ -339,21 +330,17 @@ func TestSavePlanSlug_StableAcrossHeadingChanges(t *testing.T) {
 	home := t.TempDir()
 	setHome(t, home)
 
-	// Simulate first ExitPlanMode: derive slug from heading, pin it
 	content1 := []byte("# Add User Auth\n\nPlan details")
 	slug1 := resolveSlug(content1)
 	savePlanSlug("session-x", slug1)
 
-	// Simulate second ExitPlanMode: heading changed, but lookup finds pinned slug
 	content2 := []byte("# Implement Authentication System\n\nRevised plan")
 	slug2 := resolveSlug(content2)
 
-	// Without pinning, these would be different
 	if slug1 == slug2 {
 		t.Skip("headings produced same slug — test not meaningful")
 	}
 
-	// With pinning, we get the original slug
 	pinned, ok := lookupPlanSlug("session-x")
 	if !ok {
 		t.Fatal("expected pinned slug")
@@ -367,7 +354,6 @@ func TestSavePlanSlug_PrunesOldEntries(t *testing.T) {
 	home := t.TempDir()
 	setHome(t, home)
 
-	// Write a stale entry directly
 	path, err := planSessionsFile()
 	if err != nil {
 		t.Fatalf("planSessionsFile: %v", err)
@@ -382,7 +368,6 @@ func TestSavePlanSlug_PrunesOldEntries(t *testing.T) {
 	data, _ := json.Marshal(stale)
 	os.WriteFile(path, data, 0644)
 
-	// Save a new entry — should prune the old one
 	savePlanSlug("new-session", "new-plan")
 
 	_, ok := lookupPlanSlug("old-session")
@@ -399,7 +384,6 @@ func TestSavePlanSlug_CorruptJSON(t *testing.T) {
 	home := t.TempDir()
 	setHome(t, home)
 
-	// Write corrupt JSON to the sessions file
 	path, err := planSessionsFile()
 	if err != nil {
 		t.Fatalf("planSessionsFile: %v", err)
@@ -407,13 +391,11 @@ func TestSavePlanSlug_CorruptJSON(t *testing.T) {
 	os.MkdirAll(filepath.Dir(path), 0755)
 	os.WriteFile(path, []byte("{corrupt json!!!"), 0644)
 
-	// savePlanSlug should return an error instead of silently overwriting
 	err = savePlanSlug("session-1", "my-plan")
 	if err == nil {
 		t.Fatal("expected error for corrupt JSON, got nil")
 	}
 
-	// The corrupt file should not have been overwritten
 	data, _ := os.ReadFile(path)
 	if string(data) != "{corrupt json!!!" {
 		t.Errorf("corrupt file was overwritten: got %q", string(data))
@@ -424,7 +406,6 @@ func TestSavePlanSlug_ConcurrentWrites(t *testing.T) {
 	home := t.TempDir()
 	setHome(t, home)
 
-	// Run multiple concurrent saves; none should lose data
 	const n = 10
 	errs := make(chan error, n)
 	for i := 0; i < n; i++ {
@@ -438,7 +419,6 @@ func TestSavePlanSlug_ConcurrentWrites(t *testing.T) {
 		}
 	}
 
-	// All entries should be present
 	for i := 0; i < n; i++ {
 		slug, ok := lookupPlanSlug(fmt.Sprintf("session-%d", i))
 		if !ok {

@@ -22,9 +22,6 @@ var hookProcess atomic.Bool
 // MarkHookProcess keeps this process from sweeping: hooks must stay fast.
 func MarkHookProcess() { hookProcess.Store(true) }
 
-// Sweep gzips daily files seven or more days old and deletes archives older
-// than eight weeks, measured in calendar days against t. Files dated today or
-// later are never touched. A sweep already running elsewhere makes this a no-op.
 func Sweep(t time.Time) error {
 	dir := Dir()
 	if dir == "" {
@@ -71,9 +68,8 @@ func touchSweepMarker(dir string) {
 	}
 }
 
-// SweepIfStale sweeps when the marker file is missing or older than a day. The
-// SessionStart hook calls it, so a machine that only runs hooks still rotates
-// its files. Errors are swallowed.
+// The SessionStart hook calls SweepIfStale, so a machine that only runs hooks
+// still rotates its files.
 func SweepIfStale() {
 	if !Enabled() {
 		return
@@ -109,7 +105,6 @@ func sweepEntry(dir, name string, today time.Time) error {
 	return nil
 }
 
-// parseEventsName reads the local date from events-YYYY-MM-DD.jsonl[.gz].
 func parseEventsName(name string, loc *time.Location) (day time.Time, gz, ok bool) {
 	rest, found := strings.CutPrefix(name, "events-")
 	if !found {
@@ -126,8 +121,8 @@ func parseEventsName(name string, loc *time.Location) (day time.Time, gz, ok boo
 	return day, gz, err == nil
 }
 
-// compressFile writes path+".gz" through a temporary file so a crash never
-// leaves a half-written archive, then removes the original.
+// Written through a temporary file so a crash never leaves a half-written
+// archive.
 func compressFile(path string) error {
 	in, err := os.Open(path)
 	if err != nil {

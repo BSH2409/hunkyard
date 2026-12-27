@@ -1,18 +1,3 @@
-// live-mode.sse.js — SSE handlers for live mode.
-//
-// Subscribes to /api/events and reacts to:
-//   - `live-round-start`: resets per-round state (resolution cache,
-//     _roundResolved flags), updates the round counter, schedules lazy
-//     resolution for the current pathname, announces via aria-live.
-//   - `review-checklist-changed`, `decisions-changed`: reload the agent's
-//     checklist and questions, as every (re)connection does.
-//   - `comments-changed`: re-fetches comments and re-renders the panel so
-//     CLI-driven mutations (`hunkyard comment --reply-to`, etc.) appear live
-//     without a manual refresh.
-//
-// The scheduling/announcing/reload helpers live on the controller; this
-// module just wires the SSE connection and calls them. file-changed is
-// owned by app.js's code-review handlers and ignored here.
 'use strict';
 (function (root, factory) {
   var api = factory();
@@ -24,18 +9,6 @@
   }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
 
-  // create — returns { applyRoundStart, install }.
-  //
-  // deps:
-  //   state                       — live state object
-  //   pinsByRoute                 — () => { [path]: pin[] }
-  //   scheduleResolutionForPath   — (path) => void
-  //   announceLive                — (msg) => void
-  //   setUIState                  — (s) => void  (for state transition on round start)
-  //   reloadComments              — () => Promise<void>  (handler for comments-changed)
-  //   refreshChecklist            — () => Promise<void>
-  //   loadQuestions               — () => Promise<void>
-  //   reloadIframe                — () => void  (re-set iframe.src on round transition)
   function create(deps) {
     deps = deps || {};
     var state = deps.state;
@@ -48,8 +21,6 @@
     var loadQuestions = deps.loadQuestions || function () { return Promise.resolve(); };
     var reloadIframe = deps.reloadIframe || function () {};
 
-    // Dedup guard — if a burst of comments-changed events arrives while a
-    // reload is in flight, coalesce them into a single trailing reload.
     var reloadInFlight = null;
     var reloadPending = false;
     function applyCommentsChanged() {
@@ -89,19 +60,13 @@
         : null;
       if (rcEl) rcEl.textContent = roundN > 1 ? 'Round #' + roundN : '';
       setUIState('reviewing');
-      // Re-fetch the canonical comment list. Replies posted during the
-      // previous round (e.g. via `hunkyard comment --reply-to`) might still be
-      // in flight or emitted via a comments-changed event that races with
-      // this round-start re-render. Pulling fresh state here makes the
-      // re-render authoritative regardless of event timing.
+      // A comments-changed event for a reply posted during the previous round can race
+      // with this re-render. Pulling fresh state here makes it authoritative regardless
+      // of event timing.
       applyCommentsChanged();
-      // Reload the iframe so reviewers see the agent's freshly-rendered UI
-      // for round N+1. Without this the proxied page kept its previous
-      // round's DOM and stale assets, even after the agent shipped fixes.
-      // TODO: skip the reload if a comment composer is currently focused
-      // and dirty (non-trivial dirty-detection — requires reaching into the
-      // composer module's per-pin draft state). Always-reload is safe for
-      // now because round transitions are agent-driven, not user-driven.
+      // TODO: skip the reload if a comment composer is currently focused and dirty.
+      // Always-reload is safe for now because round transitions are agent-driven, not
+      // user-driven.
       reloadIframe();
       scheduleResolutionForPath(state.currentRoute || '/');
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
@@ -128,10 +93,8 @@
           applyRoundStart(data.round);
         },
         'comments-changed': function () {
-          // Server emits this on any comment mutation (add/edit/delete/reply
-          // /resolve), including CLI-driven writes via `hunkyard comment`. The
-          // payload is informational only — we always re-fetch the canonical
-          // list so we don't have to mirror reconciliation rules client-side.
+          // The payload is informational only — we always re-fetch the canonical list so we
+          // don't have to mirror reconciliation rules client-side.
           applyCommentsChanged();
         },
         'review-checklist-changed': refreshChecklist,
@@ -142,7 +105,6 @@
           if (deps.onServerStopped) deps.onServerStopped();
           showLiveDisconnected();
         },
-        // The review paused after idle_pause_minutes; the server stops next.
         'paused': function (data) {
           if (deps.onReviewUnavailable) deps.onReviewUnavailable();
           var info = {};

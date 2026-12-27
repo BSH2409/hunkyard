@@ -1,11 +1,3 @@
-# Reference Dockerfile for running hunkyard alongside an AI coding agent
-# in a sandboxed container. See README.md in this directory for the full
-# explanation. Build from the repository root with:
-#   docker build -t hunkyard-agent -f integrations/docker/Dockerfile .
-# The image installs:
-#   - hunkyard (built from this checkout)
-#   - claude code (npm)
-
 FROM golang:1.26-bookworm AS builder
 WORKDIR /src
 COPY go.mod go.sum ./

@@ -1,19 +1,9 @@
 'use strict';
-//
-// Marker overlay — coordinate-system reasoning (load-bearing; do not delete).
-//
-//   * The overlay root is `position: fixed` at the viewport origin and is
-//     attached to <html>, outside <body>: a positioned, offset or transformed
-//     body would otherwise move the origin markers are measured from.
-//
-//   * Markers are placed at the element's viewport rect
-//     (`getBoundingClientRect`), with no scroll offsets. That holds whatever
-//     scrolls — the window, the body or a panel inside the page.
-//
-//   * Viewport rects change on any scroll, so the agent re-measures on scroll
-//     (capture phase, which also sees inner panels), resize and DOM changes,
-//     once per frame. A marker whose element is clipped by a scrolling panel
-//     or not found is hidden.
+// The overlay root is attached to <html>, outside <body>: a positioned, offset
+// or transformed body would otherwise move the origin markers are measured from.
+// Markers are placed at the element's viewport rect (`getBoundingClientRect`),
+// with no scroll offsets. That holds whatever scrolls — the window, the body or
+// a panel inside the page.
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -24,7 +14,6 @@
   }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
 
-  // Marker boxes are 22px; stacked and clustered ones are spaced 24px apart.
   const MARKER_SIZE = 22;
 
   // A marker sits above its element so the first letters stay readable. At the
@@ -39,7 +28,6 @@
   function createOverlay(doc) {
     const root = doc.createElement('div');
     root.setAttribute('id', 'hunkyard-marker-root');
-    // Fixed at the viewport origin, outside <body>. See top-of-file comment.
     root.style.position = 'fixed';
     root.style.top = '0';
     root.style.left = '0';
@@ -48,7 +36,6 @@
     root.style.pointerEvents = 'none';
     root.style.zIndex = '2147483600';
     doc.documentElement.appendChild(root);
-    // markersById: pin_id -> { el, anchor, status, element, rect }
     const markersById = new Map();
     return { root, markersById, clusters: new Map() };
   }
@@ -59,8 +46,6 @@
     el.setAttribute('role', 'button');
     el.setAttribute('tabindex', '0');
     el.setAttribute('data-pin-id', pin.id);
-    // Pin number is GLOBAL within the review (REVISION). Fall back to index+1
-    // for tests/back-compat, but production set-pins payloads carry pin_number.
     const number = (typeof pin.pin_number === 'number') ? pin.pin_number : (index + 1);
     const targetLabel = pin.target_label ? ', ' + pin.target_label : '';
     el.setAttribute('aria-label', 'Comment ' + number + targetLabel);
@@ -72,13 +57,6 @@
     return el;
   }
 
-  // Read all rects, then write all positions (no interleave).
-  // `win` is optional and defaults to the global window — pass it explicitly
-  // from tests. Scroll offsets convert viewport coords (rect.left/top) into
-  // document coords, so absolute-positioned markers stay anchored to the
-  // element they annotate as the page scrolls.
-  // clippedOut reports whether rect lies outside the visible area of an
-  // ancestor that clips its content (a panel that scrolls on its own).
   function clippedOut(target, rect, win) {
     if (!win || typeof win.getComputedStyle !== 'function') return false;
     for (let node = target.parentElement; node; node = node.parentElement) {
@@ -93,8 +71,7 @@
     return false;
   }
 
-  // topPageElement is the topmost element at (x, y) that is not part of
-  // Hunkyard's own overlays: in Browse mode markers are hit-testable.
+  // Skips Hunkyard's own overlays: in Browse mode markers are hit-testable.
   function topPageElement(doc, x, y) {
     const hits = typeof doc.elementsFromPoint === 'function' ? doc.elementsFromPoint(x, y) : [doc.elementFromPoint(x, y)];
     for (const hit of hits) {
@@ -105,9 +82,6 @@
     return null;
   }
 
-  // covered reports whether something else is on top of the element where
-  // its marker sits and at its centre (a panel, modal or dropdown), so the
-  // marker does not float over it.
   function covered(target, rect, win) {
     const doc = win && win.document;
     if (!doc || (typeof doc.elementFromPoint !== 'function' && typeof doc.elementsFromPoint !== 'function')) return false;
@@ -249,9 +223,7 @@
     });
   }
 
-  // While the reviewer is picking an element, markers let the pointer
-  // through so the element underneath can be picked. Set inline so it
-  // holds before the marker stylesheet has loaded.
+  // Set inline so it holds before the marker stylesheet has loaded.
   function setMarkersPassThrough(markersById, on) {
     if (!markersById || !markersById.forEach) return;
     markersById.forEach(m => {

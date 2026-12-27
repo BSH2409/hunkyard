@@ -1,14 +1,6 @@
-// hunkyard-shared.js — helpers consumed by both app.js (code review) and
-// live-mode.js (live review). Vanilla JS, no module loader.
-//
-// Exports onto window.hunkyard.shared. Order of <script> tags in index.html
-// guarantees this file loads before app.js or live-mode.js.
-
 (function () {
   'use strict';
 
-  // Bind Ctrl/Cmd+Enter (submit) and Escape (cancel) to a text input/textarea.
-  // opts.stopPropagation defaults to true (matches comment-form keydown behavior).
   function bindSubmitCancelKeys(el, onSubmit, onCancel, opts) {
     const stop = !opts || opts.stopPropagation !== false;
     el.addEventListener('keydown', function(e) {
@@ -24,9 +16,6 @@
     });
   }
 
-  // escapeHTML — canonical HTML escaper for the entire frontend. Escapes
-  // &, <, >, ", and ' (single quote). Safe in both content and attribute
-  // contexts.
   function escapeHTML(s) {
     if (s === null || s === undefined) return '';
     return String(s)
@@ -52,8 +41,6 @@
     return r.json();
   }
 
-  // URL-decodes the value, matching setCookie's URL-encode on write. Keeping
-  // get/set symmetric means callers don't sprinkle encode/decode at use sites.
   function getCookie(name) {
     const parts = (document.cookie || '').split(';');
     for (let i = 0; i < parts.length; i++) {
@@ -69,7 +56,6 @@
     return null;
   }
 
-  // Persist preferences across browser restarts.
   function setCookie(name, value) {
     document.cookie = name + '=' + encodeURIComponent(value)
       + '; path=/; max-age=31536000; SameSite=Strict';
@@ -84,14 +70,9 @@
     const html = document.documentElement;
     if (t === 'light' || t === 'dark') html.setAttribute('data-theme', t);
     else html.removeAttribute('data-theme');
-    // UI palette for the chosen light/dark theme (hunkyard-theme-palette.js).
     if (window.hunkyard && window.hunkyard.themePalette) window.hunkyard.themePalette.applySaved(html);
   }
 
-  // Rendered markdown follows the code display settings (Pierre applies them
-  // to diffs and code files) through CSS keyed on <html data-line-numbers /
-  // data-code-overflow>: gutter numbers hide, code blocks wrap. Call on load
-  // and after either setting changes.
   function applyDisplayAttributes(root) {
     const html = root || document.documentElement;
     html.setAttribute('data-line-numbers', getSetting('lineNumbers', 'on') === 'off' ? 'off' : 'on');
@@ -120,25 +101,18 @@
     setCookie(SETTINGS_COOKIE, JSON.stringify(settings));
   }
 
-  // ---- Code font ----
-  // The `codeFont` setting overrides --hunkyard-font-code, which code lines,
-  // diff rows, and inline <code> resolve through. An empty value means "use
-  // theme.css's stack", so the override is removed rather than set to a
-  // hardcoded copy of the default — the default can then change in one place.
-  //
-  // The two built-ins are always available. Installed font families are
-  // discovered by the Go server and added by hunkyard-settings-panes.js.
+  // An empty value means "use theme.css's stack", so the override is removed rather
+  // than set to a hardcoded copy of the default — the default can then change in one
+  // place.
   const CODE_FONT_PRESETS = [
     { id: 'default', label: 'Default (GitHub monospace)', stack: '' },
     { id: 'system', label: 'System monospace', stack: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace' },
   ];
   const MAX_CODE_FONT_LENGTH = 256;
 
-  // Returns the sanitized stack, or '' when the value can't be trusted as a
-  // font-family list. setProperty already drops values containing a `;`, but
-  // rejecting the whole class of declaration-escaping characters up front lets
-  // the settings UI tell the user their input was ignored instead of silently
-  // falling back.
+  // setProperty already drops values containing a `;`, but rejecting the whole class
+  // of declaration-escaping characters up front lets the settings UI tell the user
+  // their input was ignored instead of silently falling back.
   function sanitizeCodeFont(value) {
     const v = String(value === null || value === undefined ? '' : value).trim();
     if (!v) return '';
@@ -162,8 +136,6 @@
     return applyCodeFont(getSetting('codeFont', ''));
   }
 
-  // Persists then applies. Returns the stack that was actually stored, so a
-  // caller can detect that an invalid custom value was rejected.
   function setCodeFont(stack) {
     const clean = sanitizeCodeFont(stack);
     setSetting('codeFont', clean);
@@ -171,17 +143,6 @@
     return clean;
   }
 
-  // Updates the navbar comment-count indicator. Both code-review (app.js)
-  // and live-mode (live-mode.js) call this so the pill, classes, and
-  // tooltip stay in lockstep — drift here is the navbar inconsistency the
-  // user keeps noticing. Each mode still owns its own filter-pill counts,
-  // since the filter pill itself isn't shared.
-  //
-  // opts: { totalCount, openCount }
-  //   - totalCount: total comments (open + resolved)
-  //   - openCount:  unresolved comments
-  // Touches: #commentCountNumber (text), #commentCount (.comment-count-resolved
-  // + title), #commentNavGroup (.has-comments + display).
   function updateCommentCountIndicator(opts) {
     var o = opts || {};
     var totalCount = o.totalCount | 0;
@@ -214,12 +175,9 @@
     }
   }
 
-  // ===== Modals =====
-  // Every modal except settings is a <dialog class="modal">. Escape runs the
-  // dialog's onCancel; a dialog without one (a paused review) cannot be
-  // dismissed. The capture listener keeps Escape from reaching the page, and
-  // preventing the keydown also stops the browser's own close request, which
-  // ignores a prevented `cancel` event the second time.
+  // The capture listener keeps Escape from reaching the page, and preventing the
+  // keydown also stops the browser's own close request, which ignores a prevented
+  // `cancel` event the second time.
   var openModals = [];
 
   function onModalKeydown(event) {
@@ -266,25 +224,8 @@
     if (opener && opener.isConnected && !opener.disabled) opener.focus();
   }
 
-  // ===== Toast =====
-  // Unified mini-toast helper used by both code-review (app.js) and
-  // live-mode (live-mode.js). Replaces the prior `showMiniToast`
-  // (app.js, transition-based, rule-compliant) and `showToast`
-  // (live-mode.js, called .remove() directly — violated frontend-js.md
-  // "Never call .remove() on elements with CSS exit animations").
-  //
-  // API: showToast(message, opts?) -> dismiss()
-  //   opts.timeout: ms before auto-dismiss (default 3000, 8000 with an
-  //                 action; pass 0 to keep open)
-  //   opts.kind:    'info' (default) | 'error' | 'success' (sets modifier class)
-  //   opts.action:  { label, onClick(fromKeyboard) } adds a button. Such a
-  //                 toast does not time out while hovered or focused.
-  //   opts.focusAction: move focus to that button
-  //   opts.returnFocus: where Escape on the toast sends focus
-  //
-  // The returned function dismisses the toast early (idempotent).
-  // Cleanup is driven by `transitionend` on the visibility class toggle —
-  // never by an unconditional setTimeout(remove).
+  // Cleanup is driven by `transitionend` on the visibility class toggle — never by
+  // an unconditional setTimeout(remove).
   function ensureToastHost() {
     if (typeof document === 'undefined' || !document.body) return null;
     var host = document.querySelector('.mini-toast-host');
@@ -378,12 +319,6 @@
     }
   }
 
-  // Deletes at once and offers the server's restore of the same record. A
-  // delete button pressed from the keyboard hands its focus to Undo.
-  //   opts.url:         the record's DELETE endpoint
-  //   opts.noun:        'Comment', 'Reply' or 'Message'
-  //   opts.onDeleted(), opts.onRestored(fromKeyboard): refresh the page
-  //   opts.returnFocus(): where Escape on the toast sends focus
   async function deleteWithUndo(opts) {
     var noun = opts.noun.toLowerCase();
     var pressed = document.activeElement;
@@ -415,9 +350,6 @@
     return true;
   }
 
-  // Keeps submit buttons disabled while the field has nothing to send. A
-  // button marked aria-busy stays disabled until its send ends. Returns the
-  // sync to run after setting the value without an input event.
   function disableWhileEmpty(field, buttons) {
     function sync() {
       var empty = field.disabled || !field.value.trim();
@@ -430,8 +362,6 @@
     return sync;
   }
 
-  // ===== formatStatsDuration =====
-  // Human-readable duration: "42s", "3m", "1h", "1h 15m".
   function formatStatsDuration(seconds) {
     if (seconds < 60) return seconds + 's';
     var hours = Math.floor(seconds / 3600);
@@ -441,7 +371,6 @@
     return hours + 'h ' + minutes + 'm';
   }
 
-  // Wire up the summary receipt copy button (once).
   var _summaryBtnWired = false;
   function wireSummaryCopyBtn() {
     if (_summaryBtnWired) return;
@@ -486,23 +415,13 @@
     }
   }
 
-  // ===== Auto-close after approve =====
-  // When `close_on_approve_after_ms` is configured (global-only, see
-  // internal/config/config.go), runFinishReview counts down on the waiting
-  // dialog's message line and calls window.close() once the delay elapses.
-  // A Cancel button (created lazily, reused across approvals) stops the
-  // countdown and leaves the Approved dialog as-is. Ticks once per second
-  // via chained setTimeout so tests can drive it with a fake clock (only
-  // setTimeout/clearTimeout are needed, matching the showToast sandbox).
+  // Chained setTimeout so tests can drive it with a fake clock (only
+  // setTimeout/clearTimeout are needed).
   var CLOSE_COUNTDOWN_TICK_MS = 1000;
-  // In-flight countdown: { cancelled, timers, messageEl, cancelBtn }, or null
-  // when idle. Held at module scope so clearAutoCloseTimers can abort a
-  // countdown started by an earlier call.
   var _autoCloseRun = null;
 
-  // Announce on the shared polite live region. The per-second countdown text
-  // deliberately does NOT live here — repeating it every tick would flood a
-  // screen reader; callers announce once when state changes.
+  // The per-second countdown text deliberately does NOT live here — repeating it
+  // every tick would flood a screen reader.
   function announceAutoClose(text) {
     var el = document.getElementById('copyStatus');
     if (!el) return;
@@ -510,12 +429,9 @@
     el.textContent = text;
   }
 
-  // Aborts any in-flight auto-close countdown and undoes its UI: clears the
-  // pending ticks, marks the run cancelled so already-scheduled callbacks bail
-  // out, hides the Cancel button and drops the timer role from the message
-  // line. Callers must invoke this whenever the reviewer leaves the waiting
-  // dialog ("Back to editing", overlay backdrop) — otherwise the countdown
-  // keeps running behind the dismissed overlay and closes the tab.
+  // Callers must invoke this whenever the reviewer leaves the waiting dialog —
+  // otherwise the countdown keeps running behind the dismissed overlay and closes
+  // the tab.
   function clearAutoCloseTimers() {
     var run = _autoCloseRun;
     _autoCloseRun = null;
@@ -528,9 +444,6 @@
     }
   }
 
-  // Creates (once) or reuses the Cancel button, inserted right after
-  // messageEl so it shows up under the "Closing in Ns…" text. Dynamic
-  // creation avoids template churn across index.html / live-mode markup.
   function ensureCloseCancelBtn(messageEl) {
     var existing = document.getElementById('waitingCloseCancel');
     if (existing) return existing;
@@ -544,9 +457,8 @@
     return btn;
   }
 
-  // Starts (or no-ops) the auto-close countdown for this approval. `ms` is
-  // the resolved `close_on_approve_after_ms` value — undefined/negative
-  // means disabled (matches CloseOnApproveAfterMsEnabled on the Go side).
+  // undefined/negative means disabled (matches CloseOnApproveAfterMsEnabled on the
+  // Go side).
   function scheduleAutoClose(ms, messageEl) {
     clearAutoCloseTimers();
     if (typeof ms !== 'number' || !isFinite(ms) || ms < 0) return;
@@ -582,8 +494,6 @@
     if (messageEl && typeof messageEl.setAttribute === 'function') {
       messageEl.setAttribute('role', 'timer');
     }
-    // Move focus to Cancel so the escape hatch is reachable without hunting,
-    // and announce the countdown once (never per tick).
     if (cancelBtn && typeof cancelBtn.focus === 'function') cancelBtn.focus();
     var totalSecs = Math.ceil(ms / 1000);
     announceAutoClose(
@@ -599,9 +509,6 @@
         // browser didn't open via script), tell the user how to proceed.
         var closedCheckId = setTimeout(function () {
           if (run.cancelled || window.closed) return;
-          // The countdown is spent, so tear it down: drop role="timer" (an
-          // idle timer AT can still read) and hide Cancel, which no longer
-          // cancels anything.
           clearAutoCloseTimers();
           if (messageEl) {
             messageEl.style.display = '';
@@ -625,26 +532,6 @@
     tick();
   }
 
-  // ===== runFinishReview =====
-  // Shared finish-review flow used by both code-review (app.js) and
-  // live-mode (live-mode.js). POSTs /api/finish, parses
-  // {approved, prompt}, drives the #waitingDialog modal (heading,
-  // message, prompt body, "Copy prompt" affordance), replays the
-  // approved-checkmark CSS animation via the offsetWidth reflow trick,
-  // and copies the prompt to the clipboard. The caller owns its own
-  // uiState transition via the onWaiting/onApproved callbacks.
-  //
-  // opts:
-  //   canSubmit()       — optional final check before sending the review.
-  //   onWaiting()        — called after a non-approved finish (caller flips uiState).
-  //   onApproved(prompt) — called after an approved finish. Receives the prompt string.
-  //   onError(err)       — error surfacer (caller decides toast vs. console). Default: console.error.
-  //   dedup              — optional inflight flag (window.hunkyard.live.inflight.makeInFlightFlag()).
-  //                        If provided and busy, the call is a no-op (returns null).
-  //
-  // Returns: Promise<{approved, prompt} | null>. Rejects only when onError is not
-  // supplied; if onError is supplied, the error is delivered there and the promise
-  // resolves to null (matches existing call-site ergonomics).
   var finishInFlight = false;
   async function runFinishReview(opts) {
     var o = opts || {};
@@ -746,13 +633,9 @@
 
       var closeMs;
       if (approved) {
-        // close_on_approve_after_ms is global-only and off by default. Prefer
-        // the value baked into the /api/finish response: the daemon may stop
-        // immediately after an approved finish (stopDaemonOnApproval), so a
-        // separate /api/config round-trip can race and fail. Fall back to the
-        // config endpoint only when the finish payload omits the field (older
-        // daemon). Best-effort — a missing/failed config fetch just means no
-        // auto-close, never blocks the approval itself.
+        // Prefer the value baked into the /api/finish response: the daemon may stop
+        // immediately after an approved finish, so a separate /api/config round-trip can
+        // race and fail. Fall back only when the payload omits the field (older daemon).
         if (typeof data.close_on_approve_after_ms === 'number') {
           closeMs = data.close_on_approve_after_ms;
         } else {
@@ -787,22 +670,7 @@
     }
   }
 
-  // ===== waitForSession =====
-  // Shared base poll for the deferred-init readiness gate. The server
-  // returns 503 until SetSession() completes — every endpoint other
-  // than /api/health is gated. Callers (code-review init,
-  // live-mode init) wrap this with their own UI hook via
-  // onProgress(elapsedMs).
-  //
-  // opts:
-  //   url        — defaults to '/api/session'.
-  //   intervalMs — poll interval, default 200.
-  //   maxWaitMs  — optional cap; rejects after with a timeout error.
-  //   onProgress — optional (elapsedMs) => void, called before each retry sleep.
-  //   signal     — optional AbortSignal; rejects with AbortError when aborted.
-  //
-  // Resolves with the parsed JSON payload on the first non-503 response.
-  // Throws on network error, 5xx (other than 503), or non-JSON-shaped failures.
+  // The server returns 503 until SetSession() completes.
   async function waitForSession(opts) {
     var o = opts || {};
     var url = o.url || '/api/session';
@@ -854,44 +722,6 @@
     }
   }
 
-  // ===== installSidebarResize =====
-  // Shared sidebar/panel pointer-drag resize helper. Used by code-review
-  // (app.js: file-tree handle, comments-panel handle) and live-mode
-  // (panel-render: comments-panel handle).
-  //
-  // Owns all the bits the bare-bones live-mode implementation was missing:
-  //   - Pointer capture (drag survives leaving the handle / window).
-  //   - body.sidebar-resizing class — locks the cursor and disables text
-  //     selection page-wide so the cursor doesn't flicker when the pointer
-  //     leaves the strip mid-drag (style.css owns the rules).
-  //   - Persistence on pointerup via setSetting(settingKey, width).
-  //   - Min clamp, and a max that leaves the neighbouring column usable.
-  //   - Keyboard a11y: ArrowLeft / ArrowRight nudges by 16px.
-  //   - Double-click or Enter returns to the stylesheet's default width.
-  //
-  // The width is written to --panel-width on the panel. The stylesheet uses it
-  // for both the width and the distance a hidden panel slides.
-  //
-  // Args:
-  //   handle — the resize handle element (gets pointer events).
-  //   panel  — the panel whose width is being changed.
-  //   opts:
-  //     settingKey — string. hunkyard-settings key for persistence (required for save).
-  //     min        — number. Minimum width in px (default 200).
-  //     edge       — 'left' | 'right'. Which edge of the panel the handle sits on.
-  //                  'right' (default): handle on panel's right edge, drag-right grows.
-  //                  'left':  handle on panel's left edge,  drag-left  grows.
-  //     column     — element sharing the row with the panel. The panel may not
-  //                  widen past what leaves it columnMin px, though its default
-  //                  width and a quarter of the window are always allowed. A
-  //                  saved width that no longer fits is shown narrower and kept
-  //                  for a larger window.
-  //     columnMin  — number. Required with column.
-  //
-  // Returns a teardown function that removes the listeners and clears state.
-  //
-  // Pure helper exposed alongside (resizedWidth) so tests can exercise
-  // the math without a DOM.
   function resizedWidth(startWidth, startX, currentX, edge, min, max) {
     if (typeof min !== 'number' || min < 0) min = 200;
     var dir = edge === 'left' ? -1 : 1;
@@ -910,7 +740,6 @@
     var edge = (o.edge === 'left') ? 'left' : 'right';
 
     var column = o.column || null;
-    // The width the user asked for; null follows the stylesheet.
     var preferred = settingKey ? getSetting(settingKey, null) : null;
     if (typeof preferred !== 'number' || preferred < min) preferred = null;
 
@@ -935,8 +764,7 @@
       try { setSetting(settingKey, preferred); } catch (_) {}
     }
 
-    // The separator's value is the panel width in pixels; a hidden panel
-    // measures 0 and keeps the last value.
+    // A hidden panel measures 0 and keeps the last value.
     function reportWidth() {
       var width = Math.round(panel.getBoundingClientRect().width);
       if (!width) return;
@@ -1039,7 +867,6 @@
     };
   }
 
-  // ===== Image upload (paste + drag-drop) for comment textareas =====
   var pendingImageSeq = 0;
 
   function insertAtCursor(textarea, text) {
@@ -1070,9 +897,6 @@
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
-  // hasPendingUpload reports whether body still holds the placeholder of an
-  // image paste that has not finished uploading: saving it then would keep
-  // the placeholder instead of the image.
   function hasPendingUpload(body) {
     return /\]\(hunkyard-pending-\d+\)/.test(body || '');
   }
@@ -1158,12 +982,9 @@
     attachImageDragDrop(textarea);
   }
 
-  // Set once the daemon announced server-shutdown; the page is read only from
-  // then on, so nothing may re-enable finishing.
+  // The page is read only from then on, so nothing may re-enable finishing.
   var serverStopped = false;
 
-  // Shows the finish button as a disabled "Session complete" once the server
-  // has stopped. Returns true when it did, so callers skip their own label.
   function lockFinishBtnIfStopped(btn) {
     if (!serverStopped || !btn) return false;
     btn.textContent = 'Session complete';
@@ -1172,9 +993,6 @@
     return true;
   }
 
-  // A paused review: the daemon freed its port after idle_pause_minutes and
-  // comes back through the agent (`hunkyard --session <id>`). The tab says so
-  // instead of "Session complete", and reconnects when the review resumes.
   var paused = false;
 
   function pausedOverlayHTML(info) {
@@ -1212,10 +1030,8 @@
     }
   }
 
-  // isOwnReviewServing reports whether this port is serving the paused
-  // review again. Another review can take a freed port (the default 5000),
-  // and the tab must not quietly turn into it. /api/session answers 503
-  // until the resumed daemon is ready.
+  // Another review can take a freed port (the default 5000), and the tab must not
+  // quietly turn into it.
   function isOwnReviewServing(reviewId, fetchFn) {
     return Promise.resolve()
       .then(function () { return fetchFn('/api/session', { cache: 'no-store' }); })
@@ -1227,8 +1043,6 @@
       .catch(function () { return false; });
   }
 
-  // While paused, check every few seconds whether the review came back on
-  // this port (`hunkyard --session <id>` reuses it when free) and reload.
   var resumeTimer = null;
   function watchForResume(reviewId) {
     if (resumeTimer || typeof fetch !== 'function' || typeof setInterval !== 'function') return;
@@ -1288,8 +1102,6 @@
     }
     return a.length - b.length;
   }
-
-  // ===== project prompt trust =====
 
   var AGENT_PROMPTS_GUIDE_URL = 'https://github.com/BSH2409/hunkyard/blob/main/docs/agent-prompts.md';
   var COMMAND_HOOKS_GUIDE_URL = 'https://github.com/BSH2409/hunkyard/blob/main/docs/agent-hooks.md';
@@ -1449,7 +1261,6 @@
       return;
     }
     finishBtn.title = '';
-    // Re-enable after trust; skip if finish flow already moved to waiting state.
     if (!isFinishSubmitted(finishBtn)) {
       finishBtn.disabled = false;
     }
