@@ -1,13 +1,3 @@
-// Regression: app.js calls window.hunkyard.shared.installSidebarResize(...) at
-// init time (and uses other window.hunkyard.shared.* helpers). hunkyard-shared.js
-// must be loaded AND parsed before app.js executes, otherwise:
-//   TypeError: Cannot read properties of undefined (reading 'installSidebarResize')
-//
-// Two requirements for the non-live (code-review) branch in index.html:
-//   1. hunkyard-shared.js must actually be loaded (it's a dependency of app.js).
-//   2. Dynamically-inserted <script> tags must set async=false to preserve
-//      DOM execution order (the live branch already does this).
-
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
@@ -34,10 +24,8 @@ test('index.html non-live branch loads hunkyard-shared.js (app.js depends on win
 test('index.html non-live branch sets async=false on dynamically inserted scripts', () => {
   const elseBlock = getElseBlock();
 
-  // Find every `var X = document.createElement('script')` declaration in the
-  // else block and assert each one is followed by an `X.async = false`.
-  // Without this, dynamically-inserted scripts default to async=true and may
-  // execute out of DOM order.
+  // Dynamically-inserted scripts default to async=true and may execute out of DOM
+  // order.
   const scriptDecls = [...elseBlock.matchAll(
     /var (\w+) = document\.createElement\('script'\);/g
   )].map(m => m[1]);

@@ -20,7 +20,6 @@ test('setReady transitions to ready and stops timeout', () => {
   ctl.setReady();
   assert.equal(ctl.state(), 'ready');
   assert.deepEqual(events, [['connecting', undefined], ['ready', undefined]]);
-  // Timeout should not fire after ready.
   return new Promise((resolve) => setTimeout(resolve, 80)).then(() => {
     assert.equal(ctl.state(), 'ready');
     assert.deepEqual(events, [['connecting', undefined], ['ready', undefined]]);

@@ -1,7 +1,3 @@
-// live-route-utils.js — pure URL/route helpers shared by live-mode.js
-// and Node-based tests. Browser path: <script src=...> attaches to
-// window.hunkyard.liveUtils. Node path: module.exports.
-
 (function (root, factory) {
   const api = factory();
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -22,7 +22,6 @@ test('compatibility styles use public spacing and separator variables', () => {
 });
 
 test('documents and placeholders shrink the empty code row; loading stubs keep theirs', () => {
-  // The host only needs querySelector; answer with what the selector asks for.
   const host = classes => ({
     querySelector(selector) {
       const wantsDoc = selector.includes('.pierre-document') && classes.includes('pierre-document');
@@ -37,8 +36,6 @@ test('documents and placeholders shrink the empty code row; loading stubs keep t
   assert.equal(dom.isFileLevelOnly(host(['diff-deleted-placeholder', 'pierre-loading'])), false);
   assert.equal(dom.isFileLevelOnly(host(['image-diff'])), true);
   assert.equal(dom.isFileLevelOnly(host([])), false);
-  // The rule that keeps Pierre from counting a full empty row under the
-  // content while leaving the row measurable, so Pierre measures the content.
   const emptyRow = dom.unsafeCSS.match(/:host\(\[data-hunkyard-document\]\) \[data-content\] > \[data-line\] \{([^}]*)\}/);
   assert.ok(emptyRow, 'rule for the empty row');
   assert.match(emptyRow[1], /height: 1px;/);
@@ -81,20 +78,16 @@ test('cached rendering retains quotes when the returned host attaches in the sam
   await Promise.resolve();
   assert.deepEqual([...(CSS.highlights.get('hunkyard-quote') || [])].map(range => range.toString()), ['selectedWord']);
 
-  // Unmounting the host releases its registered quote.
   decorations.unmount(host);
   host.isConnected = false;
   await Promise.resolve();
   assert.equal(CSS.highlights.has('hunkyard-quote'), false);
 
-  // A render abandoned before attachment must never leave a stale range.
   decorations.mount(host, 'example.js', quoted);
   decorations.unmount(host);
   await Promise.resolve();
   assert.equal(CSS.highlights.has('hunkyard-quote'), false);
 
-  // If a host detaches without an explicit unmount, mounting another host
-  // prunes the detached host's quote.
   host.isConnected = true;
   decorations.mount(host, 'example.js', quoted);
   await Promise.resolve();

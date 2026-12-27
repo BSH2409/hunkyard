@@ -1,16 +1,9 @@
-// hunkyard-activity.js — tells the daemon someone is using the review, so an
-// open tab with nobody at it does not keep the review from pausing. Reports
-// only real interaction, at most once per throttle window.
 // Depends on no other window.hunkyard namespace.
 (function () {
   'use strict';
 
   var EVENTS = ['pointerdown', 'keydown', 'wheel', 'scroll', 'focusin'];
 
-  // start({ post, throttleMs, target, now }): post() sends the report
-  // (default: POST /api/activity). Returns { stop(), mark() }; mark() reports
-  // interaction seen elsewhere (the live/preview iframe) under the same
-  // throttle.
   function start(opts) {
     var o = opts || {};
     var target = o.target || (typeof document !== 'undefined' ? document : null);

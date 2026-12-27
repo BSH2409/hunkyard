@@ -25,7 +25,6 @@ test('implicitRole is case-insensitive', () => {
   assert.equal(u.implicitRole('button'), 'button');
 });
 
-// Minimal node-side stub: a "node" is { tagName, id, parent, children, attrs, text }.
 function n(tagName, opts = {}) {
   const node = {
     tagName: tagName.toUpperCase(),
@@ -176,8 +175,6 @@ test('walkAncestors returns array from element to anchor root inclusive', () => 
   assert.equal(chain[0], span);
   assert.equal(chain[3], main);
 });
-
-// ---- Phase D resolver tests ----
 
 test('verifyTagChain returns true when each ancestor tagName matches chain', () => {
   const body = { tagName: 'BODY', parentElement: null };
@@ -350,7 +347,6 @@ test('resolvePin: no fallback fields → drifted on selector miss', () => {
   assert.equal(r.status, 'drifted');
 });
 
-// ---------- fingerprint + comparePin ----------
 function fpEl({ text = 'Pay now', html = '<button class="pay">Pay now</button>', around = 'Total $10. Pay now Terms apply.', w = 120, h = 40 } = {}) {
   return {
     textContent: text,

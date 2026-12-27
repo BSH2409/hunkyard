@@ -27,7 +27,6 @@ test('boosted copies of every bundled theme make all token colours readable on c
       for (const bg of backgrounds) {
         assert.ok(boost.contrast(hex, bg) >= 4.5, `${info.id} token ${originals[i]} -> ${hex} on ${bg}`);
       }
-      // Readable colours keep their exact value; others keep their hue.
       const original = boost.parse(originals[i], backgrounds[0]);
       if (backgrounds.every(bg => boost.contrast(original, bg) >= boost.TOKEN_CONTRAST)) {
         assert.equal(hex, original, `${info.id} readable token ${original} changed`);
@@ -66,7 +65,6 @@ test('themes() registers each boosted theme once and leaves the pair alone when 
 test('palette line colours count as code backgrounds (GitHub dark: purple on green additions)', async () => {
   const { bundledThemes, normalizeTheme } = await import('shiki');
   const theme = normalizeTheme((await bundledThemes['github-dark-default']()).default);
-  // hunkyard-palette.css :root[data-hunkyard-palette="github-dark-default"]
   const overrides = {
     addition: 'rgba(46, 160, 67, 0.15)', deletion: 'rgba(248, 81, 73, 0.1)',
     additionEmphasis: '#2ea04366', deletionEmphasis: '#f851494d',

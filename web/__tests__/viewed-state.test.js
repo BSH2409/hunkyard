@@ -1,5 +1,4 @@
 'use strict';
-// Viewed state stores the file_hash seen when a file was marked viewed.
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

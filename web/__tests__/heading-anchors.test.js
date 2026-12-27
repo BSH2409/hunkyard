@@ -3,7 +3,6 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
 
-// Load hunkyard-line-blocks.js in a fake-browser shim.
 const src = fs.readFileSync(path.join(__dirname, '..', 'hunkyard-line-blocks.js'), 'utf8');
 const fn = new Function('window', 'document', src + '\nreturn window;');
 const sandbox = {
@@ -20,8 +19,6 @@ const sandbox = {
 };
 fn(sandbox.window, sandbox.document);
 const { slugifyHeading } = sandbox.window.hunkyard.lineBlocks;
-
-// --- slugifyHeading ---
 
 test('slugifyHeading lowercases and replaces spaces with hyphens', () => {
   assert.equal(slugifyHeading('Hello World'), 'hello-world');
@@ -64,9 +61,6 @@ test('slugifyHeading matches GitHub-style slug for typical headings', () => {
   assert.equal(slugifyHeading('1. First Step'), '1-first-step');
 });
 
-// --- Duplicate heading dedup (mirrors the Map-based counter in app.js heading_open) ---
-
-// Helper: simulates the dedup logic used in app.js heading_open renderer
 function dedupSlug(baseSlug, counter) {
   const count = counter.get(baseSlug) || 0;
   const slug = count === 0 ? baseSlug : baseSlug + '-' + count;
@@ -99,7 +93,6 @@ test('counter resets between render passes (fresh Map)', () => {
   const first = dedupSlug(slugifyHeading('Examples'), counter1);
   dedupSlug(slugifyHeading('Examples'), counter1);
 
-  // Simulate new render pass — fresh counter
   const counter2 = new Map();
   const fresh = dedupSlug(slugifyHeading('Examples'), counter2);
 

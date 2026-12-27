@@ -1,10 +1,5 @@
-// Perf: word-diff pairing + intra-line diff on realistic hunk shapes.
-// Run: npm run test:perf.
-//
-// Production caps bound this path (pairing skipped past 8 del+add lines,
-// wordDiff skipped past 500 chars), so these benches lock the capped worst
-// case: a 4x4 pairing set and 500-char lines. If someone loosens a cap, the
-// bench — not a user's tab — finds out first.
+// Production caps bound this path (pairing skipped past 8 del+add lines, wordDiff
+// skipped past 500 chars), so these benches lock the capped worst case.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -62,7 +57,6 @@ function codeLine(n) {
   return parts.join(' ').slice(0, n);
 }
 
-// Max-capped pairing shape: 4 removed + 4 added lines (del+add == 8).
 const removed = [codeLine(120), codeLine(120), codeLine(120), codeLine(120)];
 const added = removed.map((l) => l.replace(/_\d+/, '_changed'));
 

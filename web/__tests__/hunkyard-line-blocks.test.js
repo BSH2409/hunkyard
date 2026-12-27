@@ -5,7 +5,6 @@ const fs = require('node:fs');
 const markdownit = require('markdown-it');
 const gfm = require('../hunkyard-gfm.js');
 
-// Load hunkyard-line-blocks.js in a fake-browser shim.
 const src = fs.readFileSync(path.join(__dirname, '..', 'hunkyard-line-blocks.js'), 'utf8');
 const fn = new Function('window', 'document', src + '\nreturn window;');
 const sandbox = {
@@ -16,7 +15,6 @@ const sandbox = {
           return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
         }
       },
-      // Stand-in for hunkyard-code-highlight.js: yaml "grammar" colours keys.
       codeHighlight: {
         lines: function(content, lang) {
           if (lang !== 'yaml') return null;
@@ -31,8 +29,6 @@ const sandbox = {
 };
 fn(sandbox.window, sandbox.document);
 const lineBlocks = sandbox.window.hunkyard.lineBlocks;
-
-// --- rewriteFrontmatterAsYamlFence ---
 
 test('rewriteFrontmatterAsYamlFence converts only valid opening and closing delimiters', () => {
   const content = '---\nname: demo\n...\n\n# Body';
@@ -104,8 +100,6 @@ test('rewriteFrontmatterAsYamlFence preserves line count and document maps', () 
   assert.ok(blocks.some(block => block.startLine === 8 && /<h1/.test(block.html)));
 });
 
-// --- findCloseToken ---
-
 test('findCloseToken finds matching close token at depth 1', () => {
   const tokens = [
     { type: 'paragraph_open' },
@@ -134,8 +128,6 @@ test('findCloseToken returns openIdx when no close found', () => {
   assert.equal(lineBlocks.findCloseToken(tokens, 0), 0);
 });
 
-// --- addGapLineBlocks ---
-
 test('addGapLineBlocks fills gaps between covered ranges', () => {
   const blocks = [];
   const sourceLines = ['alpha', 'beta', 'gamma', 'delta'];
@@ -158,8 +150,6 @@ test('addGapLineBlocks marks empty lines as isEmpty', () => {
   assert.equal(blocks[3].isEmpty, false);
 });
 
-// --- rendered tables ---
-
 test('buildLineBlocks groups table rows for native table rendering', () => {
   const md = markdownit();
   const source = '| Label | Status |\n' +
@@ -179,8 +169,6 @@ test('buildLineBlocks groups table rows for native table rendering', () => {
   assert.match(blocks[0].html, /<col style="width:35\.71%"><col style="width:64\.29%">/);
   assert.match(blocks[2].html, /<col style="width:35\.71%"><col style="width:64\.29%">/);
 });
-
-// --- buildLineBlocks ---
 
 test('buildLineBlocks with simple paragraph tokens produces correct blocks', () => {
   const content = 'Hello world\n\nSecond paragraph';
@@ -203,12 +191,11 @@ test('buildLineBlocks with simple paragraph tokens produces correct blocks', () 
   };
 
   const blocks = lineBlocks.buildLineBlocks(tokens, mockMd, content);
-  // Should have: paragraph block (line 1), gap block (line 2 empty), paragraph block (line 3)
   assert.equal(blocks.length, 3);
   assert.equal(blocks[0].startLine, 1);
   assert.equal(blocks[0].endLine, 1);
   assert.ok(blocks[0].html.includes('Hello world'));
-  assert.equal(blocks[1].startLine, 2); // gap line (empty)
+  assert.equal(blocks[1].startLine, 2);
   assert.equal(blocks[1].isEmpty, true);
   assert.equal(blocks[2].startLine, 3);
   assert.equal(blocks[2].endLine, 3);
@@ -229,14 +216,10 @@ test('buildLineBlocks skips hidden tokens', () => {
   };
 
   const blocks = lineBlocks.buildLineBlocks(tokens, mockMd, content);
-  // Hidden tokens skipped, but gap-line blocks cover all source lines
   assert.equal(blocks.length, 1);
   assert.equal(blocks[0].startLine, 1);
-  // Gap block for the uncovered line
   assert.equal(blocks[0].html, 'visible line');
 });
-
-// --- buildLineBlocks: split disclosures, quote rows, indented code ---
 
 function blocksFor(content) {
   const md = gfm.use(markdownit({ html: true }));

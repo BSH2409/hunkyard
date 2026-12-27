@@ -36,8 +36,6 @@
     try { return JSON.parse(decodeURIComponent(match[1])) || {}; } catch (_) { return {}; }
   }
 
-  // Theme <html> with the saved palette (window.hunkyard.palettes, from
-  // pierre/palettes.js). Safe to call again after a theme or palette change.
   function applySaved(root) {
     const palettes = window.hunkyard && window.hunkyard.palettes;
     if (!palettes) return;

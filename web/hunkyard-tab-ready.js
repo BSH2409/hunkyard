@@ -1,14 +1,7 @@
-// hunkyard-tab-ready.js — tab title badge when a review round becomes ready
-// while the page is hidden.
-//
 // Deliberately no browser Notification API: hunkyard serves on an ephemeral
-// localhost port, so a permission grant never carries over to the next run
-// and Notification.permission is effectively always 'default'. Desktop
-// notifications are the server's job instead, gated by the
-// `notify_on_round_ready` config key (see internal/notify).
-//
-// Browser: attach via window.hunkyard.createTabReady / window.hunkyard.tabReady.
-// Node path: module.exports for unit tests.
+// localhost port, so a permission grant never carries over to the next run and
+// Notification.permission is effectively always 'default'. Desktop notifications
+// are the server's job instead (`notify_on_round_ready`).
 'use strict';
 
 function createTabReady(deps) {

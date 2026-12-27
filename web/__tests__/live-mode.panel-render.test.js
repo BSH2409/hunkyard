@@ -1,31 +1,14 @@
-// live-mode.panel-render.test.js — granular update path for the
-// comments-side panel.
-//
-// Until the granular fix, renderCommentsPanel() did `panelBody.innerHTML = ''`
-// on every refresh — visible flicker, scroll position lost, and (worst) any
-// open composer's textarea got torn out and rebuilt the moment an unrelated
-// pin's reply arrived over SSE. The tests below pin the new behaviour:
-//
-//   1. Scroll position preserved across updates.
-//   2. Reused card wrappers are the SAME node instance (so a focused
-//      textarea inside an unrelated card survives an update).
-//   3. Filter changes hide/show without rebuilding unaffected cards.
-//   4. Empty state ↔ populated transitions still work.
-//   5. Group-by-route insertion + removal as comments shift between routes.
 'use strict';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const markdownit = require('../markdown-it.min.js');
 
-// We require the real route-utils so groupCommentsByRoute behaves exactly as
-// it does in the browser; only the DOM is stubbed.
+// We require the real route-utils so groupCommentsByRoute behaves exactly as it
+// does in the browser.
 require('../live-route-utils.js');
 const { create } = require('../live-mode.panel-render.js');
 
-// --------------------------- minimal DOM stub ------------------------------
-// Just enough to satisfy parent/sibling traversal, insertBefore, removeChild,
-// scrollTop assignment, and the render module's reads of dataset / classList.
 function makeNode(tag) {
   const el = {
     nodeType: 1,
@@ -34,7 +17,6 @@ function makeNode(tag) {
     get className() { return this._className; },
     set className(v) {
       this._className = String(v || '');
-      // Keep classList in sync so tests can use either API.
       this.classList._s = new Set(this._className.split(/\s+/).filter(Boolean));
     },
     textContent: '',
@@ -112,9 +94,6 @@ function makeDocument() {
   };
 }
 
-// Render module reads window.hunkyard.live.row for renderLivePinRow. The
-// fallback path (no row module) builds plain comment-card divs — perfect for
-// asserting against without hauling in the full row module.
 function setupDom() {
   const doc = makeDocument();
   const panel = doc.createElement('div');
@@ -139,8 +118,6 @@ function teardownDom(prev) {
 }
 
 function snapshotIds(panelBody) {
-  // Flatten panelBody → for each comments-panel-file-group, return the ids
-  // of its comment-card descendants in order.
   const out = [];
   for (const group of panelBody.childNodes) {
     if (!group.classList.contains('comments-panel-file-group')) continue;
@@ -169,8 +146,6 @@ function makeCtl(panelBody, extras) {
   });
   return { ctl, state };
 }
-
-// ---------------------------------- tests ----------------------------------
 
 test('renderCommentsPanel: empty comments -> "No pins yet" placeholder', () => {
   const prev = { document: global.document, window: global.window };
@@ -328,7 +303,6 @@ test('renderCommentsPanel: all-filtered-out shows filter-specific message and cl
     assert.ok(panelBody.firstChild.classList.contains('comments-panel-empty'));
     assert.equal(panelBody.firstChild.textContent, 'No resolved pins.');
 
-    // Switching back populates without losing data.
     state.liveFilter = 'all';
     ctl.renderCommentsPanel();
     assert.deepEqual(snapshotIds(panelBody), [{ route: '/a', ids: ['1'] }]);
@@ -349,7 +323,6 @@ test('renderCommentsPanel: scroll position preserved across updates', () => {
     ctl.renderCommentsPanel();
     panelBody.scrollTop = 173;
 
-    // Add a third comment (typical SSE comments-changed flow).
     state.comments.push({ id: '3', body: 'c', path: '/x' });
     ctl.renderCommentsPanel();
 
@@ -376,17 +349,13 @@ test('renderCommentsPanel: unchanged cards keep the SAME wrapper instance (focus
     const wrapperBefore_1 = cards1.childNodes[0];
     const wrapperBefore_2 = cards1.childNodes[1];
 
-    // An "unrelated pin's reply submits in parallel": comment #2 mutates,
-    // #1 is untouched. The bug: wholesale rebuild rebuilds #1's wrapper too,
-    // killing focus on a textarea inside it. The fix: #1's wrapper is the
-    // exact same node instance afterwards.
     state.comments[1] = Object.assign({}, state.comments[1], { body: 'b updated' });
     ctl.renderCommentsPanel();
 
     const cards2 = panelBody.firstChild.childNodes.find(n => n.classList.contains('comments-panel-file-cards'));
     assert.strictEqual(cards2.childNodes[0], wrapperBefore_1, 'unrelated card wrapper must be identity-preserved');
     assert.notStrictEqual(cards2.childNodes[1], wrapperBefore_2, 'mutated card wrapper must be replaced');
-    assert.deepEqual(snapshotIds(panelBody), ids); // ordering identical
+    assert.deepEqual(snapshotIds(panelBody), ids);
   } finally {
     teardownDom(prev);
   }
@@ -407,7 +376,6 @@ test('renderCommentsPanel: route group appears/disappears as last pin moves out'
       { route: '/y', ids: ['2'] },
     ]);
 
-    // Comment 2 deleted → /y group must disappear.
     state.comments = [{ id: '1', body: 'a', path: '/x' }];
     ctl.renderCommentsPanel();
     assert.deepEqual(snapshotIds(panelBody), [{ route: '/x', ids: ['1'] }]);
@@ -490,8 +458,6 @@ test('panel card click delegates pin focus to the chrome activation path', () =>
     const activated = [];
     state.comments = [pin];
     state.openPinAndFocus = comment => activated.push(comment);
-    // A direct agent send here would recreate the duplicate/racy path this
-    // regression test is intended to prevent.
     state.postToAgent = () => assert.fail('panel renderer must not post agent messages');
 
     ctl.installPanelCardRendererClick();

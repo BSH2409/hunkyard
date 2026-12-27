@@ -1,7 +1,3 @@
-// Image diff for changed PNG, JPEG, GIF and WebP files: base and head side by
-// side, a slider that reveals the head over the base, or an onion skin that
-// fades between them. Bytes come from /api/file/image; app.js mounts the
-// element in the file's Pierre item.
 (function () {
   'use strict';
 
@@ -48,9 +44,6 @@
     return { figure: figure, img: img };
   }
 
-  // build returns the image diff element. opts: { path, status, baseUrl,
-  // headUrl, onFallback } — onFallback runs once when no image can load; a
-  // single failed side keeps the other and offers a retry.
   function build(opts) {
     var root = make('div', 'image-diff');
     var failedImages = [];

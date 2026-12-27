@@ -1,38 +1,11 @@
-// live-mode.js — live-mode chrome controller. Vanilla JS, no build step.
-//
-// Boot order:
-//   1. Wait for /api/session
-//   2. Inject live-mode chrome into the existing header (R3) and append
-//      a .hunkyard-live-iframe-pane sibling to .main-content (R1)
-//   3. Wire viewport selector, drag resize, route detection, comment list
-//
-// All state on window.hunkyard.live (see contract block below).
-
 (function () {
   'use strict';
 
-  // ----- State namespace contract -----
-  /**
-   * Live-mode shared state — populated by live-mode.js and mutated by
-   * postMessage handlers from the agent.
-   *
-   * @typedef {object} HunkyardLiveState
-   * @property {object|null} session         /api/session payload
-   * @property {string[]}    routes          Pathnames seen this session
-   * @property {string}      currentRoute    Currently displayed pathname
-   * @property {{w:number,h:number,key:string}} viewport
-   * @property {"navigate"|"pin"} mode
-   * @property {object[]}    comments        Flat list (cached per route)
-   * @property {boolean}     pinModeEnabled  Gated until agent reports ready
-   * @property {string|null} pendingPinId    Deep-link #pin=<id> target
-   */
   window.hunkyard = window.hunkyard || {};
-  // Sub-modules (composer, dispatch, deeplink, etc.) load before this
-  // file and each set `root.hunkyard.live = root.hunkyard.live || {}` to register
-  // their sub-namespaces. That means the object often already exists by the
-  // time we get here — we must MERGE defaults onto it rather than skip via
-  // `||`, otherwise `state.routes` ends up undefined and recordRoute() throws
-  // before boot completes.
+  // Sub-modules load before this file and register on the same object, so it often
+  // already exists here — we must MERGE defaults onto it rather than skip via `||`,
+  // otherwise `state.routes` ends up undefined and recordRoute() throws before boot
+  // completes.
   window.hunkyard.live = window.hunkyard.live || {};
   var state = window.hunkyard.live;
   var stateDefaults = {
@@ -46,21 +19,16 @@
     pinModeEnabled: false,
     agentConnectionState: 'connecting',
     pendingPinId: null,
-    // Per-pin collapse override store (consumed by buildCommentCard via the
-    // get/setCollapseOverride callbacks). Map<commentId, boolean>.
     liveCollapseOverrides: new Map(),
   };
   Object.keys(stateDefaults).forEach(function (k) {
     if (state[k] === undefined) state[k] = stateDefaults[k];
   });
   var shared = window.hunkyard.shared;
-  var activityTracker = null; // set in boot(); the iframe agent reports through it
+  var activityTracker = null;
   var utils = window.hunkyard.liveUtils;
   var inflightAPI = (window.hunkyard && window.hunkyard.live && window.hunkyard.live.inflight) || null;
 
-  // ===== Tab-Ready Indicator =====
-  // Same pattern as app.js: ● in the title when a new round starts while the
-  // tab is hidden. Desktop notifications are server-side (notify_on_round_ready).
   var tabReady = (window.hunkyard && window.hunkyard.createTabReady)
     ? window.hunkyard.createTabReady()
     : null;
@@ -94,9 +62,6 @@
     };
   }
 
-  // Dedup guards for async ops triggerable from multiple sources (button
-  // click + Cmd+Enter, double-click, race between Esc-then-Save, etc.).
-  // Per-id Sets for comment-scoped ops; singleton flag for finish review.
   var resolveInFlight = inflightAPI ? inflightAPI.makeInFlightSet() : null;
   var replyInFlight = inflightAPI ? inflightAPI.makeInFlightSet() : null;
   var editInFlight = inflightAPI ? inflightAPI.makeInFlightSet() : null;
@@ -106,8 +71,6 @@
   var els = {};
   var connectionCtl = null;
 
-  // Internal installer + panel-refresh registries. Sub-modules append here,
-  // not by mutating window.
   var installers = [];
   var panelRefreshFns = [];
   function registerInstaller(fn) { installers.push(fn); }
@@ -162,11 +125,6 @@
     });
   }
 
-  // Resilient session poll: delegates to the shared base poll, which
-  // handles the 503-until-SetSession-completes window. Cap matches the
-  // historical 60 * 250ms = 15s budget; the prior implementation used
-  // shared.fetchJSON (which throws on 503) — the new helper polls
-  // natively, no error rethrow is needed.
   async function waitForSession() {
     return await shared.waitForSession({
       url: '/api/session',
@@ -176,20 +134,12 @@
   }
 
   function buildShell() {
-    // R1 + R3: do NOT wipe <body>. Inject controls into existing .header-*
-    // slots; append iframe pane as a sibling of .main-content inside
-    // .main-layout. The existing .comments-panel is reused for the
-    // live-mode comment list (R5).
-
-    // Reveal the comments-panel (existing markup is hidden by default).
     var commentsPanel = document.getElementById('commentsPanel');
     if (commentsPanel) commentsPanel.classList.remove('comments-panel-hidden');
 
-    // Sync --header-height + --hunkyard-header-height to the live header height.
-    // app.js does this for code-review but doesn't run on /live, so without
-    // this the comments-panel + sidebar-resize-handle's sticky offsets fall
-    // back to a hard-coded 49px and the resizer's hit area drifts off the
-    // panel boundary in some viewports.
+    // app.js does this for code-review but doesn't run on /live, so without this the
+    // sticky offsets fall back to a hard-coded 49px and the resizer's hit area drifts
+    // off the panel boundary in some viewports.
     var headerEl = document.querySelector('.header');
     if (headerEl) {
       var hh = headerEl.getBoundingClientRect().height;
@@ -204,7 +154,6 @@
       }
     }
 
-    // --- Header-right: viewport toggle + mode toggle + round counter ---
     var headerRight = document.querySelector('.header .header-right');
     if (headerRight) {
       var vp = document.createElement('div');
@@ -217,7 +166,6 @@
         return '<button type="button" class="toggle-btn" data-viewport="' + preset.key +
           '" aria-pressed="false"' + title + '>' + preset.label + '</button>';
       });
-      // The width field takes the Custom button's place, at the button's width.
       var customButton = presetButtons.pop();
       vp.innerHTML = presetButtons.join('') +
         '<div class="hunkyard-live-viewport-custom">' + customButton +
@@ -226,8 +174,6 @@
           '</div>' +
         '</div>';
 
-      // Mode toggle (R4): .diff-mode-toggle + .toggle-btn; pin uses native disabled.
-      // Default to Comment mode; the button stays disabled until agent-ready.
       var md = document.createElement('div');
       md.className = 'diff-mode-toggle';
       md.id = 'liveModeToggle';
@@ -237,7 +183,6 @@
         '<button type="button" class="toggle-btn active" data-mode="pin" disabled title="Loading…" aria-pressed="true" aria-label="Comment mode"><span>Comment</span><kbd id="liveModeShortcut" aria-hidden="true"></kbd></button>' +
         '<button type="button" class="toggle-btn" data-mode="area" data-live-shortcut="toggle_area_mode" disabled aria-pressed="false">Area</button>';
 
-      // Connection status chip (connecting / unavailable only — ready is silent).
       var connStatus = document.createElement('div');
       connStatus.className = 'hunkyard-live-conn-status';
       connStatus.id = 'liveConnStatus';
@@ -248,17 +193,10 @@
         '<span class="hunkyard-live-conn-status-dot" aria-hidden="true"></span>' +
         '<span class="hunkyard-live-conn-status-text" id="liveConnStatusText">Connecting…</span>';
 
-      // Round counter: code-review writes its round indicator into
-      // #headerNotify (header-left). Reuse that slot so the live-mode
-      // counter appears in the same visual position as the code-review one.
-      // Hide #viewedCount (used in code-review for the file-viewed counter,
-      // irrelevant in live mode).
       var legacyViewed = document.getElementById('viewedCount');
       if (legacyViewed) legacyViewed.style.display = 'none';
       var rc = document.getElementById('headerNotify');
       if (!rc) {
-        // Defensive fallback: synthesize the slot if the template ever drops
-        // it. Sits in header-left so we can't insert into headerRight here.
         var headerLeftFallback = document.querySelector('.header .header-left');
         if (headerLeftFallback) {
           rc = document.createElement('span');
@@ -274,8 +212,6 @@
         rc.style.display = '';
       }
 
-      // Insert viewport + status + mode toggles before the existing settings
-      // toggle (which keeps it as rightmost icon button).
       var settingsToggle = document.getElementById('settingsToggle');
       if (settingsToggle) {
         headerRight.insertBefore(vp, settingsToggle);
@@ -288,7 +224,6 @@
       }
     }
 
-    // --- Header-left: route breadcrumb chip ---
     var headerLeft = document.querySelector('.header .header-left');
     if (headerLeft) {
       var bc = document.createElement('span');
@@ -299,7 +234,6 @@
       headerLeft.appendChild(bc);
     }
 
-    // --- Iframe pane sibling to .main-content inside .main-layout ---
     var mainLayout = document.querySelector('.main-layout');
     if (mainLayout) {
       var pane = document.createElement('div');
@@ -332,12 +266,9 @@
         '<div class="hunkyard-live-iframe-resizer" id="hunkyardLiveResizer" role="separator" aria-orientation="vertical" aria-label="Resize live viewport" tabindex="0"></div>' +
         '</div>' +
         '</div>';
-      // Insert before #commentsPanelResizer if present so the resizer stays
-      // adjacent to the comments panel (the handle's drag target). Inserting
-      // before .comments-panel directly leaves the resizer stranded on the
-      // LEFT edge of the iframe pane — visually disconnected from the panel
-      // boundary the user wants to drag, so the resize handle never feels
-      // hit-testable. Falls back to .comments-panel / append for safety.
+      // Insert before #commentsPanelResizer if present so the resizer stays adjacent to
+      // the comments panel. Inserting before .comments-panel directly leaves the resizer
+      // stranded on the LEFT edge of the iframe pane.
       var resizerEl = mainLayout.querySelector('#commentsPanelResizer');
       var commentsPanelEl = mainLayout.querySelector('.comments-panel');
       if (resizerEl) mainLayout.insertBefore(pane, resizerEl);
@@ -356,7 +287,6 @@
       }
     }
 
-    // --- Live region for a11y ---
     var live = document.createElement('div');
     live.id = 'hunkyardLiveAnnouncer';
     live.className = 'hunkyard-live-sr-only';
@@ -364,7 +294,6 @@
     live.setAttribute('aria-live', 'polite');
     document.body.appendChild(live);
 
-    // Dedicated aria-live announcer (used by announceLive()).
     if (!document.getElementById('hunkyard-live-aria-live')) {
       var live2 = document.createElement('div');
       live2.id = 'hunkyard-live-aria-live';
@@ -374,7 +303,6 @@
       document.body.appendChild(live2);
     }
 
-    // Skip-link to the comments panel for keyboard users.
     if (!document.querySelector('.hunkyard-live-skip-link')) {
       var skip = document.createElement('a');
       skip.className = 'hunkyard-live-skip-link';
@@ -383,7 +311,6 @@
       document.body.insertBefore(skip, document.body.firstChild);
     }
 
-    // Cache references.
     els.viewportToggle = document.getElementById('liveViewportToggle');
     els.modeToggle = document.getElementById('liveModeToggle');
     els.routeName = document.getElementById('liveRouteName');
@@ -397,7 +324,6 @@
   }
 
   async function boot() {
-    // Interaction keeps the review from pausing (idle_pause_minutes).
     if (window.hunkyard.activity) activityTracker = window.hunkyard.activity.start();
     if (shared && shared.applyThemeFromCookie) shared.applyThemeFromCookie();
     state.session = await waitForSession();
@@ -417,9 +343,6 @@
       setDocumentTitle('Hunkyard — ' + (state.session.origin || 'live'));
     }
 
-    // Extract initial route from the origin URL path (e.g.
-    // "http://localhost:3333/live.html" → "/live.html") so the iframe
-    // loads the correct page instead of always requesting "/".
     if (state.isPreview) {
       state.currentRoute = '/preview-content';
     } else if (state.session.origin) {
@@ -430,26 +353,19 @@
       } catch (_) { /* malformed origin — keep default "/" */ }
     }
 
-    // Capture proxyOrigin once for the message handler. The agent
-    // posts from the proxy origin (the live proxy, or the preview server
-    // beside the review port); the chrome lives on the API origin and
+    // The agent posts from the proxy origin; the chrome lives on the API origin and
     // accepts only that source+origin pair.
     var s = state.session || {};
     var proxyHost = window.location.hostname || 'localhost';
     state.proxyOrigin = 'http://' + proxyHost + ':' + (s.proxy_port || 0);
     buildShell();
-    // Cache the iframeWindow once buildShell has inserted it.
     state.iframeWindow = els.iframe ? els.iframe.contentWindow : null;
 
-    // Run installers in registration order.
     installers.forEach(function (fn) {
       try { fn(); } catch (e) { console.error('[live-mode] installer failed:', e); }
     });
   }
 
-  // ============================================================
-  // Viewport selector
-  // ============================================================
   var VIEWPORTS = [
     { key: 'mobile',  label: 'Mobile',  w: 390,  h: 844 },
     { key: 'tablet',  label: 'Tablet',  w: 768,  h: 1024 },
@@ -495,7 +411,6 @@
     width.parentElement.hidden = !custom;
     if (custom && width.valueAsNumber !== w) width.value = String(w);
     if (!custom || width.valueAsNumber === w) width.removeAttribute('aria-invalid');
-    // Silent reflow (strip show/hide) skips the screen-reader announce.
     if (!(opts && opts.silent)) announce('Viewport: ' + vp.label);
   }
 
@@ -551,8 +466,7 @@
     return VIEWPORTS.find(function (v) { return v.key === key; });
   }
 
-  // Without a saved choice, start in Desktop when the pane holds it and in Fit
-  // otherwise. Chosen once: a later resize must not re-lay out the reviewed page.
+  // Chosen once: a later resize must not re-lay out the reviewed page.
   function applyStartingViewport() {
     if (!els.viewportToggle) return;
     var desktop = presetByKey('desktop');
@@ -560,9 +474,6 @@
     applyViewport(saved || (els.pane.clientWidth - 32 >= desktop.w ? desktop : presetByKey('fit')));
   }
 
-  // ============================================================
-  // Browse/Comment toggle activation + set-mode dispatch to agent
-  // ============================================================
   function setActiveModeButton() {
     if (!els.modeToggle) return;
     els.modeToggle.querySelectorAll('.toggle-btn').forEach(function (b) {
@@ -587,7 +498,6 @@
     updateModeHint();
   }
 
-  // Keyboard instructions, which the stylesheet leaves out on phones.
   function keyboardHint() {
     var hint = document.createElement('span');
     hint.className = 'hunkyard-live-hint-keys';
@@ -614,8 +524,7 @@
       key.textContent = bindingLabel;
       key.hidden = !binding;
     }
-    // Persistent mode strip — stays visible across Browse↔Comment so the
-    // chrome doesn't jump. Cookie-gated after Dismiss. Hidden while the
+    // Stays visible across Browse↔Comment so the chrome doesn't jump. Hidden while the
     // agent is still connecting / unavailable (Flash covers that case).
     if (hint) {
       hint.dataset.mode = state.mode;
@@ -642,7 +551,6 @@
       }
     }
     var commentBtn = els.modeToggle && els.modeToggle.querySelector('.toggle-btn[data-mode="pin"]');
-    // Keep the Loading… title while the pin button is still disabled.
     if (commentBtn && !commentBtn.hasAttribute('disabled')) {
       var ariaLabel = binding ? 'Comment mode (' + bindingLabel + ')' : 'Comment mode';
       commentBtn.setAttribute('aria-label', ariaLabel);
@@ -661,8 +569,6 @@
       pinBtn.removeAttribute('disabled');
     } else {
       pinBtn.setAttribute('disabled', '');
-      // Keep a Loading… title while unavailable/connecting so the disabled
-      // button's purpose is clear.
       pinBtn.setAttribute('title', state.agentConnectionState === 'connecting' ? 'Loading…' : 'Commenting unavailable');
     }
     updateModeHint();
@@ -673,7 +579,6 @@
     var textEl = document.getElementById('liveConnStatusText');
     var flash = document.getElementById('liveUnavailableFlash');
     var s = state.agentConnectionState || 'connecting';
-    // Navbar chip: connecting / unavailable only. Ready is silent.
     if (chip) {
       chip.dataset.state = s;
       if (s === 'ready') {
@@ -685,12 +590,9 @@
         }
       }
     }
-    // Non-dismissible Flash when commenting cannot start. Guide link lives
-    // in the markup — Retry was removed (iframe reload rarely fixes CSP /
-    // missing </body> / meta CSP failures).
+    // No Retry: iframe reload rarely fixes CSP / missing </body> / meta CSP failures.
     if (flash) flash.hidden = s !== 'unavailable';
     if (s === 'unavailable' && state.mode !== 'navigate') {
-      // Force Browse so the toggle matches what the user can actually do.
       state.mode = 'navigate';
       setActiveModeButton();
     }
@@ -731,12 +633,10 @@
     if (next !== 'navigate') finishStepRecording();
     updateStepRecordingControl();
     postToAgent({ type: 'set-mode', value: next });
-    // Also flip marker tabindex so Tab does not jump into the iframe
-    // while Pin mode is active.
+    // So Tab does not jump into the iframe while Pin mode is active.
     postToAgent({ type: 'set-marker-tabindex', value: next === 'navigate' ? 0 : -1 });
     setActiveModeButton();
     updateModeHint();
-    // Announce mode change so the user knows it took effect.
     announce(next === 'area' ? 'Area mode enabled. Drag or choose two corners.' :
       next === 'pin' ? 'Comment mode enabled. Click an element to leave a comment.' : 'Browse mode enabled.');
   }
@@ -759,9 +659,6 @@
     updateModeHint();
   });
 
-  // ============================================================
-  // Iframe src wired to proxy_port
-  // ============================================================
   function proxyURL(pathname, routeVariant) {
     var s = state.session || {};
     var port = s.proxy_port || 0;
@@ -814,8 +711,6 @@
   }
 
   function onIframeLoad() {
-    // Scripts (hunkyard-agent) run before `load`. If agent-ready already landed
-    // for this document, keep Ready — do not recreate the timer.
     if (agentReadyForCurrentLoad) {
       // Consume the latch so the next navigation cannot inherit Ready.
       agentReadyForCurrentLoad = false;
@@ -824,8 +719,6 @@
       updateConnectionUI();
       return;
     }
-    // Load finished with no matching agent-ready (blocked injection, or an
-    // in-iframe navigation to a page where the agent could not boot).
     startConnectionTracking();
   }
 
@@ -846,9 +739,6 @@
     document.getElementById('liveDraftPickCancel').addEventListener('click', cancelDraftTargetPicking);
   });
 
-  // ============================================================
-  // Drag-resize handle on iframe right edge
-  // ============================================================
   registerInstaller(function installResizer() {
     if (!els.resizer || !els.frame) return;
     var dragging = false;
@@ -896,9 +786,6 @@
     });
   });
 
-  // ============================================================
-  // Route detection via postMessage
-  // ============================================================
   function renderBreadcrumb() {
     if (!els.routeName) return;
     if (state.isPreview && state.session && state.session.files && state.session.files.length) {
@@ -917,7 +804,6 @@
     }
     renderBreadcrumb();
     refreshPanel();
-    // Scroll the first card for this route into view in the comments panel.
     try {
       var sel = '.comment-card[data-live-route="' + (window.CSS && CSS.escape ? CSS.escape(route) : route) + '"]';
       var first = document.querySelector(sel);
@@ -927,16 +813,11 @@
   }
 
   registerInstaller(function installRouteDetection() {
-    // Initial breadcrumb render. Subsequent route-change messages are handled
-    // by the agent bridge (handleRouteChange) which calls recordRoute().
     recordRoute(state.currentRoute);
   });
 
-  // ============================================================
-  // Round counter from /api/session.review_round.
-  // /api/review-cycle is POST-only (405 on GET); session payload already
-  // carries review_round, and SSE live-round-start updates it on bumps.
-  // ============================================================
+  // /api/review-cycle is POST-only (405 on GET); the session payload already carries
+  // review_round.
   registerInstaller(function installRound() {
     if (!els.round) return;
     var n = (state.session && state.session.review_round) || 1;
@@ -944,13 +825,6 @@
     els.round.textContent = n > 1 ? 'Round #' + n : '';
   });
 
-  // ============================================================
-  // Comments panel — empty state + grouped renderer + filter pill +
-  // expand-all + show/hide toggle + resize. All concerns are scoped to
-  // the right-side panel and live in live-mode.panel-render.js. We
-  // create a controller bound to local state/els here, then register its
-  // installers and refresh hooks.
-  // ============================================================
   var panelRenderMod = (window.hunkyard && window.hunkyard.live && window.hunkyard.live.panelRender) || null;
   var panelCtl = panelRenderMod && panelRenderMod.create({
     state: state,
@@ -1116,13 +990,6 @@
     updateStepRecordingControl();
   });
 
-
-  // Finish Review (parity with code-review's finish flow)
-  //
-  // - "no changes this round" warns when all unresolved comments were carried
-  //   forward and the user hasn't acted this round
-  // - waitingOverlay + clipboard + back-to-editing reuse the existing modal
-  // ============================================================
   function updateFinishBtn() {
     var btn = document.getElementById('finishBtn');
     if (!btn) return;
@@ -1264,7 +1131,6 @@
     await doFinishReview();
   }
 
-  // Resolves every open comment and returns how many could not be resolved.
   async function resolveAllComments() {
     var failed = 0;
     var all = state.comments || [];
@@ -1363,13 +1229,6 @@
     if (goBack) goBack.addEventListener('click', hideNoChanges);
   });
 
-  // loadAllComments delegates to the shared comments-loader module. The
-  // loader refetches /api/session before reading files so a stale cached
-  // `files: []` (the live daemon's pre-first-pin state captured at boot)
-  // doesn't suppress every subsequent reload. Without that refresh, a
-  // reply posted via `hunkyard comment --reply-to` between rounds was
-  // invisible until a full browser refresh — see the module header for
-  // the full failure mode.
   var _commentsLoader = null;
   function getCommentsLoader() {
     if (_commentsLoader) return _commentsLoader;
@@ -1382,8 +1241,6 @@
   async function loadAllComments() {
     var loader = getCommentsLoader();
     if (loader && loader.loadAllComments) return loader.loadAllComments();
-    // Defensive fallback: should never happen in production (the loader
-    // module is loaded by index.html before live-mode.js runs).
     return Promise.resolve();
   }
 
@@ -1394,11 +1251,6 @@
     });
   });
 
-  // ============================================================
-  // Resolve / Reopen click on live pin rows. Full edit/reply parity
-  // with code-review's renderCommentCard requires refactoring large
-  // chunks of app.js into a shared module — deferred.
-  // ============================================================
   document.addEventListener('click', function (e) {
     var btn = e.target.closest && e.target.closest('.hunkyard-live-comment-resolve');
     if (!btn) return;
@@ -1408,10 +1260,8 @@
     var c = (state.comments || []).find(function (x) { return x && x.id === id; });
     var path = btn.dataset.pathname || (c && commentStoragePath(c)) || '/';
     var resolved = c ? !c.resolved : true;
-    // Dedup: second click (or click on a different button targeting the same
-    // pin from the panel vs. a thread row) while the first PUT is in flight
-    // would race optimistic state. Per-id Set survives the async tail even
-    // if the originating button is removed by refreshPanel.
+    // Per-id Set survives the async tail even if the originating button is removed by
+    // refreshPanel.
     if (resolveInFlight && resolveInFlight.has(id)) return;
     if (resolveInFlight) resolveInFlight.add(id);
     btn.disabled = true;
@@ -1424,10 +1274,8 @@
       if (c) c.resolved = resolved;
       state.userActedThisRound = true;
       refreshPanel();
-      // Repaint the iframe overlay: live-mode-pin-filter drops resolved
-      // pins from the set-pins payload, so the marker for the just-resolved
-      // (or just-reopened) pin must be re-pushed in the originating tab.
-      // Without this, the marker stays painted until the next chrome boot.
+      // live-mode-pin-filter drops resolved pins from the set-pins payload, so the
+      // marker stays painted unless the pins are re-pushed.
       pushPinsToAgent();
     }).catch(function (err) {
       showToast('Resolve failed: ' + (err && err.message || err));
@@ -1437,13 +1285,6 @@
     });
   });
 
-  // ============================================================
-  // Reply on live-mode comment rows.
-  // Endpoint: POST /api/comment/{id}/replies?path=<pathname>
-  // The row template renders an inline composer when c._replyOpen is set.
-  // Draft text is held on c._replyDraft so it survives panel re-renders
-  // (matching code-review's activeReplyForms behaviour).
-  // ============================================================
   function findCommentById(id) {
     return (state.comments || []).find(function (x) { return x && x.id === id; });
   }
@@ -1570,17 +1411,6 @@
     submitReply(c, path, body, btn, errEl);
   });
 
-  // ============================================================
-  // Reply edit / delete — parity with code-review's `editReply` /
-  // `deleteReply` (app.js: renderReplyList wires these directly on each
-  // reply's edit/delete buttons). Live-mode renders the same chrome via
-  // makeReplyListBuilder (see live-mode.row.js: .hunkyard-live-reply-edit /
-  // .hunkyard-live-reply-delete).
-  //
-  // Endpoints are mode-agnostic:
-  //   PUT    /api/comment/{id}/replies/{rid}?path=<pathname>
-  //   DELETE /api/comment/{id}/replies/{rid}?path=<pathname>
-  // ============================================================
   function replyMutationUrl(commentId, replyId, pathname) {
     return '/api/comment/' + encodeURIComponent(commentId) +
       '/replies/' + encodeURIComponent(replyId) +
@@ -1663,7 +1493,6 @@
     } finally {
       if (editInFlight) editInFlight.delete(editKey);
     }
-    // Optimistic local update — comment-changed SSE refreshes canonical state.
     var latest = findCommentById(commentId) || c;
     var reply = findReply(latest, replyId);
     if (reply) reply.body = body;
@@ -1693,7 +1522,6 @@
     }
   });
 
-  // Typing answers the form's complaint.
   document.addEventListener('input', function (e) {
     var form = e.target.closest && e.target.closest('.hunkyard-live-text-form, .hunkyard-live-composer');
     var error = form && form.querySelector('.hunkyard-live-text-form-error, .hunkyard-live-composer-error');
@@ -1736,10 +1564,6 @@
     pushPinsToAgent();
   }
 
-  // Delete top-level live pin — DELETE /api/comment/{id}?path=<pathname>.
-  // Mirrors code-review's deleteComment in app.js (no confirm prompt) but
-  // routes through the live-mode state path so SSE/round-state updates
-  // stay consistent.
   document.addEventListener('click', async function (e) {
     var btn = e.target.closest && e.target.closest('.hunkyard-live-comment-delete');
     if (!btn) return;
@@ -1772,7 +1596,6 @@
   });
 
   // Keep the in-memory draft in sync so refreshPanel doesn't drop typed text.
-  // Also persist to localStorage via hunkyard-draft module.
   document.addEventListener('input', function (e) {
     var ta = e.target;
     if (!ta.matches || !ta.matches('.hunkyard-live-reply-textarea')) return;
@@ -1811,12 +1634,6 @@
     }
   });
 
-  // ============================================================
-  // Edit on live-mode comment rows.
-  // Endpoint: PUT /api/comment/{id}?path=<pathname>
-  // The row template renders an inline editor when c._editOpen is set.
-  // Draft text held on c._editDraft so it survives panel re-renders.
-  // ============================================================
   function closeEditComposer(c) {
     if (!c) return;
     c._editOpen = false;
@@ -1858,7 +1675,6 @@
 
   async function submitEdit(c, pathname, body, saveBtn, errEl) {
     if (!c || !c.id) return;
-    // Dedup: same multi-source-trigger surface as reply submit.
     if (editInFlight && editInFlight.has(c.id)) return;
     if (editInFlight) editInFlight.add(c.id);
     if (saveBtn) saveBtn.disabled = true;
@@ -1871,8 +1687,6 @@
         body: JSON.stringify({ body: body }),
       });
       if (!res.ok) throw new Error('Server returned ' + res.status);
-      // Optimistic update — update body and close editor; comment-changed SSE
-      // will refresh from canonical state.
       c.body = body;
       c._editOpen = false;
       c._editDraft = null;
@@ -1913,7 +1727,6 @@
   });
 
   // Keep edit draft in sync so refreshPanel doesn't drop typed text.
-  // Also persist to localStorage via hunkyard-draft module.
   document.addEventListener('input', function (e) {
     var ta = e.target;
     if (!ta || !ta.classList || !ta.classList.contains('hunkyard-live-edit-textarea')) return;
@@ -1952,13 +1765,6 @@
     }
   });
 
-  // ============================================================
-  // Settings overlay: live mode mounts the same Settings overlay as
-  // code review by delegating Settings/Updates/Shortcuts/About tabs to
-  // hunkyard-settings-panes.js.
-  // Mode-specific behaviour (no width pill; live-scoped hide-resolved)
-  // is supplied via the hooks/show options.
-  // ============================================================
   registerInstaller(function installSettingsOverlay() {
     var toggle = document.getElementById('settingsToggle');
     var overlay = document.getElementById('settingsOverlay');
@@ -1995,7 +1801,6 @@
           cfg: cfg,
           hooks: {
             applyTheme: applyTheme,
-            // Light/dark theme choice (UI palette); live mode has no code view.
             themePalettes: window.hunkyard.palettes,
             paletteDefaults: window.hunkyard.themePalette && window.hunkyard.palettes
               ? window.hunkyard.themePalette.pair({ lightPalette: shared.getSetting('lightPalette'), darkPalette: shared.getSetting('darkPalette') }, window.hunkyard.palettes)
@@ -2028,14 +1833,8 @@
       }
     }
 
-    // Apply persisted hide-resolved on boot so the body class is in sync
-    // before the overlay is opened the first time.
     document.body.classList.toggle('hide-resolved', getHideResolved());
 
-    // The overlay shell (open/close/Esc/?/focus-trap/sliding-underline/tab
-    // click + arrow-key nav) is shared with code-review via
-    // hunkyard-settings-overlay.js. Pane content rendering happens in onOpen and
-    // is re-rendered after /api/config + /api/session resolve.
     var overlayApi = window.hunkyard && window.hunkyard.settingsOverlay;
     if (!overlayApi || !overlayApi.install) return;
     var closeBtn = overlay.querySelector && overlay.querySelector('#settingsClose');
@@ -2045,7 +1844,6 @@
       closeBtn: closeBtn,
       initialTab: 'settings',
       onOpen: function () {
-        // Ensure all tabs are visible (some flows hide tabs; reset on open).
         var tabs = overlay.querySelectorAll('.settings-tab[role="tab"]');
         for (var i = 0; i < tabs.length; i++) tabs[i].style.display = '';
         renderAllPanes();
@@ -2065,16 +1863,11 @@
     });
   });
 
-  // ============================================================
-  // Theme — re-apply on focus (catches changes made in another tab).
-  // ============================================================
+  // Catches changes made in another tab.
   window.addEventListener('focus', function () {
     if (window.hunkyard && window.hunkyard.shared) window.hunkyard.shared.applyThemeFromCookie();
   });
 
-  // ============================================================
-  // Deep-link #pin=<id> parsing — activation lives below.
-  // ============================================================
   var deepLink = window.hunkyard.live.deeplink;
   var initialPinLink = deepLink.parseDeepLink(window.location.hash);
   state.pendingPinId = initialPinLink && initialPinLink.pinId;
@@ -2089,9 +1882,6 @@
   state.liveFilter = state.liveFilter || 'all';
   state.userActedThisRound = !!state.userActedThisRound;
 
-  // ============================================================
-  // Iframe load-error banner
-  // ============================================================
   function showIframeError() {
     if (!els.frame) return;
     var existing = document.querySelector('.hunkyard-live-iframe-error');
@@ -2111,38 +1901,26 @@
     if (els.iframe) els.iframe.addEventListener('error', showIframeError);
   });
 
-  // Cross-origin redirect notice + Esc dismissal — installed by the
-  // dedicated module so the message-listener and the keydown handler stay
-  // co-located. Runs as an installer to ensure els.iframe / els.frame are
-  // populated before the listener captures the iframe contentWindow.
+  // Runs as an installer to ensure els.iframe / els.frame are populated before the
+  // listener captures the iframe contentWindow.
   registerInstaller(function installRedirectNotice() {
     var mod = window.hunkyard && window.hunkyard.live && window.hunkyard.live.redirectNotice;
     if (mod && mod.install) mod.install({ els: els, shared: shared });
   });
 
-  // ============================================================
-  // Agent ↔ chrome wiring: dispatcher, queue, origin guard, composer,
-  // ancestor menu, focus state, save flow.
-  // ============================================================
   var _sender = null;
   function postToAgent(m) {
     if (_sender) _sender.send(m);
   }
   state.postToAgent = postToAgent;
 
-  // Delegates to the unified hunkyard.shared.showToast helper (hunkyard-shared.js).
-  // Previously called .remove() directly on the element — violated
-  // frontend-js.md "Never call .remove() on elements with CSS exit
-  // animations". The shared helper uses transitionend cleanup.
   function showToast(message) {
     if (window.hunkyard && window.hunkyard.shared && window.hunkyard.shared.showToast) {
-      // Prior behaviour used a 4s timeout; preserved here for live-mode.
       window.hunkyard.shared.showToast(message, { timeout: 4000 });
     }
   }
   state.showToast = showToast;
 
-  // ---- composer ----
   function ensureComposerHost() {
     if (targetEdit) return targetEdit.host;
     var h = document.querySelector('.hunkyard-live-composer-host');
@@ -2154,7 +1932,6 @@
     return h;
   }
 
-  // ===== Draft persistence (delegates to window.hunkyard.draft) =====
   var draftMod = window.hunkyard.draft;
   var activeComposerKey = null;
   var composerLabels = null;
@@ -2174,7 +1951,6 @@
       a.css_selector === b.css_selector && a.tag_chain.join('>') === b.tag_chain.join('>');
   }
 
-  // One line of a comment, short enough for a menu entry.
   function commentExcerpt(body) {
     var letters = Array.from((body || '').replace(/\s+/g, ' ').trim());
     return letters.length > 64 ? letters.slice(0, 64).join('') + '…' : letters.join('');
@@ -2451,11 +2227,9 @@
   }
 
   function composerDraftKey(domAnchor) {
-    // Stable key per page path + selector so re-opening the same element restores text.
     var base = (domAnchor && domAnchor.pathname || '/') + '|' + (domAnchor && domAnchor.css_selector || '');
     if (domAnchor && domAnchor.route_variant) base += '|' + domAnchor.route_variant;
     if (domAnchor && domAnchor.area) base += '|' + JSON.stringify(domAnchor.area);
-    // Simple hash to keep key short.
     var h = 0;
     for (var i = 0; i < base.length; i++) { h = ((h << 5) - h + base.charCodeAt(i)) | 0; }
     return 'live-new-' + (h >>> 0).toString(36);
@@ -2476,7 +2250,6 @@
     var h = document.querySelector('.hunkyard-live-composer-host');
     if (h) { h.innerHTML = ''; delete h.dataset.active; }
     updateStepRecordingControl();
-    // Drop the sustained outline on the captured element.
     try {
       postToAgent(restoreFocus && selectionId
         ? { type: 'clear-highlight', restore_selection: selectionId }
@@ -2736,7 +2509,6 @@
         return c;
       });
       window.hunkyard.live.commentsLoader.carryOpenForms(state.comments, out);
-      // Replace comments for that route only.
       state.comments = (state.comments || []).filter(function (c) {
         var p = (c.dom_anchor && c.dom_anchor.pathname) || c.path;
         return p !== pathname;
@@ -2784,9 +2556,7 @@
     }
   }
 
-  // The screenshot the frame captured for the pin being composed.
   var pinShots = window.hunkyard.live.pinShot.createShotStore();
-  // The selection whose composer is open, and the one being saved.
   var composerSelectionId = null;
   var savingSelectionId = null;
   var PIN_SHOT_WAIT_MS = 3000;
@@ -2888,8 +2658,6 @@
     composerSelectionId = selectionId || null;
     composerAnchor = domAnchor;
     pinShots.open(selectionId);
-    // Ask the agent to keep the captured element outlined while the
-    // composer is open. Cleared by closeComposer (Save / Cancel / Esc).
     if (domAnchor && domAnchor.css_selector) {
       try { postToAgent({ type: 'keep-highlight', selector: domAnchor.css_selector, dom_anchor: domAnchor }); } catch (_) {}
     }
@@ -3005,7 +2773,6 @@
     host.querySelector('.hunkyard-live-composer-thread select').addEventListener('change', refreshComposerThreadChoice);
   }
 
-  // ---- ancestor menu ----
   function closeAncestorMenu() {
     var h = document.querySelector('.hunkyard-live-ancestor-menu-host');
     if (h) h.remove();
@@ -3048,7 +2815,6 @@
       closeAncestorMenu();
     });
 
-    // Keyboard nav controller + fade-in.
     var menuMod = window.hunkyard && window.hunkyard.live && window.hunkyard.live.menuController;
     if (menuMod && menuMod.createMenuController) {
       var inner = wrap.querySelector('.hunkyard-live-ancestor-menu') || wrap.firstElementChild;
@@ -3103,7 +2869,6 @@
     if (stepRecording) syncStepRecording();
     updateStepRecordingControl();
     refreshDraftRecordings();
-    // Now that the agent is listening, enable the Pin toggle.
     updateConnectionUI();
     // After a round transition the iframe reloads and the new agent starts
     // in navigate mode. If the user was in pin mode, re-sync so the agent
@@ -3120,13 +2885,8 @@
     focusPendingPinForCurrentRoute();
   }
   function handleAgentError(e) {
-    // Screenshot capture is best-effort. Real-world pages frequently use CSS
-    // features html2canvas can't parse (CSS Color Module Level 4 `color()`,
-    // wide-gamut variants, etc.), and the capture path already degrades to an
-    // empty thumbnail — pins still work without it. Surfacing a scary toast
-    // for every such page makes the feature feel broken when it isn't.
-    // The agent still emits the AGENT_ERROR for the E2E contract; we just
-    // don't toast it.
+    // Screenshot capture is best-effort: pins still work without it. The agent still
+    // emits the AGENT_ERROR for the E2E contract; we just don't toast it.
     if (e && e.kind === 'capture-failed') {
       try { console.warn('[live-mode] screenshot capture skipped:', e.message); } catch (_) {}
       return;
@@ -3195,9 +2955,6 @@
     return true;
   }
 
-  // ============================================================
-  // Pins, re-anchor flow.
-  // ============================================================
   var pinFilterAPI = window.hunkyard && window.hunkyard.live && window.hunkyard.live.pinFilter;
   var threadScrollAPI = window.hunkyard && window.hunkyard.live && window.hunkyard.live.threadScroll;
   var reanchorClickAPI = window.hunkyard && window.hunkyard.live && window.hunkyard.live.reanchorClick;
@@ -3234,7 +2991,6 @@
 
   function handlePinResolutionResult(msg) {
     var prev = lookupPin && lookupPin(msg && msg.pin_id);
-    // Every resolution reports; reportPinStatus skips what the server has.
     if (prev) reportPinStatus(prev, msg);
     if (prev) {
       var path2 = (prev.dom_anchor && prev.dom_anchor.pathname) || state.currentRoute || '/';
@@ -3251,7 +3007,6 @@
     }
   }
 
-  // Records on the server what the page found for this pin on this round.
   async function reportPinStatus(pin, msg) {
     var roundResolve = window.hunkyard.live.roundResolve;
     var status = roundResolve.pinStatusToReport(pin, msg, state.currentRound);
@@ -3450,7 +3205,6 @@
     if (threadScrollAPI && threadScrollAPI.scrollThreadToPin) {
       threadScrollAPI.scrollThreadToPin(document, pinId);
     }
-    // Add transient highlight on the row.
     var sel = '[data-comment-id="' + String(pinId).replace(/"/g, '\\"') + '"]';
     var row = document.querySelector(sel);
     if (row && row.classList) {
@@ -3553,8 +3307,7 @@
       expectOrigin: state.proxyOrigin,
     });
 
-    // A bounded log of frame messages for tests and debugging. Screenshot
-    // buffers are recorded by size only, so a long session cannot keep
+    // Screenshot buffers are recorded by size only, so a long session cannot keep
     // every capture alive.
     window.__hunkyardLiveMessages = [];
     var LIVE_MESSAGE_LOG_LIMIT = 200;
@@ -3577,7 +3330,6 @@
     });
   });
 
-  // ---- keyboard shortcut (p/Esc) gated on focus-state ----
   document.addEventListener('keydown', function (ev) {
     var t = ev.target;
     var localFocus = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || (t.isContentEditable));
@@ -3604,10 +3356,8 @@
           settings.open('shortcuts');
         }
       },
-      // Shift+F → click the finishBtn so the "no changes this round"
-      // overlay + dedup guard inside the click handler fire just like a
-      // mouse click. Skip when the button isn't installed yet or the UI
-      // is already in a non-reviewing state (Waiting for agent, etc).
+      // Click the finishBtn so the overlay + dedup guard inside the click handler fire
+      // just like a mouse click.
       finishReview: function () {
         var btn = document.getElementById('finishBtn');
         if (!btn || btn.disabled) return;
@@ -3617,15 +3367,10 @@
     });
   });
 
-  // ============================================================
-  // Lazy round resolution, deep-link activation, aria-live announcer,
-  // round-counter tooltip, ancestor menu controller wiring, Esc cancel re-anchor.
-  // ============================================================
   function announceLive(msg) {
     var el = state.ariaLiveEl || document.getElementById('hunkyard-live-aria-live');
     state.ariaLiveEl = el;
     if (!el) {
-      // Fall back to the existing hunkyardLiveAnnouncer announcer.
       var legacy = document.getElementById('hunkyardLiveAnnouncer');
       if (legacy) {
         legacy.textContent = '';
@@ -3646,7 +3391,6 @@
     return null;
   }
 
-  // ---- pinsByRoute view derived from state.comments ----
   function pinsByRoute() {
     var out = {};
     var list = state.comments || [];
@@ -3674,9 +3418,6 @@
     onAnswered: function () { state.userActedThisRound = true; },
   });
 
-  // SSE subscription + per-round-start state reset. /api/events emits
-  // `live-round-start` { round: N }; file-changed and other event kinds
-  // are owned by app.js's code-review handlers and ignored here.
   var sseMod = window.hunkyard && window.hunkyard.live && window.hunkyard.live.sse;
   var sseCtl = sseMod && sseMod.create({
     state: state,
@@ -3690,11 +3431,6 @@
       state.readOnly = true;
       updatePinButton();
     },
-    // comments-changed handler: re-fetch the canonical comment list so
-    // CLI-driven mutations (`hunkyard comment --reply-to`, etc.) and other
-    // client edits surface live without a manual refresh. refreshPanel
-    // already does granular DOM upsert (see commit 93b19fe), so this
-    // preserves scroll/focus inside open reply composers.
     reloadComments: function () {
       return loadAllComments().then(function () {
         refreshPanel();
@@ -3719,12 +3455,6 @@
       });
     }),
     loadQuestions: agentQuestions.load,
-    // Reload the proxied target page on round transition so reviewers see
-    // the agent's freshly-rendered UI. Same-origin between agent and
-    // proxied page is guaranteed by proxy.go, so contentWindow.location
-    // .reload() is the cleanest path; fall back to re-setting iframe.src
-    // (with a cache-buster) if contentWindow access throws — defensive
-    // against detached frames during teardown.
     reloadIframe: function () {
       if (!els || !els.iframe) return;
       endReanchor('navigation');
@@ -3739,11 +3469,6 @@
     if (sseCtl) sseCtl.install();
   });
 
-  // Note: prior reconcileCurrentRound polled GET /api/review-cycle (405,
-  // POST-only) and could never succeed. Initial round is read from
-  // /api/session at install time; SSE live-round-start handles bumps.
-
-  // ---- deep-link activation ----
   var cardHighlightTimer = null;
   function performFlashAndScroll(pin, targetId) {
     if (!pin || !pin.id) return;
@@ -3854,9 +3579,6 @@
   }
   state.activatePendingPinId = activatePendingPinId;
 
-  // Shared activation path for comment cards. Same-route pins focus
-  // immediately; cross-route pins reuse the deep-link pending latch and are
-  // focused when the new document's agent is ready (or an SPA route changes).
   function openPinAndFocus(pin, targetId) {
     if (!pin || !pin.id) return;
     if (state.reanchorPending && state.reanchorPending !== pin.id) endReanchor('navigation');
@@ -3870,7 +3592,6 @@
   state.openPinAndFocus = openPinAndFocus;
 
   registerInstaller(function installDeepLinkActivation() {
-    // Defer until comments are loaded.
     var tries = 0;
     function attempt() {
       if (!state.pendingPinId) return;
@@ -3878,7 +3599,7 @@
         activatePendingPinId();
         return;
       }
-      if (++tries > 80) return; // ~20s cap
+      if (++tries > 80) return;
       setTimeout(attempt, 250);
     }
     attempt();
@@ -3894,8 +3615,6 @@
     activatePendingPinId();
   });
 
-  // Public helper for any code path that opens a pin (marker click, thread
-  // row click, programmatic). Updates fragment via replaceState.
   function openPin(pin) {
     if (!pin) return;
     state.openPin = pin;
@@ -3907,9 +3626,6 @@
   }
   state.openPin_ = state.openPin_ || openPin;
 
-  // ============================================================
-  // Esc cancels re-anchor (chrome side).
-  // ============================================================
   document.addEventListener('keydown', function (ev) {
     if (ev.key !== 'Escape' || document.querySelector('.hunkyard-live-comparison[open], .hunkyard-live-tool-dialog[open]')) return;
     if (state.mode === 'area') {
@@ -3931,15 +3647,11 @@
     endReanchor('cancel');
   }, true);
 
-  // ============================================================
-  // Round-counter tooltip
-  // ============================================================
   registerInstaller(function bindRoundTooltip() {
     var btn = document.getElementById('liveRoundCounter');
     if (!btn) return;
     var tooltipMod = window.hunkyard && window.hunkyard.live && window.hunkyard.live.roundTooltip;
     if (!tooltipMod) return;
-    // Make focusable for keyboard users.
     if (!btn.hasAttribute('tabindex')) btn.setAttribute('tabindex', '0');
     var tip = document.createElement('div');
     tip.className = 'hunkyard-live-round-tooltip';
@@ -3966,11 +3678,8 @@
     btn.addEventListener('blur', hide);
   });
 
-  // ============================================================
-  // Lock window.hunkyard.live contract — submodules must use the documented
-  // namespace (registered before this file loaded) instead of mutating it
-  // here.
-  // ============================================================
+  // Submodules must use the documented namespace (registered before this file
+  // loaded) instead of mutating it here.
   try {
     Object.defineProperty(window.hunkyard, 'live', {
       value: state,

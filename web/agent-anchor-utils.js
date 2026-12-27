@@ -39,10 +39,6 @@
     return IMPLICIT_ROLES[tagName.toUpperCase()] || '';
   }
 
-  // Resolution risk: nearest-id semantics may pick a parent whose id is reused or
-  // later renamed in the user app, breaking the css_selector across page redeploys.
-  // Phase D drift detection re-resolves selections using `tag_chain` +
-  // `accessible_name` + `landmark` as fallback fields when the selector misses.
   function findAnchorRoot(el) {
     let cur = el;
     while (cur) {
@@ -72,7 +68,7 @@
       chain.unshift(cur);
       cur = cur.parentNode;
     }
-    if (cur !== root) return [root]; // detached: return root only
+    if (cur !== root) return [root];
     return [root, ...chain];
   }
 
@@ -97,9 +93,7 @@
   }
 
   function accessibleNameFor(el) {
-    // Order: explicit `aria-label` attribute first, then the `ariaLabel` IDL
-    // property, finally the rendered text (innerText keeps table cells and
-    // lines apart; textContent runs them together). All capped at 80.
+    // innerText keeps table cells and lines apart; textContent runs them together.
     const attr = (el.getAttribute && el.getAttribute('aria-label')) || '';
     if (attr) return String(attr).trim().slice(0, 80);
     const idl = el.ariaLabel || '';
@@ -152,10 +146,7 @@
     return out;
   }
 
-  // ---- Phase D: pin resolution ----
-
   function verifyTagChain(el, chain) {
-    // chain: ["MAIN", "SECTION", "H2"]  (root-most first, target last)
     if (!el || !Array.isArray(chain) || chain.length === 0) return false;
     const ancestry = [];
     let cur = el;
@@ -243,7 +234,6 @@
     return String(s || '').replace(/\s+/g, ' ').trim();
   }
 
-  // FNV-1a, 32-bit, as 8 hex digits.
   function fnv1a(str) {
     let h = 0x811c9dc5;
     for (let i = 0; i < str.length; i++) {
@@ -262,8 +252,6 @@
     });
   }
 
-  // What the element looks like now: its text, the text either side of it in
-  // its parent, its size at this viewport width, and a hash of its HTML.
   function elementFingerprint(el, win) {
     const full = normaliseText(el.textContent);
     const around = normaliseText(el.parentNode && el.parentNode.textContent);
@@ -280,9 +268,6 @@
     };
   }
 
-  // 'current' when the pin's own selector finds an element that still looks
-  // as it did when pinned; 'outdated' otherwise. Size counts only at the
-  // viewport width it was measured at.
   function comparePin(anchor, resolution, win) {
     if (!resolution || resolution.status !== 'resolved' || !resolution.element) return 'outdated';
     const was = anchor && anchor.fingerprint;

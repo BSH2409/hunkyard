@@ -1,7 +1,6 @@
 const { describe, it, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 
-// Mock EventSource
 class MockEventSource {
   constructor(url) {
     this.url = url;

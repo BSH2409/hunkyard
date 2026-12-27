@@ -2,8 +2,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const utils = require('../live-route-utils.js');
 
-// Re-implement recordRoute purely to test idempotency of the algorithm
-// live-mode.js uses (mirrors lines in live-mode.js's recordRoute).
 function makeRecorder() {
   const state = { routes: [], unsavedRoutes: new Set(), comments: [], currentRoute: '/' };
   function recordRoute(pathname) {

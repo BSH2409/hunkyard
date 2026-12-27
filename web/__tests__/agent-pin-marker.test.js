@@ -4,7 +4,6 @@ const assert = require('node:assert/strict');
 const { MARKER_STYLE, markerGeometry, drawMarker } = require('../agent-pin-marker.js');
 
 const image = { width: 1000, height: 800 };
-// Half of the drawn line: the red stroke's half plus the white halo.
 const half = MARKER_STYLE.stroke / 2 + MARKER_STYLE.halo_width;
 
 test('the marker style is the documented constant', () => {

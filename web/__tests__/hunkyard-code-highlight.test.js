@@ -9,8 +9,6 @@ function load() {
   return require('../hunkyard-code-highlight.js');
 }
 
-// Fake Pierre worker pool: "tokenizes" every word into a coloured span and
-// fails for languages it does not know, like the real pool.
 function fakePool(known) {
   const results = new Map();
   const calls = [];
@@ -63,7 +61,6 @@ test('primed fences stay readable after LRU eviction until the caller builds', a
   const ch = load();
   ch.configure({ pool: () => fakePool(['go']) });
   const first = ch.prime([{ code: 'first\n', lang: 'go' }]);
-  // Another document primes more fences than the cache holds meanwhile.
   const others = ch.prime(Array.from({ length: 600 }, (_, i) => ({ code: 'other ' + i + '\n', lang: 'go' })));
   await first;
   await others;
