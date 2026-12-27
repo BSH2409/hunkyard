@@ -393,12 +393,6 @@ func (s *Store) loadGeneration(dir, id string) (*generation, error) {
 	return loaded, nil
 }
 
-func (s *Store) commitGeneration(next generation) (string, error) {
-	var id string
-	err := s.withGenerationLock(func() error { var err error; id, err = s.commitLocked(next); return err })
-	return id, err
-}
-
 func (s *Store) commitLocked(next generation) (string, error) {
 	format, err := s.loadStoreFormat()
 	if err != nil {

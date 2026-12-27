@@ -23,11 +23,6 @@ const (
 	lockLenHigh    uint32 = 0
 )
 
-func FlockExclusive(f *os.File) error {
-	ol := new(windows.Overlapped)
-	return windows.LockFileEx(windows.Handle(f.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK, 0, lockLenLow, lockLenHigh, ol)
-}
-
 func flockExclusiveNB(f *os.File) error {
 	ol := new(windows.Overlapped)
 	return windows.LockFileEx(windows.Handle(f.Fd()), windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY, 0, lockLenLow, lockLenHigh, ol)

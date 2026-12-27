@@ -66,6 +66,12 @@ func TestGenerationReferenceCompatibility(t *testing.T) {
 	}
 }
 
+func (s *Store) commitGeneration(next generation) (string, error) {
+	var id string
+	err := s.withGenerationLock(func() error { var err error; id, err = s.commitLocked(next); return err })
+	return id, err
+}
+
 func TestGenerationPublication(t *testing.T) {
 	s := testStore(t)
 	if _, err := os.Stat(s.config.Root); !os.IsNotExist(err) {

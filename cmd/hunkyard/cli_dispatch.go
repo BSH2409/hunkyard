@@ -8,8 +8,11 @@ import (
 	"github.com/BSH2409/hunkyard/internal/buildinfo"
 	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"github.com/BSH2409/hunkyard/internal/config"
+	"github.com/BSH2409/hunkyard/internal/live"
 	"github.com/BSH2409/hunkyard/internal/localonly"
 	"github.com/BSH2409/hunkyard/internal/preferences"
+	"github.com/BSH2409/hunkyard/internal/preview"
+	"github.com/BSH2409/hunkyard/internal/session"
 	"github.com/BSH2409/hunkyard/internal/yardtui"
 
 	"golang.org/x/term"
@@ -165,7 +168,7 @@ Options:
       --base-branch <branch>  Override the diff base
       --no-open               Do not open a browser
   -o, --output <dir>          Hunkyard data root for reviews`},
-	{name: "live", handler: runLive, help: `Usage: hunkyard live [options] <url>
+	{name: "live", handler: live.RunLive, help: `Usage: hunkyard live [options] <url>
 
 Review a running web application in live mode.
 
@@ -181,7 +184,7 @@ Options:
       --cdp-url <url>      Reuse cookies from Chrome DevTools
       --no-open            Do not open a browser
   -q, --quiet              On success, suppress connect/start status, tips, and session summary`},
-	{name: "preview", handler: runPreview, help: `Usage: hunkyard preview [options] <file.html>
+	{name: "preview", handler: preview.RunPreview, help: `Usage: hunkyard preview [options] <file.html>
 
 Review a local HTML file in preview mode.
 
@@ -235,7 +238,7 @@ Any other option is passed through to the review, so flags like --no-open work.
 Reviews stored outside ~/.hunkyard/reviews are not listed: reopen a plan with
 hunkyard plan --name <slug>, and an --output review with hunkyard --session <id>.`},
 	{name: "inbox", handler: runInbox, help: inboxUsage},
-	{name: "stats", handler: runStats, help: `Usage: hunkyard stats [--days N] [--json]
+	{name: "stats", handler: session.RunStats, help: `Usage: hunkyard stats [--days N] [--json]
 
 Show lifetime review statistics and how the reviews of the last N days went
 (default 30, 0 for all time): rounds, comments per round, time to approve,

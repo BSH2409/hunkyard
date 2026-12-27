@@ -20,8 +20,8 @@ const (
 
 var (
 	runReviewForPositionalCLI  = session.RunReview
-	runLiveForPositionalCLI    = runLive
-	runPreviewForPositionalCLI = runPreview
+	runLiveForPositionalCLI    = live.RunLive
+	runPreviewForPositionalCLI = preview.RunPreview
 )
 
 // routePositionalArgs classifies bare positional hunkyard arguments (no subcommand).

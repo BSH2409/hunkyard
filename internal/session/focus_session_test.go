@@ -824,10 +824,6 @@ func (f *fakeNumstatFailVCS) FileDiffUnifiedCtx(_ context.Context, _, _, _ strin
 	return nil, nil
 }
 
-func (f *fakeNumstatFailVCS) FileDiffUnifiedNewFile(_ string) ([]vcs.DiffHunk, error) {
-	return nil, nil
-}
-
 func (f *fakeNumstatFailVCS) DefaultBranch() string  { return "main" }
 func (f *fakeNumstatFailVCS) DefaultBaseRef() string { return "main" }
 func (f *fakeNumstatFailVCS) CurrentBranch() string  { return "feature" }
