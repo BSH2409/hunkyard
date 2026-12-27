@@ -274,14 +274,14 @@ test('checklist publication reads current round and browser progress from live s
     localStorage.setItem('hunkyard-live-checklist:demo:2', '["b","stale"]');
     assert.deepEqual(ctl.getReviewChecklistPublication(), {
       round: 2, revision: 'revision-two', reviewed_ids: ['b'],
-      open_items: [{ id: 'a', title: 'A' }],
+      open_items: [{ id: 'a', title: 'A', number: 1 }],
     });
     state.currentRound = 3;
     assert.deepEqual(ctl.getReviewChecklistPublication(), {
       round: 3, revision: 'revision-two', reviewed_ids: [],
       open_items: [
-        { id: 'a', title: 'A' },
-        { id: 'b', title: 'B' },
+        { id: 'a', title: 'A', number: 1 },
+        { id: 'b', title: 'B', number: 2 },
       ],
     });
   } finally {

@@ -5,8 +5,8 @@
   var form = dialog.querySelector('form');
   var summary = document.getElementById('publishSummary');
   var submit = document.getElementById('publishReviewSubmit');
-  var checklistDetails = document.getElementById('publishChecklist');
-  var checklistCount = document.getElementById('publishChecklistCount');
+  var checklistSection = document.getElementById('publishChecklist');
+  var checklistHeading = document.getElementById('publishChecklistHeading');
   var checklistItems = document.getElementById('publishChecklistItems');
   var checklistStale = document.getElementById('publishChecklistStale');
   var pending = null;
@@ -34,16 +34,29 @@
   function sameChecklistProgress(left, right) {
     return JSON.stringify(left) === JSON.stringify(right);
   }
-  function showOpenChecklist(progress) {
-    if (!checklistDetails || !checklistItems) return;
+  // Lists what is left to review. Opening an item leaves the dialog for its
+  // page; the summary and the decision stay for the next time it opens.
+  function showOpenChecklist(progress, leave) {
+    if (!checklistSection || !checklistItems) return;
     while (checklistItems.firstChild) checklistItems.removeChild(checklistItems.firstChild);
     var items = progress && Array.isArray(progress.open_items) ? progress.open_items : [];
-    checklistDetails.hidden = items.length === 0;
-    checklistDetails.open = items.length > 0;
-    if (checklistCount) checklistCount.textContent = String(items.length);
+    checklistSection.hidden = items.length === 0;
+    if (!items.length) return;
+    checklistHeading.textContent = 'Checklist: ' + items.length + ' of ' + (items.length + progress.reviewed_ids.length) + ' not reviewed';
     items.forEach(function (item) {
       var row = document.createElement('li');
-      row.textContent = item && typeof item.title === 'string' ? item.title : '';
+      row.value = item.number;
+      var title = document.createElement(item.href ? 'a' : 'span');
+      title.textContent = item.title;
+      if (item.href) {
+        title.href = item.href;
+        title.addEventListener('click', function (event) {
+          event.preventDefault();
+          leave();
+          item.open();
+        });
+      }
+      row.appendChild(title);
       checklistItems.appendChild(row);
     });
   }
@@ -55,7 +68,6 @@
       if (window.hunkyardSkills) await window.hunkyardSkills.render(document.getElementById('publishSkills'), window.fetch.bind(window));
       var contextAtOpen = typeof publicationKey === 'function' ? publicationKey() : null;
       var checklistAtOpen = checklistProgress(contextAtOpen);
-      showOpenChecklist(contextAtOpen && contextAtOpen.review_checklist);
       return new Promise(function (resolve) {
         function close(value) {
           form.removeEventListener('submit', publish);
@@ -65,6 +77,7 @@
           resolve(value);
         }
         function cancel() { close(false); }
+        showOpenChecklist(contextAtOpen && contextAtOpen.review_checklist, cancel);
         function publish(event) {
           event.preventDefault();
           var value = { disposition: new FormData(form).get('disposition'), summary: summary.value, skill_ids: window.hunkyardSkills ? window.hunkyardSkills.selection(document.getElementById('publishSkills')) : [] };

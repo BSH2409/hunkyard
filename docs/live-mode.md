@@ -220,7 +220,8 @@ is answered. Questions work in HTML previews too.
 
 ## Submitting a live review
 
-The submission dialog lists any checklist items still open. You can submit
+The submission dialog lists the checklist items not reviewed. Select one to
+open its page; the summary you typed is kept. You can submit
 with items open. The feedback batch returned by `hunkyard feedback await`
 includes every item for that round under `review_checklist`. Each entry has
 the original title and route and a `reviewed` status, even if there are no

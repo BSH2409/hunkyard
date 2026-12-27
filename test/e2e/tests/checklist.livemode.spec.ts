@@ -54,6 +54,19 @@ test('reviewed items survive a reload and reach the agent', async ({ page, reque
   }).toPass();
 });
 
+test('an item left in the submit dialog opens its page and keeps the summary', async ({ page }) => {
+  await waitForAgentReady(page);
+  await checklist(page).getByRole('button', { name: 'Mark Check the home page reviewed' }).click();
+  await page.locator('#finishBtn').click();
+  const left = page.getByRole('region', { name: 'Checklist: 1 of 2 not reviewed' });
+  await page.locator('#publishSummary').fill('Home looks right.');
+  await left.getByRole('link', { name: 'Check the dashboard' }).click();
+  await expect(page.locator('#publishReviewDialog')).toBeHidden();
+  await expect(getIframe(page).locator('#dash-title')).toBeVisible();
+  await page.locator('#finishBtn').click();
+  await expect(page.locator('#publishSummary')).toHaveValue('Home looks right.');
+});
+
 test('a new round starts with every item open', async ({ page, request }) => {
   await waitForAgentReady(page);
   await checklist(page).getByRole('button', { name: 'Mark Check the home page reviewed' }).click();

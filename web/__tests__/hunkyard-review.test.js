@@ -29,8 +29,8 @@ function makeReviewContext() {
     publishSummary: Object.assign(makeNode(), { value: '' }),
     publishReviewSubmit: makeNode(),
     publishReviewCancel: makeNode(),
-    publishChecklist: Object.assign(makeNode(), { open: false }),
-    publishChecklistCount: makeNode(),
+    publishChecklist: makeNode(),
+    publishChecklistHeading: makeNode(),
     publishChecklistItems: makeNode(),
     publishChecklistStale: makeNode(),
     publishSkills: makeNode(),
@@ -86,14 +86,15 @@ test('publishing includes checklist status and renders open titles as text', asy
   const { publisher, form, elements } = makeReviewContext();
   const progress = {
     round: 2, revision: 'revision-two', reviewed_ids: ['done'],
-    open_items: [{ id: 'open', title: '<img src=x onerror=alert(1)>' }],
+    open_items: [{ id: 'open', number: 2, title: '<img src=x onerror=alert(1)>' }],
   };
   const pending = publisher.prepare(() => ({ review_checklist: progress }));
   assert.equal(elements.publishChecklist.hidden, false);
-  assert.equal(elements.publishChecklist.open, true);
-  assert.equal(elements.publishChecklistCount.textContent, '1');
-  assert.equal(elements.publishChecklistItems.firstChild.textContent, progress.open_items[0].title);
-  assert.equal(elements.publishChecklistItems.firstChild.innerHTML, undefined);
+  assert.equal(elements.publishChecklistHeading.textContent, 'Checklist: 1 of 2 not reviewed');
+  const row = elements.publishChecklistItems.firstChild;
+  assert.equal(row.value, 2);
+  assert.equal(row.firstChild.textContent, progress.open_items[0].title);
+  assert.equal(row.firstChild.innerHTML, undefined);
   form.dispatch('submit');
   const value = await pending;
   assert.deepEqual(JSON.parse(JSON.stringify(value.review_checklist)), {
@@ -114,7 +115,20 @@ test('publishing blocks when checklist changes while the dialog is open', async 
   assert.equal(await pending, false);
 });
 
-test('publishing hides an empty checklist disclosure', async () => {
+test('opening a checklist item leaves the dialog and keeps the summary', async () => {
+  const { publisher, elements } = makeReviewContext();
+  elements.publishSummary.value = 'Half done';
+  let opened = 0;
+  const pending = publisher.prepare(() => ({
+    review_checklist: { round: 1, revision: 'one', reviewed_ids: [], open_items: [{ id: 'a', number: 1, title: 'A', href: 'http://localhost/a', open() { opened++; } }] },
+  }));
+  elements.publishChecklistItems.firstChild.firstChild.dispatch('click');
+  assert.equal(await pending, false);
+  assert.equal(opened, 1);
+  assert.equal(elements.publishSummary.value, 'Half done');
+});
+
+test('publishing hides an empty checklist section', async () => {
   const { publisher, form, elements } = makeReviewContext();
   const pending = publisher.prepare(() => ({
     review_checklist: { round: 1, revision: '', reviewed_ids: [], open_items: [] },

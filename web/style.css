@@ -5728,13 +5728,23 @@ body.pierre-review #filesContainer diffs-container .hunkyard-review-file-header.
 
 .publish-review-dialog form { flex: 1; overflow: hidden; }
 .publish-review-body { display: grid; gap: 20px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.publish-checklist { min-width: 0; border: 1px solid var(--hunkyard-border); border-radius: var(--hunkyard-r-md); background: var(--hunkyard-editor-bg-elevated); }
+.publish-checklist { min-width: 0; }
 .publish-checklist[hidden] { display: none; }
-.publish-checklist summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; padding: 8px 12px; cursor: pointer; font-weight: 600; }
-.publish-checklist summary:focus-visible { outline: 2px solid var(--hunkyard-brand); outline-offset: -2px; border-radius: var(--hunkyard-r-md); }
-.publish-checklist-count { color: var(--hunkyard-editor-fg-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.publish-checklist ul { display: grid; gap: 4px; max-height: 140px; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding: 0 12px 10px 32px; }
-.publish-checklist li { overflow-wrap: anywhere; padding: 2px 0; }
+.publish-checklist h4 { margin: 0 0 8px; font-size: inherit; font-weight: 600; }
+.publish-checklist ol {
+  max-height: 190px;
+  margin: 0;
+  padding: 0 0 0 28px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.publish-checklist li { padding: 5px 0; overflow-wrap: anywhere; }
+.publish-checklist li::marker { color: var(--hunkyard-editor-fg-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.publish-checklist a { color: var(--hunkyard-brand); }
+@media (pointer: coarse) {
+  .publish-checklist li { padding: 0; }
+  .publish-checklist li > * { display: inline-block; padding: 11px 0; }
+}
 .publish-checklist-stale { padding: 8px 10px; border: 1px solid var(--hunkyard-border); border-radius: var(--hunkyard-r-md); background: var(--hunkyard-editor-bg-elevated); color: var(--hunkyard-red) !important; }
 .publish-checklist-stale[hidden] { display: none; }
 .publish-summary > label { display: block; margin-bottom: 8px; font-weight: 600; }

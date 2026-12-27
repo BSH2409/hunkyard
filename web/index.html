@@ -267,13 +267,10 @@
         <textarea id="publishSummary" rows="4" maxlength="65536" placeholder="Summarize your feedback…" aria-describedby="publishSummaryHint"></textarea>
         <p id="publishSummaryHint">Optional. Applies to the whole review.</p>
       </div>
-      <details class="publish-checklist" id="publishChecklist" hidden>
-        <summary>
-          <span>Checklist items not reviewed</span>
-          <span class="publish-checklist-count" id="publishChecklistCount">0</span>
-        </summary>
-        <ul id="publishChecklistItems"></ul>
-      </details>
+      <section class="publish-checklist" id="publishChecklist" aria-labelledby="publishChecklistHeading" hidden>
+        <h4 id="publishChecklistHeading"></h4>
+        <ol id="publishChecklistItems"></ol>
+      </section>
       <p class="publish-checklist-stale" id="publishChecklistStale" role="alert" hidden></p>
       <fieldset class="publish-decision">
         <legend>Review decision</legend>
@@ -285,7 +282,6 @@
       <div id="publishSkills"></div>
     </div>
     <footer class="publish-review-footer">
-      <p>Sent to the CLI session that opened this review.</p>
       <div class="modal-footer">
         <button type="button" class="btn" id="publishReviewCancel">Cancel</button>
         <button type="submit" class="btn btn-primary" id="publishReviewSubmit">Submit review</button>

@@ -47,6 +47,7 @@
     var checklistSignature;
     var checklistProgressEl;
     var checklistReviewedIds = new Set();
+    var checklistPages = new Map(); // item id → page URL, for items that open a page
 
     // Build the deps bundle once per render — buildCommentCard wants a
     // markdown-it instance + a few helpers. Code-review's app.js wires these
@@ -584,6 +585,7 @@
         checklistEl.appendChild(document.createElement('ol'));
         els.panelBody.parentNode.insertBefore(checklistEl, els.panelBody);
       }
+      checklistPages.clear();
       var list = checklistEl.childNodes[1];
       while (list.firstChild) list.removeChild(list.firstChild);
       function updateChecklistProgress() {
@@ -630,6 +632,7 @@
               var link = document.createElement('a');
               link.href = route.href;
               link.dataset.checklistLink = '';
+              checklistPages.set(item.id, route.href);
               link.textContent = item.title;
               link.setAttribute('aria-current', 'false');
               link.addEventListener('click', function (event) {
@@ -685,9 +688,18 @@
       var revision = session.review_checklist_revision || '';
       var reviewed = [];
       var open = [];
-      items.forEach(function (item) {
-        if (checklistReviewedIds.has(item.id)) reviewed.push(item.id);
-        else open.push({ id: item.id, title: item.title });
+      items.forEach(function (item, index) {
+        if (checklistReviewedIds.has(item.id)) {
+          reviewed.push(item.id);
+          return;
+        }
+        var openItem = { id: item.id, title: item.title, number: index + 1 };
+        var href = checklistPages.get(item.id);
+        if (href) {
+          openItem.href = href;
+          openItem.open = function () { deps.navigateChecklistRoute(href); };
+        }
+        open.push(openItem);
       });
       return {
         round: state.currentRound || session.review_round || 1,
