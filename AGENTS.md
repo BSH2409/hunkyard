@@ -110,6 +110,7 @@ hunkyard plan-hook [--mode claude|codex]  # Internal hook used by agent plan flo
 hunkyard doctor [--json] [--no-mouse]  # Setup menu: checks with fixes, agents, and every global setting (D in the Yard opens it); text without a terminal, exit 1 when something needs attention
 hunkyard check                    # Report outdated or missing agent integrations (doctor is the full setup check)
 hunkyard preferences list --json  # Rule inventory: rules, pending observations, suggestions, core load
+hunkyard preferences list --scope global|repository [--repo-key K | --cwd DIR] --json  # Only the rules of one scope that can be polished, plus all repository keys
 hunkyard preferences accept|pin|restore RULE_ID  # Curation an agent may run when the user asks
 hunkyard preferences separate RULE_ID RULE_ID... | ignore OBSERVATION_ID | create --from OBSERVATION_ID --directive T --scope S --surface S... [--prefer T --avoid T]
 hunkyard preferences create --directive T --scope S [--repo-key K | --cwd DIR] --surface S...  # A rule by hand, without an observation, as the Yard's n adds it

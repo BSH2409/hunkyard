@@ -55,7 +55,7 @@ func TestListCommentsFromHunkyardJSON_OrderAndFilter(t *testing.T) {
 		},
 	}
 
-	entries := listCommentsFromHunkyardJSON(cj, true)
+	entries := ListCommentsFromHunkyardJSON(cj, true)
 	wantIDs := []string{"r_1", "c_a", "c_file", "c_line"}
 	if len(entries) != len(wantIDs) {
 		t.Fatalf("got %d entries, want %d: %+v", len(entries), len(wantIDs), entries)
@@ -80,11 +80,11 @@ func TestListCommentsFromHunkyardJSON_AllIncludesResolved(t *testing.T) {
 			{ID: "r_2", Body: "closed", Scope: "review", Resolved: true},
 		},
 	}
-	unresolved := listCommentsFromHunkyardJSON(cj, true)
+	unresolved := ListCommentsFromHunkyardJSON(cj, true)
 	if len(unresolved) != 1 {
 		t.Fatalf("unresolved: got %d, want 1", len(unresolved))
 	}
-	all := listCommentsFromHunkyardJSON(cj, false)
+	all := ListCommentsFromHunkyardJSON(cj, false)
 	if len(all) != 2 {
 		t.Fatalf("all: got %d, want 2", len(all))
 	}
@@ -180,7 +180,7 @@ func TestListCommentsFromHunkyardJSON_PreservesPreviewFields(t *testing.T) {
 		},
 	}
 
-	entries := listCommentsFromHunkyardJSON(cj, true)
+	entries := ListCommentsFromHunkyardJSON(cj, true)
 	if len(entries) != 1 {
 		t.Fatalf("got %d entries, want 1", len(entries))
 	}

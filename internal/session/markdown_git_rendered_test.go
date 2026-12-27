@@ -99,9 +99,9 @@ func TestGetFileDiffSnapshot_MarkdownRangeModeIncludesBaseContent(t *testing.T) 
 		}
 	})
 
-	sess, err := NewGitSessionLenient(&vcs.GitVCS{}, nil)
+	sess, err := NewRangeSession(&vcs.GitVCS{}, nil)
 	if err != nil {
-		t.Fatalf("NewGitSessionLenient: %v", err)
+		t.Fatalf("NewRangeSession: %v", err)
 	}
 	if err := sess.SetFocus(Focus{Kind: FocusRange, BaseSHA: base, HeadSHA: head, DiffScope: DiffScopeLayer}); err != nil {
 		t.Fatalf("SetFocus: %v", err)
