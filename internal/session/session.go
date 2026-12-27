@@ -195,6 +195,30 @@ func (s *Session) ensureFileLoaded(f *FileEntry) error {
 }
 
 func (s *Session) ensureFilesLoaded(files []*FileEntry) error {
+	if err := s.loadWithOneDiff(files); err != nil {
+		return err
+	}
+	for _, f := range files {
+		if err := s.ensureFileLoaded(f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// LoadFilesWithOneDiff loads the lazy files among paths ahead of reading them.
+// One it cannot load this way loads by itself when it is read.
+func (s *Session) LoadFilesWithOneDiff(paths []string) {
+	s.mu.RLock()
+	files := make([]*FileEntry, 0, len(paths))
+	for _, path := range paths {
+		files = append(files, s.fileByPathLocked(path))
+	}
+	s.mu.RUnlock()
+	_ = s.loadWithOneDiff(files)
+}
+
+func (s *Session) loadWithOneDiff(files []*FileEntry) error {
 	s.mu.RLock()
 	focus, repoRoot, baseRef, vc := s.Focus, s.RepoRoot, s.BaseRef, s.VCS
 	lazy, changes := []*FileEntry{}, []vcs.FileChange{}
@@ -206,18 +230,15 @@ func (s *Session) ensureFilesLoaded(files []*FileEntry) error {
 	}
 	s.mu.RUnlock()
 
-	if focus.Kind != FocusRange {
-		if hunks := batchedWorkingTreeHunks(vc, repoRoot, baseRef, changes); hunks != nil {
-			for _, f := range lazy {
-				if err := f.loadWorkingTree(s, func() []vcs.DiffHunk { return hunks[f.Path] }); err != nil {
-					return err
-				}
-			}
-			return nil
-		}
+	if focus.Kind == FocusRange {
+		return nil
+	}
+	hunks := batchedWorkingTreeHunks(vc, repoRoot, baseRef, changes)
+	if hunks == nil {
+		return nil
 	}
 	for _, f := range lazy {
-		if err := s.ensureFileLoaded(f); err != nil {
+		if err := f.loadWorkingTree(s, func() []vcs.DiffHunk { return hunks[f.Path] }); err != nil {
 			return err
 		}
 	}

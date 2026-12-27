@@ -23,6 +23,7 @@ func (s *Server) handleSearchData(w http.ResponseWriter, r *http.Request) {
 		Hunks   any    `json:"hunks"`
 	}
 	sess := s.session.Load()
+	sess.LoadFilesWithOneDiff(paths)
 	byPath := make(map[string]searchFile, len(paths))
 	for _, path := range paths {
 		if r.Context().Err() != nil {
