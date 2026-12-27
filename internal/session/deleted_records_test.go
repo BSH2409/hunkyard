@@ -161,3 +161,64 @@ func TestARestorablePinKeepsItsNumber(t *testing.T) {
 		t.Fatalf("restored pin #%d (was #%d) beside new pin #%d", restored.PinNumber, deleted.PinNumber, added.PinNumber)
 	}
 }
+
+func TestRemovingAnEmptiedReviewKeepsItsDeletionsRestorable(t *testing.T) {
+	for round := range 20 {
+		s, _ := restoreSession(t)
+		s.Files[0].Comments = []Comment{}
+		c := s.AddReviewComment("note", "Ann")
+		if err := s.SyncWriteFiles(); err != nil {
+			t.Fatal(err)
+		}
+		s.DeleteReviewComment(c.ID)
+		stop, stopped := make(chan struct{}), make(chan struct{})
+		go func() {
+			defer close(stopped)
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+					s.mergeExternalHunkyardJSON()
+				}
+			}
+		}()
+		err := s.SyncWriteFiles()
+		close(stop)
+		<-stopped
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := s.RestoreReviewComment(c.ID); !ok {
+			t.Fatalf("round %d: the comment cannot be restored", round)
+		}
+	}
+}
+
+func TestARestoredCommentStaysWhenAnAgentWritesFirst(t *testing.T) {
+	s, _ := restoreSession(t)
+	s.Files[0].Comments = []Comment{}
+	c := s.AddReviewComment("note", "Ann")
+	if err := s.SyncWriteFiles(); err != nil {
+		t.Fatal(err)
+	}
+	s.DeleteReviewComment(c.ID)
+	if err := s.SyncWriteFiles(); err != nil {
+		t.Fatal(err)
+	}
+	s.RestoreReviewComment(c.ID)
+	agent := HunkyardJSON{ReviewRound: 1, ReviewComments: []Comment{{ID: "r_agent", Body: "from the agent"}}}
+	if err := SaveHunkyardJSON(s.hunkyardJSONPath(), agent); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SyncWriteFiles(); err != nil {
+		t.Fatal(err)
+	}
+	var bodies []string
+	for _, c := range s.GetReviewComments() {
+		bodies = append(bodies, c.Body)
+	}
+	if !slices.Equal(bodies, []string{"note", "from the agent"}) {
+		t.Fatalf("comments = %v", bodies)
+	}
+}
