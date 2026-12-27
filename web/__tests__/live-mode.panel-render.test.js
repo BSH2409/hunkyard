@@ -553,6 +553,23 @@ test('panel card activation preserves control exclusions and supports Enter and 
   }
 });
 
+test('renderCommentsPanel: a pin that is found on the page keeps its card', () => {
+  const prev = { document: global.document, window: global.window };
+  const { panelBody } = setupDom();
+  try {
+    const { ctl, state } = makeCtl(panelBody);
+    state.comments = [{ id: '1', body: 'a', path: '/x' }];
+    ctl.renderCommentsPanel();
+    const cards = () => panelBody.firstChild.childNodes.find(n => n.classList.contains('comments-panel-file-cards'));
+    const before = cards().childNodes[0];
+    state.comments[0].pin_status = 'current';
+    ctl.renderCommentsPanel();
+    assert.strictEqual(cards().childNodes[0], before, 'a rebuilt card loses the keyboard focus');
+  } finally {
+    teardownDom(prev);
+  }
+});
+
 test('renderCommentsPanel: a pin whose status changed is redrawn', () => {
   const prev = { document: global.document, window: global.window };
   const { panelBody } = setupDom();

@@ -77,6 +77,6 @@ test('the overview orders files by risk and the tree follows', async ({ page }) 
   await overview.getByRole('button', { name: 'By risk' }).click();
   await expect.poll(() => treePaths(page)).toEqual(['auth/session.go', 'api.go', 'NOTES.md']);
   await expect(overview.locator('.overview-risk-list li').first()).toContainText('sensitive path');
-  const listOrder = await page.locator('#filesContainer .pierre-file-header[data-file-path]').evaluateAll(els => els.map(el => (el as HTMLElement).dataset.filePath));
-  expect(listOrder).toEqual(['auth/session.go', 'api.go', 'NOTES.md']);
+  const listOrder = () => page.locator('#filesContainer .pierre-file-header[data-file-path]').evaluateAll(els => els.map(el => (el as HTMLElement).dataset.filePath));
+  await expect.poll(listOrder).toEqual(['auth/session.go', 'api.go', 'NOTES.md']);
 });

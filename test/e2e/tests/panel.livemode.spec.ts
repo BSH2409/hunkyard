@@ -268,9 +268,11 @@ test.describe('live-mode comments panel — M14 filter pill', () => {
     await openPinComposer(page);
     await page.locator('.hunkyard-live-composer-body').fill('Pin one');
     await page.locator('.hunkyard-live-composer-save').click();
+    await expect(page.locator('.hunkyard-live-composer-body')).toHaveCount(0);
     await openPinComposer(page, '#secondary-btn');
     await page.locator('.hunkyard-live-composer-body').fill('Pin two');
     await page.locator('.hunkyard-live-composer-save').click();
+    await expect(page.locator('.hunkyard-live-composer-body')).toHaveCount(0);
 
     const rows = page.locator('#commentsPanelBody .hunkyard-live-comment-row');
     await expect(rows).toHaveCount(2);
