@@ -10,8 +10,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/feedback"
 )
 
-// OwnedReview is a live review launched by one host session, with its
-// published feedback that has not been acknowledged yet.
 type OwnedReview struct {
 	ReviewID          string
 	Pending           int
@@ -24,8 +22,6 @@ var reviewIsLive = func(reviewID string) bool {
 	return alive
 }
 
-// AgentIsWorking reports whether the reviewer published on a running review
-// and the agent has not started the next round.
 func AgentIsWorking(reviewID string) bool {
 	entry, err := daemon.ReadSessionFile(reviewID)
 	if err != nil {
@@ -35,8 +31,6 @@ func AgentIsWorking(reviewID string) bool {
 	return err == nil && state.WaitingForAgent
 }
 
-// OwnedOpenReviews lists the live reviews a host session owns. Owner records
-// whose review folder is gone are skipped with one stat.
 func OwnedOpenReviews(stateRoot, hostKind, hostSessionID string) []OwnedReview {
 	if hostKind == "" || hostSessionID == "" {
 		return nil
@@ -71,10 +65,8 @@ func OwnedOpenReviews(stateRoot, hostKind, hostSessionID string) []OwnedReview {
 	return reviews
 }
 
-// TouchOwnedReviewActivity writes state ("turn" or "idle") into the activity
-// file of every review the host session owns, live or not. Hooks call it on
-// each prompt and tool call, so it reads only owner records: no daemon or
-// feedback lookups.
+// Hooks call it on each prompt and tool call, so it reads only owner records:
+// no daemon or feedback lookups.
 func TouchOwnedReviewActivity(stateRoot, hostKind, hostSessionID, state string) {
 	if hostKind == "" || hostSessionID == "" {
 		return

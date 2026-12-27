@@ -180,10 +180,6 @@ func RunPlan(args []string) error {
 	return nil
 }
 
-// savePlanWithoutReview is `hunkyard plan --no-wait`: it saves content as the
-// plan's next version and returns without starting a daemon, so a tool can
-// keep a document in hunkyard and comment on it with `hunkyard comment --plan`.
-// Content equal to current.md adds no version. The slug goes to stdout.
 func savePlanWithoutReview(stdout, stderr io.Writer, storageDir, slug string, content []byte, quiet bool) error {
 	current, err := os.ReadFile(filepath.Join(storageDir, "current.md"))
 	if err == nil && bytes.Equal(current, content) {
@@ -361,7 +357,6 @@ func automaticPlanReviewDisabled() bool {
 	return os.Getenv("HUNKYARD_PLAN_REVIEW") == "off"
 }
 
-// RunPlanHook is the PermissionRequest hook handler for ExitPlanMode.
 func RunPlanHook() error {
 	if automaticPlanReviewDisabled() {
 		return nil
@@ -405,7 +400,6 @@ func RunPlanHook() error {
 	return nil
 }
 
-// RunCodexPlanHook is the Stop hook handler for Codex proposed-plan review.
 func RunCodexPlanHook() error {
 	if automaticPlanReviewDisabled() {
 		return nil

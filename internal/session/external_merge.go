@@ -8,10 +8,9 @@ import (
 	"slices"
 )
 
-// writtenState holds the comments and replies the daemon last wrote to (or
-// loaded from) review.json, by ID. It is the common ancestor of memory and
-// disk, so a merge can tell which side made a change: an ID it lacks is an
-// addition, and an ID only one side still has was deleted on the other.
+// The common ancestor of memory and disk, so a merge can tell which side made
+// a change: an ID it lacks is an addition, and an ID only one side still has
+// was deleted on the other.
 type writtenState struct {
 	comments map[string]Comment
 	replies  map[string]Reply
@@ -34,8 +33,6 @@ func newWrittenState(cj HunkyardJSON) *writtenState {
 	return w
 }
 
-// withLoaded returns the state after comments were loaded without the rest of
-// the review. w may be nil.
 func (w *writtenState) withLoaded(comments []Comment) *writtenState {
 	loaded := newWrittenState(HunkyardJSON{ReviewComments: comments})
 	if w == nil {
@@ -47,8 +44,8 @@ func (w *writtenState) withLoaded(comments []Comment) *writtenState {
 	return extended
 }
 
-// deepCopyComments copies comments as review.json stores them, so later
-// changes in memory do not reach the copy through a shared pointer.
+// Copies as review.json stores them, so later changes in memory do not reach
+// the copy through a shared pointer.
 func deepCopyComments(comments []Comment) []Comment {
 	data, err := json.Marshal(comments)
 	if err != nil {
@@ -61,9 +58,6 @@ func deepCopyComments(comments []Comment) []Comment {
 	return out
 }
 
-// mergeChanges brings the changes from made since the written state into the
-// comments of the other side: new comments, except the deleted ones, and
-// changes to the comments both have. It reports whether into changed.
 func (w *writtenState) mergeChanges(into *[]Comment, from []Comment, deleted map[string]struct{}) bool {
 	changed := false
 	index := make(map[string]int, len(*into))
@@ -85,8 +79,6 @@ func (w *writtenState) mergeChanges(into *[]Comment, from []Comment, deleted map
 	return changed
 }
 
-// dropDeleted removes the comments that were written before and are gone from
-// the review stored now, under any path.
 func (w *writtenState) dropDeleted(from *[]Comment, stored *writtenState) bool {
 	before := len(*from)
 	*from = slices.DeleteFunc(*from, func(c Comment) bool {
@@ -97,8 +89,6 @@ func (w *writtenState) dropDeleted(from *[]Comment, stored *writtenState) bool {
 	return len(*from) != before
 }
 
-// mergeComment brings the changes from made into the other side's copy of the
-// same comment. A field that side changed too keeps its own value.
 func (w *writtenState) mergeComment(into *Comment, from Comment) bool {
 	replies, changed := w.mergeReplies(into.Replies, from.Replies)
 	if was, ok := w.comments[from.ID]; ok {
@@ -143,8 +133,6 @@ func (w *writtenState) mergeReplies(into, from []Reply) ([]Reply, bool) {
 	return merged, true
 }
 
-// takeChangedFields copies every field that differs from was in from, but not
-// in into. Replies are merged one by one instead.
 func takeChangedFields[T Comment | Reply](was T, into *T, from T) bool {
 	wasFields, intoFields, fromFields := reflect.ValueOf(was), reflect.ValueOf(into).Elem(), reflect.ValueOf(from)
 	changed := false
@@ -162,8 +150,7 @@ func takeChangedFields[T Comment | Reply](was T, into *T, from T) bool {
 	return changed
 }
 
-// sameValue compares two fields; review.json does not tell an empty list from
-// a missing one.
+// review.json does not tell an empty list from a missing one.
 func sameValue(a, b reflect.Value) bool {
 	if a.Kind() == reflect.Slice && a.Len() == 0 && b.Len() == 0 {
 		return true
@@ -171,9 +158,7 @@ func sameValue(a, b reflect.Value) bool {
 	return reflect.DeepEqual(a.Interface(), b.Interface())
 }
 
-// absorbExternalReviewChanges merges changes another process wrote to
-// review.json since the daemon's last write or load into memory, so the
-// daemon's next write keeps them. Callers hold the review lock.
+// Callers hold the review lock.
 func (s *Session) absorbExternalReviewChanges(identity string) {
 	reviewPath := ReviewPathsFor(identity).Review
 	info, err := os.Stat(reviewPath)

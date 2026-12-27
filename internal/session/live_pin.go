@@ -7,8 +7,6 @@ import (
 	"time"
 )
 
-// PinScreenshot is the page image captured when a pin was made, stored as an
-// attachment in the review folder, with where the marker sits in it.
 type PinScreenshot struct {
 	File        string      `json:"file"`
 	Width       int         `json:"width"`
@@ -19,7 +17,6 @@ type PinScreenshot struct {
 	Viewport    PinViewport `json:"viewport"`
 }
 
-// PinRect is a rectangle in screenshot pixels.
 type PinRect struct {
 	X      int `json:"x"`
 	Y      int `json:"y"`
@@ -27,7 +24,6 @@ type PinRect struct {
 	Height int `json:"height"`
 }
 
-// PinViewport is the frame's viewport and scroll position at capture time.
 type PinViewport struct {
 	Width   int `json:"width"`
 	Height  int `json:"height"`
@@ -35,7 +31,6 @@ type PinViewport struct {
 	ScrollY int `json:"scroll_y"`
 }
 
-// LiveArea is measured in iframe viewport CSS pixels at selection time.
 type LiveArea struct {
 	Bounds    PinRect       `json:"bounds"`
 	ScrollX   int           `json:"scroll_x"`
@@ -49,8 +44,6 @@ type AreaScroller struct {
 	ScrollY  int    `json:"scroll_y"`
 }
 
-// PinShot is what a new pin brings about its screenshot: the image, or why
-// there is none.
 type PinShot struct {
 	Screenshot *PinScreenshot `json:"pin_screenshot,omitempty"`
 	Status     string         `json:"screenshot_status,omitempty"`
@@ -128,15 +121,11 @@ func (c Comment) PinShots() []*PinScreenshot {
 	return shots
 }
 
-// SamePinTarget reports whether two anchors name exactly the same element.
 func SamePinTarget(a, b *DOMAnchor) bool {
 	return a != nil && b != nil && a.Area == nil && b.Area == nil && a.Pathname == b.Pathname && a.RouteVariant == b.RouteVariant &&
 		a.CSSSelector == b.CSSSelector && slices.Equal(a.TagChain, b.TagChain)
 }
 
-// PlaceLivePin adds a pin, or, when an unresolved pin on exactly the same
-// element exists, adds the body as a reply to it (merged is true; the new
-// screenshot is not used).
 func (s *Session) PlaceLivePin(filePath, body, author string, anchor *DOMAnchor, shot PinShot) (c Comment, merged, ok bool) {
 	s.mu.RLock()
 	existingID := ""
@@ -230,8 +219,6 @@ func (s *Session) UpdatePinTargets(filePath, id string, primary *DOMAnchor, expe
 	return *comment, true
 }
 
-// removePinScreenshots deletes every pin screenshot that the review folder's
-// review.json names, leaving the review and pasted images in place.
 func removePinScreenshots(reviewPath string) {
 	paths := ReviewPathsFor(reviewPath)
 	data, err := os.ReadFile(paths.Review)
@@ -257,16 +244,13 @@ func removePinScreenshots(reviewPath string) {
 	}
 }
 
-// Pin statuses the page reports. "unchecked" is not stored: a pin is
-// unchecked when PinCheckedRound is behind the review round.
+// "unchecked" is not stored: a pin is unchecked when PinCheckedRound is
+// behind the review round.
 const (
 	PinCurrent  = "current"
 	PinOutdated = "outdated"
 )
 
-// PinFingerprint is what a pinned element looked like: its normalised text
-// with 32 characters either side, its size at the viewport width it was
-// measured at, and a hash of its normalised HTML.
 type PinFingerprint struct {
 	Text          string `json:"text"`
 	Prefix        string `json:"prefix"`
@@ -277,8 +261,6 @@ type PinFingerprint struct {
 	HTMLHash      string `json:"html_hash"`
 }
 
-// ReplacePinShot sets a re-anchored pin's screenshot fields and returns the
-// screenshot it replaced, so the caller can delete its file.
 func (s *Session) ReplacePinShot(filePath, id string, shot PinShot) *PinScreenshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()

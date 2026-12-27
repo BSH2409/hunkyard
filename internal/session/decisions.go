@@ -15,7 +15,6 @@ var (
 	ErrInvalidAnswer    = errors.New("answer must be one of the options or a written answer")
 )
 
-// AddDecision stores a new open decision request for this round.
 func (s *Session) AddDecision(d feedback.DecisionRequest) (feedback.DecisionRequest, error) {
 	if err := feedback.ValidateDecisionRequest(d); err != nil {
 		return feedback.DecisionRequest{}, err
@@ -37,8 +36,6 @@ func (s *Session) AddDecision(d feedback.DecisionRequest) (feedback.DecisionRequ
 	return d, nil
 }
 
-// AnswerDecision records the reviewer's choice, free-text answer, or
-// dismissal of an open decision.
 func (s *Session) AnswerDecision(id, chosen, text string, dismiss bool) (feedback.DecisionRequest, error) {
 	s.mu.Lock()
 	i := slices.IndexFunc(s.decisions, func(d feedback.DecisionRequest) bool { return d.ID == id })
@@ -73,15 +70,12 @@ func (s *Session) AnswerDecision(id, chosen, text string, dismiss bool) (feedbac
 	return answered, nil
 }
 
-// Decisions returns every decision request of the review, oldest first.
 func (s *Session) Decisions() []feedback.DecisionRequest {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return cloneDecisions(s.decisions)
 }
 
-// OpenBlockingDecisions counts blocking requests the reviewer has not
-// answered; Approve waits for them like blocking comments.
 func (s *Session) OpenBlockingDecisions() int {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -94,8 +88,6 @@ func (s *Session) OpenBlockingDecisions() int {
 	return n
 }
 
-// DecisionsToPublish returns the requests the next batch carries: answers
-// not yet published, and every request still open.
 func (s *Session) DecisionsToPublish() []feedback.DecisionRequest {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -108,8 +100,6 @@ func (s *Session) DecisionsToPublish() []feedback.DecisionRequest {
 	return out
 }
 
-// MarkDecisionsPublished records that batchID carried these answers, so the
-// next batch does not repeat them. Open requests stay unpublished.
 func (s *Session) MarkDecisionsPublished(batchID string, published []feedback.DecisionRequest) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

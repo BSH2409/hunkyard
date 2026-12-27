@@ -1,6 +1,6 @@
 package session
 
-// Hooks wired from cmd/hunkyard at startup to avoid import cycles with integrations
+// Wired from cmd/hunkyard at startup to avoid import cycles with integrations
 // detection (which lives in the main package today).
 var (
 	InstalledAgentsFn          func(cwd, home string) map[string]bool

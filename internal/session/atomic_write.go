@@ -7,14 +7,8 @@ import (
 	"runtime"
 )
 
-// atomicWriteFile writes data to the target path atomically using a
-// same-directory tempfile + fsync + rename. On POSIX rename is atomic, so a
-// crash mid-write cannot leave a truncated file at target. Parent
-// directories are created with mode 0700 if missing. The final file is
-// chmod'd to perm regardless of umask.
-//
-// Everything this package stores goes through it: reviews, snapshots, markers,
-// attachments, stats and plan-session mappings.
+// On POSIX rename is atomic, so a crash mid-write cannot leave a truncated
+// file at target. Everything this package stores goes through it.
 func AtomicWriteFile(target string, data []byte, perm os.FileMode) error {
 	dir := filepath.Dir(target)
 	if err := os.MkdirAll(dir, 0700); err != nil {

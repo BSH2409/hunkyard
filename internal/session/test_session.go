@@ -6,26 +6,22 @@ import (
 	"testing"
 )
 
-// FileByPathForTest exposes fileByPathLocked for cross-package server tests.
 func (s *Session) FileByPathForTest(path string) *FileEntry {
 	return s.fileByPathLocked(path)
 }
 
-// SubscriberCountForTest returns the number of registered SSE subscribers.
 func (s *Session) SubscriberCountForTest() int {
 	s.subMu.Lock()
 	defer s.subMu.Unlock()
 	return len(s.subscribers)
 }
 
-// FireOnLiveRoundStart invokes the live round hook directly for SSE tests.
 func (s *Session) FireOnLiveRoundStart(prev, next int) {
 	if s.liveRoundStart != nil {
 		s.liveRoundStart(prev, next)
 	}
 }
 
-// InitTestChannels initializes SSE subscriber state for HTTP server tests.
 func (s *Session) InitTestChannels() {
 	if s.subscribers == nil {
 		s.subscribers = make(map[chan SSEEvent]struct{})
@@ -35,7 +31,6 @@ func (s *Session) InitTestChannels() {
 	}
 }
 
-// NewTestSession builds a minimal multi-file session for tests in other packages.
 func NewTestSession(t *testing.T) *Session {
 	t.Helper()
 	dir := t.TempDir()
@@ -83,7 +78,6 @@ func writeTestFile(t *testing.T, path, content string) {
 	}
 }
 
-// MustMkdirAll ensures the parent directory of path exists, then returns path.
 func MustMkdirAll(path string) string {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		panic(err)

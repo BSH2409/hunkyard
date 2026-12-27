@@ -16,8 +16,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/daemon"
 )
 
-// InboxState is what a running review daemon reports about itself to the
-// inbox.
 type InboxState struct {
 	Round           int    `json:"round"`
 	WaitingForAgent bool   `json:"waiting_for_agent"`
@@ -25,7 +23,6 @@ type InboxState struct {
 	LastActivity    string `json:"last_activity,omitempty"`
 }
 
-// InboxEntry is one review on this machine as the inbox lists it.
 type InboxEntry struct {
 	Key          string   `json:"key"`
 	Label        string   `json:"label"`
@@ -33,7 +30,7 @@ type InboxEntry struct {
 	Cwd          string   `json:"cwd"`
 	Branch       string   `json:"branch,omitempty"`
 	Args         []string `json:"args,omitempty"`
-	State        string   `json:"state"` // waiting_for_reviewer | agent_working | paused | unreachable
+	State        string   `json:"state"`
 	Round        int      `json:"round"`
 	Unresolved   int      `json:"unresolved"`
 	URL          string   `json:"url,omitempty"`
@@ -42,8 +39,6 @@ type InboxEntry struct {
 	Port         int      `json:"port,omitempty"`
 }
 
-// InboxState reports this review's round, open comments and whether the
-// agent is working on it.
 func (s *Session) InboxState() InboxState {
 	s.mu.RLock()
 	state := InboxState{Round: s.ReviewRound, WaitingForAgent: s.waitingForAgent}
@@ -68,8 +63,6 @@ func (s *Session) InboxState() InboxState {
 
 const inboxProbeTimeout = time.Second
 
-// ListInbox lists every running review daemon on this machine and every
-// paused review: live ones first, then by last activity.
 func ListInbox(ctx context.Context) ([]InboxEntry, error) {
 	sessions, keys := daemon.ListAllSessions()
 	entries := make([]InboxEntry, len(sessions))
@@ -120,9 +113,6 @@ func ListInbox(ctx context.Context) ([]InboxEntry, error) {
 	return entries, nil
 }
 
-// pausedInboxEntries lists the paused reviews no daemon serves. The marker
-// records the directory and arguments, so a review with no comments (and no
-// review.json) is listed too.
 func pausedInboxEntries(running map[string]bool) ([]InboxEntry, error) {
 	keys, err := pausedReviewKeys()
 	if err != nil {
@@ -157,8 +147,6 @@ func pausedInboxEntries(running map[string]bool) ([]InboxEntry, error) {
 	return out, nil
 }
 
-// probeInboxState asks the review at base for its state. One still loading
-// has until inboxProbeTimeout to finish.
 func probeInboxState(ctx context.Context, base string) (InboxState, error) {
 	ctx, cancel := context.WithTimeout(ctx, inboxProbeTimeout)
 	defer cancel()
@@ -192,8 +180,6 @@ func requestInboxState(ctx context.Context, base string) (state InboxState, stat
 	return state, resp.StatusCode, err
 }
 
-// reviewPageURL is the page entry's review opens on: live and preview
-// reviews have their own.
 func reviewPageURL(entry daemon.SessionEntry) string {
 	page := ""
 	if len(entry.Args) == 2 && (entry.Args[0] == "live" || entry.Args[0] == "preview") {
@@ -209,9 +195,6 @@ func repositoryName(cwd string) string {
 	return filepath.Base(cwd)
 }
 
-// ResumePausedReview restarts a paused review's daemon (on its recorded
-// port when free, with overrides added to its flags) and returns the
-// review's URL.
 func ResumePausedReview(key string, overrides ...string) (string, error) {
 	if !daemon.ValidSessionKey(key) {
 		return "", fmt.Errorf("invalid review id")

@@ -19,8 +19,8 @@ import (
 	"github.com/BSH2409/hunkyard/internal/localonly"
 )
 
-// planStorageDir returns the managed storage directory for a plan session.
-// Uses the slug directly as the directory name (not a hash) for human readability.
+// Uses the slug directly as the directory name (not a hash) for human
+// readability.
 func planStorageDir(slug string) (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -35,9 +35,6 @@ func planStorageDir(slug string) (string, error) {
 	return filepath.Join(root, slug), nil
 }
 
-// planSessionKey computes a session key for plan mode.
-// Uses cwd + slug to produce a unique 12-char hex key.
-// PlanSessionKey computes a session key for plan mode.
 func PlanSessionKey(cwd, slug string) string {
 	h := sha256.New()
 	h.Write([]byte(cwd))
@@ -48,20 +45,16 @@ func PlanSessionKey(cwd, slug string) string {
 
 var nonAlphaNum = regexp.MustCompile(`[^a-z0-9]+`)
 
-// slugify converts a string to a URL-safe slug.
 func slugify(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
 	s = nonAlphaNum.ReplaceAllString(s, "-")
 	s = strings.Trim(s, "-")
-	// Collapse multiple dashes
 	for strings.Contains(s, "--") {
 		s = strings.ReplaceAll(s, "--", "-")
 	}
 	return s
 }
 
-// savePlanVersion saves content as the next numbered version and updates current.md.
-// Returns the version number (1-based).
 func savePlanVersion(dir string, content []byte) (int, error) {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return 0, fmt.Errorf("creating plan storage dir: %w", err)
@@ -81,8 +74,6 @@ func savePlanVersion(dir string, content []byte) (int, error) {
 	return ver, nil
 }
 
-// latestPlanVersion returns the highest version number in the directory,
-// or 0 if no versions exist.
 func latestPlanVersion(dir string) int {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -104,7 +95,6 @@ func latestPlanVersion(dir string) int {
 	return max
 }
 
-// PlanDaemonFlags carries daemon CLI flags for plan-mode spawns.
 type PlanDaemonFlags struct {
 	Port                        int
 	Host                        string
@@ -114,7 +104,6 @@ type PlanDaemonFlags struct {
 	Quiet                       bool
 }
 
-// BuildPlanDaemonArgs builds daemon argv for plan mode.
 func BuildPlanDaemonArgs(currentPath, storageDir, slug string, flags PlanDaemonFlags) []string {
 	args := appendPlanDaemonFlags(nil, flags)
 	args = append(args, "--plan-dir", storageDir)
@@ -145,8 +134,8 @@ func appendPlanDaemonFlags(args []string, f PlanDaemonFlags) []string {
 	return args
 }
 
-// ApplyPlanOverrides configures a session for plan mode. The plan is stored
-// outside the repository it was started in, so the session has no VCS.
+// The plan is stored outside the repository it was started in, so the session
+// has no VCS.
 func ApplyPlanOverrides(s *Session, planDir, slug string) {
 	s.Mode = "plan"
 	s.PlanDir = planDir
@@ -158,13 +147,9 @@ func ApplyPlanOverrides(s *Session, planDir, slug string) {
 	}
 }
 
-// resolveSlug determines the plan slug when --name is not provided.
-// Extracts from the first markdown heading + today's date.
-// Falls back to "plan-{date-time}" if no heading found.
 func resolveSlug(content []byte) string {
 	date := time.Now().Format("2006-01-02")
 
-	// Try first markdown heading
 	for _, line := range strings.SplitN(string(content), "\n", 30) {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "# ") {
@@ -175,11 +160,9 @@ func resolveSlug(content []byte) string {
 		}
 	}
 
-	// Timestamp fallback
 	return "plan-" + time.Now().Format("2006-01-02-150405")
 }
 
-// planSessionsFile returns the path to the plan sessions mapping file.
 func planSessionsFile() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -193,7 +176,6 @@ type planSessionMapping struct {
 	CreatedAt string `json:"created_at"`
 }
 
-// lookupPlanSlug returns the pinned slug for a session_id, if one exists.
 func lookupPlanSlug(sessionID string) (string, bool) {
 	path, err := planSessionsFile()
 	if err != nil {
@@ -214,9 +196,6 @@ func lookupPlanSlug(sessionID string) (string, bool) {
 	return entry.Slug, true
 }
 
-// acquirePlanSessionsLock acquires an advisory file lock on the plan-sessions
-// lock file, blocking until the lock is available. Returns the lock file handle;
-// the caller must call releasePlanSessionsLock when done.
 func acquirePlanSessionsLock(path string) (*os.File, error) {
 	lockPath := path + ".lock"
 	if err := os.MkdirAll(filepath.Dir(lockPath), 0755); err != nil {
@@ -233,15 +212,11 @@ func acquirePlanSessionsLock(path string) (*os.File, error) {
 	return f, nil
 }
 
-// releasePlanSessionsLock releases the advisory lock and closes the file.
 func releasePlanSessionsLock(f *os.File) {
 	_ = funlock(f)
 	f.Close()
 }
 
-// readPlanSessions reads and parses the plan sessions file.
-// Returns an empty map if the file does not exist.
-// Returns an error if the file exists but contains invalid JSON.
 func readPlanSessions(path string) (map[string]planSessionMapping, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -260,9 +235,7 @@ func readPlanSessions(path string) (map[string]planSessionMapping, error) {
 	return m, nil
 }
 
-// savePlanSlug pins a slug to a session_id. Prunes entries older than 7 days.
-// Uses advisory file locking to prevent concurrent read-modify-write races,
-// and returns an error if the existing file contains corrupt JSON rather than
+// Returns an error if the existing file contains corrupt JSON rather than
 // silently overwriting it.
 func savePlanSlug(sessionID, slug string) error {
 	path, err := planSessionsFile()
@@ -286,7 +259,6 @@ func savePlanSlug(sessionID, slug string) error {
 		CreatedAt: time.Now().Format(time.RFC3339),
 	}
 
-	// Prune stale entries
 	cutoff := time.Now().Add(-7 * 24 * time.Hour)
 	for k, v := range m {
 		if t, err := time.Parse(time.RFC3339, v.CreatedAt); err == nil && t.Before(cutoff) {
@@ -299,17 +271,14 @@ func savePlanSlug(sessionID, slug string) error {
 		return err
 	}
 
-	// Route through AtomicWriteFile (atomic_write.go) so we get fsync
-	// before rename. Without fsync, a power loss between rename and the
-	// kernel flushing the data block leaves a zero-byte file on disk
-	// (the inode is renamed but the data was never written).
+	// Without fsync before rename, a power loss between rename and the kernel
+	// flushing the data block leaves a zero-byte file on disk.
 	if err := AtomicWriteFile(path, out, 0o644); err != nil {
 		return fmt.Errorf("writing plan sessions: %w", err)
 	}
 	return nil
 }
 
-// isStdinPipe returns true if stdin is a pipe (not a terminal).
 func isStdinPipe() bool {
 	fi, err := os.Stdin.Stat()
 	if err != nil {

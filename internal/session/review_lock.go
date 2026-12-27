@@ -8,10 +8,8 @@ import (
 	"github.com/BSH2409/hunkyard/internal/daemon"
 )
 
-// WithReviewLock runs fn while holding the review's exclusive file lock, so
-// the daemon's read-merge-write of review.json and the CLI's
-// load-modify-save (`hunkyard comment`) never interleave. identity is the
-// review folder (what hunkyardJSONPath returns).
+// The daemon's read-merge-write of review.json and the CLI's load-modify-save
+// (`hunkyard comment`) must never interleave.
 func WithReviewLock(identity string, fn func() error) error {
 	lock, err := acquireReviewLock(identity)
 	if err != nil {
@@ -28,10 +26,8 @@ func WithReviewLock(identity string, fn func() error) error {
 	return fn()
 }
 
-// lockReviewFolder locks review.lock inside an existing review folder, or
-// returns nil when there is no folder yet or the review is still one file in
-// the old format. A daemon started by an earlier release takes only this lock,
-// and keeps running through an update.
+// A daemon started by an earlier release takes only this lock, and keeps
+// running through an update.
 func lockReviewFolder(identity string) (*os.File, error) {
 	folder := filepath.Dir(ReviewPathsFor(identity).Review)
 	path := filepath.Join(folder, "review.lock")

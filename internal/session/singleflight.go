@@ -5,9 +5,8 @@ import (
 	"sync"
 )
 
-// flightGroup runs one computation per key at a time; concurrent callers
-// share its result. A caller whose context ends stops waiting, but the shared
-// computation keeps running for the others.
+// A caller whose context ends stops waiting, but the shared computation keeps
+// running for the others.
 type flightGroup struct {
 	mu    sync.Mutex
 	calls map[string]*flightCall

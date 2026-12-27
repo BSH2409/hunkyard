@@ -6,20 +6,14 @@ import (
 	"time"
 )
 
-// activityWriteInterval throttles how often activity reaches the activity
-// file, which only serves status tools and the daemon's own restart.
 const activityWriteInterval = time.Minute
 
-// SetActivityFile names the file outside activity is reported through: hooks
-// for the owning agent session and the headless `hunkyard comment` touch it.
 func (s *Session) SetActivityFile(path string) {
 	s.activityMu.Lock()
 	s.activityPath = path
 	s.activityMu.Unlock()
 }
 
-// MarkActivity records reviewer or agent activity that keeps the review
-// awake: tab interactions, state-changing requests and agent commands.
 func (s *Session) MarkActivity(source string) {
 	now := time.Now()
 	s.activityMu.Lock()
@@ -39,8 +33,6 @@ func (s *Session) MarkActivity(source string) {
 	}
 }
 
-// LastActivity is the latest of in-process activity and the activity file's
-// modification time.
 func (s *Session) LastActivity() time.Time {
 	s.activityMu.Lock()
 	last, path := s.lastActivity, s.activityPath
@@ -53,9 +45,8 @@ func (s *Session) LastActivity() time.Time {
 	return last
 }
 
-// AgentTurnActive reports whether the owning agent is mid-turn: its hooks
-// wrote "turn" to the activity file within window. A session that crashed
-// mid-turn never writes "idle", so an older marker is ignored.
+// A session that crashed mid-turn never writes "idle", so an older marker is
+// ignored.
 func (s *Session) AgentTurnActive(now time.Time, window time.Duration) bool {
 	s.activityMu.Lock()
 	path := s.activityPath
