@@ -611,36 +611,7 @@ func (s *Session) buildFilesForWorkingTree(v vcs.VCS, repoRoot string) ([]*FileE
 		return nil, "", err
 	}
 	changes = config.FilterIgnored(changes, ignorePatterns)
-	var numstats map[string]vcs.NumstatEntry
-	if len(changes) > lazyFileThreshold && baseRef != "" {
-		var nsErr error
-		numstats, nsErr = v.DiffNumstat(baseRef, repoRoot)
-		if nsErr != nil {
-			fmt.Fprintf(os.Stderr, "Warning: numstat failed: %v\n", nsErr)
-		}
-	}
-	out := make([]*FileEntry, 0, len(changes))
-	batched := batchedWorkingTreeHunks(v, repoRoot, baseRef, changes[:min(len(changes), lazyFileThreshold)])
-	for i, fc := range changes {
-		fe := &FileEntry{
-			Path:     fc.Path,
-			OldPath:  fc.OldPath,
-			AbsPath:  filepath.Join(repoRoot, fc.Path),
-			Status:   fc.Status,
-			FileType: detectFileType(fc.Path),
-			Comments: []Comment{},
-		}
-		if len(changes) > lazyFileThreshold && i >= lazyFileThreshold {
-			populateLazyFile(fe, fc, numstats, true)
-			out = append(out, fe)
-			continue
-		}
-		if !populateEagerFile(fe, fc, baseRef, repoRoot, v, batched) {
-			continue
-		}
-		out = append(out, fe)
-	}
-	return out, baseRef, nil
+	return loadWorkingTreeFiles(v, repoRoot, baseRef, changes), baseRef, nil
 }
 
 const virtualWorkingTreeCommitSHA = "__hunkyard_virtual_working_tree__"

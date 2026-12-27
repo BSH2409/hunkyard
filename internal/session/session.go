@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -757,42 +758,72 @@ func batchedWorkingTreeHunks(v vcs.VCS, root, baseRef string, changes []vcs.File
 	return hunks
 }
 
-// populateEagerFile reads content and computes diffs for a file loaded at startup.
-// batched holds hunks from batchedWorkingTreeHunks; when it is nil the file is
-// diffed on its own through vc (nil falls back to the git package functions).
-func populateEagerFile(fe *FileEntry, fc vcs.FileChange, baseRef, root string, vc vcs.VCS, batched map[string][]vcs.DiffHunk) bool {
-	if fc.Status != "deleted" {
-		data, err := os.ReadFile(fe.AbsPath)
-		if err != nil {
-			return false
+// loadWorkingTreeFiles reads every changed file. Files past lazyFileThreshold
+// get only their line counts. A changed file that cannot be read, such as a
+// submodule, stays in the list without content.
+func loadWorkingTreeFiles(v vcs.VCS, root, baseRef string, changes []vcs.FileChange) []*FileEntry {
+	eager := changes[:min(len(changes), lazyFileThreshold)]
+	numstats := workingTreeNumstats(v, root, baseRef, changes[len(eager):])
+	batched := batchedWorkingTreeHunks(v, root, baseRef, eager)
+	files := make([]*FileEntry, 0, len(changes))
+	for i, fc := range changes {
+		fe := &FileEntry{
+			Path:     fc.Path,
+			OldPath:  fc.OldPath,
+			AbsPath:  filepath.Join(root, fc.Path),
+			Status:   fc.Status,
+			FileType: detectFileType(fc.Path),
+			Comments: []Comment{},
 		}
-		fe.Content = string(data)
-		fe.FileHash = fileHash(data)
-	}
-
-	// A deleted file's diff is its removed lines, as the watcher and base
-	// changes compute it; without it the review shows only a placeholder.
-	if fe.FileType != "binary" {
-		switch {
-		case batched != nil:
-			fe.DiffHunks = batched[fc.Path]
-		case fc.Status == "added" || fc.Status == "untracked":
-			fe.DiffHunks = vcs.FileDiffUnifiedNewFile(fe.Content)
-		default:
-			populateEagerFileDiff(fe, fc, baseRef, root, vc)
+		if i >= len(eager) {
+			populateLazyFile(fe, fc, numstats, true)
+		} else {
+			populateEagerFile(fe, fc, baseRef, root, v, batched)
 		}
+		files = append(files, fe)
 	}
-
-	fe.Comments = []Comment{}
-	return true
+	return files
 }
 
-// populateEagerFileDiff computes diff hunks for an eager-loaded file.
-func populateEagerFileDiff(fe *FileEntry, fc vcs.FileChange, baseRef, root string, vc vcs.VCS) {
-	hunks, err := diffHunksForFile(fc.Path, fc.OldPath, fc.Status, baseRef, root, false, vc)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: diff failed for %s: %v\n", fc.Path, err)
+func workingTreeNumstats(v vcs.VCS, root, baseRef string, changes []vcs.FileChange) map[string]vcs.NumstatEntry {
+	if len(changes) == 0 {
+		return nil
+	}
+	base := cmp.Or(baseRef, "HEAD")
+	var stats map[string]vcs.NumstatEntry
+	var err error
+	if bd, ok := v.(vcs.BatchDiffer); ok {
+		stats, err = bd.NumstatAll(context.Background(), root, vcs.DiffSpec{Base: base, WholeAdded: true}, changes)
 	} else {
+		stats, err = v.DiffNumstat(base, root)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Warning: numstat failed: %v\n", err)
+	}
+	return stats
+}
+
+// populateEagerFile reads a file's content and hunks. batched comes from
+// batchedWorkingTreeHunks; when it is nil the file is diffed alone.
+func populateEagerFile(fe *FileEntry, fc vcs.FileChange, baseRef, root string, vc vcs.VCS, batched map[string][]vcs.DiffHunk) {
+	if fc.Status != "deleted" {
+		if data, err := os.ReadFile(fe.AbsPath); err == nil {
+			fe.Content = string(data)
+			fe.FileHash = fileHash(data)
+		}
+	}
+	switch {
+	case fe.FileType == "binary":
+		// Its bytes have no lines to count.
+	case batched != nil:
+		fe.DiffHunks = batched[fc.Path]
+	case fc.Status == "added" || fc.Status == "untracked":
+		fe.DiffHunks = vcs.FileDiffUnifiedNewFile(fe.Content)
+	default:
+		hunks, err := diffHunksForFile(fc.Path, fc.OldPath, fc.Status, baseRef, root, false, vc)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: diff failed for %s: %v\n", fc.Path, err)
+		}
 		fe.DiffHunks = hunks
 	}
 }
@@ -948,33 +979,7 @@ func newGitSession(v vcs.VCS, ignorePatterns []string, requireChanges bool) (*Se
 		Focus:               Focus{Kind: FocusWorkingTree, BaseRef: baseRef, BaseBranchName: resolvedBase},
 	}
 
-	var numstats map[string]vcs.NumstatEntry
-	if len(changes) > lazyFileThreshold && baseRef != "" {
-		var nsErr error
-		numstats, nsErr = v.DiffNumstat(baseRef, root)
-		if nsErr != nil {
-			fmt.Fprintf(os.Stderr, "Warning: numstat failed: %v\n", nsErr)
-		}
-	}
-
-	batched := batchedWorkingTreeHunks(v, root, baseRef, changes[:min(len(changes), lazyFileThreshold)])
-	for i, fc := range changes {
-		absPath := filepath.Join(root, fc.Path)
-		fe := &FileEntry{
-			Path:     fc.Path,
-			OldPath:  fc.OldPath,
-			AbsPath:  absPath,
-			Status:   fc.Status,
-			FileType: detectFileType(fc.Path),
-		}
-
-		if len(changes) > lazyFileThreshold && i >= lazyFileThreshold {
-			populateLazyFile(fe, fc, numstats, true)
-		} else if !populateEagerFile(fe, fc, baseRef, root, v, batched) {
-			continue
-		}
-		s.Files = append(s.Files, fe)
-	}
+	s.Files = loadWorkingTreeFiles(v, root, baseRef, changes)
 	if len(initialScopes) > 0 {
 		s.seedSnapshotScopes(v, root, baseRef, initialScopes)
 	}
@@ -2530,62 +2535,7 @@ func (s *Session) ChangeBaseBranch(branch string) error { //nolint:gocyclo // in
 		}
 	}
 
-	// Large change sets load lazily past lazyFileThreshold, as a new session
-	// does: counts come from one numstat, eager hunks from one batched diff.
-	eagerCount := len(changes)
-	spec := vcs.DiffSpec{Base: mb, WholeAdded: true}
-	bd, canBatch := v.(vcs.BatchDiffer)
-	var numstats map[string]vcs.NumstatEntry
-	if len(changes) > lazyFileThreshold {
-		eagerCount = lazyFileThreshold
-		if canBatch {
-			numstats, _ = bd.NumstatAll(context.Background(), repoRoot, spec, changes[eagerCount:])
-		} else {
-			numstats, _ = v.DiffNumstat(mb, repoRoot)
-		}
-	}
-	var batched map[string][]vcs.DiffHunk
-	if canBatch {
-		batched, _ = bd.DiffAll(context.Background(), repoRoot, spec, changes[:eagerCount])
-	}
-
-	// Build new file entries, preserving comments
-	var newFiles []*FileEntry
-	for i, fc := range changes {
-		absPath := filepath.Join(repoRoot, fc.Path)
-		fe := &FileEntry{
-			Path:     fc.Path,
-			OldPath:  fc.OldPath,
-			AbsPath:  absPath,
-			Status:   fc.Status,
-			FileType: detectFileType(fc.Path),
-			Comments: []Comment{},
-		}
-		if i >= eagerCount {
-			populateLazyFile(fe, fc, numstats, true)
-			newFiles = append(newFiles, fe)
-			continue
-		}
-		if fc.Status != "deleted" {
-			if data, readErr := os.ReadFile(absPath); readErr == nil {
-				fe.Content = string(data)
-				fe.FileHash = fileHash(data)
-			}
-		}
-		switch {
-		case fe.FileType == "binary":
-			// Its bytes have no lines to count.
-		case batched != nil:
-			fe.DiffHunks = batched[fc.Path]
-		case fc.Status != "added" && fc.Status != "untracked":
-			if hunks, diffErr := v.FileDiffUnified(fc.Path, mb, repoRoot, false); diffErr == nil {
-				fe.DiffHunks = hunks
-			}
-		default:
-			fe.DiffHunks = vcs.FileDiffUnifiedNewFile(fe.Content)
-		}
-		newFiles = append(newFiles, fe)
-	}
+	newFiles := loadWorkingTreeFiles(v, repoRoot, mb, changes)
 
 	s.mu.Lock()
 	// Capture comments only when the replacement list is ready, so comment

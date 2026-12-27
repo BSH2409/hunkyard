@@ -1,7 +1,6 @@
 package session
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -63,11 +62,7 @@ func loadWorkingTreeHunks(backend vcs.VCS, repoRoot, baseRef string, changes []v
 		hunks, ok := batched[change.Path]
 		if !ok && backend != nil {
 			var err error
-			if change.Status == "renamed" && change.OldPath != "" {
-				hunks, err = vcs.FileDiffUnifiedCtx(context.Background(), change.Path, change.OldPath, baseRef, repoRoot, false)
-			} else {
-				hunks, err = backend.FileDiffUnified(change.Path, baseRef, repoRoot, false)
-			}
+			hunks, err = diffHunksForFile(change.Path, change.OldPath, change.Status, baseRef, repoRoot, false, backend)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Warning: diff failed for %s: %v\n", change.Path, err)
 				hunks = nil
@@ -214,11 +209,7 @@ func buildRefreshedFileList(existing map[string]*FileEntry, changes []vcs.FileCh
 		}
 
 		if len(changes) > lazyFileThreshold && i >= lazyFileThreshold {
-			fe.Lazy = true
-			if ns, ok := numstats[fc.Path]; ok {
-				fe.LazyAdditions = ns.Additions
-				fe.LazyDeletions = ns.Deletions
-			}
+			populateLazyFile(fe, fc, numstats, true)
 		} else if fc.Status != "deleted" {
 			if data, err := os.ReadFile(absPath); err == nil {
 				fe.Content = string(data)
