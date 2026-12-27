@@ -88,7 +88,7 @@ test('review and theme preview apply saved palettes synchronously before first p
 
 // Runs the inline boot script against a fake document whose tags load, or fail, on the next turn.
 async function bootLive(pathname, failing = []) {
-  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).find(source => source.includes('isPreview'));
+  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/gi)].map(m => m[1]).find(source => source.includes('isPreview'));
   const inserted = [];
   const boxes = [];
   const createElement = tag => {
