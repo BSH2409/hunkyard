@@ -25,12 +25,11 @@ const (
 	notTerminalLine = "hunkyard %s needs an interactive terminal; use: hunkyard %s\n"
 )
 
-// Command is the command that opened the Yard, as typed after hunkyard.
 type Command string
 
 const (
-	HomeCommand        Command = "yard"             // opens on Today
-	PreferencesCommand Command = "preferences yard" // opens on Suggestions
+	HomeCommand        Command = "yard"
+	PreferencesCommand Command = "preferences yard"
 )
 
 func (c Command) opensOn() tab {
@@ -40,7 +39,6 @@ func (c Command) opensOn() tab {
 	return tabSuggestions
 }
 
-// jsonCommand prints without a terminal what the command opens on.
 func (c Command) jsonCommand() string {
 	if c == HomeCommand {
 		return "inbox --json"
@@ -48,8 +46,6 @@ func (c Command) jsonCommand() string {
 	return "preferences list --json"
 }
 
-// Run is `hunkyard COMMAND [--root PATH] [--no-mouse]`. Exit codes: 0 quit,
-// 2 not a terminal or unsupported, 3 store error.
 func Run(command Command, args []string, reviews Reviews, doctor Doctor, in, out *os.File, errOut io.Writer) int {
 	parser := flag.NewFlagSet("yard", flag.ContinueOnError)
 	parser.SetOutput(io.Discard)
@@ -89,12 +85,8 @@ func Run(command Command, args []string, reviews Reviews, doctor Doctor, in, out
 	return 0
 }
 
-// Doctor shows hunkyard doctor on a screen the Yard holds, and reports whether
-// the user left Hunkyard from it rather than coming back.
 type Doctor func(*termui.Screen) (hasLeft bool, err error)
 
-// logInWith runs the current adviser CLI's login on s; login gives its
-// command, or nil without a CLI.
 func logInWith(s *termui.Screen, login func() *exec.Cmd) error {
 	command := login()
 	if command == nil {
@@ -108,12 +100,6 @@ func logInWith(s *termui.Screen, login func() *exec.Cmd) error {
 	return err
 }
 
-// loop draws the model, opened on start and in colour when color is on, and
-// applies keys and mouse events until quit, a closed keys channel or stop.
-// It also owns the auto-resolve call: its goroutine, its cancel func and its
-// one-second ticker; leaving cancels a call still running. Between two
-// items of a batch it takes a key already waiting (esc stops the batch) and
-// otherwise runs the next item, drawing each frame in between.
 func loop(c Curator, reviews Reviews, start tab, on *termui.Screen, color bool, logIn func() error, doctor func() (bool, error)) error {
 	return on.Hold("the Yard", func() error { return browse(c, reviews, start, on, color, logIn, doctor) })
 }
@@ -158,9 +144,6 @@ func browse(c Curator, reviews Reviews, start tab, on *termui.Screen, color bool
 	}
 }
 
-// next waits for what the loop does next: a key, a click or the wheel, a
-// resize, the reviews, or the model call's progress or result; between two items of a
-// batch it does not wait. done is true on stop and once the keys close.
 func (s *session) next(keys <-chan termui.Key, resized, stop <-chan struct{}, width, height int) (_ <-chan termui.Key, effect *Effect, done bool) {
 	switch {
 	case s.model.batching():
@@ -224,9 +207,7 @@ func (s *session) mergedWheel(key termui.Key, keys <-chan termui.Key) termui.Key
 	}
 }
 
-// betweenItems takes what comes between two items of a batch: stop, or a
-// key already waiting (esc stops the batch), or else the next item. Closed
-// keys come back nil, so the Yard ends once the batch is done.
+// Closed keys come back nil, so the Yard ends once the batch is done.
 func (s *session) betweenItems(keys <-chan termui.Key, stop <-chan struct{}, width, height int) (<-chan termui.Key, *Effect, bool) {
 	var effect *Effect
 	select {
@@ -243,7 +224,6 @@ func (s *session) betweenItems(keys <-chan termui.Key, stop <-chan struct{}, wid
 	return keys, effect, false
 }
 
-// pressed applies key and lists the reviews when it opens Today.
 func (s *session) pressed(key termui.Key, width, height int) (effect *Effect) {
 	before := s.model.tab
 	s.model, effect = keyed(s.model, key, width, height)
@@ -253,8 +233,6 @@ func (s *session) pressed(key termui.Key, width, height int) (effect *Effect) {
 	return effect
 }
 
-// keyed applies a key, a click or the wheel, at the size of the frame it
-// was made on.
 func keyed(model Model, key termui.Key, width, height int) (Model, *Effect) {
 	switch {
 	case key.Mouse == nil:
@@ -265,27 +243,22 @@ func keyed(model Model, key termui.Key, width, height int) (Model, *Effect) {
 	return model.Scrolled(key.Mouse.X, key.Mouse.Y, key.Mouse.Wheel, width, height)
 }
 
-// session is what the loop changes between frames: the model, the last
-// inventory read and the auto-resolve call running, if any.
 type session struct {
 	c         Curator
 	model     Model
 	inventory preferences.Inventory
 	call      *adviceCall
 	reviews   *reviewCalls
-	// refreshed is true when only the reviews woke the loop. A frame that
-	// did not change is then not drawn, as drawing clears selected text.
+	// A frame that did not change is not drawn, as drawing clears selected text.
 	refreshed bool
-	logIn     func() error                     // runs the adviser CLI's login in this terminal; nil when it cannot
-	doctor    func() (hasLeft bool, err error) // shows hunkyard doctor on this screen
-	held      *termui.Key                      // read while merging wheel notches; handled before the next read
+	logIn     func() error
+	doctor    func() (hasLeft bool, err error)
+	held      *termui.Key // read while merging wheel notches; handled before the next read
 }
 
-// apply carries out effect and each effect the model asks for after it,
-// and reports whether one of them was quit. A curation can take seconds,
-// so while one settles an auto-resolve decision, draw shows the decision
-// first, and before a batch item, the batch's progress. A batch item reads
-// no inventory: the batch reads it once at its end.
+// A curation can take seconds, so while one settles an auto-resolve decision,
+// draw shows the decision first. A batch item reads no inventory: the batch
+// reads it once at its end.
 func (s *session) apply(effect *Effect, draw func()) (quit bool) {
 	for effect != nil {
 		switch effect.Kind {
@@ -349,7 +322,6 @@ func (s *session) openDoctor() (next *Effect, hasLeft bool) {
 	return next, false
 }
 
-// finished hands the model the call's last notes and its result.
 func (s *session) finished(result adviceResult) *Effect {
 	// Advise reports progress before it returns, so the queue holds its
 	// last notes; progress never asks for an effect.
@@ -361,9 +333,6 @@ func (s *session) finished(result adviceResult) *Effect {
 	return effect
 }
 
-// executed applies effect through the curator, reads the inventory again
-// and hands the model the outcome, which may ask for a next effect; a
-// failed read keeps the inventory.
 func (s *session) executed(effect Effect) *Effect {
 	status, err := Execute(s.c, effect)
 	if reloaded, readErr := s.c.Inventory(""); readErr != nil {
@@ -381,7 +350,6 @@ func (s *session) executed(effect Effect) *Effect {
 	return next
 }
 
-// readAdvisers reads which AI and models the Yard runs.
 func (s *session) readAdvisers() {
 	s.model.adviserLabel, s.model.adviserProblem = "", ""
 	if label, err := s.c.AdviserLabel(); err != nil {
@@ -394,7 +362,6 @@ func (s *session) readAdvisers() {
 	s.model.autoPolishTip = s.c.AutoPolishTip(s.inventory.Rules)
 }
 
-// readSchedule reads when automatic maintenance and auto polish run next.
 func (s *session) readSchedule() {
 	s.model.maintenanceLabel, s.model.autoPolishLabel = s.c.MaintenanceLabel(len(s.inventory.Observations)), s.c.AutoPolishLabel()
 }

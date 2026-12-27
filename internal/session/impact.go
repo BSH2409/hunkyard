@@ -11,8 +11,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// ErrImpactUnavailable means the review cannot compute impact for the path:
-// the file is not part of a git-mode review.
 var ErrImpactUnavailable = errors.New("impact unavailable")
 
 const impactTimeout = 3 * time.Second
@@ -22,8 +20,6 @@ type impactEntry struct {
 	result impact.Result
 }
 
-// FileImpact lists the files that mention the symbols this file's diff
-// defines or removes. Results are cached per file version and round.
 func (s *Session) FileImpact(ctx context.Context, path string) (impact.Result, error) {
 	s.mu.RLock()
 	f := s.fileByPathLocked(path)

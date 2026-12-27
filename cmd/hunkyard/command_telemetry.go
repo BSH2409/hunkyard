@@ -19,11 +19,10 @@ var (
 	}
 	packWords = strings.Fields("import export seal list remove install update enable disable show grade scores reach mute unmute")
 
-	// blockingCommands record only a start: they run until a review ends.
+	// These record only a start: they run until a review ends.
 	blockingCommands = []string{"review", "plan", "plan-hook", "resume", "feedback await", "_serve", "live", "preview"}
 
-	// knownFlags is every flag name Hunkyard's commands define, plus their short
-	// forms. Only these are recorded, so a dash-prefixed value or positional
+	// Only these are recorded, so a dash-prefixed value or positional
 	// ("-rename-acme-login") never reaches a record.
 	knownFlags = strings.Fields(`agent-response all allow-other allow-unauthenticated-network auto author avoid
 		background base-branch batch blocking bare cdp-url check clear context cookie cookie-file count cwd days decisions
@@ -51,7 +50,6 @@ var (
 	commandRun   commandState
 )
 
-// commandTelemetryName is the descriptor name plus an allowlisted subcommand.
 func commandTelemetryName(command string, args []string) string {
 	if len(args) == 0 {
 		return command
@@ -66,8 +64,6 @@ func commandTelemetryName(command string, args []string) string {
 	return name
 }
 
-// flagNames returns the sorted, unique names of the flags in args. Values are
-// never recorded, and neither is a dash-prefixed token that is not a known flag.
 func flagNames(args []string) []string {
 	seen := map[string]bool{}
 	for _, arg := range args {
@@ -90,7 +86,6 @@ func flagNames(args []string) []string {
 	return names
 }
 
-// startCommandTelemetry records the start of one command invocation.
 func startCommandTelemetry(name string, args []string) {
 	if !telemetry.Enabled() {
 		return
@@ -105,8 +100,6 @@ func startCommandTelemetry(name string, args []string) {
 	commandRunMu.Unlock()
 }
 
-// endCommandTelemetry records the end of the command once, from the single
-// exit point. Blocking commands record no end.
 func endCommandTelemetry(code int) {
 	commandRunMu.Lock()
 	run := commandRun
@@ -120,8 +113,6 @@ func endCommandTelemetry(code int) {
 	})
 }
 
-// isHookInvocation reports the preference hook, statusline and plan-hook
-// processes, which agents start on every prompt, render or plan.
 func isHookInvocation(command string, args []string) bool {
 	if command == "plan-hook" {
 		return true

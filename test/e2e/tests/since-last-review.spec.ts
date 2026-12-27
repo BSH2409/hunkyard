@@ -1,30 +1,37 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type APIRequestContext } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
 import { clearAllComments, loadPage, goSection, fileHeader, jsSection, publishFixtureReview, sessionCwd, signalRoundComplete } from './helpers';
 
 const MARKER = '// since-last-review marker';
 
-async function appendMarker(request: Parameters<typeof sessionCwd>[0]) {
+async function servedServerGo(request: APIRequestContext) {
+  return (await request.get('/api/file?path=server.go')).json() as Promise<{ content: string; file_hash: string }>;
+}
+
+async function writeServerGo(request: APIRequestContext, file: string, content: string) {
+  const previousHash = (await servedServerGo(request)).file_hash;
+  fs.writeFileSync(file, content);
+  await expect(await signalRoundComplete(request)).toBeOK();
+  await expect.poll(async () => {
+    const served = await servedServerGo(request);
+    return served.content.includes(MARKER) === content.includes(MARKER) && served.file_hash !== previousHash;
+  }, { timeout: 15_000 }).toBe(true);
+}
+
+async function appendMarker(request: APIRequestContext) {
   const file = path.join(await sessionCwd(request), 'server.go');
   const original = fs.readFileSync(file, 'utf8');
-  const hashBefore = (await (await request.get('/api/file?path=server.go')).json()).file_hash;
-  fs.writeFileSync(file, original + MARKER + '\n');
-  // The agent's edit lands as a new round, as it would after review feedback.
-  await expect(await signalRoundComplete(request)).toBeOK();
-  // Wait for the new content and its hash, which the viewed state compares.
-  await expect.poll(async () => {
-    const file = await (await request.get('/api/file?path=server.go')).json();
-    return file.content.includes(MARKER) && file.file_hash !== hashBefore;
-  }, { timeout: 15_000 }).toBe(true);
-  return async () => {
-    fs.writeFileSync(file, original);
-    await signalRoundComplete(request);
-    // Wait for the server to reload the original, or the next test can mark
-    // the file viewed at this marker's hash and append the same marker again.
-    await expect.poll(async () => (await (await request.get('/api/file?path=server.go')).json()).content, { timeout: 15_000 }).not.toContain(MARKER);
-  };
+  await writeServerGo(request, file, original + MARKER + '\n');
+  return () => writeServerGo(request, file, original);
 }
+
+// A timed-out attempt closes its request before it can restore the file.
+test.beforeEach(async ({ request }) => {
+  if (!(await servedServerGo(request)).content.includes(MARKER)) return;
+  const file = path.join(await sessionCwd(request), 'server.go');
+  await writeServerGo(request, file, fs.readFileSync(file, 'utf8').replace(MARKER + '\n', ''));
+});
 
 test('since last review shows only what changed after publishing', async ({ page, request }) => {
   await clearAllComments(request);
@@ -32,15 +39,14 @@ test('since last review shows only what changed after publishing', async ({ page
   const restore = await appendMarker(request);
   try {
     await loadPage(page);
-    const since = page.waitForResponse(r => r.url().includes('/api/file/diff?path=server.go') && r.url().includes('since=published'));
     await page.locator('#sinceToggle .toggle-btn[data-since="published"]').click();
-    const body = await (await since).json();
-    expect(body.since).toBe('published');
-    const added = body.hunks.flatMap((h: { Lines: { Type: string; Content: string }[] }) => h.Lines).filter((l: { Type: string }) => l.Type === 'add');
-    expect(added.map((l: { Content: string }) => l.Content)).toEqual([MARKER]);
     await expect((await goSection(page)).getByText(MARKER)).toBeVisible();
     await expect(fileHeader(page, 'server.go').locator('.file-header-stats')).toHaveText('+1');
     await expect(page.locator('#fileTreeStats')).toHaveText('+1');
+    const body = await (await request.get('/api/file/diff?path=server.go&since=published')).json();
+    expect(body.since).toBe('published');
+    const added = body.hunks.flatMap((h: { Lines: { Type: string; Content: string }[] }) => h.Lines).filter((l: { Type: string }) => l.Type === 'add');
+    expect(added.map((l: { Content: string }) => l.Content)).toEqual([MARKER]);
     await expect(await jsSection(page)).toContainText('No changes since your last review.');
     await expect(fileHeader(page, 'handler.js').locator('.file-header-stats')).toHaveCount(0);
     await page.locator('#sinceToggle .toggle-btn[data-since="all"]').click();

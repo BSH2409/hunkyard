@@ -13,8 +13,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/config"
 )
 
-// ClaudeProfiles lists the Claude Code config folders on this machine: the
-// default ~/.claude, ~/.claude-* beside it, and the one in use.
 func ClaudeProfiles(home string) []string {
 	profiles := []string{filepath.Join(home, ".claude")}
 	siblings, _ := filepath.Glob(filepath.Join(home, ".claude-*"))
@@ -26,9 +24,8 @@ func ClaudeProfiles(home string) []string {
 	return profiles
 }
 
-// settleMovedStore brings what is outside the store in line with its new
-// place. The rules are safe by then, so it goes on past a step that fails and
-// keeps the reason for the user in s.moveProblem.
+// The rules are safe by then, so it goes on past a step that fails and keeps
+// the reason for the user in s.moveProblem.
 func (s *Store) settleMovedStore() error {
 	var problems []error
 	note := func(advice string, err error) {
@@ -58,9 +55,8 @@ func (s *Store) settleMovedStore() error {
 
 var earlierNames = regexp.MustCompile(`\b(hunkyard|learn)-preferences\b|PREFERENCES_HOME:-[^}]*/\.agents\b`)
 
-// staleInstructions reports where a file of the user's own instructions names
-// the skill or folder of earlier versions. Hunkyard did not write that text,
-// so it does not change it.
+// Hunkyard did not write the user's own instructions, so it does not change
+// them.
 func staleInstructions(name string) error {
 	content, err := os.ReadFile(name)
 	if err != nil {
@@ -78,16 +74,12 @@ func staleInstructions(name string) error {
 	return fmt.Errorf("%s (line %s) names the skill or folder of an earlier Hunkyard; the skill is now hunkyard", name, strings.Join(lines, ", "))
 }
 
-// removeStrayLock removes an empty lock file that earlier versions left
-// beside a settings file.
 func removeStrayLock(name string) {
 	if info, err := os.Lstat(name); err == nil && info.Mode().IsRegular() && info.Size() == 0 {
 		_ = os.Remove(name)
 	}
 }
 
-// inNewPlace rewrites the store paths and --root options in text that point at
-// where the store was.
 func (s *Store) inNewPlace(text string) string {
 	for _, name := range legacyStoreDirNames {
 		old := regexp.MustCompile(regexp.QuoteMeta(filepath.Join(s.config.agentsRoot, name)) + `([/'"])`)
@@ -96,10 +88,8 @@ func (s *Store) inNewPlace(text string) string {
 	return s.withCurrentRoot(text)
 }
 
-// withCurrentRoot reads a command that names the default root of earlier
-// versions as one that names the root. resolveConfig does the same when the
-// command runs, so Codex, which trusts a hook by its exact text, keeps the
-// hooks it has.
+// resolveConfig does the same when the command runs, so Codex, which trusts a
+// hook by its exact text, keeps the hooks it has.
 func (s *Store) withCurrentRoot(command string) string {
 	return strings.ReplaceAll(command, "--root "+shellQuote(s.config.agentsRoot), "--root "+shellQuote(s.config.Root))
 }
@@ -124,15 +114,13 @@ func (s *Store) updateMovedSettings(settings string) error {
 	})
 }
 
-// crontabAccess is how the crontab is read and written; tests replace it.
 var crontabAccess = struct {
 	read  func() (string, error)
 	write func(string) error
 }{readCrontab, writeCrontab}
 
-// updateMovedCrontab points the maintenance job at the new place. Its log
-// was in the old folder, and cron does not start a job whose log it cannot
-// open.
+// The job's log was in the old folder, and cron does not start a job whose log
+// it cannot open.
 func (s *Store) updateMovedCrontab() error {
 	original, err := crontabAccess.read()
 	if err != nil {

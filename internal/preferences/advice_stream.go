@@ -10,7 +10,6 @@ import (
 
 const decisionMarker = "DECISION:"
 
-// claudeStreamLine is the part of a claude stream-json line advice reads.
 type claudeStreamLine struct {
 	Type    string `json:"type"`
 	Subtype string `json:"subtype"`
@@ -23,10 +22,9 @@ type claudeStreamLine struct {
 	} `json:"event"`
 	Result          *string `json:"result"`
 	IsError         bool    `json:"is_error"`
-	EstimatedTokens int     `json:"estimated_tokens"` // system thinking_tokens: the running total
+	EstimatedTokens int     `json:"estimated_tokens"`
 }
 
-// codexStreamLine is the part of a codex --json line advice reads.
 type codexStreamLine struct {
 	Type string `json:"type"`
 	Item struct {
@@ -39,8 +37,6 @@ type codexStreamLine struct {
 	Message string `json:"message"`
 }
 
-// noteFilter passes the model's notes on and holds back its decision:
-// everything from the marker on, and any tail that could start the marker.
 type noteFilter struct {
 	marker  string
 	emit    func(AdviceEvent)
@@ -82,10 +78,6 @@ func (f *noteFilter) send(text string) {
 	}
 }
 
-// readAdviceStream reads a claude stream-json or codex --json stream to its
-// end, passing the model's notes, which end at marker, and its thinking to
-// progress as they arrive, and returns the model's final text. A failure
-// the stream reports is returned as an error with the CLI's message.
 func readAdviceStream(host, marker string, stream io.Reader, progress func(AdviceEvent)) (string, error) {
 	if progress == nil {
 		progress = func(AdviceEvent) {}
@@ -170,7 +162,6 @@ func readCodexLine(state *adviceStreamState, data []byte) {
 			}
 			state.text.WriteString(line.Item.Text)
 		}
-		// Codex sends whole items: each is its own run of notes, ended by a line break.
 		notes := noteFilter{marker: state.notes.marker, emit: state.progress}
 		notes.write(strings.TrimRight(line.Item.Text, "\n") + "\n")
 		notes.flush()

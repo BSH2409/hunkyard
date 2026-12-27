@@ -13,8 +13,7 @@ import (
 	"github.com/BSH2409/hunkyard/internal/session"
 )
 
-// isAbsoluteOrTraversal reports whether p looks like an absolute path or
-// escapes via "..". Checks both POSIX (/foo) and host (C:\\foo) notations,
+// Checks both POSIX (/foo) and host (C:\\foo) notations,
 // so the validator rejects /etc/passwd-style inputs on Windows where
 // filepath.IsAbs("/foo") returns false. Run on the raw input — after
 // filepath.Clean a leading "/" can be rewritten to "\\" on Windows and
@@ -30,10 +29,6 @@ func isAbsoluteOrTraversal(p string) bool {
 	return strings.HasPrefix(cleaned, "..")
 }
 
-// checkCommentCLIAllowed returns an error if the review at hunkyardPath is a
-// live or preview review. Those reviews pin DOM elements, so the file/line
-// form does not apply. --selector adds a pin instead. form names the
-// comment the user tried to add (see commentFormFor).
 func checkCommentCLIAllowed(hunkyardPath, form string) error {
 	data, err := os.ReadFile(review.ReviewPathsFor(hunkyardPath).Review)
 	if err != nil {
@@ -52,16 +47,12 @@ func checkCommentCLIAllowed(hunkyardPath, form string) error {
 	return nil
 }
 
-// Comment forms named in the live/preview rejection, so the error matches
-// what the user ran.
 const (
 	formReviewComment = "a review-level comment (hunkyard comment <body>)"
 	formFileComment   = "a file comment (hunkyard comment <path> <body>)"
 	formLineComment   = "a line comment (hunkyard comment <path>:<line> <body>)"
 )
 
-// commentFormFor names the comment form args would create. args has at
-// least one element.
 func commentFormFor(args []string) string {
 	if len(args) == 1 {
 		return formReviewComment
@@ -73,8 +64,6 @@ func commentFormFor(args []string) string {
 	return formFileComment
 }
 
-// bulkEntryForm names the comment form a JSON entry without a selector would
-// create, in the same words as commentFormFor.
 func bulkEntryForm(e BulkCommentEntry) string {
 	switch {
 	case e.Line > 0 || e.LineSpec != "":
@@ -86,16 +75,10 @@ func bulkEntryForm(e BulkCommentEntry) string {
 	}
 }
 
-// appendCommentScoped adds a comment to the session.HunkyardJSON struct in memory with
-// HeadSHA / DiffScope stamping. Does not write to disk.
-// scope.DiffScope == "" produces today's working-tree behavior.
 func appendCommentScoped(cj *session.HunkyardJSON, filePath string, startLine, endLine int, body, author string, scope session.InheritedScope) {
 	appendQuotedCommentScoped(cj, filePath, startLine, endLine, body, "", nil, author, scope)
 }
 
-// appendQuotedCommentScoped is appendCommentScoped for a comment on part of
-// the line range: quote is the selected text and quoteOffset, when set, its
-// position as the web UI records it (see session.Comment.QuoteOffset).
 func appendQuotedCommentScoped(cj *session.HunkyardJSON, filePath string, startLine, endLine int, body, quote string, quoteOffset *int, author string, scope session.InheritedScope) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	cj.UpdatedAt = now
@@ -128,15 +111,11 @@ func appendQuotedCommentScoped(cj *session.HunkyardJSON, filePath string, startL
 	cj.Files[filePath] = cf
 }
 
-// currentRound is the round a new comment belongs to. A review file without a
-// round has not finished its first one.
 func currentRound(cj *session.HunkyardJSON) int {
 	return max(cj.ReviewRound, 1)
 }
 
-// reviewedFile locates a file of the review on disk, since the command may run
-// in another folder. A review file that does not record its root yet is read
-// from the current folder.
+// The command may run in another folder.
 func reviewedFile(cj *session.HunkyardJSON, path string) string {
 	if cj.Root == "" || filepath.IsAbs(path) {
 		return path
@@ -150,7 +129,6 @@ func reviewedFile(cj *session.HunkyardJSON, path string) string {
 	return filepath.Join(cj.Root, path)
 }
 
-// checkLineRange refuses the ranges the review page refuses too.
 func checkLineRange(start, end int) error {
 	if start < 1 {
 		return fmt.Errorf("line must be > 0")
@@ -161,8 +139,6 @@ func checkLineRange(start, end int) error {
 	return nil
 }
 
-// readAnchorFromDisk reads the file from disk and extracts lines startLine..endLine
-// as the anchor text. Returns empty string on any error or if the file is not found.
 func readAnchorFromDisk(filePath string, startLine, endLine int) string {
 	data, err := os.ReadFile(filePath)
 	if err != nil {
@@ -171,14 +147,10 @@ func readAnchorFromDisk(filePath string, startLine, endLine int) string {
 	return session.ExtractAnchor(string(data), startLine, endLine)
 }
 
-// appendReply adds a reply to an existing comment in the session.HunkyardJSON struct in memory.
-// Returns an error if the comment ID is not found or is ambiguous across files.
-// Searches both file comments and review_comments.
 func appendReply(cj *session.HunkyardJSON, commentID, body, author string, resolve bool, filterPath string) error {
 	now := time.Now().UTC().Format(time.RFC3339)
 	cj.UpdatedAt = now
 
-	// Check all review comments (not just those starting with "r" — web-fetched ones use "web-N").
 	for i, c := range cj.ReviewComments {
 		if c.ID == commentID {
 			reply := session.Reply{
@@ -205,7 +177,6 @@ func appendReply(cj *session.HunkyardJSON, commentID, body, author string, resol
 		}
 	}
 
-	// Search file comments
 	var found bool
 	var foundPaths []string
 	for filePath, cf := range cj.Files {
@@ -256,20 +227,6 @@ func appendReply(cj *session.HunkyardJSON, commentID, body, author string, resol
 	return nil
 }
 
-// addCommentToHunkyardJSONScoped appends a comment to the review file for the given file and line range.
-// Creates the review file if it doesn't exist. Appends to existing comments if it does.
-// Works in both git repos and plain directories (file mode).
-// outputDir overrides the default location (repo root or CWD) when non-empty.
-// scope carries optional HeadSHA / DiffScope stamping; the zero value produces
-// working-tree behavior.
-func addCommentToHunkyardJSONScoped(filePath string, startLine, endLine int, body, author, outputDir string, scope session.InheritedScope) error {
-	hunkyardPath, err := review.ResolveReviewPath(outputDir)
-	if err != nil {
-		return err
-	}
-	return addCommentToHunkyardJSONAtPath(filePath, startLine, endLine, body, author, hunkyardPath, scope)
-}
-
 func addCommentToHunkyardJSONAtPath(filePath string, startLine, endLine int, body, author, hunkyardPath string, scope session.InheritedScope) error {
 	if isAbsoluteOrTraversal(filePath) {
 		return fmt.Errorf("path %q must be relative and within the repository", filePath)
@@ -288,7 +245,7 @@ func addCommentToHunkyardJSONAtPath(filePath string, startLine, endLine int, bod
 	})
 }
 
-// openReview loads the stored review. A review without comments is not stored,
+// A review without comments is not stored,
 // so its round and folders come from the daemon that serves it, if one runs:
 // the command may run in another folder, and the daemon ignores a file from an
 // earlier round. When it does not answer, the round stays unset, which the
@@ -310,8 +267,7 @@ func openReview(hunkyardPath string) (session.HunkyardJSON, error) {
 	return cj, nil
 }
 
-// updateReviewFile loads review.json, applies change and saves it under the
-// review lock, so a running daemon's write cannot interleave with it.
+// Runs under the review lock, so a running daemon's write cannot interleave with it.
 func updateReviewFile(hunkyardPath string, change func(*session.HunkyardJSON) error) error {
 	return session.WithReviewLock(hunkyardPath, func() error {
 		cj, err := openReview(hunkyardPath)
@@ -325,26 +281,10 @@ func updateReviewFile(hunkyardPath string, change func(*session.HunkyardJSON) er
 	})
 }
 
-// addReplyToHunkyardJSON adds a reply to an existing comment in the review file.
-// It searches all files for the comment ID. If resolve is true, it also marks the comment as resolved.
-func addReplyToHunkyardJSON(commentID, body, author string, resolve bool, outputDir string, filterPath string) error {
-	hunkyardPath, err := review.ResolveReviewPath(outputDir)
-	if err != nil {
-		return err
-	}
-	return addReplyToHunkyardJSONAtPath(commentID, body, author, resolve, hunkyardPath, filterPath)
-}
-
-func addReplyToHunkyardJSONAtPath(commentID, body, author string, resolve bool, hunkyardPath string, filterPath string) error {
-	return addReplyToHunkyardJSONAtPathWithRedirect(commentID, body, author, resolve, hunkyardPath, filterPath, true)
-}
-
 func addReplyToHunkyardJSONAtPathWithRedirect(commentID, body, author string, resolve bool, hunkyardPath string, filterPath string, allowRedirect bool) error {
 	err := updateReviewFile(hunkyardPath, func(cj *session.HunkyardJSON) error {
 		return appendReply(cj, commentID, body, author, resolve, filterPath)
 	})
-	// Only fall back to scanning when the comment genuinely wasn't found.
-	// Don't fall back for ambiguity errors ("found in multiple files").
 	if err == nil || !allowRedirect || !strings.Contains(err.Error(), "not found") {
 		return err
 	}
@@ -355,45 +295,35 @@ func addReplyToHunkyardJSONAtPathWithRedirect(commentID, body, author string, re
 	if altErr := updateReviewFile(altPath, func(cj *session.HunkyardJSON) error {
 		return appendReply(cj, commentID, body, author, resolve, filterPath)
 	}); altErr != nil {
-		return err // return original error
+		return err
 	}
 	fmt.Fprintf(os.Stderr, "Note: comment %s found in %s (not the resolved review file)\n", commentID, filepath.Base(altPath))
 	return nil
 }
 
-// BulkCommentEntry represents one entry in a bulk comment JSON array.
-// Supports review-level, file-level, line-level comments, replies, and
-// DOM pins (selector / route) for live and preview reviews.
 type BulkCommentEntry struct {
-	// New comment fields
 	File     string `json:"file,omitempty"`
-	Path     string `json:"path,omitempty"`     // alias for File
-	Line     int    `json:"-"`                  // parsed from "line" (int or string like "45-47")
-	LineSpec string `json:"-"`                  // string line spec like "45-47" (from "line" field)
-	EndLine  int    `json:"end_line,omitempty"` // defaults to Line if omitted
+	Path     string `json:"path,omitempty"`
+	Line     int    `json:"-"`
+	LineSpec string `json:"-"`
+	EndLine  int    `json:"end_line,omitempty"`
 	Body     string `json:"body"`
-	Author   string `json:"author,omitempty"` // overrides per-entry; falls back to global
-	Scope    string `json:"scope,omitempty"`  // "review", "file", or "" (inferred)
+	Author   string `json:"author,omitempty"`
+	Scope    string `json:"scope,omitempty"`
 
-	// Pin fields for live and preview reviews. Selector is a CSS selector.
 	// CSSSelector and Pathname are aliases so a dom_anchor-shaped payload works.
 	Selector    string `json:"selector,omitempty"`
 	CSSSelector string `json:"css_selector,omitempty"`
 	Route       string `json:"route,omitempty"`
 	Pathname    string `json:"pathname,omitempty"`
 
-	// Quote narrows a line comment to the text the reviewer selected, as the
-	// web UI's text-selection comments do. QuoteOffset is optional.
 	Quote       string `json:"quote,omitempty"`
 	QuoteOffset *int   `json:"quote_offset,omitempty"`
 
-	// session.Reply fields
 	ReplyTo string `json:"reply_to,omitempty"`
 	Resolve bool   `json:"resolve,omitempty"`
 }
 
-// UnmarshalJSON implements custom JSON unmarshaling for BulkCommentEntry
-// to handle the "line" field being either an int (42) or a string ("45-47").
 func (e *BulkCommentEntry) UnmarshalJSON(data []byte) error {
 	// Use an alias to avoid infinite recursion
 	type Alias BulkCommentEntry
@@ -409,13 +339,11 @@ func (e *BulkCommentEntry) UnmarshalJSON(data []byte) error {
 	}
 
 	if len(aux.Line) > 0 && string(aux.Line) != "null" {
-		// Try int first
 		var lineInt int
 		if err := json.Unmarshal(aux.Line, &lineInt); err == nil {
 			e.Line = lineInt
 			return nil
 		}
-		// Try string
 		var lineStr string
 		if err := json.Unmarshal(aux.Line, &lineStr); err == nil {
 			e.LineSpec = lineStr
@@ -426,10 +354,6 @@ func (e *BulkCommentEntry) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// processBulkEntry routes a single bulk comment entry to the appropriate
-// authoring helper. globalAuthor is used when an entry doesn't specify its own
-// author. scope is stamped on every authored comment (empty = today's behavior).
-// pages caches live page fetches for pins across the bulk run.
 func processBulkEntry(cj *session.HunkyardJSON, i int, e BulkCommentEntry, globalAuthor string, scope session.InheritedScope, pages livePageCache) error {
 	if e.Body == "" {
 		return fmt.Errorf("entry %d: body is required", i)
@@ -514,7 +438,6 @@ func processBulkFileOrLineEntry(cj *session.HunkyardJSON, i int, e BulkCommentEn
 	if isAbsoluteOrTraversal(normalizedPath) {
 		return fmt.Errorf("entry %d: path %q must be relative and within the repository", i, filePath)
 	}
-	// Normalize for cross-platform storage — see addCommentToHunkyardJSONScoped.
 	cleaned := filepath.ToSlash(filepath.Clean(normalizedPath))
 
 	if e.Scope == "file" || (e.Line <= 0 && e.LineSpec == "" && e.Path != "" && e.File == "") {
@@ -580,27 +503,6 @@ func parseLineSpec(spec string) (start, end int, err error) {
 		return 0, 0, err
 	}
 	return n, n, nil
-}
-
-// bulkAddCommentsToHunkyardJSONScoped writes a batch of comments to a single review
-// file with scope stamping applied to every entry.
-//
-// Target resolution: a bulk call always writes to a single review file. If any
-// entry uses reply_to and none of the referenced IDs live in the cwd-resolved
-// primary file, the entire bulk is redirected to the alt file that contains
-// them. New comments in the same bulk ride along. If reply IDs split across
-// multiple review files (or some land in primary and others elsewhere), the
-// call is rejected — callers should split into per-file bulks.
-func bulkAddCommentsToHunkyardJSONScoped(entries []BulkCommentEntry, globalAuthor string, outputDir string, scope session.InheritedScope) error {
-	primaryPath, err := review.ResolveReviewPath(outputDir)
-	if err != nil {
-		return err
-	}
-	return bulkAddCommentsToHunkyardJSONAtPath(entries, globalAuthor, primaryPath, scope)
-}
-
-func bulkAddCommentsToHunkyardJSONAtPath(entries []BulkCommentEntry, globalAuthor, primaryPath string, scope session.InheritedScope) error {
-	return bulkAddCommentsToHunkyardJSONAtPathWithRedirect(entries, globalAuthor, primaryPath, scope, true)
 }
 
 func bulkAddCommentsToHunkyardJSONAtPathWithRedirect(entries []BulkCommentEntry, globalAuthor, primaryPath string, scope session.InheritedScope, allowRedirect bool) error {
@@ -685,7 +587,6 @@ func resolveBulkTargetWithRedirect(entries []BulkCommentEntry, primaryPath strin
 		return "", session.HunkyardJSON{}, false, fmt.Errorf("reply targets %v not found in selected review file", missing)
 	}
 
-	// None in primary — every reply ID must live in the same alt file.
 	var altPath string
 	for _, id := range missing {
 		path, err := review.FindReviewFileByCommentID(id, primaryPath)
@@ -711,31 +612,11 @@ func resolveBulkTargetWithRedirect(entries []BulkCommentEntry, primaryPath strin
 	return altPath, altCJ, true, nil
 }
 
-// addReviewCommentToHunkyardJSONScoped adds a review-level comment to the review
-// file with scope stamping.
-func addReviewCommentToHunkyardJSONScoped(body, author, outputDir string, scope session.InheritedScope) error {
-	hunkyardPath, err := review.ResolveReviewPath(outputDir)
-	if err != nil {
-		return err
-	}
-	return addReviewCommentToHunkyardJSONAtPath(body, author, hunkyardPath, scope)
-}
-
 func addReviewCommentToHunkyardJSONAtPath(body, author, hunkyardPath string, scope session.InheritedScope) error {
 	return updateReviewFile(hunkyardPath, func(cj *session.HunkyardJSON) error {
 		appendReviewCommentScoped(cj, body, author, scope)
 		return nil
 	})
-}
-
-// addFileCommentToHunkyardJSONScoped adds a file-level comment to the review file
-// with scope stamping.
-func addFileCommentToHunkyardJSONScoped(filePath, body, author, outputDir string, scope session.InheritedScope) error {
-	hunkyardPath, err := review.ResolveReviewPath(outputDir)
-	if err != nil {
-		return err
-	}
-	return addFileCommentToHunkyardJSONAtPath(filePath, body, author, hunkyardPath, scope)
 }
 
 func addFileCommentToHunkyardJSONAtPath(filePath, body, author, hunkyardPath string, scope session.InheritedScope) error {
@@ -753,8 +634,6 @@ func addFileCommentToHunkyardJSONAtPath(filePath, body, author, hunkyardPath str
 	})
 }
 
-// appendReviewCommentScoped adds a review-level comment to the session.HunkyardJSON struct
-// in memory, stamping DiffScope/HeadSHA from scope.
 func appendReviewCommentScoped(cj *session.HunkyardJSON, body, author string, scope session.InheritedScope) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	cj.UpdatedAt = now
@@ -772,8 +651,6 @@ func appendReviewCommentScoped(cj *session.HunkyardJSON, body, author string, sc
 	cj.ReviewComments = append(cj.ReviewComments, c)
 }
 
-// appendFileCommentScoped adds a file-level comment (scope: "file", lines: 0)
-// to the session.HunkyardJSON struct in memory, stamping DiffScope/HeadSHA from scope.
 func appendFileCommentScoped(cj *session.HunkyardJSON, filePath, body, author string, scope session.InheritedScope) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	cj.UpdatedAt = now

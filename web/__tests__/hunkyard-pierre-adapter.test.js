@@ -65,8 +65,6 @@ test('final-newline markers preserve the independent old and new endings', funct
 });
 
 test('reconstructOldContent returns null when content and hunks disagree', function() {
-  // Stale content (file changed after the diff was computed) must not
-  // produce a wrong old file — the caller falls back to a partial diff.
   assert.equal(a.reconstructOldContent('1\nZ\n3\n', [hunk(2, 1, 2, 1, [['del', 'b'], ['add', 'B']])]), null);
   assert.equal(a.reconstructOldContent('1\n', [hunk(5, 1, 5, 1, [['del', 'b'], ['add', 'B']])]), null);
   assert.equal(a.reconstructOldContent(undefined, []), null);
@@ -100,8 +98,6 @@ test('fileLevelSide: old side unless the patch marks the file new', function() {
 test('formRangeFromSelection normalizes direction and side', function() {
   assert.deepEqual(a.formRangeFromSelection({ start: 9, end: 4, side: 'additions' }), { startLine: 4, endLine: 9, side: '' });
   assert.deepEqual(a.formRangeFromSelection({ start: 2, end: 2, side: 'deletions' }), { startLine: 2, endLine: 2, side: 'old' });
-  // Old and new line numbers are different numbering schemes: a range that
-  // crosses sides keeps only the line it ends on.
   assert.deepEqual(a.formRangeFromSelection({ start: 2, end: 5, side: 'additions', endSide: 'deletions' }), { startLine: 5, endLine: 5, side: 'old' });
   assert.deepEqual(a.formRangeFromSelection({ start: 120, end: 102, side: 'deletions', endSide: 'additions' }), { startLine: 102, endLine: 102, side: '' });
   assert.equal(a.formRangeFromSelection(null), null);
@@ -128,7 +124,6 @@ test('navRowsForHunks: unified visits every line; split pairs change rows', func
     { line: 1, side: '' }, { line: 2, side: 'old' }, { line: 3, side: 'old' }, { line: 2, side: '' },
     { line: 3, side: '' }, { line: 4, side: '' },
   ]);
-  // Split: del b pairs with add B (one row, focus new side); del c alone.
   assert.deepEqual(a.navRowsForHunks(h, 'split'), [
     { line: 1, side: '' }, { line: 2, side: '' }, { line: 3, side: 'old' },
     { line: 3, side: '' }, { line: 4, side: '' },

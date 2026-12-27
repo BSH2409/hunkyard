@@ -11,6 +11,10 @@ import (
 )
 
 func TestHostSkillInstallIncludesLocalProtocol(t *testing.T) {
+	canonical, err := os.ReadFile("../../integrations/shared/references/review-workflow.md")
+	if err != nil {
+		t.Fatal(err)
+	}
 	home := t.TempDir()
 	testutil.SetHome(t, home)
 	t.Chdir(home)
@@ -35,10 +39,6 @@ func TestHostSkillInstallIncludesLocalProtocol(t *testing.T) {
 		protocol, err := os.ReadFile(reference)
 		if err != nil {
 			t.Fatalf("%s adapter cannot find shared protocol: %v", host.name, err)
-		}
-		canonical, err := integrationsFS.ReadFile("integrations/shared/references/review-workflow.md")
-		if err != nil {
-			t.Fatal(err)
 		}
 		if !bytes.Equal(protocol, canonical) {
 			t.Fatal("installed host protocol differs")

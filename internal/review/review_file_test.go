@@ -21,8 +21,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// writeReviewFixture writes a HunkyardJSON with the given branch into
-// ~/.hunkyard/reviews/<name>.json under HOME and returns the full path.
 func writeReviewFixture(t *testing.T, name, branch string) string {
 	t.Helper()
 	dir, err := daemon.ReviewsDir()
@@ -44,8 +42,6 @@ func writeReviewFixture(t *testing.T, name, branch string) string {
 	return path
 }
 
-// writeFolderReviewFixture writes a folder-form review at <daemon.ReviewsDir>/<name>
-// with the given branch. Returns the folder identity path.
 func writeFolderReviewFixture(t *testing.T, name, branch string) string {
 	t.Helper()
 	dir, err := daemon.ReviewsDir()
@@ -82,7 +78,6 @@ func TestFindReviewFileByBranch_FolderForm(t *testing.T) {
 }
 
 func TestFindReviewFileByBranch_OrphanFolderSkipped(t *testing.T) {
-	// Folder with no review.json (snapshots-only orphan) must be ignored.
 	testutil.SetHome(t, t.TempDir())
 	dir, _ := daemon.ReviewsDir()
 	if err := os.MkdirAll(filepath.Join(dir, "orphan"), 0o755); err != nil {
@@ -158,7 +153,6 @@ func TestFindReviewFileByBranch(t *testing.T) {
 		exclude := writeReviewFixture(t, "k1", "feature-x")
 		want := writeReviewFixture(t, "k2", "feature-x")
 
-		// With exclude, k2 is the only remaining match.
 		got, err := findReviewFileByBranch("feature-x", exclude)
 		if err != nil {
 			t.Fatalf("err = %v, want nil", err)
@@ -185,7 +179,6 @@ func TestFindReviewFileByBranch(t *testing.T) {
 	})
 }
 
-// captureStderr runs fn while capturing os.Stderr writes; returns captured bytes.
 func captureStderr(t *testing.T, fn func()) string {
 	t.Helper()
 	r, w, err := os.Pipe()
@@ -408,8 +401,6 @@ func TestResolveCommandReviewPathPrecedence(t *testing.T) {
 		}
 		t.Cleanup(func() { daemon.RemoveSessionFile(key) })
 
-		// Without the daemon-key preference this would use the branch key and
-		// fork a sibling review under the same data root.
 		got, err := resolveCommandReviewPathWithArgs(dataRoot, "", nil)
 		if err != nil {
 			t.Fatal(err)
@@ -451,7 +442,6 @@ func TestResolveCommandReviewPathPrecedence(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// .hunkyard basename must not become the key under the data root.
 		branchKey := daemon.SessionKey(resolvedCWD, "", nil)
 		want := filepath.Join(dataRoot, "reviews", branchKey)
 		if got != want {
@@ -513,22 +503,6 @@ func TestResolveCommandReviewPathPrecedence(t *testing.T) {
 	})
 }
 
-func TestClearReviewPath(t *testing.T) {
-	reviewPath := filepath.Join(t.TempDir(), ".hunkyard")
-	if err := os.MkdirAll(reviewPath, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(reviewPath, "review.json"), []byte("{}"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := ClearReviewPath(reviewPath); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(reviewPath); !os.IsNotExist(err) {
-		t.Fatalf("review path still exists or stat failed unexpectedly: %v", err)
-	}
-}
-
 func withFetchPRHeadInfo(t *testing.T, fn func(int) (*PRHeadInfo, error)) {
 	t.Helper()
 	prev := FetchPRHeadInfoFn
@@ -542,12 +516,12 @@ func TestRedirectReviewPathForPR(t *testing.T) {
 	tests := []struct {
 		name        string
 		fetch       stub
-		fixtures    map[string]string // name -> branch
+		fixtures    map[string]string
 		cwdBranch   string
 		wantOK      bool
-		wantBaseOf  string // basename of returned path (when ok)
-		wantStderr  string // substring (empty = no requirement)
-		notInStderr string // must NOT contain
+		wantBaseOf  string
+		wantStderr  string
+		notInStderr string
 	}{
 		{
 			name:      "cwd matches PR HeadRefName -> no redirect",
@@ -788,7 +762,6 @@ func TestMatchingLiveSessionsSoleSessionIgnoresBranch(t *testing.T) {
 	}
 	t.Cleanup(func() { daemon.RemoveSessionFile(key) })
 
-	// Simulate detached HEAD: CurrentBranch would be "HEAD".
 	sessions, keys, err := MatchingLiveSessions(cwd, "HEAD", backend)
 	if err != nil {
 		t.Fatal(err)
@@ -1023,9 +996,6 @@ func TestMatchingLiveSessionsBranchFilterAndAmbiguity(t *testing.T) {
 	}
 }
 
-// A review created headlessly by `hunkyard comment` must record its directory too,
-// otherwise `hunkyard resume` would restart its daemon wherever the user happens to
-// be standing and then overwrite the recorded directory with that wrong value.
 func TestLoadHunkyardJSON_NewReviewRecordsCWD(t *testing.T) {
 	testutil.SetHome(t, t.TempDir())
 	identity := filepath.Join(t.TempDir(), "reviews", "aaaaaaaaaaaa")

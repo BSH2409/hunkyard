@@ -19,8 +19,6 @@ func advisedModel(inventory preferences.Inventory) Model {
 	return m
 }
 
-// step is one input to the model: a key, an event from the call, its end,
-// or the loop's reload after an effect.
 type step func(Model) (Model, *Effect)
 
 func pressing(tokens string) step {
@@ -35,12 +33,10 @@ func deciding(advice preferences.Advice, err error) step {
 	return func(m Model) (Model, *Effect) { return m.AdviceFinished(advice, err) }
 }
 
-// reloading is the loop applying an effect and reading inventory again.
 func reloading(inventory preferences.Inventory, status string, err error) step {
 	return func(m Model) (Model, *Effect) { return m.Loaded(inventory, status, err) }
 }
 
-// played runs steps and returns the model and every effect asked for.
 func played(m Model, steps ...step) (Model, []Effect) {
 	effects := []Effect{}
 	for _, s := range steps {
@@ -74,7 +70,6 @@ func advice(key, action string, fields ...string) preferences.Advice {
 
 func advise(key string) Effect { return Effect{Kind: effectAdvise, SuggestionKey: key} }
 
-// without is inventory without the suggestion key, as after it is settled.
 func without(inventory preferences.Inventory, key string) preferences.Inventory {
 	inventory.Suggestions = slices.DeleteFunc(slices.Clone(inventory.Suggestions), func(s preferences.Suggestion) bool { return s.Key == key })
 	return inventory
@@ -131,7 +126,7 @@ func TestResolve(t *testing.T) {
 		noAdviser   bool
 		steps       []step
 		wantEffects []Effect
-		check       func(Model) string // a complaint, or ""
+		check       func(Model) string
 	}{
 		{
 			name: "A starts a call on the selected item", steps: []step{onDuplicate},

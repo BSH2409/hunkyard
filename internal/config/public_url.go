@@ -8,8 +8,6 @@ import (
 	"strings"
 )
 
-// ResolvePublicURL returns the effective advertised base URL (flag > env > config).
-// There is no runtime default — empty means use the listen address.
 func ResolvePublicURL(flagValue string, cfg Config) string {
 	if flagValue != "" {
 		return flagValue
@@ -20,10 +18,6 @@ func ResolvePublicURL(flagValue string, cfg Config) string {
 	return cfg.PublicURL
 }
 
-// NormalizePublicURL validates and normalizes a user-facing base URL for stderr,
-// browser-open, and reverse-proxy access (e.g. tailscale serve). Trailing slashes
-// are stripped. Scheme must be http or https; host is required. An optional path
-// prefix is preserved (e.g. https://host.example/design).
 func NormalizePublicURL(raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -53,8 +47,6 @@ func NormalizePublicURL(raw string) (string, error) {
 	return normalized, nil
 }
 
-// PublicURLHost returns the hostname from a normalized public URL for Host-header
-// validation when the daemon is reached through a reverse proxy.
 func PublicURLHost(publicURL string) string {
 	if publicURL == "" {
 		return ""

@@ -6,9 +6,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/session"
 )
 
-// TestCarriedGitHubCommentIsNotRepostedAfterRoundBump verifies the persisted
-// state produced by a carry-forward remains an already-pushed comment. A
-// stable local ID must not change the GitHub POST/PATCH selection rules.
 func TestCarriedGitHubCommentIsNotRepostedAfterRoundBump(t *testing.T) {
 	cj := session.HunkyardJSON{
 		ReviewRound: 2,

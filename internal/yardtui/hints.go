@@ -8,9 +8,8 @@ import (
 )
 
 var (
-	menuHint = termui.KeyHint{Key: "enter", Label: "actions"}
-	tabsHint = termui.KeyHint{Key: "←→", Label: "tabs"}
-	// moveHints are the keys that move rather than act; help lists them first.
+	menuHint     = termui.KeyHint{Key: "enter", Label: "actions"}
+	tabsHint     = termui.KeyHint{Key: "←→", Label: "tabs"}
 	moveHints    = []termui.KeyHint{{Key: "↑↓ j k", Label: "move"}, {Key: "pgup pgdn", Label: "page"}, {Key: "home end", Label: "first and last"}, {Key: "←→ h l 0-4", Label: "tabs"}, {Key: "enter", Label: "actions, or open on Today"}}
 	stopHint     = termui.KeyHint{Key: "esc", Label: "stop"}
 	chooserHints = []termui.KeyHint{{Key: "↑↓", Label: "move"}, {Key: "enter", Label: "choose"}, {Key: "esc", Label: "cancel"}}
@@ -23,31 +22,20 @@ var (
 	}
 )
 
-// selectHints are the keys that mark rows; help lists them after the
-// actions.
 var selectHints = []termui.KeyHint{{Key: " ", Label: "mark"}, {Key: "shift+↑↓ J K", Label: "mark a run"}, {Key: "shift+pgup pgdn", Label: "mark a page"}, {Key: "shift+home end", Label: "mark to the first or last"}, {Key: "esc", Label: "clear marks"}}
 
-// helpSections orders the help screen: one section per place actions
-// apply, a suggestion kind under its label, the others under these headings.
 var (
 	helpSections    = []string{"conflict", "duplicate", "observation", "stale_candidate", onSuggestion, onRule, onRules, onFilter, onPack, onSuggestionsTab, onAnywhere}
 	contextHeadings = map[string]string{onSuggestion: "Any item", onRule: "Rules", onRules: "Rules tab", onFilter: "Filters", onPack: "Packs", onSuggestionsTab: "All items", onAnywhere: "Anywhere"}
 )
 
-// helpLines is the key table, one section per place actions apply, each
-// packed into as few lines as fit, the keys that move and open the menu
-// with the ones that apply anywhere, then the keys that mark rows and the
-// actions that work on marks, and last the advisers auto resolve
-// and Polish run, when automatic maintenance and auto polish run next with
-// the tip to turn auto polish on while it is off, and the store generation
-// the Yard shows.
 func helpLines(width int, generation, adviser, polishAdviser, maintenance, autoPolish, autoPolishTip string) []termui.Line {
 	lines := termui.HelpSection("Move", moveHints, width)
 	for _, on := range helpSections {
 		hints := []termui.KeyHint{}
 		for _, a := range actionsIn([]string{on}) {
 			if isTabKey(a.key) {
-				continue // among the keys that move
+				continue
 			}
 			hints = append(hints, termui.KeyHint{Key: a.key, Label: a.hint})
 		}
@@ -68,12 +56,10 @@ func helpLines(width int, generation, adviser, polishAdviser, maintenance, autoP
 	return lines
 }
 
-// isTabKey is whether key opens a tab.
 func isTabKey(key string) bool {
 	return slices.ContainsFunc(headerTabs[:], func(t termui.Tab) bool { return t.Key == key })
 }
 
-// batchHints is the keys that act on every marked item they fit, each once.
 func batchHints() []termui.KeyHint {
 	hints := []termui.KeyHint{}
 	for _, a := range actions {
@@ -84,8 +70,6 @@ func batchHints() []termui.KeyHint {
 	return hints
 }
 
-// footer puts the keys of the item or form on the left, keys bold, and the
-// global keys dim on the right; a message takes the left side.
 func (m Model) footer(width int) termui.Line {
 	var leading, trailing []termui.KeyHint
 	switch {
@@ -107,14 +91,8 @@ func (m Model) footer(width int) termui.Line {
 	return termui.Footer(m.footerMessage(), leading, trailing, width)
 }
 
-// isTabWide is whether actions on apply to the whole tab rather than the
-// selected item: the footer puts them on the global side.
 func isTabWide(on string) bool { return on == onSuggestionsTab || on == onRules || on == onAnywhere }
 
-// browseHints is the menu key and the keys of the actions that apply to
-// the selected item and the filters, then those that apply to the whole
-// tab or anywhere. With marks, the actions that work on them come first and
-// those that work on one item only are left out.
 func (m Model) browseHints() (leading, trailing []termui.KeyHint) {
 	marked := len(m.marks()) > 0
 	if marked {
@@ -133,7 +111,7 @@ func (m Model) browseHints() (leading, trailing []termui.KeyHint) {
 	for _, a := range actionsIn(slices.Concat(m.itemContexts(), m.viewContexts())) {
 		if isTabKey(a.key) {
 			if a.key == headerTabs[0].Key {
-				trailing = append(trailing, tabsHint) // one hint for them all
+				trailing = append(trailing, tabsHint)
 			}
 			continue
 		}

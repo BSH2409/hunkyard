@@ -6,10 +6,8 @@ import { DONE, LISTED, MOUNT, type Reply, SESSION, ackSeqOf, press, textOf, verb
 
 type Mounted = { drawn: (scope?: { in?: string }) => Promise<unknown> }
 
-/** The Yard pane as the tests mount it. */
 type Pane = MountedPane<'terminal', 'Pane'>
 
-/** The pane's text with each run of whitespace as one space, so a sentence the footer wraps reads whole. */
 const drawnText = async (ui: Mounted) => textOf(await ui.drawn({ in: 'yard' })).replace(/\s+/g, ' ')
 
 const ticks = async (count: number) => {
@@ -17,15 +15,13 @@ const ticks = async (count: number) => {
 }
 
 /**
- * Waits until the hooks module acknowledges an input the client posted
- * after before: a client posts once a frame, so a press made while an item
- * runs must land before that item ends.
+ * A client posts once a frame, so a press made while an item runs must land
+ * before that item ends.
  */
 async function acknowledged(ui: Mounted, before: unknown) {
   for (let turn = 0; turn < 200 && (await ackSeqOf(ui)) === before; turn++) await ticks(20)
 }
 
-/** The pane once the batch under way has ended: its footer no longer offers to stop it. */
 async function settled(ui: Mounted): Promise<string> {
   for (let turn = 0; turn < 200; turn++) {
     const text = await drawnText(ui)
@@ -38,8 +34,6 @@ async function settled(ui: Mounted): Promise<string> {
 const REFUSAL = 'Rule rule_cand is no longer a candidate.'
 const REJECTED: Reply = { exitCode: 3, stdout: JSON.stringify({ status: 'rejected', error_code: 'not_candidate', error: REFUSAL, rule_id: 'rule_cand' }) }
 
-// The Rules tab lists rule_cand (candidate), rule_dup1 (active) and
-// rule_dup2 (candidate): accept fits the first and the last.
 describe('a batch in the pane', () => {
   test('runs one command per item in order, shows its progress between them, and reloads once at the end', async ($, on) => {
     let ui!: Pane
@@ -59,7 +53,6 @@ describe('a batch in the pane', () => {
     expect(progress[1]).toContain(' Accepting 2 of 2… ctrl+g stop stop')
     expect(progress.some(text => text.includes('clear marks') || text.includes('enter actions'))).toBe(false)
     expect(after).toContain(' Accepted 2, skipped 1.')
-    // The skipped rule keeps its mark.
     expect(after).toMatch(/─ 1 marked ─/)
     expect(after).toContain('clear marks')
     expect(toasts).toEqual([])
@@ -146,8 +139,6 @@ describe('a batch in the pane', () => {
 
 describe('a batch a reload of the module cut short', () => {
   test('runs on when /yard opens the pane', async ($, on) => {
-    // The view the module stored before the reload: one item run, one to go.
-    // These hooks stand for the host's state under the view's key.
     const view = {
       ...initialView(),
       tab: 'rules' as const,
@@ -213,7 +204,6 @@ describe('marks in the pane', () => {
     await ui.key({ key: 'home', in: 'yard' })
     await ui.key({ key: 'pagedown', shift: true, in: 'yard' })
     expect(await drawnText(ui)).toMatch(/─ 3 marked ─/)
-    // Shift on a printable key is the key itself: J marks down as shift+down does.
     await ui.key({ key: 'g', ctrl: true, in: 'yard' })
     expect(await drawnText(ui)).not.toContain('marked')
     await ui.key({ key: 'home', in: 'yard' })

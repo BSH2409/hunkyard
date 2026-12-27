@@ -9,10 +9,8 @@ import (
 	"time"
 )
 
-// TestReviewFile_DoesNotContainRoundSnapshots is a regression guard against
-// round snapshots accidentally being persisted into review.json. Snapshots
-// must live exclusively in <folder>/snapshots.json so that AI agents reading
-// review.json never load megabytes of historical file content.
+// Snapshots must live exclusively in <folder>/snapshots.json so that AI agents
+// reading review.json never load megabytes of historical file content.
 func TestReviewFile_DoesNotContainRoundSnapshots(t *testing.T) {
 	s := newTestSession(t)
 	s.RoundSnapshots = map[string]map[int]RoundSnapshot{
@@ -33,7 +31,6 @@ func TestReviewFile_DoesNotContainRoundSnapshots(t *testing.T) {
 	if strings.Contains(string(data), "round_snapshots") {
 		t.Fatalf("review.json must not contain round_snapshots key:\n%s", data)
 	}
-	// Decoding into a generic map verifies no unexpected top-level keys.
 	var generic map[string]any
 	if err := json.Unmarshal(data, &generic); err != nil {
 		t.Fatal(err)
@@ -43,11 +40,6 @@ func TestReviewFile_DoesNotContainRoundSnapshots(t *testing.T) {
 	}
 }
 
-// TestWriteFiles_EmptyDoesNotDeleteSidecar is the v3-review-flagged B1
-// regression: when WriteFiles finds the HunkyardJSON empty and removes
-// review.json, the snapshots.json sidecar must remain in place. Otherwise
-// a user clearing all comments mid-session would silently lose every
-// captured round.
 func TestWriteFiles_EmptyDoesNotDeleteSidecar(t *testing.T) {
 	dir := t.TempDir()
 	planPath := filepath.Join(dir, "plan.md")
@@ -65,7 +57,6 @@ func TestWriteFiles_EmptyDoesNotDeleteSidecar(t *testing.T) {
 	s.ReviewDir = identity
 	paths := ReviewPathsFor(identity)
 
-	// Seed the sidecar with two rounds of snapshots in memory and on disk.
 	s.RoundSnapshots = map[string]map[int]RoundSnapshot{
 		"plan.md": {
 			1: {Content: "v1", CapturedAt: time.Now()},
@@ -78,8 +69,6 @@ func TestWriteFiles_EmptyDoesNotDeleteSidecar(t *testing.T) {
 		t.Fatalf("SaveSnapshotsFile: %v", err)
 	}
 
-	// Pre-create review.json so WriteFiles' empty-removal branch has
-	// something to delete.
 	if err := saveHunkyardJSONToDisk(identity, HunkyardJSON{
 		Branch: s.Branch,
 		Files:  map[string]HunkyardJSONFile{},
@@ -87,7 +76,6 @@ func TestWriteFiles_EmptyDoesNotDeleteSidecar(t *testing.T) {
 		t.Fatalf("saveHunkyardJSONToDisk: %v", err)
 	}
 
-	// Sanity: both files exist before the call.
 	if _, err := os.Stat(paths.Review); err != nil {
 		t.Fatalf("review.json missing pre-call: %v", err)
 	}
@@ -95,8 +83,6 @@ func TestWriteFiles_EmptyDoesNotDeleteSidecar(t *testing.T) {
 		t.Fatalf("snapshots.json missing pre-call: %v", err)
 	}
 
-	// WriteFiles with no comments -> empty HunkyardJSON ->
-	// removes review.json.
 	quiesceSession(t, s)
 	s.WriteFiles()
 

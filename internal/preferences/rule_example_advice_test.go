@@ -9,7 +9,7 @@ import (
 func TestParseAdviceExample(t *testing.T) {
 	inventory, suggestions := adviceInventory()
 	stored := RuleExample{Prefer: "git add src", Avoid: "git add -A"}
-	inventory.Rules[2].Example = &stored // rule_tests_milo
+	inventory.Rules[2].Example = &stored
 	valid := map[string]any{"prefer": " git  add lib ", "avoid": "git add ."}
 	invalid := map[string]any{"prefer": "git add lib"}
 	tests := []struct {

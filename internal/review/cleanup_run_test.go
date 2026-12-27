@@ -13,8 +13,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// writeStaleReview writes a review file aged `days` days into a reviews dir so
-// RunCleanup classifies it as stale. Returns the file path.
 func writeStaleReview(t *testing.T, revDir, name string, daysOld int) string {
 	t.Helper()
 	if err := os.MkdirAll(revDir, 0o700); err != nil {
@@ -79,8 +77,6 @@ func TestRunCleanup_AbortKeepsFiles(t *testing.T) {
 	revDir := filepath.Join(home, ".hunkyard", "reviews")
 	staleFile := writeStaleReview(t, revDir, "stale123.json", 30)
 
-	// Without --force, RunCleanup reads a confirmation from stdin. Feed "n" so
-	// it aborts and leaves the file intact.
 	withStdin(t, "n\n")
 	if err := RunCleanup([]string{"--days", "7"}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -90,7 +86,6 @@ func TestRunCleanup_AbortKeepsFiles(t *testing.T) {
 	}
 }
 
-// withStdin replaces os.Stdin with a pipe carrying `input` for the test.
 func withStdin(t *testing.T, input string) {
 	t.Helper()
 	r, w, err := os.Pipe()

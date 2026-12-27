@@ -1,6 +1,3 @@
-// What the harness tests share: the pane's mount, an inventory, and a world
-// that stands for the engine.
-
 import type { JsonValue, On, RenderPropsOf } from 'claude-code'
 import { mock } from 'claude-code/testing'
 
@@ -48,7 +45,6 @@ export const RULE = {
   updated_at: '2026-10-01T00:00:00Z',
 }
 
-// The Rules tab lists rule_cand first; the suggestions opens on the duplicate.
 export const INVENTORY = {
   generation_id: 'g-1',
   rules: [
@@ -78,17 +74,10 @@ export type Reply = { exitCode: number; stdout: string; stderr?: string }
 export const LISTED: Reply = { exitCode: 0, stdout: JSON.stringify(INVENTORY) }
 export const DONE: Reply = { exitCode: 0, stdout: JSON.stringify({ status: 'success', action: 'accepted', rule_id: 'rule_cand', generation_id: 'g-2' }) }
 
-/** A `status --json` schedule: no host, nothing pending, so neither the status line nor the band says anything. */
 export const QUIET: Schedule = { pending: 0, maintenance: { state: 'off', next: 'off' }, polish: { state: 'off', next: 'off' } }
 
 export const statusOf = (schedule: Schedule): Reply => ({ exitCode: 0, stdout: JSON.stringify({ status: 'ok', schedule }) })
 
-/**
- * Stands for the engine: answers hunkyard runs with reply, or refuses to
- * start them with 'missing'. The schedule reads (`status --json`) are
- * answered with status and kept apart in statusRuns, as the pane's tests
- * count only the pane's runs.
- */
 export function world(
   on: On,
   reply: (argv: readonly string[]) => Reply | 'missing' | Promise<Reply> = argv => (argv[2] === 'list' ? LISTED : DONE),
@@ -142,13 +131,10 @@ export const verbs = (runs: string[][]) => runs.map(argv => argv.slice(2).join('
 
 export type Posting = { post: (data: JsonValue, scope?: { in?: string }) => Promise<void> }
 
-// Sequence numbers only ever grow, so each test's keys are new to its pane.
 let lastSeq = 0
 
-/** Posts keys as the client does, each with the next sequence number. */
 export const press = (ui: Posting, ...keys: string[]) => ui.post({ type: 'keys', keys: keys.map(key => ({ seq: ++lastSeq, key })) }, { in: 'yard' })
 
-/** The acknowledged sequence number the pane hands its client. */
 export async function ackSeqOf(ui: { drawn: () => Promise<unknown> }): Promise<unknown> {
   const client = await ui.drawn()
   const props = Reflect.get(client as object, 'props') as { props?: { ackSeq?: unknown } } | undefined

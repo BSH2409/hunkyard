@@ -8,30 +8,23 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// Where an action applies: a suggestion kind ("conflict", "duplicate",
-// "observation", "stale_candidate") or one of these.
 const (
-	onSuggestion     = "suggestion"      // any suggestion
-	onRule           = "rule"            // the rule selected on Rules or Performance
-	onPack           = "pack"            // the pack selected on Packs or Performance
-	onFilter         = "filter"          // the Rules tab's filters
-	onRules          = "rules"           // the Rules tab as a whole
-	onSuggestionsTab = "suggestions tab" // the Suggestions tab as a whole
+	onSuggestion     = "suggestion"
+	onRule           = "rule"
+	onPack           = "pack"
+	onFilter         = "filter"
+	onRules          = "rules"
+	onSuggestionsTab = "suggestions tab"
 	onAnywhere       = "anywhere"
-	onMarks          = "marks" // the current tab while it has marks
+	onMarks          = "marks"
 )
 
-// action is one thing browse mode does. Its key runs it; the footer and
-// help show hint, the actions menu shows menu, and an empty menu label
-// keeps it out of the menu. While the tab has marks, an action with batch
-// works on the marked items it fits instead of the selected one, and a
-// single one, which needs a choice per item, refuses.
 type action struct {
 	key, hint, menu string
 	on              []string
-	cycles          bool                            // a filter that steps through its values: its menu row stays open
-	refusal         func(Model) string              // why it cannot run now, or ""; nil when it always can
-	labels          func(Model) (hint, menu string) // labels that follow the state; nil keeps hint and menu
+	cycles          bool
+	refusal         func(Model) string
+	labels          func(Model) (hint, menu string)
 	run             func(Model) (Model, *Effect)
 	batch           *batchSpec
 	single          bool
@@ -62,8 +55,6 @@ var (
 	marksOnly          = []string{onMarks}
 )
 
-// actions is every action in the order the footer, the menu and help list
-// them. A key may stand for different actions where they do not overlap.
 var actions = []action{
 	{key: "c", on: conflictOnly, hint: "keep selected", single: true, run: func(m Model) (Model, *Effect) {
 		suggestion, _ := m.selectedSuggestion()
@@ -356,8 +347,6 @@ const (
 	mergeFitsOneMarked = "Only 1 of the %d marked can be merged; pack rules and retired rules cannot."
 )
 
-// withRule runs f on the rule the selection is about; the action's refusal
-// has made sure there is one.
 func withRule(f func(Model, preferences.InventoryRule) (Model, *Effect)) func(Model) (Model, *Effect) {
 	return func(m Model) (Model, *Effect) {
 		rule, _ := m.actionRule()
@@ -375,8 +364,6 @@ func ruleRefusal(key string) func(Model) string {
 	}
 }
 
-// actionRule is the rule a rule action changes: the selected rule on Rules
-// and Performance, a stale candidate's rule on Suggestions. Without one it says why.
 func (m Model) actionRule() (preferences.InventoryRule, string) {
 	if m.tab == tabRules || m.tab == tabPerformance {
 		if rule, ok := m.selectedRule(); ok {
@@ -402,8 +389,6 @@ func (a action) labelsFor(m Model) (hint, menu string) {
 	return a.labels(m)
 }
 
-// itemContexts is where the selected item's actions apply, viewContexts
-// where the tab's own do.
 func (m Model) itemContexts() []string {
 	contexts := []string{}
 	if suggestion, ok := m.selectedSuggestion(); ok && m.tab == tabSuggestions {
@@ -431,7 +416,6 @@ func (m Model) viewContexts() []string {
 	return []string{onSuggestionsTab, onAnywhere}
 }
 
-// actionsIn is the actions that apply in any of contexts, in table order.
 func actionsIn(contexts []string) []action {
 	found := []action{}
 	for _, a := range actions {
@@ -442,8 +426,6 @@ func actionsIn(contexts []string) []action {
 	return found
 }
 
-// actionFor is the action key stands for where the selection is; with
-// marks, an action that works on them comes first, whatever is selected.
 func (m Model) actionFor(key string) (action, bool) {
 	found := actionsIn(slices.Concat(m.itemContexts(), m.viewContexts()))
 	if len(m.marks()) > 0 {
@@ -456,8 +438,6 @@ func (m Model) actionFor(key string) (action, bool) {
 	return found[index], true
 }
 
-// dispatch runs the action key is the shortcut of where the selection is,
-// or says why it cannot.
 func (m Model) dispatch(key string) (Model, *Effect) {
 	a, ok := m.actionFor(key)
 	switch {

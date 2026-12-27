@@ -1,29 +1,12 @@
 (function () {
   'use strict';
 
-  // Syntax highlighting for code outside Pierre's diff/file surfaces: fenced
-  // blocks in rendered markdown documents and in comments. Tokenization runs
-  // in Pierre's worker pool (the same Shiki grammars and themes as the
-  // diffs), so Hunkyard ships one highlighter and a
-  // long fence never blocks the main thread.
-  //
-  //   prime(fences) → Promise   tokenize off-thread, fill the cache
-  //   lines(code, lang)          highlighted HTML per line from the cache,
-  //                              or null (not primed / unsupported language)
-  //   html(code, lang)           whole-block form (markdown-it `highlight`)
-  //   upgrade(root)              highlight mounted <code class="language-x">
-  //                              blocks in place (comments render plain)
-  //
-  // Documents prime their fences while the file loads (already async), so
-  // line blocks render highlighted on first paint. Token colours are the
-  // --diffs-token-light / --diffs-token-dark properties Pierre emits;
-  // theme.css picks one per theme for `.hunkyard-code`.
-  //
-  // configure({ pool }) hands over a function returning Pierre's worker pool,
-  // or a promise of it (app.js: once the Pierre bundle has loaded).
+  // Tokenization runs in Pierre's worker pool (the same Shiki grammars and themes
+  // as the diffs), so Hunkyard ships one highlighter and a long fence never blocks
+  // the main thread.
 
   var getPool = null;
-  var cache = new Map();   // lang + '\0' + code → string[] | null (LRU)
+  var cache = new Map();
   var CACHE_LIMIT = 500;
 
   function remember(key, value) {
@@ -31,7 +14,7 @@
     cache.set(key, value);
     if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value);
   }
-  var pending = new Map(); // same key → Promise
+  var pending = new Map();
   // Results of the latest prime() calls, kept past LRU eviction until the
   // next task so the caller's synchronous build after `await prime()` reads
   // them even while other documents prime concurrently.
@@ -45,7 +28,6 @@
     pending.clear();
     held.clear();
     // Comment cards and the review conversation may survive a palette change.
-    // Re-tokenize their mounted fences as well as clearing future cache reads.
     if (typeof document !== 'undefined' && document.body) {
       document.querySelectorAll('pre > code[data-hunkyard-code]').forEach(function(code) {
         code.removeAttribute('data-hunkyard-code');
@@ -58,8 +40,6 @@
     return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  // Fence names people wrote for highlight.js that Shiki knows under another
-  // id (Shiki's own aliases, like js/sh/yml, resolve without this).
   var FENCE_ALIASES = {
     '1c': 'bsl', actionscript: 'actionscript-3', arduino: 'cpp', delphi: 'pascal', dos: 'bat',
     fortran: 'fortran-free-form', gradle: 'groovy', heex: 'html', leex: 'html', lisp: 'common-lisp',
@@ -79,8 +59,6 @@
   // sharing a Pierre cache entry (and avoid collisions between fence texts).
   var nextFileId = 0;
 
-  // hast (Pierre's per-line element) → HTML. Lines hold token spans whose
-  // only property is the style carrying the token colours.
   function nodeHtml(node) {
     if (node.type === 'text') return escapeHtml(node.value);
     if (node.type !== 'element') return '';
@@ -121,14 +99,13 @@
       if (started === generation) remember(key, out);
       return out;
     }, function() {
-      if (started === generation) remember(key, null); // unknown grammar: plain text
+      if (started === generation) remember(key, null);
       return null;
     });
     pending.set(key, p);
     return p.finally(function() { if (pending.get(key) === p) pending.delete(key); });
   }
 
-  // fences: [{ code, lang }]
   function prime(fences) {
     fences = fences || [];
     var started = generation;
@@ -156,9 +133,7 @@
     return out ? out.join('\n') + '\n' : '';
   }
 
-  // Highlight <pre><code class="language-x"> blocks rendered plain (comment
-  // HTML is sanitised, so token styles are added after mounting). Each block
-  // is done once; unknown languages stay plain.
+  // Comment HTML is sanitised, so token styles are added after mounting.
   function upgrade(root) {
     if (!root || !root.querySelectorAll) return;
     // Renderer targets (mermaid, math) replace their source with the
@@ -171,7 +146,7 @@
       var started = generation;
       code.setAttribute('data-hunkyard-code', 'pending');
       tokenize(text, m[1]).then(function(out) {
-        if (started !== generation) return; // configure already queued the current theme
+        if (started !== generation) return;
         if (!out || code.textContent !== text) {
           code.setAttribute('data-hunkyard-code', 'plain');
           return;

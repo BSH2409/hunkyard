@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/review"
@@ -14,7 +15,7 @@ import (
 )
 
 type pushFlags struct {
-	spec             string // positional number or URL (empty = detect from branch)
+	spec             string
 	dryRun           bool
 	message          string
 	outputDir        string
@@ -103,19 +104,6 @@ func parseResolvedPushFlags(args []string) (pushFlags, error) {
 	return f, nil
 }
 
-// postPushReplies posts each reply via `gh api`. On the first auth-rotation
-// failure (HTTP 401) it aborts the rest of the batch — every subsequent
-// call would fail identically, and bailing cleanly lets the outer push
-// loop print the K-of-N recovery message. authFailed signals that to the
-// caller. replyCount is the number of replies actually accepted by GitHub
-// before the abort (or in total if no abort happened).
-// resolveCurrentPRHead fetches the PR's current head SHA when in range mode.
-// Returns "" silently when not in range mode or on tolerated fetch failure
-// (dry-run); returns an error when fetching is required but failed.
-//
-// On dry-run with a fetch error, surfaces a stderr note so the user knows the
-// stale-head check was skipped — silent skipping makes the dry-run plan
-// misleading.
 func resolveCurrentPRHead(id ChangeID, inRange, dryRun bool) (string, error) {
 	if !inRange {
 		return "", nil
@@ -136,20 +124,15 @@ func resolveCurrentPRHead(id ChangeID, inRange, dryRun bool) (string, error) {
 	return info.HeadRefOid, nil
 }
 
-// pushContext captures everything runPush needs after parsing flags +
-// loading the review file. Splitting this out keeps runPush itself short
-// and the cyclomatic complexity inside Go Report Card limits.
 type pushContext struct {
 	flags        pushFlags
 	event        string
 	id           ChangeID
-	prNumber     int // id.Number; kept for call sites that only need the number
+	prNumber     int
 	hunkyardPath string
 	cj           session.HunkyardJSON
 }
 
-// loadPushContext parses flags, validates them, resolves the PR, and
-// reads + parses the review file.
 func loadPushContext(args []string) (pushContext, error) {
 	if err := RequireGH(); err != nil {
 		return pushContext{}, err
@@ -188,12 +171,11 @@ func loadPushReview(f pushFlags, id ChangeID) (string, session.HunkyardJSON, err
 		return "", session.HunkyardJSON{}, err
 	}
 
-	// Read the cwd-resolved file first (best-effort) so we know its branch.
 	// We tolerate "not found" here so an explicit PR number/URL from a clean
 	// checkout can still find the right file by branch via the redirect.
 	var cj session.HunkyardJSON
 	cwdFileExists := true
-	data, readErr := session.ReadFileShared(session.ReviewPathsFor(hunkyardPath).Review)
+	data, readErr := atomicfile.ReadFile(session.ReviewPathsFor(hunkyardPath).Review)
 	if readErr != nil {
 		if !os.IsNotExist(readErr) {
 			return "", session.HunkyardJSON{}, readErr
@@ -205,8 +187,7 @@ func loadPushReview(f pushFlags, id ChangeID) (string, session.HunkyardJSON, err
 
 	// Redirect when the user passed an explicit PR number/URL and the cwd-resolved
 	// review file is for a different branch (or is missing) — pushing the wrong
-	// comments to a PR is destructive, so honor the explicit intent first. Same
-	// pattern as the findReviewFileByCommentID fallback for `hunkyard comment`.
+	// comments to a PR is destructive, so honor the explicit intent first.
 	pinned := f.sessionID != "" || f.outputDir != "" || f.configuredOutput != ""
 	if shouldRedirectReviewForPR(f.spec != "", pinned) {
 		if altPath, altCJ, ok := review.RedirectReviewPathForPR(id.Number, cj.Branch, hunkyardPath); ok {
@@ -222,8 +203,6 @@ func loadPushReview(f pushFlags, id ChangeID) (string, session.HunkyardJSON, err
 	return hunkyardPath, cj, nil
 }
 
-// runPushDryRun prints the bucket plan to stdout and returns. Does not write
-// the export file — dry-run is read-only by definition.
 func runPushDryRun(ctx pushContext, b PushBuckets) {
 	fmt.Println(SummarizeBuckets(ctx.prNumber, b))
 	fmt.Println()
@@ -231,12 +210,6 @@ func runPushDryRun(ctx pushContext, b PushBuckets) {
 	fmt.Printf("Use `hunkyard push --pr %d` to confirm.\n", ctx.prNumber)
 }
 
-// runPushLive performs the actual push: writes the orphan export (if any
-// orphans), posts the postable bucket via gh, and prints a summary. Replies
-// to existing GitHub comments are also posted (only for postable parents).
-//
-// Returns the process exit code so callers (and tests) can decide what to
-// do without runPushLive itself terminating the process.
 func RunPushLive(ctx pushContext, b PushBuckets) int { //nolint:gocyclo // CLI push flow
 	exportPath := writePushOrphanExport(ctx, b)
 
@@ -295,9 +268,6 @@ func RunPushLive(ctx pushContext, b PushBuckets) int { //nolint:gocyclo // CLI p
 	return 0
 }
 
-// writePushOrphanExport writes the off-PR (full-stack + unmapped) bucket
-// to a side file when needed. Split out of runPushLive purely to keep
-// cyclomatic complexity inside Go Report Card limits.
 func writePushOrphanExport(ctx pushContext, b PushBuckets) string {
 	if len(b.FullStack)+len(b.Unmapped) == 0 {
 		return ""
@@ -315,12 +285,6 @@ func writePushOrphanExport(ctx pushContext, b PushBuckets) string {
 	return path
 }
 
-// runPushPostReview posts the Postable bucket as a single GitHub review.
-// rewrite preprocesses each comment body before it ships (image upload+swap
-// in production; nil falls back to strip-with-placeholder).
-// Returns the count posted, whether the call failed (any reason), whether
-// the failure was specifically an auth-rotation 401, and the path-to-id
-// mapping for body-hash bookkeeping.
 func runPushPostReview(ctx pushContext, b PushBuckets, rewrite BodyRewriter) (int, bool, bool, map[string]int64) {
 	if len(b.Postable) == 0 {
 		return 0, false, false, nil
@@ -334,10 +298,6 @@ func runPushPostReview(ctx pushContext, b PushBuckets, rewrite BodyRewriter) (in
 	return len(ghComments), false, false, ids
 }
 
-// countNewReplies counts replies that would be sent in this push (no
-// GitHubID yet, parent already on GitHub). Mirrors collectNewRepliesForPush
-// without allocating the full slice — used purely for the K-of-N total.
-// nil rewriter is fine: the body content does not affect the count.
 func countNewReplies(cj session.HunkyardJSON) int {
 	n := 0
 	for _, cf := range cj.Files {
@@ -346,10 +306,7 @@ func countNewReplies(cj session.HunkyardJSON) int {
 	return n
 }
 
-// pushShouldExitFailure encodes the exit-code policy for `hunkyard push`. The
-// process should fail (exit 1) only when nothing meaningful landed and at
-// least one operation failed. Failed per-ID deletes stay in
-// the GitHub entries in the neutral remote-delete queue for the next push,
+// Failed per-ID deletes stay in the remote-delete queue for the next push, so a
 // partial delete failure must not mask successful posts/patches/drains.
 func pushShouldExitFailure(posted, patched, deleted int, exportPath string, postFailed, deleteFailed bool) bool {
 	anySuccess := posted > 0 || patched > 0 || deleted > 0 || exportPath != ""
@@ -357,8 +314,6 @@ func pushShouldExitFailure(posted, patched, deleted int, exportPath string, post
 	return anyFailure && !anySuccess
 }
 
-// printPushSummary writes the one-line stdout summary describing what
-// happened. Adapts wording to the actual outcome (no orphans, no posts, etc).
 func printPushSummary(posted, patched, deleted, orphans int, exportPath string) {
 	if posted == 0 && patched == 0 && deleted == 0 && orphans == 0 {
 		fmt.Println("No comments to push.")
@@ -378,11 +333,6 @@ func printPushSummary(posted, patched, deleted, orphans int, exportPath string) 
 	fmt.Println(line)
 }
 
-// pushEditedBodies PATCHes already-pushed comments/replies whose local body
-// diverged from the recorded push-time hash. Returns the count of records
-// successfully PATCHed and updated in the review file, plus an authFailed
-// flag when an HTTP 401 aborted the batch. Non-auth failures log to stderr
-// and are excluded from the count, so the next push will retry them.
 func pushEditedBodies(ctx pushContext) (int, bool) {
 	edits := CollectEditedForPush(ctx.cj)
 	if len(edits) == 0 {
@@ -407,11 +357,6 @@ func pushEditedBodies(ctx pushContext) (int, bool) {
 	return len(succeeded), authFailed
 }
 
-// pushDeletedComments issues DELETE for every queued GitHub remote reference.
-// Returns the count of IDs whose DELETE was drained
-// (200 / 204, plus 404 "already gone" and 403 "not the author") and whether
-// any DELETE returned an error severe enough to surface a non-zero exit.
-//
 // 403 is logged but treated as drained — the GitHub API rejects deletes by
 // non-authors, so retrying is futile and a stuck pending entry would block
 // all future pushes for this review file.
@@ -451,15 +396,11 @@ func pushDeletedComments(ctx pushContext) (int, bool, bool) {
 	return len(drained), failed, authFailed
 }
 
-// fullStackPushGateMessage is the user-facing error string emitted when
-// `hunkyard push` is invoked while the active diff scope is the cumulative
-// stack range. Comments authored under that scope carry line numbers that
-// don't correspond to the PR's head diff, so the entire push is refused.
+// Comments authored under the full-stack scope carry line numbers that don't
+// correspond to the PR's head diff, so the entire push is refused.
 // The exact wording is asserted by test/shell/test-diff.sh Instance 6.
 const fullStackPushGateMessage = "Switch to Layer diff before posting a platform review"
 
-// pushBlockedByFullStackScope reports whether the on-disk active diff scope
-// requires `hunkyard push` to abort with the gate message.
 func pushBlockedByFullStackScope(activeScope string) bool {
 	return activeScope == string(session.DiffScopeFullStack)
 }
@@ -474,7 +415,6 @@ func RunPush(args []string) error {
 		return err
 	}
 
-	// Full-stack push gate — see fullStackPushGateMessage.
 	if pushBlockedByFullStackScope(ctx.cj.ActiveDiffScope) {
 		fmt.Fprintln(os.Stderr, "Error: "+fullStackPushGateMessage)
 		return clicmd.ExitError{Code: 1, Err: clicmd.ErrReported}

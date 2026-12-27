@@ -6,7 +6,9 @@ import (
 	"strings"
 )
 
-//go:embed all:*
+//go:embed claude-code/skills codex/skills all:codex/plugin/hunkyard
+//go:embed all:claude-code-statusline/.claude-plugin claude-code-statusline/hooks
+//go:embed prompts/*.md
 var embedded embed.FS
 
 type prefixFS struct {
@@ -30,6 +32,6 @@ func (p prefixFS) ReadFile(name string) ([]byte, error) {
 	return fs.ReadFile(p.inner, rest)
 }
 
-// FS serves embedded integration files at paths prefixed with "integrations/",
-// matching integrationMap source paths and integrationHashes keys.
+// Paths are prefixed with "integrations/", matching integrationMap source
+// paths. Plugins Claude Code loads from the repository are not embedded.
 var FS = prefixFS{prefix: "integrations/", inner: embedded}

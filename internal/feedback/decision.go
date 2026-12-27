@@ -6,16 +6,11 @@ import (
 	"strings"
 )
 
-// DecisionContext points a decision request at the code it is about.
 type DecisionContext struct {
 	Path string `json:"path"`
 	Line int    `json:"line,omitempty"`
 }
 
-// DecisionRequest is a question the agent asks the reviewer through
-// `hunkyard ask`. The reviewer picks an option, writes an answer (when
-// AllowOther), or dismisses it; the answer is published with the next batch.
-// Decisions are never preference evidence.
 type DecisionRequest struct {
 	ID             string           `json:"id"`
 	ParentID       string           `json:"parent_id,omitempty"`
@@ -24,7 +19,7 @@ type DecisionRequest struct {
 	AllowOther     bool             `json:"allow_other,omitempty"`
 	Blocking       bool             `json:"blocking,omitempty"`
 	Context        *DecisionContext `json:"context,omitempty"`
-	Status         string           `json:"status"` // open | answered | dismissed
+	Status         string           `json:"status"`
 	Chosen         string           `json:"chosen,omitempty"`
 	Text           string           `json:"text,omitempty"`
 	AskedRound     int              `json:"asked_round"`
@@ -39,9 +34,6 @@ const (
 	maxDecisionOptions  = 10
 )
 
-// ValidateDecisionRequest checks what the agent may ask: a question, two to
-// ten distinct options (or free text when AllowOther), and a context path
-// inside the repository.
 func ValidateDecisionRequest(d DecisionRequest) error {
 	q := strings.TrimSpace(d.Question)
 	if q == "" || len(d.Question) > maxDecisionQuestion {
@@ -67,7 +59,6 @@ func ValidateDecisionRequest(d DecisionRequest) error {
 	return nil
 }
 
-// repoRelative reports whether p is a clean path inside the repository.
 func repoRelative(p string) bool {
 	return p != "" && !path.IsAbs(p) && path.Clean(p) == p && p != ".." && !strings.HasPrefix(p, "../") && !strings.ContainsAny(p, "\\\x00")
 }

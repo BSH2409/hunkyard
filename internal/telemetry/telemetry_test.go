@@ -26,7 +26,6 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// setup isolates the folder and config and clears cached state.
 func setup(t *testing.T, env string) (cfg string) {
 	t.Helper()
 	dir := t.TempDir()

@@ -9,11 +9,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// TestGetSessionInfoScoped_CommitRange builds a feature branch with three
-// commits over a base and asserts that scoping by a commit RANGE
-// (C1sha..C3sha) returns the union of files changed across those commits,
-// matching ChangedFilesBetweenSHAs, while a single-commit param still returns
-// only that commit's files.
 func TestGetSessionInfoScoped_CommitRange(t *testing.T) {
 	dir := initTestRepo(t)
 	base := gitT(t, dir, "rev-parse", "HEAD")
@@ -30,9 +25,6 @@ func TestGetSessionInfoScoped_CommitRange(t *testing.T) {
 		VCS:      &vcs.GitVCS{},
 	}
 
-	// Range C1..C3 should return the union of files touched by C2 and C3
-	// (a.txt was introduced by C1 itself, so it's part of the C1 tree, not the
-	// diff from C1). Assert against ChangedFilesBetweenSHAs as the source of truth.
 	wantChanges, err := vcs.ChangedFilesBetweenSHAs(c1, c3, dir)
 	if err != nil {
 		t.Fatal(err)
@@ -45,7 +37,6 @@ func TestGetSessionInfoScoped_CommitRange(t *testing.T) {
 		t.Errorf("range C1..C3 files = %v, want %v", gotPaths, wantPaths)
 	}
 
-	// A single commit (C2) should return only C2's files.
 	singleInfo := s.GetSessionInfoScoped(context.Background(), "", c2)
 	singleWant, err := vcs.ChangedFilesForCommit(c2, dir)
 	if err != nil {

@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-// agentScriptFiles lists JS injected into live/preview iframes (order matters).
+// Order matters.
 var agentScriptFiles = []string{
 	"agent-protocol.js",
 	"agent-anchor-utils.js",
@@ -36,10 +36,6 @@ var agentScriptFiles = []string{
 	"hunkyard-agent.js",
 }
 
-// newLiveProxy builds a reverse proxy for a live-mode session.
-// upstreamOrigin is the target URL. Any path on it is the iframe's initial
-// route, loaded by the frontend.
-// apiPort is the API server's port, used to construct the agent script URL.
 func newLiveProxy(upstreamOrigin string, apiPort int, upstreamCookies string) (http.Handler, error) {
 	if localonly.Enabled() {
 		if err := localonly.CheckURL(upstreamOrigin); err != nil {
@@ -118,10 +114,9 @@ func newLiveProxy(upstreamOrigin string, apiPort int, upstreamCookies string) (h
 	return rp, nil
 }
 
-// fromAnotherSite reports a request sent by another site's page. Browsers send
-// Sec-Fetch-Site only to HTTPS and loopback addresses. Elsewhere Origin
-// decides, by host name alone: like same-site, another port still counts as
-// this site.
+// Browsers send Sec-Fetch-Site only to HTTPS and loopback addresses. Elsewhere
+// Origin decides, by host name alone: like same-site, another port still counts
+// as this site.
 func fromAnotherSite(r *http.Request) bool {
 	if site := r.Header.Get("Sec-Fetch-Site"); site != "" {
 		return site == "cross-site"
@@ -138,11 +133,8 @@ func fromAnotherSite(r *http.Request) bool {
 var bodyTagRE = regexp.MustCompile(`(?i)</body>`)
 var headTagRE = regexp.MustCompile(`(?i)<head[^>]*>`)
 
-// maskHTMLComments returns a copy of body with the contents of every HTML
-// comment (<!-- ... -->) overwritten with spaces. Length is preserved so
-// indexes from regex matches on the masked copy are valid for the original.
-// Used to keep <head>/</body> literals inside comments from misrouting
-// injections. Unterminated comments mask to end-of-input.
+// Length is preserved so indexes from regex matches on the masked copy are
+// valid for the original.
 func maskHTMLComments(body []byte) []byte {
 	out := make([]byte, len(body))
 	copy(out, body)
@@ -166,17 +158,9 @@ func maskHTMLComments(body []byte) []byte {
 	return out
 }
 
-// swShim runs once per top-level HTML document. It is injected as an inline
-// <script> at the top of <head> so it executes before any page script can
-// register a service worker.
-//
-// Two responsibilities:
-//  1. Override navigator.serviceWorker.register to reject — blocks future
-//     registrations from page scripts.
-//  2. Unregister any existing service workers — a previous direct visit to
-//     the upstream may have left a worker installed against the loopback
-//     origin, and that worker would still intercept requests through the
-//     proxy if not removed.
+// A previous direct visit to the upstream may have left a worker installed
+// against the loopback origin, and that worker would still intercept requests
+// through the proxy if not removed.
 //
 // JS response bodies are NOT modified; service workers are registered from
 // HTML context, so neutering navigator there is sufficient and avoids
@@ -195,14 +179,10 @@ const swShim = `<script>
 })();
 </script>`
 
-// maxHTMLBodyBytes caps how much of an HTML response we'll buffer for
-// rewriting. Above the cap the body is passed through untouched and the
-// X-Hunkyard-Agent-Injection header signals the chrome that the agent didn't
-// inject. Protects the daemon against an upstream that streams a multi-GB
-// text/html response.
+// Protects the daemon against an upstream that streams a multi-GB text/html
+// response.
 const maxHTMLBodyBytes = 25 << 20
 
-// setPagePolicy applies localonly.PagePolicy, dropping any policy when it is empty.
 func setPagePolicy(h http.Header) {
 	if policy := localonly.PagePolicy(); policy != "" {
 		h.Set("Content-Security-Policy", policy)
@@ -219,15 +199,12 @@ func makeModifyResponse(apiPort int, upstream *url.URL) func(*http.Response) err
 			// Other sites learn nothing, and the app's own forms keep the
 			// Origin that fromAnotherSite reads: no-referrer makes it "null".
 			resp.Header.Set("Referrer-Policy", "same-origin")
-			// An off-site Location never reaches the frame: rewriteRedirect
-			// replaces it with the notice stub, so the proxy follows nothing.
 		}
 		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
 			return rewriteRedirect(resp, upstream)
 		}
 		ct := resp.Header.Get("Content-Type")
 		if !strings.Contains(ct, "text/html") {
-			// JS, JSON, images, etc. pass through untouched.
 			return nil
 		}
 		resp.Header.Del("Content-Security-Policy")
@@ -249,16 +226,13 @@ func makeModifyResponse(apiPort int, upstream *url.URL) func(*http.Response) err
 		// Tolerate ErrUnexpectedEOF *only* if we already got a usable body —
 		// some upstreams set Content-Length larger than the actual body. If
 		// the read failed before any bytes arrived, surface a 502 via
-		// ErrorHandler instead of serving a blank 200 (confusing UX). Other
-		// mid-body errors (context.Canceled, net resets, ErrClosedPipe) are
-		// always returned.
+		// ErrorHandler instead of serving a blank 200 (confusing UX).
 		if err != nil {
 			if !errors.Is(err, io.ErrUnexpectedEOF) || len(body) == 0 {
 				return err
 			}
 		}
 		if len(body) > maxHTMLBodyBytes {
-			// Oversized: pass through untouched, signal injection failure.
 			resp.Header.Set("X-Hunkyard-Agent-Injection", "skipped-oversized")
 			resp.Body = io.NopCloser(bytes.NewReader(body))
 			return nil
@@ -272,17 +246,10 @@ func makeModifyResponse(apiPort int, upstream *url.URL) func(*http.Response) err
 	}
 }
 
-// applyHTMLInjections rewrites an HTML response body in a single pass:
-// SW shim + route announcer right after the first <head ...>, then the
-// agent script bundle right before the LAST </body>. Returns the modified
-// body and whether the agent bundle was actually injected (caller sets
-// X-Hunkyard-Agent-Injection: failed when false).
 func applyHTMLInjections(body []byte, apiPort int) ([]byte, bool) {
-	// Match <head> / </body> against a comment-masked copy so literals
-	// inside <!-- ... --> don't misroute injections; indexes line up
-	// with the original because masking preserves length. Both lookups
-	// are done up front, then splices are applied back-to-front so the
-	// earlier offset stays valid.
+	// Match against a comment-masked copy so literals inside <!-- ... -->
+	// don't misroute injections. Both lookups are done up front, then
+	// splices are applied back-to-front so the earlier offset stays valid.
 	masked := maskHTMLComments(body)
 	preamble := swShim + routeAnnouncerScript
 	var sb strings.Builder
@@ -291,13 +258,12 @@ func applyHTMLInjections(body []byte, apiPort int) ([]byte, bool) {
 	}
 	tags := sb.String()
 
-	// Agent bundle insertion point: LAST </body>. Last match avoids matching
-	// `</body>` literals inside <script> string literals earlier in the doc.
+	// Last match avoids matching `</body>` literals inside <script> string
+	// literals earlier in the doc.
 	bodyMatches := bodyTagRE.FindAllIndex(masked, -1)
 	agentInjected := len(bodyMatches) > 0
 	headLoc := headTagRE.FindIndex(masked)
 
-	// Splice agent bundle first (later offset), then preamble (earlier).
 	if agentInjected {
 		at := bodyMatches[len(bodyMatches)-1][0]
 		out := make([]byte, 0, len(body)+len(tags))
@@ -307,8 +273,8 @@ func applyHTMLInjections(body []byte, apiPort int) ([]byte, bool) {
 		body = out
 	}
 
-	// SW shim + route announcer: insert after first <head ...>, or prepend
-	// if absent so scripts still run before inline page scripts.
+	// Prepend if <head> is absent so scripts still run before inline page
+	// scripts.
 	if headLoc != nil {
 		at := headLoc[1]
 		out := make([]byte, 0, len(body)+len(preamble))
@@ -325,8 +291,6 @@ func applyHTMLInjections(body []byte, apiPort int) ([]byte, bool) {
 	return body, agentInjected
 }
 
-// routeAnnouncerScript posts the iframe's pathname to the parent on initial
-// load, after pushState/replaceState, and on popstate.
 const routeAnnouncerScript = `<script data-hunkyard-route-announcer>
 (function(){
   function post(){
@@ -346,10 +310,9 @@ const routeAnnouncerScript = `<script data-hunkyard-route-announcer>
 })();
 </script>`
 
-// sameOriginRedirectHost reports whether locHost names the same origin as the
-// upstream or forwarded proxy host. Loopback aliases (localhost, 127.0.0.1,
-// ::1) normalize together so framework redirects that hardcode a different
-// loopback literal still rewrite to a proxy-relative Location.
+// Loopback aliases (localhost, 127.0.0.1, ::1) normalize together so framework
+// redirects that hardcode a different loopback literal still rewrite to a
+// proxy-relative Location.
 func sameOriginRedirectHost(locHost, upstreamHost, forwardedHost string) bool {
 	if locHost == upstreamHost || (forwardedHost != "" && locHost == forwardedHost) {
 		return true
@@ -394,7 +357,7 @@ func rewriteRedirect(resp *http.Response, upstream *url.URL) error {
 		return nil //nolint:nilerr // unparseable Location: leave as-is (best effort)
 	}
 	if locURL.Host == "" {
-		return nil // relative — already proxy-relative
+		return nil
 	}
 	if sameOriginRedirectHost(locURL.Host, upstream.Host, resp.Request.Header.Get("X-Forwarded-Host")) {
 		// Build a path-absolute Location. Clearing Scheme/Host and calling
@@ -414,7 +377,6 @@ func rewriteRedirect(resp *http.Response, upstream *url.URL) error {
 		resp.Header.Set("Location", loc)
 		return nil
 	}
-	// Cross-origin: replace with 200 postMessage stub.
 	// Drain and close upstream's small redirect body so the underlying
 	// connection isn't left in a confused state when we substitute.
 	_, _ = io.Copy(io.Discard, resp.Body)
@@ -436,24 +398,14 @@ func rewriteRedirect(resp *http.Response, upstream *url.URL) error {
 	return nil
 }
 
-// rewriteCookies makes upstream Set-Cookie headers usable on the loopback
-// proxy origin. It strips three attributes:
+// Domain — drop: the upstream's host doesn't match the proxy's, so the
+// original Domain would cause the browser to silently reject the cookie.
 //
-//   - Domain — drop entirely; let the cookie default to the proxy host. The
-//     upstream's host doesn't match the proxy's, so the original Domain would
-//     cause the browser to silently reject the cookie.
+// Secure — drop: the proxy serves over plain http; cookies marked Secure would
+// be discarded.
 //
-//   - Secure — drop. The proxy serves over plain http on 127.0.0.1; cookies
-//     marked Secure would be discarded. Safe because the proxy binds loopback
-//     only and is single-user; we never relay the cookie back upstream as
-//     Secure-stripped.
-//
-//   - SameSite=None — replace with SameSite=Lax. SameSite=None requires
-//     Secure (which we just stripped); browsers reject the combination.
-//     Downgrading to Lax is correct for a same-origin proxy: the cookie
-//     remains usable for top-level navigation in the iframe.
-//
-// Only safe because the proxy binds 127.0.0.1 and the daemon is per-user.
+// SameSite=None — replace with Lax: None requires Secure (which we just
+// stripped); browsers reject the combination.
 func rewriteCookies(resp *http.Response) {
 	cookies := resp.Header["Set-Cookie"]
 	if len(cookies) == 0 {
@@ -481,10 +433,8 @@ func rewriteCookies(resp *http.Response) {
 	resp.Header["Set-Cookie"] = out
 }
 
-// BindProxyServer listens on host:(apiPort+1), the review's own listen host,
-// so a proxy for a review bound to 0.0.0.0 (Docker) is reachable through its
-// published port. An empty host means every interface, as for the review.
-// The server is not started; the caller runs srv.Serve(ln).
+// Listens on the review's own listen host, so a proxy for a review bound to
+// 0.0.0.0 (Docker) is reachable through its published port.
 func BindProxyServer(host, upstreamOrigin string, apiPort int, upstreamCookies string) (net.Listener, *http.Server, error) {
 	proxyPort := apiPort + 1
 	ln, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(proxyPort)))
@@ -504,9 +454,6 @@ func BindProxyServer(host, upstreamOrigin string, apiPort int, upstreamCookies s
 	return ln, srv, nil
 }
 
-// newGuardedLiveProxy is the live proxy behind the review server's
-// DNS-rebinding defense: a loopback listen host accepts only loopback Host
-// headers; any other listen host also accepts IP literals and its own name.
 func newGuardedLiveProxy(listenHost, upstreamOrigin string, apiPort int, upstreamCookies string) (http.Handler, error) {
 	proxy, err := newLiveProxy(upstreamOrigin, apiPort, upstreamCookies)
 	if err != nil {
@@ -521,9 +468,8 @@ func newGuardedLiveProxy(listenHost, upstreamOrigin string, apiPort int, upstrea
 	}), nil
 }
 
-// rewriteReferer swaps in the upstream origin but keeps the referring page's own path
-// and query, which frameworks read to work out where "redirect back" should land.
-// Path is built the same way as rewriteRedirect: never via url.URL.String(), and
+// Keeps the referring page's own path and query, which frameworks read to work
+// out where "redirect back" should land. Never via url.URL.String(), and
 // leading "//" is collapsed so a forged Referer cannot become protocol-relative
 // when an app turns it into a Location.
 func rewriteReferer(ref string, upstream *url.URL) string {

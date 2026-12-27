@@ -1,7 +1,3 @@
-// Regression coverage: opening a live pin from its panel card must
-// use the same deferred activation path as a #pin= deep-link. In particular,
-// cross-route activation must wait for the new iframe agent before asking it
-// to scroll to and highlight the anchored element.
 import { test, expect, type Page } from '@playwright/test';
 import {
   clearAllLivePins,

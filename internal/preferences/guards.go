@@ -19,7 +19,6 @@ import (
 
 var guardKinds = []string{"staged_paths", "no_coauthor_trailer", "commit_message_format", "no_unrequested_commit", "diff_check"}
 
-// guard ties one of the user's rules to a check at action time.
 type guard struct {
 	ID       string   `json:"id"`
 	Kind     string   `json:"kind"`
@@ -27,13 +26,11 @@ type guard struct {
 	Patterns []string `json:"patterns"`
 	Match    []string `json:"match,omitempty"`
 	NotMatch []string `json:"not_match,omitempty"`
-	// Check defines a diff_check of the user's own, named by Patterns[0]. A
-	// Hunkyard that does not read it knows no check of that name and skips
+	// A Hunkyard that does not read Check knows no check of that name and skips
 	// the guard.
 	Check *DiffCheck `json:"check,omitempty"`
 }
 
-// diffCheck is the check a diff_check guard runs.
 func (g guard) diffCheck() (DiffCheck, bool) {
 	if g.Kind != "diff_check" || len(g.Patterns) == 0 {
 		return DiffCheck{}, false
@@ -51,8 +48,6 @@ type guardFile struct {
 	Guards        []guard `json:"guards"`
 }
 
-// override lets actions blocked by a rule through: the next one, or every
-// one in Session (hashed) when that is set.
 type override struct {
 	RuleID    string `json:"rule_id"`
 	ExpiresAt string `json:"expires_at"`
@@ -103,8 +98,6 @@ func (s *Store) addGuard(kind, ruleID string, patterns, match, notMatch []string
 	return s.saveGuard(guard{Kind: kind, RuleID: ruleID, Patterns: patterns, Match: match, NotMatch: notMatch})
 }
 
-// saveGuard adds g once its examples hold, replacing the guard of the same
-// kind, rule and patterns.
 func (s *Store) saveGuard(g guard) (guard, error) {
 	if !slices.Contains(guardKinds, g.Kind) {
 		return guard{}, fmt.Errorf("unknown guard kind")
@@ -125,9 +118,8 @@ func (s *Store) saveGuard(g guard) (guard, error) {
 	})
 }
 
-// refuseRedefinition keeps a check's name for one definition. An agent may
-// add a guard but not remove one, so replacing a check would be a way
-// around it.
+// An agent may add a guard but not remove one, so replacing a check would be a
+// way around it.
 func (g guard) refuseRedefinition(guards []guard) error {
 	for _, other := range guards {
 		if g.Check != nil && other.Check != nil && other.Check.Name == g.Check.Name && !g.Check.sameAs(*other.Check) {
@@ -172,14 +164,13 @@ func (current *generation) findActiveRule(id string) rule {
 	return nil
 }
 
-// allowOnce lets the next action blocked by ruleID through. Only the user
-// runs it: the PreToolUse guard refuses agent tool calls that invoke it.
+// Only the user runs it: the PreToolUse guard refuses agent tool calls that
+// invoke it.
 func (s *Store) allowOnce(ruleID string) (map[string]any, error) {
 	return s.grantOverride(override{RuleID: ruleID}, overrideLifetime)
 }
 
-// allowForSession lets every action blocked by ruleID through in one session,
-// its subagents included. Like allowOnce, only the user runs it.
+// Like allowOnce, only the user runs it.
 func (s *Store) allowForSession(ruleID, session string) (map[string]any, error) {
 	return s.grantOverride(override{RuleID: ruleID, Session: digest(session)}, sessionOverrideLifetime)
 }
@@ -222,9 +213,9 @@ func gitLines(dir string, args ...string) []string {
 	return strings.Fields(string(out))
 }
 
-// pathsToCommit lists what a commit will contain. The index is read before the
-// shell command runs, so the staging and unstaging that comes before the
-// commit in the same command is applied to it here.
+// The index is read before the shell command runs, so the staging and
+// unstaging that comes before the commit in the same command is applied to it
+// here.
 func pathsToCommit(action gitAction, command, shellDir, dir string) []string {
 	paths := gitLines(dir, "diff", "--cached", "--name-only")
 	for _, run := range readShellCommands(command)[:action.Position] {
@@ -242,18 +233,14 @@ func pathsToCommit(action gitAction, command, shellDir, dir string) []string {
 	if len(action.Paths) == 0 {
 		return paths
 	}
-	// A file still untracked now is committed only if the command adds it.
 	specs := append([]string{"--"}, action.Paths...)
 	untracked := gitLines(dir, append([]string{"ls-files", "--full-name", "--others"}, specs...)...)
 	paths = slices.DeleteFunc(paths, func(name string) bool { return !slices.Contains(untracked, name) })
 	return append(paths, gitLines(dir, append([]string{"diff", "HEAD", "--name-only"}, specs...)...)...)
 }
 
-// wholeRepository is the pathspec for every file, from any directory in it.
 const wholeRepository = ":/"
 
-// pathsAdded lists what a `git add` stages, including a file still in the
-// index that an earlier part of the command unstages.
 func pathsAdded(words []string, dir string) []string {
 	specs, trackedOnly := addedSpecs(words)
 	if len(specs) == 0 {
@@ -269,7 +256,6 @@ func pathsAdded(words []string, dir string) []string {
 	return append(gitLines(dir, append(changed, specs...)...), gitLines(dir, append(stagedNow, specs...)...)...)
 }
 
-// pathsUnstaged lists the changed files a command takes out of the commit.
 func pathsUnstaged(words []string, dir string) []string {
 	specs := unstagedSpecs(words)
 	if len(specs) == 0 {
@@ -280,9 +266,6 @@ func pathsUnstaged(words []string, dir string) []string {
 		gitLines(dir, append([]string{"ls-files", "--full-name", "--others", "--modified", "--exclude-standard"}, specs...)...)...)
 }
 
-// addedSpecs gives the pathspecs a `git add` stages, and whether it skips
-// untracked files; none when the words are not a `git add` or only the shell
-// can tell its paths.
 func addedSpecs(words []string) (specs []string, trackedOnly bool) {
 	if words[0] != "add" {
 		return nil, false
@@ -305,17 +288,12 @@ func addedSpecs(words []string) (specs []string, trackedOnly bool) {
 	return specs, trackedOnly
 }
 
-// unstagingCommands only take paths out of the commit when they have one of
-// the required flags, if any, and no flag beyond the allowed ones.
 var unstagingCommands = map[string]struct{ required, allowed []string }{
 	"restore": {[]string{"--staged", "-S"}, []string{"--staged", "-S", "--worktree", "-W", "--quiet", "-q", "--"}},
 	"reset":   {nil, []string{"--mixed", "--quiet", "-q", "--"}},
 	"rm":      {[]string{"--cached"}, []string{"--cached", "-r", "--force", "-f", "--quiet", "-q", "--"}},
 }
 
-// unstagedSpecs gives the pathspecs a `git restore --staged`, `git reset` or
-// `git rm --cached` takes out of the commit; none for any other command, and
-// for one whose effect is not certain.
 func unstagedSpecs(words []string) []string {
 	flags, known := unstagingCommands[words[0]]
 	if !known || flags.required != nil && !slices.ContainsFunc(words, func(word string) bool { return slices.Contains(flags.required, word) }) {
@@ -339,9 +317,6 @@ func unstagedSpecs(words []string) []string {
 	return specs
 }
 
-// gitSubcommand splits a `git [-C dir] [-c k=v] <subcommand> ...` command into
-// the directory it runs in and the words from the subcommand on. A directory
-// only the shell can tell is left out.
 func gitSubcommand(words []string, dir string) (segmentDir string, rest []string, ok bool) {
 	if len(words) < 2 || path.Base(words[0]) != "git" {
 		return "", nil, false
@@ -363,8 +338,6 @@ func gitSubcommand(words []string, dir string) (segmentDir string, rest []string
 	return segmentDir, words[i:], true
 }
 
-// guardFinding explains why a guard blocks an action, or "" when it passes.
-//
 //nolint:gocyclo // One case per guard kind keeps each check beside its message.
 func guardFinding(g guard, action gitAction, command, cwd, dir string, state sessionState) string {
 	switch g.Kind {
@@ -491,9 +464,6 @@ type guardVerdict struct {
 	directive, repo          string
 }
 
-// message tells the agent what to change and what the user can run instead.
-// The command that allows a whole session needs its id, so it is left out
-// when there is none.
 func (v guardVerdict) message(session string) string {
 	text := fmt.Sprintf("Blocked by your preference %q (%s): %s. If the user wants this anyway, ask them to run: ! hunkyard preferences allow %s --once", v.directive, v.ruleID, v.finding, v.ruleID)
 	if session != "" {
@@ -502,9 +472,6 @@ func (v guardVerdict) message(session string) string {
 	return text
 }
 
-// evaluateCommand applies in-scope guards to every git action of a command. With apply set
-// it consumes overrides and writes activity; without it (preferences check)
-// it only reports.
 func (s *Store) evaluateCommand(guards []guard, actions []gitAction, command, cwd string, state sessionState, session string, apply bool) (verdict guardVerdict) {
 	if len(guards) == 0 {
 		return guardVerdict{}
@@ -535,7 +502,6 @@ func (s *Store) evaluateCommand(guards []guard, actions []gitAction, command, cw
 	return s.applyGuardVerdicts(blockers, session)
 }
 
-// guardBlockers lists the guards that block one git action.
 func guardBlockers(current *generation, guards []guard, action gitAction, command, cwd string, state sessionState) []guardVerdict {
 	dir := cwd
 	if action.Dir != "" {
@@ -591,15 +557,10 @@ func (o override) expired(now time.Time) bool {
 	return err != nil || !now.Before(expires)
 }
 
-// covers reports whether o lets an action blocked by ruleID through in session.
 func (o override) covers(ruleID, session string, now time.Time) bool {
 	return !o.expired(now) && o.RuleID == ruleID && (o.Session == "" || o.Session == digest(session))
 }
 
-// consumeOverrides reports whether every rule in ruleIDs has an unexpired
-// override, under one file lock. A rule allowed for the session spends
-// nothing; any other spends one allow-once. With any rule uncovered nothing
-// is spent.
 func (s *Store) consumeOverrides(ruleIDs []string, session string) bool {
 	consumed := false
 	err := withFileLock(s.dataPath("overrides.json")+".lock", false, func() error {
@@ -624,17 +585,11 @@ func (s *Store) consumeOverrides(ruleIDs []string, session string) bool {
 	return consumed && err == nil
 }
 
-// hasOverride reports whether an unexpired override lets ruleID through in
-// session, without spending it.
 func (s *Store) hasOverride(ruleID, session string) bool {
 	now := s.config.Clock()
 	return slices.ContainsFunc(s.loadOverrides(), func(o override) bool { return o.covers(ruleID, session, now) })
 }
 
-// exampleTriggers evaluates one guard example without git or side effects:
-// a repository path for staged_paths, "path:content" of a new file for
-// diff_check, and a shell command for the other kinds (with no commit
-// requested).
 func (s *Store) exampleTriggers(g guard, example string) (bool, error) {
 	switch g.Kind {
 	case "staged_paths":
@@ -668,7 +623,6 @@ func (s *Store) exampleFailure(g guard) string {
 	return ""
 }
 
-// testGuards re-runs every stored guard's examples.
 func (s *Store) testGuards() []map[string]any {
 	results := []map[string]any{}
 	for _, g := range s.loadGuards() {

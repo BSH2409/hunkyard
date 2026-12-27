@@ -1,7 +1,6 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
-// Minimal DOM mock
 class MockElement {
   constructor(tag) {
     this.tagName = tag;

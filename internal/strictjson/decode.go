@@ -1,4 +1,3 @@
-// Package strictjson decodes one JSON document without ambiguous or unknown record fields.
 package strictjson
 
 import (

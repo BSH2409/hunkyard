@@ -31,9 +31,8 @@ func RunReview(args []string) error {
 		return err
 	}
 	if sc == nil {
-		return nil // --version
+		return nil
 	}
-	// The sweep never touches the review this run resumes.
 	go backgroundCleanup(sc.SessionID)
 
 	cwd, _ := daemon.ResolvedCWD()
@@ -126,9 +125,6 @@ func RunReview(args []string) error {
 	return nil
 }
 
-// movedRangeHeadNote explains when a range review's head ref has moved since
-// the review pinned its commits. Reconnecting keeps the pinned range, so the
-// new commits only appear in a review started from the same --range again.
 func movedRangeHeadNote(focus *Focus, vcsOverride string) string {
 	if focus == nil || focus.Kind != FocusRange || focus.RangeSpec == "" {
 		return ""
@@ -151,10 +147,6 @@ func movedRangeHeadNote(focus *Focus, vcsOverride string) string {
 		focus.RangeSpec, focus.HeadSHA, headRef, current, focus.RangeSpec)
 }
 
-// deadSessionListener picks where a restarted daemon listens. A paused review
-// returns to its recorded host and port (pausedResumeArgs) unless the user
-// asked for a listener with a flag or environment variable; any other stopped
-// review uses the resolved CLI listener, as it always did.
 func deadSessionListener(key string, stale daemon.SessionEntry, sc *CLIReviewConfig) (daemon.SessionEntry, []string) {
 	reviewDir := stale.ReviewPath
 	if reviewDir == "" {

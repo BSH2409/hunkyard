@@ -6,7 +6,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// fakeStackVCS implements vcs.VCS just enough for ResolveFocus remote tests.
 type fakeStackVCS struct {
 	vcs.VCS
 	name     string
@@ -43,7 +42,6 @@ func TestResolveFocus_RangeRemoteSkipsLocalValidation(t *testing.T) {
 	if f == nil {
 		t.Fatal("expected focus")
 	}
-	// Remote mode keeps symbolic refs — no HasObject and no OID canonicalization.
 	if f.BaseSHA != "abc" || f.HeadSHA != "def" {
 		t.Errorf("remote range should keep symbolic refs, got BaseSHA=%q HeadSHA=%q", f.BaseSHA, f.HeadSHA)
 	}

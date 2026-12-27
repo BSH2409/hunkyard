@@ -20,7 +20,6 @@ const schemaVersion = 1
 
 var surfaces = strings.Fields("api architecture communication conduct database devops errors formatting frontend jobs naming performance rails reviews ruby security services testing wordpress")
 
-// Surfaces lists the kinds of work a rule can apply to.
 func Surfaces() []string { return slices.Clone(surfaces) }
 
 type NeighboringContext struct {
@@ -44,8 +43,8 @@ type observation struct {
 	CodeContext       *CodeContext        `json:"code_context,omitempty"`
 }
 
-// CodeContext is where a review comment was left, so maintenance can read
-// short comments such as "remove these comments" against the code.
+// Kept so maintenance can read short comments such as "remove these comments"
+// against the code.
 type CodeContext struct {
 	Path      string `json:"path"`
 	StartLine int    `json:"start_line"`
@@ -59,7 +58,6 @@ type observationSignals struct {
 	LikelyTaskLocal bool `json:"likely_task_local"`
 }
 
-// Rules remain plain schema records inside the package; only validated catalogs can publish them.
 type rule map[string]any
 
 func decodeYAML(data []byte, out any) error {

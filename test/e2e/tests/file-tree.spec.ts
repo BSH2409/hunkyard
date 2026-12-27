@@ -5,9 +5,6 @@ function treeFile(page: Page, name: string) {
   return page.locator('.tree-file', { has: page.locator('.tree-file-name', { hasText: name }) });
 }
 
-// ============================================================
-// File Tree Panel — Git Mode
-// ============================================================
 test.describe('File Tree — Git Mode', () => {
   test.beforeEach(async ({ request }) => {
     await clearAllComments(request);
@@ -17,24 +14,18 @@ test.describe('File Tree — Git Mode', () => {
     await loadPage(page);
     await expect(page.locator('#fileTreePanel')).toBeVisible();
 
-    // Git fixture has: plan.md, skill.md, server.go, handler.js, deleted.txt, routes.go, legacy.go (committed)
-    // + utils.go, login.feature (staged), config.yaml (untracked) = 10 total
     await expect(page.locator('.tree-file')).toHaveCount(10);
     const tree = page.locator('#fileTreePanel');
     for (const name of ['plan.md', 'server.go', 'handler.js', 'deleted.txt', 'utils.go', 'config.yaml']) {
       await expect(tree.locator('.tree-file-name', { hasText: name })).toBeVisible();
     }
 
-    // Header: file count, addition and deletion stats.
     await expect(page.locator('#fileTreeCount')).toHaveText('10');
     await expect(page.locator('#fileTreeStats .tree-stat-add')).toHaveText(/\+\d+/);
     await expect(page.locator('#fileTreeStats .tree-stat-del')).toHaveText(/-\d+/);
 
-    // plan.md, skill.md, handler.js, login.feature, and config.yaml (untracked) are added
     await expect(page.locator('.tree-file-status-icon.added')).toHaveCount(5);
-    // server.go, routes.go, legacy.go, and utils.go (staged modification) are modified
     await expect(page.locator('.tree-file-status-icon.modified')).toHaveCount(4);
-    // deleted.txt is deleted
     await expect(page.locator('.tree-file-status-icon.deleted')).toHaveCount(1);
   });
 
@@ -50,8 +41,6 @@ test.describe('File Tree — Git Mode', () => {
     await expect(page.locator('#fileTreeResizer')).toBeHidden();
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 
-    // Content expands into the vacated sidebar: left edge moves left (not
-    // toward center), width grows. toPass() lets the slide transition settle.
     await expect(async () => {
       const layout = await page.locator('.main-layout').boundingBox();
       const main = await page.locator('.main-content').boundingBox();
@@ -60,12 +49,10 @@ test.describe('File Tree — Git Mode', () => {
       expect(main.x).toBeLessThan(openBox.x - 10);
       const left = main.x - layout.x;
       expect(left).toBeLessThan(2);
-      // No equal gutters — spare space (if any) is on the right only.
       const right = (layout.x + layout.width) - (main.x + main.width);
       expect(right).toBeGreaterThanOrEqual(left - 1);
     }).toPass();
 
-    // The collapsed resizer is not tabbable.
     await expect(page.locator('#fileTreeResizer')).toHaveCSS('visibility', 'hidden');
     const focused = await page.evaluate(() => {
       const r = document.getElementById('fileTreeResizer');
@@ -75,7 +62,6 @@ test.describe('File Tree — Git Mode', () => {
     });
     expect(focused).toBe('skipped');
 
-    // Collapsed state survives a reload (persisted in the hunkyard-settings cookie).
     await loadPage(page);
     await expect(page.locator('#fileTreePanel')).toBeHidden();
     await page.locator('#fileTreeToggle').click();
@@ -94,8 +80,6 @@ test.describe('File Tree — Git Mode', () => {
     await page.setViewportSize({ width: 375, height: 812 });
     await expect(page.locator('#fileTreeToggle')).toBeHidden();
     await page.locator('body').press('b');
-    // Mobile already hides the tree via CSS; ensure we did not write a
-    // collapsed cookie that would stick after restoring desktop width.
     await page.setViewportSize({ width: 1280, height: 800 });
     await expect(page.locator('#fileTreePanel')).toBeVisible();
     await expect(page.locator('body')).not.toHaveClass(/file-tree-collapsed/);
@@ -115,16 +99,12 @@ test.describe('File Tree — Git Mode', () => {
     await expect(handlerFile).toHaveClass(/active/);
     await expect(serverFile).not.toHaveClass(/active/);
 
-    // From the bottom, plan.md's header lands just below the sticky header.
-    // CodeView scrolls #filesContainer, not the window.
     await reviewScroller(page).evaluate(el => { el.scrollTop = el.scrollHeight; });
     await expect(fileHeader(page, 'plan.md')).not.toBeInViewport();
     await treeFile(page, 'plan.md').click();
     await expect(async () => {
       const box = await fileHeader(page, 'plan.md').boundingBox();
       expect(box).toBeTruthy();
-      // At the top of the file list, which starts below the page header and
-      // the review toolbar: only the list's top padding sits above it.
       const listTop = await reviewScroller(page).evaluate(el => el.getBoundingClientRect().top);
       expect(box!.y).toBeGreaterThanOrEqual(listTop - 1);
       expect(box!.y - listTop).toBeLessThan(40);
@@ -132,9 +112,6 @@ test.describe('File Tree — Git Mode', () => {
   });
 });
 
-// ============================================================
-// File Tree Comment Badges — Git Mode
-// ============================================================
 test.describe('File Tree Comment Badges — Git Mode', () => {
   test.beforeEach(async ({ request }) => {
     await clearAllComments(request);

@@ -1,20 +1,3 @@
-// live-mode.comments-loader.js — fetches the canonical live-mode
-// comment list from the daemon and writes it onto state.comments.
-//
-// This module exists for one specific reason: `loadAllComments` used to
-// derive its file list from `state.session.files`, which is only set once
-// at boot. In live mode the very first `/api/session` returns
-// `files: []` (the daemon doesn't add a FileEntry until the first pin
-// POST). Subsequent reloads — `comments-changed` SSE after an agent reply,
-// or `live-round-start` after a round bump — therefore short-circuited
-// on `if (!files.length) return;` and left state.comments stale (most
-// visibly: replies posted via `hunkyard comment --reply-to` between rounds
-// stayed invisible until a full browser refresh).
-//
-// Fix: refetch /api/session before reading the file list, so we always
-// see the daemon's current truth. The session payload is small and the
-// reload is already user-triggered (SSE event or round transition), so
-// the extra roundtrip is unconditionally cheap.
 'use strict';
 (function (root, factory) {
   var api = factory();
@@ -42,22 +25,14 @@
     });
   }
 
-  // create — returns { loadAllComments }.
-  //
-  // deps:
-  //   state   — live state object (we read state.currentRound and write
-  //             state.session + state.comments)
-  //   shared  — window.hunkyard.shared (fetchJSON)
   function create(deps) {
     deps = deps || {};
     var state = deps.state;
     var shared = deps.shared;
 
     async function loadAllComments() {
-      // Refresh session so a brand-new live daemon (which boots with
-      // files: []) picks up file entries the daemon adds when pins are
-      // created. Failing to refresh meant every comments-changed reload
-      // was a no-op for live mode — the bug this module exists to fix.
+      // Refresh the session: a brand-new live daemon boots with files: [] and adds file
+      // entries when pins are created.
       try {
         var freshSession = await shared.fetchJSON('/api/session');
         if (freshSession && typeof freshSession === 'object') {

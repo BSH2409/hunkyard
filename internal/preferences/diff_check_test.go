@@ -112,7 +112,6 @@ func TestScriptCheckSeesWholeFilesAndFlagsOnlyAddedLines(t *testing.T) {
 		Match:     []string{"a.txt:fine\nbad"},
 		NotMatch:  []string{"a.txt:fine"},
 	}
-	// Reports lines 1 and 2 of a file whose content has "bad".
 	source := checkScript(t, `grep -q bad && printf 'a.txt:1: first\na.txt:2: second\nnoise\n'; exit 1`)
 	add := func() error {
 		return s.withCheckScript(&proposal, source, func() error { _, err := s.AddCheck(ruleID, proposal); return err })

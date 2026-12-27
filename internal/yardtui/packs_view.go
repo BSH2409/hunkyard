@@ -10,20 +10,16 @@ import (
 	"github.com/BSH2409/hunkyard/internal/termui"
 )
 
-// notDeliveredText says why a pack rule does not reach sessions here.
 var notDeliveredText = map[string]string{
 	"muted":                 "muted",
 	"pack_not_active_here":  "its pack does not reach this repository",
 	"displaced_by_personal": "a personal rule hides it",
 }
 
-// packTitle is a pack as the Yard names it: its emoji and title, or its
-// name.
 func packTitle(pack preferences.InventoryPack) string {
 	return cmp.Or(strings.TrimSpace(pack.Emoji+" "+pack.Title), pack.Name)
 }
 
-// packName is the pack filter's value as the Yard names it.
 func (m Model) packName(name string) string {
 	for _, pack := range m.inventory.Packs {
 		if pack.Name == name {
@@ -33,7 +29,6 @@ func (m Model) packName(name string) string {
 	return cmp.Or(name, "all")
 }
 
-// layerName is a selection layer in words, or "all".
 func layerName(layer string) string {
 	return cmp.Or(strings.ReplaceAll(layer, "_", " "), "all")
 }

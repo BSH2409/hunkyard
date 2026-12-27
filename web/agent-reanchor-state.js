@@ -14,7 +14,6 @@
     get pinId() { return this._pinId; }
     arm(pinId) { this._pinId = pinId; }
     consume() { const v = this._pinId; this._pinId = null; return v; }
-    // disarm clears any armed state. Idempotent: safe to call when not armed.
     disarm() { this._pinId = null; }
   }
   function create() { return new ReanchorState(); }

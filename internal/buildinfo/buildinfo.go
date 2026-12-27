@@ -1,5 +1,3 @@
-// Package buildinfo holds the values the build stamps into the binary and
-// how the running binary was installed.
 package buildinfo
 
 import (
@@ -18,7 +16,7 @@ var (
 	Distribution string
 )
 
-// Install sources. The values are part of the /api/config contract.
+// The values are part of the /api/config contract.
 const (
 	SourceUnknown   = "unknown"
 	SourceGoInstall = "go"
@@ -29,7 +27,6 @@ const (
 
 var executablePath = os.Executable
 
-// InstallSource reports how the running binary was installed.
 func InstallSource() string {
 	path, err := executablePath()
 	if err != nil {
@@ -42,9 +39,6 @@ func InstallSource() string {
 	return SourceForPath(path, os.Getenv("GOBIN"), os.Getenv("GOPATH"), home, Distribution)
 }
 
-// SourceForPath prefers the Nix store, then the release stamp, then a Go bin
-// directory (`go install` builds carry no stamp); any other unstamped binary
-// was built from a checkout.
 func SourceForPath(path, goBin, goPath, home, distribution string) string {
 	cleanPath := filepath.Clean(path)
 	if strings.HasPrefix(filepath.ToSlash(cleanPath), "/nix/store/") {

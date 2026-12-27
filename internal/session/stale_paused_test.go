@@ -7,8 +7,6 @@ import (
 	"time"
 )
 
-// A review paused before anyone commented holds only paused.json; once old
-// it is cleaned up like any other untouched review.
 func TestCleanupSelectsPausedReviewWithoutComments(t *testing.T) {
 	dir := t.TempDir()
 	for name, age := range map[string]time.Duration{"oldpaused": 30 * 24 * time.Hour, "newpaused": time.Hour} {

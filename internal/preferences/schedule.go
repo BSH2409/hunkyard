@@ -8,33 +8,27 @@ import (
 	"github.com/BSH2409/hunkyard/internal/config"
 )
 
-// The unattended jobs maintain --auto runs, and the lock each holds while
-// it runs so status can say it is running.
 const (
 	JobMaintenance = "maintenance"
 	JobPolish      = "polish"
 	JobIntentModel = "intent-model"
 )
 
-// The states of a jobTiming.
 const (
-	timingOff       = "off"       // no preferences_maintenance host, or auto polish off
-	timingIdle      = "idle"      // maintenance only: no observation waits
-	timingDue       = "due"       // the next session start or hourly job starts it
-	timingScheduled = "scheduled" // it waits for At
+	timingOff       = "off"
+	timingIdle      = "idle"
+	timingDue       = "due"
+	timingScheduled = "scheduled"
 	timingRunning   = "running"
 )
 
-// jobTiming is when one unattended job runs next.
 type jobTiming struct {
 	State  string `json:"state"`
-	Next   string `json:"next"`             // as people read it: "off", "idle", "due now", "in 9h", "in 3d" or "running"
-	At     string `json:"at,omitempty"`     // RFC3339, while scheduled
-	Failed string `json:"failed,omitempty"` // the error class of the last run, when it failed
+	Next   string `json:"next"`
+	At     string `json:"at,omitempty"`
+	Failed string `json:"failed,omitempty"`
 }
 
-// runSchedule is the schedule object of status --json: the observations
-// waiting for maintenance and when maintenance and auto polish run next.
 type runSchedule struct {
 	Pending     int        `json:"pending"`
 	Maintenance jobTiming  `json:"maintenance"`
@@ -53,8 +47,6 @@ func (s *Store) runSchedule(current *generation, p config.PreferencesMaintenance
 	return schedule
 }
 
-// statuslineParts are the status line's maintenance word ("ok" while
-// nothing waits) and its polish part, "" while auto polish is off.
 func (r runSchedule) statuslineParts() (maintenance, polish string) {
 	maintenance = r.Maintenance.Next
 	switch {
@@ -76,9 +68,6 @@ func (r runSchedule) statuslineParts() (maintenance, polish string) {
 	return maintenance, polish
 }
 
-// maintenanceTiming says when automatic maintenance runs next: at the
-// next session start or hourly job while observations wait and today's
-// run has not succeeded, after local midnight once it has.
 func (s *Store) maintenanceTiming(pending int, p config.PreferencesMaintenance) jobTiming {
 	now := s.config.Clock()
 	timing := jobTiming{}
@@ -102,8 +91,6 @@ func (s *Store) maintenanceTiming(pending int, p config.PreferencesMaintenance) 
 	return timing
 }
 
-// polishTiming says when auto polish runs next, as autoPolishNext does,
-// or that it is running.
 func (s *Store) polishTiming(p config.PreferencesMaintenance) jobTiming {
 	now := s.config.Clock()
 	run := s.lastAutoPolish()
@@ -124,13 +111,10 @@ func (s *Store) polishTiming(p config.PreferencesMaintenance) jobTiming {
 	return timing
 }
 
-// inHours is a wait as "in 9h", rounded up to the hour.
 func inHours(wait time.Duration) string {
 	return fmt.Sprintf("in %dh", (wait+time.Hour-1)/time.Hour)
 }
 
-// withAutoLock runs fn under the lock every unattended run takes, refused
-// while another holds it, and marks job running meanwhile.
 func (s *Store) withAutoLock(job string, fn func() error) error {
 	return withFileLock(s.dataPath(".auto-maintenance.lock"), true, func() error {
 		// Waits rather than fails: jobRunning holds this lock only for a
@@ -141,7 +125,6 @@ func (s *Store) withAutoLock(job string, fn func() error) error {
 
 func (s *Store) runningLockPath(job string) string { return s.dataPath(".running-" + job + ".lock") }
 
-// jobRunning is whether a run of job holds its running lock.
 func (s *Store) jobRunning(job string) bool {
 	name := s.runningLockPath(job)
 	if _, err := os.Lstat(name); err != nil {
@@ -150,16 +133,11 @@ func (s *Store) jobRunning(job string) bool {
 	return lockBusy(withFileLock(name, true, func() error { return nil }))
 }
 
-// MaintenanceSummary is the Yard's help line value for automatic
-// maintenance: "off", "idle", "running", or "next" and when, with the last
-// run's failure when it failed. pending is how many observations wait.
 func (s *Store) MaintenanceSummary(p config.PreferencesMaintenance, pending int) string {
 	timing := s.maintenanceTiming(pending, p)
 	return timingSummary(timing, "last run failed: "+timing.Failed)
 }
 
-// timingSummary is "next" and when, the state itself when the job does
-// not wait for a time, and failure in brackets when the last run failed.
 func timingSummary(timing jobTiming, failure string) string {
 	text := timing.Next
 	if timing.State == timingDue || timing.State == timingScheduled {
@@ -171,18 +149,12 @@ func timingSummary(timing jobTiming, failure string) string {
 	return text
 }
 
-// Run-now outcomes of StartAutoRun.
 const (
 	RunStarted        = "started"
 	RunDisabled       = "disabled"
 	RunAlreadyRunning = "already_running"
 )
 
-// StartAutoRun starts maintain --auto in the background for job and
-// returns at once: maintenance runs whatever the daily stamp, polish
-// whatever its interval (after any maintenance that is due, as the
-// automatic run does). It refuses without a preferences_maintenance host
-// and while a run is going.
 func (s *Store) StartAutoRun(p config.PreferencesMaintenance, job string) map[string]any {
 	result := map[string]any{"job": job}
 	switch {
@@ -209,8 +181,6 @@ func (s *Store) StartAutoRun(p config.PreferencesMaintenance, job string) map[st
 	return result
 }
 
-// startAutoMaintenance starts maintain --auto with extra flags as a
-// detached process logging to logs/auto-maintenance.log, which it returns.
 func (s *Store) startAutoMaintenance(extra ...string) (string, error) {
 	binary, err := os.Executable()
 	if err != nil {

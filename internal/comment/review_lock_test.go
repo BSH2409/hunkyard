@@ -1,6 +1,7 @@
 package comment
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -10,9 +11,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// writeWhileLocked holds hunkyardPath's review lock, as the daemon does
-// while it writes, and adds a marker file entry before releasing it. write
-// starts while the lock is held; it must wait and keep the marker.
 func writeWhileLocked(t *testing.T, hunkyardPath string, write func() error) {
 	t.Helper()
 	finished := make(chan error, 1)
@@ -59,6 +57,32 @@ func TestTheFirstCommentWaitsForAnotherFirstWriter(t *testing.T) {
 	}
 }
 
+func TestClearWaitsForTheReviewLock(t *testing.T) {
+	reviewPath := filepath.Join(t.TempDir(), "review-key")
+	if err := review.SaveHunkyardJSON(reviewPath, HunkyardJSON{}); err != nil {
+		t.Fatal(err)
+	}
+	finished := make(chan error, 1)
+	err := session.WithReviewLock(reviewPath, func() error {
+		go func() { finished <- runCommentClear(reviewPath) }()
+		select {
+		case <-finished:
+			t.Fatal("the clear did not wait for the review lock")
+		case <-time.After(200 * time.Millisecond):
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-finished; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(reviewPath); !os.IsNotExist(err) {
+		t.Fatalf("the review folder is still there: %v", err)
+	}
+}
+
 func TestAddPinCommentWaitsForTheReviewLock(t *testing.T) {
 	dir := t.TempDir()
 	htmlPath := writePreviewPage(t, dir)
@@ -91,7 +115,7 @@ func TestRedirectedBulkReplyWaitsForTheTargetReviewLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeWhileLocked(t, target, func() error {
-		return bulkAddCommentsToHunkyardJSONAtPath([]BulkCommentEntry{{ReplyTo: "c_target", Body: "done"}}, "bot", primary, session.InheritedScope{})
+		return bulkAddCommentsToHunkyardJSONAtPathWithRedirect([]BulkCommentEntry{{ReplyTo: "c_target", Body: "done"}}, "bot", primary, session.InheritedScope{}, true)
 	})
 	cj, err := review.LoadHunkyardJSON(target)
 	if err != nil {

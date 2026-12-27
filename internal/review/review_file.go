@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/daemon"
 	"github.com/BSH2409/hunkyard/internal/localonly"
@@ -17,24 +18,10 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// errReviewFileNotFoundForBranch is returned by findReviewFileByBranch when no
-// review file matches the given branch. Callers (e.g. redirectReviewPathForPR)
-// treat this as a silent miss — keep using the cwd-resolved path.
 var errReviewFileNotFoundForBranch = errors.New("no review file found for branch")
 
-// errReviewFileAmbiguousForBranch is returned by findReviewFileByBranch when
-// multiple review files match the given branch. Callers should surface a
-// stderr Note so the user knows why the cwd-resolved path was used.
 var errReviewFileAmbiguousForBranch = errors.New("multiple review files match branch")
 
-// ResolveReviewPath returns the review identity path for the current context.
-// In v4 the identity is a folder; review.json and snapshots.json live inside.
-// Resolution order:
-//  1. If outputDir is set, return {outputDir}/reviews/<key> (hunkyard data root)
-//  2. Check daemon registry for running sessions matching this cwd
-//  3. If one daemon matches, use its ReviewPath
-//  4. If multiple daemons match, use the one matching current branch
-//  5. If no daemon found, compute the centralized path: ~/.hunkyard/reviews/<key>
 func ResolveReviewPath(outputDir string) (string, error) {
 	return ResolveReviewPathWithArgs(outputDir, nil)
 }
@@ -60,9 +47,6 @@ func resolveCommandReviewPathWithArgs(explicitOutput, configuredOutput string, f
 	return ResolveReviewPathWithArgs("", fileArgs)
 }
 
-// ResolveCommandReviewPathWithSession prefers an explicit --session override,
-// then falls through to resolveCommandReviewPathWithArgs. --session cannot be combined
-// with --output (session selects the review identity; output selects storage).
 func ResolveCommandReviewPathWithSession(sessionID, explicitOutput, configuredOutput string) (string, error) {
 	return resolveCommandReviewPathWithSession(sessionID, explicitOutput, configuredOutput, nil)
 }
@@ -77,7 +61,6 @@ func resolveCommandReviewPathWithSession(sessionID, explicitOutput, configuredOu
 	return resolveCommandReviewPathWithArgs(explicitOutput, configuredOutput, fileArgs)
 }
 
-// ResolveSessionReviewPath resolves --session <id> to a live review path.
 func ResolveSessionReviewPath(sessionID string) (string, error) {
 	if !daemon.ValidSessionKey(sessionID) {
 		return "", daemon.InvalidSessionIDError(sessionID)
@@ -97,8 +80,6 @@ func ResolveSessionReviewPath(sessionID string) (string, error) {
 	return entry.ReviewPath, nil
 }
 
-// ResolveReviewPathWithArgs is like ResolveReviewPath but includes file args
-// in the session key, matching the key that file-mode sessions use.
 func ResolveReviewPathWithArgs(outputDir string, fileArgs []string) (string, error) {
 	if outputDir != "" {
 		return identityUnderDataRoot(outputDir, fileArgs)
@@ -121,9 +102,6 @@ func ResolveReviewPathWithArgs(outputDir string, fileArgs []string) (string, err
 	return daemon.ReviewDir(key)
 }
 
-// identityUnderDataRoot maps --output / config output (a hunkyard data root) to
-// {dataRoot}/reviews/<key>, matching default ~/.hunkyard/reviews/<key> layout.
-//
 // When a daemon is alive for this cwd, its session key wins — file/live/PR/range
 // reviews key differently from plain git mode, and re-deriving from local
 // context would fork a sibling review under the same data root.
@@ -142,9 +120,6 @@ func identityUnderDataRoot(dataRoot string, fileArgs []string) (string, error) {
 	return reviewpath.Identity(dataRoot, sessionKeyForArgs(cwd, fileArgs))
 }
 
-// sessionKeyFromDaemon returns the registry key of the best matching live
-// daemon for cwd, or "" if none. Prefer this over recomputing SessionKey when
-// placing a review under a custom data root. Errors when multiple sessions match.
 func sessionKeyFromDaemon(cwd string) (string, error) {
 	path, err := ResolveReviewPathFromDaemon(cwd)
 	if err != nil {
@@ -174,19 +149,15 @@ func sessionKeyForArgs(cwd string, fileArgs []string) string {
 	return daemon.SessionKey(cwd, branch, nil)
 }
 
-// AmbiguousSessionsError is returned when multiple live sessions match cwd+branch.
 func AmbiguousSessionsError(keys []string) error {
 	return fmt.Errorf("multiple active review sessions match this directory and branch (%s); choose one with --session <id> (run `hunkyard status` to list them)", strings.Join(keys, ", "))
 }
 
-// MatchingLiveSessions returns alive sessions for cwd (falling back to the VCS
-// repo root). A sole cwd (or repo-root) session is accepted regardless of
+// A sole cwd (or repo-root) session is accepted regardless of
 // branch — important on detached HEAD where CurrentBranch() is "HEAD" but the
-// session still records the real branch name. When multiple sessions exist,
-// they are narrowed with SessionsForBranch; if none match the current branch,
-// all unfiltered candidates are returned so the caller can surface ambiguity
-// rather than silently falling through. A RepoRoot failure is treated as
-// "no repo-root sessions" rather than a hard error, matching `hunkyard status`.
+// session still records the real branch name. When multiple sessions exist and
+// none match the current branch, all unfiltered candidates are returned so the
+// caller can surface ambiguity rather than silently falling through.
 func MatchingLiveSessions(cwd, branch string, backend vcs.VCS) ([]daemon.SessionEntry, []string, error) {
 	sessions, keys, err := daemon.ListSessionsForCWDWithKeys(cwd)
 	if err != nil {
@@ -209,10 +180,6 @@ func MatchingLiveSessions(cwd, branch string, backend vcs.VCS) ([]daemon.Session
 	return sessions, keys, nil
 }
 
-// narrowMatchingSessions applies the single-session / branch-filter rules used
-// by MatchingLiveSessions. Exactly one candidate wins without a branch check;
-// multiple candidates are filtered to branch, falling back to the full set
-// when the filter empties (so callers can error on ambiguity).
 func narrowMatchingSessions(sessions []daemon.SessionEntry, keys []string, branch string) ([]daemon.SessionEntry, []string) {
 	if len(sessions) <= 1 {
 		return sessions, keys
@@ -224,11 +191,6 @@ func narrowMatchingSessions(sessions []daemon.SessionEntry, keys []string, branc
 	return matched, matchedKeys
 }
 
-// ResolveReviewPathFromDaemon checks the daemon registry for a running session
-// and returns its review path. Tries exact CWD match first, then falls back to
-// matching by git repo root (handles subdirectory mismatch — e.g. daemon started
-// from repo/api but hunkyard comment run from repo/).
-// Returns an error when multiple same-branch sessions match.
 func ResolveReviewPathFromDaemon(cwd string) (string, error) {
 	branch := ""
 	backend := vcs.DetectVCS("")
@@ -242,8 +204,6 @@ func ResolveReviewPathFromDaemon(cwd string) (string, error) {
 	return ResolveReviewPathFromSessions(sessions, keys)
 }
 
-// ResolveReviewPathFromSessions picks the ReviewPath from matching daemon sessions.
-// Exactly one session with a ReviewPath succeeds; multiple matching sessions error.
 func ResolveReviewPathFromSessions(sessions []daemon.SessionEntry, keys []string) (string, error) {
 	if len(sessions) > 1 {
 		return "", AmbiguousSessionsError(keys)
@@ -258,9 +218,6 @@ type reviewPaths = session.ReviewPaths
 
 var ReviewPathsFor = session.ReviewPathsFor
 
-// LoadHunkyardJSON reads the review file from disk (folder layout
-// <identity>/review.json), or returns a fresh HunkyardJSON if it doesn't exist.
-// Triggers v3->v4 migration on read for any pre-existing flat-file review.
 func LoadHunkyardJSON(hunkyardPath string) (HunkyardJSON, error) {
 	var cj HunkyardJSON
 
@@ -270,7 +227,7 @@ func LoadHunkyardJSON(hunkyardPath string) (HunkyardJSON, error) {
 	}
 
 	reviewPath := ReviewPathsFor(hunkyardPath).Review
-	if data, err := session.ReadFileShared(reviewPath); err == nil {
+	if data, err := atomicfile.ReadFile(reviewPath); err == nil {
 		if err := json.Unmarshal(data, &cj); err != nil {
 			return cj, fmt.Errorf("invalid existing review file: %w", err)
 		}
@@ -302,33 +259,10 @@ func LoadHunkyardJSON(hunkyardPath string) (HunkyardJSON, error) {
 	return cj, nil
 }
 
-// SaveHunkyardJSON writes the HunkyardJSON struct to disk with pretty-printed JSON
-// and a trailing newline. Uses atomic writes to prevent corruption.
-// In v4 the review identity is treated as a folder; the review JSON is
-// written to <identity>/review.json and config.AtomicWriteFile MkdirAlls the parent.
-//
-// This delegates to session.SaveHunkyardJSON, the single review.json write path.
-// session.SaveHunkyardJSON applies the folder-normalization guard
-// (session.EnsureReviewFolder) so every writer gets the same
-// defense-in-depth, regardless of which package symbol it calls.
 func SaveHunkyardJSON(hunkyardPath string, cj HunkyardJSON) error {
 	return session.SaveHunkyardJSON(hunkyardPath, cj)
 }
 
-// clearReviewFolder removes the entire review folder (review.json,
-// snapshots.json, attachments). Idempotent: a missing folder is fine.
-func clearReviewFolder(identity string) error {
-	if err := os.RemoveAll(identity); err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	return nil
-}
-
-// walkReviewIdentities iterates over every review identity in
-// ~/.hunkyard/reviews/ — folder-form (v4) and MIGRATION-REMOVAL flat-file (v3) —
-// and invokes visit with the identity path and the bytes of its review.json.
-// Stopping the walk: visit returns a sentinel via the bool/error pair; a
-// non-nil error from visit aborts the walk and is returned.
 func walkReviewIdentities(visit func(identity string, data []byte) error) error {
 	dir, err := daemon.ReviewsDir()
 	if err != nil {
@@ -345,7 +279,7 @@ func walkReviewIdentities(visit func(identity string, data []byte) error) error 
 		name := de.Name()
 		if de.IsDir() {
 			folder := filepath.Join(dir, name)
-			data, readErr := session.ReadFileShared(filepath.Join(folder, "review.json"))
+			data, readErr := atomicfile.ReadFile(filepath.Join(folder, "review.json"))
 			if readErr != nil {
 				if !os.IsNotExist(readErr) {
 					fmt.Fprintf(os.Stderr, "hunkyard: warning: could not read %s/review.json: %v\n", folder, readErr)
@@ -362,7 +296,7 @@ func walkReviewIdentities(visit func(identity string, data []byte) error) error 
 			continue
 		}
 		path := filepath.Join(dir, name)
-		data, readErr := session.ReadFileShared(path)
+		data, readErr := atomicfile.ReadFile(path)
 		if readErr != nil {
 			continue
 		}
@@ -373,17 +307,12 @@ func walkReviewIdentities(visit func(identity string, data []byte) error) error 
 	return nil
 }
 
-// findReviewFileByCommentID scans all review identities in ~/.hunkyard/reviews/
-// for the given comment ID, skipping excludePath. Returns the identity path
-// (folder for v4, flat .json for unmigrated v3) if found in exactly one
-// place, or an error if missing or ambiguous.
 func findReviewFileByCommentID(commentID string, excludePath string) (string, error) {
 	var matchPath string
 	walkErr := walkReviewIdentities(func(identity string, data []byte) error {
 		if identity == excludePath {
 			return nil
 		}
-		// Fast path: skip files that don't contain the ID at all.
 		if !bytes.Contains(data, []byte(commentID)) {
 			return nil
 		}
@@ -412,20 +341,11 @@ func findReviewFileByCommentID(commentID string, excludePath string) (string, er
 	return matchPath, nil
 }
 
-// findReviewFileByBranch scans all review files in ~/.hunkyard/reviews/ for one
-// whose top-level "branch" field equals branch, skipping excludePath. Returns
-// the path if exactly one match is found. Used by `hunkyard pull`/`hunkyard push` to
-// route explicit-PR operations to the review file that owns the PR's branch
-// when the cwd-resolved review file is for a different branch — same class
-// of cwd-vs-intent mismatch that `hunkyard comment` guards against.
-//
-// Cross-repo safety: matching is purely on the "branch" field, so two repos
+// Matching is purely on the "branch" field, so two repos
 // with reviews on the same branch name could theoretically collide. In
 // practice the caller has already constrained the PR number to cwd's repo
 // via `gh pr view` (which uses the cwd's git remote), so a single-match
-// across all reviews is the right one. If multiple repos do share both the
-// branch name and an active review file, the ambiguous error fires and the
-// caller falls back to the cwd-resolved path.
+// across all reviews is the right one.
 func findReviewFileByBranch(branch, excludePath string) (string, error) {
 	if branch == "" {
 		return "", fmt.Errorf("branch is required")
@@ -437,8 +357,6 @@ func findReviewFileByBranch(branch, excludePath string) (string, error) {
 		}
 		var cj HunkyardJSON
 		if err := json.Unmarshal(data, &cj); err != nil {
-			// Malformed review file; skip rather than aborting. Warn once
-			// per malformed file so corruption isn't silently invisible.
 			fmt.Fprintf(os.Stderr, "hunkyard: warning: malformed review JSON at %s: %v\n", identity, err)
 			return nil //nolint:nilerr // intentional skip on parse failure
 		}
@@ -452,9 +370,6 @@ func findReviewFileByBranch(branch, excludePath string) (string, error) {
 		return nil
 	})
 	if walkErr != nil {
-		// walkErr already wraps errReviewFileAmbiguousForBranch when the
-		// scan stopped because two reviews matched the same branch; for any
-		// other error (e.g. unreadable reviewsDir) we surface it verbatim.
 		return "", walkErr
 	}
 	if matchPath == "" {
@@ -463,8 +378,6 @@ func findReviewFileByBranch(branch, excludePath string) (string, error) {
 	return matchPath, nil
 }
 
-// cjContainsCommentID reports whether the given comment ID exists in the
-// in-memory HunkyardJSON, across review-level and per-file comments.
 func cjContainsCommentID(cj *HunkyardJSON, id string) bool {
 	for _, c := range cj.ReviewComments {
 		if c.ID == id {

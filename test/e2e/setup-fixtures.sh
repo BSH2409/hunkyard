@@ -6,12 +6,6 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 HUNKYARD_SRC="$(cd "$SCRIPT_DIR/../.." && pwd)"
 # shellcheck source=lib.sh
 source "$SCRIPT_DIR/lib.sh"
-# Resolve to a native (drive-letter-prefixed) path on Git Bash. realpath
-# returns POSIX form (/tmp/...) that Go's filepath.Join silently builds
-# into a drive-less `\tmp\...` (resolved against the calling process's
-# current drive — daemon and Node test then disagree), and Node's spawn
-# cwd rejects POSIX paths with ENOENT. e2e_native_tempdir uses cygpath -m
-# so both runtimes interpret the path consistently.
 DIR=$(e2e_native_tempdir)
 BIN_DIR=$(e2e_native_tempdir)
 e2e_cleanup_install
@@ -25,8 +19,6 @@ git config user.name "Test"
 # and leaves a dirty working tree (virtual "Working changes" row in every test).
 git config core.autocrlf false
 git config core.eol lf
-
-# === Initial commit: files that will be "modified" or "deleted" ===
 
 cat > server.go << 'GOFILE'
 package main
@@ -190,11 +182,8 @@ GOFILE
 git add -A
 git commit -q -m "initial commit"
 
-# === Feature branch: modifications ===
-
 git checkout -q -b feat/add-auth
 
-# First commit: add notification handler (gives us 2 commits on branch)
 cat > handler.js << 'JSFILE'
 // Request handler for the notification service
 export function handleNotification(req, res) {
@@ -219,10 +208,6 @@ JSFILE
 git add handler.js
 git commit -q -m "feat: add notification handler"
 
-# Second commit: auth middleware and plan
-# Modify server.go significantly to produce multi-hunk diff
-# Hunk 1: change imports. Hunk 2: add authMiddleware. Hunk 3: modify main (wraps handler, changes startup).
-# The unchanged helper functions and /version, /ready handlers create gaps between hunks.
 cat > server.go << 'GOFILE'
 package main
 
@@ -297,7 +282,6 @@ func main() {
 }
 GOFILE
 
-# Delete deleted.txt
 rm deleted.txt
 
 # Replace legacy.go's Old1..Old12 block with a small New1..New4 block.
@@ -324,11 +308,6 @@ func Keep3() {}
 func Keep4() {}
 GOFILE
 
-# Modify routes.go to produce a multi-hunk diff with a large gap (>20 unchanged lines)
-# between hunks. This ensures spacers remain visible for testing after auto-expansion
-# and incremental diff expansion can be tested.
-# Hunk 1: change imports (top). Hunk 2: add new route + function (bottom).
-# The 10+ unchanged handler functions in between create a gap >20 lines.
 cat > routes.go << 'GOFILE'
 package main
 
@@ -393,7 +372,6 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 }
 GOFILE
 
-# Add plan.md with comprehensive markdown
 cat > plan.md << 'MDFILE'
 # Authentication Plan
 
@@ -462,7 +440,6 @@ func authMiddleware(next http.HandlerFunc) http.HandlerFunc {
 - Top gamma
 MDFILE
 
-# Markdown file with YAML frontmatter (document-view coverage).
 # Committed with the branch so staged-scope counts stay stable.
 cat > skill.md << 'MDFILE'
 ---
@@ -479,7 +456,6 @@ paths:
 Body paragraph for commenting.
 MDFILE
 
-# Modify routes.go: change beginning and end, leave large middle gap (>20 unchanged lines)
 cat > routes.go << 'GOFILE'
 package main
 
@@ -547,8 +523,6 @@ GOFILE
 git add -A
 git commit -q -m "feat: add auth middleware and plan for API key validation"
 
-# === Staged changes (not committed) ===
-# Stage a modification to utils.go (adds a Reverse function)
 cat > utils.go << 'GOFILE'
 package main
 
@@ -572,7 +546,6 @@ func Reverse(s string) string {
 GOFILE
 git add utils.go
 
-# Stage a new Gherkin feature file (exercises the Gherkin grammar for .feature)
 cat > login.feature << 'GHERKIN'
 Feature: User login
   As a registered user
@@ -593,8 +566,6 @@ Feature: User login
 GHERKIN
 git add login.feature
 
-# === Unstaged changes (working tree only) ===
-# Create an untracked file
 cat > config.yaml << 'EOF'
 server:
   port: 8080
@@ -603,20 +574,18 @@ auth:
   enabled: true
 EOF
 
-# Build hunkyard binary outside the repo (skip if HUNKYARD_BIN is set)
 if [ -z "${HUNKYARD_BIN:-}" ]; then
   HUNKYARD_BIN="$BIN_DIR/$(e2e_bin_name)"
   (cd "$HUNKYARD_SRC" && go build -o "$HUNKYARD_BIN" ./cmd/hunkyard)
 fi
 
-# Isolate from user's ~/.hunkyard.config.json — use a separate HOME so config
-# files don't appear as untracked in the git fixture. On Windows this also
-# overrides USERPROFILE (Go's os.UserHomeDir source on Windows).
+# Use a separate HOME so config files don't appear as untracked in the git
+# fixture. On Windows this also overrides USERPROFILE (Go's os.UserHomeDir
+# source on Windows).
 FAKE_HOME=$(e2e_native_tempdir)
 e2e_cleanup_add "$FAKE_HOME"
 e2e_export_fake_home "$FAKE_HOME"
 
-# Write fixture state for E2E tests that need to run CLI commands.
 STATE_FILE="$(e2e_state_file "$PORT")"
 {
   echo "HUNKYARD_BIN=$HUNKYARD_BIN"
@@ -624,8 +593,6 @@ STATE_FILE="$(e2e_state_file "$PORT")"
   echo "FAKE_HOME=$FAKE_HOME"
 } > "$STATE_FILE"
 
-# Configure agent_cmd for E2E testing (echo just prints stdin and exits)
 echo '{"agent_cmd": "echo"}' > "$FAKE_HOME/.hunkyard.config.json"
 
-# Run hunkyard in the fixture repo
 e2e_serve "$HUNKYARD_BIN" _serve --no-open --port "$PORT"

@@ -8,19 +8,12 @@ import (
 	"strings"
 )
 
-// ChangeID identifies a pull request. Number is the repository-local PR
-// number. Project and Host are populated when a URL points at a repository
-// other than the current checkout.
 type ChangeID struct {
 	Number  int
 	Project string
 	Host    string
 }
 
-// ParsePRSpec accepts a PR number or a canonical GitHub pull-request URL.
-// Bare numbers leave Project/Host empty (resolved against the current
-// checkout). Full URLs populate Project as "owner/repo" and Host from the URL
-// so cross-repo reviews do not collapse onto the cwd remote.
 func ParsePRSpec(spec string) (ChangeID, error) {
 	if n, err := strconv.Atoi(spec); err == nil && n > 0 {
 		return ChangeID{Number: n}, nil
@@ -49,8 +42,6 @@ func invalidPRSpec(spec string) error {
 	return fmt.Errorf("invalid --pr value %q (expected number or https://host/owner/repo/pull/N URL)", spec)
 }
 
-// normalizeGitHubHost collapses github.com aliases so cache/session keys and
-// -R flags stay consistent (www., ports, case).
 func normalizeGitHubHost(host string) string {
 	host = strings.TrimSpace(host)
 	if h, _, err := net.SplitHostPort(host); err == nil {
@@ -62,7 +53,6 @@ func normalizeGitHubHost(host string) string {
 	return strings.ToLower(host)
 }
 
-// prRepoRef is the -R / cache-key repository identity for id.
 func prRepoRef(id ChangeID) string {
 	if id.Project == "" {
 		return ""
@@ -73,10 +63,8 @@ func prRepoRef(id ChangeID) string {
 	return id.Project
 }
 
-// prViewArgs builds the `gh pr view` argument list for id. When Project is
-// set (from a full PR URL), pin the lookup with -R so the current checkout's
-// remote cannot shadow a different owner/repo. Non-github.com hosts
-// are included as HOST/OWNER/REPO so GitHub Enterprise URLs resolve correctly.
+// When Project is set (from a full PR URL), pin the lookup with -R so the
+// current checkout's remote cannot shadow a different owner/repo.
 func prViewArgs(id ChangeID) []string {
 	args := []string{"pr", "view", strconv.Itoa(id.Number)}
 	if repo := prRepoRef(id); repo != "" {
@@ -85,8 +73,6 @@ func prViewArgs(id ChangeID) []string {
 	return append(args, "--json", prJSONFields)
 }
 
-// prCacheKey namespaces PR metadata by host/owner/repo when known so same-number
-// PRs in different repos (or hosts) do not collide in the daemon cache.
 func prCacheKey(id ChangeID) string {
 	if repo := prRepoRef(id); repo != "" {
 		return repo + "#" + strconv.Itoa(id.Number)
@@ -94,9 +80,6 @@ func prCacheKey(id ChangeID) string {
 	return strconv.Itoa(id.Number)
 }
 
-// ghAPIArgs builds a `gh api` argument list. When id.Project is set, pins with
-// -R so {owner}/{repo} placeholders (and GraphQL via explicit owner/name) resolve
-// against the URL-qualified repo rather than the current checkout (#870 class).
 func ghAPIArgs(id ChangeID, endpointAndFlags ...string) []string {
 	args := []string{"api"}
 	if repo := prRepoRef(id); repo != "" {
@@ -105,8 +88,6 @@ func ghAPIArgs(id ChangeID, endpointAndFlags ...string) []string {
 	return append(args, endpointAndFlags...)
 }
 
-// resolveRepoOwnerName returns owner/name for GraphQL. URL-qualified ChangeIDs
-// use id.Project; bare numbers fall back to the current checkout.
 func resolveRepoOwnerName(id ChangeID) (string, string, error) {
 	if id.Project != "" {
 		parts := strings.SplitN(id.Project, "/", 2)
@@ -118,7 +99,6 @@ func resolveRepoOwnerName(id ChangeID) (string, string, error) {
 	return fetchCurrentRepoOwnerName()
 }
 
-// ProjectFromRemoteURL extracts "owner/repo" from a GitHub remote or PR URL.
 func ProjectFromRemoteURL(raw string) string {
 	if raw == "" {
 		return ""

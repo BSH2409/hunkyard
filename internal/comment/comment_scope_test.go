@@ -22,8 +22,6 @@ func withDaemonFocus(t *testing.T, f *session.Focus) {
 
 func writeReviewFileWithScope(t *testing.T, dir, scope string) {
 	t.Helper()
-	// Use ResolveReviewPath so the fixture key matches production path
-	// resolution (including a live daemon session key for this cwd).
 	hunkyardPath, err := review.ResolveReviewPath(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -179,7 +177,7 @@ func TestRunComment_StampsScopeFromDaemon_LineLevel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := addCommentToHunkyardJSONScoped("foo.go", 42, 42, "needs review", "tester", dir, scope); err != nil {
+	if err := addCommentToHunkyardJSONAtPath("foo.go", 42, 42, "needs review", "tester", reviewFolder(t, dir), scope); err != nil {
 		t.Fatal(err)
 	}
 
@@ -209,7 +207,7 @@ func TestRunComment_NoStampWithoutDaemonAndDisk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := addCommentToHunkyardJSONScoped("foo.go", 1, 1, "x", "tester", dir, scope); err != nil {
+	if err := addCommentToHunkyardJSONAtPath("foo.go", 1, 1, "x", "tester", reviewFolder(t, dir), scope); err != nil {
 		t.Fatal(err)
 	}
 

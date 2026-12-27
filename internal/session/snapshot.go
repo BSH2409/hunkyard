@@ -40,7 +40,6 @@ func (s *Session) viewIDLocked() string {
 	return (ReviewSnapshot{Focus: s.Focus, Round: s.ReviewRound, BaseRef: s.BaseRef}).ViewID()
 }
 
-// ViewID binds a browser's displayed files to the snapshot's comparison and round.
 func (snapshot ReviewSnapshot) ViewID() string {
 	encoded, _ := json.Marshal(struct {
 		Focus   Focus
@@ -82,8 +81,6 @@ func (s *Session) snapshotViewLocked() ReviewSnapshot {
 	return ReviewSnapshot{Round: s.ReviewRound, Focus: s.Focus, BaseRef: s.BaseRef, Files: files}
 }
 
-// CaptureReviewSnapshot freezes the displayed bytes and base content without writing Git objects.
-//
 //nolint:gocyclo // Snapshot validation binds the complete displayed bytes and Git identities.
 func (s *Session) CaptureReviewSnapshot() (ReviewSnapshot, error) {
 	var changed []string
@@ -138,11 +135,8 @@ func (s *Session) CaptureReviewSnapshot() (ReviewSnapshot, error) {
 	return ReviewSnapshot{}, fmt.Errorf("review changed during three snapshot attempts; reload before publishing (%s)", strings.Join(changed, ", "))
 }
 
-// basePath is where the file was before the change.
 func (file ReviewSnapshotFile) basePath() string { return cmp.Or(file.OldPath, file.Path) }
 
-// readBaseContents fills in what each repository file held at the base, empty
-// for a file the base lacks. The files are read together when vc can.
 func (snapshot *ReviewSnapshot) readBaseContents(vc vcs.VCS, root string) error {
 	if vc == nil {
 		return nil
@@ -187,8 +181,7 @@ func (snapshot *ReviewSnapshot) readBaseContents(vc vcs.VCS, root string) error 
 	return nil
 }
 
-// isRepositoryPath reports whether a file's review path is inside the
-// repository: sessions keep the absolute path of a file outside it, and Git
+// Sessions keep the absolute path of a file outside the repository, and Git
 // fails on such a path.
 func isRepositoryPath(path string) bool { return !filepath.IsAbs(path) }
 
@@ -287,7 +280,6 @@ func SaveReviewSnapshot(reviewDir string, snapshot ReviewSnapshot) error {
 	return AtomicWriteFile(target, encoded, 0600)
 }
 
-// LoadReviewSnapshot reads a published snapshot saved by SaveReviewSnapshot.
 func LoadReviewSnapshot(reviewDir, id string) (ReviewSnapshot, error) {
 	var snapshot ReviewSnapshot
 	if !reviewSnapshotIDPattern.MatchString(id) {

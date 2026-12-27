@@ -3,13 +3,13 @@ package preferences
 import (
 	"fmt"
 	"slices"
+	"strings"
 )
 
-// ObservationRule makes a rule from a pending observation.
 type ObservationRule struct {
 	ObservationID, Directive, ScopeKind, RepoKey string
 	Surfaces                                     []string
-	Example                                      *RuleExample // nil or empty: none
+	Example                                      *RuleExample
 }
 
 func (s *Store) IgnoreObservation(id string) (CurationResult, error) {
@@ -62,8 +62,18 @@ func (s *Store) CreateRuleFromObservation(input ObservationRule) (CurationResult
 	})
 }
 
-// unprocessedObservation returns the fields of the pending observation id,
-// refusing one that is not pending or already processed.
+// The engine needs the words the rule came from, and they are the directive.
+func (s *Store) CreateRuleByHand(directive, scopeKind, repoKey string, surfaces []string) (CurationResult, error) {
+	captured, err := s.Capture(CaptureInput{Feedback: directive, Directive: directive, Scope: scopeKind, RepoKey: repoKey, Surfaces: surfaces, Explicit: true, Source: "cli", SessionID: "yard", TurnID: randomID()})
+	switch {
+	case err != nil:
+		return CurationResult{}, err
+	case captured.Action == "ignored":
+		return CurationResult{}, &CurationError{Code: captured.Reason, Message: "The rule was not created: " + strings.ReplaceAll(captured.Reason, "_", " ") + "."}
+	}
+	return CurationResult{Status: "success", Action: "created", RuleID: captured.RuleID}, nil
+}
+
 func (s *Store) unprocessedObservation(id string, current *generation) (map[string]any, error) {
 	var fields map[string]any
 	err := withFileLock(s.dataPath("observations", ".pending.lock"), false, func() error {

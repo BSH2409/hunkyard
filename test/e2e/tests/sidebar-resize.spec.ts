@@ -1,17 +1,11 @@
 import { test, expect, Page, Locator } from '@playwright/test';
 import { addComment, clearAllComments, getMdPath, loadPage } from './helpers';
 
-// ============================================================
-// Sidebar Resize — drag handles + persistence (git mode)
-// ============================================================
-// Widths persist in the hunkyard-settings cookie; every test starts from a fresh
-// browser context, so no width is saved yet.
 test.describe('Sidebar resize', () => {
   test.beforeEach(async ({ request }) => {
     await clearAllComments(request);
   });
 
-  // Drag a handle horizontally by `dx` pixels using its current center.
   async function dragHandle(page: Page, handle: Locator, dx: number) {
     await handle.scrollIntoViewIfNeeded();
     const box = (await handle.boundingBox())!;
@@ -27,8 +21,7 @@ test.describe('Sidebar resize', () => {
     return (await panel.boundingBox())!.width;
   }
 
-  // Make the comments panel visible without going through the UI — sidebar
-  // tests shouldn't depend on the comment-icon click path.
+  // Sidebar tests shouldn't depend on the comment-icon click path.
   async function showCommentsPanel(page: Page) {
     await page.evaluate(() => {
       document.getElementById('commentsPanel')?.classList.remove('comments-panel-hidden');
@@ -43,15 +36,12 @@ test.describe('Sidebar resize', () => {
     const handle = page.locator('#fileTreeResizer');
     await expect.poll(() => widthOf(panel)).toBe(280);
 
-    // Drag far left past viewport edge -> clamp at 180.
     await dragHandle(page, handle, -5000);
     await expect.poll(() => widthOf(panel)).toBe(180);
 
-    // From 180, drag right by 30 — verify the clamp didn't "stick" the handle.
     await dragHandle(page, handle, 30);
     await expect.poll(() => widthOf(panel)).toBe(210);
 
-    // A large screen still allows a very wide tree.
     await dragHandle(page, handle, 600);
     await expect.poll(() => widthOf(panel)).toBe(810);
   });
@@ -72,7 +62,6 @@ test.describe('Sidebar resize', () => {
     await handle.press('ArrowRight');
     await expect.poll(() => widthOf(panel)).toBe(widest);
 
-    // A smaller window shows less of the saved width; a larger one gets it back.
     await page.setViewportSize({ width: 1300, height: 800 });
     await expect.poll(() => widthOf(panel)).toBeLessThan(widest);
     await page.reload();
@@ -134,7 +123,6 @@ test.describe('Sidebar resize', () => {
 
     await dragHandle(page, page.locator('#fileTreeResizer'), 40);
     await expect.poll(() => widthOf(fileTree)).toBe(ftBefore + 40);
-    // Dragging the comments panel's LEFT-edge handle leftward grows it.
     await dragHandle(page, page.locator('#commentsPanelResizer'), -50);
     await expect.poll(() => widthOf(comments)).toBe(cBefore + 50);
 
@@ -144,8 +132,6 @@ test.describe('Sidebar resize', () => {
     await expect.poll(() => widthOf(comments)).toBe(cBefore + 50);
   });
 
-  // Sanity: the user-facing path (open panel by clicking comment icon) still
-  // shows the resizer. Kept minimal — sidebar mechanics live in the tests above.
   test('clicking comment icon opens panel and reveals its resizer', async ({ page, request }) => {
     const path = await getMdPath(request);
     await addComment(request, path, 1, 'hello');

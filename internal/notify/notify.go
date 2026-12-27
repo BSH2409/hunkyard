@@ -1,4 +1,3 @@
-// Package notify sends desktop notifications when a review round is ready.
 package notify
 
 import (
@@ -15,13 +14,10 @@ type commandSpec struct {
 	args []string
 }
 
-// RoundReady sends a desktop notification that review round n is ready.
-// reviewURL may be empty. Failures are silent — notification is best-effort.
 func RoundReady(round int, reviewURL string) {
 	Desktop(defaultTitle, roundReadyBody(round, reviewURL), reviewURL)
 }
 
-// Desktop attempts a platform desktop notification. Best-effort; never panics.
 func Desktop(title, body, openURL string) {
 	if title == "" {
 		title = defaultTitle

@@ -5,8 +5,6 @@ import (
 	"strings"
 )
 
-// ForPaths returns a Git backend restricted to literal repo-relative paths.
-// All dirty discovery and filter validation use the same selection.
 func (g *GitVCS) ForPaths(paths []string) *GitVCS {
 	selected := *g
 	selected.paths = append([]string(nil), paths...)
@@ -68,7 +66,6 @@ func (g *GitVCS) selectedChanges(dir, baseRef, scope string) ([]FileChange, erro
 				return nil, err
 			}
 		}
-		// One listing both checks filters and supplies the untracked files.
 		var err error
 		if untrackedFiles, err = workingTreeListing(dir, g.paths); err != nil {
 			return nil, err
@@ -92,7 +89,6 @@ func parseNameStatusZ(out []byte) []FileChange {
 		}
 		i += 2
 		oldPath := ""
-		// Renames and copies carry two paths; a copy is a new file.
 		if (status[0] == 'R' || status[0] == 'C') && i < len(fields) {
 			oldPath, path = path, fields[i]
 			i++

@@ -24,7 +24,6 @@ test('full-stack option disabled when default_sha is missing', async ({ page, re
 
   await loadPage(page);
   await page.locator('#stackChipBtn').click();
-  // Layer is always available; full-stack requires default_sha.
   await expect(page.locator('#stackPopover [data-action="scope"][data-diff-scope="layer"]')).toBeVisible();
   await expect(page.locator('#stackPopover [data-action="scope"][data-diff-scope="full_stack"]')).toBeDisabled();
 });

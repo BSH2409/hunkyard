@@ -57,8 +57,7 @@ func newTestServer(t *testing.T) (*Server, *Session) {
 	session.InitTestChannels()
 	// AddComment/AddReply arm a 200ms debounced disk write to RepoRoot/.hunkyard.
 	// Quiesce before t.TempDir's cleanup so a delayed WriteFiles doesn't race
-	// with RemoveAll — on Windows that manifests as "directory is not empty"
-	// (seen on TestRunAgentCmd_IDCollisionPrefersFileComment in unit-windows).
+	// with RemoveAll — on Windows that manifests as "directory is not empty".
 	t.Cleanup(session.QuiesceForTest)
 
 	s, err := NewServer(session, frontendFS, "", "test", 0, "")
@@ -153,11 +152,9 @@ func TestHostCheck(t *testing.T) {
 		reqHost    string
 		wantCode   int
 	}{
-		// No listenHost set (test/default): all requests pass through.
 		{"no listen host, no req host", "", "", 200},
 		{"no listen host, evil.com", "", "evil.com", 200},
 
-		// listenHost is loopback: only loopback Host headers allowed.
 		{"loopback listen, localhost", "127.0.0.1", "localhost:3000", 200},
 		{"loopback listen, 127.0.0.1", "127.0.0.1", "127.0.0.1:3000", 200},
 		{"loopback listen, ::1 with port", "127.0.0.1", "[::1]:3000", 200},
@@ -167,8 +164,6 @@ func TestHostCheck(t *testing.T) {
 		{"loopback listen, tailscale host allowed with public URL", "127.0.0.1", "mymac.ts.net", 200},
 		{"loopback listen, tailscale host with port", "127.0.0.1", "mymac.ts.net:443", 200},
 
-		// listenHost is a wildcard or LAN address: loopback names, IP literals
-		// and the listen host pass; other DNS names are DNS rebinding.
 		{"lan listen, evil.com", "0.0.0.0", "evil.com", 403},
 		{"lan listen, evil.com with port", "0.0.0.0", "evil.example:5000", 403},
 		{"lan listen, localhost", "0.0.0.0", "localhost:3000", 200},
@@ -197,9 +192,6 @@ func TestHostCheck(t *testing.T) {
 	}
 }
 
-// TestHostCheckForbiddenMessage pins that a Host-header mismatch must name
-// the offending Host and point at --public-url (or say it isn't set), so a
-// reverse-proxy misconfig doesn't look like a silent networking failure.
 func TestHostCheckForbiddenMessage(t *testing.T) {
 	t.Run("no public-url configured", func(t *testing.T) {
 		s, _ := newTestServer(t)
@@ -243,8 +235,6 @@ func TestHostCheckForbiddenMessage(t *testing.T) {
 	})
 }
 
-// TestSecFetchSiteForbiddenMessage pins #788 for the CSRF gate: rejected
-// cross-site POSTs must name Sec-Fetch-Site rather than a bare "Forbidden".
 func TestSecFetchSiteForbiddenMessage(t *testing.T) {
 	s, _ := newTestServer(t)
 	s.SetListenHost("127.0.0.1")
@@ -289,7 +279,6 @@ func TestIsLoopbackHost(t *testing.T) {
 	}
 }
 
-// TestHostCheckLoopbackWiring verifies that a loopback override arms the DNS-rebinding guard.
 func TestHostCheckLoopbackWiring(t *testing.T) {
 	effectiveHost := resolveHost("", "127.0.0.1")
 	if !config.IsLoopbackHost(effectiveHost) {
@@ -316,10 +305,6 @@ func TestHostCheckLoopbackWiring(t *testing.T) {
 	}
 }
 
-// TestSecFetchSiteCSRF_RejectsCrossSiteCommentPOST pins Vector A: a browser on
-// evil.com POSTing to 127.0.0.1 with Host: loopback (so hostAllowed passes) must
-// still be rejected when Sec-Fetch-Site is cross-site. The comment must not
-// be written.
 func TestSecFetchSiteCSRF_RejectsCrossSiteCommentPOST(t *testing.T) {
 	s, session := newTestServer(t)
 	s.SetListenHost("127.0.0.1")
@@ -328,7 +313,7 @@ func TestSecFetchSiteCSRF_RejectsCrossSiteCommentPOST(t *testing.T) {
 	body := `{"start_line":1,"end_line":1,"body":"run attacker command","author":"evil"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/file/comments?path=test.md", strings.NewReader(body))
 	req.Host = "127.0.0.1:9"
-	req.Header.Set("Content-Type", "text/plain") // simple-request CSRF shape
+	req.Header.Set("Content-Type", "text/plain")
 	req.Header.Set("Sec-Fetch-Site", "cross-site")
 	w := httptest.NewRecorder()
 	s.ServeHTTP(w, req)
@@ -361,8 +346,8 @@ func TestSecFetchSiteCSRF_AllowsSameOriginAndCLI(t *testing.T) {
 	}
 
 	before := len(session.GetComments("test.md"))
-	post(t, "")            // CLI / curl
-	post(t, "same-origin") // Hunkyard UI
+	post(t, "")
+	post(t, "same-origin")
 	if got := len(session.GetComments("test.md")); got != before+2 {
 		t.Fatalf("comment count = %d, want %d", got, before+2)
 	}
@@ -468,14 +453,6 @@ func TestPostFileComment(t *testing.T) {
 	}
 }
 
-// TestPostFileComment_NormalizesSide verifies that GitHub-style "RIGHT"/"LEFT"
-// side values on the wire are normalized to hunkyard's internal representation
-// ("" for new, "old" for deletion). Without this normalization the frontend's
-// diff renderer keys comments by "lineNumber:side" and would falsely flag
-// fresh range-mode comments (seeded with side="RIGHT") as "outdated" because
-// the diff hunk lines key with side="" instead of "RIGHT". Regression for
-// the issue where Instance 5 (range mode) seeded comments rendered with the
-// "outdated" badge on first page load.
 func TestPostFileComment_NormalizesSide(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -824,7 +801,6 @@ func TestFinish_PromptBareGitMode(t *testing.T) {
 	s, session := newTestServer(t)
 	session.Mode = "git"
 	session.SessionKey = ""
-	// CLIArgs stays nil — git mode
 	session.AddComment("test.md", 1, 1, "", "fix this", "", "")
 
 	req := httptest.NewRequest("POST", "/api/finish", nil)
@@ -865,7 +841,6 @@ func TestReviewCycle_ApproveReturnsEmptyPrompt(t *testing.T) {
 	s, session := newTestServer(t)
 	session.SetAwaitingFirstReview(true)
 
-	// Start review-cycle in background (it blocks until finish event)
 	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() {
 		req := httptest.NewRequest("POST", "/api/review-cycle", nil)
@@ -876,7 +851,6 @@ func TestReviewCycle_ApproveReturnsEmptyPrompt(t *testing.T) {
 
 	waitForSubscriberCount(t, session, 1)
 
-	// Trigger finish with no comments (approve)
 	finishReq := httptest.NewRequest("POST", "/api/finish", nil)
 	s.ServeHTTP(httptest.NewRecorder(), finishReq)
 
@@ -980,8 +954,6 @@ func TestReviewCycle_NextCommand(t *testing.T) {
 	}
 }
 
-// ===== Path Traversal Tests =====
-
 func TestHandleFiles_PathTraversal(t *testing.T) {
 	s, sess := newTestServer(t)
 	secret := filepath.Join(filepath.Dir(sess.RepoRoot), "secret.txt")
@@ -1023,14 +995,12 @@ func TestHandleFiles_PathTraversal(t *testing.T) {
 func TestHandleFiles_SymlinkTraversal(t *testing.T) {
 	s, session := newTestServer(t)
 
-	// Create a file outside the repo root
 	outsideDir := t.TempDir()
 	secretPath := filepath.Join(outsideDir, "secret.txt")
 	if err := os.WriteFile(secretPath, []byte("secret data"), 0644); err != nil {
 		t.Fatal(err)
 	}
 
-	// Create a symlink inside repo root pointing outside
 	linkPath := filepath.Join(session.RepoRoot, "escape")
 	if err := os.Symlink(outsideDir, linkPath); err != nil {
 		t.Skipf("symlinks not supported: %v", err)
@@ -1120,7 +1090,6 @@ func TestApiConfig_DefaultMarkdownView(t *testing.T) {
 func TestAPICodeFonts_CachesCodeFontDiscovery(t *testing.T) {
 	s, _ := newTestServer(t)
 	calls := 0
-	// The injected discovery function keeps this independent of local fonts.
 	s.codeFontDiscovery = func() ([]string, error) {
 		calls++
 		return []string{"Example Mono", "Sample Code Mono"}, nil
@@ -1307,7 +1276,6 @@ func TestRoundComplete_MethodNotAllowed(t *testing.T) {
 
 func TestGetFileDiff_CodeFile(t *testing.T) {
 	s, session := newTestServer(t)
-	// Add a code file with diff hunks
 	session.Lock()
 	session.Files = append(session.Files, &FileEntry{
 		Path:     "main.go",
@@ -1342,7 +1310,6 @@ func TestGetFileDiff_CodeFile(t *testing.T) {
 
 func TestGetFileDiff_MarkdownFilesMode(t *testing.T) {
 	s, session := newTestServer(t)
-	// Set previous content for the markdown file
 	session.Lock()
 	session.Files[0].PreviousContent = "old content"
 	session.Files[0].Content = "new content"
@@ -1396,8 +1363,6 @@ func TestCommentByID_MissingPath(t *testing.T) {
 	}
 }
 
-// ===== Scope Query Parameter Tests =====
-
 func TestGetSession_IncludesAvailableScopes(t *testing.T) {
 	s, _ := newTestServer(t)
 	req := httptest.NewRequest("GET", "/api/session", nil)
@@ -1419,8 +1384,6 @@ func TestGetSession_IncludesAvailableScopes(t *testing.T) {
 	if !ok {
 		t.Fatalf("available_scopes is not an array: %T", scopes)
 	}
-	// Test server is not in a real git repo, so only "all" is available
-	// (git commands to detect staged/unstaged will fail)
 	if len(scopeList) < 1 {
 		t.Errorf("expected at least 1 scope, got %d: %v", len(scopeList), scopeList)
 	}
@@ -1432,12 +1395,10 @@ func TestGetSession_IncludesAvailableScopes(t *testing.T) {
 func TestGetSession_ScopeAll_SameAsNoScope(t *testing.T) {
 	s, _ := newTestServer(t)
 
-	// No scope
 	req1 := httptest.NewRequest("GET", "/api/session", nil)
 	w1 := httptest.NewRecorder()
 	s.ServeHTTP(w1, req1)
 
-	// scope=all
 	req2 := httptest.NewRequest("GET", "/api/session?scope=all", nil)
 	w2 := httptest.NewRecorder()
 	s.ServeHTTP(w2, req2)
@@ -1463,7 +1424,6 @@ func TestGetSession_ScopeAll_SameAsNoScope(t *testing.T) {
 
 func TestGetFileDiff_ScopeAll_SameAsNoScope(t *testing.T) {
 	s, session := newTestServer(t)
-	// Add a code file with diff hunks
 	session.Lock()
 	session.Files = append(session.Files, &FileEntry{
 		Path:     "main.go",
@@ -1478,12 +1438,10 @@ func TestGetFileDiff_ScopeAll_SameAsNoScope(t *testing.T) {
 	})
 	session.Unlock()
 
-	// No scope
 	req1 := httptest.NewRequest("GET", "/api/file/diff?path=main.go", nil)
 	w1 := httptest.NewRecorder()
 	s.ServeHTTP(w1, req1)
 
-	// scope=all
 	req2 := httptest.NewRequest("GET", "/api/file/diff?path=main.go&scope=all", nil)
 	w2 := httptest.NewRecorder()
 	s.ServeHTTP(w2, req2)
@@ -1498,7 +1456,6 @@ func TestGetFileDiff_ScopeAll_SameAsNoScope(t *testing.T) {
 
 func TestGetFileDiff_ScopeStaged_ValidResponse(t *testing.T) {
 	s, session := newTestServer(t)
-	// Add a code file with diff hunks to the session
 	session.Lock()
 	session.Files = append(session.Files, &FileEntry{
 		Path:     "app.go",
@@ -1513,8 +1470,6 @@ func TestGetFileDiff_ScopeStaged_ValidResponse(t *testing.T) {
 	})
 	session.Unlock()
 
-	// scope=staged — even though this is not a real git repo,
-	// the handler should return a valid response (empty hunks from failed git call)
 	req := httptest.NewRequest("GET", "/api/file/diff?path=app.go&scope=staged", nil)
 	w := httptest.NewRecorder()
 	s.ServeHTTP(w, req)
@@ -1528,7 +1483,6 @@ func TestGetFileDiff_ScopeStaged_ValidResponse(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	// Should parse as valid JSON with a hunks field (may be empty without real git)
 	if resp.Hunks == nil {
 		t.Error("hunks should not be nil (should be empty array)")
 	}
@@ -1544,20 +1498,14 @@ func TestGetFileDiff_ScopeNotFound(t *testing.T) {
 	}
 }
 
-// TestGetFile_NotInSession_FallbackToDisk tests the scenario where switching
-// scopes (e.g. from "all" to "unstaged") returns files that weren't in the
-// session's original file list. The /api/file endpoint should fall back to
-// reading from disk instead of returning 404 (which caused the frontend to hang).
 func TestGetFile_NotInSession_FallbackToDisk(t *testing.T) {
 	s, session := newTestServer(t)
 
-	// Create a file on disk that is NOT in session.Files
 	extraPath := filepath.Join(session.RepoRoot, "extra.go")
 	if err := os.WriteFile(extraPath, []byte("package main\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
 
-	// Verify it's not in the session's file list
 	session.RLock()
 	found := session.FileByPathForTest("extra.go")
 	session.RUnlock()
@@ -1565,7 +1513,6 @@ func TestGetFile_NotInSession_FallbackToDisk(t *testing.T) {
 		t.Fatal("extra.go should NOT be in session files for this test")
 	}
 
-	// Request it via /api/file — before the fix this returned 404
 	req := httptest.NewRequest("GET", "/api/file?path=extra.go", nil)
 	w := httptest.NewRecorder()
 	s.ServeHTTP(w, req)
@@ -1589,8 +1536,6 @@ func TestGetFile_NotInSession_FallbackToDisk(t *testing.T) {
 	}
 }
 
-// TestGetFile_NotInSession_PathTraversal verifies the disk fallback
-// still blocks path traversal attempts.
 func TestGetFile_NotInSession_PathTraversal(t *testing.T) {
 	s, sess := newTestServer(t)
 	// A real file beside the repo: a missing target would 404 with or
@@ -1610,8 +1555,6 @@ func TestGetFile_NotInSession_PathTraversal(t *testing.T) {
 	}
 }
 
-// TestGetFile_NotInSession_SymlinkTraversal verifies the disk fallback
-// resolves symlinks and refuses paths that escape the repo root.
 func TestGetFile_NotInSession_SymlinkTraversal(t *testing.T) {
 	s, session := newTestServer(t)
 
@@ -1656,7 +1599,6 @@ func TestHandleFinishEmitsSSEEvent(t *testing.T) {
 	srv, session := newTestServer(t)
 	session.AddComment(session.Files[0].Path, 1, 1, "", "test", "", "")
 
-	// Subscribe before triggering finish
 	ch := session.Subscribe()
 	defer session.Unsubscribe(ch)
 
@@ -1672,7 +1614,6 @@ func TestHandleFinishEmitsSSEEvent(t *testing.T) {
 		if event.Content == "" {
 			t.Error("expected non-empty content in finish event")
 		}
-		// Verify the event content is structured JSON with prompt and approved fields
 		var data map[string]any
 		if err := json.Unmarshal([]byte(event.Content), &data); err != nil {
 			t.Errorf("expected JSON content in finish event, got: %s", event.Content)
@@ -1784,8 +1725,6 @@ func TestWaitForEvent_MethodNotAllowed(t *testing.T) {
 	}
 }
 
-// TestGetFile_NotInSession_NotOnDisk verifies that files not in session
-// AND not on disk still return 404.
 func TestGetFile_NotInSession_NotOnDisk(t *testing.T) {
 	s, _ := newTestServer(t)
 
@@ -1797,8 +1736,6 @@ func TestGetFile_NotInSession_NotOnDisk(t *testing.T) {
 		t.Errorf("status = %d, want 404", w.Code)
 	}
 }
-
-// ===== File List Endpoint Tests =====
 
 func TestGetFilesList(t *testing.T) {
 	dir := testutil.InitTestRepo(t)
@@ -1899,7 +1836,6 @@ func TestGetFilesList_FilesMode(t *testing.T) {
 	dir := t.TempDir()
 	testutil.WriteFile(t, filepath.Join(dir, "app.js"), "console.log('hi')")
 	testutil.WriteFile(t, filepath.Join(dir, "lib/util.js"), "module.exports = {}")
-	// node_modules should be excluded by WalkFiles
 	testutil.WriteFile(t, filepath.Join(dir, "node_modules/pkg/index.js"), "module")
 
 	session := &Session{
@@ -1961,10 +1897,6 @@ func TestHealthEndpoint(t *testing.T) {
 	}
 }
 
-// Regression: /api/review-cycle is POST-only. The frontend used to GET it
-// for round-counter init, which 405'd; live-mode.js now reads
-// review_round from /api/session instead. Lock the contract so future
-// frontend pulls on the wrong verb fail loudly.
 func TestReviewCycle_GETMethodNotAllowed(t *testing.T) {
 	srv, _ := newTestServer(t)
 	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
@@ -1990,7 +1922,6 @@ func TestReviewCycleFirstRound(t *testing.T) {
 
 	waitForSubscriberCount(t, session, 1)
 
-	// Simulate user clicking "Finish Review"
 	session.WriteFiles()
 	session.Notify(SSEEvent{Type: "finish", Content: "test feedback"})
 
@@ -2079,7 +2010,6 @@ func contains(ss []string, want string) bool {
 func TestReviewCommentsAPI(t *testing.T) {
 	srv, _ := newTestServer(t)
 
-	// POST — create review comment
 	body := strings.NewReader(`{"body": "general note"}`)
 	req := httptest.NewRequest("POST", "/api/comments", body)
 	w := httptest.NewRecorder()
@@ -2093,7 +2023,6 @@ func TestReviewCommentsAPI(t *testing.T) {
 		t.Errorf("expected scope 'review', got %q", c.Scope)
 	}
 
-	// GET — list review comments
 	req = httptest.NewRequest("GET", "/api/comments", nil)
 	w = httptest.NewRecorder()
 	srv.ServeHTTP(w, req)
@@ -2106,7 +2035,6 @@ func TestReviewCommentsAPI(t *testing.T) {
 		t.Fatalf("expected 1, got %d", len(comments))
 	}
 
-	// PUT — update review comment
 	body = strings.NewReader(`{"body": "updated note"}`)
 	req = httptest.NewRequest("PUT", "/api/review-comment/"+c.ID, body)
 	w = httptest.NewRecorder()
@@ -2115,7 +2043,6 @@ func TestReviewCommentsAPI(t *testing.T) {
 		t.Fatalf("PUT expected 200, got %d: %s", w.Code, w.Body.String())
 	}
 
-	// DELETE — single review comment
 	req = httptest.NewRequest("DELETE", "/api/review-comment/"+c.ID, nil)
 	w = httptest.NewRecorder()
 	srv.ServeHTTP(w, req)
@@ -2123,7 +2050,6 @@ func TestReviewCommentsAPI(t *testing.T) {
 		t.Fatalf("DELETE expected 204, got %d", w.Code)
 	}
 
-	// GET — verify empty
 	req = httptest.NewRequest("GET", "/api/comments", nil)
 	w = httptest.NewRecorder()
 	srv.ServeHTTP(w, req)
@@ -2136,7 +2062,6 @@ func TestReviewCommentsAPI(t *testing.T) {
 func TestReviewCommentRepliesAPI(t *testing.T) {
 	srv, _ := newTestServer(t)
 
-	// Create a review comment first
 	body := strings.NewReader(`{"body": "general note", "author": "reviewer"}`)
 	req := httptest.NewRequest("POST", "/api/comments", body)
 	w := httptest.NewRecorder()
@@ -2147,7 +2072,6 @@ func TestReviewCommentRepliesAPI(t *testing.T) {
 	var c Comment
 	json.Unmarshal(w.Body.Bytes(), &c)
 
-	// POST reply
 	body = strings.NewReader(`{"body": "I will fix this", "author": "agent"}`)
 	req = httptest.NewRequest("POST", "/api/review-comment/"+c.ID+"/replies", body)
 	w = httptest.NewRecorder()
@@ -2164,7 +2088,6 @@ func TestReviewCommentRepliesAPI(t *testing.T) {
 		t.Errorf("expected reply author 'agent', got %q", reply.Author)
 	}
 
-	// PUT reply — update
 	body = strings.NewReader(`{"body": "updated reply"}`)
 	req = httptest.NewRequest("PUT", "/api/review-comment/"+c.ID+"/replies/"+reply.ID, body)
 	w = httptest.NewRecorder()
@@ -2178,7 +2101,6 @@ func TestReviewCommentRepliesAPI(t *testing.T) {
 		t.Errorf("expected updated body 'updated reply', got %q", updatedReply.Body)
 	}
 
-	// DELETE reply
 	req = httptest.NewRequest("DELETE", "/api/review-comment/"+c.ID+"/replies/"+reply.ID, nil)
 	w = httptest.NewRecorder()
 	srv.ServeHTTP(w, req)
@@ -2186,7 +2108,6 @@ func TestReviewCommentRepliesAPI(t *testing.T) {
 		t.Fatalf("DELETE reply expected 204, got %d: %s", w.Code, w.Body.String())
 	}
 
-	// Verify reply is gone by checking the comment
 	comments := srv.session.Load().GetReviewComments()
 	if len(comments) != 1 {
 		t.Fatalf("expected 1 comment, got %d", len(comments))
@@ -2199,7 +2120,6 @@ func TestReviewCommentRepliesAPI(t *testing.T) {
 func TestReviewCommentReplyNotFound(t *testing.T) {
 	srv, _ := newTestServer(t)
 
-	// POST reply to nonexistent comment
 	body := strings.NewReader(`{"body": "reply", "author": "agent"}`)
 	req := httptest.NewRequest("POST", "/api/review-comment/nonexistent/replies", body)
 	w := httptest.NewRecorder()
@@ -2242,7 +2162,6 @@ func TestPostFileScopedCommentRequiresBody(t *testing.T) {
 func TestResolveReviewCommentAPI(t *testing.T) {
 	srv, _ := newTestServer(t)
 
-	// Create a review comment
 	body := strings.NewReader(`{"body": "needs fixing"}`)
 	req := httptest.NewRequest("POST", "/api/comments", body)
 	w := httptest.NewRecorder()
@@ -2253,7 +2172,6 @@ func TestResolveReviewCommentAPI(t *testing.T) {
 	var c Comment
 	json.Unmarshal(w.Body.Bytes(), &c)
 
-	// Resolve it
 	body = strings.NewReader(`{"resolved": true}`)
 	req = httptest.NewRequest("PUT", "/api/review-comment/"+c.ID+"/resolve", body)
 	w = httptest.NewRecorder()
@@ -2267,7 +2185,6 @@ func TestResolveReviewCommentAPI(t *testing.T) {
 		t.Error("expected comment to be resolved")
 	}
 
-	// Unresolve it
 	body = strings.NewReader(`{"resolved": false}`)
 	req = httptest.NewRequest("PUT", "/api/review-comment/"+c.ID+"/resolve", body)
 	w = httptest.NewRecorder()
@@ -2281,7 +2198,6 @@ func TestResolveReviewCommentAPI(t *testing.T) {
 		t.Error("expected comment to be unresolved")
 	}
 
-	// Not found
 	body = strings.NewReader(`{"resolved": true}`)
 	req = httptest.NewRequest("PUT", "/api/review-comment/nonexistent/resolve", body)
 	w = httptest.NewRecorder()
@@ -2328,12 +2244,10 @@ func TestHandleConfig_IntegrationFields(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Review path
 	if resp["review_path"] != "/tmp/test-review.json" {
 		t.Errorf("review_path = %v, want /tmp/test-review.json", resp["review_path"])
 	}
 
-	// Integration fields
 	avail, ok := resp["integrations_available"].([]any)
 	if !ok || len(avail) == 0 {
 		t.Error("integrations_available should be a non-empty array")
@@ -2345,7 +2259,6 @@ func TestHandleConfig_IntegrationFields(t *testing.T) {
 		t.Error("any_integration_installed field should be present")
 	}
 
-	// Config pass-throughs
 	if resp["no_integration_check"] != false {
 		t.Errorf("no_integration_check = %v, want false", resp["no_integration_check"])
 	}
@@ -2353,7 +2266,6 @@ func TestHandleConfig_IntegrationFields(t *testing.T) {
 
 func TestHandleConfig_CloseOnApproveAfterMs_OmittedWhenUnset(t *testing.T) {
 	s, _ := newTestServer(t)
-	// s.cfg.CloseOnApproveAfterMs is nil by default (zero value Config).
 
 	req := httptest.NewRequest("GET", "/api/config", nil)
 	w := httptest.NewRecorder()
@@ -2436,7 +2348,7 @@ func TestFuzzyScore(t *testing.T) {
 		name    string
 		query   string
 		text    string
-		wantHit bool // true if score >= 0 (match), false if -1 (no match)
+		wantHit bool
 	}{
 		{name: "empty query on empty text", query: "", text: "", wantHit: true},
 		{name: "empty query penalized by length", query: "", text: "anything.go", wantHit: false},
@@ -2461,14 +2373,12 @@ func TestFuzzyScore(t *testing.T) {
 }
 
 func TestFuzzyScore_Ranking(t *testing.T) {
-	// Exact prefix match should score higher than scattered match
 	exactScore := fuzzyScore("main", "main.go")
 	scatteredScore := fuzzyScore("main", "middleware/auth_interceptor.go")
 	if exactScore <= scatteredScore {
 		t.Errorf("exact prefix score (%v) should beat scattered score (%v)", exactScore, scatteredScore)
 	}
 
-	// Shorter path with same match should score higher (length penalty)
 	shortScore := fuzzyScore("srv", "server.go")
 	longScore := fuzzyScore("srv", "internal/services/server_runner.go")
 	if shortScore <= longScore {
@@ -2692,7 +2602,6 @@ func TestReadinessGate_Returns500OnInitError(t *testing.T) {
 func TestSetPRInfo_AppearsInConfig(t *testing.T) {
 	s, _ := newTestServer(t)
 
-	// Config should have no PR fields before SetPRInfo.
 	req := httptest.NewRequest("GET", "/api/config", nil)
 	w := httptest.NewRecorder()
 	s.ServeHTTP(w, req)
@@ -2702,7 +2611,6 @@ func TestSetPRInfo_AppearsInConfig(t *testing.T) {
 		t.Fatal("pr_url should be absent before SetPRInfo")
 	}
 
-	// Set PR info asynchronously.
 	s.SetPRInfo(&PRInfo{
 		URL:         "https://github.com/test/repo/pull/42",
 		Number:      42,
@@ -2714,7 +2622,6 @@ func TestSetPRInfo_AppearsInConfig(t *testing.T) {
 		AuthorName:  "testuser",
 	})
 
-	// Config should now include PR fields.
 	req = httptest.NewRequest("GET", "/api/config", nil)
 	w = httptest.NewRecorder()
 	s.ServeHTTP(w, req)
@@ -2737,8 +2644,6 @@ func TestSetPRInfo_AppearsInConfig(t *testing.T) {
 func TestSetPRInfo_ConcurrentSafe(t *testing.T) {
 	s, _ := newTestServer(t)
 
-	// Simulate the async pattern: SetSession makes server ready,
-	// then SetPRInfo fires from a goroutine while config requests arrive.
 	done := make(chan struct{})
 	go func() {
 		s.SetPRInfo(&PRInfo{
@@ -2749,7 +2654,6 @@ func TestSetPRInfo_ConcurrentSafe(t *testing.T) {
 		close(done)
 	}()
 
-	// Hit config concurrently — should not panic or race.
 	for i := 0; i < 10; i++ {
 		req := httptest.NewRequest("GET", "/api/config", nil)
 		w := httptest.NewRecorder()
@@ -2761,13 +2665,10 @@ func TestSetPRInfo_ConcurrentSafe(t *testing.T) {
 	<-done
 }
 
-// TestAgentName is in server_agent_test.go (TestAgentName_Codex covers all cases).
-
 func TestFileCommentResolveAPI(t *testing.T) {
 	srv, session := newTestServer(t)
 	c, _ := session.AddComment("test.md", 1, 1, "", "fix this", "", "")
 
-	// Resolve
 	body := `{"resolved": true}`
 	req := httptest.NewRequest("PUT", "/api/comment/"+c.ID+"/resolve?path=test.md", strings.NewReader(body))
 	w := httptest.NewRecorder()
@@ -2781,7 +2682,6 @@ func TestFileCommentResolveAPI(t *testing.T) {
 		t.Error("expected comment to be resolved")
 	}
 
-	// Unresolve
 	body = `{"resolved": false}`
 	req = httptest.NewRequest("PUT", "/api/comment/"+c.ID+"/resolve?path=test.md", strings.NewReader(body))
 	w = httptest.NewRecorder()
@@ -2795,7 +2695,6 @@ func TestFileCommentResolveAPI(t *testing.T) {
 		t.Error("expected comment to be unresolved")
 	}
 
-	// Not found
 	req = httptest.NewRequest("PUT", "/api/comment/nonexistent/resolve?path=test.md", strings.NewReader(`{"resolved": true}`))
 	w = httptest.NewRecorder()
 	srv.ServeHTTP(w, req)
@@ -2808,7 +2707,6 @@ func TestFileCommentReplyAPI(t *testing.T) {
 	srv, session := newTestServer(t)
 	c, _ := session.AddComment("test.md", 1, 1, "", "fix this", "", "")
 
-	// POST reply
 	body := strings.NewReader(`{"body": "done, fixed", "author": "agent"}`)
 	req := httptest.NewRequest("POST", "/api/comment/"+c.ID+"/replies?path=test.md", body)
 	w := httptest.NewRecorder()
@@ -2825,7 +2723,6 @@ func TestFileCommentReplyAPI(t *testing.T) {
 		t.Errorf("reply author = %q", reply.Author)
 	}
 
-	// PUT reply
 	body = strings.NewReader(`{"body": "updated reply"}`)
 	req = httptest.NewRequest("PUT", "/api/comment/"+c.ID+"/replies/"+reply.ID+"?path=test.md", body)
 	w = httptest.NewRecorder()
@@ -2839,7 +2736,6 @@ func TestFileCommentReplyAPI(t *testing.T) {
 		t.Errorf("updated body = %q", updated.Body)
 	}
 
-	// DELETE reply
 	req = httptest.NewRequest("DELETE", "/api/comment/"+c.ID+"/replies/"+reply.ID+"?path=test.md", nil)
 	w = httptest.NewRecorder()
 	srv.ServeHTTP(w, req)
@@ -2847,7 +2743,6 @@ func TestFileCommentReplyAPI(t *testing.T) {
 		t.Fatalf("DELETE reply: status = %d", w.Code)
 	}
 
-	// Verify reply is gone
 	comments := session.GetComments("test.md")
 	if len(comments[0].Replies) != 0 {
 		t.Errorf("expected 0 replies after delete, got %d", len(comments[0].Replies))
@@ -2902,12 +2797,9 @@ func TestHandleAgentRequest_MethodNotAllowed(t *testing.T) {
 	}
 }
 
-// --- handleCommits tests ---
-
 func TestHandleCommits_GET(t *testing.T) {
 	srv, session := newTestServer(t)
 
-	// Session with Mode "files" and no VCS — returns null/nil.
 	session.Lock()
 	session.Mode = "files"
 	session.Unlock()
@@ -2919,7 +2811,6 @@ func TestHandleCommits_GET(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("GET /api/commits: status = %d, want 200", w.Code)
 	}
-	// Non-git session returns null (no commits).
 	body := strings.TrimSpace(w.Body.String())
 	if body != "null" {
 		t.Errorf("expected null for non-git session, got %s", body)
@@ -2938,7 +2829,6 @@ func TestHandleCommits_MethodNotAllowed(t *testing.T) {
 
 func TestHandleCommits_GitMode(t *testing.T) {
 	dir := testutil.InitTestRepo(t)
-	// Create a feature branch with a commit.
 	testutil.Git(t, dir, "checkout", "-b", "feature")
 	testutil.WriteFile(t, filepath.Join(dir, "new.go"), "package main")
 	testutil.Git(t, dir, "add", "new.go")
@@ -2976,11 +2866,8 @@ func TestHandleCommits_GitMode(t *testing.T) {
 	}
 }
 
-// --- handleBranches tests ---
-
 func TestHandleBranches_NoVCS(t *testing.T) {
 	srv, session := newTestServer(t)
-	// Ensure VCS is nil (files mode).
 	session.Lock()
 	session.VCS = nil
 	session.Unlock()
@@ -3035,7 +2922,6 @@ func TestHandleBranches_WithGitVCS(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("status = %d, body = %s", w.Code, w.Body.String())
 	}
-	// No remotes in test repo; local main is still listed.
 	var targets vcs.CompareTargets
 	if err := json.Unmarshal(w.Body.Bytes(), &targets); err != nil {
 		t.Fatalf("JSON decode: %v", err)
@@ -3047,8 +2933,6 @@ func TestHandleBranches_WithGitVCS(t *testing.T) {
 		t.Error("expected at least one local branch")
 	}
 }
-
-// --- handleBaseBranch tests ---
 
 func TestHandleBaseBranch_MethodNotAllowed(t *testing.T) {
 	srv, _ := newTestServer(t)
@@ -3081,8 +2965,6 @@ func TestHandleBaseBranch_InvalidJSON(t *testing.T) {
 		t.Errorf("status = %d, want 400 for invalid JSON", w.Code)
 	}
 }
-
-// --- handleEvents (SSE) tests ---
 
 func TestHandleEvents_MethodNotAllowed(t *testing.T) {
 	srv, _ := newTestServer(t)
@@ -3138,7 +3020,6 @@ func TestHandleEvents_SSEHeaders(t *testing.T) {
 		t.Fatal("SSE handler did not stop after request cancellation")
 	}
 
-	// Verify SSE headers.
 	ct := w.Header().Get("Content-Type")
 	if ct != "text/event-stream" {
 		t.Errorf("Content-Type = %q, want text/event-stream", ct)
@@ -3152,14 +3033,11 @@ func TestHandleEvents_SSEHeaders(t *testing.T) {
 		t.Errorf("Connection = %q, want keep-alive", conn)
 	}
 
-	// Verify event data was written.
 	body := w.Body.String()
 	if !strings.Contains(body, "event: comments-changed") {
 		t.Errorf("expected SSE event in body, got: %s", body)
 	}
 }
-
-// --- buildPlanFeedback tests ---
 
 func TestFinish_PlanModeNextCommand(t *testing.T) {
 	s, session := newTestServer(t)
@@ -3187,8 +3065,6 @@ func TestFinish_PlanModeNextCommand(t *testing.T) {
 		t.Errorf("prompt should not use --session for plan mode, got: %s", prompt)
 	}
 }
-
-// --- handleFileCommentResolve tests ---
 
 func TestHandleFileCommentResolve(t *testing.T) {
 	srv, session := newTestServer(t)
@@ -3253,8 +3129,6 @@ func TestHandleFileCommentResolve_InvalidBody(t *testing.T) {
 	}
 }
 
-// --- handleReviewCommentResolve tests ---
-
 func TestHandleReviewCommentResolve(t *testing.T) {
 	srv, session := newTestServer(t)
 	c := session.AddReviewComment("general note", "")
@@ -3317,8 +3191,6 @@ func TestHandleReviewCommentResolve_MethodNotAllowed(t *testing.T) {
 	}
 }
 
-// --- handleReviewCommentUpdate tests ---
-
 func TestHandleReviewCommentUpdate_DELETE(t *testing.T) {
 	srv, session := newTestServer(t)
 	c := session.AddReviewComment("delete me", "")
@@ -3330,7 +3202,6 @@ func TestHandleReviewCommentUpdate_DELETE(t *testing.T) {
 		t.Errorf("DELETE: status = %d, want 204", w.Code)
 	}
 
-	// Verify deleted.
 	comments := session.GetReviewComments()
 	if len(comments) != 0 {
 		t.Errorf("expected 0 comments after delete, got %d", len(comments))
@@ -3392,8 +3263,6 @@ func TestHandleReviewCommentUpdate_MethodNotAllowed(t *testing.T) {
 		t.Errorf("status = %d, want 405", w.Code)
 	}
 }
-
-// --- handleReplyCRUD additional tests ---
 
 func TestHandleReplyCRUD_PUT_EmptyBody(t *testing.T) {
 	srv, session := newTestServer(t)
@@ -3484,8 +3353,6 @@ func TestHandleReplyCRUD_MethodNotAllowed(t *testing.T) {
 	}
 }
 
-// --- Review comment reply CRUD additional tests ---
-
 func TestReviewCommentReplyCRUD_PUT_EmptyBody(t *testing.T) {
 	srv, session := newTestServer(t)
 	c := session.AddReviewComment("note", "")
@@ -3550,8 +3417,6 @@ func TestReviewCommentReplyCRUD_POST_InvalidJSON(t *testing.T) {
 	}
 }
 
-// --- handleFileCommentUpdate additional tests ---
-
 func TestHandleFileCommentUpdate_DELETE(t *testing.T) {
 	srv, session := newTestServer(t)
 	c, _ := session.AddComment("test.md", 1, 1, "", "delete me", "", "")
@@ -3611,8 +3476,6 @@ func TestHandleFileCommentUpdate_MethodNotAllowed(t *testing.T) {
 		t.Errorf("status = %d, want 405", w.Code)
 	}
 }
-
-// --- handleHealth additional tests ---
 
 func TestHandleHealth_WithBrowserClients(t *testing.T) {
 	srv, session := newTestServer(t)
@@ -3703,8 +3566,6 @@ func TestHandleShutdown(t *testing.T) {
 	}
 }
 
-// flushOrderRecorder records whether the response was flushed before any
-// event reached the subscribed channel.
 type flushOrderRecorder struct {
 	*httptest.ResponseRecorder
 	events             chan SSEEvent
@@ -3743,8 +3604,6 @@ func TestHandleFinish_ResponseCompleteBeforeFinishEvent(t *testing.T) {
 		t.Error("no finish event was sent")
 	}
 }
-
-// --- handleFinish additional tests ---
 
 func TestHandleFinish_AllResolved(t *testing.T) {
 	srv, session := newTestServer(t)
@@ -3864,8 +3723,6 @@ func TestHandleFinish_CloseOnApproveAfterMs_OmittedWhenUnset(t *testing.T) {
 	}
 }
 
-// --- handleFileComments additional tests ---
-
 func TestHandleFileComments_POST_FileScope(t *testing.T) {
 	srv, _ := newTestServer(t)
 	body := strings.NewReader(`{"body": "file-level note", "scope": "file"}`)
@@ -3946,8 +3803,6 @@ func TestHandleFileComments_MethodNotAllowed(t *testing.T) {
 	}
 }
 
-// --- handleConfig additional tests ---
-
 func TestHandleConfig_WithAgentCmd(t *testing.T) {
 	session := &Session{
 		Mode:        "files",
@@ -3974,8 +3829,6 @@ func TestHandleConfig_WithAgentCmd(t *testing.T) {
 		t.Error("expected agent_cmd_enabled=true")
 	}
 }
-
-// --- handleSession scope tests ---
 
 func TestHandleSession_WithScope(t *testing.T) {
 	dir := testutil.InitTestRepo(t)
@@ -4014,8 +3867,6 @@ func TestHandleSession_WithScope(t *testing.T) {
 	}
 }
 
-// --- handleReviewComments additional tests ---
-
 func TestHandleReviewComments_POST_EmptyBody(t *testing.T) {
 	srv, _ := newTestServer(t)
 	body := strings.NewReader(`{"body": ""}`)
@@ -4037,8 +3888,6 @@ func TestHandleReviewComments_POST_InvalidJSON(t *testing.T) {
 	}
 }
 
-// --- handleCommentByID additional tests ---
-
 func TestHandleCommentByID_EmptyID(t *testing.T) {
 	srv, _ := newTestServer(t)
 	req := httptest.NewRequest("PUT", "/api/comment/", strings.NewReader(`{"body": "test"}`))
@@ -4048,8 +3897,6 @@ func TestHandleCommentByID_EmptyID(t *testing.T) {
 		t.Errorf("status = %d, want 400 for empty ID", w.Code)
 	}
 }
-
-// --- handleReviewCommentByID additional tests ---
 
 func TestHandleReviewCommentByID_EmptyID(t *testing.T) {
 	srv, _ := newTestServer(t)
@@ -4061,8 +3908,6 @@ func TestHandleReviewCommentByID_EmptyID(t *testing.T) {
 	}
 }
 
-// --- handleFileDiff additional tests ---
-
 func TestHandleFileDiff_MethodNotAllowed(t *testing.T) {
 	srv, _ := newTestServer(t)
 	req := httptest.NewRequest("POST", "/api/file/diff?path=test.md", nil)
@@ -4073,8 +3918,6 @@ func TestHandleFileDiff_MethodNotAllowed(t *testing.T) {
 	}
 }
 
-// --- handleFile additional tests ---
-
 func TestHandleFile_MethodNotAllowed(t *testing.T) {
 	srv, _ := newTestServer(t)
 	req := httptest.NewRequest("POST", "/api/file?path=test.md", nil)
@@ -4084,8 +3927,6 @@ func TestHandleFile_MethodNotAllowed(t *testing.T) {
 		t.Errorf("status = %d, want 405", w.Code)
 	}
 }
-
-// --- handleSession with commit parameter ---
 
 func TestHandleSession_WithCommit(t *testing.T) {
 	dir := testutil.InitTestRepo(t)
@@ -4129,8 +3970,6 @@ func TestHandleSession_WithCommit(t *testing.T) {
 	}
 }
 
-// --- handleFiles additional tests ---
-
 func TestHandleFiles_EmptyPath(t *testing.T) {
 	srv, _ := newTestServer(t)
 	req := httptest.NewRequest("GET", "/files/", nil)
@@ -4141,11 +3980,6 @@ func TestHandleFiles_EmptyPath(t *testing.T) {
 	}
 }
 
-// TestEvents_SafariCompat verifies the SSE stream sends an immediate `:\n\n`
-// comment frame (so Safari fires onopen) and continues sending heartbeats so
-// the connection isn't closed by the server's IdleTimeout. Both behaviors are
-// invisible to the user when working but produce "Could not connect" errors
-// in Safari when missing.
 func TestEvents_SafariCompat(t *testing.T) {
 	prev := sseHeartbeatInterval
 	sseHeartbeatInterval = 50 * time.Millisecond
@@ -4493,17 +4327,14 @@ func TestSSE_LiveRoundStart_Broadcasts(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = resp.Body.Close() })
 
-	// Drain initial Safari frame.
 	tmp := make([]byte, 3)
 	if _, err := io.ReadFull(resp.Body, tmp); err != nil {
 		t.Fatalf("initial frame: %v", err)
 	}
 
-	// Wait for the server to register the subscriber before firing the event.
 	waitForSubscriberCount(t, session, 1)
 	session.FireOnLiveRoundStart(1, 2)
 
-	// Read until we see the live-round-start event.
 	scanCtx, scanCancel := context.WithTimeout(ctx, 2*time.Second)
 	defer scanCancel()
 	got := readSSEUntil(t, scanCtx, resp.Body, "live-round-start")
@@ -4512,8 +4343,6 @@ func TestSSE_LiveRoundStart_Broadcasts(t *testing.T) {
 	}
 }
 
-// readSSEUntil reads SSE frames until one with the given event name is seen
-// or the context expires. Returns the matching frame's full text.
 func readSSEUntil(t *testing.T, ctx context.Context, r io.Reader, eventName string) string {
 	t.Helper()
 	type res struct {
@@ -4528,7 +4357,6 @@ func readSSEUntil(t *testing.T, ctx context.Context, r io.Reader, eventName stri
 			n, err := r.Read(tmp)
 			if n > 0 {
 				buf = append(buf, tmp[:n]...)
-				// Split on blank line (\n\n).
 				for {
 					idx := bytes.Index(buf, []byte("\n\n"))
 					if idx < 0 {
@@ -4596,11 +4424,6 @@ func TestPinStatusPatchAcceptsOnlyKnownValues(t *testing.T) {
 	}
 }
 
-// TestAPIDeleteComment_FansOutSSE pins down that DELETE /api/comment/{id}
-// emits a comments-changed SSE event. Without this fanout, the
-// frontend-agent's delete-affordance can't update other tabs (or even the
-// current tab's comment panel) until the watcher's mtime tick. Insert and
-// reply paths already broadcast (db0a12f, ea5297e); delete must too.
 func TestAPIDeleteComment_FansOutSSE(t *testing.T) {
 	s, session := newTestServer(t)
 	c, _ := session.AddComment("test.md", 1, 1, "", "to delete", "", "")
@@ -4625,8 +4448,6 @@ func TestAPIDeleteComment_FansOutSSE(t *testing.T) {
 	}
 }
 
-// TestAPIResolveComment_WrongPathHint covers a comment stored under index.html
-// while the client sends the iframe route as ?path= when resolving.
 func TestAPIResolveComment_WrongPathHint(t *testing.T) {
 	srv, sess := newTestServer(t)
 	sess.Files = append(sess.Files, &FileEntry{
@@ -4657,13 +4478,6 @@ func TestAPIResolveComment_WrongPathHint(t *testing.T) {
 	}
 }
 
-// TestAPIResolveComment_FansOutSSE pins down that PUT
-// /api/comment/{id}/resolve emits a comments-changed SSE event for both
-// resolve and unresolve transitions, on both the file-scoped and
-// review-scoped routes. Insert/reply/delete already broadcast (db0a12f,
-// 2c8b87d); resolve must too — without it, the resolve-affordance can't
-// update other tabs (or the originating tab's review panel) until the
-// watcher's 1s mtime tick.
 func TestAPIResolveComment_FansOutSSE(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -4676,8 +4490,6 @@ func TestAPIResolveComment_FansOutSSE(t *testing.T) {
 		t.Run("file-scoped/"+tc.name, func(t *testing.T) {
 			s, session := newTestServer(t)
 			c, _ := session.AddComment("test.md", 1, 1, "", "to resolve", "", "")
-			// For unresolve, flip it to resolved first (no SSE drained — we
-			// subscribe after).
 			if !tc.resolved {
 				session.SetCommentResolved("test.md", c.ID, true)
 			}
@@ -4733,11 +4545,6 @@ func TestAPIResolveComment_FansOutSSE(t *testing.T) {
 	}
 }
 
-// TestAPIDeleteComment_CascadesReplies pins down that deleting a parent
-// comment removes its nested replies. Replies live inside Comment.Replies, so
-// removing the parent struct cascades naturally — this test guards against a
-// future refactor that splits replies into a separate top-level slice without
-// updating delete to walk it.
 func TestAPIDeleteComment_CascadesReplies(t *testing.T) {
 	srv, sess := newTestServer(t)
 	c, _ := sess.AddComment("test.md", 1, 1, "", "parent", "", "alice")
@@ -4759,10 +4566,6 @@ func TestAPIDeleteComment_CascadesReplies(t *testing.T) {
 	}
 }
 
-// TestHandleFileCommentsGitHubID verifies that the GET path serializes
-// Comment.GitHubID into the JSON response when the field is non-zero.
-// This locks the wire contract so consumers (the frontend) can
-// rely on the field being present for GitHub-synced comments.
 func TestHandleFileCommentsGitHubID(t *testing.T) {
 	srv, session := newTestServer(t)
 	session.Files[0].Comments = []Comment{
@@ -4804,8 +4607,6 @@ func TestThemesPage_ServedWithoutSession(t *testing.T) {
 	}
 }
 
-// Plan reviews started by the plan hook continue when the agent submits the
-// plan again, not by running `hunkyard plan --name`, which blocks in plan mode.
 func TestReviewCycle_PlanHookNextRound(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -4858,7 +4659,6 @@ func TestReviewCycle_PlanHookNextRound(t *testing.T) {
 					t.Errorf("%s prompt should keep the reply instruction:\n%s", who, prompt)
 				}
 			}
-			// The browser shows the same prompt the waiting agent gets.
 			check("finish", finish.Body.Bytes())
 
 			select {

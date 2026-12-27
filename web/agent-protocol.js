@@ -8,7 +8,6 @@
   }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
 
-  // Agent → Chrome
   const A2C = {
     AGENT_READY:        'agent-ready',
     AGENT_ERROR:        'agent-error',
@@ -21,11 +20,10 @@
     HOVERED_ANCESTOR_LEVEL: 'hovered-ancestor-level',
     SHORTCUT_KEY:       'shortcut-key',
     PIN_SCREENSHOT:     'pin-screenshot',
-    ACTIVITY:           'activity',  // throttled interaction; keeps the review from pausing
+    ACTIVITY:           'activity',
     RECORDED_STEP:      'recorded-step',
   };
 
-  // Chrome → Agent
   const C2A = {
     SET_MODE:           'set-mode',
     SELECT_PARENT:      'select-parent',
@@ -95,13 +93,6 @@
           return { ok: false, reason: 'selection.component_key' };
         }
         if (!isString(a.outer_html)) return { ok: false, reason: 'selection.outer_html' };
-        // NOTE: a.screenshot was required here until commits 3d29c41 +
-        // b522df7 removed the screenshot field from DOMAnchor and stopped
-        // populating it in the agent. The validator was not updated, so
-        // every selection message after b522df7 was silently rejected by
-        // the dispatcher (see live-mode.dispatch.js:19) — composer never
-        // opened. Field dropped from validation; do NOT re-add without
-        // also re-emitting from hunkyard-agent.js.
         if (!isFiniteNumber(a.viewport_width) || !isFiniteNumber(a.viewport_height)) return { ok: false, reason: 'selection.viewport' };
         if (a.area !== undefined) {
           const rect = a.area && a.area.bounds;

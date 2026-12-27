@@ -8,9 +8,8 @@ import (
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// LoadConfigForCommands loads merged config and anchors a relative configured
-// output to the project/config directory. Explicit CLI outputs are normalized
-// later by review-path resolution and remain relative to the invoking CWD.
+// Only a configured output is anchored to the config directory; explicit CLI
+// outputs remain relative to the invoking CWD.
 func LoadConfigForCommands(configDir string) Config {
 	cfg := LoadConfig(configDir)
 	if cfg.Output != "" && !filepath.IsAbs(cfg.Output) {
@@ -19,8 +18,6 @@ func LoadConfigForCommands(configDir string) Config {
 	return cfg
 }
 
-// LoadCurrentConfig loads merged global and project config for the current
-// repository, falling back to the current directory outside a repository.
 func LoadCurrentConfig() (Config, error) {
 	configDir, err := os.Getwd()
 	if err != nil {
@@ -34,7 +31,6 @@ func LoadCurrentConfig() (Config, error) {
 	return LoadConfigForCommands(configDir), nil
 }
 
-// ResolvePort returns the effective listen port (flag > env > config).
 func ResolvePort(flagPort, cfgPort int) int {
 	if flagPort != 0 {
 		return flagPort
@@ -47,7 +43,6 @@ func ResolvePort(flagPort, cfgPort int) int {
 	return cfgPort
 }
 
-// ResolveHost returns the effective listen host (flag > env > config).
 func ResolveHost(flagHost, cfgHost string) string {
 	if flagHost != "" {
 		return flagHost

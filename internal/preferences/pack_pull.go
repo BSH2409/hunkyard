@@ -14,11 +14,10 @@ import (
 	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
-// Prompt-time pack rules are pulled, pushed or both. Pulled (the
-// default), they are not sent with prompts: at session start, and again
-// after a compaction, the agent gets a short index of the packs and their
-// topics, and reads a pack's rules with `pack show` when its work turns to
-// that topic. Pushed, they are matched to each prompt and sent with it.
+// By default prompt-time pack rules are not sent with prompts: the agent gets
+// a short index of the packs and their topics, and reads a pack's rules with
+// `pack show` when its work turns to that topic.
+//
 // The intent and intent-model deliveries keep the pull index and push the
 // rules of the request type that arm gives each prompt. The intent-personal
 // and rerank deliveries keep it too and send what that arm scores relevant
@@ -52,9 +51,6 @@ func packPromptDeliveryConfig() (string, []string) {
 	return mode, global.PreferencesPackShadow
 }
 
-// packIndex is the session-start text that lists the packs whose
-// prompt-time rules the agent reads on demand, with the command to read
-// them. It is empty when rules are pushed.
 func (s *Store) packIndex(repo, cwd string) string {
 	if packPromptDelivery() == packPromptPush {
 		return ""
@@ -238,9 +234,6 @@ func (entry packEntry) promptTopicBlock(topic, repo string, place func() working
 	return "topic_missing"
 }
 
-// showPack is the text of a pack's prompt-time rules, optionally one
-// topic, as the agent reads them. Muted rules and those overruled in the
-// current repository are left out.
 func (s *Store) showPack(name, topic string) (string, error) {
 	entry, known := s.loadPackRegistry().Packs[name]
 	if !known && !strings.HasPrefix(name, "shared-") {

@@ -7,8 +7,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/comment"
 	"github.com/BSH2409/hunkyard/internal/config"
 	"github.com/BSH2409/hunkyard/internal/github"
-	"github.com/BSH2409/hunkyard/internal/live"
-	"github.com/BSH2409/hunkyard/internal/preview"
 	"github.com/BSH2409/hunkyard/internal/review"
 	"github.com/BSH2409/hunkyard/internal/session"
 )
@@ -24,10 +22,6 @@ func runPlan(args []string)     { clicmd.Exit(session.RunPlan(args)) }
 func runStop(args []string)     { clicmd.Exit(session.RunStop(args)) }
 func runStatus(args []string)   { clicmd.Exit(session.RunStatus(args)) }
 func runCleanup(args []string)  { clicmd.Exit(review.RunCleanup(args)) }
-
-func runLive(args []string)    { live.RunLive(args) }
-func runPreview(args []string) { preview.RunPreview(args) }
-func runStats(args []string)   { session.RunStats(args) }
 
 func runPlanHook()      { clicmd.Exit(session.RunPlanHook()) }
 func runCodexPlanHook() { clicmd.Exit(session.RunCodexPlanHook()) }

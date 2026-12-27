@@ -11,9 +11,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// mustMkdirAll ensures the parent directory of path exists, then returns path.
-// Used by tests that seed a file inside the v4 review folder layout without
-// writing the boilerplate at every call site.
 func mustMkdirAll(path string) string {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		panic(err)
@@ -38,27 +35,19 @@ func init() {
 	}
 }
 
-// initTestRepo creates a temp directory with a git repo and returns the path.
-// The repo has an initial commit on the "main" branch.
 func initTestRepo(t *testing.T) string {
 	t.Helper()
 	return testutil.InitTestRepo(t)
 }
 
-// gitT runs git in dir via testutil.Git, which strips the inherited GIT_*
-// and HOME vars (git hooks set GIT_DIR / GIT_INDEX_FILE) and turns off
-// auto-maintenance.
 func gitT(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	return testutil.Git(t, dir, args...)
 }
 
-// setHome sets HOME to dir for the duration of the test. On Windows
-// os.UserHomeDir() reads USERPROFILE (and HOMEDRIVE+HOMEPATH) instead of
+// On Windows os.UserHomeDir() reads USERPROFILE (and HOMEDRIVE+HOMEPATH) instead of
 // HOME, so we set those too — otherwise tests that expect their config
 // writes to land in dir leak into the real user profile.
-//
-// Pass "" to simulate "no home" — this also clears the Windows fallbacks.
 func setHome(t *testing.T, dir string) {
 	t.Helper()
 	t.Setenv("HOME", dir)
@@ -99,8 +88,7 @@ func overwriteWithNewerMtime(t *testing.T, path string, data []byte) {
 	}
 }
 
-// quiesceSession cancels any pending debounced write and waits for any
-// in-flight write callback to finish. Call it before an explicit WriteFiles()
+// Call it before an explicit WriteFiles()
 // or before reading what the session wrote, and from t.Cleanup in tests that
 // call AddComment so t.TempDir's RemoveAll does not race with a delayed
 // disk write — on Windows that race manifests as "directory is not empty".
@@ -120,17 +108,12 @@ func quiesceSession(t *testing.T, s *Session) {
 	s.writeMu.Unlock()
 }
 
-// TestGitEnvLeakStripped guards against the testutil_test.go GIT_* env leak
-// that previously corrupted the parent worktree when `go test ./...` was
-// invoked from a pre-commit hook. See the init() and runGit() comments above.
 func TestGitEnvLeakStripped(t *testing.T) {
 	for _, k := range []string{"GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"} {
 		if v, ok := os.LookupEnv(k); ok {
 			t.Fatalf("%s still set after init(): %q", k, v)
 		}
 	}
-	// Even if a test sets GIT_DIR for its own purposes, runGit must not
-	// honor it when operating on its tempdir.
 	t.Setenv("GIT_DIR", "/should/be/ignored")
 	dir := t.TempDir()
 	gitT(t, dir, "init")
@@ -139,9 +122,6 @@ func TestGitEnvLeakStripped(t *testing.T) {
 	}
 }
 
-// advanceRoundForTest mimics the post-roundComplete bump + live hook firing
-// path used by handleRoundCompleteGit / handleRoundCompleteFiles, so unit tests
-// can assert the live-only branch without spinning the full watcher.
 func advanceRoundForTest(s *Session) {
 	s.mu.Lock()
 	prev := s.ReviewRound

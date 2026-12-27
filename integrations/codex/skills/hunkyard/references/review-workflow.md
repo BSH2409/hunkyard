@@ -67,7 +67,7 @@ A comment with a `pin` belongs to an element of a live page or HTML preview.
 
 ## Replying
 
-`hunkyard comment --session ID --reply-to COMMENT --author Claude 'What changed'` answers one comment (`--author Codex` in Codex). Several or multi-line replies go in a JSON file: `hunkyard comment --session ID --json --file FILE`. Answer a reviewer's reply through its `parent_id`, and `review-summary` with a review-level comment. `hunkyard comments --session ID --json --all` lists the threads. Leave resolving to the reviewer.
+`hunkyard comment --session ID --reply-to COMMENT --author NAME 'What changed'` answers one comment; NAME is your own, Claude or Codex. Several or multi-line replies go in a JSON file: `hunkyard comment --session ID --json --file FILE`. Answer a reviewer's reply through its `parent_id`, and `review-summary` with a review-level comment. `hunkyard comments --session ID --json --all` lists the threads. Leave resolving to the reviewer.
 
 ## Asking the reviewer to decide
 

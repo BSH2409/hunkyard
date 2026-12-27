@@ -21,10 +21,3 @@ func ownedFile(info os.FileInfo) bool {
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	return ok && stat.Uid == uint32(os.Getuid())
 }
-func syncDirectoryFile(file *os.File) error {
-	err := file.Sync()
-	if errors.Is(err, syscall.EINVAL) || errors.Is(err, syscall.EISDIR) {
-		return nil
-	}
-	return err
-}

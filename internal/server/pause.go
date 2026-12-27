@@ -9,9 +9,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/session"
 )
 
-// RunIdleMonitor pauses the review once it has been idle for idle: tabs are
-// told, a paused marker is written and the daemon stops, freeing its port.
-// A zero idle disables pausing. It returns when the daemon stops.
 func (s *Server) RunIdleMonitor(ctx context.Context, idle, every time.Duration) {
 	if idle <= 0 {
 		return
@@ -30,8 +27,6 @@ func (s *Server) RunIdleMonitor(ctx context.Context, idle, every time.Duration) 
 	}
 }
 
-// pauseIfIdle pauses when nothing is in flight, no round transition is
-// running and the last activity is at least idle before now.
 func (s *Server) pauseIfIdle(idle time.Duration, now time.Time) bool {
 	sess := s.session.Load()
 	if idle <= 0 || sess == nil || s.inFlight.Load() > 0 || sess.RoundBusy() {

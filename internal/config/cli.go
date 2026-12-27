@@ -20,9 +20,6 @@ func RunConfig(args []string) error {
 	return nil
 }
 
-// PrintConfigHelp is the single help text for `hunkyard config`. The command
-// registry wires it as the command's helpFn, so `hunkyard config --help`,
-// `hunkyard config help`, and `hunkyard help config` all reach this one copy.
 func PrintConfigHelp() {
 	fmt.Fprint(os.Stderr, `Usage: hunkyard config [--generate|-g]
 

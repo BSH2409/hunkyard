@@ -15,8 +15,6 @@ func commitFileStatuses(t *testing.T, sha, dir string) map[string]string {
 	return paths
 }
 
-// The commit picker lists root and merge commits; selecting one shows what it
-// added (root) or what it brought in over its first parent (merge).
 func TestChangedFilesForRootAndMergeCommits(t *testing.T) {
 	dir := InitTestRepo(t)
 	root := CommitAtForTest(t, dir, "a.txt", "a\n", "root")

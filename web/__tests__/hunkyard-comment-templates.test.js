@@ -3,10 +3,6 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
 
-// --- Sandbox setup ---
-// We need window.hunkyard.shared.getCookie/setCookie available before loading
-// hunkyard-comment-templates.js. Build a minimal shim.
-
 function makeSandbox() {
   var cookieJar = '';
   var doc = {
@@ -33,12 +29,10 @@ function makeSandbox() {
   };
   var win = { hunkyard: { shared: {} } };
 
-  // Load hunkyard-shared.js to get real getCookie/setCookie.
   var sharedSrc = fs.readFileSync(path.join(__dirname, '..', 'hunkyard-shared.js'), 'utf8');
   var sharedFn = new Function('window', 'document', sharedSrc);
   sharedFn(win, doc);
 
-  // Now load the module under test.
   var src = fs.readFileSync(path.join(__dirname, '..', 'hunkyard-comment-templates.js'), 'utf8');
   var fn = new Function('window', 'document', 'module', src + '\nreturn window;');
   var mod = { exports: {} };
@@ -46,8 +40,6 @@ function makeSandbox() {
 
   return { win: win, doc: doc, mod: mod, setCookieRaw: function (v) { cookieJar = v; } };
 }
-
-// --- Tests ---
 
 test('getTemplates returns empty array when no cookie', () => {
   var sb = makeSandbox();
@@ -60,8 +52,7 @@ test('saveTemplates + getTemplates roundtrip', () => {
   var api = sb.win.hunkyard.commentTemplates;
   var templates = [{ title: 'Typo', body: 'Fix typo' }, { title: '', body: 'LGTM' }];
   api.saveTemplates(templates);
-  // Simulate browser echoing cookie back (only name=value, no attributes).
-  var raw = sb.doc.cookie.split(';')[0]; // "hunkyard-templates=..."
+  var raw = sb.doc.cookie.split(';')[0];
   sb.setCookieRaw(raw);
   assert.deepEqual(api.getTemplates(), templates);
 });
@@ -105,7 +96,6 @@ test('buildTemplateBar returns a DOM element with correct class', () => {
   var sb = makeSandbox();
   var api = sb.win.hunkyard.commentTemplates;
 
-  // Seed one template so the bar renders chips.
   api.saveTemplates([{ title: '', body: 'Nice!' }]);
   var raw = sb.doc.cookie.split(';')[0];
   sb.setCookieRaw(raw);
@@ -116,7 +106,6 @@ test('buildTemplateBar returns a DOM element with correct class', () => {
     onSaveNew: function () {},
   });
   assert.equal(bar.className, 'comment-template-bar');
-  // Should have one chip child.
   assert.equal(bar.children.length, 1);
   assert.equal(bar.children[0].className, 'template-chip');
 });

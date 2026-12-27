@@ -4,8 +4,6 @@ import {
   reviewScroller, nextFrames,
 } from './helpers';
 
-// Helpers scoped to this fixture's files. The file list is virtualized, so
-// each brings its file into view and returns the file's Pierre item.
 function planSection(page: Page) {
   return revealFile(page, 'plan.md');
 }
@@ -18,7 +16,6 @@ function exSection(page: Page) {
   return revealFile(page, 'handler.ex');
 }
 
-// The comment is stored on the expected file and line.
 async function expectCommentOn(request: APIRequestContext, filePath: string, line: number, body: string) {
   await expect.poll(async () => {
     const comments = await (await request.get(`/api/file/comments?path=${encodeURIComponent(filePath)}`)).json();
@@ -26,12 +23,10 @@ async function expectCommentOn(request: APIRequestContext, filePath: string, lin
   }).toEqual([`${line}-${line}:${body}`]);
 }
 
-// File paths in list order: walk the #filesContainer scroller top to bottom
-// and record each file header the first time it is rendered.
-// Files in list order. Items mount as they scroll into view (a rendered
-// diagram can mount a frame after the file below it), so each header's
-// position within the list is recorded and the paths sorted by it, rather
-// than trusting the order headers happen to be first seen in.
+// Items mount as they scroll into view (a rendered diagram can mount a frame
+// after the file below it), so each header's position within the list is
+// recorded and the paths sorted by it, rather than trusting the order headers
+// happen to be first seen in.
 async function listOrder(page: Page): Promise<string[]> {
   const scroller = reviewScroller(page);
   const offsets = new Map<string, number>();
@@ -51,7 +46,6 @@ async function listOrder(page: Page): Promise<string[]> {
       return el.scrollTop === before;
     });
     if (atEnd) break;
-    // Let the virtualizer mount what scrolled into view.
     await nextFrames(page);
   }
   return [...offsets.entries()].sort((a, b) => a[1] - b[1]).map(([p]) => p);
@@ -64,13 +58,10 @@ test.describe('Multi-File Mode — Loading', () => {
   });
 
   test('file tree lists all files including directory contents, with nested names and count', async ({ page, request }) => {
-    // 6 files: plan.md, main.go, handler.ex, flow.mmd, lib/utils.ex, lib/config.ex
     await expect(page.locator('.tree-file')).toHaveCount(6);
-    // lib/utils.ex and lib/config.ex appear by name
     await expect(page.locator('.tree-file-name', { hasText: 'utils.ex' })).toBeVisible();
     await expect(page.locator('.tree-file-name', { hasText: 'config.ex' })).toBeVisible();
     await expect(page.locator('#fileTreeCount')).toHaveText('6');
-    // The session is a files-mode session.
     const session = await (await request.get('/api/session')).json();
     expect(session.mode).toBe('files');
   });
@@ -79,14 +70,11 @@ test.describe('Multi-File Mode — Loading', () => {
     await expect((await planSection(page)).locator('.document-wrapper')).toBeVisible();
     await expect(diffLine(await mainGoSection(page), 1)).toBeVisible();
     await expect(diffLine(await exSection(page), 1)).toBeVisible();
-    // Nested files too
     await expect(diffLine(await revealFile(page, 'lib/utils.ex'), 1)).toBeVisible();
     await expect(diffLine(await revealFile(page, 'lib/config.ex'), 1)).toBeVisible();
   });
 
   test('preserves CLI argument order (does not sort alphabetically)', async ({ page }) => {
-    // Fixture passes: plan.md main.go handler.ex flow.mmd lib/
-    // Expected order: CLI args in given order, then directory contents (walked alphabetically)
     await expect(page.locator('.pierre-file-header').first()).toBeVisible();
     expect(await listOrder(page)).toEqual([
       'plan.md',
@@ -107,16 +95,13 @@ test.describe('Multi-File Mode — Code File Rendering', () => {
 
   test('Go file renders with syntax-highlighted code', async ({ page }) => {
     const section = await mainGoSection(page);
-    // Code files in file mode render the whole file (no diff sides)
     await expect(diffLine(section, 1)).toContainText('package');
     await expect(section.locator('code[data-additions], code[data-deletions], code[data-unified]')).toHaveCount(0);
-    // Shiki tokens carry per-theme colors as inline custom properties
     await expect(section.locator('code[data-code] [data-content] span[style*="--diffs-token"]').first()).toBeVisible();
   });
 
   test('Elixir file renders with code content', async ({ page }) => {
     const section = await exSection(page);
-    // Should contain Elixir keywords
     await expect(section.locator('code[data-code]')).toContainText('defmodule');
     await expect(section.locator('code[data-code]')).toContainText('def handle_request');
   });
@@ -180,7 +165,6 @@ test.describe('Multi-File Mode — Comments on Code Files', () => {
   });
 
   test('comment count reflects comments across all files', async ({ page, request }) => {
-    // Add comments via API on different files
     await addComment(request, 'main.go', 1, 'Go comment');
     await addComment(request, 'handler.ex', 1, 'Elixir comment');
     await addComment(request, 'lib/utils.ex', 1, 'Nested comment');
@@ -211,7 +195,6 @@ test.describe('Multi-File Mode — File Tree Interaction', () => {
     await addComment(request, 'main.go', 1, 'Badge test');
     await loadPage(page);
 
-    // The tree file for main.go should have a comment badge
     const goTreeFile = page.locator('.tree-file').filter({ hasText: 'main.go' });
     const badge = goTreeFile.locator('.tree-comment-badge');
     await expect(badge).toBeVisible();

@@ -1,14 +1,7 @@
-// hunkyard-reload.js — one page reload at a time. Starting a reload with new
-// inputs aborts the one in flight; every caller's promise settles when the
-// latest reload finishes, so code awaiting an earlier click still sees the
-// final state. A reload with the same inputs joins the one in flight.
 // Depends on no other window.hunkyard namespace.
 (function () {
   'use strict';
 
-  // createReloader(run): run(signal, key) does the work and must not touch
-  // the page once signal.aborted is true. Returns { start(key), busy(),
-  // whenIdle() }.
   function createReloader(run) {
     var current = null;
     var currentKey = null;
@@ -44,8 +37,6 @@
 
     function busy() { return !!controller; }
 
-    // whenIdle settles once no reload is running (errors are swallowed: the
-    // caller only wants to act after the page has settled).
     function whenIdle() {
       if (!controller || !current) return Promise.resolve();
       return waitLatest().catch(function () {});

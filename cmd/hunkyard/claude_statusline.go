@@ -28,8 +28,8 @@ const (
 	claudeModMarketplace   = "hunkyard-local"
 )
 
-// claudeModMarketplaceDir is the folder Claude Code reads the mod from. It
-// reads a folder marketplace in place, so new files there update the mod.
+// Claude Code reads a folder marketplace in place, so new files there update
+// the mod.
 func claudeModMarketplaceDir(home string) string {
 	return filepath.Join(home, ".hunkyard", "claude-code-mods")
 }
@@ -38,9 +38,6 @@ const claudeStatuslineQuestion = "Hunkyard's status line shows each event for on
 
 const claudeStatuslineAdded = "Added the animated status line to Claude Code. New sessions show it.\nRemove it with: claude plugin uninstall " + claudeStatuslineMod + "@" + claudeModMarketplace + "\n"
 
-// installClaudeStatusline adds the mod that animates Hunkyard's status line to
-// the Claude Code profile in use. root is the preference root, empty for the
-// default one.
 func installClaudeStatusline(root string, out io.Writer) error {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -76,8 +73,6 @@ func addClaudeStatusline(home string, hooks claudeHooks) error {
 	return nil
 }
 
-// writeClaudeStatusline writes the embedded mod and the marketplace that
-// lists it.
 func writeClaudeStatusline(home string) error {
 	files := map[string][]byte{}
 	for _, name := range []string{".claude-plugin/plugin.json", "hooks/hooks.json", "hooks/register.tsx", "hooks/animation.ts"} {
@@ -108,7 +103,6 @@ func writeClaudeStatusline(home string) error {
 	return nil
 }
 
-// refreshClaudeStatusline brings an installed mod to this version.
 func refreshClaudeStatusline(home string) error {
 	if _, err := os.Stat(claudeModMarketplaceDir(home)); errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -116,9 +110,7 @@ func refreshClaudeStatusline(home string) error {
 	return writeClaudeStatusline(home)
 }
 
-// offerClaudeStatusline asks, after `preferences install-hook --host claude`,
-// whether to add the mod: it is code that runs inside Claude Code. A script
-// or an agent is not asked; the command is in the output of install-hook.
+// Asks whether to add the mod: it is code that runs inside Claude Code.
 func offerClaudeStatusline(args []string, stdin *os.File, stderr *os.File) {
 	if len(args) == 0 || args[0] != "install-hook" {
 		return
@@ -143,8 +135,6 @@ func offerClaudeStatusline(args []string, stdin *os.File, stderr *os.File) {
 	}
 }
 
-// claudeStatuslineAnswered exists once the user has answered whether to add
-// the mod, so that an update does not ask again.
 func claudeStatuslineAnswered(home string) string {
 	return filepath.Join(home, ".hunkyard", "claude-statusline-asked")
 }
@@ -157,7 +147,6 @@ func rememberClaudeStatuslineAnswer(home string) error {
 	return os.WriteFile(answered, nil, 0o644)
 }
 
-// isYes reads the answer to a [Y/n] question.
 func isYes(answer string) bool {
 	return slices.Contains([]string{"", "y", "yes"}, strings.ToLower(strings.TrimSpace(answer)))
 }
@@ -170,8 +159,6 @@ func claudeProfileInUse() string {
 	return filepath.Join(home, ".claude")
 }
 
-// hasClaudeStatusline reports whether a Claude Code profile has the mod, on
-// or turned off by the user.
 func hasClaudeStatusline(profile string) bool {
 	var settings struct {
 		EnabledPlugins map[string]any `json:"enabledPlugins"`
@@ -184,8 +171,6 @@ func hasClaudeStatusline(profile string) bool {
 	return exists
 }
 
-// claudeHooks is a Claude Code profile with Hunkyard's hooks and the
-// preference root they use.
 type claudeHooks struct{ profile, root string }
 
 var claudeHookRoot = regexp.MustCompile(` preferences hook --event \w+ --host claude --root '([^']*)'`)
@@ -204,10 +189,6 @@ func claudeHookProfiles(home string) []claudeHooks {
 	return found
 }
 
-// updateClaudeStatusline is the status line's part of an update: it refreshes
-// an installed mod, turns on events in the line Hunkyard set up, and asks once
-// whether to add the mod to the profiles that have Hunkyard's hooks. ask
-// reports the answer, and whether there was one.
 func updateClaudeStatusline(home string, out io.Writer, ask func(question string) (yes, answered bool)) error {
 	if err := refreshClaudeStatusline(home); err != nil {
 		return err

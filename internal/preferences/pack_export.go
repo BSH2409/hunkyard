@@ -15,8 +15,7 @@ type packExport struct {
 	name, version, author, scope, repoKey, out string
 }
 
-// personalRulesBySurface groups the user's own active rules of one scope by
-// their first surface. Only the directive text leaves the store.
+// Only the directive text leaves the store.
 func (s *Store) personalRulesBySurface(scope, repoKey string) (map[string][]string, int) {
 	grouped := map[string][]string{}
 	skipped := 0
@@ -48,8 +47,6 @@ func surfaceTitle(surface string) string {
 	return strings.ToUpper(surface[:1]) + surface[1:]
 }
 
-// exportPack writes the user's rules of one scope as a team pack another
-// developer can import.
 func (s *Store) exportPack(e packExport) (map[string]any, error) {
 	if !packNamePattern.MatchString("shared-"+e.name) || strings.TrimSpace(e.version) == "" {
 		return nil, fmt.Errorf("pack name must be lowercase letters, digits and dashes, and a version is required")
@@ -95,9 +92,6 @@ func (s *Store) exportPack(e packExport) (map[string]any, error) {
 	return map[string]any{"status": "success", "out": e.out, "rules": count, "skipped": skipped, "digest": content.digest}, nil
 }
 
-// sealPack writes pack.json for the pack folder dir with the digest of its
-// current content, which is what makes a hand-written folder importable. It
-// keeps the title and emoji of a pack.json already there.
 func (s *Store) sealPack(dir, name, version, author string) (packContent, error) {
 	if !packNamePattern.MatchString("shared-"+name) || strings.TrimSpace(version) == "" || len(version) > 64 || len(author) > 128 {
 		return packContent{}, fmt.Errorf("pack name must be lowercase letters, digits and dashes, and a version is required")
@@ -116,8 +110,6 @@ func (s *Store) sealPack(dir, name, version, author string) (packContent, error)
 	return content, os.WriteFile(filepath.Join(dir, "pack.json"), append(manifest, '\n'), 0o644)
 }
 
-// repositoryMarkdown renders this repository's own rules as one markdown
-// document a developer can commit (for example as the seed of a pack).
 func (s *Store) repositoryMarkdown(repoKey string) string {
 	grouped, _ := s.personalRulesBySurface("repository", repoKey)
 	var out strings.Builder

@@ -1,20 +1,7 @@
 (function () {
   'use strict';
 
-  /**
-   * createSSE(url, handlers, opts) → { close, source }
-   *
-   * Thin wrapper around EventSource that:
-   * - Registers typed event listeners from a handler map
-   * - Parses JSON data for each event (passes raw string on parse failure)
-   * - Provides a close() method for cleanup
-   *
-   * EventSource handles reconnection natively — no custom retry logic needed.
-   *
-   * handlers: { 'event-name': function(data) { ... }, ... }
-   * opts.onOpen:  called when connection opens
-   * opts.onError: called on connection error (before native retry)
-   */
+  /** EventSource handles reconnection natively — no custom retry logic needed. */
   function createSSE(url, handlers, opts) {
     opts = opts || {};
     var source = new EventSource(url);
@@ -49,8 +36,6 @@
     };
   }
 
-  // coalesced wraps an async refresh so events never overlap it: one run at a
-  // time, and events that arrive meanwhile share a single follow-up run.
   function coalesced(run) {
     var inFlight = null;
     var queued = false;

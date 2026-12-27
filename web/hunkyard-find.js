@@ -1,22 +1,14 @@
 (function() {
   'use strict';
 
-  // Find in the review list. Pierre virtualizes rows, so the browser's own
-  // find (Cmd+F) only sees the lines near the viewport. This searches Hunkyard's
-  // file model instead, jumps with Pierre's scroll API and marks matches in
-  // the mounted shadow roots with the CSS Custom Highlight API (the same
-  // approach as quote highlights in hunkyard-pierre-dom.js).
-  //
-  // The caller supplies the model (opts.files, opts.linesFor) and the
-  // navigation (opts.reveal); this module owns the bar, the match list and
-  // the highlights.
+  // Pierre virtualizes rows, so the browser's own find (Cmd+F) only sees the lines
+  // near the viewport. This searches Hunkyard's file model instead.
 
   const HIGHLIGHT_ALL = 'hunkyard-find';
   const HIGHLIGHT_CURRENT = 'hunkyard-find-current';
   const MAX_MATCHES = 10000;
   const SEARCH_BATCH_SIZE = 16;
 
-  // Styles injected into Pierre's shadow roots (append to unsafeCSS).
   const UNSAFE_CSS =
     '::highlight(' + HIGHLIGHT_ALL + ') { background-color: var(--hunkyard-find-bg); color: inherit; }' +
     '::highlight(' + HIGHLIGHT_CURRENT + ') { background-color: var(--hunkyard-find-current-bg); color: var(--hunkyard-find-current-fg); }';
@@ -35,11 +27,8 @@
     return out;
   }
 
-  // Every match of `query` across `files`. `linesFor(file)` returns the
-  // file's displayed rows as [{ side, line, text }] in display order (a row
-  // may cache its folded text as `folded`). Files are walked from index
-  // `startAt`, wrapping around, so a capped list starts where the reader is.
-  // Matching is case-insensitive unless `caseSensitive`.
+  // Files are walked from index `startAt`, wrapping around, so a capped list starts
+  // where the reader is.
   function collectMatches(files, query, linesFor, caseSensitive, startAt) {
     const out = [];
     if (!query || files.length === 0) return out;
@@ -67,7 +56,6 @@
     return !!a && !!b && a.path === b.path && a.side === b.side && a.line === b.line && a.nth === b.nth;
   }
 
-  // Ranges for each occurrence of `query` in an element's text.
   function rangesInElement(el, query, caseSensitive) {
     const nodes = [];
     let text = '';
@@ -101,8 +89,6 @@
     return ranges;
   }
 
-  // Side of a rendered row, matching linesFor: 'old' for deletions, '' for
-  // the new side, context and whole-file views.
   function rowSide(el) {
     return el.closest('code[data-deletions]') || el.dataset.lineType === 'change-deletion' ? 'old' : '';
   }
@@ -115,8 +101,8 @@
     return root.querySelectorAll('code [data-content] > [data-line]');
   }
 
-  // Selected text, including a selection inside Pierre's shadow roots
-  // (Chromium reports those as collapsed on the Selection itself).
+  // Chromium reports a selection inside Pierre's shadow roots as collapsed on the
+  // Selection itself.
   function selectedText(hostSelector) {
     const sel = window.getSelection && window.getSelection();
     if (!sel || sel.rangeCount === 0) return '';
@@ -143,7 +129,7 @@
     let searchIncomplete = false;
     let matchedRows = new Set();
     let returnFocus = null;
-    let startPath = null; // file the current query started from
+    let startPath = null;
 
     const bar = document.createElement('div');
     bar.className = 'hunkyard-find-bar';
@@ -169,7 +155,6 @@
       bar.classList.toggle('hunkyard-find-empty', !!query && matches.length === 0 && !loadRun);
     }
 
-    // Highlights: every match in the mounted rows, plus the current one.
     function hosts() {
       return Array.from(document.querySelectorAll(hostSelector));
     }
@@ -213,7 +198,6 @@
       return currentRange;
     }
 
-    // Pierre mounts rows on scroll; highlight them once per frame.
     let syncQueued = false;
     function queueSync() {
       if (syncQueued || !open) return;
@@ -221,7 +205,6 @@
       requestAnimationFrame(function() { syncQueued = false; syncHighlights(); });
     }
 
-    // Recompute the match list, keeping the current match when it still exists.
     function search(keepPosition) {
       const prev = matches[current];
       const files = opts.files();
@@ -305,7 +288,6 @@
       });
     }
 
-    // Long lines scroll sideways inside Pierre; bring the match into view.
     function scrollRangeIntoView(range) {
       const el = range.startContainer.parentElement;
       const scroller = el && el.closest('[data-code]');
@@ -327,7 +309,6 @@
       if (query) loadPending();
     }
 
-    // Under the toolbar and in line with the file cards, whichever panels are open.
     function placeOverList() {
       const list = document.getElementById('filesContainer');
       if (!list) return;
@@ -393,11 +374,9 @@
     bar.querySelector('.hunkyard-find-next').addEventListener('click', function() { go(current + 1); input.focus(); });
     bar.querySelector('.hunkyard-find-close').addEventListener('click', hide);
 
-    // Cmd+F (Ctrl+F off macOS) opens the bar while the review list is up.
-    // Pressing it again with the bar focused falls through to the browser's
-    // own find, as does any press while find has nothing to search.
-    // Cmd/Ctrl+G and Shift+Cmd/Ctrl+G step through matches. On macOS Ctrl+F
-    // is left alone: it moves the caret in text fields.
+    // Pressing it again with the bar focused falls through to the browser's own find,
+    // as does any press while find has nothing to search. On macOS Ctrl+F is left
+    // alone: it moves the caret in text fields.
     const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
     document.addEventListener('keydown', function(e) {
       const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
@@ -414,17 +393,14 @@
         go(current + (e.shiftKey ? -1 : 1));
       }
     }, true);
-    // Esc inside the bar (input or buttons) closes it.
     bar.addEventListener('keydown', function(e) {
       if (e.key !== 'Escape') return;
       e.preventDefault();
       e.stopPropagation();
       hide();
     });
-    // Esc from the page or the review list. The page's keymap calls this
-    // first in its Esc handling, so one Esc closes only the bar and the next
-    // one reaches the keymap. Text fields keep their own Esc; focus elsewhere
-    // (a dialog, the header) is left alone.
+    // The page's keymap calls this first in its Esc handling, so one Esc closes only
+    // the bar and the next one reaches the keymap. Text fields keep their own Esc.
     const scopeSelector = opts.scopeSelector || '#filesContainer';
     function closeFromEscape(e) {
       if (!open || e.key !== 'Escape') return false;
@@ -438,9 +414,7 @@
 
     return {
       unsafeCSS: UNSAFE_CSS,
-      // Call when Pierre mounts or unmounts rows (onPostRender).
       rowsChanged: queueSync,
-      // Call when the file list or a file's rows change.
       filesChanged: function() {
         if (!open || !query) return;
         if (loadRun && loadRun.files !== opts.files()) {
@@ -452,7 +426,6 @@
         loadPending();
       },
       isOpen: function() { return open; },
-      // Call from the page's Esc handling; true when it closed the bar.
       closeFromEscape: closeFromEscape,
       open: show,
       close: hide,

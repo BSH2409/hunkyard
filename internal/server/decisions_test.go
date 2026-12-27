@@ -13,7 +13,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/feedback"
 )
 
-// askServer is a review bound to an owner, as `hunkyard ask` needs.
 func askServer(t *testing.T) (*Server, *Session, *feedback.Owner) {
 	t.Helper()
 	s, sess := newTestServer(t)

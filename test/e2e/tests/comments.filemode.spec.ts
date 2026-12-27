@@ -20,7 +20,6 @@ test.describe('Comments — File Mode', () => {
     const textarea = page.locator('.comment-form textarea');
     await expect(textarea).toBeFocused();
 
-    // Typing @ opens the file picker autocomplete with the session's files.
     await textarea.pressSequentially('@');
     const dropdown = page.locator('.file-picker-dropdown');
     await expect(dropdown).toBeVisible();

@@ -1,7 +1,6 @@
 package yardtui
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -33,10 +32,6 @@ func fixtureRule(id, status, scopeKind, repoKey string, surfaces ...string) pref
 	}
 }
 
-// fixtureInventory lists the rules in the order the live filter shows them,
-// the global ones first: r-cand, r-dormant, r-active, r-core, r-conf1,
-// r-conf2, r-imported, then r-dup1 (milo) and r-dup2 (orion); the retired
-// filter shows r-retired, r-merged.
 func fixtureInventory() preferences.Inventory {
 	core := fixtureRule("r-core", "core", "global", "", "communication")
 	core.IsPinned = true
@@ -77,11 +72,8 @@ func fixtureInventory() preferences.Inventory {
 	}
 }
 
-// fixtureSurfaces is a subset of the canonical list: api is one no rule uses.
 var fixtureSurfaces = []string{"api", "architecture", "communication", "naming", "ruby", "security", "testing"}
 
-// keys reads whitespace-separated tokens: a single rune is a printable key,
-// "space" is ' ', anything longer is a key name.
 func keys(tokens string) []termui.Key {
 	result := []termui.Key{}
 	for _, token := range strings.Fields(tokens) {
@@ -135,9 +127,9 @@ func TestModelUpdate(t *testing.T) {
 		keys               []termui.Key
 		wantEffect         *Effect
 		wantStatusContains string
-		wantForm           formKind // checked with wantInput when set
+		wantForm           formKind
 		wantInput          string
-		unchangedAfter     []termui.Key // when set, the model must equal the one these keys give
+		unchangedAfter     []termui.Key
 	}
 	tests := []testCase{
 		{name: "accept a candidate", keys: keys("2 a"), wantEffect: &Effect{Kind: effectAccept, RuleID: "r-cand"}},
@@ -445,13 +437,11 @@ func TestModelLoadedClampsSuggestions(t *testing.T) {
 }
 
 type fakeCurator struct {
-	calls []string
-	err   error
-	// advise plays an Advise call; nil answers leave.
+	calls        []string
+	err          error
 	advise       func(ctx context.Context, key string, progress func(preferences.AdviceEvent)) (preferences.Advice, error)
 	adviserLabel string
 	adviserErr   error
-	captured     preferences.CaptureResult // what YardCreateRule answers; zero means the rule was created
 }
 
 func (f *fakeCurator) Advise(ctx context.Context, key string, progress func(preferences.AdviceEvent)) (preferences.Advice, error) {
@@ -520,9 +510,8 @@ func (f *fakeCurator) IgnoreObservation(id string) (preferences.CurationResult, 
 func (f *fakeCurator) CreateRuleFromObservation(input preferences.ObservationRule) (preferences.CurationResult, error) {
 	return f.record("CreateRuleFromObservation", input)
 }
-func (f *fakeCurator) YardCreateRule(directive, scope, repoKey, cwd string, surfaces []string, feedback string) (preferences.CaptureResult, error) {
-	_, err := f.record("YardCreateRule", fmt.Sprintf("%q %q %q %q %q %q", directive, scope, repoKey, cwd, surfaces, feedback))
-	return cmp.Or(f.captured, preferences.CaptureResult{Status: "success", Action: "activated"}), err
+func (f *fakeCurator) CreateRuleByHand(directive, scopeKind, repoKey string, surfaces []string) (preferences.CurationResult, error) {
+	return f.record("CreateRuleByHand", fmt.Sprintf("%q %q %q %q", directive, scopeKind, repoKey, surfaces))
 }
 
 func (f *fakeCurator) MutePackRule(pack, key string, mute bool) (map[string]any, error) {
@@ -558,7 +547,7 @@ func TestExecute(t *testing.T) {
 		{effect: Effect{Kind: effectCreate, ObservationID: "o1", NewRule: newRule}, wantCall: "CreateRuleFromObservation {o1 D global  [naming] <nil>}", wantStatus: "Rule created."},
 		{
 			effect:     Effect{Kind: effectCreate, NewRule: preferences.ObservationRule{Directive: "D", ScopeKind: "repository", RepoKey: repoA, Surfaces: []string{"naming", "ruby"}}},
-			wantCall:   `YardCreateRule "D" "repository" "` + repoA + `" "" ["naming" "ruby"] "D"`,
+			wantCall:   `CreateRuleByHand "D" "repository" "` + repoA + `" ["naming" "ruby"]`,
 			wantStatus: "Rule created.",
 		},
 		{effect: Effect{Kind: effectMute, Pack: "shared-tidy", RuleID: "r1"}, wantCall: "MutePackRule shared-tidy r1 true", wantStatus: "Pack rule muted."},
@@ -594,10 +583,6 @@ func TestExecuteReturnsRefusal(t *testing.T) {
 		if !errors.As(err, &got) || got != refusal || err.Error() != refusal.Message || status != "" {
 			t.Fatalf("%s: status = %q, err = %v", effect.Kind, status, err)
 		}
-	}
-	ignored := &fakeCurator{captured: preferences.CaptureResult{Status: "no_work", Action: "ignored", Reason: "sensitive_content"}}
-	if status, err := Execute(ignored, Effect{Kind: effectCreate, NewRule: preferences.ObservationRule{Directive: "D", ScopeKind: "global", Surfaces: []string{"naming"}}}); err == nil || err.Error() != "The rule was not created: sensitive content." || status != "" {
-		t.Fatalf("an ignored rule: status = %q, err = %v", status, err)
 	}
 	if _, err := Execute(&fakeCurator{}, Effect{Kind: "bogus"}); err == nil {
 		t.Fatal("unknown effect kind: want an error")

@@ -179,8 +179,6 @@ func TestPublishIncludesCanonicalChecklistStatuses(t *testing.T) {
 		t.Fatalf("published checklist = %+v in round %d, want %+v in round 3", batch.ReviewChecklist, batch.Round, want)
 	}
 
-	// With no comments and no checked items, the complete checklist still
-	// appears in the feedback batch.
 	info = sess.GetSessionInfo()
 	publication = map[string]any{"round": 3, "revision": info.ReviewChecklistRevision, "reviewed_ids": []string{}}
 	status, batch, body = publish("checklist-all-open", publication)

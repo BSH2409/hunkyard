@@ -4,7 +4,6 @@ import {
   switchToDocumentView, mdDocument, clickWhenHittable, recordClassAdditions, expectClassAddedTo,
 } from './helpers';
 
-// A resolved comment on plan.md, through the resolve API.
 async function seedResolvedComment(request: APIRequestContext, line = 1): Promise<string> {
   const mdPath = await getMdPath(request);
   const comment = await addComment(request, mdPath, line, 'Resolved comment');
@@ -12,7 +11,6 @@ async function seedResolvedComment(request: APIRequestContext, line = 1): Promis
   return comment.id;
 }
 
-// Inline (not panel) comment blocks that hold a resolved card.
 function resolvedBlocks(page: Page) {
   return page.locator('.comment-block:not(.panel-comment-block)').filter({
     has: page.locator('.resolved-card'),
@@ -28,7 +26,6 @@ test.describe('Hide Resolved', () => {
     await seedResolvedComment(request, 1);
     await loadPage(page);
 
-    // The settings panel offers the toggle.
     await page.click('#settingsToggle');
     const pane = page.locator('.settings-pane[data-pane="settings"]');
     await expect(pane.locator('.settings-display-label').filter({ hasText: 'Hide resolved' })).toBeVisible();
@@ -36,7 +33,6 @@ test.describe('Hide Resolved', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('.settings-overlay')).not.toHaveClass(/active/);
 
-    // Diff view: the resolved inline comment is visible by default; h toggles it.
     await mdSection(page);
     await expect(resolvedBlocks(page).first()).toBeVisible();
     await page.keyboard.press('h');
@@ -44,9 +40,8 @@ test.describe('Hide Resolved', () => {
     await page.keyboard.press('h');
     await expect(resolvedBlocks(page).first()).toBeVisible();
 
-    // Document view: hiding also drops the has-comment highlight on the
-    // resolved range, and showing brings it back. (Under Pierre the document
-    // annotation is rebuilt on toggle, so node identity is not asserted.)
+    // Under Pierre the document annotation is rebuilt on toggle, so node
+    // identity is not asserted.
     await switchToDocumentView(page);
     const doc = mdDocument(page);
     await expect(doc.locator('.line-block.has-comment').first()).toBeVisible();
@@ -80,17 +75,14 @@ test.describe('Hide Resolved', () => {
     await expectClassAddedTo(page, 'comment-nav-highlight', next, openA);
     await expectClassAddedTo(page, 'comment-nav-highlight', next, resolved);
 
-    // Hidden: from the (now hidden) resolved comment, prev skips to A.
     await page.keyboard.press('h');
     await expect(page.locator('.comment-card.resolved-card')).toBeHidden();
     await expectClassAddedTo(page, 'comment-nav-highlight', prev, openA);
 
-    // Shown again: next lands on the resolved comment.
     await page.keyboard.press('h');
     await expect(page.locator('.comment-card.resolved-card')).toBeVisible();
     await expectClassAddedTo(page, 'comment-nav-highlight', next, resolved);
 
-    // Hidden: next from it skips straight to C.
     await page.keyboard.press('h');
     await expect(page.locator('.comment-card.resolved-card')).toBeHidden();
     await expectClassAddedTo(page, 'comment-nav-highlight', next, openC);
@@ -115,7 +107,6 @@ test.describe('Hide Resolved', () => {
     await expect(resolvedBlocks(page)).toBeHidden();
     await expect(page.locator('.comment-card.resolved-card')).toBeHidden();
 
-    // Persisted in the consolidated hunkyard-settings cookie
     const stored = await page.evaluate(() => {
       const match = document.cookie.match(/(?:^|;\s*)hunkyard-settings=([^;]+)/);
       if (!match) return null;

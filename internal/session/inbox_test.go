@@ -16,7 +16,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// fakeDaemon answers the health probe and, when stateOK, the inbox state.
 func fakeDaemon(t *testing.T, key, cwd, branch string, stateOK bool) {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -10,9 +10,6 @@ import (
 	"testing"
 )
 
-// movableHome is a home folder as Hunkyard 2.x left it: a format 3 store under
-// ~/.agents, with the persona copies, hooks, lock files and maintenance job
-// that go with it. It returns the home folder and the crontab.
 func movableHome(t *testing.T, storeName string) (home string, crontab *string) {
 	t.Helper()
 	home = t.TempDir()
@@ -384,8 +381,6 @@ func TestDoctorWarnsAboutLegacyStoreBesideTheNewOne(t *testing.T) {
 	if check := doctorCheck(s.doctor(), "legacy_store"); check != nil {
 		t.Fatalf("legacy_store reported without an old folder: %v", check)
 	}
-	// An older Hunkyard still running after the upgrade recreates the old
-	// folder and writes there; the new store never sees it.
 	legacy := filepath.Join(s.config.Root, "hunkyard-preferences", "observations")
 	if err := os.MkdirAll(legacy, 0700); err != nil {
 		t.Fatal(err)

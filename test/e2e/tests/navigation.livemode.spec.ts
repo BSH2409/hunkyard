@@ -10,12 +10,10 @@ test.describe('navigation — link, pushState, redirects (Scenarios 10–13)', (
   test('link click in iframe lands on /dashboard', async ({ page }) => {
     await page.goto('/live');
     await waitForAgentReady(page);
-    // Default Comment mode intercepts clicks for pinning — Browse first.
     await exitPinMode(page);
     await expect(getIframe(page).locator('#dash-link')).toBeVisible();
     await getIframe(page).locator('#dash-link').click();
     await expect(getIframe(page).locator('#dash-title')).toBeVisible();
-    // Chrome breadcrumb updates via route announcer.
     await expect(page.locator('#liveRouteName')).toHaveText('/dashboard');
   });
 
@@ -34,7 +32,8 @@ test.describe('navigation — link, pushState, redirects (Scenarios 10–13)', (
     const frame = getIframe(page);
     const markers = frame.locator('.hunkyard-live-marker');
     const routeConsent = page.getByRole('checkbox', { name: 'Save URL query and fragment with feedback' });
-    const activeVariant = () => frame.locator('body').evaluate(() => location.search + location.hash);
+    // Reading the location throws while the page navigates, and expect.poll does not retry a throw.
+    const activeVariant = () => frame.locator('body').evaluate(() => location.search + location.hash).catch(() => null);
     for (const [index, variant] of ['?tab=billing#details', '?tab=billing#summary', '?tab=shipping'].entries()) {
       await frame.locator('body').evaluate((_body, suffix) => history.pushState({}, '', '/' + suffix), variant);
       await expect.poll(activeVariant).toBe(variant);
@@ -90,7 +89,6 @@ test.describe('navigation — link, pushState, redirects (Scenarios 10–13)', (
     await waitForAgentReady(page);
     await exitPinMode(page);
     await setIframeRoute(page, '/redirect-same');
-    // Iframe content lands on /dashboard via proxy's same-origin redirect rewrite.
     await expect(getIframe(page).locator('#dash-title')).toBeVisible();
   });
 

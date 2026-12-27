@@ -11,18 +11,15 @@ import (
 
 var probeDaemonFocusFn = probeDaemonFocusReal
 
-// ProbeDaemonFocus contacts the running daemon (if any) and returns its Focus.
 func ProbeDaemonFocus() *Focus {
 	return probeDaemonFocusFn()
 }
 
-// ProbeDaemonFocusForSession reads focus from one explicitly selected daemon.
 // It avoids inheriting focus metadata from a sibling review in the same cwd.
 func ProbeDaemonFocusForSession(entry daemon.SessionEntry) *Focus {
 	return fetchSessionFocus(&http.Client{Timeout: 2 * time.Second}, entry.Host, entry.Port)
 }
 
-// SetProbeDaemonFocusFnForTest replaces daemon focus probing during tests.
 func SetProbeDaemonFocusFnForTest(fn func() *Focus) (restore func()) {
 	prev := probeDaemonFocusFn
 	if fn == nil {
@@ -76,20 +73,16 @@ func fetchSessionFocus(client *http.Client, host string, port int) *Focus {
 	return running.Focus
 }
 
-// RunningReview is what a daemon reports about the review it serves.
 type RunningReview struct {
-	Focus   *Focus `json:"focus"`
-	Branch  string `json:"branch"`
-	BaseRef string `json:"base_ref"`
-	Round   int    `json:"review_round"`
-	Root    string `json:"cwd"`
-	// CWD and Args are the folder and paths the daemon was started with.
-	CWD  string   `json:"-"`
-	Args []string `json:"-"`
+	Focus   *Focus   `json:"focus"`
+	Branch  string   `json:"branch"`
+	BaseRef string   `json:"base_ref"`
+	Round   int      `json:"review_round"`
+	Root    string   `json:"cwd"`
+	CWD     string   `json:"-"`
+	Args    []string `json:"-"`
 }
 
-// FindRunningReview asks the daemon that stores its review at identity, or
-// returns nil when none runs. Without an answer only CWD and Args are set.
 func FindRunningReview(identity string) *RunningReview {
 	sessions, _ := daemon.ListAllSessions()
 	for _, entry := range sessions {
@@ -123,9 +116,6 @@ func fetchRunningReview(client *http.Client, host string, port int) *RunningRevi
 	return &running
 }
 
-// ResolvePullScope reconstructs the active change-request layer for imported
-// remote comments. Forge + ChangeNumber preserve the PR focus key (pr:N);
-// BaseSHA + HeadSHA preserve range identity as a fallback.
 func ResolvePullScope(cj *HunkyardJSON) InheritedScope {
 	if focus := ProbeDaemonFocus(); focus != nil && focus.Kind == FocusRange {
 		return InheritedScope{

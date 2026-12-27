@@ -8,8 +8,6 @@ import (
 
 var versionPattern = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$`)
 
-// compareVersions orders release versions by semver precedence. A version
-// that does not parse, such as "dev", sorts below every release.
 func compareVersions(a, b string) int {
 	pa, pb := versionPattern.FindStringSubmatch(a), versionPattern.FindStringSubmatch(b)
 	switch {
@@ -28,7 +26,6 @@ func compareVersions(a, b string) int {
 	return comparePrerelease(pa[4], pb[4])
 }
 
-// IsNewerVersion reports whether candidate is a later release than current.
 func IsNewerVersion(candidate, current string) bool {
 	return compareVersions(candidate, current) > 0
 }

@@ -20,13 +20,10 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// annotateDaemon registers a fake review daemon that records the
-// annotations it receives.
 func annotateDaemon(t *testing.T, received *map[string]any) string {
 	return annotateDaemonIn(t, received, "")
 }
 
-// annotateDaemonIn registers the fake daemon as serving a review of cwd.
 func annotateDaemonIn(t *testing.T, received *map[string]any, cwd string) string {
 	t.Helper()
 	testutil.SetHome(t, t.TempDir())
@@ -62,7 +59,7 @@ func TestAnnotateCLIPostsParsedAnnotations(t *testing.T) {
 	if err := os.WriteFile(profile, []byte("mode: set\nexample.com/demo/server.go:2.1,3.2 1 0\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Chdir(t.TempDir()) // the agent runs annotate from somewhere else
+	t.Chdir(t.TempDir())
 	var out bytes.Buffer
 	if err := annotateCommand([]string{"--format", "coverprofile", "--session", key, profile}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)

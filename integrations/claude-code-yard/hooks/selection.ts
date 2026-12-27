@@ -1,11 +1,9 @@
-// What the view selects from the inventory, and why a rule refuses a key.
 // Shared by the reducers and the drawing; mirrors internal/yardtui/model.go.
 
 import type { ComplianceFilter, Form, Inventory, InventoryObservation, InventoryPack, InventoryRule, Mode, RuleGrades, Scope, StatusFilter, Suggestion, ViewState } from '../types'
 
 export const READ_ONLY_MESSAGE = 'imported rules are read-only'
 
-/** A rule retired or merged into another is not live. */
 export const isLive = (rule: InventoryRule) => rule.status !== 'superseded'
 
 const hasStatus =
@@ -57,7 +55,7 @@ export const KIND_LABELS: Record<string, string> = {
 
 export const statusFilterOf = (view: ViewState) => STATUS_FILTERS.find(filter => filter.name === view.statusFilter) ?? STATUS_FILTERS[0]!
 
-/** Sorts global first and a repository by its short name; the full key keeps two repositories of one name apart. */
+/** The full key keeps two repositories of one name apart. */
 const groupKey = (scope: Scope) => (scope.kind === 'global' ? '' : `${repoShortName(scope.repoKey)}\0${scope.repoKey}`)
 
 const byGroup = (a: InventoryRule, b: InventoryRule) => {
@@ -74,7 +72,6 @@ export function prepareRulesFrame(inventory: Inventory, view: ViewState): ViewSt
   return frame
 }
 
-/** The rules the filters show, grouped by scope in the order the list shows the groups. */
 export function visibleRules(inventory: Inventory, view: RulesFrame): InventoryRule[] {
   if (view[frameRuleOrder]) return view[frameRuleOrder]
   const status = statusFilterOf(view)
@@ -106,11 +103,9 @@ export const ruleById = (inventory: Inventory, id: string): InventoryRule | unde
 export const observationById = (inventory: Inventory, id: string): InventoryObservation | undefined =>
   inventory.observations.find(observation => observation.id === id)
 
-/** The one rule of a stale-candidate suggestion. */
 export const onlyRule = (inventory: Inventory, suggestion: Suggestion): InventoryRule | undefined =>
   suggestion.rule_ids.length === 1 ? ruleById(inventory, suggestion.rule_ids[0]!) : undefined
 
-/** Why a rule refuses a key, or '' when it takes it. */
 export function ruleKeyRefusal(rule: InventoryRule, key: string): string {
   if (!rule.is_editable) return READ_ONLY_MESSAGE
   if (key === 'a' && rule.status !== 'candidate' && rule.status !== 'dormant') return 'Only candidate or dormant rules can be accepted.'
@@ -123,7 +118,6 @@ export const scopeOf = (rule: InventoryRule): Scope => ({ kind: rule.scope_kind,
 
 export const sameScope = (a: Scope, b: Scope) => a.kind === b.kind && a.repoKey === b.repoKey
 
-/** Global, then each known repository. */
 export const scopeChoices = (inventory: Inventory): Scope[] => [
   { kind: 'global', repoKey: '' },
   ...inventory.repositories.map(repoKey => ({ kind: 'repository' as const, repoKey })),
@@ -131,7 +125,6 @@ export const scopeChoices = (inventory: Inventory): Scope[] => [
 
 export const scopeName = (scope: Scope) => (scope.kind === 'global' ? 'global' : repoShortName(scope.repoKey))
 
-/** Drops the "-<12 hex>" digest a repository key ends with. */
 export function repoShortName(repoKey: string): string {
   const match = /^(.*)-([0-9a-f]{12})$/.exec(repoKey)
   return match ? match[1]! : repoKey
@@ -139,35 +132,27 @@ export function repoShortName(repoKey: string): string {
 
 export const sortedUnique = (values: readonly string[]) => [...new Set(values)].sort()
 
-/** Every pack some rule comes from, sorted. */
 export const packsInUse = (inventory: Inventory) => sortedUnique(inventory.rules.flatMap(rule => (rule.pack ? [rule.pack] : [])))
 
-/** Every selection layer some rule ranks in, sorted. */
 export const layersInUse = (inventory: Inventory) => sortedUnique(inventory.rules.flatMap(rule => (rule.layer ? [rule.layer] : [])))
 
-/** A pack as the Yard names it: its emoji and title, or its name. */
 export const packTitle = (pack: InventoryPack) => [pack.emoji, pack.title].filter(Boolean).join(' ') || pack.name
 
-/** The pack filter's value as the Yard names it. */
 export function packName(inventory: Inventory, name: string): string {
   const pack = inventory.packs.find(one => one.name === name)
   return pack ? packTitle(pack) : name || 'all'
 }
 
-/** A selection layer in words, or "all". */
 export const layerName = (layer: string) => layer.replaceAll('_', ' ') || 'all'
 
-/** Why a pack rule does not reach sessions here, in words. */
 export const NOT_DELIVERED_TEXT: Record<string, string> = {
   muted: 'muted',
   pack_not_active_here: 'its pack does not reach this repository',
   displaced_by_personal: 'a personal rule hides it',
 }
 
-/** Modes whose keys type into the draft. */
 export const TEXT_MODES = new Set<Mode>(['search', 'editDirective', 'mergeDirective', 'newRuleDirective', 'examplePrefer', 'exampleAvoid'])
 
-/** The text modes of an example's two sides, each up to EXAMPLE_LIMIT characters. */
 export const EXAMPLE_MODES = new Set<Mode>(['examplePrefer', 'exampleAvoid'])
 
 /** The most characters one side of an example may have (preferences.MaxExampleRunes). */
@@ -179,13 +164,10 @@ export const DIRECTIVE_LIMIT = 240
 /** A draft's length as the engine counts it: whitespace runs as one space, the ends trimmed. */
 export const draftLength = (draft: string) => [...draft.trim().replace(/\s+/g, ' ')].length
 
-/** The example form's choice, in chooser order. */
 export const EXAMPLE_CHOICES = ['Change the example', 'Remove the example']
 
-/** Modes that show a surfaces checklist. */
 export const SURFACE_MODES = new Set<Mode>(['surfaces', 'newRuleSurfaces'])
 
-/** How many options the open chooser has; a confirmation has Yes and No. */
 export function choiceCount(mode: Mode, form: Form): number {
   if (mode === 'confirm') return 2
   if (mode === 'mergeRetain') return form.members.length
@@ -193,8 +175,6 @@ export function choiceCount(mode: Mode, form: Form): number {
   if (SURFACE_MODES.has(mode)) return form.options.length
   return form.scopes.length
 }
-
-// ── Cursors ─────────────────────────────────────────────────────────────
 
 const PAGE_STEP = 10
 
@@ -220,5 +200,4 @@ export function movedCursor(cursor: number, count: number, key: string): number 
 
 export const clamped = (cursor: number, count: number) => Math.max(0, Math.min(cursor, count - 1))
 
-/** A sorted copy of values with value added or removed. */
 export const toggled = (values: readonly string[], value: string) => (values.includes(value) ? values.filter(one => one !== value) : sortedUnique([...values, value]))

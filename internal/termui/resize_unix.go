@@ -8,8 +8,6 @@ import (
 	"syscall"
 )
 
-// watchResize reports SIGWINCH on resized; resizes that arrive before the
-// loop takes the last one fold into it.
 func watchResize() (resized <-chan struct{}, cancel func()) {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGWINCH)

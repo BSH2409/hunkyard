@@ -15,7 +15,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
-// telemetryOn isolates the telemetry folder and returns a reader of its events.
 func telemetryOn(t *testing.T) func() []map[string]any {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "telemetry")
@@ -178,7 +177,6 @@ func TestFeedbackEvents(t *testing.T) {
 	t.Setenv("HUNKYARD_PREFERENCES_HOME", t.TempDir())
 	hdr := map[string]string{feedback.OwnerHeader: owner.Credential()}
 
-	// An await that times out records nothing.
 	if rec := serve(s, http.MethodGet, "/api/feedback/await?timeout=10ms", "", hdr); rec.Code != http.StatusOK {
 		t.Fatalf("await = %d %s", rec.Code, rec.Body)
 	}

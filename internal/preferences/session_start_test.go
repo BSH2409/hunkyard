@@ -37,8 +37,6 @@ func sessionStartResponse(t *testing.T, s *Store, cwd string) map[string]any {
 	return sessionStartFrom(t, s, cwd, "startup")
 }
 
-// sessionStartFrom runs SessionStart for session s1; an empty source leaves
-// the field out, as an older host does.
 func sessionStartFrom(t *testing.T, s *Store, cwd, source string) map[string]any {
 	t.Helper()
 	fields := map[string]any{"hook_event_name": "SessionStart", "session_id": "s1", "cwd": cwd}

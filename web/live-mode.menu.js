@@ -8,7 +8,6 @@
     root.hunkyard.live.menu = api;
   }
 })(typeof window !== 'undefined' ? window : globalThis, function () {
-  // escapeHTML — delegates to the canonical window.hunkyard.shared.escapeHTML.
   var escapeHTML = (typeof window !== 'undefined' && window.hunkyard && window.hunkyard.shared)
     ? window.hunkyard.shared.escapeHTML
     : function (s) { return String(s == null ? '' : s)

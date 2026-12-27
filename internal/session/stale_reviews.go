@@ -10,7 +10,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/daemon"
 )
 
-// StaleReview describes a review past the retention cutoff.
 type StaleReview struct {
 	Key        string
 	Path       string
@@ -21,7 +20,6 @@ type StaleReview struct {
 	Comments   int
 }
 
-// FindStaleReviews lists review identities older than days and skips live sessions.
 func FindStaleReviews(revDir string, days int) []StaleReview {
 	entries, err := os.ReadDir(revDir)
 	if err != nil {
@@ -47,7 +45,6 @@ func FindStaleReviews(revDir string, days int) []StaleReview {
 			continue
 		}
 
-		// Legacy v3 flat reviews also expire.
 		if !strings.HasSuffix(name, ".json") {
 			continue
 		}

@@ -60,12 +60,6 @@ test('applyRoundStart falls back to currentRoute then "/" for path', () => {
 });
 
 test('applyRoundStart re-fetches comments so replies posted mid-round appear', async () => {
-  // Regression for Bug D: replies posted during round N (e.g. by the agent
-  // via `hunkyard comment --reply-to`) didn't appear when round N+1 started.
-  // Round-start re-rendered the panel from stale state; comments-changed
-  // SSE listener exists but events emitted during the round transition
-  // were lost (panel re-renders before the reload lands). Round-start
-  // itself must trigger a canonical re-fetch.
   let reloads = 0;
   const ctl = create({
     state: {},
@@ -76,7 +70,6 @@ test('applyRoundStart re-fetches comments so replies posted mid-round appear', a
     reloadComments: () => { reloads++; return Promise.resolve(); },
   });
   ctl.applyRoundStart(2);
-  // Allow the queued microtask (Promise chain in applyCommentsChanged) to settle.
   await Promise.resolve();
   await Promise.resolve();
   assert.equal(reloads, 1, 'round-start must re-fetch comments to capture mid-round replies');
@@ -85,7 +78,6 @@ test('applyRoundStart re-fetches comments so replies posted mid-round appear', a
 test('applyRoundStart fires tab badge when document is hidden', () => {
   let badgeCalls = 0;
   const state = { setTabBadge: () => { badgeCalls++; } };
-  // Simulate hidden tab: define global document with visibilityState='hidden'
   global.document = { visibilityState: 'hidden', getElementById: () => null };
   const ctl = create({
     state,
@@ -130,9 +122,6 @@ test('applyCommentsChanged invokes reloadComments', async () => {
 });
 
 test('applyCommentsChanged coalesces overlapping reloads', async () => {
-  // A burst of comments-changed events (e.g. agent posting many replies in
-  // quick succession) must not trigger N parallel reloads. The dedup guard
-  // collapses overlapping calls into a single trailing reload.
   let inFlight = 0;
   let maxConcurrent = 0;
   let reloads = 0;
@@ -157,7 +146,6 @@ test('applyCommentsChanged coalesces overlapping reloads', async () => {
   ctl.applyCommentsChanged();
   resolveFirst();
   await a;
-  // Wait one more microtask tick so the trailing reload can settle.
   await Promise.resolve();
   await Promise.resolve();
   assert.equal(maxConcurrent, 1, 'reloads must not run in parallel');
@@ -165,9 +153,6 @@ test('applyCommentsChanged coalesces overlapping reloads', async () => {
 });
 
 test('applyCommentsChanged swallows reloadComments rejections', async () => {
-  // SSE handlers must not let an exception break the connection. A
-  // rejected reload should be logged and the in-flight guard reset so the
-  // next event can still trigger a reload.
   let reloads = 0;
   const ctl = create({
     state: {},
@@ -186,24 +171,9 @@ test('applyCommentsChanged swallows reloadComments rejections', async () => {
 });
 
 test('round transition surfaces a reply that landed between rounds (DOM-asserted)', async () => {
-  // User-visible regression for Bug B: a reply posted via
-  // `hunkyard comment --reply-to` between round N's finish and round N+1's
-  // start did NOT appear in the panel after the round flipped, even though
-  // the reply was already on disk. The previous agent's fetch-count test
-  // passed despite the user-visible bug — so this asserts the rendered
-  // DOM, not internal call counts.
-  //
-  // Setup uses the real panel-render module + a stub renderLivePinRow
-  // that emits the comment body + each reply.body as text. The
-  // reloadComments dep mimics the real one: pull the latest list from a
-  // staged fetch queue, write into state.comments, then render the panel.
-  // Step 1 stages a comment with zero replies; step 2 stages the SAME
-  // comment with one reply. Triggering applyRoundStart must end with the
-  // reply's body text rendered in panelBody.
   const panelRender = require('../live-mode.panel-render.js');
   require('../live-route-utils.js');
 
-  // Minimal DOM — same shape as live-mode.panel-render.test.js.
   function makeNode(tag) {
     const el = {
       nodeType: 1, tagName: String(tag || 'div').toUpperCase(),
@@ -271,8 +241,6 @@ test('round transition surfaces a reply that landed between rounds (DOM-asserted
   const panelBody = makeNode('div');
   panelBody.className = 'comments-panel-body';
   const utils = require('../live-route-utils.js');
-  // Stub row module that puts the comment body and each reply.body in
-  // textContent so flatText() can find them.
   const win = {
     hunkyard: {
       liveUtils: utils,
@@ -319,7 +287,6 @@ test('round transition surfaces a reply that landed between rounds (DOM-asserted
       state, els: { panelBody }, utils, shared: null,
     });
 
-    // Initial render: one comment, zero replies.
     state.comments = [{
       id: 'c1', body: 'pin body', author: 'me', resolved: false,
       replies: [],
@@ -329,9 +296,6 @@ test('round transition surfaces a reply that landed between rounds (DOM-asserted
     assert.ok(flatText(panelBody).includes('pin body'), 'initial render must show pin body');
     assert.ok(!flatText(panelBody).includes('looks great'), 'reply text must not be present yet');
 
-    // Stage what the next reload returns: the same comment, now with a
-    // reply attached. This is exactly the data the server has on disk
-    // when round N+1 starts (the reply was written during round N).
     const nextFetch = [{
       id: 'c1', body: 'pin body', author: 'me', resolved: false,
       replies: [{ id: 'r1', body: 'looks great after the fix', author: 'them' }],
@@ -345,7 +309,6 @@ test('round transition surfaces a reply that landed between rounds (DOM-asserted
       announceLive: () => {},
       setUIState: () => {},
       reloadComments: () => {
-        // Mimic loadAllComments + refreshPanel: pull staged data, then render.
         state.comments = nextFetch.slice();
         return Promise.resolve().then(() => { panelCtl.renderCommentsPanel(); });
       },
@@ -366,10 +329,6 @@ test('round transition surfaces a reply that landed between rounds (DOM-asserted
 });
 
 test('applyRoundStart triggers iframe reload so reviewers see freshly-rendered UI', () => {
-  // Regression for Bug C: when round 2 starts the iframe (proxied target
-  // page) wasn't reloaded, so reviewers saw stale UI even after the agent
-  // shipped fixes between rounds. The round-start handler must signal the
-  // iframe to refresh.
   let reloads = 0;
   const ctl = create({
     state: {},
@@ -384,7 +343,6 @@ test('applyRoundStart triggers iframe reload so reviewers see freshly-rendered U
 });
 
 test('install does nothing when EventSource is unavailable', () => {
-  // create() with no global EventSource — install() must not throw.
   const ctl = create({
     state: {},
     pinsByRoute: () => ({}),
@@ -392,8 +350,6 @@ test('install does nothing when EventSource is unavailable', () => {
     announceLive: () => {},
     setUIState: () => {},
   });
-  // EventSource not defined in Node — install catches the construction
-  // failure and returns undefined.
   const res = ctl.install();
   assert.equal(res, undefined);
 });

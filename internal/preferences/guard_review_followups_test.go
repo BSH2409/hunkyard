@@ -8,7 +8,6 @@ import (
 	"testing"
 )
 
-// Two commands racing on one allow-once: exactly one may pass.
 func TestOneAllowOnceAuthorizesOneCommand(t *testing.T) {
 	s, ruleID := guardedStore(t, "staged_paths", "*-plan.md")
 	repo := guardRepo(t)
@@ -41,8 +40,6 @@ func TestOneAllowOnceAuthorizesOneCommand(t *testing.T) {
 	}
 }
 
-// `git -C other add . && git -C other commit` names the repository with a
-// relative path; the staged files of that repository are checked.
 func TestGuardResolvesRelativeGitCAgainstTheShellDirectory(t *testing.T) {
 	s, _ := guardedStore(t, "staged_paths", "docs/superpowers/**")
 	parent := t.TempDir()

@@ -10,7 +10,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/config"
 )
 
-// stringSliceFlag collects repeated --cookie values.
 type stringSliceFlag []string
 
 func (s *stringSliceFlag) String() string { return strings.Join(*s, "; ") }
@@ -20,10 +19,6 @@ func (s *stringSliceFlag) Set(v string) error {
 	return nil
 }
 
-// resolveLiveCookies merges cookie values from CLI flags and config (global +
-// project). Precedence: inline flags and explicit --cookie-file override config
-// file paths, but all provided sources are merged (later duplicates are left to
-// the upstream). Relative cookie file paths resolve against configDir.
 func resolveLiveCookies(flagCookies []string, flagCookieFile string, cfg config.Config, configDir string) (string, error) {
 	var parts []string
 	parts = append(parts, flagCookies...)
@@ -71,10 +66,6 @@ func joinCookieHeader(parts []string) string {
 	return strings.Join(out, "; ")
 }
 
-// readLiveCookieFile reads cookies from a file. Supports:
-//   - a raw Cookie header value (one line or multiple lines joined)
-//   - Netscape cookie jar lines (tab-separated); name/value columns are used
-//   - comment lines starting with # (ignored)
 func readLiveCookieFile(path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -108,9 +99,6 @@ func parseNetscapeCookieLine(line string) (name, value string, ok bool) {
 	return name, value, true
 }
 
-// resolveLiveCookiesWithCDP merges manual/config/file cookies with cookies read
-// from a Chrome DevTools endpoint. Explicit manual cookies override CDP cookies
-// with the same name.
 func resolveLiveCookiesWithCDP(
 	ctx context.Context,
 	flagCookies []string,

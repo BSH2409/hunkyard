@@ -6,8 +6,6 @@ import { LIVE, fixture, gradedFixture, keys, packFixture, press, typed } from '.
 
 const down = (count: number) => Array<string>(count).fill('j')
 
-// Every place the menu opens on: each suggestions kind, each live rule, a retired
-// rule, a rule with two marks.
 const STARTS: [string, string[]][] = [
   ['the conflict', keys('1')],
   ['the duplicate', keys('1 j')],
@@ -21,7 +19,6 @@ const STARTS: [string, string[]][] = [
   ['a retired rule marked', keys('2 t t t t space')],
 ]
 
-// The places only the pack fixture has: a pack rule, a muted one, a pack.
 const PACK_STARTS: [string, string[], Inventory][] = [
   ['a pack rule', keys('2 j j j j j j'), packFixture()],
   ['a muted pack rule', keys('2 t t t t end'), packFixture()],
@@ -61,7 +58,6 @@ describe('the actions menu', () => {
     const starts: [string, string[], Inventory][] = [...STARTS.map(([name, sequence]): [string, string[], Inventory] => [name, sequence, fixture()]), ...PACK_STARTS]
     for (const [, sequence, inventory] of starts) {
       for (const item of menuItems(press(inventory, sequence).view, inventory).items) {
-        // A conflict's Keep rows stand for c on each member.
         expect(item.shortcut).toBe(item.member >= 0 ? '' : item.key)
         if (item.member < 0) rowKeys.add(item.key)
       }

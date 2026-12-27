@@ -38,7 +38,6 @@
     }
     _scheduleDrain() {
       if (this._scheduled) return;
-      // No work and no catch-up pending → don't bother scheduling.
       if (this._queue.length === 0 && !this._catchUpPending) return;
       this._scheduled = true;
       this.raf(() => this._drain());

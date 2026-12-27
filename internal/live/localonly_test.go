@@ -43,8 +43,6 @@ func TestLocalProxyRejectsExternalTargets(t *testing.T) {
 	}
 }
 
-// An app that redirects off-site gets the notice stub, not an error: the
-// proxy never follows the redirect, and only the reviewer can open the URL.
 func TestLocalProxyTurnsExternalRedirectIntoNotice(t *testing.T) {
 	if os.Getenv("HUNKYARD_LOCAL_PROXY_TEST") != "1" {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestLocalProxyTurnsExternalRedirectIntoNotice$", "-test.count=1")
@@ -75,8 +73,6 @@ func TestLocalProxyTurnsExternalRedirectIntoNotice(t *testing.T) {
 
 }
 
-// A reviewed page loads what it loads when opened directly (fonts, captcha
-// scripts); HUNKYARD_BLOCK_EXTERNAL=1 restores the strict local policy.
 func TestLocalProxyPagePolicyDefaultsToTheAppsOwn(t *testing.T) {
 	if os.Getenv("HUNKYARD_LOCAL_PROXY_TEST") != "1" {
 		for _, block := range []string{"", "1"} {

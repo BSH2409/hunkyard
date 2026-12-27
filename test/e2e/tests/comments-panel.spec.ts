@@ -5,8 +5,6 @@ import {
   openDocLineComment, roundComplete, waitForScrollStable, reviewScroller,
   recordClassAdditions, expectClassAddedTo, classAdditions, publishFixtureReview } from './helpers';
 
-// Comment links and highlighted code in panel cards: comment-markdown.spec.ts.
-
 const HIGHLIGHT = 'comment-card-highlight';
 
 function commentsPanel(page: Page) {
@@ -21,15 +19,12 @@ function panelCard(page: Page, id: string) {
   return page.locator(`.panel-comment-block .comment-card[data-comment-id="${id}"]`);
 }
 
-// The inline (not panel) card for a comment. Not revealed through the tree:
-// mdSection() would scroll the file header back into view and undo a jump.
+// Not revealed through the tree: mdSection() would scroll the file header back
+// into view and undo a jump.
 function inlineCard(page: Page, id: string) {
   return page.locator(`.comment-block:not(.panel-comment-block) .comment-card[data-comment-id="${id}"]`);
 }
 
-// ============================================================
-// Comments Panel — Git Mode
-// ============================================================
 test.describe('Comments Panel — Git Mode', () => {
   test.beforeEach(async ({ request }) => {
     await clearAllComments(request);
@@ -41,7 +36,6 @@ test.describe('Comments Panel — Git Mode', () => {
 
     await page.keyboard.press('Shift+C');
     await expect(commentsPanel(page)).not.toHaveClass(/comments-panel-hidden/);
-    // Empty state when there are no comments.
     await expect(page.locator('.comments-panel-empty')).toBeVisible();
     await expect(page.locator('.comments-panel-empty')).toContainText('No comments yet');
 
@@ -53,14 +47,12 @@ test.describe('Comments Panel — Git Mode', () => {
     await page.locator('.comments-panel-close').click();
     await expect(commentsPanel(page)).toHaveClass(/comments-panel-hidden/);
 
-    // The shortcuts pane documents the toggle.
     await page.keyboard.press('?');
     await expect(page.locator('.settings-overlay')).toHaveClass(/active/);
     await expect(page.locator('.settings-pane[data-pane="shortcuts"]')).toContainText('Toggle comments panel');
     await page.keyboard.press('Escape');
     await expect(page.locator('.settings-overlay')).not.toHaveClass(/active/);
 
-    // Open state is not persisted across reloads.
     await page.keyboard.press('Shift+C');
     await expect(commentsPanel(page)).not.toHaveClass(/comments-panel-hidden/);
     await loadPage(page);
@@ -84,7 +76,6 @@ test.describe('Comments Panel — Git Mode', () => {
     await addComment(request, goPath, 1, 'Go comment');
     await loadPage(page);
 
-    // Clicking the count badge number opens the panel (and closes it again below).
     const badgeEl = page.locator('#commentCountNumber');
     await expect(badgeEl).toBeVisible();
     await badgeEl.click();
@@ -97,15 +88,11 @@ test.describe('Comments Panel — Git Mode', () => {
     expect(firstIdx).toBeGreaterThanOrEqual(0);
     expect(secondIdx).toBeGreaterThan(firstIdx);
 
-    // Line references: single line and multi-line range.
     await expect(panelCard(page, lineRef.id).locator('.comment-line-ref')).toContainText('Line 5');
     await expect(panelCard(page, range.id).locator('.comment-line-ref')).toContainText('Lines 2-4');
 
-    // One file name header per file with comments.
     await expect(page.locator('.comments-panel-file-name')).toHaveCount(2);
 
-    // Fresh comments: no carried-forward badges, a Resolve action, and no
-    // resolved filter while nothing is resolved.
     const card = panelCard(page, lineRef.id);
     await expect(card.locator('.carried-forward-label')).toHaveCount(0);
     await expect(card.locator('.resolve-btn--active')).toHaveCount(0);
@@ -141,7 +128,6 @@ test.describe('Comments Panel — Git Mode', () => {
     await switchToDocumentView(page);
     await recordClassAdditions(page, HIGHLIGHT);
 
-    // Start away from the comment (the last line of plan.md).
     await reviewScroller(page).evaluate(el => { el.scrollTop = 0; });
     await waitForScrollStable(page);
     await expect(inlineCard(page, target.id)).not.toBeInViewport();
@@ -166,7 +152,6 @@ test.describe('Comments Panel — Git Mode', () => {
     await recordClassAdditions(page, HIGHLIGHT);
     await page.keyboard.press('Shift+C');
 
-    // Resolve: card turns resolved and offers Unresolve.
     const card = panelCard(page, fileComment.id);
     await card.locator('.comment-actions button[aria-label="Resolve thread"]').click();
     await expect(card).toHaveClass(/resolved-card/);
@@ -177,7 +162,6 @@ test.describe('Comments Panel — Git Mode', () => {
     await expectClassAddedTo(page, HIGHLIGHT, () => card.locator('.comment-header-left').click(), fileComment.id);
     expect(await classAdditions(page, HIGHLIGHT)).toEqual([fileComment.id]);
 
-    // Unresolve from the Resolved filter; it shows under Open again.
     await page.locator('#commentsFilterPill .toggle-btn[data-filter="resolved"]').click();
     await expect(panelCards(page)).toHaveCount(1);
     await card.locator('.comment-actions button[aria-label="Unresolve thread"]').click();
@@ -186,8 +170,6 @@ test.describe('Comments Panel — Git Mode', () => {
     await expect(card).not.toHaveClass(/resolved-card/);
     await expect(card.locator('.comment-actions button[aria-label="Resolve thread"]')).toBeVisible();
 
-    // Review-level comments resolve from the panel too (All filter keeps
-    // the card listed once it is resolved).
     await page.locator('#commentsFilterPill .toggle-btn[data-filter="all"]').click();
     const reviewCard = panelCard(page, reviewComment.id);
     await expect(reviewCard.locator('.comment-actions button[aria-label="Resolve thread"]')).toBeVisible();
@@ -196,14 +178,10 @@ test.describe('Comments Panel — Git Mode', () => {
     await expect(reviewCard.locator('.comment-actions button[aria-label="Unresolve thread"]')).toBeVisible();
   });
 
-  // Resolution written by the agent into the review file and carried into the
-  // next round (not the resolve API).
   test('a resolved carried-forward comment shows as resolved and its card scrolls to the inline comment', async ({ page, request }) => {
     const mdPath = await getMdPath(request);
     const comment = await addComment(request, mdPath, 1, 'Resolve and scroll');
 
-    // Finish to write the review file, mark the comment resolved in it, then
-    // complete the round so it is carried forward.
     await publishFixtureReview(request);
     const hunkyardJsonPath = await getReviewFilePath(request);
     const hunkyardJson = JSON.parse(fs.readFileSync(hunkyardJsonPath, 'utf-8'));

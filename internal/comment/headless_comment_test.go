@@ -88,8 +88,6 @@ func TestCommentsReadFilesFromTheReviewsRoot(t *testing.T) {
 	}
 }
 
-// serveReview registers a daemon that stores its review at reviewPath and
-// answers /api/session with info, or with an error when info is nil.
 func serveReview(t *testing.T, launch, reviewPath string, info *session.SessionInfo) {
 	t.Helper()
 	testutil.SetHome(t, t.TempDir())

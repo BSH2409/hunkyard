@@ -272,7 +272,6 @@ func TestEnvMapAndJSONPayload(t *testing.T) {
 	if !strings.Contains(payload, `"files_with_comments"`) || !strings.Contains(payload, `"a.go"`) || !strings.Contains(payload, `"b.go"`) {
 		t.Fatalf("payload missing files_with_comments: %s", payload)
 	}
-	// empty comments arrays render as [] (not null)
 	if !strings.Contains(payload, `"comments_unresolved_json": []`) {
 		t.Fatalf("payload missing empty array: %s", payload)
 	}

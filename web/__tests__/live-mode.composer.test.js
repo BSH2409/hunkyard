@@ -2,15 +2,14 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
-// chipLabel and escapeHTML now delegate to shared modules at runtime.
-// In Node.js test context, set up the globals before requiring the composer.
+// Set up the globals before requiring the composer: chipLabel and escapeHTML
+// delegate to shared modules.
 const helpers = require('../hunkyard-comment-card-helpers.js');
 globalThis.window = globalThis.window || globalThis;
 globalThis.window.hunkyard = globalThis.window.hunkyard || {};
 globalThis.window.hunkyard.commentCardHelpers = helpers;
 globalThis.window.hunkyard.shared = { escapeHTML: helpers.escapeHtml };
 
-// Now require the composer — it will pick up the globals.
 delete require.cache[require.resolve('../live-mode.composer.js')];
 const { renderComposerHTML, chipLabel } = require('../live-mode.composer.js');
 
@@ -23,7 +22,6 @@ test('renderComposerHTML escapes user-controlled fields', () => {
   });
   assert.ok(!html.includes('<script>'));
   assert.ok(!html.includes('<x>'), 'accessible_name must be escaped');
-  // selector must NOT appear in the composer chrome (drop verbose CSS path).
   assert.ok(!html.includes('css_selector'));
 });
 
@@ -34,7 +32,6 @@ test('renderComposerHTML omits outerHTML preview', () => {
     viewport_width: 1, viewport_height: 1,
     accessible_name: 'Greeting', role: '', landmark: '',
   });
-  // No html-preview <pre>; just the chip label drives identification.
   assert.ok(!html.includes('hunkyard-live-composer-html-preview'));
   assert.ok(html.includes('Greeting'));
 });
@@ -75,7 +72,7 @@ test('chipLabel falls back to tag name when nothing else', () => {
 test('chipLabel truncates long names', () => {
   const long = 'x'.repeat(120);
   const out = chipLabel({ accessible_name: long, outer_html: '', tag_chain: [] });
-  assert.ok(out.length <= 61); // 60 + ellipsis
+  assert.ok(out.length <= 61);
   assert.ok(out.endsWith('…'));
 });
 

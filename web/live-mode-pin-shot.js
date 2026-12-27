@@ -1,5 +1,3 @@
-// live-mode-pin-shot.js — keeps the screenshot the frame captured for the pin
-// being composed, uploads it, and builds the pin's screenshot fields.
 // Depends on no other window.hunkyard namespace.
 (function () {
   'use strict';

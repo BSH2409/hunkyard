@@ -3,7 +3,6 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
 
-// Load hunkyard-icons.js in a fake-browser sandbox.
 const src = fs.readFileSync(path.join(__dirname, '..', 'hunkyard-icons.js'), 'utf8');
 const fn = new Function('window', 'document', src + '\nreturn window;');
 const sandbox = { window: {}, document: {} };

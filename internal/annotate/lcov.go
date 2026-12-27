@@ -7,7 +7,6 @@ import (
 	"strings"
 )
 
-// parseLcov reads an lcov tracefile. `DA:line,0` lines become uncovered marks.
 func parseLcov(r io.Reader, opts Options) (Annotations, error) {
 	out := Annotations{Tool: "coverage", Marks: map[string][]Mark{}}
 	scanner := bufio.NewScanner(r)

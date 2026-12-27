@@ -15,7 +15,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/telemetry"
 )
 
-// telemetryOn isolates the telemetry folder and returns a reader of its events.
 func telemetryOn(t *testing.T) func() []map[string]any {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "telemetry")
@@ -348,7 +347,7 @@ func TestHookHostAndEventAreValidated(t *testing.T) {
 
 func TestSessionStartSweepsOncePerDay(t *testing.T) {
 	_ = telemetryOn(t)
-	telemetry.MarkHookProcess() // a hook process: only SessionStart may sweep
+	telemetry.MarkHookProcess()
 	dir := os.Getenv("HUNKYARD_TELEMETRY_DIR")
 	s := testStore(t)
 	s.hostKind = "claude"

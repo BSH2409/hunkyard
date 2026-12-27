@@ -321,7 +321,7 @@ func TestRealSessionsPreserveBinaryChanges(t *testing.T) {
 	base := gitT(t, root, "rev-parse", "HEAD")
 	gitT(t, root, "add", ".")
 	gitT(t, root, "commit", "-m", "binary changes")
-	s, err = NewGitSessionLenient(&vcs.GitVCS{}, nil)
+	s, err = NewRangeSession(&vcs.GitVCS{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -329,6 +329,34 @@ func TestRealSessionsPreserveBinaryChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(s)
+}
+
+func TestRangeSessionDoesNotScanTheWorkingTree(t *testing.T) {
+	root := initTestRepo(t)
+	setHome(t, t.TempDir())
+	t.Chdir(root)
+	base := gitT(t, root, "rev-parse", "HEAD")
+	gitT(t, root, "checkout", "-qb", "feature")
+	writeFile(t, filepath.Join(root, "README.md"), "# Updated\n")
+	gitT(t, root, "commit", "-qam", "range change")
+	head := gitT(t, root, "rev-parse", "HEAD")
+	writeFile(t, filepath.Join(root, "README.md"), "# Not committed\n")
+	calls := gitCalls(t)
+	s, err := NewRangeSession(&vcs.GitVCS{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetFocus(Focus{Kind: FocusRange, BaseSHA: base, HeadSHA: head}); err != nil {
+		t.Fatal(err)
+	}
+	for _, call := range calls() {
+		if strings.Contains(call, "ls-files") || strings.Contains(call, "status") && !strings.Contains(call, "name-status") {
+			t.Errorf("scanned the working tree: git %s", call)
+		}
+	}
+	if s.Branch != "feature" || s.BaseBranchName != "main" || s.compareBaseRef != base || len(s.Files) != 1 {
+		t.Fatalf("branch %q, base %q at %q, %d files", s.Branch, s.BaseBranchName, s.compareBaseRef, len(s.Files))
+	}
 }
 
 func TestCommitRangeRemainsAvailableWithGitFilters(t *testing.T) {
@@ -346,7 +374,7 @@ func TestCommitRangeRemainsAvailableWithGitFilters(t *testing.T) {
 	if _, err := NewSessionFromFiles([]string{"README.md"}, nil); err == nil {
 		t.Fatal("file-mode filtered comparison accepted")
 	}
-	s, err := NewGitSessionLenient(&vcs.GitVCS{}, nil)
+	s, err := NewRangeSession(&vcs.GitVCS{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

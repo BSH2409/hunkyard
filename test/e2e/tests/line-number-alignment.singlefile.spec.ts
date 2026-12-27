@@ -1,16 +1,10 @@
 import { test, expect, type Locator } from '@playwright/test';
 import { loadPage } from './helpers';
 
-// Regression: in document view the gutter line-number must line up
-// with the first line of the rendered text for headings AND paragraphs. The
-// bug was that heading/paragraph top margins pushed the text down inside the
-// flex row while the number stayed pinned at the row top. We assert the
-// vertical delta between the number's top and the first rendered text line's
-// top stays small. A correctly-aligned block sits ~0-3px off (ascender gap);
-// the regression produced 7-9px. 4px is a comfortable, non-flaky threshold.
+// A correctly-aligned block sits ~0-3px off (ascender gap); the regression
+// produced 7-9px. 4px is a comfortable, non-flaky threshold.
 const MAX_DELTA = 4;
 
-// |top(.line-num) - top(first text line)| for the .line-block holding `el`.
 function topDelta(el: Locator): Promise<number> {
   return el.evaluate((node) => {
     const block = node.closest('.line-block');
@@ -43,7 +37,6 @@ test.describe('Line number alignment — Single File Mode', () => {
     const targets: Array<[string, Locator]> = [
       ['h1', page.locator('h1#authentication-plan')],
       ['h2', page.locator('h2#overview')],
-      // The paragraph under "Overview" — a top-level <p> in its own line-block.
       ['paragraph', page.locator('.line-content > p', { hasText: 'adding API key authentication' })],
     ];
     for (const [name, el] of targets) {

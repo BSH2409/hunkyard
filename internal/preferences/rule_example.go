@@ -7,20 +7,13 @@ import (
 	"unicode/utf8"
 )
 
-// MaxExampleRunes is the most characters one side of an example may have.
 const MaxExampleRunes = 160
 
-// RuleExample is a rule's example in the rule-writing convention's sense:
-// the smallest snippet that follows the rule and the same thing done the
-// way the rule replaces. As a change to a rule, a nil *RuleExample leaves
-// the rule's example as it is, an empty one (both sides "") removes it,
-// and any other sets it.
 type RuleExample struct {
 	Prefer string `json:"prefer"`
 	Avoid  string `json:"avoid"`
 }
 
-// String is "prefer X / avoid Y", or "no example" for a removal.
 func (e RuleExample) String() string {
 	if e.IsRemoval() {
 		return "no example"
@@ -28,13 +21,8 @@ func (e RuleExample) String() string {
 	return "prefer " + e.Prefer + " / avoid " + e.Avoid
 }
 
-// IsRemoval reports whether e, given as a change, removes the example.
 func (e RuleExample) IsRemoval() bool { return e.Prefer == "" && e.Avoid == "" }
 
-// checkExample returns e with each side normalized, or a refusal whose
-// sentence names the problem. It is the one check of an example: the
-// rule schema, the curation operations and the auto resolve and polish
-// parsers all use it.
 func checkExample(e RuleExample, ruleID string) (RuleExample, error) {
 	refuse := func(format string, args ...any) error {
 		return &CurationError{Code: "invalid_example", Message: fmt.Sprintf(format, args...), RuleID: ruleID}
@@ -61,8 +49,6 @@ func checkExample(e RuleExample, ruleID string) (RuleExample, error) {
 	return e, nil
 }
 
-// checkedExampleChange checks a change to a rule's example: nil and a
-// removal pass as they are, anything else must be a valid example.
 func checkedExampleChange(change *RuleExample, ruleID string) (*RuleExample, error) {
 	if change == nil || change.IsRemoval() {
 		return change, nil
@@ -74,8 +60,6 @@ func checkedExampleChange(change *RuleExample, ruleID string) (*RuleExample, err
 	return &checked, nil
 }
 
-// exampleDropNote is the pane's note for an example a model proposed that
-// the Yard dropped: "example dropped: " and why, from a lower-case word.
 func exampleDropNote(err error) string {
 	why := []rune(err.Error())
 	if len(why) > 0 {
@@ -84,7 +68,6 @@ func exampleDropNote(err error) string {
 	return "example dropped: " + string(why)
 }
 
-// ruleExampleOf is the example r stores, or nil.
 func ruleExampleOf(r rule) *RuleExample {
 	stored := record(r["example"])
 	if stored == nil {
@@ -93,8 +76,6 @@ func ruleExampleOf(r rule) *RuleExample {
 	return &RuleExample{Prefer: textField(stored["prefer"]), Avoid: textField(stored["avoid"])}
 }
 
-// applyExampleChange gives r the change's example: nil leaves r as it is,
-// a removal deletes its example. It reports whether r changed.
 func applyExampleChange(r rule, change *RuleExample) bool {
 	if change == nil {
 		return false
@@ -108,7 +89,6 @@ func applyExampleChange(r rule, change *RuleExample) bool {
 	return before == nil || *before != *change
 }
 
-// validateStoredExample checks the example field of a stored rule.
 func validateStoredExample(value any) error {
 	stored, ok := value.(map[string]any)
 	if !ok {
@@ -129,10 +109,6 @@ func validateStoredExample(value any) error {
 	return nil
 }
 
-// settleProposedExample checks the example a model proposed, against
-// current, the rule's example (nil for a new rule). An invalid example is
-// dropped and the advice says why; one that changes nothing is dropped
-// quietly. It reports whether the advice still changes the example.
 func settleProposedExample(advice *Advice, current *RuleExample) bool {
 	switch {
 	case advice.Example == nil:
@@ -155,7 +131,6 @@ func settleProposedExample(advice *Advice, current *RuleExample) bool {
 	return advice.Example != nil
 }
 
-// writeRuleExample lists a rule's example in a prompt, or that it has none.
 func writeRuleExample(prompt *strings.Builder, example *RuleExample) {
 	if example == nil {
 		prompt.WriteString("Example: none\n")

@@ -7,27 +7,19 @@ const FILE_PORT = process.env.HUNKYARD_TEST_FILE_PORT || '3124';
 const SINGLE_PORT = process.env.HUNKYARD_TEST_SINGLE_PORT || '3125';
 const MULTI_PORT = process.env.HUNKYARD_TEST_MULTI_PORT || '3127';
 const RANGE_PORT = process.env.HUNKYARD_TEST_RANGE_PORT || '3128';
-// Large-review perf fixture (300 files / ~9k changed lines + big markdown).
 const PERF_PORT = process.env.HUNKYARD_TEST_PERF_PORT || '3134';
-// Huge-review fixture (~2,500 files) whose flat document is taller than 2^22px.
 const HUGE_PORT = process.env.HUNKYARD_TEST_HUGE_PORT || '3136';
-// Live mode: a local upstream app proxied into the review page.
 const LIVE_PORT = process.env.HUNKYARD_TEST_LIVE_PORT || '3129';
-// Big working tree (5,000 tracked, 300 untracked, 30,000 ignored files) behind selected code paths.
 const BIGTREE_PORT = process.env.HUNKYARD_TEST_BIGTREE_PORT || '3138';
-// The local-only build omits executable-preview projects.
-// Mobile project re-uses the git-mode fixture — no separate server needed.
 const MOBILE_PORT = GIT_PORT;
 const debug = !!process.env.E2E_DEBUG;
 
-// E2E_ONLY_SERVER restricts the managed webServers to a single fixture,
-// set per project invocation by test/e2e/run.sh (e.g. git, file, huge).
-// Playwright boots every webServer entry for every
-// `npx playwright test --project=X` call; entries for fixtures run.sh did
-// not pre-start (matrix shards) would be launched concurrently by each
-// parallel invocation and fail with EADDRINUSE. Each entry's server is
-// pre-started by run.sh, so the kept entry is always reused, never booted.
-// Unset (default): all entries — local runs behave exactly as before.
+// Playwright boots every webServer entry for every `npx playwright test
+// --project=X` call; entries for fixtures run.sh did not pre-start (matrix
+// shards) would be launched concurrently by each parallel invocation and fail
+// with EADDRINUSE. Each entry's server is pre-started by run.sh, so the kept
+// entry is always reused, never booted. Unset (default): all entries — local
+// runs behave exactly as before.
 const ONLY_SERVER = process.env.E2E_ONLY_SERVER || 'all';
 const STRICT_FLAKE_SERVERS = new Set(['perf', 'huge']);
 
@@ -91,8 +83,6 @@ const allFixtureServers: FixtureServer[] = [
     command: `bash setup-fixtures-perf.sh ${PERF_PORT}`,
     url: `http://localhost:${PERF_PORT}/api/session`,
     reuseExistingServer: true,
-    // Fixture generates 300 files (+ optional go build when HUNKYARD_BIN is
-    // unset, e.g. cold local runs outside run.sh which prebuilds).
     timeout: 120_000,
     stdout: 'pipe',
   },
@@ -127,21 +117,17 @@ export default defineConfig({
   fullyParallel: false,
   retries: process.env.CI ? 1 : 0,
   // The structural guardrail projects must be deterministic: a pass-on-retry
-  // there hides a real regression (perf's tree-jump flaked in most CI runs
-  // before its settle check tolerated Pierre remounts). run.sh runs each
-  // project in its own invocation with E2E_ONLY_SERVER set, so this scopes
-  // the strict mode to those projects without touching global retries.
+  // there hides a real regression. run.sh runs each project in its own
+  // invocation with E2E_ONLY_SERVER set, so this scopes the strict mode to
+  // those projects without touching global retries.
   failOnFlakyTests: !!process.env.CI && STRICT_FLAKE_SERVERS.has(ONLY_SERVER),
   workers: 1,
   reporter: process.env.CI
     ? [['github'], ['html', { open: 'never' }], ['list']]
     : [['html', { open: 'never' }], ['list']],
 
-  // Per-test timeout: 60s on CI (some tests write review files and wait for
-  // SSE events); 30s locally is fine since slow tests won't hit it in practice.
   timeout: process.env.CI ? 60_000 : 30_000,
 
-  // Hard ceiling so a single hung test can't stall the entire job.
   globalTimeout: process.env.CI ? 20 * 60 * 1000 : undefined,
 
   use: {
@@ -211,9 +197,8 @@ export default defineConfig({
     },
 
     {
-      // Perf guardrails against a 300-file / ~9k-line review. Asserts
-      // structural budgets (mounted bodies, DOM nodes, longtask TBT), not
-      // wall-clock time, so it stays green on slow runners.
+      // Asserts structural budgets (mounted bodies, DOM nodes, longtask TBT),
+      // not wall-clock time, so it stays green on slow runners.
       name: 'perf',
       testMatch: /\.perf\.spec\.ts$/,
       use: {
@@ -222,9 +207,6 @@ export default defineConfig({
       },
     },
     {
-      // Deep navigation in a review whose document exceeds 2^22px — the
-      // height at which Chrome stopped painting/hit-testing under a
-      // single-axis overflow clip.
       name: 'huge',
       testMatch: /\.huge\.spec\.ts$/,
       use: {

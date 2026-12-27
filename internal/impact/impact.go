@@ -1,6 +1,3 @@
-// Package impact finds what a changed file touches: the symbols its diff
-// defines or removes, the other files that mention them, and which of those
-// are tests. Matching is textual (word boundaries), not a call graph.
 package impact
 
 import (
@@ -20,7 +17,6 @@ const (
 	maxTests    = 20
 )
 
-// Mention is a line in another file that mentions a changed symbol.
 type Mention struct {
 	Path   string `json:"path"`
 	Line   int    `json:"line"`
@@ -28,20 +24,17 @@ type Mention struct {
 	Text   string `json:"text"`
 }
 
-// TestFile is a test file that mentions changed symbols.
 type TestFile struct {
 	Path    string `json:"path"`
 	Hits    int    `json:"hits"`
 	Changed bool   `json:"changed"`
 }
 
-// Truncation says which lists were cut at their cap.
 type Truncation struct {
 	Mentions bool `json:"callers"`
 	Tests    bool `json:"tests"`
 }
 
-// Result is the impact of one changed file.
 type Result struct {
 	Symbols   []string   `json:"symbols"`
 	Mentions  []Mention  `json:"callers"`
@@ -49,8 +42,6 @@ type Result struct {
 	Truncated Truncation `json:"truncated"`
 }
 
-// GrepFunc searches tracked files for whole-word mentions of words, leaving
-// out excludePath.
 type GrepFunc func(ctx context.Context, words []string, excludePath string) ([]vcs.GrepHit, error)
 
 var definitions = map[string][]*regexp.Regexp{
@@ -80,11 +71,8 @@ var languages = map[string]string{
 	".rb": "ruby", ".py": "python",
 }
 
-// stopSymbols are names too common to search for usefully.
 var stopSymbols = map[string]bool{"main": true, "init": true, "new": true, "test": true, "setup": true, "run": true, "get": true, "set": true, "if": true, "for": true, "while": true, "switch": true, "catch": true, "constructor": true, "render": true}
 
-// Symbols lists the names the diff defines or removes (added and deleted
-// definition lines), sorted, at most maxSymbols.
 func Symbols(filePath string, hunks []diff.DiffHunk) []string {
 	patterns := definitions[languages[strings.ToLower(path.Ext(filePath))]]
 	if patterns == nil {
@@ -123,7 +111,6 @@ func Symbols(filePath string, hunks []diff.DiffHunk) []string {
 	return out
 }
 
-// IsTestPath reports whether a path is a test file by common conventions.
 func IsTestPath(p string) bool {
 	base := path.Base(p)
 	if strings.HasSuffix(base, "_test.go") || strings.Contains(base, ".spec.") || strings.Contains(base, ".test.") ||
@@ -139,9 +126,6 @@ func IsTestPath(p string) bool {
 	return false
 }
 
-// Search finds mentions of symbols outside filePath and splits them into
-// callers and tests. changed marks files that are part of the review;
-// ignored drops paths the review ignores.
 func Search(ctx context.Context, grep GrepFunc, filePath string, symbols []string, changed map[string]bool, ignored func(string) bool) (Result, error) {
 	result := Result{Symbols: append([]string{}, symbols...), Mentions: []Mention{}, Tests: []TestFile{}}
 	if len(symbols) == 0 {

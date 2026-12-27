@@ -32,8 +32,6 @@ async function openPanel(page: Page) {
   await expect(commentsPanel(page)).not.toHaveClass(/comments-panel-hidden/);
 }
 
-// Finish the round and let the "agent" resolve every comment in review.json,
-// then wait for round-complete to carry them forward.
 async function finishAndResolve(request: APIRequestContext) {
   await expect(await publishFixtureReview(request)).toBeOK();
   const hunkyardJsonPath = await getReviewFilePath(request);
@@ -48,9 +46,6 @@ async function finishAndResolve(request: APIRequestContext) {
   await roundComplete(request);
 }
 
-// ============================================================
-// Panel Redesign — Header, Segmented Filter, File Groups, Expand All
-// ============================================================
 test.describe('Panel Redesign', () => {
   test.beforeEach(async ({ request }) => {
     await clearAllComments(request);
@@ -68,7 +63,6 @@ test.describe('Panel Redesign', () => {
     const goPath: string = session.files.find((f: { path: string }) => f.path.endsWith('.go'))?.path;
     expect(goPath).toBeTruthy();
 
-    // 1 resolved + 2 open on plan.md, 1 open on a Go file = 4 total.
     await addComment(request, mdPath, 1, 'Will be resolved');
     await finishAndResolve(request);
     await addComment(request, mdPath, 2, 'Open one');
@@ -79,7 +73,6 @@ test.describe('Panel Redesign', () => {
 
     await expect(countBadge(page)).toHaveText('4');
 
-    // All is active by default and shows every card.
     await expect(filterBtn(page, 'all')).toHaveClass(/active/);
     await expect(filterBtn(page, 'open')).not.toHaveClass(/active/);
     await expect(filterBtn(page, 'resolved')).not.toHaveClass(/active/);
@@ -88,7 +81,6 @@ test.describe('Panel Redesign', () => {
     await expect(filterCount(page, 'open')).toHaveText('3');
     await expect(filterCount(page, 'resolved')).toHaveText('1');
 
-    // File groups: chevron and per-file count.
     const fileGroups = page.locator('.comments-panel-file-group');
     await expect(fileGroups).toHaveCount(2);
     const mdHeader = fileGroups.filter({ hasText: mdPath }).locator('.comments-panel-file-name');
@@ -98,7 +90,6 @@ test.describe('Panel Redesign', () => {
     await expect(mdHeader.locator('.comments-panel-file-count')).toHaveText('3');
     await expect(goHeader.locator('.comments-panel-file-count')).toHaveText('1');
 
-    // Clicking a group header collapses and expands just that group.
     const firstGroup = fileGroups.first();
     await firstGroup.locator('.comments-panel-file-name').click();
     await expect(firstGroup).toHaveClass(/collapsed/);
@@ -108,7 +99,6 @@ test.describe('Panel Redesign', () => {
     await expect(firstGroup).not.toHaveClass(/collapsed/);
     await expect(firstGroup.locator('.comment-card').first()).toBeVisible();
 
-    // Open shows only unresolved; Resolved only the resolved one.
     await filterBtn(page, 'open').click();
     await expect(filterBtn(page, 'open')).toHaveClass(/active/);
     await expect(panelCards(page)).toHaveCount(3);
@@ -131,7 +121,6 @@ test.describe('Panel Redesign', () => {
     await expect(filterCount(page, 'all')).toHaveText('1');
     await expect(filterCount(page, 'open')).toHaveText('1');
 
-    // Add a comment via UI
     await doc.locator('.line-block').nth(2).hover();
     await doc.locator('.line-comment-gutter').nth(2).click();
     await page.locator('.comment-form textarea').fill('Second via UI');
@@ -139,8 +128,6 @@ test.describe('Panel Redesign', () => {
     await expect(filterCount(page, 'all')).toHaveText('2');
     await expect(filterCount(page, 'open')).toHaveText('2');
 
-    // Cards start expanded; the button says "Collapse all". It collapses (and
-    // re-expands) both the panel cards and the inline cards in the document.
     const inlineCard = doc.locator('.comment-card[data-comment-id]').first();
     await expect(inlineCard).toBeVisible();
     await expect(expandAllBtn(page)).toHaveText('Collapse all');

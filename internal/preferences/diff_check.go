@@ -8,27 +8,21 @@ import (
 	"unicode/utf8"
 )
 
-// DiffCheck tests the lines a change adds in the files its globs name. A
-// Pattern tests each line alone; a Script is given the whole files. The built-in
-// checks have the same shape as the user's own, which a guard carries.
 type DiffCheck struct {
 	Name    string   `json:"name"`
 	Files   []string `json:"files"`
 	Message string   `json:"message"`
 	Pattern string   `json:"pattern,omitempty"` // RE2, so no pattern can stall a hook
-	// Script is the digest of the script stored for the check. A stored file
-	// that no longer matches it does not run.
+	// A stored file that no longer matches the digest does not run.
 	Script string `json:"script,omitempty"`
 }
 
-// AddedLine is one line a change adds.
 type AddedLine struct {
 	Path   string
 	Number int
 	Text   string
 }
 
-// ChangedFile is a file with the lines a change adds to it.
 type ChangedFile struct {
 	Path    string
 	Content string
@@ -64,13 +58,10 @@ var builtInChecks = map[string]DiffCheck{
 	},
 	"ruby_semicolon_statement": {
 		Files: []string{"*.rb"}, Message: "statements joined with ';'",
-		// Skips quoted text and stops at a comment.
 		Pattern: `^(?:[^"'#;]|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')*;`,
 	},
 }
 
-// validate refuses a check of the user's own that could not work or would
-// flag almost every line.
 func (c DiffCheck) validate() error {
 	switch _, builtIn := builtInChecks[c.Name]; {
 	case !checkName.MatchString(c.Name):
@@ -102,13 +93,11 @@ func (c DiffCheck) sameAs(other DiffCheck) bool {
 	return c.Name == other.Name && c.Message == other.Message && c.Pattern == other.Pattern && c.Script == other.Script && slices.Equal(c.Files, other.Files)
 }
 
-// lineFinding is one added line a check flags.
 type lineFinding struct {
 	line    AddedLine
 	message string
 }
 
-// runCheck reports the added lines of files that c flags, file by file.
 func (s *Store) runCheck(c DiffCheck, files []ChangedFile) ([]lineFinding, error) {
 	inFiles := c.fileMatcher()
 	files = slices.DeleteFunc(slices.Clone(files), func(f ChangedFile) bool { return len(f.Added) == 0 || !inFiles(f.Path) })
@@ -143,7 +132,6 @@ func (c DiffCheck) fileMatcher() func(path string) bool {
 	}
 }
 
-// exampleFile is "path:content" as a new file with those lines.
 func exampleFile(example string) ChangedFile {
 	path, content, _ := strings.Cut(example, ":")
 	return newFile(path, content)

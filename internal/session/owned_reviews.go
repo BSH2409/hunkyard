@@ -1,0 +1,84 @@
+package session
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/BSH2409/hunkyard/internal/daemon"
+	"github.com/BSH2409/hunkyard/internal/feedback"
+)
+
+type OwnedReview struct {
+	ReviewID          string
+	Pending           int
+	LatestBatchID     string
+	LatestDisposition string
+}
+
+var reviewIsLive = func(reviewID string) bool {
+	_, alive := daemon.FindAliveSession(reviewID)
+	return alive
+}
+
+func AgentIsWorking(reviewID string) bool {
+	entry, err := daemon.ReadSessionFile(reviewID)
+	if err != nil {
+		return false
+	}
+	state, err := probeInboxState(context.Background(), entry.ConnURL())
+	return err == nil && state.WaitingForAgent
+}
+
+func ownedReviewIDs(stateRoot, hostKind, hostSessionID string) []string {
+	if hostKind == "" || hostSessionID == "" {
+		return nil
+	}
+	entries, err := os.ReadDir(filepath.Join(stateRoot, "owners"))
+	if err != nil {
+		return nil
+	}
+	identity := feedback.IdentityForSeed(hostKind + ":" + hostSessionID)
+	var reviewIDs []string
+	for _, entry := range entries {
+		reviewID, isRecord := strings.CutSuffix(entry.Name(), ".json")
+		if !isRecord {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(stateRoot, "reviews", reviewID)); err != nil {
+			continue
+		}
+		if _, err := feedback.LoadOwner(stateRoot, reviewID, identity); err != nil {
+			continue
+		}
+		reviewIDs = append(reviewIDs, reviewID)
+	}
+	return reviewIDs
+}
+
+func OwnedOpenReviews(stateRoot, hostKind, hostSessionID string) []OwnedReview {
+	var reviews []OwnedReview
+	for _, reviewID := range ownedReviewIDs(stateRoot, hostKind, hostSessionID) {
+		if !reviewIsLive(reviewID) {
+			continue
+		}
+		review := OwnedReview{ReviewID: reviewID}
+		if store, err := feedback.Open(filepath.Join(stateRoot, "reviews", reviewID)); err == nil {
+			if pending, err := store.Pending(); err == nil && len(pending) > 0 {
+				latest := pending[len(pending)-1]
+				review.Pending, review.LatestBatchID, review.LatestDisposition = len(pending), latest.ID, latest.Disposition
+			}
+		}
+		reviews = append(reviews, review)
+	}
+	return reviews
+}
+
+// Hooks call it on each prompt and tool call, so it reads only owner records:
+// no daemon or feedback lookups.
+func TouchOwnedReviewActivity(stateRoot, hostKind, hostSessionID, state string) {
+	for _, reviewID := range ownedReviewIDs(stateRoot, hostKind, hostSessionID) {
+		_ = os.WriteFile(filepath.Join(stateRoot, "reviews", reviewID, "activity"), []byte(state+"\n"), 0o600)
+	}
+}

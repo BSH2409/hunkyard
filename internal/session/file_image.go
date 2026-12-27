@@ -9,8 +9,6 @@ import (
 	"strings"
 )
 
-// MaxImageDiffBytes caps one side of an image diff; larger images fall back
-// to the binary metadata card.
 const MaxImageDiffBytes = 10 << 20
 
 var (
@@ -20,7 +18,6 @@ var (
 	ErrImageSide        = errors.New("side must be base or head")
 )
 
-// isImageExtension reports whether the review shows ext as an image diff.
 func isImageExtension(ext string) bool {
 	switch strings.ToLower(ext) {
 	case ".png", ".jpg", ".jpeg", ".gif", ".webp":
@@ -29,10 +26,6 @@ func isImageExtension(ext string) bool {
 	return false
 }
 
-// ImageBytes returns one side of a changed image: "head" is the reviewed
-// version (working tree, or the range head), "base" the version it is
-// compared with. A side the file does not have (an added file's base, a
-// deleted file's head) is os.ErrNotExist.
 func (s *Session) ImageBytes(path, side string) ([]byte, string, error) {
 	if side != "base" && side != "head" {
 		return nil, "", ErrImageSide

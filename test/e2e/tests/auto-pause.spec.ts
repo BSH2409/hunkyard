@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { removeDaemonFixture } from './daemon-fixture';
 
 // A standalone daemon with a 3-second idle pause (test mode only), so the
 // shared fixtures' daemons are never paused.
@@ -41,14 +42,7 @@ test.beforeAll(() => {
   writeFileSync(path.join(repo, 'a.go'), 'package a\n\nvar X = 1\n');
 });
 
-test.afterAll(async () => {
-  if (daemon?.exitCode === null && daemon?.signalCode === null) {
-    const exited = once(daemon, 'exit');
-    daemon.kill('SIGTERM');
-    await exited;
-  }
-  if (root) rmSync(root, { recursive: true, force: true });
-});
+test.afterAll(() => removeDaemonFixture(root, daemon));
 
 test('an idle review pauses, frees its port and tells the open tab', async ({ page }) => {
   daemon = spawn(binary, ['_serve', '--no-open', '--host', '127.0.0.1', '--port', '0'], { cwd: repo, env, stdio: 'ignore' });
@@ -57,7 +51,6 @@ test('an idle review pauses, frees its port and tells the open tab', async ({ pa
   await expect.poll(() => (entry = sessionEntry(daemon.pid)) && entry.port, { timeout: 15_000 }).toBeTruthy();
   const url = `http://localhost:${entry!.port}`;
   await expect.poll(async () => (await page.request.get(url + '/api/session')).status()).toBe(200);
-  // A comment made before the pause must survive it.
   await expect(await page.request.post(url + '/api/file/comments?path=a.go', { data: { start_line: 3, end_line: 3, body: 'Survives the pause' } })).toBeOK();
   await page.goto(url);
   await expect(page.locator('.loading')).toBeHidden();
@@ -71,12 +64,9 @@ test('an idle review pauses, frees its port and tells the open tab', async ({ pa
   await exited;
   expect(existsSync(path.join(entry!.review_path, 'paused.json'))).toBe(true);
   await expect.poll(async () => page.request.get(url + '/api/health').then(() => 'up', () => 'down')).toBe('down');
-  // The daemon sent server-shutdown before it exited; a stopped review would
-  // now say "Session complete". The pause replaces that: it is resumable.
   await expect(overlay).toBeVisible();
   await expect(page.locator('.disconnected-banner')).toHaveCount(0);
 
-  // Resume as the agent would; the open tab reconnects by itself on the same port.
   const key = path.basename(entry!.review_path);
   const client = spawn(binary, ['--session', key, '--no-open'], { cwd: repo, env: { ...env, HUNKYARD_IDLE_PAUSE_SECONDS: '600' }, stdio: 'ignore' });
   try {
@@ -87,7 +77,6 @@ test('an idle review pauses, frees its port and tells the open tab', async ({ pa
     expect(existsSync(path.join(entry!.review_path, 'paused.json'))).toBe(false);
   } finally {
     client.kill('SIGTERM');
-    // The resumed daemon is registered under the same review key.
     const sessionFile = path.join(home, '.hunkyard', 'sessions', `${key}.json`);
     const resumed = existsSync(sessionFile) ? JSON.parse(readFileSync(sessionFile, 'utf8')) : null;
     if (resumed?.pid) try { process.kill(resumed.pid, 'SIGTERM'); } catch { /* already gone */ }

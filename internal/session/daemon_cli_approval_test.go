@@ -20,9 +20,9 @@ func TestStopDaemonOnApproval(t *testing.T) {
 		name                string
 		approved            bool
 		cleanup             bool
-		shutdownCode        int // HTTP status the daemon answers /api/shutdown with
+		shutdownCode        int
 		sessionPID          int
-		successorDuringWait bool // a daemon registers under the key while this one exits
+		successorDuringWait bool
 		exitUnconfirmed     bool
 		wantRequest         bool
 		wantSignal          bool
@@ -32,7 +32,6 @@ func TestStopDaemonOnApproval(t *testing.T) {
 		{name: "not approved", approved: false, cleanup: true, shutdownCode: http.StatusOK, sessionPID: os.Getpid()},
 		{name: "daemon accepts", approved: true, cleanup: true, shutdownCode: http.StatusOK, sessionPID: os.Getpid(), wantRequest: true, wantWaited: true, wantRemoved: true},
 		{name: "daemon survives forced kill", approved: true, cleanup: true, shutdownCode: http.StatusOK, sessionPID: os.Getpid(), exitUnconfirmed: true, wantRequest: true, wantWaited: true},
-		// Pin screenshots go on approval even with cleanup off, after the daemon's last write; the review stays.
 		{name: "daemon accepts, cleanup_on_approve off", approved: true, shutdownCode: http.StatusOK, sessionPID: os.Getpid(), wantRequest: true, wantWaited: true},
 		{name: "successor registers while the daemon exits", approved: true, cleanup: true, shutdownCode: http.StatusOK, sessionPID: os.Getpid(), successorDuringWait: true, wantRequest: true, wantWaited: true},
 		{name: "another daemon on the port", approved: true, cleanup: true, shutdownCode: http.StatusConflict, sessionPID: os.Getpid(), wantRequest: true},

@@ -14,18 +14,14 @@ import (
 	"github.com/BSH2409/hunkyard/internal/daemon"
 )
 
-// startDaemonForReconnect is daemon.StartDaemonInDir in production; tests may replace it.
 var startDaemonForReconnect = daemon.StartDaemonInDir
 
-// Test hooks for migrateLegacyOutputReconnect error paths.
 var (
 	migrateMkdirAll = os.MkdirAll
 	migrateRename   = os.Rename
 	userHomeDir     = os.UserHomeDir
 )
 
-// ReconnectCommand returns the hunkyard CLI command to reconnect to an existing review
-// session. Works from any cwd; use for file, git, live, and preview modes.
 func ReconnectCommand(sessionKey string) string {
 	if sessionKey == "" {
 		return "hunkyard"
@@ -33,8 +29,6 @@ func ReconnectCommand(sessionKey string) string {
 	return "hunkyard --session " + sessionKey
 }
 
-// PlanReconnectCommand returns the CLI command to submit a revised plan and
-// start the next review round. Plan content must be piped or passed as a file.
 func PlanReconnectCommand(slug string) string {
 	if slug == "" {
 		return "hunkyard plan"
@@ -42,7 +36,6 @@ func PlanReconnectCommand(slug string) string {
 	return "hunkyard plan --name " + slug
 }
 
-// NextRoundCommand returns the command agents should run after addressing feedback.
 // It is empty while a plan hook waits: that agent resubmits the plan instead.
 func NextRoundCommand(sess *Session) string {
 	if sess.PlanHook() != "" {
@@ -59,7 +52,6 @@ func NextRoundCommand(sess *Session) string {
 	return ReconnectCommand(sess.SessionKey)
 }
 
-// daemonArgsFromCliArgs rebuilds _serve argv from stored cli_args in a review file.
 func daemonArgsFromCliArgs(sessionKey string, cliArgs []string) []string {
 	args := []string{"--session-key", sessionKey, "--quiet"}
 	if len(cliArgs) == 0 {
@@ -82,8 +74,8 @@ func daemonArgsFromCliArgs(sessionKey string, cliArgs []string) []string {
 	return append(args, cliArgs...)
 }
 
-// resolveReconnectReviewDir picks the review folder for a dead-daemon reconnect.
-// Prefers the stale session registry's review_path (needed for --output reviews).
+// Prefers the stale session registry's review_path (needed for --output
+// reviews).
 func resolveReconnectReviewDir(key string, stale daemon.SessionEntry) (string, error) {
 	if stale.ReviewPath != "" {
 		hunkyardPath := ReviewPathsFor(stale.ReviewPath).Review
@@ -107,7 +99,6 @@ func resolveReconnectReviewDir(key string, stale daemon.SessionEntry) (string, e
 	return daemon.ReviewDir(key)
 }
 
-// daemonArgsForReconnect rebuilds _serve argv including flags not stored in cli_args.
 func daemonArgsForReconnect(sessionKey string, cliArgs []string, stale daemon.SessionEntry, reviewDir string) []string {
 	args := daemonArgsFromCliArgs(sessionKey, cliArgs)
 	args = appendReconnectPathFlags(sessionKey, args, reviewDir)
@@ -119,8 +110,6 @@ func daemonArgsForReconnect(sessionKey string, cliArgs []string, stale daemon.Se
 	return args
 }
 
-// appendReconnectPathFlags adds --output or --plan-dir/--name when the review
-// folder is outside the default ~/.hunkyard/reviews/<key> layout.
 func appendReconnectPathFlags(sessionKey string, args []string, reviewDir string) []string {
 	defaultDir, err := daemon.ReviewDir(sessionKey)
 	if err == nil && filepath.Clean(reviewDir) == filepath.Clean(defaultDir) {
@@ -129,7 +118,6 @@ func appendReconnectPathFlags(sessionKey string, args []string, reviewDir string
 	if planArgs := planReconnectFlags(reviewDir); planArgs != nil {
 		return append(args, planArgs...)
 	}
-	// Custom data root: {root}/reviews/<key> → --output {root}
 	if filepath.Base(reviewDir) == sessionKey && filepath.Base(filepath.Dir(reviewDir)) == "reviews" {
 		root := filepath.Dir(filepath.Dir(reviewDir))
 		if root != "" && root != "." {
@@ -162,8 +150,6 @@ func planReconnectFlags(reviewDir string) []string {
 	return []string{"--plan-dir", parent, "--name", slug}
 }
 
-// migrateLegacyOutputReconnect moves {root}/.hunkyard → {root}/reviews/<key> and
-// returns --output flags, or nil if this is not a legacy output identity.
 func migrateLegacyOutputReconnect(sessionKey, reviewDir string) []string {
 	if !strings.HasSuffix(filepath.ToSlash(reviewDir), "/.hunkyard") {
 		return nil
@@ -189,7 +175,6 @@ func migrateLegacyOutputReconnect(sessionKey, reviewDir string) []string {
 	return []string{"--output", root}
 }
 
-// reconnectDir returns the directory the restarted daemon should run in.
 // Reviews written before review.json recorded a cwd fall back to ours, which
 // is where they could only ever be resumed from anyway.
 func reconnectDir(cj HunkyardJSON, stale daemon.SessionEntry) (string, error) {
@@ -210,8 +195,7 @@ func reconnectDir(cj HunkyardJSON, stale daemon.SessionEntry) (string, error) {
 	return dir, nil
 }
 
-// readReconnectReview reads what a restart needs from a review folder. A
-// paused or approval-closed review with no comments has no review.json (an
+// A paused or approval-closed review with no comments has no review.json (an
 // empty review deletes it), so its paused marker or closed record supplies
 // the directory and CLI arguments.
 func readReconnectReview(key, revDir string) (HunkyardJSON, error) {
@@ -238,7 +222,6 @@ func readReconnectReview(key, revDir string) (HunkyardJSON, error) {
 	return cj, nil
 }
 
-// reconnectDeadSession restarts a daemon for an existing review folder.
 func reconnectDeadSession(key string, stale daemon.SessionEntry, quiet bool, overrides ...string) (daemon.SessionEntry, error) {
 	revDir, err := resolveReconnectReviewDir(key, stale)
 	if err != nil {
@@ -265,10 +248,8 @@ func reconnectDeadSession(key string, stale daemon.SessionEntry, quiet bool, ove
 	return entry, nil
 }
 
-// pausedResumeArgs brings a paused review back where it was: on its recorded
-// host, and on its recorded port when that is still free, so an open tab
-// reconnects by itself. A taken port falls back to a free one (the restart
-// prints the new URL); an explicit --port always wins.
+// A paused review returns to its recorded port when that is still free, so an
+// open tab reconnects by itself.
 func pausedResumeArgs(revDir string, stale daemon.SessionEntry, overrides []string) (daemon.SessionEntry, []string) {
 	marker, paused := ReadPausedMarker(revDir)
 	if !paused {

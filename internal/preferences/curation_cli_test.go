@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// curationCLIStore seeds a candidate, a second candidate, a pinned rule, a
-// retired rule, a conflicted pair and one pending observation.
 func curationCLIStore(t *testing.T) (*Store, map[string]string) {
 	t.Helper()
 	s := testStore(t)
@@ -64,11 +62,15 @@ func TestCurationCLI(t *testing.T) {
 		emptyRoot bool
 		args      []string
 		wantExit  int
-		want      map[string]any // every key must match; a nil value means absent or null
-		exact     bool           // the output has no other keys
+		want      map[string]any
+		exact     bool
 	}{
 		{name: "list on an empty root", emptyRoot: true, args: []string{"list", "--json"}, want: map[string]any{"rules": []any{}, "observations": []any{}}},
 		{name: "list", args: []string{"list"}, want: map[string]any{"repositories": []any{"acme-a1b2c3d4e5f6"}}},
+		{name: "list with an unknown scope", args: []string{"list", "--scope", "team"}, wantExit: 2, want: usage, exact: true},
+		{name: "list a key without a scope", args: []string{"list", "--repo-key", "orion-a1b2c3d4e5f6"}, wantExit: 2, want: usage, exact: true},
+		{name: "list global rules with a key", args: []string{"list", "--scope", "global", "--repo-key", "orion-a1b2c3d4e5f6"}, wantExit: 2, want: usage, exact: true},
+		{name: "list a scope outside a repository", args: []string{"list", "--scope", "repository", "--cwd", "$nonrepo"}, wantExit: 2, want: usage, exact: true},
 		{name: "accept", args: []string{"accept", "$candidate", "--json"}, want: map[string]any{"status": "success", "action": "accepted", "rule_id": "$candidate"}},
 		{name: "pin", args: []string{"pin", "$candidate"}, want: map[string]any{"status": "success", "action": "pinned", "rule_id": "$candidate"}},
 		{name: "unpin", args: []string{"unpin", "$pinned"}, want: map[string]any{"status": "success", "action": "unpinned", "rule_id": "$pinned"}},
@@ -152,6 +154,45 @@ func TestCurationCLI(t *testing.T) {
 			}
 			if tt.exact && len(payload) != len(tt.want) {
 				t.Errorf("output %v has keys beyond %v", payload, tt.want)
+			}
+		})
+	}
+}
+
+func TestCurationCLIListsOneScopeToPolish(t *testing.T) {
+	s := testStore(t)
+	here, err := RepositoryKey(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	global := candidateRule("Prefer early returns.", "global", "", "ruby")
+	mergedAway := candidateRule("Return early.", "global", "", "ruby")
+	inHere := candidateRule("Prefer early returns here.", "repository", here, "ruby")
+	elsewhere := candidateRule("Prefer early returns there.", "repository", "orion-a1b2c3d4e5f6", "ruby")
+	seedRules(t, s, global, mergedAway, inHere, elsewhere)
+	if _, err := s.MergeRules(RuleMerge{RetainedID: textField(global["id"]), MergedIDs: []string{textField(mergedAway["id"])}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		args []string
+		want []string
+	}{
+		{name: "global", args: []string{"--scope", "global"}, want: []string{textField(global["id"])}},
+		{name: "this repository", args: []string{"--scope", "repository"}, want: []string{textField(inHere["id"])}},
+		{name: "a named repository", args: []string{"--scope", "repository", "--repo-key", "orion-a1b2c3d4e5f6"}, want: []string{textField(elsewhere["id"])}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			exit, payload := runCurationCommand(t, append([]string{"list", "--root", s.config.Root}, tc.args...)...)
+			if exit != 0 || len(payload) != 2 || len(payload["repositories"].([]any)) == 0 {
+				t.Fatalf("exit %d, output %v", exit, payload)
+			}
+			var got []string
+			for _, rule := range payload["rules"].([]any) {
+				got = append(got, rule.(map[string]any)["id"].(string))
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("rules = %v, want %v", got, tc.want)
 			}
 		})
 	}

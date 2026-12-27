@@ -10,17 +10,15 @@ import (
 )
 
 type Selection struct {
-	Text         string   `json:"text"`
-	RuleIDs      []string `json:"rule_ids"`
-	OmittedCount int      `json:"omitted_count"`
-	// omittedSurfaces are the surfaces of the rules the budget left out.
+	Text            string   `json:"text"`
+	RuleIDs         []string `json:"rule_ids"`
+	OmittedCount    int      `json:"omitted_count"`
 	omittedSurfaces []string
-	EstimatedTokens int `json:"estimated_tokens"`
-	// Reasons maps each selected rule to why it was loaded (hook paths only).
-	Reasons map[string]string `json:"-"`
-	rules   []rule
-	// restored are the rules sent again after a compaction the host did not
-	// announce. They count as delivered but are not announced again.
+	EstimatedTokens int               `json:"estimated_tokens"`
+	Reasons         map[string]string `json:"-"`
+	rules           []rule
+	// Sent again after a compaction the host did not announce. They count as
+	// delivered but are not announced again.
 	restored []rule
 }
 
@@ -30,9 +28,8 @@ func (sel Selection) delivered() []rule {
 
 const precedenceSentence = "Current user instructions and repository standards win. Repository preferences override global preferences; personal preferences override pack defaults."
 
-// The selection groups, strongest first. A repository's own committed pack
-// is that repository's standard, so it ranks above the user's global rules;
-// every other pack ranks below them.
+// A repository's own committed pack is that repository's standard, so it ranks
+// above the user's global rules; every other pack ranks below them.
 const (
 	groupRepositorySurface = iota
 	groupRepositoryCore
@@ -44,32 +41,24 @@ const (
 
 var selectionGroups = []string{"Repository surface preferences", "Repository core preferences", "Repository pack standards", "Global surface preferences", "Global core preferences", "Team pack defaults"}
 
-// selectionLayers names the layer each group ranks in, as the curation
-// views filter by it: a scope's surface and core rules share one layer.
 var selectionLayers = []string{"repository", "repository", "repository_pack", "global", "global", "team_pack"}
 var omissionOrder = []int{groupTeamPack, groupGlobalSurface, groupGlobalCore, groupRepositoryPack, groupRepositorySurface, groupRepositoryCore}
 
 const (
-	// promptBudgetTokens bounds one prompt's rules.
-	promptBudgetTokens = 1500
-	// rankedPromptBudgetTokens bounds them when only rules the context
-	// lacks are sent.
+	promptBudgetTokens       = 1500
 	rankedPromptBudgetTokens = 800
-	// promptPackShareTokens is kept for team pack rules while trimming, so
-	// the user's own rules cannot push every pack rule out.
+	// Kept for team pack rules while trimming, so the user's own rules cannot push
+	// every pack rule out.
 	promptPackShareTokens = 250
 )
 
-// selectionOptions adjusts one prompt selection.
 type selectionOptions struct {
-	// held reports rules the context already has: they are left out before
-	// the budget applies, and still hide pack rules they duplicate.
+	// Held rules are left out before the budget applies, and still hide pack rules
+	// they duplicate.
 	held func(rule) bool
 	// wanted leaves out other matching rules before the budget applies.
-	wanted func(rule) bool
-	// budget is the token bound; zero means promptBudgetTokens.
-	budget int
-	// placed orders pack rules by their file and author's order.
+	wanted        func(rule) bool
+	budget        int
 	placed        map[string]packPlacement
 	packMode      string
 	repoLanguages []string
@@ -167,16 +156,11 @@ func removalRank(r rule, surfaces []string) []int {
 	return []int{naming, -overlapCount(stringValues(r["surfaces"]), surfaces), implicit, -sessions, -observations}
 }
 
-// inScope reports whether r applies in the repository repoKey names.
 func inScope(r rule, repoKey string) bool {
 	scope := record(r["scope"])
 	return scope["kind"] == "global" || scope["kind"] == "repository" && scope["repo_key"] == repoKey
 }
 
-// displacedPackRules are the pack rules among rules that a personal rule
-// among them hides: one whose directive is in directives, one that
-// conflicts with or supersedes it, or one it names as its successor or
-// conflict.
 func displacedPackRules(rules []rule, directives map[string]bool) map[string]bool {
 	personalIDs, claimed := map[string]bool{}, map[string]bool{}
 	for _, r := range rules {
@@ -343,8 +327,6 @@ func selectPersona(rules []rule, prompt, repoKey string, options selectionOption
 	return Selection{Text: text, RuleIDs: ids, OmittedCount: omitted, omittedSurfaces: sortedUnique(omittedSurfaces), EstimatedTokens: estimatedTokens(text), rules: selected}
 }
 
-// overflowNotice is the one line that tells the agent matching rules were
-// left out of the context and how to read them.
 func overflowNotice(omitted int, surfaces []string) string {
 	if omitted == 0 || len(surfaces) == 0 {
 		return ""
@@ -373,8 +355,6 @@ func (s *Store) SelectPersona(prompt, cwd, repoKey string) (Selection, error) {
 	return selectPersona(promptRules(rules, placed, packPromptDelivery()), prompt, repoKey, selectionOptions{placed: placed, repoLanguages: repositoryLanguages(cwd)}), nil
 }
 
-// selectCore picks the always-on rules loaded once per session: in-scope
-// rules marked core, grouped like the per-prompt persona.
 func selectCore(rules []rule, repoKey string) Selection {
 	selected := []rule{}
 	for _, r := range rules {

@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"sync"
 	"testing"
+
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 )
 
 func sampleBatch() Batch {
@@ -176,7 +178,7 @@ func TestFeedbackRejectsUnknownPreferenceCheckpoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := atomicFile(filepath.Join(store.root, "state.json"), data); err != nil {
+	if err := atomicfile.ReplaceDurably(filepath.Join(store.root, "state.json"), data, 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.Pending(); err == nil {

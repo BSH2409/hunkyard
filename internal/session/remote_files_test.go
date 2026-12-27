@@ -56,9 +56,8 @@ func TestDecodePRFileContent_HappyPath(t *testing.T) {
 
 func TestDecodePRFileContent_StripsNewlinesInPayload(t *testing.T) {
 	// GitHub wraps base64 at 60-char lines.
-	body := strings.Repeat("abcdefghij", 20) // 200 bytes
+	body := strings.Repeat("abcdefghij", 20)
 	encoded := base64.StdEncoding.EncodeToString([]byte(body))
-	// Insert newlines to mimic GitHub's wrapping.
 	var wrapped strings.Builder
 	for i, r := range encoded {
 		if i > 0 && i%60 == 0 {
@@ -95,8 +94,6 @@ func TestDecodePRFileContent_MalformedJSON(t *testing.T) {
 	}
 }
 
-// stubFetchFn replaces fetchPRFileContentFn for the duration of a test, with
-// a counter so tests can verify cache hits.
 func stubFetchFn(t *testing.T, body []byte, fetchErr error, calls *int32) {
 	t.Helper()
 	prev := fetchPRFileContentFn
@@ -161,8 +158,6 @@ func TestSession_ReadFileAtSHA_RemoteModePropagatesError(t *testing.T) {
 	}
 }
 
-// fakeReadFileVCS lets us assert that local-mode reads call vcs.ReadFileAtSHA
-// while remote-mode reads do not.
 type fakeReadFileVCS struct {
 	vcs.VCS
 	calls int32
@@ -235,8 +230,6 @@ func TestSession_ReadFileAtSHA_LocalModeUsesVCS(t *testing.T) {
 	}
 }
 
-// TestRemoteFiles_FlagThreading verifies ApplySessionOverrides threads
-// DaemonCLIConfig.RemoteFiles into Session.RemoteFiles before SetFocus.
 func TestRemoteFiles_FlagThreading(t *testing.T) {
 	sess := &Session{}
 	sess.RemoteFiles = true

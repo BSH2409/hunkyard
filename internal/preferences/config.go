@@ -14,14 +14,11 @@ type Config struct {
 	Clock func() time.Time
 
 	explicitRoot bool
-	// agentsRoot is where versions before store format 4 kept the store and
-	// persona copies: ~/.agents for the default root, else the root itself.
-	agentsRoot string
+	agentsRoot   string
 }
 
-// resolveConfig defaults the root to $HUNKYARD_PREFERENCES_HOME, then
-// ~/.hunkyard. ~/.agents, the default before store format 4, stands for the
-// default too, because installed hooks name it.
+// ~/.agents, the default before store format 4, stands for the default too,
+// because installed hooks name it.
 func resolveConfig(config Config) (Config, error) {
 	if config.Root == "" {
 		config.Root = strings.TrimSpace(os.Getenv("HUNKYARD_PREFERENCES_HOME"))

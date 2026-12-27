@@ -10,9 +10,6 @@ import (
 	"strings"
 )
 
-// polishReference is the hunkyard skill's polish.md; `go generate ./...`
-// copies it here from integrations/shared/references.
-//
 //go:embed assets/polish-method.md
 var polishReference string
 
@@ -21,32 +18,24 @@ var polishAnswer string
 
 const (
 	polishMarker = "PROPOSALS:"
-	// polishAgentHeading starts the part of the reference that tells an agent
-	// in a session where to read the rules and how to report. The Yard
-	// sends the rules itself and asks for polishAnswer's format instead.
+	// The part for an agent in a session is cut: the Yard sends the rules itself
+	// and asks for polishAnswer's format instead.
 	polishAgentHeading = "\n## In an agent session\n"
-	// polishExampleRunes bounds what the developer said that is sent with a rule.
 	polishExampleRunes = 200
 )
 
-// polishBatchRules is the most rules one model call reviews. A call can
-// only merge the rules it sees, so the cap is as high as a model still
-// compares every rule with every other and answers inside the call's
+// A call can only merge the rules it sees, so the cap is as high as a model
+// still compares every rule with every other and answers inside the call's
 // timeout.
 var polishBatchRules = 80
 
-// PolishScope is the scope a polish covers: global, one repository, or,
-// as the zero value, every scope.
 type PolishScope struct {
 	ScopeKind string `json:"scope_kind"`
 	RepoKey   string `json:"repo_key,omitempty"`
 }
 
-// PolishBatch is the rules one model call of a polish reviews, scope after
-// scope.
 type PolishBatch struct{ Rules []InventoryRule }
 
-// Scopes is the scopes of the batch's rules, in order.
 func (b PolishBatch) Scopes() []PolishScope {
 	scopes := []PolishScope{}
 	for _, r := range b.Rules {
@@ -57,38 +46,33 @@ func (b PolishBatch) Scopes() []PolishScope {
 	return scopes
 }
 
-// PolishResult is what a polish run proposes. Each proposal is an Advice
-// without a SuggestionKey whose Action is merge (RuleID kept, MergedIDs
-// folded into it, Directive the new wording or empty to keep the kept
-// rule's, ScopeKind global when the scope changes), reword (RuleID,
-// Directive) or example (RuleID, Example only). A merge or reword may
-// carry an Example too.
 type PolishResult struct {
 	Proposals []Advice
-	Dropped   int // proposals the model made that the Yard cannot apply
-	Rules     int // rules the finished calls reviewed
+	Dropped   int
+	Rules     int
 }
 
-// isPolishable is whether r is a live personal rule: not imported, and not
-// retired or merged into another.
 func isPolishable(r InventoryRule) bool {
 	return r.IsEditable && r.Status != "superseded"
 }
 
-// PolishBatches is the model calls a polish of scope makes: the live
-// personal rules by scope, global first, a call taking whole scopes while
-// they fit polishBatchRules. A scope with more rules is split evenly, its
-// rules ordered by surface so that rules on one subject share a call.
-func PolishBatches(inventory Inventory, scope PolishScope) []PolishBatch {
+func polishableRules(inventory Inventory, scope PolishScope) []InventoryRule {
 	rules := []InventoryRule{}
 	for _, r := range inventory.Rules {
 		if isPolishable(r) && (scope == PolishScope{} || scope == PolishScope{r.ScopeKind, r.RepoKey}) {
 			rules = append(rules, r)
 		}
 	}
+	return rules
+}
+
+// A scope with more rules is split evenly, its rules ordered by surface so
+// that rules on one subject share a call.
+func PolishBatches(inventory Inventory, scope PolishScope) []PolishBatch {
+	rules := polishableRules(inventory, scope)
 	slices.SortStableFunc(rules, func(a, b InventoryRule) int {
 		return cmp.Or(
-			cmp.Compare(a.RepoKey, b.RepoKey), // global has no repository key
+			cmp.Compare(a.RepoKey, b.RepoKey),
 			slices.Compare(a.Surfaces, b.Surfaces),
 			strings.Compare(strings.ToLower(a.Directive), strings.ToLower(b.Directive)),
 			strings.Compare(a.ID, b.ID),
@@ -121,13 +105,6 @@ func PolishBatches(inventory Inventory, scope PolishScope) []PolishBatch {
 	return batches
 }
 
-// Polish asks the adviser's CLI to review the live personal rules of scope
-// and returns the merges and rewordings it proposes, validated. It changes
-// no rule and records nothing: applying a proposal is the caller's job.
-// progress, when not nil, gets a "batch" event as each model call starts,
-// then that call's notes and thinking as they arrive. When a call fails
-// after others finished, their proposals come back with the error. A
-// cancelled ctx stops the CLI and returns ctx's error.
 func (s *Store) Polish(ctx context.Context, adviser Adviser, scope PolishScope, progress func(AdviceEvent)) (PolishResult, error) {
 	inventory, err := s.Inventory("")
 	if err != nil {
@@ -149,8 +126,6 @@ func (s *Store) Polish(ctx context.Context, adviser Adviser, scope PolishScope, 
 	return result, nil
 }
 
-// polishBatch makes the model call for batch and adds its validated
-// proposals to result.
 func (s *Store) polishBatch(ctx context.Context, adviser Adviser, batch PolishBatch, progress func(AdviceEvent), result *PolishResult) error {
 	text, err := s.consult(ctx, adviser, polishPrompt(batch), polishMarker, progress)
 	if err != nil {
@@ -166,14 +141,11 @@ func (s *Store) polishBatch(ctx context.Context, adviser Adviser, batch PolishBa
 	return nil
 }
 
-// polishMethod is polish.md without the part for an agent session.
 func polishMethod() string {
 	method, _, _ := strings.Cut(polishReference, polishAgentHeading)
 	return strings.TrimSpace(method) + "\n"
 }
 
-// polishPrompt is the polish method, the rule-writing convention it judges
-// by, how to answer the Yard, and the batch's rules under their scopes.
 func polishPrompt(batch PolishBatch) string {
 	var prompt strings.Builder
 	prompt.WriteString(polishMethod())
@@ -199,10 +171,6 @@ func polishPrompt(batch PolishBatch) string {
 	return prompt.String()
 }
 
-// parsePolish finds the proposals in a model's final text and returns the
-// ones the Yard can apply to the batch's rules, and how many it dropped. It
-// is an error when the text has no list of proposals; an empty list is the
-// answer that nothing needs changing.
 func parsePolish(text string, batch PolishBatch) (proposals []Advice, dropped int, err error) {
 	var answer struct {
 		Proposals *[]Advice `json:"proposals"`
@@ -225,12 +193,6 @@ func parsePolish(text string, batch PolishBatch) (proposals []Advice, dropped in
 	return proposals, dropped, nil
 }
 
-// validatePolish checks one proposal against the rules the model was sent
-// and normalizes it in place: the fields its action does not use are
-// dropped, and so is a scope that is the kept rule's own. An invalid
-// example is dropped from a merge or reword, which stands without it, and
-// takes an example proposal with it. proposed is the rules earlier
-// proposals touch; a valid proposal adds its own.
 func validatePolish(proposal *Advice, rules map[string]InventoryRule, proposed map[string]bool) error {
 	if !slices.Contains([]string{"merge", "reword", "example"}, proposal.Action) {
 		return fmt.Errorf("%q is not merge, reword or example", proposal.Action)
@@ -276,9 +238,6 @@ func validatePolish(proposal *Advice, rules map[string]InventoryRule, proposed m
 	return nil
 }
 
-// checkPolishExample settles the example a proposal gives against kept's.
-// A reword that keeps the wording and gives an example is an example
-// proposal, which needs an example that changes the rule's.
 func checkPolishExample(proposal *Advice, kept InventoryRule) error {
 	if wording := normalize(proposal.Directive); proposal.Action == "reword" && proposal.Example != nil && (wording == "" || wording == normalize(kept.Directive)) {
 		proposal.Action = "example"
@@ -297,9 +256,6 @@ func checkPolishExample(proposal *Advice, kept InventoryRule) error {
 	return nil
 }
 
-// checkPolishMerge checks the rules a merge folds into kept and its scope:
-// rules of one scope stay there or become global, and rules of several
-// scopes merge only into a rule the proposal says is global.
 func checkPolishMerge(proposal *Advice, kept InventoryRule, rules map[string]InventoryRule) error {
 	if len(proposal.MergedIDs) == 0 {
 		return errors.New("a merge needs the rules to fold into the kept rule")

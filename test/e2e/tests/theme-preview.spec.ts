@@ -1,13 +1,11 @@
 import { test, expect } from '@playwright/test';
 
-// /themes: fixed samples for flipping through the bundled themes.
 test.describe('Theme preview page', () => {
   test('switches themes with the keyboard and saves the choice', async ({ page, context }) => {
     await page.goto('/themes#dark/dracula');
     const html = page.locator('html');
     await expect(html).toHaveAttribute('data-hunkyard-palette', 'dracula');
     await expect(html).toHaveAttribute('data-theme', 'dark');
-    // The sample diff is a real Pierre render in the chosen theme.
     await expect(page.locator('#previewDiff [data-line]').first()).toBeVisible();
     await expect(page.locator('#previewDiff .comment-card')).toBeVisible();
 
@@ -67,7 +65,6 @@ test.describe('Theme preview page', () => {
     await expect(page.locator('#previewDiff pre').first()).toHaveAttribute('data-disable-line-numbers', '');
     await page.locator('#codeOverflowSelect').selectOption('wrap');
     await expect(page.locator('#previewDiff pre').first()).toHaveAttribute('data-overflow', 'wrap');
-    // Review-only rows and the link back to this page are not shown here.
     await expect(page.locator('.settings-theme-preview-link')).toHaveCount(0);
     await page.locator('#darkPaletteSelect').selectOption('nord');
     await expect(page.locator('html')).toHaveAttribute('data-hunkyard-palette', 'nord');
@@ -75,7 +72,6 @@ test.describe('Theme preview page', () => {
 
     const settings = JSON.parse(decodeURIComponent((await context.cookies()).find(c => c.name === 'hunkyard-settings')!.value));
     expect(settings).toMatchObject({ lineNumbers: 'off', codeOverflow: 'wrap', darkPalette: 'nord' });
-    // Saved settings apply on the next visit too.
     await page.reload();
     await expect(page.locator('#previewDiff pre').first()).toHaveAttribute('data-disable-line-numbers', '');
   });
@@ -90,7 +86,7 @@ test.describe('Theme preview page', () => {
     await expect.poll(async () => {
       const rgb = await page.locator('#previewDiff [data-line] span', { hasText: 'authMiddleware checks the session' }).first()
         .evaluate(el => getComputedStyle(el).color.match(/\d+/g)!.map(Number));
-      return rgb[0] < 120 && Math.abs(rgb[0] - rgb[2]) < 20; // darker, still grey
+      return rgb[0] < 120 && Math.abs(rgb[0] - rgb[2]) < 20;
     }).toBe(true);
     await page.locator('#boostContrastSelect').selectOption('off');
     await expect(page.locator('#previewDiff [data-line] span', { hasText: 'authMiddleware checks the session' }).first())

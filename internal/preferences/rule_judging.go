@@ -369,7 +369,7 @@ func (g *intentModelGrowth) judgeBatch(ctx context.Context, host string, batch [
 	g.run.Counts.JudgeCalls++
 	runCtx, cancel := context.WithTimeout(ctx, intentLabelTimeout)
 	defer cancel()
-	output, err := g.runner(runCtx, intentLabellerArgv(host), maintenanceChildEnv(os.Environ()), g.emptyDir, prompt)
+	output, err := g.runner(runCtx, intentLabellerArgv(host), isolatedModelEnv(os.Environ()), g.emptyDir, prompt)
 	if class := labellerFailure(errors.Is(runCtx.Err(), context.DeadlineExceeded), err, output); class != "" {
 		return nil, class
 	}

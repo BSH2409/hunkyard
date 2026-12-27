@@ -11,7 +11,6 @@ test.describe('File Picker Autocomplete — Git Mode', () => {
   });
 
   test('@ opens the picker; it filters, selects by keyboard or click, closes on Escape, and ignores mid-word @', async ({ page }) => {
-    // Wait for the file list API to complete during page load
     const filesListPromise = page.waitForResponse(resp =>
       resp.url().includes('/api/files/list') && resp.status() === 200
     );
@@ -24,13 +23,11 @@ test.describe('File Picker Autocomplete — Git Mode', () => {
     const dropdown = page.locator('.file-picker-dropdown');
     const items = dropdown.locator('.file-picker-item');
 
-    // Typing @ shows the dropdown, first item active.
     await textarea.pressSequentially('@');
     await expect(dropdown).toBeVisible();
     await expect(items.first()).toBeVisible();
     await expect(items.first()).toHaveClass(/active/);
 
-    // ArrowDown moves to the second item; Enter selects it.
     await textarea.press('ArrowDown');
     await expect(items.nth(1)).toHaveClass(/active/);
     await expect(items.first()).not.toHaveClass(/active/);
@@ -40,7 +37,6 @@ test.describe('File Picker Autocomplete — Git Mode', () => {
     await expect(dropdown).toBeHidden();
     await expect(textarea).toHaveValue(new RegExp(`@${escapeRegExp(activePath!)}`));
 
-    // Clicking an item inserts its path.
     await textarea.fill('');
     await textarea.pressSequentially('@');
     await expect(dropdown).toBeVisible();
@@ -51,9 +47,8 @@ test.describe('File Picker Autocomplete — Git Mode', () => {
     await expect(dropdown).toBeHidden();
     await expect(textarea).toHaveValue(new RegExp(`@${escapeRegExp(filePath!)}`));
 
-    // Results filter as you type. pressSequentially fires a fetch per
-    // keystroke; wait for the last one (q=server), or the dropdown may still
-    // show intermediate results.
+    // pressSequentially fires a fetch per keystroke; wait for the last one
+    // (q=server), or the dropdown may still show intermediate results.
     await textarea.fill('');
     const filteredResponse = page.waitForResponse(resp =>
       resp.url().includes('/api/files/list') && resp.url().includes('q=server') && resp.status() === 200
@@ -68,12 +63,10 @@ test.describe('File Picker Autocomplete — Git Mode', () => {
       for (const text of texts) expect(text.toLowerCase()).toContain('server');
     }).toPass();
 
-    // Escape closes the picker without inserting anything.
     await textarea.press('Escape');
     await expect(dropdown).toBeHidden();
     await expect(textarea).toHaveValue('@server');
 
-    // A mid-word @ does not trigger the picker: no lookup is made for it.
     // The following word-start @ does, which proves the input was handled.
     await textarea.fill('');
     const lookups: string[] = [];
@@ -92,7 +85,6 @@ test.describe('File Picker Autocomplete — Git Mode', () => {
     const textarea = await openDocLineComment(page, doc);
     await expect(textarea).toBeFocused();
 
-    // Hold the next lookup until the @ that started it has been replaced.
     let release: () => void = () => {};
     const held = new Promise<void>(resolve => { release = resolve; });
     let replied!: () => void;
@@ -107,7 +99,6 @@ test.describe('File Picker Autocomplete — Git Mode', () => {
     await textarea.fill('Plain comment text');
     release();
     await answered;
-    // The reply has been handled once the next frame paints.
     await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
     await expect(page.locator('.file-picker-dropdown')).toHaveCount(0);
     await expect(textarea).toHaveValue('Plain comment text');

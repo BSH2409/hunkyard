@@ -8,9 +8,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// appendLine takes an OS lock on the data file because O_APPEND writes are not
-// atomic across processes on Windows. A crash releases the lock; a writer
-// holds it for one short write, so waiting for it costs microseconds.
+// An OS lock on the data file, because O_APPEND writes are not atomic across
+// processes on Windows. A crash releases the lock.
 func appendLine(path string, line []byte) error {
 	// O_RDWR: with O_WRONLY|O_APPEND Go grants only FILE_APPEND_DATA, and
 	// LockFileEx needs read or write access on the handle.

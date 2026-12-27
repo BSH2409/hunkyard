@@ -28,7 +28,6 @@ var (
 	checklistIDRE           = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]*$`)
 )
 
-// ReviewChecklistItem is one agent-authored location to inspect in a live review.
 type ReviewChecklistItem struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
@@ -36,8 +35,8 @@ type ReviewChecklistItem struct {
 	Route string `json:"route"`
 }
 
-// ValidateReviewChecklist validates a complete replacement. A non-nil empty
-// slice explicitly clears the checklist; nil is reserved for an omitted body.
+// A non-nil empty slice explicitly clears the checklist; nil is reserved for
+// an omitted body.
 func ValidateReviewChecklist(items []ReviewChecklistItem) error {
 	if items == nil {
 		return errors.New("checklist must be a JSON array")
@@ -104,8 +103,6 @@ func containsControl(value string) bool {
 	return strings.ContainsFunc(value, unicode.IsControl)
 }
 
-// ReplaceReviewChecklist replaces the list and saves the review before it
-// returns. Sending the same list twice changes nothing and tells no page.
 func (s *Session) ReplaceReviewChecklist(items []ReviewChecklistItem) error {
 	if err := ValidateReviewChecklist(items); err != nil {
 		return err
@@ -137,9 +134,6 @@ func (s *Session) ReplaceReviewChecklist(items []ReviewChecklistItem) error {
 	return nil
 }
 
-// ReviewChecklistForPublication returns one consistent snapshot for a live
-// review's publication request. The revision changes with any checklist field
-// or ordering change and is opaque to clients.
 func (s *Session) ReviewChecklistForPublication() ([]ReviewChecklistItem, int, string, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

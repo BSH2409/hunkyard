@@ -8,12 +8,11 @@ import (
 const (
 	helpIndent  = 11
 	hintGap     = "   "
-	pinnedHints = 2 // "? help" and "q quit" stay in the footer
+	pinnedHints = 2
 )
 
 type KeyHint struct{ Key, Label string }
 
-// HelpSection is hints packed into as few lines as fit beside heading.
 func HelpSection(heading string, hints []KeyHint, width int) []Line {
 	lines := []Line{}
 	for i, text := range packHints(hints, width-helpIndent) {
@@ -26,8 +25,6 @@ func HelpSection(heading string, hints []KeyHint, width int) []Line {
 	return lines
 }
 
-// packHints joins hints into lines of at most width cells without
-// splitting a key from its label.
 func packHints(hints []KeyHint, width int) []string {
 	lines := []string{}
 	current := ""
@@ -47,7 +44,6 @@ func packHints(hints []KeyHint, width int) []string {
 	return lines
 }
 
-// droppedHints stands in for a run of hints the footer had no room for.
 var droppedHints = KeyHint{Key: "…"}
 
 func hintText(hint KeyHint) string {
@@ -64,8 +60,6 @@ func KeyDisplay(key string) string {
 	return key
 }
 
-// hintClick is what a click on a hint means: its key, unless the hint
-// describes keys ("↑↓", "any key") rather than naming one.
 func hintClick(hint KeyHint) Click {
 	if hint == droppedHints || strings.ContainsAny(hint.Key, "↑↓←→") || hint.Key == "any key" {
 		return Click{}
@@ -73,8 +67,6 @@ func hintClick(hint KeyHint) Click {
 	return Click{Kind: ClickKey, Key: hint.Key}
 }
 
-// Footer puts leading hints on the left, keys bold, and trailing ones dim on
-// the right; a message takes the left side.
 func Footer(message string, leading, trailing []KeyHint, width int) Line {
 	room := width - 2
 	if message == "" {
@@ -88,7 +80,6 @@ func Footer(message string, leading, trailing []KeyHint, width int) Line {
 	return footerLine(Plain(Truncate(message, room)), right, width)
 }
 
-// footerLine is left, then right right-aligned, inside one-cell margins.
 func footerLine(left Line, right []KeyHint, width int) Line {
 	footer := append(Line{{Text: " "}}, left...)
 	if len(right) == 0 {
@@ -101,8 +92,6 @@ func footerLine(left Line, right []KeyHint, width int) Line {
 	return slices.Concat(footer, Line{{Text: strings.Repeat(" ", gap)}}, keySpans(right, AttrDim, AttrDim), Line{{Text: " "}})
 }
 
-// keySpans draws hints, each key in keyAttr and its label in labelAttr; a
-// click on a hint presses its key.
 func keySpans(hints []KeyHint, keyAttr, labelAttr string) Line {
 	spans := Line{}
 	for i, hint := range hints {
@@ -118,11 +107,6 @@ func keySpans(hints []KeyHint, keyAttr, labelAttr string) Line {
 	return spans
 }
 
-// fitHints splits leading and trailing hints into the two sides of a
-// footer width cells wide. Short of room it drops trailing hints from the
-// end except the last pinnedHints, then leading ones from the end, and
-// leaves droppedHints for each run of leading ones it dropped; help lists
-// the trailing ones.
 func fitHints(leading, trailing []KeyHint, width int) (left, right []KeyHint) {
 	hints := slices.Concat(leading, trailing)
 	dropOrder := []int{}

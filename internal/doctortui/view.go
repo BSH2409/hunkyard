@@ -15,8 +15,6 @@ const title = "Hunkyard doctor"
 
 const configFile = "~/.hunkyard.config.json"
 
-// stateMarks is a check's sign, the colour it is drawn in and the word the
-// Agents tab shows for it.
 var stateMarks = map[State]struct{ sign, attr, word string }{
 	Working:  {"✓", termui.AttrDim, "installed"},
 	Broken:   {"✗", termui.AttrRed, "needs attention"},
@@ -26,12 +24,10 @@ var stateMarks = map[State]struct{ sign, attr, word string }{
 
 var sourceWords = map[config.SettingSource]string{config.FromDefault: "the default", config.FromGlobal: "your config", config.FromProject: "this project's config"}
 
-// sourceText names where a setting's value comes from.
 func sourceText(setting config.SettingValue) string {
 	return cmp.Or(sourceWords[setting.Source], setting.Environment)
 }
 
-// shownValue is a setting's value in words.
 func shownValue(setting config.SettingValue) string {
 	return withUnit(setting, setting.Value)
 }
@@ -48,7 +44,6 @@ func withUnit(setting config.SettingValue, value string) string {
 	return value
 }
 
-// View draws the model as exactly height lines of at most width cells.
 func (m Model) View(width, height int) []string {
 	return m.frame(width, height).Rendered(m.color)
 }
@@ -90,8 +85,6 @@ func (m Model) frame(width, height int) termui.Frame {
 	return termui.NewFrame(screen, width)
 }
 
-// header is the tabs and, right-aligned, what runs beside the screen. Short
-// of room the title goes, then the count.
 func (m Model) header(width int) termui.Line {
 	tabs := make([]termui.Tab, tabCount)
 	for i, name := range tabNames {
@@ -112,7 +105,6 @@ func (m Model) header(width int) termui.Line {
 	return termui.HeaderLine(line, termui.Dim(m.progress()), width)
 }
 
-// progress is what runs beside the screen and for how long.
 func (m Model) progress() string {
 	switch {
 	case m.busy == "":
@@ -123,8 +115,6 @@ func (m Model) progress() string {
 	return fmt.Sprintf("%s… %ds", m.busy, m.seconds)
 }
 
-// listEntries is every line of the list, headings included, and the line
-// the cursor is on.
 func (m Model) listEntries(width int) (entries []termui.ListEntry, cursor int) {
 	index := 0
 	sections := m.sections()
@@ -144,8 +134,6 @@ func (m Model) listEntries(width int) (entries []termui.ListEntry, cursor int) {
 	return entries, cursor
 }
 
-// labelWidth is the column the values of a settings tab start after: the
-// longest label shown, in at most half the list.
 func (m Model) labelWidth(width int) int {
 	longest := 0
 	for _, r := range m.rows() {
@@ -159,7 +147,6 @@ func (m Model) labelWidth(width int) int {
 	return min(longest, width*3/5)
 }
 
-// checkLabel names a check in the list; on Agents the heading says whose it is.
 func (m Model) checkLabel(check Check) string {
 	if m.tab == tabAgents {
 		return check.Title
@@ -283,7 +270,6 @@ func (m Model) checkDetail(check Check, width int) []termui.Line {
 	return lines
 }
 
-// changeLines lists what a fix changes, the label on the first.
 func changeLines(changes []string, width int) []termui.Line {
 	lines := []termui.Line{}
 	label := "changes"
@@ -321,7 +307,6 @@ func settingDetail(setting config.SettingValue, width int) []termui.Line {
 	return lines
 }
 
-// optionNote explains a choice's current value.
 func optionNote(setting config.SettingValue) string {
 	for _, option := range setting.Options {
 		if option.Value == setting.Value && option.Label != "" {
@@ -345,7 +330,6 @@ func (m Model) formLines(width, rows int) []termui.Line {
 		}
 		body = termui.ChooserLines(choices, m.form.choice, max(1, min(rows, len(choices))))
 	}
-	// Short of rows the explanation goes before what is typed or chosen.
 	room := max(0, rows-len(body))
 	if len(head) > room {
 		head = head[:room]
@@ -354,8 +338,6 @@ func (m Model) formLines(width, rows int) []termui.Line {
 	return lines[max(0, len(lines)-rows):]
 }
 
-// formParts is a form's explanation and what the user answers it with; a
-// chooser's rows depend on the room, so formLines draws those.
 func (m Model) formParts(width int) (head, body []termui.Line) {
 	if m.form.kind != formFix {
 		setting := m.form.setting
@@ -423,7 +405,6 @@ func (m Model) footer(width int) termui.Line {
 	return termui.Footer(m.message, leading, trailing, width)
 }
 
-// rowHints is what the keys do on the selected row.
 func (m Model) rowHints() []termui.KeyHint {
 	hints := []termui.KeyHint{}
 	add := func(key, label string) { hints = append(hints, termui.KeyHint{Key: key, Label: label}) }

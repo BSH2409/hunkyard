@@ -15,8 +15,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// loadCapturingStderr loads raw as a config file and returns what it
-// warned on stderr.
 func loadCapturingStderr(t *testing.T, raw string) (Config, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), ".hunkyard.config.json")
@@ -148,7 +146,6 @@ func TestPreferencesAdviserFor(t *testing.T) {
 	}
 }
 
-// Every default is one the picker offers.
 func TestAdviserDefaultsAreKnown(t *testing.T) {
 	for _, job := range []AdviserJob{AdviserResolve, AdviserPolish} {
 		for _, host := range AdviserHosts {
@@ -218,7 +215,7 @@ func TestPreferencesAdviserSwitched(t *testing.T) {
 func TestSavePreferencesAdviser(t *testing.T) {
 	tests := []struct {
 		name                string
-		existing            string // "" leaves the file missing
+		existing            string
 		use                 AdviserUse
 		host, model, effort string
 		want                PreferencesAdviser

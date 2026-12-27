@@ -167,8 +167,6 @@ func TestLoadCodeFontRejectsTrueTypeCollectionFaceIndexGreaterThanZero(t *testin
 		t.Fatalf("ttc face index 99 error = %v, want os.ErrNotExist", err)
 	}
 
-	// Index 0 is allowed through to parsing; a fake file will fail there, not
-	// by the face-index guard.
 	if _, err := loadCodeFont(fontscan.Location{File: ttcPath, Index: 0}); err == nil {
 		t.Fatal("fake ttc index 0 was loaded")
 	}

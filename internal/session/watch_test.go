@@ -45,7 +45,6 @@ func TestWatchFileMtimes_ClearAllCommentsPreservesNextRoundDiff(t *testing.T) {
 		}
 	}
 
-	// A fixture restoration can be detected between tests, before cleanup.
 	previous := "# Plan\n\nRestored baseline\n"
 	writeFileNewMtime(t, s.Files[0].AbsPath, previous)
 	waitForEvent("edit-detected")
@@ -68,14 +67,6 @@ func TestWatchFileMtimes_ClearAllCommentsPreservesNextRoundDiff(t *testing.T) {
 	}
 }
 
-// TestWatchFileMtimes_CommentNotLostOnFileChange verifies that a comment added
-// concurrently with the file watcher detecting a content change is not silently
-// discarded. This exercises the fix for the race where:
-//  1. Watcher reads FileHash under RLock, sees hash differs
-//  2. AddComment runs (acquires Lock, appends comment, releases Lock)
-//  3. Watcher acquires Lock and blindly clears Comments
-//
-// The fix checks the hash under the write lock so step 3 sees the current state.
 func TestWatchFileMtimes_CommentNotLostOnFileChange(t *testing.T) {
 	dir := t.TempDir()
 	mdPath := filepath.Join(dir, "plan.md")
@@ -119,7 +110,6 @@ func TestWatchFileMtimes_CommentNotLostOnFileChange(t *testing.T) {
 	stopWatcher := startWatcher(t, s.watchFileMtimes)
 	defer stopWatcher()
 
-	// Add a comment while the file hasn't changed — this should persist.
 	_, ok := s.AddComment("plan.md", 1, 1, "", "important feedback", "", "tester")
 	if !ok {
 		t.Fatal("AddComment failed")
@@ -139,9 +129,6 @@ func TestWatchFileMtimes_CommentNotLostOnFileChange(t *testing.T) {
 	}
 }
 
-// TestWatchFileMtimes_ConcurrentAddDuringChange uses the race detector to verify
-// there is no data race between the watcher clearing comments on file change and
-// concurrent AddComment calls. Run with: go test -race -run TestWatchFileMtimes_ConcurrentAddDuringChange
 func TestWatchFileMtimes_ConcurrentAddDuringChange(t *testing.T) {
 	dir := t.TempDir()
 	mdPath := filepath.Join(dir, "plan.md")
@@ -172,10 +159,8 @@ func TestWatchFileMtimes_ConcurrentAddDuringChange(t *testing.T) {
 	stopWatcher := startWatcher(t, s.watchFileMtimes)
 	defer stopWatcher()
 
-	// Concurrently: add comments in a tight loop while modifying the file on disk.
 	var wg sync.WaitGroup
 
-	// Writer goroutine: keep modifying the file to trigger the watcher's change path.
 	start := time.Now()
 	wg.Add(1)
 	go func() {
@@ -191,7 +176,6 @@ func TestWatchFileMtimes_ConcurrentAddDuringChange(t *testing.T) {
 		}
 	}()
 
-	// Comment goroutines: keep adding comments concurrently with file changes.
 	for i := 0; i < 5; i++ {
 		wg.Add(1)
 		go func() {
@@ -210,7 +194,6 @@ func TestWatchFileMtimes_ConcurrentAddDuringChange(t *testing.T) {
 	waitUntil(t, "watcher to detect the file edits", func() bool { return s.GetPendingEdits() > 0 })
 	stopWatcher()
 
-	// As a secondary check, verify the session is in a consistent state.
 	s.mu.RLock()
 	f := s.fileByPathLocked("plan.md")
 	_ = f.Comments // access under lock — no race
@@ -218,14 +201,9 @@ func TestWatchFileMtimes_ConcurrentAddDuringChange(t *testing.T) {
 	s.mu.RUnlock()
 }
 
-// TestCarryForwardAllComments_NoDuplicateOnDisk verifies that carried-forward
-// comments don't produce duplicates when WriteFiles merges with disk state.
-// The carried comment keeps its ID, so mergeFileSnapshotIntoHunkyardJSON updates
-// that identity in place instead of appending the persisted copy.
 func TestCarryForwardAllComments_NoDuplicateOnDisk(t *testing.T) {
 	dir := t.TempDir()
-	// v4 folder layout: identity is a folder, review.json lives inside.
-	// Using a flat-file identity worked by accident on POSIX (write failed
+	// A flat-file identity works by accident on POSIX (write fails
 	// silently, leaving the pre-seeded flat file intact) but fails on Windows
 	// where MkdirAll on a path-component-that-is-a-file errors differently.
 	identity := filepath.Join(dir, ".hunkyard")
@@ -263,7 +241,6 @@ func TestCarryForwardAllComments_NoDuplicateOnDisk(t *testing.T) {
 		roundComplete: make(chan struct{}, 1),
 	}
 
-	// Write the "old" version to disk (simulates the state before round-complete).
 	oldCJ := HunkyardJSON{
 		Branch:      "main",
 		ReviewRound: 1,
@@ -300,12 +277,10 @@ func TestCarryForwardAllComments_NoDuplicateOnDisk(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Run carry-forward (simulates what handleRoundCompleteGit does).
 	s.mu.Lock()
 	s.carryForwardAllComments()
 	s.mu.Unlock()
 
-	// Verify in-memory state: exactly 1 comment with its original ID.
 	if len(s.Files[0].Comments) != 1 {
 		t.Fatalf("expected 1 carried-forward comment, got %d", len(s.Files[0].Comments))
 	}
@@ -317,7 +292,6 @@ func TestCarryForwardAllComments_NoDuplicateOnDisk(t *testing.T) {
 		t.Error("expected CarriedForward=true")
 	}
 
-	// Now write to disk (this is where the duplicate appears without the fix).
 	s.WriteFiles()
 
 	diskData, err := os.ReadFile(reviewPath)
@@ -340,7 +314,6 @@ func TestCarryForwardAllComments_NoDuplicateOnDisk(t *testing.T) {
 
 func TestCarryForwardComments_NoDuplicateOnDisk(t *testing.T) {
 	dir := t.TempDir()
-	// v4 folder layout: identity is a folder, review.json lives inside.
 	identity := filepath.Join(dir, ".hunkyard")
 	reviewPath := filepath.Join(identity, "review.json")
 	mdPath := filepath.Join(dir, "plan.md")
@@ -376,7 +349,6 @@ func TestCarryForwardComments_NoDuplicateOnDisk(t *testing.T) {
 		roundComplete: make(chan struct{}, 1),
 	}
 
-	// Write old version to disk.
 	oldCJ := HunkyardJSON{
 		Branch:      "main",
 		ReviewRound: 1,
@@ -404,7 +376,6 @@ func TestCarryForwardComments_NoDuplicateOnDisk(t *testing.T) {
 	}
 	os.WriteFile(reviewPath, data, 0644)
 
-	// Run markdown carry-forward.
 	s.carryForwardComments()
 
 	if len(s.Files[0].Comments) != 1 {
@@ -414,12 +385,10 @@ func TestCarryForwardComments_NoDuplicateOnDisk(t *testing.T) {
 	if carried.ID != "c_old_md" {
 		t.Errorf("carried-forward comment ID = %q, want c_old_md", carried.ID)
 	}
-	// Line 3 in old content ("Step 1") is still line 3 in new content.
 	if carried.StartLine != 3 || carried.EndLine != 3 {
 		t.Errorf("expected line 3, got start=%d end=%d", carried.StartLine, carried.EndLine)
 	}
 
-	// Write to disk — should not produce duplicates.
 	s.WriteFiles()
 
 	diskData, _ := os.ReadFile(reviewPath)
@@ -485,11 +454,6 @@ func TestCarryForwardComment_PreservesGitHubID(t *testing.T) {
 	}
 }
 
-// TestCarryForwardComment_PreservesResolvedRound guards round-scoped resolve
-// metadata. ResolvedRound records the round during which Resolved flipped
-// false->true and drives the timeline visibility filter; if it is dropped on
-// carry-forward, resolved comments appear at the wrong point in the timeline
-// (the legacy round-1 fallback kicks in).
 func TestCarryForwardComment_PreservesResolvedRound(t *testing.T) {
 	old := Comment{
 		ID:            "c_old",
@@ -515,10 +479,6 @@ func TestCarryForwardComment_PreservesResolvedRound(t *testing.T) {
 	}
 }
 
-// TestCarryForwardComment_PreservesLastPushedBodyHash guards the GitHub-sync
-// dedup hash. Without it, every already-pushed comment looks "never pushed"
-// after a round bump and `hunkyard push` would re-PATCH (or double-post) bodies
-// that are actually unchanged.
 func TestCarryForwardComment_PreservesLastPushedBodyHash(t *testing.T) {
 	old := Comment{
 		ID:                 "c_old",
@@ -543,8 +503,6 @@ func TestCarryForwardComment_PreservesLastPushedBodyHash(t *testing.T) {
 	}
 }
 
-// countingVCS counts completed working-tree fingerprints so a test can tell
-// whether, and when, watchGit polled the VCS.
 type countingVCS struct {
 	vcs.VCS
 	calls atomic.Int32
@@ -556,13 +514,9 @@ func (c *countingVCS) WorkingTreeFingerprint() string {
 	return fp
 }
 
-// TestWatchGit_WalksTreeRarelyWhenNotWaiting verifies that while the reviewer
-// reads, watchGit walks the tree only for its baseline (cheap probes
-// otherwise) and counts no edits, and that it counts edits once waiting.
 func TestWatchGit_WalksTreeRarelyWhenNotWaiting(t *testing.T) {
 	dir := initTestRepo(t)
 
-	// Create a feature branch so we have a known base
 	gitT(t, dir, "checkout", "-b", "feat")
 	writeFile(t, filepath.Join(dir, "file.go"), "package main\n")
 	gitT(t, dir, "add", "file.go")
@@ -594,13 +548,9 @@ func TestWatchGit_WalksTreeRarelyWhenNotWaiting(t *testing.T) {
 		roundComplete: make(chan struct{}, 1),
 	}
 
-	// watchGit starts with waitingForAgent = false (default).
 	stopWatcher := startWatcher(t, s.watchGit)
 	defer stopWatcher()
 
-	// While the reviewer reads, the full fingerprint (a tree walk) runs once
-	// for a baseline and then only every slowFingerprintInterval; each tick
-	// costs just a HEAD/index probe. Give it many ticks.
 	writeFile(t, filepath.Join(dir, "untracked1.txt"), "hello\n")
 	time.Sleep(20 * testPollInterval)
 	if n := vc.calls.Load(); n > 1 {
@@ -637,7 +587,6 @@ func TestRestoreOrphanedComments(t *testing.T) {
 		subscribers: make(map[chan SSEEvent]struct{}),
 	}
 
-	// Write a review file with comments on an orphaned path
 	hunkyardPath := s.hunkyardJSONPath()
 	cj := HunkyardJSON{
 		Branch:      "main",
@@ -666,17 +615,14 @@ func TestRestoreOrphanedComments(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Verify temp.go is NOT in s.Files
 	for _, f := range s.Files {
 		if f.Path == "temp.go" {
 			t.Fatal("temp.go should not be in session files before restore")
 		}
 	}
 
-	// Restore orphaned comments
 	s.restoreOrphanedComments()
 
-	// temp.go should now be in s.Files as orphaned
 	var orphaned *FileEntry
 	for _, f := range s.Files {
 		if f.Path == "temp.go" {
@@ -697,7 +643,6 @@ func TestRestoreOrphanedComments(t *testing.T) {
 		t.Errorf("expected 1 comment, got %d", len(orphaned.Comments))
 	}
 
-	// Calling again should NOT duplicate
 	s.restoreOrphanedComments()
 	count := 0
 	for _, f := range s.Files {
@@ -720,11 +665,10 @@ func TestCarryForward_AnchorCorrectShift(t *testing.T) {
 		RepoRoot: dir,
 		Files: []*FileEntry{
 			{
-				Path:     "plan.md",
-				AbsPath:  mdPath,
-				Status:   "modified",
-				FileType: "markdown",
-				// New content: two new lines inserted before Step 1
+				Path:            "plan.md",
+				AbsPath:         mdPath,
+				Status:          "modified",
+				FileType:        "markdown",
 				Content:         "# Plan\n\nNew line A\nNew line B\nStep 1\n\nStep 2\n",
 				PreviousContent: "# Plan\n\nStep 1\n\nStep 2\n",
 				Comments:        []Comment{},
@@ -808,9 +752,6 @@ func TestCarryForward_AnchorDrifted(t *testing.T) {
 }
 
 func TestCarryForward_AnchorEditedInPlaceNotDrifted(t *testing.T) {
-	// Old anchor is a clean prefix of the new line — text appended in place.
-	// LCS maps the line to the same position, but exact match fails.
-	// Should be treated as anchored, not drifted.
 	dir := t.TempDir()
 	mdPath := filepath.Join(dir, "plan.md")
 	oldContent := "# Plan\n\n- Don't create a group for just 1 commit — merge it into the closest group\n"
@@ -860,10 +801,6 @@ func TestCarryForward_AnchorEditedInPlaceNotDrifted(t *testing.T) {
 	}
 }
 
-// The agent addressed a wording comment by cutting the clause out of the
-// middle of the line, so the line keeps only its prefix and suffix. LCS still
-// maps it to the same row, so the comment belongs there — a Drifted flag here
-// would also silently drop it from `hunkyard push` to GitHub.
 func TestCarryForward_ClauseDeletedFromMiddleOfLineNotDrifted(t *testing.T) {
 	dir := t.TempDir()
 	tsxPath := filepath.Join(dir, "Routes.tsx")
@@ -958,13 +895,8 @@ func TestAnchorSimilar(t *testing.T) {
 		{"appended text", "foo bar baz qux", "foo bar baz", true},
 		{"trimmed text", "foo bar baz", "foo bar baz qux", true},
 		{"minor edit", "the quick brown fox", "the quick brn fox", true},
-		// One contiguous clause was cut from the middle of the line, leaving
-		// the opening and closing text intact. Neither string contains the
-		// other and the edit distance is large, but nothing was reworded.
 		{"one contiguous cut from the middle", `continue.{" "}`, `continue. If this organization has no locations yet,{" "}`, true},
 		{"wrapped at both ends", "if err := doSomething(arg); err != nil {", "doSomething(arg)", true},
-		// Unrelated statements that merely share scattered characters. These
-		// need several separate cuts, so they are not the same line edited.
 		{"scattered chars in unrelated call", "return nil, err", `return fmt.Errorf("failed to open config file %q: %w", path, err)`, false},
 		{"shared prefix different statement", "t.Fatal(err)", `t.Fatalf("unexpected error reading %s: %v", path, err)`, false},
 		{"lock semantics changed", "s.mu.Unlock()", "defer s.mu.RUnlock()", false},
@@ -990,11 +922,7 @@ func TestCarryForward_AnchorFindsCorrectPositionWhenLCSWrong(t *testing.T) {
 	dir := t.TempDir()
 	mdPath := filepath.Join(dir, "plan.md")
 
-	// Old content: lines are A B C D E
 	oldContent := "A\nB\nC\nD\nE\n"
-	// New content: lines are X Y C Z A B D E
-	// The comment was on line 1 ("A") in old content.
-	// LCS might map line 1 to some position, but "A" is now at line 5.
 	newContent := "X\nY\nC\nZ\nA\nB\nD\nE\n"
 	os.WriteFile(mdPath, []byte(newContent), 0644)
 
@@ -1064,7 +992,6 @@ func TestCarryForward_WithoutAnchorBackwardsCompatible(t *testing.T) {
 						StartLine: 3,
 						EndLine:   3,
 						Body:      "Expand this",
-						// No Anchor field — backwards compatible
 						Scope:     "line",
 						CreatedAt: "2026-01-01T00:00:00Z",
 						UpdatedAt: "2026-01-01T00:00:00Z",
@@ -1081,7 +1008,6 @@ func TestCarryForward_WithoutAnchorBackwardsCompatible(t *testing.T) {
 		t.Fatalf("expected 1 comment, got %d", len(s.Files[0].Comments))
 	}
 	carried := s.Files[0].Comments[0]
-	// LCS should remap line 3 -> 4 (shifted by inserted line).
 	if carried.StartLine != 4 || carried.EndLine != 4 {
 		t.Errorf("expected LCS remap to line 4, got start=%d end=%d", carried.StartLine, carried.EndLine)
 	}
@@ -1117,7 +1043,6 @@ func TestCarryForward_AnchorMultilineRange(t *testing.T) {
 	mdPath := filepath.Join(dir, "plan.md")
 
 	oldContent := "Header\nLine A\nLine B\nLine C\nFooter\n"
-	// New content: block moved down by 3 lines
 	newContent := "Header\nX\nY\nZ\nLine A\nLine B\nLine C\nFooter\n"
 	os.WriteFile(mdPath, []byte(newContent), 0644)
 
@@ -1165,15 +1090,10 @@ func TestCarryForward_AnchorMultilineRange(t *testing.T) {
 }
 
 func TestCarryForward_AnchorLenFromAnchorNotLCS(t *testing.T) {
-	// Regression: anchorLen must come from the anchor text, not the LCS span.
-	// If LCS maps old lines 2-4 to new lines 5-10 (gap lines inserted between),
-	// the end line should still be 5+3-1=7 (3-line anchor), not 5+6-1=10.
 	dir := t.TempDir()
 	mdPath := filepath.Join(dir, "plan.md")
 
 	oldContent := "Header\nLine A\nLine B\nLine C\nFooter\n"
-	// New content: anchor block exists but LCS may map start/end with a gap.
-	// Insert lines between where LCS puts start vs end to create divergence.
 	newContent := "Header\nExtra1\nExtra2\nExtra3\nLine A\nLine B\nLine C\nExtra4\nFooter\n"
 	os.WriteFile(mdPath, []byte(newContent), 0644)
 
@@ -1212,7 +1132,6 @@ func TestCarryForward_AnchorLenFromAnchorNotLCS(t *testing.T) {
 		t.Fatalf("expected 1 comment, got %d", len(s.Files[0].Comments))
 	}
 	carried := s.Files[0].Comments[0]
-	// Anchor is 3 lines, so end should be start+2 regardless of LCS span.
 	if carried.StartLine != 5 || carried.EndLine != 7 {
 		t.Errorf("expected lines 5-7, got start=%d end=%d", carried.StartLine, carried.EndLine)
 	}
@@ -1222,8 +1141,6 @@ func TestCarryForward_AnchorLenFromAnchorNotLCS(t *testing.T) {
 }
 
 func TestCarryForwardComments_CodeFileAnchorMoves(t *testing.T) {
-	// Code file with anchor text that moves to a different line between rounds.
-	// carryForwardComments should find the anchor in the new content and remap.
 	dir := t.TempDir()
 	goPath := filepath.Join(dir, "main.go")
 	newContent := "package main\n\nimport \"fmt\"\n\nfunc hello() {\n\tfmt.Println(\"hello\")\n}\n"
@@ -1234,13 +1151,11 @@ func TestCarryForwardComments_CodeFileAnchorMoves(t *testing.T) {
 		RepoRoot: dir,
 		Files: []*FileEntry{
 			{
-				Path:     "main.go",
-				AbsPath:  goPath,
-				Status:   "modified",
-				FileType: "code",
-				// Content already updated to new version (simulating post-reread)
-				Content: newContent,
-				// PreviousContent: old version before agent edits
+				Path:            "main.go",
+				AbsPath:         goPath,
+				Status:          "modified",
+				FileType:        "code",
+				Content:         newContent,
 				PreviousContent: "package main\n\nfunc hello() {\n\tfmt.Println(\"hello\")\n}\n",
 				Comments:        []Comment{},
 				PreviousComments: []Comment{
@@ -1266,7 +1181,6 @@ func TestCarryForwardComments_CodeFileAnchorMoves(t *testing.T) {
 		t.Fatalf("expected 1 comment, got %d", len(s.Files[0].Comments))
 	}
 	carried := s.Files[0].Comments[0]
-	// The anchor text "\tfmt.Println(\"hello\")" is now on line 6
 	if carried.StartLine != 6 || carried.EndLine != 6 {
 		t.Errorf("expected line 6 (where anchor moved to), got start=%d end=%d", carried.StartLine, carried.EndLine)
 	}
@@ -1279,8 +1193,6 @@ func TestCarryForwardComments_CodeFileAnchorMoves(t *testing.T) {
 }
 
 func TestCarryForwardComments_CodeFileAnchorDeleted(t *testing.T) {
-	// Code file where the anchor text was deleted between rounds.
-	// The comment should be marked Drifted=true.
 	dir := t.TempDir()
 	goPath := filepath.Join(dir, "main.go")
 	newContent := "package main\n\nfunc hello() {\n\t// refactored\n}\n"
@@ -1330,13 +1242,9 @@ func TestCarryForwardComments_CodeFileAnchorDeleted(t *testing.T) {
 }
 
 func TestCarryForwardComments_CodeFileNoAnchorUsesLCS(t *testing.T) {
-	// Code file with a comment that has no Anchor (old comment before anchors existed).
-	// With PreviousContent available, carryForwardComments uses LCS to remap
-	// the line position, same as markdown files.
 	dir := t.TempDir()
 	goPath := filepath.Join(dir, "main.go")
 	oldContent := "package main\n\nfunc hello() {}\n"
-	// New content: line inserted before the function
 	newContent := "package main\n\n// greeting\nfunc hello() {}\n"
 	writeFile(t, goPath, newContent)
 
@@ -1358,7 +1266,6 @@ func TestCarryForwardComments_CodeFileNoAnchorUsesLCS(t *testing.T) {
 						StartLine: 3,
 						EndLine:   3,
 						Body:      "Add docs",
-						// No Anchor — old comment, but LCS still remaps correctly
 						Scope:     "line",
 						CreatedAt: "2026-01-01T00:00:00Z",
 						UpdatedAt: "2026-01-01T00:00:00Z",
@@ -1371,7 +1278,6 @@ func TestCarryForwardComments_CodeFileNoAnchorUsesLCS(t *testing.T) {
 
 	s.carryForwardComments()
 
-	// LCS remaps line 3 ("func hello() {}") to line 4 in the new content.
 	if len(s.Files[0].Comments) != 1 {
 		t.Fatalf("expected 1 comment, got %d", len(s.Files[0].Comments))
 	}
@@ -1385,10 +1291,6 @@ func TestCarryForwardComments_CodeFileNoAnchorUsesLCS(t *testing.T) {
 }
 
 func TestCarryForwardComments_CodeFileWithPreviousContent(t *testing.T) {
-	// Code file where PreviousContent is set before carryForwardComments runs.
-	// This simulates the handleRoundCompleteGit flow where we snapshot Content
-	// before re-reading. The carry-forward should use anchor search on the
-	// new Content to find the comment's new position.
 	dir := t.TempDir()
 	goPath := filepath.Join(dir, "main.go")
 	newContent := "package main\n\n// Added comment\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(\"hello\")\n}\n"
@@ -1399,12 +1301,11 @@ func TestCarryForwardComments_CodeFileWithPreviousContent(t *testing.T) {
 		RepoRoot: dir,
 		Files: []*FileEntry{
 			{
-				Path:     "main.go",
-				AbsPath:  goPath,
-				Status:   "modified",
-				FileType: "code",
-				Content:  newContent,
-				// PreviousContent = old version (before the agent's edits)
+				Path:            "main.go",
+				AbsPath:         goPath,
+				Status:          "modified",
+				FileType:        "code",
+				Content:         newContent,
 				PreviousContent: "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(\"hello\")\n}\n",
 				Comments:        []Comment{},
 				PreviousComments: []Comment{
@@ -1440,7 +1341,6 @@ func TestCarryForwardComments_CodeFileWithPreviousContent(t *testing.T) {
 		t.Fatalf("expected 2 comments, got %d", len(s.Files[0].Comments))
 	}
 
-	// Find comments by body
 	var importComment, printComment Comment
 	for _, c := range s.Files[0].Comments {
 		switch c.Body {
@@ -1451,19 +1351,16 @@ func TestCarryForwardComments_CodeFileWithPreviousContent(t *testing.T) {
 		}
 	}
 
-	// "import \"fmt\"" moved from line 3 to line 4
 	if importComment.StartLine != 4 || importComment.EndLine != 4 {
 		t.Errorf("import comment: expected line 4, got start=%d end=%d", importComment.StartLine, importComment.EndLine)
 	}
 
-	// "\tfmt.Println(\"hello\")" moved from line 6 to line 7
 	if printComment.StartLine != 7 || printComment.EndLine != 7 {
 		t.Errorf("print comment: expected line 7, got start=%d end=%d", printComment.StartLine, printComment.EndLine)
 	}
 }
 
 func TestCarryForwardComments_CodeFileFileLevelComment(t *testing.T) {
-	// File-level comments (scope=file) on code files should be carried forward as-is.
 	dir := t.TempDir()
 	goPath := filepath.Join(dir, "main.go")
 	writeFile(t, goPath, "package main\n")
@@ -1512,14 +1409,8 @@ func TestCarryForwardComments_CodeFileFileLevelComment(t *testing.T) {
 }
 
 func TestCarryForwardComments_CodeFileOldSidePreservesPosition(t *testing.T) {
-	// Old-side comments have line numbers referencing the base ref, not the
-	// working tree. Their anchor text comes from deleted lines that don't exist
-	// in the working tree. LCS remapping and anchor search against the working
-	// tree would corrupt these comments. They must be carried forward at their
-	// original positions unchanged.
 	dir := t.TempDir()
 	goPath := filepath.Join(dir, "main.go")
-	// Working tree: the old function was replaced.
 	oldContent := "package main\n\nfunc old() {\n\t// legacy\n}\n\nfunc helper() {}\n"
 	newContent := "package main\n\nimport \"fmt\"\n\nfunc new() {\n\tfmt.Println(\"new\")\n}\n\nfunc helper() {}\n"
 	writeFile(t, goPath, newContent)
@@ -1560,7 +1451,6 @@ func TestCarryForwardComments_CodeFileOldSidePreservesPosition(t *testing.T) {
 		t.Fatalf("expected 1 comment, got %d", len(s.Files[0].Comments))
 	}
 	carried := s.Files[0].Comments[0]
-	// Old-side comment must keep its original position (line 3 in the base ref).
 	if carried.StartLine != 3 || carried.EndLine != 3 {
 		t.Errorf("old-side comment should stay at original position: expected line 3, got start=%d end=%d",
 			carried.StartLine, carried.EndLine)
@@ -1573,10 +1463,6 @@ func TestCarryForwardComments_CodeFileOldSidePreservesPosition(t *testing.T) {
 	}
 }
 
-// Second round bump: the comment already holds round-2 line numbers, so the
-// LCS baseline must be round-2 content, not round-1. The agent rewords the
-// commented line here because that is when the anchor search can no longer
-// rescue a stale line map.
 func TestHandleRoundCompleteGit_BaselineIsPreviousRound(t *testing.T) {
 	dir := t.TempDir()
 	identity := filepath.Join(dir, ".hunkyard")
@@ -1587,9 +1473,7 @@ func TestHandleRoundCompleteGit_BaselineIsPreviousRound(t *testing.T) {
 
 	const anchor = "// TODO: rename this"
 	body := "package main\nfunc A() {}\n" + anchor + "\nfunc B() {}\nfunc C() {}\n"
-	// Round 1: the agent prepends two lines. Anchor 3 -> 5.
 	r2 := "// header one\n// header two\n" + body
-	// Round 2: two more lines, plus the commented line reworded. 5 -> 7.
 	r3 := "// header three\n// header four\n// header one\n// header two\n" +
 		"package main\nfunc A() {}\n" + anchor + " (updated)\nfunc B() {}\nfunc C() {}\n"
 	writeFile(t, goPath, r2)
@@ -1837,7 +1721,6 @@ func TestFinishRoundComplete_InvokesOnRoundReady(t *testing.T) {
 		t.Fatalf("onRoundReady round = %d, want 3", got)
 	}
 
-	// Nil callback must not panic.
 	s2 := &Session{ReviewRound: 1}
 	s2.finishRoundComplete()
 }
@@ -1874,11 +1757,8 @@ func TestOnLiveRoundStart_OnlyForLiveAndPreviewReviews(t *testing.T) {
 	}
 }
 
-// testPollInterval replaces the watchers' 1s production tick in tests.
 const testPollInterval = 10 * time.Millisecond
 
-// startWatcher runs a watcher loop and returns an idempotent stop function
-// that waits for it to exit; it is also registered as cleanup.
 func startWatcher(t *testing.T, watch func(stop <-chan struct{})) func() {
 	t.Helper()
 	stop := make(chan struct{})
@@ -1893,7 +1773,6 @@ func startWatcher(t *testing.T, watch func(stop <-chan struct{})) func() {
 	return stopFn
 }
 
-// waitUntil polls cond until it holds, failing the test after 10s.
 func waitUntil(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
@@ -1905,7 +1784,6 @@ func waitUntil(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-// waitForSSE waits for an event of the given type, skipping others.
 func waitForSSE(t *testing.T, events chan SSEEvent, kind string) {
 	t.Helper()
 	timer := time.NewTimer(10 * time.Second)
@@ -1922,9 +1800,6 @@ func waitForSSE(t *testing.T, events chan SSEEvent, kind string) {
 	}
 }
 
-// writeFileNewMtime writes content and makes sure the file's mtime moves
-// forward, so mtime-based watchers notice the change even on filesystems with
-// coarse timestamp resolution.
 func writeFileNewMtime(t *testing.T, path, content string) {
 	t.Helper()
 	var prev time.Time

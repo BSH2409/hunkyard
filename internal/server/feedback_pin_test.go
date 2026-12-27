@@ -11,7 +11,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/session"
 )
 
-// publishWithOwner binds a synthetic owner and publishes the review.
 func publishWithOwner(t *testing.T, s *Server) feedback.Batch {
 	t.Helper()
 	s.reviewPath = t.TempDir()

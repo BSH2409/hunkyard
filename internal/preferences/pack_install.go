@@ -13,18 +13,14 @@ import (
 	"time"
 )
 
-// packSource is where an installed pack came from, so it can be updated.
-// A git source is pinned to the commit that was installed.
 type packSource struct {
-	Path   string `json:"path,omitempty"`   // a local folder
-	Git    string `json:"git,omitempty"`    // a repository URL or path
-	Ref    string `json:"ref,omitempty"`    // the branch, tag or commit asked for
-	Subdir string `json:"subdir,omitempty"` // the pack folder inside the repository
-	Commit string `json:"commit,omitempty"` // the commit installed
+	Path   string `json:"path,omitempty"`
+	Git    string `json:"git,omitempty"`
+	Ref    string `json:"ref,omitempty"`
+	Subdir string `json:"subdir,omitempty"`
+	Commit string `json:"commit,omitempty"`
 }
 
-// parsePackSource reads "DIR", "URL", "URL#ref" or "URL#ref//subdir"
-// ("URL//subdir" for the default branch).
 func parsePackSource(text string) (packSource, error) {
 	if text == "" || strings.HasPrefix(text, "-") {
 		return packSource{}, fmt.Errorf("a pack source is a folder or a git URL")
@@ -62,8 +58,6 @@ func gitRun(dir string, args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// fetch brings the source's files to a local folder and returns the
-// repository root, the pack folder in it and the commit (for git).
 func (source packSource) fetch(into string) (root, pack, commit string, err error) {
 	if source.Git == "" {
 		return source.Path, source.Path, "", nil
@@ -85,9 +79,8 @@ func (source packSource) fetch(into string) (root, pack, commit string, err erro
 	return into, filepath.Join(into, filepath.FromSlash(source.Subdir)), commit, nil
 }
 
-// installPack copies the pack at source into the store and imports the
-// copy, so the pack no longer depends on where it came from. Without
-// apply it reports what would be imported and lists the rules.
+// The copy in the store is imported, so the pack no longer depends on where it
+// came from.
 func (s *Store) installPack(source packSource, reach []packReach, apply bool) (map[string]any, error) {
 	for _, one := range reach {
 		if err := one.validate(); err != nil {
@@ -160,8 +153,6 @@ func (s *Store) installPackFolder(folder string, source packSource, reach []pack
 	return result, err
 }
 
-// storePackCopy replaces the store's copy of a pack with the files of
-// folder that the pack reads, and returns the copy's folder.
 func (s *Store) storePackCopy(folder, name string, content packContent) (string, error) {
 	stored := s.dataPath("packs", name)
 	staged := stored + ".new"
@@ -192,8 +183,6 @@ func (s *Store) storePackCopy(folder, name string, content packContent) (string,
 	return stored, nil
 }
 
-// updatePacks installs the current content of the named packs' sources
-// (every pack with a source when names is empty).
 func (s *Store) updatePacks(names []string, apply bool) ([]map[string]any, error) {
 	registry := s.loadPackRegistry()
 	if len(names) == 0 {
@@ -223,8 +212,6 @@ func (s *Store) updatePacks(names []string, apply bool) ([]map[string]any, error
 	return results, nil
 }
 
-// SetPackEnabled turns a whole installed pack off, keeping its copy, its
-// reach and its muted rules, or back on.
 func (s *Store) SetPackEnabled(name string, enabled bool) (map[string]any, error) {
 	registry := s.loadPackRegistry()
 	entry, known := registry.Packs[name]
@@ -277,7 +264,6 @@ func (s *Store) SetPackEnabled(name string, enabled bool) (map[string]any, error
 	return map[string]any{"status": map[bool]string{true: "enabled", false: "disabled"}[enabled], "pack": name, "enabled": enabled}, err
 }
 
-// forgetPackCopy removes the store's copy of a removed pack.
 func (s *Store) forgetPackCopy(name string) {
 	if short, ok := strings.CutPrefix(name, "shared-"); ok && !slices.Contains([]string{"", ".", ".."}, short) {
 		_ = os.RemoveAll(s.dataPath("packs", short))

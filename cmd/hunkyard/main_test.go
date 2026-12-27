@@ -47,7 +47,6 @@ func TestPrintHelpMentionsSession(t *testing.T) {
 	}
 }
 
-// TestSubcommandDispatch_Help verifies that help flags are recognized.
 func TestSubcommandDispatch_Help(t *testing.T) {
 	for _, arg := range []string{"help", "--help", "-h"} {
 		t.Run(arg, func(t *testing.T) {
@@ -85,7 +84,6 @@ func TestHelperProcess_Help(t *testing.T) {
 	}
 }
 
-// TestSubcommandDispatch_Version verifies the version flag.
 func TestSubcommandDispatch_Version(t *testing.T) {
 	cmd := exec.Command(os.Args[0], "-test.run=TestHelperProcess_Version", "--")
 	cmd.Env = append(os.Environ(), "GO_TEST_HELPER=1")
@@ -105,7 +103,6 @@ func TestHelperProcess_Version(t *testing.T) {
 	printVersion()
 }
 
-// TestSubcommandDispatch_Config verifies that "hunkyard config --generate" produces output.
 func TestSubcommandDispatch_Config(t *testing.T) {
 	cmd := exec.Command(os.Args[0], "-test.run=TestHelperProcess_Config", "--")
 	cmd.Env = append(os.Environ(), "GO_TEST_HELPER=1")
@@ -125,9 +122,6 @@ func TestHelperProcess_Config(t *testing.T) {
 	runConfig([]string{"--generate"})
 }
 
-// expectHelperUsageError runs a helper child and requires exit code 1 with
-// want in its output: any other failure (a panic exits 2, a t.Fatal prints
-// FAIL) is a different bug.
 func expectHelperUsageError(t *testing.T, helper, want string) {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=^"+helper+"$", "--")
@@ -153,7 +147,6 @@ func TestHelperProcess_CommentMissing(t *testing.T) {
 	runComment([]string{})
 }
 
-// TestRunComment_InvalidLocation verifies that a bad location format exits with error.
 func TestRunComment_InvalidLocation(t *testing.T) {
 	expectHelperUsageError(t, "TestHelperProcess_CommentBadLoc", `invalid location "noColonHere"`)
 }
@@ -162,11 +155,9 @@ func TestHelperProcess_CommentBadLoc(t *testing.T) {
 	if os.Getenv("GO_TEST_HELPER") != "1" {
 		return
 	}
-	// No colon in location
 	runComment([]string{"noColonHere", "some body"})
 }
 
-// TestRunComment_InvalidLineNumber verifies that a non-numeric line exits with error.
 func TestRunComment_InvalidLineNumber(t *testing.T) {
 	expectHelperUsageError(t, "TestHelperProcess_CommentBadLine", `invalid line spec in "file.go:abc"`)
 }
@@ -178,7 +169,6 @@ func TestHelperProcess_CommentBadLine(t *testing.T) {
 	runComment([]string{"file.go:abc", "some body"})
 }
 
-// TestRunInstall_MissingAgent verifies that runInstall with no args exits with usage.
 func TestRunInstall_MissingAgent(t *testing.T) {
 	expectHelperUsageError(t, "TestHelperProcess_InstallMissing", "Usage: hunkyard install")
 }
@@ -190,8 +180,6 @@ func TestHelperProcess_InstallMissing(t *testing.T) {
 	runInstall([]string{})
 }
 
-// runCommentHelper runs a comment helper child in a folder the parent owns and
-// returns that folder's review file after the child exits.
 func runCommentHelper(t *testing.T, helper string, prepare func(dir string)) (string, session.HunkyardJSON) {
 	t.Helper()
 	dir := t.TempDir()
@@ -211,7 +199,6 @@ func runCommentHelper(t *testing.T, helper string, prepare func(dir string)) (st
 	return path, cj
 }
 
-// TestRunComment_FlagParsing verifies that --output and --author are applied.
 func TestRunComment_FlagParsing(t *testing.T) {
 	_, cj := runCommentHelper(t, "TestHelperProcess_CommentFlags", func(dir string) {
 		os.WriteFile(filepath.Join(dir, "test.go"), []byte("package main\n"), 0o644)
@@ -229,7 +216,6 @@ func TestHelperProcess_CommentFlags(t *testing.T) {
 	runComment([]string{"--output", os.Getenv("GO_TEST_DIR"), "--author", "TestBot", "test.go:1", "test body"})
 }
 
-// TestRunComment_ClearFlag verifies that --clear removes the review.
 func TestRunComment_ClearFlag(t *testing.T) {
 	path, cj := runCommentHelper(t, "TestHelperProcess_CommentClear", func(dir string) {
 		path, err := review.ResolveReviewPath(dir)
@@ -256,7 +242,6 @@ func TestHelperProcess_CommentClear(t *testing.T) {
 	runComment([]string{"--output", os.Getenv("GO_TEST_DIR"), "--clear"})
 }
 
-// TestRunComment_RangeLine verifies that a range line spec like "10-25" is parsed.
 func TestRunComment_RangeLine(t *testing.T) {
 	_, cj := runCommentHelper(t, "TestHelperProcess_CommentRange", nil)
 	comments := cj.Files["test.go"].Comments
@@ -272,7 +257,6 @@ func TestHelperProcess_CommentRange(t *testing.T) {
 	runComment([]string{"--output", os.Getenv("GO_TEST_DIR"), "--author", "Bot", "test.go:10-25", "range body"})
 }
 
-// TestRunComment_InvalidRange verifies that a bad range like "10-abc" exits with error.
 func TestRunComment_InvalidRange(t *testing.T) {
 	cmd := exec.Command(os.Args[0], "-test.run=TestHelperProcess_CommentBadRange", "--")
 	cmd.Env = append(os.Environ(), "GO_TEST_HELPER=1")
@@ -289,7 +273,6 @@ func TestHelperProcess_CommentBadRange(t *testing.T) {
 	runComment([]string{"file.go:10-abc", "some body"})
 }
 
-// TestRunComment_JSONFlag verifies that --json reads from stdin and produces output.
 func TestRunComment_JSONFlag(t *testing.T) {
 	cmd := exec.Command(os.Args[0], "-test.run=^TestHelperProcess_CommentJSON$", "--")
 	cmd.Env = append(os.Environ(), "GO_TEST_HELPER=1")
@@ -311,11 +294,9 @@ func TestHelperProcess_CommentJSON(t *testing.T) {
 	runComment([]string{"--json", "--output", tmp, "--author", "TestBot"})
 }
 
-// TestRunComment_JSONFlagMixed verifies that --json handles mixed comments and replies.
 func TestRunComment_JSONFlagMixed(t *testing.T) {
-	// Step 1: Create a comment and capture its ID
 	tmp := t.TempDir()
-	err := comment.AddCommentToHunkyardJSONScoped("main.go", 1, 1, "comment", "TestBot", tmp, session.InheritedScope{})
+	err := comment.RunComment([]string{"--output", tmp, "--author", "TestBot", "main.go:1", "comment"})
 	if err != nil {
 		t.Fatalf("setup comment: %v", err)
 	}
@@ -331,7 +312,6 @@ func TestRunComment_JSONFlagMixed(t *testing.T) {
 	json.Unmarshal(data, &cj)
 	commentID := cj.Files["main.go"].Comments[0].ID
 
-	// Step 2: Run --json with a new comment + reply to the existing comment
 	input := fmt.Sprintf(`[{"file":"main.go","line":5,"body":"another"},{"reply_to":%q,"body":"reply","resolve":true}]`, commentID)
 	cmd := exec.Command(os.Args[0], "-test.run=^TestHelperProcess_CommentJSONMix$", "--")
 	cmd.Env = append(os.Environ(), "GO_TEST_HELPER=1", "TEST_OUTPUT_DIR="+tmp)

@@ -7,9 +7,10 @@ import (
 	"sort"
 	"time"
 	"unicode/utf8"
+
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 )
 
-// CurationResult reports a committed curation decision.
 type CurationResult struct {
 	Status         string   `json:"status"`
 	Action         string   `json:"action"`
@@ -18,16 +19,14 @@ type CurationResult struct {
 	OrphanedGuards []string `json:"orphaned_guards,omitempty"`
 }
 
-// CurationError is a refusal a UI shows as-is.
 type CurationError struct{ Code, Message, RuleID string }
 
 func (e *CurationError) Error() string { return e.Message }
 
-// RuleEdit rewrites a rule in place.
 type RuleEdit struct {
-	Directive string       // empty: unchanged
-	Surfaces  []string     // nil: unchanged
-	Example   *RuleExample // nil: unchanged; empty: removed
+	Directive string
+	Surfaces  []string
+	Example   *RuleExample
 }
 
 const curationGenerationsKept = 20
@@ -85,8 +84,6 @@ func (s *Store) curate(action string, change func(c *catalog, current *generatio
 	return result, nil
 }
 
-// pruneCurationGenerations keeps the newest curationGenerationsKept
-// generation folders, with the safety checks of pruneRetention.
 func (s *Store) pruneCurationGenerations(currentID string) error {
 	root := s.dataPath("generations")
 	entries, err := os.ReadDir(root)
@@ -119,10 +116,9 @@ func (s *Store) pruneCurationGenerations(currentID string) error {
 			return err
 		}
 	}
-	return syncDirectory(root)
+	return atomicfile.SyncDir(root)
 }
 
-// knownRule finds any rule, imported ones included.
 func (c *catalog) knownRule(id string) (rule, error) {
 	if len(c.rules) == 0 {
 		return nil, &CurationError{Code: "no_rules", Message: "There are no preference rules yet."}
@@ -134,7 +130,6 @@ func (c *catalog) knownRule(id string) (rule, error) {
 	return r, nil
 }
 
-// editableRule finds a personal rule the user may curate.
 func (c *catalog) editableRule(id string) (rule, error) {
 	r, err := c.knownRule(id)
 	if err != nil {
@@ -146,7 +141,6 @@ func (c *catalog) editableRule(id string) (rule, error) {
 	return r, nil
 }
 
-// liveRule is editableRule limited to rules that are not retired or superseded.
 func (c *catalog) liveRule(id string) (rule, error) {
 	r, err := c.editableRule(id)
 	if err != nil {
@@ -198,8 +192,6 @@ func (s *Store) PinRule(id string) (CurationResult, error) {
 	})
 }
 
-// checkCoreBudget refuses when the core.md of pinned's scope drops one of
-// that scope's personal core rules; doing names the change that would.
 func (c *catalog) checkCoreBudget(pinned rule, doing string) error {
 	corePath := "core.md"
 	if scope := record(pinned["scope"]); scope["kind"] == "repository" {
@@ -286,8 +278,6 @@ func checkedScope(scopeKind, repoKey, id string) (map[string]any, error) {
 	return nil, &CurationError{Code: "invalid_scope", Message: "The scope must be global, or repository with a valid repository key.", RuleID: id}
 }
 
-// refuseDuplicateAtTarget refuses when a live rule outside members already
-// has the directive key at the scope.
 func (c *catalog) refuseDuplicateAtTarget(key string, scope map[string]any, members []string) error {
 	for _, other := range c.rules {
 		otherID := textField(other["id"])
@@ -302,9 +292,6 @@ func (s *Store) EditRule(id string, edit RuleEdit) (CurationResult, error) {
 	return s.editRule(id, edit, nil)
 }
 
-// editRule is EditRule; check, when not nil, runs first under the
-// generation lock against the current rules and refuses the edit by
-// returning an error.
 func (s *Store) editRule(id string, edit RuleEdit, check func(*catalog) error) (CurationResult, error) {
 	return s.curate("edited", func(c *catalog, _ *generation) (string, []string, error) {
 		if check != nil {

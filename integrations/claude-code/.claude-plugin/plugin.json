@@ -9,6 +9,9 @@
   },
   "homepage": "https://github.com/BSH2409/hunkyard",
   "repository": "https://github.com/BSH2409/hunkyard",
+  "documentationUrl": "https://github.com/BSH2409/hunkyard/blob/main/integrations/claude-code/README.md",
+  "supportUrl": "https://github.com/BSH2409/hunkyard/issues",
+  "privacyPolicyUrl": "https://github.com/BSH2409/hunkyard/blob/main/PRIVACY.md",
   "license": "MIT",
   "keywords": ["code-review", "diff", "inline-comments", "plan-review", "coding-preferences"],
   "icon": "./assets/icon.png"

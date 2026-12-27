@@ -222,7 +222,6 @@
 
 <dialog class="modal" id="waitingOverlay" aria-labelledby="waitingHeading">
   <div class="modal-body waiting-dialog" id="waitingDialog">
-    <!-- Header -->
     <div class="waiting-header">
       <svg class="success-mark" viewBox="0 0 64 64" aria-hidden="true">
         <circle class="success-mark-ring" cx="32" cy="32" r="28"/>
@@ -241,7 +240,6 @@
       <p class="waiting-edits" id="waitingEdits"></p>
     </div>
 
-    <!-- Prompt copy row -->
     <div class="prompt-copy-row" id="promptCopyRow">
       <span class="prompt-preview" id="promptPreview"></span>
       <button class="btn btn-sm prompt-copy-btn" id="waitingClipboard" aria-label="Copy prompt to clipboard">
@@ -251,7 +249,6 @@
     </div>
     <div class="prompt-full-text" id="waitingPrompt"></div>
 
-    <!-- Footer -->
     <div class="modal-footer waiting-footer">
       <button class="btn" id="backToEditing">Back to editing</button>
     </div>
@@ -336,58 +333,24 @@
 
 <script>
   (function () {
-    // Path-based fork. The server serves this same index.html raw at /live,
-    // so pathname is the most reliable trigger — survives reload, doesn't
+    // Pathname is the most reliable trigger — survives reload, doesn't
     // depend on a query string being present.
     var isLive = window.location.pathname === '/live';
     var isPreview = window.location.pathname === '/preview';
 
     if (isLive || isPreview) {
-      // Keep <body> intact and just mark <html> with a mode class. style-live.css
-      // hides code-review-only chrome (file tree, main-content, comments-panel,
-      // pr-panel, etc.) while keeping the header + settings overlay alive, so the
-      // shared bootstrap (theme pill, settings dialog, shared helpers) keeps working.
       document.documentElement.classList.add('hunkyard-mode-live');
-      // Pull in shared helpers + live-mode CSS, then the controller.
-      // async = false keeps execution in insertion order: later modules read
-      // window.hunkyard.shared as they load.
-      var sh = document.createElement('script'); sh.src = 'hunkyard-shared.js'; sh.async = false;
-      document.head.appendChild(sh);
-
-      var dr = document.createElement('script'); dr.src = 'hunkyard-draft.js'; dr.async = false;
-      document.head.appendChild(dr);
-
-      var ctpl = document.createElement('script'); ctpl.src = 'hunkyard-comment-templates.js'; ctpl.async = false;
-      document.head.appendChild(ctpl);
-
-      var sse = document.createElement('script'); sse.src = 'hunkyard-sse.js'; sse.async = false;
-      document.head.appendChild(sse);
-
-      var cf = document.createElement('script'); cf.src = 'hunkyard-comment-form.js'; cf.async = false;
-      document.head.appendChild(cf);
-
-      var ru = document.createElement('script'); ru.src = 'live-route-utils.js'; ru.async = false;
-      document.head.appendChild(ru);
-
-      // markdown-it powers comment-body rendering inside the shared
-      // buildCommentCard. Loaded for /live too so live rows reach parity
-      // with code-review's renderer. DOMPurify + comment-html sanitize the
-      // html:true output before innerHTML assignment.
-      var mi = document.createElement('script'); mi.src = 'markdown-it.min.js'; mi.async = false;
-      document.head.appendChild(mi);
-      var dp = document.createElement('script'); dp.src = 'dompurify.min.js'; dp.async = false;
-      document.head.appendChild(dp);
-      var chm = document.createElement('script'); chm.src = 'comment-html.js'; chm.async = false;
-      document.head.appendChild(chm);
-
-      var l = document.createElement('link');
-      l.rel = 'stylesheet';
-      l.href = 'style-live.css';
-      document.head.appendChild(l);
-
-      // Sub-modules loaded in parallel; live-mode.js (loaded last) requires
-      // their window.hunkyard.* / window.hunkyard.live.* namespaces to be present.
+      // In execution order: later modules read window.hunkyard.* as they load.
       var liveDeps = [
+        'hunkyard-shared.js',
+        'hunkyard-draft.js',
+        'hunkyard-comment-templates.js',
+        'hunkyard-sse.js',
+        'hunkyard-comment-form.js',
+        'live-route-utils.js',
+        'markdown-it.min.js',
+        'dompurify.min.js',
+        'comment-html.js',
         'hunkyard-icons.js',
         'hunkyard-comment-card-helpers.js',
         'hunkyard-comment-card.js',
@@ -423,42 +386,36 @@
         'live-mode-round-tooltip.js',
         'live-mode.menu-controller.js',
       ];
-      // async=false on dynamically-inserted scripts preserves DOM order for
-      // execution while still loading in parallel. Without this, a module
-      // like live-mode.dispatch.js may execute before agent-protocol.js
-      // has parsed, leaving window.hunkyard.agentProtocol undefined and crashing
-      // boot with "Cannot read properties of undefined (reading 'A2C')".
-      var depTags = liveDeps.map(function (p) {
-        var t = document.createElement('script');
-        t.src = p;
-        t.async = false;
-        document.head.appendChild(t);
-        return t;
-      });
+      // Boot continues without these: comment bodies fall back to plain text
+      // without markdown-it, and the page still works unstyled.
+      var optionalDeps = ['markdown-it.min.js', 'style-live.css'];
 
-      // Defer live-mode.js until all deps have parsed. Promise.all over a
-      // settled-on-either-load-or-error promise per tag means adding a new
-      // module to liveDeps automatically participates in the gate — no
-      // hand-counted totalNeeded to keep in sync. Errors don't hang boot;
-      // they surface a banner and log a console error with the failed src
-      // so the user can see which module failed.
-      function trackTag(tag, optional) {
+      function loadDependency(tag, name) {
         return new Promise(function (resolve) {
+          var optional = optionalDeps.indexOf(name) !== -1;
           tag.addEventListener('load', function () { resolve({ ok: true, src: tag.src }); });
           tag.addEventListener('error', function () {
-            // markdown-it is optional — booting without it degrades comment
-            // rendering but doesn't crash the app. Treat as resolved for the
-            // boot gate; render path falls back to plain text.
             if (!optional) {
               try { console.error('[hunkyard] live-mode dep failed to load:', tag.src); } catch (_) {}
             }
-            resolve({ ok: false, src: tag.src, optional: !!optional });
+            resolve({ ok: false, src: tag.src, optional: optional });
           });
+          document.head.appendChild(tag);
         });
       }
-      // The starting viewport is chosen from the styled pane's width, once.
-      var bootGate = [trackTag(l, true), trackTag(sh), trackTag(dr), trackTag(ctpl), trackTag(sse), trackTag(cf), trackTag(ru), trackTag(mi, true), trackTag(dp), trackTag(chm)]
-        .concat(depTags.map(function (t) { return trackTag(t); }));
+
+      // The gate includes the stylesheet because the starting viewport is
+      // chosen from the styled pane's width, once.
+      var styles = document.createElement('link');
+      styles.rel = 'stylesheet';
+      styles.href = 'style-live.css';
+      var bootGate = [loadDependency(styles, 'style-live.css')].concat(liveDeps.map(function (src) {
+        var script = document.createElement('script');
+        script.src = src;
+        // Dynamically inserted scripts run in insertion order only with async=false.
+        script.async = false;
+        return loadDependency(script, src);
+      }));
       Promise.all(bootGate).then(function (results) {
         var failed = results.filter(function (r) { return !r.ok && !r.optional; });
         if (failed.length) {
@@ -474,60 +431,40 @@
         document.body.appendChild(s);
       });
     } else {
-      // Code-review chrome — load existing vendor + app.js.
       // async=false on dynamically-inserted scripts preserves DOM order for
       // execution while still loading in parallel. Without this, app.js may
-      // execute before hunkyard-shared.js parses, producing
-      // "Cannot read properties of undefined (reading 'installSidebarResize')"
-      // (and similar for other window.hunkyard.shared.* helpers).
+      // execute before hunkyard-shared.js parses.
       var v1 = document.createElement('script'); v1.src = 'markdown-it.min.js'; v1.async = false; document.body.appendChild(v1);
       var dp = document.createElement('script'); dp.src = 'dompurify.min.js'; dp.async = false; document.body.appendChild(dp);
       var chm = document.createElement('script'); chm.src = 'comment-html.js'; chm.async = false; document.body.appendChild(chm);
       var v4 = document.createElement('script'); v4.src = 'diff-match-patch.min.js'; v4.async = false; document.body.appendChild(v4);
-      // Shared helpers (escapeHTML, fetchJSON, installSidebarResize, theme cookie, etc.)
-      // used by app.js. Must load before app.js.
       var sh = document.createElement('script'); sh.src = 'hunkyard-shared.js'; sh.async = false; document.body.appendChild(sh);
       var dr = document.createElement('script'); dr.src = 'hunkyard-draft.js'; dr.async = false; document.body.appendChild(dr);
       var ctpl = document.createElement('script'); ctpl.src = 'hunkyard-comment-templates.js'; ctpl.async = false; document.body.appendChild(ctpl);
       var sse = document.createElement('script'); sse.src = 'hunkyard-sse.js'; sse.async = false; document.body.appendChild(sse);
       var cf = document.createElement('script'); cf.src = 'hunkyard-comment-form.js'; cf.async = false; document.body.appendChild(cf);
-      // Pure rendering helpers shared with live-mode rows. Must load before app.js.
       var ch = document.createElement('script'); ch.src = 'hunkyard-comment-card-helpers.js'; ch.async = false; document.body.appendChild(ch);
-      // Shared comment-card renderer (used by app.js and live-mode). Must load before app.js.
       var cc = document.createElement('script'); cc.src = 'hunkyard-comment-card.js'; cc.async = false; document.body.appendChild(cc);
-      // Shared shortcut registry, persistence, and key normalization.
       var ks = document.createElement('script'); ks.src = 'hunkyard-shortcuts.js'; ks.async = false; document.body.appendChild(ks);
-      // Shared settings-overlay panes (Shortcuts + About). Must load before app.js.
       var sp = document.createElement('script'); sp.src = 'hunkyard-settings-panes.js'; sp.async = false; document.body.appendChild(sp);
       var chat = document.createElement('script'); chat.src = 'hunkyard-review-chat.js'; chat.async = false; document.body.appendChild(chat);
       var cr = document.createElement('script'); cr.src = 'hunkyard-code-references.js'; cr.async = false; document.body.appendChild(cr);
       var rl = document.createElement('script'); rl.src = 'hunkyard-reload.js'; rl.async = false; document.body.appendChild(rl);
       var ac = document.createElement('script'); ac.src = 'hunkyard-activity.js'; ac.async = false; document.body.appendChild(ac);
-      // Optional boost for low-contrast syntax colours (window.hunkyard.themeBoost).
       var tb = document.createElement('script'); tb.src = 'hunkyard-theme-boost.js'; tb.async = false; document.body.appendChild(tb);
-      // Shared settings-overlay shell (open/close/Esc/focus-trap/tab nav). Must load before app.js.
       var so = document.createElement('script'); so.src = 'hunkyard-settings-overlay.js'; so.async = false; document.body.appendChild(so);
-      // Shiki highlighting for fenced code (comments, documents), then line-block
-      // building (buildLineBlocks). Both must load before app.js.
       var chl = document.createElement('script'); chl.src = 'hunkyard-code-highlight.js'; chl.async = false; document.body.appendChild(chl);
-      // Pluggable renderers (registry, fullscreen overlay, built-in mermaid).
       // Must load before hunkyard-line-blocks.js and app.js.
       var rg = document.createElement('script'); rg.src = 'hunkyard-renderers.js'; rg.async = false; document.body.appendChild(rg);
       var dov = document.createElement('script'); dov.src = 'hunkyard-diagram-overlay.js'; dov.async = false; document.body.appendChild(dov);
       var rm = document.createElement('script'); rm.src = 'hunkyard-renderer-mermaid.js'; rm.async = false; document.body.appendChild(rm);
-      // Math (KaTeX, loaded on first use) and GitHub's emoji shortcode table. Must load before app.js.
       var mth = document.createElement('script'); mth.src = 'hunkyard-math.js'; mth.async = false; document.body.appendChild(mth);
       var emj = document.createElement('script'); emj.src = 'gemoji.min.js'; emj.async = false; document.body.appendChild(emj);
       var lb = document.createElement('script'); lb.src = 'hunkyard-line-blocks.js'; lb.async = false; document.body.appendChild(lb);
-      // GitHub Flavored Markdown extensions for the document renderer. Must load before app.js.
       var gfm = document.createElement('script'); gfm.src = 'hunkyard-gfm.js'; gfm.async = false; document.body.appendChild(gfm);
-      // Word-level diff computation (pure functions). Must load before app.js.
       var df = document.createElement('script'); df.src = 'hunkyard-diff-renderer.js'; df.async = false; document.body.appendChild(df);
-      // SVG icon constants used by app.js. Must load before app.js.
       var ic = document.createElement('script'); ic.src = 'hunkyard-icons.js'; ic.async = false; document.body.appendChild(ic);
-      // Glob matcher for auto-viewed-patterns (window.hunkyard.globMatch). Must load before app.js.
       var gm = document.createElement('script'); gm.src = 'hunkyard-glob-match.js'; gm.async = false; document.body.appendChild(gm);
-      // Tab title badge when a round becomes ready while the tab is hidden.
       var tr = document.createElement('script'); tr.src = 'hunkyard-tab-ready.js'; tr.async = false; document.body.appendChild(tr);
       // @pierre/diffs (window.PierreDiffs) — split ESM bundle; module scripts
       // don't join the async=false ordering above, so app.js awaits this
@@ -542,7 +479,6 @@
       var pv = document.createElement('script'); pv.src = 'hunkyard-pierre-view.js'; pv.async = false; document.body.appendChild(pv);
       var pr = document.createElement('script'); pr.src = 'hunkyard-pierre-runtime.js'; pr.async = false; document.body.appendChild(pr);
       var pd = document.createElement('script'); pd.src = 'hunkyard-pierre-dom.js'; pd.async = false; document.body.appendChild(pd);
-      // Find in the review list (Cmd/Ctrl+F over Pierre's virtualized rows).
       var fd = document.createElement('script'); fd.src = 'hunkyard-find.js'; fd.async = false; document.body.appendChild(fd);
       var an = document.createElement('script'); an.src = 'hunkyard-annotations.js'; an.async = false; document.body.appendChild(an);
       var dn = document.createElement('script'); dn.src = 'hunkyard-decisions.js'; dn.async = false; document.body.appendChild(dn);

@@ -2,8 +2,6 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 
-// hunkyard-glob-match.js exports via module.exports (dual-export pattern), so it
-// can be required directly in Node.
 const { matchOne, matchAny } = require(path.join(__dirname, '..', 'hunkyard-glob-match.js'));
 
 test('*.ext — basename glob', () => {

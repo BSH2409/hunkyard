@@ -373,7 +373,6 @@ describe('linesOf', () => {
     expect(text).toContain('P polish')
   })
 
-  // Escape never reaches the pane: it gives the keys back to the prompt.
   test('forms and help name ctrl+g for leaving a form', () => {
     const shown = (view: ViewState, rows: number) => linesOf(view, fixture(), 60, rows).map(line => line.text).join('\n')
     expect(shown(press(fixture(), keys('?')).view, 40)).toContain('ctrl+g leave a form')
@@ -477,17 +476,17 @@ describe('askPromptOf', () => {
 })
 
 describe('polishPromptOf', () => {
-  const cases: [string, string, string][] = [
-    ['every scope', '', 'all of them, 8 rules in 3 scopes'],
-    ['the global scope', 'global', 'the global rules only, 6 rules'],
-    ['one repository', REPO_A, `the rules of repository milo only (repo_key ${REPO_A}), 1 rule.`],
+  const cases: [string, string, string, string][] = [
+    ['every scope', '', 'all of them, 8 rules in 3 scopes', '--scope repository --repo-key KEY'],
+    ['the global scope', 'global', 'the global rules only, 6 rules', '--scope global'],
+    ['one repository', REPO_A, `the rules of repository milo only (repo_key ${REPO_A}), 1 rule.`, `--scope repository --repo-key ${REPO_A}`],
   ]
-  for (const [name, scope, what] of cases) {
+  for (const [name, scope, what, listed] of cases) {
     test(`${name} names the skill, what to polish and that nothing is changed`, () => {
       const prompt = polishPromptOf(fixture(), scope)
       expect(prompt).toContain('with the hunkyard skill')
       expect(prompt).toContain(what)
-      expect(prompt).toContain('`hunkyard preferences list --json`')
+      expect(prompt).toContain(`hunkyard preferences list ${listed} --json`)
       expect(prompt).toContain('Do not run hunkyard preferences commands that change rules; I will apply your recommendation in the Yard pane.')
     })
   }

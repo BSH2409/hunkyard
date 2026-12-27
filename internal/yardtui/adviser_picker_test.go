@@ -20,8 +20,6 @@ var (
 	fableMedium  = preferences.Adviser{Host: "claude", Model: "claude-fable-5-2", Effort: "medium"}
 )
 
-// pickerModel is the fixture Yard running current for auto resolve and
-// the polish defaults on its AI, with installed on PATH.
 func pickerModel(current preferences.Adviser, installed ...string) Model {
 	m := NewModel(fixtureInventory())
 	m.adviser, m.installedHosts = current, installed
@@ -101,7 +99,7 @@ func TestAdviserPickerChooses(t *testing.T) {
 		model       Model
 		keys        []termui.Key
 		wantEffect  *Effect
-		wantStep    formStep // where a refusal leaves the picker
+		wantStep    formStep
 		wantMessage string
 	}{
 		{name: "enter through: both jobs on the current choice", model: both, keys: keys("M enter enter enter enter"), wantEffect: chose(config.AdviserForBoth, sonnetMedium)},
@@ -233,15 +231,13 @@ func TestViewAdviserPicker(t *testing.T) {
 		m, _ := pickerModel(sonnetMedium, "claude", "codex").AdviserChosen(use, resolve, polish, nil)
 		return m
 	}
-	// A footer message is cut at 60 columns, so the saved cases look for
-	// what fits there.
 	tests := []struct {
 		name    string
 		model   Model
 		keys    []termui.Key
-		want    []string // each on some line, in this order
+		want    []string
 		wantNot []string
-		sizes   [][2]int // nil: 120×34, 80×24 and 60×18
+		sizes   [][2]int
 	}{
 		{
 			name: "use step", model: pickerModel(sonnetMedium, "claude"), keys: keys("M"),
@@ -339,9 +335,6 @@ func TestViewAdviserPicker(t *testing.T) {
 	}
 }
 
-// The browse footer offers M on its global side on both tabs, and shows
-// it on Suggestions at 120 columns on a duplicate, where a conflict's longer
-// keys leave it no room.
 func TestFooterOffersTheModelKey(t *testing.T) {
 	for _, tab := range []string{"1", "2"} {
 		m, _ := press(pickerModel(sonnetMedium, "claude"), keys(tab))
@@ -355,8 +348,6 @@ func TestFooterOffersTheModelKey(t *testing.T) {
 	}
 }
 
-// adviserCurator is the fixture inventory behind the advisingStore the
-// Yard runs, so the loop's switch goes through the real store.
 type adviserCurator struct {
 	*loopCurator
 	store *advisingStore
@@ -428,8 +419,6 @@ func TestLoopSwitchesTheAdviser(t *testing.T) {
 	}
 }
 
-// M then P: Polish runs what the picker chose for it, and its title names
-// the polish label.
 func TestLoopPolishesWithThePickersChoice(t *testing.T) {
 	tests := []struct {
 		name        string

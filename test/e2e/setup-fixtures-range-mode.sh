@@ -6,7 +6,6 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 HUNKYARD_SRC="$(cd "$SCRIPT_DIR/../.." && pwd)"
 # shellcheck source=lib.sh
 source "$SCRIPT_DIR/lib.sh"
-# Resolve symlinks / convert MSYS-style paths to native Windows paths.
 DIR=$(e2e_native_tempdir)
 BIN_DIR=$(e2e_native_tempdir)
 e2e_cleanup_install
@@ -17,7 +16,6 @@ git init -q -b main
 git config user.email "test@test.com"
 git config user.name "Test"
 
-# Seed commit on main.
 echo "seed" > seed.txt
 git add seed.txt
 git commit -qm "seed"
@@ -60,10 +58,8 @@ echo "completely different content" > b.txt
 git add b.txt
 git commit -qm "feat D: rewrite b.txt"
 D_SHA=$(git rev-parse HEAD)
-# Move HEAD back to feat-c for the picker tests.
 git checkout -q feat-c
 
-# Build hunkyard binary outside the repo (skip if HUNKYARD_BIN is set).
 if [ -z "${HUNKYARD_BIN:-}" ]; then
   HUNKYARD_BIN="$BIN_DIR/$(e2e_bin_name)"
   if command -v mise >/dev/null 2>&1; then
@@ -73,12 +69,10 @@ if [ -z "${HUNKYARD_BIN:-}" ]; then
   fi
 fi
 
-# Isolate from the user's ~/.hunkyard.config.json (and USERPROFILE on Windows).
 FAKE_HOME=$(e2e_native_tempdir)
 e2e_cleanup_add "$FAKE_HOME"
 e2e_export_fake_home "$FAKE_HOME"
 
-# Write fixture state for E2E tests.
 STATE_FILE="$(e2e_state_file "$PORT")"
 {
   echo "HUNKYARD_BIN=$HUNKYARD_BIN"
@@ -90,5 +84,4 @@ STATE_FILE="$(e2e_state_file "$PORT")"
   echo "RANGE_HEAD_AFTER=$D_SHA"
 } > "$STATE_FILE"
 
-# Boot hunkyard in range mode A..B.
 e2e_serve "$HUNKYARD_BIN" _serve --no-open --port "$PORT" --range "$A_SHA..$B_SHA"

@@ -1,7 +1,5 @@
-/* ===== CSS Reset ===== */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-/* Layout variables */
 :root {
   --content-width: 1040px;
 }
@@ -9,7 +7,6 @@
 [data-width="default"] { --content-width: 1040px; }
 [data-width="wide"]    { --content-width: 1280px; }
 
-/* ===== Base ===== */
 html {
   font-size: 16px;
   scroll-behavior: smooth;
@@ -25,17 +22,14 @@ body {
   --diffs-tab-size: 8;
   --diffs-font-size: 12px;
   --diffs-line-height: 20px;
-  /* Pierre code (review list and theme preview) uses the
-     code font setting. */
   --diffs-font-family: var(--hunkyard-font-code, var(--hunkyard-font-mono));
   --diffs-header-font-family: var(--hunkyard-font-body);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* ===== Controls =====
-   Defaults every control shares. The :where() selectors carry no specificity,
-   so a component rule always wins without needing a longer selector. */
+/* The :where() selectors carry no specificity, so a component rule always
+   wins without needing a longer selector. */
 :where(button, input, select, textarea) { font-family: var(--hunkyard-font-body); }
 :where(a, button, input, select, textarea, summary, [tabindex], [role="button"]):focus-visible {
   outline: 2px solid var(--hunkyard-brand);
@@ -43,8 +37,6 @@ body {
 }
 :where(button, input, select, textarea):where(:disabled) { cursor: default; opacity: 0.5; }
 
-/* Icon-only button, close buttons included: <button class="icon-btn" aria-label="Close">svg</button>.
-   Add .icon-btn--md where it shares a row with 32px controls. */
 .icon-btn {
   display: inline-grid;
   place-items: center;
@@ -68,7 +60,6 @@ body {
   .icon-btn { width: 44px; height: 44px; }
 }
 
-/* Heading of a group of rows inside a panel, menu or dialog. */
 .section-label {
   font-family: var(--hunkyard-font-body);
   font-size: 11px;
@@ -79,13 +70,11 @@ body {
   color: var(--hunkyard-editor-fg-muted);
 }
 
-/* ===== Scrollbar ===== */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: var(--hunkyard-editor-scrollbar-bg); }
 ::-webkit-scrollbar-thumb { background: var(--hunkyard-editor-scrollbar-thumb); border-radius: var(--hunkyard-r-sm); }
 ::-webkit-scrollbar-thumb:hover { background: var(--hunkyard-editor-fg-muted); }
 
-/* ===== Header ===== */
 .header {
   position: sticky;
   top: 0;
@@ -122,10 +111,6 @@ body {
   color: var(--hunkyard-logo-dot);
 }
 
-/* Compare rail — wraps base picker, arrow, branch chip, stack chip, resume pill.
-   In working-tree mode the rail reads "base ← head" (compare-bar idiom).
-   In stack mode the rail's branch chip + stack chip merge into a single
-   segmented composite via .compare-rail.is-stack adjacent-sibling rules. */
 .compare-rail {
   display: inline-flex;
   align-items: center;
@@ -149,7 +134,6 @@ body {
   white-space: nowrap;
   min-width: 0;
 }
-/* Brand-tint variant — used by the active branch (head) chip. */
 .header-chip.header-context {
   min-width: 72px;
   color: var(--hunkyard-brand);
@@ -170,7 +154,6 @@ body {
 }
 .branch-icon svg { width: 14px; height: 14px; }
 
-/* Base branch picker (header-left, before branch name) */
 .base-branch-picker {
   position: relative;
   display: inline-flex;
@@ -178,7 +161,6 @@ body {
   gap: 4px;
   flex-shrink: 0;
 }
-/* Compare arrow ← between base and head. */
 .compare-rail-arrow {
   color: var(--hunkyard-rail-arrow);
   flex-shrink: 0;
@@ -283,7 +265,6 @@ body {
 }
 .base-branch-item.active.highlighted { background: var(--hunkyard-brand-bg); }
 
-/* PR overview toggle button (header-right) */
 .pr-toggle-btn {
   display: inline-flex;
   align-items: center;
@@ -329,7 +310,6 @@ body {
   color: var(--hunkyard-green);
 }
 
-/* ===== Update Button ===== */
 .update-btn {
   display: inline-flex;
   align-items: center;
@@ -419,7 +399,6 @@ body {
   background: var(--hunkyard-brand-cta-hover);
 }
 
-
 @media (min-width: 769px) {
   #finishBtn { min-width: 128px; }
 }
@@ -429,8 +408,6 @@ body {
   padding: 3px 10px;
 }
 
-
-/* ===== Project-prompt trust dialog ===== */
 .ppt-sub a { color: var(--hunkyard-brand); text-decoration: none; }
 .ppt-sub a:hover { text-decoration: underline; }
 .ppt-sources { margin: 0; padding-left: 1.2rem; font-size: 12px; color: var(--hunkyard-fg-muted); }
@@ -450,14 +427,12 @@ body {
   border-radius: var(--hunkyard-r-lg);
 }
 
-/* ===== Document Container ===== */
 .document-wrapper {
   max-width: var(--content-width);
   margin: 0 auto;
   padding: 32px 0 120px 0;
 }
 
-/* ===== Line Blocks ===== */
 .line-block {
   position: relative;
   display: flex;
@@ -481,12 +456,6 @@ body {
 }
 .line-block.focused .line-gutter { background: var(--hunkyard-line-focus-bg); }
 
-/* Visual line mode (Shift+V) in a rendered document: recolor the focused
-   block's left accent so it's clearly distinct from the default j/k cursor,
-   signalling that j/k now extends the selection. Uses a dedicated
-   --hunkyard-visual-accent so we don't conflate it with --hunkyard-orange
-   (modified-line indicator) or --hunkyard-yellow (modified-file badges). Diffs
-   show the visual range with Pierre's line selection. */
 body.visual-mode .line-block.focused {
   box-shadow: inset 3px 0 0 var(--hunkyard-visual-accent);
 }
@@ -536,7 +505,6 @@ body.visual-mode .line-block.focused {
   animation: change-flash 1s ease-out;
 }
 
-/* ===== Gutter ===== */
 .line-gutter {
   min-width: 44px;
   padding: 0 4px 0 8px;
@@ -551,7 +519,6 @@ body.visual-mode .line-block.focused {
   align-items: flex-start;
   justify-content: flex-end;
 }
-/* Document view: overlay comment button on line gutter instead of separate column */
 .document-wrapper .line-comment-gutter {
   position: absolute;
   right: -16px;
@@ -566,7 +533,6 @@ body.visual-mode .line-block.focused {
   padding-top: calc(1px + var(--first-line-offset, 0px));
 }
 
-/* Comment gutter — separate column between line numbers and content */
 .line-comment-gutter {
   position: relative;
   width: 24px;
@@ -581,16 +547,11 @@ body.visual-mode .line-block.focused {
   cursor: pointer;
 }
 
-/* During drag */
 body.dragging { user-select: none; cursor: grabbing; }
 
-/* Desktop only: reveal the blue + button on hover or while dragging.
-   These rules live inside @media (pointer: fine) because the touch
-   affordance is the ::before `+` prefix on .line-num (F3), and the
-   blue button must NOT render at all on touch (see the .line-add base
-   rule below — display:none by default, display:flex only on desktop).
-   Without this guard, touch tap can briefly flash the blue button while
-   .drag-endpoint is set during the pointerdown -> form-render gap. */
+/* Without the (pointer: fine) guard, touch tap can briefly flash the blue
+   button while .drag-endpoint is set during the pointerdown -> form-render
+   gap. */
 @media (pointer: fine) {
   .line-comment-gutter:hover .line-add { opacity: 1; pointer-events: auto; }
   body.dragging .line-comment-gutter.drag-endpoint .line-add { opacity: 1; pointer-events: none; }
@@ -601,8 +562,6 @@ body.dragging { user-select: none; cursor: grabbing; }
   padding-top: 1px;
   line-height: inherit;
 }
-/* Numbers and the "+" sit beside the first text line of blocks that inset
-   their text. */
 .line-block:has(> .line-content > .markdown-alert, > td.line-content) {
   --first-line-offset: 5px;
 }
@@ -624,9 +583,6 @@ body.dragging { user-select: none; cursor: grabbing; }
 [data-line-numbers="off"] .line-num { visibility: hidden; }
 [data-line-numbers="off"] .line-num::before { visibility: visible; }
 
-/* Blue + button in the document comment gutter. display:none by default
-   so it never renders on touch (the touch affordance is the F3 ::before
-   `+` prefix). Desktop unhides it via @media (pointer: fine) below. */
 .line-add {
   display: none;
 }
@@ -648,7 +604,6 @@ body.dragging { user-select: none; cursor: grabbing; }
   }
 }
 
-/* ===== Line Content (rendered markdown) ===== */
 .line-content {
   flex: 1;
   min-width: 0;
@@ -656,14 +611,10 @@ body.dragging { user-select: none; cursor: grabbing; }
   overflow-wrap: break-word;
 }
 
-/* ===== Markdown Styles ===== */
-/* Heading/paragraph top spacing lives on the .line-block row (see the
-   .line-block:has(...) rules below), NOT as margin-top on the heading itself.
-   A margin-top here would push the rendered text down inside the flex row
-   while the gutter line-number stays pinned at the row top (align-items:
-   flex-start), misaligning the number with its text. Putting the
-   spacing on the row moves number and text down together, keeping them
-   aligned while preserving the breathing room above the block. */
+/* Heading/paragraph top spacing lives on the .line-block row, NOT as
+   margin-top on the heading itself. A margin-top here would push the
+   rendered text down inside the flex row while the gutter line-number stays
+   pinned at the row top, misaligning the number with its text. */
 .line-content h1,
 .line-content h2,
 .line-content h3,
@@ -682,8 +633,6 @@ body.dragging { user-select: none; cursor: grabbing; }
   color: var(--hunkyard-editor-fg-muted);
 }
 
-/* Re-express the removed top spacing as row padding so the gutter number and
-   the heading text share the same top edge. */
 .line-block:has(> .line-content > h1),
 .line-block:has(> .line-content > h2),
 .line-block:has(> .line-content > h3),
@@ -734,9 +683,6 @@ body.dragging { user-select: none; cursor: grabbing; }
 .line-content p {
   margin: 4px 0;
 }
-/* For a top-level paragraph (the block's own content element) move the top
-   spacing onto the row so the gutter number lines up with the first text line; keep the bottom margin for rhythm. Nested paragraphs (in lists,
-   blockquotes) keep the descendant margin above and are unaffected. */
 .line-content > p {
   margin-top: 0;
 }
@@ -778,7 +724,6 @@ body.dragging { user-select: none; cursor: grabbing; }
   font-size: 0.875rem;
 }
 
-/* === Per-line code blocks === */
 .line-content.code-line {
   background: var(--hunkyard-editor-code-bg);
   font-family: var(--hunkyard-font-code);
@@ -798,9 +743,6 @@ body.dragging { user-select: none; cursor: grabbing; }
   padding: 0;
   font-size: inherit;
 }
-/* Wrap long code lines in document view (file-mode code files, markdown
-   fences) when the reader chose "Long code lines: Wrap" (Pierre applies the
-   same setting to diffs and code files; hunkyard-shared.js applyDisplayAttributes). */
 [data-code-overflow="wrap"] .document-wrapper .line-content.code-line {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -810,7 +752,6 @@ body.dragging { user-select: none; cursor: grabbing; }
   margin-left: 12px;
   margin-right: 24px;
 }
-/* Full-file code document view — no borders */
 .document-wrapper.code-document .line-content.code-line {
   margin: 0;
   border-left: none;
@@ -830,17 +771,13 @@ body.dragging { user-select: none; cursor: grabbing; }
   padding-bottom: 8px;
   margin-bottom: 6px;
 }
-/* The ``` / --- delimiter lines keep their rows (line number, gutter, comments)
-   but not their text: like GitHub, the reader sees only the code box, and
-   its first and last rows read as the box's top and bottom edge.
-   visibility (not display) keeps the row height and hides the backticks
-   from screen readers too. */
+/* visibility (not display) keeps the row height and hides the backticks from
+   screen readers too. */
 .fence-marker {
   visibility: hidden;
   font-size: 0.8rem;
 }
 
-/* ===== Pluggable renderers (mermaid, user renderers) ===== */
 .line-content.render-block {
   background: var(--hunkyard-editor-bg-card);
   border: 1px solid var(--hunkyard-border);
@@ -869,16 +806,13 @@ body.dragging { user-select: none; cursor: grabbing; }
   border: 1px dashed var(--hunkyard-red);
   border-radius: var(--hunkyard-r-md);
 }
-/* Diagram parts the renderer maps to source lines take a click to comment. */
 .hunkyard-render[data-hunkyard-anchorable] .hunkyard-render-output :is(g.node, g.cluster, .edgeLabel, .actor, .messageText, .statediagram-state, .classGroup) {
   cursor: pointer;
 }
 
-/* Expand affordance on rendered diagrams. Always rendered (so keyboard
-   users can Tab to it) but transparent and non-interactive until the
-   diagram is hovered or the button itself takes focus; touch gets an
-   always-visible 44px target. Absolute positioning keeps it out of the
-   document flow, so showing it never shifts diagram layout. */
+/* Always rendered (so keyboard users can Tab to it) but transparent and
+   non-interactive until the diagram is hovered or the button itself takes
+   focus. */
 .hunkyard-render-expand {
   display: inline-flex;
   position: absolute;
@@ -906,7 +840,6 @@ body.dragging { user-select: none; cursor: grabbing; }
   }
 }
 
-/* ===== Diagram fullscreen overlay (GitHub-style pan/zoom, hunkyard-diagram-overlay.js) ===== */
 .diagram-overlay {
   display: none;
   position: fixed;
@@ -971,7 +904,6 @@ body.dragging { user-select: none; cursor: grabbing; }
   .diagram-overlay-toolbar { flex-wrap: wrap; justify-content: center; }
 }
 
-/* ===== Images ===== */
 .line-content img {
   max-width: 100%;
   height: auto;
@@ -979,7 +911,6 @@ body.dragging { user-select: none; cursor: grabbing; }
   margin: 4px 0;
 }
 
-/* === Native rendered tables === */
 .native-table-wrapper {
   overflow-x: auto;
   margin: 8px 24px 8px 0;
@@ -1068,7 +999,6 @@ body.dragging { user-select: none; cursor: grabbing; }
 .line-content .split-table :is(th, td) { padding-inline: 8px; }
 @media (max-width: 600px) {
   .line-content .split-table { min-width: 34rem; }
-  /* Its rows scroll sideways together; the text around them stays put. */
   .diff-view-unified:has(.split-table) {
     display: grid;
     grid-template-columns: max(100%, 38rem);
@@ -1111,10 +1041,9 @@ body.dragging { user-select: none; cursor: grabbing; }
 .line-content.quote-piece > * { display: flow-root; }
 .line-content.quote-gap > * { min-height: 1.7em; }
 
-/* GitHub alerts (> [!NOTE] ...), in documents and comments. In documents
-   each source block is its own line block, so the pieces carry no vertical
-   margin and their borders join up. The Octicon is a CSS mask, which
-   sanitized comment HTML (no <svg>) keeps too. */
+/* In documents each source block is its own line block, so the pieces carry
+   no vertical margin and their borders join up. The Octicon is a CSS mask,
+   which sanitized comment HTML (no <svg>) keeps too. */
 :is(.line-content, .comment-body, .reply-body) .markdown-alert {
   --hunkyard-alert-color: var(--hunkyard-alert-note);
   --hunkyard-alert-icon: var(--hunkyard-alert-icon-note);
@@ -1149,8 +1078,6 @@ body.dragging { user-select: none; cursor: grabbing; }
   --hunkyard-alert-icon-caution: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.47.22A.749.749 0 0 1 5 0h6c.199 0 .389.079.53.22l4.25 4.25c.141.14.22.331.22.53v6a.749.749 0 0 1-.22.53l-4.25 4.25A.749.749 0 0 1 11 16H5a.749.749 0 0 1-.53-.22L.22 11.53A.749.749 0 0 1 0 11V5c0-.199.079-.389.22-.53Zm.84 1.28L1.5 5.31v5.38l3.81 3.81h5.38l3.81-3.81V5.31L10.69 1.5ZM8 4a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 8 4Zm0 8a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z'/%3E%3C/svg%3E");
 }
 
-/* Task lists: GitHub's disabled checkboxes, in documents and comments. Each
-   item's text is the <label> of its checkbox. */
 :is(.line-content, .comment-body, .reply-body) .task-list-item-label { cursor: text; }
 .line-content .contains-task-list { padding-left: 0; }
 :is(.comment-body, .reply-body) .task-list-item { list-style: none; margin-left: -1.5em; }
@@ -1160,8 +1087,6 @@ body.dragging { user-select: none; cursor: grabbing; }
   accent-color: var(--hunkyard-brand);
 }
 
-/* Math (KaTeX via hunkyard-math.js). Display formulas scroll sideways rather
-   than overflow; placeholders show the TeX source until KaTeX renders. */
 :is(.line-content, .comment-body, .reply-body) .math-block { margin: 8px 0; }
 :is(.line-content, .comment-body, .reply-body) .math-display { display: block; overflow: auto hidden; text-align: center; }
 :is(.line-content, .comment-body, .reply-body) .katex-display { margin: 0; }
@@ -1170,7 +1095,6 @@ body.dragging { user-select: none; cursor: grabbing; }
 :is(.line-content, .comment-body, .reply-body) code.math-display { text-align: left; }
 :is(.line-content, .comment-body, .reply-body) .katex-error { color: var(--hunkyard-alert-caution); }
 
-/* Footnotes render where they are defined, numbered by first reference. */
 .line-content .footnote-ref { font-size: 0.75em; line-height: 0; }
 .line-content .footnote {
   display: flex;
@@ -1206,9 +1130,6 @@ body.dragging { user-select: none; cursor: grabbing; }
   list-style-type: '  \2022  ';
 }
 
-/* Outer wrappers added when a nested list item is split into its own line block.
-   They preserve semantic nesting (so CSS indentation works) without rendering
-   their own bullet/marker. */
 .line-content ul.hunkyard-list-wrapper,
 .line-content ol.hunkyard-list-wrapper {
   padding-left: 24px;
@@ -1252,7 +1173,6 @@ body.dragging { user-select: none; cursor: grabbing; }
   margin: 24px 0;
 }
 
-/* Task lists */
 .line-content .task-list-item {
   list-style: none;
 }
@@ -1269,12 +1189,10 @@ body.dragging { user-select: none; cursor: grabbing; }
 .line-content strong { font-weight: 600; }
 .line-content em { font-style: italic; color: var(--hunkyard-editor-fg-secondary); }
 
-/* Empty lines */
 .line-content.empty-line {
   min-height: 1.7em;
 }
 
-/* ===== Comment Inline Box (displayed after submission) ===== */
 .comment-block {
   padding: 0 0 0 56px;
 }
@@ -1339,7 +1257,6 @@ body.dragging { user-select: none; cursor: grabbing; }
 .resolved-card:not(.review-chat-message) { border-color: var(--hunkyard-border); }
 .resolved-card:not(.review-chat-message) > .comment-header { background: var(--hunkyard-editor-bg-card); }
 
-/* Every pill on a message: one box, the variants only colour it. */
 .comment-author-badge,
 .comment-label,
 .comment-source,
@@ -1368,7 +1285,6 @@ body.dragging { user-select: none; cursor: grabbing; }
   vertical-align: middle;
 }
 
-/* Author colors — use CSS variables from theme.css */
 .author-color-0 { background: var(--author-0-bg); border-color: var(--author-0-border); color: var(--author-0-fg); }
 .author-color-1 { background: var(--author-1-bg); border-color: var(--author-1-border); color: var(--author-1-fg); }
 .author-color-2 { background: var(--author-2-bg); border-color: var(--author-2-border); color: var(--author-2-fg); }
@@ -1457,7 +1373,6 @@ body.dragging { user-select: none; cursor: grabbing; }
   display: block;
 }
 
-/* Suggestion diff inside comments */
 .suggestion-diff {
   border: 1px solid var(--hunkyard-border);
   border-radius: var(--hunkyard-r-md);
@@ -1535,8 +1450,7 @@ body.dragging { user-select: none; cursor: grabbing; }
   margin: 24px 0;
 }
 
-/* Sanitized comment markdown keeps no classes, so key off the elements.
-   A comment card is narrow: cells take a full border, not row rules alone. */
+/* Sanitized comment markdown keeps no classes, so key off the elements. */
 .comment-body table,
 .reply-body table {
   border-collapse: collapse;
@@ -1569,13 +1483,11 @@ body.dragging { user-select: none; cursor: grabbing; }
   color: var(--hunkyard-editor-fg-muted);
 }
 
-/* ===== Thread Replies ===== */
 .comment-replies {
   margin: 0;
   border-top: 1px solid var(--hunkyard-border);
   padding: 0;
 }
-
 
 .comment-reply {
   padding: 6px 14px;
@@ -1746,7 +1658,6 @@ body.dragging { user-select: none; cursor: grabbing; }
   border-top: 1px solid var(--hunkyard-border);
 }
 
-/* Compact (unfocused): only the input shows; Cancel/Reply appear on expand. */
 .reply-form:not(.expanded) .reply-form-buttons {
   display: none;
 }
@@ -1764,7 +1675,6 @@ body.dragging { user-select: none; cursor: grabbing; }
   resize: vertical;
 }
 
-/* ===== Comment Input Form ===== */
 .comment-form-wrapper {
   padding: 0 0 0 56px;
 }
@@ -1813,8 +1723,6 @@ body.dragging { user-select: none; cursor: grabbing; }
   color: var(--hunkyard-editor-fg-muted);
 }
 
-/* Highlight a textarea when an image file is being dragged over it.
-   Applied/removed by attachImageDragDrop in app.js. */
 textarea.drag-active {
   outline: 2px dashed var(--hunkyard-brand);
   outline-offset: -2px;
@@ -1881,7 +1789,6 @@ textarea.drag-active {
   color: var(--hunkyard-brand);
 }
 
-/* ===== File Picker Dropdown ===== */
 .file-picker-dropdown {
   position: fixed;
   z-index: 1000;
@@ -1917,7 +1824,6 @@ textarea.drag-active {
   color: var(--hunkyard-editor-fg-muted);
 }
 
-/* ===== Comment Reference Chip ===== */
 .comment-ref {
   font-family: var(--hunkyard-font-mono);
   font-size: 0.92em;
@@ -1944,9 +1850,6 @@ textarea.drag-active {
   outline-offset: 2px;
   text-decoration: none;
 }
-/* ===== Modals =====
-   One shell for every modal but settings: <dialog class="modal"> holding a
-   .modal-body, buttons right aligned with the primary one last. */
 .modal {
   width: min(480px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
@@ -1973,7 +1876,6 @@ textarea.drag-active {
   .modal-footer .btn { min-height: 44px; }
 }
 
-/* Text-only button: the quietest action in a row. */
 .btn-link {
   min-height: 24px;
   padding: 0 4px;
@@ -2004,8 +1906,6 @@ textarea.drag-active {
 }
 .save-template-input:focus-visible { outline-offset: -1px; }
 
-
-/* ===== Disconnected Banner ===== */
 .disconnected-banner {
   position: sticky;
   top: var(--hunkyard-header-height, 0px);
@@ -2050,13 +1950,11 @@ textarea.drag-active {
   color: var(--hunkyard-finish-body-fg);
 }
 
-/* ===== Waiting Overlay ===== */
 .waiting-dialog { gap: 0; padding: 0; }
 .waiting-dialog .modal-title { color: var(--hunkyard-green); margin-bottom: 12px; }
 .waiting-dialog p { font-size: 14px; color: var(--hunkyard-editor-fg-secondary); margin-bottom: 8px; }
 .waiting-dialog:focus { outline: none; }
 
-/* -- Header section -- */
 .waiting-header {
   flex-shrink: 0;
   padding: 24px 24px 0;
@@ -2185,14 +2083,11 @@ textarea.drag-active {
   margin-top: 12px;
 }
 
-/* Cancel button for the auto-close-after-approve countdown (close_on_approve_after_ms).
-   Created dynamically in hunkyard-shared.js right after #waitingMessage. */
 .waiting-close-cancel {
   margin-top: 4px;
   margin-bottom: 8px;
 }
 
-/* -- Prompt copy row -- */
 .prompt-copy-row { margin: 16px 24px 0; }
 
 .prompt-preview {
@@ -2228,10 +2123,8 @@ textarea.drag-active {
   display: none;
 }
 
-/* -- Footer / actions -- */
 .waiting-footer { padding: 0 24px 24px; margin-top: 16px; }
 
-/* -- Edits detected badge -- */
 .waiting-edits-badge {
   display: inline-flex;
   align-items: center;
@@ -2251,7 +2144,6 @@ textarea.drag-active {
   flex-shrink: 0;
 }
 
-/* ===== Settings Panel Overlay ===== */
 .settings-overlay {
   display: none;
   position: fixed;
@@ -2288,7 +2180,6 @@ textarea.drag-active {
   to { opacity: 1; transform: scale(1) translateY(0); }
 }
 
-/* Tab bar */
 .settings-tabs {
   display: flex;
   gap: 0;
@@ -2330,7 +2221,6 @@ textarea.drag-active {
   align-self: center;
 }
 
-/* Tab content */
 .settings-content {
   overflow-y: auto;
   padding: 20px;
@@ -2340,11 +2230,9 @@ textarea.drag-active {
 .settings-pane { display: none; }
 .settings-pane.active { display: block; }
 
-/* Section headers: .section-label plus the spacing between groups. */
 .settings-section-label { margin-bottom: 4px; }
 .settings-section-label:not(:first-child) { margin-top: 24px; }
 
-/* One row for every settings pane: label left, control right. */
 .settings-display-group {
   display: flex;
   flex-direction: column;
@@ -2369,7 +2257,6 @@ textarea.drag-active {
   font-weight: 500;
   color: var(--hunkyard-editor-fg);
 }
-/* Secondary label for a row that qualifies the row above it (custom code font). */
 .settings-display-label--sub {
   font-weight: 400;
   color: var(--hunkyard-editor-fg-muted);
@@ -2383,7 +2270,6 @@ textarea.drag-active {
   color: var(--hunkyard-editor-fg-muted);
 }
 
-/* Processing indicator beside the text that names the work. */
 .spinner {
   display: inline-block;
   width: 12px;
@@ -2399,7 +2285,6 @@ textarea.drag-active {
   .spinner { animation: none; }
 }
 
-/* Dropdown + free-text controls. */
 .settings-select,
 .settings-text-input {
   width: 220px;
@@ -2434,7 +2319,6 @@ textarea.drag-active {
 .settings-text-input.is-invalid {
   border-color: var(--hunkyard-red);
 }
-/* Same height as the selects beside them. */
 .scope-toggle.settings-segmented .toggle-btn {
   min-width: 32px;
   height: 24px;
@@ -2444,7 +2328,6 @@ textarea.drag-active {
 .text-link { color: var(--hunkyard-brand); text-decoration: none; }
 .text-link:hover { text-decoration: underline; }
 
-/* Toggle switch (used in settings panel for hide-resolved). */
 .comments-panel-switch {
   position: relative;
   display: inline-block;
@@ -2494,12 +2377,10 @@ textarea.drag-active {
   outline-offset: 2px;
 }
 
-/* Hide-resolved: body-class-driven CSS rule (replaces imperative DOM walk). */
 body.hide-resolved .comment-block:not(.panel-comment-block):has(.resolved-card) {
   display: none;
 }
 
-/* Configuration */
 .config-card-title { font-weight: 500; }
 .config-card-cmd-value code,
 .config-card-body code {
@@ -2518,8 +2399,6 @@ body.hide-resolved .comment-block:not(.panel-comment-block):has(.resolved-card) 
   line-height: 1.5;
 }
 
-/* Updates tab: the running version and how to update it, then compact
-   integration rows that expand into their commands. */
 .updates-section-head {
   display: flex;
   align-items: center;
@@ -2677,7 +2556,6 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
   margin-top: 8px;
 }
 
-/* Shortcuts tab */
 .shortcuts-toolbar {
   display: flex;
   align-items: center;
@@ -2746,7 +2624,6 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
   vertical-align: middle;
 }
 
-/* About tab */
 .about-session-value {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -2775,7 +2652,6 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
   flex-shrink: 0;
 }
 
-/* ===== Loading State ===== */
 .loading {
   display: flex;
   align-items: center;
@@ -2785,7 +2661,6 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
   font-size: 14px;
 }
 
-/* ===== Table of Contents ===== */
 .toc {
   position: fixed;
   top: 108px;
@@ -2845,8 +2720,6 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
   background: var(--hunkyard-brand-subtle);
 }
 
-
-/* ===== Responsive ===== */
 @media (max-width: 900px) {
   .document-wrapper { padding-left: 8px; padding-right: 8px; }
   .comment-block, .comment-form-wrapper { padding-left: 8px; }
@@ -2861,12 +2734,9 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
   .header { flex-wrap: wrap; padding: 10px 14px; }
   .header-title { font-size: 16px; line-height: 1.3; }
   .header-right { gap: 4px; }
-  /* The round sits under the wordmark, leaving the row to the actions. */
   .header-left { flex: 1 0 auto; flex-direction: column; align-items: flex-start; gap: 0; }
   .header-notify { line-height: 1.3; }
   .header-context #branchName { max-width: 16ch; }
-  /* With comment navigation the actions cannot share a row with the title:
-     Review stays beside it and the icons move below. */
   .header:has(.comment-nav-group.has-comments) { row-gap: 2px; }
   .header:has(.comment-nav-group.has-comments) .header-right { display: contents; }
   .header:has(.comment-nav-group.has-comments)::before { content: ""; order: 1; flex-basis: 100%; }
@@ -2874,7 +2744,6 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
   .header:has(.comment-nav-group.has-comments) #finishBtn { margin-left: auto; }
   #updateBtn { display: none !important; }
 
-  /* Wrap long code lines on mobile instead of per-line scrolling */
   .line-content.code-line {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -2884,19 +2753,14 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
   .header { padding-inline: 10px; gap: 4px; }
   .header-right .btn { padding-inline: 12px; }
 }
-/* ===== Main Layout ===== */
 .main-layout {
   display: flex;
   min-height: calc(100vh - var(--header-height, 49px));
-  /* Clip the comments panel when it slides past the right edge (margin-right:-W).
-     Without this the off-canvas box extends scrollWidth and shows a horizontal
-     scrollbar. clip (not hidden) avoids creating a scroll container that can
-     break position:sticky descendants.
-     Clip BOTH axes: single-axis overflow-x: clip on an element this tall makes
-     Chrome stop painting and hit-testing everything below ~4,194,304px (2^22)
-     of the document — the whole page below the header, sticky sidebar
-     included, goes white on 2k+ file reviews. The vertical clip is free here:
-     .main-layout ends where the page does. */
+  /* Without this the off-canvas comments panel shows a horizontal scrollbar.
+     clip (not hidden) avoids creating a scroll container that can break
+     position:sticky descendants. Clip BOTH axes: single-axis overflow-x:
+     clip on an element this tall makes Chrome stop painting and hit-testing
+     everything below ~4,194,304px (2^22) of the document. */
   overflow: clip;
 }
 .main-content {
@@ -2913,10 +2777,6 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
   margin: 0 auto 0 0;
 }
 
-/* ===== Sidebar Resize Handles ===== */
-/* Thin draggable strip on the inner edge of each sidebar. Default transparent;
-   the brand-color line on hover/drag is the only visual affordance. Sticky so
-   it tracks the viewport vertically while pages scroll. */
 .sidebar-resize-handle {
   flex: 0 0 4px;
   align-self: stretch;
@@ -2934,13 +2794,9 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
   background: var(--hunkyard-brand);
   outline: none;
 }
-/* Comments panel collapsed — slide off the right edge.
-   margin-right:-W zeros the flex contribution so main-content expands, and
-   parks the box past the container's right edge (mirrored by the file tree's
-   margin-left:-W on the left). .main-layout { overflow: clip } prevents that
-   off-canvas box from creating a page scrollbar.
-   (margin-left:-W was tried first; it collapses space without moving the panel,
-   so there was nothing to animate.) */
+/* margin-right:-W zeros the flex contribution so main-content expands, and
+   parks the box past the container's right edge. margin-left:-W collapses
+   space without moving the panel, so there would be nothing to animate. */
 .comments-panel-hidden {
   margin-right: calc(-1 * var(--panel-width));
   visibility: hidden;
@@ -2958,19 +2814,16 @@ body.comments-panel-anim #commentsPanelResizer { transition: flex-basis var(--hu
   body.comments-panel-anim .comments-panel,
   body.comments-panel-anim #commentsPanelResizer { transition: none; }
 }
-/* Suppress text selection and force resize cursor while dragging. */
 body.sidebar-resizing,
 body.sidebar-resizing * {
   user-select: none !important;
   cursor: col-resize !important;
 }
 
-/* ===== File Tree Sidebar ===== */
-/* Collapsed via the header toggle: a negative margin equal to the panel's own
-   width pulls it off the left edge, so animating that one property slides the
-   panel out and expands the content in lockstep. `visibility` is in the transition list on purpose: it interpolates
-   discretely, so the panel stays visible for the whole slide out and reappears
-   instantly on the way back — and once hidden it's out of the tab order. */
+/* `visibility` is in the transition list on purpose: it interpolates
+   discretely, so the panel stays visible for the whole slide out and
+   reappears instantly on the way back — and once hidden it's out of the tab
+   order. */
 body.file-tree-collapsed .file-tree-panel {
   margin-left: calc(-1 * var(--panel-width));
   visibility: hidden;
@@ -2983,8 +2836,7 @@ body.file-tree-collapsed #fileTreeResizer {
 }
 /* Transitions only exist after the first user toggle (app.js adds
    .file-tree-anim on click, never on load) so a collapsed sidebar doesn't
-   animate in on page load. The content's left edge stays put; only the
-   sidebar margin animates, so the diff expands into the freed space. */
+   animate in on page load. */
 body.file-tree-anim .file-tree-panel {
   transition: margin-left var(--hunkyard-dur-base) var(--hunkyard-ease), visibility var(--hunkyard-dur-base);
 }
@@ -3076,7 +2928,6 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur
   font-size: 13px;
 }
 
-/* Tree folder rows */
 .tree-folder {
   user-select: none;
 }
@@ -3128,7 +2979,6 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur
   text-overflow: ellipsis;
 }
 
-/* Tree file rows */
 .tree-file {
   display: flex;
   align-items: center;
@@ -3165,7 +3015,6 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur
   text-overflow: ellipsis;
 }
 
-/* Viewed indicator in tree */
 .tree-file.viewed .tree-file-name { color: var(--hunkyard-editor-fg-muted); }
 .tree-viewed-check {
   display: flex;
@@ -3174,12 +3023,9 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur
 }
 .tree-viewed-check svg { width: 12px; height: 12px; }
 
-/* Copy path button in file header */
 .file-header-copy-path { margin-left: 6px; }
-/* Copy button in navbar (branch name / filename chip) */
 .header-copy-path.icon-btn { width: 20px; height: 20px; margin-right: -6px; color: inherit; }
 
-/* ===== Comments Panel (Right Sidebar) ===== */
 :is(.comments-panel, .pr-panel) {
   --panel-width: clamp(340px, 34vw, 480px);
   width: var(--panel-width);
@@ -3200,7 +3046,6 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur
 .comments-panel::-webkit-scrollbar { width: 5px; }
 .comments-panel::-webkit-scrollbar-thumb { background: var(--hunkyard-editor-scrollbar-thumb); border-radius: var(--hunkyard-r-sm); }
 
-/* Two-row panel header */
 .comments-panel-header {
   border-bottom: 1px solid var(--hunkyard-border);
   flex-shrink: 0;
@@ -3247,7 +3092,6 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur
   padding: 10px 16px 12px;
 }
 
-/* Comments filter — reuses .scope-toggle + .toggle-btn */
 .comments-filter-toggle {
   display: inline-flex;
   align-items: center;
@@ -3267,12 +3111,10 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur
 }
 .comments-filter-toggle .filter-count { font-weight: 400; }
 
-/* Panel comment cards — real .comment-card inside the panel */
 .panel-comment-block {
   padding: 0 12px;
   margin: 0;
 }
-/* Panel general comment form */
 .comments-panel-body > .comment-form-wrapper {
   padding: 12px;
   border-bottom: 1px solid var(--hunkyard-border);
@@ -3282,7 +3124,6 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur
   margin: 0;
 }
 
-/* Panel body */
 .comments-panel-body {
   flex: 1;
   min-height: 0;
@@ -3309,7 +3150,6 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur
   opacity: 0.5;
 }
 
-/* File groups */
 .comments-panel-file-group + .comments-panel-file-group {
   border-top: 1px solid var(--hunkyard-border);
 }
@@ -3366,7 +3206,6 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur
   100% { box-shadow: none; }
 }
 
-/* ===== PR Overview Panel ===== */
 .pr-panel {
   flex-shrink: 0;
   background: var(--hunkyard-bg-card);
@@ -3403,7 +3242,6 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur
   padding: 0;
 }
 
-/* PR title row with close button */
 .pr-panel-link-section {
   padding: 12px 16px;
   border-bottom: 1px solid var(--hunkyard-border);
@@ -3440,7 +3278,6 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur
   font-weight: 400;
   white-space: nowrap;
 }
-/* State badge + meta row */
 .pr-panel-meta {
   display: flex;
   align-items: center;
@@ -3477,7 +3314,6 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur
   color: var(--hunkyard-editor-fg-muted);
 }
 
-/* Branch info */
 .pr-panel-branches {
   display: flex;
   align-items: center;
@@ -3492,7 +3328,6 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur
   text-overflow: ellipsis;
 }
 
-/* Stats */
 .pr-panel-stats {
   display: flex;
   align-items: center;
@@ -3522,7 +3357,6 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur
   font-size: 12px;
 }
 
-/* Description */
 .pr-panel-description {
   padding: 16px;
 }
@@ -3585,11 +3419,8 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur
   accent-color: var(--hunkyard-brand);
 }
 
-
-
-/* ===== File Sections ===== */
 .file-section {
-  scroll-margin-top: calc(var(--header-height, 49px) + 8px); /* accounts for sticky app header + gap */
+  scroll-margin-top: calc(var(--header-height, 49px) + 8px);
 }
 .file-header {
   position: sticky;
@@ -3606,10 +3437,10 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur
   gap: 8px;
   cursor: default;
   transition: background var(--hunkyard-dur-fast) var(--hunkyard-ease);
-  list-style: none; /* Remove default <summary> disclosure triangle */
+  list-style: none;
 }
-.file-header::-webkit-details-marker { display: none; } /* Safari */
-.file-header::marker { display: none; } /* Firefox */
+.file-header::-webkit-details-marker { display: none; }
+.file-header::marker { display: none; }
 .file-header-chevron {
   color: var(--hunkyard-editor-fg-muted);
   transition: transform var(--hunkyard-dur-fast) var(--hunkyard-ease);
@@ -3631,14 +3462,13 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur
   display: flex;
   align-items: center;
   /* .dir and .filename are separate flex items so long paths can shrink the
-     directory first. A gap between them reads as a space before the filename.
-     The copy button keeps its own inset margin. */
+     directory first. A gap between them reads as a space before the
+     filename. */
   gap: 0;
   overflow: hidden;
 }
 .file-header-name .dir { color: var(--hunkyard-editor-fg-muted); flex-shrink: 2; }
 .file-header-name .filename { flex-shrink: 1; }
-/* Truncate long paths; copy button (flex-shrink:0 by default) stays full size */
 .file-header-name .dir,
 .file-header-name .filename {
   overflow: hidden;
@@ -3693,7 +3523,6 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur
 .impact-hits { font-size: 12px; color: var(--hunkyard-editor-fg-muted); }
 .impact-changed { font-size: 11px; color: var(--hunkyard-green); }
 
-/* Viewed checkbox in file header */
 .file-header-viewed {
   display: flex;
   align-items: center;
@@ -3740,8 +3569,6 @@ body.file-tree-anim #fileTreeResizer { transition: flex-basis var(--hunkyard-dur
   color: var(--hunkyard-brand);
 }
 
-/* Shared toggle-btn base (used by file-header-toggle, scope-toggle, diff-mode-toggle).
-   Segmented control: soft track + lifted active pill. */
 .toggle-btn {
   appearance: none;
   display: inline-flex;
@@ -3795,7 +3622,6 @@ html[data-theme="light"] .toggle-btn.active {
 :is(.file-header-toggle, .compare-target-tabs) .toggle-btn { height: 24px; }
 .pierre-file-header > .file-header-toggle { margin-left: 4px; }
 
-/* Change navigation widget (document view) */
 .change-nav {
   display: inline-flex;
   align-items: center;
@@ -3810,7 +3636,6 @@ html[data-theme="light"] .toggle-btn.active {
   white-space: nowrap;
 }
 
-/* Commit picker (sidebar dropdown) */
 .commit-picker {
   position: relative;
   border-bottom: 1px solid var(--hunkyard-border);
@@ -3944,11 +3769,9 @@ html[data-theme="light"] .toggle-btn.active {
   margin: 4px 6px;
 }
 
-/* Word-level highlights (suggestion diffs, rendered markdown round diff) */
 .diff-word-add { background: var(--hunkyard-diff-word-add-bg); border-radius: 2px; padding: 0 1px; }
 .diff-word-del { background: var(--hunkyard-diff-word-del-bg); border-radius: 2px; padding: 0 1px; }
 
-/* Large diff placeholder */
 .diff-deleted-placeholder {
   padding: 32px 24px;
   text-align: center;
@@ -3970,7 +3793,6 @@ html[data-theme="light"] .toggle-btn.active {
   border-top: 1px solid var(--hunkyard-border);
   padding: 8px 0;
 }
-/* Outdated threads share the file-level layout; see .pierre-file-level. */
 .outdated-diff-comments > .comment-block {
   padding-left: 0;
 }
@@ -3998,9 +3820,8 @@ html[data-theme="light"] .toggle-btn.active {
 .outdated-comment .comment-card {
   border-color: var(--hunkyard-drift-card-border);
 }
-/* GitHub-synced comment badge -- small pill with the GitHub mark, same
-   sizing as .outdated-badge. Uses neutral pill tokens so it reads as
-   informational ("synced from GitHub") rather than warning. */
+/* Uses neutral pill tokens so it reads as informational ("synced from
+   GitHub") rather than warning. */
 .forge-badge {
   background: var(--hunkyard-pill-bg);
   color: var(--hunkyard-pill-fg);
@@ -4022,7 +3843,6 @@ html[data-theme="light"] .toggle-btn.active {
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
 }
-/* Drifted anchor context — full-width disclosure bar + line-numbered panel */
 .drifted-context {
   font-size: 12px;
   border-top: 1px solid var(--hunkyard-border);
@@ -4073,7 +3893,6 @@ html[data-theme="light"] .toggle-btn.active {
   color: var(--hunkyard-editor-fg-muted);
   white-space: nowrap;
 }
-/* Animated expand/collapse via CSS grid */
 .drifted-panel-wrapper {
   display: grid;
   grid-template-rows: 0fr;
@@ -4127,18 +3946,10 @@ html[data-theme="light"] .toggle-btn.active {
   line-height: 1.65;
 }
 .drifted-line-content:empty::after { content: ' '; }
-/* Hide drifted context when comment card is collapsed */
 .comment-card.collapsed .drifted-context {
   display: none;
 }
 
-/* ===== Mini Toast =====
-   Host is a single fixed container; toasts stack inside. Both code-review
-   (app.js) and live-mode (live-mode.js) feed this via
-   hunkyard.shared.showToast(). The kind (.mini-toast--error / --success)
-   colours the leading edge. Exit cleanup is
-   transitionend-driven in JS — see frontend-js.md (no .remove() on elements
-   with CSS exit animations). */
 .mini-toast-host {
   position: fixed;
   bottom: 24px;
@@ -4174,7 +3985,6 @@ html[data-theme="light"] .toggle-btn.active {
   transform: translateY(0);
 }
 
-/* ===== Rendered Diff View (file mode) ===== */
 .diff-view {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -4240,10 +4050,8 @@ html[data-theme="light"] .toggle-btn.active {
   --hunkyard-code-token-strength: 75%;
 }
 
-/* ===== File-Level Comments ===== */
 .file-comment-btn { margin-left: 8px; }
 
-/* Send now button */
 .btn-agent {
   background: transparent;
   color: var(--hunkyard-brand);
@@ -4258,7 +4066,6 @@ html[data-theme="light"] .toggle-btn.active {
 }
 .btn-agent:disabled { cursor: wait; }
 
-/* Live Thread — green ambient glow (the theme's green) */
 .live-thread > .comment-card {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--hunkyard-green) 20%, transparent),
               0 0 12px color-mix(in srgb, var(--hunkyard-green) 6%, transparent);
@@ -4273,7 +4080,6 @@ html[data-theme="light"] .toggle-btn.active {
                     0 0 16px color-mix(in srgb, var(--hunkyard-green) 12%, transparent); }
 }
 
-/* Live thread badge */
 .live-thread-badge {
   color: var(--hunkyard-green);
   background: var(--hunkyard-live-badge-bg);
@@ -4286,7 +4092,6 @@ html[data-theme="light"] .toggle-btn.active {
   50% { opacity: 1; }
 }
 
-/* Pending agent indicator */
 .agent-pending-reply {
   padding: 8px 12px;
   border-top: 1px solid var(--hunkyard-border);
@@ -4325,16 +4130,6 @@ html[data-theme="light"] .toggle-btn.active {
   pointer-events: none;
 }
 
-
-
-/* Stack chip + popover — vertical-tree alternative to the old horizontal
-   breadcrumb. Renders only when the picker reports >1 stack entry.
-   Click chip to toggle popover; click outside or Escape to close. */
-/* Stack chip styled to match the .header-chip (branch indicator):
-   soft brand-tinted background, brand-colored text, integrated padding.
-   The chip is a single visual unit composed of three controls:
-   button (label+chevron, opens popover), exit ✕ (switch to working tree),
-   and the popover positioned beneath. */
 .stack-chip {
   position: relative;
   display: inline-flex;
@@ -4349,12 +4144,6 @@ html[data-theme="light"] .toggle-btn.active {
   border: 1px solid var(--hunkyard-pill-border);
   border-radius: var(--hunkyard-r-md);
 }
-/* Stack-mode segmented composite: branch chip + stack chip read as one
-   unit. Adjacent corners flatten and the inter-chip gap collapses so a
-   single 1px seam separates the segments. Both chips keep the neutral
-   pill chrome so the cluster stays calm — brand color carries on the
-   head label and the stack-chip glyphs only, marking "this is the thing
-   being reviewed". */
 .compare-rail.is-stack .header-chip.header-context {
   background: var(--hunkyard-pill-bg);
   border-color: var(--hunkyard-pill-border);
@@ -4367,10 +4156,6 @@ html[data-theme="light"] .toggle-btn.active {
   border-left-width: 0;
   margin-left: 0;
 }
-/* Collapse the inter-chip gap to zero only between the merged segments,
-   without affecting other compare-rail children (resume pill, etc.).
-   The left border returns at 1px so the seam between branch chip and
-   stack chip reads as a clean divider. */
 .compare-rail.is-stack .header-chip.header-context + .stack-chip {
   margin-left: -6px;
   border-left-width: 1px;
@@ -4548,9 +4333,6 @@ html[data-theme="light"] .toggle-btn.active {
   color: var(--hunkyard-editor-fg-muted);
 }
 
-/* Default-branch entry in the stack popover is a non-interactive root
-   marker — it indicates "stack starts here" but doesn't trigger any
-   action. */
 .stack-popover-root {
   cursor: default;
   color: var(--hunkyard-editor-fg-muted);
@@ -4561,9 +4343,6 @@ html[data-theme="light"] .toggle-btn.active {
   background: color-mix(in srgb, var(--hunkyard-editor-bg-hover) 65%, transparent);
 }
 
-/* Compare-against radio rows. Live inside the stack popover — saves a
-   second toolbar bar in the page header for what's a relatively rare
-   action. */
 .stack-popover-divider {
   height: 1px;
   background: var(--hunkyard-border);
@@ -4637,9 +4416,6 @@ html[data-theme="light"] .toggle-btn.active {
   line-height: 1.35;
 }
 
-/* Resume PR pill — visible only in working-tree focus when the session
-   has a stashed last range focus.
-   Click restores that range focus via POST /api/focus. */
 .resume-pr-pill {
   display: inline-flex;
   align-items: center;
@@ -4667,10 +4443,6 @@ html[data-theme="light"] .toggle-btn.active {
   color: var(--hunkyard-brand);
 }
 
-/* ===== Review Conversation (top-of-doc section) ===== */
-/* Linear-inspired: no card chrome around the container, no brand rails.
-   Hierarchy is carried by typography, rhythm, and a hairline divider in
-   the sidebar. */
 .inbox-page { background: var(--hunkyard-editor-bg); color: var(--hunkyard-editor-fg); min-height: 100vh; }
 .inbox { max-width: 860px; margin: 0 auto; padding: 24px 16px; }
 .inbox-summary { margin: 0 0 16px; color: var(--hunkyard-editor-fg-secondary); font-size: 13px; min-height: 1.2em; }
@@ -4751,7 +4523,6 @@ html[data-theme="light"] .toggle-btn.active {
 .image-diff-range[hidden],
 .image-diff-ends[hidden] { display: none; }
 .image-diff-ends { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--hunkyard-editor-fg-muted); }
-/* ===== Questions from the agent: chat dock (hunkyard-decisions.js) ===== */
 .decision-dock {
   position: fixed;
   right: 24px;
@@ -5176,8 +4947,6 @@ body:has(:is(.comment-form, .reply-form):focus-within) .review-chat-panel[hidden
   .review-chat-composer { margin: 0 12px 12px; }
 }
 
-/* ===== Tree section: review-conversation row sits in its own section
-   above FILES, separated by the file-tree-header's bottom border. ===== */
 .tree-section--conversation {
   padding: 8px 4px;
   flex-shrink: 0;
@@ -5226,19 +4995,12 @@ body:has(:is(.comment-form, .reply-form):focus-within) .review-chat-panel[hidden
   text-overflow: ellipsis;
   letter-spacing: -0.005em;
 }
-/* ===== Mobile / Touch ===== */
 
-/* 768px (tablet portrait) breakpoint — hide sidebars and secondary controls.
-   !important is required because some elements (.header-context,
-   .scope-toggle, .diff-mode-toggle, .base-branch-picker) get inline
-   style.display = '' set by app.js init code that runs unconditionally
-   regardless of viewport, which would otherwise win over the stylesheet. */
 @media (max-width: 768px) {
   .file-tree-panel { display: none !important; }
   #fileTreeToggle { display: none !important; }
   .sidebar-resize-handle { display: none !important; }
-  /* No room beside the files: the comments panel covers them. Live mode lays
-     the panel out itself. */
+  /* Live mode lays the panel out itself. */
   html:not(.hunkyard-mode-live) .comments-panel {
     position: fixed;
     left: 0;
@@ -5268,11 +5030,7 @@ body:has(:is(.comment-form, .reply-form):focus-within) .review-chat-panel[hidden
   .file-comment-btn { margin-left: auto; }
 }
 
-/* A narrow file card, whether from the viewport or an open side panel, takes
-   two rows:
-   Row 1: [chevron] [name ………………] [comment] [viewed]
-   Row 2:           [toggle] ……… [badge] [stats] [coverage] [impact]
-   The full-width ::after forces the break; everything ordered after it lands
+/* The full-width ::after forces the break; everything ordered after it lands
    on row 2. */
 @container file-header (max-width: 620px) {
   .pierre-file-header::after {
@@ -5289,13 +5047,11 @@ body:has(:is(.comment-form, .reply-form):focus-within) .review-chat-panel[hidden
   .pierre-file-header > .file-header-coverage { order: 23; }
   .pierre-file-header > .file-header-impact { order: 24; }
 }
-/* On a phone-width card Viewed joins row 2, so row 1 keeps room for the name. */
 @container file-header (max-width: 400px) {
   .pierre-file-header > .file-header-toggle { margin-left: 0; }
   .pierre-file-header > .file-header-viewed { order: 25; }
 }
 
-/* Mobile file picker — shown instead of the hidden file-tree sidebar. */
 .mobile-file-picker-bar {
   display: none;
 }
@@ -5338,10 +5094,6 @@ body:has(:is(.comment-form, .reply-form):focus-within) .review-chat-panel[hidden
   }
 }
 
-/* Touch-specific affordances and target sizing.
-   Reply actions are hover-revealed on desktop — on touch there's no hover,
-   so always show. All interactive header buttons get ≥44×44 (WCAG 2.5.5).
-   Textareas use 16px font-size to prevent iOS Safari focus-zoom. */
 @media (pointer: coarse) {
   .reply-actions {
     opacity: 1;
@@ -5379,12 +5131,6 @@ body:has(:is(.comment-form, .reply-form):focus-within) .review-chat-panel[hidden
 
 }
 
-/* F3: add-comment affordance for touch in rendered documents.
-   On desktop the affordance is the `+` (.line-add) revealed on row hover.
-   Touch devices never fire hover, so a `+` prefix sits before each
-   commentable .line-num as an inline ::before; display:inline-block +
-   width:1.2ch reserves a fixed slot so the glyph sits flush before the
-   digit. Pierre diffs get the same cue through PIERRE_UNSAFE_CSS (app.js). */
 @media (pointer: coarse) {
   .line-num::before {
     content: '+';
@@ -5395,16 +5141,14 @@ body:has(:is(.comment-form, .reply-form):focus-within) .review-chat-panel[hidden
     font-weight: 700;
     pointer-events: none;
   }
-  /* Read-only line-number cells (a .line-block whose .line-comment-gutter
-     has .diff-no-comment) must not advertise commentability. */
   .line-block:has(.line-comment-gutter.diff-no-comment) .line-num::before {
     display: none;
   }
 
-  /* F4 reliability: disable the browser's scroll/zoom gesture recognizer
-     on tap targets so it cannot race the pointerdown handler and fire
-     pointercancel before pointerup. Without this, single taps on phones
-     are sometimes silently dropped. */
+  /* Disable the browser's scroll/zoom gesture recognizer on tap targets so
+     it cannot race the pointerdown handler and fire pointercancel before
+     pointerup. Without this, single taps on phones are sometimes silently
+     dropped. */
   .line-comment-gutter { touch-action: none; }
 }
 
@@ -5416,10 +5160,8 @@ body:has(:is(.comment-form, .reply-form):focus-within) .review-chat-panel[hidden
   top: 0;
 }
 
-/* ===== Pierre review view (git mode) =====
-   @pierre/diffs CodeView owns its own scroll container, so the file list
-   becomes a viewport-height pane instead of scrolling the window. The review
-   conversation is moved into CodeView's (non-virtualized) list header. */
+/* @pierre/diffs CodeView owns its own scroll container, so the file list
+   becomes a viewport-height pane instead of scrolling the window. */
 body.pierre-review .main-layout { min-height: 0; }
 body.pierre-review .main-content {
   display: flex;
@@ -5433,9 +5175,7 @@ body.pierre-review #filesContainer {
   overflow: auto;
   padding-inline: var(--hunkyard-review-pad-inline);
 }
-/* One border around each file: header, file-level comments and all hunks.
-   The header keeps only its bottom edge so the sides don't double up.
-   overflow: clip rounds the corners without making a scroll container, so
+/* overflow: clip rounds the corners without making a scroll container, so
    the sticky header still sticks. */
 body.pierre-review #filesContainer diffs-container {
   border: 1px solid var(--hunkyard-border);
@@ -5445,7 +5185,6 @@ body.pierre-review #filesContainer diffs-container {
 body.pierre-review #filesContainer diffs-container .hunkyard-review-file-header {
   border-top: none;
 }
-/* Collapsed: the file's own border closes the header. */
 body.pierre-review #filesContainer diffs-container .hunkyard-review-file-header.collapsed {
   border-bottom: none;
 }
@@ -5474,12 +5213,6 @@ body.pierre-review #filesContainer diffs-container .hunkyard-review-file-header.
 .pierre-document {
   word-break: normal;
 }
-/* File-level threads and the file form share one annotation cell above the
-   file. In diffs they start at the code column, like line comments, at
-   reading width. Block margins collapse between siblings, so this gives the
-   same space above, between and below them. In split diffs the cell is the
-   old side when the file has one, so they sit on the left. Outdated threads
-   follow the same horizontal layout, with no vertical margin. */
 .pierre-file-level,
 .outdated-diff-comments > .comment-block {
   max-width: var(--content-width);
@@ -5488,10 +5221,6 @@ body.pierre-review #filesContainer diffs-container .hunkyard-review-file-header.
   width: 100%;
   margin: 12px 0;
 }
-/* Rendered documents and placeholders have no code column: center at
-   reading width with at least 16px each side (placeholders left-align,
-   below). Files-mode source already
-   reserves that inset, so it only centers. */
 [data-hunkyard-document] .pierre-file-level,
 [data-hunkyard-document] .outdated-diff-comments > .comment-block {
   max-width: min(var(--content-width), calc(100% - 32px));
@@ -5503,8 +5232,6 @@ body.pierre-review #filesContainer diffs-container .hunkyard-review-file-header.
   margin-left: auto;
   margin-right: auto;
 }
-/* Placeholders (deleted, renamed, orphaned) have no code column: left-align
-   with the same 16px inset as the placeholder text. */
 [data-hunkyard-document]:has(.diff-deleted-placeholder) .pierre-file-level,
 [data-hunkyard-document]:has(.diff-deleted-placeholder) .outdated-diff-comments > .comment-block {
   margin-left: 16px;
@@ -5533,7 +5260,6 @@ body.pierre-review #filesContainer diffs-container .hunkyard-review-file-header.
   padding-inline: 0;
 }
 
-/* ===== Theme preview page (/themes) ===== */
 .settings-theme-preview-link {
   font-size: 13px;
   white-space: nowrap;
@@ -5607,7 +5333,6 @@ body.pierre-review #filesContainer diffs-container .hunkyard-review-file-header.
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Each theme's own colours, drawn on its own background. */
 .theme-preview-swatches {
   display: inline-flex;
   gap: 3px;
@@ -5669,12 +5394,10 @@ body.pierre-review #filesContainer diffs-container .hunkyard-review-file-header.
   .theme-preview-main { padding: 16px; }
 }
 @media (max-width: 480px) {
-  /* The mode toggle and both buttons need the width. */
   .theme-preview-page .theme-preview-title { display: none; }
   .theme-preview-page .header-right { gap: 6px; }
 }
 
-/* ===== Find in diff (hunkyard-find.js) ===== */
 .hunkyard-find-bar {
   --hunkyard-find-top: calc(var(--header-height, 49px) + 8px);
   --hunkyard-find-right: 16px;
@@ -5780,7 +5503,6 @@ body.pierre-review #filesContainer diffs-container .hunkyard-review-file-header.
   .publish-review-dialog fieldset label { min-height: 44px; }
 }
 
-/* Files changed controls stay with the diff pane, as on GitHub. */
 .review-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -5828,8 +5550,6 @@ body.pierre-review .file-header-icon { display: none; }
 #singleFileToggle { min-height: 34px; border-radius: var(--hunkyard-r-lg); }
 #singleFileToggle[aria-pressed="true"] { background: var(--hunkyard-seg-active); color: var(--hunkyard-seg-active-fg); font-weight: 600; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hunkyard-brand) 22%, transparent); }
 
-/* Commit rows read like GitHub's list: the full subject wraps on top, with
-   the hash and time together on one muted line beneath it. */
 .commit-picker-commit,
 .compare-commit-item { display: flex; flex-direction: column; align-items: stretch; gap: 2px; white-space: normal; }
 .commit-picker-commit .commit-picker-item-msg,
@@ -5838,7 +5558,6 @@ body.pierre-review .file-header-icon { display: none; }
 .commit-picker-item-meta .commit-picker-item-time { font-size: 11px; margin-left: 0; overflow: hidden; text-overflow: ellipsis; }
 .compare-commit-item.active { background: var(--hunkyard-brand-subtle); color: var(--hunkyard-editor-fg); }
 
-/* Comment labels (conventional-comment kinds) and the form picker */
 .comment-label-picker { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 14px 8px; }
 .comment-label-chip {
   padding: 1px 8px;
@@ -5868,8 +5587,6 @@ body.pierre-review .file-header-icon { display: none; }
   .comment-label-chip::after { content: ""; position: absolute; inset: -6px 0; }
 }
 
-/* A reload keeps the current list on screen, dimmed under a thin moving bar,
-   until the new list replaces it. */
 #filesContainer[aria-busy="true"] { opacity: 0.6; transition: opacity var(--hunkyard-dur-fast) var(--hunkyard-ease); }
 #filesContainer[aria-busy="true"]::before {
   content: "";
@@ -5887,8 +5604,6 @@ body.pierre-review .file-header-icon { display: none; }
   to { background-position: -100% 0; }
 }
 
-/* "This review has updates": changes made outside an agent round wait for
-   the reviewer's Refresh instead of redrawing the list. */
 .review-updates-banner {
   display: flex;
   flex-wrap: wrap;
@@ -5905,7 +5620,6 @@ body.pierre-review .file-header-icon { display: none; }
 }
 .review-updates-banner[hidden] { display: none; }
 
-/* "Review paused": the daemon freed its port after idle_pause_minutes. */
 .paused-command,
 .prompt-copy-row {
   display: flex;

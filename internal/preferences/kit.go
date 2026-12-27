@@ -12,8 +12,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/strictjson"
 )
 
-// A kit names the packs that make up one kind of developer, so they
-// install together. Each pack stays an ordinary pack afterwards.
 type kitManifest struct {
 	SchemaVersion int       `json:"schema_version"`
 	Name          string    `json:"name"`
@@ -24,14 +22,11 @@ type kitManifest struct {
 }
 
 type kitPack struct {
-	Name string `json:"name"`
-	// Source is a folder inside the kit's repository, or a pack source of
-	// its own ("URL#ref//subdir").
+	Name     string `json:"name"`
 	Source   string `json:"source"`
 	Optional bool   `json:"optional,omitempty"`
 }
 
-// kitEntry is one installed kit in the pack registry.
 type kitEntry struct {
 	Version string     `json:"version"`
 	Title   string     `json:"title,omitempty"`
@@ -67,9 +62,6 @@ func readKit(path string) (kitManifest, error) {
 	return kit, nil
 }
 
-// installKit installs the packs a kit file lists. source is the kit's
-// repository (a folder or git source) and file the kit file inside it.
-// Optional packs install when named in with, or all of them with "*".
 func (s *Store) installKit(source packSource, file string, with []string, reach []packReach, apply bool) (map[string]any, error) {
 	work, err := os.MkdirTemp("", "hunkyard-kit-")
 	if err != nil {
@@ -130,8 +122,6 @@ func (s *Store) installKit(source packSource, file string, with []string, reach 
 	return map[string]any{"status": status, "kit": kit.Name, "version": kit.Version, "title": kit.Title, "packs": results, "optional_not_installed": skipped}, err
 }
 
-// installKitPack installs one pack of a kit: from the kit's own repository
-// at root, or from the pack's own source.
 func (s *Store) installKitPack(pack kitPack, source packSource, root string, reach []packReach, apply bool) (map[string]any, error) {
 	if strings.Contains(pack.Source, "://") || strings.HasPrefix(pack.Source, "git@") {
 		own, err := parsePackSource(pack.Source)
@@ -149,7 +139,6 @@ func (s *Store) installKitPack(pack kitPack, source packSource, root string, rea
 	return s.installPackFolder(folder, inside, reach, apply)
 }
 
-// removeKit forgets a kit and removes the packs no other kit lists.
 func (s *Store) removeKit(name string) (map[string]any, error) {
 	registry := s.loadPackRegistry()
 	kit, known := registry.Kits[name]

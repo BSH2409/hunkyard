@@ -7,9 +7,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/diff"
 )
 
-// ReviewerEdit is one run of lines the reviewer changed on disk while
-// reviewing. Lines are numbered in the agent's version the reviewer saw; a
-// pure insertion anchors to the line before it.
 type ReviewerEdit struct {
 	Path      string
 	StartLine int
@@ -18,11 +15,9 @@ type ReviewerEdit struct {
 	After     []string
 }
 
-// ReviewerEdits compares each reviewed text file on disk with the content the
-// review displays and returns the reviewer's changed runs. Binary, deleted,
-// unloaded and orphaned files are skipped. It reports nothing when disk is not
-// the reviewed source (range focus shows commit blobs) or when the agent
-// worked during this round, since its edits would look like the reviewer's.
+// It reports nothing when disk is not the reviewed source (range focus shows
+// commit blobs) or when the agent worked during this round, since its edits
+// would look like the reviewer's.
 func (s *Session) ReviewerEdits() []ReviewerEdit {
 	type displayed struct{ path, abs, content string }
 	var reviewed []displayed
@@ -85,8 +80,6 @@ func editRuns(path, before, after string) []ReviewerEdit {
 	return edits
 }
 
-// agentActiveInRoundLocked reports an agent request sent or an agent reply
-// posted during the current round.
 func (s *Session) agentActiveInRoundLocked() bool {
 	active := func(comments []Comment) bool {
 		for _, c := range comments {

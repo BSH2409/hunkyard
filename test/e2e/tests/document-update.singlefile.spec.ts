@@ -19,7 +19,6 @@ async function commentOn(page: Page, text: string, body: string) {
   await expect(page.locator('.document-wrapper .comment-card').filter({ hasText: body })).toBeVisible();
 }
 
-// What the document shows, in order, without the state of the last action.
 const outline = (page: Page) => page.locator('.document-wrapper').evaluate((root) =>
   Array.from(root.querySelectorAll('.line-block, .comment-card')).map((el) =>
     el.classList.contains('comment-card')

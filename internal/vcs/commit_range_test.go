@@ -42,11 +42,11 @@ func TestIsHexSHA(t *testing.T) {
 	}{
 		{"abc1", true},
 		{"0123456789abcdefABCDEF0123456789abcdef01", true},
-		{"abc", false},   // too short (<4)
-		{"", false},      // empty
-		{"--foo", false}, // option injection
-		{"main", false},  // non-hex
-		{"abc123def456abc123def456abc123def456abc12", false}, // 41 chars, too long
+		{"abc", false},
+		{"", false},
+		{"--foo", false},
+		{"main", false},
+		{"abc123def456abc123def456abc123def456abc12", false},
 	}
 	for _, tt := range tests {
 		if got := isHexSHA(tt.in); got != tt.want {

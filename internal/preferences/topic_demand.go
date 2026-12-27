@@ -252,7 +252,7 @@ func (g *intentModelGrowth) judgeTopics(ctx context.Context, host string, batch 
 	}
 	runCtx, cancel := context.WithTimeout(ctx, intentLabelTimeout)
 	defer cancel()
-	output, err := g.runner(runCtx, intentLabellerArgv(host), maintenanceChildEnv(os.Environ()), g.emptyDir, []byte(text.String()))
+	output, err := g.runner(runCtx, intentLabellerArgv(host), isolatedModelEnv(os.Environ()), g.emptyDir, []byte(text.String()))
 	if class := labellerFailure(errors.Is(runCtx.Err(), context.DeadlineExceeded), err, output); class != "" {
 		return nil, class
 	}

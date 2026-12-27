@@ -272,8 +272,6 @@ func TestNoShadowNumbersInRanked(t *testing.T) {
 
 const compactSummaryLine = `{"type":"user","sessionId":"s1","isCompactSummary":true,"timestamp":"%s","message":{"role":"user","content":"summary"}}` + "\n"
 
-// transcriptSession is a ranked store with a core rule and a transcript
-// the test can rewrite; run sends one hook event for session s1.
 func transcriptSession(t *testing.T) (s *Store, write func(string), run func(event string, fields map[string]any) string) {
 	t.Helper()
 	s = rankedStore(t)

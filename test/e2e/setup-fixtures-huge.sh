@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
-# Huge-review fixture: ~2,500 added files (~225k changed lines), tall enough
-# that the flat review document exceeds 4,194,304px (2^22). Chrome stops
-# painting and hit-testing below that line under some CSS (single-axis
+# Tall enough that the flat review document exceeds 4,194,304px (2^22). Chrome
+# stops painting and hit-testing below that line under some CSS (single-axis
 # overflow clip on a tall ancestor); *.huge.spec.ts guards deep navigation.
-#
 # Serves git mode on the given port for the huge project.
 set -euo pipefail
 
@@ -55,7 +53,6 @@ awk -v files="$FILES" -v lines="$LINES_PER_FILE" -v dirs="$DIRS" -v large_file=2
 git add -A
 git commit -q -m "huge: add ${FILES} files"
 
-# Build hunkyard binary outside the repo (skip if HUNKYARD_BIN is set)
 if [ -z "${HUNKYARD_BIN:-}" ]; then
   HUNKYARD_BIN="$BIN_DIR/$(e2e_bin_name)"
   (cd "$HUNKYARD_SRC" && go build -o "$HUNKYARD_BIN" ./cmd/hunkyard)

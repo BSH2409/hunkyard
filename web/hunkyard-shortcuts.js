@@ -1,9 +1,3 @@
-// hunkyard-shortcuts.js — shared keyboard shortcut registry and persistence.
-//
-// User overrides live under `shortcuts` in the hunkyard-settings cookie:
-//   { "shortcuts": { "next_block": "ArrowDown" } }
-// Empty strings intentionally disable an action. Defaults stay in this module so
-// the settings pane and keyboard handlers cannot drift apart.
 'use strict';
 (function (root, factory) {
   var api = factory(root);

@@ -415,7 +415,7 @@ func (g *intentModelGrowth) labelBatch(ctx context.Context, host string, batch [
 	g.run.Counts.LabelCalls++
 	runCtx, cancel := context.WithTimeout(ctx, intentLabelTimeout)
 	defer cancel()
-	output, err := g.runner(runCtx, intentLabellerArgv(host), maintenanceChildEnv(os.Environ()), g.emptyDir, intentLabelPrompt(batch))
+	output, err := g.runner(runCtx, intentLabellerArgv(host), isolatedModelEnv(os.Environ()), g.emptyDir, intentLabelPrompt(batch))
 	if class := labellerFailure(errors.Is(runCtx.Err(), context.DeadlineExceeded), err, output); class != "" {
 		return nil, class
 	}

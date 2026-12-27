@@ -80,8 +80,6 @@ func loadStatusSessions(cwd, branch string, backend vcs.VCS) ([]daemon.SessionEn
 	return sessions, sessionKeys, matchedSession, nil
 }
 
-// selectStatusSession returns the sole matching session, or nil when zero or
-// multiple sessions match (callers must not invent an arbitrary primary).
 func selectStatusSession(sessions []daemon.SessionEntry) *daemon.SessionEntry {
 	if len(sessions) != 1 {
 		return nil
@@ -248,8 +246,6 @@ func countComments(cj HunkyardJSON) (unresolved, resolved int) {
 	return
 }
 
-// daemonStatusInfo describes the review's daemon for `status --json`:
-// running, paused (with when and its port), or stopped.
 func daemonStatusInfo(selected *daemon.SessionEntry, revPath string) map[string]interface{} {
 	info := map[string]interface{}{"running": false}
 	if selected != nil {
@@ -266,7 +262,6 @@ func daemonStatusInfo(selected *daemon.SessionEntry, revPath string) map[string]
 	return info
 }
 
-// daemonStatusLine is daemonStatusInfo for people.
 func daemonStatusLine(selected *daemon.SessionEntry, revPath string) string {
 	if selected != nil {
 		return fmt.Sprintf("running (PID %d, port %d)", selected.PID, selected.Port)

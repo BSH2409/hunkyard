@@ -14,10 +14,6 @@ var (
 	leadingClause   = regexp.MustCompile(`^(?i:when|whenever|if|in|for|before|after|while|once|on|unless|where)\b[^,]{2,},\s`)
 )
 
-// ruleWritingProblems lists where a directive departs from the parts of the
-// rule-writing convention a program can check: one sentence that starts
-// with a capitalized word, plain weight, no hedge, and a prohibition that
-// names what to do instead.
 func ruleWritingProblems(directive string) []string {
 	problems := []string{}
 	if first := []rune(directive); len(first) > 0 && !unicode.IsUpper(first[0]) {

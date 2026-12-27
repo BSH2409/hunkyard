@@ -1,8 +1,6 @@
-// What an operation runs and what `A` and `P` ask: the arguments after
-// `hunkyard preferences` (internal/preferences/curation_cli.go, and
-// pack_cli.go for mute, unmute, enable and disable) and the
-// prompts that ask the session's model to judge a suggestion or to polish
-// the rules of a scope.
+// The arguments after `hunkyard preferences`
+// (internal/preferences/curation_cli.go, and pack_cli.go for mute, unmute,
+// enable and disable).
 
 import type { CommandOp, ExampleChange, Inventory, InventoryRule, Suggestion } from '../types'
 import { KIND_LABELS, observationById, repoShortName, ruleById, scopeName } from './selection'
@@ -15,7 +13,6 @@ const surfaceFlags = (surfaces: string[]) => surfaces.flatMap(surface => ['--sur
 const exampleFlags = (change: ExampleChange) =>
   change.example ? ['--prefer', change.example.prefer, '--avoid', change.example.avoid] : change.noExample ? ['--no-example'] : []
 
-/** The arguments after `hunkyard preferences` that run op. */
 export function argvOf(op: CommandOp): string[] {
   switch (op.type) {
     case 'edit':
@@ -47,8 +44,6 @@ export function argvOf(op: CommandOp): string[] {
   return [op.type, op.id]
 }
 
-// ── Asking Claude ───────────────────────────────────────────────────────
-
 const ASK_RULE = 'Do not run hunkyard preferences commands that change rules; I will apply your recommendation in the Yard pane.'
 
 function ruleSummary(rule: InventoryRule): string {
@@ -69,7 +64,6 @@ const QUESTIONS: Record<Suggestion['kind'], string> = {
     'Recommend accepting this candidate (it then loads as an active rule) or retiring it, and say if its wording or scope (global or one repository) should change first. Explain why in a sentence or two.',
 }
 
-/** What the prompt says of one suggestion: what it is, its rules or observation, and the question for its kind. */
 function itemLines(inventory: Inventory, suggestion: Suggestion): string[] {
   const lines = [`Preference Yard suggestion ${suggestion.key} (${KIND_LABELS[suggestion.kind] ?? suggestion.kind}). ${suggestion.reason}`.trim(), '']
   for (const id of suggestion.rule_ids) {
@@ -93,11 +87,6 @@ function itemLines(inventory: Inventory, suggestion: Suggestion): string[] {
   return lines
 }
 
-/**
- * The prompt `A` submits for the suggestions with these keys: one item's
- * question, or with several (the marked items) each item's in turn; the
- * keys no longer suggested are left out, and with none it is ''.
- */
 export function askPromptOf(inventory: Inventory, ...suggestionKeys: string[]): string {
   const suggestions = suggestionKeys.flatMap(key => inventory.suggestions.filter(one => one.key === key))
   if (suggestions.length === 0) {
@@ -111,11 +100,6 @@ export function askPromptOf(inventory: Inventory, ...suggestionKeys: string[]): 
   return [intro, '', ...items, '', ASK_RULE].join('\n')
 }
 
-/**
- * The prompt `P` submits: polish, with the polish skill, the developer's own
- * live rules of the scope the Rules tab shows ('' is every scope). It is ''
- * when the scope has none.
- */
 export function polishPromptOf(inventory: Inventory, scope: string): string {
   const own = inventory.rules.filter(
     rule => rule.is_editable && rule.status !== 'superseded' && (scope === '' || (scope === 'global' ? rule.scope_kind === 'global' : rule.repo_key === scope)),
@@ -130,10 +114,16 @@ export function polishPromptOf(inventory: Inventory, scope: string): string {
       : scope === 'global'
         ? `the global rules only, ${plural(own.length, 'rule')}`
         : `the rules of repository ${repoShortName(scope)} only (repo_key ${scope}), ${plural(own.length, 'rule')}`
+  const read =
+    scope === ''
+      ? '`hunkyard preferences list --scope global --json`, then `hunkyard preferences list --scope repository --repo-key KEY --json` for each key in `repositories`'
+      : scope === 'global'
+        ? '`hunkyard preferences list --scope global --json`'
+        : `\`hunkyard preferences list --scope repository --repo-key ${scope} --json\``
   return [
     `Polish my Hunkyard preference rules with the hunkyard skill: ${what}.`,
     '',
-    'Read them with `hunkyard preferences list --json`. For each merge or rewording the skill and its rule-writing convention call for, give the rules as they are, the new wording, the reason and the exact command.',
+    `Read them with ${read}. For each merge or rewording the skill and its rule-writing convention call for, give the rules as they are, the new wording, the reason and the exact command.`,
     '',
     ASK_RULE,
   ].join('\n')

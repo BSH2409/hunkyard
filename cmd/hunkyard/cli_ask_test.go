@@ -20,8 +20,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/testutil"
 )
 
-// askDaemon is a fake owner-bound review daemon that records the decision
-// request it receives.
 func askDaemon(t *testing.T, received *map[string]any) string {
 	t.Helper()
 	home := t.TempDir()

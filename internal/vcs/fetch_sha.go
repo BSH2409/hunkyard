@@ -9,8 +9,6 @@ import (
 	"github.com/BSH2409/hunkyard/internal/localonly"
 )
 
-// EnsureSHAFetched ensures sha is reachable in the local object store,
-// attempting auto-fetch from origin (and forkURL when set) when missing.
 func EnsureSHAFetched(vcsInst VCS, sha, repoRoot, forkURL string) error {
 	if vcsInst == nil {
 		return nil

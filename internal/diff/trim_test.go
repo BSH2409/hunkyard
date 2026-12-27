@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-// checkDiff verifies that entries rebuild both inputs with consistent line
-// numbers and returns how many lines it kept unchanged.
 func checkDiff(t *testing.T, oldText, newText string, entries []DiffEntry) int {
 	t.Helper()
 	var rebuiltOld, rebuiltNew []string
@@ -52,7 +50,7 @@ func TestComputeLineDiffStaysOptimalWithTrimming(t *testing.T) {
 	}
 	for i := 0; i < 300; i++ {
 		oldText, newText := gen(rng.Intn(30)), gen(rng.Intn(30))
-		if i%3 == 0 { // shared prefix and suffix, the case trimming shortcuts
+		if i%3 == 0 {
 			oldText, newText = "p\nq\n"+oldText+"\nz", "p\nq\n"+newText+"\nz"
 		}
 		got := checkDiff(t, oldText, newText, ComputeLineDiff(oldText, newText))

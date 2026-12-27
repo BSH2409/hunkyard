@@ -1,16 +1,3 @@
-// Regression coverage for the live-mode comment-delete affordance:
-//
-//   27ec877  fix(live): add delete affordance to comment cards
-//   2c8b87d  fix(live): delete endpoint with SSE fanout
-//
-// Pre-fix users had no UI to delete a live pin in the chrome — they had
-// to fall back to API or CLI. The fix added a `.hunkyard-live-comment-delete`
-// button on each card and wired it through DELETE /api/comment/{id}, which
-// in turn now broadcasts comments-changed (the SSE fan-out half is covered
-// in sse-fanout.livemode.spec.ts).
-//
-// This file covers the local-tab UX: the button exists, clicking it removes
-// the row, and the marker disappears from the iframe overlay.
 import { test, expect } from '@playwright/test';
 import { clearAllLivePins, getIframe, openPinComposer } from './livemode-helpers';
 

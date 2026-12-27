@@ -1,5 +1,3 @@
-// The frames of Hunkyard's part of the status line, as text with SGR colours.
-
 export type Motion = 'sweep' | 'tick' | 'flash'
 
 /** What Hunkyard's hooks write for this session: internal/preferences/announcements.go. */
@@ -20,17 +18,14 @@ const PENDING = /\d+(?= pending)/
 
 const mix = (to: Colour, share: number) => GREY.map((from, i) => Math.round(from + (to[i]! - from) * share)).join(';')
 
-/** Text lit up by share, 0 to 1, out of the grey the engine draws the line in. */
 const lit = (text: string, colour: Colour, share: number) => (share <= 0 || text === '' ? text : `\x1b[38;2;${mix(colour, share)}m${text}\x1b[39m`)
 
-/** A band of light crosses the text from left to right. */
 function sweep(text: string, frame: number): string {
   const letters = [...text]
   const centre = (frame / (FRAMES - 1)) * (letters.length + 2 * SWEEP_WIDTH) - SWEEP_WIDTH
   return letters.map((letter, i) => lit(letter, CYAN, 1 - Math.abs(i - centre) / SWEEP_WIDTH)).join('')
 }
 
-/** The pending number rolls up by one, glows and settles. */
 function tick(text: string, frame: number): string {
   const rolling = frame === 2 || frame === 3
   return text.replace(PENDING, before => {
@@ -43,7 +38,6 @@ const flash = (text: string, frame: number) => lit(text, RED, 1 - frame / (FRAME
 
 const MOTIONS: Record<Motion, (text: string, frame: number) => string> = { sweep, tick, flash }
 
-/** The status line with Hunkyard's part at one frame of motion; the rest of the line, and a line without that part, stay as they are. */
 export const frameOf = (line: string, motion: Motion, frame: number): string => line.replace(HUNKYARD_PART, part => MOTIONS[motion](part, frame))
 
 /** The line as it reads once motion is over: Claude Code runs the status command again only with the next message. */

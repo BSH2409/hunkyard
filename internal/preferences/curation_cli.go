@@ -14,8 +14,6 @@ import (
 
 var curationCommands = strings.Fields("list accept rescope merge edit pin unpin restore resolve separate ignore create")
 
-// runCurationCLI handles the hand-curation commands in curationCommands.
-//
 //nolint:gocyclo // One case per curation command keeps each beside its arguments.
 func runCurationCLI(args []string, stdout io.Writer) int {
 	emit := func(value any) { _ = json.NewEncoder(stdout).Encode(value) }
@@ -50,7 +48,7 @@ func runCurationCLI(args []string, stdout io.Writer) int {
 	if takes("merge", "edit") {
 		parser.BoolVar(&noExample, "no-example", false, "Remove the rule's example")
 	}
-	if takes("rescope", "merge", "create") {
+	if takes("rescope", "merge", "create", "list") {
 		parser.StringVar(&scope, "scope", "", "global or repository")
 		parser.StringVar(&repoKey, "repo-key", "", "Repository identity")
 	}
@@ -67,10 +65,10 @@ func runCurationCLI(args []string, stdout io.Writer) int {
 		return usage()
 	}
 	byHand := command == "create" && len(from) == 0
-	if (command == "rescope" || byHand) && scope == "repository" && repoKey == "" && cwd == "" {
+	if (command == "rescope" || command == "list" || byHand) && scope == "repository" && repoKey == "" && cwd == "" {
 		cwd, _ = os.Getwd()
 	}
-	if cwd != "" && command != "list" {
+	if cwd != "" && (command != "list" || scope == "repository") {
 		var err error
 		if repoKey, err = RepositoryKey(cwd); err != nil || repoKey == "" {
 			return usage()
@@ -86,8 +84,12 @@ func runCurationCLI(args []string, stdout io.Writer) int {
 	}
 	if err == nil {
 		switch {
-		case command == "list" && len(ids) == 0:
+		case command == "list" && len(ids) == 0 && scope == "" && repoKey == "":
 			result, err = s.Inventory(cwd)
+		case command == "list" && len(ids) == 0 && (scope == "global" && repoKey == "" || scope == "repository"):
+			var inventory Inventory
+			inventory, err = s.Inventory("")
+			result = map[string]any{"rules": polishableRules(inventory, PolishScope{scope, repoKey}), "repositories": inventory.Repositories}
 		case command == "accept" && len(ids) == 1:
 			curated, err = s.AcceptRule(ids[0])
 		case command == "pin" && len(ids) == 1:
@@ -111,7 +113,7 @@ func runCurationCLI(args []string, stdout io.Writer) int {
 		case command == "create" && len(ids) == 0 && len(from) == 1 && directive != "" && scope != "" && len(selected) > 0:
 			curated, err = s.CreateRuleFromObservation(ObservationRule{ObservationID: from[0], Directive: directive, ScopeKind: scope, RepoKey: repoKey, Surfaces: selected, Example: example})
 		case byHand && len(ids) == 0 && directive != "" && (scope == "global" && repoKey == "" || scope == "repository") && len(selected) > 0 && example == nil:
-			curated, err = s.createByHand(directive, scope, repoKey, selected)
+			curated, err = s.CreateRuleByHand(directive, scope, repoKey, selected)
 		default:
 			return usage()
 		}
@@ -132,24 +134,8 @@ func runCurationCLI(args []string, stdout io.Writer) int {
 	return 0
 }
 
-// createByHand adds a rule no observation stands behind, as the Yard's n
-// does: the engine needs the words the rule came from, and they are the
-// directive. A capture it ignores (private details, say) is a refusal.
-func (s *Store) createByHand(directive, scope, repoKey string, surfaces []string) (CurationResult, error) {
-	captured, err := s.YardCreateRule(directive, scope, repoKey, "", surfaces, directive)
-	switch {
-	case err != nil:
-		return CurationResult{}, err
-	case captured.Action == "ignored":
-		return CurationResult{}, &CurationError{Code: captured.Reason, Message: "The rule was not created: " + strings.ReplaceAll(captured.Reason, "_", " ") + "."}
-	}
-	return CurationResult{Status: "success", Action: "created", RuleID: captured.RuleID}, nil
-}
-
-// exampleFlags is the example change --prefer and --avoid (given together)
-// or --no-example ask for, or nil when they ask for none. An example given
-// on the command line is checked here, so that two empty sides are a
-// refusal rather than a removal.
+// An example given on the command line is checked here, so that two empty
+// sides are a refusal rather than a removal.
 func exampleFlags(prefer, avoid *string, noExample bool) (*RuleExample, error) {
 	switch {
 	case noExample:

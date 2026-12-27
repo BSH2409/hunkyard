@@ -36,9 +36,8 @@ test('notifyRoundReady with force badges even when the tab is visible', () => {
   assert.equal(ready.isBadgeActive(), true);
 });
 
-// The browser Notification path was removed on purpose: hunkyard serves on an
-// ephemeral localhost port, so a permission grant never survives to the next
-// run. Desktop notifications are server-side (notify_on_round_ready).
+// The browser Notification path is absent on purpose: hunkyard serves on an
+// ephemeral localhost port, so a permission grant never survives to the next run.
 test('no browser Notification is constructed, even when one is granted globally', () => {
   const constructed = [];
   function FakeNotification(title, opts) { constructed.push({ title, opts }); }

@@ -15,9 +15,7 @@ import (
 // and the storage GitHub redirects release downloads to.
 var releaseHosts = []string{"github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"}
 
-// newAllowlistedClient returns a client that reaches only hosts, over HTTPS,
-// without a proxy. It is built from a fresh transport: the process default
-// transport stays local-only.
+// Built from a fresh transport: the process default transport stays local-only.
 func newAllowlistedClient(hosts []string, tlsConfig *tls.Config) *http.Client {
 	if tlsConfig == nil {
 		tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12}

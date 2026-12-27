@@ -40,7 +40,7 @@ func TestExportedReviewAPIs(t *testing.T) {
 	if got.Branch != "main" {
 		t.Errorf("branch = %q", got.Branch)
 	}
-	if err := ClearReviewPath(hunkyardPath); err != nil {
+	if err := session.RemoveReview(hunkyardPath); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(hunkyardPath); !os.IsNotExist(err) {

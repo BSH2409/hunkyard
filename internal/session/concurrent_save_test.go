@@ -7,27 +7,15 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 )
 
-// TestConcurrentSaveHunkyardJSON_NoCorruption stress-tests the saveHunkyardJSONToDisk
-// write path under concurrent writers. Probes concurrent
-// pull/push corruption: if saveHunkyardJSONToDisk's atomicity is ever broken,
-// the file will fail to parse mid-run.
-//
-// Production calls saveHunkyardJSONToDisk from at least: the daemon's debounced
-// writer, comment_cli direct writes, and hunkyard pull/push.
-// These can interleave when a daemon and a CLI run at the same time.
-//
 // The test does not assert ordering — last-writer-wins is acceptable.
-// It only asserts that the file is always valid JSON at every observable
-// moment (read-modify-write loop) and at the end.
 func TestConcurrentSaveHunkyardJSON_NoCorruption(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "review.json")
 
-	// Seed with a non-empty HunkyardJSON so workers have something real to
-	// round-trip. An empty Files map is fine — the marshal/unmarshal pair
-	// is what we want to stress.
 	seed := HunkyardJSON{
 		Branch:  "test",
 		BaseRef: "main",
@@ -49,8 +37,8 @@ func TestConcurrentSaveHunkyardJSON_NoCorruption(t *testing.T) {
 		go func(id int) {
 			defer wg.Done()
 			for i := 0; i < iters; i++ {
-				data, err := ReadFileShared(ReviewPathsFor(path).Review)
-				if err != nil && transientIOErr(err) {
+				data, err := atomicfile.ReadFile(ReviewPathsFor(path).Review)
+				if err != nil && isContention(err) {
 					// Windows: four writers renaming over the file in a
 					// tight loop (plus Defender scans) can outlast the read
 					// retry budget. That is contention, not corruption.
@@ -69,7 +57,7 @@ func TestConcurrentSaveHunkyardJSON_NoCorruption(t *testing.T) {
 					return
 				}
 				if err := saveHunkyardJSONToDisk(path, local); err != nil {
-					if transientIOErr(err) {
+					if isContention(err) {
 						transient.Add(1)
 						continue
 					}
@@ -92,8 +80,6 @@ func TestConcurrentSaveHunkyardJSON_NoCorruption(t *testing.T) {
 		t.Fatalf("only %d of %d round-trips succeeded (%d transient I/O errors)", got, writers*iters, transient.Load())
 	}
 
-	// Final parse must succeed — if atomicity broke, the file will be
-	// truncated, partially written, or contain interleaved bytes.
 	data, err := os.ReadFile(ReviewPathsFor(path).Review)
 	if err != nil {
 		t.Fatal(err)

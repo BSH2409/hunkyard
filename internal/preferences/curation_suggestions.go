@@ -14,9 +14,6 @@ const (
 	duplicateSimilarity = 0.5
 )
 
-// suggestions lists the inbox in order: conflicts, duplicates, pending
-// observations, stale candidates. rules and items share an order (newest
-// first), which also orders the suggestions of each kind.
 func (s *Store) suggestions(rules []rule, items []InventoryRule, observations []InventoryObservation) []Suggestion {
 	result := conflictSuggestions(items)
 	separated := map[[2]string]bool{}
@@ -45,8 +42,6 @@ func (s *Store) suggestions(rules []rule, items []InventoryRule, observations []
 	return result
 }
 
-// newSuggestion fills in the kind, the sorted rule IDs and the key derived
-// from ids.
 func newSuggestion(kind string, ids []string, suggestion Suggestion) Suggestion {
 	sorted := sortedUnique(ids)
 	suggestion.Kind = kind
@@ -123,8 +118,6 @@ func duplicateSuggestions(rules []rule, items []InventoryRule, separated map[[2]
 	return result
 }
 
-// retainOrder ranks the rule a merge should keep first: one with a guard,
-// then the most explicit evidence, the most observations, the newest.
 func retainOrder(a, b InventoryRule) int {
 	guarded := func(item InventoryRule) int { return min(len(item.GuardIDs), 1) }
 	return cmp.Or(
@@ -136,8 +129,6 @@ func retainOrder(a, b InventoryRule) int {
 	)
 }
 
-// strippedDirectiveKey is directiveKey without quotes and punctuation, so
-// "Never stage plan files." and "never stage `plan` files" match.
 func strippedDirectiveKey(r rule) string {
 	return normalize(strings.Map(func(c rune) rune {
 		if unicode.IsPunct(c) || c == '`' {
@@ -147,8 +138,7 @@ func strippedDirectiveKey(r rule) string {
 	}, directiveKey(r)))
 }
 
-// jaccard is |a∩b| / |a∪b| for sorted unique token sets; two empty sets are
-// not similar. It runs for every pair of rules, so it does not allocate.
+// Runs for every pair of rules, so it does not allocate.
 func jaccard(a, b []string) float64 {
 	shared := 0
 	for i, j := 0, 0; i < len(a) && j < len(b); {
@@ -168,15 +158,11 @@ func jaccard(a, b []string) float64 {
 	return float64(shared) / float64(union)
 }
 
-// hasSimilarTokens is whether a and b are similar enough for a duplicate.
-// Lists whose lengths alone rule that out are not compared.
 func hasSimilarTokens(a, b []string) bool {
 	most := float64(min(len(a), len(b))) / float64(max(len(a), len(b), 1))
 	return most >= duplicateSimilarity && jaccard(a, b) >= duplicateSimilarity
 }
 
-// connectedGroups splits 0..n-1 into the connected components of linked,
-// each in index order, ordered by their first index.
 func connectedGroups(n int, linked func(i, j int) bool) [][]int {
 	seen := make([]bool, n)
 	groups := [][]int{}

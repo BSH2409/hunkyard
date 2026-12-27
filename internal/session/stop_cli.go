@@ -75,7 +75,6 @@ func RunStop(args []string) error {
 		branch = vcs.CurrentBranch()
 	}
 
-	// If file args were given, use the exact key (user knows which session).
 	if len(fileArgs) > 0 {
 		key := daemon.SessionKey(cwd, branch, fileArgs)
 		if stopped, err := stopPausedReview(key); err != nil || stopped {
@@ -91,7 +90,6 @@ func RunStop(args []string) error {
 		return nil
 	}
 
-	// No file args: try exact key first (git-mode session with no args).
 	key := daemon.SessionKey(cwd, branch, nil)
 	if entry, _ := daemon.ReadSessionFile(key); entry.PID > 0 {
 		if err := stopDaemonByKey(key); err != nil {
@@ -108,7 +106,6 @@ func RunStop(args []string) error {
 		return err
 	}
 
-	// Exact key not found — fall back to scanning by cwd + branch.
 	_, foundKey, matchCount := daemon.FindSessionForCWDBranch(cwd, branch)
 	if matchCount > 1 {
 		fmt.Fprintf(os.Stderr, "Error: multiple daemons running on branch %q. Use 'hunkyard stop --all' or specify file args.\n", branch)
@@ -141,8 +138,6 @@ func stopAllDaemons(cwd string) error {
 	return errors.Join(stopErrs...)
 }
 
-// stopPausedReview stops a paused review: there is no daemon, so only its
-// paused marker goes; the review itself is kept, as stopping always does.
 func stopPausedReview(key string) (bool, error) {
 	if _, alive := daemon.FindAliveSession(key); alive {
 		return false, nil

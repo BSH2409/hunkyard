@@ -19,9 +19,6 @@ type testEvent struct {
 
 var testFileLine = regexp.MustCompile(`([\w./-]+_test\.go):(\d+):`)
 
-// parseGoTest reads `go test -json`. Each failing test becomes a finding on
-// the test file line its output names; a failure with no file reference is
-// counted as ignored.
 func parseGoTest(r io.Reader, opts Options) (Annotations, error) {
 	out := Annotations{Tool: "go test", Findings: []Finding{}}
 	output := map[string][]string{}
@@ -62,7 +59,6 @@ func parseGoTest(r io.Reader, opts Options) (Annotations, error) {
 	return out, scanner.Err()
 }
 
-// packageDir maps an import path inside the module to its directory.
 func packageDir(pkg string, opts Options) string {
 	if opts.ModulePath == "" || pkg == opts.ModulePath {
 		return ""

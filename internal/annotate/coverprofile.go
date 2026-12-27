@@ -8,8 +8,6 @@ import (
 	"strings"
 )
 
-// parseCoverprofile reads `go test -coverprofile` output. Blocks with a zero
-// count become uncovered marks.
 func parseCoverprofile(r io.Reader, opts Options) (Annotations, error) {
 	out := Annotations{Tool: "coverage", Marks: map[string][]Mark{}}
 	scanner := bufio.NewScanner(r)
@@ -24,7 +22,6 @@ func parseCoverprofile(r io.Reader, opts Options) (Annotations, error) {
 		if line == "" || strings.HasPrefix(line, "mode:") {
 			continue
 		}
-		// file.go:start.col,end.col statements count
 		colon := strings.LastIndex(line, ":")
 		fields := strings.Fields(line[colon+1:])
 		if colon < 0 || len(fields) != 3 {
@@ -48,9 +45,7 @@ func parseCoverprofile(r io.Reader, opts Options) (Annotations, error) {
 	return out, scanner.Err()
 }
 
-// coverageTotals sums hit counts per file range across repeated entries
-// (one per test binary with -coverpkg, or merged lcov records), keeping the
-// order ranges first appeared in.
+// Entries repeat (one per test binary with -coverpkg, or merged lcov records).
 type coverageTotals struct {
 	order []coverageRange
 	hits  map[coverageRange]int
@@ -72,7 +67,6 @@ func (c *coverageTotals) add(file string, start, end, hits int) {
 	c.hits[key] += hits
 }
 
-// markUncovered adds a mark for every range no entry covered.
 func (c *coverageTotals) markUncovered(marks map[string][]Mark) {
 	for _, key := range c.order {
 		if c.hits[key] == 0 {

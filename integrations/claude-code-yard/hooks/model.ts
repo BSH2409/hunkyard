@@ -1,11 +1,3 @@
-// The Yard pane's pure model: the view state, the inventory it reads, and
-// everything that turns keys and clicks into a next view and an operation.
-// It mirrors the terminal Yard (internal/yardtui); the pieces live in
-// keys.ts (the reducer), actions.ts (the one table of actions and the
-// menu), marks.ts (marked rows), batch.ts (an action on every marked item),
-// forms.ts, lines.ts and chrome.ts (the drawing and its clickable regions),
-// pointer.ts (clicks and the wheel) and commands.ts.
-
 import type { Inventory, InventoryObservation, InventoryPack, InventoryRule, Suggestion, ViewState } from '../types'
 import { menuItems } from './actions'
 import { prunedMarks } from './marks'
@@ -62,7 +54,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 /** A list the engine may print as null (a nil Go slice) comes back as []. */
 const listOf = <T>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : [])
 
-/** The inventory `hunkyard preferences list --json` printed, or null for anything else. */
 export function parseInventory(stdout: string): Inventory | null {
   let value: unknown
   try {
@@ -95,11 +86,6 @@ export function parseInventory(stdout: string): Inventory | null {
   }
 }
 
-/**
- * Fits the view to a newly read inventory: cursors clamped, marks of
- * vanished items dropped, a run of marks ended. An open menu or form, and a
- * batch under way, stay.
- */
 export function reconcile(view: ViewState, inventory: Inventory): ViewState {
   const suggestionCursor = clamped(view.suggestionCursor, inventory.suggestions.length)
   const members = inventory.suggestions[suggestionCursor]?.rule_ids.length ?? 0

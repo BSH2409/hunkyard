@@ -84,8 +84,8 @@ func TestImageBytes(t *testing.T) {
 	base := gitT(t, root, "rev-parse", "HEAD")
 	gitT(t, root, "add", "-A")
 	gitT(t, root, "commit", "-m", "change images")
-	write("logo.png", green) // working tree differs from the range head
-	ranged, err := NewGitSessionLenient(&vcs.GitVCS{}, nil)
+	write("logo.png", green)
+	ranged, err := NewRangeSession(&vcs.GitVCS{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

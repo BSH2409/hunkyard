@@ -2,13 +2,11 @@ package server
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/BSH2409/hunkyard/internal/session"
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
-// CreateSession builds the review session for a daemon from resolved CLI config.
 func CreateSession(sc *DaemonCLIConfig) (*Session, error) {
 	if sc.LiveOrigin != "" {
 		return session.NewLiveSession(sc.LiveOrigin, sc.ReviewPath)
@@ -30,7 +28,7 @@ func CreateSession(sc *DaemonCLIConfig) (*Session, error) {
 		if sc.Focus == nil {
 			sess, err = session.NewGitSession(v, sc.IgnorePatterns)
 		} else {
-			sess, err = session.NewGitSessionLenient(v, sc.IgnorePatterns)
+			sess, err = session.NewRangeSession(v, sc.IgnorePatterns)
 		}
 	case sc.PlanDir != "":
 		sess, err = session.NewSessionFromFiles(sc.Files, sc.IgnorePatterns)
@@ -50,13 +48,7 @@ func CreateSession(sc *DaemonCLIConfig) (*Session, error) {
 	return sess, nil
 }
 
-// ApplySessionOverrides applies plan/output/focus overrides after session creation.
-//
-// User --output / config output is resolved earlier into sc.ReviewPath
-// ({dataRoot}/reviews/<key>) and loaded via CreateSession's ReviewDir.
-// Plan mode still uses sess.OutputDir → <planDir>/.hunkyard via hunkyardJSONPath.
-// Explicit output wins over plan: skip plan OutputDir when OutputDir is set.
-func ApplySessionOverrides(sess *Session, sc *DaemonCLIConfig) {
+func ApplySessionOverrides(sess *Session, sc *DaemonCLIConfig) error {
 	if sc.PlanDir != "" && sc.OutputDir == "" {
 		session.ApplyPlanOverrides(sess, sc.PlanDir, sc.PlanName)
 		for _, f := range sess.Files {
@@ -70,8 +62,8 @@ func ApplySessionOverrides(sess *Session, sc *DaemonCLIConfig) {
 	if sc.Focus != nil {
 		sess.RemoteFiles = sc.RemoteFiles
 		if err := sess.SetFocus(*sc.Focus); err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: failed to apply focus: %v\n", err)
-			return
+			return fmt.Errorf("cannot show the requested range: %w", err)
 		}
 	}
+	return nil
 }

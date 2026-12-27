@@ -28,8 +28,6 @@ func TestGenerationCache(t *testing.T) {
 		t.Fatalf("cached generation differs: %v", err)
 	}
 
-	// A changed generation file no longer matches the cache's fingerprint,
-	// so the load falls back to the full check, which refuses it.
 	rulesFile := filepath.Join(s.dataPath("generations", first.ID), "rules.yml")
 	data, err := os.ReadFile(rulesFile)
 	if err != nil {
@@ -55,7 +53,6 @@ func TestGenerationCache(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// A new generation replaces the old cache.
 	writePack(t, dir, "backend", "1.1.0", map[string][]string{"api": {"[unknown-ids] Return 404 for unknown ids.", "[request-ids] Log request ids."}})
 	if _, err := s.importPack(dir, packTarget{scope: "global"}, false); err != nil {
 		t.Fatal(err)
