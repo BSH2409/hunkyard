@@ -1377,7 +1377,6 @@
     for (let i = 0; i < files.length; i++) { totalAdd += files[i].additions; totalDel += files[i].deletions; }
     const countEl = document.getElementById('fileTreeCount');
     countEl.textContent = files.length;
-    countEl.title = files.length === 1 ? '1 file' : files.length + ' files';
     document.getElementById('fileTreeStats').innerHTML =
       (totalAdd ? '<span class="tree-stat-add">+' + totalAdd + '</span>' : '') +
       (totalDel ? '<span class="tree-stat-del">-' + totalDel + '</span>' : '');
@@ -1757,7 +1756,7 @@
   function pierrePlaceholderText(file) {
     if (file.lazy) return null;
     if (file.orphaned) return 'This file is no longer part of the review.';
-    if (file.fileType === 'binary') return 'Binary file changed. Its bytes and Git metadata are preserved in the review snapshot.';
+    if (file.fileType === 'binary') return 'Binary file changed.';
     const noHunks = !file.diffHunks || file.diffHunks.length === 0;
     if (file.viewMode === 'document' || file.viewMode === 'rendered-diff' || file.viewMode === 'rendered' || !noHunks) return null;
     if (file.isSincePublished) return 'No changes since your last review.';
@@ -2686,7 +2685,7 @@
       const text = window.hunkyard.impact.pillText(result);
       if (!summary.isConnected) return;
       summary.textContent = text || 'Impact';
-      summary.title = 'Impact: ' + (window.hunkyard.impact.summaryLine(result) || 'no changed definitions') + '. Click to list them.';
+      summary.title = window.hunkyard.impact.summaryLine(result) || 'No changed definitions';
     }).catch(function() { return null; });
   }
 
@@ -2934,7 +2933,7 @@
   function renderPierreFiles() {
     if (!window.PierreDiffs) {
       const container = document.getElementById('filesContainer');
-      showLoadError(container, 'The diff renderer failed to load. Reload the page; if this persists, rebuild hunkyard (make build).');
+      showLoadError(container, 'The diff renderer failed to load. If reloading does not help, rebuild hunkyard (make build).');
       return;
     }
     document.body.classList.add('pierre-review');
@@ -3364,7 +3363,7 @@
         '<button type="button" class="icon-btn file-header-copy-path" title="Copy file path" aria-label="Copy file path">' + ICON_COPY_PATH + '</button>' +
       '</span>' +
       (showBadge ? '<span class="file-header-badge ' + escapeHtml(file.status) + '">' + escapeHtml(badgeLabel) + '</span>' : '') +
-      (file.changedSinceViewed ? '<span class="file-header-changed" title="This file changed after you marked it viewed">Changed since you viewed</span>' : '') +
+      (file.changedSinceViewed ? '<span class="file-header-changed">Changed since you viewed</span>' : '') +
       (file.additions || file.deletions ? '<span class="file-header-stats">' +
         (file.additions ? '<span class="add">+' + file.additions + '</span>' : '') +
         (file.deletions ? '<span class="del">-' + file.deletions + '</span>' : '') +
@@ -3502,7 +3501,6 @@
     // Viewed checkbox
     const viewedLabel = document.createElement('label');
     viewedLabel.className = 'file-header-viewed';
-    viewedLabel.title = 'Viewed';
     viewedLabel.innerHTML = '<input type="checkbox"' + (file.viewed ? ' checked' : '') + '><span>Viewed</span>';
     viewedLabel.addEventListener('click', function(e) {
       e.stopPropagation(); // Don't toggle the <details>
@@ -4655,7 +4653,7 @@
   function createFileCommentForm(formObj) {
     return createCommentFormUI({
       formObj: formObj,
-      headerText: 'Comment',
+      headerText: 'Comment on file',
       submitText: 'Comment',
       initialBody: formObj.draftBody || '',
       autoFocus: false
@@ -5039,7 +5037,8 @@
     header.textContent = opts.headerText;
 
     const textarea = document.createElement('textarea');
-    textarea.placeholder = 'Leave a review comment... (Ctrl+Enter to submit, Escape to cancel)';
+    textarea.placeholder = 'Ctrl+Enter to submit, Escape to cancel';
+    textarea.setAttribute('aria-label', opts.headerText);
     textarea.dataset.formKey = formObj.formKey;
     if (opts.initialBody) textarea.value = opts.initialBody;
     // The model has the text too: the list drops a form that scrolls away.
@@ -5084,7 +5083,7 @@
       const sendBtn = document.createElement('button');
       sendBtn.className = 'btn btn-sm btn-agent';
       sendBtn.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" style="vertical-align: -1px"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10"/></svg> Send now';
-      sendBtn.title = 'Submit comment and send to agent';
+      sendBtn.title = 'Send to agent';
       sendBtn.addEventListener('click', async function() {
         sendBtn.disabled = true;
         submitBtn.disabled = true;
@@ -5105,7 +5104,6 @@
             body: JSON.stringify({ comment_id: comment.id, file_path: fp }),
           });
           if (!res.ok) throw new Error('Server returned ' + res.status);
-          showMiniToast('Sent to agent');
         } catch (err) {
           console.error('Error sending to agent:', err);
           showMiniToast('Could not send the comment to the agent', 'error');
@@ -5554,7 +5552,6 @@
 
     const resolveBtn = document.createElement('button');
     resolveBtn.className = 'resolve-btn';
-    resolveBtn.title = 'Resolve';
     resolveBtn.setAttribute('aria-label', 'Resolve thread');
     resolveBtn.innerHTML = ICON_RESOLVE + '<span>Resolve</span>';
     resolveBtn.addEventListener('click', function() {
@@ -6102,7 +6099,7 @@
       context.appendChild(cancel); form.appendChild(context);
     }
     const textarea = document.createElement('textarea'); textarea.rows = 3; textarea.value = reviewChatDraft;
-    textarea.placeholder = 'Write a message… (Enter to send, Shift+Enter for a new line)'; textarea.setAttribute('aria-label', 'Message the review conversation'); textarea.dataset.formKey = 'review:new';
+    textarea.placeholder = 'Enter to send, Shift+Enter for a new line'; textarea.setAttribute('aria-label', 'Message the review conversation'); textarea.dataset.formKey = 'review:new';
     const stopped = window.hunkyard.shared.isServerStopped();
     textarea.disabled = reviewChatSubmitting || stopped;
     if (stopped) textarea.placeholder = 'Server stopped';
@@ -6119,9 +6116,8 @@
       const recipients = window.hunkyard.reviewChat.recipients(textarea.value, discussionState.participants);
       const missing = recipients.filter(function(agent) { return !discussionState.participants.includes(agent); });
       const names = recipients.map(function(agent) { return agent === 'claude' ? 'Claude' : 'Codex'; }).join(' + ');
-      destination.textContent = reviewChatSubmitting ? 'Sending…' : missing.length ? 'Select ' + names + ' above before sending' : recipients.length ? 'Send to ' + names : 'Send to the terminal session that opened this review';
+      destination.textContent = reviewChatSubmitting ? 'Sending…' : missing.length ? 'Select ' + names + ' above before sending' : recipients.length ? 'Send to ' + names : 'Send to your terminal session';
       send.disabled = reviewChatSubmitting || stopped || !textarea.value.trim() || missing.length > 0;
-      send.title = destination.textContent;
     }
     updateDestination();
     send.innerHTML = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16V4m-5 5 5-5 5 5"/></svg>';
@@ -6230,7 +6226,7 @@
     const actions = document.createElement('div');
     actions.className = 'review-chat-message-actions';
     const reply = document.createElement('button');
-    reply.type = 'button'; reply.className = 'btn-link'; reply.textContent = 'Reply'; reply.title = 'Reply to message';
+    reply.type = 'button'; reply.className = 'btn-link'; reply.textContent = 'Reply';
     reply.dataset.action = 'reply';
     reply.addEventListener('click', function() {
       reviewChatReplyTo = entry.thread.id;
@@ -6243,16 +6239,15 @@
       const resolve = document.createElement('button');
       resolve.type = 'button'; resolve.className = 'btn-link'; resolve.dataset.action = 'resolve';
       resolve.textContent = entry.thread.resolved ? 'Unresolve' : 'Resolve';
-      resolve.title = resolve.textContent + ' thread';
       resolve.addEventListener('click', function() { toggleResolveStatus(message.id, 'review', action); });
       actions.appendChild(resolve);
     }
     if (!agent) {
       const edit = document.createElement('button');
-      edit.type = 'button'; edit.className = 'btn-link'; edit.textContent = 'Edit'; edit.title = 'Edit'; edit.dataset.action = 'edit';
+      edit.type = 'button'; edit.className = 'btn-link'; edit.textContent = 'Edit'; edit.dataset.action = 'edit';
       edit.addEventListener('click', function() { entry.reply ? editReply(card, entry.thread.id, message.id, '') : openReviewCommentEditForm(entry.thread); });
       const remove = document.createElement('button');
-      remove.type = 'button'; remove.textContent = 'Delete'; remove.title = 'Delete'; remove.className = 'btn-link delete-btn'; remove.dataset.action = 'delete';
+      remove.type = 'button'; remove.textContent = 'Delete'; remove.className = 'btn-link delete-btn'; remove.dataset.action = 'delete';
       remove.addEventListener('click', function() { entry.reply ? deleteReply(entry.thread.id, message.id, '') : deleteReviewComment(message.id); });
       actions.append(edit, remove);
     }
@@ -6286,8 +6281,11 @@
     const names = new Set(discussionState.participants.map(function(agent) { return agent === 'claude' ? 'Claude' : 'Codex'; }));
     reviewChatTranscript.forEach(function(entry) { if (window.hunkyard.reviewChat.isAgent(entry.message)) names.add(entry.message.author || 'Agent'); });
     const heading = document.createElement('strong'); heading.textContent = 'Review conversation';
-    const members = document.createElement('span'); members.textContent = ['You'].concat(Array.from(names)).join(' · ');
-    title.append(heading, members);
+    title.appendChild(heading);
+    if (names.size) {
+      const members = document.createElement('span'); members.textContent = ['You'].concat(Array.from(names)).join(' · ');
+      title.appendChild(members);
+    }
     header.appendChild(title);
     const options = document.createElement('button');
     options.type = 'button'; options.id = 'reviewChatSend'; options.className = 'btn btn-primary review-chat-options';
@@ -6315,7 +6313,6 @@
       button.className = 'btn review-chat-participant';
       button.setAttribute('aria-label', 'Ask ' + name); button.setAttribute('aria-pressed', String(selected));
       button.disabled = discussionParticipantsSaving || window.hunkyard.shared.isServerStopped();
-      button.title = selected ? 'Remove ' + name + ' from this chat' : 'Add ' + name + ' to this chat';
       const asset = agent === 'claude' ? 'claude-code' : 'codex';
       button.innerHTML = '<span class="updates-agent-icon" aria-hidden="true"><img class="updates-agent-icon-dark" src="images/integrations/' + asset + '-dark.svg" alt=""><img class="updates-agent-icon-light" src="images/integrations/' + asset + '-light.svg" alt=""></span>';
       const label = document.createElement('span'); label.textContent = name; button.appendChild(label);
@@ -6351,7 +6348,7 @@
       const empty = document.createElement('div');
       empty.className = 'review-chat-empty';
       const ask = discussionState.participants.length ? '' : 'Select Claude or Codex above to ask them about this review. ';
-      empty.innerHTML = ICON_REVIEW_CONVERSATION + '<strong>Talk through the review</strong><p>' + ask + 'Link code with path:line.</p>';
+      empty.innerHTML = ICON_REVIEW_CONVERSATION + '<p>' + ask + 'Link code with path:line.</p>';
       body.appendChild(empty);
     }
     reviewChatTranscript.forEach(function(entry) {
@@ -6453,7 +6450,7 @@
       if (!trusted) return;
     }
     const recipients = window.hunkyard.reviewChat.recipients(text, discussionState.participants);
-    if (recipients.some(function(agent) { return !discussionState.participants.includes(agent); })) { showMiniToast('Select the mentioned agent above before sending.'); return; }
+    if (recipients.some(function(agent) { return !discussionState.participants.includes(agent); })) return;
     reviewChatSubmitting = true;
     renderReviewConversation();
     let messageID;
@@ -6887,7 +6884,6 @@
 
     const unresolveBtn = document.createElement('button');
     unresolveBtn.className = 'resolve-btn resolve-btn--active';
-    unresolveBtn.title = 'Unresolve';
     unresolveBtn.setAttribute('aria-label', 'Unresolve thread');
     unresolveBtn.innerHTML = ICON_UNRESOLVE + '<span>Unresolve</span>';
     unresolveBtn.addEventListener('click', function() {
@@ -6983,7 +6979,6 @@
     const resolveAction = isResolved ? 'unresolve' : 'resolve';
     const resolveBtn = document.createElement('button');
     resolveBtn.className = 'resolve-btn' + (isResolved ? ' resolve-btn--active' : '');
-    resolveBtn.title = isResolved ? 'Unresolve' : 'Resolve';
     resolveBtn.setAttribute('aria-label', isResolved ? 'Unresolve thread' : 'Resolve thread');
     resolveBtn.innerHTML = (isResolved ? ICON_UNRESOLVE : ICON_RESOLVE) + '<span>' + (isResolved ? 'Unresolve' : 'Resolve') + '</span>';
     resolveBtn.addEventListener('click', function(e) {
@@ -7289,7 +7284,7 @@
       const real = (list || []).filter(function(c) { return !c.virtual; });
       target.innerHTML = real.length ? real.map(function(c) {
         return '<li class="overview-commit"><code>' + escapeHtml(c.short_sha) + '</code><div class="overview-commit-details"><span>' + escapeHtml(c.message) + '</span>' + (c.author ? '<span class="overview-muted">' + escapeHtml(c.author) + '</span>' : '') + '</div></li>';
-      }).join('') : '<li class="overview-muted">No commits beyond the base; only working changes.</li>';
+      }).join('') : '<li class="overview-muted">No commits beyond the base.</li>';
     }).catch(function() {
       const target = body.querySelector('.overview-commit-list');
       if (target && gen === overviewCommitsGen) target.innerHTML = '<li class="overview-muted">Could not load commits.</li>';
@@ -7432,7 +7427,7 @@
     document.getElementById('reviewToolbar').hidden = session.mode !== 'git' && files.length === 1 && document.getElementById('diffModeToggle').style.display === 'none';
     const el = document.getElementById('viewedCount');
     if (files.length <= 1) { el.textContent = ''; return; }
-    el.textContent = viewed + ' / ' + files.length + ' files viewed';
+    el.textContent = viewed + ' / ' + files.length + ' viewed';
     el.classList.toggle('all-viewed', viewed === files.length);
   }
 
@@ -7712,12 +7707,13 @@
         const typing = typingFocus();
         let focusedCardButton = null;
         const activeEl = document.activeElement;
-        if (!typing && activeEl && activeEl.matches('#filesContainer .comment-card button[title]')) {
+        if (!typing && activeEl && activeEl.matches('#filesContainer .comment-card :is(button[title], button[aria-label])')) {
           const reply = activeEl.closest('.comment-reply');
           const record = reply
             ? recordSelector(null, reply.dataset.replyId)
             : '.comment-card' + recordSelector(activeEl.closest('.comment-card').dataset.commentId);
-          focusedCardButton = '#filesContainer ' + record + ' button[title="' + CSS.escape(activeEl.title) + '"]';
+          const nameAttribute = activeEl.title ? 'title' : 'aria-label';
+          focusedCardButton = '#filesContainer ' + record + ' button[' + nameAttribute + '="' + CSS.escape(activeEl.getAttribute(nameAttribute)) + '"]';
         }
         for (let i = 0; i < files.length; i++) {
           checkAgentReplies(files[i].comments);
@@ -8462,7 +8458,8 @@
     const fullTime = date.toLocaleString([], { dateStyle: 'medium', timeStyle: 'long' });
     const age = Date.now() - date.getTime();
     const label = age >= 0 && age < 86400000 ? relativeTime(dateStr) : fullTime;
-    return '<time class="commit-picker-item-time" datetime="' + escapeHtml(dateStr) + '" title="' + escapeHtml(fullTime) + '">' + escapeHtml(label) + '</time>';
+    const title = label === fullTime ? '' : ' title="' + escapeHtml(fullTime) + '"';
+    return '<time class="commit-picker-item-time" datetime="' + escapeHtml(dateStr) + '"' + title + '>' + escapeHtml(label) + '</time>';
   }
 
   function renderCommitPicker() {
@@ -8926,11 +8923,11 @@
     if (session.mode !== 'git') return;
     let hint = '';
     if (sessionInRangeFocus()) {
-      hint = 'Switch to the working tree.';
+      hint = 'Since last review needs the working tree.';
     } else if (diffScope !== 'all') {
-      hint = 'Choose All.';
+      hint = 'Since last review needs All.';
     } else if (diffCommit) {
-      hint = 'Choose All commits.';
+      hint = 'Since last review needs All commits.';
     }
     if (hint && document.activeElement === sinceReviewButton) {
       sinceToggle.querySelector('[data-since="all"]').focus();
@@ -8957,7 +8954,7 @@
     sinceReview = false;
     setReviewToggleSelection('sinceToggle', 'since', 'all');
     if (sinceFallbackReason === 'unsupported_comparison') {
-      window.hunkyard.shared.showToast('Showing the full diff. For Since last review, switch to the working tree, choose All, and clear any commit selection.');
+      window.hunkyard.shared.showToast('Showing the full diff. Since last review needs the working tree, All and All commits.');
     } else {
       window.hunkyard.shared.showToast('No review published yet. Showing the full diff.');
     }
@@ -8994,7 +8991,7 @@
     const pinned = rangePinned || (diffCommit && !virtualCommitSelected);
     banner.hidden = !show && !pinned;
     document.getElementById('reviewUpdatesMessage').textContent = pinned
-      ? 'Pinned to commits. Staged and unstaged edits are outside this comparison.'
+      ? 'Pinned to commits. Staged and unstaged edits are not shown.'
       : 'This review has updates';
     document.getElementById('reviewUpdatesRefresh').textContent = pinned ? 'Review working tree' : 'Refresh';
   }
@@ -10013,7 +10010,7 @@
       // close it) without misleading them into thinking there's
       // somewhere to navigate.
       stackPopoverEl.innerHTML = '<div class="stack-popover-title section-label">Stack</div>' +
-        '<div class="stack-popover-loading" role="status">No surrounding stack — this is a standalone range.</div>';
+        '<div class="stack-popover-loading" role="status">No surrounding stack</div>';
       return;
     }
 
@@ -10102,8 +10099,7 @@
 
     // "Compare against" radio section. Lives inside the popover so the
     // page header doesn't need a second toolbar row for what is a
-    // relatively rare action. One-line subcopy explains what each scope
-    // means — first-time users always ask "wait, what does This commit mean?"
+    // relatively rare action.
     // Scope rows are always rendered in range mode — "This commit" is the
     // canonical default. Full stack is disabled (with explanation) when
     // default_sha is missing, which keeps the option discoverable so the
@@ -10123,14 +10119,13 @@
           '<span class="stack-popover-scope-radio" aria-hidden="true"></span>' +
           '<span class="stack-popover-scope-text">' +
             '<span class="stack-popover-scope-name">This commit</span>' +
-            '<span class="stack-popover-scope-sub">Only changes in this commit</span>' +
           '</span>' +
         '</button>'
       );
       parts.push(
         '<button type="button" class="stack-popover-scope' + (activeScope === 'full_stack' ? ' is-active' : '') + '"' +
         ' role="menuitemradio" aria-checked="' + (activeScope === 'full_stack') + '"' +
-        (fullStackEnabled ? '' : ' disabled aria-disabled="true" title="Requires resolved default branch SHA"') +
+        (fullStackEnabled ? '' : ' disabled aria-disabled="true" title="Default branch not found"') +
         ' data-action="scope" data-diff-scope="full_stack">' +
           '<span class="stack-popover-scope-radio" aria-hidden="true"></span>' +
           '<span class="stack-popover-scope-text">' +
@@ -10172,7 +10167,6 @@
       label = 'Resume ' + b + '..' + h;
     }
     resumePrPillEl.textContent = label;
-    resumePrPillEl.setAttribute('aria-label', label);
     resumePrPillEl.style.display = '';
   }
 

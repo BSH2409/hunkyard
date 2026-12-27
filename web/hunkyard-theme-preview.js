@@ -75,7 +75,7 @@
   }
 
   var COMMENT_FORM = '<div class="comment-form"><div class="comment-form-header">Comment</div>' +
-    '<textarea placeholder="Leave a review comment... (Ctrl+Enter to submit, Escape to cancel)">Can we add a test for the empty-key case?</textarea>' +
+    '<textarea placeholder="Ctrl+Enter to submit, Escape to cancel">Can we add a test for the empty-key case?</textarea>' +
     '<div class="comment-form-actions"><div class="comment-form-actions-left"><button class="btn btn-sm">± Suggest</button><button class="btn btn-sm">+ Template</button></div>' +
     '<button class="btn btn-sm">Cancel</button><button class="btn btn-sm btn-primary">Comment</button></div></div>';
 
@@ -200,7 +200,7 @@
     renderDiff();
     var saved = savedId(mode) === id;
     document.getElementById('themeName').textContent = palette.displayName;
-    document.getElementById('themeStatus').textContent = saved ? 'Your current ' + mode + ' theme' : '';
+    document.getElementById('themeStatus').textContent = '';
     var use = document.getElementById('useTheme');
     use.hidden = false;
     use.textContent = saved ? 'In use' : 'Use as ' + mode + ' theme';

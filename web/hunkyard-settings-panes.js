@@ -218,8 +218,6 @@
     if (cfg.review_path) html += sessionRow('Review file', '<code>' + escapeHTML(cfg.review_path) + '</code>');
     html += '</div>';
 
-    // Links
-    html += sectionLabel('Links', 'settings-section-label');
     html += '<div class="about-links">';
     html += '<a class="btn about-link" href="https://github.com/BSH2409/hunkyard" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>Project source</a>';
     html += '<a class="btn about-link" href="https://github.com/BSH2409/hunkyard#readme" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M1 7.775V2.75C1 1.784 1.784 1 2.75 1h5.025c.464 0 .91.184 1.238.513l6.25 6.25a1.75 1.75 0 0 1 0 2.474l-5.026 5.026a1.75 1.75 0 0 1-2.474 0l-6.25-6.25A1.752 1.752 0 0 1 1 7.775Zm1.5 0c0 .066.026.13.073.177l6.25 6.25a.25.25 0 0 0 .354 0l5.025-5.025a.25.25 0 0 0 0-.354l-6.25-6.25a.25.25 0 0 0-.177-.073H2.75a.25.25 0 0 0-.25.25ZM6 5a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z"/></svg>Documentation</a>';
@@ -418,13 +416,13 @@
 
   function hunkyardUpdateInstructions(source) {
     if (source === 'go') {
-      return '<div class="updates-row-note">Update Hunkyard with Go.</div>' + updateCommandHTML('go install github.com/BSH2409/hunkyard/cmd/hunkyard@latest', '');
+      return updateCommandHTML('go install github.com/BSH2409/hunkyard/cmd/hunkyard@latest', '');
     }
     if (source === 'nix') {
       return '<div class="updates-row-note">Update the Nix profile or flake that provides Hunkyard.</div>';
     }
     if (source === 'release') {
-      return '<div class="updates-row-note">Install the latest release in place:</div>' + updateCommandHTML('hunkyard update', '');
+      return updateCommandHTML('hunkyard update', '');
     }
     if (source === 'source') {
       return '<div class="updates-row-note">Pull your Hunkyard checkout and rebuild, from the checkout:</div>'
@@ -492,7 +490,7 @@
         var installCommand = 'hunkyard install ' + agent;
         var missingStatus = entry.muted ? 'Muted' : 'Not installed';
         html += '<div class="updates-list-item" data-update-status="' + (entry.muted ? 'muted' : 'missing') + '"><button type="button" class="updates-row" data-updates-row aria-expanded="false"><span class="updates-row-icon">' + integrationIconHTML(agent) + '</span><span class="updates-row-name">' + esc(name) + '</span><span class="updates-row-preview">' + esc(installCommand) + '</span><span class="updates-status updates-status--' + (entry.muted ? 'muted' : 'missing') + '">' + missingStatus + '</span></button>';
-        html += '<div class="updates-row-detail" hidden><div class="updates-row-note">' + esc(name) + ' is installed on your system but does not have the Hunkyard integration yet.</div>' + updateCommandHTML(installCommand, '')
+        html += '<div class="updates-row-detail" hidden><div class="updates-row-note">The Hunkyard integration is not installed.</div>' + updateCommandHTML(installCommand, '')
           + (entry.muted ? '' : '<div class="config-card-actions"><button type="button" class="btn btn-sm config-card-dismiss" data-dismiss-missing="' + esc(agent) + '">Don\'t show again</button></div>') + '</div></div>';
       });
       if (!stale.length && !missing.length) html += '<div class="updates-empty">All integrations are up to date.</div>';

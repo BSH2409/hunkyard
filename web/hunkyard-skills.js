@@ -49,7 +49,7 @@
     fieldset.appendChild(options);
     if (missing.length) {
       var hint = document.createElement('p');
-      hint.textContent = '* Recommended. Unavailable skills must be offered by the launching agent.';
+      hint.textContent = '* Recommended, but not offered by your agent.';
       fieldset.appendChild(hint);
     }
     container.replaceChildren(fieldset);

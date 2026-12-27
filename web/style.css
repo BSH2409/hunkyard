@@ -2761,7 +2761,7 @@ html[data-theme="light"] .updates-agent-icon-light { display: block !important; 
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
-  margin-top: 8px;
+  margin-top: 16px;
 }
 .about-link {
   display: inline-flex;
@@ -4562,7 +4562,7 @@ html[data-theme="light"] .toggle-btn.active {
 
 /* Compare-against radio rows. Live inside the stack popover — saves a
    second toolbar bar in the page header for what's a relatively rare
-   action, and the subcopy answers "what does Layer mean" inline. */
+   action. */
 .stack-popover-divider {
   height: 1px;
   background: var(--hunkyard-border);
@@ -5082,7 +5082,6 @@ html[data-theme="light"] .toggle-btn.active {
 }
 .review-chat-empty { margin: auto; max-width: 280px; text-align: center; color: var(--hunkyard-editor-fg-muted); }
 .review-chat-empty > svg { width: 36px; height: 36px; margin-bottom: 14px; }
-.review-chat-empty > strong { display: block; color: var(--hunkyard-editor-fg); font-size: 16px; }
 .review-chat-empty > p { margin: 8px 0; font-size: 13px; line-height: 1.6; }
 .review-chat-row { display: flex; width: 100%; }
 .review-chat-row--sent { justify-content: flex-end; }
@@ -5761,7 +5760,6 @@ body.pierre-review #filesContainer diffs-container .hunkyard-review-file-header.
   border-radius: var(--hunkyard-r-md);
 }
 .publish-review-dialog textarea:focus-visible { outline-offset: -1px; }
-.publish-review-dialog textarea::placeholder { color: var(--hunkyard-editor-fg-muted); }
 .publish-review-dialog fieldset { display: grid; gap: 2px; margin: 0; border: 0; padding: 0; min-width: 0; }
 .publish-review-dialog legend { margin-bottom: 8px; font-weight: 600; }
 .publish-review-dialog fieldset label { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 6px 8px; border-radius: var(--hunkyard-r-md); cursor: pointer; overflow-wrap: anywhere; }
@@ -5776,7 +5774,6 @@ body.pierre-review #filesContainer diffs-container .hunkyard-review-file-header.
 
 .publish-review-dialog input { accent-color: var(--hunkyard-brand); flex-shrink: 0; }
 .publish-review-dialog p { margin: 0; color: var(--hunkyard-editor-fg-muted); font-size: 12px; }
-.publish-summary p { margin-top: 6px; }
 .publish-review-footer { flex-shrink: 0; }
 @media (max-width: 480px) {
   .publish-review-dialog fieldset label { min-height: 44px; }
@@ -5908,7 +5905,6 @@ body.pierre-review .file-header-icon { display: none; }
 .review-updates-banner[hidden] { display: none; }
 
 /* "Review paused": the daemon freed its port after idle_pause_minutes. */
-.paused-dialog .paused-id { color: var(--hunkyard-editor-fg-muted); font-size: 13px; }
 .paused-command,
 .prompt-copy-row {
   display: flex;

@@ -102,7 +102,7 @@
         '<button type="button" class="btn-link decision-change" data-decision-goto="' + i + '">Change</button></li>';
     }).join('');
     return '<div class="decision-page decision-page--review" data-decision-review>' +
-      '<p class="decision-progress">Your answers · ' + done + ' of ' + open.length + ' answered</p>' +
+      '<p class="decision-progress">' + done + ' of ' + open.length + ' answered</p>' +
       '<ol class="decision-review">' + rows + '</ol>' +
       '<p class="decision-error" role="alert" data-decision-error hidden></p>' +
       '<footer class="decision-nav">' +
@@ -195,7 +195,7 @@
       s.index = Math.max(0, Math.min(s.index, open.length - 1));
       body.innerHTML = questionPageHTML(open[s.index], s.drafts[open[s.index].id], s.index, open.length, !root._decisionHandlers.onOpenContext);
     }
-    root.querySelector('[data-decision-count]').textContent = open.length ? open.length + ' open' : 'All answered';
+    root.querySelector('[data-decision-count]').textContent = open.length ? '' : 'All answered';
     var badge = root.querySelector('[data-decision-badge]');
     badge.textContent = open.length ? String(open.length) : '';
     badge.hidden = !open.length;

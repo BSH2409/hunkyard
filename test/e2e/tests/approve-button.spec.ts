@@ -26,7 +26,7 @@ test.describe('Approve Button Text', () => {
     // Expand the resolved (collapsed) card, then unresolve it
     await section.locator('.comment-collapse-btn').click();
     await section.locator('.comment-card').hover();
-    await section.locator('.comment-actions button[title="Unresolve"]').click();
+    await section.locator('.comment-actions button[aria-label="Unresolve thread"]').click();
 
     await expect(page.locator('#finishBtn')).toHaveText('Review changes');
   });
@@ -48,7 +48,7 @@ test.describe('Approve Button Text', () => {
 
     // Resolve the first comment via hover + click
     await cards.nth(0).hover();
-    await cards.nth(0).locator('.comment-actions button[title="Resolve"]').click();
+    await cards.nth(0).locator('.comment-actions button[aria-label="Resolve thread"]').click();
 
     // Wait for the resolve to take effect: c1 should become a resolved collapsed card
     await expect(section.locator('.comment-card.collapsed')).toHaveCount(1);
@@ -60,7 +60,7 @@ test.describe('Approve Button Text', () => {
     const secondCard = section.locator('.comment-card:not(.collapsed)');
     await expect(secondCard).toHaveCount(1);
     await secondCard.hover();
-    await secondCard.locator('.comment-actions button[title="Resolve"]').click();
+    await secondCard.locator('.comment-actions button[aria-label="Resolve thread"]').click();
 
     // All resolved — should say "Approve"
     await expect(page.locator('#finishBtn')).toHaveText('Review changes');
@@ -71,7 +71,7 @@ test.describe('Approve Button Text', () => {
     await collapsedCards.nth(0).locator('.comment-collapse-btn').click();
     const expandedCard = section.locator('.comment-card:not(.collapsed)').first();
     await expandedCard.hover();
-    await expandedCard.locator('.comment-actions button[title="Unresolve"]').click();
+    await expandedCard.locator('.comment-actions button[aria-label="Unresolve thread"]').click();
 
     // Back to "Finish Review"
     await expect(page.locator('#finishBtn')).toHaveText('Review changes');
@@ -114,9 +114,9 @@ test.describe('Approve Button after server shutdown', () => {
     const section = await mdSection(page);
     await section.locator('.comment-collapse-btn').click();
     await section.locator('.comment-card').hover();
-    await section.locator('.comment-actions button[title="Unresolve"]').click();
+    await section.locator('.comment-actions button[aria-label="Unresolve thread"]').click();
     // The recount runs in the same refresh that re-renders the card.
-    await expect(section.locator('.comment-actions button[title="Resolve"]')).toHaveCount(1);
+    await expect(section.locator('.comment-actions button[aria-label="Resolve thread"]')).toHaveCount(1);
 
     await expect(finishBtn).toHaveText('Session complete');
     await expect(finishBtn).toBeDisabled();

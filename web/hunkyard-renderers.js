@@ -267,7 +267,6 @@
     btn.type = 'button';
     btn.className = 'btn btn-sm hunkyard-render-expand';
     btn.setAttribute('aria-label', 'Expand diagram fullscreen');
-    btn.setAttribute('title', 'Open fullscreen');
     btn.innerHTML = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>Expand';
     btn.addEventListener('click', function (e) {
       e.stopPropagation();
