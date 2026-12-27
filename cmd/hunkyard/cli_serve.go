@@ -420,7 +420,6 @@ func runServe(args []string) {
 		}()
 	}
 	shutWG.Wait()
-	_ = proxyLn
 
 	if !srv.WaitBackground(30 * time.Second) {
 		log.Printf("Warning: background goroutines did not drain within 30s; proceeding with shutdown")

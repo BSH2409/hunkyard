@@ -66,3 +66,26 @@ func TestClaudeTranscriptInterruptDetected(t *testing.T) {
 		t.Fatalf("prompt after Claude interrupt not captured: %+v", observations)
 	}
 }
+
+func TestClaudeInterruptDetectedWhenPromptAlreadyInTranscript(t *testing.T) {
+	s := testStore(t)
+	s.hostKind = "claude"
+	home := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", home)
+	transcript := filepath.Join(home, "projects", "repo", "session.jsonl")
+	if err := os.MkdirAll(filepath.Dir(transcript), 0700); err != nil {
+		t.Fatal(err)
+	}
+	prompt := "keep it inside the existing service class"
+	lines := `{"type":"user","sessionId":"s1","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}
+{"type":"user","sessionId":"s1","message":{"role":"user","content":"` + prompt + `"}}
+`
+	if err := os.WriteFile(transcript, []byte(lines), 0600); err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := json.Marshal(map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": "s1", "cwd": t.TempDir(), "prompt": prompt, "transcript_path": transcript})
+	s.hook("UserPromptSubmit", bytes.NewReader(payload), &bytes.Buffer{}, &bytes.Buffer{})
+	if observations := pendingObservations(t, s); len(observations) != 1 || !observations[0].Signals.Correction {
+		t.Fatalf("interrupt before an already-recorded prompt missed: %+v", observations)
+	}
+}

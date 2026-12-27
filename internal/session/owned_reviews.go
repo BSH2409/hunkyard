@@ -35,32 +35,43 @@ func AgentIsWorking(reviewID string) bool {
 	return err == nil && state.WaitingForAgent
 }
 
-// OwnedOpenReviews lists the live reviews a host session owns. Owner records
-// whose review folder is gone are skipped with one stat.
-func OwnedOpenReviews(stateRoot, hostKind, hostSessionID string) []OwnedReview {
+// ownedReviewIDs lists the reviews a host session owns, live or not. Owner
+// records whose review folder is gone are skipped with one stat.
+func ownedReviewIDs(stateRoot, hostKind, hostSessionID string) []string {
 	if hostKind == "" || hostSessionID == "" {
 		return nil
 	}
-	identity := feedback.IdentityForSeed(hostKind + ":" + hostSessionID)
 	entries, err := os.ReadDir(filepath.Join(stateRoot, "owners"))
 	if err != nil {
 		return nil
 	}
-	var reviews []OwnedReview
+	identity := feedback.IdentityForSeed(hostKind + ":" + hostSessionID)
+	var reviewIDs []string
 	for _, entry := range entries {
 		reviewID, isRecord := strings.CutSuffix(entry.Name(), ".json")
 		if !isRecord {
 			continue
 		}
-		reviewDir := filepath.Join(stateRoot, "reviews", reviewID)
-		if _, err := os.Stat(reviewDir); err != nil {
+		if _, err := os.Stat(filepath.Join(stateRoot, "reviews", reviewID)); err != nil {
 			continue
 		}
-		if _, err := feedback.LoadOwner(stateRoot, reviewID, identity); err != nil || !reviewIsLive(reviewID) {
+		if _, err := feedback.LoadOwner(stateRoot, reviewID, identity); err != nil {
+			continue
+		}
+		reviewIDs = append(reviewIDs, reviewID)
+	}
+	return reviewIDs
+}
+
+// OwnedOpenReviews lists the live reviews a host session owns.
+func OwnedOpenReviews(stateRoot, hostKind, hostSessionID string) []OwnedReview {
+	var reviews []OwnedReview
+	for _, reviewID := range ownedReviewIDs(stateRoot, hostKind, hostSessionID) {
+		if !reviewIsLive(reviewID) {
 			continue
 		}
 		review := OwnedReview{ReviewID: reviewID}
-		if store, err := feedback.Open(reviewDir); err == nil {
+		if store, err := feedback.Open(filepath.Join(stateRoot, "reviews", reviewID)); err == nil {
 			if pending, err := store.Pending(); err == nil && len(pending) > 0 {
 				latest := pending[len(pending)-1]
 				review.Pending, review.LatestBatchID, review.LatestDisposition = len(pending), latest.ID, latest.Disposition
@@ -76,26 +87,7 @@ func OwnedOpenReviews(stateRoot, hostKind, hostSessionID string) []OwnedReview {
 // each prompt and tool call, so it reads only owner records: no daemon or
 // feedback lookups.
 func TouchOwnedReviewActivity(stateRoot, hostKind, hostSessionID, state string) {
-	if hostKind == "" || hostSessionID == "" {
-		return
-	}
-	entries, err := os.ReadDir(filepath.Join(stateRoot, "owners"))
-	if err != nil {
-		return
-	}
-	identity := feedback.IdentityForSeed(hostKind + ":" + hostSessionID)
-	for _, entry := range entries {
-		reviewID, isRecord := strings.CutSuffix(entry.Name(), ".json")
-		if !isRecord {
-			continue
-		}
-		reviewDir := filepath.Join(stateRoot, "reviews", reviewID)
-		if _, err := os.Stat(reviewDir); err != nil {
-			continue
-		}
-		if _, err := feedback.LoadOwner(stateRoot, reviewID, identity); err != nil {
-			continue
-		}
-		_ = os.WriteFile(filepath.Join(reviewDir, "activity"), []byte(state+"\n"), 0o600)
+	for _, reviewID := range ownedReviewIDs(stateRoot, hostKind, hostSessionID) {
+		_ = os.WriteFile(filepath.Join(stateRoot, "reviews", reviewID, "activity"), []byte(state+"\n"), 0o600)
 	}
 }
