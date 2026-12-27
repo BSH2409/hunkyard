@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/vcs"
 )
 
@@ -630,6 +631,7 @@ func GlobalConfigPath() string {
 // It uses map[string]json.RawMessage to preserve unknown keys.
 // The apply function receives the raw map and should set or delete keys as needed.
 // The file is written with 0600 permissions since it may contain user-specific settings.
+// A symlinked config stays a link; the file it points to is written.
 //
 // A sibling lockfile (`<path>.lock`) is held with flock for the duration of the
 // read-modify-write so concurrent hunkyard invocations cannot
@@ -646,8 +648,12 @@ func SaveGlobalConfig(apply func(m map[string]json.RawMessage) error) error {
 	}
 	defer unlock()
 
+	target, err := atomicfile.LinkTarget(path)
+	if err != nil {
+		return fmt.Errorf("resolving %s: %w", path, err)
+	}
 	raw := make(map[string]json.RawMessage)
-	if data, err := os.ReadFile(path); err == nil {
+	if data, err := os.ReadFile(target); err == nil {
 		if err := json.Unmarshal(data, &raw); err != nil {
 			return fmt.Errorf("parsing %s: %w", path, err)
 		}
@@ -664,9 +670,8 @@ func SaveGlobalConfig(apply func(m map[string]json.RawMessage) error) error {
 		return fmt.Errorf("marshaling config: %w", err)
 	}
 	data = append(data, '\n')
-	// atomicWriteFile (defined in daemon.go) writes via temp + fsync + rename.
-	// A crash mid-write would otherwise truncate the global config.
-	return AtomicWriteFile(path, data, 0o600)
+	// A crash in the middle of a plain write would truncate the global config.
+	return AtomicWriteFile(target, data, 0o600)
 }
 
 // lockGlobalConfig acquires an exclusive flock on

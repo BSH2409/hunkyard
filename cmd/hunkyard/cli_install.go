@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/BSH2409/hunkyard/internal/atomicfile"
 	"github.com/BSH2409/hunkyard/internal/clicmd"
 	"github.com/BSH2409/hunkyard/internal/localonly"
 	"os"
@@ -1011,64 +1012,31 @@ func requirePathWithin(base, target string) error {
 }
 
 func installCodexPluginConfig(path, pluginKey string) error {
-	readPath, writePath, err := resolveSymlinkWritePath(path)
+	target, err := atomicfile.LinkTarget(path)
 	if err != nil {
 		return fmt.Errorf("resolving %s: %w", path, err)
 	}
 
-	data, err := os.ReadFile(readPath)
+	data, err := os.ReadFile(target)
 	if err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("reading %s: %w", readPath, err)
+		return fmt.Errorf("reading %s: %w", target, err)
 	}
 	perm := os.FileMode(0o600)
-	if info, statErr := os.Stat(readPath); statErr == nil {
+	if info, statErr := os.Stat(target); statErr == nil {
 		perm = info.Mode().Perm()
 	} else if !os.IsNotExist(statErr) {
-		return fmt.Errorf("stat %s: %w", readPath, statErr)
+		return fmt.Errorf("stat %s: %w", target, statErr)
 	}
 	next := upsertCodexPluginConfig(string(data), pluginKey)
 	if string(data) == next {
 		fmt.Printf("  Skipped:   %s (Codex plugin already enabled)\n", path)
 		return nil
 	}
-	if err := atomicWriteFile(writePath, []byte(next), perm); err != nil {
-		return fmt.Errorf("writing %s: %w", writePath, err)
+	if err := atomicWriteFile(target, []byte(next), perm); err != nil {
+		return fmt.Errorf("writing %s: %w", target, err)
 	}
 	fmt.Printf("  Installed: %s\n", path)
 	return nil
-}
-
-func resolveSymlinkWritePath(path string) (readPath, writePath string, err error) {
-	root := path
-	if abs, absErr := filepath.Abs(path); absErr == nil {
-		root = abs
-	}
-	current := root
-	seen := map[string]bool{}
-	for {
-		info, err := os.Lstat(current)
-		if err != nil {
-			if os.IsNotExist(err) {
-				return current, current, nil
-			}
-			return "", "", err
-		}
-		if info.Mode()&os.ModeSymlink == 0 {
-			return current, current, nil
-		}
-		if seen[current] {
-			return "", "", fmt.Errorf("symlink cycle at %s", current)
-		}
-		seen[current] = true
-		target, err := os.Readlink(current)
-		if err != nil {
-			return "", "", err
-		}
-		if !filepath.IsAbs(target) {
-			target = filepath.Join(filepath.Dir(current), target)
-		}
-		current = filepath.Clean(target)
-	}
 }
 
 func upsertCodexPluginConfig(raw, pluginKey string) string {
