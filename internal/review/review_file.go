@@ -315,15 +315,6 @@ func SaveHunkyardJSON(hunkyardPath string, cj HunkyardJSON) error {
 	return session.SaveHunkyardJSON(hunkyardPath, cj)
 }
 
-// clearReviewFolder removes the entire review folder (review.json,
-// snapshots.json, attachments). Idempotent: a missing folder is fine.
-func clearReviewFolder(identity string) error {
-	if err := os.RemoveAll(identity); err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	return nil
-}
-
 // walkReviewIdentities iterates over every review identity in
 // ~/.hunkyard/reviews/ — folder-form (v4) and MIGRATION-REMOVAL flat-file (v3) —
 // and invokes visit with the identity path and the bytes of its review.json.

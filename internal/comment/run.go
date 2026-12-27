@@ -265,7 +265,7 @@ func runCommentReply(f commentFlags) error {
 }
 
 func runCommentClear(reviewPath string) error {
-	if err := review.ClearReviewPath(reviewPath); err != nil {
+	if err := session.RemoveReview(reviewPath); err != nil {
 		return err
 	}
 	fmt.Println("Cleared review file")
